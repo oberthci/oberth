@@ -80,7 +80,7 @@ func (t *timingOwner) restore(old stepmodel.NativeTiming, steps map[string]stepm
 	old = restartTiming(old, process)
 	old = mergeTimingRecovery(old, t.workflow)
 	old.Omitted.Keys += omitted
-	for uid := range t.pendingPods {
+	for _, uid := range slices.Sorted(maps.Keys(t.pendingPods)) {
 		if len(t.steps)+len(t.pendingPods) <= stateport.NativeTimingKeys {
 			break
 		}

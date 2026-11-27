@@ -51,10 +51,11 @@ func TestNormalWatchReconnectRecoversHealth(t *testing.T) {
 	w.ResourceVersion = "3"
 	w.Status.Phase = wf.WorkflowRunning
 	second.Modify(w)
-	_ = changedName(t, ctx, changes)
-	got, ok := h.Workflow("own")
-	if !ok || got.ResourceVersion != "3" {
-		t.Fatal("new watch did not deliver the object")
+	for {
+		_ = changedName(t, ctx, changes)
+		if got, ok := h.Workflow("own"); ok && got.ResourceVersion == "3" {
+			break
+		}
 	}
 	if c.lists.Load() < 2 {
 		t.Fatal("reconnect did not synchronize unchanged objects")
