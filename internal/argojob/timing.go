@@ -92,7 +92,7 @@ func (e *Executor) flushTiming(ctx context.Context, t *tracking, fence bool) err
 		r.mu.Unlock()
 		return nil
 	}
-	if delay := time.Second - e.config.Now().Sub(owner.lastFlush); !fence && delay > 0 {
+	if delay := owner.flushDelay(e.config.Now()); !fence && delay > 0 {
 		e.queue.AddAfter(timingQueueKey(t.binding.Workflow.Name), delay)
 		r.mu.Unlock()
 		return nil

@@ -7,7 +7,17 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-const timingFlushRows = 64
+const (
+	timingFlushRows   = 64
+	timingFlushWindow = 10 * time.Millisecond
+)
+
+// Align due runs to shared slots; elapsed-time cadence remains monotonic.
+func (t *timingOwner) flushDelay(now time.Time) time.Duration {
+	due := t.lastFlush.Add(time.Second)
+	padding := due.Truncate(timingFlushWindow).Add(timingFlushWindow).Sub(due)
+	return time.Second - now.Sub(t.lastFlush) + padding
+}
 
 // The registry mutex protects selection and snapshotting. Fences stay individual.
 func (e *Executor) dueTimings(owner *timingOwner, fence bool) []*timingOwner {
