@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"cmp"
 	"reflect"
 	"slices"
 
@@ -26,6 +27,9 @@ func (t *timingOwner) retainPendingPod(event argowatch.NativeObservation, pod *c
 	if !exists && len(t.steps)+len(t.pendingPods) >= stateport.NativeTimingKeys {
 		t.workflow.Omitted.Attempts++
 		t.touchWorkflow(event)
+		return
+	}
+	if exists && (old.value.Attempts[0].NodeID != pod.Annotations["workflows.argoproj.io/node-id"] || old.value.Attempts[0].NodeName != pod.Annotations["workflows.argoproj.io/node-name"]) {
 		return
 	}
 	value := old.value.Clone()
@@ -66,7 +70,12 @@ func (t *timingOwner) takePendingPods(id, name string) []pendingPodTiming {
 			delete(t.pendingPods, uid)
 		}
 	}
-	slices.SortFunc(pending, func(a, b pendingPodTiming) int { return a.event.At.Compare(b.event.At) })
+	slices.SortFunc(pending, func(a, b pendingPodTiming) int {
+		if order := cmp.Compare(a.event.Sequence, b.event.Sequence); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.value.Attempts[0].PodUID, b.value.Attempts[0].PodUID)
+	})
 	return pending
 }
 

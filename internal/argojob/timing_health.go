@@ -16,8 +16,16 @@ func (t *timingOwner) health(event argowatch.NativeObservation) {
 		}
 	}
 	for uid, p := range t.pendingPods {
+		if event.Source != "pod" {
+			continue
+		}
 		p.value = stateport.BoundNativeTiming(timingHealth(p.value, event, false), uid)
-		t.pendingPods[uid] = p
+		if len(p.value.Attempts) != 1 {
+			delete(t.pendingPods, uid)
+			t.workflow.Omitted.Attempts++
+		} else {
+			t.pendingPods[uid] = p
+		}
 	}
 	t.workflow = timingHealth(t.workflow, event, false)
 	t.workflow.Sequence++
