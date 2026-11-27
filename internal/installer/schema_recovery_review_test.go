@@ -50,3 +50,23 @@ func TestSchema7RollbackReviewRequiresSchema6Recovery(t *testing.T) {
 		}
 	}
 }
+
+func TestSchema7UpgradeReviewNamesSchema6Recovery(t *testing.T) {
+	f, m := maintenanceFixture(t)
+	f.charts.History.Deployed.Version = "v0.30.18"
+	f.charts.History.Latest = f.charts.History.Deployed
+	setInstalledMetadata(t, f, "v0.30.18", 6)
+	m.Options.Schema = 6
+	target := loadFixture(t, releaseFor(t, "v0.30.19", 7))
+	plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.Plan.Close()
+	text := strings.Join(plan.Plan.Review(), "\n")
+	for _, want := range []string{"v0.30.18 cannot open schema 7", "schema-6 database-only archive: " + f.dir + "/backup-", "matching signed schema-6 release", "separate empty data volume", "loses all history after the backup"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("upgrade recovery review omits %q: %s", want, text)
+		}
+	}
+}
