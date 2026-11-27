@@ -72,6 +72,7 @@ func nativeCostReplay(t *testing.T, total, matching int) {
 	defer func() { compositionOK(t, trace.Close()) }()
 	walBefore := costWAL(f.path)
 	ioBefore, cpuBefore := costProcessUsage(t)
+	storeBefore := costStoreCounters(f.store)
 	steadyStart := costNow()
 	var reads []time.Duration
 	for wave := range 8 {
@@ -126,6 +127,11 @@ func nativeCostReplay(t *testing.T, total, matching int) {
 	if writeP95 >= 100*time.Millisecond || readP95 >= 100*time.Millisecond {
 		t.Fatal("native p95 exceeds budget", writeP95, readP95)
 	}
+	storeAfter := costStoreCounters(f.store)
+	for name, count := range storeAfter {
+		storeAfter[name] = count - storeBefore[name]
+	}
+	t.Logf("actual_store_latency_counter_deltas=%v (includes silent transactions and shutdown)", storeAfter)
 	ioAfter, cpuAfter := costProcessUsage(t)
 	t.Logf("steady_wall_ms=%.4f process_cpu_ms=%.4f cumulative_process_write_bytes=%d (all files; not WAL-only)", float64(costNow().Sub(steadyStart))/float64(time.Millisecond), cpuAfter-cpuBefore, ioAfter-ioBefore)
 	var memory runtime.MemStats
@@ -330,4 +336,22 @@ func costProcessUsage(t *testing.T) (int64, float64) {
 	}
 	t.Fatal("process write byte counter missing")
 	return 0, cpu
+}
+
+func costStoreCounters(value any) map[string]int64 {
+	port, ok := value.(interface{ Metrics() string })
+	if !ok {
+		return nil
+	}
+	counts := map[string]int64{}
+	for _, line := range strings.Split(port.Metrics(), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 || !strings.HasPrefix(fields[0], "oberth_") || !strings.HasSuffix(fields[0], "_seconds_count") {
+			continue
+		}
+		if count, err := strconv.ParseInt(fields[1], 10, 64); err == nil {
+			counts[fields[0]] = count
+		}
+	}
+	return counts
 }
