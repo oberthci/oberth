@@ -19,7 +19,7 @@ func (t *timingOwner) podObject(event argowatch.NativeObservation, pod *core.Pod
 			continue
 		}
 		matched = true
-		before := value.Clone()
+		before := value
 		value = value.Clone()
 		index = timingPodAttempt(&value, index, pod)
 		attempt := &value.Attempts[index]

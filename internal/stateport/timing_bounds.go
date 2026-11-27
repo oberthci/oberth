@@ -26,9 +26,11 @@ func BoundNativeTiming(t stepmodel.NativeTiming, key string) stepmodel.NativeTim
 	boundTimingIdentities(&t)
 	// Reserve the diagnostic projection's bytes in the existing step/summary.
 	budget := max(128, NativeTimingBytes-512-len(key))
-	for timingSize(t) > budget && trimTiming(&t) {
+	size := timingSize(t)
+	for size > budget && trimTiming(&t) {
+		size = timingSize(t)
 	}
-	if timingSize(t) > budget {
+	if size > budget {
 		t.Omitted.Attempts += uint64(len(t.Attempts))
 		t.Omitted.Causes += uint64(len(t.Causes))
 		t.Omitted.Gaps += uint64(len(t.Gaps))

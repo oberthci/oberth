@@ -26,7 +26,7 @@ func (t *timingOwner) nodeObject(event argowatch.NativeObservation, node *core.N
 		if !nodeTimingRelevant(value) {
 			continue
 		}
-		before := value.Clone()
+		before := value
 		value = value.Clone()
 		for _, attempt := range value.Attempts {
 			if !attempt.Evicted || attempt.AssignedNode != node.Name || attempt.ControllerFinished == nil {
