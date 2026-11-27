@@ -89,24 +89,24 @@ When the review shows a schema change, take a storage-level copy of the data vol
 oberth upgrade --dry-run
 oberth upgrade --yes
 ```
-Upgrades require signed releases; local charts use `oberth install --chart <directory>`. For 18→19,
-run v0.30.19's verified CLI. After upgrading, replace the administrator CLI with that release's
-verified client and repoint wrappers to it. Pick `--version <version>`; `--service-port 443` sets
-in-cluster HTTPS (default 8443).
-Offline `--release-dir <directory>` reads signed files or version directories, which override flat
-files; invalid directories refuse. Same-schema repair needs both releases under that parent.
-Review preserves settings and names changed defaults, schema, revision, images (JSON) and direct
-Helm edits. Install/upgrade replace those edits; rollback/repair refuse and name install/upgrade.
-Review failed revisions. Finish unlabelled Workflows before upgrading (not adopted). Runs survive
-restarts; submission during a controller restart may fail at step start: `oberth run rerun <id>`.
-Backups live in the profile by version/UTC time; success keeps three, failure keeps recovery files.
-After sealed restart: `oberth unseal`, retry upgrade. Records bind cluster UID/revisions/versions
-and backup digest; `--no-backup` opts out. Completion/rollback audit versions/revision.
-Missing receipts keep success; use the audit command. After ten-minute readiness timeout, wait for
-`oberth system status`, then `oberth upgrade` to finish its record, or `oberth rollback --yes`.
-Schema changes need [full-backup restore](#back-up). Keep the partial database-only archive,
-`backup.agekey` and `rollback.json` in `~/.config/oberth/<profile>/`; copy off-machine. Downgrading:
-finish/cancel resumed runs; remove an orphaned resumed Workflow's `oberth.ci/run-record` finalizer.
+Upgrades need signed releases; local charts use `oberth install --chart <directory>`. After
+upgrading, replace the administrator CLI with that release's verified client and repoint wrappers to
+it. `--service-port 443` selects in-cluster HTTPS port 443 (default 8443). `--version <version>`
+selects review/apply. `--release-dir <directory>` reads signed files or version directories;
+versions override flat files; invalid directories refuse. Same-schema repair needs both releases
+in their parent. Review preserves settings and names defaults, schema/revision and Helm edits;
+JSON has images. Install/upgrade replace Helm edits; rollback/repair refuse. Finish unlabelled
+Workflows first (not adopted). Controller-restart step failures need `oberth run rerun <id>`.
+Backups stay in the profile by version/UTC time; copy off-machine. Success keeps three copies;
+failure keeps recovery files. `--no-backup` opts out. Records bind cluster UID, revisions, versions
+and backup digest. Completion/rollback audit versions/revision. Missing receipts leave success;
+use the printed audit command. If sealed, run `oberth unseal`, repeat upgrade. Wait up to 10 min;
+on timeout check `oberth system status`; once ready `oberth upgrade` completes the record unchanged.
+For 18→19, use v0.30.19's verified CLI first. Keep the automatic archive, `backup.agekey` and
+`rollback.json` in `~/.config/oberth/<profile>/`; copy all off-machine. The database-only archive
+is not a full installation backup; after a schema change, use the appropriate recovery recipe.
+Before downgrading, cancel non-terminal resumed runs or wait for them to finish.
+An orphaned resumed Workflow needs its `oberth.ci/run-record` finalizer removed by hand.
 ### v0.30.22 writer policy
 External stores: use the configured CA, `secret_store.writer_role` and `secret_store.kv_mount`.
 Session needs Check and self-revocation; scope policy writes to `sys/policies/acl/<writer_role>`.
