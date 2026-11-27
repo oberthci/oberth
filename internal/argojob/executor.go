@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/argowatch"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -83,6 +84,7 @@ type Config struct {
 	ObservationTimeout time.Duration
 	Metrics            *Metrics
 	Progress           ProgressStore
+	Timing             TimingStore
 	Reporter           Reporter
 	Logs               LogStore
 	Archives           ArchiveStore
@@ -100,6 +102,7 @@ type Config struct {
 type Executor struct {
 	resumeMu         sync.Mutex
 	patches          *assistpatch.Memory
+	timings          *timingRegistry
 	collector        *Executor
 	live             *Executor
 	storeConfigured  bool
@@ -126,6 +129,13 @@ func New(c Config) *Executor {
 		collection.Pods = c.Collection.Pods
 	}
 	e.collector = newExecutor(collection)
+	e.timings = newTimings()
+	e.collector.timings = e.timings
+	if observations, ok := c.Cache.(interface {
+		OnObservation(func(argowatch.NativeObservation))
+	}); ok && c.Timing != nil {
+		observations.OnObservation(e.timings.receive)
+	}
 	e.collector.live = e
 	e.collector.patches = e.patches
 	if c.Cache != nil {

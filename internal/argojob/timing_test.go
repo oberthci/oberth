@@ -1,0 +1,107 @@
+package argojob
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/argowatch"
+	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+type receiptMemory struct {
+	writes  []stateport.NativeTimingBatch
+	during  func()
+	failure error
+}
+
+func (*receiptMemory) NativeTimingPaths(context.Context, string) ([]string, error) { return nil, nil }
+
+func (m *receiptMemory) SaveNativeTiming(_ context.Context, b stateport.NativeTimingBatch) error {
+	m.writes = append(m.writes, b)
+	if m.during != nil {
+		fn := m.during
+		m.during = nil
+		fn()
+	}
+	return m.failure
+}
+func (*receiptMemory) WorkflowTiming(context.Context, string) (stepmodel.NativeTiming, error) {
+	return stepmodel.NativeTiming{}, nil
+}
+func (*receiptMemory) NativeTiming(context.Context, string, []string) (map[string]stepmodel.NativeTiming, error) {
+	return map[string]stepmodel.NativeTiming{}, nil
+}
+
+func timingFixture(t *testing.T) (*Executor, *tracking, *receiptMemory, *wf.Workflow) {
+	t.Helper()
+	m := &receiptMemory{}
+	e := New(Config{Now: func() time.Time { return time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC) }, Timing: m})
+	t.Cleanup(func() { e.queue.ShutDown(); e.collector.queue.ShutDown() })
+	b := nativebinding.RunBinding{RunID: "run", Workflow: nativebinding.Object{Name: "workflow", Namespace: "ci", UID: "own"}}
+	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", Name: "build"}}}
+	e.track(b, plan, trackingSeed{})
+	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "workflow", Namespace: "ci", UID: "own"}, Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{Name: "main"}}}}, Status: wf.WorkflowStatus{Nodes: wf.Nodes{"n": {ID: "n", Name: "workflow.build", TemplateName: "build", Type: wf.NodeTypePod, Phase: wf.NodePending}}}}
+	return e, e.tracked["workflow"], m, w
+}
+
+func TestNativeTimingMilestonesDoNotInferCommandEndpoints(t *testing.T) {
+	e, tr, m, w := timingFixture(t)
+	at := time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC)
+	e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 1, Sequence: 1, At: at, Healthy: true, Synced: true, Object: w})
+	p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: "pod", Namespace: "ci", UID: "pod-one", CreationTimestamp: meta.NewTime(at), Labels: map[string]string{"workflows.argoproj.io/workflow": "workflow"}, Annotations: map[string]string{"workflows.argoproj.io/node-id": "n", "workflows.argoproj.io/node-name": "workflow.build"}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}, Spec: core.PodSpec{NodeName: "assigned"}, Status: core.PodStatus{ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: meta.NewTime(at.Add(time.Second))}}}}}}
+	e.timings.receive(argowatch.NativeObservation{Source: "pod", Epoch: 1, Sequence: 2, At: at.Add(2 * time.Second), Healthy: true, Synced: true, Object: p})
+	if err := e.flushTiming(t.Context(), tr, true); err != nil {
+		t.Fatal(err)
+	}
+	value := m.writes[len(m.writes)-1].Steps["build"]
+	if len(value.Attempts) != 1 {
+		t.Fatal("attempt identity lost", value)
+	}
+	a := value.Attempts[0]
+	if a.PodCreated == nil || a.PodScheduled != nil || len(a.Containers) != 1 || a.Containers[0].Started == nil || a.Containers[0].CommandStarted != nil || a.Containers[0].CommandFinished != nil {
+		t.Fatal("unproved milestone", a)
+	}
+	count := len(m.writes)
+	e.timings.receive(argowatch.NativeObservation{Source: "pod", Epoch: 1, Sequence: 3, At: at.Add(3 * time.Second), Healthy: true, Synced: true, Object: p.DeepCopy()})
+	if err := e.flushTiming(t.Context(), tr, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.writes) != count {
+		t.Fatal("duplicate observation extended receipt")
+	}
+}
+
+func TestNativeTimingCommitKeepsConcurrentSourceBreak(t *testing.T) {
+	e, tr, m, w := timingFixture(t)
+	at := time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC)
+	e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 1, Sequence: 1, At: at, Healthy: true, Synced: true, Object: w})
+	m.during = func() {
+		e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 2, Sequence: 2, At: at.Add(time.Second)})
+	}
+	if err := e.flushTiming(t.Context(), tr, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.flushTiming(t.Context(), tr, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.writes) != 2 || len(m.writes[1].Steps["build"].Gaps) == 0 {
+		t.Fatal("commit acknowledged an uncommitted break", m.writes)
+	}
+	e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 2, Sequence: 3, At: at.Add(2 * time.Second), Healthy: true, Synced: true})
+	if err := e.flushTiming(t.Context(), tr, true); err != nil {
+		t.Fatal(err)
+	}
+	last := m.writes[len(m.writes)-1].Steps["build"]
+	for _, c := range last.Sources {
+		if c.Source == "workflow" && c.Healthy {
+			t.Fatal("sync without object reobservation restored continuity", last)
+		}
+	}
+}

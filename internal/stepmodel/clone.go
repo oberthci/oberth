@@ -25,6 +25,10 @@ func (f FailureRecord) Clone() FailureRecord {
 
 func (s RunStep) Clone() RunStep {
 	s.Diagnostic = s.Diagnostic.Clone()
+	if s.Timing != nil {
+		timing := s.Timing.Clone()
+		s.Timing = &timing
+	}
 	s.StartedAt = clonePointer(s.StartedAt)
 	s.FinishedAt = clonePointer(s.FinishedAt)
 	s.Attempts = slices.Clone(s.Attempts)
@@ -36,6 +40,10 @@ func (r RunSummary) Clone() RunSummary {
 	r.Diagnostic = r.Diagnostic.Clone()
 	r.AssistSteps = slices.Clone(r.AssistSteps)
 	r.AssistPatch = clonePointer(r.AssistPatch)
+	if r.Timing != nil {
+		timing := r.Timing.Clone()
+		r.Timing = &timing
+	}
 	r.CommitSHA = clonePointer(r.CommitSHA)
 	r.NativePhase = clonePointer(r.NativePhase)
 	r.StartedAt = clonePointer(r.StartedAt)

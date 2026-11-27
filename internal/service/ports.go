@@ -27,6 +27,11 @@ type Decision struct {
 	Action, Message string
 }
 
+type TimingStore interface {
+	WorkflowTiming(context.Context, string) (stepmodel.NativeTiming, error)
+	NativeTiming(context.Context, string, []string) (map[string]stepmodel.NativeTiming, error)
+}
+
 type RunStore interface {
 	ReceivedHeads(context.Context, stateport.ReceivedRef) ([]string, error)
 	RunCounts(context.Context, []string) (map[stepmodel.RunStatus]int, error)

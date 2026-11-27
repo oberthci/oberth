@@ -8,6 +8,9 @@ import (
 )
 
 func (e *Executor) discoverRun(ctx context.Context, name string) {
+	if e.drainTiming(ctx, name) {
+		return
+	}
 	if e.collector != nil {
 		e.collector.queue.Add(name)
 	}
@@ -44,10 +47,16 @@ func (e *Executor) runCollection(ctx context.Context) {
 		if closed {
 			return
 		}
+		if e.processTiming(ctx, name) {
+			e.queue.Done(name)
+			continue
+		}
 		e.mu.Lock()
 		t := e.tracked[name]
 		e.mu.Unlock()
-		if t == nil && !e.liveWatching(name) {
+		if t == nil && e.drainTiming(ctx, name) {
+			e.queue.Forget(name)
+		} else if t == nil && !e.liveWatching(name) {
 			if !e.resumeCollection(ctx, name) {
 				e.queue.Forget(name)
 			}
@@ -78,5 +87,8 @@ func (e *Executor) collectFinished(t *tracking) {
 		}
 	}
 	seed := trackingSeed{child: t.child, completed: true, archiveOnly: true, historical: historical}
+	if t.settled && !e.expired(t) {
+		seed.timingUntil = t.evidenceUntil
+	}
 	e.collector.track(t.binding, t.plan, seed)
 }

@@ -25,7 +25,7 @@ func currentSchema() schemaDefinition {
 	}}, 7: {baseline: baseline7, apply: migrateArchive}, 8: {baseline: baseline8, apply: migrateAssist}, 9: {baseline: baseline9, apply: migrateRootAssist}, 10: {baseline: baseline10, apply: migratePickupAssist}, 11: {baseline: baseline11, apply: func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, retentionAuditMigration)
 		return err
-	}}, 12: {baseline: baseline12, apply: migrateAssistanceExclusions}}}
+	}}, 12: {baseline: baseline12, apply: migrateAssistanceExclusions}, 13: {baseline: baseline13, apply: addNativeTiming}}}
 }
 
 // Archive verification uses the recorded layout without applying any step.

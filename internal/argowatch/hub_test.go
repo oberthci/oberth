@@ -39,7 +39,7 @@ func TestInformerSelectorsCopiesEventsAndCancellation(t *testing.T) {
 		}
 		return false, nil, nil
 	})
-	h, err := argowatch.New(argowatch.Config{Namespace: "ci", Workflows: argo.ArgoprojV1alpha1().Workflows("ci"), Pods: kube.CoreV1().Pods("ci")})
+	h, err := argowatch.New(argowatch.Config{Now: func() time.Time { return time.Unix(1800000000, 0) }, Namespace: "ci", Workflows: argo.ArgoprojV1alpha1().Workflows("ci"), Pods: kube.CoreV1().Pods("ci")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestPodAtNamesTheNewestUnfinishedPod(t *testing.T) {
 		}
 		return false, nil, nil
 	})
-	h, err := argowatch.New(argowatch.Config{Namespace: "ci", Workflows: argo.ArgoprojV1alpha1().Workflows("ci"), Pods: kube.CoreV1().Pods("ci")})
+	h, err := argowatch.New(argowatch.Config{Now: func() time.Time { return time.Unix(1800000000, 0) }, Namespace: "ci", Workflows: argo.ArgoprojV1alpha1().Workflows("ci"), Pods: kube.CoreV1().Pods("ci")})
 	if err != nil {
 		t.Fatal(err)
 	}

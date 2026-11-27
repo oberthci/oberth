@@ -344,6 +344,7 @@ func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 	before := layout()
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
+	before := layout()
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}, Global: true}
 	_, err = s.ScopedIssues(t.Context(), scope, model.IssueFilter{Limit: 5})
 	requireOK(t, err)

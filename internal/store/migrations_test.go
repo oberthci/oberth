@@ -196,7 +196,7 @@ func TestForwardMigrationRetainsProtocolBinding(t *testing.T) {
 				t.Fatal("migration changed installation binding")
 			}
 			requireCode(t, err, publicerr.SchemaRefused)
-			s, err = Open(t.Context(), path, testOptions())
+			s, err = open(t.Context(), path, testOptions(), schemaDefinition{number: 6, baseline: schema6Baseline})
 			requireOK(t, err)
 			assertMigrationRecords(t, s, fixture)
 			requireOK(t, s.Close())
@@ -231,4 +231,13 @@ func TestConcurrentOpenNeverRepeatsMigration(t *testing.T) {
 	requireOK(t, err)
 	assertMigrationRecords(t, s, fixture)
 	requireOK(t, s.Close())
+}
+
+func currentMigrationFixture(t *testing.T) (string, migrationFixture) {
+	t.Helper()
+	path, fixture := migrationFixturePath(t, 6)
+	s, err := Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	requireOK(t, s.Close())
+	return path, fixture
 }

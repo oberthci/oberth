@@ -1,0 +1,208 @@
+package argojob
+
+import (
+	"context"
+	"crypto/rand"
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	core "k8s.io/api/core/v1"
+	"sync"
+	"time"
+
+	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/argowatch"
+	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+// TimingStore is independent of native evidence generations and control writes.
+type TimingStore interface {
+	SaveNativeTiming(context.Context, stateport.NativeTimingBatch) error
+	WorkflowTiming(context.Context, string) (stepmodel.NativeTiming, error)
+	NativeTimingPaths(context.Context, string) ([]string, error)
+	NativeTiming(context.Context, string, []string) (map[string]stepmodel.NativeTiming, error)
+}
+
+type timingRegistry struct {
+	mu      sync.Mutex
+	process string
+	owners  map[string]*timingOwner
+	health  map[string]argowatch.NativeObservation
+}
+
+type timingOwner struct {
+	binding                       nativebinding.RunBinding
+	plan                          admissioncontract.Plan
+	owner                         *Executor
+	workflow                      stepmodel.NativeTiming
+	steps                         map[string]stepmodel.NativeTiming
+	details                       map[string]stateport.NativeDetail
+	dirtyDetails                  map[string]bool
+	dictionaryBytes               int
+	dirty                         map[string]bool
+	changed, loaded, sealed       bool
+	receiptOnly                   bool
+	until                         time.Time
+	lastFlush                     time.Time
+	workflowFingerprint           [32]byte
+	workflowSeen, workflowDeleted bool
+}
+
+func newTimings() *timingRegistry {
+	return &timingRegistry{process: rand.Text(), owners: map[string]*timingOwner{}, health: map[string]argowatch.NativeObservation{}}
+}
+
+func (r *timingRegistry) attach(e *Executor, b nativebinding.RunBinding, plan admissioncontract.Plan) {
+	if e.config.Timing == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if old := r.owners[b.Workflow.Name]; old != nil && old.binding == b {
+		old.owner = e
+		old.receiptOnly = false
+		return
+	}
+	t := &timingOwner{binding: b, plan: plan, owner: e, workflow: stepmodel.NativeTiming{WorkflowUID: b.Workflow.UID, Process: r.process, Incomplete: true}, steps: map[string]stepmodel.NativeTiming{}, details: map[string]stateport.NativeDetail{}, dirtyDetails: map[string]bool{}, dirty: map[string]bool{}}
+	r.owners[b.Workflow.Name] = t
+}
+
+func (r *timingRegistry) receive(event argowatch.NativeObservation) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if event.Object == nil {
+		r.receiveHealth(event)
+		return
+	}
+	r.receiveObject(event)
+}
+
+func (e *Executor) flushTiming(ctx context.Context, t *tracking, fence bool) error {
+	if e.config.Timing == nil {
+		return nil
+	}
+	if err := e.loadTiming(ctx, t); err != nil {
+		return err
+	}
+	r := e.timings
+	r.mu.Lock()
+	owner := r.owners[t.binding.Workflow.Name]
+	if owner == nil || owner.owner != e || !owner.changed {
+		r.mu.Unlock()
+		return nil
+	}
+	if delay := time.Second - e.config.Now().Sub(owner.lastFlush); !fence && delay > 0 {
+		e.queue.AddAfter(timingQueueKey(t.binding.Workflow.Name), delay)
+		r.mu.Unlock()
+		return nil
+	}
+	batch := owner.batch()
+	owner.lastFlush = e.config.Now()
+	r.mu.Unlock()
+	if err := e.config.Timing.SaveNativeTiming(ctx, batch); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// A callback during the transaction keeps every later dirty row and gap.
+	if owner.workflow.Sequence == batch.Workflow.Sequence {
+		owner.changed = false
+		clear(owner.dirty)
+		clear(owner.dirtyDetails)
+	}
+	owner.lastFlush = e.config.Now()
+	return nil
+}
+
+func (t *timingOwner) batch() stateport.NativeTimingBatch {
+	b := stateport.NativeTimingBatch{RunID: t.binding.RunID, Workflow: t.workflow.Clone(), Steps: map[string]stepmodel.NativeTiming{}}
+	for key := range t.dirty {
+		b.Steps[key] = t.steps[key].Clone()
+	}
+	for digest := range t.dirtyDetails {
+		b.Details = append(b.Details, t.details[digest])
+	}
+	return b
+}
+
+func (e *Executor) timingDeadline(t *tracking) {
+	if e.config.Timing == nil {
+		return
+	}
+	e.timings.mu.Lock()
+	defer e.timings.mu.Unlock()
+	if owner := e.timings.owners[t.binding.Workflow.Name]; owner != nil {
+		owner.until = t.evidenceUntil
+	}
+}
+
+func (e *Executor) loadTiming(ctx context.Context, t *tracking) error {
+	r := e.timings
+	r.mu.Lock()
+	owner := r.owners[t.binding.Workflow.Name]
+	if owner == nil || owner.loaded {
+		r.mu.Unlock()
+		return nil
+	}
+	r.mu.Unlock()
+	old, err := e.config.Timing.WorkflowTiming(ctx, t.binding.RunID)
+	if err != nil {
+		return err
+	}
+	paths, err := e.config.Timing.NativeTimingPaths(ctx, t.binding.RunID)
+	if err != nil {
+		return err
+	}
+	steps, err := e.config.Timing.NativeTiming(ctx, t.binding.RunID, paths)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if owner.loaded {
+		return nil
+	}
+	owner.loaded = true
+	owner.restore(old, steps)
+	return nil
+}
+
+func (r *timingRegistry) receiveHealth(event argowatch.NativeObservation) {
+	r.health[event.Source] = event
+	for _, t := range r.owners {
+		if !t.accepts() || event.Source == "node" && !t.hasNodeTiming() {
+			continue
+		}
+		sequence := t.workflow.Sequence
+		t.health(event)
+		if t.workflow.Sequence != sequence {
+			t.owner.queue.Add(timingQueueKey(t.binding.Workflow.Name))
+		}
+	}
+
+}
+
+func (r *timingRegistry) receiveObject(event argowatch.NativeObservation) {
+	if node, ok := event.Object.(*core.Node); ok {
+		for _, owner := range r.owners {
+			if !owner.accepts() {
+				continue
+			}
+			if owner.nodeObject(event, node) {
+				owner.owner.queue.Add(timingQueueKey(owner.binding.Workflow.Name))
+			}
+			owner.advanceTimingInput(event)
+		}
+		return
+	}
+	name := ""
+	switch object := event.Object.(type) {
+	case *wf.Workflow:
+		name = object.Name
+	case *core.Pod:
+		name = object.Labels["workflows.argoproj.io/workflow"]
+	}
+	if t := r.owners[name]; t != nil && t.accepts() && t.object(event) {
+		t.owner.queue.Add(timingQueueKey(name))
+	}
+}

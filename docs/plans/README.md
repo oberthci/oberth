@@ -197,12 +197,12 @@ views show one `secret` tag without exposing a secret name or value.
 
 Status reasons are complete phrases of at most 40 characters, most important
 word first. Refusal/error reasons are one sentence of at most 80 characters;
-remedies are one sentence of at most 120. Native messages stay whole in a
-separate `detail` field beside the reason. Views never truncate or add ellipses.
-Each component lists every generated reason in one place and tests the entire
+remedies are one sentence of at most 120. Native `detail` is rebuilt from typed
+`native_diagnostic` facts for every actor; opaque text is restricted. Optional
+`native_timing` keeps provenance and gaps; container lifetime never proves command execution. Views never truncate or add ellipses. Each component tests the entire
 catalog, using `internal/stepmodel/steptest` for status reasons and publicerr
 construction tests for errors. C2 owns run/step projection, C5 native mapping,
-C1 UI/tool output and C12 agent presentation. Full detail survives JSON and storage.
+C1 UI/tool output and C12 agent presentation. Raw native evidence remains internal.
 
 ### Source and Git ports
 

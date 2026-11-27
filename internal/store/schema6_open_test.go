@@ -30,12 +30,14 @@ func schema6Fixture(t *testing.T) string {
 func TestSchema6OpenMigratesObservationsAndPreservesHistory(t *testing.T) {
 	t.Parallel()
 	path := schema6Fixture(t)
+	probeMainSchema6(t, path)
 	db := pool(path, "ro", testOptions(), 1)
 	var indexes int
 	requireOK(t, db.QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_master WHERE name IN ('issue_totals','issue_ci')`).Scan(&indexes))
 	if indexes != 0 {
 		t.Fatal("fixture already has query indexes")
 	}
+	requireOK(t, checkLayout(t.Context(), db, schema6Baseline))
 	head := independentHead(t, db)
 	requireOK(t, checkLayout(t.Context(), db, baseline6))
 	requireOK(t, db.Close())

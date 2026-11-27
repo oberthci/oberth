@@ -55,6 +55,7 @@ type tracking struct {
 	waiting                  string
 	diagnostic               *stepmodel.NativeDiagnostic
 	previousComplete         bool
+	timingTerminal           bool
 	completed, lost, settled bool
 	final                    *Observation
 	refusals                 int
@@ -80,6 +81,7 @@ type trackingSeed struct {
 	completed   bool
 	archiveOnly bool
 	historical  bool
+	timingUntil time.Time
 }
 
 func (e *Executor) track(b nativebinding.RunBinding, plan admissioncontract.Plan, seed trackingSeed) {
@@ -101,12 +103,16 @@ func (e *Executor) track(b nativebinding.RunBinding, plan admissioncontract.Plan
 			t.final = seed.child.refused
 		}
 		e.tracked[b.Workflow.Name] = t
+		if e.timings != nil && (!seed.archiveOnly || !seed.timingUntil.IsZero()) {
+			e.timings.attach(e, b, t.plan)
+		}
 	}
 	e.mu.Unlock()
 	e.queue.Add(b.Workflow.Name)
 }
 func (e *Executor) Untrack(name string) {
 	e.mu.Lock()
+	e.untrackTiming(name)
 	delete(e.tracked, name)
 	delete(e.recoveryErrors, name)
 	e.mu.Unlock()
@@ -137,6 +143,7 @@ func (e *Executor) Run(ctx context.Context) error {
 		e.collector.queue.ShutDown()
 		<-logsDone
 		<-collectionDone
+		e.shutdownTiming(ctx)
 	}()
 	go func() { <-ctx.Done(); e.queue.ShutDown(); e.collector.queue.ShutDown() }()
 	go func() { defer close(collectionDone); e.collector.runCollection(ctx) }()
@@ -256,6 +263,9 @@ func (e *Executor) process(ctx context.Context, name string) {
 	if ctx.Err() != nil {
 		return
 	}
+	if e.processTiming(ctx, name) {
+		return
+	}
 	e.mu.Lock()
 	t := e.tracked[name]
 	e.mu.Unlock()
@@ -282,12 +292,11 @@ func (e *Executor) process(ctx context.Context, name string) {
 	// Read it once more before handing the terminal record to collection.
 	if e.expired(t) {
 		e.queue.Forget(name)
-		e.collectFinished(t)
-		e.retire(t)
+		e.finishTracking(ctx, t)
 		return
 	}
 	if err == nil {
-		e.observationSucceeded(t)
+		e.observationSucceeded(ctx, t)
 		return
 	}
 	if t.archiveOnly {
@@ -303,8 +312,7 @@ func (e *Executor) process(ctx context.Context, name string) {
 		return
 	}
 	e.queue.Forget(name)
-	e.collectFinished(t)
-	e.retire(t)
+	e.finishTracking(ctx, t)
 }
 
 func (e *Executor) collectionFailed(t *tracking, err error) {
@@ -316,7 +324,7 @@ func (e *Executor) collectionFailed(t *tracking, err error) {
 	e.archivePending(t, err)
 }
 
-func (e *Executor) observationSucceeded(t *tracking) {
+func (e *Executor) observationSucceeded(ctx context.Context, t *tracking) {
 	t.refusals = 0
 	e.queue.Forget(t.binding.Workflow.Name)
 	if t.settled || t.lost {
@@ -325,14 +333,28 @@ func (e *Executor) observationSucceeded(t *tracking) {
 		} else {
 			e.patches.Drop(t.binding.RunID)
 		}
+		if err := e.sealTiming(ctx, t); err != nil {
+			e.logError(ctx, t.binding.RunID, err)
+		}
 		e.retire(t)
 	}
 }
 func (e *Executor) observe(ctx context.Context, t *tracking) error {
+	var err error
 	if t.archiveOnly {
-		return e.observeArchive(ctx, t)
+		err = e.observeArchive(ctx, t)
+	} else {
+		err = e.observeRun(ctx, t)
 	}
-	return e.observeRun(ctx, t)
+	timingErr := e.flushTiming(ctx, t, t.completed && !t.timingTerminal)
+	if t.completed {
+		t.timingTerminal = true
+	}
+	if timingErr != nil {
+		e.logError(ctx, t.binding.RunID, timingErr)
+		e.queue.AddAfter(timingQueueKey(t.binding.Workflow.Name), time.Second)
+	}
+	return err
 }
 
 func (e *Executor) observationBudget(t *tracking) time.Duration {
@@ -363,6 +385,7 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 	if err != nil {
 		return &nativeReadError{err}
 	}
+	e.timingSnapshot(t, o.workflow, pods)
 	var terminalError error
 	if (t.final != nil || terminalWorkflow(w)) && !t.completed {
 		// A reader told the run finished sees its final steps and counts.
@@ -399,25 +422,6 @@ func (e *Executor) logError(ctx context.Context, id string, err error) {
 		return
 	}
 	e.config.Logger.ErrorContext(ctx, reasonObserve, "run_id", id, "cause", err)
-}
-func (e *Executor) writeEvidence(ctx context.Context, id string, o Observation) error {
-	if len(o.Nodes) == 0 {
-		return nil
-	}
-	sequence, err := e.config.Progress.BeginEvidence(ctx, stateport.Action{}, stateport.EvidenceStart{RunID: id, Nodes: len(o.Nodes)})
-	if err != nil {
-		return err
-	}
-	for offset := 0; offset < len(o.Nodes); offset += 128 {
-		batch := stateport.NodeBatch{RunID: id, Sequence: sequence, Offset: offset, Nodes: o.Nodes[offset:min(offset+128, len(o.Nodes))]}
-		if err = e.config.Progress.PutNodes(ctx, stateport.Action{}, batch); err != nil {
-			return err
-		}
-	}
-	if o.Complete {
-		return e.config.Progress.CompleteEvidence(ctx, stateport.Action{}, stateport.EvidenceCompletion{RunID: id, Sequence: sequence})
-	}
-	return nil
 }
 
 // saveProgress writes the steps and, for a queued run, what it waits for,
@@ -473,6 +477,7 @@ func (e *Executor) publish(ctx context.Context, t *tracking, o Observation) erro
 		t.completed = true
 		t.evidenceUntil = e.config.Now().Add(terminalEvidenceGrace)
 		e.mu.Unlock()
+		e.timingDeadline(t)
 		e.queue.AddAfter(t.binding.Workflow.Name, terminalEvidenceGrace)
 	}
 	return err

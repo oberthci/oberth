@@ -47,7 +47,7 @@ func liveNodeInformer(t *testing.T, total int) (*argowatch.Hub, *kubefake.Client
 		kube.PrependWatchReactor(resource, noWatchList)
 	}
 	argo.PrependWatchReactor("workflows", noWatchList)
-	h, err := argowatch.New(argowatch.Config{Namespace: "ci", Workflows: argo.ArgoprojV1alpha1().Workflows("ci"), Pods: kube.CoreV1().Pods("ci"), Nodes: kube.CoreV1().Nodes()})
+	h, err := argowatch.New(argowatch.Config{Now: func() time.Time { return time.Unix(1800000000, 0) }, Namespace: "ci", Workflows: argo.ArgoprojV1alpha1().Workflows("ci"), Pods: kube.CoreV1().Pods("ci"), Nodes: kube.CoreV1().Nodes()})
 	if err != nil {
 		t.Fatal(err)
 	}

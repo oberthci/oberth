@@ -27,6 +27,7 @@ type Config struct {
 	NewID        func() string
 	OnError      func(error)
 	Runs         RunStore
+	Timing       TimingStore
 	Authority    AuthorityStore
 	Catalog      CatalogStore
 	Events       EventStore

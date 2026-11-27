@@ -227,6 +227,7 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 		if h.AvailabilityUnknown {
 			continue
 		}
+		e.timingHold(ctx, t, h)
 		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
 			continue
 		}

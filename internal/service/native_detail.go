@@ -74,6 +74,7 @@ func infrastructureDescription(cause string) string {
 // Public detail is rebuilt from typed, allowlisted facts for every caller.
 // Neither an unscoped actor nor an opaque retained string permits raw disclosure.
 func projectNativeSummary(v *stepmodel.RunSummary) {
+	v.Timing = nil
 	reason := safeNativeReason(v.DisplayReason)
 	v.DisplayReason = reason
 	if v.Status == stepmodel.RunPassed && stepmodel.NativeWait(v.DisplayReason) {
@@ -83,6 +84,7 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 	v.Detail = credentialDetail(v.DisplayReason, v.Detail)
 	for i := range v.Steps {
 		step := &v.Steps[i]
+		step.Timing = nil
 		reason := safeNativeReason(step.DisplayReason)
 		step.DisplayReason = reason
 		if step.Status == stepmodel.StepUnknown && step.DisplayReason == "" {

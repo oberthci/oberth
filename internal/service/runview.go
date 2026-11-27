@@ -74,20 +74,26 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if end < len(steps) {
 		r.NextStepOffset = &end
 	}
-	out, err := s.record(ctx, a, r)
-	if err != nil {
-		return out, err
+	if err := s.readStepTiming(ctx, &r); err != nil {
+		return apicontract.RunRecord{}, err
 	}
-	if err = s.cyclePage(ctx, r, q, &out); err != nil {
+	record, err := s.record(ctx, a, r)
+	if err != nil {
+		return record, err
+	}
+	if err := s.readWorkflowTiming(ctx, r, &record.RunSummary); err != nil {
+		return record, err
+	}
+	if err = s.cyclePage(ctx, r, q, &record); err != nil {
 		return apicontract.RunRecord{}, err
 	}
 	usage, err := s.c.Logs.Usage(ctx, r)
 	if err != nil {
-		return out, err
+		return record, err
 	}
-	out.UnarmedSteps = unarmedSteps(r)
-	out.LogUsage = &usage
-	return out, nil
+	record.UnarmedSteps = unarmedSteps(r)
+	record.LogUsage = &usage
+	return record, nil
 }
 
 // record shows a resolved run with its recorded cause. Callers pass only runs
@@ -267,7 +273,7 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 			return nil, ctx.Err()
 		}
 		wg.Add(1)
-		go func() { defer wg.Done(); defer func() { <-slots }(); s.branchCount(ctx, &out[i]) }()
+		go func() { defer wg.Done(); defer func() { <-slots }(); s.branchCount(ctx, &record[i]) }()
 	}
 	wg.Wait()
 	return out, nil

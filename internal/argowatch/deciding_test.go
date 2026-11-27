@@ -98,7 +98,7 @@ func TestWatchSelectorsAndPodReassignment(t *testing.T) {
 	}}
 	pod := core.Pod{ObjectMeta: meta.ObjectMeta{Name: "physical", Namespace: "ci", ResourceVersion: "1", Labels: map[string]string{"workflows.argoproj.io/workflow": "before"}}}
 	pods := podLists{watchCalls: newWatchCalls(), items: []core.Pod{pod}}
-	h, ctx, changes := startWatchHub(t, argowatch.Config{Namespace: "ci", Workflows: workflows, Pods: pods})
+	h, ctx, changes := startWatchHub(t, argowatch.Config{Now: func() time.Time { return time.Unix(1800000000, 0) }, Namespace: "ci", Workflows: workflows, Pods: pods})
 	if got := watchOption(t, ctx, workflows.options).LabelSelector; got != "oberth.ci/engine=argo" {
 		t.Fatal("workflow watch lost selector", got)
 	}
@@ -141,7 +141,7 @@ func TestWorkflowWatchFailureAndRelistDeletion(t *testing.T) {
 		}
 	}
 	pods := podLists{watchCalls: newWatchCalls()}
-	h, ctx, changes := startWatchHub(t, argowatch.Config{Namespace: "ci", Workflows: workflows, Pods: pods})
+	h, ctx, changes := startWatchHub(t, argowatch.Config{Now: func() time.Time { return time.Unix(1800000000, 0) }, Namespace: "ci", Workflows: workflows, Pods: pods})
 	_ = watchOption(t, ctx, workflows.options)
 	_ = watchOption(t, ctx, pods.options)
 	if got := changedName(t, ctx, changes); got != "gone" || !h.Healthy() {

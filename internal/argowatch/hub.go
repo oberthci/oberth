@@ -2,6 +2,7 @@ package argowatch
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -31,17 +32,26 @@ type Config struct {
 	Pods      Pods
 	Nodes     Nodes
 	Namespace string
+	Now       func() time.Time
 }
 type Hub struct {
 	workflows, pods, nodes cache.SharedIndexInformer
 	mu                     sync.RWMutex
 	changed                func(string)
 	healthy                [3]bool
+	synced                 [3]bool
+	epochs                 [3]uint64
+	sequence               uint64
+	now                    func() time.Time
+	observed               func(NativeObservation)
 	namespace              string
 }
 
 func New(c Config) (*Hub, error) {
-	h := &Hub{namespace: c.Namespace}
+	if c.Now == nil {
+		return nil, errors.New("native observation clock is unavailable")
+	}
+	h := &Hub{namespace: c.Namespace, now: c.Now, epochs: [3]uint64{1, 1, 1}}
 	var err error
 	h.workflows, err = h.informer(informerInput{index: 0, client: c.Workflows, selector: "oberth.ci/engine=argo", object: &wf.Workflow{}, list: func(ctx context.Context, o meta.ListOptions) (runtime.Object, error) { return c.Workflows.List(ctx, o) }, watch: c.Workflows.Watch})
 	if err != nil {
@@ -71,14 +81,17 @@ func (h *Hub) informer(in informerInput) (cache.SharedIndexInformer, error) {
 		ListWithContextFunc: func(ctx context.Context, o meta.ListOptions) (runtime.Object, error) {
 			o.LabelSelector = in.selector
 			result, err := in.list(ctx, o)
-			h.health(in.index, err == nil)
+			h.listed(in.index, result, err)
 			return result, err
 		},
 		WatchFuncWithContext: func(ctx context.Context, o meta.ListOptions) (watch.Interface, error) {
 			o.LabelSelector = in.selector
 			result, err := in.watch(ctx, o)
-			h.health(in.index, err == nil)
-			return result, err
+			if err != nil {
+				h.sourceHealth(in.index, false)
+				return nil, err
+			}
+			return h.watch(ctx, in.index, result), nil
 		},
 	}
 	informer := cache.NewSharedIndexInformer(cache.ToListWatcherWithWatchListSemantics(lw, in.client), in.object, resyncPeriod, cache.Indexers{cache.NamespaceIndex: cache.MetaNamespaceIndexFunc, "workflow": workflowIndex, "ip": podIPIndex, "node": podNodeIndex})
@@ -93,13 +106,12 @@ func (h *Hub) informer(in informerInput) (cache.SharedIndexInformer, error) {
 	}); err != nil {
 		return nil, err
 	}
-	if err := informer.SetWatchErrorHandlerWithContext(func(_ context.Context, _ *cache.Reflector, _ error) { h.health(in.index, false) }); err != nil {
+	if err := informer.SetWatchErrorHandlerWithContext(func(_ context.Context, _ *cache.Reflector, _ error) { h.sourceHealth(in.index, false) }); err != nil {
 		return nil, err
 	}
 	_, err := informer.AddEventHandler(cache.ResourceEventHandlerFuncs{AddFunc: h.change, UpdateFunc: h.update, DeleteFunc: h.change})
 	return informer, err
 }
-func (h *Hub) health(index int, healthy bool) { h.mu.Lock(); h.healthy[index] = healthy; h.mu.Unlock() }
 func (h *Hub) Healthy() bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()

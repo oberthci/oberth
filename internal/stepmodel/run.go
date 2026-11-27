@@ -25,6 +25,7 @@ type RunStep struct {
 	DisplayReason    string            `json:"display_reason"`
 	FailureClass     FailureClass      `json:"failure_class,omitempty"`
 	Detail           string            `json:"detail,omitempty"`
+	Timing           *NativeTiming     `json:"native_timing,omitempty"`
 	Diagnostic       *NativeDiagnostic `json:"native_diagnostic,omitempty"`
 	StartedAt        *time.Time        `json:"started_at"`
 	FinishedAt       *time.Time        `json:"finished_at"`
@@ -104,6 +105,7 @@ type RunSummary struct {
 	Status        RunStatus         `json:"status"` // queued|running|passed|failed|cancelled
 	DisplayReason string            `json:"display_reason"`
 	Detail        string            `json:"detail,omitempty"`
+	Timing        *NativeTiming     `json:"native_timing,omitempty"`
 	Diagnostic    *NativeDiagnostic `json:"native_diagnostic,omitempty"`
 	NativePhase   *NativePhase      `json:"native_phase,omitempty"`
 	CreatedAt     time.Time         `json:"created_at"`

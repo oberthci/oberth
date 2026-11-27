@@ -22,7 +22,7 @@ func TestResyncHealthAndPodNotification(t *testing.T) {
 	if !h.Healthy() {
 		t.Fatal("both healthy")
 	}
-	h.health(1, false)
+	h.sourceHealth(1, false)
 	if h.Healthy() {
 		t.Fatal("pod outage ignored")
 	}
