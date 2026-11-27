@@ -97,6 +97,8 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 	if repair != nil {
 		p.review = append(p.review, "Repair: roll back the interrupted change, then apply this release.")
 	}
+	p.review = append(p.review, schemaRecoveryReview(record)...)
+	p.rehash()
 	return m.reviewWriterUpgrade(ctx, &UpgradePlan{Plan: p, record: record, options: o, repair: repair})
 }
 func (r Record) ID() string {

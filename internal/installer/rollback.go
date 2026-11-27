@@ -257,6 +257,10 @@ func (m Maintenance) RollbackReview() ([]string, error) {
 		"State: " + r.State,
 		"Backup: " + r.BackupPath,
 	}
+	if recovery := schemaRecoveryReview(r); len(recovery) > 0 {
+        lines = []string{lines[0], lines[1], lines[2], lines[3], lines[5], lines[6], lines[9], lines[10]}
+        return append(lines, recovery...), nil
+    }
 	if semver.Compare(r.TargetVersion, "v0.30.19") >= 0 && semver.Compare(r.Source.Version, "v0.30.19") < 0 {
 		lines = append(lines,
 			"Sealed schedule admissions from v0.30.19 may refuse after this downgrade.",

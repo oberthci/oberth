@@ -110,6 +110,9 @@ func (m Maintenance) schemaRecovery(code string, cause error, r Record) *Problem
 	} else {
 		detail = "No pre-upgrade backup was requested."
 	}
+	if review := schemaRecoveryReview(r); len(review) > 0 {
+		detail += "\n" + strings.Join(review, "\n")
+	}
 	detail += "\nBackup key: " + m.Engine.Credentials.pathFor("backup.agekey")
 	detail += "\nRollback record: " + m.Engine.Credentials.pathFor("rollback.json")
 	if cause != nil {

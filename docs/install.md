@@ -122,12 +122,25 @@ path "auth/token/revoke-self" { capabilities = ["update"] }
 GET to verify, run Check, then POST `/v1/auth/token/revoke-self` to revoke the session:
 `oberth secretstore check --config <config> --ca-file <ca> --token-file <operator-session>`.
 ## Roll back
-Review with `oberth rollback --dry-run`, then `oberth rollback --yes` using the current profile.
-Rollback keeps the current key. Schema, cluster UID or revision changes refuse. Reruns resume it.
-Without the record, inspect the deployed revision. Offline `--release-dir <directory>` needs signed
-source-version files. Before rolling v0.30.19 back to v0.30.18, pause schedules and finish/cancel
-every child; verify collection before removing YAML declarations; verify CronWorkflows are gone.
-Recreate schedules with the restored release before resuming; startup sync can fail.
+Review the saved record with `oberth rollback --dry-run`, then run `oberth rollback --yes` with its
+original profile. A different schema, cluster UID or unexpected revision refuses before writes.
+Repeating resumes rollback; without the record, inspect the deployed revision. Offline, use
+`--release-dir <directory>` with signed source-version files; another version refuses.
+For schema 7 → v0.30.18, rollback refuses: v0.30.18 cannot open schema 7. Recover with the
+verified signed v0.30.18 release and the pre-upgrade **schema-6** archive named by
+`oberth rollback --dry-run` / `rollback.json`, or the pre-upgrade data-volume copy. Preserve the
+schema-7 volume; stop all writers and restore onto a separate empty volume for the original
+installation. With a storage copy, restore its original database/log layout. For the encrypted
+database-only archive, verify its recorded digest, decrypt privately and pipe the database stream
+to v0.30.18 `oberth restore-database --destination /restore-schema6/oberth.db
+--schema-identity oberth-schema-v1 --audit-domain oberth-audit-v2` on that empty volume. Keep the
+original installation Secrets/store and matching saved chart choices; start only the verified
+v0.30.18 server/chart against the restored volume. This is manual original-installation recovery,
+not the fresh-installation restore below: the automatic archive excludes Secrets, store data and
+logs. All post-backup history (runs, evidence, timing receipts and audit entries) is lost. A schema-7
+archive cannot recover v0.30.18. Never lower the schema number or drop tables to force it open.
+For a same-schema v0.30.19 → v0.30.18 rollback, pause schedules, finish/cancel every child,
+verify collection and remove CronWorkflows; recreate schedules with the restored release.
 ## Back up
 `oberth backup --out <new-archive-file>` encrypts database, bundled store data and five installation
 Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator public login keys.
