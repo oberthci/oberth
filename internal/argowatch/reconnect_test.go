@@ -35,7 +35,7 @@ func (c *reconnectClient) Watch(_ context.Context, o meta.ListOptions) (watch.In
 func TestNormalWatchReconnectRecoversHealth(t *testing.T) {
 	c := &reconnectClient{streams: make(chan *watch.RaceFreeFakeWatcher, 4)}
 	pods := podLists{watchCalls: newWatchCalls()}
-	h, ctx, changes := startWatchHub(t, argowatch.Config{Now: time.Now, Namespace: "ci", Workflows: c, Pods: pods})
+	h, ctx, changes := startWatchHub(t, argowatch.Config{Now: func() time.Time { return time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC) }, Namespace: "ci", Workflows: c, Pods: pods})
 	first := <-c.streams
 	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own", Namespace: "ci", ResourceVersion: "2", UID: "own", Labels: map[string]string{"oberth.ci/engine": "argo"}}}
 	first.Add(w)

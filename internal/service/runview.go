@@ -74,14 +74,8 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if end < len(steps) {
 		r.NextStepOffset = &end
 	}
-	if err := s.readStepTiming(ctx, &r); err != nil {
-		return apicontract.RunRecord{}, err
-	}
-	record, err := s.record(ctx, a, r)
+	record, err := s.recordWithTiming(ctx, a, &r)
 	if err != nil {
-		return record, err
-	}
-	if err := s.readWorkflowTiming(ctx, r, &record.RunSummary); err != nil {
 		return record, err
 	}
 	if err = s.cyclePage(ctx, r, q, &record); err != nil {
@@ -93,6 +87,20 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	}
 	record.UnarmedSteps = unarmedSteps(r)
 	record.LogUsage = &usage
+	return record, nil
+}
+
+func (s *Service) recordWithTiming(ctx context.Context, a actor.Actor, r *stateport.Run) (apicontract.RunRecord, error) {
+	if err := s.readStepTiming(ctx, r); err != nil {
+		return apicontract.RunRecord{}, err
+	}
+	record, err := s.record(ctx, a, *r)
+	if err != nil {
+		return record, err
+	}
+	if err := s.readWorkflowTiming(ctx, *r, &record.RunSummary); err != nil {
+		return record, err
+	}
 	return record, nil
 }
 
