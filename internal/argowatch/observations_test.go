@@ -31,6 +31,9 @@ func TestNativeWatchClosureAndTombstoneAreOrdered(t *testing.T) {
 			t.Fatal("cache delivery preceded tombstone", last)
 		}
 		underlying.Stop()
+		if event := <-wrapped.ResultChan(); event.Type != watch.Error {
+			t.Fatal("closure did not require relist", event)
+		}
 		if _, ok := <-wrapped.ResultChan(); ok {
 			t.Fatal("closed source stayed open")
 		}

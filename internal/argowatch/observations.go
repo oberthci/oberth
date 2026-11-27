@@ -98,6 +98,14 @@ func (h *Hub) watch(ctx context.Context, index int, native watch.Interface) watc
 				return
 			case event, ok := <-native.ResultChan():
 				if !ok {
+					h.sourceHealth(index, false)
+					// A resumed watch cannot reobserve unchanged or deleted objects.
+					// Ask the existing reflector to relist before restoring coverage.
+					select {
+					case w.result <- watch.Event{Type: watch.Error, Object: &meta.Status{Status: meta.StatusFailure, Reason: meta.StatusReasonExpired, Code: 410, Message: "Watch closed; synchronized re-observation required."}}:
+					case <-ctx.Done():
+					case <-w.stop:
+					}
 					return
 				}
 				h.watchEvent(index, event)
