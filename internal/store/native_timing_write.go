@@ -22,11 +22,15 @@ func writeNativeTiming(ctx context.Context, tx *sql.Tx, batch stateport.NativeTi
 		return err
 	}
 	budget := nativeTimingBudget{workflow: batch.Workflow.Clone()}
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM native_timing WHERE run_id=? AND kind='step'`, batch.RunID).Scan(&budget.keys); err != nil {
-		return databaseError(err)
+	if len(batch.Steps) > 0 {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM native_timing WHERE run_id=? AND kind='step'`, batch.RunID).Scan(&budget.keys); err != nil {
+			return databaseError(err)
+		}
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(length(CAST(value AS BLOB))+length(path)),0) FROM native_timing WHERE run_id=? AND kind='detail'`, batch.RunID).Scan(&budget.bytes); err != nil {
-		return databaseError(err)
+	if len(batch.Details) > 0 {
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(length(CAST(value AS BLOB))+length(path)),0) FROM native_timing WHERE run_id=? AND kind='detail'`, batch.RunID).Scan(&budget.bytes); err != nil {
+			return databaseError(err)
+		}
 	}
 	if err := writeNativeDetails(ctx, tx, batch, &budget); err != nil {
 		return err
