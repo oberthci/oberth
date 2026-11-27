@@ -127,6 +127,15 @@ func nativeCostReplay(t *testing.T, total, matching int) {
 	if writeP95 >= 100*time.Millisecond || readP95 >= 100*time.Millisecond {
 		t.Fatal("native p95 exceeds budget", writeP95, readP95)
 	}
+	metrics := costRows(t, f.path)
+	writes := costTraceCounts(t, trace)
+	var combined int64
+	compositionOK(t, trace.QueryRowContext(t.Context(), `SELECT coalesce(sum(length(CAST(value AS BLOB))),0) FROM native_steps`).Scan(&combined))
+	t.Logf("combined_native_projection_and_receipt_bytes=%d (native_steps plus workflow/step/dictionary receipts)", combined+int64(metrics[3]))
+	walAfter := costWAL(f.path)
+	compositionOK(t, trace.Close())
+	compositionOK(t, f.store.Close())
+	t.Logf("shutdown_including_database_close_ms=%.4f", float64(costNow().Sub(drainStart))/float64(time.Millisecond))
 	storeAfter := costStoreCounters(f.store)
 	for name, count := range storeAfter {
 		storeAfter[name] = count - storeBefore[name]
@@ -136,14 +145,9 @@ func nativeCostReplay(t *testing.T, total, matching int) {
 	t.Logf("steady_wall_ms=%.4f process_cpu_ms=%.4f cumulative_process_write_bytes=%d (all files; not WAL-only)", float64(costNow().Sub(steadyStart))/float64(time.Millisecond), cpuAfter-cpuBefore, ioAfter-ioBefore)
 	var memory runtime.MemStats
 	runtime.ReadMemStats(&memory)
-	metrics := costRows(t, f.path)
-	writes := costTraceCounts(t, trace)
-	var combined int64
-	compositionOK(t, trace.QueryRowContext(t.Context(), `SELECT coalesce(sum(length(CAST(value AS BLOB))),0) FROM native_steps`).Scan(&combined))
-	t.Logf("combined_native_projection_and_receipt_bytes=%d (native_steps plus workflow/step/dictionary receipts)", combined+int64(metrics[3]))
 	totalWrites, evidenceWrites := f.progress.counts()
 	t.Logf("progress_transactions=%d evidence_completions=%d event_reader_acquisitions=%d row_mutations=%v", totalWrites-warmWrites, evidenceWrites-warmEvidence, len(reads), writes)
-	t.Logf("total=%d matching=%d p95_write_ms=%.4f p95_read_ms=%.4f unrelated_native_reads=0 shared_watches=%d wal_delta=%d heap_bytes=%d native_steps=%d nodes=%d timing_rows=%d timing_bytes=%d", total, matching, float64(writeP95)/float64(time.Millisecond), float64(readP95)/float64(time.Millisecond), watchCalls, costWAL(f.path)-walBefore, memory.HeapAlloc, metrics[0], metrics[1], metrics[2], metrics[3])
+	t.Logf("total=%d matching=%d p95_write_ms=%.4f p95_read_ms=%.4f unrelated_native_reads=0 shared_watches=%d wal_delta=%d heap_bytes=%d native_steps=%d nodes=%d timing_rows=%d timing_bytes=%d", total, matching, float64(writeP95)/float64(time.Millisecond), float64(readP95)/float64(time.Millisecond), watchCalls, walAfter-walBefore, memory.HeapAlloc, metrics[0], metrics[1], metrics[2], metrics[3])
 }
 
 func nativeCostRawChurn(t *testing.T, f *nativeCostFixture, subs []stateport.Subscription, cursors []int64) []time.Duration {
