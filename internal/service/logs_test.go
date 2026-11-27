@@ -54,23 +54,23 @@ func TestLogSelectionByCommitAndRef(t *testing.T) {
 		}
 	}
 }
-func TestLogsAuthorizeOnceAtPreparation(t *testing.T) {
+func TestLogsAuthorizeAtReadBoundaries(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	f.seed(stepmodel.RunRunning)
 	f.logs.ReadFunc = func(context.Context, stateport.Run, apicontract.RunLogsArgs) (apicontract.LogResult, error) {
-		if f.store.Calls()["Current"] != 2 {
-			t.Fatal("missing authorization before reading")
+		if got := f.store.Calls()["Current"]; got != 2 {
+			t.Fatalf("expected preparation and read authorization, got %d", got)
 		}
 		return apicontract.LogResult{}, nil
 	}
-	call, err := f.s.Service.PrepareLogs(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.LogsArgs{SHA: head})
+	call, err := f.s.PrepareLogs(t.Context(), caller(), logRequest{viewQuery: viewQuery{SHA: head}})
 	if err != nil || f.store.Calls()["Current"] != 1 {
-		t.Fatal("nested authorization", err)
+		t.Fatal("nested preparation authorization", err)
 	}
 	_, err = call(t.Context())
 	if err != nil || f.store.Calls()["Current"] != 3 {
-		t.Fatal("missing read or delivery authorization", err)
+		t.Fatal("read and delivery authorization", err)
 	}
 }
 
