@@ -18,6 +18,7 @@ import (
 // TimingStore is independent of native evidence generations and control writes.
 type TimingStore interface {
 	SaveNativeTiming(context.Context, stateport.NativeTimingBatch) error
+	SaveNativeTimings(context.Context, []stateport.NativeTimingBatch) error
 	WorkflowTiming(context.Context, string) (stepmodel.NativeTiming, error)
 	NativeTimingPaths(context.Context, string) ([]string, error)
 	NativeTiming(context.Context, string, []string) (map[string]stepmodel.NativeTiming, error)
@@ -96,22 +97,14 @@ func (e *Executor) flushTiming(ctx context.Context, t *tracking, fence bool) err
 		r.mu.Unlock()
 		return nil
 	}
-	batch := owner.batch()
-	owner.lastFlush = e.config.Now()
+	owners := e.dueTimings(owner, fence)
+	batches := make([]stateport.NativeTimingBatch, len(owners))
+	for i, peer := range owners {
+		batches[i] = peer.batch()
+		peer.lastFlush = e.config.Now()
+	}
 	r.mu.Unlock()
-	if err := e.config.Timing.SaveNativeTiming(ctx, batch); err != nil {
-		return err
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	// A callback during the transaction keeps every later dirty row and gap.
-	if owner.workflow.Sequence == batch.Workflow.Sequence {
-		owner.changed = false
-		clear(owner.dirty)
-		clear(owner.dirtyDetails)
-	}
-	owner.lastFlush = e.config.Now()
-	return nil
+	return e.saveTimings(ctx, owners, batches)
 }
 
 func (t *timingOwner) batch() stateport.NativeTimingBatch {

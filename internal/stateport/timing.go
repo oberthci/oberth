@@ -3,10 +3,11 @@ package stateport
 import "github.com/oberthci/oberth/internal/stepmodel"
 
 const (
-	NativeTimingKeys      = 2048
-	NativeTimingBytes     = 2048
-	NativeDetailBytes     = 16 << 10
-	NativeDictionaryBytes = 256 << 10
+	NativeTimingBatchLimit = 8
+	NativeTimingKeys       = 2048
+	NativeTimingBytes      = 2048
+	NativeDetailBytes      = 16 << 10
+	NativeDictionaryBytes  = 256 << 10
 )
 
 type NativeTimingBatch struct {

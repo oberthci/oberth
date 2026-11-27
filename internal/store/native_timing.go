@@ -13,11 +13,35 @@ import (
 // SaveNativeTiming commits only dirty observational rows. It creates no event,
 // control revision, audit record or wake hint, including at terminal handoff.
 func (s *Store) SaveNativeTiming(ctx context.Context, batch stateport.NativeTimingBatch) error {
+	return s.SaveNativeTimings(ctx, []stateport.NativeTimingBatch{batch})
+}
+
+// SaveNativeTimings shares one silent commit across a bounded set of due runs.
+// Each run keeps its own binding, sequence, dictionary and row limits.
+func (s *Store) SaveNativeTimings(ctx context.Context, batches []stateport.NativeTimingBatch) error {
 	if s.timing == nil {
 		return refuse(schema, nil)
 	}
+	if len(batches) == 0 || len(batches) > stateport.NativeTimingBatchLimit {
+		return refuse(invalid, nil)
+	}
 	return s.observe(ctx, func(tx *sql.Tx) error {
-		return writeNativeTiming(ctx, timingTransaction{Tx: tx, queries: s.timing}, batch)
+		changed := false
+		for _, batch := range batches {
+			err := writeNativeTiming(ctx, timingTransaction{Tx: tx, queries: s.timing}, batch)
+			var same unchanged
+			if errors.As(err, &same) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			changed = true
+		}
+		if !changed {
+			return unchanged{}
+		}
+		return nil
 	})
 }
 

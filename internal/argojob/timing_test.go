@@ -16,9 +16,11 @@ import (
 )
 
 type receiptMemory struct {
-	writes  []stateport.NativeTimingBatch
-	during  func()
-	failure error
+	writes      []stateport.NativeTimingBatch
+	groups      [][]stateport.NativeTimingBatch
+	bulkFailure error
+	during      func()
+	failure     error
 }
 
 func (*receiptMemory) NativeTimingPaths(context.Context, string) ([]string, error) { return nil, nil }
@@ -31,6 +33,18 @@ func (m *receiptMemory) SaveNativeTiming(_ context.Context, b stateport.NativeTi
 		fn()
 	}
 	return m.failure
+}
+func (m *receiptMemory) SaveNativeTimings(ctx context.Context, batches []stateport.NativeTimingBatch) error {
+	m.groups = append(m.groups, batches)
+	if m.bulkFailure != nil {
+		return m.bulkFailure
+	}
+	for _, batch := range batches {
+		if err := m.SaveNativeTiming(ctx, batch); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 func (*receiptMemory) WorkflowTiming(context.Context, string) (stepmodel.NativeTiming, error) {
 	return stepmodel.NativeTiming{}, nil
