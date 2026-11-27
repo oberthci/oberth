@@ -99,13 +99,7 @@ func (h *Hub) watch(ctx context.Context, index int, native watch.Interface) watc
 			case event, ok := <-native.ResultChan():
 				if !ok {
 					h.sourceHealth(index, false)
-					// A resumed watch cannot reobserve unchanged or deleted objects.
-					// Ask the existing reflector to relist before restoring coverage.
-					select {
-					case w.result <- watch.Event{Type: watch.Error, Object: &meta.Status{Status: meta.StatusFailure, Reason: meta.StatusReasonExpired, Code: 410, Message: "Watch closed; synchronized re-observation required."}}:
-					case <-ctx.Done():
-					case <-w.stop:
-					}
+					w.requireRelist(ctx)
 					return
 				}
 				h.watchEvent(index, event)
@@ -120,6 +114,16 @@ func (h *Hub) watch(ctx context.Context, index int, native watch.Interface) watc
 		}
 	}()
 	return w
+}
+
+// A resumed watch cannot reobserve unchanged or deleted objects. Ask the
+// existing reflector to relist before restoring coverage.
+func (w *orderedWatch) requireRelist(ctx context.Context) {
+	select {
+	case w.result <- watch.Event{Type: watch.Error, Object: &meta.Status{Status: meta.StatusFailure, Reason: meta.StatusReasonExpired, Code: 410, Message: "Watch closed; synchronized re-observation required."}}:
+	case <-ctx.Done():
+	case <-w.stop:
+	}
 }
 
 func (h *Hub) watchEvent(index int, event watch.Event) {

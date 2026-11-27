@@ -20,7 +20,7 @@ type pendingPodTiming struct {
 
 func (t *timingOwner) retainPendingPod(event argowatch.NativeObservation, pod *core.Pod) {
 	uid := string(pod.UID)
-	if uid == "" || pod.Annotations["workflows.argoproj.io/node-id"] == "" || pod.Annotations["workflows.argoproj.io/node-name"] == "" {
+	if !pendingPodIdentity(pod) {
 		return
 	}
 	old, exists := t.pendingPods[uid]
@@ -29,24 +29,14 @@ func (t *timingOwner) retainPendingPod(event argowatch.NativeObservation, pod *c
 		t.touchWorkflow(event)
 		return
 	}
-	if exists && (old.value.Attempts[0].NodeID != pod.Annotations["workflows.argoproj.io/node-id"] || old.value.Attempts[0].NodeName != pod.Annotations["workflows.argoproj.io/node-name"]) {
+	if exists && !samePendingPod(old, pod) {
 		return
 	}
-	value := old.value.Clone()
+	seed := old.value
 	if !exists {
-		value = stepmodel.NativeTiming{WorkflowUID: t.binding.Workflow.UID, Process: t.workflow.Process, Incomplete: true,
-			Attempts: []stepmodel.NativeAttemptTiming{{NodeID: pod.Annotations["workflows.argoproj.io/node-id"], NodeName: pod.Annotations["workflows.argoproj.io/node-name"]}}}
+		seed.WorkflowUID, seed.Process = t.binding.Workflow.UID, t.workflow.Process
 	}
-	a := &value.Attempts[0]
-	for _, status := range pod.Status.ContainerStatuses {
-		if !slices.ContainsFunc(a.Containers, func(c stepmodel.NativeContainerTiming) bool { return c.Name == status.Name }) {
-			a.Containers = append(a.Containers, stepmodel.NativeContainerTiming{Name: status.Name})
-		}
-	}
-	timingPodMilestones(a, pod)
-	value = timingHealth(value, event, true)
-	value.Cutoff = new(event.At)
-	value = stateport.BoundNativeTiming(value, uid)
+	value := compactPendingPod(seed, event, pod, uid)
 	if len(value.Attempts) != 1 || value.Attempts[0].NodeID == "" {
 		t.workflow.Omitted.Attempts++
 		t.touchWorkflow(event)
@@ -60,6 +50,34 @@ func (t *timingOwner) retainPendingPod(event argowatch.NativeObservation, pod *c
 	if !reflect.DeepEqual(old.value, value) {
 		t.touchWorkflow(event)
 	}
+}
+
+func pendingPodIdentity(pod *core.Pod) bool {
+	return pod.UID != "" && pod.Annotations["workflows.argoproj.io/node-id"] != "" && pod.Annotations["workflows.argoproj.io/node-name"] != ""
+}
+
+func samePendingPod(old pendingPodTiming, pod *core.Pod) bool {
+	a := old.value.Attempts[0]
+	return a.NodeID == pod.Annotations["workflows.argoproj.io/node-id"] && a.NodeName == pod.Annotations["workflows.argoproj.io/node-name"]
+}
+
+func compactPendingPod(old stepmodel.NativeTiming, event argowatch.NativeObservation, pod *core.Pod, uid string) stepmodel.NativeTiming {
+	value := old.Clone()
+	if len(value.Attempts) == 0 {
+		value = stepmodel.NativeTiming{WorkflowUID: old.WorkflowUID, Process: old.Process, Incomplete: true,
+			Attempts: []stepmodel.NativeAttemptTiming{{NodeID: pod.Annotations["workflows.argoproj.io/node-id"], NodeName: pod.Annotations["workflows.argoproj.io/node-name"]}}}
+	}
+	a := &value.Attempts[0]
+	for _, status := range pod.Status.ContainerStatuses {
+		if !slices.ContainsFunc(a.Containers, func(c stepmodel.NativeContainerTiming) bool { return c.Name == status.Name }) {
+			a.Containers = append(a.Containers, stepmodel.NativeContainerTiming{Name: status.Name})
+		}
+	}
+	timingPodMilestones(a, pod)
+	value = timingHealth(value, event, true)
+	value.Cutoff = new(event.At)
+	value = stateport.BoundNativeTiming(value, uid)
+	return value
 }
 
 func (t *timingOwner) takePendingPods(id, name string) []pendingPodTiming {
