@@ -75,9 +75,15 @@ func TestNativeTimingIsBoundSilentAndSurvivesBackup(t *testing.T) {
 	}
 	want, err := s.NativeTiming(t.Context(), r.ID, []string{"build"})
 	requireOK(t, err)
+	b.Workflow.Sequence = 2
 	b.Steps["build"] = stepmodel.NativeTiming{WorkflowUID: "foreign", Process: "process", Sequence: 2}
 	if err := s.SaveNativeTiming(t.Context(), b); err == nil {
 		t.Fatal("foreign receipt accepted")
+	}
+	unchanged, err := s.NativeTiming(t.Context(), r.ID, []string{"build"})
+	requireOK(t, err)
+	if !reflect.DeepEqual(want, unchanged) {
+		t.Fatal("rejected UID changed previous receipt")
 	}
 	var dictionaryBefore string
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT value FROM native_timing WHERE run_id=? AND kind='detail'`, r.ID).Scan(&dictionaryBefore))
