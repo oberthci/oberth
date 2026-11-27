@@ -51,7 +51,7 @@ func publicTiming(value stepmodel.NativeTiming, uid string) *stepmodel.NativeTim
 		}
 	}
 	value.Causes = slices.DeleteFunc(value.Causes, func(c stepmodel.NativeCauseInterval) bool {
-		return schedulingDescription(c.Cause).detail == "" || !timingSource(c.Source)
+		return schedulingDescription(c.Cause) == "" || !timingSource(c.Source)
 	})
 	for i := range value.Causes {
 		value.Causes[i].PodUID, value.Causes[i].Details, value.Causes[i].Epoch = "", nil, 0

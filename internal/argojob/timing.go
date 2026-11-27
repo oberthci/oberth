@@ -27,7 +27,6 @@ type timingRegistry struct {
 	mu      sync.Mutex
 	process string
 	owners  map[string]*timingOwner
-	health  map[string]argowatch.NativeObservation
 }
 
 type timingOwner struct {
@@ -49,7 +48,7 @@ type timingOwner struct {
 }
 
 func newTimings() *timingRegistry {
-	return &timingRegistry{process: rand.Text(), owners: map[string]*timingOwner{}, health: map[string]argowatch.NativeObservation{}}
+	return &timingRegistry{process: rand.Text(), owners: map[string]*timingOwner{}}
 }
 
 func (r *timingRegistry) attach(e *Executor, b nativebinding.RunBinding, plan admissioncontract.Plan) {
@@ -168,7 +167,6 @@ func (e *Executor) loadTiming(ctx context.Context, t *tracking) error {
 }
 
 func (r *timingRegistry) receiveHealth(event argowatch.NativeObservation) {
-	r.health[event.Source] = event
 	for _, t := range r.owners {
 		if !t.accepts() || event.Source == "node" && !t.hasNodeTiming() {
 			continue
