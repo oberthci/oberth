@@ -23,6 +23,12 @@ func TestPodTombstoneBeforeWorkflowNode(t *testing.T) {
 	p.CreationTimestamp = meta.NewTime(at)
 	p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{StartedAt: meta.NewTime(at), FinishedAt: meta.NewTime(at.Add(time.Second))}}}}
 	e.timings.receive(argowatch.NativeObservation{Source: "pod", Epoch: 1, Sequence: 2, At: at.Add(time.Second), Healthy: true, Synced: true, Deleted: true, Object: p})
+	owner := e.timings.owners[tr.binding.Workflow.Name]
+	for _, pending := range owner.pendingPods {
+		if pending.event.Object != nil {
+			t.Fatal("pending receipt retained the native object")
+		}
+	}
 	p = nil
 	runtime.GC() // The observer queue has not run, and the Pod is gone.
 	e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 1, Sequence: 3, At: at.Add(2 * time.Second), Healthy: true, Synced: true, Object: w})
