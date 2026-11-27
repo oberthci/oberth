@@ -38,6 +38,7 @@ type timingOwner struct {
 	details                       map[string]stateport.NativeDetail
 	dirtyDetails                  map[string]bool
 	dictionaryBytes               int
+	pendingPods                   map[string]pendingPodTiming
 	dirty                         map[string]bool
 	changed, loaded, sealed       bool
 	receiptOnly                   bool

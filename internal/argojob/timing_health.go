@@ -15,6 +15,10 @@ func (t *timingOwner) health(event argowatch.NativeObservation) {
 			return
 		}
 	}
+	for uid, p := range t.pendingPods {
+		p.value = stateport.BoundNativeTiming(timingHealth(p.value, event, false), uid)
+		t.pendingPods[uid] = p
+	}
 	t.workflow = timingHealth(t.workflow, event, false)
 	t.workflow.Sequence++
 	t.changed = true
@@ -68,6 +72,13 @@ func (t *timingOwner) restore(old stepmodel.NativeTiming, steps map[string]stepm
 	old = restartTiming(old, process)
 	old = mergeTimingRecovery(old, t.workflow)
 	old.Omitted.Keys += omitted
+	for uid := range t.pendingPods {
+		if len(t.steps)+len(t.pendingPods) <= stateport.NativeTimingKeys {
+			break
+		}
+		delete(t.pendingPods, uid)
+		old.Omitted.Attempts++
+	}
 	old.Sequence = sequence
 	t.workflow = stateport.BoundNativeTiming(old, "")
 	t.changed = true

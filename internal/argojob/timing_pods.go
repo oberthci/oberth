@@ -10,6 +10,7 @@ import (
 )
 
 func (t *timingOwner) podObject(event argowatch.NativeObservation, pod *core.Pod) {
+	matched := false
 	for path, value := range t.steps {
 		index := slices.IndexFunc(value.Attempts, func(a stepmodel.NativeAttemptTiming) bool {
 			return a.NodeID == pod.Annotations["workflows.argoproj.io/node-id"] && a.NodeName == pod.Annotations["workflows.argoproj.io/node-name"]
@@ -17,6 +18,7 @@ func (t *timingOwner) podObject(event argowatch.NativeObservation, pod *core.Pod
 		if index < 0 || pod.UID == "" {
 			continue
 		}
+		matched = true
 		before := value.Clone()
 		value = value.Clone()
 		index = timingPodAttempt(&value, index, pod)
@@ -30,6 +32,9 @@ func (t *timingOwner) podObject(event argowatch.NativeObservation, pod *core.Pod
 		_ = diagnosePod(&d, pod, timingTemplate(*attempt))
 		t.cause(&value, event, timingCause{node: attempt.NodeID, container: d.container, restart: timingRestart(pod, d.container), cause: nativeCause(d.reason), pod: string(pod.UID), message: d.detail})
 		t.commitRow(path, before, value, event)
+	}
+	if !matched {
+		t.retainPendingPod(event, pod)
 	}
 }
 

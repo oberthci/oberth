@@ -78,7 +78,7 @@ func (t *timingOwner) row(path string) (stepmodel.NativeTiming, bool) {
 	if value, ok := t.steps[path]; ok {
 		return value.Clone(), true
 	}
-	if len(path) > 512 || len(t.steps) >= stateport.NativeTimingKeys {
+	if len(path) > 512 || len(t.steps)+len(t.pendingPods) >= stateport.NativeTimingKeys {
 		t.workflow.Omitted.Keys++
 		t.workflow.Sequence++
 		t.changed = true
@@ -200,6 +200,7 @@ func (t *timingOwner) detail(value *stepmodel.NativeTiming, message string) stri
 }
 
 func (t *timingOwner) workflowNode(event argowatch.NativeObservation, w *wf.Workflow, node wf.NodeStatus, path string) {
+	pending := t.takePendingPods(node.ID, node.Name)
 	value, ok := t.row(path)
 	if !ok {
 		return
@@ -222,6 +223,7 @@ func (t *timingOwner) workflowNode(event argowatch.NativeObservation, w *wf.Work
 			a.Containers = append(a.Containers, stepmodel.NativeContainerTiming{Name: name})
 		}
 	}
+	value = bindPendingPods(value, index, pending)
 	d := diagnose(node, nil, false, nodeTemplate(w, node, admissioncontract.MaxNestingDepth))
 	t.cause(&value, event, timingCause{node: node.ID, cause: nativeCause(d.reason), message: node.Message})
 	t.commitRow(path, before, value, event)

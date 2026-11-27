@@ -92,6 +92,8 @@ func (t *timingOwner) closeTiming(at time.Time) {
 		at = t.until
 	}
 	t.sealed, t.receiptOnly, t.changed = true, true, true
+	t.workflow.Omitted.Attempts += uint64(len(t.pendingPods))
+	clear(t.pendingPods)
 	t.workflow.Sequence++
 	t.workflow = closeTimingValue(t.workflow, at)
 	for key, value := range t.steps {
