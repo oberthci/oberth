@@ -17,8 +17,8 @@ type nativeTimingBudget struct {
 	omitted     stepmodel.NativeOmissions
 }
 
-func writeNativeTiming(ctx context.Context, tx *sql.Tx, batch stateport.NativeTimingBatch) error {
-	if err := validateNativeTiming(ctx, tx, batch); err != nil {
+func writeNativeTiming(ctx context.Context, tx timingTransaction, batch stateport.NativeTimingBatch) error {
+	if err := validateNativeTiming(ctx, tx.Tx, batch); err != nil {
 		return err
 	}
 	budget := nativeTimingBudget{workflow: batch.Workflow.Clone()}
@@ -32,7 +32,7 @@ func writeNativeTiming(ctx context.Context, tx *sql.Tx, batch stateport.NativeTi
 			return databaseError(err)
 		}
 	}
-	if err := writeNativeDetails(ctx, tx, batch, &budget); err != nil {
+	if err := writeNativeDetails(ctx, tx.Tx, batch, &budget); err != nil {
 		return err
 	}
 	if err := writeNativeStepTimings(ctx, tx, batch, &budget); err != nil {
@@ -78,7 +78,7 @@ func writeNativeDetails(ctx context.Context, tx *sql.Tx, batch stateport.NativeT
 	return nil
 }
 
-func writeNativeStepTimings(ctx context.Context, tx *sql.Tx, batch stateport.NativeTimingBatch, budget *nativeTimingBudget) error {
+func writeNativeStepTimings(ctx context.Context, tx timingTransaction, batch stateport.NativeTimingBatch, budget *nativeTimingBudget) error {
 	paths := make([]string, 0, len(batch.Steps))
 	for path := range batch.Steps {
 		paths = append(paths, path)

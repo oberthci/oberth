@@ -2,6 +2,7 @@ package store
 
 import (
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -27,14 +28,25 @@ func BenchmarkNativeTimingWorkflowOnly(b *testing.B) {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
+	cpu := timingBenchmarkCPU(b)
 	for b.Loop() {
 		value.Sequence++
 		if err := s.SaveNativeTiming(b.Context(), stateport.NativeTimingBatch{RunID: id, Workflow: value}); err != nil {
 			b.Fatal(err)
 		}
 	}
+	b.ReportMetric((timingBenchmarkCPU(b)-cpu)/float64(b.N), "cpu-ns/op")
 	last, err := s.WorkflowTiming(b.Context(), id)
 	if err != nil || last.Sequence != value.Sequence {
 		b.Fatal("workflow receipt did not commit", last.Sequence, value.Sequence, err)
 	}
+}
+
+func timingBenchmarkCPU(b *testing.B) float64 {
+	b.Helper()
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
+		b.Fatal(err)
+	}
+	return float64(usage.Utime.Sec+usage.Stime.Sec)*1e9 + float64(usage.Utime.Usec+usage.Stime.Usec)*1e3
 }

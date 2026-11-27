@@ -38,6 +38,7 @@ type Store struct {
 	path                                                        string
 	options                                                     Options
 	writer, readers, auditReaders, authReaders, readiness, idle *sql.DB
+	timing                                                      *timingStatements
 	protocols                                                   [2]chan struct{}
 	uses                                                        chan string
 	usesDone                                                    chan struct{}
@@ -101,6 +102,10 @@ func Open(ctx context.Context, path string, options Options) (*Store, error) {
 		return nil, err
 	}
 	s.progress, err = prepareProgressStatements(ctx, s.writer)
+	if err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
+	s.timing, err = prepareTimingStatements(ctx, s.writer)
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -205,6 +210,9 @@ func (s *Store) Close() error {
 	}
 	if s.progress != nil {
 		errs = append(errs, s.progress.close())
+	}
+	if s.timing != nil {
+		errs = append(errs, s.timing.close())
 	}
 	return errors.Join(errs...)
 }

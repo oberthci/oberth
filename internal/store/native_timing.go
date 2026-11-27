@@ -13,7 +13,12 @@ import (
 // SaveNativeTiming commits only dirty observational rows. It creates no event,
 // control revision, audit record or wake hint, including at terminal handoff.
 func (s *Store) SaveNativeTiming(ctx context.Context, batch stateport.NativeTimingBatch) error {
-	return s.observe(ctx, func(tx *sql.Tx) error { return writeNativeTiming(ctx, tx, batch) })
+	if s.timing == nil {
+		return refuse(schema, nil)
+	}
+	return s.observe(ctx, func(tx *sql.Tx) error {
+		return writeNativeTiming(ctx, timingTransaction{Tx: tx, queries: s.timing}, batch)
+	})
 }
 
 type timingRow struct {
@@ -22,7 +27,7 @@ type timingRow struct {
 	omitted         stepmodel.NativeOmissions
 }
 
-func writeStepTiming(ctx context.Context, tx *sql.Tx, row timingRow, keys *int) (bool, int, error) {
+func writeStepTiming(ctx context.Context, tx timingTransaction, row timingRow, keys *int) (bool, int, error) {
 	if len(row.path) > 512 {
 		return false, 1, nil
 	}
@@ -40,9 +45,9 @@ func writeStepTiming(ctx context.Context, tx *sql.Tx, row timingRow, keys *int) 
 	return written, 0, err
 }
 
-func writeTimingRow(ctx context.Context, tx *sql.Tx, row timingRow) (bool, error) {
+func writeTimingRow(ctx context.Context, tx timingTransaction, row timingRow) (bool, error) {
 	var previous string
-	err := tx.QueryRowContext(ctx, `SELECT value FROM native_timing WHERE run_id=? AND kind=? AND path=?`, row.run, row.kind, row.path).Scan(&previous)
+	err := tx.StmtContext(ctx, tx.queries.read).QueryRowContext(ctx, row.run, row.kind, row.path).Scan(&previous)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, databaseError(err)
 	}
@@ -59,7 +64,7 @@ func writeTimingRow(ctx context.Context, tx *sql.Tx, row timingRow) (bool, error
 	row.value.Omitted.Keys += row.omitted.Keys
 	row.value.Omitted.Details += row.omitted.Details
 	body := encode(stateport.BoundNativeTiming(row.value, row.path))
-	_, err = tx.ExecContext(ctx, `INSERT INTO native_timing VALUES(?,?,?,?) ON CONFLICT(run_id,kind,path) DO UPDATE SET value=excluded.value`, row.run, row.kind, row.path, body)
+	_, err = tx.StmtContext(ctx, tx.queries.write).ExecContext(ctx, row.run, row.kind, row.path, body)
 	return err == nil, databaseError(err)
 }
 
