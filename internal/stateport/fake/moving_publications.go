@@ -128,12 +128,15 @@ func (f *Runs) SettlePublication(ctx context.Context, a stateport.Action, q stat
 	return err
 }
 func (f *Runs) RetryPublication(ctx context.Context, a stateport.Action, q stateport.PublicationAttempt) error {
-	_, err := f.changePublication(ctx, publicationChange{q.ID, "publication.retry", a, func(_ *runMemory, p *model.Publication) error {
+	_, err := f.changePublication(ctx, publicationChange{q.ID, "publication.retry", a, func(m *runMemory, p *model.Publication) error {
 		if p.Attempts != q.ExpectedAttempts {
 			return runProblem(publicerr.Conflict)
 		}
 		if p.Status != model.PublicationFailed && (p.Status != model.PublicationPending || p.RetryAt == nil) {
 			return runProblem(publicerr.InvalidTransition)
+		}
+		if err := m.archiveAvailable(p.RunID, false); err != nil {
+			return err
 		}
 		p.Attempted = true
 		p.Attempts = 0

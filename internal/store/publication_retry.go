@@ -22,6 +22,9 @@ func (s *Store) RetryPublication(ctx context.Context, action stateport.Action, i
 		if p.Status != model.PublicationFailed && (p.Status != model.PublicationPending || p.RetryAt == nil) {
 			return refuse(transition, nil)
 		}
+		if err := archiveAvailable(ctx, tx, p.RunID, false); err != nil {
+			return err
+		}
 		p.Status = model.PublicationPending
 		p.Attempted = true
 		p.Attempts = 0

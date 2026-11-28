@@ -23,6 +23,9 @@ func resumeOrigin(ctx context.Context, tx *sql.Tx, input stateport.Acceptance) (
 	if !resumeOriginMatches(old, input) {
 		return o, refuse(invalid, nil)
 	}
+	if err := archiveAvailable(ctx, tx, old.ID, true); err != nil {
+		return o, err
+	}
 	var found int
 	err = tx.QueryRowContext(ctx, `SELECT count(*) FROM runs INDEXED BY run_ref WHERE repo_id=? AND ref=? AND json_extract(origin,'$.resumed_from')=?`, old.RepositoryID, old.Ref, old.ID).Scan(&found)
 	if err != nil {

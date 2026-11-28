@@ -18,6 +18,12 @@ func (s *Store) PreparePromotion(ctx context.Context, a stateport.Action, p mode
 	p.Revision = 1
 	p.Status = model.PromotionPending
 	return s.change(ctx, mutation{a.Actor, "promotion.prepare", "promotion", p.ID, map[string]string{"reason": a.Reason}}, func(tx *sql.Tx) error {
+		if err := archiveAvailable(ctx, tx, p.SourceRunID, false); err != nil {
+			return err
+		}
+		if err := archiveAvailable(ctx, tx, p.RunID, false); err != nil {
+			return err
+		}
 		id, err := repositoryNumber(ctx, tx, p.Repo)
 		if err != nil {
 			return err
@@ -44,6 +50,14 @@ func readPromotion(ctx context.Context, tx *sql.Tx, id string) (model.Promotion,
 	return p, nil
 }
 func savePromotion(ctx context.Context, tx *sql.Tx, p model.Promotion) error {
+	if p.Status == model.PromotionPending {
+		if err := archiveAvailable(ctx, tx, p.RunID, false); err != nil {
+			return err
+		}
+		if err := archiveAvailable(ctx, tx, p.SourceRunID, false); err != nil {
+			return err
+		}
+	}
 	var run any
 	if p.RunID != "" {
 		run = p.RunID
@@ -93,6 +107,11 @@ func (s *Store) finishPromotion(ctx context.Context, tx *sql.Tx, q stateport.Pro
 	p.Reason = q.Reason
 	p.Detail = q.Detail
 	if q.RunID != "" {
+		if q.RunID != p.RunID {
+			if err := archiveAvailable(ctx, tx, q.RunID, false); err != nil {
+				return err
+			}
+		}
 		p.RunID = q.RunID
 	}
 	return savePromotion(ctx, tx, p)

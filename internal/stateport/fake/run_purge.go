@@ -15,6 +15,27 @@ func (m *runMemory) purgeable(id string) error {
 	if !runTerminal(r) {
 		return runProblem(publicerr.Conflict)
 	}
+	if r.Origin.AssistRequested || m.purgeDependents(id) {
+		return runProblem(publicerr.Conflict)
+	}
+	return m.purgeWork(id)
+}
+
+func (m *runMemory) purgeDependents(id string) bool {
+	for _, child := range m.runs {
+		if child.Origin.ResumedFrom == id {
+			return true
+		}
+	}
+	for _, p := range m.promotions {
+		if (p.RunID == id || p.SourceRunID == id) && p.Status == "pending" {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *runMemory) purgeWork(id string) error {
 	for _, o := range m.obligations {
 		if o.RunID == id && o.Value != "" {
 			return runProblem(publicerr.Conflict)
@@ -33,14 +54,19 @@ func (f *Runs) BeginPurge(ctx context.Context, a stateport.Action, id, receipt s
 		return runProblem(publicerr.InvalidInput)
 	}
 	return f.movingChange(ctx, "BeginPurge", a.Events, func(m *runMemory) error {
-		if err := m.purgeable(id); err != nil {
-			return err
-		}
 		if p, ok := m.purges[id]; ok {
 			if p.ID != receipt {
 				return runProblem(publicerr.Conflict)
 			}
+			if !p.Completed {
+				if err := m.purgeable(id); err != nil {
+					return err
+				}
+			}
 			return noRunChange{}
+		}
+		if err := m.purgeable(id); err != nil {
+			return err
 		}
 		m.purges[id] = stateport.PurgeReceipt{RunID: id, ID: receipt}
 		m.record(a.Actor, "logs.purge.begin", id, a.Reason)
@@ -50,12 +76,15 @@ func (f *Runs) BeginPurge(ctx context.Context, a stateport.Action, id, receipt s
 
 func (f *Runs) FinishPurge(ctx context.Context, a stateport.Action, id, receipt string) error {
 	return f.movingChange(ctx, "FinishPurge", a.Events, func(m *runMemory) error {
-		if err := m.purgeable(id); err != nil {
-			return err
-		}
 		p, ok := m.purges[id]
 		if !ok || p.ID != receipt {
 			return runProblem(publicerr.Conflict)
+		}
+		if p.Completed {
+			return noRunChange{}
+		}
+		if err := m.purgeable(id); err != nil {
+			return err
 		}
 		p.Completed = true
 		m.purges[id] = p

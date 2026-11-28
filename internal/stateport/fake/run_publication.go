@@ -27,6 +27,9 @@ func (m *runMemory) publication(a stateport.Action, p model.Publication, r state
 	if _, exists := m.publications[p.ID]; exists {
 		return runProblem(publicerr.Conflict)
 	}
+	if err := m.archiveAvailable(p.RunID, false); err != nil {
+		return err
+	}
 	p.Status = model.PublicationPending
 	m.publications[p.ID] = p.Clone()
 	m.record(a.Actor, "publication.prepare", p.ID, a.Reason)

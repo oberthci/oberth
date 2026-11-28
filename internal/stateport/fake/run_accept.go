@@ -254,6 +254,9 @@ func (m *runMemory) recordAcceptActions(actions []model.AuditAction) error {
 }
 
 func (m *runMemory) resumeOrigin(a stateport.Acceptance, result *stateport.Run) error {
+	if err := m.archiveAvailable(a.Resume.ResumedFrom, true); err != nil {
+		return err
+	}
 	old, ok := m.runs[a.Resume.ResumedFrom]
 	if !ok || old.Status != stepmodel.RunFailed || old.Repo != result.Repo || old.Ref != result.Ref || old.Origin.NativeUID() != a.Resume.NativeUID() {
 		return runProblem(publicerr.Conflict)

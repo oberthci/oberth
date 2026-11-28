@@ -75,20 +75,20 @@ func changeRerunFixture(t *testing.T, s *Store, input *stateport.Acceptance, mod
 	}
 }
 
-func TestPurgeRepeatsProtectionChecks(t *testing.T) {
+func TestPurgeIntentFencesNewPublication(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
 	r, _ := accepted(t, s, "run")
 	a := stateport.Action{Actor: "operator"}
 	requireOK(t, s.Finish(t.Context(), a, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
 	requireOK(t, s.BeginPurge(t.Context(), a, r.ID, "receipt"))
-	requireOK(t, s.PreparePublication(t.Context(), a, publicationIntent(r)))
-	requireCode(t, s.BeginPurge(t.Context(), a, r.ID, "receipt"), publicerr.Conflict)
-	requireCode(t, s.FinishPurge(t.Context(), a, r.ID, "receipt"), publicerr.Conflict)
+	requireCode(t, s.PreparePublication(t.Context(), a, publicationIntent(r)), publicerr.Conflict)
+	requireOK(t, s.BeginPurge(t.Context(), a, r.ID, "receipt"))
+	requireOK(t, s.FinishPurge(t.Context(), a, r.ID, "receipt"))
 	receipt, err := s.PurgeReceipt(t.Context(), r.ID)
 	requireOK(t, err)
-	if receipt.Completed {
-		t.Fatal("protected evidence purge acknowledged")
+	if !receipt.Completed {
+		t.Fatal("fenced purge did not complete")
 	}
 }
 func TestCancellationObligationRemainsReadable(t *testing.T) {

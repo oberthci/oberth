@@ -14,28 +14,43 @@ func (s *Store) BeginPurge(ctx context.Context, action stateport.Action, runID, 
 		return refuse(invalid, nil)
 	}
 	return s.change(ctx, mutation{action.Actor, "logs.purge.begin", "run", runID, receipt}, func(tx *sql.Tx) error {
-		if err := purgeable(ctx, tx, runID); err != nil {
-			return err
-		}
 		var previous string
-		err := tx.QueryRowContext(ctx, `SELECT receipt FROM purge WHERE run_id=?`, runID).Scan(&previous)
+		var completed bool
+		err := tx.QueryRowContext(ctx, `SELECT receipt,completed FROM purge WHERE run_id=?`, runID).Scan(&previous, &completed)
 		if err == nil {
 			if previous != receipt {
 				return refuse(purgeReceiptChanged, nil)
+			}
+			if !completed {
+				if err := purgeable(ctx, tx, runID); err != nil {
+					return err
+				}
 			}
 			return unchanged{}
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return databaseError(err)
 		}
+		if err := purgeable(ctx, tx, runID); err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO purge VALUES(?,?,0)`, runID, receipt)
 		return databaseError(err)
 	}, action.Events...)
 }
 
-// FinishPurge repeats protection checks before acknowledging removed evidence bytes.
+// FinishPurge acknowledges removed evidence bytes once for the recorded intent.
 func (s *Store) FinishPurge(ctx context.Context, action stateport.Action, runID, receipt string) error {
 	return s.change(ctx, mutation{action.Actor, "logs.purge.finish", "run", runID, receipt}, func(tx *sql.Tx) error {
+		var previous string
+		var completed bool
+		err := tx.QueryRowContext(ctx, `SELECT receipt,completed FROM purge WHERE run_id=?`, runID).Scan(&previous, &completed)
+		if err != nil || previous != receipt {
+			return refuse(purgeReceiptChanged, err)
+		}
+		if completed {
+			return unchanged{}
+		}
 		if err := purgeable(ctx, tx, runID); err != nil {
 			return err
 		}
@@ -60,12 +75,17 @@ func purgeable(ctx context.Context, tx *sql.Tx, runID string) error {
 		return refuse(purgeRunning, nil)
 	}
 	var protected bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM obligations WHERE run_id=? AND value<>'') OR EXISTS(SELECT 1 FROM publications
-WHERE run_id=? AND status='pending')`, runID, runID).Scan(&protected)
+	err = tx.QueryRowContext(ctx, `WITH RECURSIVE dependents(id) AS (
+SELECT ? UNION SELECT child.id FROM runs child INDEXED BY run_ref JOIN dependents p
+ON json_extract(child.origin,'$.resumed_from')=p.id WHERE child.repo_id=? AND child.ref=?)
+SELECT EXISTS(SELECT 1 FROM obligations JOIN dependents d ON run_id=d.id WHERE value<>'')
+OR EXISTS(SELECT 1 FROM publications JOIN dependents d ON run_id=d.id WHERE status='pending')
+OR EXISTS(SELECT 1 FROM promotions JOIN dependents d ON run_id=d.id OR json_extract(value,'$.source_run_id')=d.id WHERE status='pending')
+OR EXISTS(SELECT 1 FROM dependents WHERE id<>?)`, runID, r.RepositoryID, r.Ref, runID).Scan(&protected)
 	if err != nil {
 		return databaseError(err)
 	}
-	if protected {
+	if protected || r.Origin.AssistRequested {
 		return refuse(purgeProtected, nil)
 	}
 	return nil

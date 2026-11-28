@@ -61,6 +61,8 @@ func (f *testLogs) Read(ctx context.Context, r stateport.Run, q apicontract.RunL
 }
 func (f *testLogs) Purge(ctx context.Context, r stateport.Run) error { return f.PurgeFunc(ctx, r) }
 
+func (*testLogs) PreparePurge(context.Context, stateport.Run) error { return nil }
+
 func (*testLogs) Usage(_ context.Context, r stateport.Run) (logcontract.Usage, error) {
 	return logcontract.Usage{PhysicalRunID: r.ID}, nil
 }

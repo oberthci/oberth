@@ -46,6 +46,9 @@ func (s *Store) preparePublication(ctx context.Context, tx *sql.Tx, input statep
 }
 
 func (s *Store) writePublication(ctx context.Context, tx *sql.Tx, p model.Publication, reason string) error {
+	if err := archiveAvailable(ctx, tx, p.RunID, false); err != nil {
+		return err
+	}
 	repoID, err := repositoryNumber(ctx, tx, p.Repo)
 	if err != nil {
 		return err

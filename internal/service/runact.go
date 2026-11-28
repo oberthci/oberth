@@ -8,6 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -108,6 +109,16 @@ func (s *Service) preparePurge(ctx context.Context, a actor.Actor, q runAction) 
 		return nil, bad("reason")
 	}
 	return bounded(func(ctx context.Context) (apicontract.Receipt, error) {
+		previous, err := s.c.Runs.PurgeReceipt(ctx, r.ID)
+		if err == nil && previous.Completed {
+			return apicontract.Receipt{ID: r.ID, State: reasonPurged}, nil
+		}
+		if err != nil && publicerr.Classify(err).Code() != publicerr.NotFound {
+			return apicontract.Receipt{}, err
+		}
+		if err := s.c.Logs.PreparePurge(ctx, r); err != nil {
+			return apicontract.Receipt{}, err
+		}
 		action := stateport.Action{Actor: a.Identity, Reason: q.Reason}
 		receipt := "logs:" + r.ID
 		if err := s.c.Runs.BeginPurge(ctx, action, r.ID, receipt); err != nil {

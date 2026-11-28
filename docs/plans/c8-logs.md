@@ -123,8 +123,7 @@ C3/C11 compose; C5 verifies native bindings before opening log streams.
 7. Confine evidence to the log root, validate run IDs, require regular files, and refuse
    symlink evidence during purge. `Usage` counts one archive; `Inventory` counts the root. `Purge`
    removes only owned body/index files and returns removed bytes and errors, creating
-  nothing. C2 fences writers and repeats protection checks
-   under audited purge; C8 cannot decide eligibility. Retention keeps immutable
+  nothing. Destructive admission requires an affirmative durable archive handoff and complete receipt transfer; unknown completion refuses before intent. C8 cannot decide eligibility. Retention keeps immutable
    run/step/audit facts. do not retain obsolete sidecar names or delete C7's YAML plan.
 
 The human CLI view puts each selected step's own output under its step heading.
@@ -177,4 +176,4 @@ Default own-output reads trust the native projector's authored-container role.
 Container-set membership comes from the native template, including a member named
 `main`; sidecars and executor containers do not acquire that role from their names.
 
-Read-only usage separates body/index logical and allocated bytes, capture loss from window truncation, physical resume sources, current protection and pending/completed purge receipts. Legacy purge time and archive eligibility remain unknown; preview grants no purge permission. Run get/log views carry only the authorized run's usage. Admin version adds a paged, non-atomic installation inventory with staging, unknown/nonregular entries, root allocation, owner-tracked unlinked spools/reservations and actual filesystem free bytes/inodes. Inventory takes no append gate; unknown accounting withholds budget headroom. The operator policy is 6 GiB logs, review at 4 GiB toward 3 GiB; projected drain reserve and reclaimable bytes stay unknown until their owners supply them. No expiry or deletion follows a read.
+Read-only usage separates body/index logical and allocated bytes, capture loss from window truncation, physical resume sources, current protection and pending/completed purge receipts. Legacy purge time and archive eligibility remain unknown; preview grants no purge permission. Run get/log views carry only the authorized run's usage. Admin version adds a paged, non-atomic installation inventory with staging, unknown/nonregular entries, root allocation, owner-tracked unlinked spools/reservations and open reader inodes (charged once until the last close) and actual filesystem free bytes/inodes. Durable protection is reported separately from unknown archive eligibility. DB/WAL/Git/other state has a separate 4 GiB advisory budget; metadata-only traversal is bounded, follows no links, excludes the log root and withholds headroom on unknown allocation. Inventory takes no append gate; unknown accounting withholds budget headroom. The operator policy is 6 GiB logs, review at 4 GiB toward 3 GiB; projected drain reserve and reclaimable bytes stay unknown until their owners supply them. No expiry or deletion follows a read.

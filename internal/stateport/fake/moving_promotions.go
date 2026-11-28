@@ -17,6 +17,12 @@ func (f *Runs) PreparePromotion(ctx context.Context, a stateport.Action, p model
 		if _, ok := m.promotions[p.ID]; ok {
 			return runProblem(publicerr.Conflict)
 		}
+		if err := m.archiveAvailable(p.SourceRunID, false); err != nil {
+			return err
+		}
+		if err := m.archiveAvailable(p.RunID, false); err != nil {
+			return err
+		}
 		p.Revision = 1
 		p.Status = model.PromotionPending
 		m.promotions[p.ID] = p.Clone()
@@ -89,11 +95,29 @@ func (m *runMemory) finishPromotion(a stateport.Action, q stateport.PromotionUpd
 	p.Reason = q.Reason
 	p.Detail = q.Detail
 	if q.RunID != "" {
+		if q.RunID != p.RunID {
+			if err := m.archiveAvailable(q.RunID, false); err != nil {
+				return err
+			}
+		}
 		p.RunID = q.RunID
+	}
+	if err := m.promotionAvailable(p); err != nil {
+		return err
 	}
 	m.promotions[p.ID] = p
 	m.record(a.Actor, "promotion.finish", p.ID, a.Reason)
 	return nil
+}
+
+func (m *runMemory) promotionAvailable(p model.Promotion) error {
+	if p.Status != model.PromotionPending {
+		return nil
+	}
+	if err := m.archiveAvailable(p.SourceRunID, false); err != nil {
+		return err
+	}
+	return m.archiveAvailable(p.RunID, false)
 }
 func (f *Runs) FinishPromotion(ctx context.Context, a stateport.Action, q stateport.PromotionUpdate) error {
 	return f.movingChange(ctx, "FinishPromotion", a.Events, func(m *runMemory) error {
@@ -118,6 +142,9 @@ func (m *runMemory) linkPromotion(a stateport.Acceptance, r stateport.Run) error
 		return runProblem(publicerr.Conflict)
 	}
 	p = p.Clone()
+	if err := m.archiveAvailable(p.SourceRunID, false); err != nil {
+		return err
+	}
 	p.RunID = r.ID
 	p.Revision++
 	m.promotions[p.ID] = p
