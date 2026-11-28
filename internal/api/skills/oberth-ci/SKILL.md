@@ -44,7 +44,8 @@ If consent names only a previously displayed Pod, do not dispatch against a repl
 An explicit inspected action can use `run_hold_exec {"id":"11111111","step":"test","argv":["pwd"],"timeout_s":60}`.
 Commands use the step's identity and mounts and may change files or downstream outputs. Never print its environment or credential files.
 After inspection and an authored fix, release with `run_hold_abandon {"id":"11111111","step":"test"}`.
-Assistance remains disabled until separately enabled under the existing assist and secret-route gates.
+Assistance and same-Pod resume remain disabled until separately enabled under the existing revision-4 assist and secret-route gates.
+For an enabled same-Pod resume, follow the returned mode and keep the current hold live until the authorized handoff; see fix/resume.
 After a resumed pass, reuse authorization already given for that exact fresh full run and invoke run_rerun directly.
 Only when the fresh-run decision is unresolved, use `run_next {"id":"11111111"}`. Accept returns the exact R2/F decision; it submits nothing.
 The host must explicitly invoke run_rerun once after an accepted decision. Decline, cancellation and no answer submit nothing.

@@ -247,8 +247,9 @@ class GuidanceContract(unittest.TestCase):
         self.assertRegex(implementation, r'if plan\.InPod == nil \{\s+return plan, nil\s+\}\s+if !assistEnabled \{\s+return plan, refusal\("assist", nil\)')
         declared = set(re.findall(r'mode:"([^"]+)"', text))
         self.assertEqual(modes, {"retry"})
-        self.assertEqual(declared, modes)
-        self.assertIn("no same-Pod resume mode", text)
+        self.assertEqual(declared, set(re.findall(r'return\s*"([^"]+)"', mode[1])))
+        self.assertIn("stays dormant while assist is off", text)
+        self.assertIn("revision-4 assist and secret-route guards", text)
         self.assertIn("Held-Pod reruns stay dormant with assist off", text)
 
     def test_release_origin_snapshot_matches_canonical_constant(self):
