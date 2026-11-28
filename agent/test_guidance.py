@@ -225,7 +225,7 @@ class GuidanceContract(unittest.TestCase):
 
     def test_server_owns_wait_retry_and_assistance_rules(self):
         text = server_instructions()
-        for phrase in ("next_after_id", "snapshot_needed", "holds_drained", "after_task", "finished observer", "retry_hint", "current availability", "run_hold_exec", "push the fix", "release with run_hold_abandon", "Never replay an exec", "unassisted", "verbatim", "unknown hint"):
+        for phrase in ("next_after_id", "snapshot_needed", "holds_drained", "after_task", "finished observer", "retry_hint", "current availability", "run_hold_exec", "push the fix", "release with run_hold_abandon", "Never replay an exec", "unassisted", "verbatim", "unknown hint", "run_next"):
             self.assertIn(phrase, text)
         for removed in ("run_continue", "run_hold_patch", "abandon_at"):
             self.assertNotIn(removed, text)

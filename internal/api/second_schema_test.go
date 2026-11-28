@@ -44,6 +44,9 @@ func TestSecondPopulateSchemas(t *testing.T) {
 			t.Fatal("missing fixture", m.Name)
 		}
 		data, _ := json.Marshal(secondSchemaSample(m.OutputSchema))
+		if m.Name == "run_next" {
+			data, _ = json.Marshal(decisionTarget())
+		}
 		ptr := reflect.New(out.Type())
 		if err := json.Unmarshal(data, ptr.Interface()); err != nil {
 			t.Errorf("%s generated result decode: %v", m.Name, err)
@@ -94,6 +97,12 @@ func secondSchemaReply(t *testing.T, f *fixture, m apicontract.Metadata) *httpte
 		}
 		w.Body.Reset()
 		_ = json.NewEncoder(w.Body).Encode(map[string]any{"result": task.Result.Result})
+	}
+	if m.Name == "run_next" {
+		var args apicontract.RunNextArgs
+		raw, _ := json.Marshal(toolArgs(m))
+		_ = json.Unmarshal(raw, &args)
+		return decisionRequest(f, args.ID, decisionState(t, w), formAnswer{"cancel", true})
 	}
 	return w
 }

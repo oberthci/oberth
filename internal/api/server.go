@@ -36,6 +36,7 @@ type Config struct {
 }
 
 type Server struct {
+	forms           decisionForms
 	observers       context.Context
 	cancelObservers context.CancelFunc
 	ui              uiBundle

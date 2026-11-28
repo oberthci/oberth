@@ -16,6 +16,9 @@ func (m message) caused(cause error) *publicerr.Error {
 // messages is the complete transport refusal catalogue, constructed per owner.
 func messages() map[string]message {
 	return map[string]message{
+		"formCapability":     {publicerr.InvalidInput, "Form interaction is required.", "Use an interactive host with form support, or explicitly request the intended rerun."},
+		"decision":           {publicerr.InvalidInput, "Run decision is stale or invalid.", "Read the exact resumed run and fix, then request a new decision if consent remains unresolved."},
+		"decisionQuota":      {publicerr.Unavailable, "Run decision quota reached.", "Wait fifteen minutes for a decision to expire, then request it again."},
 		"taskCapability":     {publicerr.InvalidInput, "Observation Tasks are required.", "Use a host with the Tasks extension and rediscover the server."},
 		"task":               {publicerr.InvalidInput, "Observation is unavailable or expired.", "Read the target's current state and attach a new observation."},
 		"originConfig":       {publicerr.InvalidInput, "MCP browser origin is invalid.", "Configure the server's public HTTP or HTTPS URL."},

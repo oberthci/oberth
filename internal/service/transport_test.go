@@ -24,7 +24,7 @@ func TestRealTransportBindingsCompile(t *testing.T) {
 		}
 		n++
 	}
-	if n != 75 {
+	if n != 76 {
 		t.Fatalf("bindings %d", n)
 	}
 }

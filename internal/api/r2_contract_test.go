@@ -63,7 +63,7 @@ func TestRemovedToolsHaveNoAuthorityOrCatalogue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(listTools(t, r, admin())) != 75 {
+	if len(listTools(t, r, admin())) != 76 {
 		t.Fatal("removed tools changed the wrong tool count")
 	}
 }

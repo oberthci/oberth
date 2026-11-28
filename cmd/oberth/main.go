@@ -131,7 +131,7 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 			return a.failedDetail(err, options.detail)
 		}
 	}
-	data, refused, err := callRemote(ctx, remote, remoteCall{row.definition, input, options.bearerFile})
+	data, refused, err := a.callExplicit(ctx, remote, remoteCall{row.definition, input, options.bearerFile})
 	if err != nil {
 		var problems usageProblems
 		if errors.As(err, &problems) {

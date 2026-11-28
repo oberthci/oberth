@@ -6,6 +6,7 @@ import (
 
 // RunsTools declares the runs service operations.
 type RunsTools struct {
+	RunNext        Binding[RunNextArgs, RunDecision]         `tool:"run_next" command:"run next" summary:"Decide whether to request a fresh full run." desc:"Collect an unresolved fresh-run decision after a resumed pass. Answering never creates a run. After an accepted decision, explicitly invoke run_rerun on the exact resumed run. Reuse consent already given for that action without another form."`
 	Logs           Binding[LogsArgs, LogResult]              `tool:"logs" command:"log" flow:"true" summary:"Read retained logs for a native object." tail:"200" desc:"Read retained native log bytes for a selected object. Discover node and container selectors before narrowing a log window."`
 	RunCancel      Binding[RunCancelArgs, Receipt]           `tool:"run_cancel" summary:"Cancel a run." desc:"Request cancellation of an authorized run with an audit reason. Use run_get to observe its final durable state." mutation:"true" check:"run_get"`
 	RunCheck       Binding[RunCheckArgs, RunCheckResult]     `tool:"run_check" command:"check" flow:"true" summary:"Check pipeline files before pushing." desc:"Inspect authored pipeline files without accepting work or changing state. Correct the findings before pushing the pipeline."`

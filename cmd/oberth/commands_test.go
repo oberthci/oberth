@@ -165,20 +165,33 @@ func TestRemoteTransportFlags(t *testing.T) {
 			token := app.env("OBERTH_TOKEN_FILE")
 			flags := []string{"--url", "https://localhost:8123", "--token-file", token, "--ca-file", "pin", "--client-cert", "cert", "--client-key", "key"}
 			args := append(flags, "tool", row.definition.Name, "-")
-			if app.run(context.Background(), args) != 0 || got == nil || got.URL.Host != "localhost:8123" || got.Header.Get("Authorization") != "Bearer valid" {
+			code := app.run(context.Background(), args)
+			if row.definition.Name == "run_next" {
+				if code != 2 || got != nil || !strings.Contains(diagnostic.String(), "interactive terminal") {
+					t.Fatal("redirected decision reached the server", code, diagnostic.String())
+				}
+				assertParsedTransport(t, flags)
+				return
+			}
+			if code != 0 || got == nil || got.URL.Host != "localhost:8123" || got.Header.Get("Authorization") != "Bearer valid" {
 				t.Fatalf("transport override failed: %s", diagnostic.String())
 			}
 			assertParsedTransport(t, flags)
-			out.Reset()
-			if app.run(context.Background(), []string{"help", "tool", row.definition.Name}) != 0 {
-				t.Fatal("help failed")
-			}
-			for _, flag := range transportFlags(&commonOptions{}) {
-				if !strings.Contains(out.String(), "--"+flag.name+" (") {
-					t.Fatal("transport flag absent from help")
-				}
-			}
+			assertTransportHelp(t, app, out, row.definition.Name)
 		})
+	}
+}
+
+func assertTransportHelp(t *testing.T, app application, out *bytes.Buffer, name string) {
+	t.Helper()
+	out.Reset()
+	if app.run(context.Background(), []string{"help", "tool", name}) != 0 {
+		t.Fatal("help failed")
+	}
+	for _, flag := range transportFlags(&commonOptions{}) {
+		if !strings.Contains(out.String(), "--"+flag.name+" (") {
+			t.Fatal("transport flag absent from help")
+		}
 	}
 }
 
@@ -203,6 +216,10 @@ func TestNoPrivateKeyInArgvOrOutput(t *testing.T) {
 
 func assertToolReachable(t *testing.T, row command) {
 	t.Helper()
+	if row.definition.Name == "run_next" {
+		TestCLIInteractionRunNextRefusesWithoutTerminal(t)
+		return
+	}
 	if row.definition.Name == "secret_put" {
 		assertPrivateSecretCommandReachable(t, row)
 		return

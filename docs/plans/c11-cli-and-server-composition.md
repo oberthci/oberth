@@ -333,3 +333,5 @@ join before service shutdown; an unfinished owner keeps its dependencies open.
 
 Wire aliases → explicit DTOs; engine fallback → native Argo; startup migration →
 operator cutover outside the product.
+
+Run next alone requires an interactive input terminal and advertises form support. It uses bounded read-only MRTR, binds opaque continuation and exact arguments, and prints the decision and suggested command without executing it. EOF, decline and interruption submit nothing. Other explicit actions retain their existing consent and refuse unexpected interaction.

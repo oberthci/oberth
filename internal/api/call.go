@@ -28,6 +28,10 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		s.createTask(w, r, c, observationCall{x, params, t})
 		return
 	}
+	if params.Name == "run_next" {
+		s.runDecision(w, r, c, decisionCall{x, params})
+		return
+	}
 	trace := s.toolTrace(t.meta, r.Header)
 	defer s.finishTrace(trace)
 	release, err := s.reserveCall(c, t.meta)

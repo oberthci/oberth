@@ -198,4 +198,6 @@ push, wait, promotion and release, without host trust changes.
 
 ### Fix and resume
 
-For a late failure, obtain consent, push the committed fix parked, call run_resume and watch run.finished. Its resumed_from data selects the resume loop: fix and resume again on failure, or after consent run_rerun once on a pass. Promote only the passing unassisted run. The run box keeps its existing status, reason and grey other kind.
+For a late failure, obtain consent, push the committed fix parked, call run_resume and keep its finished observation. Its resumed_from data selects the resume loop: fix and resume again on failure, or after consent run_rerun once on a pass. Promote only the passing unassisted run. The run box keeps its existing status, reason and grey other kind.
+
+Only unresolved fresh-run consent after a resumed pass uses run_next. Its form returns an exact R2/F decision and never submits work; explicit later run_rerun owns admission. Already-given exact consent skips the form.

@@ -62,7 +62,7 @@ The tool registry exposes these operation families:
 
 | Family | Surface |
 | --- | --- |
-| Run observation and evidence | `status`, `wait`, `logs`, `run_list`, `run_get`, `run_logs`, `system_status` |
+| Run observation and evidence | `status`, `wait`, `logs`, `run_list`, `run_get`, `run_logs`, `run_next`, `system_status` |
 | Run actions and assistance | `run_check`, `run_cancel`, `run_rerun`, `run_resume`, `run_purge`, `run_hold_list`, `run_hold_exec`, `run_hold_abandon` |
 | Publication and promotion | `sync`, `promote`, `promotion_list`, `promote_status`, `promote_retry`, `publish_retry`, `publication_abandon` |
 | Issues | `issue_create`, `issue_get`, `issue_get_many`, `issue_list`, `issue_update`, `issue_append`, `issue_close`, `issue_reopen`, `issue_delete`, `issue_lock`, `issue_import` |

@@ -96,7 +96,7 @@ func TestToolRegistryAndDecodeContract(t *testing.T) {
 	}
 	request(f, "POST", "/mcp", []byte(`{"jsonrpc":"2.0","id":1,"method":"server/discover"}`))
 	tools := listTools(t, r, admin())
-	if len(tools) != 75 {
+	if len(tools) != 76 {
 		t.Fatalf("incomplete inventory: %d", len(tools))
 	}
 	for _, tool := range tools {
@@ -446,7 +446,7 @@ func modernRequest(r *http.Request) *http.Request {
 			var object map[string]json.RawMessage
 			_ = json.Unmarshal(params, &object)
 			meta := apicontract.ClientMetadata()
-			meta[apicontract.ClientCapabilitiesMeta] = json.RawMessage(`{"extensions":{"io.modelcontextprotocol/tasks":{}}}`)
+			meta[apicontract.ClientCapabilitiesMeta] = json.RawMessage(`{"extensions":{"io.modelcontextprotocol/tasks":{}},"elicitation":{"form":{}}}`)
 			object["_meta"], _ = json.Marshal(meta)
 			params, _ = json.Marshal(object)
 			wire.Params = params

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -189,7 +190,7 @@ func TestSkillExamplesUseRegisteredToolsAndArguments(t *testing.T) {
 			t.Fatal("retry-mode serial flow drifted", phrase)
 		}
 	}
-	for _, future := range []string{"run_next {", "after_task", "resultType:\"task\""} {
+	for _, future := range []string{"tasks/list", "tasks/result", "approved:true"} {
 		if strings.Contains(text, future) {
 			t.Fatal("unshipped behavior advertised", future)
 		}
@@ -201,10 +202,13 @@ func checkSkillInvocations(f *fixture, text string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	registry, err := api.Builtin(f.bindings)
+	if err != nil {
+		return 0, err
+	}
 	for _, example := range examples {
-		w := rpc(f, example[0], json.RawMessage(example[1]))
-		if w.Code != 200 || strings.Contains(w.Body.String(), `"isError":true`) || strings.Contains(w.Body.String(), `"error":`) {
-			return 0, fmt.Errorf("invalid skill invocation %v: %s", example, w.Body.String())
+		if _, err := registry.Invoke(context.Background(), admin(), example[0], json.RawMessage(example[1])); err != nil {
+			return 0, fmt.Errorf("invalid skill invocation %v: %w", example, err)
 		}
 	}
 	return len(examples), nil
@@ -246,7 +250,7 @@ func TestSkillInvocationGuardRejectsDrift(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The former prose-call location must obey the same guard as the examples.
-			changed := strings.Replace(text, "Before pushing, take the immediate event snapshot shown below, without after_id.", "Before pushing, call "+tc.call+".", 1)
+			changed := strings.Replace(text, "After pushing, resolve the receipt to its exact run ID.", "After pushing, call "+tc.call+".", 1)
 			if changed == text {
 				t.Fatal("prose-call control did not change the served skill")
 			}

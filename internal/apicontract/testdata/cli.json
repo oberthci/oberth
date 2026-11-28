@@ -1,5 +1,19 @@
 [
   {
+    "Name": "run_next",
+    "Summary": "Decide whether to request a fresh full run.",
+    "Command": "run next",
+    "CommandFlow": false,
+    "Arguments": [
+      {
+        "Name": "id",
+        "Sensitive": false,
+        "Position": 1
+      }
+    ],
+    "SensitiveResult": null
+  },
+  {
     "Name": "logs",
     "Summary": "Read retained logs for a native object.",
     "Command": "log",
@@ -433,6 +447,11 @@
     "Command": "run wait",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "after_task",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "id",
         "Sensitive": false,

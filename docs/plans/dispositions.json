@@ -9390,10 +9390,10 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "2a3bd8fec1926a0a2059da73747cde9cfdb97e81eb6c67ab05926af488265bd3",
+    "docs/plans/c1-transport-and-tool-registry.md": "a823ab4ad537f2c3a7bfc96340d1ff7ceec9a57615a9b05a5054c230094f34cc",
     "docs/plans/c10-schedules.md": "78bd7b77d6511426d16b5c7ddf543b8124c47e82d40fb16542cfa8efbac7ca67",
-    "docs/plans/c11-cli-and-server-composition.md": "196205661d12fb2f48e379d3f68082d500318e6b67e65b92d09e3d8c37682c09",
-    "docs/plans/c12-agent-client.md": "fd83af339813e9a47e0a3d65f90b3d3c7563bb2edc19f704d4c5170964a31df8",
+    "docs/plans/c11-cli-and-server-composition.md": "c807d7cdb552eaf38ae3a0eb35348e582f60535c19a6e876bb260641415b2f9b",
+    "docs/plans/c12-agent-client.md": "6a3bf1c8ec829f425aa54a0c2f285b8f35ed574f9269ec81232f5fcfd055780e",
     "docs/plans/c13-own-pipelines.md": "2f1eaa0667e6dcdca40fdfb1b36588265a9a30c0eeeeb60ac772200b2c7eae80",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
     "docs/plans/c2-service-actions-and-history.md": "a5e468075d8af06de77e6623bffd41469e6f2fd4be2e50a9cfe5343f26fc865d",
