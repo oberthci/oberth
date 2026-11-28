@@ -206,10 +206,10 @@ func (m Maintenance) RolledBack(ctx context.Context) (UpgradeCompletion, error) 
 }
 
 func rollbackLineage(r Record, latest Revision) bool {
-	if latest.Number == r.TargetRevision {
-		return latest.Version == r.TargetVersion && latest.Installer()
+	if latest.Number == r.TargetRevision && latest.Version == r.TargetVersion {
+		return latest.Installer()
 	}
-	return latest.Number > r.TargetRevision && latest.Version == r.Source.Version && latest.Installer() && latest.RollbackID == r.ID()
+	return latest.Number >= r.TargetRevision && latest.Version == r.Source.Version && latest.Installer() && latest.RollbackID == r.ID()
 }
 
 func sourceUnchanged(r Record, latest Revision) bool {
@@ -249,6 +249,7 @@ func (m Maintenance) RollbackReview() ([]string, error) {
 		"Rollback record: " + m.Engine.Credentials.pathFor("rollback.json"),
 		"Rollback keeps the current administrator key; copied old credentials stay revoked.",
 		"Use the verified upgrade CLI with the current profile; preserve oberth-admin.",
+		"If interrupted, rerun oberth rollback --release-dir <verified-source-dir> --yes with the same profile.",
 		fmt.Sprintf("Source: %s; revision %d; schema %d", r.Source.Version, r.Source.Number, r.Options.Schema),
 		fmt.Sprintf("Target: %s; revision %d; schema %d", r.TargetVersion, r.TargetRevision, r.TargetSchema),
 		"Before downgrading, cancel non-terminal resumed runs or wait for them to finish.",
