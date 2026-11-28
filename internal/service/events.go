@@ -68,7 +68,7 @@ func (s *Service) eventsSince(ctx context.Context, a actor.Actor, q eventQuery) 
 	if q.Own {
 		f.Actor = a.Identity
 	}
-	page, err := s.c.Events.Events(ctx, f)
+	page, err := s.sharedEvents(ctx, a, f, eventChangeScope(a, q))
 	if err != nil {
 		return page, err
 	}
@@ -82,7 +82,7 @@ func (s *Service) prepareEventsWait(ctx context.Context, a actor.Actor, q eventQ
 		return nil, err
 	}
 	if q.Future {
-		page, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: q.repositories, Upstreams: issueEventUpstreams(a, q), Limit: 1})
+		page, err := s.sharedEvents(ctx, a, stateport.EventFilter{Repositories: q.repositories, Upstreams: issueEventUpstreams(a, q), Limit: 1}, eventChangeScope(a, eventQuery{Repos: q.Repos}))
 		if err != nil {
 			return nil, err
 		}
@@ -114,42 +114,36 @@ func (s *Service) eventsWait(ctx context.Context, a actor.Actor, q eventQuery) (
 	}
 	wait, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	authority := s.c.Events.Subscribe(stateport.ChangeScope{})
-	defer authority.Close()
+	sub := s.c.Events.Subscribe(eventChangeScope(a, q))
+	defer sub.Close()
 	var err error
 	for {
 		a, q, err = s.refreshEventScope(ctx, a, q)
 		if err != nil {
 			return apicontract.EventResult{}, err
 		}
-		sub := s.c.Events.Subscribe(eventChangeScope(a, q))
 		page, err := s.eventsSince(ctx, a, q)
 		if err != nil {
-			sub.Close()
 			return apicontract.EventResult{}, err
 		}
 		result := apicontract.EventResult{EventPage: page}
 		if len(page.Events) > 0 || page.Gap || page.HasMore {
-			sub.Close()
 			if _, _, err := s.refreshEventScope(ctx, a, q); err != nil {
 				return apicontract.EventResult{}, err
 			}
 			return result, nil
 		}
 		q.After = page.NextAfterID
-		err = s.awaitEventChange(wait, sub.C, authority.C)
-		sub.Close()
+		err = s.awaitEventChange(wait, sub.C)
 		if err != nil {
 			return s.eventTimeout(ctx, a, q, err)
 		}
 	}
 }
 
-func (s *Service) awaitEventChange(ctx context.Context, scoped, authority <-chan struct{}) error {
+func (s *Service) awaitEventChange(ctx context.Context, scoped <-chan struct{}) error {
 	select {
 	case <-scoped:
-		return nil
-	case <-authority:
 		return nil
 	case <-s.ctx.Done():
 		return refuse(unavailable)

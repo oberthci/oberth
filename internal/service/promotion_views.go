@@ -152,7 +152,7 @@ func (s *Service) waitPromotion(ctx context.Context, a actor.Actor, p model.Prom
 		if err := s.authorizePromotion(wait, a, p); err != nil {
 			return apicontract.PromotionWaitResult{}, err
 		}
-		result, settled, err := s.promotionOutcome(wait, p.ID)
+		result, settled, err := s.sharedPromotion(wait, a, p)
 		if err != nil {
 			return apicontract.PromotionWaitResult{}, err
 		}
@@ -162,7 +162,7 @@ func (s *Service) waitPromotion(ctx context.Context, a actor.Actor, p model.Prom
 			}
 			return result, nil
 		}
-		if err := s.awaitEventChange(wait, sub.C, nil); err != nil {
+		if err := s.awaitEventChange(wait, sub.C); err != nil {
 			return s.promotionTimeout(ctx, a, p, err)
 		}
 	}
@@ -178,7 +178,7 @@ func (s *Service) promotionTimeout(ctx context.Context, a actor.Actor, p model.P
 	if err := s.authorizePromotion(ctx, a, p); err != nil {
 		return apicontract.PromotionWaitResult{}, err
 	}
-	result, _, err := s.promotionOutcome(ctx, p.ID)
+	result, _, err := s.sharedPromotion(ctx, a, p)
 	if err != nil {
 		return apicontract.PromotionWaitResult{}, err
 	}

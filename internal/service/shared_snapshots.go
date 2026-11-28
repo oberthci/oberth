@@ -1,0 +1,77 @@
+package service
+
+import (
+	"context"
+	"slices"
+
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func (s *Service) sharedEvents(ctx context.Context, a actor.Actor, f stateport.EventFilter, scope stateport.ChangeScope) (model.EventPage, error) {
+	return sharedRead(ctx, s, &s.eventReads, sharedQuery[model.EventPage]{
+		key: readKey(a, f), scope: scope,
+		read:     func(ctx context.Context) (model.EventPage, error) { return s.c.Events.Events(ctx, f) },
+		clone:    model.EventPage.Clone,
+		complete: func(p model.EventPage) bool { return len(p.Events) > 0 || p.Gap || p.HasMore },
+	})
+}
+
+func (s *Service) sharedRunState(ctx context.Context, authority readAuthority, r stateport.Run) (stateport.RunState, error) {
+	return sharedRead(ctx, s, &s.runReads, sharedQuery[stateport.RunState]{
+		key:      readKey(authority.actor, r.ID),
+		scope:    stateport.ChangeScope{Runs: []string{r.ID}, Invalidations: []string{r.Repo}},
+		read:     func(ctx context.Context) (stateport.RunState, error) { return s.c.Runs.RunState(ctx, r.ID) },
+		recheck:  func(ctx context.Context) error { return s.recheckSnapshot(ctx, authority, r.Repo) },
+		clone:    func(v stateport.RunState) stateport.RunState { v.RunSummary = v.Clone(); return v },
+		complete: func(stateport.RunState) bool { return false },
+	})
+}
+
+func (s *Service) recheckSnapshot(ctx context.Context, authority readAuthority, repo string) error {
+	current, err := s.allow(ctx, authority.actor, authority.action)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(current.Scope, authority.actor.Scope) {
+		return refuse(forbidden)
+	}
+	_, err = s.resolveRepo(ctx, current, repo)
+	return err
+}
+
+type promotionSnapshot struct {
+	result  apicontract.PromotionWaitResult
+	settled bool
+}
+
+func (v promotionSnapshot) clone() promotionSnapshot {
+	if v.result.Promotion != nil {
+		p := v.result.Promotion.Clone()
+		v.result.Promotion = &p
+	}
+	if v.result.Publication != nil {
+		p := v.result.Publication.Clone()
+		v.result.Publication = &p
+	}
+	return v
+}
+
+func (s *Service) sharedPromotion(ctx context.Context, a actor.Actor, p model.Promotion) (apicontract.PromotionWaitResult, bool, error) {
+	value, err := authorizedRead(ctx, s, readAuthority{a, "promote_status"}, func(ctx context.Context, current actor.Actor) (promotionSnapshot, error) {
+		return sharedRead(ctx, s, &s.promotionReads, sharedQuery[promotionSnapshot]{
+			key: readKey(current, p.ID), scope: stateport.ChangeScope{Repositories: []string{p.Repo}},
+			read: func(ctx context.Context) (promotionSnapshot, error) {
+				result, settled, err := s.promotionOutcome(ctx, p.ID)
+				return promotionSnapshot{result, settled}, err
+			},
+			recheck: func(ctx context.Context) error {
+				return s.recheckSnapshot(ctx, readAuthority{current, "promote_status"}, p.Repo)
+			},
+			clone: promotionSnapshot.clone, complete: func(promotionSnapshot) bool { return false },
+		})
+	})
+	return value.result, value.settled, err
+}

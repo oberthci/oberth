@@ -9,7 +9,12 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
 )
+
+const readTimeout = 10 * time.Second
 
 type Config struct {
 	People       People
@@ -33,17 +38,20 @@ type Config struct {
 	Now          func() time.Time
 }
 type Service struct {
-	gates   map[string]*gate
-	timers  map[string]Timer
-	closing bool
-	backup  sync.Mutex
-	tasks   sync.WaitGroup
-	c       Config
-	ctx     context.Context
-	cancel  context.CancelFunc
-	mu      sync.Mutex
-	scans   map[string]chan struct{}
-	slots   chan struct{}
+	eventReads     readGroup[model.EventPage]
+	runReads       readGroup[stateport.RunState]
+	promotionReads readGroup[promotionSnapshot]
+	gates          map[string]*gate
+	timers         map[string]Timer
+	closing        bool
+	backup         sync.Mutex
+	tasks          sync.WaitGroup
+	c              Config
+	ctx            context.Context
+	cancel         context.CancelFunc
+	mu             sync.Mutex
+	scans          map[string]chan struct{}
+	slots          chan struct{}
 }
 
 func New(ctx context.Context, c Config) (*Service, error) {
@@ -74,7 +82,7 @@ func bounded[T any](call func(context.Context) (T, error)) func(context.Context)
 		if err := ctx.Err(); err != nil {
 			return zero, err
 		}
-		read, cancel := context.WithTimeout(ctx, 10*time.Second)
+		read, cancel := context.WithTimeout(ctx, readTimeout)
 		defer cancel()
 		return call(read)
 	}

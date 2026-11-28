@@ -89,7 +89,7 @@ func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (obser
 	if err := s.authorizeWait(ctx, o); err != nil {
 		return out, err
 	}
-	r, err := s.c.Runs.RunState(ctx, o.run.ID)
+	r, err := s.sharedRunState(ctx, readAuthority{o.actor, o.action}, o.run)
 	if err != nil {
 		return out, err
 	}

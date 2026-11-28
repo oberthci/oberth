@@ -3,6 +3,7 @@ package stateport
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // ChangeScope selects wake hints, never event data or authority. Run observers
@@ -25,30 +26,33 @@ type Change struct {
 type Subscription struct {
 	C     <-chan struct{}
 	Close func()
+	// Generation advances for matching committed hints, even with a pending wake.
+	Generation func() uint64
 }
 
 // ChangeHub routes committed hints without blocking writers. Its zero value is
 // ready to use. Empty keys disappear when the last observer leaves.
 type ChangeHub struct {
 	mu   sync.Mutex
-	keys map[string]map[chan struct{}]struct{}
+	keys map[string]map[chan struct{}]*atomic.Uint64
 }
 
 func (h *ChangeHub) Subscribe(scope ChangeScope) Subscription {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.keys == nil {
-		h.keys = make(map[string]map[chan struct{}]struct{})
+		h.keys = make(map[string]map[chan struct{}]*atomic.Uint64)
 	}
 	c := make(chan struct{}, 1)
+	version := new(atomic.Uint64)
 	keys := scope.keys()
 	for _, key := range keys {
 		if h.keys[key] == nil {
-			h.keys[key] = make(map[chan struct{}]struct{})
+			h.keys[key] = make(map[chan struct{}]*atomic.Uint64)
 		}
-		h.keys[key][c] = struct{}{}
+		h.keys[key][c] = version
 	}
-	return Subscription{C: c, Close: func() { h.remove(keys, c) }}
+	return Subscription{C: c, Close: func() { h.remove(keys, c) }, Generation: version.Load}
 }
 
 func (s ChangeScope) keys() []string {
@@ -85,7 +89,8 @@ func (h *ChangeHub) Publish(changes []Change) {
 	defer h.mu.Unlock()
 	for _, change := range changes {
 		for _, key := range change.keys() {
-			for c := range h.keys[key] {
+			for c, version := range h.keys[key] {
+				version.Add(1)
 				select {
 				case c <- struct{}{}:
 				default:

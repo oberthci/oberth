@@ -67,12 +67,17 @@ func TestScopedEventWaitsReadOnlyMatchingRuns(t *testing.T) {
 		defer cancel()
 		done := make(chan struct{}, 100)
 		for i := range 100 {
+			a := caller()
+			a.Identity, a.Fingerprint = fmt.Sprint("observer-", i), fmt.Sprint("observer-", i)
+			f.store.mu.Lock()
+			f.store.Actors[a.Fingerprint] = a
+			f.store.mu.Unlock()
 			id := r.ID
 			if i < 10 {
 				id = runID
 			}
 			go func() {
-				_, _ = f.s.EventsWait(ctx, caller(), eventsInput{RunIDs: []string{id}, Timeout: time.Hour})
+				_, _ = f.s.EventsWait(ctx, a, eventsInput{RunIDs: []string{id}, Timeout: time.Hour})
 				done <- struct{}{}
 			}()
 		}
