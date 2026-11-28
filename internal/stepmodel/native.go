@@ -34,3 +34,10 @@ func NativeWait(reason string) bool {
 	}
 	return strings.HasPrefix(reason, "waiting for sync limit ") || strings.HasPrefix(reason, "waiting for mutex ")
 }
+
+// HasAuthoredExit reports a recorded command exit, rather than a startup or
+// delivery diagnosis. Container attribution still requires its native role.
+func (s RunStep) HasAuthoredExit() bool {
+	return s.FailureClass == FailureAuthor &&
+		(s.DisplayReason == "out of memory" || strings.HasPrefix(s.DisplayReason, "exited with code "))
+}

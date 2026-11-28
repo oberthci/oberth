@@ -49,14 +49,20 @@ func mergeStatus(old, next stepmodel.StepStatus) stepmodel.StepStatus {
 	}
 	return next
 }
+
+// The latest observation of a selector ends the list, including after a
+// repeated startup state. Readers use that order to select the failure source.
 func mergeLogs(current, old []stepmodel.LogSelector) []stepmodel.LogSelector {
 	seen := map[stepmodel.LogSelector]bool{}
 	out := []stepmodel.LogSelector{}
-	for _, entry := range slices.Concat(old, current) {
+	all := slices.Concat(old, current)
+	for i := len(all) - 1; i >= 0; i-- {
+		entry := all[i]
 		if !seen[entry] {
 			out = append(out, entry)
 			seen[entry] = true
 		}
 	}
+	slices.Reverse(out)
 	return out
 }

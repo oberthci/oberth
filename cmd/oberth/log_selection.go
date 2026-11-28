@@ -57,14 +57,28 @@ func failedLogContainer(step stepmodel.RunStep, node string, entries []runlog.Co
 		if attempt.Status != stepmodel.StepFailed || node != "" && node != attempt.NodeID {
 			continue
 		}
-		for _, hint := range step.Logs {
-			if hint.NodeID == attempt.NodeID && hint.Container != "" && !authoredLogContainer(hint, entries) {
-				return &hint
+		if i == len(step.Attempts)-1 && authoredLogFailure(step, attempt.NodeID, entries) {
+			return nil
+		}
+		for j := len(step.Logs) - 1; j >= 0; j-- {
+			hint := step.Logs[j]
+			if hint.NodeID != attempt.NodeID || hint.Container == "" {
+				continue
 			}
+			if authoredLogContainer(hint, entries) {
+				return nil
+			}
+			return &hint
 		}
 		return nil
 	}
 	return nil
+}
+
+// Authored exit evidence takes precedence over retained startup hints.
+func authoredLogFailure(step stepmodel.RunStep, node string, entries []runlog.ContainerLog) bool {
+	return step.HasAuthoredExit() &&
+		slices.ContainsFunc(entries, func(entry runlog.ContainerLog) bool { return entry.NodeID == node && entry.Main })
 }
 
 func authoredLogContainer(hint stepmodel.LogSelector, entries []runlog.ContainerLog) bool {

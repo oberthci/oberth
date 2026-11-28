@@ -9396,13 +9396,13 @@
     "docs/plans/c12-agent-client.md": "16dc20abeca5b4c19b258aaf493e344d4958b90f1f1e470bd83d35e6d612ee75",
     "docs/plans/c13-own-pipelines.md": "2f1eaa0667e6dcdca40fdfb1b36588265a9a30c0eeeeb60ac772200b2c7eae80",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "7bd5de687122bfcd41d809c89359f6a2571517972bb850dba752534a34bcb62a",
+    "docs/plans/c2-service-actions-and-history.md": "284e589b2ff221c002e758055473cff1567438298345530c2becfa95897618ee",
     "docs/plans/c3-wiring-and-submission.md": "d508904f4e0da698a196e3b89e4ead193b2239d15842221d6972b3bd76fb6773",
     "docs/plans/c4-admission-rules-and-plan.md": "1ffcdf5a9447eb00859e6c9917a1e126b639baba6ae5f27aba6b53fc3ba1f42b",
-    "docs/plans/c5-native-execution.md": "7a88c3fdd624b43f7d74e349f43b60035e43aaef4aca408a4e0cda5ff42a532a",
+    "docs/plans/c5-native-execution.md": "e9498a2bfd4524de736f71df635a60950e1ba564767e0e820a774c91289114ef",
     "docs/plans/c6-source-delivery.md": "53305b3ae1eb671d4484c6ffc32489802039d75b8acccf2aae18e25257ed6c64",
     "docs/plans/c7-durable-state.md": "87b6674ac11e5fe83834ac31a355beed388a56811eda15170f9e784cd182745e",
-    "docs/plans/c8-logs.md": "4c1a5c086eefd7ed06d073a1f00602e6bdf21a69ca6a92d3c5da7c8c55eba2ab",
+    "docs/plans/c8-logs.md": "2925e4173c4e6d867773563f7de9a7f0c2740eba6957f6ac1fc30ad61bb839fc",
     "docs/plans/c9-install-and-upgrade.md": "23523c31a4ee25ed396233faa5c71f57eb44a15dd29db35f70026f997c9efa18"
   },
   "deltas": [
@@ -11134,7 +11134,7 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque text is withheld as native detail restricted, including events and retained data. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work.",
+      "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events and retained detail. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work.",
       "rows": [
         {
           "category": "MCP tools",

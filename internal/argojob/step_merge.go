@@ -61,7 +61,7 @@ func mergeStep(row projected, old stepmodel.RunStep, raw map[string]stateport.No
 	if current.StartedAt == nil || old.StartedAt != nil && old.StartedAt.Before(*current.StartedAt) {
 		row.step.StartedAt = old.StartedAt
 	}
-	row.step.Attempts, row.step.AttemptCount, row.step.Logs = attempts, len(attempts), mergeLogs(current.Logs, old.Logs)
+	row.step.Attempts, row.step.AttemptCount, row.step.Logs = attempts, len(attempts), mergeStepLogs(current, old, latest)
 	if len(attempts) > 0 {
 		row.step.Status = attempts[len(attempts)-1].Status
 		if n, ok := raw[latest]; ok && n.FinishedAt != nil {
@@ -69,6 +69,15 @@ func mergeStep(row projected, old stepmodel.RunStep, raw map[string]stateport.No
 		}
 	}
 	return row
+}
+
+// A retained diagnosis keeps its source across late native snapshots.
+func mergeStepLogs(current, old stepmodel.RunStep, latest string) []stepmodel.LogSelector {
+	logs := current.Logs
+	if latest == latestNode(old.Attempts) && keepDiagnosis(old, current) {
+		logs = slices.DeleteFunc(slices.Clone(logs), func(hint stepmodel.LogSelector) bool { return hint.NodeID == latest })
+	}
+	return mergeLogs(logs, old.Logs)
 }
 
 func mergeCurrentDiagnosis(row projected, old stepmodel.RunStep) projected {
@@ -104,8 +113,14 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 		return false
 	}
 	return mergeStatus(old.Status, current.Status) != current.Status ||
+		staleStartupAfterExit(old, current) ||
 		current.DisplayReason == reasonFailed || current.DisplayReason == reasonUnknown || current.DisplayReason == reasonStopped ||
 		old.FailureClass != "" && old.FailureClass != stepmodel.FailureUnknown && strings.HasPrefix(current.DisplayReason, "exited with code ")
+}
+
+func staleStartupAfterExit(old, current stepmodel.RunStep) bool {
+	return old.HasAuthoredExit() &&
+		(stepmodel.NativeWait(current.DisplayReason) || current.DisplayReason == reasonBeforeStart)
 }
 
 func deliveryDiagnosisReplaced(old, current stepmodel.RunStep) bool {

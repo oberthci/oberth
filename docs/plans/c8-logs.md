@@ -128,10 +128,10 @@ C3/C11 compose; C5 verifies native bindings before opening log streams.
    run/step/audit facts. do not retain obsolete sidecar names or delete C7's YAML plan.
 
 The human CLI view puts each selected step's own output under its step heading.
-Executor containers appear only when a step failed outside its own container,
-such as during source delivery; ordinary successful or main-container failures
-show the step's own output. Explicit node/container selection remains available;
-there is no extra flag to obtain the useful default.
+Authored exit evidence selects own output. Otherwise the latest diagnosis hint for
+the selected failed attempt chooses its source. Executor containers appear only
+when a step failed outside its own container, such as during source delivery.
+Explicit node/container selection remains available; no extra flag is needed.
 
 With no explicit step, `oberth log <run>` selects the failed step, then the running one,
 and follows it as output becomes available. C2 and C11 preserve that selection for live
