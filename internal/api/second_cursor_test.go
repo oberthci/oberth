@@ -23,7 +23,7 @@ func TestWaitCeilingPreservesRequestedEventCursor(t *testing.T) {
 					return apicontract.EventResult{}, ctx.Err()
 				}}
 			})
-			r := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"events_wait","arguments":{"after_id":12345}}}`))
+			r := httptest.NewRequest("POST", "/api/events/wait", strings.NewReader(`{"after_id":12345}`))
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("Authorization", "Bearer valid")
 			if sse {

@@ -100,10 +100,19 @@ func maintenanceYield(ctx context.Context) error {
 
 func eventGap(ctx context.Context, tx *sql.Tx, filter stateport.EventFilter) (bool, error) {
 	// Zero starts a retained-history read; only a resume cursor can lose continuity.
-	if filter.After == 0 {
+	if filter.After == 0 && !filter.InitialHistory {
 		return false, nil
 	}
 	predicate, args := scopePredicate("repo", filter.ScopeKeys())
+	if len(filter.Kinds) > 0 {
+		kinds := make([]string, len(filter.Kinds))
+		for i, kind := range filter.Kinds {
+			kinds[i] = string(kind)
+		}
+		selected, values := scopePredicate("kind", kinds)
+		predicate += " AND " + selected
+		args = append(args, values...)
+	}
 	var gap bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM event_pruned WHERE `+predicate+` AND through>?)`, append(args,
 		filter.After)...).Scan(&gap)

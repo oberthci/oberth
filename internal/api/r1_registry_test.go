@@ -117,31 +117,31 @@ func TestServiceOwnsCombinationsAndCompleteResults(t *testing.T) {
 		assertSuccess(t, rpc(f, tc.name, tc.args))
 	}
 }
-func TestWaitBoundaryHasMarginAndClampsServiceTimeout(t *testing.T) {
+func TestWebWaitBoundaryHasMarginAndClampsServiceTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		parent, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
 		outer, _ := parent.Deadline()
-		var input apicontract.RunWaitArgs
+		var input apicontract.EventsWaitArgs
 		var deadline time.Time
 		f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 			c.MaximumWait = time.Second
-			b.RunWait.Handler = apicontract.HandlerFunc[apicontract.RunWaitArgs, apicontract.WaitResult](func(ctx context.Context, _ apicontract.Caller, a apicontract.RunWaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
+			b.EventsWait.Handler = apicontract.HandlerFunc[apicontract.EventsWaitArgs, apicontract.EventResult](func(ctx context.Context, _ apicontract.Caller, a apicontract.EventsWaitArgs) (apicontract.Call[apicontract.EventResult], error) {
 				input = a
 				deadline, _ = ctx.Deadline()
-				return func(ctx context.Context) (apicontract.WaitResult, error) {
+				return func(ctx context.Context) (apicontract.EventResult, error) {
 					timer := time.NewTimer(time.Duration(a.TimeoutS) * time.Second)
 					defer timer.Stop()
 					select {
 					case <-timer.C:
-						return apicontract.WaitResult{TimedOut: true}, nil
+						return apicontract.EventResult{TimedOut: true}, nil
 					case <-ctx.Done():
-						return apicontract.WaitResult{}, ctx.Err()
+						return apicontract.EventResult{}, ctx.Err()
 					}
 				}, nil
 			})
 		})
-		r := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run_wait","arguments":{"id":"12345678","timeout_s":600}}}`)).WithContext(parent)
+		r := httptest.NewRequest("POST", "/api/events/wait", strings.NewReader(`{"timeout_s":600}`)).WithContext(parent)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Authorization", "Bearer valid")
 		w := httptest.NewRecorder()
@@ -152,16 +152,16 @@ func TestWaitBoundaryHasMarginAndClampsServiceTimeout(t *testing.T) {
 		}
 	})
 }
-func TestExpiredWaitDeadlineIsStillATimeout(t *testing.T) {
+func TestExpiredWebWaitDeadlineIsStillATimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 			c.MaximumWait = time.Second
-			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Run: func(ctx context.Context) (apicontract.WaitResult, error) {
+			b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
 				<-ctx.Done()
-				return apicontract.WaitResult{}, ctx.Err()
+				return apicontract.EventResult{}, ctx.Err()
 			}}
 		})
-		w := rpc(f, "run_wait", map[string]any{"id": "12345678"})
+		w := request(f, "POST", "/api/events/wait", []byte(`{}`))
 		assertSuccess(t, w)
 		if !strings.Contains(w.Body.String(), `"timed_out":true`) {
 			t.Fatal(w.Body.String())

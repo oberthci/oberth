@@ -104,6 +104,9 @@ func (s *Server) dispatchRPC(w http.ResponseWriter, r *http.Request, c apicontra
 	case "tools/call":
 		s.callTool(w, r, c, rpcExchange{req, resp})
 		return
+	case "tasks/get", "tasks/update", "tasks/cancel":
+		s.taskRPC(w, r, c, rpcExchange{req, resp})
+		return
 	case "skills/list", "skills/get":
 		s.skillRPC(w, r, rpcExchange{req, resp})
 		return
@@ -149,7 +152,7 @@ func (s *Server) discoveryResult(enrollment bool) any {
 		instructions = "Generate and retain private keys locally. Redeem the invitation with uplink_redeem, install the returned certificate, then reconnect to the ordinary tool endpoint."
 	} else {
 		capabilities["resources"] = map[string]any{}
-		capabilities["extensions"] = map[string]any{"io.modelcontextprotocol/skills": map[string]any{}}
+		capabilities["extensions"] = map[string]any{"io.modelcontextprotocol/skills": map[string]any{}, apicontract.TasksExtension: map[string]any{}}
 	}
 	return map[string]any{"supportedVersions": []string{apicontract.ProtocolVersion}, "capabilities": capabilities, "instructions": instructions, "_meta": map[string]any{"io.modelcontextprotocol/serverInfo": map[string]string{"name": "Oberth", "version": s.config.Version}}}
 }

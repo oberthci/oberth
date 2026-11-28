@@ -76,23 +76,23 @@ func secondDo(cl *http.Client, path, body string) (*http.Response, error) {
 
 // testNow reads the virtual timer clock supplied to the server by this fixture.
 func testNow() time.Time { timer := time.NewTimer(0); defer timer.Stop(); return <-timer.C }
-func TestSecondSlowHandlerCannotHoldHTTPPastDeadline(t *testing.T) {
+func TestSecondSlowWebHandlerCannotHoldHTTPPastDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		expired, release := make(chan struct{}), make(chan struct{})
 		f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 			c.MaximumWait = 25 * time.Millisecond
 			c.Runtime.Now = testNow
-			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Run: func(ctx context.Context) (apicontract.WaitResult, error) {
+			b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
 				<-ctx.Done()
 				close(expired)
 				<-release
-				return apicontract.WaitResult{}, nil
+				return apicontract.EventResult{}, nil
 			}}
 		})
 		client, _ := secondHTTP(t, f)
 		reply := make(chan string, 1)
 		go func() {
-			r, err := secondDo(client, "/mcp", waitBody())
+			r, err := secondDo(client, "/api/events/wait", `{}`)
 			if err != nil {
 				reply <- err.Error()
 				return
@@ -122,17 +122,17 @@ func TestSecondSlowHandlerCannotHoldHTTPPastDeadline(t *testing.T) {
 		}
 	})
 }
-func TestSecondTimeoutDeliveryModes(t *testing.T) {
+func TestSecondWebTimeoutDeliveryModes(t *testing.T) {
 	for _, sse := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {
 			f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 				c.MaximumWait = 20 * time.Millisecond
-				b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Run: func(ctx context.Context) (apicontract.WaitResult, error) {
+				b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
 					<-ctx.Done()
-					return apicontract.WaitResult{}, ctx.Err()
+					return apicontract.EventResult{}, ctx.Err()
 				}}
 			})
-			r := httptest.NewRequest("POST", "/mcp", strings.NewReader(waitBody()))
+			r := httptest.NewRequest("POST", "/api/events/wait", strings.NewReader(`{}`))
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("Authorization", "Bearer valid")
 			if sse {
@@ -140,7 +140,7 @@ func TestSecondTimeoutDeliveryModes(t *testing.T) {
 			}
 			w := newStreamWriter()
 			f.server.Handler().ServeHTTP(w, modernRequest(r))
-			if !strings.Contains(w.Body.String(), `"timed_out":true`) || sse && strings.Count(w.Body.String(), "event: message") != 1 {
+			if !strings.Contains(w.Body.String(), `"timed_out":true`) || strings.Contains(w.Body.String(), "event: message") {
 				t.Fatal("timeout delivery lost its one final result", w.Body.String())
 			}
 		})

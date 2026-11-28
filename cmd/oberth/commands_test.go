@@ -39,7 +39,7 @@ func fixture(t *testing.T, bindings apicontract.Bindings) (application, *bytes.B
 		t.Fatal(err)
 	}
 	auth := fake.NewAuth(apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "bearer", Admin: true}, CredentialID: "credential"})
-	s, err := api.New(api.Config{Registry: registry, Auth: auth, Classify: publicerr.Classify, Runtime: clock.Runtime(), FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	s, err := api.New(api.Config{Observations: fake.NewObservations(bindings, clock.Now, clock.Nonce), Registry: registry, Auth: auth, Classify: publicerr.Classify, Runtime: clock.Runtime(), FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func fixture(t *testing.T, bindings apicontract.Bindings) (application, *bytes.B
 			return path
 		}
 		return ""
-	}, config: client.Config{Now: clock.Now, Wait: func(context.Context, time.Duration) error { t.Fatal("unexpected retry"); return nil }, Transport: testTransport(func(r *http.Request) (*http.Response, error) {
+	}, config: client.Config{Now: clock.Now, Transport: testTransport(func(r *http.Request) (*http.Response, error) {
 		w := response{httptest.NewRecorder()}
 		s.Handler().ServeHTTP(w, r)
 		return w.Result(), nil

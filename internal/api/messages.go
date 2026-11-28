@@ -16,6 +16,8 @@ func (m message) caused(cause error) *publicerr.Error {
 // messages is the complete transport refusal catalogue, constructed per owner.
 func messages() map[string]message {
 	return map[string]message{
+		"taskCapability":     {publicerr.InvalidInput, "Observation Tasks are required.", "Use a host with the Tasks extension and rediscover the server."},
+		"task":               {publicerr.InvalidInput, "Observation is unavailable or expired.", "Read the target's current state and attach a new observation."},
 		"originConfig":       {publicerr.InvalidInput, "MCP browser origin is invalid.", "Configure the server's public HTTP or HTTPS URL."},
 		"mcpMethod":          {publicerr.InvalidInput, "Only POST is supported for MCP.", "Use MCP 2026-07-28 through the pinned stdio bridge or CLI."},
 		"origin":             {publicerr.Forbidden, "MCP browser origin is not allowed.", "Use the configured server URL or the pinned stdio bridge."},

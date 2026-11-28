@@ -26,9 +26,9 @@ func TestUnknownCauseHasOnePrivateStructuredLogAndSafeDiagnostic(t *testing.T) {
 		var logs bytes.Buffer
 		f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 			c.FailureLog = slog.New(slog.NewJSONHandler(&logs, nil))
-			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Error: errors.New("private-secret-cause")}
+			b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Error: errors.New("private-secret-cause")}
 		})
-		r := httptest.NewRequest("POST", "/mcp", strings.NewReader(waitBody()))
+		r := httptest.NewRequest("POST", "/mcp", strings.NewReader(runReadBody()))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Authorization", "Bearer valid")
 		if sse {
@@ -58,37 +58,7 @@ func TestUnknownCauseHasOnePrivateStructuredLogAndSafeDiagnostic(t *testing.T) {
 	}
 }
 func TestJSONWaitDrainHasRestartCode(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		started := make(chan struct{})
-		f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
-			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Run: func(ctx context.Context) (apicontract.WaitResult, error) {
-				close(started)
-				<-ctx.Done()
-				return apicontract.WaitResult{}, ctx.Err()
-			}}
-		})
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		r := httptest.NewRequest("POST", "/mcp", strings.NewReader(waitBody())).WithContext(ctx)
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Authorization", "Bearer valid")
-		done := make(chan *httptest.ResponseRecorder, 1)
-		go func() { w := httptest.NewRecorder(); f.server.Handler().ServeHTTP(w, modernRequest(r)); done <- w }()
-		<-started
-		f.server.BeginDrain()
-		synctest.Wait()
-		var w *httptest.ResponseRecorder
-		select {
-		case w = <-done:
-		default:
-			cancel()
-			<-done
-			t.Fatal("drain retained a JSON wait")
-		}
-		if !strings.Contains(w.Body.String(), `"code":-32001`) {
-			t.Fatal("JSON observation lost restart refusal", w.Body.String())
-		}
-	})
+	checkTaskRequestInterruption(t, true)
 }
 
 func TestNativeTargetRevocationClosesBlockedRead(t *testing.T) {
@@ -119,29 +89,12 @@ func TestNativeTargetRevocationClosesBlockedRead(t *testing.T) {
 		p.cancel()
 	})
 }
-func TestHeartbeat20AndNativeWrite30SecondBudgets(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		started := make(chan struct{})
-		f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
-			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Run: func(ctx context.Context) (apicontract.WaitResult, error) {
-				close(started)
-				<-ctx.Done()
-				return apicontract.WaitResult{}, ctx.Err()
-			}}
-		})
-		p := startSSE(f, "/mcp", "POST", waitBody())
-		<-started
-		<-f.clock.Started
-		<-f.clock.Started
-		f.clock.Advance(20 * time.Second)
-		synctest.Wait()
-		p.cancel()
-		<-p.joined
-		if strings.Count(p.writer.Body.String(), ": keepalive") != 2 {
-			t.Fatal("heartbeat boundary", p.writer.Body.String())
-		}
-	})
+func TestTaskNeedsNoHeartbeatAndNativeWrite30SecondBudgets(t *testing.T) {
 	f := setup(t, nil)
+	assertSuccess(t, rpc(f, "run_wait", map[string]string{"id": "12345678"}))
+	if f.clock.ActiveTickers() != 0 {
+		t.Fatal("Task creation retained an HTTP heartbeat")
+	}
 	r := httptest.NewRequest("POST", "/api/admin/database-backup", strings.NewReader(`{}`))
 	r.Header.Set("Authorization", "Bearer valid")
 	r.Header.Set("Content-Type", "application/json")

@@ -24,6 +24,10 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		s.writeRPC(w, r, resp)
 		return
 	}
+	if observationTool(params.Name) {
+		s.createTask(w, r, c, observationCall{x, params, t})
+		return
+	}
 	trace := s.toolTrace(t.meta, r.Header)
 	defer s.finishTrace(trace)
 	release, err := s.reserveCall(c, t.meta)

@@ -54,6 +54,9 @@ func setup(t *testing.T, change func(*api.Config, *apicontract.Bindings)) *fixtu
 	if c.Registry == nil {
 		c.Registry = registry
 	}
+	if c.Observations == nil {
+		c.Observations = fake.NewObservations(b, clock.Now, clock.Nonce)
+	}
 	s, err := api.New(c)
 	if err != nil {
 		t.Fatal(err)
@@ -391,7 +394,12 @@ func assertBindingReached(t *testing.T, b apicontract.Bindings, name string) {
 		return
 	}
 	result := method.Call(nil)
-	if result[2].Int() != 1 {
+	calls := int64(1)
+	switch name {
+	case "run_wait", "wait", "events_wait", "promote_status":
+		calls = 0
+	}
+	if result[0].Len() != 1 || result[2].Int() != calls {
 		t.Fatalf("%s reached a different typed binding", name)
 	}
 }
@@ -412,7 +420,7 @@ func TestUnknownFailureReferenceMatchesItsFixedDiagnostic(t *testing.T) {
 	for _, tool := range []string{"run_get", "run_wait"} {
 		f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
 			b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Error: errors.New("private dependency")}
-			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Error: errors.New("private dependency")}
+			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{PrepareError: errors.New("private dependency")}
 		})
 		w := rpc(f, tool, map[string]any{"id": "12345678"})
 		items := f.diagnostics.Items()
@@ -435,6 +443,12 @@ func modernRequest(r *http.Request) *http.Request {
 	if json.Unmarshal(raw, &wire) == nil {
 		params, err := apicontract.WithClientMetadata(wire.Params)
 		if err == nil {
+			var object map[string]json.RawMessage
+			_ = json.Unmarshal(params, &object)
+			meta := apicontract.ClientMetadata()
+			meta[apicontract.ClientCapabilitiesMeta] = json.RawMessage(`{"extensions":{"io.modelcontextprotocol/tasks":{}}}`)
+			object["_meta"], _ = json.Marshal(meta)
+			params, _ = json.Marshal(object)
 			wire.Params = params
 			raw, _ = json.Marshal(wire)
 			if len(raw) < originalSize {

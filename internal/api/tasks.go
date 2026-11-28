@@ -1,0 +1,131 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"reflect"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+)
+
+func observationTool(name string) bool {
+	return name == "run_wait" || name == "wait" || name == "events_wait" || name == "promote_status"
+}
+
+func (s *Server) taskCapability(w http.ResponseWriter, r *http.Request, x rpcExchange) bool {
+	if x.req.SupportsTasks() {
+		return true
+	}
+	problem := refusal("taskCapability")
+	x.resp.Error = &rpcError{-32021, problem.Reason(), map[string]any{"reason": problem.Reason(), "remedy": problem.Remedy(), "requiredCapabilities": map[string]any{"extensions": map[string]any{apicontract.TasksExtension: map[string]any{}}}}}
+	s.writeRPC(w, r, x.resp)
+	return false
+}
+
+type observationCall struct {
+	Exchange rpcExchange
+	Params   callParams
+	Tool     Tool
+}
+
+func (s *Server) createTask(w http.ResponseWriter, r *http.Request, c apicontract.Caller, call observationCall) {
+	x, p, t := call.Exchange, call.Params, call.Tool
+	if !s.taskCapability(w, r, x) {
+		return
+	}
+	trace := s.toolTrace(t.meta, nil)
+	defer s.finishTrace(trace)
+	trace.Outcome = Complete
+	if !visible(c, t.meta) || s.config.Observations == nil {
+		x.resp.Error = &rpcError{-32602, refusal("task").Reason(), refusal("task")}
+		s.writeRPC(w, r, x.resp)
+		return
+	}
+	raw, err := observationArguments(p, t.meta.InputBytes)
+	if err == nil {
+		ctx, cancel := s.taskRequestContext(r.Context())
+		defer cancel()
+		task, createErr := s.config.Observations.CreateTask(ctx, c, p.Name, raw)
+		err = createErr
+		if err == nil {
+			x.resp.Result = struct {
+				apicontract.Task
+				ResultType string `json:"resultType"`
+			}{task, "task"}
+		}
+	}
+	if err != nil {
+		if s.draining.Load() {
+			x.resp.Error = drainRPC()
+		} else {
+			x.resp.Result = s.toolFailure(r.Context(), err, trace)
+		}
+	}
+	s.writeRPC(w, r, x.resp)
+}
+
+func observationArguments(p callParams, limit int) (json.RawMessage, error) {
+	var input any
+	switch p.Name {
+	case "run_wait":
+		input = &apicontract.RunWaitArgs{}
+	case "wait":
+		input = &apicontract.WaitArgs{}
+	case "events_wait":
+		input = &apicontract.EventsWaitArgs{}
+	case "promote_status":
+		input = &apicontract.PromoteStatusArgs{}
+	}
+	if err := decode(p.Arguments, input, limit); err != nil {
+		return nil, err
+	}
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+	apicontract.ApplyDefaults(reflect.ValueOf(input).Elem())
+	return json.Marshal(input)
+}
+
+func (s *Server) taskRPC(w http.ResponseWriter, r *http.Request, c apicontract.Caller, x rpcExchange) {
+	if !s.taskCapability(w, r, x) {
+		return
+	}
+	var p struct {
+		apicontract.MCPParams
+		TaskID string `json:"taskId"`
+	}
+	err := decode(x.req.Params, &p, apicontract.RequestBytes)
+	if err == nil && (p.TaskID == "" || len(p.TaskID) > 128 || s.config.Observations == nil) {
+		err = refusal("task")
+	}
+	if err == nil {
+		ctx, cancel := s.taskRequestContext(r.Context())
+		defer cancel()
+		task, readErr := s.config.Observations.ReadTask(ctx, c, p.TaskID, x.req.Method == "tasks/cancel")
+		err = readErr
+		if err == nil {
+			if x.req.Method == "tasks/get" {
+				x.resp.Result = task
+			} else {
+				x.resp.Result = map[string]any{}
+			}
+		}
+	}
+	if err != nil {
+		if s.draining.Load() {
+			x.resp.Error = drainRPC()
+		} else {
+			x.resp.Error = &rpcError{-32602, refusal("task").Reason(), s.publicError(r.Context(), err)}
+		}
+	}
+	s.writeRPC(w, r, x.resp)
+}
+
+// These timers bound HTTP reads, independently of the durable observation deadline.
+func (s *Server) taskRequestContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	observing, stop := s.observationContext(ctx)
+	bounded, cancel := context.WithTimeout(observing, 10*time.Second)
+	return bounded, func() { cancel(); stop() }
+}

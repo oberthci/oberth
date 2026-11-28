@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"mime"
@@ -33,6 +34,11 @@ func (s *Server) read(name string) endpoint {
 			return
 		}
 		ctx := s.httpBudget(w, r)
+		if !s.config.Registry.entries[name].meta.Mutation {
+			var cancel context.CancelFunc
+			ctx, cancel = s.observationContext(ctx)
+			defer cancel()
+		}
 		value, err := s.config.Registry.Invoke(ctx, c, name, raw)
 		if requestBudget(ctx).expired {
 			return
@@ -56,6 +62,11 @@ func (s *Server) readView(t Tool) endpoint {
 			return
 		}
 		ctx := s.httpBudget(w, r)
+		if !t.meta.Mutation {
+			var cancel context.CancelFunc
+			ctx, cancel = s.observationContext(ctx)
+			defer cancel()
+		}
 		p, err := t.prepare(ctx, c, raw)
 		if requestBudget(ctx).expired {
 			return
@@ -138,6 +149,11 @@ func (s *Server) action(name string) endpoint {
 			return
 		}
 		ctx := s.httpBudget(w, r)
+		if !s.config.Registry.entries[name].meta.Mutation {
+			var cancel context.CancelFunc
+			ctx, cancel = s.observationContext(ctx)
+			defer cancel()
+		}
 		if name == "secret_put" {
 			var body apicontract.SecretPutBody
 			err = decode(raw, &body, apicontract.SecretBodyBytes)

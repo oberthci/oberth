@@ -42,6 +42,10 @@ distinguishable.
 | Source binding | Store the sealed prepared admission with each run admitted for execution and record its native Workflow name/UID once. A failed receive record may have no admission or native identity. Re-pinning reads those facts after restore; the run record contains the source facts needed for recovery. |
 | Audit and observations | Hash-chained audit actions; repository archive and schedule pause are projections of audited facts. Step/run progress, retained agent events and native lock observations are not audit records. Authority changes, administrative changes and authenticated receive refusals enter the same audit chain, including SSH scope denials and failures before cache admission. Refusals keep trusted actor/repository, the first sixteen refs and old/new object IDs plus an omitted-update count, the first known file/step and reason code; no error text or workflow bytes. Details stay within 384 KiB; selectors that still exceed the bound are explicitly omitted while the denial and update count remain. Per actor/repository, eight detailed refusals per minute are followed by coalesced counts on audit reads, window rollover or server shutdown, at most two summaries per window. Pending counts are volatile until appended; at most 1024 active scopes are retained, and capacity or writer failure is reported. Accepted pushes are unchanged; audit_list retains repository scope. Purge records preserve run identity and receipts. |
 
+Observation Tasks retain owner, canonical target, predicate/baseline, deadline, bounded notice continuation and immutable terminal reply.
+Schema 6 upgrades transactionally by adding the observation table and quota/expiry indexes; existing records and audit remain unchanged.
+Task writes are silent bookkeeping and never change run state, holds, scheduling or audit.
+
 ### Admitted steps and observation events
 
 **Delta:** persist C4's bounded immutable plan from the same prepared admission result
@@ -98,7 +102,7 @@ these limits. C2 owns the
 
 ### Baseline and backup
 
-**Delta:** The current baseline is schema 6, with only current records, constraints
+**Delta:** The current baseline is schema 7, with only current records, constraints
 and query indexes and no configured release-role records. Current-schema opens add no persistent schema objects. Existing receive receipt JSON retains all accepted old/new ref values and at most 16 replaced heads, including parked and no-pipeline pushes; inherit only when the old object equals the previous accepted new object. A disposable connection-local index rebuilds from those receipts for sync. Run publications copy their original receive's set into private durable evidence, separate from the live lease; the durable schema stays unchanged. A layout pin for each
 schema number pins its lineage by layout; no step receipt is stored. A changed layout requires a new
 number. Open applies numbered forward steps in one transaction, preserving immutable IDs,

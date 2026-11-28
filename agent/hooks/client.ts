@@ -61,21 +61,9 @@ async function json($: EngineInterface, connection: Connection, args: string[]):
   const out = await $.process.run(argv, { timeoutMs: 3500, env: { OBERTH_PROFILE: connection.profile } })
   if (out.isStdoutTruncated || out.isStderrTruncated) throw new Error('Run output exceeded the host output limit.')
   if (out.exitCode !== 0) {
-    if (out.exitCode === 1 && args[0] === 'run' && args[1] === 'wait' && failedWait(out.stdout)) return JSON.parse(out.stdout)
     throw new Error(out.stderr.trim() || out.stdout.trim() || 'Oberth is unreachable. Check the selected CLI profile.')
   }
   return JSON.parse(out.stdout)
-}
-
-function failedWait(text: string): boolean {
-  try {
-    const page: unknown = JSON.parse(text)
-    if (!page || typeof page !== 'object' || !('timed_out' in page) || typeof page.timed_out !== 'boolean' || !('run' in page)) return false
-    const run = decodeRun(page.run)
-    return run.status === 'failed' || run.status === 'cancelled'
-  } catch {
-    return false
-  }
 }
 
 function readFailure(error: unknown): string {
@@ -105,23 +93,4 @@ async function listProfile($: EngineInterface, connection: Connection, count: nu
   const now = await $.clock.now()
   const clockOffset = Number.isFinite(time) ? now - time : 0
   return { clockOffset, runs: (page.runs ?? []).map(value => ({ ...decodeRun(value), profile: connection.profile, clockOffset })) }
-}
-
-export async function get($: EngineInterface, options: PluginOptions, id: string, source?: string): Promise<ObservedRun> {
-  if (!id || id.startsWith('-') || /\s/.test(id)) throw new Error('Use /oberth-watch <run id or prefix>.')
-  const peers = await connections($, options, source)
-  const results = await Promise.allSettled(peers.map(async connection => ({
-    ...decodeRun(await json($, connection, ['run', 'get', id])), profile: connection.profile,
-  })))
-  const runs = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
-  if (!runs.length) throw (results[0] as PromiseRejectedResult).reason
-  if (runs.some(run => run.id !== runs[0]!.id || run.repo !== runs[0]!.repo)) throw new Error('Run prefix matches several profiles. Use the full run ID.')
-  return runs[0]!
-}
-
-export async function waitForChange($: EngineInterface, options: PluginOptions, id: string, source: string): Promise<void> {
-  if (!id || id.startsWith('-') || /\s/.test(id)) throw new Error('Invalid run-wait JSON.')
-  const connection = (await connections($, options, source))[0]!
-  const page = await json($, connection, ['run', 'wait', id, '--until', 'any', '--timeout-s', '1']) as { run?: unknown; timed_out?: unknown }
-  if (!page || typeof page.timed_out !== 'boolean' || decodeRun(page.run).id !== id) throw new Error('Invalid run-wait JSON.')
 }

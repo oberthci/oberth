@@ -29,17 +29,17 @@ func TestServerSkillTeachesPushWaitLogsFixPromoteRelease(t *testing.T) {
 	instructions := servedSkillText(t, f)
 
 	for _, phrase := range []string{
-		"parked and creates no run", "-o oberth.run=1", "one background events_wait",
-		"Before pushing, take the immediate event snapshot shown below, without after_id", "Save next_after_id, then push",
-		"wait only after the push", "next_after_id even after timed_out", "run.finished: read run_get",
+		"parked and creates no run", "-o oberth.run=1", "one run_wait with until finished",
+		"after_task naming the finished observer", "all retained notices",
+		"Partial pages are never drained", "Hosts retain handles", "read run_get; if cancelled",
 		"run_rerun once per code change", "then stop and tell the person", "none: read run_logs",
 		"retry_hint.detail", "if the logs show a code fault", "show the reason, detail and log lines to the person and stop",
 		"if cancelled, show who cancelled and stop without fixing code or rerunning",
 		"wait (with after), retry_publication, or an unknown hint", "do not take an automatic action",
-		"run_hold_list for live availability", "inspect with run_hold_exec, push the fix, then release with run_hold_abandon",
-		"passed unassisted run of that exact commit", "cancel and restart the one wait",
+		"run_hold_list for current availability", "inspect with run_hold_exec, push the fix, then release with run_hold_abandon",
+		"passed unassisted run of that exact commit", "keep run observers independent",
 		"If a long run failed late: fix, commit, after consent push without oberth.run, then run_resume the failed run with that commit.",
-		"On run.finished with resumed_from set: if it passed, after consent run_rerun it once; if it failed, fix and resume again.",
+		"On the independent finished observation with resumed_from set: if it passed, after consent run_rerun it once; if it failed, fix and resume again.",
 		"Never promote a resumed run. An assisted run is never evidence.",
 		"display block that oberth mcp adds after each run result verbatim", "object_sha", "commit_sha",
 		"publication_list", "read durable state before repeating an action", "issue.updated", "refresh issue_list or issue_get",

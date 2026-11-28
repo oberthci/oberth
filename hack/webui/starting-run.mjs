@@ -5,9 +5,9 @@ export async function startingRun(client,planPath='prepare') {
   window.uiStarting={phase:0,logs:[],reads:[]};const startingFetch=fetch;
   window.fetch=async(path,options={})=>{
    const url=new URL(path,location.href),state=uiStarting;
-   if(url.pathname==='/mcp'&&JSON.parse(options.body).params.name==='events_wait')return new Promise((resolve,reject)=>{
+   if(url.pathname==='/api/events/wait')return new Promise((resolve,reject)=>{
     const abort=()=>reject(new DOMException('Aborted','AbortError'));options.signal.addEventListener('abort',abort,{once:true});
-    state.next=()=>{options.signal.removeEventListener('abort',abort);resolve(new Response(JSON.stringify({result:{structuredContent:{events:[{id:state.phase}],next_after_id:state.phase}}})));};
+    state.next=()=>{options.signal.removeEventListener('abort',abort);resolve(new Response(JSON.stringify({events:[{id:state.phase}],next_after_id:state.phase})));};
    });
    if(url.pathname==='/api/runs/33333333'){
     const run=await (await startingFetch(path,options)).json(),status=['queued','running','passed'][state.phase];

@@ -59,7 +59,7 @@ func TestSchema6DatabaseRetainsHistory(t *testing.T) {
 	}
 	var tables int
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_master WHERE name='receive_heads'`).Scan(&tables))
-	if Schema != 6 || tables != 0 {
+	if tables != 0 {
 		t.Fatal("receive evidence changed the durable schema", Schema, tables)
 	}
 	// New evidence is accepted into the same database, preserving every old row.

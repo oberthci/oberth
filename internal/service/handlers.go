@@ -92,7 +92,11 @@ func (s *Service) PrepareWait(ctx context.Context, c apicontract.Caller, q apico
 	return call, err
 }
 func (s *Service) PrepareEventsWait(ctx context.Context, c apicontract.Caller, q apicontract.EventsWaitArgs) (apicontract.Call[apicontract.EventResult], error) {
-	timeout := toolTimeout(q.TimeoutS)
+	seconds := q.TimeoutS
+	if seconds == 0 {
+		seconds = 600
+	}
+	timeout := time.Duration(seconds) * time.Second
 
 	input := eventsInput(q)
 	input.RunIDs = q.RunIDs

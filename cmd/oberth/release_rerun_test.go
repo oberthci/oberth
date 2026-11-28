@@ -29,6 +29,9 @@ func failedRelease(t *testing.T, status stepmodel.RunStatus) string {
 		return apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: status, CommitSHA: ptrReleaseSHA()}}, nil
 	}
 	b.Wait.Handler = wait
+	if status == "" {
+		b.Wait.Handler = missingReleaseWait{wait}
+	}
 	b.RunCheck.Handler = &fake.Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{OK: true, ReleaseTag: "v0.1.0", CommitSHA: ptrReleaseSHA()}}
 	app, _, diagnostic := fixture(t, b)
 	app.git = func(_ context.Context, args []string) (string, error) {
@@ -41,6 +44,18 @@ func failedRelease(t *testing.T, status stepmodel.RunStatus) string {
 		t.Fatal("an unfinished release succeeded", code, diagnostic.String())
 	}
 	return diagnostic.String()
+}
+
+// A missing selector is refused during registration, before any Task exists.
+type missingReleaseWait struct {
+	apicontract.Handler[apicontract.WaitArgs, apicontract.WaitResult]
+}
+
+func (h missingReleaseWait) Prepare(ctx context.Context, c apicontract.Caller, q apicontract.WaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
+	if q.Ref != "" {
+		return nil, publicerr.New(publicerr.NotFound, "Run not found.", "List runs with oberth run list and select a visible run.", nil)
+	}
+	return h.Handler.Prepare(ctx, c, q)
 }
 
 func TestFailedReleaseNamesAdministratorForRerun(t *testing.T) {

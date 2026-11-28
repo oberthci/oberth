@@ -1,6 +1,6 @@
 import type { ObservedRun as Run, Snapshot } from '../types'
 
-// Idle discovery; live runs use bounded change waits between refreshes.
+// Bounded presentation refresh; host Tasks carry completion notices.
 export const REFRESH_MS = 15000
 export const ICON ={ queued: '…', running: '▶', passed: '✓', failed: '✗', cancelled: '■' }
 export const active = (run: Run) => run.status === 'queued' || run.status === 'running'
@@ -85,10 +85,9 @@ const lately = (run: Run, now: number) => active(run) || now - (run.clockOffset 
 
 export function visible(state: Snapshot, count: number): Run[] {
   if (!state.reachable) return []
-  const pins = state.pins.map(pin => pin.run).filter(run => !run.profile || !state.unavailable?.includes(run.profile))
-  if (![...state.recent, ...pins].some(run => lately(run, state.now))) return []
-  const priority = [...pins, ...state.recent]
-  return priority.filter((run, index) => priority.findIndex(row => row.id === run.id) === index).slice(0, count)
+  const recent = state.recent.filter(run => !run.profile || !state.unavailable?.includes(run.profile))
+  if (!recent.some(run => lately(run, state.now))) return []
+  return recent.slice(0, count)
 }
 
 export const failedStep = (run: Run) => run.status === 'failed' ? clean(run.failure?.failed_step_name ?? '') : ''
@@ -174,13 +173,11 @@ export const RESUMED_REASON = 'resumed; not evidence'
 export const ASSISTED_REASON = 'assisted; not evidence'
 export const notEvidence = (run: Run) => run.display_reason === RESUMED_REASON || run.display_reason === ASSISTED_REASON ? run.display_reason : ''
 
-// The box's watched mark, selection and failed step give way before the names; a
-// not-evidence reason, with the watched mark before it, stays whole.
+// Selection and failed step give way before names; evidence reasons stay whole.
 export function boxRows(state: Snapshot, count: number, width: number): string[] {
   const runs = visible(state, count)
-  const watched = (run: Run) => state.pins.some(pin => pin.run.id === run.id) ? '●' : ''
   const kept = specific
-  const text = (run: Run) => [watched(run), specific(run), selected(run), failedStep(run)].filter(Boolean).join(' ')
+  const text = (run: Run) => [specific(run), selected(run), failedStep(run)].filter(Boolean).join(' ')
   return runs.length ? rows(runs, state.now, width, { label: '', text, kept, first: true }) : []
 }
 

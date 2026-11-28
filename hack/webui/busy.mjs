@@ -16,7 +16,7 @@ export async function busy(){
    await new Promise(resolve=>setTimeout(resolve,5000));
    const notices=await client.evaluate(`[...new Set(uiBusy),notice.textContent].filter(Boolean)`);
    const failed=client.events.slice(events).filter(event=>event.method==='Network.loadingFailed').map(event=>event.params.errorText);
-   const waits=client.requests.slice(requests).filter(request=>request.path==='/mcp'&&request.body?.includes('events_wait')).length;
+   const waits=client.requests.slice(requests).filter(request=>request.path==='/api/events/wait').length;
    const reads=client.requests.slice(requests).filter(request=>request.path===(path==='/runs'?'/api/runs':'/api/runs/33333333')).length;
    results.push({path,notices,failed,waits,reads});
    check(!notices.length&&!failed.length&&waits>=3&&reads>=3,'busy server: a request failed or a notice appeared '+JSON.stringify(results.at(-1)));

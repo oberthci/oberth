@@ -6,17 +6,17 @@ async function burst(client){
  const result=await client.evaluate(`(async()=>{
   const original=fetch,view=screen,calls=[],reads=[],timers=[];
   let head=0,pending,active=0,maximum=0,rearmedDuringRead=false;
-  const reply=request=>{const after=request.params.arguments.after_id||0,next=Math.min(head,after+(request.params.arguments.limit||100));return new Response(JSON.stringify({result:{isError:false,structuredContent:{events:Array.from({length:next-after},(_,i)=>({id:after+i+1})),next_after_id:next,has_more:next<head}}}));};
+  const reply=request=>{const after=request.after_id||0,next=Math.min(head,after+(request.limit||100));return new Response(JSON.stringify({events:Array.from({length:next-after},(_,i)=>({id:after+i+1})),next_after_id:next,has_more:next<head}));};
   window.fetch=(path,options)=>{
-   const request=path==='/mcp'?JSON.parse(options.body):null;
+   const request=path==='/api/events/wait'?JSON.parse(options.body):null;
    calls.push({path,at:performance.now()});
-   if(!request||request.params.name!=='events_wait'){if(path.startsWith('/api/runs?'))reads.push(performance.now());return original(path,options);}
+   if(!request){if(path.startsWith('/api/runs?'))reads.push(performance.now());return original(path,options);}
    rearmedDuringRead ||= Boolean(view.reading);active++;maximum=Math.max(maximum,active);
    return new Promise((resolve,reject)=>{
     const abort=()=>{active--;reject(new DOMException('Aborted','AbortError'));};
     const finish=()=>{options.signal.removeEventListener('abort',abort);active--;pending=null;resolve(reply(request));};
     options.signal.addEventListener('abort',abort,{once:true});
-    if(head>(request.params.arguments.after_id||0))finish();else pending=finish;
+    if(head>(request.after_id||0))finish();else pending=finish;
    });
   };
   try{
@@ -37,7 +37,7 @@ async function hidden(client){
  await client.loaded('/runs','.runs a.row');await pause(20);
  const hidden=await client.evaluate(`(()=>{
   const view=screen;window.uiHidden={reads:0,waits:0,aborts:0,original:fetch};
-  window.fetch=(path,options)=>{if(path.startsWith('/api/runs?'))uiHidden.reads++;if(path==='/mcp'&&JSON.parse(options.body).params.name==='events_wait')uiHidden.waits++;return uiHidden.original(path,options);};
+  window.fetch=(path,options)=>{if(path.startsWith('/api/runs?'))uiHidden.reads++;if(path==='/api/events/wait')uiHidden.waits++;return uiHidden.original(path,options);};
   view.waiting.signal.addEventListener('abort',()=>uiHidden.aborts++);
   Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));
   return {aborted:view.waiting.signal.aborted};
@@ -59,9 +59,9 @@ async function idleAndRecovery(client){
   const original=fetch,view=screen;let waits=0,reads=0;
   window.fetch=async(path,options)=>{
    if(path.startsWith('/api/runs?'))reads++;
-   if(path!=='/mcp'||JSON.parse(options.body).params.name!=='events_wait')return original(path,options);
+   if(path!=='/api/events/wait')return original(path,options);
    waits++;
-   if(waits<=3){await new Promise(resolve=>setTimeout(resolve,200));return new Response(JSON.stringify({result:{isError:false,structuredContent:{events:[],next_after_id:17,timed_out:true}}}));}
+   if(waits<=3){await new Promise(resolve=>setTimeout(resolve,200));return new Response(JSON.stringify({events:[],next_after_id:17,timed_out:true}));}
    return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}));
   };
   try{view.waiting.abort();await new Promise(resolve=>setTimeout(resolve,1400));return {reads,waits,cursor:view.cursor};}
@@ -73,10 +73,10 @@ async function idleAndRecovery(client){
   const original=fetch,view=screen;window.uiRecovery={original,waits:0};
   window.fetch=async(path,options)=>{
    if(path.startsWith('/api/runs?'))return new Response(JSON.stringify({reason:'Read unavailable.',remedy:'Retry the read.'}),{status:503});
-   if(path!=='/mcp')return original(path,options);
+   if(path!=='/api/events/wait')return original(path,options);
    uiRecovery.waits++;
    if(uiRecovery.waits===1)return new Response(JSON.stringify({reason:'Live refused.',remedy:'Retry the wait.'}),{status:403,headers:{'Retry-After':'1'}});
-   if(uiRecovery.waits===2)return new Response(JSON.stringify({result:{isError:false,structuredContent:{events:[],next_after_id:18}}}));
+   if(uiRecovery.waits===2)return new Response(JSON.stringify({events:[],next_after_id:18}));
    return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}));
   };
   view.waiting.abort();
@@ -127,7 +127,7 @@ async function offline(client){
   const observer=new MutationObserver(()=>{if(notice.textContent)notices++;});observer.observe(notice,{subtree:true,childList:true,characterData:true});
   const look=()=>({state:server.dataset.state,mark:server.querySelector('.mark').className,title:server.title,label:server.getAttribute('aria-label'),reload:getComputedStyle(server.querySelector('.reload')).visibility,version:getComputedStyle(server.querySelector('.ver')).visibility,theme:theme.getBoundingClientRect().left,width:server.getBoundingClientRect().width});
   const before=look();
-  window.fetch=async path=>{if(path==='/mcp')waits++;else reads++;throw Object.assign(new TypeError('offline'),{retry:25});};
+  window.fetch=async path=>{if(path==='/api/events/wait')waits++;else reads++;throw Object.assign(new TypeError('offline'),{retry:25});};
   performance.now=()=>clock.call(performance)+shift;
   try{
    view.lastRead=-Infinity;view.waiting.abort();
@@ -456,10 +456,10 @@ async function liveHiccup(client){
   const observer=new MutationObserver(()=>{if(notice.textContent)shown=true;states.add(server.dataset.state);});
   observer.observe(notice,{subtree:true,childList:true,characterData:true});observer.observe(server,{attributes:true});
   window.fetch=(path,options)=>{
-   if(path!=='/mcp'||JSON.parse(options.body).params.name!=='events_wait')return original(path,options);
+   if(path!=='/api/events/wait')return original(path,options);
    const step=plan[calls++];
    if(step==='fail')return Promise.reject(Object.assign(new TypeError('connection cut'),{retry:25}));
-   if(step==='ok')return Promise.resolve(new Response(JSON.stringify({result:{isError:false,structuredContent:{events:[],next_after_id:0}}})));
+   if(step==='ok')return Promise.resolve(new Response(JSON.stringify({events:[],next_after_id:0})));
    return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}));
   };
   try{

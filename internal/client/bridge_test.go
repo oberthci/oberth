@@ -46,6 +46,11 @@ func TestBridgeConcurrentRequests(t *testing.T) {
 	}
 	checkBridgeSkillRule(t, p)
 	p.tool(7, "events_wait", map[string]any{"timeout_s": 600}, nil)
+	var created struct{ Result apicontract.Task }
+	if json.Unmarshal(p.frame(), &created) != nil || created.Result.TaskID == "" {
+		t.Fatal("bridge lost Task creation")
+	}
+	p.send("poll", "tasks/get", map[string]any{"taskId": created.Result.TaskID})
 	select {
 	case <-entered:
 	case <-time.After(2 * time.Second):
@@ -55,7 +60,7 @@ func TestBridgeConcurrentRequests(t *testing.T) {
 	if !bytes.Contains(p.frame(), []byte(`"id":"fast"`)) {
 		t.Fatal("wait blocked another request")
 	}
-	p.send(nil, "notifications/cancelled", map[string]any{"requestId": 7})
+	p.send(nil, "notifications/cancelled", map[string]any{"requestId": "poll"})
 	select {
 	case <-cancelled:
 	case <-time.After(2 * time.Second):
@@ -104,38 +109,28 @@ func TestBridgeCancelAndLostReply(t *testing.T) {
 	}
 }
 
-func TestBridgeProgressFromKeepalive(t *testing.T) {
+func TestBridgeTaskCreationEmitsNoProgressNotifications(t *testing.T) {
 	for _, token := range []any{nil, "progress-one", int64(42)} {
 		t.Run(strings.TrimSpace(string(mustJSON(token))), func(t *testing.T) {
-			release := make(chan struct{})
 			b := fake.Bindings()
-			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Run: func(ctx context.Context) (apicontract.WaitResult, error) {
-				select {
-				case <-ctx.Done():
-					return apicontract.WaitResult{}, ctx.Err()
-				case <-release:
-					return apicontract.WaitResult{}, nil
-				}
-			}}
 			p := newBridgePeer(t, bridgeProfile(t, streamingTransport(server(t, b))))
 			p.discover()
 			p.tool("wait", "run_wait", map[string]any{"id": "run1", "timeout_s": 600}, token)
-			if token != nil {
-				data := p.frame()
-				var notice struct {
-					Method string
-					Params struct {
-						ProgressToken json.RawMessage `json:"progressToken"`
-						Progress      int
-					}
-				}
-				if json.Unmarshal(data, &notice) != nil || notice.Method != "notifications/progress" || notice.Params.Progress != 1 || string(notice.Params.ProgressToken) != string(mustJSON(token)) {
-					t.Fatalf("progress missing or altered: %s", data)
+			var created struct {
+				Method string
+				Result struct {
+					apicontract.Task
+					Kind string `json:"resultType"`
 				}
 			}
-			close(release)
-			if !bytes.Contains(p.frame(), []byte(`"id":"wait"`)) {
-				t.Fatal("progress emitted without a token or final response lost")
+			data := p.frame()
+			if json.Unmarshal(data, &created) != nil || created.Method != "" || created.Result.Kind != "task" || created.Result.TaskID == "" {
+				t.Fatal("creation was replaced by a notification", string(data))
+			}
+			p.send("poll", "tasks/get", map[string]any{"taskId": created.Result.TaskID})
+			result := p.frame()
+			if !bytes.Contains(result, []byte(`"status":"completed"`)) || !bytes.Contains(result, []byte(`"id":"poll"`)) {
+				t.Fatal("nested Task result missing", string(result))
 			}
 		})
 	}

@@ -51,10 +51,10 @@ system trust and settings do not change.
 ### Run box
 
 **Delta:** The optional box shows up to `runs` recent runs (three when unset or blank,
-none at 0) while a listed or watched run is active or finished in the last ten minutes of
-the server's clock that the run list carries, with watched runs first in any state. Each
+none at 0) while a listed run is active or finished in the last ten minutes of
+the server's clock that the run list carries. Each
 run is one line under a header: id, repository and ref in short forms, status word,
-authoritative plan counts, duration (unknown until a recorded start), age, a watched mark and a failed run's step name,
+authoritative plan counts, duration (unknown until a recorded start), age and a failed run's step name,
 measured in terminal cells. Native reasons use the existing last position in every state and stay whole;
 metadata gives way first. `/oberth-runs` keeps the same rows and whole reasons.
 Below the physical minimum the existing text row may wrap; no outer renderer cuts its reason.
@@ -62,15 +62,14 @@ The box and bridge footer use one time per render and each profile's clock for l
 terminal duration is frozen from recorded start and finish, with inconsistent clocks unknown.
 An explicitly selected workflow's filename appears in the existing box message, list reason
 and bridge footer, even for a passing run. No new column or header changes the layout.
-Finished watches produce one completion notice. The box, `/oberth-runs` and `/oberth-watch`
-read only public `run list --json`, `run get --json` and `run wait --json`, through the absolute verified
+Host Tasks supply completion notices. The box and `/oberth-runs`
+read only public `run list --json`, through the absolute verified
 executable (its option, by default the fetcher's install in the user bin directory),
 never a checkout executable or a PATH lookup. The plugin reads with the agent's joined
 uplink profile, selected by its option, `OBERTH_PROFILE` or the checkout's joined uplink
 binding. The selected value accepts one joined profile or up to 32 comma-separated
 names; reads merge newest first, deduplicate run IDs and apply one total row limit.
-Each profile list keeps its server-clock offset even without rows; unlisted watches
-use that offset and keep their source profile. Failed profile
+Each profile list keeps its server-clock offset even without rows. Failed profile
 reads hide that profile's stale rows while healthy profiles remain visible. The box and
 table name unreadable profiles. The table keeps the CLI's refusal up to 80 characters,
 otherwise the bounded reason and remedy; failed reads alone never say `No runs.`.
@@ -87,15 +86,10 @@ a line is cut. `/oberth-runs` leads the reason column with it under the same rul
 and the Codex footer gives it a cell of its own after the run. A contract test binds
 the words of all three, the web page and C2.
 
-One timer discovers idle runs every 15 seconds. While a shown or pinned run is live,
-one public `run wait --until any --timeout-s 1` per round replaces the sleep between
-coalesced refreshes: an active watched pin first, otherwise the first shown live row.
-Its change refreshes at once; other changes appear by the one-second timeout. Failed change waits leave the next
-read to the idle timer. Watches begin reading immediately; every CLI call is bounded.
-Session start does not await the first refresh. A new session retires the previous
-loop, including its pending waits and watch reads. Missing profile setup is explained once per option value;
-other missing configuration once per installation. Failed reads hide stale rows and
-name the unreadable profiles. Session exit cancels the timer.
+One nonoverlapping list round reads at session start, every 15 seconds while enabled and on explicit refresh.
+Each automatic round reads at most 32 profiles. Overlaps share the pending read. No panel Tasks, pins, watches or completion toasts remain.
+Session start does not await the first refresh; session end retires the timer and pending presentation.
+Runs=0 performs no automatic reads. Profile setup and failed reads retain their whole reasons.
 
 Plugin packaging follows C13's [guard naming policy](c13-own-pipelines.md#check-tooling).
 The bootstrap stays shared. Server skills/list and skills/get return one complete manifest
@@ -108,12 +102,12 @@ already-loaded event-loop prose can remain valid syntax while becoming stale sem
 
 ### Push and wait
 
-The server-owned oberth-ci skill carries the current event loop once, with fix/resume and display references. With work in flight, keep
-one background `events_wait` open for its held/finished events and add promotion completion
-while promoting. Before pushing, call `events_wait` with `snapshot:true` and no `after_id`;
-it returns a cursor immediately. Push, then wait from that cursor, even if background calls are unavailable. Handle every event, deduplicate IDs and advance
-`next_after_id`, including after timeout; a gap requires a new snapshot. Request-scoped progress is an extra. A parked push has no run; request CI with a real ref
-update and `oberth.run=1`.
+The server-owned oberth-ci skill carries two independent observation phases per exact receipt run.
+Keep until:finished active throughout, and attach until:held for assistance-enabled runs; rearm with after_task before handling notices.
+Initial holds include retained pre-attachment history and saved live holds. Drain pages at terminal; incomplete history never certifies holds_drained.
+Tasks/get retains handles across restart, with two-second then ten-second polling. Declining inspection never ends finished coverage.
+No global event cursor, event-ID set, pre-push snapshot or promotion-triggered restart remains. Parked pushes have no run; request CI with oberth.run=1.
+Explicit event/issue browsing retains events_wait, whose deadline ends waiting rather than ID-page eligibility.
 
 Read a finished run; if cancelled, show who cancelled and stop without fixing code or rerunning. Otherwise use its typed retry hint. A rerun hint permits unchanged
 retry. For none, read the failed step's logs and retry_hint.detail; fix a shown code fault and commit/push with consent, or show the reason, detail and log lines to the person and stop. Assist remains

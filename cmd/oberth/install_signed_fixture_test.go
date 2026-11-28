@@ -36,6 +36,11 @@ import (
 
 func signedInstallRelease(t *testing.T, version string) (installer.Release, string) {
 	t.Helper()
+	return signedInstallSchema(t, version, store.Schema)
+}
+
+func signedInstallSchema(t *testing.T, version string, schema int) (installer.Release, string) {
+	t.Helper()
 	chart, err := loader.Load("../../charts/oberth")
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +49,7 @@ func signedInstallRelease(t *testing.T, version string) (installer.Release, stri
 	chart.Metadata.AppVersion = version
 	chart.Values["imageDigest"] = "sha256:" + strings.Repeat("b", 64)
 	chart.Values["sourcePluginImageDigest"] = "sha256:" + strings.Repeat("c", 64)
-	chart.Values["targetSchema"] = store.Schema
+	chart.Values["targetSchema"] = schema
 	values, err := json.Marshal(chart.Values)
 	if err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ type EventWrite struct {
 
 // Events uses indexed endpoint seeks and ascending exclusive cursor scans.
 type EventFilter struct {
+	InitialHistory bool
 	Repositories   []string
 	Upstreams      []string
 	After, Through int64

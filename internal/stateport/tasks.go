@@ -1,0 +1,23 @@
+package stateport
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
+
+// ObservationRecord is private continuation data, never an execution record.
+type ObservationRecord struct {
+	ID, Owner, Tool, Repo, Target, Status string
+	Revision                              int64
+	Created, Updated, Deadline, Expires   time.Time
+	State, Result, Error                  json.RawMessage
+}
+
+type ObservationStore interface {
+	InsertObservation(context.Context, ObservationRecord) error
+	Observation(context.Context, string, string) (ObservationRecord, error)
+	PredecessorObservation(context.Context, string, string) (ObservationRecord, error)
+	OverdueObservations(context.Context, string, time.Time) ([]ObservationRecord, error)
+	SaveObservation(context.Context, ObservationRecord, int64) (bool, error)
+}

@@ -326,10 +326,14 @@ func reimport(t *testing.T, s *Store, id int64, status model.IssueWorkStatus) {
 }
 
 // TestIssueTotalsAddNoSchemaObjects: reads and writes with the cache leave the
-// schema-6 layout exactly as it was, so main's executable still opens it.
+// current layout exactly as it was after the explicit schema upgrade.
 func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 	t.Parallel()
 	path := schema6Fixture(t)
+	probeMainSchema6(t, path)
+	upgraded, err := Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	requireOK(t, upgraded.Close())
 	layout := func() string {
 		db := pool(path, "ro", testOptions(), 1)
 		defer func() { requireOK(t, db.Close()) }()
@@ -355,7 +359,6 @@ func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 	if after := layout(); after != before {
 		t.Fatal("issue totals changed the persistent schema\n", before, "\n", after)
 	}
-	probeMainSchema6(t, path)
 	s, err = Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	assertSchema6Records(t, s)

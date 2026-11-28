@@ -36,8 +36,11 @@ type RunCounts struct {
 	Cancelled int `json:"cancelled"`
 }
 type WaitResult struct {
-	Run      *stepmodel.RunSummary `json:"run"`
-	TimedOut bool                  `json:"timed_out"`
+	HeldNotices    []model.HeldNotice    `json:"held_notices,omitempty"`
+	SnapshotNeeded bool                  `json:"snapshot_needed,omitempty"`
+	HoldsDrained   bool                  `json:"holds_drained,omitempty"`
+	Run            *stepmodel.RunSummary `json:"run"`
+	TimedOut       bool                  `json:"timed_out"`
 }
 type LogResult struct {
 	Usage         *logcontract.Usage `json:"usage,omitempty"`
@@ -260,9 +263,10 @@ type PublicIdentity struct {
 // PromotionWaitResult separates observation timeout from durable promotion state.
 // A passed promotion carries the publication of its target branch.
 type PromotionWaitResult struct {
-	Promotion   *model.Promotion   `json:"promotion,omitempty"`
-	Publication *model.Publication `json:"publication,omitempty"`
-	TimedOut    bool               `json:"timed_out"`
+	SnapshotNeeded bool               `json:"snapshot_needed,omitempty"`
+	Promotion      *model.Promotion   `json:"promotion,omitempty"`
+	Publication    *model.Publication `json:"publication,omitempty"`
+	TimedOut       bool               `json:"timed_out"`
 }
 type PublicationPage struct {
 	Publications []model.Publication `json:"publications"`

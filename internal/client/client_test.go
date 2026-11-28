@@ -43,7 +43,7 @@ func server(t *testing.T, b apicontract.Bindings, enroll ...apicontract.Handler[
 	if len(enroll) > 0 {
 		enrollment = enroll[0]
 	}
-	s, err := api.New(api.Config{Enroll: enrollment, Registry: registry, Auth: auth, Runtime: clock.Runtime(), Classify: publicerr.Classify,
+	s, err := api.New(api.Config{Observations: fake.NewObservations(b, clock.Now, clock.Nonce), Enroll: enrollment, Registry: registry, Auth: auth, Runtime: clock.Runtime(), Classify: publicerr.Classify,
 		FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
@@ -246,7 +246,7 @@ func assertReconnect(t *testing.T, bindings apicontract.Bindings, result reconne
 
 func TestToolDeadlineAndRemainingPoll(t *testing.T) {
 	d := definition(t, "run_wait")
-	if got := callTimeout(d, json.RawMessage(`{}`)); got != 630*time.Second {
+	if got := callTimeout(d, json.RawMessage(`{}`)); got != 24*time.Hour+30*time.Second {
 		t.Fatalf("default deadline %s", got)
 	}
 	if got := callTimeout(definition(t, "run_hold_exec"), json.RawMessage(`{}`)); got != 930*time.Second {

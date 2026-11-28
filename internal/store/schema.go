@@ -1,9 +1,9 @@
 package store
 
-const Schema = 6
+const Schema = 7
 
 // Open and archive verification compare the complete baseline, including indexes.
-const baseline = `
+const baseline6 = `
 CREATE TABLE protocol(
   singleton INTEGER PRIMARY KEY CHECK(singleton=1),
   schema_number INTEGER NOT NULL,
@@ -273,3 +273,5 @@ CREATE TABLE purge(
   completed INTEGER NOT NULL DEFAULT 0
 );
 `
+
+const baseline = baseline6 + observationSchema

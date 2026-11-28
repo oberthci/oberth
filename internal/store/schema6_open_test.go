@@ -27,7 +27,7 @@ func schema6Fixture(t *testing.T) string {
 	return path
 }
 
-func TestSchema6OpenPreservesBaselineLayout(t *testing.T) {
+func TestSchema6OpenMigratesObservationsAndPreservesHistory(t *testing.T) {
 	t.Parallel()
 	path := schema6Fixture(t)
 	db := pool(path, "ro", testOptions(), 1)
@@ -37,14 +37,11 @@ func TestSchema6OpenPreservesBaselineLayout(t *testing.T) {
 		t.Fatal("fixture already has query indexes")
 	}
 	head := independentHead(t, db)
+	requireOK(t, checkLayout(t.Context(), db, baseline6))
 	requireOK(t, db.Close())
 	// Baseline objects must remain usable by every schema-6 executable.
 	options := backupOptions(&Store{options: testOptions()})
-	report, err := verifyDatabase(t.Context(), path, options)
-	requireOK(t, err)
-	if report.AuditHead != head || report.Schema != 6 {
-		t.Fatal("schema-six archive lost its identity", report)
-	}
+	probeMainSchema6(t, path)
 	for range 2 {
 		s, err := Open(t.Context(), path, testOptions())
 		requireOK(t, err)
@@ -52,7 +49,6 @@ func TestSchema6OpenPreservesBaselineLayout(t *testing.T) {
 		if independentHead(t, s.readers) != head {
 			t.Fatal("open changed the audit")
 		}
-		probeMainSchema6(t, path)
 		requireOK(t, checkSchema(t.Context(), s.readers))
 		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_master WHERE name IN ('issue_totals','issue_ci')`).Scan(&indexes))
 		if indexes != 0 {
@@ -60,9 +56,10 @@ func TestSchema6OpenPreservesBaselineLayout(t *testing.T) {
 		}
 		requireOK(t, s.Close())
 	}
-	report, err = verifyDatabase(t.Context(), path, options)
+	options.Schema = Schema
+	report, err := verifyDatabase(t.Context(), path, options)
 	requireOK(t, err)
-	if report.AuditHead != head || report.Schema != 6 {
+	if report.AuditHead != head || report.Schema != Schema {
 		t.Fatal("reopened archive changed identity", report)
 	}
 }
@@ -82,7 +79,7 @@ func assertSchema6Records(t *testing.T, s *Store) {
 	t.Helper()
 	schema, protocol, err := s.StateMetadata(t.Context())
 	requireOK(t, err)
-	if schema != 6 || protocol != testOptions().Protocol {
+	if schema != Schema || protocol != testOptions().Protocol {
 		t.Fatal("open changed the protocol", schema, protocol)
 	}
 	r, err := s.Run(t.Context(), "schema-six-run")

@@ -83,7 +83,9 @@ func (resp rpcResponse) MarshalJSON() ([]byte, error) {
 	}
 	meta["io.modelcontextprotocol/serverInfo"], _ = json.Marshal(map[string]string{"name": "Oberth", "version": resp.serverVersion})
 	result["_meta"], _ = json.Marshal(meta)
-	result["resultType"] = json.RawMessage(`"complete"`)
+	if _, ok := result["resultType"]; !ok {
+		result["resultType"] = json.RawMessage(`"complete"`)
+	}
 	// Cacheable discovery, catalogues and reads all use immediate rediscovery.
 	// Tool results are not cacheable; these optional fields are harmless there.
 	if _, ok := result["ttlMs"]; !ok {

@@ -37,6 +37,9 @@ func (b *bridge) relay(ctx context.Context, req rpcRequest) {
 	if req.Method == "tools/list" {
 		data = listedTools(data)
 	}
+	if req.Method == "tasks/get" {
+		data = b.displayTask(req, data)
+	}
 	if len(data) > 0 {
 		_ = b.emit(ctx, data)
 	}

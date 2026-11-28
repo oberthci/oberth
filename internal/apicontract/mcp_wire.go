@@ -94,6 +94,8 @@ func (r MCPRequest) RoutingName() (string, bool) {
 		field = "name"
 	case "resources/read":
 		field = "uri"
+	case "tasks/get", "tasks/update", "tasks/cancel":
+		field = "taskId"
 	default:
 		return "", false
 	}

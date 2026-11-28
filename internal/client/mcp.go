@@ -73,9 +73,11 @@ func (c *Client) Call(ctx context.Context, d apicontract.Definition, input json.
 	if err != nil || refused {
 		return data, refused, err
 	}
-	if kind, err := apicontract.ResultTypeForID(data, json.RawMessage("1")); err != nil || kind != "complete" {
-		return nil, false, failure("interaction", err)
+	data, err = c.resolveObservation(ctx, d, input, data)
+	if err != nil {
+		return nil, false, err
 	}
+
 	value, refused, _, err := apicontract.ToolPayload(data)
 	return value, refused, err
 }

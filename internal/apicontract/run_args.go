@@ -69,6 +69,6 @@ type WaitArgs struct {
 	ID       string `json:"id,omitempty" desc:"Select the exact record ID returned by a list or action; run prefixes need at least eight hex characters." sensitive:"false" position:"0"`
 	Repo     string `json:"repo,omitempty" desc:"Select a visible repository by bare name or canonical upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	SHA      string `json:"sha,omitempty" desc:"Select the exact source object or an unambiguous visible hexadecimal prefix." sensitive:"false" position:"0"`
-	TimeoutS int    `json:"timeout_s,omitempty" desc:"Wait at most this many seconds; zero or omission selects the advertised default." min:"0" max:"600" default:"600" timeout:"true" sensitive:"false" position:"0"`
+	TimeoutS int    `json:"timeout_s,omitempty" desc:"Wait at most this many seconds; zero or omission selects the advertised default." min:"0" max:"86400" default:"86400" timeout:"true" sensitive:"false" position:"0"`
 	Trigger  string `json:"trigger,omitempty" desc:"Filter runs by trigger: branch, promotion, schedule or tag; omission includes all triggers." sensitive:"false" position:"0"`
 }

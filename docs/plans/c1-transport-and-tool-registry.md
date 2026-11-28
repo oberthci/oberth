@@ -175,14 +175,14 @@ payload `{run_id,repo,ref,object_sha,commit_sha,data?}`, internal count pair in 
 revision dedupe key, fact-and-event transaction without coalescing, and
 separate 24-hour/newest-10,000 progress retention. C1 preserves those semantics and
 cursor gaps; it emits no independent update events. Delivery is at least once. Clients
-deduplicate IDs and continue with `next_after_id`, including on empty filtered pages and
-timeout. Run resource reads and finite events_wait calls are observations; web UI
+continue with `next_after_id` and unchanged filters, including on empty filtered pages and
+timeout; deadlines never filter event timestamps. Run resource reads and finite events_wait calls are observations; web UI
 events remain separate. Request-scoped SSE keeps heartbeats and one final result.
 
 **Delta:** Retire `secretstore_plan`, `secretstore_sync_receipt` and
 `secretstore_verify` and their agent arguments; C9 installation commands keep
 that work. Retire `events_since`, `events_subscribe` and their arguments. Agents
-use `events_wait`; no independent MCP stream is opened.
+use exact-run observation Tasks; explicit event browsing uses `events_wait`.
 Authentication has no failed-login table, failure buckets or failure-limit
 replies; invalid credentials still refuse.
 
@@ -225,12 +225,13 @@ C2/C3/C4/C5/C7/C9/C10 import.
 - Body limits are 1 MiB ordinary JSON, 128 KiB admin, 96 KiB enrollment. Enrollment
   execution has 15 seconds. Invalid arguments cannot reach a handler or produce mutation
   intent.
-- Long polls are `wait`, `promote_status`, `run_wait`, `events_wait`: 64 per credential,
-  immediate refusal at capacity. `timeout_s` defaults/maxes at 600 seconds within the
-  configured service ceiling. Write deadlines include that ceiling plus one minute.
-  Explicit acceptable SSE gets an immediate comment, 20-second heartbeats and exactly
-  one final RPC message. Each frame has a five-second write/flush budget. Validate and
-  authorize before streaming; disconnect cancels observation only and joins the writer. Only request-owned client cancellation is quiet. Server-side cancellation and deadlines retain their classified refusals and logged reasons; expected interruptions log below ERROR.
+- MCP wait, run_wait, promote_status and events_wait return independent durable Tasks before replying.
+  Get/update/cancel recheck Tasks capability, current owner and repository scope, including cached results.
+  Run/promotion deadlines default to 24 hours, max 86400 seconds; events retain 600 seconds.
+  Lazy reads observe domain facts only. Cancellation and terminal persistence have one CAS winner.
+  Retention is initially 25 hours, extended once to one hour after materialization, capped at 26 hours from creation.
+  Per identity allow 64 active and 1024 retained observations; admission settles overdue orphans and reaps expiry.
+  Web event waits remain separate HTTP reads with existing bounded request-stream behavior.
 - Request streams reauthenticate at 30 seconds with a five-second budget;
   changed authority closes delivery. Event summaries follow the public message
   contract and data stays within 8 KiB.
@@ -258,7 +259,7 @@ closer, ordered history and imported mark through the same issue view. The statu
 screen shows one reason, its detail and run counts. Executor-noise lines appear
 as returned by the log read; the bundled controller disables informational executor diagnostics at their source.
 Run tables stay inside their frame from 320 px, including dated rows; headings stay on one line and compact rows wrap when needed.
-The script has no folding rule. Live updates use `events_wait` to trigger reads.
+The script has no folding rule. Live web updates use the separate HTTP event-wait route to trigger reads.
 Read the first event immediately; coalesce events at the cursor while its read and one-second burst interval finish.
 Preserve open Details and log selections when their content is unchanged.
 Step reasons add diagnostics beyond the status; reads do not invent status sentences.

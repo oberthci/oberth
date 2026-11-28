@@ -61,12 +61,12 @@ async function exchange(path, options = {}) {
  topbar.hidden = false; signin.hidden = true; main.hidden = false;
  return response;
 }
-// Connection trouble shows in the header light and the reconnecting notice.
 const unavailable = status => [502, 503, 504].includes(status);
 const trouble = error => !error.reason || unavailable(error.status);
 function retryAfter(value) { return /^\d+$/.test(value || "") ? Number(value) * 1000 : 5000; }
 async function get(path, signal) { return (await exchange(path, {signal})).json(); }
 async function call(name, args, signal) {
+ if (name === "events_wait") return (await exchange("/api/events/wait", {method: "POST", signal, headers: {"Content-Type": "application/json"}, body: JSON.stringify(args)})).json();
  const meta = {"io.modelcontextprotocol/protocolVersion": mcpProtocol, "io.modelcontextprotocol/clientInfo": {name: "oberth-web", version: document.querySelector('meta[name="oberth-ui"]').content}, "io.modelcontextprotocol/clientCapabilities": {}};
  const headers = {"Content-Type": "application/json", "MCP-Protocol-Version": mcpProtocol, "Mcp-Method": "tools/call", "Mcp-Name": name};
  const value = await (await exchange("/mcp", {method: "POST", signal, headers, body: JSON.stringify({jsonrpc: "2.0", id: ++serial, method: "tools/call", params: {name, arguments: args, _meta: meta}})})).json();

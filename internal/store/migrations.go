@@ -19,7 +19,10 @@ type schemaDefinition struct {
 }
 
 func currentSchema() schemaDefinition {
-	return schemaDefinition{number: Schema, baseline: baseline, migrations: map[int]schemaMigration{}}
+	return schemaDefinition{number: Schema, baseline: baseline, migrations: map[int]schemaMigration{6: {baseline: baseline6, apply: func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, observationSchema)
+		return err
+	}}}}
 }
 
 func (s *Store) prepareSchema(ctx context.Context, target schemaDefinition) error {

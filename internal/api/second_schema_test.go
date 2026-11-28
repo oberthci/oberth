@@ -6,6 +6,7 @@ import (
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ func TestSecondEveryToolSchema(t *testing.T) {
 	assertSuccess(t, discover(f))
 	reg, _ := api.Builtin(f.bindings)
 	for _, m := range listTools(t, reg, admin()) {
-		w := rpc(f, m.Name, toolArgs(m))
+		w := secondSchemaReply(t, f, m)
 		assertSuccess(t, w)
 		var wire map[string]any
 		_ = json.Unmarshal(w.Body.Bytes(), &wire)
@@ -52,7 +53,7 @@ func TestSecondPopulateSchemas(t *testing.T) {
 	}
 	assertSuccess(t, discover(f))
 	for _, m := range listTools(t, reg, admin()) {
-		w := rpc(f, m.Name, toolArgs(m))
+		w := secondSchemaReply(t, f, m)
 		var wire map[string]any
 		if err := json.Unmarshal(w.Body.Bytes(), &wire); err != nil {
 			t.Fatal(err)
@@ -71,6 +72,32 @@ func TestSecondPopulateSchemas(t *testing.T) {
 		}
 	}
 }
+
+// Validate each declared tool payload after its protocol carrier completes.
+func secondSchemaReply(t *testing.T, f *fixture, m apicontract.Metadata) *httptest.ResponseRecorder {
+	t.Helper()
+	w := rpc(f, m.Name, toolArgs(m))
+	var wire struct {
+		Result struct {
+			Kind   string `json:"resultType"`
+			TaskID string `json:"taskId"`
+		}
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire.Result.Kind == "task" {
+		polled := taskRequest(f, "tasks/get", map[string]any{"taskId": wire.Result.TaskID}, true)
+		var task struct{ Result apicontract.Task }
+		if err := json.Unmarshal(polled.Body.Bytes(), &task); err != nil || task.Result.Status != "completed" {
+			t.Fatal(polled.Body.String(), err)
+		}
+		w.Body.Reset()
+		_ = json.NewEncoder(w.Body).Encode(map[string]any{"result": task.Result.Result})
+	}
+	return w
+}
+
 func secondSchemaSample(s apicontract.Schema) any {
 	if variants, ok := s["anyOf"].([]apicontract.Schema); ok {
 		return secondSchemaSample(variants[0])

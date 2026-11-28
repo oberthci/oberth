@@ -33,7 +33,7 @@ func TestPublicArgumentBounds(t *testing.T) {
 	}{
 		{"run page", "run_list", map[string]any{"limit": 100}, map[string]any{"limit": 101}},
 		{"step page", "run_get", map[string]any{"id": "12345678", "step_limit": 100}, map[string]any{"id": "12345678", "step_limit": 101}},
-		{"wait seconds", "run_wait", map[string]any{"id": "12345678", "timeout_s": 600}, map[string]any{"id": "12345678", "timeout_s": 601}},
+		{"wait seconds", "run_wait", map[string]any{"id": "12345678", "timeout_s": 86400}, map[string]any{"id": "12345678", "timeout_s": 86401}},
 		{"exec seconds", "run_hold_exec", map[string]any{"id": "12345678", "step": "build", "argv": []string{"true"}, "timeout_s": 900}, map[string]any{"id": "12345678", "step": "build", "argv": []string{"true"}, "timeout_s": 901}},
 		{"context lines", "run_logs", map[string]any{"id": "12345678", "context": 50}, map[string]any{"id": "12345678", "context": 51}},
 		{"pattern bytes", "run_logs", map[string]any{"id": "12345678", "pattern": strings.Repeat("a", 512)}, map[string]any{"id": "12345678", "pattern": strings.Repeat("a", 513)}},

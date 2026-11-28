@@ -61,7 +61,7 @@ func TestSchemaNumberRefusalDistinguishesBinaryRollback(t *testing.T) {
 		name, reason, remedy string
 		number               int
 	}{
-		{"older", "No upgrade: schema 5.", "Use a release that upgrades schema 5, or restore a verified backup.", Schema - 1},
+		{"older", "No upgrade: schema 5.", "Use a release that upgrades schema 5, or restore a verified backup.", 5},
 		{"newer", "Database schema is newer.", "Use the executable that supports this database version.", Schema + 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

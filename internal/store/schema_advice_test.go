@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"testing"
 
@@ -45,12 +46,12 @@ func TestOlderBackupNamesItsSchemaReader(t *testing.T) {
 	_, err = backupForTest(t, s).Inspect(t.Context(), options, bytes.NewReader(archive.Bytes()))
 	requireCode(t, err, publicerr.SchemaRefused)
 	problem := publicerr.Classify(err)
-	if problem.Reason() != "Cannot read schema 6." || problem.Remedy() != "Use a release that reads schema 6; restore backups there, then upgrade." {
+	if problem.Reason() != fmt.Sprintf("Cannot read schema %d.", Schema) || problem.Remedy() != fmt.Sprintf("Use a release that reads schema %d; restore backups there, then upgrade.", Schema) {
 		t.Fatal("older backup did not name a compatible release", err)
 	}
 	version, _, err := s.StateMetadata(t.Context())
 	requireOK(t, err)
-	if version != 6 {
+	if version != Schema {
 		t.Fatal("inspection changed the database schema", version)
 	}
 }

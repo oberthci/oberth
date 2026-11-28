@@ -12,7 +12,6 @@ import (
 
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/stateport"
-	"github.com/oberthci/oberth/internal/store"
 )
 
 // The published chart stays byte-for-byte intact; only its release envelope
@@ -74,8 +73,10 @@ func archivedServicePortMaintenance(t *testing.T) (signedMaintenance, installer.
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, target := signedInstallRelease(t, "v0.30.18")
-	return signedMaintenance{session: installationSession{engine: engine, app: application{base: base}, choices: choices, profile: installed.Profile, name: "installed", options: stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}}, charts: charts, previous: directory, target: target}, previous
+	// Keep this port guard within the archived chart's schema. Schema-changing
+	// rollback is refused independently before the Service-port check.
+	_, target := signedInstallSchema(t, "v0.30.18", 6)
+	return signedMaintenance{session: installationSession{engine: engine, app: application{base: base}, choices: choices, profile: installed.Profile, name: "installed", options: stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: 6}}, charts: charts, previous: directory, target: target}, previous
 }
 
 type servicePortUpgrade struct {

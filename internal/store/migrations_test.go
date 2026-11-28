@@ -17,6 +17,9 @@ const migrationColumn = `ALTER TABLE migration_marker ADD COLUMN complete INTEGE
 func TestCurrentSchemaOpenPreservesFixtureBytes(t *testing.T) {
 	t.Parallel()
 	path, fixture := migrationFixturePath(t, 6)
+	upgraded, err := Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	requireOK(t, upgraded.Close())
 	before, err := os.ReadFile(path)
 	requireOK(t, err)
 	s, err := Open(t.Context(), path, testOptions())
@@ -33,6 +36,9 @@ func TestCurrentSchemaOpenPreservesFixtureBytes(t *testing.T) {
 func TestCurrentSchemaOpenWhileWriterIsBusy(t *testing.T) {
 	t.Parallel()
 	path, fixture := migrationFixturePath(t, 6)
+	upgraded, err := Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	requireOK(t, upgraded.Close())
 	db := pool(path, "rw", testOptions(), 1)
 	defer func() { requireOK(t, db.Close()) }()
 	tx, err := db.BeginTx(t.Context(), nil)
@@ -45,12 +51,12 @@ func TestCurrentSchemaOpenWhileWriterIsBusy(t *testing.T) {
 }
 
 func testMigrationTarget() schemaDefinition {
-	return schemaDefinition{number: 8, baseline: baseline + migrationTable + migrationColumn, migrations: map[int]schemaMigration{
-		6: {baseline: baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
+	return schemaDefinition{number: 8, baseline: baseline6 + migrationTable + migrationColumn, migrations: map[int]schemaMigration{
+		6: {baseline: baseline6, apply: func(ctx context.Context, tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, migrationTable+`INSERT INTO migration_marker VALUES('preserved');`)
 			return err
 		}},
-		7: {baseline: baseline + migrationTable, apply: func(ctx context.Context, tx *sql.Tx) error {
+		7: {baseline: baseline6 + migrationTable, apply: func(ctx context.Context, tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, migrationColumn)
 			return err
 		}},
@@ -90,39 +96,51 @@ func TestForwardMigrationRollsBackWholeChain(t *testing.T) {
 			target := testMigrationTarget()
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			switch failure {
-			case "step", "canceled":
-				step := target.migrations[7]
-				target.migrations[7] = schemaMigration{baseline: step.baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
-					if err := step.apply(ctx, tx); err != nil {
-						return err
-					}
-					if failure == "canceled" {
-						cancel()
-						return ctx.Err()
-					}
-					return errors.New("injected second step failure")
-				}}
-			case "gap":
-				delete(target.migrations, 7)
-			case "final-layout":
-				target.baseline = baseline
-			}
+			injectMigrationFailure(&target, failure, cancel)
 			if s, err := open(ctx, path, testOptions(), target); err == nil {
 				requireOK(t, s.Close())
 				t.Fatal("incomplete migration committed")
+			}
+			unchanged := pool(path, "ro", testOptions(), 1)
+			requireOK(t, checkLayout(t.Context(), unchanged, baseline6))
+			var previous int
+			requireOK(t, unchanged.QueryRowContext(t.Context(), `SELECT schema_number FROM protocol`).Scan(&previous))
+			requireOK(t, unchanged.Close())
+			if previous != 6 {
+				t.Fatal("failed migration changed source version", previous)
 			}
 			s, err := Open(t.Context(), path, testOptions())
 			requireOK(t, err)
 			assertMigrationRecords(t, s, fixture)
 			version, _, err := s.StateMetadata(t.Context())
 			requireOK(t, err)
-			if version != 6 {
+			if version != Schema {
 				t.Fatal("failed migration changed the version", version)
 			}
 			requireOK(t, checkSchema(t.Context(), s.readers))
 			requireOK(t, s.Close())
 		})
+	}
+}
+
+func injectMigrationFailure(target *schemaDefinition, failure string, cancel context.CancelFunc) {
+	switch failure {
+	case "step", "canceled":
+		step := target.migrations[7]
+		target.migrations[7] = schemaMigration{baseline: step.baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
+			if err := step.apply(ctx, tx); err != nil {
+				return err
+			}
+			if failure == "canceled" {
+				cancel()
+				return ctx.Err()
+			}
+			return errors.New("injected second step failure")
+		}}
+	case "gap":
+		delete(target.migrations, 7)
+	case "final-layout":
+		target.baseline = baseline6
 	}
 }
 
@@ -143,7 +161,7 @@ func TestForwardMigrationChecksSourceAndBindingBeforeStep(t *testing.T) {
 			case "newer":
 				target.number = 5
 			}
-			target.migrations[6] = schemaMigration{baseline: baseline, apply: func(context.Context, *sql.Tx) error {
+			target.migrations[6] = schemaMigration{baseline: baseline6, apply: func(context.Context, *sql.Tx) error {
 				t.Error("migration ran before source validation")
 				return nil
 			}}

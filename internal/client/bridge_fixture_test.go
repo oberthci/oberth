@@ -95,9 +95,13 @@ func (p *bridgePeer) send(id any, method string, params any) {
 	raw, _ = apicontract.WithClientMetadata(raw)
 	var fields map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &fields)
+	meta := apicontract.ClientMetadata()
+	meta[apicontract.ClientCapabilitiesMeta] = json.RawMessage(`{"extensions":{"io.modelcontextprotocol/tasks":{}}}`)
+	fields["_meta"], _ = json.Marshal(meta)
 	if original, ok := params.(map[string]any); ok {
 		if meta, ok := original["_meta"].(map[string]any); ok {
 			merged := apicontract.ClientMetadata()
+			merged[apicontract.ClientCapabilitiesMeta] = json.RawMessage(`{"extensions":{"io.modelcontextprotocol/tasks":{}}}`)
 			for name, value := range meta {
 				merged[name], _ = json.Marshal(value)
 			}

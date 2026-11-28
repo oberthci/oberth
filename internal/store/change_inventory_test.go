@@ -20,7 +20,7 @@ BindWorkflow Finish CreateIssue UpdateIssue ChangeIssueLock CloseIssue ReopenIss
 ChangeGrant InstallAdmin PreparePublication StartPublicationAttempt SettlePublication AbandonPublication RetryPublication SaveProgress AdvanceNative PreparePromotion FinishPromotion Invite Enroll
 AddCertificatePin ReserveInvitation Assist RecordAction UnarchiveRepository FailUnbound PutNodes CompleteEvidence ProjectCI ImportIssues
 BeginEvidence Cancel RotateCredential BeginPurge FinishPurge RetainEvents pruneEvents`)
-	silent := strings.Fields(`RetainSchedule PublishSchedule ForgetSchedule PruneSchedules`)
+	silent := strings.Fields(`RetainSchedule PublishSchedule ForgetSchedule PruneSchedules InsertObservation SaveObservation`)
 	known := make(map[string]bool)
 	for _, name := range append(public, silent...) {
 		known[name] = true

@@ -40,6 +40,7 @@ func (o *serverOwners) servicePart(ctx context.Context) (Part, error) {
 		return Part{}, err
 	}
 	o.c.bindings = o.service.Bindings()
+	o.c.observations = o.service
 	o.c.views = o.service.Views()
 	o.c.enroll = enrollment{o}
 	o.c.streams = serverStreams{o}

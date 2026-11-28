@@ -1,0 +1,295 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"time"
+
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+type observationState struct {
+	Scope              []string
+	Admin              bool
+	Until              string
+	Baseline           [32]byte
+	Cursor             int64
+	Delivered          []string
+	Saved              []model.HeldNotice
+	Incomplete         bool
+	IncompleteReported bool
+	Events             apicontract.EventsWaitArgs
+	EventSnapshot      *apicontract.EventResult
+}
+
+func (s *Service) observationStore() (stateport.ObservationStore, error) {
+	store, ok := s.c.Events.(stateport.ObservationStore)
+	if !ok {
+		return nil, refuse(unavailable)
+	}
+	return store, nil
+}
+
+func (s *Service) CreateTask(ctx context.Context, c apicontract.Caller, name string, raw json.RawMessage) (apicontract.Task, error) {
+	store, err := s.observationStore()
+	if err != nil {
+		return apicontract.Task{}, err
+	}
+	a, err := s.allow(ctx, c.Actor, name)
+	if err != nil {
+		return apicontract.Task{}, err
+	}
+	now := s.c.Now().UTC()
+	v := stateport.ObservationRecord{ID: s.c.NewID(), Owner: a.Identity, Tool: name, Status: "working", Revision: 1, Created: now, Updated: now, Expires: now.Add(25 * time.Hour)}
+	state, timeout, err := s.registerObservation(ctx, a, &v, raw)
+	if err != nil {
+		return apicontract.Task{}, err
+	}
+	v.Deadline = now.Add(timeout)
+	v.State, err = json.Marshal(state)
+	if err != nil {
+		return apicontract.Task{}, err
+	}
+	if err := s.settleOverdueObservations(ctx, c, store, now); err != nil {
+		return apicontract.Task{}, err
+	}
+	if err := s.authorizeObservation(ctx, a, v, state); err != nil {
+		return apicontract.Task{}, err
+	}
+	if err := store.InsertObservation(ctx, v); err != nil {
+		return apicontract.Task{}, err
+	}
+	return observationTask(v, now), nil
+}
+
+// Settle only this owner's overdue orphans. No background timer or CI action.
+func (s *Service) settleOverdueObservations(ctx context.Context, c apicontract.Caller, store stateport.ObservationStore, now time.Time) error {
+	rows, err := store.OverdueObservations(ctx, c.Actor.Identity, now)
+	if err != nil {
+		return err
+	}
+	for _, old := range rows {
+		if _, err := s.ReadTask(ctx, c, old.ID, false); err != nil {
+			if code := publicerr.Classify(err).Code(); code != publicerr.Forbidden && code != publicerr.NotFound {
+				return err
+			}
+			if _, err := s.allow(ctx, c.Actor, old.Tool); err != nil {
+				return err
+			}
+			// Scope loss cannot pin overdue quota; this reads no former target.
+			old.Status, old.Updated, old.Revision = "cancelled", now, old.Revision+1
+			old.Expires = minTime(maxTime(old.Expires, now.Add(time.Hour)), old.Created.Add(26*time.Hour))
+			if _, err := store.SaveObservation(ctx, old, old.Revision-1); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Service) registerObservation(ctx context.Context, a actor.Actor, v *stateport.ObservationRecord, raw json.RawMessage) (observationState, time.Duration, error) {
+	switch v.Tool {
+	case "events_wait":
+		return s.registerEventObservation(ctx, a, raw)
+	case "promote_status":
+		return s.registerPromotionObservation(ctx, a, v, raw)
+	default:
+		return s.registerRunObservation(ctx, a, v, raw)
+	}
+}
+
+func observationRunQuery(name string, raw json.RawMessage) (runQuery, string, string, int, error) {
+	if name == "run_wait" {
+		var q apicontract.RunWaitArgs
+		err := json.Unmarshal(raw, &q)
+		if q.Until != "" && q.Until != "finished" && q.Until != "held" && q.Until != "any" {
+			err = bad("until")
+		}
+		if q.AfterTask != "" && q.Until != "held" {
+			err = bad("after_task")
+		}
+		return runQuery{ID: q.ID}, q.Until, q.AfterTask, q.TimeoutS, err
+	}
+	if name != "wait" {
+		return runQuery{}, "", "", 0, bad("tool")
+	}
+	var q apicontract.WaitArgs
+	err := json.Unmarshal(raw, &q)
+	return runQuery{ID: q.ID, Repo: q.Repo, SHA: q.SHA, Ref: q.Ref, Trigger: model.RunTrigger(q.Trigger)}, "finished", "", q.TimeoutS, err
+}
+
+func (s *Service) authorizeObservation(ctx context.Context, a actor.Actor, v stateport.ObservationRecord, state observationState) error {
+	a, err := s.allow(ctx, a, v.Tool)
+	if err != nil {
+		return err
+	}
+	if a.Identity != v.Owner {
+		return refuse(forbidden)
+	}
+	if !slices.Equal(a.Scope, state.Scope) || a.Admin != state.Admin {
+		return refuse(forbidden)
+	}
+	if v.Tool == "events_wait" {
+		q := eventsInput(state.Events)
+		q.RunIDs = state.Events.RunIDs
+		_, _, err = s.prepareEvents(ctx, a, q, v.Tool)
+		return err
+	}
+	_, err = s.resolveRepo(ctx, a, v.Repo)
+	return err
+}
+
+func (s *Service) ReadTask(ctx context.Context, c apicontract.Caller, id string, cancel bool) (apicontract.Task, error) {
+	store, err := s.observationStore()
+	if err != nil {
+		return apicontract.Task{}, err
+	}
+	for range 8 {
+		v, state, err := s.loadObservation(ctx, c, id)
+		if err != nil {
+			return apicontract.Task{}, err
+		}
+		if v.Status != "working" {
+			return observationTask(v, s.c.Now()), nil
+		}
+		revision := v.Revision
+		if cancel {
+			v.Status = "cancelled"
+		} else if err := s.materializeObservation(ctx, c.Actor, &v, &state); err != nil {
+			return apicontract.Task{}, err
+		}
+		v.Updated, v.Revision = s.c.Now().UTC(), revision+1
+		if v.Status != "working" {
+			v.Expires = minTime(maxTime(v.Expires, v.Updated.Add(time.Hour)), v.Created.Add(26*time.Hour))
+		}
+		v.State, err = json.Marshal(state)
+		if err != nil {
+			return apicontract.Task{}, err
+		}
+		if err := s.authorizeObservation(ctx, c.Actor, v, state); err != nil {
+			return apicontract.Task{}, err
+		}
+		saved, err := store.SaveObservation(ctx, v, revision)
+		if err != nil {
+			return apicontract.Task{}, err
+		}
+		if saved {
+			return observationTask(v, s.c.Now()), nil
+		}
+	}
+	return apicontract.Task{}, refuse(unavailable)
+}
+
+func (s *Service) loadObservation(ctx context.Context, c apicontract.Caller, id string) (stateport.ObservationRecord, observationState, error) {
+	var state observationState
+	store, err := s.observationStore()
+	if err != nil {
+		return stateport.ObservationRecord{}, state, err
+	}
+	v, err := store.Observation(ctx, c.Actor.Identity, id)
+	if err != nil {
+		return v, state, err
+	}
+	if err := json.Unmarshal(v.State, &state); err != nil {
+		return v, state, err
+	}
+	return v, state, s.authorizeObservation(ctx, c.Actor, v, state)
+}
+
+func (s *Service) materializeObservation(ctx context.Context, a actor.Actor, v *stateport.ObservationRecord, state *observationState) error {
+	value, ready, err := s.evaluateObservation(ctx, a, v, state)
+	if err != nil {
+		if publicerr.Classify(err).Code() == publicerr.Forbidden {
+			return err
+		}
+		v.Status, v.Error = "failed", observationError()
+		return nil
+	}
+	if !ready {
+		return nil
+	}
+	return freezeObservationResult(v, state, value)
+}
+
+func freezeObservationResult(v *stateport.ObservationRecord, state *observationState, value any) error {
+	result, overflow, err := encodeObservationResult(value)
+	if overflow || err != nil {
+		var previous observationState
+		if restoreErr := json.Unmarshal(v.State, &previous); restoreErr != nil {
+			return restoreErr
+		}
+		previous.Incomplete = true
+		*state = previous
+	}
+	v.Result = result
+	if err != nil {
+		v.Status, v.Error = "failed", observationError()
+		return nil
+	}
+	// The frozen result now owns an immediate event snapshot's bytes.
+	state.EventSnapshot = nil
+	v.Status = "completed"
+	return nil
+}
+
+func encodeObservationResult(value any) (json.RawMessage, bool, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(data) > apicontract.ResponseBytes {
+		result, err := json.Marshal(map[string]any{"resultType": "complete", "content": []map[string]string{{"type": "text", "text": `{"code":"invalid_input","reason":"Response exceeds its byte limit.","remedy":"Request a smaller page or a narrower observation."}`}}, "isError": true})
+		return result, true, err
+	}
+	result, err := json.Marshal(map[string]any{"resultType": "complete", "content": []map[string]string{{"type": "text", "text": string(data)}}, "structuredContent": json.RawMessage(data), "isError": false})
+	return result, false, err
+}
+
+func observationTask(v stateport.ObservationRecord, now time.Time) apicontract.Task {
+	poll := int64(2000)
+	if now.Sub(v.Created) >= time.Minute {
+		poll = 10000
+	}
+	task := apicontract.Task{TaskID: v.ID, Status: v.Status, StatusMessage: observationPhrase(v.Status), CreatedAt: v.Created, LastUpdatedAt: v.Updated, TTLMS: v.Expires.Sub(v.Created).Milliseconds(), PollIntervalMS: poll}
+	switch v.Status {
+	case "completed":
+		task.Result = v.Result
+	case "failed":
+		task.Error = v.Error
+	}
+	return task
+}
+
+func observationError() json.RawMessage {
+	return json.RawMessage(`{"code":-32603,"message":"Observation evaluation failed.","data":{"reason":"Observation evaluation failed.","remedy":"Read the target's current state and attach a new observation."}}`)
+}
+
+func observationPhrase(status string) string {
+	switch status {
+	case "working":
+		return "Observing CI"
+	case "completed":
+		return "Observation complete"
+	case "cancelled":
+		return "Observation cancelled"
+	default:
+		return "Observation failed"
+	}
+}
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}

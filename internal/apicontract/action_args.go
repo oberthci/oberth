@@ -14,7 +14,7 @@ type PromoteRetryArgs struct {
 
 type PromoteStatusArgs struct {
 	ID       string `json:"id,omitempty" desc:"Select the exact record ID returned by a list or action; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
-	TimeoutS int    `json:"timeout_s,omitempty" desc:"Wait at most this many seconds; zero or omission selects the advertised default." min:"0" max:"600" default:"600" timeout:"true" sensitive:"false" position:"0"`
+	TimeoutS int    `json:"timeout_s,omitempty" desc:"Wait at most this many seconds; zero or omission selects the advertised default." min:"0" max:"86400" default:"86400" timeout:"true" sensitive:"false" position:"0"`
 }
 
 type PromotionListArgs struct {
@@ -79,9 +79,10 @@ type RunRerunArgs struct {
 }
 
 type RunWaitArgs struct {
-	ID       string `json:"id,omitempty" desc:"Select the exact record ID returned by a list or action; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
-	TimeoutS int    `json:"timeout_s,omitempty" desc:"Wait at most this many seconds; zero or omission selects the advertised default." min:"0" max:"600" default:"600" timeout:"true" sensitive:"false" position:"0"`
-	Until    string `json:"until,omitempty" desc:"Choose finished, held or any observable change as the condition that ends this wait." sensitive:"false" position:"0"`
+	AfterTask string `json:"after_task,omitempty" desc:"Continue hold notices from an observation of the same run and owner." sensitive:"false" position:"0"`
+	ID        string `json:"id,omitempty" desc:"Select the exact record ID returned by a list or action; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
+	TimeoutS  int    `json:"timeout_s,omitempty" desc:"Wait at most this many seconds; zero or omission selects the advertised default." min:"0" max:"86400" default:"86400" timeout:"true" sensitive:"false" position:"0"`
+	Until     string `json:"until,omitempty" desc:"Choose finished, held or any observable change as the condition that ends this wait." sensitive:"false" position:"0"`
 }
 
 type SyncArgs struct {

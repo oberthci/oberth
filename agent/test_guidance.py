@@ -12,7 +12,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parent.parent
-FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from".split())
+FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices".split())
 
 
 @functools.lru_cache(maxsize=1)
@@ -148,7 +148,9 @@ def check_guidance(skill, instructions, commands=None):
         references = set(re.findall(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b", text))
         if references - tools - FIELD_NAMES - actions:
             raise ValueError("unknown tool or field: " + str(references - tools - FIELD_NAMES - actions))
-        if re.search(r"\bsleep\b|\bpoll(?:ing)?\b|every\s+(?:\d+\s*s\b|minute\b)|until (?:it passes|green)", text, re.I):
+        # The host's prescribed Task-handle reads replace model timer loops.
+        workflow = text.replace("Poll tasks/get on each handle, honoring pollIntervalMs: two seconds initially, ten after one minute.", "")
+        if re.search(r"\bsleep\b|\bpoll(?:ing)?\b|every\s+(?:\d+\s*s\b|minute\b)|until (?:it passes|green)", workflow, re.I):
             raise ValueError("timer or repeated snapshot guidance")
     if "events_wait" not in instructions or any(action not in instructions for action in actions):
         raise ValueError("missing event wait or retry action")
@@ -193,7 +195,7 @@ class GuidanceContract(unittest.TestCase):
             "retired subscription": (skill + "\nevents_subscribe", instructions),
             "retired history": (skill + "\nevents_since", instructions),
             "server history rename": (skill, instructions.replace("events_wait", "events_since")),
-            "server wait rename": (skill, instructions.replace("the one wait", "the one events_subscribe")),
+            "server wait rename": (skill, instructions.replace("finished observer", "finished events_subscribe observer")),
             "timer snapshot": (skill + "\nSleep 30 seconds and call run_get again until it passes", instructions),
             "minute loop": (skill + "\nevery minute until green", instructions),
             "rerun loop": (skill + "\nrerun again until green", instructions),
@@ -202,7 +204,7 @@ class GuidanceContract(unittest.TestCase):
             "runs flag": (skill + "\n`oberth runs --follow`", instructions),
             "status flag": (skill + "\n`oberth status --watch`", instructions),
             "unknown prose flag": (skill + "\nUse --now.", instructions),
-            "prose argument": (skill, instructions.replace("Before pushing, take the immediate event snapshot shown below, without after_id.", "Before pushing, call events_wait {snapshot:true, own:true, imaginary:true}.")),
+            "prose argument": (skill, instructions + "\nBefore pushing, call events_wait {snapshot:true, own:true, imaginary:true}."),
             "quoted pseudo JSON": (skill, instructions + '\n`events_wait {snapshot:true}`'),
             "missing tool": (skill, instructions + '\n`imaginary {}`'),
             "non-object arguments": (skill, instructions + '\n`events_wait []`'),
@@ -223,7 +225,7 @@ class GuidanceContract(unittest.TestCase):
 
     def test_server_owns_wait_retry_and_assistance_rules(self):
         text = server_instructions()
-        for phrase in ("next_after_id", "timed_out", "run.held", "run.finished", "retry_hint", "live availability", "run_hold_exec", "push the fix", "release with run_hold_abandon", "Never replay an exec", "unassisted", "verbatim", "unknown hint", "cancel and restart the one wait"):
+        for phrase in ("next_after_id", "snapshot_needed", "holds_drained", "after_task", "finished observer", "retry_hint", "current availability", "run_hold_exec", "push the fix", "release with run_hold_abandon", "Never replay an exec", "unassisted", "verbatim", "unknown hint"):
             self.assertIn(phrase, text)
         for removed in ("run_continue", "run_hold_patch", "abandon_at"):
             self.assertNotIn(removed, text)

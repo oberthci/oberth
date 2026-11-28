@@ -61,13 +61,13 @@ func TestLongPoll64Accepts65RefusesAndReleases(t *testing.T) {
 	started := make(chan struct{}, 64)
 	release := make(chan struct{})
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
-		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Run: func(ctx context.Context) (apicontract.WaitResult, error) {
+		b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
 			started <- struct{}{}
 			select {
 			case <-release:
-				return apicontract.WaitResult{}, nil
+				return apicontract.EventResult{}, nil
 			case <-ctx.Done():
-				return apicontract.WaitResult{}, ctx.Err()
+				return apicontract.EventResult{}, ctx.Err()
 			}
 		}}
 	})
@@ -76,7 +76,7 @@ func TestLongPoll64Accepts65RefusesAndReleases(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			w := request(f, "POST", "/mcp", []byte(waitBody()))
+			w := request(f, "POST", "/api/events/wait", []byte(`{}`))
 			if w.Code != 200 {
 				t.Error(w.Code)
 			}
@@ -86,7 +86,7 @@ func TestLongPoll64Accepts65RefusesAndReleases(t *testing.T) {
 		<-started
 	}
 	over := make(chan *httptest.ResponseRecorder, 1)
-	go func() { over <- request(f, "POST", "/mcp", []byte(waitBody())) }()
+	go func() { over <- request(f, "POST", "/api/events/wait", []byte(`{}`)) }()
 	accepted := false
 	select {
 	case w := <-over:
@@ -96,7 +96,7 @@ func TestLongPoll64Accepts65RefusesAndReleases(t *testing.T) {
 	case <-started:
 		accepted = true
 	}
-	inputs, _, _ := f.bindings.RunWait.Handler.(*fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]).Observed()
+	inputs, _, _ := f.bindings.EventsWait.Handler.(*fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]).Observed()
 	close(release)
 	wg.Wait()
 	if len(inputs) != 64 {
@@ -105,65 +105,32 @@ func TestLongPoll64Accepts65RefusesAndReleases(t *testing.T) {
 	if accepted {
 		t.Fatal("65th observation reached its handler")
 	}
-	assertSuccess(t, request(f, "POST", "/mcp", []byte(waitBody())))
+	assertSuccess(t, request(f, "POST", "/api/events/wait", []byte(`{}`)))
 }
-func TestSSEPreparesBeforeStreamingAndHasOneFinalReply(t *testing.T) {
+func TestTaskPreparesBeforeReplyAndNeverStreams(t *testing.T) {
 	f := setup(t, nil)
-	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(waitBody()))
-	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Authorization", "Bearer valid")
-	r.Header.Set("Accept", "text/event-stream")
 	w := newStreamWriter()
-	f.server.Handler().ServeHTTP(w, modernRequest(r))
-	if !strings.HasPrefix(w.Body.String(), ": keepalive\n\n") || strings.Count(w.Body.String(), "event: message") != 1 || len(w.deadlines) != 6 {
+	r := taskWireRequest("tools/call", map[string]any{"name": "run_wait", "arguments": map[string]string{"id": "12345678"}}, t.Context())
+	r.Header.Set("Accept", "text/event-stream")
+	f.server.Handler().ServeHTTP(w, r)
+	assertSuccess(t, w.ResponseRecorder)
+	if strings.HasPrefix(w.Body.String(), ":") || strings.Contains(w.Header().Get("Content-Type"), "event-stream") || !strings.Contains(w.Body.String(), `"resultType":"task"`) {
 		t.Fatal(w.Body.String())
-	}
-	for _, deadline := range w.deadlines[2:] {
-		if !deadline.IsZero() && deadline.Sub(f.clock.Now()) != 5*time.Second {
-			t.Fatal("frame write deadline changed")
-		}
-	}
-	if f.clock.ActiveTickers() != 0 {
-		t.Fatal("heartbeat did not join")
 	}
 	f = setup(t, func(_ *api.Config, b *apicontract.Bindings) {
 		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{PrepareError: publicerr.New(publicerr.Forbidden, "Run is unavailable.", "Use a visible run.", nil)}
 	})
-	w = newStreamWriter()
-	f.server.Handler().ServeHTTP(w, modernRequest(r))
-	if strings.HasPrefix(w.Body.String(), ":") || w.Header().Get("Content-Type") == "text/event-stream" {
-		t.Fatal("started streaming before authorization")
+	refused := rpc(f, "run_wait", map[string]string{"id": "12345678"})
+	if strings.Contains(refused.Body.String(), `"taskId"`) || !strings.Contains(refused.Body.String(), `"isError":true`) {
+		t.Fatal("creation preceded authorization", refused.Body.String())
 	}
 }
-func TestStreamCancellationJoinsWriterAndDrainReturnsRestartCode(t *testing.T) {
-	for _, drain := range []bool{false, true} {
-		t.Run(fmt.Sprint(drain), func(t *testing.T) {
-			started := make(chan struct{})
-			f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
-				b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Run: func(ctx context.Context) (apicontract.WaitResult, error) {
-					close(started)
-					<-ctx.Done()
-					return apicontract.WaitResult{}, ctx.Err()
-				}}
-			})
-			p := startSSE(f, "/mcp", "POST", waitBody())
-			<-started
-			if drain {
-				f.server.BeginDrain()
-			} else {
-				p.cancel()
-			}
-			<-p.joined
-			p.cancel()
-			if f.clock.ActiveTickers() != 0 {
-				t.Fatal("writer outlived request")
-			}
-			if drain && !strings.Contains(p.writer.Body.String(), `"code":-32001`) {
-				t.Fatal(p.writer.Body.String())
-			}
-		})
-	}
+
+func TestTaskReadCancellationJoinsAndDrainReturnsRestartCode(t *testing.T) {
+	checkTaskRequestInterruption(t, false)
+	checkTaskRequestInterruption(t, true)
 }
+
 func TestSSEAcceptRequiresExplicitNonzeroQuality(t *testing.T) {
 	for _, accept := range []string{"", "*/*", "text/event-stream;q=0", "text/event-stream;q=0.5,text/event-stream;q=0"} {
 		f := setup(t, nil)
@@ -182,9 +149,9 @@ func TestSSEAcceptRequiresExplicitNonzeroQuality(t *testing.T) {
 // Covers: REQ-C1-002
 func TestPrivateBoundedDiagnosticsContract(t *testing.T) {
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
-		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Error: errors.New("token=private-key secret=private-value")}
+		b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Error: errors.New("token=private-key secret=private-value")}
 	})
-	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(waitBody()))
+	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(runReadBody()))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Authorization", "Bearer valid")
 	r.Header.Set("Accept", "text/event-stream")
@@ -200,7 +167,7 @@ func TestPrivateBoundedDiagnosticsContract(t *testing.T) {
 		}
 	}
 	items := f.diagnostics.Items()
-	if len(items) != 1 || len(items[0].Reference) != 32 || items[0].Tool != "run_wait" || items[0].Frames != 2 || !strings.Contains(w.Body.String(), "Reference: "+items[0].Reference) {
+	if len(items) != 1 || len(items[0].Reference) != 32 || items[0].Tool != "run_get" || items[0].Frames != 0 || !strings.Contains(w.Body.String(), "Reference: "+items[0].Reference) {
 		t.Fatal(string(data))
 	}
 }
@@ -285,42 +252,18 @@ func TestNativeAndBackupStreamsPreservePlainBytes(t *testing.T) {
 	}
 }
 
-func TestStreamReauthenticationAt30SecondsClosesChangedAuthority(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		started := make(chan struct{})
-		f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
-			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Run: func(ctx context.Context) (apicontract.WaitResult, error) {
-				close(started)
-				<-ctx.Done()
-				return apicontract.WaitResult{}, ctx.Err()
-			}}
-		})
-		p := startSSE(f, "/mcp", "POST", waitBody())
-		<-started
-		for i := 0; i < 2; i++ {
-			<-f.clock.Started
-		}
-		c := admin()
-		c.Actor.Scope = []string{"other"}
-		f.auth.Set(c, nil)
-		f.clock.Advance(30 * time.Second)
-		synctest.Wait()
-		select {
-		case <-p.joined:
-		default:
-			p.cancel()
-			<-p.joined
-			t.Fatal("revoked stream stayed open")
-		}
-		p.cancel()
-		if f.clock.ActiveTickers() != 0 {
-			t.Fatal("reauthorization did not join writer")
-		}
-		if !strings.Contains(p.writer.Body.String(), `"isError":true`) {
-			t.Fatal("changed authority retained delivery")
-		}
-	})
+func TestTaskPollReauthenticatesChangedAuthority(t *testing.T) {
+	f := setup(t, nil)
+	id := createdTaskID(t, rpc(f, "run_wait", map[string]string{"id": "12345678"}))
+	c := admin()
+	c.Actor.Identity = "other-owner"
+	f.auth.Set(c, nil)
+	w := taskRequest(f, "tasks/get", map[string]any{"taskId": id}, true)
+	if w.Code == 200 {
+		t.Fatal("changed identity retained the observation", w.Body.String())
+	}
 }
+
 func TestNativeRechecksTargetAndCredentials(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		closed := make(chan struct{}, 1)

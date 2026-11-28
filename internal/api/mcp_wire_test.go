@@ -94,7 +94,7 @@ func checkMCPHeaders(t *testing.T, f *fixture) {
 
 func checkMCPMethods(t *testing.T, f *fixture) {
 	t.Helper()
-	for _, method := range []string{"initialize", "tasks/get", "resources/subscribe", "unknown"} {
+	for _, method := range []string{"initialize", "tasks/result", "resources/subscribe", "unknown"} {
 		w := httptest.NewRecorder()
 		f.server.Handler().ServeHTTP(w, wireRequest(method, nil))
 		assertRPCCode(t, w, 404, -32601)

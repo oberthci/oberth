@@ -63,12 +63,12 @@ func cancellationExchange(t *testing.T, transport string, client bool, cause err
 	var logs bytes.Buffer
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		c.FailureLog = slog.New(slog.NewJSONHandler(&logs, nil))
-		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Run: func(context.Context) (apicontract.WaitResult, error) { return apicontract.WaitResult{}, fail() }}
+		b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Run: func(context.Context) (apicontract.RunRecord, error) { return apicontract.RunRecord{}, fail() }}
 		c.Streams = &fake.Streams{Open: func(context.Context, apicontract.Caller, apicontract.ContainerArgs) (io.ReadCloser, error) {
 			return nil, fail()
 		}}
 	})
-	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(waitBody())).WithContext(ctx)
+	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(runReadBody())).WithContext(ctx)
 	r.Header.Set("Content-Type", "application/json")
 	switch transport {
 	case "sse":

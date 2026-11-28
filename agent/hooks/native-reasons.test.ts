@@ -8,7 +8,7 @@ test('all native reasons survive metadata fitting and physical minimum widths', 
     const run: Run = { id: 'cad7d9ec000000000000000000000000', repo: 'origin/team/long-repository', ref: 'refs/heads/long-topic',
       status: 'running', display_reason: reason, created_at: '2026-11-18T00:00:00Z', started_at: '2026-11-18T00:00:00Z', finished_at: null,
       step_count: 2, steps_planned_exact: true, passed: 0, failed: 0, skipped: 0, selected_file: '.oberth/check.yaml' }
-    const state: Snapshot = { recent: [run], pins: [], now, reachable: true, singleProfile: true }
+    const state: Snapshot = { recent: [run], now, reachable: true, singleProfile: true }
     for (const width of [8, 30, 40, 60, 80, 120]) {
       expect(boxRows(state, 3, width)[1]).toContain(reason)
       expect(table([run], now, width)).toContain(reason)

@@ -18,20 +18,20 @@ def struct_fields(file, name):
 
 def check_calls(client, commands):
     calls = re.findall(r"json\(\$, connection, \[([^\]]+)\]\)", client)
-    if len(calls) != 3:
-        raise ValueError("expected the list, single-run and change-wait JSON calls")
+    if len(calls) != 1:
+        raise ValueError("expected the sole list JSON call")
     for call in calls:
         call = call.replace("String(count)", "'3'")
         call = re.sub(r"\bid\b", "'cad7d9ec'", call)
         args = re.findall(r"'([^']+)'", call)
         check_command(" ".join(args + ["--json"]), commands)
     flags = set(re.findall(r"'(--[a-z-]+)'", re.sub(r"const BINDING = \[[^\]]+\]", "", client)))
-    if flags != {"--limit", "--json", "--until", "--timeout-s"}:
+    if flags != {"--limit", "--json"}:
         raise ValueError("unchecked CLI flags")
     envelopes = re.findall(r"as \{ ([^}]+) \}", client)
-    if len(envelopes) != 2:
-        raise ValueError("expected list and wait envelopes")
-    for body, result in zip(envelopes, ("RunPage", "WaitResult")):
+    if len(envelopes) != 1:
+        raise ValueError("expected the list envelope")
+    for body, result in zip(envelopes, ("RunPage",)):
         envelope = set(re.findall(r"(\w+)\?:", body))
         if not envelope or envelope - struct_fields("internal/apicontract/results.go", result):
             raise ValueError("unknown " + result + " JSON field")
@@ -99,8 +99,8 @@ def check_commands_only(module):
     """The plugin's tools would be MCP server "oberth", the joined bridge's name: it registers none."""
     if re.search(r"\$\.tool\.register|['\"]tool\.(?:call|run)['\"]|mcp__", module):
         raise ValueError("the plugin registers or serves model tools")
-    if set(re.findall(r"\$\.command\.register\(\{ name: '([a-z-]+)'", module)) != {"oberth-runs", "oberth-watch"}:
-        raise ValueError("the person's commands are /oberth-runs and /oberth-watch")
+    if set(re.findall(r"\$\.command\.register\(\{ name: '([a-z-]+)'", module)) != {"oberth-runs"}:
+        raise ValueError("the person's command is /oberth-runs")
 
 
 def check_paths(source):
@@ -133,7 +133,7 @@ class RunBoxContract(unittest.TestCase):
 
     def test_renamed_commands_flags_and_fields_are_refused(self):
         client = (AGENT / "hooks/client.ts").read_text()
-        for old, new in (("'list'", "'missing'"), ("'get'", "'missing'"), ("'--limit'", "'--missing'"), ("'--json'", "'--missing'")):
+        for old, new in (("'list'", "'missing'"), ("'--limit'", "'--missing'"), ("'--json'", "'--missing'")):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 check_calls(client.replace(old, new), command_table())
         with self.assertRaises(ValueError):
@@ -156,7 +156,7 @@ class RunBoxContract(unittest.TestCase):
         check_commands_only(module)
         tool = "\n  await $.tool.register({ name: 'runs' })"
         for changed in (module + tool, module + "\n  on('tool.call', { tool: 'mcp__oberth__runs' }, f)",
-                        module.replace("name: 'oberth-watch'", "name: 'oberth-pin'")):
+                        module.replace("name: 'oberth-runs'", "name: 'oberth-pin'")):
             with self.assertRaises(ValueError):
                 check_commands_only(changed)
 

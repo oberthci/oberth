@@ -76,7 +76,11 @@ func (b *deliveryBudget) expire(ctx context.Context, m apicontract.Metadata, tim
 	}
 	s, w, r := b.server, b.writer, b.request
 	if b.response == nil {
-		s.writeError(w, r, deadlineError(m), 503)
+		if m.LongPoll {
+			s.writeJSON(w, r, jsonReply{200, timeout, m.OutputBytes})
+		} else {
+			s.writeError(w, r, deadlineError(m), 503)
+		}
 		_ = http.NewResponseController(w).Flush()
 		return
 	}

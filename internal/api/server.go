@@ -19,6 +19,7 @@ type Config struct {
 	BrowserOrigin string
 	Auth          Authenticator
 	Views         apicontract.Views
+	Observations  apicontract.Observations
 	Registry      *Registry
 	Streams       Streams
 	AccountBackup AccountSnapshot
@@ -126,6 +127,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /livez", s.probe(s.config.Live, false))
 	s.mux.HandleFunc("GET /readyz", s.probe(s.config.Ready, true))
 	s.mux.HandleFunc("POST /mcp", s.mcpOrigin(s.private(s.mcp)))
+	s.mux.HandleFunc("POST /api/events/wait", s.mcpOrigin(s.private(s.webEventWait)))
 	s.mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "POST")
 		s.writeError(w, r, refusal("mcpMethod"), http.StatusMethodNotAllowed)

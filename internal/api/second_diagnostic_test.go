@@ -20,7 +20,7 @@ func TestClassifiedDependencyNeverReachesFixedDiagnostics(t *testing.T) {
 			}
 			return publicerr.Classify(err)
 		}
-		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Error: dependency}
+		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{PrepareError: dependency}
 	})
 	w := rpc(f, "run_wait", map[string]string{"id": "12345678"})
 	if strings.Contains(w.Body.String(), dependency.Error()) {

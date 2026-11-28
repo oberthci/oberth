@@ -26,7 +26,11 @@ func checkZeroTimeout(t *testing.T, name string) {
 	if err := f.store.PreparePromotion(t.Context(), stateport.Action{Actor: p.Actor}, p); err != nil {
 		t.Fatal(err)
 	}
-	field, _ := reflect.TypeFor[apicontract.RunWaitArgs]().FieldByName("TimeoutS")
+	typ := reflect.TypeFor[apicontract.RunWaitArgs]()
+	if name == "events_wait" {
+		typ = reflect.TypeFor[apicontract.EventsWaitArgs]()
+	}
+	field, _ := typ.FieldByName("TimeoutS")
 	seconds, err := strconv.Atoi(field.Tag.Get("default"))
 	if err != nil || seconds < 1 {
 		t.Fatal("transport has no positive default", err)

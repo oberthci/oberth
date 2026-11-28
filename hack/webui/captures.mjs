@@ -144,12 +144,12 @@ const results=[];
   const waiting=new Promise(resolve=>ready=resolve), refreshed=new Promise(resolve=>changed=resolve);
   view.read=async()=>{reads++;await originalRead();changed();};
   window.fetch=(path,options)=>{
-   if(path!=='/mcp'||JSON.parse(options.body).params.name!=='events_wait')return original(path,options);
+   if(path!=='/api/events/wait')return original(path,options);
    outstanding++;maximum=Math.max(maximum,outstanding);
    return new Promise((resolve,reject)=>{
     const abort=()=>{outstanding--;reject(new DOMException('Aborted','AbortError'));};
     options.signal.addEventListener('abort',abort,{once:true});
-    pending.push(()=>{options.signal.removeEventListener('abort',abort);outstanding--;resolve(new Response(JSON.stringify({result:{isError:false,structuredContent:{events:[{id:1}],next_after_id:1}}}),{headers:{'Content-Type':'application/json'}}));});
+    pending.push(()=>{options.signal.removeEventListener('abort',abort);outstanding--;resolve(new Response(JSON.stringify({events:[{id:1}],next_after_id:1}),{headers:{'Content-Type':'application/json'}}));});
     ready();
    });
   };

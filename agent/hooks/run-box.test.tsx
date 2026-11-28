@@ -4,7 +4,7 @@ import type { Engine } from 'claude-code/testing'
 import type { EngineInterface, On } from 'claude-code'
 import type { Run, Snapshot } from '../types'
 import { age, boxRows, decodeRun, duration, progress, PROFILE_REASON, PROFILE_REMEDY, ASSISTED_REASON, REFRESH_MS, RESUMED_REASON, shortID, shown, SHOWN_REASON, SHOWN_REMEDY, span, table, visible, WINDOW_MS } from './model'
-import { SETUP, waitForChange } from './client'
+import { SETUP } from './client'
 import { hostProps, hostValues } from './host-elements'
 
 // Check the floor contract even when the current harness accepts newer values.
@@ -34,6 +34,30 @@ const band = {
   props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20,
     bodyColumns: 100, scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
+
+test('three live runs across profiles use bounded lists for 1025 rounds', { options: { ...options, profile: 'one,two,three' } }, async ($, on) => {
+  bottom(on)
+  const clock = mock.clock(on)
+  const calls: string[][] = []
+  const notices: string[] = []
+  on('ui.toast', (_, e) => { notices.push(e.text); return { value: undefined } })
+  on('process.run', (_, e) => {
+    calls.push([...e.argv])
+    expect(e.argv.slice(1, 3)).toEqual(['run', 'list'])
+    return { value: { exitCode: 0, stdout: JSON.stringify({ runs: [run()] }), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await startSession($, on)
+  for (let round = 1; round <= 1025; round++) {
+    const changed = nextSnapshot(on)
+    await clock.advance(REFRESH_MS)
+    await changed
+    expect(calls.length).toBe((round + 1) * 3)
+  }
+  expect(notices).toEqual([])
+  await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'prompt_input_exit' })
+  await clock.advance(REFRESH_MS * 2)
+  expect(calls.length).toBe(1026 * 3)
+})
 
 function run(id = 'cad7d9ec000000000000000000000000', status: Run['status'] = 'running'): Run {
   return { id, repo: 'oberth', ref: 'v0.24.0', status, display_reason: '',
@@ -102,31 +126,6 @@ async function text($: Engine, expression: RegExp) {
   }
 }
 
-test('unset executable refuses both commands without spawning', async ($, on) => {
-  bottom(on)
-  let stored: { value: { shape: string; value: Snapshot }; version: number } = {
-    value: { shape: 'runs-1', value: { recent: [run()], pins: [], reachable: true, now: 0, singleProfile: false } }, version: 1,
-  }
-  on('state.get', { plugin: 'oberth', key: 'snapshot' }, () => ({ value: stored }))
-  on('state.set', { plugin: 'oberth', key: 'snapshot' }, (_, e) => {
-    stored = { value: e.value, version: stored.version + 1 }
-    return { value: { isSet: true, version: stored.version } }
-  })
-  const calls: unknown[] = []
-  on('process.run', (_, e) => { calls.push(e); throw new Error('must not spawn') })
-  const toasts: string[] = []
-  on('ui.toast', (_, e) => { toasts.push(e.text); return { value: undefined } })
-  await text($, ROW)
-  await startSession($, on)
-  await startSession($, on)
-  expect((await $.command.run({ ...commandInput, command: 'oberth-runs', args: '' })).text).toContain('absolute verified path')
-  expect((await $.command.run({ ...commandInput, command: 'oberth-watch', args: run().id })).text).toContain('absolute verified path')
-  expect(calls.length).toBe(0)
-  expect(toasts.length).toBe(1)
-  const ui = await $.ui.mount({ ...band, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /cad7d9ec/ })).toBeUndefined()
-  await ui.unmount()
-})
 
 test('session start does not wait for the first refresh and slow reads coalesce', { options }, async ($, on) => {
   bottom(on)
@@ -153,34 +152,7 @@ test('session start does not wait for the first refresh and slow reads coalesce'
   await text($, ROW)
 })
 
-test('relative executable refuses before process execution', { options: { executable: './oberth' } }, async ($, on) => {
-  bottom(on)
-  on('ui.toast', () => ({ value: undefined }))
-  on('process.run', () => { throw new Error('must not spawn') })
-  await startSession($, on)
-  expect((await $.command.run({ ...commandInput, command: 'oberth-watch', args: 'cad7d9ec' })).text).toContain('absolute verified path')
-})
 
-test('unset profile without a checkout binding stays hidden, notifies once and never runs the CLI', { options: { executable: options.executable } }, async ($, on) => {
-  bottom(on)
-  const clock = mock.clock(on)
-  const toasts: string[] = []
-  on('ui.toast', (_, e) => { toasts.push(e.text); return { value: undefined } })
-  on('process.run', (_, e) => {
-    if (e.argv[0] === 'git') return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-    throw new Error('must not spawn with the current profile')
-  })
-  await startSession($, on)
-  await startSession($, on)
-  await clock.advance(120000)
-  expect(toasts.length).toBe(1)
-  expect(toasts[0]).toContain('Set profile to the uplink profile')
-  expect((await $.command.run({ ...commandInput, command: 'oberth-runs', args: '' })).text).toContain('OBERTH_PROFILE')
-  expect((await $.command.run({ ...commandInput, command: 'oberth-watch', args: run().id })).text).toContain('OBERTH_PROFILE')
-  const ui = await $.ui.mount({ ...band, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /cad7d9ec/ })).toBeUndefined()
-  await ui.unmount()
-})
 
 for (const explicit of [true, false]) {
   test(`profile selection uses ${explicit ? 'the plugin option' : 'OBERTH_PROFILE'} on every call`,
@@ -195,9 +167,8 @@ for (const explicit of [true, false]) {
       })
       await startSession($, on)
       await $.command.run({ ...commandInput, command: 'oberth-runs', args: '' })
-      await $.command.run({ ...commandInput, command: 'oberth-watch', args: run().id })
-      expect(profiles.length).toBe(3)
-      expect(profiles).toEqual(Array(3).fill({ OBERTH_PROFILE: 'joined-uplink' }))
+      expect(profiles.length).toBe(2)
+      expect(profiles).toEqual(Array(2).fill({ OBERTH_PROFILE: 'joined-uplink' }))
     })
 }
 
@@ -290,23 +261,6 @@ for (const [name, skew] of [['11 minutes fast', 11 * 60000], ['30 minutes slow',
   })
 }
 
-test('a watched run keeps the first row as it finishes behind three newer runs', { options }, async ($, on) => {
-  bottom(on)
-  const clock = mock.clock(on, { now: Date.parse('2026-11-18T00:01:00Z') })
-  const newer = ['c1', 'c2', 'c3'].map(prefix => run(prefix.repeat(4) + '0'.repeat(24)))
-  let watched = run('dddddddd000000000000000000000000')
-  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: JSON.stringify(e.argv[2] === 'get' ? watched : { runs: newer }),
-    stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
-  await startSession($, on)
-  await $.command.run({ ...commandInput, command: 'oberth-watch', args: watched.id })
-  await clock.advance(REFRESH_MS)
-  expect((await boxLines($)).slice(1).map(line => line.slice(0, 8))).toEqual(['dddddddd', 'c1c1c1c1', 'c2c2c2c2'])
-  watched = { ...watched, status: 'passed', finished_at: '2026-11-18T00:01:20Z' }
-  await clock.advance(REFRESH_MS)
-  const lines = await boxLines($)
-  expect(lines.slice(1).map(line => line.slice(0, 8))).toEqual(['dddddddd', 'c1c1c1c1', 'c2c2c2c2'])
-  expect(lines[1]).toMatch(/^dddddddd .*✓ passed .*●$/)
-})
 
 // Terminal cells as the test reads them: CJK ideographs and the one emoji used take two.
 const testCells = (line: string) => Array.from(line).reduce((sum, point) => sum + (/[一-鿿]|\u{1F600}/u.test(point) ? 2 : 1), 0)
@@ -396,7 +350,7 @@ test('selected workflow is visible beside a passing run in the box and list', { 
 
 test('selected workflow message gives way before box names without changing columns', () => {
   const selected = { ...run(), repo: 'repository-with-a-long-name', ref: 'branch-with-a-long-name', selected_file: 'hack/walk-vm.yaml' }
-  const state: Snapshot = { recent: [selected], pins: [], now: Date.parse('2026-11-18T00:01:00Z'), reachable: true, singleProfile: true }
+  const state: Snapshot = { recent: [selected], now: Date.parse('2026-11-18T00:01:00Z'), reachable: true, singleProfile: true }
   const plain = { ...state, recent: [{ ...selected, selected_file: undefined }] }
   const ordinary = boxRows(plain, 3, 200)
   const wide = boxRows(state, 3, 200)
@@ -497,25 +451,6 @@ test('a not-evidence reason stays whole beside the status word from 50 columns a
   }
 })
 
-test('a failed row names its step and a watched row is marked, cut before the ref', { options }, async ($, on) => {
-  bottom(on)
-  mock.clock(on, { now: Date.parse('2026-11-18T00:01:00Z') })
-  const failed = { ...run('aaaaaaaa000000000000000000000000', 'failed'), ref: 'refs/heads/topic-branch',
-    failure: { ...lintFailure, failed_step_name: 'verify-release-artifacts' } }
-  cli(on, () => [run(), failed])
-  await startSession($, on)
-  await $.command.run({ ...commandInput, command: 'oberth-watch', args: run().id })
-  const wide = await boxLines($)
-  expect(wide[0]).toMatch(HEADER)
-  expect(wide[1]).toMatch(/^cad7d9ec .* 1m +●$/)
-  expect(wide[2]).toMatch(/^aaaaaaaa oberth +topic-branch +✗ failed +6\/11 +1m00s +1m +verify-release-artifacts$/)
-  const tight = await boxLines($, 'terminal', 63)
-  expect(tight[2]).toContain(' topic-branch ')
-  expect(tight[2]).toMatch(/ ver…$/)
-  const narrow = await boxLines($, 'terminal', 62)
-  expect(narrow[2]).toMatch(/ 1m$/)
-  expect(narrow[1]).toMatch(/ 1m$/)
-})
 
 test('a width that is not a usable number of cells lays rows out at 80', { options }, async ($, on) => {
   bottom(on)
@@ -547,7 +482,7 @@ test('durations and ages read as seconds, then two units or one', async () => {
 test('one render time bounds duration by age when native start predates creation', async () => {
   const now = Date.parse('2026-11-18T00:00:20.999Z')
   const item = { ...run(), started_at: '2026-11-17T23:59:59Z' }
-  const state: Snapshot = { recent: [item], pins: [], reachable: true, now, singleProfile: true }
+  const state: Snapshot = { recent: [item], reachable: true, now, singleProfile: true }
   expect(duration(item, now)).toBe('20s')
   expect(age(item, now)).toBe('20s')
   expect(boxRows(state, 3, 120)[1]).toMatch(/ ▶ running +6\/11 +20s +20s$/)
@@ -563,7 +498,7 @@ for (const clockOffset of [-5000, 5000]) {
   test(`profile clock offset ${clockOffset} bounds duration by age`, async () => {
     const now = Date.parse('2026-11-18T00:00:20.999Z') + clockOffset
     const item = { ...run(), started_at: '2026-11-17T23:59:59Z', clockOffset }
-    const state: Snapshot = { recent: [item], pins: [], reachable: true, now, singleProfile: true }
+    const state: Snapshot = { recent: [item], reachable: true, now, singleProfile: true }
     expect(duration(item, now)).toBe('20s')
     expect(age(item, now)).toBe('20s')
     expect(boxRows(state, 3, 120)[1]).toMatch(/ ▶ running +6\/11 +20s +20s$/)
@@ -586,60 +521,7 @@ test('queued time stays unknown until execution starts', async () => {
 })
 
 
-test('idle reads and refused change waits share one coalesced timer', { options }, async ($, on) => {
-  bottom(on)
-  const clock = mock.clock(on)
-  let lists = 0
-  let gets = 0
-  on('process.run', (_, e) => {
-    const detail = e.argv[2] === 'get'
-    if (detail) gets++
-    else if (e.argv[2] === 'list') lists++
-    return { value: { exitCode: 0, stdout: JSON.stringify(detail ? run() : { runs: [] }),
-      stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  expect(REFRESH_MS).toBe(15000)
-  await startSession($, on)
-  await clock.advance(3 * REFRESH_MS)
-  expect(lists).toBe(4)
-  await $.command.run({ ...commandInput, command: 'oberth-watch', args: run().id })
-  await clock.advance(REFRESH_MS)
-  expect(lists).toBe(6)
-  expect(gets).toBe(3)
-  await clock.advance(REFRESH_MS)
-  expect(lists).toBe(7)
-  expect(gets).toBe(4)
-})
 
-test('pin missing from list stays visible, finishes with one toast and stops detail reads', { options }, async ($, on) => {
-  bottom(on)
-  const clock = mock.clock(on, { now: Date.parse('2026-11-18T00:01:00Z') })
-  const pinned = run('bbbbbbbb000000000000000000000000')
-  let current = pinned
-  let gets = 0
-  const toasts: string[] = []
-  on('ui.toast', (_, e) => { toasts.push(e.text); return { value: undefined } })
-  on('process.run', (_, e) => {
-    const detail = e.argv[2] === 'get'
-    if (detail) gets++
-    const data = detail ? current : { runs: [run(), run('cccccccc000000000000000000000000', 'passed'), run('dddddddd000000000000000000000000', 'passed')] }
-    return { value: { exitCode: 0, stdout: JSON.stringify(data), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  await startSession($, on)
-  expect((await $.command.run({ ...commandInput, command: 'oberth-watch', args: 'bbbbbbbb' })).text).toContain('Watching')
-  await clock.advance(60000)
-  expect(gets).toBe(6)
-  expect((await boxLines($))[1]).toMatch(/^bbbbbbbb oberth +v0\.24\.0 +▶ running +6\/11 /)
-  current = { ...pinned, status: 'failed', failed: 1, failure: { failed_step: 'onExit[0].lint', failed_step_name: 'lint', node_id: 'generated-node-419' } } as Run
-  await clock.advance(15000)
-  expect(toasts).toEqual([`Oberth ${pinned.id}: failed; step lint`])
-  await clock.advance(60000)
-  expect(gets).toBe(7)
-  expect(toasts.length).toBe(1)
-  const finished = await $.command.run({ ...commandInput, command: 'oberth-watch', args: pinned.id })
-  expect(finished.text).toBe(`${pinned.id}: failed; step lint; already finished.`)
-  expect(toasts.length).toBe(1)
-})
 
 test('unreachable and truncated responses hide stale rows and name the unreadable profile', { options }, async ($, on) => {
   bottom(on)
@@ -697,7 +579,7 @@ test('short IDs disambiguate and non-hex IDs stay whole; unknown plans remain in
   expect(progress({ ...first, steps_planned_exact: false })).toBe('6/≥11')
   expect(progress({ ...first, failed: 2, skipped: 1 })).toBe('9/11')
   expect(() => decodeRun({ ...first, step_count: undefined })).toThrow()
-  expect(visible({ recent: [first], pins: [], now: 0, reachable: false, singleProfile: false }, 3)).toEqual([])
+  expect(visible({ recent: [first], now: 0, reachable: false, singleProfile: false }, 3)).toEqual([])
   expect(table([{ ...first, ref: 'ref\u001b\u200b' }], 0, 100)).not.toContain('\u001b')
   expect(table([{ ...first, ref: 'ref\u001b\u200b' }], 0, 100)).not.toContain('\u200b')
 })
@@ -735,229 +617,18 @@ test('session end cancels the sole refresh timer and clears the box', { options 
   expect(calls).toBe(2)
   await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'clear' })
   await clock.advance(15000)
-  expect(calls).toBe(3)
+  expect(calls).toBe(2)
   await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'prompt_input_exit' })
   await clock.advance(60000)
-  expect(calls).toBe(3)
+  expect(calls).toBe(2)
   const ui = await $.ui.mount({ ...band, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /cad7d9ec/ })).toBeUndefined()
   await ui.unmount()
 })
 
-test('listed pins share the list refresh and a fourth active pin is refused', { options }, async ($, on) => {
-  bottom(on)
-  const clock = mock.clock(on)
-  const rows = [run(), run('aaaaaaaa000000000000000000000000'), run('bbbbbbbb000000000000000000000000')]
-  const extra = run('cccccccc000000000000000000000000')
-  let gets = 0
-  on('process.run', (_, e) => {
-    const detail = e.argv[2] === 'get'
-    if (detail) gets++
-    const data = detail ? [...rows, extra].find(run => run.id === e.argv[3]) : { runs: rows }
-    return { value: { exitCode: 0, stdout: JSON.stringify(data), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  await startSession($, on)
-  for (const run of rows) await $.command.run({ ...commandInput, command: 'oberth-watch', args: run.id })
-  await clock.advance(60000)
-  expect(gets).toBe(3)
-  expect((await $.command.run({ ...commandInput, command: 'oberth-watch', args: extra.id })).text).toContain('Three runs are already pinned')
-  expect((await $.command.run({ ...commandInput, command: 'oberth-watch', args: '--json' })).text).toContain('Use /oberth-watch')
-})
 
-test('a competing state write cannot duplicate a completion toast', { options }, async ($, on) => {
-  bottom(on)
-  const clock = mock.clock(on)
-  let item = run()
-  let stored: { value: { shape: string; value: Snapshot }; version: number } = {
-    value: { shape: 'runs-1', value: { recent: [], pins: [], reachable: false, now: 0, singleProfile: false } }, version: 0,
-  }
-  let conflict = true
-  const toasts: string[] = []
-  on('state.get', { plugin: 'oberth', key: 'snapshot' }, () => ({ value: stored }))
-  on('state.set', { plugin: 'oberth', key: 'snapshot' }, (_, e) => {
-    if (conflict && e.value.value.pins.some(pin => pin.doneAt !== null)) {
-      conflict = false
-      stored.version++
-      return { value: { isSet: false, version: stored.version } }
-    }
-    stored = { value: e.value, version: stored.version + 1 }
-    return { value: { isSet: true, version: stored.version } }
-  })
-  on('ui.toast', (_, e) => { toasts.push(e.text); return { value: undefined } })
-  on('process.run', (_, e) => ({ value: {
-    exitCode: 0, stdout: JSON.stringify(e.argv[2] === 'get' ? item : { runs: [item] }),
-    stderr: '', isStdoutTruncated: false, isStderrTruncated: false,
-  } }))
-  await startSession($, on)
-  await $.command.run({ ...commandInput, command: 'oberth-watch', args: item.id })
-  item = { ...item, status: 'passed' }
-  await clock.advance(15000)
-  expect(conflict).toBe(false)
-  expect(toasts).toEqual([`Oberth ${item.id}: passed`])
-})
 
 const six = [1, 2, 3, 4, 5, 6].map(n => run(String(n).repeat(8) + '0'.repeat(24)))
-
-for (const pinFirst of [false, true]) {
-  test(`three live rows use one wait per round${pinFirst ? ' and prefer a watched pin' : ''}`, { options }, async ($, on) => {
-    bottom(on)
-    const clock = mock.clock(on, { now: Date.parse('2026-11-18T00:01:00Z') })
-    let rows = six.slice(0, 3)
-    const pinned = run('dddddddd000000000000000000000000')
-    let lists = 0
-    const waits: string[] = []
-    let releaseFirst!: () => void
-    let releaseRest!: () => void
-    let nextRound!: () => void
-    const first = new Promise<void>(resolve => { releaseFirst = resolve })
-    const rest = new Promise<void>(resolve => { releaseRest = resolve })
-    const advanced = new Promise<void>(resolve => { nextRound = resolve })
-    on('process.run', async (_, e) => {
-      let value: unknown
-      if (e.argv[2] === 'wait') {
-        const id = e.argv[3]!
-        waits.push(id)
-        if (waits.length === 2) nextRound()
-        await (id === six[0]!.id ? first : rest)
-        value = { run: id === pinned.id ? pinned : rows.find(row => row.id === id), timed_out: false }
-      } else if (e.argv[2] === 'get') value = pinned
-      else { lists++; value = { runs: rows } }
-      return { value: { exitCode: 0, stdout: JSON.stringify(value), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-    })
-    try {
-      await startSession($, on)
-      await boxLines($)
-      expect(lists).toBe(1)
-      expect(waits).toEqual([six[0]!.id])
-      if (pinFirst) await $.command.run({ ...commandInput, command: 'oberth-watch', args: pinned.id })
-      rows = rows.map((row, index) => index ? row : { ...row, status: 'passed', finished_at: '2026-11-18T00:01:00.200Z' })
-      await clock.advance(200)
-      releaseFirst()
-      await advanced
-      expect(lists).toBe(2)
-      expect(waits).toEqual([six[0]!.id, pinFirst ? pinned.id : six[1]!.id])
-      expect((await boxLines($)).some(line => line.startsWith('11111111') && line.includes('✓ passed'))).toBe(true)
-    } finally {
-      await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'prompt_input_exit' })
-      releaseFirst()
-      releaseRest()
-    }
-  })
-}
-
-test('a watch added during a pending wait uses its server clock before any refresh', { options }, async ($, on) => {
-  bottom(on)
-  const server = Date.parse('2026-11-18T00:01:00Z')
-  mock.clock(on, { now: server + 11 * 60000 })
-  const listed = run()
-  const watched = run('dddddddd000000000000000000000000')
-  let lists = 0
-  let release!: () => void
-  let armed!: () => void
-  const held = new Promise<void>(resolve => { release = resolve })
-  const waiting = new Promise<void>(resolve => { armed = resolve })
-  on('process.run', async (_, e) => {
-    let value: unknown
-    if (e.argv[2] === 'wait') { armed(); await held; value = { run: listed, timed_out: true } }
-    else if (e.argv[2] === 'get') value = watched
-    else { lists++; value = { runs: [listed], server_time: new Date(server).toISOString() } }
-    return { value: { exitCode: 0, stdout: JSON.stringify(value), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  try {
-    await startSession($, on)
-    await waiting
-    await $.command.run({ ...commandInput, command: 'oberth-watch', args: watched.id })
-    expect(lists).toBe(1)
-    expect((await boxLines($))[1]).toMatch(/^dddddddd .*▶ running +6\/11 +1m00s +1m +●$/)
-    expect(lists).toBe(1)
-  } finally {
-    await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'prompt_input_exit' })
-    release()
-  }
-})
-
-test('a live run changes in the box within one second through a bounded change wait', { options }, async ($, on) => {
-  bottom(on)
-  let server = Date.parse('2026-11-18T00:01:00Z')
-  const clock = mock.clock(on, { now: server })
-  let current = run()
-  const waits: string[][] = []
-  let release!: () => void
-  const changed = new Promise<void>(resolve => { release = resolve })
-  on('process.run', async (_, e) => {
-    if (e.argv[2] === 'wait') {
-      waits.push([...e.argv])
-      expect(e.init?.env?.OBERTH_PROFILE).toBe(options.profile)
-      await changed
-      return { value: { exitCode: 0, stdout: JSON.stringify({ run: current, timed_out: current.status === 'running' }),
-        stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-    }
-    return { value: { exitCode: 0, stdout: JSON.stringify({ runs: [current], server_time: new Date(server).toISOString() }),
-      stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  await startSession($, on)
-  expect((await boxLines($))[1]).toContain('▶ running')
-  current = { ...current, status: 'passed', finished_at: '2026-11-18T00:01:01Z' }
-  server += 1000
-  await clock.advance(1000)
-  const refreshed = waits.length ? nextSnapshot(on) : undefined
-  release()
-  if (refreshed) await refreshed
-  expect((await boxLines($))[1]).toContain('✓ passed')
-  expect(waits).toEqual([['/verified/oberth', 'run', 'wait', current.id, '--until', 'any', '--timeout-s', '1', '--json']])
-})
-
-for (const phase of [0, 250, 500, 750, 999]) {
-  test(`an unwaited live row refreshes within one second after a change at ${phase}ms`, { options }, async ($, on) => {
-    bottom(on)
-    const start = Date.parse('2026-11-18T00:01:00Z')
-    const clock = mock.clock(on, { now: start })
-    let rows = six.slice(0, 3)
-    let lists = 0
-    let release!: () => void
-    let armed!: () => void
-    const held = new Promise<void>(resolve => { release = resolve })
-    const waiting = new Promise<void>(resolve => { armed = resolve })
-    const waits: string[][] = []
-    let observedAt = start
-    on('state.set', { plugin: 'oberth', key: 'snapshot' }, (_, e, next) => {
-      observedAt = e.value.value.now
-      return next(e)
-    })
-    on('process.run', async (_, e) => {
-      let value: unknown
-      if (e.argv[2] === 'wait') {
-        waits.push([...e.argv])
-        armed()
-        await held
-        value = { run: rows[0], timed_out: true }
-      } else {
-        lists++
-        value = { runs: rows }
-      }
-      return { value: { exitCode: 0, stdout: JSON.stringify(value), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-    })
-    try {
-      await startSession($, on)
-      await waiting
-      await clock.advance(phase)
-      const changedAt = start + phase
-      rows = rows.map(row => ({ ...row, status: 'passed' as const, finished_at: new Date(start + phase).toISOString() }))
-      await clock.advance(1000 - phase)
-      const refreshed = nextSnapshot(on)
-      release()
-      await refreshed
-      expect(observedAt - changedAt).toBe(1000 - phase)
-      expect((await boxLines($)).slice(1).every(line => line.includes('✓ passed'))).toBe(true)
-      expect((await boxLines($)).slice(1)).toHaveLength(3)
-      expect(lists).toBe(2)
-      expect(waits).toEqual([['/verified/oberth', 'run', 'wait', six[0]!.id, '--until', 'any', '--timeout-s', '1', '--json']])
-    } finally {
-      await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'prompt_input_exit' })
-      release()
-    }
-  })
-}
 
 for (const rows of [[], [{ ...run(), status: 'passed' as const, finished_at: '2026-11-18T00:01:00Z' }]]) {
   test(`idle polling stays at fifteen seconds with ${rows.length ? 'a finished run' : 'no runs'}`, { options }, async ($, on) => {
@@ -1028,115 +699,7 @@ for (const selection of [options, multiple]) {
   })
 }
 
-test('a live unlisted watch keeps its profile clock and other profile warnings during change waits', { options: multiple }, async ($, on) => {
-  bottom(on)
-  let server = Date.parse('2026-11-18T00:01:00Z')
-  const clock = mock.clock(on, { now: server + 11 * 60000 })
-  const notices = toasts(on)
-  let current = run('dddddddd000000000000000000000000')
-  let release!: () => void
-  let waiting!: () => void
-  const changed = new Promise<void>(resolve => { release = resolve })
-  const started = new Promise<void>(resolve => { waiting = resolve })
-  on('process.run', async (_, e) => {
-    if (e.init?.env?.OBERTH_PROFILE === 'first') throw new Error('Unavailable profile.')
-    let value: unknown
-    if (e.argv[2] === 'wait') {
-      expect(e.init?.env?.OBERTH_PROFILE).toBe('second')
-      waiting()
-      await changed
-      value = { run: current, timed_out: false }
-    } else value = e.argv[2] === 'get' ? current : { runs: [], server_time: new Date(server).toISOString() }
-    return { value: { exitCode: 0, stdout: JSON.stringify(value), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  await startSession($, on)
-  await $.command.run({ ...commandInput, command: 'oberth-watch', args: current.id })
-  await started
-  expect((await boxLines($))[1]).toMatch(/^dddddddd .*▶ running +6\/11 +1m00s +1m +●$/)
-  current = { ...current, status: 'passed', finished_at: '2026-11-18T00:01:01Z' }
-  server += 1000
-  await clock.advance(1000)
-  const refreshed = nextSnapshot(on)
-  release()
-  await refreshed
-  const lines = await boxLines($)
-  expect(lines[1]).toMatch(/^dddddddd .*✓ passed +6\/11 +1m01s +1m +●$/)
-  expect(lines.join('\n')).toContain('Profile "first": Could not read runs.')
-  expect(notices).toEqual([`Oberth ${current.id}: passed`])
-})
 
-test('a new session retires pending live waits and watch reads without delaying its idle view', { options }, async ($, on) => {
-  bottom(on)
-  const clock = mock.clock(on)
-  const old = run()
-  let rows = [old]
-  let lists = 0
-  let releaseWait!: () => void
-  let releaseGet!: () => void
-  let waitStarted!: () => void
-  let getStarted!: () => void
-  const wait = new Promise<void>(resolve => { releaseWait = resolve })
-  const get = new Promise<void>(resolve => { releaseGet = resolve })
-  const waiting = new Promise<void>(resolve => { waitStarted = resolve })
-  const getting = new Promise<void>(resolve => { getStarted = resolve })
-  on('process.run', async (_, e) => {
-    let value: unknown
-    if (e.argv[2] === 'wait') { waitStarted(); await wait; value = { run: old, timed_out: true } }
-    else if (e.argv[2] === 'get') { getStarted(); await get; value = old }
-    else { lists++; value = { runs: rows } }
-    return { value: { exitCode: 0, stdout: JSON.stringify(value), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  await startSession($, on)
-  await waiting
-  const watched = $.command.run({ ...commandInput, command: 'oberth-watch', args: old.id })
-  await getting
-  await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'prompt_input_exit' })
-  rows = []
-  await startSession($, on)
-  await noBox($)
-  releaseWait()
-  releaseGet()
-  await watched
-  await clock.advance(0)
-  await noBox($)
-  expect(lists).toBe(2)
-  await clock.advance(14999)
-  expect(lists).toBe(2)
-  await clock.advance(1)
-  expect(lists).toBe(3)
-})
-
-for (const selection of [options, multiple]) {
-  for (const skew of [11 * 60000, -30 * 60000]) {
-    test(`an unlisted watch uses its profile clock with ${selection === options ? 'one' : 'several'} profiles and skew ${skew}`,
-      { options: { ...selection, runs: 1 } }, async ($, on) => {
-        bottom(on)
-        let server = Date.parse('2026-11-18T00:01:00Z')
-        const clock = mock.clock(on, { now: server + skew })
-        const notices = toasts(on)
-        let watched = run('dddddddd000000000000000000000000')
-        const source = selection === options ? options.profile : 'second'
-        on('process.run', (_, e) => {
-          const selected = e.init?.env?.OBERTH_PROFILE === source
-          const value = e.argv[2] === 'get' ? (selected ? watched : undefined) : {
-            runs: [], server_time: new Date(server + (selected ? 0 : 2 * 3600000)).toISOString(),
-          }
-          return { value: { exitCode: value ? 0 : 1, stdout: value ? JSON.stringify(value) : '',
-            stderr: value ? '' : 'Run not found.', isStdoutTruncated: false, isStderrTruncated: false } }
-        })
-        const advance = async () => { server += REFRESH_MS; await clock.advance(REFRESH_MS) }
-        await startSession($, on)
-        await $.command.run({ ...commandInput, command: 'oberth-watch', args: watched.id })
-        expect((await boxLines($))[1]).toMatch(/^dddddddd .*▶ running +6\/11 +1m00s +1m +●$/)
-        await advance()
-        expect((await boxLines($))[1]).toMatch(/1m15s +1m +●$/)
-        watched = { ...watched, status: 'passed', finished_at: new Date(server + REFRESH_MS).toISOString() }
-        await advance()
-        expect((await boxLines($))[1]).toMatch(/^dddddddd .*✓ passed +6\/11 +1m30s +1m +●$/)
-        expect(notices).toEqual([`Oberth ${watched.id}: passed`])
-      })
-  }
-}
 
 test('configured profiles merge upstreams newest first with one global row limit and each server clock', { options: multiple }, async ($, on) => {
   bottom(on)
@@ -1170,37 +733,6 @@ test('configured profiles merge upstreams newest first with one global row limit
   expect(calls).toEqual(['first', 'second', 'first', 'second'])
 })
 
-test('a watch finds the other profile and polls only its source after it leaves the merged list', { options: multiple }, async ($, on) => {
-  bottom(on)
-  const clock = mock.clock(on, { now: Date.parse('2026-11-18T00:01:00Z') })
-  const notices = toasts(on)
-  let watched = { ...six[1]!, repo: 'two/team/gadget' }
-  let listed = true
-  let unavailable = false
-  const details: string[] = []
-  on('process.run', (_, e) => {
-    const name = String(e.init?.env?.OBERTH_PROFILE)
-    if (e.argv[2] === 'get') details.push(name)
-    const found = name === 'second' && !unavailable
-    const data = e.argv[2] === 'get' ? (found ? watched : undefined) : { runs: found && listed ? [watched] : [six[0]!] }
-    return { value: { exitCode: data ? 0 : 1, stdout: data ? JSON.stringify(data) : '', stderr: data ? '' : 'Run not found.', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  await startSession($, on)
-  expect((await $.command.run({ ...commandInput, command: 'oberth-watch', args: watched.id })).text).toContain('Watching')
-  expect(details).toEqual(['first', 'second'])
-  listed = false
-  unavailable = true
-  await clock.advance(REFRESH_MS)
-  expect((await boxLines($)).some(line => line.startsWith('22222222'))).toBe(false)
-  unavailable = false
-  watched = { ...watched, status: 'passed', finished_at: '2026-11-18T00:01:10Z' }
-  await clock.advance(REFRESH_MS)
-  expect(details).toEqual(['first', 'second', 'second', 'second', 'second'])
-  expect((await boxLines($))[1]).toMatch(/^22222222 gadget .*✓ passed .*●$/)
-  expect(notices).toEqual([`Oberth ${watched.id}: passed`])
-  await clock.advance(REFRESH_MS)
-  expect(details).toHaveLength(5)
-})
 
 test('overlapping profiles deduplicate runs and an unavailable profile leaves healthy rows visible', { options: multiple }, async ($, on) => {
   bottom(on)
@@ -1252,29 +784,6 @@ test('unreadable profiles are named in the box and table until recovery', { opti
   expect((await boxLines($)).some(line => line.startsWith('Profile '))).toBe(false)
 })
 
-test('a watch detail cannot clear a failed profile list or invent its clock', { options: { ...options, runs: 1 } }, async ($, on) => {
-  bottom(on)
-  let server = Date.parse('2026-11-18T00:01:00Z')
-  const clock = mock.clock(on, { now: server + 11 * 60000 })
-  const watched = run('dddddddd000000000000000000000000')
-  let listFails = true
-  on('process.run', (_, e) => {
-    const detail = e.argv[2] === 'get'
-    return { value: { exitCode: !detail && listFails ? 1 : 0,
-      stdout: JSON.stringify(detail ? watched : { runs: [], server_time: new Date(server).toISOString() }),
-      stderr: listFails ? 'List unavailable.' : '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  const advance = async () => { server += REFRESH_MS; await clock.advance(REFRESH_MS) }
-  await startSession($, on)
-  await $.command.run({ ...commandInput, command: 'oberth-watch', args: watched.id })
-  await advance()
-  const unavailable = await boxLines($)
-  expect(unavailable).toEqual([PROFILE_REASON])
-  expect(unavailable.some(line => line.startsWith('dddddddd'))).toBe(false)
-  listFails = false
-  await advance()
-  expect((await boxLines($))[1]).toMatch(/^dddddddd .*▶ running +6\/11 +1m30s +1m +●$/)
-})
 
 test('a blank profile option keeps the environment selection', { options: { ...options, profile: ' ' } }, async ($, on) => {
   bottom(on, undefined, true, options.profile)
@@ -1312,19 +821,6 @@ for (const profile of ['first,,second', Array(33).fill(0).map((_, n) => `p${n}`)
   })
 }
 
-test('a prefix matching different runs across profiles refuses a watch', { options: multiple }, async ($, on) => {
-  bottom(on)
-  mock.clock(on)
-  const ids = ['cad7d9ec000000000000000000000000', 'cad7d9ec100000000000000000000000']
-  on('process.run', (_, e) => ({ value: { exitCode: 0,
-    stdout: JSON.stringify(e.argv[2] === 'get' ? run(ids[e.init?.env?.OBERTH_PROFILE === 'first' ? 0 : 1]) : { runs: [] }),
-    stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
-  await startSession($, on)
-  const answer = await $.command.run({ ...commandInput, command: 'oberth-watch', args: 'cad7d9ec' })
-  expect(answer.text).toBe('Run prefix matches several profiles. Use the full run ID.')
-  expect(answer.text!.length).toBeLessThanOrEqual(80)
-  await noBox($)
-})
 
 function cli(on: On, rows: () => Run[]) {
   const calls: string[][] = []
@@ -1375,7 +871,7 @@ for (const [name, runs, count] of [['unset', undefined, 3], ['empty', '', 3], ['
 test('runs 0 draws no box and never refreshes it', { options: { ...options, runs: 0 } }, async ($, on) => {
   bottom(on)
   const clock = mock.clock(on)
-  const stored = { value: { shape: 'runs-1', value: { recent: [run()], pins: [], reachable: true, now: 0 } }, version: 1 }
+  const stored = { value: { shape: 'runs-2', value: { recent: [run()], reachable: true, now: 0 } }, version: 1 }
   on('state.get', { plugin: 'oberth', key: 'snapshot' }, () => ({ value: stored }))
   const written = refreshes(on)
   const calls = cli(on, () => six)
@@ -1408,30 +904,6 @@ for (const runs of [11, -1, 2.5]) {
   })
 }
 
-test('runs 0 keeps the table and watches with completion toasts', { options: { ...options, runs: 0 } }, async ($, on) => {
-  bottom(on)
-  const clock = mock.clock(on)
-  let rows = [run(), run('aaaaaaaa000000000000000000000000')]
-  const calls = cli(on, () => rows)
-  const notices = toasts(on)
-  await $.session.start(start)
-  const listed = await $.command.run({ ...commandInput, command: 'oberth-runs', args: '--limit=2' })
-  expect(listed.text).toContain(rows[1]!.id.slice(0, 8))
-  expect((await $.command.run({ ...commandInput, command: 'oberth-runs', args: '--limit 2' })).text).toBe(listed.text)
-  for (const row of rows) {
-    expect((await $.command.run({ ...commandInput, command: 'oberth-watch', args: row.id })).text).toContain('Watching')
-  }
-  await noBox($)
-  rows = rows.map(row => ({ ...row, status: 'passed' }))
-  await clock.advance(15000)
-  expect(notices).toEqual(rows.map(row => `Oberth ${row.id}: passed`))
-  expect(calls.filter(call => call[2] === 'list')).toHaveLength(2)
-  expect(calls.filter(call => call[2] === 'wait').map(call => call[3])).toEqual([rows[0]!.id])
-  const finished = calls.length
-  await clock.advance(180000)
-  expect(calls).toHaveLength(finished)
-  await noBox($)
-})
 
 
 // The first refresh outlives this test: its state calls are refused once the module is
@@ -1591,28 +1063,3 @@ test('a missing default executable notifies once and never runs it', async ($, o
   expect((await $.command.run({ ...commandInput, command: 'oberth-runs', args: '' })).text).toBe(SETUP)
   await noBox($)
 })
-
-function waitClient(stdout: string, stderr: string): EngineInterface {
-  return {
-    env: { get: async () => undefined }, session: { root: async () => '/checkout' },
-    fs: { stat: async (path: string) => ({ kind: path === '/checkout' ? 'dir' : 'file', realPath: path }) },
-    process: { run: async () => ({ exitCode: 1, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false }) },
-  } as unknown as EngineInterface
-}
-
-for (const status of ['failed', 'cancelled'] as const) {
-  test(`a ${status} CLI wait with exit 1 remains a successful observation`, { options }, async () => {
-    const ended = run('deadbeef', status)
-    const client = waitClient(JSON.stringify({ run: ended, timed_out: false }), 'Waiting for run deadbeef.')
-    await waitForChange(client, options, ended.id, options.profile)
-  })
-}
-
-for (const stdout of ['', '{', JSON.stringify({ run: run(), timed_out: false })]) {
-  test(`an unsuccessful CLI wait cannot hide a read failure: ${stdout}`, { options }, async () => {
-    let reason = ''
-    try { await waitForChange(waitClient(stdout, 'Run is unavailable.'), options, 'deadbeef', options.profile) }
-    catch (error) { reason = (error as Error).message }
-    expect(reason).toBe('Run is unavailable.')
-  })
-}

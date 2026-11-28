@@ -10,9 +10,9 @@ export async function eventReads(client) {
   };
   window.fetch=async(path,options={})=>{
    const url=new URL(path,location.href),state=uiEventReads;
-   if(url.pathname==='/mcp'&&JSON.parse(options.body).params.name==='events_wait')return new Promise((resolve,reject)=>{
+   if(url.pathname==='/api/events/wait')return new Promise((resolve,reject)=>{
     const abort=()=>{if(state.next===send)state.next=null;reject(new DOMException('Aborted','AbortError'));};
-    const send=()=>{if(!state.events.length)return;state.next=null;options.signal.removeEventListener('abort',abort);resolve(eventReply({result:{structuredContent:{events:state.events.splice(0),next_after_id:state.cursor}}}));};
+    const send=()=>{if(!state.events.length)return;state.next=null;options.signal.removeEventListener('abort',abort);resolve(eventReply({events:state.events.splice(0),next_after_id:state.cursor}));};
     state.next=send;options.signal.addEventListener('abort',abort,{once:true});send();
    });
    if(url.pathname==='/api/runs'){
