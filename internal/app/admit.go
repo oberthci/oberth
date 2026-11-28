@@ -48,10 +48,11 @@ func (s *Submitter) admit(ctx context.Context, r Request, source Source, opts ad
 	}
 	scope := Scope{Actor: r.Actor.Clone(), Mode: opts.mode, RepositoryID: r.RepositoryID, Preparation: s.d.Preparation}
 	scope.Trigger = string(r.Trigger)
+	scope.Ref = r.Ref
 	scope.Repository, scope.File, scope.Release, scope.Assist = r.Repository, selected, release, r.Assist && assistEnabled
 	q, policy, err := s.d.Authority.Load(ctx, scope)
 	if err != nil {
-		return stateport.Acceptance{}, refusal("decision", err)
+		return stateport.Acceptance{}, authorityFailure(err, r.Ref.Name, selected)
 	}
 	revision := sourcecontract.Revision{Repository: r.Repository, Commit: r.Ref.CommitSHA}
 	f, err := source.ReadFile(ctx, revision, selected)

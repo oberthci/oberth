@@ -119,12 +119,13 @@ type PromotionPage struct {
 	NextCursor string            `json:"next_cursor,omitempty"`
 }
 type Grant struct {
-	ID     string `json:"id"`
-	Repo   string `json:"repo"`
-	File   string `json:"file"`
-	Step   string `json:"step"`
-	Path   string `json:"path"`
-	Status string `json:"status"`
+	DefaultBranchOnly bool   `json:"default_branch_only,omitempty"`
+	ID                string `json:"id"`
+	Repo              string `json:"repo"`
+	File              string `json:"file"`
+	Step              string `json:"step"`
+	Path              string `json:"path"`
+	Status            string `json:"status"`
 	// Warning names follow-up work a saved grant change did not finish.
 	Warning string `json:"warning,omitempty"`
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -24,6 +25,10 @@ func grantFlags() *flag.FlagSet {
 			continue
 		}
 		for _, a := range argumentFields(d.InputType) {
+			if a.field.Type.Kind() == reflect.Bool {
+				f.Bool(a.flag, false, a.field.Tag.Get("desc"))
+				continue
+			}
 			f.String(a.flag, "", a.field.Tag.Get("desc"))
 		}
 	}
@@ -48,7 +53,7 @@ func allowAccess(s *flowSession, args []string) error {
 func grantRequest(args []string) (apicontract.AccessAllowArgs, error) {
 	var request apicontract.AccessAllowArgs
 	f := grantFlags()
-	if err := selectorOrder(f, args, true, "reason"); err != nil {
+	if err := selectorOrder(f, args, true, "reason", "default-branch-only"); err != nil {
 		return request, err
 	}
 	rest, err := parseFlow(f, args)
@@ -56,7 +61,11 @@ func grantRequest(args []string) (apicontract.AccessAllowArgs, error) {
 		return request, err
 	}
 	values := map[string]string{}
-	f.Visit(func(entry *flag.Flag) { values[strings.ReplaceAll(entry.Name, "-", "_")] = entry.Value.String() })
+	f.Visit(func(entry *flag.Flag) {
+		if entry.Name != "default-branch-only" {
+			values[strings.ReplaceAll(entry.Name, "-", "_")] = entry.Value.String()
+		}
+	})
 	for _, name := range grantPositions(values["kind"]) {
 		if _, set := values[name]; set {
 			continue
@@ -77,6 +86,7 @@ func grantRequest(args []string) (apicontract.AccessAllowArgs, error) {
 		return request, err
 	}
 	err = json.Unmarshal(raw, &request)
+	request.DefaultBranchOnly = f.Lookup("default-branch-only").Value.(flag.Getter).Get().(bool)
 	return request, err
 }
 

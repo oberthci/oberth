@@ -41,6 +41,7 @@ type GrantChange struct {
 	Repository, File, Step, Path, Tier string
 	Capability                         json.RawMessage
 	Revoke, Dismiss                    bool
+	DefaultBranchOnly                  bool `json:"default_branch_only,omitempty"`
 }
 
 // AuthoritySnapshot contains one committed generation. Callers publish the whole

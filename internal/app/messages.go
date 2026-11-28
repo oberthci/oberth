@@ -15,6 +15,9 @@ type message struct{ reason, remedy string }
 
 func messages() map[string]message {
 	return map[string]message{
+		"grant_head":      {"grant default head is unavailable", "Try again once the forge answers."},
+		"grant_ref":       {"grant requires the default branch", "Run this workflow on the repository's default branch."},
+		"grant_history":   {"grant commit is outside default history", "Run a commit reachable from the repository's current default branch."},
 		"workflow":        {"workflow selection refused", "Push a branch with oberth.run=1 and a non-release oberth.file=<path>."},
 		"release_version": {"release tag is not a version", "Use a stable version tag such as v1.2.3."},
 		"release_head":    {"release default head is missing", "Push the tag again after the default branch is readable."},
@@ -130,7 +133,7 @@ func refusal(code string, err error) *Refusal {
 	e := &Refusal{Code: code}
 	kind := publicerr.InvalidInput
 	switch code {
-	case "read", "unavailable", "timeout", "closed", "keep", "create", "submission", "probe":
+	case "read", "unavailable", "timeout", "closed", "keep", "create", "submission", "probe", "grant_head":
 		kind = publicerr.Unavailable
 	}
 	if err != nil {

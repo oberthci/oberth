@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/identityname"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 	"slices"
@@ -28,6 +29,7 @@ type AuthorityConfig struct {
 	Grants             func(context.Context, []string) (stateport.AuthoritySnapshot, error)
 	Templates          func(context.Context, string) (*wf.WorkflowTemplate, error)
 	EnsureAccount      func(context.Context, string) error
+	DefaultAncestor    func(context.Context, sourcecontract.Revision) (sourcecontract.Ref, bool, error)
 }
 
 type AuthorityReader struct{ config AuthorityConfig }
@@ -49,7 +51,7 @@ type authoritySnapshot struct {
 
 func (a *AuthorityReader) Load(ctx context.Context, s Scope) (admissioncontract.PrepareRequest, argoworkflow.Policy, error) {
 	o := a.config
-	snap, err := o.Grants(ctx, []string{s.Repository})
+	snap, err := a.scopedGrants(ctx, s)
 	if err != nil {
 		return admissioncontract.PrepareRequest{}, argoworkflow.Policy{}, err
 	}
@@ -64,9 +66,6 @@ func (a *AuthorityReader) Load(ctx context.Context, s Scope) (admissioncontract.
 	}
 	q := admissioncontract.PrepareRequest{Defaults: o.Defaults.Clone(), IdentityRequest: admissioncontract.IdentityRequest{Namespace: o.Namespace, PipelineAccount: name}}
 	for _, g := range snap.Grants {
-		if g.Revoke || g.Dismiss || g.Repository != s.Repository || g.File != "" && g.File != s.File {
-			continue
-		}
 		if err := (authoritySnapshot{request: &q, policy: &p, revision: strconv.FormatInt(snap.Revision, 10)}).apply(ctx, g); err != nil {
 			return q, p, err
 		}

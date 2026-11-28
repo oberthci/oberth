@@ -22,7 +22,7 @@ func grantInput(q apicontract.AccessAllowArgs) (stateport.GrantChange, error) {
 	if name, missing := apicontract.GrantArgumentProblem(string(kind), grantGiven(q)); name != "" {
 		return stateport.GrantChange{}, grantArgument(name, missing)
 	}
-	g := stateport.GrantChange{Kind: kind, Repository: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret, Tier: q.Tier}
+	g := stateport.GrantChange{Kind: kind, Repository: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret, Tier: q.Tier, DefaultBranchOnly: q.DefaultBranchOnly}
 	switch kind {
 	case stateport.GrantStorePath, stateport.GrantSecret, stateport.GrantConfigMap, stateport.GrantImagePull, stateport.GrantDevice, stateport.GrantAudience:
 		if e := grantTuple(q, g); e != nil {
@@ -32,6 +32,9 @@ func grantInput(q apicontract.AccessAllowArgs) (stateport.GrantChange, error) {
 			g.Path = q.Audience
 		}
 	case stateport.GrantPVC:
+		if q.DefaultBranchOnly {
+			return g, grantArgument("default_branch_only", false)
+		}
 		g.Path = q.Claim
 		if q.Tier != "ci" && q.Tier != "release" {
 			return g, bad("tier")
@@ -47,6 +50,7 @@ func grantGiven(q apicontract.AccessAllowArgs) func(string) bool {
 	values := map[string]string{"repo": q.Repo, "workflow": q.Workflow, "step": q.Step, "secret": q.Secret, "audience": q.Audience, "claim": q.Claim, "tier": q.Tier}
 	return func(name string) bool { return values[name] != "" }
 }
+
 // grantOutcome is what followed a grant change that was saved: incomplete
 // means it was not applied (a revocation stays committed), unsynced means it
 // was applied but its repository's schedules were not re-admitted.
@@ -124,7 +128,7 @@ func (s *Service) prepareAccess(ctx context.Context, c apicontract.Caller, q api
 		if outcome.incomplete {
 			status = reasonAuthorityIncomplete
 		}
-		return apicontract.Grant{ID: grantID(g), Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Status: status, Warning: outcome.warning(g.Repository)}, err
+		return apicontract.Grant{ID: grantID(g), Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Status: status, DefaultBranchOnly: g.DefaultBranchOnly, Warning: outcome.warning(g.Repository)}, err
 	}), nil
 }
 func grantID(g stateport.GrantChange) string {
@@ -194,7 +198,7 @@ func (s *Service) grantPage(ctx context.Context, c apicontract.Caller, q apicont
 			if g.Revoke {
 				status = "revoked"
 			}
-			out.Grants = append(out.Grants, apicontract.Grant{ID: grantID(g), Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Status: status})
+			out.Grants = append(out.Grants, apicontract.Grant{ID: grantID(g), Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Status: status, DefaultBranchOnly: g.DefaultBranchOnly})
 		}
 		return out, err
 	}), nil
