@@ -26,7 +26,7 @@ func (s *Store) spoolUsage(out *logcontract.StoragePreview) {
 			out.Complete = false
 			return true
 		}
-		size, known := storageBytes(info)
+		size, known := logcontract.FileStorage(info)
 		out.Complete = out.Complete && known
 		out.OpenSpoolCount++
 		addBytes(&out.OpenSpools, size)

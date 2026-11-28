@@ -2,7 +2,18 @@ package store
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
+
+// LogProtected distinguishes affirmative blockers from unknown eligibility.
+// An archive without a retained run is unknown, never reclaimable.
+func (s *Store) LogProtected(ctx context.Context, id string) (bool, error) {
+	reason, err := s.LogProtection(ctx, id)
+	if err != nil && publicerr.Classify(err).Code() == publicerr.NotFound {
+		return false, nil
+	}
+	return reason != "archive eligibility unknown", err
+}
 
 // LogProtection reports current durable blockers through the existing retention
 // owner. It grants no authority to delete, even when no current blocker exists.

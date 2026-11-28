@@ -30,28 +30,49 @@ type Usage struct {
 // StoragePreview is an advisory, non-atomic directory inventory. Unknown entries
 // remain charged and make accounting incomplete. No field promises reclamation.
 type StoragePreview struct {
-	Atomic               bool         `json:"atomic"`
-	StartedAt            time.Time    `json:"started_at"`
-	FinishedAt           time.Time    `json:"finished_at"`
-	Complete             bool         `json:"complete"`
-	Body                 StorageBytes `json:"body"`
-	Index                StorageBytes `json:"index"`
-	Staging              StorageBytes `json:"staging"`
-	Unknown              StorageBytes `json:"unknown"`
-	Directory            StorageBytes `json:"directory"`
-	OpenSpools           StorageBytes `json:"open_spools"`
-	OpenSpoolCount       int          `json:"open_spool_count"`
-	ActiveReservations   int          `json:"active_reservations"`
-	UnknownEntries       int          `json:"unknown_entries"`
-	NonregularEntries    int          `json:"nonregular_entries"`
-	LogicalBytes         int64        `json:"logical_bytes"`
-	AllocatedBytes       int64        `json:"allocated_bytes"`
-	FreeBytes            uint64       `json:"free_bytes"`
-	FreeInodes           uint64       `json:"free_inodes"`
-	BudgetBytes          int64        `json:"budget_bytes"`
-	ReviewBytes          int64        `json:"review_bytes"`
-	TargetBytes          int64        `json:"target_bytes"`
-	BudgetHeadroomBytes  *int64       `json:"budget_headroom_bytes"`
-	RequiredReserveBytes *int64       `json:"required_reserve_bytes"` // Includes unobserved queued children/drain growth; unknown here.
-	ReclaimableBytes     *int64       `json:"reclaimable_bytes"`      // Requires the later ordered purge protocol.
+	State                *StateStorage `json:"state,omitempty"`
+	Atomic               bool          `json:"atomic"`
+	StartedAt            time.Time     `json:"started_at"`
+	FinishedAt           time.Time     `json:"finished_at"`
+	Complete             bool          `json:"complete"`
+	Body                 StorageBytes  `json:"body"`
+	Index                StorageBytes  `json:"index"`
+	Staging              StorageBytes  `json:"staging"`
+	Unknown              StorageBytes  `json:"unknown"`
+	Directory            StorageBytes  `json:"directory"`
+	Protected            StorageBytes  `json:"protected"`
+	Unclassified         StorageBytes  `json:"unclassified"`
+	OpenSpools           StorageBytes  `json:"open_spools"`
+	OpenSpoolCount       int           `json:"open_spool_count"`
+	OpenReaders          StorageBytes  `json:"open_readers"`
+	OpenReaderCount      int           `json:"open_reader_count"`
+	OpenReaderFiles      int           `json:"open_reader_files"`
+	ActiveReservations   int           `json:"active_reservations"`
+	UnknownEntries       int           `json:"unknown_entries"`
+	NonregularEntries    int           `json:"nonregular_entries"`
+	LogicalBytes         int64         `json:"logical_bytes"`
+	AllocatedBytes       int64         `json:"allocated_bytes"`
+	FreeBytes            uint64        `json:"free_bytes"`
+	FreeInodes           uint64        `json:"free_inodes"`
+	BudgetBytes          int64         `json:"budget_bytes"`
+	ReviewBytes          int64         `json:"review_bytes"`
+	TargetBytes          int64         `json:"target_bytes"`
+	BudgetHeadroomBytes  *int64        `json:"budget_headroom_bytes"`
+	RequiredReserveBytes *int64        `json:"required_reserve_bytes"` // Includes unobserved queued children/drain growth; unknown here.
+	ReclaimableBytes     *int64        `json:"reclaimable_bytes"`      // Requires the later ordered purge protocol.
+}
+
+// StateStorage accounts for retained state beside the log root. Missing files,
+// nonregular entries or exhausted traversal bounds withhold state headroom.
+type StateStorage struct {
+	Complete            bool         `json:"complete"`
+	Database            StorageBytes `json:"database"`
+	WAL                 StorageBytes `json:"wal"`
+	Git                 StorageBytes `json:"git"`
+	Other               StorageBytes `json:"other"`
+	LogicalBytes        int64        `json:"logical_bytes"`
+	AllocatedBytes      int64        `json:"allocated_bytes"`
+	UnknownEntries      int          `json:"unknown_entries"`
+	BudgetBytes         int64        `json:"budget_bytes"`
+	BudgetHeadroomBytes *int64       `json:"budget_headroom_bytes"`
 }

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 )
@@ -69,6 +70,7 @@ func (s *Store) snapshot(ctx context.Context, id string, request ReadRequest) (*
 		_ = file.Close()
 		return nil, view, err
 	}
+	s.readers.Store(file, struct{}{})
 	return file, view, nil
 }
 
@@ -118,7 +120,7 @@ func (s *Store) Read(ctx context.Context, id string, request ReadRequest) ([]byt
 	}
 	var source io.ReaderAt = strings.NewReader("")
 	if file != nil {
-		defer func() { _ = file.Close() }()
+		defer func() { _ = s.closeReader(file) }()
 		source = file
 	}
 	body, meta, err := scan(ctx, source, view.spans, request.Filter)
@@ -142,13 +144,16 @@ func (s *Store) OpenStream(ctx context.Context, id string, request ReadRequest) 
 	for _, part := range view.spans {
 		readers = append(readers, io.NewSectionReader(file, part.start, part.end-part.start))
 	}
-	return &storedStream{ctx: ctx, file: file, reader: io.MultiReader(readers...)}, nil
+	return &storedStream{ctx: ctx, file: file, store: s, reader: io.MultiReader(readers...)}, nil
 }
 
 type storedStream struct {
 	ctx    context.Context
 	file   *os.File
+	store  *Store
 	reader io.Reader
+	once   sync.Once
+	err    error
 }
 
 func (r *storedStream) Read(p []byte) (int, error) {
@@ -161,5 +166,6 @@ func (r *storedStream) Close() error {
 	if r.file == nil {
 		return nil
 	}
-	return r.file.Close()
+	r.once.Do(func() { r.err = r.store.closeReader(r.file) })
+	return r.err
 }

@@ -12,14 +12,6 @@ import (
 	"github.com/oberthci/oberth/internal/logcontract"
 )
 
-func storageBytes(info os.FileInfo) (logcontract.StorageBytes, bool) {
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || stat.Blocks < 0 {
-		return logcontract.StorageBytes{Logical: info.Size()}, false
-	}
-	return logcontract.StorageBytes{Logical: info.Size(), Allocated: stat.Blocks * 512}, true
-}
-
 func addBytes(to *logcontract.StorageBytes, value logcontract.StorageBytes) {
 	to.Logical += value.Logical
 	to.Allocated += value.Allocated
@@ -28,6 +20,12 @@ func addBytes(to *logcontract.StorageBytes, value logcontract.StorageBytes) {
 // Inventory pages directory work in batches of 128 and never takes the append
 // gate. It follows no links, reads no output, and holds no database transaction.
 func (s *Store) Inventory(ctx context.Context, clock func() time.Time) (logcontract.StoragePreview, error) {
+	return s.InventoryProtection(ctx, clock, nil)
+}
+
+// InventoryProtection overlays current durable protection without granting
+// deletion eligibility. Lookups run outside the append gate and file operations.
+func (s *Store) InventoryProtection(ctx context.Context, clock func() time.Time, protected func(context.Context, string) (bool, error)) (logcontract.StoragePreview, error) {
 	out := logcontract.StoragePreview{StartedAt: clock(), Complete: true, BudgetBytes: 6 << 30, ReviewBytes: 4 << 30, TargetBytes: 3 << 30}
 	dir, err := s.root.Open(".")
 	if err != nil {
@@ -38,18 +36,19 @@ func (s *Store) Inventory(ctx context.Context, clock func() time.Time) (logcontr
 	if err != nil {
 		return out, storage(cannotInspectLogEvidenceReason, err)
 	}
-	out.Directory, out.Complete = storageBytes(info)
+	out.Directory, out.Complete = logcontract.FileStorage(info)
 	var stat syscall.Statfs_t
 	if err := syscall.Fstatfs(int(dir.Fd()), &stat); err != nil {
 		return out, storage(cannotInspectLogEvidenceReason, err)
 	}
 	out.FreeBytes, out.FreeInodes = stat.Bavail*uint64(stat.Bsize), stat.Ffree
-	if err := s.inventoryDirectory(ctx, dir, &out); err != nil {
+	if err := s.inventoryDirectory(ctx, dir, &out, protected); err != nil {
 		return out, err
 	}
 	s.spoolUsage(&out)
+	s.readerUsage(&out)
 	s.active.Range(func(_, _ any) bool { out.ActiveReservations++; return true })
-	for _, size := range []logcontract.StorageBytes{out.Body, out.Index, out.Staging, out.Unknown, out.Directory, out.OpenSpools} {
+	for _, size := range []logcontract.StorageBytes{out.Body, out.Index, out.Staging, out.Unknown, out.Directory, out.OpenSpools, out.OpenReaders} {
 		out.LogicalBytes += size.Logical
 		out.AllocatedBytes += size.Allocated
 	}
@@ -60,7 +59,7 @@ func (s *Store) Inventory(ctx context.Context, clock func() time.Time) (logcontr
 	return out, nil
 }
 
-func (s *Store) inventoryDirectory(ctx context.Context, dir *os.File, out *logcontract.StoragePreview) error {
+func (s *Store) inventoryDirectory(ctx context.Context, dir *os.File, out *logcontract.StoragePreview, protected func(context.Context, string) (bool, error)) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return storage(logOperationCanceledReason, err)
@@ -70,7 +69,12 @@ func (s *Store) inventoryDirectory(ctx context.Context, dir *os.File, out *logco
 			if err := ctx.Err(); err != nil {
 				return storage(logOperationCanceledReason, err)
 			}
-			s.inventoryEntry(entry.Name(), out)
+			id, size := s.inventoryEntry(entry.Name(), out)
+			if id != "" {
+				if err := classifyUsage(ctx, id, size, protectionSample{out, protected}); err != nil {
+					return err
+				}
+			}
 		}
 		if errors.Is(readErr, io.EOF) {
 			break
@@ -82,21 +86,21 @@ func (s *Store) inventoryDirectory(ctx context.Context, dir *os.File, out *logco
 	return nil
 }
 
-func (s *Store) inventoryEntry(name string, out *logcontract.StoragePreview) {
+func (s *Store) inventoryEntry(name string, out *logcontract.StoragePreview) (string, logcontract.StorageBytes) {
 	info, err := s.root.Lstat(name)
 	if err != nil {
 		out.Complete = false
 		out.UnknownEntries++
-		return
+		return "", logcontract.StorageBytes{}
 	}
-	size, known := storageBytes(info)
+	size, known := logcontract.FileStorage(info)
 	out.Complete = out.Complete && known
 	if !info.Mode().IsRegular() {
 		out.NonregularEntries++
 		out.UnknownEntries++
 		out.Complete = false
 		addBytes(&out.Unknown, size)
-		return
+		return "", logcontract.StorageBytes{}
 	}
 	switch {
 	case ownedRun(name) != "" && strings.HasSuffix(name, ".log"):
@@ -110,6 +114,29 @@ func (s *Store) inventoryEntry(name string, out *logcontract.StoragePreview) {
 		out.Complete = false
 		addBytes(&out.Unknown, size)
 	}
+	return ownedRun(name), size
+}
+
+type protectionSample struct {
+	out    *logcontract.StoragePreview
+	lookup func(context.Context, string) (bool, error)
+}
+
+func classifyUsage(ctx context.Context, id string, size logcontract.StorageBytes, sample protectionSample) error {
+	protected := false
+	if sample.lookup != nil {
+		var err error
+		protected, err = sample.lookup(ctx, id)
+		if err != nil {
+			return err
+		}
+	}
+	to := &sample.out.Unclassified
+	if protected {
+		to = &sample.out.Protected
+	}
+	addBytes(to, size)
+	return nil
 }
 
 // Usage reads an immutable index outside the gate; byte counts are advisory
@@ -156,7 +183,7 @@ func (s *Store) usageFiles(id string, out *logcontract.Usage) {
 			continue
 		}
 		var known bool
-		*file.size, known = storageBytes(info)
+		*file.size, known = logcontract.FileStorage(info)
 		out.AccountingComplete = out.AccountingComplete && known
 	}
 }

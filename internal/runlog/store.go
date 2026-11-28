@@ -20,6 +20,7 @@ type Store struct {
 	gate                 chan struct{}
 	active               sync.Map
 	spools               sync.Map // *os.File -> *spoolState; includes unlinked captures.
+	readers              sync.Map // *os.File -> struct{}; charged until close.
 	following            sync.Map
 	infrastructureHealth deliveryEvidenceHealth
 }
