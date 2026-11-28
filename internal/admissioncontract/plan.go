@@ -4,6 +4,9 @@ package admissioncontract
 // C5's enablement conditions must close before this can change.
 const AssistEnabled = false
 
+// CredentialWithheldReason describes an approved grant without default-ref proof.
+const CredentialWithheldReason = "credential withheld: not default branch"
+
 type Plan struct {
 	Entries []PlanEntry `json:"entries"`
 	Exact   bool        `json:"exact"`
@@ -17,6 +20,7 @@ type PlanEntry struct {
 	Dynamic          bool   `json:"dynamic"`
 	ParallelGroup    int    `json:"parallel_group,omitempty"`
 	CredentialIntent bool   `json:"credential_intent"`
+	CredentialReason string `json:"credential_reason,omitempty"`
 	SecretRoute      bool   `json:"secret_route,omitempty"`
 	OutputParameters bool   `json:"output_parameters,omitempty"`
 	ResultConsumed   bool   `json:"result_consumed,omitempty"`

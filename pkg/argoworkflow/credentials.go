@@ -72,11 +72,11 @@ func (g *graph) nodeUsesCredentials(n *node) bool {
 	return len(g.secretGrants[n.key]) > 0
 }
 func (g *graph) credentialStep(n *node) string {
-	if grants := g.secretGrants[n.key]; len(grants) > 0 {
+	if grants := deliveredGrants(g.secretGrants[n.key]); len(grants) > 0 {
 		return grants[0].Step
 	}
 	for _, grant := range g.request.Grants {
-		if grant.Kind == "identity" && grant.Step != "*" &&
+		if grant.State == admissioncontract.StateVerified && grant.Kind == "identity" && grant.Step != "*" &&
 			g.grantApplies(n, grant) && evidenceMatches(grant, grant.Kind, grant.Path, grant.Audience) {
 			return grant.Step
 		}
@@ -107,7 +107,8 @@ func (g *graph) credentials(n *node) {
 			g.missingGrant(n, "secret", value, n.path+".secrets["+value+"]")
 		}
 	}
-	if g.loginAudience == "" {
+	withheldOnly := len(g.secretGrants[n.key]) > 0 && len(deliveredGrants(g.secretGrants[n.key])) == 0
+	if g.loginAudience == "" && !withheldOnly {
 		code := "store_config"
 		if g.offlineValidation {
 			code = "store_unverified"
@@ -184,7 +185,9 @@ func relativePath(p string) bool {
 	return literal(p) && p != "." && p != ".." && !path.IsAbs(p) && path.Clean(p) == p && !strings.HasPrefix(p, "../") && !strings.Contains(p, "\\")
 }
 func evidenceMatches(g admissioncontract.GrantEvidence, kind, value, audience string) bool {
-	return g.Kind == kind && (kind == "identity" || g.Path == value) && g.Audience == audience && g.State == admissioncontract.StateVerified && g.Revision != ""
+	withheld := (kind == "secret" || kind == "identity") && g.State == admissioncontract.StateUnknown && g.WithheldReason == admissioncontract.CredentialWithheldReason
+	approved := g.State == admissioncontract.StateVerified || withheld
+	return g.Kind == kind && (kind == "identity" || g.Path == value) && g.Audience == audience && approved && g.Revision != ""
 }
 
 func (g *graph) missingGrant(n *node, kind, value, where string) {

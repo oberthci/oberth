@@ -11,22 +11,28 @@ import (
 )
 
 type planner struct {
-	credentials      map[*node]bool
-	omitted          map[*call]bool
-	emptyBytes       int
-	plan             admissioncontract.Plan
-	visits, bytes    int
-	nextGroup        int
-	active           map[*node]bool
-	credentialIntent bool
+	credentials       map[*node]bool
+	credentialReasons map[*node]string
+	credentialReason  string
+	omitted           map[*call]bool
+	emptyBytes        int
+	plan              admissioncontract.Plan
+	visits, bytes     int
+	nextGroup         int
+	active            map[*node]bool
+	credentialIntent  bool
 }
 
 func (g *graph) plan() admissioncontract.Plan { return g.planWithOmissions(nil) }
 
 func (g *graph) planWithOmissions(omitted map[*call]bool) admissioncontract.Plan {
-	p := planner{credentials: map[*node]bool{}, omitted: omitted, plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{}, Exact: true}, active: map[*node]bool{}, emptyBytes: emptyPlanBytes()}
+	p := planner{credentials: map[*node]bool{}, credentialReasons: map[*node]string{}, omitted: omitted, plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{}, Exact: true}, active: map[*node]bool{}, emptyBytes: emptyPlanBytes()}
 	for _, n := range g.nodes {
 		p.credentials[n] = g.nodeUsesCredentials(n)
+		p.credentialReasons[n] = g.credentialReason(n)
+		if p.credentialReasons[n] != "" {
+			p.credentialReason = p.credentialReasons[n]
+		}
 		p.credentialIntent = p.credentialIntent || p.credentials[n]
 	}
 	for _, c := range g.roots {
@@ -121,7 +127,7 @@ func (p *planner) visit(n *node, path, name string, group int) bool {
 		if name == "" {
 			name = n.template.Name
 		}
-		return p.append(admissioncontract.PlanEntry{Path: path, Name: name, Template: n.key, ParallelGroup: group, CredentialIntent: p.credentials[n]})
+		return p.append(admissioncontract.PlanEntry{Path: path, Name: name, Template: n.key, ParallelGroup: group, CredentialIntent: p.credentials[n], CredentialReason: p.credentialReasons[n]})
 	}
 	start, size := len(p.plan.Entries), p.bytes
 	p.active[n] = true
@@ -143,13 +149,17 @@ func (p *planner) placeholder(path, name string, n *node, group int) bool {
 func (p *planner) dynamicEntry(path, name string, n *node, group int) admissioncontract.PlanEntry {
 	p.plan.Exact = false
 	template := ""
+	credentialReason := p.credentialReason
 	if n != nil {
 		template = n.key
+		if leaf(n.template) {
+			credentialReason = p.credentialReasons[n]
+		}
 		if name == "" {
 			name = n.template.Name
 		}
 	}
-	return admissioncontract.PlanEntry{Path: path, Name: name, Template: template, Dynamic: true, ParallelGroup: group, CredentialIntent: p.credentialIntent}
+	return admissioncontract.PlanEntry{Path: path, Name: name, Template: template, Dynamic: true, ParallelGroup: group, CredentialIntent: p.credentialIntent, CredentialReason: credentialReason}
 }
 func (p *planner) append(entry admissioncontract.PlanEntry) bool {
 	raw, err := json.Marshal(entry)

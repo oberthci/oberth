@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
@@ -31,5 +32,33 @@ func TestAccessAllowDefaultBranchOnlyFlagAndDisplay(t *testing.T) {
 	}
 	if err := a.render(raw, false, commonOptions{}); err != nil || !strings.Contains(out.String(), "default branch only: true") {
 		t.Fatal("condition is missing from access list", out.String(), err)
+	}
+}
+
+func TestSecretPutDefaultBranchOnlyCondition(t *testing.T) {
+	bindings := fake.Bindings()
+	allow := &fake.Handler[apicontract.AccessAllowArgs, apicontract.Grant]{Value: apicontract.Grant{Status: "approved", DefaultBranchOnly: true}}
+	write := &fake.Handler[apicontract.SecretPutArgs, apicontract.Receipt]{Value: apicontract.Receipt{ID: "registry/key", State: "stored"}}
+	bindings.AccessAllow.Handler, bindings.SecretPut.Handler = allow, write
+	a, out, diagnostic := fixture(t, bindings)
+	a.in = strings.NewReader("conditional-value-canary")
+	args := []string{"secret", "put", "registry/key", "--repo", "origin/team/widget", "--file", ".oberth/build.yaml", "--step", "build", "--default-branch-only"}
+	if code := a.run(t.Context(), args); code != 0 {
+		t.Fatal("conditional secret put failed", diagnostic.String())
+	}
+	inputs, _, calls := allow.Observed()
+	if calls != 1 || len(inputs) != 1 || !inputs[0].DefaultBranchOnly {
+		t.Fatal("secret put lost the grant condition", inputs, calls)
+	}
+	_, _, writes := write.Observed()
+	if writes != 1 || strings.Contains(out.String()+diagnostic.String(), "conditional-value-canary") {
+		t.Fatal("conditional secret write failed or exposed input", writes)
+	}
+}
+
+func TestAccessAllowDefaultBranchFlagCannotBeRepeated(t *testing.T) {
+	args := []string{"origin/team/widget", ".oberth/build.yaml", "build", "ci/private", "--default-branch-only", "--default-branch-only=false"}
+	if _, err := grantRequest(args); err == nil {
+		t.Fatal("duplicate conditional grant flag was accepted")
 	}
 }

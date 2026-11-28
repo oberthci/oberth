@@ -85,6 +85,7 @@ func orderedSteps(plan admissioncontract.Plan, entries map[string]stepmodel.RunS
 	result := make([]stepmodel.RunStep, 0, len(entries))
 	for _, entry := range plan.Entries {
 		if step, ok := entries[entry.Path]; ok {
+			step = withheldStepReason(step, entry.CredentialReason)
 			step.CredentialIntent = entry.CredentialIntent
 			step.ParallelGroup = entry.ParallelGroup
 			result = append(result, step.Clone())
@@ -92,6 +93,7 @@ func orderedSteps(plan admissioncontract.Plan, entries map[string]stepmodel.RunS
 		group := children[entry.Path]
 		sort.Slice(group, func(i, j int) bool { return expandedStepLess(entry.Path, group[i].Path, group[j].Path) })
 		for _, child := range group {
+			child = withheldStepReason(child, entry.CredentialReason)
 			child.CredentialIntent = entry.CredentialIntent
 			child.ParallelGroup = 0
 			if entry.FanOut {
@@ -101,6 +103,17 @@ func orderedSteps(plan admissioncontract.Plan, entries map[string]stepmodel.RunS
 		}
 	}
 	return result
+}
+
+func withheldStepReason(step stepmodel.RunStep, reason string) stepmodel.RunStep {
+	if reason == "" {
+		return step
+	}
+	if step.DisplayReason != "" && step.DisplayReason != reason && step.Detail == "" {
+		step.Detail = step.DisplayReason
+	}
+	step.DisplayReason = reason
+	return step
 }
 
 // LogicalStatus retains uncertainty when a native success has no exit evidence.

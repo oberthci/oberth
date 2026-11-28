@@ -112,7 +112,7 @@ func (o *serverOwners) secretDeliveryHandler(authenticate func(context.Context, 
 			return
 		}
 		defer slots.release(identity)
-		value, err := o.fetchStepSecret(ctx, identity, jwt, request.Path)
+		value, err := o.fetchStepSecret(ctx, identity, secretRead{jwt: jwt, path: request.Path, account: caller.Pod.Spec.ServiceAccountName})
 		if err != nil {
 			w.WriteHeader(secretDeliveryStatus(err))
 			return
@@ -159,15 +159,18 @@ func (s *deliverySlots) release(r runlog.InfrastructureReceipt) {
 
 // The handler's verified identity is reused; the Workflow is not read again.
 // deliveryIdentity already bound the caller to the pipeline namespace.
-func (o *serverOwners) fetchStepSecret(ctx context.Context, identity runlog.InfrastructureReceipt, jwt, path string) ([]byte, error) {
+func (o *serverOwners) fetchStepSecret(ctx context.Context, identity runlog.InfrastructureReceipt, request secretRead) ([]byte, error) {
 	started := o.c.clock.Now()
 	run, err := o.deliveryRun(ctx, identity.RunID)
 	if err == nil && (terminalRun(run.Status) || run.Origin.NativeUID() != identity.WorkflowUID || run.Admission.Identity.Namespace != o.c.config.PipelineNamespace) {
 		return nil, &sourcedelivery.Failure{Code: "forbidden"}
 	}
+	if err == nil && withheldSecret(run, request) {
+		return nil, &sourcedelivery.Failure{Code: "forbidden"}
+	}
 	var values map[string][]byte
 	if err == nil {
-		values, err = o.c.storeWriter.Client.Fetch(ctx, o.c.storeWriter.Config, []byte(jwt), []string{path})
+		values, err = o.c.storeWriter.Client.Fetch(ctx, o.c.storeWriter.Config, []byte(request.jwt), []string{request.path})
 	}
 	// Identity was verified before the operation. A native failure arriving
 	// during it must not erase the exact Pod's completed delivery evidence.
@@ -180,7 +183,7 @@ func (o *serverOwners) fetchStepSecret(ctx context.Context, identity runlog.Infr
 		return nil, err
 	}
 	_ = o.persistDelivery(ctx, identity)
-	return values[path], nil
+	return values[request.path], nil
 }
 
 // A transient database error does not terminate a delivery. Keep its read

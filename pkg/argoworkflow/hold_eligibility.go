@@ -174,6 +174,10 @@ func frozenHoldPlan(observed, authored admissioncontract.Plan) admissioncontract
 	}
 	for i := range observed.Entries {
 		frozen := entries[observed.Entries[i].Path]
+		observed.Entries[i].CredentialReason = frozen.CredentialReason
+		if frozen.CredentialReason != "" {
+			observed.Entries[i].CredentialIntent = frozen.CredentialIntent
+		}
 		observed.Entries[i].SecretRoute, observed.Entries[i].OutputParameters = frozen.SecretRoute, frozen.OutputParameters
 		observed.Entries[i].ResultConsumed = frozen.ResultConsumed
 		observed.Entries[i].HoldArmed = frozen.HoldArmed

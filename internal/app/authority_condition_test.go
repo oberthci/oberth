@@ -24,12 +24,12 @@ func TestDefaultBranchOnlyGrantRequiresFreshProof(t *testing.T) {
 	for _, tc := range []grantConditionCase{
 		{name: "default branch", reachable: true},
 		{name: "older reachable commit", head: strings.Repeat("b", 40), reachable: true},
-		{name: "branch at same commit", ref: "refs/heads/topic", reachable: true, reason: "grant requires the default branch"},
-		{name: "tag at same commit", ref: "refs/tags/v1.2.3", reachable: true, reason: "grant requires the default branch"},
-		{name: "rewritten history", reason: "grant commit is outside default history"},
-		{name: "forge unavailable", offline: true, reason: "grant default head is unavailable"},
-		{name: "unknown head", head: "unknown", reason: "grant default head is unavailable"},
-		{name: "missing reader", missingReader: true, reason: "grant default head is unavailable"},
+		{name: "branch at same commit", ref: "refs/heads/topic", reachable: true, reason: admissioncontract.CredentialWithheldReason},
+		{name: "tag at same commit", ref: "refs/tags/v1.2.3", reachable: true, reason: admissioncontract.CredentialWithheldReason},
+		{name: "rewritten history", reason: admissioncontract.CredentialWithheldReason},
+		{name: "forge unavailable", offline: true, reason: admissioncontract.CredentialWithheldReason},
+		{name: "unknown head", head: "unknown", reason: admissioncontract.CredentialWithheldReason},
+		{name: "missing reader", missingReader: true, reason: admissioncontract.CredentialWithheldReason},
 		{name: "unconditional branch", ref: "refs/heads/topic", offline: true, unconditional: true},
 		{name: "unconditional release", ref: "refs/tags/v1.2.3", offline: true, unconditional: true, release: true},
 	} {
@@ -67,8 +67,12 @@ func exerciseGrantCondition(t *testing.T, tc grantConditionCase) {
 	}
 	q, _, err := a.Load(t.Context(), s)
 	checkConditionalGrant(t, q, err, tc.reason)
-	if (accounts > 0) != (tc.reason == "") {
-		t.Fatal("refused grant prepared an account", accounts, err)
+	wantAccounts := 2
+	if tc.reason != "" {
+		wantAccounts = 1
+	}
+	if accounts != wantAccounts {
+		t.Fatal("withheld grant prepared a credential account", accounts, err)
 	}
 	wantReads := 1
 	if tc.unconditional || tc.missingReader {
@@ -81,18 +85,18 @@ func exerciseGrantCondition(t *testing.T, tc grantConditionCase) {
 
 func checkConditionalGrant(t *testing.T, q admissioncontract.PrepareRequest, err error, reason string) {
 	t.Helper()
-	if reason == "" {
-		if err != nil || len(q.Grants) != 2 || q.Grants[0].Path != "ci/private" {
-			t.Fatal("grant was not delivered", q.Grants, err)
-		}
-		return
+	if err != nil || len(q.Grants) != 2 || q.Grants[0].Path != "ci/private" {
+		t.Fatal("approved grant was lost or refused", q.Grants, err)
 	}
-	var refusal *Refusal
-	if !errors.As(err, &refusal) || refusal.Reason() != reason || len(q.Grants) != 0 {
-		t.Fatal("conditional grant was not refused before credentials", q.Grants, err)
+	wantState := admissioncontract.StateVerified
+	if reason != "" {
+		wantState = admissioncontract.StateUnknown
 	}
-	if publicerr.CheckMessage(refusal.Reason(), 40) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil {
-		t.Fatal("conditional grant message is too long", err)
+	if q.Grants[0].State != wantState || q.Grants[0].WithheldReason != reason {
+		t.Fatal("grant condition did not withhold credential", q.Grants)
+	}
+	if reason != "" && publicerr.CheckMessage(reason, 40) != nil {
+		t.Fatal("withheld reason is too long", reason)
 	}
 }
 

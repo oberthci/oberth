@@ -23,6 +23,9 @@ func grantInput(q apicontract.AccessAllowArgs) (stateport.GrantChange, error) {
 		return stateport.GrantChange{}, grantArgument(name, missing)
 	}
 	g := stateport.GrantChange{Kind: kind, Repository: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret, Tier: q.Tier, DefaultBranchOnly: q.DefaultBranchOnly}
+	if q.DefaultBranchOnly && kind != stateport.GrantStorePath && kind != stateport.GrantAudience {
+		return g, grantArgument("default_branch_only", false)
+	}
 	switch kind {
 	case stateport.GrantStorePath, stateport.GrantSecret, stateport.GrantConfigMap, stateport.GrantImagePull, stateport.GrantDevice, stateport.GrantAudience:
 		if e := grantTuple(q, g); e != nil {
@@ -32,9 +35,6 @@ func grantInput(q apicontract.AccessAllowArgs) (stateport.GrantChange, error) {
 			g.Path = q.Audience
 		}
 	case stateport.GrantPVC:
-		if q.DefaultBranchOnly {
-			return g, grantArgument("default_branch_only", false)
-		}
 		g.Path = q.Claim
 		if q.Tier != "ci" && q.Tier != "release" {
 			return g, bad("tier")

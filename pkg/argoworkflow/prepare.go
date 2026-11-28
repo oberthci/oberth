@@ -81,16 +81,20 @@ func (g *graph) transform(wf *wfv1.Workflow, r admissioncontract.PrepareRequest,
 	}
 	bindIdentity(wf, identity)
 	g.stampParameters(wf, r)
+	g.withholdIdentities()
 	if hooks.TransformNative == nil {
 		return nil
 	}
 	input := admissioncontract.TransformInput{Plan: g.holdPlan, Mode: r.Mode, Identity: identity, CredentialSteps: map[string]string{}, SecretGrants: g.secretGrants, SourceBindings: g.bindings, Defaults: r.Defaults}
+	input = input.Clone()
+	for key, grants := range input.SecretGrants {
+		input.SecretGrants[key] = deliveredGrants(grants)
+	}
 	for _, n := range g.nodes {
-		if g.nodeUsesCredentials(n) {
+		if g.nodeReceivesCredentials(n) {
 			input.CredentialSteps[n.key] = g.credentialStep(n)
 		}
 	}
-	input = input.Clone()
 	if err := hooks.TransformNative(g.ctx, wf, input); err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"slices"
@@ -193,7 +194,7 @@ func catalogueReason(reason string) bool {
 		reasonAssistedRun, reasonPromotionUnavailable, reasonPromotionEvidenceInvalid:
 		return true
 	case stateport.ReasonRestart, stateport.ReasonBranchDeleted, stateport.ReasonAdmission, stateport.ReasonCreateRefused,
-		stateport.ReasonRetentionRefused, stateport.ReasonRestartAbsent, stateport.ReasonWorkflowOwner:
+		stateport.ReasonRetentionRefused, stateport.ReasonRestartAbsent, stateport.ReasonWorkflowOwner, admissioncontract.CredentialWithheldReason:
 		return true
 	}
 	return false

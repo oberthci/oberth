@@ -60,9 +60,9 @@ type TransformInput struct {
 	Plan     Plan
 	Mode     Mode
 	Identity IdentityEvidence
-	// CredentialSteps carries the granted step key for every credential template, including unused ones.
+	// CredentialSteps carries the account key of templates receiving credentials, including unused ones.
 	CredentialSteps map[string]string
-	// SecretGrants holds, per template, grants only for paths that template declares.
+	// SecretGrants holds each template's deliverable grants for declared paths.
 	SecretGrants   map[string][]GrantEvidence
 	SourceBindings []sourcecontract.Binding
 	Defaults       runtimeconfig.WorkflowDefaultsSnapshot
@@ -96,14 +96,15 @@ type IdentityEvidence struct {
 }
 
 type GrantEvidence struct {
-	Repository string        `json:"repo"`
-	File       string        `json:"file"`
-	Step       string        `json:"step"`
-	Kind       string        `json:"kind"`
-	Path       string        `json:"path"`
-	Audience   string        `json:"audience"`
-	Revision   string        `json:"revision"`
-	State      EvidenceState `json:"state"` // verified|live_required|unknown
+	WithheldReason string        `json:"withheld_reason,omitempty"`
+	Repository     string        `json:"repo"`
+	File           string        `json:"file"`
+	Step           string        `json:"step"`
+	Kind           string        `json:"kind"`
+	Path           string        `json:"path"`
+	Audience       string        `json:"audience"`
+	Revision       string        `json:"revision"`
+	State          EvidenceState `json:"state"` // verified|live_required|unknown
 }
 
 type Finding struct {

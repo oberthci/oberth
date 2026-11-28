@@ -44,9 +44,10 @@ func NewAuthority(c AuthorityConfig) (*AuthorityReader, error) {
 }
 
 type authoritySnapshot struct {
-	request  *admissioncontract.PrepareRequest
-	policy   *argoworkflow.Policy
-	revision string
+	request       *admissioncontract.PrepareRequest
+	policy        *argoworkflow.Policy
+	revision      string
+	defaultBranch bool
 }
 
 func (a *AuthorityReader) Load(ctx context.Context, s Scope) (admissioncontract.PrepareRequest, argoworkflow.Policy, error) {
@@ -65,8 +66,9 @@ func (a *AuthorityReader) Load(ctx context.Context, s Scope) (admissioncontract.
 		return admissioncontract.PrepareRequest{}, p, err
 	}
 	q := admissioncontract.PrepareRequest{Defaults: o.Defaults.Clone(), IdentityRequest: admissioncontract.IdentityRequest{Namespace: o.Namespace, PipelineAccount: name}}
+	defaultBranch := !slices.ContainsFunc(snap.Grants, func(g stateport.GrantChange) bool { return g.DefaultBranchOnly }) || a.defaultBranchGrant(ctx, s)
 	for _, g := range snap.Grants {
-		if err := (authoritySnapshot{request: &q, policy: &p, revision: strconv.FormatInt(snap.Revision, 10)}).apply(ctx, g); err != nil {
+		if err := (authoritySnapshot{request: &q, policy: &p, revision: strconv.FormatInt(snap.Revision, 10), defaultBranch: defaultBranch}).apply(ctx, g); err != nil {
 			return q, p, err
 		}
 	}
@@ -77,7 +79,7 @@ func (a *AuthorityReader) Load(ctx context.Context, s Scope) (admissioncontract.
 	return q, p, nil
 }
 func (a authoritySnapshot) apply(ctx context.Context, g stateport.GrantChange) error {
-	q, p, revision := a.request, a.policy, a.revision
+	q, p := a.request, a.policy
 	if g.Kind == stateport.GrantCapability {
 		if err := p.LoadCapability(ctx, q.IdentityRequest.Namespace, g.Capability); err != nil {
 			return err
@@ -90,10 +92,7 @@ func (a authoritySnapshot) apply(ctx context.Context, g stateport.GrantChange) e
 	if kind == "" {
 		return fmt.Errorf("unknown authority kind %q", g.Kind)
 	}
-	evidence := admissioncontract.GrantEvidence{Repository: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Kind: kind, Revision: revision, State: admissioncontract.StateVerified}
-	if g.Kind == stateport.GrantAudience {
-		evidence.Path, evidence.Audience = "identity", g.Path
-	}
+	evidence := a.evidence(g, kind)
 	if g.Kind == stateport.GrantPVC {
 		p.PVCClaims[g.Path] = p.PVCClaims[g.Path] || g.Tier == "release" && p.Release || g.Tier == "ci" && !p.Release
 	}
@@ -103,6 +102,17 @@ func (a authoritySnapshot) apply(ctx context.Context, g stateport.GrantChange) e
 		return err
 	}
 	return nil
+}
+
+func (a authoritySnapshot) evidence(g stateport.GrantChange, kind string) admissioncontract.GrantEvidence {
+	evidence := admissioncontract.GrantEvidence{Repository: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Kind: kind, Revision: a.revision, State: admissioncontract.StateVerified}
+	if g.DefaultBranchOnly && !a.defaultBranch {
+		evidence.State, evidence.WithheldReason = admissioncontract.StateUnknown, admissioncontract.CredentialWithheldReason
+	}
+	if g.Kind == stateport.GrantAudience {
+		evidence.Path, evidence.Audience = "identity", g.Path
+	}
+	return evidence
 }
 func stepAuthority(evidence admissioncontract.GrantEvidence, release bool) (string, error) {
 	kind := identityname.StepCI
@@ -115,6 +125,9 @@ func stepAuthority(evidence admissioncontract.GrantEvidence, release bool) (stri
 func (o *AuthorityReader) prepareAccounts(ctx context.Context, q admissioncontract.PrepareRequest, release bool) error {
 	names := []string{q.IdentityRequest.PipelineAccount}
 	for _, grant := range q.Grants {
+		if grant.WithheldReason != "" {
+			continue
+		}
 		if grant.Kind != "secret" && (!release || grant.Kind != "identity") {
 			continue
 		}

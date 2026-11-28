@@ -576,10 +576,14 @@
           "TemplateSnapshot",
           "TransformInput"
         ],
+        "C2": [
+          "CredentialWithheldReason"
+        ],
         "C3": [
           "ReleaseFacts",
           "IsReleaseParameter",
-          "AssistEnabled"
+          "AssistEnabled",
+          "CredentialWithheldReason"
         ],
         "C5": [
           "ChildSpecDigest",

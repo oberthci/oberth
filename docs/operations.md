@@ -82,16 +82,16 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 ## Grants and secrets
 
 `oberth access list` shows repo/file/step/path and `default_branch_only`, never secret values.
-Use `oberth access allow --default-branch-only` to require a default-branch run and fresh forge
-ancestry proof; unknown or unreachable history refuses admission. Audit retains the condition.
-`device` grants hand a step a node's device. See [secret writes](pipelines.md#secrets-and-identity).
+`--default-branch-only` on `oberth access allow` or `oberth secret put` requires fresh default-ref
+proof for step credentials. Other runs withhold them; run get, MCP and audit retain the reason.
+A `device` grant hands a step a device; see [secret writes](pipelines.md#secrets-and-identity).
 `oberth access revoke` revokes and deletes both tiers; `Grant revoked; secret still stored.` means
 repair the store and repeat. Read material cannot be retracted. `oberth access dismiss` handles
 pending requests; approved/revoked grants need revoke. Declarations grant nothing; write audit
 records requests, not stored success. Inspect and approve resource grants with the
 [resource recipe](pipelines.md#kubernetes-resources-and-virtual-machines). Allow pin pairs with the
-repeatable `oberth upgrade --source-pin <consumer>=<producer>`; upgrades keep pairs;
-`--no-source-pins` drops them, `--detail` lists them. Install sets store rules and audience.
+repeatable `oberth upgrade --source-pin <consumer>=<producer>`; upgrades keep pairs. Drop with
+`--no-source-pins`, list with `--detail`. Install configures the bundled store's rules and audience.
 Grants need no sync or chart upgrade. Full backups encrypt store data and installation Secrets;
 database-only archives exclude both. Keep originals: `recovery` can unseal but cannot restore data.
 `oberth access list --repo <repo> --kind store_path --json` lists approved paths and steps.

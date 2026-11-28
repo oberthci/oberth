@@ -1,7 +1,7 @@
 package apicontract
 
 type AccessAllowArgs struct {
-	DefaultBranchOnly bool   `json:"default_branch_only,omitempty" desc:"Restrict this step grant to the default branch with fresh forge ancestry proof." sensitive:"false" position:"0"`
+	DefaultBranchOnly bool   `json:"default_branch_only,omitempty" desc:"Restrict a stored secret or projected identity to default-branch runs with fresh forge proof." sensitive:"false" position:"0"`
 	Audience          string `json:"audience,omitempty" desc:"Select the projected identity token audience approved for this workflow step." sensitive:"false" position:"0"`
 	Claim             string `json:"claim,omitempty" desc:"Select the literal persistent-volume claim approved for this repository and tier." sensitive:"false" position:"0"`
 	Kind              string `json:"kind,omitempty" desc:"Choose the resource category the operation reads or changes." sensitive:"false" position:"0"`

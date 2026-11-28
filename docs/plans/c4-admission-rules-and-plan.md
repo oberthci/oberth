@@ -24,13 +24,13 @@ those definitions; they do not define rival DTOs.
   image prefixes admit any image; absent grant authority grants nothing. `Admit` checks
   all authored templates, including unused ones and inline carriers. Reachability
   narrows the display plan, never security inspection.
-- **Store grants.** Admission selects verified store grants once by the structural
+- **Store grants.** Admission selects approved store grants once by the structural
   template key, never a display name; inline templates select wildcard grants only.
-  One step uses one store account. If any verified exact step grant applies,
+  One step uses one store account. If any approved exact step grant applies,
   every declared secret path needs an exact grant; wildcard grants cannot fill gaps. Otherwise
   wildcard grants apply. Refusal prints the exact `access allow` command for each
   missing path. The sealed result carries this selection; C5 consumes it without
-  selecting again.
+  selecting again. An approved conditional credential without fresh default-ref proof is withheld, not missing: the run stays admitted, native delivery omits its path and the step plan and audit retain its bounded reason. C2 and C3 share the CredentialWithheldReason constant. A withheld projected identity becomes an empty read-only mount, never a token. Missing approvals still refuse. Only store-path and identity grants accept this condition.
 - **Identity.** `Identity` records the pipeline and optional resource accounts. The pipeline
   account is the executor account. Preparation replaces authored account names
   with the assigned pipeline or granted step account.
@@ -89,7 +89,7 @@ those definitions; they do not define rival DTOs.
   step model. Explanation includes selected file/route, identities, required
   grants/audiences, source/cache destinations, authored resources and deadlines, helper
   configuration and enabled optional hardening. Mark offline, snapshot-checked, live-required and unknown facts explicitly;
-  offline grants, audiences, capabilities and live facts stay unverified until a live check. Unknown is no pass. Public records use
+  offline grants, audiences, capabilities and live facts stay unverified until a live check. Unknown never authorizes a credential. Public records use
   snake_case. Use the Go names and JSON tags in [Shared
   contracts](README.md#shared-contracts), including nonserialized `Template`.
   `AdmissionError` preserves deterministic refusal causes; `TemplateReadError`

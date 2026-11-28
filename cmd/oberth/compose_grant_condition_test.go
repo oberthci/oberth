@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/app"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
@@ -46,29 +47,27 @@ func TestComposedGrantConditionUsesFreshForgeHistory(t *testing.T) {
 	request := app.Request{RepositoryID: 1, Repository: gittest.Repository, Ref: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: commit, CommitSHA: commit}, Trigger: model.TriggerBranch, Actor: f.joinedActor(t)}
 	f.checkConditionalAdmission(t, request, "")
 	request.Ref.Name = "refs/heads/topic"
-	f.checkConditionalAdmission(t, request, "grant requires the default branch")
+	f.checkConditionalAdmission(t, request, admissioncontract.CredentialWithheldReason)
 	request.Ref.Name = "refs/heads/main"
 	f.git.Git(t, f.git.Bare, "update-ref", "refs/heads/main", f.git.Commit)
-	f.checkConditionalAdmission(t, request, "grant commit is outside default history")
+	f.checkConditionalAdmission(t, request, admissioncontract.CredentialWithheldReason)
 	if err := os.Rename(f.git.Bare, f.git.Bare+".offline"); err != nil {
 		t.Fatal(err)
 	}
-	f.checkConditionalAdmission(t, request, "grant default head is unavailable")
+	f.checkConditionalAdmission(t, request, admissioncontract.CredentialWithheldReason)
 }
 
 func (f *composedFixture) checkConditionalAdmission(t *testing.T, r app.Request, reason string) {
 	t.Helper()
 	prepared, err := f.owners.wiring.Check(t.Context(), r)
-	if reason == "" {
-		if err != nil || prepared == nil {
-			t.Fatal("reachable default run was refused", err)
-		}
-		if grants := prepared.View().Grants; len(grants) != 1 || grants[0].Path != "ci/private" {
-			t.Fatal("default run lost its credential", grants)
-		}
-		return
+	if err != nil || prepared == nil {
+		t.Fatal("condition refused admission", err)
 	}
-	if prepared != nil || err == nil || !strings.Contains(err.Error(), reason) {
-		t.Fatal("conditional admission did not fail closed", reason, err)
+	v := prepared.View()
+	if len(v.Grants) != 1 || v.Grants[0].Path != "ci/private" || v.Grants[0].WithheldReason != reason {
+		t.Fatal("grant condition lost", v.Grants)
+	}
+	if len(v.Plan.Entries) != 1 || v.Plan.Entries[0].CredentialReason != reason {
+		t.Fatal("step lost withheld reason", v.Plan)
 	}
 }

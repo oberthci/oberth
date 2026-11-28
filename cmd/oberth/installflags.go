@@ -56,6 +56,7 @@ func installationFlags(name string) *flag.FlagSet {
 		f.String("version", "", "Target release version.")
 		f.Bool("no-backup", false, "Explicitly omit the upgrade backup.")
 	case "secret put":
+		f.Bool("default-branch-only", false, "Grant access only to freshly verified default-branch runs.")
 		f.String("repo", "", "Repository receiving the secret.")
 		f.String("file", "", "Authored pipeline file.")
 		f.String("step", "", "Authorized logical step.")

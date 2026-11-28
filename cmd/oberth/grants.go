@@ -108,7 +108,7 @@ func selectorOrder(f *flag.FlagSet, args []string, ordered bool, free ...string)
 		if entry == nil {
 			continue
 		}
-		if !slices.Contains(free, name) && (ordered && positional || seen[name]) {
+		if seen[name] || ordered && positional && !slices.Contains(free, name) {
 			return usageProblems{"Give each grant flag once, before the positional names; write a name that begins with - as its flag: --step='<name>'."}
 		}
 		seen[name] = true

@@ -52,7 +52,7 @@ func (s *Submitter) admit(ctx context.Context, r Request, source Source, opts ad
 	scope.Repository, scope.File, scope.Release, scope.Assist = r.Repository, selected, release, r.Assist && assistEnabled
 	q, policy, err := s.d.Authority.Load(ctx, scope)
 	if err != nil {
-		return stateport.Acceptance{}, authorityFailure(err, r.Ref.Name, selected)
+		return stateport.Acceptance{}, refusal("decision", err)
 	}
 	revision := sourcecontract.Revision{Repository: r.Repository, Commit: r.Ref.CommitSHA}
 	f, err := source.ReadFile(ctx, revision, selected)

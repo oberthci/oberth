@@ -14,13 +14,14 @@ import (
 )
 
 type installationSecretWriter struct {
-	remote *client.Client
-	out    io.Writer
+	remote            *client.Client
+	out               io.Writer
+	defaultBranchOnly bool
 }
 
 func (w installationSecretWriter) PutSecret(ctx context.Context, r installer.SecretPutRequest, value []byte) error {
 	var grant apicontract.Grant
-	if err := w.remote.Invoke(ctx, "access_allow", apicontract.AccessAllowArgs{Repo: r.Repo, Workflow: r.File, Step: r.Step, Secret: r.Path}, &grant); err != nil {
+	if err := w.remote.Invoke(ctx, "access_allow", apicontract.AccessAllowArgs{Repo: r.Repo, Workflow: r.File, Step: r.Step, Secret: r.Path, DefaultBranchOnly: w.defaultBranchOnly}, &grant); err != nil {
 		message := "Secret access not granted; secret not stored.\n"
 		if client.IsOutcomeUnknown(err) {
 			message = "Secret access outcome is unknown; secret was not sent.\n"
@@ -66,7 +67,7 @@ func (a application) runSecretPut(ctx context.Context, r installationRequest, in
 	}
 	defer remote.Close()
 	request := installer.SecretPutRequest{Repo: r.text("repo"), File: r.text("file"), Step: r.text("step"), Path: r.args[0]}
-	if err = installer.SecretPut(ctx, installationSecretWriter{remote: remote, out: out}, request, in); err != nil {
+	if err = installer.SecretPut(ctx, installationSecretWriter{remote: remote, out: out, defaultBranchOnly: r.enabled("default-branch-only")}, request, in); err != nil {
 		return err
 	}
 	_, err = io.WriteString(out, "Secret stored for the approved step.\n")
