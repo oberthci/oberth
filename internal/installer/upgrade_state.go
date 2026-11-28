@@ -173,13 +173,17 @@ func (m Maintenance) completeUpgrade(ctx context.Context, p *UpgradePlan) (Resul
 	if err := m.Engine.storeReady(ctx, p.Plan); err != nil {
 		return Result{}, err
 	}
+	profile, err := m.Engine.readyProfile(ctx, p.Plan.previous, p.Plan.Digest())
+	if err != nil {
+		return Result{}, err
+	}
 	record := *p.complete
 	record.State = "completed"
 	if err := m.saveRecord(record); err != nil {
 		return Result{}, err
 	}
-	// Completing the record changes nothing, so it writes, names and prunes no backup.
-	return Result{Profile: p.Plan.previous, Upgrade: UpgradeCompletion{From: record.Source.Version, To: record.TargetVersion, Revision: record.TargetRevision}, Next: "Upgrade completed; the recorded release is ready."}, nil
+	// Completion changes no chart or database, so it writes, names and prunes no backup.
+	return Result{Profile: profile, Upgrade: UpgradeCompletion{From: record.Source.Version, To: record.TargetVersion, Revision: record.TargetRevision}, Next: "Upgrade completed; the recorded release is ready."}, nil
 }
 
 func (m *Maintenance) selectCompletedUpgrade(ctx context.Context, target Release, r Record) (*Record, error) {

@@ -11,8 +11,8 @@ import (
 	"github.com/oberthci/oberth/internal/installer"
 )
 
-// Completing a record changes nothing, so it neither announces, writes nor
-// prunes a pre-upgrade backup.
+// Completing a record changes no chart or database, so it neither announces,
+// writes nor prunes a pre-upgrade backup.
 func TestCompletingARecordTouchesNoBackup(t *testing.T) {
 	t.Parallel()
 	f, m, target := pendingWithOlderBackups(t)
