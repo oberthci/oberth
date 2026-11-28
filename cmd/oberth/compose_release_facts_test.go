@@ -51,7 +51,12 @@ func (f *composedFixture) releaseBuild(t *testing.T, ref string, passed bool) st
 	if passed {
 		status = stepmodel.RunPassed
 	}
-	return f.waitMatchingRun(t, func(r stateport.Run) bool { return r.ID == run.ID && r.Status == status })
+	finished := f.waitMatchingRun(t, func(r stateport.Run) bool { return r.ID == run.ID && r.Status == status })
+	if passed {
+		// A passing run can still be publishing its branch.
+		f.waitPublication(t, "publication:"+finished.ID)
+	}
+	return finished
 }
 
 func (f *composedFixture) waitMatchingRun(t *testing.T, ready func(stateport.Run) bool) stateport.Run {

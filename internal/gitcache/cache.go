@@ -92,6 +92,8 @@ type Cache struct {
 	hookIdentity *trustedHook
 	// Receive boundaries permit deterministic fault injection.
 	receivePrepared, receiveReturned func()
+	// Evidence boundaries permit deterministic ordering tests.
+	evidenceReady func(string)
 }
 
 func New(ctx context.Context, config Config) (*Cache, error) {
@@ -231,7 +233,7 @@ func (c *Cache) Init(ctx context.Context, repository string) error {
 	); err != nil {
 		return err
 	}
-	return c.publishClone(ctx, staging, p)
+	return c.publishClone(ctx, staging, p, cloneSnapshot{})
 }
 
 // initialized reports whether p holds the bare layout and checks it when so.
@@ -256,6 +258,10 @@ func (c *Cache) initialized(ctx context.Context, p string) (bool, error) {
 
 func (c *Cache) clone(ctx context.Context, repository, p string) error {
 	remote, err := c.remote(ctx, repository)
+	if err != nil {
+		return err
+	}
+	proof, err := c.beginEvidence(ctx, p, remote)
 	if err != nil {
 		return err
 	}
@@ -285,24 +291,23 @@ func (c *Cache) clone(ctx context.Context, repository, p string) error {
 	); err != nil {
 		return err
 	}
+	observed := c.config.Now()
 	if err = c.seedTracking(ctx, staging, repository); err != nil {
 		return err
 	}
 	var empty *gitport.EmptyRepositoryError
-	if err = c.checkDefault(ctx, staging, repository, remote); err != nil && !errors.As(err, &empty) {
+	head, err := c.checkDefault(ctx, staging, repository, remote)
+	if err != nil && !errors.As(err, &empty) {
 		return err
 	}
-	if err = c.recordRefresh(staging, remote); err != nil {
+	if err = c.recordRefreshAt(staging, remote, observed); err != nil {
 		return err
 	}
-	// The upstream can be removed and added again under another address while
-	// a long first clone runs: the old forge's content is not published.
-	if current, err := c.remote(ctx, repository); err != nil {
-		return errors.Join(unavailable("initialize", errUpstreamUnread), err)
-	} else if current.URL != remote.URL {
-		return unavailable("initialize", errUpstreamMoved)
+	if c.evidenceReady != nil {
+		c.evidenceReady("clone snapshot")
 	}
-	return c.publishClone(ctx, staging, p)
+	proof.at = observed
+	return c.publishClone(ctx, staging, p, cloneSnapshot{remote: remote, outcome: outcome{head: head, proof: proof, cached: true}})
 }
 
 // errUpstreamMoved and errUpstreamUnread say why a finished transfer was not
@@ -348,12 +353,46 @@ func validatePatterns(patterns []string) error {
 	return nil
 }
 
-func (c *Cache) publishClone(ctx context.Context, staging, p string) error {
+type cloneSnapshot struct {
+	remote Remote
+	outcome
+}
+
+func (c *Cache) publishClone(ctx context.Context, staging, p string, snapshot cloneSnapshot) error {
 	if err := c.lock(ctx, p); err != nil {
 		return err
 	}
 	defer c.unlock(p)
-	return os.Rename(staging, p)
+	c.answers.mu.Lock()
+	defer c.answers.mu.Unlock()
+	s := c.answers.stores[p]
+	if snapshot.proof.store != "" {
+		if current, err := c.config.Upstream(ctx, snapshot.remote.repository); err != nil {
+			return errors.Join(unavailable("initialize", errUpstreamUnread), err)
+		} else if !sameCloneRemote(current, snapshot.remote) {
+			return unavailable("initialize", errUpstreamMoved)
+		}
+		if s == nil || !s.matches(snapshot.proof) {
+			return superseded()
+		}
+	}
+	if s == nil {
+		s = &headState{}
+		c.answers.stores[p] = s
+	}
+	s.invalidate()
+	s.identity = ""
+	if err := os.Rename(staging, p); err != nil {
+		return err
+	}
+	if snapshot.head.ObjectSHA != "" {
+		s.identity = snapshot.proof.identity
+		at := snapshot.proof.at
+		snapshot.proof = s.token(p)
+		snapshot.proof.at = at
+		s.snapshot = snapshot.outcome
+	}
+	return nil
 }
 
 func writeManagedConfig(config *Config) error {
@@ -381,3 +420,7 @@ const managedGitConfig = `[gc]
 [fetch]
  fsckObjects=true
 `
+
+func sameCloneRemote(current, started Remote) bool {
+	return current.URL == started.URL && current.DefaultBranch == started.DefaultBranch && (started.RepositoryID == 0 || current.RepositoryID == started.RepositoryID)
+}

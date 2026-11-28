@@ -25,7 +25,8 @@ func (s serverPeopleStore) ArchiveRepository(ctx context.Context, a stateport.Ac
 	return s.settleReceives(ctx, s.Store.ArchiveRepository(ctx, a, id))
 }
 func (s serverPeopleStore) RemoveRepository(ctx context.Context, a stateport.Action, id int64) error {
-	return s.settleReceives(ctx, s.Store.RemoveRepository(ctx, a, id))
+	err := s.owner.cache.RegistrationChange(ctx, "", func() error { return s.Store.RemoveRepository(ctx, a, id) })
+	return s.settleReceives(ctx, err)
 }
 func (s serverPeopleStore) settleReceives(ctx context.Context, err error) error {
 	if err == nil {
@@ -56,4 +57,27 @@ func (o *serverOwners) abandonUnauthorizedReceives(ctx context.Context) error {
 
 func (o *serverOwners) maintainReceives(ctx context.Context) error {
 	return errors.Join(o.cache.ReplayPending(ctx, o.deliver), o.cache.GC(ctx))
+}
+
+// Registration writes share the cache evidence fence; probes and schedule
+// reconciliation run outside it.
+func (s serverPeopleStore) RegisterRepository(ctx context.Context, a stateport.Action, name string) (stateport.Repository, error) {
+	var r stateport.Repository
+	err := s.owner.cache.RegistrationChange(ctx, name, func() (err error) {
+		r, err = s.Store.RegisterRepository(ctx, a, name)
+		return err
+	})
+	return r, err
+}
+
+func (s serverPeopleStore) RegisterUpstreamBinding(ctx context.Context, a stateport.Action, u stateport.Upstream) error {
+	return s.owner.cache.RegistrationChange(ctx, u.Name, func() error {
+		return s.Store.RegisterUpstreamBinding(ctx, a, u)
+	})
+}
+
+func (s serverPeopleStore) RemoveUpstream(ctx context.Context, a stateport.Action, name string) error {
+	return s.owner.cache.RegistrationChange(ctx, name, func() error {
+		return s.Store.RemoveUpstream(ctx, a, name)
+	})
 }

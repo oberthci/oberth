@@ -25,6 +25,8 @@ const backgroundBound = 30 * time.Minute
 type outcome struct {
 	updates []RefUpdate
 	head    gitport.Ref
+	proof   evidence
+	cached  bool
 	err     error
 }
 

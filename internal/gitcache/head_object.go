@@ -3,6 +3,7 @@ package gitcache
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/gitport"
 	"os"
 )
 
@@ -25,6 +26,9 @@ func (c *Cache) fetchHeadObject(ctx context.Context, p string, r Remote, o fetch
 	}
 	if err = c.sameUpstream(ctx, r.repository, r); err != nil {
 		return err
+	}
+	if !c.validEvidence(ctx, r, outcome{head: gitport.Ref{Name: r.DefaultBranch, ObjectSHA: o.oid, CommitSHA: o.oid}, proof: o.proof}) {
+		return superseded()
 	}
 	return c.run(ctx, command{dir: p, args: []string{"fetch", "--no-auto-maintenance", "--no-write-fetch-head", "--no-tags", "--", dir, o.oid}})
 }

@@ -22,9 +22,6 @@ const (
 // Only names whose public heads belonged to the old mirror are recorded. Local
 // accepted heads are excluded before any ref moves; no object or custody is stored.
 func markReconciliation(p string, updates []RefUpdate) error {
-	if len(updates) == 0 {
-		return nil
-	}
 	names := make([]string, 0, len(updates))
 	for _, u := range updates {
 		names = append(names, u.Ref)
@@ -50,6 +47,11 @@ func (c *Cache) reconcileMirror(ctx context.Context, p string) error {
 		return nil
 	}
 	if err != nil {
+		return err
+	}
+	c.forgetEvidence(p)
+	if err := writeDurable(filepath.Join(p, "oberth-refreshed"), nil); err != nil {
+		_ = f.Close()
 		return err
 	}
 	noteReadWait(ctx)

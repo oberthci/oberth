@@ -55,7 +55,11 @@ func checkForgeWait(t *testing.T, phase string, delay time.Duration) {
 	sha := strings.Repeat("a", 40)
 	head := sourcecontract.Ref{Name: r.DefaultBranch, ObjectSHA: sha, CommitSHA: sha}
 	old := strings.Repeat("b", 40)
-	c.answers.record(headRecord{key: key, store: p, at: now()}, sourcecontract.Ref{Name: r.DefaultBranch, ObjectSHA: old, CommitSHA: old}, nil)
+	identity := forgeJobKey(p, "evidence", r, "")
+	c.answers.stores[p] = &headState{identity: identity, answer: outcome{
+		head:  sourcecontract.Ref{Name: r.DefaultBranch, ObjectSHA: old, CommitSHA: old},
+		proof: evidence{store: p, identity: identity, at: now()},
+	}}
 	job := &transfer{done: make(chan struct{}), unanswered: true}
 	c.transfers.running[key] = job
 	go func() {
@@ -69,10 +73,10 @@ func checkForgeWait(t *testing.T, phase string, delay time.Duration) {
 	ctx, observation := sourcedelivery.Observe(t.Context(), "receive")
 	start := now()
 	if phase == "head" {
-		var got gitport.Ref
-		got, err = c.headRead(ctx, p, r, c.budgets.refreshWait)
-		if err == nil && got != head {
-			t.Fatalf("wrong exact head: %+v", got)
+		got := c.headRead(ctx, p, r, c.budgets.refreshWait)
+		err = got.err
+		if err == nil && got.head != head {
+			t.Fatalf("wrong exact head: %+v", got.head)
 		}
 	} else {
 		_, err = c.refreshQuietly(ctx, repo, true)
@@ -128,8 +132,8 @@ func TestConcurrentHeadReadsReuseTheirSSHExchange(t *testing.T) {
 		var callers sync.WaitGroup
 		for range 4 {
 			callers.Go(func() {
-				if _, err := c.headRead(t.Context(), "/store", r, defaultGitBudgets().refreshWait); err != nil {
-					t.Error(err)
+				if result := c.headRead(t.Context(), "/store", r, defaultGitBudgets().refreshWait); result.err != nil {
+					t.Error(result.err)
 				}
 			})
 		}
@@ -162,7 +166,7 @@ func TestAdmissionPreservesForgeReasonAfterFullWait(t *testing.T) {
 		exited := make(chan struct{})
 		c.config.PreReceive = func(ctx context.Context, _ ReceiveEvent, _ *ReceiveSource) error {
 			defer close(exited)
-			_, err := c.headRead(ctx, "/store", r, c.budgets.refreshWait)
+			err := c.headRead(ctx, "/store", r, c.budgets.refreshWait).err
 			<-(clock.RealClock{}).After(5 * time.Second)
 			return forgeRefusal(reasonForgeSilent, remedyForgeSilent, r.repository, err)
 		}

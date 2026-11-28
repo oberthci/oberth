@@ -24,12 +24,15 @@ func (s *ReceiveSource) CheckDefaultPush(ctx context.Context, update RefUpdate) 
 	if err != nil {
 		return err
 	}
-	head, late, err := s.base.admissionHead(ctx, p, r, s.base.budgets.refreshWait)
-	if err != nil {
-		return err
+	wait, cancel := context.WithTimeout(ctx, s.base.budgets.refreshWait)
+	defer cancel()
+	result := s.base.proofHead(wait, p, r, s.base.config.Now())
+	if forgeSlow(result.err) {
+		return forgeRefusal(reasonForgeSilent, remedyForgeSilent, s.event.Repository, result.err)
 	}
-	if late != nil {
-		return forgeRefusal(reasonForgeSilent, remedyForgeSilent, s.event.Repository, late)
+	if result.err != nil {
+		return s.base.admissionFailure(ctx, wait, r, result).err
 	}
+	head := result.head
 	return s.pushed.checkIntentAncestry(ctx, p, model.Publication{Repo: s.event.Repository, Ref: update.Ref, ObjectSHA: update.NewSHA, PreviousSHA: &head.ObjectSHA}, r.DefaultBranch)
 }

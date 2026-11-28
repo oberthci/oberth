@@ -50,12 +50,9 @@ func forgeRefused(err error) bool {
 	return errors.As(err, &outage) && outage.Op == "forge" && outage.Cause != nil && gitssh.RefusalFailure(outage.Cause.Error())
 }
 
-// lateForge decides a forge outcome of r's head read: nil when the forge was
-// slow and the cache at p was refreshed from it within cacheTrustWindow, so
-// the cache may decide; otherwise the refusal that names r's repository. A
-// slow forge with a cache it cannot trust starts the repository's refresh
-// (follow), so a retry can decide from the cache once the refresh lands.
-func (c *Cache) lateForge(ctx context.Context, p string, r Remote, err error) error {
+// lateForge classifies a read without eligible completed evidence. Only
+// transport slowness starts the existing late demand refresh.
+func (c *Cache) lateForge(ctx context.Context, r Remote, err error) error {
 	switch {
 	case forgeSlow(err):
 	case forgeRefused(err):
@@ -63,11 +60,8 @@ func (c *Cache) lateForge(ctx context.Context, p string, r Remote, err error) er
 	default:
 		return forgeRefusal(reasonForgeFailed, remedyForgeFailed, r.repository, err)
 	}
-	if !c.trustedCache(p, r) {
-		c.follow(ctx, r.repository)
-		return forgeRefusal(reasonForgeSilent, remedyForgeSilent, r.repository, err)
-	}
-	return nil
+	c.follow(ctx, r.repository)
+	return forgeRefusal(reasonForgeSilent, remedyForgeSilent, r.repository, err)
 }
 
 // trustedCache reports whether the cache at p was refreshed from r's forge
@@ -119,29 +113,10 @@ func (c *Cache) DefaultHead(ctx context.Context, repo string) error {
 		return err
 	}
 	limit := c.budgets.refreshWait
-	_, kept := c.answers.recent(forgeJobKey(p, "admission-head", r, ""), c.config.Now(), c.lastRefresh(p))
-	if c.trustedCache(p, r) || kept {
+	result := c.currentEvidence(ctx, p, r)
+	if c.trustedCache(p, r) || result.err == nil && result.proof.store != "" {
 		limit = c.budgets.headWait
 	}
-	_, _, err = c.admissionHead(ctx, p, r, limit)
-	return err
-}
-
-// admissionHead reads r's default head for an admission decision within the
-// head wait. The forge's head decides when the forge answers, also while the
-// transfer of that head still runs: that read is refused and its retry finds
-// the transfer done. Only a head read that gave no head (late is the forge's
-// outcome) leaves the decision to the cache, under lateForge's rule.
-func (c *Cache) admissionHead(ctx context.Context, p string, r Remote, limit time.Duration) (head gitport.Ref, late, err error) {
-	head, err = c.admissionRead(ctx, p, r, limit)
-	switch {
-	case !forgeError(err):
-		return head, nil, err
-	case head.ObjectSHA != "":
-		return head, nil, forgeRefusal(reasonForgeSilent, remedyForgeSilent, r.repository, err)
-	}
-	if refusal := c.lateForge(ctx, p, r, err); refusal != nil {
-		return gitport.Ref{}, nil, refusal
-	}
-	return gitport.Ref{}, err, nil
+	result, _ = c.admissionProof(ctx, p, r, limit)
+	return result.err
 }

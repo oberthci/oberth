@@ -24,40 +24,38 @@ func (c *Cache) policyHead(ctx context.Context, repo string, r Remote) (gitport.
 	if err != nil {
 		return gitport.Ref{}, err
 	}
+	result := c.policyProof(ctx, p, r)
+	return result.head, result.err
+}
+
+func (c *Cache) policyProof(ctx context.Context, p string, r Remote) outcome {
 	wait, cancel := context.WithTimeout(ctx, c.budgets.refreshWait)
 	defer cancel()
 	store := c.root()
-	head, err := c.forgeJob(wait, forgeJobKey(p, "head", r, ""), func(ctx context.Context, _ *atomic.Bool) outcome {
-		head, err := store.remoteRef(ctx, p, r, r.DefaultBranch)
-		if isAbsent(err) {
-			err = store.policyAbsence(ctx, p, r)
+	key := forgeJobKey(p, "head", r, "")
+	run := func(ctx context.Context, _ *atomic.Bool) outcome {
+		result := store.readHead(ctx, p, r)
+		if isAbsent(result.err) {
+			result.err = store.policyAbsence(ctx, p, r)
 		}
-		return outcome{head: head, err: err}
-	})
-	if err != nil {
-		return head, err
+		return result
 	}
-	return head, c.headObject(ctx, wait, r, head)
-}
-
-// admissionRead reads r's default head for an admission decision within the
-// selected head wait: the forge's answer is kept (headRead) for a retry whose own read
-// is slow, and an answer that the default branch is absent stands although
-// the listing that tells an empty forge from a deleted branch did not finish
-// (absence). The cache is read under ctx, the forge waited for at most the
-// selected head wait, with any required object follow-up sharing one full
-// forge bound measured from the start of the read.
-func (c *Cache) admissionRead(ctx context.Context, p string, r Remote, limit time.Duration) (gitport.Ref, error) {
-	wait, cancel := context.WithTimeout(ctx, c.budgets.refreshWait)
-	defer cancel()
-	head, err := c.root().headRead(wait, p, r, limit)
-	if isAbsent(err) {
-		return head, c.absence(wait, p, r, err)
+	job := store.joinTransfer(key, run, noEnd) //nolint:contextcheck // The cache lifetime owns the job.
+	result, ended := store.awaitTransfer(wait, key, job)
+	if !ended {
+		return outcome{err: unanswered(wait, job)}
 	}
-	if err != nil {
-		return head, err
+	if result.err != nil {
+		return result
 	}
-	return head, c.headObject(ctx, wait, r, head)
+	if !c.validEvidence(ctx, r, result) {
+		return outcome{err: superseded()}
+	}
+	if err := c.headObject(ctx, wait, r, result); err != nil {
+		result.err = err
+		return result
+	}
+	return c.carriedProof(ctx, r, result)
 }
 
 // headObject makes sure the object of the forge's head is in the cache: an
@@ -65,7 +63,11 @@ func (c *Cache) admissionRead(ctx context.Context, p string, r Remote, limit tim
 // fetch (it tells the cache's readers which refs it moved, so the producer's
 // schedules follow) and then a fetch of a head the refresh did not bring.
 // The cache is read under ctx, the forge waited for within wait.
-func (c *Cache) headObject(ctx, wait context.Context, r Remote, head gitport.Ref) error {
+func (c *Cache) headObject(ctx, wait context.Context, r Remote, result outcome) error {
+	if c.evidenceReady != nil {
+		c.evidenceReady("head object")
+	}
+	head := result.head
 	p, err := c.path(r.repository)
 	if err != nil || c.has(ctx, p, head.ObjectSHA) {
 		return err
@@ -74,10 +76,14 @@ func (c *Cache) headObject(ctx, wait context.Context, r Remote, head gitport.Ref
 	if err = c.refresh(wait, r.repository, false); errors.As(err, &updating) {
 		return err
 	}
+	result = c.carriedProof(ctx, r, result)
+	if result.err != nil {
+		return result.err
+	}
 	if c.has(ctx, p, head.ObjectSHA) {
 		return nil
 	}
-	_, err = c.forgeJob(wait, forgeJobKey(p, "object", r, head.ObjectSHA), c.root().objectRun(p, r, head.ObjectSHA))
+	_, err = c.forgeJob(wait, forgeJobKey(p, "object", r, head.ObjectSHA), c.root().objectRun(p, r, result))
 	return err
 }
 
@@ -87,20 +93,16 @@ func (c *Cache) headObject(ctx, wait context.Context, r Remote, head gitport.Ref
 // otherwise is told the forge did not answer. A read that ends after every
 // caller left starts the fetch of a head object the store lacks, so a retry
 // finds it. c is the root cache.
-func (c *Cache) headRead(ctx context.Context, p string, r Remote, limit time.Duration) (gitport.Ref, error) {
+func (c *Cache) headRead(ctx context.Context, p string, r Remote, limit time.Duration) outcome {
 	wait, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	key := forgeJobKey(p, "admission-head", r, "")
 	run := func(ctx context.Context, _ *atomic.Bool) outcome {
-		generation := c.answers.generation(p)
-		head, err := c.remoteRef(ctx, p, r, r.DefaultBranch)
-		c.answers.record(headRecord{key: key, store: p, generation: generation, at: c.config.Now()}, head, err)
-		return outcome{head: head, err: err}
+		return c.readHead(ctx, p, r)
 	}
 	ended := func(ctx context.Context, result outcome, end ending) {
-		if result.err == nil && end.unattended && !c.has(ctx, p, result.head.ObjectSHA) {
-			object := forgeJobKey(p, "object", r, result.head.ObjectSHA)
-			c.leave(object, c.joinTransfer(object, c.objectRun(p, r, result.head.ObjectSHA), noEnd)) //nolint:contextcheck // The cache lifetime owns the fetch; no caller waits for it.
+		if end.unattended {
+			c.followHead(ctx, r, result)
 		}
 	}
 	job := c.joinTransfer(key, run, ended) //nolint:contextcheck // The cache lifetime owns the job, not the caller who waits for it.
@@ -114,7 +116,7 @@ func (c *Cache) headRead(ctx context.Context, p string, r Remote, limit time.Dur
 		defer expired()
 	}
 	if result, done := c.awaitTransfer(wait, key, job); done {
-		return result.head, result.err
+		return result
 	}
 	if ctx.Err() == nil && errors.Is(context.Cause(wait), context.DeadlineExceeded) {
 		// Only a caller whose own head wait ran out, its context still live,
@@ -123,17 +125,21 @@ func (c *Cache) headRead(ctx context.Context, p string, r Remote, limit time.Dur
 		c.markUnanswered(job)
 	}
 	if limit <= c.budgets.headWait {
-		if kept, ok := c.answers.recent(key, c.config.Now(), c.lastRefresh(p)); ok {
-			return kept, nil
+		current := c.currentEvidence(ctx, p, r)
+		if current.proof.store != "" || current.err != nil {
+			return current
 		}
 	}
-	return gitport.Ref{}, unanswered(wait, job)
+	return outcome{err: unanswered(wait, job)}
 }
 
 // objectRun fetches the forge's head object oid into the store at p.
-func (c *Cache) objectRun(p string, r Remote, oid string) func(context.Context, *atomic.Bool) outcome {
+func (c *Cache) objectRun(p string, r Remote, result outcome) func(context.Context, *atomic.Bool) outcome {
 	return func(ctx context.Context, sending *atomic.Bool) outcome {
-		return outcome{err: c.fetchHeadObject(ctx, p, r, fetchedObject{oid: oid, sending: sending})}
+		if !c.validEvidence(ctx, r, result) {
+			return outcome{err: superseded()}
+		}
+		return outcome{err: c.fetchHeadObject(ctx, p, r, fetchedObject{oid: result.head.ObjectSHA, sending: sending, proof: result.proof})}
 	}
 }
 
@@ -208,10 +214,10 @@ func (c *Cache) policyAbsence(ctx context.Context, p string, r Remote) error {
 	}
 	return &RefusalError{reason: reasonDeletedDefault, remedy: remedyDeletedDefault, Field: r.DefaultBranch}
 }
-func (c *Cache) checkDefault(ctx context.Context, p, repo string, r Remote) error {
-	_, err := c.resolve(ctx, p, repo, r.DefaultBranch)
+func (c *Cache) checkDefault(ctx context.Context, p, repo string, r Remote) (gitport.Ref, error) {
+	head, err := c.resolve(ctx, p, repo, r.DefaultBranch)
 	if isAbsent(err) {
-		return c.policyAbsence(ctx, p, r)
+		err = c.policyAbsence(ctx, p, r)
 	}
-	return err
+	return head, err
 }

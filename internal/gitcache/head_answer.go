@@ -1,6 +1,10 @@
 package gitcache
 
 import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -8,95 +12,209 @@ import (
 	"github.com/oberthci/oberth/internal/gitport"
 )
 
-// headAnswers keeps the default head each forge identity last answered to an
-// admission read, so a caller whose own read of a slow forge does not finish
-// within its wait still decides from the forge's answer when it is at most
-// cacheTrustWindow old and not older than the cache's last refresh. A read
-// that answers anything else (an absent branch, a refusal) removes the kept
-// answer; one that did not reach the forge keeps it. Whatever moves a store's
-// tracking refs (a refresh, a delivery) forgets the store's answers: the
-// cache then knows more than they do. Forgetting also raises the store's
-// generation, and a read that asked the forge under an earlier generation
-// keeps nothing, however late its answer arrives.
+// headAnswers orders observations and structural barriers per store. The
+// repository gate precedes mu when both are needed. mu never spans upstream
+// I/O or ancestry.
 type headAnswers struct {
-	mu    sync.Mutex
-	byKey map[string]headAnswer
-	gen   map[string]uint64
+	mu     sync.Mutex
+	stores map[string]*headState
 }
 
-type headAnswer struct {
-	head gitport.Ref
-	at   time.Time
+type headState struct {
+	identity           string
+	generation, serial uint64
+	answer, snapshot   outcome
+}
+
+// evidence travels with direct results as well as retained proofs. Compatible
+// observations advance serial without invalidating a consumer's generation.
+type evidence struct {
+	store, identity    string
+	generation, serial uint64
+	at                 time.Time
 }
 
 func newHeadAnswers() *headAnswers {
-	return &headAnswers{byKey: map[string]headAnswer{}, gen: map[string]uint64{}}
+	return &headAnswers{stores: make(map[string]*headState)}
 }
 
-// generation is the store at p's generation, read before a head read asks
-// the forge.
-func (a *headAnswers) generation(p string) uint64 {
-	if a == nil {
-		return 0
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.gen[p]
+func (s *headState) token(p string) evidence {
+	return evidence{store: p, identity: s.identity, generation: s.generation, serial: s.serial}
 }
 
-// headRecord is a head read's outcome for the store at p: the generation it
-// asked the forge under, and when it ended.
-type headRecord struct {
-	key, store string
-	generation uint64
-	at         time.Time
+func (s *headState) matches(e evidence) bool {
+	return e.store != "" && s.identity == e.identity && s.generation == e.generation
 }
 
-// record keeps or removes the read's answer, unless the store's tracking refs
-// moved since the read asked the forge.
-func (a *headAnswers) record(r headRecord, head gitport.Ref, err error) {
-	if a == nil {
-		return
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.gen[r.store] != r.generation {
-		return
-	}
-	key, at := r.key, r.at
-	switch {
-	case err == nil:
-		a.byKey[key] = headAnswer{head: head, at: at}
-	case !forgeSlow(err):
-		delete(a.byKey, key)
-	}
+func (s *headState) invalidate() {
+	s.generation++
+	s.answer, s.snapshot = outcome{}, outcome{}
 }
 
-// recent returns key's kept answer when it is at most cacheTrustWindow old
-// at now and not older than refreshed, the cache's last refresh.
-func (a *headAnswers) recent(key string, now, refreshed time.Time) (gitport.Ref, bool) {
-	if a == nil {
-		return gitport.Ref{}, false
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	kept, ok := a.byKey[key]
-	age := now.Sub(kept.at)
-	return kept.head, ok && age >= 0 && age <= cacheTrustWindow && !kept.at.Before(refreshed)
+func sameHead(a, b gitport.Ref) bool {
+	return a.ObjectSHA != "" && a.ObjectSHA == a.CommitSHA && a == b
 }
 
-// forget removes the answers kept for the store at p and raises its
-// generation.
-func (a *headAnswers) forget(p string) {
-	if a == nil {
-		return
+func (s *headState) currentHead() gitport.Ref {
+	if s.answer.proof.store != "" {
+		return s.answer.head
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.gen[p]++
-	for key := range a.byKey {
-		if strings.HasPrefix(key, p+"/") {
-			delete(a.byKey, key)
+	return s.snapshot.head
+}
+
+func recentEvidence(e evidence, now time.Time) bool {
+	age := now.Sub(e.at)
+	return !e.at.IsZero() && age >= 0 && age <= cacheTrustWindow
+}
+
+func (s *headState) usable(result outcome, now time.Time) bool {
+	return s.matches(result.proof) && (result.err != nil || sameHead(s.currentHead(), result.head) && recentEvidence(result.proof, now))
+}
+
+func (s *headState) current(now time.Time) outcome {
+	result := s.snapshot
+	if s.answer.proof.store != "" && (s.answer.err != nil || recentEvidence(s.answer.proof, now)) {
+		result = s.answer
+	}
+	if !s.usable(result, now) {
+		return outcome{}
+	}
+	return result
+}
+
+// RegistrationChange serializes the existing registration mutation/receipt
+// with evidence comparison. Its callback does local registration work only.
+// Invalidating even an unsuccessful mutation also fences uncertain outcomes.
+func (c *Cache) RegistrationChange(ctx context.Context, scope string, change func() error) error {
+	paths, err := c.registrationPaths(scope)
+	if err != nil {
+		return err
+	}
+	var held []string
+	defer func() {
+		for i := len(held); i > 0; i-- {
+			c.unlock(held[i-1])
+		}
+	}()
+	for _, p := range paths {
+		if err := c.lock(ctx, p); err != nil {
+			return err
+		}
+		held = append(held, p)
+	}
+	c.answers.mu.Lock()
+	for _, p := range paths {
+		s := c.answers.stores[p]
+		if s == nil {
+			s = &headState{}
+			c.answers.stores[p] = s
+		}
+		s.invalidate()
+	}
+	c.answers.mu.Unlock()
+	for _, p := range paths {
+		if err := writeDurable(filepath.Join(p, "oberth-refreshed"), nil); err != nil && !os.IsNotExist(err) {
+			return err
 		}
 	}
+	return change()
+}
+
+func (c *Cache) registrationPaths(scope string) ([]string, error) {
+	paths, err := c.repositories()
+	if err != nil {
+		return nil, err
+	}
+	c.answers.mu.Lock()
+	for p := range c.answers.stores {
+		paths = append(paths, p)
+	}
+	c.answers.mu.Unlock()
+	slices.Sort(paths)
+	paths = slices.Compact(paths)
+	prefix := filepath.Join(c.config.Root, scope)
+	selected := paths[:0]
+	for _, p := range paths {
+		if scope == "" || p == prefix+".git" || strings.HasPrefix(p, prefix+string(filepath.Separator)) {
+			selected = append(selected, p)
+		}
+	}
+	return selected, nil
+}
+
+// evidenceState is called with the repository gate and mu held. A tracking
+// snapshot supplies equality even when expired, but never invents freshness.
+func (c *Cache) evidenceState(ctx context.Context, p string, r Remote) *headState {
+	identity := forgeJobKey(p, "evidence", r, "")
+	s := c.answers.stores[p]
+	if s != nil && s.identity == identity {
+		return s
+	}
+	if s == nil {
+		s = &headState{}
+		c.answers.stores[p] = s
+	}
+	s.invalidate()
+	s.identity = identity
+	if refreshedFrom(p) == forgeIdentity(r) {
+		if head, err := c.trackedHead(ctx, p, r.DefaultBranch); err == nil {
+			proof := s.token(p)
+			proof.at = c.lastRefresh(p)
+			s.snapshot = outcome{head: head, proof: proof, cached: true}
+		}
+	}
+	return s
+}
+
+func (c *Cache) beginEvidence(ctx context.Context, p string, r Remote) (evidence, error) {
+	if err := c.lock(ctx, p); err != nil {
+		return evidence{}, err
+	}
+	defer c.unlock(p)
+	c.answers.mu.Lock()
+	defer c.answers.mu.Unlock()
+	if err := c.matchRegistration(ctx, r); err != nil {
+		return evidence{}, err
+	}
+	return c.evidenceState(ctx, p, r).token(p), nil
+}
+
+// recordHead preserves an obsolete token on a late result: its live consumer
+// must reject it independently of whether the answer was retained.
+func (c *Cache) recordHead(ctx context.Context, r Remote, result outcome) outcome {
+	if err := ctx.Err(); err != nil {
+		result.err = unavailable("cache", context.Cause(ctx))
+		return result
+	}
+	p := result.proof.store
+	c.answers.mu.Lock()
+	defer c.answers.mu.Unlock()
+	s := c.answers.stores[p]
+	if s == nil || !s.matches(result.proof) || c.matchRegistration(ctx, r) != nil || forgeSlow(result.err) {
+		return result
+	}
+	if result.err != nil || !sameHead(s.currentHead(), result.head) {
+		s.invalidate()
+	}
+	if result.err == nil {
+		s.serial++
+	}
+	at := result.proof.at
+	result.proof = s.token(p)
+	result.proof.at = at
+	s.answer = result
+	return result
+}
+
+// forgetEvidence is called under the repository gate at structural boundaries.
+func (c *Cache) forgetEvidence(p string) {
+	c.answers.mu.Lock()
+	defer c.answers.mu.Unlock()
+	s := c.answers.stores[p]
+	if s == nil {
+		s = &headState{}
+		c.answers.stores[p] = s
+	}
+	s.invalidate()
+	s.identity = ""
 }

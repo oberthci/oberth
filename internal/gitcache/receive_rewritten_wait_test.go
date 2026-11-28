@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/gitcache"
+	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"k8s.io/utils/clock"
 )
 
@@ -53,11 +54,29 @@ func TestDefaultPushWaitsForSlowRewrittenHead(t *testing.T) {
 }
 
 func TestDefaultPushRequiresLiveHeadDespiteRecentCache(t *testing.T) {
+	for _, saved := range []bool{false, true} {
+		name := "snapshot"
+		if saved {
+			name = "saved head"
+		}
+		t.Run(name, func(t *testing.T) { checkDefaultPushRequiresLiveHead(t, saved) })
+	}
+}
+
+func checkDefaultPushRequiresLiveHead(t *testing.T, saved bool) {
+	t.Helper()
 	x := newPinFixture(t)
 	x.cfg.PreReceive = func(ctx context.Context, e gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
 		return s.CheckDefaultPush(ctx, e.Updates[0])
 	}
 	x.start(t)
+	if saved {
+		x.forge.arm(t, "none")
+		if err := x.c.DefaultHead(t.Context(), gittest.Repository); err != nil {
+			t.Fatal(err)
+		}
+		x.forge.arm(t)
+	}
 	x.f.Write(t, "next", []byte("extends the cached head"))
 	next := x.f.CommitFile(t, "extend cached head")
 	r := gateReceive(x.f)

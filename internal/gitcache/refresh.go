@@ -94,7 +94,7 @@ func (c *Cache) startFetch(repo, p string, force bool) *transfer {
 		}
 		registered = remote.RepositoryID
 		updates, err := c.fetch(ctx, fetchTarget{store: p, repo: repo, remote: remote, sending: sending})
-		return outcome{updates: updates, err: c.recordRefreshResult(p, remote, err)}
+		return outcome{updates: updates, err: c.recordRefreshResult(p, err)}
 	}
 	ended := func(ctx context.Context, result outcome, end ending) {
 		if result.err == nil && len(result.updates) > 0 && end.unattended && sameRepository(registered, c.registeredID(ctx, repo)) {
@@ -117,9 +117,9 @@ func (c *Cache) recentRefresh(p string) (bool, error) {
 // background bound, unless the server is stopping: the next reads within
 // RefreshInterval say the forge could not be reached instead of starting the
 // whole transfer again.
-func (c *Cache) recordRefreshResult(p string, r Remote, err error) error {
+func (c *Cache) recordRefreshResult(p string, err error) error {
 	if err == nil {
-		return c.recordRefresh(p, r)
+		return nil
 	}
 	var outage *gitport.UnavailableError
 	if c.ctx.Err() == nil && errors.As(err, &outage) && outage.Op == "forge" {
@@ -131,7 +131,11 @@ func (c *Cache) recordRefreshResult(p string, r Remote, err error) error {
 }
 
 func (c *Cache) lastRefresh(p string) time.Time {
-	return readRefreshTime(filepath.Join(p, "oberth-refreshed"))
+	stamp, identity := readRecord(filepath.Join(p, "oberth-refreshed"))
+	if strings.Count(identity, "\x00") != 2 {
+		return time.Time{}
+	}
+	return stamp
 }
 func readRefreshTime(p string) time.Time {
 	last, _ := readRecord(p)
@@ -156,22 +160,19 @@ func refreshedFrom(p string) string {
 	return identity
 }
 
-// forgeIdentity names the forge a remote reads: its address and catalogue ID.
+// forgeIdentity binds the address, catalogue ID and default branch.
 func forgeIdentity(r Remote) string {
-	return r.URL + "\x00" + strconv.FormatInt(r.RepositoryID, 10)
+	return r.URL + "\x00" + strconv.FormatInt(r.RepositoryID, 10) + "\x00" + r.DefaultBranch
 }
 
-// recordRefresh records a refresh from r's forge, which no forge failure
+// recordRefreshAt records a refresh from r's forge, which no forge failure
 // within RefreshInterval then shadows.
-func (c *Cache) recordRefresh(p string, r Remote) error {
-	if err := writeDurable(filepath.Join(p, "oberth-refreshed"), []byte(c.config.Now().Format(time.RFC3339Nano)+"\n"+forgeIdentity(r))); err != nil {
+func (c *Cache) recordRefreshAt(p string, r Remote, at time.Time) error {
+	err := os.Remove(filepath.Join(p, refreshFailureFile))
+	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	err := os.Remove(filepath.Join(p, refreshFailureFile))
-	if os.IsNotExist(err) {
-		return nil
-	}
-	return err
+	return writeDurable(filepath.Join(p, "oberth-refreshed"), []byte(at.Format(time.RFC3339Nano)+"\n"+forgeIdentity(r)))
 }
 
 // RefreshRead permits cached reads only after a forge transport failure or

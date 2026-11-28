@@ -24,6 +24,17 @@ type receivedCondition struct {
 	store, receiveID string
 }
 
+func (c *Cache) receivedProof(ctx context.Context, r Remote, post sourcecontract.Ref, result outcome) (bool, error) {
+	reachable, err := c.ancestor(ctx, result.proof.store, result.head.CommitSHA, post.CommitSHA)
+	if c.evidenceReady != nil {
+		c.evidenceReady("ancestry")
+	}
+	if err == nil && !c.validEvidence(ctx, r, result) {
+		return false, superseded()
+	}
+	return reachable, err
+}
+
 func (c *Cache) receivedDefaultHead(ctx context.Context, q receivedCondition) (sourcecontract.Ref, error) {
 	if err := c.lock(ctx, q.store); err != nil {
 		return sourcecontract.Ref{}, err

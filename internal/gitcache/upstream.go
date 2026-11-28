@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -150,57 +151,48 @@ type fetchTarget struct {
 }
 
 func (c *Cache) fetch(ctx context.Context, t fetchTarget) (updates []RefUpdate, result error) {
-	p, repo, r := t.store, t.repo, t.remote
+	p, r := t.store, t.remote
+	proof, err := c.beginEvidence(ctx, p, r)
+	if err != nil {
+		return nil, err
+	}
 	dir, err := os.MkdirTemp(c.config.Scratch, "oberth-export-fetch-")
 	if err != nil {
 		return nil, err
 	}
 	defer func() { result = errors.Join(result, os.RemoveAll(dir)) }()
-	after, err := c.fetchSnapshot(ctx, dir, t)
+	after, observed, err := c.fetchSnapshot(ctx, dir, t)
 	if err != nil {
 		return nil, err
 	}
-	if err := c.sameUpstream(ctx, repo, r); err != nil {
-		return nil, err
+	if c.evidenceReady != nil {
+		c.evidenceReady("snapshot")
 	}
-	if err := c.lock(ctx, p); err != nil {
+	if err = c.lock(ctx, p); err != nil {
 		return nil, err
 	}
 	defer c.unlock(p)
 	if receivePending(p) {
 		return nil, refuse("pending receive")
 	}
-	before, err := c.tracking(ctx, p)
-	if err != nil {
-		return nil, err
-	}
-	if len(after) == 0 {
-		// Local pushes do not establish forge history. Until the forge has
-		// advertised refs, an empty refresh preserves them without a change.
-		return nil, lostForgeHistory(before)
-	}
-	args := []string{"fetch", "--no-auto-maintenance", "--no-write-fetch-head", "--no-tags", "--", dir}
-	for _, oid := range after {
-		args = append(args, oid)
-	}
-	if err = c.run(ctx, command{dir: p, args: args}); err != nil {
-		return nil, err
-	}
-	return c.mirror(ctx, p, mirrorChange{before: before, after: after, repository: repo})
+	return c.importSnapshot(ctx, t, snapshotImport{directory: dir, refs: after, proof: proof, observed: observed})
 }
 
 // sameUpstream refuses to import a fetch that outlived its upstream removed
 // and added again under another address or catalogue ID: the old forge's
 // content stays out, as it does for a first clone.
 func (c *Cache) sameUpstream(ctx context.Context, repo string, r Remote) error {
-	current, err := c.remote(ctx, repo)
+	p, err := c.path(repo)
 	if err != nil {
-		return errors.Join(unavailable("refresh", errUpstreamUnread), err)
+		return err
 	}
-	if current.URL != r.URL || r.RepositoryID != 0 && current.RepositoryID != r.RepositoryID {
-		return unavailable("refresh", errUpstreamMoved)
+	if err := c.lock(ctx, p); err != nil {
+		return err
 	}
-	return nil
+	defer c.unlock(p)
+	c.answers.mu.Lock()
+	defer c.answers.mu.Unlock()
+	return c.matchRegistration(ctx, r)
 }
 
 // scratchRepository makes dir a bare repository that borrows the objects of
@@ -226,10 +218,10 @@ func (c *Cache) scratchRepository(ctx context.Context, store, dir string) error 
 	)
 }
 
-func (c *Cache) fetchSnapshot(ctx context.Context, dir string, t fetchTarget) (map[string]string, error) {
+func (c *Cache) fetchSnapshot(ctx context.Context, dir string, t fetchTarget) (map[string]string, time.Time, error) {
 	r := t.remote
 	if err := c.scratchRepository(ctx, t.store, dir); err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	args := []string{
 		"fetch",
@@ -243,9 +235,14 @@ func (c *Cache) fetchSnapshot(ctx context.Context, dir string, t fetchTarget) (m
 		"+refs/tags/*:refs/tags/*",
 	}
 	if err := c.run(ctx, command{dir: dir, args: args, remote: &r, sending: t.sending}); err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
-	return c.trackingAt(ctx, dir, "refs/", sourcecontract.MaxRefs)
+	observed := c.config.Now()
+	if c.evidenceReady != nil {
+		c.evidenceReady("snapshot inventory")
+	}
+	refs, err := c.trackingAt(ctx, dir, "refs/", sourcecontract.MaxRefs)
+	return refs, observed, err
 }
 
 func (c *Cache) changed(ctx context.Context, repo string, updates []RefUpdate) {
@@ -258,6 +255,7 @@ func (c *Cache) changed(ctx context.Context, repo string, updates []RefUpdate) {
 // into is set, and the flag its forge command raises once the forge is
 // sending (nil when no caller reads it).
 type fetchedObject struct {
+	proof     evidence
 	oid, into string
 	sending   *atomic.Bool
 }

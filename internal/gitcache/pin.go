@@ -24,29 +24,25 @@ func (c *Cache) DefaultAncestor(ctx context.Context, at sourcecontract.Revision)
 	return c.defaultProof(ctx, at, "")
 }
 
-// defaultAncestor decides from the forge's default head (admissionHead). Only
-// a head read that gave no head leaves the decision to the head the cache
-// holds, and only for a commit that head reaches.
+// defaultAncestor consumes ordered producer evidence, checking it again
+// after ancestry. Only an unanswered read permits a trusted tracking proof.
 func (c *Cache) defaultAncestor(ctx context.Context, at sourcecontract.Revision) (int64, sourcecontract.Ref, bool, error) {
 	r, p, err := c.pinProducer(ctx, at)
 	if err != nil || r.RepositoryID == 0 {
 		return 0, sourcecontract.Ref{}, false, err
 	}
-	head, late, err := c.admissionHead(ctx, p, r, c.pinHeadWait(ctx, p, r, at.Commit))
-	if late != nil {
-		if held, reachable := c.heldAncestor(ctx, p, r.DefaultBranch, at.Commit); reachable {
-			return r.RepositoryID, held, true, nil
-		}
-		return r.RepositoryID, sourcecontract.Ref{}, false, forgeRefusal(reasonForgeSilent, remedyForgeSilent, at.Repository, late)
-	}
-	if isAbsent(err) {
+	result, late := c.admissionProof(ctx, p, r, c.pinHeadWait(ctx, p, r, at.Commit))
+	if isAbsent(result.err) {
 		return r.RepositoryID, sourcecontract.Ref{}, false, nil
 	}
-	if err != nil {
-		return r.RepositoryID, sourcecontract.Ref{}, false, err
+	if result.err != nil {
+		return r.RepositoryID, sourcecontract.Ref{}, false, result.err
 	}
-	reachable, err := c.reaches(ctx, p, at.Commit, head.CommitSHA)
-	return r.RepositoryID, head, reachable, err
+	reachable, err := c.proofAncestor(ctx, r, at.Commit, result)
+	if err == nil && !reachable && (result.cached || late != nil) {
+		err = forgeRefusal(reasonForgeSilent, remedyForgeSilent, at.Repository, late)
+	}
+	return r.RepositoryID, result.head, reachable, err
 }
 
 // pinHeadWait uses the short wait only when an eligible local head already
@@ -54,14 +50,9 @@ func (c *Cache) defaultAncestor(ctx context.Context, at sourcecontract.Revision)
 // forge exchange. This chooses a wait, never an admission decision:
 // an answered forge and the trust checks after waiting still decide.
 func (c *Cache) pinHeadWait(ctx context.Context, p string, r Remote, commit string) time.Duration {
-	if c.trustedCache(p, r) {
-		if _, reachable := c.heldAncestor(ctx, p, r.DefaultBranch, commit); reachable {
-			return c.budgets.headWait
-		}
-	}
-	key := forgeJobKey(p, "admission-head", r, "")
-	if head, ok := c.answers.recent(key, c.config.Now(), c.lastRefresh(p)); ok {
-		if reachable, err := c.reaches(ctx, p, commit, head.CommitSHA); err == nil && reachable {
+	result := c.currentEvidence(ctx, p, r)
+	if result.err == nil && result.proof.store != "" {
+		if reachable, err := c.reaches(ctx, p, commit, result.head.CommitSHA); err == nil && reachable {
 			return c.budgets.headWait
 		}
 	}

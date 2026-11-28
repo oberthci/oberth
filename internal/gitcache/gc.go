@@ -198,6 +198,7 @@ func (c *Cache) Remove(ctx context.Context, repo string) error {
 	if err = c.removable(ctx, p); err != nil {
 		return err
 	}
+	c.forgetEvidence(p)
 	return os.RemoveAll(p)
 }
 

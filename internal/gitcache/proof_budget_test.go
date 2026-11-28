@@ -34,7 +34,7 @@ func checkProofRegistration(t *testing.T, entry string, inherited, limit time.Du
 	}
 	now := (clock.RealClock{}).Now
 	stop := errors.New("registration inspection complete")
-	c := &Cache{budgets: defaultGitBudgets(), config: Config{Now: now, Upstream: func(got context.Context, _ string) (Remote, error) {
+	c := &Cache{answers: newHeadAnswers(), budgets: defaultGitBudgets(), config: Config{Now: now, Upstream: func(got context.Context, _ string) (Remote, error) {
 		deadline, ok := got.Deadline()
 		if !ok || deadline.Sub(now()) != limit {
 			t.Errorf("proof registration did not receive independent bounded wait: inherited=%v hasDeadline=%v remaining=%v", inherited, ok, deadline.Sub(now()))
@@ -81,7 +81,11 @@ func TestReviewDefaultProofOneBoundAndFailClosed(t *testing.T) {
 		job := &transfer{done: make(chan struct{})}
 		c.transfers.running[key] = job
 		sha := strings.Repeat("a", 40)
-		c.answers.record(headRecord{key: key, store: p, at: now().Add(-time.Second)}, sourcecontract.Ref{Name: remote.DefaultBranch, ObjectSHA: sha, CommitSHA: sha}, nil)
+		identity := forgeJobKey(p, "evidence", remote, "")
+		c.answers.stores[p] = &headState{identity: identity, answer: outcome{
+			head:  sourcecontract.Ref{Name: remote.DefaultBranch, ObjectSHA: sha, CommitSHA: sha},
+			proof: evidence{store: p, identity: identity, at: now().Add(-time.Second)},
+		}}
 		caller, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 		defer cancel()
 		start := now()
