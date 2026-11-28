@@ -75,6 +75,7 @@ func capChartSnapshot(t *testing.T, request installer.ChartRequest) capSnapshot 
 	t.Helper()
 	snapshot := capSnapshot{namespace: request.Namespace, resources: map[string]string{}}
 	for _, o := range renderedIn(t, request.Values, request.Namespace) {
+		withoutAdministratorRollout(o)
 		metadata := o["metadata"].(map[string]any)
 		if o["kind"] == "ConfigMap" && metadata["name"] == "oberth-controller-config" {
 			decodeObject(t, o, &snapshot.controller)

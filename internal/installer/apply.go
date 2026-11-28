@@ -89,11 +89,9 @@ func (e *Engine) apply(ctx context.Context, p *Plan, approved string, progress P
 	if err = e.finish(ctx, p, profile, progress); err != nil {
 		return Result{}, err
 	}
-	if !profile.Ready {
-		profile.Ready = true
-		if err = e.Credentials.saveProfile(profile, p.admin.id); err != nil {
-			return Result{}, err
-		}
+	profile, err = e.readyProfile(ctx, profile, p.admin.id)
+	if err != nil {
+		return Result{}, err
 	}
 	reminder := "Copy " + profile.BackupKey + " off this machine."
 	reminder += "\nCopy the profile's backup_public_key off this machine too."
@@ -128,6 +126,9 @@ func (e *Engine) revalidate(ctx context.Context, p *Plan) (bool, error) {
 		return false, chartError("cluster", err)
 	}
 	if err = e.checkUpdateOwner(ctx, p.choices.Namespace, h); err != nil {
+		return false, err
+	}
+	if err = e.checkAdministratorPlan(p); err != nil {
 		return false, err
 	}
 	if uid != p.uid {
@@ -167,18 +168,11 @@ func (e *Engine) createCredentials(ctx context.Context, p *Plan, progress Progre
 	if err != nil {
 		return Profile{}, problem("custody", err)
 	}
-	if err = e.bootstrap(ctx, p.choices.Namespace, p.admin); err != nil {
+	profile, err = e.completeAdministrator(ctx, profile, p.admin)
+	if err != nil {
 		return Profile{}, err
 	}
-	profile.BootstrapPending = false
-	if err = e.Credentials.saveProfile(profile, p.admin.id); err != nil {
-		return Profile{}, err
-	}
-	helper, repointed := e.repointGit(ctx, profile)
-	if !repointed {
-		return profile, nil
-	}
-	return profile, e.Credentials.prune(profile, helper)
+	return profile, nil
 }
 
 // repointGit runs before the earlier credential files go, so the helper never names a removed key.
@@ -247,7 +241,7 @@ func (e *Engine) waitLimit() time.Duration {
 	return ReadinessTimeout
 }
 
-func (e *Engine) bootstrap(ctx context.Context, ns string, a admin) error {
+func (e *Engine) bootstrap(ctx context.Context, ns string, a admin, previous string) error {
 	secrets := e.Cluster.Client.CoreV1().Secrets(ns)
 	s, err := secrets.Get(ctx, "oberth-admin", metav1.GetOptions{})
 	data := map[string][]byte{"admin.pub": a.public, "push.pub": a.public}
@@ -257,7 +251,12 @@ func (e *Engine) bootstrap(ctx context.Context, ns string, a admin) error {
 		if reflect.DeepEqual(s.Data, data) {
 			return nil
 		}
-		return installationOwner(ns)
+		public, ownerErr := e.adminPublic(previous)
+		if ownerErr != nil || !adminMatches(admin{public: public}, s.Data) {
+			return installationOwner(ns)
+		}
+		s.Data = data
+		_, err = secrets.Update(ctx, s, metav1.UpdateOptions{})
 	}
 	if err != nil {
 		return problem("identity", err)

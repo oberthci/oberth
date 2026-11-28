@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -73,7 +72,7 @@ func realLogRotation(t *testing.T, binary string, broken bool) {
 		t.Fatal("rotation retained old certificate", err)
 	}
 	if broken {
-		auth.Set(apicontract.Caller{}, publicerr.New(publicerr.Forbidden, "Identity was revoked.", "Use a current identity.", nil))
+		auth.denied.Store(true)
 	}
 	rotated.Store(true)
 	server.CloseClientConnections()
@@ -105,7 +104,7 @@ func (r rotationResult) check(t *testing.T, broken bool) {
 	}
 }
 
-func logRotationEndpoint(t *testing.T, f *signedMaintenance, rotated *atomic.Bool) (*httptest.Server, *fake.Authenticator) {
+func logRotationEndpoint(t *testing.T, f *signedMaintenance, rotated *atomic.Bool) (*httptest.Server, *rotationAuth) {
 	t.Helper()
 	b := fake.Bindings()
 	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Run: func(context.Context) (apicontract.RunRecord, error) {
@@ -137,7 +136,7 @@ func logRotationEndpoint(t *testing.T, f *signedMaintenance, rotated *atomic.Boo
 	}
 	runtime := fake.NewClock().Runtime()
 	runtime.Now = time.Now //nolint:forbidigo // The real CLI and TLS sockets use wall time.
-	auth := fake.NewAuth(apicontract.Caller{Actor: actor.Actor{Identity: "operator", Fingerprint: "admin", Admin: true}, CredentialID: "admin"})
+	auth := rotationAuthority(t, *f)
 	endpoint, err := api.New(api.Config{Registry: registry, Auth: auth, Runtime: runtime, Classify: publicerr.Classify, FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)

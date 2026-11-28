@@ -53,10 +53,14 @@ func (m Maintenance) rollback(ctx context.Context) error {
 	if r.State == "done" {
 		return nil
 	}
-	if sourceUnchanged(r, history.Latest) {
+	return m.rollbackSource(ctx, r, history)
+}
+
+func (m Maintenance) rollbackSource(ctx context.Context, r Record, history History) error {
+	if sourceUnchanged(r, history.Latest) && !m.Engine.administratorRollout(r) {
 		return m.finishRollback(ctx, r, false)
 	}
-	if !rollbackLineage(r, history.Latest) {
+	if !sourceUnchanged(r, history.Latest) && !rollbackLineage(r, history.Latest) {
 		return changedRevision(history.Latest.Number, nil)
 	}
 	return m.applyRollback(ctx, r)
@@ -67,6 +71,11 @@ func (m Maintenance) applyRollback(ctx context.Context, r Record) error {
 		return err
 	}
 	defer plan.Close()
+	if plan.previous.BootstrapPending {
+		if _, err = m.Engine.completeAdministrator(ctx, plan.previous, plan.admin); err != nil {
+			return err
+		}
+	}
 	pipeline := settingText(plan.request.Values, "pipeline", "namespace")
 	if pipeline == "" {
 		pipeline = pipelineNamespace(r.Namespace)
@@ -99,6 +108,7 @@ func (m Maintenance) rollbackPlan(ctx context.Context, r Record) (*Plan, error) 
 	// The recorded configuration replaces the current release's choices;
 	// merging would retain fields introduced by the release being rolled back.
 	c.replaceValues = true
+	c.keepAdministrator = true
 	c.statusOrigins = inheritedStatusOrigins(r.Source.Values)
 	// The source pins come from the recorded source revision, not from the
 	// revision being rolled back.
@@ -125,7 +135,7 @@ func (m Maintenance) rollbackPlan(ctx context.Context, r Record) (*Plan, error) 
 	return p, nil
 }
 func (m Maintenance) validateRollback(ctx context.Context, r Record, p *Plan) error {
-	if !rollbackLineage(r, p.history.Latest) {
+	if !sourceUnchanged(r, p.history.Latest) && !rollbackLineage(r, p.history.Latest) {
 		return changedRevision(p.history.Latest.Number, nil)
 	}
 	_, err := m.Engine.revalidate(ctx, p)
@@ -237,6 +247,8 @@ func (m Maintenance) RollbackReview() ([]string, error) {
 	lines := []string{
 		fmt.Sprintf("Rollback: %s -> %s", r.TargetVersion, r.Source.Version),
 		"Rollback record: " + m.Engine.Credentials.pathFor("rollback.json"),
+		"Rollback keeps the current administrator key; copied old credentials stay revoked.",
+		"Use the verified upgrade CLI with the current profile; preserve oberth-admin.",
 		fmt.Sprintf("Source: %s; revision %d; schema %d", r.Source.Version, r.Source.Number, r.Options.Schema),
 		fmt.Sprintf("Target: %s; revision %d; schema %d", r.TargetVersion, r.TargetRevision, r.TargetSchema),
 		"Before downgrading, cancel non-terminal resumed runs or wait for them to finish.",

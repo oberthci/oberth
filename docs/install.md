@@ -42,8 +42,8 @@ oberth install --context <context> --namespace second \
 Endpoints use the API host and chosen ports; `--url`/`--ssh-port` override public mappings. Review
 pairs public and node ports. For busy ports, interactive installs ask for another; unattended
 commands refuse and name the flag. The profile defaults to `<context>-<namespace>`; `--profile`
-selects another. Reruns, upgrades and rollback refuse without the original administrator key. Saved
-namespaces and ports are reused. Without a release revision, explicit answers replace the saved
+selects another. Updates rotate administrator keys and revoke old certificate and push access.
+Keep the current profile for updates and rollback. Without a release, answers replace the saved
 record; review shows changes. Pending revisions must match saved answers. Keep the profile while its
 administrator Secret remains. Hand-made namespaces stay unmarked and outside removal; `default` and
 `kube-*` are forbidden. Compatible foreign-owned definitions stay unchanged; review names owners.
@@ -57,8 +57,8 @@ release notes name as compatible. Install and upgrade refuse workflow definition
 fields this version submits; after their owner upgrades them, run `oberth upgrade --dry-run`.
 ## Keep the recovery files
 Copy `~/.config/oberth/<profile>/`, archives, `backup.agekey` and `recovery` off-machine privately.
-`installation.json` records paths. Complete backups encrypt the five installation Secrets and
-bundled store data; keep the age identity, administrator private file and recovery material apart.
+installation.json has paths. Full backups encrypt five installation Secrets and bundled store data.
+Keep each backup's matching administrator private file, age identity and recovery material apart.
 `OBERTH_PROFILE` or `~/.config/oberth/current` selects; joining keeps it. Missing admin keys refuse.
 ## Agent plugins
 Once public, add the Claude Code skill and run box with `/plugin marketplace add oberthci/oberth`
@@ -108,8 +108,8 @@ recovery is manual: keep the encrypted pre-upgrade archive, `backup.agekey` and 
 Before downgrading, cancel non-terminal resumed runs or wait for them to finish.
 An orphaned resumed Workflow needs its `oberth.ci/run-record` finalizer removed by hand.
 ## Roll back
-Review with `oberth rollback --dry-run`, then `oberth rollback --yes` using the original profile.
-Schema, cluster UID or unexpected revision changes refuse before writes. Reruns resume rollback.
+Review with `oberth rollback --dry-run`, then `oberth rollback --yes` using the current profile.
+Rollback keeps the current key. Schema, cluster UID or revision changes refuse. Reruns resume it.
 Without the record, inspect the deployed revision. Offline `--release-dir <directory>` needs signed
 source-version files. Before rolling v0.30.19 back to v0.30.18, pause schedules and finish/cancel
 every child; verify collection before removing YAML declarations; verify CronWorkflows are gone.

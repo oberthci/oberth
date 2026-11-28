@@ -86,6 +86,11 @@ func assertPolicyRestoreChoices(t *testing.T, before, after map[string]any) {
 		}
 	}
 	beforeObjects, afterObjects := rendered(t, before), rendered(t, after)
+	for _, objects := range [][]map[string]any{beforeObjects, afterObjects} {
+		for _, o := range objects {
+			withoutAdministratorRollout(o)
+		}
+	}
 	for _, component := range [][2]string{{"Deployment", "oberth"}, {"Deployment", installer.ControllerDeployment}, {"StatefulSet", "oberth-store"}, {"ConfigMap", "oberth-controller-config"}, {"LimitRange", "oberth-run-defaults"}} {
 		if !reflect.DeepEqual(object(t, beforeObjects, component[0], component[1]), object(t, afterObjects, component[0], component[1])) {
 			t.Fatal("policy restore changed native object", component)

@@ -143,11 +143,11 @@ no service, wiring, native executor, source implementation or concrete Store.
 5. **Install administrator.** Install generates the admin key pair locally and
    gives the server only its public key in one Secret read at startup. Use
    [C2's InstallAdmin contract](c2-service-actions-and-history.md#administrator-only-actions).
-   Install reuses its saved key and certificate or issues a matching certificate
-   from the installation CA. Prune earlier certificate files on successful rotation without grace; a running CLI log follower reloads its saved profile and reconnects once on certificate change or authentication failure, preserving its cursor. If reconnection fails, tell the user to re-run the command. It needs no server exec or second authentication
-   model. Reuse verifies the target and key binding. Later administration uses
-   the authenticated unscoped-admin API. External-store setup retains its separate
-   operator authority; bundled-store custody follows [Backup](#backup).
+   Each completed apply rotates the administrator key and CA-signed certificate; keep each backup's matching administrator key offline before rotation.
+   Publish the synced profile before replacing its public-key Secret; server startup atomically revokes the old SPKI and push key with an audit record. Rollback keeps current administrator authority and restarts the source release if a handoff changed the key before chart application.
+   Pending publication retains the previous owner's key path and resumes the staged key. Prune earlier files after readiness without a timed grace; a CLI log follower reloads its profile and reconnects once on change or authentication refusal, preserving its cursor. Failed reconnection says to rerun.
+   Target and key ownership are verified before writes. Later administration uses the authenticated unscoped-admin API.
+   External-store setup retains its separate operator authority; bundled-store custody follows [Backup](#backup).
    Only the selected profile holding an existing installation's
    administrator key may update it; any other install into that namespace
    refuses before any write.

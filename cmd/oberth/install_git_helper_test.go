@@ -23,20 +23,24 @@ func TestUpgradeRollbackAndInstallRerunKeepTheProfileGitHelperWorking(t *testing
 	f.wireGitHelper(&app, clients["upgrade"])
 	before := profileKey(t, app)
 	upgradeSignedFixture(t, &f)
-	if after := profileKey(t, app); after != before || !fileExists(before) {
-		t.Fatal("upgrade renamed the reused administrator key", before, after)
+	if after := profileKey(t, app); after == before || fileExists(before) {
+		t.Fatal("upgrade failed to replace the administrator key and prune its old file")
 	}
 	assertHelperOnProfileKey(t, app, clients["upgrade"])
 	f.wireGitHelper(&app, clients["rollback"])
+	before = profileKey(t, app)
 	if code := app.run(t.Context(), []string{"rollback", "--release-dir", f.previous, "--yes"}); code != 0 {
 		t.Fatal("rollback failed", code, diagnostic)
 	}
 	assertHelperOnProfileKey(t, app, clients["rollback"])
+	if profileKey(t, app) != before {
+		t.Fatal("rollback changed the current administrator key")
+	}
 	f.wireGitHelper(&app, clients["install"])
 	before = profileKey(t, app)
 	rerunSignedInstall(t, f, "v0.1.0", f.previous)
-	if after := profileKey(t, app); after != before || !fileExists(before) {
-		t.Fatal("install rerun renamed the reused administrator key", before, after)
+	if after := profileKey(t, app); after == before || fileExists(before) {
+		t.Fatal("install rerun failed to rotate the administrator key")
 	}
 	assertHelperOnProfileKey(t, app, clients["install"])
 	if strings.Contains(diagnostic.String(), "not repaired") {
@@ -56,8 +60,8 @@ func TestUnrepairableGitHelperKeepsItsKeyAndNamesTheRepair(t *testing.T) {
 	before := profileKey(t, app)
 	certificate := installedProfile(t, app).AdminCert
 	upgradeSignedFixture(t, &f)
-	if profileKey(t, app) != before || installedProfile(t, app).AdminCert == certificate {
-		t.Fatal("upgrade renamed the reused key or kept the earlier certificate name")
+	if profileKey(t, app) == before || installedProfile(t, app).AdminCert == certificate {
+		t.Fatal("upgrade failed to rotate while the helper needs repair")
 	}
 	helper := profileHelper(t, app)
 	if helper.Identity != before || !fileExists(before) {

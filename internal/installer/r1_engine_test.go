@@ -72,7 +72,7 @@ func readinessCase(t *testing.T, stop bool) {
 	}
 }
 
-func TestAdminKeyReuseAndCertificateRefresh(t *testing.T) {
+func TestAdministratorRotationChangesKeyAndRollout(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	first := apply(t, f, prepare(t, f))
@@ -90,13 +90,17 @@ func TestAdminKeyReuseAndCertificateRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer clear(again)
-	if !bytes.Equal(raw, again) || before != f.charts.Applies[1].Values["adminPublicKeySHA256"] {
-		t.Fatal("healthy rerun changed server key/checksum")
+	if bytes.Equal(raw, again) || before == f.charts.Applies[1].Values["adminPublicKeySHA256"] {
+		t.Fatal("rotation kept the old key or rollout checksum")
 	}
+	updates := 0
 	for _, a := range f.client.Actions() {
 		if a.GetVerb() == "update" && a.GetResource().Resource == "secrets" {
-			t.Fatal("healthy key republished", a)
+			updates++
 		}
+	}
+	if updates != 1 {
+		t.Fatal("rotation must replace only the administrator Secret", updates)
 	}
 	if _, err = os.Stat(first.Profile.AdminCert); !os.IsNotExist(err) {
 		t.Fatal("old certificate generation retained", err)

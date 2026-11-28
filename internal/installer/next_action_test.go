@@ -1,7 +1,6 @@
 package installer_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -52,9 +51,8 @@ func TestRetriedFreshInstallIsStillTheFirstRun(t *testing.T) {
 	}
 }
 
-// A crash while the stable key name was first written leaves a partial file
-// there while the profile still names the earlier, intact key file. The next
-// apply replaces the partial file whole instead of refusing.
+// A partial abandoned key file cannot block publication of a fresh generation;
+// the selected owner's complete key still proves update authority.
 func TestPartialAdministratorKeyFileIsReplaced(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
@@ -80,14 +78,17 @@ func TestPartialAdministratorKeyFileIsReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := apply(t, f, prepare(t, f))
-	if replaced, err := os.ReadFile(second.Profile.AdminKey); err != nil || second.Profile.AdminKey != first.Profile.AdminKey || !bytes.Equal(replaced, key) {
-		t.Fatal("partial key file was not replaced whole", err)
+	if _, err := os.Stat(second.Profile.AdminKey); err != nil || second.Profile.AdminKey == first.Profile.AdminKey {
+		t.Fatal("partial file prevented fresh key publication", err)
+	}
+	if _, err := os.Stat(first.Profile.AdminKey); !os.IsNotExist(err) {
+		t.Fatal("partial abandoned file was retained", err)
 	}
 }
 
 // An update keeps the deploy key, repositories and identities: it prints no
-// first-run step, and the reused administrator key keeps its file.
-func TestUpdateKeepsTheFirstRunAndTheAdministratorKeyFile(t *testing.T) {
+// first-run step, and the rotated administrator key has its own file.
+func TestUpdateKeepsTheFirstRunAndRotatesAdministratorKeyFile(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	first := apply(t, f, prepare(t, f))
@@ -95,8 +96,8 @@ func TestUpdateKeepsTheFirstRunAndTheAdministratorKeyFile(t *testing.T) {
 	if first.Updated || !second.Updated || second.Next != installer.UpdateNext || len(second.Next) > 120 {
 		t.Fatal("update repeated the first run", first.Updated, second.Updated, second.Next)
 	}
-	if second.Profile.AdminKey != first.Profile.AdminKey {
-		t.Fatal("reused administrator key renamed", first.Profile.AdminKey, second.Profile.AdminKey)
+	if second.Profile.AdminKey == first.Profile.AdminKey {
+		t.Fatal("rotation reused the old administrator key file")
 	}
 	if _, err := os.Stat(second.Profile.AdminKey); err != nil {
 		t.Fatal("reused administrator key file lost", err)

@@ -79,7 +79,7 @@ func installationSnapshot(t *testing.T, f fixture) []byte {
 	return raw
 }
 
-func TestOwnedUpdateReviewsChangedAnswersAndKeepsAdministrator(t *testing.T) {
+func TestOwnedUpdateReviewsChangedAnswersAndRotatesAdministrator(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	apply(t, f, prepare(t, f))
@@ -99,8 +99,8 @@ func TestOwnedUpdateReviewsChangedAnswersAndKeepsAdministrator(t *testing.T) {
 	after, err := f.client.CoreV1().Secrets("oberth").Get(t.Context(), "oberth-admin", meta.GetOptions{})
 	a, _ := json.Marshal(before)
 	b, _ := json.Marshal(after)
-	if err != nil || !bytes.Equal(a, b) || f.charts.History.Latest.Number != 2 {
-		t.Fatal("owned update replaced the administrator", err)
+	if err != nil || bytes.Equal(a, b) || f.charts.History.Latest.Number != 2 {
+		t.Fatal("owned update failed to rotate the administrator", err)
 	}
 }
 

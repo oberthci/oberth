@@ -32,6 +32,7 @@ type UpgradePlan struct {
 
 // Record is the local durable recovery authority for one reviewed transition.
 type Record struct {
+	AdminKey       string            `json:"admin_key"`
 	Operation      string            `json:"operation"`
 	Context        string            `json:"context"`
 	ClusterUID     string            `json:"cluster_uid"`
@@ -60,7 +61,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		return complete, nil
 	}
 
-	record := Record{State: "pending", Operation: p.Digest(), Context: c.Context, ClusterUID: p.uid, Namespace: p.choices.Namespace, Source: p.history.baseline(),
+	record := Record{AdminKey: p.previous.AdminKey, State: "pending", Operation: p.Digest(), Context: c.Context, ClusterUID: p.uid, Namespace: p.choices.Namespace, Source: p.history.baseline(),
 		TargetVersion: r.Version(), TargetRevision: p.history.Latest.Number + 1, TargetSchema: r.schema(), Options: m.Options}
 	record.Source.Values = p.history.Choices.Values
 	if repair != nil {
@@ -69,6 +70,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		}
 		record.Options = repair.Options
 		record.Source = repair.Source
+		record.AdminKey = repair.AdminKey
 	}
 	if !o.NoBackup {
 		record.BackupPath = m.upgradeBackupPath(record)

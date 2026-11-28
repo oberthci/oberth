@@ -22,8 +22,7 @@ func (e *Engine) checkUpdateOwner(ctx context.Context, namespace string, h Histo
 	if err != nil {
 		return described("administrator-missing", nil, "Secret: "+namespace+"/oberth-admin (missing)")
 	}
-	public, err := e.savedAdminPublic()
-	if err != nil || !adminMatches(admin{public: public}, secret.Data) {
+	if !e.ownsAdministrator(secret.Data) {
 		if !hasRevisions(h) {
 			return described("administrator-retained", nil, "Secret: "+namespace+"/oberth-admin (retained after release removal)")
 		}
@@ -32,12 +31,33 @@ func (e *Engine) checkUpdateOwner(ctx context.Context, namespace string, h Histo
 	return nil
 }
 
+func (e *Engine) ownsAdministrator(data map[string][]byte) bool {
+	profile, err := e.Credentials.profile()
+	if err != nil {
+		return false
+	}
+	for _, path := range []string{profile.AdminKey, profile.PreviousAdminKey} {
+		public, err := e.adminPublic(path)
+		if err == nil && adminMatches(admin{public: public}, data) {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Engine) savedAdminPublic() ([]byte, error) {
 	profile, err := e.Credentials.profile()
 	if err != nil || profile.AdminKey == "" {
 		return nil, problem("profile-key", err)
 	}
-	raw, err := e.Credentials.read(filepath.Base(profile.AdminKey))
+	return e.adminPublic(profile.AdminKey)
+}
+
+func (e *Engine) adminPublic(path string) ([]byte, error) {
+	if path == "" {
+		return nil, problem("profile-key", nil)
+	}
+	raw, err := e.Credentials.read(filepath.Base(path))
 	if err != nil {
 		return nil, err
 	}

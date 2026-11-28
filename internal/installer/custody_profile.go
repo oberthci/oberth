@@ -26,6 +26,9 @@ func (c *ConfigDir) profile() (Profile, error) {
 	if err = json.Unmarshal(b, &p); err != nil {
 		return p, err
 	}
+	if p.PreviousAdminKey != "" && (!p.BootstrapPending || filepath.Dir(p.PreviousAdminKey) != c.path) {
+		return p, problem("custody", nil)
+	}
 	if p.answersOnly() {
 		return p, nil
 	}
@@ -47,6 +50,10 @@ func (e *Engine) saveProfile(ctx context.Context, p *Plan, i Identities, a admin
 		HTTPSServicePort:  p.choices.HTTPSServicePort,
 		PipelineNamespace: p.choices.PipelineNamespace, HTTPSNodePort: p.choices.HTTPSNodePort, SSHNodePort: p.choices.SSHNodePort,
 	}
+	profile.PreviousAdminKey = p.previous.AdminKey
+	if p.previous.BootstrapPending {
+		profile.PreviousAdminKey = p.previous.PreviousAdminKey
+	}
 	v, _ := inputs(p.release.chart, p.request.Values, p.choices.Namespace)
 	if settingText(v, "secretStore", "bundled") == "on" {
 		profile.RecoveryKey = c.pathFor("recovery")
@@ -62,10 +69,9 @@ func (e *Engine) saveProfile(ctx context.Context, p *Plan, i Identities, a admin
 	host := []byte("[" + u.Hostname() + "]:" + strconv.Itoa(p.choices.SSHPort) + " " + string(i.Host.Data["public"]))
 	hostName := "known_hosts-" + publicDigest(host)
 	caName := "ca-" + publicDigest(i.CA.Data["tls.crt"]) + ".crt"
-	// The key file is named by its public key, so a reused key keeps its file;
-	// each apply issues a new certificate under a new name.
+	// A pending handoff keeps its staged key; completed applies rotate it.
 	keyName, certName := "admin-"+publicDigest(a.public)+".key", "admin-"+a.id+".crt"
-	// Every apply writes the stable key name, so it is replaced whole.
+	// Replace whole so interrupted writes never publish a partial private key.
 	if err = c.replace(keyName, "admin-"+a.id+".key.tmp", a.key); err != nil {
 		return Profile{}, err
 	}

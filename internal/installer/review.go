@@ -77,6 +77,10 @@ func review(p *Plan, release string) []string {
 		"Files: installation.json, admin key/cert, CA, known_hosts, age/unseal keys",
 		"Admin: "+p.admin.action)
 	lines = append(lines, reviewHistory(p)...)
+	if p.previous.AdminKey != "" && !p.previous.BootstrapPending && !p.choices.keepAdministrator {
+		lines = append(lines, "Current administrator key: "+p.previous.AdminKey,
+			"Keep each backup's matching administrator key offline; rotation prunes local old keys.")
+	}
 	lines = append(lines, StoreSnapshotHint)
 	return append(lines, "Egress requires NetworkPolicy enforcement. Full values: --detail")
 }

@@ -29,6 +29,7 @@ type Profile struct {
 	SSHURL            string `json:"ssh_url"`
 	CAPin             string `json:"ca_sha256"`
 	AdminKey          string `json:"admin_key"`
+	PreviousAdminKey  string `json:"previous_admin_key,omitempty"`
 	AdminCert         string `json:"admin_certificate"`
 	CAFile            string `json:"ca_file"`
 	KnownHosts        string `json:"known_hosts"`

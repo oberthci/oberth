@@ -26,13 +26,39 @@ func (e *Engine) savedAdministrator(p *Plan) (admin, error) {
 	if err != nil {
 		return admin{}, described("custody", err, old.AdminKey)
 	}
-	a, err := e.administrator(p.identities, raw)
+	defer clear(raw)
+	_, key, err := adminKey(e, raw)
+	if err != nil {
+		return admin{}, err
+	}
+	clear(key)
+	if !old.BootstrapPending && !p.choices.keepAdministrator {
+		raw = nil
+	}
+	a, err := e.administrator(p.identities, bytes.Clone(raw))
 	if err != nil {
 		clear(raw)
 		return admin{}, err
 	}
-	a.action = "Reuse administrator key; refresh local certificate"
+	a.action = "Rotate administrator key; revoke previous access"
+	if old.BootstrapPending {
+		a.action = "Complete pending administrator rotation"
+	} else if p.choices.keepAdministrator {
+		a.action = "Keep current administrator for rollback"
+	}
 	return a, nil
+}
+
+// A reviewed rotation cannot overwrite a profile another apply has published.
+func (e *Engine) checkAdministratorPlan(p *Plan) error {
+	current, err := e.Credentials.profile()
+	if isAbsent(err) && p.previous.AdminKey == "" {
+		return nil
+	}
+	if err != nil || current.AdminKey != p.previous.AdminKey || current.AdminCert != p.previous.AdminCert || current.BootstrapPending != p.previous.BootstrapPending || current.PreviousAdminKey != p.previous.PreviousAdminKey {
+		return described("target", err, "Administrator profile changed after review; review again.")
+	}
+	return nil
 }
 
 func adminMatches(a admin, data map[string][]byte) bool {
