@@ -20,6 +20,9 @@ const (
 // The P1 phase can transfer ownership, but cannot yet authorize file removal.
 // P2 must reconcile directory durability and ambiguous deletion before enabling it.
 func (l serverLogs) PreparePurge(ctx context.Context, r stateport.Run, action stateport.Action) error {
+	if err := l.owner.c.logs.ReconcileArchive(ctx, r.ID); err != nil {
+		return err
+	}
 	state, err := l.owner.c.store.ArchiveState(ctx, r.ID)
 	if err != nil {
 		return err

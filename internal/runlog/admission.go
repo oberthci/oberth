@@ -77,8 +77,9 @@ func (s *Store) openGeneration(ctx context.Context, id string) error {
 }
 
 type archiveSeal struct {
-	id       string
-	transfer bool
+	id          string
+	transfer    bool
+	preparation *ArchivePreparation
 }
 
 func (s *Store) sealArchive(ctx context.Context, id string) error {
@@ -88,6 +89,9 @@ func (s *Store) sealArchive(ctx context.Context, id string) error {
 	defer s.unlock()
 	if s.seal != nil {
 		if s.seal.id == id {
+			if s.seal.preparation != nil {
+				return archiveSealed()
+			}
 			s.epoch++ // A fresh attempt invalidates reads from before this phase.
 			return nil
 		}

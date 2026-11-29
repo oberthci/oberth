@@ -1,14 +1,12 @@
 package runlog
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"sync"
 	"syscall"
 
 	"github.com/oberthci/oberth/internal/logcontract"
@@ -82,15 +80,6 @@ func (s *Store) archiveFile(name string) (logcontract.ArchiveFile, error) {
 	return out, nil
 }
 
-// ArchivePreparation holds the single transfer slot and target seal until SQL
-// has definitively resolved ownership. No deletion is performed by this phase.
-type ArchivePreparation struct {
-	store    *Store
-	id       string
-	Snapshot logcontract.ArchiveSnapshot
-	once     sync.Once
-}
-
 func (s *Store) PrepareArchive(ctx context.Context, id string) (*ArchivePreparation, error) {
 	if err := checkID(id); err != nil {
 		return nil, err
@@ -107,6 +96,7 @@ func (s *Store) PrepareArchive(ctx context.Context, id string) (*ArchivePreparat
 	retained := false
 	defer func() {
 		if !retained {
+			s.retireSeal(ctx, id) // No transfer has been attempted by this preparation.
 			<-s.preparing
 		}
 	}()
@@ -115,41 +105,19 @@ func (s *Store) PrepareArchive(ctx context.Context, id string) (*ArchivePreparat
 		return nil, err
 	}
 	if state.Handoff == nil || state.Receipt != "" {
-		s.retireSeal(ctx, id)
 		return nil, archiveUnavailable()
 	}
 	if err := s.lock(ctx); err != nil {
 		return nil, err
 	}
+	defer s.unlock()
 	snapshot, err := s.archiveSnapshot(id)
-	s.unlock()
 	snapshot.Proof.WorkflowUID = state.Handoff.WorkflowUID
 	if err != nil || snapshot.Proof != *state.Handoff {
-		s.retireSeal(ctx, id)
 		return nil, errors.Join(err, archiveUnavailable())
 	}
+	p := &ArchivePreparation{store: s, id: id, Snapshot: snapshot, held: true}
+	s.seal.preparation = p
 	retained = true
-	return &ArchivePreparation{store: s, id: id, Snapshot: snapshot}, nil
-}
-
-// Resolve retires a transient seal only after a confirmed SQL lookup. An
-// unavailable database retains the seal; no cancellation is interpreted as absence.
-func (p *ArchivePreparation) Resolve(ctx context.Context) (bool, error) {
-	state, err := p.store.owner.ArchiveState(ctx, p.id)
-	if err != nil {
-		return false, err
-	}
-	if state.Receipt == "" {
-		p.release(ctx)
-		return false, nil
-	}
-	if state.Snapshot == nil || state.Snapshot.Proof != p.Snapshot.Proof || !bytes.Equal(state.Snapshot.Infrastructure, p.Snapshot.Infrastructure) {
-		return false, archiveUnavailable()
-	}
-	p.release(ctx)
-	return true, nil
-}
-
-func (p *ArchivePreparation) release(ctx context.Context) {
-	p.once.Do(func() { p.store.retireSeal(ctx, p.id); <-p.store.preparing })
+	return p, nil
 }
