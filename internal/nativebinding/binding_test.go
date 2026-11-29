@@ -82,18 +82,20 @@ func TestChildBindingRetainsExactParentProof(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, mutate := range map[string]func(*ChildBinding){
-		"missing_parent_uid": func(b *ChildBinding) { b.Parent.UID = "" },
-		"missing_entry":      func(b *ChildBinding) { b.ScheduleEntry = "" },
-		"run_uid":            func(b *ChildBinding) { b.Run.Workflow.UID += "other" },
-		"parent_uid":         func(b *ChildBinding) { b.Parent.UID += "other" },
-		"parent_name":        func(b *ChildBinding) { b.Parent.Name += "other" },
-		"namespace":          func(b *ChildBinding) { b.Parent.Namespace += "other" },
-		"entry":              func(b *ChildBinding) { b.ScheduleEntry += "other" },
-		"time":               func(b *ChildBinding) { b.CreatedAt = b.CreatedAt.Add(time.Second) },
-		"missing_time":       func(b *ChildBinding) { b.CreatedAt = time.Time{} },
-		"trigger":            func(b *ChildBinding) { b.Run.Trigger = "branch" },
-		"run_id":             func(b *ChildBinding) { b.Run.RunID = "other" },
-		"repository":         func(b *ChildBinding) { b.Run.RepositoryID++ },
+		"missing_parent_uid":  func(b *ChildBinding) { b.Parent.UID = "" },
+		"missing_entry":       func(b *ChildBinding) { b.ScheduleEntry = "" },
+		"parent_spec":         func(b *ChildBinding) { b.ParentSpecSHA256 = strings.Repeat("c", 64) },
+		"invalid_parent_spec": func(b *ChildBinding) { b.ParentSpecSHA256 = "invalid" },
+		"run_uid":             func(b *ChildBinding) { b.Run.Workflow.UID += "other" },
+		"parent_uid":          func(b *ChildBinding) { b.Parent.UID += "other" },
+		"parent_name":         func(b *ChildBinding) { b.Parent.Name += "other" },
+		"namespace":           func(b *ChildBinding) { b.Parent.Namespace += "other" },
+		"entry":               func(b *ChildBinding) { b.ScheduleEntry += "other" },
+		"time":                func(b *ChildBinding) { b.CreatedAt = b.CreatedAt.Add(time.Second) },
+		"missing_time":        func(b *ChildBinding) { b.CreatedAt = time.Time{} },
+		"trigger":             func(b *ChildBinding) { b.Run.Trigger = "branch" },
+		"run_id":              func(b *ChildBinding) { b.Run.RunID = "other" },
+		"repository":          func(b *ChildBinding) { b.Run.RepositoryID++ },
 		"child_suffix": func(b *ChildBinding) {
 			b.Run.Workflow.Name = b.Parent.Name + "-0123"
 			b.Run.RunID = b.Run.Workflow.Name

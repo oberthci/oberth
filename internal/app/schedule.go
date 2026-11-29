@@ -4,8 +4,10 @@ import (
 	"context"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
 // PrepareSchedule admits a reusable parent. Deferred findings cannot authorize
@@ -35,4 +37,12 @@ func (s *Submitter) PrepareSchedule(ctx context.Context, r Request) (*admissionc
 		return nil, err
 	}
 	return run.Prepared, nil
+}
+
+// PrepareScheduledChild decides authority from fresh server facts for the exact
+// scheduled commit. Its native parent carries no conditioned principal.
+func (s *Submitter) PrepareScheduledChild(ctx context.Context, v admissioncontract.PreparedView, repositoryID int64) (*admissioncontract.PreparedAdmission, error) {
+	r := Request{RepositoryID: repositoryID, Repository: v.Repository, RunID: v.RunID, Ref: sourcecontract.Ref{Name: v.Ref, ObjectSHA: v.ObjectSHA, CommitSHA: v.CommitSHA}, File: v.SelectedFile, Trigger: model.TriggerSchedule, ScheduleEntry: v.ScheduleEntry, Actor: actor.Actor{Identity: "schedule", AuthMethod: "system"}}
+	run, err := s.admit(ctx, r, s.d.Source, admitOptions{mode: admissioncontract.ModeSubmit, scheduledChild: true})
+	return run.Prepared, err
 }

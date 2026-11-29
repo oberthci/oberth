@@ -22,9 +22,10 @@ func (s *Submitter) Check(ctx context.Context, r Request) (*admissioncontract.Pr
 }
 
 type admitOptions struct {
-	mode   admissioncontract.Mode
-	file   string
-	reason string
+	mode           admissioncontract.Mode
+	file           string
+	reason         string
+	scheduledChild bool
 }
 
 func (s *Submitter) admit(ctx context.Context, r Request, source Source, opts admitOptions) (stateport.Acceptance, error) {
@@ -64,6 +65,7 @@ func (s *Submitter) admit(ctx context.Context, r Request, source Source, opts ad
 	q.Repository, q.RunID = r.Repository, r.RunID
 	q.Ref, q.CommitSHA, q.ObjectSHA = r.Ref.Name, r.Ref.CommitSHA, r.Ref.ObjectSHA
 	q.Trigger, q.ScheduleEntry = r.Trigger, r.ScheduleEntry
+	q.ScheduledChild = opts.scheduledChild
 	q.SelectedFile, q.FileBlob, q.Document = selected, f.Blob, f.Bytes
 	q.SourceReceipt = sourcecontract.Receipt{Version: 1, Revision: revision, ObjectSHA: r.Ref.ObjectSHA, File: selected, Blob: f.Blob, DocumentDigest: sourcecontract.Digest(f.Bytes)}
 	hooks := s.admissionHooks(r, source, scope)

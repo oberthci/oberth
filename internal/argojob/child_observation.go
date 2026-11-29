@@ -80,7 +80,8 @@ func (e *Executor) loadChild(ctx context.Context, id string) (*childObservation,
 
 func (c *childObservation) verifySpec(w *wf.Workflow) error {
 	digest, err := admissioncontract.ChildSpecDigest(w.Spec, c.shutdown)
-	if err != nil || digest != c.proof.Run.SpecSHA256 || w.Annotations[nativebinding.AdmissionAnnotation] != c.admission {
+	pending := c.proof.ParentSpecSHA256 != "" && digest == c.proof.ParentSpecSHA256 && w.Spec.Suspend != nil && *w.Spec.Suspend
+	if err != nil || digest != c.proof.Run.SpecSHA256 && !pending || w.Annotations[nativebinding.AdmissionAnnotation] != c.admission {
 		return ownership(err)
 	}
 	return nil

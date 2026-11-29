@@ -102,6 +102,8 @@ type ChildBinding struct {
 	Parent        Object     `json:"parent"`
 	ScheduleEntry string     `json:"schedule_entry"`
 	CreatedAt     time.Time  `json:"created_at"`
+	// ParentSpecSHA256 binds the suspended spec before a fresh child handoff.
+	ParentSpecSHA256 string `json:"parent_spec_sha256,omitempty"`
 }
 
 // Validate checks the child-specific facts in a complete durable parent proof.
@@ -116,11 +118,17 @@ func (b ChildBinding) Validate() error {
 		return &Refusal{reason: "scheduled parent namespace differs from the child"}
 	case b.CreatedAt.IsZero():
 		return &Refusal{reason: "scheduled creation time is missing"}
+	case b.ParentSpecSHA256 != "" && !digest(b.ParentSpecSHA256):
+		return &Refusal{reason: "scheduled parent spec digest is invalid"}
 	case b.Run.Trigger != "schedule":
 		return &Refusal{reason: "scheduled child requires the schedule run trigger"}
 	case b.Run.RunID != b.Run.Workflow.Name:
 		return &Refusal{reason: "scheduled child run ID must equal its native name"}
 	}
+	return b.validateNames()
+}
+
+func (b ChildBinding) validateNames() error {
 	id, err := CronRepositoryID(b.Parent.Name, b.ScheduleEntry)
 	if err != nil {
 		return err
@@ -142,7 +150,7 @@ func (b ChildBinding) Verify(observed ChildBinding) error {
 	if err := observed.Validate(); err != nil {
 		return err
 	}
-	if b.Run != observed.Run || b.Parent != observed.Parent || b.ScheduleEntry != observed.ScheduleEntry || !b.CreatedAt.Equal(observed.CreatedAt) {
+	if b.Run != observed.Run || b.Parent != observed.Parent || b.ScheduleEntry != observed.ScheduleEntry || b.ParentSpecSHA256 != observed.ParentSpecSHA256 || !b.CreatedAt.Equal(observed.CreatedAt) {
 		return &Refusal{reason: "scheduled child differs from its durable parent proof"}
 	}
 	return nil

@@ -61,6 +61,10 @@ func (e *Executor) recordChild(ctx context.Context, w *wf.Workflow) error {
 	if err != nil {
 		return childError(publicerr.Forbidden, childNotRecorded, err)
 	}
+	p, proof.ParentSpecSHA256, err = e.decideChild(ctx, p, proof.Run.RepositoryID)
+	if err != nil {
+		return err
+	}
 	proof.Run.Identity, proof.Run.SpecSHA256 = p.View().Digest, p.View().SpecDigest
 	return e.acceptChild(ctx, p, proof)
 }
@@ -102,6 +106,11 @@ func (e *Executor) startChild(ctx context.Context, r stateport.Run, child *child
 			detail = public.Detail
 		}
 		child.refused = &Observation{Status: stepmodel.RunFailed, Phase: stepmodel.NativeError, Reason: reasonKeep, Detail: detail, Failure: &stepmodel.FailureRecord{Class: stepmodel.FailureUnknown, Retry: stepmodel.RetryHint{Action: stepmodel.RetryNone}}}
+	}
+	if kept == nil && child.proof.ParentSpecSHA256 != "" {
+		if err := e.armChild(ctx, r, child); err != nil {
+			return err
+		}
 	}
 	return e.restoreSnapshot(ctx, r, child)
 }

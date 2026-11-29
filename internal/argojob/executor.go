@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"golang.org/x/time/rate"
@@ -72,6 +73,7 @@ type Config struct {
 	SecretStore        runtimeconfig.SecretDelivery
 	Children           Children
 	ChildRuns          ChildRuns
+	PrepareChild       func(context.Context, admissioncontract.PreparedView, int64) (*admissioncontract.PreparedAdmission, error)
 	Keeper             Keeper
 	ResumeExport       func(context.Context, sourcecontract.Binding) (io.ReadCloser, error)
 	ObservationTimeout time.Duration

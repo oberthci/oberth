@@ -15,6 +15,7 @@ func TestChildValidateRefusesEachChildRule(t *testing.T) {
 		{"parent_uid", "UID is missing", func(b *ChildBinding) { b.Parent.UID = "" }},
 		{"namespace", "namespace differs", func(b *ChildBinding) { b.Parent.Namespace = "elsewhere" }},
 		{"time", "creation time is missing", func(b *ChildBinding) { b.CreatedAt = time.Time{} }},
+		{"parent_spec", "spec digest is invalid", func(b *ChildBinding) { b.ParentSpecSHA256 = "invalid" }},
 		{"trigger", "schedule run trigger", func(b *ChildBinding) { b.Run.Trigger = "branch" }},
 		{"run_id", "run ID must equal", func(b *ChildBinding) { b.Run.RunID = "different" }},
 		{"parent_name", "parent name does not match", func(b *ChildBinding) { b.Parent.Name = "invalid" }},

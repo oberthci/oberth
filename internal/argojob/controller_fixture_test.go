@@ -12,6 +12,7 @@ import (
 var holdControllerFixture = controllertest.New(map[string]string{
 	"oberth_hold_test.go":          "testdata/hold_invocations_controller_test.go",
 	"oberth_secret_helper_test.go": "testdata/secret_helper_controller_test.go",
+	"oberth_condition_test.go":     "testdata/condition_controller_test.go",
 })
 
 func TestMain(m *testing.M) {

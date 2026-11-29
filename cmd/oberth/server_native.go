@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argowatch"
 	"github.com/oberthci/oberth/internal/model"
@@ -28,7 +29,10 @@ func (o *serverOwners) nativePart(ctx context.Context) (Part, error) {
 	o.podAt = hub.PodAt
 	metrics := &argojob.Metrics{}
 	o.c.health.nativeIncomplete = metrics.IncompleteEvidence.Load
-	o.native = argojob.New(argojob.Config{InstanceID: o.c.config.Namespace, SecretStore: o.c.stepDelivery(), Infrastructure: o.c.logs, Children: scheduleChildren{o.c}, ChildRuns: o.c.store, Keeper: o.cache, ResumeExport: o.resumeExport, Metrics: metrics, Workflows: argojob.WorkflowClient{NativeWorkflows: workflows}, Accounts: o.cluster.Kube.CoreV1().ServiceAccounts(ns), Pods: nativePods{PodInterface: pods, owner: o}, Collection: o.collectionClients(ns), Runs: o.c.store, Progress: o.c.store, Reporter: nativeReporter{o}, Logs: o.c.logs, Cache: hub, Now: o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil))})
+	prepareChild := func(ctx context.Context, v admissioncontract.PreparedView, id int64) (*admissioncontract.PreparedAdmission, error) {
+		return o.wiring.PrepareScheduledChild(ctx, v, id)
+	}
+	o.native = argojob.New(argojob.Config{InstanceID: o.c.config.Namespace, SecretStore: o.c.stepDelivery(), Infrastructure: o.c.logs, Children: scheduleChildren{o.c}, ChildRuns: o.c.store, PrepareChild: prepareChild, Keeper: o.cache, ResumeExport: o.resumeExport, Metrics: metrics, Workflows: argojob.WorkflowClient{NativeWorkflows: workflows}, Accounts: o.cluster.Kube.CoreV1().ServiceAccounts(ns), Pods: nativePods{PodInterface: pods, owner: o}, Collection: o.collectionClients(ns), Runs: o.c.store, Progress: o.c.store, Reporter: nativeReporter{o}, Logs: o.c.logs, Cache: hub, Now: o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil))})
 	return Part{Name: "native execution", Run: o.native.Run}, nil
 }
 
