@@ -24,7 +24,7 @@ func TestStoreForwardNormalCloseIsQuiet(t *testing.T) {
 		return
 	}
 	t.Parallel()
-	for _, mode := range []string{"reset", "unexpected"} {
+	for _, mode := range []string{"reset", "owner", "unexpected"} {
 		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestStoreForwardNormalCloseIsQuiet$", "-test.timeout=30s")
 		cmd.Env = append(os.Environ(), "OBERTH_TEST_FORWARD_CLOSE="+mode)
 		var output, diagnostic bytes.Buffer
@@ -32,8 +32,8 @@ func TestStoreForwardNormalCloseIsQuiet(t *testing.T) {
 		if err := cmd.Run(); err != nil {
 			t.Fatal("native forwarding lifecycle failed", mode, err, output.String(), diagnostic.String())
 		}
-		if mode == "reset" && diagnostic.Len() != 0 {
-			t.Fatal("successful forwarding close printed stderr", diagnostic.String())
+		if mode != "unexpected" && diagnostic.Len() != 0 {
+			t.Fatal("successful forwarding close printed stderr", mode, diagnostic.String())
 		}
 		if mode == "unexpected" && !strings.Contains(diagnostic.String(), "error copying from local connection to remote stream: EOF") {
 			t.Fatal("unexpected live-stream EOF was hidden", diagnostic.String())
@@ -78,7 +78,7 @@ type lifetimeStream struct {
 
 func (s *lifetimeStream) Read([]byte) (int, error) {
 	<-s.started
-	if s.mode == "unexpected" {
+	if s.mode != "reset" {
 		<-s.copied
 	}
 	return 0, io.EOF
@@ -86,7 +86,7 @@ func (s *lifetimeStream) Read([]byte) (int, error) {
 
 func (s *lifetimeStream) Write([]byte) (int, error) {
 	close(s.started)
-	if s.mode == "reset" {
+	if s.mode != "unexpected" {
 		<-s.reset
 	}
 	return 0, io.EOF
@@ -102,12 +102,14 @@ func exerciseForwardClose(t *testing.T, mode string) {
 	t.Helper()
 	data := &lifetimeStream{mode: mode, started: make(chan struct{}), reset: make(chan struct{}), copied: make(chan struct{})}
 	conn := lifetimeConnection{data: data, done: make(chan bool)}
-	stop, ready, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-	forward, err := portforward.NewOnAddresses(forwardingDialer{lifetimeDialer{conn}}, []string{"127.0.0.1"}, []string{"0:8200"}, stop, ready, io.Discard, io.Discard)
+	stop, ready, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	result := make(chan error, 1)
+	dialer := &forwardingDialer{Dialer: lifetimeDialer{conn}}
+	forward, err := portforward.NewOnAddresses(dialer, []string{"127.0.0.1"}, []string{"0:8200"}, stop, ready, io.Discard, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { done <- forward.ForwardPorts() }()
+	go func() { defer close(done); result <- forward.ForwardPorts() }()
 	<-ready
 	ports, err := forward.GetPorts()
 	if err != nil || len(ports) != 1 {
@@ -121,9 +123,18 @@ func exerciseForwardClose(t *testing.T, mode string) {
 	if _, err := local.Write([]byte("final TLS close bytes")); err != nil {
 		t.Fatal(err)
 	}
-	<-data.copied // The copy goroutine has finished reporting any error.
-	close(stop)
-	if err := <-done; err != nil {
+	if mode == "owner" {
+		<-data.started
+		dialer.stop(func() {
+			_ = data.Reset() // Transport cancellation releases the write first.
+			<-data.copied
+			close(stop)
+		}, done)
+	} else {
+		<-data.copied // The copy goroutine has finished reporting any error.
+		close(stop)
+	}
+	if err := <-result; err != nil {
 		t.Fatal(err)
 	}
 }

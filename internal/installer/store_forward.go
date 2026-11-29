@@ -54,7 +54,7 @@ func (e *Engine) forwardStore(ctx context.Context, cfg secretstore.Config, ca []
 	endpoint := e.Cluster.Client.CoreV1().RESTClient().Post().Namespace(cfg.ServerNamespace).Resource("pods").Name(pod).SubResource("portforward").URL()
 	lifetime, cancel := context.WithCancel(ctx)
 	client := &http.Client{Transport: contextTransport{ctx: lifetime, next: transport}}
-	dialer := forwardingDialer{spdy.NewDialer(upgrader, client, http.MethodPost, endpoint)}
+	dialer := &forwardingDialer{Dialer: spdy.NewDialer(upgrader, client, http.MethodPost, endpoint)}
 	ready, done := make(chan struct{}), make(chan struct{})
 	forward, err := portforward.NewOnAddresses(dialer, []string{"127.0.0.1"}, []string{"0:8200"}, lifetime.Done(), ready, io.Discard, io.Discard)
 	if err != nil {
@@ -63,7 +63,7 @@ func (e *Engine) forwardStore(ctx context.Context, cfg secretstore.Config, ca []
 	}
 	var forwardErr error
 	go func() { defer close(done); forwardErr = forward.ForwardPorts() }()
-	closeForward := func() { cancel(); <-done }
+	closeForward := func() { dialer.stop(cancel, done) }
 	select {
 	case <-ready:
 	case <-done:
