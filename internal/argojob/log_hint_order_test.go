@@ -6,6 +6,7 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 )
 
@@ -100,5 +101,37 @@ func TestRetainedFailureKeepsOlderAttemptHintsCurrent(t *testing.T) {
 	}
 	if last[old.ID] != "main" || last[latest.ID] != "main" {
 		t.Fatal("retaining the latest failure froze an older attempt hint", step.Logs)
+	}
+}
+
+func TestReviewTerminalNodeBeforeMainExit(t *testing.T) {
+	t.Parallel()
+	w := nativeWorkflow()
+	n := nativeNode("one", ".build", wf.NodePending, 1)
+	p := nativePod(w, n, 123)
+	p.Status.Phase = core.PodPending
+	p.Status.ContainerStatuses[0].State = core.ContainerState{Waiting: &core.ContainerStateWaiting{Reason: "PodInitializing"}}
+	p.Status.InitContainerStatuses = []core.ContainerStatus{{Name: "init", State: core.ContainerState{Waiting: &core.ContainerStateWaiting{Reason: "ContainerCreating"}}}}
+	in := argojob.Projection{Workflow: w, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}, Pods: []*core.Pod{p}}
+	w.Status.Nodes[n.ID] = n
+	previous := project(t, in)
+	in.Previous, in.PreviousNodes = previous.Steps, previous.Nodes
+	n.Phase = wf.NodeFailed
+	w.Status.Nodes[n.ID] = n
+	previous = project(t, in)
+	if previous.Complete || previous.Steps[0].DisplayReason != "failed before starting" || previous.Steps[0].HasAuthoredExit() {
+		t.Fatal("expected provisional terminal startup snapshot", previous)
+	}
+	in.Previous, in.PreviousNodes = previous.Steps, previous.Nodes
+	p.Status.Phase = core.PodFailed
+	p.Status.InitContainerStatuses = []core.ContainerStatus{{Name: "init", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 0}}}}
+	p.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 123}}
+	current := project(t, in)
+	step := current.Steps[0]
+	if !current.Complete || step.DisplayReason != "exited with code 123" || !step.HasAuthoredExit() || len(step.Logs) == 0 || step.Logs[len(step.Logs)-1].Container != "main" {
+		t.Fatalf("generic startup did not yield to confirmed main exit: previous=%+v current=%+v", in.Previous[0], step)
+	}
+	if current.Failure == nil || current.Failure.Class != stepmodel.FailureAuthor || current.Failure.Retry.Action != stepmodel.RetryNone {
+		t.Fatal("provisional infrastructure retry survived command exit", current.Failure)
 	}
 }

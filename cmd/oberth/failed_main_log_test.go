@@ -25,8 +25,17 @@ import (
 const failedMainOutput = "clang-format: invalid formatting\nnative detail restricted is ordinary step output\n"
 
 func TestFailedMainLogsAfterSuccessfulInitAcrossViews(t *testing.T) {
+	checkFailedMainLogsAcrossViews(t, false)
+}
+
+func TestReviewTerminalNodeBeforeMainExitAcrossViews(t *testing.T) {
+	checkFailedMainLogsAcrossViews(t, true)
+}
+
+func checkFailedMainLogsAcrossViews(t *testing.T, terminalFirst bool) {
+	t.Helper()
 	reader, run := realServerLogReaderFor(t, starterWorkflow(), "19131913191319131913191319131913")
-	projectFailedMain(t, reader, run)
+	projectFailedMainOrder(t, reader, run, terminalFirst)
 	captureFailedMain(t, reader, run)
 	svc := failedMainLogService(t, reader)
 	app, out, diagnostic := fixture(t, svc.Bindings())
@@ -71,18 +80,26 @@ func checkFailedMainLogAuthority(t *testing.T, svc *service.Service, run statepo
 		if err != nil || logs.Content != failedMainOutput || len(logs.Containers) != 0 {
 			t.Fatal("own step output restricted", logs, err)
 		}
-		get, err := svc.PrepareRunGet(t.Context(), caller, apicontract.RunGetArgs{ID: run.ID})
-		if err != nil {
-			t.Fatal(err)
-		}
-		record, err := get(t.Context())
-		if err != nil || len(record.Steps) != 1 || record.Steps[0].Detail != "native detail restricted" {
-			t.Fatal("opaque native text restriction lost", record, err)
-		}
+		checkFailedMainRunGet(t, svc, caller, run.ID)
 		caller.Actor.Scope = []string{"foreign"}
 		if _, err := svc.PrepareRunLogs(t.Context(), caller, apicontract.RunLogsArgs{ID: run.ID}); err == nil {
 			t.Fatal("foreign reader reached retained logs")
 		}
+	}
+}
+
+func checkFailedMainRunGet(t *testing.T, svc *service.Service, caller apicontract.Caller, id string) {
+	t.Helper()
+	get, err := svc.PrepareRunGet(t.Context(), caller, apicontract.RunGetArgs{ID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err := get(t.Context())
+	if err != nil || len(record.Steps) != 1 || record.Steps[0].Detail != "native detail restricted" {
+		t.Fatal("opaque native text restriction lost", record, err)
+	}
+	if record.Steps[0].DisplayReason != "exited with code 123" || !record.Steps[0].HasAuthoredExit() {
+		t.Fatal("run get lost observed command exit", record.Steps[0])
 	}
 }
 
@@ -103,6 +120,11 @@ func failedMainLogService(t *testing.T, reader serverLogs) *service.Service {
 
 func projectFailedMain(t *testing.T, reader serverLogs, run stateport.Run) {
 	t.Helper()
+	projectFailedMainOrder(t, reader, run, false)
+}
+
+func projectFailedMainOrder(t *testing.T, reader serverLogs, run stateport.Run, terminalFirst bool) {
+	t.Helper()
 	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "native", Namespace: "runs", UID: "workflow-uid"}}
 	w.Spec.Templates = []wf.Template{{Name: "build", Container: &core.Container{}}}
 	n := wf.NodeStatus{ID: "node", Name: "native", TemplateName: "build", Type: wf.NodeTypePod, Phase: wf.NodePending}
@@ -111,9 +133,17 @@ func projectFailedMain(t *testing.T, reader serverLogs, run stateport.Run) {
 		Annotations:     map[string]string{"workflows.argoproj.io/node-id": n.ID, "workflows.argoproj.io/node-name": n.Name},
 		OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}}
 	in := argojob.Projection{Plan: run.Admission.Plan, Workflow: w, Pods: []*core.Pod{p}}
-	for _, phase := range []wf.NodePhase{wf.NodePending, wf.NodeRunning, wf.NodeFailed} {
+	phases := []wf.NodePhase{wf.NodePending, wf.NodeRunning, wf.NodeFailed}
+	if terminalFirst {
+		phases[1] = wf.NodeFailed
+	}
+	for i, phase := range phases {
 		n.Phase = phase
 		setFailedMainPod(p, phase)
+		if terminalFirst && i == 1 {
+			setFailedMainPod(p, wf.NodePending)
+			p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Waiting: &core.ContainerStateWaiting{Reason: "PodInitializing"}}}}
+		}
 		w.Status.Nodes = wf.Nodes{n.ID: n}
 		observation, err := argojob.Project(t.Context(), in)
 		if err != nil {

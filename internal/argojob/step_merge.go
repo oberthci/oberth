@@ -112,6 +112,11 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 	if !terminalStep(old.Status) {
 		return false
 	}
+	// A terminal node can arrive while its Pod still shows startup. An observed
+	// command exit supersedes that provisional diagnosis for the same attempt.
+	if current.HasAuthoredExit() && startupDiagnosis(old) {
+		return false
+	}
 	return mergeStatus(old.Status, current.Status) != current.Status ||
 		staleStartupAfterExit(old, current) ||
 		current.DisplayReason == reasonFailed || current.DisplayReason == reasonUnknown || current.DisplayReason == reasonStopped ||
@@ -119,8 +124,11 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 }
 
 func staleStartupAfterExit(old, current stepmodel.RunStep) bool {
-	return old.HasAuthoredExit() &&
-		(stepmodel.NativeWait(current.DisplayReason) || current.DisplayReason == reasonBeforeStart)
+	return old.HasAuthoredExit() && startupDiagnosis(current)
+}
+
+func startupDiagnosis(step stepmodel.RunStep) bool {
+	return stepmodel.NativeWait(step.DisplayReason) || step.DisplayReason == reasonBeforeStart
 }
 
 func deliveryDiagnosisReplaced(old, current stepmodel.RunStep) bool {
