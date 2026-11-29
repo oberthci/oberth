@@ -127,7 +127,7 @@ off-machine unrenamed; save SHA256 separately. Use local hard links; never overw
 Restore with the same or a newer release. v0.30.17 cannot read archives with forge host pins;
 v0.30.18 cannot verify v0.30.19 signed manifests. Keep a verified v0.30.19+ CLI or saved SHA256.
 Keep age, administrator and unseal files apart: the archive has neither age identity nor unseal
-material. Database-only archives omit store values; keep originals. Restore never recovers logs.
+material. Database-only backups cannot restore store values; keep originals to put again.
 `oberth access list --repo <repo> --kind store_path --json` lists paths/steps, never values.
 `--output json` warnings exit 0: optional `warning` has `code`, `reason`, `remedy`, optional `id`,
 `context`, `detail`; also on standard error; clean and dry-run results omit `warning`.
