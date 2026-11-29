@@ -14,19 +14,24 @@ func deliveredGrants(grants []admissioncontract.GrantEvidence) []admissioncontra
 	})
 }
 
-// identityGrant prefers an independently approved deliverable grant for an audience.
+// A delivered condition takes its own principal even when an ordinary wildcard
+// also matches. Otherwise an independently approved grant may still deliver.
 func (g *graph) identityGrant(n *node, audience string) admissioncontract.GrantEvidence {
-	var withheld admissioncontract.GrantEvidence
+	var selected admissioncontract.GrantEvidence
 	for _, grant := range g.request.Grants {
 		if !g.grantApplies(n, grant) || !evidenceMatches(grant, "identity", audience, audience) {
 			continue
 		}
 		if grant.State == admissioncontract.StateVerified {
-			return grant
+			if grant.DefaultBranchOnly {
+				return grant
+			}
+			selected = grant
+		} else if selected.State != admissioncontract.StateVerified {
+			selected = grant
 		}
-		withheld = grant
 	}
-	return withheld
+	return selected
 }
 
 func (g *graph) credentialReason(n *node) string {

@@ -7,19 +7,11 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/identityname"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
-	core "k8s.io/api/core/v1"
 )
 
 func TestConditionedProjectionUsesSeparatePrincipal(t *testing.T) {
 	for _, delivered := range []bool{false, true} {
-		w := secretWorkflow()
-		for _, i := range []int{1, 2} {
-			leaf := &w.Spec.Templates[i]
-			leaf.Metadata.Annotations = nil
-			leaf.Container.Command = []string{"true"}
-			leaf.Volumes = []core.Volume{{Name: "identity", VolumeSource: core.VolumeSource{Projected: &core.ProjectedVolumeSource{Sources: []core.VolumeProjection{{ServiceAccountToken: &core.ServiceAccountTokenProjection{Audience: "publisher", Path: "identity", ExpirationSeconds: new(int64(600))}}}}}}}
-			leaf.Container.VolumeMounts = []core.VolumeMount{{Name: "identity", MountPath: "/identity", ReadOnly: true}}
-		}
+		w := overlappingIdentityWorkflow()
 		conditioned := selectedGrant()
 		conditioned.Kind, conditioned.Path, conditioned.Audience, conditioned.DefaultBranchOnly = "identity", "identity", "publisher", true
 		ordinary := conditioned

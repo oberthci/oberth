@@ -75,6 +75,9 @@ func (g *graph) credentialStep(n *node) string {
 	if grants := deliveredGrants(g.secretGrants[n.key]); len(grants) > 0 {
 		return grants[0].Step
 	}
+	if step, ok := g.conditionedIdentityStep(n); ok {
+		return step
+	}
 	for _, grant := range g.request.Grants {
 		if grant.State == admissioncontract.StateVerified && grant.Kind == "identity" && grant.Step != "*" &&
 			g.grantApplies(n, grant) && evidenceMatches(grant, grant.Kind, grant.Path, grant.Audience) {
@@ -82,6 +85,16 @@ func (g *graph) credentialStep(n *node) string {
 		}
 	}
 	return "*"
+}
+
+func (g *graph) conditionedIdentityStep(n *node) (string, bool) {
+	for _, volume := range n.template.Volumes {
+		grant := g.identityGrant(n, projectionAudience(volume))
+		if grant.State == admissioncontract.StateVerified && grant.DefaultBranchOnly {
+			return grant.Step, true
+		}
+	}
+	return "", false
 }
 
 // A step is a secret step exactly when its own template declares paths; each
