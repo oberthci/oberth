@@ -19,13 +19,15 @@ func SetHeadWait(c *Cache, d time.Duration) func() {
 
 // CacheTrustWindow and the forge refusal reasons, for tests.
 const (
-	CacheTrustWindow   = cacheTrustWindow
-	ReasonForgeWait    = reasonForgeWait
-	ReasonForgeSilent  = reasonForgeSilent
-	RemedyForgeSilent  = remedyForgeSilent
-	ReasonForgeRefused = reasonForgeRefused
-	ReasonForgeFailed  = reasonForgeFailed
-	RemedyForgeFailed  = remedyForgeFailed
+	CacheTrustWindow      = cacheTrustWindow
+	ReasonForgeWait       = reasonForgeWait
+	ReasonForgeSilent     = reasonForgeSilent
+	RemedyForgeSilent     = remedyForgeSilent
+	ReasonEvidenceChanged = reasonEvidenceChanged
+	RemedyEvidenceChanged = remedyEvidenceChanged
+	ReasonForgeRefused    = reasonForgeRefused
+	ReasonForgeFailed     = reasonForgeFailed
+	RemedyForgeFailed     = remedyForgeFailed
 )
 
 // WaitBackground waits for running first clones and refresh fetches,

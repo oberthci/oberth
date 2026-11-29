@@ -166,7 +166,13 @@ func (c *Cache) proofAncestor(ctx context.Context, r Remote, at string, result o
 		c.evidenceReady("ancestry")
 	}
 	if !c.validEvidence(ctx, r, result) {
-		return false, forgeRefusal(reasonForgeSilent, remedyForgeSilent, r.repository, superseded())
+		if ctx.Err() != nil {
+			return false, context.Cause(ctx)
+		}
+		if c.ctx.Err() != nil {
+			return false, unavailable("cache", context.Cause(c.ctx)) //nolint:contextcheck // Cache shutdown has its own lifetime and cause.
+		}
+		return false, forgeRefusal(reasonEvidenceChanged, remedyEvidenceChanged, r.repository, superseded())
 	}
 	return reachable, nil
 }

@@ -3,9 +3,11 @@
 package gitcache_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/gitcache"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
@@ -42,8 +44,14 @@ func checkDefaultProofFence(t *testing.T, entry, change string) {
 		if got.err != nil || !got.reachable {
 			t.Fatal("compatible observation defeated the live proof", got)
 		}
-	} else if got.err == nil || got.reachable {
-		t.Fatal("proof authorized across a registration receipt", got)
+	} else {
+		if got.err == nil || got.reachable {
+			t.Fatal("proof authorized across a registration receipt", got)
+		}
+		var refusal *publicerr.Error
+		if !errors.As(got.err, &refusal) || refusal.Reason() != gitcache.ReasonEvidenceChanged {
+			t.Fatal("proof supersession has wrong public reason", got.err)
+		}
 	}
 }
 

@@ -30,7 +30,7 @@ func (c *Cache) receivedProof(ctx context.Context, r Remote, post sourcecontract
 		c.evidenceReady("ancestry")
 	}
 	if err == nil && !c.validEvidence(ctx, r, result) {
-		return false, superseded()
+		return false, forgeRefusal(reasonEvidenceChanged, remedyEvidenceChanged, r.repository, superseded())
 	}
 	return reachable, err
 }

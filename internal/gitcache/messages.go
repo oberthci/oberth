@@ -36,6 +36,8 @@ const (
 	remedyReleaseHead      = "Try again once the forge answers."
 	reasonForgeSilent      = "forge did not answer in time"
 	remedyForgeSilent      = "Retry in a minute; the cached head cannot decide this without the forge."
+	reasonEvidenceChanged  = "source evidence changed"
+	remedyEvidenceChanged  = "Try the same push again."
 	reasonForgeRefused     = "forge refused the head read"
 	reasonForgeFailed      = "forge head read failed"
 	remedyForgeFailed      = "Retry; if it repeats, the server log names the Git command that failed."

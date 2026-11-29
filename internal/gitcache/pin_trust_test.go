@@ -124,6 +124,7 @@ func TestForgeRefusalMessagesFitTheirBounds(t *testing.T) {
 		{gitcache.ReasonForgeSilent, gitcache.RemedyForgeSilent},
 		{gitcache.ReasonForgeRefused, gitport.ForgeOperatorRemedy},
 		{gitcache.ReasonForgeFailed, gitcache.RemedyForgeFailed},
+		{gitcache.ReasonEvidenceChanged, gitcache.RemedyEvidenceChanged},
 	} {
 		if publicerr.CheckMessage(m[0], 40) != nil || publicerr.CheckMessage(m[1], 120) != nil {
 			t.Fatal("message over its bound", m)
