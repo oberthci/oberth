@@ -24,6 +24,12 @@ checked against `go env GOVERSION`; it does not select a developer's Go toolchai
 `build-bytes` fails if the Go version fixed by the workflows' build-image digest
 differs from this pin; that check keeps the two aligned.
 
+The build's `store-check` init container copies the store executable from the
+same digest-pinned image as `storeNative.server.image` in the chart values.
+`TestBuildRunsPinnedStoreCheck` requires those pins to match. Image preparation
+uses the ordinary native image pull and cache; unavailable pinned bytes fail the
+step without a download fallback. The test has no publisher credentials.
+
 `oberth/policy/names` is the private names policy's public secret path in
 `.oberth/build.yaml`. Store and grant it to `lint-and-guards-pass` before the
 first push; only its guard command receives the delivered file's path.

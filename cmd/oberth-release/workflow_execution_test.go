@@ -97,7 +97,7 @@ func TestWorkflowGoStepsExecuteTheirWrittenScripts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, task := range wf.GetTemplateByName("build").DAG.Tasks {
-		if task.When != "" || task.Name == "prepare-base" || task.Name == "lint-and-guards-pass" {
+		if task.Template != "go" || task.When != "" {
 			continue
 		}
 		t.Run(task.Name, func(t *testing.T) {

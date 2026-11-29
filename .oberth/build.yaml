@@ -42,6 +42,7 @@ spec:
           # Tests take the shipped Git from the prepared base: if the base pull fails, the push
           # gets no test result. Resource requests govern concurrent Go steps.
           - {name: go-tests-pass-with-race, template: go, depends: prepare-base, arguments: {parameters: [{name: target, value: test}]}}
+          - {name: store-check, template: store-check, depends: prepare-base}
           - {name: prepare-base, template: prepare-base}
           - {name: release-bytes-build, template: go, depends: prepare-base, arguments: {parameters: [{name: target, value: build-bytes}]}}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build}
@@ -71,6 +72,31 @@ spec:
             fi
         env:
           - {name: TARGET, value: '{{inputs.parameters.target}}'}
+    - name: store-check
+      activeDeadlineSeconds: 1200
+      inputs:
+        artifacts: *source-artifacts
+      initContainers:
+        - name: store-binary
+          image: docker.io/openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f
+          command: [sh, -ec]
+          args: ['mkdir -p /work/shared/store-tools; cp /usr/bin/bao /work/shared/store-tools/bao']
+          volumeMounts:
+            - {name: work, mountPath: /work/shared}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: '1', memory: 128Mi}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+      container:
+        resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
+        command: [bash, -ec]
+        args:
+          - |
+            mkdir -p "$GOTMPDIR"
+            bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$RELEASE_SHARED/store-git"
+            export OBERTH_TEST_GIT="$RELEASE_SHARED/store-git/git"
+            export PATH="$RELEASE_SHARED/store-tools:$PATH"
+            make store-check
     - name: lint-and-guards-pass
       metadata:
         annotations: {oberth.ci/secret-paths: 'oberth/policy/names,oberth/policy/identity'}

@@ -34,8 +34,8 @@ those definitions; they do not define rival DTOs.
   separate `.oberth/walk-vm.yaml`, selected only by explicit push option. There is no new route or
   special run class. The walk VMI stays in its separate namespace; its host installation uses the ordinary reviewed `--egress-allow` list for cluster Pod CIDR/TCP 22 access. `.oberth/issues.yaml` retains the
   opt-in `{close_from_trailers: true}` policy; C2 owns its interpretation.
-- **Visible work.** Build has three leaves: `make test`, `make static` and
-  `make release-bytes`; promotions run the same leaves. Release has build, sign,
+- **Visible work.** Build runs `make test`, `make store-check`, `make static` and
+  `make build-bytes`; promotions run the same leaves. Release has build, sign,
   publish, verify and finalize leaves. Preserve dependency gates and distinct logs/status. The C4 admission plan
   supplies their identity and count; harnesses and UI must not infer steps from shell
   commands or count structural nodes as work. **Delta:** consolidate repeated source,
@@ -226,3 +226,16 @@ failure with a bounded remedy; provider responses and credential material stay p
 Missing provider/account configuration lets the helper start and refuse at the config stage.
 The push leaf passes its one registry host to login and both image pushes; the helper
 contains no registry host constant. The signed chart repositories must match the pushes.
+
+## Real-store CI check
+
+The build's separate `store-check` leaf runs the real-store condition test once
+with the race detector and a ten-minute test timeout, within a twenty-minute
+native step deadline and the existing Go resource budget. Its init container
+copies the binary from the installation's reviewed digest-pinned store image;
+no release lookup, tool installation or unpinned download is permitted.
+An unavailable binary, a failing test or a skipped test fails the leaf.
+
+`TestBuildRunsPinnedStoreCheck` checks the unconditional build leaf, its shared
+store image pin and deadlines, and executes the authored scripts with pass,
+failure, skip and missing-binary fixtures.
