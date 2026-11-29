@@ -86,16 +86,13 @@ func (s *Store) OverdueObservations(ctx context.Context, owner string, now time.
 // A continuation may recover an expired predecessor only after owner checks.
 func (s *Store) PredecessorObservation(ctx context.Context, owner, id string) (stateport.ObservationRecord, error) {
 	var v stateport.ObservationRecord
-	var raw, actualOwner string
-	err := s.readers.QueryRowContext(ctx, `SELECT owner,value FROM observations WHERE id=?`, id).Scan(&actualOwner, &raw)
+	var raw string
+	err := s.readers.QueryRowContext(ctx, `SELECT value FROM observations WHERE owner=? AND id=?`, owner, id).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, publicerr.New(publicerr.NotFound, "Observation is unavailable or expired.", "Read the target's current state and attach a new observation.", nil)
 	}
 	if err != nil {
 		return v, databaseError(err)
-	}
-	if owner != actualOwner {
-		return v, publicerr.New(publicerr.Forbidden, "Observation is unavailable or expired.", "Read the target's current state and attach a new observation.", nil)
 	}
 	return v, databaseError(json.Unmarshal([]byte(raw), &v))
 }
