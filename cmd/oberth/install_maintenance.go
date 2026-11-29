@@ -11,6 +11,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/installer"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
 )
@@ -18,15 +19,34 @@ import (
 type installationSnapshot struct {
 	remote    *client.Client
 	inspector stateport.Backup
+	previous  *client.Client
 }
 
 func (s installationSnapshot) Snapshot(ctx context.Context, options stateport.Options, out io.Writer) (stateport.BackupReport, error) {
 	stream, err := s.remote.DatabaseBackup(ctx)
+	if s.previous != nil && err != nil && publicerr.Classify(err).Code() == publicerr.Forbidden {
+		stream, err = s.previous.DatabaseBackup(ctx)
+	}
 	if err != nil {
 		return stateport.BackupReport{}, err
 	}
 	defer stream.Close()
 	return s.inspector.Inspect(ctx, options, io.TeeReader(stream, out))
+}
+
+func (s installationSnapshot) liveState(ctx context.Context) (stateport.Options, error) {
+	options, err := liveInstallationState(ctx, s.remote)
+	if s.previous != nil && err != nil && publicerr.Classify(err).Code() == publicerr.Forbidden {
+		return liveInstallationState(ctx, s.previous)
+	}
+	return options, err
+}
+
+func (s *installationSnapshot) close() {
+	s.remote.Close()
+	if s.previous != nil {
+		s.previous.Close()
+	}
 }
 
 // profileClient reads the named profile files on every connection.
@@ -51,7 +71,7 @@ func (s installationSession) snapshotSource() (installationSnapshot, error) {
 		remote.Close()
 		return installationSnapshot{}, err
 	}
-	return installationSnapshot{remote, inspector}, nil
+	return installationSnapshot{remote: remote, inspector: inspector}, nil
 }
 
 func (s installationSession) maintenance(source installationSnapshot) installer.Maintenance {
@@ -84,10 +104,20 @@ func (s installationSession) changeInstallation(ctx context.Context, in io.Reade
 	if err != nil {
 		return err
 	}
-	defer source.remote.Close()
+	defer source.close()
+	if s.profile.BootstrapPending && s.profile.PreviousAdminKey != "" {
+		previous, err := s.engine.Credentials.PreviousAdministrator(s.app.config.Time())
+		if err != nil {
+			return err
+		}
+		source.previous, err = s.profileClient(previous)
+		if err != nil {
+			return err
+		}
+	}
 	maintenance := s.maintenance(source)
 	maintenance.LiveState = func(ctx context.Context) (stateport.Options, error) {
-		options, err := liveInstallationState(ctx, source.remote)
+		options, err := source.liveState(ctx)
 		if err != nil {
 			return options, installationProblem("Cannot read the live database schema.", "Run oberth rollback --yes for a recorded same-schema rollback; otherwise recover service, then retry.")
 		}
@@ -150,7 +180,7 @@ func (s installationSession) rollback(ctx context.Context, out io.Writer) error 
 	if err != nil {
 		return err
 	}
-	defer source.remote.Close()
+	defer source.close()
 	maintenance := s.maintenance(source)
 	finished := maintenance.RollbackFinished()
 	rolled := s.engine.WatchController(ctx)
