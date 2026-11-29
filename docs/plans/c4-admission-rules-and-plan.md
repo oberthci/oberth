@@ -30,7 +30,7 @@ those definitions; they do not define rival DTOs.
   every declared secret path needs an exact grant; wildcard grants cannot fill gaps. Otherwise
   wildcard grants apply. Refusal prints the exact `access allow` command for each
   missing path. The sealed result carries this selection; C5 consumes it without
-  selecting again. An approved conditional credential without fresh default-ref proof is withheld, not missing: the run stays admitted, native delivery omits its path and the step plan and audit retain its bounded reason. C2 and C3 share the CredentialWithheldReason constant. A withheld projected identity becomes an empty read-only mount, never a token. Missing approvals still refuse. Only store-path and identity grants accept this condition.
+  selecting again. An approved conditional credential without fresh default-ref proof is withheld, not missing: the run stays admitted, native delivery omits its path and the step plan and audit retain its bounded reason. C2 and C3 share the CredentialWithheldReason constant. A withheld projected identity becomes an empty read-only mount, never a token. Delivered conditioned credentials select a distinct default-only step principal. Reusable conditioned schedule parents withhold credentials and suspend children until C3 decides fresh child authority. Missing approvals still refuse. Only store-path and identity grants accept this condition; release-routed files refuse it.
 - **Identity.** `Identity` records the pipeline and optional resource accounts. The pipeline
   account is the executor account. Preparation replaces authored account names
   with the assigned pipeline or granted step account.

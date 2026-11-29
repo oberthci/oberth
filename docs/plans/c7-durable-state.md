@@ -53,7 +53,7 @@ used for submission and audit. Its logical key is the native invocation path wit
 Workflow prefix or retry suffix. The plan contains entries, exactness and a bounded credential reason; no commands,
 credentials or full native spec dumps. Store the digest in the audit binding, not the
 full plan. Identical replay is idempotent; changed plan/revision/binding refuses. Native
-scheduled-child admission commits the plan with its parent/child proof and run row.
+scheduled-child admission commits the plan with its parent/child proof and run row. A conditioned child proof also binds the original suspended parent spec digest for crash recovery.
 
 **Delta:** Store `step_count`, `steps_planned_exact`, `steps_pending`, `steps_queued`,
 `steps_running`, `steps_passed`, `steps_failed`, `steps_skipped`, `steps_unknown` as

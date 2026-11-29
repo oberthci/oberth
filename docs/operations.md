@@ -81,21 +81,21 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 
 ## Grants and secrets
 
-`oberth access list` shows repo/file/step/path and `default_branch_only`, never secret values.
-`--default-branch-only` on `oberth access allow` or `oberth secret put` requires fresh default-ref
-proof for step credentials. Other runs withhold them; run get, MCP and audit retain the reason.
-A `device` grant hands a step a device; see [secret writes](pipelines.md#secrets-and-identity).
-`oberth access revoke` revokes and deletes both tiers; `Grant revoked; secret still stored.` means
-repair the store and repeat. Read material cannot be retracted. `oberth access dismiss` handles
-pending requests; approved/revoked grants need revoke. Declarations grant nothing; write audit
-records requests, not stored success. Inspect and approve resource grants with the
-[resource recipe](pipelines.md#kubernetes-resources-and-virtual-machines). Allow pin pairs with the
-repeatable `oberth upgrade --source-pin <consumer>=<producer>`; upgrades keep pairs. Drop with
-`--no-source-pins`, list with `--detail`. Install configures the bundled store's rules and audience.
-Grants need no sync or chart upgrade. Full backups encrypt store data and installation Secrets;
-database-only archives exclude both. Keep originals: `recovery` can unseal but cannot restore data.
-`oberth access list --repo <repo> --kind store_path --json` lists approved paths and steps.
-See [backup and secret recovery](install.md#back-up) for offline review, schedules and restore.
+`oberth access list --repo <repo> --kind store_path --json` lists grants and `default_branch_only`.
+`--default-branch-only` on `access allow` or `secret put` needs fresh default-ref proof.
+Other runs withhold credentials; run get/MCP/audit say why. Store and projected identities use
+separate default-only principals. Pushes use the post-push head; each schedule child gets fresh
+proof before release from its suspended parent. Release workflows refuse the flag.
+Plain `secret put` refuses a condition change. Repeat the flag to rotate; change it by revoke,
+`access allow`, then put again. `oberth access revoke` takes no condition flag and deletes copies.
+`Grant revoked; secret still stored.` means repair and repeat. Copied data cannot be retracted.
+`access dismiss` handles pending requests. Declarations grant nothing; audit records requests.
+A `device` grant hands out a device; see [secret writes](pipelines.md#secrets-and-identity).
+Approve resource grants with the [recipe](pipelines.md#kubernetes-resources-and-virtual-machines).
+Allow pins: `oberth upgrade --source-pin <consumer>=<producer>` (repeatable); upgrades keep them.
+Drop with `--no-source-pins`, list with `--detail`. Install configures the bundled store.
+Full backups encrypt store data and installation Secrets; database-only excludes both. Keep
+originals: `recovery` unseals, but cannot restore. See [backup and recovery](install.md#back-up).
 
 For external stores, run these advanced checks in an operator Pod with store network access:
 

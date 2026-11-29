@@ -81,8 +81,8 @@ account selector; nothing is migrated or aliased.
 ### Accounts and holds
 
 Each leaf uses C4's sealed selection and identityname for its tier. An ordinary
-leaf without selected store grants uses the pipeline account; a granted leaf
-uses its selected step account. A resource leaf uses its capability account.
+leaf without selected store grants or conditioned identities uses the pipeline account; a granted leaf
+uses its selected step account. Conditioned CI credentials use a distinct default-only step account with a separate hash domain; ordinary sibling values are written to both CI account scopes, while conditioned values exist only in the default-only scope. A resource leaf uses its capability account.
 Native execution never selects grants again. CI never selects a release
 identity; missing CI accounts refuse without fallback.
 
