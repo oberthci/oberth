@@ -149,15 +149,16 @@ func (s *Service) waitPromotion(ctx context.Context, a actor.Actor, p model.Prom
 	wait, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	for {
-		if err := s.authorizePromotion(wait, a, p); err != nil {
+		current, err := s.authorizePromotion(wait, a, p)
+		if err != nil {
 			return apicontract.PromotionWaitResult{}, err
 		}
-		result, settled, err := s.sharedPromotion(wait, a, p)
+		result, settled, err := s.sharedPromotion(wait, current, p)
 		if err != nil {
 			return apicontract.PromotionWaitResult{}, err
 		}
 		if settled {
-			if err := s.authorizePromotion(wait, a, p); err != nil {
+			if _, err := s.authorizePromotion(wait, current, p); err != nil {
 				return apicontract.PromotionWaitResult{}, err
 			}
 			return result, nil
@@ -175,27 +176,28 @@ func (s *Service) promotionTimeout(ctx context.Context, a actor.Actor, p model.P
 	if !errors.Is(cause, context.DeadlineExceeded) {
 		return apicontract.PromotionWaitResult{}, cause
 	}
-	if err := s.authorizePromotion(ctx, a, p); err != nil {
-		return apicontract.PromotionWaitResult{}, err
-	}
-	result, _, err := s.sharedPromotion(ctx, a, p)
+	current, err := s.authorizePromotion(ctx, a, p)
 	if err != nil {
 		return apicontract.PromotionWaitResult{}, err
 	}
-	if err := s.authorizePromotion(ctx, a, p); err != nil {
+	result, _, err := s.sharedPromotion(ctx, current, p)
+	if err != nil {
+		return apicontract.PromotionWaitResult{}, err
+	}
+	if _, err := s.authorizePromotion(ctx, current, p); err != nil {
 		return apicontract.PromotionWaitResult{}, err
 	}
 	result.TimedOut = true
 	return result, nil
 }
 
-func (s *Service) authorizePromotion(ctx context.Context, a actor.Actor, p model.Promotion) error {
+func (s *Service) authorizePromotion(ctx context.Context, a actor.Actor, p model.Promotion) (actor.Actor, error) {
 	a, err := s.allow(ctx, a, "promote_status")
 	if err != nil {
-		return err
+		return a, err
 	}
 	_, err = s.resolveRepo(ctx, a, p.Repo)
-	return err
+	return a, err
 }
 
 // promotionOutcome follows a promotion that the server retests on a moved

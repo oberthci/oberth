@@ -68,22 +68,20 @@ func (v promotionSnapshot) clone() promotionSnapshot {
 }
 
 func (s *Service) sharedPromotion(ctx context.Context, a actor.Actor, p model.Promotion) (apicontract.PromotionWaitResult, bool, error) {
-	value, err := authorizedRead(ctx, s, readAuthority{a, "promote_status"}, func(ctx context.Context, current actor.Actor) (promotionSnapshot, error) {
-		key, err := readKey(current, p.ID)
-		if err != nil {
-			return promotionSnapshot{}, err
-		}
-		return sharedRead(ctx, s, &s.promotionReads, sharedQuery[promotionSnapshot]{
-			key: key, scope: stateport.ChangeScope{Repositories: []string{p.Repo}},
-			read: func(ctx context.Context) (promotionSnapshot, error) {
-				result, settled, err := s.promotionOutcome(ctx, p.ID)
-				return promotionSnapshot{result, settled}, err
-			},
-			recheck: func(ctx context.Context) error {
-				return s.recheckSnapshot(ctx, readAuthority{current, "promote_status"}, p.Repo)
-			},
-			clone: promotionSnapshot.clone, complete: func(promotionSnapshot) bool { return false },
-		})
+	key, err := readKey(a, p.ID)
+	if err != nil {
+		return apicontract.PromotionWaitResult{}, false, err
+	}
+	value, err := sharedRead(ctx, s, &s.promotionReads, sharedQuery[promotionSnapshot]{
+		key: key, scope: stateport.ChangeScope{Repositories: []string{p.Repo}},
+		read: func(ctx context.Context) (promotionSnapshot, error) {
+			result, settled, err := s.promotionOutcome(ctx, p.ID)
+			return promotionSnapshot{result, settled}, err
+		},
+		recheck: func(ctx context.Context) error {
+			return s.recheckSnapshot(ctx, readAuthority{a, "promote_status"}, p.Repo)
+		},
+		clone: promotionSnapshot.clone, complete: func(promotionSnapshot) bool { return false },
 	})
 	return value.result, value.settled, err
 }
