@@ -201,16 +201,10 @@ func inspectArchiveTo(ctx context.Context, options stateport.Options, in io.Read
 		return stateport.BackupReport{}, err
 	}
 	if target.recorded {
-		if m.Protocol != options.Protocol {
-			return stateport.BackupReport{}, refuse(schema, nil)
-		}
-		if m.Schema > options.Schema {
-			return stateport.BackupReport{}, refuse(newerSchema, nil)
-		}
-		if _, err := currentSchema().layout(m.Schema); err != nil {
+		options, err = recordedArchiveOptions(options, m)
+		if err != nil {
 			return stateport.BackupReport{}, err
 		}
-		options.Schema = m.Schema
 	}
 	report, err := target.verify(ctx, options)
 	if err != nil {
@@ -223,6 +217,20 @@ func inspectArchiveTo(ctx context.Context, options stateport.Options, in io.Read
 		*target.pins = pins
 	}
 	return report, ctx.Err()
+}
+
+func recordedArchiveOptions(options stateport.Options, m manifest) (stateport.Options, error) {
+	if m.Protocol != options.Protocol {
+		return options, refuse(schema, nil)
+	}
+	if m.Schema > options.Schema {
+		return options, refuse(newerSchema, nil)
+	}
+	if _, err := currentSchema().layout(m.Schema); err != nil {
+		return options, err
+	}
+	options.Schema = m.Schema
+	return options, nil
 }
 
 func extractDatabase(ctx context.Context, reader *tar.Reader, out io.Writer, limit int64) (member, error) {
