@@ -71,7 +71,7 @@ IDs and dedupe keys stay internal. **Delta:** implement C2's [Events and
 observation](c2-service-actions-and-history.md#events-and-observation), including
 a projection revision and its event written with the fact, plus separate progress retention. Preserve
 cursor order and replay across restarts; notices never authorize work. The fact writer
-supplies the events; C2 owns reconnect/reset semantics. Committed facts supply bounded scoped hints and subscription generations, including control changes without events; rollback/no-op stays silent. Generations advance through a pending hint and disappear with their subscription; they support C2's in-flight read identity without another notification registry.
+supplies the events; C2 owns reconnect/reset semantics. Committed facts supply bounded scoped hints and subscription generations, including control changes without events; rollback/no-op stays silent. All matching generations advance before any hint is signalled, even through a pending hint, and disappear with their subscription; they support C2's in-flight read identity without another notification registry.
 Use endpoint-seek bounds and run/kind filtering before the page limit; ref matching shares this query owner. Silent internal observations bypass notifications.
 
 Bounded queries supply lists, a run by exact commit or ref, pending publications

@@ -9401,7 +9401,7 @@
     "docs/plans/c4-admission-rules-and-plan.md": "1ffcdf5a9447eb00859e6c9917a1e126b639baba6ae5f27aba6b53fc3ba1f42b",
     "docs/plans/c5-native-execution.md": "eae5b83578c51131cde963e0198375c6bc5db448657fa4f977694f03f739c3c5",
     "docs/plans/c6-source-delivery.md": "53305b3ae1eb671d4484c6ffc32489802039d75b8acccf2aae18e25257ed6c64",
-    "docs/plans/c7-durable-state.md": "2187a253582710f6e3a25ecfe65f3794ab7a50f58fd237eb4ce0ec7497607ec8",
+    "docs/plans/c7-durable-state.md": "f04cd39ba976049f303299a137b40b6ee3c17d6d01d4231a42e4dd326698b070",
     "docs/plans/c8-logs.md": "2925e4173c4e6d867773563f7de9a7f0c2740eba6957f6ac1fc30ad61bb839fc",
     "docs/plans/c9-install-and-upgrade.md": "23523c31a4ee25ed396233faa5c71f57eb44a15dd29db35f70026f997c9efa18"
   },
@@ -13542,7 +13542,7 @@
         "**Delta:**"
       ],
       "spec": "docs/plans/c7-durable-state.md:70",
-      "basis": "Store applies C2's ordinary event retention separately from progress retention. Events retain monotonic IDs, dedupe keys and ascending exclusive `after_id` reads. The eight-kind envelope is pinned in [Shared contracts](README.md#shared-contracts); scope IDs and dedupe keys stay internal. **Delta:** implement C2's [Events and observation](c2-service-actions-and-history.md#events-and-observation), including a projection revision and its event written with the fact, plus separate progress retention. Preserve cursor order and replay across restarts; notices never authorize work. The fact writer supplies the events; C2 owns reconnect/reset semantics. Committed facts supply bounded scoped hints and subscription generations, including control changes without events; rollback/no-op stays silent. Generations advance through a pending hint and disappear with their subscription; they support C2's in-flight read identity without another notification registry. Use endpoint-seek bounds and run/kind filtering before the page limit; ref matching shares this query owner. Silent internal observations bypass notifications."
+      "basis": "Store applies C2's ordinary event retention separately from progress retention. Events retain monotonic IDs, dedupe keys and ascending exclusive `after_id` reads. The eight-kind envelope is pinned in [Shared contracts](README.md#shared-contracts); scope IDs and dedupe keys stay internal. **Delta:** implement C2's [Events and observation](c2-service-actions-and-history.md#events-and-observation), including a projection revision and its event written with the fact, plus separate progress retention. Preserve cursor order and replay across restarts; notices never authorize work. The fact writer supplies the events; C2 owns reconnect/reset semantics. Committed facts supply bounded scoped hints and subscription generations, including control changes without events; rollback/no-op stays silent. All matching generations advance before any hint is signalled, even through a pending hint, and disappear with their subscription; they support C2's in-flight read identity without another notification registry. Use endpoint-seek bounds and run/kind filtering before the page limit; ref matching shares this query owner. Silent internal observations bypass notifications."
     },
     {
       "spec": "docs/plans/c7-durable-state.md:82",

@@ -87,15 +87,20 @@ func (h *ChangeHub) remove(keys []string, c chan struct{}) {
 func (h *ChangeHub) Publish(changes []Change) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	woken := make(map[chan struct{}]struct{})
 	for _, change := range changes {
 		for _, key := range change.keys() {
 			for c, version := range h.keys[key] {
 				version.Add(1)
-				select {
-				case c <- struct{}{}:
-				default:
-				}
+				woken[c] = struct{}{}
 			}
+		}
+	}
+	// Every matching flight must be invalidated before any waiter can rejoin it.
+	for c := range woken {
+		select {
+		case c <- struct{}{}:
+		default:
 		}
 	}
 }
