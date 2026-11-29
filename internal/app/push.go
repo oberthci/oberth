@@ -261,7 +261,7 @@ func (s *Submitter) deliver(ctx context.Context, r Receive, prepare func(context
 	s.mu.Lock()
 	a := s.receives[r.ID]
 	s.mu.Unlock()
-	if a.ReceiveID == "" {
+	if a.ReceiveID == "" || conditionedPush(a) {
 		a, err = prepare(work)
 		if err != nil {
 			return PushResult{}, err
@@ -292,6 +292,18 @@ func (s *Submitter) deliver(ctx context.Context, r Receive, prepare func(context
 		return cloneResult(a.Result), nil
 	}
 }
+
+// The gate runs before refs move. Conditioned authority is decided again only
+// after delivery, from the forge's post-push head rather than quarantine.
+func conditionedPush(a acceptance) bool {
+	for _, run := range a.Runs {
+		if run.Prepared != nil && slices.ContainsFunc(run.Prepared.View().Grants, func(g admissioncontract.GrantEvidence) bool { return g.DefaultBranchOnly }) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Submitter) startRuns(ctx context.Context, a acceptance, saved []stateport.Run) PushResult {
 	result := cloneResult(a.Result)
 	for _, run := range a.Runs {
