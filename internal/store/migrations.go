@@ -25,6 +25,20 @@ func currentSchema() schemaDefinition {
 	}}}}
 }
 
+// Archive verification uses the recorded layout without applying any step.
+func (d schemaDefinition) layout(number int) (string, error) {
+	if number > d.number {
+		return "", refuse(newerSchema, nil)
+	}
+	if number == d.number {
+		return d.baseline, nil
+	}
+	if err := d.checkMigrations(number); err != nil {
+		return "", err
+	}
+	return d.migrations[number].baseline, nil
+}
+
 func (s *Store) prepareSchema(ctx context.Context, target schemaDefinition) error {
 	number, err := readBoundProtocol(ctx, s.readers, s.options.Protocol)
 	if err != nil {

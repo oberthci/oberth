@@ -1,0 +1,129 @@
+package store
+
+import (
+	"bytes"
+	"os"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestPreviousSchemaBackupRoundTripNeverMigrates(t *testing.T) {
+	t.Parallel()
+	path, fixture := migrationFixturePath(t, 6)
+	options := stateport.Options{Schema: 6, Protocol: testOptions().Protocol}
+	backup, err := NewBackup(path)
+	requireOK(t, err)
+	var archive bytes.Buffer
+	report, err := backup.Snapshot(t.Context(), options, &archive)
+	requireOK(t, err)
+	inspected, err := backup.Inspect(t.Context(), options, bytes.NewReader(archive.Bytes()))
+	requireOK(t, err)
+	destination := path + ".restored"
+	restored, err := backup.Restore(t.Context(), stateport.RestoreRequest{Options: options, Destination: destination}, bytes.NewReader(archive.Bytes()))
+	requireOK(t, err)
+	if report != inspected || report != restored || report.Schema != 6 {
+		t.Fatal("backup changed schema or audit identity", report, inspected, restored)
+	}
+	for _, name := range []string{path, destination} {
+		db := pool(name, "ro", testOptions(), 1)
+		requireOK(t, checkProtocol(t.Context(), db, options))
+		requireOK(t, checkLayout(t.Context(), db, baseline6))
+		requireOK(t, db.Close())
+		s, err := Open(t.Context(), name, testOptions())
+		requireOK(t, err)
+		assertMigrationRecords(t, s, fixture)
+		requireOK(t, s.Close())
+	}
+}
+
+// An old server emits schema 6. The new CLI must inspect its exact layout
+// before the installer may rotate authority or apply the new release.
+func TestPreviousServerArchiveInspection(t *testing.T) {
+	t.Parallel()
+	path, _ := migrationFixturePath(t, 6)
+	options := stateport.Options{Schema: 6, Protocol: testOptions().Protocol}
+	db := pool(path, "ro", testOptions(), 1)
+	tx, err := db.BeginTx(t.Context(), nil)
+	requireOK(t, err)
+	head, err := verifyAudit(t.Context(), tx, options.Protocol.AuditDomain)
+	requireOK(t, err)
+	requireOK(t, tx.Rollback())
+	requireOK(t, db.Close())
+	report := stateport.BackupReport{Schema: 6, AuditHead: head, Integrity: true, ForeignKeys: true}
+	var archive bytes.Buffer
+	requireOK(t, emitArchive(t.Context(), archiveOutput{path: path, options: options, report: report, out: &archive}))
+	backup, err := NewBackup(path)
+	requireOK(t, err)
+	got, err := backup.Inspect(t.Context(), options, bytes.NewReader(archive.Bytes()))
+	requireOK(t, err)
+	if got != report {
+		t.Fatal("inspection changed previous-server evidence", got)
+	}
+}
+
+func TestBackupRefusesUnsupportedNumberAndLayout(t *testing.T) {
+	t.Parallel()
+	for _, change := range []string{"unknown", "newer", "extra", "missing", "wrong-version", "foreign", "audit"} {
+		t.Run(change, func(t *testing.T) {
+			path, _ := migrationFixturePath(t, 6)
+			options := stateport.Options{Schema: 6, Protocol: testOptions().Protocol}
+			db := pool(path, "rw", testOptions(), 1)
+			head := independentHead(t, db)
+			switch change {
+			case "unknown", "newer":
+				options.Schema = 5
+				if change == "newer" {
+					options.Schema = Schema + 1
+				}
+				var trigger string
+				requireOK(t, db.QueryRowContext(t.Context(), `SELECT sql FROM sqlite_master WHERE name='protocol_immutable'`).Scan(&trigger))
+				execute(t, db, `DROP TRIGGER protocol_immutable`)
+				_, err := db.ExecContext(t.Context(), `UPDATE protocol SET schema_number=?`, options.Schema)
+				requireOK(t, err)
+				execute(t, db, trigger)
+			case "extra":
+				execute(t, db, `CREATE TABLE unexpected(value TEXT)`)
+			case "missing":
+				execute(t, db, `DROP INDEX run_history`)
+			case "wrong-version":
+				options.Schema = Schema
+			case "foreign":
+				options.Protocol.AuditDomain += "-foreign"
+			case "audit":
+				execute(t, db, `UPDATE audit_head SET hash='corrupt'`)
+			}
+			requireOK(t, db.Close())
+			backup, err := NewBackup(path)
+			requireOK(t, err)
+			var archive bytes.Buffer
+			_, err = backup.Snapshot(t.Context(), options, &archive)
+			if err == nil || archive.Len() != 0 {
+				t.Fatal("unsupported backup emitted an archive", change, err)
+			}
+			if change != "audit" {
+				requireCode(t, err, publicerr.SchemaRefused)
+			}
+			assertUnsupportedArchiveRefused(t, backup, archiveOutput{path: path, options: options,
+				report: stateport.BackupReport{Schema: options.Schema, AuditHead: head, Integrity: true, ForeignKeys: true}})
+		})
+	}
+}
+
+func assertUnsupportedArchiveRefused(t *testing.T, backup *Backup, output archiveOutput) {
+	t.Helper()
+	var archive bytes.Buffer
+	output.out = &archive
+	requireOK(t, emitArchive(t.Context(), output))
+	if _, err := backup.Inspect(t.Context(), output.options, bytes.NewReader(archive.Bytes())); err == nil {
+		t.Fatal("inspection accepted an unsupported database")
+	}
+	destination := output.path + ".refused"
+	if _, err := backup.Restore(t.Context(), stateport.RestoreRequest{Options: output.options, Destination: destination}, bytes.NewReader(archive.Bytes())); err == nil {
+		t.Fatal("restore accepted an unsupported database")
+	}
+	if _, err := os.Stat(destination); !os.IsNotExist(err) {
+		t.Fatal("refused restore published a database", err)
+	}
+}

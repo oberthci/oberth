@@ -94,7 +94,7 @@ func TestDatabaseInspectionReadErrorsKeepAccessRefusal(t *testing.T) {
 		check func(context.Context, *sql.DB) error
 	}{
 		{"protocol", func(ctx context.Context, db *sql.DB) error { return checkProtocol(ctx, db, backupOptions(s)) }},
-		{"schema", checkSchema},
+		{"schema", func(ctx context.Context, db *sql.DB) error { return checkSchema(ctx, db, Schema) }},
 		{"objects", func(ctx context.Context, db *sql.DB) error { _, err := schemaObjects(ctx, db); return err }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

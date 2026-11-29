@@ -1,0 +1,199 @@
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/client"
+	"github.com/oberthci/oberth/internal/installer"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/store"
+)
+
+func TestUpgradeSchema6ThroughVerifiedBackupAndServerOpen(t *testing.T) {
+	t.Parallel()
+	f := restoreClusterFixture(t)
+	previous, directory := signedInstallSchema(t, "v0.30.19", 6)
+	f.release = previous
+	installRestoreSource(t, f)
+	path := previousUpgradeDatabase(t)
+	options := stateport.Options{Schema: 6, Protocol: stateport.DefaultProtocol()}
+	source := previousUpgradeSource(t, path, options)
+	m := installer.Maintenance{Engine: f.engine, Source: source, Options: options,
+		ReleaseFiles: func(context.Context, string) (fs.FS, error) { return os.DirFS(directory), nil }}
+	target, _ := signedInstallSchema(t, "v0.30.20", 7)
+	p, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Plan.Close()
+	before := upgradeDatabaseRows(t.Context(), t, path)
+	opened := 0
+	f.engine.CheckEndpoint = func(ctx context.Context, _ installer.Profile) error {
+		if len(f.charts.Applies) != 2 {
+			t.Fatal("server started before the upgrade chart apply")
+		}
+		if opened == 0 && upgradeDatabaseRows(ctx, t, path)[0] != "6" {
+			t.Fatal("backup migrated the live database")
+		}
+		opened++
+		s, err := store.Open(ctx, path, store.DefaultOptions(f.engine.Now))
+		if err != nil {
+			return err
+		}
+		return s.Close()
+	}
+	result, err := m.Upgrade(t.Context(), p, p.Plan.Digest(), nil)
+	if err != nil {
+		t.Fatal("schema-6 upgrade refused before server migration", err)
+	}
+	if opened == 0 || result.BackupPath == "" || result.Upgrade.From != "v0.30.19" || result.Upgrade.To != "v0.30.20" {
+		t.Fatal("upgrade omitted its verified backup or server open")
+	}
+	assertUpgradedDatabase(t, f, path, before)
+	assertSchemaRollbackUnchanged(t, m, f, path)
+}
+
+func assertUpgradedDatabase(t *testing.T, f restoreCluster, path string, before []string) {
+	t.Helper()
+	for range 2 {
+		s, err := store.Open(t.Context(), path, store.DefaultOptions(f.engine.Now))
+		if err != nil {
+			t.Fatal("migration repeated or could not reopen", err)
+		}
+		if err = s.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after := upgradeDatabaseRows(t.Context(), t, path)
+	if after[0] != "7" || !reflect.DeepEqual(before[1:], after[1:]) {
+		t.Fatal("upgrade changed records, binding or audit history")
+	}
+}
+
+// Use the retained prior-code database, without opening it in the new store.
+func previousUpgradeDatabase(t *testing.T) string {
+	t.Helper()
+	root := "../../internal/store/testdata/migrations/schema6"
+	file, err := os.Open(root + ".sqlite.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	zipped, err := gzip.NewReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zipped.Close()
+	body, err := io.ReadAll(zipped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata, err := os.ReadFile(root + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var provenance struct{ SHA256 string }
+	if err = json.Unmarshal(metadata, &provenance); err != nil || fmt.Sprintf("%x", sha256.Sum256(body)) != provenance.SHA256 {
+		t.Fatal("prior-code fixture digest differs", err)
+	}
+	path := filepath.Join(t.TempDir(), "state.sqlite")
+	if err = os.WriteFile(path, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func previousUpgradeSource(t *testing.T, path string, options stateport.Options) installationSnapshot {
+	t.Helper()
+	backup, err := store.NewBackup(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote, err := client.New(client.Config{Options: client.Options{URL: "https://server.oberth.ci"}, Transport: testTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/admin/database-backup" {
+			t.Fatal("upgrade did not request the native database backup")
+		}
+		var archive bytes.Buffer
+		if _, err := backup.Snapshot(r.Context(), options, &archive); err != nil {
+			return nil, err
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/octet-stream"}}, Body: io.NopCloser(bytes.NewReader(archive.Bytes()))}, nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(remote.Close)
+	inspector, err := store.NewBackup(filepath.Join(t.TempDir(), "inspection.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return installationSnapshot{remote: remote, inspector: inspector}
+}
+
+func upgradeDatabaseRows(ctx context.Context, t *testing.T, path string) []string {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var result []string
+	for _, query := range []string{
+		`SELECT CAST(schema_number AS TEXT) FROM protocol`,
+		`SELECT identity,domain FROM protocol`,
+		`SELECT * FROM runs`, `SELECT * FROM issues`, `SELECT * FROM repositories`,
+		`SELECT * FROM authority_grants`, `SELECT * FROM audit`, `SELECT * FROM audit_head`,
+	} {
+		rows, err := db.QueryContext(ctx, query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		columns, err := rows.Columns()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			values, pointers := make([]any, len(columns)), make([]any, len(columns))
+			for i := range values {
+				pointers[i] = &values[i]
+			}
+			if err = rows.Scan(pointers...); err != nil {
+				t.Fatal(err)
+			}
+			result = append(result, fmt.Sprint(values...))
+		}
+		if err = rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if err = rows.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return result
+}
+
+func assertSchemaRollbackUnchanged(t *testing.T, m installer.Maintenance, f restoreCluster, path string) {
+	t.Helper()
+	before := upgradeDatabaseRows(t.Context(), t, path)
+	f.client.ClearActions()
+	history, applies := f.charts.History, len(f.charts.Applies)
+	if err := m.Rollback(t.Context()); err == nil {
+		t.Fatal("rollback across schema 7 to 6 succeeded")
+	}
+	if len(f.client.Actions()) != 0 || len(f.charts.Applies) != applies || !reflect.DeepEqual(history, f.charts.History) || !reflect.DeepEqual(before, upgradeDatabaseRows(t.Context(), t, path)) {
+		t.Fatal("refused schema rollback changed the installation")
+	}
+}

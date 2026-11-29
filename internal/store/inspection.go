@@ -21,7 +21,7 @@ func verifyOpenDatabase(ctx context.Context, db *sql.DB, options stateport.Optio
 	if err := checkProtocol(ctx, db, options); err != nil {
 		return report, err
 	}
-	if err := checkSchema(ctx, db); err != nil {
+	if err := checkSchema(ctx, db, options.Schema); err != nil {
 		return report, err
 	}
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -53,8 +53,12 @@ func verifyOpenDatabase(ctx context.Context, db *sql.DB, options stateport.Optio
 	return stateport.BackupReport{Schema: options.Schema, AuditHead: head, Integrity: true, ForeignKeys: true}, ctx.Err()
 }
 
-func checkSchema(ctx context.Context, db *sql.DB) (resultErr error) {
-	return checkLayout(ctx, db, baseline)
+func checkSchema(ctx context.Context, db *sql.DB, number int) error {
+	layout, err := currentSchema().layout(number)
+	if err != nil {
+		return err
+	}
+	return checkLayout(ctx, db, layout)
 }
 
 type schemaReader interface {

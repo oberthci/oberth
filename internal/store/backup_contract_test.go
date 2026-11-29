@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -106,16 +105,20 @@ func execute(t *testing.T, db *sql.DB, statement string) {
 func foreignSchemaFixture(t *testing.T, s *Store, index int, expected *stateport.Options) {
 	t.Helper()
 	if index == 2 {
+		// Foreign archives use a supported frozen layout, so Snapshot can emit
+		// them while the destination still refuses their different binding.
+		execute(t, s.writer, `DROP TABLE observations`)
 		var trigger string
 		if err := s.writer.QueryRowContext(t.Context(), `SELECT sql FROM sqlite_master WHERE name='protocol_immutable'`).Scan(&trigger); err != nil {
 			t.Fatal(err)
 		}
-		for _, statement := range []string{`DROP TRIGGER protocol_immutable`, `UPDATE protocol SET schema_number=` + fmt.Sprint(Schema+1), trigger} {
+		for _, statement := range []string{`DROP TRIGGER protocol_immutable`, `UPDATE protocol SET schema_number=6`, trigger} {
 			if _, err := s.writer.ExecContext(t.Context(), statement); err != nil {
 				t.Fatal(err)
 			}
 		}
-		expected.Schema = Schema + 1
+		expected.Schema = 6
+		requireOK(t, checkLayout(t.Context(), s.readers, baseline6))
 	}
 }
 

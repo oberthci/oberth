@@ -362,6 +362,6 @@ func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 	s, err = Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	assertSchema6Records(t, s)
-	requireOK(t, checkSchema(t.Context(), s.readers))
+	requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 	requireOK(t, s.Close())
 }

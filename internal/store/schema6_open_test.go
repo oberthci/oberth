@@ -49,7 +49,7 @@ func TestSchema6OpenMigratesObservationsAndPreservesHistory(t *testing.T) {
 		if independentHead(t, s.readers) != head {
 			t.Fatal("open changed the audit")
 		}
-		requireOK(t, checkSchema(t.Context(), s.readers))
+		requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_master WHERE name IN ('issue_totals','issue_ci')`).Scan(&indexes))
 		if indexes != 0 {
 			t.Fatal("open added persistent schema objects", indexes)

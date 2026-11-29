@@ -117,7 +117,7 @@ func TestForwardMigrationRollsBackWholeChain(t *testing.T) {
 			if version != Schema {
 				t.Fatal("failed migration changed the version", version)
 			}
-			requireOK(t, checkSchema(t.Context(), s.readers))
+			requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 			requireOK(t, s.Close())
 		})
 	}

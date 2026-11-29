@@ -39,7 +39,7 @@ func TestMigrationRejectsAuditDamageBeforeCommit(t *testing.T) {
 			if independentHead(t, s.readers) != head {
 				t.Fatal("failed migration changed the audit head")
 			}
-			requireOK(t, checkSchema(t.Context(), s.readers))
+			requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 		})
 	}
 }
