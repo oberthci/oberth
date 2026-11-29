@@ -27,11 +27,13 @@ func TestSnapshotAvailabilityRequiresReadPermission(t *testing.T) {
 func snapshotAvailability(t *testing.T, status int) {
 	t.Helper()
 	body, revoked := &unreadSnapshot{}, false
-	client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: snapshotTransport(func(r *http.Request) (*http.Response, error) {
+	probes := 0
+	client := availabilityClient(t, snapshotTransport(func(r *http.Request) (*http.Response, error) {
 		switch r.URL.Path {
 		case "/v1/auth/kubernetes/login":
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"auth":{"client_token":"scoped-session"}}`))}, nil
 		case "/v1/sys/storage/raft/snapshot":
+			probes++
 			if _, bounded := r.Context().Deadline(); !bounded {
 				t.Fatal("snapshot probe discarded the client timeout")
 			}
@@ -46,21 +48,17 @@ func snapshotAvailability(t *testing.T, status int) {
 			t.Fatal("review attempted unrelated authority", r.URL.Path)
 			return nil, errors.New("unexpected path")
 		}
-	})})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	}))
 	available, err := client.SnapshotAvailable(t.Context(), secretstore.SnapshotRequest{Config: config(), JWT: []byte("projection")})
-	if available != (status == 200) || (err != nil) != (status == 503) || !body.closed || !revoked {
-		t.Fatal("login alone counted as snapshot permission or probe leaked a session", available, err, body.closed, revoked)
+	if available != (status == 200) || (err != nil) != (status == 503) || !body.closed || !revoked || probes != 1 {
+		t.Fatal("snapshot access probe or scoped cleanup was incorrect", available, err, body.closed, revoked, probes)
 	}
 }
 
 func TestSnapshotAvailabilityRevokesAfterCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	revoked := false
-	client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: snapshotTransport(func(r *http.Request) (*http.Response, error) {
+	client := availabilityClient(t, snapshotTransport(func(r *http.Request) (*http.Response, error) {
 		switch r.URL.Path {
 		case "/v1/auth/kubernetes/login":
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"auth":{"client_token":"scoped-session"}}`))}, nil
@@ -74,13 +72,19 @@ func TestSnapshotAvailabilityRevokesAfterCancellation(t *testing.T) {
 			t.Fatal("unexpected path", r.URL.Path)
 			return nil, errors.New("unexpected path")
 		}
-	})})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	}))
 	available, err := client.SnapshotAvailable(ctx, secretstore.SnapshotRequest{Config: config(), JWT: []byte("projection")})
 	if available || !errors.Is(err, context.Canceled) || !revoked {
 		t.Fatal("canceled probe retained authority or advertised access", available, err, revoked)
 	}
+}
+
+func availabilityClient(t *testing.T, transport http.RoundTripper) *secretstore.Client {
+	t.Helper()
+	client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: transport})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	return client
 }

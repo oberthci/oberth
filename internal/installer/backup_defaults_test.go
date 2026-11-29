@@ -98,21 +98,7 @@ func TestUpgradeReviewReportsSnapshotReadAccess(t *testing.T) {
 func upgradeSnapshotReview(t *testing.T, code int, want string) {
 	t.Helper()
 	f, m := maintenanceFixture(t)
-	state := f.engine.OpenStore
-	installSnapshotFixture(t, f)
-	f.engine.OpenStore = func(ctx context.Context, cfg secretstore.Config) (*secretstore.Client, func(), error) {
-		// State review uses the installed store; the backup probe uses only its projection.
-		if cfg.Mount != "" {
-			return state(ctx, cfg)
-		}
-		client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: snapshotHTTP(func(r *http.Request) (*http.Response, error) {
-			if r.URL.Path == "/v1/sys/storage/raft/snapshot" {
-				return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader("private snapshot diagnostic"))}, nil
-			}
-			return installationSnapshotResponse(t, r)
-		})})
-		return client, func() {}, err
-	}
+	installSnapshotReviewFixture(t, f, &code)
 	before, applies := directoryBytes(t, f.dir), len(f.charts.Applies)
 	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
 	if err != nil {
@@ -123,11 +109,30 @@ func upgradeSnapshotReview(t *testing.T, code int, want string) {
 	if !strings.Contains(text, want) || !strings.Contains(text, installer.BackupLogHint) || !strings.Contains(text, "Automatic upgrade backups are database-only") || strings.Contains(text, "private snapshot diagnostic") {
 		t.Fatal("review hid backup readiness or coverage", text)
 	}
-	if code == 403 && !strings.Contains(text, "--config CONFIG --ca-file CA --token-file TOKEN") {
+	if code == 403 && !strings.Contains(text, "--config CONFIG --ca-file CA with --token-file or --unseal-file") {
 		t.Fatal("review remedy cannot run", text)
 	}
 	if !reflect.DeepEqual(before, directoryBytes(t, f.dir)) || len(f.charts.Applies) != applies {
 		t.Fatal("backup review changed installation state")
+	}
+}
+
+func installSnapshotReviewFixture(t *testing.T, f fixture, code *int) {
+	t.Helper()
+	state := f.engine.OpenStore
+	installSnapshotFixture(t, f)
+	f.engine.OpenStore = func(ctx context.Context, cfg secretstore.Config) (*secretstore.Client, func(), error) {
+		// State review uses the installed store; the backup probe uses only its projection.
+		if cfg.Mount != "" {
+			return state(ctx, cfg)
+		}
+		client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: snapshotHTTP(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path == "/v1/sys/storage/raft/snapshot" {
+				return &http.Response{StatusCode: *code, Body: io.NopCloser(strings.NewReader("private snapshot diagnostic"))}, nil
+			}
+			return installationSnapshotResponse(t, r)
+		})})
+		return client, func() {}, err
 	}
 }
 

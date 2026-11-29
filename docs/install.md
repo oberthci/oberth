@@ -57,8 +57,7 @@ release notes name as compatible. Install and upgrade refuse workflow definition
 fields this version submits; after their owner upgrades them, run `oberth upgrade --dry-run`.
 ## Keep the recovery files
 Copy `~/.config/oberth/<profile>/`, archives, `backup.agekey` and `recovery` off-machine privately.
-installation.json has paths. Full backups encrypt five installation Secrets and bundled store data.
-Retained log bodies and index are excluded; restore does not recover logs.
+Full backups encrypt five installation Secrets and bundled store data; log bodies/index are omitted.
 Keep each backup's matching administrator private file, age identity and recovery material apart.
 `OBERTH_PROFILE` or `~/.config/oberth/current` selects; joining keeps it. Missing admin keys refuse.
 ## Agent plugins
@@ -128,7 +127,7 @@ off-machine unrenamed; save SHA256 separately. Use local hard links; never overw
 Restore with the same or a newer release. v0.30.17 cannot read archives with forge host pins;
 v0.30.18 cannot verify v0.30.19 signed manifests. Keep a verified v0.30.19+ CLI or saved SHA256.
 Keep age, administrator and unseal files apart: the archive has neither age identity nor unseal
-material. Database-only backups cannot restore store values; keep originals to put again.
+material. Database-only archives omit store values; keep originals. Restore never recovers logs.
 `oberth access list --repo <repo> --kind store_path --json` lists paths/steps, never values.
 `--output json` warnings exit 0: optional `warning` has `code`, `reason`, `remedy`, optional `id`,
 `context`, `detail`; also on standard error; clean and dry-run results omit `warning`.
@@ -139,37 +138,10 @@ material. Database-only backups cannot restore store values; keep originals to p
 `oberth backup --print-schedule` prints [CronJob and scoped RBAC](backup-schedule.yaml). Edit image,
 PVC and schedule; apply in the Restricted server namespace. No profile, kubeconfig or decryption key
 is mounted. The Job retries 503s six times (1–16s waits), with two Pod retries.
-Retained log bodies and index are excluded from full and database-only backups. Restore does not
-recover logs. Upgrade Review, backup results, offline restore Review and restore output state this
-limit; preserve needed logs separately before an upgrade or restore.
-
-Bundled-store bootstrap provisions snapshot access by default before revoking its initial token.
-A saved, unfinished bootstrap with a valid initial token also provisions missing snapshot resources
-before revocation.
-The backup login is bound to the dedicated `oberth-backup` account, server namespace and store
-audience, with a ten-minute maximum lifetime and no default policy. Its only rights are snapshot
-read and self-revocation; it cannot restore snapshots, read individual values or change policies.
-Fresh install Review names the bootstrap default. Upgrade Review checks backup store access.
-A verified snapshot read proves store access at review time; an unavailable or unverified result
-requires attention before upgrading.
-The automatic upgrade archive remains database-only. Take a full backup separately.
-
-`oberth system status` shows backup job (including missed run) and backup last success. Bundled
-backups need store access. Rollback keeps `oberth-backup`; schema changes fail the Job until
-upgrade. For an older installation missing snapshot access after its bootstrap token was revoked,
-upgrade cannot create store policy without administrator authority. It does not retain new policy
-administrators, generate root access or change listener settings. With an existing delegated store
-administrator, run:
-```sh
-oberth secretstore setup --backup-only --config <config> --ca-file <ca> --token-file <session>
-```
-Supply the server configuration, its store CA and the private delegated session file; revoke that
-session after setup. The installation administrator profile is not a store administrator.
-If no delegated administrator exists, the explicit saved-share recovery procedure below remains
-necessary; a normal upgrade cannot safely remove that authority requirement.
-
-For store access via a saved share, set listener
-`disable_unauthed_generate_root_endpoints=false`, restart/unseal, run:
+`oberth system status` shows backup jobs/missed runs and last success. Bootstrap provisions snapshot
+access; legacy stores missing it after root revocation need a store admin (`--token-file`, below).
+Rollback keeps `oberth-backup`; schema changes fail the Job until upgrade. For a saved share, set
+listener `disable_unauthed_generate_root_endpoints=false`, restart/unseal, run:
 `oberth secretstore setup --backup-only --config <config> --ca-file <ca> --unseal-file <share>` OTP
 stays in memory. Public `<config>.backup-setup.json` records store/nonce before root generation. Use
 a writable persistent config directory; copy a read-only mounted config there. CA/share mounts can

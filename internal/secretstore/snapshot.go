@@ -44,11 +44,13 @@ func (c *Client) SnapshotAvailable(ctx context.Context, request SnapshotRequest)
 }
 
 func (c *Client) snapshotReadable(ctx context.Context, token []byte) (bool, error) {
+	// A permitted GET forces one server-side Raft snapshot. capabilities-self
+	// needs an extra ACL right absent from the existing scoped backup policy.
 	response, err := c.openSnapshot(ctx, token, c.http)
 	if err != nil {
 		return false, err
 	}
-	defer response.Body.Close() // Review never copies or buffers store data.
+	defer response.Body.Close() // Leave private snapshot bytes unread.
 	switch response.StatusCode {
 	case http.StatusOK:
 		return true, nil
