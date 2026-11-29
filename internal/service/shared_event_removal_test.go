@@ -11,7 +11,7 @@ import (
 )
 
 // Unregistering an unrelated repository leaves a broad reader's authority intact.
-func TestReviewProbeBroadReadSurvivesRepositoryRemoval(t *testing.T) {
+func TestObserverReadSharingBroadRepositoryRemoval(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := sharingFixture(t)
 		f := h.serviceFixture
