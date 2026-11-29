@@ -11,7 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-// Run only in an archive of the source commit recorded in schema7.json.
+// Run only in an archive of the source tree recorded in schema7.json.
 func TestBuildMigrationFixture(t *testing.T) {
 	path := os.Getenv("OBERTH_SCHEMA_FIXTURE")
 	s, err := Create(t.Context(), path, testOptions())
@@ -56,7 +56,7 @@ func TestBuildMigrationFixture(t *testing.T) {
 	audit, _, err := s.Audit(t.Context(), 0, 100)
 	requireOK(t, err)
 	body := encode(map[string]any{
-		"source_commit": os.Getenv("OBERTH_FIXTURE_COMMIT"), "schema": Schema,
+		"source_tree": os.Getenv("OBERTH_FIXTURE_TREE"), "schema": Schema,
 		"purge": purge, "observations": observations, "receive_id": receiveID, "receive_binding": receive,
 		"run": run, "repository": repository, "issues": issues, "grants": grants, "audit": audit,
 	})

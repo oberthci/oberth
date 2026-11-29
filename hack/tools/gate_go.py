@@ -19,11 +19,13 @@ class GoGateTests:
     def test_added_product_dependency_uses_branch_module_files(self):
         self.vm_parent_environment()
         root = Path(__file__).resolve().parents[2]
-        revision = "e95687a848b6dc636835292289ad8abd7f8c2fd1"
+        module_files = {name: (root / name).read_bytes() for name in ("go.mod", "go.sum")}
         self.git("checkout", "-q", "main")
-        for name in ("go.mod", "go.sum"):
-            (self.fixture / name).write_bytes(subprocess.check_output(
-                ["git", "show", revision + "^:" + name], cwd=root))
+        for name, body in module_files.items():
+            (self.fixture / name).write_bytes(body)
+        subprocess.run(["go", "mod", "edit", "-droprequire=k8s.io/pod-security-admission"],
+                       cwd=self.fixture, env={**os.environ, "GOWORK": "off", "GOFLAGS": ""}, check=True)
+        self.assertNotIn("k8s.io/pod-security-admission ", (self.fixture / "go.mod").read_text())
         make = '''.PHONY: check lint-selftest
 check:
 	go vet -mod=readonly -p=2 ./internal/argojob
@@ -37,9 +39,8 @@ lint-selftest:
         self.git("add", "go.mod", "go.sum", "Makefile")
         self.git("commit", "-qm", "Establish dependency baseline")
         self.git("checkout", "-qB", "w0/probe", "main")
-        for name in ("go.mod", "go.sum"):
-            (self.fixture / name).write_bytes(subprocess.check_output(
-                ["git", "show", revision + ":" + name], cwd=root))
+        for name, body in module_files.items():
+            (self.fixture / name).write_bytes(body)
         product = self.fixture / "internal/argojob"
         product.mkdir(parents=True)
         (product / "policy_test.go").write_text('package argojob\nimport ("testing"; policy "k8s.io/pod-security-admission/api")\n'

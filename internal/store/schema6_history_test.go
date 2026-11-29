@@ -13,8 +13,8 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// The closed fixture was created by main 9cb00e279e4475f52980a18446165d63c821932a,
-// using Create, AcceptBatch, CreateIssue and ChangeGrant, before this change.
+// The closed fixture source and digest are pinned in testdata/schema6-history.json.
+// It was built using Create, AcceptBatch, CreateIssue and ChangeGrant.
 func TestSchema6DatabaseRetainsHistory(t *testing.T) {
 	compressed, err := os.Open("testdata/schema6-history.sqlite.gz")
 	requireOK(t, err)

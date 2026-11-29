@@ -18,7 +18,8 @@ import (
 )
 
 type migrationFixture struct {
-	SourceCommit   string `json:"source_commit"`
+	SourceTree     string `json:"source_tree"`
+	BuilderSHA256  string `json:"builder_sha256"`
 	Schema         int    `json:"schema"`
 	SHA256         string `json:"sha256"`
 	Run            stateport.Run
@@ -33,14 +34,29 @@ type migrationFixture struct {
 }
 
 func readMigrationFixture(directory string, number int) ([]byte, migrationFixture, error) {
+	body, fixture, err := readFixture(directory, fmt.Sprintf("schema%d", number))
+	if err == nil {
+		err = fixture.validate(number, body)
+	}
+	return body, fixture, err
+}
+
+func readFixture(directory, stem string) ([]byte, migrationFixture, error) {
 	var fixture migrationFixture
-	name := filepath.Join(directory, fmt.Sprintf("schema%d", number))
+	name := filepath.Join(directory, stem)
 	metadata, err := os.ReadFile(name + ".json")
 	if err != nil {
 		return nil, fixture, err
 	}
 	if err := json.Unmarshal(metadata, &fixture); err != nil {
 		return nil, fixture, err
+	}
+	builder, err := os.ReadFile(name + "_build_test.go.txt")
+	if err != nil {
+		return nil, fixture, err
+	}
+	if fixture.BuilderSHA256 != fmt.Sprintf("%x", sha256.Sum256(builder)) {
+		return nil, fixture, fmt.Errorf("fixture %s builder digest differs", stem)
 	}
 	file, err := os.Open(name + ".sqlite.gz")
 	if err != nil {
@@ -56,15 +72,25 @@ func readMigrationFixture(directory string, number int) ([]byte, migrationFixtur
 	if err != nil {
 		return nil, fixture, err
 	}
-	if err := fixture.validate(number, body); err != nil {
+	if err := fixture.validateDigest(body); err != nil {
 		return nil, fixture, err
 	}
 	return body, fixture, nil
 }
 
+func (f migrationFixture) validateDigest(body []byte) error {
+	if f.Schema < 6 || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(f.SourceTree) || f.SHA256 != fmt.Sprintf("%x", sha256.Sum256(body)) {
+		return fmt.Errorf("schema %d fixture provenance differs", f.Schema)
+	}
+	return nil
+}
+
 func (f migrationFixture) validate(number int, body []byte) error {
-	if f.Schema != number || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(f.SourceCommit) || f.SHA256 != fmt.Sprintf("%x", sha256.Sum256(body)) {
-		return fmt.Errorf("schema %d fixture provenance differs", number)
+	if err := f.validateDigest(body); err != nil {
+		return err
+	}
+	if f.Schema != number {
+		return fmt.Errorf("schema %d fixture has schema %d", number, f.Schema)
 	}
 	if len(f.Issues) < 2 || f.Run.ID == "" || f.Repository.ID == 0 || len(f.Grants.Grants) == 0 || len(f.Audit) == 0 {
 		return fmt.Errorf("schema %d fixture has no preservation oracle", number)

@@ -1,26 +1,35 @@
 # Migration fixtures
 
-Schema 6 was built by unchanged source at the commit in schema6.json. Its
-test-only builder is schema6_build_test.go.txt. Copy that file to
-internal/store/migration_fixture_build_test.go in an archive of the source
-commit, then run TestBuildMigrationFixture with OBERTH_SCHEMA_FIXTURE naming
-a new database path and OBERTH_FIXTURE_COMMIT naming that commit. Close the
+Each schemaN.json records source_tree, the Git tree of the exact source used
+to build schemaN.sqlite.gz, sha256, the uncompressed database digest, and
+builder_sha256, the digest of schemaN_build_test.go.txt copied into that tree.
+Tree identity depends on file names, modes and contents, so replaying commits
+preserves it. Commit IDs also depend on history and can change during replay.
+
+To reproduce a fixture, archive its source_tree into a scratch directory.
+Copy schemaN_build_test.go.txt to internal/store/migration_fixture_build_test.go
+there, then run TestBuildMigrationFixture with OBERTH_SCHEMA_FIXTURE naming
+a new database path and OBERTH_FIXTURE_TREE naming that tree. Close the
 database before compressing it with gzip (mtime 0). Add the uncompressed
-database's SHA256 to the builder's JSON, keeping its complete record oracle.
+database's SHA256 and the builder file's SHA256 to the builder's JSON,
+keeping its complete record oracle.
+The source tree must be reachable from the published history; validation
+requires the actual tree object and its recorded schema declaration.
 
 Every forward step is indexed by its source schema in currentSchema and pins
 that source's baseline. Add schemaN.sqlite.gz, schemaN.json and its builder
 from the code that writes schema N. TestMigrationReleaseCoverage opens every
 source fixture through the current Open and compares complete issue, run,
 repository, grant and audit records. make guards runs this test explicitly.
-Release validation also needs that source commit in the checkout: it verifies
-that the recorded revision declares the fixture's schema number.
-Use a revision reachable from public history so a fresh clone can verify it.
+It also resolves every source tree and checks every database digest in this
+directory and its parent's schema fixtures, including fixtures outside the
+current migration range. Missing objects or metadata/database pairs fail.
+Git replacement objects cannot substitute a different source for the pin.
 
 Schema 6 advances through the unchanged observation migration to schema 7.
 Schema 7 adds archive ownership and receipts in the separate 7-to-8 step.
-Its previous-code fixture was built by the schema-7 main recorded in schema7.json.
-It also preserves working/completed/failed observations, the receive binding and a completed legacy purge receipt.
+Its previous-code fixture preserves working/completed/failed observations,
+the receive binding and a completed legacy purge receipt.
 Tests inject real layout changes into the private open seam to prove whole-chain rollback.
 
 Foreign keys stay enabled during every step. Changing foreign_keys inside the
