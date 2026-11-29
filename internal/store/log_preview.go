@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -9,21 +11,26 @@ import (
 // An archive without a retained run is unknown, never reclaimable.
 func (s *Store) LogProtected(ctx context.Context, id string) (bool, error) {
 	reason, err := s.LogProtection(ctx, id)
-	if err != nil && publicerr.Classify(err).Code() == publicerr.NotFound {
-		return false, nil
+	if err != nil {
+		if publicerr.Classify(err).Code() == publicerr.NotFound {
+			return false, nil
+		}
+		return false, err
 	}
-	return reason != "archive eligibility unknown", err
+	return reason != archiveEligibilityUnknown, nil
 }
 
 // LogProtection reports current durable blockers through the existing retention
 // owner. It grants no authority to delete, even when no current blocker exists.
 func (s *Store) LogProtection(ctx context.Context, id string) (string, error) {
-	var reason string
-	err := s.readers.QueryRowContext(ctx, `SELECT CASE
-WHEN status IN ('queued','running') THEN 'run is active'
-WHEN EXISTS(SELECT 1 FROM obligations WHERE run_id=r.id AND value<>'') THEN 'durable work protects logs'
-WHEN EXISTS(SELECT 1 FROM publications WHERE run_id=r.id AND status='pending') THEN 'publication protects logs'
-WHEN EXISTS(SELECT 1 FROM runs child INDEXED BY run_ref WHERE child.repo_id=r.repo_id AND child.ref=r.ref AND json_extract(child.origin,'$.resumed_from')=r.id) THEN 'resume lineage protects logs'
-ELSE 'archive eligibility unknown' END FROM runs r WHERE id=?`, id).Scan(&reason)
-	return reason, databaseError(err)
+	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return "", databaseError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	r, err := readRun(ctx, tx, id, false)
+	if err != nil {
+		return "", err
+	}
+	return retainedLogProtection(ctx, tx, r)
 }

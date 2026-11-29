@@ -72,24 +72,41 @@ func purgeable(ctx context.Context, tx *sql.Tx, runID string) error {
 	if err != nil {
 		return err
 	}
-	if !terminal(r.Status) {
+	reason, err := retainedLogProtection(ctx, tx, r)
+	if err != nil {
+		return err
+	}
+	if reason == "run is active" {
 		return refuse(purgeRunning, nil)
 	}
-	var protected bool
-	err = tx.QueryRowContext(ctx, `WITH RECURSIVE dependents(id) AS (
-SELECT ? UNION SELECT child.id FROM runs child INDEXED BY run_ref JOIN dependents p
-ON json_extract(child.origin,'$.resumed_from')=p.id WHERE child.repo_id=? AND child.ref=?)
-SELECT EXISTS(SELECT 1 FROM obligations JOIN dependents d ON run_id=d.id WHERE value<>'')
-OR EXISTS(SELECT 1 FROM publications JOIN dependents d ON run_id=d.id WHERE status='pending')
-OR EXISTS(SELECT 1 FROM promotions JOIN dependents d ON run_id=d.id OR json_extract(value,'$.source_run_id')=d.id WHERE status='pending')
-OR EXISTS(SELECT 1 FROM dependents WHERE id<>?)`, runID, r.RepositoryID, r.Ref, runID).Scan(&protected)
-	if err != nil {
-		return databaseError(err)
-	}
-	if protected || r.Origin.AssistRequested {
+	if reason != archiveEligibilityUnknown {
 		return refuse(purgeProtected, nil)
 	}
 	return nil
+}
+
+const archiveEligibilityUnknown = "archive eligibility unknown"
+
+// retainedLogProtection supplies both writer checks and read-only previews.
+// Callers hold their own transaction so the run and its blockers share a view.
+func retainedLogProtection(ctx context.Context, tx *sql.Tx, r stateport.Run) (string, error) {
+	if !terminal(r.Status) {
+		return "run is active", nil
+	}
+	if r.Origin.AssistRequested {
+		return "inspection protects logs", nil
+	}
+	var reason string
+	err := tx.QueryRowContext(ctx, `WITH RECURSIVE dependents(id) AS (
+SELECT ? UNION SELECT child.id FROM runs child INDEXED BY run_ref JOIN dependents p
+ON json_extract(child.origin,'$.resumed_from')=p.id WHERE child.repo_id=? AND child.ref=?)
+SELECT CASE
+WHEN EXISTS(SELECT 1 FROM obligations JOIN dependents d ON run_id=d.id WHERE value<>'') THEN 'durable work protects logs'
+WHEN EXISTS(SELECT 1 FROM publications JOIN dependents d ON run_id=d.id WHERE status='pending') THEN 'publication protects logs'
+WHEN EXISTS(SELECT 1 FROM promotions JOIN dependents d ON run_id=d.id OR json_extract(value,'$.source_run_id')=d.id WHERE status='pending') THEN 'promotion protects logs'
+WHEN EXISTS(SELECT 1 FROM dependents WHERE id<>?) THEN 'resume lineage protects logs'
+ELSE ? END`, r.ID, r.RepositoryID, r.Ref, r.ID, archiveEligibilityUnknown).Scan(&reason)
+	return reason, databaseError(err)
 }
 
 // Readiness has a reserved connection and performs no mutation or audit scan.
