@@ -121,9 +121,6 @@ func (s *Service) preparePurge(ctx context.Context, a actor.Actor, q runAction) 
 			return apicontract.Receipt{}, err
 		}
 		receipt := "logs:" + r.ID
-		if err := s.c.Runs.BeginPurge(ctx, action, r.ID, receipt); err != nil {
-			return apicontract.Receipt{}, err
-		}
 		if err := s.c.Logs.Purge(ctx, r); err != nil {
 			return apicontract.Receipt{}, err
 		}

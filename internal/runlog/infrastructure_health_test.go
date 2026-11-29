@@ -48,7 +48,7 @@ func assertLostDeliveryCertainty(t *testing.T, s *Store, id string) {
 		t.Fatal("untransferred uncertainty authorized removal")
 	}
 	if got, err := s.Infrastructure(t.Context(), id); err != nil || len(got) != 0 {
-		t.Fatal("purge retained uncertainty", got, err)
+		t.Fatal("refused purge exposed uncertain infrastructure", got, err)
 	}
 }
 

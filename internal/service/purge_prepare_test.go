@@ -43,3 +43,21 @@ func TestPurgeCompletedRepeatDoesNotRemoveAgain(t *testing.T) {
 		t.Fatal("completed repeat removed bytes again", removed, err)
 	}
 }
+
+func TestPurgePreparationOwnsDurableIntent(t *testing.T) {
+	f := setup(t)
+	f.seed(stepmodel.RunFailed)
+	f.logs.PurgeFunc = func(ctx context.Context, r stateport.Run) error {
+		receipt, err := f.store.PurgeReceipt(ctx, r.ID)
+		if err != nil || receipt.ID != "logs:"+r.ID || receipt.Completed {
+			t.Fatal("preparation did not establish pending intent", receipt, err)
+		}
+		if calls := f.store.Calls()["BeginPurge"]; calls != 1 {
+			t.Fatal("service repeated the preparation's durable begin", calls)
+		}
+		return nil
+	}
+	if _, err := f.s.Purge(t.Context(), admin(), actionInput{ID: runID, What: "logs", Reason: "space"}); err != nil {
+		t.Fatal(err)
+	}
+}

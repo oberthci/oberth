@@ -12,7 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/logcontract"
 )
 
-// archiveSnapshot runs under the gate on a sealed, synced generation. Its full
+// archiveSnapshot runs outside the gate on a sealed, synced generation. Its full
 // persisted set includes successful deliveries; Infrastructure intentionally does not.
 func (s *Store) archiveSnapshot(id string) (logcontract.ArchiveSnapshot, error) {
 	var out logcontract.ArchiveSnapshot

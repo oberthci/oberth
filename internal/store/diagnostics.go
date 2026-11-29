@@ -98,6 +98,8 @@ func workDiagnostics() map[refusal]diagnostic {
 			"Wait for a terminal verdict before purging evidence."},
 		purgeReceiptChanged: {publicerr.Conflict, "purge receipt differs from the recorded intent",
 			"Use the receipt recorded when the purge began."},
+		purgeReconciliation: {publicerr.Conflict, "purge is awaiting reconciliation",
+			"Repeat the same purge command after storage recovers."},
 		incompleteEvidence: {publicerr.Conflict, "native evidence sequence is incomplete",
 			"Complete the current native observation sequence before using its evidence."},
 		attemptChanged: {publicerr.Conflict, "publication attempt changed",

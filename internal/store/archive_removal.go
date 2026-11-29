@@ -20,6 +20,10 @@ func durableArchiveRemoval(progress *logcontract.ArchiveRemoval) bool {
 }
 
 func (s *Store) RecordArchiveRemoval(ctx context.Context, id, receipt string, progress logcontract.ArchiveRemoval) error {
+	// A pre-removal refusal observed no names and must preserve earlier facts.
+	if progress == (logcontract.ArchiveRemoval{}) {
+		return nil
+	}
 	if progress.RemovedLogical < 0 || len(progress.Reason) > 40 || progress.DirectorySynced && !durableArchiveRemoval(&progress) {
 		return refuse(invalid, nil)
 	}

@@ -41,6 +41,7 @@ const (
 	purgeProtected
 	purgeRunning
 	purgeReceiptChanged
+	purgeReconciliation
 	incompleteEvidence
 	assistedEvidence
 	attemptChanged

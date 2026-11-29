@@ -13,6 +13,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -87,6 +88,8 @@ func TestPurgeFinishRequiresKnownDurableRemoval(t *testing.T) {
 		_ = f.db.RecordArchiveRemoval(t.Context(), "run", "receipt", progress)
 		if err := f.db.FinishPurge(t.Context(), stateport.Action{Actor: "operator"}, "run", "receipt"); err == nil {
 			t.Fatal("finish accepted unsynced/unknown names", progress)
+		} else if p := publicerr.Classify(err); p.Reason() != "purge is awaiting reconciliation" || p.Remedy() != "Repeat the same purge command after storage recovers." {
+			t.Fatal("unsynced finish did not request reconciliation", err)
 		}
 		state, err := f.db.ArchiveState(t.Context(), "run")
 		requireOK(t, err)

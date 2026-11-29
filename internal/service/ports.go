@@ -44,7 +44,6 @@ type RunStore interface {
 	Finish(context.Context, stateport.Action, stateport.RunUpdate) error
 	Cancel(context.Context, stateport.Action, stateport.RunCancellation) (stateport.Obligation, error)
 	Obligations(context.Context, string) ([]stateport.Obligation, error)
-	BeginPurge(context.Context, stateport.Action, string, string) error
 	FinishPurge(context.Context, stateport.Action, string, string) error
 	PurgeReceipt(context.Context, string) (stateport.PurgeReceipt, error)
 }

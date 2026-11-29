@@ -70,7 +70,9 @@ func setup(t *testing.T) *fixture {
 	}}
 	f.logs = &testLogs{ReadFunc: func(context.Context, stateport.Run, apicontract.RunLogsArgs) (apicontract.LogResult, error) {
 		return apicontract.LogResult{Content: "output", Meta: logcontract.Meta{Follow: true, NextByteOffset: 23}}, nil
-	}, PurgeFunc: func(context.Context, stateport.Run) error { return nil }}
+	}, PurgeFunc: func(context.Context, stateport.Run) error { return nil }, PreparePurgeFunc: func(ctx context.Context, r stateport.Run, a stateport.Action) error {
+		return f.store.native.BeginPurge(ctx, a, r.ID, "logs:"+r.ID)
+	}}
 	f.starter = &testStarter{Start: func(context.Context, service.StartRequest) (apicontract.Receipt, error) {
 		return apicontract.Receipt{ID: "new-run", State: "running"}, nil
 	}}
@@ -78,7 +80,7 @@ func setup(t *testing.T) *fixture {
 	f.c.Authority = ports.AuthorityFuncs{CurrentFunc: f.store.Current, KeyPolicyFunc: f.store.KeyPolicy}
 	f.c.Git = ports.GitFuncs{ResolveRefFunc: f.git.ResolveRef, ListRefsFunc: f.git.ListRefs, ReleaseTagFunc: f.git.ReleaseTag}
 	f.c.Exec = ports.ExecFuncs{CancelFunc: f.exec.Cancel, InspectFunc: f.exec.Inspect, LocksFunc: f.exec.Locks}
-	f.c.Logs = ports.LogsFuncs{ReadFunc: f.logs.Read, PurgeFunc: f.logs.Purge, UsageFunc: func(_ context.Context, r stateport.Run) (logcontract.Usage, error) {
+	f.c.Logs = ports.LogsFuncs{ReadFunc: f.logs.Read, PurgeFunc: f.logs.Purge, PreparePurgeFunc: f.logs.PreparePurge, UsageFunc: func(_ context.Context, r stateport.Run) (logcontract.Usage, error) {
 		return logcontract.Usage{PhysicalRunID: r.ID}, nil
 	}}
 	f.setupMoving(t)

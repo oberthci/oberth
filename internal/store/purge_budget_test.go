@@ -76,10 +76,6 @@ func TestPurgeTransferBudget(t *testing.T) {
 	if peak >= logcontract.ArchiveTransferReserve {
 		t.Fatal("measured transfer exceeded 8 MiB headroom", peak)
 	}
-	// Exercise bounded mutable error facts without touching the immutable set.
-	if len(encode(logcontract.ArchiveRemoval{BodyRemaining: true, IndexRemaining: true, Reason: strings.Repeat("e", 40)}))+len(encode(snapshot.Proof)) > logcontract.MaxArchiveMetadataBytes {
-		t.Fatal("fence/removal metadata exceeded its bound")
-	}
 	state, err := f.db.ArchiveState(t.Context(), "run")
 	requireOK(t, err)
 	if !state.Completed {

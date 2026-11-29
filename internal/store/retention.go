@@ -71,8 +71,11 @@ func checkPurgeFinish(ctx context.Context, tx *sql.Tx, runID, snapshot string) e
 		return purgeable(ctx, tx, runID)
 	}
 	var record archivePurgeRecord
-	if json.Unmarshal([]byte(snapshot), &record) != nil || !validArchiveSnapshot(record.ArchiveSnapshot) || !durableArchiveRemoval(record.Removal) {
+	if json.Unmarshal([]byte(snapshot), &record) != nil || !validArchiveSnapshot(record.ArchiveSnapshot) {
 		return refuse(purgeReceiptChanged, nil)
+	}
+	if !durableArchiveRemoval(record.Removal) {
+		return refuse(purgeReconciliation, nil)
 	}
 	return nil
 }
@@ -137,7 +140,7 @@ WHEN EXISTS(SELECT 1 FROM obligations JOIN dependents d ON run_id=d.id WHERE val
 WHEN EXISTS(SELECT 1 FROM publications JOIN dependents d ON run_id=d.id WHERE status='pending') THEN 'publication protects logs'
 WHEN EXISTS(SELECT 1 FROM promotions JOIN dependents d ON run_id=d.id OR json_extract(value,'$.source_run_id')=d.id WHERE status='pending') THEN 'promotion protects logs'
 WHEN EXISTS(SELECT 1 FROM dependents d JOIN runs child ON child.id=d.id WHERE d.id<>? AND
-(child.status NOT IN ('passed','failed','cancelled') OR COALESCE(json_extract(child.origin,'$.assist_requested'),0)
+(COALESCE(json_extract(child.origin,'$.assist_requested'),0)
 OR child.archive_unknown<>0 OR child.archive_handoff='')) THEN 'resume lineage protects logs'
 ELSE ? END`, r.ID, r.RepositoryID, r.Ref, r.ID, archiveEligibilityUnknown).Scan(&reason)
 	return reason, databaseError(err)

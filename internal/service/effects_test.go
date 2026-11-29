@@ -52,8 +52,9 @@ func (f *testStarter) StartRun(ctx context.Context, q service.StartRequest) (api
 }
 
 type testLogs struct {
-	ReadFunc  func(context.Context, stateport.Run, apicontract.RunLogsArgs) (apicontract.LogResult, error)
-	PurgeFunc func(context.Context, stateport.Run) error
+	ReadFunc         func(context.Context, stateport.Run, apicontract.RunLogsArgs) (apicontract.LogResult, error)
+	PurgeFunc        func(context.Context, stateport.Run) error
+	PreparePurgeFunc func(context.Context, stateport.Run, stateport.Action) error
 }
 
 func (f *testLogs) Read(ctx context.Context, r stateport.Run, q apicontract.RunLogsArgs) (apicontract.LogResult, error) {
@@ -61,7 +62,9 @@ func (f *testLogs) Read(ctx context.Context, r stateport.Run, q apicontract.RunL
 }
 func (f *testLogs) Purge(ctx context.Context, r stateport.Run) error { return f.PurgeFunc(ctx, r) }
 
-func (*testLogs) PreparePurge(context.Context, stateport.Run, stateport.Action) error { return nil }
+func (f *testLogs) PreparePurge(ctx context.Context, r stateport.Run, a stateport.Action) error {
+	return f.PreparePurgeFunc(ctx, r, a)
+}
 
 func (*testLogs) Usage(_ context.Context, r stateport.Run) (logcontract.Usage, error) {
 	return logcontract.Usage{PhysicalRunID: r.ID}, nil

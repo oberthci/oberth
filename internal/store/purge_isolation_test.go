@@ -62,7 +62,7 @@ func (c *purgeIsolationCase) blockLookup() {
 }
 
 func TestPurgeWriterIsolation(t *testing.T) {
-	for _, phase := range []string{"handoff", "begin", "reconciliation", "finish", "startup", "cache"} {
+	for _, phase := range []string{"handoff", "begin", "reconciliation", "removal", "removal-record", "finish", "startup", "cache"} {
 		t.Run(phase, func(t *testing.T) { checkPurgeWriterIsolation(t, phase) })
 	}
 }
@@ -97,10 +97,18 @@ func (c *purgeIsolationCase) operation(t *testing.T) func(context.Context) error
 			_, lookup := p.Resolve(ctx)
 			return errors.Join(err, lookup)
 		}
-	case "finish":
+	case "removal":
+		f.transfer(t)
+		c.blockLookup()
+		return func(ctx context.Context) error { _, err := f.logs.Purge(ctx, "run"); return err }
+	case "removal-record", "finish":
 		f.transfer(t)
 		progress, err := f.logs.Purge(t.Context(), "run")
 		requireOK(t, err)
+		if c.phase == "removal-record" {
+			c.blockWriter(t.Context(), "removal.before-acquire")
+			return func(ctx context.Context) error { return f.db.RecordArchiveRemoval(ctx, "run", "receipt", progress) }
+		}
 		requireOK(t, f.db.RecordArchiveRemoval(t.Context(), "run", "receipt", progress))
 		c.blockWriter(t.Context(), "finish.before-acquire")
 		return func(ctx context.Context) error {

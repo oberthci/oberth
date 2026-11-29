@@ -91,6 +91,33 @@ func TestPurgeCrashMatrix(t *testing.T) {
 	}
 }
 
+func TestPurgeRemovesBodyBeforeIndex(t *testing.T) {
+	s, _, proof := purgeFaultFixture(t)
+	var removed []string
+	progress, err := withRemovalSeal(t, s, func() (logcontract.ArchiveRemoval, error) {
+		return s.removeArchive(t.Context(), "run", proof, archiveRemovalOps{
+			remove: func(name string) error {
+				removed = append(removed, name)
+				if err := s.root.Remove(name); err != nil {
+					return err
+				}
+				if len(removed) == 1 {
+					_, bodyErr := s.root.Lstat("run.log")
+					_, indexErr := s.root.Lstat("run.index.json")
+					if !errors.Is(bodyErr, os.ErrNotExist) || indexErr != nil {
+						t.Error("first unlink must remove body and retain index proof", bodyErr, indexErr)
+					}
+				}
+				return nil
+			}, sync: s.syncDirectory,
+		})
+	})
+	requireArchiveOK(t, err)
+	if !reflect.DeepEqual(removed, []string{"run.log", "run.index.json"}) || !progress.DirectorySynced {
+		t.Fatal("removal did not unlink body then index and sync", removed, progress)
+	}
+}
+
 func TestPurgeRemovalProcessDeath(t *testing.T) {
 	if directory := os.Getenv("OBERTH_PURGE_CHILD_ROOT"); directory != "" {
 		s, err := Open(t.Context(), directory, 4096)

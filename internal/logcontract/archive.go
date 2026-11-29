@@ -39,6 +39,7 @@ type ArchiveSnapshot struct {
 
 // ArchiveRemoval is bounded progress for one attempt, not reclaimed capacity.
 // The immutable proof always retains the original logical and allocated totals.
+// Its zero value means no removal work ran and supplies no progress to record.
 type ArchiveRemoval struct {
 	BodyRemaining, IndexRemaining bool
 	DirectorySynced               bool

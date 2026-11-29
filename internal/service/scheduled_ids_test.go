@@ -22,6 +22,9 @@ func scheduledRunFixture(t *testing.T, repoName string) (*fixture, stateport.Run
 	state := landedStore(t, f)
 	registerContractRepository(t, state, repoName)
 	f.c.Runs, f.c.Catalog, f.c.Events = state, state, state
+	f.logs.PreparePurgeFunc = func(ctx context.Context, r stateport.Run, a stateport.Action) error {
+		return state.BeginPurge(ctx, a, r.ID, "logs:"+r.ID)
+	}
 	f.restart(t)
 	return f, acceptScheduledRun(t, f, repoName)
 }
