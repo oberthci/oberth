@@ -16,6 +16,7 @@ from tools.gate_fixture import GateFixture
 from tools.gate_go import GoGateTests
 from tools.gate_vendor import VendorGateTests
 from tools.gate_signal import SignalGateTests
+from tools.gate_store import StoreCheck
 
 
 class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, unittest.TestCase):
@@ -467,8 +468,12 @@ class HoldNamespaceGate(unittest.TestCase):
             binary = Path(tmp)
             for name, body in {
                 "python3": "exit 0\n",
+                "bao": "exit 0\n",
                 "lint": 'printf "fixture\\n"\n',
-                "go": 'if [ "$1" = test ]; then\n'
+                "go": 'case "$*" in *TestComposedStoreRefusesConditionedPathFromBranchPod*)\n'
+                      '  printf "%s\\n" "--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (1.00s)"\n'
+                      '  exit 0 ;; esac\n'
+                      'if [ "$1" = test ]; then\n'
                       '  case " $* " in *" -v "*) ;; *) exit 17 ;; esac\n'
                       '  printf "hold-namespaces: SKIPPED: fixture user namespaces disabled\\n"\n'
                       '  test "${OBERTH_REQUIRE_HOLD_NAMESPACES:-}" != 1\n'
