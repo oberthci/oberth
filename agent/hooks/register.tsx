@@ -14,6 +14,7 @@ type Page = Awaited<ReturnType<typeof list>>
 type Loop = { count: number; timer?: Timer; pending?: Promise<Page>; pendingCount?: number; stopped?: boolean }
 
 function poll($: EngineInterface, options: PluginOptions, loop: Loop, count = loop.count): Promise<Page> {
+  if (loop.stopped) return Promise.reject(new Error('Session ended.'))
   if (loop.pending) {
     const requested = loop.pendingCount ?? 0
     return loop.pending.then(page => count <= requested ? page : poll($, options, loop, count))

@@ -626,6 +626,46 @@ test('session end cancels the sole refresh timer and clears the box', { options 
   await ui.unmount()
 })
 
+for (const transition of ['live', 'end', 'replace'] as const) {
+  test(`RV1 pending larger refresh respects session ${transition}`, { options }, async ($, on) => {
+    bottom(on)
+    const clock = mock.clock(on)
+    let release!: () => void
+    const blocked = new Promise<void>(resolve => { release = resolve })
+    const reads: number[] = []
+    const replacement = run('eeeeeeee000000000000000000000000')
+    on('process.run', async (_, e) => {
+      reads.push(Number(e.argv[e.argv.indexOf('--limit') + 1]))
+      const first = reads.length === 1
+      if (first) await blocked
+      return { value: { exitCode: 0, stdout: JSON.stringify({ runs: [first ? run() : replacement] }),
+        stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+    await $.session.start(start)
+    const explicit = $.command.run({ ...commandInput, command: 'oberth-runs', args: '--limit=10' })
+    await clock.advance(0)
+    expect(reads).toEqual([3])
+    if (transition === 'end') {
+      await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'clear' })
+    } else if (transition === 'replace') {
+      await startSession($, on)
+    }
+    release()
+    await explicit
+    await clock.advance(0)
+    expect(reads).toEqual(transition === 'live' ? [3, 10] : transition === 'replace' ? [3, 3] : [3])
+    if (transition === 'end') {
+      expect(await boxLines($)).toEqual([])
+      await clock.advance(REFRESH_MS * 2)
+      expect(reads).toEqual([3])
+    } else if (transition === 'replace') {
+      expect((await boxLines($))[1]).toContain('eeeeeeee')
+      await clock.advance(REFRESH_MS)
+      expect(reads).toEqual([3, 3, 3])
+    }
+  })
+}
+
 
 
 const six = [1, 2, 3, 4, 5, 6].map(n => run(String(n).repeat(8) + '0'.repeat(24)))
