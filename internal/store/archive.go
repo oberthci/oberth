@@ -226,9 +226,6 @@ func recordedArchiveOptions(options stateport.Options, m manifest) (stateport.Op
 	if m.Schema > options.Schema {
 		return options, refuse(newerSchema, nil)
 	}
-	if _, err := currentSchema().layout(m.Schema); err != nil {
-		return options, err
-	}
 	options.Schema = m.Schema
 	return options, nil
 }

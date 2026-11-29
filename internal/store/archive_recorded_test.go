@@ -4,8 +4,27 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
+
+func TestRecordedArchiveInspectionHonorsSchemaBound(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	options := backupOptions(s)
+	var archive bytes.Buffer
+	report, err := s.Snapshot(t.Context(), options, &archive)
+	requireOK(t, err)
+	backup := backupForTest(t, s)
+	got, err := backup.InspectRecorded(t.Context(), options, bytes.NewReader(archive.Bytes()))
+	requireOK(t, err)
+	if got != report {
+		t.Fatal("inspection changed supported archive evidence", got, report)
+	}
+	options.Schema = 6
+	_, err = backup.InspectRecorded(t.Context(), options, bytes.NewReader(archive.Bytes()))
+	requireCode(t, err, publicerr.SchemaRefused)
+}
 
 func TestRecordedArchiveInspectionRefusesUnsupportedSources(t *testing.T) {
 	t.Parallel()
