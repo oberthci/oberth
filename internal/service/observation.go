@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -145,10 +147,6 @@ func (s *Service) authorizeObservation(ctx context.Context, a actor.Actor, v sta
 }
 
 func (s *Service) ReadTask(ctx context.Context, c apicontract.Caller, id string, cancel bool) (apicontract.Task, error) {
-	store, err := s.observationStore()
-	if err != nil {
-		return apicontract.Task{}, err
-	}
 	for range 8 {
 		v, state, err := s.loadObservation(ctx, c, id)
 		if err != nil {
@@ -157,32 +155,58 @@ func (s *Service) ReadTask(ctx context.Context, c apicontract.Caller, id string,
 		if v.Status != "working" {
 			return observationTask(v, s.c.Now()), nil
 		}
-		revision := v.Revision
+		var diagnostic error
 		if cancel {
 			v.Status = "cancelled"
-		} else if err := s.materializeObservation(ctx, c.Actor, &v, &state); err != nil {
-			return apicontract.Task{}, err
+		} else if diagnostic = s.materializeObservation(ctx, c.Actor, &v, &state); diagnostic != nil {
+			if publicerr.Classify(diagnostic).Code() == publicerr.Forbidden {
+				return apicontract.Task{}, diagnostic
+			}
+			v.Status, v.Error = "failed", observationError(v.ID)
 		}
-		v.Updated, v.Revision = s.c.Now().UTC(), revision+1
-		if v.Status != "working" {
-			v.Expires = minTime(maxTime(v.Expires, v.Updated.Add(time.Hour)), v.Created.Add(26*time.Hour))
-		}
-		v.State, err = json.Marshal(state)
-		if err != nil {
-			return apicontract.Task{}, err
-		}
-		if err := s.authorizeObservation(ctx, c.Actor, v, state); err != nil {
-			return apicontract.Task{}, err
-		}
-		saved, err := store.SaveObservation(ctx, v, revision)
+		saved, err := s.saveObservation(ctx, c, &v, state)
 		if err != nil {
 			return apicontract.Task{}, err
 		}
 		if saved {
+			if diagnostic != nil {
+				s.c.OnError(observationDiagnostic(v.ID, diagnostic))
+			}
 			return observationTask(v, s.c.Now()), nil
 		}
 	}
 	return apicontract.Task{}, refuse(unavailable)
+}
+
+func observationDiagnostic(id string, err error) error {
+	cause := errors.Unwrap(err)
+	if cause == nil {
+		return fmt.Errorf("observation %s: %w", id, err)
+	}
+	for next := errors.Unwrap(cause); next != nil; next = errors.Unwrap(cause) {
+		cause = next
+	}
+	return fmt.Errorf("observation %s: %w; cause: %w", id, err, cause)
+}
+
+func (s *Service) saveObservation(ctx context.Context, c apicontract.Caller, v *stateport.ObservationRecord, state observationState) (bool, error) {
+	store, err := s.observationStore()
+	if err != nil {
+		return false, err
+	}
+	revision := v.Revision
+	v.Updated, v.Revision = s.c.Now().UTC(), revision+1
+	if v.Status != "working" {
+		v.Expires = minTime(maxTime(v.Expires, v.Updated.Add(time.Hour)), v.Created.Add(26*time.Hour))
+	}
+	v.State, err = json.Marshal(state)
+	if err != nil {
+		return false, err
+	}
+	if err := s.authorizeObservation(ctx, c.Actor, *v, state); err != nil {
+		return false, err
+	}
+	return store.SaveObservation(ctx, *v, revision)
 }
 
 func (s *Service) loadObservation(ctx context.Context, c apicontract.Caller, id string) (stateport.ObservationRecord, observationState, error) {
@@ -203,15 +227,8 @@ func (s *Service) loadObservation(ctx context.Context, c apicontract.Caller, id 
 
 func (s *Service) materializeObservation(ctx context.Context, a actor.Actor, v *stateport.ObservationRecord, state *observationState) error {
 	value, ready, err := s.evaluateObservation(ctx, a, v, state)
-	if err != nil {
-		if publicerr.Classify(err).Code() == publicerr.Forbidden {
-			return err
-		}
-		v.Status, v.Error = "failed", observationError()
-		return nil
-	}
-	if !ready {
-		return nil
+	if err != nil || !ready {
+		return err
 	}
 	return freezeObservationResult(v, state, value)
 }
@@ -228,8 +245,7 @@ func freezeObservationResult(v *stateport.ObservationRecord, state *observationS
 	}
 	v.Result = result
 	if err != nil {
-		v.Status, v.Error = "failed", observationError()
-		return nil
+		return err
 	}
 	// The frozen result now owns an immediate event snapshot's bytes.
 	state.EventSnapshot = nil
@@ -265,8 +281,9 @@ func observationTask(v stateport.ObservationRecord, now time.Time) apicontract.T
 	return task
 }
 
-func observationError() json.RawMessage {
-	return json.RawMessage(`{"code":-32603,"message":"Observation evaluation failed.","data":{"reason":"Observation evaluation failed.","remedy":"Read the target's current state and attach a new observation."}}`)
+func observationError(id string) json.RawMessage {
+	data, _ := json.Marshal(map[string]any{"code": -32603, "message": "Observation evaluation failed.", "data": map[string]string{"reason": "Observation evaluation failed.", "remedy": "Read the target's current state and attach a new observation.", "detail": "Reference: " + id}})
+	return data
 }
 
 func observationPhrase(status string) string {
