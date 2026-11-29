@@ -19,7 +19,7 @@ import (
 func TestRestoreYesPriorSchemaUsesSourceRelease(t *testing.T) {
 	t.Parallel()
 	archive, profile, source := priorSchemaRestoreArchive(t)
-	_, target := signedInstallSchema(t, "v0.30.20", 7)
+	_, target := signedInstallSchema(t, "v0.30.20", store.Schema)
 	for _, tc := range []struct {
 		version, directory, reason string
 		reads                      int32

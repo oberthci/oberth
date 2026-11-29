@@ -168,7 +168,7 @@ func (p *pendingAdministratorServer) assertHandoff(t *testing.T, pending install
 	t.Helper()
 	p.mu.Lock()
 	refusals, reads, backups := p.refusals, p.oldStateReads, p.oldBackupTransfers
-	p.schema = 7
+	p.schema = store.Schema
 	p.mu.Unlock()
 	if refusals < 3 || reads < 2 || backups < 2 {
 		t.Fatal("upgrade did not authenticate both source reads and backup with retained authority", refusals, reads, backups)

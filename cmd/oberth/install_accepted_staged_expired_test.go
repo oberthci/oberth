@@ -11,12 +11,13 @@ import (
 
 	"github.com/oberthci/oberth/internal/clientcert"
 	"github.com/oberthci/oberth/internal/installer"
+	"github.com/oberthci/oberth/internal/store"
 	"golang.org/x/crypto/ssh"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestRV1AcceptedStagedAuthorityWithExpiredPredecessor(t *testing.T) {
-	f, peer := pendingAdministratorFixture(t, 7)
+	f, peer := pendingAdministratorFixture(t, store.Schema)
 	pending := pendingInstallationProfile(t, f.session.app.base)
 	f.session.profile = pending
 	previous, err := f.session.engine.Credentials.PreviousAdministrator(f.session.engine.Now())

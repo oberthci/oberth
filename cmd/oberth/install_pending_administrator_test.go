@@ -26,8 +26,8 @@ import (
 
 func TestUpgradeCommandResumesPublishedAdministrator(t *testing.T) {
 	t.Parallel()
-	for _, schema := range []int{6, 7} {
-		t.Run(map[int]string{6: "schema migration", 7: "same schema"}[schema], func(t *testing.T) {
+	for _, schema := range []int{6, store.Schema} {
+		t.Run(map[int]string{6: "schema migration", store.Schema: "same schema"}[schema], func(t *testing.T) {
 			f, peer := pendingAdministratorFixture(t, schema)
 			pending := pendingInstallationProfile(t, f.session.app.base)
 			f.session.profile = pending
@@ -57,7 +57,7 @@ func TestUpgradeCommandResumesPublishedAdministrator(t *testing.T) {
 
 func TestPendingUpgradeCannotRecoverWithRevokedAuthority(t *testing.T) {
 	t.Parallel()
-	f, peer := pendingAdministratorFixture(t, 7)
+	f, peer := pendingAdministratorFixture(t, store.Schema)
 	f.session.profile = pendingInstallationProfile(t, f.session.app.base)
 	peer.mu.Lock()
 	peer.accepted = [32]byte{}
@@ -79,7 +79,7 @@ func TestPendingUpgradeCannotRecoverWithRevokedAuthority(t *testing.T) {
 
 func TestOfflineRollbackDoesNotRequirePreviousAdministratorCertificate(t *testing.T) {
 	t.Parallel()
-	f, peer := pendingAdministratorFixture(t, 7)
+	f, peer := pendingAdministratorFixture(t, store.Schema)
 	f.session.profile = pendingInstallationProfile(t, f.session.app.base)
 	previous, err := f.session.engine.Credentials.PreviousAdministrator(f.session.engine.Now())
 	if err != nil {
@@ -109,7 +109,7 @@ func pendingAdministratorFixture(t *testing.T, schema int) (signedMaintenance, *
 	now := (client.Config{}).Time()
 	engine.Now = func() time.Time { return now }
 	peer := newPendingAdministratorServer(t, engine, schema)
-	version := map[int]string{6: "v0.30.19", 7: "v0.30.20"}[schema]
+	version := map[int]string{6: "v0.30.19", store.Schema: "v0.30.20"}[schema]
 	earlier, previous := signedInstallSchema(t, version, schema)
 	choices := installer.Choices{Context: "chosen", URL: peer.address()}
 	p, err := engine.Prepare(t.Context(), earlier, choices)
@@ -122,7 +122,7 @@ func pendingAdministratorFixture(t *testing.T, schema int) (signedMaintenance, *
 		t.Fatal(err)
 	}
 	peer.start(t, installed.Profile)
-	_, target := signedInstallSchema(t, "v0.30.20", 7)
+	_, target := signedInstallSchema(t, "v0.30.20", store.Schema)
 	f := signedMaintenance{session: installationSession{engine: engine, app: application{base: base, config: client.Config{Now: engine.Now}}, choices: choices,
 		profile: installed.Profile, name: "installed", options: stateport.Options{Schema: schema, Protocol: stateport.DefaultProtocol()}}, charts: charts, previous: previous, target: target}
 	interruptAdministratorPublication(t, f)

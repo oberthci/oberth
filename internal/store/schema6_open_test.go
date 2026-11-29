@@ -44,8 +44,10 @@ func TestSchema6OpenMigratesObservationsAndPreservesHistory(t *testing.T) {
 	options.Schema = 6
 	probeMainSchema6(t, path)
 	report, err := verifyDatabase(t.Context(), path, options)
-	requireCode(t, err, publicerr.SchemaRefused) // Backups require their exact schema reader before upgrade.
-	_ = report
+	requireOK(t, err)
+	if report.AuditHead != head || report.Schema != 6 {
+		t.Fatal("archive verification changed source identity", report)
+	}
 	for range 2 {
 		s, err := Open(t.Context(), path, testOptions())
 		requireOK(t, err)

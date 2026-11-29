@@ -33,7 +33,7 @@ func TestUpgradeSchema6ThroughVerifiedBackupAndServerOpen(t *testing.T) {
 	source := previousUpgradeSource(t, path, options)
 	m := installer.Maintenance{Engine: f.engine, Source: source, Options: options,
 		ReleaseFiles: func(context.Context, string) (fs.FS, error) { return os.DirFS(directory), nil }}
-	target, _ := signedInstallSchema(t, "v0.30.20", 7)
+	target, _ := signedInstallSchema(t, "v0.30.20", store.Schema)
 	p, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func assertUpgradedDatabase(t *testing.T, f restoreCluster, path string, before 
 		}
 	}
 	after := upgradeDatabaseRows(t.Context(), t, path)
-	if after[0] != "7" || !reflect.DeepEqual(before[1:], after[1:]) {
+	if after[0] != fmt.Sprint(store.Schema) || !reflect.DeepEqual(before[1:], after[1:]) {
 		t.Fatal("upgrade changed records, binding or audit history")
 	}
 }
@@ -154,7 +154,9 @@ func upgradeDatabaseRows(ctx context.Context, t *testing.T, path string) []strin
 	for _, query := range []string{
 		`SELECT CAST(schema_number AS TEXT) FROM protocol`,
 		`SELECT identity,domain FROM protocol`,
-		`SELECT * FROM runs`, `SELECT * FROM issues`, `SELECT * FROM repositories`,
+		`SELECT sequence,id,repo_id,ref,status,release,origin,summary,admission,findings,revision,
+evidence_complete,evidence_sequence,evidence_expected,evidence_received,step_count,steps_planned_exact,steps_pending,
+steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown FROM runs`, `SELECT * FROM issues`, `SELECT * FROM repositories`,
 		`SELECT * FROM authority_grants`, `SELECT * FROM audit`, `SELECT * FROM audit_head`,
 	} {
 		rows, err := db.QueryContext(ctx, query)
@@ -191,7 +193,7 @@ func assertSchemaRollbackUnchanged(t *testing.T, m installer.Maintenance, f rest
 	f.client.ClearActions()
 	history, applies := f.charts.History, len(f.charts.Applies)
 	if err := m.Rollback(t.Context()); err == nil {
-		t.Fatal("rollback across schema 7 to 6 succeeded")
+		t.Fatal("rollback across database schemas succeeded")
 	}
 	if len(f.client.Actions()) != 0 || len(f.charts.Applies) != applies || !reflect.DeepEqual(history, f.charts.History) || !reflect.DeepEqual(before, upgradeDatabaseRows(t.Context(), t, path)) {
 		t.Fatal("refused schema rollback changed the installation")

@@ -3,12 +3,14 @@ package main
 import (
 	"os"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/store"
 )
 
 // A lost publication reply can leave the local profile pending even though
 // the running server has already switched to the staged administrator.
 func TestRV1AuthorizedPendingUpgradeWithoutPredecessorCertificate(t *testing.T) {
-	f, peer := pendingAdministratorFixture(t, 7)
+	f, peer := pendingAdministratorFixture(t, store.Schema)
 	pending := pendingInstallationProfile(t, f.session.app.base)
 	f.session.profile = pending
 	previous, err := f.session.engine.Credentials.PreviousAdministrator(f.session.engine.Now())

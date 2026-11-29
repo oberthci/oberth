@@ -108,6 +108,17 @@ func foreignSchemaFixture(t *testing.T, s *Store, index int, expected *stateport
 		// Foreign archives use a supported frozen layout, so Snapshot can emit
 		// them while the destination still refuses their different binding.
 		execute(t, s.writer, `DROP TABLE observations`)
+		for _, statement := range []string{
+			`ALTER TABLE runs DROP COLUMN archive_generation`,
+			`ALTER TABLE runs DROP COLUMN archive_handoff`,
+			`ALTER TABLE runs DROP COLUMN archive_unknown`,
+			`ALTER TABLE purge DROP COLUMN version`,
+			`ALTER TABLE purge DROP COLUMN snapshot`,
+			`ALTER TABLE purge DROP COLUMN begun_at`,
+			`ALTER TABLE purge DROP COLUMN completed_at`,
+		} {
+			execute(t, s.writer, statement)
+		}
 		var trigger string
 		if err := s.writer.QueryRowContext(t.Context(), `SELECT sql FROM sqlite_master WHERE name='protocol_immutable'`).Scan(&trigger); err != nil {
 			t.Fatal(err)
