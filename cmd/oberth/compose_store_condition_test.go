@@ -58,11 +58,12 @@ func TestComposedStoreRefusesConditionedPathFromBranchPod(t *testing.T) {
 	f.deliverSource(t, branch)
 	f.checkDirectConditionStore(t, branch, sign, false)
 	f.git.Write(t, "advance.txt", []byte("new default head\n"))
-	f.git.CommitFile(t, "advance default head")
+	commit := f.git.CommitFile(t, "advance default head")
 	if out, err := f.pushResult(t, "refs/heads/main", "-o", "oberth.run=1"); err != nil {
 		t.Fatal("operator default push failed", out, err)
 	}
 	main := f.waitMatchingRun(t, func(r stateport.Run) bool { return r.Ref == "refs/heads/main" && r.Origin.WorkflowUID != "" })
+	assertConditionedPushAdmission(t, main, commit)
 	f.deliverSource(t, main)
 	f.checkDirectConditionStore(t, main, sign, true)
 }
@@ -127,10 +128,12 @@ func (f *composedFixture) localConditionStore(t *testing.T) func(string, string)
 	t.Helper()
 	address := startConditionStore(t)
 	target, _ := url.Parse("http://" + address)
-	proxy := httptest.NewTLSServer(httputil.NewSingleHostReverseProxy(target))
+	f.config.SecretStore.Audience = "condition-store"
+	cfg := storeConfiguration(f.config)
+	sign, auth := configureConditionReview(t, cfg)
+	proxy := httptest.NewTLSServer(conditionStoreProxy(target, auth))
 	t.Cleanup(proxy.Close)
 	f.config.SecretStore.Address = proxy.URL
-	f.config.SecretStore.Audience = "condition-store"
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: proxy.Certificate().Raw})
 	if err := os.WriteFile(f.config.Files.SecretStoreCA, ca, 0600); err != nil {
 		t.Fatal(err)
@@ -140,16 +143,54 @@ func (f *composedFixture) localConditionStore(t *testing.T) func(string, string)
 		t.Fatal(err)
 	}
 	t.Cleanup(client.Close)
-	cfg := storeConfiguration(f.config)
 	root := []byte("condition-fixture-root")
 	if err := client.Setup(t.Context(), root, cfg); err != nil {
 		t.Fatal("local store setup failed", err)
 	}
-	sign := configureConditionReview(t, client, cfg, root)
 	if err := os.WriteFile(f.config.Files.SecretStoreToken, sign(cfg.ServerNamespace, cfg.ServerAccount), 0600); err != nil {
 		t.Fatal(err)
 	}
 	return sign
+}
+
+// The local process has no in-cluster files. Substitute the local TokenReview
+// configuration at bootstrap; Setup installs and checks actual policies/roles.
+// Only auth configuration is adapted; login and store reads reach the store.
+func conditionStoreProxy(target *url.URL, auth map[string]any) *httputil.ReverseProxy {
+	p := httputil.NewSingleHostReverseProxy(target)
+	direct := p.Director
+	p.Director = func(r *http.Request) {
+		direct(r)
+		if r.Method != "POST" || !strings.HasSuffix(r.URL.Path, "/config") {
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		bootstrap := []byte(`{"disable_local_ca_jwt":false,"kubernetes_host":"https://kubernetes.default.svc"}`)
+		if bytes.Equal(raw, bootstrap) {
+			raw, _ = json.Marshal(auth)
+		}
+		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
+	}
+	p.ModifyResponse = func(r *http.Response) error {
+		if r.Request.Method != "GET" || !strings.HasSuffix(r.Request.URL.Path, "/config") || r.StatusCode != http.StatusOK {
+			return nil
+		}
+		var reply map[string]any
+		err := json.NewDecoder(r.Body).Decode(&reply)
+		_ = r.Body.Close()
+		if err != nil {
+			return err
+		}
+		if data, ok := reply["data"].(map[string]any); ok {
+			data["kubernetes_host"] = "https://kubernetes.default.svc"
+			data["disable_local_ca_jwt"] = false
+		}
+		raw, err := json.Marshal(reply)
+		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
+		r.Header.Del("Content-Length")
+		return err
+	}
+	return p
 }
 
 func startConditionStore(t *testing.T) string {
@@ -190,7 +231,7 @@ func startConditionStore(t *testing.T) string {
 	}
 }
 
-func configureConditionReview(t *testing.T, client *secretstore.Client, cfg secretstore.Config, root []byte) func(string, string) []byte {
+func configureConditionReview(t *testing.T, cfg secretstore.Config) (func(string, string) []byte, map[string]any) {
 	t.Helper()
 	private, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -205,11 +246,8 @@ func configureConditionReview(t *testing.T, client *secretstore.Client, cfg secr
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.JSON(t.Context(), secretstore.Request{Method: "POST", Path: "/auth/" + cfg.AuthMount + "/config", Token: root, Body: map[string]any{"kubernetes_host": reviewer.URL, "kubernetes_ca_cert": string(ca), "token_reviewer_jwt": string(sign("review", "review")), "disable_local_ca_jwt": true, "disable_iss_validation": true, "pem_keys": []string{string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: public}))}}}, nil)
-	if err != nil {
-		t.Fatal("local identity review setup failed", err)
-	}
-	return sign
+	auth := map[string]any{"kubernetes_host": reviewer.URL, "kubernetes_ca_cert": string(ca), "token_reviewer_jwt": string(sign("review", "review")), "disable_local_ca_jwt": true, "disable_iss_validation": true, "pem_keys": []string{string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: public}))}}
+	return sign, auth
 }
 
 type conditionSigner struct {
