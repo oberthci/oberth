@@ -76,6 +76,16 @@ func (b *Backup) Snapshot(ctx context.Context, options stateport.Options, out io
 }
 
 func (b *Backup) Inspect(ctx context.Context, options stateport.Options, in io.Reader) (report stateport.BackupReport, resultErr error) {
+	return b.inspect(ctx, options, in, false)
+}
+
+// InspectRecorded verifies the archive's exact source layout from the migration
+// catalog, without migrating it. Options.Schema is the newest accepted version.
+func (b *Backup) InspectRecorded(ctx context.Context, options stateport.Options, in io.Reader) (stateport.BackupReport, error) {
+	return b.inspect(ctx, options, in, true)
+}
+
+func (b *Backup) inspect(ctx context.Context, options stateport.Options, in io.Reader, recorded bool) (report stateport.BackupReport, resultErr error) {
 	if err := backupInput(ctx, options, in != nil); err != nil {
 		return report, err
 	}
@@ -84,7 +94,7 @@ func (b *Backup) Inspect(ctx context.Context, options stateport.Options, in io.R
 		return report, err
 	}
 	defer func() { resultErr = errors.Join(resultErr, cleanup()) }()
-	return inspectArchiveTo(ctx, options, in, archiveInspection{database: file, verify: func(ctx context.Context, options stateport.Options) (stateport.BackupReport, error) {
+	return inspectArchiveTo(ctx, options, in, archiveInspection{database: file, recorded: recorded, verify: func(ctx context.Context, options stateport.Options) (stateport.BackupReport, error) {
 		return verifyInspection(ctx, file, options)
 	}})
 }

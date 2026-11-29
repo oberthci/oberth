@@ -12,8 +12,15 @@ import (
 
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/installer"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
 )
+
+type restoreInspector struct{ *store.Backup }
+
+func (s restoreInspector) Inspect(ctx context.Context, options stateport.Options, in io.Reader) (stateport.BackupReport, error) {
+	return s.InspectRecorded(ctx, options, in)
+}
 
 func (a application) reviewRestore(ctx context.Context, r installationRequest, out io.Writer) error {
 	verifyOnly := r.enabled("dry-run") || r.name == "backup verify"
@@ -43,13 +50,14 @@ func (a application) reviewRestore(ctx context.Context, r installationRequest, o
 	if err != nil {
 		return err
 	}
-	config := installer.RestoreReviewConfig{Path: r.text("from"), IdentityPath: identity, Inspector: inspector, Options: options,
+	config := installer.RestoreReviewConfig{Path: r.text("from"), IdentityPath: identity, Inspector: restoreInspector{inspector}, Options: options,
 		PublicKey: public, ExpectedSHA256: r.text("sha256")}
 	review, err := installer.ReviewRestore(ctx, config)
 	if err != nil {
 		return err
 	}
 	if !verifyOnly {
+		config.Options.Schema = review.Database.Schema
 		return a.applyRestore(ctx, r, config, out)
 	}
 	return printRestoreReview(out, r, review)

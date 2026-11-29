@@ -178,6 +178,7 @@ type archiveInspection struct {
 	database io.Writer
 	pins     *[]byte
 	verify   func(context.Context, stateport.Options) (stateport.BackupReport, error)
+	recorded bool
 }
 
 func inspectArchiveTo(ctx context.Context, options stateport.Options, in io.Reader, target archiveInspection) (stateport.BackupReport, error) {
@@ -198,6 +199,18 @@ func inspectArchiveTo(ctx context.Context, options stateport.Options, in io.Read
 	m, err := decodeManifest(body, item, pins)
 	if err != nil {
 		return stateport.BackupReport{}, err
+	}
+	if target.recorded {
+		if m.Protocol != options.Protocol {
+			return stateport.BackupReport{}, refuse(schema, nil)
+		}
+		if m.Schema > options.Schema {
+			return stateport.BackupReport{}, refuse(newerSchema, nil)
+		}
+		if _, err := currentSchema().layout(m.Schema); err != nil {
+			return stateport.BackupReport{}, err
+		}
+		options.Schema = m.Schema
 	}
 	report, err := target.verify(ctx, options)
 	if err != nil {
