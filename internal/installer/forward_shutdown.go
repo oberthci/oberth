@@ -2,8 +2,10 @@ package installer
 
 import (
 	"errors"
+	"io"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"syscall"
 
 	"k8s.io/apimachinery/pkg/util/httpstream"
@@ -18,24 +20,45 @@ func (d forwardingDialer) Dial(protocols ...string) (httpstream.Connection, stri
 	if err != nil {
 		return nil, protocol, err
 	}
-	return forwardingConnection{conn}, protocol, nil
+	return &forwardingConnection{Connection: conn}, protocol, nil
 }
 
-type forwardingConnection struct{ httpstream.Connection }
+type forwardingConnection struct {
+	httpstream.Connection
+	closing atomic.Bool
+}
 
-func (c forwardingConnection) CreateStream(headers http.Header) (httpstream.Stream, error) {
+func (c *forwardingConnection) Close() error {
+	c.closing.Store(true)
+	return c.Connection.Close()
+}
+
+func (c *forwardingConnection) CreateStream(headers http.Header) (httpstream.Stream, error) {
 	stream, err := c.Connection.CreateStream(headers)
 	if err != nil {
 		return nil, err
 	}
-	return forwardingStream{stream}, nil
+	return &forwardingStream{Stream: stream, connection: &c.closing}, nil
 }
 
-type forwardingStream struct{ httpstream.Stream }
+type forwardingStream struct {
+	httpstream.Stream
+	connection *atomic.Bool
+	reset      atomic.Bool
+}
 
-func (s forwardingStream) Write(data []byte) (int, error) {
+func (s *forwardingStream) Reset() error {
+	s.reset.Store(true)
+	return s.Stream.Reset()
+}
+
+func (s *forwardingStream) Write(data []byte) (int, error) {
 	n, err := s.Stream.Write(data)
-	if errors.Is(err, syscall.EPIPE) {
+	// client-go resets the data stream before its local copy goroutine has
+	// necessarily finished. Only an EOF caused by our teardown is closure;
+	// an EOF from a live stream remains an unexpected forwarding failure.
+	closing := s.reset.Load() || (s.connection != nil && s.connection.Load())
+	if errors.Is(err, syscall.EPIPE) || (closing && errors.Is(err, io.EOF)) {
 		err = net.ErrClosed
 	}
 	return n, err
