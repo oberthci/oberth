@@ -27,7 +27,7 @@ func (c *Cache) remote(ctx context.Context, repo string) (Remote, error) {
 	if c.config.Upstream == nil {
 		return Remote{}, refuse("upstream")
 	}
-	r, err := c.config.Upstream(ctx, repo)
+	r, err := c.lookupRegistration(ctx, repo)
 	if err != nil {
 		return r, unavailable("read upstream configuration", err)
 	}

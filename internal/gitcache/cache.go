@@ -66,7 +66,8 @@ type Remote struct {
 	RepositoryID                             int64
 	// repository is the canonical name the cache read the remote for; forge
 	// failures in the server log name it.
-	repository string
+	repository   string
+	registration [4]uint64
 }
 
 type Cache struct {
@@ -367,6 +368,9 @@ func (c *Cache) publishClone(ctx context.Context, staging, p string, snapshot cl
 	defer c.answers.mu.Unlock()
 	s := c.answers.stores[p]
 	if snapshot.proof.store != "" {
+		if !c.registrationMatches(snapshot.remote) {
+			return superseded()
+		}
 		if current, err := c.config.Upstream(ctx, snapshot.remote.repository); err != nil {
 			return errors.Join(unavailable("initialize", errUpstreamUnread), err)
 		} else if !sameCloneRemote(current, snapshot.remote) {

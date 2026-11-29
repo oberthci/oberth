@@ -142,7 +142,7 @@ func (c *Cache) producer(ctx context.Context, repo string) (Remote, error) {
 	if c.config.Upstream == nil {
 		return Remote{}, nil
 	}
-	r, err := c.config.Upstream(ctx, repo)
+	r, err := c.lookupRegistration(ctx, repo)
 	if err != nil {
 		return Remote{}, unavailable("read producer registration", err)
 	}

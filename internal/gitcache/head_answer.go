@@ -16,8 +16,9 @@ import (
 // repository gate precedes mu when both are needed. mu never spans upstream
 // I/O or ancestry.
 type headAnswers struct {
-	mu     sync.Mutex
-	stores map[string]*headState
+	mu            sync.Mutex
+	stores        map[string]*headState
+	registrations map[string]registrationState
 }
 
 type headState struct {
@@ -35,7 +36,7 @@ type evidence struct {
 }
 
 func newHeadAnswers() *headAnswers {
-	return &headAnswers{stores: make(map[string]*headState)}
+	return &headAnswers{stores: make(map[string]*headState), registrations: make(map[string]registrationState)}
 }
 
 func (s *headState) token(p string) evidence {
@@ -86,6 +87,8 @@ func (s *headState) current(now time.Time) outcome {
 // with evidence comparison. Its callback does local registration work only.
 // Invalidating even an unsuccessful mutation also fences uncertain outcomes.
 func (c *Cache) RegistrationChange(ctx context.Context, scope string, change func() error) error {
+	c.registrationBoundary(scope, true)
+	defer c.registrationBoundary(scope, false)
 	paths, err := c.registrationPaths(scope)
 	if err != nil {
 		return err

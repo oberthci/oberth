@@ -10,6 +10,9 @@ import (
 // Registration mutation holds the repository gate through its receipt, and
 // invalidates the generation before touching configuration.
 func (c *Cache) matchRegistration(ctx context.Context, r Remote) error {
+	if !c.registrationMatches(r) {
+		return superseded()
+	}
 	current, err := c.config.Upstream(ctx, r.repository)
 	if err != nil {
 		return errors.Join(unavailable("refresh", errUpstreamUnread), err)
