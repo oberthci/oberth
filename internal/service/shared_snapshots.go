@@ -17,7 +17,11 @@ func (s *Service) sharedEvents(ctx context.Context, a actor.Actor, f stateport.E
 	}
 	return sharedRead(ctx, s, &s.eventReads, sharedQuery[model.EventPage]{
 		key: key, scope: scope,
-		read:     func(ctx context.Context) (model.EventPage, error) { return s.c.Events.Events(ctx, f) },
+		read: func(ctx context.Context) (model.EventPage, error) { return s.c.Events.Events(ctx, f) },
+		recheck: func(ctx context.Context) error {
+			_, _, err := s.refreshEventScope(ctx, a, eventQuery{Repos: f.Repositories})
+			return err
+		},
 		clone:    model.EventPage.Clone,
 		complete: func(p model.EventPage) bool { return len(p.Events) > 0 || p.Gap || p.HasMore },
 	})
