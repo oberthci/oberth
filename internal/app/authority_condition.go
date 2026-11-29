@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -30,6 +29,6 @@ func (a *AuthorityReader) defaultBranchGrant(ctx context.Context, s Scope) bool 
 	if read == nil || s.Ref.Validate() != nil {
 		return false
 	}
-	head, reachable, err := read(ctx, sourcecontract.Revision{Repository: s.Repository, Commit: s.Ref.CommitSHA})
-	return err == nil && reachable && head.Validate() == nil && strings.HasPrefix(head.Name, "refs/heads/") && s.Ref.Name == head.Name
+	head, reachable, _ := read(ctx, sourcecontract.Revision{Repository: s.Repository, Commit: s.Ref.CommitSHA})
+	return reachable && head.Validate() == nil && s.Ref.Name == head.Name
 }
