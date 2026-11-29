@@ -135,3 +135,23 @@ func checkSharedReadErrors(t *testing.T, ending string, done <-chan error) {
 		}
 	}
 }
+
+func TestObserverReadSharingExpiredResult(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		life, stop := context.WithCancel(t.Context())
+		defer stop()
+		s := &Service{ctx: life, cancel: stop, c: Config{Events: &sharedTestEvents{}}}
+		var group readGroup[int]
+		query := sharedQuery[int]{key: "expired", read: func(ctx context.Context) (int, error) {
+			<-ctx.Done()
+			return 7, nil
+		}, clone: func(n int) int { return n }, complete: func(int) bool { return false }}
+		value, err := sharedRead(t.Context(), s, &group, query)
+		if value != 0 || !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal("successful store read escaped the flight deadline", value, err)
+		}
+		if err := s.Shutdown(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
