@@ -130,9 +130,11 @@ func (c *Cache) recordRefreshResult(p string, err error) error {
 	return err
 }
 
+// Inventory reuse keeps its original time when the trust binding is cleared.
+// A nonempty incomplete binding is not a completed inventory record.
 func (c *Cache) lastRefresh(p string) time.Time {
 	stamp, identity := readRecord(filepath.Join(p, "oberth-refreshed"))
-	if strings.Count(identity, "\x00") != 2 {
+	if identity != "" && strings.Count(identity, "\x00") != 2 {
 		return time.Time{}
 	}
 	return stamp

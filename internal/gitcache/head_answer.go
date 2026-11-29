@@ -187,6 +187,11 @@ func (c *Cache) recordHead(ctx context.Context, r Remote, result outcome) outcom
 		return result
 	}
 	p := result.proof.store
+	if err := c.lock(ctx, p); err != nil {
+		result.err = err
+		return result
+	}
+	defer c.unlock(p)
 	c.answers.mu.Lock()
 	defer c.answers.mu.Unlock()
 	s := c.answers.stores[p]
@@ -195,6 +200,13 @@ func (c *Cache) recordHead(ctx context.Context, r Remote, result outcome) outcom
 	}
 	if result.err != nil || !sameHead(s.currentHead(), result.head) {
 		s.invalidate()
+		if err := c.invalidateTracking(p); err != nil {
+			result.err = unavailable("invalidate tracking evidence", err)
+			result.head = gitport.Ref{}
+			result.proof = s.token(p)
+			s.answer = result
+			return result
+		}
 	}
 	if result.err == nil {
 		s.serial++
@@ -204,6 +216,17 @@ func (c *Cache) recordHead(ctx context.Context, r Remote, result outcome) outcom
 	result.proof.at = at
 	s.answer = result
 	return result
+}
+
+func (c *Cache) invalidateTracking(p string) error {
+	at, _ := readRecord(filepath.Join(p, "oberth-refreshed"))
+	if err := writeDurable(filepath.Join(p, "oberth-refreshed"), []byte(at.Format(time.RFC3339Nano)+"\n")); err != nil {
+		return err
+	}
+	if c.evidenceReady != nil {
+		c.evidenceReady("head invalidation")
+	}
+	return nil
 }
 
 // forgetEvidence is called under the repository gate at structural boundaries.
