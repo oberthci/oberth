@@ -39,3 +39,25 @@ func assertRestoreRecipeContains(t *testing.T, text string, facts []string) {
 		}
 	}
 }
+
+func TestSchemaRollbackWithoutBackupDoesNotNameAutomaticArchive(t *testing.T) {
+	t.Parallel()
+	f, maintenance := maintenanceFixture(t)
+	target := loadFixture(t, releaseFor(t, "v0.1.0", 2))
+	plan, err := maintenance.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{NoBackup: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.Plan.Close()
+	result, err := maintenance.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil)
+	if err != nil || result.BackupPath != "" {
+		t.Fatal("upgrade without backup failed or wrote an archive", err)
+	}
+	var refusal *installer.Problem
+	if err = maintenance.Rollback(t.Context()); !errors.As(err, &refusal) || refusal.Code != "rollback-schema" {
+		t.Fatal("schema rollback was not refused", err)
+	}
+	if !strings.HasPrefix(refusal.Detail, "No pre-upgrade backup was requested.") || strings.Contains(refusal.Detail, "automatic database-only archive") || strings.Contains(refusal.Detail, "Encrypted pre-upgrade backup:") {
+		t.Fatal("refusal names an automatic archive that was never written", refusal.Detail)
+	}
+}

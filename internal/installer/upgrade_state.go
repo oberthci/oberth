@@ -102,11 +102,12 @@ func (m Maintenance) servesTarget(ctx context.Context, r Record) bool {
 const targetProbe = 10 * time.Second
 
 func (m Maintenance) schemaRecovery(code string, cause error, r Record) *Problem {
-	detail := "The automatic database-only archive is not a full installation backup; it excludes installation Secrets and store data."
+	var detail string
 	if r.BackupPath != "" {
+		detail = "The automatic database-only archive is not a full installation backup; it excludes installation Secrets and store data."
 		detail += "\nEncrypted pre-upgrade backup: " + r.BackupPath
 	} else {
-		detail += "\nNo pre-upgrade backup was requested."
+		detail = "No pre-upgrade backup was requested."
 	}
 	detail += "\nBackup key: " + m.Engine.Credentials.pathFor("backup.agekey")
 	detail += "\nRollback record: " + m.Engine.Credentials.pathFor("rollback.json")
