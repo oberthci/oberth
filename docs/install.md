@@ -154,10 +154,9 @@ cleanup access last (`POST auth/token/revoke-self`), remove the receipt, retry, 
 `true`, restart/unseal. Lost issued replies/accessors cannot be recovered by nonce.
 [Native API](https://openbao.org/docs/api/system/generate-root/). Or use `--token-file <session>`
 and revoke it afterward. Grant read/create/update only on `sys/policies/acl/oberth-backup` and
-`auth/<auth-mount>/role/oberth-backup`; drift refuses. Restore needs a signed
-matching-schema/protocol release, fresh cluster, new profile and the same namespaces. Use a separate
-full installation backup, its matching administrator key and unseal share; automatic database-only
-archives cannot use this recipe. Without a full backup, preserve those copies for database recovery.
+`auth/<auth-mount>/role/oberth-backup`; drift refuses. Restore needs signed matching-schema/protocol
+releases, a fresh cluster, new profile and the same namespaces; automatic database-only
+archives cannot use this recipe. Use a full installation backup and matching admin/unseal files.
 ```sh
 oberth restore --from <archive> --identity-file <age> --backup-profile <original> \
   --version <source-version> --release-dir <signed-releases> \
@@ -252,5 +251,4 @@ verified retry; a required environment variable adds one flag.
 
 `repo add` reads the Oberth server's SSH keys from the profile; the forge pin is server-owned. A dry
 run adds one command and its flags, included in the agent row. The three release commands assume no
-refusals; missing grants add approval commands and another release attempt. `secret put` takes three
-flags.
+refusals; missing grants add approval commands and another attempt. `secret put` takes three flags.
