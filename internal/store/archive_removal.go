@@ -53,6 +53,9 @@ func (s *Store) saveArchiveRemoval(ctx context.Context, id, receipt string, prog
 		if completed {
 			return unchanged{}
 		}
+		if !record.Proof.PurgeMetadataFits(id, receipt) {
+			return refuse(invalid, nil)
+		}
 		if progress.RemovedLogical > record.Proof.Body.Logical+record.Proof.Index.Logical {
 			return refuse(invalid, nil)
 		}

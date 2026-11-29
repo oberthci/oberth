@@ -49,6 +49,9 @@ func (s *Store) Purge(ctx context.Context, id string) (logcontract.ArchiveRemova
 	if state.Completed {
 		return out, nil
 	}
+	if !state.Snapshot.Proof.PurgeMetadataFits(id, state.Receipt) {
+		return out, storage(archiveBoundReason, nil)
+	}
 	if err := s.startPreparation(ctx, id); err != nil {
 		return out, err
 	}

@@ -46,7 +46,7 @@ func validArchiveSnapshot(s logcontract.ArchiveSnapshot) bool {
 // BeginArchivePurge is the atomic ownership transfer. No file owner is called
 // here; the caller must retain its transient seal while resolving the commit.
 func (s *Store) BeginArchivePurge(ctx context.Context, a stateport.Action, in ArchiveTransfer) error {
-	if in.Receipt == "" || len(a.Reason) > 4096 || !validArchiveSnapshot(in.Snapshot) {
+	if in.Receipt == "" || len(a.Reason) > 4096 || !validArchiveSnapshot(in.Snapshot) || !in.Snapshot.Proof.PurgeMetadataFits(in.RunID, in.Receipt) {
 		return refuse(invalid, nil)
 	}
 	if err := s.purgeStep("begin.before-acquire"); err != nil {

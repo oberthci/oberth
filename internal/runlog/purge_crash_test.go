@@ -135,7 +135,7 @@ func TestPurgeRemovalProcessDeath(t *testing.T) {
 }
 
 func TestPurgeRemovalRejectsChangedOwnedEvidence(t *testing.T) {
-	for _, kind := range []string{"unbound", "no-receipt", "legacy", "body-inode", "index-inode", "body-size", "index-digest", "symlink", "directory", "initial-body-absence"} {
+	for _, kind := range []string{"unbound", "no-receipt", "legacy", "body-inode", "index-inode", "body-size", "index-digest", "symlink", "directory", "initial-body-absence", "metadata"} {
 		t.Run(kind, func(t *testing.T) {
 			checkPurgeChangedEvidence(t, kind)
 		})
@@ -266,6 +266,8 @@ func alterPurgeEvidence(t *testing.T, s *Store, o *archiveTestOwner, kind string
 		o.state.Receipt = ""
 	case "legacy":
 		o.state.Snapshot = nil
+	case "metadata":
+		o.state.Snapshot.Proof.WorkflowUID = strings.Repeat("w", 1300)
 	case "initial-body-absence":
 		o.state.Snapshot.Proof.Body = logcontract.ArchiveFile{}
 	case "body-inode", "index-inode":

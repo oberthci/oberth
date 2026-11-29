@@ -7,11 +7,12 @@ import (
 )
 
 const (
-	ArchiveVersion           = 1
-	MaxInfrastructureRecords = 2048
-	MaxInfrastructureBytes   = 1 << 20
-	MaxArchiveMetadataBytes  = 2 << 10
-	ArchiveTransferReserve   = 8 << 20
+	ArchiveVersion                = 1
+	MaxInfrastructureRecords      = 2048
+	MaxInfrastructureBytes        = 1 << 20
+	MaxArchiveMetadataBytes       = 2 << 10
+	ArchiveTransferReserve        = 8 << 20
+	archiveRemovalMetadataReserve = 768
 )
 
 // ArchiveFile identifies the original owned name, including its physical charge.
@@ -64,4 +65,15 @@ type ArchiveOwner interface {
 	ArchiveState(context.Context, string) (ArchiveState, error)
 	CommitArchive(context.Context, string, ArchiveProof) error
 	MarkArchiveUnknown(context.Context, string) error
+}
+
+// PurgeMetadataFits reserves space for bounded removal facts, timestamps and
+// protocol fields in addition to the original proof and receipt identities.
+func (p ArchiveProof) PurgeMetadataFits(id, receipt string) bool {
+	metadata := struct {
+		Proof          ArchiveProof
+		RunID, Receipt string
+	}{p, id, receipt}
+	data, err := json.Marshal(metadata)
+	return err == nil && len(data)+archiveRemovalMetadataReserve <= MaxArchiveMetadataBytes
 }

@@ -173,6 +173,9 @@ func (s *Store) archiveStep(point string) error {
 }
 
 func (s *Store) archiveOperation(prefix, action string, operation func() error) error {
+	if s.archiveFault == nil {
+		return operation()
+	}
 	if err := s.archiveStep(prefix + ".before-" + action); err != nil {
 		return err
 	}
