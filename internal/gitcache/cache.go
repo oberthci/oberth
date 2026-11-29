@@ -55,8 +55,11 @@ type Config struct {
 	// It is nonblocking and performs no I/O; refusing/cancelled attempts may
 	// have no saved preparation, so forgetting an unknown ID must be harmless.
 	AbortReceive func(receiveID string)
-	Upstream     func(context.Context, string) (Remote, error)
-	LiveOwners   func(context.Context, string) (OwnerPage, error)
+	// Upstream resolves registration and prepares its transport. Registration
+	// mutations use RegistrationChange; pins capture one lookup and validate
+	// its scope versions at each evidence boundary.
+	Upstream   func(context.Context, string) (Remote, error)
+	LiveOwners func(context.Context, string) (OwnerPage, error)
 }
 
 // Remote selects exactly one registered endpoint and its dedicated SSH command.
@@ -66,8 +69,9 @@ type Remote struct {
 	RepositoryID                             int64
 	// repository is the canonical name the cache read the remote for; forge
 	// failures in the server log name it.
-	repository   string
-	registration [4]uint64
+	repository     string
+	registration   [4]uint64
+	producerLookup bool
 }
 
 type Cache struct {

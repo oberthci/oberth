@@ -192,6 +192,7 @@ func (c *Cache) sameUpstream(ctx context.Context, repo string, r Remote) error {
 	defer c.unlock(p)
 	c.answers.mu.Lock()
 	defer c.answers.mu.Unlock()
+	r.producerLookup = false
 	return c.matchRegistration(ctx, r)
 }
 

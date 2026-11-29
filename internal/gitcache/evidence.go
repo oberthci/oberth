@@ -7,11 +7,14 @@ import (
 	"time"
 )
 
-// Registration mutation holds the repository gate through its receipt, and
-// invalidates the generation before touching configuration.
+// A pin's lookup is fenced by registration scope versions through its final
+// comparison. Full transfers additionally recheck the imported identity.
 func (c *Cache) matchRegistration(ctx context.Context, r Remote) error {
 	if !c.registrationMatches(r) {
 		return superseded()
+	}
+	if r.producerLookup {
+		return nil
 	}
 	current, err := c.config.Upstream(ctx, r.repository)
 	if err != nil {
@@ -33,7 +36,7 @@ func (c *Cache) validEvidence(ctx context.Context, r Remote, result outcome) boo
 	c.answers.mu.Lock()
 	defer c.answers.mu.Unlock()
 	s := c.answers.stores[result.proof.store]
-	return s != nil && s.usable(result, c.config.Now()) && c.matchRegistration(ctx, r) == nil && c.snapshotCurrent(r, result)
+	return s != nil && result.proof.identity == forgeJobKey(result.proof.store, "evidence", r, "") && s.usable(result, c.config.Now()) && c.matchRegistration(ctx, r) == nil && c.snapshotCurrent(r, result)
 }
 
 func (c *Cache) snapshotCurrent(r Remote, result outcome) bool {

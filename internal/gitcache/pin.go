@@ -153,6 +153,7 @@ func (c *Cache) producer(ctx context.Context, repo string) (Remote, error) {
 		return Remote{}, refuse("producer registration")
 	}
 	r.repository = repo
+	r.producerLookup = true
 	r, err = validateRemote(r)
 	if err != nil {
 		return r, err

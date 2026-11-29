@@ -18,8 +18,8 @@ import (
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 )
 
-// Identity is rechecked independently of generation invalidation: even a
-// changed callback cannot supply another branch, address or catalogue's proof.
+// Registration changes cannot supply another branch, address or catalogue's proof.
+// Ancestry uses the registration receipt; imports also recheck identity.
 func TestEvidenceRechecksEveryRegistrationField(t *testing.T) {
 	for _, phase := range []string{"snapshot", "ancestry"} {
 		for _, field := range []string{"address", "catalogue", "branch"} {
@@ -475,9 +475,14 @@ func checkRegistrationField(t *testing.T, phase, field string) {
 		go func() { got := <-asyncPin(t, x, x.pipeline.Commit); done <- got.err }()
 	}
 	barrier.wait(t)
-	mu.Lock()
-	changed = true
-	mu.Unlock()
+	change := func() error { mu.Lock(); changed = true; mu.Unlock(); return nil }
+	if phase == "ancestry" {
+		if err := x.c.RegistrationChange(t.Context(), pinnedPipeline, change); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		_ = change()
+	}
 	barrier.open()
 	if err := <-done; err == nil {
 		t.Fatal("changed registration supplied proof")

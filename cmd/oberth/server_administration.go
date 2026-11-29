@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -117,6 +118,13 @@ func (a serverAdministration) configure(ctx context.Context, u stateport.Upstrea
 	}
 	path := filepath.Join(dir, "ssh-"+u.Name+".config")
 	data := sshConfiguration(sshConnection{Host: endpoint.Hostname(), Port: port, User: reponame.ForgeUser(endpoint), Key: key, Hosts: a.pinsPath()})
+	previous, err := readServerState(path)
+	if err == nil && bytes.Equal(previous, data) {
+		return path, ctx.Err()
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
 	return path, errors.Join(ctx.Err(), writeServerState(path, data))
 }
 func (a serverAdministration) PublicIdentity(ctx context.Context, name string) (apicontract.PublicIdentity, error) {
