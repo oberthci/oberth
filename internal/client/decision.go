@@ -44,6 +44,12 @@ func (c *Client) CallDecision(ctx context.Context, d apicontract.Definition, inp
 	if err != nil || refused {
 		return data, refused, err
 	}
+	if kind, err := apicontract.ResultTypeForID(data, wire.request.ID); err != nil {
+		return nil, false, failure("reply", err)
+	} else if kind == "complete" {
+		payload, refused, _, err := apicontract.ToolPayload(data)
+		return payload, refused, err
+	}
 	prompt, target, err := decodeDecisionPrompt(data)
 	if err != nil {
 		return nil, false, err
