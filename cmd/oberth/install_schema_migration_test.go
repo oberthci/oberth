@@ -86,7 +86,12 @@ func assertUpgradedDatabase(t *testing.T, f restoreCluster, path string, before 
 // Use the retained prior-code database, without opening it in the new store.
 func previousUpgradeDatabase(t *testing.T) string {
 	t.Helper()
-	root := "../../internal/store/testdata/migrations/schema6"
+	return previousSchemaDatabase(t, 6)
+}
+
+func previousSchemaDatabase(t *testing.T, schema int) string {
+	t.Helper()
+	root := fmt.Sprintf("../../internal/store/testdata/migrations/schema%d", schema)
 	file, err := os.Open(root + ".sqlite.gz")
 	if err != nil {
 		t.Fatal(err)

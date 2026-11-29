@@ -15,21 +15,36 @@ import (
 
 func TestOfflineRestoreReviewAcceptsPriorSchemaInstallation(t *testing.T) {
 	t.Parallel()
+	for _, prior := range []struct {
+		version string
+		schema  int
+	}{{"v0.30.19", 6}, {"v0.30.20", 7}} {
+		t.Run(prior.version, func(t *testing.T) {
+			checkPriorSchemaInstallation(t, prior.version, prior.schema)
+		})
+	}
+}
+
+func checkPriorSchemaInstallation(t *testing.T, version string, schema int) {
+	t.Helper()
 	f := restoreClusterFixture(t)
-	f.release, _ = signedInstallSchema(t, "v0.30.19", 6)
+	f.release, _ = signedInstallSchema(t, version, schema)
 	installed := installRestoreSource(t, f)
 	configureRestoreSnapshot(t, f)
-	path := previousUpgradeDatabase(t)
+	path := previousSchemaDatabase(t, schema)
 	before := upgradeDatabaseRows(t.Context(), t, path)
 	database, err := store.NewBackup(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	archive, err := f.engine.BackupInstallation(t.Context(), installer.BackupConfig{Source: database,
-		Options:   stateport.Options{Schema: 6, Protocol: stateport.DefaultProtocol()},
+		Options:   stateport.Options{Schema: schema, Protocol: stateport.DefaultProtocol()},
 		Recipient: installed.Profile.BackupRecipient, Path: filepath.Join(t.TempDir(), "prior-full.age")})
 	if err != nil {
 		t.Fatal("prior installation backup failed", err)
+	}
+	if archive.Report.Schema != schema {
+		t.Fatal("backup changed prior schema", archive.Report.Schema, schema)
 	}
 	f.client.ClearActions()
 	for _, command := range [][]string{{"backup", "verify"}, {"restore", "--dry-run"}} {
@@ -49,7 +64,7 @@ func checkPriorSchemaReview(t *testing.T, command []string, archive installer.Ar
 		t.Fatal("current CLI refused a valid prior-schema full backup", command, code, diagnostic.String())
 	}
 	var review installer.RestoreReview
-	if err := json.Unmarshal(output.Bytes(), &review); err != nil || review.Database != archive.Report || review.Database.Schema != 6 || !review.StoreIncluded || review.Secrets != 5 {
+	if err := json.Unmarshal(output.Bytes(), &review); err != nil || review.Database != archive.Report || !review.StoreIncluded || review.Secrets != 5 {
 		t.Fatal("review changed prior installation evidence", review, err)
 	}
 	if diagnostic.Len() != 0 {
