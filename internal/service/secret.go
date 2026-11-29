@@ -57,26 +57,28 @@ func (s *Service) writeSecret(ctx context.Context, a actor.Actor, q apicontract.
 	if err != nil {
 		return apicontract.Receipt{}, err
 	}
-	granted := slices.ContainsFunc(snapshot.Grants, func(g stateport.GrantChange) bool {
+	index := slices.IndexFunc(snapshot.Grants, func(g stateport.GrantChange) bool {
 		return secretGranted(g, q)
 	})
-	if !granted {
+	if index < 0 {
 		grant := publicerr.Grant{Repo: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret}
 		return apicontract.Receipt{}, secretRefusal("grant").WithCommand(publicerr.AccessAllowCommand("", grant))
 	}
-	account, err := s.secretAccount(identityname.Key{Repository: q.Repo, File: q.Workflow, Step: q.Step})
+	accounts, err := s.secretAccounts(snapshot.Grants[index])
 	if err != nil {
 		return apicontract.Receipt{}, bad("grant")
 	}
 	if err := s.secretAudit(ctx, a, "secret.put.requested", secretAuditSelectors{SecretPutArgs: q}); err != nil {
 		return apicontract.Receipt{}, err
 	}
-	if err := s.c.People.SecretWriter.Put(ctx, account, q.Secret, value); err != nil {
-		var public *publicerr.Error
-		if errors.As(err, &public) {
-			return apicontract.Receipt{}, public
+	for _, account := range accounts {
+		if err := s.c.People.SecretWriter.Put(ctx, account, q.Secret, value); err != nil {
+			var public *publicerr.Error
+			if errors.As(err, &public) {
+				return apicontract.Receipt{}, public
+			}
+			return apicontract.Receipt{}, secretRefusal("write")
 		}
-		return apicontract.Receipt{}, secretRefusal("write")
 	}
 	return apicontract.Receipt{ID: q.Secret, State: "stored"}, nil
 }
@@ -85,12 +87,24 @@ func secretKey(repo string) string {
 	return "secret:" + repo
 }
 
-func (s *Service) secretAccount(key identityname.Key) (string, error) {
-	kind := identityname.StepCI
-	if slices.Contains(s.c.People.ReleaseRoutes.Files(key.Repository), key.File) {
-		kind = identityname.Step
+// Unconditioned CI values are available to either approved principal. Conditioned
+// values exist only in the default-only account's policy scope.
+func (s *Service) secretAccounts(g stateport.GrantChange) ([]string, error) {
+	kinds := []identityname.Kind{identityname.StepCI, identityname.StepCIDefault}
+	if g.DefaultBranchOnly {
+		kinds = []identityname.Kind{identityname.StepCIDefault}
+	} else if slices.Contains(s.c.People.ReleaseRoutes.Files(g.Repository), g.File) {
+		kinds = []identityname.Kind{identityname.Step}
 	}
-	return identityname.Name(key, kind)
+	var accounts []string
+	for _, kind := range kinds {
+		name, err := identityname.Name(identityname.Key{Repository: g.Repository, File: g.File, Step: g.Step}, kind)
+		if err != nil {
+			return nil, err
+		}
+		accounts = append(accounts, name)
+	}
+	return accounts, nil
 }
 
 type secretAuditSelectors struct {

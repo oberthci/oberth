@@ -31,16 +31,15 @@ type AccessListArgs struct {
 }
 
 type AccessRevokeArgs struct {
-	DefaultBranchOnly bool   `json:"default_branch_only,omitempty" desc:"Record the default-branch-only condition on the revoked step grant." sensitive:"false" position:"0"`
-	Audience          string `json:"audience,omitempty" desc:"Select the projected identity token audience approved for this workflow step." sensitive:"false" position:"0"`
-	Claim             string `json:"claim,omitempty" desc:"Select the literal persistent-volume claim approved for this repository and tier." sensitive:"false" position:"0"`
-	Kind              string `json:"kind,omitempty" desc:"Choose the resource category the operation reads or changes." sensitive:"false" position:"0"`
-	Repo              string `json:"repo,omitempty" desc:"Select a visible repository by bare name or canonical upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
-	Secret            string `json:"secret,omitempty" desc:"Select the exact secret path approved for the repository workflow and step." sensitive:"false" position:"0"`
-	Step              string `json:"step,omitempty" desc:"Select the authored step or its unambiguous native identity; list the run to discover candidates." sensitive:"false" position:"0"`
-	Tier              string `json:"tier,omitempty" desc:"Select the CI or release trust tier for this grant." sensitive:"false" position:"0"`
-	Workflow          string `json:"workflow,omitempty" desc:"Name the exact repository-relative workflow file covered by the grant." sensitive:"false" position:"0"`
-	Reason            string `json:"reason,omitempty" desc:"Explain why this action is requested; the service records it with the audit outcome." sensitive:"false" position:"0"`
+	Audience string `json:"audience,omitempty" desc:"Select the projected identity token audience approved for this workflow step." sensitive:"false" position:"0"`
+	Claim    string `json:"claim,omitempty" desc:"Select the literal persistent-volume claim approved for this repository and tier." sensitive:"false" position:"0"`
+	Kind     string `json:"kind,omitempty" desc:"Choose the resource category the operation reads or changes." sensitive:"false" position:"0"`
+	Repo     string `json:"repo,omitempty" desc:"Select a visible repository by bare name or canonical upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
+	Secret   string `json:"secret,omitempty" desc:"Select the exact secret path approved for the repository workflow and step." sensitive:"false" position:"0"`
+	Step     string `json:"step,omitempty" desc:"Select the authored step or its unambiguous native identity; list the run to discover candidates." sensitive:"false" position:"0"`
+	Tier     string `json:"tier,omitempty" desc:"Select the CI or release trust tier for this grant." sensitive:"false" position:"0"`
+	Workflow string `json:"workflow,omitempty" desc:"Name the exact repository-relative workflow file covered by the grant." sensitive:"false" position:"0"`
+	Reason   string `json:"reason,omitempty" desc:"Explain why this action is requested; the service records it with the audit outcome." sensitive:"false" position:"0"`
 }
 
 type AdminAccessListArgs struct {

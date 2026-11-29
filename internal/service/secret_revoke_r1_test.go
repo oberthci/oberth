@@ -203,7 +203,7 @@ func TestSecretDeleteFollowsFailedAuthorityPublication(t *testing.T) {
 	if err != nil || !strings.Contains(result.Warning, "Retry the grant or revocation") {
 		t.Fatal("authority warning lost", result, err)
 	}
-	if deleteCalls(f) != 2 {
+	if deleteCalls(f) != 3 {
 		t.Fatal("authority failure skipped deletion")
 	}
 	assertGrantState(t, p, q, true)
@@ -211,7 +211,7 @@ func TestSecretDeleteFollowsFailedAuthorityPublication(t *testing.T) {
 
 func TestSecretRevokeRetainsFailureFromEitherAccount(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		t.Run(string(kind), func(t *testing.T) { checkDeleteAccountFailure(t, kind) })
 	}
 }
@@ -222,7 +222,7 @@ func checkDeleteAccountFailure(t *testing.T, failed identityname.Kind) {
 	f := attachRevokeStore(t, p)
 	q := secretTarget()
 	approveSecret(t, p, q)
-	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		seedSecret(t, f, secretAccountFor(t, q, kind), q.Secret)
 	}
 	target := storedPath(secretAccountFor(t, q, failed), q.Secret)
@@ -231,8 +231,8 @@ func checkDeleteAccountFailure(t *testing.T, failed identityname.Kind) {
 	if err == nil {
 		t.Fatal("one failed account was reported as deleted")
 	}
-	if deleteCalls(f) != 2 || len(deleteAudit(t, p)) != 2 {
-		t.Fatal("both account deletes were not attempted and audited")
+	if deleteCalls(f) != 3 || len(deleteAudit(t, p)) != 3 {
+		t.Fatal("all account deletes were not attempted and audited")
 	}
 	if f.backend.Resources[target] == nil {
 		t.Fatal("failed account fixture lost its value")
@@ -245,7 +245,7 @@ func checkDeleteAccountFailure(t *testing.T, failed identityname.Kind) {
 	if err != nil || result.State != "revoked" {
 		t.Fatal("retry failed", result, err)
 	}
-	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		if f.backend.Resources[storedPath(secretAccountFor(t, q, kind), q.Secret)] != nil {
 			t.Fatal("retry retained an account value")
 		}

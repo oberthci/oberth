@@ -18,7 +18,7 @@ func (s *Service) deleteSecret(ctx context.Context, a actor.Actor, g stateport.G
 	key := identityname.Key{Repository: g.Repository, File: g.File, Step: g.Step}
 	q := apicontract.SecretPutArgs{Repo: g.Repository, Workflow: g.File, Step: g.Step, Secret: g.Path}
 	var failure error
-	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		account, err := identityname.Name(key, kind)
 		if err != nil {
 			return secretDeleteRefusal("store", err)
@@ -26,6 +26,8 @@ func (s *Service) deleteSecret(ctx context.Context, a actor.Actor, g stateport.G
 		tier := "release"
 		if kind == identityname.StepCI {
 			tier = "ci"
+		} else if kind == identityname.StepCIDefault {
+			tier = "default"
 		}
 		if err := s.deleteSecretAccount(ctx, a, secretAuditSelectors{SecretPutArgs: q, Tier: tier}, account); err != nil && failure == nil {
 			failure = err

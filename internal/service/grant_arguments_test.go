@@ -41,7 +41,7 @@ func TestAccessRefusalsNameTheArgument(t *testing.T) {
 			for _, revoke := range []bool{false, true} {
 				var e error
 				if revoke {
-					_, e = p.f.s.PrepareAccessRevoke(t.Context(), adminCaller(), apicontract.AccessRevokeArgs(q))
+					_, e = p.f.s.PrepareAccessRevoke(t.Context(), adminCaller(), apicontract.AccessRevokeArgs{Audience: q.Audience, Claim: q.Claim, Kind: q.Kind, Repo: q.Repo, Secret: q.Secret, Step: q.Step, Tier: q.Tier, Workflow: q.Workflow, Reason: q.Reason})
 				} else {
 					_, e = p.f.s.PrepareAccessAllow(t.Context(), adminCaller(), q)
 				}

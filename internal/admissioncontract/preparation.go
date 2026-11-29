@@ -21,6 +21,7 @@ type PrepareRequest struct {
 	CommitSHA       string                                 `json:"commit_sha"`
 	Trigger         model.RunTrigger                       `json:"trigger"`
 	ScheduleEntry   string                                 `json:"schedule_entry"`
+	ScheduledChild  bool                                   `json:"scheduled_child,omitempty"`
 	SelectedFile    string                                 `json:"selected_file"`
 	FileBlob        string                                 `json:"file_blob"`
 	Document        []byte                                 `json:"document"`
@@ -57,11 +58,14 @@ type PrepareHooks struct {
 type TransformInput struct {
 	// TransformNative may set HoldArmed on existing entries after installing the wrapper.
 	// All other plan facts remain owned by admission.
-	Plan     Plan
-	Mode     Mode
-	Identity IdentityEvidence
+	Plan           Plan
+	Mode           Mode
+	Identity       IdentityEvidence
+	ScheduledChild bool
 	// CredentialSteps carries the account key of templates receiving credentials, including unused ones.
 	CredentialSteps map[string]string
+	// DefaultBranchSteps selects the separate principal for delivered conditioned grants.
+	DefaultBranchSteps map[string]bool
 	// SecretGrants holds each template's deliverable grants for declared paths.
 	SecretGrants   map[string][]GrantEvidence
 	SourceBindings []sourcecontract.Binding
@@ -96,15 +100,16 @@ type IdentityEvidence struct {
 }
 
 type GrantEvidence struct {
-	WithheldReason string        `json:"withheld_reason,omitempty"`
-	Repository     string        `json:"repo"`
-	File           string        `json:"file"`
-	Step           string        `json:"step"`
-	Kind           string        `json:"kind"`
-	Path           string        `json:"path"`
-	Audience       string        `json:"audience"`
-	Revision       string        `json:"revision"`
-	State          EvidenceState `json:"state"` // verified|live_required|unknown
+	DefaultBranchOnly bool          `json:"default_branch_only,omitempty"`
+	WithheldReason    string        `json:"withheld_reason,omitempty"`
+	Repository        string        `json:"repo"`
+	File              string        `json:"file"`
+	Step              string        `json:"step"`
+	Kind              string        `json:"kind"`
+	Path              string        `json:"path"`
+	Audience          string        `json:"audience"`
+	Revision          string        `json:"revision"`
+	State             EvidenceState `json:"state"` // verified|live_required|unknown
 }
 
 type Finding struct {

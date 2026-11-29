@@ -20,7 +20,7 @@ func TestRepositoryRemovalRefusalKeepsSecretGrantAndValues(t *testing.T) {
 	f := attachRevokeStore(t, p)
 	q := secretTarget()
 	approveSecret(t, p, q)
-	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		seedSecret(t, f, secretAccountFor(t, q, kind), q.Secret)
 	}
 	_, err := p.state.CreateIssue(t.Context(), stateport.Action{Actor: admin().Identity}, model.Issue{
@@ -41,7 +41,7 @@ func TestRepositoryRemovalRefusalKeepsSecretGrantAndValues(t *testing.T) {
 		t.Fatal("refused removal attempted secret cleanup")
 	}
 	assertRemovalRevokes(t, p, 0)
-	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		value := f.backend.Resources[storedPath(secretAccountFor(t, q, kind), q.Secret)]
 		if value == nil || value["value"] != base64.StdEncoding.EncodeToString([]byte("private-delete-value")) {
 			t.Fatal("refused removal changed a secret value")
@@ -59,14 +59,14 @@ func TestRepositoryRemovalRevokesAndDeletesEverySecret(t *testing.T) {
 	for _, path := range []string{"old/one", "old/two"} {
 		q.Secret = path
 		approveSecret(t, p, q)
-		for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+		for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 			seedSecret(t, f, secretAccountFor(t, q, kind), path)
 		}
 	}
 	if err := removeSecretRepository(t, p); err != nil {
 		t.Fatal(err)
 	}
-	if deleteCalls(f) != 4 || len(deleteAudit(t, p)) != 4 {
+	if deleteCalls(f) != 6 || len(deleteAudit(t, p)) != 6 {
 		t.Fatal("removal skipped a tier's value or audit")
 	}
 	assertRemovalRevokes(t, p, 2)
@@ -91,7 +91,7 @@ func assertNewRepositorySecretScope(t *testing.T, p *peopleFixture, f *revokeSto
 	p.f.store.native.SeedRepository(next)
 	q.Secret = "new/only"
 	approveSecret(t, p, q)
-	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		account := secretAccountFor(t, q, kind)
 		seedSecret(t, f, account, q.Secret)
 		for _, old := range []string{"old/one", "old/two"} {
@@ -166,7 +166,7 @@ func checkRemovalCleanupFailure(t *testing.T, failure string) {
 	if err := removeSecretRepository(t, p); err != nil {
 		t.Fatal("retry skipped previously revoked value", err)
 	}
-	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		if f.backend.Resources[storedPath(secretAccountFor(t, q, kind), q.Secret)] != nil {
 			t.Fatal("retry retained the value")
 		}

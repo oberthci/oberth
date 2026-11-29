@@ -41,11 +41,11 @@ func replaceGrantCondition(t *testing.T, p *peopleFixture, q apicontract.AccessA
 	q.DefaultBranchOnly = false
 	call, err := p.f.s.PrepareAccessAllow(t.Context(), adminCaller(), q)
 	got, err := execute(t.Context(), call, err)
-	if err != nil || got.DefaultBranchOnly {
-		t.Fatal("allow could not replace the condition", got, err)
+	if err == nil || !strings.Contains(err.Error(), "condition would change") {
+		t.Fatal("allow silently replaced the condition", got, err)
 	}
 	snapshot, err := p.state.Grants(t.Context(), []string{q.Repo})
-	if err != nil || len(snapshot.Grants) != 1 || snapshot.Grants[0].DefaultBranchOnly {
+	if err != nil || len(snapshot.Grants) != 1 || !snapshot.Grants[0].DefaultBranchOnly {
 		t.Fatal("condition became a second grant", snapshot, err)
 	}
 }

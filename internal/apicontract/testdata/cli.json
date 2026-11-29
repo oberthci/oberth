@@ -1012,11 +1012,6 @@
     "CommandFlow": false,
     "Arguments": [
       {
-        "Name": "default_branch_only",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
         "Name": "audience",
         "Sensitive": false,
         "Position": 0

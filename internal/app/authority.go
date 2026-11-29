@@ -66,7 +66,10 @@ func (a *AuthorityReader) Load(ctx context.Context, s Scope) (admissioncontract.
 		return admissioncontract.PrepareRequest{}, p, err
 	}
 	q := admissioncontract.PrepareRequest{Defaults: o.Defaults.Clone(), IdentityRequest: admissioncontract.IdentityRequest{Namespace: o.Namespace, PipelineAccount: name}}
-	defaultBranch := !slices.ContainsFunc(snap.Grants, func(g stateport.GrantChange) bool { return g.DefaultBranchOnly }) || a.defaultBranchGrant(ctx, s)
+	defaultBranch := false
+	if !admissioncontract.ScheduleParent(s.Mode, model.RunTrigger(s.Trigger)) {
+		defaultBranch = !slices.ContainsFunc(snap.Grants, func(g stateport.GrantChange) bool { return g.DefaultBranchOnly }) || a.defaultBranchGrant(ctx, s)
+	}
 	for _, g := range snap.Grants {
 		if err := (authoritySnapshot{request: &q, policy: &p, revision: strconv.FormatInt(snap.Revision, 10), defaultBranch: defaultBranch}).apply(ctx, g); err != nil {
 			return q, p, err
@@ -106,6 +109,7 @@ func (a authoritySnapshot) apply(ctx context.Context, g stateport.GrantChange) e
 
 func (a authoritySnapshot) evidence(g stateport.GrantChange, kind string) admissioncontract.GrantEvidence {
 	evidence := admissioncontract.GrantEvidence{Repository: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Kind: kind, Revision: a.revision, State: admissioncontract.StateVerified}
+	evidence.DefaultBranchOnly = g.DefaultBranchOnly
 	if g.DefaultBranchOnly && !a.defaultBranch {
 		evidence.State, evidence.WithheldReason = admissioncontract.StateUnknown, admissioncontract.CredentialWithheldReason
 	}
@@ -118,24 +122,29 @@ func stepAuthority(evidence admissioncontract.GrantEvidence, release bool) (stri
 	kind := identityname.StepCI
 	if release {
 		kind = identityname.Step
+	} else if evidence.DefaultBranchOnly {
+		kind = identityname.StepCIDefault
 	}
 	return identityname.Name(evidence.Key(), kind)
 }
 
 func (o *AuthorityReader) prepareAccounts(ctx context.Context, q admissioncontract.PrepareRequest, release bool) error {
 	names := []string{q.IdentityRequest.PipelineAccount}
+	conditioned := slices.ContainsFunc(q.Grants, func(g admissioncontract.GrantEvidence) bool {
+		return g.DefaultBranchOnly && g.State == admissioncontract.StateVerified
+	})
 	for _, grant := range q.Grants {
 		if grant.WithheldReason != "" {
 			continue
 		}
-		if grant.Kind != "secret" && (!release || grant.Kind != "identity") {
+		if !grantUsesAccount(grant, release) {
 			continue
 		}
-		name, err := stepAuthority(grant, release)
+		accounts, err := stepAccounts(grant, release, conditioned)
 		if err != nil {
 			return err
 		}
-		names = append(names, name)
+		names = append(names, accounts...)
 	}
 	slices.Sort(names)
 	for _, name := range slices.Compact(names) {
@@ -144,6 +153,27 @@ func (o *AuthorityReader) prepareAccounts(ctx context.Context, q admissioncontra
 		}
 	}
 	return nil
+}
+
+func grantUsesAccount(g admissioncontract.GrantEvidence, release bool) bool {
+	return g.Kind == "secret" || g.Kind == "identity" && (release || g.DefaultBranchOnly)
+}
+
+func stepAccounts(g admissioncontract.GrantEvidence, release, conditioned bool) ([]string, error) {
+	name, err := stepAuthority(g, release)
+	if err != nil {
+		return nil, err
+	}
+	names := []string{name}
+	if !release && conditioned && g.Kind == "secret" && !g.DefaultBranchOnly {
+		g.DefaultBranchOnly = true
+		name, err := stepAuthority(g, false)
+		if err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, nil
 }
 
 // ValidateCapability uses admission's current policy for an operator proposal.

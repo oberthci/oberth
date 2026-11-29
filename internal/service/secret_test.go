@@ -62,7 +62,8 @@ func TestSecretValueNeverEntersAuditEventsOrResult(t *testing.T) {
 			t.Fatal("private audit or changed value")
 		}
 		want, _ := identityname.Name(identityname.Key{Repository: q.Repo, File: q.Workflow, Step: q.Step}, identityname.StepCI)
-		if account != want {
+		also, _ := identityname.Name(identityname.Key{Repository: q.Repo, File: q.Workflow, Step: q.Step}, identityname.StepCIDefault)
+		if account != want && account != also {
 			t.Fatal("wrong account")
 		}
 		return nil
@@ -138,7 +139,7 @@ func TestSecretWriterBoundsBodyAuthorityAndAuditFailure(t *testing.T) {
 	p.admin.Fail = errors.New("audit unavailable")
 	p.f.c.People.Admin = p.admin
 	p.f.restart(t)
-	if _, err := putSecret(t, p, q, []byte("private")); err == nil || calls != 1 {
+	if _, err := putSecret(t, p, q, []byte("private")); err == nil || calls != 2 {
 		t.Fatal("write crossed audit failure", calls, err)
 	}
 }

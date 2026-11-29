@@ -34,8 +34,9 @@ func TestSecretPutRechecksCallerBeforeAuditAndWrite(t *testing.T) {
 			p.f.store.Actors[a.Fingerprint] = a
 			_, err = call(ctx)
 			wantWrites := 0
+			wantAudits := 0
 			if name == "unchanged" {
-				wantWrites = 1
+				wantWrites, wantAudits = 2, 1
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -43,7 +44,7 @@ func TestSecretPutRechecksCallerBeforeAuditAndWrite(t *testing.T) {
 				requireCode(t, err, publicerr.Forbidden)
 			}
 			rows, err := p.state.AdministrativeAudit(ctx, nil, stateport.AdministrativeFilter{Action: "secret.put.requested", Limit: 10})
-			if err != nil || len(rows) != wantWrites || writes != wantWrites {
+			if err != nil || len(rows) != wantAudits || writes != wantWrites {
 				t.Fatal("live authority did not govern audit and write", len(rows), writes, err)
 			}
 		})

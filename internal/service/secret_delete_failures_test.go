@@ -72,7 +72,7 @@ func TestSecretRevokeAbsentValueIsDeleted(t *testing.T) {
 			t.Fatal("absent value was not treated as deleted", result, err)
 		}
 	}
-	if deleteCalls(f) != 4 || len(deleteAudit(t, p)) != 4 {
+	if deleteCalls(f) != 6 || len(deleteAudit(t, p)) != 6 {
 		t.Fatal("already-revoked grant skipped delete")
 	}
 	assertGrantState(t, p, q, true)

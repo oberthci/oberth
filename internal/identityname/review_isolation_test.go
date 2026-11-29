@@ -6,7 +6,7 @@ func TestReviewIdentityIsolation(t *testing.T) {
 	t.Helper()
 	base := Key{Repository: "forge/org/repo", File: ".oberth/release.yaml", Step: "publish"}
 	seen := map[string]bool{}
-	for _, kind := range []Kind{Step, StepCI} {
+	for _, kind := range []Kind{Step, StepCI, StepCIDefault} {
 		keys := []Key{base}
 		for _, r := range []string{"forge/org/repository", "forge/org/Repo", "forge/org/repо"} {
 			k := base
@@ -35,4 +35,21 @@ func TestReviewIdentityIsolation(t *testing.T) {
 		}
 	}
 
+}
+
+func TestDefaultPrincipalCannotAliasAnotherAccountKind(t *testing.T) {
+	key := Key{Repository: "default/default/default-default", File: ".oberth/build.yaml", Step: "build"}
+	conditioned, err := Name(key, StepCIDefault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []Kind{Step, StepCI} {
+		ordinary, err := Name(key, kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ordinary == conditioned {
+			t.Fatal("conditioned principal aliases another account kind")
+		}
+	}
 }

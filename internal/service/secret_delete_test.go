@@ -46,12 +46,12 @@ func checkSecretRevokeAccount(t *testing.T, step string, release bool) {
 	if err != nil || result.State != "revoked" {
 		t.Fatal("revoke did not report deleted", result, err)
 	}
-	for _, targetKind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, targetKind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		if f.backend.Resources[storedPath(secretAccountFor(t, q, targetKind), q.Secret)] != nil {
 			t.Fatal("revoked value retained")
 		}
 	}
-	if deleteCalls(f) != 2 {
+	if deleteCalls(f) != 3 {
 		t.Fatal("delete was skipped or repeated")
 	}
 	assertDeleteAuditAccounts(t, p, q, f)
@@ -75,7 +75,7 @@ func assertDeleteAuditSelectors(t *testing.T, p *peopleFixture, q apicontract.Se
 	if json.Unmarshal([]byte(rows[0].Details), &selectors) != nil || len(selectors) != 5 {
 		t.Fatal("delete audit has non-selector fields")
 	}
-	if selectors["tier"] != "ci" && selectors["tier"] != "release" {
+	if selectors["tier"] != "ci" && selectors["tier"] != "release" && selectors["tier"] != "default" {
 		t.Fatal("delete audit does not identify its account tier")
 	}
 	raw, _ := json.Marshal(q)
@@ -105,6 +105,8 @@ func assertDeleteAuditAccounts(t *testing.T, p *peopleFixture, q apicontract.Sec
 		kind := identityname.Step
 		if selectors["tier"] == "ci" {
 			kind = identityname.StepCI
+		} else if selectors["tier"] == "default" {
+			kind = identityname.StepCIDefault
 		}
 		if call.Path != storedPath(secretAccountFor(t, q, kind), q.Secret) {
 			t.Fatal("delete audit tier differs from the requested account")
@@ -139,7 +141,7 @@ func seedProtectedSecretTargets(t *testing.T, f *revokeStore, q apicontract.Secr
 	sibling.Secret += "-next"
 	nested.Secret += "/nested"
 	var protected []string
-	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		for _, target := range []apicontract.SecretPutArgs{q, keep, other, foreign, counterpart, sibling, nested} {
 			account := secretAccountFor(t, target, kind)
 			seedSecret(t, f, account, target.Secret)

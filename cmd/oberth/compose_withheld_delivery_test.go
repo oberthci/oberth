@@ -27,7 +27,7 @@ func TestComposedWithheldAndDefaultCredentialDelivery(t *testing.T) {
 	f := composeFixture(t, composeBinary(t))
 	f.secretBackend(t)
 	f.prepareSecretCommit(t)
-	// One account has a deliverable path and a withheld path.
+	// One step has a deliverable path and a withheld path.
 	document := f.git.Git(t, f.git.Work, "show", "HEAD:.oberth/build.yaml") + "\n"
 	f.git.Write(t, ".oberth/build.yaml", []byte(strings.Replace(document, "registry/key\n", "registry/key,registry/public\n", 1)))
 	commit := f.git.CommitFile(t, "mixed conditional credential paths")
@@ -48,8 +48,9 @@ func TestComposedWithheldAndDefaultCredentialDelivery(t *testing.T) {
 	f.checkConditionalBroker(t, branch)
 	for _, conditional := range []bool{false, true} {
 		grant := apicontract.AccessAllowArgs{Repo: gittest.Repository, Workflow: ".oberth/build.yaml", Step: "build", Secret: "registry/key", DefaultBranchOnly: conditional}
-		if err := f.administratorClient(t).Invoke(t.Context(), "access_allow", grant, nil); err != nil {
-			t.Fatal(err)
+		err := f.administratorClient(t).Invoke(t.Context(), "access_allow", grant, nil)
+		if conditional && err != nil || !conditional && (err == nil || !strings.Contains(err.Error(), "condition would change")) {
+			t.Fatal("unexpected condition edit result", err)
 		}
 		f.checkConditionalBroker(t, branch)
 		f.checkWithheldRunViews(t, branch)
@@ -134,7 +135,7 @@ func (f *composedFixture) checkConditionalBroker(t *testing.T, r stateport.Run) 
 	for _, item := range []struct {
 		path   string
 		status int
-	}{{"registry/key", 403}, {"registry/public", 200}} {
+	}{{"registry/key", 404}, {"registry/public", 200}} {
 		body, _ := json.Marshal(secretstore.BrokerRequest{Path: item.path})
 		request, err := http.NewRequestWithContext(t.Context(), "POST", "https://"+f.sourceListener.Addr().String()+secretstore.BrokerPath, bytes.NewReader(body))
 		if err != nil {
@@ -160,7 +161,7 @@ func assertConditionalReply(t *testing.T, reply *http.Response, status int) {
 	if status == 200 && string(value.Value) != "fixture-public" {
 		t.Fatal("unconditional credential was not delivered")
 	}
-	if status == 403 && len(value.Value) != 0 {
+	if status != 200 && len(value.Value) != 0 {
 		t.Fatal("withheld credential was delivered")
 	}
 }

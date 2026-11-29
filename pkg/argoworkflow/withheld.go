@@ -53,6 +53,21 @@ func (g *graph) nodeReceivesCredentials(n *node) bool {
 	return false
 }
 
+func (g *graph) nodeReceivesConditionedCredential(n *node) bool {
+	for _, grant := range deliveredGrants(g.secretGrants[n.key]) {
+		if grant.DefaultBranchOnly {
+			return true
+		}
+	}
+	for _, v := range n.template.Volumes {
+		grant := g.identityGrant(n, projectionAudience(v))
+		if grant.State == admissioncontract.StateVerified && grant.DefaultBranchOnly {
+			return true
+		}
+	}
+	return false
+}
+
 // Withheld projections keep the authored read-only mount as an empty directory.
 // The authenticated token and its audience never enter the submitted Pod.
 func (g *graph) withholdIdentities() {

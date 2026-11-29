@@ -33,9 +33,9 @@ func TestNameDistinguishesInputsWithTheSameReadablePart(t *testing.T) {
 		first, second Key
 	}{
 		{"pipeline", []Kind{Pipeline, PipelineCI}, Key{Repository: base.Repository}, Key{Repository: "github/a/b-c"}},
-		{"step_repository", []Kind{Step, StepCI}, base, Key{Repository: "github/a/b-c", File: base.File, Step: base.Step}},
-		{"step_file", []Kind{Step, StepCI}, base, Key{Repository: base.Repository, File: "ci-yaml", Step: base.Step}},
-		{"step_separator", []Kind{Step, StepCI}, base, Key{Repository: base.Repository, File: base.File, Step: "a_b"}},
+		{"step_repository", []Kind{Step, StepCI, StepCIDefault}, base, Key{Repository: "github/a/b-c", File: base.File, Step: base.Step}},
+		{"step_file", []Kind{Step, StepCI, StepCIDefault}, base, Key{Repository: base.Repository, File: "ci-yaml", Step: base.Step}},
+		{"step_separator", []Kind{Step, StepCI, StepCIDefault}, base, Key{Repository: base.Repository, File: base.File, Step: "a_b"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,11 +83,11 @@ func TestLongestPrefixesLeaveNonEmptyReadablePart(t *testing.T) {
 
 func TestNameIsBoundedDNSLabelWithoutSanitizationAliases(t *testing.T) {
 	label := regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-	for _, kind := range []Kind{Pipeline, PipelineCI, Step, StepCI} {
+	for _, kind := range []Kind{Pipeline, PipelineCI, Step, StepCI, StepCIDefault} {
 		seen := make(map[string]bool)
 		for _, repo := range []string{"A_B/o/r", "a-b/o/r", "é/o/r", "---/---/---", "forge/org/" + strings.Repeat("long-", 100) + "a", "forge/org/" + strings.Repeat("long-", 100) + "b"} {
 			key := Key{Repository: repo}
-			if kind == Step || kind == StepCI {
+			if kind == Step || kind == StepCI || kind == StepCIDefault {
 				key.File = ".oberth/release.yaml"
 				key.Step = "publish"
 			}

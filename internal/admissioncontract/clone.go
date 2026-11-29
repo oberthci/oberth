@@ -54,6 +54,7 @@ func (r PrepareRequest) Clone() PrepareRequest {
 func (i TransformInput) Clone() TransformInput {
 	i.Plan = i.Plan.Clone()
 	i.CredentialSteps = maps.Clone(i.CredentialSteps)
+	i.DefaultBranchSteps = maps.Clone(i.DefaultBranchSteps)
 	i.Identity = i.Identity.Clone()
 	i.SecretGrants = maps.Clone(i.SecretGrants)
 	for key, grants := range i.SecretGrants {

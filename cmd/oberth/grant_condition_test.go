@@ -62,3 +62,11 @@ func TestAccessAllowDefaultBranchFlagCannotBeRepeated(t *testing.T) {
 		t.Fatal("duplicate conditional grant flag was accepted")
 	}
 }
+
+func TestAccessRevokeRejectsConditionFlag(t *testing.T) {
+	a, _, diagnostic := fixture(t, fake.Bindings())
+	args := []string{"access", "revoke", "origin/team/widget", "--workflow", ".oberth/build.yaml", "--step", "build", "--secret", "ci/private", "--default-branch-only"}
+	if code := a.run(t.Context(), args); code != 2 || !strings.Contains(diagnostic.String(), "default-branch-only") {
+		t.Fatal("revoke accepted a condition flag with no effect", code, diagnostic.String())
+	}
+}

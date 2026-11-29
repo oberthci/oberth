@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/model"
 
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
@@ -82,10 +84,13 @@ func (g *graph) transform(wf *wfv1.Workflow, r admissioncontract.PrepareRequest,
 	bindIdentity(wf, identity)
 	g.stampParameters(wf, r)
 	g.withholdIdentities()
+	if admissioncontract.ScheduleParent(r.Mode, r.Trigger) && slices.ContainsFunc(r.Grants, func(g admissioncontract.GrantEvidence) bool { return g.DefaultBranchOnly }) {
+		wf.Spec.Suspend = new(true)
+	}
 	if hooks.TransformNative == nil {
 		return nil
 	}
-	input := admissioncontract.TransformInput{Plan: g.holdPlan, Mode: r.Mode, Identity: identity, CredentialSteps: map[string]string{}, SecretGrants: g.secretGrants, SourceBindings: g.bindings, Defaults: r.Defaults}
+	input := admissioncontract.TransformInput{Plan: g.holdPlan, Mode: r.Mode, Identity: identity, ScheduledChild: r.ScheduledChild, CredentialSteps: map[string]string{}, DefaultBranchSteps: map[string]bool{}, SecretGrants: g.secretGrants, SourceBindings: g.bindings, Defaults: r.Defaults}
 	input = input.Clone()
 	for key, grants := range input.SecretGrants {
 		input.SecretGrants[key] = deliveredGrants(grants)
@@ -93,6 +98,7 @@ func (g *graph) transform(wf *wfv1.Workflow, r admissioncontract.PrepareRequest,
 	for _, n := range g.nodes {
 		if g.nodeReceivesCredentials(n) {
 			input.CredentialSteps[n.key] = g.credentialStep(n)
+			input.DefaultBranchSteps[n.key] = g.nodeReceivesConditionedCredential(n)
 		}
 	}
 	if err := hooks.TransformNative(g.ctx, wf, input); err != nil {
@@ -286,7 +292,8 @@ func receiptMatches(r admissioncontract.PrepareRequest, s sourcecontract.Receipt
 }
 
 func requestModeValid(r admissioncontract.PrepareRequest) bool {
-	return r.Mode.Valid() && r.Trigger.Valid() && (r.IdentityRequest.Mode == "" || r.IdentityRequest.Mode == r.Mode)
+	childValid := !r.ScheduledChild || r.Mode == admissioncontract.ModeSubmit && r.Trigger == model.TriggerSchedule
+	return childValid && r.Mode.Valid() && r.Trigger.Valid() && (r.IdentityRequest.Mode == "" || r.IdentityRequest.Mode == r.Mode)
 }
 
 func mainBindingMatches(b sourcecontract.Binding, r admissioncontract.PrepareRequest) bool {

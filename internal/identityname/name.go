@@ -12,19 +12,20 @@ const (
 	hashHexDigits = 20
 )
 
-// Kind separates repository and step identities, including their CI counterparts.
+// Kind separates repository, step, CI and default-only identities.
 type Kind string
 
 const (
-	Pipeline   Kind = "pipeline"
-	PipelineCI Kind = "pipeline_ci"
-	Step       Kind = "step"
-	StepCI     Kind = "step_ci"
+	Pipeline      Kind = "pipeline"
+	PipelineCI    Kind = "pipeline_ci"
+	Step          Kind = "step"
+	StepCI        Kind = "step_ci"
+	StepCIDefault Kind = "step_ci_default"
 )
 
 func (k Kind) Valid() bool {
 	switch k {
-	case Pipeline, PipelineCI, Step, StepCI:
+	case Pipeline, PipelineCI, Step, StepCI, StepCIDefault:
 		return true
 	}
 	return false
@@ -58,6 +59,7 @@ func (e *InvalidKeyError) Remedy() string {
 // Name derives the service-account and role name trusted by identity providers.
 // Repository names hash the slash-joined repository; step names hash the NUL-joined
 // upstream, organization, repository, file and step. CI changes only the prefix.
+// Default-only steps also separate the hash domain to prevent prefix aliases.
 // Callers validate repository/file authority; deriving a name grants nothing.
 func Name(key Key, kind Kind) (string, error) {
 	if err := validateKey(key, kind); err != nil {
@@ -67,12 +69,18 @@ func Name(key Key, kind Kind) (string, error) {
 	switch kind {
 	case PipelineCI:
 		prefix = "oberth-argo-ci-"
-	case Step, StepCI:
+	case Step, StepCI, StepCIDefault:
 		prefix = "oberth-step-"
 		if kind == StepCI {
 			prefix = "oberth-step-ci-"
 		}
+		if kind == StepCIDefault {
+			prefix = "oberth-step-default-"
+		}
 		input = strings.Replace(key.Repository, "/", "\x00", 2) + "\x00" + key.File + "\x00" + key.Step
+		if kind == StepCIDefault {
+			input = string(kind) + "\x00" + input
+		}
 		readable += "-" + key.File + "-" + key.Step
 		fallback = "step"
 	}
@@ -100,7 +108,7 @@ func validateKey(key Key, kind Kind) error {
 	if !utf8.ValidString(key.Repository + key.File + key.Step) {
 		return &InvalidKeyError{reason: "identity key must be valid UTF-8"}
 	}
-	isStep := kind == Step || kind == StepCI
+	isStep := kind == Step || kind == StepCI || kind == StepCIDefault
 	if isStep && (key.File == "" || key.Step == "") {
 		return &InvalidKeyError{reason: "step identities require exact file and step"}
 	}

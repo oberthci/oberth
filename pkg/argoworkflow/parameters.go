@@ -16,7 +16,7 @@ type stampedParameter struct {
 
 // Parameter names, presence and offline values have one owner for every caller.
 func (g *graph) stampedParameters(r admissioncontract.PrepareRequest) []stampedParameter {
-	parent := admissioncontract.ScheduleParent(r.Mode, r.Trigger)
+	parent := admissioncontract.ScheduleParent(r.Mode, r.Trigger) || r.ScheduledChild
 	locator := r.RunID
 	if parent {
 		locator = sourcecontract.ScheduledLocator

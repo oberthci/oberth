@@ -35,7 +35,7 @@ func TestIdentityGrantNamesTheInvalidSecretArgument(t *testing.T) {
 	if err == nil || publicerr.Classify(err).Reason() != "Invalid field: secret." {
 		t.Fatal("wrong fourth argument blamed the audience", err)
 	}
-	_, err = p.f.s.PrepareAccessRevoke(t.Context(), adminCaller(), apicontract.AccessRevokeArgs(q))
+	_, err = p.f.s.PrepareAccessRevoke(t.Context(), adminCaller(), apicontract.AccessRevokeArgs{Audience: q.Audience, Claim: q.Claim, Kind: q.Kind, Repo: q.Repo, Secret: q.Secret, Step: q.Step, Tier: q.Tier, Workflow: q.Workflow, Reason: q.Reason})
 	if err == nil || publicerr.Classify(err).Reason() != "Invalid field: secret." {
 		t.Fatal("revoke blamed the audience", err)
 	}

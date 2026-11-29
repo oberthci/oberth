@@ -18,7 +18,7 @@ func TestRepositoryRemovalRaceExplainsCompletedRevocation(t *testing.T) {
 	f := attachRevokeStore(t, p)
 	q := secretTarget()
 	approveSecret(t, p, q)
-	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		seedSecret(t, f, secretAccountFor(t, q, kind), q.Secret)
 	}
 	var issue model.Issue
@@ -55,10 +55,10 @@ func assertRemovalRaceCleanup(t *testing.T, p *peopleFixture, f *revokeStore, q 
 	t.Helper()
 	assertGrantState(t, p, q, true)
 	assertRemovalRevokes(t, p, 1)
-	if deleteCalls(f) != 2 || len(deleteAudit(t, p)) != 2 {
+	if deleteCalls(f) != 3 || len(deleteAudit(t, p)) != 3 {
 		t.Fatal("cleanup did not delete and audit both tiers")
 	}
-	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step} {
+	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
 		if f.backend.Resources[storedPath(secretAccountFor(t, q, kind), q.Secret)] != nil {
 			t.Fatal("cleanup retained a secret value")
 		}

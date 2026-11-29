@@ -20,7 +20,7 @@ func TestSecretRevokeWaitsForInFlightPut(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	t.Cleanup(unblock)
-	f.beforeWrite = func() { close(entered); <-release }
+	f.beforeWrite = sync.OnceFunc(func() { close(entered); <-release })
 	ctx := apicontract.WithSecretValue(t.Context(), []byte("private-delete-value"))
 	put, err := p.f.s.PrepareSecretPut(ctx, adminCaller(), q)
 	if err != nil {
@@ -46,6 +46,10 @@ func TestSecretRevokeWaitsForInFlightPut(t *testing.T) {
 	account := secretAccountFor(t, q, identityname.StepCI)
 	if err != nil || result.State != "revoked" || f.backend.Resources[storedPath(account, q.Secret)] != nil {
 		t.Fatal("completed put survived revocation", result, err)
+	}
+	account = secretAccountFor(t, q, identityname.StepCIDefault)
+	if f.backend.Resources[storedPath(account, q.Secret)] != nil {
+		t.Fatal("default-only copy survived revocation")
 	}
 }
 

@@ -56,7 +56,7 @@ func (e admission) transform(ctx context.Context, w *wf.Workflow, in admissionco
 		return err
 	}
 	prepareCollection(w)
-	if admissioncontract.ScheduleParent(in.Mode, model.RunTrigger(p.Trigger)) {
+	if admissioncontract.ScheduleParent(in.Mode, model.RunTrigger(p.Trigger)) || in.ScheduledChild {
 		v := admissioncontract.PreparedView{Ref: p.Ref.Name, CommitSHA: p.Ref.CommitSHA, Trigger: model.TriggerSchedule}
 		stampSubmission(w, v, p.RepositoryID)
 		stampChildIdentity(w)
@@ -123,6 +123,10 @@ func leafAccount(leaf nativeLeaf, in admissioncontract.TransformInput, p nativeb
 	}
 	if !p.Release && len(grants) > 0 {
 		key, kind = grants[0].Key(), identityname.StepCI
+	}
+	if !p.Release && in.DefaultBranchSteps[leaf.key] {
+		key = identityname.Key{Repository: p.Repository, File: p.File, Step: in.CredentialSteps[leaf.key]}
+		kind = identityname.StepCIDefault
 	}
 
 	return identityname.Name(key, kind)

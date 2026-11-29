@@ -112,7 +112,7 @@ func (o *serverOwners) secretDeliveryHandler(authenticate func(context.Context, 
 			return
 		}
 		defer slots.release(identity)
-		value, err := o.fetchStepSecret(ctx, identity, secretRead{jwt: jwt, path: request.Path, account: caller.Pod.Spec.ServiceAccountName})
+		value, err := o.fetchStepSecret(ctx, identity, secretRead{jwt: jwt, path: request.Path})
 		if err != nil {
 			w.WriteHeader(secretDeliveryStatus(err))
 			return
@@ -163,9 +163,6 @@ func (o *serverOwners) fetchStepSecret(ctx context.Context, identity runlog.Infr
 	started := o.c.clock.Now()
 	run, err := o.deliveryRun(ctx, identity.RunID)
 	if err == nil && (terminalRun(run.Status) || run.Origin.NativeUID() != identity.WorkflowUID || run.Admission.Identity.Namespace != o.c.config.PipelineNamespace) {
-		return nil, &sourcedelivery.Failure{Code: "forbidden"}
-	}
-	if err == nil && withheldSecret(run, request) {
 		return nil, &sourcedelivery.Failure{Code: "forbidden"}
 	}
 	var values map[string][]byte

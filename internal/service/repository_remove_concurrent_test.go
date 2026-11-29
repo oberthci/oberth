@@ -19,7 +19,7 @@ func TestRepositoryRemovalWaitsForSecretWrite(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	t.Cleanup(unblock)
-	f.beforeWrite = func() { close(entered); <-release }
+	f.beforeWrite = sync.OnceFunc(func() { close(entered); <-release })
 	done := make(chan error, 1)
 	go func() { _, err := putSecret(t, p, q, []byte("private-delete-value")); done <- err }()
 	awaitSecretBoundary(t, entered)

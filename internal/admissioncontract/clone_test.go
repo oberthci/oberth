@@ -64,10 +64,11 @@ func TestInputClonesFreezeHooksAndRequests(t *testing.T) {
 	if !bytes.Equal(before, after) {
 		t.Fatal("request clone changes input")
 	}
-	input := TransformInput{Identity: view.Identity, CredentialSteps: map[string]string{"build": "build"}, SecretGrants: map[string][]GrantEvidence{"build": view.Grants}, SourceBindings: view.SourceBindings, Defaults: view.Defaults}
+	input := TransformInput{Identity: view.Identity, CredentialSteps: map[string]string{"build": "build"}, DefaultBranchSteps: map[string]bool{"build": true}, SecretGrants: map[string][]GrantEvidence{"build": view.Grants}, SourceBindings: view.SourceBindings, Defaults: view.Defaults}
 	before, _ = json.Marshal(input)
 	hookCopy := input.Clone()
 	hookCopy.CredentialSteps["build"] = "changed"
+	hookCopy.DefaultBranchSteps["build"] = false
 	hookCopy.Identity.Pipeline.UID = "changed"
 	hookCopy.Identity.Resource.UID = "changed"
 	hookCopy.SecretGrants["build"][0].Path = "changed"

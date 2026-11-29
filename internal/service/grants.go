@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -112,6 +113,9 @@ func (s *Service) prepareAccess(ctx context.Context, c apicontract.Caller, q api
 		return nil, e
 	}
 	g.Revoke = revoke
+	if !revoke && g.DefaultBranchOnly && slices.Contains(s.c.People.ReleaseRoutes.Files(g.Repository), g.File) {
+		return nil, conditionRefusal("release")
+	}
 	return bounded(func(ctx context.Context) (apicontract.Grant, error) {
 		if g.Kind == stateport.GrantStorePath {
 			release, err := s.acquire(ctx, secretKey(g.Repository))
@@ -119,6 +123,11 @@ func (s *Service) prepareAccess(ctx context.Context, c apicontract.Caller, q api
 				return apicontract.Grant{}, err
 			}
 			defer release()
+			if !revoke {
+				if err := s.checkSecretCondition(ctx, c.Actor, g); err != nil {
+					return apicontract.Grant{}, err
+				}
+			}
 		}
 		outcome, err := s.changeGrant(ctx, c, g, q.Reason)
 		status := "approved"
@@ -138,7 +147,7 @@ func (s *Service) PrepareAccessAllow(ctx context.Context, c apicontract.Caller, 
 	return s.prepareAccess(ctx, c, q, false)
 }
 func (s *Service) PrepareAccessRevoke(ctx context.Context, c apicontract.Caller, q apicontract.AccessRevokeArgs) (apicontract.Call[apicontract.Receipt], error) {
-	args := apicontract.AccessAllowArgs(q)
+	args := apicontract.AccessAllowArgs{Audience: q.Audience, Claim: q.Claim, Kind: q.Kind, Repo: q.Repo, Secret: q.Secret, Step: q.Step, Tier: q.Tier, Workflow: q.Workflow, Reason: q.Reason}
 	call, e := s.prepareAccess(ctx, c, args, true)
 	if e != nil {
 		return nil, e

@@ -49,6 +49,9 @@ func prepareSelectedSecretImage(t *testing.T, w *wf.Workflow, grants []admission
 			kind = identityname.PipelineCI
 		}
 		accounts[account(t, kind, step)] = "uid"
+		if step != "" {
+			accounts[account(t, identityname.StepCIDefault, step)] = "default-uid"
+		}
 	}
 	if capability := options.policy.Capability; capability != nil {
 		request.IdentityRequest.ResourceAccount = capability.ServiceAccount
