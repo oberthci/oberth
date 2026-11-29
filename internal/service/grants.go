@@ -117,19 +117,7 @@ func (s *Service) prepareAccess(ctx context.Context, c apicontract.Caller, q api
 		return nil, conditionRefusal("release")
 	}
 	return bounded(func(ctx context.Context) (apicontract.Grant, error) {
-		if g.Kind == stateport.GrantStorePath {
-			release, err := s.acquire(ctx, secretKey(g.Repository))
-			if err != nil {
-				return apicontract.Grant{}, err
-			}
-			defer release()
-			if !revoke {
-				if err := s.checkSecretCondition(ctx, c.Actor, g); err != nil {
-					return apicontract.Grant{}, err
-				}
-			}
-		}
-		outcome, err := s.changeGrant(ctx, c, g, q.Reason)
+		outcome, err := s.changeAccess(ctx, c, g, q.Reason)
 		status := "approved"
 		if revoke {
 			status = "revoked"

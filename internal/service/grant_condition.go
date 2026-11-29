@@ -9,6 +9,22 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+func (s *Service) changeAccess(ctx context.Context, c apicontract.Caller, g stateport.GrantChange, reason string) (grantOutcome, error) {
+	if g.Kind == stateport.GrantStorePath {
+		release, err := s.acquire(ctx, secretKey(g.Repository))
+		if err != nil {
+			return grantOutcome{}, err
+		}
+		defer release()
+		if !g.Revoke {
+			if err := s.checkSecretCondition(ctx, c.Actor, g); err != nil {
+				return grantOutcome{}, err
+			}
+		}
+	}
+	return s.changeGrant(ctx, c, g, reason)
+}
+
 // A condition change must erase every account's old value before a new grant
 // can claim isolation. The repository's secret fence serializes this with puts.
 func (s *Service) checkSecretCondition(ctx context.Context, who actor.Actor, g stateport.GrantChange) error {

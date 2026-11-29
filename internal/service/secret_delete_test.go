@@ -103,9 +103,10 @@ func assertDeleteAuditAccounts(t *testing.T, p *peopleFixture, q apicontract.Sec
 			t.Fatal("delete request audit missing")
 		}
 		kind := identityname.Step
-		if selectors["tier"] == "ci" {
+		switch selectors["tier"] {
+		case "ci":
 			kind = identityname.StepCI
-		} else if selectors["tier"] == "default" {
+		case "default":
 			kind = identityname.StepCIDefault
 		}
 		if call.Path != storedPath(secretAccountFor(t, q, kind), q.Secret) {

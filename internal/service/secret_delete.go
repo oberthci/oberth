@@ -24,9 +24,10 @@ func (s *Service) deleteSecret(ctx context.Context, a actor.Actor, g stateport.G
 			return secretDeleteRefusal("store", err)
 		}
 		tier := "release"
-		if kind == identityname.StepCI {
+		switch kind {
+		case identityname.StepCI:
 			tier = "ci"
-		} else if kind == identityname.StepCIDefault {
+		case identityname.StepCIDefault:
 			tier = "default"
 		}
 		if err := s.deleteSecretAccount(ctx, a, secretAuditSelectors{SecretPutArgs: q, Tier: tier}, account); err != nil && failure == nil {

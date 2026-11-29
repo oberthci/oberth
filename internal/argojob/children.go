@@ -50,11 +50,8 @@ func (e *Executor) recordChild(ctx context.Context, w *wf.Workflow) error {
 	if err != nil || !found {
 		return err
 	}
-	v, err := e.config.ChildRuns.ScheduleAdmission(ctx, proof.Run.RepositoryID, proof.ScheduleEntry, proof.Run.Identity)
+	v, err := e.childAdmission(ctx, proof, current)
 	if err != nil {
-		if code := publicerr.Classify(err).Code(); code == publicerr.NotFound || current && errors.As(err, new(stateport.ScheduleAdmissionExpiredError)) {
-			return childError(publicerr.Unavailable, childAdmissionPending, err)
-		}
 		return err
 	}
 	p, err := v.ScheduledChild(w)
@@ -67,6 +64,16 @@ func (e *Executor) recordChild(ctx context.Context, w *wf.Workflow) error {
 	}
 	proof.Run.Identity, proof.Run.SpecSHA256 = p.View().Digest, p.View().SpecDigest
 	return e.acceptChild(ctx, p, proof)
+}
+
+func (e *Executor) childAdmission(ctx context.Context, proof nativebinding.ChildBinding, current bool) (admissioncontract.PreparedView, error) {
+	v, err := e.config.ChildRuns.ScheduleAdmission(ctx, proof.Run.RepositoryID, proof.ScheduleEntry, proof.Run.Identity)
+	if err != nil {
+		if code := publicerr.Classify(err).Code(); code == publicerr.NotFound || current && errors.As(err, new(stateport.ScheduleAdmissionExpiredError)) {
+			return v, childError(publicerr.Unavailable, childAdmissionPending, err)
+		}
+	}
+	return v, err
 }
 
 func (e *Executor) restoreChild(ctx context.Context, w *wf.Workflow, proof nativebinding.ChildBinding) error {
