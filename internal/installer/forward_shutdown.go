@@ -69,7 +69,7 @@ func (s *forwardingStream) Write(data []byte) (int, error) {
 	// client-go resets the data stream before its local copy goroutine has
 	// necessarily finished. Only an EOF caused by our teardown is closure;
 	// an EOF from a live stream remains an unexpected forwarding failure.
-	closing := s.reset.Load() || (s.connection != nil && s.connection.Load())
+	closing := s.reset.Load() || s.connection.Load()
 	if errors.Is(err, syscall.EPIPE) || (closing && errors.Is(err, io.EOF)) {
 		err = net.ErrClosed
 	}
