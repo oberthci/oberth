@@ -116,7 +116,7 @@ func previousUpgradeDatabase(t *testing.T) string {
 	return path
 }
 
-func previousUpgradeSource(t *testing.T, path string, options stateport.Options) installationSnapshot {
+func previousUpgradeSource(t *testing.T, path string, options stateport.Options) *installationSnapshot {
 	t.Helper()
 	backup, err := store.NewBackup(path)
 	if err != nil {
@@ -140,7 +140,7 @@ func previousUpgradeSource(t *testing.T, path string, options stateport.Options)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return installationSnapshot{remote: remote, inspector: inspector}
+	return &installationSnapshot{remote: remote, inspector: inspector}
 }
 
 func upgradeDatabaseRows(ctx context.Context, t *testing.T, path string) []string {

@@ -17,15 +17,20 @@ import (
 )
 
 type installationSnapshot struct {
-	remote    *client.Client
-	inspector stateport.Backup
-	previous  *client.Client
+	remote          *client.Client
+	inspector       stateport.Backup
+	previous        *client.Client
+	connectPrevious func() (*client.Client, error)
 }
 
-func (s installationSnapshot) Snapshot(ctx context.Context, options stateport.Options, out io.Writer) (stateport.BackupReport, error) {
+func (s *installationSnapshot) Snapshot(ctx context.Context, options stateport.Options, out io.Writer) (stateport.BackupReport, error) {
 	stream, err := s.remote.DatabaseBackup(ctx)
-	if s.previous != nil && err != nil && publicerr.Classify(err).Code() == publicerr.Forbidden {
-		stream, err = s.previous.DatabaseBackup(ctx)
+	if s.connectPrevious != nil && err != nil && publicerr.Classify(err).Code() == publicerr.Forbidden {
+		previous, previousErr := s.previousClient()
+		if previousErr != nil {
+			return stateport.BackupReport{}, previousErr
+		}
+		stream, err = previous.DatabaseBackup(ctx)
 	}
 	if err != nil {
 		return stateport.BackupReport{}, err
@@ -34,12 +39,27 @@ func (s installationSnapshot) Snapshot(ctx context.Context, options stateport.Op
 	return s.inspector.Inspect(ctx, options, io.TeeReader(stream, out))
 }
 
-func (s installationSnapshot) liveState(ctx context.Context) (stateport.Options, error) {
+func (s *installationSnapshot) liveState(ctx context.Context) (stateport.Options, error) {
 	options, err := liveInstallationState(ctx, s.remote)
-	if s.previous != nil && err != nil && publicerr.Classify(err).Code() == publicerr.Forbidden {
-		return liveInstallationState(ctx, s.previous)
+	if s.connectPrevious != nil && err != nil && publicerr.Classify(err).Code() == publicerr.Forbidden {
+		previous, previousErr := s.previousClient()
+		if previousErr != nil {
+			return options, previousErr
+		}
+		return liveInstallationState(ctx, previous)
 	}
 	return options, err
+}
+
+func (s *installationSnapshot) previousClient() (*client.Client, error) {
+	if s.previous == nil {
+		previous, err := s.connectPrevious()
+		if err != nil {
+			return nil, err
+		}
+		s.previous = previous
+	}
+	return s.previous, nil
 }
 
 func (s *installationSnapshot) close() {
@@ -56,25 +76,25 @@ func (s installationSession) profileClient(p installer.Profile) (*client.Client,
 	return client.New(cfg)
 }
 
-func (s installationSession) snapshotSource() (installationSnapshot, error) {
+func (s installationSession) snapshotSource() (*installationSnapshot, error) {
 	remote, err := s.profileClient(s.profile)
 	if err != nil {
-		return installationSnapshot{}, err
+		return nil, err
 	}
 	dir, err := client.ProfileDir(s.app.base, s.name)
 	if err != nil {
 		remote.Close()
-		return installationSnapshot{}, err
+		return nil, err
 	}
 	inspector, err := store.NewBackup(filepath.Join(dir, "backup-inspection.sqlite"))
 	if err != nil {
 		remote.Close()
-		return installationSnapshot{}, err
+		return nil, err
 	}
-	return installationSnapshot{remote: remote, inspector: inspector}, nil
+	return &installationSnapshot{remote: remote, inspector: inspector}, nil
 }
 
-func (s installationSession) maintenance(source installationSnapshot) installer.Maintenance {
+func (s installationSession) maintenance(source *installationSnapshot) installer.Maintenance {
 	return installer.Maintenance{Engine: s.engine, Source: source,
 		Options: s.options,
 		ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
@@ -106,13 +126,12 @@ func (s installationSession) changeInstallation(ctx context.Context, in io.Reade
 	}
 	defer source.close()
 	if s.profile.BootstrapPending && s.profile.PreviousAdminKey != "" {
-		previous, err := s.engine.Credentials.PreviousAdministrator(s.app.config.Time())
-		if err != nil {
-			return err
-		}
-		source.previous, err = s.profileClient(previous)
-		if err != nil {
-			return err
+		source.connectPrevious = func() (*client.Client, error) {
+			previous, err := s.engine.Credentials.PreviousAdministrator(s.app.config.Time())
+			if err != nil {
+				return nil, err
+			}
+			return s.profileClient(previous)
 		}
 	}
 	maintenance := s.maintenance(source)
