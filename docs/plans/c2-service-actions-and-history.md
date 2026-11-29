@@ -108,7 +108,7 @@ unknown. Counts cover the full projection independently of paging.
 
 **Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains
 separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor.
-Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events and retained detail. Own step output stays plain. Public records use snake_case and collection envelopes with
+Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with
 empty arrays. object_sha is accepted pushed identity; commit_sha is tested
 checkout identity. No alternate verdict or SHA aliases. Publication has its own
 pending/delivered/failed/abandoned state. Lost action replies never imply no work.

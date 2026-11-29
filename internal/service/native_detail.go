@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"slices"
 	"strconv"
@@ -11,6 +12,15 @@ import (
 )
 
 const nativeDetailRestricted = "native detail restricted"
+
+// NativeLogMeta projects a failed step's native diagnosis before it becomes
+// public log metadata. Capture metadata and authorized command bytes are separate.
+func NativeLogMeta(step stepmodel.RunStep, meta logcontract.Meta) logcontract.Meta {
+	meta.Reason = safeNativeReason(step.DisplayReason)
+	meta.Detail, _ = projectNativeDetail(step.Detail, step.Diagnostic)
+	meta.Follow = false
+	return meta
+}
 
 func schedulingDescription(cause string) string {
 	switch cause {

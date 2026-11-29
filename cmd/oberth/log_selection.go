@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -97,7 +98,7 @@ func endedLogMeta(run stateport.Run, steps []stepmodel.RunStep, selector logcont
 			matches = slices.ContainsFunc(step.Attempts, func(a stepmodel.StepAttempt) bool { return a.NodeID == selector.NodeID })
 		}
 		if matches && step.Status == stepmodel.StepFailed {
-			meta.Reason, meta.Detail, meta.Follow = step.DisplayReason, step.Detail, false
+			meta = service.NativeLogMeta(step, meta)
 		}
 	}
 	return meta

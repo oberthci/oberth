@@ -130,7 +130,7 @@ func TestServerLogReaderReplacesEndedWaitingState(t *testing.T) {
 	step := stepmodel.RunStep{Path: run.Admission.Plan.Entries[0].Path, Name: "build", Status: stepmodel.StepFailed, DisplayReason: "failed before starting", Detail: "native source refusal\nExit code: 64"}
 	saveReaderStep(t, reader, run, step)
 	result, err := reader.Read(t.Context(), run, apicontract.RunLogsArgs{ID: run.ID})
-	if err != nil || result.Meta.Follow || result.Meta.Reason != step.DisplayReason || result.Meta.Detail != step.Detail {
+	if err != nil || result.Meta.Follow || result.Meta.Reason != step.DisplayReason || result.Meta.Detail != "native detail restricted" {
 		t.Fatal("ended run still waiting", result, err)
 	}
 }

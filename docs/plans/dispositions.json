@@ -9396,7 +9396,7 @@
     "docs/plans/c12-agent-client.md": "16dc20abeca5b4c19b258aaf493e344d4958b90f1f1e470bd83d35e6d612ee75",
     "docs/plans/c13-own-pipelines.md": "2f1eaa0667e6dcdca40fdfb1b36588265a9a30c0eeeeb60ac772200b2c7eae80",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "284e589b2ff221c002e758055473cff1567438298345530c2becfa95897618ee",
+    "docs/plans/c2-service-actions-and-history.md": "a5e468075d8af06de77e6623bffd41469e6f2fd4be2e50a9cfe5343f26fc865d",
     "docs/plans/c3-wiring-and-submission.md": "d508904f4e0da698a196e3b89e4ead193b2239d15842221d6972b3bd76fb6773",
     "docs/plans/c4-admission-rules-and-plan.md": "1ffcdf5a9447eb00859e6c9917a1e126b639baba6ae5f27aba6b53fc3ba1f42b",
     "docs/plans/c5-native-execution.md": "e9498a2bfd4524de736f71df635a60950e1ba564767e0e820a774c91289114ef",
@@ -11134,7 +11134,7 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events and retained detail. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work.",
+      "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work.",
       "rows": [
         {
           "category": "MCP tools",

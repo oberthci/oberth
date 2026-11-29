@@ -62,7 +62,7 @@ func TestEndedLogReplacesWaitingHintWithoutHidingActiveCopy(t *testing.T) {
 			if !reflect.DeepEqual(got, meta) {
 				t.Fatal("active capture was hidden", got)
 			}
-		} else if got.Reason != steps[0].DisplayReason || got.Detail != steps[0].Detail || got.Follow {
+		} else if got.Reason != steps[0].DisplayReason || got.Detail != "native detail restricted" || got.Follow {
 			t.Fatal("ended run suggested a live stream", got)
 		}
 	}
