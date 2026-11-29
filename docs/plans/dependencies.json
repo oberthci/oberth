@@ -211,6 +211,7 @@
       "internal/boundedio",
       "internal/gitoid",
       "internal/identityname",
+      "internal/logcontract",
       "internal/model",
       "internal/nativebinding",
       "internal/publicerr",
@@ -1146,10 +1147,11 @@
     "internal/logcontract": {
       "owner": "C8",
       "kind": "shared",
-      "contents": "Pure log read values: selector, read request, filter and window facts",
+      "contents": "Pure log read and physical-accounting values, plus bounded archive handoff/transfer values and the archive-owner port; no storage implementation",
       "consumers": [
         "C1",
         "C2",
+        "C7",
         "C8",
         "C11"
       ]
@@ -1255,6 +1257,7 @@
       "internal/boundedio",
       "internal/gitoid",
       "internal/identityname",
+      "internal/logcontract",
       "internal/model",
       "internal/nativebinding",
       "internal/publicerr",
@@ -1339,6 +1342,7 @@
       "internal/boundedio",
       "internal/gitoid",
       "internal/identityname",
+      "internal/logcontract",
       "internal/model",
       "internal/nativebinding",
       "internal/publicerr",

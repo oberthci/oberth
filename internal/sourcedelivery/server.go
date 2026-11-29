@@ -23,7 +23,8 @@ type Caller struct {
 	Pod                      *core.Pod
 }
 
-func (c Caller) owner() Caller { c.Pod = nil; return c }
+func (c Caller) owner() Caller  { c.Pod = nil; return c }
+func validCaller(c Caller) bool { return c.UID != "" && c.Workflow != "" && c.Namespace != "" }
 
 // Run carries the stored admission projection, without constructing a new seal.
 // Terminal becomes true only when loading must stop; the owner reader retains
@@ -53,6 +54,7 @@ type Config struct {
 	Now           func() time.Time
 	RecordFailure func(context.Context, Caller, time.Time) error
 	RecordSuccess func(context.Context, Caller, time.Time) error
+	BeginDelivery func(context.Context, Caller) (context.Context, func(), error)
 }
 type Server struct {
 	config          Config
@@ -149,52 +151,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) load(ctx context.Context, w http.ResponseWriter, r *http.Request, request LoadRequest) {
-	started := s.config.Now()
-	run, binding, index, err := s.authorize(ctx, r.Header.Get("Authorization"), request)
-	if err != nil {
-		s.failure(w, err)
-		return
-	}
-	waited, err := s.transferSlot(ctx, Caller{Namespace: run.Namespace, Workflow: run.Workflow, UID: run.UID})
-	if err != nil {
-		s.failure(w, err)
-		return
-	}
-	defer func() { <-s.transfers }()
-	defer s.config.Permits.Enter(Transfer)()
-	if waited {
-		// A request waiting for capacity cannot use its old Pod/run decision.
-		run, binding, index, err = s.authorize(ctx, r.Header.Get("Authorization"), request)
-		if err != nil {
-			s.failure(w, err)
-			return
-		}
-	}
-	staged, err := s.config.Stage(ctx, binding)
-	if err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			err = &terminalFailure{s.recordFailure(ctx, run.caller, started, err)}
-		}
-		s.failure(w, err)
-		return
-	}
-	load := transfer{request: request, admission: run.Admission.Digest, index: index, stage: staged}
-	load.stage.Body = &failureReader{ReadCloser: staged.Body, fail: func(err error) error { return s.recordFailure(ctx, run.caller, started, err) }}
-	load.success = func() error {
-		if s.config.RecordSuccess != nil {
-			return s.config.RecordSuccess(ctx, run.caller, started)
-		}
-		return nil
-	}
-	if err := s.checkStagedAuthorization(ctx, r.Header.Get("Authorization"), load); err != nil {
-		_ = staged.Body.Close()
-		s.failure(w, err)
-		return
-	}
-	s.send(ctx, w, load)
-}
-
 func (s *Server) transferSlot(ctx context.Context, caller Caller) (bool, error) {
 	if acquire(s.transfers) {
 		return false, nil
@@ -256,13 +212,16 @@ func (s *Server) authorize(ctx context.Context, header string, request LoadReque
 		return Run{}, empty, 0, err
 	}
 
-	if caller.UID == "" || caller.Workflow == "" || caller.Namespace == "" {
+	if !validCaller(caller) {
 		return Run{}, empty, 0, &Failure{Code: "unauthenticated"}
 	}
 	if !s.workflow(caller, 1) {
 		return Run{}, empty, 0, &Failure{Code: "unavailable", Reason: "auth-cap"}
 	}
 	defer s.workflow(caller, -1)
+	if err := s.registerDelivery(ctx, caller); err != nil {
+		return Run{}, empty, 0, err
+	}
 	id := runID(caller, request.Locator)
 	started := s.config.Now()
 	run, err := s.config.Run(phase, id)

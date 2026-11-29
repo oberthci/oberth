@@ -18,14 +18,18 @@ import (
 )
 
 type migrationFixture struct {
-	SourceCommit string `json:"source_commit"`
-	Schema       int    `json:"schema"`
-	SHA256       string `json:"sha256"`
-	Run          stateport.Run
-	Repository   stateport.Repository
-	Issues       []model.Issue
-	Grants       stateport.AuthoritySnapshot
-	Audit        []model.AuditAction
+	SourceCommit   string `json:"source_commit"`
+	Schema         int    `json:"schema"`
+	SHA256         string `json:"sha256"`
+	Run            stateport.Run
+	Repository     stateport.Repository
+	Issues         []model.Issue
+	Grants         stateport.AuthoritySnapshot
+	Audit          []model.AuditAction
+	Observations   []stateport.ObservationRecord `json:"observations,omitempty"`
+	ReceiveID      string                        `json:"receive_id,omitempty"`
+	ReceiveBinding json.RawMessage               `json:"receive_binding,omitempty"`
+	Purge          *stateport.PurgeReceipt       `json:"purge,omitempty"`
 }
 
 func readMigrationFixture(directory string, number int) ([]byte, migrationFixture, error) {
@@ -65,7 +69,14 @@ func (f migrationFixture) validate(number int, body []byte) error {
 	if len(f.Issues) < 2 || f.Run.ID == "" || f.Repository.ID == 0 || len(f.Grants.Grants) == 0 || len(f.Audit) == 0 {
 		return fmt.Errorf("schema %d fixture has no preservation oracle", number)
 	}
+	if number == 7 && !f.hasObservationEvidence() {
+		return fmt.Errorf("schema 7 fixture lacks observations or receive evidence")
+	}
 	return nil
+}
+
+func (f migrationFixture) hasObservationEvidence() bool {
+	return len(f.Observations) > 0 && f.ReceiveID != "" && json.Valid(f.ReceiveBinding) && f.Purge != nil
 }
 
 func migrationFixturePath(t *testing.T, number int) (string, migrationFixture) {
@@ -91,8 +102,19 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	requireOK(t, err)
 	got := want
 	got.Run, got.Repository, got.Issues, got.Grants, got.Audit = run, repository, issues, grants, audit
+	got.Observations = migrationObservations(t, s, want.Observations)
+	if want.Purge != nil {
+		purge, err := s.PurgeReceipt(t.Context(), want.Purge.RunID)
+		requireOK(t, err)
+		got.Purge = &purge
+	}
+	if want.ReceiveID != "" {
+		if err := s.readers.QueryRowContext(t.Context(), `SELECT binding FROM receives WHERE id=?`, want.ReceiveID).Scan(&got.ReceiveBinding); err != nil {
+			t.Fatal("migration lost receive receipt", err)
+		}
+	}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatal("migration changed issues, admission, repository, grants or audit", encode(got), encode(want))
+		t.Fatal("migration changed retained records or observations", encode(got), encode(want))
 	}
 	_, err = s.Run(t.Context(), "missing-migration-run")
 	requireCode(t, err, publicerr.NotFound)
@@ -100,4 +122,17 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	requireCode(t, err, publicerr.NotFound)
 	_, err = s.ScopedIssue(t.Context(), stateport.IssueScope{}, 123456)
 	requireCode(t, err, publicerr.NotFound)
+}
+
+func migrationObservations(t *testing.T, s *Store, want []stateport.ObservationRecord) []stateport.ObservationRecord {
+	t.Helper()
+	var out []stateport.ObservationRecord
+	for _, v := range want {
+		got, err := s.PredecessorObservation(t.Context(), v.Owner, v.ID)
+		if err != nil {
+			t.Fatal("migration lost observation", v.ID, err)
+		}
+		out = append(out, got)
+	}
+	return out
 }

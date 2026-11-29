@@ -37,6 +37,7 @@ func TestCancelledBeforePodStartCanBeCollected(t *testing.T) {
 		before := collectionHistory(t, db, b.RunID)
 		logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
 		compositionOK(t, err)
+		logs.BindArchiveOwner(db)
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		collected := false
 		native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
@@ -76,6 +77,7 @@ func TestHistoricalCollectionLeavesFinishedRunBytesUnchanged(t *testing.T) {
 	before := collectionHistory(t, db, b.RunID)
 	logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
 	compositionOK(t, err)
+	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
 	entry := runlog.ContainerLog{NodeID: "one", Step: "old/log/path", Namespace: pod.Namespace, PodName: pod.Name, PodUID: string(pod.UID), Container: "main"}
 	reservation, err := logs.Reserve(t.Context(), b.RunID, entry)

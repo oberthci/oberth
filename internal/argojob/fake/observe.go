@@ -85,3 +85,6 @@ func (f Logs) Archived(ctx context.Context, id string, entries []runlog.Containe
 	}
 	return false, ctx.Err()
 }
+
+func (Logs) ArchiveReady(context.Context, string, string) (bool, error)  { return false, nil }
+func (Logs) CompleteArchive(context.Context, string, string, bool) error { return nil }

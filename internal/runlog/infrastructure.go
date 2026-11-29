@@ -2,8 +2,10 @@ package runlog
 
 import (
 	"context"
-	"slices"
+	"errors"
 	"time"
+
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 // InfrastructureReceipt is a server-observed terminal failure or superseding
@@ -37,21 +39,20 @@ func (s *Store) RecordInfrastructure(ctx context.Context, r InfrastructureReceip
 	if !r.valid() {
 		return checkID("")
 	}
-	// Until the index is read, a durable failure for this delivery may exist.
-	masks := true
-	if err := s.lock(ctx); err != nil {
-		s.infrastructureHealth.remember(r, err, masks)
+	if err := s.lockWrite(ctx, r.RunID); err != nil {
+		if !errors.Is(err, archiveSealError{}) && publicerr.Classify(err).Code() != publicerr.Conflict {
+			s.infrastructureHealth.remember(r, err)
+		}
 		return err
 	}
 	defer s.unlock()
 	defer func() {
-		s.infrastructureHealth.remember(r, err, masks)
+		s.infrastructureHealth.remember(r, err)
 	}()
 	saved, err := s.load(r.RunID)
 	if err != nil {
 		return err
 	}
-	masks = slices.ContainsFunc(saved.Infrastructure, func(old InfrastructureReceipt) bool { return old.sameDelivery(r) && !old.Delivered })
 	for i, old := range saved.Infrastructure {
 		if old.sameDelivery(r) {
 			// Persist completion order, including success tombstones. A delayed
@@ -72,13 +73,23 @@ func (s *Store) Infrastructure(ctx context.Context, id string) ([]Infrastructure
 	if err := checkID(id); err != nil {
 		return nil, err
 	}
-	if err := s.lock(ctx); err != nil {
+	state, err := s.lockRead(ctx, id)
+	if err != nil {
 		return nil, err
 	}
 	defer s.unlock()
+	if state.Receipt != "" {
+		return transferredInfrastructure(id, state)
+	}
+	if state.CompletionUnknown {
+		return nil, storage(deliveryEvidenceUnavailableReason, nil)
+	}
 	saved, err := s.load(id)
 	if err != nil {
 		return nil, err
+	}
+	if saved.CompletionUnknown || !s.deliveryKnown(id, saved) {
+		return nil, storage(deliveryEvidenceUnavailableReason, nil)
 	}
 	return s.infrastructureHealth.merge(id, saved.Infrastructure)
 }

@@ -22,7 +22,7 @@ func currentSchema() schemaDefinition {
 	return schemaDefinition{number: Schema, baseline: baseline, migrations: map[int]schemaMigration{6: {baseline: baseline6, apply: func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, observationSchema)
 		return err
-	}}}}
+	}}, 7: {baseline: baseline7, apply: migrateArchive}}}
 }
 
 // Archive verification uses the recorded layout without applying any step.
@@ -121,4 +121,9 @@ func applyMigration(ctx context.Context, tx *sql.Tx, number int, step schemaMigr
 	}
 	_, err := tx.ExecContext(ctx, trigger)
 	return databaseError(err)
+}
+
+func migrateArchive(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, archiveMigration)
+	return err
 }

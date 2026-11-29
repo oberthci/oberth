@@ -81,6 +81,7 @@ type Config struct {
 	Progress           ProgressStore
 	Reporter           Reporter
 	Logs               LogStore
+	Archives           ArchiveStore
 	Infrastructure     InfrastructureStore
 	Workflows          Workflows
 	Accounts           Accounts
@@ -128,6 +129,9 @@ func New(c Config) *Executor {
 }
 
 func newExecutor(c Config) *Executor {
+	if c.Archives == nil {
+		c.Archives, _ = c.Logs.(ArchiveStore)
+	}
 	if c.ObservationTimeout <= 0 {
 		c.ObservationTimeout = 30 * time.Second
 	}

@@ -145,7 +145,7 @@ func TestLegacyPurgeCannotOverrideProtection(t *testing.T) {
 	a := stateport.Action{Actor: "operator"}
 	requireOK(t, s.PreparePublication(t.Context(), a, publicationIntent(r)))
 	// A restored pending intent is not proof that removal is safe.
-	execute(t, s.writer, `INSERT INTO purge VALUES('run','receipt',0)`)
+	execute(t, s.writer, `INSERT INTO purge(run_id,receipt,completed) VALUES('run','receipt',0)`)
 	head := independentHead(t, s.readers)
 	requireCode(t, s.BeginPurge(t.Context(), a, r.ID, "receipt"), publicerr.Conflict)
 	requireCode(t, s.FinishPurge(t.Context(), a, r.ID, "receipt"), publicerr.Conflict)

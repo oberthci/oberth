@@ -112,7 +112,7 @@ type Exec interface {
 type Logs interface {
 	Usage(context.Context, stateport.Run) (logcontract.Usage, error)
 	Read(context.Context, stateport.Run, apicontract.RunLogsArgs) (apicontract.LogResult, error)
-	PreparePurge(context.Context, stateport.Run) error
+	PreparePurge(context.Context, stateport.Run, stateport.Action) error
 	Purge(context.Context, stateport.Run) error
 }
 type eventQuery struct {

@@ -15,7 +15,7 @@ func TestPurgePreparationPrecedesDurableIntent(t *testing.T) {
 	f := setup(t)
 	f.seed(stepmodel.RunFailed)
 	failure := errors.New("archive completion unknown")
-	f.c.Logs = ports.LogsFuncs{PreparePurgeFunc: func(context.Context, stateport.Run) error { return failure }, PurgeFunc: func(context.Context, stateport.Run) error { t.Fatal("unprepared removal"); return nil }}
+	f.c.Logs = ports.LogsFuncs{PreparePurgeFunc: func(context.Context, stateport.Run, stateport.Action) error { return failure }, PurgeFunc: func(context.Context, stateport.Run) error { t.Fatal("unprepared removal"); return nil }}
 	f.restart(t)
 	_, err := f.s.Purge(t.Context(), admin(), actionInput{ID: runID, What: "logs", Reason: "space"})
 	if !errors.Is(err, failure) {
@@ -34,7 +34,10 @@ func TestPurgeCompletedRepeatDoesNotRemoveAgain(t *testing.T) {
 	if _, err := f.s.Purge(t.Context(), admin(), q); err != nil {
 		t.Fatal(err)
 	}
-	f.c.Logs = ports.LogsFuncs{PreparePurgeFunc: func(context.Context, stateport.Run) error { t.Fatal("completed purge was prepared again"); return nil }}
+	f.c.Logs = ports.LogsFuncs{PreparePurgeFunc: func(context.Context, stateport.Run, stateport.Action) error {
+		t.Fatal("completed purge was prepared again")
+		return nil
+	}}
 	f.restart(t)
 	if _, err := f.s.Purge(t.Context(), admin(), q); err != nil || removed != 1 {
 		t.Fatal("completed repeat removed bytes again", removed, err)

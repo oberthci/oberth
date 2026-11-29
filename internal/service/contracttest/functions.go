@@ -72,17 +72,17 @@ func (p ExecFuncs) Inspect(ctx context.Context, q service.CheckRequest) (apicont
 func (p ExecFuncs) Locks(ctx context.Context) ([]service.Lock, error) { return p.LocksFunc(ctx) }
 
 type LogsFuncs struct {
-	PreparePurgeFunc func(context.Context, stateport.Run) error
+	PreparePurgeFunc func(context.Context, stateport.Run, stateport.Action) error
 	UsageFunc        func(context.Context, stateport.Run) (logcontract.Usage, error)
 	ReadFunc         func(context.Context, stateport.Run, apicontract.RunLogsArgs) (apicontract.LogResult, error)
 	PurgeFunc        func(context.Context, stateport.Run) error
 }
 
-func (p LogsFuncs) PreparePurge(ctx context.Context, r stateport.Run) error {
+func (p LogsFuncs) PreparePurge(ctx context.Context, r stateport.Run, a stateport.Action) error {
 	if p.PreparePurgeFunc == nil {
 		return nil
 	}
-	return p.PreparePurgeFunc(ctx, r)
+	return p.PreparePurgeFunc(ctx, r, a)
 }
 
 func (p LogsFuncs) Usage(ctx context.Context, r stateport.Run) (logcontract.Usage, error) {

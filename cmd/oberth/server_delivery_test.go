@@ -51,7 +51,8 @@ type deliveryFixture struct {
 func newDeliveryFixture(t *testing.T) deliveryFixture {
 	t.Helper()
 	c := testComposition(t)
-	db, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(c.clock.Now))
+	c.config.DatabaseFile = filepath.Join(t.TempDir(), "state.db")
+	db, err := store.Create(t.Context(), c.config.DatabaseFile, store.DefaultOptions(c.clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}

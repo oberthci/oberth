@@ -2,6 +2,12 @@ package runlog
 
 // Reasons fit a complete 40-character line. Detail preserves the full explanation.
 const (
+	archiveSealedReason                       = "archive ownership is sealed"
+	archiveSealedRemedy                       = "Wait for archive handoff or purge reconciliation; deleted archives require a new run."
+	archiveUnknownReason                      = "archive completion unknown"
+	archiveUnknownRemedy                      = "Keep the archive until native collection and all delivery writes are durably settled."
+	archiveBoundReason                        = "archive receipt exceeds its bound"
+	archiveReconcileReason                    = "logs awaiting purge reconciliation"
 	deliveryEvidenceUnavailableReason         = "delivery evidence unavailable"
 	bindingRemedy                             = "supply verified node, Pod UID, namespace, Pod name and container identity"
 	cannotAppendLogBytesReason                = "cannot append log bytes"

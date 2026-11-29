@@ -46,6 +46,7 @@ func TestArchivedFailedWorkflowTTLCollectsPodsAndReleasesProtectedPVC(t *testing
 	pod.Spec.Volumes = []core.Volume{{Name: "work", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "work"}}}}
 	logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
 	compositionOK(t, err)
+	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
 	reports := 1
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

@@ -31,6 +31,7 @@ func TestCollectionResumesAfterFinishAndBackfillsMissingTTL(t *testing.T) {
 		}
 		logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
 		compositionOK(t, err)
+		logs.BindArchiveOwner(s)
 		defer func() { compositionOK(t, logs.Close()) }()
 		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 		defer cancel()

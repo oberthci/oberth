@@ -331,9 +331,6 @@ func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 	t.Parallel()
 	path := schema6Fixture(t)
 	probeMainSchema6(t, path)
-	upgraded, err := Open(t.Context(), path, testOptions())
-	requireOK(t, err)
-	requireOK(t, upgraded.Close())
 	layout := func() string {
 		db := pool(path, "ro", testOptions(), 1)
 		defer func() { requireOK(t, db.Close()) }()
@@ -341,6 +338,9 @@ func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 		requireOK(t, db.QueryRowContext(t.Context(), `SELECT group_concat(type||' '||name||' '||coalesce(sql,''),char(10)) FROM (SELECT * FROM sqlite_master ORDER BY type,name)`).Scan(&out))
 		return out
 	}
+	upgraded, err := Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	requireOK(t, upgraded.Close())
 	before := layout()
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)

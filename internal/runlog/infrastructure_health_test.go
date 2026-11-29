@@ -99,9 +99,9 @@ func TestDeliveryEvidenceHealthHasBoundedMemory(t *testing.T) {
 	h := deliveryEvidenceHealth{}
 	lost := errors.New("write failed")
 	for i := range maxVolatileDeliveryReceipts {
-		h.remember(InfrastructureReceipt{RunID: fmt.Sprintf("run-%d", i/32), NodeID: fmt.Sprint(i)}, lost, true)
+		h.remember(InfrastructureReceipt{RunID: fmt.Sprintf("run-%d", i/32), NodeID: fmt.Sprint(i)}, lost)
 	}
-	h.remember(InfrastructureReceipt{RunID: "late"}, lost, true)
+	h.remember(InfrastructureReceipt{RunID: "late"}, lost)
 	if _, err := h.merge("late", nil); h.count != maxVolatileDeliveryReceipts || err == nil {
 		t.Fatal("uncertainty either grew unbounded or falsely claimed certainty")
 	}
@@ -109,14 +109,14 @@ func TestDeliveryEvidenceHealthHasBoundedMemory(t *testing.T) {
 		t.Fatal("a full fallback made an unrelated run uncertain", err)
 	}
 	h.purge("run-0")
-	// A lost success with no failure to mask is not retained.
-	h.remember(InfrastructureReceipt{RunID: "success", Delivered: true}, lost, false)
-	h.remember(InfrastructureReceipt{RunID: "fresh"}, lost, true)
+	// Transfer retains successful deliveries even without a failure to mask.
+	h.remember(InfrastructureReceipt{RunID: "success", Delivered: true}, lost)
+	h.remember(InfrastructureReceipt{RunID: "fresh"}, lost)
 	if got, err := h.merge("fresh", nil); err != nil || len(got) != 1 || !got[0].Uncertain {
 		t.Fatal("fallback stayed latched after its count dropped", got, err)
 	}
-	if h.count != maxVolatileDeliveryReceipts-31 {
-		t.Fatal("a lost success with nothing to mask was retained", h.count)
+	if h.count != maxVolatileDeliveryReceipts-30 {
+		t.Fatal("a lost success was omitted from transfer reconciliation", h.count)
 	}
 	for i := range maxUncertainDeliveryRuns + 1 {
 		h.markUncertain(fmt.Sprint("uncertain-", i))

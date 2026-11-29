@@ -116,10 +116,10 @@ func (s *Service) preparePurge(ctx context.Context, a actor.Actor, q runAction) 
 		if err != nil && publicerr.Classify(err).Code() != publicerr.NotFound {
 			return apicontract.Receipt{}, err
 		}
-		if err := s.c.Logs.PreparePurge(ctx, r); err != nil {
+		action := stateport.Action{Actor: a.Identity, Reason: q.Reason}
+		if err := s.c.Logs.PreparePurge(ctx, r, action); err != nil {
 			return apicontract.Receipt{}, err
 		}
-		action := stateport.Action{Actor: a.Identity, Reason: q.Reason}
 		receipt := "logs:" + r.ID
 		if err := s.c.Runs.BeginPurge(ctx, action, r.ID, receipt); err != nil {
 			return apicontract.Receipt{}, err

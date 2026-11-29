@@ -30,6 +30,7 @@ func TestCollectionDelayKeepsCompleteLiveEvidence(t *testing.T) {
 	db, f, b, pod := collectionFixture(t)
 	logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
 	compositionOK(t, err)
+	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
 	var offset atomic.Int64
 	archives := delayedCompleteArchive{Store: logs, offset: &offset}

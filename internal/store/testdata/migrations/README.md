@@ -17,8 +17,11 @@ Release validation also needs that source commit in the checkout: it verifies
 that the recorded revision declares the fixture's schema number.
 Use a revision reachable from public history so a fresh clone can verify it.
 
-Schema 6 has no production step. Tests inject two real layout changes into
-the private open seam to prove forward migration and whole-chain rollback.
+Schema 6 advances through the unchanged observation migration to schema 7.
+Schema 7 adds archive ownership and receipts in the separate 7-to-8 step.
+Its previous-code fixture was built by the schema-7 main recorded in schema7.json.
+It also preserves working/completed/failed observations, the receive binding and a completed legacy purge receipt.
+Tests inject real layout changes into the private open seam to prove whole-chain rollback.
 
 Foreign keys stay enabled during every step. Changing foreign_keys inside the
 transaction has no effect. Do not drop referenced tables: a drop can refuse or

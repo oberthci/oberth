@@ -102,6 +102,7 @@ func openStorage(ctx context.Context, c *composition) ([]Part, error) {
 	if err != nil {
 		return parts, err
 	}
+	c.logs.BindArchiveOwner(c.store)
 	parts = append(parts, Part{Name: "logs", Shutdown: stopResources, Close: func(context.Context) error { return c.logs.Close() }})
 	return parts, nil
 }

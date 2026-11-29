@@ -53,9 +53,14 @@ func (o *serverOwners) recordDelivery(ctx context.Context, caller sourcedelivery
 	finished := o.c.clock.Now()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	r, err := o.deliveryIdentity(ctx, caller)
-	if err != nil {
-		return err
+	r, ok := ctx.Value(sourceDeliveryIdentity{}).(runlog.InfrastructureReceipt)
+	if !ok {
+		registered, done, err := o.beginSourceDelivery(ctx, caller)
+		if err != nil {
+			return err
+		}
+		defer done()
+		r = registered.Value(sourceDeliveryIdentity{}).(runlog.InfrastructureReceipt)
 	}
 	r.Kind = result.Kind
 	r.StartedAt, r.FinishedAt, r.Delivered = result.StartedAt, finished, result.Delivered
@@ -160,6 +165,11 @@ func (s *deliverySlots) release(r runlog.InfrastructureReceipt) {
 // The handler's verified identity is reused; the Workflow is not read again.
 // deliveryIdentity already bound the caller to the pipeline namespace.
 func (o *serverOwners) fetchStepSecret(ctx context.Context, identity runlog.InfrastructureReceipt, request secretRead) ([]byte, error) {
+	done, err := o.c.logs.BeginDelivery(ctx, identity.RunID)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	started := o.c.clock.Now()
 	run, err := o.deliveryRun(ctx, identity.RunID)
 	if err == nil && (terminalRun(run.Status) || run.Origin.NativeUID() != identity.WorkflowUID || run.Admission.Identity.Namespace != o.c.config.PipelineNamespace) {

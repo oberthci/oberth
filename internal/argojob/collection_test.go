@@ -37,6 +37,7 @@ func TestNativeCollectionWaitsForDurableFinishAndKeepsRunAndLogs(t *testing.T) {
 	s, f, b, pod := collectionFixture(t)
 	logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
 	compositionOK(t, err)
+	logs.BindArchiveOwner(s)
 	defer func() { compositionOK(t, logs.Close()) }()
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
@@ -102,6 +103,11 @@ func collectionReporter(t *testing.T, s *store.Store, f *fake.Workflows, calls *
 
 func assertCollectedHistory(t *testing.T, s *store.Store, logs *runlog.Store, id string) {
 	t.Helper()
+	archive, err := s.ArchiveState(t.Context(), id)
+	compositionOK(t, err)
+	if archive.Handoff == nil {
+		t.Fatal("native cleanup preceded durable archive handoff")
+	}
 	r, err := s.Run(t.Context(), id)
 	compositionOK(t, err)
 	steps, err := s.Steps(t.Context(), id)

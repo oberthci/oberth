@@ -41,7 +41,11 @@ func TestSchema6OpenMigratesObservationsAndPreservesHistory(t *testing.T) {
 	requireOK(t, db.Close())
 	// Baseline objects must remain usable by every schema-6 executable.
 	options := backupOptions(&Store{options: testOptions()})
+	options.Schema = 6
 	probeMainSchema6(t, path)
+	report, err := verifyDatabase(t.Context(), path, options)
+	requireCode(t, err, publicerr.SchemaRefused) // Backups require their exact schema reader before upgrade.
+	_ = report
 	for range 2 {
 		s, err := Open(t.Context(), path, testOptions())
 		requireOK(t, err)
@@ -57,7 +61,7 @@ func TestSchema6OpenMigratesObservationsAndPreservesHistory(t *testing.T) {
 		requireOK(t, s.Close())
 	}
 	options.Schema = Schema
-	report, err := verifyDatabase(t.Context(), path, options)
+	report, err = verifyDatabase(t.Context(), path, options)
 	requireOK(t, err)
 	if report.AuditHead != head || report.Schema != Schema {
 		t.Fatal("reopened archive changed identity", report)

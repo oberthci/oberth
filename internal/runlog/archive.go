@@ -18,7 +18,7 @@ func (s *Store) retryFinal(ctx context.Context, id string, entry ContainerLog) e
 	if err := checkID(id); err != nil {
 		return err
 	}
-	if err := s.lock(ctx); err != nil {
+	if err := s.lockWrite(ctx, id); err != nil {
 		return err
 	}
 	defer s.unlock()

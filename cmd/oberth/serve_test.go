@@ -66,6 +66,7 @@ func TestOpenLandedStorageAndBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	probe := acceptStorageProbe(t, db)
 	if err = db.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -86,13 +87,13 @@ func TestOpenLandedStorageAndBackup(t *testing.T) {
 	if _, err = c.store.Snapshot(context.Background(), stateport.Options{Protocol: c.config.Protocol, Schema: store.Schema}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if err = c.logs.Append(t.Context(), "probe", []byte("data")); err != nil {
+	if err = c.logs.Append(t.Context(), probe, []byte("data")); err != nil {
 		t.Fatal(err)
 	}
 	if err = life.stop(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if err = c.logs.Append(t.Context(), "probe", []byte("data")); err == nil {
+	if err = c.logs.Append(t.Context(), probe, []byte("data")); err == nil {
 		t.Fatal("logs left open")
 	}
 }

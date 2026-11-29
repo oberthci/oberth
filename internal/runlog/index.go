@@ -12,36 +12,51 @@ import (
 
 func (s *Store) load(id string) (index, error) {
 	empty := index{RunID: id, Containers: []ContainerLog{}}
+	data, err := s.indexBytes(id)
+	if errors.Is(err, os.ErrNotExist) {
+		return empty, nil
+	}
+	if err != nil {
+		return empty, err
+	}
+	saved, err := decodeIndex(data, id)
+	if err == nil && s.owner != nil && saved.Generation == 0 {
+		saved.CompletionUnknown = true
+	}
+	return saved, err
+}
+
+func (s *Store) indexBytes(id string) ([]byte, error) {
 	name := id + ".index.json"
 	directory, err := s.root.Open(".")
 	if err != nil {
-		return empty, storage(cannotOpenLogIndexReason, err)
+		return nil, storage(cannotOpenLogIndexReason, err)
 	}
 	defer func() { _ = directory.Close() }()
 	// Root.OpenFile resolves links; openat keeps the final component unfollowed.
 	fd, err := unix.Openat(int(directory.Fd()), name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if errors.Is(err, os.ErrNotExist) {
-		return empty, nil
+		return nil, err
 	}
 	if err != nil {
-		return empty, storage(cannotOpenLogIndexReason, err)
+		return nil, storage(cannotOpenLogIndexReason, err)
 	}
 	file := os.NewFile(uintptr(fd), name)
 	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return empty, storage(invalidLogIndexFileOrSizeReason, err)
+		return nil, storage(invalidLogIndexFileOrSizeReason, err)
 	}
 	data, err := io.ReadAll(io.LimitReader(file, maxIndexBytes+1))
 	if err != nil || len(data) > maxIndexBytes {
-		return empty, storage(cannotReadLogIndexReason, err)
+		return nil, storage(cannotReadLogIndexReason, err)
 	}
-	return decodeIndex(data, id)
+	return data, nil
 }
 func decodeIndex(data []byte, id string) (index, error) {
 	empty := index{}
 	var saved index
-	if err := json.Unmarshal(data, &saved); err != nil || saved.RunID != id || saved.Size < 0 {
+	if err := json.Unmarshal(data, &saved); err != nil || !validIndexHeader(saved, id) {
 		return empty, storage(invalidRetainedLogIndexReason, err)
 	}
 	for _, entry := range saved.Containers {
@@ -57,6 +72,9 @@ func decodeIndex(data []byte, id string) (index, error) {
 	return saved, nil
 }
 func (s *Store) save(id string, saved index) error {
+	if generation, ok := s.admitted[id]; ok {
+		saved.Generation = generation
+	}
 	data, err := json.Marshal(saved)
 	if err != nil || len(data) > maxIndexBytes {
 		return storage(logIndexExceedsIts8MiBLimitReason, err)
@@ -93,4 +111,8 @@ func (s *Store) syncDirectory() error {
 		return storage(cannotSyncLogDirectoryReason, err)
 	}
 	return nil
+}
+
+func validIndexHeader(saved index, id string) bool {
+	return saved.RunID == id && saved.Size >= 0 && saved.Generation >= 0 && saved.PendingDeliveries >= 0
 }

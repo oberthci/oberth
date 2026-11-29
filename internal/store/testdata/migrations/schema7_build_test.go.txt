@@ -1,0 +1,65 @@
+package store
+
+import (
+	"encoding/json"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+// Run only in an archive of the source commit recorded in schema7.json.
+func TestBuildMigrationFixture(t *testing.T) {
+	path := os.Getenv("OBERTH_SCHEMA_FIXTURE")
+	s, err := Create(t.Context(), path, testOptions())
+	requireOK(t, err)
+	run, _ := accepted(t, s, "migration-run")
+	batch := importedBatch()
+	for i := range batch.Records {
+		batch.Records[i].Upstream = "origin"
+		batch.Records[i].Repo = run.Repo
+	}
+	_, err = s.ImportIssues(t.Context(), importAdmin(), batch)
+	requireOK(t, err)
+	_, err = s.ChangeGrant(t.Context(), stateport.Action{Actor: "operator"}, stateport.GrantChange{
+		Kind: stateport.GrantSecret, Repository: run.Repo, File: ".oberth/build.yaml", Step: "build", Path: "fixture/value",
+	})
+	requireOK(t, err)
+	requireOK(t, s.Finish(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunUpdate{ID: run.ID, Revision: run.Revision, Status: stepmodel.RunPassed}))
+	run, err = s.Run(t.Context(), run.ID)
+	requireOK(t, err)
+	requireOK(t, s.BeginPurge(t.Context(), stateport.Action{Actor: "operator"}, run.ID, "legacy-migration-receipt"))
+	requireOK(t, s.FinishPurge(t.Context(), stateport.Action{Actor: "operator"}, run.ID, "legacy-migration-receipt"))
+	purge, err := s.PurgeReceipt(t.Context(), run.ID)
+	requireOK(t, err)
+	now := s.options.Clock().UTC()
+	observations := []stateport.ObservationRecord{
+		{ID: "migration-working", Owner: "migration-owner", Tool: "run_get", Repo: run.Repo, Target: run.ID, Status: "working", Revision: 3, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(24 * time.Hour), State: json.RawMessage(`{"cursor":7}`)},
+		{ID: "migration-completed", Owner: "migration-owner", Tool: "run_wait", Repo: run.Repo, Target: run.ID, Status: "completed", Revision: 5, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(24 * time.Hour), State: json.RawMessage(`{"cursor":9}`), Result: json.RawMessage(`{"status":"passed"}`)},
+		{ID: "migration-failed", Owner: "other-owner", Tool: "run_get", Repo: run.Repo, Target: run.ID, Status: "failed", Revision: 11, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(24 * time.Hour), Error: json.RawMessage(`{"reason":"fixture refusal"}`)},
+	}
+	for _, v := range observations {
+		requireOK(t, s.InsertObservation(t.Context(), v))
+	}
+	var receive json.RawMessage
+	receiveID := "receive-" + run.ID
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT binding FROM receives WHERE id=?`, receiveID).Scan(&receive))
+	repository, err := s.Repository(t.Context(), run.Repo, nil)
+	requireOK(t, err)
+	issues, err := s.Issues(t.Context(), nil, model.IssueFilter{Limit: 100})
+	requireOK(t, err)
+	grants, err := s.Grants(t.Context(), nil)
+	requireOK(t, err)
+	audit, _, err := s.Audit(t.Context(), 0, 100)
+	requireOK(t, err)
+	body := encode(map[string]any{
+		"source_commit": os.Getenv("OBERTH_FIXTURE_COMMIT"), "schema": Schema,
+		"purge": purge, "observations": observations, "receive_id": receiveID, "receive_binding": receive,
+		"run": run, "repository": repository, "issues": issues, "grants": grants, "audit": audit,
+	})
+	requireOK(t, os.WriteFile(path+".json", []byte(body+"\n"), 0600))
+	requireOK(t, s.Close())
+}

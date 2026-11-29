@@ -30,6 +30,7 @@ func TestAuthoredPodGCUsesWorkflowTTLWithoutRestoration(t *testing.T) {
 	f.Object.Spec.PodGC = w.Spec.PodGC.DeepCopy()
 	logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
 	compositionOK(t, err)
+	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

@@ -12,7 +12,7 @@ func TestMigrationRejectsAuditDamageBeforeCommit(t *testing.T) {
 	for _, field := range []string{"hash", "previous", "head"} {
 		t.Run(field, func(t *testing.T) {
 			path, fixture := migrationFixturePath(t, 6)
-			original, err := Open(t.Context(), path, testOptions())
+			original, err := open(t.Context(), path, testOptions(), frozenSchema6())
 			requireOK(t, err)
 			head := independentHead(t, original.readers)
 			requireOK(t, original.Close())
@@ -32,14 +32,14 @@ func TestMigrationRejectsAuditDamageBeforeCommit(t *testing.T) {
 				t.Fatal("migration committed a broken audit chain")
 			}
 			requireCode(t, err, publicerr.SchemaRefused)
-			s, err = Open(t.Context(), path, testOptions())
+			s, err = open(t.Context(), path, testOptions(), frozenSchema6())
 			requireOK(t, err)
 			defer func() { requireOK(t, s.Close()) }()
 			assertMigrationRecords(t, s, fixture)
 			if independentHead(t, s.readers) != head {
 				t.Fatal("failed migration changed the audit head")
 			}
-			requireOK(t, checkSchema(t.Context(), s.readers, Schema))
+			requireOK(t, checkLayout(t.Context(), s.readers, baseline6))
 		})
 	}
 }

@@ -39,7 +39,7 @@ func (s *Store) Track(ctx context.Context, id string, entries []ContainerLog) er
 	if err := checkID(id); err != nil {
 		return err
 	}
-	if err := s.lock(ctx); err != nil {
+	if err := s.lockWrite(ctx, id); err != nil {
 		return err
 	}
 	defer s.unlock()
@@ -99,7 +99,7 @@ func (s *Store) Reserve(ctx context.Context, id string, entry ContainerLog) (*Re
 	if err := checkID(id); err != nil {
 		return nil, err
 	}
-	if err := s.lock(ctx); err != nil {
+	if err := s.lockWrite(ctx, id); err != nil {
 		return nil, err
 	}
 	defer s.unlock()
@@ -141,7 +141,7 @@ func (r *Reservation) Release(ctx context.Context) error {
 	}
 	s := r.store
 	defer s.active.Delete(copyKey(r.run, r.entry))
-	if err := s.lock(ctx); err != nil {
+	if err := s.lockWrite(ctx, r.run); err != nil {
 		return err
 	}
 	defer s.unlock()

@@ -9399,10 +9399,10 @@
     "docs/plans/c2-service-actions-and-history.md": "5a36ae8e0880ce360869f94d7fe6db695d53fd9dc7dbaa554e039a9afa583b30",
     "docs/plans/c3-wiring-and-submission.md": "5a8c5bd00468bcfdb7f5e4d79a5458b017ff7fbf546db260f1ebd911bebe644c",
     "docs/plans/c4-admission-rules-and-plan.md": "03fc48f08e14102b6321437cb9cd92c4260d9bdbad7325e5c2f49b0f470255d5",
-    "docs/plans/c5-native-execution.md": "50c2fa747c5316975f20f099c77d0f1d191d24631d405d51390de427f9d18106",
+    "docs/plans/c5-native-execution.md": "e0849ff37c901767ce636b50f732f6f1632bfdb68cf5acda50944b96b339fba2",
     "docs/plans/c6-source-delivery.md": "32602b6204fef24fb1712a7f5f6dd8162b130eccf6d9cd531ba972bd6ae6c7e7",
-    "docs/plans/c7-durable-state.md": "a5e06d2ceb93b5e47c03a053ba94289d2067de290c4b1987d8a96374780ef20d",
-    "docs/plans/c8-logs.md": "5b03c79367469af4770670c8cf5bc9bef5a8cb4661ecc8b3be8f3338b9b4b4e8",
+    "docs/plans/c7-durable-state.md": "41079dbe4b95442dd84dfbf1e089bf7b316d91f2e4faca77f59e31725bf46375",
+    "docs/plans/c8-logs.md": "8e48ba9840a87f269630c2a4b8cb86ade49afef02bc2666754b958fef42ab826",
     "docs/plans/c9-install-and-upgrade.md": "5a26976ea32deffc1c27c92de0681b4ef00d02362e9588dd65693b114b16d9fb"
   },
   "deltas": [
@@ -13580,7 +13580,7 @@
         "**Delta:**"
       ],
       "spec": "docs/plans/c7-durable-state.md:105",
-      "basis": "**Delta:** The current baseline is schema 7, with only current records, constraints and query indexes and no configured release-role records. Current-schema opens add no persistent schema objects. Existing receive receipt JSON retains all accepted old/new ref values and at most 16 replaced heads, including parked and no-pipeline pushes; inherit only when the old object equals the previous accepted new object. A disposable connection-local index rebuilds from those receipts for sync. Run publications copy their original receive's set into private durable evidence, separate from the live lease; the durable schema stays unchanged. A layout pin for each schema number pins its lineage by layout; no step receipt is stored. A changed layout requires a new number. Open applies numbered forward steps in one transaction, preserving immutable IDs, receipts and grants; the full audit chain and head are verified before commit. A gap refuses read-only and names the source schema's upgrade release; newer schemas refuse. Supported older backups verify their frozen layout without migration; unsupported versions name their reader release. Each step has a previous-code fixture proving complete record reads and unknown-ID refusal; the release guard requires both. Its named coverage test must run and pass. Current-schema opens only verify; creation and maintenance stay distinct. A missing admin database is never created."
+      "basis": "**Delta:** The current baseline is schema 8, with only current records, constraints and query indexes and no configured release-role records. Current-schema opens add no persistent schema objects. Existing receive receipt JSON retains all accepted old/new ref values and at most 16 replaced heads, including parked and no-pipeline pushes; inherit only when the old object equals the previous accepted new object. A disposable connection-local index rebuilds from those receipts for sync. Run publications copy their original receive's set into private durable evidence, separate from the live lease; the durable schema stays unchanged. A layout pin for each schema number pins its lineage by layout; no step receipt is stored. A changed layout requires a new number. Open applies numbered forward steps in one transaction, preserving immutable IDs, receipts and grants; the full audit chain and head are verified before commit. A gap refuses read-only and names the source schema's upgrade release; newer schemas refuse. Supported older backups verify their frozen layout without migration; unsupported versions name their reader release. Each step has a previous-code fixture proving complete record reads and unknown-ID refusal; the release guard requires both. Its named coverage test must run and pass. Current-schema opens only verify; creation and maintenance stay distinct. A missing admin database is never created."
     },
     {
       "spec": "docs/plans/c7-durable-state.md:165",

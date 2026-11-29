@@ -189,18 +189,35 @@ func (s *collectionScan) archiveAbsentNode(ctx context.Context, n wf.NodeStatus,
 // Finished runs are read-only history. Collection resumes only their log copies;
 // it never reprojects steps or opens another native-evidence write sequence.
 func (e *Executor) observeArchive(ctx context.Context, t *tracking) error {
+	ready, err := e.archiveReady(ctx, t)
+	if err != nil {
+		return err
+	}
 	if err := e.collectionRead(ctx); err != nil {
 		return err
 	}
 	w, err := e.Adopt(ctx, t.binding)
 	if errors.As(err, new(ErrAbsent)) {
-		t.settled = true
-		return nil
+		if ready {
+			t.settled = true
+			return nil
+		}
+		return errArchivePending
 	}
 	if err != nil {
 		return err
 	}
-	if err = packer.DecompressWorkflow(ctx, w); err != nil {
+	if !terminalWorkflow(w) {
+		return errArchivePending
+	}
+	if ready {
+		return e.settleArchive(ctx, t, w)
+	}
+	return e.collectArchive(ctx, t, w)
+}
+
+func (e *Executor) collectArchive(ctx context.Context, t *tracking, w *wf.Workflow) error {
+	if err := packer.DecompressWorkflow(ctx, w); err != nil {
 		return err
 	}
 	if w.Status.OffloadNodeStatusVersion != "" {
@@ -214,8 +231,15 @@ func (e *Executor) observeArchive(ctx context.Context, t *tracking) error {
 	if err = e.archivedEntries(ctx, t.binding, entries); err != nil {
 		return &archiveCheckError{err}
 	}
+	if err := e.handoffArchive(ctx, t, len(entries) == 0); err != nil {
+		return err
+	}
+	return e.settleArchive(ctx, t, w)
+}
+
+func (e *Executor) settleArchive(ctx context.Context, t *tracking, w *wf.Workflow) error {
 	if collectionAllowed(w, t.historical) {
-		if err = e.releaseCollected(ctx, t.binding, w); err != nil {
+		if err := e.releaseCollected(ctx, t.binding, w); err != nil {
 			return err
 		}
 	}

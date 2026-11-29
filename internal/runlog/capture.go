@@ -94,7 +94,7 @@ func copySource(ctx context.Context, destination io.Writer, source io.ReadCloser
 }
 func (r *Reservation) commit(ctx context.Context, spool *os.File, result captureResult) error {
 	s := r.store
-	if err := s.lock(ctx); err != nil {
+	if err := s.lockWrite(ctx, r.run); err != nil {
 		return err
 	}
 	defer s.unlock()

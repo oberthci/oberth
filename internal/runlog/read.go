@@ -19,10 +19,14 @@ func (s *Store) Containers(ctx context.Context, id string) ([]ContainerLog, erro
 	if err := checkID(id); err != nil {
 		return nil, err
 	}
-	if err := s.lock(ctx); err != nil {
+	state, err := s.lockRead(ctx, id)
+	if err != nil {
 		return nil, err
 	}
 	defer s.unlock()
+	if err := archiveReadError(state); err != nil {
+		return nil, err
+	}
 	saved, err := s.load(id)
 	if err != nil {
 		return nil, err
@@ -34,10 +38,14 @@ func (s *Store) snapshot(ctx context.Context, id string, request ReadRequest) (*
 	if err := checkID(id); err != nil {
 		return nil, selected{}, err
 	}
-	if err := s.lock(ctx); err != nil {
+	state, err := s.lockRead(ctx, id)
+	if err != nil {
 		return nil, selected{}, err
 	}
 	defer s.unlock()
+	if err := archiveReadError(state); err != nil {
+		return nil, selected{}, err
+	}
 	if err := readFacts(request); err != nil {
 		return nil, selected{}, err
 	}
@@ -45,6 +53,11 @@ func (s *Store) snapshot(ctx context.Context, id string, request ReadRequest) (*
 	if err != nil {
 		return nil, selected{}, err
 	}
+	return s.snapshotFromIndex(ctx, id, request, saved)
+}
+
+// snapshotFromIndex runs while the caller holds the root gate.
+func (s *Store) snapshotFromIndex(ctx context.Context, id string, request ReadRequest, saved index) (*os.File, selected, error) {
 	s.availability(id, saved.Containers)
 	view, err := selection(saved, request)
 	if err != nil {

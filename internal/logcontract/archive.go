@@ -1,0 +1,56 @@
+package logcontract
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
+
+const (
+	ArchiveVersion           = 1
+	MaxInfrastructureRecords = 2048
+	MaxInfrastructureBytes   = 1 << 20
+	MaxArchiveMetadataBytes  = 2 << 10
+	ArchiveTransferReserve   = 8 << 20
+)
+
+// ArchiveFile identifies the original owned name, including its physical charge.
+type ArchiveFile struct {
+	Present            bool `json:"present"`
+	Device, Inode      uint64
+	Logical, Allocated int64
+}
+
+// ArchiveProof binds a native collection handoff to one durable log generation.
+type ArchiveProof struct {
+	Version     int
+	Generation  int64
+	WorkflowUID string
+	Digest      string
+	Empty       bool
+	Body, Index ArchiveFile
+}
+
+type ArchiveSnapshot struct {
+	Proof          ArchiveProof
+	Infrastructure json.RawMessage
+}
+
+// ArchiveState is read through C7 before admission and after ownership transfer.
+type ArchiveState struct {
+	Generation           int64
+	Handoff              *ArchiveProof
+	Snapshot             *ArchiveSnapshot
+	Receipt              string
+	Completed            bool
+	CompletionUnknown    bool
+	BegunAt, CompletedAt time.Time
+}
+
+// ArchiveOwner never calls logs. C8 invokes these methods outside its root gate.
+type ArchiveOwner interface {
+	ReopenArchive(context.Context, string) (int64, error)
+	ArchiveState(context.Context, string) (ArchiveState, error)
+	CommitArchive(context.Context, string, ArchiveProof) error
+	MarkArchiveUnknown(context.Context, string) error
+}

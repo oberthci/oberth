@@ -22,7 +22,7 @@ func (s *Server) recordFailure(ctx context.Context, caller Caller, started time.
 	if errors.As(cause, &p) && p.Code() != publicerr.Unavailable && p.Code() != publicerr.Invariant && p.Code() != publicerr.SchemaRefused {
 		return cause
 	}
-	return errors.Join(cause, s.config.RecordFailure(ctx, caller, started))
+	return errors.Join(cause, s.config.RecordFailure(deliveryContext(ctx), caller, started))
 }
 
 type terminalFailure struct{ error }

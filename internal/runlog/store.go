@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -23,6 +24,13 @@ type Store struct {
 	readers              sync.Map // *os.File -> struct{}; charged until close.
 	following            sync.Map
 	infrastructureHealth deliveryEvidenceHealth
+	owner                logcontract.ArchiveOwner
+	admitted             map[string]int64 // bounded process generations, under gate
+	opening              map[string]chan struct{}
+	deliveries           map[string]*deliveryFlight
+	seal                 *archiveSeal
+	preparing            chan struct{}
+	epoch                uint64
 }
 
 func Open(ctx context.Context, directory string, limit int64) (*Store, error) {
@@ -43,7 +51,7 @@ func Open(ctx context.Context, directory string, limit int64) (*Store, error) {
 	if err != nil {
 		return nil, storage(cannotOpenLogRootReason, err)
 	}
-	return &Store{root: root, directory: directory, limit: limit, gate: make(chan struct{}, 1)}, nil
+	return &Store{root: root, directory: directory, limit: limit, gate: make(chan struct{}, 1), preparing: make(chan struct{}, 1), admitted: map[string]int64{}, opening: map[string]chan struct{}{}, deliveries: map[string]*deliveryFlight{}}, nil
 }
 func (s *Store) Close() error { return s.root.Close() }
 func (s *Store) lock(ctx context.Context) error {
@@ -108,7 +116,7 @@ func (s *Store) Append(ctx context.Context, id string, body []byte) error {
 	if err := checkID(id); err != nil {
 		return err
 	}
-	if err := s.lock(ctx); err != nil {
+	if err := s.lockWrite(ctx, id); err != nil {
 		return err
 	}
 	defer s.unlock()

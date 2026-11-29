@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -34,7 +35,7 @@ func (s *Store) BeginPurge(ctx context.Context, action stateport.Action, runID, 
 		if err := purgeable(ctx, tx, runID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO purge VALUES(?,?,0)`, runID, receipt)
+		_, err = tx.ExecContext(ctx, `INSERT INTO purge(run_id,receipt,completed) VALUES(?,?,0)`, runID, receipt)
 		return databaseError(err)
 	}, action.Events...)
 }
@@ -54,7 +55,7 @@ func (s *Store) FinishPurge(ctx context.Context, action stateport.Action, runID,
 		if err := purgeable(ctx, tx, runID); err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `UPDATE purge SET completed=1 WHERE run_id=? AND receipt=?`, runID, receipt)
+		result, err := tx.ExecContext(ctx, `UPDATE purge SET completed=1,completed_at=? WHERE run_id=? AND receipt=?`, s.options.Clock().UTC().Format(time.RFC3339Nano), runID, receipt)
 		if err != nil {
 			return databaseError(err)
 		}

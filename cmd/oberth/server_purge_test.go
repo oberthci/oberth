@@ -5,6 +5,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func TestPurgeUnknownArchivePreservesRealBytes(t *testing.T) {
@@ -15,7 +16,7 @@ func TestPurgeUnknownArchivePreservesRealBytes(t *testing.T) {
 		t.Fatal(before, err)
 	}
 	for range 2 {
-		err := reader.PreparePurge(t.Context(), run)
+		err := reader.PreparePurge(t.Context(), run, stateport.Action{})
 		problem := publicerr.Classify(err)
 		if problem.Code() != publicerr.Conflict || problem.Reason() != archiveCompletionUnknownReason {
 			t.Fatal("unknown handoff admitted destructive intent", err)
