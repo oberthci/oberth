@@ -107,15 +107,20 @@ func (s *Store) PrepareArchive(ctx context.Context, id string) (*ArchivePreparat
 	if state.Handoff == nil || state.Receipt != "" {
 		return nil, archiveUnavailable()
 	}
-	if err := s.lock(ctx); err != nil {
+	// The target seal keeps this generation stable while unrelated archives
+	// continue through the root gate during bounded snapshot decoding.
+	if err := s.archiveStep("prepare.before-snapshot"); err != nil {
 		return nil, err
 	}
-	defer s.unlock()
 	snapshot, err := s.archiveSnapshot(id)
 	snapshot.Proof.WorkflowUID = state.Handoff.WorkflowUID
 	if err != nil || snapshot.Proof != *state.Handoff {
 		return nil, errors.Join(err, archiveUnavailable())
 	}
+	if err := s.lock(ctx); err != nil {
+		return nil, err
+	}
+	defer s.unlock()
 	p := &ArchivePreparation{store: s, id: id, Snapshot: snapshot, held: true}
 	s.seal.preparation = p
 	retained = true

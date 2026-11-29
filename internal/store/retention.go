@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -42,35 +43,66 @@ func (s *Store) BeginPurge(ctx context.Context, action stateport.Action, runID, 
 
 // FinishPurge acknowledges removed evidence bytes once for the recorded intent.
 func (s *Store) FinishPurge(ctx context.Context, action stateport.Action, runID, receipt string) error {
+	if err := s.purgeStep("finish.before-acquire"); err != nil {
+		return err
+	}
 	return s.change(ctx, mutation{action.Actor, "logs.purge.finish", "run", runID, receipt}, func(tx *sql.Tx) error {
-		var previous string
+		if err := s.purgeStep("finish.after-acquire"); err != nil {
+			return err
+		}
+		var previous, snapshot string
 		var completed bool
-		err := tx.QueryRowContext(ctx, `SELECT receipt,completed FROM purge WHERE run_id=?`, runID).Scan(&previous, &completed)
+		err := tx.QueryRowContext(ctx, `SELECT receipt,completed,snapshot FROM purge WHERE run_id=?`, runID).Scan(&previous, &completed, &snapshot)
 		if err != nil || previous != receipt {
 			return refuse(purgeReceiptChanged, err)
 		}
 		if completed {
 			return unchanged{}
 		}
-		if err := purgeable(ctx, tx, runID); err != nil {
+		if err := checkPurgeFinish(ctx, tx, runID, snapshot); err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `UPDATE purge SET completed=1,completed_at=? WHERE run_id=? AND receipt=?`, s.options.Clock().UTC().Format(time.RFC3339Nano), runID, receipt)
-		if err != nil {
-			return databaseError(err)
-		}
-		count, err := result.RowsAffected()
-		if err != nil || count != 1 {
-			return refuse(purgeReceiptChanged, err)
-		}
-		return nil
+		return s.updatePurgeFinish(ctx, tx, runID, receipt)
 	}, action.Events...)
+}
+
+func checkPurgeFinish(ctx context.Context, tx *sql.Tx, runID, snapshot string) error {
+	if snapshot == "" {
+		return purgeable(ctx, tx, runID)
+	}
+	var record archivePurgeRecord
+	if json.Unmarshal([]byte(snapshot), &record) != nil || !validArchiveSnapshot(record.ArchiveSnapshot) || !durableArchiveRemoval(record.Removal) {
+		return refuse(purgeReceiptChanged, nil)
+	}
+	return nil
+}
+
+func (s *Store) updatePurgeFinish(ctx context.Context, tx *sql.Tx, runID, receipt string) error {
+	if err := s.purgeStep("finish.before-update"); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE purge SET completed=1,completed_at=? WHERE run_id=? AND receipt=?`, s.options.Clock().UTC().Format(time.RFC3339Nano), runID, receipt)
+	if err != nil {
+		return databaseError(err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil || count != 1 {
+		return refuse(purgeReceiptChanged, err)
+	}
+	return s.purgeStep("finish.after-update")
 }
 
 func purgeable(ctx context.Context, tx *sql.Tx, runID string) error {
 	r, err := loadRun(ctx, tx, runID)
 	if err != nil {
 		return err
+	}
+	known, _, err := archiveDependencies(ctx, tx, runID, false)
+	if err != nil {
+		return err
+	}
+	if !known {
+		return refuse(purgeProtected, nil)
 	}
 	reason, err := retainedLogProtection(ctx, tx, r)
 	if err != nil {
@@ -104,7 +136,9 @@ SELECT CASE
 WHEN EXISTS(SELECT 1 FROM obligations JOIN dependents d ON run_id=d.id WHERE value<>'') THEN 'durable work protects logs'
 WHEN EXISTS(SELECT 1 FROM publications JOIN dependents d ON run_id=d.id WHERE status='pending') THEN 'publication protects logs'
 WHEN EXISTS(SELECT 1 FROM promotions JOIN dependents d ON run_id=d.id OR json_extract(value,'$.source_run_id')=d.id WHERE status='pending') THEN 'promotion protects logs'
-WHEN EXISTS(SELECT 1 FROM dependents WHERE id<>?) THEN 'resume lineage protects logs'
+WHEN EXISTS(SELECT 1 FROM dependents d JOIN runs child ON child.id=d.id WHERE d.id<>? AND
+(child.status NOT IN ('passed','failed','cancelled') OR COALESCE(json_extract(child.origin,'$.assist_requested'),0)
+OR child.archive_unknown<>0 OR child.archive_handoff='')) THEN 'resume lineage protects logs'
 ELSE ? END`, r.ID, r.RepositoryID, r.Ref, r.ID, archiveEligibilityUnknown).Scan(&reason)
 	return reason, databaseError(err)
 }

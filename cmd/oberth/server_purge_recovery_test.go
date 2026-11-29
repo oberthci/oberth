@@ -11,7 +11,6 @@ import (
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -76,9 +75,7 @@ func checkPurgeCommandRecovery(t *testing.T, absent bool, failure error) {
 		archiveTestOK(t, f.o.c.store.FinishPromotion(t.Context(), action, stateport.PromotionUpdate{ID: "protect", Revision: 1, Status: model.PromotionFailed}))
 	}
 	err = logs.PreparePurge(t.Context(), f.run, action)
-	if publicerr.Classify(err).Reason() != archiveRemovalPendingReason {
-		t.Fatal("same command did not reconcile transfer", err)
-	}
+	archiveTestOK(t, err)
 	if after := purgeRecoveryFiles(t, f); before != after {
 		t.Fatal("recovery changed retained archive files")
 	}

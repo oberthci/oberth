@@ -43,6 +43,7 @@ type Store struct {
 	issueFacts                                                  issueFacts
 	issueWrites                                                 []int64  // held by the write slot
 	auditSpan                                                   [2]int64 // held by the write slot
+	purgeFault                                                  func(string) error
 }
 
 // Create exclusively creates the current baseline. It never upgrades a database.
@@ -245,3 +246,22 @@ func DefaultOptions(clock func() time.Time) Options {
 type ProtocolMismatchError struct{}
 
 func (*ProtocolMismatchError) Error() string { return "database protocol binding differs" }
+
+// purgeStep is the test seam for transactional crash/fault boundaries. A normal
+// store has no hook; hooks are installed before the tested operation starts.
+func (s *Store) purgeStep(point string) error {
+	if s.purgeFault != nil {
+		return s.purgeFault(point)
+	}
+	return nil
+}
+
+func (s *Store) purgeOperation(name string, operation func() error) error {
+	if err := s.purgeStep(name + ".before-acquire"); err != nil {
+		return err
+	}
+	if err := operation(); err != nil {
+		return err
+	}
+	return s.purgeStep(name + ".after-commit")
+}

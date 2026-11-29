@@ -44,8 +44,8 @@ func assertLostDeliveryCertainty(t *testing.T, s *Store, id string) {
 	if got, err := s.Infrastructure(t.Context(), "healthy-run"); err != nil || len(got) != 0 {
 		t.Fatal("unrelated run lost certainty", got, err)
 	}
-	if _, err := s.Purge(t.Context(), id); err != nil {
-		t.Fatal(err)
+	if _, err := s.Purge(t.Context(), id); err == nil {
+		t.Fatal("untransferred uncertainty authorized removal")
 	}
 	if got, err := s.Infrastructure(t.Context(), id); err != nil || len(got) != 0 {
 		t.Fatal("purge retained uncertainty", got, err)
@@ -76,11 +76,11 @@ func TestReceiptWriteFailuresStayInTheirRun(t *testing.T) {
 	if err := os.Chmod(s.directory, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Purge(t.Context(), "noisy"); err != nil {
-		t.Fatal(err)
+	if _, err := s.Purge(t.Context(), "noisy"); err == nil {
+		t.Fatal("overflow uncertainty authorized removal")
 	}
-	if got, err := s.Infrastructure(t.Context(), "noisy"); err != nil || len(got) != 0 {
-		t.Fatal("purge kept the run uncertain", got, err)
+	if _, err := s.Infrastructure(t.Context(), "noisy"); err == nil {
+		t.Fatal("refused purge erased uncertainty")
 	}
 }
 

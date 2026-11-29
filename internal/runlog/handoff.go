@@ -145,7 +145,13 @@ func (s *Store) completeFiles(ctx context.Context, id string, empty bool, genera
 		return proof, err
 	}
 	saved.Generation = generation
+	if err := s.archiveStep("handoff.before-body-sync"); err != nil {
+		return proof, err
+	}
 	if err := s.syncBody(id, saved.Size); err != nil {
+		return proof, err
+	}
+	if err := s.archiveStep("handoff.after-body-sync"); err != nil {
 		return proof, err
 	}
 	if err := s.save(id, saved); err != nil {

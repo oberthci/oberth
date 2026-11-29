@@ -11,6 +11,17 @@ func archiveAvailable(ctx context.Context, tx *sql.Tx, id string, needsLogs bool
 	if id == "" {
 		return nil
 	}
+	known, fenced, err := archiveDependencies(ctx, tx, id, needsLogs)
+	if err != nil {
+		return err
+	}
+	if !known || fenced {
+		return refuse(purgeProtected, nil)
+	}
+	return nil
+}
+
+func archiveDependencies(ctx context.Context, tx *sql.Tx, id string, needsLogs bool) (bool, bool, error) {
 	var nodes, known, links int
 	var fenced bool
 	err := tx.QueryRowContext(ctx, `WITH RECURSIVE chain(id) AS (
@@ -19,11 +30,5 @@ WHERE COALESCE(json_extract(r.origin,'$.resumed_from'),'')<>'')
 SELECT count(*),count(r.id),COALESCE(sum(COALESCE(json_extract(r.origin,'$.resumed_from'),'')<>''),0),
 COALESCE(max(p.run_id IS NOT NULL AND (p.completed=0 OR ?)),0)
 FROM chain c LEFT JOIN runs r ON r.id=c.id LEFT JOIN purge p ON p.run_id=c.id`, id, needsLogs).Scan(&nodes, &known, &links, &fenced)
-	if err != nil {
-		return databaseError(err)
-	}
-	if nodes != known || links >= nodes || fenced {
-		return refuse(purgeProtected, nil)
-	}
-	return nil
+	return nodes == known && links < nodes, fenced, databaseError(err)
 }

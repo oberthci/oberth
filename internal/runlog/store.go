@@ -31,6 +31,7 @@ type Store struct {
 	seal                 *archiveSeal
 	preparing            chan struct{}
 	epoch                uint64
+	archiveFault         func(string) error
 }
 
 func Open(ctx context.Context, directory string, limit int64) (*Store, error) {
@@ -160,4 +161,23 @@ func appendPosition(file *os.File, committed int64) (int64, error) {
 		return 0, err
 	}
 	return file.Seek(0, io.SeekEnd)
+}
+
+// archiveStep exposes durability boundaries to process-death and I/O tests.
+// It is nil for production stores and is never configured after users start.
+func (s *Store) archiveStep(point string) error {
+	if s.archiveFault != nil {
+		return s.archiveFault(point)
+	}
+	return nil
+}
+
+func (s *Store) archiveOperation(prefix, action string, operation func() error) error {
+	if err := s.archiveStep(prefix + ".before-" + action); err != nil {
+		return err
+	}
+	if err := operation(); err != nil {
+		return err
+	}
+	return s.archiveStep(prefix + ".after-" + action)
 }

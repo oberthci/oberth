@@ -122,8 +122,7 @@ C3/C11 compose; C5 verifies native bindings before opening log streams.
    promise to mask workflow text.
 7. Confine evidence to the log root, validate run IDs, require regular files, and refuse
    symlink evidence during purge. `Usage` counts one archive; `Inventory` counts the root. `Purge`
-   removes only owned body/index files and returns removed bytes and errors, creating
-  nothing. Destructive admission requires an affirmative durable archive handoff and complete receipt transfer; unknown completion refuses before intent. C8 cannot decide eligibility. Retention keeps immutable
+   removes only the versioned receipt's owned regular body/index names and returns bounded progress and errors. It checks surviving identities and index digest before deletion and at each unlink, releases the gate between steps, and syncs the directory even when replay finds both names absent. No database operation holds the log gate. Unknown, replaced or legacy evidence refuses removal. Preexisting readers retain their descriptors and allocated-byte charge until close; successful name removal grants no physical reclamation credit. Destructive admission requires an affirmative durable archive handoff and complete receipt transfer; unknown completion refuses before intent. C8 cannot decide eligibility. Retention keeps immutable
    run/step/audit facts. do not retain obsolete sidecar names or delete C7's YAML plan.
 
 The human CLI view puts each selected step's own output under its step heading.
@@ -152,7 +151,7 @@ selection after completion. `TestNativeCaptureContract` covers reservation, inte
 capture, restart, empty spans, caps and atomic index publication. `TestLogScanContract`
 uses an independent byte-range oracle for UTF-8, giant lines, both cursor directions and
 cancellation. `TestLogReasonCatalog` checks every reason/remedy and preserves
-full detail. `TestPurgeLeavesNoRecordAndReadUsesCallerFact`,
+full detail. `TestPurgeUsesDurableReceiptAndNeverReopens`,
 `TestPlannedStepsWithoutPodsAreWaiting`,
 `TestRunningReadOffersFollowWithoutPromisingStream` and
 `TestUnmatchedContainerDoesNotMakePlannedStepUnknown` check the caller-fact boundary.

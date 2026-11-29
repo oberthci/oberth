@@ -49,24 +49,11 @@ func (s *Store) BeginArchivePurge(ctx context.Context, a stateport.Action, in Ar
 	if in.Receipt == "" || len(a.Reason) > 4096 || !validArchiveSnapshot(in.Snapshot) {
 		return refuse(invalid, nil)
 	}
+	if err := s.purgeStep("begin.before-acquire"); err != nil {
+		return err
+	}
 	return s.change(ctx, mutation{a.Actor, "logs.purge.begin", "run", in.RunID, map[string]string{"receipt": in.Receipt, "reason": a.Reason}}, func(tx *sql.Tx) error {
-		if err := transferredArchive(ctx, tx, in); err != nil {
-			return err
-		}
-		if err := purgeable(ctx, tx, in.RunID); err != nil {
-			return err
-		}
-		var generation int64
-		var handoff string
-		var unknown bool
-		if err := tx.QueryRowContext(ctx, `SELECT archive_generation,archive_handoff,archive_unknown FROM runs WHERE id=?`, in.RunID).Scan(&generation, &handoff, &unknown); err != nil {
-			return databaseError(err)
-		}
-		if unknown || generation != in.Snapshot.Proof.Generation || handoff != encode(in.Snapshot.Proof) {
-			return refuse(purgeReceiptChanged, nil)
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO purge(run_id,receipt,version,snapshot,begun_at) VALUES(?,?,?,?,?) ON CONFLICT(run_id) DO UPDATE SET version=excluded.version,snapshot=excluded.snapshot,begun_at=excluded.begun_at`, in.RunID, in.Receipt, logcontract.ArchiveVersion, encode(in.Snapshot), s.options.Clock().UTC().Format(time.RFC3339Nano))
-		return databaseError(err)
+		return s.beginArchiveTransfer(ctx, tx, in)
 	}, a.Events...)
 }
 
@@ -94,4 +81,44 @@ func transferredArchive(ctx context.Context, tx *sql.Tx, in ArchiveTransfer) err
 		return refuse(purgeReceiptChanged, nil)
 	}
 	return nil // A legacy pending intent still requires the full handoff and checks.
+}
+
+func (s *Store) beginArchiveTransfer(ctx context.Context, tx *sql.Tx, in ArchiveTransfer) error {
+	if err := s.purgeStep("begin.after-acquire"); err != nil {
+		return err
+	}
+	if err := transferredArchive(ctx, tx, in); err != nil {
+		return err
+	}
+	if err := s.purgeStep("begin.before-protection"); err != nil {
+		return err
+	}
+	if err := purgeable(ctx, tx, in.RunID); err != nil {
+		return err
+	}
+	if err := s.purgeStep("begin.after-protection"); err != nil {
+		return err
+	}
+
+	return s.insertArchiveTransfer(ctx, tx, in)
+}
+
+func (s *Store) insertArchiveTransfer(ctx context.Context, tx *sql.Tx, in ArchiveTransfer) error {
+	var generation int64
+	var handoff string
+	var unknown bool
+	if err := tx.QueryRowContext(ctx, `SELECT archive_generation,archive_handoff,archive_unknown FROM runs WHERE id=?`, in.RunID).Scan(&generation, &handoff, &unknown); err != nil {
+		return databaseError(err)
+	}
+	if unknown || generation != in.Snapshot.Proof.Generation || handoff != encode(in.Snapshot.Proof) {
+		return refuse(purgeReceiptChanged, nil)
+	}
+	if err := s.purgeStep("begin.before-insert"); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO purge(run_id,receipt,version,snapshot,begun_at) VALUES(?,?,?,?,?) ON CONFLICT(run_id) DO UPDATE SET version=excluded.version,snapshot=excluded.snapshot,begun_at=excluded.begun_at`, in.RunID, in.Receipt, logcontract.ArchiveVersion, encode(in.Snapshot), s.options.Clock().UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return databaseError(err)
+	}
+	return s.purgeStep("begin.after-insert")
 }

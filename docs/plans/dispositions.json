@@ -9401,8 +9401,8 @@
     "docs/plans/c4-admission-rules-and-plan.md": "03fc48f08e14102b6321437cb9cd92c4260d9bdbad7325e5c2f49b0f470255d5",
     "docs/plans/c5-native-execution.md": "e0849ff37c901767ce636b50f732f6f1632bfdb68cf5acda50944b96b339fba2",
     "docs/plans/c6-source-delivery.md": "32602b6204fef24fb1712a7f5f6dd8162b130eccf6d9cd531ba972bd6ae6c7e7",
-    "docs/plans/c7-durable-state.md": "ca9b9b5ea0906d19540fc8a6a06160054f9b20683d03870b966d93014fa1121a",
-    "docs/plans/c8-logs.md": "a885c1edf62d62ac9fa7be3a80b86e4a4bf3bc2bde086841901759871f74a290",
+    "docs/plans/c7-durable-state.md": "23cdad7cf6945b08d3f7c8e94a7a97c65a536bf583519ea929f122af5776022c",
+    "docs/plans/c8-logs.md": "b93f101c4a9a6a4b9e0406d3725f5dfda6100db19862e648b158d5dcb3699f4a",
     "docs/plans/c9-install-and-upgrade.md": "5a26976ea32deffc1c27c92de0681b4ef00d02362e9588dd65693b114b16d9fb"
   },
   "deltas": [
@@ -14219,29 +14219,29 @@
           "category": "MCP tools",
           "name": "logs",
           "disposition": "CHANGE",
-          "basis": "**Delta:** `live-logs` begins before a step starts, explains pending state and follows the running step without another observation; `retained-logs` repeats the no-step selection after completion. `TestNativeCaptureContract` covers reservation, interrupted capture, restart, empty spans, caps and atomic index publication. `TestLogScanContract` uses an independent byte-range oracle for UTF-8, giant lines, both cursor directions and cancellation. `TestLogReasonCatalog` checks every reason/remedy and preserves full detail. `TestPurgeLeavesNoRecordAndReadUsesCallerFact`, `TestPlannedStepsWithoutPodsAreWaiting`, `TestRunningReadOffersFollowWithoutPromisingStream` and `TestUnmatchedContainerDoesNotMakePlannedStepUnknown` check the caller-fact boundary. `TestMixedCaptureReasonsCollapseWithoutLosingDetails` checks mixed diagnostics.",
+          "basis": "**Delta:** `live-logs` begins before a step starts, explains pending state and follows the running step without another observation; `retained-logs` repeats the no-step selection after completion. `TestNativeCaptureContract` covers reservation, interrupted capture, restart, empty spans, caps and atomic index publication. `TestLogScanContract` uses an independent byte-range oracle for UTF-8, giant lines, both cursor directions and cancellation. `TestLogReasonCatalog` checks every reason/remedy and preserves full detail. `TestPurgeUsesDurableReceiptAndNeverReopens`, `TestPlannedStepsWithoutPodsAreWaiting`, `TestRunningReadOffersFollowWithoutPromisingStream` and `TestUnmatchedContainerDoesNotMakePlannedStepUnknown` check the caller-fact boundary. `TestMixedCaptureReasonsCollapseWithoutLosingDetails` checks mixed diagnostics.",
           "reason": "The normal live log view explains pending state and follows the active run into readable logs without another manual observation."
         },
         {
           "category": "MCP tools",
           "name": "run_logs",
           "disposition": "CHANGE",
-          "basis": "**Delta:** `live-logs` begins before a step starts, explains pending state and follows the running step without another observation; `retained-logs` repeats the no-step selection after completion. `TestNativeCaptureContract` covers reservation, interrupted capture, restart, empty spans, caps and atomic index publication. `TestLogScanContract` uses an independent byte-range oracle for UTF-8, giant lines, both cursor directions and cancellation. `TestLogReasonCatalog` checks every reason/remedy and preserves full detail. `TestPurgeLeavesNoRecordAndReadUsesCallerFact`, `TestPlannedStepsWithoutPodsAreWaiting`, `TestRunningReadOffersFollowWithoutPromisingStream` and `TestUnmatchedContainerDoesNotMakePlannedStepUnknown` check the caller-fact boundary. `TestMixedCaptureReasonsCollapseWithoutLosingDetails` checks mixed diagnostics.",
+          "basis": "**Delta:** `live-logs` begins before a step starts, explains pending state and follows the running step without another observation; `retained-logs` repeats the no-step selection after completion. `TestNativeCaptureContract` covers reservation, interrupted capture, restart, empty spans, caps and atomic index publication. `TestLogScanContract` uses an independent byte-range oracle for UTF-8, giant lines, both cursor directions and cancellation. `TestLogReasonCatalog` checks every reason/remedy and preserves full detail. `TestPurgeUsesDurableReceiptAndNeverReopens`, `TestPlannedStepsWithoutPodsAreWaiting`, `TestRunningReadOffersFollowWithoutPromisingStream` and `TestUnmatchedContainerDoesNotMakePlannedStepUnknown` check the caller-fact boundary. `TestMixedCaptureReasonsCollapseWithoutLosingDetails` checks mixed diagnostics.",
           "reason": "The normal live log view explains pending state and follows the active run into readable logs without another manual observation."
         },
         {
           "category": "CLI commands",
           "name": "oberth log",
           "disposition": "CHANGE",
-          "basis": "**Delta:** `live-logs` begins before a step starts, explains pending state and follows the running step without another observation; `retained-logs` repeats the no-step selection after completion. `TestNativeCaptureContract` covers reservation, interrupted capture, restart, empty spans, caps and atomic index publication. `TestLogScanContract` uses an independent byte-range oracle for UTF-8, giant lines, both cursor directions and cancellation. `TestLogReasonCatalog` checks every reason/remedy and preserves full detail. `TestPurgeLeavesNoRecordAndReadUsesCallerFact`, `TestPlannedStepsWithoutPodsAreWaiting`, `TestRunningReadOffersFollowWithoutPromisingStream` and `TestUnmatchedContainerDoesNotMakePlannedStepUnknown` check the caller-fact boundary. `TestMixedCaptureReasonsCollapseWithoutLosingDetails` checks mixed diagnostics.",
+          "basis": "**Delta:** `live-logs` begins before a step starts, explains pending state and follows the running step without another observation; `retained-logs` repeats the no-step selection after completion. `TestNativeCaptureContract` covers reservation, interrupted capture, restart, empty spans, caps and atomic index publication. `TestLogScanContract` uses an independent byte-range oracle for UTF-8, giant lines, both cursor directions and cancellation. `TestLogReasonCatalog` checks every reason/remedy and preserves full detail. `TestPurgeUsesDurableReceiptAndNeverReopens`, `TestPlannedStepsWithoutPodsAreWaiting`, `TestRunningReadOffersFollowWithoutPromisingStream` and `TestUnmatchedContainerDoesNotMakePlannedStepUnknown` check the caller-fact boundary. `TestMixedCaptureReasonsCollapseWithoutLosingDetails` checks mixed diagnostics.",
           "reason": "The normal live log view explains pending state and follows the active run into readable logs without another manual observation."
         }
       ],
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c8-logs.md:149",
-      "basis": "**Delta:** `live-logs` begins before a step starts, explains pending state and follows the running step without another observation; `retained-logs` repeats the no-step selection after completion. `TestNativeCaptureContract` covers reservation, interrupted capture, restart, empty spans, caps and atomic index publication. `TestLogScanContract` uses an independent byte-range oracle for UTF-8, giant lines, both cursor directions and cancellation. `TestLogReasonCatalog` checks every reason/remedy and preserves full detail. `TestPurgeLeavesNoRecordAndReadUsesCallerFact`, `TestPlannedStepsWithoutPodsAreWaiting`, `TestRunningReadOffersFollowWithoutPromisingStream` and `TestUnmatchedContainerDoesNotMakePlannedStepUnknown` check the caller-fact boundary. `TestMixedCaptureReasonsCollapseWithoutLosingDetails` checks mixed diagnostics."
+      "spec": "docs/plans/c8-logs.md:148",
+      "basis": "**Delta:** `live-logs` begins before a step starts, explains pending state and follows the running step without another observation; `retained-logs` repeats the no-step selection after completion. `TestNativeCaptureContract` covers reservation, interrupted capture, restart, empty spans, caps and atomic index publication. `TestLogScanContract` uses an independent byte-range oracle for UTF-8, giant lines, both cursor directions and cancellation. `TestLogReasonCatalog` checks every reason/remedy and preserves full detail. `TestPurgeUsesDurableReceiptAndNeverReopens`, `TestPlannedStepsWithoutPodsAreWaiting`, `TestRunningReadOffersFollowWithoutPromisingStream` and `TestUnmatchedContainerDoesNotMakePlannedStepUnknown` check the caller-fact boundary. `TestMixedCaptureReasonsCollapseWithoutLosingDetails` checks mixed diagnostics."
     },
     {
       "spec": "docs/plans/c9-install-and-upgrade.md:21",

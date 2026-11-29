@@ -15,12 +15,8 @@ import (
 func (s *Store) ReopenArchive(ctx context.Context, id string) (int64, error) {
 	var generation int64
 	err := s.observe(ctx, func(tx *sql.Tx) error {
-		var fenced bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM purge WHERE run_id=?)`, id).Scan(&fenced); err != nil {
-			return databaseError(err)
-		}
-		if fenced {
-			return refuse(purgeProtected, nil)
+		if err := archiveAvailable(ctx, tx, id, true); err != nil {
+			return err
 		}
 		return databaseError(tx.QueryRowContext(ctx, `UPDATE runs SET archive_generation=archive_generation+1,archive_handoff='' WHERE id=? RETURNING archive_generation`, id).Scan(&generation))
 	})
@@ -33,23 +29,8 @@ func (s *Store) CommitArchive(ctx context.Context, id string, proof logcontract.
 	if !validArchiveProof(proof) {
 		return refuse(invalid, nil)
 	}
-	return s.observe(ctx, func(tx *sql.Tx) error {
-		r, err := loadRun(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if !terminal(r.Status) || r.Origin.NativeUID() != proof.WorkflowUID || r.Origin.AssistRequested {
-			return refuse(purgeProtected, nil)
-		}
-		result, err := tx.ExecContext(ctx, `UPDATE runs SET archive_handoff=? WHERE id=? AND archive_generation=? AND archive_unknown=0 AND NOT EXISTS(SELECT 1 FROM purge WHERE run_id=?)`, encode(proof), id, proof.Generation, id)
-		if err != nil {
-			return databaseError(err)
-		}
-		count, err := result.RowsAffected()
-		if err != nil || count != 1 {
-			return refuse(purgeReceiptChanged, err)
-		}
-		return nil
+	return s.purgeOperation("handoff", func() error {
+		return s.observe(ctx, func(tx *sql.Tx) error { return s.commitArchiveHandoff(ctx, tx, id, proof) })
 	})
 }
 
@@ -70,12 +51,14 @@ func (s *Store) ArchiveState(ctx context.Context, id string) (logcontract.Archiv
 		}
 	}
 	if snapshot != "" {
-		if err := json.Unmarshal([]byte(snapshot), &out.Snapshot); err != nil {
+		var record archivePurgeRecord
+		if err := json.Unmarshal([]byte(snapshot), &record); err != nil {
 			return out, refuse(invalid, err)
 		}
-		if out.Snapshot == nil || version != logcontract.ArchiveVersion || !validArchiveSnapshot(*out.Snapshot) {
+		if version != logcontract.ArchiveVersion || !validArchiveSnapshot(record.ArchiveSnapshot) {
 			return out, refuse(invalid, nil)
 		}
+		out.Snapshot, out.Removal = &record.ArchiveSnapshot, record.Removal
 	}
 	out.BegunAt, _ = time.Parse(time.RFC3339Nano, begun)
 	out.CompletedAt, _ = time.Parse(time.RFC3339Nano, completed)
@@ -96,4 +79,29 @@ func (s *Store) MarkArchiveUnknown(ctx context.Context, id string) error {
 		}
 		return databaseError(err)
 	})
+}
+
+func (s *Store) commitArchiveHandoff(ctx context.Context, tx *sql.Tx, id string, proof logcontract.ArchiveProof) error {
+	if err := s.purgeStep("handoff.after-acquire"); err != nil {
+		return err
+	}
+	r, err := loadRun(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if !terminal(r.Status) || r.Origin.NativeUID() != proof.WorkflowUID || r.Origin.AssistRequested {
+		return refuse(purgeProtected, nil)
+	}
+	if err := s.purgeStep("handoff.before-update"); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE runs SET archive_handoff=? WHERE id=? AND archive_generation=? AND archive_unknown=0 AND NOT EXISTS(SELECT 1 FROM purge WHERE run_id=?)`, encode(proof), id, proof.Generation, id)
+	if err != nil {
+		return databaseError(err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil || count != 1 {
+		return refuse(purgeReceiptChanged, err)
+	}
+	return s.purgeStep("handoff.after-update")
 }

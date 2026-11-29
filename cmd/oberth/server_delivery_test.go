@@ -50,6 +50,11 @@ type deliveryFixture struct {
 
 func newDeliveryFixture(t *testing.T) deliveryFixture {
 	t.Helper()
+	return newDeliveryFixtureFor(t, "run-delivery")
+}
+
+func newDeliveryFixtureFor(t *testing.T, id string) deliveryFixture {
+	t.Helper()
 	c := testComposition(t)
 	c.config.DatabaseFile = filepath.Join(t.TempDir(), "state.db")
 	db, err := store.Create(t.Context(), c.config.DatabaseFile, store.DefaultOptions(c.clock.Now))
@@ -60,7 +65,7 @@ func newDeliveryFixture(t *testing.T) deliveryFixture {
 	c.store = db
 	repo := storetest.Repository(t, db)
 	sha := strings.Repeat("a", 40)
-	request := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeInspect, Repository: repo.Canonical, RunID: "run-delivery", Ref: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha, FileBlob: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", Document: []byte(starterWorkflow()), IdentityRequest: admissioncontract.IdentityRequest{Namespace: c.config.PipelineNamespace}}
+	request := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeInspect, Repository: repo.Canonical, RunID: id, Ref: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha, FileBlob: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", Document: []byte(starterWorkflow()), IdentityRequest: admissioncontract.IdentityRequest{Namespace: c.config.PipelineNamespace}}
 	prepared, err := argoworkflow.Prepare(t.Context(), request, argoworkflow.Policy{}, admissioncontract.PrepareHooks{OfflineValidation: true})
 	if err != nil {
 		t.Fatal(err)

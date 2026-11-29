@@ -13,12 +13,10 @@ import (
 const (
 	archiveCompletionUnknownReason = "archive completion unknown"
 	archiveCompletionUnknownRemedy = "Keep these logs until native collection and durable receipt transfer are proved."
-	archiveRemovalPendingReason    = "logs awaiting purge reconciliation"
-	archiveRemovalPendingRemedy    = "Keep the retained logs until the removal and crash-recovery protocol is available."
 )
 
-// The P1 phase can transfer ownership, but cannot yet authorize file removal.
-// P2 must reconcile directory durability and ambiguous deletion before enabling it.
+// Preparation transfers receipt ownership before the service invokes removal.
+// Pending repeats use the same immutable intent; only confirmed SQL admits D.
 func (l serverLogs) PreparePurge(ctx context.Context, r stateport.Run, action stateport.Action) error {
 	if err := l.owner.c.logs.ReconcileArchive(ctx, r.ID); err != nil {
 		return err
@@ -28,7 +26,7 @@ func (l serverLogs) PreparePurge(ctx context.Context, r stateport.Run, action st
 		return err
 	}
 	if state.Receipt != "" && state.Snapshot != nil {
-		return archiveRemovalPending()
+		return nil
 	}
 	if state.Handoff == nil {
 		return publicerr.New(publicerr.Conflict, archiveCompletionUnknownReason, archiveCompletionUnknownRemedy, nil)
@@ -50,9 +48,5 @@ func (l serverLogs) PreparePurge(ctx context.Context, r stateport.Run, action st
 	if !confirmed {
 		return errors.Join(err, publicerr.New(publicerr.Conflict, archiveCompletionUnknownReason, archiveCompletionUnknownRemedy, nil))
 	}
-	return archiveRemovalPending()
-}
-
-func archiveRemovalPending() error {
-	return publicerr.New(publicerr.Conflict, archiveRemovalPendingReason, archiveRemovalPendingRemedy, nil)
+	return nil
 }

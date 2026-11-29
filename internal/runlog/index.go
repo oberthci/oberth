@@ -85,20 +85,19 @@ func (s *Store) save(id string, saved index) error {
 		return storage(cannotStageLogIndexReason, err)
 	}
 	defer func() { _ = file.Close(); _ = s.root.Remove(name) }()
-	if _, err = file.Write(data); err != nil {
+	if err := s.archiveOperation("index", "write", func() error { _, err := file.Write(data); return err }); err != nil {
 		return storage(cannotWriteLogIndexReason, err)
 	}
-	if err = file.Sync(); err != nil {
+	if err := s.archiveOperation("index", "sync", file.Sync); err != nil {
 		return storage(cannotSyncLogIndexReason, err)
 	}
-	if err = file.Close(); err != nil {
+	if err := file.Close(); err != nil {
 		return storage(cannotCloseLogIndexReason, err)
 	}
-	// A same-directory rename publishes the complete index after body sync.
-	if err = s.root.Rename(name, id+".index.json"); err != nil {
+	if err := s.archiveOperation("index", "rename", func() error { return s.root.Rename(name, id+".index.json") }); err != nil {
 		return storage(cannotPublishLogIndexReason, err)
 	}
-	return s.syncDirectory()
+	return s.archiveOperation("index", "directory-sync", s.syncDirectory)
 }
 
 func (s *Store) syncDirectory() error {

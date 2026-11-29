@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
@@ -141,8 +143,18 @@ func logRequest(q apicontract.RunLogsArgs) runlog.ReadRequest {
 	return request
 }
 func (l serverLogs) Purge(ctx context.Context, r stateport.Run) error {
-	_, err := l.owner.c.logs.Purge(ctx, r.ID)
-	return err
+	state, err := l.owner.c.store.ArchiveState(ctx, r.ID)
+	if err != nil {
+		return err
+	}
+	progress, err := l.owner.c.logs.Purge(ctx, r.ID)
+	if state.Snapshot == nil || state.Completed {
+		return err
+	}
+	resolve, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	saved := l.owner.c.store.RecordArchiveRemoval(resolve, r.ID, state.Receipt, progress)
+	return errors.Join(err, saved)
 }
 
 type serverStreams struct{ owner *serverOwners }

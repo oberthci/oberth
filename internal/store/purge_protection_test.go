@@ -12,7 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestPurgeProtectionOrdering(t *testing.T) {
+func TestLegacyPurgeProtectionOrdering(t *testing.T) {
 	for _, winner := range []string{"publication", "purge"} {
 		t.Run(winner, func(t *testing.T) {
 			s := testStore(t)

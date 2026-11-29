@@ -38,18 +38,9 @@ func (s *Store) change(ctx context.Context, m mutation, apply func(*sql.Tx) erro
 		}
 		return err
 	}
-	if err := s.appendAudit(ctx, tx, m); err != nil {
-		return err
-	}
-	completed, err := mutationBackupAtHead(ctx, tx, m.action)
+	completed, err := s.commitMutation(ctx, tx, m, events)
 	if err != nil {
 		return err
-	}
-	if err := s.writeEvents(ctx, tx, events); err != nil {
-		return err
-	}
-	if err := s.commitWrite(ctx, tx); err != nil {
-		return commitFailure{databaseError(err)}
 	}
 	if m.action == "backup.completed" {
 		s.backupMu.Lock()
@@ -219,4 +210,40 @@ func mutationBackupAtHead(ctx context.Context, tx *sql.Tx, action string) (time.
 		return time.Time{}, nil
 	}
 	return backupAtHead(ctx, tx)
+}
+
+func (s *Store) purgeMutationStep(m mutation, point string) error {
+	if m.action == "logs.purge.begin" || m.action == "logs.purge.finish" {
+		return s.purgeStep(m.action + "." + point)
+	}
+	return nil
+}
+
+func (s *Store) commitMutation(ctx context.Context, tx *sql.Tx, m mutation, events []stateport.EventWrite) (time.Time, error) {
+	if err := s.purgeMutationStep(m, "before-audit"); err != nil {
+		return time.Time{}, err
+	}
+	if err := s.appendAudit(ctx, tx, m); err != nil {
+		return time.Time{}, err
+	}
+	if err := s.purgeMutationStep(m, "after-audit"); err != nil {
+		return time.Time{}, err
+	}
+	completed, err := mutationBackupAtHead(ctx, tx, m.action)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if err := s.writeEvents(ctx, tx, events); err != nil {
+		return time.Time{}, err
+	}
+	if err := s.purgeMutationStep(m, "before-commit"); err != nil {
+		return time.Time{}, err
+	}
+	if err := s.commitWrite(ctx, tx); err != nil {
+		return time.Time{}, commitFailure{databaseError(err)}
+	}
+	if err := s.purgeMutationStep(m, "after-commit"); err != nil {
+		return time.Time{}, commitFailure{err}
+	}
+	return completed, nil
 }

@@ -13,7 +13,6 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/logcontract"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -31,7 +30,12 @@ func archiveTestOK(t *testing.T, err error) {
 
 func archiveTransferFixture(t *testing.T) (deliveryFixture, []runlog.InfrastructureReceipt) {
 	t.Helper()
-	f := newDeliveryFixture(t)
+	return archiveTransferFixtureFor(t, "run-delivery")
+}
+
+func archiveTransferFixtureFor(t *testing.T, id string) (deliveryFixture, []runlog.InfrastructureReceipt) {
+	t.Helper()
+	f := newDeliveryFixtureFor(t, id)
 	f.o.c.logs.BindArchiveOwner(f.o.c.store)
 	prepareArchiveNative(t, f)
 	entry := runlog.ContainerLog{NodeID: "node", Step: f.run.Admission.Plan.Entries[0].Path, PodUID: string(f.pod.UID), PodName: f.pod.Name, Namespace: f.pod.Namespace, Container: "main", Main: true}
@@ -101,7 +105,7 @@ func TestPurgeReceiptTransfer(t *testing.T) {
 	archiveTestOK(t, f.o.cluster.Kube.CoreV1().Pods(f.pod.Namespace).Delete(t.Context(), f.pod.Name, meta.DeleteOptions{}))
 	f.w, f.pod = nil, nil
 	restartArchiveOwners(t, f)
-	_, err = f.o.c.logs.Purge(t.Context(), f.run.ID)
+	err = (serverLogs{owner: f.o}).Purge(t.Context(), f.run)
 	archiveTestOK(t, err)
 	assertTransferredRead(t, f.o.c.logs, f.run.ID)
 	assertTransferRestore(t, f, p.Snapshot)
@@ -232,7 +236,7 @@ func TestArchiveStartupInstallsReceiptAdmissionBeforeWriters(t *testing.T) {
 	assertTransferredRead(t, c.logs, f.run.ID)
 }
 
-func TestArchiveProductionPreparationTransfersBeforeRefusingRemoval(t *testing.T) {
+func TestArchiveProductionPreparationTransfersBeforeRemoval(t *testing.T) {
 	f, receipts := archiveTransferFixture(t)
 	bodyName := filepath.Join(f.logDir, f.run.ID+".log")
 	indexName := filepath.Join(f.logDir, f.run.ID+".index.json")
@@ -242,9 +246,7 @@ func TestArchiveProductionPreparationTransfersBeforeRefusingRemoval(t *testing.T
 	archiveTestOK(t, err)
 	for range 2 {
 		err = (serverLogs{owner: f.o}).PreparePurge(t.Context(), f.run, stateport.Action{Actor: "operator", Reason: "retention"})
-		if publicerr.Classify(err).Reason() != archiveRemovalPendingReason {
-			t.Fatal("P1 preparation did not expose pending removal", err)
-		}
+		archiveTestOK(t, err)
 	}
 	state, err := f.o.c.store.ArchiveState(t.Context(), f.run.ID)
 	archiveTestOK(t, err)

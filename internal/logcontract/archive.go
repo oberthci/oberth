@@ -36,11 +36,22 @@ type ArchiveSnapshot struct {
 	Infrastructure json.RawMessage
 }
 
+// ArchiveRemoval is bounded progress for one attempt, not reclaimed capacity.
+// The immutable proof always retains the original logical and allocated totals.
+type ArchiveRemoval struct {
+	BodyRemaining, IndexRemaining bool
+	DirectorySynced               bool
+	RemainingKnown                bool
+	RemovedLogical                int64
+	Reason                        string
+}
+
 // ArchiveState is read through C7 before admission and after ownership transfer.
 type ArchiveState struct {
 	Generation           int64
 	Handoff              *ArchiveProof
 	Snapshot             *ArchiveSnapshot
+	Removal              *ArchiveRemoval
 	Receipt              string
 	Completed            bool
 	CompletionUnknown    bool

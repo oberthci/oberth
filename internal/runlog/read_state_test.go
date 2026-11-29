@@ -34,10 +34,16 @@ func TestPublicReadExplainsPendingAndPurgedStates(t *testing.T) {
 	if err = r.Capture(t.Context(), CaptureRequest{Source: io.NopCloser(strings.NewReader("body\n")), Gap: Gap{}}); err != nil {
 		t.Fatal(err)
 	}
+	s.KeepFollowing("run", nil)
+	owner := authorizeTestPurge(t, s, "run")
 	if _, err = s.Purge(t.Context(), "run"); err != nil {
 		t.Fatal(err)
 	}
-	assertReadRefusal(t, s, "log was purged", ReadRequest{Selector: Selector{Step: "build"}, Purged: true})
+	completedTestPurge(owner)
+	_, _, err = s.Read(t.Context(), "run", ReadRequest{})
+	if publicerr.Classify(err).Reason() != purgedReason {
+		t.Fatal("completed receipt did not route the read", err)
+	}
 	reopened, err := Open(t.Context(), s.directory, 1024)
 	if err != nil {
 		t.Fatal(err)

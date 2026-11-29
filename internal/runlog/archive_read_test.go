@@ -2,7 +2,7 @@ package runlog
 
 import (
 	"encoding/json"
-	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/logcontract"
@@ -18,9 +18,12 @@ func TestArchiveReadRoutingRetriesTransferRace(t *testing.T) {
 	_, err = p.Resolve(t.Context())
 	requireArchiveOK(t, err)
 	started, release := make(chan struct{}), make(chan struct{})
-	var once sync.Once
+	var blocked atomic.Bool
 	o.readState = func(old logcontract.ArchiveState) logcontract.ArchiveState {
-		once.Do(func() { close(started); <-release })
+		if blocked.CompareAndSwap(false, true) {
+			close(started)
+			<-release
+		}
 		return old
 	}
 	done := make(chan error, 1)

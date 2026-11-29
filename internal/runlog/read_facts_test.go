@@ -10,26 +10,26 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-func TestPurgeLeavesNoRecordAndReadUsesCallerFact(t *testing.T) {
+func TestPurgeUsesDurableReceiptAndNeverReopens(t *testing.T) {
 	s := newStore(t, 1024)
 	capture(t, s, native("one"), "body\n")
+	owner := authorizeTestPurge(t, s, "run")
 	if _, err := s.Purge(t.Context(), "run"); err != nil {
 		t.Fatal(err)
 	}
 	assertNoPurgeEvidence(t, s)
-	_, meta, err := s.Read(t.Context(), "run", ReadRequest{Purged: true})
-	if publicerr.Classify(err).Reason() != "log was purged" || meta.Reason != "log was purged" {
-		t.Fatal(meta, err)
+	completedTestPurge(owner)
+	for _, request := range []ReadRequest{{Purged: true}, {}} {
+		_, meta, err := s.Read(t.Context(), "run", request)
+		if publicerr.Classify(err).Reason() != purgedReason || meta.Reason != purgedReason {
+			t.Fatal(meta, err)
+		}
 	}
-	body, meta, err := s.Read(t.Context(), "run", ReadRequest{})
-	if err != nil || len(body) != 0 || meta.Reason != "run has produced no output yet" {
-		t.Fatal(meta, err)
+	if err := s.Track(t.Context(), "run", []ContainerLog{native("next")}); err == nil {
+		t.Fatal("completed receipt admitted tracking")
 	}
-	if err = s.Track(t.Context(), "run", []ContainerLog{native("next")}); err != nil {
-		t.Fatal("storage repeats writer fence", err)
-	}
-	if err = s.Append(t.Context(), "run", []byte("new bytes")); err != nil {
-		t.Fatal("storage repeats writer fence", err)
+	if err := s.Append(t.Context(), "run", []byte("new bytes")); err == nil {
+		t.Fatal("completed receipt admitted append")
 	}
 }
 
@@ -116,7 +116,8 @@ func assertNoPurgeEvidence(t *testing.T, s *Store) {
 }
 func TestPurgeWithoutStoredOutputCreatesNothing(t *testing.T) {
 	s := newStore(t, 1)
-	if removed, err := s.Purge(t.Context(), "run"); err != nil || removed != 0 {
+	authorizeTestPurge(t, s, "run")
+	if removed, err := s.Purge(t.Context(), "run"); err != nil || removed.RemovedLogical == 0 || !removed.DirectorySynced {
 		t.Fatal(removed, err)
 	}
 	assertNoPurgeEvidence(t, s)
