@@ -162,7 +162,7 @@ func (trial *scaleTrial) read(b *testing.B, replies chan<- scaleReply, a actor.A
 	var page model.EventPage
 	var err error
 	if trial.work.shared {
-		page, err = trial.service.sharedEvents(b.Context(), a, q.filter, stateport.ChangeScope{Repositories: q.filter.Repositories})
+		page, err = trial.service.sharedEvents(b.Context(), a, q.filter, eventQuery{Repos: q.filter.Repositories})
 	} else {
 		page, err = trial.events.Events(b.Context(), q.filter)
 	}

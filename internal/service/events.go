@@ -68,7 +68,7 @@ func (s *Service) eventsSince(ctx context.Context, a actor.Actor, q eventQuery) 
 	if q.Own {
 		f.Actor = a.Identity
 	}
-	page, err := s.sharedEvents(ctx, a, f, eventChangeScope(a, q))
+	page, err := s.sharedEvents(ctx, a, f, q)
 	if err != nil {
 		return page, err
 	}
@@ -82,7 +82,8 @@ func (s *Service) prepareEventsWait(ctx context.Context, a actor.Actor, q eventQ
 		return nil, err
 	}
 	if q.Future {
-		page, err := s.sharedEvents(ctx, a, stateport.EventFilter{Repositories: q.repositories, Upstreams: issueEventUpstreams(a, q), Limit: 1}, eventChangeScope(a, eventQuery{Repos: q.Repos}))
+		baseline := eventQuery{Repos: q.Repos, runRepositories: q.runRepositories}
+		page, err := s.sharedEvents(ctx, a, stateport.EventFilter{Repositories: q.repositories, Upstreams: issueEventUpstreams(a, q), Limit: 1}, baseline)
 		if err != nil {
 			return nil, err
 		}

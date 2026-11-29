@@ -10,17 +10,21 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func (s *Service) sharedEvents(ctx context.Context, a actor.Actor, f stateport.EventFilter, scope stateport.ChangeScope) (model.EventPage, error) {
-	key, err := readKey(a, f)
+func (s *Service) sharedEvents(ctx context.Context, a actor.Actor, f stateport.EventFilter, q eventQuery) (model.EventPage, error) {
+	// Expanded catalogue scope is not a list of explicitly selected repositories.
+	selectors := append(slices.Clone(q.Repos), q.runRepositories...)
+	key, err := readKey(a, struct {
+		Filter       stateport.EventFilter
+		Repositories []string
+	}{f, selectors})
 	if err != nil {
 		return model.EventPage{}, err
 	}
 	return sharedRead(ctx, s, &s.eventReads, sharedQuery[model.EventPage]{
-		key: key, scope: scope,
+		key: key, scope: eventChangeScope(a, q),
 		read: func(ctx context.Context) (model.EventPage, error) { return s.c.Events.Events(ctx, f) },
 		recheck: func(ctx context.Context) error {
-			_, _, err := s.refreshEventScope(ctx, a, eventQuery{Repos: f.Repositories})
-			return err
+			return s.recheckSnapshot(ctx, readAuthority{a, "events_wait"}, selectors...)
 		},
 		clone:    model.EventPage.Clone,
 		complete: func(p model.EventPage) bool { return len(p.Events) > 0 || p.Gap || p.HasMore },
@@ -42,7 +46,7 @@ func (s *Service) sharedRunState(ctx context.Context, authority readAuthority, r
 	})
 }
 
-func (s *Service) recheckSnapshot(ctx context.Context, authority readAuthority, repo string) error {
+func (s *Service) recheckSnapshot(ctx context.Context, authority readAuthority, repositories ...string) error {
 	current, err := s.allow(ctx, authority.actor, authority.action)
 	if err != nil {
 		return err
@@ -50,8 +54,12 @@ func (s *Service) recheckSnapshot(ctx context.Context, authority readAuthority, 
 	if !slices.Equal(current.Scope, authority.actor.Scope) {
 		return refuse(forbidden)
 	}
-	_, err = s.resolveRepo(ctx, current, repo)
-	return err
+	for _, repo := range repositories {
+		if _, err := s.resolveRepo(ctx, current, repo); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type promotionSnapshot struct {
