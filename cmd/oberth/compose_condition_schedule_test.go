@@ -11,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/identityname"
+	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -83,11 +84,33 @@ func (f *composedFixture) awaitConditionChildSpec(t *testing.T, r stateport.Run)
 			if w.Spec.Suspend != nil && *w.Spec.Suspend {
 				continue
 			}
-			digest, err := admissioncontract.ChildSpecDigest(w.Spec, wf.ShutdownStrategy(""))
-			if err != nil || digest != r.Admission.SpecDigest {
-				t.Fatal("released child differs from sealed decision", err)
-			}
+			f.checkConditionChildSpec(t, r, w)
 			return
 		}
+	}
+}
+
+func (f *composedFixture) checkConditionChildSpec(t *testing.T, r stateport.Run, w *wf.Workflow) {
+	t.Helper()
+	digest, err := admissioncontract.ChildSpecDigest(w.Spec, wf.ShutdownStrategy(""))
+	if err != nil || digest != r.Admission.SpecDigest {
+		t.Fatal("released child differs from sealed decision", err)
+	}
+	live, err := f.owners.c.store.Run(t.Context(), r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := f.owners.c.store.ChildProof(t.Context(), r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (scheduleChildren{f.owners.c}).VerifyChild(w, proof); err != nil {
+		t.Fatal("released child custody differs", err)
+	}
+	if w.Annotations[nativebinding.AdmissionAnnotation] != r.Admission.Workflow.Annotations[nativebinding.AdmissionAnnotation] {
+		t.Fatal("released child admission annotation differs")
+	}
+	if live.Status == "failed" {
+		t.Fatal("decided child failed observation", live.Detail)
 	}
 }

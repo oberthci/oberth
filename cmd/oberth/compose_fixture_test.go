@@ -78,7 +78,8 @@ func composeFixture(t *testing.T, binary string) *composedFixture {
 		m := object.(meta.Object)
 		m.SetUID(types.UID("uid-" + m.GetName()))
 		m.SetResourceVersion("1")
-		m.SetCreationTimestamp(meta.NewTime(f.clock.Now()))
+		// Native metadata uses second precision, including across a JSON Patch.
+		m.SetCreationTimestamp(meta.NewTime(f.clock.Now().Truncate(time.Second)))
 		return false, nil, nil
 	}
 	f.kube.PrependReactor("create", "serviceaccounts", stamp)
