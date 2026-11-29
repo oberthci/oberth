@@ -190,7 +190,7 @@ func operationProblems() map[string]Problem {
 		"upgrade-failed":         {Reason: "Upgrade did not finish or pass readiness verification.", Remedy: "When oberth system status is ready, run oberth upgrade again, or run oberth rollback --yes to return."},
 		"rollback":               {Reason: "The local rollback record is unreadable or invalid.", Remedy: "Recover the intact installation profile and rollback record from your private recovery copy."},
 		"repair-release":         {Reason: "Upgrade repair requires the recorded release.", Remedy: "Retry oberth upgrade with its recorded version; oberth rollback --yes works only with the same schema."},
-		"rollback-schema":        {Reason: "Rollback across a database schema change is unavailable.", Remedy: "Keep the backup, backup.agekey and rollback.json in this profile; recovery is manual in this version."},
+		"rollback-schema":        {Reason: "Rollback across a database schema change is unavailable.", Remedy: "Run oberth restore --yes with a separate full backup; recipe: docs/install.md#back-up."},
 		"repair-schema":          {Reason: "Upgrade repair across a schema change is unavailable.", Remedy: "When oberth system status is ready, retry oberth upgrade; otherwise keep this profile for manual recovery."},
 		"ready-version":          {Reason: "The ready server does not serve the reviewed version.", Remedy: "Run oberth system status; inspect Helm history and keep the profile and recovery files for manual recovery."},
 	}

@@ -28,7 +28,7 @@ func TestInterruptedCrossSchemaUpgradeNamesRepairAndManualRecovery(t *testing.T)
 		t.Fatal("refusal changed the installation", err)
 	}
 	var refusal *installer.Problem
-	if err = maintenance.Rollback(t.Context()); !errors.As(err, &refusal) || refusal.Code != "rollback-schema" || refusal.Remedy != "Keep the backup, backup.agekey and rollback.json in this profile; recovery is manual in this version." {
+	if err = maintenance.Rollback(t.Context()); !errors.As(err, &refusal) || refusal.Code != "rollback-schema" || refusal.Remedy != "Run oberth restore --yes with a separate full backup; recipe: docs/install.md#back-up." {
 		t.Fatal("rollback lost its own schema refusal", err)
 	}
 }
@@ -51,7 +51,7 @@ func interruptedCrossSchemaFixture(t *testing.T) (fixture, installer.Maintenance
 	if !errors.Is(err, context.DeadlineExceeded) || !errors.As(err, &refusal) || refusal.Code != "upgrade-schema-failed" || !strings.Contains(refusal.Remedy, "oberth system status") || strings.Contains(refusal.Remedy, "rollback") {
 		t.Fatal("wrong failed-upgrade remedy", err)
 	}
-	for _, detail := range []string{"Encrypted pre-upgrade backup: " + f.dir + "/backup-", "Backup key: " + f.dir + "/backup.agekey", "Recovery is manual in this version."} {
+	for _, detail := range []string{"Encrypted pre-upgrade backup: " + f.dir + "/backup-", "Backup key: " + f.dir + "/backup.agekey", "The automatic database-only archive is not a full installation backup"} {
 		if !strings.Contains(refusal.Detail, detail) {
 			t.Fatal("recovery custody missing", refusal.Detail)
 		}

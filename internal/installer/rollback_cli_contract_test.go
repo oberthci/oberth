@@ -29,7 +29,7 @@ func TestRollbackWithoutRestoreTransportRefusesSchemaChangeBeforeMutation(t *tes
 	m.ReleaseFiles = nil
 	err = m.Rollback(t.Context())
 	var problem *installer.Problem
-	if !errors.As(err, &problem) || problem.Reason != "Rollback across a database schema change is unavailable." || !strings.Contains(problem.Remedy, "recovery is manual") {
+	if !errors.As(err, &problem) || problem.Reason != "Rollback across a database schema change is unavailable." || !strings.Contains(problem.Remedy, "oberth restore --yes") {
 		t.Fatal("schema refusal is not actionable", err)
 	}
 	assertRollbackUnchanged(t, f, before)

@@ -102,9 +102,9 @@ keeps recovery files. The record binds cluster UID, revisions, versions and back
 `--no-backup` opts out. Completion/rollback audit versions and revision. Missing receipts do not
 undo success; use the printed audit command. Readiness waits up to ten minutes. After a timeout,
 wait for `oberth system status` to be ready, then run `oberth upgrade`, which completes a ready
-target's record unchanged, or `oberth rollback --yes`. After a schema change, if it stays down,
-recovery is manual: keep the encrypted pre-upgrade archive, `backup.agekey` and `rollback.json` in
-`~/.config/oberth/<profile>/` and copy them off-machine.
+target's record unchanged, or `oberth rollback --yes`. After a schema change, use the [full-backup
+restore recipe](#back-up). The automatic database-only archive is not a full installation backup.
+Keep it, `backup.agekey` and `rollback.json` in `~/.config/oberth/<profile>/`; copy all off-machine.
 Before downgrading, cancel non-terminal resumed runs or wait for them to finish.
 An orphaned resumed Workflow needs its `oberth.ci/run-record` finalizer removed by hand.
 ## Roll back
@@ -155,10 +155,12 @@ cleanup access last (`POST auth/token/revoke-self`), remove the receipt, retry, 
 [Native API](https://openbao.org/docs/api/system/generate-root/). Or use `--token-file <session>`
 and revoke it afterward. Grant read/create/update only on `sys/policies/acl/oberth-backup` and
 `auth/<auth-mount>/role/oberth-backup`; drift refuses. Restore needs a signed
-matching-schema/protocol release (`--release-dir` works offline), fresh cluster, new profile and the
-same namespaces:
+matching-schema/protocol release, fresh cluster, new profile and the same namespaces. Use a separate
+full installation backup, its matching administrator key and unseal share; automatic database-only
+archives cannot use this recipe. Without a full backup, preserve those copies for database recovery.
 ```sh
 oberth restore --from <archive> --identity-file <age> --backup-profile <original> \
+  --version <source-version> --release-dir <signed-releases> \
   --context <fresh-context> --profile <new-profile> --url <url> \
   --admin-key-file <admin> --unseal-file <share> --yes
 ```

@@ -219,7 +219,7 @@ no service, wiring, native executor, source implementation or concrete Store.
     Require a backup or explicit no-backup choice; `--yes` and chart rollback do
     not prove database recoverability. Rollback to a release with the same
     database schema works; rollback across a schema change refuses in plain words
-    before anything is changed. Database default bound is 1 GiB, hard maximum
+    before anything is changed. The refusal names the full-backup restore recipe and says the automatic database-only archive is not a full installation backup. Database default bound is 1 GiB, hard maximum
     4 GiB, with framing/extraction bounds and staging-space checks.
 
 After a reboot, the operator opens the secret store by hand with `oberth unseal`.
