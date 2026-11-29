@@ -20,6 +20,9 @@ func TestUpgradeReviewNamesTheBackupDirectoryNotAFile(t *testing.T) {
 	}
 	defer plan.Plan.Close()
 	review := plan.Plan.Review()
+	if !slices.Contains(review, "Automatic upgrade backups are database-only; take a full backup separately.") {
+		t.Fatal("review implied that the automatic archive was a full backup", review)
+	}
 	if !slices.Contains(review, "Pre-upgrade backup will be written to "+f.dir+"/") {
 		t.Fatal("review does not say where the backup goes", review)
 	}

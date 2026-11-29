@@ -128,23 +128,62 @@ func (i installationBackupInfo) storeHint() string {
 // to enable full backups, which refuse until then.
 const (
 	backupSetupReason = "Full backups need store snapshot access."
-	backupSetupRemedy = "Run oberth secretstore setup --backup-only for full backups; until then use oberth backup --database-only."
+	backupSetupRemedy = "Run oberth secretstore setup --backup-only --config CONFIG --ca-file CA --token-file TOKEN; then retry backup."
+	backupUnverified  = "Full backup: unverified; store access check failed."
 )
 
 func (e *Engine) updateSnapshotHint(ctx context.Context, p *Plan) string {
+	ctx, cancel := context.WithTimeout(ctx, storeProbe)
+	defer cancel()
 	values, err := inputs(p.release.chart, p.request.Values, p.choices.Namespace)
 	if err != nil || settingText(values, "secretStore", "bundled") != "on" {
 		return StoreSnapshotHint
 	}
 	source := installationBackupSource{engine: e, info: installationBackupInfo{Namespace: p.choices.Namespace, Values: values}}
-	if available, err := source.snapshotAvailable(ctx); err == nil && !available {
+	available, err := source.snapshotAvailable(ctx)
+	if err != nil {
+		return backupUnverified
+	}
+	if !available {
 		return backupSetupReason + " " + backupSetupRemedy
 	}
 	return StoreSnapshotHint
 }
 
 func storeAccessProblem() error {
-	return publicerr.New(publicerr.Forbidden, "Store snapshot access is missing.", "Run oberth secretstore setup --backup-only, then back up again; nothing was written or pruned.", nil)
+	return publicerr.New(publicerr.Forbidden, "Store snapshot access is missing.", backupSetupRemedy, nil)
+}
+
+func (e *Engine) reviewBackup(ctx context.Context, p *Plan) []string {
+	values := p.request.Values
+	if p.history.Deployed.Number > 0 {
+		values = p.history.Deployed.Values
+	}
+	if settingText(values, "secretStore", "bundled") != "on" {
+		return []string{"Full backup: external store data is operator-owned."}
+	}
+	if p.history.Deployed.Number == 0 {
+		return nil // The bundled-store setting names its bootstrap provisioning.
+	}
+	pending, err := e.Credentials.read("store-init.json")
+	clear(pending)
+	if err == nil {
+		return []string{"Full backup: unavailable until saved store setup completes."}
+	}
+	if p.previous.BootstrapPending {
+		return []string{"Full backup: unverified during administrator handoff."}
+	}
+	ctx, cancel := context.WithTimeout(ctx, storeProbe)
+	defer cancel()
+	source := installationBackupSource{engine: e, info: installationBackupInfo{Namespace: p.choices.Namespace, Values: values}}
+	available, err := source.snapshotAvailable(ctx)
+	if err != nil {
+		return []string{backupUnverified, "Check store readiness and backup permissions; run oberth backup --out ARCHIVE before upgrading."}
+	}
+	if !available {
+		return []string{"Full backup: unavailable; store snapshot access is missing.", backupSetupRemedy}
+	}
+	return []string{"Full backup: bundled-store snapshot access verified."}
 }
 
 type installationBackupSource struct {

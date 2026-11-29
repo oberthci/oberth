@@ -105,6 +105,7 @@ func (e *Engine) finishRestore(ctx context.Context, p *Plan, profile Profile) (R
 	return Result{Profile: profile, SSHHostFingerprint: p.identities.hostFingerprint(),
 		DeployPublicKey:   string(p.identities.Forge.Data["public"]),
 		Next:              "Installation restored. Check repository access and workflow schedules before resuming work.",
+		LogHint:           BackupLogHint,
 		StoreSnapshotHint: "Restored the database, installation Secrets, values and included store data."}, nil
 }
 

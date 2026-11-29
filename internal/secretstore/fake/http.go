@@ -38,7 +38,7 @@ func (s *Store) RoundTrip(r *http.Request) (*http.Response, error) {
 	if s.Resources == nil {
 		s.Resources = map[string]map[string]any{}
 	}
-	if path == "/sys/storage/raft/snapshot" && r.Method == "GET" && s.Snapshot != nil {
+	if path == "/sys/storage/raft/snapshot" && r.Method == "GET" {
 		return &http.Response{StatusCode: s.health(), Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(s.Snapshot)), Request: r}, nil
 	}
 	raw, err := io.ReadAll(r.Body)
@@ -92,6 +92,12 @@ func (s *Store) reply(method, path string, data map[string]any) (int, any) {
 	return s.resource(method, path, data)
 }
 func (s *Store) resource(method, path string, data map[string]any) (int, any) {
+	if path == "/auth/token/lookup-self" {
+		if s.Revoked {
+			return 403, nil
+		}
+		return 200, map[string]any{}
+	}
 	if strings.HasSuffix(path, "/login") {
 		s.Resources[path] = data
 		return 200, map[string]any{"auth": map[string]any{"client_token": "short-lived-session"}}

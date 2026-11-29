@@ -39,6 +39,9 @@ func TestUpgradeCommandResumesPublishedAdministrator(t *testing.T) {
 			if code := app.run(t.Context(), append(args, "--dry-run")); code != 0 {
 				t.Fatal("pending administrator prevented upgrade review", code, out, diagnostic)
 			}
+			if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), "Full backup: unverified during administrator handoff.") {
+				t.Fatal("pending review omitted unverified backup access", out)
+			}
 			if !reflect.DeepEqual(before, pendingUpgradeFiles(t, app.base)) || !reflect.DeepEqual(history, f.charts.History) || len(f.charts.Applies) != applies {
 				t.Fatal("dry-run completed or changed the pending handoff")
 			}

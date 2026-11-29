@@ -192,6 +192,7 @@ func (e *Engine) configureStore(ctx context.Context, c *secretstore.Client, cfg 
 	expected, _ := json.Marshal(cfg)
 	digest := []byte(publicDigest(expected))
 	receipt, err := e.Credentials.read("store-configured")
+	revoked := false
 	if isAbsent(err) {
 		if err = c.Setup(ctx, token, cfg); err != nil {
 			return err
@@ -201,9 +202,22 @@ func (e *Engine) configureStore(ctx context.Context, c *secretstore.Client, cfg 
 		}
 	} else if err != nil || string(receipt) != string(digest) {
 		return problem("store-drift", err)
+	} else {
+		status, err := c.JSON(ctx, secretstore.Request{Method: "GET", Path: "/auth/token/lookup-self", Token: token, Accept: 403}, nil)
+		if err != nil {
+			return err
+		}
+		revoked = status == 403
+		if !revoked {
+			if err = c.SetupBackup(ctx, token, cfg); err != nil {
+				return err
+			}
+		}
 	}
-	if err = revokeRoot(ctx, c, token); err != nil {
-		return err
+	if !revoked {
+		if err = revokeRoot(ctx, c, token); err != nil {
+			return err
+		}
 	}
 	return errors.Join(e.Credentials.root.Remove("store-init.json"), e.Credentials.directory.Sync())
 }

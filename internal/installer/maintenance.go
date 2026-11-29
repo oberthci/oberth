@@ -58,6 +58,8 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		return fail(err)
 	}
 	if complete != nil {
+		complete.Plan.review = append(complete.Plan.review, m.Engine.reviewBackup(ctx, complete.Plan)...)
+		complete.Plan.rehash()
 		return complete, nil
 	}
 
@@ -76,6 +78,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		record.BackupPath = m.upgradeBackupPath(record)
 	}
 	p.review = review(p, record.Source.Version+" -> "+r.Version())
+	p.review = append(p.review, m.Engine.reviewBackup(ctx, p)...)
 	if settingText(p.request.Values, "secretStore", "bundled") == "on" {
 		p.review = append(p.review, "If the store restarts sealed, run oberth unseal, then repeat oberth upgrade.")
 	}
@@ -85,7 +88,8 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 	p.review = append(p.review, upgradeRunsReview(count),
 		"Log backfill: one-time storage up to 64 MiB per finished run.",
 		"Rollback and uninstall release archive finalizers first; preserve needed logs before either.",
-		fmt.Sprintf("Backup: %t; rollback record is saved before changes.", !o.NoBackup))
+		fmt.Sprintf("Backup: %t; rollback record is saved before changes.", !o.NoBackup),
+		"Automatic upgrade backups are database-only; take a full backup separately.")
 	if record.BackupPath != "" {
 		// The file is named when the apply starts it; the review can only name its directory.
 		p.review = append(p.review, "Pre-upgrade backup will be written to "+m.Engine.Credentials.path+"/")

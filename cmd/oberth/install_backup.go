@@ -61,7 +61,7 @@ func (s installationSession) backupResult(out io.Writer, archive installer.Archi
 	if _, err := fmt.Fprintln(out, "Backup: "+archive.Path); err != nil {
 		return err
 	}
-	for _, line := range []string{"SHA256: " + archive.SHA256, fmt.Sprintf("Database schema: %d", archive.Report.Schema), archive.StoreSnapshotHint} {
+	for _, line := range []string{"SHA256: " + archive.SHA256, fmt.Sprintf("Database schema: %d", archive.Report.Schema), archive.StoreSnapshotHint, archive.LogHint} {
 		if err = writeWrapped(out, line); err != nil {
 			return err
 		}

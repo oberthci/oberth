@@ -38,6 +38,9 @@ func reviewImage(repository, digest any) string {
 func review(p *Plan, release string) []string {
 	https, ssh := reviewEndpoints(p)
 	values, _ := inputs(p.release.chart, p.request.Values, p.choices.Namespace)
+	if !p.release.Verified() {
+		release += " (unverified local chart)"
+	}
 	lines := []string{
 		"Context: " + p.choices.Context,
 		"Cluster: " + p.address + " (UID: " + p.uid + ")",
@@ -57,19 +60,7 @@ func review(p *Plan, release string) []string {
 	if p.plugin != "" {
 		lines = append(lines, "Login plugin: "+p.plugin)
 	}
-	before := merge(p.release.chart.Values, p.history.Choices.Values)
-	for _, setting := range []struct{ label, section, key, flag string }{
-		{"Parallel runs", "runs", "parallel", "--parallel N"},
-		{"Baseline Pod defaults", "policies", "floor", "--no-pod-defaults"},
-		{"Bundled store", "secretStore", "bundled", "--external-store URL"},
-	} {
-		value := settingText(values, setting.section, setting.key)
-		old := settingText(before, setting.section, setting.key)
-		if p.history.Deployed.Number > 0 && old != value {
-			value = old + " -> " + value
-		}
-		lines = append(lines, setting.label+": "+value+" ("+setting.flag+")")
-	}
+	lines = append(lines, reviewSettings(p, values)...)
 	lines = append(lines, reviewEgress(p, values)...)
 	lines = append(lines, reviewNativeChoices(p, values)...)
 	lines = append(lines, reviewSourcePins(p.history.Choices.Values, values, p.history.Deployed.Number > 0)...)
@@ -81,8 +72,30 @@ func review(p *Plan, release string) []string {
 		lines = append(lines, "Current administrator key: "+p.previous.AdminKey,
 			"Keep each backup's matching administrator key offline; rotation prunes local old keys.")
 	}
-	lines = append(lines, StoreSnapshotHint)
+	lines = append(lines, StoreSnapshotHint, BackupLogHint)
 	return append(lines, "Egress requires NetworkPolicy enforcement. Full values: --detail")
+}
+
+func reviewSettings(p *Plan, values map[string]any) []string {
+	var lines []string
+	before := merge(p.release.chart.Values, p.history.Choices.Values)
+	for _, setting := range []struct{ label, section, key, flag string }{
+		{"Parallel runs", "runs", "parallel", "--parallel N"},
+		{"Baseline Pod defaults", "policies", "floor", "--no-pod-defaults"},
+		{"Bundled store", "secretStore", "bundled", "--external-store URL"},
+	} {
+		value := settingText(values, setting.section, setting.key)
+		old := settingText(before, setting.section, setting.key)
+		if p.history.Deployed.Number > 0 && old != value {
+			value = old + " -> " + value
+		}
+		line := setting.label + ": " + value + " (" + setting.flag + ")"
+		if setting.section == "secretStore" && p.history.Deployed.Number == 0 && value == "on" {
+			line += "; full backup after bootstrap."
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 func reviewHistory(p *Plan) []string {
@@ -96,9 +109,6 @@ func reviewHistory(p *Plan) []string {
 		lines = append(lines, fmt.Sprintf("Interrupted revision %d: retry with this chart", p.request.Recovery.Pending))
 	} else if p.history.Latest.Status == "failed" {
 		lines = append(lines, fmt.Sprintf("Last revision %d failed; use installer choices", p.history.Latest.Number))
-	}
-	if !p.release.Verified() {
-		lines = append(lines, "unverified local chart")
 	}
 	if len(p.history.Foreign) > 0 {
 		lines = append(lines, fmt.Sprintf(foreignReview, p.history.Foreign[len(p.history.Foreign)-1]))

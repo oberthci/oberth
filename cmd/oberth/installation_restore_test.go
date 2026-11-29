@@ -115,6 +115,7 @@ func TestFreshClusterRestorePreservesDatabaseSecretsValuesAndStore(t *testing.T)
 	if !result.Profile.Ready || result.Profile.ClusterUID != "fresh-cluster" || !f.storeApplied {
 		t.Fatal("restore did not finish against the fresh cluster")
 	}
+	checkRestoreLogCoverage(t, result)
 	checkRestoredSecrets(t, f)
 	checkRestoredDatabase(t, f)
 	if len(f.target.charts.Applies) != 2 || f.target.charts.Applies[1].Values["restorePending"] != false || restoreJSON(t, f.target.charts.Applies[1].Values["runs"]) != `{"parallel":5}` {

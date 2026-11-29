@@ -29,6 +29,7 @@ type RestoreReview struct {
 	Secrets           int                    `json:"installation_secrets"`
 	Database          stateport.BackupReport `json:"database"`
 	Remedy            string                 `json:"remedy"`
+	LogHint           string                 `json:"log_hint"`
 }
 
 const restoreReviewRemedy = "Use oberth restore --yes on a fresh cluster; keep the separate age, administrator and unseal files."
@@ -145,6 +146,7 @@ func inspectInstallationBundle(ctx context.Context, c bundleInspection) (Restore
 	result.DryRun, result.ClusterUID, result.Namespace = true, info.ClusterUID, info.Namespace
 	result.PipelineNamespace, result.ServerVersion = info.PipelineNamespace, info.ServerVersion
 	result.StoreIncluded, result.Secrets, result.Remedy = info.StoreIncluded, len(installationSecretNames()), restoreReviewRemedy
+	result.LogHint = BackupLogHint
 	if c.files != nil {
 		c.files.info = info
 	}

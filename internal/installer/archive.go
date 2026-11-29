@@ -26,10 +26,14 @@ type SnapshotPort interface {
 type Archive struct {
 	DryRun            bool                   `json:"dry_run,omitempty"`
 	StoreSnapshotHint string                 `json:"store_snapshot_hint,omitempty"`
+	LogHint           string                 `json:"log_hint,omitempty"`
 	Path              string                 `json:"path"`
 	SHA256            string                 `json:"sha256,omitempty"`
 	Report            stateport.BackupReport `json:"report,omitzero"`
 }
+
+const BackupLogHint = "Retained log bodies and index are excluded; restore does not recover logs."
+
 type BackupConfig struct {
 	Source               SnapshotPort
 	Options              stateport.Options
@@ -116,6 +120,7 @@ func (c BackupConfig) publish(identity os.FileInfo, stage *string, archive *Arch
 		return backupLinkFailure(err, c.Path)
 	}
 	archive.StoreSnapshotHint = StoreSnapshotHint
+	archive.LogHint = BackupLogHint
 	if c.Installation {
 		archive.StoreSnapshotHint = "Includes installation Secrets; bundled store data is included when configured."
 	}

@@ -49,18 +49,25 @@ func TestUpdateNamesBackupSetupUntilTheRoleExists(t *testing.T) {
 	if ready := apply(t, f, prepare(t, f)); ready.StoreSnapshotHint != installer.StoreSnapshotHint {
 		t.Fatal("update kept the setup step after the role existed", ready.StoreSnapshotHint)
 	}
+	role = http.StatusServiceUnavailable
+	if unknown := apply(t, f, prepare(t, f)); !strings.Contains(unknown.StoreSnapshotHint, "unverified") {
+		t.Fatal("failed access check was advertised as ready", unknown.StoreSnapshotHint)
+	}
 }
 
 // backupRoleStore answers the backup role's login with *role and serves every
 // other store call from a fake store.
 func backupRoleStore(role *int) func(context.Context, secretstore.Config) (*secretstore.Client, func(), error) {
-	backend := &storefake.Store{}
+	backend := &storefake.Store{Initialized: true}
 	return func(context.Context, secretstore.Config) (*secretstore.Client, func(), error) {
 		client, err := secretstore.New(secretstore.Connection{URL: "https://store.oberth.svc", Transport: snapshotHTTP(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path != "/v1/auth/kubernetes/login" {
+				return backend.RoundTrip(r)
+			}
 			raw, _ := io.ReadAll(r.Body)
 			r.Body = io.NopCloser(bytes.NewReader(raw))
 			var args map[string]string
-			if r.URL.Path != "/v1/auth/kubernetes/login" || json.Unmarshal(raw, &args) != nil || args["role"] != secretstore.BackupRole {
+			if json.Unmarshal(raw, &args) != nil || args["role"] != secretstore.BackupRole {
 				return backend.RoundTrip(r)
 			}
 			body := `{"errors":["role not found"]}`

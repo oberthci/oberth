@@ -52,6 +52,10 @@ func TestUnreadableStoreLeavesOrdinaryUpgradeToTheApply(t *testing.T) {
 	if err != nil {
 		t.Fatal("review refused a store it could not read", err)
 	}
+	text := strings.Join(plan.Plan.Review(), "\n")
+	if !strings.Contains(text, "Full backup: unverified;") && !strings.Contains(text, "Full backup: unavailable;") {
+		t.Fatal("unreadable store was advertised as ready for backup", plan.Plan.Review())
+	}
 	plan.Plan.Close()
 }
 
@@ -76,6 +80,9 @@ func TestExternalStoreUpgradeReviewOpensNoStore(t *testing.T) {
 	plan, err := m.PlanUpgrade(t.Context(), loadFixture(t, releaseFixture(t)), f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(plan.Plan.Review(), "\n"), "Full backup: external store data is operator-owned.") {
+		t.Fatal("external store recovery ownership was omitted", plan.Plan.Review())
 	}
 	plan.Plan.Close()
 }

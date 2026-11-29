@@ -10,7 +10,7 @@ import (
 	"helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
 	"os"
-	"slices"
+	"strings"
 	"testing"
 )
 
@@ -77,7 +77,7 @@ func TestLocalReleaseTransitions(t *testing.T) {
 	}
 	f.release = localVersion(t, "v0.2.0", 2)
 	p := prepare(t, f)
-	if !slices.Contains(p.Review(), "unverified local chart") {
+	if !strings.Contains(strings.Join(p.Review(), "\n"), "unverified local chart") {
 		t.Fatal("local warning is not a separate review line")
 	}
 	if r := apply(t, f, p); f.charts.History.Latest.Kind != "local" || r.Profile.ServerVersion != f.release.Version() {
