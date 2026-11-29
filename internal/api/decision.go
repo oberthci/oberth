@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -47,21 +48,15 @@ func (s *Server) runDecision(w http.ResponseWriter, r *http.Request, c apicontra
 		s.writeRPC(w, r, x.resp)
 		return
 	}
-	prepared, err := s.config.Registry.prepare(r.Context(), c, p.Name, p.Arguments)
-	if err != nil {
-		x.resp.Result = s.toolFailure(r.Context(), err)
-		s.writeRPC(w, r, x.resp)
+	budget := s.rpcBudget(w, r, x.resp)
+	ctx, cancel := s.observationContext(context.WithValue(r.Context(), budgetKey{}, budget))
+	defer cancel()
+	target, err := s.decisionTarget(ctx, c, p)
+	if budget.expired {
 		return
 	}
-	value, err := prepared.call(r.Context())
 	if err != nil {
 		x.resp.Result = s.toolFailure(r.Context(), err)
-		s.writeRPC(w, r, x.resp)
-		return
-	}
-	target, ok := value.(apicontract.RunDecision)
-	if !ok || !target.ValidTarget() {
-		x.resp.Result = s.toolFailure(r.Context(), refusal("decision"))
 		s.writeRPC(w, r, x.resp)
 		return
 	}
@@ -79,6 +74,22 @@ func (s *Server) runDecision(w http.ResponseWriter, r *http.Request, c apicontra
 		x.resp.Result = result
 	}
 	s.writeRPC(w, r, x.resp)
+}
+
+func (s *Server) decisionTarget(ctx context.Context, c apicontract.Caller, p callParams) (apicontract.RunDecision, error) {
+	prepared, err := s.config.Registry.prepare(ctx, c, p.Name, p.Arguments)
+	if err != nil {
+		return apicontract.RunDecision{}, err
+	}
+	value, err := prepared.call(ctx)
+	if err != nil {
+		return apicontract.RunDecision{}, err
+	}
+	target, ok := value.(apicontract.RunDecision)
+	if !ok || !target.ValidTarget() {
+		return target, refusal("decision")
+	}
+	return target, nil
 }
 
 func (s *Server) decide(c apicontract.Caller, p callParams, target apicontract.RunDecision, digest [32]byte) (any, error) {

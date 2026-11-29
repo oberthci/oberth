@@ -44,10 +44,13 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request, c apicontrac
 		return
 	}
 	raw, err := observationArguments(p, t.meta.InputBytes)
+	budget := s.rpcBudget(w, r, x.resp)
 	if err == nil {
 		ctx, cancel := s.taskRequestContext(r.Context())
 		defer cancel()
-		task, createErr := s.config.Observations.CreateTask(ctx, c, p.Name, raw)
+		task, createErr := deliverTask(ctx, budget, func() (apicontract.Task, error) {
+			return s.config.Observations.CreateTask(ctx, c, p.Name, raw)
+		})
 		err = createErr
 		if err == nil {
 			x.resp.Result = struct {
@@ -55,6 +58,9 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request, c apicontrac
 				ResultType string `json:"resultType"`
 			}{task, "task"}
 		}
+	}
+	if budget.expired {
+		return
 	}
 	if err != nil {
 		if s.draining.Load() {
@@ -97,13 +103,17 @@ func (s *Server) taskRPC(w http.ResponseWriter, r *http.Request, c apicontract.C
 		TaskID string `json:"taskId"`
 	}
 	err := decode(x.req.Params, &p, apicontract.RequestBytes)
+	budget := s.rpcBudget(w, r, x.resp)
+	budget.protocolError = true
 	if err == nil && (p.TaskID == "" || len(p.TaskID) > 128 || s.config.Observations == nil) {
 		err = refusal("task")
 	}
 	if err == nil {
 		ctx, cancel := s.taskRequestContext(r.Context())
 		defer cancel()
-		task, readErr := s.config.Observations.ReadTask(ctx, c, p.TaskID, x.req.Method == "tasks/cancel")
+		task, readErr := deliverTask(ctx, budget, func() (apicontract.Task, error) {
+			return s.config.Observations.ReadTask(ctx, c, p.TaskID, x.req.Method == "tasks/cancel")
+		})
 		err = readErr
 		if err == nil {
 			if x.req.Method == "tasks/get" {
@@ -113,6 +123,9 @@ func (s *Server) taskRPC(w http.ResponseWriter, r *http.Request, c apicontract.C
 			}
 		}
 	}
+	if budget.expired {
+		return
+	}
 	if err != nil {
 		if s.draining.Load() {
 			x.resp.Error = drainRPC()
@@ -121,6 +134,14 @@ func (s *Server) taskRPC(w http.ResponseWriter, r *http.Request, c apicontract.C
 		}
 	}
 	s.writeRPC(w, r, x.resp)
+}
+
+func deliverTask(ctx context.Context, budget *deliveryBudget, call func() (apicontract.Task, error)) (apicontract.Task, error) {
+	deadline, _ := ctx.Deadline()
+	budget.install(deadline)
+	return ownedCall(ctx, call, func() {
+		budget.expire(ctx, apicontract.Metadata{OutputBytes: apicontract.ResponseBytes}, nil)
+	})
 }
 
 // These timers bound HTTP reads, independently of the durable observation deadline.

@@ -21,15 +21,11 @@ func ownedCall[T any](ctx context.Context, run func() (T, error), expiry func())
 		if ctx.Err() == nil {
 			return v.value, v.err
 		}
-		if ctx.Err() == context.DeadlineExceeded {
-			expiry()
-		}
+		expiry()
 		var zero T
 		return zero, ctx.Err()
 	case <-ctx.Done():
-		if ctx.Err() == context.DeadlineExceeded {
-			expiry()
-		}
+		expiry()
 		<-done
 		var zero T
 		return zero, ctx.Err()
@@ -44,13 +40,14 @@ func (s *Server) observationContext(ctx context.Context) (context.Context, conte
 
 type budgetKey struct{}
 type deliveryBudget struct {
-	server     *Server
-	writer     http.ResponseWriter
-	request    *http.Request
-	response   *rpcResponse
-	streaming  bool
-	expired    bool
-	joinWriter func()
+	server        *Server
+	writer        http.ResponseWriter
+	request       *http.Request
+	response      *rpcResponse
+	streaming     bool
+	protocolError bool
+	expired       bool
+	joinWriter    func()
 }
 
 func requestBudget(ctx context.Context) *deliveryBudget {
@@ -64,6 +61,9 @@ func (b *deliveryBudget) install(deadline time.Time) {
 	_ = http.NewResponseController(b.writer).SetWriteDeadline(deadline.Add(apicontract.WaitMargin))
 }
 func (b *deliveryBudget) expire(ctx context.Context, m apicontract.Metadata, timeout any) {
+	if ctx.Err() != context.DeadlineExceeded && !b.server.draining.Load() {
+		return
+	}
 	if b.expired {
 		return
 	}
@@ -76,7 +76,9 @@ func (b *deliveryBudget) expire(ctx context.Context, m apicontract.Metadata, tim
 	}
 	s, w, r := b.server, b.writer, b.request
 	if b.response == nil {
-		if m.LongPoll {
+		if s.draining.Load() {
+			s.writeError(w, r, refusal("restarting"), 503)
+		} else if m.LongPoll {
 			s.writeJSON(w, r, jsonReply{200, timeout, m.OutputBytes})
 		} else {
 			s.writeError(w, r, deadlineError(m), 503)
@@ -84,14 +86,7 @@ func (b *deliveryBudget) expire(ctx context.Context, m apicontract.Metadata, tim
 		_ = http.NewResponseController(w).Flush()
 		return
 	}
-	resp := *b.response
-	if s.draining.Load() {
-		resp.Error = drainRPC()
-	} else if m.LongPoll {
-		resp.Result = s.toolResponse(ctx, toolReply{timeout, nil, m.OutputBytes})
-	} else {
-		resp.Result = s.toolFailure(ctx, deadlineError(m))
-	}
+	resp := b.expiredResponse(ctx, m, timeout)
 	if b.streaming {
 		data, err := encodeBounded(resp, rpcResponseBytes)
 		if err == nil {
@@ -101,6 +96,21 @@ func (b *deliveryBudget) expire(ctx context.Context, m apicontract.Metadata, tim
 		s.writeRPC(w, r, resp)
 		_ = http.NewResponseController(w).Flush()
 	}
+}
+
+func (b *deliveryBudget) expiredResponse(ctx context.Context, m apicontract.Metadata, timeout any) rpcResponse {
+	resp, s := *b.response, b.server
+	if s.draining.Load() {
+		resp.Error = drainRPC()
+	} else if b.protocolError {
+		err := s.publicError(ctx, deadlineError(m))
+		resp.Error = &rpcError{-32603, err.Reason(), err}
+	} else if m.LongPoll {
+		resp.Result = s.toolResponse(ctx, toolReply{timeout, nil, m.OutputBytes})
+	} else {
+		resp.Result = s.toolFailure(ctx, deadlineError(m))
+	}
+	return resp
 }
 func deadlineError(m apicontract.Metadata) error {
 	if !m.Mutation {
