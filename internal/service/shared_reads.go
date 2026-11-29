@@ -36,13 +36,12 @@ type sharedQuery[T any] struct {
 	complete func(T) bool
 }
 
-func readKey(a actor.Actor, query any) string {
-	// Both inputs contain only bounded, typed query values, never request bytes.
-	value, _ := json.Marshal(struct {
+func readKey(a actor.Actor, query any) (string, error) {
+	value, err := json.Marshal(struct {
 		Actor actor.Actor
 		Query any
 	}{a, query})
-	return string(value)
+	return string(value), err
 }
 
 func sharedRead[T any](ctx context.Context, s *Service, group *readGroup[T], q sharedQuery[T]) (T, error) {

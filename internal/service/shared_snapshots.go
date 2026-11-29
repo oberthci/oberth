@@ -11,8 +11,12 @@ import (
 )
 
 func (s *Service) sharedEvents(ctx context.Context, a actor.Actor, f stateport.EventFilter, scope stateport.ChangeScope) (model.EventPage, error) {
+	key, err := readKey(a, f)
+	if err != nil {
+		return model.EventPage{}, err
+	}
 	return sharedRead(ctx, s, &s.eventReads, sharedQuery[model.EventPage]{
-		key: readKey(a, f), scope: scope,
+		key: key, scope: scope,
 		read:     func(ctx context.Context) (model.EventPage, error) { return s.c.Events.Events(ctx, f) },
 		clone:    model.EventPage.Clone,
 		complete: func(p model.EventPage) bool { return len(p.Events) > 0 || p.Gap || p.HasMore },
@@ -20,8 +24,12 @@ func (s *Service) sharedEvents(ctx context.Context, a actor.Actor, f stateport.E
 }
 
 func (s *Service) sharedRunState(ctx context.Context, authority readAuthority, r stateport.Run) (stateport.RunState, error) {
+	key, err := readKey(authority.actor, r.ID)
+	if err != nil {
+		return stateport.RunState{}, err
+	}
 	return sharedRead(ctx, s, &s.runReads, sharedQuery[stateport.RunState]{
-		key:      readKey(authority.actor, r.ID),
+		key:      key,
 		scope:    stateport.ChangeScope{Runs: []string{r.ID}, Invalidations: []string{r.Repo}},
 		read:     func(ctx context.Context) (stateport.RunState, error) { return s.c.Runs.RunState(ctx, r.ID) },
 		recheck:  func(ctx context.Context) error { return s.recheckSnapshot(ctx, authority, r.Repo) },
@@ -61,8 +69,12 @@ func (v promotionSnapshot) clone() promotionSnapshot {
 
 func (s *Service) sharedPromotion(ctx context.Context, a actor.Actor, p model.Promotion) (apicontract.PromotionWaitResult, bool, error) {
 	value, err := authorizedRead(ctx, s, readAuthority{a, "promote_status"}, func(ctx context.Context, current actor.Actor) (promotionSnapshot, error) {
+		key, err := readKey(current, p.ID)
+		if err != nil {
+			return promotionSnapshot{}, err
+		}
 		return sharedRead(ctx, s, &s.promotionReads, sharedQuery[promotionSnapshot]{
-			key: readKey(current, p.ID), scope: stateport.ChangeScope{Repositories: []string{p.Repo}},
+			key: key, scope: stateport.ChangeScope{Repositories: []string{p.Repo}},
 			read: func(ctx context.Context) (promotionSnapshot, error) {
 				result, settled, err := s.promotionOutcome(ctx, p.ID)
 				return promotionSnapshot{result, settled}, err
