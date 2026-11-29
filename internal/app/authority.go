@@ -29,8 +29,10 @@ type AuthorityConfig struct {
 	Grants             func(context.Context, []string) (stateport.AuthoritySnapshot, error)
 	Templates          func(context.Context, string) (*wf.WorkflowTemplate, error)
 	EnsureAccount      func(context.Context, string) error
-	DefaultAncestor    func(context.Context, sourcecontract.Revision) (sourcecontract.Ref, bool, error)
+	DefaultAncestor    DefaultAncestor
 }
+
+type DefaultAncestor func(context.Context, sourcecontract.Revision) (sourcecontract.Ref, bool, error)
 
 type AuthorityReader struct{ config AuthorityConfig }
 

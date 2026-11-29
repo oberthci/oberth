@@ -104,7 +104,7 @@ func (s *Submitter) preparePush(ctx context.Context, r Receive, replay bool) (ac
 			a.skip(d)
 			continue
 		}
-		run, err := s.admit(ctx, request, r.Source, admitOptions{mode: admissioncontract.ModeSubmit})
+		run, err := s.admit(ctx, request, r.Source, r.admissionOptions(replay))
 		var e *Refusal
 		if errors.As(err, &e) && absentOptionalBuild(e, request) {
 			out.State, out.File = "absent", e.File
@@ -128,6 +128,14 @@ func (s *Submitter) preparePush(ctx context.Context, r Receive, replay bool) (ac
 		return a, problems
 	}
 	return a, nil
+}
+
+func (r Receive) admissionOptions(replay bool) admitOptions {
+	opts := admitOptions{mode: admissioncontract.ModeSubmit}
+	if replay {
+		opts.defaultAncestor = r.DefaultAncestor
+	}
+	return opts
 }
 
 func (s *Submitter) decidePush(ctx context.Context, id string, u RefUpdate) (service.Decision, *Refusal) {
@@ -240,7 +248,7 @@ func (s *Submitter) Deliver(ctx context.Context, r Receive) (PushResult, error) 
 		return s.feedback(old), nil
 	}
 	result, err := s.deliver(ctx, r, func(ctx context.Context) (acceptance, error) {
-		return s.preparePush(ctx, Receive{ID: r.ID, Updates: r.Updates, Source: s.d.Source}, true)
+		return s.preparePush(ctx, Receive{ID: r.ID, Updates: r.Updates, Source: s.d.Source, DefaultAncestor: r.DefaultAncestor}, true)
 	})
 	result.AssistIgnored = !assistEnabled && slices.ContainsFunc(r.Updates, func(u RefUpdate) bool { return u.Request.Assist })
 	return result, err
@@ -294,7 +302,7 @@ func (s *Submitter) deliver(ctx context.Context, r Receive, prepare func(context
 }
 
 // The gate runs before refs move. Conditioned authority is decided again only
-// after delivery, from the forge's post-push head rather than quarantine.
+// after delivery, from the accepted post-push head rather than quarantine.
 func conditionedPush(a acceptance) bool {
 	for _, run := range a.Runs {
 		if run.Prepared != nil && slices.ContainsFunc(run.Prepared.View().Grants, func(g admissioncontract.GrantEvidence) bool { return g.DefaultBranchOnly }) {

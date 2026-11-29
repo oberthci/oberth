@@ -23,9 +23,13 @@ func (a *AuthorityReader) scopedGrants(ctx context.Context, s Scope) (stateport.
 // defaultBranchGrant uses the release ancestry reader: cached heads and saved
 // answers cannot authorize a conditional grant, even during a forge outage.
 func (a *AuthorityReader) defaultBranchGrant(ctx context.Context, s Scope) bool {
-	if a.config.DefaultAncestor == nil || s.Ref.Validate() != nil {
+	read := a.config.DefaultAncestor
+	if s.defaultAncestor != nil {
+		read = s.defaultAncestor
+	}
+	if read == nil || s.Ref.Validate() != nil {
 		return false
 	}
-	head, reachable, err := a.config.DefaultAncestor(ctx, sourcecontract.Revision{Repository: s.Repository, Commit: s.Ref.CommitSHA})
+	head, reachable, err := read(ctx, sourcecontract.Revision{Repository: s.Repository, Commit: s.Ref.CommitSHA})
 	return err == nil && reachable && head.Validate() == nil && strings.HasPrefix(head.Name, "refs/heads/") && s.Ref.Name == head.Name
 }

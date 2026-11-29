@@ -84,8 +84,8 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 `oberth access list --repo <repo> --kind store_path --json` lists grants and `default_branch_only`.
 `--default-branch-only` on `access allow` or `secret put` needs fresh default-ref proof.
 Other runs withhold credentials; run get/MCP/audit say why. Store and projected identities use
-separate default-only principals. Pushes use the post-push head; each schedule child gets fresh
-proof before release from its suspended parent. Release workflows refuse the flag.
+separate default-only principals. Operator pushes prove the accepted head extends the fresh forge
+head. Each schedule child gets fresh proof before release. Release workflows refuse the flag.
 Plain `secret put` refuses a condition change. Repeat the flag to rotate; change it by revoke,
 `access allow`, then put again. `oberth access revoke` takes no condition flag and deletes copies.
 `Grant revoked; secret still stored.` means repair and repeat. Copied data cannot be retracted.

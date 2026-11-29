@@ -183,6 +183,9 @@ func (o *serverOwners) deliver(ctx context.Context, e gitcache.ReceiveEvent) ([]
 	if err != nil {
 		return nil, err
 	}
+	r.DefaultAncestor = func(ctx context.Context, at sourcecontract.Revision) (sourcecontract.Ref, bool, error) {
+		return o.cache.ReceivedDefaultAncestor(ctx, at, e.ID)
+	}
 	result, err := o.wiring.Deliver(ctx, r)
 	return result.Lines(), err
 }

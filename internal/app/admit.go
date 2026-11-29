@@ -22,10 +22,11 @@ func (s *Submitter) Check(ctx context.Context, r Request) (*admissioncontract.Pr
 }
 
 type admitOptions struct {
-	mode           admissioncontract.Mode
-	file           string
-	reason         string
-	scheduledChild bool
+	mode            admissioncontract.Mode
+	file            string
+	reason          string
+	scheduledChild  bool
+	defaultAncestor DefaultAncestor
 }
 
 func (s *Submitter) admit(ctx context.Context, r Request, source Source, opts admitOptions) (stateport.Acceptance, error) {
@@ -48,6 +49,7 @@ func (s *Submitter) admit(ctx context.Context, r Request, source Source, opts ad
 		}
 	}
 	scope := Scope{Actor: r.Actor.Clone(), Mode: opts.mode, RepositoryID: r.RepositoryID, Preparation: s.d.Preparation}
+	scope.defaultAncestor = opts.defaultAncestor
 	scope.Trigger = string(r.Trigger)
 	scope.Ref = r.Ref
 	scope.Repository, scope.File, scope.Release, scope.Assist = r.Repository, selected, release, r.Assist && assistEnabled

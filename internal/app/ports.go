@@ -50,9 +50,10 @@ type Keeper interface {
 	Keep(context.Context, string, []sourcecontract.Binding) error
 }
 type Scope struct {
-	Actor        actor.Actor
-	Mode         admissioncontract.Mode
-	RepositoryID int64
+	Actor           actor.Actor
+	Mode            admissioncontract.Mode
+	RepositoryID    int64
+	defaultAncestor DefaultAncestor
 	nativebinding.Preparation
 }
 
@@ -90,6 +91,9 @@ type Receive struct {
 	ID      string
 	Updates []RefUpdate
 	Source  Source
+	// DefaultAncestor proves the accepted post-push default head during delivery.
+	// It is ignored by the quarantine gate.
+	DefaultAncestor DefaultAncestor
 	// Forge delivers this push's admitted release tags; the gate refuses a
 	// release without it.
 	Forge TagForge
