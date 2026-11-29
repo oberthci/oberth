@@ -583,7 +583,8 @@
           "ReleaseFacts",
           "IsReleaseParameter",
           "AssistEnabled",
-          "CredentialWithheldReason"
+          "CredentialWithheldReason",
+          "ScheduleParent"
         ],
         "C5": [
           "ChildSpecDigest",
