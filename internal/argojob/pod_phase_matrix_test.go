@@ -32,7 +32,11 @@ func assertPodEvidence(t *testing.T, out argojob.Observation, phase wf.NodePhase
 		return
 	}
 	switch state {
-	case "evicted", "disrupted", "deadline", "shutdown":
+	case "evicted":
+		if out.Steps[0].Detail != "Pod was evicted." {
+			t.Fatal("eviction retained raw detail", out.Steps)
+		}
+	case "disrupted", "deadline", "shutdown":
 		if out.Steps[0].Detail != "pod evidence" {
 			t.Fatal("Pod diagnosis lost its detail", out.Steps)
 		}

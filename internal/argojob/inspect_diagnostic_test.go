@@ -30,7 +30,7 @@ func checkNativeDiagnosticPrecedence(t *testing.T) {
 	t.Helper()
 	p := &core.Pod{Status: core.PodStatus{Reason: "Evicted", Message: "native eviction", ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 7, Message: originalDiagnostic}}}}}}
 	d := diagnose(wf.NodeStatus{Phase: wf.NodeFailed}, p, false, &wf.Template{Container: &core.Container{}})
-	if d.reason != reasonEvicted || d.exit != nil || d.detail != "native eviction\n"+originalDiagnostic {
+	if d.reason != reasonEvicted || d.exit != nil || d.detail != "Pod was evicted." {
 		t.Fatal("native precedence changed", d)
 	}
 	absent := diagnose(wf.NodeStatus{Phase: wf.NodeError, Message: "pod deleted"}, nil, false, nil)

@@ -46,11 +46,11 @@ func startupDescription(cause string) string {
 	case "startup":
 		return "The Pod is waiting for its containers to start."
 	case "disk_pressure":
-		return "The assigned Pod has relevant native disk-pressure evidence."
+		return "The Pod was evicted under node disk pressure.\nAsk an operator to free node disk space or move the workload."
 	case "memory_pressure":
-		return "The assigned Pod has relevant native memory-pressure evidence."
+		return "The Pod was evicted under node memory pressure.\nAsk an operator to free node memory or move the workload."
 	case "pid_pressure":
-		return "The assigned Pod has relevant native process-pressure evidence."
+		return "The Pod was evicted under node process pressure.\nAsk an operator to reduce node process use or move the workload."
 	}
 	return infrastructureDescription(cause)
 }
@@ -117,6 +117,9 @@ func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) 
 			detail = nativeDetailRestricted
 		}
 		return detail, &stepmodel.NativeDiagnostic{Source: diagnostic.Source}
+	}
+	if slices.Contains([]string{"emptydir_limit", "container_storage_limit", "pod_storage_limit", "eviction_other"}, diagnostic.Cause) {
+		return evictionDetail(diagnostic)
 	}
 	description := schedulingDescription(diagnostic.Cause)
 	if description == "" {
@@ -188,6 +191,7 @@ func catalogueReason(reason string) bool {
 		"held for debugging", "waiting to start", "not reached", "step failed", "Pod refused by the cluster", "workflow was deleted",
 		"native observation failed", "failed before starting", "out of memory", "step timed out", "source delivery failed",
 		"secret delivery failed", "delivery evidence unavailable", "init container failed", "node shut down", "Pod disrupted",
+		"Scratch volume full", "Container ephemeral storage limit", "Pod ephemeral storage limit",
 		"Pod evicted", "stopped", "skipped by condition", "omitted", "unknown", "passed", "running", "queued", "failed", "cancelled":
 		return true
 	case reasonQueued, reasonRunning, reasonPassed, reasonFailed, reasonCancelled, reasonUnknown, reasonResumed,

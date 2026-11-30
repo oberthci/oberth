@@ -91,6 +91,7 @@ func mergeCurrentDiagnosis(row projected, old stepmodel.RunStep) projected {
 func mergeDiagnosis(row projected, old stepmodel.RunStep) projected {
 	if keepDiagnosis(old, row.step) {
 		row.step.DisplayReason, row.step.FailureClass = old.DisplayReason, old.FailureClass
+		row.step.Diagnostic = old.Diagnostic.Clone()
 	}
 	// A step that passed since an unfinished observation keeps none of that
 	// observation's waiting detail, such as PodInitializing. A step without an
@@ -112,6 +113,9 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 	if !terminalStep(old.Status) {
 		return false
 	}
+	if retainEviction(old, current) {
+		return true
+	}
 	// A terminal node can arrive while its Pod still shows startup. An observed
 	// command exit supersedes that provisional diagnosis for the same attempt.
 	if current.HasAuthoredExit() && startupDiagnosis(old) {
@@ -119,7 +123,7 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 	}
 	return mergeStatus(old.Status, current.Status) != current.Status ||
 		staleStartupAfterExit(old, current) ||
-		current.DisplayReason == reasonFailed || current.DisplayReason == reasonUnknown || current.DisplayReason == reasonStopped ||
+		slices.Contains([]string{reasonFailed, reasonUnknown, reasonStopped}, current.DisplayReason) ||
 		old.FailureClass != "" && old.FailureClass != stepmodel.FailureUnknown && strings.HasPrefix(current.DisplayReason, "exited with code ")
 }
 
@@ -133,4 +137,16 @@ func startupDiagnosis(step stepmodel.RunStep) bool {
 
 func deliveryDiagnosisReplaced(old, current stepmodel.RunStep) bool {
 	return old.FailureClass == stepmodel.FailureInfrastructure && (old.DisplayReason == reasonSource || old.DisplayReason == reasonSecret) && current.FailureClass != "" && current.FailureClass != stepmodel.FailureInfrastructure
+}
+
+// Eviction evidence survives a node-only exit or a cleared Pod message for the
+// same native attempt. mergeStep separates newer retries before this decision.
+func retainEviction(old, current stepmodel.RunStep) bool {
+	if old.Diagnostic == nil || current.Diagnostic == nil {
+		return false
+	}
+	if current.Diagnostic.Source == "node" {
+		return old.DisplayReason == reasonEvicted
+	}
+	return current.Diagnostic.Cause == "eviction_other" && (old.Diagnostic.ResourceLimit != "" || pressureCause(old.DisplayReason) != "")
 }

@@ -5,15 +5,23 @@ import (
 	"time"
 )
 
+// Eviction resource values are bounded YAML names and quantities.
+const (
+	EvictionNamePattern  = `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`
+	EvictionLimitPattern = `[0-9]{1,19}(?:\.[0-9]{1,9})?(?:[eE][+-]?[0-9]{1,3}|[numkMGTPE]|[KMGTPE]i)?`
+)
+
 // NativeDiagnostic carries typed observations, never authority to disclose the
 // native message. The service rebuilds public detail from this finite catalogue.
 type NativeDiagnostic struct {
-	Cause        string     `json:"cause,omitempty"`
-	Source       string     `json:"source"`
-	Constraints  []string   `json:"constraints,omitempty"`
-	WorkflowUID  string     `json:"workflow_uid,omitempty"`
-	NativeUID    string     `json:"native_uid,omitempty"`
-	TransitionAt *time.Time `json:"transition_at,omitempty"`
+	Cause         string     `json:"cause,omitempty"`
+	Source        string     `json:"source"`
+	ResourceName  string     `json:"resource_name,omitempty"`
+	ResourceLimit string     `json:"resource_limit,omitempty"`
+	Constraints   []string   `json:"constraints,omitempty"`
+	WorkflowUID   string     `json:"workflow_uid,omitempty"`
+	NativeUID     string     `json:"native_uid,omitempty"`
+	TransitionAt  *time.Time `json:"transition_at,omitempty"`
 }
 
 func (d *NativeDiagnostic) Clone() *NativeDiagnostic {

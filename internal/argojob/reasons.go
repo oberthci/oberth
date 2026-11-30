@@ -220,7 +220,8 @@ func typedPodReason(d *diagnosis, p *core.Pod) bool {
 		d.reason, d.class = reasonShutdown, stepmodel.FailureInfrastructure
 		return true
 	case "Evicted":
-		d.reason = reasonEvicted
+		*d = evictionDiagnosis(p.Status.Message)
+		d.container = "main"
 		return true
 	}
 	for _, c := range p.Status.Conditions {
@@ -338,7 +339,7 @@ func nativeDiagnosis(d diagnosis, n wf.NodeStatus) diagnosis {
 }
 
 func holdDiagnosticDetail(detail string, p *core.Pod) string {
-	if p == nil {
+	if p == nil || p.Status.Reason == "Evicted" {
 		return detail
 	}
 	for _, c := range p.Status.ContainerStatuses {

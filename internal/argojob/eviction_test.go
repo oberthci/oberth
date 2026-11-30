@@ -1,0 +1,130 @@
+package argojob_test
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/stepmodel"
+	core "k8s.io/api/core/v1"
+)
+
+type evictionCase struct{ name, message, cause, reason, resource, limit string }
+
+func evictionCases() []evictionCase {
+	return []evictionCase{
+		{"root", `Usage of EmptyDir volume "root-scratch" exceeds the limit "6553Mi".`, "emptydir_limit", "Scratch volume full", "root-scratch", "6553Mi"},
+		{"run", `Usage of EmptyDir volume "run-scratch" exceeds the limit "512Mi". `, "emptydir_limit", "Scratch volume full", "run-scratch", "512Mi"},
+		{"container", `Container compile exceeded its local ephemeral storage limit "2Gi". `, "container_storage_limit", "Container ephemeral storage limit", "compile", "2Gi"},
+		{"pod", "Pod ephemeral local storage usage exceeds the total limit of containers 3Gi. ", "pod_storage_limit", "Pod ephemeral storage limit", "", "3Gi"},
+		{"memory", "The node was low on resource: memory.", "memory_pressure", "node memory pressure", "", ""},
+		{"disk", "The node was low on resource: ephemeral-storage. Threshold quantity: 1Gi, available: 200Mi. Container main was using 2Gi, request is 0, has larger consumption of ephemeral-storage. ", "disk_pressure", "node disk pressure", "", ""},
+		{"inodes", "The node was low on resource: inodes. Threshold quantity: 1000, available: 12. ", "disk_pressure", "node disk pressure", "", ""},
+		{"pids", "The node was low on resource: pids. ", "pid_pressure", "node process pressure", "", ""},
+		{"pod-usage", "The node was low on resource: memory. Threshold quantity: 100Mi, available: 12Mi. Pod private-pod was using 2Gi, request is 1Gi, has larger consumption of memory. Container private-container was using 2Gi, request is 1Gi, has larger consumption of memory. ", "memory_pressure", "node memory pressure", "", ""},
+	}
+}
+
+func TestEvictionMessageClasses(t *testing.T) {
+	t.Parallel()
+	for _, tc := range evictionCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			out := evictionProjection(t, tc.message)
+			step := out.Steps[0]
+			want := &stepmodel.NativeDiagnostic{Cause: tc.cause, Source: "pod", ResourceName: tc.resource, ResourceLimit: tc.limit, WorkflowUID: "workflow-uid", NativeUID: "pod-uid-one"}
+			if !reflect.DeepEqual(step.Diagnostic, want) {
+				t.Fatalf("wrong eviction facts: %+v; want %+v", step.Diagnostic, want)
+			}
+			if step.DisplayReason != tc.reason || len(step.DisplayReason) > 40 || step.Detail != "Pod was evicted." {
+				t.Fatal("wrong or raw eviction reason", step)
+			}
+			wantClass := stepmodel.FailureAuthor
+			if strings.HasSuffix(tc.cause, "_pressure") {
+				wantClass = stepmodel.FailureInfrastructure
+			}
+			if step.FailureClass != wantClass {
+				t.Fatal("wrong failure attribution", step.FailureClass)
+			}
+		})
+	}
+}
+
+func evictionProjection(t *testing.T, message string) argojob.Observation {
+	t.Helper()
+	w := nativeWorkflow()
+	w.Status.Phase = wf.WorkflowFailed
+	n := nativeNode("one", ".build", wf.NodeFailed, 1)
+	w.Status.Nodes[n.ID] = n
+	p := nativePod(w, n, 137)
+	p.Status.Reason, p.Status.Message = "Evicted", message
+	return project(t, argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
+}
+
+func TestEvictionUnknownDropsRawText(t *testing.T) {
+	t.Parallel()
+	for _, message := range []string{
+		"", "SENTINEL memory disk pid", `Usage of EmptyDir volume "scratch" exceeds the limit "secret-SENTINEL".`,
+		`Usage of EmptyDir volume "bad/name" exceeds the limit "512Mi".`,
+		`Usage of EmptyDir volume "scratch" exceeds the limit "512Mi". SENTINEL`,
+		"The node was low on resource: memory. SENTINEL", "The node was low on resource: cpu. ",
+		"The node was low on resource: memory.\n", strings.Repeat("SENTINEL", 10000),
+	} {
+		out := evictionProjection(t, message)
+		d := out.Steps[0].Diagnostic
+		if out.Steps[0].DisplayReason != "Pod evicted" || d == nil || d.Cause != "eviction_other" || d.ResourceName != "" || d.ResourceLimit != "" {
+			t.Fatalf("unknown eviction became a fact: %+v", d)
+		}
+		body, err := json.Marshal(out)
+		compositionOK(t, err)
+		if strings.Contains(string(body), "SENTINEL") || out.Steps[0].Detail != "Pod was evicted." {
+			t.Fatal("raw eviction escaped observation")
+		}
+	}
+}
+
+func TestEvictionRetainedAcrossPodDeletion(t *testing.T) {
+	t.Parallel()
+	for _, tc := range append(evictionCases(), evictionCase{name: "other", message: "unrecognized", cause: "eviction_other", reason: "Pod evicted"}) {
+		t.Run(tc.name, func(t *testing.T) {
+			first := evictionProjection(t, tc.message)
+			w := nativeWorkflow()
+			w.Status.Phase = wf.WorkflowFailed
+			n := nativeNode("one", ".build", wf.NodeFailed, 1)
+			n.Outputs = &wf.Outputs{ExitCode: new("137")}
+			w.Status.Nodes[n.ID] = n
+			p := nativePod(w, n, 137)
+			p.Status.Reason = "Evicted"
+			cleared := project(t, argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Previous: first.Steps, PreviousNodes: first.Nodes, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
+			if !reflect.DeepEqual(cleared.Steps[0].Diagnostic, first.Steps[0].Diagnostic) {
+				t.Fatal("cleared message erased eviction", cleared.Steps[0])
+			}
+			for _, nodesGone := range []bool{false, true} {
+				if nodesGone {
+					w.Status.Nodes = nil
+				}
+				next := project(t, argojob.Projection{Workflow: w, Previous: first.Steps, PreviousNodes: first.Nodes, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
+				if !reflect.DeepEqual(next.Steps[0].Diagnostic, first.Steps[0].Diagnostic) || next.Steps[0].DisplayReason != tc.reason {
+					t.Fatalf("Pod GC erased eviction: %+v", next.Steps[0])
+				}
+			}
+		})
+	}
+}
+
+func TestEvictionRequiresPodStatusReason(t *testing.T) {
+	t.Parallel()
+	w := nativeWorkflow()
+	w.Status.Phase = wf.WorkflowFailed
+	n := nativeNode("one", ".build", wf.NodeFailed, 1)
+	w.Status.Nodes[n.ID] = n
+	p := nativePod(w, n, 7)
+	p.Status.Message = evictionCases()[0].message
+	out := project(t, argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
+	if out.Steps[0].DisplayReason != "exited with code 7" {
+		t.Fatal("message alone supplied eviction", out.Steps)
+	}
+}

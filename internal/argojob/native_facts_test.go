@@ -56,8 +56,8 @@ func TestPressureNeedsAnAffectedAssignedPod(t *testing.T) {
 	t.Parallel()
 	for _, c := range []pressureCase{
 		{"affected", true, true, true, "node memory pressure"},
-		{"cleared", true, false, true, "Pod evicted"},
-		{"unrelated", true, true, false, "Pod evicted"},
+		{"cleared", true, false, true, "node memory pressure"},
+		{"unrelated", true, true, false, "node memory pressure"},
 		{"executing", false, true, true, "running"},
 	} {
 		t.Run(c.name, func(t *testing.T) { checkPressureFact(t, c) })
