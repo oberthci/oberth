@@ -12,7 +12,13 @@ import (
 	"testing"
 )
 
-func TestIdenticalHeadUsesVerifiedCommitWithoutAncestryProcess(t *testing.T) {
+type ancestryIdentityFixture struct {
+	cache                          *Cache
+	root, first, next, blob, calls string
+}
+
+func newAncestryIdentityFixture(t *testing.T) ancestryIdentityFixture {
+	t.Helper()
 	binary := os.Getenv("OBERTH_TEST_GIT")
 	if binary == "" {
 		var err error
@@ -46,37 +52,46 @@ func TestIdenticalHeadUsesVerifiedCommitWithoutAncestryProcess(t *testing.T) {
 	if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
-	c := &Cache{config: Config{Root: root, Binary: wrapper}, budgets: defaultGitBudgets()}
-	if ok, err := c.reaches(t.Context(), root, first, first); err != nil || !ok {
+	return ancestryIdentityFixture{cache: &Cache{config: Config{Root: root, Binary: wrapper}, budgets: defaultGitBudgets()},
+		root: root, first: first, next: next, blob: blob, calls: log}
+}
+
+func TestIdenticalHeadUsesVerifiedCommitWithoutAncestryProcess(t *testing.T) {
+	x := newAncestryIdentityFixture(t)
+	if ok, err := x.cache.reaches(t.Context(), x.root, x.first, x.first); err != nil || !ok {
 		t.Fatal("verified identical commit refused", ok, err)
 	}
-	if _, err := os.Stat(log); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(x.calls); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("identical head launched a redundant ancestry process", err)
 	}
-	if ok, err := c.reaches(t.Context(), root, first, next); err != nil || !ok {
+	if ok, err := x.cache.reaches(t.Context(), x.root, x.first, x.next); err != nil || !ok {
 		t.Fatal("distinct descendant refused", ok, err)
 	}
-	if data, err := os.ReadFile(log); err != nil || string(data) != "called\n" {
+	if data, err := os.ReadFile(x.calls); err != nil || string(data) != "called\n" {
 		t.Fatal("distinct head skipped native ancestry", string(data), err)
 	}
-	if ok, err := c.reaches(t.Context(), root, next, first); err != nil || ok {
+	if ok, err := x.cache.reaches(t.Context(), x.root, x.next, x.first); err != nil || ok {
 		t.Fatal("non-ancestor admitted", ok, err)
 	}
+}
+
+func TestIdenticalHeadStillVerifiesObjectsAndContext(t *testing.T) {
+	x := newAncestryIdentityFixture(t)
 	missing := strings.Repeat("f", 40)
-	if ok, err := c.reaches(t.Context(), root, missing, missing); err != nil || ok {
+	if ok, err := x.cache.reaches(t.Context(), x.root, missing, missing); err != nil || ok {
 		t.Fatal("identical missing object admitted", ok, err)
 	}
-	if ok, err := c.reaches(t.Context(), root, blob, blob); err == nil || ok {
+	if ok, err := x.cache.reaches(t.Context(), x.root, x.blob, x.blob); err == nil || ok {
 		t.Fatal("identical blob admitted", ok, err)
 	}
 	cause := errors.New("caller stopped")
 	ctx, cancel := context.WithCancelCause(t.Context())
 	cancel(cause)
-	if ok, err := c.reaches(ctx, root, first, first); !errors.Is(err, cause) || ok {
+	if ok, err := x.cache.reaches(ctx, x.root, x.first, x.first); !errors.Is(err, cause) || ok {
 		t.Fatal("canceled identical head admitted", ok, err)
 	}
-	c.config.Binary = filepath.Join(root, "missing-git")
-	if ok, err := c.reaches(t.Context(), root, first, first); err == nil || ok {
+	x.cache.config.Binary = filepath.Join(x.root, "missing-git")
+	if ok, err := x.cache.reaches(t.Context(), x.root, x.first, x.first); err == nil || ok {
 		t.Fatal("failed commit verification admitted", ok, err)
 	}
 }
