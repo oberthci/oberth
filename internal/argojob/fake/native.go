@@ -74,11 +74,14 @@ func (f *Workflows) Patch(_ context.Context, request argojob.PatchRequest) (*wf.
 	}
 	next, err := p.Apply(original)
 	if err != nil {
-		return nil, err
+		return nil, apierrors.NewGenericServerResponse(422, "PATCH", schema.GroupResource{Resource: "workflows"}, request.Name, err.Error(), 0, false)
 	}
 	var updated wf.Workflow
 	if err = json.Unmarshal(next, &updated); err != nil {
 		return nil, err
+	}
+	if updated.ResourceVersion != f.Object.ResourceVersion {
+		return nil, apierrors.NewConflict(schema.GroupResource{Resource: "workflows"}, request.Name, fmt.Errorf("resource version changed"))
 	}
 	f.Object = &updated
 	return f.Object.DeepCopy(), nil

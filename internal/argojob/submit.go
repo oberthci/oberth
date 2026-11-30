@@ -18,6 +18,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/util/retry"
 )
 
 // Create posts once, binds in the durable store and starts observation.
@@ -162,6 +163,19 @@ func (e *Executor) Terminate(ctx context.Context, b nativebinding.RunBinding) er
 	return e.cancel(ctx, b, wf.ShutdownStrategyTerminate)
 }
 func (e *Executor) cancel(ctx context.Context, b nativebinding.RunBinding, mode wf.ShutdownStrategy) error {
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return e.cancelWorkflow(ctx, b, mode)
+	})
+	if apierrors.IsConflict(err) {
+		return unavailable(err)
+	}
+	return err
+}
+
+func (e *Executor) cancelWorkflow(ctx context.Context, b nativebinding.RunBinding, mode wf.ShutdownStrategy) error {
 	w, err := e.config.Workflows.Get(ctx, b.Workflow.Name, meta.GetOptions{})
 	if err != nil {
 		return unavailable(err)
@@ -179,7 +193,8 @@ func (e *Executor) cancel(ctx context.Context, b nativebinding.RunBinding, mode 
 	if w.Spec.Shutdown == wf.ShutdownStrategyTerminate || w.Spec.Shutdown == mode {
 		return nil
 	}
-	body, _ := json.Marshal([]map[string]any{{"op": "test", "path": "/metadata/uid", "value": b.Workflow.UID}, {"op": "test", "path": "/metadata/resourceVersion", "value": w.ResourceVersion}, {"op": "add", "path": "/spec/shutdown", "value": mode}})
+	// Storage checks the expected version as a conflict; a JSON test yields 422.
+	body, _ := json.Marshal([]map[string]any{{"op": "test", "path": "/metadata/uid", "value": b.Workflow.UID}, {"op": "replace", "path": "/metadata/resourceVersion", "value": w.ResourceVersion}, {"op": "add", "path": "/spec/shutdown", "value": mode}})
 	_, err = e.config.Workflows.Patch(ctx, PatchRequest{Name: w.Name, Body: body})
 	return err
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/util/retry"
 )
 
 const workflowRetentionSeconds int32 = 86400
@@ -68,18 +69,34 @@ func collectionAllowed(w *wf.Workflow, historical bool) bool {
 }
 
 func (e *Executor) releaseCollected(ctx context.Context, b nativebinding.RunBinding, w *wf.Workflow) error {
-	finalizers := slices.DeleteFunc(slices.Clone(w.Finalizers), func(f string) bool { return f == nativebinding.RecordFinalizer })
-	patch := []map[string]any{
-		{"op": "test", "path": "/metadata/uid", "value": b.Workflow.UID},
-		{"op": "test", "path": "/metadata/resourceVersion", "value": w.ResourceVersion},
-		{"op": "add", "path": "/metadata/finalizers", "value": finalizers},
-	}
-	if w.Spec.TTLStrategy == nil {
-		patch = append(patch, map[string]any{"op": "add", "path": "/spec/ttlStrategy", "value": &wf.TTLStrategy{SecondsAfterCompletion: new(workflowRetentionSeconds)}})
-	}
-	body, _ := json.Marshal(patch)
-	_, err := e.config.Workflows.Patch(ctx, PatchRequest{Name: w.Name, Body: body})
-	return err
+	historical := w.Spec.TTLStrategy == nil && !slices.Contains(w.Finalizers, nativebinding.RecordFinalizer)
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		live, err := e.config.Workflows.Get(ctx, w.Name, meta.GetOptions{})
+		if err != nil {
+			return err
+		}
+		if err := e.verifyObserved(ctx, b, live); err != nil {
+			return err
+		}
+		if !collectionAllowed(live, historical) {
+			return nil
+		}
+		finalizers := slices.DeleteFunc(slices.Clone(live.Finalizers), func(f string) bool { return f == nativebinding.RecordFinalizer })
+		patch := []map[string]any{
+			{"op": "test", "path": "/metadata/uid", "value": b.Workflow.UID},
+			{"op": "replace", "path": "/metadata/resourceVersion", "value": live.ResourceVersion},
+			{"op": "add", "path": "/metadata/finalizers", "value": finalizers},
+		}
+		if live.Spec.TTLStrategy == nil {
+			patch = append(patch, map[string]any{"op": "add", "path": "/spec/ttlStrategy", "value": &wf.TTLStrategy{SecondsAfterCompletion: new(workflowRetentionSeconds)}})
+		}
+		body, _ := json.Marshal(patch)
+		_, err = e.config.Workflows.Patch(ctx, PatchRequest{Name: live.Name, Body: body})
+		return err
+	})
 }
 
 func prepareCollection(w *wf.Workflow) {

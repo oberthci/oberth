@@ -90,8 +90,9 @@ func TestCancelPatchFencesConcurrentReplacementAndShutdown(t *testing.T) {
 					f.Object.Spec.Shutdown = "Terminate"
 				}
 			}
-			if err := e.Stop(t.Context(), b); err == nil {
-				t.Fatal("concurrent native change overwritten")
+			err := e.Stop(t.Context(), b)
+			if change == "uid" && err == nil || change == "shutdown" && (err != nil || f.Object.Spec.Shutdown != wf.ShutdownStrategyTerminate) {
+				t.Fatal("concurrent replacement accepted or termination downgraded", err)
 			}
 		})
 	}
