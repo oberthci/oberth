@@ -36,6 +36,9 @@ func mergeRows(rows []projected, previous []stepmodel.RunStep, plan admissioncon
 			rows = append(rows, projected{step: old.Clone()})
 		}
 	}
+	for i := range raw {
+		raw[i].Message = nodes[raw[i].NodeID].Message
+	}
 	return rows
 }
 func expandedPlaceholder(old stepmodel.RunStep, plan admissioncontract.Plan, rows []projected) bool {
@@ -56,6 +59,7 @@ func mergeStep(row projected, old stepmodel.RunStep, raw map[string]stateport.No
 	if latest != latestNode(current.Attempts) || len(attempts) == 0 && terminalStep(old.Status) {
 		row.step = old
 	} else if latest == latestNode(old.Attempts) {
+		retainNativeDetail(current, old, raw)
 		row = mergeCurrentDiagnosis(row, old)
 	}
 	if current.StartedAt == nil || old.StartedAt != nil && old.StartedAt.Before(*current.StartedAt) {
@@ -69,6 +73,15 @@ func mergeStep(row projected, old stepmodel.RunStep, raw map[string]stateport.No
 		}
 	}
 	return row
+}
+
+// The durable native evidence and the retained step describe the same diagnosis.
+func retainNativeDetail(current, old stepmodel.RunStep, raw map[string]stateport.Node) {
+	latest := latestNode(current.Attempts)
+	if n, ok := raw[latest]; ok && keepDiagnosis(old, current) {
+		n.Message = old.Detail
+		raw[latest] = n
+	}
 }
 
 // A retained diagnosis keeps its source across late native snapshots.
@@ -91,6 +104,7 @@ func mergeCurrentDiagnosis(row projected, old stepmodel.RunStep) projected {
 func mergeDiagnosis(row projected, old stepmodel.RunStep) projected {
 	if keepDiagnosis(old, row.step) {
 		row.step.DisplayReason, row.step.FailureClass = old.DisplayReason, old.FailureClass
+		row.step.Detail = old.Detail
 		row.step.Diagnostic = old.Diagnostic.Clone()
 	}
 	// A step that passed since an unfinished observation keeps none of that

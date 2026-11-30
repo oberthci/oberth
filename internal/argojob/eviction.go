@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -10,49 +11,67 @@ const (
 	reasonScratchLimit          = "Scratch volume full"
 	reasonContainerStorageLimit = "Container ephemeral storage limit"
 	reasonPodStorageLimit       = "Pod ephemeral storage limit"
+	reasonPlatformVolumeLimit   = "Platform volume full"
+	evictionName                = `(` + stepmodel.EvictionNamePattern + `)`
+	evictionQuantity            = `(` + stepmodel.EvictionLimitPattern + `)`
+	evictionResource            = `(memory|ephemeral-storage|inodes|pids)`
+	// Kubelet v1.35.7 eviction/helpers.go appends the evicted Pod's usage
+	// and container usage after the pressure header. Check but discard it.
+	evictionUsage = `(?:Threshold quantity: ` + evictionQuantity + `, available: ` + evictionQuantity + `\. )?` +
+		`(?:Pod [a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])? was using ` + evictionQuantity + `, request is ` + evictionQuantity + `, has larger consumption of memory\. )?` +
+		`(?:Container ` + evictionName + ` was using ` + evictionQuantity + `, request is ` + evictionQuantity + `, has larger consumption of ` + evictionResource + `\. )*`
 )
 
-// Parse only kubelet's complete limit messages. Unrecognized text supplies no
+var (
+	evictionVolumeForm    = regexp.MustCompile(`^Usage of EmptyDir volume "` + evictionName + `" exceeds the limit "` + evictionQuantity + `"\. ?$`)
+	evictionContainerForm = regexp.MustCompile(`^Container ` + evictionName + ` exceeded its local ephemeral storage limit "` + evictionQuantity + `"\. ?$`)
+	evictionPodForm       = regexp.MustCompile(`^Pod ephemeral local storage usage exceeds the total limit of containers ` + evictionQuantity + `\. ?$`)
+	evictionPressureForm  = regexp.MustCompile(`^The node was low on resource: ` + evictionResource + `\. ?` + evictionUsage + `$`)
+	evictionAdmissionForm = regexp.MustCompile(`^Pod was rejected: The node had condition: \[(MemoryPressure|DiskPressure|PIDPressure)(?: (?:MemoryPressure|DiskPressure|PIDPressure))*\]\. ?$`)
+)
+
+// Parse only kubelet's complete eviction messages. Unrecognized text supplies no
 // public values; node-pressure suffixes are checked but never retained.
 func evictionDiagnosis(message string) diagnosis {
 	d := diagnosis{reason: reasonEvicted, detail: "Pod was evicted.", class: stepmodel.FailureUnknown,
 		fact: &stepmodel.NativeDiagnostic{Cause: "eviction_other", Source: "pod"}}
-	name := `(` + stepmodel.EvictionNamePattern + `)`
-	quantity := `(` + stepmodel.EvictionLimitPattern + `)`
-	for _, form := range []struct{ pattern, cause, reason string }{
-		{`Usage of EmptyDir volume "` + name + `" exceeds the limit "` + quantity + `"\. ?`, "emptydir_limit", reasonScratchLimit},
-		{`Container ` + name + ` exceeded its local ephemeral storage limit "` + quantity + `"\. ?`, "container_storage_limit", reasonContainerStorageLimit},
-		{`Pod ephemeral local storage usage exceeds the total limit of containers ` + quantity + `\. ?`, "pod_storage_limit", reasonPodStorageLimit},
+	for _, form := range []struct {
+		pattern       *regexp.Regexp
+		cause, reason string
+	}{
+		{evictionVolumeForm, "emptydir_limit", reasonScratchLimit},
+		{evictionContainerForm, "container_storage_limit", reasonContainerStorageLimit},
+		{evictionPodForm, "pod_storage_limit", reasonPodStorageLimit},
 	} {
-		if match := regexp.MustCompile(`^` + form.pattern + `$`).FindStringSubmatch(message); match != nil {
+		if match := form.pattern.FindStringSubmatch(message); match != nil {
 			d.reason, d.class, d.fact.Cause = form.reason, stepmodel.FailureAuthor, form.cause
 			d.fact.ResourceLimit = match[len(match)-1]
 			if len(match) == 3 {
 				d.fact.ResourceName = match[1]
 			}
+			if form.cause == "emptydir_limit" && strings.HasPrefix(d.fact.ResourceName, "oberth-") {
+				d.reason, d.class, d.fact.Cause = reasonPlatformVolumeLimit, stepmodel.FailureInfrastructure, "platform_volume_limit"
+			}
 			return d
 		}
 	}
-	return evictionPressure(d, message, name, quantity)
+	return evictionPressure(d, message)
 }
 
-func evictionPressure(d diagnosis, message, name, quantity string) diagnosis {
-	resource := `(memory|ephemeral-storage|inodes|pids)`
-	// Some kubelets include usage facts after the pressure header. Those facts
-	// may name unrelated workloads, so capture only the fixed resource class.
-	suffix := `(?:Threshold quantity: ` + quantity + `, available: ` + quantity + `\. )?` +
-		`(?:Pod [a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])? was using ` + quantity + `, request is ` + quantity + `, has larger consumption of memory\. )?` +
-		`(?:Container ` + name + ` was using ` + quantity + `, request is ` + quantity + `, has larger consumption of ` + resource + `\. )*`
-	match := regexp.MustCompile(`^The node was low on resource: ` + resource + `\. ?` + suffix + `$`).FindStringSubmatch(message)
+func evictionPressure(d diagnosis, message string) diagnosis {
+	match := evictionPressureForm.FindStringSubmatch(message)
+	if match == nil {
+		match = evictionAdmissionForm.FindStringSubmatch(message)
+	}
 	if match == nil {
 		return d
 	}
 	switch match[1] {
-	case "memory":
+	case "memory", "MemoryPressure":
 		d.reason = reasonMemoryPressure
-	case "ephemeral-storage", "inodes":
+	case "ephemeral-storage", "inodes", "DiskPressure":
 		d.reason = reasonDiskPressure
-	case "pids":
+	case "pids", "PIDPressure":
 		d.reason = reasonPIDPressure
 	}
 	d.class, d.fact.Cause = stepmodel.FailureInfrastructure, pressureCause(d.reason)

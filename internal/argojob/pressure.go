@@ -10,7 +10,7 @@ import (
 // Pressure describes an affected assigned Pod, never spare capacity. A healthy
 // executing Pod does not inherit its Node's pressure.
 func pressureDiagnosis(d diagnosis, native wf.NodeStatus, pod *core.Pod, nodes []*core.Node) diagnosis {
-	if pod == nil || pod.Spec.NodeName == "" || pod.Status.Reason != "Evicted" || pressureCause(d.reason) == "" {
+	if pod == nil || pod.Spec.NodeName == "" || pod.Status.Reason != "Evicted" {
 		return d
 	}
 	for _, node := range nodes {
@@ -37,18 +37,18 @@ func pressureAtFailure(native wf.NodeStatus, condition core.NodeCondition) bool 
 		!native.FinishedAt.IsZero() && !condition.LastTransitionTime.After(native.FinishedAt.Time)
 }
 
-func relevantPressure(condition core.NodeConditionType, message string) string {
+func relevantPressure(condition core.NodeConditionType, reason string) string {
 	switch condition {
 	case core.NodeDiskPressure:
-		if message == reasonDiskPressure {
+		if reason == reasonDiskPressure {
 			return reasonDiskPressure
 		}
 	case core.NodeMemoryPressure:
-		if message == reasonMemoryPressure {
+		if reason == reasonMemoryPressure {
 			return reasonMemoryPressure
 		}
 	case core.NodePIDPressure:
-		if message == reasonPIDPressure {
+		if reason == reasonPIDPressure {
 			return reasonPIDPressure
 		}
 	}

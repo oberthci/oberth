@@ -18,6 +18,7 @@ func TestEvictionDetailReachesUplink(t *testing.T) {
 	for _, reader := range []actor.Actor{caller(), admin()} {
 		for _, tc := range []evictionDetailCase{
 			{"emptydir_limit", "Scratch volume full", "root-scratch", "6553Mi", "Volume root-scratch exceeded sizeLimit 6553Mi.", "Raise its sizeLimit in the pipeline YAML, or write less to it."},
+			{"platform_volume_limit", "Platform volume full", "oberth-hold-state", "1Mi", "Platform volume oberth-hold-state exceeded sizeLimit 1Mi.", "Ask an operator to check the platform volume limit and usage."},
 			{"container_storage_limit", "Container ephemeral storage limit", "compile", "2Gi", "Container compile exceeded ephemeral-storage limit 2Gi.", "Raise its ephemeral-storage limit in the pipeline YAML, or write less to disk."},
 			{"pod_storage_limit", "Pod ephemeral storage limit", "", "3Gi", "Pod exceeded the total container ephemeral-storage limit 3Gi.", "Raise container ephemeral-storage limits in the pipeline YAML, or write less to disk."},
 			{"memory_pressure", "node memory pressure", "", "", "The Pod was evicted under node memory pressure.", "Ask an operator to free node memory or move the workload."},
@@ -35,6 +36,9 @@ func checkEvictionPublic(t *testing.T, reader actor.Actor, tc evictionDetailCase
 	f := setup(t)
 	r := f.seed(stepmodel.RunFailed)
 	d := &stepmodel.NativeDiagnostic{Cause: tc.cause, Source: "pod", ResourceName: tc.name, ResourceLimit: tc.limit}
+	if strings.HasSuffix(tc.cause, "_pressure") {
+		d.Source, d.TransitionAt = "node", new(time.Unix(1, 0))
+	}
 	r.DisplayReason, r.Diagnostic, r.Detail = tc.reason, d, "SENTINEL"
 	f.store.native.SeedRun(r)
 	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepFailed, DisplayReason: tc.reason, Diagnostic: d, Detail: "SENTINEL"}})
@@ -47,6 +51,9 @@ func checkEvictionPublic(t *testing.T, reader actor.Actor, tc evictionDetailCase
 		t.Fatal(err)
 	}
 	for _, step := range []stepmodel.RunStep{get.Steps[0], wait.Run.Steps[0]} {
+		if d.TransitionAt != nil && !strings.Contains(step.Detail, "\nReported at 1970-01-01T00:00:01Z.") {
+			t.Fatal("pressure bound fixture lost the trailing report time", step.Detail)
+		}
 		requireEvictionDetail(t, step, tc)
 	}
 	if !strings.HasPrefix(get.Detail, tc.detail) {
@@ -70,8 +77,13 @@ func requireEvictionDetail(t *testing.T, step stepmodel.RunStep, tc evictionDeta
 	if !strings.Contains(step.Detail, tc.remedy) {
 		t.Fatal("eviction remedy missing", step.Detail)
 	}
-	lines := strings.Split(step.Detail, "\n")
-	if len(step.DisplayReason) > 40 || len(lines[len(lines)-1]) > 120 {
+	remedyLine := ""
+	for _, line := range strings.Split(step.Detail, "\n") {
+		if strings.Contains(line, tc.remedy) {
+			remedyLine = line
+		}
+	}
+	if len(step.DisplayReason) > 40 || len(remedyLine) > 120 {
 		t.Fatal("eviction message bound exceeded", step)
 	}
 }
@@ -80,6 +92,7 @@ func TestEvictionDetailRejectsGarbledRetainedValues(t *testing.T) {
 	t.Parallel()
 	for _, d := range []*stepmodel.NativeDiagnostic{
 		{Cause: "emptydir_limit", Source: "pod", ResourceName: "SENTINEL/secret", ResourceLimit: "512Mi"},
+		{Cause: "platform_volume_limit", Source: "pod", ResourceName: "oberth-SENTINEL/secret", ResourceLimit: "1Mi"},
 		{Cause: "container_storage_limit", Source: "pod", ResourceName: "main", ResourceLimit: "SENTINEL"},
 		{Cause: "pod_storage_limit", Source: "pod", ResourceName: "SENTINEL", ResourceLimit: "1Gi"},
 		{Cause: "emptydir_limit", Source: "pod", ResourceName: strings.Repeat("a", 64), ResourceLimit: "512Mi"},

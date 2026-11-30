@@ -118,8 +118,8 @@ func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) 
 		}
 		return detail, &stepmodel.NativeDiagnostic{Source: diagnostic.Source}
 	}
-	if slices.Contains([]string{"emptydir_limit", "container_storage_limit", "pod_storage_limit", "eviction_other"}, diagnostic.Cause) {
-		return evictionDetail(diagnostic)
+	if detail, copy, ok := evictionDetail(diagnostic); ok {
+		return detail, copy
 	}
 	description := schedulingDescription(diagnostic.Cause)
 	if description == "" {
@@ -191,7 +191,7 @@ func catalogueReason(reason string) bool {
 		"held for debugging", "waiting to start", "not reached", "step failed", "Pod refused by the cluster", "workflow was deleted",
 		"native observation failed", "failed before starting", "out of memory", "step timed out", "source delivery failed",
 		"secret delivery failed", "delivery evidence unavailable", "init container failed", "node shut down", "Pod disrupted",
-		"Scratch volume full", "Container ephemeral storage limit", "Pod ephemeral storage limit",
+		"Scratch volume full", "Platform volume full", "Container ephemeral storage limit", "Pod ephemeral storage limit",
 		"Pod evicted", "stopped", "skipped by condition", "omitted", "unknown", "passed", "running", "queued", "failed", "cancelled":
 		return true
 	case reasonQueued, reasonRunning, reasonPassed, reasonFailed, reasonCancelled, reasonUnknown, reasonResumed,

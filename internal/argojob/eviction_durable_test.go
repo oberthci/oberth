@@ -63,6 +63,8 @@ func evictionDurable(t *testing.T, tc evictionCase) {
 		t.Fatal("event expiry fixture retained events", events)
 	}
 	cache.PodObjects = nil
+	n.Message = tc.message + " SENTINEL"
+	w.Status.Nodes[n.ID] = n
 	compositionOK(t, s.Close())
 	reopened, err := store.Open(t.Context(), path, store.DefaultOptions(compositionClock))
 	compositionOK(t, err)
@@ -73,6 +75,7 @@ func evictionDurable(t *testing.T, tc evictionCase) {
 		t.Fatal("reopen erased eviction", saved)
 	}
 	after := project(t, argojob.Projection{Workflow: w, Pods: cache.Pods(w.Name), Previous: saved, Plan: p.View().Plan})
+	assertEvictionRawAbsent(t, after)
 	if after.Steps[0].DisplayReason != tc.reason || !reflect.DeepEqual(after.Steps[0].Diagnostic, before[0].Diagnostic) {
 		t.Fatalf("expiry or GC erased eviction: %+v", after.Steps[0])
 	}

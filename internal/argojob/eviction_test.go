@@ -25,6 +25,16 @@ func evictionCases() []evictionCase {
 		{"disk", "The node was low on resource: ephemeral-storage. Threshold quantity: 1Gi, available: 200Mi. Container main was using 2Gi, request is 0, has larger consumption of ephemeral-storage. ", "disk_pressure", "node disk pressure", "", ""},
 		{"inodes", "The node was low on resource: inodes. Threshold quantity: 1000, available: 12. ", "disk_pressure", "node disk pressure", "", ""},
 		{"pids", "The node was low on resource: pids. ", "pid_pressure", "node process pressure", "", ""},
+		{"admission-memory", "Pod was rejected: The node had condition: [MemoryPressure]. ", "memory_pressure", "node memory pressure", "", ""},
+		{"admission-disk", "Pod was rejected: The node had condition: [DiskPressure]. ", "disk_pressure", "node disk pressure", "", ""},
+		{"admission-pid", "Pod was rejected: The node had condition: [PIDPressure]. ", "pid_pressure", "node process pressure", "", ""},
+		{"admission-multiple", "Pod was rejected: The node had condition: [DiskPressure MemoryPressure PIDPressure]. ", "disk_pressure", "node disk pressure", "", ""},
+		{"admission-multiple-memory", "Pod was rejected: The node had condition: [MemoryPressure DiskPressure]. ", "memory_pressure", "node memory pressure", "", ""},
+		{"admission-multiple-pid", "Pod was rejected: The node had condition: [PIDPressure DiskPressure].", "pid_pressure", "node process pressure", "", ""},
+		{"hold-state", `Usage of EmptyDir volume "oberth-hold-state" exceeds the limit "1Mi". `, "platform_volume_limit", "Platform volume full", "oberth-hold-state", "1Mi"},
+		{"secret-bin", `Usage of EmptyDir volume "oberth-secret-bin" exceeds the limit "256Mi". `, "platform_volume_limit", "Platform volume full", "oberth-secret-bin", "256Mi"},
+		{"hold-stage", `Usage of EmptyDir volume "oberth-hold-stage" exceeds the limit "1Gi". `, "platform_volume_limit", "Platform volume full", "oberth-hold-stage", "1Gi"},
+		{"platform-future", `Usage of EmptyDir volume "oberth-future-volume" exceeds the limit "512Mi". `, "platform_volume_limit", "Platform volume full", "oberth-future-volume", "512Mi"},
 		{"pod-usage", "The node was low on resource: memory. Threshold quantity: 100Mi, available: 12Mi. Pod private-pod was using 2Gi, request is 1Gi, has larger consumption of memory. Container private-container was using 2Gi, request is 1Gi, has larger consumption of memory. ", "memory_pressure", "node memory pressure", "", ""},
 	}
 }
@@ -43,7 +53,7 @@ func TestEvictionMessageClasses(t *testing.T) {
 				t.Fatal("wrong or raw eviction reason", step)
 			}
 			wantClass := stepmodel.FailureAuthor
-			if strings.HasSuffix(tc.cause, "_pressure") {
+			if strings.HasSuffix(tc.cause, "_pressure") || tc.cause == "platform_volume_limit" {
 				wantClass = stepmodel.FailureInfrastructure
 			}
 			if step.FailureClass != wantClass {
@@ -70,6 +80,15 @@ func TestEvictionUnknownDropsRawText(t *testing.T) {
 		"", "SENTINEL memory disk pid", `Usage of EmptyDir volume "scratch" exceeds the limit "secret-SENTINEL".`,
 		`Usage of EmptyDir volume "bad/name" exceeds the limit "512Mi".`,
 		`Usage of EmptyDir volume "scratch" exceeds the limit "512Mi". SENTINEL`,
+		`SENTINEL Usage of EmptyDir volume "scratch" exceeds the limit "512Mi". `,
+		`SENTINEL Container main exceeded its local ephemeral storage limit "512Mi". `,
+		"SENTINEL Pod ephemeral local storage usage exceeds the total limit of containers 512Mi. ",
+		"SENTINEL The node was low on resource: memory. ",
+		"SENTINEL Pod was rejected: The node had condition: [DiskPressure]. ",
+		"Pod was rejected: The node had condition: [DiskPressure]. SENTINEL",
+		"Pod was rejected: The node had condition: [DiskPressure UnknownPressure]. ",
+		"Pod was rejected: The node had condition: []. ",
+		"Pod was rejected: The node had condition: [MemoryPressure].\n",
 		"The node was low on resource: memory. SENTINEL", "The node was low on resource: cpu. ",
 		"The node was low on resource: memory.\n", strings.Repeat("SENTINEL", 10000),
 	} {
@@ -95,10 +114,12 @@ func TestEvictionRetainedAcrossPodDeletion(t *testing.T) {
 			w.Status.Phase = wf.WorkflowFailed
 			n := nativeNode("one", ".build", wf.NodeFailed, 1)
 			n.Outputs = &wf.Outputs{ExitCode: new("137")}
+			n.Message = tc.message + " SENTINEL"
 			w.Status.Nodes[n.ID] = n
 			p := nativePod(w, n, 137)
 			p.Status.Reason = "Evicted"
 			cleared := project(t, argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Previous: first.Steps, PreviousNodes: first.Nodes, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
+			assertEvictionRawAbsent(t, cleared)
 			if !reflect.DeepEqual(cleared.Steps[0].Diagnostic, first.Steps[0].Diagnostic) {
 				t.Fatal("cleared message erased eviction", cleared.Steps[0])
 			}
@@ -107,6 +128,7 @@ func TestEvictionRetainedAcrossPodDeletion(t *testing.T) {
 					w.Status.Nodes = nil
 				}
 				next := project(t, argojob.Projection{Workflow: w, Previous: first.Steps, PreviousNodes: first.Nodes, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
+				assertEvictionRawAbsent(t, next)
 				if !reflect.DeepEqual(next.Steps[0].Diagnostic, first.Steps[0].Diagnostic) || next.Steps[0].DisplayReason != tc.reason {
 					t.Fatalf("Pod GC erased eviction: %+v", next.Steps[0])
 				}
@@ -126,5 +148,14 @@ func TestEvictionRequiresPodStatusReason(t *testing.T) {
 	out := project(t, argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
 	if out.Steps[0].DisplayReason != "exited with code 7" {
 		t.Fatal("message alone supplied eviction", out.Steps)
+	}
+}
+
+func assertEvictionRawAbsent(t *testing.T, out argojob.Observation) {
+	t.Helper()
+	body, err := json.Marshal(out)
+	compositionOK(t, err)
+	if strings.Contains(string(body), "SENTINEL") || out.Steps[0].Detail != "Pod was evicted." {
+		t.Fatalf("raw eviction returned after Pod GC: %s", body)
 	}
 }

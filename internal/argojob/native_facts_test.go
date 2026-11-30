@@ -52,13 +52,16 @@ func TestInitImageWaitSurvivesCurrentNodePhase(t *testing.T) {
 	}
 }
 
-func TestPressureNeedsAnAffectedAssignedPod(t *testing.T) {
+func TestEvictionPressureUsesPodMessageAndOptionalNodeProvenance(t *testing.T) {
 	t.Parallel()
 	for _, c := range []pressureCase{
-		{"affected", true, true, true, "node memory pressure"},
-		{"cleared", true, false, true, "node memory pressure"},
-		{"unrelated", true, true, false, "node memory pressure"},
-		{"executing", false, true, true, "running"},
+		{"affected", true, true, true, "node memory pressure", ""},
+		{"cleared", true, false, true, "node memory pressure", ""},
+		{"unrelated", true, true, false, "node memory pressure", ""},
+		{"admission-memory", true, true, true, "node memory pressure", "Pod was rejected: The node had condition: [MemoryPressure]. "},
+		{"admission-disk", true, true, true, "node disk pressure", "Pod was rejected: The node had condition: [DiskPressure]. "},
+		{"admission-pid", true, true, true, "node process pressure", "Pod was rejected: The node had condition: [PIDPressure]. "},
+		{"executing", false, true, true, "running", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) { checkPressureFact(t, c) })
 	}
@@ -67,7 +70,7 @@ func TestPressureNeedsAnAffectedAssignedPod(t *testing.T) {
 type pressureCase struct {
 	name                         string
 	affected, pressure, assigned bool
-	reason                       string
+	reason, message              string
 }
 
 func checkPressureFact(t *testing.T, c pressureCase) {
@@ -84,6 +87,9 @@ func checkPressureFact(t *testing.T, c pressureCase) {
 	p.Spec.NodeName = "own-node"
 	if c.affected {
 		p.Status.Reason, p.Status.Message = "Evicted", "The node was low on resource: memory."
+		if c.message != "" {
+			p.Status.Message = c.message
+		}
 	} else {
 		p.Status.Phase = core.PodRunning
 		p.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
@@ -96,7 +102,14 @@ func checkPressureFact(t *testing.T, c pressureCase) {
 	if c.pressure {
 		status = core.ConditionTrue
 	}
-	node.Status.Conditions = []core.NodeCondition{{Type: core.NodeMemoryPressure, Status: status, LastTransitionTime: meta.NewTime(time.Unix(1, 0))}}
+	condition := core.NodeMemoryPressure
+	if c.reason == "node disk pressure" {
+		condition = core.NodeDiskPressure
+	}
+	if c.reason == "node process pressure" {
+		condition = core.NodePIDPressure
+	}
+	node.Status.Conditions = []core.NodeCondition{{Type: condition, Status: status, LastTransitionTime: meta.NewTime(time.Unix(1, 0))}}
 	o := project(t, argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Nodes: []*core.Node{node}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
 	assertPressureFact(t, c, o)
 }
@@ -104,7 +117,7 @@ func checkPressureFact(t *testing.T, c pressureCase) {
 func assertPressureFact(t *testing.T, c pressureCase, o argojob.Observation) {
 	t.Helper()
 	if o.Steps[0].DisplayReason != c.reason {
-		t.Fatal("pressure escaped its assigned native evidence", o)
+		t.Fatal("eviction pressure did not follow the Pod message", o)
 	}
 	if c.affected && c.pressure && c.assigned && (o.Steps[0].Diagnostic == nil || o.Steps[0].Diagnostic.NativeUID != "native-node-uid") {
 		t.Fatal("pressure lost Node provenance", o)
