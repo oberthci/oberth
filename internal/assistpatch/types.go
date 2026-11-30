@@ -17,7 +17,7 @@ const (
 	MaxFiles       = 256
 	MaxFile        = 1 << 20
 	MaxBytes       = 4 << 20
-	MaxInventory   = 100000
+	MaxInventory   = sourcecontract.MaxTreeEntries
 	MaxManifest    = 64 << 10
 	MaxWire        = 8 << 20
 	GlobalBytes    = 64 << 20
@@ -56,6 +56,7 @@ type Manifest struct {
 	Chain, Patch                   string
 	Files                          map[string]Stamp
 	Ignores                        map[string][]byte
+	IgnoredTracked                 []string
 }
 
 func (f File) Stamp() Stamp {

@@ -306,3 +306,26 @@ func TestAssistMemoryRunBound(t *testing.T) {
 		t.Fatal("map slot bound absent")
 	}
 }
+
+func TestAssistPatchEqualLengthSymlinkChange(t *testing.T) {
+	root := t.TempDir()
+	link := filepath.Join(root, "link")
+	put(t, root, "one", []byte("equal contents\n"))
+	put(t, root, "two", []byte("equal contents\n"))
+	if err := os.Symlink("one", link); err != nil {
+		t.Fatal(err)
+	}
+	before, err := SnapshotRoot(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink("two", link); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := CollectSource(t.Context(), root, before, SourcePolicy{}); err == nil || !strings.Contains(err.Error(), "patch file type unsupported") {
+		t.Fatal("equal-length symlink replacement escaped refusal", c, err)
+	}
+}

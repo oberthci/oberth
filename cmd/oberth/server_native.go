@@ -33,9 +33,13 @@ func (o *serverOwners) nativePart(ctx context.Context) (Part, error) {
 	prepareChild := func(ctx context.Context, v admissioncontract.PreparedView, id int64) (*admissioncontract.PreparedAdmission, error) {
 		return o.wiring.PrepareScheduledChild(ctx, v, id)
 	}
-	o.native = argojob.New(argojob.Config{AssistSource: func(ctx context.Context, b sourcecontract.Binding) (io.ReadCloser, error) {
+	o.native = argojob.New(argojob.Config{AssistSource: func(ctx context.Context, b sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
+		tree, err := o.cache.SourceTree(ctx, b.Revision)
+		if err != nil {
+			return nil, nil, err
+		}
 		stage, err := o.cache.Stage(ctx, b)
-		return stage.Body, err
+		return stage.Body, tree, err
 	}, InstanceID: o.c.config.Namespace, SecretStore: o.c.stepDelivery(), Infrastructure: o.c.logs, Children: scheduleChildren{o.c}, ChildRuns: o.c.store, PrepareChild: prepareChild, Keeper: o.cache, Metrics: metrics, Workflows: argojob.WorkflowClient{NativeWorkflows: workflows}, Accounts: o.cluster.Kube.CoreV1().ServiceAccounts(ns), Pods: nativePods{PodInterface: pods, owner: o}, Collection: o.collectionClients(ns), Runs: o.c.store, Progress: o.c.store, Reporter: nativeReporter{o}, Logs: o.c.logs, Cache: hub, Now: o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil))})
 	return Part{Name: "native execution", Run: o.native.Run}, nil
 }

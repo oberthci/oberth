@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
@@ -48,16 +49,16 @@ func patchRPCFailure(f holdFrame, ok bool) error {
 	}
 	return assistpatch.Unavailable()
 }
-func (e *Executor) patchBase(ctx context.Context, b sourcecontract.Binding, paths map[string]bool) (map[string]assistpatch.File, map[string][]byte, error) {
+func (e *Executor) patchBase(ctx context.Context, b sourcecontract.Binding, paths map[string]bool) (assistpatch.Base, error) {
 	if e.config.AssistSource == nil {
-		return nil, nil, assistpatch.Unavailable()
+		return assistpatch.Base{}, assistpatch.Unavailable()
 	}
-	body, err := e.config.AssistSource(ctx, b)
+	body, tree, err := e.config.AssistSource(ctx, b)
 	if err != nil {
-		return nil, nil, assistpatch.Unavailable()
+		return assistpatch.Base{}, assistpatch.Unavailable()
 	}
 	defer body.Close()
-	return assistpatch.ReadBase(ctx, body, paths)
+	return assistpatch.ReadBase(ctx, body, paths, tree)
 }
 func (e *Executor) restorePatch(ctx context.Context, b nativebinding.RunBinding, r stateport.Run, s *assistpatch.State) error {
 	p := r.Assistance.Patch
@@ -118,23 +119,23 @@ func matchesPatchPod(m assistpatch.Manifest, r stateport.Run, b nativebinding.Ru
 }
 func (e *Executor) rebuildPatch(ctx context.Context, r stateport.Run, rec assistpatch.Recovery) (assistpatch.State, error) {
 	b, _ := mainBinding(r)
-	base, ignores, err := e.patchBase(ctx, b, patchPaths(rec.Files))
+	base, err := e.patchBase(ctx, b, patchPaths(rec.Files))
 	if err != nil {
 		return assistpatch.State{}, err
 	}
 	if !verifiedPatchFiles(rec) {
 		return assistpatch.State{}, assistpatch.Unavailable()
 	}
-	patch, err := assistpatch.Diff(base, rec.Files)
+	patch, err := assistpatch.Diff(base.Files, rec.Files)
 	p := r.Assistance.Patch
-	if err != nil || sourcecontract.Digest(patch) != p.Digest || int64(len(patch)) != p.Size || !sameFiles(assistpatch.Paths(rec.Files), p.Files) {
+	if err != nil || sourcecontract.Digest(patch) != p.Digest || int64(len(patch)) != p.Size || !slices.Equal(assistpatch.Paths(rec.Files), p.Files) {
 		return assistpatch.State{}, assistpatch.Unavailable()
 	}
 	head, err := e.config.Runs.AssistPatchHead(ctx, r.ID)
 	if err != nil || head.AfterDigest != rec.Manifest.Chain {
 		return assistpatch.State{}, assistpatch.Unavailable()
 	}
-	return assistpatch.State{Overlay: rec.Files, Base: base, Patch: patch, Metadata: p, Chain: rec.Manifest.Chain, Ignores: ignores}, nil
+	return assistpatch.State{Overlay: rec.Files, Base: base.Files, Patch: patch, Metadata: p, Chain: rec.Manifest.Chain, Ignores: base.Ignores, IgnoredTracked: base.IgnoredTracked}, nil
 }
 func verifiedPatchFiles(rec assistpatch.Recovery) bool {
 	if len(rec.Files) != len(rec.Manifest.Files) {
@@ -153,17 +154,6 @@ func patchPaths(files map[string]assistpatch.File) map[string]bool {
 		wanted[p] = true
 	}
 	return wanted
-}
-func sameFiles(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 func (e *Executor) foldHeldPatch(ctx context.Context, q HoldResumeRequest) error {
 	r, err := e.config.Runs.Run(ctx, q.Binding.RunID)
@@ -230,11 +220,12 @@ func (e *Executor) composeHeldPatch(ctx context.Context, r stateport.Run, s assi
 		wanted[p] = true
 	}
 	b, _ := mainBinding(r)
-	blobs, ignores, err := e.patchBase(ctx, b, wanted)
+	base, err := e.patchBase(ctx, b, wanted)
 	if err != nil {
 		return assistpatch.State{}, err
 	}
-	return s.Fold(in.sequence, in.capture, blobs, ignores)
+	s.IgnoredTracked = base.IgnoredTracked
+	return s.Fold(in.sequence, in.capture, base.Files, base.Ignores)
 }
 func patchCycleQuery(q HoldResumeRequest) stateport.HoldAction {
 	return stateport.HoldAction{RunID: q.Binding.RunID, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Cycle: &stateport.AssistCycleChange{Generation: q.Hold.Generation}}

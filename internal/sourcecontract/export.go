@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	MaxFileBytes = 1 << 20
-	MaxRefs      = 4096
+	MaxTreeEntries = 100000
+	MaxFileBytes   = 1 << 20
+	MaxRefs        = 4096
 )
 
 // Ref retains a public ref's raw object and optional peeled commit.

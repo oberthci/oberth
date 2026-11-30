@@ -50,8 +50,8 @@ func restartPatch(t *testing.T) *restartPatchFixture {
 	}
 	r.Admission.SourceBindings = []sourcecontract.Binding{p.binding}
 	owner.SeedRun(r)
-	f.config.AssistSource = func(context.Context, sourcecontract.Binding) (io.ReadCloser, error) {
-		return io.NopCloser(bytes.NewReader(p.archive)), nil
+	f.config.AssistSource = func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
+		return io.NopCloser(bytes.NewReader(p.archive)), map[string]int64{"fix": 0100644}, nil
 	}
 	transport := f.pods.ExecFunc
 	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {

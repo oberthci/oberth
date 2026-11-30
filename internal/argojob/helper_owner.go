@@ -55,7 +55,7 @@ func newHoldOwner(ctx context.Context, r holdRuntime, c holdConfig, code int) *h
 func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnostic io.Writer) int {
 	r.streams.Err = diagnostic
 	o := newHoldOwner(ctx, r, c, code)
-	timer := r.after(c.ttl)
+	timer := r.after(max(0, o.deadline.Sub(r.now())))
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(r.root, "hold.sock"), Net: "unix"})
 	if err != nil {
 		return holdDiagnostic(diagnostic, code, err)

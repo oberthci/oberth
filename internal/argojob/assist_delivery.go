@@ -45,10 +45,12 @@ func (e *Executor) AssistStage(ctx context.Context, d AssistDelivery, b sourceco
 			return err
 		}
 		if s.Ignores == nil {
-			_, s.Ignores, err = e.patchBase(ctx, b, nil)
+			var base assistpatch.Base
+			base, err = e.patchBase(ctx, b, nil)
 			if err != nil {
 				return err
 			}
+			s.Ignores, s.IgnoredTracked = base.Ignores, base.IgnoredTracked
 		}
 		manifest, err := s.Manifest(id, b.Revision.Commit, d.UID, d.PodUID).Encode()
 		if err != nil {

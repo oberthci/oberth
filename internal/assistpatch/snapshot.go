@@ -8,8 +8,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
 type Snapshot map[string]Stamp
@@ -69,6 +72,13 @@ func fileStamp(ctx context.Context, p string, d fs.DirEntry) (Stamp, error) {
 		return Stamp{}, Unavailable()
 	}
 	s := Stamp{Size: info.Size(), Exec: info.Mode()&0111 != 0, Special: !info.Mode().IsRegular()}
+	if info.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(p)
+		if err != nil {
+			return s, Unavailable()
+		}
+		s.Digest = sourcecontract.Digest([]byte(target))
+	}
 	if s.Special {
 		return s, nil
 	}
@@ -99,8 +109,9 @@ func (r *contextReader) Read(p []byte) (int, error) {
 }
 
 type SourcePolicy struct {
-	Ignores  map[string][]byte
-	Excludes []string
+	Ignores        map[string][]byte
+	IgnoredTracked []string
+	Excludes       []string
 }
 
 func CollectSource(ctx context.Context, root string, before Snapshot, policy SourcePolicy) (Capture, error) {
@@ -114,7 +125,7 @@ func CollectSource(ctx context.Context, root string, before Snapshot, policy Sou
 		if p == ".oberth" || strings.HasPrefix(p, ".oberth/") {
 			return Capture{}, Refuse("patch includes .oberth files")
 		}
-		if policy.skip(p, before[p]) {
+		if policy.skip(p) {
 			continue
 		}
 		if len(out.Changes) >= MaxFiles {
@@ -146,8 +157,8 @@ func changedPaths(before, now Snapshot) []string {
 	}
 	return Paths(paths)
 }
-func (p SourcePolicy) skip(name string, old Stamp) bool {
-	return excluded(name, p.Excludes) || old.Digest == "" && !old.Special && ignored(name, p.Ignores)
+func (p SourcePolicy) skip(name string) bool {
+	return excluded(name, p.Excludes) || !slices.Contains(p.IgnoredTracked, name) && ignored(name, p.Ignores)
 }
 func collectFile(ctx context.Context, p string, old, current Stamp) (File, error) {
 	if old.Special || current.Special {

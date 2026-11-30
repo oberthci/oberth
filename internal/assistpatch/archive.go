@@ -9,6 +9,12 @@ import (
 	"strings"
 )
 
+type Base struct {
+	Files          map[string]File
+	Ignores        map[string][]byte
+	IgnoredTracked []string
+}
+
 type baseReader struct {
 	wanted                    map[string]bool
 	base                      map[string]File
@@ -16,11 +22,15 @@ type baseReader struct {
 	count, total, ignoreBytes int
 }
 
-// ReadBase retains only candidate C blobs and C's ignore rules. It ignores .git entirely.
-func ReadBase(ctx context.Context, r io.Reader, wanted map[string]bool) (map[string]File, map[string][]byte, error) {
+// ReadBase checks C's tree types before retaining candidate blobs and ignore rules.
+// The server supplies the tree; the delivered archive omits links and gitlinks.
+func ReadBase(ctx context.Context, r io.Reader, wanted map[string]bool, tree map[string]int64) (Base, error) {
+	if err := checkTreeTypes(wanted, tree); err != nil {
+		return Base{}, err
+	}
 	gz, err := gzip.NewReader(r)
 	if err != nil {
-		return nil, nil, Unavailable()
+		return Base{}, Unavailable()
 	}
 	defer gz.Close()
 	tr := tar.NewReader(&contextReader{ctx: ctx, r: gz})
@@ -31,13 +41,45 @@ func ReadBase(ctx context.Context, r io.Reader, wanted map[string]bool) (map[str
 			break
 		}
 		if err != nil {
-			return nil, nil, Unavailable()
+			return Base{}, Unavailable()
 		}
 		if err = reader.entry(h, tr); err != nil {
-			return nil, nil, err
+			return Base{}, err
 		}
 	}
-	return reader.base, reader.ignores, nil
+	return reader.finish(tree)
+}
+func (r *baseReader) finish(tree map[string]int64) (Base, error) {
+	base := Base{Files: r.base, Ignores: r.ignores}
+	for p := range r.wanted {
+		if mode := tree[p]; mode == 0100644 || mode == 0100755 {
+			if _, ok := base.Files[p]; !ok {
+				return Base{}, Unavailable()
+			}
+		}
+	}
+	for _, p := range Paths(tree) {
+		if ignored(p, base.Ignores) {
+			base.IgnoredTracked = append(base.IgnoredTracked, p)
+		}
+	}
+	return base, nil
+}
+func checkTreeTypes(wanted map[string]bool, tree map[string]int64) error {
+	if tree == nil || len(tree) > MaxInventory {
+		return Unavailable()
+	}
+	for p, mode := range tree {
+		if mode == 0100644 || mode == 0100755 {
+			continue
+		}
+		for candidate := range wanted {
+			if candidate == p || strings.HasPrefix(candidate, p+"/") || strings.HasPrefix(p, candidate+"/") {
+				return Refuse("patch file type unsupported")
+			}
+		}
+	}
+	return nil
 }
 func (r *baseReader) entry(h *tar.Header, tr io.Reader) error {
 	p := strings.TrimPrefix(h.Name, "./")

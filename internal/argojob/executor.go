@@ -71,7 +71,7 @@ type NativeClients struct {
 }
 
 type Config struct {
-	AssistSource       func(context.Context, sourcecontract.Binding) (io.ReadCloser, error)
+	AssistSource       func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error)
 	InstanceID         string
 	SecretStore        runtimeconfig.SecretDelivery
 	Children           Children

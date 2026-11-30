@@ -56,6 +56,7 @@ type patchFixture struct {
 	binding nativebinding.RunBinding
 	base    []byte
 	b       sourcecontract.Binding
+	omitted map[string]int64
 }
 
 func patchArchive(t *testing.T, files map[string]string) []byte {
@@ -90,8 +91,30 @@ func newPatchFixture(t *testing.T) *patchFixture {
 	r.ID = "patch-run"
 	r.Status = stepmodel.RunRunning
 	f.runs.SeedRun(r)
-	f.e = New(Config{Runs: f.runs, Pods: f.pods, AssistSource: func(context.Context, sourcecontract.Binding) (io.ReadCloser, error) {
-		return io.NopCloser(bytes.NewReader(f.base)), nil
+	f.e = New(Config{Runs: f.runs, Pods: f.pods, AssistSource: func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
+		tree := map[string]int64{}
+		gz, err := gzip.NewReader(bytes.NewReader(f.base))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer gz.Close()
+		tr := tar.NewReader(gz)
+		for {
+			h, err := tr.Next()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if h.Name != ".git" && !strings.HasPrefix(h.Name, ".git/") {
+				tree[h.Name] = 0100644
+			}
+		}
+		for p, mode := range f.omitted {
+			tree[p] = mode
+		}
+		return io.NopCloser(bytes.NewReader(f.base)), tree, nil
 	}})
 	return f
 }

@@ -110,7 +110,7 @@ func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
 	o.stopLocked()
 	o.captured = true
 	var err error
-	o.candidate, err = assistpatch.CollectSource(ctx, o.sourceRoot(), o.snapshot, assistpatch.SourcePolicy{Ignores: o.manifest.Ignores, Excludes: excludes})
+	o.candidate, err = assistpatch.CollectSource(ctx, o.sourceRoot(), o.snapshot, assistpatch.SourcePolicy{Ignores: o.manifest.Ignores, IgnoredTracked: o.manifest.IgnoredTracked, Excludes: excludes})
 	o.candidate.Delivered = o.delivered
 	return o.candidate, err
 }
