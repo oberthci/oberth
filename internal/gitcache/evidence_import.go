@@ -34,6 +34,12 @@ func (c *Cache) importSnapshot(ctx context.Context, t fetchTarget, in snapshotIm
 			return nil, err
 		}
 	}
+	// The repository gate keeps registration writes out. Resolve physical
+	// identity before taking the shared metadata lock, then fence its receipt
+	// under that lock before reserving the import generation.
+	if err := c.verifyUpstream(ctx, t.remote); err != nil {
+		return nil, err
+	}
 	c.answers.mu.Lock()
 	commit, err := c.prepareSnapshot(ctx, t, in)
 	c.answers.mu.Unlock()
@@ -49,8 +55,8 @@ func (c *Cache) importSnapshot(ctx context.Context, t fetchTarget, in snapshotIm
 
 func (c *Cache) prepareSnapshot(ctx context.Context, t fetchTarget, in snapshotImport) (snapshotCommit, error) {
 	s := c.answers.stores[t.store]
-	if err := c.matchRegistration(ctx, t.remote); err != nil {
-		return snapshotCommit{}, err
+	if !c.registrationMatches(t.remote) {
+		return snapshotCommit{}, superseded()
 	}
 	if s == nil || !s.matches(in.proof) {
 		return snapshotCommit{}, superseded()

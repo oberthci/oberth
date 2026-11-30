@@ -16,6 +16,10 @@ func (c *Cache) matchRegistration(ctx context.Context, r Remote) error {
 	if r.producerLookup {
 		return nil
 	}
+	return c.verifyUpstream(ctx, r)
+}
+
+func (c *Cache) verifyUpstream(ctx context.Context, r Remote) error {
 	current, err := c.config.Upstream(ctx, r.repository)
 	if err != nil {
 		return errors.Join(unavailable("refresh", errUpstreamUnread), err)
