@@ -174,7 +174,39 @@ source runtime, concrete Store, service, transport or installer imports.
    Oberth image commands without registry metadata lookup.
 5. Observation reads informer caches; a miss or binding mismatch gets one live GET. API errors do not
    establish absence. Stop/Terminate keeps observation through exit handlers and
-   holds. Native TTL defaults to one day. The run-record finalizer blocks deletion until the final record, every archive receipt and C7 archive-generation handoff are durable, even after the evidence deadline. Terminal nodes without a Pod get a durable never-ran or Pod-missing receipt after a live absence check; captured partial receipts remain readable and collectible. Native TTL collects owned Pods and ends their PVC holds. Authored Pod GC is replaced by collection at Workflow TTL, with no post-finish restoration. Finished-Workflow collection has its own observation worker, retry queue, one copy worker and shared API client budget of five requests per second with burst one. It admits at most eight Workflow attempts per 15-second pass and eight live Pod lookups per attempt, at five collection reads per second with burst one. Collection cannot occupy the live observation loop or its two capture workers; live observation keeps its existing client budget. Newly settled live observations hand off their evidence deadline: only an actual archive failure after it invalidates evidence, once; waiting for collection execution does not. Their existing transient attempt bound precedes historical archive backoff. Replay cannot take ownership while the live observer still tracks the run. Captured node receipts skip live GETs and an attempt reuses its first Pod lookup. Unarchivable sources back off from one minute to one hour even through watch events, with a visible run-log archive deferred reason and retry delay. Historical collection only archives logs and patches retention; it never reprojects steps, rewrites captured log attribution or changes evidence completeness. Shutdown leaves Workflows intact.
+   holds. Native TTL defaults to one day. The run-record finalizer retains a
+   held record's missing terminal evidence until it is recorded before the
+   archive-generation handoff. One collection deadline covers evidence, log
+   receipts and the handoff: the existing one-day native retention bound from
+   held Workflow Finish, or from the first collection attempt for unheld history
+   or when Finish is unavailable. Retry, watch events and restart do not extend
+   a known held-Finish bound.
+   Live observation's one-minute grace only transfers ownership to collection;
+   it does not invalidate evidence. Only collection's final give-up invalidates
+   completion with AdvanceNative, counts incomplete evidence and emits one
+   `terminal evidence incomplete` ERROR. Missing records or store configuration
+   cannot retain the finalizer indefinitely: a metadata-only native update
+   records the bounded incomplete reason and removes only Oberth's finalizer.
+   An already absent Workflow is settled. No missing record is recreated.
+   Terminal nodes without a Pod get a durable never-ran or Pod-missing receipt
+   after a live absence check; captured partial receipts remain readable and
+   collectible. Native TTL collects owned Pods and ends their PVC holds.
+   Authored Pod GC is replaced by collection at Workflow TTL, with no post-finish
+   restoration. Finished-Workflow collection has its own observation worker,
+   retry queue, one copy worker and shared API client budget of five requests per
+   second with burst one. It admits at most eight Workflow attempts per 15-second
+   pass and eight live Pod lookups per attempt, at five collection reads per
+   second with burst one. Collection cannot occupy the live observation loop or
+   its two capture workers; live observation keeps its existing client budget.
+   The existing transient attempt bound precedes archive backoff. Captured node
+   receipts skip live GETs and an attempt reuses its first Pod lookup. Deferred
+   work backs off from one minute to one hour, capped by that one collection
+   deadline, with `run evidence archive deferred` and its retry delay. After the
+   deadline there is no further archive retry. Replay cannot take ownership
+   while the live observer still tracks the run. Historical unheld collection
+   only archives logs and patches retention; it never reprojects steps or
+   rewrites captured log attribution. A committed archive handoff stays read-only.
+   Shutdown leaves Workflows intact.
 6. Reasons are closed phrases of at most 40 characters. Raw native text stays in internal evidence;
    C2 rebuilds public Detail from typed facts and authorized references. Inspection commands retain their deadline and output
    limit. C4 owns spec/plan bounds. A confirmed authored exit keeps its reason and log source through stale startup snapshots; a generic startup diagnosis yields to later exit evidence for the same attempt, including when the terminal node arrives before the Pod exit snapshot.

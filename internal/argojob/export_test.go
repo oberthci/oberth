@@ -9,7 +9,7 @@ import (
 )
 
 func Reasons() []string {
-	return []string{reasonPodRefused, reasonNotReached, reasonRunFailed, reasonFailed, reasonDeleted, reasonObserve, reasonKeep, reasonWaiting, reasonNode, reasonLock, fmt.Sprintf(reasonSyncLimit, "heavy-go"), fmt.Sprintf(reasonMutex, "release"), reasonRunSlot, reasonImage, reasonStarting, reasonBeforeStart, reasonHeld, reasonOOM, reasonDeadline, reasonSource, reasonSecret, reasonDeliveryEvidence, reasonInit, reasonShutdown, reasonDisrupted, reasonEvicted, reasonScratchLimit, reasonPlatformVolumeLimit, reasonContainerStorageLimit, reasonPodStorageLimit, reasonStopped, reasonSkipped, reasonOmitted, reasonUnknown, reasonPassed, reasonRunning, fmt.Sprintf(reasonExit, int32(-2147483648))}
+	return []string{reasonCollectionIncomplete, reasonCollectionDeferred, reasonPodRefused, reasonNotReached, reasonRunFailed, reasonFailed, reasonDeleted, reasonObserve, reasonKeep, reasonWaiting, reasonNode, reasonLock, fmt.Sprintf(reasonSyncLimit, "heavy-go"), fmt.Sprintf(reasonMutex, "release"), reasonRunSlot, reasonImage, reasonStarting, reasonBeforeStart, reasonHeld, reasonOOM, reasonDeadline, reasonSource, reasonSecret, reasonDeliveryEvidence, reasonInit, reasonShutdown, reasonDisrupted, reasonEvicted, reasonScratchLimit, reasonPlatformVolumeLimit, reasonContainerStorageLimit, reasonPodStorageLimit, reasonStopped, reasonSkipped, reasonOmitted, reasonUnknown, reasonPassed, reasonRunning, fmt.Sprintf(reasonExit, int32(-2147483648))}
 }
 
 // ReleaseCollected exposes the native mutation without the observer queue.

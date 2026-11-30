@@ -37,12 +37,15 @@ func (e *Executor) nextCapture() (captureJob, bool) {
 			continue
 		}
 		for step, job := range t.pending {
-			if e.expired(t) {
+			if e.expired(t) || t.archiveOnly && e.collectionExpired(t) {
 				clear(t.pending)
 				e.queue.Add(name)
 				break
 			}
 			job.until, job.origin = t.evidenceUntil, t
+			if t.archiveOnly {
+				job.until = t.collectionUntil
+			}
 			delete(t.pending, step)
 			t.capturing++
 			for _, entry := range job.entries {

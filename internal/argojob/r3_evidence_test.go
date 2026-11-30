@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-func TestEvidenceExhaustionInvalidatesPreviouslyCompleteFacts(t *testing.T) {
+func TestEvidenceHandoffPreservesPreviouslyCompleteFacts(t *testing.T) {
 	t.Parallel()
 	c, f, b := observationFixture(t)
 	owner := c.Runs.(*statefake.Runs)
@@ -42,8 +42,8 @@ func TestEvidenceExhaustionInvalidatesPreviouslyCompleteFacts(t *testing.T) {
 	_ = argojob.New(c).Run(ctx)
 	row, err := owner.Run(t.Context(), b.RunID)
 	compositionOK(t, err)
-	if calls != 5 || row.EvidenceComplete || c.Metrics.IncompleteEvidence.Load() != 1 {
-		t.Fatal("exhaustion retained complete evidence", calls, row.EvidenceComplete)
+	if calls != 5 || !row.EvidenceComplete || c.Metrics.IncompleteEvidence.Load() != 0 {
+		t.Fatal("live handoff invalidated evidence before the collection deadline", calls, row.EvidenceComplete)
 	}
 }
 func ownerPlan(t *testing.T, owner *statefake.Runs, id string) admissioncontract.Plan {

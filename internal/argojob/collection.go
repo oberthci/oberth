@@ -6,8 +6,8 @@ import (
 	"slices"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
@@ -18,7 +18,7 @@ const collectionHoldLabel = "oberth.ci/archive-held"
 
 // Watch replay resumes collection after a crash between Finish and the patch.
 func (e *Executor) resumeCollection(ctx context.Context, name string) bool {
-	if e.config.Cache == nil || e.config.Runs == nil {
+	if e.config.Cache == nil {
 		return false
 	}
 	w, ok := e.config.Cache.Workflow(name)
@@ -27,9 +27,10 @@ func (e *Executor) resumeCollection(ctx context.Context, name string) bool {
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
 	defer cancel()
-	r, err := e.config.Runs.Run(ctx, w.Labels[nativebinding.RunLabel])
-	if err != nil && publicerr.Classify(err).Code() == publicerr.NotFound {
-		return false
+	var r stateport.Run
+	err := errCollectionStore
+	if e.config.Runs != nil {
+		r, err = e.config.Runs.Run(ctx, w.Labels[nativebinding.RunLabel])
 	}
 	if err == nil && !terminalChild(r) {
 		return false
@@ -38,16 +39,15 @@ func (e *Executor) resumeCollection(ctx context.Context, name string) bool {
 		err = e.restoreCollection(ctx, r, w)
 	}
 	if err != nil {
-		e.logError(ctx, name, err)
-		e.queue.AddRateLimited(name)
-	} else {
-		e.queue.Forget(name)
+		b := nativebinding.RunBinding{RunID: w.Labels[nativebinding.RunLabel], Workflow: nativebinding.Object{Namespace: w.Namespace, Name: w.Name, UID: string(w.UID)}}
+		e.track(b, admissioncontract.Plan{}, trackingSeed{completed: true, archiveOnly: true, historical: w.Spec.TTLStrategy == nil && !slices.Contains(w.Finalizers, nativebinding.RecordFinalizer)})
 	}
+	e.queue.Forget(name)
 	return true
 }
 
 func collectionCandidate(w *wf.Workflow) bool {
-	return terminalWorkflow(w) && w.Labels[nativebinding.EngineLabel] == nativebinding.EngineValue && (w.Spec.TTLStrategy == nil || slices.Contains(w.Finalizers, nativebinding.RecordFinalizer))
+	return w.Annotations[collectionIncompleteAnnotation] == "" && terminalWorkflow(w) && w.Labels[nativebinding.EngineLabel] == nativebinding.EngineValue && (w.Spec.TTLStrategy == nil || slices.Contains(w.Finalizers, nativebinding.RecordFinalizer))
 }
 
 func (e *Executor) restoreCollection(ctx context.Context, r stateport.Run, w *wf.Workflow) error {
@@ -112,4 +112,32 @@ func prepareCollection(w *wf.Workflow) {
 			{Key: collectionHoldLabel, Operator: meta.LabelSelectorOpDoesNotExist},
 		}}}
 	}
+}
+
+func (e *Executor) bindCollection(ctx context.Context, t *tracking) error {
+	if e.config.Runs == nil || e.config.Progress == nil {
+		return errCollectionStore
+	}
+	r, err := e.config.Runs.Run(ctx, t.binding.RunID)
+	if err != nil {
+		return err
+	}
+	if !terminalChild(r) {
+		return errArchivePending
+	}
+	b := runBinding(r.Admission, r.RepositoryID, nativebinding.Object{Namespace: r.Admission.Identity.Namespace, Name: r.Origin.WorkflowName, UID: r.Origin.NativeUID()})
+	if b.Workflow != t.binding.Workflow || b.RunID != t.binding.RunID {
+		return ownership(nil)
+	}
+	var child *childObservation
+	if scheduledChildRun(r) {
+		child, err = e.loadChild(ctx, r.ID)
+		if err != nil {
+			return err
+		}
+	}
+	e.mu.Lock()
+	t.binding, t.plan, t.child = b, r.Admission.Plan.Clone(), child
+	e.mu.Unlock()
+	return nil
 }

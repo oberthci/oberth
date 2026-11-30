@@ -186,10 +186,7 @@ func TestExpiredObservationReadsOnceWithinBudget(t *testing.T) {
 			default:
 				t.Fatal("expiry skipped its final native read")
 			}
-			want := 1
-			if complete {
-				want = 0
-			}
+			want := 0
 			if ctx.Err() != nil || len(e.tracked) != 0 || e.config.Progress.(*reviewR2Progress).invalidated != want {
 				t.Fatal("final read exceeded its budget, leaked tracking or discarded durable evidence")
 			}
@@ -197,20 +194,25 @@ func TestExpiredObservationReadsOnceWithinBudget(t *testing.T) {
 	}
 }
 
-func TestExpiredCompleteEvidenceKeepsArchiveDurabilityDeadline(t *testing.T) {
-	t.Parallel()
+func TestExpiredEvidenceUsesOnlyTheCollectionGiveupMarker(t *testing.T) {
 	e, tr, _, now := reviewR2Executor(t, &reviewR2Reporter{})
 	t.Cleanup(e.collector.queue.ShutDown)
-	tr.completed, tr.previousComplete = true, true
-	tr.evidenceUntil = now.Add(-time.Second)
-	e.collectFinished(tr)
-	archive := e.collector.tracked[tr.binding.Workflow.Name]
-	if !archive.archiveEvidenceUntil.Equal(tr.evidenceUntil) {
-		t.Fatal("expired handoff discarded the archive durability deadline")
+	tr.completed = true
+	tr.evidenceUntil = now.Add(-time.Minute)
+	e.process(t.Context(), tr.binding.Workflow.Name)
+	if e.config.Progress.(*reviewR2Progress).invalidated != 0 || e.config.Metrics.IncompleteEvidence.Load() != 0 {
+		t.Fatal("live expiry invalidated evidence before collection's outcome")
 	}
-	e.collector.liveArchivePending(t.Context(), archive, &archiveCheckError{errArchivePending})
-	if e.config.Progress.(*reviewR2Progress).invalidated != 1 {
-		t.Fatal("unarchived logs left expired evidence eligible for reuse")
+	archive := e.collector.tracked[tr.binding.Workflow.Name]
+	if archive == nil {
+		t.Fatal("expired observation lost its collection handoff")
+	}
+	e.collector.startCollection(archive)
+	until := archive.collectionUntil
+	*now = now.Add(time.Minute)
+	e.collector.startCollection(archive)
+	if !archive.collectionUntil.Equal(until) {
+		t.Fatal("the collection deadline moved")
 	}
 }
 

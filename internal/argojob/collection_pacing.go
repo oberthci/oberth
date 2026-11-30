@@ -49,11 +49,13 @@ func (e *Executor) retryArchive(t *tracking, cause error) {
 }
 
 func (e *Executor) retryArchiveLocked(t *tracking, cause error) {
-	delay := min(archiveRetryBase<<min(t.archiveFailures, 6), archiveRetryMax)
+	e.startCollectionLocked(t)
+	delay := min(archiveRetryBase<<min(t.archiveFailures, 6), archiveRetryMax, t.collectionUntil.Sub(e.config.Now()))
+	t.lastError = cause.Error()
 	t.archiveFailures++
 	t.archiveRetryAt = e.config.Now().Add(delay)
 	e.queue.AddAfter(t.binding.Workflow.Name, delay)
-	e.config.Logger.Warn("run log archive deferred", "run_id", t.binding.RunID, "retry_after", delay.String(), "cause", cause)
+	e.config.Logger.Warn(reasonCollectionDeferred, "run_id", t.binding.RunID, "retry_after", delay.String(), "cause", cause)
 }
 
 func (e *Executor) archivePending(t *tracking, err error) {

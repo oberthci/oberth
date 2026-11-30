@@ -2,7 +2,6 @@ package argojob
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync/atomic"
 	"testing"
@@ -65,43 +64,20 @@ func TestCollectionWorkerRetainsEightAttemptsPerWindow(t *testing.T) {
 	}
 }
 
-func TestCollectionLiveArchiveFailureInvalidatesEvidenceOnce(t *testing.T) {
+func TestCollectionKeepsCompleteEvidenceBeforeGiveup(t *testing.T) {
 	e, live, _, now := reviewR2Executor(t, &reviewR2Reporter{})
 	t.Cleanup(e.collector.queue.ShutDown)
-	track := &tracking{binding: live.binding, archiveOnly: true, archiveLive: true, archiveEvidenceUntil: now.Add(-time.Second)}
-	for range 3 {
-		e.collector.liveArchivePending(t.Context(), track, &archiveCheckError{errArchivePending})
+	track := &tracking{binding: live.binding, archiveOnly: true}
+	e.collector.startCollection(track)
+	until := track.collectionUntil
+	for range 10 {
+		e.collector.retryArchive(track, errArchivePending)
+		*now = track.archiveRetryAt
+		if !track.collectionUntil.Equal(until) {
+			t.Fatal("retry extended the collection deadline")
+		}
 	}
-	if e.config.Progress.(*reviewR2Progress).invalidated != 1 || e.config.Metrics.IncompleteEvidence.Load() != 1 {
-		t.Fatal("live archive failure invalidated evidence more than once or lost its metric", e.config.Progress.(*reviewR2Progress).invalidated, e.config.Metrics.IncompleteEvidence.Load())
-	}
-}
-
-func TestCollectionCleanupFailureKeepsCompleteEvidence(t *testing.T) {
-	e, live, _, now := reviewR2Executor(t, &reviewR2Reporter{})
-	t.Cleanup(e.collector.queue.ShutDown)
-	track := &tracking{binding: live.binding, archiveOnly: true, archiveLive: true, archiveEvidenceUntil: now.Add(-time.Second)}
-	e.collector.liveArchivePending(t.Context(), track, errors.New("cleanup patch refused"))
 	if e.config.Progress.(*reviewR2Progress).invalidated != 0 || e.config.Metrics.IncompleteEvidence.Load() != 0 {
-		t.Fatal("collection cleanup failure invalidated complete evidence")
-	}
-}
-
-func TestCollectionArchiveFailureAfterTransientAttemptsInvalidatesEvidenceOnce(t *testing.T) {
-	e, live, _, now := reviewR2Executor(t, &reviewR2Reporter{})
-	t.Cleanup(e.collector.queue.ShutDown)
-	track := &tracking{binding: live.binding, archiveOnly: true, archiveLive: true, archiveEvidenceUntil: now.Add(time.Minute)}
-	for range observationAttempts {
-		e.collector.liveArchivePending(t.Context(), track, &archiveCheckError{errArchivePending})
-	}
-	if track.archiveLive || e.config.Progress.(*reviewR2Progress).invalidated != 0 {
-		t.Fatal("transient archive attempts exceeded their bound or invalidated early")
-	}
-	*now = now.Add(2 * time.Minute)
-	for range 2 {
-		e.collector.liveArchivePending(t.Context(), track, &archiveCheckError{errArchivePending})
-	}
-	if e.config.Progress.(*reviewR2Progress).invalidated != 1 || e.config.Metrics.IncompleteEvidence.Load() != 1 {
-		t.Fatal("archive backoff lost the live evidence deadline", e.config.Progress.(*reviewR2Progress).invalidated, e.config.Metrics.IncompleteEvidence.Load())
+		t.Fatal("a transient collection failure invalidated evidence")
 	}
 }

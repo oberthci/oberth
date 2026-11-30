@@ -189,6 +189,11 @@ func (s *collectionScan) archiveAbsentNode(ctx context.Context, n wf.NodeStatus,
 // A committed handoff is read-only. Before that handoff, the record finalizer
 // also protects terminal evidence missed by the live observer or a restart.
 func (e *Executor) observeArchive(ctx context.Context, t *tracking) error {
+	if t.binding.RepositoryID == 0 {
+		if err := e.bindCollection(ctx, t); err != nil {
+			return err
+		}
+	}
 	ready, err := e.archiveReady(ctx, t)
 	if err != nil {
 		return err
@@ -229,7 +234,7 @@ func (e *Executor) collectArchive(ctx context.Context, t *tracking, w *wf.Workfl
 		return err
 	}
 	if err = e.archivedEntries(ctx, t.binding, entries); err != nil {
-		return &archiveCheckError{err}
+		return err
 	}
 	if err := e.recordCollected(ctx, t, w, pods); err != nil {
 		return err
@@ -249,7 +254,3 @@ func (e *Executor) settleArchive(ctx context.Context, t *tracking, w *wf.Workflo
 	t.settled = true
 	return nil
 }
-
-type archiveCheckError struct{ error }
-
-func (e *archiveCheckError) Unwrap() error { return e.error }

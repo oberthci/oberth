@@ -2,7 +2,6 @@ package argojob
 
 import (
 	"context"
-	"errors"
 	"slices"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -18,7 +17,7 @@ func (e *Executor) recordCollected(ctx context.Context, t *tracking, w *wf.Workf
 		return nil
 	}
 	if e.config.Runs == nil || e.config.Progress == nil {
-		return errors.New("native evidence store is unavailable")
+		return errCollectionStore
 	}
 	r, err := e.config.Runs.Run(ctx, t.binding.RunID)
 	if err != nil || r.EvidenceComplete {

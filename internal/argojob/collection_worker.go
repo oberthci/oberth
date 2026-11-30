@@ -2,9 +2,7 @@ package argojob
 
 import (
 	"context"
-	"errors"
 	"slices"
-	"time"
 
 	"github.com/oberthci/oberth/internal/nativebinding"
 )
@@ -24,6 +22,10 @@ func (e *Executor) collectionDue(t *tracking) bool {
 		e.collectFinished(t)
 		e.retire(t)
 		return false
+	}
+	e.startCollection(t)
+	if e.collectionExpired(t) {
+		return true
 	}
 	if delay := e.collectionDelay(t); delay > 0 {
 		e.queue.AddAfter(t.binding.Workflow.Name, delay)
@@ -76,33 +78,5 @@ func (e *Executor) collectFinished(t *tracking) {
 		}
 	}
 	seed := trackingSeed{child: t.child, completed: true, archiveOnly: true, historical: historical}
-	if t.previousComplete || t.settled && !e.expired(t) {
-		seed.archiveEvidenceUntil = t.evidenceUntil
-	}
 	e.collector.track(t.binding, t.plan, seed)
-}
-
-// Newly settled live observations keep their existing bounded transient
-// attempts. Only a failed durability check can invalidate their evidence;
-// waiting behind collection work cannot do so.
-func (e *Executor) liveArchivePending(ctx context.Context, t *tracking, cause error) bool {
-	var check *archiveCheckError
-	if errors.As(cause, &check) && !t.archiveEvidenceUntil.IsZero() && !e.config.Now().Before(t.archiveEvidenceUntil) {
-		if err := e.config.Progress.AdvanceNative(ctx, t.binding.RunID); err != nil {
-			e.logError(ctx, t.binding.RunID, err)
-		} else {
-			t.archiveEvidenceUntil = time.Time{}
-			e.config.Metrics.IncompleteEvidence.Add(1)
-		}
-	}
-	if !t.archiveLive {
-		return false
-	}
-	t.refusals++
-	if t.refusals < observationAttempts {
-		e.queue.AddRateLimited(t.binding.Workflow.Name)
-		return true
-	}
-	t.archiveLive = false
-	return false
 }

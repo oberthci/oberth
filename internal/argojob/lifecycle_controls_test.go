@@ -153,7 +153,7 @@ func (b bindingRefusal) Steps(ctx context.Context, id string) ([]stepmodel.RunSt
 	return b.owner.Steps(ctx, id)
 }
 
-func TestEvidenceRefusalsStopAfterFiveAttempts(t *testing.T) {
+func TestLiveEvidenceRefusalsHandOffAfterFiveAttempts(t *testing.T) {
 	t.Parallel()
 	c, f, b := observationFixture(t)
 	n := nativeNode("one", "", wf.NodeFailed, 1)
@@ -161,7 +161,7 @@ func TestEvidenceRefusalsStopAfterFiveAttempts(t *testing.T) {
 	f.Object.Status.Phase = wf.WorkflowFailed
 	f.Object.Status.Nodes = wf.Nodes{n.ID: n}
 	c.Cache = &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{nativePod(f.Object, n, 7)}}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	attempts, terminals := 0, 0
 	c.Metrics = &argojob.Metrics{}
@@ -177,8 +177,8 @@ func TestEvidenceRefusalsStopAfterFiveAttempts(t *testing.T) {
 	}}
 	c.Reporter = &reportSpy{FinishedFunc: func(context.Context, string, argojob.Observation) error { terminals++; return nil }}
 	_ = argojob.New(c).Run(ctx)
-	if c.Metrics.IncompleteEvidence.Load() != 1 {
-		t.Error("evidence failure metric missing")
+	if c.Metrics.IncompleteEvidence.Load() != 0 {
+		t.Error("live handoff invalidated evidence before collection gave up")
 	}
 	if attempts != 5 || terminals != 1 {
 		t.Fatal(attempts, terminals)

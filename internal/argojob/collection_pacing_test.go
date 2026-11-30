@@ -180,7 +180,7 @@ func TestCollectionRetryBackoffSurvivesWatchEvents(t *testing.T) {
 		}
 		now = now.Add(want)
 	}
-	if !bytes.Contains(output.Bytes(), []byte("run log archive deferred")) || !bytes.Contains(output.Bytes(), []byte("retry_after=1h0m0s")) {
+	if !bytes.Contains(output.Bytes(), []byte(reasonCollectionDeferred)) || !bytes.Contains(output.Bytes(), []byte("retry_after=1h0m0s")) {
 		t.Fatal("archive delay has no visible reason", output.String())
 	}
 }

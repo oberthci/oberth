@@ -58,8 +58,7 @@ type tracking struct {
 	archiveOnly              bool
 	archiveRetryAt           time.Time
 	archiveFailures          int
-	archiveLive              bool
-	archiveEvidenceUntil     time.Time
+	collectionUntil          time.Time
 	evidenceUntil            time.Time
 	captures                 map[string]bool
 	pending                  map[string]captureJob
@@ -68,13 +67,12 @@ type tracking struct {
 }
 
 type trackingSeed struct {
-	child                *childObservation
-	steps                []stepmodel.RunStep
-	nodes                []stateport.Node
-	completed            bool
-	archiveOnly          bool
-	historical           bool
-	archiveEvidenceUntil time.Time
+	child       *childObservation
+	steps       []stepmodel.RunStep
+	nodes       []stateport.Node
+	completed   bool
+	archiveOnly bool
+	historical  bool
 }
 
 func (e *Executor) track(b nativebinding.RunBinding, plan admissioncontract.Plan, seed trackingSeed) {
@@ -85,8 +83,6 @@ func (e *Executor) track(b nativebinding.RunBinding, plan admissioncontract.Plan
 		t.child = seed.child
 		t.archiveOnly = seed.archiveOnly
 		t.historical = seed.historical
-		t.archiveEvidenceUntil = seed.archiveEvidenceUntil
-		t.archiveLive = !seed.archiveEvidenceUntil.IsZero()
 		if seed.completed {
 			t.completed = true
 			if !seed.archiveOnly {
@@ -250,6 +246,9 @@ func (e *Executor) restoreSnapshot(ctx context.Context, r stateport.Run, child *
 	return nil
 }
 func (e *Executor) process(ctx context.Context, name string) {
+	if ctx.Err() != nil {
+		return
+	}
 	e.mu.Lock()
 	t := e.tracked[name]
 	e.mu.Unlock()
@@ -258,6 +257,9 @@ func (e *Executor) process(ctx context.Context, name string) {
 		return
 	}
 	if !e.collectionDue(t) {
+		return
+	}
+	if e.settleExpiredCollection(ctx, t) {
 		return
 	}
 	parent := ctx
@@ -270,11 +272,8 @@ func (e *Executor) process(ctx context.Context, name string) {
 	}
 	e.logObservation(ctx, t, err)
 	// The finalizer retains the source while this name waits in the queue.
-	// Read it once more before expiry can invalidate the durable evidence.
+	// Read it once more before handing the terminal record to collection.
 	if e.expired(t) {
-		if !t.previousComplete {
-			e.exhausted(parent, t, errors.Join(errors.New("terminal evidence window expired"), err))
-		}
 		e.queue.Forget(name)
 		e.collectFinished(t)
 		e.retire(t)
@@ -285,10 +284,7 @@ func (e *Executor) process(ctx context.Context, name string) {
 		return
 	}
 	if t.archiveOnly {
-		if e.liveArchivePending(ctx, t, err) {
-			return
-		}
-		e.archivePending(t, err)
+		e.collectionFailed(t, err)
 		return
 	}
 	var readError *nativeReadError
@@ -299,10 +295,18 @@ func (e *Executor) process(ctx context.Context, name string) {
 		e.queue.AddRateLimited(name)
 		return
 	}
-	e.exhausted(parent, t, err)
 	e.queue.Forget(name)
 	e.collectFinished(t)
 	e.retire(t)
+}
+
+func (e *Executor) collectionFailed(t *tracking, err error) {
+	if !errors.Is(err, errCollectionPending) && t.refusals < observationAttempts-1 {
+		t.refusals++
+		e.queue.AddRateLimited(t.binding.Workflow.Name)
+		return
+	}
+	e.archivePending(t, err)
 }
 
 func (e *Executor) observationSucceeded(t *tracking) {
@@ -323,6 +327,9 @@ func (e *Executor) observe(ctx context.Context, t *tracking) error {
 }
 
 func (e *Executor) observationBudget(t *tracking) time.Duration {
+	if t.archiveOnly && !e.collectionExpired(t) {
+		return min(e.config.ObservationTimeout, t.collectionUntil.Sub(e.config.Now()))
+	}
 	if t.completed && !t.archiveOnly && !e.expired(t) {
 		return min(e.config.ObservationTimeout, t.evidenceUntil.Sub(e.config.Now()))
 	}
@@ -457,16 +464,6 @@ func (e *Executor) publish(ctx context.Context, t *tracking, o Observation) erro
 		e.queue.AddAfter(t.binding.Workflow.Name, terminalEvidenceGrace)
 	}
 	return err
-}
-func (e *Executor) exhausted(ctx context.Context, t *tracking, cause error) {
-	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
-	defer cancel()
-	e.config.Metrics.IncompleteEvidence.Add(1)
-	err := e.config.Progress.AdvanceNative(ctx, t.binding.RunID)
-	if err != nil && t.completed {
-		e.queue.AddAfter(t.binding.Workflow.Name, time.Second)
-	}
-	e.logError(ctx, t.binding.RunID, errors.Join(cause, err))
 }
 
 // Native reads may fail while Argo continues; they never consume store refusals.
