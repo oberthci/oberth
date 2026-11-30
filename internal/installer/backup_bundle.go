@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -93,7 +92,13 @@ func inspectWhileWriting(out io.Writer, write func(io.Writer) error, inspect fun
 	}()
 	err := write(io.MultiWriter(out, pipe))
 	_ = pipe.CloseWithError(err)
-	return errors.Join(err, <-done)
+	inspection := <-done
+	// An aborted source leaves the inspector with an incomplete pipe. That
+	// secondary error must not obscure the source's actionable refusal.
+	if err != nil {
+		return err
+	}
+	return inspection
 }
 
 type countingWriter struct {

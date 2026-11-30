@@ -87,7 +87,7 @@ func (e *Engine) forwardStore(ctx context.Context, cfg secretstore.Config, ca []
 }
 
 func (d *forwardingDialer) storeClient(connection secretstore.Connection) (*secretstore.Client, error) {
-	connection.BeforeProbeCancel = d.closeConnections
+	connection.BeforeProbeCancel = d.closeProbeConnection
 	return secretstore.New(connection)
 }
 

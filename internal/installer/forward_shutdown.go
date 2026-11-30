@@ -30,13 +30,18 @@ func (d *forwardingDialer) Dial(protocols ...string) (httpstream.Connection, str
 	return &forwardingConnection{Connection: conn, closing: &d.closing, owner: d}, protocol, nil
 }
 
-// Close the forwarder's local peers before deliberately aborting a probe.
-// Both native copiers then see their own closed socket, rather than a peer RST.
-func (d *forwardingDialer) closeConnections() {
+// Close only this probe's local peer before deliberately aborting its HTTP
+// response. Other requests on the same forward keep their own sockets.
+func (d *forwardingDialer) closeProbeConnection(peer net.Addr) {
+	if peer == nil {
+		return
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for conn := range d.locals {
-		_ = conn.Close()
+		if remote := conn.RemoteAddr(); remote.Network() == peer.Network() && remote.String() == peer.String() {
+			_ = conn.Close()
+		}
 	}
 }
 

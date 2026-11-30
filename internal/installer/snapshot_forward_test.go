@@ -30,7 +30,7 @@ func TestSnapshotForwardSuccessLeavesStderrEmpty(t *testing.T) {
 		return
 	}
 	t.Parallel()
-	for _, mode := range []string{"probe", "backup"} {
+	for _, mode := range []string{"probe", "backup", "concurrent"} {
 		t.Run(mode, func(t *testing.T) {
 			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSnapshotForwardSuccessLeavesStderrEmpty$", "-test.timeout=30s")
 			cmd.Env = append(os.Environ(), "OBERTH_TEST_SNAPSHOT_FORWARD="+mode)
@@ -48,6 +48,10 @@ func TestSnapshotForwardSuccessLeavesStderrEmpty(t *testing.T) {
 
 func exerciseSnapshotForward(t *testing.T, mode string) {
 	t.Helper()
+	if mode == "concurrent" {
+		exerciseConcurrentSnapshotForward(t)
+		return
+	}
 	var snapshots atomic.Int64
 	server := httptest.NewTLSServer(snapshotForwardHandler(t, mode, &snapshots))
 	defer server.Close()

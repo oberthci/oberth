@@ -5,11 +5,17 @@ import (
 	"os"
 	"strings"
 	"syscall"
+
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func backupFailure(code string, err error, path string) error {
 	if err == nil {
 		return nil
+	}
+	var refusal *publicerr.Error
+	if errors.As(err, &refusal) && refusal.Code() == publicerr.Forbidden {
+		return err
 	}
 	return described(code, err, path+"\n"+backupCause(err, err.Error()))
 }

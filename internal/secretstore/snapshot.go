@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptrace"
+	"sync"
 )
 
 // BackupRole is bound only to the installation's dedicated backup account.
@@ -64,6 +67,13 @@ func (c *Client) snapshotReadable(ctx context.Context, token []byte) (bool, erro
 	// needs an extra ACL right absent from the existing scoped backup policy.
 	probe, cancel := context.WithCancel(ctx)
 	defer cancel()
+	var peer net.Addr
+	var mu sync.Mutex
+	probe = httptrace.WithClientTrace(probe, &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+		mu.Lock()
+		peer = info.Conn.LocalAddr()
+		mu.Unlock()
+	}})
 	response, err := c.openSnapshot(probe, token, c.http)
 	if err != nil {
 		return false, err
@@ -73,7 +83,10 @@ func (c *Client) snapshotReadable(ctx context.Context, token []byte) (bool, erro
 	// the bounded prefix so the transport owns the unfinished response.
 	n, err := io.Copy(io.Discard, io.LimitReader(response.Body, snapshotProbeBytes))
 	if n == snapshotProbeBytes && c.beforeProbeCancel != nil {
-		c.beforeProbeCancel()
+		mu.Lock()
+		address := peer
+		mu.Unlock()
+		c.beforeProbeCancel(address)
 	}
 	cancel()
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -29,13 +30,15 @@ type Connection struct {
 	ServerName string
 	CA         []byte
 	Transport  http.RoundTripper
-	// BeforeProbeCancel closes an owned forwarding peer before HTTP cancellation.
-	BeforeProbeCancel func()
+	// BeforeProbeCancel closes only the probe's forwarding peer before HTTP
+	// cancellation. The address is its client-side local address; concurrent
+	// requests on the same client must remain open.
+	BeforeProbeCancel func(net.Addr)
 }
 type Client struct {
 	http              *http.Client
 	address           string
-	beforeProbeCancel func()
+	beforeProbeCancel func(net.Addr)
 }
 type Request struct {
 	Query  url.Values
