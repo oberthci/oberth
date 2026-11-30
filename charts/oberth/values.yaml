@@ -48,6 +48,8 @@ logs:
   run_limit_bytes: 67108864
 schedules:
   max_entries: 256
+# Supplied by the installer from admissioncontract.AssistEnabled.
+assistEnabled: false
 assist:
   ttl_seconds: 1200
 adminPublicKeySHA256: ''

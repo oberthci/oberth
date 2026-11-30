@@ -478,6 +478,10 @@
         "max_entries"
       ]
     },
+    "assistEnabled": {
+      "type": "boolean",
+      "description": "Generated from the installer's AssistEnabled gate; not an operator choice."
+    },
     "assist": {
       "type": "object",
       "additionalProperties": false,

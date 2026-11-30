@@ -50,6 +50,12 @@ ineligible. Follow the [assistance procedure](operations.md#wait-retry-and-assis
 
 ## Keys, recovery and trust
 
+When a release enables assist, the server ServiceAccount can create `pods/exec` only in its pipeline
+namespace. Kubernetes RBAC permits exec into any Pod there; held-step identity, eligibility and caller
+checks remain server responsibilities. Install/upgrade review shows this permission. The release's
+single assist gate controls the grant; disabled releases, controllers and pipeline accounts have no
+chart-granted exec permission. Cluster administrators can independently grant broader access.
+
 Keep profile directories mode 0700 and credentials 0600. Use HTTPS, including localhost. The CLI
 checks the saved installation's CA, sends credentials only there and refuses redirects. The bridge
 reuses that transport without widening host trust. Browser bearers belong to one origin; sign out on

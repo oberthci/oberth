@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"helm.sh/helm/v3/pkg/action"
 	"helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/chart/loader"
@@ -28,7 +29,12 @@ func inputs(ch *chart.Chart, overrides map[string]any, namespace string) (map[st
 	}
 	priority := slices.ContainsFunc(ch.Templates, func(file *chart.File) bool { return file.Name == "templates/control-priority.yaml" })
 	defaults = namespaceValues(defaults, namespace, priority)
-	return namespaceValues(merge(defaults, overrides), namespace, priority), nil
+	values := namespaceValues(merge(defaults, overrides), namespace, priority)
+	if _, declared := ch.Values["assistEnabled"]; declared {
+		// Generated release fact, never an operator choice or a retained override.
+		values["assistEnabled"] = admissioncontract.AssistEnabled
+	}
+	return values, nil
 }
 
 func preparedChart(ch *chart.Chart, values map[string]any, namespace string) (*chart.Chart, map[string]any, error) {

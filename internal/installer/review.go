@@ -67,6 +67,9 @@ func review(p *Plan, release string) []string {
 		lines = append(lines, "Login plugin: "+p.plugin)
 	}
 	lines = append(lines, reviewSettings(p, values)...)
+	if values["assistEnabled"] == true {
+		lines = append(lines, fmt.Sprintf("Assist permission: create pods/exec in %s for ServiceAccount %s/oberth.", p.choices.PipelineNamespace, p.choices.Namespace))
+	}
 	lines = append(lines, reviewEgress(p, values)...)
 	lines = append(lines, reviewNativeChoices(p, values)...)
 	lines = append(lines, reviewSourcePins(p.history.Choices.Values, values, p.history.Deployed.Number > 0)...)

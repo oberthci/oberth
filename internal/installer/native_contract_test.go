@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
+
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -110,6 +112,9 @@ func TestNativeServerVerbsContract(t *testing.T) {
 		{APIGroups: []string{""}, Resources: []string{"serviceaccounts"}, Verbs: []string{"get", "create"}},
 		{APIGroups: []string{"argoproj.io"}, Resources: []string{"cronworkflows"}, Verbs: []string{"get", "list", "create", "update", "delete"}},
 		{APIGroups: []string{""}, Resources: []string{"configmaps"}, ResourceNames: []string{"oberth-source", "oberth-sync-limits"}, Verbs: []string{"get"}},
+	}
+	if admissioncontract.AssistEnabled {
+		want = slices.Insert(want, 4, rbacv1.PolicyRule{APIGroups: []string{""}, Resources: []string{"pods/exec"}, Verbs: []string{"create"}})
 	}
 	var actual rbacv1.Role
 	if err := json.Unmarshal([]byte(jsonOf(t, role)), &actual); err != nil {

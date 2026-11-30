@@ -16,6 +16,11 @@ rules:
   - apiGroups: ['']
     resources: [pods/log]
     verbs: [get]
+  {{- if .Values.assistEnabled }}
+  - apiGroups: ['']
+    resources: [pods/exec]
+    verbs: [create]
+  {{- end }}
   - apiGroups: ['']
     resources: [serviceaccounts]
     verbs: [get, create]
