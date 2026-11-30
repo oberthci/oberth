@@ -3,6 +3,8 @@ package service_test
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 
@@ -17,15 +19,30 @@ func TestRealTransportBindingsCompile(t *testing.T) {
 	f := setup(t)
 	bindings := f.s.Bindings()
 
-	n := 0
+	var names []string
 	for _, d := range apicontract.Definitions(bindings) {
 		if !d.Bound {
 			t.Fatal("unbound service tool", d.Name)
 		}
-		n++
+		names = append(names, d.Name)
 	}
-	if n != 76 {
-		t.Fatalf("bindings %d", n)
+	want := strings.Fields(`
+run_next logs run_cancel run_check run_get run_hold_abandon run_hold_exec run_hold_list
+run_patch run_list run_logs run_purge run_resume run_rerun run_wait status wait
+issue_import issue_append issue_close issue_create issue_delete issue_get issue_get_many
+issue_list issue_lock issue_reopen issue_update
+secret_put access_allow access_dismiss access_list access_revoke
+workflow_capability_get workflow_capability_grant workflow_capability_revoke
+promote promote_retry promote_status promotion_list publication_abandon publish_retry
+receive_outbox sync publication_list
+admin_access_list admin_audit_record admin_idle admin_public_identity admin_readiness admin_version
+audit_list client_renew repo_add repo_archive repo_list repo_remove repo_unarchive repo_verify
+uplink_add uplink_cert uplink_invite uplink_list uplink_revoke uplink_rotate uplink_scope
+upstream_add upstream_list upstream_provide_key upstream_remove
+events_wait schedule_list schedule_pause schedule_resume schedule_trigger sync_status system_status
+`)
+	if !slices.Equal(names, want) {
+		t.Fatalf("bindings\n got: %v\nwant: %v", names, want)
 	}
 }
 func TestTransportPreparationRejectsHiddenLogBeforeStreaming(t *testing.T) {
