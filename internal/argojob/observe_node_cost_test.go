@@ -14,10 +14,6 @@ import (
 
 func TestObserveUnrelatedNodeHeartbeatCost(t *testing.T) {
 	f := newNativeCostFixture(t, 100, 10)
-	for i := range 1000 {
-		_, err := f.kube.CoreV1().Nodes().Create(t.Context(), &core.Node{ObjectMeta: meta.ObjectMeta{Name: fmt.Sprintf("unrelated-%04d", i)}, Status: core.NodeStatus{Conditions: []core.NodeCondition{{Type: core.NodeReady, Status: core.ConditionTrue}}}}, meta.CreateOptions{})
-		compositionOK(t, err)
-	}
 	ctx, cancel := context.WithCancel(t.Context())
 	ready, done, observed := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	go func() { defer close(done); _ = f.hub.Run(ctx, func() { close(ready) }) }()
@@ -52,5 +48,5 @@ func TestObserveUnrelatedNodeHeartbeatCost(t *testing.T) {
 	if after != writes || afterEvidence != evidence {
 		t.Fatal("unrelated heartbeats wrote public progress", after-writes, afterEvidence-evidence)
 	}
-	t.Logf("observers=100 matching=10 cached_nodes=1001 unrelated_heartbeat_events=10000 wall_ms=%.4f process_cpu_ms=%.4f heap_bytes=%d cumulative_process_write_bytes=%d", float64(costNow().Sub(started))/1e6, cpuAfter-cpuBefore, memory.HeapAlloc, ioAfter-ioBefore)
+	t.Logf("observers=100 matching=10 cached_nodes=1025 unrelated_heartbeat_events=10000 wall_ms=%.4f process_cpu_ms=%.4f heap_bytes=%d cumulative_process_write_bytes=%d", float64(costNow().Sub(started))/1e6, cpuAfter-cpuBefore, memory.HeapAlloc, ioAfter-ioBefore)
 }
