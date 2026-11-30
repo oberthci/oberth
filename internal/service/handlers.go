@@ -17,7 +17,7 @@ func (s *Service) PrepareRunGet(ctx context.Context, c apicontract.Caller, q api
 	if q.View != "" && q.View != "summary" && q.View != "full" && q.View != "dashboard" {
 		return nil, bad("view")
 	}
-	call, err := s.prepareRunGet(ctx, c.Actor, runQuery{ID: q.ID, Offset: q.StepOffset, Limit: q.StepLimit, Helpers: q.View == "full"})
+	call, err := s.prepareRunGet(ctx, c.Actor, runQuery{ID: q.ID, Offset: q.StepOffset, Limit: q.StepLimit, Helpers: q.View == "full", AssistAfter: q.AssistAfter, AssistLimit: q.AssistLimit})
 	return call, err
 }
 func (s *Service) PrepareRunList(ctx context.Context, c apicontract.Caller, q apicontract.RunListArgs) (apicontract.Call[apicontract.RunPage], error) {

@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -100,13 +101,16 @@ func (e *Executor) HoldExec(ctx context.Context, r HoldExecRequest) (ExecResult,
 
 // Inspect only a secret-free remaining graph. Check before recording the
 // inspection intent, so a refusal cannot taint the run or its retry chain.
-func (e *Executor) secretFreeInspection(ctx context.Context, b nativebinding.RunBinding) error {
+func (e *Executor) secretFreeInspection(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
 	if e.config.Runs == nil {
 		return resumeRefusal(ReasonResumeStart, "inspection plan unavailable")
 	}
 	r, err := e.config.Runs.Run(ctx, b.RunID)
 	if err != nil {
 		return err
+	}
+	if !inspectionEligible(r, h) {
+		return notHeld(nil)
 	}
 	w, err := e.unpacked(ctx, b)
 	if err != nil {
@@ -185,5 +189,15 @@ func (e *Executor) checkHoldExec(ctx context.Context, r HoldExecRequest) error {
 	if live.AvailabilityUnknown || live.Generation != r.Hold.Generation || live.State != "held" {
 		return notHeld(nil)
 	}
-	return e.secretFreeInspection(ctx, r.Binding)
+
+	return e.secretFreeInspection(ctx, r.Binding, r.Hold)
+}
+
+func inspectionEligible(r stateport.Run, h model.LiveHold) bool {
+	for _, entry := range r.Admission.Plan.Entries {
+		if entry.Path == h.Step {
+			return entry.HoldArmed && entry.HoldEligible && !entry.Dynamic && !entry.ResultConsumed
+		}
+	}
+	return false
 }

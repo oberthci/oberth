@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/stateport"
 	"golang.org/x/time/rate"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -71,6 +72,7 @@ type NativeClients struct {
 }
 
 type Config struct {
+	PatchSecrets       func(context.Context, stateport.Run) ([][]byte, error)
 	AssistSource       func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error)
 	InstanceID         string
 	SecretStore        runtimeconfig.SecretDelivery

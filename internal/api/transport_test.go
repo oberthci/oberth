@@ -101,7 +101,7 @@ func TestToolRegistryAndDecodeContract(t *testing.T) {
 	}
 	request(f, "POST", "/mcp", []byte(`{"jsonrpc":"2.0","id":1,"method":"server/discover"}`))
 	tools := listTools(t, r, admin())
-	if len(tools) != 76 {
+	if len(tools) != 77 {
 		t.Fatalf("incomplete inventory: %d", len(tools))
 	}
 	for _, tool := range tools {
@@ -138,6 +138,8 @@ func toolArgs(m apicontract.Metadata) map[string]any {
 	case "wait", "promote_status", "run_wait":
 		delete(args, "repo")
 		args["id"] = "12345678"
+	case "run_resume":
+		args["hold_generation"] = 1
 	case "run_purge":
 		args["what"] = "logs"
 	case "issue_get_many", "issue_close_many":

@@ -82,6 +82,14 @@ func RunStart(recorded *time.Time, steps []RunStep) *time.Time {
 	return start
 }
 
+// AssistPatch shows availability metadata without paths or patch bytes.
+type AssistPatch struct {
+	SHA256  string `json:"sha256"`
+	Bytes   int64  `json:"bytes"`
+	Version int64  `json:"version"`
+	State   string `json:"state"`
+}
+
 // RunSummary is the public run projection. DisplayReason is empty or a complete
 // phrase of at most 40 characters, without ellipsis or free-form native text.
 // Detail holds full diagnostics for on-demand display; views never truncate reasons.
@@ -103,4 +111,7 @@ type RunSummary struct {
 	Steps          []RunStep      `json:"steps,omitzero"`
 	NextStepOffset *int           `json:"next_step_offset,omitempty"`
 	Failure        *FailureRecord `json:"failure,omitempty"`
+	AssistCount    int64          `json:"assist_count"`
+	AssistSteps    []string       `json:"assist_steps,omitzero"`
+	AssistPatch    *AssistPatch   `json:"assist_patch,omitempty"`
 }

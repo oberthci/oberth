@@ -29,6 +29,7 @@ func (f *testMovingGit) Publish(ctx context.Context, p model.Publication) (gitpo
 }
 
 type testHolds struct {
+	PatchFunc  func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error)
 	ResumeFunc func(context.Context, stateport.Run, model.LiveHold, service.HoldResumption) error
 	mu         sync.Mutex
 	live       map[string][]model.LiveHold
@@ -125,4 +126,8 @@ func (f *testTimers) Delays() []time.Duration {
 
 func (f *testHolds) Resume(ctx context.Context, r stateport.Run, h model.LiveHold, q service.HoldResumption) error {
 	return f.ResumeFunc(ctx, r, h, q)
+}
+
+func (f *testHolds) Patch(ctx context.Context, r stateport.Run, q apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
+	return f.PatchFunc(ctx, r, q)
 }

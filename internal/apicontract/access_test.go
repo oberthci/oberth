@@ -39,7 +39,7 @@ func TestAuthorityClassesAndUnknownActions(t *testing.T) {
 }
 func TestRequiredUsesEveryDeclaration(t *testing.T) {
 	definitions := apicontract.Definitions(apicontract.Bindings{})
-	if len(definitions) != 76 {
+	if len(definitions) != 77 {
 		t.Fatal("tool inventory changed", len(definitions))
 	}
 	for _, d := range definitions {

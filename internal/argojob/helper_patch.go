@@ -107,6 +107,11 @@ func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
 	if v != "" && json.Unmarshal([]byte(v), &excludes) != nil {
 		return nil, assistpatch.Refuse("patch outputs unresolved")
 	}
+	if op == "preview" {
+		candidate, err := assistpatch.CollectSource(ctx, o.sourceRoot(), o.snapshot, assistpatch.SourcePolicy{Ignores: o.manifest.Ignores, IgnoredTracked: o.manifest.IgnoredTracked, Excludes: excludes})
+		candidate.Delivered = o.delivered
+		return candidate, err
+	}
 	o.stopLocked()
 	o.captured = true
 	var err error

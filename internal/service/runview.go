@@ -24,6 +24,8 @@ type runQuery struct {
 	Status                     stepmodel.RunStatus
 	Latest, Own, Held          bool
 	Until                      string
+	AssistAfter                int64
+	AssistLimit                int
 	Trigger                    model.RunTrigger
 	Upstreams                  []string
 }
@@ -75,6 +77,9 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	out, err := s.record(ctx, a, r)
 	if err != nil {
 		return out, err
+	}
+	if err = s.cyclePage(ctx, r, q, &out); err != nil {
+		return apicontract.RunRecord{}, err
 	}
 	usage, err := s.c.Logs.Usage(ctx, r)
 	if err != nil {

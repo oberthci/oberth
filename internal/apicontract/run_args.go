@@ -24,10 +24,12 @@ type RunCheckArgs struct {
 }
 
 type RunGetArgs struct {
-	ID         string `json:"id,omitempty" desc:"Select the exact record ID returned by a list or action; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
-	StepLimit  int    `json:"step_limit,omitempty" desc:"Bound the requested logical-step page; step counts still describe the complete admitted plan." min:"0" max:"100" default:"100" sensitive:"false" position:"0"`
-	StepOffset int    `json:"step_offset,omitempty" desc:"Continue at next_step_offset from the preceding logical-step page." min:"0" sensitive:"false" position:"0"`
-	View       string `json:"view,omitempty" desc:"Choose summary, full or dashboard detail; summary is the default and step pages remain bounded." default:"summary" sensitive:"false" position:"0"`
+	AssistAfter int64  `json:"assist_after,omitempty" min:"0" desc:"Continue at next_assist_after from the preceding cycle page." sensitive:"false" position:"0"`
+	AssistLimit int    `json:"assist_limit,omitempty" min:"0" max:"200" default:"50" desc:"Bound assistance cycles to 50 by default, at most 200." sensitive:"false" position:"0"`
+	ID          string `json:"id,omitempty" desc:"Select the exact record ID returned by a list or action; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
+	StepLimit   int    `json:"step_limit,omitempty" desc:"Bound the requested logical-step page; step counts still describe the complete admitted plan." min:"0" max:"100" default:"100" sensitive:"false" position:"0"`
+	StepOffset  int    `json:"step_offset,omitempty" desc:"Continue at next_step_offset from the preceding logical-step page." min:"0" sensitive:"false" position:"0"`
+	View        string `json:"view,omitempty" desc:"Choose summary, full or dashboard detail; summary is the default and step pages remain bounded." default:"summary" sensitive:"false" position:"0"`
 }
 
 type RunListArgs struct {

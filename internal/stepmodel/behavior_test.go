@@ -65,11 +65,13 @@ func TestCountsRefuseInvalidStatusWithoutPartialResult(t *testing.T) {
 func TestRunCloneIsIndependentAtEveryReference(t *testing.T) {
 	at := time.Unix(10, 0).UTC()
 	commit, phase, offset := "commit", NativeRunning, 2
-	original := RunSummary{CommitSHA: &commit, NativePhase: &phase, StartedAt: &at, FinishedAt: &at, NextStepOffset: &offset,
+	original := RunSummary{AssistSteps: []string{"build"}, AssistPatch: &AssistPatch{State: "sealed"}, CommitSHA: &commit, NativePhase: &phase, StartedAt: &at, FinishedAt: &at, NextStepOffset: &offset,
 		Steps:   []RunStep{{StartedAt: &at, FinishedAt: &at, Attempts: []StepAttempt{{NodeID: "node"}}, Logs: []LogSelector{{Container: "main"}}}},
 		Failure: &FailureRecord{Retry: RetryHint{After: &at}}}
 	before, _ := json.Marshal(original)
 	copy := original.Clone()
+	copy.AssistSteps[0] = "changed"
+	copy.AssistPatch.State = "changed"
 	*copy.CommitSHA = "changed"
 	*copy.NativePhase = NativeFailed
 	*copy.NextStepOffset = 9

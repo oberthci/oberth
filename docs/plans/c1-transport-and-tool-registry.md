@@ -63,7 +63,7 @@ The tool registry exposes these operation families:
 | Family | Surface |
 | --- | --- |
 | Run observation and evidence | `status`, `wait`, `logs`, `run_list`, `run_get`, `run_logs`, `run_next`, `system_status` |
-| Run actions and assistance | `run_check`, `run_cancel`, `run_rerun`, `run_resume`, `run_purge`, `run_hold_list`, `run_hold_exec`, `run_hold_abandon` |
+| Run actions and assistance | `run_check`, `run_cancel`, `run_rerun`, `run_resume`, `run_purge`, `run_hold_list`, `run_hold_exec`, `run_hold_abandon`, `run_patch` |
 | Publication and promotion | `sync`, `promote`, `promotion_list`, `promote_status`, `promote_retry`, `publish_retry`, `publication_abandon` |
 | Issues | `issue_create`, `issue_get`, `issue_get_many`, `issue_list`, `issue_update`, `issue_append`, `issue_close`, `issue_reopen`, `issue_delete`, `issue_lock`, `issue_import` |
 | Identity and repository administration | `uplink_add`, `uplink_scope`, `uplink_invite`, `uplink_cert`, `client_renew`, `uplink_list`, `uplink_revoke`, `uplink_rotate`, `upstream_add`, `upstream_list`, `upstream_remove`, `upstream_provide_key`, `repo_add`, `repo_verify`, `repo_list`, `repo_remove`, `repo_archive`, `repo_unarchive` |
@@ -304,3 +304,25 @@ attempts; historical artifact reads → retained logs.
 ### Fix and resume
 
 `run_resume {id,commit}` and `oberth run resume <id> <commit>` return `{run,mode,detail}`. Mode is retry or, only with assist enabled, in-pod. The latter includes deadline_remaining_ms (-1 when no native deadline is set) and advice: retry when remaining time is shorter than the failed command's duration before holding. Advice never refuses or extends a deadline. No new status, event kind or display layout is introduced.
+
+### Assistance patch reads
+
+`run_patch {id,step?,sha256?,byte_offset?,max_bytes?}` and GET
+`/api/runs/{run}/patch` use the existing typed binding and C2 boundary.
+A page contains base_commit, sha256, version, files, bytes, complete, available,
+patch and next_byte_offset. Pages are at most 64 KiB, preserve UTF-8 bytes and
+require the complete digest when continuing. Digest changes refuse the page.
+Each page refreshes hold-exec identity, scope, frozen eligibility and native
+binding; ordinary run views disclose neither patch bytes nor file lists.
+Read does not open a cycle, audit an intervention, stop inspections or resume.
+The whole candidate is checked for exact run-secret values before any page.
+Unavailable resolution refuses without names, values, match excerpts or causes.
+Exact matching is defence in depth, not proof of secret absence.
+
+Run summaries expose exact assist_count, ordered assist_steps and digest/size/state
+metadata. Run get additionally pages attributed assist_cycles at 50 by default,
+maximum 200, using next_assist_after. The browser reuses its reason and detail
+areas for `assisted ×N · steps · actors` and per-cycle outcomes. Zero-cycle taint
+retains `assisted; not evidence`, never `×0`; no new status, row label or colour.
+`TestAssistPatchTransportSurface`, `TestAssistDisplayCountStepsActors` and
+`TestAssistMessageBounds` guard the surface and complete bounded messages.

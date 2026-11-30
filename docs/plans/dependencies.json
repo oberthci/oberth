@@ -272,6 +272,7 @@
       "internal/app",
       "internal/argojob",
       "internal/argowatch",
+      "internal/assistpatch",
       "internal/boundedio",
       "internal/client",
       "internal/clientcert",
@@ -1170,7 +1171,8 @@
       "contents": "Held-source hash snapshots, bounded text diffs, manifests and memory-only overlays",
       "consumers": [
         "C5",
-        "C6"
+        "C6",
+        "C11"
       ]
     }
   },

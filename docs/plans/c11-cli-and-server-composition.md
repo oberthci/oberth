@@ -335,3 +335,18 @@ Wire aliases → explicit DTOs; engine fallback → native Argo; startup migrati
 operator cutover outside the product.
 
 Run next alone requires an interactive input terminal and advertises form support. It uses bounded read-only MRTR, binds opaque continuation and exact arguments, and prints the decision and suggested command without executing it. EOF, decline and interruption submit nothing. Other explicit actions retain their existing consent and refuse unexpected interaction.
+
+### Assistance patch command and display
+
+`oberth run patch <id>` invokes the canonical run_patch binding. Step, sha256,
+byte-offset and max-bytes select a digest-bound page; JSON retains every response
+field and text prints the digest, continuation and exact patch bytes. It never
+writes a local patch file or resumes. C11 maps the native memory page into the
+public contract without another authorization path or secret reader.
+
+Run get, list and wait show `assisted ×N · steps` outside the bounded reason cell;
+run get adds the actors and per-cycle detail. Long lists wrap completely in the
+existing detail area. Run get continues cycle history with --assist-after and
+--assist-limit. Zero-cycle assisted runs keep their evidence-exclusion reason
+and never print ×0. `TestAssistDisplayCountStepsActors` measures the CLI, browser
+and service projections; canonical CLI and transport tests cover the command.

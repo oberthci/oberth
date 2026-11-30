@@ -231,7 +231,7 @@ function runScreen(view, id) {
  const header = h("section", {class: "run-head"}), steps = h("div", {class: "steps"}), pane = h("section", {class: "log", id: "log", "aria-label": "Step log"});
  main.append(h("a", {class: "back", href: "/runs"}, "< Runs"), header, h("div", {class: "run-layout"}, steps, pane));
  view.read = async () => {
-  const run = await get(path + "?" + params({view: "dashboard", step_limit: 100, step_offset: view.offset}), signal);
+  const run = await get(path + "?" + params({view: "dashboard", step_limit: 100, step_offset: view.offset, assist_after: new URLSearchParams(location.search).get("assist_after")}), signal);
   if (signal.aborted) return;
   if (!visibleRepo(run.repo)) { view.logs?.abort(); view.actions?.remove(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
   view.repositories ||= get("/api/repos?" + params({repo: run.repo}), signal).catch(error => { view.repositories = null; throw error; });

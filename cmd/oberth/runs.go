@@ -18,6 +18,14 @@ func renderRuns(out io.Writer, runs []any, page map[string]any, detail bool) err
 	if err := renderTable(out, rows); err != nil {
 		return err
 	}
+	for _, row := range runs {
+		run := row.(map[string]any)
+		if text := assistSummary(run); text != "" {
+			if err := writeWrapped(out, publicText(run["id"])+" · "+text); err != nil {
+				return err
+			}
+		}
+	}
 	if detail {
 		for _, row := range runs {
 			if err := renderRun(out, row.(map[string]any), true); err != nil {
@@ -78,6 +86,9 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 // renderRunFacts shows where the run came from beside what it ran; assistance
 // appears only when the push asked for it.
 func renderRunFacts(out io.Writer, run map[string]any, detail bool) error {
+	if err := renderAssistFacts(out, run, detail); err != nil {
+		return err
+	}
 	for _, key := range []string{"repo", "ref", "selected_file", "commit_sha", "trigger", "schedule_entry", "rerun_of", "actor", "assist_requested", "display_reason", "next_step_offset", "log_usage"} {
 		if key == "assist_requested" && run[key] != true {
 			continue

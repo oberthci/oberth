@@ -282,3 +282,32 @@ request, including refused admissions and reruns, without another admission read
 A terminal failed-run resume requires rerun visibility and fresh push authority on a non-default branch: `{id,commit}` names its exact pushed head descended from the failed commit; equal commits require a resumed predecessor. A live final-attempt hold uses `{id,step,hold_generation}` under current resume authority, keeps the same run and returns its cycle sequence. A commit on a live hold refuses. Eligibility and secret checks precede the transaction; audit, cycle open/join and Assisted commit before explicit dispatch. Exec uses the same generation-bound cycle path. A failed fix remains held at the next generation; notices and run_wait continuation distinguish generations. Neither fix nor restart renews deadlines; restart observes exact receipts without redispatch. Abandon releases without rerunning. Cancelled, passed, release, tag, schedule and promotion runs refuse resume; the default branch refuses too. Passed resumed runs allow one explicit ordinary rerun and never authorize promotion or publication. Terminal retry finish data retains `resumed_from`; same-run assistance creates no successor. Assist stays disabled until the C5 activation walks pass.
 
 Log purge preparation owns the single durable deletion intent; the service proceeds directly to removal and finish. Unknown completion refuses without changing logs, receipts or audit. Preview grants no deletion authority.
+
+### Assistance patch read boundary
+
+Run patch reuses run_hold_exec authority before and after each page and resolves
+the run again inside the current repository scope. Revocation or scope changes
+discard the entire response, including file names. C5 checks the current exact
+hold generation and frozen eligibility; C6 composes its memory overlay with a
+read-only held preview. A read neither admits an intervention nor changes SQL,
+run state or helper lifetime. Terminal reads require the matching sealed memory
+copy; collection or restart without verified held-Pod reconstruction refuses.
+No patch body enters events, notices, errors, audits, history, backups or a spool.
+
+Resolve only this run's declared/resolved secret values transiently and clear
+them after scanning the whole buffer. An exact match refuses with
+`patch holds a run secret` and
+`Remove the run secret from the workspace and request the patch again.`
+The server's write-only secret-store role cannot resolve secret-route material;
+that case refuses with `patch secret check unavailable` and the reviewed-patch
+remedy. No additional read role or helper secret access is granted. This guard
+makes no claim about transformed, encoded or undeclared values.
+
+Run views read cycle metadata from C7: exact count, steps in first-cycle order,
+current digest-chain metadata and bounded sequence pages with actors and fixed
+causes. Lists and waits carry summary metadata; only run get carries cycle pages.
+Tests: `TestAssistPatchEqualPrivilegeOnly`, `TestAssistPatchRequiresHoldExecAuthority`,
+`TestAssistPatchReadDoesNotResume`, `TestAssistPatchMemoryLifetime`,
+`TestAssistPatchMetadataOnly`, `TestAssistPatchRefusesRunSecret`,
+`TestAssistPatchPagesBindDigest`, and shared cycle_pages in MovingStateContract.
+The feature gate remains off; activation walks and guidance belong to later slices.

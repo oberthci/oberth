@@ -147,6 +147,16 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "assist_after",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "assist_limit",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "id",
         "Sensitive": false,
         "Position": 1
@@ -240,6 +250,42 @@
       }
     ],
     "SensitiveResult": null
+  },
+  {
+    "Name": "run_patch",
+    "Summary": "Read the combined assistance patch of a run.",
+    "Command": "run patch",
+    "CommandFlow": false,
+    "Arguments": [
+      {
+        "Name": "id",
+        "Sensitive": false,
+        "Position": 1
+      },
+      {
+        "Name": "step",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "sha256",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "byte_offset",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "max_bytes",
+        "Sensitive": false,
+        "Position": 0
+      }
+    ],
+    "SensitiveResult": [
+      "patch"
+    ]
   },
   {
     "Name": "run_list",

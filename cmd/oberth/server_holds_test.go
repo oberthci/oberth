@@ -9,6 +9,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/service"
@@ -121,4 +122,9 @@ func (p *holdNativeProbe) HoldResume(_ context.Context, q argojob.HoldResumeRequ
 	p.check(q.Binding, q.Hold)
 	p.effects++
 	return p.nativeErr
+}
+
+func (p *holdNativeProbe) RunPatch(_ context.Context, b nativebinding.RunBinding, q assistpatch.ReadRequest) (assistpatch.PageResult, error) {
+	p.check(b, model.LiveHold{})
+	return assistpatch.PageResult{}, nil
 }

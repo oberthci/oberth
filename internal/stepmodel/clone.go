@@ -34,6 +34,8 @@ func (s RunStep) Clone() RunStep {
 
 func (r RunSummary) Clone() RunSummary {
 	r.Diagnostic = r.Diagnostic.Clone()
+	r.AssistSteps = slices.Clone(r.AssistSteps)
+	r.AssistPatch = clonePointer(r.AssistPatch)
 	r.CommitSHA = clonePointer(r.CommitSHA)
 	r.NativePhase = clonePointer(r.NativePhase)
 	r.StartedAt = clonePointer(r.StartedAt)

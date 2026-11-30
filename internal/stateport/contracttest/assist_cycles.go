@@ -15,6 +15,7 @@ func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 	for name, check := range map[string]func(*testing.T, RunFixture){
 		"patch_release_order": checkPatchReleaseOrder,
 		"root_entrypoint":     checkCycleRootEntrypoint,
+		"cycle_pages":         checkAssistCyclePages,
 		"cycle_receipts":      checkCycleReceipts,
 		"count_and_actors":    checkCycleCountAndActors,
 		"higher_generation":   checkCycleHigherGeneration,

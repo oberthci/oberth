@@ -96,12 +96,16 @@ func (p LogsFuncs) Read(ctx context.Context, r stateport.Run, q apicontract.RunL
 func (p LogsFuncs) Purge(ctx context.Context, r stateport.Run) error { return p.PurgeFunc(ctx, r) }
 
 type HoldExecFuncs struct {
+	PatchFunc   func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error)
 	ResumeFunc  func(context.Context, stateport.Run, model.LiveHold, service.HoldResumption) error
 	ListFunc    func(context.Context, stateport.Run) ([]model.LiveHold, error)
 	AbandonFunc func(context.Context, stateport.Run, model.LiveHold) error
 	ExecFunc    func(context.Context, stateport.Run, model.LiveHold, service.HoldInspection) (apicontract.ExecResult, error)
 }
 
+func (p HoldExecFuncs) Patch(ctx context.Context, r stateport.Run, q apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
+	return p.PatchFunc(ctx, r, q)
+}
 func (p HoldExecFuncs) List(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
 	return p.ListFunc(ctx, r)
 }

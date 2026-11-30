@@ -232,6 +232,9 @@ func (s *Service) view(ctx context.Context, a actor.Actor, r stateport.Run) (ste
 	if err := s.publicCancellation(ctx, r, &v); err != nil {
 		return stepmodel.RunSummary{}, err
 	}
+	if err := s.assistSummary(ctx, r, &v); err != nil {
+		return stepmodel.RunSummary{}, err
+	}
 	evidenceReason(&v, r.Origin)
 	if r.Origin.Resumed() {
 		v.Detail = resumeDetail(r, v.Detail)

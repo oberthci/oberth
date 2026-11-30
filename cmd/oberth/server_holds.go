@@ -6,6 +6,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -14,6 +15,7 @@ import (
 )
 
 type holdNative interface {
+	RunPatch(context.Context, nativebinding.RunBinding, assistpatch.ReadRequest) (assistpatch.PageResult, error)
 	HoldResume(context.Context, argojob.HoldResumeRequest) error
 	Find(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error)
 	Holds(context.Context, nativebinding.RunBinding) ([]model.LiveHold, error)

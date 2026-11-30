@@ -14,7 +14,9 @@ import (
 // RunRecord is one run as run_get and run_list return it: the run projection
 // and the recorded cause of the run, both visible only inside the caller's scope.
 type RunRecord struct {
-	LogUsage *logcontract.Usage `json:"log_usage,omitempty"`
+	AssistCycles    []AssistCycle      `json:"assist_cycles,omitzero"`
+	NextAssistAfter *int64             `json:"next_assist_after,omitempty"`
+	LogUsage        *logcontract.Usage `json:"log_usage,omitempty"`
 	stepmodel.RunSummary
 	model.RunCause
 	// SelectedFile is the explicit workflow choice, including refused admissions.

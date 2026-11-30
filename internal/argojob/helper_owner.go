@@ -144,7 +144,7 @@ func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 		_ = stream.send(holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Reason: "rerun requires server exec"})
 		return
 	}
-	if r.Op == "capture" || r.Op == "unseal" || r.Op == "rehydrate" {
+	if r.Op == "capture" || r.Op == "unseal" || r.Op == "rehydrate" || r.Op == "preview" {
 		o.patchRequest(ctx, r, stream)
 		return
 	}
@@ -177,7 +177,7 @@ func validHoldOperation(r holdRequest) bool {
 		return r.Generation > 0
 	case "exec":
 		return r.Generation > 0 && r.OperationID != "" && len(r.Argv) > 0 && r.Argv[0] != ""
-	case "rerun", "capture", "unseal", "rehydrate":
+	case "rerun", "capture", "unseal", "rehydrate", "preview":
 		return r.Generation > 0 && r.OperationID != ""
 	}
 	return false
@@ -214,7 +214,7 @@ func (o *holdOwner) admit(r holdRequest) (*inspection, holdFrame, <-chan time.Ti
 
 func privilegedHoldOp(op string) bool {
 	switch op {
-	case "rerun", "capture", "unseal", "rehydrate":
+	case "rerun", "capture", "unseal", "rehydrate", "preview":
 		return true
 	}
 	return false

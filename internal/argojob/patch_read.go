@@ -1,0 +1,136 @@
+package argojob
+
+import (
+	"context"
+	"time"
+
+	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+type patchRead struct {
+	binding nativebinding.RunBinding
+	query   assistpatch.ReadRequest
+	run     stateport.Run
+}
+
+func (e *Executor) RunPatch(ctx context.Context, b nativebinding.RunBinding, q assistpatch.ReadRequest) (assistpatch.PageResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var out assistpatch.PageResult
+	err := e.patches.With(ctx, b.RunID, func(s *assistpatch.State, present bool) error {
+		// Read the chain head under the same gate as release and collection.
+		r, err := e.config.Runs.Run(ctx, b.RunID)
+		if err != nil {
+			return err
+		}
+		if !patchReadBinding(r, b) {
+			return assistpatch.Unavailable()
+		}
+		read := patchRead{binding: b, query: q, run: r}
+		candidate, err := e.patchCandidate(ctx, read, s, present)
+		if err != nil {
+			return err
+		}
+		values, err := e.patchSecrets(ctx, r)
+		defer func() {
+			for _, v := range values {
+				clear(v)
+			}
+		}()
+		if err != nil {
+			return assistpatch.Refuse("patch secret check unavailable")
+		}
+		out, err = assistpatch.Page(candidate, q, values)
+		return err
+	})
+	if err != nil {
+		return assistpatch.PageResult{}, err
+	}
+	return out, nil
+}
+
+func patchReadBinding(r stateport.Run, b nativebinding.RunBinding) bool {
+	main, ok := mainBinding(r)
+	return ok && r.ID == b.RunID && r.Origin.AssistRequested && b.Workflow.UID != "" && r.Origin.NativeUID() == b.Workflow.UID && r.Origin.WorkflowName == b.Workflow.Name && r.Admission.Identity.Namespace == b.Workflow.Namespace && main.Revision == b.Revision
+}
+
+func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpatch.State, present bool) (assistpatch.State, error) {
+	if p.run.Status != stepmodel.RunRunning {
+		// Retention grants availability, never a new role or a helper promise.
+		if !retainedPatch(p, *s, present) {
+			return assistpatch.State{}, assistpatch.Unavailable()
+		}
+		return *s, nil
+	}
+	h, err := e.selectedPatchHold(ctx, p)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	if err = e.restorePatch(ctx, p.binding, p.run, s); err != nil {
+		return assistpatch.State{}, err
+	}
+	var capture assistpatch.Capture
+	if err = e.patchRPC(ctx, h, "preview", &capture); err != nil {
+		return assistpatch.State{}, err
+	}
+	cycle, err := e.config.Runs.OpenAssistCycle(ctx, p.run.ID, h.NodeID)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	seq := s.Metadata.Version
+	if cycle.Sequence > 0 {
+		seq = cycle.Sequence
+	}
+	return e.composeHeldPatch(ctx, p.run, *s, heldCapture{sequence: seq, capture: capture})
+}
+
+func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.LiveHold, error) {
+	rows, err := e.Holds(ctx, p.binding)
+	if err != nil {
+		return model.LiveHold{}, err
+	}
+	var selected []model.LiveHold
+	for _, h := range rows {
+		if p.query.Step == "" || h.Step == p.query.Step {
+			selected = append(selected, h)
+		}
+	}
+	if len(selected) != 1 {
+		return model.LiveHold{}, assistpatch.Refuse("select one held step")
+	}
+	h := selected[0]
+	if err = e.checkHoldExec(ctx, HoldExecRequest{Binding: p.binding, Hold: h}); err != nil {
+		return model.LiveHold{}, err
+	}
+	if !heldHasMain(p.run, h.Step) {
+		return model.LiveHold{}, assistpatch.Unavailable()
+	}
+	return h, nil
+}
+
+func (e *Executor) patchSecrets(ctx context.Context, r stateport.Run) ([][]byte, error) {
+	if e.config.PatchSecrets != nil {
+		return e.config.PatchSecrets(ctx, r)
+	}
+	// The server's write-only store role cannot resolve secret-route material.
+	// Missing resolution refuses; it grants neither the server nor helper a new role.
+	for _, entry := range r.Admission.Plan.Entries {
+		if entry.SecretRoute {
+			return nil, assistpatch.Unavailable()
+		}
+	}
+	for _, grant := range r.Admission.Grants {
+		if grant.Kind == "secret" {
+			return nil, assistpatch.Unavailable()
+		}
+	}
+	return nil, nil
+}
+
+func retainedPatch(p patchRead, s assistpatch.State, present bool) bool {
+	return terminalChild(p.run) && p.query.Step == "" && present && s.Metadata.State == "sealed" && p.run.Assistance.Patch.State == "sealed" && s.Metadata.Digest == p.run.Assistance.Patch.Digest && s.Metadata.Version == p.run.Assistance.Patch.Version
+}

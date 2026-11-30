@@ -67,6 +67,9 @@ func renderFacts(out io.Writer, path string, value any, detail bool) error {
 }
 
 func renderObject(out io.Writer, path string, value map[string]any, detail bool) error {
+	if _, ok := value["patch"]; ok {
+		return renderPatch(out, value)
+	}
 	if handled, err := renderView(out, value, detail); handled {
 		return err
 	}

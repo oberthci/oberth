@@ -1,5 +1,11 @@
 "use strict";
-function runMessage(run) { return [run.selected_file ? run.selected_file + " selected" : "", run.display_reason].filter(Boolean).join(" · "); }
+function assistStep(step) { return step || "root"; }
+function assistSummary(run) {
+ if (!(run.assist_count > 0)) return "";
+ const actors = [...new Set((run.assist_cycles || []).map(c => c.actor).filter(Boolean))];
+ return ["assisted ×" + run.assist_count, (run.assist_steps || []).map(assistStep).join(", "), actors.join(", ")].filter(Boolean).join(" · ");
+}
+function runMessage(run) { return [run.selected_file ? run.selected_file + " selected" : "", assistSummary(run), run.display_reason].filter(Boolean).join(" · "); }
 function runIdentity(run) {
  return h("p", {class: "identity", "aria-label": "Run and commit"}, h("span", {title: "Run ID"}, "run " + run.id.slice(0, 8)), h("span", {class: "commit"}, " · ", h("span", {title: "Commit ID"}, "commit " + (run.commit_sha ? run.commit_sha.slice(0, 12) : "unknown"))));
 }
@@ -9,6 +15,8 @@ function runOrigin(run) {
 }
 function runDetail(run, open, origin) {
  return h("details", {open: open ? "" : null}, h("summary", {}, "Detail"), run.detail ? h("pre", {}, run.detail) : null,
+  ...(run.assist_cycles || []).map(c => h("pre", {}, [c.sequence, assistStep(c.step), c.actor, c.outcome, c.cause].filter(v => v !== undefined && v !== "").join(" · "))),
+  run.next_assist_after ? h("a", {href: "?" + params({assist_after: run.next_assist_after})}, "More assistance cycles") : null,
   h("pre", {class: "mono"}, ["Run ID: " + run.id, "Object ID: " + run.object_sha, "Commit ID: " + (run.commit_sha || "unknown"), run.repo + " · " + run.ref, origin, fullTimes(run)].filter(Boolean).join("\n")), logUsage(run.log_usage), otherRuns(run));
 }
 function otherRuns(run) { return h("a", {href: "/runs?" + params({repo: run.repo, ref: run.ref})}, "Other runs of this ref"); }
@@ -20,7 +28,7 @@ function runHeader(run, actions, open) {
  new ResizeObserver((_, observer) => { if (row.isConnected) fitRunHeader(row); else observer.disconnect(); }).observe(row);
  return [row,
   run.selected_file ? h("p", {class: "run-file"}, "Workflow: " + run.selected_file) : null,
-  run.display_reason ? h("p", {class: "run-reason"}, run.failure ? h("b", {class: "failed-step"}, run.failure.failed_step_name || run.failure.failed_step) : null, run.display_reason) : null,
+  (assistSummary(run) || run.display_reason) ? h("p", {class: "run-reason"}, run.failure ? h("b", {class: "failed-step"}, run.failure.failed_step_name || run.failure.failed_step) : null, [assistSummary(run), run.display_reason].filter(Boolean).join(" · ")) : null,
   h("div", {class: "run-meta muted"}, h("div", {class: "run-metadata"}, h("span", {class: "run-ref", title: run.repo + " · " + refName(run.ref)}, run.repo + " · " + refName(run.ref)), runIdentity(run), origin ? h("span", {class: "meta-extra", "aria-label": "Started by"}, " · " + origin) : null,
    h("span", {class: "meta-extra"}, " · ", run.started_at ? "Started " : "Created ", h("time", {datetime: run.started_at || run.created_at, title: fullTimes(run)}, time(run.started_at || run.created_at)))), runDetail(run, open, origin))].filter(Boolean);
 }

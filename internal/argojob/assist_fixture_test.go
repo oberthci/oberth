@@ -91,6 +91,7 @@ func newPatchFixture(t *testing.T) *patchFixture {
 	f.binding = nativebinding.RunBinding{RunID: "patch-run", Workflow: nativebinding.Object{Namespace: "runs", Name: "workflow", UID: "native"}, Revision: f.b.Revision}
 	r := stateport.Run{Revision: 1, Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}, WorkflowName: "workflow", WorkflowUID: "native"}, Admission: admissioncontract.PreparedView{SourceBindings: []sourcecontract.Binding{f.b}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "a", Template: "leaf"}, {Path: "b", Template: "leaf"}}}}}
 	r.ID = "patch-run"
+	r.Admission.Identity.Namespace = "runs"
 	r.Status = stepmodel.RunRunning
 	body, err := json.Marshal(r.Admission)
 	if err != nil {
