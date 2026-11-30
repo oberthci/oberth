@@ -115,7 +115,8 @@ func assertMatrixExit(t *testing.T, tc receiveExitCase, err error, triggered boo
 	shape, damage := tc.exit, tc.damage
 	switch shape {
 	case "disconnect", "cancel":
-		if damage != "directory" && damage != "unknown" && !triggered {
+		// Malformed hooks can stop Git before it emits report-status.
+		if damage != "directory" && damage != "link" && damage != "unknown" && !triggered {
 			t.Error("final status exit did not occur")
 		}
 		if err == nil {
