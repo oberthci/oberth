@@ -59,7 +59,7 @@ func TestBBlockedReaderCannotDelayClose(t *testing.T) {
 	owner, client := net.Pipe()
 	defer client.Close()
 	observed := &observedHoldConn{Conn: owner, writing: make(chan struct{})}
-	go o.request(observed)
+	go o.request(t.Context(), observed)
 	if err := writeHoldFrame(client, holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "exec", Argv: []string{"printf", "output"}}); err != nil {
 		t.Fatal(err)
 	}

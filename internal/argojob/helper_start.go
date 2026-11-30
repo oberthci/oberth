@@ -25,6 +25,7 @@ type HoldIO struct {
 type holdRuntime struct {
 	start      func([]string) (*inspection, error)
 	root       string
+	sourceRoot string
 	env        func(string) string
 	now        func() time.Time
 	after      func(time.Duration) <-chan time.Time

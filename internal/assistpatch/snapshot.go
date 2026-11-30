@@ -1,0 +1,244 @@
+package assistpatch
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+)
+
+type Snapshot map[string]Stamp
+type inventory struct {
+	ctx     context.Context
+	root    string
+	files   Snapshot
+	entries int
+}
+
+// SnapshotRoot hashes once at hold entry. It never retains pre-hold file bodies.
+func SnapshotRoot(ctx context.Context, root string) (Snapshot, error) {
+	inv := inventory{ctx: ctx, root: root, files: Snapshot{}}
+	err := filepath.WalkDir(root, inv.visit)
+	return inv.files, err
+}
+func (i *inventory) visit(p string, d fs.DirEntry, err error) error {
+	if err != nil {
+		return Unavailable()
+	}
+	if i.ctx.Err() != nil {
+		return i.ctx.Err()
+	}
+	if p == i.root {
+		return nil
+	}
+	name, err := filepath.Rel(i.root, p)
+	if err != nil {
+		return Unavailable()
+	}
+	name = filepath.ToSlash(name)
+	if name == ".git" {
+		if d.IsDir() {
+			return filepath.SkipDir
+		}
+		return nil
+	}
+	i.entries++
+	if i.entries > MaxInventory+MaxFiles {
+		return Refuse("assist inventory too large")
+	}
+	if d.IsDir() {
+		return nil
+	}
+	if !validPath(name) {
+		return Refuse("patch path unsupported")
+	}
+	s, err := fileStamp(i.ctx, p, d)
+	if err == nil {
+		i.files[name] = s
+	}
+	return err
+}
+func fileStamp(ctx context.Context, p string, d fs.DirEntry) (Stamp, error) {
+	info, err := d.Info()
+	if err != nil {
+		return Stamp{}, Unavailable()
+	}
+	s := Stamp{Size: info.Size(), Exec: info.Mode()&0111 != 0, Special: !info.Mode().IsRegular()}
+	if s.Special {
+		return s, nil
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return s, Unavailable()
+	}
+	h := sha256.New()
+	_, err = io.Copy(h, &contextReader{ctx: ctx, r: f})
+	closeErr := f.Close()
+	if err != nil || closeErr != nil {
+		return s, Unavailable()
+	}
+	s.Digest = hex.EncodeToString(h.Sum(nil))
+	return s, nil
+}
+
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r *contextReader) Read(p []byte) (int, error) {
+	if r.ctx.Err() != nil {
+		return 0, r.ctx.Err()
+	}
+	return r.r.Read(p)
+}
+
+type SourcePolicy struct {
+	Ignores  map[string][]byte
+	Excludes []string
+}
+
+func CollectSource(ctx context.Context, root string, before Snapshot, policy SourcePolicy) (Capture, error) {
+	now, err := SnapshotRoot(ctx, root)
+	if err != nil {
+		return Capture{}, err
+	}
+	out := Capture{Changes: map[string]Change{}}
+	total := 0
+	for _, p := range changedPaths(before, now) {
+		if p == ".oberth" || strings.HasPrefix(p, ".oberth/") {
+			return Capture{}, Refuse("patch includes .oberth files")
+		}
+		if policy.skip(p, before[p]) {
+			continue
+		}
+		if len(out.Changes) >= MaxFiles {
+			return Capture{}, Refuse("patch exceeds file bounds")
+		}
+		f, err := collectFile(ctx, filepath.Join(root, filepath.FromSlash(p)), before[p], now[p])
+		if err != nil {
+			return Capture{}, err
+		}
+		total += len(f.Data)
+		if total > MaxBytes {
+			return Capture{}, Refuse("patch exceeds byte bound")
+		}
+		out.Changes[p] = Change{Before: before[p], File: f}
+	}
+	return out, nil
+}
+func changedPaths(before, now Snapshot) []string {
+	paths := map[string]bool{}
+	for p, s := range before {
+		if now[p] != s {
+			paths[p] = true
+		}
+	}
+	for p, s := range now {
+		if before[p] != s {
+			paths[p] = true
+		}
+	}
+	return Paths(paths)
+}
+func (p SourcePolicy) skip(name string, old Stamp) bool {
+	return excluded(name, p.Excludes) || old.Digest == "" && !old.Special && ignored(name, p.Ignores)
+}
+func collectFile(ctx context.Context, p string, old, current Stamp) (File, error) {
+	if old.Special || current.Special {
+		return File{}, Refuse("patch file type unsupported")
+	}
+	if current.Size > MaxFile || old.Size > MaxFile {
+		return File{}, Refuse("patch exceeds file bounds")
+	}
+	f := File{Deleted: current.Digest == "", Exec: current.Exec}
+	if f.Deleted {
+		return f, nil
+	}
+	if ctx.Err() != nil {
+		return f, ctx.Err()
+	}
+	data, err := readText(p)
+	if err != nil {
+		return f, err
+	}
+	f.Data = data
+	if f.Stamp() != current {
+		return f, Unavailable()
+	}
+	return f, nil
+}
+func readText(p string) ([]byte, error) {
+	file, err := os.Open(p)
+	if err != nil {
+		return nil, Unavailable()
+	}
+	data, err := io.ReadAll(io.LimitReader(file, MaxFile+1))
+	closeErr := file.Close()
+	if err != nil || closeErr != nil {
+		return nil, Unavailable()
+	}
+	if len(data) > MaxFile {
+		return nil, Refuse("patch exceeds file bounds")
+	}
+	if !text(data) {
+		return nil, Refuse("patch includes binary files")
+	}
+	return data, nil
+}
+func text(b []byte) bool { return utf8.Valid(b) && !strings.ContainsRune(string(b), 0) }
+
+// Rehydrate verifies delivered files against both the entry snapshot and current bytes.
+func Rehydrate(ctx context.Context, root string, entry Snapshot, m Manifest) (map[string]File, error) {
+	out := map[string]File{}
+	total := 0
+	for p, s := range m.Files {
+		if !validPath(p) || entry[p] != s {
+			return nil, Unavailable()
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		f, err := deliveredFile(filepath.Join(root, p), s)
+		if err != nil {
+			return nil, err
+		}
+		total += len(f.Data)
+		if total > MaxBytes {
+			return nil, Unavailable()
+		}
+		out[p] = f
+	}
+	return out, nil
+}
+func deliveredFile(p string, s Stamp) (File, error) {
+	f := File{Deleted: s.Digest == "", Exec: s.Exec}
+	info, err := os.Lstat(p)
+	if f.Deleted {
+		if !os.IsNotExist(err) {
+			return f, Unavailable()
+		}
+		return f, nil
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Size() > MaxFile {
+		return f, Unavailable()
+	}
+	f.Data, err = readText(p)
+	if err != nil || f.Stamp() != s {
+		return File{}, Unavailable()
+	}
+	return f, nil
+}
+func excluded(p string, paths []string) bool {
+	for _, x := range paths {
+		if p == x || strings.HasPrefix(p, x+"/") {
+			return true
+		}
+	}
+	return false
+}

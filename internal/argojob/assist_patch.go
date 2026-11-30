@@ -1,0 +1,279 @@
+package argojob
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func mainBinding(r stateport.Run) (sourcecontract.Binding, bool) {
+	for _, b := range r.Admission.SourceBindings {
+		if b.Descriptor.Kind == sourcecontract.Main {
+			return b, true
+		}
+	}
+	return sourcecontract.Binding{}, false
+}
+func (e *Executor) patchRPC(ctx context.Context, h model.LiveHold, op string, value any) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	out, diagnostic := &boundedOutput{limit: assistpatch.MaxWire}, &boundedOutput{limit: 4096}
+	id := "patch-" + op
+	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, op, id), Out: out, Err: diagnostic})
+	f, _, ok := holdReply(diagnostic.body.Bytes())
+	if err != nil || !ok || f.Type != "exit" || f.Code != 0 || out.truncated {
+		return patchRPCFailure(f, ok)
+	}
+	if f.Generation != h.Generation || f.OperationID != id {
+		return assistpatch.Unavailable()
+	}
+	if value != nil && json.Unmarshal(out.body.Bytes(), value) != nil {
+		return assistpatch.Unavailable()
+	}
+	return nil
+}
+func patchRPCFailure(f holdFrame, ok bool) error {
+	if ok && f.Type == "refused" {
+		switch f.Reason {
+		case "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved":
+			return assistpatch.Refuse(f.Reason)
+		}
+	}
+	return assistpatch.Unavailable()
+}
+func (e *Executor) patchBase(ctx context.Context, b sourcecontract.Binding, paths map[string]bool) (map[string]assistpatch.File, map[string][]byte, error) {
+	if e.config.AssistSource == nil {
+		return nil, nil, assistpatch.Unavailable()
+	}
+	body, err := e.config.AssistSource(ctx, b)
+	if err != nil {
+		return nil, nil, assistpatch.Unavailable()
+	}
+	defer body.Close()
+	return assistpatch.ReadBase(ctx, body, paths)
+}
+func (e *Executor) restorePatch(ctx context.Context, b nativebinding.RunBinding, r stateport.Run, s *assistpatch.State) error {
+	p := r.Assistance.Patch
+	if p.State == "blocked" && p.Version == 0 {
+		return assistpatch.Unavailable()
+	}
+	if p.State != "sealed" {
+		return nil
+	}
+	if s.Metadata.State == "sealed" && s.Metadata.Digest == p.Digest && s.Metadata.Version == p.Version {
+		return nil
+	}
+	rec, err := e.newestPatchPod(ctx, b, r)
+	if err != nil {
+		return err
+	}
+	rebuilt, err := e.rebuildPatch(ctx, r, rec)
+	if err == nil {
+		*s = rebuilt
+	}
+	return err
+}
+func (e *Executor) newestPatchPod(ctx context.Context, b nativebinding.RunBinding, r stateport.Run) (assistpatch.Recovery, error) {
+	holds, err := e.Holds(ctx, b)
+	if err != nil {
+		return assistpatch.Recovery{}, assistpatch.Unavailable()
+	}
+	var chosen *assistpatch.Recovery
+	var newest time.Time
+	for _, h := range holds {
+		rec, err := e.readPatchPod(ctx, b, h)
+		if err != nil || !matchesPatchPod(rec.Manifest, r, b, h) {
+			continue
+		}
+		if chosen == nil || h.HeldSince.After(newest) {
+			chosen = &rec
+			newest = h.HeldSince
+		}
+	}
+	if chosen == nil {
+		return assistpatch.Recovery{}, assistpatch.Unavailable()
+	}
+	return *chosen, nil
+}
+func (e *Executor) readPatchPod(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) (assistpatch.Recovery, error) {
+	var rec assistpatch.Recovery
+	if h.AvailabilityUnknown || h.State != "held" {
+		return rec, assistpatch.Unavailable()
+	}
+	if err := e.verifyHold(ctx, b, h); err != nil {
+		return rec, err
+	}
+	err := e.patchRPC(ctx, h, "rehydrate", &rec)
+	return rec, err
+}
+func matchesPatchPod(m assistpatch.Manifest, r stateport.Run, b nativebinding.RunBinding, h model.LiveHold) bool {
+	return m.Run == r.ID && m.Commit == b.Revision.Commit && m.NativeUID == b.Workflow.UID && m.PodUID == h.PodUID && m.Version == r.Assistance.Patch.Version && m.Patch == r.Assistance.Patch.Digest
+}
+func (e *Executor) rebuildPatch(ctx context.Context, r stateport.Run, rec assistpatch.Recovery) (assistpatch.State, error) {
+	b, _ := mainBinding(r)
+	base, ignores, err := e.patchBase(ctx, b, patchPaths(rec.Files))
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	if !verifiedPatchFiles(rec) {
+		return assistpatch.State{}, assistpatch.Unavailable()
+	}
+	patch, err := assistpatch.Diff(base, rec.Files)
+	p := r.Assistance.Patch
+	if err != nil || sourcecontract.Digest(patch) != p.Digest || int64(len(patch)) != p.Size || !sameFiles(assistpatch.Paths(rec.Files), p.Files) {
+		return assistpatch.State{}, assistpatch.Unavailable()
+	}
+	head, err := e.config.Runs.AssistPatchHead(ctx, r.ID)
+	if err != nil || head.AfterDigest != rec.Manifest.Chain {
+		return assistpatch.State{}, assistpatch.Unavailable()
+	}
+	return assistpatch.State{Overlay: rec.Files, Base: base, Patch: patch, Metadata: p, Chain: rec.Manifest.Chain, Ignores: ignores}, nil
+}
+func verifiedPatchFiles(rec assistpatch.Recovery) bool {
+	if len(rec.Files) != len(rec.Manifest.Files) {
+		return false
+	}
+	for p, f := range rec.Files {
+		if f.Stamp() != rec.Manifest.Files[p] {
+			return false
+		}
+	}
+	return true
+}
+func patchPaths(files map[string]assistpatch.File) map[string]bool {
+	wanted := map[string]bool{}
+	for p := range files {
+		wanted[p] = true
+	}
+	return wanted
+}
+func sameFiles(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+func (e *Executor) foldHeldPatch(ctx context.Context, q HoldResumeRequest) error {
+	r, err := e.config.Runs.Run(ctx, q.Binding.RunID)
+	if err != nil {
+		return err
+	}
+	if !heldHasMain(r, q.Hold.Step) {
+		return nil
+	}
+	err = e.patches.With(ctx, r.ID, func(s *assistpatch.State, _ bool) error { return e.prepareHeldPatch(ctx, q, s) })
+	if err != nil && publicerr.Classify(err).ID == "assist_patch" {
+		e.blockPatch(ctx, q)
+	}
+	return err
+}
+func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, s *assistpatch.State) error {
+	r, err := e.config.Runs.Run(ctx, q.Binding.RunID)
+	if err != nil {
+		return err
+	}
+	if err = e.restorePatch(ctx, q.Binding, r, s); err != nil {
+		return err
+	}
+	cycle, err := e.config.Runs.AssistCycle(ctx, patchCycleQuery(q))
+	if err != nil {
+		return err
+	}
+	if cycle.Patch.State == "sealed" {
+		return nil
+	}
+	var capture assistpatch.Capture
+	sealed := false
+	defer func() {
+		if !sealed {
+			_ = e.patchRPC(ctx, q.Hold, "unseal", nil)
+		}
+	}()
+	if err = e.patchRPC(ctx, q.Hold, "capture", &capture); err != nil {
+		return err
+	}
+	next, err := e.composeHeldPatch(ctx, r, *s, heldCapture{sequence: cycle.Sequence, capture: capture})
+	if err != nil {
+		return err
+	}
+	if _, err = next.Manifest(r.ID, q.Binding.Revision.Commit, q.Binding.Workflow.UID, q.Hold.PodUID).Encode(); err != nil {
+		return err
+	}
+	if err = e.savePatch(ctx, q, cycle, patchCheckpoint{patch: next.Metadata, before: s.Chain, after: next.Chain}); err != nil {
+		return err
+	}
+	*s = next
+	sealed = true
+	return nil
+}
+
+type heldCapture struct {
+	sequence int64
+	capture  assistpatch.Capture
+}
+
+func (e *Executor) composeHeldPatch(ctx context.Context, r stateport.Run, s assistpatch.State, in heldCapture) (assistpatch.State, error) {
+	wanted := patchPaths(s.Overlay)
+	for p := range in.capture.Changes {
+		wanted[p] = true
+	}
+	b, _ := mainBinding(r)
+	blobs, ignores, err := e.patchBase(ctx, b, wanted)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	return s.Fold(in.sequence, in.capture, blobs, ignores)
+}
+func patchCycleQuery(q HoldResumeRequest) stateport.HoldAction {
+	return stateport.HoldAction{RunID: q.Binding.RunID, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Cycle: &stateport.AssistCycleChange{Generation: q.Hold.Generation}}
+}
+func (e *Executor) blockPatch(ctx context.Context, q HoldResumeRequest) {
+	cycle, err := e.config.Runs.AssistCycle(ctx, patchCycleQuery(q))
+	if err == nil && cycle.Outcome == "open" && cycle.Patch.State != "sealed" {
+		_ = e.savePatch(ctx, q, cycle, patchCheckpoint{patch: model.AssistPatch{State: "blocked"}})
+	}
+}
+
+type patchCheckpoint struct {
+	patch         model.AssistPatch
+	before, after string
+}
+
+func (e *Executor) savePatch(ctx context.Context, q HoldResumeRequest, c model.AssistCycle, p patchCheckpoint) error {
+	current, err := e.config.Runs.Run(ctx, q.Binding.RunID)
+	if err != nil {
+		return err
+	}
+	p.patch.Version = 0
+	cause := ""
+	if p.patch.State == "blocked" {
+		cause = "patch_blocked"
+	}
+	return e.config.Runs.Assist(ctx, stateport.Action{Actor: c.Actor}, stateport.HoldAction{RunID: current.ID, Step: q.Hold.Step, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Binding.Workflow.UID, Generation: q.Hold.Generation, Cause: cause, Patch: &p.patch, BeforeDigest: p.before, AfterDigest: p.after}})
+}
+
+func heldHasMain(r stateport.Run, step string) bool {
+	for _, entry := range r.Admission.Plan.Entries {
+		if entry.Path != step {
+			continue
+		}
+		for _, b := range r.Admission.SourceBindings {
+			if b.Template == entry.Template && b.Descriptor.Kind == sourcecontract.Main {
+				return true
+			}
+		}
+	}
+	return false
+}

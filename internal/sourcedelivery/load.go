@@ -39,6 +39,15 @@ func (s *Server) load(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		s.failure(w, err)
 		return
 	}
+	if s.config.Overlay != nil {
+		overlaid, overlayErr := s.config.Overlay(ctx, run, binding, staged)
+		if overlayErr != nil {
+			_ = staged.Body.Close()
+			s.failure(w, &Failure{Code: "gone", Message: "assist source unavailable"})
+			return
+		}
+		staged = overlaid
+	}
 	load := transfer{request: request, admission: run.Admission.Digest, index: index, stage: staged}
 	load.stage.Body = &failureReader{ReadCloser: staged.Body, fail: func(err error) error { return s.recordFailure(ctx, run.caller, started, err) }}
 	load.success = func() error {

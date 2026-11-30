@@ -13,14 +13,15 @@ import (
 
 func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 	for name, check := range map[string]func(*testing.T, RunFixture){
-		"root_entrypoint":   checkCycleRootEntrypoint,
-		"cycle_receipts":    checkCycleReceipts,
-		"count_and_actors":  checkCycleCountAndActors,
-		"higher_generation": checkCycleHigherGeneration,
-		"refused_preflight": checkCycleRefusedPreflight,
-		"unchanged_observe": checkCycleUnchangedObserve,
-		"bounded_history":   checkCycleBoundedHistory,
-		"history_read_path": checkCycleHistoryReadPath,
+		"patch_release_order": checkPatchReleaseOrder,
+		"root_entrypoint":     checkCycleRootEntrypoint,
+		"cycle_receipts":      checkCycleReceipts,
+		"count_and_actors":    checkCycleCountAndActors,
+		"higher_generation":   checkCycleHigherGeneration,
+		"refused_preflight":   checkCycleRefusedPreflight,
+		"unchanged_observe":   checkCycleUnchangedObserve,
+		"bounded_history":     checkCycleBoundedHistory,
+		"history_read_path":   checkCycleHistoryReadPath,
 	} {
 		t.Run(name, func(t *testing.T) { check(t, factory(t)) })
 	}

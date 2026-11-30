@@ -204,7 +204,7 @@ func reviewSilentInspection(t *testing.T) (*holdOwner, string, *inspection) {
 	handled := make(chan struct{})
 	t.Cleanup(func() { _ = client.Close(); _ = server.Close(); <-handled })
 	observed := &observedHoldConn{Conn: reviewSilentConn{server}, writing: make(chan struct{})}
-	go func() { o.request(observed); close(handled) }()
+	go func() { o.request(t.Context(), observed); close(handled) }()
 	if err := writeHoldFrame(client, holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "exec", Argv: []string{"cat", "/dev/zero"}}); err != nil {
 		t.Fatal(err)
 	}

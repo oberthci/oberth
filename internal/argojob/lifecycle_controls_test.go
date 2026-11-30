@@ -301,3 +301,10 @@ func TestPublishedTerminalIsNotReplacedByLaterDeletion(t *testing.T) {
 func (b bindingRefusal) AssistCycle(ctx context.Context, q stateport.HoldAction) (model.AssistCycle, error) {
 	return b.owner.AssistCycle(ctx, q)
 }
+
+func (b bindingRefusal) Assist(ctx context.Context, a stateport.Action, q stateport.HoldAction) error {
+	return b.owner.Assist(ctx, a, q)
+}
+func (b bindingRefusal) AssistPatchHead(ctx context.Context, id string) (model.AssistCycle, error) {
+	return b.owner.AssistPatchHead(ctx, id)
+}

@@ -91,10 +91,9 @@ func summarizeMemoryAssist(r *stateport.Run) {
 			h.Steps = append(h.Steps, cycle.Step)
 			seen[cycle.Step] = true
 		}
-		if cycle.Patch.State != "" && cycle.Patch.State != "none" {
-			h.Patch = cycle.Patch
-		}
+
 	}
+	h.Patch = model.CurrentAssistPatch(h.Cycles)
 }
 
 func updateAssistCycle(cycle *model.AssistCycle, c stateport.AssistCycleChange) error {

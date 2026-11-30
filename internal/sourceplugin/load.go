@@ -3,9 +3,12 @@ package sourceplugin
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/strictjson"
 	"io"
 	"net/http"
@@ -106,14 +109,32 @@ func receive(ctx context.Context, response *http.Response, r sourcedelivery.Load
 	if len(values) != 1 || sourcedelivery.VerifyReceipt(values[0], r, hex.EncodeToString(hash.Sum(nil))) != nil {
 		return failure(reasonReceipt)
 	}
+	return publishSource(ctx, response, f, path)
+}
+func publishSource(ctx context.Context, response *http.Response, f *os.File, path string) error {
+	manifest, err := verifyAssistManifest(response.Header.Get(assistpatch.ManifestHeader), response.Trailer.Get(sourcedelivery.ReceiptTrailer))
+	if err != nil {
+		return err
+	}
 	if ctx.Err() != nil {
 		return failure(reasonTransfer)
 	}
 	if f.Sync() != nil || f.Close() != nil {
 		return failure(reasonFile)
 	}
+	if err = saveDeliveredManifest(manifest); err != nil {
+		return err
+	}
 	if os.Rename(f.Name(), path) != nil {
 		return failure(reasonFile)
+	}
+	return nil
+}
+func saveDeliveredManifest(manifest []byte) error {
+	if len(manifest) > 0 && os.Getenv("OBERTH_ASSIST_STATE") == "1" {
+		if writeAssistManifest("/oberth-hold/state", manifest) != nil {
+			return failure(reasonFile)
+		}
 	}
 	return nil
 }
@@ -146,7 +167,7 @@ func responseFailure(response *http.Response) error {
 			return limit
 		}
 		if wire.Code == "gone" && response.StatusCode == 410 {
-			return &loadRefusal{code: wire.Code, tagMoved: wire.Message == "tag moved since admission"}
+			return &loadRefusal{code: wire.Code, tagMoved: wire.Message == "tag moved since admission", assistUnavailable: wire.Message == "assist source unavailable"}
 		}
 		return failure(reasonReceipt)
 	}
@@ -154,10 +175,11 @@ func responseFailure(response *http.Response) error {
 }
 
 type loadRefusal struct {
-	code     string
-	unit     string
-	limit    int64
-	tagMoved bool
+	code              string
+	unit              string
+	limit             int64
+	tagMoved          bool
+	assistUnavailable bool
 }
 
 func (e *loadRefusal) Error() string {
@@ -167,6 +189,9 @@ func (e *loadRefusal) Error() string {
 			return fmt.Sprintf("%s (%d files). %s", failure.Error(), e.limit, remedyTooManyFiles)
 		}
 		return fmt.Sprintf("%s (%g MiB). %s", failure.Error(), float64(e.limit)/(1<<20), failure.Remedy())
+	}
+	if e.assistUnavailable {
+		return "assist source unavailable. Push your reviewed patch for a fresh run."
 	}
 	failure := &sourcedelivery.Failure{Code: "gone"}
 	if e.tagMoved {
@@ -180,4 +205,50 @@ func loadLimit(status int, wire sourcedelivery.ErrorResponse) *loadRefusal {
 		return &loadRefusal{code: wire.Code, limit: wire.Limit, unit: wire.Unit}
 	}
 	return nil
+}
+
+func verifyAssistManifest(value, receipt string) ([]byte, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(receipt)
+	if err != nil {
+		return nil, failure(reasonReceipt)
+	}
+	var wire sourcedelivery.LoadReceipt
+	if json.Unmarshal(raw, &wire) != nil {
+		return nil, failure(reasonReceipt)
+	}
+	if value == "" {
+		if wire.ManifestDigest != "" {
+			return nil, failure(reasonReceipt)
+		}
+		return nil, nil
+	}
+	if len(value) > base64.RawStdEncoding.EncodedLen(assistpatch.MaxManifest) {
+		return nil, failure(reasonReceipt)
+	}
+	b, err := base64.RawStdEncoding.DecodeString(value)
+	if err != nil || sourcecontract.Digest(b) != wire.ManifestDigest {
+		return nil, failure(reasonReceipt)
+	}
+	if _, err = assistpatch.DecodeManifest(b); err != nil {
+		return nil, failure(reasonReceipt)
+	}
+	return b, nil
+}
+func writeAssistManifest(root string, b []byte) error {
+	f, err := os.CreateTemp(root, ".assist-manifest-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }()
+	if _, err = f.Write(b); err != nil {
+		return err
+	}
+	// The authored main container may use a different UID from the source plugin.
+	if err = f.Chmod(0444); err != nil {
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), filepath.Join(root, assistpatch.ManifestFile))
 }

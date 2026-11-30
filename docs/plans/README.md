@@ -16,7 +16,7 @@ Status: approved by the owner on 2026-11-16; changes receive plans review.
 | [C3](c3-wiring-and-submission.md) | Wiring and submission | `internal/app`: one attributed run binding carried across admission, execution, source custody, state and observation |
 | [C4](c4-admission-rules-and-plan.md) | Admission rules and plan | `pkg/argoworkflow` (with `defaults`, `specsize`): validates repository YAML; supplies declarations and the step plan for one prepared admission |
 | [C5](c5-native-execution.md) | Native execution | `internal/argojob`, `internal/argowatch`: native account/token hooks, submit once, observe or adopt the owned Workflow |
-| [C6](c6-source-delivery.md) | Source delivery | `internal/sourcedelivery`, `internal/sourceplugin`, `internal/gitcache`: exact admitted source as a read-only native input artifact; bare cache, outbox, publication mechanics |
+| [C6](c6-source-delivery.md) | Source delivery | `internal/sourcedelivery`, `internal/sourceplugin`, `internal/gitcache`, `internal/assistpatch`: exact admitted source as a read-only native input artifact; bare cache, outbox, publication mechanics |
 | [C7](c7-durable-state.md) | Durable state | `internal/store`: canonical identities, accepted work, authority, obligations, evidence; atomic facts/audit/events; verified snapshots |
 | [C8](c8-logs.md) | Logs | `internal/runlog`: bounded container output, exact span reads, filtering and evidence removal |
 | [C9](c9-install-and-upgrade.md) | Install and upgrade | `internal/installer`, `internal/setuptui`, `charts/`: one installation engine for plain prompts with a review screen and unattended use; upgrade, rollback and backup |

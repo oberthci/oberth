@@ -23,7 +23,7 @@ func TestReleaseStopsExecBeforeReplyCompletes(t *testing.T) {
 	server, client := net.Pipe()
 	defer client.Close()
 	released := make(chan struct{})
-	go func() { o.request(server); close(released) }()
+	go func() { o.request(t.Context(), server); close(released) }()
 	if err := writeHoldFrame(client, holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "release"}); err != nil {
 		t.Fatal(err)
 	}

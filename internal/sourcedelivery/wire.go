@@ -34,10 +34,11 @@ type StreamReceipt struct {
 	Bytes           *int64  `json:"bytes"`
 }
 type LoadReceipt struct {
-	Version    int                       `json:"version"`
-	Locator    string                    `json:"locator"`
-	Descriptor sourcecontract.Descriptor `json:"descriptor"`
-	Stream     StreamReceipt             `json:"stream"`
+	ManifestDigest string                    `json:"manifest_digest,omitempty"`
+	Version        int                       `json:"version"`
+	Locator        string                    `json:"locator"`
+	Descriptor     sourcecontract.Descriptor `json:"descriptor"`
+	Stream         StreamReceipt             `json:"stream"`
 }
 type ErrorResponse struct {
 	Version int    `json:"version"`

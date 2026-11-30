@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"golang.org/x/time/rate"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -69,6 +71,7 @@ type NativeClients struct {
 }
 
 type Config struct {
+	AssistSource       func(context.Context, sourcecontract.Binding) (io.ReadCloser, error)
 	InstanceID         string
 	SecretStore        runtimeconfig.SecretDelivery
 	Children           Children
@@ -94,6 +97,7 @@ type Config struct {
 }
 type Executor struct {
 	resumeMu         sync.Mutex
+	patches          *assistpatch.Memory
 	collector        *Executor
 	live             *Executor
 	storeConfigured  bool
@@ -121,6 +125,7 @@ func New(c Config) *Executor {
 	}
 	e.collector = newExecutor(collection)
 	e.collector.live = e
+	e.collector.patches = e.patches
 	if c.Cache != nil {
 		c.Cache.OnChange(e.changed)
 	}
@@ -143,7 +148,7 @@ func newExecutor(c Config) *Executor {
 	if c.RateLimiter == nil {
 		c.RateLimiter = workqueue.NewTypedItemExponentialFailureRateLimiter[string](time.Second, 8*time.Second)
 	}
-	e := &Executor{storeConfigured: c.SecretStore.Valid(), captureReady: make(chan struct{}, 1), config: c, tracked: make(map[string]*tracking), recoveryErrors: map[string]string{}, childNotices: map[string]childNotice{}, queue: workqueue.NewTypedRateLimitingQueue(c.RateLimiter)}
+	e := &Executor{patches: assistpatch.NewMemory(), storeConfigured: c.SecretStore.Valid(), captureReady: make(chan struct{}, 1), config: c, tracked: make(map[string]*tracking), recoveryErrors: map[string]string{}, childNotices: map[string]childNotice{}, queue: workqueue.NewTypedRateLimitingQueue(c.RateLimiter)}
 	e.collectionReads = newCollectionReads()
 	return e
 }

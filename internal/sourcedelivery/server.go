@@ -3,9 +3,11 @@ package sourcedelivery
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"io"
 	"net/http"
 	"strings"
@@ -29,21 +31,27 @@ func validCaller(c Caller) bool { return c.UID != "" && c.Workflow != "" && c.Na
 // Run carries the stored admission projection, without constructing a new seal.
 // Terminal becomes true only when loading must stop; the owner reader retains
 // refs through all native exit handlers.
+// ID names the current owner; Locator may still name its predecessor.
 type Run struct {
+	ID                       string
 	Locator                  string
 	caller                   Caller
 	Admission                admissioncontract.PreparedView
 	Namespace, Workflow, UID string
+	PodUID                   string
+	AssistRequested          bool
 	Terminal                 bool
 }
 type Staged struct {
-	Body  io.ReadCloser
-	Bytes int64
+	AssistManifest []byte
+	Body           io.ReadCloser
+	Bytes          int64
 	// Waited reports any capacity, repository or recovery wait inside Stage,
 	// before any response bytes. It belongs to this load, including on a hit.
 	Waited bool
 }
 type Config struct {
+	Overlay      func(context.Context, Run, sourcecontract.Binding, Staged) (Staged, error)
 	Authenticate func(context.Context, string) (Caller, error)
 	Run          func(context.Context, string) (Run, error)
 	Stage        func(context.Context, sourcecontract.Binding) (Staged, error)
@@ -234,6 +242,9 @@ func (s *Server) authorize(ctx context.Context, header string, request LoadReque
 		return run, empty, 0, err
 	}
 	run.caller = caller
+	if caller.Pod != nil {
+		run.PodUID = string(caller.Pod.UID)
+	}
 	binding, index, err := selectBinding(run, caller, LoadRequest{Locator: id, Descriptor: request.Descriptor})
 	return run, binding, index, err
 }
@@ -331,9 +342,13 @@ func (s *Server) send(ctx context.Context, w http.ResponseWriter, t transfer) {
 	}()
 	w.Header().Set("Content-Type", LoadContentType)
 	w.Header().Set("Trailer", ReceiptTrailer)
+	if len(stage.AssistManifest) > 0 {
+		w.Header().Set(assistpatch.ManifestHeader, base64.RawStdEncoding.EncodeToString(stage.AssistManifest))
+	}
 	digest := sha256.New()
 	writer := &deadlineWriter{ctx: ctx, w: w, now: s.config.Now}
-	if _, err := io.Copy(io.MultiWriter(writer, digest), stage.Body); err != nil {
+	_, err := io.Copy(io.MultiWriter(writer, digest), stage.Body)
+	if err != nil {
 		outcomeError(w, err)
 		outcome(w, "unavailable")
 		return
@@ -350,6 +365,9 @@ func (s *Server) send(ctx context.Context, w http.ResponseWriter, t transfer) {
 		return
 	}
 	receipt := LoadReceipt{Version: 1, Locator: r.Locator, Descriptor: r.Descriptor, Stream: StreamReceipt{AdmissionDigest: admission, Payload: Payload{Kind: r.Descriptor.Kind, Index: &index}, Digest: hex.EncodeToString(digest.Sum(nil)), Bytes: &stage.Bytes}}
+	if len(stage.AssistManifest) > 0 {
+		receipt.ManifestDigest = sourcecontract.Digest(stage.AssistManifest)
+	}
 	value, err := EncodeReceipt(receipt)
 	if err != nil {
 		outcome(w, "unavailable")

@@ -12,11 +12,18 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 )
 
 type holdOwner struct {
 	mu              sync.Mutex
+	snapshot        assistpatch.Snapshot
+	manifest        assistpatch.Manifest
+	delivered       map[string]assistpatch.Stamp
+	candidate       assistpatch.Capture
+	captureErr      error
+	captured        bool
 	closing, closed bool
 	rerun           *holdRequest
 	generation      int64
@@ -38,14 +45,16 @@ type holdCommandResult struct {
 	code    int
 }
 
-func newHoldOwner(r holdRuntime, c holdConfig, code int) *holdOwner {
+func newHoldOwner(ctx context.Context, r holdRuntime, c holdConfig, code int) *holdOwner {
 	since := r.now()
-	return &holdOwner{runtime: r, config: c, originalExit: code, generation: 1, since: since, deadline: since.Add(c.ttl), children: map[int]bool{}, stopped: make(chan struct{}), done: make(chan struct{}), dispatch: make(chan holdRequest, 1), completed: make(chan holdCommandResult, 1), results: map[int64]model.HoldResult{}}
+	o := &holdOwner{runtime: r, config: c, originalExit: code, generation: 1, since: since, deadline: since.Add(c.ttl), children: map[int]bool{}, stopped: make(chan struct{}), done: make(chan struct{}), dispatch: make(chan holdRequest, 1), completed: make(chan holdCommandResult, 1), results: map[int64]model.HoldResult{}}
+	o.captureEntry(ctx)
+	return o
 }
 
 func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnostic io.Writer) int {
 	r.streams.Err = diagnostic
-	o := newHoldOwner(r, c, code)
+	o := newHoldOwner(ctx, r, c, code)
 	timer := r.after(c.ttl)
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(r.root, "hold.sock"), Net: "unix"})
 	if err != nil {
@@ -56,7 +65,7 @@ func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnosti
 	if err = os.Chmod(listener.Addr().String(), 0600); err != nil {
 		return holdDiagnostic(diagnostic, code, err)
 	}
-	go o.serve(listener)
+	go o.serve(ctx, listener)
 	diagnostics := newHoldDiagnostics(diagnostic)
 	defer close(diagnostics)
 	holdFailureDiagnostic(c, code, o.since, diagnostics)
@@ -69,7 +78,7 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 		case request := <-o.dispatch:
 			o.startAuthored(request)
 		case result := <-o.completed:
-			if o.finishAuthored(result) {
+			if o.finishAuthored(ctx, result) {
 				return o.authoredExit()
 			}
 			_, _ = fmt.Fprintf(diagnostics, "oberth-hold: fix command failed\n%s", holdFailureMessage(o.config, result.code, o.since))
@@ -113,16 +122,16 @@ func (o *holdOwner) stopLocked() {
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
 	}
 }
-func (o *holdOwner) serve(listener net.Listener) {
+func (o *holdOwner) serve(ctx context.Context, listener net.Listener) {
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
 			return
 		}
-		go o.request(conn)
+		go o.request(ctx, conn)
 	}
 }
-func (o *holdOwner) request(conn net.Conn) {
+func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
 	_ = conn.SetReadDeadline(o.deadline)
 	stream := &holdStream{conn: conn, now: o.runtime.now}
@@ -131,8 +140,12 @@ func (o *holdOwner) request(conn net.Conn) {
 		_ = stream.send(holdFrame{Type: "refused", Reason: "invalid request"})
 		return
 	}
-	if r.Op == "rerun" && (o.runtime.rerunPeer == nil || !o.runtime.rerunPeer(conn)) {
+	if privilegedHoldOp(r.Op) && (o.runtime.rerunPeer == nil || !o.runtime.rerunPeer(conn)) {
 		_ = stream.send(holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Reason: "rerun requires server exec"})
+		return
+	}
+	if r.Op == "capture" || r.Op == "unseal" || r.Op == "rehydrate" {
+		o.patchRequest(ctx, r, stream)
 		return
 	}
 	cmd, frame, budget, release := o.admit(r)
@@ -164,7 +177,7 @@ func validHoldOperation(r holdRequest) bool {
 		return r.Generation > 0
 	case "exec":
 		return r.Generation > 0 && r.OperationID != "" && len(r.Argv) > 0 && r.Argv[0] != ""
-	case "rerun":
+	case "rerun", "capture", "unseal", "rehydrate":
 		return r.Generation > 0 && r.OperationID != ""
 	}
 	return false
@@ -179,6 +192,7 @@ func (o *holdOwner) admit(r holdRequest) (*inspection, holdFrame, <-chan time.Ti
 		return nil, frame, nil, r.Op == "release" && frame.Type == "closed" && frame.OperationID == r.OperationID
 	}
 	if r.Op == "rerun" {
+		o.acceptCapture()
 		o.rerun = &r
 		o.stopLocked()
 		o.dispatch <- r
@@ -196,4 +210,12 @@ func (o *holdOwner) admit(r holdRequest) (*inspection, holdFrame, <-chan time.Ti
 		timeout = DefaultExecTimeout
 	}
 	return child, holdFrame{}, o.runtime.after(min(timeout, remaining)), false
+}
+
+func privilegedHoldOp(op string) bool {
+	switch op {
+	case "rerun", "capture", "unseal", "rehydrate":
+		return true
+	}
+	return false
 }

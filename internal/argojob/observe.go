@@ -17,6 +17,8 @@ import (
 
 // Runs is the durable owner's binding and recovery surface.
 type Runs interface {
+	AssistPatchHead(context.Context, string) (model.AssistCycle, error)
+	Assist(context.Context, stateport.Action, stateport.HoldAction) error
 	AssistCycle(context.Context, stateport.HoldAction) (model.AssistCycle, error)
 	Run(context.Context, string) (stateport.Run, error)
 	Runs(context.Context, stateport.RunFilter) ([]stateport.Run, error)
@@ -320,6 +322,8 @@ func (e *Executor) observationSucceeded(t *tracking) {
 	if t.settled || t.lost {
 		if !t.lost {
 			e.collectFinished(t)
+		} else {
+			e.patches.Drop(t.binding.RunID)
 		}
 		e.retire(t)
 	}

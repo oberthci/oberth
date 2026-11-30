@@ -1,0 +1,109 @@
+package assistpatch
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+)
+
+// Diff emits complete replacement hunks, with bounded linear work and no Git subprocess.
+func Diff(base, overlay map[string]File) ([]byte, error) {
+	var out bytes.Buffer
+	for _, p := range Paths(overlay) {
+		a, ok := base[p]
+		if !ok {
+			a = File{Deleted: true}
+		}
+		b := overlay[p]
+		if a.Stamp() == b.Stamp() {
+			continue
+		}
+		if len(a.Data) > MaxFile || len(b.Data) > MaxFile || !text(a.Data) || !text(b.Data) {
+			return nil, Refuse("patch includes binary files")
+		}
+		diffFile(&out, p, a, b)
+		if out.Len() > MaxBytes {
+			return nil, Refuse("patch exceeds byte bound")
+		}
+	}
+	return out.Bytes(), nil
+}
+func diffFile(out *bytes.Buffer, p string, a, b File) {
+	fmt.Fprintf(out, "diff --git %s %s\n", quote("a/"+p), quote("b/"+p))
+	switch {
+	case a.Deleted:
+		fmt.Fprintf(out, "new file mode %s\n", mode(b))
+	case b.Deleted:
+		fmt.Fprintf(out, "deleted file mode %s\n", mode(a))
+	case a.Exec != b.Exec:
+		fmt.Fprintf(out, "old mode %s\nnew mode %s\n", mode(a), mode(b))
+	}
+	if !bytes.Equal(a.Data, b.Data) {
+		ap, bp := quote("a/"+p), quote("b/"+p)
+		if a.Deleted {
+			ap = "/dev/null"
+		}
+		if b.Deleted {
+			bp = "/dev/null"
+		}
+		fmt.Fprintf(out, "--- %s\n+++ %s\n@@ -%s +%s @@\n", ap, bp, lineRange(a.Data), lineRange(b.Data))
+		lines(out, '-', a.Data)
+		lines(out, '+', b.Data)
+	}
+}
+
+func mode(f File) string {
+	if f.Exec {
+		return "100755"
+	}
+	return "100644"
+}
+func lineRange(b []byte) string {
+	n := bytes.Count(b, []byte{'\n'})
+	if len(b) > 0 && b[len(b)-1] != '\n' {
+		n++
+	}
+	if n == 0 {
+		return "0,0"
+	}
+	return fmt.Sprintf("1,%d", n)
+}
+func lines(out *bytes.Buffer, sign byte, b []byte) {
+	for len(b) > 0 {
+		line, rest, ok := bytes.Cut(b, []byte{'\n'})
+		out.WriteByte(sign)
+		out.Write(line)
+		out.WriteByte('\n')
+		if !ok {
+			out.WriteString("\\ No newline at end of file\n")
+		}
+		b = rest
+	}
+}
+func quote(p string) string {
+	if !strings.ContainsAny(p, "\"\\ \t\r\n") && ascii(p) {
+		return p
+	}
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, c := range []byte(p) {
+		if c == '"' || c == '\\' {
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		} else if c < 32 || c >= 127 {
+			fmt.Fprintf(&b, "\\%03o", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+func ascii(p string) bool {
+	for _, c := range []byte(p) {
+		if c < 32 || c >= 127 {
+			return false
+		}
+	}
+	return true
+}

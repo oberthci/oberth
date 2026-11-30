@@ -77,7 +77,7 @@ func TestAssistAbandonActiveRerun(t *testing.T) {
 	default:
 		t.Fatal("release acknowledged a running authored command")
 	}
-	if !o.finishAuthored(<-o.completed) || o.authoredExit() != 7 || receipt.Outcome != "abandoned" {
+	if !o.finishAuthored(t.Context(), <-o.completed) || o.authoredExit() != 7 || receipt.Outcome != "abandoned" {
 		t.Fatal("abandoned command reheld or replaced its failure", receipt)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {

@@ -65,13 +65,13 @@ func startTestHoldOwner(t *testing.T, r holdRuntime) (*holdOwner, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := newHoldOwner(r, config, 7)
+	o := newHoldOwner(t.Context(), r, config, 7)
 	path := filepath.Join(r.root, "hold.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	go o.serve(listener)
+	go o.serve(t.Context(), listener)
 	t.Cleanup(func() { o.close(); _ = listener.Close() })
 	return o, path
 }

@@ -2,6 +2,7 @@ package contracttest
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -44,5 +45,37 @@ func checkCycleReceipts(t *testing.T, f RunFixture) {
 	q.PodUID = "different-pod"
 	if _, err := reader.AssistCycle(t.Context(), q); err == nil {
 		t.Fatal("receipt crossed the Pod binding")
+	}
+}
+
+func checkPatchReleaseOrder(t *testing.T, f RunFixture) {
+	r := assistCycleRun(t, f)
+	r = writeCycle(t, f, "first", cycleIntent(r, "build", 1))
+	r = writeCycle(t, f, "second", cycleIntent(r, "test", 1))
+	q := cycleIntent(r, "test", 1)
+	q.Argv = nil
+	q.TimeoutS = 0
+	q.Cycle.Operation = "checkpoint"
+	q.Cycle.BeforeDigest = strings.Repeat("a", 64)
+	q.Cycle.AfterDigest = strings.Repeat("b", 64)
+	q.Cycle.Patch = &model.AssistPatch{State: "sealed", Digest: strings.Repeat("c", 64), Files: []string{"b"}}
+	r = writeCycle(t, f, "second", q)
+	q = cycleIntent(r, "build", 1)
+	q.Argv = nil
+	q.TimeoutS = 0
+	q.Cycle.Operation = "checkpoint"
+	q.Cycle.BeforeDigest = strings.Repeat("b", 64)
+	q.Cycle.AfterDigest = strings.Repeat("d", 64)
+	q.Cycle.Patch = &model.AssistPatch{State: "sealed", Digest: strings.Repeat("e", 64), Files: []string{"a", "b"}}
+	r = writeCycle(t, f, "first", q)
+	if r.Assistance.Patch.Version != 1 || r.Assistance.Patch.Digest != strings.Repeat("e", 64) {
+		t.Fatal("max sequence hid last sibling release", r.Assistance.Patch)
+	}
+	head, err := f.Port.(interface {
+		AssistPatchHead(context.Context, string) (model.AssistCycle, error)
+	}).AssistPatchHead(t.Context(), r.ID)
+	mustRun(t, err)
+	if head.AfterDigest != strings.Repeat("d", 64) || head.Sequence != 1 {
+		t.Fatal("exact chain head reader lost release order", head)
 	}
 }

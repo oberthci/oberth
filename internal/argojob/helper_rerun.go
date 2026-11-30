@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"cmp"
+	"context"
 	"os"
 	"os/exec"
 	"slices"
@@ -52,7 +53,7 @@ func (o *holdOwner) runningReply(r holdRequest, f holdFrame) holdFrame {
 	return f
 }
 func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
-	if o.closed || o.closing || !o.runtime.now().Before(o.deadline) {
+	if o.closed || o.closing && !o.capturedOperation(r.Op) || !o.runtime.now().Before(o.deadline) {
 		f.Type, f.Reason = "closed", "hold expired"
 		return f
 	}
@@ -92,7 +93,7 @@ func (o *holdOwner) startAuthored(request holdRequest) {
 		o.completed <- holdCommandResult{request: request, code: code}
 	}()
 }
-func (o *holdOwner) finishAuthored(result holdCommandResult) bool {
+func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.abandonedLocked() {
@@ -111,6 +112,7 @@ func (o *holdOwner) finishAuthored(result holdCommandResult) bool {
 		return true
 	}
 	o.generation++
+	o.captureEntry(ctx)
 	o.closing = false
 	o.stopped = make(chan struct{})
 	return false
@@ -157,3 +159,6 @@ func (o *holdOwner) awaitAuthored() {
 }
 func (o *holdOwner) abandonedLocked() bool { return o.results[o.generation].Outcome == "abandoned" }
 func (o *holdOwner) authoredExit() int     { o.mu.Lock(); defer o.mu.Unlock(); return o.originalExit }
+func (o *holdOwner) capturedOperation(op string) bool {
+	return o.captured && (privilegedHoldOp(op) || op == "status" || op == "release")
+}

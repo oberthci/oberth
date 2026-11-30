@@ -1,7 +1,10 @@
 package argojob
 
 import (
+	"encoding/json"
+	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
@@ -57,6 +60,14 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 		main.Env = canonicalHoldEnv(main.Env, v)
 	}
 	main.VolumeMounts = append(main.VolumeMounts, core.VolumeMount{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin", ReadOnly: true}, core.VolumeMount{Name: "oberth-hold-state", MountPath: holdState})
+	for _, input := range t.Inputs.Artifacts {
+		if input.Path == "/work/src" {
+			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_SOURCE", Value: "1"})
+			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_EXCLUDES", Value: holdOutputExcludes(t, main)})
+			t.PodSpecPatch = `{"initContainers":[{"name":"init-artifact-oberth","env":[{"name":"OBERTH_ASSIST_STATE","value":"1"}],"volumeMounts":[{"name":"oberth-hold-state","mountPath":"/oberth-hold/state"}]}]}`
+			break
+		}
+	}
 	main.ReadinessProbe = &core.Probe{ProbeHandler: core.ProbeHandler{Exec: &core.ExecAction{Command: []string{holdBinary, "status", "--probe"}}}, PeriodSeconds: 5, TimeoutSeconds: 2, SuccessThreshold: 1, FailureThreshold: 1}
 	t.Volumes = append(t.Volumes, core.Volume{Name: "oberth-hold-bin", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}}, core.Volume{Name: "oberth-hold-state", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{Medium: core.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}})
 	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: core.Container{Name: "oberth-hold-install", Image: p.HelperImage, Command: []string{"oberth", "internal-hold", "install", "--to", "/oberth-hold/bin"}, VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin"}}}})
@@ -79,4 +90,32 @@ func holdMain(t *wf.Template) *core.Container {
 		return &t.Script.Container
 	}
 	return nil
+}
+
+func holdOutputExcludes(t *wf.Template, main *core.Container) string {
+	var out []string
+	for _, p := range t.Outputs.Parameters {
+		if p.ValueFrom == nil || p.ValueFrom.Path == "" {
+			continue
+		}
+		v := p.ValueFrom.Path
+		if strings.Contains(v, "{{") {
+			return "unresolved"
+		}
+		if !path.IsAbs(v) {
+			if !path.IsAbs(main.WorkingDir) || strings.Contains(main.WorkingDir, "{{") {
+				return "unresolved"
+			}
+			v = path.Join(main.WorkingDir, v)
+		}
+		v = path.Clean(v)
+		if v == "/work/src" {
+			return "unresolved"
+		}
+		if strings.HasPrefix(v, "/work/src/") {
+			out = append(out, strings.TrimPrefix(v, "/work/src/"))
+		}
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
 }

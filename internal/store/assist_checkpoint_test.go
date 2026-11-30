@@ -22,8 +22,8 @@ func TestAssistCycleBackupRestore(t *testing.T) {
 	q := checkpointIntent(r, 2)
 	q.Cycle.Patch.State, q.Cycle.Patch.Digest = "blocked", strings.Repeat("d", 64)
 	r = cycleWriteForTest(t, s, "fixer", q)
-	if r.Assistance.Patch.Version != 2 || r.Assistance.Patch.State != "blocked" {
-		t.Fatal("run patch metadata was not derived from the latest cycle", r.Assistance)
+	if r.Assistance.Patch.Version != 1 || r.Assistance.Patch.State != "sealed" {
+		t.Fatal("blocked checkpoint hid the sealed chain head", r.Assistance)
 	}
 	clone := r.Clone()
 	clone.Assistance.Patch.Files[0] = "changed"

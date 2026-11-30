@@ -32,7 +32,8 @@
       "internal/gitcache/**",
       "cmd/oberth-source-plugin/**",
       "internal/gitssh/**",
-      "internal/sshserver/**"
+      "internal/sshserver/**",
+      "internal/assistpatch/**"
     ],
     "C7": [
       "internal/store/**",
@@ -167,6 +168,7 @@
     "C5": [
       "internal/admissioncontract",
       "internal/argowatch",
+      "internal/assistpatch",
       "internal/containerimage",
       "internal/gitoid",
       "internal/identityname",
@@ -184,6 +186,7 @@
     ],
     "C6": [
       "internal/admissioncontract",
+      "internal/assistpatch",
       "internal/boundedio",
       "internal/containerimage",
       "internal/gitcache",
@@ -1160,6 +1163,15 @@
         "C8",
         "C11"
       ]
+    },
+    "internal/assistpatch": {
+      "owner": "C6",
+      "kind": "runtime",
+      "contents": "Held-source hash snapshots, bounded text diffs, manifests and memory-only overlays",
+      "consumers": [
+        "C5",
+        "C6"
+      ]
     }
   },
   "shared_per_component": {
@@ -1360,10 +1372,11 @@
       "internal/workflowpolicy"
     ],
     "internal/sourceplugin": [
-      "internal/sourcecontract",
-      "internal/strictjson",
+      "internal/assistpatch",
       "internal/gitoid",
-      "internal/sourcedelivery"
+      "internal/sourcecontract",
+      "internal/sourcedelivery",
+      "internal/strictjson"
     ],
     "internal/strictjson": [
       "internal/publicerr"
@@ -1394,6 +1407,7 @@
     ],
     "internal/sourcedelivery": [
       "internal/admissioncontract",
+      "internal/assistpatch",
       "internal/boundedio",
       "internal/containerimage",
       "internal/gitoid",
@@ -1490,6 +1504,7 @@
     "internal/argojob": [
       "internal/admissioncontract",
       "internal/argowatch",
+      "internal/assistpatch",
       "internal/containerimage",
       "internal/gitoid",
       "internal/identityname",
@@ -1522,6 +1537,11 @@
       "internal/releaseverify",
       "internal/staticgit",
       "internal/workflowpolicy"
+    ],
+    "internal/assistpatch": [
+      "internal/model",
+      "internal/publicerr",
+      "internal/sourcecontract"
     ]
   },
   "shared_dependencies": {
@@ -1603,6 +1623,7 @@
       "internal/gitssh"
     ],
     "cmd/oberth": [
+      "internal/assistpatch",
       "internal/sourceplugin",
       "pkg/argoworkflow/argoworkflowtest"
     ],
@@ -1664,14 +1685,15 @@
       "internal/store"
     ],
     "internal/service": [
+      "internal/api",
+      "internal/api/fake",
+      "internal/assistpatch",
       "internal/client",
-      "internal/store",
-      "pkg/argoworkflow",
-      "internal/sourcecontract",
       "internal/secretstore",
       "internal/secretstore/fake",
-      "internal/api",
-      "internal/api/fake"
+      "internal/sourcecontract",
+      "internal/store",
+      "pkg/argoworkflow"
     ],
     "internal/client": [
       "internal/actor",

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"time"
@@ -26,13 +25,11 @@ func readAssistHistory(ctx context.Context, tx *sql.Tx, r *stateport.Run) error 
 		return err
 	}
 
-	latest, err := scanAssistCycle(tx.QueryRowContext(ctx, `SELECT `+assistCycleColumns+` FROM assist_cycles WHERE run_id=? AND patch_state!='none' ORDER BY seq DESC LIMIT 1`, r.ID))
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return databaseError(err)
+	head, err := readAssistPatchHead(ctx, tx, r.ID)
+	if err != nil {
+		return err
 	}
-	if err == nil {
-		h.Patch = latest.Patch
-	}
+	h.Patch = head.Patch
 	return readAssistSteps(ctx, tx, r)
 }
 

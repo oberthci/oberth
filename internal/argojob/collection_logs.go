@@ -255,6 +255,7 @@ func (e *Executor) settleArchive(ctx context.Context, t *tracking, w *wf.Workflo
 			return err
 		}
 	}
+	e.patches.Drop(t.binding.RunID)
 	t.settled = true
 	return nil
 }

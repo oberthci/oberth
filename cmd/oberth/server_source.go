@@ -6,12 +6,14 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/secretstore"
 	"github.com/oberthci/oberth/internal/service"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 	"github.com/oberthci/oberth/internal/sshserver"
 	"golang.org/x/crypto/ssh"
@@ -31,7 +33,7 @@ func (o *serverOwners) sourcePart(ctx context.Context) (Part, error) {
 	}, Pod: func(ctx context.Context, ns, name string) (*core.Pod, error) {
 		return o.cluster.Kube.CoreV1().Pods(ns).Get(ctx, name, meta.GetOptions{})
 	}}
-	source := sourcedelivery.New(sourcedelivery.Config{Authenticate: authentication.Authenticate, Run: o.sourceRun, Stage: o.cache.Stage, BeginDelivery: o.beginSourceDelivery, Now: o.c.clock.Now, Budgets: o.settings.SourceDelivery, Metric: o.sourceObservation, Permits: &o.c.health.source.permits, RecordFailure: func(ctx context.Context, caller sourcedelivery.Caller, started time.Time) error {
+	source := sourcedelivery.New(sourcedelivery.Config{Authenticate: authentication.Authenticate, Run: o.sourceRun, Stage: o.cache.Stage, Overlay: o.assistSource, BeginDelivery: o.beginSourceDelivery, Now: o.c.clock.Now, Budgets: o.settings.SourceDelivery, Metric: o.sourceObservation, Permits: &o.c.health.source.permits, RecordFailure: func(ctx context.Context, caller sourcedelivery.Caller, started time.Time) error {
 		return o.recordDelivery(ctx, caller, runlog.InfrastructureReceipt{Kind: "source", StartedAt: started})
 	}, RecordSuccess: func(ctx context.Context, caller sourcedelivery.Caller, started time.Time) error {
 		return o.recordDelivery(ctx, caller, runlog.InfrastructureReceipt{Kind: "source", StartedAt: started, Delivered: true})
@@ -45,7 +47,7 @@ func (o *serverOwners) sourcePart(ctx context.Context) (Part, error) {
 }
 func (o *serverOwners) sourceRun(ctx context.Context, id string) (sourcedelivery.Run, error) {
 	r, err := o.sourceOwner(ctx, id)
-	return sourcedelivery.Run{Locator: id, Admission: r.Admission, Namespace: r.Admission.Identity.Namespace, Workflow: r.Origin.WorkflowName, UID: r.Origin.NativeUID(), Terminal: terminalRun(r.Status)}, err
+	return sourcedelivery.Run{ID: r.ID, AssistRequested: r.Origin.AssistRequested, Locator: id, Admission: r.Admission, Namespace: r.Admission.Identity.Namespace, Workflow: r.Origin.WorkflowName, UID: r.Origin.NativeUID(), Terminal: terminalRun(r.Status)}, err
 }
 func (o *serverOwners) sshIdentity(ctx context.Context, key ssh.PublicKey) (sshserver.Identity, error) {
 	who, err := (currentAuthority{o}).byFingerprint(ctx, ssh.FingerprintSHA256(key), "ssh")
@@ -113,4 +115,15 @@ func (o *serverOwners) receiveHead(ctx context.Context, repository string) (gitp
 		return head, liveErr
 	}
 	return head, err
+}
+
+func (o *serverOwners) assistSource(ctx context.Context, r sourcedelivery.Run, b sourcecontract.Binding, stage sourcedelivery.Staged) (sourcedelivery.Staged, error) {
+	overlay, err := o.native.AssistStage(ctx, argojob.AssistDelivery{RunID: r.ID, Namespace: r.Namespace, Workflow: r.Workflow, UID: r.UID, PodUID: r.PodUID, AssistRequested: r.AssistRequested}, b, stage.Body)
+	if err != nil {
+		return stage, err
+	}
+	stage.Body = overlay.Body
+	stage.AssistManifest = overlay.Manifest
+	stage.Bytes += overlay.ByteDelta
+	return stage, nil
 }

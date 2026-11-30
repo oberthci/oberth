@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/argowatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	core "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes/scheme"
 	typed "k8s.io/client-go/kubernetes/typed/core/v1"
@@ -32,7 +33,10 @@ func (o *serverOwners) nativePart(ctx context.Context) (Part, error) {
 	prepareChild := func(ctx context.Context, v admissioncontract.PreparedView, id int64) (*admissioncontract.PreparedAdmission, error) {
 		return o.wiring.PrepareScheduledChild(ctx, v, id)
 	}
-	o.native = argojob.New(argojob.Config{InstanceID: o.c.config.Namespace, SecretStore: o.c.stepDelivery(), Infrastructure: o.c.logs, Children: scheduleChildren{o.c}, ChildRuns: o.c.store, PrepareChild: prepareChild, Keeper: o.cache, Metrics: metrics, Workflows: argojob.WorkflowClient{NativeWorkflows: workflows}, Accounts: o.cluster.Kube.CoreV1().ServiceAccounts(ns), Pods: nativePods{PodInterface: pods, owner: o}, Collection: o.collectionClients(ns), Runs: o.c.store, Progress: o.c.store, Reporter: nativeReporter{o}, Logs: o.c.logs, Cache: hub, Now: o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil))})
+	o.native = argojob.New(argojob.Config{AssistSource: func(ctx context.Context, b sourcecontract.Binding) (io.ReadCloser, error) {
+		stage, err := o.cache.Stage(ctx, b)
+		return stage.Body, err
+	}, InstanceID: o.c.config.Namespace, SecretStore: o.c.stepDelivery(), Infrastructure: o.c.logs, Children: scheduleChildren{o.c}, ChildRuns: o.c.store, PrepareChild: prepareChild, Keeper: o.cache, Metrics: metrics, Workflows: argojob.WorkflowClient{NativeWorkflows: workflows}, Accounts: o.cluster.Kube.CoreV1().ServiceAccounts(ns), Pods: nativePods{PodInterface: pods, owner: o}, Collection: o.collectionClients(ns), Runs: o.c.store, Progress: o.c.store, Reporter: nativeReporter{o}, Logs: o.c.logs, Cache: hub, Now: o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil))})
 	return Part{Name: "native execution", Run: o.native.Run}, nil
 }
 

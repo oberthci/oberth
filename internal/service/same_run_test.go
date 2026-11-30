@@ -8,6 +8,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -326,5 +327,30 @@ func TestAssistAbandonInFlightCycleIsImmutable(t *testing.T) {
 	after, err := f.store.Run(t.Context(), runID)
 	if err != nil || after.Assistance.Cycles[0].Outcome != "abandoned" || after.Revision != before.Revision {
 		t.Fatal("late authored result replaced abandoned outcome", after.Assistance, err)
+	}
+}
+
+func TestAssistPatchBlockIsNotUnknownDispatch(t *testing.T) {
+	f := heldFixture(t)
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, h model.LiveHold, q service.HoldResumption) error {
+		if _, err := q.BeforeResume(ctx); err != nil {
+			return err
+		}
+		r, err := f.store.Run(ctx, h.RunID)
+		if err != nil {
+			return err
+		}
+		err = f.store.Assist(ctx, stateport.Action{Actor: caller().Identity}, stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Revision: r.Revision, Kind: "cycle", Cycle: &stateport.AssistCycleChange{NativeUID: r.Origin.NativeUID(), Generation: h.Generation, Operation: "checkpoint", Cause: "patch_blocked", Patch: &model.AssistPatch{State: "blocked"}}})
+		if err != nil {
+			return err
+		}
+		return assistpatch.Refuse("patch includes binary files")
+	}
+	if _, err := resumeLive(t, f, fixtureHold(runID)); err == nil {
+		t.Fatal("blocked export accepted")
+	}
+	r, err := f.store.Run(t.Context(), runID)
+	if err != nil || r.Assistance.Cycles[0].Cause != "patch_blocked" {
+		t.Fatal("blocked collection reported a dispatch", r.Assistance, err)
 	}
 }

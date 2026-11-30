@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -41,7 +42,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 		return fmt.Sprintf("cycle-%d", cycle.Sequence), nil
 	}
 	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{BeforeResume: before})
-	if err != nil && out.Cycle != 0 {
+	if err != nil && out.Cycle != 0 && publicerr.Classify(err).ID != "assist_patch" {
 		_ = s.checkpointHold(ctx, a.Identity, holdLease{run: r, hold: h}, stateport.AssistCycleChange{Cause: "dispatch_unknown"})
 	}
 	return out, err

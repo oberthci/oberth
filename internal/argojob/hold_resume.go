@@ -42,6 +42,9 @@ func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) error {
 	if err = e.holdDispatchReady(ctx, q); err != nil {
 		return err
 	}
+	if err = e.foldHeldPatch(ctx, q); err != nil {
+		return err
+	}
 	return e.dispatchHeld(ctx, q.Hold, id)
 }
 func (e *Executor) holdDispatchReady(ctx context.Context, q HoldResumeRequest) error {
