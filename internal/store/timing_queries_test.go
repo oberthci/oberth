@@ -63,3 +63,26 @@ func TestNativeTimingReadsOnlyCurrentBinding(t *testing.T) {
 		t.Fatal("receipt lost the current resume binding", stored)
 	}
 }
+
+func TestNativeTimingDictionaryReusesStatements(t *testing.T) {
+	s := testStore(t)
+	r := timingRun(t, s, "dictionary-queries")
+	probe := probeProgressWriter(t, s)
+	queries, err := prepareTimingStatements(t.Context(), s.writer)
+	requireOK(t, err)
+	original := s.timing
+	s.timing = queries
+	t.Cleanup(func() { s.timing = original; requireOK(t, queries.close()) })
+	probe.takePrepares()
+	value := stepmodel.NativeTiming{WorkflowUID: r.Origin.NativeUID(), Process: "p", Sequence: 1}
+	batch := stateport.NativeTimingBatch{RunID: r.ID, Workflow: value, Steps: map[string]stepmodel.NativeTiming{"build": value}, Details: []stateport.NativeDetail{stateport.BoundNativeDetail("native detail")}}
+	requireOK(t, s.SaveNativeTiming(t.Context(), batch))
+	if prepares := probe.takePrepares(); len(prepares) != 0 {
+		t.Fatal("dictionary reparsed statements in the writer", prepares)
+	}
+	page, err := s.RunTiming(t.Context(), r.ID, []string{"build"})
+	requireOK(t, err)
+	if page.Workflow.Sequence != 1 || page.Steps["build"].Sequence != 1 {
+		t.Fatal("prepared dictionary lost receipts", page)
+	}
+}
