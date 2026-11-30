@@ -233,6 +233,7 @@
     ],
     "C9": [
       "internal/actor",
+      "internal/admissioncontract",
       "internal/apicontract",
       "internal/boundedio",
       "internal/client",
@@ -599,6 +600,9 @@
           "ScheduleParent",
           "AssistEnabled"
         ],
+        "C9": [
+          "AssistEnabled"
+        ],
         "C11": [
           "ReleaseFacts",
           "CredentialWithheldReason",
@@ -737,6 +741,7 @@
         "C5",
         "C6",
         "C7",
+        "C9",
         "C10",
         "C11",
         "C13"
@@ -1294,6 +1299,7 @@
     ],
     "C9": [
       "internal/actor",
+      "internal/admissioncontract",
       "internal/apicontract",
       "internal/boundedio",
       "internal/clientcert",
