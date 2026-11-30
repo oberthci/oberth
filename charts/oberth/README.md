@@ -125,8 +125,8 @@ Native task-result access and admission follow the sole C5 installation handoff.
 service-account group. The policy checks the bound Pod extra and both current
 and old Workflow labels, and its Deny binding selects only that namespace.
 Pod and Pod-status updates do not match its resource rules. The pipeline Role
-for the server supplies workflow, Pod and log reads, account, CronWorkflow and
-WorkflowTemplate-read access. Source-token authentication keeps its separate
+for the server supplies workflow, Pod, log, account and CronWorkflow access and
+WorkflowTemplate reads. Source-token authentication keeps its separate
 token-review permission. The release's single assist gate adds `create` on core `pods/exec`
 only for the server namespace's `oberth` ServiceAccount in the pipeline namespace;
 disabled releases grant the server no exec permission.
