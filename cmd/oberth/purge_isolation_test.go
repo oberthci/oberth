@@ -1,4 +1,4 @@
-package store
+package main
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/store"
 	"io"
 	"strings"
 	"sync"
@@ -14,7 +15,7 @@ import (
 )
 
 type isolationArchiveOwner struct {
-	*Store
+	*purgeDatabase
 	block func(context.Context, string) error
 }
 
@@ -70,13 +71,13 @@ func TestPurgeWriterIsolation(t *testing.T) {
 func newPurgeIsolationCase(t *testing.T, phase string) *purgeIsolationCase {
 	t.Helper()
 	c := &purgeIsolationCase{phase: phase, f: newPurgeComposition(t, false, false, false), started: make(chan struct{}), release: make(chan struct{})}
-	input := reacceptance(t, c.f.input, "other")
-	_, err := acceptForTest(t.Context(), c.f.db, input)
-	requireOK(t, err)
-	requireOK(t, c.f.logs.Append(t.Context(), "other", []byte("live\n")))
+	input := purgeReacceptance(t, c.f.input, "other")
+	_, err := purgeAccept(t.Context(), c.f.db, input)
+	archiveTestOK(t, err)
+	archiveTestOK(t, c.f.logs.Append(t.Context(), "other", []byte("live\n")))
 	c.entry = runlog.ContainerLog{NodeID: "other-node", Step: "build", PodUID: "other-pod", PodName: "other-pod", Namespace: "runs", Container: "main", Main: true}
 	c.reservation, err = c.f.logs.Reserve(t.Context(), "other", c.entry)
-	requireOK(t, err)
+	archiveTestOK(t, err)
 	return c
 }
 
@@ -85,15 +86,15 @@ func (c *purgeIsolationCase) operation(t *testing.T) func(context.Context) error
 	f := &c.f
 	switch c.phase {
 	case "handoff":
-		requireOK(t, f.logs.Append(t.Context(), "run", nil))
+		archiveTestOK(t, f.logs.Append(t.Context(), "run", nil))
 		c.blockWriter(t.Context(), "handoff.before-acquire")
 		return func(ctx context.Context) error { return f.logs.CompleteArchive(ctx, "run", "uid", false) }
 	case "begin":
 		p, err := f.logs.PrepareArchive(t.Context(), "run")
-		requireOK(t, err)
+		archiveTestOK(t, err)
 		c.blockWriter(t.Context(), "begin.before-acquire")
 		return func(ctx context.Context) error {
-			err := f.db.BeginArchivePurge(ctx, stateport.Action{Actor: "operator"}, ArchiveTransfer{"run", "receipt", p.Snapshot})
+			err := f.db.BeginArchivePurge(ctx, stateport.Action{Actor: "operator"}, store.ArchiveTransfer{RunID: "run", Receipt: "receipt", Snapshot: p.Snapshot})
 			_, lookup := p.Resolve(ctx)
 			return errors.Join(err, lookup)
 		}
@@ -104,20 +105,20 @@ func (c *purgeIsolationCase) operation(t *testing.T) func(context.Context) error
 	case "removal-record", "finish":
 		f.transfer(t)
 		progress, err := f.logs.Purge(t.Context(), "run")
-		requireOK(t, err)
+		archiveTestOK(t, err)
 		if c.phase == "removal-record" {
 			c.blockWriter(t.Context(), "removal.before-acquire")
 			return func(ctx context.Context) error { return f.db.RecordArchiveRemoval(ctx, "run", "receipt", progress) }
 		}
-		requireOK(t, f.db.RecordArchiveRemoval(t.Context(), "run", "receipt", progress))
+		archiveTestOK(t, f.db.RecordArchiveRemoval(t.Context(), "run", "receipt", progress))
 		c.blockWriter(t.Context(), "finish.before-acquire")
 		return func(ctx context.Context) error {
 			return f.db.FinishPurge(ctx, stateport.Action{Actor: "operator"}, "run", "receipt")
 		}
 	case "reconciliation":
 		p, err := f.logs.PrepareArchive(t.Context(), "run")
-		requireOK(t, err)
-		requireOK(t, f.db.BeginArchivePurge(t.Context(), stateport.Action{Actor: "operator"}, ArchiveTransfer{"run", "receipt", p.Snapshot}))
+		archiveTestOK(t, err)
+		archiveTestOK(t, f.db.BeginArchivePurge(t.Context(), stateport.Action{Actor: "operator"}, store.ArchiveTransfer{RunID: "run", Receipt: "receipt", Snapshot: p.Snapshot}))
 		c.blockLookup()
 		return func(ctx context.Context) error { _, err := p.Resolve(ctx); return err }
 	default:
@@ -135,17 +136,17 @@ func (c *purgeIsolationCase) operation(t *testing.T) func(context.Context) error
 
 func (c *purgeIsolationCase) restart(t *testing.T) {
 	t.Helper()
-	requireOK(t, c.f.logs.Close())
+	archiveTestOK(t, c.f.logs.Close())
 	logs, err := runlog.Open(t.Context(), c.f.directory, 4096)
-	requireOK(t, err)
+	archiveTestOK(t, err)
 	t.Cleanup(func() { _ = logs.Close() })
 	c.f.logs = logs
 	logs.BindArchiveOwner(c.f.db)
-	requireOK(t, logs.Append(t.Context(), "other", nil))
+	archiveTestOK(t, logs.Append(t.Context(), "other", nil))
 	// A restarted final collector recovers the unused reservation, then commits
 	// a real capture while the other target's SQL lookup remains blocked.
 	c.reservation, err = logs.ReserveFinal(t.Context(), "other", c.entry)
-	requireOK(t, err)
+	archiveTestOK(t, err)
 }
 
 func checkPurgeWriterIsolation(t *testing.T, phase string) {
@@ -153,7 +154,9 @@ func checkPurgeWriterIsolation(t *testing.T, phase string) {
 	c := newPurgeIsolationCase(t, phase)
 	defer c.unblock()
 	operation := c.operation(t)
-	c.f.db.writes <- struct{}{}
+	tx, err := c.f.db.sql.BeginTx(t.Context(), nil)
+	archiveTestOK(t, err)
+	defer func() { _ = tx.Rollback() }()
 	done := make(chan error, 1)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -161,22 +164,22 @@ func checkPurgeWriterIsolation(t *testing.T, phase string) {
 	select {
 	case <-c.started:
 	case <-ctx.Done():
-		<-c.f.db.writes
+		_ = tx.Rollback()
 		c.unblock()
 		t.Fatal("phase did not reach SQL", ctx.Err())
 	}
 	// All progress assertions execute before the SQL writer and phase barrier
 	// are released. A timeout here cannot be hidden by eventual SQL completion.
 	c.checkOtherProgress(t)
-	<-c.f.db.writes
+	_ = tx.Rollback()
 	c.unblock()
-	err := <-done
+	err = <-done
 	if phase == "startup" || phase == "cache" {
 		if err == nil {
 			t.Fatal("startup/cache ignored pending receipt")
 		}
 	} else {
-		requireOK(t, err)
+		archiveTestOK(t, err)
 	}
 	c.f.db.purgeFault = nil
 }

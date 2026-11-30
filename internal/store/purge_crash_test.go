@@ -14,8 +14,8 @@ import (
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
-	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
+	purgefixture "github.com/oberthci/oberth/internal/store/storetest"
 )
 
 type purgeSQLTestFault string
@@ -24,22 +24,7 @@ func (e purgeSQLTestFault) Error() string { return string(e) }
 
 const errPurgeSQLFault purgeSQLTestFault = "injected transaction fault"
 
-func purgeSQLPoints() []string {
-	return []string{
-		"handoff.before-acquire", "handoff.after-acquire", "handoff.before-update", "handoff.after-update", "handoff.after-commit",
-		"begin.before-acquire", "begin.after-acquire", "begin.before-protection", "begin.after-protection", "begin.before-insert", "begin.after-insert",
-		"logs.purge.begin.before-audit", "logs.purge.begin.after-audit", "logs.purge.begin.before-commit", "logs.purge.begin.after-commit",
-		"removal.before-acquire", "removal.after-acquire", "removal.before-update", "removal.after-update", "removal.after-commit",
-		"finish.before-acquire", "finish.after-acquire", "finish.before-update", "finish.after-update",
-		"logs.purge.finish.before-audit", "logs.purge.finish.after-audit", "logs.purge.finish.before-commit", "logs.purge.finish.after-commit",
-	}
-}
-
-type purgeCrashRequest struct {
-	Database, Directory, Point string
-	Snapshot                   logcontract.ArchiveSnapshot
-	Progress                   logcontract.ArchiveRemoval
-}
+type purgeCrashRequest = purgefixture.PurgeCrashRequest
 
 func applyPurgeCrashRequest(ctx context.Context, s *Store, q purgeCrashRequest) error {
 	a := stateport.Action{Actor: "operator", Reason: "retention"}
@@ -63,16 +48,29 @@ func TestPurgeCrashMatrix(t *testing.T) {
 		requireOK(t, json.Unmarshal(data, &q))
 		s, err := Open(t.Context(), q.Database, testOptions())
 		requireOK(t, err)
+		hit := false
 		s.purgeFault = func(point string) error {
 			if point == q.Point {
+				hit = true
+				if q.IOError {
+					return errPurgeSQLFault
+				}
 				os.Exit(91)
 			}
 			return nil
 		}
-		_ = applyPurgeCrashRequest(t.Context(), s, q)
+
+		err = applyPurgeCrashRequest(t.Context(), s, q)
+		if q.IOError {
+			if !hit || !errors.Is(err, errPurgeSQLFault) {
+				t.Fatal("transaction fault was not reached", hit, err)
+			}
+			requireOK(t, s.Close())
+			return
+		}
 		t.Fatal("process missed transaction crash boundary", q.Point)
 	}
-	for _, point := range purgeSQLPoints() {
+	for _, point := range purgefixture.PurgeSQLPoints() {
 		for _, mode := range []string{"io-error", "process-death"} {
 			t.Run(point+"/"+mode, func(t *testing.T) {
 				checkPurgeSQLCrash(t, point, mode)
@@ -83,7 +81,7 @@ func TestPurgeCrashMatrix(t *testing.T) {
 
 func TestPurgeFinishRequiresKnownDurableRemoval(t *testing.T) {
 	for _, progress := range []logcontract.ArchiveRemoval{{}, {RemainingKnown: true}, {DirectorySynced: true}, {DirectorySynced: true, RemainingKnown: true, BodyRemaining: true}, {RemainingKnown: true, Reason: "storage failed"}} {
-		f := newPurgeComposition(t, false, false, false)
+		f := newPurgeStateFixture(t, false)
 		snapshot := f.transfer(t)
 		_ = f.db.RecordArchiveRemoval(t.Context(), "run", "receipt", progress)
 		if err := f.db.FinishPurge(t.Context(), stateport.Action{Actor: "operator"}, "run", "receipt"); err == nil {
@@ -127,20 +125,15 @@ func checkPurgeSQLCrash(t *testing.T, point, mode string) {
 	}
 }
 
-func preparePurgeSQLCrash(t *testing.T, point string) (purgeComposition, purgeCrashRequest) {
+func preparePurgeSQLCrash(t *testing.T, point string) (purgeStateFixture, purgeCrashRequest) {
 	t.Helper()
-	f := newPurgeComposition(t, false, false, false)
-	p, err := f.logs.PrepareArchive(t.Context(), f.run.ID)
-	requireOK(t, err)
-	q := purgeCrashRequest{Database: f.db.path, Directory: f.directory, Point: point, Snapshot: p.Snapshot}
-	_, err = p.Resolve(t.Context())
-	requireOK(t, err)
+	f := newPurgeStateFixture(t, false)
+	q := purgeCrashRequest{Database: f.db.path, Point: point, Snapshot: f.snapshot}
 	if strings.HasPrefix(point, "handoff.") {
 		execute(t, f.db.writer, `UPDATE runs SET archive_handoff='' WHERE id='run'`)
 	} else if strings.HasPrefix(point, "removal.") || strings.Contains(point, "finish.") {
 		f.transfer(t)
-		q.Progress, err = f.logs.Purge(t.Context(), f.run.ID)
-		requireOK(t, err)
+		q.Progress = logcontract.ArchiveRemoval{RemainingKnown: true, DirectorySynced: true}
 		if !strings.HasPrefix(point, "removal.") {
 			requireOK(t, f.db.RecordArchiveRemoval(t.Context(), "run", "receipt", q.Progress))
 		}
@@ -148,7 +141,7 @@ func preparePurgeSQLCrash(t *testing.T, point string) (purgeComposition, purgeCr
 	return f, q
 }
 
-func executePurgeSQLCrash(t *testing.T, f *purgeComposition, q purgeCrashRequest, mode string) {
+func executePurgeSQLCrash(t *testing.T, f *purgeStateFixture, q purgeCrashRequest, mode string) {
 	t.Helper()
 	if mode == "io-error" {
 		hit := false
@@ -166,7 +159,6 @@ func executePurgeSQLCrash(t *testing.T, f *purgeComposition, q purgeCrashRequest
 		}
 		return
 	}
-	requireOK(t, f.logs.Close())
 	requireOK(t, f.db.Close())
 	request := filepath.Join(t.TempDir(), "request.json")
 	data, err := json.Marshal(q)
@@ -182,13 +174,9 @@ func executePurgeSQLCrash(t *testing.T, f *purgeComposition, q purgeCrashRequest
 	f.db, err = Open(t.Context(), q.Database, testOptions())
 	requireOK(t, err)
 	t.Cleanup(func() { _ = f.db.Close() })
-	f.logs, err = runlog.Open(t.Context(), f.directory, 4096)
-	requireOK(t, err)
-	t.Cleanup(func() { _ = f.logs.Close() })
-	f.logs.BindArchiveOwner(f.db)
 }
 
-func assertPurgeCrashRecords(t *testing.T, f purgeComposition, q purgeCrashRequest, records map[string]string) {
+func assertPurgeCrashRecords(t *testing.T, f purgeStateFixture, q purgeCrashRequest, records map[string]string) {
 	t.Helper()
 	if strings.HasPrefix(q.Point, "handoff.") {
 		requireOK(t, f.db.CommitArchive(t.Context(), "run", q.Snapshot.Proof))
@@ -208,7 +196,7 @@ func assertPurgeCrashRecords(t *testing.T, f purgeComposition, q purgeCrashReque
 	}
 }
 
-func assertPurgeCommitBoundary(t *testing.T, f purgeComposition, q purgeCrashRequest, got logcontract.ArchiveState) {
+func assertPurgeCommitBoundary(t *testing.T, f purgeStateFixture, q purgeCrashRequest, got logcontract.ArchiveState) {
 	t.Helper()
 	committed := strings.HasSuffix(q.Point, "after-commit")
 	switch {
@@ -220,9 +208,6 @@ func assertPurgeCommitBoundary(t *testing.T, f purgeComposition, q purgeCrashReq
 		if (got.Snapshot != nil) != committed {
 			t.Fatal("begin commit was not atomic", got)
 		}
-		if f.files(t)[0] != "archive bytes\n" {
-			t.Fatal("SQL boundary deleted body")
-		}
 	case strings.Contains(q.Point, "finish."):
 		if got.Completed != committed {
 			t.Fatal("finish falsely completed", got)
@@ -230,7 +215,7 @@ func assertPurgeCommitBoundary(t *testing.T, f purgeComposition, q purgeCrashReq
 	}
 }
 
-func assertPurgeCrashAudit(t *testing.T, f purgeComposition, audits []model.AuditAction, committed bool) {
+func assertPurgeCrashAudit(t *testing.T, f purgeStateFixture, audits []model.AuditAction, committed bool) {
 	t.Helper()
 	after, _, err := f.db.Audit(t.Context(), 0, 100)
 	requireOK(t, err)

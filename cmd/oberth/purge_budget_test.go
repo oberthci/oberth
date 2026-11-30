@@ -1,8 +1,9 @@
-package store
+package main
 
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/oberthci/oberth/internal/store"
 	"os"
 	"strings"
 	"testing"
@@ -12,7 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func purgeStateBytes(t *testing.T, s *Store) logcontract.StorageBytes {
+func purgeStateBytes(t *testing.T, s *purgeDatabase) logcontract.StorageBytes {
 	t.Helper()
 	var total logcontract.StorageBytes
 	for _, suffix := range []string{"", "-wal", "-shm"} {
@@ -20,7 +21,7 @@ func purgeStateBytes(t *testing.T, s *Store) logcontract.StorageBytes {
 		if os.IsNotExist(err) {
 			continue
 		}
-		requireOK(t, err)
+		archiveTestOK(t, err)
 		size, known := logcontract.FileStorage(info)
 		if !known {
 			t.Fatal("state allocation unavailable")
@@ -35,18 +36,18 @@ func TestPurgeTransferBudget(t *testing.T) {
 	f := newPurgeComposition(t, false, false, false)
 	// Construct the largest accepted serialized infrastructure set through a
 	// valid durable index, then let normal handoff and transfer consume it.
-	requireOK(t, f.logs.Append(t.Context(), "run", nil))
+	archiveTestOK(t, f.logs.Append(t.Context(), "run", nil))
 	name := f.directory + "/run.index.json"
 	data, err := os.ReadFile(name)
-	requireOK(t, err)
+	archiveTestOK(t, err)
 	var index map[string]json.RawMessage
-	requireOK(t, json.Unmarshal(data, &index))
+	archiveTestOK(t, json.Unmarshal(data, &index))
 	entries := make([]runlog.InfrastructureReceipt, logcontract.MaxInfrastructureRecords)
 	for i := range entries {
 		entries[i] = runlog.InfrastructureReceipt{RunID: "run", WorkflowUID: "uid", NodeID: fmt.Sprintf("node-%d", i), Step: "build", PodUID: "pod", Kind: "source", Delivered: i%2 == 0}
 	}
 	body, err := json.Marshal(entries)
-	requireOK(t, err)
+	archiveTestOK(t, err)
 	remaining := logcontract.MaxInfrastructureBytes - len(body)
 	for i := range entries {
 		extra := min(remaining, 4096-len(entries[i].Step))
@@ -57,29 +58,29 @@ func TestPurgeTransferBudget(t *testing.T) {
 		}
 	}
 	body, err = json.Marshal(entries)
-	requireOK(t, err)
+	archiveTestOK(t, err)
 	if len(body) != logcontract.MaxInfrastructureBytes {
 		t.Fatal("budget fixture missed exact transfer bound", len(body))
 	}
 	index["infrastructure"] = body
 	data, err = json.Marshal(index)
-	requireOK(t, err)
-	requireOK(t, os.WriteFile(name, data, 0600))
-	requireOK(t, f.logs.CompleteArchive(t.Context(), "run", "uid", false))
+	archiveTestOK(t, err)
+	archiveTestOK(t, os.WriteFile(name, data, 0600))
+	archiveTestOK(t, f.logs.CompleteArchive(t.Context(), "run", "uid", false))
 	before := purgeStateBytes(t, f.db)
 	snapshot := f.transfer(t)
 	transferred := purgeStateBytes(t, f.db)
 	f.finish(t)
 	after := purgeStateBytes(t, f.db)
 	peak := max(transferred.Logical-before.Logical, after.Logical-before.Logical, transferred.Allocated-before.Allocated, after.Allocated-before.Allocated)
-	t.Logf("payload=%d infrastructure=%d pre_state=%+v transfer_state=%+v finished_state=%+v delta=%d reserve=%d", len(encode(snapshot)), len(snapshot.Infrastructure), before, transferred, after, peak, logcontract.ArchiveTransferReserve)
+	t.Logf("payload=%d infrastructure=%d pre_state=%+v transfer_state=%+v finished_state=%+v delta=%d reserve=%d", len(purgeJSON(snapshot)), len(snapshot.Infrastructure), before, transferred, after, peak, logcontract.ArchiveTransferReserve)
 	if peak >= logcontract.ArchiveTransferReserve {
 		t.Fatal("measured transfer exceeded 8 MiB headroom", peak)
 	}
 	state, err := f.db.ArchiveState(t.Context(), "run")
-	requireOK(t, err)
+	archiveTestOK(t, err)
 	if !state.Completed {
 		t.Fatal("maximum transfer did not complete")
 	}
-	requireOK(t, f.db.BeginArchivePurge(t.Context(), stateport.Action{Actor: "operator"}, ArchiveTransfer{"run", "receipt", snapshot}))
+	archiveTestOK(t, f.db.BeginArchivePurge(t.Context(), stateport.Action{Actor: "operator"}, store.ArchiveTransfer{RunID: "run", Receipt: "receipt", Snapshot: snapshot}))
 }
