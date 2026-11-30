@@ -332,6 +332,7 @@ wrench sits beside existing per-step marks, titled `assisted ×N` for that step;
 `TestAssistPatchTransportSurface`, `TestAssistDisplayCountStepsActors` and
 `TestAssistMessageBounds` guard the surface and complete bounded messages.
 
+Pages never truncate the complete patch. List and wait show count, steps and availability.
 Counts mean attempted interventions, including no-exec resume and unknown dispatch.
 No patch bytes enter logs, events, notices or durable history.
 The versioned skill requires last-hold complete read, final digest confirmation, person review,

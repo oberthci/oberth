@@ -22,6 +22,7 @@ func TestAssistPatchReviewBeforeCommit(t *testing.T) {
 	for _, path := range []string{
 		"skills/oberth-ci/SKILL.md", "skills/oberth-ci/references/fix-resume.md",
 		"../../agent/skills/oberth/SKILL.md",
+		"../../docs/operations.md",
 	} {
 		text, err := os.ReadFile(path)
 		if err != nil {
@@ -37,7 +38,7 @@ func checkPatchReviewGuidance(t *testing.T, text string) {
 	for _, phrase := range []string{
 		"fix in the held step", "repeat", "never commit or push between live fixes",
 		"complete combined patch", "last hold before final resume", "base_commit",
-		"sha256 against the final", "patch_digest",
+		"sha256 against the final run_get patch_digest",
 		"show the complete patch to the person for review before committing",
 		"make one fix commit", "-o oberth.run=1 and assist omitted or false",
 		"fresh unassisted rf", "only rf's passed exact commit can promote",

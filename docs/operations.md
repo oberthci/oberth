@@ -35,17 +35,18 @@ printed state. For code failures, inspect step logs and fix before pushing again
 new run, not another attempt. A moved branch may require pushing the intended commit again. Release
 reruns require an administrator. Automated retry follows the [agent instructions](agents.md).
 
-Held-step assist is disabled in this release; the rest of this section applies once it is enabled.
-`oberth run hold list <run>` shows held-since and approximate time left, or unknown availability.
-Inspect with `run hold exec`, push an authored fix, then use `run hold release`. There is no
-in-place retry or file-patch tool. Inspection uses the step's identity and mounts; it can change
-files and outputs. Declared, resolved secret routes are excluded, but image contents, fetched values
-and shared state are not certified secret-free. Asking for assist, listing or releasing preserves
-evidence eligibility. An audited exec marks the run before dispatch: it then supplies no CI,
-promotion or publication evidence, even if dispatch fails or the run passes. Never repeat an exec
-after an uncertain reply. Read the original container's exit code separately from inspection output.
-The helper's deadline bounds its own wait, not collection or finalization; the native run result
-remains authoritative. Never print secrets, tokens, environment or credential files.
+Held-step assist is disabled pending qualification. Once enabled, read current availability with
+`oberth run hold list <run>`. After consent, fix in the held step with `run hold exec`, explicitly
+rerun the current hold_generation with run_resume and repeat if it holds again, in the same run
+and Pod. Never commit or push between live fixes. At the last hold before final resume, read and
+preserve the complete combined patch with run_patch. Confirm its sha256 against the final run_get
+patch_digest; apply and verify at base_commit C. Show the complete patch to the person for review
+before committing. Make ONE fix commit; push with -o oberth.run=1 and assist omitted or false for
+fresh unassisted RF. Only RF's passed exact commit can promote; Assisted runs are never evidence.
+assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
+Revert the binary change before release. Never print secrets, credential files or the environment
+during assistance. Follow the [fix/resume reference](
+../internal/api/skills/oberth-ci/references/fix-resume.md) for pages, refusals and terminal retries.
 `oberth run cancel <run>` stops work. To purge retained logs:
 `oberth run purge --id <run> --what logs --reason <reason>`. Read state after a lost mutation reply.
 

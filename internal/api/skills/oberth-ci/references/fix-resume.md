@@ -24,6 +24,10 @@ Native deadlines keep counting; neither fixes nor restarts renew the original ab
 Remaining secret routes and consumed outputs.result refuse assistance. Accept the refusal and
 remedy; never bypass it through exec. Never replay an exec after an uncertain reply. Resolve an
 uncertain resume by its exact generation and operation receipt before another request.
+Inspection uses the step's identity and mounts and can change files and outputs. Secret routes
+are excluded; image contents, fetched values and shared state are not certified secret-free.
+Read the original container's exit code separately from inspection output. The helper's deadline
+bounds its own wait, not collection or finalization; the native run result remains authoritative.
 
 At the last hold before final resume, read the complete combined patch with run_patch:
 `run_patch` takes id, optional step, sha256, byte_offset and max_bytes. Select one held step when
@@ -32,7 +36,7 @@ patch and next_byte_offset. Pages are at most 64 KiB. Bind each continuation to 
 and use next_byte_offset as byte_offset; never mix snapshots or use a partial patch.
 Reading never resumes or releases.
 Preserve the complete local patch copy before final resume. Confirm its sha256 against the final
-run's patch_digest; if it differs, read and review the complete final patch again before committing.
+run_get patch_digest; if different, read and review the complete final patch before committing.
 If the required copy is unavailable, stop and follow the refusal remedy.
 
 Patch reads require the same current authority as run_hold_exec on this run, rechecked on every

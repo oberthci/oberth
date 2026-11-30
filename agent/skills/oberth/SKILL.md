@@ -66,7 +66,7 @@ complete oberth-ci manifest.
 Load that versioned server skill and its references before CI work; it owns observation, held-step
 fix/resume, display and promotion.
 For enabled assistance, fix in the held step, rerun and repeat; read the complete combined patch
-at the last hold before final resume and confirm its sha256 against the final patch_digest.
+at the last hold before final resume and confirm its sha256 against the final run_get patch_digest.
 Apply and verify at base_commit. Show the complete patch to the person for review before committing.
 Make ONE fix commit; push with -o oberth.run=1 and assist omitted or false for fresh unassisted RF.
 Only RF's passed exact commit can promote; Assisted and resumed runs are never evidence.

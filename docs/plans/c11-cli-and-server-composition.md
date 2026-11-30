@@ -358,11 +358,6 @@ and the assisted-steps browser check guard counts, root steps, colours and inlin
 
 ### Held-step patch review
 
-`oberth run patch <id>` consumes C1's read-only run_patch contract and prints only through
-current hold-exec authority, with digest-bound pages. Run summaries use
-`assisted ×3 · build, test`; existing detail holds steps and actors. Wrap full step lists
-outside the reason cell. Zero-cycle Assisted says `assisted; not evidence`, never `×0`.
-The browser reuses its existing reason/detail line with no new label, status or colour.
 Counts mean attempted interventions, including no-exec resume and unknown dispatch.
 The agent fixes in the held step, reruns and repeats, reads the complete combined patch at
 the last hold, confirms its final digest and shows it to the person before one fix commit.

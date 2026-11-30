@@ -45,7 +45,7 @@ For each held notice read run_hold_list for current availability; ended holds ar
 After consent, fix in the held step with run_hold_exec, explicitly run_resume the current generation
 and repeat if it holds again. Keep the same run and Pod; never commit or push between live fixes.
 Read the complete combined patch with run_patch at the last hold before final resume; preserve the
-copy and confirm its sha256 against the final run's patch_digest. Apply and verify it at
+copy and confirm its sha256 against the final run_get patch_digest. Apply and verify it at
 base_commit.
 Show the complete patch to the person for review before committing. Make ONE fix commit, then push
 with -o oberth.run=1 and assist omitted or false for a fresh unassisted RF. Only RF's passed exact

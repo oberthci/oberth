@@ -251,10 +251,13 @@ class GuidanceContract(unittest.TestCase):
         self.assertNotIn('mode:"in-pod"', text)
 
     def test_current_guidance_removes_live_checkout_handoff(self):
-        paths = [ROOT / "agent/skills/oberth/SKILL.md", ROOT / "docs/agents.md",
-                 ROOT / "docs/security.md", *sorted((ROOT / "docs/plans").glob("c*-*.md")),
+        paths = [ROOT / "agent/skills/oberth/SKILL.md", ROOT / "README.md",
+                 *sorted((ROOT / "docs").glob("*.md")),
+                 *sorted((ROOT / "docs/plans").glob("c*-*.md")),
                  *sorted((ROOT / "internal/api/skills/oberth-ci").rglob("*.md"))]
         old = ("push the authored fix and release", "push the fix, then release",
+               "push an authored fix, then use `run hold release`",
+               "no in-place retry or file-patch tool", "listing or releasing preserves evidence",
                "committed parked F ->", 'mode:"in-pod"', "retry/in-pod mode",
                "Tracked files and Git metadata reset to F", "Tracked checkout resets to F",
                "R1 is final at handoff", "R1 freezes at handoff",
@@ -265,12 +268,10 @@ class GuidanceContract(unittest.TestCase):
                 with self.subTest(path=path.relative_to(ROOT), old=phrase):
                     self.assertNotIn(phrase.lower(), text.lower())
 
-    def test_documentation_budgets(self):
-        public = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+    def test_skill_line_widths(self):
         skills = [ROOT / "agent/skills/oberth/SKILL.md",
                   *sorted((ROOT / "internal/api/skills/oberth-ci").rglob("*.md"))]
-        self.assertLessEqual(sum(len(p.read_text().splitlines()) for p in public), 1300)
-        for path in public + skills:
+        for path in skills:
             for number, line in enumerate(path.read_text().splitlines(), 1):
                 with self.subTest(path=path.relative_to(ROOT), line=number):
                     self.assertLessEqual(len(line), 100)

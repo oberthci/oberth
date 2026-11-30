@@ -40,17 +40,13 @@ Existing namespaces retain their labels, shown in review.
 
 ## Assisted edits and patch reads
 
-When enabled, assistance fixes a held step in place. The run stays Assisted and never supplies
-promotion evidence; push one reviewed patch commit for a fresh unassisted exact-commit pass.
-Never print secrets, credential files or the environment during assistance.
-Patch reads reuse current hold-exec authority for that run on every page, including terminal
-memory reads. Ordinary run readers receive metadata, never file lists or patch bytes. Exact
-resolved run-secret values are checked against the whole buffered patch before any page. This is
-defence in depth; it cannot detect every encoded, transformed or undeclared secret.
-Patch bytes stay in server memory and step workspaces, never SQL, backups, logs, events or notices.
-After restart, only a verified live held Pod can reconstruct the overlay; missing bytes refuse.
-Terminal reads last only until collection or restart. Declared/resolved secret routes remain
-ineligible, including remaining steps, hooks and onExit. Assist stays off pending qualification.
+Each patch page, including terminal reads, requires current hold-exec authority for that run;
+ordinary readers get metadata, never file lists or patch bytes. Whole-buffer exact run-secret
+matching before any page cannot detect every encoded, transformed or undeclared secret.
+Bytes stay in server memory/workspaces, never SQL, backups, logs, events or notices.
+Collection/restart ends terminal reads. Restart reconstructs only from a verified live held Pod;
+missing bytes refuse. Declared/resolved secret routes, remaining steps, hooks and onExit stay
+ineligible. Follow the [assistance procedure](operations.md#wait-retry-and-assist).
 
 ## Keys, recovery and trust
 

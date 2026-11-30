@@ -9390,9 +9390,9 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "d75e01f7d279159f0396272cc774bc5def5345bd1f3ba338b30a01ecb1d4a85e",
+    "docs/plans/c1-transport-and-tool-registry.md": "9dd42f6457a65656f6b47633f69039e2488968079846d53cb9cd50cc4e3e5e39",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
-    "docs/plans/c11-cli-and-server-composition.md": "46579eae0b54fe7bdc0a6be85d86c7d068c31ab912a5f462f513437520550ede",
+    "docs/plans/c11-cli-and-server-composition.md": "8d9e17c5078118a21fae4fe60847bde89a9a92ef3fd15c45a9bd1624cd1ec74d",
     "docs/plans/c12-agent-client.md": "a5edb06577be08e83000fbd0b7e48bb9ebc93a7115a5d28458ad75afaca18ff7",
     "docs/plans/c13-own-pipelines.md": "484a485bd59da194c24d098c7ad5251ca3c4235dab08f39b914eb51a8ed793c0",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
