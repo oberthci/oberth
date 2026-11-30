@@ -179,13 +179,19 @@ source runtime, concrete Store, service, transport or installer imports.
    archive-generation handoff. One collection deadline covers evidence, log
    receipts and the handoff: the existing one-day native retention bound from
    held Workflow Finish, or from the first collection attempt for unheld history
-   or when Finish is unavailable. Retry, watch events and restart do not extend
-   a known held-Finish bound.
+   or when Finish is unavailable. The first-attempt deadline is retained in
+   Workflow metadata before archive work, so missing run storage, retry, watch
+   events and restart cannot extend it. Expired historical collection stays
+   closed on replay without rewriting run facts.
    Live observation's one-minute grace only transfers ownership to collection;
    it does not invalidate evidence. Only collection's final give-up invalidates
    completion with AdvanceNative, counts incomplete evidence and emits one
-   `terminal evidence incomplete` ERROR. Missing records or store configuration
-   cannot retain the finalizer indefinitely: a metadata-only native update
+   `terminal evidence incomplete` ERROR after native release or absence is
+   confirmed. Failed native cleanup retains collection ownership and uses the
+   existing collector backoff solely to reconcile release. A committed handoff
+   takes the successful read-only release path even after expiry; an unreadable
+   handoff does not authorize evidence invalidation. Missing records or store
+   configuration cannot retain the finalizer indefinitely: a metadata-only native update
    records the bounded incomplete reason and removes only Oberth's finalizer.
    An already absent Workflow is settled. No missing record is recreated.
    Terminal nodes without a Pod get a durable never-ran or Pod-missing receipt

@@ -26,7 +26,7 @@ type collectionNative struct {
 
 func (n collectionNative) Patch(ctx context.Context, patch argojob.PatchRequest) (*wf.Workflow, error) {
 	w, err := n.Workflows.Patch(ctx, patch)
-	if err == nil && !slices.Contains(w.Finalizers, nativebinding.RecordFinalizer) {
+	if err == nil && w.Spec.TTLStrategy != nil && !slices.Contains(w.Finalizers, nativebinding.RecordFinalizer) {
 		n.collected(w)
 	}
 	return w, err

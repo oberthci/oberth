@@ -49,8 +49,10 @@ func (e *Executor) retryArchive(t *tracking, cause error) {
 }
 
 func (e *Executor) retryArchiveLocked(t *tracking, cause error) {
-	e.startCollectionLocked(t)
-	delay := min(archiveRetryBase<<min(t.archiveFailures, 6), archiveRetryMax, t.collectionUntil.Sub(e.config.Now()))
+	delay := min(archiveRetryBase<<min(t.archiveFailures, 6), archiveRetryMax)
+	if !t.collectionUntil.IsZero() && !e.collectionExpired(t) {
+		delay = min(delay, t.collectionUntil.Sub(e.config.Now()))
+	}
 	t.lastError = cause.Error()
 	t.archiveFailures++
 	t.archiveRetryAt = e.config.Now().Add(delay)

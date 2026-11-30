@@ -22,7 +22,7 @@ func (e *Executor) resumeCollection(ctx context.Context, name string) bool {
 		return false
 	}
 	w, ok := e.config.Cache.Workflow(name)
-	if !ok || !collectionCandidate(w) {
+	if !ok || !e.collectionCandidate(w) {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
@@ -46,7 +46,12 @@ func (e *Executor) resumeCollection(ctx context.Context, name string) bool {
 	return true
 }
 
-func collectionCandidate(w *wf.Workflow) bool {
+func (e *Executor) collectionCandidate(w *wf.Workflow) bool {
+	if w.Spec.TTLStrategy == nil && !slices.Contains(w.Finalizers, nativebinding.RecordFinalizer) {
+		if until := collectionDeadline(w, true); !until.IsZero() && !e.config.Now().Before(until) {
+			return false
+		}
+	}
 	return w.Annotations[collectionIncompleteAnnotation] == "" && terminalWorkflow(w) && w.Labels[nativebinding.EngineLabel] == nativebinding.EngineValue && (w.Spec.TTLStrategy == nil || slices.Contains(w.Finalizers, nativebinding.RecordFinalizer))
 }
 

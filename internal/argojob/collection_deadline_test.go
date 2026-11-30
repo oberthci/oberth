@@ -270,7 +270,9 @@ func TestCollectionDeadlineSurvivesRestart(t *testing.T) {
 		t.Fatal("collection was not restored")
 	}
 	first := f.executor.tracked[f.name]
-	f.executor.startCollection(first)
+	if err := f.executor.startCollection(t.Context(), first); err != nil {
+		t.Fatal(err)
+	}
 	f.clock.Step(collectionTimeout / 2)
 	restarted := New(f.executor.config)
 	t.Cleanup(restarted.queue.ShutDown)
@@ -279,7 +281,9 @@ func TestCollectionDeadlineSurvivesRestart(t *testing.T) {
 		t.Fatal("restart did not restore collection")
 	}
 	second := restarted.collector.tracked[f.name]
-	restarted.collector.startCollection(second)
+	if err := restarted.collector.startCollection(t.Context(), second); err != nil {
+		t.Fatal(err)
+	}
 	if !second.collectionUntil.Equal(first.collectionUntil) {
 		t.Fatal("restart extended the one native-Finish collection deadline", first.collectionUntil, second.collectionUntil)
 	}
@@ -291,7 +295,9 @@ func TestCollectionDeadlinePreservesReboundWorkflow(t *testing.T) {
 		t.Fatal("collection was not restored")
 	}
 	tr := f.executor.tracked[f.name]
-	f.executor.startCollection(tr)
+	if err := f.executor.startCollection(t.Context(), tr); err != nil {
+		t.Fatal(err)
+	}
 	w, err := f.client.Get(t.Context(), f.name, meta.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -329,20 +335,34 @@ func TestCollectionDeadlinePreservesUnheldHistory(t *testing.T) {
 				t.Fatal("unheld history was not restored")
 			}
 			tr := f.executor.tracked[f.name]
-			f.executor.startCollection(tr)
+			if err := f.executor.startCollection(t.Context(), tr); err != nil {
+				t.Fatal(err)
+			}
 			if !tr.collectionUntil.Equal(f.clock.Now().Add(collectionTimeout)) {
 				t.Fatal("old unheld history skipped collection before its first attempt")
 			}
 			f.clock.SetTime(tr.collectionUntil)
 			f.executor.process(t.Context(), f.name)
-			w, err = f.client.Get(t.Context(), f.name, meta.GetOptions{})
-			after, _ := json.Marshal(w)
-			if err != nil || !bytes.Equal(before, after) || f.records.marks != 0 || !f.records.complete[f.records.row.ID] || f.executor.config.Metrics.IncompleteEvidence.Load() != 0 {
-				t.Fatal("collection deadline rewrote unheld history", w, err)
-			}
-			if f.executor.tracked[f.name] != nil {
-				t.Fatal("expired historical collection is still tracked")
-			}
+			assertCollectionHistoryUnchanged(t, f, tr, before)
 		})
+	}
+}
+
+func assertCollectionHistoryUnchanged(t *testing.T, f deadlineTrial, tr *tracking, before []byte) {
+	t.Helper()
+	w, err := f.client.Get(t.Context(), f.name, meta.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Annotations[collectionDeadlineAnnotation] != tr.collectionUntil.UTC().Format(time.RFC3339Nano) {
+		t.Fatal("historical collection lost its durable deadline")
+	}
+	delete(w.Annotations, collectionDeadlineAnnotation)
+	after, _ := json.Marshal(w)
+	if !bytes.Equal(before, after) || f.records.marks != 0 || !f.records.complete[f.records.row.ID] || f.executor.config.Metrics.IncompleteEvidence.Load() != 0 {
+		t.Fatal("collection deadline rewrote unheld history", w)
+	}
+	if f.executor.tracked[f.name] != nil {
+		t.Fatal("expired historical collection is still tracked")
 	}
 }

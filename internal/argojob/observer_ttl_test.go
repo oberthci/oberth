@@ -195,8 +195,9 @@ func TestExpiredObservationReadsOnceWithinBudget(t *testing.T) {
 }
 
 func TestExpiredEvidenceUsesOnlyTheCollectionGiveupMarker(t *testing.T) {
-	e, tr, _, now := reviewR2Executor(t, &reviewR2Reporter{})
+	e, tr, native, now := reviewR2Executor(t, &reviewR2Reporter{})
 	t.Cleanup(e.collector.queue.ShutDown)
+	native.w.Status.FinishedAt = meta.NewTime(*now)
 	tr.completed = true
 	tr.evidenceUntil = now.Add(-time.Minute)
 	e.process(t.Context(), tr.binding.Workflow.Name)
@@ -207,10 +208,14 @@ func TestExpiredEvidenceUsesOnlyTheCollectionGiveupMarker(t *testing.T) {
 	if archive == nil {
 		t.Fatal("expired observation lost its collection handoff")
 	}
-	e.collector.startCollection(archive)
+	if err := e.collector.startCollection(t.Context(), archive); err != nil {
+		t.Fatal(err)
+	}
 	until := archive.collectionUntil
 	*now = now.Add(time.Minute)
-	e.collector.startCollection(archive)
+	if err := e.collector.startCollection(t.Context(), archive); err != nil {
+		t.Fatal(err)
+	}
 	if !archive.collectionUntil.Equal(until) {
 		t.Fatal("the collection deadline moved")
 	}

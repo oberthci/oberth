@@ -62,7 +62,8 @@ func TestCollectionRecordsTerminalEvidenceBeforeReleaseAcrossRestart(t *testing.
 			cache.Changed(b.Workflow.Name)
 			_ = e.Run(ctx)
 			cancel()
-			if f.Patches != 0 || !slices.Contains(f.Object.Finalizers, nativebinding.RecordFinalizer) {
+			// Only the first-attempt deadline metadata may be patched before evidence.
+			if f.Patches != 1 || !slices.Contains(f.Object.Finalizers, nativebinding.RecordFinalizer) {
 				t.Fatal("failed evidence write released the source")
 			}
 			ctx, cancel = context.WithTimeout(t.Context(), 10*time.Second)

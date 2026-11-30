@@ -198,6 +198,10 @@ func (e *Executor) observeArchive(ctx context.Context, t *tracking) error {
 	if err != nil {
 		return err
 	}
+	return e.observeArchiveSource(ctx, t, ready)
+}
+
+func (e *Executor) observeArchiveSource(ctx context.Context, t *tracking, ready bool) error {
 	if err := e.collectionRead(ctx); err != nil {
 		return err
 	}

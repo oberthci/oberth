@@ -14,7 +14,7 @@ func (e *Executor) discoverRun(ctx context.Context, name string) {
 	e.discoverChild(ctx, name)
 }
 
-func (e *Executor) collectionDue(t *tracking) bool {
+func (e *Executor) collectionDue(ctx context.Context, t *tracking) bool {
 	if !t.archiveOnly {
 		return true
 	}
@@ -23,12 +23,12 @@ func (e *Executor) collectionDue(t *tracking) bool {
 		e.retire(t)
 		return false
 	}
-	e.startCollection(t)
-	if e.collectionExpired(t) {
-		return true
-	}
 	if delay := e.collectionDelay(t); delay > 0 {
 		e.queue.AddAfter(t.binding.Workflow.Name, delay)
+		return false
+	}
+	if err := e.startCollection(ctx, t); err != nil {
+		e.collectionFailed(t, err)
 		return false
 	}
 	return true

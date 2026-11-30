@@ -59,6 +59,7 @@ type tracking struct {
 	archiveRetryAt           time.Time
 	archiveFailures          int
 	collectionUntil          time.Time
+	collectionAbandoned      bool
 	evidenceUntil            time.Time
 	captures                 map[string]bool
 	pending                  map[string]captureJob
@@ -256,7 +257,7 @@ func (e *Executor) process(ctx context.Context, name string) {
 		e.discoverRun(ctx, name)
 		return
 	}
-	if !e.collectionDue(t) {
+	if !e.collectionDue(ctx, t) {
 		return
 	}
 	if e.settleExpiredCollection(ctx, t) {

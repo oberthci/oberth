@@ -65,10 +65,13 @@ func TestCollectionWorkerRetainsEightAttemptsPerWindow(t *testing.T) {
 }
 
 func TestCollectionKeepsCompleteEvidenceBeforeGiveup(t *testing.T) {
-	e, live, _, now := reviewR2Executor(t, &reviewR2Reporter{})
+	e, live, native, now := reviewR2Executor(t, &reviewR2Reporter{})
+	native.w.Status.FinishedAt = meta.NewTime(*now)
 	t.Cleanup(e.collector.queue.ShutDown)
 	track := &tracking{binding: live.binding, archiveOnly: true}
-	e.collector.startCollection(track)
+	if err := e.collector.startCollection(t.Context(), track); err != nil {
+		t.Fatal(err)
+	}
 	until := track.collectionUntil
 	for range 10 {
 		e.collector.retryArchive(track, errArchivePending)
