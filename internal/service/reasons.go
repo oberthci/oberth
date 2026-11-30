@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/oberthci/oberth/internal/actor"
-	"github.com/oberthci/oberth/internal/nativebinding"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/nativebinding"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -293,9 +294,6 @@ func resumeDetail(r stateport.Run, detail string) string {
 		}
 	}
 	text := fmt.Sprintf("from %s at %s; %s; %d steps carried", r.Origin.ResumedFrom, commit, plan.Mode(), len(plan.Carried))
-	if plan.InPod != nil {
-		text += "; untracked files named in held-step logs; inspection state and processes kept; secret-free remaining steps"
-	}
 	if len(plan.SecretSteps) > 0 {
 		text += "; secret steps on F after carried steps: " + strings.Join(plan.SecretSteps, ", ")
 	}

@@ -2,16 +2,16 @@ package argojob
 
 import (
 	"context"
-	"github.com/oberthci/oberth/internal/admissioncontract"
-	"github.com/oberthci/oberth/internal/runtimeconfig"
-	"github.com/oberthci/oberth/internal/sourcecontract"
-	"golang.org/x/time/rate"
 	"io"
 	"log/slog"
 	"os"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
+	"golang.org/x/time/rate"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	core "k8s.io/api/core/v1"
@@ -75,7 +75,6 @@ type Config struct {
 	ChildRuns          ChildRuns
 	PrepareChild       func(context.Context, admissioncontract.PreparedView, int64) (*admissioncontract.PreparedAdmission, error)
 	Keeper             Keeper
-	ResumeExport       func(context.Context, sourcecontract.Binding) (io.ReadCloser, error)
 	ObservationTimeout time.Duration
 	Metrics            *Metrics
 	Progress           ProgressStore

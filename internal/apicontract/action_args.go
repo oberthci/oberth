@@ -100,14 +100,15 @@ type PublicationListArgs struct {
 }
 
 type RunResumeArgs struct {
-	ID     string `json:"id,omitempty" required:"true" desc:"Select the failed run to resume." sensitive:"false" position:"1"`
-	Commit string `json:"commit,omitempty" required:"true" desc:"Select the full pushed fix commit at the branch head." sensitive:"false" position:"2"`
+	ID             string `json:"id,omitempty" required:"true" desc:"Select the failed run to resume." sensitive:"false" position:"1"`
+	Commit         string `json:"commit,omitempty" desc:"For a terminal failed run, select the full pushed fix commit at the branch head." sensitive:"false" position:"2"`
+	Step           string `json:"step,omitempty" desc:"Select the live held step to rerun in place." sensitive:"false" position:"0"`
+	HoldGeneration int64  `json:"hold_generation,omitempty" desc:"Use the live hold generation returned by run_hold_list; omit for terminal retry." min:"0" sensitive:"false" position:"0"`
 }
 
 type ResumeResult struct {
-	Run                 string `json:"run"`
-	Mode                string `json:"mode"`
-	Detail              string `json:"detail"`
-	DeadlineRemainingMS *int64 `json:"deadline_remaining_ms,omitempty"`
-	Advice              string `json:"advice,omitempty"`
+	Run    string `json:"run"`
+	Cycle  int64  `json:"cycle,omitempty"`
+	Mode   string `json:"mode"`
+	Detail string `json:"detail"`
 }

@@ -4,14 +4,16 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
 	"encoding/json"
+	"strconv"
+	"sync"
+	"time"
+
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stepmodel"
-	"strconv"
-	"sync"
-	"time"
 )
 
 const (
@@ -81,13 +83,10 @@ func (w *holdTail) Write(p []byte) (int, error) {
 }
 func (e *Executor) HoldExec(ctx context.Context, r HoldExecRequest) (ExecResult, error) {
 	r.Timeout, r.MaxOutput = cmp.Or(r.Timeout, DefaultExecTimeout), cmp.Or(r.MaxOutput, DefaultExecOutput)
-	if r.Timeout <= 0 || r.Timeout > MaxExecTimeout || r.MaxOutput < 0 || r.MaxOutput > MaxExecOutput || len(r.Command) == 0 || len(r.Command) > 256 {
+	if !validHoldExec(r) {
 		return ExecResult{}, limited()
 	}
-	if err := e.verifyHold(ctx, r.Binding, r.Hold); err != nil {
-		return ExecResult{}, err
-	}
-	if err := e.secretFreeInspection(ctx, r.Binding); err != nil {
+	if err := e.checkHoldExec(ctx, r); err != nil {
 		return ExecResult{}, err
 	}
 	if r.BeforeExec != nil {
@@ -95,7 +94,7 @@ func (e *Executor) HoldExec(ctx context.Context, r HoldExecRequest) (ExecResult,
 			return ExecResult{}, err
 		}
 	}
-	command := []string{holdBinary, "exec", "--pod-uid", r.Hold.PodUID, "--timeout-ms", strconv.FormatInt(r.Timeout.Milliseconds(), 10), "--"}
+	command := append(holdOperation(r.Hold, "exec", rand.Text()), []string{"--timeout-ms", strconv.FormatInt(r.Timeout.Milliseconds(), 10), "--"}...)
 	return e.relayHold(ctx, r.Hold, append(command, r.Command...), r.MaxOutput)
 }
 
@@ -157,7 +156,7 @@ func holdReply(data []byte) (holdFrame, []byte, bool) {
 	if at < 0 || json.Unmarshal(bytes.TrimSpace(data[at+len("oberth-hold: "):]), &f) != nil {
 		return f, data, false
 	}
-	return f, data[:at], f.Type == "held" || f.Type == "rerunning" || f.Type == "already_rerun" || f.Type == "exit" || f.Type == "closed" || f.Type == "timeout" || f.Type == "refused" || f.Type == "start_failed"
+	return f, data[:at], f.Type == "held" || f.Type == "rerunning" || f.Type == "result" || f.Type == "exit" || f.Type == "closed" || f.Type == "timeout" || f.Type == "refused" || f.Type == "start_failed"
 }
 
 func execFailure(result ExecResult, code publicerr.Code, cause error) error {
@@ -169,4 +168,19 @@ func execFailure(result ExecResult, code publicerr.Code, cause error) error {
 	raw, _ := json.Marshal(result)
 	e.Detail = string(raw)
 	return e
+}
+
+func validHoldExec(r HoldExecRequest) bool {
+	return r.Timeout > 0 && r.Timeout <= MaxExecTimeout && r.MaxOutput >= 0 && r.MaxOutput <= MaxExecOutput && len(r.Command) > 0 && len(r.Command) <= 256
+}
+func (e *Executor) checkHoldExec(ctx context.Context, r HoldExecRequest) error {
+	if err := e.verifyHold(ctx, r.Binding, r.Hold); err != nil {
+		return err
+	}
+	live := r.Hold
+	e.queryHold(ctx, &live)
+	if live.AvailabilityUnknown || live.Generation != r.Hold.Generation || live.State != "held" {
+		return notHeld(nil)
+	}
+	return e.secretFreeInspection(ctx, r.Binding)
 }

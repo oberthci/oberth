@@ -14,6 +14,7 @@ import (
 )
 
 type holdNative interface {
+	HoldResume(context.Context, argojob.HoldResumeRequest) error
 	Find(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error)
 	Holds(context.Context, nativebinding.RunBinding) ([]model.LiveHold, error)
 	HoldExec(context.Context, argojob.HoldExecRequest) (argojob.ExecResult, error)
@@ -50,4 +51,12 @@ func (h heldRuns) Exec(ctx context.Context, r stateport.Run, hold model.LiveHold
 	}
 	out, err := h.native.HoldExec(ctx, argojob.HoldExecRequest{Binding: b, Hold: hold, Command: q.Args.Argv, Timeout: time.Duration(q.Args.TimeoutS) * time.Second, BeforeExec: q.BeforeExec})
 	return apicontract.ExecResult{Stdout: out.Stdout, Stderr: out.Stderr, ExitCode: out.ExitCode, Truncated: out.Truncated}, err
+}
+
+func (h heldRuns) Resume(ctx context.Context, r stateport.Run, hold model.LiveHold, q service.HoldResumption) error {
+	b, err := h.binding(ctx, r)
+	if err != nil {
+		return err
+	}
+	return h.native.HoldResume(ctx, argojob.HoldResumeRequest{Binding: b, Hold: hold, BeforeResume: q.BeforeResume})
 }

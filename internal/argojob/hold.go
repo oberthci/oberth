@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -47,7 +48,7 @@ func armedEnvironment(main *core.Container) map[string]core.EnvVar {
 		values[v.Name] = v
 	}
 	uid := values["OBERTH_HOLD_POD_UID"].ValueFrom
-	if uid == nil || uid.FieldRef == nil || uid.FieldRef.FieldPath != "metadata.uid" || values["OBERTH_HOLD_PROTOCOL"].Value != "2" {
+	if uid == nil || uid.FieldRef == nil || uid.FieldRef.FieldPath != "metadata.uid" || values["OBERTH_HOLD_PROTOCOL"].Value != "3" {
 		return nil
 	}
 	return values
@@ -96,19 +97,20 @@ func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]mod
 	for i := range out {
 		e.queryHold(ctx, &out[i])
 	}
-	return out, nil
+	return slices.DeleteFunc(out, func(h model.LiveHold) bool { return !h.AvailabilityUnknown && h.State != "held" }), nil
 }
 func (e *Executor) queryHold(ctx context.Context, h *model.LiveHold) holdFrame {
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
 	defer cancel()
-	out := &boundedOutput{limit: 4096}
+	out := &boundedOutput{limit: 1 << 20}
 	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: []string{holdBinary, "status", "--pod-uid", h.PodUID}, Out: &boundedOutput{limit: 4096}, Err: out})
 	status, _, ok := holdReply(out.body.Bytes())
-	if err != nil || !ok || status.Type != "held" || status.HeldSince.IsZero() || status.TTL <= 0 || status.TTL > 14400 || status.RemainingMS < 0 {
+	if err != nil || !ok || (status.Type != "held" && status.Type != "rerunning") || status.Generation < 1 || status.HeldSince.IsZero() || status.TTL <= 0 || status.TTL > 14400 || status.RemainingMS < 0 {
 		h.AvailabilityUnknown = true
 		return holdFrame{}
 	}
 	h.HeldSince, h.TTLSeconds, h.RemainingMS = status.HeldSince, status.TTL, status.RemainingMS
+	h.Generation, h.State, h.Results, h.OriginalExit = status.Generation, status.Type, status.Results, status.OriginalExit
 	return status
 }
 func (e *Executor) verifyHold(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
@@ -137,7 +139,7 @@ func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h mo
 	if err := e.verifyHold(ctx, b, h); err != nil {
 		return err
 	}
-	result, err := e.relayHold(ctx, h, []string{holdBinary, "release", "--pod-uid", h.PodUID}, DefaultExecOutput)
+	result, err := e.relayHold(ctx, h, holdOperation(h, "release", "abandon"), DefaultExecOutput)
 	if err != nil {
 		return err
 	}
@@ -147,15 +149,49 @@ func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h mo
 	return nil
 }
 func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) {
-	for _, h := range holdCandidates(w, pods, t.binding.RunID) {
-		key := h.Step + "/" + h.NodeID + "/" + h.PodUID
-		if t.holds[key] {
+	if !slices.ContainsFunc(t.plan.Entries, func(entry admissioncontract.PlanEntry) bool { return entry.HoldArmed }) {
+		return
+	}
+	e.reportLiveHolds(ctx, t, holdCandidates(w, pods, t.binding.RunID))
+	e.reportEndedHolds(ctx, t, w, pods)
+}
+func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) {
+	if len(holds) > 0 {
+		e.queue.AddAfter(t.binding.Workflow.Name, time.Second)
+	}
+	for _, h := range holds {
+		e.queryHold(ctx, &h)
+		if h.AvailabilityUnknown {
 			continue
 		}
-		t.holds[key] = true
-		e.queryHold(ctx, &h)
-		if !h.AvailabilityUnknown {
-			_ = e.config.Reporter.Held(ctx, h.HeldNotice)
+		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
+			continue
 		}
+		key := h.Step + "/" + h.NodeID + "/" + h.PodUID + "/" + strconv.FormatInt(h.Generation, 10)
+		if h.State != "held" || t.holds[key] {
+			continue
+		}
+		if err := e.config.Reporter.Held(ctx, h.HeldNotice); err == nil {
+			t.holds[key] = true
+		}
+	}
+}
+func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) {
+	for _, n := range w.Status.Nodes {
+		if n.Type != wf.NodeTypePod || n.Phase == wf.NodePending || !holdArmed(w, n) {
+			continue
+		}
+		p := boundPod(w, n, pods)
+		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: t.binding.RunID, Step: nodePath(w, n), NodeID: n.ID}, State: "unknown"}
+		if p == nil {
+			h.State = "lost"
+			_ = e.config.Reporter.HoldResult(ctx, h)
+			continue
+		}
+		if !n.Phase.Fulfilled(nil) {
+			continue
+		}
+		h.PodUID, h.PodName = string(p.UID), p.Name
+		_ = e.config.Reporter.HoldResult(ctx, h)
 	}
 }

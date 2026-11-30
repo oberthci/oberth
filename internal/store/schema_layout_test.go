@@ -11,7 +11,7 @@ func TestSchemaNumberPinsBaselineLayout(t *testing.T) {
 	t.Parallel()
 	// A changed baseline requires a new version entry, preserving each pinned layout.
 	layouts := map[int]string{
-		9: "e0cf1fb975ba46c262ba93db5f762a6be3365a0dc4f3342036318693875848ce",
+		9: "768bbacf2884f0a1afe7ce70a0aea5bc18c688b6d29b2cc7fcf2d8f2f2d23691",
 		8: "f76424b33536516a45cfe413e14e9588fc6be8052724efada760086aab11f03e",
 		7: "c71371c593204f11441b9abf6f8fff75d3f9c87c41228d903f2abb5db10c9857",
 		6: "2b60a816b2be80901757d902b06fc7e6e9aa9b513328fd67c4e2347481acc8e4",

@@ -400,7 +400,7 @@
   },
   {
     "Name": "run_resume",
-    "Summary": "Resume a failed run on a pushed fix.",
+    "Summary": "Rerun a live held step or retry a terminal failure.",
     "Command": "run resume",
     "CommandFlow": false,
     "Arguments": [
@@ -413,6 +413,16 @@
         "Name": "commit",
         "Sensitive": false,
         "Position": 2
+      },
+      {
+        "Name": "step",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "hold_generation",
+        "Sensitive": false,
+        "Position": 0
       }
     ],
     "SensitiveResult": null

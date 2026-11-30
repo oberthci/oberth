@@ -1,10 +1,11 @@
 package contracttest
 
 import (
+	"testing"
+
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
-	"testing"
 )
 
 type inspectionEvidenceCase struct {
@@ -59,11 +60,14 @@ func inspectionEvidence(t *testing.T, f RunFixture, test inspectionEvidenceCase)
 	accepted, err := p.AcceptBatch(t.Context(), b)
 	mustRun(t, err)
 	r := accepted.Runs[0]
+	if test.inspect {
+		r = bindCycleRun(t, f, r)
+	}
 	a := stateport.Action{Actor: r.Origin.Actor}
 	if test.inspect || test.release {
 		q := assistIntent(r)
 		if test.release {
-			q.Kind, q.Argv, q.TimeoutS = "abandon", nil, 0
+			q.Kind, q.Cycle, q.Argv, q.TimeoutS = "abandon", nil, nil, 0
 		}
 		mustRun(t, p.Assist(t.Context(), a, q))
 	}

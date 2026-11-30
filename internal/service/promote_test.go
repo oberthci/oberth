@@ -252,7 +252,9 @@ func TestAssistedRunIsNoEvidence(t *testing.T) {
 	r := f.seed(stepmodel.RunRunning)
 	r.Origin.AssistRequested = true
 	f.store.native.SeedRun(r)
-	if err := f.store.Assist(t.Context(), stateport.Action{Actor: caller().Identity}, stateport.HoldAction{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "pod", Kind: "exec", Revision: r.Revision, Argv: []string{"true"}, TimeoutS: 60}); err != nil {
+	r.Origin.WorkflowUID, r.Origin.WorkflowName = "native-assist", "workflow"
+	f.store.native.SeedRun(r)
+	if err := f.store.Assist(t.Context(), stateport.Action{Actor: caller().Identity}, stateport.HoldAction{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "pod", Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "exec", Generation: 1, NativeUID: r.Origin.NativeUID()}, Revision: r.Revision, Argv: []string{"true"}, TimeoutS: 60}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.s.Finished(t.Context(), service.FinishedRun{RunID: r.ID, Status: stepmodel.RunPassed}); err != nil {

@@ -3,19 +3,21 @@ package argojob
 import (
 	"context"
 	"errors"
+	"reflect"
+	"slices"
+
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
-	"reflect"
-	"slices"
 
 	"time"
 )
 
 // Runs is the durable owner's binding and recovery surface.
 type Runs interface {
+	AssistCycle(context.Context, stateport.HoldAction) (model.AssistCycle, error)
 	Run(context.Context, string) (stateport.Run, error)
 	Runs(context.Context, stateport.RunFilter) ([]stateport.Run, error)
 	Steps(context.Context, string) ([]stepmodel.RunStep, error)
@@ -37,6 +39,7 @@ type ProgressStore interface {
 type Reporter interface {
 	Finished(context.Context, string, Observation) error
 	Held(context.Context, model.HeldNotice) error
+	HoldResult(context.Context, model.LiveHold) error
 }
 
 const observationAttempts = 5

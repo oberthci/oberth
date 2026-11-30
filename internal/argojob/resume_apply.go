@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"slices"
 
-	"github.com/oberthci/oberth/internal/admissioncontract"
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -39,9 +39,6 @@ func (e *Executor) PrepareResume(ctx context.Context, r stateport.Run, id, commi
 	}
 	b := runBinding(r.Admission, r.RepositoryID, nativebinding.Object{Namespace: r.Admission.Identity.Namespace, Name: r.Origin.WorkflowName, UID: r.Origin.NativeUID()})
 	in := ResumeInput{Predecessor: b, Sealed: r.Admission, Workflow: w, Pods: pods, RunID: id, Commit: commit, Now: e.config.Now()}
-	if r.Status == stepmodel.RunRunning {
-		return e.prepareInPod(ctx, r, in)
-	}
 	return PlanResume(ctx, in)
 }
 
@@ -71,12 +68,6 @@ func (e *Executor) ApplyResume(ctx context.Context, id string) error {
 		return err
 	}
 	r, plan := attempt.run, attempt.plan
-	if plan.InPod != nil {
-		if !admissioncontract.AssistEnabled {
-			return e.failResume(ctx, r, resumeRefusal("assist unavailable", "in-Pod resume is dormant"))
-		}
-		return e.applyInPod(ctx, r, plan)
-	}
 	w, err := e.config.Workflows.Get(ctx, r.Origin.WorkflowName, meta.GetOptions{})
 	if err != nil {
 		return e.failResume(ctx, r, err)
@@ -227,13 +218,9 @@ func (e *Executor) acceptedResume(ctx context.Context, id string) (*resumeAttemp
 		return nil, resumeRefusal(ReasonResumeStart, "missing accepted write")
 	}
 	if terminalChild(r) {
-		e.releaseInPodHold(ctx, r, plan)
 		return nil, resumeRefusal(ReasonResumeStart, "successor is not active")
 	}
 	if stopped, err := e.resumeStopped(ctx, r); stopped || err != nil {
-		if stopped {
-			e.releaseInPodHold(ctx, r, plan)
-		}
 		return nil, err
 	}
 	if e.config.Keeper != nil {
@@ -245,9 +232,6 @@ func (e *Executor) acceptedResume(ctx context.Context, id string) (*resumeAttemp
 }
 
 func (e *Executor) settleResumeFailure(ctx context.Context, r stateport.Run, plan ResumePlan, cause error) error {
-	if plan.InPod != nil {
-		return e.failInPod(ctx, r, plan, cause)
-	}
 	return e.failResume(ctx, r, cause)
 }
 

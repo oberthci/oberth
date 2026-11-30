@@ -43,13 +43,8 @@ func resumePlanChecks(ctx context.Context, tx *sql.Tx, input stateport.Acceptanc
 	if json.Unmarshal(o.ResumePlan, &plan) != nil || !validResumePlan(*o, plan, input.Prepared.View().RunID) {
 		return refuse(invalid, nil)
 	}
-	if plan.InPod == nil && old.Status != stepmodel.RunFailed {
+	if old.Status != stepmodel.RunFailed {
 		return refuse(invalid, nil)
-	}
-	if plan.InPod != nil {
-		if err := validateInPodAcceptance(old, input, plan); err != nil {
-			return err
-		}
 	}
 	if len(plan.SecretSteps) > 0 {
 		if err := resumeInspection(ctx, tx, old.ID); err != nil {
@@ -71,17 +66,13 @@ func (s *Store) ResumeSuccessor(ctx context.Context, id string) (string, error) 
 
 func resumeOriginMatches(old stateport.Run, input stateport.Acceptance) bool {
 	o := input.Resume
-	return old.Origin.NativeUID() != "" && old.Origin.WorkflowName != "" && old.Repo == input.Request.Repo && old.Ref == input.Request.Ref && (old.Status == stepmodel.RunFailed || old.Status == stepmodel.RunRunning && old.Origin.AssistRequested) && old.Origin.NativeUID() == o.NativeUID() && old.Origin.WorkflowName == o.WorkflowName && o.Assisted
+	return old.Origin.NativeUID() != "" && old.Origin.WorkflowName != "" && old.Repo == input.Request.Repo && old.Ref == input.Request.Ref && old.Status == stepmodel.RunFailed && old.Origin.NativeUID() == o.NativeUID() && old.Origin.WorkflowName == o.WorkflowName && o.Assisted
 }
 
 func resumeAudit(input stateport.Acceptance, run stateport.Run) any {
 	var plan nativebinding.ResumePlan
 	_ = json.Unmarshal(input.Resume.ResumePlan, &plan)
 	detail := map[string]any{"resumed_from": input.Resume.ResumedFrom, "commit": run.CommitSHA, "mode": plan.Mode(), "pods": plan.Pods, "secret_steps": plan.SecretSteps}
-	if h := plan.InPod; h != nil {
-		detail["export_digest"], detail["pod_uid"], detail["node_id"] = h.Digest, h.PodUID, h.NodeID
-		detail["failed_attempt_log"] = map[string]string{"run": run.ID, "node": h.NodeID, "container": "main", "before_marker": nativebinding.RerunMarker(h.Source.Revision.Commit, h.RunID)}
-	}
 	return detail
 }
 

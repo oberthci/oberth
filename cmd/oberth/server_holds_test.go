@@ -33,7 +33,7 @@ func newHoldProbe(t *testing.T) *holdNativeProbe {
 	return &holdNativeProbe{t: t, found: true,
 		run:     stateport.Run{RunSummary: stepmodel.RunSummary{ID: "admitted-run"}},
 		binding: nativebinding.RunBinding{Workflow: nativebinding.Object{Namespace: "runs", Name: "native-workflow", UID: "workflow-uid"}, RepositoryID: 7, RunID: "admitted-run", Revision: sourcecontract.Revision{Repository: "team/widget", Commit: "exact-commit"}, Ref: "refs/heads/topic", Trigger: "branch", Identity: "sealed-identity", SpecSHA256: "sealed-spec"},
-		hold:    model.LiveHold{HeldNotice: model.HeldNotice{RunID: "admitted-run", Step: "build", NodeID: "selected-node", PodUID: "selected-pod-uid", HeldSince: time.Date(2026, 11, 18, 1, 0, 0, 0, time.UTC), TTLSeconds: 300}, PodName: "selected-pod", RemainingMS: 1500, AvailabilityUnknown: true},
+		hold:    model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, RunID: "admitted-run", Step: "build", NodeID: "selected-node", PodUID: "selected-pod-uid", HeldSince: time.Date(2026, 11, 18, 1, 0, 0, 0, time.UTC), TTLSeconds: 300}, PodName: "selected-pod", RemainingMS: 1500, AvailabilityUnknown: true},
 		result:  argojob.ExecResult{Stdout: "out", Stderr: "detail", ExitCode: 23, Truncated: true},
 	}
 }
@@ -61,7 +61,7 @@ func (p *holdNativeProbe) HoldExec(_ context.Context, q argojob.HoldExecRequest)
 }
 func (p *holdNativeProbe) check(b nativebinding.RunBinding, h model.LiveHold) {
 	p.t.Helper()
-	if b != p.binding || h != p.hold {
+	if b != p.binding || !reflect.DeepEqual(h, p.hold) {
 		p.t.Fatal("durable binding or selected live hold changed", b, h)
 	}
 }
@@ -72,7 +72,7 @@ func TestHoldNativeAdapterPreservesSelectionAndResult(t *testing.T) {
 		p.nativeErr = err
 		h := heldRuns{p}
 		rows, got := h.List(t.Context(), p.run)
-		if !errors.Is(got, err) || len(rows) != 1 || rows[0] != p.hold {
+		if !errors.Is(got, err) || len(rows) != 1 || !reflect.DeepEqual(rows[0], p.hold) {
 			t.Fatal("native list changed", rows, got)
 		}
 		q := apicontract.RunHoldExecArgs{ID: p.run.ID, Step: "different-selector", Argv: []string{"printf", "value with spaces"}, TimeoutS: 37}
@@ -115,4 +115,10 @@ func TestHoldNativeAdapterRefusesMissingBinding(t *testing.T) {
 			t.Fatal("unbound hold reached native effects")
 		}
 	}
+}
+
+func (p *holdNativeProbe) HoldResume(_ context.Context, q argojob.HoldResumeRequest) error {
+	p.check(q.Binding, q.Hold)
+	p.effects++
+	return p.nativeErr
 }

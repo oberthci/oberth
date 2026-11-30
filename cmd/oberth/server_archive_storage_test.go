@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
@@ -19,4 +20,13 @@ func acceptStorageProbe(t *testing.T, db *store.Store) string {
 	accepted, err := db.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: ci.ReceiveID, Repository: ci.Repo, Actor: a, Runs: []stateport.Acceptance{{Request: ci, Prepared: sealLogView(t, r.Admission.Clone())}}})
 	archiveTestOK(t, err)
 	return accepted.Runs[0].ID
+}
+
+func sealLogView(t *testing.T, v admissioncontract.PreparedView) *admissioncontract.PreparedAdmission {
+	t.Helper()
+	p, err := admissioncontract.Seal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }

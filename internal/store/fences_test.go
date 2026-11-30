@@ -3,6 +3,8 @@ package store
 import (
 	"testing"
 
+	"github.com/oberthci/oberth/internal/stateport/contracttest"
+
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -114,7 +116,8 @@ func TestAssistedWorkNeverSuppliesGreenEvidence(t *testing.T) {
 	s := testStore(t)
 	r, _ := acceptedMode(t, s, "assisted", true)
 	a := stateport.Action{Actor: "operator"}
-	err := s.Assist(t.Context(), a, stateport.HoldAction{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "pod", Kind: "exec", Revision: r.Revision, Argv: []string{"true"}, TimeoutS: 60})
+	r = contracttest.BindCycleRun(t, s, r)
+	err := s.Assist(t.Context(), a, stateport.HoldAction{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "pod", Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "exec", Generation: 1, NativeUID: r.Origin.NativeUID()}, Revision: r.Revision, Argv: []string{"true"}, TimeoutS: 60})
 	requireOK(t, err)
 	r, err = s.Run(t.Context(), r.ID)
 	requireOK(t, err)

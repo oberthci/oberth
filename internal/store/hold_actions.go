@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -41,13 +42,7 @@ func (s *Store) applyHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 func (s *Store) recordHoldIntent(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 	r, q := w.run, w.q
 	if terminal(r.Status) {
-		if q.Kind == "exec" {
-			return refuse(terminalRun, nil)
-		}
 		return nil
-	}
-	if q.Kind == "exec" {
-		r.Origin.Assisted = true
 	}
 	if q.Kind == "abandon" {
 		_, err := tx.ExecContext(ctx, `UPDATE assist_cycles SET outcome='abandoned',finished_at=? WHERE run_id=? AND node_id=? AND pod_uid=? AND outcome='open'`, s.options.Clock().UTC().Format(timestampFormat), r.ID, q.NodeID, q.PodUID)

@@ -42,7 +42,7 @@ func inspectFixtureMode(t *testing.T, assist bool) (argojob.Config, *fake.Workfl
 		}
 		if r.Command[1] == "status" {
 			_, _ = fmt.Fprint(r.Err, "oberth-hold: ")
-			return json.NewEncoder(r.Err).Encode(map[string]any{"t": "held", "heldSince": time.Unix(100, 0), "ttl": 1200, "remaining_ms": 60000})
+			return json.NewEncoder(r.Err).Encode(map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": time.Unix(100, 0), "ttl": 1200, "remaining_ms": 60000})
 		}
 		kind := "exit"
 		code := 7

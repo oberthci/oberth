@@ -3,6 +3,12 @@ package argojob
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -10,13 +16,8 @@ import (
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
-	"io"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"log/slog"
-	"strings"
-	"testing"
-	"time"
 )
 
 type reviewR2Native struct {
@@ -118,3 +119,5 @@ func TestReviewR2ExpiredPendingCaptureNotDispatched(t *testing.T) {
 		t.Fatal("expired pending job starts a fresh 30-second capture beyond evidence window")
 	}
 }
+
+func (r *reviewR2Reporter) HoldResult(context.Context, model.LiveHold) error { return nil }

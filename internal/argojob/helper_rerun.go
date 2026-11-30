@@ -1,347 +1,116 @@
 package argojob
 
 import (
-	"archive/tar"
-	"compress/gzip"
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"fmt"
-	"io"
+	"cmp"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"strings"
-	"syscall"
+	"slices"
 
-	"github.com/oberthci/oberth/internal/gitoid"
-	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/model"
 )
 
-const maxRerunArchive = 1 << 30
-const maxRerunTree = 512 << 20
-
-// The manifest precedes C6's complete snapshot, including its Git metadata.
-// The digest covers both, so removed paths cannot change independently.
-type rerunManifest struct {
-	RunID   string
-	Commit  string
-	Removed []string
-	kept    string
+func (o *holdOwner) replyLocked(r holdRequest) holdFrame {
+	f := holdFrame{Generation: o.generation, OperationID: r.OperationID}
+	switch {
+	case !validHoldRequest(r):
+		f.Type, f.Reason = "refused", "invalid request"
+	case r.UID != o.config.uid || o.config.uid == "":
+		f.Type, f.Reason = "refused", "Pod UID mismatch"
+	default:
+		return o.receiptLocked(r)
+	}
+	return f
 }
-
-func (r holdRuntime) checkoutRoot() string {
-	if r.sourceRoot != "" {
-		return r.sourceRoot
+func (o *holdOwner) receiptLocked(r holdRequest) holdFrame {
+	if result, ok := o.results[r.Generation]; ok && result.OperationID == r.OperationID && (r.Op == "rerun" || r.Op == "status") {
+		return holdFrame{Type: "result", Generation: result.Generation, OperationID: result.OperationID, Code: result.ExitCode, Results: []model.HoldResult{result}}
 	}
-	return "/work/src"
+	f := o.statusFrame(r.OperationID)
+	if o.rerun != nil {
+		return o.runningReply(r, f)
+	}
+	return o.heldReply(r, f)
 }
-
-func validRerunDigest(d string) bool {
-	b, err := hex.DecodeString(d)
-	return err == nil && len(b) == sha256.Size && d == strings.ToLower(d)
+func (o *holdOwner) statusFrame(id string) holdFrame {
+	f := holdFrame{Generation: o.generation, OperationID: id, HeldSince: o.since, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.deadline.Sub(o.runtime.now()).Milliseconds()), OriginalExit: o.originalExit}
+	for _, result := range o.results {
+		f.Results = append(f.Results, result)
+	}
+	slices.SortFunc(f.Results, func(a, b model.HoldResult) int { return cmp.Compare(a.Generation, b.Generation) })
+	return f
 }
-
-func (r holdRuntime) stageRerun(ctx context.Context, input io.Reader, digest string) (string, error) {
-	if input == nil || !validRerunDigest(digest) {
-		return "", fmt.Errorf("invalid snapshot digest")
+func (o *holdOwner) runningReply(r holdRequest, f holdFrame) holdFrame {
+	f.Type = "rerunning"
+	f.Generation, f.OperationID = o.rerun.Generation, o.rerun.OperationID
+	if r.Op != "status" && (r.Op != "rerun" || r.Generation != f.Generation || r.OperationID != f.OperationID) {
+		f.Type = "closed"
 	}
-	if err := checkRerunSpace(r.rerunStageRoot(), maxRerunArchive+maxRerunTree); err != nil {
-		return "", err
-	}
-	f, err := os.CreateTemp(r.rerunStageRoot(), ".oberth-resume-*")
-	if err != nil {
-		return "", rerunStageError(err)
-	}
-	name := f.Name()
-	ok := false
-	defer func() {
-		_ = f.Close()
-		if !ok {
-			_ = os.Remove(name)
-		}
-	}()
-	hash := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(&resumeContextReader{ctx, input}, maxRerunArchive+1))
-	if err != nil {
-		return "", rerunStageError(err)
-	}
-	if n > maxRerunArchive || hex.EncodeToString(hash.Sum(nil)) != digest {
-		return "", fmt.Errorf("snapshot digest mismatch")
-	}
-	if err = f.Close(); err != nil {
-		return "", rerunStageError(err)
-	}
-	ok = true
-	return name, nil
+	return f
 }
-
-type resumeContextReader struct {
-	ctx    context.Context
-	reader io.Reader
-}
-
-func (r *resumeContextReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
+func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
+	if o.closed || o.closing || !o.runtime.now().Before(o.deadline) {
+		f.Type, f.Reason = "closed", "hold expired"
+		return f
 	}
-	return r.reader.Read(p)
-}
-
-// Lstat the root itself: OpenRoot intentionally follows a root symlink.
-func (runtime holdRuntime) rerunRoot(stage string) error {
-	r, err := os.Lstat(runtime.checkoutRoot())
-	if err != nil {
-		return err
+	if r.Generation != 0 && r.Generation != o.generation {
+		f.Type, f.Reason = "refused", "hold generation changed"
+		return f
 	}
-	s, err := os.Lstat(stage)
-	if err != nil {
-		return err
-	}
-	if !r.IsDir() || !s.Mode().IsRegular() || s.Mode().Perm() != 0600 || filepath.Dir(stage) != runtime.rerunStageRoot() || !strings.HasPrefix(filepath.Base(stage), ".oberth-resume-") {
-		return fmt.Errorf("source root or stage is unsafe")
-	}
-	sstat, sok := s.Sys().(*syscall.Stat_t)
-	if runtime.sourceInfo == nil || !os.SameFile(runtime.sourceInfo, r) || !sok || sstat.Uid != uint32(os.Geteuid()) {
-		return fmt.Errorf("source root changed")
-	}
-	return nil
-}
-
-func snapshotPath(p string) bool {
-	return p != "." && p != "" && filepath.IsLocal(p) && filepath.Clean(p) == p && !strings.Contains(p, "\\")
-}
-
-// Refuse symlink ancestors even inside os.Root. Leaf links are unlinked, never
-// opened; hard links are also replaced with private newly created files.
-func snapshotParents(root *os.Root, p string) error {
-	parts := strings.Split(filepath.Dir(p), string(filepath.Separator))
-	parent := ""
-	for _, part := range parts {
-		if part == "." {
-			continue
-		}
-		parent = filepath.Join(parent, part)
-		info, err := root.Lstat(parent)
-		if errors.Is(err, os.ErrNotExist) {
-			err = root.Mkdir(parent, 0700)
-		} else if err == nil && !info.IsDir() {
-			return fmt.Errorf("snapshot parent is not a directory")
-		}
-		if err != nil {
-			return err
+	if r.Op == "status" {
+		f.Type = "held"
+		if len(o.results) > 0 {
+			f.Reason = "fix command failed"
 		}
 	}
-	return nil
+	return f
 }
-
-func (r holdRuntime) applyRerunSnapshot(ctx context.Context, stage, digest string) (rerunManifest, error) {
-	if err := r.rerunRoot(stage); err != nil {
-		return rerunManifest{}, err
+func (o *holdOwner) startAuthored(request holdRequest) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.closed || !o.runtime.now().Before(o.deadline) {
+		o.closeLocked()
+		return
 	}
-	if err := checkRerunSpace(r.rerunStageRoot(), maxRerunTree); err != nil {
-		return rerunManifest{}, err
+	cmd := exec.Command(o.runtime.command[0], o.runtime.command[1:]...)
+	cmd.Dir, cmd.Env = o.runtime.cwd, o.runtime.commandEnv
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = o.runtime.streams.In, o.runtime.streams.Out, o.runtime.streams.Err
+	if err := cmd.Start(); err != nil {
+		o.completed <- holdCommandResult{request: request, code: 127}
+		return
 	}
-	dir, err := os.MkdirTemp(r.rerunStageRoot(), ".oberth-resume-tree-*")
-	if err != nil {
-		return rerunManifest{}, err
-	}
-	defer os.RemoveAll(dir)
-	manifest, files, err := verifyRerunSnapshot(ctx, stage, digest, dir)
-	if err != nil {
-		return rerunManifest{}, err
-	}
-	if err = r.rerunRoot(stage); err != nil {
-		return rerunManifest{}, err
-	}
-	dest, err := openRerunRoot(r.checkoutRoot(), r.sourceInfo)
-	if err != nil {
-		return rerunManifest{}, err
-	}
-	defer dest.Close()
-	if err = removeSnapshotPaths(dest, manifest.Removed); err != nil {
-		return rerunManifest{}, err
-	}
-	for _, p := range files {
-		if err = installSnapshotFile(dest, dir, p); err != nil {
-			return rerunManifest{}, err
-		}
-	}
-	manifest.kept = keptUntracked(dest, files)
-	return manifest, ctx.Err()
+	o.active = cmd
+	go func() { o.completed <- holdCommandResult{request: request, code: commandStatus(cmd.Wait())} }()
 }
-
-// Verify the exact extracted bytes before changing any checkout path.
-func verifyRerunSnapshot(ctx context.Context, stage, digest, dir string) (rerunManifest, []string, error) {
-	var manifest rerunManifest
-	f, err := os.OpenFile(stage, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
-	if err != nil {
-		return manifest, nil, err
+func (o *holdOwner) finishAuthored(result holdCommandResult) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	outcome := "failed"
+	if result.code == 0 {
+		outcome = "passed"
 	}
-	defer f.Close()
-	verified := sha256.New()
-	input := io.TeeReader(io.LimitReader(f, maxRerunArchive+1), verified)
-	if err = readHoldFrame(input, &manifest); err != nil || !validRerunManifest(manifest) {
-		return manifest, nil, fmt.Errorf("invalid snapshot manifest")
+	o.results[result.request.Generation] = model.HoldResult{Generation: result.request.Generation, OperationID: result.request.OperationID, Outcome: outcome, ExitCode: result.code}
+	o.active, o.rerun = nil, nil
+	o.originalExit = result.code
+	if result.code == 0 || o.closed || !o.runtime.now().Before(o.deadline) {
+		o.closeLocked()
+		return true
 	}
-	files, err := unpackRerun(ctx, input, dir)
-	if err != nil {
-		return manifest, nil, err
-	}
-	if _, err = io.Copy(io.Discard, input); err != nil || hex.EncodeToString(verified.Sum(nil)) != digest {
-		return manifest, nil, fmt.Errorf("snapshot digest mismatch")
-	}
-	head, err := os.ReadFile(filepath.Join(dir, ".git", "HEAD"))
-	if err != nil || string(head) != manifest.Commit+"\n" {
-		return manifest, nil, fmt.Errorf("snapshot HEAD differs from F")
-	}
-	return manifest, files, nil
+	o.generation++
+	o.closing = false
+	o.stopped = make(chan struct{})
+	return false
 }
-
-func validRerunManifest(m rerunManifest) bool {
-	return gitoid.Valid(m.Commit) && m.RunID != "" && len(m.RunID) <= 128 && !strings.ContainsAny(m.RunID, "\r\n\x00")
-}
-
-func openRerunRoot(root string, expected os.FileInfo) (*os.Root, error) {
-	rootInfo, err := os.Lstat(root)
-	if err != nil || !rootInfo.IsDir() || expected == nil || !os.SameFile(expected, rootInfo) {
-		return nil, fmt.Errorf("source root changed")
+func (o *holdOwner) end(signal os.Signal) int {
+	o.mu.Lock()
+	o.closeLocked()
+	active, code := o.active, o.originalExit
+	if active != nil {
+		_ = active.Process.Signal(signal)
 	}
-	dest, err := os.OpenRoot(root)
-	if err != nil {
-		return nil, err
+	o.mu.Unlock()
+	if active != nil {
+		result := <-o.completed
+		return result.code
 	}
-	opened, err := dest.Stat(".")
-	if err != nil || !os.SameFile(rootInfo, opened) {
-		_ = dest.Close()
-		return nil, fmt.Errorf("source root changed while opening")
-	}
-	return dest, nil
-}
-
-func removeSnapshotPaths(dest *os.Root, paths []string) error {
-	for _, p := range paths {
-		if !snapshotPath(p) || p == ".git" || strings.HasPrefix(p, ".git/") {
-			return fmt.Errorf("invalid removed path")
-		}
-		if err := snapshotParents(dest, p); err != nil {
-			return err
-		}
-		if err := dest.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	// No P0 refs, config, index, hooks or metadata survive the snapshot install.
-	return dest.RemoveAll(".git")
-}
-
-func unpackRerun(ctx context.Context, input io.Reader, dir string) ([]string, error) {
-	gz, err := gzip.NewReader(input)
-	if err != nil {
-		return nil, err
-	}
-	defer gz.Close()
-	tr := tar.NewReader(io.LimitReader(&resumeContextReader{ctx, gz}, maxRerunTree+(16<<20)))
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	seen, files, total := map[string]bool{}, []string{}, int64(0)
-	for {
-		h, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		if !validSnapshotEntry(h, seen, total) {
-			return nil, fmt.Errorf("invalid snapshot entry")
-		}
-		seen[h.Name], total = true, total+h.Size
-		if len(files) >= 100000 {
-			return nil, fmt.Errorf("snapshot has too many files")
-		}
-		if err = writeStagedSnapshot(root, h, tr); err != nil {
-			return nil, err
-		}
-		files = append(files, h.Name)
-	}
-	return files, finishSnapshotArchive(gz, seen)
-}
-
-func finishSnapshotArchive(gz *gzip.Reader, seen map[string]bool) error {
-	if !seen[".git/HEAD"] || !seen[".git/index"] {
-		return fmt.Errorf("snapshot lacks Git metadata")
-	}
-	// Consume the gzip trailer so checksum errors cannot be overlooked.
-	if n, err := io.Copy(io.Discard, io.LimitReader(gz, 1)); err != nil || n != 0 {
-		return fmt.Errorf("invalid snapshot trailer: %w", err)
-	}
-	return nil
-}
-
-func validSnapshotEntry(h *tar.Header, seen map[string]bool, total int64) bool {
-	return snapshotPath(h.Name) && !seen[h.Name] && h.Typeflag == tar.TypeReg && h.Size >= 0 && h.Size <= maxRerunTree-total
-}
-
-func writeStagedSnapshot(root *os.Root, h *tar.Header, tr io.Reader) error {
-	if err := snapshotParents(root, h.Name); err != nil {
-		return err
-	}
-	f, err := root.OpenFile(h.Name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, os.FileMode(h.Mode)&0755|0600)
-	if err != nil {
-		return err
-	}
-	_, copyErr := io.Copy(f, tr)
-	return errors.Join(copyErr, f.Close())
-}
-
-func installSnapshotFile(dest *os.Root, stage, p string) error {
-	if err := snapshotParents(dest, p); err != nil {
-		return err
-	}
-	if err := dest.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	in, err := os.Open(filepath.Join(stage, p))
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	info, err := in.Stat()
-	if err != nil {
-		return err
-	}
-	out, err := dest.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, in)
-	return errors.Join(err, out.Close())
-}
-
-func (r holdRuntime) rerunCommand(ctx context.Context, request holdRequest, code int, diagnostic io.Writer) int {
-	manifest, err := r.applyRerunSnapshot(ctx, request.Stage, request.Digest)
-	if err != nil {
-		return holdDiagnostic(diagnostic, code, fmt.Errorf("snapshot install failed: %w", err))
-	}
-	// End any partial command output before emitting the exact boundary line.
-	_, _ = fmt.Fprintln(diagnostic, "\n"+nativebinding.RerunMarker(manifest.Commit, manifest.RunID))
-	_, _ = fmt.Fprintln(diagnostic, "oberth-hold: kept untracked files: "+manifest.kept)
-	if len(r.command) == 0 {
-		return holdDiagnostic(diagnostic, code, fmt.Errorf("authored command is missing"))
-	}
-	cmd := exec.Command(r.command[0], r.command[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = r.streams.In, r.streams.Out, r.streams.Err
-	if err = cmd.Start(); err != nil {
-		return holdDiagnostic(diagnostic, 127, err)
-	}
-	if r.pendingSignal != nil {
-		_ = cmd.Process.Signal(r.pendingSignal)
-	}
-	result, _ := r.waitOriginal(ctx, cmd)
-	return result
+	return code
 }

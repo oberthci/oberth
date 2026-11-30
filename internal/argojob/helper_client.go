@@ -3,11 +3,8 @@ package argojob
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,18 +15,8 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 	if err != nil {
 		return holdDiagnostic(streams.Err, 120, err)
 	}
-	request, err = r.stageClientRequest(ctx, request, streams.In)
-	if err != nil {
-		if errors.Is(err, errRerunStageSpace) {
-			return finishHoldClient(holdFrame{Type: "refused", Reason: rerunStageReason, Remedy: rerunStageRemedy}, streams, false)
-		}
-		return holdDiagnostic(streams.Err, 120, err)
-	}
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(r.root, "hold.sock"))
 	if err != nil {
-		if request.Op == "rerun" {
-			_ = os.Remove(request.Stage)
-		}
 		return holdDiagnostic(streams.Err, 122, fmt.Errorf("hold is no longer available"))
 	}
 	defer conn.Close()
@@ -45,35 +32,9 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 	if err = writeHoldFrame(conn, request); err != nil {
 		return holdDiagnostic(streams.Err, 124, err)
 	}
-	if request.Op == "rerun" {
-		return finishRerunClient(conn, request, streams)
-	}
 	return readHoldClient(conn, streams, probe)
 }
 
-func (r holdRuntime) stageClientRequest(ctx context.Context, request holdRequest, input io.Reader) (holdRequest, error) {
-	if request.Op != "rerun" {
-		return request, nil
-	}
-	if request.UID != r.env("OBERTH_HOLD_POD_UID") {
-		return request, fmt.Errorf("pod UID mismatch")
-	}
-	// The owner owns an admitted stage even when its reply is lost.
-	stage, err := r.stageRerun(ctx, input, request.Digest)
-	request.Stage = stage
-	return request, err
-}
-
-func finishRerunClient(conn net.Conn, request holdRequest, streams HoldIO) int {
-	var frame holdFrame
-	if err := readHoldFrame(conn, &frame); err != nil {
-		return holdDiagnostic(streams.Err, 124, err)
-	}
-	if frame.Type == "refused" || frame.Type == "closed" || frame.Type == "already_rerun" {
-		_ = os.Remove(request.Stage)
-	}
-	return finishHoldClient(frame, streams, false)
-}
 func readHoldClient(conn net.Conn, streams HoldIO, probe bool) int {
 	for {
 		var f holdFrame
@@ -130,10 +91,6 @@ func (r holdRuntime) clientRequest(args []string) (holdRequest, bool, error) {
 		}
 		i++
 	}
-	// The rerun stage is filled only after stdin has been verified.
-	if request.Op == "rerun" {
-		request.Stage = "pending"
-	}
 	if !validHoldRequest(request) {
 		return request, false, fmt.Errorf("invalid request")
 	}
@@ -150,8 +107,14 @@ func holdClientOption(request *holdRequest, option, value string) error {
 			return err
 		}
 		request.TimeoutMS = n
-	case "--sha256":
-		request.Digest = value
+	case "--generation":
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return err
+		}
+		request.Generation = n
+	case "--operation-id":
+		request.OperationID = value
 	default:
 		return fmt.Errorf("unknown option %s", strings.TrimSpace(option))
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"k8s.io/utils/clock"
 	"net"
 	"os"
 	"os/exec"
@@ -14,6 +13,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"k8s.io/utils/clock"
 )
 
 // HoldIO preserves the original command's streams; helper diagnostics use Err.
@@ -22,19 +23,17 @@ type HoldIO struct {
 	Out, Err io.Writer
 }
 type holdRuntime struct {
-	start         func([]string) (*inspection, error)
-	root          string
-	stageRoot     string
-	env           func(string) string
-	now           func() time.Time
-	after         func(time.Duration) <-chan time.Time
-	signals       <-chan os.Signal
-	sourceRoot    string
-	sourceInfo    os.FileInfo
-	rerunPeer     func(net.Conn) bool
-	command       []string
-	streams       HoldIO
-	pendingSignal os.Signal
+	start      func([]string) (*inspection, error)
+	root       string
+	env        func(string) string
+	now        func() time.Time
+	after      func(time.Duration) <-chan time.Time
+	signals    <-chan os.Signal
+	rerunPeer  func(net.Conn) bool
+	command    []string
+	streams    HoldIO
+	cwd        string
+	commandEnv []string
 }
 type holdConfig struct {
 	attempt, limit int64
@@ -82,7 +81,7 @@ func (r holdRuntime) configuration() (holdConfig, error) {
 	}
 	ttl, err := strconv.ParseInt(r.env("OBERTH_HOLD_TTL"), 10, 64)
 	c.uid = r.env("OBERTH_HOLD_POD_UID")
-	if err != nil || ttl <= 0 || ttl > 14400 || c.uid == "" || r.env("OBERTH_HOLD_PROTOCOL") != "2" {
+	if err != nil || ttl <= 0 || ttl > 14400 || c.uid == "" || r.env("OBERTH_HOLD_PROTOCOL") != "3" {
 		return c, fmt.Errorf("invalid configuration")
 	}
 	c.ttl = time.Duration(ttl) * time.Second
@@ -130,9 +129,8 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 	if err != nil {
 		return holdDiagnostic(streams.Err, 125, err)
 	}
-	// Capture the mounted checkout before either the authored command or an
-	// inspection can replace it. A missing checkout disables only rerun.
-	r.sourceInfo, _ = os.Lstat(r.checkoutRoot())
+	r.cwd, _ = os.Getwd()
+	r.commandEnv = os.Environ()
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.In, streams.Out, streams.Err
 	if err = cmd.Start(); err != nil {

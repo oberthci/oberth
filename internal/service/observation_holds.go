@@ -20,7 +20,7 @@ const heldPage = 32
 const heldIdentities = 256
 
 func heldIdentity(h model.HeldNotice) string {
-	identity, _ := json.Marshal([]string{h.RunID, h.Step, h.NodeID, h.PodUID})
+	identity, _ := json.Marshal([]string{h.RunID, h.Step, h.NodeID, h.PodUID, fmt.Sprint(h.Generation)})
 	return fmt.Sprintf("%x", sha256.Sum256(identity))
 }
 

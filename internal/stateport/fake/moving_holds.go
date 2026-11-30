@@ -2,10 +2,11 @@ package fake
 
 import (
 	"context"
+	"time"
+
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
-	"time"
 )
 
 func (f *Runs) Assist(ctx context.Context, a stateport.Action, q stateport.HoldAction) error {
@@ -34,9 +35,6 @@ func (m *runMemory) assist(a stateport.Action, q stateport.HoldAction) error {
 		if err := applyAssistCycle(&r, a.Actor, q, m.now); err != nil {
 			return err
 		}
-	}
-	if q.Kind == "exec" {
-		r.Origin.Assisted = true
 	}
 	if q.Kind == "abandon" {
 		abandonMemoryCycles(&r, q, m.now)

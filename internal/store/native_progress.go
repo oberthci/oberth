@@ -57,9 +57,6 @@ func (s *Store) mutableProgress(ctx context.Context, tx *sql.Tx, id string) (pro
 	if err != nil {
 		return before, err
 	}
-	if terminal(before.run.Status) {
-		err = requireUnhandedRun(ctx, tx, id)
-	}
 	return before, err
 }
 
@@ -149,9 +146,6 @@ func (s *Store) Nodes(ctx context.Context, id string) ([]stateport.Node, error) 
 // AdvanceNative invalidates evidence completion without changing the terminal result.
 func (s *Store) AdvanceNative(ctx context.Context, id string) error {
 	return s.observe(ctx, func(tx *sql.Tx) error {
-		if err := requireUnhandedRun(ctx, tx, id); err != nil {
-			return err
-		}
 		if err := s.runChange(ctx, tx, id); err != nil {
 			return err
 		}

@@ -14,6 +14,7 @@ type inspection struct {
 	cmd         *exec.Cmd
 	out, detail *os.File
 	done        chan struct{}
+	stopped     <-chan struct{}
 	err         error
 }
 
@@ -69,18 +70,18 @@ func (o *holdOwner) execute(conn net.Conn, s *holdStream, child *inspection, tim
 	case <-child.done:
 		select {
 		case <-drained:
-			_ = s.send(o.inspectionEnd(holdFrame{Type: "exit", Code: commandStatus(child.err)}))
+			_ = s.send(inspectionEnd(holdFrame{Type: "exit", Code: commandStatus(child.err)}, child.stopped))
 		case <-timer:
 			_ = syscall.Kill(-pid, syscall.SIGKILL)
-			_ = s.send(o.inspectionEnd(holdFrame{Type: "timeout"}))
-		case <-o.stopped:
+			_ = s.send(inspectionEnd(holdFrame{Type: "timeout"}, child.stopped))
+		case <-child.stopped:
 			_ = s.send(holdFrame{Type: "closed"})
 		case <-lost:
 		}
 	case <-timer:
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
-		_ = s.send(o.inspectionEnd(holdFrame{Type: "timeout"}))
-	case <-o.stopped:
+		_ = s.send(inspectionEnd(holdFrame{Type: "timeout"}, child.stopped))
+	case <-child.stopped:
 		_ = s.send(holdFrame{Type: "closed"})
 	case <-lost:
 	}
@@ -101,9 +102,9 @@ func drainHoldOutput(r io.Reader, s *holdStream, kind string, lose func()) {
 	}
 }
 
-func (o *holdOwner) inspectionEnd(f holdFrame) holdFrame {
+func inspectionEnd(f holdFrame, stopped <-chan struct{}) holdFrame {
 	select {
-	case <-o.stopped:
+	case <-stopped:
 		return holdFrame{Type: "closed"}
 	default:
 		return f

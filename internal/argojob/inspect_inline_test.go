@@ -4,15 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	core "k8s.io/api/core/v1"
-	"slices"
-	"strings"
-	"testing"
-	"time"
 )
 
 func inlineFixtureShape(w *wf.Workflow, kind string) {
@@ -71,7 +72,7 @@ func preparedInlineHold(t *testing.T, kind string) (argojob.Config, nativebindin
 		calls = append(calls, q.Command[1])
 		if q.Command[1] == "status" {
 			_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-			return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "heldSince": time.Unix(100, 0), "ttl": 1200, "remaining_ms": 60000})
+			return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": time.Unix(100, 0), "ttl": 1200, "remaining_ms": 60000})
 		}
 		response := "exit"
 		if q.Command[1] == "release" {
@@ -100,7 +101,7 @@ func TestReviewAdmittedInlineHold(t *testing.T) {
 				t.Fatal(result)
 			}
 			compositionOK(t, executor.Abandon(t.Context(), b, rows[0]))
-			if !slices.Equal(*calls, []string{"status", "exec", "release"}) {
+			if !slices.Equal(*calls, []string{"status", "status", "exec", "release"}) {
 				t.Fatal("inline action sequence", *calls)
 			}
 		})
@@ -221,7 +222,7 @@ func pairedInlineFixture(t *testing.T, kind string) (argojob.Config, nativebindi
 	client := &fake.Pods{Object: pods[1], ExecFunc: func(_ context.Context, q argojob.ExecRequest) error {
 		calls = append(calls, q.Pod)
 		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "heldSince": time.Unix(100, 0), "ttl": 1200, "remaining_ms": 60000})
+		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": time.Unix(100, 0), "ttl": 1200, "remaining_ms": 60000})
 	}}
 	owner := memoryAdmission(t, p)
 	return argojob.Config{Runs: owner, Progress: owner, Workflows: workflows, Pods: client, Cache: &fake.Cache{WorkflowObject: workflows.Object, PodObjects: pods}, Now: compositionClock, Reporter: &reportSpy{}}, b, &calls

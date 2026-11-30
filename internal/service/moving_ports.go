@@ -40,7 +40,13 @@ type MovingGit interface {
 }
 
 type HoldStore interface {
+	AssistCycle(context.Context, stateport.HoldAction) (model.AssistCycle, error)
+	OpenAssistCycle(context.Context, string, string) (model.AssistCycle, error)
 	Assist(context.Context, stateport.Action, stateport.HoldAction) error
+}
+
+type HoldResumption struct {
+	BeforeResume func(context.Context) (string, error)
 }
 
 type HoldInspection struct {
@@ -50,6 +56,7 @@ type HoldInspection struct {
 
 // HoldExec is implemented by native execution and logs; service owns authority/audit.
 type HoldExec interface {
+	Resume(context.Context, stateport.Run, model.LiveHold, HoldResumption) error
 	List(context.Context, stateport.Run) ([]model.LiveHold, error)
 	Abandon(context.Context, stateport.Run, model.LiveHold) error
 	Exec(context.Context, stateport.Run, model.LiveHold, HoldInspection) (apicontract.ExecResult, error)

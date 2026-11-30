@@ -38,25 +38,21 @@ func checkExecAdmissionBarriers(t *testing.T, release bool) {
 		<-allowRegister
 		return child, err
 	}
-	reads := 0
-	o.runtime.now = func() time.Time {
-		reads++
-		if reads == 2 {
-			if o.mu.TryLock() {
-				o.mu.Unlock()
-				t.Error("register is outside close mutex")
-			}
-			if process == nil || !o.children[process.Pid] {
-				t.Error("budget computed before child registration")
-			}
-			close(registered)
-			<-allowReturn
+	o.runtime.after = func(d time.Duration) <-chan time.Time {
+		if o.mu.TryLock() {
+			o.mu.Unlock()
+			t.Error("register is outside close mutex")
 		}
-		return clock.Now()
+		if process == nil || !o.children[process.Pid] {
+			t.Error("budget computed before child registration")
+		}
+		close(registered)
+		<-allowReturn
+		return clock.After(d)
 	}
 	childResult := make(chan *inspection, 1)
 	go func() {
-		child, _, _, _ := o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "exec", Argv: []string{"sh", "-c", "exec cat /dev/zero >/dev/null"}})
+		child, _, _, _ := o.admit(holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "exec", Argv: []string{"sh", "-c", "exec cat /dev/zero >/dev/null"}})
 		childResult <- child
 	}()
 	<-validated
@@ -64,7 +60,7 @@ func checkExecAdmissionBarriers(t *testing.T, release bool) {
 	go func() {
 		close(closeBegan)
 		if release {
-			_, _, _, _ = o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "release"})
+			_, _, _, _ = o.admit(holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "release"})
 		} else {
 			o.close()
 		}

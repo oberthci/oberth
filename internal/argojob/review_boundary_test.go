@@ -2,7 +2,6 @@ package argojob
 
 import (
 	"context"
-	"k8s.io/utils/clock"
 	"net"
 	"os"
 	"path/filepath"
@@ -10,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"k8s.io/utils/clock"
 )
 
 func TestReviewSocketMode(t *testing.T) {
@@ -63,7 +64,7 @@ func TestReviewSocketLossKillsBeforeBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = writeHoldFrame(conn, holdRequest{Version: holdProtocol, UID: "uid", Op: "exec", Argv: []string{"sh", "-c", "kill -STOP $$"}}); err != nil {
+	if err = writeHoldFrame(conn, holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "exec", Argv: []string{"sh", "-c", "kill -STOP $$"}}); err != nil {
 		t.Fatal(err)
 	}
 	p := <-started

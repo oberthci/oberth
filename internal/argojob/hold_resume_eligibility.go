@@ -7,54 +7,15 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/argoproj/argo-workflows/v4/workflow/packer"
 	"github.com/oberthci/oberth/internal/admissioncontract"
-	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 )
 
-// PlanInPod performs no effects. Its caller must have admitted assist and read
-// the helper's live status for this exact Pod and final attempt.
-func PlanInPod(ctx context.Context, in ResumeInput, held nativebinding.ResumeHold) (ResumePlan, error) {
-	if err := verifyWorkflow(in.Predecessor, in.Workflow); err != nil {
-		return ResumePlan{}, err
-	}
-	w := in.Workflow.DeepCopy()
-	if err := packer.DecompressWorkflow(ctx, w); err != nil {
-		return ResumePlan{}, err
-	}
-	if err := inPodWindow(w, in.Pods, held); err != nil {
-		return ResumePlan{}, err
-	}
-	if err := sameLiveSpec(in.Sealed.Workflow, w); err != nil {
-		return ResumePlan{}, err
-	}
-	o, err := Project(ctx, Projection{Plan: in.Sealed.Plan, Workflow: w})
-	if err != nil {
-		return ResumePlan{}, err
-	}
-	plan := ResumePlan{Workflow: w, UID: w.UID, ResourceVersion: w.ResourceVersion, InPod: &held}
-	for _, p := range in.Pods {
-		plan.ObservedPods = append(plan.ObservedPods, ResumePod{Name: p.Name, UID: p.UID})
-	}
-	plan.Carried, plan.Remaining, err = inPodSteps(in.Sealed.Plan, o.Steps, held)
-	if err != nil {
-		return ResumePlan{}, err
-	}
-	held.DeadlineRemainingMS, held.RetryAdvised = inPodDeadline(w, in.Pods, held, in.Now)
-	held.RunID = in.RunID
-	plan.InPod = &held
-	relabel(w, in.RunID, in.Commit)
-	if err = packer.CompressWorkflowIfNeeded(ctx, w); err != nil {
-		return ResumePlan{}, resumeRefusal(reasonResumeTooLarge, err.Error())
-	}
-	return plan, nil
-}
-
-func inPodSteps(plan admissioncontract.Plan, steps []stepmodel.RunStep, held nativebinding.ResumeHold) ([]string, []string, error) {
+func inPodSteps(plan admissioncontract.Plan, steps []stepmodel.RunStep, held model.LiveHold) ([]string, []string, error) {
 	carried, remaining := []string{}, []string{}
 	for _, s := range steps {
 		if s.Status == stepmodel.StepPassed && !resumeWorkflowHook(s.Path) {
@@ -76,7 +37,7 @@ func inPodSteps(plan admissioncontract.Plan, steps []stepmodel.RunStep, held nat
 	return carried, remaining, nil
 }
 
-func inPodRemainingEntry(e admissioncontract.PlanEntry, held nativebinding.ResumeHold) error {
+func inPodRemainingEntry(e admissioncontract.PlanEntry, held model.LiveHold) error {
 	if e.Dynamic {
 		return resumeRefusal(ReasonResumeUnsafe, "eligibility unresolved")
 	}
@@ -90,10 +51,10 @@ func inPodRemainingEntry(e admissioncontract.PlanEntry, held nativebinding.Resum
 }
 
 func inPodSecretRefusal() error {
-	return publicerr.New(publicerr.InvalidTransition, "secret step after rerun", "Release the uninspected hold; use the fresh-Pod resume or push for a full run.", nil)
+	return publicerr.New(publicerr.InvalidTransition, "secret step after rerun", "Abandon the hold and push for a full unassisted run.", nil)
 }
 
-func inPodWindow(w *wf.Workflow, pods []*core.Pod, h nativebinding.ResumeHold) error {
+func inPodWindow(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) error {
 	if w.Status.Phase != wf.WorkflowRunning || w.DeletionTimestamp != nil || w.Spec.Shutdown != "" || w.Status.OffloadNodeStatusVersion != "" || workspaceDeleted(w) || h.OriginalExit <= 0 || h.OriginalExit > 255 {
 		return resumeRefusal(ReasonResumeStart, "Workflow or hold is not live")
 	}
@@ -107,7 +68,7 @@ func inPodWindow(w *wf.Workflow, pods []*core.Pod, h nativebinding.ResumeHold) e
 	return nil
 }
 
-func onlyHeldPod(w *wf.Workflow, pods []*core.Pod, h nativebinding.ResumeHold) (*core.Pod, error) {
+func onlyHeldPod(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) (*core.Pod, error) {
 	var heldPodObject *core.Pod
 	for _, p := range pods {
 		if !controlledBy(w, p) {
@@ -120,19 +81,19 @@ func onlyHeldPod(w *wf.Workflow, pods []*core.Pod, h nativebinding.ResumeHold) (
 			heldPodObject = p
 			continue
 		}
-		if p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed {
+		if p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed && !heldPod(p) {
 			return nil, resumeRefusal(ReasonResumeStart, "another Pod is still running")
 		}
 	}
 	return heldPodObject, nil
 }
 
-func inPodAttemptMatches(w *wf.Workflow, p *core.Pod, h nativebinding.ResumeHold) bool {
+func inPodAttemptMatches(w *wf.Workflow, p *core.Pod, h model.LiveHold) bool {
 	n, exists := w.Status.Nodes[h.NodeID]
 	return exists && p != nil && p.Status.Phase == core.PodRunning && heldPod(p) && holdArmed(w, n) && podOwned(w, n, p) && nodePath(w, n) == h.Step && n.Phase == wf.NodeRunning
 }
 
-func inPodDeadline(w *wf.Workflow, pods []*core.Pod, h nativebinding.ResumeHold, now time.Time) (int64, bool) {
+func inPodDeadline(w *wf.Workflow, pods []*core.Pod, h model.LiveHold, now time.Time) (int64, bool) {
 	var deadline time.Time
 	add := func(start time.Time, seconds *int64) {
 		if seconds == nil || start.IsZero() {
@@ -158,33 +119,7 @@ func inPodDeadline(w *wf.Workflow, pods []*core.Pod, h nativebinding.ResumeHold,
 	return left, !n.StartedAt.IsZero() && time.Duration(left)*time.Millisecond < duration
 }
 
-func (e *Executor) prepareInPod(ctx context.Context, r stateport.Run, in ResumeInput) (ResumePlan, error) {
-	if !admissioncontract.AssistEnabled || !r.Origin.AssistRequested {
-		return ResumePlan{}, resumeRefusal("assist unavailable", "in-Pod resume is dormant until assist is enabled")
-	}
-	w := in.Workflow.DeepCopy()
-	if err := packer.DecompressWorkflow(ctx, w); err != nil {
-		return ResumePlan{}, err
-	}
-	in.Workflow = w
-	holds := holdCandidates(w, in.Pods, r.ID)
-	if len(holds) != 1 {
-		return ResumePlan{}, resumeRefusal(ReasonResumeStart, "one live hold is required")
-	}
-	h := holds[0]
-	status := e.queryHold(ctx, &h)
-	if h.AvailabilityUnknown {
-		return ResumePlan{}, resumeRefusal(ReasonResumeStart, "hold status unavailable")
-	}
-	held := nativebinding.ResumeHold{PodName: h.PodName, PodUID: h.PodUID, NodeID: h.NodeID, Step: nodePath(w, w.Status.Nodes[h.NodeID]), OriginalExit: status.OriginalExit, HeldSince: status.HeldSince}
-	plan, err := PlanInPod(ctx, in, held)
-	if err != nil {
-		return ResumePlan{}, err
-	}
-	return plan, e.inPodReceipts(ctx, r.ID, in, held)
-}
-
-func (e *Executor) inPodReceipts(ctx context.Context, id string, in ResumeInput, held nativebinding.ResumeHold) error {
+func (e *Executor) heldReceipts(ctx context.Context, id string, in ResumeInput, held model.LiveHold) error {
 	if e.config.Progress == nil {
 		return resumeRefusal(ReasonResumeStart, "durable attempt receipts unavailable")
 	}
@@ -196,7 +131,7 @@ func (e *Executor) inPodReceipts(ctx context.Context, id string, in ResumeInput,
 		return err
 	}
 	for _, p := range in.Pods {
-		if string(p.UID) == held.PodUID {
+		if string(p.UID) == held.PodUID || heldPod(p) {
 			continue
 		}
 		if !slices.ContainsFunc(nodes, func(n stateport.Node) bool {
@@ -210,7 +145,7 @@ func (e *Executor) inPodReceipts(ctx context.Context, id string, in ResumeInput,
 
 func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, held string) error {
 	for _, n := range w.Status.Nodes {
-		if n.Type != wf.NodeTypePod || n.ID == held || n.Phase == wf.NodePending {
+		if n.Type != wf.NodeTypePod || n.ID == held || n.Phase == wf.NodePending || n.Phase == wf.NodeRunning && holdArmed(w, n) {
 			continue
 		}
 		if !n.Phase.Fulfilled(nil) {

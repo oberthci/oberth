@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/stateport/contracttest"
+
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
@@ -160,7 +162,8 @@ func TestAssistedFailureDoesNotChangeCIIssue(t *testing.T) {
 		t.Fatal(e)
 	}
 	r := accepted.Runs[0]
-	if e = p.state.Assist(t.Context(), stateport.Action{Actor: caller().Identity}, stateport.HoldAction{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "pod", Kind: "exec", Revision: r.Revision, Argv: []string{"true"}, TimeoutS: 60}); e != nil {
+	r = contracttest.BindCycleRun(t, p.state, r)
+	if e = p.state.Assist(t.Context(), stateport.Action{Actor: caller().Identity}, stateport.HoldAction{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "pod", Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "exec", Generation: 1, NativeUID: r.Origin.NativeUID()}, Revision: r.Revision, Argv: []string{"true"}, TimeoutS: 60}); e != nil {
 		t.Fatal(e)
 	}
 	if e = f.s.Finished(t.Context(), service.FinishedRun{RunID: r.ID, Status: stepmodel.RunFailed}); e != nil {

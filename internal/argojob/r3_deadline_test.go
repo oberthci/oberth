@@ -3,9 +3,10 @@ package argojob
 import (
 	"context"
 	"errors"
-	"github.com/oberthci/oberth/internal/model"
 	"testing"
 	"time"
+
+	"github.com/oberthci/oberth/internal/model"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -160,3 +161,5 @@ func (*boundedCapture) Containers(context.Context, string) ([]runlog.ContainerLo
 func (*boundedCapture) RecordGap(context.Context, string, runlog.ContainerLog, runlog.Gap) error {
 	return nil
 }
+
+func (r *deadlineReporter) HoldResult(context.Context, model.LiveHold) error { return nil }

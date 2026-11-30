@@ -13,6 +13,8 @@ import (
 
 func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 	for name, check := range map[string]func(*testing.T, RunFixture){
+		"root_entrypoint":   checkCycleRootEntrypoint,
+		"cycle_receipts":    checkCycleReceipts,
 		"count_and_actors":  checkCycleCountAndActors,
 		"higher_generation": checkCycleHigherGeneration,
 		"refused_preflight": checkCycleRefusedPreflight,
@@ -25,11 +27,15 @@ func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 	t.Run("terminal_actions", func(t *testing.T) { checkCycleTerminalActions(t, factory) })
 }
 
-func assistCycleRun(t *testing.T, f RunFixture) stateport.Run {
+func assistCycleRun(t *testing.T, f RunFixture) stateport.Run { return assistCyclePlanRun(t, f, false) }
+func assistCyclePlanRun(t *testing.T, f RunFixture, root bool) stateport.Run {
 	t.Helper()
 	b := batchFor(t, f, RunCase{ID: "cycles"})
 	b.Runs[0].Request.Assist = true
 	v := f.Admit(t, "cycles", b.Runs[0].Request).View()
+	if root {
+		v.Plan.Entries[0].Path = ""
+	}
 	v.Plan.Entries = append(v.Plan.Entries, admissioncontract.PlanEntry{Path: "test", Name: "test"})
 	p, err := admissioncontract.Seal(v)
 	mustRun(t, err)
@@ -37,13 +43,24 @@ func assistCycleRun(t *testing.T, f RunFixture) stateport.Run {
 	result, err := f.Port.AcceptBatch(t.Context(), b)
 	mustRun(t, err)
 	r := result.Runs[0]
+	return bindCycleRun(t, f, r)
+}
+
+func bindCycleRun(t *testing.T, f RunFixture, r stateport.Run) stateport.Run {
+	t.Helper()
 	native, ok := f.Port.(NativeStore)
 	if !ok {
 		t.Fatal("fixture lacks native binding")
 	}
-	binding := nativebinding.RunBinding{RunID: r.ID, RepositoryID: r.RepositoryID, Revision: sourcecontract.Revision{Repository: r.Repo, Commit: *r.CommitSHA}, Ref: r.Ref, Trigger: string(r.Origin.Trigger), Identity: r.Admission.Digest, SpecSHA256: r.Admission.SpecDigest, Workflow: nativebinding.Object{Namespace: "runs", Name: "cycle-workflow", UID: "native-cycle"}}
+	return BindCycleRun(t, native, r)
+}
+
+// BindCycleRun gives cycle contract fixtures an exact native identity.
+func BindCycleRun(t *testing.T, native NativeStore, r stateport.Run) stateport.Run {
+	t.Helper()
+	binding := nativebinding.RunBinding{RunID: r.ID, RepositoryID: r.RepositoryID, Revision: sourcecontract.Revision{Repository: r.Repo, Commit: *r.CommitSHA}, Ref: r.Ref, Trigger: string(r.Origin.Trigger), Identity: r.Admission.Digest, SpecSHA256: r.Admission.SpecDigest, Workflow: nativebinding.Object{Namespace: "runs", Name: "cycle-" + r.ID, UID: "native-" + r.ID}}
 	mustRun(t, native.BindWorkflow(t.Context(), stateport.Action{Actor: "operator"}, binding))
-	r, err = f.Port.Run(t.Context(), r.ID)
+	r, err := native.Run(t.Context(), r.ID)
 	mustRun(t, err)
 	return r
 }
@@ -228,5 +245,21 @@ func checkCycleHistoryReadPath(t *testing.T, f RunFixture) {
 	mustRun(t, err)
 	if len(rows) != 1 || !reflect.DeepEqual(rows[0].Assistance, stateport.Run{}.Assistance) {
 		t.Fatal("listing loaded history outside Run", rows)
+	}
+}
+
+func checkCycleRootEntrypoint(t *testing.T, f RunFixture) {
+	r := assistCyclePlanRun(t, f, true)
+	q := cycleIntent(r, "", 1)
+	q.NodeID, q.PodUID = "root", "pod-root"
+	r = writeCycle(t, f, "fixer", q)
+	if r.Assistance.Count != 1 || r.Assistance.Cycles[0].Step != "" {
+		t.Fatal("root hold did not open an exact cycle", r.Assistance)
+	}
+	r = writeCycle(t, f, "observer", cycleResult(q, "failed"))
+	q.Cycle.Generation = 2
+	r = writeCycle(t, f, "fixer", q)
+	if r.Assistance.Count != 2 || r.Assistance.Cycles[0].Outcome != "failed" {
+		t.Fatal("root hold cannot repeat", r.Assistance)
 	}
 }

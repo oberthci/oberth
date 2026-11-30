@@ -8,7 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestInPodGoneAttemptNeedsDurableReceipt(t *testing.T) {
+func TestHeldGoneAttemptNeedsDurableReceipt(t *testing.T) {
 	t.Parallel()
 	w := &wf.Workflow{Status: wf.WorkflowStatus{Nodes: wf.Nodes{
 		"held": {ID: "held", Type: wf.NodeTypePod, Phase: wf.NodeRunning},

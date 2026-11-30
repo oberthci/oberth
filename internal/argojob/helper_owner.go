@@ -6,16 +6,24 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/oberthci/oberth/internal/model"
 )
 
 type holdOwner struct {
 	mu              sync.Mutex
-	closing         bool
+	closing, closed bool
 	rerun           *holdRequest
+	generation      int64
+	results         map[int64]model.HoldResult
+	dispatch        chan holdRequest
+	completed       chan holdCommandResult
+	active          *exec.Cmd
 	originalExit    int
 	children        map[int]bool
 	runtime         holdRuntime
@@ -24,78 +32,77 @@ type holdOwner struct {
 	stopped, done   chan struct{}
 }
 
-func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnostic io.Writer) int {
+type holdCommandResult struct {
+	request holdRequest
+	code    int
+}
+
+func newHoldOwner(r holdRuntime, c holdConfig, code int) *holdOwner {
 	since := r.now()
-	o := &holdOwner{runtime: r, config: c, originalExit: code, since: since, deadline: since.Add(c.ttl), children: map[int]bool{}, stopped: make(chan struct{}), done: make(chan struct{})}
-	monitorDone := make(chan os.Signal, 1)
+	return &holdOwner{runtime: r, config: c, originalExit: code, generation: 1, since: since, deadline: since.Add(c.ttl), children: map[int]bool{}, stopped: make(chan struct{}), done: make(chan struct{}), dispatch: make(chan holdRequest, 1), completed: make(chan holdCommandResult, 1), results: map[int64]model.HoldResult{}}
+}
+
+func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnostic io.Writer) int {
+	r.streams.Err = diagnostic
+	o := newHoldOwner(r, c, code)
 	timer := r.after(c.ttl)
-	go func() { monitorDone <- o.monitor(ctx, timer) }()
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(r.root, "hold.sock"), Net: "unix"})
 	if err != nil {
-		o.close()
 		return holdDiagnostic(diagnostic, code, err)
 	}
 	defer listener.Close()
+	defer o.close()
 	if err = os.Chmod(listener.Addr().String(), 0600); err != nil {
-		o.close()
 		return holdDiagnostic(diagnostic, code, err)
 	}
 	go o.serve(listener)
-	go holdFailureDiagnostic(c, code, since, diagnostic)
-	<-o.done
-	r.pendingSignal = <-monitorDone
-	if o.rerun != nil {
-		defer os.Remove(o.rerun.Stage)
-		return r.rerunCommand(ctx, *o.rerun, code, diagnostic)
-	}
-	return code
+	holdFailureDiagnostic(c, code, o.since, diagnostic)
+	return o.loop(ctx, timer)
 }
 
-func (o *holdOwner) monitor(ctx context.Context, timer <-chan time.Time) os.Signal {
+func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time) int {
 	for {
 		select {
+		case request := <-o.dispatch:
+			o.startAuthored(request)
+		case result := <-o.completed:
+			if o.finishAuthored(result) {
+				return result.code
+			}
+			_, _ = fmt.Fprintln(o.runtime.streams.Err, "oberth-hold: fix command failed")
+			holdFailureDiagnostic(o.config, result.code, o.since, o.runtime.streams.Err)
 		case <-timer:
-		case s := <-o.runtime.signals:
-			if routineHoldSignal(s) {
-				continue
-			}
-			o.mu.Lock()
-			if o.rerun != nil {
-				o.mu.Unlock()
-				return s
-			}
-			o.closeLocked()
-			o.mu.Unlock()
-			return nil
+			_, _ = fmt.Fprintln(o.runtime.streams.Err, "oberth-hold: hold expired")
+			return o.end(syscall.SIGTERM)
 		case <-ctx.Done():
+			return o.end(syscall.SIGTERM)
+		case s := <-o.runtime.signals:
+			if !routineHoldSignal(s) {
+				return o.end(s)
+			}
 		case <-o.done:
-			return nil
+			return o.end(syscall.SIGTERM)
 		}
-		o.close()
-		return nil
 	}
 }
 
 func holdFailureDiagnostic(c holdConfig, code int, since time.Time, w io.Writer) {
-	line := fmt.Sprintf("oberth-hold: command exited %d; held until about %s; release with run_hold_abandon\n", code, since.Add(c.ttl).UTC().Format(time.RFC3339))
-	_, _ = io.WriteString(w, line)
-
+	_, _ = fmt.Fprintf(w, "oberth-hold: command exited %d; held until about %s; release with run_hold_abandon\n", code, since.Add(c.ttl).UTC().Format(time.RFC3339))
 }
-func (o *holdOwner) close() {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.closeLocked()
-}
+func (o *holdOwner) close() { o.mu.Lock(); defer o.mu.Unlock(); o.closeLocked() }
 func (o *holdOwner) closeLocked() {
-	if o.closing {
+	if o.closed {
 		return
 	}
+	o.closed = true
 	o.stopLocked()
 	close(o.done)
 }
 func (o *holdOwner) stopLocked() {
-	o.closing = true
-	close(o.stopped)
+	if !o.closing {
+		o.closing = true
+		close(o.stopped)
+	}
 	for pid := range o.children {
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
 	}
@@ -119,90 +126,69 @@ func (o *holdOwner) request(conn net.Conn) {
 		return
 	}
 	if r.Op == "rerun" && (o.runtime.rerunPeer == nil || !o.runtime.rerunPeer(conn)) {
-		_ = stream.send(holdFrame{Type: "refused", Reason: "rerun requires server exec"})
+		_ = stream.send(holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Reason: "rerun requires server exec"})
 		return
 	}
 	cmd, frame, budget, release := o.admit(r)
 	if cmd == nil {
 		_ = stream.send(frame)
 		if release {
-			close(o.done)
+			o.close()
 		}
 		return
 	}
+	stream.generation, stream.operationID = r.Generation, r.OperationID
 	o.execute(conn, stream, cmd, budget)
 }
+
 func validHoldRequest(r holdRequest) bool {
-	if r.Version != holdProtocol || r.UID == "" || r.TimeoutMS < 0 || r.TimeoutMS > MaxExecTimeout.Milliseconds() || len(r.Argv) > 256 {
+	if r.Version != holdProtocol || r.UID == "" || r.TimeoutMS < 0 || r.TimeoutMS > MaxExecTimeout.Milliseconds() || len(r.Argv) > 256 || len(r.OperationID) > 128 || r.Generation < 0 {
 		return false
 	}
+	return validHoldOperation(r)
+}
+func validHoldOperation(r holdRequest) bool {
 	switch r.Op {
-	case "status", "release":
-		return true
+	case "status":
+		return r.Generation == 0 || r.OperationID != ""
+	case "release":
+		return r.Generation > 0
 	case "exec":
-		return len(r.Argv) > 0 && r.Argv[0] != ""
+		return r.Generation > 0 && r.OperationID != "" && len(r.Argv) > 0 && r.Argv[0] != ""
 	case "rerun":
-		return r.Stage != "" && validRerunDigest(r.Digest)
+		return r.Generation > 0 && r.OperationID != ""
 	}
 	return false
 }
 
-// Start and registration share the close mutex. Neither Wait nor socket I/O does.
+// Command start and registration share the close mutex; waits and socket I/O do not.
 func (o *holdOwner) admit(r holdRequest) (*inspection, holdFrame, <-chan time.Time, bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if !validHoldRequest(r) {
-		return nil, holdFrame{Type: "refused", Reason: "invalid request"}, nil, false
-	}
-	if r.UID != o.config.uid || o.config.uid == "" {
-		return nil, holdFrame{Type: "refused", Reason: "Pod UID mismatch"}, nil, false
-	}
-	remaining := o.deadline.Sub(o.runtime.now())
-	if o.rerun != nil {
-		return nil, rerunningReply(r.Op), nil, false
-	}
-	if o.closing || remaining <= 0 {
-		return nil, holdFrame{Type: "closed"}, nil, false
-	}
-	if r.Op == "status" {
-		return nil, holdFrame{Type: "held", HeldSince: o.since, TTL: int64(o.config.ttl / time.Second), RemainingMS: remaining.Milliseconds(), OriginalExit: o.originalExit}, nil, false
+	frame := o.replyLocked(r)
+	if frame.Type != "" {
+		return nil, frame, nil, false
 	}
 	if r.Op == "rerun" {
-		frame, end := o.admitRerun(r)
-		return nil, frame, nil, end
+		o.rerun = &r
+		o.stopLocked()
+		o.dispatch <- r
+		return nil, holdFrame{Type: "rerunning", Generation: r.Generation, OperationID: r.OperationID}, nil, false
 	}
 	if r.Op == "release" {
 		o.stopLocked()
-		return nil, holdFrame{Type: "closed"}, nil, true
+		return nil, holdFrame{Type: "closed", Generation: o.generation}, nil, true
 	}
 	child, err := o.runtime.start(r.Argv)
 	if err != nil {
-		return nil, holdFrame{Type: "start_failed", Reason: "command could not start"}, nil, false
+		return nil, holdFrame{Type: "start_failed", Generation: o.generation, OperationID: r.OperationID, Reason: "command could not start"}, nil, false
 	}
+	child.stopped = o.stopped
 	o.children[child.cmd.Process.Pid] = true
-	remaining = o.deadline.Sub(o.runtime.now())
+	remaining := o.deadline.Sub(o.runtime.now())
 	timeout := time.Duration(r.TimeoutMS) * time.Millisecond
 	if timeout == 0 {
 		timeout = DefaultExecTimeout
 	}
 	return child, holdFrame{}, o.runtime.after(min(timeout, remaining)), false
-}
-
-func rerunningReply(op string) holdFrame {
-	switch op {
-	case "status":
-		return holdFrame{Type: "rerunning"}
-	case "rerun":
-		return holdFrame{Type: "already_rerun"}
-	}
-	return holdFrame{Type: "closed"}
-}
-
-func (o *holdOwner) admitRerun(r holdRequest) (holdFrame, bool) {
-	if err := o.runtime.rerunRoot(r.Stage); err != nil {
-		return holdFrame{Type: "refused", Reason: "source root or stage is unsafe"}, false
-	}
-	o.rerun = &r
-	o.stopLocked()
-	return holdFrame{Type: "rerunning"}, true
 }

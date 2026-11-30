@@ -27,8 +27,6 @@ func (q HoldAction) Valid() bool {
 		return false
 	}
 	switch q.Kind {
-	case "exec":
-		return validInspection(q)
 	case "abandon":
 		return len(q.Argv) == 0 && q.TimeoutS == 0
 	default:

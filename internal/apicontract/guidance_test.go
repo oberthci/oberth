@@ -15,8 +15,13 @@ func TestToolDescriptionsNameOnlyAvailableTools(t *testing.T) {
 	for _, d := range definitions {
 		names[d.Name] = true
 	}
-	// These are continuation fields, not operation references.
+	// Continuation and declared argument fields are not operation references.
 	fields := map[string]bool{"after_id": true, "next_after_id": true, "next_byte_offset": true, "next_step_offset": true}
+	for _, d := range definitions {
+		for _, arg := range apicontract.Arguments(d.InputType) {
+			fields[arg.Name] = true
+		}
+	}
 	references := regexp.MustCompile(`\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b`)
 	for _, d := range definitions {
 		for _, name := range references.FindAllString(d.Description, -1) {

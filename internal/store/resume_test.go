@@ -117,7 +117,7 @@ func TestInspectedStateNeverReachesSecretStep(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
 	old, input := resumeAcceptance(t, s)
-	requireOK(t, s.change(t.Context(), mutation{"operator", "run.assist", "run", old.ID, stateport.HoldAudit{Kind: "exec"}}, func(*sql.Tx) error { return nil }))
+	requireOK(t, s.change(t.Context(), mutation{"operator", "run.assist", "run", old.ID, stateport.HoldAudit{Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "exec", Generation: 1}}}, func(*sql.Tx) error { return nil }))
 	var plan nativebinding.ResumePlan
 	requireOK(t, json.Unmarshal(input.Resume.ResumePlan, &plan))
 	plan.SecretSteps = []string{"publish"}

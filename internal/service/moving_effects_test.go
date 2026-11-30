@@ -29,12 +29,13 @@ func (f *testMovingGit) Publish(ctx context.Context, p model.Publication) (gitpo
 }
 
 type testHolds struct {
-	mu        sync.Mutex
-	live      map[string][]model.LiveHold
-	Listing   func(context.Context, stateport.Run) ([]model.LiveHold, error)
-	Stop      func(context.Context, stateport.Run, model.LiveHold) error
-	Execute   func(context.Context, stateport.Run, model.LiveHold, apicontract.RunHoldExecArgs) (apicontract.ExecResult, error)
-	Preflight func() error
+	ResumeFunc func(context.Context, stateport.Run, model.LiveHold, service.HoldResumption) error
+	mu         sync.Mutex
+	live       map[string][]model.LiveHold
+	Listing    func(context.Context, stateport.Run) ([]model.LiveHold, error)
+	Stop       func(context.Context, stateport.Run, model.LiveHold) error
+	Execute    func(context.Context, stateport.Run, model.LiveHold, apicontract.RunHoldExecArgs) (apicontract.ExecResult, error)
+	Preflight  func() error
 }
 
 func (f *testHolds) setLive(id string, rows []model.LiveHold) {
@@ -120,4 +121,8 @@ func (f *testTimers) Delays() []time.Duration {
 		}
 	}
 	return out
+}
+
+func (f *testHolds) Resume(ctx context.Context, r stateport.Run, h model.LiveHold, q service.HoldResumption) error {
+	return f.ResumeFunc(ctx, r, h, q)
 }

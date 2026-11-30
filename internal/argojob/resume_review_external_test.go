@@ -7,16 +7,6 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 )
 
-func TestReviewProbeInPodPlanDynamicSecret(t *testing.T) {
-	in, h, _ := inPodFixture(t)
-	in.Sealed.Plan.Entries = append(in.Sealed.Plan.Entries, admissioncontract.PlanEntry{Path: "fanout", Name: "deploy", Template: "deploy", Dynamic: true, SecretRoute: true})
-	plan, err := argojob.PlanInPod(t.Context(), in, h)
-	t.Logf("PROBE in-pod plan: err=%v carried=%v remaining=%v", err, plan.Carried, plan.Remaining)
-	if err == nil {
-		t.Fatal("PROBE-FAIL: in-Pod plan admitted with an unstarted dynamic secret step remaining")
-	}
-}
-
 func TestReviewProbeRetrySecretStepsDynamic(t *testing.T) {
 	in := resumeFixture(t, resumeDAG)
 	in.Sealed.Plan.Entries = append(in.Sealed.Plan.Entries, admissioncontract.PlanEntry{Path: "fanout", Name: "deploy", Template: "step", Dynamic: true, SecretRoute: true})

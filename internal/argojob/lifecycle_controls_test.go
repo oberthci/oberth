@@ -3,9 +3,13 @@ package argojob_test
 import (
 	"context"
 	"errors"
+	"testing"
+	"time"
+
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
@@ -13,8 +17,6 @@ import (
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/workqueue"
-	"testing"
-	"time"
 )
 
 func TestDeletedWorkflowReportsOnceAndStopsTracking(t *testing.T) {
@@ -294,4 +296,8 @@ func TestPublishedTerminalIsNotReplacedByLaterDeletion(t *testing.T) {
 	if reports != 1 {
 		t.Fatal("terminal replaced by deletion", reports)
 	}
+}
+
+func (b bindingRefusal) AssistCycle(ctx context.Context, q stateport.HoldAction) (model.AssistCycle, error) {
+	return b.owner.AssistCycle(ctx, q)
 }

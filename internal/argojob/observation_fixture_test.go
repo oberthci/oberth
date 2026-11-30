@@ -44,11 +44,12 @@ func observationFixture(t *testing.T) (argojob.Config, *fake.Workflows, nativebi
 // reportSpy models idempotent service facts and counts every delivery attempt.
 // Durable acceptance and evidence use the owner's fake or the real Store.
 type reportSpy struct {
-	mu           sync.Mutex
-	HeldCalls    int
-	FinishedFunc func(context.Context, string, argojob.Observation) error
-	HeldFunc     func(context.Context, model.HeldNotice) error
-	Holds        []model.HeldNotice
+	mu             sync.Mutex
+	HeldCalls      int
+	FinishedFunc   func(context.Context, string, argojob.Observation) error
+	HeldFunc       func(context.Context, model.HeldNotice) error
+	HoldResultFunc func(context.Context, model.LiveHold) error
+	Holds          []model.HeldNotice
 }
 
 func (r *reportSpy) Finished(ctx context.Context, id string, o argojob.Observation) error {
@@ -113,4 +114,11 @@ func (p *progressProbe) AdvanceNative(ctx context.Context, id string) error {
 		return p.advance(ctx, id)
 	}
 	return p.Runs.AdvanceNative(ctx, id)
+}
+
+func (r *reportSpy) HoldResult(ctx context.Context, h model.LiveHold) error {
+	if r.HoldResultFunc != nil {
+		return r.HoldResultFunc(ctx, h)
+	}
+	return nil
 }

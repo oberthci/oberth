@@ -1,0 +1,231 @@
+package argojob_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+	statefake "github.com/oberthci/oberth/internal/stateport/fake"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+type liveResumeFixture struct {
+	config             argojob.Config
+	request            argojob.HoldResumeRequest
+	pods               *fake.Pods
+	writes, dispatches int
+	accepted, unknown  bool
+	before             func(context.Context) error
+}
+
+func liveResume(t *testing.T) *liveResumeFixture {
+	t.Helper()
+	config, b, _ := preparedInlineHold(t, "review-inline-dag-script")
+	pods := config.Pods.(*fake.Pods)
+	owner := config.Runs.(*statefake.Runs)
+	r, err := owner.Run(t.Context(), b.RunID)
+	compositionOK(t, err)
+	r.Origin.AssistRequested = true
+	r.Status = stepmodel.RunRunning
+	owner.SeedRun(r)
+	compositionOK(t, owner.BindWorkflow(t.Context(), stateport.Action{Actor: "operator"}, b))
+	f := &liveResumeFixture{config: config, pods: pods}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: b.RunID, Step: "inline", NodeID: "held", PodUID: string(pods.Object.UID), Generation: 1, HeldSince: time.Unix(100, 0), TTLSeconds: 1200}, State: "held", PodName: pods.Object.Name, OriginalExit: 7, RemainingMS: 60000}
+	f.request = argojob.HoldResumeRequest{Binding: b, Hold: h, BeforeResume: f.acceptCycle}
+	pods.ExecFunc = f.transport
+	return f
+}
+func TestAssistResumeNativeDispatchOnce(t *testing.T) {
+	f := liveResume(t)
+	f.unknown = true
+	e := argojob.New(f.config)
+	if err := e.HoldResume(t.Context(), f.request); err != nil {
+		t.Fatal("lost reply did not reconcile receipt", err)
+	}
+	if f.dispatches != 1 || f.writes != 1 || f.pods.Deletes != 0 {
+		t.Fatal("resume replaced Pod or repeated dispatch", f.dispatches, f.writes, f.pods.Deletes)
+	}
+	// A repeated request observes the in-flight operation and never redispatches.
+	if err := e.HoldResume(t.Context(), f.request); err == nil {
+		t.Fatal("running command was accepted as a live hold")
+	}
+	if f.dispatches != 1 {
+		t.Fatal("unknown dispatch replayed")
+	}
+}
+func TestAssistResumeNativeAuditFence(t *testing.T) {
+	f := liveResume(t)
+	f.before = func(context.Context) error { return errors.New("audit failed") }
+	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil || f.dispatches != 0 {
+		t.Fatal("resume escaped acceptance fence", err, f.dispatches)
+	}
+}
+func TestAssistResumeNativeAbandonFence(t *testing.T) {
+	f := liveResume(t)
+	f.before = func(ctx context.Context) error {
+		owner := f.config.Runs.(*statefake.Runs)
+		r, err := owner.Run(ctx, f.request.Binding.RunID)
+		if err != nil {
+			return err
+		}
+		h := f.request.Hold
+		return owner.Assist(ctx, stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "abandon", Revision: r.Revision})
+	}
+	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil || f.dispatches != 0 {
+		t.Fatal("abandoned cycle dispatched", err, f.dispatches)
+	}
+}
+func TestInspectedStateNeverReachesSecretFix(t *testing.T) {
+	for _, dynamic := range []bool{false, true} {
+		f := liveResume(t)
+		owner := f.config.Runs.(*statefake.Runs)
+		r, err := owner.Run(t.Context(), f.request.Binding.RunID)
+		compositionOK(t, err)
+		r.Admission.Plan.Entries[0].SecretRoute = true
+		r.Admission.Plan.Entries[0].Dynamic = dynamic
+		owner.SeedRun(r)
+		if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil || f.writes != 0 || f.dispatches != 0 {
+			t.Fatal("secret or unresolved remaining entry reached dispatch", err, f.writes, f.dispatches)
+		}
+	}
+}
+
+func TestAssistRestartUnknownNativeDispatch(t *testing.T) {
+	f := liveResume(t)
+	f.unknown = true
+	transport := f.pods.ExecFunc
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	observed := false
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if q.Command[1] == "status" && f.accepted {
+			if len(q.Command) > 4 {
+				return errors.New("receipt temporarily unavailable")
+			}
+			observed = true
+			cancel()
+		}
+		return transport(ctx, q)
+	}
+	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+		t.Fatal("unknown receipt was reported as acknowledged")
+	}
+	before := f.config.Workflows.(*fake.Workflows).Posts
+	if err := argojob.New(f.config).Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if !observed || f.dispatches != 1 || f.config.Workflows.(*fake.Workflows).Posts != before {
+		t.Fatal("restart replayed or skipped observation", observed, f.dispatches)
+	}
+}
+
+func (f *liveResumeFixture) acceptCycle(ctx context.Context) (string, error) {
+	f.writes++
+	owner := f.config.Runs.(*statefake.Runs)
+	h, b := f.request.Hold, f.request.Binding
+	current, err := owner.Run(ctx, b.RunID)
+	if err != nil {
+		return "", err
+	}
+	q := stateport.HoldAction{RunID: b.RunID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: b.Workflow.UID, Generation: h.Generation}}
+	if err = owner.Assist(ctx, stateport.Action{Actor: "operator"}, q); err != nil {
+		return "", err
+	}
+	if f.before != nil {
+		if err = f.before(ctx); err != nil {
+			return "", err
+		}
+	}
+	cycle, err := owner.AssistCycle(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("cycle-%d", cycle.Sequence), nil
+}
+func (f *liveResumeFixture) transport(_ context.Context, q argojob.ExecRequest) error {
+	generation, id := frameIdentity(q.Command)
+	reply := map[string]any{"t": "held", "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "original_exit": 7}
+	if f.accepted {
+		reply["t"] = "rerunning"
+	}
+	if q.Command[1] == "rerun" {
+		f.dispatches++
+		f.accepted = true
+		reply["t"] = "rerunning"
+		if f.unknown {
+			return errors.New("reply lost")
+		}
+	}
+	_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
+	return json.NewEncoder(q.Err).Encode(reply)
+}
+func frameIdentity(command []string) (int64, string) {
+	id := ""
+	generation := int64(1)
+	for i := 2; i+1 < len(command); i += 2 {
+		switch command[i] {
+		case "--operation-id":
+			id = command[i+1]
+		case "--generation":
+			generation, _ = strconv.ParseInt(command[i+1], 10, 64)
+		}
+	}
+	return generation, id
+}
+
+func TestAssistGenerationNoticesNative(t *testing.T) {
+	f := liveResume(t)
+	reporter := f.config.Reporter.(*reportSpy)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	generation := int64(1)
+	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
+		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": generation, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "original_exit": 7})
+	}
+	reporter.HeldFunc = func(_ context.Context, h model.HeldNotice) error {
+		if h.Generation == 3 {
+			cancel()
+		} else {
+			generation++
+		}
+		return nil
+	}
+	err := argojob.New(f.config).Run(ctx)
+	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if len(reporter.Holds) != 3 {
+		t.Fatal("native notice dedupe lost a generation", reporter.Holds)
+	}
+}
+func TestAssistNativePodLossClosesObservation(t *testing.T) {
+	f := liveResume(t)
+	f.config.Cache.(*fake.Cache).PodObjects = nil
+	reporter := f.config.Reporter.(*reportSpy)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	observed := false
+	reporter.HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
+		if h.State == "lost" && h.NodeID == f.request.Hold.NodeID {
+			observed = true
+			cancel()
+		}
+		return nil
+	}
+	err := argojob.New(f.config).Run(ctx)
+	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if !observed {
+		t.Fatal("missing held Pod did not produce a loss observation")
+	}
+}

@@ -2,14 +2,15 @@ package contracttest
 
 import (
 	"encoding/json"
-	"github.com/oberthci/oberth/internal/stateport"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func assistIntent(r stateport.Run) stateport.HoldAction {
-	return stateport.HoldAction{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "pod-uid", Kind: "exec", Revision: r.Revision, Argv: []string{"diagnose", "build"}, TimeoutS: 60}
+	return stateport.HoldAction{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "pod-uid", Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "exec", Generation: 1, NativeUID: r.Origin.NativeUID()}, Revision: r.Revision, Argv: []string{"diagnose", "build"}, TimeoutS: 60}
 }
 func HoldStore(t *testing.T, p HoldPort, r stateport.Run) {
 	t.Helper()
@@ -28,15 +29,11 @@ func HoldStore(t *testing.T, p HoldPort, r stateport.Run) {
 }
 func checkMovingHolds(t *testing.T, f RunFixture) {
 	p := moving(t, f)
-	b := batchFor(t, f, RunCase{ID: "inspect-run"})
-	b.Runs[0].Request.Assist = true
-	rows, err := p.AcceptBatch(t.Context(), b)
-	mustRun(t, err)
-	r := rows.Runs[0]
+	r := assistCycleRun(t, f)
 	q := assistIntent(r)
-	q.Kind, q.Argv, q.TimeoutS = "abandon", nil, 0
+	q.Kind, q.Cycle, q.Argv, q.TimeoutS = "abandon", nil, nil, 0
 	mustRun(t, p.Assist(t.Context(), stateport.Action{Actor: r.Origin.Actor}, q))
-	r, err = p.Run(t.Context(), r.ID)
+	r, err := p.Run(t.Context(), r.ID)
 	mustRun(t, err)
 	if r.Origin.Assisted {
 		t.Fatal("release guessed an inspection outcome")
@@ -48,7 +45,7 @@ func checkMovingHolds(t *testing.T, f RunFixture) {
 			continue
 		}
 		var got stateport.HoldAudit
-		if json.Unmarshal([]byte(a.Details), &got) == nil && reflect.DeepEqual(got, stateport.HoldAudit{Kind: "exec", Step: "build", Reason: "inspection audit", NodeID: "node", PodUID: "pod-uid", Argc: 2, ArgvSHA256: "6d0dfca5fcd71a261a1aebcf13aa4f8c31b04745a9c2b3c75d4f4d0aba3bf7f3"}) {
+		if json.Unmarshal([]byte(a.Details), &got) == nil && reflect.DeepEqual(got, assistIntent(r).Audit("inspection audit")) {
 			if strings.Contains(a.Details, "diagnose") {
 				t.Fatal("raw argv in audit", a)
 			}
@@ -59,11 +56,7 @@ func checkMovingHolds(t *testing.T, f RunFixture) {
 }
 func checkAssistRollback(t *testing.T, f RunFixture) {
 	p := moving(t, f)
-	b := batchFor(t, f, RunCase{ID: "inspect-rollback"})
-	b.Runs[0].Request.Assist = true
-	rows, err := p.AcceptBatch(t.Context(), b)
-	mustRun(t, err)
-	r := rows.Runs[0]
+	r := assistCycleRun(t, f)
 	movingFails(t, f, func(a stateport.Action) error { return p.Assist(t.Context(), a, assistIntent(r)) })
 	got, err := p.Run(t.Context(), r.ID)
 	mustRun(t, err)

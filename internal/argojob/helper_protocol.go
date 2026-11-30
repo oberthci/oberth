@@ -8,33 +8,37 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/oberthci/oberth/internal/model"
 )
 
 const holdBinary = "/oberth-hold/bin/oberth-hold"
 const holdState = "/oberth-hold/state"
-const holdStage = "/oberth-hold/stage"
 const maxHoldFrame = 1 << 20
-const holdProtocol = 2
+const holdProtocol = 3
 
 type holdRequest struct {
-	Version   int      `json:"v"`
-	Op        string   `json:"op"`
-	UID       string   `json:"uid"`
-	TimeoutMS int64    `json:"timeout_ms,omitempty"`
-	Argv      []string `json:"argv,omitempty"`
-	Stage     string   `json:"stage,omitempty"`
-	Digest    string   `json:"digest,omitempty"`
+	Version     int      `json:"v"`
+	Op          string   `json:"op"`
+	UID         string   `json:"uid"`
+	TimeoutMS   int64    `json:"timeout_ms,omitempty"`
+	Argv        []string `json:"argv,omitempty"`
+	Generation  int64    `json:"generation"`
+	OperationID string   `json:"operation_id"`
 }
 type holdFrame struct {
-	Type         string    `json:"t"`
-	Data         []byte    `json:"d,omitempty"`
-	Code         int       `json:"code,omitempty"`
-	Reason       string    `json:"reason,omitempty"`
-	Remedy       string    `json:"remedy,omitempty"`
-	HeldSince    time.Time `json:"heldSince,omitzero"`
-	TTL          int64     `json:"ttl,omitempty"`
-	RemainingMS  int64     `json:"remaining_ms,omitempty"`
-	OriginalExit int       `json:"original_exit,omitempty"`
+	Generation   int64              `json:"generation"`
+	OperationID  string             `json:"operation_id"`
+	Results      []model.HoldResult `json:"results,omitempty"`
+	Type         string             `json:"t"`
+	Data         []byte             `json:"d,omitempty"`
+	Code         int                `json:"code,omitempty"`
+	Reason       string             `json:"reason,omitempty"`
+	Remedy       string             `json:"remedy,omitempty"`
+	HeldSince    time.Time          `json:"heldSince,omitzero"`
+	TTL          int64              `json:"ttl,omitempty"`
+	RemainingMS  int64              `json:"remaining_ms,omitempty"`
+	OriginalExit int                `json:"original_exit,omitempty"`
 }
 
 func readHoldFrame(r io.Reader, v any) error {
@@ -72,16 +76,24 @@ func writeHoldFrame(w io.Writer, v any) error {
 }
 
 type holdStream struct {
-	mu    sync.Mutex
-	conn  net.Conn
-	now   func() time.Time
-	sent  int
-	final bool
+	mu          sync.Mutex
+	conn        net.Conn
+	now         func() time.Time
+	sent        int
+	generation  int64
+	operationID string
+	final       bool
 }
 
 func (s *holdStream) send(f holdFrame) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if f.Generation == 0 {
+		f.Generation = s.generation
+	}
+	if f.OperationID == "" {
+		f.OperationID = s.operationID
+	}
 	if s.final {
 		return net.ErrClosed
 	}
@@ -105,7 +117,7 @@ func holdFrameCode(f holdFrame) int {
 	switch f.Type {
 	case "exit":
 		return f.Code
-	case "held", "rerunning", "already_rerun":
+	case "held", "rerunning", "result":
 		return 0
 	case "refused":
 		return 120

@@ -3,13 +3,14 @@ package service_test
 import (
 	"bytes"
 	"database/sql"
+	"testing"
+	"time"
+
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
-	"testing"
-	"time"
 )
 
 func realNoticeFixture(t *testing.T) (*fixture, *store.Store, string, model.HeldNotice) {
@@ -24,7 +25,7 @@ func realNoticeFixture(t *testing.T) (*fixture, *store.Store, string, model.Held
 		t.Fatal(err)
 	}
 	useNoticeStore(t, f, state)
-	return f, state, path, model.HeldNotice{RunID: runID, Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", HeldSince: at().Add(-5 * time.Minute), TTLSeconds: 1200}
+	return f, state, path, model.HeldNotice{Generation: 1, RunID: runID, Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", HeldSince: at().Add(-5 * time.Minute), TTLSeconds: 1200}
 }
 func useNoticeStore(t *testing.T, f *fixture, state *store.Store) {
 	t.Helper()

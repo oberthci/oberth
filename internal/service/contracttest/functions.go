@@ -2,6 +2,7 @@ package contracttest
 
 import (
 	"context"
+
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitport"
@@ -95,6 +96,7 @@ func (p LogsFuncs) Read(ctx context.Context, r stateport.Run, q apicontract.RunL
 func (p LogsFuncs) Purge(ctx context.Context, r stateport.Run) error { return p.PurgeFunc(ctx, r) }
 
 type HoldExecFuncs struct {
+	ResumeFunc  func(context.Context, stateport.Run, model.LiveHold, service.HoldResumption) error
 	ListFunc    func(context.Context, stateport.Run) ([]model.LiveHold, error)
 	AbandonFunc func(context.Context, stateport.Run, model.LiveHold) error
 	ExecFunc    func(context.Context, stateport.Run, model.LiveHold, service.HoldInspection) (apicontract.ExecResult, error)
@@ -108,4 +110,8 @@ func (p HoldExecFuncs) Abandon(ctx context.Context, r stateport.Run, h model.Liv
 }
 func (p HoldExecFuncs) Exec(ctx context.Context, r stateport.Run, h model.LiveHold, q service.HoldInspection) (apicontract.ExecResult, error) {
 	return p.ExecFunc(ctx, r, h, q)
+}
+
+func (p HoldExecFuncs) Resume(ctx context.Context, r stateport.Run, h model.LiveHold, q service.HoldResumption) error {
+	return p.ResumeFunc(ctx, r, h, q)
 }

@@ -2,13 +2,15 @@ package service
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"time"
+
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
-	"slices"
-	"strconv"
-	"time"
 )
 
 type holdRequest struct {
@@ -47,7 +49,7 @@ func (s *Service) selectedHold(ctx context.Context, r stateport.Run, step string
 		return model.LiveHold{}, bad("step")
 	}
 	h := selected[0]
-	if h.RunID != r.ID || h.NodeID == "" || h.PodUID == "" || h.PodName == "" {
+	if !selectedHoldBinding(r, h) {
 		return model.LiveHold{}, refuse(holdInactive)
 	}
 	return h, nil
@@ -66,6 +68,13 @@ func (s *Service) holdAction(ctx context.Context, q holdRequest) (holdLease, err
 	if err != nil {
 		return holdLease{}, err
 	}
+	if err = s.ReconcileHold(ctx, h); err != nil {
+		return holdLease{}, err
+	}
+	r, err = s.c.Runs.Run(ctx, r.ID)
+	if err != nil {
+		return holdLease{}, err
+	}
 	lease := holdLease{run: r, hold: h}
 	if q.kind == "exec" {
 		return lease, nil
@@ -80,6 +89,10 @@ func (s *Service) auditHoldAction(ctx context.Context, q holdRequest, lease hold
 	}
 	a := stateport.Action{Actor: q.actor.Identity, Reason: q.reason, Events: []stateport.EventWrite{s.event(r, model.EventRunUpdated, reason, "assist:"+q.kind+":"+strconv.FormatInt(r.Revision, 10))}}
 	intent := stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: q.kind, Revision: r.Revision, Argv: q.argv, TimeoutS: q.timeoutS}
+	if q.kind == "exec" {
+		intent.Kind = "cycle"
+		intent.Cycle = &stateport.AssistCycleChange{Operation: "exec", NativeUID: r.Origin.NativeUID(), Generation: h.Generation}
+	}
 	return s.c.HoldStore.Assist(ctx, a, intent)
 }
 func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, q apicontract.RunHoldListArgs) (apicontract.Call[apicontract.HoldPage], error) {
@@ -138,8 +151,30 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 			return apicontract.ExecResult{}, err
 		}
 		q.ID, q.Step = lease.run.ID, lease.hold.Step
-		return s.c.Holds.Exec(op, lease.run, lease.hold, HoldInspection{Args: q, BeforeExec: func(ctx context.Context) error {
-			return s.auditHoldAction(ctx, r, lease)
+		committed := false
+		out, err := s.c.Holds.Exec(op, lease.run, lease.hold, HoldInspection{Args: q, BeforeExec: func(ctx context.Context) error {
+			err := s.auditHoldAction(ctx, r, lease)
+			committed = err == nil
+			return err
 		}})
+		if committed {
+			cause := ""
+			exit := new(out.ExitCode)
+			if out.ExitCode != 0 {
+				cause = "exec_failed"
+			}
+			if err != nil {
+				cause, exit = "dispatch_unknown", nil
+				if errors.Is(err, context.DeadlineExceeded) {
+					cause = "exec_timeout"
+				}
+			}
+			_ = s.checkpointHold(ctx, r.actor.Identity, lease, stateport.AssistCycleChange{Cause: cause, Exit: exit})
+		}
+		return out, err
 	}, nil
+}
+
+func selectedHoldBinding(r stateport.Run, h model.LiveHold) bool {
+	return h.RunID == r.ID && h.NodeID != "" && h.PodUID != "" && h.PodName != "" && h.Generation > 0 && h.State != "rerunning"
 }

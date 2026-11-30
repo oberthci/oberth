@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"strings"
+
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitport"
@@ -9,7 +11,6 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
-	"strings"
 )
 
 type ResumeRequest struct {
@@ -53,6 +54,12 @@ func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunRe
 	}
 	if branch == r.Ref {
 		return out, resumeRefusal("default branch cannot resume")
+	}
+	if r.Status == stepmodel.RunRunning {
+		return s.resumeHeld(ctx, a, r, q)
+	}
+	if q.Step != "" || q.HoldGeneration != 0 {
+		return out, resumeRefusal("run has no live hold")
 	}
 	if err = s.resumeHead(ctx, r, q.Commit); err != nil {
 		return out, err

@@ -3,21 +3,22 @@ package service_test
 import (
 	"context"
 	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
-	"strings"
-	"sync"
-	"testing"
-	"testing/synctest"
-	"time"
 )
 
 func fixtureHold(id string) model.LiveHold {
-	return model.LiveHold{HeldNotice: model.HeldNotice{RunID: id, Step: "build", NodeID: "node", PodUID: "pod-uid", HeldSince: at(), TTLSeconds: 1200}, PodName: "held-pod", RemainingMS: 1200000}
+	return model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, RunID: id, Step: "build", NodeID: "node", PodUID: "pod-uid", HeldSince: at(), TTLSeconds: 1200}, PodName: "held-pod", RemainingMS: 1200000}
 }
 func heldFixture(t *testing.T) *fixture {
 	t.Helper()
