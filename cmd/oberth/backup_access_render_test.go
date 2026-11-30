@@ -62,42 +62,55 @@ func TestBackupMalformedSnapshotKeepsStoreCause(t *testing.T) {
 	for _, caller := range []string{"operator", "account"} {
 		t.Run(caller, func(t *testing.T) {
 			f := newAccountBackupFixture(t)
-			backend := configureRestoreSnapshot(t, f.source)
-			open := func(context.Context, secretstore.Config) (*secretstore.Client, func(), error) {
-				client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: testTransport(func(r *http.Request) (*http.Response, error) {
-					if r.URL.Path == "/v1/sys/storage/raft/snapshot" {
-						// Larger than the inspector's first read, so it rejects the stream before the source ends.
-						body := strings.Repeat("private-malformed-snapshot", 4<<10)
-						return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
-					}
-					return backend.RoundTrip(r)
-				})})
-				return client, func() {}, err
-			}
-			f.source.engine.OpenStore, f.engine.OpenStore = open, open
-			var archive installer.Archive
-			var err error
-			if caller == "account" {
-				archive, err = f.engine.BackupAccount(t.Context(), f.job, f.backup)
-			} else {
-				config := f.backup
-				config.Source, config.Options = restoreDatabaseFixture(t)
-				config.Recipient = f.profile.BackupRecipient
-				archive, err = f.source.engine.BackupInstallation(t.Context(), config)
-			}
+			serveMalformedBackupSnapshot(t, f)
+			archive, err := runFixtureBackup(t, f, caller)
 			if err == nil || archive.SHA256 != "" {
 				t.Fatal("malformed snapshot produced a backup", archive, err)
 			}
-			refusal := errorRefusal(installationFailure(err))
-			causes := strings.Join(refusal.Context, "\n")
-			if refusal.Reason == "Store snapshot access is missing." || !strings.Contains(causes, "Secret store returned an invalid response.") {
-				t.Fatalf("malformed snapshot lost its store cause: reason=%q context=%q", refusal.Reason, causes)
-			}
-			if strings.Contains(err.Error(), "private-malformed") {
-				t.Fatal("malformed snapshot leaked store content", err)
-			}
+			assertRenderedStoreCause(t, err)
 			f.unchanged(t)
 		})
+	}
+}
+
+// serveMalformedBackupSnapshot answers the snapshot with a body larger than
+// the inspector's first read, so it rejects the stream before the source ends.
+func serveMalformedBackupSnapshot(t *testing.T, f accountBackupFixture) {
+	t.Helper()
+	backend := configureRestoreSnapshot(t, f.source)
+	open := func(context.Context, secretstore.Config) (*secretstore.Client, func(), error) {
+		client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: testTransport(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path == "/v1/sys/storage/raft/snapshot" {
+				body := strings.Repeat("private-malformed-snapshot", 4<<10)
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			}
+			return backend.RoundTrip(r)
+		})})
+		return client, func() {}, err
+	}
+	f.source.engine.OpenStore, f.engine.OpenStore = open, open
+}
+
+func runFixtureBackup(t *testing.T, f accountBackupFixture, caller string) (installer.Archive, error) {
+	t.Helper()
+	if caller == "account" {
+		return f.engine.BackupAccount(t.Context(), f.job, f.backup)
+	}
+	config := f.backup
+	config.Source, config.Options = restoreDatabaseFixture(t)
+	config.Recipient = f.profile.BackupRecipient
+	return f.source.engine.BackupInstallation(t.Context(), config)
+}
+
+func assertRenderedStoreCause(t *testing.T, err error) {
+	t.Helper()
+	refusal := errorRefusal(installationFailure(err))
+	causes := strings.Join(refusal.Context, "\n")
+	if refusal.Reason == "Store snapshot access is missing." || !strings.Contains(causes, "Secret store returned an invalid response.") {
+		t.Fatalf("malformed snapshot lost its store cause: reason=%q context=%q", refusal.Reason, causes)
+	}
+	if strings.Contains(err.Error(), "private-malformed") {
+		t.Fatal("malformed snapshot leaked store content", err)
 	}
 }
 
