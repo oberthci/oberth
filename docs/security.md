@@ -38,6 +38,20 @@ Install, upgrade and `install --verify` require `pod-security.kubernetes.io/enfo
 `restricted` on existing pipeline namespaces. New server namespaces enforce `restricted`.
 Existing namespaces retain their labels, shown in review.
 
+## Assisted edits and patch reads
+
+When enabled, assistance fixes a held step in place. The run stays Assisted and never supplies
+promotion evidence; push one reviewed patch commit for a fresh unassisted exact-commit pass.
+Never print secrets, credential files or the environment during assistance.
+Patch reads reuse current hold-exec authority for that run on every page, including terminal
+memory reads. Ordinary run readers receive metadata, never file lists or patch bytes. Exact
+resolved run-secret values are checked against the whole buffered patch before any page. This is
+defence in depth; it cannot detect every encoded, transformed or undeclared secret.
+Patch bytes stay in server memory and step workspaces, never SQL, backups, logs, events or notices.
+After restart, only a verified live held Pod can reconstruct the overlay; missing bytes refuse.
+Terminal reads last only until collection or restart. Declared/resolved secret routes remain
+ineligible, including remaining steps, hooks and onExit. Assist stays off pending qualification.
+
 ## Keys, recovery and trust
 
 Keep profile directories mode 0700 and credentials 0600. Use HTTPS, including localhost. The CLI

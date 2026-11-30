@@ -10,7 +10,7 @@ import (
 
 func TestHoldConsentScope(t *testing.T) {
 	f := setup(t, nil)
-	text := servedSkillText(t, f)
+	text := strings.Join(strings.Fields(servedSkillText(t, f)), " ")
 	if !strings.Contains(text, "Consent does not bind a previously displayed Pod UID.") || !strings.Contains(text, "do not dispatch against a replacement; obtain a current-step decision first") {
 		t.Fatal("guidance broadened Pod-specific consent")
 	}

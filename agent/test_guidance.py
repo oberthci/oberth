@@ -12,7 +12,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parent.parent
-FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices".split())
+FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices next_byte_offset hold_generation assist_count patch_digest base_commit sha256 byte_offset max_bytes".split())
 
 
 @functools.lru_cache(maxsize=1)
@@ -146,8 +146,11 @@ def check_guidance(skill, instructions, commands=None):
         check_commands(text, commands)
         check_invocations(text, tools)
         references = set(re.findall(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b", text))
-        if references - tools - FIELD_NAMES - actions:
-            raise ValueError("unknown tool or field: " + str(references - tools - FIELD_NAMES - actions))
+        planned = {"run_patch"} if "const AssistEnabled = false" in (ROOT / "internal/admissioncontract/plan.go").read_text() else set()
+        if planned - tools and "stays dormant while assist is off" not in instructions:
+            raise ValueError("unavailable patch guidance must remain dormant")
+        if references - tools - FIELD_NAMES - actions - planned:
+            raise ValueError("unknown tool or field: " + str(references - tools - FIELD_NAMES - actions - planned))
         # The host's prescribed Task-handle reads replace model timer loops.
         workflow = text.replace("Poll tasks/get on each handle, honoring pollIntervalMs: two seconds initially, ten after one minute.", "")
         if re.search(r"\bsleep\b|\bpoll(?:ing)?\b|every\s+(?:\d+\s*s\b|minute\b)|until (?:it passes|green)", workflow, re.I):
@@ -167,8 +170,8 @@ class GuidanceContract(unittest.TestCase):
 
     def test_install_summary_keeps_both_printed_web_signin_lines(self):
         skill = (ROOT / "agent/skills/oberth/SKILL.md").read_text()
-        apply = next(line for line in skill.splitlines() if "Apply after consent" in line)
-        self.assertIn("Show both printed Web view lines verbatim, including the sign-in command.", apply)
+        self.assertIn("Apply after consent", skill)
+        self.assertIn("Show both printed Web view lines verbatim, including the sign-in command.", skill)
 
     def test_registration_requires_a_verified_absolute_executable(self):
         skill = (ROOT / "agent/skills/oberth/SKILL.md").read_text()
@@ -224,8 +227,8 @@ class GuidanceContract(unittest.TestCase):
                 check_guidance(skill, instructions, changed)
 
     def test_server_owns_wait_retry_and_assistance_rules(self):
-        text = server_instructions()
-        for phrase in ("next_after_id", "snapshot_needed", "holds_drained", "after_task", "finished observer", "retry_hint", "current availability", "run_hold_exec", "push the fix", "release with run_hold_abandon", "Never replay an exec", "unassisted", "verbatim", "unknown hint", "run_next"):
+        text = " ".join(server_instructions().split())
+        for phrase in ("next_after_id", "snapshot_needed", "holds_drained", "after_task", "finished observer", "retry_hint", "current availability", "run_hold_exec", "run_patch", "last hold before final resume", "release with run_hold_abandon", "Never replay an exec", "unassisted", "verbatim", "unknown hint", "run_next"):
             self.assertIn(phrase, text)
         for removed in ("run_continue", "run_hold_patch", "abandon_at"):
             self.assertNotIn(removed, text)
@@ -236,21 +239,41 @@ class GuidanceContract(unittest.TestCase):
         text = server_instructions()
         implementation = (ROOT / "internal/app/resume.go").read_text()
         binding = (ROOT / "internal/nativebinding/resume.go").read_text()
-        mode = re.search(r'func \(p ResumePlan\) Mode\(\) string \{\n(.*?)\n\}', binding, re.S)
-        self.assertIsNotNone(mode)
+        self.assertIn('func (p ResumePlan) Mode() string { return "retry" }', binding)
         self.assertIn("Mode: plan.Mode()", implementation)
-        self.assertEqual(set(re.findall(r'return\s*"([^"]+)"', mode[1])), {"retry", "in-pod"})
-        modes = set(re.findall(r'^\treturn\s*"([^"]+)"', mode[1], re.M))
-        self.assertRegex(mode[1], r'if p\.InPod != nil \{\s+return "in-pod"')
+        self.assertNotIn("plan.InPod", implementation)
         self.assertIn("const AssistEnabled = false", (ROOT / "internal/admissioncontract/plan.go").read_text())
         self.assertIn("const assistEnabled = admissioncontract.AssistEnabled", (ROOT / "internal/app/messages.go").read_text())
-        self.assertRegex(implementation, r'if plan\.InPod == nil \{\s+return plan, nil\s+\}\s+if !assistEnabled \{\s+return plan, refusal\("assist", nil\)')
-        declared = set(re.findall(r'mode:"([^"]+)"', text))
-        self.assertEqual(modes, {"retry"})
-        self.assertEqual(declared, set(re.findall(r'return\s*"([^"]+)"', mode[1])))
+        self.assertEqual(set(re.findall(r'mode:"([^"]+)"', text)), {"retry"})
         self.assertIn("stays dormant while assist is off", text)
         self.assertIn("revision-4 assist and secret-route guards", text)
-        self.assertIn("Held-Pod reruns stay dormant with assist off", text)
+        self.assertNotIn("committed parked F ->", text)
+        self.assertNotIn('mode:"in-pod"', text)
+
+    def test_current_guidance_removes_live_checkout_handoff(self):
+        paths = [ROOT / "agent/skills/oberth/SKILL.md", ROOT / "docs/agents.md",
+                 ROOT / "docs/security.md", *sorted((ROOT / "docs/plans").glob("c*-*.md")),
+                 *sorted((ROOT / "internal/api/skills/oberth-ci").rglob("*.md"))]
+        old = ("push the authored fix and release", "push the fix, then release",
+               "committed parked F ->", 'mode:"in-pod"', "retry/in-pod mode",
+               "Tracked files and Git metadata reset to F", "Tracked checkout resets to F",
+               "R1 is final at handoff", "R1 freezes at handoff",
+               "In-pod acceptance atomically finishes", "In-pod handoff leaves R1 final")
+        for path in paths:
+            text = " ".join(path.read_text().split())
+            for phrase in old:
+                with self.subTest(path=path.relative_to(ROOT), old=phrase):
+                    self.assertNotIn(phrase.lower(), text.lower())
+
+    def test_documentation_budgets(self):
+        public = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+        skills = [ROOT / "agent/skills/oberth/SKILL.md",
+                  *sorted((ROOT / "internal/api/skills/oberth-ci").rglob("*.md"))]
+        self.assertLessEqual(sum(len(p.read_text().splitlines()) for p in public), 1300)
+        for path in public + skills:
+            for number, line in enumerate(path.read_text().splitlines(), 1):
+                with self.subTest(path=path.relative_to(ROOT), line=number):
+                    self.assertLessEqual(len(line), 100)
 
     def test_release_origin_snapshot_matches_canonical_constant(self):
         result = subprocess.run(["python3", str(ROOT / "hack/release-origin.py"), "--check"], cwd=ROOT, text=True, capture_output=True, timeout=10)

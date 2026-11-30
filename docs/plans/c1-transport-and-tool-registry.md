@@ -96,7 +96,7 @@ C4 is the sole validator.
 | --- | --- |
 | Public | `GET /healthz`, `/livez`, `/readyz`; `/`, `/runs`, `/runs/{run}`, `/repos`, `/issues`, `/issues/{id}`, `/status` and `/assets/{name}` serve redirects or a data-free static shell. |
 | Authenticated MCP | `POST /mcp` requires `Content-Type: application/json`: JSON-RPC 2.0 `server/discover`, `ping`, `tools/list`, `tools/call` and read-only run/skill resource methods, plus skills/list and skills/get. GET and DELETE return 405. Each request declares metadata; complete replies carry resultType and cacheable replies carry ttlMs/cacheScope. |
-| Authenticated views | `GET /api/runs`, `/api/runs/counts`, `/api/runs/{run}` and its `/logs`, `/containers`, `/containerlog`, `/containerlog/stream`; `/api/repos`, `/api/issues`, `/api/issues/{id}`, `/api/grants`, `/api/audit`, `/api/schedules`, `/api/status`, `/api/uplinks`. `/metrics` requires metrics authority or an unscoped admin. |
+| Authenticated views | `GET /api/runs`, `/api/runs/counts`, `/api/runs/{run}` and its `/patch`, `/logs`, `/containers`, `/containerlog`, `/containerlog/stream`; `/api/repos`, `/api/issues`, `/api/issues/{id}`, `/api/grants`, `/api/audit`, `/api/schedules`, `/api/status`, `/api/uplinks`. `/metrics` requires metrics authority or an unscoped admin. |
 | Actions | `POST /api/promotions` calls the same typed promotion operation. `POST /api/admin/{action}` uses the fixed admin action inventory, JSON bodies only, no query arguments, and unscoped admin authority. Database backup is a stream, not an MCP tool. `POST /api/backup/database` streams the same snapshot only for the TokenReviewed `oberth-backup` ServiceAccount token with its fixed audience; that review spends its own 1/s, burst-2 budget, at most two in flight and one per address, with the broker's invalid-token cooldown, after refusing tokens over 64 KiB; overflow returns retryable 503. |
 | Enrollment | `POST /mcp/enroll` offers only `uplink_redeem`. Invitation inputs are body-only. Its typed result includes the server's SSH endpoint, delivered inside the verified TLS session for the joined profile. It creates no ordinary MCP session and cannot call other tools. |
 | Source | A dedicated listener exposes only C6's source Load route. Pod credentials confer no user, admin, metrics or run-history authority. |
@@ -303,7 +303,9 @@ attempts; historical artifact reads → retained logs.
 
 ### Fix and resume
 
-`run_resume {id,commit}` and `oberth run resume <id> <commit>` return `{run,mode,detail}`. Mode is retry or, only with assist enabled, in-pod. The latter includes deadline_remaining_ms (-1 when no native deadline is set) and advice: retry when remaining time is shorter than the failed command's duration before holding. Advice never refuses or extends a deadline. No new status, event kind or display layout is introduced.
+Terminal `run_resume {id,commit}` keeps retry successor semantics. Live holds use
+`run_resume {id,step,hold_generation}` on the same run and return the cycle sequence;
+a live commit argument refuses. No checkout handoff remains. Assistance stays off.
 
 ### Assistance patch reads
 
@@ -329,3 +331,9 @@ wrench sits beside existing per-step marks, titled `assisted ×N` for that step;
 `TestUIStepAssistanceMarks` and the assisted-steps browser check guard its inline rendering.
 `TestAssistPatchTransportSurface`, `TestAssistDisplayCountStepsActors` and
 `TestAssistMessageBounds` guard the surface and complete bounded messages.
+
+Counts mean attempted interventions, including no-exec resume and unknown dispatch.
+No patch bytes enter logs, events, notices or durable history.
+The versioned skill requires last-hold complete read, final digest confirmation, person review,
+one fix commit and an unassisted pushed run before exact-commit promotion.
+`TestAssistPatchReviewBeforeCommit` and the manifest/guidance contracts guard that text.

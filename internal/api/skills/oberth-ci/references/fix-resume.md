@@ -1,38 +1,70 @@
-# Fix and resume: retry and gated same-Pod mode
+# Fix held steps and review one patch
 
-If a long run failed late: fix, commit, after consent push without oberth.run, then run_resume the failed run with that commit.
-On the independent finished observation with resumed_from set: if it passed, after consent run_rerun it once; if it failed, fix and resume again.
-Never promote a resumed run. An assisted run is never evidence. Promote only a passed unassisted run of that exact commit.
+Assistance stays dormant while assist is off. Enablement requires the revision-4 assist and
+secret-route guards plus the native activation walks. A notice or inspection never enables it.
+Reuse consent already given for the same concrete action; obtain missing consent before mutations.
+Never print secrets, credential files or the environment during assistance.
 
-The active release offers `mode:"retry"`. The implemented `mode:"in-pod"` stays dormant while assist is off.
-Follow the returned mode and exact run receipt; never infer same-Pod availability from a hold notice or an inspection.
-Serial flow: failed R1 -> consented committed parked F -> explicit run_resume -> Assisted R2 -> consented run_rerun R2 -> fresh unassisted RF.
-Use `run_resume {"id":"11111111","commit":"2222222222222222222222222222222222222222"}` only after the fix is committed and pushed parked on that branch.
-This retries the failed part through Argo while retaining passed work and carried state; it never turns R2 into evidence.
-Observe the exact resumed run receipt, independently of R1. If R2 fails, fix and explicitly resume again.
-After R2 passes, reuse exact fresh-run consent already given; if unresolved, collect it with run_next. Answering never starts RF.
-Then explicitly use `run_rerun {"id":"22222222"}` on R2.
-Do not request RF without that consent. A prior authorization for this exact action needs no second prompt.
-Only RF's passed unassisted exact commit can be promoted. Confirm delivery through publication, not merely the test pass.
-Changed pipelines or grants require a full pushed run. Carried caches and external effects are not fresh evidence.
-Same-Pod behavior requires explicit enablement after the revision-4 assist and secret-route guards pass.
+## Live held-step loop, conditional on enablement
 
-## Same-Pod handoff, conditional on enablement
+Start from pushed C with explicit assist opt-in. Read current availability with run_hold_list.
+After consent, fix in the held step with run_hold_exec. Explicitly rerun its saved authored command:
+`run_resume {"id":"11111111","step":"test","hold_generation":1}`.
+Use the current hold_generation, never a saved generation after a new hold. The run, tested C,
+native identity and Pod stay the same. A failed rerun holds again at the next generation: inspect,
+fix, explicitly resume and repeat. Never commit or push between live fixes. A commit argument on a
+live hold refuses. Do not abandon before resuming; abandon ends assistance without rerunning.
+No observer, form, retry advice or successful inspection starts a rerun.
 
-Held-Pod reruns stay dormant with assist off. They install F's full checkout and Git metadata,
-rerun the authored command, and keep untracked files and processes. Remaining steps must be
-secret-free after inspection or in-Pod rerun. Consumed outputs.result and a symlinked root refuse.
-Native deadlines keep counting; retry advice is advisory. R1 is final at handoff; its failed-step
-logs read R2's archive only before the rerunning marker.
+assist_count counts attempted interventions, including no-exec resume and unknown dispatch;
+several execs in one generation share a cycle. It does not count successful fixes.
+Show the ordered steps, actors, outcomes and fixed causes from cycle history. Assisted and resumed
+runs are never evidence, even with zero cycles. A count of zero does not authorize promotion.
+Native deadlines keep counting; neither fixes nor restarts renew the original absolute hold expiry.
+Remaining secret routes and consumed outputs.result refuse assistance. Accept the refusal and
+remedy; never bypass it through exec. Never replay an exec after an uncertain reply. Resolve an
+uncertain resume by its exact generation and operation receipt before another request.
 
-After those gates are enabled, the serial same-Pod flow is live held R1 -> consented committed parked F ->
-explicit run_resume -> Assisted R2 -> consented fresh unassisted RF -> exact RF promotion.
-For that authorized same-Pod resume, keep the current hold live instead of releasing it first.
-The helper installs F's full tracked checkout, including deletions, executable modes and Git metadata;
-agent-created untracked files and processes remain. The server verifies the selected native identity at dispatch.
-If the remaining path uses secrets, outputs.result is consumed, the root is symlinked, or another Pod is live,
-accept the refusal and its remedy. Never bypass it with inspection exec, a Task update or a form answer.
-After handoff, attach independent finished and held observations to R2's exact receipt, carrying only R2's notices.
-On R2 failure fix and explicitly resume again. On R2 pass reuse exact RF consent, or resolve it with run_next,
-then explicitly run_rerun R2 once. No observer, form, retry advice or successful inspection starts RF.
-Promotion uses only the fresh passed unassisted RF's exact commit, never R1 or R2.
+At the last hold before final resume, read the complete combined patch with run_patch:
+`run_patch` takes id, optional step, sha256, byte_offset and max_bytes. Select one held step when
+several holds exist. It returns base_commit, sha256, version, files, bytes, complete, available,
+patch and next_byte_offset. Pages are at most 64 KiB. Bind each continuation to the first sha256
+and use next_byte_offset as byte_offset; never mix snapshots or use a partial patch.
+Reading never resumes or releases.
+Preserve the complete local patch copy before final resume. Confirm its sha256 against the final
+run's patch_digest; if it differs, read and review the complete final patch again before committing.
+If the required copy is unavailable, stop and follow the refusal remedy.
+
+Patch reads require the same current authority as run_hold_exec on this run, rechecked on every
+page. Ordinary run_get access or a notice grants no patch access. Exact run-secret matching checks
+the whole patch before any page, including headers and page boundaries; this is defence in depth,
+not detection of encoded, transformed or undeclared secrets. Never print secret values or matches.
+Patch bytes live only in server memory and step workspaces, never durable history, logs or notices.
+A restart reconstructs only from a verified live held Pod; otherwise it refuses. Terminal reads
+last only until collection or server restart. Historical sealed metadata promises no retained bytes.
+For binary changes, revert the binary change before release and request the patch again.
+Unsupported files or exceeded bounds refuse the whole patch. Never truncate or bypass a refusal.
+
+Apply and verify the complete patch at base_commit C in a clean local checkout. Show the complete
+patch to the person for review before committing, including additions, deletions and executable-bit
+changes. Reuse existing consent only when it covers this concrete patch and action.
+Make ONE fix commit F from the reviewed patch. Push F with -o oberth.run=1 and assist omitted or
+false for a fresh unassisted RF. Attach independent finished observation to its exact receipt.
+RF must have no overlay, cycles or resumed origin. Only RF's passed exact commit can promote;
+never promote the assisted run, even after it passes. Confirm delivery through publication.
+Oberth never commits, schedules, queues or retries this loop on its own.
+
+## Terminal failed-run retry
+
+For a terminal failed run, fix, commit and after consent push parked without oberth.run.
+Then explicitly use
+`run_resume {"id":"11111111","commit":"2222222222222222222222222222222222222222"}`.
+This mode:"retry" retains passed work and carried state in an Assisted successor R2; it never
+creates evidence. Observe R2's exact receipt independently of the predecessor. If R2 fails, fix and
+explicitly retry again. Changed pipelines or grants require a full pushed run. Carried caches and
+external effects are not fresh evidence.
+After R2 passes, reuse exact fresh-run consent already given; if unresolved, collect it with
+run_next. Answering never starts RF. Do not request RF without that consent. Then explicitly use
+`run_rerun {"id":"22222222"}` once on R2 for a fresh unassisted RF.
+Only RF's passed exact commit can promote. The live held-step loop above uses no successor or
+pushed checkout handoff.

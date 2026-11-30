@@ -94,8 +94,20 @@ Follow [agent promotion](releasing.md#agent-promotion) for policy and refusal re
 [project releases](releasing.md#release-your-project) for grants, checkout synchronization and
 `oberth release <tag>`. Show publication facts. Resolve lost mutation replies from durable state.
 
-## Resume a failed run
-The server skill's [retry guidance](../internal/api/skills/oberth-ci/references/fix-resume.md)
-covers a consented parked fix, Assisted resume, and a consented fresh full run after a pass.
-Only the fresh unassisted pass is evidence. Changed pipelines or grants require a full pushed run.
-Carried state may include old caches and external effects; same-Pod resume is unavailable.
+## Fix a held step or retry a terminal failure
+The versioned [fix/resume guidance](../internal/api/skills/oberth-ci/references/fix-resume.md)
+owns both flows. Assist stays off until its secret-route guards and native activation walks pass.
+For enabled assistance, fix in the held step, explicitly rerun and repeat in the same run and Pod.
+Never commit or push between live fixes. At the last hold before final resume, read and preserve
+all pages of the combined patch with run_patch; confirm its digest against the final run metadata.
+Apply and verify at the base commit, show the complete patch to the person for review, then make
+ONE fix commit. Push with -o oberth.run=1 and assist omitted or false for a fresh unassisted run.
+Promote only its passed exact commit. Attempt counts include no-exec resumes and unknown dispatches;
+they do not count successful fixes. Revert binary changes before release and request the patch
+again.
+Never print secrets, credential files or the environment during assistance. Patch reads use current
+hold-exec authority on every page; ordinary run visibility grants no patch access. Bytes remain in
+server memory and workspaces, never durable history, and may be unavailable after
+collection/restart.
+For a terminal failed run, use a consented parked fix and explicit commit-based retry; its Assisted
+successor still requires a fresh unassisted pass. Changed pipelines or grants require a full run.

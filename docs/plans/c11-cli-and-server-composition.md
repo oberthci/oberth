@@ -61,7 +61,7 @@ The command table and tool declarations define exact argument and flag spellings
 Each action has one human name. A tool-derived command path replaces underscores
 with spaces only when no human flow already owns that action; a second name is
 not installed. `tool <name>` remains the raw route.
-Held steps offer list, arbitrary command inspection and release. Commands may
+Held steps offer list, arbitrary command inspection, generation-bound resume and release. Commands may
 change files and outputs; the help says so. Native results stay authoritative.
 Assist stays off under [C5 Assist enablement](c5-native-execution.md#assist-enablement).
 `system status` reads installation health; `status <sha>` reads commit CI state.
@@ -355,3 +355,17 @@ The web step list places a tiny yellow wrench in its existing mark cell beside s
 Its tooltip is `assisted ×N`, using that step's complete history count; zero is not rendered.
 The status, four-column row layout and selection stay unchanged. `TestUIStepAssistanceMarks`
 and the assisted-steps browser check guard counts, root steps, colours and inline size.
+
+### Held-step patch review
+
+`oberth run patch <id>` consumes C1's read-only run_patch contract and prints only through
+current hold-exec authority, with digest-bound pages. Run summaries use
+`assisted ×3 · build, test`; existing detail holds steps and actors. Wrap full step lists
+outside the reason cell. Zero-cycle Assisted says `assisted; not evidence`, never `×0`.
+The browser reuses its existing reason/detail line with no new label, status or colour.
+Counts mean attempted interventions, including no-exec resume and unknown dispatch.
+The agent fixes in the held step, reruns and repeats, reads the complete combined patch at
+the last hold, confirms its final digest and shows it to the person before one fix commit.
+Push that commit with oberth.run=1 and assist omitted/false; only the ordinary exact-commit
+pass can promote. Never print secrets, credential files or the environment during assistance.
+Keep messages complete within 40/80/120 and assist OFF pending C5 qualification.

@@ -259,7 +259,17 @@ read/backup/restore checks.
 
 ### Fix and resume
 
-The existing origin JSON stores resumed_from, resume_uid and the accepted resume_plan write intent. workflow_uid stays empty, so workflow_identity remains unique without any schema object or schema bump. NativeUID returns resume_uid for a resumed run. Insertion marks Assisted and checks for an existing successor through run_ref in the same BEGIN IMMEDIATE write transaction. This serialization relies on one server process, todays deployment; another writer design needs a unique successor index. Two concurrent inserts have one winner. Ordinary unbound recovery excludes resumed_from; native resume recovery owns it. In-pod acceptance atomically finishes the running predecessor as failed, reason resumed in place, from the live hold's exit, and audits F's export digest, Pod UID, node and R1's failed-attempt log span. Inspection and stale native writes cannot modify that predecessor after handoff. Audit failure or a saved stop rolls back the handoff.
+Terminal retry origin JSON stores resumed_from, resume_uid and the accepted resume_plan
+write intent. workflow_uid stays empty, preserving workflow_identity uniqueness. NativeUID
+returns resume_uid for a resumed run. Insertion marks Assisted and serializes successor
+acceptance through run_ref in the writer transaction. Ordinary unbound recovery excludes
+resumed_from; native retry recovery owns it. Live holds instead retain the same run and
+native identity: audit, cycle open/join and Assisted commit before explicit dispatch.
+No predecessor finish, relabel or pushed-checkout handoff remains for live holds. Schema 9
+stores only immutable cycle metadata, never patch bodies. Count attempted interventions,
+including no-exec resume and unknown dispatch; multiple execs can share one cycle. Even a
+zero-cycle Assisted run is never evidence. One reviewed patch commit starts an ordinary
+unassisted full run with no inherited overlay, cycles or resumed origin.
 
 Read-only operator metrics retain bounded latency buckets for writer-slot/SQLite-lock acquisition, transactions, event queries and committed-change channel fan-out, plus reader-pool waits. Fan-out is server publication time; it does not measure client notice. No actor, repository or run labels are emitted.
 

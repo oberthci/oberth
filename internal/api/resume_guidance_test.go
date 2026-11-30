@@ -1,24 +1,90 @@
 package api_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 )
 
-func TestSamePodGuidanceRetainsEnablementAndEvidence(t *testing.T) {
+func TestAssistPatchReviewBeforeCommit(t *testing.T) {
 	f := setup(t, nil)
-	text := servedSkillText(t, f)
-	for _, phrase := range []string{`mode:"retry"`, `mode:"in-pod"`, "revision-4 assist and secret-route guards", "full tracked checkout", "untracked files and processes remain", "keep the current hold live", "R1 is final at handoff", "Native deadlines keep counting", "outputs.result", "symlinked root", "On R2 failure", "No observer, form, retry advice", "never R1 or R2"} {
+	entry := skillManifest(t, f)
+	for _, resource := range entry.Resources {
+		if strings.HasSuffix(resource.URI, "/display.md") {
+			continue
+		}
+		t.Run(resource.URI, func(t *testing.T) {
+			checkPatchReviewGuidance(t, readSkillText(t, f, resource.URI))
+		})
+	}
+	for _, path := range []string{
+		"skills/oberth-ci/SKILL.md", "skills/oberth-ci/references/fix-resume.md",
+		"../../agent/skills/oberth/SKILL.md",
+	} {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(path, func(t *testing.T) { checkPatchReviewGuidance(t, string(text)) })
+	}
+}
+
+func checkPatchReviewGuidance(t *testing.T, text string) {
+	t.Helper()
+	text = strings.ToLower(strings.Join(strings.Fields(text), " "))
+	for _, phrase := range []string{
+		"fix in the held step", "repeat", "never commit or push between live fixes",
+		"complete combined patch", "last hold before final resume", "base_commit",
+		"sha256 against the final", "patch_digest",
+		"show the complete patch to the person for review before committing",
+		"make one fix commit", "-o oberth.run=1 and assist omitted or false",
+		"fresh unassisted rf", "only rf's passed exact commit can promote",
+		"attempted interventions, including no-exec resume and unknown dispatch",
+		"revert the binary change before release",
+		"never print secrets, credential files or the environment during assistance",
+	} {
 		if !strings.Contains(text, phrase) {
-			t.Fatal("resume guidance omitted guard", phrase)
+			t.Errorf("patch review guidance omitted %q", phrase)
 		}
 	}
-	if !admissioncontract.AssistEnabled && !strings.Contains(text, "stays dormant while assist is off") {
+	review := strings.Index(text, "show the complete patch to the person")
+	commit := strings.Index(text, "make one fix commit")
+	if review < 0 || commit < review {
+		t.Error("person review must precede the one commit")
+	}
+	for _, old := range []string{
+		`mode:"in-pod"`, "push the fix, then release", "committed parked f ->",
+		"installs f's full", "full tracked checkout", "r1 is final at handoff",
+		"rerunning marker", "after handoff", "serial same-pod flow",
+	} {
+		if strings.Contains(text, old) {
+			t.Errorf("old live-hold pushed-commit instruction retained: %q", old)
+		}
+	}
+}
+
+func TestSamePodGuidanceRetainsEnablementAndEvidence(t *testing.T) {
+	f := setup(t, nil)
+	text := strings.Join(strings.Fields(servedSkillText(t, f)), " ")
+	for _, phrase := range []string{
+		`mode:"retry"`, "revision-4 assist and secret-route guards",
+		"Native deadlines keep counting", "outputs.result", "No observer, form, retry advice",
+		"never evidence", "Do not request RF without that consent",
+		`run_resume {"id":"11111111","step":"test","hold_generation":1}`,
+		"Patch reads require the same current authority as run_hold_exec",
+		"including headers and page boundaries", "never mix snapshots or use a partial patch",
+		"Terminal reads last only until collection or server restart",
+	} {
+		if !strings.Contains(text, phrase) {
+			t.Error("resume guidance omitted guard", phrase)
+		}
+	}
+	if admissioncontract.AssistEnabled || !strings.Contains(text, "stays dormant while assist is off") {
 		t.Fatal("skill enabled dormant assistance")
 	}
-	if strings.Contains(text, "automatically run_rerun") || strings.Contains(text, "release it before same-Pod resume") {
-		t.Fatal("guidance created implicit work or ended the selected hold")
+	if strings.Contains(text, "automatically run_rerun") {
+		t.Fatal("guidance created implicit work")
 	}
 }

@@ -333,3 +333,10 @@ Source and receive owners emit one final fixed-size summary per request or physi
 job. Phase waits and service are separate; health counters precede a nonblocking
 summary enqueue to the 128-entry maintenance notice channel. Detail is UTF-8 safe,
 at most 2 KiB with an explicit truncation flag; drops are exposed and logs are lossy.
+
+Read the combined patch while the last hold is live and keep the local copy. Its complete
+digest must match final metadata before person review and one commit. A terminal memory read
+lasts only until collection or restart, with no post-terminal reconstruction promise. Missing
+bytes refuse; the agent follows the reviewed-patch fresh-run remedy. Ordinary fresh F delivery
+has no overlay, cycle or resumed origin. Only main-source consumers in the assisted R receive
+C+overlay. Patch bodies never enter Git cache, SQL, backups or disk spools.

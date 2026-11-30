@@ -162,7 +162,12 @@ full detail. `TestPurgeUsesDurableReceiptAndNeverReopens`,
 Text markers → native attempt/container identities; marker indexes → exact byte spans;
 stream-resume journals → once-only capture receipts.
 
-In-pod handoff leaves R1 final while its held container is still alive. R1's selected failed-step logs read R2's container archive before the exact rerunning-on-F marker; the bound is applied before filtering, tail, pagination and stored streaming. A missing marker exposes no successor output. Repeated in-pod handoffs follow the same physical Pod to its eventual archive, bounded between that attempt's markers. Markers include the successor identity so equal-commit resumes remain distinct. The resume audit records this location; no log-index layout changes.
+Live held-step fixes and authored reruns keep the same run, Pod and log attribution across
+hold generations. No successor span or rerunning-on-F marker bounds live assistance.
+Terminal retry retains carried-step log ancestry. Patch bodies and secret match excerpts
+never enter logs, events or notices. Never print secrets or the environment during assistance.
+C1's equal-privilege run_patch supplies the combined patch at the last hold; ordinary log
+access grants no patch access. Collection/restart may remove bytes while metadata remains.
 
 ## Copy completion
 

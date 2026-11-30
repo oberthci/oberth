@@ -16,9 +16,11 @@ func TestSkillPushOptionsMatchReceiver(t *testing.T) {
 		t.Fatal("skill omits its CI push option")
 	}
 	for _, option := range options {
-		got, err := ParsePushOptions([]string{string(option[1])})
-		if err != nil || !got.Run {
-			t.Fatalf("skill CI push option %s is not accepted: %v", option[1], err)
+		for _, options := range [][]string{{string(option[1])}, {string(option[1]), "oberth.assist=0"}} {
+			got, err := ParsePushOptions(options)
+			if err != nil || !got.Run || got.Assist {
+				t.Fatalf("skill patch push must start unassisted CI: %v %v %v", options, got, err)
+			}
 		}
 	}
 }
