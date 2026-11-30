@@ -28,6 +28,7 @@ type timingRegistry struct {
 	mu      sync.Mutex
 	process string
 	owners  map[string]*timingOwner
+	nodes   map[string]map[*timingOwner]struct{}
 }
 
 type timingOwner struct {
@@ -36,6 +37,7 @@ type timingOwner struct {
 	owner                         *Executor
 	workflow                      stepmodel.NativeTiming
 	steps                         map[string]stepmodel.NativeTiming
+	nodes                         map[string]int
 	details                       map[string]stateport.NativeDetail
 	dirtyDetails                  map[string]bool
 	dictionaryBytes               int
@@ -50,7 +52,7 @@ type timingOwner struct {
 }
 
 func newTimings() *timingRegistry {
-	return &timingRegistry{process: rand.Text(), owners: map[string]*timingOwner{}}
+	return &timingRegistry{process: rand.Text(), owners: map[string]*timingOwner{}, nodes: map[string]map[*timingOwner]struct{}{}}
 }
 
 func (r *timingRegistry) attach(e *Executor, b nativebinding.RunBinding, plan admissioncontract.Plan) {
@@ -63,6 +65,9 @@ func (r *timingRegistry) attach(e *Executor, b nativebinding.RunBinding, plan ad
 		old.owner = e
 		old.receiptOnly = false
 		return
+	}
+	if old := r.owners[b.Workflow.Name]; old != nil {
+		r.removeNodeOwner(old)
 	}
 	t := &timingOwner{binding: b, plan: plan, owner: e, workflow: stepmodel.NativeTiming{WorkflowUID: b.Workflow.UID, Process: r.process, Incomplete: true}, steps: map[string]stepmodel.NativeTiming{}, details: map[string]stateport.NativeDetail{}, dirtyDetails: map[string]bool{}, dirty: map[string]bool{}}
 	r.owners[b.Workflow.Name] = t
@@ -176,7 +181,7 @@ func (r *timingRegistry) receiveHealth(event argowatch.NativeObservation) {
 
 func (r *timingRegistry) receiveObject(event argowatch.NativeObservation) {
 	if node, ok := event.Object.(*core.Node); ok {
-		for _, owner := range r.owners {
+		for owner := range r.nodes[node.Name] {
 			if !owner.accepts() {
 				continue
 			}

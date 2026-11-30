@@ -16,7 +16,7 @@ func TestNativeTimingUnrelatedNodeCannotRecoverCoverage(t *testing.T) {
 	value.Sources = []stepmodel.NativeCoverage{{Source: "node", Epoch: 1, Unknown: true}}
 	value.Attempts = []stepmodel.NativeAttemptTiming{{NodeID: "one", AssignedNode: "assigned", Evicted: true, ControllerFinished: new(e.config.Now())}}
 	owner.workflow.Sources = value.Sources
-	owner.steps["build"] = value
+	owner.setRow("build", value)
 	owner.changed = false
 	clear(owner.dirty)
 	sequence := owner.workflow.Sequence

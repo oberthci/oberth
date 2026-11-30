@@ -22,7 +22,8 @@ func (e *Executor) timingHold(ctx context.Context, tracking *tracking, hold mode
 	if recordTimingHold(&value, hold) {
 		owner.workflow.Sequence++
 		value.Sequence = owner.workflow.Sequence
-		owner.steps[hold.Step], owner.dirty[hold.Step], owner.changed = stateport.BoundNativeTiming(value, hold.Step), true, true
+		owner.setRow(hold.Step, stateport.BoundNativeTiming(value, hold.Step))
+		owner.dirty[hold.Step], owner.changed = true, true
 	}
 
 	r.mu.Unlock()

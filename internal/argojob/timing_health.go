@@ -36,7 +36,7 @@ func (t *timingOwner) health(event argowatch.NativeObservation) {
 		}
 		value = timingHealth(value, event, false)
 		value.Sequence = t.workflow.Sequence
-		t.steps[key] = stateport.BoundNativeTiming(value, key)
+		t.setRow(key, stateport.BoundNativeTiming(value, key))
 		t.dirty[key] = true
 	}
 	t.workflow = stateport.BoundNativeTiming(t.workflow, "")
@@ -94,6 +94,7 @@ func (t *timingOwner) restore(old stepmodel.NativeTiming, steps map[string]stepm
 
 func (t *timingOwner) restoreRows(steps map[string]stepmodel.NativeTiming, process string, sequence uint64) uint64 {
 	current := t.steps
+	t.owner.timings.removeNodeOwner(t)
 	t.steps, t.dirty = map[string]stepmodel.NativeTiming{}, map[string]bool{}
 	var omitted uint64
 	for _, key := range slices.Sorted(maps.Keys(steps)) {
@@ -110,7 +111,7 @@ func (t *timingOwner) restoreRows(steps map[string]stepmodel.NativeTiming, proce
 			value = mergeTimingRecovery(value, next)
 		}
 		value.Sequence = sequence
-		t.steps[key] = stateport.BoundNativeTiming(value, key)
+		t.setRow(key, stateport.BoundNativeTiming(value, key))
 		t.dirty[key] = true
 	}
 	return omitted + t.restoreNewRows(current)
@@ -126,7 +127,8 @@ func (t *timingOwner) restoreNewRows(current map[string]stepmodel.NativeTiming) 
 			omitted++
 			continue
 		}
-		t.steps[key], t.dirty[key] = current[key], true
+		t.setRow(key, current[key])
+		t.dirty[key] = true
 	}
 	return omitted
 }

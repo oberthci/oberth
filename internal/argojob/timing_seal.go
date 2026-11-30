@@ -49,6 +49,7 @@ func (e *Executor) releaseTiming(owner *timingOwner) {
 	e.timings.mu.Lock()
 	defer e.timings.mu.Unlock()
 	if e.timings.owners[owner.binding.Workflow.Name] == owner && owner.owner == e {
+		e.timings.removeNodeOwner(owner)
 		delete(e.timings.owners, owner.binding.Workflow.Name)
 	}
 }
@@ -99,7 +100,8 @@ func (t *timingOwner) closeTiming(at time.Time) {
 	for key, value := range t.steps {
 		value = closeTimingValue(value, at)
 		value.Sequence = t.workflow.Sequence
-		t.steps[key], t.dirty[key] = stateport.BoundNativeTiming(value, key), true
+		t.setRow(key, stateport.BoundNativeTiming(value, key))
+		t.dirty[key] = true
 	}
 	t.workflow = stateport.BoundNativeTiming(t.workflow, "")
 }

@@ -96,7 +96,8 @@ func (t *timingOwner) commitRow(path string, before, value stepmodel.NativeTimin
 		value = timingHealth(value, event, true)
 	}
 	value.Sequence, value.Cutoff = t.workflow.Sequence, new(event.At)
-	t.steps[path], t.dirty[path] = stateport.BoundNativeTiming(value, path), true
+	t.setRow(path, stateport.BoundNativeTiming(value, path))
+	t.dirty[path] = true
 }
 
 func needsTimingReobservation(value stepmodel.NativeTiming, event argowatch.NativeObservation) bool {
