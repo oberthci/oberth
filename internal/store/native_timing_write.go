@@ -18,20 +18,10 @@ type nativeTimingBudget struct {
 }
 
 func writeNativeTiming(ctx context.Context, tx timingTransaction, batch nativeTimingWrite) error {
-	previous, err := validateNativeTiming(ctx, tx, batch)
+	budget := nativeTimingBudget{}
+	previous, err := validateNativeTiming(ctx, tx, batch, &budget)
 	if err != nil {
 		return err
-	}
-	budget := nativeTimingBudget{}
-	if len(batch.steps) > 0 {
-		if err := tx.StmtContext(ctx, tx.queries.keys).QueryRowContext(ctx, batch.run).Scan(&budget.keys); err != nil {
-			return databaseError(err)
-		}
-	}
-	if len(batch.details) > 0 {
-		if err := tx.StmtContext(ctx, tx.queries.bytes).QueryRowContext(ctx, batch.run).Scan(&budget.bytes); err != nil {
-			return databaseError(err)
-		}
 	}
 	if err := writeNativeDetails(ctx, tx, batch, &budget); err != nil {
 		return err
@@ -50,10 +40,10 @@ func writeNativeTiming(ctx context.Context, tx timingTransaction, batch nativeTi
 	return nil
 }
 
-func validateNativeTiming(ctx context.Context, tx timingTransaction, batch nativeTimingWrite) (string, error) {
+func validateNativeTiming(ctx context.Context, tx timingTransaction, batch nativeTimingWrite, budget *nativeTimingBudget) (string, error) {
 	var body string
 	var previous sql.NullString
-	err := tx.StmtContext(ctx, tx.queries.binding).QueryRowContext(ctx, batch.run).Scan(&body, &previous)
+	err := tx.StmtContext(ctx, tx.queries.binding).QueryRowContext(ctx, len(batch.steps) > 0, len(batch.details) > 0, batch.run).Scan(&body, &previous, &budget.keys, &budget.bytes)
 	if err != nil {
 		return "", databaseError(err)
 	}

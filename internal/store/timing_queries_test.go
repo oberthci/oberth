@@ -30,7 +30,7 @@ func TestNativeTimingReadsOnlyCurrentBinding(t *testing.T) {
 		t.Fatal("workflow receipt repeated database reads", reads)
 	}
 	for _, q := range reads {
-		if strings.Contains(q, "FROM runs") && q != `SELECT r.origin,t.value FROM runs r LEFT JOIN native_timing t ON t.run_id=r.id AND t.kind='workflow' AND t.path='' WHERE r.id=?` {
+		if strings.Contains(q, "FROM runs") && !strings.HasPrefix(q, "SELECT r.origin,t.value") {
 			t.Fatal("receipt decoded unrelated run state", q)
 		}
 	}
@@ -39,7 +39,7 @@ func TestNativeTimingReadsOnlyCurrentBinding(t *testing.T) {
 	}
 	batch.Steps = map[string]stepmodel.NativeTiming{"build": batch.Workflow}
 	requireOK(t, s.SaveNativeTiming(t.Context(), batch))
-	if reads := probe.take(); len(reads) != 3 {
+	if reads := probe.take(); len(reads) != 2 {
 		t.Fatal("step receipt reread its existence or value", reads)
 	}
 	batch.Steps = nil
@@ -77,6 +77,9 @@ func TestNativeTimingDictionaryReusesStatements(t *testing.T) {
 	value := stepmodel.NativeTiming{WorkflowUID: r.Origin.NativeUID(), Process: "p", Sequence: 1}
 	batch := stateport.NativeTimingBatch{RunID: r.ID, Workflow: value, Steps: map[string]stepmodel.NativeTiming{"build": value}, Details: []stateport.NativeDetail{stateport.BoundNativeDetail("native detail")}}
 	requireOK(t, s.SaveNativeTiming(t.Context(), batch))
+	if reads := probe.take(); len(reads) != 3 {
+		t.Fatal("dictionary and key budgets used separate reads", reads)
+	}
 	if prepares := probe.takePrepares(); len(prepares) != 0 {
 		t.Fatal("dictionary reparsed statements in the writer", prepares)
 	}

@@ -100,7 +100,7 @@ func (s *Service) recordWithTiming(ctx context.Context, a actor.Actor, r *statep
 		return record, err
 	}
 	if s.c.Timing != nil {
-		projectTiming(value, *r, &record.RunSummary)
+		projectTiming(value, r.Origin.NativeUID(), &record.RunSummary)
 	}
 	return record, nil
 }

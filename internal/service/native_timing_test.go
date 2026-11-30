@@ -13,6 +13,7 @@ type timingReadFixture struct {
 	value stepmodel.NativeTiming
 	paths []string
 	calls int
+	steps map[string]stepmodel.NativeTiming
 }
 
 func (f *timingReadFixture) RunTiming(_ context.Context, run string, paths []string) (stateport.NativeTimingBatch, error) {
@@ -22,7 +23,34 @@ func (f *timingReadFixture) RunTiming(_ context.Context, run string, paths []str
 	for _, path := range paths {
 		values[path] = f.value
 	}
+	if f.steps != nil {
+		values = f.steps
+	}
 	return stateport.NativeTimingBatch{RunID: run, Workflow: f.value, Steps: values}, nil
+}
+
+func TestNativeTimingReadRequiresSelectedReceipt(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	r := f.seed("passed")
+	r.Origin.WorkflowUID = "own"
+	f.store.native.SeedRun(r)
+	legacy := stepmodel.NativeTiming{WorkflowUID: "own", Process: "unproved", Sequence: 99}
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "first", Name: "first", Status: stepmodel.StepPassed, Timing: &legacy}, {Path: "second", Name: "second", Status: stepmodel.StepPassed, Timing: &legacy}})
+	f.c.Timing = &timingReadFixture{value: stepmodel.NativeTiming{WorkflowUID: "own", Process: "p", Sequence: 1}, steps: map[string]stepmodel.NativeTiming{}}
+	f.restart(t)
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Timing == nil || len(got.Steps) != 2 {
+		t.Fatal("selected workflow receipt or page missing", got)
+	}
+	for _, step := range got.Steps {
+		if step.Timing != nil {
+			t.Fatal("unproved step timing bypassed receipt read", step)
+		}
+	}
 }
 
 func TestNativeTimingReadIsPagedBoundAndWithholdsInternalReferences(t *testing.T) {
