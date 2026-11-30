@@ -143,7 +143,7 @@ func TestAssistMemoryBoundAndCollection(t *testing.T) {
 		t.Fatal("map not charged")
 	}
 	m.Drop("run")
-	if m.used != 0 || len(m.runs) != 1 {
+	if m.used != 0 || len(m.runs) != 0 {
 		t.Fatal("collection retained map", m.used, len(m.runs))
 	}
 	canceled, cancel := context.WithCancel(t.Context())

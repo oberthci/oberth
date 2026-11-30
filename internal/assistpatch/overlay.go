@@ -170,6 +170,7 @@ type slot struct {
 	state   State
 	present bool
 	charge  int
+	users   int
 }
 
 // Memory owns all run maps and patch buffers. Work reservations include candidate,
@@ -194,7 +195,9 @@ func (m *Memory) With(ctx context.Context, id string, fn func(*State, bool) erro
 		s = &slot{gate: make(chan struct{}, 1)}
 		m.runs[id] = s
 	}
+	s.users++
 	m.mu.Unlock()
+	defer m.releaseSlot(id, s)
 	select {
 	case s.gate <- struct{}{}:
 	case <-ctx.Done():
@@ -228,13 +231,27 @@ func (m *Memory) With(ctx context.Context, id string, fn func(*State, bool) erro
 	m.mu.Unlock()
 	return err
 }
+
+func (m *Memory) releaseSlot(id string, s *slot) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s.users--
+	if s.users == 0 && !s.present && m.runs[id] == s {
+		delete(m.runs, id)
+	}
+}
+
 func (m *Memory) Drop(id string) {
 	m.mu.Lock()
 	s := m.runs[id]
+	if s != nil {
+		s.users++
+	}
 	m.mu.Unlock()
 	if s == nil {
 		return
 	}
+	defer m.releaseSlot(id, s)
 	s.gate <- struct{}{}
 	defer func() { <-s.gate }()
 	m.mu.Lock()
