@@ -33,6 +33,11 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 			return runProblem(publicerr.Conflict)
 		}
 		r.Status = u.Status
+		outcome := "unknown"
+		if u.Status == stepmodel.RunCancelled {
+			outcome = "canceled"
+		}
+		closeMemoryAssistCycles(&r, outcome, f.clock().UTC())
 		finishRemainders(&r)
 		r.Failure = u.Failure
 		r.DisplayReason = u.Reason
@@ -70,6 +75,7 @@ func (f *Runs) Cancel(ctx context.Context, a stateport.Action, u stateport.RunCa
 			mode = "Terminate"
 		}
 		result = stateport.Obligation{RunID: u.ID, Kind: "stop", Value: mode, Actor: a.Actor, Revision: old.Revision + 1}
+		closeMemoryAssistCycles(&r, "canceled", f.clock().UTC())
 		r.Revision++
 		m.runs[r.ID] = r
 		m.obligations[u.ID+"\x00stop"] = result

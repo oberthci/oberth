@@ -1,0 +1,47 @@
+package model
+
+import (
+	"slices"
+	"time"
+)
+
+// AssistCycle attributes one intervention in one native hold generation.
+// Several inspection commands can belong to the same cycle.
+type AssistCycle struct {
+	RunID, Step, Actor, NativeUID, NodeID, PodUID string
+	Sequence, Generation                          int64
+	StartedAt                                     time.Time
+	FinishedAt                                    *time.Time
+	Outcome, Cause                                string
+	Exit                                          *int
+	BeforeDigest, AfterDigest                     string
+	Patch                                         AssistPatch
+}
+
+// AssistPatch retains metadata only. Patch bytes are never stored.
+type AssistPatch struct {
+	Digest, State string
+	Size, Version int64
+	Files         []string
+}
+
+// AssistHistory counts recorded intervention attempts, including unknown dispatch.
+// Cycles is a bounded prefix.
+type AssistHistory struct {
+	Count  int64
+	Steps  []string
+	Cycles []AssistCycle
+	Patch  AssistPatch
+}
+
+func (v AssistHistory) Clone() AssistHistory {
+	v.Steps = slices.Clone(v.Steps)
+	v.Cycles = slices.Clone(v.Cycles)
+	for i := range v.Cycles {
+		v.Cycles[i].FinishedAt = copyPointer(v.Cycles[i].FinishedAt)
+		v.Cycles[i].Exit = copyPointer(v.Cycles[i].Exit)
+		v.Cycles[i].Patch.Files = slices.Clone(v.Cycles[i].Patch.Files)
+	}
+	v.Patch.Files = slices.Clone(v.Patch.Files)
+	return v
+}

@@ -20,7 +20,11 @@ func (f *Runs) Run(ctx context.Context, id string) (stateport.Run, error) {
 		return r, runProblem(publicerr.NotFound)
 	}
 
-	return r.Clone(), nil
+	r = r.Clone()
+	if len(r.Assistance.Cycles) > 200 {
+		r.Assistance.Cycles = r.Assistance.Cycles[:200]
+	}
+	return r, nil
 }
 
 func (f *Runs) RunState(ctx context.Context, id string) (stateport.RunState, error) {
@@ -76,6 +80,7 @@ func (f *Runs) LookupRun(ctx context.Context, scope []string, prefix string) (st
 }
 
 func queryProjection(r stateport.Run, record bool) stateport.Run {
+	r.Assistance = stateport.Run{}.Assistance
 	if record {
 		r.Admission = stateport.Run{}.Admission
 	}
@@ -125,6 +130,7 @@ func (f *Runs) RunByCommit(ctx context.Context, scope []string, prefix string) (
 		return newest, runProblem(publicerr.NotFound)
 	}
 
+	newest.Assistance = stateport.Run{}.Assistance
 	return newest.Clone(), nil
 }
 
@@ -153,6 +159,7 @@ func (f *Runs) Runs(ctx context.Context, q stateport.RunFilter) ([]stateport.Run
 	})
 	out = pageRuns(out, q, cursor)
 	for i := range out {
+		out[i].Assistance = stateport.Run{}.Assistance
 		out[i].Admission = stateport.Run{}.Admission
 		out[i].Findings = nil
 		out[i] = out[i].Clone()

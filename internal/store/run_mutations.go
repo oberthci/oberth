@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // BindWorkflow records the admitted native name/UID exactly once.
@@ -174,6 +175,15 @@ func (s *Store) saveVerdict(ctx context.Context, tx *sql.Tx, r *stateport.Run, u
 	}
 	if err := markArmedFailure(ctx, tx, r); err != nil {
 		return err
+	}
+	if r.Origin.AssistRequested || r.Origin.Assisted {
+		outcome := "unknown"
+		if update.Status == stepmodel.RunCancelled {
+			outcome = "canceled"
+		}
+		if err := s.closeRunAssistCycles(ctx, tx, r.ID, outcome); err != nil {
+			return err
+		}
 	}
 	r.Status = update.Status
 	r.Failure = update.Failure

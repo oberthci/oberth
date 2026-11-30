@@ -21,6 +21,7 @@ type Run struct {
 	Admission          admissioncontract.PreparedView
 	EvidenceComplete   bool
 	Release            bool
+	Assistance         model.AssistHistory `json:"-"`
 }
 
 // RunFilter applies repository scope before history cursors and metadata decoding.
@@ -137,6 +138,7 @@ func (r Run) Clone() Run {
 	r.RunSummary = r.RunSummary.Clone()
 	r.Admission = r.Admission.Clone()
 	r.Findings = slices.Clone(r.Findings)
+	r.Assistance = r.Assistance.Clone()
 	return r
 }
 

@@ -12,7 +12,7 @@ import (
 )
 
 func TestEveryReferenceValueCloneIsIndependent(t *testing.T) {
-	values := []any{AgentEvent{}, Publication{}, Promotion{}, CIRequest{}, IssuePatch{}, Invitation{}, InvitationFile{}, InviteCertificate{}, EventPage{}, Issue{}}
+	values := []any{AgentEvent{}, Publication{}, Promotion{}, CIRequest{}, IssuePatch{}, Invitation{}, InvitationFile{}, InviteCertificate{}, EventPage{}, Issue{}, AssistHistory{}}
 	for _, value := range values {
 		t.Run(reflect.TypeOf(value).Name(), func(t *testing.T) {
 			typ := reflect.TypeOf(value)

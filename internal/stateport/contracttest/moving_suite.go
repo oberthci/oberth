@@ -10,6 +10,7 @@ import (
 
 // MovingSuite is the same persistence protocol for disk and the owner fake.
 func MovingSuite(t *testing.T, factory func(*testing.T) RunFixture) {
+	t.Run("assist_cycles", func(t *testing.T) { assistCycleSuite(t, factory) })
 	t.Run("purge_protection", func(t *testing.T) { checkPurgeProtection(t, factory(t)) })
 	t.Run("publication_attempt_evidence", func(t *testing.T) { checkPublicationAttemptEvidence(t, factory(t)) })
 	t.Run("ci_passing_human_inputs", func(t *testing.T) {

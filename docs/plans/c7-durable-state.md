@@ -102,8 +102,8 @@ these limits. C2 owns the
 
 ### Baseline and backup
 
-**Delta:** The current baseline is schema 8, with only current records, constraints
-and query indexes and no configured release-role records. Current-schema opens add no persistent schema objects. Existing receive receipt JSON retains all accepted old/new ref values and at most 16 replaced heads, including parked and no-pipeline pushes; inherit only when the old object equals the previous accepted new object. A disposable connection-local index rebuilds from those receipts for sync. Run publications copy their original receive's set into private durable evidence, separate from the live lease; the durable schema stays unchanged. A layout pin for each
+**Delta:** The current baseline is schema 9, with only current records, constraints
+and query indexes and no configured release-role records. The append-only, metadata-only `assist_cycles` table starts empty at migration. Current-schema opens add no persistent schema objects. Existing receive receipt JSON retains all accepted old/new ref values and at most 16 replaced heads, including parked and no-pipeline pushes; inherit only when the old object equals the previous accepted new object. A disposable connection-local index rebuilds from those receipts for sync. Run publications copy their original receive's set into private durable evidence, separate from the live lease; the durable schema stays unchanged. A layout pin for each
 schema number pins its lineage by layout; no step receipt is stored. A changed layout requires a new
 number. Open applies numbered forward steps in one transaction, preserving immutable IDs,
 receipts and grants; the full audit chain and head are verified before commit. A gap refuses read-only and names the source schema's upgrade release; newer schemas refuse. Supported older backups verify their frozen layout without migration; unsupported versions name their reader release. Each step has a previous-code

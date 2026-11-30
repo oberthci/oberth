@@ -13,15 +13,22 @@ type HoldAction struct {
 	Revision                          int64
 	Argv                              []string
 	TimeoutS                          int
+	Cycle                             *AssistCycleChange
 }
 
 func (q HoldAction) Valid() bool {
 	if q.RunID == "" || q.NodeID == "" || q.PodUID == "" {
 		return false
 	}
+	if q.Kind == "cycle" {
+		return q.validCycleAction()
+	}
+	if q.Cycle != nil {
+		return false
+	}
 	switch q.Kind {
 	case "exec":
-		return len(q.Argv) > 0 && len(q.Argv) <= 256 && q.Argv[0] != "" && q.TimeoutS > 0 && q.TimeoutS <= 900
+		return validInspection(q)
 	case "abandon":
 		return len(q.Argv) == 0 && q.TimeoutS == 0
 	default:
@@ -29,14 +36,29 @@ func (q HoldAction) Valid() bool {
 	}
 }
 
+func (q HoldAction) validCycleAction() bool {
+	if q.Cycle == nil || !q.Cycle.Valid() {
+		return false
+	}
+	if q.Cycle.Operation == "exec" {
+		return validInspection(q)
+	}
+	return len(q.Argv) == 0 && q.TimeoutS == 0
+}
+
+func validInspection(q HoldAction) bool {
+	return len(q.Argv) > 0 && len(q.Argv) <= 256 && q.Argv[0] != "" && q.TimeoutS > 0 && q.TimeoutS <= 900
+}
+
 // HoldAudit identifies an inspection without retaining command arguments.
 type HoldAudit struct {
 	Kind, Step, Reason, NodeID, PodUID string
 	Argc                               int
 	ArgvSHA256                         string
+	Cycle                              *AssistCycleChange `json:",omitempty"`
 }
 
 func (q HoldAction) Audit(reason string) HoldAudit {
 	raw, _ := json.Marshal(q.Argv)
-	return HoldAudit{Kind: q.Kind, Step: q.Step, Reason: reason, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}
+	return HoldAudit{Kind: q.Kind, Step: q.Step, Reason: reason, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
 }

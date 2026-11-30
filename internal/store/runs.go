@@ -149,7 +149,11 @@ func (s *Store) Run(ctx context.Context, id string) (stateport.Run, error) {
 		return stateport.Run{}, databaseError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	return loadRun(ctx, tx, id)
+	r, err := loadRun(ctx, tx, id)
+	if err == nil {
+		err = readAssistHistory(ctx, tx, &r)
+	}
+	return r, err
 }
 
 const timestampFormat = "2006-01-02T15:04:05.000000000Z07:00"

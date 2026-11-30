@@ -18,19 +18,21 @@ import (
 )
 
 type migrationFixture struct {
-	SourceTree     string `json:"source_tree"`
-	BuilderSHA256  string `json:"builder_sha256"`
-	Schema         int    `json:"schema"`
-	SHA256         string `json:"sha256"`
-	Run            stateport.Run
-	Repository     stateport.Repository
-	Issues         []model.Issue
-	Grants         stateport.AuthoritySnapshot
-	Audit          []model.AuditAction
-	Observations   []stateport.ObservationRecord `json:"observations,omitempty"`
-	ReceiveID      string                        `json:"receive_id,omitempty"`
-	ReceiveBinding json.RawMessage               `json:"receive_binding,omitempty"`
-	Purge          *stateport.PurgeReceipt       `json:"purge,omitempty"`
+	SourceTree        string `json:"source_tree"`
+	BuilderSHA256     string `json:"builder_sha256"`
+	Schema            int    `json:"schema"`
+	SHA256            string `json:"sha256"`
+	Run               stateport.Run
+	Repository        stateport.Repository
+	Issues            []model.Issue
+	Grants            stateport.AuthoritySnapshot
+	Audit             []model.AuditAction
+	Observations      []stateport.ObservationRecord `json:"observations,omitempty"`
+	ReceiveID         string                        `json:"receive_id,omitempty"`
+	ReceiveBinding    json.RawMessage               `json:"receive_binding,omitempty"`
+	Purge             *stateport.PurgeReceipt       `json:"purge,omitempty"`
+	ArchiveGeneration int64                         `json:"archive_generation,omitempty"`
+	ArchiveUnknown    bool                          `json:"archive_unknown,omitempty"`
 }
 
 func readMigrationFixture(directory string, number int) ([]byte, migrationFixture, error) {
@@ -128,6 +130,9 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	requireOK(t, err)
 	got := want
 	got.Run, got.Repository, got.Issues, got.Grants, got.Audit = run, repository, issues, grants, audit
+	if want.Schema == 8 {
+		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT archive_generation,archive_unknown FROM runs WHERE id=?`, want.Run.ID).Scan(&got.ArchiveGeneration, &got.ArchiveUnknown))
+	}
 	got.Observations = migrationObservations(t, s, want.Observations)
 	if want.Purge != nil {
 		purge, err := s.PurgeReceipt(t.Context(), want.Purge.RunID)

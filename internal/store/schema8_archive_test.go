@@ -27,7 +27,7 @@ func TestArchiveSchema8RetainsPreviousCodeEvidence(t *testing.T) {
 	for _, source := range []int{6, 7} {
 		t.Run(strconv.Itoa(source), func(t *testing.T) {
 			path, fixture := migrationFixturePath(t, source)
-			s, err := Open(t.Context(), path, testOptions())
+			s, err := open(t.Context(), path, testOptions(), frozenSchema8())
 			if err != nil {
 				t.Fatal("archive migration cannot open the previous schema", source, err)
 			}
@@ -97,7 +97,7 @@ func assertArchiveCurrentOpenIsReadOnly(t *testing.T, path string, fixture migra
 	t.Helper()
 	before, err := os.ReadFile(path)
 	requireOK(t, err)
-	s, err := Open(t.Context(), path, testOptions())
+	s, err := open(t.Context(), path, testOptions(), frozenSchema8())
 	requireOK(t, err)
 	assertMigrationRecords(t, s, fixture)
 	requireOK(t, s.Close())
