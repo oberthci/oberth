@@ -186,8 +186,10 @@ func (c *Cache) beginEvidence(ctx context.Context, p string, r Remote) (evidence
 	defer c.unlock(p)
 	c.answers.mu.Lock()
 	defer c.answers.mu.Unlock()
-	if err := c.matchRegistration(ctx, r); err != nil {
-		return evidence{}, err
+	// The captured lookup already supplied the endpoint. Scope receipts fence
+	// it here; transfers recheck physical identity before importing their data.
+	if !c.registrationMatches(r) {
+		return evidence{}, superseded()
 	}
 	return c.evidenceState(ctx, p, r).token(p), nil
 }
