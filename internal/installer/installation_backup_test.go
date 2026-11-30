@@ -53,12 +53,15 @@ func TestInstallationBackupDryRunIsLocal(t *testing.T) {
 func TestInstallationBackupIncludesSecretsAndStoreAndReviewsOffline(t *testing.T) {
 	f := setup(t)
 	installed := apply(t, f, prepare(t, f))
-	installSnapshotFixture(t, f)
+	snapshots := installSnapshotFixture(t, f)
 	database, options := backupFixture(t)
 	path := filepath.Join(t.TempDir(), "complete.age")
 	archive, err := f.engine.BackupInstallation(t.Context(), installer.BackupConfig{Source: database, Options: options, Recipient: installed.Profile.BackupRecipient, Path: path})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if *snapshots != 1 {
+		t.Fatal("installation backup transferred the store snapshot more than once", *snapshots)
 	}
 	assertPrivateBackupContents(t, path, installed.Profile.BackupKey)
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0600 {
@@ -161,8 +164,9 @@ func changedSnapshotArchive(t *testing.T, path, identityPath, recipientText stri
 	return changed
 }
 
-func installSnapshotFixture(t *testing.T, f fixture) {
+func installSnapshotFixture(t *testing.T, f fixture) *int {
 	t.Helper()
+	snapshots := 0
 	f.client.PrependReactor("create", "serviceaccounts", func(action ktesting.Action) (bool, runtime.Object, error) {
 		if action.GetSubresource() != "token" {
 			return false, nil, nil
@@ -175,10 +179,14 @@ func installSnapshotFixture(t *testing.T, f fixture) {
 	})
 	f.engine.OpenStore = func(context.Context, secretstore.Config) (*secretstore.Client, func(), error) {
 		client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: snapshotHTTP(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path == "/v1/sys/storage/raft/snapshot" {
+				snapshots++
+			}
 			return installationSnapshotResponse(t, r)
 		})})
 		return client, func() {}, err
 	}
+	return &snapshots
 }
 
 func installationSnapshotResponse(t *testing.T, r *http.Request) (*http.Response, error) {

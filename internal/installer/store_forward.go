@@ -78,12 +78,17 @@ func (e *Engine) forwardStore(ctx context.Context, cfg secretstore.Config, ca []
 		closeForward()
 		return nil, nil, problem("cluster", err)
 	}
-	store, err := secretstore.New(secretstore.Connection{URL: "https://127.0.0.1:" + strconv.Itoa(int(ports[0].Local)), ServerName: storeDNS(cfg.ServerNamespace), CA: ca})
+	store, err := dialer.storeClient(secretstore.Connection{URL: "https://127.0.0.1:" + strconv.Itoa(int(ports[0].Local)), ServerName: storeDNS(cfg.ServerNamespace), CA: ca})
 	if err != nil {
 		closeForward()
 		return nil, nil, err
 	}
 	return store, func() { store.Close(); closeForward() }, nil
+}
+
+func (d *forwardingDialer) storeClient(connection secretstore.Connection) (*secretstore.Client, error) {
+	connection.BeforeProbeCancel = d.closeConnections
+	return secretstore.New(connection)
 }
 
 func (e *Engine) waitStorePod(ctx context.Context, namespace string) (string, error) {

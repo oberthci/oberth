@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"syscall"
 
@@ -17,6 +18,8 @@ import (
 type forwardingDialer struct {
 	httpstream.Dialer
 	closing atomic.Bool
+	mu      sync.Mutex
+	locals  map[net.Conn]struct{}
 }
 
 func (d *forwardingDialer) Dial(protocols ...string) (httpstream.Connection, string, error) {
@@ -24,7 +27,17 @@ func (d *forwardingDialer) Dial(protocols ...string) (httpstream.Connection, str
 	if err != nil {
 		return nil, protocol, err
 	}
-	return &forwardingConnection{Connection: conn, closing: &d.closing}, protocol, nil
+	return &forwardingConnection{Connection: conn, closing: &d.closing, owner: d}, protocol, nil
+}
+
+// Close the forwarder's local peers before deliberately aborting a probe.
+// Both native copiers then see their own closed socket, rather than a peer RST.
+func (d *forwardingDialer) closeConnections() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for conn := range d.locals {
+		_ = conn.Close()
+	}
 }
 
 func (d *forwardingDialer) stop(cancel context.CancelFunc, done <-chan struct{}) {
@@ -38,6 +51,7 @@ func (d *forwardingDialer) stop(cancel context.CancelFunc, done <-chan struct{})
 type forwardingConnection struct {
 	httpstream.Connection
 	closing *atomic.Bool
+	owner   *forwardingDialer
 }
 
 func (c *forwardingConnection) Close() error {
@@ -50,13 +64,33 @@ func (c *forwardingConnection) CreateStream(headers http.Header) (httpstream.Str
 	if err != nil {
 		return nil, err
 	}
-	return &forwardingStream{Stream: stream, connection: c.closing}, nil
+	return &forwardingStream{Stream: stream, connection: c.closing, owner: c.owner}, nil
 }
 
 type forwardingStream struct {
 	httpstream.Stream
 	connection *atomic.Bool
 	reset      atomic.Bool
+	owner      *forwardingDialer
+}
+
+func (s *forwardingStream) WriteTo(out io.Writer) (int64, error) {
+	conn, ok := out.(net.Conn)
+	if !ok {
+		return io.Copy(out, s.Stream)
+	}
+	s.owner.mu.Lock()
+	if s.owner.locals == nil {
+		s.owner.locals = make(map[net.Conn]struct{})
+	}
+	s.owner.locals[conn] = struct{}{}
+	s.owner.mu.Unlock()
+	defer func() {
+		s.owner.mu.Lock()
+		delete(s.owner.locals, conn)
+		s.owner.mu.Unlock()
+	}()
+	return io.Copy(out, s.Stream)
 }
 
 func (s *forwardingStream) Reset() error {

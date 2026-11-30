@@ -57,13 +57,22 @@ func TestFreshInstallReviewsDefaultSnapshotProvisioning(t *testing.T) {
 
 func TestSnapshotPermissionRefusalKeepsRetainedArchives(t *testing.T) {
 	t.Parallel()
+	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			snapshotPermissionRefusal(t, status)
+		})
+	}
+}
+
+func snapshotPermissionRefusal(t *testing.T, status int) {
+	t.Helper()
 	f := setup(t)
 	installed := apply(t, f, prepare(t, f))
 	installSnapshotFixture(t, f)
 	f.engine.OpenStore = func(context.Context, secretstore.Config) (*secretstore.Client, func(), error) {
 		client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: snapshotHTTP(func(r *http.Request) (*http.Response, error) {
 			if r.URL.Path == "/v1/sys/storage/raft/snapshot" {
-				return &http.Response{StatusCode: 403, Body: io.NopCloser(strings.NewReader("private snapshot diagnostic"))}, nil
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("private snapshot diagnostic"))}, nil
 			}
 			return installationSnapshotResponse(t, r)
 		})})

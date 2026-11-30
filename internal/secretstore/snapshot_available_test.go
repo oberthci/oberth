@@ -17,6 +17,63 @@ type probeSnapshot struct {
 	closed, eof bool
 }
 
+// The tail can be arbitrarily large. Fail promptly if a probe tries to drain it.
+type largeProbeSnapshot struct {
+	ctx                     context.Context
+	read                    int
+	closed, canceledOnClose bool
+}
+
+func (s *largeProbeSnapshot) Read(p []byte) (int, error) {
+	if err := s.ctx.Err(); err != nil {
+		return 0, err
+	}
+	if s.read >= 64<<10 {
+		return 0, errors.New("private snapshot tail was read")
+	}
+	s.read += len(p)
+	return len(p), nil
+}
+
+func (s *largeProbeSnapshot) Close() error {
+	s.closed, s.canceledOnClose = true, errors.Is(s.ctx.Err(), context.Canceled)
+	return nil
+}
+
+func TestSnapshotAvailabilityBoundsLargeStore(t *testing.T) {
+	body, revoked := &largeProbeSnapshot{}, false
+	client := availabilityClient(t, snapshotTransport(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/v1/auth/kubernetes/login":
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"auth":{"client_token":"scoped-session"}}`))}, nil
+		case "/v1/sys/storage/raft/snapshot":
+			body.ctx = r.Context()
+			return &http.Response{StatusCode: 200, Body: body}, nil
+		case "/v1/auth/token/revoke-self":
+			revoked = r.Context().Err() == nil
+			return &http.Response{StatusCode: 204, Body: http.NoBody}, nil
+		default:
+			t.Fatal("unexpected path", r.URL.Path)
+			return nil, errors.New("unexpected path")
+		}
+	}))
+	available, err := client.SnapshotAvailable(t.Context(), secretstore.SnapshotRequest{Config: config(), JWT: []byte("projection")})
+	assertLargeProbe(t, body, available, err)
+	if !revoked {
+		t.Fatal("bounded probe retained its session")
+	}
+}
+
+func assertLargeProbe(t *testing.T, body *largeProbeSnapshot, available bool, err error) {
+	t.Helper()
+	if !available || err != nil || body.read == 0 || body.read > 4<<10 {
+		t.Fatal("large-store probe exceeded 4096 bytes or refused access", available, err, body.read)
+	}
+	if !body.closed || !body.canceledOnClose || t.Context().Err() != nil {
+		t.Fatal("bounded probe did not cancel before close independently", body.closed, body.canceledOnClose)
+	}
+}
+
 func (s *probeSnapshot) Read(p []byte) (int, error) {
 	n, err := s.Reader.Read(p)
 	s.eof = errors.Is(err, io.EOF)

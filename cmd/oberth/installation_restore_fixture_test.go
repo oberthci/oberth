@@ -56,7 +56,7 @@ func nativeSnapshotFixture(t *testing.T) []byte {
 	return raw
 }
 
-func configureRestoreSnapshot(t *testing.T, f restoreCluster) {
+func configureRestoreSnapshot(t *testing.T, f restoreCluster) *storefake.Store {
 	t.Helper()
 	f.client.PrependReactor("create", "serviceaccounts", func(action ktesting.Action) (bool, runtime.Object, error) {
 		if action.GetSubresource() != "token" {
@@ -69,6 +69,7 @@ func configureRestoreSnapshot(t *testing.T, f restoreCluster) {
 		client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: backend})
 		return client, func() {}, err
 	}
+	return backend
 }
 
 func restoreJSON(t *testing.T, value any) string {

@@ -56,9 +56,7 @@ func (e *Engine) BackupAccount(ctx context.Context, config BackupJobConfig, c Ba
 	c.signing, c.Options, c.Recipient, c.Installation = signing, config.Options, recipient, true
 	c.manifest = &bundleManifest{}
 	source := installationBackupSource{database: c.Source, engine: e, info: config.Installation, manifest: c.manifest}
-	if err = source.requireStore(ctx); err != nil {
-		return Archive{}, err
-	}
+	source.info.StoreIncluded = source.info.BundledStore
 	c.Source = source
 	archive, err := Backup(ctx, c)
 	if archive.SHA256 != "" {

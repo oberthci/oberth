@@ -2,6 +2,7 @@ package installer
 
 import (
 	"bytes"
+	"context"
 	"encoding/pem"
 	"io"
 	"net"
@@ -12,7 +13,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/secretstore"
 	"k8s.io/apimachinery/pkg/util/httpstream"
@@ -45,39 +48,62 @@ func TestSnapshotForwardSuccessLeavesStderrEmpty(t *testing.T) {
 
 func exerciseSnapshotForward(t *testing.T, mode string) {
 	t.Helper()
-	const size = 8 << 20 // Exceed socket buffers so an unread close resets TCP.
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var snapshots atomic.Int64
+	server := httptest.NewTLSServer(snapshotForwardHandler(t, mode, &snapshots))
+	defer server.Close()
+	address, dialer, closeForward := snapshotForward(t, server.Listener.Addr().String())
+	defer closeForward()
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	client, err := dialer.storeClient(secretstore.Connection{URL: address, ServerName: "example.com", CA: ca})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	request := secretstore.SnapshotRequest{Config: secretstore.Config{AuthMount: "kubernetes"}, JWT: []byte("projection"), Limit: forwardSnapshotSize}
+	if mode == "backup" {
+		out := &countingWriter{out: io.Discard}
+		if err := client.Snapshot(t.Context(), request, out); err != nil || out.n != forwardSnapshotSize {
+			t.Fatal("backup did not transfer the complete snapshot", err, out.n)
+		}
+	} else {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		if available, err := client.SnapshotAvailable(ctx, request); err != nil || !available {
+			t.Fatal("large snapshot access not verified before deadline", available, err)
+		}
+	}
+	if snapshots.Load() != 1 {
+		t.Fatal("forwarded operation transferred snapshots more than once", snapshots.Load())
+	}
+}
+
+const forwardSnapshotSize = 8 << 20 // Exceed socket buffers to exercise early close.
+
+func snapshotForwardHandler(t *testing.T, mode string, snapshots *atomic.Int64) http.Handler {
+	t.Helper()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/auth/kubernetes/login":
 			_, _ = io.WriteString(w, `{"auth":{"client_token":"scoped-session"}}`)
 		case "/v1/sys/storage/raft/snapshot":
-			w.Header().Set("Content-Length", strconv.Itoa(size))
-			_, _ = io.WriteString(w, strings.Repeat("snapshot", size/8))
+			snapshots.Add(1)
+			length := forwardSnapshotSize
+			if mode == "probe" {
+				length = 1 << 40 // This response cannot finish within the review deadline.
+			}
+			w.Header().Set("Content-Length", strconv.Itoa(length))
+			_, err := io.WriteString(w, strings.Repeat("snapshot", forwardSnapshotSize/8))
+			if mode == "probe" && err == nil {
+				w.(http.Flusher).Flush()
+				<-r.Context().Done()
+			}
 		case "/v1/auth/token/revoke-self":
 			w.WriteHeader(http.StatusNoContent)
 		default:
 			t.Error("unexpected store request", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 		}
-	}))
-	defer server.Close()
-	address, closeForward := snapshotForward(t, server.Listener.Addr().String())
-	defer closeForward()
-	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
-	client, err := secretstore.New(secretstore.Connection{URL: address, ServerName: "example.com", CA: ca})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
-	request := secretstore.SnapshotRequest{Config: secretstore.Config{AuthMount: "kubernetes"}, JWT: []byte("projection"), Limit: size}
-	if available, err := client.SnapshotAvailable(t.Context(), request); err != nil || !available {
-		t.Fatal("snapshot access not verified", available, err)
-	}
-	if mode == "backup" {
-		if err := client.Snapshot(t.Context(), request, io.Discard); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 }
 
 type snapshotForwardConnection struct {
@@ -128,7 +154,7 @@ func (s *snapshotForwardStream) Close() error {
 	return s.Conn.(*net.TCPConn).CloseWrite()
 }
 
-func snapshotForward(t *testing.T, remote string) (string, func()) {
+func snapshotForward(t *testing.T, remote string) (string, *forwardingDialer, func()) {
 	t.Helper()
 	conn := &snapshotForwardConnection{address: remote, done: make(chan bool)}
 	dialer := &forwardingDialer{Dialer: lifetimeDialer{conn}}
@@ -148,7 +174,7 @@ func snapshotForward(t *testing.T, remote string) (string, func()) {
 	if err != nil || len(ports) != 1 {
 		t.Fatal("forwarding port missing", err)
 	}
-	return "https://127.0.0.1:" + strconv.Itoa(int(ports[0].Local)), func() {
+	return "https://127.0.0.1:" + strconv.Itoa(int(ports[0].Local)), dialer, func() {
 		dialer.stop(func() { close(stop) }, done)
 		conn.mu.Lock()
 		streams := append([]*snapshotForwardStream(nil), conn.streams...)

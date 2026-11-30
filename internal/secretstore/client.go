@@ -29,10 +29,13 @@ type Connection struct {
 	ServerName string
 	CA         []byte
 	Transport  http.RoundTripper
+	// BeforeProbeCancel closes an owned forwarding peer before HTTP cancellation.
+	BeforeProbeCancel func()
 }
 type Client struct {
-	http    *http.Client
-	address string
+	http              *http.Client
+	address           string
+	beforeProbeCancel func()
 }
 type Request struct {
 	Query  url.Values
@@ -55,7 +58,7 @@ func New(c Connection) (*Client, error) {
 		}
 		transport = &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: c.ServerName}}
 	}
-	return &Client{address: strings.TrimSuffix(c.URL, "/"), http: &http.Client{
+	return &Client{address: strings.TrimSuffix(c.URL, "/"), beforeProbeCancel: c.BeforeProbeCancel, http: &http.Client{
 		Transport: transport, Timeout: 30 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil

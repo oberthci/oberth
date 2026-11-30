@@ -3,6 +3,7 @@ package installer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -90,31 +91,13 @@ func (e *Engine) installationBackupSource(ctx context.Context, database Snapshot
 	if history.Deployed.Number == 0 || len(values) == 0 {
 		return installationBackupSource{}, recoveryProblem()
 	}
+	bundled := settingText(values, "secretStore", "bundled") == "on"
 	source := installationBackupSource{database: database, engine: e, info: installationBackupInfo{
 		Version: 1, ServerVersion: profile.ServerVersion, ClusterUID: uid, Namespace: profile.Namespace,
 		PipelineNamespace: profile.PipelineNamespace, Values: values,
-		BundledStore: settingText(values, "secretStore", "bundled") == "on",
+		BundledStore: bundled, StoreIncluded: bundled,
 	}}
-	err = source.requireStore(ctx)
-	return source, err
-}
-
-// requireStore fails a bundled-store backup that cannot include the snapshot:
-// restore refuses such an archive, so it must never publish or drive retention.
-func (s *installationBackupSource) requireStore(ctx context.Context) error {
-	s.info.StoreIncluded = false
-	if !s.info.BundledStore {
-		return nil
-	}
-	available, err := s.snapshotAvailable(ctx)
-	if err != nil {
-		return err
-	}
-	if !available {
-		return storeAccessProblem()
-	}
-	s.info.StoreIncluded = true
-	return nil
+	return source, nil
 }
 
 func (i installationBackupInfo) storeHint() string {
@@ -265,6 +248,9 @@ func (s installationBackupSource) withBackupStore(ctx context.Context, call func
 	defer closeClient()
 	defer client.Close()
 	if err = call(client, secretstore.SnapshotRequest{Config: cfg, JWT: jwt}); err != nil {
+		if errors.Is(err, secretstore.ErrSnapshotAccess) {
+			return false, storeAccessProblem()
+		}
 		return false, recoveryProblem()
 	}
 	return true, nil

@@ -2,6 +2,7 @@ package secretstore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,17 +11,35 @@ import (
 // BackupRole is bound only to the installation's dedicated backup account.
 const BackupRole = "oberth-backup"
 
+const snapshotProbeBytes = 4 << 10
+
+// ErrSnapshotAccess identifies a missing backup login or snapshot-read grant.
+var ErrSnapshotAccess = errors.New("store snapshot access is missing")
+
 type SnapshotRequest struct {
 	Config Config
 	JWT    []byte
 	Limit  int64
 }
 
-// SnapshotAvailable checks snapshot read access without requiring root authority.
+// SnapshotAvailable checks snapshot read access, reading at most 4 KiB.
 // Existing stores may not have the backup role yet. Other failures remain errors.
 func (c *Client) SnapshotAvailable(ctx context.Context, request SnapshotRequest) (bool, error) {
+	token, err := c.snapshotLogin(ctx, request)
+	if errors.Is(err, ErrSnapshotAccess) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer clear(token)
+	available, err := c.snapshotReadable(ctx, token)
+	return available, joinRevoke(ctx, c, token, err)
+}
+
+func (c *Client) snapshotLogin(ctx context.Context, request SnapshotRequest) ([]byte, error) {
 	if len(request.JWT) == 0 || len(request.JWT) > 64<<10 || !validName(request.Config.AuthMount) {
-		return false, refuse("input", nil)
+		return nil, refuse("input", nil)
 	}
 	var result struct {
 		Auth struct {
@@ -29,31 +48,35 @@ func (c *Client) SnapshotAvailable(ctx context.Context, request SnapshotRequest)
 	}
 	status, err := c.JSON(ctx, Request{Method: "POST", Path: "/auth/" + request.Config.AuthMount + "/login", Body: map[string]string{"jwt": string(request.JWT), "role": BackupRole}}, &result)
 	if status == http.StatusBadRequest || status == http.StatusForbidden || status == http.StatusNotFound {
-		return false, nil
+		return nil, refuse("request", ErrSnapshotAccess)
 	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if result.Auth.Token == "" {
-		return false, refuse("response", nil)
+		return nil, refuse("response", nil)
 	}
-	token := []byte(result.Auth.Token)
-	defer clear(token)
-	available, err := c.snapshotReadable(ctx, token)
-	return available, joinRevoke(ctx, c, token, err)
+	return []byte(result.Auth.Token), nil
 }
 
 func (c *Client) snapshotReadable(ctx context.Context, token []byte) (bool, error) {
 	// A permitted GET forces one server-side Raft snapshot. capabilities-self
 	// needs an extra ACL right absent from the existing scoped backup policy.
-	response, err := c.openSnapshot(ctx, token, c.http)
+	probe, cancel := context.WithCancel(ctx)
+	defer cancel()
+	response, err := c.openSnapshot(probe, token, c.http)
 	if err != nil {
 		return false, err
 	}
 	defer response.Body.Close()
-	// Consume without retaining bytes so HTTP/TLS and the port-forward stream
-	// close normally. The request deadline also bounds this discard.
-	if _, err := io.Copy(io.Discard, response.Body); err != nil {
+	// Review needs permission, not the private snapshot. Cancel before closing
+	// the bounded prefix so the transport owns the unfinished response.
+	n, err := io.Copy(io.Discard, io.LimitReader(response.Body, snapshotProbeBytes))
+	if n == snapshotProbeBytes && c.beforeProbeCancel != nil {
+		c.beforeProbeCancel()
+	}
+	cancel()
+	if err != nil {
 		return false, refuse("connect", ctxCause(ctx, err))
 	}
 	switch response.StatusCode {
@@ -69,11 +92,11 @@ func (c *Client) snapshotReadable(ctx context.Context, token []byte) (bool, erro
 // Snapshot streams the native Raft snapshot under a short-lived read-only login.
 // The caller owns the total deadline and encrypts the output as it arrives.
 func (c *Client) Snapshot(ctx context.Context, request SnapshotRequest, out io.Writer) (err error) {
-	cfg, jwt, limit := request.Config, request.JWT, request.Limit
+	limit := request.Limit
 	if out == nil || limit <= 0 {
 		return refuse("input", nil)
 	}
-	token, err := c.login(ctx, jwt, cfg.AuthMount, BackupRole)
+	token, err := c.snapshotLogin(ctx, request)
 	if err != nil {
 		return err
 	}
@@ -86,6 +109,9 @@ func (c *Client) Snapshot(ctx context.Context, request SnapshotRequest, out io.W
 		return err
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusNotFound {
+		return refuse("request", ErrSnapshotAccess)
+	}
 	if response.StatusCode != http.StatusOK {
 		return refuse("request", fmt.Errorf("HTTP %d", response.StatusCode))
 	}

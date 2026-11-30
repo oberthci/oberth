@@ -17,6 +17,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/secretstore"
+	storefake "github.com/oberthci/oberth/internal/secretstore/fake"
 	authv1 "k8s.io/api/authentication/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -29,7 +30,7 @@ func TestBackupAccountNeedsNoAdministratorProfileOrDecryptionKey(t *testing.T) {
 	source := restoreClusterFixture(t)
 	installed := installRestoreSource(t, source)
 	checkRestrictedNamespace(t, source, installed.Profile.Namespace)
-	configureRestoreSnapshot(t, source)
+	store := configureRestoreSnapshot(t, source)
 	database, options := restoreDatabaseFixture(t)
 	var canonical bytes.Buffer
 	expected, err := database.Snapshot(t.Context(), options, &canonical)
@@ -52,6 +53,7 @@ func TestBackupAccountNeedsNoAdministratorProfileOrDecryptionKey(t *testing.T) {
 	if err != nil || archive.SHA256 == "" || archive.Report != expected {
 		t.Fatal("backup-only account needed operator credentials", err)
 	}
+	assertSingleStoreTransfer(t, store.Calls)
 	review, err := installer.ReviewRestore(t.Context(), installer.RestoreReviewConfig{Path: archive.Path, IdentityPath: identity,
 		PublicKey: installed.Profile.BackupPublicKey, Inspector: database, Options: options})
 	if err != nil || review.Database != expected || !review.StoreIncluded || review.Secrets != 5 {
@@ -64,6 +66,19 @@ func checkRestrictedNamespace(t *testing.T, source restoreCluster, name string) 
 	namespace, err := source.client.CoreV1().Namespaces().Get(t.Context(), name, metav1.GetOptions{})
 	if err != nil || namespace.Labels["pod-security.kubernetes.io/enforce"] != "restricted" {
 		t.Fatal("backup job namespace is not Restricted", err)
+	}
+}
+
+func assertSingleStoreTransfer(t *testing.T, calls []storefake.Call) {
+	t.Helper()
+	snapshots := 0
+	for _, call := range calls {
+		if call.Path == "/sys/storage/raft/snapshot" && call.Method == http.MethodGet {
+			snapshots++
+		}
+	}
+	if snapshots != 1 {
+		t.Fatal("account backup transferred the store snapshot more than once", snapshots)
 	}
 }
 
