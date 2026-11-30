@@ -12,10 +12,20 @@ import (
 // recentRunsQuery walks the run_history index once per named repository and
 // stops after its newest runs, so the read costs the same however long a
 // history is. Rows come oldest first within each repository.
-const recentRunsQuery = `SELECT repositories.canonical,runs.id,runs.status,runs.ref,json_extract(runs.summary,'$.created_at'),runs.origin,coalesce(json_extract(runs.summary,'$.display_reason'),'')
+const recentRunsQuery = `SELECT repositories.canonical,runs.id,runs.status,runs.ref,json_extract(runs.summary,'$.created_at'),runs.origin,` + runDisplayReason + `
 FROM repositories JOIN runs ON runs.sequence IN(SELECT recent.sequence FROM runs AS recent
 WHERE recent.repo_id=repositories.id ORDER BY recent.sequence DESC LIMIT ?)
 WHERE `
+
+// Derive pass qualification from the admitted plan, including finished runs
+// whose saved summary has no qualification. Only selected rows' plans are read;
+// the workflow and steps never leave storage for a summary or history strip.
+const runDisplayReason = `coalesce(CASE WHEN runs.status='passed' THEN
+(SELECT json_extract(value,'$.credential_reason') FROM json_each(runs.admission,'$.plan.entries')
+WHERE coalesce(json_extract(value,'$.credential_reason'),'')<>'' LIMIT 1) END,
+json_extract(runs.summary,'$.display_reason'),'')`
+
+const qualifiedRunSummary = `json_set(runs.summary,'$.display_reason',` + runDisplayReason + `)`
 
 // RecentRuns returns each named repository's newest RecentRunLimit runs, oldest
 // first, in one read. The names are the caller's scope: a repository outside

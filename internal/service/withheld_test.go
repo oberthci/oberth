@@ -17,19 +17,45 @@ func TestWithheldValidationPassKeepsReasonOnEveryRunView(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			f := setup(t)
 			finishWithheldValidation(t, f, reason)
-			requireRunReads(t, f, runRead{status: stepmodel.RunPassed, reason: reason})
-			if got := waitRun(t, f, apicontract.WaitArgs{ID: runID}); got.Status != stepmodel.RunPassed || got.DisplayReason != reason {
-				t.Fatal("wait lost withheld pass qualification", got)
-			}
-			page := listRepos(t, f, workerCaller(), true)
-			if len(page.Repositories) != 1 || page.Repositories[0].LatestRun.DisplayReason != reason || len(page.Repositories[0].RecentRuns) != 1 || page.Repositories[0].RecentRuns[0].DisplayReason != reason {
-				t.Fatal("repository summary or strip lost withheld pass qualification", page)
-			}
-			checkWithheldStepViews(t, f, reason)
+			checkWithheldRunViews(t, f, reason)
 			f.restart(t)
 			requireRunReads(t, f, runRead{status: stepmodel.RunPassed, reason: reason})
 		})
 	}
+}
+
+func TestPreviouslyFinishedWithheldPassIsQualified(t *testing.T) {
+	t.Parallel()
+	for _, reason := range []string{admissioncontract.CredentialWithheldReason, admissioncontract.CredentialUnverifiedReason, ""} {
+		for _, saved := range []string{"", "run passed"} {
+			t.Run(reason+"/"+saved, func(t *testing.T) {
+				f := setup(t)
+				r := f.seed(stepmodel.RunPassed)
+				r.DisplayReason = saved
+				r.Admission.Plan.Entries[0].CredentialIntent = true
+				r.Admission.Plan.Entries[0].CredentialReason = reason
+				f.store.native.SeedRun(r)
+				f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepPassed, DisplayReason: reason}, {Path: "test", Status: stepmodel.StepPassed}})
+				for range 2 {
+					checkWithheldRunViews(t, f, reason)
+					f.restart(t)
+				}
+			})
+		}
+	}
+}
+
+func checkWithheldRunViews(t *testing.T, f *fixture, reason string) {
+	t.Helper()
+	requireRunReads(t, f, runRead{status: stepmodel.RunPassed, reason: reason})
+	if got := waitRun(t, f, apicontract.WaitArgs{ID: runID}); got.Status != stepmodel.RunPassed || got.DisplayReason != reason {
+		t.Fatal("wait lost withheld pass qualification", got)
+	}
+	page := listRepos(t, f, workerCaller(), true)
+	if len(page.Repositories) != 1 || page.Repositories[0].LatestRun.DisplayReason != reason || len(page.Repositories[0].RecentRuns) != 1 || page.Repositories[0].RecentRuns[0].DisplayReason != reason {
+		t.Fatal("repository summary or strip lost withheld pass qualification", page)
+	}
+	checkWithheldStepViews(t, f, reason)
 }
 
 func finishWithheldValidation(t *testing.T, f *fixture, reason string) {

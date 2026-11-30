@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -147,7 +148,7 @@ func TestRunStateOneSummaryQueryPerNativeWake(t *testing.T) {
 		t.Fatal("waiter performed extra reads", queries)
 	}
 	for _, q := range queries {
-		if strings.Contains(q, "admission") || strings.Contains(q, "nodes") {
+		if strings.Contains(q, "workflow") || strings.Contains(q, "nodes") {
 			t.Fatal("waiter decoded evidence", q)
 		}
 	}
@@ -157,6 +158,20 @@ func TestRunStateOneSummaryQueryPerNativeWake(t *testing.T) {
 	requireOK(t, err)
 	if _, err = s.Run(t.Context(), r.ID); err == nil {
 		t.Fatal("corrupt admission control did not fire")
+	}
+	// A pass reads the admitted scalar, without decoding the workflow body.
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET status='passed',
+summary=json_set(summary,'$.status','passed'),
+admission=json_set('{"workflow":42,"plan":{"entries":[{}]}}','$.plan.entries[0].credential_reason',?)
+WHERE id=?`, admissioncontract.CredentialUnverifiedReason, r.ID)
+	requireOK(t, err)
+	state, err := s.RunState(t.Context(), r.ID)
+	requireOK(t, err)
+	if state.DisplayReason != admissioncontract.CredentialUnverifiedReason {
+		t.Fatal("wait state lost admitted qualification", state)
+	}
+	if _, err = s.Run(t.Context(), r.ID); err == nil {
+		t.Fatal("waiter stopped distinguishing the workflow body from its plan")
 	}
 }
 

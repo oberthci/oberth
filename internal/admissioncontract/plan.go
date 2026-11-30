@@ -15,6 +15,16 @@ type Plan struct {
 	Exact   bool        `json:"exact"`
 }
 
+// WithheldReason is the first admitted credential withholding qualification.
+func (p Plan) WithheldReason() string {
+	for _, entry := range p.Entries {
+		if entry.CredentialReason != "" {
+			return entry.CredentialReason
+		}
+	}
+	return ""
+}
+
 type PlanEntry struct {
 	Path             string `json:"plan_path"`
 	Name             string `json:"name"`

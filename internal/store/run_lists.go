@@ -62,7 +62,7 @@ func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
 		return latestRunQuery(f, before)
 	}
 	predicate, args := runPredicate(f)
-	query := `WITH filtered AS(SELECT runs.repo_id,runs.sequence,runs.revision,runs.summary,runs.origin,runs.release,runs.step_count,
+	query := `WITH filtered AS(SELECT runs.repo_id,runs.sequence,runs.revision,` + qualifiedRunSummary + ` AS summary,runs.origin,runs.release,runs.step_count,
 runs.steps_planned_exact,runs.steps_pending,runs.steps_queued,runs.steps_running,runs.steps_passed,runs.steps_failed,
 runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL AS has_admission
 FROM runs JOIN repositories ON repositories.id=runs.repo_id WHERE ` + predicate + `) SELECT ` + historyColumns + ` FROM filtered WHERE 1`
@@ -86,7 +86,7 @@ func latestRunQuery(f stateport.RunFilter, before int64) (string, []any) {
 		ref = ` AND candidate.ref=groups.ref`
 		args = append(scopeArgs, args...)
 	}
-	query := `SELECT runs.repo_id,runs.sequence,runs.revision,runs.summary,runs.origin,runs.release,runs.step_count,
+	query := `SELECT runs.repo_id,runs.sequence,runs.revision,` + qualifiedRunSummary + `,runs.origin,runs.release,runs.step_count,
 runs.steps_planned_exact,runs.steps_pending,runs.steps_queued,runs.steps_running,runs.steps_passed,runs.steps_failed,
 runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL
 FROM repositories` + groups + ` JOIN runs ON runs.sequence=(SELECT candidate.sequence FROM runs AS candidate

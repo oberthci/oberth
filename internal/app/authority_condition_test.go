@@ -109,22 +109,9 @@ func checkConditionalGrant(t *testing.T, q admissioncontract.PrepareRequest, err
 	}
 }
 
-// Reproduce five admissions of one published commit. An interrupted read is
-// uncertainty, not a different answer about the unchanged branch or ancestry.
-func TestDefaultBranchProofAcrossTransientForgeReads(t *testing.T) {
-	t.Parallel()
-	for i, offline := range []bool{false, true, true, false, true} {
-		t.Run(string(rune('1'+i)), func(t *testing.T) {
-			reason := ""
-			if offline {
-				reason = admissioncontract.CredentialUnverifiedReason
-			}
-			exerciseGrantCondition(t, grantConditionCase{reachable: true, offline: offline, reason: reason})
-		})
-	}
-}
-
-func TestDefaultBranchProofSharesAdmissionDeadline(t *testing.T) {
+// The authority forwards the request context. The concrete live reader owns
+// the bounded SSH proof wait; an injected reader's actual failure stays closed.
+func TestDefaultBranchProofForwardsAdmissionContext(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()

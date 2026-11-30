@@ -11,7 +11,7 @@ import (
 func (s *Store) RunState(ctx context.Context, id string) (stateport.RunState, error) {
 	var result stateport.RunState
 	var summary string
-	err := s.readers.QueryRowContext(ctx, `SELECT summary,revision,step_count,steps_planned_exact,
+	err := s.readers.QueryRowContext(ctx, `SELECT `+qualifiedRunSummary+`,revision,step_count,steps_planned_exact,
 steps_pending,steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown
 FROM runs WHERE id=?`, id).Scan(&summary, &result.Revision, &result.Total, &result.Exact, &result.Pending,
 		&result.Queued, &result.Running, &result.Passed, &result.Failed, &result.Skipped, &result.Unknown)

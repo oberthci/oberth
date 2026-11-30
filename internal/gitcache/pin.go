@@ -5,18 +5,22 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
-// headDeadline is how long a pin or a release's ancestry check waits for the
-// forge's default head. Only ordinary pins may use a cached head. One
-// forge round trip fits; a slower read continues in the background, and
+// headDeadline is how long an ordinary pin waits for the forge's default
+// head before it may use a cached head. A slower read continues in the background, and
 // several slow producers still fit in a push's 30-second admission and in a
 // rerun's 10-second request bound.
 const headDeadline = 3 * time.Second
+
+// proofDeadline allows the SSH shim's ten-second dial and ten-second
+// handshake, plus the head response and local ancestry check.
+const proofDeadline = 30 * time.Second
 
 // Pin reads producer identity and fresh ancestry; it creates no retention refs.
 // ReceiveSource uses the same read in quarantine without importing pushed data.
@@ -28,13 +32,34 @@ func (c *Cache) Pin(ctx context.Context, at sourcecontract.Revision) (int64, boo
 // DefaultAncestor requires a live forge head for release admission. It never
 // uses cached refs or saved admission answers to authorize a release.
 func (c *Cache) DefaultAncestor(ctx context.Context, at sourcecontract.Revision) (sourcecontract.Ref, bool, error) {
+	started := c.config.Now()
 	r, p, err := c.pinProducer(ctx, at)
 	if err != nil || r.RepositoryID == 0 {
 		return sourcecontract.Ref{}, false, err
 	}
-	wait, cancel := context.WithTimeout(ctx, c.budgets.headWait)
+	// Admission may already have spent its head wait. Complete the same live
+	// read within its own SSH-sized bound instead of starting another exchange.
+	wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), proofDeadline)
 	defer cancel()
-	head, err := c.policyHead(wait, at.Repository, r)
+	store := c.root()
+	key := forgeJobKey(p, "admission-head", r, "")
+	// Reuse only an answer completed during this proof, never an older saved
+	// answer or cached ref. recent's lower bound is inclusive.
+	head, answered := store.answers.recent(key, c.config.Now(), started.Add(time.Nanosecond))
+	if !answered {
+		head, err = store.forgeJob(wait, key, func(ctx context.Context, _ *atomic.Bool) outcome {
+			generation := store.answers.generation(p)
+			head, err := store.remoteRef(ctx, p, r, r.DefaultBranch)
+			store.answers.record(headRecord{key: key, store: p, generation: generation, at: c.config.Now()}, head, err)
+			return outcome{head: head, err: err}
+		})
+	}
+	if isAbsent(err) {
+		err = store.absence(wait, p, r, err)
+	}
+	if err == nil {
+		err = c.headObject(wait, wait, r, head)
+	}
 	if forgeError(err) {
 		return sourcecontract.Ref{}, false, forgeRefusal(reasonReleaseHead, remedyReleaseHead, at.Repository, err)
 	}
@@ -44,7 +69,7 @@ func (c *Cache) DefaultAncestor(ctx context.Context, at sourcecontract.Revision)
 	if err != nil {
 		return sourcecontract.Ref{}, false, err
 	}
-	reachable, err := c.reaches(ctx, p, at.Commit, head.CommitSHA)
+	reachable, err := c.reaches(wait, p, at.Commit, head.CommitSHA)
 	return head, reachable, err
 }
 

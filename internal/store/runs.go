@@ -103,7 +103,7 @@ func loadRun(ctx context.Context, tx *sql.Tx, id string) (stateport.Run, error) 
 	return readRun(ctx, tx, id, true)
 }
 
-const runReadPrefix = `SELECT repo_id,sequence,revision,summary,origin,`
+const runReadPrefix = `SELECT repo_id,sequence,revision,` + qualifiedRunSummary + `,origin,`
 const runReadSuffix = `,admission IS NOT NULL AND length(admission)>0,evidence_complete,release,step_count,
 steps_planned_exact,steps_pending,steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,
 steps_unknown,findings

@@ -21,9 +21,9 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// Exercise the real live-head reader through a forge that can fail or stall
-// ls-remote independently of its unchanged published history and cached refs.
-func TestDefaultGrantUsesLiveForgeProofAcrossReadFailures(t *testing.T) {
+// Five admissions of the same published commit must all grant, including a
+// healthy SSH exchange slower than the ordinary head wait and admission budget.
+func TestDefaultGrantUsesLiveForgeProofAcrossSlowHandshakes(t *testing.T) {
 	f := gittest.New(t)
 	tree := f.Git(t, f.Work, "rev-parse", "HEAD^{tree}")
 	tip := f.Commit
@@ -43,45 +43,79 @@ func TestDefaultGrantUsesLiveForgeProofAcrossReadFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, state := range []string{"healthy", "error", "error", "healthy", "timeout"} {
+	granted, withheld := 0, 0
+	// The full exchange exceeds the shim's ten-second dial plus ten-second handshake.
+	for i, state := range []string{"healthy", "slow", "full", "healthy", "slow"} {
 		t.Run(state, func(t *testing.T) {
 			if err := os.WriteFile(mode, []byte(state), 0600); err != nil {
 				t.Fatal(err)
 			}
 			before, _ := os.ReadFile(log)
 			ctx := t.Context()
-			if state == "timeout" {
+			if i == 2 {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithTimeout(ctx, 200*time.Millisecond)
 				defer cancel()
 			}
 			q, _, err := a.Load(ctx, s)
-			reason := ""
-			if state != "healthy" {
-				reason = admissioncontract.CredentialUnverifiedReason
+			if len(q.Grants) != 0 && q.Grants[0].State == admissioncontract.StateVerified {
+				granted++
+			} else {
+				withheld++
 			}
-			checkForgeConditionalGrant(t, q, err, reason)
+			// Also wait in the removal control: an old caller deadline must not
+			// let the next admission share this fixture's still-running read.
+			waitForgeAnswer(t, log, strings.Count(string(before), "answered\n")+1)
+			checkForgeConditionalGrant(t, q, err, "")
 			after, _ := os.ReadFile(log)
 			if strings.Count(string(after), "read\n")-strings.Count(string(before), "read\n") != 1 {
 				t.Fatal("conditional proof did not make exactly one forge read", string(after))
 			}
 		})
 	}
+	t.Logf("same commit and published head: %d granted, %d withheld", granted, withheld)
+	if granted != 5 || withheld != 0 {
+		t.Errorf("healthy forge must grant 5/5 admissions; got %d granted, %d withheld", granted, withheld)
+	}
+	checkGrantForgeFailuresAndHistory(t, a, f, s)
+}
+
+func checkGrantForgeFailuresAndHistory(t *testing.T, a *app.AuthorityReader, f *gittest.Fixture, s app.Scope) {
+	t.Helper()
+	mode := filepath.Join(f.Root, "mode")
+	// An actual failed read still withholds, even after successful proofs.
+	if err := os.WriteFile(mode, []byte("error"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	q, _, err := a.Load(t.Context(), s)
+	checkForgeConditionalGrant(t, q, err, admissioncontract.CredentialUnverifiedReason)
 	// An ancestor beyond typical API pages/depths remains eligible. The native
 	// Git reader checks the full graph, with no paginated forge ancestry API.
 	if err := os.WriteFile(mode, []byte("healthy"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	// The timed-out repository job owns its lifetime; let its single read end.
-	if _, _, err := c.DefaultAncestor(t.Context(), sourcecontract.Revision{Repository: s.Repository, Commit: tip}); err != nil {
-		t.Fatal(err)
-	}
 	s.Ref.CommitSHA, s.Ref.ObjectSHA = f.Commit, f.Commit
-	q, _, err := a.Load(t.Context(), s)
+	q, _, err = a.Load(t.Context(), s)
 	checkForgeConditionalGrant(t, q, err, "")
 	s.Ref.Name = "refs/heads/topic"
 	q, _, err = a.Load(t.Context(), s)
 	checkForgeConditionalGrant(t, q, err, admissioncontract.CredentialWithheldReason)
+}
+
+func waitForgeAnswer(t *testing.T, log string, want int) {
+	t.Helper()
+	until := time.After(30 * time.Second)
+	for {
+		data, err := os.ReadFile(log)
+		if err == nil && strings.Count(string(data), "answered\n") >= want {
+			return
+		}
+		select {
+		case <-until:
+			t.Fatal("healthy forge did not finish its read")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 }
 
 func checkForgeConditionalGrant(t *testing.T, q admissioncontract.PrepareRequest, err error, reason string) {
@@ -108,12 +142,17 @@ for arg do
   echo read >> '%s'
   case "$(cat '%s' 2>/dev/null)" in
    error) echo 'forge read interrupted' >&2; exit 128 ;;
-   timeout) sleep 1 ;;
+   slow) sleep 4 ;;
+   full) sleep 21 ;;
   esac
+  '%s' "$@"
+  result=$?
+  echo answered >> '%s'
+  exit "$result"
  fi
 done
 exec '%s' "$@"
-`, log, mode, f.Binary)
+`, log, mode, f.Binary, log, f.Binary)
 	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}

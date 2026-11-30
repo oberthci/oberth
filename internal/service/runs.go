@@ -119,10 +119,8 @@ func finishedReason(r stateport.Run, o FinishedRun) string {
 		return why
 	}
 	if o.Status == stepmodel.RunPassed {
-		for _, entry := range r.Admission.Plan.Entries {
-			if entry.CredentialReason != "" {
-				return entry.CredentialReason
-			}
+		if reason := r.Admission.Plan.WithheldReason(); reason != "" {
+			return reason
 		}
 	}
 	if o.Reason != "" {
