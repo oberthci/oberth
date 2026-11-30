@@ -13,7 +13,7 @@ func TestEvidenceCaptureUsesLookupReceipt(t *testing.T) {
 	calls := 0
 	c := &Cache{ctx: t.Context(), answers: newHeadAnswers(), activeMu: &sync.Mutex{},
 		gates: &repositoryGates{repos: make(map[string]chan struct{})},
-		config: Config{Root: t.TempDir(), Now: time.Now, Upstream: func(context.Context, string) (Remote, error) {
+		config: Config{Root: t.TempDir(), Now: func() time.Time { return time.Unix(2000000000, 0) }, Upstream: func(context.Context, string) (Remote, error) {
 			calls++
 			return remote, nil
 		}}}

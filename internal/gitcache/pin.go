@@ -135,6 +135,14 @@ func (c *Cache) reaches(ctx context.Context, p, commit, head string) (bool, erro
 	} else if err != nil {
 		return false, err
 	}
+	// A verified commit is its own ancestor. Keep the object/type check above:
+	// equality alone cannot establish that either name is a local commit.
+	if commit == head {
+		if err := ctx.Err(); err != nil {
+			return false, context.Cause(ctx)
+		}
+		return true, nil
+	}
 	return c.ancestor(ctx, p, commit, head)
 }
 
