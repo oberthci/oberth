@@ -26,3 +26,25 @@ func (l serverLogs) Usage(ctx context.Context, r stateport.Run) (logcontract.Usa
 	usage.PurgePending, usage.PurgeCompleted = !receipt.Completed, receipt.Completed
 	return usage, nil
 }
+
+func (a serverAdministration) logStoragePreview(ctx context.Context) (logcontract.StoragePreview, error) {
+	started := a.owner.c.clock.Now()
+	protected, err := a.owner.c.store.LogProtectionSnapshot(ctx)
+	if err != nil {
+		return logcontract.StoragePreview{}, err
+	}
+	preview, err := a.owner.c.logs.InventoryProtection(ctx, a.owner.c.clock.Now, func(_ context.Context, id string) (bool, error) {
+		return protected[id], nil
+	})
+	if err != nil {
+		return preview, err
+	}
+	preview.StartedAt = started
+	state, err := stateStorageUsage(ctx, a.owner.c.config.DatabaseFile)
+	if err != nil {
+		return preview, err
+	}
+	preview.State = &state
+	preview.FinishedAt = a.owner.c.clock.Now()
+	return preview, nil
+}

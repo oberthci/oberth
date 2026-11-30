@@ -165,16 +165,10 @@ func (a serverAdministration) Status(ctx context.Context, action string) (apicon
 		}
 	}
 	if action == "admin_version" {
-		preview, err := a.owner.c.logs.InventoryProtection(ctx, a.owner.c.clock.Now, a.owner.c.store.LogProtected)
+		preview, err := a.logStoragePreview(ctx)
 		if err != nil {
 			return result, err
 		}
-		state, err := stateStorageUsage(ctx, a.owner.c.config.DatabaseFile)
-		if err != nil {
-			return result, err
-		}
-		preview.State = &state
-		preview.FinishedAt = a.owner.c.clock.Now()
 		result.LogStorage = &preview
 	}
 	return result, nil

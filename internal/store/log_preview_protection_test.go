@@ -38,9 +38,9 @@ func TestLogPreviewMatchesPromotionAndInspectionBlockers(t *testing.T) {
 			}
 			reason, err := s.LogProtection(t.Context(), r.ID)
 			requireOK(t, err)
-			protected, err := s.LogProtected(t.Context(), r.ID)
+			protected, err := s.LogProtectionSnapshot(t.Context())
 			requireOK(t, err)
-			if !protected || reason != want {
+			if !protected[r.ID] || reason != want {
 				t.Fatal("authoritative blocker is absent from protection preview", kind, reason, protected)
 			}
 			requireOK(t, publicerr.CheckMessage(reason, 40))
@@ -55,15 +55,15 @@ func TestLogPreviewMatchesPromotionAndInspectionBlockers(t *testing.T) {
 
 func TestLogPreviewUnknownAndUnavailableNeverProtect(t *testing.T) {
 	s := testStore(t)
-	protected, err := s.LogProtected(t.Context(), "missing")
+	protected, err := s.LogProtectionSnapshot(t.Context())
 	requireOK(t, err)
-	if protected {
+	if protected["missing"] {
 		t.Fatal("missing retained run was classified as protected")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	protected, err = s.LogProtected(ctx, "missing")
-	if err == nil || protected {
+	protected, err = s.LogProtectionSnapshot(ctx)
+	if err == nil || len(protected) != 0 {
 		t.Fatal("unavailable preview reported affirmative protection", protected, err)
 	}
 }

@@ -28,7 +28,9 @@ type Usage struct {
 }
 
 // StoragePreview is an advisory, non-atomic directory inventory. Unknown entries
-// remain charged and make accounting incomplete. No field promises reclamation.
+// remain charged and make accounting incomplete. Protection is sampled once
+// between StartedAt and FinishedAt, separately from file sizes. No field promises
+// reclamation.
 type StoragePreview struct {
 	State                *StateStorage `json:"state,omitempty"`
 	Atomic               bool          `json:"atomic"`
