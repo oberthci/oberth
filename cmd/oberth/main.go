@@ -14,7 +14,6 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/argoproj/argo-workflows/v4/util/logging"
 	"github.com/oberthci/oberth/internal/client"
 )
 
@@ -33,24 +32,32 @@ type application struct {
 }
 
 func main() {
-	_ = logging.NewSlogLoggerCustom(logging.Error, logging.JSON, io.Discard)
 	ctx, cancel := interruptContext(context.Background())
 	defer cancel()
 	app := application{in: os.Stdin, out: os.Stdout, diagnostic: os.Stderr, env: os.Getenv}
-	if code, handled := app.helperEntry(ctx, os.Args); handled {
-		os.Exit(code)
+	os.Exit(app.runProcess(ctx, os.Args))
+}
+
+func (a application) runProcess(ctx context.Context, argv []string) int {
+	diagnostics, ctx := a.libraryDiagnostics(ctx)
+	return diagnostics.finish(a.processEntry(ctx, argv))
+}
+
+func (a application) processEntry(ctx context.Context, argv []string) int {
+	if code, handled := a.helperEntry(ctx, argv); handled {
+		return code
 	}
-	if len(os.Args) > 2 && os.Args[1] == "secretstore" && os.Args[2] == "exec" {
-		os.Exit(app.run(ctx, os.Args[1:]))
+	if len(argv) > 2 && argv[1] == "secretstore" && argv[2] == "exec" {
+		return a.run(ctx, argv[1:])
 	}
-	base, err := profileBase(os.Getenv, os.UserHomeDir)
+	base, err := profileBase(a.env, os.UserHomeDir)
 	if err != nil {
 		m := messages()["config"]
-		_, _ = fmt.Fprintln(os.Stderr, m[0]+"\n"+m[1])
-		os.Exit(1)
+		_, _ = fmt.Fprintln(a.diagnostic, m[0]+"\n"+m[1])
+		return 1
 	}
-	app.base = base
-	os.Exit(app.runBinary(ctx, os.Args))
+	a.base = base
+	return a.runBinary(ctx, argv)
 }
 
 func profileBase(env func(string) string, home func() (string, error)) (string, error) {
