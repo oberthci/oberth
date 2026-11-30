@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 )
@@ -18,17 +19,24 @@ const collectionHoldLabel = "oberth.ci/archive-held"
 
 // Watch replay resumes collection after a crash between Finish and the patch.
 func (e *Executor) resumeCollection(ctx context.Context, name string) bool {
-	if e.config.Cache == nil {
-		return false
-	}
-	w, ok := e.config.Cache.Workflow(name)
-	if !ok || !e.collectionCandidate(w) {
-		return false
+	e.mu.Lock()
+	active := e.tracked[name] != nil
+	e.mu.Unlock()
+	if active {
+		return true
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
 	defer cancel()
+	w, err := e.collectionSource(ctx, name)
+	if err != nil {
+		e.queue.AddRateLimited(name)
+		return true
+	}
+	if w == nil {
+		return false
+	}
 	var r stateport.Run
-	err := errCollectionStore
+	err = errCollectionStore
 	if e.config.Runs != nil {
 		r, err = e.config.Runs.Run(ctx, w.Labels[nativebinding.RunLabel])
 	}
@@ -44,6 +52,32 @@ func (e *Executor) resumeCollection(ctx context.Context, name string) bool {
 	}
 	e.queue.Forget(name)
 	return true
+}
+
+// Discovery can lag both the give-up marker and deletion. Only a current
+// native source can authorize starting another collection.
+func (e *Executor) collectionSource(ctx context.Context, name string) (*wf.Workflow, error) {
+	if e.config.Cache == nil {
+		return nil, nil
+	}
+	cached, ok := e.config.Cache.Workflow(name)
+	if !ok || !e.collectionCandidate(cached) {
+		return nil, nil
+	}
+	if err := e.collectionRead(ctx); err != nil {
+		return nil, err
+	}
+	w, err := e.config.Workflows.Get(ctx, cached.Name, meta.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if w.UID != cached.UID || !e.collectionCandidate(w) {
+		return nil, nil
+	}
+	return w, nil
 }
 
 func (e *Executor) collectionCandidate(w *wf.Workflow) bool {
