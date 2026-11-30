@@ -263,3 +263,68 @@ func countedExecCycle(t *testing.T, f *fixture) stateport.Run {
 	}
 	return before
 }
+
+func TestAssistResumeRootHold(t *testing.T) {
+	f := heldFixture(t)
+	r, err := f.store.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Admission.Plan.Entries[0].Path = ""
+	f.store.native.SeedRun(r)
+	h := fixtureHold(runID)
+	h.Step, h.State = "", "held"
+	f.holds.setLive(runID, []model.LiveHold{h})
+	list, err := f.s.PrepareRunHoldList(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunHoldListArgs{ID: runID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := list(t.Context())
+	if err != nil || len(page.Holds) != 1 {
+		t.Fatal(page, err)
+	}
+	dispatched := false
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, selected model.LiveHold, q service.HoldResumption) error {
+		if selected.Step != "" {
+			t.Fatal("root identity changed", selected)
+		}
+		_, err := q.BeforeResume(ctx)
+		dispatched = err == nil
+		return err
+	}
+	out, err := resumeLive(t, f, page.Holds[0])
+	if err != nil || !dispatched || out.Run != runID || out.Cycle != 1 {
+		t.Fatal("listed root hold cannot resume", out, dispatched, err)
+	}
+}
+func TestAssistAbandonInFlightCycleIsImmutable(t *testing.T) {
+	f := heldFixture(t)
+	h := fixtureHold(runID)
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		if _, err := q.BeforeResume(ctx); err != nil {
+			return err
+		}
+		call, err := f.s.PrepareRunHoldAbandon(ctx, apicontract.Caller{Actor: caller()}, apicontract.RunHoldAbandonArgs{ID: runID, Step: h.Step})
+		if err != nil {
+			return err
+		}
+		_, err = call(ctx)
+		return err
+	}
+	if _, err := resumeLive(t, f, h); err != nil {
+		t.Fatal(err)
+	}
+	before, err := f.store.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Results = []model.HoldResult{{Generation: h.Generation, OperationID: "cycle-1", Outcome: "failed", ExitCode: 137}}
+	h.State = "failed"
+	if err = f.s.ReconcileHold(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.store.Run(t.Context(), runID)
+	if err != nil || after.Assistance.Cycles[0].Outcome != "abandoned" || after.Revision != before.Revision {
+		t.Fatal("late authored result replaced abandoned outcome", after.Assistance, err)
+	}
+}

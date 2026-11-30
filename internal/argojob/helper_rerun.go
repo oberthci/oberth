@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"syscall"
 
 	"github.com/oberthci/oberth/internal/model"
 )
@@ -24,6 +25,9 @@ func (o *holdOwner) replyLocked(r holdRequest) holdFrame {
 func (o *holdOwner) receiptLocked(r holdRequest) holdFrame {
 	if result, ok := o.results[r.Generation]; ok && result.OperationID == r.OperationID && (r.Op == "rerun" || r.Op == "status") {
 		return holdFrame{Type: "result", Generation: result.Generation, OperationID: result.OperationID, Code: result.ExitCode, Results: []model.HoldResult{result}}
+	}
+	if r.Op == "release" {
+		return o.releaseLocked(r)
 	}
 	f := o.statusFrame(r.OperationID)
 	if o.rerun != nil {
@@ -72,6 +76,7 @@ func (o *holdOwner) startAuthored(request holdRequest) {
 		return
 	}
 	cmd := exec.Command(o.runtime.command[0], o.runtime.command[1:]...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Dir, cmd.Env = o.runtime.cwd, o.runtime.commandEnv
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = o.runtime.streams.In, o.runtime.streams.Out, o.runtime.streams.Err
 	if err := cmd.Start(); err != nil {
@@ -79,11 +84,21 @@ func (o *holdOwner) startAuthored(request holdRequest) {
 		return
 	}
 	o.active = cmd
-	go func() { o.completed <- holdCommandResult{request: request, code: commandStatus(cmd.Wait())} }()
+	done := make(chan struct{})
+	o.activeDone = done
+	go func() {
+		code := commandStatus(cmd.Wait())
+		close(done)
+		o.completed <- holdCommandResult{request: request, code: code}
+	}()
 }
 func (o *holdOwner) finishAuthored(result holdCommandResult) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if o.abandonedLocked() {
+		o.active, o.rerun = nil, nil
+		return true
+	}
 	outcome := "failed"
 	if result.code == 0 {
 		outcome = "passed"
@@ -104,13 +119,41 @@ func (o *holdOwner) end(signal os.Signal) int {
 	o.mu.Lock()
 	o.closeLocked()
 	active, code := o.active, o.originalExit
+	abandoned := o.abandonedLocked()
 	if active != nil {
 		_ = active.Process.Signal(signal)
 	}
 	o.mu.Unlock()
 	if active != nil {
 		result := <-o.completed
-		return result.code
+		if !abandoned {
+			return result.code
+		}
 	}
 	return code
 }
+
+func (o *holdOwner) releaseLocked(r holdRequest) holdFrame {
+	if r.Generation != o.generation {
+		return holdFrame{Type: "refused", Generation: o.generation, OperationID: r.OperationID, Reason: "hold generation changed"}
+	}
+	if o.rerun != nil {
+		o.results[o.rerun.Generation] = model.HoldResult{Generation: o.rerun.Generation, OperationID: o.rerun.OperationID, Outcome: "abandoned"}
+	}
+	o.closed = true
+	o.stopLocked()
+	if o.active != nil {
+		_ = syscall.Kill(-o.active.Process.Pid, syscall.SIGKILL)
+	}
+	return holdFrame{Type: "closed", Generation: r.Generation, OperationID: r.OperationID}
+}
+func (o *holdOwner) awaitAuthored() {
+	o.mu.Lock()
+	done := o.activeDone
+	o.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+}
+func (o *holdOwner) abandonedLocked() bool { return o.results[o.generation].Outcome == "abandoned" }
+func (o *holdOwner) authoredExit() int     { o.mu.Lock(); defer o.mu.Unlock(); return o.originalExit }

@@ -229,3 +229,24 @@ func TestAssistNativePodLossClosesObservation(t *testing.T) {
 		t.Fatal("missing held Pod did not produce a loss observation")
 	}
 }
+
+func TestAssistReleaseReplyBindsIdentity(t *testing.T) {
+	for _, field := range []string{"generation", "operation"} {
+		t.Run(field, func(t *testing.T) {
+			f := liveResume(t)
+			f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+				generation, id := frameIdentity(q.Command)
+				if field == "generation" {
+					generation++
+				} else {
+					id = "cycle-1"
+				}
+				_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"closed\",\"generation\":%d,\"operation_id\":%q}\n", generation, id)
+				return err
+			}
+			if err := argojob.New(f.config).Abandon(t.Context(), f.request.Binding, f.request.Hold); err == nil {
+				t.Fatal("release accepted a different generation/operation")
+			}
+		})
+	}
+}

@@ -9399,7 +9399,7 @@
     "docs/plans/c2-service-actions-and-history.md": "fcc3873dcac3a2d7535d3459a38fe5db0368d6e4b500d42048d4a3a24662843e",
     "docs/plans/c3-wiring-and-submission.md": "e15ba99fdabd50951dd6bb00c2649e78bfe2fa1495b4d8206419bff2cbe0da4a",
     "docs/plans/c4-admission-rules-and-plan.md": "03fc48f08e14102b6321437cb9cd92c4260d9bdbad7325e5c2f49b0f470255d5",
-    "docs/plans/c5-native-execution.md": "dce0299b3355836b74cd4768cbb6d3981790b3afadf049d00f296fdd9b2bebd3",
+    "docs/plans/c5-native-execution.md": "600c86274c0e33545b353bdf7a9a66dbecf26dbec74c75ae8afafdeae3b42d05",
     "docs/plans/c6-source-delivery.md": "e9207afc40759f0c87e2dbea18146897c6c587498dea72bf706cc22b22088922",
     "docs/plans/c7-durable-state.md": "04be6ef314ce8a73a4ef63c5dfb50b87c282844363b94d4474442afe406efa8e",
     "docs/plans/c8-logs.md": "48d99c2241c907cd38688b5bd467fc52c75af3e7983599fd025a467261a60eaf",
@@ -13019,7 +13019,7 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** Assist remains off under the [enablement conditions](#assist-enablement). Eligible failed final-attempt containers offer list, exec and release, with no continue or file tool. An audited inspection dispatch or an armed step whose final result carries a Pod restart recorded on the native node or is neither success nor a positive never-run skip excludes the run from CI, promotion and publication evidence. Commands use the step identity and mounts, may change files and outputs collected downstream, and the help says so. The native result is authoritative; the original command code is best-effort diagnostic text. Eligibility excludes declared and resolved secret routes; it does not certify image contents, fetched values or readable shared and previously written state. Closed hold outcomes and their event kinds are not retained.",
+      "basis": "**Delta:** Assist remains off under the [enablement conditions](#assist-enablement). Eligible failed final-attempt containers offer list, exec and release, with no continue or file tool. An audited inspection dispatch or an armed step whose final result carries a Pod restart recorded on the native node or is neither success nor a positive never-run skip excludes the run from CI, promotion and publication evidence. Commands use the step identity and mounts, may change files and outputs collected downstream, and the help says so. The native result is authoritative; the original command code is best-effort diagnostic text. Eligibility excludes declared and resolved secret routes; it does not certify image contents, fetched values or readable shared and previously written state. Cycle outcomes are retained as metadata. Release closes the selected generation under the helper close/start mutex, prevents queued reruns and kills and reaps an active authored process group before replying with the release identity. A queued or active operation records abandoned; late completion cannot replace it or rehold. The original failing exit remains the native exit on abandon. Eligible container/script root entrypoints keep their empty logical path and are resumable.",
       "rows": [
         {
           "category": "CLI flags",

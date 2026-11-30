@@ -78,7 +78,8 @@ func preparedInlineHold(t *testing.T, kind string) (argojob.Config, nativebindin
 		if q.Command[1] == "release" {
 			response = "closed"
 		}
-		_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":%q,\"code\":0}\n", response)
+		generation, id := frameIdentity(q.Command)
+		_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":%q,\"code\":0,\"generation\":%d,\"operation_id\":%q}\n", response, generation, id)
 		return err
 	}}
 	owner := memoryAdmission(t, p)

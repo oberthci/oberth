@@ -15,7 +15,7 @@ import (
 
 func TestAssistNoLegacyResumeSymbols(t *testing.T) {
 	root := filepath.Join("..", "..")
-	for _, folder := range []string{"internal/argojob", "internal/app", "internal/service", "internal/store", "internal/nativebinding", "internal/stateport", "cmd/oberth"} {
+	for _, folder := range []string{"internal/logcontract", "internal/runlog", "internal/argojob", "internal/app", "internal/service", "internal/store", "internal/nativebinding", "internal/stateport", "cmd/oberth"} {
 		err := filepath.WalkDir(filepath.Join(root, folder), func(path string, entry os.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -36,7 +36,7 @@ func checkLegacySource(t *testing.T, path string) error {
 	if err != nil {
 		return err
 	}
-	for _, old := range []string{"PlanInPod", ".InPod", "ResumeHold", "ResumeExport", "RerunMarker", "stageRerun", "applyRerunSnapshot", "verifyRerunSnapshot", "keptUntracked", "dispatchInPod", "relabelInPod"} {
+	for _, old := range []string{"BeforeMarker", "AfterMarker", "beforeMarker", "afterMarker", "markerOffset", "snapshotBound", "boundSnapshot", "PlanInPod", ".InPod", "ResumeHold", "ResumeExport", "RerunMarker", "stageRerun", "applyRerunSnapshot", "verifyRerunSnapshot", "keptUntracked", "dispatchInPod", "relabelInPod"} {
 		if strings.Contains(string(body), old) {
 			t.Errorf("removed live-hold symbol remains: %s in %s", old, path)
 		}

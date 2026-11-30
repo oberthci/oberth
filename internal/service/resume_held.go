@@ -18,9 +18,6 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	if q.Commit != "" {
 		return out, resumeRefusal("live resume does not accept commit")
 	}
-	if q.Step == "" {
-		return out, bad("step")
-	}
 	r, err := s.c.Runs.Run(ctx, r.ID)
 	if err != nil {
 		return out, err

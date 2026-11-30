@@ -139,6 +139,9 @@ func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, command []st
 		return result, notHeld(err)
 	}
 	result.ExitCode = holdFrameCode(f)
+	if f.Type == "closed" && command[1] == "release" && (f.Generation != h.Generation || f.OperationID != "abandon") {
+		return result, notHeld(err)
+	}
 	if f.Type == "exit" || f.Type == "closed" && command[1] == "release" {
 		return result, nil
 	}

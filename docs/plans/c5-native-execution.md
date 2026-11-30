@@ -94,7 +94,7 @@ identity and mounts, may change files and
 outputs collected downstream, and the help says so. The native result is
 authoritative; the original command code is best-effort diagnostic text.
 Eligibility excludes declared and resolved secret routes; it does not certify
-image contents, fetched values or readable shared and previously written state. Closed hold outcomes and their event kinds are not retained.
+image contents, fetched values or readable shared and previously written state. Cycle outcomes are retained as metadata. Release closes the selected generation under the helper close/start mutex, prevents queued reruns and kills and reaps an active authored process group before replying with the release identity. A queued or active operation records abandoned; late completion cannot replace it or rehold. The original failing exit remains the native exit on abandon. Eligible container/script root entrypoints keep their empty logical path and are resumable.
 
 C4 computes eligibility over authored effective templates before the assist
 transform and freezes it in the sealed plan. Unknown decisions are ineligible;

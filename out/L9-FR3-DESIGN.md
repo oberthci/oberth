@@ -1,7 +1,7 @@
 # Repeated held-step assistance and one final patch — r3
 
 Baseline: reviewed main at `4f429d596b7e70209bf00cbbbb43ab27b40de9be`. Incorporates RV1 M1–M6 and m1–m10 plus the binding coordinator decisions.
-S1 was reviewed at `00de7461` (tree `d3eb67ef`); its RV1 fix round is complete at `27e93def667aebebd75cc6b8ec1bd429a3170340` on `l9/fr3-s1`, report READY. S2 includes the RV2 N1 document correction.
+S1 was reviewed at `00de7461` (tree `d3eb67ef`); its RV1 fix round is complete at `c412e611234a6e400c1d122277bc574abc94cf9e` on `l9/fr3-s1`, report READY. S2 includes the RV2 N1 document correction.
 The feature gate stays OFF through S1–S5. Existing C5 reviews and the real walks decide S6 activation.
 Bytes may live in server MEMORY; that is not persistence. Only cycle metadata reaches durable history. Patch reads reuse existing hold-exec privilege.
 
@@ -51,7 +51,7 @@ Abandon stops registered inspection groups without rerunning; native teardown re
 ### S1 implemented: one next-free schema 9 migration (8→9)
 
 S1 freezes baseline 8 and adds only this empty table, index and terminal-row trigger; no runs columns or existing records change. Every existing run has exact count 0; there is no legacy/exactness/null-count machinery.
-The reviewed/fixed storage definition is `internal/store/schema9.go` at `27e93def`: one empty metadata table, sequence/identity/open-node constraints and immutable terminal rows. Cause codes add information beyond outcome/state; run finish/cancel clear cause and exit.
+The reviewed/fixed storage definition is `internal/store/schema9.go` at `c412e611`: one empty metadata table, sequence/identity/open-node constraints and immutable terminal rows. Cause codes add information beyond outcome/state; run finish/cancel clear cause and exit.
 
 Sequence allocation, generation closure, actor attribution, metadata checkpoints, monotonic Assisted, audit and events share the existing immediate writer transaction.
 Patch metadata belongs to a cycle. S1 currently projects by seq; S3 changes the current-patch view to the sealed before_digest/after_digest chain head: its after_digest is not another sealed fold's before_digest. Require a verified head, otherwise refuse. The head's seq is a label only; patch_digest identifies the bytes, including after out-of-order sibling release.

@@ -50,7 +50,8 @@ func inspectFixtureMode(t *testing.T, assist bool) (argojob.Config, *fake.Workfl
 			kind = "closed"
 			code = 0
 		}
-		_, err := fmt.Fprintf(r.Err, "oberth-hold: {\"t\":%q,\"code\":%d}\n", kind, code)
+		generation, id := frameIdentity(r.Command)
+		_, err := fmt.Fprintf(r.Err, "oberth-hold: {\"t\":%q,\"code\":%d,\"generation\":%d,\"operation_id\":%q}\n", kind, code, generation, id)
 		return err
 	}}
 	owner := memoryAdmission(t, p)

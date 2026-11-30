@@ -24,6 +24,7 @@ type holdOwner struct {
 	dispatch        chan holdRequest
 	completed       chan holdCommandResult
 	active          *exec.Cmd
+	activeDone      chan struct{}
 	originalExit    int
 	children        map[int]bool
 	runtime         holdRuntime
@@ -67,7 +68,7 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time) int {
 			o.startAuthored(request)
 		case result := <-o.completed:
 			if o.finishAuthored(result) {
-				return result.code
+				return o.authoredExit()
 			}
 			_, _ = fmt.Fprintln(o.runtime.streams.Err, "oberth-hold: fix command failed")
 			holdFailureDiagnostic(o.config, result.code, o.since, o.runtime.streams.Err)
@@ -91,12 +92,13 @@ func holdFailureDiagnostic(c holdConfig, code int, since time.Time, w io.Writer)
 }
 func (o *holdOwner) close() { o.mu.Lock(); defer o.mu.Unlock(); o.closeLocked() }
 func (o *holdOwner) closeLocked() {
-	if o.closed {
-		return
-	}
 	o.closed = true
 	o.stopLocked()
-	close(o.done)
+	select {
+	case <-o.done:
+	default:
+		close(o.done)
+	}
 }
 func (o *holdOwner) stopLocked() {
 	if !o.closing {
@@ -131,6 +133,9 @@ func (o *holdOwner) request(conn net.Conn) {
 	}
 	cmd, frame, budget, release := o.admit(r)
 	if cmd == nil {
+		if release {
+			o.awaitAuthored()
+		}
 		_ = stream.send(frame)
 		if release {
 			o.close()
@@ -167,17 +172,13 @@ func (o *holdOwner) admit(r holdRequest) (*inspection, holdFrame, <-chan time.Ti
 	defer o.mu.Unlock()
 	frame := o.replyLocked(r)
 	if frame.Type != "" {
-		return nil, frame, nil, false
+		return nil, frame, nil, r.Op == "release" && frame.Type == "closed" && frame.OperationID == r.OperationID
 	}
 	if r.Op == "rerun" {
 		o.rerun = &r
 		o.stopLocked()
 		o.dispatch <- r
 		return nil, holdFrame{Type: "rerunning", Generation: r.Generation, OperationID: r.OperationID}, nil, false
-	}
-	if r.Op == "release" {
-		o.stopLocked()
-		return nil, holdFrame{Type: "closed", Generation: o.generation}, nil, true
 	}
 	child, err := o.runtime.start(r.Argv)
 	if err != nil {
