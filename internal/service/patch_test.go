@@ -87,7 +87,7 @@ func assertDeniedPatch(t *testing.T, got apicontract.RunPatch, err error) {
 		t.Fatal("denied page disclosed content", got, err)
 	}
 }
-func TestAssistPatchMetadataOnly(t *testing.T) {
+func TestAssistPatchLeavesServiceStateUntouched(t *testing.T) {
 	f := heldFixture(t)
 	canary := "synthetic-body-canary-DO-NOT-PERSIST"
 	seed, _ := f.store.Run(t.Context(), runID)
