@@ -136,7 +136,7 @@ func TestFailedFixStaysHeld(t *testing.T) {
 	}
 	f.cancel()
 	<-f.done
-	if !strings.Contains(holdDiagnosticText(f.diagnostic), "fix command failed") {
+	if !awaitHoldDiagnostic(t, f.diagnostic, "fix command failed") {
 		t.Fatal("failed fix message was lost")
 	}
 
@@ -191,7 +191,7 @@ func TestAssistHoldDeadlineUnchanged(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("original expiry did not end the hold")
 	}
-	if !strings.Contains(holdDiagnosticText(f.diagnostic), "hold expired") {
+	if !awaitHoldDiagnostic(t, f.diagnostic, "hold expired") {
 		t.Fatal("expiry message was lost")
 	}
 

@@ -189,9 +189,14 @@ func TestBRelayCapsBothStreamsAndKeepsStderr(t *testing.T) {
 	e := argojob.New(c)
 	rows, err := e.Holds(t.Context(), b)
 	compositionOK(t, err)
-	p.ExecFunc = func(_ context.Context, r argojob.ExecRequest) error {
+	prior := p.ExecFunc
+	p.ExecFunc = func(ctx context.Context, r argojob.ExecRequest) error {
+		if r.Command[1] == "status" {
+			return prior(ctx, r)
+		}
 		_, _ = io.WriteString(r.Out, "abcd")
-		_, err := io.WriteString(r.Err, "ef\noberth-hold: {\"t\":\"exit\",\"code\":0}\n")
+		generation, id := frameIdentity(r.Command)
+		_, err := fmt.Fprintf(r.Err, "ef\noberth-hold: {\"t\":\"exit\",\"code\":0,\"generation\":%d,\"operation_id\":%q}\n", generation, id)
 		return err
 	}
 	result, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: rows[0], Command: []string{"true"}, MaxOutput: 5})

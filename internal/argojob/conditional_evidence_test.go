@@ -76,7 +76,7 @@ func conditionalFinish(t *testing.T, tc conditionalEvidenceCase) {
 	if tc.inspect {
 		run, err := s.Run(t.Context(), p.View().RunID)
 		compositionOK(t, err)
-		compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "fixture", Reason: "inspect"}, stateport.HoldAction{RunID: run.ID, Step: "build", NodeID: "inspection-node", PodUID: "inspection-pod", Kind: "exec", Revision: run.Revision, Argv: []string{"true"}, TimeoutS: 60}))
+		compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "fixture", Reason: "inspect"}, stateport.HoldAction{RunID: run.ID, Step: "build", NodeID: "inspection-node", PodUID: "inspection-pod", Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "exec", Generation: 1, NativeUID: run.Origin.NativeUID()}, Revision: run.Revision, Argv: []string{"true"}, TimeoutS: 60}))
 	}
 	var runs service.RunStore = s
 	if tc.unreadable {
@@ -326,8 +326,8 @@ spec:
   - name: pipeline
     dag:
       tasks:
-      - {name: build, template: build, when: 'false', continueOn: {failed: true}}
-      - {name: other, template: build, when: 'false', continueOn: {failed: true}}
+      - {name: build, template: build, when: 'false', continueOn: {failed: true, error: true}}
+      - {name: other, template: build, when: 'false', continueOn: {failed: true, error: true}}
   - name: build
     container: {image: 'oberth.ci/build:1', command: ['true']}
 `

@@ -49,9 +49,14 @@ func TestReviewExecEndingsPreserveOutput(t *testing.T) {
 		e := argojob.New(c)
 		rows, err := e.Holds(t.Context(), b)
 		compositionOK(t, err)
-		pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+		prior := pods.ExecFunc
+		pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+			if q.Command[1] == "status" {
+				return prior(ctx, q)
+			}
 			_, _ = fmt.Fprint(q.Out, "partial output")
-			_, _ = fmt.Fprintf(q.Err, "partial error\noberth-hold: {\"t\":%q}\n", kind)
+			generation, id := frameIdentity(q.Command)
+			_, _ = fmt.Fprintf(q.Err, "partial error\noberth-hold: {\"t\":%q,\"generation\":%d,\"operation_id\":%q}\n", kind, generation, id)
 			return nil
 		}
 		out, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: rows[0], Command: []string{"command"}})

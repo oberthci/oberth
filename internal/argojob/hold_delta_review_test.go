@@ -126,7 +126,7 @@ func assertFailedArmedRunExcluded(t *testing.T) {
 
 func releaseProbeHold(t *testing.T, r holdRuntime, ended <-chan int) {
 	t.Helper()
-	if code := r.client(t.Context(), []string{"release", "--pod-uid", "uid"}, HoldIO{Out: io.Discard, Err: io.Discard}); code != 122 {
+	if code := r.client(t.Context(), []string{"release", "--pod-uid", "uid", "--generation", "1"}, HoldIO{Out: io.Discard, Err: io.Discard}); code != 122 {
 		t.Fatal("release failed", code)
 	}
 	select {

@@ -57,11 +57,13 @@ func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnosti
 		return holdDiagnostic(diagnostic, code, err)
 	}
 	go o.serve(listener)
-	holdFailureDiagnostic(c, code, o.since, diagnostic)
-	return o.loop(ctx, timer)
+	diagnostics := newHoldDiagnostics(diagnostic)
+	defer close(diagnostics)
+	holdFailureDiagnostic(c, code, o.since, diagnostics)
+	return o.loop(ctx, timer, diagnostics)
 }
 
-func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time) int {
+func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostics io.Writer) int {
 	for {
 		select {
 		case request := <-o.dispatch:
@@ -70,10 +72,9 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time) int {
 			if o.finishAuthored(result) {
 				return o.authoredExit()
 			}
-			_, _ = fmt.Fprintln(o.runtime.streams.Err, "oberth-hold: fix command failed")
-			holdFailureDiagnostic(o.config, result.code, o.since, o.runtime.streams.Err)
+			_, _ = fmt.Fprintf(diagnostics, "oberth-hold: fix command failed\n%s", holdFailureMessage(o.config, result.code, o.since))
 		case <-timer:
-			_, _ = fmt.Fprintln(o.runtime.streams.Err, "oberth-hold: hold expired")
+			_, _ = fmt.Fprintln(diagnostics, "oberth-hold: hold expired")
 			return o.end(syscall.SIGTERM)
 		case <-ctx.Done():
 			return o.end(syscall.SIGTERM)
@@ -88,7 +89,10 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time) int {
 }
 
 func holdFailureDiagnostic(c holdConfig, code int, since time.Time, w io.Writer) {
-	_, _ = fmt.Fprintf(w, "oberth-hold: command exited %d; held until about %s; release with run_hold_abandon\n", code, since.Add(c.ttl).UTC().Format(time.RFC3339))
+	_, _ = io.WriteString(w, holdFailureMessage(c, code, since))
+}
+func holdFailureMessage(c holdConfig, code int, since time.Time) string {
+	return fmt.Sprintf("oberth-hold: command exited %d; held until about %s; release with run_hold_abandon\n", code, since.Add(c.ttl).UTC().Format(time.RFC3339))
 }
 func (o *holdOwner) close() { o.mu.Lock(); defer o.mu.Unlock(); o.closeLocked() }
 func (o *holdOwner) closeLocked() {

@@ -170,7 +170,7 @@ func TestBFramingPreservesArbitraryOutputBytes(t *testing.T) {
 	t.Parallel()
 	o, _, _ := testHoldOwner(t)
 	var stdout, stderr bytes.Buffer
-	code := o.runtime.client(t.Context(), []string{"exec", "--pod-uid", "uid", "--", "sh", "-c", "printf '\\377'; printf 'detail\\n' >&2"}, HoldIO{Out: &stdout, Err: &stderr})
+	code := o.runtime.client(t.Context(), []string{"exec", "--pod-uid", "uid", "--generation", "1", "--operation-id", "framing", "--", "sh", "-c", "printf '\\377'; printf 'detail\\n' >&2"}, HoldIO{Out: &stdout, Err: &stderr})
 	if code != 0 || !bytes.Equal(stdout.Bytes(), []byte{255}) || !strings.HasPrefix(stderr.String(), "detail\noberth-hold: ") {
 		t.Fatal(code, stdout.Bytes(), stderr.String())
 	}
