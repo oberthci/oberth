@@ -9,12 +9,17 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"sync"
+	"time"
 )
 
 // BackupRole is bound only to the installation's dedicated backup account.
 const BackupRole = "oberth-backup"
 
 const snapshotProbeBytes = 4 << 10
+
+const snapshotReadIdle = 30 * time.Second
+
+var errSnapshotIdle = errors.New("snapshot body read idle deadline expired")
 
 // ErrSnapshotAccess identifies a missing backup login or snapshot-read grant.
 var ErrSnapshotAccess = errors.New("store snapshot access is missing")
@@ -117,9 +122,11 @@ func (c *Client) Snapshot(ctx context.Context, request SnapshotRequest, out io.W
 	defer func() { err = joinRevoke(ctx, c, token, err) }()
 	client := *c.http
 	client.Timeout = 0 // The backup operation supplies its bounded lifetime.
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	response, err := c.openSnapshot(ctx, token, &client)
 	if err != nil {
-		return err
+		return snapshotReadFailure(ctx, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusNotFound {
@@ -128,11 +135,46 @@ func (c *Client) Snapshot(ctx context.Context, request SnapshotRequest, out io.W
 	if response.StatusCode != http.StatusOK {
 		return refuse("request", fmt.Errorf("HTTP %d", response.StatusCode))
 	}
-	n, err := io.Copy(out, io.LimitReader(response.Body, limit+1))
-	if err != nil || n == 0 || n > limit {
+	body := snapshotBody{ctx: ctx, cancel: func() { cancel(errSnapshotIdle) }, in: response.Body}
+	n, err := io.Copy(out, io.LimitReader(body, limit+1))
+	if n > limit {
+		return refuse("limit", nil)
+	}
+	if err != nil {
+		return err
+	}
+	if n == 0 {
 		return refuse("limit", nil)
 	}
 	return nil
+}
+
+// Only a pending body read consumes the idle budget; encryption and output
+// backpressure do not. Cancelling the request interrupts the transport's read.
+type snapshotBody struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	in     io.Reader
+}
+
+func (b snapshotBody) Read(p []byte) (int, error) {
+	timer := time.AfterFunc(snapshotReadIdle, b.cancel)
+	n, err := b.in.Read(p)
+	timer.Stop()
+	if err != nil && !errors.Is(err, io.EOF) {
+		return n, snapshotReadFailure(b.ctx, err)
+	}
+	return n, err
+}
+
+func snapshotReadFailure(ctx context.Context, err error) error {
+	if errors.Is(context.Cause(ctx), errSnapshotIdle) {
+		return refuse("snapshot-lost", errSnapshotIdle)
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+		return refuse("snapshot-deadline", context.DeadlineExceeded)
+	}
+	return refuse("snapshot-lost", err)
 }
 
 func (c *Client) openSnapshot(ctx context.Context, token []byte, client *http.Client) (*http.Response, error) {
@@ -143,7 +185,7 @@ func (c *Client) openSnapshot(ctx context.Context, token []byte, client *http.Cl
 	req.Header.Set("X-Vault-Token", string(token))
 	response, err := client.Do(req)
 	if err != nil {
-		return nil, refuse("connect", ctx.Err())
+		return nil, refuse("connect", ctxCause(ctx, err))
 	}
 	return response, nil
 }

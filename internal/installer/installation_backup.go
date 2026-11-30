@@ -251,7 +251,7 @@ func (s installationBackupSource) withBackupStore(ctx context.Context, call func
 		if errors.Is(err, secretstore.ErrSnapshotAccess) {
 			return false, storeAccessProblem()
 		}
-		return false, recoveryProblem()
+		return false, err
 	}
 	return true, nil
 }

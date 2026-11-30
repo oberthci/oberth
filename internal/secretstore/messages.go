@@ -19,6 +19,8 @@ func refusalCatalogue() map[string][2]string {
 		"address":              {"Secret store address is invalid.", "Use an HTTPS origin without credentials, path, query or fragment."},
 		"trust":                {"Secret store trust is missing.", "Supply its trusted CA and certificate server name."},
 		"connect":              {"Secret store connection failed.", "Check the store address, certificate and readiness, then retry."},
+		"snapshot-lost":        {"Store connection lost", "Check the store Pod and port-forward, then rerun the backup."},
+		"snapshot-deadline":    {"Backup deadline expired", "Check the store Pod and port-forward, then rerun the backup."},
 		"sealed":               {"Secret store is sealed.", "An administrator runs oberth unseal, then retry."},
 		"request":              {"Secret store refused the request.", "Check the configured role, account, policy and store state."},
 		"response":             {"Secret store returned an invalid response.", "Use the supported store API and retry with a complete response."},

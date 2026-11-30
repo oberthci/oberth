@@ -144,7 +144,7 @@ func (c *Client) Close() { c.http.CloseIdleConnections() }
 func refuse(code string, cause error) *publicerr.Error {
 	reason, remedy := refusal(code)
 	kind := publicerr.InvalidInput
-	if code == "sealed" || code == "configuration" || code == "connect" || code == "broker" || code == "response" {
+	if code == "sealed" || code == "configuration" || code == "connect" || code == "broker" || code == "response" || code == "snapshot-lost" || code == "snapshot-deadline" {
 		kind = publicerr.Unavailable
 	}
 	return publicerr.New(kind, reason, remedy, cause)
