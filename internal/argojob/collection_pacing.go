@@ -48,12 +48,28 @@ func (e *Executor) retryArchive(t *tracking, cause error) {
 	e.retryArchiveLocked(t, cause)
 }
 
+// Release failures retain the existing backoff after archival has ended.
+func (e *Executor) retryRelease(t *tracking, cause error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.retryCollectionLocked(t, cause, true)
+}
+
 func (e *Executor) retryArchiveLocked(t *tracking, cause error) {
+	e.retryCollectionLocked(t, cause, false)
+}
+
+func (e *Executor) retryCollectionLocked(t *tracking, cause error, release bool) {
+	t.lastError = cause.Error()
+	if !release && e.collectionExpired(t) {
+		// Capture completion cannot postpone release or move a cleanup retry.
+		e.queue.Add(t.binding.Workflow.Name)
+		return
+	}
 	delay := min(archiveRetryBase<<min(t.archiveFailures, 6), archiveRetryMax)
-	if !t.collectionUntil.IsZero() && !e.collectionExpired(t) {
+	if !release && !t.collectionUntil.IsZero() {
 		delay = min(delay, t.collectionUntil.Sub(e.config.Now()))
 	}
-	t.lastError = cause.Error()
 	t.archiveFailures++
 	t.archiveRetryAt = e.config.Now().Add(delay)
 	e.queue.AddAfter(t.binding.Workflow.Name, delay)

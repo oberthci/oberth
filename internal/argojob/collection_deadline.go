@@ -106,7 +106,7 @@ func (e *Executor) settleExpiredCollection(parent context.Context, t *tracking) 
 	}
 	if parent.Err() == nil {
 		if err != nil {
-			e.retryArchive(t, err)
+			e.retryRelease(t, err)
 		} else {
 			e.queue.Forget(t.binding.Workflow.Name)
 			e.retire(t)
