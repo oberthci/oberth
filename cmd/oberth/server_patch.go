@@ -8,9 +8,9 @@ import (
 )
 
 func (h heldRuns) Patch(ctx context.Context, r stateport.Run, q apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
-	b, err := h.binding(ctx, r)
-	if err != nil {
-		return apicontract.RunPatch{}, err
+	b := recordedRunBinding(r)
+	if b.Validate() != nil {
+		return apicontract.RunPatch{}, assistpatch.Unavailable()
 	}
 	p, err := h.native.RunPatch(ctx, b, assistpatch.ReadRequest{Step: q.Step, Digest: q.SHA256, Offset: q.ByteOffset, Limit: q.MaxBytes})
 	if err != nil {

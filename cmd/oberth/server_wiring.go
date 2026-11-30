@@ -106,7 +106,7 @@ func (o *serverOwners) ListRefs(ctx context.Context, repo string) ([]gitport.Ref
 	return o.cache.ListRefs(ctx, repo)
 }
 func (o *serverOwners) Cancel(ctx context.Context, r stateport.Run, force bool) error {
-	b := nativebinding.RunBinding{Workflow: nativebinding.Object{Namespace: r.Admission.Identity.Namespace, Name: r.Origin.WorkflowName, UID: r.Origin.NativeUID()}, RepositoryID: r.RepositoryID, RunID: r.ID, Revision: r.Admission.SourceReceipt.Revision, Ref: r.Ref, Trigger: string(r.Origin.Trigger), Identity: r.Admission.Digest, SpecSHA256: r.Admission.SpecDigest}
+	b := recordedRunBinding(r)
 	if b.Workflow.UID == "" {
 		return nil
 	}

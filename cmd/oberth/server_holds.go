@@ -25,6 +25,10 @@ type holdNative interface {
 
 type heldRuns struct{ native holdNative }
 
+func recordedRunBinding(r stateport.Run) nativebinding.RunBinding {
+	return nativebinding.RunBinding{Workflow: nativebinding.Object{Namespace: r.Admission.Identity.Namespace, Name: r.Origin.WorkflowName, UID: r.Origin.NativeUID()}, RepositoryID: r.RepositoryID, RunID: r.ID, Revision: r.Admission.SourceReceipt.Revision, Ref: r.Ref, Trigger: string(r.Origin.Trigger), Identity: r.Admission.Digest, SpecSHA256: r.Admission.SpecDigest}
+}
+
 func (h heldRuns) binding(ctx context.Context, r stateport.Run) (nativebinding.RunBinding, error) {
 	b, found, err := h.native.Find(ctx, r)
 	if err == nil && !found {
