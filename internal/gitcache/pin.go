@@ -130,7 +130,7 @@ func trackingName(name string) string {
 
 // reaches reports whether commit is in the cache and reachable from head.
 func (c *Cache) reaches(ctx context.Context, p, commit, head string) (bool, error) {
-	if err := c.commit(ctx, p, commit); isAbsent(err) {
+	if err := c.ancestryCommit(ctx, p, commit, head); isAbsent(err) {
 		return false, nil
 	} else if err != nil {
 		return false, err
@@ -144,6 +144,30 @@ func (c *Cache) reaches(ctx context.Context, p, commit, head string) (bool, erro
 		return true, nil
 	}
 	return c.ancestor(ctx, p, commit, head)
+}
+
+// Equality avoids merge-base only after native parsing confirms that the named
+// object itself is a commit, including its body. The second batch expression
+// parses the commit; checking its returned name also refuses a peeled tag.
+func (c *Cache) ancestryCommit(ctx context.Context, p, commit, head string) error {
+	if commit != head {
+		return c.commit(ctx, p, commit)
+	}
+	data, err := c.capture(ctx, command{dir: p,
+		args:  []string{"cat-file", "--batch-check=%(objectname) %(objecttype)"},
+		input: strings.NewReader(commit + "\n" + commit + "^{commit}\n")}, 256)
+	if err != nil {
+		return err
+	}
+	first, _, _ := strings.Cut(string(data), "\n")
+	if first == commit+" missing" {
+		return &gitport.AbsentError{Ref: commit}
+	}
+	want := commit + " commit"
+	if string(data) != want+"\n"+want {
+		return refuse("commit type")
+	}
+	return nil
 }
 
 func (c *Cache) producer(ctx context.Context, repo string) (Remote, error) {
