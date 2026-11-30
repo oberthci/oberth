@@ -15,6 +15,7 @@ func (t *timingOwner) health(event argowatch.NativeObservation) {
 			return
 		}
 	}
+	t.invalidateNodeInput(event)
 	for uid, p := range t.pendingPods {
 		if event.Source != "pod" {
 			continue

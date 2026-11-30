@@ -1,6 +1,8 @@
 package argowatch
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"reflect"
 	"slices"
 
@@ -134,4 +136,11 @@ func nativeUpdateFacts(object runtime.Object) runtime.Object {
 		}
 	}
 	return object
+}
+
+// NodeFactsFingerprint shares the cache's bounded semantic projection with
+// receipt observers. Heartbeats and resource versions are not evidence.
+func NodeFactsFingerprint(node *core.Node) ([32]byte, error) {
+	body, err := json.Marshal(compactNode(node))
+	return sha256.Sum256(body), err
 }

@@ -71,3 +71,34 @@ func TestNativeResyncDoesNotInvalidateObserverReads(t *testing.T) {
 		t.Fatal("changed native evidence was suppressed")
 	}
 }
+
+func TestNodeFactsFingerprintIgnoresOnlyNonEvidence(t *testing.T) {
+	before := &core.Node{ObjectMeta: meta.ObjectMeta{Name: "node", UID: "one"}, Status: core.NodeStatus{Conditions: []core.NodeCondition{{Type: core.NodeMemoryPressure, Status: core.ConditionTrue}}}}
+	fingerprint, err := NodeFactsFingerprint(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := before.DeepCopy()
+	after.ResourceVersion = "2"
+	after.Status.Conditions[0].LastHeartbeatTime = meta.Now()
+	after.Status.Conditions[0].Message = "heartbeat"
+	same, err := NodeFactsFingerprint(after)
+	if err != nil || same != fingerprint {
+		t.Fatal("heartbeat changed receipt facts", err)
+	}
+	for _, change := range []func(*core.Node){
+		func(n *core.Node) { n.UID = "two" },
+		func(n *core.Node) { n.Status.Conditions[0].Status = core.ConditionFalse },
+		func(n *core.Node) { n.Status.Conditions[0].LastTransitionTime = meta.Now() },
+		func(n *core.Node) {
+			n.Spec.Taints = []core.Taint{{Key: "node.kubernetes.io/memory-pressure", Effect: core.TaintEffectNoSchedule}}
+		},
+	} {
+		next := after.DeepCopy()
+		change(next)
+		got, err := NodeFactsFingerprint(next)
+		if err != nil || got == fingerprint {
+			t.Fatal("semantic Node fact was suppressed", err)
+		}
+	}
+}

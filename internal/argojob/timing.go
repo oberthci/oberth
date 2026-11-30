@@ -37,7 +37,7 @@ type timingOwner struct {
 	owner                         *Executor
 	workflow                      stepmodel.NativeTiming
 	steps                         map[string]stepmodel.NativeTiming
-	nodes                         map[string]int
+	nodes                         map[string]*timingNodeLink
 	details                       map[string]stateport.NativeDetail
 	dirtyDetails                  map[string]bool
 	dictionaryBytes               int
@@ -181,15 +181,7 @@ func (r *timingRegistry) receiveHealth(event argowatch.NativeObservation) {
 
 func (r *timingRegistry) receiveObject(event argowatch.NativeObservation) {
 	if node, ok := event.Object.(*core.Node); ok {
-		for owner := range r.nodes[node.Name] {
-			if !owner.accepts() {
-				continue
-			}
-			if owner.nodeObject(event, node) {
-				owner.owner.queue.Add(timingQueueKey(owner.binding.Workflow.Name))
-			}
-			owner.advanceTimingInput(event)
-		}
+		r.receiveNode(event, node)
 		return
 	}
 	name := ""
