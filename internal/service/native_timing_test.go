@@ -5,24 +5,24 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 type timingReadFixture struct {
 	value stepmodel.NativeTiming
 	paths []string
+	calls int
 }
 
-func (f *timingReadFixture) WorkflowTiming(context.Context, string) (stepmodel.NativeTiming, error) {
-	return f.value, nil
-}
-func (f *timingReadFixture) NativeTiming(_ context.Context, _ string, paths []string) (map[string]stepmodel.NativeTiming, error) {
+func (f *timingReadFixture) RunTiming(_ context.Context, run string, paths []string) (stateport.NativeTimingBatch, error) {
+	f.calls++
 	f.paths = append([]string{}, paths...)
 	values := map[string]stepmodel.NativeTiming{}
 	for _, path := range paths {
 		values[path] = f.value
 	}
-	return values, nil
+	return stateport.NativeTimingBatch{RunID: run, Workflow: f.value, Steps: values}, nil
 }
 
 func TestNativeTimingReadIsPagedBoundAndWithholdsInternalReferences(t *testing.T) {
@@ -40,7 +40,7 @@ func TestNativeTimingReadIsPagedBoundAndWithholdsInternalReferences(t *testing.T
 		t.Fatal(err)
 	}
 	assertNativeDisclosure(t, got)
-	if !reflect.DeepEqual(reader.paths, []string{"selected"}) || len(got.Steps) != 1 || got.Steps[0].Timing == nil || got.Timing == nil {
+	if reader.calls != 1 || !reflect.DeepEqual(reader.paths, []string{"selected"}) || len(got.Steps) != 1 || got.Steps[0].Timing == nil || got.Timing == nil {
 		t.Fatal("timing read escaped selected page", reader.paths, got)
 	}
 	reader.value.WorkflowUID = "foreign"

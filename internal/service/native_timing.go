@@ -8,24 +8,24 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func (s *Service) readStepTiming(ctx context.Context, r *stateport.Run) error {
+func (s *Service) readTiming(ctx context.Context, r *stateport.Run) (stepmodel.NativeTiming, error) {
 	if s.c.Timing == nil {
-		return nil
+		return stepmodel.NativeTiming{}, nil
 	}
 	paths := make([]string, 0, len(r.Steps))
 	for _, step := range r.Steps {
 		paths = append(paths, step.Path)
 	}
-	values, err := s.c.Timing.NativeTiming(ctx, r.ID, paths)
+	values, err := s.c.Timing.RunTiming(ctx, r.ID, paths)
 	if err != nil {
-		return err
+		return stepmodel.NativeTiming{}, err
 	}
 	for i := range r.Steps {
-		if value, ok := values[r.Steps[i].Path]; ok {
+		if value, ok := values.Steps[r.Steps[i].Path]; ok {
 			r.Steps[i].Timing = &value
 		}
 	}
-	return nil
+	return values.Workflow, nil
 }
 
 func publicTiming(value stepmodel.NativeTiming, uid string) *stepmodel.NativeTiming {
@@ -69,14 +69,7 @@ func timingSource(source string) bool {
 	return source == "workflow" || source == "pod" || source == "node"
 }
 
-func (s *Service) readWorkflowTiming(ctx context.Context, run stateport.Run, v *stepmodel.RunSummary) error {
-	if s.c.Timing == nil {
-		return nil
-	}
-	value, err := s.c.Timing.WorkflowTiming(ctx, run.ID)
-	if err != nil {
-		return err
-	}
+func projectTiming(value stepmodel.NativeTiming, run stateport.Run, v *stepmodel.RunSummary) {
 	v.Timing = publicTiming(value, run.Origin.NativeUID())
 	for i := range v.Steps {
 		if run.Steps[i].Timing != nil {
@@ -88,5 +81,4 @@ func (s *Service) readWorkflowTiming(ctx context.Context, run stateport.Run, v *
 			v.Steps[i].Detail += "\n" + timingDetail(*v.Steps[i].Timing)
 		}
 	}
-	return nil
 }

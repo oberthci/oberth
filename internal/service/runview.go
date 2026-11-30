@@ -91,15 +91,16 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 }
 
 func (s *Service) recordWithTiming(ctx context.Context, a actor.Actor, r *stateport.Run) (apicontract.RunRecord, error) {
-	if err := s.readStepTiming(ctx, r); err != nil {
+	value, err := s.readTiming(ctx, r)
+	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
 	record, err := s.record(ctx, a, *r)
 	if err != nil {
 		return record, err
 	}
-	if err := s.readWorkflowTiming(ctx, *r, &record.RunSummary); err != nil {
-		return record, err
+	if s.c.Timing != nil {
+		projectTiming(value, *r, &record.RunSummary)
 	}
 	return record, nil
 }

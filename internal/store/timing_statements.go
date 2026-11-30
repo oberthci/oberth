@@ -7,7 +7,7 @@ import (
 )
 
 type timingStatements struct {
-	binding, read, write *sql.Stmt
+	binding, read, write, keys, bytes, detailRead, detailWrite *sql.Stmt
 }
 
 type timingTransaction struct {
@@ -16,21 +16,34 @@ type timingTransaction struct {
 }
 
 func prepareTimingStatements(ctx context.Context, db *sql.DB) (*timingStatements, error) {
-	binding, err := db.PrepareContext(ctx, `SELECT origin FROM runs WHERE id=?`)
-	if err != nil {
-		return nil, databaseError(err)
+	s := new(timingStatements)
+	for _, entry := range []struct {
+		target **sql.Stmt
+		query  string
+	}{
+		{&s.binding, `SELECT r.origin,t.value FROM runs r LEFT JOIN native_timing t ON t.run_id=r.id AND t.kind='workflow' AND t.path='' WHERE r.id=?`},
+		{&s.read, `SELECT value FROM native_timing WHERE run_id=? AND kind=? AND path=?`},
+		{&s.write, `INSERT INTO native_timing VALUES(?,?,?,?) ON CONFLICT(run_id,kind,path) DO UPDATE SET value=excluded.value`},
+		{&s.keys, `SELECT count(*) FROM native_timing WHERE run_id=? AND kind='step'`},
+		{&s.bytes, `SELECT coalesce(sum(length(CAST(value AS BLOB))+length(path)),0) FROM native_timing WHERE run_id=? AND kind='detail'`},
+		{&s.detailRead, `SELECT EXISTS(SELECT 1 FROM native_timing WHERE run_id=? AND kind='detail' AND path=?)`},
+		{&s.detailWrite, `INSERT INTO native_timing VALUES(?,'detail',?,?) ON CONFLICT(run_id,kind,path) DO NOTHING`},
+	} {
+		stmt, err := db.PrepareContext(ctx, entry.query)
+		if err != nil {
+			return nil, errors.Join(databaseError(err), s.close())
+		}
+		*entry.target = stmt
 	}
-	read, err := db.PrepareContext(ctx, `SELECT value FROM native_timing WHERE run_id=? AND kind=? AND path=?`)
-	if err != nil {
-		return nil, errors.Join(databaseError(err), binding.Close())
-	}
-	write, err := db.PrepareContext(ctx, `INSERT INTO native_timing VALUES(?,?,?,?) ON CONFLICT(run_id,kind,path) DO UPDATE SET value=excluded.value`)
-	if err != nil {
-		return nil, errors.Join(databaseError(err), read.Close(), binding.Close())
-	}
-	return &timingStatements{binding: binding, read: read, write: write}, nil
+	return s, nil
 }
 
 func (s *timingStatements) close() error {
-	return errors.Join(s.binding.Close(), s.read.Close(), s.write.Close())
+	var errs []error
+	for _, stmt := range []*sql.Stmt{s.binding, s.read, s.write, s.keys, s.bytes, s.detailRead, s.detailWrite} {
+		if stmt != nil {
+			errs = append(errs, stmt.Close())
+		}
+	}
+	return errors.Join(errs...)
 }

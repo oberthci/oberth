@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"slices"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -15,32 +14,33 @@ import (
 type nativeTimingBudget struct {
 	keys, bytes int
 	changed     bool
-	workflow    stepmodel.NativeTiming
 	omitted     stepmodel.NativeOmissions
 }
 
-func writeNativeTiming(ctx context.Context, tx timingTransaction, batch stateport.NativeTimingBatch) error {
-	if err := validateNativeTiming(ctx, tx, batch); err != nil {
+func writeNativeTiming(ctx context.Context, tx timingTransaction, batch nativeTimingWrite) error {
+	previous, err := validateNativeTiming(ctx, tx, batch)
+	if err != nil {
 		return err
 	}
-	budget := nativeTimingBudget{workflow: batch.Workflow.Clone()}
-	if len(batch.Steps) > 0 {
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM native_timing WHERE run_id=? AND kind='step'`, batch.RunID).Scan(&budget.keys); err != nil {
+	budget := nativeTimingBudget{}
+	if len(batch.steps) > 0 {
+		if err := tx.StmtContext(ctx, tx.queries.keys).QueryRowContext(ctx, batch.run).Scan(&budget.keys); err != nil {
 			return databaseError(err)
 		}
 	}
-	if len(batch.Details) > 0 {
-		if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(length(CAST(value AS BLOB))+length(path)),0) FROM native_timing WHERE run_id=? AND kind='detail'`, batch.RunID).Scan(&budget.bytes); err != nil {
+	if len(batch.details) > 0 {
+		if err := tx.StmtContext(ctx, tx.queries.bytes).QueryRowContext(ctx, batch.run).Scan(&budget.bytes); err != nil {
 			return databaseError(err)
 		}
 	}
-	if err := writeNativeDetails(ctx, tx.Tx, batch, &budget); err != nil {
+	if err := writeNativeDetails(ctx, tx, batch, &budget); err != nil {
 		return err
 	}
 	if err := writeNativeStepTimings(ctx, tx, batch, &budget); err != nil {
 		return err
 	}
-	written, err := writeTimingRow(ctx, tx, timingRow{run: batch.RunID, kind: "workflow", value: stateport.BoundNativeTiming(budget.workflow, ""), omitted: budget.omitted})
+	batch.workflow.omitted = budget.omitted
+	written, err := updateTimingRow(ctx, tx, batch.workflow, previous)
 	if err != nil {
 		return err
 	}
@@ -50,31 +50,27 @@ func writeNativeTiming(ctx context.Context, tx timingTransaction, batch statepor
 	return nil
 }
 
-func validateNativeTiming(ctx context.Context, tx timingTransaction, batch stateport.NativeTimingBatch) error {
+func validateNativeTiming(ctx context.Context, tx timingTransaction, batch nativeTimingWrite) (string, error) {
 	var body string
-	err := tx.StmtContext(ctx, tx.queries.binding).QueryRowContext(ctx, batch.RunID).Scan(&body)
+	var previous sql.NullString
+	err := tx.StmtContext(ctx, tx.queries.binding).QueryRowContext(ctx, batch.run).Scan(&body, &previous)
 	if err != nil {
-		return databaseError(err)
+		return "", databaseError(err)
 	}
 	var origin model.RunOrigin
 	if err := json.Unmarshal([]byte(body), &origin); err != nil {
-		return refuse(corrupt, err)
+		return "", refuse(corrupt, err)
 	}
 	uid := origin.NativeUID()
-	if uid == "" || batch.Workflow.WorkflowUID != uid {
-		return refuse(bindingChanged, nil)
+	if uid == "" || batch.uid != uid {
+		return "", refuse(bindingChanged, nil)
 	}
-	for _, value := range batch.Steps {
-		if value.WorkflowUID != uid || value.Process != batch.Workflow.Process || value.Sequence > batch.Workflow.Sequence {
-			return refuse(bindingChanged, nil)
-		}
-	}
-	return nil
+	return previous.String, nil
 }
 
-func writeNativeDetails(ctx context.Context, tx *sql.Tx, batch stateport.NativeTimingBatch, budget *nativeTimingBudget) error {
-	for _, detail := range batch.Details {
-		written, omitted, err := writeTimingDetail(ctx, tx, timingDetailRow{batch.RunID, detail}, &budget.bytes)
+func writeNativeDetails(ctx context.Context, tx timingTransaction, batch nativeTimingWrite, budget *nativeTimingBudget) error {
+	for _, detail := range batch.details {
+		written, omitted, err := writeTimingDetail(ctx, tx, detail, &budget.bytes)
 		if err != nil {
 			return err
 		}
@@ -86,14 +82,9 @@ func writeNativeDetails(ctx context.Context, tx *sql.Tx, batch stateport.NativeT
 	return nil
 }
 
-func writeNativeStepTimings(ctx context.Context, tx timingTransaction, batch stateport.NativeTimingBatch, budget *nativeTimingBudget) error {
-	paths := make([]string, 0, len(batch.Steps))
-	for path := range batch.Steps {
-		paths = append(paths, path)
-	}
-	slices.Sort(paths)
-	for _, path := range paths {
-		written, omitted, err := writeStepTiming(ctx, tx, timingRow{run: batch.RunID, kind: "step", path: path, value: stateport.BoundNativeTiming(batch.Steps[path], path)}, &budget.keys)
+func writeNativeStepTimings(ctx context.Context, tx timingTransaction, batch nativeTimingWrite, budget *nativeTimingBudget) error {
+	for _, row := range batch.steps {
+		written, omitted, err := writeStepTiming(ctx, tx, row, &budget.keys)
 		if err != nil {
 			return err
 		}

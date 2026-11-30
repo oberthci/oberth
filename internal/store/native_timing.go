@@ -25,9 +25,17 @@ func (s *Store) SaveNativeTimings(ctx context.Context, batches []stateport.Nativ
 	if len(batches) == 0 || len(batches) > stateport.NativeTimingBatchLimit {
 		return refuse(invalid, nil)
 	}
+	prepared := make([]nativeTimingWrite, len(batches))
+	for i, batch := range batches {
+		value, err := prepareNativeTiming(batch)
+		if err != nil {
+			return err
+		}
+		prepared[i] = value
+	}
 	return s.observe(ctx, func(tx *sql.Tx) error {
 		changed := false
-		for _, batch := range batches {
+		for _, batch := range prepared {
 			err := writeNativeTiming(ctx, timingTransaction{Tx: tx, queries: s.timing}, batch)
 			var same unchanged
 			if errors.As(err, &same) {
@@ -49,6 +57,7 @@ type timingRow struct {
 	run, kind, path string
 	value           stepmodel.NativeTiming
 	omitted         stepmodel.NativeOmissions
+	body            string
 }
 
 func writeStepTiming(ctx context.Context, tx timingTransaction, row timingRow, keys *int) (bool, int, error) {
@@ -69,14 +78,6 @@ func writeStepTiming(ctx context.Context, tx timingTransaction, row timingRow, k
 	return written, 0, err
 }
 
-func writeTimingRow(ctx context.Context, tx timingTransaction, row timingRow) (bool, error) {
-	previous, _, err := readTimingRow(ctx, tx, row)
-	if err != nil {
-		return false, err
-	}
-	return updateTimingRow(ctx, tx, row, previous)
-}
-
 func readTimingRow(ctx context.Context, tx timingTransaction, row timingRow) (string, bool, error) {
 	var previous string
 	err := tx.StmtContext(ctx, tx.queries.read).QueryRowContext(ctx, row.run, row.kind, row.path).Scan(&previous)
@@ -87,6 +88,7 @@ func readTimingRow(ctx context.Context, tx timingTransaction, row timingRow) (st
 }
 
 func updateTimingRow(ctx context.Context, tx timingTransaction, row timingRow, previous string) (bool, error) {
+	omitted := row.value.Omitted
 	if previous != "" {
 		var old stepmodel.NativeTiming
 		if err := json.Unmarshal([]byte(previous), &old); err != nil {
@@ -99,7 +101,10 @@ func updateTimingRow(ctx context.Context, tx timingTransaction, row timingRow, p
 	}
 	row.value.Omitted.Keys += row.omitted.Keys
 	row.value.Omitted.Details += row.omitted.Details
-	body := encode(stateport.BoundNativeTiming(row.value, row.path))
+	body := row.body
+	if row.value.Omitted != omitted {
+		body = encode(stateport.BoundNativeTiming(row.value, row.path))
+	}
 	_, err := tx.StmtContext(ctx, tx.queries.write).ExecContext(ctx, row.run, row.kind, row.path, body)
 	return err == nil, databaseError(err)
 }
@@ -111,29 +116,24 @@ func retainedTimingOmissions(a, b stepmodel.NativeOmissions) stepmodel.NativeOmi
 type timingDetailRow struct {
 	run    string
 	detail stateport.NativeDetail
+	body   string
 }
 
-func writeTimingDetail(ctx context.Context, tx *sql.Tx, row timingDetailRow, bytes *int) (bool, bool, error) {
+func writeTimingDetail(ctx context.Context, tx timingTransaction, row timingDetailRow, bytes *int) (bool, bool, error) {
 	detail := row.detail
-	if detail.Message != "" {
-		detail = stateport.BoundNativeDetail(detail.Message)
-	}
-	if !validNativeDetail(detail) {
-		return false, false, refuse(invalid, nil)
-	}
 	var exists bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM native_timing WHERE run_id=? AND kind='detail' AND path=?)`, row.run, detail.Digest).Scan(&exists); err != nil {
+	if err := tx.StmtContext(ctx, tx.queries.detailRead).QueryRowContext(ctx, row.run, detail.Digest).Scan(&exists); err != nil {
 		return false, false, databaseError(err)
 	}
 	if exists {
 		return false, false, nil
 	}
-	body := encode(detail)
+	body := row.body
 	size := len(body) + len(detail.Digest)
 	if size > stateport.NativeDetailBytes || size+*bytes > stateport.NativeDictionaryBytes {
 		return false, true, nil
 	}
-	result, err := tx.ExecContext(ctx, `INSERT INTO native_timing VALUES(?,'detail',?,?) ON CONFLICT(run_id,kind,path) DO NOTHING`, row.run, detail.Digest, body)
+	result, err := tx.StmtContext(ctx, tx.queries.detailWrite).ExecContext(ctx, row.run, detail.Digest, body)
 	if err != nil {
 		return false, false, databaseError(err)
 	}

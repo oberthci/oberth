@@ -28,8 +28,7 @@ type Decision struct {
 }
 
 type TimingStore interface {
-	WorkflowTiming(context.Context, string) (stepmodel.NativeTiming, error)
-	NativeTiming(context.Context, string, []string) (map[string]stepmodel.NativeTiming, error)
+	RunTiming(context.Context, string, []string) (stateport.NativeTimingBatch, error)
 }
 
 type RunStore interface {
