@@ -33,7 +33,7 @@ func (a application) libraryDiagnostics(ctx context.Context, serve bool) (*libra
 	logrus.SetOutput(io.Discard)
 	logrus.SetLevel(logrus.WarnLevel)
 	logrus.AddHook(libraryHook{diagnostics: d})
-	grpclog.SetLoggerV2(grpclog.NewLoggerV2(io.Discard, io.Discard, d))
+	grpclog.SetLoggerV2(grpclog.NewLoggerV2(io.Discard, d, io.Discard))
 	return d, logging.WithLogger(ctx, logging.NewSlogLoggerCustom(logging.Error, logging.Text, d))
 }
 

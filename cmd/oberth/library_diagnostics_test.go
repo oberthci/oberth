@@ -226,8 +226,8 @@ func TestLibraryGrpcServeReportsOnce(t *testing.T) {
 	checkLibraryServeRecords(t, "serve-grpc", 1)
 }
 
-func TestLibraryGrpcWarningsUseDiscard(t *testing.T) {
-	checkLibraryServeRecords(t, "serve-grpc-warning", 0)
+func TestLibraryGrpcServeReportsWarningsOnce(t *testing.T) {
+	checkLibraryServeRecords(t, "serve-grpc-warning", 1)
 }
 
 func checkLibraryServeRecords(t *testing.T, mode string, want int) {

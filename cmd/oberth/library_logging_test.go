@@ -24,7 +24,7 @@ import (
 
 func TestLibraryBackendsReportFailuresWithoutRawRecords(t *testing.T) {
 	t.Parallel()
-	for _, backend := range []string{"std-log", "slog", "klog", "klog-legacy", "klog-warning", "runtime", "runtime-context", "argo", "logrus", "grpc", "live-reset", "unknown-private", "attrs", "concurrent", "otel", "executor"} {
+	for _, backend := range []string{"std-log", "slog", "klog", "klog-legacy", "klog-warning", "runtime", "runtime-context", "argo", "logrus", "grpc", "live-reset", "unknown-private", "attrs", "concurrent", "otel", "executor", "grpc-warning"} {
 		t.Run(backend, func(t *testing.T) {
 			out, diagnostic := libraryProcess(t, backend)
 			if !strings.Contains(out, "operation-failed") || !strings.Contains(diagnostic, "Also seen: A connection or service problem.") {
