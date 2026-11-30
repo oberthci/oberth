@@ -3,6 +3,7 @@ package argowatch
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 
@@ -13,7 +14,7 @@ import (
 
 func compactNode(node *core.Node) *core.Node {
 	conditions := slices.DeleteFunc(slices.Clone(node.Status.Conditions), func(c core.NodeCondition) bool {
-		return c.Type != core.NodeReady && c.Type != core.NodeMemoryPressure && c.Type != core.NodeDiskPressure && c.Type != core.NodePIDPressure
+		return !timingNodeCondition(c)
 	})
 	conditions = conditions[:min(len(conditions), 4)]
 	for i := range conditions {
@@ -141,6 +142,21 @@ func nativeUpdateFacts(object runtime.Object) runtime.Object {
 // NodeFactsFingerprint shares the cache's bounded semantic projection with
 // receipt observers. Heartbeats and resource versions are not evidence.
 func NodeFactsFingerprint(node *core.Node) ([32]byte, error) {
+	// Receipt diagnosis also sees raw conditions. If the cache projection clips
+	// relevant entries, its hash cannot prove that the raw evidence is unchanged.
+	count := 0
+	for _, condition := range node.Status.Conditions {
+		if timingNodeCondition(condition) {
+			count++
+		}
+		if count > 4 {
+			return [32]byte{}, errors.New("node facts exceed projection budget")
+		}
+	}
 	body, err := json.Marshal(compactNode(node))
 	return sha256.Sum256(body), err
+}
+
+func timingNodeCondition(c core.NodeCondition) bool {
+	return c.Type == core.NodeReady || c.Type == core.NodeMemoryPressure || c.Type == core.NodeDiskPressure || c.Type == core.NodePIDPressure
 }

@@ -102,3 +102,14 @@ func TestNodeFactsFingerprintIgnoresOnlyNonEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestNodeFingerprintRefusesClippedEvidence(t *testing.T) {
+	node := &core.Node{Status: core.NodeStatus{Conditions: []core.NodeCondition{{Type: core.NodeReady}, {Type: core.NodeMemoryPressure}, {Type: core.NodeDiskPressure}, {Type: core.NodePIDPressure}, {Type: core.NodeNetworkUnavailable}}}}
+	if _, err := NodeFactsFingerprint(node); err != nil {
+		t.Fatal("unrelated condition disabled bounded fingerprint", err)
+	}
+	node.Status.Conditions = append(node.Status.Conditions, core.NodeCondition{Type: core.NodeReady})
+	if _, err := NodeFactsFingerprint(node); err == nil {
+		t.Fatal("clipped relevant condition was treated as complete evidence")
+	}
+}

@@ -107,3 +107,32 @@ func TestNativeTimingNodeReconnectNeedsFreshFacts(t *testing.T) {
 		t.Fatal("new source epoch reused old Node fingerprint")
 	}
 }
+
+func TestNativeTimingNodeConditionOverflowIsReobserved(t *testing.T) {
+	e, owner, value := indexedTiming(t)
+	value.Attempts[0].EvictionResource = "memory_pressure"
+	owner.setRow("build", value)
+	event := nodeReceiptEvent(e, 1)
+	node := event.Object.(*core.Node)
+	node.UID = "node-uid"
+	for _, kind := range []core.NodeConditionType{core.NodeReady, core.NodeDiskPressure, core.NodePIDPressure, core.NodeReady, core.NodeMemoryPressure} {
+		node.Status.Conditions = append(node.Status.Conditions, core.NodeCondition{Type: kind, Status: core.ConditionFalse, LastTransitionTime: meta.NewTime(e.config.Now().Add(-time.Second))})
+	}
+	e.timings.receive(event)
+	owner.changed = false
+	clear(owner.dirty)
+	next := node.DeepCopy()
+	next.Status.Conditions[4].Status = core.ConditionTrue
+	event.Sequence++
+	event.Object = next
+	e.timings.receive(event)
+	found := false
+	for _, cause := range owner.steps["build"].Causes {
+		if cause.Cause == "memory_pressure" {
+			found = true
+		}
+	}
+	if !found || !owner.changed || !owner.dirty["build"] {
+		t.Fatal("fingerprint suppressed changed evidence beyond cache projection")
+	}
+}
