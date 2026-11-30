@@ -15,7 +15,7 @@ func TestLogUsageBudgetStateAndWAL(t *testing.T) {
 	root, database := seedStateUsage(t)
 	before, err := os.ReadDir(root)
 	storageUsageOK(t, err)
-	out, err := stateStorageUsage(t.Context(), database)
+	out, err := stateStorageUsage(t.Context(), database, "")
 	if err != nil || !out.Complete || out.Database.Logical != 8<<20 || out.Database.Allocated != 0 || out.WAL.Logical != 4096 || out.WAL.Allocated != 4096 {
 		t.Fatal("sparse database or WAL mischarged", out, err)
 	}
@@ -70,14 +70,14 @@ func TestLogUsageStateHardlinksAndDepth(t *testing.T) {
 	database := filepath.Join(root, "state.sqlite")
 	storageUsageOK(t, os.WriteFile(database, make([]byte, 4096), 0600))
 	storageUsageOK(t, os.Link(database, filepath.Join(root, "alias")))
-	out, err := stateStorageUsage(t.Context(), database)
+	out, err := stateStorageUsage(t.Context(), database, "")
 	if err != nil || out.Complete || out.BudgetHeadroomBytes != nil || out.LogicalBytes != stateFileBytes(t, root).Logical+4096 {
 		t.Fatal("linked state was counted twice or granted headroom", out, err)
 	}
 	deep := filepath.Join(root, strings.Repeat("child/", 34))
 	storageUsageOK(t, os.MkdirAll(deep, 0700))
 	storageUsageOK(t, os.WriteFile(filepath.Join(deep, "unseen"), make([]byte, 1<<20), 0600))
-	out, err = stateStorageUsage(t.Context(), database)
+	out, err = stateStorageUsage(t.Context(), database, "")
 	if err != nil || out.Complete || out.LogicalBytes >= 1<<20 || out.BudgetHeadroomBytes != nil {
 		t.Fatal("depth limit was ignored", out, err)
 	}
@@ -109,13 +109,13 @@ func TestLogUsageStateUnknownAndBounded(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(root, "unknown")); err != nil {
 		t.Fatal(err)
 	}
-	out, err := stateStorageUsage(t.Context(), database)
+	out, err := stateStorageUsage(t.Context(), database, "")
 	if err != nil || out.Complete || out.UnknownEntries != 1 || out.BudgetHeadroomBytes != nil || out.LogicalBytes >= 1<<20 {
 		t.Fatal("unknown link followed or granted headroom", out, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := stateStorageUsage(ctx, database); !errors.Is(err, context.Canceled) {
+	if _, err := stateStorageUsage(ctx, database, ""); !errors.Is(err, context.Canceled) {
 		t.Fatal("state inventory ignored cancellation", err)
 	}
 	checkStateTraversalBound(t, root)

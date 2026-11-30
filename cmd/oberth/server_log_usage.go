@@ -40,7 +40,7 @@ func (a serverAdministration) logStoragePreview(ctx context.Context) (logcontrac
 		return preview, err
 	}
 	preview.StartedAt = started
-	state, err := stateStorageUsage(ctx, a.owner.c.config.DatabaseFile)
+	state, err := stateStorageUsage(ctx, a.owner.c.config.DatabaseFile, a.owner.platform.executable)
 	if err != nil {
 		return preview, err
 	}

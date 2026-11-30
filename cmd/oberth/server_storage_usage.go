@@ -10,19 +10,21 @@ import (
 	"syscall"
 
 	"github.com/oberthci/oberth/internal/logcontract"
+	"github.com/oberthci/oberth/internal/reponame"
 )
 
 type stateInventory struct {
-	root      *os.Root
-	database  string
-	remaining int
-	seen      map[[2]uint64]bool
-	out       logcontract.StateStorage
+	root       *os.Root
+	database   string
+	executable string
+	remaining  int
+	seen       map[[2]uint64]bool
+	out        logcontract.StateStorage
 }
 
 // Only metadata is inspected. No state, Git or credential contents are read.
-func stateStorageUsage(ctx context.Context, database string) (logcontract.StateStorage, error) {
-	s := stateInventory{database: filepath.Base(database), remaining: 1_000_000, seen: map[[2]uint64]bool{}, out: logcontract.StateStorage{Complete: true, BudgetBytes: 4 << 30}}
+func stateStorageUsage(ctx context.Context, database, executable string) (logcontract.StateStorage, error) {
+	s := stateInventory{database: filepath.Base(database), executable: executable, remaining: 1_000_000, seen: map[[2]uint64]bool{}, out: logcontract.StateStorage{Complete: true, BudgetBytes: 4 << 30}}
 	if database == "" {
 		s.out.Complete = false
 		return s.out, nil
@@ -121,7 +123,7 @@ func (s *stateInventory) account(name string, info os.FileInfo) bool {
 		return false
 	}
 	s.seen[id] = true
-	if !info.Mode().IsRegular() && !info.IsDir() {
+	if !info.Mode().IsRegular() && !info.IsDir() && !s.productSymlink(name, info.Mode()) {
 		s.out.Complete = false
 		s.out.UnknownEntries++
 	}
@@ -137,4 +139,23 @@ func (s *stateInventory) account(name string, info os.FileInfo) bool {
 	to.Logical += size.Logical
 	to.Allocated += size.Allocated
 	return true
+}
+
+func (s *stateInventory) productSymlink(name string, mode os.FileMode) bool {
+	if mode&os.ModeSymlink == 0 || s.executable == "" {
+		return false
+	}
+	if name != filepath.Join("runtime", "git-ssh") {
+		parts := strings.Split(filepath.ToSlash(name), "/")
+		if len(parts) != 6 || parts[0] != "git" || parts[4] != "hooks" ||
+			(parts[5] != "pre-receive" && parts[5] != "reference-transaction") || !strings.HasSuffix(parts[3], ".git") {
+			return false
+		}
+		if _, err := reponame.ParseRepository(strings.Join(parts[1:3], "/") + "/" + strings.TrimSuffix(parts[3], ".git")); err != nil {
+			return false
+		}
+	}
+	// Read only the link text. The executable and its contents are never inspected.
+	target, err := s.root.Readlink(name)
+	return err == nil && target == s.executable
 }
