@@ -60,6 +60,7 @@ type tracking struct {
 	archiveFailures          int
 	collectionUntil          time.Time
 	collectionAbandoned      bool
+	collectionReportPending  bool
 	evidenceUntil            time.Time
 	captures                 map[string]bool
 	pending                  map[string]captureJob

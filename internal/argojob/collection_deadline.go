@@ -134,15 +134,17 @@ func (e *Executor) abandonCollection(parent context.Context, t *tracking, readyE
 	ctx, cancel := context.WithTimeout(parent, e.config.ObservationTimeout)
 	changed, releaseErr := e.releaseIncomplete(ctx, t.binding)
 	cancel()
+	t.collectionReportPending = t.collectionReportPending || changed
 	if releaseErr != nil {
 		return errors.Join(markErr, releaseErr)
 	}
-	if changed {
+	if t.collectionReportPending {
 		e.mu.Lock()
 		lastError := t.lastError
 		e.mu.Unlock()
 		e.config.Metrics.IncompleteEvidence.Add(1)
 		e.config.Logger.ErrorContext(parent, reasonCollectionIncomplete, "run_id", t.binding.RunID, "cause", errors.Join(errors.New("collection deadline exceeded: "+lastError), markErr))
+		t.collectionReportPending = false
 	}
 	t.settled = true
 	return nil
@@ -162,13 +164,14 @@ func (e *Executor) releaseIncomplete(ctx context.Context, b nativebinding.RunBin
 }
 
 func (e *Executor) updateCollection(ctx context.Context, b nativebinding.RunBinding, update func(*wf.Workflow) bool) (bool, error) {
-	changed := true // Confirmed absence also settles an incomplete collection.
+	changed := false
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		w, err := e.config.Workflows.Get(ctx, b.Workflow.Name, meta.GetOptions{})
 		if apierrors.IsNotFound(err) {
+			changed = true // Confirmed absence also settles an incomplete collection.
 			return nil
 		}
 		if err != nil {
