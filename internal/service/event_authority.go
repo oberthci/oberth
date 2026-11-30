@@ -36,6 +36,12 @@ func (s *Service) rebindEventScope(ctx context.Context, current actor.Actor, q e
 	return q, err
 }
 
+// Delivery confirms authority and selected repositories. The expanded catalogue
+// is already part of the read; rebuilding a list discarded here adds no check.
+func (s *Service) confirmEventScope(ctx context.Context, a actor.Actor, q eventQuery) error {
+	return s.recheckSnapshot(ctx, readAuthority{a, "events_wait"}, append(slices.Clone(q.Repos), q.runRepositories...)...)
+}
+
 func (s *Service) eventTimeout(ctx context.Context, a actor.Actor, q eventQuery, cause error) (apicontract.EventResult, error) {
 	if ctx.Err() != nil {
 		return apicontract.EventResult{}, ctx.Err()
@@ -51,7 +57,7 @@ func (s *Service) eventTimeout(ctx context.Context, a actor.Actor, q eventQuery,
 	if err != nil {
 		return apicontract.EventResult{}, err
 	}
-	if _, _, err := s.refreshEventScope(ctx, a, q); err != nil {
+	if err := s.confirmEventScope(ctx, a, q); err != nil {
 		return apicontract.EventResult{}, err
 	}
 	return apicontract.EventResult{EventPage: page, TimedOut: true}, nil

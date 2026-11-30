@@ -129,7 +129,7 @@ func (s *Service) eventsWait(ctx context.Context, a actor.Actor, q eventQuery) (
 		}
 		result := apicontract.EventResult{EventPage: page}
 		if len(page.Events) > 0 || page.Gap || page.HasMore {
-			if _, _, err := s.refreshEventScope(ctx, a, q); err != nil {
+			if err := s.confirmEventScope(ctx, a, q); err != nil {
 				return apicontract.EventResult{}, err
 			}
 			return result, nil
