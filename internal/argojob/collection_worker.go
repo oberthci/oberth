@@ -76,7 +76,7 @@ func (e *Executor) collectFinished(t *tracking) {
 		}
 	}
 	seed := trackingSeed{child: t.child, completed: true, archiveOnly: true, historical: historical}
-	if t.settled && !e.expired(t) {
+	if t.previousComplete || t.settled && !e.expired(t) {
 		seed.archiveEvidenceUntil = t.evidenceUntil
 	}
 	e.collector.track(t.binding, t.plan, seed)

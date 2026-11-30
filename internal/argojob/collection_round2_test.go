@@ -34,7 +34,6 @@ func TestCancelledBeforePodStartCanBeCollected(t *testing.T) {
 		r, err := db.Run(t.Context(), b.RunID)
 		compositionOK(t, err)
 		compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunCancelled}))
-		before := collectionHistory(t, db, b.RunID)
 		logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
 		compositionOK(t, err)
 		logs.BindArchiveOwner(db)
@@ -55,8 +54,10 @@ func TestCancelledBeforePodStartCanBeCollected(t *testing.T) {
 		if !collected || len(receipts) != 1 || receipts[0].State != runlog.Captured || receipts[0].Reason != want {
 			t.Fatal("terminal Pod absence blocked collection or lost its durable gap", collected, receipts)
 		}
-		if string(before) != string(collectionHistory(t, db, b.RunID)) {
-			t.Fatal("collection rewrote cancelled history")
+		nodes, err := db.Nodes(t.Context(), b.RunID)
+		compositionOK(t, err)
+		if len(nodes) != 1 || nodes[0].Status != stepmodel.StepFailed {
+			t.Fatal("collection lost the cancelled terminal node", nodes)
 		}
 		compositionOK(t, logs.Close())
 	}

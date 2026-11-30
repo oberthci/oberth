@@ -186,8 +186,8 @@ func (s *collectionScan) archiveAbsentNode(ctx context.Context, n wf.NodeStatus,
 	return entries, nil
 }
 
-// Finished runs are read-only history. Collection resumes only their log copies;
-// it never reprojects steps or opens another native-evidence write sequence.
+// A committed handoff is read-only. Before that handoff, the record finalizer
+// also protects terminal evidence missed by the live observer or a restart.
 func (e *Executor) observeArchive(ctx context.Context, t *tracking) error {
 	ready, err := e.archiveReady(ctx, t)
 	if err != nil {
@@ -230,6 +230,9 @@ func (e *Executor) collectArchive(ctx context.Context, t *tracking, w *wf.Workfl
 	}
 	if err = e.archivedEntries(ctx, t.binding, entries); err != nil {
 		return &archiveCheckError{err}
+	}
+	if err := e.recordCollected(ctx, t, w, pods); err != nil {
+		return err
 	}
 	if err := e.handoffArchive(ctx, t, len(entries) == 0); err != nil {
 		return err

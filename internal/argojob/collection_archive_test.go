@@ -76,16 +76,16 @@ func TestCollectionKeepsSourcesPastEvidenceDeadlineUntilArchivesCommit(t *testin
 	if premature.Load() || archives.calls.Load() == 0 || slices.Contains(f.Object.Finalizers, nativebinding.RecordFinalizer) {
 		t.Fatal("cleanup escaped the durable archive gate", premature.Load(), archives.calls.Load(), f.Object.Finalizers, ctx.Err())
 	}
-	assertTimedOutArchive(t, db, logs, b.RunID)
+	assertRecoveredArchive(t, db, logs, b.RunID)
 }
 
-func assertTimedOutArchive(t *testing.T, db *store.Store, logs *runlog.Store, id string) {
+func assertRecoveredArchive(t *testing.T, db *store.Store, logs *runlog.Store, id string) {
 	t.Helper()
 	record, err := db.Run(t.Context(), id)
 	compositionOK(t, err)
 	body, _, err := logs.Read(t.Context(), id, runlog.ReadRequest{OwnOnly: true})
-	if err != nil || record.Status != stepmodel.RunPassed || record.EvidenceComplete || string(body) != "container output\n" {
-		t.Fatal("archive completion rewrote timed-out evidence or lost output", record, string(body), err)
+	if err != nil || record.Status != stepmodel.RunPassed || !record.EvidenceComplete || string(body) != "container output\n" {
+		t.Fatal("archive completion lost recoverable evidence or output", record, string(body), err)
 	}
 }
 

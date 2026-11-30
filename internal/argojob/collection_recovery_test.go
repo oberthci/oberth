@@ -38,7 +38,7 @@ func TestCollectionResumesAfterFinishAndBackfillsMissingTTL(t *testing.T) {
 		collected := false
 		native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {
 			collected = true
-			if string(before) != string(collectionHistory(t, s, b.RunID)) {
+			if historical && string(before) != string(collectionHistory(t, s, b.RunID)) {
 				t.Fatal("collection rewrote finished history")
 			}
 			body, _, err := logs.Read(t.Context(), b.RunID, runlog.ReadRequest{OwnOnly: true})

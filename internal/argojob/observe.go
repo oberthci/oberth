@@ -264,18 +264,22 @@ func (e *Executor) process(ctx context.Context, name string) {
 	budget := e.observationBudget(t)
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	if e.expired(t) {
-		e.exhausted(parent, t, errors.New("terminal evidence window expired"))
-		e.queue.Forget(name)
-		e.collectFinished(t)
-		e.retire(t)
-		return
-	}
 	err := e.observe(ctx, t)
 	if parent.Err() != nil {
 		return
 	}
 	e.logObservation(ctx, t, err)
+	// The finalizer retains the source while this name waits in the queue.
+	// Read it once more before expiry can invalidate the durable evidence.
+	if e.expired(t) {
+		if !t.previousComplete {
+			e.exhausted(parent, t, errors.Join(errors.New("terminal evidence window expired"), err))
+		}
+		e.queue.Forget(name)
+		e.collectFinished(t)
+		e.retire(t)
+		return
+	}
 	if err == nil {
 		e.observationSucceeded(t)
 		return
@@ -319,7 +323,7 @@ func (e *Executor) observe(ctx context.Context, t *tracking) error {
 }
 
 func (e *Executor) observationBudget(t *tracking) time.Duration {
-	if t.completed && !t.archiveOnly {
+	if t.completed && !t.archiveOnly && !e.expired(t) {
 		return min(e.config.ObservationTimeout, t.evidenceUntil.Sub(e.config.Now()))
 	}
 	return e.config.ObservationTimeout
