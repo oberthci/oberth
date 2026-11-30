@@ -116,13 +116,13 @@ function runWhen(run) {
  return h("span", {class: "when", title: fullTimes(run)}, word && h("span", {class: "at-word"}, word), h("time", {datetime: at, title: fullTime(at)}, time(at)), run.started_at ? [" · ", clock(run)] : null);
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }
-// A pass that is not evidence keeps its word and is drawn as other runs that are no result.
+// A qualified pass keeps its word and uses the neutral colour.
 function state(status, reason) {
  const kind = status === "passed" && notEvidence(reason) ? "other" : status;
  return h("span", {class: "state " + kind}, h("span", {class: "mark " + kind, "aria-hidden": "true"}), status + " ");
 }
-// C2's reasons for a run that is never evidence: such a pass is grey, never green.
-const notEvidenceReasons = ["resumed; not evidence", "assisted; not evidence"];
+// Qualified passes keep their reason and use the neutral colour.
+const notEvidenceReasons = ["resumed; not evidence", "assisted; not evidence", "credential withheld: not default branch", "credential withheld: default unverified"];
 function notEvidence(reason) { return notEvidenceReasons.includes(reason); }
 setInterval(() => document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end); }), 1000);
 function replace(region, nodes) {

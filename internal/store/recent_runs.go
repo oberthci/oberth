@@ -12,7 +12,7 @@ import (
 // recentRunsQuery walks the run_history index once per named repository and
 // stops after its newest runs, so the read costs the same however long a
 // history is. Rows come oldest first within each repository.
-const recentRunsQuery = `SELECT repositories.canonical,runs.id,runs.status,runs.ref,json_extract(runs.summary,'$.created_at'),runs.origin
+const recentRunsQuery = `SELECT repositories.canonical,runs.id,runs.status,runs.ref,json_extract(runs.summary,'$.created_at'),runs.origin,coalesce(json_extract(runs.summary,'$.display_reason'),'')
 FROM repositories JOIN runs ON runs.sequence IN(SELECT recent.sequence FROM runs AS recent
 WHERE recent.repo_id=repositories.id ORDER BY recent.sequence DESC LIMIT ?)
 WHERE `
@@ -37,7 +37,7 @@ func (s *Store) RecentRuns(ctx context.Context, repositories []string) (map[stri
 		var created sql.NullString
 		var origin string
 		var mark stateport.RunMark
-		if err := rows.Scan(&repo, &mark.ID, &mark.Status, &mark.Ref, &created, &origin); err != nil {
+		if err := rows.Scan(&repo, &mark.ID, &mark.Status, &mark.Ref, &created, &origin, &mark.DisplayReason); err != nil {
 			return nil, databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(origin), &mark.Origin); err != nil {

@@ -18,11 +18,16 @@ func withheldGrant(step, path string) admissioncontract.GrantEvidence {
 }
 
 func TestWithheldCredentialsAdmitWithoutDelivery(t *testing.T) {
-	t.Run("withheld_only", func(t *testing.T) { assertWithheldCredentials(t, false) })
-	t.Run("mixed", func(t *testing.T) { assertWithheldCredentials(t, true) })
+	t.Run("withheld_only", func(t *testing.T) { assertWithheldCredentials(t, false, admissioncontract.CredentialWithheldReason) })
+	t.Run("mixed", func(t *testing.T) { assertWithheldCredentials(t, true, admissioncontract.CredentialWithheldReason) })
 }
 
-func assertWithheldCredentials(t *testing.T, mixed bool) {
+func TestUnverifiedCredentialsAdmitWithoutDelivery(t *testing.T) {
+	t.Run("withheld_only", func(t *testing.T) { assertWithheldCredentials(t, false, admissioncontract.CredentialUnverifiedReason) })
+	t.Run("mixed", func(t *testing.T) { assertWithheldCredentials(t, true, admissioncontract.CredentialUnverifiedReason) })
+}
+
+func assertWithheldCredentials(t *testing.T, mixed bool, reason string) {
 	t.Helper()
 	r := secretSelectionRequest(t, "public/withheld")
 	r.Grants = []admissioncontract.GrantEvidence{withheldGrant("main", "public/withheld"), clusterGrant("*", "secret", "public/withheld")}
@@ -30,6 +35,7 @@ func assertWithheldCredentials(t *testing.T, mixed bool) {
 		r = secretSelectionRequest(t, "public/withheld,public/delivered")
 		r.Grants = []admissioncontract.GrantEvidence{withheldGrant("main", "public/withheld"), clusterGrant("main", "secret", "public/delivered")}
 	}
+	r.Grants[0].WithheldReason = reason
 	hooks := identityHooks()
 	if mixed {
 		hooks.LoginAudience = "login"
@@ -45,10 +51,10 @@ func assertWithheldCredentials(t *testing.T, mixed bool) {
 	}
 	checkWithheldInput(t, input, mixed)
 	view := prepared.View()
-	if len(view.Plan.Entries) != 1 || view.Plan.Entries[0].CredentialReason != admissioncontract.CredentialWithheldReason || !view.Plan.Entries[0].CredentialIntent {
+	if len(view.Plan.Entries) != 1 || view.Plan.Entries[0].CredentialReason != reason || !view.Plan.Entries[0].CredentialIntent {
 		t.Fatal("plan lost withheld reason or declaration intent", view.Plan)
 	}
-	if view.Grants[0].WithheldReason != admissioncontract.CredentialWithheldReason {
+	if view.Grants[0].WithheldReason != reason {
 		t.Fatal("audit evidence lost withheld reason", view.Grants)
 	}
 }
@@ -85,11 +91,16 @@ func TestWithheldProjectedIdentityHasNoToken(t *testing.T) {
 		name   string
 		inline bool
 	}{{"root", false}, {"inline", true}} {
-		t.Run(item.name, func(t *testing.T) { assertWithheldIdentity(t, item.inline) })
+		t.Run(item.name, func(t *testing.T) { assertWithheldIdentity(t, item.inline, admissioncontract.CredentialWithheldReason) })
 	}
 }
 
-func assertWithheldIdentity(t *testing.T, inline bool) {
+func TestUnverifiedProjectedIdentityHasNoToken(t *testing.T) {
+	t.Run("root", func(t *testing.T) { assertWithheldIdentity(t, false, admissioncontract.CredentialUnverifiedReason) })
+	t.Run("inline", func(t *testing.T) { assertWithheldIdentity(t, true, admissioncontract.CredentialUnverifiedReason) })
+}
+
+func assertWithheldIdentity(t *testing.T, inline bool, reason string) {
 	t.Helper()
 	w := simpleWorkflow()
 	template := &w.Spec.Templates[0]
@@ -105,6 +116,7 @@ func assertWithheldIdentity(t *testing.T, inline bool) {
 	r := requestFor(t, w)
 	g := withheldGrant(step, "identity")
 	g.Kind, g.Audience = "identity", "publisher"
+	g.WithheldReason = reason
 	r.Grants = []admissioncontract.GrantEvidence{g}
 	prepared, err := Prepare(t.Context(), r, Policy{}, identityHooks())
 	if err != nil || prepared == nil {
@@ -115,7 +127,7 @@ func assertWithheldIdentity(t *testing.T, inline bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(raw, []byte(`"serviceAccountToken"`)) || v.Plan.Entries[0].CredentialReason != admissioncontract.CredentialWithheldReason || !v.Plan.Entries[0].CredentialIntent {
+	if bytes.Contains(raw, []byte(`"serviceAccountToken"`)) || v.Plan.Entries[0].CredentialReason != reason || !v.Plan.Entries[0].CredentialIntent {
 		t.Fatal("withheld identity still projects a token or lost its reason", v.Plan)
 	}
 }

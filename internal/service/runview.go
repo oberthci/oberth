@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -297,10 +298,12 @@ func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []stateport
 	return out, nil
 }
 
-// markReasons gives each recent run its not-evidence reason, so no strip
-// shows a resumed or assisted pass as an ordinary one.
+// markReasons keeps the qualifications that distinguish a pass in a strip.
 func markReasons(marks []stateport.RunMark) []stateport.RunMark {
 	for i := range marks {
+		if reason := marks[i].DisplayReason; reason != admissioncontract.CredentialWithheldReason && reason != admissioncontract.CredentialUnverifiedReason {
+			marks[i].DisplayReason = ""
+		}
 		if reason := notEvidence(marks[i].Origin, marks[i].Status); reason != "" {
 			marks[i].DisplayReason = reason
 		}

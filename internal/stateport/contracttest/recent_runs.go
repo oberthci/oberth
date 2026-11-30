@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -22,7 +23,10 @@ func checkRecentRuns(t *testing.T, f RunFixture) {
 	for i := range stateport.RecentRunLimit + 2 {
 		r := acceptOneRun(t, f, RunCase{ID: fmt.Sprint("main-", i), Ref: fmt.Sprintf("refs/heads/topic-%d", i)})
 		if status := statuses[i%len(statuses)]; status != stepmodel.RunQueued {
-			mustRun(t, f.Port.Finish(t.Context(), stateport.Action{Actor: r.Origin.Actor}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: status}))
+			if status == stepmodel.RunPassed {
+				r.DisplayReason = admissioncontract.CredentialUnverifiedReason
+			}
+			mustRun(t, f.Port.Finish(t.Context(), stateport.Action{Actor: r.Origin.Actor}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: status, Reason: r.DisplayReason}))
 			r.Status = status
 		}
 		want = append(want, r)
@@ -53,7 +57,7 @@ func checkMarks(t *testing.T, got []stateport.RunMark, want []stateport.Run) {
 	}
 	for i, r := range want {
 		m := got[i]
-		if m.ID != r.ID || m.Status != r.Status || m.Ref != r.Ref || !m.CreatedAt.Equal(r.CreatedAt) {
+		if m.ID != r.ID || m.Status != r.Status || m.Ref != r.Ref || !m.CreatedAt.Equal(r.CreatedAt) || m.DisplayReason != r.DisplayReason {
 			t.Fatal("recent run out of order or changed", i, m, r.RunSummary)
 		}
 	}

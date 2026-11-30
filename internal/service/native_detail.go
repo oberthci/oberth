@@ -80,6 +80,7 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 		v.DisplayReason, v.Diagnostic = "", nil
 	}
 	v.Detail, v.Diagnostic = projectNativeDetail(v.Detail, v.Diagnostic)
+	v.Detail = credentialDetail(v.DisplayReason, v.Detail)
 	for i := range v.Steps {
 		step := &v.Steps[i]
 		reason := safeNativeReason(step.DisplayReason)
@@ -91,6 +92,7 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 			step.DisplayReason, step.Diagnostic = "", nil
 		}
 		step.Detail, step.Diagnostic = projectNativeDetail(step.Detail, step.Diagnostic)
+		step.Detail = credentialDetail(step.DisplayReason, step.Detail)
 		if step.Diagnostic == nil {
 			step.Logs = nil
 			for j := range step.Attempts {
@@ -105,6 +107,13 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 			v.Failure.Retry.Detail = nativeDetailRestricted
 		}
 	}
+}
+
+func credentialDetail(reason, detail string) string {
+	if reason == admissioncontract.CredentialUnverifiedReason {
+		return strings.TrimSpace(detail + "\n" + admissioncontract.CredentialUnverifiedRemedy)
+	}
+	return detail
 }
 
 func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) (string, *stepmodel.NativeDiagnostic) {
@@ -198,7 +207,7 @@ func catalogueReason(reason string) bool {
 		reasonAssistedRun, reasonPromotionUnavailable, reasonPromotionEvidenceInvalid:
 		return true
 	case stateport.ReasonRestart, stateport.ReasonBranchDeleted, stateport.ReasonAdmission, stateport.ReasonCreateRefused,
-		stateport.ReasonRetentionRefused, stateport.ReasonRestartAbsent, stateport.ReasonWorkflowOwner, admissioncontract.CredentialWithheldReason:
+		stateport.ReasonRetentionRefused, stateport.ReasonRestartAbsent, stateport.ReasonWorkflowOwner, admissioncontract.CredentialWithheldReason, admissioncontract.CredentialUnverifiedReason:
 		return true
 	}
 	return false

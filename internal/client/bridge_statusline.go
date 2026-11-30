@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
@@ -149,15 +150,14 @@ func footerRun(run apicontract.RunRecord, runs []apicontract.RunRecord, now time
 	return clean(strings.Join(cells, " ")), color
 }
 
-// C2's reasons for a run that is never evidence; a pass with one is grey, as
-// other runs that are no result.
+// Qualified passes retain their native status and use the neutral colour.
 const (
 	reasonResumed  = "resumed; not evidence"
 	reasonAssisted = "assisted; not evidence"
 )
 
 func notEvidence(run apicontract.RunRecord) string {
-	if run.DisplayReason == reasonResumed || run.DisplayReason == reasonAssisted {
+	if run.DisplayReason == reasonResumed || run.DisplayReason == reasonAssisted || run.DisplayReason == admissioncontract.CredentialWithheldReason || run.DisplayReason == admissioncontract.CredentialUnverifiedReason {
 		return run.DisplayReason
 	}
 	return ""

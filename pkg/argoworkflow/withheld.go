@@ -35,12 +35,14 @@ func (g *graph) identityGrant(n *node, audience string) admissioncontract.GrantE
 }
 
 func (g *graph) credentialReason(n *node) string {
-	if slices.ContainsFunc(g.secretGrants[n.key], func(v admissioncontract.GrantEvidence) bool { return v.WithheldReason != "" }) {
-		return admissioncontract.CredentialWithheldReason
+	for _, grant := range g.secretGrants[n.key] {
+		if grant.WithheldReason != "" {
+			return grant.WithheldReason
+		}
 	}
 	for _, v := range n.template.Volumes {
-		if projectionAudience(v) != "" && g.identityGrant(n, projectionAudience(v)).WithheldReason != "" {
-			return admissioncontract.CredentialWithheldReason
+		if reason := g.identityGrant(n, projectionAudience(v)).WithheldReason; projectionAudience(v) != "" && reason != "" {
+			return reason
 		}
 	}
 	return ""

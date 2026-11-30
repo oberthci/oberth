@@ -54,7 +54,7 @@ func TestComposedGrantConditionUsesFreshForgeHistory(t *testing.T) {
 	if err := os.Rename(f.git.Bare, f.git.Bare+".offline"); err != nil {
 		t.Fatal(err)
 	}
-	f.checkConditionalAdmission(t, request, admissioncontract.CredentialWithheldReason)
+	f.checkConditionalAdmission(t, request, admissioncontract.CredentialUnverifiedReason)
 }
 
 func (f *composedFixture) checkConditionalAdmission(t *testing.T, r app.Request, reason string) {

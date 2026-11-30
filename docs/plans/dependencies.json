@@ -578,14 +578,17 @@
           "TransformInput"
         ],
         "C2": [
-          "CredentialWithheldReason"
+          "CredentialWithheldReason",
+          "CredentialUnverifiedReason",
+          "CredentialUnverifiedRemedy"
         ],
         "C3": [
           "ReleaseFacts",
           "IsReleaseParameter",
           "AssistEnabled",
           "CredentialWithheldReason",
-          "ScheduleParent"
+          "ScheduleParent",
+          "CredentialUnverifiedReason"
         ],
         "C5": [
           "ChildSpecDigest",
@@ -593,7 +596,9 @@
           "AssistEnabled"
         ],
         "C11": [
-          "ReleaseFacts"
+          "ReleaseFacts",
+          "CredentialWithheldReason",
+          "CredentialUnverifiedReason"
         ]
       }
     }
@@ -1426,6 +1431,7 @@
       "internal/model"
     ],
     "internal/client": [
+      "internal/admissioncontract",
       "internal/clientcert",
       "internal/model",
       "internal/publicerr",

@@ -182,7 +182,7 @@ func TestBridgeFooterNotEvidenceReason(t *testing.T) {
 	t.Parallel()
 	now := fake.NewClock().Now()
 	page := footerPage(now)
-	for _, c := range []struct{ status, reason, color string }{{"passed", "assisted; not evidence", "status-metadata"}, {"passed", "resumed; not evidence", "status-metadata"}, {"failed", "resumed; not evidence", "red"}, {"passed", "", "green"}} {
+	for _, c := range []struct{ status, reason, color string }{{"passed", "assisted; not evidence", "status-metadata"}, {"passed", "resumed; not evidence", "status-metadata"}, {"passed", "credential withheld: not default branch", "status-metadata"}, {"passed", "credential withheld: default unverified", "status-metadata"}, {"failed", "resumed; not evidence", "red"}, {"passed", "", "green"}} {
 		page.Runs[0].Status, page.Runs[0].DisplayReason = stepmodel.RunStatus(c.status), c.reason
 		var row struct {
 			Children []struct {

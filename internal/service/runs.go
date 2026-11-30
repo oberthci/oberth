@@ -87,13 +87,7 @@ func (s *Service) recordFinished(ctx context.Context, f finishedRecord) error {
 	if err := s.cancellationReason(ctx, r, &o); err != nil {
 		return err
 	}
-	reason := o.Reason
-	if reason == "" {
-		reason = runReason(o.Status)
-	}
-	if why := notEvidence(r.Origin, o.Status); why != "" {
-		reason = why
-	}
+	reason := finishedReason(r, o)
 	if r.Origin.Resumed() && o.Failure != nil {
 		// A resumed run is never rerun for its verdict: an unassisted run of
 		// its commit may be active.
@@ -118,6 +112,23 @@ func (s *Service) recordFinished(ctx context.Context, f finishedRecord) error {
 		s.schedule(intent.Publication.ID, nil)
 	}
 	return nil
+}
+
+func finishedReason(r stateport.Run, o FinishedRun) string {
+	if why := notEvidence(r.Origin, o.Status); why != "" {
+		return why
+	}
+	if o.Status == stepmodel.RunPassed {
+		for _, entry := range r.Admission.Plan.Entries {
+			if entry.CredentialReason != "" {
+				return entry.CredentialReason
+			}
+		}
+	}
+	if o.Reason != "" {
+		return o.Reason
+	}
+	return runReason(o.Status)
 }
 
 func (s *Service) event(r stateport.Run, kind model.EventKind, reason, key string) stateport.EventWrite {

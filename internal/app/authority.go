@@ -46,10 +46,10 @@ func NewAuthority(c AuthorityConfig) (*AuthorityReader, error) {
 }
 
 type authoritySnapshot struct {
-	request       *admissioncontract.PrepareRequest
-	policy        *argoworkflow.Policy
-	revision      string
-	defaultBranch bool
+	request             *admissioncontract.PrepareRequest
+	policy              *argoworkflow.Policy
+	revision            string
+	defaultBranchReason string
 }
 
 func (a *AuthorityReader) Load(ctx context.Context, s Scope) (admissioncontract.PrepareRequest, argoworkflow.Policy, error) {
@@ -68,12 +68,12 @@ func (a *AuthorityReader) Load(ctx context.Context, s Scope) (admissioncontract.
 		return admissioncontract.PrepareRequest{}, p, err
 	}
 	q := admissioncontract.PrepareRequest{Defaults: o.Defaults.Clone(), IdentityRequest: admissioncontract.IdentityRequest{Namespace: o.Namespace, PipelineAccount: name}}
-	defaultBranch := false
-	if !admissioncontract.ScheduleParent(s.Mode, model.RunTrigger(s.Trigger)) {
-		defaultBranch = !slices.ContainsFunc(snap.Grants, func(g stateport.GrantChange) bool { return g.DefaultBranchOnly }) || a.defaultBranchGrant(ctx, s)
+	defaultBranchReason := admissioncontract.CredentialWithheldReason
+	if !admissioncontract.ScheduleParent(s.Mode, model.RunTrigger(s.Trigger)) && slices.ContainsFunc(snap.Grants, func(g stateport.GrantChange) bool { return g.DefaultBranchOnly }) {
+		defaultBranchReason = a.defaultBranchGrant(ctx, s)
 	}
 	for _, g := range snap.Grants {
-		if err := (authoritySnapshot{request: &q, policy: &p, revision: strconv.FormatInt(snap.Revision, 10), defaultBranch: defaultBranch}).apply(ctx, g); err != nil {
+		if err := (authoritySnapshot{request: &q, policy: &p, revision: strconv.FormatInt(snap.Revision, 10), defaultBranchReason: defaultBranchReason}).apply(ctx, g); err != nil {
 			return q, p, err
 		}
 	}
@@ -112,8 +112,8 @@ func (a authoritySnapshot) apply(ctx context.Context, g stateport.GrantChange) e
 func (a authoritySnapshot) evidence(g stateport.GrantChange, kind string) admissioncontract.GrantEvidence {
 	evidence := admissioncontract.GrantEvidence{Repository: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Kind: kind, Revision: a.revision, State: admissioncontract.StateVerified}
 	evidence.DefaultBranchOnly = g.DefaultBranchOnly
-	if g.DefaultBranchOnly && !a.defaultBranch {
-		evidence.State, evidence.WithheldReason = admissioncontract.StateUnknown, admissioncontract.CredentialWithheldReason
+	if g.DefaultBranchOnly && a.defaultBranchReason != "" {
+		evidence.State, evidence.WithheldReason = admissioncontract.StateUnknown, a.defaultBranchReason
 	}
 	if g.Kind == stateport.GrantAudience {
 		evidence.Path, evidence.Audience = "identity", g.Path

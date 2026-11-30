@@ -198,7 +198,7 @@ func relativePath(p string) bool {
 	return literal(p) && p != "." && p != ".." && !path.IsAbs(p) && path.Clean(p) == p && !strings.HasPrefix(p, "../") && !strings.Contains(p, "\\")
 }
 func evidenceMatches(g admissioncontract.GrantEvidence, kind, value, audience string) bool {
-	withheld := (kind == "secret" || kind == "identity") && g.State == admissioncontract.StateUnknown && g.WithheldReason == admissioncontract.CredentialWithheldReason
+	withheld := (kind == "secret" || kind == "identity") && g.State == admissioncontract.StateUnknown && (g.WithheldReason == admissioncontract.CredentialWithheldReason || g.WithheldReason == admissioncontract.CredentialUnverifiedReason)
 	approved := g.State == admissioncontract.StateVerified || withheld
 	return g.Kind == kind && (kind == "identity" || g.Path == value) && g.Audience == audience && approved && g.Revision != ""
 }
