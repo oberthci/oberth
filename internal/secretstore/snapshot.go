@@ -50,7 +50,12 @@ func (c *Client) snapshotReadable(ctx context.Context, token []byte) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	defer response.Body.Close() // Leave private snapshot bytes unread.
+	defer response.Body.Close()
+	// Consume without retaining bytes so HTTP/TLS and the port-forward stream
+	// close normally. The request deadline also bounds this discard.
+	if _, err := io.Copy(io.Discard, response.Body); err != nil {
+		return false, refuse("connect", ctxCause(ctx, err))
+	}
 	switch response.StatusCode {
 	case http.StatusOK:
 		return true, nil

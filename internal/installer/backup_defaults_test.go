@@ -109,7 +109,7 @@ func upgradeSnapshotReview(t *testing.T, code int, want string) {
 	if !strings.Contains(text, want) || !strings.Contains(text, installer.BackupLogHint) || !strings.Contains(text, "Automatic upgrade backups are database-only") || strings.Contains(text, "private snapshot diagnostic") {
 		t.Fatal("review hid backup readiness or coverage", text)
 	}
-	if code == 403 && !strings.Contains(text, "--config CONFIG --ca-file CA with --token-file or --unseal-file") {
+	if code == 403 && !strings.Contains(text, "--config FILE --ca-file FILE --token-file FILE; retry.") {
 		t.Fatal("review remedy cannot run", text)
 	}
 	if !reflect.DeepEqual(before, directoryBytes(t, f.dir)) || len(f.charts.Applies) != applies {

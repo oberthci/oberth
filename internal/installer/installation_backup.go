@@ -128,7 +128,7 @@ func (i installationBackupInfo) storeHint() string {
 // to enable full backups, which refuse until then.
 const (
 	backupSetupReason = "Full backups need store snapshot access."
-	backupSetupRemedy = "Run oberth secretstore setup --backup-only --config CONFIG --ca-file CA with --token-file or --unseal-file; retry."
+	backupSetupRemedy = "Run oberth secretstore setup --backup-only --config FILE --ca-file FILE --token-file FILE; retry."
 	backupUnverified  = "Full backup: unverified; store access check failed."
 )
 

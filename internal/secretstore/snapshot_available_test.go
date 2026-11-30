@@ -7,14 +7,22 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/oberthci/oberth/internal/secretstore"
 )
 
-type unreadSnapshot struct{ closed bool }
+type probeSnapshot struct {
+	io.Reader
+	closed, eof bool
+}
 
-func (*unreadSnapshot) Read([]byte) (int, error) { panic("review read private snapshot bytes") }
-func (s *unreadSnapshot) Close() error           { s.closed = true; return nil }
+func (s *probeSnapshot) Read(p []byte) (int, error) {
+	n, err := s.Reader.Read(p)
+	s.eof = errors.Is(err, io.EOF)
+	return n, err
+}
+func (s *probeSnapshot) Close() error { s.closed = true; return nil }
 
 func TestSnapshotAvailabilityRequiresReadPermission(t *testing.T) {
 	for _, status := range []int{200, 403, 404, 503} {
@@ -26,7 +34,7 @@ func TestSnapshotAvailabilityRequiresReadPermission(t *testing.T) {
 
 func snapshotAvailability(t *testing.T, status int) {
 	t.Helper()
-	body, revoked := &unreadSnapshot{}, false
+	body, revoked := &probeSnapshot{Reader: strings.NewReader("private snapshot bytes")}, false
 	probes := 0
 	client := availabilityClient(t, snapshotTransport(func(r *http.Request) (*http.Response, error) {
 		switch r.URL.Path {
@@ -50,8 +58,16 @@ func snapshotAvailability(t *testing.T, status int) {
 		}
 	}))
 	available, err := client.SnapshotAvailable(t.Context(), secretstore.SnapshotRequest{Config: config(), JWT: []byte("projection")})
-	if available != (status == 200) || (err != nil) != (status == 503) || !body.closed || !revoked || probes != 1 {
-		t.Fatal("snapshot access probe or scoped cleanup was incorrect", available, err, body.closed, revoked, probes)
+	if available != (status == 200) || (err != nil) != (status == 503) || !revoked || probes != 1 {
+		t.Fatal("snapshot access probe or scoped cleanup was incorrect", available, err, revoked, probes)
+	}
+	assertProbeConsumed(t, body)
+}
+
+func assertProbeConsumed(t *testing.T, body *probeSnapshot) {
+	t.Helper()
+	if !body.closed || !body.eof {
+		t.Fatal("probe did not consume and close the response", body.closed, body.eof)
 	}
 }
 
@@ -76,6 +92,37 @@ func TestSnapshotAvailabilityRevokesAfterCancellation(t *testing.T) {
 	available, err := client.SnapshotAvailable(ctx, secretstore.SnapshotRequest{Config: config(), JWT: []byte("projection")})
 	if available || !errors.Is(err, context.Canceled) || !revoked {
 		t.Fatal("canceled probe retained authority or advertised access", available, err, revoked)
+	}
+}
+
+func TestSnapshotAvailabilityRejectsInterruptedBody(t *testing.T) {
+	for _, status := range []int{200, 403, 404} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			failure := errors.New("private snapshot interrupted")
+			body := &probeSnapshot{Reader: iotest.ErrReader(failure)}
+			revoked := false
+			client := availabilityClient(t, snapshotTransport(func(r *http.Request) (*http.Response, error) {
+				switch r.URL.Path {
+				case "/v1/auth/kubernetes/login":
+					return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"auth":{"client_token":"scoped-session"}}`))}, nil
+				case "/v1/sys/storage/raft/snapshot":
+					return &http.Response{StatusCode: status, Body: body}, nil
+				case "/v1/auth/token/revoke-self":
+					revoked = true
+					return &http.Response{StatusCode: 204, Body: http.NoBody}, nil
+				default:
+					t.Fatal("unexpected path", r.URL.Path)
+					return nil, errors.New("unexpected path")
+				}
+			}))
+			available, err := client.SnapshotAvailable(t.Context(), secretstore.SnapshotRequest{Config: config(), JWT: []byte("projection")})
+			if available || !errors.Is(err, failure) || !body.closed || !revoked {
+				t.Fatal("interrupted snapshot was accepted or retained authority", available, err, body.closed, revoked)
+			}
+			if strings.Contains(err.Error(), "private snapshot") {
+				t.Fatal("probe diagnostic exposed response data", err)
+			}
+		})
 	}
 }
 
