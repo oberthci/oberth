@@ -46,11 +46,8 @@ Hand-made namespaces stay outside removal; `default`/`kube-*` are forbidden. Rev
 compatible foreign definitions stay. Required schema fields and served/storage versions must match
 our pinned controller. Server namespace is the Argo instance ID; default controllers skip it. Ours
 watches its pipeline namespace; names include namespaces. Rollback keeps shared definitions.
-Assist remains disabled by the
-release's single gate. When enabled, install/upgrade review names `create` on `pods/exec` in the
-pipeline namespace for the server ServiceAccount alone. The installer derives this grant from the
-same gate as admission and resume; it is not an operator setting. Disabled releases render no exec
-permission. The controller and pipeline accounts receive none. See the [permission model](security.md#keys-recovery-and-trust).
+For assist permissions, see the [permission model](security.md#keys-recovery-and-trust); review
+shows the grant when enabled.
 Removing the Argo release keeps them by resource policy; every run object depends on those
 definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
 release notes name as compatible. Install and upgrade refuse workflow definitions that would drop

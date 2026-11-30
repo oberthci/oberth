@@ -49,12 +49,12 @@ missing bytes refuse. Declared/resolved secret routes, remaining steps, hooks an
 ineligible. Follow the [assistance procedure](operations.md#wait-retry-and-assist).
 
 ## Keys, recovery and trust
-
 When a release enables assist, the server ServiceAccount can create `pods/exec` only in its pipeline
-namespace. Kubernetes RBAC permits exec into any Pod there; held-step identity, eligibility and caller
-checks remain server responsibilities. Install/upgrade review shows this permission. The release's
-single assist gate controls the grant; disabled releases, controllers and pipeline accounts have no
-chart-granted exec permission. Cluster administrators can independently grant broader access.
+namespace. RBAC permits exec into any Pod there; held-step identity, eligibility and caller checks
+remain server duties. The grant is not an operator setting; install/upgrade review shows it.
+The release's single assist gate controls the server grant; disabled releases grant it no exec.
+The controller always has pipeline `pods/exec` create for cancellation, deadlines and sidecar stops.
+Pipeline accounts have no chart-granted exec permission. Cluster admins may grant broader access.
 
 Keep profile directories mode 0700 and credentials 0600. Use HTTPS, including localhost. The CLI
 checks the saved installation's CA, sends credentials only there and refuses redirects. The bridge

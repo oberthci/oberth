@@ -293,7 +293,7 @@ store's public reason with the CA field, without bytes or private causes.
 
 ### Fix and resume
 
-Protocol 3 requires a matching server and helper: before upgrade or rollback, release old holds or wait for their TTL; mismatched holds are invisible and fail natively at expiry, and changed sealed specs refuse resume. Pipeline Pod delete is the only additional server permission. Argo retry is pinned to v4.0.16. Before downgrading, cancel non-terminal resumed runs or wait for them to finish. An earlier server fails the successor record closed but can orphan its relabelled Workflow; remove oberth.ci/run-record by hand if needed. Rollback review flags the v0.30.19 schedule admission boundary: pause affected schedules, finish or cancel and collect every child, then remove their declarations and verify parent removal before downgrade; recreate schedules with the restored release before resuming. Rollback review requires retaining a verified v0.30.19+ recovery CLI for v0.30.19 signed backups and preserving the pre-upgrade backup; origin refusals advise restoring with the same or a newer release. Schema 9 adds metadata-only assist cycles; patch bytes never enter database backups. Residual: a server defect can delete any Pod in the pipeline namespace within its existing native execution authority.
+Protocol 3 requires a matching server and helper: before upgrade or rollback, release old holds or wait for their TTL; mismatched holds are invisible and fail natively at expiry, and changed sealed specs refuse resume. Protocol 2's Pod-replacement path added Pod delete; this is separate from the current conditional exec grant. Argo retry is pinned to v4.0.16. Before downgrading, cancel non-terminal resumed runs or wait for them to finish. An earlier server fails the successor record closed but can orphan its relabelled Workflow; remove oberth.ci/run-record by hand if needed. Rollback review flags the v0.30.19 schedule admission boundary: pause affected schedules, finish or cancel and collect every child, then remove their declarations and verify parent removal before downgrade; recreate schedules with the restored release before resuming. Rollback review requires retaining a verified v0.30.19+ recovery CLI for v0.30.19 signed backups and preserving the pre-upgrade backup; origin refusals advise restoring with the same or a newer release. Schema 9 adds metadata-only assist cycles; patch bytes never enter database backups. Residual: a server defect can delete any Pod in the pipeline namespace within its existing native execution authority.
 
 Keep assist OFF through skill and surface upgrades. Reload the originating server's complete
 versioned skill/manifest after reconnect; cached valid tool calls cannot detect stale prose.
@@ -301,3 +301,8 @@ Finish or abandon live holds before paired-helper changes; restart never redispa
 Only a verified live held Pod permits overlay reconstruction; otherwise bytes are unavailable.
 The person reviews one combined patch before its one commit and fresh unassisted pushed run.
 Skill changes and laptop tests do not waive native activation walks or enable the gate.
+
+The release's single assist gate adds `create` on core `pods/exec` only for the server namespace's
+`oberth` ServiceAccount in the pipeline namespace; disabled releases grant the server no exec permission.
+The controller always has pipeline `pods/exec` create for cancellation, deadlines and sidecar stops. See
+the [permission model](../security.md#keys-recovery-and-trust).
