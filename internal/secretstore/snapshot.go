@@ -169,12 +169,16 @@ func (b snapshotBody) Read(p []byte) (int, error) {
 
 func snapshotReadFailure(ctx context.Context, err error) error {
 	if errors.Is(context.Cause(ctx), errSnapshotIdle) {
-		return refuse("snapshot-lost", errSnapshotIdle)
+		err = errSnapshotIdle
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
-		return refuse("snapshot-deadline", context.DeadlineExceeded)
+		refusal := refuse("snapshot-deadline", context.DeadlineExceeded)
+		refusal.ID = "snapshot-deadline"
+		return refusal
 	}
-	return refuse("snapshot-lost", err)
+	refusal := refuse("snapshot-lost", err)
+	refusal.ID = "snapshot-lost"
+	return refusal
 }
 
 func (c *Client) openSnapshot(ctx context.Context, token []byte, client *http.Client) (*http.Response, error) {

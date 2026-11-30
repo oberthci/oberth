@@ -94,10 +94,9 @@ func inspectWhileWriting(out io.Writer, write func(io.Writer) error, inspect fun
 	err := write(io.MultiWriter(out, pipe))
 	_ = pipe.CloseWithError(err)
 	inspection := <-done
-	// An access refusal aborts the source before the inspector sees a snapshot,
-	// so its inspection error is only an echo. Any other failure keeps both:
-	// an inspector that rejects the stream first is the real cause.
-	if accessRefusal(err) {
+	// A known source failure explains the truncated stream. Other failures
+	// retain inspection, including an inspector that stopped the writer first.
+	if backupSourceRefusal(err) != nil {
 		return err
 	}
 	return errors.Join(err, inspection)

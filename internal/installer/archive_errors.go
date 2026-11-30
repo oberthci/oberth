@@ -13,17 +13,27 @@ func backupFailure(code string, err error, path string) error {
 	if err == nil {
 		return nil
 	}
-	if accessRefusal(err) {
+	if refusal := backupSourceRefusal(err); refusal != nil && refusal.Code() == publicerr.Forbidden {
 		return err
 	}
 	return described(code, err, path+"\n"+backupCause(err, err.Error()))
 }
 
-// accessRefusal reports an actionable access refusal that must reach the
-// operator as the top-level error, without wrapping or secondary causes.
-func accessRefusal(err error) bool {
+// backupSourceRefusal recognizes source failures whose truncated input cannot
+// supply an independent inspection diagnosis. Access refusals also stay top-level.
+func backupSourceRefusal(err error) *publicerr.Error {
 	var refusal *publicerr.Error
-	return errors.As(err, &refusal) && refusal.Code() == publicerr.Forbidden
+	if !errors.As(err, &refusal) {
+		return nil
+	}
+	if refusal.Code() == publicerr.Forbidden {
+		return refusal
+	}
+	switch refusal.ID {
+	case "snapshot-lost", "snapshot-deadline":
+		return refusal
+	}
+	return nil
 }
 
 func backupCause(err error, text string) string {

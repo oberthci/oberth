@@ -15,7 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/secretstore"
 )
 
-func TestBackupSnapshotLossReachesOperator(t *testing.T) {
+func TestBackupSnapshotLossHasNoInvalidResponse(t *testing.T) {
 	for _, caller := range []string{"operator", "account"} {
 		for _, scenario := range []struct {
 			name, reason string
@@ -33,6 +33,14 @@ func TestBackupSnapshotLossReachesOperator(t *testing.T) {
 				}
 				assertRenderedSnapshotLoss(t, err, scenario.reason)
 				f.unchanged(t)
+				var diagnostic bytes.Buffer
+				if code := (application{diagnostic: &diagnostic}).failed(installationFailure(err)); code != 1 {
+					t.Fatal("wrong failure exit", code)
+				}
+				t.Logf("complete diagnostic:\n%s", diagnostic.String())
+				if strings.Contains(diagnostic.String(), "invalid response") {
+					t.Fatal("transport interruption was also reported as an invalid response")
+				}
 			})
 		}
 	}
