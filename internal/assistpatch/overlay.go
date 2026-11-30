@@ -130,18 +130,30 @@ func (s State) checkBounds() error {
 	}
 	return nil
 }
+
+type ignoreMatchers map[string]gitignore.IgnoreMatcher
+
 func ignored(p string, rules map[string][]byte) bool {
+	return (ignoreMatchers{}).ignored(p, rules)
+}
+func (m ignoreMatchers) ignored(p string, rules map[string][]byte) bool {
 	for dir := path.Dir(p); ; dir = path.Dir(dir) {
-		if rule, ok := rules[path.Join(dir, ".gitignore")]; ok && matchesIgnore(p, dir, rule) {
-			return true
+		if rule, ok := rules[path.Join(dir, ".gitignore")]; ok && len(rule) > 0 {
+			matcher := m[dir]
+			if matcher == nil {
+				matcher = gitignore.NewGitIgnoreFromReader("/"+dir, bytes.NewReader(rule))
+				m[dir] = matcher
+			}
+			if matchesIgnore(p, dir, matcher) {
+				return true
+			}
 		}
 		if dir == "." {
 			return false
 		}
 	}
 }
-func matchesIgnore(p, dir string, rule []byte) bool {
-	matcher := gitignore.NewGitIgnoreFromReader("/"+dir, bytes.NewReader(rule))
+func matchesIgnore(p, dir string, matcher gitignore.IgnoreMatcher) bool {
 	if matcher.Match("/"+p, false) {
 		return true
 	}

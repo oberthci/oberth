@@ -47,9 +47,12 @@ func ReadBase(ctx context.Context, r io.Reader, wanted map[string]bool, tree map
 			return Base{}, err
 		}
 	}
-	return reader.finish(tree)
+	return reader.finish(ctx, tree)
 }
-func (r *baseReader) finish(tree map[string]int64) (Base, error) {
+func (r *baseReader) finish(ctx context.Context, tree map[string]int64) (Base, error) {
+	if err := ctx.Err(); err != nil {
+		return Base{}, err
+	}
 	base := Base{Files: r.base, Ignores: r.ignores}
 	for p := range r.wanted {
 		if mode := tree[p]; mode == 0100644 || mode == 0100755 {
@@ -58,10 +61,17 @@ func (r *baseReader) finish(tree map[string]int64) (Base, error) {
 			}
 		}
 	}
+	matchers := ignoreMatchers{}
 	for _, p := range Paths(tree) {
-		if ignored(p, base.Ignores) {
+		if err := ctx.Err(); err != nil {
+			return Base{}, err
+		}
+		if matchers.ignored(p, base.Ignores) {
 			base.IgnoredTracked = append(base.IgnoredTracked, p)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return Base{}, err
 	}
 	return base, nil
 }
