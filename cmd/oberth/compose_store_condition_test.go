@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -14,15 +13,12 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"os/exec"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -191,44 +187,6 @@ func conditionStoreProxy(target *url.URL, auth map[string]any) *httputil.Reverse
 		return err
 	}
 	return p
-}
-
-func startConditionStore(t *testing.T) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := listener.Addr().String()
-	_ = listener.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-	t.Cleanup(cancel)
-	command := exec.CommandContext(ctx, "bao", "server", "-dev", "-dev-listen-address="+address, "-dev-root-token-id=condition-fixture-root")
-	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
-	command.WaitDelay = time.Second
-	command.Stdout, command.Stderr = io.Discard, io.Discard
-	if err := command.Start(); err != nil {
-		t.Fatal("local store did not start", err)
-	}
-	t.Cleanup(func() { cancel(); _ = command.Wait() })
-	ticker := time.NewTicker(20 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			t.Fatal("local store startup timed out")
-		case <-ticker.C:
-			req, _ := http.NewRequestWithContext(ctx, "GET", "http://"+address+"/v1/sys/health", nil)
-			response, err := http.DefaultClient.Do(req)
-			if err == nil {
-				_ = response.Body.Close()
-				if response.StatusCode == 200 {
-					return address
-				}
-			}
-		}
-	}
 }
 
 func configureConditionReview(t *testing.T, cfg secretstore.Config) (func(string, string) []byte, map[string]any) {
