@@ -1,17 +1,19 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
 )
 
 func assistSummary(run map[string]any) string {
-	count, ok := run["assist_count"].(float64)
-	if !ok || count <= 0 {
+	number, _ := run["assist_count"].(json.Number)
+	count, err := number.Int64()
+	if err != nil || count <= 0 {
 		return ""
 	}
-	parts := []string{fmt.Sprintf("assisted ×%.0f", count)}
+	parts := []string{fmt.Sprintf("assisted ×%d", count)}
 	if steps, ok := run["assist_steps"].([]any); ok {
 		names := []string{}
 		for _, v := range steps {
