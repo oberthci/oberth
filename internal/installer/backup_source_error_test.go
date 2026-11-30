@@ -11,7 +11,8 @@ import (
 
 func TestBundleInspectionKeepsSourceFailure(t *testing.T) {
 	t.Parallel()
-	source, inspection := errors.New("source refused"), errors.New("incomplete snapshot")
+	source := publicerr.New(publicerr.Forbidden, "Source access is missing.", "Grant source access; retry.", nil)
+	inspection := errors.New("incomplete snapshot")
 	err := inspectWhileWriting(io.Discard, func(io.Writer) error { return source }, func(in io.Reader) error {
 		if _, err := io.Copy(io.Discard, in); !errors.Is(err, source) {
 			t.Error("inspector did not observe aborted source", err)
@@ -20,6 +21,25 @@ func TestBundleInspectionKeepsSourceFailure(t *testing.T) {
 	})
 	if !errors.Is(err, source) || errors.Is(err, inspection) || err.Error() != source.Error() {
 		t.Fatal("source failure acquired a secondary inspection cause", err)
+	}
+}
+
+func TestBundleInspectionKeepsInspectorFirstFailure(t *testing.T) {
+	t.Parallel()
+	inspection := errors.New("invalid snapshot header")
+	var source error
+	err := inspectWhileWriting(io.Discard, func(out io.Writer) error {
+		_, source = out.Write(make([]byte, 64<<10))
+		if source == nil {
+			return errors.New("inspector did not stop the source")
+		}
+		return errors.New("source aborted without cause")
+	}, func(in io.Reader) error {
+		_, _ = io.ReadFull(in, make([]byte, 512))
+		return inspection
+	})
+	if !errors.Is(source, inspection) || !errors.Is(err, inspection) {
+		t.Fatal("inspector-first failure lost its cause", source, err)
 	}
 }
 

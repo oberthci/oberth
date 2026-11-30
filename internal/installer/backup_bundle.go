@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -93,12 +94,13 @@ func inspectWhileWriting(out io.Writer, write func(io.Writer) error, inspect fun
 	err := write(io.MultiWriter(out, pipe))
 	_ = pipe.CloseWithError(err)
 	inspection := <-done
-	// An aborted source leaves the inspector with an incomplete pipe. That
-	// secondary error must not obscure the source's actionable refusal.
-	if err != nil {
+	// An access refusal aborts the source before the inspector sees a snapshot,
+	// so its inspection error is only an echo. Any other failure keeps both:
+	// an inspector that rejects the stream first is the real cause.
+	if accessRefusal(err) {
 		return err
 	}
-	return inspection
+	return errors.Join(err, inspection)
 }
 
 type countingWriter struct {

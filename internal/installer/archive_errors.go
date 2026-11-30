@@ -13,11 +13,17 @@ func backupFailure(code string, err error, path string) error {
 	if err == nil {
 		return nil
 	}
-	var refusal *publicerr.Error
-	if errors.As(err, &refusal) && refusal.Code() == publicerr.Forbidden {
+	if accessRefusal(err) {
 		return err
 	}
 	return described(code, err, path+"\n"+backupCause(err, err.Error()))
+}
+
+// accessRefusal reports an actionable access refusal that must reach the
+// operator as the top-level error, without wrapping or secondary causes.
+func accessRefusal(err error) bool {
+	var refusal *publicerr.Error
+	return errors.As(err, &refusal) && refusal.Code() == publicerr.Forbidden
 }
 
 func backupCause(err error, text string) string {
