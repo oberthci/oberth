@@ -46,10 +46,7 @@ func TestLibraryStreamFailureKeepsBoundedCause(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"stream-failure", "failed-after-close"} {
 		out, diagnostic := libraryProcess(t, mode)
-		cause := "Library stream ended early."
-		if mode == "failed-after-close" {
-			cause = "Library connection was reset."
-		}
+		cause := "Cause: A connection or service failed."
 		if !strings.Contains(out, "operation-failed") || !strings.Contains(diagnostic, cause) {
 			t.Fatal("failed stream lost its cause", diagnostic, out)
 		}

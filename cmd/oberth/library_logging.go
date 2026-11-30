@@ -24,7 +24,7 @@ func (h libraryHandler) Handle(_ context.Context, record slog.Record) error {
 		}
 		return true
 	})
-	h.diagnostics.record(cause, record.Message, false)
+	h.diagnostics.record(cause, record.Message)
 	return nil
 }
 
@@ -47,6 +47,6 @@ func (libraryHook) Levels() []logrus.Level {
 
 func (h libraryHook) Fire(entry *logrus.Entry) error {
 	cause, _ := entry.Data[logrus.ErrorKey].(error)
-	h.diagnostics.record(cause, entry.Message, entry.Level <= logrus.FatalLevel)
+	h.diagnostics.record(cause, entry.Message)
 	return nil
 }

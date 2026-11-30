@@ -39,7 +39,7 @@ func main() {
 }
 
 func (a application) runProcess(ctx context.Context, argv []string) int {
-	diagnostics, ctx := a.libraryDiagnostics(ctx)
+	diagnostics, ctx := a.libraryDiagnostics(ctx, len(argv) > 1 && argv[1] == "serve")
 	return diagnostics.finish(a.processEntry(ctx, argv))
 }
 

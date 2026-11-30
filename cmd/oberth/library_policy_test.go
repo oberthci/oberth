@@ -4,40 +4,37 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-func TestLibraryClosureRequiresSuccessfulOperation(t *testing.T) {
-	for _, cause := range []error{syscall.ECONNRESET, syscall.EPIPE, net.ErrClosed} {
-		for _, direction := range []string{"local connection to remote stream", "remote stream to local connection"} {
-			for _, code := range []int{0, 1, 130} {
-				var diagnostic bytes.Buffer
-				d := libraryDiagnostics{app: application{diagnostic: &diagnostic}}
-				err := fmt.Errorf("error copying from %s: %w", direction, cause)
-				d.record(err, "Unhandled Error", false)
-				if diagnostic.Len() != 0 {
-					t.Fatal("teardown was reported before the result", cause, diagnostic.String())
-				}
-				if got := d.finish(code); got != code || (diagnostic.Len() == 0) != (code == 0) {
-					t.Fatal("teardown ignored the operation result", cause, got, code, diagnostic.String())
-				}
+func TestLibraryRecordsFollowOnlyProcessOutcome(t *testing.T) {
+	for _, cause := range []error{syscall.ECONNRESET, syscall.EPIPE, net.ErrClosed, io.EOF, io.ErrUnexpectedEOF, context.DeadlineExceeded, errors.New("private-token")} {
+		for _, code := range []int{0, 1, 2, 130} {
+			var diagnostic bytes.Buffer
+			d := libraryDiagnostics{app: application{diagnostic: &diagnostic}}
+			d.record(cause, "recorded before the outcome")
+			d.record(errors.New("later record"), "second record")
+			if diagnostic.Len() != 0 {
+				t.Fatal("record was printed before the process outcome", diagnostic.String())
+			}
+			want := 0
+			if code != 0 {
+				want = 1
+			}
+			if !errors.Is(d.first, cause) {
+				t.Fatal("first cause was replaced", d.first)
+			}
+			if got := d.finish(code); got != code || strings.Count(diagnostic.String(), "Cause: ") != want {
+				t.Fatal("record changed process outcome or cause count", got, code, diagnostic.String())
 			}
 		}
-	}
-	for _, cause := range []error{io.EOF, io.ErrUnexpectedEOF, context.DeadlineExceeded, errors.New("connection reset by peer while reading")} {
-		if libraryStreamClose(fmt.Errorf("error copying from local connection to remote stream: %w", cause), "Unhandled Error") {
-			t.Fatal("live failure was classified as teardown", cause)
-		}
-	}
-	if libraryStreamClose(syscall.ECONNRESET, "live request") {
-		t.Fatal("unrelated connection reset was classified as stream teardown")
 	}
 }
 
@@ -47,6 +44,9 @@ func TestLibraryFailurePreservesPrivateCauseAndMessageBounds(t *testing.T) {
 		var refusal *publicerr.Error
 		if !errors.As(err, &refusal) || !errors.Is(err, cause) {
 			t.Fatal("library failure lost its original cause", err)
+		}
+		if refusal.Reason() != "A connection or service failed." || refusal.Remedy() != "Check the connection and access settings." {
+			t.Fatal("unexpected public diagnostic for a library record", refusal)
 		}
 		if publicerr.CheckMessage(refusal.Reason(), 40) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil {
 			t.Fatal("library refusal exceeded message bounds", refusal)
@@ -80,10 +80,39 @@ func (privateLibraryPath) Error() string { return "private-token in dependency f
 func (privateLibraryPath) Path() string  { return strings.Repeat("private-token", 64) }
 
 func TestLibraryFailureKeepsMetadataPrivate(t *testing.T) {
-	var diagnostic bytes.Buffer
-	d := libraryDiagnostics{app: application{diagnostic: &diagnostic}}
-	d.record(privateLibraryPath{}, "dependency failed", false)
-	if d.finish(0) != 1 || strings.Contains(diagnostic.String(), "private-token") {
-		t.Fatal("library diagnostic exposed error metadata", diagnostic.String())
+	for _, serve := range []bool{false, true} {
+		var diagnostic bytes.Buffer
+		d := libraryDiagnostics{app: application{diagnostic: &diagnostic}, serve: serve}
+		d.record(privateLibraryPath{}, "dependency failed")
+		if d.finish(1) != 1 || strings.Contains(diagnostic.String(), "private-token") {
+			t.Fatal("library diagnostic exposed error metadata", diagnostic.String())
+		}
 	}
+}
+
+func TestLibraryDiagnosticWritesReleaseStateLock(t *testing.T) {
+	for _, serve := range []bool{false, true} {
+		d := libraryDiagnostics{serve: serve}
+		writer := &libraryLockWriter{mu: &d.mu}
+		d.app.diagnostic = writer
+		d.record(io.ErrUnexpectedEOF, "private-token")
+		if d.finish(1) != 1 || writer.locked || writer.body.Len() == 0 {
+			t.Fatal("diagnostic write held the state mutex or lost the record", serve, writer.locked, writer.body.String())
+		}
+	}
+}
+
+type libraryLockWriter struct {
+	mu     *sync.Mutex
+	body   bytes.Buffer
+	locked bool
+}
+
+func (w *libraryLockWriter) Write(body []byte) (int, error) {
+	if w.mu.TryLock() {
+		w.mu.Unlock()
+	} else {
+		w.locked = true
+	}
+	return w.body.Write(body)
 }
