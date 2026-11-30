@@ -36,7 +36,7 @@ func (c *Cache) validEvidence(ctx context.Context, r Remote, result outcome) boo
 	c.answers.mu.Lock()
 	defer c.answers.mu.Unlock()
 	s := c.answers.stores[result.proof.store]
-	return s != nil && result.proof.identity == forgeJobKey(result.proof.store, "evidence", r, "") && s.usable(result, c.config.Now()) && c.matchRegistration(ctx, r) == nil && c.snapshotCurrent(r, result)
+	return s != nil && result.proof.identity == proofIdentity(r) && s.usable(result, c.config.Now()) && c.matchRegistration(ctx, r) == nil && c.snapshotCurrent(r, result)
 }
 
 func (c *Cache) snapshotCurrent(r Remote, result outcome) bool {
@@ -59,7 +59,7 @@ func (c *Cache) currentEvidence(ctx context.Context, p string, r Remote) outcome
 	c.answers.mu.Lock()
 	defer c.answers.mu.Unlock()
 	s := c.answers.stores[p]
-	if s == nil || s.identity != forgeJobKey(p, "evidence", r, "") {
+	if s == nil || s.identity != proofIdentity(r) {
 		return outcome{}
 	}
 	result := s.current(c.config.Now())

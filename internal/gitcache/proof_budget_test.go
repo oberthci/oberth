@@ -81,7 +81,7 @@ func TestReviewDefaultProofOneBoundAndFailClosed(t *testing.T) {
 		job := &transfer{done: make(chan struct{})}
 		c.transfers.running[key] = job
 		sha := strings.Repeat("a", 40)
-		identity := forgeJobKey(p, "evidence", remote, "")
+		identity := proofIdentity(remote)
 		c.answers.stores[p] = &headState{identity: identity, answer: outcome{
 			head:  sourcecontract.Ref{Name: remote.DefaultBranch, ObjectSHA: sha, CommitSHA: sha},
 			proof: evidence{store: p, identity: identity, at: now().Add(-time.Second)},

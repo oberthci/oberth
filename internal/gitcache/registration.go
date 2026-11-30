@@ -13,9 +13,12 @@ type registrationState struct {
 }
 
 func registrationScopes(repo string) [4]string {
-	upstream, rest, _ := strings.Cut(repo, "/")
+	upstream, rest, found := strings.Cut(repo, "/")
 	organization, _, _ := strings.Cut(rest, "/")
-	return [4]string{"", upstream, upstream + "/" + organization, repo}
+	if !found {
+		return [4]string{"", upstream, upstream + "/", repo}
+	}
+	return [4]string{"", upstream, repo[:len(upstream)+1+len(organization)], repo}
 }
 
 // registrationMatches requires answers.mu. Registration receipts invalidate

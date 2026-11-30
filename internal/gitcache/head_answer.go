@@ -22,7 +22,7 @@ type headAnswers struct {
 }
 
 type headState struct {
-	identity           string
+	identity           evidenceIdentity
 	generation, serial uint64
 	answer, snapshot   outcome
 }
@@ -30,9 +30,19 @@ type headState struct {
 // evidence travels with direct results as well as retained proofs. Compatible
 // observations advance serial without invalidating a consumer's generation.
 type evidence struct {
-	store, identity    string
+	store              string
+	identity           evidenceIdentity
 	generation, serial uint64
 	at                 time.Time
+}
+
+type evidenceIdentity struct {
+	url, branch string
+	repository  int64
+}
+
+func proofIdentity(r Remote) evidenceIdentity {
+	return evidenceIdentity{url: r.URL, branch: r.DefaultBranch, repository: r.RepositoryID}
 }
 
 func newHeadAnswers() *headAnswers {
@@ -148,7 +158,7 @@ func (c *Cache) registrationPaths(scope string) ([]string, error) {
 // evidenceState is called with the repository gate and mu held. A tracking
 // snapshot supplies equality even when expired, but never invents freshness.
 func (c *Cache) evidenceState(ctx context.Context, p string, r Remote) *headState {
-	identity := forgeJobKey(p, "evidence", r, "")
+	identity := proofIdentity(r)
 	s := c.answers.stores[p]
 	if s != nil && s.identity == identity {
 		return s
@@ -242,5 +252,5 @@ func (c *Cache) forgetEvidence(p string) {
 		c.answers.stores[p] = s
 	}
 	s.invalidate()
-	s.identity = ""
+	s.identity = evidenceIdentity{}
 }

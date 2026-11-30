@@ -389,7 +389,7 @@ func (c *Cache) publishClone(ctx context.Context, staging, p string, snapshot cl
 		c.answers.stores[p] = s
 	}
 	s.invalidate()
-	s.identity = ""
+	s.identity = evidenceIdentity{}
 	if err := os.Rename(staging, p); err != nil {
 		return err
 	}

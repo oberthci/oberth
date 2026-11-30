@@ -55,7 +55,7 @@ func checkForgeWait(t *testing.T, phase string, delay time.Duration) {
 	sha := strings.Repeat("a", 40)
 	head := sourcecontract.Ref{Name: r.DefaultBranch, ObjectSHA: sha, CommitSHA: sha}
 	old := strings.Repeat("b", 40)
-	identity := forgeJobKey(p, "evidence", r, "")
+	identity := proofIdentity(r)
 	c.answers.stores[p] = &headState{identity: identity, answer: outcome{
 		head:  sourcecontract.Ref{Name: r.DefaultBranch, ObjectSHA: old, CommitSHA: old},
 		proof: evidence{store: p, identity: identity, at: now()},
