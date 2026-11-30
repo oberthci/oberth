@@ -17,6 +17,7 @@ import {eventReads} from './event-reads.mjs';
 import {panelState} from './panel-state.mjs';
 import {waitingLog} from './waiting-log.mjs';
 import {waitingPace} from './waiting-pace.mjs';
+import {upstreams} from './upstreams.mjs';
 import {upgrade} from './upgrade.mjs';
 
 let client;
@@ -24,8 +25,9 @@ try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['starting-run','liveness','run-header','run-rows','containers','progress','event-reads','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check(['upstreams','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
  const result={};
+ if(only==='upstreams')result.upstreams=await upstreams(client);
  if(!only||only==='upgrade')result.upgrade=await upgrade(client);
  if(!only||only==='event-reads')result.eventReads=await eventReads(client);
  if(!only||only==='starting-run'){result.startingRun=[];for(const path of ['prepare',''])result.startingRun.push(await startingRun(client,path));}
@@ -40,6 +42,7 @@ try {
  if(!only)result.behavior=await behavior(client);
  if(!only){step('selected workflow views');result.selectedWorkflow=await selectedWorkflow(client);}
  if(!process.argv.includes('--behavior-only')&&!only){step('effective settings');result.settings=await statusSettings(client);step('compact run header');result.runHeader=await runHeader(client);step('parallel step groups');result.parallel=await parallel(client);step('browser captures and assertions');result.captures=await captures(client);step('repository strips');result.repositories=await repositories(client);}
+ if(!only)result.upstreams=await upstreams(client);
  client.checkFatal();
  await client.close();
  if(!process.argv.includes('--behavior-only')&&!only){step('busy server');result.busy=await busy();}

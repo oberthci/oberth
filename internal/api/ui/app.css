@@ -121,6 +121,8 @@ a.row:focus-visible { outline-offset: -2px; }
 .run-head { padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; line-height: 22px; }
 .run-summary { margin: 0; font-size: inherit; font-weight: 400; line-height: inherit; display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; align-items: center; gap: 0 10px; white-space: nowrap; }
 .run-summary:has(> .duration) { grid-template-columns: max-content max-content minmax(0, 1fr) auto; }
+.run-summary:not(:has(> button)) { grid-template-columns: max-content minmax(0, 1fr); }
+.run-summary:has(> .duration):not(:has(> button)) { grid-template-columns: max-content max-content minmax(0, 1fr); }
 .run-summary > h1 { margin: 0; font: inherit; }
 .run-summary .state { padding: 0; border: 0; background: none; font-size: inherit; line-height: inherit; }
 .run-summary button { grid-column: -2; grid-row: 1; height: 22px; padding: 0 8px; }
@@ -403,3 +405,13 @@ a.repo-group .chevron { visibility: hidden; }
  .cards { align-items: start; }
  .card-value { font-size: 30px; font-weight: 400; }
 }
+
+/* The upstream selector uses the header's controls and palette. */
+#upstream-picker { position: relative; font-family: var(--mono); }
+#upstream-options { position: absolute; right: 0; top: calc(100% + 6px); width: max-content; min-width: 180px; max-width: calc(100vw - 24px); max-block-size: 65vh; overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
+#upstream-options label { display: flex; align-items: center; gap: 8px; padding: 7px 8px; line-height: 22px; overflow-wrap: anywhere; }
+#upstream-options label:hover { background: var(--panel2); }
+#upstream-options input { flex: none; }
+.upstream-actions { display: flex; gap: 6px; padding: 2px 8px 6px; }
+@media (min-width: 760px) and (max-width: 1199px) { header { flex-wrap: wrap; padding-block: 8px; } nav { order: 3; flex-basis: 100%; } }
+@media (max-width: 759px) { #upstream-options { position: fixed; right: 12px; top: 46px; } #upstream-toggle { padding-inline: 6px; font-size: 11px; } header { gap: 6px; } header > button { padding-inline: 6px; } }

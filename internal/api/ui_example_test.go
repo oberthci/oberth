@@ -83,7 +83,7 @@ func uiExample(t *testing.T) *fixture {
 		}
 		b.RunList.Handler = exampleRunList(runs)
 		b.RunGet.Handler = exampleRunGet(runs, parallel, summaries)
-		b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: exampleRepositories(runs, at)}}
+		b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: exampleRepositories(runs, at), Upstreams: []apicontract.Upstream{{Name: "origin"}, {Name: "mirror"}, {Name: "empty"}}}}
 		b.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Value: apicontract.LogResult{Content: "Running the authored test command\nFAIL pkg/check 0.40s\nexpected status 200, received 500\n<script>this is log text</script>\n", Meta: logcontract.Meta{ScanComplete: true, BytesExact: true}}}
 		b.RunRerun.Handler = &fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt]{Value: apicontract.Receipt{ID: "55555555"}}
 		refused := publicerr.New(publicerr.Conflict, "This run cannot be cancelled.", "Read the current run.", nil)

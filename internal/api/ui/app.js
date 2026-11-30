@@ -18,12 +18,14 @@ const copy = {
 const main = document.querySelector("#main"), notice = document.querySelector("#notice");
 const signin = document.querySelector("#signin"), topbar = document.querySelector("header");
 let screen, serial = 0;
+function stored(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function storeValue(key, value) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* the view still works */ } }
 const readSpacing = 1000, mcpProtocol = "2026-07-28";
 function h(tag, attrs = {}, ...children) {
  const node = document.createElement(tag);
  for (const [key, value] of Object.entries(attrs)) {
   if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-  else if (value !== null && value !== undefined) node.setAttribute(key, value);
+  else if (value !== null && value !== undefined) node.setAttribute(key, key === "href" && value.startsWith("/") ? upstreamURL(value) : value);
  }
  node.append(...children.flat().filter(v => v !== null && v !== undefined));
  return node;
@@ -43,7 +45,7 @@ async function exchange(path, options = {}) {
  let response, value;
  try {
   response = await fetch(path, {...request, credentials: "same-origin", redirect: "error", headers: {
-    Accept: "application/json", ...(localStorage.getItem("oberth.token") ? {Authorization: "Bearer " + localStorage.getItem("oberth.token")} : {}), ...request.headers,
+    Accept: "application/json", ...(stored("oberth.token") ? {Authorization: "Bearer " + stored("oberth.token")} : {}), ...request.headers,
    }});
   const revision = response.headers.get("X-Oberth-UI");
   if (revision && revision !== document.querySelector('meta[name="oberth-ui"]').content) document.querySelector("#upgrade").hidden = false;
@@ -53,7 +55,7 @@ async function exchange(path, options = {}) {
  observe(!unavailable(response.status));
  if (!response.ok) {
   if (response.status === 401) {
-   value.signin = !localStorage.getItem("oberth.token");
+   value.signin = !stored("oberth.token");
    topbar.hidden = true; signin.hidden = false; main.hidden = true; showError(value); screen?.controller.abort(); screen?.logs?.abort();
   }
   throw Object.assign(new Error(), value, {refused: true, status: response.status, retry: retryAfter(response.headers.get("Retry-After"))});
@@ -64,7 +66,11 @@ async function exchange(path, options = {}) {
 const unavailable = status => [502, 503, 504].includes(status);
 const trouble = error => !error.reason || unavailable(error.status);
 function retryAfter(value) { return /^\d+$/.test(value || "") ? Number(value) * 1000 : 5000; }
-async function get(path, signal) { return (await exchange(path, {signal})).json(); }
+async function get(path, signal) {
+ const page = await (await exchange(path, {signal})).json();
+ if (!signal?.aborted && path.startsWith("/api/repos?")) discoverUpstreams(page);
+ return page;
+}
 async function call(name, args, signal) {
  if (name === "events_wait") return (await exchange("/api/events/wait", {method: "POST", signal, headers: {"Content-Type": "application/json"}, body: JSON.stringify(args)})).json();
  const meta = {"io.modelcontextprotocol/protocolVersion": mcpProtocol, "io.modelcontextprotocol/clientInfo": {name: "oberth-web", version: document.querySelector('meta[name="oberth-ui"]').content}, "io.modelcontextprotocol/clientCapabilities": {}};
@@ -76,9 +82,9 @@ async function call(name, args, signal) {
  return value.result.structuredContent;
 }
 signin.querySelector("form").addEventListener("submit", event => {
- event.preventDefault(); localStorage.setItem("oberth.token", signin.querySelector("input").value); location.reload();
+ event.preventDefault(); storeValue("oberth.token", signin.querySelector("input").value); location.reload();
 });
-document.querySelector("#signout").addEventListener("click", () => { localStorage.removeItem("oberth.token"); location.reload(); });
+document.querySelector("#signout").addEventListener("click", () => { storeValue("oberth.token", null); location.reload(); });
 function params(values) { return new URLSearchParams(Object.entries(values).filter(([,v]) => v !== undefined && v !== null && v !== "")).toString(); }
 function time(value, now = Date.now()) {
  if (!value) return "";
@@ -124,7 +130,7 @@ function replace(region, nodes) {
  region.replaceChildren(...nodes);
  if (key) Array.from(region.querySelectorAll("[data-key]")).find(node => node.dataset.key === key)?.focus({preventScroll: true});
 }
-function navigate(path) { history.pushState(null, "", path); route(); }
+function navigate(path) { history.pushState(null, "", upstreamURL(path)); route(); }
 document.addEventListener("click", event => {
  const link = event.target.closest("a");
  if (event.defaultPrevented || !link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.origin !== location.origin || link.hash) return;
@@ -199,6 +205,7 @@ async function route() {
  screen?.controller.abort(); screen?.logs?.abort();
  const view = {controller: new AbortController(), filter: {}}; screen = view;
  main.replaceChildren(); notice.replaceChildren();
+ readUpstreamURL();
  const parts = location.pathname.split("/").filter(Boolean);
  document.querySelectorAll("nav a").forEach(link => { if (link.pathname === "/" + parts[0]) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
  try {
@@ -208,71 +215,15 @@ async function route() {
   else if (parts[0] === "issues") issuesScreen(view, parts[1]);
   else if (parts[0] === "status") statusScreen(view);
   if (view.controller.signal.aborted) return;
-  await refresh(view); if (view.filter) live(view);
+  await refresh(view);
+  if (!view.controller.signal.aborted && upstreamNames === null) await get("/api/repos?names_only=true", view.controller.signal);
+  if (view.filter) live(view);
  } catch (error) {
   if (view.controller.signal.aborted) return;
   if (!trouble(error)) { showError(error); return; }
   await waitRetry(error.retry ?? 5000, view.controller.signal);
   if (!view.controller.signal.aborted) route();
  }
-}
-// A canonical name is upstream/organization/name. Lists show the name under an
-// upstream/organization header, and more of the prefix only where two names
-// would otherwise read the same.
-const groupOf = repo => repo.split("/").slice(0, 2).join("/");
-function shortNames(repos) {
- const cut = (repo, depth) => repo.split("/").slice(depth).join("/");
- return new Map(repos.map(repo => {
-  let depth = 2;
-  while (depth > 0 && repos.some(other => other !== repo && cut(other, depth) === cut(repo, depth))) depth--;
-  return [repo, cut(repo, depth)];
- }));
-}
-// Collapsed side-list groups are a per-viewer convenience; the list works without storage.
-function collapsedGroups() {
- try { return new Set(JSON.parse(localStorage.getItem("oberth.collapsed") || "[]")); } catch { return new Set(); }
-}
-function saveCollapsed(groups) {
- try { localStorage.setItem("oberth.collapsed", JSON.stringify([...groups])); } catch { /* the list still works */ }
-}
-// One disclosure per upstream/organization; collapsing hides its rows, not its runs.
-// The group holding the chosen repository opens whatever was stored.
-function repoGroup([group, members], index, labels, repo, link) {
- const collapsed = collapsedGroups(), open = !collapsed.has(group) || members.includes(repo), id = "repo-group-" + index;
- const rows = h("div", {class: "repo-members", id, role: "group", "aria-label": group, hidden: open ? null : ""},
-  members.map(name => h("a", {class: "repo-filter", href: link("repo", name === repo ? "" : name), title: name === repo ? name + ". " + copy.clearRepo[0] : name, "aria-label": name, "aria-current": name === repo ? "true" : null}, labels.get(name))));
- const toggle = h("button", {type: "button", class: "repo-group", title: group, "aria-expanded": String(open), "aria-controls": id, onclick: () => {
-  const stored = collapsedGroups(), closing = toggle.getAttribute("aria-expanded") === "true";
-  toggle.setAttribute("aria-expanded", String(!closing)); rows.hidden = closing;
-  if (closing) stored.add(group); else stored.delete(group);
-  saveCollapsed(stored);
- }}, h("span", {class: "chevron", "aria-hidden": "true"}), h("span", {class: "repo-group-name"}, group));
- return [toggle, rows];
-}
-async function runsScreen(view) {
- const query = new URLSearchParams(location.search), signal = view.controller.signal;
- const repos = await get("/api/repos?names_only=true", signal);
- if (signal.aborted) return;
- const change = key => event => { query.delete("before"); query.set(key, event.target.value); navigate("/runs?" + query); };
- const link = (key, value) => "/runs?" + params({...Object.fromEntries(query), before: null, [key]: value});
- const repo = query.get("repo") || "", status = query.get("status") || "";
- const names = repos.repositories.map(item => item.repo).sort(), labels = shortNames(names), groups = [...Map.groupBy(names, groupOf)];
- main.append(h("h1", {}, "Runs"),
-  h("aside", {class: "repo-side", "aria-label": "Repositories"},
-   h("a", {class: "repo-group", href: link("repo", ""), "aria-current": repo ? null : "true"}, h("span", {class: "chevron", "aria-hidden": "true"}), h("span", {class: "repo-group-name"}, "All repos")), groups.flatMap((group, index) => repoGroup(group, index, labels, repo, link))),
-  h("div", {class: "filters"},
-   h("label", {}, "Repository", h("select", {onchange: change("repo")}, h("option", {value: ""}, "all repositories"),
-    groups.map(([group, members]) => h("optgroup", {label: group}, members.map(name => h("option", {value: name, selected: name === repo ? "" : null}, labels.get(name))))))),
-   h("div", {class: "chips", role: "group", "aria-label": "Status"}, ["", "queued", "running", "passed", "failed", "cancelled"].map(value => h("a", {class: "chip", href: link("status", value), "aria-current": value === status ? "true" : null}, value || "all")))));
- const region = h("div", {class: "runs"}); main.append(region, h("p", {class: "runs-foot"}, "Newest first · 50 runs per page"));
- view.read = async () => {
-  const page = await get("/api/runs?" + params({limit: 50, repo: query.get("repo"), ref: query.get("ref"), status: query.get("status"), before: query.get("before")}), signal);
-  if (signal.aborted) return;
-  replace(region, page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["STATUS", "REPOSITORY", "REF", "WHEN", "MESSAGE"].map(text => h("span", {}, text))),
-   ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id}, state(run.status, run.display_reason), h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo),
-    h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), h("span", {class: "message", title: runMessage(run) || null}, runMessage(run)))),
-   page.next_cursor ? h("a", {class: "pager", href: "/runs?" + params({...Object.fromEntries(query), before: page.next_cursor})}, "Older runs") : null].filter(Boolean) : [empty(query.size ? copy.filteredRuns : copy.emptyRuns)]);
- };
 }
 function runScreen(view, id) {
  const signal = view.controller.signal, path = "/api/runs/" + encodeURIComponent(id);
@@ -281,6 +232,8 @@ function runScreen(view, id) {
  main.append(h("a", {class: "back", href: "/runs"}, "< Runs"), header, h("div", {class: "run-layout"}, steps, pane));
  view.read = async () => {
   const run = await get(path + "?" + params({view: "dashboard", step_limit: 100, step_offset: view.offset}), signal);
+  if (signal.aborted) return;
+  if (!visibleRepo(run.repo)) { view.logs?.abort(); view.actions?.remove(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
   view.repositories ||= get("/api/repos?" + params({repo: run.repo}), signal).catch(error => { view.repositories = null; throw error; });
   const repositories = await view.repositories;
   const holds = await call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}));
@@ -380,45 +333,11 @@ function runActions(view, run, repositories, holds) {
   action("Release", () => call("run_hold_abandon", {...args, step: hold.step}, signal), view, {question: copy.abandon[0]}));
  return region;
 }
-function reposScreen(view) {
- const query = new URLSearchParams(location.search), region = h("div", {class: "repos"});
- main.append(h("h1", {}, "Repositories"), h("label", {class: "toolbar"}, h("input", {type: "checkbox", checked: query.get("archived") === "include" ? "" : null, onchange: event => navigate("/repos" + (event.target.checked ? "?archived=include" : ""))}), "Show archived"), region);
- view.read = async () => {
-  const page = await get("/api/repos?" + params({archived: query.get("archived"), recent_runs: true}), view.controller.signal);
-  if (view.controller.signal.aborted) return;
-  replace(region, page.repositories.length ? [h("div", {class: "row head"}, ["REPOSITORY", "DEFAULT BRANCH", "LATEST RUN", "LAST 20", "BRANCHES"].map(text => h("span", {}, text))),
-   ...page.repositories.map(repoRow)] : [empty(copy.emptyRepos)]);
- };
-}
-// A repository row links to its run list. Its name is its text cells: the bars
-// inside it are links of their own, and a link's name would otherwise take in
-// every bar's title.
-function repoRow(repo) {
- const cells = [h("span", {class: "mono"}, repo.repo), h("span", {class: "mono"}, repo.default_branch && refName(repo.default_branch)),
-  h("span", {title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? [state(repo.latest_run.status, repo.latest_run.display_reason), " · " + refName(repo.latest_run.ref) + " · " + time(repo.latest_run.created_at)] : "no runs"),
-  h("span", {}, repo.branch_count === null ? "unknown" : String(repo.branch_count))];
- return h("a", {class: "row", href: "/runs?" + params({repo: repo.repo}), "data-key": repo.repo, "aria-label": cells.map(cell => cell.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ")},
-  cells.slice(0, 3), recentRuns(repo.recent_runs || []), cells[3]);
-}
-// A repository's last runs as bars, oldest left: green passed, red failed, yellow
-// queued or running, grey cancelled or a pass that is not evidence (its reason ends
-// the title). Each bar opens its run and names it in its
-// title. The bars sit inside the row's link, which stays the one stop for the
-// keyboard and for assistive technology: the strip is hidden from the tree, the
-// row's name leaves it out, and the bars take no tab stops.
-const barColours = {passed: "passed", failed: "failed", queued: "running", running: "running"};
-function recentRuns(runs) {
- return h("span", {class: "recent", "aria-hidden": "true"}, runs.map(run => {
-  const words = run.status + " · " + refName(run.ref) + " · " + time(run.created_at) + (run.display_reason ? " · " + run.display_reason : "");
-  const colour = run.status === "passed" && notEvidence(run.display_reason) ? "other" : barColours[run.status] || "other";
-  return h("a", {class: "bar " + colour, href: "/runs/" + encodeURIComponent(run.id), title: words, tabindex: "-1"});
- }));
-}
 function statusScreen(view) {
  main.append(h("h1", {}, "Status"));
  const region = h("section"); main.append(region);
  view.read = async () => {
-  const [status, counts] = await Promise.all([get("/api/status", view.controller.signal), get("/api/runs/counts", view.controller.signal)]);
+  const [status, counts] = await Promise.all([get("/api/status", view.controller.signal), upstreamCounts(view.controller.signal)]);
   if (view.controller.signal.aborted) return;
   const ready = status.ready ? "passed" : "failed";
   region.replaceChildren(h("div", {class: "cards"},
@@ -431,9 +350,9 @@ function statusScreen(view) {
 const themes = ["auto", "light", "dark", "mono", "color"], themeButton = document.querySelector("#theme");
 function theme(value) {
  document.documentElement.dataset.theme = value;
- themeButton.textContent = "Theme: " + value; localStorage.setItem("oberth.theme", value);
+ themeButton.textContent = "Theme: " + value; storeValue("oberth.theme", value);
 }
-theme(themes.includes(localStorage.getItem("oberth.theme")) ? localStorage.getItem("oberth.theme") : "auto");
+theme(themes.includes(stored("oberth.theme")) ? stored("oberth.theme") : "auto");
 themeButton.addEventListener("click", () => theme(themes[(themes.indexOf(document.documentElement.dataset.theme) + 1) % themes.length]));
 // Escape leaves an issue for the issue list it came from, and on a run list
 // filtered to one repository drops only that filter.
@@ -495,5 +414,6 @@ function readStatus() {
 setInterval(readStatus, 2000);
 document.addEventListener("visibilitychange", () => { if (document.hidden) connection.reading?.abort(); else readStatus(); });
 document.querySelectorAll("#server .reload, #upgrade a").forEach(link => link.addEventListener("click", event => { event.preventDefault(); location.reload(); }));
-if (localStorage.getItem("oberth.token")) readStatus();
+if (stored("oberth.token")) readStatus();
+initUpstreams();
 route();

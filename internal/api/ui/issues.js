@@ -61,10 +61,10 @@ function issuesScreen(view, id) {
  const signal = view.controller.signal, chips = h("div", {class: "chips", role: "group", "aria-label": "Issue status"}), top = h("div"), bottom = h("div"), region = h("div", {class: "issues"});
  const search = h("input", {type: "search", class: "issue-search", "aria-label": "Search issues", placeholder: "Search titles and bodies", value: new URLSearchParams(location.search).get("query") || "", oninput: () => searchIssues(view, search.value)});
  main.append(h("h1", {}, "Issues"), h("div", {class: "filters"}, chips, search, button("Reload", () => refresh(view))), top, region, bottom);
- view.names = get("/api/repos?names_only=true", signal).then(page => shortNames(page.repositories.map(item => item.repo)), () => new Map());
+ view.names = get("/api/repos?names_only=true", signal).then(page => shortNames(page.repositories.filter(item => visibleRepo(item.repo)).map(item => item.repo)), () => new Map());
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
-  const [page, names] = await Promise.all([get("/api/issues?" + params({limit: 50, ...choice}), signal), view.names]);
+  const [page, names] = await Promise.all([upstreamIssues(choice, signal), view.names]);
   if (signal.aborted) return;
   const chosen = chosenChip(query), now = Date.now();
   replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, number(page.counts[key])))));
@@ -79,6 +79,7 @@ function issueScreen(view, id) {
  view.read = async () => {
   const issue = await get("/api/issues/" + encodeURIComponent(id), signal);
   if (signal.aborted) return;
+  if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
   const now = Date.now(), times = [["created", issue.created_at], ["updated", issue.updated_at], ["closed", issue.closed_at]].filter(([, at]) => at);
   region.replaceChildren(h("section", {class: "issue-head"}, h("h1", {}, "#" + issue.id + " " + issue.title),
    h("p", {class: "issue-states"}, workChip(issue.state), issue.state === "open" ? workChip(issue.work_status) : null, touched(issue, now), issue.lock ? ["locked by", lockLine(issue, now)] : null),

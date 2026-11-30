@@ -347,15 +347,15 @@ async function repositoryListAndChips(client){
  check(client.requests.slice(chipMark).some(request=>{const query=new URL(request.url).searchParams;return request.path==='/api/runs'&&query.get('status')==='failed'&&query.get('repo')==='origin/team/web';}),'status chip did not filter the run list');
  // Clearing the repository: select it again, press Escape, or choose All repos; the status stays.
  await client.evaluate(clickRepo('origin/team/web'));
- await settle(client,`location.search==='?status=failed'&&document.querySelector('.repo-side a[aria-current="true"]')?.textContent==='All repos'`,'selecting the chosen repository again');
+ await settle(client,`location.search==='?status=failed'&&document.querySelector('.repo-side a[aria-current="true"]')?.textContent==='All repos'&&Boolean(document.querySelector('.runs a.row'))`,'selecting the chosen repository again');
  await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`location.search==='?status=failed&repo=origin%2Fteam%2Fapi'`,'second repository');
+ await settle(client,`location.search==='?status=failed&repo=origin%2Fteam%2Fapi'&&Boolean(document.querySelector('.runs a.row'))`,'second repository');
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
- await settle(client,`location.search==='?status=failed'`,'Escape');
+ await settle(client,`location.search==='?status=failed'&&Boolean(document.querySelector('.runs a.row'))`,'Escape');
  await client.evaluate(clickRepo('mirror/tools/cli'));
- await settle(client,`location.search==='?status=failed&repo=mirror%2Ftools%2Fcli'`,'third repository');
+ await settle(client,`location.search==='?status=failed&repo=mirror%2Ftools%2Fcli'&&Boolean(document.querySelector('.runs a.row'))`,'third repository');
  await client.evaluate(`document.querySelector('.repo-side a.repo-group').click()`);
- await settle(client,`location.search==='?status=failed'`,'All repos');
+ await settle(client,`location.search==='?status=failed'&&Boolean(document.querySelector('.runs a.row'))`,'All repos');
  await client.evaluate(`Array.from(document.querySelectorAll('.chips a')).find(link=>link.textContent==='all').click()`);
  await settle(client,`location.search===''`,'all chip');
  return {side,chips};
