@@ -53,15 +53,18 @@ func TestConditionStoreStartupChild(t *testing.T) {
 	}
 }
 
-func TestConditionStoreOutputKeepsBoundedSuffix(t *testing.T) {
+func TestConditionStoreOutputDropsOversizedLines(t *testing.T) {
 	var output conditionStoreOutput
-	for _, part := range []string{strings.Repeat("a", conditionStoreOutputLimit+1), "last"} {
+	for _, part := range []string{strings.Repeat("a", conditionStoreOutputLimit+1), "discarded-suffix\n", "last"} {
 		if _, err := output.Write([]byte(part)); err != nil {
 			t.Fatal(err)
 		}
+		if len(output.line) > conditionStoreOutputLimit || len(output.data) > conditionStoreOutputLimit {
+			t.Fatal("store output exceeded its line or tail bound")
+		}
 	}
-	if got := output.String(); len(got) != conditionStoreOutputLimit || !strings.HasSuffix(got, "last") {
-		t.Fatal("oversized line did not retain a bounded suffix", len(got))
+	if output.String() != "last" {
+		t.Fatal("oversized line was not discarded through the next newline")
 	}
 }
 

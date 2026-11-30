@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -10,10 +11,10 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
+	"unicode"
 )
 
 func startConditionStore(t *testing.T) string {
@@ -79,29 +80,71 @@ func waitConditionStore(ctx context.Context, done <-chan struct{}, address strin
 
 const conditionStoreOutputLimit = 64 << 10
 
+// Cmd serializes this shared writer; String is read after the waiter joins.
+// Only complete, credential-free lines enter the retained diagnostic tail.
 type conditionStoreOutput struct {
-	mu   sync.Mutex
-	data []byte
+	data, line  []byte
+	discardLine bool
 }
 
 func (b *conditionStoreOutput) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
 	n := len(p)
-	if len(p) >= conditionStoreOutputLimit {
-		b.data = append(b.data[:0], p[len(p)-conditionStoreOutputLimit:]...)
-	} else {
-		if excess := len(b.data) + len(p) - conditionStoreOutputLimit; excess > 0 {
-			b.data = b.data[:copy(b.data, b.data[excess:])]
+	for len(p) > 0 {
+		fragment, rest, complete := bytes.Cut(p, []byte{'\n'})
+		if len(b.line)+len(fragment) > conditionStoreOutputLimit {
+			b.line = b.line[:0]
+			b.discardLine = true
 		}
-		b.data = append(b.data, p...)
+		if !b.discardLine {
+			b.line = append(b.line, fragment...)
+		}
+		if complete {
+			b.finishLine()
+		}
+		p = rest
 	}
 	return n, nil
 }
 
+func (b *conditionStoreOutput) finishLine() {
+	if !b.discardLine && !conditionStoreCredentialLine(b.line) {
+		b.keep(b.line)
+		b.keep([]byte{'\n'})
+	}
+	b.line = b.line[:0]
+	b.discardLine = false
+}
+
+func conditionStoreCredentialLine(line []byte) bool {
+	text := strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || r == '\'' || r == '"' {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, string(line))
+	for _, label := range []string{"roottoken", "unsealkey", "token=", "token:", "key=", "key:"} {
+		if strings.Contains(text, label) {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *conditionStoreOutput) keep(p []byte) {
+	if len(p) >= conditionStoreOutputLimit {
+		b.data = append(b.data[:0], p[len(p)-conditionStoreOutputLimit:]...)
+		return
+	}
+	if excess := len(b.data) + len(p) - conditionStoreOutputLimit; excess > 0 {
+		b.data = b.data[:copy(b.data, b.data[excess:])]
+	}
+	b.data = append(b.data, p...)
+}
+
 func (b *conditionStoreOutput) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
+	if len(b.line) > 0 || b.discardLine {
+		b.finishLine()
+	}
 	lines := strings.Split(strings.TrimSuffix(string(b.data), "\n"), "\n")
 	if len(lines) > 20 {
 		lines = lines[len(lines)-20:]
