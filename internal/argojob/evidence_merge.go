@@ -31,6 +31,11 @@ func retainNode(n, old stateport.Node) stateport.Node {
 	if len(old.Order) > 0 {
 		n.Order = old.Order
 	}
+	// A node-only observation cannot replace this attempt's saved eviction
+	// evidence with the workflow's opaque copy of the deleted Pod's message.
+	if n.PodUID == "" && old.Message == detailEvicted {
+		n.Message = old.Message
+	}
 	n.Message, n.PodName = cmp.Or(n.Message, old.Message), cmp.Or(n.PodName, old.PodName)
 	n.PodUID = cmp.Or(n.PodUID, old.PodUID)
 	n.Exit = cmp.Or(n.Exit, old.Exit)

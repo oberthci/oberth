@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	detailEvicted               = "Pod was evicted."
 	reasonScratchLimit          = "Scratch volume full"
 	reasonContainerStorageLimit = "Container ephemeral storage limit"
 	reasonPodStorageLimit       = "Pod ephemeral storage limit"
@@ -33,7 +34,7 @@ var (
 // Parse only kubelet's complete eviction messages. Unrecognized text supplies no
 // public values; node-pressure suffixes are checked but never retained.
 func evictionDiagnosis(message string) diagnosis {
-	d := diagnosis{reason: reasonEvicted, detail: "Pod was evicted.", class: stepmodel.FailureUnknown,
+	d := diagnosis{reason: reasonEvicted, detail: detailEvicted, class: stepmodel.FailureUnknown,
 		fact: &stepmodel.NativeDiagnostic{Cause: "eviction_other", Source: "pod"}}
 	for _, form := range []struct {
 		pattern       *regexp.Regexp
