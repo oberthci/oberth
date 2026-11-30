@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
@@ -85,11 +87,19 @@ func newPatchFixture(t *testing.T) *patchFixture {
 	t.Helper()
 	f := &patchFixture{runs: statefake.NewRuns(func() time.Time { return time.Unix(100, 0) }), pods: &patchPods{runtimes: map[string]holdRuntime{}, owners: map[string]*holdOwner{}}}
 	f.base = patchArchive(t, map[string]string{"a": "C a\n", "b": "C b\n", ".git/config": "poisoned git config"})
-	f.b = sourcecontract.Binding{Descriptor: sourcecontract.Descriptor{Version: 1, Kind: sourcecontract.Main}, Revision: sourcecontract.Revision{Repository: "forge/org/repo", Commit: strings.Repeat("a", 40)}}
+	f.b = sourcecontract.Binding{Template: "leaf", Descriptor: sourcecontract.Descriptor{Version: 1, Kind: sourcecontract.Main}, Revision: sourcecontract.Revision{Repository: "forge/org/repo", Commit: strings.Repeat("a", 40)}}
 	f.binding = nativebinding.RunBinding{RunID: "patch-run", Workflow: nativebinding.Object{Namespace: "runs", Name: "workflow", UID: "native"}, Revision: f.b.Revision}
-	r := stateport.Run{Revision: 1, Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}, WorkflowName: "workflow", WorkflowUID: "native"}, Admission: admissioncontract.PreparedView{SourceBindings: []sourcecontract.Binding{f.b}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "a"}, {Path: "b"}}}}}
+	r := stateport.Run{Revision: 1, Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}, WorkflowName: "workflow", WorkflowUID: "native"}, Admission: admissioncontract.PreparedView{SourceBindings: []sourcecontract.Binding{f.b}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "a", Template: "leaf"}, {Path: "b", Template: "leaf"}}}}}
 	r.ID = "patch-run"
 	r.Status = stepmodel.RunRunning
+	body, err := json.Marshal(r.Admission)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Admission = admissioncontract.PreparedView{}
+	if err = json.Unmarshal(body, &r.Admission); err != nil {
+		t.Fatal(err)
+	}
 	f.runs.SeedRun(r)
 	f.e = New(Config{Runs: f.runs, Pods: f.pods, AssistSource: func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
 		tree := map[string]int64{}
@@ -162,7 +172,8 @@ func (f *patchFixture) hold(t *testing.T, name string, archive []byte, manifest 
 }
 func (f *patchFixture) fold(t *testing.T, h model.LiveHold) error {
 	t.Helper()
-	return f.e.foldHeldPatch(t.Context(), HoldResumeRequest{Binding: f.binding, Hold: h})
+	w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "leaf"}}}, Status: wf.WorkflowStatus{Nodes: wf.Nodes{h.NodeID: {TemplateName: "leaf"}}}}
+	return f.e.foldHeldPatch(t.Context(), HoldResumeRequest{Binding: f.binding, Hold: h}, w)
 }
 func (f *patchFixture) deliver(t *testing.T, pod string) ([]byte, []byte) {
 	t.Helper()

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -49,6 +50,10 @@ func restartPatch(t *testing.T) *restartPatchFixture {
 		}
 	}
 	r.Admission.SourceBindings = []sourcecontract.Binding{p.binding}
+	sealed, err := json.Marshal(r.Admission)
+	compositionOK(t, err)
+	r.Admission = admissioncontract.PreparedView{}
+	compositionOK(t, json.Unmarshal(sealed, &r.Admission))
 	owner.SeedRun(r)
 	f.config.AssistSource = func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
 		return io.NopCloser(bytes.NewReader(p.archive)), map[string]int64{"fix": 0100644}, nil

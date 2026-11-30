@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -22,7 +23,8 @@ func holdOperation(h model.LiveHold, op, id string) []string {
 	return []string{holdBinary, op, "--pod-uid", h.PodUID, "--generation", strconv.FormatInt(h.Generation, 10), "--operation-id", id}
 }
 func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) error {
-	if err := e.verifyHeldResume(ctx, q); err != nil {
+	w, err := e.verifyHeldResume(ctx, q)
+	if err != nil {
 		return err
 	}
 	id, err := q.BeforeResume(ctx)
@@ -42,7 +44,7 @@ func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) error {
 	if err = e.holdDispatchReady(ctx, q); err != nil {
 		return err
 	}
-	if err = e.foldHeldPatch(ctx, q); err != nil {
+	if err = e.foldHeldPatch(ctx, q, w); err != nil {
 		return err
 	}
 	return e.dispatchHeld(ctx, q.Hold, id)
@@ -87,32 +89,32 @@ func (e *Executor) holdOperationStatus(ctx context.Context, h model.LiveHold, id
 	}
 	return frame, nil
 }
-func (e *Executor) verifyHeldResume(ctx context.Context, q HoldResumeRequest) error {
+func (e *Executor) verifyHeldResume(ctx context.Context, q HoldResumeRequest) (*wf.Workflow, error) {
 	if err := e.verifyHold(ctx, q.Binding, q.Hold); err != nil {
-		return err
+		return nil, err
 	}
 	r, err := e.config.Runs.Run(ctx, q.Binding.RunID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	w, err := e.unpacked(ctx, q.Binding)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	pods, err := e.resumePodList(ctx, w.Name)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	h := q.Hold
 	e.queryHold(ctx, &h)
 	if h.AvailabilityUnknown || h.State != "held" || h.Generation != q.Hold.Generation {
-		return notHeld(nil)
+		return nil, notHeld(nil)
 	}
 	in := ResumeInput{Sealed: r.Admission, Workflow: w, Pods: pods, Now: e.config.Now()}
 	if err = heldResumeEligibility(ctx, in, h); err != nil {
-		return err
+		return nil, err
 	}
-	return e.heldReceipts(ctx, r.ID, ResumeInput{Workflow: w, Pods: pods}, h)
+	return w, e.heldReceipts(ctx, r.ID, ResumeInput{Workflow: w, Pods: pods}, h)
 }
 
 func holdReplyMatches(frame holdFrame, h model.LiveHold, id string) bool {

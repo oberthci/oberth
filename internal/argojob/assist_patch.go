@@ -6,6 +6,8 @@ import (
 	"slices"
 	"time"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
@@ -155,12 +157,12 @@ func patchPaths(files map[string]assistpatch.File) map[string]bool {
 	}
 	return wanted
 }
-func (e *Executor) foldHeldPatch(ctx context.Context, q HoldResumeRequest) error {
+func (e *Executor) foldHeldPatch(ctx context.Context, q HoldResumeRequest, w *wf.Workflow) error {
 	r, err := e.config.Runs.Run(ctx, q.Binding.RunID)
 	if err != nil {
 		return err
 	}
-	if !heldHasMain(r, q.Hold.Step) {
+	if !heldHasMain(r, w, q.Hold) {
 		return nil
 	}
 	err = e.patches.With(ctx, r.ID, func(s *assistpatch.State, _ bool) error { return e.prepareHeldPatch(ctx, q, s) })
@@ -255,16 +257,26 @@ func (e *Executor) savePatch(ctx context.Context, q HoldResumeRequest, c model.A
 	return e.config.Runs.Assist(ctx, stateport.Action{Actor: c.Actor}, stateport.HoldAction{RunID: current.ID, Step: q.Hold.Step, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Binding.Workflow.UID, Generation: q.Hold.Generation, Cause: cause, Patch: &p.patch, BeforeDigest: p.before, AfterDigest: p.after}})
 }
 
-func heldHasMain(r stateport.Run, step string) bool {
-	for _, entry := range r.Admission.Plan.Entries {
-		if entry.Path != step {
-			continue
+func heldHasMain(r stateport.Run, w *wf.Workflow, h model.LiveHold) bool {
+	// Resume has verified this node and the sealed spec. Resolve its declaration
+	// with the same keys used by admission, including inline invocation keys.
+	n := w.Status.Nodes[h.NodeID]
+	scope, _ := n.GetTemplateScope()
+	if n.TemplateRef != nil || scope != wf.ResourceScopeLocal {
+		return false
+	}
+	t := nodeTemplate(w, n, admissioncontract.MaxNestingDepth)
+	found := false
+	_ = eachTemplate(w, func(candidate *wf.Template, key string) error {
+		if n.TemplateName != "" && key != n.TemplateName || n.TemplateName == "" && candidate != t {
+			return nil
 		}
 		for _, b := range r.Admission.SourceBindings {
-			if b.Template == entry.Template && b.Descriptor.Kind == sourcecontract.Main {
-				return true
+			if b.Template == key && b.Descriptor.Kind == sourcecontract.Main {
+				found = true
 			}
 		}
-	}
-	return false
+		return nil
+	})
+	return found
 }
