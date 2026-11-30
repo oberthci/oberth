@@ -24,10 +24,10 @@ import (
 
 func TestLibraryBackendsReportFailuresWithoutRawRecords(t *testing.T) {
 	t.Parallel()
-	for _, backend := range []string{"std-log", "slog", "klog", "klog-legacy", "klog-warning", "runtime", "runtime-context", "argo", "logrus", "grpc", "live-reset", "unknown-private", "attrs", "concurrent", "otel", "executor", "grpc-warning"} {
+	for _, backend := range []string{"std-log", "slog", "klog", "klog-legacy", "klog-warning", "runtime", "runtime-context", "argo", "logrus", "grpc", "live-reset", "unknown-private", "attrs", "concurrent", "otel", "executor"} {
 		t.Run(backend, func(t *testing.T) {
 			out, diagnostic := libraryProcess(t, backend)
-			if !strings.Contains(out, "operation-failed") || !strings.Contains(diagnostic, "Cause: A connection or service failed.") {
+			if !strings.Contains(out, "operation-failed") || !strings.Contains(diagnostic, "Also seen: A connection or service problem.") {
 				t.Fatal("unreturned library failure was hidden", out, diagnostic)
 			}
 			if strings.Contains(diagnostic, "private-token") || strings.Contains(diagnostic, "Unhandled Error") || strings.Contains(diagnostic, "level=") {
@@ -106,17 +106,50 @@ func libraryLoggingProcess(t *testing.T, mode string) bool {
 func TestLibraryFatalCallsKeepTheirExitStatus(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"std-fatal", "klog-fatal", "grpc-fatal", "logrus-fatal", "argo-fatal"} {
-		_, diagnostic := libraryProcess(t, mode)
-		if diagnostic != "" {
-			t.Fatal("fatal call printed a record before a command outcome", mode, diagnostic)
-		}
+		t.Run(mode, func(t *testing.T) {
+			_, diagnostic := libraryProcess(t, mode)
+			bounded := "A connection or service problem.\n"
+			if mode == "klog-fatal" || mode == "logrus-fatal" {
+				if diagnostic != bounded {
+					t.Fatal("fatal library call exited without its bounded message", diagnostic)
+				}
+			} else if diagnostic != "" && diagnostic != bounded {
+				// These unstructured writers cannot distinguish Fatal from an
+				// ordinary record before the library itself exits.
+				t.Fatal("unstructured fatal call exposed an unbounded record", diagnostic)
+			}
+		})
 	}
 }
 
-func TestLibraryFailureReportsOnlyFirstCause(t *testing.T) {
+func TestLibraryFailureReportsOnlyOneContext(t *testing.T) {
 	t.Parallel()
 	_, diagnostic := libraryProcess(t, "failure-and-close")
-	if strings.Count(diagnostic, "Cause: ") != 1 || !strings.HasPrefix(diagnostic, "Command failed.\n") {
-		t.Fatal("failed command lost its own refusal or reported multiple library causes", diagnostic)
+	if strings.Count(diagnostic, "Also seen: ") != 1 || !strings.HasPrefix(diagnostic, "Command failed.\n") {
+		t.Fatal("failed command lost its own refusal or reported multiple library contexts", diagnostic)
+	}
+}
+
+func TestLibraryKnownFatalRecordsReportImmediately(t *testing.T) {
+	for _, backend := range []string{"klog", "logrus-fatal", "logrus-panic"} {
+		t.Run(backend, func(t *testing.T) {
+			d := libraryDiagnostics{}
+			writer := &libraryLockWriter{mu: &d.mu}
+			d.app.diagnostic = writer
+			if backend == "klog" {
+				d.klogBuffer([]byte("F1130 private-token fatal record"))
+			} else {
+				level := logrus.FatalLevel
+				if backend == "logrus-panic" {
+					level = logrus.PanicLevel
+				}
+				if err := (libraryHook{diagnostics: &d}).Fire(&logrus.Entry{Level: level, Message: "private-token"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if writer.locked || writer.body.String() != "A connection or service problem.\n" {
+				t.Fatal("known fatal record lost immediate bounded output outside the state lock", writer.locked, writer.body.String())
+			}
+		})
 	}
 }

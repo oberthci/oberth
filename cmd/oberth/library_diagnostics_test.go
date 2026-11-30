@@ -11,12 +11,18 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"google.golang.org/grpc/grpclog"
+	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	"k8s.io/klog/v2"
 )
 
 func quietLibraryCommands() [][]string {
@@ -42,13 +48,13 @@ func TestLibrarySuccessfulCommandsKeepStderrEmpty(t *testing.T) {
 	}
 }
 
-func TestLibraryStreamFailureKeepsBoundedCause(t *testing.T) {
+func TestLibraryStreamFailureKeepsBoundedContext(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"stream-failure", "failed-after-close"} {
 		out, diagnostic := libraryProcess(t, mode)
-		cause := "Cause: A connection or service failed."
-		if !strings.Contains(out, "operation-failed") || !strings.Contains(diagnostic, cause) {
-			t.Fatal("failed stream lost its cause", diagnostic, out)
+		contextLine := "Also seen: A connection or service problem."
+		if !strings.Contains(out, "operation-failed") || !strings.Contains(diagnostic, contextLine) {
+			t.Fatal("failed stream lost its context", diagnostic, out)
 		}
 		for _, line := range strings.Split(strings.TrimSpace(diagnostic), "\n") {
 			if len([]rune(line)) > 120 || strings.Contains(line, "Unhandled Error") {
@@ -85,18 +91,10 @@ func TestLibraryCommandProcess(t *testing.T) {
 		return
 	}
 	app := libraryCommandApplication(t, mode)
-	args := []string{"backup"}
-	want := 1
-	if mode != "stream-failure" && mode != "failed-after-close" {
-		var i int
-		if _, err := fmt.Sscan(mode, &i); err != nil || i < 0 || i >= len(quietLibraryCommands()) {
-			t.Fatal("invalid command case", mode, err)
-		}
-		args, want = quietLibraryCommands()[i], 0
-	}
+	args, want := libraryCommandCase(t, &app, mode)
 	ctx := t.Context()
 	if args[0] == "serve" {
-		ctx, args = quietLibraryServer(t, &app)
+		ctx, args = quietLibraryServer(t, &app, mode)
 	}
 	if code := app.runProcess(ctx, append([]string{"oberth"}, args...)); code != want {
 		t.Fatal("unexpected command result", code, want)
@@ -104,6 +102,29 @@ func TestLibraryCommandProcess(t *testing.T) {
 	if want != 0 {
 		_, _ = fmt.Fprintln(os.Stdout, "operation-failed")
 	}
+	if strings.HasPrefix(mode, "serve-") {
+		_, _ = fmt.Fprintln(os.Stdout, app.diagnostic)
+	}
+}
+
+func libraryCommandCase(t *testing.T, app *application, mode string) ([]string, int) {
+	t.Helper()
+	args := []string{"backup"}
+	want := 1
+	switch {
+	case strings.HasPrefix(mode, "success-"):
+		librarySuccessObservation(app, mode)
+		want = 0
+	case strings.HasPrefix(mode, "serve-"):
+		args, want = []string{"serve"}, 0
+	case mode != "stream-failure" && mode != "failed-after-close":
+		var i int
+		if _, err := fmt.Sscan(mode, &i); err != nil || i < 0 || i >= len(quietLibraryCommands()) {
+			t.Fatal("invalid command case", mode, err)
+		}
+		args, want = quietLibraryCommands()[i], 0
+	}
+	return args, want
 }
 
 func libraryCommandApplication(t *testing.T, mode string) application {
@@ -138,13 +159,24 @@ func libraryCommandApplication(t *testing.T, mode string) application {
 	return app
 }
 
-func quietLibraryServer(t *testing.T, app *application) (context.Context, []string) {
+func quietLibraryServer(t *testing.T, app *application, mode string) (context.Context, []string) {
 	t.Helper()
 	f := fixtureServer(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	f.beforeCache = func(*composition) error {
-		err := resetLibraryStream(ctx, t, false)
+		var err error
+		switch mode {
+		case "serve-runtime":
+			utilruntime.HandleError(fmt.Errorf("private-token first transient: %w", io.ErrUnexpectedEOF))
+			utilruntime.HandleError(errors.New("private-token second transient"))
+		case "serve-grpc":
+			grpclog.Error("private-token transport failed")
+		case "serve-grpc-warning":
+			grpclog.Warning("private-token transport warning")
+		default:
+			err = resetLibraryStream(ctx, t, false)
+		}
 		_, _ = fmt.Fprintln(os.Stdout, "operation-completed")
 		return err
 	}
@@ -165,4 +197,67 @@ func quietLibraryServer(t *testing.T, app *application) (context.Context, []stri
 	}
 	app.server, app.diagnostic = &f.deps, f.trace
 	return ctx, []string{"serve", "--config", path}
+}
+
+func librarySuccessObservation(app *application, mode string) {
+	inner := app.install
+	app.install = func(ctx context.Context, r installationRequest, in io.Reader, out io.Writer) error {
+		var workers sync.WaitGroup
+		defer workers.Wait()
+		switch mode {
+		case "success-klog-warning":
+			klog.Warning("benign deprecation notice")
+		case "success-errorstream-reset":
+			utilruntime.HandleError(fmt.Errorf("an error occurred forwarding 41234 -> 8200: %w", syscall.ECONNRESET))
+		case "success-concurrent-real-reset":
+			workers.Go(func() {
+				utilruntime.HandleError(fmt.Errorf("error copying from remote stream to local connection: %w", syscall.ECONNRESET))
+			})
+		}
+		return inner(ctx, r, in, out)
+	}
+}
+
+func TestLibraryServeReportsEveryRecord(t *testing.T) {
+	checkLibraryServeRecords(t, "serve-runtime", 2)
+}
+
+func TestLibraryGrpcServeReportsOnce(t *testing.T) {
+	checkLibraryServeRecords(t, "serve-grpc", 1)
+}
+
+func TestLibraryGrpcWarningsUseDiscard(t *testing.T) {
+	checkLibraryServeRecords(t, "serve-grpc-warning", 0)
+}
+
+func checkLibraryServeRecords(t *testing.T, mode string, want int) {
+	t.Helper()
+	out, diagnostic := libraryProcess(t, mode)
+	if diagnostic != "" || strings.Contains(out, "private-token") || !strings.Contains(out, "operation-completed") {
+		t.Fatal("serve failed or exposed a raw library record", out, diagnostic)
+	}
+	var count int
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.Contains(line, "A connection or service") {
+			continue
+		}
+		stamp, rest, found := strings.Cut(strings.TrimPrefix(line, "time="), " ")
+		_, err := time.Parse(time.RFC3339Nano, stamp)
+		if !strings.HasPrefix(line, "time=") || !found || err != nil || rest != `level=WARN msg="A connection or service problem."` || len([]rune(line)) > 120 {
+			t.Fatal("serve library record is not one bounded slog text line", line)
+		}
+		count++
+	}
+	if count != want {
+		t.Fatal("serve did not report each accepted record once", count, want, out)
+	}
+}
+
+func TestLibrarySuccessIgnoresWarningsAndResets(t *testing.T) {
+	for _, mode := range []string{"success-klog-warning", "success-errorstream-reset", "success-concurrent-real-reset"} {
+		out, diagnostic := libraryProcess(t, mode)
+		if diagnostic != "" || !strings.Contains(out, "operation-completed") {
+			t.Fatal("successful operation changed outcome or wrote stderr", mode, out, diagnostic)
+		}
+	}
 }
