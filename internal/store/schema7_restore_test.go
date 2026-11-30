@@ -9,9 +9,9 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-func TestSchema7RequiresPreUpgradeSchema6Restore(t *testing.T) {
+func TestTimingSchema9RequiresPreUpgradeSchema6Restore(t *testing.T) {
 	path := schema6Fixture(t)
-	old := schemaDefinition{number: 6, baseline: schema6Baseline}
+	old := schemaDefinition{number: 6, baseline: baseline6}
 	s, err := open(t.Context(), path, testOptions(), old)
 	requireOK(t, err)
 	requireOK(t, s.Close())
@@ -28,7 +28,7 @@ func TestSchema7RequiresPreUpgradeSchema6Restore(t *testing.T) {
 	after, err := os.ReadFile(path)
 	requireOK(t, err)
 	if !bytes.Equal(before, after) {
-		t.Fatal("old reader modified schema 7 on refusal")
+		t.Fatal("old reader modified schema 9 on refusal")
 	}
 	destination := filepath.Join(t.TempDir(), "restored-schema6.sqlite")
 	requireOK(t, os.WriteFile(destination, storageCopy, 0600))

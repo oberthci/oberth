@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -29,12 +30,14 @@ type migrationFixture struct {
 	Issues            []model.Issue
 	Grants            stateport.AuthoritySnapshot
 	Audit             []model.AuditAction
-	Observations      []stateport.ObservationRecord `json:"observations,omitempty"`
-	ReceiveID         string                        `json:"receive_id,omitempty"`
-	ReceiveBinding    json.RawMessage               `json:"receive_binding,omitempty"`
-	Purge             *stateport.PurgeReceipt       `json:"purge,omitempty"`
-	ArchiveGeneration int64                         `json:"archive_generation,omitempty"`
-	ArchiveUnknown    bool                          `json:"archive_unknown,omitempty"`
+	Observations      []stateport.ObservationRecord       `json:"observations,omitempty"`
+	ReceiveID         string                              `json:"receive_id,omitempty"`
+	ReceiveBinding    json.RawMessage                     `json:"receive_binding,omitempty"`
+	Purge             *stateport.PurgeReceipt             `json:"purge,omitempty"`
+	ArchiveGeneration int64                               `json:"archive_generation,omitempty"`
+	ArchiveUnknown    bool                                `json:"archive_unknown,omitempty"`
+	ArchiveStates     map[string]logcontract.ArchiveState `json:"archive_states,omitempty"`
+	ArchiveRuns       []stateport.Run                     `json:"archive_runs,omitempty"`
 }
 
 func readMigrationFixture(directory string, number int) ([]byte, migrationFixture, error) {
@@ -116,6 +119,10 @@ func (f migrationFixture) hasAssistEvidence() bool {
 	return len(f.CycleRows) >= 2 && f.Assistance.Count >= 2 && f.hasObservationEvidence()
 }
 
+func (f migrationFixture) hasArchiveEvidence() bool {
+	return len(f.ArchiveStates) > 0 && len(f.ArchiveRuns) > 0
+}
+
 func (f migrationFixture) hasObservationEvidence() bool {
 	return len(f.Observations) > 0 && f.ReceiveID != "" && json.Valid(f.ReceiveBinding) && f.Purge != nil
 }
@@ -167,6 +174,23 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	if want.ReceiveID != "" {
 		if err := s.readers.QueryRowContext(t.Context(), `SELECT binding FROM receives WHERE id=?`, want.ReceiveID).Scan(&got.ReceiveBinding); err != nil {
 			t.Fatal("migration lost receive receipt", err)
+		}
+	}
+
+	if want.ArchiveStates != nil {
+		got.ArchiveStates = make(map[string]logcontract.ArchiveState, len(want.ArchiveStates))
+		for id := range want.ArchiveStates {
+			value, err := s.ArchiveState(t.Context(), id)
+			requireOK(t, err)
+			got.ArchiveStates[id] = value
+		}
+	}
+	if want.ArchiveRuns != nil {
+		got.ArchiveRuns = make([]stateport.Run, len(want.ArchiveRuns))
+		for i, run := range want.ArchiveRuns {
+			value, err := s.Run(t.Context(), run.ID)
+			requireOK(t, err)
+			got.ArchiveRuns[i] = value
 		}
 	}
 	if !reflect.DeepEqual(got, want) {

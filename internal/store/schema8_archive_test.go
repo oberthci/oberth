@@ -34,7 +34,7 @@ func TestArchiveSchema8RetainsPreviousCodeEvidence(t *testing.T) {
 			assertMigrationRecords(t, s, fixture)
 			version, _, err := s.StateMetadata(t.Context())
 			requireOK(t, err)
-			if version != 8 {
+			if version != Schema {
 				t.Fatal("archive columns did not receive schema 8", version)
 			}
 			assertArchiveMigrationDefaults(t, s, fixture)

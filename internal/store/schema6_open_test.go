@@ -37,7 +37,7 @@ func TestSchema6OpenMigratesObservationsAndPreservesHistory(t *testing.T) {
 	if indexes != 0 {
 		t.Fatal("fixture already has query indexes")
 	}
-	requireOK(t, checkLayout(t.Context(), db, schema6Baseline))
+	requireOK(t, checkLayout(t.Context(), db, baseline6))
 	head := independentHead(t, db)
 	requireOK(t, checkLayout(t.Context(), db, baseline6))
 	requireOK(t, db.Close())

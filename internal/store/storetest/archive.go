@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/stateport"
+	"slices"
 	"testing"
 )
 
@@ -45,12 +46,12 @@ func RetainedArchiveRecords(t *testing.T, db *sql.DB) map[string]string {
 	fixtureOK(t, rows.Close())
 	out := map[string]string{}
 	for _, table := range tables {
-		query := `SELECT * FROM "` + table + `" ORDER BY rowid`
+		query := `SELECT * FROM "` + table + `"`
 		r, err := db.QueryContext(t.Context(), query)
 		fixtureOK(t, err)
 		columns, err := r.Columns()
 		fixtureOK(t, err)
-		var records [][]any
+		var records []string
 		for r.Next() {
 			values := make([]any, len(columns))
 			targets := make([]any, len(columns))
@@ -58,10 +59,11 @@ func RetainedArchiveRecords(t *testing.T, db *sql.DB) map[string]string {
 				targets[i] = &values[i]
 			}
 			fixtureOK(t, r.Scan(targets...))
-			records = append(records, values)
+			records = append(records, fixtureJSON(t, values))
 		}
 		fixtureOK(t, r.Err())
 		fixtureOK(t, r.Close())
+		slices.Sort(records)
 		out[table] = fixtureJSON(t, records)
 	}
 	return out

@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -76,6 +75,7 @@ func nativeCostReplay(t *testing.T, total, matching int) {
 	steadyStart := costNow()
 	var reads []time.Duration
 	for wave := range 8 {
+		costWave(t, steadyStart, wave)
 		before, _ := f.progress.counts()
 		f.pulse(t, wave)
 		costUntil(t, func() bool {
@@ -153,7 +153,9 @@ func nativeCostReplay(t *testing.T, total, matching int) {
 func nativeCostRawChurn(t *testing.T, f *nativeCostFixture, subs []stateport.Subscription, cursors []int64) []time.Duration {
 	t.Helper()
 	before, evidenceBefore := f.progress.counts()
+	start := costNow()
 	for wave := range 8 {
+		costWave(t, start, wave)
 		for _, name := range f.pods[:f.matching] {
 			pod, err := f.kube.CoreV1().Pods("ci").Get(t.Context(), name, meta.GetOptions{})
 			compositionOK(t, err)
@@ -223,6 +225,16 @@ func (f *nativeCostFixture) pulse(t *testing.T, wave int) {
 	want := node.Status.Conditions[0].Status
 	_, err = f.kube.CoreV1().Nodes().UpdateStatus(ctx, node, meta.UpdateOptions{})
 	compositionOK(t, err)
+	// Heartbeats change raw resource versions but no public evidence. Keep the
+	// same unrelated traffic and large cache in both slices of the replay.
+	for offset := range 16 {
+		name := fmt.Sprintf("unrelated-%04d", wave*16+offset)
+		unrelated, err := f.kube.CoreV1().Nodes().Get(ctx, name, meta.GetOptions{})
+		compositionOK(t, err)
+		unrelated.Status.Conditions[0].LastHeartbeatTime = meta.NewTime(compositionClock().Add(time.Duration(wave+1) * time.Second))
+		_, err = f.kube.CoreV1().Nodes().UpdateStatus(ctx, unrelated, meta.UpdateOptions{})
+		compositionOK(t, err)
+	}
 	if cache, ok := any(f.hub.Hub).(interface {
 		NodesForPods([]*core.Pod) []*core.Node
 	}); ok {
@@ -237,6 +249,18 @@ func (f *nativeCostFixture) pulse(t *testing.T, wave int) {
 		pod.Status.Message = fmt.Sprintf("memory pressure raw-%d", wave+1)
 		_, err = f.kube.CoreV1().Pods("ci").UpdateStatus(ctx, pod, meta.UpdateOptions{})
 		compositionOK(t, err)
+	}
+}
+
+func costWave(t *testing.T, start time.Time, wave int) {
+	t.Helper()
+	remaining := start.Add(time.Duration(wave) * 250 * time.Millisecond).Sub(costNow())
+	if remaining > 0 {
+		select {
+		case <-time.After(remaining):
+		case <-t.Context().Done():
+			t.Fatal(t.Context().Err())
+		}
 	}
 }
 
@@ -322,24 +346,6 @@ func costTraceCounts(t *testing.T, db *sql.DB) map[string]int {
 	}
 	compositionOK(t, rows.Err())
 	return out
-}
-
-func costProcessUsage(t *testing.T) (int64, float64) {
-	t.Helper()
-	var usage syscall.Rusage
-	compositionOK(t, syscall.Getrusage(syscall.RUSAGE_SELF, &usage))
-	cpu := float64(usage.Utime.Sec+usage.Stime.Sec)*1000 + float64(usage.Utime.Usec+usage.Stime.Usec)/1000
-	body, err := os.ReadFile("/proc/self/io")
-	compositionOK(t, err)
-	for _, line := range strings.Split(string(body), "\n") {
-		if value, ok := strings.CutPrefix(line, "write_bytes: "); ok {
-			count, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
-			compositionOK(t, err)
-			return count, cpu
-		}
-	}
-	t.Fatal("process write byte counter missing")
-	return 0, cpu
 }
 
 func costStoreCounters(value any) map[string]int64 {

@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"slices"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -18,7 +20,7 @@ type nativeTimingBudget struct {
 }
 
 func writeNativeTiming(ctx context.Context, tx timingTransaction, batch stateport.NativeTimingBatch) error {
-	if err := validateNativeTiming(ctx, tx.Tx, batch); err != nil {
+	if err := validateNativeTiming(ctx, tx, batch); err != nil {
 		return err
 	}
 	budget := nativeTimingBudget{workflow: batch.Workflow.Clone()}
@@ -48,16 +50,22 @@ func writeNativeTiming(ctx context.Context, tx timingTransaction, batch statepor
 	return nil
 }
 
-func validateNativeTiming(ctx context.Context, tx *sql.Tx, batch stateport.NativeTimingBatch) error {
-	run, err := readRun(ctx, tx, batch.RunID, false)
+func validateNativeTiming(ctx context.Context, tx timingTransaction, batch stateport.NativeTimingBatch) error {
+	var body string
+	err := tx.StmtContext(ctx, tx.queries.binding).QueryRowContext(ctx, batch.RunID).Scan(&body)
 	if err != nil {
-		return err
+		return databaseError(err)
 	}
-	if run.Origin.NativeUID() == "" || batch.Workflow.WorkflowUID != run.Origin.NativeUID() {
+	var origin model.RunOrigin
+	if err := json.Unmarshal([]byte(body), &origin); err != nil {
+		return refuse(corrupt, err)
+	}
+	uid := origin.NativeUID()
+	if uid == "" || batch.Workflow.WorkflowUID != uid {
 		return refuse(bindingChanged, nil)
 	}
 	for _, value := range batch.Steps {
-		if value.WorkflowUID != run.Origin.NativeUID() || value.Process != batch.Workflow.Process || value.Sequence > batch.Workflow.Sequence {
+		if value.WorkflowUID != uid || value.Process != batch.Workflow.Process || value.Sequence > batch.Workflow.Sequence {
 			return refuse(bindingChanged, nil)
 		}
 	}

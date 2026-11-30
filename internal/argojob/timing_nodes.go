@@ -6,6 +6,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"slices"
 )
 
 func nodeTimingRelevant(value stepmodel.NativeTiming) bool {
@@ -23,7 +24,9 @@ func (t *timingOwner) nodeObject(event argowatch.NativeObservation, node *core.N
 	}
 	sequence := t.workflow.Sequence
 	for path, value := range t.steps {
-		if !nodeTimingRelevant(value) {
+		if !slices.ContainsFunc(value.Attempts, func(a stepmodel.NativeAttemptTiming) bool {
+			return a.Evicted && a.AssignedNode == node.Name && a.ControllerFinished != nil
+		}) {
 			continue
 		}
 		before := value

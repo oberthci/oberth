@@ -166,6 +166,10 @@ func newNativeCostFixture(t *testing.T, total, matching int) *nativeCostFixture 
 	f.executor = argojob.New(config)
 	_, err = f.kube.CoreV1().Nodes().Create(t.Context(), &core.Node{ObjectMeta: meta.ObjectMeta{Name: "assigned", UID: "node"}, Status: core.NodeStatus{Conditions: []core.NodeCondition{{Type: core.NodeMemoryPressure, Status: core.ConditionFalse, LastTransitionTime: meta.NewTime(compositionClock().Add(time.Second))}}}}, meta.CreateOptions{})
 	compositionOK(t, err)
+	for i := range 1024 {
+		_, err := f.kube.CoreV1().Nodes().Create(t.Context(), &core.Node{ObjectMeta: meta.ObjectMeta{Name: fmt.Sprintf("unrelated-%04d", i), UID: types.UID(fmt.Sprintf("unrelated-%04d", i))}, Status: core.NodeStatus{Conditions: []core.NodeCondition{{Type: core.NodeReady, Status: core.ConditionTrue}}}}, meta.CreateOptions{})
+		compositionOK(t, err)
+	}
 	for i := range total {
 		f.seed(t, i)
 	}

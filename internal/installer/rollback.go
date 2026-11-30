@@ -249,18 +249,19 @@ func (m Maintenance) RollbackReview() ([]string, error) {
 		"Rollback record: " + m.Engine.Credentials.pathFor("rollback.json"),
 		"Rollback keeps the current administrator key; copied old credentials stay revoked.",
 		"Use the verified upgrade CLI with the current profile; preserve oberth-admin.",
-		"If interrupted, rerun oberth rollback --release-dir <verified-source-dir> --yes with the same profile.",
 		fmt.Sprintf("Source: %s; revision %d; schema %d", r.Source.Version, r.Source.Number, r.Options.Schema),
 		fmt.Sprintf("Target: %s; revision %d; schema %d", r.TargetVersion, r.TargetRevision, r.TargetSchema),
-		"Before downgrading, cancel non-terminal resumed runs or wait for them to finish.",
-		"An orphaned resumed Workflow needs its " + archiveFinalizer + " finalizer removed by hand.",
 		"State: " + r.State,
 		"Backup: " + r.BackupPath,
 	}
 	if recovery := schemaRecoveryReview(r); len(recovery) > 0 {
-        lines = []string{lines[0], lines[1], lines[2], lines[3], lines[5], lines[6], lines[9], lines[10]}
-        return append(lines, recovery...), nil
-    }
+		return append(lines, recovery...), nil
+	}
+	lines = append(lines,
+		"If interrupted, rerun oberth rollback --release-dir <verified-source-dir> --yes with the same profile.",
+		"Before downgrading, cancel non-terminal resumed runs or wait for them to finish.",
+		"An orphaned resumed Workflow needs its "+archiveFinalizer+" finalizer removed by hand.",
+	)
 	if semver.Compare(r.TargetVersion, "v0.30.19") >= 0 && semver.Compare(r.Source.Version, "v0.30.19") < 0 {
 		lines = append(lines,
 			"Sealed schedule admissions from v0.30.19 may refuse after this downgrade.",

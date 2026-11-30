@@ -2,9 +2,9 @@ package store
 
 import "testing"
 
-func TestSchema7MigrationLeavesOldTimingUnknown(t *testing.T) {
+func TestTimingSchema9MigrationLeavesOldTimingUnknown(t *testing.T) {
 	t.Parallel()
-	path, fixture := migrationFixturePath(t, 6)
+	path, fixture := migrationFixturePath(t, 8)
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	defer func() { requireOK(t, s.Close()) }()

@@ -7,7 +7,7 @@ import (
 )
 
 type timingStatements struct {
-	read, write *sql.Stmt
+	binding, read, write *sql.Stmt
 }
 
 type timingTransaction struct {
@@ -16,17 +16,21 @@ type timingTransaction struct {
 }
 
 func prepareTimingStatements(ctx context.Context, db *sql.DB) (*timingStatements, error) {
-	read, err := db.PrepareContext(ctx, `SELECT value FROM native_timing WHERE run_id=? AND kind=? AND path=?`)
+	binding, err := db.PrepareContext(ctx, `SELECT origin FROM runs WHERE id=?`)
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	read, err := db.PrepareContext(ctx, `SELECT value FROM native_timing WHERE run_id=? AND kind=? AND path=?`)
+	if err != nil {
+		return nil, errors.Join(databaseError(err), binding.Close())
+	}
 	write, err := db.PrepareContext(ctx, `INSERT INTO native_timing VALUES(?,?,?,?) ON CONFLICT(run_id,kind,path) DO UPDATE SET value=excluded.value`)
 	if err != nil {
-		return nil, errors.Join(databaseError(err), read.Close())
+		return nil, errors.Join(databaseError(err), read.Close(), binding.Close())
 	}
-	return &timingStatements{read: read, write: write}, nil
+	return &timingStatements{binding: binding, read: read, write: write}, nil
 }
 
 func (s *timingStatements) close() error {
-	return errors.Join(s.read.Close(), s.write.Close())
+	return errors.Join(s.binding.Close(), s.read.Close(), s.write.Close())
 }

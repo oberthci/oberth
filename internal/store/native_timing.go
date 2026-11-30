@@ -55,14 +55,14 @@ func writeStepTiming(ctx context.Context, tx timingTransaction, row timingRow, k
 	if len(row.path) > 512 {
 		return false, 1, nil
 	}
-	var exists bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM native_timing WHERE run_id=? AND kind='step' AND path=?)`, row.run, row.path).Scan(&exists); err != nil {
-		return false, 0, databaseError(err)
+	previous, exists, err := readTimingRow(ctx, tx, row)
+	if err != nil {
+		return false, 0, err
 	}
 	if !exists && *keys >= stateport.NativeTimingKeys {
 		return false, 1, nil
 	}
-	written, err := writeTimingRow(ctx, tx, row)
+	written, err := updateTimingRow(ctx, tx, row, previous)
 	if written && !exists {
 		*keys++
 	}
@@ -70,11 +70,23 @@ func writeStepTiming(ctx context.Context, tx timingTransaction, row timingRow, k
 }
 
 func writeTimingRow(ctx context.Context, tx timingTransaction, row timingRow) (bool, error) {
+	previous, _, err := readTimingRow(ctx, tx, row)
+	if err != nil {
+		return false, err
+	}
+	return updateTimingRow(ctx, tx, row, previous)
+}
+
+func readTimingRow(ctx context.Context, tx timingTransaction, row timingRow) (string, bool, error) {
 	var previous string
 	err := tx.StmtContext(ctx, tx.queries.read).QueryRowContext(ctx, row.run, row.kind, row.path).Scan(&previous)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, databaseError(err)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
 	}
+	return previous, err == nil, databaseError(err)
+}
+
+func updateTimingRow(ctx context.Context, tx timingTransaction, row timingRow, previous string) (bool, error) {
 	if previous != "" {
 		var old stepmodel.NativeTiming
 		if err := json.Unmarshal([]byte(previous), &old); err != nil {
@@ -88,7 +100,7 @@ func writeTimingRow(ctx context.Context, tx timingTransaction, row timingRow) (b
 	row.value.Omitted.Keys += row.omitted.Keys
 	row.value.Omitted.Details += row.omitted.Details
 	body := encode(stateport.BoundNativeTiming(row.value, row.path))
-	_, err = tx.StmtContext(ctx, tx.queries.write).ExecContext(ctx, row.run, row.kind, row.path, body)
+	_, err := tx.StmtContext(ctx, tx.queries.write).ExecContext(ctx, row.run, row.kind, row.path, body)
 	return err == nil, databaseError(err)
 }
 

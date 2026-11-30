@@ -10,10 +10,10 @@ import (
 	"github.com/oberthci/oberth/internal/installer"
 )
 
-func TestSchema7RollbackReviewRequiresSchema6Recovery(t *testing.T) {
+func TestSchema9RollbackReviewRequiresSchema8Recovery(t *testing.T) {
 	f, m := maintenanceFixture(t)
-	r := installer.Record{Source: installer.Revision{Version: "v0.30.18", Number: 1}, TargetVersion: "v0.30.19", TargetSchema: 7, TargetRevision: 2, Options: m.Options, State: "completed", BackupPath: filepath.Join(f.dir, "pre-upgrade-schema6.age")}
-	r.Options.Schema = 6
+	r := installer.Record{Source: installer.Revision{Version: "v0.30.18", Number: 1}, TargetVersion: "v0.30.19", TargetSchema: 9, TargetRevision: 2, Options: m.Options, State: "completed", BackupPath: filepath.Join(f.dir, "pre-upgrade-schema8.age")}
+	r.Options.Schema = 8
 	raw, err := json.Marshal(r)
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func TestSchema7RollbackReviewRequiresSchema6Recovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.Join(lines, "\n")
-	for _, want := range []string{"cannot apply this schema transition", "v0.30.18 cannot open schema 7", "matching signed schema-6 release", "schema-6 database-only archive: " + r.BackupPath, "separate empty data volume", "loses all history after the backup", "excludes installation Secrets, store data and logs"} {
+	for _, want := range []string{"cannot apply this schema transition", "v0.30.18 cannot open schema 9", "matching signed schema-8 release", "schema-8 database-only archive: " + r.BackupPath, "separate empty data volume", "loses all history after the backup", "excludes installation Secrets, store data and logs"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("recovery review omits %q: %s", want, text)
 		}
@@ -51,20 +51,20 @@ func TestSchema7RollbackReviewRequiresSchema6Recovery(t *testing.T) {
 	}
 }
 
-func TestSchema7UpgradeReviewNamesSchema6Recovery(t *testing.T) {
+func TestSchema9UpgradeReviewNamesSchema8Recovery(t *testing.T) {
 	f, m := maintenanceFixture(t)
 	f.charts.History.Deployed.Version = "v0.30.18"
 	f.charts.History.Latest = f.charts.History.Deployed
-	setInstalledMetadata(t, f, "v0.30.18", 6)
-	m.Options.Schema = 6
-	target := loadFixture(t, releaseFor(t, "v0.30.19", 7))
+	setInstalledMetadata(t, f, "v0.30.18", 8)
+	m.Options.Schema = 8
+	target := loadFixture(t, releaseFor(t, "v0.30.19", 9))
 	plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer plan.Plan.Close()
 	text := strings.Join(plan.Plan.Review(), "\n")
-	for _, want := range []string{"v0.30.18 cannot open schema 7", "schema-6 database-only archive: " + f.dir + "/backup-", "matching signed schema-6 release", "separate empty data volume", "loses all history after the backup"} {
+	for _, want := range []string{"v0.30.18 cannot open schema 9", "schema-8 database-only archive: " + f.dir + "/backup-", "matching signed schema-8 release", "separate empty data volume", "loses all history after the backup"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("upgrade recovery review omits %q: %s", want, text)
 		}
