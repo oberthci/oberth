@@ -84,10 +84,10 @@ func RunStart(recorded *time.Time, steps []RunStep) *time.Time {
 
 // AssistPatch shows availability metadata without paths or patch bytes.
 type AssistPatch struct {
-	SHA256  string `json:"sha256"`
-	Bytes   int64  `json:"bytes"`
-	Version int64  `json:"version"`
-	State   string `json:"state"`
+	PatchDigest string `json:"patch_digest"`
+	Bytes       int64  `json:"bytes"`
+	Version     int64  `json:"version"`
+	State       string `json:"state"`
 }
 
 // RunSummary is the public run projection. DisplayReason is empty or a complete
