@@ -122,6 +122,29 @@ func purgeable(ctx context.Context, tx *sql.Tx, runID string) error {
 
 const archiveEligibilityUnknown = "archive eligibility unknown"
 
+// These rowsets and predicates define log blockers for both retention authority
+// and the installation preview. Query traversal and reason ordering stay local.
+const (
+	pendingLogWorkSQL         = `status='pending'`
+	logObligationBlockersSQL  = `SELECT run_id FROM obligations WHERE value<>''`
+	logPublicationBlockersSQL = `SELECT run_id FROM publications WHERE ` + pendingLogWorkSQL
+	logPromotionBlockersSQL   = `SELECT run_id FROM promotions WHERE ` + pendingLogWorkSQL + `
+UNION SELECT json_extract(value,'$.source_run_id') FROM promotions WHERE ` + pendingLogWorkSQL
+	logInspectionBlockerSQL = `COALESCE(json_extract(child.origin,'$.assist_requested'),0)`
+	logLineageBlockerSQL    = `(` + logInspectionBlockerSQL + ` OR child.archive_unknown<>0 OR child.archive_handoff='')`
+)
+
+const retainedLogProtectionSQL = `WITH RECURSIVE dependents(id) AS (
+SELECT ? UNION SELECT child.id FROM runs child INDEXED BY run_ref JOIN dependents p
+ON json_extract(child.origin,'$.resumed_from')=p.id WHERE child.repo_id=? AND child.ref=?)
+SELECT CASE
+WHEN EXISTS(SELECT 1 FROM (` + logObligationBlockersSQL + `) b JOIN dependents d ON b.run_id=d.id) THEN 'durable work protects logs'
+WHEN EXISTS(SELECT 1 FROM (` + logPublicationBlockersSQL + `) b JOIN dependents d ON b.run_id=d.id) THEN 'publication protects logs'
+WHEN EXISTS(SELECT 1 FROM (` + logPromotionBlockersSQL + `) b JOIN dependents d ON b.run_id=d.id) THEN 'promotion protects logs'
+WHEN EXISTS(SELECT 1 FROM dependents d JOIN runs child ON child.id=d.id WHERE d.id<>? AND
+` + logLineageBlockerSQL + `) THEN 'resume lineage protects logs'
+ELSE ? END`
+
 // retainedLogProtection supplies both writer checks and read-only previews.
 // Callers hold their own transaction so the run and its blockers share a view.
 func retainedLogProtection(ctx context.Context, tx *sql.Tx, r stateport.Run) (string, error) {
@@ -132,17 +155,7 @@ func retainedLogProtection(ctx context.Context, tx *sql.Tx, r stateport.Run) (st
 		return "inspection protects logs", nil
 	}
 	var reason string
-	err := tx.QueryRowContext(ctx, `WITH RECURSIVE dependents(id) AS (
-SELECT ? UNION SELECT child.id FROM runs child INDEXED BY run_ref JOIN dependents p
-ON json_extract(child.origin,'$.resumed_from')=p.id WHERE child.repo_id=? AND child.ref=?)
-SELECT CASE
-WHEN EXISTS(SELECT 1 FROM obligations JOIN dependents d ON run_id=d.id WHERE value<>'') THEN 'durable work protects logs'
-WHEN EXISTS(SELECT 1 FROM publications JOIN dependents d ON run_id=d.id WHERE status='pending') THEN 'publication protects logs'
-WHEN EXISTS(SELECT 1 FROM promotions JOIN dependents d ON run_id=d.id OR json_extract(value,'$.source_run_id')=d.id WHERE status='pending') THEN 'promotion protects logs'
-WHEN EXISTS(SELECT 1 FROM dependents d JOIN runs child ON child.id=d.id WHERE d.id<>? AND
-(COALESCE(json_extract(child.origin,'$.assist_requested'),0)
-OR child.archive_unknown<>0 OR child.archive_handoff='')) THEN 'resume lineage protects logs'
-ELSE ? END`, r.ID, r.RepositoryID, r.Ref, r.ID, archiveEligibilityUnknown).Scan(&reason)
+	err := tx.QueryRowContext(ctx, retainedLogProtectionSQL, r.ID, r.RepositoryID, r.Ref, r.ID, archiveEligibilityUnknown).Scan(&reason)
 	return reason, databaseError(err)
 }
 

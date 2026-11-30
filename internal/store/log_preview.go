@@ -33,20 +33,19 @@ func (s *Store) LogProtectionSnapshot(ctx context.Context) (map[string]bool, err
 // child-first; reversing it makes same-ref histories quadratic. No event or
 // admission body is read.
 const logProtectionSnapshotSQL = `WITH RECURSIVE blocked(id) AS (
-SELECT run_id FROM obligations WHERE value<>''
-UNION SELECT run_id FROM publications WHERE status='pending'
-UNION SELECT run_id FROM promotions WHERE status='pending'
-UNION SELECT json_extract(value,'$.source_run_id') FROM promotions WHERE status='pending'
+` + logObligationBlockersSQL + `
+UNION ` + logPublicationBlockersSQL + `
+UNION ` + logPromotionBlockersSQL + `
 UNION SELECT parent.id FROM runs child CROSS JOIN runs parent
 ON parent.id=json_extract(child.origin,'$.resumed_from') AND parent.repo_id=child.repo_id AND parent.ref=child.ref
-WHERE parent.id<>child.id AND (COALESCE(json_extract(child.origin,'$.assist_requested'),0)
-OR child.archive_unknown<>0 OR child.archive_handoff='')
+WHERE parent.id<>child.id AND ` + logLineageBlockerSQL + `
 UNION SELECT parent.id FROM blocked b JOIN runs child ON child.id=b.id JOIN runs parent
 ON parent.id=json_extract(child.origin,'$.resumed_from') AND parent.repo_id=child.repo_id AND parent.ref=child.ref
 )
 SELECT r.id FROM blocked b JOIN runs r ON r.id=b.id
-UNION SELECT id FROM runs WHERE status NOT IN ('passed','failed','cancelled')
-OR COALESCE(json_extract(origin,'$.assist_requested'),0)`
+UNION SELECT child.id FROM runs child WHERE child.status NOT IN ('passed','failed','cancelled')
+OR ` + logInspectionBlockerSQL + `
+`
 
 // LogProtection reports current durable blockers through the existing retention
 // owner. It grants no authority to delete, even when no current blocker exists.

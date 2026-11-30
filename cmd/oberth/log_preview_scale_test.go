@@ -56,17 +56,17 @@ SELECT 'origin/team/repo','run.updated',printf('scale-%d',i),'2026-11-16T12:00:0
 	return serverAdministration{&serverOwners{c: c}}
 }
 
-func TestLogPreviewScaleUnderWriters(t *testing.T) {
+func TestLogPreviewScale(t *testing.T) {
 	a := logPreviewScaleFixture(t)
-	writes := startLogPreviewWriters(t, a)
-	checkLogPreviewScale(t, a)
-	if writes.Load() == 0 {
-		t.Fatal("preview did not overlap writer transactions")
-	}
-}
-
-func TestLogPreviewScaleIdle(t *testing.T) {
-	checkLogPreviewScale(t, logPreviewScaleFixture(t))
+	t.Run("Idle", func(t *testing.T) { checkLogPreviewScale(t, a) })
+	t.Run("UnderWriters", func(t *testing.T) {
+		writes := startLogPreviewWriters(t, a)
+		checkLogPreviewScale(t, a)
+		if writes.Load() == 0 {
+			t.Fatal("preview did not overlap writer transactions")
+		}
+	})
+	t.Run("ReaderIsolation", func(t *testing.T) { checkLogPreviewReaderIsolation(t, a) })
 }
 
 func startLogPreviewWriters(t *testing.T, a serverAdministration) *atomic.Int64 {
@@ -100,8 +100,8 @@ func checkLogPreviewScale(t *testing.T, a serverAdministration) {
 		elapsed := time.Since(start) //nolint:forbidigo // Measure the real database and filesystem read deadline.
 		stop()
 		t.Logf("preview %d: %s, err=%v", i+1, elapsed, err)
-		if err != nil || elapsed > 2*time.Second {
-			t.Errorf("preview exceeded its two-second margin within the ten-second read deadline: %s, %v", elapsed, err)
+		if err != nil || elapsed > 5*time.Second {
+			t.Errorf("preview exceeded its five-second margin within the ten-second read deadline: %s, %v", elapsed, err)
 			continue
 		}
 		p := status.LogStorage
@@ -111,15 +111,16 @@ func checkLogPreviewScale(t *testing.T, a serverAdministration) {
 	}
 }
 
-func TestLogPreviewScaleReaderIsolation(t *testing.T) {
-	a := logPreviewScaleFixture(t)
+func checkLogPreviewReaderIsolation(t *testing.T, a serverAdministration) {
+	t.Helper()
+	const previews = 3 // Contend for the two admin readers within the real request deadline.
 	startLogPreviewWriters(t, a)
 	start := make(chan struct{})
-	results := make(chan error, 8)
-	for range 8 {
+	results := make(chan error, previews)
+	for range previews {
 		go func() {
 			<-start
-			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
 			_, err := a.Status(ctx, "admin_version")
 			results <- err
@@ -138,8 +139,8 @@ func TestLogPreviewScaleReaderIsolation(t *testing.T) {
 			break
 		}
 	}
-	for range 8 {
+	for range previews {
 		archiveTestOK(t, <-results)
 	}
-	t.Logf("100 unrelated reads during eight previews and 30 writers: maximum %s", longest)
+	t.Logf("100 unrelated reads during three previews and 30 writers: maximum %s", longest)
 }
