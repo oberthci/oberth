@@ -49,7 +49,6 @@ func TestAnsweredAbsenceDecidesWhileTheListingRuns(t *testing.T) {
 	f.Git(t, f.Bare, "update-ref", "-d", "refs/heads/main")
 	x.forge.arm(t, "pipeline")
 	x.forge.holdOnly(t, "refs/heads/*")
-	gitcache.SetHeadWait(x.c, 300*time.Millisecond)
 	_, reachable, err := x.c.Pin(t.Context(), sourcecontract.Revision{Repository: pinnedPipeline, Commit: f.Commit})
 	if reachable || err != nil {
 		t.Fatal("a pin of a deleted default branch was decided from the cache", reachable, err)

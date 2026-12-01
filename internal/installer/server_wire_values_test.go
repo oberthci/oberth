@@ -46,7 +46,7 @@ func validateChartValues(c chartServerConfig) error {
 }
 
 func validateChartRuntime(r chartServerRuntime) error {
-	if !filepath.IsAbs(r.GitBinary) || r.SourceTimeoutSeconds < 1 || r.SourceTimeoutSeconds > 3600 || r.AdmissionTimeoutSeconds < 1 || r.AdmissionTimeoutSeconds > 3600 || r.SourceClientBurst < 3 {
+	if !filepath.IsAbs(r.GitBinary) || r.SourceTimeoutSeconds < 1 || r.SourceTimeoutSeconds > 3600 || r.AdmissionTimeoutSeconds < 40 || r.AdmissionTimeoutSeconds > 3600 || r.SourceClientBurst < 3 {
 		return fmt.Errorf("runtime: invalid Git path, duration or client burst")
 	}
 	if !chartDefaultBranch(r.DefaultBranch) {
