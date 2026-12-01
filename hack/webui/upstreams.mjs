@@ -16,6 +16,55 @@ export async function upstreams(client) {
   const names=await evaluate(`Array.from(document.querySelectorAll('#upstream-options label')).map(label=>label.textContent)`);
   check(JSON.stringify(names)==='["empty","mirror","origin"]','upstream names did not come from server discovery, including the upstream without repositories '+JSON.stringify(names));
  });
+ await test('global',async()=>{
+  const selected=async expected=>{
+   const state=await evaluate(`({pickers:document.querySelectorAll('#upstream-picker').length,query:new URLSearchParams(location.search).get('upstreams'),saved:localStorage.getItem('oberth.upstreams'),checked:Array.from(document.querySelectorAll('#upstream-options input:checked')).map(input=>input.dataset.key)})`);
+   check(state.pickers===1&&state.query===expected&&state.saved===expected&&state.checked.join(',')===expected,'global upstream choice differs between URL, storage and header '+JSON.stringify(state));
+  };
+  const visit=async(path,selector)=>{
+   await evaluate(`document.querySelector('nav a[href^="${path}"]').click()`);
+   await settled(`!!document.querySelector(${JSON.stringify(selector)})`);
+  };
+  const issuesMatch=async upstream=>check(await evaluate(`(()=>{const places=Array.from(document.querySelectorAll('.issues a.row .place')).map(node=>node.title);return places.some(place=>place.startsWith('${upstream}/'))&&places.every(place=>place==='global'||place==='${upstream}'||place.startsWith('${upstream}/'));})()`),'issues did not use the global upstream choice');
+  await ready('/runs?upstreams=*','.runs a.row');
+  await evaluate(`document.querySelector('#upstream-toggle').click();Array.from(document.querySelectorAll('#upstream-options button')).find(button=>button.textContent==='None').click()`);
+  await settled(`!!document.querySelector('.runs .empty')`);
+  await evaluate(`document.querySelector('#upstream-options input[data-key="mirror"]').click()`);
+  await settled(`!!document.querySelector('.runs a.row')`);
+  await evaluate(`document.querySelector('#upstream-toggle').click()`);
+  await selected('mirror');
+  check(await evaluate(`document.querySelectorAll('.runs a.row').length===1&&document.querySelector('.runs .repo').title==='mirror/tools/cli'`),'run list did not use the global choice');
+  await visit('/repos','.repos a.row');await selected('mirror');
+  check(await evaluate(`document.querySelectorAll('.repos a.row').length===1&&document.querySelector('.repos a.row').dataset.key==='mirror/tools/cli'`),'repository page lost the global choice');
+  await visit('/issues','.issues a.row');await selected('mirror');await issuesMatch('mirror');
+  await visit('/status','.cards .card-value');await selected('mirror');
+  check(await evaluate(`JSON.stringify(Array.from(document.querySelectorAll('.card-value')).slice(1).map(node=>node.textContent))==='["1","0","0","0","0"]'`),'status counts lost the global choice');
+  await visit('/issues','.issues a.row');
+  await evaluate(`document.querySelector('#upstream-toggle').click();document.querySelector('#upstream-options input[data-key="origin"]').click()`);
+  await settled(`!!document.querySelector('.issues a.row')`);
+  await selected('mirror,origin');
+  await evaluate(`document.querySelector('#upstream-toggle').click()`);
+  await visit('/runs','.runs a.row');await selected('mirror,origin');
+  check(await evaluate(`document.querySelectorAll('.runs a.row').length===4`),'global union did not include both upstreams in Runs');
+  await visit('/repos','.repos a.row');await selected('mirror,origin');
+  check(await evaluate(`document.querySelectorAll('.repos a.row').length===3`),'global union did not include both upstreams in Repositories');
+  await visit('/issues','.issues a.row');await selected('mirror,origin');
+  await evaluate(`document.querySelector('#upstream-toggle').click()`);
+  await evaluate(`document.querySelector('#upstream-options input[data-key="mirror"]').click()`);
+  await settled(`!!document.querySelector('.issues a.row')`);
+  await evaluate(`document.querySelector('#upstream-toggle').click()`);
+  await selected('origin');await issuesMatch('origin');
+  await visit('/runs','.runs a.row');await selected('origin');
+  check(await evaluate(`document.querySelectorAll('.runs a.row').length===3&&Array.from(document.querySelectorAll('.runs .repo')).every(node=>node.title.startsWith('origin/'))`),'choice made on Issues did not filter Runs');
+  await visit('/repos','.repos a.row');await selected('origin');
+  check(await evaluate(`document.querySelectorAll('.repos a.row').length===2&&Array.from(document.querySelectorAll('.repos a.row')).every(node=>node.dataset.key.startsWith('origin/'))`),'choice made on Issues did not filter Repositories');
+  await visit('/status','.cards .card-value');await selected('origin');
+  check(await evaluate(`JSON.stringify(Array.from(document.querySelectorAll('.card-value')).slice(1).map(node=>node.textContent))==='["0","1","1","1","0"]'`),'choice made on Issues did not filter status counts');
+  await client.loaded('/issues','.issues a.row');await selected('origin');await issuesMatch('origin');
+  await client.loaded('/repos?upstreams=mirror','.repos a.row');await selected('mirror');
+  await visit('/runs','.runs a.row');await selected('mirror');
+  check(await evaluate(`document.querySelectorAll('.runs a.row').length===1`),'incoming shared URL did not replace the global choice');
+ });
  await test('runs',async()=>{
   const mark=client.requests.length;
   await ready('/runs?upstreams=origin','.runs a.row');
