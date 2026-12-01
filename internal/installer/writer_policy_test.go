@@ -22,6 +22,8 @@ func TestUpgradeReconcilesPreviousWriterPolicyAndRepeatsWithoutPolicyWrites(t *t
 	f, backend := storeEngine(t)
 	apply(t, f, prepare(t, f))
 	f.charts.History.Deployed.Version = "v0.30.21"
+	runtime := f.charts.History.Deployed.Values["server"].(map[string]any)["runtime"].(map[string]any)
+	runtime["admission_timeout_seconds"] = 30
 	f.charts.History.Latest = f.charts.History.Deployed
 	setInstalledMetadata(t, f, "local", 1)
 	target := loadFixture(t, releaseFor(t, "v0.30.22", 1))
