@@ -118,13 +118,3 @@ func resumeRecoveryFixture(t *testing.T) (*store.Store, argojob.ResumeInput, *fa
 func resumeRecoveryConfig(s *store.Store, native *fake.Workflows, pods *resumeRecoveryPods) argojob.Config {
 	return argojob.Config{Runs: s, Progress: s, Workflows: native, Pods: pods, Cache: &fake.Cache{}, Now: resumeNow, Reporter: &reportSpy{}}
 }
-
-func successfulResumeStatus(w *wf.Workflow) wf.WorkflowStatus {
-	status := wf.WorkflowStatus{Phase: wf.WorkflowSucceeded, Nodes: wf.Nodes{}}
-	for _, task := range []string{"a", "b", "c"} {
-		n := resumeNode(w, task, task, wf.NodeSucceeded)
-		n.Outputs = &wf.Outputs{ExitCode: new("0")}
-		status.Nodes[n.ID] = n
-	}
-	return status
-}

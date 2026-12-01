@@ -9,6 +9,7 @@ import (
 type retryPrefix struct {
 	parent   string
 	position int
+	nodeID   string
 }
 type nativePath struct {
 	name  string
@@ -16,17 +17,22 @@ type nativePath struct {
 }
 type nativePaths map[string]nativePath
 
-func indexPaths(w *wf.Workflow) nativePaths {
+func indexRetryPrefixes(w *wf.Workflow) map[string]retryPrefix {
 	children := map[string]retryPrefix{}
 	for _, n := range w.Status.Nodes {
 		if n.Type == wf.NodeTypeRetry {
 			for i, id := range n.Children {
 				if c, ok := w.Status.Nodes[id]; ok && strings.HasPrefix(c.Name, n.Name+"(") {
-					children[c.Name] = retryPrefix{n.Name, i}
+					children[c.Name] = retryPrefix{parent: n.Name, position: i, nodeID: n.ID}
 				}
 			}
 		}
 	}
+	return children
+}
+
+func indexPaths(w *wf.Workflow) nativePaths {
+	children := indexRetryPrefixes(w)
 	cache := map[string]nativePath{}
 	paths := nativePaths{}
 	for id, n := range w.Status.Nodes {

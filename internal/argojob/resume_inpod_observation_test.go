@@ -39,9 +39,7 @@ func checkInPodObservation(t *testing.T, restart bool, snapshot string) {
 			t.Fatal(err)
 		}
 	}
-	native.w.Status = wf.WorkflowStatus{Phase: wf.WorkflowSucceeded, Nodes: wf.Nodes{
-		native.w.Name: {ID: native.w.Name, Name: native.w.Name, Type: wf.NodeTypePod, Phase: wf.NodeSucceeded},
-	}}
+	native.w.Status = wf.WorkflowStatus{Phase: wf.WorkflowSucceeded}
 	want, reads := stepmodel.RunPassed, 1
 	if snapshot == "current" {
 		e.config.Cache = inPodStaleCache{native.w.DeepCopy()}

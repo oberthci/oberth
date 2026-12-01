@@ -6,7 +6,6 @@ import (
 	"sync"
 	"testing"
 
-	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
@@ -40,13 +39,6 @@ func observationFixture(t *testing.T) (argojob.Config, *fake.Workflows, nativebi
 	b, err := argojob.New(config).Create(t.Context(), p)
 	compositionOK(t, err)
 	return config, f, b
-}
-
-func successfulNativeStatus(w *wf.Workflow) wf.WorkflowStatus {
-	n := nativeNode(w.Name, "", wf.NodeSucceeded, 1)
-	n.Name = w.Name
-	n.Outputs = &wf.Outputs{ExitCode: new("0")}
-	return wf.WorkflowStatus{Phase: wf.WorkflowSucceeded, Nodes: wf.Nodes{n.ID: n}}
 }
 
 // reportSpy models idempotent service facts and counts every delivery attempt.

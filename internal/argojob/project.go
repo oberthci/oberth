@@ -34,6 +34,7 @@ type projected struct {
 
 // Project reads copies and folds retry nodes into the admitted logical paths.
 type Projection struct {
+	CancellationAccepted        bool
 	DeliveryEvidenceUnavailable bool
 	RunID                       string
 	Infrastructure              []runlog.InfrastructureReceipt
@@ -83,7 +84,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 		out.Steps = append(out.Steps, rows[i].step)
 	}
 	out.Steps = stateport.PlanSteps(plan, out.Steps)
-	finishProjection(&out, w, rows)
+	finishProjection(&out, w, rows, in.CancellationAccepted)
 	out.Diagnostic = observationDiagnostic(out, w)
 	return out, nil
 }
@@ -199,21 +200,6 @@ func runDetail(w *wf.Workflow) string {
 	return strings.TrimSpace(w.Status.Message + "\n" + detailLockStatus)
 }
 
-// runVerdict is the verdict of a finished Workflow. An unfinished one has
-// none: its queued or running status comes from stepmodel.Progress alone.
-func runVerdict(w *wf.Workflow, steps []stepmodel.RunStep) (stepmodel.RunStatus, string) {
-	counts, err := stepmodel.CountSteps(steps, false)
-	if w.Status.Phase == wf.WorkflowSucceeded && err == nil && counts.Passed > 0 && counts.Passed+counts.Skipped == counts.Total {
-		if root, ok := w.Status.Nodes[w.Name]; w.Spec.Shutdown.Enabled() && (!ok || root.Phase != wf.NodeSucceeded) {
-			return stepmodel.RunCancelled, reasonStopped
-		}
-		return stepmodel.RunPassed, reasonPassed
-	}
-	if w.Spec.Shutdown.Enabled() {
-		return stepmodel.RunCancelled, reasonStopped
-	}
-	return stepmodel.RunFailed, reasonRunFailed
-}
 func nodeStatus(p wf.NodePhase) stepmodel.StepStatus {
 	switch p {
 	case wf.NodePending:
@@ -248,7 +234,7 @@ func underPath(path, base string) bool {
 
 // finishProjection gives an unfinished Workflow its status by the run-status
 // rule and a finished one its verdict.
-func finishProjection(out *Observation, w *wf.Workflow, rows []projected) {
+func finishProjection(out *Observation, w *wf.Workflow, rows []projected, cancellationAccepted bool) {
 	out.Failure = primaryFailure(rows)
 	if !terminalWorkflow(w) {
 		waiting := queuedReason(rows)
@@ -258,7 +244,7 @@ func finishProjection(out *Observation, w *wf.Workflow, rows []projected) {
 		out.Status, out.Reason = stepmodel.Progress(stepmodel.RunQueued, "", out.Steps, waiting)
 		return
 	}
-	out.Status, out.Reason = runVerdict(w, out.Steps)
+	out.Status, out.Reason = runVerdict(w, out.Steps, cancellationAccepted)
 	if quotaRefusal(w.Status.Message) && out.Status == stepmodel.RunFailed && out.Failure == nil {
 		out.Reason = reasonQuota
 	}

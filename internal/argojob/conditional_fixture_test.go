@@ -22,6 +22,9 @@ func conditionalDocument(t *testing.T, tc conditionalEvidenceCase) []byte {
 	if tc.capture != "when-skipped" {
 		tasks[0].When = ""
 	}
+	if tc.change == "mandatory" {
+		tasks[0].ContinueOn = nil
+	}
 	if tc.capture == "omitted" {
 		before := *w.Spec.Templates[1].DeepCopy()
 		before.Name = "before"

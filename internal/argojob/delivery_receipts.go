@@ -9,6 +9,7 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/runlog"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -66,7 +67,11 @@ type InfrastructureStore interface {
 }
 
 func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (Observation, error) {
-	in := Projection{RunID: t.binding.RunID, Plan: t.plan, Workflow: w, Pods: pods, Previous: t.previous, PreviousNodes: t.previousNodes}
+	accepted, err := e.cancellationAccepted(ctx, t, w)
+	if err != nil {
+		return Observation{}, err
+	}
+	in := Projection{CancellationAccepted: accepted, RunID: t.binding.RunID, Plan: t.plan, Workflow: w, Pods: pods, Previous: t.previous, PreviousNodes: t.previousNodes}
 	if nodes, ok := e.config.Cache.(interface {
 		NodesForPods([]*core.Pod) []*core.Node
 	}); ok {
@@ -89,6 +94,17 @@ func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pod
 		}
 	}
 	return Project(ctx, in)
+}
+
+func (e *Executor) cancellationAccepted(ctx context.Context, t *tracking, w *wf.Workflow) (bool, error) {
+	if t.completed || t.archiveOnly || w.Status.Phase != wf.WorkflowSucceeded || w.Spec.Shutdown.Enabled() || e.config.Runs == nil {
+		return false, nil
+	}
+	obligations, err := e.config.Runs.Obligations(ctx, t.binding.RunID)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(obligations, func(o stateport.Obligation) bool { return o.Kind == "stop" }), nil
 }
 
 // A controller can publish Failed before the Pod informer catches up. Source

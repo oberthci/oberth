@@ -28,7 +28,7 @@ import (
 func TestConditionalSkipThroughNativeFinish(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []conditionalEvidenceCase{
-		{name: "when-skipped", capture: "when-skipped", noPassedSteps: true},
+		{name: "when-skipped", capture: "when-skipped"},
 		{name: "omitted", capture: "omitted", excluded: true},
 		{name: "failed", capture: "failed", excluded: true},
 		{name: "errored", capture: "failed", change: "error", excluded: true},
@@ -36,7 +36,7 @@ func TestConditionalSkipThroughNativeFinish(t *testing.T) {
 		{name: "skipped-type-error-phase", capture: "when-skipped", change: "skipped-error", excluded: true},
 		// Empty expansions cannot be armed, but their captured Skipped/Skipped node
 		// is forced onto this static armed path: it never ran and remains ordinary.
-		{name: "empty-expansion-on-armed-path", capture: "empty-expansion", noPassedSteps: true},
+		{name: "empty-expansion-on-armed-path", capture: "empty-expansion"},
 		{name: "missing", capture: "when-skipped", change: "missing", excluded: true},
 		{name: "unreadable", capture: "when-skipped", unreadable: true, excluded: true},
 		{name: "pod-node-skipped", capture: "when-skipped", change: "pod-type", excluded: true},
@@ -54,7 +54,6 @@ type conditionalEvidenceCase struct {
 	name, capture, change         string
 	inspect, excluded, unreadable bool
 	unarmed, restarted            bool
-	noPassedSteps                 bool
 }
 
 func conditionalFinish(t *testing.T, tc conditionalEvidenceCase) {
@@ -117,7 +116,7 @@ func conditionalFinish(t *testing.T, tc conditionalEvidenceCase) {
 	}
 	compositionOK(t, finishErr)
 	assertConditionalNodes(t, s, p.View().RunID, tc)
-	assertConditionalFinish(t, s, p.View().RunID, tc)
+	assertConditionalFinish(t, s, p.View().RunID, tc.excluded)
 }
 
 type unreadableConditionalEvidence struct{ *store.Store }
@@ -181,20 +180,16 @@ func seedConditionalPod(t *testing.T, s *store.Store, w *wf.Workflow, change str
 	t.Fatal("fixture has no armed node")
 }
 
-func assertConditionalFinish(t *testing.T, s *store.Store, id string, tc conditionalEvidenceCase) {
+func assertConditionalFinish(t *testing.T, s *store.Store, id string, excluded bool) {
 	t.Helper()
 	r, err := s.Run(t.Context(), id)
 	compositionOK(t, err)
-	if r.Origin.Assisted != tc.excluded {
+	if r.Origin.Assisted != excluded {
 		t.Fatal("wrong evidence eligibility", r.Origin)
 	}
 	ci := s.ProjectCI(t.Context(), stateport.Action{}, id)
 	_, publication := s.Publication(t.Context(), "publication:"+id)
-	wantStatus := stepmodel.RunPassed
-	if tc.noPassedSteps {
-		wantStatus = stepmodel.RunFailed
-	}
-	if tc.excluded && (ci == nil || publication == nil) || !tc.excluded && (ci != nil || (publication == nil) != !tc.noPassedSteps || r.Status != wantStatus) {
+	if excluded && (ci == nil || publication == nil) || !excluded && (ci != nil || publication != nil || r.Status != stepmodel.RunPassed) {
 		t.Fatal("CI or publication eligibility differs", ci, publication, r.Status)
 	}
 	events, err := s.Events(t.Context(), stateport.EventFilter{Limit: 10})

@@ -162,7 +162,7 @@ source runtime, concrete Store, service, transport or installer imports.
 1. Audit, retained roots and Create use one sealed admission. C5 returns native
    name/UID for a write-once C2/C7 binding at acknowledgement or adoption. Until
    binding, source Load returns retryable 503. Recovery never posts replacement work.
-2. Argo Succeeded is passed only with at least one passed logical step and all others skipped or passed; under shutdown its root must also have succeeded. Other shutdown verdicts are cancelled; killed steps keep native exits as evidence, not author failures. Missing exit
+2. Argo Succeeded preserves declared continueOn failures. After durable cancellation or native Shutdown, a non-tolerated failed or cancelled logical step makes it cancelled; without cancellation, zero passed steps plus a non-tolerated failure cannot pass. Under native shutdown its root must also have succeeded to pass. Other shutdown verdicts are cancelled; killed steps keep native exits as evidence, not author failures. Missing exit
    evidence is unknown. Run failure is infrastructure only if every failed step
    has typed infrastructure evidence. No message parsing or reboot inference
    grants retry authority; retry hints are advice only. Cancelled runs have no run-level failure or retry hint; step diagnoses remain evidence.

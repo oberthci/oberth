@@ -21,7 +21,7 @@ func TestFinishedRetriesUntilAcknowledgedAfterOneMinute(t *testing.T) {
 	for _, replay := range []wf.WorkflowPhase{wf.WorkflowRunning, wf.WorkflowFailed} {
 		t.Run(string(replay), func(t *testing.T) {
 			c, f, _ := observationFixture(t)
-			f.Object.Status = successfulNativeStatus(f.Object)
+			f.Object.Status.Phase = wf.WorkflowSucceeded
 			f.Object.Status.Message = "first terminal detail"
 			cache := &fake.Cache{WorkflowObject: f.Object}
 			c.Cache = cache

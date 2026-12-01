@@ -31,7 +31,7 @@ func (e *Executor) recordCollected(ctx context.Context, t *tracking, w *wf.Workf
 	if err != nil {
 		return err
 	}
-	snapshot := &tracking{binding: t.binding, plan: t.plan, previous: steps, previousNodes: nodes}
+	snapshot := &tracking{binding: t.binding, plan: t.plan, previous: steps, previousNodes: nodes, archiveOnly: true}
 	o, err := e.project(ctx, snapshot, w, pods)
 	if err != nil {
 		return err

@@ -114,8 +114,8 @@ func delta2Finish(t *testing.T, p *admissioncontract.PreparedAdmission, w *wf.Wo
 }
 func delta2FinishObservation(t *testing.T, p *admissioncontract.PreparedAdmission, out argojob.Observation) {
 	t.Helper()
-	if out.Status != stepmodel.RunPassed && out.Status != stepmodel.RunFailed {
-		t.Fatal("fixture not terminal", out)
+	if out.Status != stepmodel.RunPassed {
+		t.Fatal("fixture not passed", out)
 	}
 	t.Logf("sealed plan=%+v final native nodes=%+v excluded=%v", p.View().Plan.Entries, out.Nodes, stateport.ArmedStepMayHaveHeld(p.View().Plan, out.Nodes))
 	s := compositionStore(t)
@@ -134,7 +134,7 @@ func delta2FinishObservation(t *testing.T, p *admissioncontract.PreparedAdmissio
 	compositionOK(t, err)
 	run, err = s.Run(t.Context(), id)
 	compositionOK(t, err)
-	if run.Status != out.Status || run.Origin.Assisted {
+	if run.Status != stepmodel.RunPassed || run.Origin.Assisted {
 		t.Fatalf("unarmed execution is not ordinary evidence: status=%s assisted=%v", run.Status, run.Origin.Assisted)
 	}
 }

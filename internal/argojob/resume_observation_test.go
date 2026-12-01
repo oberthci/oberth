@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/nativebinding"
@@ -41,7 +42,7 @@ func checkResumeInformerLag(t *testing.T, restart bool, snapshot string) {
 	}}
 	e := argojob.New(config)
 	compositionOK(t, e.ApplyResume(t.Context(), in.RunID))
-	native.Object.Status = successfulResumeStatus(native.Object)
+	native.Object.Status = wf.WorkflowStatus{Phase: wf.WorkflowSucceeded}
 	if snapshot == "current" {
 		cache.WorkflowObject = native.Object.DeepCopy()
 	}
