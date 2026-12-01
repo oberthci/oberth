@@ -52,6 +52,13 @@ func values(r Release, c Choices, stored map[string]any) (map[string]any, error)
 		"public":  map[string]any{"url": c.URL, "ssh_port": c.SSHPort},
 		"runtime": runtime,
 	}
+	if c.WebURLs != nil {
+		addresses := make([]any, len(c.WebURLs))
+		for i, address := range c.WebURLs {
+			addresses[i] = address
+		}
+		server["public"].(map[string]any)["web_urls"] = addresses
+	}
 	v = merge(v, map[string]any{
 		"pipeline": map[string]any{"namespace": c.PipelineNamespace},
 		"server":   server,

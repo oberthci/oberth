@@ -3,6 +3,7 @@ package installer
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -209,6 +210,10 @@ func (m *Maintenance) selectCompletedUpgrade(ctx context.Context, target Release
 func (m Maintenance) upgradeRoute(ctx context.Context, p *Plan, r Release, repair *Record) (*UpgradePlan, *Record, error) {
 	if repair != nil && repair.State == "completed" {
 		if repair.TargetVersion == r.Version() && p.history.Latest.Status == "deployed" {
+			saved := deployedChoices(Choices{}, p.history.Choices.Values)
+			if !slices.Equal(p.choices.WebURLs, saved.WebURLs) {
+				return nil, nil, problem("web-url-completion", nil)
+			}
 			// Completion applies no chart, so a pin change would be reviewed and dropped.
 			if p.choices.ClearSourcePins || len(p.choices.SourcePins) > 0 {
 				return nil, nil, problem("source-pins-completion", nil)

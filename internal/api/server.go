@@ -15,24 +15,24 @@ import (
 // Config supplies transport dependencies. Source is returned only from the
 // separate SourceHandler; it is never mounted in the user listener.
 type Config struct {
-	Version       string
-	BrowserOrigin string
-	Auth          Authenticator
-	Views         apicontract.Views
-	Observations  apicontract.Observations
-	Registry      *Registry
-	Streams       Streams
-	AccountBackup AccountSnapshot
-	Enroll        apicontract.Handler[model.InviteRedemption, model.InviteCertificate]
-	Runtime       Runtime
-	Classify      Classifier
-	Diagnostics   Diagnostics
-	FailureLog    *slog.Logger
-	Ready         func(context.Context) error
-	Live          func(context.Context) error
-	Metrics       func(context.Context, apicontract.Caller) (string, error)
-	Source        http.Handler
-	MaximumWait   time.Duration
+	Version        string
+	BrowserOrigins []string
+	Auth           Authenticator
+	Views          apicontract.Views
+	Observations   apicontract.Observations
+	Registry       *Registry
+	Streams        Streams
+	AccountBackup  AccountSnapshot
+	Enroll         apicontract.Handler[model.InviteRedemption, model.InviteCertificate]
+	Runtime        Runtime
+	Classify       Classifier
+	Diagnostics    Diagnostics
+	FailureLog     *slog.Logger
+	Ready          func(context.Context) error
+	Live           func(context.Context) error
+	Metrics        func(context.Context, apicontract.Caller) (string, error)
+	Source         http.Handler
+	MaximumWait    time.Duration
 }
 
 type Server struct {
@@ -57,10 +57,14 @@ func New(c Config) (*Server, error) {
 		c.Version = "(devel)"
 	}
 	var err error
-	c.BrowserOrigin, err = browserOrigin(c.BrowserOrigin)
-	if err != nil {
-		return nil, err
+	origins := make([]string, len(c.BrowserOrigins))
+	for i, address := range c.BrowserOrigins {
+		origins[i], err = browserOrigin(address)
+		if err != nil {
+			return nil, err
+		}
 	}
+	c.BrowserOrigins = origins
 	if c.MaximumWait == 0 {
 		c.MaximumWait = 600 * time.Second
 	}

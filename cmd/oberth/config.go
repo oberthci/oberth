@@ -38,8 +38,9 @@ type serverConfig struct {
 	ArgoNamespace     string               `json:"argo_namespace"`
 	PipelineNamespace string               `json:"pipeline_namespace"`
 	Public            struct {
-		URL     string `json:"url"`
-		SSHPort int    `json:"ssh_port"`
+		URL     string   `json:"url"`
+		WebURLs []string `json:"web_urls,omitempty"`
+		SSHPort int      `json:"ssh_port"`
 	} `json:"public"`
 	Listen struct {
 		HTTPS  string `json:"https"`
@@ -107,7 +108,10 @@ func decodeConfig(data []byte) (serverConfig, error) {
 		slices.Sort(problems)
 		return cfg, serverProblem("config", strings.Join(problems, "\n"), nil)
 	}
-	return cfg, publicURLHost(cfg.Public.URL)
+	if err := publicURLHost("public.url", cfg.Public.URL); err != nil {
+		return cfg, err
+	}
+	return cfg, webURLs(cfg.Public.WebURLs)
 }
 func configFields(raw []byte, t reflect.Type, path string) []string {
 	object, problems := configObject(raw, path)
@@ -254,7 +258,8 @@ func missingPart(name string) error {
 }
 func serverMessages() map[string][2]string {
 	return map[string][2]string{
-		"public-host": {"Public URL host must use ASCII.", "Set public.url to the punycode address shown below and restart."},
+		"public-host": {"URL host must use ASCII.", "Set the URL to the punycode address shown below and restart."},
+		"web-url":     {"Browser URL is invalid.", "Set public.web_urls to HTTPS origins without wildcards, credentials, paths, queries or fragments."},
 		"config":      {"Server configuration is invalid.", "Fix each listed value in the config file and restart."},
 		"part":        {"A required server part is missing.", "Use a build containing every configured component."},
 		"shutdown":    {"Server shutdown exceeded a part's budget.", "Check the named part; its dependencies were left open."},

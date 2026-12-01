@@ -4,17 +4,18 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-// Browser callers use the configured public origin, never an origin inferred
+// Browser callers use explicitly configured origins, never an origin inferred
 // from the request's untrusted Host header. The CLI omits Origin.
 func (s *Server) mcpOrigin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		origins := r.Header.Values("Origin")
-		if len(origins) != 0 && (len(origins) != 1 || s.config.BrowserOrigin == "" || origins[0] != s.config.BrowserOrigin) {
+		if len(origins) != 0 && (len(origins) != 1 || origins[0] == "" || !slices.Contains(s.config.BrowserOrigins, origins[0])) {
 			s.writeError(w, r, refusal("origin"), http.StatusForbidden)
 			return
 		}

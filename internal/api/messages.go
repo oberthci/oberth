@@ -23,7 +23,7 @@ func messages() map[string]message {
 		"task":               {publicerr.InvalidInput, "Observation is unavailable or expired.", "Read the target's current state and attach a new observation."},
 		"originConfig":       {publicerr.InvalidInput, "MCP browser origin is invalid.", "Configure the server's public HTTP or HTTPS URL."},
 		"mcpMethod":          {publicerr.InvalidInput, "Only POST is supported for MCP.", "Use MCP 2026-07-28 through the pinned stdio bridge or CLI."},
-		"origin":             {publicerr.Forbidden, "MCP browser origin is not allowed.", "Use the configured server URL or the pinned stdio bridge."},
+		"origin":             {publicerr.Forbidden, "MCP browser origin is not allowed.", "Use a configured browser origin or the pinned stdio bridge."},
 		"skill":              {publicerr.InvalidInput, "Skill or embedded file is unavailable.", "Rediscover skills/list, approve the current origin and manifest, then reload the skill."},
 		"headers":            {publicerr.InvalidInput, "MCP 2026-07-28 headers do not match.", "Use MCP 2026-07-28 with matching version, method and name headers."},
 		"version":            {publicerr.InvalidInput, "MCP 2026-07-28 is required.", "Install the client matching the server release, then reconnect with MCP 2026-07-28."},

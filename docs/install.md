@@ -2,10 +2,9 @@
 Use the [first-build commands](../README.md#first-green-build) on Kubernetes 1.30 or newer.
 ## Obtain the CLI
 Run `sh <skill-directory>/fetch-oberth` from the [trusted skill](../agent/skills/oberth/SKILL.md).
-The [fetcher](../agent/skills/oberth/fetch-oberth) and CLI read GitHub releases, follow only GitHub
-asset redirects and verify signed manifests/digests against the pinned key before replacement.
-Release base: `https://github.com/oberthci/oberth/releases/download`. Missing releases/keys refuse.
-Use the printed absolute path, never a checkout executable.
+The [fetcher](../agent/skills/oberth/fetch-oberth) and CLI follow only GitHub asset redirects
+and verify signed manifests/digests against the pinned key. Missing releases/keys refuse.
+Use the printed absolute path. Release base: `https://github.com/oberthci/oberth/releases/download`.
 ## Review and install
 `oberth install --context <context>` asks for missing answers and approval on a terminal, paging a
 tall review (Enter). Defaults: `https://<API host>:30443`, SSH 30022; clients must reach them.
@@ -16,20 +15,21 @@ oberth install --context <context> --yes
 ```
 `--yes` skips confirmation; keep choices identical between review and apply, including
 `--url <https-url> --ssh-port <port>` for mapped ports. Pod defaults and run egress default on
-([boundary flags](security.md#what-this-does-not-protect)). Compact review names context, cluster
-UID, namespaces, version, endpoints, run cap, store, policies and files. Images are in
-`oberth install --dry-run --output json` and `oberth install --dry-run --detail`. Cluster UID
-prevents cross-cluster recovery; signatures and digests are checked first. The chart includes the
-server, Argo and secret store. Keep the profile path, SSH fingerprint, deploy key and CA pin, which
-authenticates HTTPS. Check the endpoint with `oberth system status`.
+([boundary flags](security.md#what-this-does-not-protect)). Review names context, cluster UID,
+namespaces, version, endpoints, browser origins, run cap, store, policies and files. Images:
+`oberth install --dry-run --output json` or `oberth install --dry-run --detail`. UID binds recovery.
+The CLI checks signatures/digests. The chart includes server, Argo and store. Keep the profile,
+SSH fingerprint, deploy key and HTTPS CA pin. Check the endpoint with `oberth system status`.
+For browser proxies, add `--web-url https://web.example` on install or upgrade; repeat per origin.
+Review shows these saved `public.web_urls`; upgrades keep them. Passing flags replaces the list;
+`--web-url ''` clears it. Use HTTPS origins with ASCII/punycode hosts, without paths or wildcards.
 Follow [repository registration](../README.md#first-green-build) to add the deploy key and verify
 the forge fingerprint. Use the forge's SSH URL with its own user and path, such as
 `ssh://<user>@<forge>/<path>/<repo>.git`; `<user>@<forge>:<path>` is in its home, `git@` from root.
 The server owns the forge pin; the profile's `SSH trust` file pins the Oberth server's SSH keys
 (`--known-hosts` replaces it). Exit 3: the deploy key was rejected; add it, retry. Binds `oberth`.
-`--upstream <name>` selects a repository identity, keeping its settings; otherwise it reuses a
-matching upstream or derives a name from the host. Use the printed repository path for step accounts
-and release subjects. After joining, see [checkout binding](agents.md#install-invite-and-join).
+`--upstream <name>` selects an identity with its settings; otherwise reuse a match or host.
+Use the printed path for accounts/releases; [bind](agents.md#install-invite-and-join).
 ## A second installation in the same cluster
 Choose another namespace and two unused node ports. The pipeline namespace defaults to
 `<namespace>-runs`; `--pipeline-namespace` selects another. For example:

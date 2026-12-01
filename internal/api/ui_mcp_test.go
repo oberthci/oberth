@@ -31,7 +31,7 @@ func TestWebUIModernMCPWire(t *testing.T) {
 	if sent.Path != "/mcp" || sent.Method != "POST" {
 		t.Fatal("web client used another wire")
 	}
-	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.BrowserOrigin = "https://OBERTH.CI:443/mcp" })
+	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.BrowserOrigins = []string{"https://OBERTH.CI:443/mcp"} })
 	r := httptest.NewRequest(sent.Method, sent.Path, strings.NewReader(sent.Body))
 	for name, value := range sent.Headers {
 		r.Header.Set(name, value)
@@ -83,16 +83,20 @@ box.exchange=async(path,options)=>{sent={path,...options};return {json:async()=>
 }
 
 func TestMCPOriginCannotFollowUntrustedHost(t *testing.T) {
-	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.BrowserOrigin = "https://oberth.ci/mcp" })
-	for _, origin := range []string{"null", "", "https://evil.example", "https://oberth.ci.evil.example"} {
-		r := httptest.NewRequest("POST", "/mcp", nil)
-		r.Host = "evil.example"
-		r.Body = unreadBody{t}
-		r.Header.Set("Origin", origin)
-		w := httptest.NewRecorder()
-		f.server.Handler().ServeHTTP(w, r)
-		if w.Code != 403 {
-			t.Fatal("untrusted origin reached the body", origin, w.Code)
-		}
+	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
+		c.BrowserOrigins = []string{"https://oberth.ci/mcp", "https://web.example:9443"}
+	})
+	for _, origin := range []string{"null", "", "https://evil.example", "https://oberth.ci.evil.example", "https://web.example.evil:9443", "https://web.example:9444", "http://web.example:9443"} {
+		t.Run(origin, func(t *testing.T) {
+			r := httptest.NewRequest("POST", "/mcp", nil)
+			r.Host = "evil.example"
+			r.Body = unreadBody{t}
+			r.Header.Set("Origin", origin)
+			w := httptest.NewRecorder()
+			f.server.Handler().ServeHTTP(w, r)
+			if w.Code != 403 {
+				t.Fatal("untrusted origin reached the body", origin, w.Code)
+			}
+		})
 	}
 }

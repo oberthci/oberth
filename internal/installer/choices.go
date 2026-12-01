@@ -1,14 +1,16 @@
 package installer
 
 import (
-	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/workflowpolicy"
+	"encoding/json"
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/workflowpolicy"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
@@ -22,6 +24,7 @@ type Choices struct {
 	StoreAddress      string
 	Context           string
 	URL               string
+	WebURLs           []string // nil keeps saved origins; an empty list clears them.
 	SSHPort           int
 	HTTPSServicePort  int
 	HTTPSNodePort     int
@@ -94,6 +97,7 @@ func resolve(c Choices, host string) (Choices, error) {
 		return c, err
 	}
 	c.URL = strings.TrimSuffix(c.URL, "/")
+	c.WebURLs = slices.Clone(c.WebURLs)
 	return c, nil
 }
 func validateURL(raw string) error {
@@ -152,6 +156,9 @@ func checkChoices(c Choices) error {
 	if err := validateURL(c.URL); err != nil {
 		return err
 	}
+	if err := validateWebURLs(c.WebURLs); err != nil {
+		return err
+	}
 	code := ""
 	switch {
 	case !validTCPPort(c.SSHPort):
@@ -189,6 +196,10 @@ func deployedChoices(c Choices, stored map[string]any) Choices {
 	public, _ := server["public"].(map[string]any)
 	if c.URL == "" {
 		c.URL, _ = public["url"].(string)
+	}
+	if c.WebURLs == nil {
+		raw, _ := json.Marshal(public["web_urls"])
+		_ = json.Unmarshal(raw, &c.WebURLs)
 	}
 	if c.SSHPort == 0 {
 		c.SSHPort = number(public["ssh_port"])

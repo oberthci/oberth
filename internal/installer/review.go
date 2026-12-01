@@ -50,6 +50,12 @@ func review(p *Plan, release string) []string {
 		reviewResources(p, values),
 	}
 	lines = append(lines, reviewReachability(p.choices.URL)...)
+	if len(p.choices.WebURLs) == 0 {
+		lines = append(lines, "Additional browser origins: none")
+	}
+	for _, address := range p.choices.WebURLs {
+		lines = append(lines, "Additional browser origin: "+address)
+	}
 	lines = append(lines, recordedAnswerChanges(p)...)
 	if len(p.definitions.Shared) > 0 {
 		lines = append(lines, "Workflow definitions: reuse; owner "+strings.Join(p.definitions.Owners, ", "))

@@ -1,10 +1,9 @@
 # Operate Oberth
 
-`oberth system status` shows readiness; `oberth commit status <ref>` shows CI; the browser Status
-screen adds version, run counts and detail. After replacing the signing key, run upgrades with
-the new release's client; an older client pins the earlier key and refuses the new release.
-[Installation](install.md) covers upgrades, backups and
-unseal. Keep Git policy and rewrites compatible with the bound remote; `oberth repo add` rechecks.
+`oberth system status` shows readiness; `oberth commit status <ref>` shows CI. Browser Status adds
+version, run counts and detail. After replacing the signing key, use the new release's client for
+upgrades; older clients refuse the new key. [Installation](install.md) covers upgrades, backups
+and unseal. Keep Git policy compatible with the bound remote; `oberth repo add` rechecks.
 
 ## Read a failure
 
@@ -51,13 +50,15 @@ remains authoritative. Never print secrets, tokens, environment or credential fi
 `oberth run purge --id <run> --what logs --reason <reason>`. Read state after a lost mutation reply.
 
 ## Browser access
-
-Open the push's watch link. Runs, Repositories, Issues and Status have separate views. Sign in with
-a bearer for this installation or a certificate already configured in the browser. On its
-administrator profile, create a short-lived credential in a new private directory outside Git.
-Browser-only registration needs no SSH key. Add `--ssh-public-key` only when also allowing Git
-pushes; pick an unused identity name. `<upstream>` is the first component of a full repository
-name; its scope covers every repository there. Only `["*"]` lifts the limit; `[]` refuses.
+Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
+proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)
+using `--web-url`; sign in with a bearer. Only exact scheme, host and port matches are allowed;
+suffixes, other ports and HTTP refuse. Requests without Origin keep existing authentication rules.
+Open the browser URL or push's watch link for Runs, Repositories, Issues and Status. Sign in
+with a bearer or browser certificate. On the administrator profile, create a short-lived credential
+outside Git. Browser-only registration needs no SSH key; add `--ssh-public-key` for Git.
+Choose an unused identity name. `<upstream>` is the first repository name component; scope covers
+every repository there. Only `["*"]` lifts the limit; `[]` refuses.
 
 ```sh
 mkdir -m 700 <private-directory>
@@ -68,9 +69,8 @@ The command writes a new private bearer file and refuses to overwrite one. Keep 
 key out of Git, reports and chat. Transfer the bearer privately to its intended user; paste it only
 into this installation's Sign in form, never a URL or command argument. The browser retains it for
 this origin and sends it in the authorization header. Sign out afterward; use a trusted browser
-profile on shared machines. The public shell has no run data. Authenticated reads obey scope;
-actions also require suitable state and server authority. The bearer expires in an hour. To end
-access earlier, revoke the same identity:
+profile on shared machines. The public shell has no run data. Reads obey scope; actions also require
+suitable state and server authority. The bearer expires in an hour. To end access, revoke it:
 
 ```sh
 oberth uplink revoke browser-reader --reason 'End browser access'
