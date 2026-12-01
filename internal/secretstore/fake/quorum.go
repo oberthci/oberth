@@ -3,6 +3,7 @@ package fake
 import (
 	"crypto/subtle"
 	"encoding/base64"
+	"slices"
 )
 
 func (s *Store) generation(method, path string, data map[string]any) (int, any) {
@@ -27,5 +28,7 @@ func (s *Store) generation(method, path string, data map[string]any) (int, any) 
 	subtle.XORBytes(encoded, []byte(token), []byte(s.otp))
 	s.otp = ""
 	s.Revoked = false
+	s.IssuedToken = token
+	s.RevokedTokens = slices.DeleteFunc(s.RevokedTokens, func(revoked string) bool { return revoked == token })
 	return 200, map[string]any{"nonce": "writer-upgrade-fixture", "complete": true, "encoded_token": base64.RawStdEncoding.EncodeToString(encoded)}
 }

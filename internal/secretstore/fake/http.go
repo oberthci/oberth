@@ -18,15 +18,17 @@ type Call struct {
 	Authenticated bool
 }
 type Store struct {
-	mu          sync.Mutex
-	Initialized bool
-	Sealed      bool
-	Revoked     bool
-	Resources   map[string]map[string]any
-	Calls       []Call
-	Fail        string
-	Snapshot    []byte
-	otp         string
+	mu            sync.Mutex
+	Initialized   bool
+	Sealed        bool
+	Revoked       bool
+	Resources     map[string]map[string]any
+	Calls         []Call
+	Fail          string
+	Snapshot      []byte
+	otp           string
+	IssuedToken   string
+	RevokedTokens []string
 }
 
 func (s *Store) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -52,11 +54,15 @@ func (s *Store) RoundTrip(r *http.Request) (*http.Response, error) {
 	if err = json.Unmarshal(raw, &data); err != nil {
 		return nil, err
 	}
-	code, result := s.reply(r.Method, path, data)
+	token := r.Header.Get("X-Vault-Token")
+	code, result := 403, any(nil)
+	if token == "" || !slices.Contains(s.RevokedTokens, token) {
+		code, result = s.reply(r.Method, path, token, data)
+	}
 	b, _ := json.Marshal(result)
 	return &http.Response{StatusCode: code, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(b))), Request: r}, nil
 }
-func (s *Store) reply(method, path string, data map[string]any) (int, any) {
+func (s *Store) reply(method, path, token string, data map[string]any) (int, any) {
 	if path == s.Fail {
 		return 503, map[string]any{}
 	}
@@ -71,13 +77,13 @@ func (s *Store) reply(method, path string, data map[string]any) (int, any) {
 		}
 		s.Initialized = true
 		s.Sealed = true
+		s.IssuedToken = "temporary-bootstrap"
 		return 200, map[string]any{"keys_base64": []string{"private-share"}, "root_token": "temporary-bootstrap"}
 	case "/sys/unseal":
 		s.Sealed = false
 		return 200, map[string]bool{"sealed": false}
 	case "/auth/token/revoke-self":
-		s.Revoked = true
-		return 204, nil
+		return s.revoke(token)
 	case "/sys/mounts", "/sys/auth":
 		resources := map[string]any{}
 		for name, value := range s.Resources {
@@ -93,18 +99,25 @@ func (s *Store) reply(method, path string, data map[string]any) (int, any) {
 	}
 	return s.resource(method, path, data)
 }
+
+func (s *Store) revoke(token string) (int, any) {
+	s.RevokedTokens = append(s.RevokedTokens, token)
+	if s.IssuedToken == "" || token == s.IssuedToken {
+		s.Revoked = true
+	}
+	return 204, nil
+}
+
 func (s *Store) resource(method, path string, data map[string]any) (int, any) {
 	if strings.HasPrefix(path, "/sys/generate-root/") {
 		return s.generation(method, path, data)
 	}
 	if path == "/auth/token/lookup-self" {
-		if s.Revoked {
-			return 403, nil
-		}
 		return 200, map[string]any{}
 	}
 	if strings.HasSuffix(path, "/login") {
 		s.Resources[path] = data
+		s.RevokedTokens = slices.DeleteFunc(s.RevokedTokens, func(token string) bool { return token == "short-lived-session" })
 		return 200, map[string]any{"auth": map[string]any{"client_token": "short-lived-session"}}
 	}
 	if method == "LIST" {

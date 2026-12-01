@@ -9,7 +9,7 @@ import (
 const writerPolicyV03021 = `path "%s/steps/*" { capabilities = ["create", "update", "delete"] }
 path "auth/token/revoke-self" { capabilities = ["update"] }`
 
-// UpgradeWriterPolicy replaces only the exact v0.30.21 writer policy. Setup and
+// UpgradeWriterPolicy replaces only the exact v0.30.0 to v0.30.21 writer policy. Setup and
 // Check remain strict; quorum authority is journaled and revoked on every outcome.
 func (c *Client) UpgradeWriterPolicy(ctx context.Context, request BackupAuthorization) error {
 	if err := request.Config.Validate(); err != nil {

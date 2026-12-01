@@ -25,7 +25,7 @@ func refusalCatalogue() map[string][2]string {
 		"request":              {"Secret store refused the request.", "Check the configured role, account, policy and store state."},
 		"response":             {"Secret store returned an invalid response.", "Use the supported store API and retry with a complete response."},
 		"limit":                {"Secret data exceeds its bound or is incomplete.", "Use values at most 1 MiB and complete store responses at most 2 MiB."},
-		"drift":                {"Secret store configuration differs from the reviewed policy.", "Inspect the named configuration and reconcile it explicitly before setup."},
+		"drift":                {"Secret store configuration differs from the reviewed policy.", "Inspect the named configuration; external stores follow docs/install.md#v03022-writer-policy, then rerun check."},
 		"backup-unfinished":    {"Store root generation is unfinished.", "Cancel it with DELETE sys/generate-root/attempt, check the saved share, then retry setup."},
 		"backup-pending":       {"Store root authorization needs cleanup.", "Follow docs/install.md#back-up to revoke root accessors and cancel generation; remove the pending receipt, then retry."},
 		"backup-receipt":       {"Authorization receipt cannot be saved.", "Copy --config into a writable persistent directory; keep its .backup-setup.json receipt until setup confirms revocation."},

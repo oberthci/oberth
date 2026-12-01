@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,6 +53,7 @@ func upgradeWriterPolicyCase(t *testing.T, mode string) {
 	success := updates || mode == "current"
 	checkWriterUpgradeOutcome(t, err, success)
 	checkWriterUpgradeChanges(t, backend, backend.Calls[before:], updates)
+	checkIssuedRootRevoked(t, client, backend.IssuedToken)
 	if _, statErr := os.Stat(request.Receipt); !os.IsNotExist(statErr) {
 		t.Fatal("confirmed revocation left a blocking receipt", statErr)
 	}
@@ -61,6 +63,14 @@ func upgradeWriterPolicyCase(t *testing.T, mode string) {
 		}
 	} else if !reflect.DeepEqual(backend.Resources[path]["policy"], live) {
 		t.Fatal("unknown drift was overwritten")
+	}
+}
+
+func checkIssuedRootRevoked(t *testing.T, client *secretstore.Client, token string) {
+	t.Helper()
+	code, err := client.JSON(t.Context(), secretstore.Request{Method: "GET", Path: "/auth/token/lookup-self", Token: []byte(token), Accept: 403}, nil)
+	if err != nil || code != 403 {
+		t.Fatal("issued root token remains usable", err)
 	}
 }
 
@@ -120,7 +130,7 @@ func checkWriterUpgradeChanges(t *testing.T, backend *fake.Store, calls []fake.C
 	if updates {
 		wantWrites = 1
 	}
-	if writes != wantWrites || !backend.Revoked {
+	if writes != wantWrites || !backend.Revoked || !slices.Contains(backend.RevokedTokens, backend.IssuedToken) {
 		t.Fatal("upgrade wrote unexpectedly or retained root authority", writes, backend.Revoked)
 	}
 }

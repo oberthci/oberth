@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"time"
 
 	"github.com/oberthci/oberth/internal/client"
@@ -76,7 +77,12 @@ func runStoreOperator(ctx context.Context, r installationRequest, out io.Writer)
 
 func checkPendingStoreSetup(r installationRequest) error {
 	if r.name == "secretstore setup" && r.text("config") != "" {
-		return secretstore.CheckBackupAuthorization(r.text("config") + ".backup-setup.json")
+		if err := secretstore.CheckBackupAuthorization(r.text("config") + ".backup-setup.json"); err != nil {
+			return err
+		}
+		if r.text("unseal-file") != "" {
+			return secretstore.CheckBackupAuthorization(backupSetupReceipt(r))
+		}
 	}
 	return nil
 }
@@ -90,7 +96,13 @@ func setupBackupWithUnseal(ctx context.Context, r installationRequest, store *se
 		return err
 	}
 	defer clear(share)
-	return store.SetupBackupWithUnseal(ctx, secretstore.BackupAuthorization{Config: cfg, Share: share, Receipt: r.text("config") + ".backup-setup.json"})
+	return store.SetupBackupWithUnseal(ctx, secretstore.BackupAuthorization{Config: cfg, Share: share, Receipt: backupSetupReceipt(r)})
+}
+
+func backupSetupReceipt(r installationRequest) string {
+	// Keep both bundled quorum receipts with the saved recovery share, even
+	// when --config is a separate writable copy of the server configuration.
+	return filepath.Clean(r.text("unseal-file")) + ".backup-setup.json"
 }
 
 func (a application) runSecretStep(ctx context.Context, r installationRequest, in io.Reader, out io.Writer) error {

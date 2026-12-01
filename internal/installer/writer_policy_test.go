@@ -17,8 +17,8 @@ import (
 const previousWriterPolicy = `path "oberth/steps/*" { capabilities = ["create", "update", "delete"] }
 path "auth/token/revoke-self" { capabilities = ["update"] }`
 
-func TestUpgradeReconcilesPreviousWriterPolicyAndRepeatsWithoutPolicyWrites(t *testing.T) {
-	t.Parallel()
+func writerUpgradeFixture(t *testing.T) (fixture, *storefake.Store, installer.Maintenance, installer.Release) {
+	t.Helper()
 	f, backend := storeEngine(t)
 	apply(t, f, prepare(t, f))
 	f.charts.History.Deployed.Version = "v0.30.21"
@@ -31,28 +31,44 @@ func TestUpgradeReconcilesPreviousWriterPolicyAndRepeatsWithoutPolicyWrites(t *t
 	m := installer.Maintenance{Engine: f.engine, Source: source, Options: options, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
 		return releaseFor(t, version, 1).files, ctx.Err()
 	}, ActiveRuns: func(context.Context, string) (int, error) { return 0, nil }}
-	const policy = "/sys/policies/acl/oberth-writer"
-	current := backend.Resources[policy]["policy"]
-	for _, scenario := range []struct {
-		policy any
-		writes int
-		drift  bool
-	}{{previousWriterPolicy, 1, false}, {current, 0, false}, {previousWriterPolicy + "\n", 0, true}} {
-		backend.Resources[policy]["policy"] = scenario.policy
-		before := len(backend.Calls)
-		err := runWriterPolicyUpgrade(t, f, m, target)
-		if scenario.drift {
-			assertWriterPolicyDrift(t, err)
-		} else if err != nil {
-			t.Fatal("upgrade did not reconcile the previous policy", err)
-		}
-		want := current
-		if scenario.drift {
-			want = scenario.policy
-		}
-		if backend.Resources[policy]["policy"] != want || writerPolicyWrites(backend.Calls[before:]) != scenario.writes || !backend.Revoked {
-			t.Fatal("writer policy, writes or authority cleanup differ")
-		}
+	return f, backend, m, target
+}
+
+func TestUpgradeReconcilesPreviousWriterPolicyAndRepeatsWithoutPolicyWrites(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"previous", "current", "drift"} {
+		t.Run(mode, func(t *testing.T) {
+			f, backend, m, target := writerUpgradeFixture(t)
+			const policy = "/sys/policies/acl/oberth-writer"
+			current := backend.Resources[policy]["policy"]
+			want, writes := current, 0
+			switch mode {
+			case "previous":
+				backend.Resources[policy]["policy"] = previousWriterPolicy
+				writes = 1
+			case "drift":
+				want = previousWriterPolicy + "\n"
+				backend.Resources[policy]["policy"] = want
+			}
+			before := len(backend.Calls)
+			err := runWriterPolicyUpgrade(t, f, m, target)
+			if mode == "drift" {
+				assertWriterPolicyDrift(t, err)
+			} else if err != nil {
+				t.Fatal("upgrade did not reconcile the previous policy", err)
+			}
+			if backend.Resources[policy]["policy"] != want || writerPolicyWrites(backend.Calls[before:]) != writes || !backend.Revoked {
+				t.Fatal("writer policy, writes or authority cleanup differ")
+			}
+			if mode != "drift" {
+				before = len(backend.Calls)
+				runCurrentWriterUpgrade(t, f, m, target)
+				assertNoRootGeneration(t, backend.Calls[before:])
+				if writerPolicyWrites(backend.Calls[before:]) != 0 {
+					t.Fatal("second upgrade rewrote the current policy")
+				}
+			}
+		})
 	}
 }
 
@@ -63,7 +79,7 @@ func runWriterPolicyUpgrade(t *testing.T, f fixture, m installer.Maintenance, ta
 		t.Fatal(err)
 	}
 	defer plan.Plan.Close()
-	if !strings.Contains(strings.Join(plan.Plan.Review(), "\n"), "Store writer policy: update exact v0.30.21 policy for presence checks; other drift refuses.") {
+	if !strings.Contains(strings.Join(plan.Plan.Review(), "\n"), "Store writer policy: update exact v0.30.0 to v0.30.21 policy for presence checks; other drift refuses.") {
 		t.Fatal("upgrade review omitted the policy update")
 	}
 	_, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil)
@@ -89,8 +105,8 @@ func writerPolicyWrites(calls []storefake.Call) int {
 
 func TestReadyUpgradeCompletionReconcilesWriterPolicy(t *testing.T) {
 	t.Parallel()
-	f, m := maintenanceFixture(t)
-	plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
+	f, _, m, target := writerUpgradeFixture(t)
+	plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,12 +134,12 @@ func TestReadyUpgradeCompletionReconcilesWriterPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	applies := len(f.charts.Applies)
-	complete, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
+	complete, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer complete.Plan.Close()
-	if !strings.Contains(strings.Join(complete.Plan.Review(), "\n"), "Store writer policy: update exact v0.30.21") {
+	if !strings.Contains(strings.Join(complete.Plan.Review(), "\n"), "Store writer policy: update exact v0.30.0 to v0.30.21") {
 		t.Fatal("completion hid the writer policy update")
 	}
 	if _, err = m.Upgrade(t.Context(), complete, complete.Plan.Digest(), nil); err != nil || len(f.charts.Applies) != applies {

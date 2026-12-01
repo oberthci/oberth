@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -20,32 +21,47 @@ func (c *Client) beginBackupAuthorization(ctx context.Context, path string) (bac
 	if err := CheckBackupAuthorization(path); err != nil {
 		return backupAuthorizationReceipt{}, 0, err
 	}
-	var status backupGeneration
-	code, err := c.JSON(ctx, Request{Method: http.MethodGet, Path: "/sys/generate-root/attempt"}, &status)
-	if code == http.StatusMethodNotAllowed {
-		return backupAuthorizationReceipt{}, 0, refuse("backup-root-disabled", nil)
-	}
+	length, err := c.backupGenerationStatus(ctx, path)
 	if err != nil {
 		return backupAuthorizationReceipt{}, 0, err
 	}
+	journal, err := c.backupReceipt(path)
+	return journal, length, err
+}
+
+// CheckBackupGeneration reads native quorum status without starting generation
+// or reading a share. Review uses the same refusal as the issuing operation.
+func (c *Client) CheckBackupGeneration(ctx context.Context, receipt string) error {
+	_, err := c.backupGenerationStatus(ctx, receipt)
+	return err
+}
+
+func (c *Client) backupGenerationStatus(ctx context.Context, receipt string) (int, error) {
+	var status backupGeneration
+	code, err := c.JSON(ctx, Request{Method: http.MethodGet, Path: "/sys/generate-root/attempt"}, &status)
+	if code == http.StatusMethodNotAllowed {
+		return 0, refuse("backup-root-disabled", nil)
+	}
+	if err != nil {
+		return 0, err
+	}
 	if status.Started || status.Nonce != "" {
 		if status.Complete != nil && !*status.Complete {
-			return backupAuthorizationReceipt{}, 0, unfinishedBackupAuthorization()
+			return 0, unfinishedBackupAuthorization(receipt)
 		}
-		return backupAuthorizationReceipt{}, 0, pendingBackupAuthorization("")
+		return 0, pendingBackupAuthorization(receipt, receipt)
 	}
 	if status.Required != 1 || status.OTPLength < 16 || status.OTPLength > 128 {
-		return backupAuthorizationReceipt{}, 0, refuse("backup-setup", nil)
+		return 0, refuse("backup-setup", nil)
 	}
-	journal, err := c.backupReceipt(path)
-	return journal, status.OTPLength, err
+	return status.OTPLength, nil
 }
 
 func (c *Client) backupReceipt(path string) (backupAuthorizationReceipt, error) {
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		if os.IsExist(err) {
-			return backupAuthorizationReceipt{}, pendingBackupAuthorization(path)
+			return backupAuthorizationReceipt{}, pendingBackupAuthorization(path, path)
 		}
 		return backupAuthorizationReceipt{}, backupReceiptProblem(path)
 	}
@@ -58,11 +74,24 @@ func (c *Client) backupReceipt(path string) (backupAuthorizationReceipt, error) 
 	return journal, nil
 }
 
-// CheckBackupAuthorization stops setup under either authority when an earlier
-// quorum operation has no confirmed revocation. It reads no private material.
+// CheckBackupAuthorization stops setup and upgrade when either quorum receipt
+// in the custody directory has no confirmed revocation. It reads no private material.
 func CheckBackupAuthorization(path string) error {
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		return pendingBackupAuthorization(path)
+	dir := filepath.Dir(path)
+	entries, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return pendingBackupAuthorization(path, path)
+	}
+	paths := []string{path, filepath.Join(dir, "writer-policy-setup.json")}
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".backup-setup.json") {
+			paths = append(paths, filepath.Join(dir, entry.Name()))
+		}
+	}
+	for _, pending := range paths {
+		if _, err := os.Lstat(pending); !os.IsNotExist(err) {
+			return pendingBackupAuthorization(pending, path)
+		}
 	}
 	return nil
 }
@@ -96,22 +125,24 @@ func syncAuthorizationDirectory(path string) error {
 	return dir.Sync()
 }
 
-func (j backupAuthorizationReceipt) problem() error { return pendingBackupAuthorization(j.Name()) }
+func (j backupAuthorizationReceipt) problem() error {
+	return pendingBackupAuthorization(j.Name(), j.Name())
+}
 
 // No issuing update succeeded. Native cancellation is sufficient, so discard
 // the receipt that would otherwise require revoking unrelated root sessions.
 func (j backupAuthorizationReceipt) unfinished() error {
-	problem := unfinishedBackupAuthorization()
+	problem := unfinishedBackupAuthorization(j.Name())
 	if j.remove() != nil {
 		problem.Context = []string{"After cancellation, remove unused authorization receipt: " + j.Name()}
 	}
 	return problem
 }
 
-func unfinishedBackupAuthorization() *publicerr.Error {
+func unfinishedBackupAuthorization(path string) *publicerr.Error {
 	reason, remedy := refusal("backup-unfinished")
 	err := publicerr.New(publicerr.Forbidden, reason, remedy, nil)
-	err.Detail = "DELETE sys/generate-root/attempt to cancel unfinished generation, check the saved share, then retry setup. No issued root access needs revocation."
+	err.Detail = "DELETE sys/generate-root/attempt to cancel unfinished generation, check the saved share, then retry " + authorizationOperation(path) + ". No issued root access needs revocation."
 	return err
 }
 
@@ -123,7 +154,7 @@ func backupReceiptProblem(path string) error {
 	return err
 }
 
-func pendingBackupAuthorization(path string) error {
+func pendingBackupAuthorization(path, operationPath string) *publicerr.Error {
 	reason, remedy := refusal("backup-pending")
 	err := publicerr.New(publicerr.Forbidden, reason, remedy, nil)
 	if path != "" {
@@ -132,6 +163,13 @@ func pendingBackupAuthorization(path string) error {
 			err.Context = append(err.Context, "Receipt time: "+info.ModTime().UTC().Format(time.RFC3339))
 		}
 	}
-	err.Detail = "With a separate store administrator session, LIST auth/token/accessors and POST auth/token/lookup-accessor with each accessor. Coordinate with other root-session owners, then POST auth/token/revoke-accessor for every other root-policy accessor. DELETE sys/generate-root/attempt cancels unfinished generation only. Revoke the cleanup session last with POST auth/token/revoke-self; remove the receipt and retry setup."
+	err.Detail = "With a separate store administrator session, LIST auth/token/accessors and POST auth/token/lookup-accessor with each accessor. Coordinate with other root-session owners, then POST auth/token/revoke-accessor for every other root-policy accessor. DELETE sys/generate-root/attempt cancels unfinished generation only. Revoke the cleanup session last with POST auth/token/revoke-self; remove the receipt and retry " + authorizationOperation(operationPath) + "."
 	return err
+}
+
+func authorizationOperation(path string) string {
+	if filepath.Base(path) == "writer-policy-setup.json" {
+		return "upgrade"
+	}
+	return "setup"
 }

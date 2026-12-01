@@ -58,10 +58,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		return fail(err)
 	}
 	if complete != nil {
-		complete.Plan.reviewWriterPolicy()
-		complete.Plan.review = append(complete.Plan.review, m.Engine.reviewBackup(ctx, complete.Plan)...)
-		complete.Plan.rehash()
-		return complete, nil
+		return m.reviewWriterUpgrade(ctx, complete)
 	}
 
 	record := Record{AdminKey: p.previous.AdminKey, State: "pending", Operation: p.Digest(), Context: c.Context, ClusterUID: p.uid, Namespace: p.choices.Namespace, Source: p.history.baseline(),
@@ -79,8 +76,6 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		record.BackupPath = m.upgradeBackupPath(record)
 	}
 	p.review = review(p, record.Source.Version+" -> "+r.Version())
-	p.reviewWriterPolicy()
-	p.review = append(p.review, m.Engine.reviewBackup(ctx, p)...)
 	if settingText(p.request.Values, "secretStore", "bundled") == "on" {
 		p.review = append(p.review, "If the store restarts sealed, run oberth unseal, then repeat oberth upgrade.")
 	}
@@ -99,8 +94,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 	if repair != nil {
 		p.review = append(p.review, "Repair: roll back the interrupted change, then apply this release.")
 	}
-	p.rehash()
-	return &UpgradePlan{Plan: p, record: record, options: o, repair: repair}, nil
+	return m.reviewWriterUpgrade(ctx, &UpgradePlan{Plan: p, record: record, options: o, repair: repair})
 }
 func (r Record) ID() string {
 	raw, _ := json.Marshal(struct {
@@ -130,7 +124,7 @@ func (m Maintenance) Upgrade(ctx context.Context, p *UpgradePlan, approved strin
 	}
 	result, err = m.Engine.apply(ctx, p.Plan, approved, progress)
 	if err == nil {
-		err = m.Engine.upgradeWriterPolicy(ctx, p.Plan)
+		err = m.Engine.upgradeWriterPolicy(ctx, p.Plan, record.Source.Version)
 	}
 	if err != nil {
 		if record.Options.Schema != record.TargetSchema {

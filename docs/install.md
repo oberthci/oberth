@@ -107,6 +107,41 @@ restore recipe](#back-up). The automatic database-only archive is not a full ins
 Keep it, `backup.agekey` and `rollback.json` in `~/.config/oberth/<profile>/`; copy all off-machine.
 Before downgrading, cancel non-terminal resumed runs or wait for them to finish.
 An orphaned resumed Workflow needs its `oberth.ci/run-record` finalizer removed by hand.
+### v0.30.22 writer policy
+Release note: upgrades from v0.30.0 to v0.30.21 reconcile the bundled store's writer policy
+using the saved recovery share. Review names the update. Only the exact old text is replaced;
+other drift refuses. Upgrades and completions whose recorded source is v0.30.22 or later do
+not generate root access for this step.
+
+External stores require their store administrator to update the writer policy before using
+v0.30.22 presence checks. Use an authenticated native store API session with read/update access
+only to `sys/policies/acl/<writer_role>`, the configured trusted CA, and the installation's
+`secret_store.writer_role` and `secret_store.kv_mount` from its server configuration.
+GET `/v1/sys/policies/acl/<writer_role>` and compare `data.policy` byte for byte with this text
+after substituting `<kv_mount>` (there is no trailing newline):
+```hcl
+path "<kv_mount>/steps/*" { capabilities = ["create", "update", "delete"] }
+path "auth/token/revoke-self" { capabilities = ["update"] }
+```
+If it differs, inspect and reconcile the operator's policy explicitly; do not overwrite unknown
+drift with this recipe. If it is already the following current text, no update is needed.
+For the exact old text only, POST `/v1/sys/policies/acl/<writer_role>` with this JSON body,
+substituting `<kv_mount>`:
+```json
+{"policy":"path \"<kv_mount>/steps/+/*\" { capabilities = [\"create\", \"update\", \"delete\", \"list\"] }\npath \"auth/token/revoke-self\" { capabilities = [\"update\"] }"}
+```
+GET the policy again to confirm the exact current text, then run
+`oberth secretstore check --config <config> --ca-file <ca> --token-file <operator-session>`.
+Revoke the operator session afterward with POST `/v1/auth/token/revoke-self`.
+The administrator's `oberth access list --repo <repo> --kind store_path --json` then reports
+presence without reading secret values. Setup and Check continue to refuse unknown drift.
+
+Bundled quorum operations keep their public receipts together with the original saved
+`~/.config/oberth/<profile>/recovery`: `writer-policy-setup.json` for upgrade and
+`recovery.backup-setup.json` for backup setup. Use that saved share for backup setup even when
+`--config` is elsewhere. Both operations check both receipts before issuing authority. A pending
+receipt or an active native root generation refuses upgrade during review, before chart apply.
+Follow [root cleanup](#back-up), remove the confirmed-clean receipt, then retry upgrade.
 ## Roll back
 Review with `oberth rollback --dry-run`, then `oberth rollback --yes` using the current profile.
 Rollback keeps the current key. Schema, cluster UID or revision changes refuse. Reruns resume it.
@@ -143,9 +178,11 @@ access; legacy stores missing it after root revocation need a store admin (`--to
 Rollback keeps `oberth-backup`; schema changes fail the Job until upgrade. For a saved share, set
 listener `disable_unauthed_generate_root_endpoints=false`, restart/unseal, run:
 `oberth secretstore setup --backup-only --config <config> --ca-file <ca> --unseal-file <share>` OTP
-stays in memory. Public `<config>.backup-setup.json` records store/nonce before root generation. Use
-a writable persistent config directory; copy a read-only mounted config there. CA/share mounts can
-stay. Rejected or unfinished attempts need cancellation only. Uncertain replies block setup.
+stays in memory. Public `<share>.backup-setup.json` records store/nonce before root generation,
+beside the saved recovery share so upgrade and backup setup see each other's receipts. Keep that
+share in its writable persistent profile directory; `--config` and CA may be elsewhere.
+Setup also checks `<config>.backup-setup.json` and peer receipts in that directory.
+Rejected or unfinished attempts need cancellation only. Uncertain replies block setup and upgrade.
 Revocation removes the receipt. `DELETE sys/generate-root/attempt` cancels unfinished generation
 only. For uncertain issuance, obtain a separate native quorum session; keep OTP/reply private.
 `LIST auth/token/accessors`; `POST auth/token/lookup-accessor` with each `accessor`. Coordinate with
