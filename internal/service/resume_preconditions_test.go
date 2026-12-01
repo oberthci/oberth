@@ -35,6 +35,7 @@ func TestResumeBranchAndFixPreconditions(t *testing.T) {
 		{name: "cancelled", change: func(r *stateport.Run) { r.Status = stepmodel.RunCancelled }},
 		{name: "passed", change: func(r *stateport.Run) { r.Status = stepmodel.RunPassed }},
 		{name: "running", change: func(r *stateport.Run) { r.Status = stepmodel.RunRunning }},
+		{name: "queued", change: func(r *stateport.Run) { r.Status = stepmodel.RunQueued }},
 		{name: "no commit", change: func(r *stateport.Run) { r.CommitSHA = nil }},
 	} {
 		t.Run(q.name, func(t *testing.T) {

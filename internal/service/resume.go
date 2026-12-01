@@ -55,7 +55,7 @@ func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunRe
 	if branch == r.Ref {
 		return out, resumeRefusal("default branch cannot resume")
 	}
-	if r.Status == stepmodel.RunRunning {
+	if r.Status != stepmodel.RunFailed {
 		return s.resumeHeld(ctx, a, r, q)
 	}
 	if q.Step != "" || q.HoldGeneration != 0 {
@@ -101,6 +101,6 @@ func (s *Service) resumeHead(ctx context.Context, r stateport.Run, commit string
 }
 
 func resumableBranch(r stateport.Run) bool {
-	phase := r.Status == stepmodel.RunFailed || r.Status == stepmodel.RunRunning && r.Origin.AssistRequested
+	phase := r.Status == stepmodel.RunFailed || (r.Status == stepmodel.RunQueued || r.Status == stepmodel.RunRunning) && r.Origin.AssistRequested
 	return strings.HasPrefix(r.Ref, "refs/heads/") && r.Origin.ScheduleEntry == "" && phase && r.Origin.Trigger == model.TriggerBranch && !r.Release && r.CommitSHA != nil
 }
