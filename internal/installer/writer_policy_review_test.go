@@ -142,6 +142,9 @@ func assertWriterPendingRefusal(t *testing.T, err error, pending string) {
 	if err == nil || refusal.Reason() != want || len(refusal.Reason()) > 40 || len(refusal.Remedy()) > 120 {
 		t.Fatal("review did not refuse pending authorization before chart apply", err)
 	}
+	if pending == "in-progress" && refusal.Remedy() != "Cancel it with DELETE sys/generate-root/attempt, check the saved share, then retry the operation." {
+		t.Fatal("unfinished upgrade review remedy differs", refusal.Remedy())
+	}
 	if pending != "disabled" && !strings.Contains(refusal.Detail, "retry upgrade") {
 		t.Fatal("pending upgrade did not name retry upgrade", refusal.Detail)
 	}

@@ -29,6 +29,9 @@ func TestBackupReceiptWriteFailureNeverStartsGeneration(t *testing.T) {
 			if err == nil || publicerr.Classify(err).Reason() != "Authorization receipt cannot be saved." || backend.requests > 1 || backend.otp != "" || backend.granted {
 				t.Fatal("receipt write failure started generation or asked for root cleanup", err)
 			}
+			if got := publicerr.Classify(err).Remedy(); got != "Keep the saved recovery share in a writable persistent directory; its receipt is saved beside it until revocation." {
+				t.Fatal("receipt write failure remedy differs", got)
+			}
 		})
 	}
 }

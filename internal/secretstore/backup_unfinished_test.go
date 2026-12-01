@@ -31,6 +31,9 @@ func checkUnfinishedGeneration(t *testing.T, mode string) {
 	if err == nil || backend.granted {
 		t.Fatal("fixture must fail without issuing authority")
 	}
+	if got := publicerr.Classify(err).Remedy(); got != "Cancel it with DELETE sys/generate-root/attempt, check the saved share, then retry the operation." {
+		t.Fatal("unfinished generation remedy differs", got)
+	}
 	raw, marshalErr := json.Marshal(err)
 	if marshalErr != nil {
 		t.Fatal(marshalErr)
