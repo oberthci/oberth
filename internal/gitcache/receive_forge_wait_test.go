@@ -84,8 +84,13 @@ func newForgeWaitReceive(t *testing.T, headDelay, fetchDelay time.Duration, dead
 	}
 	x.cache = reviewNew(t, cfg)
 	gitcache.SetHeadWait(x.cache, 200*time.Millisecond)
-	gitcache.SetRefreshWait(x.cache, receiveForgeWait)
-	gitcache.SetAdmissionTimeout(x.cache, receiveForgeWait+gitport.AdmissionReserve)
+	wait := receiveForgeWait
+	if !dead {
+		// Healthy receives also run local object and ancestry commands.
+		wait *= 2
+	}
+	gitcache.SetRefreshWait(x.cache, wait)
+	gitcache.SetAdmissionTimeout(x.cache, wait+gitport.AdmissionReserve)
 	for _, repo := range []string{gittest.Repository, pinnedPipeline} {
 		if err := x.cache.Init(t.Context(), repo); err != nil {
 			t.Fatal(err)
