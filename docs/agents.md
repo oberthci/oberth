@@ -74,7 +74,6 @@ Resource reads do not activate skills. Upgrade: reconnect and reload, or start a
 Verify its origin, complete manifest, hashes and sizes before continuing CI.
 Without tools, follow `oberth log <run>` in a background shell, then `oberth run wait <run>`.
 Exit zero means the wait completed; read the verdict.
-
 ## Evidence, promotion and release
 Paste canonical bridge display blocks verbatim; without tools, paste public CLI run output whole.
 Keep reasons complete, native detail separate, and accepted objects distinct from tested commits.
@@ -82,7 +81,6 @@ Assisted or resumed runs are never evidence; obtain a fresh unassisted pass for 
 After consent, follow [agent promotion](releasing.md#agent-promotion) and
 [project releases](releasing.md#release-your-project). Show the resulting default commit's CI and
 publication facts. Resolve lost mutation replies from durable state.
-
 ## Fix a held step or retry a terminal failure
 Use the [operations procedure](operations.md#wait-retry-and-assist) and versioned
 [fix/resume guidance](../internal/api/skills/oberth-ci/references/fix-resume.md) for these distinct

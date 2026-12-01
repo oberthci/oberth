@@ -37,9 +37,7 @@ A NetworkPolicy-capable plugin must enforce it. Pod defaults use `--no-pod-defau
 Install, upgrade and `install --verify` require `pod-security.kubernetes.io/enforce=baseline` or
 `restricted` on existing pipeline namespaces. New server namespaces enforce `restricted`.
 Existing namespaces retain their labels, shown in review.
-
 ## Assisted edits and patch reads
-
 Each patch page, including terminal reads, requires current hold-exec authority for that run;
 ordinary readers get metadata, never file lists or patch bytes. Whole-buffer exact run-secret
 matching before any page cannot detect every encoded, transformed or undeclared secret.
@@ -47,7 +45,6 @@ Bytes stay in server memory/workspaces, never SQL, backups, logs, events or noti
 Collection/restart ends terminal reads. Restart reconstructs only from a verified live held Pod;
 missing bytes refuse. Declared/resolved secret routes, remaining steps, hooks and onExit stay
 ineligible. Follow the [assistance procedure](operations.md#wait-retry-and-assist).
-
 ## Keys, recovery and trust
 When a release enables assist, the server ServiceAccount can create `pods/exec` only in its pipeline
 namespace. RBAC permits exec into any Pod there; held-step identity, eligibility and caller checks
@@ -55,7 +52,6 @@ remain server duties. The grant is not an operator setting; install/upgrade revi
 The release's single assist gate controls the server grant; disabled releases grant it no exec.
 The controller always has pipeline `pods/exec` create for cancellation, deadlines and sidecar stops.
 Pipeline accounts have no chart-granted exec permission. Cluster admins may grant broader access.
-
 Keep profile directories mode 0700 and credentials 0600. Use HTTPS, including localhost. The CLI
 checks the saved installation's CA, sends credentials only there and refuses redirects. The bridge
 reuses that transport without widening host trust. Browser bearers belong to one origin; sign out on
