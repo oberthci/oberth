@@ -6,6 +6,7 @@ package fake
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -27,6 +28,7 @@ type Store struct {
 	Fail          string
 	Snapshot      []byte
 	otp           string
+	sessions      int
 	IssuedToken   string
 	RevokedTokens []string
 }
@@ -115,10 +117,12 @@ func (s *Store) resource(method, path string, data map[string]any) (int, any) {
 	if path == "/auth/token/lookup-self" {
 		return 200, map[string]any{}
 	}
+	// Each login is its own session, as in the store: one caller revoking its
+	// token must not revoke a concurrent caller's.
 	if strings.HasSuffix(path, "/login") {
 		s.Resources[path] = data
-		s.RevokedTokens = slices.DeleteFunc(s.RevokedTokens, func(token string) bool { return token == "short-lived-session" })
-		return 200, map[string]any{"auth": map[string]any{"client_token": "short-lived-session"}}
+		s.sessions++
+		return 200, map[string]any{"auth": map[string]any{"client_token": fmt.Sprint("short-lived-session-", s.sessions)}}
 	}
 	if method == "LIST" {
 		return s.list(path)
