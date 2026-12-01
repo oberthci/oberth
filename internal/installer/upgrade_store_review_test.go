@@ -25,7 +25,7 @@ func TestSealedStoreRefusesOrdinaryUpgradeInReview(t *testing.T) {
 			if version != "" {
 				target = loadFixture(t, releaseFor(t, version, 1))
 			}
-			sealStore(f)
+			sealStore(t, f)
 			before, history, applies := directoryBytes(t, f.dir), f.charts.History, len(f.charts.Applies)
 			_, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 			assertStoreSealed(t, err)
@@ -87,8 +87,19 @@ func TestExternalStoreUpgradeReviewOpensNoStore(t *testing.T) {
 	plan.Plan.Close()
 }
 
-func sealStore(f fixture) {
-	sealed := &storefake.Store{Initialized: true, Sealed: true}
+func sealStore(t *testing.T, f fixture) {
+	t.Helper()
+	sealed := &storefake.Store{Initialized: true}
+	client, err := secretstore.New(secretstore.Connection{URL: "https://store.oberth.svc", Transport: sealed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	cfg := secretstore.Config{Mount: "oberth", AuthMount: "kubernetes", WriterRole: "oberth-writer", StepRole: "oberth-step", ServerNamespace: "oberth", PipelineNamespace: "oberth-runs", ServerAccount: "oberth", Audience: "oberth-store"}
+	if err = client.Setup(t.Context(), []byte("operator"), cfg); err != nil {
+		t.Fatal(err)
+	}
+	sealed.Sealed = true
 	f.engine.OpenStore = func(context.Context, secretstore.Config) (*secretstore.Client, func(), error) {
 		c, err := secretstore.New(secretstore.Connection{URL: "https://store.oberth.svc", Transport: sealed})
 		return c, func() {}, err
@@ -106,7 +117,7 @@ func TestUpgradeStoreRestartExplainsUnsealAndResumes(t *testing.T) {
 	if !strings.Contains(strings.Join(plan.Plan.Review(), "\n"), "run oberth unseal, then repeat oberth upgrade") {
 		t.Fatal("upgrade review omits store restart recovery", plan.Plan.Review())
 	}
-	sealStore(f)
+	sealStore(t, f)
 	_, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil)
 	var refusal *installer.Problem
 	if !errors.As(err, &refusal) || !strings.Contains(refusal.Detail, "oberth unseal") || readUpgradeRecord(t, f).State != "pending" {

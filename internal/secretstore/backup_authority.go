@@ -35,16 +35,25 @@ type BackupAuthorization struct {
 // SetupBackupWithUnseal uses the bundled store's single-share native quorum.
 // No root session is supplied, printed or saved; received authority is revoked
 // after the two backup resources are checked, including on setup failure.
-func (c *Client) SetupBackupWithUnseal(ctx context.Context, request BackupAuthorization) (err error) {
-	if request.Config.Validate() != nil || len(request.Share) == 0 || len(request.Share) > 64<<10 || request.Receipt == "" {
+func (c *Client) SetupBackupWithUnseal(ctx context.Context, request BackupAuthorization) error {
+	if err := request.Config.Validate(); err != nil {
+		return err
+	}
+	return c.withUnseal(ctx, request.Share, request.Receipt, func(token []byte) error {
+		return c.SetupBackup(ctx, token, request.Config)
+	})
+}
+
+func (c *Client) withUnseal(ctx context.Context, share []byte, receipt string, configure func([]byte) error) (err error) {
+	if len(share) == 0 || len(share) > 64<<10 || receipt == "" {
 		return refuse("input", nil)
 	}
-	journal, length, err := c.beginBackupAuthorization(ctx, request.Receipt)
+	journal, length, err := c.beginBackupAuthorization(ctx, receipt)
 	if err != nil {
 		return err
 	}
 	defer journal.Close()
-	authority, err := c.backupAuthority(ctx, request.Share, journal, length)
+	authority, err := c.backupAuthority(ctx, share, journal, length)
 	if err != nil {
 		return err
 	}
@@ -59,7 +68,7 @@ func (c *Client) SetupBackupWithUnseal(ctx context.Context, request BackupAuthor
 			err = errors.Join(err, journal.problem())
 		}
 	}()
-	return c.SetupBackup(ctx, authority, request.Config)
+	return configure(authority)
 }
 
 func (c *Client) backupAuthority(ctx context.Context, share []byte, journal backupAuthorizationReceipt, length int) ([]byte, error) {

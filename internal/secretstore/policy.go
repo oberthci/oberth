@@ -3,11 +3,15 @@ package secretstore
 func (c Config) resources(accessor string) []Change {
 	return append([]Change{
 		{Path: "/auth/" + c.AuthMount + "/config", Value: map[string]any{"kubernetes_host": "https://kubernetes.default.svc", "disable_local_ca_jwt": false}},
-		{Path: "/sys/policies/acl/" + c.WriterRole, Value: map[string]any{"policy": "path \"" + c.Mount + "/steps/+/*\" { capabilities = [\"create\", \"update\", \"delete\", \"list\"] }\npath \"auth/token/revoke-self\" { capabilities = [\"update\"] }"}},
+		c.writerPolicy(),
 		{Path: "/sys/policies/acl/" + c.StepRole, Value: map[string]any{"policy": "path \"" + c.Mount + "/steps/{{identity.entity.aliases." + accessor + ".metadata.service_account_name}}/*\" { capabilities = [\"read\"] }\npath \"auth/token/revoke-self\" { capabilities = [\"update\"] }"}},
 		{Path: "/auth/" + c.AuthMount + "/role/" + c.WriterRole, Value: c.role(c.ServerAccount, c.ServerNamespace, c.WriterRole)},
 		{Path: "/auth/" + c.AuthMount + "/role/" + c.StepRole, Value: c.role("*", c.PipelineNamespace, c.StepRole)},
 	}, c.backupResources()...)
+}
+
+func (c Config) writerPolicy() Change {
+	return Change{Path: "/sys/policies/acl/" + c.WriterRole, Value: map[string]any{"policy": "path \"" + c.Mount + "/steps/+/*\" { capabilities = [\"create\", \"update\", \"delete\", \"list\"] }\npath \"auth/token/revoke-self\" { capabilities = [\"update\"] }"}}
 }
 
 func (c Config) role(account, namespace, policy string) map[string]any {

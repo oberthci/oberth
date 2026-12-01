@@ -58,6 +58,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		return fail(err)
 	}
 	if complete != nil {
+		complete.Plan.reviewWriterPolicy()
 		complete.Plan.review = append(complete.Plan.review, m.Engine.reviewBackup(ctx, complete.Plan)...)
 		complete.Plan.rehash()
 		return complete, nil
@@ -78,6 +79,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		record.BackupPath = m.upgradeBackupPath(record)
 	}
 	p.review = review(p, record.Source.Version+" -> "+r.Version())
+	p.reviewWriterPolicy()
 	p.review = append(p.review, m.Engine.reviewBackup(ctx, p)...)
 	if settingText(p.request.Values, "secretStore", "bundled") == "on" {
 		p.review = append(p.review, "If the store restarts sealed, run oberth unseal, then repeat oberth upgrade.")
@@ -127,6 +129,9 @@ func (m Maintenance) Upgrade(ctx context.Context, p *UpgradePlan, approved strin
 		return result, err
 	}
 	result, err = m.Engine.apply(ctx, p.Plan, approved, progress)
+	if err == nil {
+		err = m.Engine.upgradeWriterPolicy(ctx, p.Plan)
+	}
 	if err != nil {
 		if record.Options.Schema != record.TargetSchema {
 			return result, m.schemaRecovery("upgrade-schema-failed", err, record)

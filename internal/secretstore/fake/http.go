@@ -26,6 +26,7 @@ type Store struct {
 	Calls       []Call
 	Fail        string
 	Snapshot    []byte
+	otp         string
 }
 
 func (s *Store) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -93,6 +94,9 @@ func (s *Store) reply(method, path string, data map[string]any) (int, any) {
 	return s.resource(method, path, data)
 }
 func (s *Store) resource(method, path string, data map[string]any) (int, any) {
+	if strings.HasPrefix(path, "/sys/generate-root/") {
+		return s.generation(method, path, data)
+	}
 	if path == "/auth/token/lookup-self" {
 		if s.Revoked {
 			return 403, nil
