@@ -6,9 +6,8 @@ The [fetcher](../agent/skills/oberth/fetch-oberth) and CLI follow only GitHub as
 and verify signed manifests/digests against the pinned key. Missing releases/keys refuse.
 Use the printed absolute path. Release base: `https://github.com/oberthci/oberth/releases/download`.
 ## Review and install
-`oberth install --context <context>` asks for missing answers and approval on a terminal, paging a
-tall review (Enter). Defaults: `https://<API host>:30443`, SSH 30022; clients must reach them.
-Kubeconfig is unchanged. For unattended installation, review before applying:
+`oberth install --context <context>` asks for missing answers/approval; Enter pages a tall review.
+Clients must reach `https://<API host>:30443` and SSH 30022. Kubeconfig stays. For unattended use:
 ```sh
 oberth install --context <context> --dry-run
 oberth install --context <context> --yes
@@ -39,18 +38,14 @@ oberth install --context <context> --namespace second \
 oberth install --context <context> --namespace second \
   --https-node-port 31443 --ssh-node-port 31022 --yes
 ```
-Endpoints use the API host and chosen ports; `--url`/`--ssh-port` override public mappings. Review
-pairs public and node ports. For busy ports, interactive installs ask for another; unattended
-commands refuse and name the flag. The profile defaults to `<context>-<namespace>`; `--profile`
-selects another. Updates rotate administrator keys and revoke old certificate and push access.
-Keep the current profile for updates and rollback. Without a release, answers replace the saved
-record; review shows changes. Pending revisions must match saved answers. Keep the profile while its
-administrator Secret remains. Hand-made namespaces stay unmarked and outside removal; `default` and
-`kube-*` are forbidden. Compatible foreign-owned definitions stay unchanged; review names owners.
-Required schema fields and served/storage versions must match our pinned controller. Controller and
-workflows use the server namespace as Argo instance ID; default Argo controllers skip them. Our
-controller watches only its pipeline namespace. Cluster-wide permission and policy names include
-custom namespaces. Rollback preserves shared workflow definitions.
+`--url`/`--ssh-port` override API host/ports; review pairs mappings. Busy ports prompt or refuse.
+`--profile` overrides `<context>-<namespace>`. Updates rotate admin keys, revoking certificate/push
+access. Keep the profile for updates/rollback and while its admin Secret remains. Without a release,
+answers replace the record; review shows changes. Pending revisions must match saved answers.
+Hand-made namespaces stay outside removal; `default`/`kube-*` are forbidden. Review names owners;
+compatible foreign definitions stay. Required schema fields and served/storage versions must match
+our pinned controller. Server namespace is the Argo instance ID; default controllers skip it. Ours
+watches its pipeline namespace; names include namespaces. Rollback keeps shared definitions.
 Removing the Argo release keeps them by resource policy; every run object depends on those
 definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
 release notes name as compatible. Install and upgrade refuse workflow definitions that would drop
@@ -87,62 +82,37 @@ oberth upgrade --dry-run
 oberth upgrade --yes
 ```
 Upgrades require signed releases; local charts use `oberth install --chart <directory>`. For 18→19,
-use v0.30.19's verified CLI first. After
-upgrading, replace the administrator CLI with that release's verified client and repoint wrappers to
-it. Add `--version <version>` to pick it; `--service-port 443` sets in-cluster HTTPS (default 8443).
+run v0.30.19's verified CLI. After upgrading, replace the administrator CLI with that release's
+verified client and repoint wrappers to it. Pick `--version <version>`; `--service-port 443` sets
+in-cluster HTTPS (default 8443).
 Offline `--release-dir <directory>` reads signed files or version directories, which override flat
 files; invalid directories refuse. Same-schema repair needs both releases under that parent.
 Review preserves settings and names changed defaults, schema, revision, images (JSON) and direct
 Helm edits. Install/upgrade replace those edits; rollback/repair refuse and name install/upgrade.
 Review failed revisions. Finish unlabelled Workflows before upgrading (not adopted). Runs survive
 restarts; submission during a controller restart may fail at step start: `oberth run rerun <id>`.
-Database backups stay in the profile by version/UTC time; copy off-machine. If the store restarts
-sealed, run `oberth unseal`, then repeat the upgrade. Success keeps the three newest copies; failure
-keeps recovery files. The record binds cluster UID, revisions, versions and backup digest;
-`--no-backup` opts out. Completion/rollback audit versions and revision. Missing receipts do not
-undo success; use the printed audit command. Readiness waits up to ten minutes. After a timeout,
-wait for `oberth system status` to be ready, then run `oberth upgrade`, which completes a ready
-target's record unchanged, or `oberth rollback --yes`. After a schema change, use the [full-backup
-restore recipe](#back-up). The automatic database-only archive is not a full installation backup.
-Keep it, `backup.agekey` and `rollback.json` in `~/.config/oberth/<profile>/`; copy all off-machine.
-Before downgrading, cancel non-terminal resumed runs or wait for them to finish.
-An orphaned resumed Workflow needs its `oberth.ci/run-record` finalizer removed by hand.
+Backups live in the profile by version/UTC time; success keeps three, failure keeps recovery files.
+After sealed restart: `oberth unseal`, retry upgrade. Records bind cluster UID/revisions/versions
+and backup digest; `--no-backup` opts out. Completion/rollback audit versions/revision.
+Missing receipts keep success; use the audit command. After ten-minute readiness timeout, wait for
+`oberth system status`, then `oberth upgrade` to finish its record, or `oberth rollback --yes`.
+Schema changes need [full-backup restore](#back-up). Keep the partial database-only archive,
+`backup.agekey` and `rollback.json` in `~/.config/oberth/<profile>/`; copy off-machine. Downgrading:
+finish/cancel resumed runs; remove an orphaned resumed Workflow's `oberth.ci/run-record` finalizer.
 ### v0.30.22 writer policy
-Release note: upgrades from v0.30.0 to v0.30.21 reconcile the bundled store's writer policy
-using the saved recovery share. Review names the update. Only the exact old text is replaced;
-other drift refuses. Upgrades and completions whose recorded source is v0.30.22 or later do
-not generate root access for this step.
-
-External stores require their store administrator to update the writer policy before using
-v0.30.22 presence checks. Use a store operator session that can run `secretstore check` and
-revoke itself. Scope its policy-write access to `sys/policies/acl/<writer_role>`. Use the
-configured trusted CA and the installation's `secret_store.writer_role` and
-`secret_store.kv_mount` from its server configuration.
-GET `/v1/sys/policies/acl/<writer_role>` and compare `data.policy` byte for byte with this text
-after substituting `<kv_mount>` (there is no trailing newline):
+External stores: use the configured CA, `secret_store.writer_role` and `secret_store.kv_mount`.
+Session needs Check and self-revocation; scope policy writes to `sys/policies/acl/<writer_role>`.
+GET `/v1/sys/policies/acl/<writer_role>`; compare `data.policy` bytes with `writerPolicyV03021`
+in [the pinned policy](../internal/secretstore/writer_upgrade.go), replacing `%s` with `<kv_mount>`.
+Current text needs no update; unknown drift needs review, never this overwrite recipe.
+For exact old text only, POST the same URL with JSON field `policy` set to these two lines
+(substitute `<kv_mount>`, join with a newline, no trailing newline):
 ```hcl
-path "<kv_mount>/steps/*" { capabilities = ["create", "update", "delete"] }
+path "<kv_mount>/steps/+/*" { capabilities = ["create", "update", "delete", "list"] }
 path "auth/token/revoke-self" { capabilities = ["update"] }
 ```
-If it differs, inspect and reconcile the operator's policy explicitly; do not overwrite unknown
-drift with this recipe. If it is already the following current text, no update is needed.
-For the exact old text only, POST `/v1/sys/policies/acl/<writer_role>` with this JSON body,
-substituting `<kv_mount>`:
-```json
-{"policy":"path \"<kv_mount>/steps/+/*\" { capabilities = [\"create\", \"update\", \"delete\", \"list\"] }\npath \"auth/token/revoke-self\" { capabilities = [\"update\"] }"}
-```
-GET the policy again to confirm the exact current text, then run
+GET to verify, run Check, then POST `/v1/auth/token/revoke-self` to revoke the session:
 `oberth secretstore check --config <config> --ca-file <ca> --token-file <operator-session>`.
-Revoke the operator session afterward with POST `/v1/auth/token/revoke-self`.
-The administrator's `oberth access list --repo <repo> --kind store_path --json` then reports
-presence without reading secret values. Setup and Check continue to refuse unknown drift.
-
-Bundled quorum operations keep their public receipts together with the original saved
-`~/.config/oberth/<profile>/recovery`: `writer-policy-setup.json` for upgrade and
-`recovery.backup-setup.json` for backup setup. Use that saved share for backup setup even when
-`--config` is elsewhere. Both operations check both receipts before issuing authority. A pending
-receipt or an active native root generation refuses upgrade during review, before chart apply.
-Follow [root cleanup](#back-up), remove the confirmed-clean receipt, then retry upgrade.
 ## Roll back
 Review with `oberth rollback --dry-run`, then `oberth rollback --yes` using the current profile.
 Rollback keeps the current key. Schema, cluster UID or revision changes refuse. Reruns resume it.
@@ -151,13 +121,12 @@ source-version files. Before rolling v0.30.19 back to v0.30.18, pause schedules 
 every child; verify collection before removing YAML declarations; verify CronWorkflows are gone.
 Recreate schedules with the restored release before resuming; startup sync can fail.
 ## Back up
-`oberth backup --out <new-archive-file>` encrypts the database, bundled store data and five
-installation Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator public
-login keys. The writer checks members while encrypting with the public age recipient.
-`oberth-backup-signing` holds that recipient (ConfigMap mismatches refuse) and signs
-`<archive>.manifest.json` (name, hashes, digest); the profile keeps `backup_public_key`. Copy both
-off-machine unrenamed; save SHA256 separately. Use local hard links; never overwrite. Limit: 1 GiB;
-`--dry-run` previews; `--database-only` and pre-upgrade copies omit store data/installation Secrets.
+`oberth backup --out <new-archive-file>` encrypts database, bundled store data and five installation
+Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator public login keys.
+The writer checks members while encrypting to the public age recipient in `oberth-backup-signing`.
+It signs `<archive>.manifest.json` (name/hashes/digest); ConfigMap mismatches refuse. Profile keeps
+`backup_public_key`. Copy both off-machine unrenamed; save SHA256 apart. Local hard links, no
+overwrite; 1 GiB limit. `--dry-run` previews; `--database-only`/pre-upgrade omit store data/Secrets.
 `oberth restore --from <archive> --identity-file <private-age-file> --dry-run` reviews offline.
 `oberth backup verify` uses these inputs: `--backup-profile <name>` or `--sha256 <saved-digest>`.
 Restore with the same or a newer release. v0.30.17 cannot read archives with forge host pins;
@@ -167,22 +136,20 @@ material. Database-only backups cannot restore store values; keep originals to p
 `oberth access list --repo <repo> --kind store_path --json` lists paths/steps, never values.
 `--output json` warnings exit 0: optional `warning` has `code`, `reason`, `remedy`, optional `id`,
 `context`, `detail`; also on standard error; clean and dry-run results omit `warning`.
-`oberth backup --directory <dir> --keep 7` prunes verified signed full copies after success
-(1–1000), never unsigned copies, other names or links; `--database-only` refuses `--keep`. Signed
-`installation_id` is the backup signing public key. Foreign archives refuse without
-`--allow-shared-directory`; sharing prunes only this installation's copies.
+`oberth backup --directory <dir> --keep 7` prunes signed verified full copies on success (1–1000);
+other names/links/unsigned copies stay. `--database-only` refuses `--keep`. Signed `installation_id`
+is the backup signing public key; foreign archives need `--allow-shared-directory`, keeping others.
 `oberth backup --print-schedule` prints [CronJob and scoped RBAC](backup-schedule.yaml). Edit image,
-PVC and schedule; apply in the Restricted server namespace. No profile, kubeconfig or decryption key
-is mounted. The Job retries 503s six times (1–16s waits), with two Pod retries.
-`oberth system status` shows backup jobs/missed runs and last success. Bootstrap provisions snapshot
-access; legacy stores missing it after root revocation need a store admin (`--token-file`, below).
-Rollback keeps `oberth-backup`; schema changes fail the Job until upgrade. For a saved share, set
-listener `disable_unauthed_generate_root_endpoints=false`, restart/unseal, run:
+PVC/schedule; apply in the Restricted server namespace. No profile/kubeconfig/decryption key is
+mounted. The Job retries 503s six times (1–16s waits), with two Pod retries. `oberth system status`
+shows jobs/missed runs/last success. Bootstrap grants snapshot access; legacy stores need a store
+admin (`--token-file`). Rollback keeps `oberth-backup`; schema changes fail Jobs until upgrade.
+For a saved share, set `disable_unauthed_generate_root_endpoints=false`, restart/unseal, run:
 `oberth secretstore setup --backup-only --config <config> --ca-file <ca> --unseal-file <share>` OTP
-stays in memory. Public `<share>.backup-setup.json` records store/nonce before root generation,
-beside the saved recovery share so upgrade and backup setup see each other's receipts. Keep that
-share in its writable persistent profile directory; `--config` and CA may be elsewhere.
-Setup also checks `<config>.backup-setup.json` and peer receipts in that directory.
+stays in memory. Public `<share>.backup-setup.json` records store/nonce before root generation. Keep
+the original share at `~/.config/oberth/<profile>/recovery` in its writable persistent directory,
+beside upgrade's `writer-policy-setup.json`; both operations check both receipts. Config/CA may be
+elsewhere; setup also checks `<config>.backup-setup.json` and peers there.
 Rejected or unfinished attempts need cancellation only. Uncertain replies block setup and upgrade.
 Revocation removes the receipt. `DELETE sys/generate-root/attempt` cancels unfinished generation
 only. For uncertain issuance, obtain a separate native quorum session; keep OTP/reply private.
@@ -218,11 +185,9 @@ First `kubectl delete -f` an applied backup schedule; the chart owns its Service
 ```sh
 helm --kube-context "$context" uninstall oberth -n "$namespace" --wait
 ```
-Helm's pre-delete hook releases this installation's archive finalizers; keep hooks enabled. Rollback
-releases them too. Copy needed logs first. Helm removes server, controller, store, permissions,
-policies and its installation-created pipeline namespace. Existing namespaces stay. These objects
-remain in the server namespace; Helm never owned the five Secrets:
-
+Keep hooks enabled: Helm pre-delete/rollback releases archive finalizers. Copy logs first. Helm
+removes server/controller/store/permissions/policies and its pipeline namespace; existing ones stay.
+These remain in the server namespace; Helm never owned the five Secrets:
 | Object | What remains |
 | --- | --- |
 | PVC `oberth-data` | Server database; Helm's resource policy keeps it. |
@@ -278,15 +243,11 @@ rm -r -- /absolute/path/to/installation-profile
 ```
 This removes credentials, recovery material, records and backups. Select a live `OBERTH_PROFILE`.
 ## Command counts
-Counts include the [first green build](../README.md#first-green-build), refused registration and
-verified retry; a required environment variable adds one flag.
-
 | First green path | Commands | Flags |
 | --- | --- | --- |
 | Terminal, default ports: install with `--context` | 8 | 3 |
 | Unattended, mapped ports: apply only, with `--yes --url --ssh-port` | 8 | 6 |
 | Agent, mapped ports: address and SSH port on both commands | 9 | 10 |
 
-`repo add` reads the Oberth server's SSH keys from the profile; the forge pin is server-owned. A dry
-run adds one command and its flags, included in the agent row. The three release commands assume no
-refusals; missing grants add approval commands and another attempt. `secret put` takes three flags.
+Counts include registration refusal/retry; agents add dry-run command/flags. Required env: +1 flag.
+Three release commands assume no refusals; grants add approval/retries. `secret put`: three flags.

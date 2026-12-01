@@ -1,7 +1,6 @@
 package secretstore_test
 
 import (
-	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -20,15 +19,19 @@ func TestExternalWriterPolicyReleaseNoteRepairsPresencePolicy(t *testing.T) {
 	if !ok {
 		t.Fatal("external-store release note is missing")
 	}
-	_, body, ok := strings.Cut(note, "```json\n")
+	_, note, ok = strings.Cut(note, "JSON field `policy` set to these two lines\n")
+	if !ok {
+		t.Fatal("release note omits the JSON policy field")
+	}
+	_, body, ok := strings.Cut(note, "```hcl\n")
 	if !ok {
 		t.Fatal("release note omits the exact manual policy update")
 	}
-	body, _, _ = strings.Cut(body, "\n```")
-	var update map[string]any
-	if err = json.Unmarshal([]byte(strings.ReplaceAll(body, "<kv_mount>", "oberth")), &update); err != nil {
-		t.Fatal(err)
+	body, _, ok = strings.Cut(body, "\n```")
+	if !ok {
+		t.Fatal("release note has an unfinished policy block")
 	}
+	update := map[string]any{"policy": strings.ReplaceAll(body, "<kv_mount>", "oberth")}
 	backend := &fake.Store{}
 	client, err := secretstore.New(secretstore.Connection{URL: "https://external.oberth.svc", Transport: backend})
 	if err != nil {
