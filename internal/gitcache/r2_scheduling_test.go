@@ -187,6 +187,9 @@ func TestGateDeadlineReleasesReceiveAndRevokesLateSource(t *testing.T) {
 		metrics++
 	}
 	cfg.Log = func(reason, id string) {
+		if reason == gitcache.ReasonForgeWait {
+			return
+		}
 		checkAdmissionObserverReason(t, reason, id)
 		logs++
 	}

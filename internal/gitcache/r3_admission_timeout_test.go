@@ -42,7 +42,12 @@ func TestAdmissionTimeoutReleasesReceiveWithoutCallerDeadline(t *testing.T) {
 		return nil
 	}
 	cfg.AdmissionMetric = func(string) { metrics.Add(1) }
-	cfg.Log = func(string, string) { logs.Add(1) }
+	cfg.Log = func(reason, id string) {
+		if reason != gitcache.ReasonForgeWait {
+			checkAdmissionObserverReason(t, reason, id)
+			logs.Add(1)
+		}
+	}
 	cfg.AbortReceive = func(string) { aborts.Add(1) }
 	c := reviewNew(t, cfg)
 	if err := c.Init(t.Context(), gittest.Repository); err != nil {

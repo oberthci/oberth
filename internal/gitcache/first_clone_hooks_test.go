@@ -20,6 +20,7 @@ func SetHeadWait(c *Cache, d time.Duration) func() {
 // CacheTrustWindow and the forge refusal reasons, for tests.
 const (
 	CacheTrustWindow   = cacheTrustWindow
+	ReasonForgeWait    = reasonForgeWait
 	ReasonForgeSilent  = reasonForgeSilent
 	RemedyForgeSilent  = remedyForgeSilent
 	ReasonForgeRefused = reasonForgeRefused

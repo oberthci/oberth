@@ -133,6 +133,9 @@ func TestPreparedPromotionExpiresAt24HoursAndLogsOnce(t *testing.T) {
 	cfg.Now = func() time.Time { return now }
 	logs := 0
 	cfg.Log = func(reason, id string) {
+		if reason == gitcache.ReasonForgeWait {
+			return
+		}
 		checkPromotionExpiryLog(t, reason, id)
 		logs++
 	}
