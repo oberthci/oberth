@@ -83,8 +83,8 @@ func TestBReadinessDiscovery(t *testing.T) {
 	p.ExecFunc = func(context.Context, argojob.ExecRequest) error { return errors.New("stream lost") }
 	holds, err = e.Holds(t.Context(), b)
 	compositionOK(t, err)
-	if len(holds) != 0 {
-		t.Fatal("unknown availability offered an actionable hold", holds)
+	if len(holds) != 1 || !holds[0].AvailabilityUnknown || holds[0].Actionable || holds[0].Reason == "" {
+		t.Fatal("unknown availability was hidden or offered as actionable", holds)
 	}
 	_ = w
 	unarmed, _, _, unarmedBinding := inspectFixtureMode(t, false)

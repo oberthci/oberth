@@ -1,10 +1,12 @@
 package argojob
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -28,7 +30,7 @@ const (
 	unavailableReason = "Native execution is unavailable"
 	bindingRemedy     = "Inspect the persisted run and its named Workflow."
 	accountRemedy     = "Install the admitted step account and retry the push."
-	holdRemedy        = "List holds, then retry with the current generation."
+	holdRemedy        = model.HoldRetryRemedy
 	limitRemedy       = "Use at most 15 minutes and 4 MiB for an inspection command."
 	nativeRemedy      = "Read the run status before retrying the operation."
 )
@@ -109,11 +111,38 @@ func childError(code publicerr.Code, reason string, cause error) error {
 
 // Keep held actions on the hold path even when a shared native check refuses.
 func holdActionError(err error) error {
-	if err == nil {
-		return nil
+	if !holdRefusal(err) {
+		return err
 	}
 	p := publicerr.Classify(err)
-	e := publicerr.New(p.Code(), strings.TrimSuffix(p.Reason(), "; push for a full run"), holdRemedy, nil)
+	remedy := model.HoldAbandonRemedy
+	if p.Reason() == holdReason || p.Reason() == "starting" || p.Reason() == reasonResumeFinish ||
+		p.Reason() == ReasonResumeStart && (p.Detail == "held attempt changed" || p.Detail == "another Pod is still running" || p.Detail == "Pod is being deleted") {
+		remedy = holdRemedy
+	}
+	e := publicerr.New(p.Code(), strings.TrimSuffix(p.Reason(), "; push for a full run"), remedy, nil)
 	e.ID, e.Detail, e.Context = p.ID, p.Detail, p.Context
 	return e
+}
+
+func holdRefusal(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	switch publicerr.Classify(err).Code() {
+	case publicerr.Conflict, publicerr.InvalidTransition, publicerr.Forbidden, publicerr.NotFound:
+		return true
+	}
+	return false
+}
+
+func holdListingReason(err error) string {
+	p := publicerr.Classify(err)
+	if p.Reason() == "secret step after rerun" {
+		return "secret step follows"
+	}
+	if p.Reason() == ReasonResumeStart && p.Detail == "another Pod is still running" {
+		return "another Pod is running"
+	}
+	return strings.TrimSuffix(p.Reason(), "; push for a full run")
 }

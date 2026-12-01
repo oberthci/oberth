@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
@@ -19,6 +19,7 @@ import (
 
 func TestHoldActionsWaitForNativeRunning(t *testing.T) {
 	f := liveResume(t)
+	f.pods.ExecFunc = actionableTransport(f, 1)
 	owner := f.config.Runs.(*statefake.Runs)
 	r, err := owner.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
@@ -31,10 +32,8 @@ func TestHoldActionsWaitForNativeRunning(t *testing.T) {
 	e := argojob.New(f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
-	if len(rows) != 0 {
-		t.Fatal("Pending native node offered an actionable hold", rows)
-	}
-	assertHoldActionsRefuse(t, f, e)
+	f.request.Hold = checkListedHold(t, rows, "starting")
+	assertHoldActionsRefuse(t, f, e, model.HoldRetryRemedy)
 	n.Phase = wf.NodeRunning
 	w.Status.Nodes[n.ID] = n
 	for generation := int64(1); generation <= 3; generation++ {
@@ -43,8 +42,9 @@ func TestHoldActionsWaitForNativeRunning(t *testing.T) {
 			f.pods.ExecFunc = actionableTransport(f, generation)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
-			if len(rows) != 1 || rows[0].Generation != generation || rows[0].PodUID != f.request.Hold.PodUID {
-				t.Fatal("Running native node did not offer the same hold", rows)
+			h := checkListedHold(t, rows, "")
+			if h.Generation != generation || h.PodUID != f.request.Hold.PodUID {
+				t.Fatal("Running native node did not offer the same hold", h)
 			}
 			f.request.Hold = rows[0]
 			execActionableHold(t, f, e)
@@ -84,6 +84,8 @@ func actionableTransport(f *liveResumeFixture, generation int64) func(context.Co
 		switch q.Command[1] {
 		case "exec":
 			reply["t"], reply["code"] = "exit", 0
+		case "release":
+			reply["t"] = "closed"
 		case "rerun":
 			f.dispatches++
 			f.accepted = true
@@ -94,60 +96,154 @@ func actionableTransport(f *liveResumeFixture, generation int64) func(context.Co
 	}
 }
 
-func assertHoldActionsRefuse(t *testing.T, f *liveResumeFixture, e *argojob.Executor) {
+func assertHoldActionsRefuse(t *testing.T, f *liveResumeFixture, e *argojob.Executor, remedy string) {
 	t.Helper()
 	before := false
 	_, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"repair"}, BeforeExec: func(context.Context) error { before = true; return nil }})
-	checkHoldActionRefusal(t, err)
-	checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request))
+	checkHoldActionRefusal(t, err, remedy)
+	checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), remedy)
 	if before || f.writes != 0 || f.dispatches != 0 {
 		t.Fatal("unavailable hold crossed the acceptance fence", before, f.writes, f.dispatches)
 	}
 }
 
-func checkHoldActionRefusal(t *testing.T, err error) {
+func checkHoldActionRefusal(t *testing.T, err error, remedy string) {
 	t.Helper()
 	p := publicerr.Classify(err)
-	if err == nil || len([]rune(p.Reason())) > 40 || len([]rune(p.Remedy())) > 120 || !strings.Contains(p.Remedy(), "current generation") || strings.Contains(p.Remedy(), "unassisted") {
+	if err == nil || len([]rune(p.Reason())) > 40 || len([]rune(p.Remedy())) > 120 || p.Remedy() != remedy {
 		t.Fatal("hold refusal lost bounded hold-specific guidance", err)
 	}
 }
 
 func TestHoldActionsRefuseChangedAttempt(t *testing.T) {
-	for _, change := range []string{"stale generation", "replaced Pod", "expired hold", "unarmed step", "missing receipt", "changed spec", "secret step", "terminal run"} {
+	for _, change := range []string{"stale generation", "replaced Pod", "expired hold", "unarmed step", "missing receipt", "changed spec", "secret step", "result consumed", "terminal run"} {
 		t.Run(change, func(t *testing.T) {
 			f := liveResume(t)
+			f.pods.ExecFunc = actionableTransport(f, 1)
 			// Retain the old informer identity while the live Pod is replaced.
 			f.config.Cache.(*fake.Cache).PodObjects = []*core.Pod{f.pods.Object.DeepCopy()}
 			changeQueuedNativeHold(t, f, change)
-			w := f.config.Workflows.(*fake.Workflows).Object
-			switch change {
-			case "missing receipt":
-				w.Status.Nodes["gone"] = wf.NodeStatus{ID: "gone", Name: w.Name + ".gone", Type: wf.NodeTypePod, Phase: wf.NodeSucceeded}
-			case "changed spec":
-				w.Spec.Parallelism = new(int64(2))
-			case "secret step", "terminal run":
-				owner := f.config.Runs.(*statefake.Runs)
-				r, err := owner.Run(t.Context(), f.request.Binding.RunID)
-				compositionOK(t, err)
-				if change == "secret step" {
-					r.Admission.Plan.Entries[0].SecretRoute = true
-				} else {
-					r.Status = stepmodel.RunFailed
-				}
-				owner.SeedRun(r)
-			}
+			changeHoldEligibility(t, f, change)
 			e := argojob.New(f.config)
-			rows, err := e.Holds(t.Context(), f.request.Binding)
-			compositionOK(t, err)
-			if change == "stale generation" {
-				if len(rows) != 1 || rows[0].Generation != 2 {
-					t.Fatal("new generation was not offered", rows)
-				}
-			} else if len(rows) != 0 {
-				t.Fatal("unactionable hold was offered", rows)
+			checkChangedHoldListing(t, f, e, change)
+			remedy := model.HoldAbandonRemedy
+			if change == "stale generation" || change == "replaced Pod" || change == "missing receipt" {
+				remedy = model.HoldRetryRemedy
 			}
-			assertHoldActionsRefuse(t, f, e)
+			assertHoldActionsRefuse(t, f, e, remedy)
 		})
 	}
+}
+
+func TestSecretHoldRemainsListedAndCanBeAbandoned(t *testing.T) {
+	f := liveResume(t)
+	nativeHeldSiblings(t, f)
+	f.pods.ExecFunc = actionableTransport(f, 1)
+	owner := f.config.Runs.(*statefake.Runs)
+	r, err := owner.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	r.Admission.Plan.Entries[1].SecretRoute = true
+	owner.SeedRun(r)
+	e := argojob.New(f.config)
+	rows, err := e.Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	if len(rows) != 1 || rows[0].Actionable || rows[0].Reason != "secret step follows" || rows[0].Generation != 1 {
+		t.Fatal("secret hold was hidden or offered as actionable", rows)
+	}
+	f.request.Hold = rows[0]
+	assertHoldActionsRefuse(t, f, e, model.HoldAbandonRemedy)
+	released := 0
+	transport := f.pods.ExecFunc
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if q.Command[1] == "release" {
+			released++
+		}
+		return transport(ctx, q)
+	}
+	compositionOK(t, e.Abandon(t.Context(), f.request.Binding, rows[0]))
+	if released != 1 || f.writes != 0 || f.dispatches != 0 || f.pods.Deletes != 0 {
+		t.Fatal("abandon did not release the held attempt exactly once", released, f.writes, f.dispatches)
+	}
+}
+
+func TestPendingHoldExecRefusesWithLiveHelper(t *testing.T) {
+	f := liveResume(t)
+	f.pods.ExecFunc = actionableTransport(f, 1)
+	w := f.config.Workflows.(*fake.Workflows).Object
+	n := w.Status.Nodes[f.request.Hold.NodeID]
+	n.Phase = wf.NodePending
+	w.Status.Nodes[n.ID] = n
+	assertHoldActionsRefuse(t, f, argojob.New(f.config), model.HoldRetryRemedy)
+}
+
+func changeHoldEligibility(t *testing.T, f *liveResumeFixture, change string) {
+	t.Helper()
+	w := f.config.Workflows.(*fake.Workflows).Object
+	switch change {
+	case "missing receipt":
+		w.Status.Nodes["gone"] = wf.NodeStatus{ID: "gone", Name: w.Name + ".gone", Type: wf.NodeTypePod, Phase: wf.NodeSucceeded}
+	case "changed spec":
+		w.Spec.Parallelism = new(int64(2))
+	case "secret step", "result consumed", "terminal run":
+		owner := f.config.Runs.(*statefake.Runs)
+		r, err := owner.Run(t.Context(), f.request.Binding.RunID)
+		compositionOK(t, err)
+		switch change {
+		case "secret step":
+			r.Admission.Plan.Entries[0].SecretRoute = true
+		case "result consumed":
+			r.Admission.Plan.Entries[0].ResultConsumed = true
+		case "terminal run":
+			r.Status = stepmodel.RunFailed
+		}
+		owner.SeedRun(r)
+	}
+}
+
+func checkListedHold(t *testing.T, rows []model.LiveHold, reason string) model.LiveHold {
+	t.Helper()
+	if len(rows) != 1 {
+		t.Fatal("verified hold was hidden", rows)
+	}
+	h := rows[0]
+	if h.Actionable != (reason == "") || h.Reason != reason || h.AvailabilityUnknown || h.Generation < 1 {
+		t.Fatal("hold has incorrect live availability", h)
+	}
+	if len([]rune(h.Reason)) > 40 {
+		t.Fatal("hold reason exceeds its budget", h.Reason)
+	}
+	return h
+}
+
+func checkChangedHoldListing(t *testing.T, f *liveResumeFixture, e *argojob.Executor, change string) {
+	t.Helper()
+	rows, err := e.Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	switch change {
+	case "replaced Pod":
+		if len(rows) != 0 {
+			t.Fatal("replaced Pod was listed", rows)
+		}
+	case "stale generation":
+		h := checkListedHold(t, rows, "")
+		if h.Generation != 2 {
+			t.Fatal("new generation was not offered", h)
+		}
+	default:
+		reasons := map[string]string{"expired hold": "hold expired", "unarmed step": "held step cannot resume", "missing receipt": "run is still finishing", "changed spec": "pipeline changed", "secret step": "secret step follows", "result consumed": "result consumed", "terminal run": "run cannot resume"}
+		checkListedHold(t, rows, reasons[change])
+	}
+}
+
+func TestHoldBesideRunningPodRemainsAbandonable(t *testing.T) {
+	f := liveResume(t)
+	nativeHeldSiblings(t, f)
+	f.config.Pods.(heldSiblings).second.Status.ContainerStatuses = nil
+	f.pods.ExecFunc = actionableTransport(f, 1)
+	e := argojob.New(f.config)
+	rows, err := e.Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	h := checkListedHold(t, rows, "another Pod is running")
+	assertHoldActionsRefuse(t, f, e, model.HoldRetryRemedy)
+	compositionOK(t, e.Abandon(t.Context(), f.request.Binding, h))
 }

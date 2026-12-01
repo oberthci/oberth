@@ -2,6 +2,11 @@ package model
 
 import "time"
 
+const (
+	HoldRetryRemedy   = "List holds, then retry with the current generation."
+	HoldAbandonRemedy = "Abandon the hold; this run cannot resume in place."
+)
+
 // HeldNotice describes one observed hold entry. It carries no outcome or live countdown.
 type HeldNotice struct {
 	Generation int64     `json:"hold_generation"`
@@ -22,6 +27,8 @@ type LiveHold struct {
 	PodName             string       `json:"pod_name"`
 	RemainingMS         int64        `json:"remaining_ms,omitempty"`
 	AvailabilityUnknown bool         `json:"availability_unknown,omitempty"`
+	Actionable          bool         `json:"actionable"`
+	Reason              string       `json:"reason,omitempty"`
 }
 
 // HoldResult is the helper's receipt for one explicit authored-command rerun.

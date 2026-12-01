@@ -96,9 +96,24 @@ func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]mod
 	out := holdCandidates(w, e.config.Cache.Pods(w.Name), b.RunID)
 	live := out[:0]
 	for _, h := range out {
-		if _, err := e.actionableHold(ctx, b, &h); err == nil {
-			live = append(live, h)
+		err := e.currentHold(ctx, b, &h)
+		if err == nil {
+			_, err = e.holdEligibility(ctx, b, h)
 		}
+		if err != nil && !holdRefusal(err) {
+			return nil, err
+		}
+		if !h.AvailabilityUnknown && h.State != "held" {
+			continue
+		}
+		h.Actionable = err == nil
+		if err != nil {
+			h.Reason = holdListingReason(err)
+			if h.AvailabilityUnknown {
+				h.Reason = "availability unknown"
+			}
+		}
+		live = append(live, h)
 	}
 	return live, nil
 }

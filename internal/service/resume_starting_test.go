@@ -2,7 +2,6 @@ package service_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -142,7 +141,14 @@ func TestLiveResumeRefusalsUseCurrentHoldRemedy(t *testing.T) {
 func checkLiveHoldRemedy(t *testing.T, err error, reason string) {
 	t.Helper()
 	p := publicerr.Classify(err)
-	if err == nil || p.Reason() != reason || len(p.Reason()) > 40 || len(p.Remedy()) > 120 || !strings.Contains(p.Remedy(), "current step and generation") || strings.Contains(p.Remedy(), "unassisted") {
+	remedy := model.HoldRetryRemedy
+	switch reason {
+	case "run cannot resume", "default branch cannot resume":
+		remedy = model.HoldAbandonRemedy
+	case "live resume does not accept commit":
+		remedy = "List the run's active holds and retry with the current step and generation, without commit."
+	}
+	if err == nil || p.Reason() != reason || len(p.Reason()) > 40 || len(p.Remedy()) > 120 || p.Remedy() != remedy {
 		t.Fatal("live refusal lost actionable remedy", err)
 	}
 }

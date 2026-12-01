@@ -94,18 +94,22 @@ func (e *Executor) holdOperationStatus(ctx context.Context, h model.LiveHold, id
 	return frame, nil
 }
 
-// actionableHold is the common live predicate for list, inspection and resume.
-// A zero generation is discovery; actions must supply the generation they saw.
+// actionableHold checks live authority for inspection and resume. Discovery
+// retains verified held rows even when eligibility refuses the action.
 func (e *Executor) actionableHold(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold) (*wf.Workflow, error) {
-	if err := e.verifyHold(ctx, b, *h); err != nil {
+	if err := e.currentHold(ctx, b, h); err != nil {
 		return nil, err
 	}
+	return e.holdEligibility(ctx, b, *h)
+}
+
+func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) (*wf.Workflow, error) {
 	r, err := e.config.Runs.Run(ctx, b.RunID)
 	if err != nil {
 		return nil, err
 	}
 	if terminalChild(r) {
-		return nil, notHeld(nil)
+		return nil, resumeRefusal("run cannot resume", "run ended")
 	}
 	w, err := e.unpacked(ctx, b)
 	if err != nil {
@@ -115,20 +119,28 @@ func (e *Executor) actionableHold(ctx context.Context, b nativebinding.RunBindin
 	if err != nil {
 		return nil, err
 	}
+	in := ResumeInput{Sealed: r.Admission, Workflow: w, Pods: pods, Now: e.config.Now()}
+	if err = heldResumeEligibility(ctx, in, h); err != nil {
+		return nil, err
+	}
+	if err = e.heldReceipts(ctx, r.ID, in, h); err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+func (e *Executor) currentHold(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold) error {
+	if err := e.verifyHold(ctx, b, *h); err != nil {
+		return err
+	}
 	live := *h
 	e.queryHold(ctx, &live)
-	if live.AvailabilityUnknown || live.State != "held" || h.Generation > 0 && live.Generation != h.Generation {
-		return nil, notHeld(nil)
-	}
-	in := ResumeInput{Sealed: r.Admission, Workflow: w, Pods: pods, Now: e.config.Now()}
-	if err = heldResumeEligibility(ctx, in, live); err != nil {
-		return nil, err
-	}
-	if err = e.heldReceipts(ctx, r.ID, in, live); err != nil {
-		return nil, err
-	}
+	generation := h.Generation
 	*h = live
-	return w, nil
+	if live.AvailabilityUnknown || live.State != "held" || generation > 0 && live.Generation != generation {
+		return notHeld(nil)
+	}
+	return nil
 }
 
 func holdReplyMatches(frame holdFrame, h model.LiveHold, id string) bool {

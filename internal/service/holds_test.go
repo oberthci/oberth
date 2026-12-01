@@ -233,3 +233,37 @@ func checkInspectedPassedRun(t *testing.T, f *fixture) {
 	_, err = f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
 	requireCode(t, err, publicerr.Forbidden)
 }
+
+func TestListedNonActionableHoldCanBeAbandoned(t *testing.T) {
+	for _, reason := range []string{"starting", "secret step follows", "result consumed", "another Pod is running"} {
+		t.Run(reason, func(t *testing.T) {
+			f := heldFixture(t)
+			h := fixtureHold(runID)
+			h.State, h.Reason = "held", reason
+			f.holds.setLive(runID, []model.LiveHold{h})
+			list, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			page, err := list(t.Context())
+			if err != nil || len(page.Holds) != 1 || page.Holds[0].Actionable || page.Holds[0].Reason != reason {
+				t.Fatal(page, err)
+			}
+			released := 0
+			f.holds.Stop = func(_ context.Context, _ stateport.Run, selected model.LiveHold) error {
+				if selected.HeldNotice != h.HeldNotice || selected.Reason != reason {
+					t.Fatal("abandon changed the listed hold", selected)
+				}
+				released++
+				return nil
+			}
+			abandon, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: h.Step, Reason: "cannot resume"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = abandon(t.Context()); err != nil || released != 1 {
+				t.Fatal(released, err)
+			}
+		})
+	}
+}

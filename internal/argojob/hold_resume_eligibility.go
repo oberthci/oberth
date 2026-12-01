@@ -44,8 +44,11 @@ func inPodRemainingEntry(e admissioncontract.PlanEntry, held model.LiveHold) err
 	if e.SecretRoute {
 		return inPodSecretRefusal()
 	}
-	if e.Path == held.Step && (!e.HoldArmed || !e.HoldEligible || e.ResultConsumed) {
-		return resumeRefusal("held result cannot resume", "outputs.result would mix failed and fixed output, or the hold is ineligible")
+	if e.Path == held.Step && e.ResultConsumed {
+		return resumeRefusal("result consumed", "outputs.result would mix failed and fixed output")
+	}
+	if e.Path == held.Step && (!e.HoldArmed || !e.HoldEligible) {
+		return resumeRefusal("held step cannot resume", "hold is ineligible")
 	}
 	return nil
 }
@@ -57,6 +60,9 @@ func inPodSecretRefusal() error {
 func inPodWindow(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) error {
 	if w.Status.Phase != wf.WorkflowRunning || w.DeletionTimestamp != nil || w.Spec.Shutdown != "" || w.Status.OffloadNodeStatusVersion != "" || workspaceDeleted(w) || h.OriginalExit <= 0 || h.OriginalExit > 255 {
 		return resumeRefusal(ReasonResumeStart, "Workflow or hold is not live")
+	}
+	if w.Status.Nodes[h.NodeID].Phase == wf.NodePending {
+		return resumeRefusal("starting", "native node is Pending")
 	}
 	p, err := onlyHeldPod(w, pods, h)
 	if err != nil {
