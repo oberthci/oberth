@@ -170,7 +170,7 @@ func (a storeAuth) Certificate(ctx context.Context, cert *x509.Certificate) (api
 
 func (c *composition) checkPorts() error {
 	var names []string
-	for name, missing := range map[string]bool{"service.InstallAdmin": c.installAdmin == nil, "source.SSH": c.ssh == nil, "source.Handler": c.source == nil, "service.Enroll": c.enroll == nil, "service.Streams": c.streams == nil, "gitcache.GC": c.cacheGC == nil, "gitcache.ReplayPending": c.replayPending == nil, "argowatch.Run": c.watch == nil, "service.Views.Counts": c.views.Counts.Handler == nil, "service.Views.Containers": c.views.Containers.Handler == nil, "service.Views.ContainerLog": c.views.ContainerLog.Handler == nil} {
+	for name, missing := range map[string]bool{"service.InstallAdmin": c.installAdmin == nil, "source.SSH": c.ssh == nil, "source.Handler": c.source == nil, "service.Enroll": c.enroll == nil, "service.Streams": c.streams == nil, "gitcache.GC": c.cacheGC == nil, "gitcache.ReplayPending": c.replayPending == nil, "argowatch.Run": c.watch == nil, "service.Views.Counts": c.views.Counts.Handler == nil, "service.Views.Issues": c.views.Issues.Handler == nil, "service.Views.Containers": c.views.Containers.Handler == nil, "service.Views.ContainerLog": c.views.ContainerLog.Handler == nil} {
 		if missing {
 			names = append(names, name)
 		}

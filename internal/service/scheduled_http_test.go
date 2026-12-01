@@ -64,7 +64,7 @@ func serviceHTTPServer(t *testing.T, f *fixture, auth *apifake.Authenticator) *a
 	}
 	runtime := apifake.NewClock().Runtime()
 	runtime.Now = time.Now //nolint:forbidigo // Real HTTP socket deadlines follow wall time.
-	server, err := api.New(api.Config{Auth: auth, Registry: registry, Runtime: runtime, Classify: publicerr.Classify, FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	server, err := api.New(api.Config{Auth: auth, Registry: registry, Views: f.s.Views(), Runtime: runtime, Classify: publicerr.Classify, FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}

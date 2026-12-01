@@ -10,13 +10,15 @@ import (
 )
 
 func TestCompositionR1EveryViewRequiredAtStartup(t *testing.T) {
-	for _, view := range []string{"Counts", "Containers", "ContainerLog"} {
+	for _, view := range []string{"Counts", "Issues", "Containers", "ContainerLog"} {
 		t.Run(view, func(t *testing.T) {
 			f := compositionRegressionFixture(t)
 			original := f.deps.constructors.ServiceNew
 			f.deps.constructors.ServiceNew = func(ctx context.Context, c *composition) (Part, error) {
 				part, err := original(ctx, c)
 				switch view {
+				case "Issues":
+					c.views.Issues.Handler = nil
 				case "Counts":
 					c.views.Counts.Handler = nil
 				case "Containers":

@@ -29,8 +29,10 @@ func checkCompositionViews(t *testing.T, open bool) {
 	f.checkStarting(t, done)
 	f.waitStarted(t, done)
 	for path, status := range map[string]int{
-		"/api/runs/counts": 200,
-		"/api/runs/abcdef01000000000000000000000001/containers":                               404,
+		"/api/runs/counts":                                      200,
+		"/api/runs/counts?upstreams=origin":                     200,
+		"/api/issues?upstreams=origin":                          200,
+		"/api/runs/abcdef01000000000000000000000001/containers": 404,
 		"/api/runs/abcdef01000000000000000000000001/containerlog?node_id=node&container=main": 404,
 	} {
 		f.assertHTTPView(t, f.adminCertificate, path, status)
@@ -42,8 +44,10 @@ func checkCompositionViews(t *testing.T, open bool) {
 	f.deliverSource(t, run)
 	f.captureViewLog(t, run.ID)
 	for path, status := range map[string]int{
-		"/api/runs/counts": 200,
-		"/api/runs/abcdef01000000000000000000000001/containers":                               404,
+		"/api/runs/counts":                                      200,
+		"/api/runs/counts?upstreams=origin":                     200,
+		"/api/issues?upstreams=origin":                          200,
+		"/api/runs/abcdef01000000000000000000000001/containers": 404,
 		"/api/runs/abcdef01000000000000000000000001/containerlog?node_id=node&container=main": 404,
 	} {
 		f.assertHTTPView(t, f.joinedCertificate(t), path, status)

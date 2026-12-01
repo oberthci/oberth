@@ -43,9 +43,14 @@ func setup(t *testing.T, change func(*api.Config, *apicontract.Bindings)) *fixtu
 	clock := fake.NewClock()
 	auth := fake.NewAuth(admin())
 	diagnostics := &fake.Diagnostics{}
-	c := api.Config{BrowserOrigin: os.Getenv("OBERTH_UI_ORIGIN"), FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: func(context.Context, apicontract.Caller) (string, error) { return "oberth_ready 1\n", nil }, Auth: auth, Runtime: clock.Runtime(), Classify: publicerr.Classify, Diagnostics: diagnostics, Streams: &fake.Streams{}, Enroll: &fake.Handler[model.InviteRedemption, model.InviteCertificate]{}, Views: apicontract.Views{Counts: apicontract.Binding[apicontract.Empty, apicontract.RunCounts]{Handler: &fake.Handler[apicontract.Empty, apicontract.RunCounts]{}}, Containers: apicontract.Binding[apicontract.IDArgs, apicontract.ContainerPage]{Handler: &fake.Handler[apicontract.IDArgs, apicontract.ContainerPage]{Value: apicontract.ContainerPage{Containers: []apicontract.Container{}}}}, ContainerLog: apicontract.Binding[apicontract.ContainerArgs, apicontract.LogResult]{Handler: &fake.Handler[apicontract.ContainerArgs, apicontract.LogResult]{}}}}
+	c := api.Config{BrowserOrigin: os.Getenv("OBERTH_UI_ORIGIN"), FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: func(context.Context, apicontract.Caller) (string, error) { return "oberth_ready 1\n", nil }, Auth: auth, Runtime: clock.Runtime(), Classify: publicerr.Classify, Diagnostics: diagnostics, Streams: &fake.Streams{}, Enroll: &fake.Handler[model.InviteRedemption, model.InviteCertificate]{}, Views: apicontract.Views{Counts: apicontract.Binding[apicontract.UpstreamViewArgs, apicontract.RunCounts]{Handler: &fake.Handler[apicontract.UpstreamViewArgs, apicontract.RunCounts]{}}, Containers: apicontract.Binding[apicontract.IDArgs, apicontract.ContainerPage]{Handler: &fake.Handler[apicontract.IDArgs, apicontract.ContainerPage]{Value: apicontract.ContainerPage{Containers: []apicontract.Container{}}}}, ContainerLog: apicontract.Binding[apicontract.ContainerArgs, apicontract.LogResult]{Handler: &fake.Handler[apicontract.ContainerArgs, apicontract.LogResult]{}}}}
 	if change != nil {
 		change(&c, &b)
+	}
+	if c.Views.Issues.Handler == nil {
+		c.Views.Issues.Handler = apicontract.HandlerFunc[apicontract.IssueListViewArgs, apicontract.IssuePage](func(ctx context.Context, who apicontract.Caller, q apicontract.IssueListViewArgs) (apicontract.Call[apicontract.IssuePage], error) {
+			return b.IssueList.Handler.Prepare(ctx, who, q.IssueListArgs)
+		})
 	}
 	registry, err := api.Builtin(b)
 	if err != nil {

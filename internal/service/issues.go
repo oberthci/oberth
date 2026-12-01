@@ -128,11 +128,17 @@ func (s *Service) PrepareIssueGetMany(ctx context.Context, c apicontract.Caller,
 	}), nil
 }
 func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
+	return s.prepareIssueList(ctx, c, q, nil)
+}
+func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListArgs, selected []string) (apicontract.Call[apicontract.IssuePage], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_list")
 	if e != nil {
 		return nil, e
 	}
 	scope := issueReadScope(a)
+	if selected != nil {
+		scope.Upstreams = within(scope.Upstreams, selected)
+	}
 	if q.Repo != "" {
 		r, err := s.resolveRepo(ctx, a, q.Repo)
 		if err != nil {

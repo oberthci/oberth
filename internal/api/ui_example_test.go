@@ -110,7 +110,8 @@ func uiExample(t *testing.T) *fixture {
 		issues := exampleIssues()
 		b.IssueGet.Handler = exampleImportedIssue(issue, issues)
 		b.IssueList.Handler = exampleIssueList(issues)
-		c.Views.Counts.Handler = &fake.Handler[apicontract.Empty, apicontract.RunCounts]{Value: apicontract.RunCounts{Queued: 1, Running: 2, Passed: 140, Failed: 9, Cancelled: 3}}
+		c.Views.Issues.Handler = exampleIssueView(issues)
+		c.Views.Counts.Handler = exampleRunCounts(runs)
 		b.SystemStatus.Handler = &fake.Handler[apicontract.SystemStatusArgs, apicontract.SystemStatus]{Value: exampleSettingsStatus()}
 		c.Views.Containers.Handler = &fake.Handler[apicontract.IDArgs, apicontract.ContainerPage]{Value: apicontract.ContainerPage{Containers: []apicontract.Container{{NodeID: "attempt-one", Container: "main"}, {NodeID: "attempt-two", Container: "main"}}}}
 	})

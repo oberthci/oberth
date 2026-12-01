@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -102,5 +103,20 @@ func exampleCount(c *model.IssueCounts, v model.Issue) {
 	*map[model.IssueWorkStatus]*int{model.IssueTodo: &c.Todo, model.IssueActive: &c.Active, model.IssueWaiting: &c.Waiting, model.IssueReview: &c.Review}[v.WorkStatus]++
 	if v.Stale {
 		c.Stale++
+	}
+}
+
+func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.IssueListViewArgs, apicontract.IssuePage] {
+	return func(ctx context.Context, who apicontract.Caller, q apicontract.IssueListViewArgs) (apicontract.Call[apicontract.IssuePage], error) {
+		selected := issues
+		if q.Upstreams != nil && *q.Upstreams != "*" {
+			selected = []model.Issue{}
+			for _, issue := range issues {
+				if issue.Upstream == "" || slices.Contains(strings.Split(*q.Upstreams, ","), issue.Upstream) {
+					selected = append(selected, issue)
+				}
+			}
+		}
+		return exampleIssueList(selected)(ctx, who, q.IssueListArgs)
 	}
 }

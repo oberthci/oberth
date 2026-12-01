@@ -51,15 +51,26 @@ func TestStoreCountsAllStatusesWithinCallerScope(t *testing.T) {
 	p.f.c.Runs = p.state
 	p.f.c.Catalog = p.state
 	p.f.restart(t)
-	call, err := p.f.s.Views().Counts.Handler.Prepare(t.Context(), workerCaller(), apicontract.Empty{})
+	call, err := p.f.s.Views().Counts.Handler.Prepare(t.Context(), workerCaller(), apicontract.UpstreamViewArgs{})
 	counts, err := execute(t.Context(), call, err)
 	if err != nil || counts != (apicontract.RunCounts{Queued: 4000, Running: 4000, Passed: 4000, Failed: 4000, Cancelled: 4000}) {
 		t.Fatal(counts, err)
 	}
+	for _, selected := range []string{"origin", "*", "origin,hidden", "", "hidden"} {
+		call, err := p.f.s.Views().Counts.Handler.Prepare(t.Context(), workerCaller(), apicontract.UpstreamViewArgs{Upstreams: &selected})
+		got, err := execute(t.Context(), call, err)
+		want := counts
+		if selected == "" || selected == "hidden" {
+			want = apicontract.RunCounts{}
+		}
+		if err != nil || got != want {
+			t.Fatal("filtered store counts", selected, got, err)
+		}
+	}
 	c := workerCaller()
 	c.Actor.Scope = []string{"hidden"}
 	p.f.store.Actors[c.Actor.Fingerprint] = c.Actor
-	call, err = p.f.s.Views().Counts.Handler.Prepare(t.Context(), c, apicontract.Empty{})
+	call, err = p.f.s.Views().Counts.Handler.Prepare(t.Context(), c, apicontract.UpstreamViewArgs{})
 	counts, err = execute(t.Context(), call, err)
 	if err != nil || counts != (apicontract.RunCounts{}) {
 		t.Fatal("hidden runs counted", counts, err)

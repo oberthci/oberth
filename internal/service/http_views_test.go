@@ -22,7 +22,7 @@ func TestHTTPViewCountsAreCompleteAndScoped(t *testing.T) {
 	r.ID = "ffffffffffffffffffffffffffffffff"
 	r.Repo = "private/team/hidden"
 	f.store.native.SeedRun(r)
-	prepared, err := f.s.Views().Counts.Handler.Prepare(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.Empty{})
+	prepared, err := f.s.Views().Counts.Handler.Prepare(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.UpstreamViewArgs{})
 	value, err := execute(t.Context(), prepared, err)
 	if err != nil || value.Running != stateport.RunPageLimit+5 || value.Queued != 0 || value.Passed != 0 {
 		t.Fatal("partial or unscoped counts", value, err)

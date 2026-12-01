@@ -67,7 +67,7 @@ func measureListQuery(t *testing.T, p *peopleFixture, name string) testing.Bench
 					b.Fatal(rows, err)
 				}
 			} else {
-				call, err := p.f.s.Views().Counts.Handler.Prepare(t.Context(), adminCaller(), apicontract.Empty{})
+				call, err := p.f.s.Views().Counts.Handler.Prepare(t.Context(), adminCaller(), apicontract.UpstreamViewArgs{})
 				counts, err := execute(t.Context(), call, err)
 				if err != nil || counts.Running != 20000 {
 					b.Fatal(counts, err)

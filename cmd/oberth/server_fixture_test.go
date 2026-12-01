@@ -242,7 +242,7 @@ func (f *serverFixture) wiring(ctx context.Context, c *composition) (Part, error
 }
 func (f *serverFixture) service(ctx context.Context, c *composition) (Part, error) {
 	c.bindings = fake.Bindings()
-	c.views = apicontract.Views{Counts: apicontract.Binding[apicontract.Empty, apicontract.RunCounts]{Handler: &fake.Handler[apicontract.Empty, apicontract.RunCounts]{}}, Containers: apicontract.Binding[apicontract.IDArgs, apicontract.ContainerPage]{Handler: &fake.Handler[apicontract.IDArgs, apicontract.ContainerPage]{}}, ContainerLog: apicontract.Binding[apicontract.ContainerArgs, apicontract.LogResult]{Handler: &fake.Handler[apicontract.ContainerArgs, apicontract.LogResult]{}}}
+	c.views = apicontract.Views{Issues: apicontract.Binding[apicontract.IssueListViewArgs, apicontract.IssuePage]{Handler: &fake.Handler[apicontract.IssueListViewArgs, apicontract.IssuePage]{}}, Counts: apicontract.Binding[apicontract.UpstreamViewArgs, apicontract.RunCounts]{Handler: &fake.Handler[apicontract.UpstreamViewArgs, apicontract.RunCounts]{}}, Containers: apicontract.Binding[apicontract.IDArgs, apicontract.ContainerPage]{Handler: &fake.Handler[apicontract.IDArgs, apicontract.ContainerPage]{}}, ContainerLog: apicontract.Binding[apicontract.ContainerArgs, apicontract.LogResult]{Handler: &fake.Handler[apicontract.ContainerArgs, apicontract.LogResult]{}}}
 	c.auth = fake.NewAuth(apicontract.Caller{Actor: actor.Actor{Identity: "operator", Admin: true, AuthMethod: "bearer"}, CredentialID: "id"})
 	c.installAdmin = func(context.Context, []byte, []byte) error { f.trace.record("install administrator"); return nil }
 	c.enroll = &fake.Handler[model.InviteRedemption, model.InviteCertificate]{}

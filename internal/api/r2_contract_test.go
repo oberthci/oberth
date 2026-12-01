@@ -94,11 +94,11 @@ func TestConstructorRequiresInjectedPrivateLogger(t *testing.T) {
 }
 
 func TestHTTPOnlyRowsInvokeExactReadHandlers(t *testing.T) {
-	counts := &fake.Handler[apicontract.Empty, apicontract.RunCounts]{Value: apicontract.RunCounts{Passed: 7}}
+	counts := &fake.Handler[apicontract.UpstreamViewArgs, apicontract.RunCounts]{Value: apicontract.RunCounts{Passed: 7}}
 	containers := &fake.Handler[apicontract.IDArgs, apicontract.ContainerPage]{Value: apicontract.ContainerPage{Containers: []apicontract.Container{}}}
 	logs := &fake.Handler[apicontract.ContainerArgs, apicontract.LogResult]{Value: apicontract.LogResult{Content: "selected native bytes"}}
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
-		c.Views = apicontract.Views{Counts: apicontract.Binding[apicontract.Empty, apicontract.RunCounts]{Handler: counts}, Containers: apicontract.Binding[apicontract.IDArgs, apicontract.ContainerPage]{Handler: containers}, ContainerLog: apicontract.Binding[apicontract.ContainerArgs, apicontract.LogResult]{Handler: logs}}
+		c.Views = apicontract.Views{Counts: apicontract.Binding[apicontract.UpstreamViewArgs, apicontract.RunCounts]{Handler: counts}, Containers: apicontract.Binding[apicontract.IDArgs, apicontract.ContainerPage]{Handler: containers}, ContainerLog: apicontract.Binding[apicontract.ContainerArgs, apicontract.LogResult]{Handler: logs}}
 	})
 	for _, tc := range []struct{ path, want string }{
 		{"/api/runs/counts", `"passed":7`},
