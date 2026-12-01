@@ -13,7 +13,7 @@ func TestNativeTimingReadsOnlyCurrentBinding(t *testing.T) {
 	s := testStore(t)
 	r := timingRun(t, s, "binding-query")
 	probe := probeProgressWriter(t, s)
-	queries, err := prepareTimingStatements(t.Context(), s.writer)
+	queries, err := prepareTimingStatements(t.Context(), s.writer, s.readers)
 	requireOK(t, err)
 	original := s.timing
 	s.timing = queries
@@ -39,8 +39,8 @@ func TestNativeTimingReadsOnlyCurrentBinding(t *testing.T) {
 	}
 	batch.Steps = map[string]stepmodel.NativeTiming{"build": batch.Workflow}
 	requireOK(t, s.SaveNativeTiming(t.Context(), batch))
-	if reads := probe.take(); len(reads) != 2 {
-		t.Fatal("step receipt reread its existence or value", reads)
+	if reads := probe.take(); len(reads) != 1 {
+		t.Fatal("step receipt repeated its selected snapshot", reads)
 	}
 	batch.Steps = nil
 	// A resume owner cannot inherit the old Workflow UID, even while its new
@@ -68,7 +68,7 @@ func TestNativeTimingDictionaryReusesStatements(t *testing.T) {
 	s := testStore(t)
 	r := timingRun(t, s, "dictionary-queries")
 	probe := probeProgressWriter(t, s)
-	queries, err := prepareTimingStatements(t.Context(), s.writer)
+	queries, err := prepareTimingStatements(t.Context(), s.writer, s.readers)
 	requireOK(t, err)
 	original := s.timing
 	s.timing = queries
@@ -77,7 +77,7 @@ func TestNativeTimingDictionaryReusesStatements(t *testing.T) {
 	value := stepmodel.NativeTiming{WorkflowUID: r.Origin.NativeUID(), Process: "p", Sequence: 1}
 	batch := stateport.NativeTimingBatch{RunID: r.ID, Workflow: value, Steps: map[string]stepmodel.NativeTiming{"build": value}, Details: []stateport.NativeDetail{stateport.BoundNativeDetail("native detail")}}
 	requireOK(t, s.SaveNativeTiming(t.Context(), batch))
-	if reads := probe.take(); len(reads) != 3 {
+	if reads := probe.take(); len(reads) != 1 {
 		t.Fatal("dictionary and key budgets used separate reads", reads)
 	}
 	if prepares := probe.takePrepares(); len(prepares) != 0 {

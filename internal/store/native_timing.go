@@ -60,31 +60,19 @@ type timingRow struct {
 	body            string
 }
 
-func writeStepTiming(ctx context.Context, tx timingTransaction, row timingRow, keys *int) (bool, int, error) {
+func writeStepTiming(ctx context.Context, tx timingTransaction, row timingRow, budget *nativeTimingBudget) (bool, int, error) {
 	if len(row.path) > 512 {
 		return false, 1, nil
 	}
-	previous, exists, err := readTimingRow(ctx, tx, row)
-	if err != nil {
-		return false, 0, err
-	}
-	if !exists && *keys >= stateport.NativeTimingKeys {
+	previous, exists := budget.steps[row.path]
+	if !exists && budget.keys >= stateport.NativeTimingKeys {
 		return false, 1, nil
 	}
 	written, err := updateTimingRow(ctx, tx, row, previous)
 	if written && !exists {
-		*keys++
+		budget.keys++
 	}
 	return written, 0, err
-}
-
-func readTimingRow(ctx context.Context, tx timingTransaction, row timingRow) (string, bool, error) {
-	var previous string
-	err := tx.StmtContext(ctx, tx.queries.read).QueryRowContext(ctx, row.run, row.kind, row.path).Scan(&previous)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", false, nil
-	}
-	return previous, err == nil, databaseError(err)
 }
 
 func updateTimingRow(ctx context.Context, tx timingTransaction, row timingRow, previous string) (bool, error) {
@@ -119,18 +107,14 @@ type timingDetailRow struct {
 	body   string
 }
 
-func writeTimingDetail(ctx context.Context, tx timingTransaction, row timingDetailRow, bytes *int) (bool, bool, error) {
+func writeTimingDetail(ctx context.Context, tx timingTransaction, row timingDetailRow, budget *nativeTimingBudget) (bool, bool, error) {
 	detail := row.detail
-	var exists bool
-	if err := tx.StmtContext(ctx, tx.queries.detailRead).QueryRowContext(ctx, row.run, detail.Digest).Scan(&exists); err != nil {
-		return false, false, databaseError(err)
-	}
-	if exists {
+	if budget.details[detail.Digest] {
 		return false, false, nil
 	}
 	body := row.body
 	size := len(body) + len(detail.Digest)
-	if size > stateport.NativeDetailBytes || size+*bytes > stateport.NativeDictionaryBytes {
+	if size > stateport.NativeDetailBytes || size+budget.bytes > stateport.NativeDictionaryBytes {
 		return false, true, nil
 	}
 	result, err := tx.StmtContext(ctx, tx.queries.detailWrite).ExecContext(ctx, row.run, detail.Digest, body)
@@ -139,7 +123,8 @@ func writeTimingDetail(ctx context.Context, tx timingTransaction, row timingDeta
 	}
 	count, err := result.RowsAffected()
 	if count > 0 {
-		*bytes += size
+		budget.bytes += size
+		budget.details[detail.Digest] = true
 	}
 	return count > 0, false, databaseError(err)
 }

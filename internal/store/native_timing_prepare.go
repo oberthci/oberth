@@ -8,10 +8,11 @@ import (
 )
 
 type nativeTimingWrite struct {
-	run, uid string
-	workflow timingRow
-	steps    []timingRow
-	details  []timingDetailRow
+	run, uid               string
+	pathsJSON, digestsJSON string
+	workflow               timingRow
+	steps                  []timingRow
+	details                []timingDetailRow
 }
 
 // Payload work needs no database authority. Finish it before taking the writer;
@@ -30,6 +31,8 @@ func prepareNativeTiming(batch stateport.NativeTimingBatch) (nativeTimingWrite, 
 	for _, path := range paths {
 		out.steps = append(out.steps, prepareTimingRow(batch.RunID, "step", path, batch.Steps[path]))
 	}
+	out.pathsJSON = encode(paths)
+	digests := make([]string, 0, len(batch.Details))
 	for _, detail := range batch.Details {
 		if detail.Message != "" {
 			detail = stateport.BoundNativeDetail(detail.Message)
@@ -38,7 +41,9 @@ func prepareNativeTiming(batch stateport.NativeTimingBatch) (nativeTimingWrite, 
 			return out, refuse(invalid, nil)
 		}
 		out.details = append(out.details, timingDetailRow{run: batch.RunID, detail: detail, body: encode(detail)})
+		digests = append(digests, detail.Digest)
 	}
+	out.digestsJSON = encode(digests)
 	return out, nil
 }
 

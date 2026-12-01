@@ -13,6 +13,8 @@ import (
 
 type nativeTimingBudget struct {
 	keys, bytes int
+	steps       map[string]string
+	details     map[string]bool
 	changed     bool
 	omitted     stepmodel.NativeOmissions
 }
@@ -43,7 +45,11 @@ func writeNativeTiming(ctx context.Context, tx timingTransaction, batch nativeTi
 func validateNativeTiming(ctx context.Context, tx timingTransaction, batch nativeTimingWrite, budget *nativeTimingBudget) (string, error) {
 	var body string
 	var previous sql.NullString
-	err := tx.StmtContext(ctx, tx.queries.binding).QueryRowContext(ctx, len(batch.steps) > 0, len(batch.details) > 0, batch.run).Scan(&body, &previous, &budget.keys, &budget.bytes)
+	var steps, details string
+	err := tx.StmtContext(ctx, tx.queries.binding).QueryRowContext(ctx,
+		sql.Named("run", batch.run), sql.Named("keys", len(batch.steps) > 0), sql.Named("dictionary", len(batch.details) > 0),
+		sql.Named("paths", batch.pathsJSON), sql.Named("digests", batch.digestsJSON),
+	).Scan(&body, &previous, &budget.keys, &budget.bytes, &steps, &details)
 	if err != nil {
 		return "", databaseError(err)
 	}
@@ -55,12 +61,23 @@ func validateNativeTiming(ctx context.Context, tx timingTransaction, batch nativ
 	if uid == "" || batch.uid != uid {
 		return "", refuse(bindingChanged, nil)
 	}
+	if err := json.Unmarshal([]byte(steps), &budget.steps); err != nil {
+		return "", refuse(corrupt, err)
+	}
+	var digests []string
+	if err := json.Unmarshal([]byte(details), &digests); err != nil {
+		return "", refuse(corrupt, err)
+	}
+	budget.details = make(map[string]bool, len(digests))
+	for _, digest := range digests {
+		budget.details[digest] = true
+	}
 	return previous.String, nil
 }
 
 func writeNativeDetails(ctx context.Context, tx timingTransaction, batch nativeTimingWrite, budget *nativeTimingBudget) error {
 	for _, detail := range batch.details {
-		written, omitted, err := writeTimingDetail(ctx, tx, detail, &budget.bytes)
+		written, omitted, err := writeTimingDetail(ctx, tx, detail, budget)
 		if err != nil {
 			return err
 		}
@@ -74,7 +91,7 @@ func writeNativeDetails(ctx context.Context, tx timingTransaction, batch nativeT
 
 func writeNativeStepTimings(ctx context.Context, tx timingTransaction, batch nativeTimingWrite, budget *nativeTimingBudget) error {
 	for _, row := range batch.steps {
-		written, omitted, err := writeStepTiming(ctx, tx, row, &budget.keys)
+		written, omitted, err := writeStepTiming(ctx, tx, row, budget)
 		if err != nil {
 			return err
 		}

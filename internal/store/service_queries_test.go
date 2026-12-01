@@ -120,6 +120,11 @@ func probeQueries(t *testing.T, s *Store) *queryProbe {
 	db := sql.OpenDB(probeConnector{driver: s.readers.Driver(), dsn: "file:" + s.path + "?mode=ro", probe: p})
 	requireOK(t, s.readers.Close())
 	s.readers = db
+	if s.timing != nil {
+		var err error
+		s.timing.page, err = db.PrepareContext(t.Context(), timingPageQuery)
+		requireOK(t, err)
+	}
 	return p
 }
 

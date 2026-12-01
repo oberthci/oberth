@@ -105,7 +105,7 @@ func Open(ctx context.Context, path string, options Options) (*Store, error) {
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
-	s.timing, err = prepareTimingStatements(ctx, s.writer)
+	s.timing, err = prepareTimingStatements(ctx, s.writer, s.readers)
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}

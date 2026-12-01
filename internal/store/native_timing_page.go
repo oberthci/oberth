@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -15,28 +16,37 @@ func (s *Store) RunTiming(ctx context.Context, run string, paths []string) (stat
 	if len(paths) > stateport.NativeTimingKeys {
 		return out, refuse(invalid, nil)
 	}
-	predicate, args := scopePredicate("path", append([]string{}, paths...))
-	query := `SELECT kind,path,value FROM native_timing WHERE run_id=? AND kind='workflow' AND path=''
-UNION ALL SELECT kind,path,value FROM native_timing WHERE run_id=? AND kind='step' AND ` + predicate
-	rows, err := s.readers.QueryContext(ctx, query, append([]any{run, run}, args...)...)
+	rows, err := s.timing.page.QueryContext(ctx, sql.Named("run", run), sql.Named("paths", encode(paths)))
 	if err != nil {
 		return out, databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
+	type receipt struct{ kind, path, body string }
+	var selected []receipt
 	for rows.Next() {
-		var kind, path, body string
-		var value stepmodel.NativeTiming
-		if err := rows.Scan(&kind, &path, &body); err != nil {
+		var row receipt
+		if err := rows.Scan(&row.kind, &row.path, &row.body); err != nil {
 			return out, databaseError(err)
 		}
-		if err := json.Unmarshal([]byte(body), &value); err != nil {
+		selected = append(selected, row)
+	}
+	if err := rows.Err(); err != nil {
+		return out, databaseError(err)
+	}
+	if err := rows.Close(); err != nil {
+		return out, databaseError(err)
+	}
+	// Release the selected snapshot before decoding its bounded receipt values.
+	for _, row := range selected {
+		var value stepmodel.NativeTiming
+		if err := json.Unmarshal([]byte(row.body), &value); err != nil {
 			return out, refuse(corrupt, err)
 		}
-		if kind == "workflow" {
+		if row.kind == "workflow" {
 			out.Workflow = value
 		} else {
-			out.Steps[path] = value
+			out.Steps[row.path] = value
 		}
 	}
-	return out, databaseError(rows.Err())
+	return out, nil
 }
