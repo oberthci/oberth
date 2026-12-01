@@ -3,6 +3,7 @@ package service_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -20,7 +21,7 @@ func TestSavedGrantSucceedsWhenItsSchedulesDidNotSync(t *testing.T) {
 	q := apicontract.AccessAllowArgs{Repo: repository, Workflow: ".oberth/build.yaml", Step: "build", Secret: "oberth/policy/names"}
 	call, e := p.f.s.PrepareAccessAllow(ctx, adminCaller(), q)
 	grant, e := execute(ctx, call, e)
-	if e != nil || grant.Status != "approved" || grant.Warning != unsyncedWarning {
+	if e != nil || grant.Status != "approved" || !strings.HasPrefix(grant.Warning, unsyncedWarning+"\n") {
 		t.Fatal("a saved grant reported failure or hid its schedules", grant, e)
 	}
 	snapshot, e := p.state.Grants(ctx, []string{repository})

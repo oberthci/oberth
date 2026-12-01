@@ -52,6 +52,13 @@ func checkStoredPath(t *testing.T, path string, valid bool) {
 	if !valid && len(backend.Calls) != 0 {
 		t.Fatal("refused delete contacted store")
 	}
+	backend.Calls = nil
+	if _, err := writer.Present(t.Context(), "step-one", path); (err == nil) != valid {
+		t.Fatal("presence differs", err)
+	}
+	if !valid && len(backend.Calls) != 0 {
+		t.Fatal("refused presence check contacted store")
+	}
 }
 
 func checkFetchedPath(t *testing.T, path string, valid bool) {

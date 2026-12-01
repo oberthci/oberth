@@ -121,7 +121,10 @@ func SecretStoreCheckCommand() string {
 
 // Grant names one exact access declaration: the repository, file, step and
 // path, with the projected token audience for an identity grant.
-type Grant struct{ Repo, File, Step, Path, Audience string }
+type Grant struct {
+	Repo, File, Step, Path, Audience string
+	DefaultBranchOnly                bool
+}
 
 // AccessAllowCommand approves a grant of the given kind; the empty kind is
 // the secret store path grant.
@@ -148,7 +151,14 @@ func ClaimAllowCommand(repo, claim string, release bool) string {
 // SecretPutCommand stores a granted secret; the value is read from standard
 // input and never appears in the command.
 func SecretPutCommand(g Grant) string {
-	return newLine("secret put").flag("repo", g.Repo).flag("file", g.File).flag("step", g.Step).arg(g.Path).word("<", "<value-file>").String()
+	c := newLine("secret put").flag("repo", g.Repo).flag("file", g.File).flag("step", g.Step)
+	if g.DefaultBranchOnly {
+		c.word("--default-branch-only")
+	}
+	if flagLike(g.Path) {
+		return c.word("--", quote(g.Path), "<", "<value-file>").String()
+	}
+	return c.arg(g.Path).word("<", "<value-file>").String()
 }
 
 // CapabilityGrantCommand grants a workflow capability given as its JSON text.

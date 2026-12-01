@@ -117,17 +117,31 @@ func (s *Service) prepareAccess(ctx context.Context, c apicontract.Caller, q api
 		return nil, conditionRefusal("release")
 	}
 	return bounded(func(ctx context.Context) (apicontract.Grant, error) {
-		outcome, err := s.changeAccess(ctx, c, g, q.Reason)
-		status := "approved"
-		if revoke {
-			status = "revoked"
+		live, err := s.peopleAllow(ctx, c.Actor, action)
+		if err != nil {
+			return apicontract.Grant{}, err
 		}
-		if outcome.incomplete {
-			status = reasonAuthorityIncomplete
-		}
-		return apicontract.Grant{ID: grantID(g), Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Status: status, DefaultBranchOnly: g.DefaultBranchOnly, Warning: outcome.warning(g.Repository)}, err
+		liveCaller := c
+		liveCaller.Actor = live
+		return s.applyAccess(ctx, liveCaller, g, q.Reason)
 	}), nil
 }
+func (s *Service) applyAccess(ctx context.Context, c apicontract.Caller, g stateport.GrantChange, reason string) (apicontract.Grant, error) {
+	outcome, err := s.changeAccess(ctx, c, g, reason)
+	status := "approved"
+	if g.Revoke {
+		status = "revoked"
+	}
+	if outcome.incomplete {
+		status = reasonAuthorityIncomplete
+	}
+	out := apicontract.Grant{ID: grantID(g), Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Status: status, DefaultBranchOnly: g.DefaultBranchOnly, Warning: outcome.warning(g.Repository)}
+	if err == nil && !g.Revoke && g.Kind == stateport.GrantStorePath {
+		s.grantPresence(ctx, g, &out)
+	}
+	return out, err
+}
+
 func grantID(g stateport.GrantChange) string {
 	return string(g.Kind) + ":" + g.Repository + ":" + g.File + ":" + g.Step + ":" + g.Path + ":" + g.Tier
 }
@@ -183,23 +197,53 @@ func (s *Service) grantPage(ctx context.Context, c apicontract.Caller, q apicont
 			return nil, err
 		}
 		scope = []string{r.Canonical}
+		q.Repo = r.Canonical
 	}
 	return bounded(func(ctx context.Context) (apicontract.GrantPage, error) {
-		v, err := s.c.People.Grants.Grants(ctx, scope)
-		out := apicontract.GrantPage{Grants: []apicontract.Grant{}}
-		for _, g := range v.Grants {
-			if !grantMatches(g, q) {
-				continue
-			}
-			status := "approved"
-			if g.Revoke {
-				status = "revoked"
-			}
-			out.Grants = append(out.Grants, apicontract.Grant{ID: grantID(g), Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Status: status, DefaultBranchOnly: g.DefaultBranchOnly})
+		live, err := s.peopleAllow(ctx, a, action)
+		if err != nil {
+			return apicontract.GrantPage{}, err
 		}
-		return out, err
+		liveScope, err := s.repositoryScope(ctx, live)
+		if err != nil {
+			return apicontract.GrantPage{}, err
+		}
+		if q.Repo != "" {
+			if _, err := s.resolveRepo(ctx, live, q.Repo); err != nil {
+				return apicontract.GrantPage{}, err
+			}
+			liveScope = scope
+		}
+		return s.readGrants(ctx, q, liveScope, action == "access_list" && live.Admin)
 	}), nil
 }
+
+func (s *Service) readGrants(ctx context.Context, q apicontract.AccessListArgs, scope []string, presence bool) (apicontract.GrantPage, error) {
+	v, err := s.c.People.Grants.Grants(ctx, scope)
+	out := apicontract.GrantPage{Grants: []apicontract.Grant{}}
+	if err != nil {
+		return out, err
+	}
+	for _, g := range v.Grants {
+		if !grantMatches(g, q) {
+			continue
+		}
+		status := "approved"
+		if g.Revoke {
+			status = "revoked"
+		}
+		grant := apicontract.Grant{ID: grantID(g), Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Status: status, DefaultBranchOnly: g.DefaultBranchOnly}
+		if presence && !g.Revoke && g.Kind == stateport.GrantStorePath {
+			grant.Presence, err = s.secretPresence(ctx, g)
+			if err != nil {
+				return apicontract.GrantPage{}, err
+			}
+		}
+		out.Grants = append(out.Grants, grant)
+	}
+	return out, nil
+}
+
 func (s *Service) PrepareAccessList(ctx context.Context, c apicontract.Caller, q apicontract.AccessListArgs) (apicontract.Call[apicontract.GrantPage], error) {
 	return s.grantPage(ctx, c, q, "access_list")
 }

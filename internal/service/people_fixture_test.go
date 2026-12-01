@@ -50,7 +50,7 @@ func people(t *testing.T) *peopleFixture {
 		t.Fatal(e)
 	}
 	p := &peopleFixture{path: path, f: f, state: state, admin: &adminStoreAdapter{Store: state}, publish: &testAuthorityPublication{}, cluster: &testClusterPolicy{}, issuer: &testIssuer{Issuer: authority}}
-	f.c.People = service.People{StateMetadata: state, Schedules: &testSchedules{}, Issues: state, Enrollment: state, Grants: state, Admin: state, Publication: p.publish, Cluster: p.cluster, Administration: &testAdministration{}, Issuer: p.issuer, Random: rand.Reader, CAPin: clientcert.Pin(ca), PublicURL: "https://ci.example/mcp", Backup: state, BackupOptions: stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}}
+	f.c.People = service.People{SecretWriter: secretWriterFunc(func(context.Context, string, string, []byte) error { return nil }), StateMetadata: state, Schedules: &testSchedules{}, Issues: state, Enrollment: state, Grants: state, Admin: state, Publication: p.publish, Cluster: p.cluster, Administration: &testAdministration{}, Issuer: p.issuer, Random: rand.Reader, CAPin: clientcert.Pin(ca), PublicURL: "https://ci.example/mcp", Backup: state, BackupOptions: stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}}
 	f.restart(t)
 	return p
 }

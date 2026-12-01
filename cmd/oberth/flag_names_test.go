@@ -27,6 +27,12 @@ func readPrinted(t *testing.T, line string) (map[string]string, error) {
 	if at := slices.Index(words, "<"); at >= 0 {
 		words = words[:at]
 	}
+	// Installation commands enter before common-option parsing, including their
+	// literal -- separator; use the same order as application.entry.
+	if _, found := installationCommandFor(words[1:]); found {
+		fields, _, err := readFlowCommand(words[1:])
+		return fields, err
+	}
 	_, rest, problems := parseCommon(words[1:])
 	if len(problems) > 0 {
 		return nil, errors.New(strings.Join(problems, "; "))

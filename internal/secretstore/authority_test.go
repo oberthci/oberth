@@ -21,7 +21,7 @@ func TestExactSecretStoreAuthorityContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	writer := backend.Resources["/sys/policies/acl/oberth-writer"]["policy"].(string)
-	if writer != `path "oberth/steps/*" { capabilities = ["create", "update", "delete"] }
+	if writer != `path "oberth/steps/+/*" { capabilities = ["create", "update", "delete", "list"] }
 path "auth/token/revoke-self" { capabilities = ["update"] }` {
 		t.Fatal("writer policy grants unexpected authority")
 	}

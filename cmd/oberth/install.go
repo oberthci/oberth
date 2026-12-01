@@ -140,15 +140,25 @@ func installationArgs(row installationCommand, flags *flag.FlagSet, args []strin
 		return args[separator+1:], nil
 	}
 	if row.name == "secret put" {
-		if err := selectorOrder(flags, args, false); err != nil {
-			return nil, err
-		}
+		return secretPutArgs(flags, args)
 	}
 	rest, err := parseFlow(flags, args)
 	if err == nil && row.name == "backup" {
 		err = databaseOnlyRetention(flags)
 	}
 	return rest, err
+}
+
+func secretPutArgs(flags *flag.FlagSet, args []string) ([]string, error) {
+	var literal []string
+	if separator := slices.Index(args, "--"); separator >= 0 {
+		literal, args = args[separator+1:], args[:separator]
+	}
+	if err := selectorOrder(flags, args, false); err != nil {
+		return nil, err
+	}
+	rest, err := parseFlow(flags, args)
+	return append(rest, literal...), err
 }
 
 func upgradeChart(name string, args []string) error {

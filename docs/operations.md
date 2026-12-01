@@ -81,13 +81,15 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 
 ## Grants and secrets
 
-`oberth access list --repo <repo> --kind store_path --json` lists grants and `default_branch_only`.
+`oberth access list --repo <repo> --kind store_path --json` lists grants and `default_branch_only`. For administrators, `presence` gives each readable
+account name and only `present` or `absent`; it never includes values, lengths or value digests.
 `--default-branch-only` on `access allow` or `secret put` needs fresh default-ref proof.
 Other runs withhold credentials; run get/MCP/audit say why. Store and projected identities use
 separate default-only principals. Operator pushes prove the accepted head extends the fresh forge
 head. Each schedule child gets fresh proof before release. Release workflows refuse the flag.
 Plain `secret put` refuses a condition change. Repeat the flag to rotate; change it by revoke,
-`access allow`, then put again. `oberth access revoke` takes no condition flag and deletes copies.
+`access allow`, then put again. The saved approval names accounts without values and prints
+the exact put command, including `--default-branch-only` when required. Values are not migrated. `oberth access revoke` takes no condition flag and deletes copies.
 `Grant revoked; secret still stored.` means repair and repeat. Copied data cannot be retracted.
 `access dismiss` handles pending requests. Declarations grant nothing; audit records requests.
 A `device` grant hands out a device; see [secret writes](pipelines.md#secrets-and-identity).

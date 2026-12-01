@@ -49,9 +49,19 @@ selected repository is checked too. Other scoped actions still check scope.
 
 **Delta:** C9 owns static secret-store setup and checking. Grants change authority,
 not store policies. C2 accepts secret bytes through its authenticated writer port;
-the server's writer identity may write or delete step secrets but cannot read them. C9's private delivery listener forwards a verified Pod's own reads without widening that identity. The tool requires
+the server's writer identity may write, delete or list step-secret keys only beneath
+an account (`<mount>/steps/+/*`), never list the steps account index or read values.
+C9's private delivery listener forwards a verified Pod's own reads without
+widening that identity. The tool requires
 an approved exact grant before writing; the human `secret put` flow grants first.
-Audit `secret.put.requested` before the write, using only public selectors. A stored
+Administrator `access list` reports present or absent for each account an approved
+stored-secret grant reads, using only key listings. Other callers and installation
+materialization receive no presence facts. Saved approvals name absent accounts and
+print the exact `secret put` command with the saved default-branch condition; a failed
+check stays a warning on the saved approval and refuses a list without inventing
+absence. Only the normal error-free empty-list response proves absence; routing
+errors and malformed listings refuse the check. No values are migrated. Audit `secret.put.requested` before the write, using
+only public selectors. A stored
 value is reported as stored even if revoking the writer session fails.
 
 **Delta:** A stored-secret revoke commits the revocation, narrows live authority

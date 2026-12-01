@@ -93,8 +93,8 @@ func (e *Error) Error() string {
 	if e != nil && e.Detail != "" {
 		text += "\n" + e.Detail
 	}
-	if command := e.Command(); command != "" {
-		text += "\n" + AdministratorLine(command)
+	for _, line := range e.publicContext() {
+		text += "\n" + line
 	}
 	return text
 }

@@ -96,8 +96,9 @@ type StateMetadata interface {
 	StateMetadata(context.Context) (int, stateport.Protocol, error)
 }
 
-// SecretWriter writes and deletes assigned step paths, without a read capability.
+// SecretWriter writes, deletes and checks presence without reading values.
 type SecretWriter interface {
+	Present(context.Context, string, string) (bool, error)
 	Put(context.Context, string, string, []byte) error
 	Delete(context.Context, string, string) error
 }

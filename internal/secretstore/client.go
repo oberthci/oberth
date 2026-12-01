@@ -100,10 +100,10 @@ func (c *Client) JSON(ctx context.Context, r Request, out any) (int, error) {
 	if r.Path == brokerPath && resp.StatusCode == http.StatusServiceUnavailable && resp.Header.Get("Retry-After") == "1" {
 		return resp.StatusCode, errBrokerCapacity
 	}
-	return decodeResponse(resp, out, r.Accept, r.Path)
+	return decodeResponse(resp, out, r)
 }
 
-func decodeResponse(resp *http.Response, out any, accepted int, path string) (int, error) {
+func decodeResponse(resp *http.Response, out any, request Request) (int, error) {
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	defer clear(raw)
 	if err != nil {
@@ -112,8 +112,8 @@ func decodeResponse(resp *http.Response, out any, accepted int, path string) (in
 	if len(raw) > maxBody {
 		return resp.StatusCode, refuse("limit", err)
 	}
-	if resp.StatusCode == accepted {
-		return resp.StatusCode, nil
+	if resp.StatusCode == request.Accept {
+		return resp.StatusCode, decodeAcceptedResponse(request.Method, raw)
 	}
 	if resp.StatusCode == http.StatusServiceUnavailable {
 		return resp.StatusCode, refuse("sealed", nil)
@@ -123,7 +123,7 @@ func decodeResponse(resp *http.Response, out any, accepted int, path string) (in
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		problem := refuse("request", fmt.Errorf("HTTP %d", resp.StatusCode))
-		if backupShareRejected(path, resp.StatusCode, raw) {
+		if backupShareRejected(request.Path, resp.StatusCode, raw) {
 			problem.ID = "backup-share-rejected"
 		}
 		return resp.StatusCode, problem
@@ -132,6 +132,20 @@ func decodeResponse(resp *http.Response, out any, accepted int, path string) (in
 		return resp.StatusCode, refuse("response", nil)
 	}
 	return resp.StatusCode, nil
+}
+
+func decodeAcceptedResponse(method string, raw []byte) error {
+	if method != "LIST" {
+		return nil
+	}
+	// An empty LIST has this error-free envelope. A routing failure also
+	// uses 404, so status alone cannot establish absence.
+	var compact bytes.Buffer
+	defer func() { clear(compact.Bytes()) }()
+	if json.Compact(&compact, raw) != nil || !bytes.Equal(compact.Bytes(), []byte(`{"errors":[]}`)) {
+		return refuse("response", nil)
+	}
+	return nil
 }
 
 func ctxCause(ctx context.Context, err error) error {

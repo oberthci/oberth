@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -102,6 +103,9 @@ func (s *Store) resource(method, path string, data map[string]any) (int, any) {
 		s.Resources[path] = data
 		return 200, map[string]any{"auth": map[string]any{"client_token": "short-lived-session"}}
 	}
+	if method == "LIST" {
+		return s.list(path)
+	}
 	if method == "GET" {
 		if value, ok := s.Resources[path]; ok {
 			return 200, map[string]any{"data": value}
@@ -127,4 +131,22 @@ func (s *Store) health() int {
 		return http.StatusServiceUnavailable
 	}
 	return http.StatusOK
+}
+
+func (s *Store) list(path string) (int, any) {
+	keys := []string{}
+	for name := range s.Resources {
+		if rest, ok := strings.CutPrefix(name, path); ok {
+			key, _, nested := strings.Cut(rest, "/")
+			if nested {
+				key += "/"
+			}
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) == 0 {
+		return 404, map[string]any{"errors": []string{}}
+	}
+	slices.Sort(keys)
+	return 200, map[string]any{"data": map[string]any{"keys": slices.Compact(keys)}}
 }

@@ -9396,14 +9396,14 @@
     "docs/plans/c12-agent-client.md": "ed6bceb6846847b8278cc6a6d2a9ad08049f3b27f9436a1b83fb58721af7100d",
     "docs/plans/c13-own-pipelines.md": "484a485bd59da194c24d098c7ad5251ca3c4235dab08f39b914eb51a8ed793c0",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "ae80b8bad7fe45fb6b2772781680a53ba7def5456759b1c1e3b3045d882b6ddc",
+    "docs/plans/c2-service-actions-and-history.md": "fc02f749c5dc49f2ad5e7b0960f7b5ed8f91400deec7037de66f76d34a00ce4c",
     "docs/plans/c3-wiring-and-submission.md": "5a8c5bd00468bcfdb7f5e4d79a5458b017ff7fbf546db260f1ebd911bebe644c",
     "docs/plans/c4-admission-rules-and-plan.md": "03fc48f08e14102b6321437cb9cd92c4260d9bdbad7325e5c2f49b0f470255d5",
     "docs/plans/c5-native-execution.md": "c7880db2b8b439e7e093f588a879228f3d58141415abd43e485e314814a87caa",
     "docs/plans/c6-source-delivery.md": "32602b6204fef24fb1712a7f5f6dd8162b130eccf6d9cd531ba972bd6ae6c7e7",
     "docs/plans/c7-durable-state.md": "04be6ef314ce8a73a4ef63c5dfb50b87c282844363b94d4474442afe406efa8e",
     "docs/plans/c8-logs.md": "48d99c2241c907cd38688b5bd467fc52c75af3e7983599fd025a467261a60eaf",
-    "docs/plans/c9-install-and-upgrade.md": "5a26976ea32deffc1c27c92de0681b4ef00d02362e9588dd65693b114b16d9fb"
+    "docs/plans/c9-install-and-upgrade.md": "6da60008f5f3de6346fde2b07e57c01faba405343296ebd249bbddd71d28c785"
   },
   "deltas": [
     {
@@ -10955,21 +10955,21 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** C9 owns static secret-store setup and checking. Grants change authority, not store policies. C2 accepts secret bytes through its authenticated writer port; the server's writer identity may write or delete step secrets but cannot read them. C9's private delivery listener forwards a verified Pod's own reads without widening that identity. The tool requires an approved exact grant before writing; the human `secret put` flow grants first. Audit `secret.put.requested` before the write, using only public selectors. A stored value is reported as stored even if revoking the writer session fails.",
+      "basis": "**Delta:** C9 owns static secret-store setup and checking. Grants change authority, not store policies. C2 accepts secret bytes through its authenticated writer port; the server's writer identity may write, delete or list step-secret keys only beneath an account (`<mount>/steps/+/*`), never list the steps account index or read values. C9's private delivery listener forwards a verified Pod's own reads without widening that identity. The tool requires an approved exact grant before writing; the human `secret put` flow grants first. Administrator `access list` reports present or absent for each account an approved stored-secret grant reads, using only key listings. Other callers and installation materialization receive no presence facts. Saved approvals name absent accounts and print the exact `secret put` command with the saved default-branch condition; a failed check stays a warning on the saved approval and refuses a list without inventing absence. Only the normal error-free empty-list response proves absence; routing errors and malformed listings refuse the check. No values are migrated. Audit `secret.put.requested` before the write, using only public selectors. A stored value is reported as stored even if revoking the writer session fails.",
       "rows": [
         {
           "category": "MCP tools",
           "name": "issue_unlock",
           "disposition": "RETIRED",
           "reason": "Use expiring explicit locks and individual revision-checked issue actions.",
-          "basis": "**Delta:** C9 owns static secret-store setup and checking. Grants change authority, not store policies. C2 accepts secret bytes through its authenticated writer port; the server's writer identity may write or delete step secrets but cannot read them. C9's private delivery listener forwards a verified Pod's own reads without widening that identity. The tool requires an approved exact grant before writing; the human `secret put` flow grants first. Audit `secret.put.requested` before the write, using only public selectors. A stored value is reported as stored even if revoking the writer session fails."
+          "basis": "**Delta:** C9 owns static secret-store setup and checking. Grants change authority, not store policies. C2 accepts secret bytes through its authenticated writer port; the server's writer identity may write, delete or list step-secret keys but cannot read values. C9's private delivery listener forwards a verified Pod's own reads without widening that identity. The tool requires an approved exact grant before writing; the human `secret put` flow grants first. Administrator `access list` reports present or absent for each account an approved stored-secret grant reads, using only key listings. Other callers and installation materialization receive no presence facts. Saved approvals name absent accounts and print the exact `secret put` command with the saved default-branch condition; a failed check stays a warning on the saved approval and refuses a list without inventing absence. No values are migrated. Audit `secret.put.requested` before the write, using only public selectors. A stored value is reported as stored even if revoking the writer session fails."
         },
         {
           "category": "MCP tools",
           "name": "issue_close_many",
           "disposition": "RETIRED",
           "reason": "Use expiring explicit locks and individual revision-checked issue actions.",
-          "basis": "**Delta:** C9 owns static secret-store setup and checking. Grants change authority, not store policies. C2 accepts secret bytes through its authenticated writer port; the server's writer identity may write or delete step secrets but cannot read them. C9's private delivery listener forwards a verified Pod's own reads without widening that identity. The tool requires an approved exact grant before writing; the human `secret put` flow grants first. Audit `secret.put.requested` before the write, using only public selectors. A stored value is reported as stored even if revoking the writer session fails."
+          "basis": "**Delta:** C9 owns static secret-store setup and checking. Grants change authority, not store policies. C2 accepts secret bytes through its authenticated writer port; the server's writer identity may write, delete or list step-secret keys but cannot read values. C9's private delivery listener forwards a verified Pod's own reads without widening that identity. The tool requires an approved exact grant before writing; the human `secret put` flow grants first. Administrator `access list` reports present or absent for each account an approved stored-secret grant reads, using only key listings. Other callers and installation materialization receive no presence facts. Saved approvals name absent accounts and print the exact `secret put` command with the saved default-branch condition; a failed check stays a warning on the saved approval and refuses a list without inventing absence. No values are migrated. Audit `secret.put.requested` before the write, using only public selectors. A stored value is reported as stored even if revoking the writer session fails."
         }
       ],
       "predicates": [
@@ -10978,19 +10978,19 @@
           "name_regex": "^issue_unlock\\.",
           "disposition": "RETIRED",
           "reason": "Removed with the individual-lock/issue-action contract.",
-          "basis": "**Delta:** C9 owns static secret-store setup and checking. Grants change authority, not store policies. C2 accepts secret bytes through its authenticated writer port; the server's writer identity may write or delete step secrets but cannot read them. C9's private delivery listener forwards a verified Pod's own reads without widening that identity. The tool requires an approved exact grant before writing; the human `secret put` flow grants first. Audit `secret.put.requested` before the write, using only public selectors. A stored value is reported as stored even if revoking the writer session fails."
+          "basis": "**Delta:** C9 owns static secret-store setup and checking. Grants change authority, not store policies. C2 accepts secret bytes through its authenticated writer port; the server's writer identity may write, delete or list step-secret keys but cannot read values. C9's private delivery listener forwards a verified Pod's own reads without widening that identity. The tool requires an approved exact grant before writing; the human `secret put` flow grants first. Administrator `access list` reports present or absent for each account an approved stored-secret grant reads, using only key listings. Other callers and installation materialization receive no presence facts. Saved approvals name absent accounts and print the exact `secret put` command with the saved default-branch condition; a failed check stays a warning on the saved approval and refuses a list without inventing absence. No values are migrated. Audit `secret.put.requested` before the write, using only public selectors. A stored value is reported as stored even if revoking the writer session fails."
         },
         {
           "category": "MCP arguments",
           "name_regex": "^issue_close_many\\.",
           "disposition": "RETIRED",
           "reason": "Removed with the individual-lock/issue-action contract.",
-          "basis": "**Delta:** C9 owns static secret-store setup and checking. Grants change authority, not store policies. C2 accepts secret bytes through its authenticated writer port; the server's writer identity may write or delete step secrets but cannot read them. C9's private delivery listener forwards a verified Pod's own reads without widening that identity. The tool requires an approved exact grant before writing; the human `secret put` flow grants first. Audit `secret.put.requested` before the write, using only public selectors. A stored value is reported as stored even if revoking the writer session fails."
+          "basis": "**Delta:** C9 owns static secret-store setup and checking. Grants change authority, not store policies. C2 accepts secret bytes through its authenticated writer port; the server's writer identity may write, delete or list step-secret keys but cannot read values. C9's private delivery listener forwards a verified Pod's own reads without widening that identity. The tool requires an approved exact grant before writing; the human `secret put` flow grants first. Administrator `access list` reports present or absent for each account an approved stored-secret grant reads, using only key listings. Other callers and installation materialization receive no presence facts. Saved approvals name absent accounts and print the exact `secret put` command with the saved default-branch condition; a failed check stays a warning on the saved approval and refuses a list without inventing absence. No values are migrated. Audit `secret.put.requested` before the write, using only public selectors. A stored value is reported as stored even if revoking the writer session fails."
         }
       ]
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:57",
+      "spec": "docs/plans/c2-service-actions-and-history.md:67",
       "markers": [
         "**Delta:**"
       ],
@@ -11009,7 +11009,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:73",
+      "spec": "docs/plans/c2-service-actions-and-history.md:83",
       "markers": [
         "**Delta:**"
       ],
@@ -11018,7 +11018,7 @@
       "rows": []
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:78",
+      "spec": "docs/plans/c2-service-actions-and-history.md:88",
       "markers": [
         "**Delta:**"
       ],
@@ -11069,7 +11069,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:89",
+      "spec": "docs/plans/c2-service-actions-and-history.md:99",
       "markers": [
         "**Delta:**"
       ],
@@ -11084,7 +11084,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:103",
+      "spec": "docs/plans/c2-service-actions-and-history.md:113",
       "markers": [
         "**Delta:**"
       ],
@@ -11129,7 +11129,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:109",
+      "spec": "docs/plans/c2-service-actions-and-history.md:119",
       "markers": [
         "**Delta:**"
       ],
@@ -11141,33 +11141,33 @@
           "name": "run_get",
           "disposition": "CHANGE",
           "reason": "run_get: canonical five-state status; remove delivered/waiting run aliases while retaining publication status separately.",
-          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; Detail preserves full native text. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
+          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
         },
         {
           "category": "MCP tools",
           "name": "run_list",
           "disposition": "CHANGE",
           "reason": "run_list: canonical five-state status; remove delivered/waiting run aliases while retaining publication status separately.",
-          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; Detail preserves full native text. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
+          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
         },
         {
           "category": "MCP tools",
           "name": "run_wait",
           "disposition": "CHANGE",
           "reason": "run_wait: canonical five-state status; remove delivered/waiting run aliases while retaining publication status separately.",
-          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; Detail preserves full native text. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
+          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
         },
         {
           "category": "MCP tools",
           "name": "status",
           "disposition": "CHANGE",
           "reason": "status: canonical five-state status; remove delivered/waiting run aliases while retaining publication status separately.",
-          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; Detail preserves full native text. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
+          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
         }
       ]
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:122",
+      "spec": "docs/plans/c2-service-actions-and-history.md:132",
       "markers": [
         "**Delta:**"
       ],
@@ -11222,7 +11222,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:132",
+      "spec": "docs/plans/c2-service-actions-and-history.md:142",
       "markers": [
         "**Delta:**"
       ],
@@ -11234,12 +11234,12 @@
           "name": "events_wait",
           "disposition": "CHANGE",
           "reason": "events_wait: old/future/pruned cursors report gaps/reset semantics and scans terminate at captured upper cursor; never silently acknowledge unseen matches.",
-          "basis": "**Delta:** After commit, wake waiters by closing/replacing a channel; register before read, then wait, so a concurrent commit cannot be missed. Event reads capture an upper cursor and scan `(after,upper]`, at most 500 internally and 200 publicly, filtering scope before output. Advance past examined filter misses; never skip unexamined matches. Pages carry events, next_after_id, latest_id, oldest_id, has_more and gap. A pruned cursor requires a snapshot. Progress retention is separately 24 hours or newest 10,000, whichever removes first. Ordinary events are kept for 30 days; C11 calls retention once a day. Streams and waits are observations only. Completion/timeout reads durable state again. sync_status shows current native holders/waiters/stale units only, without stored intervals."
+          "basis": "**Delta:** After commit, coalesce scoped repository/run/upstream wake hints; silent observations do not wake readers. Subscribe before every read; authority, removal and pruning invalidate affected readers. Reauthorize after the final read, including timeouts; discard the reply if scope changed. Join only simultaneous identical event/run/promotion reads within the same current actor and authority snapshot. Include canonical targets, scope, every filter, cursor, upper boundary and limit in the read identity; each consumer receives its own copy and reauthorizes delivery. Keep shared reads within ten seconds independently of the first caller; one cancellation leaves other consumers active, and the last cancellation releases the read. Remove completed entries immediately. Matching committed generations exclude late joins to older reads; dirty empty pages and snapshots recheck authority and explicitly selected repositories before rereading, without resolving implicit catalogue scope; selector semantics belong to the read identity, while captured nonempty event pages retain their upper cursor and pending wake for continuation. Event queries capture an upper cursor and filter scope/run/kind before their limit, at most 500 internally and 200 publicly. Ref matching belongs to the same query owner. Advance past examined filter misses; never skip unexamined matches. Pages carry events, next_after_id, latest_id, oldest_id, has_more and gap; hints never replace durable events. A pruned cursor requires a snapshot. Progress retention is separately 24 hours or newest 10,000, whichever removes first. Ordinary events are kept for 30 days; C11 calls retention once a day. Streams and waits are observations only. Completion/timeout reads durable state again. sync_status shows current native holders/waiters/stale units only, without stored intervals."
         }
       ]
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:154",
+      "spec": "docs/plans/c2-service-actions-and-history.md:164",
       "markers": [
         "**Delta:**"
       ],
@@ -12516,7 +12516,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:161",
+      "spec": "docs/plans/c2-service-actions-and-history.md:171",
       "markers": [
         "**Delta:**"
       ],
@@ -12603,7 +12603,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:179",
+      "spec": "docs/plans/c2-service-actions-and-history.md:189",
       "markers": [
         "**Delta:**"
       ],
@@ -12634,7 +12634,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c2-service-actions-and-history.md:191",
+      "spec": "docs/plans/c2-service-actions-and-history.md:201",
       "markers": [
         "**Delta:**"
       ],
@@ -14935,7 +14935,7 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** Store rules are static: the server's writer role can write or delete but not read step secrets; a step's templated policy reads only its own account's subtree. The private delivery listener fetches only with the live verified requesting Pod's identity, never the writer role. Conditioned values exist only under a distinct default-only account, issued only after fresh default-ref proof; the store ACL itself refuses an ordinary account reading that subtree. Unconditioned CI values are written to both account scopes, and revoke deletes all scopes. The broker performs no separate condition check; its terminal unavailable failures produce a durable C8 receipt before refusal, and success supersedes old secret failures. Header and bounded body validation, fresh authentication and the live pipeline-namespace check precede delivery slots: one per Pod, four per run, and source-client-burst divided by three globally (at least one). Capacity returns 503 with Retry-After 1 and creates no receipt; the step client retries only that response with one-to-four-second backoff within its deadline and a thirty-second transport ceiling. Step files remain private memory, and the step session is revoked before command execution. Grants change no store rule. The server creates step accounts through C5. [C4 store grants](c4-admission-rules-and-plan.md#owned-data-and-public-contract) owns the single-account selection and complete exact-grant coverage. Store setup and checks use C9's verified client; store admin credentials never reach the daemon.",
+      "basis": "**Delta:** Store rules are static: the server's writer role can write, delete or list keys only beneath an account (`<mount>/steps/+/*`), never list the steps account index or read step-secret values; a step's templated policy reads only its own account's subtree. The private delivery listener fetches only with the live verified requesting Pod's identity, never the writer role. Conditioned values exist only under a distinct default-only account, issued only after fresh default-ref proof; the store ACL itself refuses an ordinary account reading that subtree. Unconditioned CI values are written to both account scopes, and revoke deletes all scopes. The broker performs no separate condition check; its terminal unavailable failures produce a durable C8 receipt before refusal, and success supersedes old secret failures. Header and bounded body validation, fresh authentication and the live pipeline-namespace check precede delivery slots: one per Pod, four per run, and source-client-burst divided by three globally (at least one). Capacity returns 503 with Retry-After 1 and creates no receipt; the step client retries only that response with one-to-four-second backoff within its deadline and a thirty-second transport ceiling. Step files remain private memory, and the step session is revoked before command execution. A missing value refusal retains its path and administrator put command in plain text and structured output; presence checks return no value bytes, lengths, digests or timing measurements. Only the normal error-free empty-list response proves absence; routing errors and malformed listings refuse the check. Grants change no store rule. The server creates step accounts through C5. [C4 store grants](c4-admission-rules-and-plan.md#owned-data-and-public-contract) owns the single-account selection and complete exact-grant coverage. Store setup and checks use C9's verified client; store admin credentials never reach the daemon.",
       "rows": [],
       "predicates": [
         {
@@ -14943,7 +14943,7 @@
           "name_regex": "^(?:secretstore_plan|secretstore_sync_receipt|secretstore_verify)$",
           "disposition": "RETIRED",
           "reason": "Static writer/step rules require no grant-driven store-policy sync; setup and check use the verified store client.",
-          "basis": "**Delta:** Store rules are static: the server's writer role can write or delete but not read step secrets; a step's templated policy reads only its own account's subtree. The private delivery listener fetches only with the live verified requesting Pod's identity, never the writer role. Conditioned values exist only under a distinct default-only account, issued only after fresh default-ref proof; the store ACL itself refuses an ordinary account reading that subtree. Unconditioned CI values are written to both account scopes, and revoke deletes all scopes. The broker performs no separate condition check; its terminal unavailable failures produce a durable C8 receipt before refusal, and success supersedes old secret failures. Header and bounded body validation, fresh authentication and the live pipeline-namespace check precede delivery slots: one per Pod, four per run, and source-client-burst divided by three globally (at least one). Capacity returns 503 with Retry-After 1 and creates no receipt; the step client retries only that response with one-to-four-second backoff within its deadline and a thirty-second transport ceiling. Step files remain private memory, and the step session is revoked before command execution. Grants change no store rule. The server creates step accounts through C5. [C4 store grants](c4-admission-rules-and-plan.md#owned-data-and-public-contract) owns the single-account selection and complete exact-grant coverage. Store setup and checks use C9's verified client; store admin credentials never reach the daemon.",
+          "basis": "**Delta:** Store rules are static: the server's writer role can write, delete or list keys but not read step-secret values; a step's templated policy reads only its own account's subtree. The private delivery listener fetches only with the live verified requesting Pod's identity, never the writer role. Conditioned values exist only under a distinct default-only account, issued only after fresh default-ref proof; the store ACL itself refuses an ordinary account reading that subtree. Unconditioned CI values are written to both account scopes, and revoke deletes all scopes. The broker performs no separate condition check; its terminal unavailable failures produce a durable C8 receipt before refusal, and success supersedes old secret failures. Header and bounded body validation, fresh authentication and the live pipeline-namespace check precede delivery slots: one per Pod, four per run, and source-client-burst divided by three globally (at least one). Capacity returns 503 with Retry-After 1 and creates no receipt; the step client retries only that response with one-to-four-second backoff within its deadline and a thirty-second transport ceiling. Step files remain private memory, and the step session is revoked before command execution. A missing value refusal retains its path and administrator put command in plain text and structured output; presence checks return no value bytes, lengths, digests or timing measurements. Grants change no store rule. The server creates step accounts through C5. [C4 store grants](c4-admission-rules-and-plan.md#owned-data-and-public-contract) owns the single-account selection and complete exact-grant coverage. Store setup and checks use C9's verified client; store admin credentials never reach the daemon.",
           "item": 35
         },
         {
@@ -14951,7 +14951,7 @@
           "name_regex": "^(?:secretstore_sync_receipt\\.changed_count|secretstore_sync_receipt\\.plan_digest|secretstore_sync_receipt\\.policies|secretstore_sync_receipt\\.total_count|secretstore_verify\\.expect|secretstore_verify\\.keys|secretstore_verify\\.paths|secretstore_verify\\.release_tier|secretstore_verify\\.repo|secretstore_verify\\.tier|secretstore_verify\\.timeout_s)$",
           "disposition": "RETIRED",
           "reason": "Static writer/step rules require no grant-driven store-policy sync; setup and check use the verified store client.",
-          "basis": "**Delta:** Store rules are static: the server's writer role can write or delete but not read step secrets; a step's templated policy reads only its own account's subtree. The private delivery listener fetches only with the live verified requesting Pod's identity, never the writer role. Conditioned values exist only under a distinct default-only account, issued only after fresh default-ref proof; the store ACL itself refuses an ordinary account reading that subtree. Unconditioned CI values are written to both account scopes, and revoke deletes all scopes. The broker performs no separate condition check; its terminal unavailable failures produce a durable C8 receipt before refusal, and success supersedes old secret failures. Header and bounded body validation, fresh authentication and the live pipeline-namespace check precede delivery slots: one per Pod, four per run, and source-client-burst divided by three globally (at least one). Capacity returns 503 with Retry-After 1 and creates no receipt; the step client retries only that response with one-to-four-second backoff within its deadline and a thirty-second transport ceiling. Step files remain private memory, and the step session is revoked before command execution. Grants change no store rule. The server creates step accounts through C5. [C4 store grants](c4-admission-rules-and-plan.md#owned-data-and-public-contract) owns the single-account selection and complete exact-grant coverage. Store setup and checks use C9's verified client; store admin credentials never reach the daemon.",
+          "basis": "**Delta:** Store rules are static: the server's writer role can write, delete or list keys but not read step-secret values; a step's templated policy reads only its own account's subtree. The private delivery listener fetches only with the live verified requesting Pod's identity, never the writer role. Conditioned values exist only under a distinct default-only account, issued only after fresh default-ref proof; the store ACL itself refuses an ordinary account reading that subtree. Unconditioned CI values are written to both account scopes, and revoke deletes all scopes. The broker performs no separate condition check; its terminal unavailable failures produce a durable C8 receipt before refusal, and success supersedes old secret failures. Header and bounded body validation, fresh authentication and the live pipeline-namespace check precede delivery slots: one per Pod, four per run, and source-client-burst divided by three globally (at least one). Capacity returns 503 with Retry-After 1 and creates no receipt; the step client retries only that response with one-to-four-second backoff within its deadline and a thirty-second transport ceiling. Step files remain private memory, and the step session is revoked before command execution. A missing value refusal retains its path and administrator put command in plain text and structured output; presence checks return no value bytes, lengths, digests or timing measurements. Grants change no store rule. The server creates step accounts through C5. [C4 store grants](c4-admission-rules-and-plan.md#owned-data-and-public-contract) owns the single-account selection and complete exact-grant coverage. Store setup and checks use C9's verified client; store admin credentials never reach the daemon.",
           "item": 35
         },
         {
@@ -14959,13 +14959,13 @@
           "name_regex": "^(?:oberth\\ secretstore\\ bootstrap\\-tls|oberth\\ secretstore\\ sync|oberth\\ secretstore\\ verify)$",
           "disposition": "RETIRED",
           "reason": "Static writer/step rules require no grant-driven store-policy sync; setup and check use the verified store client.",
-          "basis": "**Delta:** Store rules are static: the server's writer role can write or delete but not read step secrets; a step's templated policy reads only its own account's subtree. The private delivery listener fetches only with the live verified requesting Pod's identity, never the writer role. Conditioned values exist only under a distinct default-only account, issued only after fresh default-ref proof; the store ACL itself refuses an ordinary account reading that subtree. Unconditioned CI values are written to both account scopes, and revoke deletes all scopes. The broker performs no separate condition check; its terminal unavailable failures produce a durable C8 receipt before refusal, and success supersedes old secret failures. Header and bounded body validation, fresh authentication and the live pipeline-namespace check precede delivery slots: one per Pod, four per run, and source-client-burst divided by three globally (at least one). Capacity returns 503 with Retry-After 1 and creates no receipt; the step client retries only that response with one-to-four-second backoff within its deadline and a thirty-second transport ceiling. Step files remain private memory, and the step session is revoked before command execution. Grants change no store rule. The server creates step accounts through C5. [C4 store grants](c4-admission-rules-and-plan.md#owned-data-and-public-contract) owns the single-account selection and complete exact-grant coverage. Store setup and checks use C9's verified client; store admin credentials never reach the daemon.",
+          "basis": "**Delta:** Store rules are static: the server's writer role can write, delete or list keys but not read step-secret values; a step's templated policy reads only its own account's subtree. The private delivery listener fetches only with the live verified requesting Pod's identity, never the writer role. Conditioned values exist only under a distinct default-only account, issued only after fresh default-ref proof; the store ACL itself refuses an ordinary account reading that subtree. Unconditioned CI values are written to both account scopes, and revoke deletes all scopes. The broker performs no separate condition check; its terminal unavailable failures produce a durable C8 receipt before refusal, and success supersedes old secret failures. Header and bounded body validation, fresh authentication and the live pipeline-namespace check precede delivery slots: one per Pod, four per run, and source-client-burst divided by three globally (at least one). Capacity returns 503 with Retry-After 1 and creates no receipt; the step client retries only that response with one-to-four-second backoff within its deadline and a thirty-second transport ceiling. Step files remain private memory, and the step session is revoked before command execution. A missing value refusal retains its path and administrator put command in plain text and structured output; presence checks return no value bytes, lengths, digests or timing measurements. Grants change no store rule. The server creates step accounts through C5. [C4 store grants](c4-admission-rules-and-plan.md#owned-data-and-public-contract) owns the single-account selection and complete exact-grant coverage. Store setup and checks use C9's verified client; store admin credentials never reach the daemon.",
           "item": 35
         }
       ]
     },
     {
-      "spec": "docs/plans/c9-install-and-upgrade.md:39",
+      "spec": "docs/plans/c9-install-and-upgrade.md:40",
       "markers": [
         "**Delta:**"
       ],
@@ -15151,7 +15151,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c9-install-and-upgrade.md:58",
+      "spec": "docs/plans/c9-install-and-upgrade.md:59",
       "markers": [
         "**Delta:**"
       ],
@@ -15194,7 +15194,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c9-install-and-upgrade.md:67",
+      "spec": "docs/plans/c9-install-and-upgrade.md:68",
       "markers": [
         "**Delta:**"
       ],
@@ -15212,7 +15212,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c9-install-and-upgrade.md:77",
+      "spec": "docs/plans/c9-install-and-upgrade.md:78",
       "markers": [
         "**Delta:**"
       ],
@@ -15230,7 +15230,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c9-install-and-upgrade.md:93",
+      "spec": "docs/plans/c9-install-and-upgrade.md:94",
       "markers": [
         "**Delta:**"
       ],
@@ -15248,7 +15248,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c9-install-and-upgrade.md:162",
+      "spec": "docs/plans/c9-install-and-upgrade.md:163",
       "markers": [
         "**Delta:**"
       ],
@@ -15267,7 +15267,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c9-install-and-upgrade.md:176",
+      "spec": "docs/plans/c9-install-and-upgrade.md:177",
       "markers": [
         "**Delta:**"
       ],
@@ -15291,7 +15291,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c9-install-and-upgrade.md:180",
+      "spec": "docs/plans/c9-install-and-upgrade.md:181",
       "markers": [
         "**Delta:**"
       ],
@@ -15300,7 +15300,7 @@
       "rows": []
     },
     {
-      "spec": "docs/plans/c9-install-and-upgrade.md:272",
+      "spec": "docs/plans/c9-install-and-upgrade.md:273",
       "markers": [
         "**Delta:**"
       ],
@@ -15317,7 +15317,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c9-install-and-upgrade.md:285",
+      "spec": "docs/plans/c9-install-and-upgrade.md:286",
       "markers": [
         "**Delta:**"
       ],

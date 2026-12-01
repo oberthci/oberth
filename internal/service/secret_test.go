@@ -24,6 +24,10 @@ func (f secretWriterFunc) Put(ctx context.Context, account, path string, value [
 	return f(ctx, account, path, value)
 }
 
+func (secretWriterFunc) Present(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
 func (f secretWriterFunc) Delete(context.Context, string, string) error {
 	return errors.New("unexpected delete")
 }
