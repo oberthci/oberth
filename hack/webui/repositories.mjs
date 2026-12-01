@@ -26,7 +26,7 @@ export async function repositories(client){
   for(const row of page.rows){
    const letters=spelled[row.key];
    check(JSON.stringify(row.bars.map(bar=>bar.colour))===JSON.stringify([...letters].map(letter=>colour[letter])),'bars out of order or miscoloured '+JSON.stringify(row));
-   check(row.bars.every((bar,index)=>bar.href==='/runs/'+(0x7700+index).toString(16).padStart(32,'0')&&bar.label===null&&bar.title.split(' · ')[1]==='topic-'+index&&bar.tab===-1&&bar.width===5&&bar.height===16&&(!index||bar.left>row.bars[index-1].left)),'bar link, title or shape wrong '+JSON.stringify(row.bars));
+   check(row.bars.every((bar,index)=>bar.href==='/runs/'+(0x7700+index).toString(16).padStart(32,'0')+'?upstreams=*'&&bar.label===null&&bar.title.split(' · ')[1]==='topic-'+index&&bar.tab===-1&&bar.width===5&&bar.height===16&&(!index||bar.left>row.bars[index-1].left)),'bar link, title or shape wrong '+JSON.stringify(row.bars));
    // The bars live inside the row's link: the strip is hidden from the accessibility tree, so the
    // bars are no separate nodes in it (the row's name is checked below).
    check(row.hidden==='true','bar strip exposed inside the row link '+JSON.stringify(row));
@@ -76,7 +76,7 @@ export async function repositories(client){
  // A bar opens its own run, not the row's run list.
  await client.evaluate(`document.querySelector('.repos a.row[data-key="origin/team/web"] .bar:last-child').click()`);
  const path=await client.evaluate(`new Promise(resolve=>{const test=()=>location.pathname.startsWith('/runs/')&&resolve(location.pathname+location.search);test();setTimeout(()=>resolve(location.pathname+location.search),1000);})`);
- check(path==='/runs/'+(0x7704).toString(16).padStart(32,'0'),'bar did not open its run '+path);
+ check(path==='/runs/'+(0x7704).toString(16).padStart(32,'0')+'?upstreams=*','bar did not open its run '+path);
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  return results;
 }
