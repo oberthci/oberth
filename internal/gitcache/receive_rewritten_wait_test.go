@@ -18,7 +18,7 @@ import (
 func TestDefaultPushWaitsForSlowRewrittenHead(t *testing.T) {
 	x := newPinFixture(t)
 	x.cfg.PreReceive = func(ctx context.Context, e gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
-		answer := time.AfterFunc(12*time.Second, x.forge.releaseOne)
+		answer := time.AfterFunc(1200*time.Millisecond, x.forge.releaseOne)
 		defer answer.Stop()
 		return s.CheckDefaultPush(ctx, e.Updates[0])
 	}
@@ -40,7 +40,7 @@ func TestDefaultPushWaitsForSlowRewrittenHead(t *testing.T) {
 	start := (clock.RealClock{}).Now()
 	err := x.c.Receive(t.Context(), r)
 	elapsed := (clock.RealClock{}).Since(start)
-	if err == nil || delivered || elapsed < 12*time.Second || !strings.Contains(err.Error(), "push is not a fast-forward") {
+	if err == nil || delivered || elapsed < 1200*time.Millisecond || !strings.Contains(err.Error(), "push is not a fast-forward") {
 		t.Fatalf("slow rewritten head did not decide: elapsed=%s delivered=%t err=%v\n%s", elapsed, delivered, err, diagnostics.String())
 	}
 	if got := x.f.Git(t, x.f.Store(), "rev-parse", "refs/heads/main"); got != x.f.Commit {

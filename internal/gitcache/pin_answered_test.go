@@ -28,6 +28,7 @@ func TestAnsweredHeadDecidesWhileItsTransferRuns(t *testing.T) {
 	x.now = x.now.Add(gitcache.RefreshInterval)
 	x.mu.Unlock()
 	gitcache.SetHeadWait(c, 500*time.Millisecond)
+	gitcache.SetRefreshWait(c, 3*time.Second)
 	head, reachable, err := c.DefaultAncestor(t.Context(), sourcecontract.Revision{Repository: gittest.Repository, Commit: removed})
 	if reachable || err == nil {
 		t.Fatal("a commit the answered forge head excludes was admitted from the cache", head, err)
@@ -44,6 +45,7 @@ func TestAnsweredHeadDecidesWhileItsTransferRuns(t *testing.T) {
 func TestAnsweredAbsenceDecidesWhileTheListingRuns(t *testing.T) {
 	x := newPinFixture(t)
 	x.start(t)
+	gitcache.SetHeadWait(x.c, 2*time.Second)
 	f := x.pipeline
 	f.Git(t, f.Work, "push", "-q", f.Bare, "main:refs/heads/other")
 	f.Git(t, f.Bare, "update-ref", "-d", "refs/heads/main")

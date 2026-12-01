@@ -29,7 +29,7 @@ func TestReviewReceivedProofUsesIndependentWait(t *testing.T) {
 	}
 	proof := readReceivedProof(t.Context(), c, at, id)
 	checkSlowReceivedProof(t, next, proof)
-	// This caller expires during the same healthy four-second head exchange.
+	// This caller expires during the same healthy injected slow head exchange.
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	proof = readReceivedProof(ctx, c, at, id)
@@ -55,7 +55,7 @@ func receivedProofWaitFixture(t *testing.T) (*gitcache.Cache, sourcecontract.Rev
 	next := f.CommitFile(t, "next")
 	marker := filepath.Join(f.Root, "proof-mode")
 	binary := filepath.Join(f.Root, "proof-git")
-	body := fmt.Sprintf("#!/bin/sh\nfor arg do\n if [ \"$arg\" = ls-remote ] && [ -f '%s' ]; then\n case $(cat '%s') in slow) sleep 4;; fail) exit 1;; esac\n fi\ndone\nexec '%s' \"$@\"\n", marker, marker, f.Binary)
+	body := fmt.Sprintf("#!/bin/sh\nfor arg do\n if [ \"$arg\" = ls-remote ] && [ -f '%s' ]; then\n case $(cat '%s') in slow) sleep 0.4;; fail) exit 1;; esac\n fi\ndone\nexec '%s' \"$@\"\n", marker, marker, f.Binary)
 	if err := os.WriteFile(binary, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +66,7 @@ func receivedProofWaitFixture(t *testing.T) (*gitcache.Cache, sourcecontract.Rev
 			return gitcache.Remote{RepositoryID: 17, URL: f.Bare, DefaultBranch: "refs/heads/main"}, nil
 		}
 	})
+	gitcache.SetRefreshWait(c, 3*time.Second)
 	f.Git(t, f.Store(), "fetch", f.Work, "+"+next+":refs/heads/main")
 	id := strings.Repeat("ab", 16)
 	record := gitcache.Reservation{

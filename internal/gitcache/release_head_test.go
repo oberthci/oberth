@@ -57,6 +57,7 @@ func checkReleaseAncestry(t *testing.T, diagnostic string, savedAnswer bool) {
 		forge.failWith(t, diagnostic)
 	}
 	gitcache.SetHeadWait(c, 300*time.Millisecond)
+	gitcache.SetRefreshWait(c, 3*time.Second)
 	head, reachable, err = c.DefaultAncestor(t.Context(), at)
 	if reachable || head.CommitSHA != "" {
 		t.Fatal("release trusted stale default history", head, reachable, err)

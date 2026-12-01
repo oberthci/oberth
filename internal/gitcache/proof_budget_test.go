@@ -15,14 +15,16 @@ import (
 func TestReviewDefaultProofRegistrationHasIndependentBound(t *testing.T) {
 	for _, entry := range []string{"default", "received"} {
 		for _, inherited := range []time.Duration{0, 100 * time.Millisecond} {
-			t.Run(entry+"/"+inherited.String(), func(t *testing.T) {
-				synctest.Test(t, func(t *testing.T) { checkProofRegistration(t, entry, inherited) })
-			})
+			for _, limit := range []time.Duration{2 * time.Second, defaultGitBudgets().refreshWait} {
+				t.Run(entry+"/"+inherited.String()+"/"+limit.String(), func(t *testing.T) {
+					synctest.Test(t, func(t *testing.T) { checkProofRegistration(t, entry, inherited, limit) })
+				})
+			}
 		}
 	}
 }
 
-func checkProofRegistration(t *testing.T, entry string, inherited time.Duration) {
+func checkProofRegistration(t *testing.T, entry string, inherited, limit time.Duration) {
 	t.Helper()
 	ctx := t.Context()
 	if inherited > 0 {
@@ -32,9 +34,9 @@ func checkProofRegistration(t *testing.T, entry string, inherited time.Duration)
 	}
 	now := (clock.RealClock{}).Now
 	stop := errors.New("registration inspection complete")
-	c := &Cache{config: Config{Now: now, Upstream: func(got context.Context, _ string) (Remote, error) {
+	c := &Cache{budgets: defaultGitBudgets(), config: Config{Now: now, Upstream: func(got context.Context, _ string) (Remote, error) {
 		deadline, ok := got.Deadline()
-		if !ok || deadline.Sub(now()) != 30*time.Second {
+		if !ok || deadline.Sub(now()) != limit {
 			t.Errorf("proof registration did not receive independent bounded wait: inherited=%v hasDeadline=%v remaining=%v", inherited, ok, deadline.Sub(now()))
 		}
 		<-time.After(time.Second)
@@ -43,6 +45,7 @@ func checkProofRegistration(t *testing.T, entry string, inherited time.Duration)
 		}
 		return Remote{}, stop
 	}}}
+	c.budgets.refreshWait = limit
 	at := sourcecontract.Revision{Repository: "origin/team/widget", Commit: strings.Repeat("a", 40)}
 	read := c.DefaultAncestor
 	if entry == "received" {
@@ -62,7 +65,7 @@ func TestReviewDefaultProofOneBoundAndFailClosed(t *testing.T) {
 		repo := "origin/team/widget"
 		remote := Remote{RepositoryID: 1, URL: t.TempDir(), DefaultBranch: "refs/heads/main"}
 		c := &Cache{
-			ctx: t.Context(),
+			ctx: t.Context(), budgets: defaultGitBudgets(),
 			config: Config{Root: t.TempDir(), Now: now, Upstream: func(context.Context, string) (Remote, error) {
 				<-time.After(5 * time.Second)
 				return remote, nil

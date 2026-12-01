@@ -157,6 +157,13 @@ func newPinFixture(t *testing.T) *pinFixture {
 
 func (x *pinFixture) start(t *testing.T) {
 	t.Helper()
+	x.startProduction(t)
+	gitcache.SetHeadWait(x.c, 500*time.Millisecond)
+	gitcache.SetRefreshWait(x.c, 3*time.Second)
+}
+
+func (x *pinFixture) startProduction(t *testing.T) {
+	t.Helper()
 	x.c = reviewNew(t, x.cfg)
 	t.Cleanup(x.forge.release)
 	for _, repo := range []string{gittest.Repository, pinnedPipeline, pinnedWire} {
@@ -179,7 +186,7 @@ func (x *pinFixture) pins() []sourcecontract.Revision {
 }
 
 // A push of a new branch whose pipeline pins its own commit and two producers
-// is admitted while no forge answers under the production wait: each
+// is admitted while no forge answers: each
 // producer pin waits its head wait and decides from the head the cache holds,
 // and the own pin never asks the forge during its own admission.
 func TestPinnedPushIsAdmittedWhileTheForgeDoesNotAnswer(t *testing.T) {

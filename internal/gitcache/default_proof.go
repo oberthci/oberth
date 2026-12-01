@@ -13,7 +13,7 @@ import (
 func (c *Cache) defaultProof(ctx context.Context, at sourcecontract.Revision, receiveID string) (sourcecontract.Ref, bool, error) {
 	// Admission may already have spent its head wait. The entire proof gets
 	// one independent bound, including registration and receive validation.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), gitport.ForgeWaitLimit)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.budgets.refreshWait)
 	defer cancel()
 	started := c.config.Now()
 	r, p, err := c.pinProducer(ctx, at)

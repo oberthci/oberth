@@ -24,12 +24,16 @@ import (
 
 // Delay the forge exchange before any output, as a fresh SSH connection does.
 // Every round requires a new producer commit absent from the consumer cache.
+// Native delays use an injected budget; forge_wait_test checks the exact
+// production 4 s, 12 s and SSH-limit boundaries with a virtual clock.
+const receiveForgeWait = 5 * time.Second
+
 func TestReceiveAcceptsSlowHealthySourceForge(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
-		head, fetch int
+		head, fetch time.Duration
 	}{
-		{"four-second exchanges", 4, 4}, {"twelve-second exchanges", 12, 12}, {"twenty-second fetch", 0, 20},
+		{"slow exchanges", 400 * time.Millisecond, 400 * time.Millisecond}, {"long exchanges", 1200 * time.Millisecond, 1200 * time.Millisecond}, {"long fetch", 0, 2 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) { t.Parallel(); checkSlowSourceReceive(t, tc.head, tc.fetch, false) })
 	}
@@ -37,7 +41,7 @@ func TestReceiveAcceptsSlowHealthySourceForge(t *testing.T) {
 
 func TestReceiveRefusesDeadSourceForgeWithinSSHBound(t *testing.T) {
 	for range 3 {
-		checkSlowSourceReceive(t, 40, 0, true)
+		checkSlowSourceReceive(t, 6*time.Second, 0, true)
 	}
 }
 
@@ -55,7 +59,7 @@ type forgeWaitReceiveResult struct {
 	diagnostics string
 }
 
-func newForgeWaitReceive(t *testing.T, headDelay, fetchDelay int, dead bool) *forgeWaitReceive {
+func newForgeWaitReceive(t *testing.T, headDelay, fetchDelay time.Duration, dead bool) *forgeWaitReceive {
 	t.Helper()
 	x := &forgeWaitReceive{consumer: gittest.New(t), producer: gittest.New(t)}
 	cfg := reviewConfig(t, x.consumer)
@@ -79,6 +83,9 @@ func newForgeWaitReceive(t *testing.T, headDelay, fetchDelay int, dead bool) *fo
 		return nil
 	}
 	x.cache = reviewNew(t, cfg)
+	gitcache.SetHeadWait(x.cache, 200*time.Millisecond)
+	gitcache.SetRefreshWait(x.cache, receiveForgeWait)
+	gitcache.SetAdmissionTimeout(x.cache, receiveForgeWait+gitport.AdmissionReserve)
 	for _, repo := range []string{gittest.Repository, pinnedPipeline} {
 		if err := x.cache.Init(t.Context(), repo); err != nil {
 			t.Fatal(err)
@@ -88,7 +95,7 @@ func newForgeWaitReceive(t *testing.T, headDelay, fetchDelay int, dead bool) *fo
 	return x
 }
 
-func (x *forgeWaitReceive) wrapper(t *testing.T, headDelay, fetchDelay int, dead bool) string {
+func (x *forgeWaitReceive) wrapper(t *testing.T, headDelay, fetchDelay time.Duration, dead bool) string {
 	t.Helper()
 	path := filepath.Join(x.consumer.Root, "git")
 	body := fmt.Sprintf(`#!/bin/sh
@@ -99,11 +106,11 @@ for arg do
 done
 if [ -n "$forge" ] && [ -f '%s' ]; then
  echo "$op" >> '%s'
- case "$op" in ls-remote) sleep %d;; fetch) sleep %d;; esac
+ case "$op" in ls-remote) sleep %.3f;; fetch) sleep %.3f;; esac
  if [ '%t' = true ]; then echo '%s' >&2; exit 128; fi
 fi
 exec '%s' "$@"
-`, x.producer.Bare, x.marker, x.reads, headDelay, fetchDelay, dead, gitssh.ReasonUnanswered, x.consumer.Binary)
+`, x.producer.Bare, x.marker, x.reads, headDelay.Seconds(), fetchDelay.Seconds(), dead, gitssh.ReasonUnanswered, x.consumer.Binary)
 	if err := os.WriteFile(path, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +146,7 @@ func (x *forgeWaitReceive) receive(t *testing.T, old, next string) forgeWaitRece
 	return result
 }
 
-func checkSlowSourceReceive(t *testing.T, headDelay, fetchDelay int, dead bool) {
+func checkSlowSourceReceive(t *testing.T, headDelay, fetchDelay time.Duration, dead bool) {
 	t.Helper()
 	x := newForgeWaitReceive(t, headDelay, fetchDelay, dead)
 	// A saved earlier answer cannot decide a new commit absent from the cache.
@@ -163,7 +170,7 @@ func checkSlowSourceReceive(t *testing.T, headDelay, fetchDelay int, dead bool) 
 		if got := x.consumer.Git(t, x.consumer.Store(), "rev-parse", "refs/heads/main"); got != old {
 			t.Fatalf("wrong exact ref: got %s want %s", got, old)
 		}
-		t.Logf("push %d/%d: head=%ds fetch=%ds dead=%t elapsed=%s", round+1, rounds, headDelay, fetchDelay, dead, result.elapsed)
+		t.Logf("push %d/%d: head=%s fetch=%s dead=%t elapsed=%s", round+1, rounds, headDelay, fetchDelay, dead, result.elapsed)
 	}
 	x.checkReads(t, rounds, dead)
 }
@@ -183,7 +190,7 @@ func checkForgeWaitReceiveResult(t *testing.T, result forgeWaitReceiveResult, de
 	if publicerr.CheckMessage(refusal.Reason(), 40) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil {
 		t.Fatal("forge refusal exceeds message bounds", result.err)
 	}
-	if result.delivered != 0 || result.elapsed < gitport.ForgeWaitLimit || result.elapsed > gitport.AdmissionWaitLimit {
+	if result.delivered != 0 || result.elapsed < receiveForgeWait || result.elapsed > receiveForgeWait+gitport.AdmissionReserve {
 		t.Fatalf("dead forge delivered or missed the forge/reporting bounds: %+v", result)
 	}
 }

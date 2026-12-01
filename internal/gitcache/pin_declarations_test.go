@@ -11,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"k8s.io/utils/clock"
 )
 
 // A pipeline binds a pin once per declaration (each template and artifact).
@@ -19,6 +20,7 @@ import (
 // of the same producer share the production short wait before the recently
 // refreshed cache decides them.
 func TestPinDeclarationsShareOneWaitForAnUnansweredHeadRead(t *testing.T) {
+	start := (clock.RealClock{}).Now()
 	x := newPinFixture(t)
 	var failures []string
 	x.cfg.PreReceive = func(ctx context.Context, _ gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
@@ -32,7 +34,7 @@ func TestPinDeclarationsShareOneWaitForAnUnansweredHeadRead(t *testing.T) {
 		}
 		return nil
 	}
-	x.start(t)
+	x.startProduction(t)
 	x.forge.arm(t, "wire")
 	var diagnostics strings.Builder
 	r := gateReceive(x.f)
@@ -42,6 +44,9 @@ func TestPinDeclarationsShareOneWaitForAnUnansweredHeadRead(t *testing.T) {
 	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
 	if err := x.c.Receive(t.Context(), r); err != nil {
 		t.Fatalf("a push with many declarations of one silent producer was refused: %v\n%s", err, diagnostics.String())
+	}
+	if elapsed := (clock.RealClock{}).Since(start); elapsed >= 35*time.Second {
+		t.Fatalf("production-default cached-pin test exceeded 35s: %s", elapsed)
 	}
 	x.mu.Lock()
 	defer x.mu.Unlock()
