@@ -305,7 +305,9 @@ makes no claim about transformed, encoded or undeclared values.
 
 Run views read cycle metadata from C7: exact count, steps in first-cycle order,
 current digest-chain metadata and bounded sequence pages with actors and fixed
-causes. Lists and waits carry summary metadata; only run get carries cycle pages.
+causes. Each returned step has assist_count from the same complete per-step aggregate,
+independent of the cycle-page cursor; `TestAssistStepCountsUseCompleteHistory` guards it.
+Lists and waits carry summary metadata; only run get carries cycle pages.
 Tests: `TestAssistPatchEqualPrivilegeOnly`, `TestAssistPatchRequiresHoldExecAuthority`,
 `TestAssistPatchReadDoesNotResume`, `TestAssistPatchMemoryLifetime`,
 `TestAssistPatchMetadataOnly`, `TestAssistPatchRefusesRunSecret`,

@@ -51,17 +51,22 @@ func listAssistCycles(ctx context.Context, tx *sql.Tx, run string) ([]model.Assi
 }
 
 func readAssistSteps(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
-	rows, err := tx.QueryContext(ctx, `SELECT step FROM assist_cycles WHERE run_id=? GROUP BY step ORDER BY min(seq)`, r.ID)
+	rows, err := tx.QueryContext(ctx, `SELECT step,count(*) FROM assist_cycles WHERE run_id=? GROUP BY step ORDER BY min(seq)`, r.ID)
 	if err != nil {
 		return databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
+	if r.Assistance.Count > 0 {
+		r.Assistance.StepCounts = map[string]int64{}
+	}
 	for rows.Next() {
 		var step string
-		if err = rows.Scan(&step); err != nil {
+		var count int64
+		if err = rows.Scan(&step, &count); err != nil {
 			return databaseError(err)
 		}
 		r.Assistance.Steps = append(r.Assistance.Steps, step)
+		r.Assistance.StepCounts[step] = count
 	}
 	return databaseError(rows.Err())
 }

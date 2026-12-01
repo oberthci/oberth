@@ -85,13 +85,15 @@ func openMemoryAssistCycle(r *stateport.Run, actor string, q stateport.HoldActio
 func summarizeMemoryAssist(r *stateport.Run) {
 	h := &r.Assistance
 	h.Count, h.Steps = int64(len(h.Cycles)), nil
-	seen := map[string]bool{}
+	h.StepCounts = nil
+	if h.Count > 0 {
+		h.StepCounts = map[string]int64{}
+	}
 	for _, cycle := range h.Cycles {
-		if !seen[cycle.Step] {
+		if h.StepCounts[cycle.Step] == 0 {
 			h.Steps = append(h.Steps, cycle.Step)
-			seen[cycle.Step] = true
 		}
-
+		h.StepCounts[cycle.Step]++
 	}
 	h.Patch = model.CurrentAssistPatch(h.Cycles)
 }

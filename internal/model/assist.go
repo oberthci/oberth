@@ -1,6 +1,7 @@
 package model
 
 import (
+	"maps"
 	"slices"
 	"time"
 )
@@ -28,14 +29,16 @@ type AssistPatch struct {
 // AssistHistory counts recorded intervention attempts, including unknown dispatch.
 // Cycles is a bounded prefix.
 type AssistHistory struct {
-	Count  int64
-	Steps  []string
-	Cycles []AssistCycle
-	Patch  AssistPatch
+	Count      int64
+	Steps      []string
+	StepCounts map[string]int64
+	Cycles     []AssistCycle
+	Patch      AssistPatch
 }
 
 func (v AssistHistory) Clone() AssistHistory {
 	v.Steps = slices.Clone(v.Steps)
+	v.StepCounts = maps.Clone(v.StepCounts)
 	v.Cycles = slices.Clone(v.Cycles)
 	for i := range v.Cycles {
 		v.Cycles[i].FinishedAt = copyPointer(v.Cycles[i].FinishedAt)

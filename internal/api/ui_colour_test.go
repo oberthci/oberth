@@ -21,6 +21,7 @@ func luminance(hex string) float64 {
 	}
 	return value
 }
+
 // palettes reads each token's value per theme: light and dark from the paired
 // tokens, then one value from each added theme's own block, which must set
 // every token exactly once.
@@ -47,10 +48,10 @@ func TestUIColourTokens(t *testing.T) {
 	_, _, css := uiSources(t)
 	colours, found := palettes(t, css)
 	const themes = 4 // light, dark, mono, color
-	if len(colours) != 9 || found != themes || len(regexp.MustCompile(`#[0-9a-f]{6}`).FindAllString(css, -1)) != 9*themes {
+	if len(colours) != 10 || found != themes || len(regexp.MustCompile(`#[0-9a-f]{6}`).FindAllString(css, -1)) != 10*themes {
 		t.Fatal("colour outside paired tokens")
 	}
-	for _, name := range []string{"fg", "muted", "accent", "passed", "failed", "running"} {
+	for _, name := range []string{"fg", "muted", "accent", "passed", "failed", "running", "assist"} {
 		for _, background := range []string{"bg", "panel"} {
 			for theme := range themes {
 				a, b := luminance(colours[name][theme]), luminance(colours[background][theme])

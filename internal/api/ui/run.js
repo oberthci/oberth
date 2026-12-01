@@ -33,9 +33,9 @@ function runHeader(run, actions, open) {
    h("span", {class: "meta-extra"}, " · ", run.started_at ? "Started " : "Created ", h("time", {datetime: run.started_at || run.created_at, title: fullTimes(run)}, time(run.started_at || run.created_at)))), runDetail(run, open, origin))].filter(Boolean);
 }
 function fitRunHeader(row) {
- const counts = row.querySelector(".run-counts"), gap = parseFloat(getComputedStyle(row).columnGap), countGap = parseFloat(getComputedStyle(counts).columnGap);
+ const counts = row.querySelector(".run-counts"), style = getComputedStyle(row), gap = parseFloat(style.columnGap), countGap = parseFloat(getComputedStyle(counts).columnGap);
  const items = row.querySelectorAll(":scope > :not(.run-counts), .run-counts > span");
- const width = Array.from(items).reduce((total, node) => total + node.getBoundingClientRect().width, 0) + (row.children.length - 1) * gap + (counts.children.length - 1) * countGap;
+ const width = Array.from(items).reduce((total, node) => total + node.getBoundingClientRect().width, 0) + (style.gridTemplateColumns.split(" ").length - 1) * gap + (counts.children.length - 1) * countGap;
  row.classList.toggle("wrap-counts", width > row.clientWidth);
  fitRunMetadata(row.parentElement.querySelector(".run-metadata"));
 }
@@ -63,4 +63,27 @@ function updateSelectedStep(view, selected) {
 function stepHeader(step, open = false) {
  const reason = step.display_reason;
  return [h("h2", {}, step.name + " · " + step.status), reason ? h("p", {}, reason) : null, detail(step.detail, open)].filter(Boolean);
+}
+function assistMark(count) {
+ if (!(count > 0)) return null;
+ const label = "assisted ×" + count;
+ return h("span", {class: "assist-mark", title: label, role: "img", "aria-label": label}, document.querySelector("#assist-mark").content.cloneNode(true));
+}
+function stepRows(view, steps, path, pane) {
+ const rows = [];
+ for (let start = 0; start < steps.length;) {
+  const group = steps[start].parallel_group;
+  let end = start + 1;
+  while (group && end < steps.length && steps[end].parallel_group === group) end++;
+  const items = steps.slice(start, end).map(step => stepRow(view, step, path, pane));
+  if (group && end - start > 1) rows.push(h("div", {class: "parallel-steps"}, h("span", {class: "parallel-rail", "aria-hidden": "true"}), ...items));
+  else rows.push(...items);
+  start = end;
+ }
+ return rows;
+}
+function stepRow(view, step, path, pane) {
+ return h("a", {class: "row", href: "#log", "data-key": step.plan_path, "aria-current": view.selected === step.plan_path ? "step" : null, onclick: event => {
+  event.preventDefault(); chooseStep(view, step, path, pane, true);
+ }}, state(step.status), h("span", {class: "mono step-name", title: step.name}, step.name), h("span", {class: "step-marks"}, step.credential_intent ? h("span", {class: "secret"}, "secret") : null, assistMark(step.assist_count)), clock(step));
 }

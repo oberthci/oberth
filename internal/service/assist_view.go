@@ -20,6 +20,9 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 		return err
 	}
 	out.AssistCount, out.AssistSteps = h.Count, h.Steps
+	for i := range out.Steps {
+		out.Steps[i].AssistCount = h.StepCounts[out.Steps[i].Path]
+	}
 	out.AssistPatch = &stepmodel.AssistPatch{PatchDigest: h.Patch.Digest, Bytes: h.Patch.Size, State: h.Patch.State, Version: h.Patch.Version}
 	for _, c := range h.Cycles {
 		out.AssistCycles = append(out.AssistCycles, apicontract.AssistCycle{Sequence: c.Sequence, Step: c.Step, Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})

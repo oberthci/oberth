@@ -252,24 +252,6 @@ function runScreen(view, id) {
   else updateSelectedStep(view, selected);
  };
 }
-function stepRows(view, steps, path, pane) {
- const rows = [];
- for (let start = 0; start < steps.length;) {
-  const group = steps[start].parallel_group;
-  let end = start + 1;
-  while (group && end < steps.length && steps[end].parallel_group === group) end++;
-  const items = steps.slice(start, end).map(step => stepRow(view, step, path, pane));
-  if (group && end - start > 1) rows.push(h("div", {class: "parallel-steps"}, h("span", {class: "parallel-rail", "aria-hidden": "true"}), ...items));
-  else rows.push(...items);
-  start = end;
- }
- return rows;
-}
-function stepRow(view, step, path, pane) {
- return h("a", {class: "row", href: "#log", "data-key": step.plan_path, "aria-current": view.selected === step.plan_path ? "step" : null, onclick: event => {
-  event.preventDefault(); chooseStep(view, step, path, pane, true);
- }}, state(step.status), h("span", {class: "mono step-name", title: step.name}, step.name), step.credential_intent ? h("span", {class: "secret"}, "secret") : h("span"), clock(step));
-}
 function chooseStep(view, step, path, pane, scroll) {
  view.logStep = step;
  view.selected = step.plan_path; view.logs?.abort(); view.logs = new AbortController();

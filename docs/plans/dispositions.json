@@ -9390,18 +9390,18 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "7b3969f7ff64ea944206d30daba9cd8589ef370d1fd0b19de787e0540b38bc50",
+    "docs/plans/c1-transport-and-tool-registry.md": "1b613f558f43ab7a7c09c94ff31c5e6223d4d85c41f1d712aa31354a384a060b",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
-    "docs/plans/c11-cli-and-server-composition.md": "edcac3bf3d912b3fb2c3213886853810ff7453b5feed7c0209bc869933d31635",
+    "docs/plans/c11-cli-and-server-composition.md": "98e8fb56877189dbc89a317a9ebb1874921dbdfadd7365785b4c4c1f3df0eb26",
     "docs/plans/c12-agent-client.md": "ed6bceb6846847b8278cc6a6d2a9ad08049f3b27f9436a1b83fb58721af7100d",
     "docs/plans/c13-own-pipelines.md": "484a485bd59da194c24d098c7ad5251ca3c4235dab08f39b914eb51a8ed793c0",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "0c748e1feb211ab243b6247316193ed77825720696d2135b6b1fcc7c32338dac",
+    "docs/plans/c2-service-actions-and-history.md": "6f272258c6f05b6ded9dc9d53241716c4c3ff2ecc7fb87bc0fd85f2c374e7dce",
     "docs/plans/c3-wiring-and-submission.md": "e15ba99fdabd50951dd6bb00c2649e78bfe2fa1495b4d8206419bff2cbe0da4a",
     "docs/plans/c4-admission-rules-and-plan.md": "03fc48f08e14102b6321437cb9cd92c4260d9bdbad7325e5c2f49b0f470255d5",
     "docs/plans/c5-native-execution.md": "453276167b82ec8175fa6b25cecf3b07fc65c4ab8e0dcfb37046b9c938a1a28d",
     "docs/plans/c6-source-delivery.md": "063f8f3e98c6392fa7b66b8174f270ecbb067689d52d6c25084ec6b10d6d79cb",
-    "docs/plans/c7-durable-state.md": "7d5e82b5aec49563366aa3c170969bf70a8b238d1c3613b654fcfc4f8789f011",
+    "docs/plans/c7-durable-state.md": "8e197bd3594c89d6c6ad1e141cab37837def42fdef48eab7d68e3e9d4d1972ee",
     "docs/plans/c8-logs.md": "48d99c2241c907cd38688b5bd467fc52c75af3e7983599fd025a467261a60eaf",
     "docs/plans/c9-install-and-upgrade.md": "6da60008f5f3de6346fde2b07e57c01faba405343296ebd249bbddd71d28c785"
   },

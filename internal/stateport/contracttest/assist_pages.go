@@ -9,7 +9,11 @@ import (
 func checkAssistCyclePages(t *testing.T, f RunFixture) {
 	r := assistCycleRun(t, f)
 	for i := 1; i <= 205; i++ {
-		r = writeCycle(t, f, "actor", cycleIntent(r, "build", int64(i)))
+		step := "build"
+		if i > 200 {
+			step = "test"
+		}
+		r = writeCycle(t, f, "actor", cycleIntent(r, step, int64(i)))
 	}
 	reader, ok := f.Port.(interface {
 		AssistHistory(context.Context, string, int64, int) (model.AssistHistory, error)
@@ -21,14 +25,10 @@ func checkAssistCyclePages(t *testing.T, f RunFixture) {
 	count := 0
 	for {
 		h, err := reader.AssistHistory(t.Context(), r.ID, after, 50)
-		if err != nil || h.Count != 205 {
-			t.Fatal(h.Count, err)
-		}
+		checkAssistPageSummary(t, h, err)
+		h.StepCounts["build"] = 0
 		if len(h.Cycles) == 0 {
 			break
-		}
-		if len(h.Cycles) > 50 {
-			t.Fatal("unbounded page")
 		}
 		for _, c := range h.Cycles {
 			if c.Sequence != after+1 || c.Actor != "actor" {
@@ -42,6 +42,19 @@ func checkAssistCyclePages(t *testing.T, f RunFixture) {
 		t.Fatal("lost cycle tail", count)
 	}
 	checkAssistPageBounds(t, f, r.ID)
+}
+
+func checkAssistPageSummary(t *testing.T, h model.AssistHistory, err error) {
+	t.Helper()
+	if err != nil || h.Count != 205 {
+		t.Fatal(h.Count, err)
+	}
+	if h.StepCounts["build"] != 200 || h.StepCounts["test"] != 5 {
+		t.Fatal("step counts depend on cycle page", h.StepCounts)
+	}
+	if len(h.Cycles) > 50 {
+		t.Fatal("unbounded page")
+	}
 }
 
 func checkAssistPageBounds(t *testing.T, f RunFixture, id string) {

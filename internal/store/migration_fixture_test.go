@@ -55,6 +55,9 @@ func readFixture(directory, stem string) ([]byte, migrationFixture, error) {
 	if err := json.Unmarshal(metadata, &fixture); err != nil {
 		return nil, fixture, err
 	}
+	if err := fixture.projectAssistStepCounts(); err != nil {
+		return nil, fixture, err
+	}
 	fixture.Run.Assistance = fixture.Assistance.Clone()
 	builder, err := os.ReadFile(name + "_build_test.go.txt")
 	if err != nil {
@@ -194,4 +197,18 @@ func migrationCycleRows(t *testing.T, s *Store) []json.RawMessage {
 	}
 	requireOK(t, rows.Err())
 	return result
+}
+
+func (f *migrationFixture) projectAssistStepCounts() error {
+	if f.Assistance.Count == 0 {
+		return nil
+	}
+	if int64(len(f.Assistance.Cycles)) != f.Assistance.Count {
+		return fmt.Errorf("schema %d fixture has incomplete cycle projection evidence", f.Schema)
+	}
+	f.Assistance.StepCounts = map[string]int64{}
+	for _, cycle := range f.Assistance.Cycles {
+		f.Assistance.StepCounts[cycle.Step]++
+	}
+	return nil
 }

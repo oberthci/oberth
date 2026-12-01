@@ -323,6 +323,9 @@ Run summaries expose exact assist_count, ordered assist_steps and digest/size/st
 metadata. Run get additionally pages attributed assist_cycles at 50 by default,
 maximum 200, using next_assist_after. The browser reuses its reason and detail
 areas for `assisted ×N · steps · actors` and per-cycle outcomes. Zero-cycle taint
-retains `assisted; not evidence`, never `×0`; no new status, row label or colour.
+retains `assisted; not evidence`, never `×0`; no new status or run-row label.
+Run steps carry optional assist_count from the complete C7 cycle aggregate. A tiny yellow
+wrench sits beside existing per-step marks, titled `assisted ×N` for that step; zero is absent.
+`TestUIStepAssistanceMarks` and the assisted-steps browser check guard its inline rendering.
 `TestAssistPatchTransportSurface`, `TestAssistDisplayCountStepsActors` and
 `TestAssistMessageBounds` guard the surface and complete bounded messages.

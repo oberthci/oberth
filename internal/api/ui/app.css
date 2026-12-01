@@ -1,6 +1,6 @@
 /* The previous dashboard's look: night palette by default where the viewer
    prefers dark, a cool light palette otherwise; cards, pills and a terminal
-   log pane. Every colour comes from the nine paired tokens below. */
+   log pane. Every colour comes from the ten paired tokens below. */
 :root {
  color-scheme: light dark;
  --bg: light-dark(#f6f7fb, #282a36);
@@ -12,6 +12,7 @@
  --passed: light-dark(#116329, #50fa7b);
  --failed: light-dark(#cf222e, #ff5555);
  --running: light-dark(#8a5f00, #f0c040);
+ --assist: light-dark(#8a5f00, #f0c040);
  --panel2: color-mix(in srgb, var(--line) 35%, var(--panel));
  --edge: color-mix(in srgb, var(--line) 60%, var(--muted));
  --shadow: color-mix(in srgb, var(--fg) 7%, transparent);
@@ -161,6 +162,9 @@ a.row:focus-visible { outline-offset: -2px; }
 .steps [aria-current="step"] { background: var(--panel2); color: var(--fg); font-weight: 600; border-left-color: var(--accent); }
 .steps .duration { color: var(--muted); text-align: right; }
 .steps > button { margin: 8px 14px 0; }
+.step-marks { display: inline-flex; align-items: center; gap: 4px; }
+.assist-mark { display: inline-flex; color: var(--assist); }
+.assist-mark svg { width: 11px; height: 11px; fill: currentColor; }
 .secret { padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 10px; font-weight: 400; line-height: 14px; letter-spacing: .04em; }
 .log { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .log h2 { font-size: 13px; }
@@ -347,8 +351,8 @@ a.repo-group .chevron { visibility: hidden; }
 [data-theme="light"] { color-scheme: light; }
 [data-theme="dark"] { color-scheme: dark; }
 
-/* Two more themes: the same interface reduced to type, hairlines and one
-   light. Each sets the nine colour tokens; the shared rules after them only
+/* Two more themes: type, hairlines and one light, plus the yellow assistance
+   mark. Each sets the ten colour tokens; the shared rules after them only
    take things away (fills, corners, shadows, pills, the bar on the log) and
    set labels as small spaced capitals. */
 :root[data-theme="mono"] {
@@ -362,6 +366,7 @@ a.repo-group .chevron { visibility: hidden; }
  --passed: #b4b3ad;
  --failed: #ffffff;
  --running: #ffffff;
+ --assist: #f0c040;
 }
 :root[data-theme="color"] {
  color-scheme: dark;
@@ -374,6 +379,7 @@ a.repo-group .chevron { visibility: hidden; }
  --passed: #5fd3c6;
  --failed: #ff5fa8;
  --running: #f0a45c;
+ --assist: #f0c040;
 }
 :root:is([data-theme="mono"], [data-theme="color"]) {
  font-family: system-ui, sans-serif;

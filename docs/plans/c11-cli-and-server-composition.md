@@ -350,3 +350,8 @@ existing detail area. Run get continues cycle history with --assist-after and
 --assist-limit. Zero-cycle assisted runs keep their evidence-exclusion reason
 and never print ×0. `TestAssistDisplayCountStepsActors` measures the CLI, browser
 and service projections; canonical CLI and transport tests cover the command.
+
+The web step list places a tiny yellow wrench in its existing mark cell beside secret tags.
+Its tooltip is `assisted ×N`, using that step's complete history count; zero is not rendered.
+The status, four-column row layout and selection stay unchanged. `TestUIStepAssistanceMarks`
+and the assisted-steps browser check guard counts, root steps, colours and inline size.
