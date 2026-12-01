@@ -179,7 +179,7 @@ func (x *pinFixture) pins() []sourcecontract.Revision {
 }
 
 // A push of a new branch whose pipeline pins its own commit and two producers
-// is admitted within the real admission deadline while no forge answers: each
+// is admitted while no forge answers under an injected short wait: each
 // producer pin waits its head wait and decides from the head the cache holds,
 // and the own pin never asks the forge during its own admission.
 func TestPinnedPushIsAdmittedWhileTheForgeDoesNotAnswer(t *testing.T) {
@@ -197,6 +197,7 @@ func TestPinnedPushIsAdmittedWhileTheForgeDoesNotAnswer(t *testing.T) {
 		return nil
 	}
 	x.start(t)
+	gitcache.SetHeadWait(x.c, 300*time.Millisecond)
 	tip := x.f.Commit
 	for i := range 45 {
 		x.f.Write(t, "change", []byte(fmt.Sprint(i)))

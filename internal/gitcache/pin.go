@@ -5,17 +5,10 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
-	"time"
 
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
-
-// headDeadline is how long an ordinary pin waits for the forge's default
-// head before it may use a cached head. A slower read continues in the background, and
-// several slow producers still fit in a push's 30-second admission and in a
-// rerun's 10-second request bound.
-const headDeadline = 3 * time.Second
 
 // Pin reads producer identity and fresh ancestry; it creates no retention refs.
 // ReceiveSource uses the same read in quarantine without importing pushed data.

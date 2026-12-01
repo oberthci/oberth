@@ -126,7 +126,7 @@ func TestDemandRefreshPreservesPendingReceiveInventory(t *testing.T) {
 }
 
 // A refresh fetch is bounded by the background bound (thirty minutes), not by
-// its caller's fifteen-second wait, so a fetch with much to transfer can end.
+// its caller's thirty-second wait, so a fetch with much to transfer can end.
 func TestDemandRefreshBoundsForgeWork(t *testing.T) {
 	f := gittest.New(t)
 	cfg := reviewConfig(t, f)

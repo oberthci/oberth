@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -14,8 +15,8 @@ import (
 // A pipeline binds a pin once per declaration (each template and artifact).
 // With the producer's forge not answering its head read, the declarations of
 // one admission wait for that read once, not once each: twelve declarations
-// of the same producer fit the real 30-second admission with the real
-// 3-second head wait, and the recently refreshed cache decides them.
+// of the same producer share an injected short wait before the recently
+// refreshed cache decides them. The default SSH wait is tested separately.
 func TestPinDeclarationsShareOneWaitForAnUnansweredHeadRead(t *testing.T) {
 	x := newPinFixture(t)
 	var failures []string
@@ -31,6 +32,7 @@ func TestPinDeclarationsShareOneWaitForAnUnansweredHeadRead(t *testing.T) {
 		return nil
 	}
 	x.start(t)
+	gitcache.SetHeadWait(x.c, 300*time.Millisecond)
 	x.forge.arm(t, "wire")
 	var diagnostics strings.Builder
 	r := gateReceive(x.f)

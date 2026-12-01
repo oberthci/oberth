@@ -17,10 +17,6 @@ import (
 // RefreshInterval bounds how long demand reads reuse a forge snapshot or failure.
 const RefreshInterval = 45 * time.Second
 
-// refreshDeadline is how long a caller waits for the repository's forge fetch
-// before it reads the cache or is told the fetch continues; the fetch itself
-// runs to the background bound.
-const refreshDeadline = 15 * time.Second
 const refreshFailureFile = "oberth-refresh-failed"
 const lookFile = "oberth-looked"
 
@@ -37,7 +33,7 @@ func (c *Cache) refresh(ctx context.Context, repo string, force bool) error {
 	return err
 }
 
-// refreshQuietly waits at most refreshDeadline, within ctx, for the
+// refreshQuietly waits at most forgeWaitLimit, within ctx, for the
 // repository's forge fetch, starting one when none runs. The fetch runs under
 // the cache lifetime and the background bound, one per repository at a time,
 // so a fetch with much to transfer finishes even when no caller waits that

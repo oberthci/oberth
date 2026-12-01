@@ -1,0 +1,197 @@
+//go:build linux
+
+package gitcache_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/gitcache"
+	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/gitssh"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/sourcecontract"
+	"k8s.io/utils/clock"
+)
+
+// Delay the forge exchange before any output, as a fresh SSH connection does.
+// Every round requires a new producer commit absent from the consumer cache.
+func TestReceiveAcceptsSlowHealthySourceForge(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		head, fetch int
+	}{
+		{"four-second exchanges", 4, 4}, {"twelve-second exchanges", 12, 12}, {"twenty-second fetch", 0, 20},
+	} {
+		t.Run(tc.name, func(t *testing.T) { t.Parallel(); checkSlowSourceReceive(t, tc.head, tc.fetch, false) })
+	}
+}
+
+func TestReceiveRefusesDeadSourceForgeWithinSSHBound(t *testing.T) {
+	checkSlowSourceReceive(t, 10, 0, true)
+}
+
+type forgeWaitReceive struct {
+	consumer, producer           *gittest.Fixture
+	cache                        *gitcache.Cache
+	at                           sourcecontract.Revision
+	marker, reads, producerStore string
+}
+
+type forgeWaitReceiveResult struct {
+	err         error
+	delivered   int
+	elapsed     time.Duration
+	diagnostics string
+}
+
+func newForgeWaitReceive(t *testing.T, headDelay, fetchDelay int, dead bool) *forgeWaitReceive {
+	t.Helper()
+	x := &forgeWaitReceive{consumer: gittest.New(t), producer: gittest.New(t)}
+	cfg := reviewConfig(t, x.consumer)
+	cfg.Upstream = func(_ context.Context, repo string) (gitcache.Remote, error) {
+		bare := x.consumer.Bare
+		if repo == pinnedPipeline {
+			bare = x.producer.Bare
+		}
+		return gitcache.Remote{RepositoryID: 1, URL: bare, DefaultBranch: "refs/heads/main"}, nil
+	}
+	x.marker, x.reads = filepath.Join(x.consumer.Root, "armed"), filepath.Join(x.consumer.Root, "forge-reads")
+	cfg.Binary = x.wrapper(t, headDelay, fetchDelay, dead)
+	cfg.PreReceive = func(ctx context.Context, _ gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
+		id, reachable, err := s.Pin(ctx, x.at)
+		if err != nil {
+			return err
+		}
+		if id != 1 || !reachable {
+			return errors.New("exact producer commit is not reachable")
+		}
+		return nil
+	}
+	x.cache = reviewNew(t, cfg)
+	for _, repo := range []string{gittest.Repository, pinnedPipeline} {
+		if err := x.cache.Init(t.Context(), repo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	x.producerStore = filepath.Join(cfg.Root, "origin", "team", "pipeline.git")
+	x.consumer.Git(t, x.consumer.Store(), "fetch", x.consumer.Bare, "+refs/heads/*:refs/heads/*")
+	return x
+}
+
+func (x *forgeWaitReceive) wrapper(t *testing.T, headDelay, fetchDelay int, dead bool) string {
+	t.Helper()
+	path := filepath.Join(x.consumer.Root, "git")
+	body := fmt.Sprintf(`#!/bin/sh
+forge= op=
+for arg do
+ [ "$arg" = '%s' ] && forge=1
+ case "$arg" in ls-remote|fetch) op=$arg;; esac
+done
+if [ -n "$forge" ] && [ -f '%s' ]; then
+ echo "$op" >> '%s'
+ case "$op" in ls-remote) sleep %d;; fetch) sleep %d;; esac
+ if [ '%t' = true ]; then echo '%s' >&2; exit 128; fi
+fi
+exec '%s' "$@"
+`, x.producer.Bare, x.marker, x.reads, headDelay, fetchDelay, dead, gitssh.ReasonUnanswered, x.consumer.Binary)
+	if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func (x *forgeWaitReceive) advance(t *testing.T, round int) string {
+	t.Helper()
+	x.producer.Write(t, "producer.txt", fmt.Appendf(nil, "producer %d\n", round))
+	commit := x.producer.CommitFile(t, "advance producer")
+	x.producer.Git(t, x.producer.Work, "push", "-q", x.producer.Bare, "HEAD:refs/heads/main")
+	x.at = sourcecontract.Revision{Repository: pinnedPipeline, Commit: commit}
+	gittest.ExpireRefresh(t, x.producerStore)
+	if err := os.WriteFile(x.marker, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	x.consumer.Write(t, "consumer.txt", fmt.Appendf(nil, "consumer %d\n", round))
+	return x.consumer.CommitFile(t, "advance consumer")
+}
+
+func (x *forgeWaitReceive) receive(t *testing.T, old, next string) forgeWaitReceiveResult {
+	t.Helper()
+	var diagnostics bytes.Buffer
+	result := forgeWaitReceiveResult{}
+	started := (clock.RealClock{}).Now()
+	result.err = x.cache.Receive(t.Context(), gitcache.ReceiveRequest{
+		Repository: gittest.Repository, Actor: "operator", Fingerprint: "key", AlwaysRun: true, AllowDefault: true,
+		Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: x.consumer.Commit},
+		Input:     receiveInput(t, x.consumer, old, next), Output: &diagnostics,
+		Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) { result.delivered++; return nil, nil },
+	})
+	result.elapsed = (clock.RealClock{}).Since(started)
+	result.diagnostics = diagnostics.String()
+	return result
+}
+
+func checkSlowSourceReceive(t *testing.T, headDelay, fetchDelay int, dead bool) {
+	t.Helper()
+	x := newForgeWaitReceive(t, headDelay, fetchDelay, dead)
+	old, rounds := x.consumer.Commit, 2
+	if dead {
+		rounds = 1
+	}
+	for round := range rounds {
+		next := x.advance(t, round)
+		result := x.receive(t, old, next)
+		checkForgeWaitReceiveResult(t, result, dead)
+		if !dead {
+			old = next
+		}
+		if got := x.consumer.Git(t, x.consumer.Store(), "rev-parse", "refs/heads/main"); got != old {
+			t.Fatalf("wrong exact ref: got %s want %s", got, old)
+		}
+		t.Logf("push %d/%d: head=%ds fetch=%ds dead=%t elapsed=%s", round+1, rounds, headDelay, fetchDelay, dead, result.elapsed)
+	}
+	x.checkReads(t, rounds, dead)
+}
+
+func checkForgeWaitReceiveResult(t *testing.T, result forgeWaitReceiveResult, dead bool) {
+	t.Helper()
+	if !dead {
+		if result.err != nil || result.delivered != 1 {
+			t.Fatalf("healthy source push refused after %s: deliveries=%d err=%v\n%s", result.elapsed, result.delivered, result.err, result.diagnostics)
+		}
+		return
+	}
+	var refusal *publicerr.Error
+	if !errors.As(result.err, &refusal) || refusal.Reason() != gitcache.ReasonForgeSilent {
+		t.Fatalf("dead forge lost distinct refusal: %v\n%s", result.err, result.diagnostics)
+	}
+	if publicerr.CheckMessage(refusal.Reason(), 40) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil {
+		t.Fatal("forge refusal exceeds message bounds", result.err)
+	}
+	if result.delivered != 0 || result.elapsed > 15*time.Second {
+		t.Fatalf("dead forge delivered or exceeded transport bound: %+v", result)
+	}
+}
+
+func (x *forgeWaitReceive) checkReads(t *testing.T, rounds int, dead bool) {
+	t.Helper()
+	raw, err := os.ReadFile(x.reads)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(raw), "ls-remote\n"); got != rounds {
+		t.Fatalf("head exchanges retried: %d want %d", got, rounds)
+	}
+	if !dead {
+		if got := strings.Count(string(raw), "fetch\n"); got != rounds {
+			t.Fatalf("fetches retried: %d want %d", got, rounds)
+		}
+	}
+}

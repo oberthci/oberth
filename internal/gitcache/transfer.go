@@ -2,7 +2,9 @@ package gitcache
 
 import (
 	"context"
+	"fmt"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
+	"k8s.io/utils/clock"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -122,6 +124,12 @@ func (c *Cache) awaitTransfer(ctx context.Context, key string, t *transfer) (out
 	case <-t.done:
 	default:
 		defer sourcedelivery.Measure(ctx, transferPhase(key), true)()
+		if c.config.Log != nil {
+			started := (clock.RealClock{}).Now()
+			defer func() {
+				c.config.Log(reasonForgeWait, fmt.Sprintf("%s_wait=%s", transferPhase(key), (clock.RealClock{}).Since(started)))
+			}()
+		}
 		select {
 		case <-t.done:
 		case <-ctx.Done():

@@ -1,6 +1,7 @@
 package gitcache
 
 const (
+	reasonForgeWait        = "Forge wait"
 	reasonUpdateCount      = "push has more than 256 refs"
 	remedyUpdateCount      = "Push at most 256 refs at a time."
 	reasonReceiveRepair    = "receive refs need manual repair"

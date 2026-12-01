@@ -10,14 +10,15 @@ import (
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
-// proofDeadline covers registration, the SSH shim's ten-second dial and
-// ten-second handshake, the head response and local ancestry check.
-const proofDeadline = 30 * time.Second
+// forgeWaitLimit covers the SSH shim's ten-second dial and ten-second
+// handshake, with ten seconds for the response and local checks. Head reads,
+// object reads, refreshes and independent default proofs share this policy.
+const forgeWaitLimit = 30 * time.Second
 
 func (c *Cache) defaultProof(ctx context.Context, at sourcecontract.Revision, receiveID string) (sourcecontract.Ref, bool, error) {
 	// Admission may already have spent its head wait. The entire proof gets
 	// one independent bound, including registration and receive validation.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), proofDeadline)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), forgeWaitLimit)
 	defer cancel()
 	started := c.config.Now()
 	r, p, err := c.pinProducer(ctx, at)

@@ -14,7 +14,7 @@ import (
 type gitBudgets struct{ idle, local, transfer, cleanup, background, refreshWait, headWait time.Duration }
 
 func defaultGitBudgets() gitBudgets {
-	return gitBudgets{idle: time.Minute, local: 10 * time.Minute, transfer: time.Hour, cleanup: time.Minute, background: backgroundBound, refreshWait: refreshDeadline, headWait: headDeadline}
+	return gitBudgets{idle: time.Minute, local: 10 * time.Minute, transfer: time.Hour, cleanup: time.Minute, background: backgroundBound, refreshWait: forgeWaitLimit, headWait: forgeWaitLimit}
 }
 func transferCommand(args []string) bool {
 	switch nativeOperation(args) {
