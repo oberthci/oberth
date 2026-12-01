@@ -1,8 +1,7 @@
 package admissioncontract
 
-// AssistEnabled is the single dormant gate, shared by admission and resume.
-// C5's enablement conditions must close before this can change.
-const AssistEnabled = false
+// AssistEnabled is the single release gate for admission, resume and installer RBAC.
+const AssistEnabled = true
 
 const (
 	CredentialWithheldReason   = "credential withheld: not default branch"

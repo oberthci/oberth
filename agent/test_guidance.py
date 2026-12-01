@@ -146,11 +146,8 @@ def check_guidance(skill, instructions, commands=None):
         check_commands(text, commands)
         check_invocations(text, tools)
         references = set(re.findall(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b", text))
-        planned = {"run_patch"} if "const AssistEnabled = false" in (ROOT / "internal/admissioncontract/plan.go").read_text() else set()
-        if planned - tools and "stays dormant while assist is off" not in instructions:
-            raise ValueError("unavailable patch guidance must remain dormant")
-        if references - tools - FIELD_NAMES - actions - planned:
-            raise ValueError("unknown tool or field: " + str(references - tools - FIELD_NAMES - actions - planned))
+        if references - tools - FIELD_NAMES - actions:
+            raise ValueError("unknown tool or field: " + str(references - tools - FIELD_NAMES - actions))
         # The host's prescribed Task-handle reads replace model timer loops.
         workflow = text.replace("Poll tasks/get on each handle, honoring pollIntervalMs: two seconds initially, ten after one minute.", "")
         if re.search(r"\bsleep\b|\bpoll(?:ing)?\b|every\s+(?:\d+\s*s\b|minute\b)|until (?:it passes|green)", workflow, re.I):
@@ -242,11 +239,11 @@ class GuidanceContract(unittest.TestCase):
         self.assertIn('func (p ResumePlan) Mode() string { return "retry" }', binding)
         self.assertIn("Mode: plan.Mode()", implementation)
         self.assertNotIn("plan.InPod", implementation)
-        self.assertIn("const AssistEnabled = false", (ROOT / "internal/admissioncontract/plan.go").read_text())
+        self.assertIn("const AssistEnabled = true", (ROOT / "internal/admissioncontract/plan.go").read_text())
         self.assertIn("const assistEnabled = admissioncontract.AssistEnabled", (ROOT / "internal/app/messages.go").read_text())
         self.assertEqual(set(re.findall(r'mode:"([^"]+)"', text)), {"retry"})
-        self.assertIn("stays dormant while assist is off", text)
-        self.assertIn("revision-4 assist and secret-route guards", text)
+        self.assertIn("Held-step assistance is enabled for explicit opt-in runs", text)
+        self.assertIn("assist and secret-route guards", text)
         self.assertNotIn("committed parked F ->", text)
         self.assertNotIn('mode:"in-pod"', text)
 

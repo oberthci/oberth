@@ -70,7 +70,7 @@ func TestSamePodGuidanceRetainsEnablementAndEvidence(t *testing.T) {
 	f := setup(t, nil)
 	text := strings.Join(strings.Fields(servedSkillText(t, f)), " ")
 	for _, phrase := range []string{
-		`mode:"retry"`, "revision-4 assist and secret-route guards",
+		`mode:"retry"`, "assist and secret-route guards",
 		"Native deadlines keep counting", "outputs.result", "No observer, form, retry advice",
 		"never evidence", "Do not request RF without that consent",
 		`run_resume {"id":"11111111","step":"test","hold_generation":1}`,
@@ -82,8 +82,8 @@ func TestSamePodGuidanceRetainsEnablementAndEvidence(t *testing.T) {
 			t.Error("resume guidance omitted guard", phrase)
 		}
 	}
-	if admissioncontract.AssistEnabled || !strings.Contains(text, "stays dormant while assist is off") {
-		t.Fatal("skill enabled dormant assistance")
+	if !admissioncontract.AssistEnabled || !strings.Contains(text, "Held-step assistance is enabled for explicit opt-in runs") {
+		t.Fatal("skill does not describe the enabled release")
 	}
 	if strings.Contains(text, "automatically run_rerun") {
 		t.Fatal("guidance created implicit work")

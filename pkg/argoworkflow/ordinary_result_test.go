@@ -9,11 +9,8 @@ import (
 	core "k8s.io/api/core/v1"
 )
 
-func TestOrdinaryPreparationSkipsDormantResultScan(t *testing.T) {
+func TestPreparationFreezesResultConsumption(t *testing.T) {
 	t.Parallel()
-	if admissioncontract.AssistEnabled {
-		t.Fatal("ordinary preparation requires the dormant assist gate")
-	}
 	w := simpleWorkflow()
 	w.Spec.Templates[0].Inputs.Parameters = []wf.Parameter{{Name: "message", Default: wf.AnyStringPtr("")}}
 	w.Spec.Templates[0].Outputs.Parameters = []wf.Parameter{{Name: "value", ValueFrom: &wf.ValueFrom{Path: "/tmp/value"}}}
@@ -51,8 +48,8 @@ func assertOrdinaryResumeFacts(t *testing.T, plan admissioncontract.Plan) {
 		t.Fatal("ordinary preparation lost its plan", plan)
 	}
 	for _, e := range plan.Entries {
-		if e.ResultConsumed || !e.SecretRoute || !e.OutputParameters {
-			t.Fatal("ordinary preparation scanned dormant results or lost retry safety facts", e)
+		if !e.ResultConsumed || !e.SecretRoute || !e.OutputParameters {
+			t.Fatal("preparation lost consumed-result or retry safety facts", e)
 		}
 	}
 }

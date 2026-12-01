@@ -15,7 +15,7 @@ import (
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
 
-func TestAssistPushRunsWithoutAssistAndWarnsOnce(t *testing.T) {
+func TestAssistPushReachesAuthorityAndNativePreparation(t *testing.T) {
 	t.Parallel()
 	for _, gated := range []bool{true, false} {
 		t.Run(map[bool]string{true: "gated", false: "receive_replay"}[gated], func(t *testing.T) { checkAssistPush(t, gated) })
@@ -24,7 +24,7 @@ func TestAssistPushRunsWithoutAssistAndWarnsOnce(t *testing.T) {
 func checkAssistPush(t *testing.T, gated bool) {
 	t.Helper()
 	f := newFixture(t)
-	preparations := expectAssistOff(t, f)
+	preparations := expectAssist(t, f, true)
 	s := f.new(t)
 	r := receive()
 	r.Source = f.source
@@ -39,7 +39,7 @@ func checkAssistPush(t *testing.T, gated bool) {
 	}
 	for range 2 {
 		result, err := s.Deliver(t.Context(), r)
-		assertUnassistedPushStarted(t, result, err)
+		assertAssistPushStarted(t, result, err)
 	}
 	if *preparations != 2 || f.prepares.Load() != 2 || f.creates.Load() != 2 {
 		t.Fatal("replay repeated preparation or native creation")
@@ -48,12 +48,12 @@ func checkAssistPush(t *testing.T, gated bool) {
 		t.Fatal("push caller's option was mutated")
 	}
 }
-func assertUnassistedPushStarted(t *testing.T, result app.PushResult, err error) {
+func assertAssistPushStarted(t *testing.T, result app.PushResult, err error) {
 	t.Helper()
 	if err != nil || len(result.Outcomes) != 2 {
 		t.Fatal("assist option prevented submission", result, err)
 	}
-	assertAssistWarning(t, result, 1)
+	assertAssistWarning(t, result, 0)
 	for _, outcome := range result.Outcomes {
 		if outcome.State != "started" {
 			t.Fatal("run did not start", outcome)
@@ -64,7 +64,7 @@ func assertUnassistedPushStarted(t *testing.T, result app.PushResult, err error)
 func TestPushWithoutAssistHasNoAssistWarning(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	preparations := expectAssistOff(t, f)
+	preparations := expectAssist(t, f, false)
 	s := f.new(t)
 	r := f.gate(t, s)
 	result, err := s.Deliver(t.Context(), r)
@@ -74,10 +74,10 @@ func TestPushWithoutAssistHasNoAssistWarning(t *testing.T) {
 	assertAssistWarning(t, result, 0)
 }
 
-func TestManualAndInspectPreparationCannotEnableAssist(t *testing.T) {
+func TestManualAndInspectPreparationPropagateAssist(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	preparations := expectAssistOff(t, f)
+	preparations := expectAssist(t, f, true)
 	s := f.new(t)
 	r := request()
 	r.Assist = true
@@ -92,13 +92,13 @@ func TestManualAndInspectPreparationCannotEnableAssist(t *testing.T) {
 	}
 }
 
-func expectAssistOff(t *testing.T, f *fixture) *int {
+func expectAssist(t *testing.T, f *fixture, want bool) *int {
 	t.Helper()
 	f.d.Preparation.Assist = true
 	load := f.authority.LoadFunc
 	f.authority.LoadFunc = func(ctx context.Context, scope app.Scope) (admissioncontract.PrepareRequest, argoworkflow.Policy, error) {
-		if scope.Assist {
-			t.Error("authority received enabled assist")
+		if scope.Assist != want {
+			t.Errorf("authority assist = %t, want %t", scope.Assist, want)
 		}
 		return load(ctx, scope)
 	}
@@ -106,8 +106,8 @@ func expectAssistOff(t *testing.T, f *fixture) *int {
 	hooks := f.native.Hook
 	f.native.HookFunc = func(p nativebinding.Preparation) admissioncontract.PrepareHooks {
 		*calls++
-		if p.Assist {
-			t.Error("native preparation received enabled assist")
+		if p.Assist != want {
+			t.Errorf("native preparation assist = %t, want %t", p.Assist, want)
 		}
 		return hooks
 	}
@@ -127,36 +127,36 @@ func assertAssistWarning(t *testing.T, result app.PushResult, want int) {
 	}
 }
 
-func TestReviewDisabledAssistHasOrdinaryEvidence(t *testing.T) {
+func TestWithoutAssistRetainsOrdinaryEvidence(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	expectAssistOff(t, f)
+	expectAssist(t, f, false)
 	s := f.new(t)
 	r := receive()
 	r.Source = f.source
-	r.Updates[0].Request.Assist = true
+	r.Updates[0].Request.Assist = false
 	result, err := s.Deliver(t.Context(), r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertAssistWarning(t, result, 1)
+	assertAssistWarning(t, result, 0)
 	row, err := f.runs.Run(t.Context(), r.Updates[0].Request.RunID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if row.Origin.HasAssistance() {
-		t.Error("disabled assist still disqualifies ordinary CI evidence", row.Origin)
+		t.Error("ordinary execution disqualifies ordinary CI evidence", row.Origin)
 	}
 	err = f.runs.Finish(t.Context(), stateport.Action{Actor: row.Origin.Actor}, stateport.RunUpdate{ID: row.ID, Revision: row.Revision, Status: stepmodel.RunPassed, ProjectCI: true})
 	if err != nil {
-		t.Error("passing run promised ordinary execution cannot project CI", err)
+		t.Error("passing ordinary run cannot project CI", err)
 	}
 }
 
 func TestAssistRerunPreservesSubmissionWarning(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	expectAssistOff(t, f)
+	expectAssist(t, f, true)
 	f.keeper.KeepFunc = func(context.Context, string, []sourcecontract.Binding) error { return errors.New("source unavailable") }
 	q := startRequest("assist-unavailable", request())
 	q.Request.Assist = true
@@ -165,7 +165,7 @@ func TestAssistRerunPreservesSubmissionWarning(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(result.Warning, "\n")
-	if len(lines) != 2 || !strings.Contains(lines[0], "stays accepted") || lines[1] != "assist is not available in this version; running without it" {
+	if len(lines) != 1 || !strings.Contains(lines[0], "stays accepted") || strings.Contains(result.Warning, "assist is not available") {
 		t.Fatal("warning was replaced or repeated", result.Warning)
 	}
 }

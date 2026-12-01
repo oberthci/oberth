@@ -1,14 +1,12 @@
 package app_test
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
 
 func TestReviewEnabledPushExplainsRefusal(t *testing.T) {
 	t.Parallel()
-	enabled := os.Getenv("OBERTH_REVIEW_ASSIST_ENABLED") == "1"
 	for _, gated := range []bool{false, true} {
 		f := newFixture(t)
 		w := workflow()
@@ -28,12 +26,12 @@ func TestReviewEnabledPushExplainsRefusal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkReviewNoticeLines(t, out.Lines(), enabled)
+			checkReviewNoticeLines(t, out.Lines())
 		}
 	}
 }
 
-func checkReviewNoticeLines(t *testing.T, lines []string, enabled bool) {
+func checkReviewNoticeLines(t *testing.T, lines []string) {
 	t.Helper()
 	got := [2]int{}
 	for _, line := range lines {
@@ -47,11 +45,8 @@ func checkReviewNoticeLines(t *testing.T, lines []string, enabled bool) {
 			got[1]++
 		}
 	}
-	want := [2]int{0, 1}
-	if enabled {
-		want = [2]int{1, 0}
-	}
+	want := [2]int{1, 0}
 	if got != want {
-		t.Fatal(enabled, lines)
+		t.Fatal(lines)
 	}
 }

@@ -25,7 +25,7 @@ func TestNativePreparationReceivesExactFactsAndFixedName(t *testing.T) {
 	f.native.HookFunc = func(p nativebinding.Preparation) admissioncontract.PrepareHooks {
 		preparation = p
 		want := f.d.Preparation
-		want.Repository, want.File, want.Assist = request().Repository, ".oberth/build.yaml", false
+		want.Repository, want.File, want.Assist = request().Repository, ".oberth/build.yaml", true
 		want.RepositoryID, want.Ref, want.Trigger = request().RepositoryID, request().Ref, string(request().Trigger)
 		if p != want {
 			t.Errorf("native preparation changed: %+v", p)

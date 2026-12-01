@@ -54,8 +54,8 @@ assist_count counts attempted interventions, including no-exec resume and unknow
 several execs in one generation share a cycle. It does not count successful fixes.
 For a changed binary file, revert the binary change before release and request the patch again.
 Accept a patch refusal and its remedy; never substitute a partial patch. See fix/resume for paging,
-authority, availability and terminal-failure retry. Assistance stays dormant while assist is off;
-enablement requires the revision-4 assist and secret-route guards and the native activation walks.
+authority, availability and terminal-failure retry. Held-step assistance is enabled for explicit
+opt-in runs under the assist and secret-route guards.
 Never replay an exec after an uncertain reply. Resolve resume by its exact generation and receipt.
 Abandon only after a decision to stop assistance; release with run_hold_abandon never reruns.
 

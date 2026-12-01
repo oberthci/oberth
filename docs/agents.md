@@ -84,4 +84,4 @@ publication facts. Resolve lost mutation replies from durable state.
 ## Fix a held step or retry a terminal failure
 Use the [operations procedure](operations.md#wait-retry-and-assist) and versioned
 [fix/resume guidance](../internal/api/skills/oberth-ci/references/fix-resume.md) for these distinct
-flows. Assist stays off until its secret-route guards and native activation walks pass.
+flows. Held-step assistance is enabled for explicit opt-in runs under the secret-route guards.

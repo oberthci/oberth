@@ -1,11 +1,11 @@
 # Fix held steps and review one patch
 
-Assistance stays dormant while assist is off. Enablement requires the revision-4 assist and
-secret-route guards plus the native activation walks. A notice or inspection never enables it.
+Held-step assistance is enabled for explicit opt-in runs under the assist and secret-route guards.
+A notice or inspection never starts a rerun.
 Reuse consent already given for the same concrete action; obtain missing consent before mutations.
 Never print secrets, credential files or the environment during assistance.
 
-## Live held-step loop, conditional on enablement
+## Live held-step loop
 
 Start from pushed C with explicit assist opt-in. Read current availability with run_hold_list.
 After consent, fix in the held step with run_hold_exec. Explicitly rerun its saved authored command:

@@ -9,12 +9,11 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 )
 
-// With assist forced off, a push carrying the assist option must leave a run
-// that is ordinary evidence and a Workflow with no helper.
-func TestReviewIgnoredAssistLeavesOrdinaryRun(t *testing.T) {
+// A push without assist opt-in leaves ordinary evidence and no helper.
+func TestWithoutAssistLeavesOrdinaryRun(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	_ = expectAssistOff(t, f)
+	_ = expectAssist(t, f, false)
 	var sealed []byte
 	create := f.native.CreateFunc
 	f.native.CreateFunc = func(ctx context.Context, p *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
@@ -24,7 +23,7 @@ func TestReviewIgnoredAssistLeavesOrdinaryRun(t *testing.T) {
 	s := f.new(t)
 	r := receive()
 	r.Source = f.source
-	r.Updates[0].Request.Assist = true
+	r.Updates[0].Request.Assist = false
 	if _, err := s.Gate(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
@@ -40,6 +39,6 @@ func TestReviewIgnoredAssistLeavesOrdinaryRun(t *testing.T) {
 	}
 	t.Logf("origin: requested=%v assisted=%v hasAssistance=%v", run.Origin.AssistRequested, run.Origin.Assisted, run.Origin.HasAssistance())
 	if run.Origin.HasAssistance() {
-		t.Fatal("ignored assist option still excludes the run from green/promotion evidence")
+		t.Fatal("ordinary run excludes the run from green/promotion evidence")
 	}
 }

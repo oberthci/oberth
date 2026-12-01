@@ -363,4 +363,4 @@ The agent fixes in the held step, reruns and repeats, reads the complete combine
 the last hold, confirms its final digest and shows it to the person before one fix commit.
 Push that commit with oberth.run=1 and assist omitted/false; only the ordinary exact-commit
 pass can promote. Never print secrets, credential files or the environment during assistance.
-Keep messages complete within 40/80/120 and assist OFF pending C5 qualification.
+Keep messages complete within 40/80/120; the single C5 release gate enables explicit opt-in assist.

@@ -9392,18 +9392,18 @@
   "spec_sha256": {
     "docs/plans/c1-transport-and-tool-registry.md": "9dd42f6457a65656f6b47633f69039e2488968079846d53cb9cd50cc4e3e5e39",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
-    "docs/plans/c11-cli-and-server-composition.md": "8d9e17c5078118a21fae4fe60847bde89a9a92ef3fd15c45a9bd1624cd1ec74d",
-    "docs/plans/c12-agent-client.md": "a5edb06577be08e83000fbd0b7e48bb9ebc93a7115a5d28458ad75afaca18ff7",
+    "docs/plans/c11-cli-and-server-composition.md": "325c446f339d25c45a3917e56b12cae6f84eeec73a86dbc6a1f944844e970bdd",
+    "docs/plans/c12-agent-client.md": "ed0ea33dd174e288a59b9f04ca5ae5fb79df23fe18209b7c453a17439ed8739c",
     "docs/plans/c13-own-pipelines.md": "484a485bd59da194c24d098c7ad5251ca3c4235dab08f39b914eb51a8ed793c0",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "052f12c2b97c876d074e54157f9aea213f7c8e018cc4a7d790574fbaa60e3874",
+    "docs/plans/c2-service-actions-and-history.md": "d90ced622054001180831d2c0bd371ee6f05e6078a341415313aee336d128f82",
     "docs/plans/c3-wiring-and-submission.md": "42d705575fd5b611593fa23749e4fa01f2026f55b10d73b76c46c7bcc5911f73",
-    "docs/plans/c4-admission-rules-and-plan.md": "56d0b2d6c598966ae8bd38801654b949dfd47a7d443b9933c0c06e9558d08ad8",
-    "docs/plans/c5-native-execution.md": "1a3d3f2b934c444593a77b2e2c6f710c327f874e7f8a70ff44540d63eba13b6a",
+    "docs/plans/c4-admission-rules-and-plan.md": "7f637aa74a0e1f194d5ebc85930f99b284adc43670343570760ba19ebd54d7bb",
+    "docs/plans/c5-native-execution.md": "d13e9c41fc71c45213cefaff336f5cb603c4bc2c54a8a27c997c6e03aa44398a",
     "docs/plans/c6-source-delivery.md": "b71106fa6c97ae485ff6077584b6b6c690c57b175c4de8b27b3237cdf61213de",
     "docs/plans/c7-durable-state.md": "804814a480eb15ccb3fdc072cdd0205bc7df367c03b4714e90c88e69b7ae1998",
     "docs/plans/c8-logs.md": "a0aa31498d5b648731bf3c1b825ce81532df3b69e79ee2bcaa249614958f8fb3",
-    "docs/plans/c9-install-and-upgrade.md": "daa3ce4e1f95ea0d8bcde3a302723f702dcaec9808e2cefddc11ad45add2a81d"
+    "docs/plans/c9-install-and-upgrade.md": "aaea2effd242761495eda45e0e403c7d43877d570b744daa28a59646f2acc546"
   },
   "deltas": [
     {
@@ -11227,7 +11227,7 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "After commit, coalesce scoped repository/run/upstream wake hints; silent observations do not wake readers.",
+      "basis": "**Delta:** After commit, coalesce scoped repository/run/upstream wake hints; silent observations do not wake readers. Subscribe before every read; authority, removal and pruning invalidate affected readers. Reauthorize after the final read, including timeouts; discard the reply if scope changed. Join only simultaneous identical event/run/promotion reads within the same current actor and authority snapshot. Include canonical targets, scope, every filter, cursor, upper boundary and limit in the read identity; each consumer receives its own copy and reauthorizes delivery. Keep shared reads within ten seconds independently of the first caller; one cancellation leaves other consumers active, and the last cancellation releases the read. Remove completed entries immediately. Matching committed generations exclude late joins to older reads; dirty empty pages and snapshots recheck authority and explicitly selected repositories before rereading, without resolving implicit catalogue scope; selector semantics belong to the read identity, while captured nonempty event pages retain their upper cursor and pending wake for continuation. Event queries capture an upper cursor and filter scope/run/kind before their limit, at most 500 internally and 200 publicly. Ref matching belongs to the same query owner. Advance past examined filter misses; never skip unexamined matches. Pages carry events, next_after_id, latest_id, oldest_id, has_more and gap; hints never replace durable events. A pruned cursor requires a snapshot. Progress retention is separately 24 hours or newest 10,000, whichever removes first. Ordinary events are kept for 30 days; C11 calls retention once a day. Streams and waits are observations only. Completion/timeout reads durable state again. sync_status shows current native holders/waiters/stale units only, without stored intervals.",
       "rows": [
         {
           "category": "MCP tools",
@@ -12521,7 +12521,7 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** Across HTTP, MCP and CLI, run lists/counts/detail and nested repository latest_run use the canonical admitted-plan projection: logical steps, native attempts, stored counts, exactness, object_sha and commit_sha. Authority, outcomes, step order and domain identities remain strict. Audit includes authority and administrative records only; omit progress and retired promotion-grant/train/prune/tag-after/bulk-deletion kinds, preserving retained ordering, identities and chain validity. sync_status exposes current holders/waiters/stale units without stored intervals or aggregate history.",
+      "basis": "**Delta:** Across HTTP, MCP and CLI, run lists/counts/detail and nested repository latest_run use the canonical admitted-plan projection: logical steps, native attempts, stored counts, exactness, object_sha and commit_sha. Authority, outcomes, step order and domain identities remain strict. Audit includes authority and administrative records only; omit progress and retired promotion-grant/train/prune/tag-after/bulk-deletion kinds, preserving retained ordering, identities and chain validity. sync_status exposes current holders/waiters/stale units without stored intervals or aggregate history. Each lock shows held/limit; each authorized holder shows its permit count and step names. Unreadable capacity is null; it never hides other locks.",
       "rows": [
         {
           "category": "CLI commands",
@@ -13019,7 +13019,7 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** Assist remains off under the [enablement conditions](#assist-enablement). Eligible failed final-attempt containers offer list, exec and release, with no continue or file tool. An audited inspection dispatch, an armed run without proven physical Pod continuity for every node that ran, or an armed step whose final result is neither success nor a positive never-run skip excludes the run from CI, promotion and publication evidence. Commands use the step identity and mounts, may change files and outputs collected downstream, and the help says so. The native result is authoritative; the original command code is best-effort diagnostic text. Eligibility excludes declared and resolved secret routes; it does not certify image contents, fetched values or readable shared and previously written state. Cycle outcomes are retained as metadata. Release closes the selected generation under the helper close/start mutex, prevents queued reruns and kills and reaps an active authored process group before replying with the release identity. A queued or active operation records abandoned; late completion cannot replace it or rehold. The original failing exit remains the native exit on abandon. Eligible container/script root entrypoints keep their empty logical path and are resumable. One hash snapshot at each hold entry records size, SHA-256 and executable bit; symlink stamps hash their target without following it. Snapshot time consumes the original absolute hold expiry. Explicit resume stops registered inspections, collects only changed source paths and seals the server fold before rerun; refusal keeps the hold inspectable. The helper never invokes Git. C6 supplies C ignore rules, the ignore-matching tracked paths and the delivered manifest in `/oberth-hold/state/assist-manifest.json`, outside `/work/src`; declared output parameters are excluded and unresolved output paths refuse capture. The source plugin shares the helper's private state mount; extracted source contains no manifest file. Failed authored commands enter a new snapshot at their next hold, with the original expiry. `TestAssistPatchAcrossPrivateSteps`, `TestAssistPatchPreHoldWritesExcluded`, `TestAssistPatchConcurrentConflictHeld`, `TestAssistPatchBoundsAndBinary`, `TestAssistOverlayRestartInTransit`, `TestAssistOverlayRehydrateHeldPod`, `TestAssistPatchAppliesAtC` and `TestAssistSiblingReleaseOrderFolds` decide capture and delivery. Assist remains OFF.",
+      "basis": "**Delta:** Assist uses the single [release gate](#assist-enablement). Eligible failed final-attempt containers offer list, exec and release, with no continue or file tool. An audited inspection dispatch, an armed run without proven physical Pod continuity for every node that ran, or an armed step whose final result is neither success nor a positive never-run skip excludes the run from CI, promotion and publication evidence. Commands use the step identity and mounts, may change files and outputs collected downstream, and the help says so. The native result is authoritative; the original command code is best-effort diagnostic text. Eligibility excludes declared and resolved secret routes; it does not certify image contents, fetched values or readable shared and previously written state. Cycle outcomes are retained as metadata. Release closes the selected generation under the helper close/start mutex, prevents queued reruns and kills and reaps an active authored process group before replying with the release identity. A queued or active operation records abandoned; late completion cannot replace it or rehold. The original failing exit remains the native exit on abandon. Eligible container/script root entrypoints keep their empty logical path and are resumable. One hash snapshot at each hold entry records size, SHA-256 and executable bit; symlink stamps hash their target without following it. Snapshot time consumes the original absolute hold expiry. Explicit resume stops registered inspections, collects only changed source paths and seals the server fold before rerun; refusal keeps the hold inspectable. The helper never invokes Git. C6 supplies C ignore rules, the ignore-matching tracked paths and the delivered manifest in `/oberth-hold/state/assist-manifest.json`, outside `/work/src`; declared output parameters are excluded and unresolved output paths refuse capture. The source plugin shares the helper's private state mount; extracted source contains no manifest file. Failed authored commands enter a new snapshot at their next hold, with the original expiry. `TestAssistPatchAcrossPrivateSteps`, `TestAssistPatchPreHoldWritesExcluded`, `TestAssistPatchConcurrentConflictHeld`, `TestAssistPatchBoundsAndBinary`, `TestAssistOverlayRestartInTransit`, `TestAssistOverlayRehydrateHeldPod`, `TestAssistPatchAppliesAtC` and `TestAssistSiblingReleaseOrderFolds` decide capture and delivery. Assist is enabled for explicit opt-in runs.",
       "rows": [
         {
           "category": "CLI flags",
@@ -13133,7 +13133,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c5-native-execution.md:166",
+      "spec": "docs/plans/c5-native-execution.md:167",
       "markers": [
         "**Delta:**"
       ],
@@ -13142,7 +13142,7 @@
       "rows": []
     },
     {
-      "spec": "docs/plans/c5-native-execution.md:169",
+      "spec": "docs/plans/c5-native-execution.md:170",
       "markers": [
         "**Delta:**"
       ],

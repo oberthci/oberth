@@ -147,9 +147,3 @@ func checkpointIntent(r stateport.Run, generation int64) stateport.HoldAction {
 	q.Cycle.Patch = &model.AssistPatch{Digest: strings.Repeat("c", 64), State: "sealed", Size: 123, Files: []string{"source.txt"}}
 	return q
 }
-
-func TestAssistStorageGateOff(t *testing.T) {
-	if admissioncontract.AssistEnabled {
-		t.Fatal("cycle storage enabled assistance")
-	}
-}

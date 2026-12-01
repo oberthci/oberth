@@ -202,7 +202,7 @@ func TestStarterRerunIsRecordedByRealStore(t *testing.T) {
 	q.Request.Assist = true
 	q.Reason = "fresh admission"
 	s := f.new(t)
-	want := apicontract.Receipt{ID: "rerun", State: "started", Warning: "assist is not available in this version; running without it"}
+	want := apicontract.Receipt{ID: "rerun", State: "started"}
 	for range 2 {
 		out, err := s.StartRun(t.Context(), q)
 		if err != nil || out != want {

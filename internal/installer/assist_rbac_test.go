@@ -13,7 +13,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 )
 
-// Run both with the dormant gate and with the same gate enabled by a build overlay.
+// Operator values cannot override the release gate or widen the exec grant.
 func TestAssistExecChartUsesSingleGate(t *testing.T) {
 	t.Parallel()
 	t.Logf("AssistEnabled=%t", admissioncontract.AssistEnabled)
@@ -24,10 +24,7 @@ func TestAssistExecChartUsesSingleGate(t *testing.T) {
 				values["assistEnabled"] = override
 			}
 			objects := renderedIn(t, values, "frontdoor")
-			want := 0
-			if admissioncontract.AssistEnabled {
-				want = 1
-			}
+			want := 1
 			if grants := assistExecGrants(t, objects); grants != want {
 				t.Fatalf("exec grants = %d, want %d", grants, want)
 			}

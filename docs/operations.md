@@ -33,7 +33,7 @@ printed state. For code failures, inspect step logs and fix before pushing again
 new run, not another attempt. A moved branch may require pushing the intended commit again. Release
 reruns require an administrator. Automated retry follows the [agent instructions](agents.md).
 
-Held-step assist is disabled pending qualification. Once enabled, read current availability with
+Held-step assist is enabled for explicit opt-in runs. Read current availability with
 `oberth run hold list <run>`. After consent, fix in the held step with `run hold exec`, explicitly
 rerun the current hold_generation with run_resume and repeat if it holds again, in the same run
 and Pod. Never commit or push between live fixes. At the last hold before final resume, read and
