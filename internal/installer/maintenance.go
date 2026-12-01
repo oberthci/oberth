@@ -76,6 +76,9 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		record.BackupPath = m.upgradeBackupPath(record)
 	}
 	p.review = review(p, record.Source.Version+" -> "+r.Version())
+	if record.Options.Schema != record.TargetSchema {
+		p.review = append(p.review, fmt.Sprintf("Schema: %d -> %d (no rollback below %d; take a volume copy first)", record.Options.Schema, record.TargetSchema, record.TargetSchema))
+	}
 	if settingText(p.request.Values, "secretStore", "bundled") == "on" {
 		p.review = append(p.review, "If the store restarts sealed, run oberth unseal, then repeat oberth upgrade.")
 	}
