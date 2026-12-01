@@ -14,17 +14,21 @@ func TestWebUIWithheldPassUsesNeutralStatusAndBar(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
 	}
-	source, err := os.ReadFile("ui/app.js")
-	if err != nil {
-		t.Fatal(err)
+	var source []byte
+	for _, name := range []string{"ui/upstreams.js", "ui/lists.js", "ui/app.js"} {
+		part, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		source = append(append(source, part...), '\n')
 	}
 	encoded, _ := json.Marshal(string(source))
 	reasons, _ := json.Marshal([]string{admissioncontract.CredentialWithheldReason, admissioncontract.CredentialUnverifiedReason})
 	program := fmt.Sprintf(`const vm=require('node:vm');
 function element(){return {attrs:{},children:[],dataset:{},append(...children){this.children.push(...children)},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},querySelector(){return element()}}}
 const box={document:{createElement:element,querySelector:element,querySelectorAll(){return []},documentElement:element(),addEventListener(){}},window:{addEventListener(){}},localStorage:{getItem(){return null},setItem(){}},setInterval(){}};
-vm.createContext(box);
-vm.runInContext(%s.replace(/\nroute\(\);\s*$/,''),box);
+box.URL=URL;box.URLSearchParams=URLSearchParams;box.location??={pathname:'/runs',search:'',href:'http://localhost/runs'};box.history??={replaceState(){},pushState(){}};vm.createContext(box);
+vm.runInContext(%s.replace(/\n(?:initUpstreams\(\);\s*)?route\(\);\s*$/,''),box);
 for(const reason of %s){
  const status=box.state('passed',reason);
  if(status.attrs.class!=='state other'||status.children[0].attrs.class!=='mark other')throw Error('withheld pass is green: '+reason);
