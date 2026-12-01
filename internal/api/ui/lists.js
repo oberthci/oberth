@@ -54,7 +54,7 @@ async function runsScreen(view) {
   replace(region, page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["STATUS", "REPOSITORY", "REF", "WHEN", "MESSAGE"].map(text => h("span", {}, text))),
    ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id}, state(run.status, run.display_reason), h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo),
     h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), h("span", {class: "message", title: runMessage(run) || null}, runMessage(run)))),
-   ] : [empty(query.size ? copy.filteredRuns : copy.emptyRuns)]);
+   ] : [empty(hasViewFilters(query) ? copy.filteredRuns : copy.emptyRuns)]);
   if (page.next_cursor) region.append(h("a", {class: "pager", href: "/runs?" + params({...Object.fromEntries(query), before: page.next_cursor})}, "Older runs"));
  };
 }

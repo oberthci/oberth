@@ -70,7 +70,7 @@ function issuesScreen(view, id) {
   replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, number(page.counts[key])))));
   replace(top, [issuePager(page, choice, "Pages")]); replace(bottom, [issuePager(page, choice, "Pages, again")]);
   replace(region, page.issues.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["#", "ISSUE", "REPOSITORY", "STATUS", "LOCK", "UPDATED"].map(text => h("span", {}, text))), ...page.issues.map(issue => issueRow(issue, names, location.search, now))]
-   : [empty(choice.before || choice.after ? copy.pastIssues : query.size ? copy.filteredIssues : copy.emptyIssues)]);
+   : [empty(choice.before || choice.after ? copy.pastIssues : hasViewFilters(query) ? copy.filteredIssues : copy.emptyIssues)]);
  };
 }
 function issueScreen(view, id) {

@@ -1,6 +1,7 @@
 import {check,pause,deadline} from './cdp.mjs';
 import {signout} from './authentication.mjs';
-
+// Keep page-filter assertions exact while the global choice has its own URL tests.
+const listSearch=`(()=>{const query=new URLSearchParams(location.search);query.delete('upstreams');return query.size?'?'+query:'';})()`;
 async function burst(client){
  await client.loaded('/runs','.runs a.row');await pause(20);
  const result=await client.evaluate(`(async()=>{
@@ -32,7 +33,6 @@ async function burst(client){
  check(result.spacings.every(value=>value>=999.5),'view reads are less than one second apart');
  return result;
 }
-
 async function hidden(client){
  await client.loaded('/runs','.runs a.row');await pause(20);
  const hidden=await client.evaluate(`(()=>{
@@ -52,7 +52,6 @@ async function hidden(client){
  check(visible.reads===1&&visible.waits===1,'visible tab did not resume with one read and wait');
  return {quiet,visible};
 }
-
 async function idleAndRecovery(client){
  await client.loaded('/runs','.runs a.row');await pause(20);
  const idle=await client.evaluate(`(async()=>{
@@ -258,7 +257,7 @@ async function importedIssue(client){
 }
 
 // The issue workspace: chips with counts, paging both ways, search, stale rows and the way back.
-const issueState=`({search:location.search,chips:Array.from(document.querySelectorAll('.chips a')).map(link=>[link.textContent,link.getAttribute('aria-current')]),positions:Array.from(document.querySelectorAll('.pages .position')).map(node=>node.textContent),newer:Array.from(document.querySelectorAll('.pages')).map(pages=>pages.children[1].tagName),older:Array.from(document.querySelectorAll('.pages')).map(pages=>pages.children[2].tagName),rows:Array.from(document.querySelectorAll('.issues a.row')).map(row=>row.dataset.key)})`;
+const issueState=`({search:${listSearch},chips:Array.from(document.querySelectorAll('.chips a')).map(link=>[link.textContent,link.getAttribute('aria-current')]),positions:Array.from(document.querySelectorAll('.pages .position')).map(node=>node.textContent),newer:Array.from(document.querySelectorAll('.pages')).map(pages=>pages.children[1].tagName),older:Array.from(document.querySelectorAll('.pages')).map(pages=>pages.children[2].tagName),rows:Array.from(document.querySelectorAll('.issues a.row')).map(row=>row.dataset.key)})`;
 const issueRead=(client,mark)=>client.requests.slice(mark).filter(request=>request.path==='/api/issues').map(request=>Object.fromEntries(new URL(request.url).searchParams));
 
 async function issueChipsAndPaging(client){
@@ -268,19 +267,19 @@ async function issueChipsAndPaging(client){
  check(JSON.stringify(first.positions)==='["1-50 of 64","1-50 of 64"]'&&first.rows.length===50&&first.newer.join()==='SPAN,SPAN'&&first.older.join()==='A,A','first page position or pager wrong '+JSON.stringify(first));
  let mark=client.requests.length;
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
- await settle(client,`new URLSearchParams(location.search).has('before')&&document.querySelector('.pages .position')?.textContent==='51-64 of 64'`,'older page');
+ await settle(client,`new URLSearchParams(${listSearch}).has('before')&&document.querySelector('.pages .position')?.textContent==='51-64 of 64'`,'older page');
  const older=await client.evaluate(issueState);
  check(older.rows.length===14&&older.newer.join()==='A,A'&&older.older.join()==='SPAN,SPAN'&&!older.rows.some(id=>first.rows.includes(id)),'older page overlaps or offers no way back '+JSON.stringify(older));
  check(issueRead(client,mark).some(query=>query.before===first.rows.at(-1)&&query.limit==='50'),'older page did not use the before cursor');
  mark=client.requests.length;
  await client.evaluate(`Array.from(document.querySelectorAll('.pages'))[1].querySelector('a').click()`);
- await settle(client,`new URLSearchParams(location.search).has('after')&&document.querySelector('.pages .position')?.textContent==='1-50 of 64'`,'newer page');
+ await settle(client,`new URLSearchParams(${listSearch}).has('after')&&document.querySelector('.pages .position')?.textContent==='1-50 of 64'`,'newer page');
  const newer=await client.evaluate(issueState);
  check(JSON.stringify(newer.rows)===JSON.stringify(first.rows)&&newer.newer.join()==='SPAN,SPAN','newer page did not return to the first page '+JSON.stringify(newer));
  check(issueRead(client,mark).some(query=>query.after===older.rows[0]),'newer page did not use the after cursor');
  mark=client.requests.length;
  await client.evaluate(`Array.from(document.querySelectorAll('.chips a')).find(link=>link.textContent.startsWith('active')).click()`);
- await settle(client,`location.search==='?work_status=active'&&document.querySelectorAll('.issues a.row').length===3`,'active chip');
+ await settle(client,`${listSearch}==='?work_status=active'&&document.querySelectorAll('.issues a.row').length===3`,'active chip');
  const active=await client.evaluate(issueState);
  check(JSON.stringify(active.chips.filter(chip=>chip[1]))==='[["active 3","true"]]'&&active.positions[0]==='1-3 of 3'&&JSON.stringify(active.rows)==='["71","70","42"]','active chip did not filter '+JSON.stringify(active));
  check(issueRead(client,mark).some(query=>query.work_status==='active'&&!query.before&&!query.after),'active chip did not reach issue_list');
@@ -299,8 +298,8 @@ async function issueSearchAndStale(client){
  check(locked==='agent-b · 3m left','lock holder and time left missing '+locked);
  const mark=client.requests.length;
  await client.evaluate(`(()=>{const input=document.querySelector('.issue-search');input.focus();input.value='fla';input.dispatchEvent(new Event('input'));input.value='flaky';input.dispatchEvent(new Event('input'));})()`);
- await settle(client,`location.search==='?query=flaky'&&document.querySelectorAll('.issues a.row').length===9`,'search');
- const searched=await client.evaluate(`({focused:document.activeElement===document.querySelector('.issue-search'),value:document.querySelector('.issue-search').value,chips:Array.from(document.querySelectorAll('.chips a')).map(link=>[link.textContent,new URL(link.href).search]),titles:Array.from(document.querySelectorAll('.issues .title')).every(node=>/flaky/i.test(node.textContent))})`);
+ await settle(client,`${listSearch}==='?query=flaky'&&document.querySelectorAll('.issues a.row').length===9`,'search');
+ const searched=await client.evaluate(`({focused:document.activeElement===document.querySelector('.issue-search'),value:document.querySelector('.issue-search').value,chips:Array.from(document.querySelectorAll('.chips a')).map(link=>[link.textContent,(url=>{url.searchParams.delete('upstreams');return url.search;})(new URL(link.href))]),titles:Array.from(document.querySelectorAll('.issues .title')).every(node=>/flaky/i.test(node.textContent))})`);
  const reads=issueRead(client,mark);
  check(searched.focused&&searched.value==='flaky'&&searched.titles,'search lost focus or matched other titles '+JSON.stringify(searched));
  check(reads.length===1&&reads[0].query==='flaky','search was not debounced to one read '+JSON.stringify(reads));
@@ -312,14 +311,14 @@ async function issueBackLink(client){
  await client.loaded('/issues?work_status=active','.issues a.row');
  await client.evaluate(`document.querySelector('.issues a.row[data-key="70"]').click()`);
  await settle(client,`location.pathname==='/issues/70'&&Boolean(document.querySelector('.issue h1'))`,'issue page');
- const detail=await client.evaluate(`({search:location.search,back:document.querySelector('main > a.back').getAttribute('href'),title:document.querySelector('.issue h1').textContent,states:Array.from(document.querySelectorAll('.issue-states .state')).map(node=>node.textContent),touched:document.querySelector('.issue-states .touched').textContent,body:document.querySelector('.issue-body').textContent})`);
- check(detail.search==='?work_status=active'&&detail.back==='/issues?work_status=active'&&detail.title.startsWith('#70 ')&&JSON.stringify(detail.states)==='["open","active"]'&&detail.touched==='stale · 3h untouched'&&detail.body.includes('failing command'),'issue page lost the list or its states '+JSON.stringify(detail));
+ const detail=await client.evaluate(`({search:${listSearch},back:document.querySelector('main > a.back').getAttribute('href'),title:document.querySelector('.issue h1').textContent,states:Array.from(document.querySelectorAll('.issue-states .state')).map(node=>node.textContent),touched:document.querySelector('.issue-states .touched').textContent,body:document.querySelector('.issue-body').textContent})`);
+ check(detail.search==='?work_status=active'&&detail.back==='/issues?work_status=active&upstreams=*'&&detail.title.startsWith('#70 ')&&JSON.stringify(detail.states)==='["open","active"]'&&detail.touched==='stale · 3h untouched'&&detail.body.includes('failing command'),'issue page lost the list or its states '+JSON.stringify(detail));
  await client.evaluate(`document.querySelector('main > a.back').click()`);
- await settle(client,`location.search==='?work_status=active'&&document.querySelectorAll('.issues a.row').length===3`,'back link');
+ await settle(client,`${listSearch}==='?work_status=active'&&document.querySelectorAll('.issues a.row').length===3`,'back link');
  await client.evaluate(`document.querySelector('.issues a.row[data-key="42"]').click()`);
  await settle(client,`location.pathname==='/issues/42'&&Boolean(document.querySelector('.issue h1'))`,'second issue');
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
- await settle(client,`location.pathname==='/issues'&&location.search==='?work_status=active'&&document.querySelector('.chips a[aria-current="true"]')?.textContent==='active 3'`,'escape back to the list');
+ await settle(client,`location.pathname==='/issues'&&${listSearch}==='?work_status=active'&&document.querySelector('.chips a[aria-current="true"]')?.textContent==='active 3'`,'escape back to the list');
  return detail;
 }
 
@@ -335,29 +334,29 @@ async function repositoryListAndChips(client){
  await client.loaded('/runs','.runs a.row');await pause(20);
  const mark=client.requests.length;
  await client.evaluate(clickRepo('origin/team/web'));
- await settle(client,`location.search==='?repo=origin%2Fteam%2Fweb'&&Boolean(document.querySelector('.runs a.row'))`,'repository choice');
+ await settle(client,`${listSearch}==='?repo=origin%2Fteam%2Fweb'&&Boolean(document.querySelector('.runs a.row'))`,'repository choice');
  const side=await client.evaluate(sideLinks);
  check(JSON.stringify(side)===JSON.stringify([['All repos',null],['mirror/tools/cli',null],['origin/team/api',null],['origin/team/web','true']]),'chosen repository not marked '+JSON.stringify(side));
  check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('repo')==='origin/team/web'),'repository list did not filter the run list');
  const chipMark=client.requests.length;
  await client.evaluate(`Array.from(document.querySelectorAll('.chips a')).find(link=>link.textContent==='failed').click()`);
- await settle(client,`new URLSearchParams(location.search).get('status')==='failed'&&Boolean(document.querySelector('.runs a.row'))`,'status chip');
- const chips=await client.evaluate(`({search:location.search,current:Array.from(document.querySelectorAll('.chips a[aria-current="true"]')).map(link=>link.textContent),side:document.querySelector('.repo-side a[aria-current="true"]').getAttribute('aria-label'),title:document.querySelector('.repo-side a[aria-current="true"]').title})`);
+ await settle(client,`new URLSearchParams(${listSearch}).get('status')==='failed'&&Boolean(document.querySelector('.runs a.row'))`,'status chip');
+ const chips=await client.evaluate(`({search:${listSearch},current:Array.from(document.querySelectorAll('.chips a[aria-current="true"]')).map(link=>link.textContent),side:document.querySelector('.repo-side a[aria-current="true"]').getAttribute('aria-label'),title:document.querySelector('.repo-side a[aria-current="true"]').title})`);
  check(chips.search==='?repo=origin%2Fteam%2Fweb&status=failed'&&JSON.stringify(chips.current)==='["failed"]'&&chips.side==='origin/team/web'&&chips.title==='origin/team/web. Select it again to show all repositories.','chip choice lost the address or the repository '+JSON.stringify(chips));
  check(client.requests.slice(chipMark).some(request=>{const query=new URL(request.url).searchParams;return request.path==='/api/runs'&&query.get('status')==='failed'&&query.get('repo')==='origin/team/web';}),'status chip did not filter the run list');
  // Clearing the repository: select it again, press Escape, or choose All repos; the status stays.
  await client.evaluate(clickRepo('origin/team/web'));
- await settle(client,`location.search==='?status=failed'&&document.querySelector('.repo-side a[aria-current="true"]')?.textContent==='All repos'&&Boolean(document.querySelector('.runs a.row'))`,'selecting the chosen repository again');
+ await settle(client,`${listSearch}==='?status=failed'&&document.querySelector('.repo-side a[aria-current="true"]')?.textContent==='All repos'&&Boolean(document.querySelector('.runs a.row'))`,'selecting the chosen repository again');
  await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`location.search==='?status=failed&repo=origin%2Fteam%2Fapi'&&Boolean(document.querySelector('.runs a.row'))`,'second repository');
+ await settle(client,`${listSearch}==='?status=failed&repo=origin%2Fteam%2Fapi'&&Boolean(document.querySelector('.runs a.row'))`,'second repository');
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
- await settle(client,`location.search==='?status=failed'&&Boolean(document.querySelector('.runs a.row'))`,'Escape');
+ await settle(client,`${listSearch}==='?status=failed'&&Boolean(document.querySelector('.runs a.row'))`,'Escape');
  await client.evaluate(clickRepo('mirror/tools/cli'));
- await settle(client,`location.search==='?status=failed&repo=mirror%2Ftools%2Fcli'&&Boolean(document.querySelector('.runs a.row'))`,'third repository');
+ await settle(client,`${listSearch}==='?status=failed&repo=mirror%2Ftools%2Fcli'&&Boolean(document.querySelector('.runs a.row'))`,'third repository');
  await client.evaluate(`document.querySelector('.repo-side a.repo-group').click()`);
- await settle(client,`location.search==='?status=failed'&&Boolean(document.querySelector('.runs a.row'))`,'All repos');
+ await settle(client,`${listSearch}==='?status=failed'&&Boolean(document.querySelector('.runs a.row'))`,'All repos');
  await client.evaluate(`Array.from(document.querySelectorAll('.chips a')).find(link=>link.textContent==='all').click()`);
- await settle(client,`location.search===''`,'all chip');
+ await settle(client,`${listSearch}===''`,'all chip');
  return {side,chips};
 }
 
@@ -371,7 +370,7 @@ async function sideGroups(client){
  await client.loaded('/runs','.runs a.row');await pause(20);
  const mark=client.requests.length;
  await client.evaluate(`document.querySelector('.repo-side button.repo-group').click()`);
- const collapsed=await client.evaluate(`({groups:${groups},search:location.search,runs:document.querySelectorAll('.runs a.row').length,stored:localStorage.getItem('oberth.collapsed')})`);
+ const collapsed=await client.evaluate(`({groups:${groups},search:${listSearch},runs:document.querySelectorAll('.runs a.row').length,stored:localStorage.getItem('oberth.collapsed')})`);
  check(JSON.stringify(collapsed.groups)===JSON.stringify([['mirror/tools','false',true],['origin/team','true',false]])&&collapsed.search===''&&collapsed.runs===4&&collapsed.stored==='["mirror/tools"]','collapsing a group filtered runs or was not stored '+JSON.stringify(collapsed));
  check(!client.requests.slice(mark).some(request=>request.path==='/api/runs'),'collapsing a group read the runs again');
  await client.loaded('/runs','.runs a.row');await pause(20);

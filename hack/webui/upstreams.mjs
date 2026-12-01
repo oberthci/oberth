@@ -193,6 +193,67 @@ export async function upstreams(client) {
   await client.loaded('/repos','.repos a.row');
   check(await evaluate(`document.querySelectorAll('.repos a.row').length===3`),'reloading the default view restored a subset');
  });
+ await test('replay',async()=>{
+  await ready('/runs','.runs a.row');
+  const copied=await evaluate(`({page:location.pathname+location.search,links:Array.from(document.querySelectorAll('nav a')).map(link=>link.getAttribute('href')),run:document.querySelector('.runs a.row').getAttribute('href')})`);
+  check(new URL(copied.page,'https://oberth.invalid').searchParams.get('upstreams')==='*','fresh All URL was not canonical');
+  check([...copied.links,copied.run].every(path=>new URL(path,'https://oberth.invalid').searchParams.get('upstreams')==='*'),'All links omitted the effective selection');
+  await evaluate(`chooseUpstreams(['mirror'])`);await settled(`document.querySelectorAll('.runs a.row').length===1`);
+  await client.loaded('/repos','.repos a.row');
+  check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='mirror'&&document.querySelectorAll('.repos a.row').length===1`),'unqualified entry did not resolve the saved choice');
+  for(const path of [copied.page,...copied.links.filter(path=>/^\/(runs|repos|issues|status)\?/.test(path)),copied.run]) {
+   await evaluate(`localStorage.setItem('oberth.upstreams','mirror')`);
+   await client.loaded(path,path.startsWith('/runs/')?'.run-head .run-summary':path.startsWith('/runs?')?'.runs a.row':path.startsWith('/repos')?'.repos a.row':path.startsWith('/issues')?'.issues a.row':'.cards .card-value');
+   await settled(`document.querySelector('#upstream-toggle').textContent==='Upstreams: all'`);
+   check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='*'&&localStorage.getItem('oberth.upstreams')==='*'&&Array.from(document.querySelectorAll('#upstream-options input')).every(input=>input.checked)`),'copied All link replayed a later saved subset '+path);
+  }
+  await ready('/runs?upstreams=origin,mirror,origin','.runs a.row');
+  check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='mirror,origin'&&localStorage.getItem('oberth.upstreams')==='mirror,origin'`),'effective selection was not canonicalized');
+ });
+ await test('request_budget',async()=>{
+  const measurements=[];
+  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+   const originalBudgetFetch=window.fetch;window.budgetReads={issues:0,counts:0,runs:0,total:0};
+   window.fetch=async(path,options)=>{
+    const url=new URL(path,location.href);
+    if(url.pathname.startsWith('/api/'))window.budgetReads.total++;
+    if(url.pathname==='/api/runs')window.budgetReads.runs++;
+    if(url.pathname==='/api/runs/counts')window.budgetReads.counts++;
+    if(url.pathname!=='/api/issues')return originalBudgetFetch(path,options);
+    window.budgetReads.issues++;
+    const reply=await originalBudgetFetch(path,options),base=(await reply.json()).issues[0];
+    const choice=url.searchParams.get('upstreams'),names=choice===null||choice==='*'?null:choice.split(',');
+    const all=Array.from({length:10000},(_,i)=>({...base,id:i+1,repo:(i%2?'mirror/tools/cli':'origin/team/api'),upstream:i%2?'mirror':'origin',state:i%3===0?'closed':'open',work_status:'todo',stale:false})).reverse().filter(issue=>names===null||names.includes(issue.upstream));
+    const open=all.filter(issue=>issue.state==='open').length,closed=all.length-open;
+    const selected=all.filter(issue=>issue.state===(url.searchParams.get('state')||'open'));
+    const before=Number(url.searchParams.get('before')),offset=before?selected.filter(issue=>issue.id>=before).length:0,issues=selected.slice(offset,offset+50);
+    return new Response(JSON.stringify({issues,counts:{open,closed,todo:open,active:0,waiting:0,review:0,stale:0},total:selected.length,offset,next_before:offset+issues.length<selected.length?issues.at(-1).id:0,next_after:offset?issues[0].id:0}));
+   };`});
+  try {
+   let allReads,allRequests,allNextRequests,allStatusRequests;
+   for(const selection of ['*','origin','empty,mirror,origin','']) {
+    await ready('/issues?upstreams='+encodeURIComponent(selection),'.pages .position');
+    const counts=await evaluate(`({...window.budgetReads,rows:document.querySelectorAll('.issues a.row').length,position:document.querySelector('.pages .position').textContent})`);
+    if(selection==='*'){allReads=counts.issues;allRequests=counts.total;}
+    check(counts.issues===allReads&&counts.issues===1&&counts.total===allRequests,'10k issues used more requests than All '+JSON.stringify(counts));
+    check(counts.rows===(selection===''?0:50),'10k issue fixture did not produce the expected page '+JSON.stringify(counts));
+    let next=null;
+    if(selection!=='') {
+     await evaluate(`document.querySelector('.pages a').click()`);await settled(`document.querySelector('.pages .position')?.textContent.startsWith('51-')`);
+     next=await evaluate(`window.budgetReads`);
+     if(selection==='*')allNextRequests=next.total-counts.total;
+     check(next.issues===2&&next.total-counts.total===allNextRequests,'next filtered issue page fetched history '+JSON.stringify({allRequests,next}));
+    }
+    await ready('/status?upstreams='+encodeURIComponent(selection),'.cards .card-value');
+    await settled(`document.querySelectorAll('#upstream-options input').length===3`);
+    const status=await evaluate(`window.budgetReads`);
+    if(selection==='*')allStatusRequests=status.total;
+    check(status.counts===1&&status.runs===0&&status.total===allStatusRequests,'filtered Status scanned run pages instead of its aggregate');
+    measurements.push({selection,issuePage:counts,nextPage:next,status});
+   }
+  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+  await writeFile(client.artifacts+'/upstream-request-budget.json',JSON.stringify({issues:10000,measurements},null,2));
+ });
  await test('none',async()=>{
   await ready('/runs?upstreams=','.runs .empty');
   check(await evaluate(`!document.querySelector('.runs a.row,.repo-filter')&&document.querySelector('.filters select').options.length===1`),'empty selection showed runs');
