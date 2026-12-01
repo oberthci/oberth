@@ -173,3 +173,16 @@ func TestIssueReadAloneMessageFitsLargestNumber(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestHoldDiagnosticBudgets(t *testing.T) {
+	t.Parallel()
+	for _, err := range []error{refuse(holdInactive), heldResumeRefusal("hold generation changed"), heldResumeRefusal("live resume does not accept commit")} {
+		p := publicerr.Classify(err)
+		if err := publicerr.CheckMessage(p.Reason(), 40); err != nil {
+			t.Fatal(err)
+		}
+		if err := publicerr.CheckMessage(p.Remedy(), 120); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

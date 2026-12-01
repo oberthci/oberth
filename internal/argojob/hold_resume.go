@@ -22,8 +22,12 @@ type HoldResumeRequest struct {
 func holdOperation(h model.LiveHold, op, id string) []string {
 	return []string{holdBinary, op, "--pod-uid", h.PodUID, "--generation", strconv.FormatInt(h.Generation, 10), "--operation-id", id}
 }
-func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) error {
-	w, err := e.verifyHeldResume(ctx, q)
+func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) (err error) {
+	defer func() { err = holdActionError(err) }()
+	if q.Hold.Generation < 1 {
+		return notHeld(nil)
+	}
+	w, err := e.actionableHold(ctx, q.Binding, &q.Hold)
 	if err != nil {
 		return err
 	}
@@ -89,15 +93,21 @@ func (e *Executor) holdOperationStatus(ctx context.Context, h model.LiveHold, id
 	}
 	return frame, nil
 }
-func (e *Executor) verifyHeldResume(ctx context.Context, q HoldResumeRequest) (*wf.Workflow, error) {
-	if err := e.verifyHold(ctx, q.Binding, q.Hold); err != nil {
+
+// actionableHold is the common live predicate for list, inspection and resume.
+// A zero generation is discovery; actions must supply the generation they saw.
+func (e *Executor) actionableHold(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold) (*wf.Workflow, error) {
+	if err := e.verifyHold(ctx, b, *h); err != nil {
 		return nil, err
 	}
-	r, err := e.config.Runs.Run(ctx, q.Binding.RunID)
+	r, err := e.config.Runs.Run(ctx, b.RunID)
 	if err != nil {
 		return nil, err
 	}
-	w, err := e.unpacked(ctx, q.Binding)
+	if terminalChild(r) {
+		return nil, notHeld(nil)
+	}
+	w, err := e.unpacked(ctx, b)
 	if err != nil {
 		return nil, err
 	}
@@ -105,16 +115,20 @@ func (e *Executor) verifyHeldResume(ctx context.Context, q HoldResumeRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	h := q.Hold
-	e.queryHold(ctx, &h)
-	if h.AvailabilityUnknown || h.State != "held" || h.Generation != q.Hold.Generation {
+	live := *h
+	e.queryHold(ctx, &live)
+	if live.AvailabilityUnknown || live.State != "held" || h.Generation > 0 && live.Generation != h.Generation {
 		return nil, notHeld(nil)
 	}
 	in := ResumeInput{Sealed: r.Admission, Workflow: w, Pods: pods, Now: e.config.Now()}
-	if err = heldResumeEligibility(ctx, in, h); err != nil {
+	if err = heldResumeEligibility(ctx, in, live); err != nil {
 		return nil, err
 	}
-	return w, e.heldReceipts(ctx, r.ID, ResumeInput{Workflow: w, Pods: pods}, h)
+	if err = e.heldReceipts(ctx, r.ID, in, live); err != nil {
+		return nil, err
+	}
+	*h = live
+	return w, nil
 }
 
 func holdReplyMatches(frame holdFrame, h model.LiveHold, id string) bool {

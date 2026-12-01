@@ -46,14 +46,14 @@ func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunRe
 		return out, err
 	}
 	if !resumableBranch(r) {
-		return out, resumeRefusal("run cannot resume")
+		return out, runResumeRefusal(r, "run cannot resume")
 	}
 	branch, err := s.c.Source.DefaultBranch(ctx, r.Repo)
 	if err != nil {
 		return out, err
 	}
 	if branch == r.Ref {
-		return out, resumeRefusal("default branch cannot resume")
+		return out, runResumeRefusal(r, "default branch cannot resume")
 	}
 	if r.Status != stepmodel.RunFailed {
 		return s.resumeHeld(ctx, a, r, q)

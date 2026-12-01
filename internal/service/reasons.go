@@ -132,7 +132,7 @@ func diagnostics() []diagnostic {
 		{publicerr.Forbidden, "The exact source lacks passing unassisted branch evidence.", "Push and pass branch CI for this exact commit, then promote again."},
 		{publicerr.Conflict, "The source conflicts with the current default branch.", "Resolve the conflicts on a branch, pass CI and promote its exact commit."},
 		{publicerr.Forbidden, "Sync cannot publish this protected branch or run.", "Use promote for the default branch and release admission for tags."},
-		{publicerr.InvalidTransition, "The selected hold is no longer available.", "List current holds and select the current native attempt."},
+		{publicerr.InvalidTransition, "Selected hold is no longer available.", "List current holds and select the current native attempt."},
 		{publicerr.InvalidInput, "The complete issue exceeds the response budget.", "Read issue_list metadata and request fewer complete issues."},
 		{publicerr.Conflict, "backup already running", "Wait for the current backup stream to close."},
 		{publicerr.Forbidden, "The invitation could not be redeemed.", "Ask the administrator for a new invitation."},

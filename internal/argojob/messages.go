@@ -3,6 +3,7 @@ package argojob
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -27,7 +28,7 @@ const (
 	unavailableReason = "Native execution is unavailable"
 	bindingRemedy     = "Inspect the persisted run and its named Workflow."
 	accountRemedy     = "Install the admitted step account and retry the push."
-	holdRemedy        = "Refresh the run holds and select its current Pod."
+	holdRemedy        = "List holds, then retry with the current generation."
 	limitRemedy       = "Use at most 15 minutes and 4 MiB for an inspection command."
 	nativeRemedy      = "Read the run status before retrying the operation."
 )
@@ -104,4 +105,15 @@ const (
 
 func childError(code publicerr.Code, reason string, cause error) error {
 	return publicerr.New(code, reason, childRemedy, cause)
+}
+
+// Keep held actions on the hold path even when a shared native check refuses.
+func holdActionError(err error) error {
+	if err == nil {
+		return nil
+	}
+	p := publicerr.Classify(err)
+	e := publicerr.New(p.Code(), strings.TrimSuffix(p.Reason(), "; push for a full run"), holdRemedy, nil)
+	e.ID, e.Detail, e.Context = p.ID, p.Detail, p.Context
+	return e
 }

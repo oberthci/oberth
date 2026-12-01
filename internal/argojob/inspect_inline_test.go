@@ -13,6 +13,8 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 )
 
@@ -213,6 +215,10 @@ func pairedInlineFixture(t *testing.T, kind string) (argojob.Config, nativebindi
 		n := nativeNode(name, "", wf.NodeRunning, 1)
 		n.Name, n.DisplayName, n.TemplateName, n.BoundaryID = b.Workflow.Name+prefix+name, name, "", root.ID
 		workflows.Object.Status.Nodes[n.ID] = n
+		if name == "first" {
+			n.Phase = wf.NodeSucceeded
+			workflows.Object.Status.Nodes[n.ID] = n
+		}
 		pod := nativePod(workflows.Object, n, 0)
 		pod.Status.Phase = core.PodRunning
 		pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
@@ -226,5 +232,6 @@ func pairedInlineFixture(t *testing.T, kind string) (argojob.Config, nativebindi
 		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": time.Unix(100, 0), "ttl": 1200, "remaining_ms": 60000})
 	}}
 	owner := memoryAdmission(t, p)
+	owner.SeedNodes(b.RunID, []stateport.Node{{NodeID: "first", PodUID: string(pods[0].UID), Status: stepmodel.StepPassed}})
 	return argojob.Config{Runs: owner, Progress: owner, Workflows: workflows, Pods: client, Cache: &fake.Cache{WorkflowObject: workflows.Object, PodObjects: pods}, Now: compositionClock, Reporter: &reportSpy{}}, b, &calls
 }

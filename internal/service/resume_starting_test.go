@@ -100,7 +100,7 @@ func checkStartingHoldResume(t *testing.T, f *fixture, h model.LiveHold) {
 func TestLiveResumeRefusalsUseCurrentHoldRemedy(t *testing.T) {
 	t.Parallel()
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunQueued, stepmodel.RunRunning} {
-		for _, reason := range []string{"hold generation changed", "live resume does not accept commit"} {
+		for _, reason := range []string{"hold generation changed", "live resume does not accept commit", "run cannot resume", "default branch cannot resume"} {
 			t.Run(string(status)+"/"+reason, func(t *testing.T) {
 				f := startingHoldFixture(t, "build")
 				r, _ := f.store.Run(t.Context(), runID)
@@ -111,11 +111,18 @@ func TestLiveResumeRefusalsUseCurrentHoldRemedy(t *testing.T) {
 					return nil
 				}
 				q := apicontract.RunResumeArgs{ID: runID, Step: "build", HoldGeneration: 1}
-				if reason == "hold generation changed" {
+				switch reason {
+				case "hold generation changed":
 					h := fixtureHold(runID)
 					h.Generation, h.State = 2, "held"
 					f.holds.setLive(runID, []model.LiveHold{h})
-				} else {
+				case "run cannot resume":
+					r.CommitSHA = nil
+					f.store.native.SeedRun(r)
+				case "default branch cannot resume":
+					r.Ref = "refs/heads/main"
+					f.store.native.SeedRun(r)
+				default:
 					q.Commit = head
 				}
 				call, err := f.s.PrepareRunResume(t.Context(), workerCaller(), q)

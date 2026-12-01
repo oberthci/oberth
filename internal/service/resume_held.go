@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func holdCycleIntent(r stateport.Run, h model.LiveHold, op string) stateport.HoldAction {
@@ -133,4 +134,11 @@ func (s *Service) acceptHeldCycle(ctx context.Context, actor string, h model.Liv
 		return model.AssistCycle{}, err
 	}
 	return s.c.HoldStore.AssistCycle(ctx, intent)
+}
+
+func runResumeRefusal(r stateport.Run, reason string) error {
+	if r.Origin.AssistRequested && (r.Status == stepmodel.RunQueued || r.Status == stepmodel.RunRunning) {
+		return heldResumeRefusal(reason)
+	}
+	return resumeRefusal(reason)
 }

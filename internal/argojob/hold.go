@@ -94,10 +94,13 @@ func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]mod
 		return nil, err
 	}
 	out := holdCandidates(w, e.config.Cache.Pods(w.Name), b.RunID)
-	for i := range out {
-		e.queryHold(ctx, &out[i])
+	live := out[:0]
+	for _, h := range out {
+		if _, err := e.actionableHold(ctx, b, &h); err == nil {
+			live = append(live, h)
+		}
 	}
-	return slices.DeleteFunc(out, func(h model.LiveHold) bool { return !h.AvailabilityUnknown && h.State != "held" }), nil
+	return live, nil
 }
 func (e *Executor) queryHold(ctx context.Context, h *model.LiveHold) holdFrame {
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)

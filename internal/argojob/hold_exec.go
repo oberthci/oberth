@@ -13,8 +13,6 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
-	"github.com/oberthci/oberth/internal/stateport"
-	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 const (
@@ -99,38 +97,6 @@ func (e *Executor) HoldExec(ctx context.Context, r HoldExecRequest) (ExecResult,
 	return e.relayHold(ctx, r.Hold, append(command, r.Command...), r.MaxOutput)
 }
 
-// Inspect only a secret-free remaining graph. Check before recording the
-// inspection intent, so a refusal cannot taint the run or its retry chain.
-func (e *Executor) secretFreeInspection(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
-	if e.config.Runs == nil {
-		return resumeRefusal(ReasonResumeStart, "inspection plan unavailable")
-	}
-	r, err := e.config.Runs.Run(ctx, b.RunID)
-	if err != nil {
-		return err
-	}
-	if !inspectionEligible(r, h) {
-		return notHeld(nil)
-	}
-	w, err := e.unpacked(ctx, b)
-	if err != nil {
-		return err
-	}
-	o, err := Project(ctx, Projection{Plan: r.Admission.Plan, Workflow: w})
-	if err != nil {
-		return err
-	}
-	remaining := []string{}
-	for _, s := range o.Steps {
-		if s.Status != stepmodel.StepPassed || resumeWorkflowHook(s.Path) {
-			remaining = append(remaining, s.Path)
-		}
-	}
-	if len(resumeSecretSteps(r.Admission.Plan, remaining)) > 0 {
-		return publicerr.New(publicerr.InvalidTransition, "secret step after inspection", remedyResume, nil)
-	}
-	return nil
-}
 func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, command []string, limit int) (ExecResult, error) {
 	budget := &outputBudget{remaining: limit}
 	stdout, stderr := &boundedOutput{limit: limit, budget: budget}, &boundedOutput{limit: limit, budget: budget}
@@ -181,23 +147,9 @@ func validHoldExec(r HoldExecRequest) bool {
 	return r.Timeout > 0 && r.Timeout <= MaxExecTimeout && r.MaxOutput >= 0 && r.MaxOutput <= MaxExecOutput && len(r.Command) > 0 && len(r.Command) <= 256
 }
 func (e *Executor) checkHoldExec(ctx context.Context, r HoldExecRequest) error {
-	if err := e.verifyHold(ctx, r.Binding, r.Hold); err != nil {
-		return err
-	}
-	live := r.Hold
-	e.queryHold(ctx, &live)
-	if live.AvailabilityUnknown || live.Generation != r.Hold.Generation || live.State != "held" {
+	if r.Hold.Generation < 1 {
 		return notHeld(nil)
 	}
-
-	return e.secretFreeInspection(ctx, r.Binding, r.Hold)
-}
-
-func inspectionEligible(r stateport.Run, h model.LiveHold) bool {
-	for _, entry := range r.Admission.Plan.Entries {
-		if entry.Path == h.Step {
-			return entry.HoldArmed && entry.HoldEligible && !entry.Dynamic && !entry.ResultConsumed
-		}
-	}
-	return false
+	_, err := e.actionableHold(ctx, r.Binding, &r.Hold)
+	return holdActionError(err)
 }
