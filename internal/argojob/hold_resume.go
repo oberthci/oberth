@@ -22,14 +22,15 @@ type HoldResumeRequest struct {
 func holdOperation(h model.LiveHold, op, id string) []string {
 	return []string{holdBinary, op, "--pod-uid", h.PodUID, "--generation", strconv.FormatInt(h.Generation, 10), "--operation-id", id}
 }
-func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) (err error) {
-	defer func() { err = holdActionError(err) }()
+
+// Only the shared hold check gets hold remedies; store, patch and dispatch errors keep their own.
+func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) error {
 	if q.Hold.Generation < 1 {
-		return notHeld(nil)
+		return holdActionError(notHeld(nil))
 	}
 	w, err := e.actionableHold(ctx, q.Binding, &q.Hold)
 	if err != nil {
-		return err
+		return holdActionError(err)
 	}
 	id, err := q.BeforeResume(ctx)
 	if err != nil {
@@ -43,7 +44,7 @@ func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) (err err
 		return nil
 	}
 	if status.Type != "held" || status.Generation != q.Hold.Generation {
-		return notHeld(nil)
+		return holdActionError(notHeld(nil))
 	}
 	if err = e.holdDispatchReady(ctx, q); err != nil {
 		return err

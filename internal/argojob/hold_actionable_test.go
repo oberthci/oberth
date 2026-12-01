@@ -247,3 +247,17 @@ func TestHoldBesideRunningPodRemainsAbandonable(t *testing.T) {
 	assertHoldActionsRefuse(t, f, e, model.HoldRetryRemedy)
 	compositionOK(t, e.Abandon(t.Context(), f.request.Binding, h))
 }
+
+func TestHoldResumeKeepsStoreErrorRemedy(t *testing.T) {
+	f := liveResume(t)
+	f.pods.ExecFunc = actionableTransport(f, 1)
+	conflict := publicerr.New(publicerr.Conflict, "run revision changed", "Read the run again, then retry.", nil)
+	f.request.BeforeResume = func(context.Context) (string, error) { return "", conflict }
+	err := argojob.New(f.config).HoldResume(t.Context(), f.request)
+	if p := publicerr.Classify(err); err == nil || p.Remedy() != "Read the run again, then retry." || p.Remedy() == model.HoldAbandonRemedy {
+		t.Fatal("store conflict lost its own remedy", err)
+	}
+	if f.dispatches != 0 {
+		t.Fatal("refused acceptance dispatched", f.dispatches)
+	}
+}
