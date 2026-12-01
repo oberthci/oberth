@@ -135,6 +135,9 @@ func (e *Executor) currentHold(ctx context.Context, b nativebinding.RunBinding, 
 	}
 	live := *h
 	e.queryHold(ctx, &live)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	generation := h.Generation
 	*h = live
 	if live.AvailabilityUnknown || live.State != "held" || generation > 0 && live.Generation != generation {

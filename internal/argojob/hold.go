@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	core "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -140,8 +141,11 @@ func (e *Executor) verifyHold(ctx context.Context, b nativebinding.RunBinding, h
 		return err
 	}
 	p, err := e.config.Pods.Get(ctx, h.PodName, meta.GetOptions{})
-	if err != nil || p == nil {
+	if apierrors.IsNotFound(err) || err == nil && p == nil {
 		return notHeld(err)
+	}
+	if err != nil {
+		return err
 	}
 	n, ok := w.Status.Nodes[h.NodeID]
 	if !ok || h.PodUID == "" || !holdBindingMatches(w, n, p, h) {

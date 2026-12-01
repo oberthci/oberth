@@ -3,8 +3,11 @@ package service_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"testing"
@@ -83,5 +86,34 @@ func TestReviewHeldListWindowBoundary(t *testing.T) {
 		if err != nil || len(out.Runs) != test.want {
 			t.Fatal(test, out, err)
 		}
+	}
+}
+
+func TestHoldObservationReportsIncompleteLiveRead(t *testing.T) {
+	for _, unknown := range []bool{false, true} {
+		t.Run(fmt.Sprint("availability_unknown=", unknown), func(t *testing.T) {
+			f, db, _, _ := realNoticeFixture(t)
+			r, err := db.Run(t.Context(), runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			binding := nativebinding.RunBinding{RunID: r.ID, RepositoryID: r.RepositoryID, Revision: sourcecontract.Revision{Repository: r.Repo, Commit: *r.CommitSHA}, Ref: r.Ref, Trigger: string(r.Origin.Trigger), Identity: r.Admission.Digest, SpecSHA256: r.Admission.SpecDigest, Workflow: nativebinding.Object{Namespace: "runs", Name: "workflow", UID: "uid"}}
+			if err := db.BindWorkflow(t.Context(), stateport.Action{Actor: caller().Identity}, binding); err != nil {
+				t.Fatal(err)
+			}
+			f.holds.Listing = func(context.Context, stateport.Run) ([]model.LiveHold, error) {
+				if unknown {
+					h := fixtureHold(runID)
+					h.AvailabilityUnknown = true
+					return []model.LiveHold{h}, nil
+				}
+				return nil, errors.New("native read unavailable")
+			}
+			v := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
+			out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, v.TaskID))
+			if !out.SnapshotNeeded || out.HoldsDrained {
+				t.Fatal("incomplete live read certified completion", out)
+			}
+		})
 	}
 }
