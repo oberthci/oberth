@@ -149,19 +149,30 @@ document.addEventListener("click", event => {
  event.preventDefault(); navigate(link.pathname + link.search);
 });
 window.addEventListener("popstate", route);
-function refresh(view) {
- view.dirty = true;
- view.reading ||= redraw(view).finally(() => { view.reading = null; });
+function refresh(view, spaced = false) {
+ view.dirty = true; view.urgent ||= !spaced;
+ if (!spaced) view.readPause?.abort();
+ view.reading ||= redraw(view, spaced).finally(() => {
+  view.reading = null;
+  if (view.dirty && !document.hidden && !view.controller.signal.aborted) refresh(view);
+ });
  return view.reading;
 }
-async function redraw(view) {
+async function redraw(view, spaced) {
  const signal = view.controller.signal;
  try {
   while (view.dirty && !signal.aborted) {
    if (signal.aborted || document.hidden) return false;
-   view.dirty = false;
+   const immediate = view.urgent; view.urgent = false; view.dirty = false;
    await view.read();
    view.readError?.remove(); view.liveError?.remove();
+   if (spaced && !immediate && !view.urgent) {
+    const pause = view.readPause = new AbortController(), stop = () => pause.abort();
+    signal.addEventListener("abort", stop, {once: true});
+    if (signal.aborted) stop();
+    try { await waitRetry(readSpacing, pause.signal); }
+    finally { signal.removeEventListener("abort", stop); view.readPause = null; }
+   }
   }
   if (view.actionAccepted && !signal.aborted) releaseActions(view);
   return !signal.aborted;
@@ -187,7 +198,7 @@ async function live(view) {
     const page = await call("events_wait", {...view.filter, after_id: view.cursor, timeout_s: 25, limit: 200}, signal);
     view.cursor = page.next_after_id; view.liveError?.remove(); view.readError?.remove();
     if (page.events.length || page.gap) {
-     if (!signal.aborted) await refresh(view);
+     if (!signal.aborted) refresh(view, !page.gap && !page.events.some(event => event.kind === "run.finished"));
     }
     if (!page.events.length) await waitRetry(readSpacing, signal);
    } catch (error) {
