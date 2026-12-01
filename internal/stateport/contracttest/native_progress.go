@@ -42,7 +42,7 @@ func Progress(t *testing.T, factory func(*testing.T) ProgressFixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	batch := stateport.NodeBatch{RunID: f.RunID, Sequence: seq, Nodes: []stateport.Node{{NodeID: "node", Path: f.Path, Status: stepmodel.StepFailed, Attempt: 1, Credential: new(false)}}}
+	batch := stateport.NodeBatch{RunID: f.RunID, Sequence: seq, Nodes: []stateport.Node{{PodContinuity: true, PodUID: "first-pod", NodeID: "node", Path: f.Path, Status: stepmodel.StepFailed, Attempt: 1, Credential: new(false)}}}
 	wrong := batch
 	wrong.Offset = 1
 	if err = f.Store.PutNodes(ctx, stateport.Action{}, wrong); err == nil {
@@ -132,7 +132,7 @@ func nativeStepRefusals(t *testing.T, f ProgressFixture) {
 
 func nativeOrderingIdentity(t *testing.T, f ProgressFixture, node stateport.Node) {
 	t.Helper()
-	node.PodRestarted = true
+	node.PodRestarted, node.PodReplaced = true, true
 	node.Order = []int{1, 0}
 	seq, err := f.Store.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: f.RunID, Nodes: 1})
 	mustRun(t, err)
@@ -158,13 +158,13 @@ func nativeOrderingIdentity(t *testing.T, f ProgressFixture, node stateport.Node
 
 func nativeRestartRetention(t *testing.T, f ProgressFixture, node stateport.Node) {
 	t.Helper()
-	node.PodRestarted = true
+	node.PodRestarted, node.PodReplaced = true, true
 	seq, err := f.Store.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: f.RunID, Nodes: 1})
 	mustRun(t, err)
 	mustRun(t, f.Store.PutNodes(t.Context(), stateport.Action{}, stateport.NodeBatch{RunID: f.RunID, Sequence: seq, Nodes: []stateport.Node{node}}))
 	nodes, err := f.Store.Nodes(t.Context(), f.RunID)
 	mustRun(t, err)
-	if len(nodes) != 1 || !nodes[0].PodRestarted {
+	if len(nodes) != 1 || !nodes[0].PodRestarted || !nodes[0].PodReplaced {
 		t.Fatal("native Pod restart was not retained", nodes)
 	}
 	node.PodRestarted = false
@@ -172,5 +172,11 @@ func nativeRestartRetention(t *testing.T, f ProgressFixture, node stateport.Node
 	mustRun(t, err)
 	if err = f.Store.PutNodes(t.Context(), stateport.Action{}, stateport.NodeBatch{RunID: f.RunID, Sequence: seq, Nodes: []stateport.Node{node}}); err == nil {
 		t.Fatal("native Pod restart was erased")
+	}
+	node.PodRestarted, node.PodReplaced = true, false
+	seq, err = f.Store.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: f.RunID, Nodes: 1})
+	mustRun(t, err)
+	if err = f.Store.PutNodes(t.Context(), stateport.Action{}, stateport.NodeBatch{RunID: f.RunID, Sequence: seq, Nodes: []stateport.Node{node}}); err == nil {
+		t.Fatal("native Pod replacement was erased")
 	}
 }

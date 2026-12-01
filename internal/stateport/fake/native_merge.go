@@ -39,7 +39,7 @@ func validNativeUpdate(old, n stateport.Node) bool {
 	return retainsNativeEvidence(old, n)
 }
 func retainsNativeEvidence(old, n stateport.Node) bool {
-	return (!old.PodRestarted || n.PodRestarted) && retainsNative(old.Exit, n.Exit) && retainsNative(old.StartedAt, n.StartedAt) && retainsNative(old.FinishedAt, n.FinishedAt)
+	return (!old.PodReplaced || n.PodReplaced) && (!old.PodRestarted || n.PodRestarted) && retainsNative(old.Exit, n.Exit) && retainsNative(old.StartedAt, n.StartedAt) && retainsNative(old.FinishedAt, n.FinishedAt)
 }
 func retainsNative[T comparable](old, next *T) bool {
 	return old == nil || next != nil && *old == *next

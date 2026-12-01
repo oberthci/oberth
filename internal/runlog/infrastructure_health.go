@@ -82,11 +82,6 @@ func (h *deliveryEvidenceHealth) markUncertain(id string) {
 	h.uncertain = append(h.uncertain, id)
 }
 
-func (h *deliveryEvidenceHealth) merge(id string, durable []InfrastructureReceipt) ([]InfrastructureReceipt, error) {
-	merged, err := h.full(id, durable)
-	return slices.DeleteFunc(merged, func(r InfrastructureReceipt) bool { return r.Delivered }), err
-}
-
 func (h *deliveryEvidenceHealth) full(id string, durable []InfrastructureReceipt) ([]InfrastructureReceipt, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

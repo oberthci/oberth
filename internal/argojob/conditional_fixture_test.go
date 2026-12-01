@@ -37,6 +37,9 @@ func conditionalDocument(t *testing.T, tc conditionalEvidenceCase) []byte {
 	if strings.HasPrefix(tc.capture, "restart-") {
 		w.Spec.Entrypoint = "build"
 	}
+	if tc.continuity != "" && tc.continuity != "source-free" {
+		w.Spec.Templates[1].Inputs.Artifacts = []wf.Artifact{{Name: "source", Path: "/work/src", Mode: new(int32(0755)), ArtifactLocation: wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "{{workflow.parameters.oberth-source}}", Configuration: `{"version":1,"kind":"main"}`}}}}
+	}
 	raw, err := json.Marshal(w)
 	compositionOK(t, err)
 	return raw

@@ -3,7 +3,6 @@ package runlog
 import (
 	"context"
 	"encoding/json"
-	"slices"
 
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -52,7 +51,7 @@ func archiveReadError(state logcontract.ArchiveState) error {
 	return publicerr.New(publicerr.Conflict, archiveReconcileReason, archiveSealedRemedy, nil)
 }
 
-func transferredInfrastructure(id string, state logcontract.ArchiveState) ([]InfrastructureReceipt, error) {
+func transferredDeliveries(id string, state logcontract.ArchiveState) ([]InfrastructureReceipt, error) {
 	if state.Snapshot == nil {
 		return nil, storage(deliveryEvidenceUnavailableReason, nil)
 	}
@@ -65,5 +64,5 @@ func transferredInfrastructure(id string, state logcontract.ArchiveState) ([]Inf
 			return nil, storage(deliveryEvidenceUnavailableReason, nil)
 		}
 	}
-	return slices.DeleteFunc(entries, func(r InfrastructureReceipt) bool { return r.Delivered }), nil
+	return entries, nil
 }

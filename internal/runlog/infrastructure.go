@@ -3,6 +3,7 @@ package runlog
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -70,6 +71,13 @@ func (s *Store) RecordInfrastructure(ctx context.Context, r InfrastructureReceip
 
 // Infrastructure returns detached server receipts from the run's durable index.
 func (s *Store) Infrastructure(ctx context.Context, id string) ([]InfrastructureReceipt, error) {
+	receipts, err := s.Deliveries(ctx, id)
+	return slices.DeleteFunc(receipts, func(r InfrastructureReceipt) bool { return r.Delivered }), err
+}
+
+// Deliveries includes successful source deliveries so native evidence can prove
+// the physical Pod history without a separate execution record.
+func (s *Store) Deliveries(ctx context.Context, id string) ([]InfrastructureReceipt, error) {
 	if err := checkID(id); err != nil {
 		return nil, err
 	}
@@ -79,7 +87,7 @@ func (s *Store) Infrastructure(ctx context.Context, id string) ([]Infrastructure
 	}
 	defer s.unlock()
 	if state.Receipt != "" {
-		return transferredInfrastructure(id, state)
+		return transferredDeliveries(id, state)
 	}
 	if state.CompletionUnknown {
 		return nil, storage(deliveryEvidenceUnavailableReason, nil)
@@ -91,5 +99,5 @@ func (s *Store) Infrastructure(ctx context.Context, id string) ([]Infrastructure
 	if saved.CompletionUnknown || !s.deliveryKnown(id, saved) {
 		return nil, storage(deliveryEvidenceUnavailableReason, nil)
 	}
-	return s.infrastructureHealth.merge(id, saved.Infrastructure)
+	return s.infrastructureHealth.full(id, saved.Infrastructure)
 }

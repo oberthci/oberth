@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"slices"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -456,7 +455,7 @@ func (e *Executor) publish(ctx context.Context, t *tracking, o Observation) erro
 		o.workflow = nil
 		t.final = &o
 	}
-	if slices.ContainsFunc(t.plan.Entries, func(e admissioncontract.PlanEntry) bool { return e.HoldArmed }) {
+	if armedPlan(t.plan) {
 		// Finish must see the frozen native results, even on the first observation.
 		// Evidence completion remains independent of terminal acknowledgement.
 		final := *t.final

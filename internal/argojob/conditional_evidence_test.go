@@ -52,6 +52,7 @@ func TestConditionalSkipThroughNativeFinish(t *testing.T) {
 
 type conditionalEvidenceCase struct {
 	name, capture, change         string
+	continuity                    string
 	inspect, excluded, unreadable bool
 	unarmed, restarted            bool
 }
@@ -68,16 +69,7 @@ func conditionalFinish(t *testing.T, tc conditionalEvidenceCase) {
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
 	_, err = argojob.New(c).Create(t.Context(), p)
 	compositionOK(t, err)
-	native.Object.Status = conditionalStatus(t, tc.capture, native.Object.Name)
-	pods := conditionalChange(t, tc.change, native.Object)
-	if tc.change == "prior-pod" || tc.change == "prior-restart" {
-		seedConditionalPod(t, s, native.Object, tc.change)
-	}
-	if tc.inspect {
-		run, err := s.Run(t.Context(), p.View().RunID)
-		compositionOK(t, err)
-		compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "fixture", Reason: "inspect"}, stateport.HoldAction{RunID: run.ID, Step: "build", NodeID: "inspection-node", PodUID: "inspection-pod", Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "exec", Generation: 1, NativeUID: run.Origin.NativeUID()}, Revision: run.Revision, Argv: []string{"true"}, TimeoutS: 60}))
-	}
+	pods := tc.nativeFixture(t, s, &c, native.Object)
 	var runs service.RunStore = s
 	if tc.unreadable {
 		runs = unreadableConditionalEvidence{s}
@@ -115,6 +107,13 @@ func conditionalFinish(t *testing.T, tc conditionalEvidenceCase) {
 		return
 	}
 	compositionOK(t, finishErr)
+	if native.Object.Status.Phase == wf.WorkflowSucceeded {
+		r, err := s.Run(t.Context(), p.View().RunID)
+		compositionOK(t, err)
+		if r.Status != stepmodel.RunPassed {
+			t.Fatal("evidence exclusion changed native success", r.Status)
+		}
+	}
 	assertConditionalNodes(t, s, p.View().RunID, tc)
 	assertConditionalFinish(t, s, p.View().RunID, tc.excluded)
 }
@@ -140,9 +139,7 @@ func assertConditionalNodes(t *testing.T, s *store.Store, id string, tc conditio
 	nodes, err := s.Nodes(t.Context(), id)
 	compositionOK(t, err)
 	if strings.HasPrefix(tc.capture, "restart-") {
-		if len(nodes) != 1 || nodes[0].PodRestarted != tc.restarted {
-			t.Fatal("durable native restart fact differs", nodes, "want", tc.restarted)
-		}
+		assertConditionalRestartNodes(t, nodes, tc)
 		return
 	}
 	byPath := map[string]stateport.Node{}
@@ -286,7 +283,11 @@ func conditionalAdmission(t *testing.T, tc conditionalEvidenceCase) *admissionco
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: r.Repo, Commit: *r.CommitSHA}, ObjectSHA: r.ObjectSHA, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: pipeline}}
 	e := argojob.New(argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
-	p, err := argoworkflow.Prepare(t.Context(), q, argoworkflow.Policy{}, e.Hooks(nativebinding.Preparation{Repository: r.Repo, File: q.SelectedFile, Assist: !tc.unarmed, HelperImage: "oberth.ci/helper:1"}))
+	hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repo, File: q.SelectedFile, Assist: !tc.unarmed, HelperImage: "oberth.ci/helper:1"})
+	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
+		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: q.SourceReceipt.Revision}, nil
+	}
+	p, err := argoworkflow.Prepare(t.Context(), q, argoworkflow.Policy{}, hooks)
 	compositionOK(t, err)
 	return p
 }
@@ -331,3 +332,38 @@ spec:
   - name: build
     container: {image: 'oberth.ci/build:1', command: ['true']}
 `
+
+func (tc conditionalEvidenceCase) nativeFixture(t *testing.T, s *store.Store, c *argojob.Config, w *wf.Workflow) []*core.Pod {
+	t.Helper()
+	id := w.Annotations[nativebinding.RunIDAnnotation]
+	if id == "" {
+		t.Fatal("native fixture lost the run binding")
+	}
+	w.Status = conditionalStatus(t, tc.capture, w.Name)
+	pods := conditionalChange(t, tc.change, w)
+	if tc.change == "observed-replacement" || tc.change == "unobserved-replacement" {
+		pods = capturedReplacement(t, s, w, tc)
+	}
+	if tc.continuity != "" {
+		pods = conditionalContinuity(t, c, w, tc)
+	}
+	if tc.change == "prior-pod" || tc.change == "prior-restart" {
+		seedConditionalPod(t, s, w, tc.change)
+	}
+	if tc.inspect {
+		run, err := s.Run(t.Context(), id)
+		compositionOK(t, err)
+		compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "fixture", Reason: "inspect"}, stateport.HoldAction{RunID: run.ID, Step: "build", NodeID: "inspection-node", PodUID: "inspection-pod", Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "exec", Generation: 1, NativeUID: run.Origin.NativeUID()}, Revision: run.Revision, Argv: []string{"true"}, TimeoutS: 60}))
+	}
+	return pods
+}
+
+func assertConditionalRestartNodes(t *testing.T, nodes []stateport.Node, tc conditionalEvidenceCase) {
+	t.Helper()
+	if tc.change == "observed-replacement" && (len(nodes) != 1 || !nodes[0].PodReplaced) {
+		t.Fatal("durable native Pod replacement missing", nodes)
+	}
+	if len(nodes) != 1 || nodes[0].PodRestarted != tc.restarted {
+		t.Fatal("durable native restart fact differs", nodes, "want", tc.restarted)
+	}
+}

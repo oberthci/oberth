@@ -16,6 +16,7 @@ type inspectionEvidenceCase struct {
 	native                               stepmodel.StepStatus
 	neverRunSkip, podRestarted, excluded bool
 	podName                              string
+	unproven                             bool
 }
 
 func checkInspectionEvidence(t *testing.T, f RunFixture) {
@@ -25,7 +26,8 @@ func checkInspectionEvidence(t *testing.T, f RunFixture) {
 		{name: "armed_missing", excluded: true, status: stepmodel.RunPassed, armed: true},
 		{name: "armed_restarted_success", status: stepmodel.RunPassed, armed: true, native: stepmodel.StepPassed, podRestarted: true, excluded: true},
 		{name: "unarmed_restarted_success", status: stepmodel.RunPassed, native: stepmodel.StepPassed, podRestarted: true},
-		{name: "armed_success_with_unarmed_restart", status: stepmodel.RunPassed, armed: true, native: stepmodel.StepPassed, unarmedRestart: true, excluded: false},
+		{name: "armed_success_with_unarmed_restart", status: stepmodel.RunPassed, armed: true, native: stepmodel.StepPassed, unarmedRestart: true, excluded: true},
+		{name: "armed_success_unproven", status: stepmodel.RunPassed, armed: true, native: stepmodel.StepPassed, unproven: true, excluded: true},
 		{name: "armed_success", status: stepmodel.RunPassed, armed: true, native: stepmodel.StepPassed},
 		{name: "armed_never_run_skip", status: stepmodel.RunPassed, armed: true, native: stepmodel.StepSkipped, neverRunSkip: true},
 		{name: "armed_unproven_skipped", status: stepmodel.RunPassed, armed: true, native: stepmodel.StepSkipped, excluded: true},
@@ -128,13 +130,13 @@ func inspectionPublication(t *testing.T, p MovingPort, r stateport.Run, inspecte
 }
 
 func inspectionNodes(test inspectionEvidenceCase) []stateport.Node {
-	node := stateport.Node{NodeID: "native", Path: "build", Attempt: 1, Status: test.native, NeverRunSkip: test.neverRunSkip, PodRestarted: test.podRestarted, PodName: test.podName, Exit: new(0)}
+	node := stateport.Node{PodContinuity: !test.unproven, PodUID: "native-pod", NodeID: "native", Path: "build", Attempt: 1, Status: test.native, NeverRunSkip: test.neverRunSkip, PodRestarted: test.podRestarted, PodName: test.podName, Exit: new(0)}
 	if test.native == stepmodel.StepSkipped {
-		node.Exit = nil
+		node.Exit, node.PodUID, node.PodContinuity = nil, "", false
 	}
 	nodes := []stateport.Node{node}
 	if test.unarmedRestart {
-		nodes = append(nodes, stateport.Node{NodeID: "unarmed", Path: "other", Attempt: 1, Status: stepmodel.StepPassed, PodRestarted: true, Exit: new(0)})
+		nodes = append(nodes, stateport.Node{PodContinuity: true, PodUID: "unarmed-pod", NodeID: "unarmed", Path: "other", Attempt: 1, Status: stepmodel.StepPassed, PodRestarted: true, Exit: new(0)})
 	}
 	return nodes
 }

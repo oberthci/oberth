@@ -5,6 +5,11 @@ import (
 	"os"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/store"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	core "k8s.io/api/core/v1"
 )
@@ -19,9 +24,8 @@ type restartLimitCapture struct {
 	}
 }
 
-// Captured native loss sequences intentionally pin today's ordinary outcome.
-// A native fix or a different evidence ruling must flip this limit before assist is enabled.
-func TestKnownLimitUnrecordedPodReplacementRemainsOrdinary(t *testing.T) {
+// A final success with a lost restart counter cannot prove Pod continuity.
+func TestUnrecordedPodReplacementExcludesArmedRun(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, capture string
@@ -41,9 +45,72 @@ func TestKnownLimitUnrecordedPodReplacementRemainsOrdinary(t *testing.T) {
 				assertLostRestartWrite(t, f)
 			}
 			// The first execution was not observed. Only this final native result reaches finish.
-			conditionalFinish(t, conditionalEvidenceCase{name: tc.name, capture: tc.capture, restarted: false, excluded: false})
+			t.Run("armed", func(t *testing.T) {
+				conditionalFinish(t, conditionalEvidenceCase{name: tc.name, capture: tc.capture, change: "unobserved-replacement", restarted: false, excluded: true})
+			})
+			t.Run("unarmed", func(t *testing.T) {
+				conditionalFinish(t, conditionalEvidenceCase{name: tc.name, capture: tc.capture, change: "unobserved-replacement", restarted: false, unarmed: true, excluded: false})
+			})
 		})
 	}
+}
+
+func TestObservedPodReplacementExcludesArmedRun(t *testing.T) {
+	t.Parallel()
+	for _, capture := range []string{"restart-write-failed", "restart-pending-missed-pod"} {
+		for _, unarmed := range []bool{false, true} {
+			name := capture + "/armed"
+			if unarmed {
+				name = capture + "/unarmed"
+			}
+			t.Run(name, func(t *testing.T) {
+				conditionalFinish(t, conditionalEvidenceCase{name: name, capture: capture, change: "observed-replacement", unarmed: unarmed, excluded: !unarmed})
+			})
+		}
+	}
+}
+
+// Keep the captured container states and physical UIDs. Only their already
+// asserted Workflow/node identity is rebound to the admitted composition.
+func capturedReplacement(t *testing.T, s *store.Store, w *wf.Workflow, tc conditionalEvidenceCase) []*core.Pod {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/armed-evidence-" + tc.capture + ".json")
+	compositionOK(t, err)
+	var f restartLimitCapture
+	compositionOK(t, json.Unmarshal(raw, &f))
+	assertUnrecordedReplacement(t, f)
+	assertCapturedReplacementPods(t, f)
+	var n wf.NodeStatus
+	for _, node := range w.Status.Nodes {
+		n = node
+	}
+	bind := func(p core.Pod) *core.Pod {
+		p.Name, p.Namespace = w.Name, w.Namespace
+		p.Labels = map[string]string{"workflows.argoproj.io/workflow": w.Name}
+		p.Annotations["workflows.argoproj.io/node-id"] = n.ID
+		p.Annotations["workflows.argoproj.io/node-name"] = n.Name
+		p.OwnerReferences = []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}
+		return &p
+	}
+	first, final := bind(f.KnownLimit.FirstPod), bind(f.KnownLimit.ReplacementPod)
+	if tc.change == "observed-replacement" {
+		initial := w.DeepCopy()
+		initial.Status.Phase = wf.WorkflowRunning
+		pending := n
+		pending.Phase, pending.FinishedAt, pending.Outputs = wf.NodePending, meta.Time{}, nil
+		initial.Status.Nodes[n.ID] = pending
+		r, err := s.Run(t.Context(), w.Annotations["oberth.ci/run-id"])
+		compositionOK(t, err)
+		observed, err := argojob.Project(t.Context(), argojob.Projection{Plan: r.Admission.Plan, Workflow: initial, Pods: []*core.Pod{first}})
+		compositionOK(t, err)
+		if len(observed.Nodes) != 1 || observed.Nodes[0].PodUID != string(first.UID) {
+			t.Fatal("initial Pod was not retained", observed.Nodes)
+		}
+		seq, err := s.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: r.ID, Nodes: 1})
+		compositionOK(t, err)
+		compositionOK(t, s.PutNodes(t.Context(), stateport.Action{}, stateport.NodeBatch{RunID: r.ID, Sequence: seq, Nodes: observed.Nodes}))
+	}
+	return []*core.Pod{final}
 }
 
 func assertUnrecordedReplacement(t *testing.T, f restartLimitCapture) {

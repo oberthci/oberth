@@ -30,6 +30,8 @@ type Node struct {
 	Order                                                       []int // Native retry ancestry positions, outermost first.
 	Status                                                      stepmodel.StepStatus
 	PodRestarted                                                bool // A restart the controller recorded on the node.
+	PodReplaced                                                 bool `json:",omitempty"` // Different physical Pod UIDs observed for one native node.
+	PodContinuity                                               bool `json:",omitempty"` // Complete server delivery history proves one physical Pod.
 	NeverRunSkip                                                bool // Native evidence of a skip created before execution.
 	Exit                                                        *int
 	Credential                                                  *bool

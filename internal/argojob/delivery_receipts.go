@@ -64,6 +64,7 @@ func deliveryRunID(w *wf.Workflow) string {
 // InfrastructureStore reads only server-written facts, independently of logs.
 type InfrastructureStore interface {
 	Infrastructure(context.Context, string) ([]runlog.InfrastructureReceipt, error)
+	Deliveries(context.Context, string) ([]runlog.InfrastructureReceipt, error)
 }
 
 func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (Observation, error) {
@@ -79,7 +80,11 @@ func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pod
 	}
 	if e.config.Infrastructure != nil {
 		var err error
-		in.Infrastructure, err = e.config.Infrastructure.Infrastructure(ctx, t.binding.RunID)
+		if armedPlan(t.plan) {
+			in.Infrastructure, err = e.config.Infrastructure.Deliveries(ctx, t.binding.RunID)
+		} else {
+			in.Infrastructure, err = e.config.Infrastructure.Infrastructure(ctx, t.binding.RunID)
+		}
 		if err != nil {
 			in.Infrastructure, in.DeliveryEvidenceUnavailable = nil, true
 		}
@@ -112,6 +117,9 @@ func (e *Executor) cancellationAccepted(ctx context.Context, t *tracking, w *wf.
 func (e *Executor) deliveryPods(ctx context.Context, w *wf.Workflow, pods []*core.Pod, receipts []runlog.InfrastructureReceipt) ([]*core.Pod, error) {
 	fresh := slices.Clone(pods)
 	for _, r := range receipts {
+		if r.Delivered {
+			continue
+		}
 		for i, p := range fresh {
 			if !sourceReceiptNeedsPod(r, w, p) {
 				continue
@@ -228,5 +236,9 @@ func deliveryPodUID(n wf.NodeStatus, in projectionInput, p *core.Pod) string {
 }
 
 func matchesDeliveryReceipt(r runlog.InfrastructureReceipt, in projectionInput, n wf.NodeStatus, podUID string) bool {
-	return r.RunID == in.runID && r.WorkflowUID == string(in.w.UID) && r.NodeID == n.ID && r.Step == in.paths[n.ID].name && r.PodUID == podUID && r.PodRestarts == n.FailedPodRestarts
+	return matchesDeliveryNode(r, in, n) && r.PodUID == podUID && r.PodRestarts == n.FailedPodRestarts
+}
+
+func matchesDeliveryNode(r runlog.InfrastructureReceipt, in projectionInput, n wf.NodeStatus) bool {
+	return r.RunID == in.runID && r.WorkflowUID == string(in.w.UID) && r.NodeID == n.ID && r.Step == in.paths[n.ID].name
 }

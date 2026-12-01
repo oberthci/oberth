@@ -9399,9 +9399,9 @@
     "docs/plans/c2-service-actions-and-history.md": "052f12c2b97c876d074e54157f9aea213f7c8e018cc4a7d790574fbaa60e3874",
     "docs/plans/c3-wiring-and-submission.md": "42d705575fd5b611593fa23749e4fa01f2026f55b10d73b76c46c7bcc5911f73",
     "docs/plans/c4-admission-rules-and-plan.md": "56d0b2d6c598966ae8bd38801654b949dfd47a7d443b9933c0c06e9558d08ad8",
-    "docs/plans/c5-native-execution.md": "ab3900b2e7aba4ff7b3e9d4f04ebdc2913fe506dc84bb14b0174a644db4f125d",
+    "docs/plans/c5-native-execution.md": "56def699e378e6889a5698ded8a763f5efb3ba1dca9c466dc71e2bb106243d2a",
     "docs/plans/c6-source-delivery.md": "b71106fa6c97ae485ff6077584b6b6c690c57b175c4de8b27b3237cdf61213de",
-    "docs/plans/c7-durable-state.md": "c0a717e4144fceb386880af78236aa7aa71c70298d6479e780c690f160de6e31",
+    "docs/plans/c7-durable-state.md": "804814a480eb15ccb3fdc072cdd0205bc7df367c03b4714e90c88e69b7ae1998",
     "docs/plans/c8-logs.md": "a0aa31498d5b648731bf3c1b825ce81532df3b69e79ee2bcaa249614958f8fb3",
     "docs/plans/c9-install-and-upgrade.md": "daa3ce4e1f95ea0d8bcde3a302723f702dcaec9808e2cefddc11ad45add2a81d"
   },
@@ -13019,7 +13019,7 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** Assist remains off under the [enablement conditions](#assist-enablement). Eligible failed final-attempt containers offer list, exec and release, with no continue or file tool. An audited inspection dispatch or an armed step whose final result carries a Pod restart recorded on the native node or is neither success nor a positive never-run skip excludes the run from CI, promotion and publication evidence. Commands use the step identity and mounts, may change files and outputs collected downstream, and the help says so. The native result is authoritative; the original command code is best-effort diagnostic text. Eligibility excludes declared and resolved secret routes; it does not certify image contents, fetched values or readable shared and previously written state. Cycle outcomes are retained as metadata. Release closes the selected generation under the helper close/start mutex, prevents queued reruns and kills and reaps an active authored process group before replying with the release identity. A queued or active operation records abandoned; late completion cannot replace it or rehold. The original failing exit remains the native exit on abandon. Eligible container/script root entrypoints keep their empty logical path and are resumable. One hash snapshot at each hold entry records size, SHA-256 and executable bit; symlink stamps hash their target without following it. Snapshot time consumes the original absolute hold expiry. Explicit resume stops registered inspections, collects only changed source paths and seals the server fold before rerun; refusal keeps the hold inspectable. The helper never invokes Git. C6 supplies C ignore rules, the ignore-matching tracked paths and the delivered manifest in `/oberth-hold/state/assist-manifest.json`, outside `/work/src`; declared output parameters are excluded and unresolved output paths refuse capture. The source plugin shares the helper's private state mount; extracted source contains no manifest file. Failed authored commands enter a new snapshot at their next hold, with the original expiry. `TestAssistPatchAcrossPrivateSteps`, `TestAssistPatchPreHoldWritesExcluded`, `TestAssistPatchConcurrentConflictHeld`, `TestAssistPatchBoundsAndBinary`, `TestAssistOverlayRestartInTransit`, `TestAssistOverlayRehydrateHeldPod`, `TestAssistPatchAppliesAtC` and `TestAssistSiblingReleaseOrderFolds` decide capture and delivery. Assist remains OFF.",
+      "basis": "**Delta:** Assist remains off under the [enablement conditions](#assist-enablement). Eligible failed final-attempt containers offer list, exec and release, with no continue or file tool. An audited inspection dispatch, an armed run without proven physical Pod continuity for every node that ran, or an armed step whose final result is neither success nor a positive never-run skip excludes the run from CI, promotion and publication evidence. Commands use the step identity and mounts, may change files and outputs collected downstream, and the help says so. The native result is authoritative; the original command code is best-effort diagnostic text. Eligibility excludes declared and resolved secret routes; it does not certify image contents, fetched values or readable shared and previously written state. Cycle outcomes are retained as metadata. Release closes the selected generation under the helper close/start mutex, prevents queued reruns and kills and reaps an active authored process group before replying with the release identity. A queued or active operation records abandoned; late completion cannot replace it or rehold. The original failing exit remains the native exit on abandon. Eligible container/script root entrypoints keep their empty logical path and are resumable. One hash snapshot at each hold entry records size, SHA-256 and executable bit; symlink stamps hash their target without following it. Snapshot time consumes the original absolute hold expiry. Explicit resume stops registered inspections, collects only changed source paths and seals the server fold before rerun; refusal keeps the hold inspectable. The helper never invokes Git. C6 supplies C ignore rules, the ignore-matching tracked paths and the delivered manifest in `/oberth-hold/state/assist-manifest.json`, outside `/work/src`; declared output parameters are excluded and unresolved output paths refuse capture. The source plugin shares the helper's private state mount; extracted source contains no manifest file. Failed authored commands enter a new snapshot at their next hold, with the original expiry. `TestAssistPatchAcrossPrivateSteps`, `TestAssistPatchPreHoldWritesExcluded`, `TestAssistPatchConcurrentConflictHeld`, `TestAssistPatchBoundsAndBinary`, `TestAssistOverlayRestartInTransit`, `TestAssistOverlayRehydrateHeldPod`, `TestAssistPatchAppliesAtC` and `TestAssistSiblingReleaseOrderFolds` decide capture and delivery. Assist remains OFF.",
       "rows": [
         {
           "category": "CLI flags",
@@ -13133,7 +13133,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c5-native-execution.md:169",
+      "spec": "docs/plans/c5-native-execution.md:166",
       "markers": [
         "**Delta:**"
       ],
@@ -13142,7 +13142,7 @@
       "rows": []
     },
     {
-      "spec": "docs/plans/c5-native-execution.md:172",
+      "spec": "docs/plans/c5-native-execution.md:169",
       "markers": [
         "**Delta:**"
       ],

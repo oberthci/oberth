@@ -48,7 +48,7 @@ func checkArmedTerminalEvidence(t *testing.T, stale bool) {
 	reporter.FinishedFunc = func(ctx context.Context, id string, o argojob.Observation) error {
 		defer cancel()
 		calls++
-		finishArmedNative(ctx, t, s, stateport.RunUpdate{ID: id, Status: o.Status, NativePhase: &o.Phase, ProjectCI: true})
+		finishArmedNative(ctx, t, s, stateport.RunUpdate{ID: id, Status: o.Status, NativePhase: &o.Phase, ProjectCI: false})
 		return nil
 	}
 	e = argojob.New(c)
@@ -69,11 +69,18 @@ func finishArmedNative(ctx context.Context, t *testing.T, s *store.Store, u stat
 	r, err := s.Run(ctx, u.ID)
 	compositionOK(t, err)
 	u.Revision = r.Revision
+	// This fixture has no complete source-delivery history. Durable terminal
+	// nodes must reach finish first, and that unproven execution must not count.
+	u.ProjectCI = true
+	if err := s.Finish(ctx, stateport.Action{}, u); err == nil {
+		t.Fatal("unproven armed execution projected CI")
+	}
+	u.ProjectCI = false
 	compositionOK(t, s.Finish(ctx, stateport.Action{}, u))
 	r, err = s.Run(ctx, u.ID)
 	compositionOK(t, err)
-	if r.Status != stepmodel.RunPassed || r.Origin.Assisted {
-		t.Fatal("uninspected armed success lost ordinary evidence", r)
+	if r.Status != stepmodel.RunPassed || !r.Origin.Assisted {
+		t.Fatal("unproven armed success became ordinary evidence", r)
 	}
 }
 

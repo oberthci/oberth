@@ -5,7 +5,6 @@ version, run counts and detail. After replacing the signing key, run upgrades wi
 the new release's client; an older client pins the earlier key and refuses the new release.
 [Installation](install.md) covers upgrades, backups and unseal. Keep Git policy compatible with
 the bound remote; `oberth repo add` rechecks.
-
 ## Read a failure
 ```sh
 oberth run list
@@ -23,7 +22,6 @@ Runs may be Argo-queued, waiting for a node, running, passed, failed or cancelle
 eligible containers. Backfill keeps history; failed archives log a reason and back off to an hour.
 Step logs archive before one-day Workflow/Pod cleanup; records, logs and absence receipts stay.
 Passing and publication are separate; check publication if a tag has not reached the forge.
-
 ## Wait, retry and assist
 
 ```sh
@@ -49,7 +47,6 @@ during assistance. Follow the [fix/resume reference](
 ../internal/api/skills/oberth-ci/references/fix-resume.md) for pages, refusals and terminal retries.
 `oberth run cancel <run>` stops work. To purge retained logs:
 `oberth run purge --id <run> --what logs --reason <reason>`. Read state after a lost mutation reply.
-
 ## Browser access
 Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
 proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)
@@ -79,7 +76,6 @@ oberth uplink revoke browser-reader --reason 'End browser access'
 Revocation cannot retract copied data. Issue bodies are plain text. An administrator closes a CI
 issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale after 24 hours unchanged
 (2 if `active`): `server.runtime.issue_stale_after_seconds`, `issue_active_stale_after_seconds`.
-
 ## Grants and secrets
 
 `oberth access list --repo <repo> --kind store_path --json` lists grants and `default_branch_only`;
@@ -111,7 +107,6 @@ Supply `--config` (reachable server store address/audience), `--ca-file` (CA), a
 (private OpenBao operator token). The administrator profile lacks them; a projected Kubernetes login
 token is not an operator token. Follow [operator inputs](install.md#unseal-after-restart).
 `check` reads rules; `setup` writes static roles/policies, only for reviewed repair.
-
 ## Schedules and the one run cap
 
 `.oberth/schedule.yaml` on the default branch contains a `schedules` list. Each entry has a unique
@@ -139,7 +134,6 @@ Pause stops future admission, not accepted work. `oberth schedule list` shows ea
 repository, pause state and any refusal. The list does not predict the next occurrence.
 Argo fires and handles overlap; Oberth adds no timer. `oberth lock status` shows lock holders.
 Set `activeDeadlineSeconds` on scheduled pipelines: a run Oberth never records waits till then.
-
 ## Events and cursors
 
 `oberth events wait --after-id <cursor>` observes authorized durable events; `oberth audit` gives
@@ -156,7 +150,6 @@ the next `--after-id`, even on an empty page or timeout. Do not derive it from v
 more pages before waiting, skip handled IDs, and resume after the saved cursor on reconnect. After a
 gap, reread current run/repository state and resume from the returned cursor. `run.updated` asks
 observers to reread progress; it authorizes no action. Incomplete history is no permanent snapshot.
-
 ## Retention and publication
 
 Ordinary events remain 30 days; progress remains 24 hours or the newest 10,000, whichever removes

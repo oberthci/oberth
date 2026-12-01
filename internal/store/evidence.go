@@ -146,7 +146,7 @@ func requireNodeUpdate(old, n stateport.Node, credential bool) error {
 }
 
 func retainsNodeEvidence(old, n stateport.Node) bool {
-	return (!old.PodRestarted || n.PodRestarted) && retains(old.Exit, n.Exit) && retainsInstant(old.StartedAt, n.StartedAt) && retainsInstant(old.FinishedAt, n.FinishedAt)
+	return (!old.PodReplaced || n.PodReplaced) && (!old.PodRestarted || n.PodRestarted) && retains(old.Exit, n.Exit) && retainsInstant(old.StartedAt, n.StartedAt) && retainsInstant(old.FinishedAt, n.FinishedAt)
 }
 
 func retains[T comparable](previous, next *T) bool {

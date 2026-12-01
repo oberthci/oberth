@@ -44,6 +44,7 @@ func retainNode(n, old stateport.Node) stateport.Node {
 		n.Credential = old.Credential
 	}
 	n.PodRestarted = n.PodRestarted || old.PodRestarted
+	n.PodReplaced = n.PodReplaced || old.PodReplaced || old.PodUID != "" && n.PodUID != "" && old.PodUID != n.PodUID
 	n.Status = mergeStatus(old.Status, n.Status)
 	return n
 }

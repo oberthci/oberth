@@ -63,6 +63,9 @@ func TestInfrastructureSuccessSupersedesFailureAcrossReopenAndWriteOrder(t *test
 	if got, err := reopened.Infrastructure(t.Context(), r.RunID); err != nil || len(got) != 0 {
 		t.Fatal("success resurrected failure", got, err)
 	}
+	if got, err := reopened.Deliveries(t.Context(), r.RunID); err != nil || !reflect.DeepEqual(got, []InfrastructureReceipt{success}) {
+		t.Fatal("complete delivery history lost the successful physical Pod", got, err)
+	}
 	r.FinishedAt = time.Unix(103, 0)
 	if err = reopened.RecordInfrastructure(t.Context(), r); err != nil {
 		t.Fatal(err)

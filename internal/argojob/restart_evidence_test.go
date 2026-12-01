@@ -17,7 +17,7 @@ func TestRestartThroughNativeFinish(t *testing.T) {
 		{name: "unarmed-restarted-success", capture: "restart-held-status-lost", restarted: true, unarmed: true, excluded: false},
 		{name: "armed-restarted-before-start", capture: "restart-infra-before-start", restarted: true, excluded: true},
 		{name: "retained-restart", capture: "restart-container", change: "prior-restart", restarted: true, excluded: true},
-		{name: "armed-success", capture: "restart-container", restarted: false, excluded: false},
+		{name: "armed-success-without-continuity", capture: "restart-container", restarted: false, excluded: true},
 		{name: "restart-disabled-failure", capture: "restart-held-status-lost-disabled", restarted: false, excluded: true},
 		{name: "when-skipped-no-restart", capture: "when-skipped", restarted: false, excluded: false},
 	} {

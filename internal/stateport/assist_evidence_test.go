@@ -25,22 +25,27 @@ func TestArmedEvidenceUsesFinalNativeAttempt(t *testing.T) {
 		{"restarted_passed", []stateport.Node{{Path: "build", Status: stepmodel.StepPassed, PodRestarted: true}}, true},
 		{"restarted_skipped", []stateport.Node{{Path: "build", Status: stepmodel.StepSkipped, NeverRunSkip: true, PodRestarted: true}}, true},
 		{"passed", []stateport.Node{{Path: "build", Status: stepmodel.StepPassed}}, false},
-		{"retry_passed", []stateport.Node{{Path: "build", Attempt: 2, Status: stepmodel.StepPassed}, {Path: "build", Attempt: 1, Status: stepmodel.StepFailed}}, false},
+		{"retry_passed", []stateport.Node{{Path: "build", Attempt: 2, Status: stepmodel.StepPassed, PodUID: "final-pod", PodContinuity: true}, {Path: "build", Attempt: 1, Status: stepmodel.StepFailed}}, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			for i := range test.nodes {
+				if !test.nodes[i].NeverRunSkip {
+					test.nodes[i].PodUID, test.nodes[i].PodContinuity = "pod", true
+				}
+			}
 			if got := stateport.ArmedStepMayHaveHeld(plan, test.nodes); got != test.excluded {
 				t.Fatal("wrong evidence decision", got, test)
 			}
 		})
 	}
 	plan.Entries = append(plan.Entries, admissioncontract.PlanEntry{Path: "unarmed", HoldEligible: true})
-	mixed := []stateport.Node{{Path: "build", Status: stepmodel.StepPassed}, {Path: "unarmed", Status: stepmodel.StepFailed}}
+	mixed := []stateport.Node{{Path: "build", Status: stepmodel.StepPassed, PodUID: "one", PodContinuity: true}, {Path: "unarmed", Status: stepmodel.StepFailed, PodUID: "two", PodContinuity: true}}
 	if stateport.ArmedStepMayHaveHeld(plan, mixed) {
 		t.Fatal("eligible unarmed tolerated failure excluded run")
 	}
 	mixed[1].Status, mixed[1].PodRestarted = stepmodel.StepPassed, true
-	if stateport.ArmedStepMayHaveHeld(plan, mixed) {
-		t.Fatal("unarmed Pod restart excluded run")
+	if !stateport.ArmedStepMayHaveHeld(plan, mixed) {
+		t.Fatal("unarmed sibling restart escaped the armed run continuity rule")
 	}
 	plan.Entries[0].HoldArmed = false
 	if stateport.ArmedStepMayHaveHeld(plan, nil) {
@@ -64,5 +69,37 @@ func TestUnarmedParentRetryHistoryIsOrdinary(t *testing.T) {
 	nodes := []stateport.Node{{Path: "group.build", Attempt: 9, Order: []int{0, 9}, Status: stepmodel.StepFailed}, {Path: "group.build", Attempt: 1, Order: []int{1, 0}, Status: stepmodel.StepPassed}}
 	if stateport.ArmedStepMayHaveHeld(plan, nodes) {
 		t.Fatal("unarmed parent retry changed evidence eligibility")
+	}
+}
+
+func TestPodReplacementEvidenceUsesWholeRun(t *testing.T) {
+	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", HoldArmed: true}, {Path: "other"}}}
+	for _, path := range []string{"build", "other"} {
+		nodes := []stateport.Node{{NodeID: "other-final", Path: "other", Attempt: 2, Status: stepmodel.StepPassed, PodUID: "other-pod", PodContinuity: true}, {NodeID: "final", Path: "build", Attempt: 2, Status: stepmodel.StepPassed, PodUID: "final-pod", PodContinuity: true}, {NodeID: "old", Path: path, Attempt: 1, Status: stepmodel.StepPassed, PodReplaced: true, PodUID: "old-pod", PodContinuity: true}}
+		if !stateport.ArmedStepMayHaveHeld(plan, nodes) {
+			t.Fatal("replacement was hidden by a later attempt or unarmed sibling", path)
+		}
+		unarmed := plan.Clone()
+		unarmed.Entries[0].HoldArmed = false
+		if stateport.ArmedStepMayHaveHeld(unarmed, nodes) {
+			t.Fatal("replacement excluded an unarmed run", path)
+		}
+	}
+}
+
+func TestPodContinuityEvidenceUsesWholeRun(t *testing.T) {
+	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", HoldArmed: true}, {Path: "other"}}}
+	for _, path := range []string{"build", "other"} {
+		for _, uid := range []string{"", "late-pod"} {
+			nodes := []stateport.Node{{NodeID: "other-final", Path: "other", Attempt: 2, Status: stepmodel.StepPassed, PodUID: "other-pod", PodContinuity: true}, {NodeID: "final", Path: "build", Attempt: 2, Status: stepmodel.StepPassed, PodUID: "proven", PodContinuity: true}, {NodeID: "old", Path: path, Attempt: 1, Status: stepmodel.StepPassed, PodUID: uid}}
+			if !stateport.ArmedStepMayHaveHeld(plan, nodes) {
+				t.Fatal("unproven Pod continuity became evidence", path, uid)
+			}
+			unarmed := plan.Clone()
+			unarmed.Entries[0].HoldArmed = false
+			if stateport.ArmedStepMayHaveHeld(unarmed, nodes) {
+				t.Fatal("unarmed run lost evidence", path, uid)
+			}
+		}
 	}
 }

@@ -7,28 +7,25 @@ import (
 	"slices"
 )
 
-// ArmedStepMayHaveHeld identifies armed results that may have held.
-// A Pod restart recorded on the native node excludes an armed result; a
-// positively identified never-run skip remains ordinary evidence.
-// A Pod replaced before the controller recorded the step as running can leave no
-// native trace; closing this gap is required before assist is enabled.
-// Only the last native attempt at each armed path decides; missing results fail
-// closed. Eligibility and the request option alone do not mean a step was armed.
+// ArmedStepMayHaveHeld excludes an armed run unless every executed native node
+// has proven physical Pod continuity. Never-run skips need no Pod. Missing
+// evidence, replacements and recorded restarts fail closed across the whole run;
+// only the final attempt still decides the armed step's native verdict.
 func ArmedStepMayHaveHeld(plan admissioncontract.Plan, nodes []Node) bool {
 	if !slices.ContainsFunc(plan.Entries, func(e admissioncontract.PlanEntry) bool { return e.HoldArmed }) {
 		return false
 	}
 	latest := map[string]Node{}
 	for _, n := range nodes {
+		if unprovenPod(n) {
+			return true
+		}
 		old, ok := latest[n.Path]
 		if !ok || nativeAttemptCompare(old, n) < 0 {
 			latest[n.Path] = n
 		}
 	}
 	for _, entry := range plan.Entries {
-		if !entry.HoldArmed {
-			continue
-		}
 		found := false
 		leaf := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{entry}}
 		for path, n := range latest {
@@ -36,7 +33,7 @@ func ArmedStepMayHaveHeld(plan admissioncontract.Plan, nodes []Node) bool {
 				continue
 			}
 			found = true
-			if !ordinaryArmedAttempt(n) {
+			if entry.HoldArmed && !ordinaryArmedAttempt(n) {
 				return true
 			}
 		}
@@ -47,6 +44,10 @@ func ArmedStepMayHaveHeld(plan admissioncontract.Plan, nodes []Node) bool {
 	return false
 }
 
+func unprovenPod(n Node) bool {
+	return n.PodReplaced || n.PodRestarted || !neverRan(n) && (!n.PodContinuity || n.PodUID == "")
+}
+
 func ordinaryArmedAttempt(n Node) bool {
 	if n.PodRestarted {
 		return false
@@ -54,7 +55,11 @@ func ordinaryArmedAttempt(n Node) bool {
 	if n.Status == stepmodel.StepPassed {
 		return true
 	}
-	return n.Status == stepmodel.StepSkipped && n.NeverRunSkip && n.PodName == "" && n.Exit == nil
+	return neverRan(n)
+}
+
+func neverRan(n Node) bool {
+	return n.Status == stepmodel.StepSkipped && n.NeverRunSkip && n.PodName == "" && n.PodUID == "" && n.Exit == nil
 }
 
 func nativeAttemptCompare(a, b Node) int {
