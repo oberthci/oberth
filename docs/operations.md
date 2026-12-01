@@ -52,11 +52,11 @@ remains authoritative. Never print secrets, tokens, environment or credential fi
 ## Browser access
 Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
 proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)
-using `--web-url`; sign in with a bearer. Only exact scheme, host and port matches are allowed;
-suffixes, other ports and HTTP refuse. Requests without Origin keep existing authentication rules.
-Open the browser URL or push's watch link for Runs, Repositories, Issues and Status. Sign in
-with a bearer or browser certificate. On the administrator profile, create a short-lived credential
-outside Git. Browser-only registration needs no SSH key; add `--ssh-public-key` for Git.
+using `--web-url` for bearer sessions only. Extra origins cannot authorize certificate sessions or
+enrollment. Match scheme, host and port exactly; suffixes, other ports and HTTP refuse. Requests
+without Origin keep existing rules. Open the browser URL or watch link for Runs, Repositories,
+Issues and Status. On the direct URL, use a bearer or browser certificate. Create a short-lived
+credential outside Git on the admin profile; add `--ssh-public-key` only for Git access.
 Choose an unused identity name. `<upstream>` is the first repository name component; scope covers
 every repository there. Only `["*"]` lifts the limit; `[]` refuses.
 

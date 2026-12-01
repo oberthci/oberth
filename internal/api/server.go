@@ -15,24 +15,27 @@ import (
 // Config supplies transport dependencies. Source is returned only from the
 // separate SourceHandler; it is never mounted in the user listener.
 type Config struct {
-	Version        string
+	Version string
+	// BrowserOrigins retain the primary-origin policy for every credential type.
 	BrowserOrigins []string
-	Auth           Authenticator
-	Views          apicontract.Views
-	Observations   apicontract.Observations
-	Registry       *Registry
-	Streams        Streams
-	AccountBackup  AccountSnapshot
-	Enroll         apicontract.Handler[model.InviteRedemption, model.InviteCertificate]
-	Runtime        Runtime
-	Classify       Classifier
-	Diagnostics    Diagnostics
-	FailureLog     *slog.Logger
-	Ready          func(context.Context) error
-	Live           func(context.Context) error
-	Metrics        func(context.Context, apicontract.Caller) (string, error)
-	Source         http.Handler
-	MaximumWait    time.Duration
+	// BearerBrowserOrigins apply only to bearer-authenticated MCP and event requests.
+	BearerBrowserOrigins []string
+	Auth                 Authenticator
+	Views                apicontract.Views
+	Observations         apicontract.Observations
+	Registry             *Registry
+	Streams              Streams
+	AccountBackup        AccountSnapshot
+	Enroll               apicontract.Handler[model.InviteRedemption, model.InviteCertificate]
+	Runtime              Runtime
+	Classify             Classifier
+	Diagnostics          Diagnostics
+	FailureLog           *slog.Logger
+	Ready                func(context.Context) error
+	Live                 func(context.Context) error
+	Metrics              func(context.Context, apicontract.Caller) (string, error)
+	Source               http.Handler
+	MaximumWait          time.Duration
 }
 
 type Server struct {
@@ -57,14 +60,14 @@ func New(c Config) (*Server, error) {
 		c.Version = "(devel)"
 	}
 	var err error
-	origins := make([]string, len(c.BrowserOrigins))
-	for i, address := range c.BrowserOrigins {
-		origins[i], err = browserOrigin(address)
-		if err != nil {
-			return nil, err
-		}
+	c.BrowserOrigins, err = browserOrigins(c.BrowserOrigins)
+	if err != nil {
+		return nil, err
 	}
-	c.BrowserOrigins = origins
+	c.BearerBrowserOrigins, err = browserOrigins(c.BearerBrowserOrigins)
+	if err != nil {
+		return nil, err
+	}
 	if c.MaximumWait == 0 {
 		c.MaximumWait = 600 * time.Second
 	}
@@ -131,13 +134,13 @@ func (s *Server) routes() {
 	})
 	s.mux.HandleFunc("GET /livez", s.probe(s.config.Live, false))
 	s.mux.HandleFunc("GET /readyz", s.probe(s.config.Ready, true))
-	s.mux.HandleFunc("POST /mcp", s.mcpOrigin(s.private(s.mcp)))
-	s.mux.HandleFunc("POST /api/events/wait", s.mcpOrigin(s.private(s.webEventWait)))
+	s.mux.HandleFunc("POST /mcp", s.mcpPrivate(s.mcp))
+	s.mux.HandleFunc("POST /api/events/wait", s.mcpPrivate(s.webEventWait))
 	s.mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "POST")
 		s.writeError(w, r, refusal("mcpMethod"), http.StatusMethodNotAllowed)
 	})
-	s.mux.HandleFunc("POST /mcp/enroll", s.mcpOrigin(s.enrollment))
+	s.mux.HandleFunc("POST /mcp/enroll", s.mcpOrigin(s.enrollment, nil))
 	s.mux.HandleFunc("POST /api/admin/{action}", s.private(s.admin))
 	s.mux.HandleFunc("POST /api/backup/database", s.accountBackup)
 	s.mux.HandleFunc("GET /metrics", s.private(s.metrics))

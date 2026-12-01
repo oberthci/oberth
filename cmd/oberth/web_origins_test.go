@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -27,6 +29,7 @@ func webOriginComposition(t *testing.T, origins []string) *composition {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c.enroll = &fake.Handler[model.InviteRedemption, model.InviteCertificate]{}
 	if err = newTransport(t.Context(), c, io.Discard); err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +71,22 @@ func TestConfiguredWebOriginsAllowBearerSessions(t *testing.T) {
 			if w := webOriginRequest(c, path, []string{"https://web.example:9443"}, token); w.Code != 401 {
 				t.Fatal("origin bypassed authentication", path, token, w.Code)
 			}
+		}
+	}
+}
+
+func TestConfiguredWebOriginsKeepEnrollmentPrimary(t *testing.T) {
+	c := webOriginComposition(t, []string{"https://web.example"})
+	for _, tc := range []struct {
+		origins []string
+		status  int
+	}{
+		{nil, 200},
+		{[]string{"https://oberth.local"}, 200},
+		{[]string{"https://web.example"}, 403},
+	} {
+		if w := webOriginRequest(c, "/mcp/enroll", tc.origins, ""); w.Code != tc.status {
+			t.Fatal("extra origins changed enrollment policy", tc.origins, w.Code, w.Body.String())
 		}
 	}
 }

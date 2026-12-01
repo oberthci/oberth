@@ -20,7 +20,7 @@ namespaces, version, endpoints, browser origins, run cap, store, policies and fi
 `oberth install --dry-run --output json` or `oberth install --dry-run --detail`. UID binds recovery.
 The CLI checks signatures/digests. The chart includes server, Argo and store. Keep the profile,
 SSH fingerprint, deploy key and HTTPS CA pin. Check the endpoint with `oberth system status`.
-For browser proxies, add `--web-url https://web.example` on install or upgrade; repeat per origin.
+For bearer browser proxies, add `--web-url https://web.example` on install/upgrade; repeat for each.
 Review shows these saved `public.web_urls`; upgrades keep them. Passing flags replaces the list;
 `--web-url ''` clears it. Use HTTPS origins with ASCII/punycode hosts, without paths or wildcards.
 Follow [repository registration](../README.md#first-green-build) to add the deploy key and verify

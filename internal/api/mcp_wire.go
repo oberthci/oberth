@@ -12,15 +12,39 @@ import (
 
 // Browser callers use explicitly configured origins, never an origin inferred
 // from the request's untrusted Host header. The CLI omits Origin.
-func (s *Server) mcpOrigin(next http.HandlerFunc) http.HandlerFunc {
+func (s *Server) mcpOrigin(next http.HandlerFunc, bearerOrigins []string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		origins := r.Header.Values("Origin")
-		if len(origins) != 0 && (len(origins) != 1 || origins[0] == "" || !slices.Contains(s.config.BrowserOrigins, origins[0])) {
+		withoutCertificate := r.TLS == nil || len(r.TLS.PeerCertificates) == 0
+		allowed := len(origins) == 0
+		if len(origins) == 1 && origins[0] != "" {
+			allowed = slices.Contains(s.config.BrowserOrigins, origins[0]) ||
+				withoutCertificate && slices.Contains(bearerOrigins, origins[0])
+		}
+		if !allowed {
 			s.writeError(w, r, refusal("origin"), http.StatusForbidden)
 			return
 		}
 		next(w, r)
 	}
+}
+
+// private authenticates every extra-origin request by its Authorization header.
+// Certificate sessions, including dual credentials, retain the primary policy.
+func (s *Server) mcpPrivate(next endpoint) http.HandlerFunc {
+	return s.mcpOrigin(s.private(next), s.config.BearerBrowserOrigins)
+}
+
+func browserOrigins(addresses []string) ([]string, error) {
+	origins := make([]string, len(addresses))
+	for i, address := range addresses {
+		var err error
+		origins[i], err = browserOrigin(address)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return origins, nil
 }
 
 func browserOrigin(address string) (string, error) {

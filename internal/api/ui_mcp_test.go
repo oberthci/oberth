@@ -84,7 +84,8 @@ box.exchange=async(path,options)=>{sent={path,...options};return {json:async()=>
 
 func TestMCPOriginCannotFollowUntrustedHost(t *testing.T) {
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
-		c.BrowserOrigins = []string{"https://oberth.ci/mcp", "https://web.example:9443"}
+		c.BrowserOrigins = []string{"https://oberth.ci/mcp"}
+		c.BearerBrowserOrigins = []string{"https://web.example:9443"}
 	})
 	for _, origin := range []string{"null", "", "https://evil.example", "https://oberth.ci.evil.example", "https://web.example.evil:9443", "https://web.example:9444", "http://web.example:9443"} {
 		t.Run(origin, func(t *testing.T) {
