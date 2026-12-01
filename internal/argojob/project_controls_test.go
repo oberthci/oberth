@@ -172,14 +172,14 @@ func TestOffloadedAndDisappearedNodesNeverComplete(t *testing.T) {
 		t.Fatal("disappeared node claimed complete")
 	}
 }
-func TestNativePassedVerdictClearsToleratedFailure(t *testing.T) {
+func TestNativeSucceededVerdictPreservesLogicalFailure(t *testing.T) {
 	t.Parallel()
 	w := nativeWorkflow()
 	w.Status.Phase = wf.WorkflowSucceeded
 	n := nativeNode("one", ".build", wf.NodeFailed, 1)
 	w.Status.Nodes[n.ID] = n
 	out := project(t, argojob.Projection{Workflow: w, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}, Pods: []*core.Pod{nativePod(w, n, 7)}})
-	if out.Status != stepmodel.RunPassed || out.Failure != nil {
+	if out.Status != stepmodel.RunFailed || out.Failure == nil || out.Failure.Class != stepmodel.FailureAuthor {
 		t.Fatal(out)
 	}
 }

@@ -26,7 +26,7 @@ func (f *outageNative) Get(ctx context.Context, name string, o meta.GetOptions) 
 	if f.now.Before(f.recovered) {
 		return nil, errors.New("API disconnected")
 	}
-	f.Object.Status.Phase = wf.WorkflowSucceeded
+	f.Object.Status = successfulNativeStatus(f.Object)
 	return f.Workflows.Get(ctx, name, o)
 }
 

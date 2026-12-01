@@ -201,8 +201,9 @@ func runDetail(w *wf.Workflow) string {
 
 // runVerdict is the verdict of a finished Workflow. An unfinished one has
 // none: its queued or running status comes from stepmodel.Progress alone.
-func runVerdict(w *wf.Workflow) (stepmodel.RunStatus, string) {
-	if w.Status.Phase == wf.WorkflowSucceeded {
+func runVerdict(w *wf.Workflow, steps []stepmodel.RunStep) (stepmodel.RunStatus, string) {
+	counts, err := stepmodel.CountSteps(steps, false)
+	if w.Status.Phase == wf.WorkflowSucceeded && err == nil && counts.Passed > 0 && counts.Passed+counts.Skipped == counts.Total {
 		if root, ok := w.Status.Nodes[w.Name]; w.Spec.Shutdown.Enabled() && (!ok || root.Phase != wf.NodeSucceeded) {
 			return stepmodel.RunCancelled, reasonStopped
 		}
@@ -257,7 +258,7 @@ func finishProjection(out *Observation, w *wf.Workflow, rows []projected) {
 		out.Status, out.Reason = stepmodel.Progress(stepmodel.RunQueued, "", out.Steps, waiting)
 		return
 	}
-	out.Status, out.Reason = runVerdict(w)
+	out.Status, out.Reason = runVerdict(w, out.Steps)
 	if quotaRefusal(w.Status.Message) && out.Status == stepmodel.RunFailed && out.Failure == nil {
 		out.Reason = reasonQuota
 	}

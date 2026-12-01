@@ -28,7 +28,7 @@ import (
 func TestConditionalSkipThroughNativeFinish(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []conditionalEvidenceCase{
-		{name: "when-skipped", capture: "when-skipped"},
+		{name: "when-skipped", capture: "when-skipped", noPassedSteps: true},
 		{name: "omitted", capture: "omitted", excluded: true},
 		{name: "failed", capture: "failed", excluded: true},
 		{name: "errored", capture: "failed", change: "error", excluded: true},
@@ -36,7 +36,7 @@ func TestConditionalSkipThroughNativeFinish(t *testing.T) {
 		{name: "skipped-type-error-phase", capture: "when-skipped", change: "skipped-error", excluded: true},
 		// Empty expansions cannot be armed, but their captured Skipped/Skipped node
 		// is forced onto this static armed path: it never ran and remains ordinary.
-		{name: "empty-expansion-on-armed-path", capture: "empty-expansion"},
+		{name: "empty-expansion-on-armed-path", capture: "empty-expansion", noPassedSteps: true},
 		{name: "missing", capture: "when-skipped", change: "missing", excluded: true},
 		{name: "unreadable", capture: "when-skipped", unreadable: true, excluded: true},
 		{name: "pod-node-skipped", capture: "when-skipped", change: "pod-type", excluded: true},
@@ -54,6 +54,7 @@ type conditionalEvidenceCase struct {
 	name, capture, change         string
 	inspect, excluded, unreadable bool
 	unarmed, restarted            bool
+	noPassedSteps                 bool
 }
 
 func conditionalFinish(t *testing.T, tc conditionalEvidenceCase) {
@@ -116,7 +117,7 @@ func conditionalFinish(t *testing.T, tc conditionalEvidenceCase) {
 	}
 	compositionOK(t, finishErr)
 	assertConditionalNodes(t, s, p.View().RunID, tc)
-	assertConditionalFinish(t, s, p.View().RunID, tc.excluded)
+	assertConditionalFinish(t, s, p.View().RunID, tc)
 }
 
 type unreadableConditionalEvidence struct{ *store.Store }
@@ -180,16 +181,20 @@ func seedConditionalPod(t *testing.T, s *store.Store, w *wf.Workflow, change str
 	t.Fatal("fixture has no armed node")
 }
 
-func assertConditionalFinish(t *testing.T, s *store.Store, id string, excluded bool) {
+func assertConditionalFinish(t *testing.T, s *store.Store, id string, tc conditionalEvidenceCase) {
 	t.Helper()
 	r, err := s.Run(t.Context(), id)
 	compositionOK(t, err)
-	if r.Origin.Assisted != excluded {
+	if r.Origin.Assisted != tc.excluded {
 		t.Fatal("wrong evidence eligibility", r.Origin)
 	}
 	ci := s.ProjectCI(t.Context(), stateport.Action{}, id)
 	_, publication := s.Publication(t.Context(), "publication:"+id)
-	if excluded && (ci == nil || publication == nil) || !excluded && (ci != nil || publication != nil || r.Status != stepmodel.RunPassed) {
+	wantStatus := stepmodel.RunPassed
+	if tc.noPassedSteps {
+		wantStatus = stepmodel.RunFailed
+	}
+	if tc.excluded && (ci == nil || publication == nil) || !tc.excluded && (ci != nil || (publication == nil) != !tc.noPassedSteps || r.Status != wantStatus) {
 		t.Fatal("CI or publication eligibility differs", ci, publication, r.Status)
 	}
 	events, err := s.Events(t.Context(), stateport.EventFilter{Limit: 10})
@@ -302,13 +307,16 @@ func (conditionalSource) DefaultBranch(ctx context.Context, _ string) (string, e
 
 func (conditionalTimer) Stop() bool { return true }
 
-func conditionalService(t *testing.T, s *store.Store, runs service.RunStore) *service.Service {
+func conditionalService(t *testing.T, s *store.Store, runs service.RunStore, configure ...func(*service.Config)) *service.Service {
 	t.Helper()
 	c := service.Config{Runs: runs, Catalog: s, Events: s, Publications: s, Promotions: s, HoldStore: s,
 		Authority: struct{ service.AuthorityStore }{}, MovingGit: struct{ service.MovingGit }{}, Holds: struct{ service.HoldExec }{},
 		Git: struct{ service.Git }{}, Source: conditionalSource{}, Exec: struct{ service.Exec }{}, Starter: struct{ service.Starter }{}, Logs: struct{ service.Logs }{},
 		Now: compositionClock, NewID: func() string { return "unused" }, OnError: func(err error) { t.Error(err) },
 		AfterFunc: func(time.Duration, func()) service.Timer { return conditionalTimer{} }}
+	for _, apply := range configure {
+		apply(&c)
+	}
 	svc, err := service.New(t.Context(), c)
 	compositionOK(t, err)
 	t.Cleanup(func() { compositionOK(t, svc.Shutdown(context.Background())) })

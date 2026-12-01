@@ -1654,7 +1654,9 @@
       "internal/cronsync",
       "internal/cronsync/fake",
       "internal/gitport",
-      "internal/schedule"
+      "internal/schedule",
+      "internal/actor",
+      "internal/apicontract"
     ],
     "cmd/oberth-source-plugin": [
       "internal/nativebinding",
