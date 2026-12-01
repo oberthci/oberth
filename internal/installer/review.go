@@ -68,7 +68,7 @@ func review(p *Plan, release string) []string {
 	}
 	lines = append(lines, reviewSettings(p, values)...)
 	if values["assistEnabled"] == true {
-		lines = append(lines, fmt.Sprintf("Assist permission: create pods/exec in %s for ServiceAccount %s/oberth.", p.choices.PipelineNamespace, p.choices.Namespace))
+		lines = append(lines, fmt.Sprintf("Assist permission: create pods/exec in %s for %s/oberth.", p.choices.PipelineNamespace, p.choices.Namespace))
 	}
 	lines = append(lines, reviewEgress(p, values)...)
 	lines = append(lines, reviewNativeChoices(p, values)...)
@@ -103,6 +103,9 @@ func reviewSettings(p *Plan, values map[string]any) []string {
 			line += "; full backup after bootstrap."
 		}
 		lines = append(lines, line)
+	}
+	if joined := lines[0] + "; " + lines[1]; len(joined) <= 80 {
+		lines = append([]string{joined}, lines[2:]...)
 	}
 	return lines
 }

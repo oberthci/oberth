@@ -125,7 +125,7 @@ func TestAssistExecInstallAndUpgradeReview(t *testing.T) {
 
 func assertAssistPermissionReview(t *testing.T, plan *installer.Plan, runs, server string) {
 	t.Helper()
-	want := fmt.Sprintf("Assist permission: create pods/exec in %s for ServiceAccount %s/oberth.", runs, server)
+	want := fmt.Sprintf("Assist permission: create pods/exec in %s for %s/oberth.", runs, server)
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		t.Fatal(err)
