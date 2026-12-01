@@ -1,12 +1,12 @@
 # Operate Oberth
 
 `oberth system status` shows readiness; `oberth commit status <ref>` shows CI. Browser Status adds
-version, run counts and detail. After replacing the signing key, use the new release's client for
-upgrades; older clients refuse the new key. [Installation](install.md) covers upgrades, backups
-and unseal. Keep Git policy compatible with the bound remote; `oberth repo add` rechecks.
+version, run counts and detail. After replacing the signing key, run upgrades with
+the new release's client; an older client pins the earlier key and refuses the new release.
+[Installation](install.md) covers upgrades, backups and unseal. Keep Git policy compatible with
+the bound remote; `oberth repo add` rechecks.
 
 ## Read a failure
-
 ```sh
 oberth run list
 oberth run get <run>

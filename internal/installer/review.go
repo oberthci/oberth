@@ -50,7 +50,7 @@ func review(p *Plan, release string) []string {
 		reviewResources(p, values),
 	}
 	lines = append(lines, reviewReachability(p.choices.URL)...)
-	if len(p.choices.WebURLs) == 0 {
+	if p.choices.WebURLs != nil && len(p.choices.WebURLs) == 0 {
 		lines = append(lines, "Additional browser origins: none")
 	}
 	for _, address := range p.choices.WebURLs {
