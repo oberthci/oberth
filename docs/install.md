@@ -114,9 +114,10 @@ other drift refuses. Upgrades and completions whose recorded source is v0.30.22 
 not generate root access for this step.
 
 External stores require their store administrator to update the writer policy before using
-v0.30.22 presence checks. Use an authenticated native store API session with read/update access
-only to `sys/policies/acl/<writer_role>`, the configured trusted CA, and the installation's
-`secret_store.writer_role` and `secret_store.kv_mount` from its server configuration.
+v0.30.22 presence checks. Use a store operator session that can run `secretstore check` and
+revoke itself. Scope its policy-write access to `sys/policies/acl/<writer_role>`. Use the
+configured trusted CA and the installation's `secret_store.writer_role` and
+`secret_store.kv_mount` from its server configuration.
 GET `/v1/sys/policies/acl/<writer_role>` and compare `data.policy` byte for byte with this text
 after substituting `<kv_mount>` (there is no trailing newline):
 ```hcl
