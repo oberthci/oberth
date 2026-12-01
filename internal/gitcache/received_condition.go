@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
@@ -13,29 +12,10 @@ import (
 // head. Forge publication follows CI, so require the post-push head to extend
 // the fresh forge head instead. No saved gate answer authorizes credentials.
 func (c *Cache) ReceivedDefaultAncestor(ctx context.Context, at sourcecontract.Revision, receiveID string) (sourcecontract.Ref, bool, error) {
-	r, p, err := c.pinProducer(ctx, at)
-	if err != nil || r.RepositoryID == 0 || receiveID == "" {
-		return sourcecontract.Ref{}, false, err
+	if receiveID == "" {
+		return sourcecontract.Ref{}, false, nil
 	}
-	post, err := c.receivedDefaultHead(ctx, receivedCondition{revision: at, remote: r, store: p, receiveID: receiveID})
-	if err != nil {
-		return sourcecontract.Ref{}, false, err
-	}
-	if post.Name == "" {
-		return c.DefaultAncestor(ctx, at)
-	}
-	wait, cancel := context.WithTimeout(ctx, c.budgets.headWait)
-	defer cancel()
-	head, err := c.policyHead(wait, at.Repository, r)
-	var empty *gitport.EmptyRepositoryError
-	if errors.As(err, &empty) {
-		return post, true, nil
-	}
-	if err != nil {
-		return sourcecontract.Ref{}, false, err
-	}
-	reachable, err := c.ancestor(ctx, p, head.CommitSHA, post.CommitSHA)
-	return post, reachable, err
+	return c.defaultProof(ctx, at, receiveID)
 }
 
 type receivedCondition struct {
