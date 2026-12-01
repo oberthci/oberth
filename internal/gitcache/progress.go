@@ -5,16 +5,18 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"k8s.io/utils/clock"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/oberthci/oberth/internal/gitport"
+	"k8s.io/utils/clock"
 )
 
 type gitBudgets struct{ idle, local, transfer, cleanup, background, refreshWait, headWait time.Duration }
 
 func defaultGitBudgets() gitBudgets {
-	return gitBudgets{idle: time.Minute, local: 10 * time.Minute, transfer: time.Hour, cleanup: time.Minute, background: backgroundBound, refreshWait: forgeWaitLimit, headWait: forgeWaitLimit}
+	return gitBudgets{idle: time.Minute, local: 10 * time.Minute, transfer: time.Hour, cleanup: time.Minute, background: backgroundBound, refreshWait: gitport.ForgeWaitLimit, headWait: gitport.CachedHeadWait}
 }
 func transferCommand(args []string) bool {
 	switch nativeOperation(args) {

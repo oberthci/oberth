@@ -49,7 +49,7 @@ func (s *Submitter) Gate(ctx context.Context, r Receive) (PushResult, error) {
 	if r.ID == "" || r.Source == nil || len(r.Updates) == 0 {
 		return PushResult{}, refusal("request", nil)
 	}
-	ctx, cancel := s.d.Deadline(ctx, 30*time.Second)
+	ctx, cancel := s.d.Deadline(ctx, gitport.AdmissionWaitLimit)
 	defer cancel()
 	a, err := s.preparePush(ctx, r, false)
 	var tag *gitport.Ref

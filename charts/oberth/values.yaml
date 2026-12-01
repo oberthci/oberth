@@ -67,7 +67,7 @@ server:
   runtime:
     git_binary: /usr/bin/git
     source_timeout_seconds: 60
-    admission_timeout_seconds: 30
+    admission_timeout_seconds: 40
     source_client_burst: 96
     source_delivery: {exports: 1, archives: 2, transfers: 2, auth: 32, workflow_waiters: 16}
     receive_max_input_bytes: 1073741824

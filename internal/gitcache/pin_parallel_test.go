@@ -30,8 +30,9 @@ func pinsTogether(ctx context.Context, source interface {
 	return out
 }
 
-// One cache serves all producers. Both head waits must fit before a second
-// serial wait could finish; duplicate revisions share the same forge job.
+// One cache serves all producers. Eligible cached pins decide promptly and
+// duplicate revisions share the same forge job. A pin that the cached head
+// does not reach still waits for a live answer after the cached callers leave.
 func TestConcurrentPinsShareOneCacheAndKeepTrustRules(t *testing.T) {
 	x := newPinFixture(t)
 	f := x.pipeline
@@ -47,17 +48,20 @@ func TestConcurrentPinsShareOneCacheAndKeepTrustRules(t *testing.T) {
 		{Repository: pinnedWire, Commit: x.wire.Commit},
 		{Repository: pinnedWire, Commit: x.wire.Commit},
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 1800*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	got := pinsTogether(ctx, x.c, pins)
-	for _, i := range []int{0, 2, 3} {
-		if got[i].err != nil || !got[i].reachable || got[i].id != int64(len(pins[i].Repository)) {
+	cached := []sourcecontract.Revision{pins[0], pins[2], pins[3]}
+	got := pinsTogether(ctx, x.c, cached)
+	for i := range cached {
+		if got[i].err != nil || !got[i].reachable || got[i].id != int64(len(cached[i].Repository)) {
 			t.Fatal("fresh cache did not decide concurrent pins", got)
 		}
 	}
-	requireSilentPin(t, got[1])
 	if ctx.Err() != nil || x.forge.asked(t, "pipeline") != 1 || x.forge.asked(t, "wire") != 1 {
-		t.Fatal("head reads were serialized or repeated", ctx.Err())
+		t.Fatal("cached head reads exhausted their deadline or repeated", ctx.Err())
+	}
+	for _, result := range pinsTogether(t.Context(), x.c, pins[1:2]) {
+		requireSilentPin(t, result)
 	}
 	x.mu.Lock()
 	x.now = x.now.Add(gitcache.CacheTrustWindow)

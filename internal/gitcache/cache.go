@@ -38,7 +38,8 @@ type Config struct {
 	// It receives authenticated attribution and any updates decoded by the hook.
 	Refused func(context.Context, ReceiveEvent, error) error
 	// AdmissionTimeout bounds admission and accepted receive delivery.
-	// Composition supplies its admission duration; zero uses thirty seconds.
+	// Composition supplies its admission duration; zero uses the shared forge
+	// wait plus the decision and reporting reserve (gitport.AdmissionWaitLimit).
 	AdmissionTimeout time.Duration
 	// AdmissionMetric observes a callback still running at cancellation, once
 	// per receive. Observers must be nonblocking.
@@ -122,7 +123,7 @@ func New(ctx context.Context, config Config) (*Cache, error) {
 		return nil, unavailable("clean source scratch", err)
 	}
 	if config.AdmissionTimeout <= 0 {
-		config.AdmissionTimeout = 30 * time.Second
+		config.AdmissionTimeout = gitport.AdmissionWaitLimit
 	}
 	cache := &Cache{
 		budgets:   defaultGitBudgets(),

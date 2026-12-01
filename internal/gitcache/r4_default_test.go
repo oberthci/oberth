@@ -1,14 +1,14 @@
 package gitcache
 
 import (
+	"github.com/oberthci/oberth/internal/gitport"
 	"testing"
-	"time"
 )
 
-func TestAdmissionTimeoutDefaultsToThirtySeconds(t *testing.T) {
+func TestAdmissionTimeoutReservesTimeAfterTheForgeWait(t *testing.T) {
 	t.Parallel()
 	c, _, _ := gateFixture(t)
-	if c.config.AdmissionTimeout != 30*time.Second {
+	if c.config.AdmissionTimeout != gitport.ForgeWaitLimit+gitport.AdmissionReserve {
 		t.Fatal("default admission timeout", c.config.AdmissionTimeout)
 	}
 }

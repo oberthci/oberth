@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -31,7 +32,7 @@ func (c *Cache) defaultAncestor(ctx context.Context, at sourcecontract.Revision)
 	if err != nil || r.RepositoryID == 0 {
 		return 0, sourcecontract.Ref{}, false, err
 	}
-	head, late, err := c.admissionHead(ctx, p, r)
+	head, late, err := c.admissionHead(ctx, p, r, c.pinHeadWait(ctx, p, r, at.Commit))
 	if late != nil {
 		if held, reachable := c.heldAncestor(ctx, p, r.DefaultBranch, at.Commit); reachable {
 			return r.RepositoryID, held, true, nil
@@ -46,6 +47,25 @@ func (c *Cache) defaultAncestor(ctx context.Context, at sourcecontract.Revision)
 	}
 	reachable, err := c.reaches(ctx, p, at.Commit, head.CommitSHA)
 	return r.RepositoryID, head, reachable, err
+}
+
+// pinHeadWait uses the short wait only when an eligible local head already
+// reaches the pin. Without an eligible local proof, the pin needs the full
+// forge exchange. This chooses a wait, never an admission decision:
+// an answered forge and the trust checks after waiting still decide.
+func (c *Cache) pinHeadWait(ctx context.Context, p string, r Remote, commit string) time.Duration {
+	if c.trustedCache(p, r) {
+		if _, reachable := c.heldAncestor(ctx, p, r.DefaultBranch, commit); reachable {
+			return c.budgets.headWait
+		}
+	}
+	key := forgeJobKey(p, "admission-head", r, "")
+	if head, ok := c.answers.recent(key, c.config.Now(), c.lastRefresh(p)); ok {
+		if reachable, err := c.reaches(ctx, p, commit, head.CommitSHA); err == nil && reachable {
+			return c.budgets.headWait
+		}
+	}
+	return c.budgets.refreshWait
 }
 
 // ownPin can use the pushed default head or a recently refreshed cached head.

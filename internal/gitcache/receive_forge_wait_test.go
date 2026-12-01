@@ -15,6 +15,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/gitssh"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -35,14 +36,16 @@ func TestReceiveAcceptsSlowHealthySourceForge(t *testing.T) {
 }
 
 func TestReceiveRefusesDeadSourceForgeWithinSSHBound(t *testing.T) {
-	checkSlowSourceReceive(t, 10, 0, true)
+	for range 3 {
+		checkSlowSourceReceive(t, 40, 0, true)
+	}
 }
 
 type forgeWaitReceive struct {
-	consumer, producer           *gittest.Fixture
-	cache                        *gitcache.Cache
-	at                           sourcecontract.Revision
-	marker, reads, producerStore string
+	consumer, producer *gittest.Fixture
+	cache              *gitcache.Cache
+	at                 sourcecontract.Revision
+	marker, reads      string
 }
 
 type forgeWaitReceiveResult struct {
@@ -81,7 +84,6 @@ func newForgeWaitReceive(t *testing.T, headDelay, fetchDelay int, dead bool) *fo
 			t.Fatal(err)
 		}
 	}
-	x.producerStore = filepath.Join(cfg.Root, "origin", "team", "pipeline.git")
 	x.consumer.Git(t, x.consumer.Store(), "fetch", x.consumer.Bare, "+refs/heads/*:refs/heads/*")
 	return x
 }
@@ -114,7 +116,6 @@ func (x *forgeWaitReceive) advance(t *testing.T, round int) string {
 	commit := x.producer.CommitFile(t, "advance producer")
 	x.producer.Git(t, x.producer.Work, "push", "-q", x.producer.Bare, "HEAD:refs/heads/main")
 	x.at = sourcecontract.Revision{Repository: pinnedPipeline, Commit: commit}
-	gittest.ExpireRefresh(t, x.producerStore)
 	if err := os.WriteFile(x.marker, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -141,6 +142,13 @@ func (x *forgeWaitReceive) receive(t *testing.T, old, next string) forgeWaitRece
 func checkSlowSourceReceive(t *testing.T, headDelay, fetchDelay int, dead bool) {
 	t.Helper()
 	x := newForgeWaitReceive(t, headDelay, fetchDelay, dead)
+	// A saved earlier answer cannot decide a new commit absent from the cache.
+	if dead {
+		at := sourcecontract.Revision{Repository: pinnedPipeline, Commit: x.producer.Commit}
+		if _, reachable, err := x.cache.Pin(t.Context(), at); err != nil || !reachable {
+			t.Fatal("could not establish prior head answer", reachable, err)
+		}
+	}
 	old, rounds := x.consumer.Commit, 2
 	if dead {
 		rounds = 1
@@ -175,8 +183,8 @@ func checkForgeWaitReceiveResult(t *testing.T, result forgeWaitReceiveResult, de
 	if publicerr.CheckMessage(refusal.Reason(), 40) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil {
 		t.Fatal("forge refusal exceeds message bounds", result.err)
 	}
-	if result.delivered != 0 || result.elapsed > 15*time.Second {
-		t.Fatalf("dead forge delivered or exceeded transport bound: %+v", result)
+	if result.delivered != 0 || result.elapsed < gitport.ForgeWaitLimit || result.elapsed > gitport.AdmissionWaitLimit {
+		t.Fatalf("dead forge delivered or missed the forge/reporting bounds: %+v", result)
 	}
 }
 

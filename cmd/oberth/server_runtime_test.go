@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/oberthci/oberth/internal/gitport"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,28 @@ func TestRuntimeRequiresExplicitGitExecutable(t *testing.T) {
 	for _, raw := range []string{`{}`, `{"git_binary":""}`, `{"git_binary":"git"}`} {
 		if _, err := decodeRuntime([]byte(raw)); err == nil || !strings.Contains(err.Error(), "runtime.git_binary") {
 			t.Fatal("missing or relative Git executable was accepted or unnamed", raw, err)
+		}
+	}
+}
+
+func TestRuntimeReservesAdmissionTimeAfterAFullForgeWait(t *testing.T) {
+	r, err := decodeRuntime(validRuntime())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seconds := int((gitport.ForgeWaitLimit + gitport.AdmissionReserve) / time.Second)
+	for _, value := range []int{seconds - 1, seconds} {
+		r.AdmissionTimeoutSeconds = value
+		raw, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = decodeRuntime(raw)
+		if value < seconds && (err == nil || !strings.Contains(err.Error(), "runtime.admission_timeout_seconds")) {
+			t.Fatalf("runtime clipped the forge refusal reserve: seconds=%d err=%v", value, err)
+		}
+		if value == seconds && err != nil {
+			t.Fatal(err)
 		}
 	}
 }

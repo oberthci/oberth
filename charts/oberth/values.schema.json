@@ -265,7 +265,7 @@
             },
             "admission_timeout_seconds": {
               "type": "integer",
-              "minimum": 1,
+              "minimum": 40,
               "maximum": 3600
             },
             "receive_max_input_bytes": {

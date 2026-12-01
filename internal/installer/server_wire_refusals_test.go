@@ -55,7 +55,7 @@ func invalidServerValues() map[string][]any {
 		"assist.ttl_seconds":                       {0},
 		"runtime.git_binary":                       {"git"},
 		"runtime.source_timeout_seconds":           {0, 3601},
-		"runtime.admission_timeout_seconds":        {0, 3601},
+		"runtime.admission_timeout_seconds":        {0, 39, 3601},
 		"runtime.source_client_burst":              {2},
 		"runtime.issue_stale_after_seconds":        {59, 31536001},
 		"runtime.issue_active_stale_after_seconds": {0, 31536001},

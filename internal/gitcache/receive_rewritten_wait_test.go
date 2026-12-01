@@ -1,0 +1,76 @@
+//go:build linux
+
+package gitcache_test
+
+import (
+	"context"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/gitcache"
+	"k8s.io/utils/clock"
+)
+
+// A fresh cached head cannot replace the live head when checking a rewritten
+// default update: wait for the healthy slow forge and refuse its excluded tip.
+func TestDefaultPushWaitsForSlowRewrittenHead(t *testing.T) {
+	x := newPinFixture(t)
+	x.cfg.PreReceive = func(ctx context.Context, e gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
+		answer := time.AfterFunc(12*time.Second, x.forge.releaseOne)
+		defer answer.Stop()
+		return s.CheckDefaultPush(ctx, e.Updates[0])
+	}
+	x.start(t)
+	x.forge.holdOnly(t, "ls-remote")
+	x.f.Write(t, "next", []byte("extends the cached head"))
+	next := x.f.CommitFile(t, "extend cached head")
+	x.f.Git(t, x.f.Work, "checkout", "-q", "--orphan", "rewritten")
+	x.f.Write(t, "rewrite", []byte("independent forge history"))
+	rewritten := x.f.CommitFile(t, "rewrite forge head")
+	x.f.Git(t, x.f.Work, "push", "-q", "--force", x.f.Bare, rewritten+":refs/heads/main")
+	var diagnostics strings.Builder
+	r := gateReceive(x.f)
+	r.AlwaysRun, r.AllowDefault = true, true
+	r.Input = receiveRefInput(t, x.f, gitcache.RefUpdate{Ref: "refs/heads/main", NewSHA: next})
+	r.Output, r.Diagnostics = io.Discard, &diagnostics
+	delivered := false
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered = true; return nil, nil }
+	start := (clock.RealClock{}).Now()
+	err := x.c.Receive(t.Context(), r)
+	elapsed := (clock.RealClock{}).Since(start)
+	if err == nil || delivered || elapsed < 12*time.Second || !strings.Contains(err.Error(), "push is not a fast-forward") {
+		t.Fatalf("slow rewritten head did not decide: elapsed=%s delivered=%t err=%v\n%s", elapsed, delivered, err, diagnostics.String())
+	}
+	if got := x.f.Git(t, x.f.Store(), "rev-parse", "refs/heads/main"); got != x.f.Commit {
+		t.Fatal("rewritten-head refusal moved the received ref", got)
+	}
+	if got := x.forge.asked(t, "consumer"); got != 1 {
+		t.Fatal("rewritten-head check did not reuse one exchange", got)
+	}
+	t.Logf("slow rewritten head refused in %s: %v", elapsed, err)
+}
+
+func TestDefaultPushRequiresLiveHeadDespiteRecentCache(t *testing.T) {
+	x := newPinFixture(t)
+	x.cfg.PreReceive = func(ctx context.Context, e gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
+		return s.CheckDefaultPush(ctx, e.Updates[0])
+	}
+	x.start(t)
+	x.f.Write(t, "next", []byte("extends the cached head"))
+	next := x.f.CommitFile(t, "extend cached head")
+	r := gateReceive(x.f)
+	r.AlwaysRun, r.AllowDefault = true, true
+	r.Input = receiveRefInput(t, x.f, gitcache.RefUpdate{Ref: "refs/heads/main", NewSHA: next})
+	r.Output, r.Diagnostics = io.Discard, io.Discard
+	delivered := false
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered = true; return nil, nil }
+	err := x.c.Receive(t.Context(), r)
+	if err == nil || delivered || !strings.Contains(err.Error(), gitcache.ReasonForgeSilent) {
+		t.Fatalf("cached head replaced the live rewritten-head check: delivered=%t err=%v", delivered, err)
+	}
+	if got := x.f.Git(t, x.f.Store(), "rev-parse", "refs/heads/main"); got != x.f.Commit {
+		t.Fatal("silent-forge refusal moved the received ref", got)
+	}
+}

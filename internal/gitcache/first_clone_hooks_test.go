@@ -9,8 +9,8 @@ func SetBackgroundBound(c *Cache, d time.Duration) { c.budgets.background = d }
 // for one cache.
 func SetRefreshWait(c *Cache, d time.Duration) { c.budgets.refreshWait = d }
 
-// SetHeadWait replaces the forge wait, a pin's wait for the forge's default
-// head, for one cache, and returns a function that restores it between readers.
+// SetHeadWait replaces the cached head wait, an eligible pin's short wait
+// for the forge's default head, for one cache, and returns a function that restores it between readers.
 func SetHeadWait(c *Cache, d time.Duration) func() {
 	before := c.budgets.headWait
 	c.budgets.headWait = d

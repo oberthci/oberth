@@ -52,7 +52,7 @@ func beforeDeadline(t *testing.T, c *deadlineClock, call deadlineCall, want time
 		t.Fatal("deadline did not fire at its bound")
 	}
 }
-func TestGateDeadlineActuallyCancelsAdmissionAtThirtySeconds(t *testing.T) {
+func TestGateDeadlineActuallyCancelsAdmissionAfterTheForgeReserve(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	clock := newDeadlineClock()
@@ -70,7 +70,7 @@ func TestGateDeadlineActuallyCancelsAdmissionAtThirtySeconds(t *testing.T) {
 	go func() { _, err := s.Gate(context.Background(), r); done <- err }()
 	call := <-clock.calls
 	<-entered
-	beforeDeadline(t, clock, call, 30*time.Second)
+	beforeDeadline(t, clock, call, gitport.ForgeWaitLimit+gitport.AdmissionReserve)
 	expectRefusal(t, <-done, "timeout")
 	if saved(f, r.ID) {
 		t.Fatal("expired gate saved a run")

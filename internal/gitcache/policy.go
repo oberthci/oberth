@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync/atomic"
+	"time"
 
 	"github.com/oberthci/oberth/internal/gitport"
 )
@@ -40,15 +41,16 @@ func (c *Cache) policyHead(ctx context.Context, repo string, r Remote) (gitport.
 }
 
 // admissionRead reads r's default head for an admission decision within the
-// head wait: the forge's answer is kept (headRead) for a retry whose own read
+// selected head wait: the forge's answer is kept (headRead) for a retry whose own read
 // is slow, and an answer that the default branch is absent stands although
 // the listing that tells an empty forge from a deleted branch did not finish
 // (absence). The cache is read under ctx, the forge waited for at most the
-// head wait.
-func (c *Cache) admissionRead(ctx context.Context, p string, r Remote) (gitport.Ref, error) {
-	wait, cancel := context.WithTimeout(ctx, c.budgets.headWait)
+// selected head wait, with any required object follow-up sharing one full
+// forge bound measured from the start of the read.
+func (c *Cache) admissionRead(ctx context.Context, p string, r Remote, limit time.Duration) (gitport.Ref, error) {
+	wait, cancel := context.WithTimeout(ctx, c.budgets.refreshWait)
 	defer cancel()
-	head, err := c.root().headRead(ctx, wait, p, r)
+	head, err := c.root().headRead(wait, p, r, limit)
 	if isAbsent(err) {
 		return head, c.absence(wait, p, r, err)
 	}
@@ -85,7 +87,9 @@ func (c *Cache) headObject(ctx, wait context.Context, r Remote, head gitport.Ref
 // otherwise is told the forge did not answer. A read that ends after every
 // caller left starts the fetch of a head object the store lacks, so a retry
 // finds it. c is the root cache.
-func (c *Cache) headRead(ctx, wait context.Context, p string, r Remote) (gitport.Ref, error) {
+func (c *Cache) headRead(ctx context.Context, p string, r Remote, limit time.Duration) (gitport.Ref, error) {
+	wait, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 	key := forgeJobKey(p, "admission-head", r, "")
 	run := func(ctx context.Context, _ *atomic.Bool) outcome {
 		generation := c.answers.generation(p)
@@ -100,10 +104,11 @@ func (c *Cache) headRead(ctx, wait context.Context, p string, r Remote) (gitport
 		}
 	}
 	job := c.joinTransfer(key, run, ended) //nolint:contextcheck // The cache lifetime owns the job, not the caller who waits for it.
-	if c.unansweredRead(job) {
+	if limit <= c.budgets.headWait && c.unansweredRead(job) {
 		// An earlier caller already waited its whole head wait for this read
 		// in vain: the forge is not answering in time, so a later caller (a
-		// retry) decides at once instead of waiting again.
+		// retry) decides at once instead of waiting again. A caller that needs
+		// a live answer still waits, even after a cached caller left.
 		var expired context.CancelFunc
 		wait, expired = context.WithTimeout(wait, 0)
 		defer expired()
@@ -117,8 +122,10 @@ func (c *Cache) headRead(ctx, wait context.Context, p string, r Remote) (gitport
 		// the forge.
 		c.markUnanswered(job)
 	}
-	if kept, ok := c.answers.recent(key, c.config.Now(), c.lastRefresh(p)); ok {
-		return kept, nil
+	if limit <= c.budgets.headWait {
+		if kept, ok := c.answers.recent(key, c.config.Now(), c.lastRefresh(p)); ok {
+			return kept, nil
+		}
 	}
 	return gitport.Ref{}, unanswered(wait, job)
 }

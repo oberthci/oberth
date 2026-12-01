@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 	"k8s.io/utils/clock"
@@ -53,7 +54,9 @@ func checkForgeWait(t *testing.T, phase string, delay time.Duration) {
 	}
 	sha := strings.Repeat("a", 40)
 	head := sourcecontract.Ref{Name: r.DefaultBranch, ObjectSHA: sha, CommitSHA: sha}
-	job := &transfer{done: make(chan struct{})}
+	old := strings.Repeat("b", 40)
+	c.answers.record(headRecord{key: key, store: p, at: now()}, sourcecontract.Ref{Name: r.DefaultBranch, ObjectSHA: old, CommitSHA: old}, nil)
+	job := &transfer{done: make(chan struct{}), unanswered: true}
 	c.transfers.running[key] = job
 	go func() {
 		<-(clock.RealClock{}).After(delay)
@@ -66,10 +69,8 @@ func checkForgeWait(t *testing.T, phase string, delay time.Duration) {
 	ctx, observation := sourcedelivery.Observe(t.Context(), "receive")
 	start := now()
 	if phase == "head" {
-		wait, cancel := context.WithTimeout(ctx, c.budgets.headWait)
-		defer cancel()
 		var got gitport.Ref
-		got, err = c.headRead(ctx, wait, p, r)
+		got, err = c.headRead(ctx, p, r, c.budgets.refreshWait)
 		if err == nil && got != head {
 			t.Fatalf("wrong exact head: %+v", got)
 		}
@@ -122,14 +123,12 @@ func TestConcurrentHeadReadsReuseTheirSSHExchange(t *testing.T) {
 		c := &Cache{ctx: t.Context(), answers: newHeadAnswers(), transfers: &transfers{running: map[string]*transfer{}}, config: Config{Now: (clock.RealClock{}).Now}}
 		r := Remote{RepositoryID: 1, URL: "/forge", DefaultBranch: "refs/heads/main"}
 		key := forgeJobKey("/store", "admission-head", r, "")
-		job := &transfer{done: make(chan struct{})}
+		job := &transfer{done: make(chan struct{}), unanswered: true}
 		c.transfers.running[key] = job
 		var callers sync.WaitGroup
 		for range 4 {
 			callers.Go(func() {
-				wait, cancel := context.WithTimeout(t.Context(), defaultGitBudgets().headWait)
-				defer cancel()
-				if _, err := c.headRead(t.Context(), wait, "/store", r); err != nil {
+				if _, err := c.headRead(t.Context(), "/store", r, defaultGitBudgets().refreshWait); err != nil {
 					t.Error(err)
 				}
 			})
@@ -144,5 +143,38 @@ func TestConcurrentHeadReadsReuseTheirSSHExchange(t *testing.T) {
 		c.transfers.mu.Unlock()
 		close(job.done)
 		callers.Wait()
+	})
+}
+
+// A full forge wait must leave the gate alive for its decision and bounded
+// refusal. Delaying the callback after the wait makes the old equal deadlines
+// lose the forge reason deterministically, rather than relying on a race.
+func TestAdmissionPreservesForgeReasonAfterFullWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := (clock.RealClock{}).Now
+		r := Remote{RepositoryID: 1, URL: "/forge", DefaultBranch: "refs/heads/main", repository: "origin/team/producer"}
+		key := forgeJobKey("/store", "admission-head", r, "")
+		job := &transfer{done: make(chan struct{})}
+		c := &Cache{ctx: t.Context(), budgets: defaultGitBudgets(), answers: newHeadAnswers(),
+			transfers: &transfers{running: map[string]*transfer{key: job}},
+			config:    Config{AdmissionTimeout: gitport.AdmissionWaitLimit, Now: now},
+		}
+		exited := make(chan struct{})
+		c.config.PreReceive = func(ctx context.Context, _ ReceiveEvent, _ *ReceiveSource) error {
+			defer close(exited)
+			_, err := c.headRead(ctx, "/store", r, c.budgets.refreshWait)
+			<-(clock.RealClock{}).After(5 * time.Second)
+			return forgeRefusal(reasonForgeSilent, remedyForgeSilent, r.repository, err)
+		}
+		start := now()
+		err := c.checkAdmission(t.Context(), gateSession{}, ReceiveEvent{}, &ReceiveSource{})
+		var refusal *publicerr.Error
+		if !errors.As(err, &refusal) || refusal.Reason() != reasonForgeSilent {
+			t.Errorf("full forge wait lost distinct refusal: %v", err)
+		}
+		if elapsed := now().Sub(start); elapsed != gitport.ForgeWaitLimit+5*time.Second {
+			t.Errorf("admission consumed the refusal reserve: %s", elapsed)
+		}
+		<-exited
 	})
 }

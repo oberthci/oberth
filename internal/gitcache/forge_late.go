@@ -118,7 +118,12 @@ func (c *Cache) DefaultHead(ctx context.Context, repo string) error {
 	if err != nil {
 		return err
 	}
-	_, _, err = c.admissionHead(ctx, p, r)
+	limit := c.budgets.refreshWait
+	_, kept := c.answers.recent(forgeJobKey(p, "admission-head", r, ""), c.config.Now(), c.lastRefresh(p))
+	if c.trustedCache(p, r) || kept {
+		limit = c.budgets.headWait
+	}
+	_, _, err = c.admissionHead(ctx, p, r, limit)
 	return err
 }
 
@@ -127,8 +132,8 @@ func (c *Cache) DefaultHead(ctx context.Context, repo string) error {
 // transfer of that head still runs: that read is refused and its retry finds
 // the transfer done. Only a head read that gave no head (late is the forge's
 // outcome) leaves the decision to the cache, under lateForge's rule.
-func (c *Cache) admissionHead(ctx context.Context, p string, r Remote) (head gitport.Ref, late, err error) {
-	head, err = c.admissionRead(ctx, p, r)
+func (c *Cache) admissionHead(ctx context.Context, p string, r Remote, limit time.Duration) (head gitport.Ref, late, err error) {
+	head, err = c.admissionRead(ctx, p, r, limit)
 	switch {
 	case !forgeError(err):
 		return head, nil, err

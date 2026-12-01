@@ -9,14 +9,15 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/gitcache"
+	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
 // A pipeline binds a pin once per declaration (each template and artifact).
 // With the producer's forge not answering its head read, the declarations of
 // one admission wait for that read once, not once each: twelve declarations
-// of the same producer share an injected short wait before the recently
-// refreshed cache decides them. The default SSH wait is tested separately.
+// of the same producer share the production short wait before the recently
+// refreshed cache decides them.
 func TestPinDeclarationsShareOneWaitForAnUnansweredHeadRead(t *testing.T) {
 	x := newPinFixture(t)
 	var failures []string
@@ -32,7 +33,6 @@ func TestPinDeclarationsShareOneWaitForAnUnansweredHeadRead(t *testing.T) {
 		return nil
 	}
 	x.start(t)
-	gitcache.SetHeadWait(x.c, 300*time.Millisecond)
 	x.forge.arm(t, "wire")
 	var diagnostics strings.Builder
 	r := gateReceive(x.f)
@@ -42,5 +42,20 @@ func TestPinDeclarationsShareOneWaitForAnUnansweredHeadRead(t *testing.T) {
 	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
 	if err := x.c.Receive(t.Context(), r); err != nil {
 		t.Fatalf("a push with many declarations of one silent producer was refused: %v\n%s", err, diagnostics.String())
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	var waited time.Duration
+	for _, line := range x.logs {
+		if _, value, ok := strings.Cut(line, "head_wait="); ok {
+			duration, err := time.ParseDuration(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			waited += duration
+		}
+	}
+	if waited < gitport.CachedHeadWait || waited > gitport.CachedHeadWait+5*time.Second {
+		t.Fatalf("eligible cached pins consumed the live forge wait: %s", waited)
 	}
 }
