@@ -56,6 +56,14 @@ func (c *Cache) pinHeadWait(ctx context.Context, p string, r Remote, commit stri
 			return c.budgets.headWait
 		}
 	}
+	c.answers.mu.Lock()
+	unloaded := c.answers.stores[p] == nil
+	c.answers.mu.Unlock()
+	if unloaded && result.err == nil && c.trustedCache(p, r) {
+		if _, reachable := c.heldAncestor(ctx, p, r.DefaultBranch, commit); reachable {
+			return c.budgets.headWait
+		}
+	}
 	return c.budgets.refreshWait
 }
 
