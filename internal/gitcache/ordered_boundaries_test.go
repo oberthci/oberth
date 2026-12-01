@@ -97,7 +97,7 @@ func TestInterruptedImportSuppliesNoProofAfterRestart(t *testing.T) {
 	barrier.wait(t)
 	store := filepath.Join(x.f.Root, "cache", "origin", "team", "pipeline.git")
 	stamp := filepath.Join(store, "oberth-refreshed")
-	if err := os.Remove(stamp); err != nil {
+	if err := os.Remove(stamp); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(stamp, 0700); err != nil {

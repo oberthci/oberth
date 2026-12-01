@@ -82,7 +82,7 @@ func (c *Cache) importSnapshotObjects(ctx context.Context, t fetchTarget, in sna
 }
 
 func (c *Cache) commitSnapshot(ctx context.Context, t fetchTarget, in snapshotImport, commit snapshotCommit) ([]RefUpdate, error) {
-	if err := writeDurable(filepath.Join(t.store, "oberth-refreshed"), nil); err != nil {
+	if err := removeDurable(filepath.Join(t.store, "oberth-refreshed")); err != nil {
 		return nil, err
 	}
 	updates, err := c.mirror(ctx, t.store, commit.change)
