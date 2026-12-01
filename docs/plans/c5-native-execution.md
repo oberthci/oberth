@@ -118,9 +118,9 @@ helper's wait; collection, native observation and finalization have no bound
 from it. Native lifecycle reasons and exits may differ from the original code,
 whose diagnostic text goes only to stderr and may be absent or lost. No closed hold outcome is stored.
 
-List, exec and live resume share live Pod, node, plan, deadline and receipt checks.
-Only Running native nodes with a known live helper generation are actionable;
-Pending or unknown holds are omitted. Actions recheck and pass the Pod UID and generation to the helper. Start and registration share its
+Discovery lists every verified armed held row and retains unknown availability. Each row reports actionability and a reason of at most 40 characters; verified holds remain selectable for abandon even when exec or resume is ineligible.
+Exec and live resume share live Pod, node, plan, deadline and receipt checks; only Running native nodes with a known current helper generation are actionable. Transient refusals ask for a fresh listing and generation; permanent refusals ask to abandon.
+Infrastructure and context errors remain errors, so waits cannot infer completion from an unreadable list. Actions recheck and pass the Pod UID and generation to the helper. Start and registration share its
 close mutex. An uncertain exec reply is never replayed. The immutable `run.held`
 notice is best effort and cannot block native finalization. Asking for assist
 alone leaves a run ordinary evidence. An admitted inspection exec sets the
