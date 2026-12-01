@@ -6,11 +6,11 @@ import (
 	"errors"
 )
 
-const timingStepsJSON = `(SELECT json_group_object(path,value) FROM native_timing
-WHERE run_id=$run AND kind='step' AND path IN (SELECT value FROM json_each($paths)))`
+const timingStepsJSON = `(SELECT json_group_object(lower(hex(path)),value) FROM native_timing
+WHERE run_id=$run AND kind='step' AND path IN (SELECT CAST(unhex(value) AS TEXT) FROM json_each($paths)))`
 
 const timingPageQuery = `SELECT kind,path,value FROM native_timing WHERE run_id=$run AND kind='workflow' AND path=''
-UNION ALL SELECT kind,path,value FROM native_timing WHERE run_id=$run AND kind='step' AND path IN (SELECT value FROM json_each($paths))`
+UNION ALL SELECT kind,path,value FROM native_timing WHERE run_id=$run AND kind='step' AND path IN (SELECT CAST(unhex(value) AS TEXT) FROM json_each($paths))`
 
 type timingStatements struct {
 	binding, write, detailWrite, page *sql.Stmt

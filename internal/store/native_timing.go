@@ -54,17 +54,17 @@ func (s *Store) SaveNativeTimings(ctx context.Context, batches []stateport.Nativ
 }
 
 type timingRow struct {
-	run, kind, path string
-	value           stepmodel.NativeTiming
-	omitted         stepmodel.NativeOmissions
-	body            string
+	run, kind, path, key string
+	value                stepmodel.NativeTiming
+	omitted              stepmodel.NativeOmissions
+	body                 string
 }
 
 func writeStepTiming(ctx context.Context, tx timingTransaction, row timingRow, budget *nativeTimingBudget) (bool, int, error) {
 	if len(row.path) > 512 {
 		return false, 1, nil
 	}
-	previous, exists := budget.steps[row.path]
+	previous, exists := budget.steps[row.key]
 	if !exists && budget.keys >= stateport.NativeTimingKeys {
 		return false, 1, nil
 	}

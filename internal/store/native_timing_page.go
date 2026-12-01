@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -16,7 +17,11 @@ func (s *Store) RunTiming(ctx context.Context, run string, paths []string) (stat
 	if len(paths) > stateport.NativeTimingKeys {
 		return out, refuse(invalid, nil)
 	}
-	rows, err := s.timing.page.QueryContext(ctx, sql.Named("run", run), sql.Named("paths", encode(paths)))
+	keys := make([]string, len(paths))
+	for i, path := range paths {
+		keys[i] = hex.EncodeToString([]byte(path))
+	}
+	rows, err := s.timing.page.QueryContext(ctx, sql.Named("run", run), sql.Named("paths", encode(keys)))
 	if err != nil {
 		return out, databaseError(err)
 	}

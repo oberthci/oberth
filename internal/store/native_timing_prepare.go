@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/hex"
 	"slices"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -28,8 +29,10 @@ func prepareNativeTiming(batch stateport.NativeTimingBatch) (nativeTimingWrite, 
 		paths = append(paths, path)
 	}
 	slices.Sort(paths)
-	for _, path := range paths {
-		out.steps = append(out.steps, prepareTimingRow(batch.RunID, "step", path, batch.Steps[path]))
+	for i, path := range paths {
+		row := prepareTimingRow(batch.RunID, "step", path, batch.Steps[path])
+		out.steps = append(out.steps, row)
+		paths[i] = row.key
 	}
 	out.pathsJSON = encode(paths)
 	digests := make([]string, 0, len(batch.Details))
@@ -49,5 +52,5 @@ func prepareNativeTiming(batch stateport.NativeTimingBatch) (nativeTimingWrite, 
 
 func prepareTimingRow(run, kind, path string, value stepmodel.NativeTiming) timingRow {
 	value = stateport.BoundNativeTiming(value, path)
-	return timingRow{run: run, kind: kind, path: path, value: value, body: encode(value)}
+	return timingRow{run: run, kind: kind, path: path, key: hex.EncodeToString([]byte(path)), value: value, body: encode(value)}
 }
