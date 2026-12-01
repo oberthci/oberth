@@ -25,7 +25,7 @@ func (f *Runs) Run(ctx context.Context, id string) (stateport.Run, error) {
 	if len(r.Assistance.Cycles) > 200 {
 		r.Assistance.Cycles = r.Assistance.Cycles[:200]
 	}
-	r.DisplayReason = runDisplayReason(r)
+	r.RunSummary = runSummary(r)
 	return r, nil
 }
 
@@ -39,8 +39,7 @@ func (f *Runs) RunState(ctx context.Context, id string) (stateport.RunState, err
 	if !ok {
 		return stateport.RunState{}, runProblem(publicerr.NotFound)
 	}
-	summary := r.RunSummary.Clone()
-	summary.DisplayReason = runDisplayReason(r)
+	summary := runSummary(r).Clone()
 	return stateport.RunState{RunSummary: summary, Revision: r.Revision}, nil
 }
 
@@ -85,20 +84,21 @@ func (f *Runs) LookupRun(ctx context.Context, scope []string, prefix string) (st
 
 func queryProjection(r stateport.Run, record bool) stateport.Run {
 	r.Assistance = stateport.Run{}.Assistance
-	r.DisplayReason = runDisplayReason(r)
+	r.RunSummary = runSummary(r)
 	if record {
 		r.Admission = stateport.Run{}.Admission
 	}
 	return r.Clone()
 }
 
-func runDisplayReason(r stateport.Run) string {
+func runSummary(r stateport.Run) stepmodel.RunSummary {
+	summary := r.RunSummary
 	if r.Status == stepmodel.RunPassed {
 		if reason := r.Admission.Plan.WithheldReason(); reason != "" {
-			return reason
+			summary.DisplayReason = reason
 		}
 	}
-	return r.DisplayReason
+	return summary
 }
 
 func (f *Runs) RunByRef(ctx context.Context, scope []string, ref string) (stateport.Run, error) {
@@ -173,7 +173,7 @@ func (f *Runs) Runs(ctx context.Context, q stateport.RunFilter) ([]stateport.Run
 	out = pageRuns(out, q, cursor)
 	for i := range out {
 		out[i].Assistance = stateport.Run{}.Assistance
-		out[i].DisplayReason = runDisplayReason(out[i])
+		out[i].RunSummary = runSummary(out[i])
 		out[i].Admission = stateport.Run{}.Admission
 		out[i].Findings = nil
 		out[i] = out[i].Clone()
