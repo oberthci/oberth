@@ -18,15 +18,7 @@ func TestRealCompositionAssistRequestArmsEligibleHold(t *testing.T) {
 	f := composeFixture(t, composeBinary(t))
 	f.freshDataDirectory(t)
 	f.prepareCommit(t)
-	settings, err := decodeRuntime(f.config.Runtime)
-	if err != nil {
-		t.Fatal(err)
-	}
-	settings.HelperImage = "oberth.ci/oberth@sha256:" + strings.Repeat("b", 64)
-	f.config.Runtime, err = json.Marshal(settings)
-	if err != nil {
-		t.Fatal(err)
-	}
+	setHelperImage(t, f, "oberth.ci/oberth@sha256:"+strings.Repeat("b", 64))
 	cancel, done := f.run(t)
 	defer cancel()
 	f.checkStarting(t, done)
@@ -54,4 +46,16 @@ func TestRealCompositionAssistRequestArmsEligibleHold(t *testing.T) {
 		t.Fatal("unused assist disqualified ordinary completion", final.Origin)
 	}
 	f.checkOnce(t)
+}
+
+func setHelperImage(t *testing.T, f *composedFixture, image string) {
+	t.Helper()
+	settings, err := decodeRuntime(f.config.Runtime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.HelperImage = image
+	if f.config.Runtime, err = json.Marshal(settings); err != nil {
+		t.Fatal(err)
+	}
 }
