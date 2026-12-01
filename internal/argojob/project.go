@@ -79,6 +79,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 		out.Complete = false
 	}
 	mergeEvidence(&out, in.PreviousNodes)
+	refreshPodContinuity(out.Nodes, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, w: w, pods: pods, paths: paths})
 	rows = mergeRows(rows, prev, plan, out.Nodes)
 	for i := range rows {
 		alignStepReason(&rows[i].step)
@@ -185,7 +186,7 @@ func projectAttempt(row *projected, in projectionInput, n wf.NodeStatus) {
 		row.step.Logs = append(row.step.Logs, stepmodel.LogSelector{NodeID: n.ID, PodName: p.Name, Container: d.container})
 	}
 	row.step.Attempts = append(row.step.Attempts, stepmodel.StepAttempt{NodeID: n.ID, PodName: podName, Status: row.step.Status})
-	in.out.Nodes = append(in.out.Nodes, stateport.Node{PodContinuity: podContinuity(in, n, p), PodUID: podUID, NodeID: n.ID, Order: append([]int(nil), in.paths[n.ID].order...), Path: row.step.Path, Template: n.TemplateName, Boundary: n.BoundaryID, PodName: podName, Message: d.detail, Attempt: attempt, Status: row.step.Status, NeverRunSkip: neverRunSkip(n, in.pods), PodRestarted: n.FailedPodRestarts > 0, Exit: d.exit, Credential: new(in.entry.CredentialIntent), StartedAt: timePointer(n.StartedAt.Time), FinishedAt: timePointer(n.FinishedAt.Time)})
+	in.out.Nodes = append(in.out.Nodes, stateport.Node{PodUID: podUID, NodeID: n.ID, Order: append([]int(nil), in.paths[n.ID].order...), Path: row.step.Path, Template: n.TemplateName, Boundary: n.BoundaryID, PodName: podName, Message: d.detail, Attempt: attempt, Status: row.step.Status, NeverRunSkip: neverRunSkip(n, in.pods), PodRestarted: n.FailedPodRestarts > 0, Exit: d.exit, Credential: new(in.entry.CredentialIntent), StartedAt: timePointer(n.StartedAt.Time), FinishedAt: timePointer(n.FinishedAt.Time)})
 	if !terminalStep(row.step.Status) || d.exit == nil && n.Phase != wf.NodeSkipped && n.Phase != wf.NodeOmitted {
 		in.out.Complete = false
 	}

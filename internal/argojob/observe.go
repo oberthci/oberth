@@ -452,19 +452,22 @@ func (e *Executor) publish(ctx context.Context, t *tracking, o Observation) erro
 		return nil
 	}
 	if t.final == nil {
-		o.workflow = nil
-		t.final = &o
+		frozen := o
+		frozen.workflow = nil
+		t.final = &frozen
 	}
+	final := *t.final
 	if armedPlan(t.plan) {
+		final = e.finishContinuity(ctx, t, final, o.workflow)
 		// Finish must see the frozen native results, even on the first observation.
 		// Evidence completion remains independent of terminal acknowledgement.
-		final := *t.final
-		final.Complete = false
-		if err := e.writeEvidence(ctx, t.binding.RunID, final); err != nil {
+		evidence := final
+		evidence.Complete = false
+		if err := e.writeEvidence(ctx, t.binding.RunID, evidence); err != nil {
 			return err
 		}
 	}
-	err := e.config.Reporter.Finished(ctx, t.binding.RunID, *t.final)
+	err := e.config.Reporter.Finished(ctx, t.binding.RunID, final)
 	if err == nil {
 		e.mu.Lock()
 		t.completed = true
