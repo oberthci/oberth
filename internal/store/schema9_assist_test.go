@@ -11,9 +11,14 @@ func frozenSchema8() schemaDefinition {
 	return schemaDefinition{number: 8, baseline: baseline8, migrations: map[int]schemaMigration{6: currentSchema().migrations[6], 7: currentSchema().migrations[7]}}
 }
 
+func frozenSchema9() schemaDefinition {
+	current := currentSchema()
+	return schemaDefinition{number: 9, baseline: baseline9, migrations: map[int]schemaMigration{6: current.migrations[6], 7: current.migrations[7], 8: current.migrations[8]}}
+}
+
 func TestSchema8To9AssistPreservesHistory(t *testing.T) {
 	path, fixture := migrationFixturePath(t, 8)
-	s, err := Open(t.Context(), path, testOptions())
+	s, err := open(t.Context(), path, testOptions(), frozenSchema9())
 	requireOK(t, err)
 	defer func() { requireOK(t, s.Close()) }()
 	assertMigrationRecords(t, s, fixture)

@@ -18,10 +18,12 @@ import (
 )
 
 type migrationFixture struct {
-	SourceTree        string `json:"source_tree"`
-	BuilderSHA256     string `json:"builder_sha256"`
-	Schema            int    `json:"schema"`
-	SHA256            string `json:"sha256"`
+	Assistance        model.AssistHistory `json:"assistance,omitempty"`
+	CycleRows         []json.RawMessage   `json:"cycle_rows,omitempty"`
+	SourceTree        string              `json:"source_tree"`
+	BuilderSHA256     string              `json:"builder_sha256"`
+	Schema            int                 `json:"schema"`
+	SHA256            string              `json:"sha256"`
 	Run               stateport.Run
 	Repository        stateport.Repository
 	Issues            []model.Issue
@@ -53,6 +55,7 @@ func readFixture(directory, stem string) ([]byte, migrationFixture, error) {
 	if err := json.Unmarshal(metadata, &fixture); err != nil {
 		return nil, fixture, err
 	}
+	fixture.Run.Assistance = fixture.Assistance.Clone()
 	builder, err := os.ReadFile(name + "_build_test.go.txt")
 	if err != nil {
 		return nil, fixture, err
@@ -97,10 +100,17 @@ func (f migrationFixture) validate(number int, body []byte) error {
 	if len(f.Issues) < 2 || f.Run.ID == "" || f.Repository.ID == 0 || len(f.Grants.Grants) == 0 || len(f.Audit) == 0 {
 		return fmt.Errorf("schema %d fixture has no preservation oracle", number)
 	}
+	if number == 9 && !f.hasAssistEvidence() {
+		return fmt.Errorf("schema 9 fixture lacks cycle or retained history evidence")
+	}
 	if number == 7 && !f.hasObservationEvidence() {
 		return fmt.Errorf("schema 7 fixture lacks observations or receive evidence")
 	}
 	return nil
+}
+
+func (f migrationFixture) hasAssistEvidence() bool {
+	return len(f.CycleRows) >= 2 && f.Assistance.Count >= 2 && f.hasObservationEvidence()
 }
 
 func (f migrationFixture) hasObservationEvidence() bool {
@@ -130,7 +140,10 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	requireOK(t, err)
 	got := want
 	got.Run, got.Repository, got.Issues, got.Grants, got.Audit = run, repository, issues, grants, audit
-	if want.Schema == 8 {
+	if want.Schema == 9 {
+		got.CycleRows = migrationCycleRows(t, s)
+	}
+	if want.Schema >= 8 {
 		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT archive_generation,archive_unknown FROM runs WHERE id=?`, want.Run.ID).Scan(&got.ArchiveGeneration, &got.ArchiveUnknown))
 	}
 	got.Observations = migrationObservations(t, s, want.Observations)
@@ -166,4 +179,19 @@ func migrationObservations(t *testing.T, s *Store, want []stateport.ObservationR
 		out = append(out, got)
 	}
 	return out
+}
+
+func migrationCycleRows(t *testing.T, s *Store) []json.RawMessage {
+	t.Helper()
+	rows, err := s.readers.QueryContext(t.Context(), `SELECT json_array(run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome,exit_code,cause,before_digest,after_digest,patch_digest,patch_size,patch_files,patch_state) FROM assist_cycles ORDER BY run_id,seq`)
+	requireOK(t, err)
+	defer func() { requireOK(t, rows.Close()) }()
+	var result []json.RawMessage
+	for rows.Next() {
+		var raw string
+		requireOK(t, rows.Scan(&raw))
+		result = append(result, json.RawMessage(raw))
+	}
+	requireOK(t, rows.Err())
+	return result
 }

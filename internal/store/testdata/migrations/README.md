@@ -36,3 +36,11 @@ Foreign keys stay enabled during every step. Changing foreign_keys inside the
 transaction has no effect. Do not drop referenced tables: a drop can refuse or
 cascade into dependent records. The first table-rebuild step needs a reviewed
 foreign-key strategy and fixtures that prove dependent history is preserved.
+
+Schema 9 is the landed S1 layout. Its previous-code fixture includes sealed failed
+and open named cycles alongside the complete retained record oracle. The 9-to-10
+step rebuilds only the child assist_cycles table; the frozen source has no incoming
+foreign keys to that table. It never drops runs or disables foreign keys. The
+transaction preserves every cycle column, recreates the open-node index and closed
+cycle trigger, and permits empty root steps. Upgrade and injected-failure tests
+prove record preservation, root insertion, index/trigger behavior and rollback.

@@ -4,7 +4,7 @@ const assistMigration = `
 CREATE TABLE assist_cycles (
   run_id TEXT NOT NULL REFERENCES runs(id),
   seq INTEGER NOT NULL CHECK(seq>0),
-  step TEXT NOT NULL CHECK(length(step) BETWEEN 0 AND 4096),
+  step TEXT NOT NULL CHECK(length(step) BETWEEN 1 AND 4096),
   actor TEXT NOT NULL CHECK(length(actor) BETWEEN 1 AND 1024),
   native_uid TEXT NOT NULL CHECK(length(native_uid) BETWEEN 1 AND 253),
   node_id TEXT NOT NULL CHECK(length(node_id) BETWEEN 1 AND 1024),
