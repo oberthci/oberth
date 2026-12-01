@@ -59,7 +59,7 @@ export async function eventReads(client) {
   }
   await wait('fast burst latest state is reflected',`document.querySelector('.runs a.row .state').textContent.trim()==='passed'&&document.querySelector('.runs a.row .message').textContent==='fast burst ${events-1}'&&!screen.reading`);
   const fastBurst=await client.evaluate(`({reads:uiEventReads.reads.length-uiEventReads.burstStart,notice:notice.textContent})`);
-  check(fastBurst.reads<=2&&fastBurst.notice==='','fast burst made more than two reads or showed an error '+JSON.stringify(fastBurst));
+  check(fastBurst.reads<=events&&fastBurst.notice==='','fast burst read more often than its events or showed an error '+JSON.stringify(fastBurst));
   return {single,burst:{events,...burst},fastBurst:{events,...fastBurst}};
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }

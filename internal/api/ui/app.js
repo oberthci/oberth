@@ -188,9 +188,8 @@ async function live(view) {
     view.cursor = page.next_after_id; view.liveError?.remove(); view.readError?.remove();
     if (page.events.length || page.gap) {
      if (!signal.aborted) await refresh(view);
-     // Read the leading event now; the cursor batches its burst before the next wait.
-     await waitRetry(readSpacing, signal);
     }
+    if (!page.events.length) await waitRetry(readSpacing, signal);
    } catch (error) {
     if (signal.aborted) break;
     // Connection trouble is retried quietly (the header light shows it); a refusal is shown.
@@ -199,7 +198,7 @@ async function live(view) {
      view.liveError = showError(error, h("div"));
      view.liveError.append(empty(copy.live)); notice.append(view.liveError);
     }
-    await waitRetry(error.retry ?? 5000, signal);
+    await waitRetry(Math.max(readSpacing, error.retry ?? readSpacing), signal);
     if (!signal.aborted) await refresh(view);
    }
   }

@@ -14,6 +14,7 @@ import {progress} from './progress.mjs';
 import {runRows} from './run-rows.mjs';
 import {containersFit} from './containers.mjs';
 import {eventReads} from './event-reads.mjs';
+import {liveEvents} from './live-events.mjs';
 import {panelState} from './panel-state.mjs';
 import {waitingLog} from './waiting-log.mjs';
 import {waitingPace} from './waiting-pace.mjs';
@@ -30,7 +31,7 @@ try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check(['log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
  const result={};
  if(!only||only==='held-log')result.heldLog=await heldLog();
  if(!only||only==='log-handoff')result.logHandoff=await logHandoff(client);
@@ -40,6 +41,7 @@ try {
  if(!only||only==='stable-header'){step('stable header and summary disclosures');result.stableHeader=await stableHeader(client);}
  if(!only||only==='upgrade')result.upgrade=await upgrade(client);
  if(!only||only==='event-reads')result.eventReads=await eventReads(client);
+ if(!only||only==='live-events')result.liveEvents=await liveEvents(client);
  if(!only||only==='starting-run'){result.startingRun=[];for(const path of ['prepare',''])result.startingRun.push(await startingRun(client,path));}
  if(!only||only==='progress')result.progress=await progress();
  if(!only||only==='panel-state')result.panelState=await panelState();
