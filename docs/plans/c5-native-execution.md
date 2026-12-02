@@ -199,9 +199,11 @@ source runtime, concrete Store, service, transport or installer imports.
    collectible. After archive handoff, the existing collector lists owned Pods
    in pages of eight and deletes them with UID/resourceVersion preconditions
    before releasing the record finalizer. Workflow TTL retains the resume window
-   independently. Unfinished Pods are reread live and deleted with the same preconditions before
-   recording receipts: unscheduled Pods without container statuses get never-ran;
-   others get conservative Pod-missing gaps, preserving already captured logs;
+   independently. Unfinished Pods are reread live; every terminated or running
+   container needs a durable bounded log snapshot before deletion with the same
+   preconditions. A captured main receipt cannot hide another container after restart.
+   After deletion, unscheduled Pods without container statuses get never-ran;
+   unstarted containers get conservative Pod-missing gaps, preserving captured logs;
    a crash before the receipt leaves a conservative Pod-missing receipt. Nodes need
    not be fulfilled once the Workflow is final. Deletion errors retain existing
    collection ownership/backoff; no cleanup worker or scheduling loop is added.
