@@ -4,6 +4,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"reflect"
 	"slices"
+	"sync"
 )
 
 // Metrics is the authority class of the dedicated metrics endpoint.
@@ -41,17 +42,27 @@ type actionPolicies struct {
 	Metrics struct{} `tool:"metrics" access:"metrics"`
 }
 
+// actionAccess contains only immutable declaration metadata.
+//
+//nolint:gochecknoglobals // Immutable declaration metadata; live actors are checked by Allows.
+var actionAccess = sync.OnceValue(func() map[string]Access {
+	access := make(map[string]Access)
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[actionPolicies]()) {
+		if name := f.Tag.Get("tool"); !f.Anonymous && name != "" {
+			access[name] = declaredAccess(f.Tag)
+		}
+	}
+	return access
+})
+
 // Required is the service's action lookup. Unknown names have no authority.
 // It reads the same declaration tags used by transport, including action-only
 // push, backup and metrics. There is no service-owned shadow table.
 func Required(name string) (Access, bool) {
-	for _, f := range reflect.VisibleFields(reflect.TypeFor[actionPolicies]()) {
-		if !f.Anonymous && f.Tag.Get("tool") == name {
-			return declaredAccess(f.Tag), true
-		}
-	}
-	return "", false
+	access, ok := actionAccess()[name]
+	return access, ok
 }
+
 func declaredAccess(tag reflect.StructTag) Access {
 	access := Access(tag.Get("access"))
 	if access == "" {

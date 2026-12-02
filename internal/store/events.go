@@ -41,11 +41,17 @@ func (s *Store) insertEvent(ctx context.Context, tx *sql.Tx, input stateport.Eve
 func (s *Store) Events(ctx context.Context, filter stateport.EventFilter) (model.EventPage, error) {
 	started := s.options.Clock()
 	defer func() { s.metrics.events.record(s.options.Clock().Sub(started)) }()
-	repositories, after := filter.ScopeKeys(), filter.After
+	after := filter.After
 	result := model.EventPage{Events: make([]model.AgentEvent, 0), NextAfterID: after}
 	if !filter.Valid() {
 		return result, refuse(invalid, nil)
 	}
+	return s.sharedEventPage(ctx, filter, s.readEvents)
+}
+
+func (s *Store) readEvents(ctx context.Context, filter stateport.EventFilter) (model.EventPage, error) {
+	repositories, after := filter.ScopeKeys(), filter.After
+	result := model.EventPage{Events: make([]model.AgentEvent, 0), NextAfterID: after}
 	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return result, databaseError(err)

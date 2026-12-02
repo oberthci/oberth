@@ -31,6 +31,7 @@ func (s *Store) publishChanges() {
 	}
 	s.pendingChanges = nil
 	if len(changes) > 0 {
+		s.eventGeneration.Add(1)
 		started := s.options.Clock()
 		s.notifications.Publish(changes)
 		s.metrics.fanout.record(s.options.Clock().Sub(started))

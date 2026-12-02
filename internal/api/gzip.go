@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
+	"mime"
+	"strings"
 	"sync"
 )
 
@@ -20,4 +22,22 @@ func gzipJSON(data []byte) []byte {
 	z.Reset(io.Discard)
 	jsonGzipWriters.Put(z)
 	return buf.Bytes()
+}
+
+// A small reply can skip compression only when identity is an acceptable coding.
+func requiresGzip(header string) bool {
+	wildcardExcluded := false
+	for _, value := range strings.Split(header, ",") {
+		coding, _, err := mime.ParseMediaType(strings.TrimSpace(value))
+		if err != nil {
+			continue
+		}
+		if coding == "identity" {
+			return !acceptsMedia([]string{header}, "identity")
+		}
+		if coding == "*" {
+			wildcardExcluded = !acceptsMedia([]string{header}, "*")
+		}
+	}
+	return wildcardExcluded
 }

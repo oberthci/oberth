@@ -17,7 +17,7 @@ func TestGzipReplyReuseDoesNotMixResponses(t *testing.T) {
 			t.Parallel()
 			s := &Server{}
 			for j := range 3 {
-				value := fmt.Sprintf("response-%d-%d:%s", i, j, strings.Repeat("x", 2000-j*500))
+				value := fmt.Sprintf("response-%d-%d:%s", i, j, strings.Repeat("x", 2200-j*500))
 				checkGzipReply(t, s, value)
 			}
 		})
@@ -70,5 +70,51 @@ func BenchmarkGzipJSONReply(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		s.writeJSON(httptest.NewRecorder(), r, jsonReply{200, value, 8192})
+	}
+}
+
+func TestSmallJSONRepliesSkipCompression(t *testing.T) {
+	for _, size := range []int{0, 100, 1021, 1022} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			r := httptest.NewRequest("POST", "/api/events/wait", nil)
+			r.Header.Set("Accept-Encoding", "gzip")
+			w := httptest.NewRecorder()
+			value := strings.Repeat("x", size)
+			s := &Server{}
+			s.writeJSON(w, r, jsonReply{200, value, 2048})
+			if size < 1022 {
+				want, err := json.Marshal(value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if w.Header().Get("Content-Encoding") != "" || !bytes.Equal(w.Body.Bytes(), want) {
+					t.Fatal("small reply paid compression cost")
+				}
+			} else if w.Header().Get("Content-Encoding") != "gzip" {
+				t.Fatal("larger reply lost compression")
+			}
+		})
+	}
+}
+
+func TestSmallJSONHonorsEncodingSelection(t *testing.T) {
+	for _, tc := range []struct {
+		header     string
+		compressed bool
+	}{
+		{"gzip", false}, {"gzip, identity;q=0", true}, {"gzip, identity; q=0.0", true},
+		{"gzip, *;q=0", true}, {"gzip, identity;q=1, *;q=0", false},
+		{"gzip, *;q=1", false}, {"gzip;q=0, identity", false},
+	} {
+		t.Run(tc.header, func(t *testing.T) {
+			r := httptest.NewRequest("POST", "/api/events/wait", nil)
+			r.Header.Set("Accept-Encoding", tc.header)
+			w := httptest.NewRecorder()
+			s := &Server{}
+			s.writeJSON(w, r, jsonReply{200, "event", 100})
+			if (w.Header().Get("Content-Encoding") == "gzip") != tc.compressed {
+				t.Fatal("reply ignored coding selection", w.Header())
+			}
+		})
 	}
 }

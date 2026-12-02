@@ -10,10 +10,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/stateport"
+	"golang.org/x/sync/singleflight"
 	_ "modernc.org/sqlite" // Registers the embedded database driver.
 )
 
@@ -27,6 +29,9 @@ type Options struct {
 
 // Store owns independent writer, observation and reserved live reader pools.
 type Store struct {
+	scopeReads                                                  singleflight.Group
+	eventReads                                                  singleflight.Group
+	eventGeneration                                             atomic.Uint64
 	refusals                                                    receiveRefusals
 	metrics                                                     storeMetrics
 	progress                                                    *progressStatements
@@ -190,6 +195,7 @@ func pool(path, mode string, o Options, size int) *sql.DB {
 	dsn := (&url.URL{Scheme: "file", Path: path, RawQuery: query.Encode()}).String()
 	db, _ := sql.Open("sqlite", dsn)
 	db.SetMaxOpenConns(size)
+	db.SetMaxIdleConns(size)
 	return db
 }
 

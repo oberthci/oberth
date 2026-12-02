@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -234,16 +233,9 @@ func TestConditionalAndGzipReadsAuthenticateFirst(t *testing.T) {
 	r.Header.Set("Accept-Encoding", "gzip")
 	w := httptest.NewRecorder()
 	f.server.Handler().ServeHTTP(w, modernRequest(r))
-	z, err := gzip.NewReader(w.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := io.ReadAll(z)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = z.Close(); err != nil {
-		t.Fatal(err)
+	raw := w.Body.Bytes()
+	if w.Header().Get("Content-Encoding") != "" {
+		t.Fatal("small status reply was compressed")
 	}
 	if !bytes.Equal(raw, first.Body.Bytes()) || w.Header().Get("ETag") != first.Header().Get("ETag") {
 		t.Fatal("encoding changed representation or validator")

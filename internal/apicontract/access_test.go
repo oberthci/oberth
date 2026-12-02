@@ -58,3 +58,17 @@ func TestRequiredUsesEveryDeclaration(t *testing.T) {
 		}
 	}
 }
+
+func TestRequiredReusesDeclarationMetadata(t *testing.T) {
+	// Warm the declaration table before measuring a live-loop lookup.
+	apicontract.Required("events_wait")
+	allocations := testing.AllocsPerRun(100, func() {
+		access, ok := apicontract.Required("events_wait")
+		if !ok || access != apicontract.Read {
+			t.Fatal("event authority changed")
+		}
+	})
+	if allocations != 0 {
+		t.Fatal("action lookup rebuilds declaration metadata", allocations)
+	}
+}

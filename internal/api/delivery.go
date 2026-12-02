@@ -96,7 +96,7 @@ func (s *Server) writeJSON(w http.ResponseWriter, r *http.Request, reply jsonRep
 			return
 		}
 	}
-	if acceptsGzip(r.Header.Get("Accept-Encoding")) {
+	if header := r.Header.Get("Accept-Encoding"); acceptsGzip(header) && (len(data) >= 1024 || requiresGzip(header)) {
 		data = gzipJSON(data)
 		w.Header().Set("Content-Encoding", "gzip")
 	}

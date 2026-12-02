@@ -72,6 +72,11 @@ observation](c2-service-actions-and-history.md#events-and-observation), includin
 a projection revision and its event written with the fact, plus separate progress retention. Preserve
 cursor order and replay across restarts; notices never authorize work. The fact writer
 supplies the events; C2 owns reconnect/reset semantics. Committed facts supply bounded scoped hints and subscription generations, including control changes without events; rollback/no-op stays silent. All matching generations advance before any hint is signalled, even through a pending hint, and disappear with their subscription; they support C2's in-flight read identity without another notification registry.
+Identical concurrent raw event queries and catalogue expansions share only in-flight
+SQL work, keyed by the complete filter and committed generation. Completed results
+are removed immediately; consumers receive detached copies and retain their own
+read budgets if the first reader cancels. These rows grant no authority; C2
+keeps its independent actor binding, projection and final delivery checks.
 Use endpoint-seek bounds and run/kind filtering before the page limit; ref matching shares this query owner. Silent internal observations bypass notifications.
 
 Bounded queries supply lists, a run by exact commit or ref, pending publications
@@ -131,7 +136,7 @@ No promotion grant, reservation, consumption, train, prune or tag-after table re
 ## Allowed dependencies
 
 Store uses only the shared C7 allowlist in [dependencies.json](dependencies.json), its
-embedded SQL driver and local filesystem primitives. It implements caller-owned
+embedded SQL driver, pinned concurrency helper and local filesystem primitives. It implements caller-owned
 persistence ports over shared values; there is no C6-owned source persistence port. C4
 pure values come from admissioncontract and stepmodel, not a validator runtime. Canonical names use reponame; source bindings live
 in the stored admission and native ownership in the run. No native clients, repository
@@ -143,7 +148,7 @@ a bounded leaf adapter, not a dependency of Store.
 
 1. One writer, WAL, foreign keys and full synchronization; bounded reads use read-only
    connections with fresh snapshots. Eight ordinary read connections and two audit-scan
-   connections remain separate from reserved authentication, readiness and idle readers.
+   connections retain idle connections within those same bounds and remain separate from reserved authentication, readiness and idle readers.
    Token identity and scope share a transaction. Authentication reserves four readers,
    with at most three calls per protocol so one protocol cannot consume the reserve. No
    authorization cache or immutable live reader. Default busy timeout is five seconds;
