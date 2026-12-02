@@ -31,7 +31,11 @@ stay with their parent. Benchmarks retain the ordinary `go test` behavior.
 
 Each check invocation and concurrent lane has private `GOTMPDIR`, `TMPDIR` and
 lint cache directories. The build cache can be shared. Browser artifacts also
-stay private. `check-clock` prints stage and package wall times at the end;
+stay private. `TMPDIR` uses a short private `/tmp/oc.*` tree so browser Unix
+socket names fit the platform limit, independently of a long build scratch path.
+Standalone `make lint` retains the caller's lint cache and uses `GOTMPDIR` for
+temporary files; the full check supplies its private lint lane explicitly.
+`check-clock` prints stage and package wall times at the end;
 command shard times are separate entries for the same package and must not be
 added to estimate elapsed wall time. Logs, shard assignments and before/after
 command test names remain under `.cache/check/run.*` (`CHECK_ARTIFACTS` changes

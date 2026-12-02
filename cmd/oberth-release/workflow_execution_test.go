@@ -54,6 +54,7 @@ exit 1
 		t.Fatal(err)
 	}
 	body = []byte(strings.Replace(string(body), "case \"$*\" in", `case "$*" in
+  'list ./...'|'run -race ../../hack/checkfixture/main.go '*|'tool test2json '*|'test -json '*|'-C test/ordering test -json '*) exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" "$@";;
   *'version --short') cat hack/lint-version | sed 's/^v//'; exit;;
   'env GOARCH') echo amd64; exit;;
   'test '*) printf '%s' "${OBERTH_TEST_GIT:-}" > "$FIXTURE_ROOT/test-git"; exit;;
@@ -62,6 +63,7 @@ exit 1
 	if err := os.WriteFile(p, body, 0700); err != nil {
 		t.Fatal(err)
 	}
+	workflowCheckFixture(t, dir)
 	return dir
 }
 func executeWorkflowTemplate(t *testing.T, wf *wfv1.Workflow, template *wfv1.Template, values map[string]string) ([]byte, error) {
@@ -158,7 +160,7 @@ func assertTestsUseBaseGit(t *testing.T, dir string) {
 	if err != nil || !bytes.Equal(body, fixtureGit(runtime.GOARCH)) {
 		t.Fatal("test step did not export the checked base Git", err)
 	}
-	for _, name := range []string{"test-git", "ordering-test-git"} {
+	for _, name := range []string{"test-git", "test-git-installer", "test-git-cli", "ordering-test-git"} {
 		found, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil || strings.TrimSpace(string(found)) != exported {
 			t.Fatal("tests do not name the base Git as their test Git", name, err, string(found))

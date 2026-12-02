@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -63,12 +64,17 @@ class Shards(unittest.TestCase):
             self.assertIn("package=probe wall=1.250s status=fail", (Path(directory) / "go-packages.clock").read_text())
 
     def test_go_lanes_have_disjoint_scratch(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = {"GOTMPDIR": directory}
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory(prefix="oc.", dir="/tmp") as short:
+            base = {"GOTMPDIR": str(Path(directory) / ("build-" + "x" * 100)), "TMPDIR": short}
             lanes = [check_go.lane_environment(base, name) for name in ("packages", "installer", "ordering", "shard-0", "shard-1")]
             paths = [lane[key] for lane in lanes for key in ("GOTMPDIR", "TMPDIR", "GOLANGCI_LINT_CACHE")]
             self.assertEqual(len(paths), len(set(paths)))
             self.assertTrue(all(Path(path).is_dir() for path in paths))
+            for lane in lanes:
+                profile = Path(lane["TMPDIR"]) / ("browser-" + "x" * 24)
+                profile.mkdir()
+                with socket.socket(socket.AF_UNIX) as singleton:
+                    singleton.bind(str(profile / "SingletonSocket"))
 
     def test_go_runner_keeps_every_package_and_propagates_each_failure(self):
         names = ["TestOne", "TestTwo", "TestNested", "FuzzSeed", "Example_four"]
@@ -99,7 +105,7 @@ class Shards(unittest.TestCase):
                     return (19 if broken == name else 0), events, ""
 
                 with patch.dict(os.environ, CHECK_ARTIFACTS=str(artifacts), GOTMPDIR=directory,
-                                CHECK_P="3", CHECK_PARALLEL="12", CHECK_SHARDS="4", OBERTH_REQUIRE_HOLD_NAMESPACES="1"), \
+                                TMPDIR=str(root / "tmp"), CHECK_P="3", CHECK_PARALLEL="12", CHECK_SHARDS="4", OBERTH_REQUIRE_HOLD_NAMESPACES="1"), \
                         patch.object(check_go.Runner, "run", probe), patch.object(check_go.signal, "signal"):
                     self.assertEqual(19 if broken else 0, check_go.main())
                 if broken != "go-list":
@@ -160,7 +166,8 @@ class CheckFlow(unittest.TestCase):
                 self.assertEqual(expected, result.stdout)
 
     def probe(self, fail="", p="3", browser=True):
-        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory())) / ("checkout-" + "x" * 80)
+        directory.mkdir()
         (directory / "hack").mkdir()
         (directory / "bin").mkdir()
         for name in ("check.sh", "steps.sh"):
@@ -194,6 +201,8 @@ class CheckFlow(unittest.TestCase):
                  for key in ("GOTMPDIR", "TMPDIR", "GOLANGCI_LINT_CACHE")]
         self.assertEqual(len(paths), len(set(paths)))
         self.assertFalse(any(Path(path).exists() for path in paths))
+        for stage in ("go", "python", "ui"):
+            self.assertLess(len(os.fsencode(first[stage]["TMPDIR"] + "/browser-" + "x" * 24 + "/SingletonSocket")), 104)
         self.assertTrue(all("-p=3" in event["GOFLAGS"] for event in events))
 
     def test_any_gate_or_lane_failure_fails_check(self):

@@ -8,7 +8,7 @@ failure() {
 trap 'failure "$?" "$BASH_COMMAND"' ERR
 export GOTMPDIR="${GOTMPDIR:-$HOME/.cache/go-tmp}"
 mkdir -p "$GOTMPDIR"
-export TMPDIR="${TMPDIR:-$GOTMPDIR}"
+export TMPDIR="$GOTMPDIR"
 if [[ -z ${CHECK_P:-} ]]; then
     cores=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || printf 3)
     CHECK_P=$((cores / 3))

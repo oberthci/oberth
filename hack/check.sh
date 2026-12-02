@@ -54,6 +54,8 @@ guards() {
 # Logs survive scratch cleanup, including failed stages and package timings.
 init_check() {
     CHECK_ROOT=$(mktemp -d "$GOTMPDIR/check.XXXXXX")
+    # Browser singleton sockets must fit the Unix-domain socket path limit.
+    CHECK_TMP_ROOT=$(mktemp -d /tmp/oc.XXXXXX)
     mkdir -p "${CHECK_ARTIFACTS:-$PWD/.cache/check}"
     CHECK_ARTIFACTS=$(mktemp -d "${CHECK_ARTIFACTS:-$PWD/.cache/check}/run.XXXXXX")
     export CHECK_ARTIFACTS
@@ -67,14 +69,14 @@ finish_check() {
     for file in "$CHECK_ARTIFACTS"/*.clock; do
         [[ ! -f $file ]] || cat "$file"
     done
-    find "$CHECK_ROOT" -depth -delete || status=1
+    find "$CHECK_ROOT" "$CHECK_TMP_ROOT" -depth -delete || status=1
     printf 'check-clock: total=%ss status=%s\n' "$SECONDS" "$status"
     exit "$status"
 }
 lane() (
     local name=$1
     shift
-    export GOTMPDIR="$CHECK_ROOT/$name/go" TMPDIR="$CHECK_ROOT/$name/tmp"
+    export GOTMPDIR="$CHECK_ROOT/$name/go" TMPDIR="$CHECK_TMP_ROOT/$name"
     export GOLANGCI_LINT_CACHE="$CHECK_ROOT/$name/lint"
     export OBERTH_UI_ARTIFACTS="$CHECK_ARTIFACTS/$name/ui"
     mkdir -p "$GOTMPDIR" "$TMPDIR" "$GOLANGCI_LINT_CACHE"
@@ -105,7 +107,7 @@ tails() {
 case ${1:-check} in
     test) init_check; lane plans plan_tests; lane vet vet; tails "${OBERTH_REQUIRE_HOLD_NAMESPACES:-0}" ;;
     store-check) store_check ;;
-    lint) init_check; lane lint lint ;;
+    lint) lint ;;
     lint-selftest) run python3 -I hack/test_lint.py ;;
     guards) guards ;;
     check)

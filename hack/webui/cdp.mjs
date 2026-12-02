@@ -29,14 +29,17 @@ export async function launch(options = {}) {
  const serverExit = once(server,'exit');
  let closing = false, browser, ws;
  try {
+  let serverErrors='', serverOutput='';
+  server.stderr.on('data',chunk=>{serverErrors=(serverErrors+String(chunk)).slice(-65536);});
   const origin = await new Promise((resolve,reject) => {
-   server.stdout.on('data', chunk => {const match=String(chunk).match(/Fixed examples at (http:\/\/127\.0\.0\.1:\d+)/);if(match)resolve(match[1]);});
-   server.once('exit', code => reject(new Error('example server exited before listening: '+code)));
+   server.stdout.on('data', chunk => {serverOutput=(serverOutput+String(chunk)).slice(-65536);const match=serverOutput.match(/Fixed examples at (http:\/\/127\.0\.0\.1:\d+)\//);if(match)resolve(match[1]);});
+   server.once('close', (code,signal) => reject(new Error('example server exited before listening: '+(signal||code)+' '+serverErrors.trim())));
   });
   browser = spawn(process.env.CHROMIUM_BIN, ['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--metrics-recording-only','--window-size=1280,900','--remote-debugging-port=0','--user-data-dir='+artifacts+'/profile','about:blank'],{stdio:['ignore','ignore','pipe']});
   const address = await new Promise((resolve,reject) => {
-   browser.stderr.on('data', chunk => {const match=String(chunk).match(/DevTools listening on (ws:\/\/\S+)/);if(match)resolve(match[1]);});
-   browser.once('exit', code => reject(new Error('browser exited before listening: '+code)));
+   let errors='';
+   browser.stderr.on('data', chunk => {errors=(errors+String(chunk)).slice(-65536);const match=errors.match(/DevTools listening on (ws:\/\/\S+)\r?\n/);if(match)resolve(match[1]);});
+   browser.once('close', (code,signal) => reject(new Error('browser exited before listening: '+(signal||code)+' '+errors.trim())));
   });
   ws = new WebSocket(address);await once(ws,'open');
   let serial=0, fatalError;

@@ -74,7 +74,7 @@ if all(x in sys.argv[1:] for x in cfg.get('args', ['NEVER'])):
    REVIEW_MARKER=root+'/stopped')
 os.execv('/usr/bin/git',['git']+sys.argv[1:])
 `
-	if e := os.WriteFile(script, []byte(body), 0700); e != nil {
+	if e := writeReviewExecutable(script, []byte(body)); e != nil {
 		t.Fatal(e)
 	}
 	return script
@@ -148,8 +148,15 @@ func fastHook(t *testing.T, binary string) string {
 	body := "#!/usr/bin/python3\nimport os,sys\n" +
 		"os.environ['GORACE']='atexit_sleep_ms=0'\nos.execve(" +
 		strconv.Quote(binary) + ",sys.argv,os.environ)\n"
-	if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+	if err := writeReviewExecutable(path, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func writeReviewExecutable(path string, body []byte) error {
+	// Other parallel tests must not fork with this executable open for writing.
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	return os.WriteFile(path, body, 0700)
 }

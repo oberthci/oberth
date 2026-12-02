@@ -1,6 +1,7 @@
 package gitcache_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -18,8 +19,38 @@ import (
 
 func TestReviewSecondPublicationReceiveFence(t *testing.T) {
 	t.Parallel()
+	t.Run("executable writer", checkReviewExecutableFork)
 	t.Run("publication", func(t *testing.T) { runPublicationRace(t, "publication") })
 	t.Run("receive", func(t *testing.T) { runPublicationRace(t, "receive") })
+}
+
+func checkReviewExecutableFork(t *testing.T) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "script")
+	if err := syscall.Mkfifo(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- writeReviewExecutable(path, bytes.Repeat([]byte("x"), 1<<20)) }()
+	reader, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Opening the FIFO joins its writer; the full pipe keeps its descriptor open.
+	if syscall.ForkLock.TryLock() {
+		syscall.ForkLock.Unlock()
+		t.Error("fork can inherit an executable's writable descriptor")
+	}
+	_, err = io.Copy(io.Discard, reader)
+	if closeErr := reader.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 }
 func runPublicationRace(t *testing.T, first string) {
 

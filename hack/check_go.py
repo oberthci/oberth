@@ -53,7 +53,7 @@ def inventory(paths):
 def lane_environment(base, name):
     env = dict(base)
     for key, leaf in (("GOTMPDIR", "go"), ("TMPDIR", "tmp"), ("GOLANGCI_LINT_CACHE", "lint")):
-        directory = Path(base["GOTMPDIR"]) / name / leaf
+        directory = Path(base["TMPDIR"]) / name if key == "TMPDIR" else Path(base["GOTMPDIR"]) / name / leaf
         directory.mkdir(parents=True, exist_ok=True)
         env[key] = str(directory)
     return env
