@@ -81,7 +81,7 @@ func bindIdentity(b *apicontract.Bindings) {
 	b.UplinkScope.Handler = &Handler[apicontract.UplinkScopeArgs, apicontract.Identity]{Value: apicontract.Identity{Scope: []string{}}}
 	b.UpstreamAdd.Handler = &Handler[apicontract.UpstreamAddArgs, apicontract.Upstream]{Value: apicontract.Upstream{}}
 	b.UpstreamList.Handler = &Handler[apicontract.UpstreamListArgs, apicontract.UpstreamPage]{Value: apicontract.UpstreamPage{Upstreams: []apicontract.Upstream{}}}
-	b.UpstreamProvideKey.Handler = &Handler[apicontract.UpstreamProvideKeyArgs, apicontract.UpstreamKeyResult]{Value: apicontract.UpstreamKeyResult{}}
+	b.UpstreamProvideKey.Handler = &Handler[apicontract.UpstreamProvideKeyArgs, apicontract.UpstreamKeyResult]{Value: apicontract.UpstreamKeyResult{Upstreams: []apicontract.Upstream{}}}
 	b.UpstreamRemove.Handler = &Handler[apicontract.UpstreamRemoveArgs, apicontract.Receipt]{Value: apicontract.Receipt{}}
 	b.WorkflowCapabilityGet.Handler = &Handler[apicontract.WorkflowCapabilityGetArgs, apicontract.Capability]{Value: apicontract.Capability{}}
 	b.WorkflowCapabilityGrant.Handler = &Handler[apicontract.WorkflowCapabilityGrantArgs, apicontract.Capability]{Value: apicontract.Capability{}}
