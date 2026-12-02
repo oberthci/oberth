@@ -278,6 +278,31 @@ export async function upstreams(client) {
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 
  });
+ await test('row_click',async()=>{
+  // Real mouse clicks: the whole row toggles and the picker stays open (owner TG 1699).
+  await ready('/runs','.runs a.row');
+  await client.cdp('Page.bringToFront');
+  const click=async selector=>{
+   const {x,y}=await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.right-6,y:r.top+r.height/2};})()`);
+   await client.cdp('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});
+   await client.cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1});
+  };
+  await click('#upstream-toggle');
+  check(await evaluate(`!document.querySelector('#upstream-options').hidden`),'mouse did not open the picker');
+  const row=`Array.from(document.querySelectorAll('#upstream-options label')).find(label=>label.textContent==='mirror')`;
+  await evaluate(`${row}.id='row-mirror'`);
+  await click('#row-mirror');
+  await settled(`document.querySelectorAll('.runs a.row').length===3`);
+  check(await evaluate(`!document.querySelector('#upstream-options').hidden`),'clicking a row closed the picker');
+  check(await evaluate(`!document.querySelector('#upstream-options input[data-key="mirror"]').checked`),'clicking the row away from its checkbox did not toggle it');
+  await evaluate(`Array.from(document.querySelectorAll('#upstream-options label')).find(label=>label.textContent==='mirror').id='row-mirror'`);
+  await click('#row-mirror');
+  await settled(`document.querySelector('#upstream-options input[data-key="mirror"]').checked`);
+  check(await evaluate(`!document.querySelector('#upstream-options').hidden`),'second row click closed the picker');
+  await client.cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:5,y:400,button:'left',clickCount:1});
+  await client.cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:5,y:400,button:'left',clickCount:1});
+  check(await evaluate(`document.querySelector('#upstream-options').hidden`),'clicking outside did not close the picker');
+ });
  await test('keyboard',async()=>{
   await ready('/runs','.runs a.row');
   await client.cdp('Page.bringToFront');

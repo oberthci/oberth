@@ -418,6 +418,8 @@ a.repo-group .chevron { visibility: hidden; }
 #upstream-options { position: absolute; right: 0; top: calc(100% + 6px); width: max-content; min-width: 180px; max-width: calc(100vw - 24px); max-block-size: 65vh; overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
 #upstream-options label { display: flex; align-items: center; gap: 8px; padding: 7px 8px; line-height: 22px; overflow-wrap: anywhere; }
 #upstream-options label:hover { background: var(--panel2); }
+#upstream-options label { cursor: pointer; }
+#upstream-options:focus { outline: none; }
 #upstream-options input { flex: none; }
 .upstream-actions { display: flex; gap: 6px; padding: 2px 8px 6px; }
 @media (min-width: 760px) and (max-width: 1199px) { header { flex-wrap: wrap; padding-block: 8px; } nav { order: 3; flex-basis: 100%; } }
