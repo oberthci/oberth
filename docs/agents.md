@@ -62,10 +62,10 @@ Set install/upgrade `--source-concurrent-runs N` to the expected concurrent agen
 default 4), or chart `sourceDelivery.concurrentRuns`. This also sizes source delivery; admission
 stays independent. For 100 agents, source archives require at least 24Gi data storage.
 Each identity may hold 64 HTTP event waits, 64 native log streams and 64 active MCP Tasks.
-Global ceilings are 64+N waits and log streams, 64+4N live Tasks and 1024N retained Tasks.
-Each identity retains at most 1024 Tasks; tabs and shared-uplink observers share these bounds.
-Tasks hold no open connection or background observer. MCP discovery allocates no session.
-Cancel unused waits/Tasks and close streams before replacing them. Credential renewal and
+Each identity gets four waits and four streams outside shared pools of max(256,64+N) each.
+At 1024N retained Tasks, evict the largest holder's oldest finished Task; never live/unsettled.
+Each identity retains at most 1024 Tasks. Live Tasks have no global cap or background observer.
+MCP discovery allocates no session. Close unused waits/streams and cancel unused Tasks. Renewal and
 client/session headers keep the same identity's share; extra agents need separate identities.
 ## Push, observe and respond
 After reviewing the commit and obtaining consent, request CI with

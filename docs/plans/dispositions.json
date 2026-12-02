@@ -9390,7 +9390,7 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "8a8a8ba9cb1be7b8d8e32f961369c6fd86bfcaa9c190677dd661363298353838",
+    "docs/plans/c1-transport-and-tool-registry.md": "7a0e93177320c88e1fa5a39e011b7f66dfcdb8eb68064b709147cb2575013d72",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
     "docs/plans/c11-cli-and-server-composition.md": "325c446f339d25c45a3917e56b12cae6f84eeec73a86dbc6a1f944844e970bdd",
     "docs/plans/c12-agent-client.md": "ed0ea33dd174e288a59b9f04ca5ae5fb79df23fe18209b7c453a17439ed8739c",
@@ -9402,7 +9402,7 @@
     "docs/plans/c5-native-execution.md": "d93ce525a59eea4767849b48ffacb3368bfab11baf199536a5ade56913f89d72",
     "docs/plans/c6-source-delivery.md": "e7eb9157db9d4a0aae5b72c89a15be878ac6565b33ecd8670c515f8156db9e4e",
     "docs/plans/c7-durable-state.md": "804814a480eb15ccb3fdc072cdd0205bc7df367c03b4714e90c88e69b7ae1998",
-    "docs/plans/c8-logs.md": "a11b9bb366c2df448831ac7a6242dbe351f05884f4a62ea99690761186d501e0",
+    "docs/plans/c8-logs.md": "f9f63544dccba2ba27edecad5867e883ecde438a4853e827364454908f8bf72c",
     "docs/plans/c9-install-and-upgrade.md": "aaea2effd242761495eda45e0e403c7d43877d570b744daa28a59646f2acc546"
   },
   "deltas": [

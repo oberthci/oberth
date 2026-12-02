@@ -112,9 +112,9 @@ C3/C11 compose; C5 verifies native bindings before opening log streams.
 5. C2's interactive read budget is ten seconds, including waits. Pattern scans allow one
    per authenticated credential and two globally, acquired in that order; internal
    failure excerpts do not wait for those slots. carry contexts through scanning,
-   index-lock waits and reservation/commit reads. C1 caps native HTTP streams at 64 per identity and 64+N globally (1..100 agents),
-   checks access roughly each second, reauthenticates every 30 seconds with a
-   five-second budget, bounds writes to 30 seconds and joins owned stream work on
+   index-lock waits and reservation/commit reads. C1 allows four native HTTP streams per identity outside
+   a shared max(256,64+N) pool (N=1..100), capped at 64 per identity. It checks access each second, with a
+   30-second reauthentication interval and five-second checks, bounds writes to 30 seconds and joins work on
    cancellation. These protect server resources; they are not run capacity gates.
 6. Log bytes confer no status, identity, grants or retry authority. Preserve plain
    output even when it resembles an old marker. The in-Pod credential wrapper does

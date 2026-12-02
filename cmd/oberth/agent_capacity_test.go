@@ -38,21 +38,21 @@ func TestConcurrentRunSizingReachesTransportAndObservationStore(t *testing.T) {
 func checkComposedTaskBudget(t *testing.T, c *composition) {
 	t.Helper()
 	now := c.clock.Now()
-	for i := range 184 {
+	for i := range 224 {
 		err := c.store.InsertObservation(t.Context(), stateport.ObservationRecord{ID: fmt.Sprint(i), Owner: fmt.Sprint(i / 64), Status: "working", Revision: 1, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(25 * time.Hour)})
 		if err != nil {
 			t.Fatal("configured Task capacity did not reach storage", i, err)
 		}
 	}
 	err := c.store.InsertObservation(t.Context(), stateport.ObservationRecord{ID: "overflow", Owner: "overflow", Status: "working", Revision: 1, Deadline: now.Add(time.Hour), Expires: now.Add(25 * time.Hour)})
-	if err == nil || !strings.Contains(err.Error(), "Server observation limit reached.") {
-		t.Fatal("storage ceiling missing", err)
+	if err != nil {
+		t.Fatal("live Tasks acquired a global ceiling", err)
 	}
 }
 
 func checkComposedWaitBudget(t *testing.T, c *composition) {
 	t.Helper()
-	started := make(chan struct{}, 95)
+	started := make(chan struct{}, 281)
 	c.bindings.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
 		started <- struct{}{}
 		<-ctx.Done()
@@ -66,8 +66,12 @@ func checkComposedWaitBudget(t *testing.T, c *composition) {
 	var joined sync.WaitGroup
 	defer func() { cancel(); joined.Wait() }()
 	auth := c.auth.(*fake.Authenticator)
-	for i := range 94 {
-		auth.Set(apicontract.Caller{Actor: actor.Actor{Identity: fmt.Sprint(i), Fingerprint: fmt.Sprint(i), Admin: true}, CredentialID: fmt.Sprint(i)}, nil)
+	for i := range 280 {
+		identity := fmt.Sprint(i / 64)
+		if i >= 276 {
+			identity = "overflow"
+		}
+		auth.Set(apicontract.Caller{Actor: actor.Actor{Identity: identity, Fingerprint: identity, Admin: true}, CredentialID: fmt.Sprint(i)}, nil)
 		r := httptest.NewRequest("POST", "/api/events/wait", strings.NewReader("{}")).WithContext(ctx)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Authorization", "Bearer valid")
@@ -88,7 +92,7 @@ func checkComposedWaitBudget(t *testing.T, c *composition) {
 	joined.Go(func() { defer close(done); c.api.Handler().ServeHTTP(w, r) })
 	select {
 	case <-started:
-		t.Fatal("transport admitted N+1")
+		t.Fatal("transport admitted fifth connection beyond full shared pool")
 	case <-done:
 	}
 	if !strings.Contains(w.Body.String(), "Server wait limit reached.") {

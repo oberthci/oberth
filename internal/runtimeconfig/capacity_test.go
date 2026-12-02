@@ -20,20 +20,17 @@ func TestCapacityUsesOneBoundedInput(t *testing.T) {
 	}
 }
 
-func TestCapacityPreservesIdentityCapacityAndFleetRoom(t *testing.T) {
-	for _, tc := range []struct{ n, connections, tasks int }{{1, 65, 68}, {4, 68, 80}, {30, 94, 184}, {100, 164, 464}} {
-		c, err := ResolveCapacity(&Capacity{ConcurrentRuns: tc.n})
+func TestCapacityPreservesSharedPoolAndIdentityFloor(t *testing.T) {
+	for _, n := range []int{1, 4, 30, 100} {
+		c, err := ResolveCapacity(&Capacity{ConcurrentRuns: n})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.GlobalConnections() != tc.connections || c.GlobalObservations() != tc.tasks {
-			t.Fatal("fleet ceilings differ", tc, c)
+		if c.GlobalConnections() != 256 {
+			t.Fatal("shared pool regressed below existing streams", n, c.GlobalConnections())
 		}
-		if ConnectionsPerIdentity != 64 || ObservationsPerIdentity != 64 {
-			t.Fatal("single-identity capacity regressed")
-		}
-		if c.GlobalConnections()-ConnectionsPerIdentity < tc.n || c.GlobalObservations()-ObservationsPerIdentity < 4*tc.n {
-			t.Fatal("one identity can consume the fleet's room", tc)
+		if ConnectionsPerIdentity != 64 || ConnectionFloorPerIdentity != 4 || ObservationsPerIdentity != 64 || RetainedObservationsPerIdentity != 1024 {
+			t.Fatal("identity allowances changed")
 		}
 	}
 }

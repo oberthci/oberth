@@ -73,7 +73,6 @@ const (
 	ambiguousCommit
 	scheduleAdmissionExpired
 	observationIdentity
-	observationInstallation
 	observationRetention
 )
 

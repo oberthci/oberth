@@ -58,14 +58,35 @@ func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.Obs
 	if retained >= runtimeconfig.RetainedObservationsPerIdentity {
 		return refuse(observationRetention, nil)
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(status='working' AND deadline>?),0) FROM observations WHERE expires>?`, s.options.Clock().UTC().Format(timestampFormat), s.options.Clock().UTC().Format(timestampFormat)).Scan(&retained, &active); err != nil {
+	// An unfiltered COUNT uses SQLite's index Count, without a row-by-row scan.
+	if err := tx.QueryRowContext(ctx, observationCountQuery).Scan(&retained); err != nil {
 		return databaseError(err)
 	}
-	agents := s.options.Capacity.ConcurrentRuns
-	if v.Status == "working" && active >= s.options.Capacity.GlobalObservations() {
-		return refuse(observationInstallation, nil)
+	if retained >= runtimeconfig.RetainedObservationsPerIdentity*s.options.Capacity.ConcurrentRuns {
+		return s.evictObservation(ctx, tx)
 	}
-	if retained >= runtimeconfig.RetainedObservationsPerIdentity*agents {
+	return nil
+}
+
+const observationCountQuery = `SELECT count(*) FROM observations`
+
+// Only terminal Tasks are eligible; overdue working Tasks still need settlement.
+func (s *Store) evictObservation(ctx context.Context, tx *sql.Tx) error {
+	result, err := tx.ExecContext(ctx, `DELETE FROM observations WHERE id=(
+ SELECT id FROM observations
+ WHERE owner=(SELECT owner FROM observations GROUP BY owner
+  HAVING sum(status IN ('completed','cancelled','failed'))>0
+  ORDER BY count(*) DESC,owner LIMIT 1)
+ AND status IN ('completed','cancelled','failed')
+ ORDER BY json_extract(value,'$.Created'),id LIMIT 1)`)
+	if err != nil {
+		return databaseError(err)
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return databaseError(err)
+	}
+	if deleted == 0 {
 		return refuse(observationRetention, nil)
 	}
 	return nil

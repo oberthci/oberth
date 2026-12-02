@@ -34,7 +34,7 @@ func TestObservationFleetBudgets(t *testing.T) {
 			s := sizedObservationStore(t, n)
 			for i := range n {
 				owner := fmt.Sprintf("agent-%d", i)
-				for j := range 4 {
+				for j := range 64 {
 					requireOK(t, s.InsertObservation(t.Context(), budgetObservation(s, owner, j)))
 				}
 			}
@@ -42,17 +42,8 @@ func TestObservationFleetBudgets(t *testing.T) {
 				requireOK(t, s.InsertObservation(t.Context(), budgetObservation(s, "coordinator", i)))
 			}
 			requireObservationRefusal(t, s.InsertObservation(t.Context(), budgetObservation(s, "coordinator", 64)), "Identity observation limit reached.")
-			extra := budgetObservation(s, "extra", 0)
-			requireObservationRefusal(t, s.InsertObservation(t.Context(), extra), "Server observation limit reached.")
-			old := budgetObservation(s, "coordinator", 0)
-			old.Status, old.Revision = "cancelled", 2
-			saved, err := s.SaveObservation(t.Context(), old, 1)
-			requireOK(t, err)
-			if !saved {
-				t.Fatal("cancellation did not free active budget")
-			}
-			requireOK(t, s.InsertObservation(t.Context(), extra))
-			requireObservationRefusal(t, s.InsertObservation(t.Context(), budgetObservation(s, "another", 0)), "Server observation limit reached.")
+			// Durable Tasks own no connection, goroutine or descriptor globally.
+			requireOK(t, s.InsertObservation(t.Context(), budgetObservation(s, "extra", 0)))
 		})
 	}
 }
@@ -81,7 +72,8 @@ func TestObservationRetainedBudgets(t *testing.T) {
 		requireObservationRefusal(t, s.InsertObservation(t.Context(), v), "Observation retention limit reached.")
 	}
 	extra := budgetObservation(s, "extra", 0)
-	requireObservationRefusal(t, s.InsertObservation(t.Context(), extra), "Observation retention limit reached.")
+	requireOK(t, s.InsertObservation(t.Context(), extra))
+	extra.ID = "after-expiry"
 	// Expired results do not consume the retained budget.
 	_, err := s.writer.ExecContext(t.Context(), `UPDATE observations SET expires=?`, s.options.Clock().Add(-time.Second).UTC().Format(timestampFormat))
 	requireOK(t, err)
@@ -97,14 +89,125 @@ func TestObservationFleetAdmissionRace(t *testing.T) {
 			err := s.InsertObservation(t.Context(), budgetObservation(s, fmt.Sprint(i), 0))
 			if err == nil {
 				accepted.Add(1)
-			} else if publicerr.Classify(err).Reason() != "Server observation limit reached." {
+			} else {
 				t.Error(err)
 			}
 		})
 	}
 	joined.Wait()
-	if accepted.Load() != 184 {
-		t.Fatal("global Task admission raced", accepted.Load())
+	if accepted.Load() != 224 {
+		t.Fatal("live Tasks acquired a global cap", accepted.Load())
+	}
+}
+
+func TestObservationRetentionEvictsLargestOwnersOldestFinished(t *testing.T) {
+	s := sizedObservationStore(t, 1)
+	for _, tc := range []struct {
+		owner string
+		count int
+	}{{"small", 324}, {"hog", 700}} {
+		for i := range tc.count {
+			v := budgetObservation(s, tc.owner, i)
+			v.Status = "completed"
+			if tc.owner == "small" {
+				v.Created = v.Created.Add(-4 * time.Hour)
+			} else if i < 2 {
+				// Both live and overdue, unsettled Tasks must survive eviction.
+				v.Status = "working"
+				v.Created = v.Created.Add(-3 * time.Hour)
+				if i == 1 {
+					v.Deadline = v.Created
+				}
+			} else if i == 99 {
+				v.Status = "failed"
+				v.Created = v.Created.Add(-2 * time.Hour)
+			}
+			requireOK(t, s.InsertObservation(t.Context(), v))
+		}
+	}
+	// A failed INSERT must roll back its eviction, too.
+	if err := s.InsertObservation(t.Context(), budgetObservation(s, "small", 1)); err == nil {
+		t.Fatal("duplicate creation succeeded")
+	}
+	_, err := s.Observation(t.Context(), "hog", "hog-99")
+	requireOK(t, err)
+	requireOK(t, s.InsertObservation(t.Context(), budgetObservation(s, "new", 0)))
+	if _, err := s.Observation(t.Context(), "hog", "hog-99"); err == nil {
+		t.Fatal("oldest finished Task of biggest holder survived")
+	}
+	for _, id := range []string{"hog-0", "hog-1", "hog-2"} {
+		_, err := s.Observation(t.Context(), "hog", id)
+		requireOK(t, err)
+	}
+	_, err = s.Observation(t.Context(), "small", "small-0")
+	requireOK(t, err)
+	_, err = s.Observation(t.Context(), "new", "new-0")
+	requireOK(t, err)
+	var count int
+	requireOK(t, s.readers.QueryRowContext(t.Context(), observationCountQuery).Scan(&count))
+	if count != 1024 {
+		t.Fatal("eviction did not preserve the retained ceiling", count)
+	}
+}
+
+func TestObservationRetentionNeverEvictsUnsettledTasks(t *testing.T) {
+	s := sizedObservationStore(t, 1)
+	for i := range 1024 {
+		v := budgetObservation(s, fmt.Sprint(i/64), i)
+		v.Deadline = v.Created.Add(-time.Hour)
+		requireOK(t, s.InsertObservation(t.Context(), v))
+	}
+	extra := budgetObservation(s, "extra", 0)
+	requireObservationRefusal(t, s.InsertObservation(t.Context(), extra), "Observation retention limit reached.")
+	v := budgetObservation(s, "0", 0)
+	v.Status, v.Revision = "cancelled", 2
+	saved, err := s.SaveObservation(t.Context(), v, 1)
+	requireOK(t, err)
+	if !saved {
+		t.Fatal("could not settle retained Task")
+	}
+	requireOK(t, s.InsertObservation(t.Context(), extra))
+}
+
+func TestObservationCountUsesIndexWithoutRowIteration(t *testing.T) {
+	s := sizedObservationStore(t, 100)
+	rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN "+observationCountQuery)
+	requireOK(t, err)
+	defer func() { requireOK(t, rows.Close()) }()
+	count := false
+	for rows.Next() {
+		var address, p1, p2, p3, p5 int
+		var opcode string
+		var p4, comment any
+		requireOK(t, rows.Scan(&address, &opcode, &p1, &p2, &p3, &p4, &p5, &comment))
+		if opcode == "Next" || opcode == "Prev" || opcode == "AggStep" {
+			t.Fatal("global count visits every retained row", opcode)
+		}
+		count = count || opcode == "Count"
+	}
+	requireOK(t, rows.Err())
+	if !count {
+		t.Fatal("global count lost SQLite's indexed Count")
+	}
+}
+
+func TestObservationIdentityAdmissionRace(t *testing.T) {
+	s := sizedObservationStore(t, 4)
+	var accepted atomic.Int64
+	var joined sync.WaitGroup
+	for i := range 96 {
+		joined.Go(func() {
+			err := s.InsertObservation(t.Context(), budgetObservation(s, "hog", i))
+			if err == nil {
+				accepted.Add(1)
+			} else {
+				requireObservationRefusal(t, err, "Identity observation limit reached.")
+			}
+		})
+	}
+	joined.Wait()
+	if accepted.Load() != 64 {
+		t.Fatal("identity Task admission raced", accepted.Load())
 	}
 }
 

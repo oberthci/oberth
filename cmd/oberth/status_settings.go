@@ -87,7 +87,7 @@ func (s *settingsRows) server(c serverConfig, r serverRuntime) {
 	capacity, _ := runtimeconfig.ResolveCapacity(r.SourceDelivery)
 	runs := capacity.ConcurrentRuns
 	s.add("source delivery", fmt.Sprintf("concurrent_runs=%d exports=%d archives=%d transfers=%d auth=%d workflow_waiters=%d", runs, b.Exports, b.Archives, b.Transfers, b.Auth, b.WorkflowWaiters))
-	s.observe("agent observation", fmt.Sprintf("agents=%d tasks=%d retained=%d waits=%d streams=%d", runs, capacity.GlobalObservations(), runtimeconfig.RetainedObservationsPerIdentity*runs, capacity.GlobalConnections(), capacity.GlobalConnections()))
+	s.observe("agent observation", fmt.Sprintf("agents=%d tasks/identity=%d retained=%d waits/shared=%d streams/shared=%d floor/identity=%d", runs, runtimeconfig.ObservationsPerIdentity, runtimeconfig.RetainedObservationsPerIdentity*runs, capacity.GlobalConnections(), capacity.GlobalConnections(), runtimeconfig.ConnectionFloorPerIdentity))
 	s.add("receive input bytes", r.ReceiveMaxInputBytes)
 	s.add("default branch", r.DefaultBranch)
 	s.add("image prefixes", r.ImagePrefixes)

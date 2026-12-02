@@ -23,64 +23,51 @@ func TestAgentsHoldWaitAndStreamAtConfiguredCapacity(t *testing.T) {
 func checkAgentConnections(t *testing.T, n int) {
 	t.Helper()
 	f, waiting, opened := heldConnectionFixture(t, n)
-	var pending []*pendingRequest
-	defer func() {
-		for _, p := range pending {
-			p.cancel()
-		}
-		for _, p := range pending {
-			<-p.joined
-		}
-	}()
-	for i := range 64 + n {
+	// Four identities take 60 shared connections each; the fifth takes 16.
+	for i := range 5 {
 		c := admin()
-		c.Actor.Identity = fmt.Sprintf("agent-%d", i)
+		c.Actor.Identity = fmt.Sprintf("hog-%d", i)
 		c.CredentialID = c.Actor.Identity
 		f.auth.Set(c, nil)
-		wait := startSSE(f, "/api/events/wait", "POST", "{}")
-		pending = append(pending, wait)
-		<-waiting
-		stream := startSSE(f, "/api/runs/12345678/containerlog/stream?node_id=node&container=main", "GET", "")
-		pending = append(pending, stream)
-		<-opened
+		count := 64
+		if i == 4 {
+			count = 20
+		}
+		for range count {
+			holdCapacityConnection(t, f, "wait", waiting)
+			holdCapacityConnection(t, f, "native", opened)
+		}
 	}
 	c := admin()
 	c.Actor.Identity = "extra-agent"
 	f.auth.Set(c, nil)
+	for range 4 {
+		holdCapacityConnection(t, f, "wait", waiting)
+		holdCapacityConnection(t, f, "native", opened)
+	}
 	for _, tc := range []struct{ path, method, body, reason string }{
 		{"/api/events/wait", "POST", "{}", "Server wait limit reached."},
 		{"/api/runs/12345678/containerlog/stream?node_id=node&container=main", "GET", "", "Server log stream limit reached."},
 	} {
 		over := startSSE(f, tc.path, tc.method, tc.body)
-		pending = append(pending, over)
+		t.Cleanup(func() { over.cancel(); <-over.joined })
 		select {
 		case <-over.joined:
 			if !strings.Contains(over.writer.Body.String(), tc.reason) {
-				t.Fatal("wrong N+1 refusal", over.writer.Body.String())
+				t.Fatal("wrong shared refusal", over.writer.Body.String())
 			}
 		case <-waiting:
-			t.Fatal("N+1 wait reached its handler")
+			t.Fatal("fifth wait reached its handler with full pool")
 		case <-opened:
-			t.Fatal("N+1 stream reached its source")
+			t.Fatal("fifth stream reached its source with full pool")
 		}
 	}
-	// Cancellation must return both budgets while the other G-1 agents remain attached.
-	pending[0].cancel()
-	pending[1].cancel()
-	<-pending[0].joined
-	<-pending[1].joined
-	next := startSSE(f, "/api/events/wait", "POST", "{}")
-	pending = append(pending, next)
-	<-waiting
-	next = startSSE(f, "/api/runs/12345678/containerlog/stream?node_id=node&container=main", "GET", "")
-	pending = append(pending, next)
-	<-opened
 }
 
 func heldConnectionFixture(t *testing.T, n int) (*fixture, chan struct{}, chan struct{}) {
 	t.Helper()
 	waiting, opened := make(chan struct{}, 64+n+1), make(chan struct{}, 64+n+1)
-	closed := make(chan struct{}, 64+n+1)
+	closed := make(chan struct{}, 512+4*n)
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		c.Capacity = &runtimeconfig.Capacity{ConcurrentRuns: n}
 		b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {

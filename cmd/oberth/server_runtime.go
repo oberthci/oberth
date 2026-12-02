@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
-	"strings"
 
 	wfclient "github.com/argoproj/argo-workflows/v4/pkg/client/clientset/versioned"
 	"github.com/oberthci/oberth/internal/app"

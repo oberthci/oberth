@@ -11,6 +11,7 @@ type Capacity struct {
 const (
 	DefaultConcurrentRuns           = 4
 	ConnectionsPerIdentity          = 64
+	ConnectionFloorPerIdentity      = 4
 	ObservationsPerIdentity         = 64
 	RetainedObservationsPerIdentity = 1024
 )
@@ -26,14 +27,8 @@ func ResolveCapacity(input *Capacity) (Capacity, error) {
 	return c, nil
 }
 
-// GlobalConnections preserves one identity's existing allowance and leaves
-// one connection per expected agent available to other identities.
+// GlobalConnections is the shared pool, beyond each enrolled identity's floor.
+// Preserve the existing 256 native streams even at the default sizing.
 func (c Capacity) GlobalConnections() int {
-	return ConnectionsPerIdentity + c.ConcurrentRuns
-}
-
-// GlobalObservations leaves four Tasks per expected agent beyond the existing
-// single-identity allowance, for independent run, hold, event and promotion waits.
-func (c Capacity) GlobalObservations() int {
-	return ObservationsPerIdentity + 4*c.ConcurrentRuns
+	return max(256, ConnectionsPerIdentity+c.ConcurrentRuns)
 }

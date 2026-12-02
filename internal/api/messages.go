@@ -42,9 +42,9 @@ func messages() map[string]message {
 		"unknown":            {publicerr.NotFound, "Tool or route is unknown.", "List the available tools or use a documented route."},
 		"capacity":           {publicerr.InvalidInput, "Agent sizing is invalid.", "Set --source-concurrent-runs from 1 to 100, then restart the server."},
 		"waitIdentity":       {publicerr.Unavailable, "Identity wait limit reached.", "Cancel this identity's unused HTTP wait; give each agent its own uplink identity."},
-		"waitInstallation":   {publicerr.Unavailable, "Server wait limit reached.", "Close an unused HTTP wait, or increase --source-concurrent-runs up to 100."},
+		"waitInstallation":   {publicerr.Unavailable, "Server wait limit reached.", "Close unused HTTP waits; give each agent its own uplink identity."},
 		"nativeIdentity":     {publicerr.Unavailable, "Identity log stream limit reached.", "Close this identity's unused log stream; give each agent its own uplink identity."},
-		"nativeInstallation": {publicerr.Unavailable, "Server log stream limit reached.", "Close an unused log stream, or increase --source-concurrent-runs up to 100."},
+		"nativeInstallation": {publicerr.Unavailable, "Server log stream limit reached.", "Close unused log streams; give each agent its own uplink identity."},
 		"restarting":         {publicerr.Unavailable, "Server is restarting.", "Reconnect and inspect durable state before repeating an action."},
 		"internal":           {publicerr.Invariant, "Operation failed.", "Use the correlation reference to inspect server diagnostics."},
 

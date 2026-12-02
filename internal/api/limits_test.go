@@ -1,6 +1,7 @@
 package api
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -50,6 +51,15 @@ func TestAgentBudgetMessagesStayShort(t *testing.T) {
 		}
 		if err := publicerr.CheckMessage(m.remedy, 120); err != nil {
 			t.Error(key, err)
+		}
+	}
+}
+
+func TestSharedPoolRemediesPointToIndependentIdentities(t *testing.T) {
+	for _, key := range []string{"waitInstallation", "nativeInstallation"} {
+		remedy := messages()[key].remedy
+		if !strings.Contains(remedy, "each agent its own uplink identity") || strings.Contains(remedy, "--source-concurrent-runs") {
+			t.Fatal("shared pool remedy lacks an effective action", key, remedy)
 		}
 	}
 }

@@ -27,8 +27,7 @@ func diagnostics() map[refusal]diagnostic {
 func coreDiagnostics() map[refusal]diagnostic {
 	return map[refusal]diagnostic{
 		observationIdentity:      {publicerr.Unavailable, "Identity observation limit reached.", "Cancel an unused Task; give each agent its own uplink identity."},
-		observationInstallation:  {publicerr.Unavailable, "Server observation limit reached.", "Cancel an unused Task, or increase --source-concurrent-runs up to 100."},
-		observationRetention:     {publicerr.Unavailable, "Observation retention limit reached.", "Wait for retained Task results to expire before attaching more observations."},
+		observationRetention:     {publicerr.Unavailable, "Observation retention limit reached.", "Wait for Task expiry; give each agent its own uplink identity."},
 		scheduleAdmissionExpired: {publicerr.Forbidden, "scheduled admission is no longer retained", "Use a child of the current schedule or its immediately preceding admission."},
 		invalid: {publicerr.InvalidInput, "state input is invalid",
 			"Supply valid bounded identities and values."},
