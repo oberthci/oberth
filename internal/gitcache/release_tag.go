@@ -22,11 +22,16 @@ func (c *Cache) DeliverReleaseTag(ctx context.Context, r model.Publication) erro
 	if err != nil {
 		return err
 	}
+	// The upstream lookup takes the repository lock too.
+	remote, err := c.remote(ctx, r.Repo)
+	if err != nil {
+		return err
+	}
 	if err := c.lockRead(ctx, p); err != nil {
 		return err
 	}
 	defer c.unlock(p)
-	return c.deliverTag(ctx, r)
+	return c.deliverTag(ctx, r, remote)
 }
 
 // DeliverTag puts an admitted release tag on the forge before any ref moves
@@ -51,14 +56,18 @@ func (s *ReceiveSource) DeliverTag(ctx context.Context, ref gitport.Ref) error {
 		return err
 	}
 	r := model.Publication{ID: "receive:" + s.event.ID, Actor: s.event.Actor, Repo: s.event.Repository, Ref: ref.Name, ObjectSHA: ref.ObjectSHA, CommitSHA: &ref.CommitSHA, PreviousSHA: new("")}
-	if err := s.pushed.deliverTag(ctx, r); err != nil {
+	remote, err := s.pushed.remote(ctx, r.Repo)
+	if err != nil {
+		return err
+	}
+	if err := s.pushed.deliverTag(ctx, r, remote); err != nil {
 		return err
 	}
 	s.delivered.Store(true)
 	return nil
 }
 
-func (c *Cache) deliverTag(ctx context.Context, r model.Publication) error {
+func (c *Cache) deliverTag(ctx context.Context, r model.Publication, remote Remote) error {
 	if err := validatePublication(r); err != nil {
 		return err
 	}
@@ -67,10 +76,6 @@ func (c *Cache) deliverTag(ctx context.Context, r model.Publication) error {
 		return err
 	}
 	if err = c.releaseTagObject(ctx, p, r); err != nil {
-		return err
-	}
-	remote, err := c.remote(ctx, r.Repo)
-	if err != nil {
 		return err
 	}
 	held, err := c.forgeHolds(ctx, p, remote, r)
