@@ -1,7 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
 
-const summary='assisted ×3 · [1].vet, [3].unit, [4].integration · assisted; not evidence';
+const summary='assisted ×3 · assisted after live fixes in vet, unit and integration; not evidence';
 const workflow='Workflow: workflows/'+ 'nested/'.repeat(14)+'checks.yaml';
 const stepReason='credential withheld: default unverified · '+ 'step context '.repeat(16);
 
@@ -108,7 +108,7 @@ export async function stableHeader(client) {
    if(new URL(path,location.href).pathname!=='/api/runs/33333333')return original(path,options);
    const stableRun=await (await original(path,options)).json();
    const phase=stablePhase,status=['queued','running','running','running','held','passed','failed','cancelled'][phase];
-   return new Response(JSON.stringify({...stableRun,status,selected_file:${JSON.stringify(workflow.slice(10))},display_reason:phase===1?'starting containers':phase===3||phase===4?'held for assistance':phase>=5?'assisted; not evidence':'',
+   return new Response(JSON.stringify({...stableRun,status,selected_file:${JSON.stringify(workflow.slice(10))},display_reason:phase===1?'starting containers':phase===3||phase===4?'held for assistance':phase>=5?'assisted after live fixes in vet, unit and integration; not evidence':'',
     started_at:phase?stableRun.created_at:null,finished_at:phase>=5?stableRun.created_at:null,passed:phase>=5?13:0,failed:phase===6?1:0,pending:phase===0?14:0,step_count:14,steps_planned_exact:true,
     assist_count:phase>=5?3:0,assist_steps:['[1].vet','[3].unit','[4].integration'],assist_cycles:[],failure:null}));
   };
