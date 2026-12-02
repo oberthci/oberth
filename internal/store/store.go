@@ -194,6 +194,11 @@ func pool(path, mode string, o Options, size int) *sql.DB {
 	}
 	dsn := (&url.URL{Scheme: "file", Path: path, RawQuery: query.Encode()}).String()
 	db, _ := sql.Open("sqlite", dsn)
+	if mode == "ro" {
+		driver := db.Driver()
+		_ = db.Close()
+		db = sql.OpenDB(readerConnector{driver: driver, dsn: dsn})
+	}
 	db.SetMaxOpenConns(size)
 	db.SetMaxIdleConns(size)
 	return db
