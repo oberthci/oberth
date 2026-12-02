@@ -2,8 +2,8 @@
 
 This is an operator runbook. Configuration candidates are unqualified until the
 receipts below exist. Do not raise the run cap from this document's examples.
-Retention/shorter TTL and permanent cap-guard retirement need a separate approved
-protection-safe retention design. Keep the current TTL and collection barrier.
+The chart supplies a five-minute native TTL with the existing archive finalizer
+and Pod GC fence. [Node tuning](#node-tuning) defines sizing and guard retirement.
 
 ## S1a: host profile
 
@@ -33,7 +33,7 @@ Each disruptive layer needs a separate naturally drained window:
    recovery material. Assign observation and recovery ownership. Identify and
    disable the specific external cap-guard process and launch hook before
    maintenance; if this cannot be verified, defer. Do not restore reinstall logic
-   on rollback. Permanent retirement remains blocked by retention prerequisites.
+   on rollback. Retire its launch hook once the native replacements below are verified.
 2. Coordinate pausing submissions and native schedules. Let existing Workflows,
    retry/hook/VM/Job children, held work, archives and publications finish. Check
    every affected namespace and outstanding obligation, not just Workflow phase.
@@ -213,3 +213,80 @@ objects. For child namespaces outside the installation's two native namespaces,
 the installer deletion guard stays narrow: at a drained rollback boundary the
 operator removes the exact owned child policy objects separately before reverting
 the chart. Do not widen execution authority or bypass namespace ownership checks.
+
+## Node tuning
+
+`install` and `upgrade` accept one `--run-sizing` JSON object. Record node
+`status.allocatable.cpu` as `allocatableMilliCPU`; `nonRunMilliCPU` is the
+sum of other resident Pod requests plus measured maintenance headroom, excluding
+Oberth's server/controller/store. `typicalPodMilliCPU` lists effective CPU
+requests for every concurrently active Pod in one measured typical run shape.
+Include executor and helper containers, init maxima, Pod overhead and generated
+Job children. Use the existing capacity sampler's final Pod inventory; missing
+joins or requests require measurement, not guessed sizing.
+
+The installer computes floor((allocatable - non-run - rendered control requests)
+/ sum(typical Pod requests)). A positive `--parallel` further bounds that result;
+zero removes only this user ceiling. No sizing preserves the existing cap
+(default four; zero unlimited). Null explicitly clears sizing. Saved values keep
+the chosen ceiling and frozen snapshot; no runtime observer changes the cap.
+Review prints one sizing line; `--detail` retains the full public input.
+For illustration only, 10500m allocatable, 1100m other/maintenance, 400m controls
+and [2000,500,500]m typical concurrent Pods yield three, even with --parallel 8.
+These are test inputs, not measured run requests or a qualified production cap.
+Refresh the snapshot when placement, run shape or control requests change.
+Kubernetes still places feasible Pods; Argo owns execution and its only run cap.
+
+Control requests cannot fall below server 250m/1Gi, controller 100m/512Mi and
+bundled store 50m/128Mi. Limits must cover requests. A sizing input that leaves
+no CPU for one typical run refuses before writes. These floors preserve the
+existing control allocation; qualification still decides larger requests.
+A pipeline LimitRange defaults each container's ephemeral storage to 1Gi request
+and 8Gi limit, preserving explicit native values. The opt-in multi-namespace
+run policy owns that same LimitRange when enabled; allocate generated-child
+namespaces there. Scratch limits cover writable layers/logs/disk emptyDir,
+not image cache or PVCs. They reduce unaccounted growth; they cannot guarantee
+freedom from DiskPressure. Measure larger scratch shapes and shared volumes.
+
+Workflow defaults select OnWorkflowCompletion Pod GC and a 300-second TTL.
+C5's existing transformation fences Pod GC with an impossible label selector;
+TTL's background dependent-Pod deletion stays behind its archive finalizer.
+Thus cleanup follows durable Finish and archived logs, even after the TTL expires.
+The existing 24-hour collection deadline remains: a collection that cannot
+finish records incomplete evidence before releasing the guard. Held work and
+publication obligations retain their existing rules. No blind prune timer.
+Defaults and their exact server snapshot roll the controller once on upgrade.
+Authored serial execution and native locks remain unchanged.
+
+The external cap guard has no source or launch hook in this repository. Retire
+it at the host boundary after verifying this configuration and qualification:
+its fixed cap becomes the derived Argo parallelism; ordering becomes native
+Workflow priority and nonpreempting PriorityClasses; completed-Pod accumulation
+becomes archive-fenced TTL; scratch growth becomes native requests/limits and
+host image GC. Pressure-triggered release rollback/reinstall is deleted, with
+no replacement automation: native pressure eviction/GC and operator diagnosis
+own recovery. Finished-Pod cleanup cannot reclaim PVCs or referenced image layers.
+This code change does not attest that an external process has been stopped.
+
+Keep the kubelet profile's maxPods 110 and combined systemReserved 1500m/4Gi;
+kubeReserved is empty. This preserves 10.5 allocatable CPUs without double
+reserving k3s daemons. Enforce only Pods; no guessed daemon cgroup paths.
+Hard eviction is memory.available 1Gi, nodefs/imagefs.available 10%, and both
+inode-free signals 5%; minimum reclaim is 10% for both filesystems. The five
+minute pressure transition prevents flapping. Image GC starts at 75% usage,
+stops at 65%, and removes unused images aged 2 minutes to 168 hours; logs rotate
+at 10Mi with five files. These native thresholds retain headroom below eviction.
+Read the complete profile above; effective configz and node status are required.
+
+Keep containerd's native scheduler plugin values: pause_threshold 0.02,
+deletion_threshold 0, mutation_threshold 100, schedule_delay "0ms" and
+startup_delay "100ms". Kubelet removes unused images; containerd reclaims
+unreferenced layers under its native pause budget. No manual layer deletion or
+extra pruning service. `install capacity` validates these five effective plugin
+values in `containerdGC`, alongside the effective kubelet `host` map.
+For k3s >=1.32 use its kubelet drop-in directory after 00-k3s-defaults.conf.
+Keep the generated containerd configuration; any necessary operator override
+belongs in its version-appropriate template, never the generated file.
+See [k3s runtime configuration](https://docs.k3s.io/advanced),
+[containerd GC](https://containerd.io/docs/main/garbage-collection/) and the
+[kubelet API](https://kubernetes.io/docs/reference/config-api/kubelet-config.v1beta1/).

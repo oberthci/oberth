@@ -14,7 +14,7 @@ import (
 
 func TestRunPolicyIsOptInAndAggregatesAllNamespaces(t *testing.T) {
 	for _, o := range rendered(t, nil) {
-		if o["kind"] == "LimitRange" || strings.Contains(jsonOf(t, o["metadata"]), "oberth-run-capacity") {
+		if strings.Contains(jsonOf(t, o["metadata"]), "oberth-run-capacity") {
 			t.Fatal("default installation narrows native resources", o)
 		}
 	}

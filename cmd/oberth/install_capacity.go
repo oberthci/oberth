@@ -23,11 +23,14 @@ func reviewCapacity(r installationRequest, in io.Reader, out io.Writer) error {
 	advice := installer.AdviseCapacity(evidence)
 	if r.text("output") == "json" {
 		return json.NewEncoder(out).Encode(struct {
-			Advice installer.CapacityAdvice `json:"advice"`
-			Host   []string                 `json:"host"`
-		}{advice, installer.ReviewHost(evidence.Host)})
+			Advice  installer.CapacityAdvice `json:"advice"`
+			Host    []string                 `json:"host"`
+			Runtime []string                 `json:"runtime"`
+		}{advice, installer.ReviewHost(evidence.Host), installer.ReviewContainerdGC(evidence.ContainerdGC)})
 	}
-	for _, line := range append(installer.CapacityLines(advice), installer.ReviewHost(evidence.Host)...) {
+	lines := append(installer.CapacityLines(advice), installer.ReviewHost(evidence.Host)...)
+	lines = append(lines, installer.ReviewContainerdGC(evidence.ContainerdGC)...)
+	for _, line := range lines {
 		if _, err := fmt.Fprintln(out, safeDisplay(line)); err != nil {
 			return err
 		}
@@ -39,7 +42,7 @@ func (s *installationSession) nativeChoices() error {
 	for _, choice := range []struct {
 		name   string
 		decode func(string) (map[string]any, error)
-	}{{"resources", installer.ResourceChoices}, {"run-policy", installer.RunPolicyChoices}, {"run-priorities", installer.RunPriorityChoices}} {
+	}{{"resources", installer.ResourceChoices}, {"run-policy", installer.RunPolicyChoices}, {"run-priorities", installer.RunPriorityChoices}, {"run-sizing", installer.RunSizingChoices}} {
 		if s.request.text(choice.name) == "" {
 			continue
 		}
@@ -50,9 +53,21 @@ func (s *installationSession) nativeChoices() error {
 		if s.choices.Values == nil {
 			s.choices.Values = map[string]any{}
 		}
-		for name, value := range values {
-			s.choices.Values[name] = value
-		}
+		addNativeInputs(s.choices.Values, values)
 	}
 	return nil
+}
+
+func addNativeInputs(choices, added map[string]any) {
+	for name, value := range added {
+		next, nested := value.(map[string]any)
+		old, exists := choices[name].(map[string]any)
+		if nested && exists {
+			for key, item := range next {
+				old[key] = item
+			}
+		} else {
+			choices[name] = value
+		}
+	}
 }

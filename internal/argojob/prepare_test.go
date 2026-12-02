@@ -81,8 +81,11 @@ func fixtureWorkflow(kind string) *wf.Workflow {
 	if kind == "review-inherited-retry" {
 		w.Spec.RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(2))}
 	}
-	if kind == "gc-policy" {
+	if kind == "gc-policy" || kind == "gc-short-ttl" {
 		w.Spec.PodGC = &wf.PodGC{Strategy: wf.PodGCOnPodCompletion}
+		if kind == "gc-short-ttl" {
+			w.Spec.TTLStrategy = &wf.TTLStrategy{SecondsAfterCompletion: new(int32(300))}
+		}
 	}
 	if kind == "definition-probe" {
 		definitionProbeInput(w)

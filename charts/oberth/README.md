@@ -83,6 +83,10 @@ seccomp and a read-only root; an emptyDir at `/tmp` supports the upstream
 configuration preparation. The controller also uses RuntimeDefault seccomp.
 Default CPU/memory requests are 250m/1Gi for the server, 100m/512Mi for the
 controller and 50m/128Mi for the store. Only the store has a memory limit, 512Mi.
+The installer refuses smaller control CPU/memory requests and limits below requests.
+Frozen `runs.sizing` derives Argo parallelism under the chosen `runs.parallel` ceiling;
+use the installer to validate and derive it. The chart also supplies scratch defaults,
+archive-fenced retention and native run classes; see [node tuning](../../hack/capacity/README.md#node-tuning).
 All three use the installation control PriorityClass (1000000, not a global default).
 It never preempts CI Pods; a pipeline quota prevents CI from using that class.
 A store restarted by an upgrade stays sealed: run `oberth unseal`, then repeat the upgrade.

@@ -13,6 +13,8 @@ restorePending: false
 restoreMaxBytes: 0
 runs:
   parallel: 4
+  sizing: null
+  priorityClasses: null
 resources:
   requests: {cpu: 250m, memory: 1Gi}
 runPolicy:
@@ -105,7 +107,10 @@ argoNative:
     extraEnv:
     - name: DEFAULT_REQUEUE_TIME
       value: 2s
-    workflowDefaults: {}
+    workflowDefaults:
+      spec:
+        ttlStrategy: {secondsAfterCompletion: 300}
+        podGC: {strategy: OnWorkflowCompletion}
     logging:
       level: warn
     securityContext:

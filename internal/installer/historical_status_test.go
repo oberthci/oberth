@@ -130,6 +130,7 @@ func setHistoricalRevision(t *testing.T, f fixture, old releaseData) {
 	}
 	runs, _ := previous.Values["runs"].(map[string]any)
 	delete(runs, "priorityClasses")
+	delete(runs, "sizing")
 	// Source delivery settings did not exist in either archived chart.
 	server := previous.Values["server"].(map[string]any)
 	runtime := server["runtime"].(map[string]any)

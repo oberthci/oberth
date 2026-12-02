@@ -101,6 +101,9 @@ func reviewSettings(p *Plan, values map[string]any) []string {
 			value = old + " -> " + value
 		}
 		line := setting.label + ": " + value + " (" + setting.flag + ")"
+		if setting.section == "runs" {
+			line = reviewRunSizing(p, values, line)
+		}
 		if setting.section == "secretStore" && p.history.Deployed.Number == 0 && value == "on" {
 			line += "; full backup after bootstrap."
 		}

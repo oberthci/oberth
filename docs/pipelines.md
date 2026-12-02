@@ -85,7 +85,7 @@ Use literal `upstream/org/repo/lock` for your repository, e.g. `forge/team/app/p
 Namespaces must be omitted, including in defaults and shared/inline templates; names stay unchanged.
 Oberth adds no ordering or capacity queue. Retries are step attempts; reruns are new runs.
 Memory limits are bounds; check OOM/eviction. `oberth lock status`: holders, waiters, `stale` runs.
-The single run cap is Argo `parallelism`, set by `runs.parallel` (default 4; 0 unlimited).
+The single run cap is Argo `parallelism`; [CPU sizing](../hack/capacity/README.md#node-tuning).
 [Native ordering and observation](../hack/README.md#native-ordering) use existing Argo/Pod fields.
 ## Cache and outputs
 

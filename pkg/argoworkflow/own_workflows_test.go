@@ -98,3 +98,22 @@ func TestPipelineResourcesRequireNoStoreAudienceGrant(t *testing.T) {
 		t.Fatal("store setup instructions differ")
 	}
 }
+
+func TestOwnWorkflowNativeOrdering(t *testing.T) {
+	for _, tc := range []struct {
+		file, class string
+		priority    int32
+	}{{workflowpolicy.BuildFile, "qualification", 10}, {workflowpolicy.ReleaseFile, "release", 30}} {
+		raw, err := os.ReadFile(filepath.Join("../..", tc.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := Decode(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w.Spec.Priority == nil || *w.Spec.Priority != tc.priority || w.Spec.PodPriorityClassName != "oberth-run-oberth-"+tc.class {
+			t.Fatal("authored native ordering missing", tc.file, w.Spec)
+		}
+	}
+}

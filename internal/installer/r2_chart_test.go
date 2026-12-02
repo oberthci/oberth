@@ -66,16 +66,12 @@ func TestRenderedControllerConfigIsReadable(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(jsonOf(t, object(t, rendered(t, nil), "ConfigMap", "oberth-controller-config"))), &cm); err != nil {
 		t.Fatal(err)
 	}
-	// Defaults merged into the spec would stop scheduled children from being recorded.
-	if _, present := cm.Data["workflowDefaults"]; present {
-		t.Fatal("default controller configuration sets workflowDefaults")
-	}
 	got, err := config.NewController(cm.Namespace, cm.Name, nil).Parse(&cm)
 	if err != nil {
 		t.Fatal("rendered native config is unusable", err)
 	}
-	if got.WorkflowDefaults != nil && !reflect.DeepEqual(got.WorkflowDefaults.Spec, wf.WorkflowSpec{}) {
-		t.Fatal("rendered native empty defaults are unusable", got, err)
+	if got.WorkflowDefaults == nil || got.WorkflowDefaults.Spec.PodGC.Strategy != wf.PodGCOnWorkflowCompletion || *got.WorkflowDefaults.Spec.TTLStrategy.SecondsAfterCompletion != 300 {
+		t.Fatal("rendered native retention defaults are unusable", got, err)
 	}
 }
 

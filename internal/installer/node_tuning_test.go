@@ -1,0 +1,213 @@
+package installer_test
+
+import (
+	"strings"
+	"testing"
+
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/installer"
+	"helm.sh/helm/v3/pkg/chart/loader"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"sigs.k8s.io/yaml"
+)
+
+const sizingFixture = `{"allocatableMilliCPU":10500,"nonRunMilliCPU":1100,"typicalPodMilliCPU":[2000,500,500]}`
+
+func TestNodeTuningCapUsesWholeRunRequestsAndChosenCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		chosen int
+		cpu    int
+		want   string
+	}{{0, 10500, "3"}, {2, 10500, "2"}, {8, 10500, "3"}, {8, 16500, "5"}} {
+		values, err := installer.RunSizingChoices(sizingFixture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs := values["runs"].(map[string]any)
+		runs["parallel"] = tc.chosen
+		runs["sizing"].(map[string]any)["allocatableMilliCPU"] = tc.cpu
+		data := object(t, rendered(t, values), "ConfigMap", "oberth-controller-config")["data"].(map[string]any)
+		if data["parallelism"] != tc.want {
+			t.Fatal(tc, data["parallelism"])
+		}
+		if runs["parallel"] != tc.chosen {
+			t.Fatal("render mutated chosen ceiling")
+		}
+	}
+}
+
+func TestNodeTuningSizingSurvivesUpgradeAndReviewIsOneBoundedLine(t *testing.T) {
+	f := setup(t)
+	var err error
+	f.choices.Values, err = installer.RunSizingChoices(sizingFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cap := 8
+	f.choices.Parallel = &cap
+	p := prepare(t, f)
+	assertSizingReview(t, p, "Parallel runs: 3 (CPU sized; chosen 8; 0=no user cap)")
+	apply(t, f, p)
+	last := f.charts.Applies[len(f.charts.Applies)-1]
+	if last.Values["runs"].(map[string]any)["parallel"] != 8 {
+		t.Fatal("derived cap replaced chosen ceiling")
+	}
+	f.choices = installer.Choices{Context: "test"}
+	assertSizingReview(t, prepare(t, f), "Parallel runs: 3 (CPU sized; chosen 8; 0=no user cap)")
+}
+
+func assertSizingReview(t *testing.T, p *installer.Plan, want string) {
+	t.Helper()
+	count := 0
+	for _, line := range p.Review() {
+		if strings.HasPrefix(line, "Parallel runs:") {
+			count++
+			if line != want || len(line) > 80 {
+				t.Fatal(line)
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatal("sizing has more than one Review line", p.Review())
+	}
+}
+
+func TestNodeTuningRefusesStarvedControlsAndMalformedSizing(t *testing.T) {
+	for _, raw := range []string{`{}`, `{"allocatableMilliCPU":10500,"typicalPodMilliCPU":[1]}`, `{"allocatableMilliCPU":10500,"nonRunMilliCPU":0,"typicalPodMilliCPU":[0]}`, strings.Replace(sizingFixture, "10500", "1.5", 1), strings.Replace(sizingFixture, "1100", "-1", 1), strings.Replace(sizingFixture, "1100", "null", 1), sizingFixture + ` {}`, strings.Replace(sizingFixture, "nonRunMilliCPU", "unknown", 1)} {
+		if _, err := installer.RunSizingChoices(raw); err == nil {
+			t.Fatal("invalid sizing accepted", raw)
+		}
+	}
+	ch, err := loader.Load(chartPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, component := range []string{"server", "controller", "store"} {
+		values, err := installer.ResourceChoices(`{"` + component + `":{"requests":{"cpu":"1m","memory":"1Mi"}}}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = installer.Render(ch, values, "oberth"); err == nil || !strings.Contains(err.Error(), "Control requests") {
+			t.Fatal(component, err)
+		}
+		f := setup(t)
+		f.choices.Values = values
+		if p, err := f.engine.Prepare(t.Context(), f.release, f.choices); err == nil {
+			p.Close()
+			t.Fatal("installer accepted starved control", component)
+		}
+	}
+	values, err := installer.RunSizingChoices(strings.Replace(sizingFixture, "10500", "1500", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = installer.Render(ch, values, "oberth"); err == nil || !strings.Contains(err.Error(), "No CPU remains") {
+		t.Fatal(err)
+	}
+}
+
+func TestNodeTuningDefaultsBoundScratchRetentionAndNativeOrder(t *testing.T) {
+	for _, namespace := range []string{"oberth", "second"} {
+		objects := renderedIn(t, nil, namespace)
+		var limit corev1.LimitRange
+		decodeObject(t, object(t, objects, "LimitRange", "oberth-run-defaults"), &limit)
+		item := limit.Spec.Limits[0]
+		request, scratchLimit := item.DefaultRequest[corev1.ResourceEphemeralStorage], item.Default[corev1.ResourceEphemeralStorage]
+		if len(item.DefaultRequest) != 1 || request.Cmp(resource.MustParse("1Gi")) != 0 || scratchLimit.Cmp(resource.MustParse("8Gi")) != 0 {
+			t.Fatal(limit)
+		}
+		data := object(t, objects, "ConfigMap", "oberth-controller-config")["data"].(map[string]any)
+		var defaults wf.Workflow
+		if err := yaml.Unmarshal([]byte(data["workflowDefaults"].(string)), &defaults); err != nil {
+			t.Fatal(err)
+		}
+		if defaults.Spec.TTLStrategy == nil || *defaults.Spec.TTLStrategy.SecondsAfterCompletion != 300 || defaults.Spec.PodGC == nil || defaults.Spec.PodGC.Strategy != wf.PodGCOnWorkflowCompletion {
+			t.Fatal(defaults.Spec)
+		}
+		if defaults.Spec.PodPriorityClassName != "oberth-run-"+namespace+"-lint" {
+			t.Fatal(defaults.Spec.PodPriorityClassName)
+		}
+		assertNativeTiers(t, objects, namespace)
+	}
+}
+
+func assertNativeTiers(t *testing.T, objects []map[string]any, namespace string) {
+	t.Helper()
+	previous := float64(1000000)
+	for _, tier := range []string{"release", "promotion", "qualification", "lint"} {
+		class := object(t, objects, "PriorityClass", "oberth-run-"+namespace+"-"+tier)
+		if class["value"].(float64) >= previous || class["preemptionPolicy"] != "Never" {
+			t.Fatal(class)
+		}
+		previous = class["value"].(float64)
+	}
+}
+
+func TestNodeTuningReservesRenderedControls(t *testing.T) {
+	values, err := installer.RunSizingChoices(sizingFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values["runs"].(map[string]any)["parallel"] = 8
+	values["resources"] = map[string]any{"requests": map[string]any{"cpu": "3500m"}}
+	data := object(t, rendered(t, values), "ConfigMap", "oberth-controller-config")["data"].(map[string]any)
+	if data["parallelism"] != "1" {
+		t.Fatal("rendered controls were not reserved", data["parallelism"])
+	}
+}
+
+func TestNodeTuningRejectsInvertedNativeTiers(t *testing.T) {
+	ch, err := loader.Load(chartPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := installer.RunPriorityChoices(`{"release":0,"lint":10000}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = installer.Render(ch, values, "oberth"); err == nil || !strings.Contains(err.Error(), "release above CI") {
+		t.Fatal("inverted classes passed", err)
+	}
+}
+
+func TestNodeTuningReviewLargestChoiceFits80Columns(t *testing.T) {
+	f := setup(t)
+	var err error
+	f.choices.Values, err = installer.RunSizingChoices(`{"allocatableMilliCPU":1000000,"nonRunMilliCPU":0,"typicalPodMilliCPU":[1]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cap := int(^uint(0) >> 1)
+	f.choices.Parallel = &cap
+	p := prepare(t, f)
+	lines := 0
+	for _, line := range p.Review() {
+		if strings.HasPrefix(line, "Parallel runs:") {
+			lines++
+			if len(line) > 80 {
+				t.Fatal("Review line exceeds 80 columns", len(line), line)
+			}
+		}
+	}
+	if lines != 1 {
+		t.Fatal("Review repeated run sizing", p.Review())
+	}
+}
+
+func TestNodeTuningDoesNotHideInvalidChosenCeiling(t *testing.T) {
+	ch, err := loader.Load(chartPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []any{"many", 1.5, -1} {
+		values, err := installer.RunSizingChoices(sizingFixture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values["runs"].(map[string]any)["parallel"] = invalid
+		if _, err = installer.Render(ch, values, "oberth"); err == nil {
+			t.Fatal("sizing hid invalid parallel input", invalid)
+		}
+	}
+}

@@ -1,4 +1,18 @@
-{{- range $name, $priority := .Values.runs.priorityClasses }}
+{{- $classes := .Values.runs.priorityClasses }}
+{{- if eq $classes nil }}
+{{- $classes = dict "release" 30000 "promotion" 20000 "qualification" 10000 "lint" 0 }}
+{{- end }}
+{{- $tiers := list "lint" "qualification" "promotion" "release" }}
+{{- $previous := -1 }}
+{{- range $tier := $tiers }}
+{{- if hasKey $classes $tier }}
+{{- if le (int (get $classes $tier)) (int $previous) }}
+{{- fail "Native run priorities must order release above CI." }}
+{{- end }}
+{{- $previous = int (get $classes $tier) }}
+{{- end }}
+{{- end }}
+{{- range $name, $priority := $classes }}
 ---
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass

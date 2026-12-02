@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 
+	"crypto/sha256"
+	"fmt"
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -67,6 +69,8 @@ func TestAdoptedServerJSONContract(t *testing.T) {
 				"store_image":      "docker.io/openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f",
 			},
 		}
+		defaults := json.RawMessage(`{"spec":{"podGC":{"strategy":"OnWorkflowCompletion"},"podPriorityClassName":"oberth-run-oberth-lint","priority":0,"ttlStrategy":{"secondsAfterCompletion":300}}}`)
+		want["runtime"].(map[string]any)["workflow_defaults"] = map[string]any{"workflow_defaults": defaults, "digest": fmt.Sprintf("%x", sha256.Sum256(defaults))}
 		if got := serverJSON(t, objects); jsonOf(t, got) != jsonOf(t, want) {
 			t.Fatalf("server contract differs:\n%s\nwant:\n%s", jsonOf(t, got), jsonOf(t, want))
 		}

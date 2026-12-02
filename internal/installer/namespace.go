@@ -74,3 +74,21 @@ func storeDNS(namespace string) string { return "oberth-store." + namespace + ".
 func pipelineNamespace(namespace string) string { return namespace + "-runs" }
 
 func storeURL(namespace string) string { return "https://" + storeDNS(namespace) + ":8200" }
+
+// Default only unclassified runs to the installed CI class. Authored release,
+// qualification and lint templates keep their native ordering.
+func defaultRunPriority(values map[string]any, namespace string) {
+	runs, _ := values["runs"].(map[string]any)
+	if _, supported := runs["sizing"]; !supported {
+		return
+	}
+	if classes, ok := runs["priorityClasses"].(map[string]any); ok {
+		if _, installed := classes["lint"]; !installed {
+			return
+		}
+	}
+	argo, _ := values["argoNative"].(map[string]any)
+	controller, _ := argo["controller"].(map[string]any)
+	defaults, _ := controller["workflowDefaults"].(map[string]any)
+	controller["workflowDefaults"] = merge(map[string]any{"spec": map[string]any{"priority": 0, "podPriorityClassName": "oberth-run-" + namespace + "-lint"}}, defaults)
+}

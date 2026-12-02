@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"time"
 
 	"sigs.k8s.io/yaml"
 )
@@ -42,6 +43,38 @@ func ReviewHost(effective map[string]any) []string {
 	lines := []string{"Host profile differs; drained host maintenance required."}
 	for _, name := range changed {
 		lines = append(lines, fmt.Sprintf("Host field: %s", name))
+	}
+	return lines
+}
+
+// ReviewContainerdGC checks the effective scheduler plugin values captured by
+// the operator. Kubelet image GC owns removal; containerd reclaims unused layers.
+func ReviewContainerdGC(effective map[string]any) []string {
+	expected := map[string]any{
+		"pause_threshold": float64(0.02), "deletion_threshold": float64(0),
+		"mutation_threshold": float64(100), "schedule_delay": "0ms", "startup_delay": "100ms",
+	}
+	var changed []string
+	for name, want := range expected {
+		if name == "schedule_delay" || name == "startup_delay" {
+			text, _ := effective[name].(string)
+			actual, err := time.ParseDuration(text)
+			desired, _ := time.ParseDuration(want.(string))
+			if err == nil && actual == desired {
+				continue
+			}
+		}
+		if !reflect.DeepEqual(effective[name], want) {
+			changed = append(changed, name)
+		}
+	}
+	sort.Strings(changed)
+	if len(changed) == 0 {
+		return []string{"Containerd GC matches captured effective configuration."}
+	}
+	lines := []string{"Containerd GC differs; review the operator-owned runtime configuration."}
+	for _, name := range changed {
+		lines = append(lines, "Containerd GC field: "+name)
 	}
 	return lines
 }

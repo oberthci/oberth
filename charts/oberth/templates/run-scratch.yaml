@@ -1,0 +1,12 @@
+{{- if not .Values.runPolicy.enabled }}
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: oberth-run-defaults
+  namespace: {{ .Values.pipeline.namespace }}
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {ephemeral-storage: 1Gi}
+      default: {ephemeral-storage: 8Gi}
+{{- end }}

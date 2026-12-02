@@ -22,8 +22,7 @@ func reviewNativeChoices(p *Plan, values map[string]any) []string {
 	}
 	runs, _ := values["runs"].(map[string]any)
 	if priorities, ok := runs["priorityClasses"].(map[string]any); ok && len(priorities) > 0 {
-		raw, _ := json.Marshal(priorities)
-		lines = append(lines, "Native run classes: "+string(raw)+"; Never, retained on rollback.")
+		lines = append(lines, fmt.Sprintf("Native run classes: %d; Never; retained on rollback. Full: --detail", len(priorities)))
 	}
 	return lines
 }

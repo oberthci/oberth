@@ -54,3 +54,25 @@ func reflectHostEqual(a, b any) bool {
 	right, _ := yaml.Marshal(b)
 	return string(left) == string(right)
 }
+
+func TestContainerdGCReviewRequiresEveryEffectiveSetting(t *testing.T) {
+	config := map[string]any{"pause_threshold": float64(.02), "deletion_threshold": float64(0), "mutation_threshold": float64(100), "schedule_delay": "0ms", "startup_delay": "100ms"}
+	if got := ReviewContainerdGC(config); len(got) != 1 || !strings.Contains(got[0], "matches") {
+		t.Fatal(got)
+	}
+	config["schedule_delay"] = "0s"
+	if got := ReviewContainerdGC(config); len(got) != 1 {
+		t.Fatal("equivalent native duration refused", got)
+	}
+	for name, value := range config {
+		delete(config, name)
+		if got := strings.Join(ReviewContainerdGC(config), "\n"); !strings.Contains(got, "Containerd GC field: "+name) {
+			t.Fatal("missing runtime setting passed", name, got)
+		}
+		config[name] = value
+	}
+	config["mutation_threshold"] = float64(1000)
+	if len(ReviewContainerdGC(config)) < 2 {
+		t.Fatal("changed runtime setting passed")
+	}
+}

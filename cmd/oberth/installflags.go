@@ -49,7 +49,6 @@ func installationFlags(name string) *flag.FlagSet {
 		f.String("url", "", "Public installation URL.")
 		f.Int("ssh-port", 0, "Public SSH port.")
 		f.Bool("verify", false, "Verify the existing installation.")
-		f.Int("parallel", 0, "Maximum concurrent runs.")
 		f.Bool("no-pod-defaults", false, "Disable Baseline Pod defaults.")
 		f.String("external-store", "", "External secret-store URL.")
 	case "upgrade":
@@ -69,8 +68,10 @@ func installationFlags(name string) *flag.FlagSet {
 	addInstallerInputs(f, name)
 	switch name {
 	case "install", "upgrade":
+		f.Int("parallel", 0, "Maximum concurrent runs; CPU sizing may lower it.")
 		f.Var(&webURLFlag{}, "web-url", "Additional HTTPS browser origin; repeat to replace the saved list, or pass an empty value to clear it.")
 		f.Int("source-concurrent-runs", 4, "Size source delivery and agents for 1 to 100 concurrent runs; independent of admission.")
+		f.String("run-sizing", "", "Frozen node and typical concurrent run CPU requests as JSON; combines with --parallel.")
 		f.String("resources", "", "Native resources by server, controller, store or executor as JSON; drained rollout required.")
 		f.String("run-policy", "", "Opt-in namespace defaults and aggregate quotas as JSON; requires G2 migration receipts.")
 		f.String("run-priorities", "", "Explicit native nonpreempting run PriorityClass suffixes and values as JSON.")

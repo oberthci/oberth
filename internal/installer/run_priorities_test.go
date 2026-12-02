@@ -8,7 +8,7 @@ import (
 )
 
 func TestRunPrioritiesAreExplicitNonpreemptingAndRetained(t *testing.T) {
-	assertRunClassCount(t, rendered(t, nil), 0)
+	assertRunClassCount(t, rendered(t, nil), 4)
 	values, err := installer.RunPriorityChoices(`{"release":10000,"ordinary":0}`)
 	if err != nil {
 		t.Fatal(err)

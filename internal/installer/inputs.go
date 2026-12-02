@@ -29,12 +29,14 @@ func inputs(ch *chart.Chart, overrides map[string]any, namespace string) (map[st
 	}
 	priority := slices.ContainsFunc(ch.Templates, func(file *chart.File) bool { return file.Name == "templates/control-priority.yaml" })
 	defaults = namespaceValues(defaults, namespace, priority)
-	values := namespaceValues(merge(defaults, overrides), namespace, priority)
+	values := merge(defaults, overrides)
+	defaultRunPriority(values, namespace)
+	values = namespaceValues(values, namespace, priority)
 	if _, declared := ch.Values["assistEnabled"]; declared {
 		// Generated release fact, never an operator choice or a retained override.
 		values["assistEnabled"] = admissioncontract.AssistEnabled
 	}
-	return values, nil
+	return sizedRunValues(values, ch.Values["runs"])
 }
 
 func preparedChart(ch *chart.Chart, values map[string]any, namespace string) (*chart.Chart, map[string]any, error) {

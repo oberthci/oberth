@@ -19,6 +19,7 @@ type CapacityEvidence struct {
 	CapturedAt           time.Time              `json:"capturedAt"`
 	CurrentCap           int                    `json:"currentCap"`
 	Origin               string                 `json:"origin"`
+	ContainerdGC         map[string]any         `json:"containerdGC"`
 	Host                 map[string]any         `json:"host"`
 	Node                 corev1.Node            `json:"node"`
 	NonRunAndMaintenance []corev1.Pod           `json:"nonRunAndMaintenance"`
