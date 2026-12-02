@@ -1,7 +1,7 @@
 "use strict";
 // Step log reading and the live log tail; they use the shared helpers of app.js, which loads after this file.
 async function loadLog(view, path, args, regions, restart) {
- if (restart) { view.logs.abort(); view.logs = new AbortController(); regions.streamSource = null; }
+ if (restart) { view.logs.abort(); view.logs = new AbortController(); regions.streamSource = null; regions.streamCheckpoint = null; }
  const signal = view.logs.signal;
  let delay = 250, observedStep, observedContent;
  view.logBusy = true; view.logDirty = false; view.logReload = () => loadLog(view, path, args, regions, false);
@@ -23,7 +23,7 @@ async function loadLog(view, path, args, regions, restart) {
      const skip = result.meta.follow_skip_bytes || 0;
      if (regions.streamSource !== source) {
       resetLog(regions, skip || result.meta.assist_lines?.length ? result.content || "" : "");
-      regions.streamBytes = skip; regions.streamSource = source;
+      regions.streamBytes = 0; regions.streamSource = source; regions.streamCheckpoint = null;
      }
      if (skip || result.meta.assist_lines?.length || regions.output.querySelector(".assist-banner")) snapshot = {content: result.content || "", marked: result.meta.assist_lines || [], skip};
     } else {
@@ -31,8 +31,7 @@ async function loadLog(view, path, args, regions, restart) {
      const keep = regions.streamSource && (result.meta.copying || result.meta.waiting || shown.endsWith(content) || shown.startsWith(content));
      const merged = regions.streamSource && !result.meta.copying && !result.meta.waiting && result.meta.assist_lines?.length && mergeSnapshot(regions, content, result.meta.assist_lines);
      if (!merged && !keep && content !== shown && content.startsWith(shown)) appendLive(regions, content.slice(shown.length));
-     else if (!merged && !keep && content !== shown) resetLog(regions, content);
-     if (!result.meta.copying && !result.meta.waiting) regions.streamSource = null;
+     else if (!merged && !keep && content !== shown) { resetLog(regions, content); regions.streamSource = null; regions.streamCheckpoint = null; }
     }
     const content = result.content || "", shown = regions.output.textContent;
     const markOffset = shown.startsWith(content) ? 0 : shown.lastIndexOf(content);
@@ -96,9 +95,21 @@ async function waitLogRetry(view, milliseconds, signal) {
 async function streamLog(path, target, context) {
  const {regions, signal} = context;
  const response = await exchange(path + "/containerlog/stream?" + params({node_id: target.node_id, container: target.container}), {signal});
- const reader = response.body.getReader(), decoder = new TextDecoder("utf-8", {ignoreBOM: true}), replay = Math.max(regions.streamBytes || 0, context.snapshot?.skip || 0);
- const checkpointDecoder = context.snapshot ? new TextDecoder("utf-8", {ignoreBOM: true}) : null;
- let snapshot = context.snapshot, trailing = 0, received = 0, pending = new Uint8Array();
+ if (signal.aborted) { await response.body.cancel().catch(() => {}); return; }
+ let snapshot = context.snapshot;
+ // Retiring a checkpoint cursor must not retire its displayed history.
+ if (snapshot && regions.streamCheckpoint?.skip !== snapshot.skip) regions.streamCheckpoint = {skip: snapshot.skip, content: snapshot.content, rotated: false};
+ if (snapshot && regions.streamCheckpoint.rotated) {
+  const shown = regions.output.textContent, checkpoint = regions.streamCheckpoint;
+  const at = shown.indexOf(checkpoint.content);
+  const offset = at < 0 ? shown.indexOf(snapshot.content) : followSnapshot(regions, snapshot.content, shown.length - at - checkpoint.content.length);
+  if (offset >= 0) markLog(regions, snapshot.content, snapshot.marked, offset);
+  if (offset >= 0) checkpoint.content = snapshot.content;
+  snapshot = null;
+ }
+ const reader = response.body.getReader(), decoder = new TextDecoder("utf-8", {ignoreBOM: true}), replay = Math.max(regions.streamBytes || 0, snapshot?.skip || 0);
+ const checkpointDecoder = snapshot ? new TextDecoder("utf-8", {ignoreBOM: true}) : null;
+ let trailing = 0, received = 0, pending = new Uint8Array();
  try {
   while (!signal.aborted) {
    const part = await reader.read();
@@ -110,7 +121,7 @@ async function streamLog(path, target, context) {
     if (received + bytes.length >= replay) {
      const offset = followSnapshot(regions, snapshot.content, trailing);
      if (offset !== undefined) markLog(regions, snapshot.content, snapshot.marked, offset);
-     regions.streamBytes = replay; snapshot = null;
+     regions.streamCheckpoint.content = snapshot.content; regions.streamBytes = replay; snapshot = null;
     }
    }
    received += bytes.length;
@@ -123,7 +134,16 @@ async function streamLog(path, target, context) {
     regions.streamBytes = received - pending.length;
    }
    if (part.done) {
-    if (received < replay) { resetLog(regions, ""); regions.streamBytes = 0; }
+    if (received < replay) {
+     if (snapshot) {
+      const offset = followSnapshot(regions, snapshot.content, 0);
+      if (offset !== undefined) markLog(regions, snapshot.content, snapshot.marked, offset);
+      regions.streamCheckpoint.content = snapshot.content;
+     }
+     appendLive(regions, "source log rotated; earlier rerun output may be missing\n");
+     regions.streamBytes = 0;
+     if (regions.streamCheckpoint) regions.streamCheckpoint.rotated = true;
+    }
     break;
    }
   }

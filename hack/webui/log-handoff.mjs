@@ -2,8 +2,8 @@ import {check,deadline} from './cdp.mjs';
 
 export async function logHandoff(client) {
  await client.loaded('/runs/33333333','.terminal pre');
- const finished=await finishedLog(client),reconnect=await reconnectLog(client),unicode=await unicodeReconnect(client);
- return {finished,reconnect,unicode};
+ const finished=await finishedLog(client),reconnect=await reconnectLog(client),checkpointRotation=await rotatedCheckpoint(client),unicode=await unicodeReconnect(client);
+ return {finished,reconnect,checkpointRotation,unicode};
 }
 
 async function finishedLog(client) {
@@ -15,12 +15,12 @@ async function finishedLog(client) {
    {content:'',meta:{waiting:true}},
    {content:lines.slice(0,40).join(''),meta:{copying:true}},
    {content:lines.slice(100,600).join(''),meta:{copying:true}},
-   {content:tail,meta:{copying:true}},{content:tail,meta:{}}];
+   {content:tail,meta:{copying:true}},{content:tail,meta:{}},{content:tail,meta:{}}];
   let reads=0,streams=0,removals=0,empty=0,shrinks=0,minimum=content.length;
   const states=[],observer=new MutationObserver(records=>{removals+=records.reduce((n,r)=>n+r.removedNodes.length,0);minimum=Math.min(minimum,regions.output.textContent.length);});
   window.fetch=(path,options)=>{
    if(path.startsWith('/example/finish/logs?')){
-    if(reads===2){view.runStatus='passed';view.logStep={status:'passed'};}
+    if(reads===2){view.runStatus='passed';updateSelectedStep(view,{status:'passed'});}
     if(reads>0)states.push({source:regions.streamSource,text:regions.output.textContent.length});
     return Promise.resolve(new Response(JSON.stringify(snapshots[reads++])));
    }
@@ -35,32 +35,68 @@ async function finishedLog(client) {
    regions.output.replaceChildren=function(...nodes){const before=this.textContent.length;replace.apply(this,nodes);if(!this.textContent)empty++;if(this.textContent.length<before)shrinks++;};
    observer.observe(regions.output,{childList:true,characterData:true,subtree:true});
    await loading;
+   await new Promise(resolve=>{const test=()=>{if(!view.logBusy)resolve();else setTimeout(test,10);};test();});
    return {reads,streams,status:view.logStep.status,removals,empty,shrinks,minimum,expected:content.length,complete:regions.output.textContent===content,sameNode:node===regions.output.firstChild,selection:getSelection().toString(),source:regions.streamSource,states};
   }finally{view.logs.abort();observer.disconnect();window.fetch=original;pane.remove();}
  })()`));
- check(result.reads===6&&result.streams===1&&result.status==='passed'&&result.complete&&result.minimum===result.expected&&result.shrinks===0&&result.empty===0&&result.removals===0&&result.sameNode&&result.selection==='build line','finishing log shrank or lost its selection '+JSON.stringify(result));
- check(result.states.every(state=>state.source)&&result.source===null,'stream source retired before the final snapshot '+JSON.stringify(result));
+ check(result.reads===7&&result.streams===1&&result.status==='passed'&&result.complete&&result.minimum===result.expected&&result.shrinks===0&&result.empty===0&&result.removals===0&&result.sameNode&&result.selection==='build line','finishing log shrank or lost its selection '+JSON.stringify(result));
+ check(result.states.every(state=>state.source)&&result.source,'stream continuity retired before the completion refresh '+JSON.stringify(result));
  return result;
 }
 
 async function reconnectLog(client) {
  const result=await client.evaluate(`(async()=>{
   const original=fetch,regions={output:h('pre'),status:h('div')},signal=new AbortController().signal,target={node_id:'build',container:'main'};
-  const old='old output\\n'.repeat(750),fresh='rotated output\\n';let content=old,resets=0,removals=0,calls=0;
+  const old='old output\\n'.repeat(750),fresh='rotated output\\n',rotation='source log rotated; earlier rerun output may be missing\\n';let content=old,resets=0,removals=0,calls=0;
   window.fetch=(path,options)=>path.startsWith('/example/rotate/')?(calls++,Promise.resolve(new Response(content))):original(path,options);
   try{
    await streamLog('/example/rotate',target,{regions,signal});
    const before={text:regions.output.textContent.length,bytes:regions.streamBytes};
    const replace=regions.output.replaceChildren;regions.output.replaceChildren=function(...nodes){resets++;removals+=this.childNodes.length;return replace.apply(this,nodes);};
    content=fresh;await streamLog('/example/rotate',target,{regions,signal});
-   const cleared={text:regions.output.textContent,bytes:regions.streamBytes,resets};
+   const rotated={text:regions.output.textContent,bytes:regions.streamBytes,resets};
    await streamLog('/example/rotate',target,{regions,signal});
    const node=regions.output.firstChild;
    await streamLog('/example/rotate',target,{regions,signal});
-   return {before,cleared,calls,resets,removals,text:regions.output.textContent,bytes:regions.streamBytes,sameNode:node===regions.output.firstChild};
+   return {before,rotated,calls,resets,removals,expected:old+rotation+fresh,text:regions.output.textContent,bytes:regions.streamBytes,sameNode:node===regions.output.firstChild};
   }finally{window.fetch=original;}
  })()`);
- check(result.before.bytes===result.before.text&&result.cleared.text===''&&result.cleared.bytes===0&&result.cleared.resets===1&&result.resets===1&&result.removals>0&&result.text==='rotated output\n'&&result.bytes===15&&result.sameNode&&result.calls===4,'short reconnect hid rotated output or reset repeatedly '+JSON.stringify(result));
+ check(result.before.bytes===result.before.text&&result.rotated.text.startsWith('old output\n')&&result.rotated.text.endsWith('source log rotated; earlier rerun output may be missing\n')&&result.rotated.bytes===0&&result.resets===0&&result.removals===0&&result.text===result.expected&&result.bytes===15&&result.sameNode&&result.calls===4,'short reconnect hid rotated output or reset repeatedly '+JSON.stringify(result));
+ return result;
+}
+
+async function rotatedCheckpoint(client) {
+ const result=await deadline('rotated assist checkpoint',()=>client.evaluate(`(async()=>{
+  const savedFetch=fetch,savedWait=waitRetry,regions={output:h('pre'),status:h('div'),controls:h('div')},view={logs:new AbortController(),runStatus:'running',logStep:{status:'running'}};
+  const pane=h('section',{},regions.output);main.append(pane);
+  const prefix='old failed log\\n',banner='##### Oberth assist cycle 1\\nresuming step\\n',checkpoint=prefix+banner,
+   rotation='source log rotated; earlier rerun output may be missing\\n',latest=checkpoint+'##### Oberth assist cycle 2\\nresuming step\\n',complete=latest+rotation+'new\\nagain\\n';
+  let reads=0,streams=0,replacements=0,node,selected;const states=[];
+  waitRetry=async()=>{};
+  const replace=regions.output.replaceChildren;regions.output.replaceChildren=function(...nodes){if(node)replacements++;return replace.apply(this,nodes);};
+  window.fetch=(path,options)=>{
+   if(path.startsWith('/checkpoint-rotation/logs?')) {
+    reads++;states.push(regions.output.textContent);
+    if(reads===2){
+     node=regions.output.firstChild;const range=document.createRange();range.setStart(node,0);range.setEnd(node,3);getSelection().removeAllRanges();getSelection().addRange(range);selected=getSelection().toString();
+    }
+    return Promise.resolve(new Response(JSON.stringify(reads<=3?
+     {content:reads<3?checkpoint:latest,containers:[{node_id:'vet',container:'main'}],meta:{follow:true,follow_skip_bytes:15,assist_lines:reads<3?[1,2]:[1,2,3,4]}}:
+     {content:complete,meta:{assist_lines:[1,2,3,4,5]}})));
+   }
+   if(path.startsWith('/checkpoint-rotation/containerlog/stream?'))return Promise.resolve(new Response(++streams<3?'new\\n':'new\\nagain\\n'));
+   return savedFetch(path,options);
+  };
+  try{
+   await loadLog(view,'/checkpoint-rotation',{},regions,false);
+   const checkpoint=regions.streamCheckpoint,followed=streams,cancelled=new AbortController();cancelled.abort();
+   await streamLog('/checkpoint-rotation',{node_id:'vet',container:'main'},{regions,signal:cancelled.signal,snapshot:{content:'stale checkpoint',skip:999,marked:[]}});
+   return {reads,streams:followed,abortedStable:checkpoint===regions.streamCheckpoint,states,replacements,text:regions.output.textContent,complete:regions.output.textContent===complete,bytes:regions.streamBytes,
+    sameNode:node===regions.output.firstChild,selection:getSelection().toString(),selected,marks:regions.output.querySelectorAll('.assist-log-mark').length};
+  }finally{view.logs.abort();window.fetch=savedFetch;waitRetry=savedWait;getSelection().removeAllRanges();pane.remove();}
+ })()`));
+ check(result.reads===4&&result.streams===3&&result.abortedStable&&result.complete&&result.bytes===10&&result.replacements===0&&result.sameNode&&result.selection===result.selected&&result.selection==='old'&&result.marks===2,'rotation lost the assist checkpoint or reapplied its obsolete native offset '+JSON.stringify(result));
+ check(result.states.slice(1).every(text=>text.startsWith('old failed log\n##### Oberth assist cycle 1\nresuming step\n')),'rotation erased retained history '+JSON.stringify(result));
  return result;
 }
 

@@ -12,7 +12,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parent.parent
-FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices next_byte_offset hold_generation assist_count patch_digest base_commit sha256 byte_offset max_bytes uplinks_may_promote".split())
+FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices next_byte_offset hold_generation assist_count patch_digest base_commit sha256 byte_offset max_bytes uplinks_may_promote default_ttl_seconds ttl_seconds".split())
 
 
 @functools.lru_cache(maxsize=1)
@@ -166,6 +166,21 @@ def check_guidance(skill, instructions, commands=None):
 
 
 class GuidanceContract(unittest.TestCase):
+    def test_hold_guidance_distinguishes_default_offers_from_explicit_opt_in(self):
+        for path in ("internal/api/skills/oberth-ci/references/fix-resume.md",
+                     "agent/skills/oberth/references/cli.md"):
+            with self.subTest(path=path):
+                text = " ".join((ROOT / path).read_text().split())
+                self.assertIn("assist.default_ttl_seconds (shipped as 180 seconds)", text)
+                self.assertIn("assist.ttl_seconds (default 1200 seconds)", text)
+                self.assertIn("-o oberth.assist=1", text)
+                self.assertIn("remaining time", text)
+                self.assertIn("expiry", text)
+                self.assertNotIn("TTL (default 1200 seconds)", text)
+        values = (ROOT / "charts/oberth/values.yaml").read_text()
+        self.assertIn("  default_ttl_seconds: 180\n", values)
+        self.assertIn("  ttl_seconds: 1200\n", values)
+
     def test_reported_times_keep_their_timezone(self):
         skill = (ROOT / "internal/api/skills/oberth-ci/references/display.md").read_text()
         self.assertIn("Show timestamps with their UTC offset; convert to the person's local zone when known.", skill)

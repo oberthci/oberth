@@ -23,7 +23,10 @@ Explicitly rerun the saved authored command:
 Use the current hold_generation from the list on every cycle. A failure holds again; inspect, fix
 and explicitly resume again in the same run and Pod. Never commit or push between live fixes.
 Release holds you will not fix with `oberth run hold release <run> --step <step>`; it never reruns.
-Idle holds occupy their Pod and run capacity until the original absolute TTL (default 1200 seconds).
+Idle holds occupy their Pod and run capacity until the original absolute TTL. Explicit
+-o oberth.assist=1 uses assist.ttl_seconds (default 1200 seconds); default offers use
+assist.default_ttl_seconds (shipped as 180 seconds). Read the hold list for remaining time
+and expiry.
 Fixes and restarts do not renew it. Resolve uncertain resume replies by generation and receipt.
 
 At the last hold before final resume, preserve the complete `oberth run patch <run> --json`.

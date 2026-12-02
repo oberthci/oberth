@@ -33,6 +33,25 @@ func TestOperationsPointsMissingTagsToPublication(t *testing.T) {
 	}
 }
 
+func TestOperationsExplainsLogCleanupAndEviction(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/operations.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(string(raw)), " ")
+	for _, fact := range []string{
+		"Archive finalizers fence Workflow/Pod deletion until logs or absence receipts are durable",
+		"300 seconds after success, 24 hours after failure",
+		"Eligible finished log bodies are evicted above the 2 GiB budget",
+		"indexes and trim receipts remain",
+		"install.md#review-and-install", "../charts/oberth/values.yaml",
+	} {
+		if !strings.Contains(text, fact) {
+			t.Errorf("operations omits log retention guidance: %s", fact)
+		}
+	}
+}
+
 func TestDocumentationStorageAndPlanContract(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile("../../docs/pipelines.md")

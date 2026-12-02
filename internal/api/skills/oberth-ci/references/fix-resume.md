@@ -25,8 +25,10 @@ Show the ordered steps, actors, outcomes and fixed causes from cycle history. As
 runs are never evidence. Assist opt-in alone, with all steps passing and no interventions, stays
 ordinary evidence. A count of zero alone does not authorize promotion.
 Native deadlines keep counting; neither fixes nor restarts renew the original absolute hold expiry.
-An idle hold occupies its Pod and run capacity until TTL (default 1200 seconds); release holds you
-will not fix with run_hold_abandon rather than waiting for expiry. Release never reruns the step.
+Default offers use assist.default_ttl_seconds (shipped as 180 seconds); explicit -o oberth.assist=1
+uses assist.ttl_seconds (default 1200 seconds). Read run_hold_list for the hold's remaining time
+and expiry. An idle hold occupies its Pod and run capacity; release holds you will not fix with
+run_hold_abandon rather than waiting for expiry. Release never reruns the step.
 Remaining secret routes and consumed outputs.result refuse assistance. Accept the refusal and
 remedy; never bypass it through exec. Never replay an exec after an uncertain reply. Resolve an
 uncertain resume by its exact generation and operation receipt before another request.

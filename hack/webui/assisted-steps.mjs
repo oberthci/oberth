@@ -153,26 +153,30 @@ async function assistCheckpointAhead(client) {
 
 async function assistHandoff(client) {
  const result=await client.evaluate(`(async()=>{
-  const savedFetch=fetch,regions={output:h('pre'),status:h('div'),controls:h('div')},view={logs:new AbortController()};
+  const savedFetch=fetch,regions={output:h('pre'),status:h('div'),controls:h('div')},view={logs:new AbortController(),runStatus:'running',logStep:{status:'running'}};
   const pane=h('section',{},regions.output);main.append(pane);
-  const first='original failure 界\\n',one='rerun one failed\\n',two='rerun two passed\\n',
+  const first='original failure 界\\n'+Array.from({length:749},(_,i)=>'build line '+i+'\\n').join(''),one='rerun one failed\\n',two='rerun two passed\\n',
    banner=n=>'##### Oberth assist cycle '+n+' (operator operator) #####\\nresuming step\\n',
-   complete=first+banner(1)+one+banner(2)+two+'##### Oberth step exited 0\\n';
+   complete=first+banner(1)+one+banner(2)+two+'##### Oberth step exited 0\\n',
+   lines=complete.split('\\n').slice(0,-1),cut=lines.length-500,tail=lines.slice(cut).join('\\n')+'\\n',marks=[750,751,753,754,756];
   let reads=0,node,selected,removed=0,mutations=0,observer;
   window.fetch=(path,options)=>{
    if(path.startsWith('/assist-handoff/logs?')) {
     if(++reads===1)return Promise.resolve(new Response(JSON.stringify({meta:{follow:true},containers:[{node_id:'vet',container:'main'}]})));
-    node=regions.output.firstChild;const range=document.createRange();range.setStart(node,0);range.setEnd(node,8);getSelection().removeAllRanges();getSelection().addRange(range);selected=getSelection().toString();
-    observer=new MutationObserver(records=>{mutations+=records.length;removed+=records.filter(record=>[...record.removedNodes].includes(node)).length;});observer.observe(regions.output,{childList:true,characterData:true,subtree:true});
-    return Promise.resolve(new Response(JSON.stringify({content:complete,meta:{assist_lines:[1,2,4,5,7]}})));
+    if(reads===2){
+     updateSelectedStep(view,{status:'passed'});
+     node=regions.output.firstChild;const range=document.createRange();range.setStart(node,0);range.setEnd(node,8);getSelection().removeAllRanges();getSelection().addRange(range);selected=getSelection().toString();
+     observer=new MutationObserver(records=>{mutations+=records.length;removed+=records.filter(record=>[...record.removedNodes].includes(node)).length;});observer.observe(regions.output,{childList:true,characterData:true,subtree:true});
+    }
+    return Promise.resolve(new Response(JSON.stringify({content:reads===2?complete:tail,meta:{assist_lines:reads===2?marks:marks.filter(line=>line>=cut).map(line=>line-cut)}})));
    }
    if(path.startsWith('/assist-handoff/containerlog/stream?'))return Promise.resolve(new Response(first+one+two));
    return savedFetch(path,options);
   };
-  try{await loadLog(view,'/assist-handoff',{},regions,false);await Promise.resolve();return {reads,removed,mutations,complete:regions.output.textContent===complete,text:regions.output.textContent,sameNode:node===regions.output.firstChild,selection:getSelection().toString(),selected,marks:regions.output.querySelectorAll('.assist-log-mark').length};}
+  try{await loadLog(view,'/assist-handoff',{},regions,false);await new Promise(resolve=>{const test=()=>{if(!view.logBusy)resolve();else setTimeout(test,10);};test();});await loadLog(view,'/assist-handoff',{},regions,false);await Promise.resolve();return {reads,removed,mutations,complete:regions.output.textContent===complete,text:regions.output.textContent,sameNode:node===regions.output.firstChild,selection:getSelection().toString(),selected,marks:regions.output.querySelectorAll('.assist-log-mark').length};}
   finally{observer?.disconnect();view.logs.abort();window.fetch=savedFetch;getSelection().removeAllRanges();pane.remove();}
  })()`);
- check(result.reads===2&&result.complete&&result.marks===2&&result.removed===0&&result.mutations>0&&result.sameNode&&result.selection===result.selected&&result.selection==='original','assist handoff cleared native output or lost server segments '+JSON.stringify(result));
+ check(result.reads===4&&result.complete&&result.marks===2&&result.removed===0&&result.mutations>0&&result.sameNode&&result.selection===result.selected&&result.selection==='original','assist handoff cleared native output or lost server segments '+JSON.stringify(result));
  return result;
 }
 
