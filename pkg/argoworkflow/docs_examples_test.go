@@ -46,6 +46,27 @@ func TestDocumentationExamplesAdmit(t *testing.T) {
 	}
 }
 
+func TestReleaseExampleUsesInstallationRunClass(t *testing.T) {
+	file := "../../docs/examples/release.yaml"
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, namespace := range []string{"oberth", "second"} {
+		r, p, hooks := documentationRequest(t, file, raw)
+		p.ServerNamespace = namespace
+		r.Defaults = installationPriorityDefaults(t, namespace)
+		prepared, err := prepareDocumentation(t, r, p, hooks)
+		if err != nil || prepared == nil {
+			t.Fatal(err)
+		}
+		if prepared.View().Workflow.Spec.PodPriorityClassName != "oberth-run-"+namespace+"-release" {
+			t.Fatal("release example tied to another installation", prepared.View().Workflow.Spec.PodPriorityClassName)
+		}
+		assertPriorityFindings(t, prepared.View().Findings, 0)
+	}
+}
+
 func documentationRequest(t *testing.T, file string, raw []byte) (admissioncontract.PrepareRequest, Policy, admissioncontract.PrepareHooks) {
 	t.Helper()
 	wf, err := Decode(raw)

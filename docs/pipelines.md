@@ -86,7 +86,7 @@ Oberth adds no ordering or capacity queue. Retries are step attempts; reruns are
 Memory limits are bounds; check OOM/eviction. `oberth lock status`: holders, waiters, `stale` runs.
 The single run cap is Argo `parallelism`; [CPU sizing](../hack/capacity/README.md#node-tuning).
 [Native priority classes](../hack/README.md#native-ordering) are advisory: any repository may choose
-one; they never preempt. Shipped pipelines inherit the install class and set Workflow `priority`.
+one; they never preempt. `podPriorityClassName: oberth-run-<tier>` resolves per installation.
 ## Cache and outputs
 
 A cache is an existing administrator-granted claim. The example's `build-cache` must match it;

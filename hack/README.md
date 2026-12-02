@@ -209,18 +209,19 @@ cannot justify resizing. Missing/idle traffic leaves qualification unmeasured.
 
 # Native ordering
 
-For namespace `oberth`, the chart installs release, promotion, qualification and lint
+The chart installs release, promotion, qualification and lint
 classes by default. Explicit values can replace them with `--run-priorities '{"release":30000,"promotion":20000,"qualification":10000,"lint":0}'`.
 Choose native Workflow `priority` and
-`podPriorityClassName` together: release `30` / `oberth-run-oberth-release`,
-promotion-critical `20` / `oberth-run-oberth-promotion`, qualification `10` /
-`oberth-run-oberth-qualification`, lint `0` / `oberth-run-oberth-lint`.
-Replace `oberth` with the installation namespace. These classes are
+`podPriorityClassName` together: release `30` / `oberth-run-release`,
+promotion-critical `20` / `oberth-run-promotion`, qualification `10` /
+`oberth-run-qualification`, lint `0` / `oberth-run-lint`.
+Admission resolves these Workflow aliases to `oberth-run-<installation-namespace>-<tier>`.
+These classes are
 non-default and nonpreempting, below the protected control class. Argo orders
 workflows waiting for its cap; Kubernetes orders feasible pending Pods.
 Unclassified entrypoints default to lint; choose higher tiers explicitly in templates.
-The shipped build and release templates set Workflow priorities 10 and 30 and inherit
-the installation's default Pod class, so their files work in any installation namespace.
+The shipped build and release templates choose qualification and release aliases with
+Workflow priorities 10 and 30, so both Pod and Workflow ordering work in any installation namespace.
 Credentials and caller urgency do not choose a tier. Template `priorityClassName` remains a deliberate leaf override.
 Mismatches and custom references are advisories; verify custom classes yourself.
 For measured fan-out candidates, start with a ceiling of 2; preserve intentional

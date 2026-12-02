@@ -3,6 +3,7 @@ kind: Workflow
 spec:
   entrypoint: release
   priority: 30
+  podPriorityClassName: oberth-run-release
   activeDeadlineSeconds: 3600
   nodeSelector: {kubernetes.io/arch: amd64}
   automountServiceAccountToken: false

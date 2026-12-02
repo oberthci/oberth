@@ -106,6 +106,7 @@ func withoutSecretPaths(annotations map[string]string) map[string]string {
 	return rest
 }
 func (g *graph) spec(s *wfv1.WorkflowSpec, where string, shared bool) {
+	s.PodPriorityClassName = g.resolveRunClass(s.PodPriorityClassName, where+".podPriorityClassName")
 	g.runPriority(s.PodPriorityClassName, s.Priority, where+".podPriorityClassName", false)
 	for _, v := range []struct {
 		field, code string

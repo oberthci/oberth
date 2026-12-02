@@ -149,6 +149,7 @@ func workspaceDeleted(w *wf.Workflow) bool {
 }
 
 // workflowTTL mirrors the TTL Argo's collector applies (gccontroller ttl).
+// SecondsAfterSuccess is irrelevant: resumeWindow accepts only Failed or Error.
 func workflowTTL(w *wf.Workflow) (time.Duration, bool) {
 	s := w.GetTTLStrategy()
 	switch {

@@ -24,5 +24,10 @@ func reviewNativeChoices(p *Plan, values map[string]any) []string {
 	if priorities, ok := runs["priorityClasses"].(map[string]any); ok && len(priorities) > 0 {
 		lines = append(lines, fmt.Sprintf("Native run classes: %d; Never; retained on rollback. Full: --detail", len(priorities)))
 	}
+	parallel, _ := chosenRunCeiling(runs)
+	source, _ := sourceDeliverySettings(values)
+	if runs["sizing"] != nil && source != nil && source.ConcurrentRuns < parallel {
+		lines = append(lines, fmt.Sprintf("Source delivery sized for %d runs, below the run cap of %d.", source.ConcurrentRuns, parallel))
+	}
 	return lines
 }

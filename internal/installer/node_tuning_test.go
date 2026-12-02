@@ -73,6 +73,62 @@ func TestNodeTuningReviewShowsExistingCapWhenSizingIsAdded(t *testing.T) {
 	assertSizingReview(t, prepare(t, f), "Parallel runs: 4 -> 3 (CPU sized; chosen 4; 0=no cap)")
 }
 
+func TestNodeTuningReviewShowsSourceDeliveryBelowEffectiveRunCap(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		chosen int
+		source *int
+		sized  bool
+		want   string
+	}{
+		{"default source below cap", 8, nil, true, "Source delivery sized for 4 runs, below the run cap of 5."},
+		{"explicit source below cap", 8, new(3), true, "Source delivery sized for 3 runs, below the run cap of 5."},
+		{"source equals effective cap", 8, new(5), true, ""},
+		{"source exceeds effective cap", 8, new(6), true, ""},
+		{"chosen ceiling limits cap", 3, nil, true, ""},
+		{"unsized cap", 8, nil, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			f.choices.Parallel, f.choices.SourceConcurrentRuns = &tc.chosen, tc.source
+			if tc.sized {
+				var err error
+				f.choices.Values, err = installer.RunSizingChoices(strings.Replace(sizingFixture, "10500", "16500", 1))
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			p := prepare(t, f)
+			assertSourceRunCapReview(t, p, tc.want)
+			apply(t, f, p)
+			f.choices = installer.Choices{Context: "test"}
+			assertSourceRunCapReview(t, prepare(t, f), tc.want)
+		})
+	}
+}
+
+func assertSourceRunCapReview(t *testing.T, p *installer.Plan, want string) {
+	t.Helper()
+	var found []string
+	for _, line := range p.Review() {
+		if strings.HasPrefix(line, "Source delivery sized for") {
+			found = append(found, line)
+		}
+	}
+	if want == "" {
+		if len(found) != 0 {
+			t.Fatal("unexpected source/run cap Review", found)
+		}
+		return
+	}
+	if len(found) != 1 {
+		t.Fatal("source/run cap Review row count", found, p.Review())
+	}
+	if found[0] != want || len(found[0]) > 80 {
+		t.Fatal("source/run cap Review differs or wraps", found[0])
+	}
+}
+
 func assertSizingReview(t *testing.T, p *installer.Plan, want string) {
 	t.Helper()
 	count := 0

@@ -4,7 +4,7 @@ metadata:
   generateName: release-
 spec:
   priority: 30
-  podPriorityClassName: oberth-run-oberth-release
+  podPriorityClassName: oberth-run-release
   entrypoint: release-secret-reaches-step
   activeDeadlineSeconds: 600
   templates:

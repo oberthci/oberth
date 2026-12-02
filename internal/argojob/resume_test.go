@@ -88,6 +88,30 @@ func TestResumeCarriesPassedAndRunsFixedCommit(t *testing.T) {
 	}
 }
 
+func TestResumeIgnoresSuccessTTLForFailedRuns(t *testing.T) {
+	for _, ttl := range []string{
+		`{"secondsAfterSuccess":1}`,
+		`{"secondsAfterSuccess":1,"secondsAfterCompletion":7200}`,
+		`{"secondsAfterSuccess":1,"secondsAfterCompletion":7200,"secondsAfterFailure":10800}`,
+	} {
+		for _, phase := range []wf.WorkflowPhase{wf.WorkflowFailed, wf.WorkflowError, wf.WorkflowSucceeded} {
+			t.Run(ttl+"/"+string(phase), func(t *testing.T) {
+				document := strings.Replace(resumeDAG, `"entrypoint":"main"`, `"entrypoint":"main","ttlStrategy":`+ttl, 1)
+				in := resumeFixture(t, document)
+				in.Workflow.Status.Phase = phase
+				_, err := argojob.PlanResume(t.Context(), in)
+				if phase == wf.WorkflowSucceeded {
+					if err == nil || refusalReason(t, err) != argojob.ReasonResumeStart {
+						t.Fatal("success entered the resume TTL path", err)
+					}
+				} else if err != nil {
+					t.Fatal("success TTL shortened a failed run's resume window", err)
+				}
+			})
+		}
+	}
+}
+
 // checkResumeWrite: routing labels name the successor, identity stays R1's,
 // and the native retry dropped the failed node and kept the passed one.
 func checkResumeWrite(t *testing.T, in argojob.ResumeInput, before *wf.Workflow, plan argojob.ResumePlan) {

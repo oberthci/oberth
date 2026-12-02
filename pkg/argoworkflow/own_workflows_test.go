@@ -2,15 +2,12 @@ package argoworkflow
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
-	"github.com/oberthci/oberth/internal/runtimeconfig"
-	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 	yaml "go.yaml.in/yaml/v3"
 )
@@ -18,44 +15,60 @@ import (
 func TestOwnWorkflowsSubmitAdmission(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{workflowpolicy.BuildFile, workflowpolicy.ReleaseFile} {
-		t.Run(filepath.Base(file), func(t *testing.T) {
-			raw, err := os.ReadFile(filepath.Join("../..", file))
-			if err != nil {
-				t.Fatal(err)
-			}
-			w, err := Decode(raw)
-			if err != nil {
-				t.Fatal(err)
-			}
-			r := documentationDocument(requestFor(t, w), raw)
-			r.SelectedFile = file
-			r.SourceReceipt.File = r.SelectedFile
-			hooks := identityHooks()
-			hooks.ReleaseFacts = func(context.Context) (admissioncontract.ReleaseFacts, error) {
-				return admissioncontract.ReleaseFacts{Version: "v0.1.0", TestedCommit: r.CommitSHA, DefaultCommit: r.CommitSHA, BuildStatus: "passed"}, nil
-			}
-			p := Policy{ServerNamespace: "oberth-system", ArgoNamespace: "ci", PVCClaims: map[string]bool{"build-cache": true, "release-cache": true}}
-			if file == workflowpolicy.BuildFile {
-				// The build gets what any repository's would: no capability or resource account.
-				hooks.LoginAudience = ownChartAudience(t)
-				r.Grants = ownPolicyGrants(r)
-			} else {
-				r.Repository = "github/oberthci/oberth"
-				r.SourceReceipt.Revision.Repository = r.Repository
-				r.Ref, r.Trigger = "refs/tags/v0.1.0", "tag"
-				p.Release = true
-				hooks.LoginAudience = ownChartAudience(t)
-				r.Grants = ownReleaseGrants(r)
-			}
-			prepared, err := prepareDocumentation(t, r, p, hooks)
-			if err != nil || prepared == nil {
-				t.Fatalf("own workflow not admitted in submit mode: %v", err)
-			}
-			if prepared.View().SourceReceipt.DocumentDigest != r.SourceReceipt.DocumentDigest {
-				t.Fatal("authored workflow changed")
-			}
-		})
+		for _, namespace := range []string{"oberth", "second"} {
+			t.Run(filepath.Base(file)+"/"+namespace, func(t *testing.T) {
+				checkOwnWorkflowSubmit(t, file, namespace)
+			})
+		}
 	}
+}
+
+func checkOwnWorkflowSubmit(t *testing.T, file, namespace string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("../..", file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := documentationDocument(requestFor(t, w), raw)
+	r.SelectedFile = file
+	r.SourceReceipt.File = r.SelectedFile
+	r.Defaults = installationPriorityDefaults(t, namespace)
+	hooks := identityHooks()
+	hooks.ReleaseFacts = func(context.Context) (admissioncontract.ReleaseFacts, error) {
+		return admissioncontract.ReleaseFacts{Version: "v0.1.0", TestedCommit: r.CommitSHA, DefaultCommit: r.CommitSHA, BuildStatus: "passed"}, nil
+	}
+	p := Policy{ServerNamespace: namespace, ArgoNamespace: "ci", PVCClaims: map[string]bool{"build-cache": true, "release-cache": true}}
+	if file == workflowpolicy.BuildFile {
+		// The build gets what any repository's would: no capability or resource account.
+		hooks.LoginAudience = ownChartAudience(t)
+		r.Grants = ownPolicyGrants(r)
+	} else {
+		r.Repository = "github/oberthci/oberth"
+		r.SourceReceipt.Revision.Repository = r.Repository
+		r.Ref, r.Trigger = "refs/tags/v0.1.0", "tag"
+		p.Release = true
+		hooks.LoginAudience = ownChartAudience(t)
+		r.Grants = ownReleaseGrants(r)
+	}
+	prepared, err := prepareDocumentation(t, r, p, hooks)
+	if err != nil || prepared == nil {
+		t.Fatalf("own workflow not admitted in submit mode: %v", err)
+	}
+	if prepared.View().SourceReceipt.DocumentDigest != r.SourceReceipt.DocumentDigest {
+		t.Fatal("authored workflow changed")
+	}
+	tier := "qualification"
+	if file == workflowpolicy.ReleaseFile {
+		tier = "release"
+	}
+	if prepared.View().Workflow.Spec.PodPriorityClassName != "oberth-run-"+namespace+"-"+tier {
+		t.Fatal("own pipeline lost its installation tier", prepared.View().Workflow.Spec.PodPriorityClassName)
+	}
+	assertPriorityFindings(t, prepared.View().Findings, 0)
 }
 
 func ownReleaseGrants(r admissioncontract.PrepareRequest) []admissioncontract.GrantEvidence {
@@ -106,7 +119,8 @@ func TestOwnWorkflowNativeOrdering(t *testing.T) {
 	for _, tc := range []struct {
 		file     string
 		priority int32
-	}{{workflowpolicy.BuildFile, 10}, {workflowpolicy.ReleaseFile, 30}} {
+		class    string
+	}{{workflowpolicy.BuildFile, 10, "oberth-run-qualification"}, {workflowpolicy.ReleaseFile, 30, "oberth-run-release"}} {
 		raw, err := os.ReadFile(filepath.Join("../..", tc.file))
 		if err != nil {
 			t.Fatal(err)
@@ -115,21 +129,8 @@ func TestOwnWorkflowNativeOrdering(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if w.Spec.Priority == nil || *w.Spec.Priority != tc.priority || w.Spec.PodPriorityClassName != "" {
+		if w.Spec.Priority == nil || *w.Spec.Priority != tc.priority || w.Spec.PodPriorityClassName != tc.class {
 			t.Fatal("authored native ordering missing", tc.file, w.Spec)
-		}
-		for _, namespace := range []string{"oberth", "second"} {
-			copy := w.DeepCopy()
-			class := "oberth-run-" + namespace + "-lint"
-			raw := json.RawMessage(`{"spec":{"priority":0,"podPriorityClassName":"` + class + `"}}`)
-			canonical, err := sourcecontract.CanonicalJSON(raw)
-			if err != nil {
-				t.Fatal(err)
-			}
-			r := admissioncontract.PrepareRequest{Defaults: runtimeconfig.WorkflowDefaultsSnapshot{WorkflowDefaults: raw, Digest: sourcecontract.Digest(canonical)}}
-			if err := applyDefaults(copy, r); err != nil || copy.Spec.PodPriorityClassName != class || *copy.Spec.Priority != tc.priority {
-				t.Fatal("pipeline did not inherit installation class", namespace, copy.Spec, err)
-			}
 		}
 	}
 }

@@ -84,3 +84,49 @@ func TestPriorityAdvisoriesUseMergedNativeDefaults(t *testing.T) {
 		t.Fatal("native priority defaults lost or inspected before merging", p.View())
 	}
 }
+
+func installationPriorityDefaults(t *testing.T, namespace string) runtimeconfig.WorkflowDefaultsSnapshot {
+	t.Helper()
+	raw := json.RawMessage(`{"spec":{"priority":0,"podPriorityClassName":"oberth-run-` + namespace + `-lint"}}`)
+	canonical, err := sourcecontract.CanonicalJSON(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return runtimeconfig.WorkflowDefaultsSnapshot{WorkflowDefaults: raw, Digest: sourcecontract.Digest(canonical)}
+}
+
+func TestRunTierAliasesResolveBeforeSealing(t *testing.T) {
+	for _, mode := range []admissioncontract.Mode{admissioncontract.ModeInspect, admissioncontract.ModeSubmit} {
+		for _, namespace := range []string{"oberth", "second"} {
+			for _, tc := range []priorityCase{
+				{"release", 30, 0}, {"promotion", 20, 0}, {"qualification", 10, 0}, {"lint", 0, 0}, {"release", 10, 1},
+			} {
+				t.Run(string(mode)+"/"+namespace+"/"+tc.class, func(t *testing.T) {
+					w := simpleWorkflow()
+					w.Spec.Priority, w.Spec.PodPriorityClassName, w.Spec.Parallelism = &tc.priority, "oberth-run-"+tc.class, new(int64(1))
+					w.Spec.Templates[0].PriorityClassName = "custom-leaf"
+					r := requestFor(t, w)
+					r.Mode, r.IdentityRequest.Mode = mode, mode
+					r.Defaults = installationPriorityDefaults(t, namespace)
+					p, err := Prepare(t.Context(), r, Policy{ServerNamespace: namespace}, identityHooks())
+					if err != nil || p == nil {
+						t.Fatal(err)
+					}
+					s := p.View().Workflow.Spec
+					if s.PodPriorityClassName != "oberth-run-"+namespace+"-"+tc.class || *s.Priority != tc.priority || *s.Parallelism != 1 || s.Templates[0].PriorityClassName != "custom-leaf" {
+						t.Fatal("resolved priority or authored native fields differ", s)
+					}
+					assertPriorityFindings(t, p.View().Findings, tc.want+1) // custom leaf stays advisory.
+				})
+			}
+		}
+	}
+}
+
+func TestRunTierAliasNeedsInstallationNamespace(t *testing.T) {
+	w := simpleWorkflow()
+	w.Spec.PodPriorityClassName = "oberth-run-release"
+	if _, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks()); err == nil {
+		t.Fatal("submitted an unresolved installation alias")
+	}
+}
