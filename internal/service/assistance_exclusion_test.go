@@ -107,33 +107,36 @@ func TestAssistanceExclusionPromotionUsesBlockingBuild(t *testing.T) {
 func TestAssistanceExclusionPromotionStepBounds(t *testing.T) {
 	for _, reason := range []string{"held", "hold expired", "pod replaced", "hold state unknown", "resumed"} {
 		for _, step := range []string{"build", "", strings.Repeat("界", 100), "build. test"} {
-			t.Run(reason+"/"+step, func(t *testing.T) {
-				defer func() {
-					if problem := recover(); problem != nil {
-						t.Fatalf("promotion diagnostic violated public bounds: %v", problem)
-					}
-				}()
-				f := setup(t)
-				r := f.seed(stepmodel.RunPassed)
-				r.Origin.HoldExcluded = true
-				r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: reason, Step: step}
-				f.store.native.SeedRun(r)
-				_, err := f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
-				var refusal *publicerr.Error
-				label := step
-				if label == "" {
-					label = "root command"
-				}
-				if !errors.As(err, &refusal) {
-					t.Fatal("missing promotion refusal", err)
-				}
-				if publicerr.CheckMessage(refusal.Reason(), 80) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil || !strings.Contains(refusal.Remedy(), reason) || refusal.Detail != "Step: "+label {
-					t.Fatal("promotion lost cause, exact step or message bounds", refusal)
-				}
-				if len([]rune(label)) < 30 && step != "build. test" && !strings.Contains(refusal.Reason(), label) {
-					t.Fatal("promotion omitted short step/root", refusal)
-				}
-			})
+			t.Run(reason+"/"+step, func(t *testing.T) { checkPromotionStepBounds(t, reason, step) })
 		}
+	}
+}
+
+func checkPromotionStepBounds(t *testing.T, reason, step string) {
+	t.Helper()
+	defer func() {
+		if problem := recover(); problem != nil {
+			t.Fatalf("promotion diagnostic violated public bounds: %v", problem)
+		}
+	}()
+	f := setup(t)
+	r := f.seed(stepmodel.RunPassed)
+	r.Origin.HoldExcluded = true
+	r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: reason, Step: step}
+	f.store.native.SeedRun(r)
+	_, err := f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
+	var refusal *publicerr.Error
+	label := step
+	if label == "" {
+		label = "root command"
+	}
+	if !errors.As(err, &refusal) {
+		t.Fatal("missing promotion refusal", err)
+	}
+	if publicerr.CheckMessage(refusal.Reason(), 80) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil || !strings.Contains(refusal.Remedy(), reason) || refusal.Detail != "Step: "+label {
+		t.Fatal("promotion lost cause, exact step or message bounds", refusal)
+	}
+	if len([]rune(label)) < 30 && step != "build. test" && !strings.Contains(refusal.Reason(), label) {
+		t.Fatal("promotion omitted short step/root", refusal)
 	}
 }

@@ -15,13 +15,9 @@ func markArmedFailure(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
 		return nil
 	}
 	if r.Origin.Resumed() {
-		step := model.AssistanceUnknownStep
-		err := tx.QueryRowContext(ctx, `SELECT coalesce(json_extract(summary,'$.failure.failed_step'),?) FROM runs WHERE id=?`, step, r.Origin.ResumedFrom).Scan(&step)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return databaseError(err)
-		}
-		r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceResumed, Step: step}
-		return nil
+		var err error
+		r.Origin.AssistanceExclusion, err = resumedExclusion(ctx, tx, r.Origin.ResumedFrom)
+		return err
 	}
 	var cycle model.AssistCycle
 	err := tx.QueryRowContext(ctx, `SELECT step,outcome FROM assist_cycles WHERE run_id=? ORDER BY seq LIMIT 1`, r.ID).Scan(&cycle.Step, &cycle.Outcome)
@@ -47,6 +43,19 @@ func markArmedFailure(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return databaseError(err)
 	}
+	return markArmedNodes(ctx, tx, r)
+}
+
+func resumedExclusion(ctx context.Context, tx *sql.Tx, predecessor string) (model.AssistanceExclusion, error) {
+	step := model.AssistanceUnknownStep
+	err := tx.QueryRowContext(ctx, `SELECT coalesce(json_extract(summary,'$.failure.failed_step'),?) FROM runs WHERE id=?`, step, predecessor).Scan(&step)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return model.AssistanceExclusion{}, databaseError(err)
+	}
+	return model.AssistanceExclusion{Reason: model.AssistanceResumed, Step: step}, nil
+}
+
+func markArmedNodes(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
 	for _, entry := range r.Admission.Plan.Entries {
 		if !entry.HoldArmed {
 			continue

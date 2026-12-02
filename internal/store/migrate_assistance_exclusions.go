@@ -11,25 +11,8 @@ import (
 func migrateAssistanceExclusions(ctx context.Context, tx *sql.Tx) error {
 	var after int64
 	for {
-		rows, err := tx.QueryContext(ctx, `SELECT sequence,id FROM runs WHERE sequence>? AND
- (json_extract(origin,'$.assisted')=1 OR json_extract(origin,'$.hold_excluded')=1 OR coalesce(json_extract(origin,'$.resumed_from'),'')<>'')
- AND coalesce(json_extract(origin,'$.assistance_exclusion.reason'),'')='' ORDER BY sequence LIMIT 128`, after)
-		if err != nil {
-			return err
-		}
-		var ids []string
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&after, &id); err != nil {
-				_ = rows.Close()
-				return err
-			}
-			ids = append(ids, id)
-		}
-		err = rows.Err()
-		if closeErr := rows.Close(); err == nil {
-			err = closeErr
-		}
+		ids, next, err := assistanceBackfillPage(ctx, tx, after)
+		after = next
 		if err != nil || len(ids) == 0 {
 			return err
 		}
@@ -47,4 +30,23 @@ func migrateAssistanceExclusions(ctx context.Context, tx *sql.Tx) error {
 			}
 		}
 	}
+}
+
+func assistanceBackfillPage(ctx context.Context, tx *sql.Tx, after int64) ([]string, int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT sequence,id FROM runs WHERE sequence>? AND
+ (json_extract(origin,'$.assisted')=1 OR json_extract(origin,'$.hold_excluded')=1 OR coalesce(json_extract(origin,'$.resumed_from'),'')<>'')
+ AND coalesce(json_extract(origin,'$.assistance_exclusion.reason'),'')='' ORDER BY sequence LIMIT 128`, after)
+	if err != nil {
+		return nil, after, err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&after, &id); err != nil {
+			return nil, after, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, after, rows.Err()
 }
