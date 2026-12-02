@@ -55,9 +55,8 @@ release, before the run; that uses the version: rerun a failed run or release th
 Only an administrator may rerun a release run; agents can release the next version.
 
 Edit [resources](../.oberth/pipeline-resources.yaml): storage and HTTPS origin; apply in the
-pipeline namespace. Set the two `release-publish` mutexes in release.yaml to your repository
-(`upstream/org/repo/release-publish`); semaphores are refused. Caches need uid/gid 65534 access.
-Then grant:
+pipeline namespace. Set both release.yaml mutexes to `upstream/org/repo/release-publish`.
+Semaphores are refused. Caches need uid/gid 65534 access. Then grant:
 
 ```sh
 oberth access allow --kind pvc --tier ci '<repo>' 'build-cache'
