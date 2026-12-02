@@ -159,6 +159,7 @@ type serverPlatform struct {
 
 type serverOwners struct {
 	pinsMu    sync.Mutex
+	keyMu     sync.Mutex
 	checks    *app.Checks
 	c         *composition
 	platform  serverPlatform

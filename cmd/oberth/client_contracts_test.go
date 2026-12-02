@@ -51,7 +51,7 @@ func assertFindingOutputWidth(t *testing.T, text string) {
 }
 
 func TestProbeStatusReasonsFitDisplay(t *testing.T) {
-	for _, reason := range []string{repositoryProbeFailureReason, repositoryArchivedReason, gitssh.HostKeyMismatchReason, gitport.EmptyForgeReason} {
+	for _, reason := range []string{repositoryProbeFailureReason, repositoryArchivedReason, forgeKeyRefusedReason, gitssh.HostKeyMismatchReason, gitport.EmptyForgeReason} {
 		if len([]rune(reason)) > 40 {
 			t.Fatal("probe status reason exceeds display bound", reason)
 		}

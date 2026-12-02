@@ -200,6 +200,7 @@ func TestNoPrivateKeyInArgvOrOutput(t *testing.T) {
 	for _, args := range [][]string{
 		{"upstream", "provide", "key", "--name", "upstream", "--private-key", "sensitive-value"},
 		{"tool", "upstream_provide_key", `{"name":"upstream","private_key":"sensitive-value"}`},
+		{"tool", "upstream_provide_key", `{"name":"upstream","PRIVATE_KEY":"sensitive-value"}`},
 	} {
 		if app.run(context.Background(), args) != 2 || strings.Contains(out.String()+diagnostic.String(), "sensitive-value") {
 			t.Fatal("private argument accepted or echoed")

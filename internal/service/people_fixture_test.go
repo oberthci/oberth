@@ -127,7 +127,7 @@ type testAdministration struct {
 	Prepare       func(context.Context, apicontract.UpstreamAddArgs) (service.PreparedUpstream, error)
 	Probe         func(context.Context, string, string) (apicontract.Upstream, error)
 	Outbox        func(stateport.Action, []string, apicontract.ReceiveOutboxArgs) (apicontract.OutboxResult, error)
-	Key           func(context.Context, apicontract.UpstreamProvideKeyArgs) (apicontract.Upstream, error)
+	Key           func(context.Context, apicontract.UpstreamProvideKeyArgs) (apicontract.UpstreamKeyResult, error)
 }
 
 func (p *testAdministration) PrepareUpstream(ctx context.Context, q apicontract.UpstreamAddArgs) (service.PreparedUpstream, error) {
@@ -136,11 +136,11 @@ func (p *testAdministration) PrepareUpstream(ctx context.Context, q apicontract.
 	}
 	return service.PreparedUpstream{Binding: stateport.Upstream{Name: q.Name, Org: "team", Kind: "git", BaseURL: q.BaseURL, KeyName: q.Name}}, nil
 }
-func (p *testAdministration) PersistKey(ctx context.Context, q apicontract.UpstreamProvideKeyArgs) (apicontract.Upstream, error) {
+func (p *testAdministration) PersistKey(ctx context.Context, q apicontract.UpstreamProvideKeyArgs) (apicontract.UpstreamKeyResult, error) {
 	if p.Key != nil {
 		return p.Key(ctx, q)
 	}
-	return apicontract.Upstream{Name: q.Name}, nil
+	return apicontract.UpstreamKeyResult{}, nil
 }
 func (p *testAdministration) RepositoryIdentity(ctx context.Context, r stateport.Repository, op string) (apicontract.RepositoryIdentity, error) {
 	if p.RepositoryKey != nil {

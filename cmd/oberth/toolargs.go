@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"reflect"
 	"strings"
@@ -125,7 +126,7 @@ func argumentFields(t reflect.Type) []argumentField {
 }
 
 func toolArgs(row command, args []string, in io.Reader, problems []string) ([]byte, []string) {
-	if row.raw || len(args) == 1 && args[0] == "-" {
+	if row.raw || len(args) > 0 && args[0] == "-" {
 		return rawArgs(row, args, in, problems)
 	}
 	fields := argumentFields(row.definition.InputType)
@@ -224,8 +225,10 @@ func setArgument(values map[string]json.RawMessage, f argumentField, text string
 	if privateField(f) {
 		return append(problems, "private fields require tool input on stdin")
 	}
-	if len(values[f.name]) > 0 {
-		return append(problems, "duplicate argument "+f.name)
+	for name := range values {
+		if strings.EqualFold(name, f.name) {
+			return append(problems, "duplicate argument "+f.name)
+		}
 	}
 	var data []byte
 	if argumentType(f).Kind() == reflect.String {
@@ -245,26 +248,61 @@ func rawArgs(row command, args []string, in io.Reader, problems []string) ([]byt
 	if len(args) == 0 {
 		return []byte("{}"), problems
 	}
-	if len(args) != 1 {
+	if len(args) != 1 && args[0] != "-" {
 		return nil, append(problems, "tool expects one JSON object or -")
 	}
-	data := []byte(args[0])
-	if args[0] == "-" {
+	data, object, err := readToolJSON(row, args[0], in)
+	if err != nil {
+		return nil, append(problems, err.Error())
+	}
+	if args[0] != "-" && hasPrivateArguments(row, object) {
+		problems = append(problems, "private fields require tool input on stdin")
+	}
+	if args[0] == "-" && len(args) > 1 {
+		return stdinFlagArgs(row, object, args[1:], problems)
+	}
+	return data, problems
+}
+
+func readToolJSON(row command, arg string, in io.Reader) ([]byte, map[string]json.RawMessage, error) {
+	data := []byte(arg)
+	if arg == "-" {
 		var err error
 		data, err = io.ReadAll(io.LimitReader(in, int64(row.definition.InputBytes)+1))
 		if err != nil {
-			return nil, append(problems, "cannot read tool input")
+			return nil, nil, errors.New("cannot read tool input")
 		}
 	}
 	var object map[string]json.RawMessage
-	if json.Unmarshal(data, &object) != nil || object == nil {
-		return nil, append(problems, "tool input must be a bounded JSON object")
+	if len(data) > row.definition.InputBytes || json.Unmarshal(data, &object) != nil || object == nil {
+		return nil, nil, errors.New("tool input must be a bounded JSON object")
 	}
+	return data, object, nil
+}
+
+func hasPrivateArguments(row command, object map[string]json.RawMessage) bool {
 	for _, f := range argumentFields(row.definition.InputType) {
-		if args[0] != "-" && privateField(f) && len(object[f.name]) > 0 {
-			problems = append(problems, "private fields require tool input on stdin")
+		for name := range object {
+			if strings.EqualFold(name, f.name) && privateField(f) {
+				return true
+			}
 		}
 	}
+	return false
+}
+
+func stdinFlagArgs(row command, object map[string]json.RawMessage, args, problems []string) ([]byte, []string) {
+	fields := argumentFields(row.definition.InputType)
+	for i := 0; i < len(args); i++ {
+		if !strings.HasPrefix(args[i], "--") {
+			problems = append(problems, "stdin JSON accepts only named public flags")
+			break
+		}
+		var more []string
+		i, more = argumentFlag(fields, object, args, i)
+		problems = append(problems, more...)
+	}
+	data, _ := json.Marshal(object)
 	return data, problems
 }
 

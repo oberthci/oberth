@@ -50,24 +50,6 @@ func (a serverAdministration) PrepareUpstream(ctx context.Context, q apicontract
 	prepared.Offered, prepared.Replaced, prepared.Persist = trust.Offered, trust.Replaced, persist
 	return prepared, nil
 }
-func (a serverAdministration) PersistKey(ctx context.Context, q apicontract.UpstreamProvideKeyArgs) (apicontract.Upstream, error) {
-	u, err := a.owner.c.store.Upstream(ctx, q.Name)
-	if err != nil {
-		return apicontract.Upstream{}, err
-	}
-	if _, err = ssh.ParsePrivateKey([]byte(q.PrivateKey)); err != nil {
-		return apicontract.Upstream{}, err
-	}
-	dir := a.identityDirectory(u.KeyName)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return apicontract.Upstream{}, err
-	}
-	path := filepath.Join(dir, "id_ed25519")
-	if err = writeServerState(path, []byte(q.PrivateKey)); err != nil {
-		return apicontract.Upstream{}, err
-	}
-	return a.ProbeUpstream(ctx, q.Name, "")
-}
 func (a serverAdministration) identityDirectory(name string) string {
 	return filepath.Join(filepath.Dir(a.owner.c.config.DatabaseFile), "identities", name)
 }

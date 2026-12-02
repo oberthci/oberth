@@ -262,13 +262,13 @@ func (s *Service) PrepareUpstreamRemove(ctx context.Context, c apicontract.Calle
 		return apicontract.Receipt{ID: q.Name, State: "removed"}, e
 	}})
 }
-func (s *Service) PrepareUpstreamProvideKey(ctx context.Context, c apicontract.Caller, q apicontract.UpstreamProvideKeyArgs) (apicontract.Call[apicontract.Upstream], error) {
-	return prepareAdmin(s, ctx, c, adminOperation[apicontract.Upstream]{"upstream_provide_key", func(ctx context.Context, a actor.Actor) (apicontract.Upstream, error) {
+func (s *Service) PrepareUpstreamProvideKey(ctx context.Context, c apicontract.Caller, q apicontract.UpstreamProvideKeyArgs) (apicontract.Call[apicontract.UpstreamKeyResult], error) {
+	return prepareAdmin(s, ctx, c, adminOperation[apicontract.UpstreamKeyResult]{"upstream_provide_key", func(ctx context.Context, a actor.Actor) (apicontract.UpstreamKeyResult, error) {
 		if !exactAuthorityPath(q.Name) {
-			return apicontract.Upstream{}, bad("name")
+			return apicontract.UpstreamKeyResult{}, bad("name")
 		}
 		if e := s.c.People.Admin.RecordAdministration(ctx, s.peopleAction(a, "administration", q.Reason, ""), model.AuditAction{Actor: a.Identity, Action: "upstream.provide_key", ResourceType: "upstream", ResourceID: q.Name}); e != nil {
-			return apicontract.Upstream{}, e
+			return apicontract.UpstreamKeyResult{}, e
 		}
 		return s.c.People.Administration.PersistKey(ctx, q)
 	}})

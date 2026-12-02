@@ -16,10 +16,12 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/stateport"
+	"golang.org/x/crypto/ssh"
 )
 
 const repositoryProbeFailureReason = "Repository check failed."
 const repositoryArchivedReason = "Repository is archived."
+const forgeKeyRefusedReason = "Forge refused Oberth's SSH key."
 
 type probeGit struct{ *gitcache.Cache }
 
@@ -55,10 +57,17 @@ func (a serverAdministration) ProbeRepository(ctx context.Context, r stateport.R
 		problem.Context = []string{"Repository: " + r.Canonical}
 		return problem
 	}
-	if result.Reason == gitport.ForgeDeniedReason {
+	if result.Reason == gitport.ForgeDeniedReason && identity.Source == "repository" {
 		problem := publicerr.New(publicerr.Forbidden, gitport.ForgeDeniedReason, gitport.ForgeDeniedRemedy, nil)
 		problem.Context = []string{"Repository: " + r.Canonical, "Public key fingerprint: " + identity.Fingerprint}
 		return problem
+	}
+	if reason, _ := probeFailureMessage(result); reason == forgeKeyRefusedReason || result.Reason == gitport.ForgeDeniedReason {
+		public, err := a.RepositoryIdentity(ctx, r, "show")
+		if err != nil {
+			return err
+		}
+		return forgeKeyRefusal(r.Canonical, u.BaseURL, public.PublicKey)
 	}
 	if result.Detail != "" {
 		a.logCheck(ctx, r.Canonical, result)
@@ -88,8 +97,14 @@ func probeFailureMessage(result app.ProbeResult) (string, string) {
 	// Native Git diagnostics can contain private staging paths and remote output.
 	for _, line := range strings.Split(result.Detail, "\n") {
 		if strings.TrimSpace(line) == gitssh.HostKeyMismatchReason {
-			reason = gitssh.HostKeyMismatchReason
+			return gitssh.HostKeyMismatchReason, remedy
 		}
+		if strings.TrimSpace(line) == gitssh.ReasonIdentityRefused {
+			reason = forgeKeyRefusedReason
+		}
+	}
+	if reason == forgeKeyRefusedReason {
+		remedy = "Add this public key on the forge, then retry."
 	}
 	return reason, remedy
 }
@@ -116,7 +131,11 @@ func (a serverAdministration) ProbeUpstream(ctx context.Context, name, checkRepo
 	if err != nil {
 		return apicontract.Upstream{}, err
 	}
-	out := apicontract.Upstream{Name: u.Name, Org: u.Org, BaseURL: u.BaseURL, PublicKey: identity.PublicKey, Pending: new(true)}
+	key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(identity.PublicKey))
+	if err != nil {
+		return apicontract.Upstream{}, err
+	}
+	out := apicontract.Upstream{Name: u.Name, Org: u.Org, BaseURL: u.BaseURL, PublicKey: identity.PublicKey, Fingerprint: ssh.FingerprintSHA256(key), Pending: new(true)}
 	repos, err := a.probeRepositories(ctx, u, checkRepo)
 	if err != nil {
 		return out, err
@@ -134,6 +153,8 @@ func checkEach(out apicontract.Upstream, repos []stateport.Repository, check fun
 			out.Pending = new(true)
 			reason := upstreamProbeStatusReason(err)
 			out.DisplayReason = reason
+			problem := publicerr.Classify(err)
+			out.Context, out.Remedy = problem.Context, problem.Remedy()
 			if named {
 				return out, err
 			}
@@ -153,6 +174,8 @@ func upstreamProbeStatusReason(err error) string {
 	switch publicerr.Classify(err).Reason() {
 	case gitport.ForgeDeniedReason:
 		return gitport.ForgeDeniedReason
+	case forgeKeyRefusedReason:
+		return forgeKeyRefusedReason
 	case gitssh.HostKeyMismatchReason:
 		return gitssh.HostKeyMismatchReason
 	case repositoryArchivedReason:

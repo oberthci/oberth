@@ -71,9 +71,9 @@ func TestAuditedAdministrativeEffectsContract(t *testing.T) {
 	ctx := t.Context()
 	failure := errors.New("audit unavailable")
 	effects := 0
-	p.f.c.People.Administration = &testAdministration{Key: func(context.Context, apicontract.UpstreamProvideKeyArgs) (apicontract.Upstream, error) {
+	p.f.c.People.Administration = &testAdministration{Key: func(context.Context, apicontract.UpstreamProvideKeyArgs) (apicontract.UpstreamKeyResult, error) {
 		effects++
-		return apicontract.Upstream{Name: "origin"}, nil
+		return apicontract.UpstreamKeyResult{}, nil
 	}}
 	p.admin.Fail = failure
 	p.f.c.People.Admin = p.admin

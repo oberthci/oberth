@@ -201,6 +201,8 @@ type IdentityPage struct {
 }
 type Upstream struct {
 	DisplayReason string   `json:"display_reason,omitempty"`
+	Context       []string `json:"context,omitempty"`
+	Remedy        string   `json:"remedy,omitempty"`
 	Offered       []string `json:"offered,omitempty"`
 	Replaced      []string `json:"replaced,omitempty"`
 	Name          string   `json:"name"`
@@ -209,6 +211,12 @@ type Upstream struct {
 	PublicKey     string   `json:"public_key,omitempty"`
 	Fingerprint   string   `json:"fingerprint,omitempty"`
 	Pending       *bool    `json:"pending,omitempty"`
+}
+type UpstreamKeyResult struct {
+	Scope       string     `json:"scope"`
+	PublicKey   string     `json:"public_key"`
+	Fingerprint string     `json:"fingerprint"`
+	Upstreams   []Upstream `json:"upstreams"`
 }
 type UpstreamPage struct {
 	Upstreams []Upstream `json:"upstreams"`

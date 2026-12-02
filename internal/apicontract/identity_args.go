@@ -179,10 +179,11 @@ type UpstreamListArgs struct {
 }
 
 type UpstreamProvideKeyArgs struct {
-	DedicatedKey bool   `json:"dedicated_key,omitempty" desc:"Use a dedicated upstream identity instead of the shared server identity." sensitive:"false" position:"0"`
+	DedicatedKey bool   `json:"dedicated_key,omitempty" desc:"Require an upstream registered with a dedicated identity." sensitive:"false" position:"0"`
 	Name         string `json:"name,omitempty" desc:"Select the registered upstream or named public identity resource for this operation." required:"true" sensitive:"false" position:"0"`
 	PrivateKey   string `json:"private_key,omitempty" desc:"Import private key text through this authenticated body only; never use a key filename." required:"true" sensitive:"true" position:"0"`
 	Reason       string `json:"reason,omitempty" desc:"Explain why this action is requested; the service records it with the audit outcome." sensitive:"false" position:"0"`
+	Shared       bool   `json:"shared,omitempty" desc:"Confirm replacement of the shared identity for every upstream using it." sensitive:"false" position:"0"`
 }
 
 type UpstreamRemoveArgs struct {

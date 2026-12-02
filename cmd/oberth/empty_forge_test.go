@@ -111,7 +111,7 @@ func (f *composedFixture) checkEmptyForgeAuthority(t *testing.T) {
 	f.forge.config.Store(&denied)
 	_, err := a.ProbeUpstream(t.Context(), "origin", "team/widget")
 	f.forge.config.Store(original)
-	if !refusedWith(err, gitport.ForgeReason) {
+	if !refusedWith(err, forgeKeyRefusedReason) {
 		t.Fatal("empty forge hid refused access", err)
 	}
 	f.enrollJoined(t)
