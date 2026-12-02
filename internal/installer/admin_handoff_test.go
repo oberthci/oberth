@@ -24,10 +24,15 @@ func TestAdministratorRotationReviewProtectsMatchingBackups(t *testing.T) {
 	text := strings.Join(plan.Review(), "\n")
 	for _, required := range []string{
 		"Current administrator key: " + first.Profile.AdminKey,
-		"Keep each backup's matching administrator key offline; rotation prunes local old keys.",
+		"Keep each backup's matching admin key offline; rotation prunes local old keys.",
 	} {
 		if !strings.Contains(text, required) {
 			t.Fatal("rotation review omits existing backup recovery", required)
+		}
+	}
+	for _, line := range plan.Review() {
+		if strings.HasPrefix(line, "Keep each backup") && len(line) > 80 {
+			t.Fatal("backup reminder exceeds 80 columns", line)
 		}
 	}
 }

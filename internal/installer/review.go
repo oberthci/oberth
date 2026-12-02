@@ -81,7 +81,7 @@ func review(p *Plan, release string) []string {
 	lines = append(lines, reviewHistory(p)...)
 	if p.previous.AdminKey != "" && !p.previous.BootstrapPending && !p.choices.keepAdministrator {
 		lines = append(lines, "Current administrator key: "+p.previous.AdminKey,
-			"Keep each backup's matching administrator key offline; rotation prunes local old keys.")
+			"Keep each backup's matching admin key offline; rotation prunes local old keys.")
 	}
 	lines = append(lines, StoreSnapshotHint, BackupLogHint)
 	return lines
