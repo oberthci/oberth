@@ -3,7 +3,7 @@ package fake
 import (
 	"context"
 	"github.com/oberthci/oberth/internal/model"
-	"slices"
+	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -30,8 +30,7 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 		if err != nil {
 			return err
 		}
-		r.Origin.Assisted = r.Origin.Assisted || r.Assistance.Count > 0
-		r.Origin.HoldExcluded = r.Origin.HoldExcluded || m.hasHoldEvidence(r)
+		m.markAssistance(&r, f.clock())
 		if u.ProjectCI && (r.Origin.HasAssistance()) {
 			return runProblem(publicerr.Conflict)
 		}
@@ -62,8 +61,24 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 	})
 }
 
-func (m *runMemory) hasHoldEvidence(r stateport.Run) bool {
-	return slices.ContainsFunc(m.events, func(e model.AgentEvent) bool { return e.RunID == r.ID && e.Kind == string(model.EventRunHeld) }) || stateport.ArmedStepMayHaveHeld(r.Admission.Plan, m.native[r.ID].Stored)
+func (m *runMemory) markAssistance(r *stateport.Run, at time.Time) {
+	if r.Origin.HasAssistance() {
+		return
+	}
+	if r.Assistance.Count > 0 {
+		r.Origin.Assisted = true
+		r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: r.Assistance.Cycles[0].Step}
+		return
+	}
+	for _, e := range m.events {
+		if e.RunID == r.ID && e.Kind == string(model.EventRunHeld) {
+			r.Origin.HoldExcluded = true
+			r.Origin.AssistanceExclusion = model.HeldExclusion(e.Data, at)
+			return
+		}
+	}
+	r.Origin.AssistanceExclusion = stateport.ArmedStepExclusion(r.Admission.Plan, m.native[r.ID].Stored)
+	r.Origin.HoldExcluded = r.Origin.AssistanceExclusion.Reason != ""
 }
 
 func (f *Runs) Cancel(ctx context.Context, a stateport.Action, u stateport.RunCancellation) (stateport.Obligation, error) {

@@ -143,7 +143,7 @@ func (s *Service) promotionSource(ctx context.Context, repo, sha string, allowUn
 	}
 	source := rows[0]
 	if source.Status != stepmodel.RunPassed || source.Origin.HasAssistance() {
-		return source, promotionRunEvidence(selected)
+		return source, promotionRunEvidence(source)
 	}
 	return source, nil
 }
@@ -230,6 +230,9 @@ func (s *Service) startPromotionRun(ctx context.Context, p model.Promotion, reas
 }
 
 func promotionRunEvidence(r stateport.Run) error {
+	if r.Origin.HasAssistance() && r.Origin.AssistanceExclusion.Reason != "" {
+		return publicerr.New(publicerr.Forbidden, "An unassisted pass is required.", r.Origin.AssistanceExclusion.Reason+"; start an unassisted run: run_rerun "+r.ID, nil)
+	}
 	if r.Origin.Resumed() && r.Status == stepmodel.RunPassed {
 		return publicerr.New(publicerr.Forbidden, "An unassisted pass is required.", "Start an unassisted run: run_rerun "+r.ID, nil)
 	}

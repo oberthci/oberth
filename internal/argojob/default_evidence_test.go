@@ -39,7 +39,7 @@ func TestDefaultArmedSourceFreeFastPassEvidence(t *testing.T) {
 	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "", Name: "probe", HoldArmed: true}}}
 	receipt := runlog.InfrastructureReceipt{RunID: "run", WorkflowUID: string(w.UID), NodeID: n.ID, Step: "", PodUID: string(pod.UID), Kind: "pod", Delivered: true}
 	out := project(t, argojob.Projection{RunID: "run", Workflow: w, Pods: []*core.Pod{pod}, Plan: plan, Infrastructure: []runlog.InfrastructureReceipt{receipt}})
-	if out.Status != stepmodel.RunPassed || len(out.Nodes) != 1 || stateport.ArmedStepMayHaveHeld(plan, out.Nodes) {
+	if out.Status != stepmodel.RunPassed || len(out.Nodes) != 1 || stateport.ArmedStepExclusion(plan, out.Nodes).Reason != "" {
 		t.Fatalf("default-armed source-free exit 0 lost ordinary evidence: status=%s nodes=%+v", out.Status, out.Nodes)
 	}
 }

@@ -2,6 +2,7 @@ package stateport_test
 
 import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"testing"
@@ -33,33 +34,33 @@ func TestArmedEvidenceChecksEveryNativeAttempt(t *testing.T) {
 					test.nodes[i].PodUID, test.nodes[i].PodContinuity = "pod", true
 				}
 			}
-			if got := stateport.ArmedStepMayHaveHeld(plan, test.nodes); got != test.excluded {
+			if got := (stateport.ArmedStepExclusion(plan, test.nodes).Reason != ""); got != test.excluded {
 				t.Fatal("wrong evidence decision", got, test)
 			}
 		})
 	}
 	plan.Entries = append(plan.Entries, admissioncontract.PlanEntry{Path: "unarmed", HoldEligible: true})
 	mixed := []stateport.Node{{Path: "build", Status: stepmodel.StepPassed, PodUID: "one", PodContinuity: true}, {Path: "unarmed", Status: stepmodel.StepFailed, PodUID: "two", PodContinuity: true}}
-	if stateport.ArmedStepMayHaveHeld(plan, mixed) {
+	if stateport.ArmedStepExclusion(plan, mixed).Reason != "" {
 		t.Fatal("eligible unarmed tolerated failure excluded run")
 	}
 	mixed[1].Status, mixed[1].PodRestarted = stepmodel.StepPassed, true
-	if !stateport.ArmedStepMayHaveHeld(plan, mixed) {
+	if stateport.ArmedStepExclusion(plan, mixed).Reason == "" {
 		t.Fatal("unarmed sibling restart escaped the armed run continuity rule")
 	}
 	plan.Entries[0].HoldArmed = false
-	if stateport.ArmedStepMayHaveHeld(plan, nil) {
+	if stateport.ArmedStepExclusion(plan, nil).Reason != "" {
 		t.Fatal("eligibility excluded an unarmed run")
 	}
 }
 func TestUnarmedDynamicEvidenceRemainsOrdinary(t *testing.T) {
 	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "loop", Dynamic: true}}}
 	nodes := []stateport.Node{{Path: "loop(0:a)", Status: stepmodel.StepPassed}, {Path: "loop(1:b)", Status: stepmodel.StepFailed}}
-	if stateport.ArmedStepMayHaveHeld(plan, nodes) {
+	if stateport.ArmedStepExclusion(plan, nodes).Reason != "" {
 		t.Fatal("unarmed failed loop changed evidence eligibility")
 	}
 	nodes[1].Status = stepmodel.StepPassed
-	if stateport.ArmedStepMayHaveHeld(plan, nodes) {
+	if stateport.ArmedStepExclusion(plan, nodes).Reason != "" {
 		t.Fatal("successful loop lost eligibility")
 	}
 }
@@ -67,7 +68,7 @@ func TestUnarmedDynamicEvidenceRemainsOrdinary(t *testing.T) {
 func TestUnarmedParentRetryHistoryIsOrdinary(t *testing.T) {
 	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "group.build"}}}
 	nodes := []stateport.Node{{Path: "group.build", Attempt: 9, Order: []int{0, 9}, Status: stepmodel.StepFailed}, {Path: "group.build", Attempt: 1, Order: []int{1, 0}, Status: stepmodel.StepPassed}}
-	if stateport.ArmedStepMayHaveHeld(plan, nodes) {
+	if stateport.ArmedStepExclusion(plan, nodes).Reason != "" {
 		t.Fatal("unarmed parent retry changed evidence eligibility")
 	}
 }
@@ -76,12 +77,12 @@ func TestPodReplacementEvidenceUsesWholeRun(t *testing.T) {
 	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", HoldArmed: true}, {Path: "other"}}}
 	for _, path := range []string{"build", "other"} {
 		nodes := []stateport.Node{{NodeID: "other-final", Path: "other", Attempt: 2, Status: stepmodel.StepPassed, PodUID: "other-pod", PodContinuity: true}, {NodeID: "final", Path: "build", Attempt: 2, Status: stepmodel.StepPassed, PodUID: "final-pod", PodContinuity: true}, {NodeID: "old", Path: path, Attempt: 1, Status: stepmodel.StepPassed, PodReplaced: true, PodUID: "old-pod", PodContinuity: true}}
-		if !stateport.ArmedStepMayHaveHeld(plan, nodes) {
+		if stateport.ArmedStepExclusion(plan, nodes).Reason == "" {
 			t.Fatal("replacement was hidden by a later attempt or unarmed sibling", path)
 		}
 		unarmed := plan.Clone()
 		unarmed.Entries[0].HoldArmed = false
-		if stateport.ArmedStepMayHaveHeld(unarmed, nodes) {
+		if stateport.ArmedStepExclusion(unarmed, nodes).Reason != "" {
 			t.Fatal("replacement excluded an unarmed run", path)
 		}
 	}
@@ -92,12 +93,12 @@ func TestPodContinuityEvidenceUsesWholeRun(t *testing.T) {
 	for _, path := range []string{"build", "other"} {
 		for _, uid := range []string{"", "late-pod"} {
 			nodes := []stateport.Node{{NodeID: "other-final", Path: "other", Attempt: 2, Status: stepmodel.StepPassed, PodUID: "other-pod", PodContinuity: true}, {NodeID: "final", Path: "build", Attempt: 2, Status: stepmodel.StepPassed, PodUID: "proven", PodContinuity: true}, {NodeID: "old", Path: path, Attempt: 1, Status: stepmodel.StepPassed, PodUID: uid}}
-			if !stateport.ArmedStepMayHaveHeld(plan, nodes) {
+			if stateport.ArmedStepExclusion(plan, nodes).Reason == "" {
 				t.Fatal("unproven Pod continuity became evidence", path, uid)
 			}
 			unarmed := plan.Clone()
 			unarmed.Entries[0].HoldArmed = false
-			if stateport.ArmedStepMayHaveHeld(unarmed, nodes) {
+			if stateport.ArmedStepExclusion(unarmed, nodes).Reason != "" {
 				t.Fatal("unarmed run lost evidence", path, uid)
 			}
 		}
@@ -115,8 +116,9 @@ func TestArmedEarlierAttemptCannotBecomeEvidence(t *testing.T) {
 			if reversed {
 				nodes[0], nodes[1] = nodes[1], nodes[0]
 			}
-			if !stateport.ArmedStepMayHaveHeld(plan, nodes) {
-				t.Fatal("earlier potentially held attempt became evidence", status, reversed)
+			want := model.AssistanceExclusion{Reason: model.AssistanceHoldUnknown, Step: "group.build"}
+			if got := stateport.ArmedStepExclusion(plan, nodes); got != want {
+				t.Fatal("earlier potentially held attempt lost its exclusion cause", got, want, status, reversed)
 			}
 		}
 	}

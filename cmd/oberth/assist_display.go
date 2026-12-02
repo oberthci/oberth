@@ -13,7 +13,7 @@ func assistSummary(run map[string]any) string {
 	if err == nil && count > 0 {
 		return fmt.Sprintf("assisted ×%d", count)
 	}
-	if run["assist_requested"] == true && !strings.HasSuffix(publicText(run["display_reason"]), "; not evidence") {
+	if run["assist_requested"] == true && run["assistance_exclusion"] == nil && !strings.HasSuffix(publicText(run["display_reason"]), "; not evidence") {
 		if rows, ok := run["unarmed_steps"].([]any); ok && len(rows) > 0 {
 			return "assist requested (unused)"
 		}
@@ -36,6 +36,11 @@ func renderPatch(out io.Writer, value map[string]any) error {
 }
 
 func renderAssistFacts(out io.Writer, run map[string]any, detail bool) error {
+	if cause, ok := run["assistance_exclusion"].(map[string]any); ok {
+		if err := writeWrapped(out, publicText(cause["reason"])+" · "+assistStep(cause["step"])); err != nil {
+			return err
+		}
+	}
 	if text := assistSummary(run); text != "" {
 		if err := writeWrapped(out, text); err != nil {
 			return err

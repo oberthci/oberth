@@ -117,7 +117,7 @@ func delta2FinishObservation(t *testing.T, p *admissioncontract.PreparedAdmissio
 	if out.Status != stepmodel.RunPassed {
 		t.Fatal("fixture not passed", out)
 	}
-	t.Logf("sealed plan=%+v final native nodes=%+v excluded=%v", p.View().Plan.Entries, out.Nodes, stateport.ArmedStepMayHaveHeld(p.View().Plan, out.Nodes))
+	t.Logf("sealed plan=%+v final native nodes=%+v excluded=%v", p.View().Plan.Entries, out.Nodes, (stateport.ArmedStepExclusion(p.View().Plan, out.Nodes).Reason != ""))
 	s := compositionStore(t)
 	registerCompositionRepository(t, s, "forge/org/repo")
 	r := requestForProgress()

@@ -116,7 +116,7 @@ func TestPodContinuityRequiresCompleteIdentity(t *testing.T) {
 			if len(out.Nodes) != 1 || out.Nodes[0].PodContinuity != (field == "complete") {
 				t.Fatal("wrong physical Pod proof", field, out.Nodes)
 			}
-			if stateport.ArmedStepMayHaveHeld(in.Plan, out.Nodes) != (field != "complete") {
+			if (stateport.ArmedStepExclusion(in.Plan, out.Nodes).Reason != "") != (field != "complete") {
 				t.Fatal("unproven identity became evidence", field, out.Nodes)
 			}
 		})

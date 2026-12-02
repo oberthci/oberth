@@ -31,7 +31,7 @@ func TestReviewMissingCurrentNodeMustExclude(t *testing.T) {
 		plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", HoldArmed: true}}}
 		old := stateport.Node{NodeID: "build", Path: "build", Attempt: 1, Status: stepmodel.StepPassed, PodName: "old", PodUID: "old", PodContinuity: true, Exit: new(0)}
 		out := project(t, argojob.Projection{RunID: "run", Workflow: w, Plan: plan, PreviousNodes: []stateport.Node{old}})
-		if !stateport.ArmedStepMayHaveHeld(plan, out.Nodes) {
+		if stateport.ArmedStepExclusion(plan, out.Nodes).Reason == "" {
 			t.Fatalf("missing current proof retained as ordinary evidence; offloaded=%v", offloaded)
 		}
 	}

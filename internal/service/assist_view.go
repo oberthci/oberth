@@ -9,6 +9,9 @@ import (
 )
 
 func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, out *apicontract.RunRecord) error {
+	if r.Origin.HasAssistance() {
+		out.AssistanceExclusion = r.Origin.AssistanceExclusion
+	}
 	if q.AssistAfter < 0 || q.AssistLimit < 0 || q.AssistLimit > 200 {
 		return bad("assist page")
 	}

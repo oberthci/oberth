@@ -25,7 +25,7 @@ func TestArmedFinishMarkCommitsWithVerdict(t *testing.T) {
 	}
 	unchanged, err := s.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if unchanged.Origin.HasAssistance() || unchanged.Status != r.Status || unchanged.Revision != r.Revision {
+	if unchanged.Origin.HasAssistance() || unchanged.Origin.AssistanceExclusion.Reason != "" || unchanged.Status != r.Status || unchanged.Revision != r.Revision {
 		t.Fatal("failed finish leaked mark or verdict", unchanged)
 	}
 	_, err = s.writer.ExecContext(t.Context(), `DROP TRIGGER refuse_armed_finish`)
@@ -40,7 +40,7 @@ func TestArmedFinishMarkCommitsWithVerdict(t *testing.T) {
 	defer reopened.Close()
 	stored, err := reopened.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if !stored.Origin.HoldExcluded || stored.Origin.Assisted || stored.Status != stepmodel.RunPassed {
+	if stored.Origin.AssistanceExclusion.Reason != "hold state unknown" || !stored.Origin.HoldExcluded || stored.Origin.Assisted || stored.Status != stepmodel.RunPassed {
 		t.Fatal("reopen lost atomic evidence decision", stored)
 	}
 }

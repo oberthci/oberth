@@ -24,7 +24,8 @@ assist_count counts attempted interventions, including no-exec resume and unknow
 several execs in one generation share a cycle. It does not count successful fixes.
 Show the ordered steps, actors, outcomes and fixed causes from cycle history. Assisted and resumed
 runs are never evidence. Assist opt-in alone, with all steps passing and no interventions, stays
-ordinary evidence. A count of zero alone does not authorize promotion.
+ordinary evidence. A count of zero alone does not authorize promotion. Read run_get's
+assistance_exclusion reason and step for the frozen cause; promotion refusals name that cause.
 Native deadlines keep counting; neither fixes nor restarts renew the original absolute hold expiry.
 Default offers use assist.default_ttl_seconds (shipped as 180 seconds); explicit -o oberth.assist=1
 uses assist.ttl_seconds (default 1200 seconds). Read run_hold_list for the hold's remaining time

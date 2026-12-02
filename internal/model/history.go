@@ -26,11 +26,12 @@ type RunCause struct {
 type RunOrigin struct {
 	RunCause
 	// RequestedFile retains an explicit selector even when admission was refused.
-	RequestedFile string `json:"requested_file,omitempty"`
-	Assisted      bool   `json:"assisted"`
-	HoldExcluded  bool   `json:"hold_excluded,omitempty"`
-	WorkflowName  string `json:"workflow_name"`
-	WorkflowUID   string `json:"workflow_uid"`
+	RequestedFile       string              `json:"requested_file,omitempty"`
+	Assisted            bool                `json:"assisted"`
+	HoldExcluded        bool                `json:"hold_excluded,omitempty"`
+	AssistanceExclusion AssistanceExclusion `json:"assistance_exclusion,omitzero"`
+	WorkflowName        string              `json:"workflow_name"`
+	WorkflowUID         string              `json:"workflow_uid"`
 	// ResumedFrom names the failed run whose Workflow this run resumed on a
 	// fixed commit. It is write-once; a resumed run is never evidence.
 	ResumedFrom string          `json:"resumed_from,omitempty"`

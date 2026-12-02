@@ -70,6 +70,7 @@ func (s *Store) insertRun(ctx context.Context, tx *sql.Tx, input stateport.Accep
 		}
 		result.Origin.ResumedFrom, result.Origin.ResumeUID, result.Origin.WorkflowName = origin.ResumedFrom, origin.ResumeUID, origin.WorkflowName
 		result.Origin.ResumePlan, result.Origin.Assisted = origin.ResumePlan, true
+		result.Origin.AssistanceExclusion = origin.AssistanceExclusion
 	}
 	var admission any
 	if input.Prepared != nil {

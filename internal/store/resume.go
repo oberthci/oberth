@@ -34,6 +34,10 @@ func resumeOrigin(ctx context.Context, tx *sql.Tx, input stateport.Acceptance) (
 	if found != 0 {
 		return o, publicerr.New(publicerr.Conflict, "run is already resumed", "Push the fix with -o oberth.run=1 for a full unassisted run.", nil)
 	}
+	o.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceResumed}
+	if old.Failure != nil {
+		o.AssistanceExclusion.Step = old.Failure.Step
+	}
 	return o, resumePlanChecks(ctx, tx, input, old)
 }
 

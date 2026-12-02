@@ -43,6 +43,9 @@ func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 			return err
 		}
 	}
+	if !w.run.Origin.HasAssistance() {
+		w.run.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: q.Step}
+	}
 	w.run.Origin.Assisted = true
 	_, err = tx.ExecContext(ctx, `UPDATE runs SET origin=?,revision=revision+1 WHERE id=?`, encode(w.run.Origin), q.RunID)
 	return databaseError(err)

@@ -45,8 +45,8 @@ and Pod. Never commit or push between live fixes. At the last hold before final 
 preserve the complete combined patch with run_patch. Confirm its sha256 against the final run_get
 patch_digest; apply and verify at base_commit C. Show the complete patch to the person for review
 before committing. Make ONE fix commit; push with -o oberth.run=1 for
-fresh unassisted RF. A green run with assist available but unused promotes directly.
-After a hold or intervention, only RF's exact pass promotes; Assisted runs are never evidence.
+fresh unassisted RF. Unused assist stays evidence; Assisted runs never do.
+run_get shows a frozen assistance_exclusion reason and step only for assistance exclusions.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
 Revert the binary change before release. Never print secrets, credential files or the environment
 during assistance. Follow the [fix/resume reference](

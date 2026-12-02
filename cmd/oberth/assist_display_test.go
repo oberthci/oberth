@@ -84,3 +84,54 @@ func TestRunListDoesNotAddAssistLines(t *testing.T) {
 		}
 	}
 }
+
+func TestAssistanceExclusionDecodedCLI(t *testing.T) {
+	for _, reason := range []string{"held", "hold expired", "pod replaced", "hold state unknown", "resumed"} {
+		for _, step := range []string{"build", ""} {
+			raw, err := json.Marshal(map[string]any{"id": "run", "status": "passed", "ref": "refs/heads/topic", "display_reason": "assisted; not evidence", "assistance_exclusion": map[string]string{"reason": reason, "step": step}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, detail := range []bool{false, true} {
+				var out bytes.Buffer
+				app := application{out: &out}
+				if err := app.render(raw, false, commonOptions{detail: detail}); err != nil {
+					t.Fatal(err)
+				}
+				want := reason + " · " + assistStep(step)
+				if !strings.Contains(out.String(), want+"\n") {
+					t.Fatal("missing one-line cause and step", want, out.String())
+				}
+			}
+		}
+	}
+}
+
+func TestAssistanceExclusionSuppressesUnusedOffer(t *testing.T) {
+	raw := []byte(`{"id":"run","status":"failed","ref":"refs/heads/topic","display_reason":"step failed","assist_requested":true,"assist_count":0,"assistance_exclusion":{"reason":"held","step":"build"}}`)
+	var out bytes.Buffer
+	app := application{out: &out}
+	if err := app.render(raw, false, commonOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "unused") || !strings.Contains(out.String(), "held · build") {
+		t.Fatal("held failure displayed unused availability", out.String())
+	}
+}
+
+func TestUnarmedAssistanceExclusionDecodedCLI(t *testing.T) {
+	raw := []byte(`{"id":"run","status":"failed","ref":"refs/heads/topic","display_reason":"step failed","assist_requested":true,"assist_count":0,"unarmed_steps":[{"step":"other","reason":"not armed: retries on failure"}],"assistance_exclusion":{"reason":"held","step":"build"}}`)
+	var out bytes.Buffer
+	app := application{out: &out}
+	if err := app.render(raw, false, commonOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"held · build", "other", "not armed: retries on failure"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatal("lost exclusion or unarmed diagnostic", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "unused") {
+		t.Fatal("held run advertised unused assistance", out.String())
+	}
+}

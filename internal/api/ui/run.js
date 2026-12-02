@@ -2,7 +2,7 @@
 function assistStep(step) { return step || "root"; }
 function assistSummary(run) {
  if (run.assist_count > 0) return "assisted ×" + run.assist_count;
- return run.assist_requested && !(run.display_reason || "").endsWith("; not evidence") ? "assist available (unused)" : "";
+ return run.assist_requested && !run.assistance_exclusion && !(run.display_reason || "").endsWith("; not evidence") ? "assist available (unused)" : "";
 }
 function runMessage(run) { return [run.selected_file ? run.selected_file + " selected" : "", run.assist_count > 0 ? assistSummary(run) : "", run.display_reason].filter(Boolean).join(" · "); }
 function runIdentity(run) {
@@ -54,6 +54,7 @@ function runHeader(run, actions, open) {
  return [row,
   run.selected_file ? summaryLine("Workflow: " + run.selected_file, "run-file") : null,
   runReason(run),
+  run.assistance_exclusion ? summaryLine(run.assistance_exclusion.reason + " · " + assistStep(run.assistance_exclusion.step), "run-exclusion") : null,
   h("div", {class: "run-meta muted"}, h("div", {class: "run-metadata"}, h("span", {class: "run-ref", title: run.repo + " · " + refName(run.ref)}, run.repo + " · " + refName(run.ref)), runIdentity(run), origin ? h("span", {class: "meta-extra", "aria-label": "Started by"}, " · " + origin) : null,
    h("span", {class: "meta-extra"}, " · ", run.started_at ? "Started " : "Created ", h("time", {datetime: run.started_at || run.created_at, title: fullTimes(run)}, time(run.started_at || run.created_at)))), runDetail(run, open, origin))].filter(Boolean);
 }

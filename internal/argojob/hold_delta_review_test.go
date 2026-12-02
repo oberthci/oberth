@@ -119,7 +119,7 @@ func assertFailedArmedRunExcluded(t *testing.T) {
 	t.Helper()
 	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "produce", HoldArmed: true}}}
 	nodes := []stateport.Node{{NodeID: "produce", Path: "produce", Attempt: 1, Status: stepmodel.StepFailed, Exit: new(7)}}
-	if !stateport.ArmedStepMayHaveHeld(plan, nodes) {
+	if stateport.ArmedStepExclusion(plan, nodes).Reason == "" {
 		t.Fatal("uninspected armed failure became ordinary evidence")
 	}
 }
