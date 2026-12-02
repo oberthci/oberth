@@ -79,7 +79,7 @@ type mutexCarrier struct {
 }
 
 func mutexCarriers() []mutexCarrier {
-	return []mutexCarrier{
+	return append([]mutexCarrier{
 		{"workflow", "spec", func(_ *testing.T, d *checkDocument, s *wfv1.Synchronization) { d.wf.Spec.Synchronization = s }},
 		{"template", `spec.templates["main"]`, func(_ *testing.T, d *checkDocument, s *wfv1.Synchronization) { d.template().Synchronization = s }},
 		{"template defaults", "spec.templateDefaults", func(_ *testing.T, d *checkDocument, s *wfv1.Synchronization) {
@@ -127,7 +127,7 @@ func mutexCarriers() []mutexCarrier {
 			}
 			d.request.Defaults.Digest = sourcecontract.Digest(canonical)
 		}},
-	}
+	}, nestedDefaultCarriers()...)
 }
 
 func TestMutexNamesAreNotRewritten(t *testing.T) {

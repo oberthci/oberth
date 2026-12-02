@@ -147,6 +147,7 @@ func (g *graph) spec(s *wfv1.WorkflowSpec, where string, shared bool) {
 			n.scope = "shared"
 		}
 		g.admitNode(n)
+		g.inlineSynchronization(n.template, n.path)
 	}
 }
 func (g *graph) admitNode(n *node) {

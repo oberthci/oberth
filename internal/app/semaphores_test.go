@@ -17,7 +17,7 @@ import (
 func TestSynchronizationAdmissionInEveryWorkflowFile(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{workflowpolicy.BuildFile, workflowpolicy.ReleaseFile, ".oberth/selected.yaml"} {
-		for _, placement := range []string{"workflow", "template"} {
+		for _, placement := range []string{"workflow", "template", "defaults steps", "defaults DAG"} {
 			for _, kind := range []string{"resources", "mutex", "semaphore"} {
 				for _, mode := range []string{"check", "push"} {
 					t.Run(file+"/"+placement+"/"+kind+"/"+mode, func(t *testing.T) {
@@ -49,8 +49,22 @@ func checkSynchronizationFile(t *testing.T, tc synchronizationCase) {
 		t.Fatal("native controls refused", err)
 	}
 	got := prepared.View()
-	if got.SelectedFile != tc.file || !reflect.DeepEqual(got.Workflow.Spec.Affinity, w.Spec.Affinity) || !reflect.DeepEqual(got.Workflow.Spec.Templates[0].Container.Resources, w.Spec.Templates[0].Container.Resources) || !reflect.DeepEqual(got.Workflow.Spec.Synchronization, w.Spec.Synchronization) || !reflect.DeepEqual(got.Workflow.Spec.Templates[0].Synchronization, w.Spec.Templates[0].Synchronization) {
-		t.Fatal("admission changed native controls or selected file")
+	if got.SelectedFile != tc.file {
+		t.Fatal("admission changed selected file")
+	}
+	assertNativeSynchronizationPreserved(t, got.Workflow, w, tc.placement)
+}
+
+func assertNativeSynchronizationPreserved(t *testing.T, got, want *wfv1.Workflow, placement string) {
+	t.Helper()
+	if !reflect.DeepEqual(got.Spec.Affinity, want.Spec.Affinity) || !reflect.DeepEqual(got.Spec.Templates[0].Container.Resources, want.Spec.Templates[0].Container.Resources) || !reflect.DeepEqual(got.Spec.Synchronization, want.Spec.Synchronization) || !reflect.DeepEqual(got.Spec.Templates[0].Synchronization, want.Spec.Templates[0].Synchronization) {
+		t.Fatal("admission changed native controls")
+	}
+	if want.Spec.TemplateDefaults != nil {
+		want, got := synchronizationDefaultLeaf(want, placement), synchronizationDefaultLeaf(got, placement)
+		if !reflect.DeepEqual(got.Synchronization, want.Synchronization) || !reflect.DeepEqual(got.Container.Resources, want.Container.Resources) {
+			t.Fatal("admission changed native controls in defaults")
+		}
 	}
 }
 
@@ -90,8 +104,25 @@ func synchronizationWorkflow(kind, placement string) (*wfv1.Workflow, string) {
 		w.Spec.Synchronization = sync
 		return w, "spec.synchronization"
 	}
+	if placement == "defaults steps" || placement == "defaults DAG" {
+		leaf := w.Spec.Templates[0].DeepCopy()
+		leaf.Synchronization = sync
+		if placement == "defaults steps" {
+			w.Spec.TemplateDefaults = &wfv1.Template{Steps: []wfv1.ParallelSteps{{Steps: []wfv1.WorkflowStep{{Name: "child", Inline: leaf}}}}}
+			return w, `spec.templateDefaults.steps[0]["child"].inline.synchronization`
+		}
+		w.Spec.TemplateDefaults = &wfv1.Template{DAG: &wfv1.DAGTemplate{Tasks: []wfv1.DAGTask{{Name: "child", Inline: leaf}}}}
+		return w, "spec.templateDefaults.dag.tasks[child].inline.synchronization"
+	}
 	w.Spec.Templates[0].Synchronization = sync
 	return w, `spec.templates["build"].synchronization`
+}
+
+func synchronizationDefaultLeaf(w *wfv1.Workflow, placement string) *wfv1.Template {
+	if placement == "defaults steps" {
+		return w.Spec.TemplateDefaults.Steps[0].Steps[0].Inline
+	}
+	return w.Spec.TemplateDefaults.DAG.Tasks[0].Inline
 }
 
 func prepareSynchronization(t *testing.T, f *fixture, r app.Receive, mode string) (*admissioncontract.PreparedAdmission, error) {

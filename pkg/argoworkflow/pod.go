@@ -33,6 +33,21 @@ func (g *graph) synchronization(s *wfv1.Synchronization, where string) {
 		g.refuse(fmt.Sprintf("%s.semaphores[%d]", where, i), "semaphore")
 	}
 }
+
+// Inspect raw defaults before effective-template merging drops unused forms.
+func (g *graph) inlineSynchronization(t *wfv1.Template, where string) {
+	for _, c := range g.templateCalls(t, where) {
+		if !g.continuing() {
+			return
+		}
+		if c.inline != nil {
+			path := c.path + ".inline"
+			g.synchronization(c.inline.Synchronization, path+".synchronization")
+			g.inlineSynchronization(c.inline, path)
+		}
+	}
+}
+
 func (g *graph) mutex(mutex *wfv1.Mutex, where string) {
 	if mutex == nil {
 		g.refuse(where, "sync_null")
