@@ -28,6 +28,10 @@ func TestLiveInputReusesArgumentMetadata(t *testing.T) {
 func TestArgumentsDetachCachedIndexes(t *testing.T) {
 	typ := reflect.TypeFor[apicontract.EventsWaitArgs]()
 	first := apicontract.Arguments(typ)
+	other := apicontract.Arguments(typ)
+	if &first[0].Field.Index[0] == &other[0].Field.Index[0] {
+		t.Fatal("argument caller mutated declaration metadata: indexes alias")
+	}
 	original := first[0].Field.Index[0]
 	first[0].Field.Index[0] = 1000
 	first[0].Name = "changed"
