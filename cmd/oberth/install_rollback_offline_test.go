@@ -51,6 +51,7 @@ func signedMaintenanceFixtureAt(t *testing.T, base string) signedMaintenance {
 }
 
 func TestOfflineRollbackCommandUsesVerifiedRecordedSource(t *testing.T) {
+	t.Parallel()
 	for _, wrong := range []bool{false, true} {
 		t.Run(map[bool]string{false: "recorded version", true: "other signed version"}[wrong], func(t *testing.T) {
 			offlineRollbackCase(t, wrong)

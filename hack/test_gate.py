@@ -72,8 +72,8 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         src = vm / "src"
         script = (src / "hack/check.sh").read_text()
         entries = re.findall(r"(?m)^\s*run (python3 .*unittest.*)$", script)
-        self.assertEqual(7, len(entries))
-        entries.append(re.search(r"check\) run (python3 [^;]+)", script)[1])
+        self.assertEqual(8, len(entries))
+        entries.append(re.search(r"lane parity run (python3 [^\n]+)", script)[1])
         for entry in entries:
             args = shlex.split(entry)
             filtered = "unittest" in args and entry != entries[0]
@@ -124,7 +124,7 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         self.assertEqual(0, result.returncode, result.stdout)
         command = (self.fixture / "commands").read_text().splitlines()
         self.assertIn("GOMAXPROCS=" + command[command.index("--cpus") + 1], command)
-        limit = re.search(r"go test [^\n]*-timeout=(\d+)m", (self.fixture / "hack/check.sh").read_text())
+        limit = re.search(r'"-timeout=(\d+)m"', (self.fixture / "hack/check_go.py").read_text())
         deadline = re.search(r"--kill-after=15s (\d+)", result.stdout)
         self.assertGreater(int(deadline[1]), 2 * int(limit[1]) * 60)
 
@@ -467,9 +467,11 @@ class HoldNamespaceGate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp)
             for name, body in {
-                "python3": "exit 0\n",
+                "python3": 'case "$*" in *hack/check_go.py*) exec go test -v -race -count=1 -timeout=30m ./... ;; esac\nexit 0\n',
+                "bash": 'case "$*" in *hack/ui-check.sh*) exit 0 ;; esac\nexec /bin/bash "$@"\n',
                 "bao": "exit 0\n",
-                "lint": 'printf "fixture\\n"\n',
+                "chromium": "exit 0\n",
+                "lint": 'printf "%s\\n" "' + (root / "hack/lint-version").read_text().strip().removeprefix("v") + '"\n',
                 "go": 'case "$*" in *TestComposedStoreRefusesConditionedPathFromBranchPod*)\n'
                       '  printf "%s\\n" "--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (1.00s)"\n'
                       '  exit 0 ;; esac\n'
@@ -493,7 +495,7 @@ class HoldNamespaceGate(unittest.TestCase):
     def test_check_gate_refuses_an_unavailable_namespace_host(self):
         result = self.run_namespace_gate("check", "0")
         self.assertNotEqual(0, result.returncode, "test gate accepted skipped namespace tests")
-        self.assertIn("FAIL (1): env OBERTH_REQUIRE_HOLD_NAMESPACES=1 go test", result.stderr,
+        self.assertIn("FAIL (1): python3 -I hack/check_go.py", result.stderr,
                       "test gate accepted skipped namespace tests")
         self.assertIn("fixture user namespaces disabled", result.stdout)
 
@@ -505,6 +507,6 @@ class HoldNamespaceGate(unittest.TestCase):
     def test_local_test_gate_can_require_namespaces(self):
         result = self.run_namespace_gate("test", "1")
         self.assertNotEqual(0, result.returncode, "test gate accepted skipped namespace tests")
-        self.assertIn("FAIL (1): env OBERTH_REQUIRE_HOLD_NAMESPACES=1 go test", result.stderr,
+        self.assertIn("FAIL (1): python3 -I hack/check_go.py", result.stderr,
                       "test gate accepted skipped namespace tests")
         self.assertIn("fixture user namespaces disabled", result.stdout)

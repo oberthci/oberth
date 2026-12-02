@@ -2,7 +2,6 @@
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 export GOTMPDIR=${GOTMPDIR:-$HOME/.cache/go-tmp}
-export TMPDIR=$GOTMPDIR
 mkdir -p "$GOTMPDIR"
 source hack/steps.sh
 
@@ -16,21 +15,27 @@ store_check() {
     [[ $output == *'--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod ('* ]] || failure 1 'store-check did not pass the real-store condition test'
 }
 
-tests() {
-    local required=${1:-${OBERTH_REQUIRE_HOLD_NAMESPACES:-0}}
-    # Command fixtures include real binary builds before their package tests.
-    # Local checks require namespaces; sandboxed CI reports unavailable tests visibly.
-    run env OBERTH_REQUIRE_HOLD_NAMESPACES="$required" go test -v -race -count=1 -timeout=30m ./...
-    run go -C test/ordering test -race -count=1 -timeout=10m ./...
-    run env GOOS=darwin GOARCH=arm64 go vet -p=2 -buildvcs=false ./cmd/oberth/... ./internal/client/... ./internal/installer/... ./agent/...
-    run go vet -p=2 -buildvcs=false -tags base_image_qualification ./internal/sshserver ./cmd/oberth-release
+python_tests() {
     run python3 -I -m unittest discover -s hack -p 'test_history.py'
     run python3 -I -m unittest discover -s hack -p 'test_gate.py'
     run python3 -I -m unittest discover -s hack -p 'test_ui.py'
     run python3 -I -m unittest discover -s hack -p 'test_docs.py'
     run python3 -I -m unittest discover -s hack/guards -p 'test_*.py'
-    run python3 -I -m unittest discover -s hack/plans -p 'test_*.py'
     run python3 -I -m unittest discover -s hack/base-image -p 'test_*.py'
+}
+plan_tests() {
+    run python3 -I -m unittest discover -s hack/plans -p 'test_*.py'
+    run python3 -I -m unittest discover -s hack -p 'test_check*.py'
+}
+go_tests() {
+    if [[ ${1:-} == store ]]; then lane store store_check; fi
+    run python3 -I hack/check_go.py
+}
+vet() {
+    run go vet ./...
+    run go vet hack/checkfixture/main.go
+    run env GOOS=darwin GOARCH=arm64 go vet ./cmd/oberth/... ./internal/client/... ./internal/installer/... ./agent/...
+    run go vet -tags base_image_qualification ./internal/sshserver ./cmd/oberth-release
 }
 lint() {
     local pin tool
@@ -43,14 +48,76 @@ lint() {
     run "$tool" run --config .golangci.yml ./...
 }
 guards() {
-    python3 -I hack/guards/run.py || exit "$?"
+    run python3 -I hack/guards/run.py
+}
+
+# Logs survive scratch cleanup, including failed stages and package timings.
+init_check() {
+    CHECK_ROOT=$(mktemp -d "$GOTMPDIR/check.XXXXXX")
+    mkdir -p "${CHECK_ARTIFACTS:-$PWD/.cache/check}"
+    CHECK_ARTIFACTS=$(mktemp -d "${CHECK_ARTIFACTS:-$PWD/.cache/check}/run.XXXXXX")
+    export CHECK_ARTIFACTS
+    trap finish_check EXIT
+    printf 'check: p=%s parallel=%s shards=%s artifacts=%s\n' "$CHECK_P" "$CHECK_PARALLEL" "$CHECK_SHARDS" "$CHECK_ARTIFACTS"
+}
+finish_check() {
+    local status=$?
+    trap - EXIT
+    local file
+    for file in "$CHECK_ARTIFACTS"/*.clock; do
+        [[ ! -f $file ]] || cat "$file"
+    done
+    find "$CHECK_ROOT" -depth -delete || status=1
+    printf 'check-clock: total=%ss status=%s\n' "$SECONDS" "$status"
+    exit "$status"
+}
+lane() (
+    local name=$1
+    shift
+    export GOTMPDIR="$CHECK_ROOT/$name/go" TMPDIR="$CHECK_ROOT/$name/tmp"
+    export GOLANGCI_LINT_CACHE="$CHECK_ROOT/$name/lint"
+    export OBERTH_UI_ARTIFACTS="$CHECK_ARTIFACTS/$name/ui"
+    mkdir -p "$GOTMPDIR" "$TMPDIR" "$GOLANGCI_LINT_CACHE"
+    local started=$SECONDS
+    trap 'status=$?; printf "check-clock: stage=%s wall=%ss status=%s\n" "$name" "$((SECONDS-started))" "$status" > "$CHECK_ARTIFACTS/$name.clock"' EXIT
+    "$@"
+)
+tails() {
+    local required=$1 status=0 result pid
+    local pids=()
+    export OBERTH_REQUIRE_HOLD_NAMESPACES="$required"
+    lane go go_tests "${3:-}" &
+    pids+=("$!")
+    lane python python_tests &
+    pids+=("$!")
+    if [[ ${2:-} == ui ]]; then
+        lane ui run bash hack/ui-check.sh &
+        pids+=("$!")
+    fi
+    # Join every lane even on failure, so nothing outlives scratch cleanup.
+    for pid in "${pids[@]}"; do
+        result=0
+        wait "$pid" || result=$?
+        if ((status == 0 && result != 0)); then status=$result; fi
+    done
+    return "$status"
 }
 case ${1:-check} in
-    test) tests ;;
+    test) init_check; lane plans plan_tests; lane vet vet; tails "${OBERTH_REQUIRE_HOLD_NAMESPACES:-0}" ;;
     store-check) store_check ;;
-    lint) lint ;;
+    lint) init_check; lane lint lint ;;
     lint-selftest) run python3 -I hack/test_lint.py ;;
     guards) guards ;;
-    check) run python3 -I hack/plans/parity.py --check; store_check; tests 1; lint; guards; run bash hack/ui-check.sh ;;
+    check)
+        init_check
+        lane parity run python3 -I hack/plans/parity.py --check
+        lane plans plan_tests
+        command -v bao >/dev/null || failure 1 'store-check requires bao on PATH'
+        command -v chromium >/dev/null || failure 1 'check requires chromium on PATH'
+        lane vet vet
+        lane lint lint
+        lane guards guards
+        tails 1 ui store
+        ;;
     *) printf 'usage: %s test|store-check|lint|lint-selftest|guards|check\n' "$0" >&2; exit 2 ;;
 esac

@@ -9,6 +9,7 @@ import (
 )
 
 func TestHTTPSServicePortRefusesInvalidAndUndeclaredChoices(t *testing.T) {
+	t.Parallel()
 	for _, port := range []int{-1, 2222, 65536} {
 		f := setup(t)
 		f.choices.HTTPSServicePort = port
@@ -35,6 +36,7 @@ func TestHTTPSServicePortRefusesInvalidAndUndeclaredChoices(t *testing.T) {
 }
 
 func TestChartHTTPSServicePortRefusesIllegalPorts(t *testing.T) {
+	t.Parallel()
 	for _, port := range []int{-1, 0, 2222, 65536} {
 		ch, err := loader.Load(chartPath())
 		if err != nil {

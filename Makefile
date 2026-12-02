@@ -1,6 +1,9 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := check
 .NOTPARALLEL:
+# check.sh owns concurrent lanes. On Linux CHECK_P defaults to min(nproc/3, 8)
+# (at least 1); CHECK_PARALLEL=12 controls heavy tests, CHECK_SHARDS=6 the CLI.
+export CHECK_P CHECK_PARALLEL CHECK_SHARDS
 .PHONY: test store-check lint lint-selftest guards check dev deadcode release-bytes build-bytes static ui-check setup
 
 setup:

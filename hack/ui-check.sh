@@ -10,6 +10,7 @@ if ! command -v node >/dev/null; then
     exit 1
 fi
 export GOTMPDIR="${GOTMPDIR:-$HOME/.cache/go-tmp}"
+export TMPDIR="${TMPDIR:-$GOTMPDIR}"
 export GOMAXPROCS=2
 export OBERTH_UI_ARTIFACTS="${OBERTH_UI_ARTIFACTS:-$PWD/.cache/webui}"
 mkdir -p "$GOTMPDIR" "$OBERTH_UI_ARTIFACTS"
@@ -20,7 +21,7 @@ printf 'ui-browser: RUN (chromium is available)\n'
 export OBERTH_UI_STEP_FILE="$OBERTH_UI_ARTIFACTS/check-step"
 printf 'compile example server' > "$OBERTH_UI_STEP_FILE"
 if { timeout --signal=KILL 180s bash -ec '
-    go test -c -p=1 -buildvcs=false -o "$OBERTH_UI_BINARY" ./internal/api
+    go test -c -p="${CHECK_P:-1}" -buildvcs=false -o "$OBERTH_UI_BINARY" ./internal/api
     printf "launch browser" > "$OBERTH_UI_STEP_FILE"
     node hack/webui/check.mjs "$@"
 ' ui-check "$@"; } 2> "$OBERTH_UI_ARTIFACTS/check-stderr"; then

@@ -14,6 +14,7 @@ import (
 )
 
 func TestUpgradeBudgetStartsAfterApproval(t *testing.T) {
+	t.Parallel()
 	f := pendingBudgetUpgrade(t)
 	flags := installationFlags("upgrade")
 	if err := flags.Parse([]string{"--version", "v0.2.0", "--release-dir", f.target, "--no-backup", "--yes"}); err != nil {

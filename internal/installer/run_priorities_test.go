@@ -8,6 +8,7 @@ import (
 )
 
 func TestRunPrioritiesAreExplicitNonpreemptingAndRetained(t *testing.T) {
+	t.Parallel()
 	assertRunClassCount(t, rendered(t, nil), 4)
 	values, err := installer.RunPriorityChoices(`{"release":10000,"ordinary":0}`)
 	if err != nil {
@@ -34,6 +35,7 @@ func TestRunPrioritiesAreExplicitNonpreemptingAndRetained(t *testing.T) {
 }
 
 func TestRunPrioritiesCanBeClearedWithoutChangingCap(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	parallel := 7
 	f.choices.Parallel = &parallel

@@ -9,6 +9,7 @@ import (
 )
 
 func TestLogRetentionBudgetRefusalAndReview(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		budget any
 		size   string
@@ -49,6 +50,7 @@ func TestLogRetentionBudgetRefusalAndReview(t *testing.T) {
 }
 
 func TestDefaultLogRetentionReviewUsesIntegerBytes(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	p, err := f.engine.Prepare(t.Context(), f.release, f.choices)
 	if err != nil {

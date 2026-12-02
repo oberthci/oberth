@@ -22,6 +22,7 @@ import (
 // The walk's shape: the readiness wait expired, the target revision stayed
 // deployed and the server then became ready on the target version.
 func TestReadyTargetAfterExpiredWaitCompletesTheRecordWithoutChanges(t *testing.T) {
+	t.Parallel()
 	f, app, out, diagnostic := expiredReadinessUpgrade(t)
 	f.session.engine.CheckEndpoint = func(_ context.Context, p installer.Profile) error {
 		if p.ServerVersion != f.charts.History.Latest.Version {
@@ -53,6 +54,7 @@ func TestReadyTargetAfterExpiredWaitCompletesTheRecordWithoutChanges(t *testing.
 }
 
 func TestTargetNotReadyAfterExpiredWaitIsStillRepaired(t *testing.T) {
+	t.Parallel()
 	f, app, out, diagnostic := expiredReadinessUpgrade(t)
 	// The interrupted revision never serves; the rolled-back and reapplied ones do.
 	stopped := f.charts.History.Latest.Number
@@ -76,6 +78,7 @@ func TestTargetNotReadyAfterExpiredWaitIsStillRepaired(t *testing.T) {
 }
 
 func TestReadyTargetThatStopsAfterReviewAsksForAnotherReview(t *testing.T) {
+	t.Parallel()
 	f, app, _, _ := expiredReadinessUpgrade(t)
 	f.session.engine.CheckEndpoint = func(context.Context, installer.Profile) error { return nil }
 	plan := planSignedFixture(t, &f)

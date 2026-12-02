@@ -16,6 +16,7 @@ import (
 )
 
 func TestOfflineRecordedRepairReviewsNeverReadyUpgradeWithoutLiveMetadata(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	plan := planSignedFixture(t, &f)
 	checks, pauses := 0, 0

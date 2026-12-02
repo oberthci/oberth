@@ -24,22 +24,41 @@ func runFixture(ctx context.Context, key []byte) error {
 	if err != nil {
 		return err
 	}
-	files, err := fixtureOverlay(ctx, directory, key, parentArgs)
+	binary, flags, err := buildFixture(ctx, directory, key, parentArgs)
 	if err != nil {
 		return err
 	}
+	command := fixtureCommand(ctx, binary, os.Args[1:])
+	command.Env = append(os.Environ(), "GOFLAGS="+flags)
+	return command.Run()
+}
+
+// Build compiles a consumer fixture once for tooling that runs test shards.
+// Call from the consumer directory; caller overlays must be in GOFLAGS.
+// The returned flags preserve those overlays for nested product builds.
+func Build(ctx context.Context, directory string) (binary, flags string, err error) {
+	key, err := fixturePublicKey()
+	if err != nil {
+		return "", "", err
+	}
+	return buildFixture(ctx, directory, key, nil)
+}
+
+func buildFixture(ctx context.Context, directory string, key []byte, parentArgs []string) (string, string, error) {
+	files, err := fixtureOverlay(ctx, directory, key, parentArgs)
+	if err != nil {
+		return "", "", err
+	}
 	binary := filepath.Join(directory, "oberth-fixture.test")
-	args := []string{"test", "-c", "-p=1", "-buildvcs=false", "-timeout=" + flagTimeout(), "-overlay=" + files.overlay, "-o", binary}
+	args := []string{"test", "-c", "-buildvcs=false", "-overlay=" + files.overlay, "-o", binary}
 	if raceEnabled {
 		args = append(args, "-race")
 	}
 	args = append(args, ".")
 	if err = fixtureCommand(ctx, files.goTool, args).Run(); err != nil {
-		return err
+		return "", "", err
 	}
-	command := fixtureCommand(ctx, binary, os.Args[1:])
-	command.Env = append(os.Environ(), "GOFLAGS="+files.goFlags)
-	return command.Run()
+	return binary, files.goFlags, nil
 }
 
 type fixtureFiles struct{ overlay, goTool, goFlags string }

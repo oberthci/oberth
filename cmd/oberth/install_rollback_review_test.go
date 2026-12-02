@@ -10,6 +10,7 @@ import (
 )
 
 func TestRollbackReviewShowsRecordAndExistingCommandWithoutWrites(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	upgradeSignedFixture(t, &f)
 	record := filepath.Join(f.session.app.base, "installed", "rollback.json")

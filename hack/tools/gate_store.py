@@ -12,7 +12,7 @@ class StoreCheck(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory(dir=os.environ.get("GOTMPDIR")) as tmp:
             binary = Path(tmp)
-            for name in ("bash", "dirname", "env", "mkdir"):
+            for name in ("bash", "dirname", "env", "mkdir", "mktemp", "cat", "find"):
                 (binary / name).symlink_to(shutil.which(name))
             bodies = {
                 "python3": "exit 0\n",

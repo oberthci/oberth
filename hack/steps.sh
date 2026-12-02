@@ -8,8 +8,18 @@ failure() {
 trap 'failure "$?" "$BASH_COMMAND"' ERR
 export GOTMPDIR="${GOTMPDIR:-$HOME/.cache/go-tmp}"
 mkdir -p "$GOTMPDIR"
-export TMPDIR="$GOTMPDIR"
-export GOFLAGS="${GOFLAGS:-} -p=2 -buildvcs=false"
+export TMPDIR="${TMPDIR:-$GOTMPDIR}"
+if [[ -z ${CHECK_P:-} ]]; then
+    cores=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || printf 3)
+    CHECK_P=$((cores / 3))
+    ((CHECK_P > 0)) || CHECK_P=1
+    ((CHECK_P <= 8)) || CHECK_P=8
+fi
+export CHECK_P CHECK_PARALLEL=${CHECK_PARALLEL:-12} CHECK_SHARDS=${CHECK_SHARDS:-6}
+for setting in CHECK_P CHECK_PARALLEL CHECK_SHARDS; do
+    [[ ${!setting} =~ ^[1-9][0-9]*$ ]] || failure 2 "$setting must be a positive integer"
+done
+export GOFLAGS="${GOFLAGS:-} -p=$CHECK_P -buildvcs=false"
 run() {
     printf '+'
     printf ' %q' "$@"
@@ -24,8 +34,3 @@ run() {
         exit "$status"
     fi
 }
-
-# Top-level boundaries include lint preparation and the unwrapped guards step.
-if [[ ${BASH_SOURCE[1]:-} == hack/check.sh || ${BASH_SOURCE[1]:-} == */hack/check.sh ]]; then
-    trap 'printf "check-clock: %ss\n" "$SECONDS"' DEBUG EXIT
-fi

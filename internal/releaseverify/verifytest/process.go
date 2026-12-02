@@ -3,14 +3,11 @@ package verifytest
 import (
 	"context"
 	"errors"
-	"flag"
 	"os"
 	"os/exec"
 	"syscall"
 	"time"
 )
-
-func flagTimeout() string { return flag.Lookup("test.timeout").Value.String() }
 
 func fixtureCommand(ctx context.Context, name string, args []string) *exec.Cmd {
 	command := exec.CommandContext(ctx, name, args...)

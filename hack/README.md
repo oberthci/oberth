@@ -10,9 +10,32 @@ go install -p=2 -buildvcs=false github.com/golangci/golangci-lint/v2/cmd/golangc
 
 `make test` runs race-enabled unit tests; `make lint` checks `.golangci.yml`;
 `make guards` checks the declared package imports, retired words, spec references,
-requirement coverage and unused code. `make check` first validates the portable
-plans, then runs tests (including the Python tooling fixtures), lint and guards,
-stopping at the first error and printing the failed command.
+requirement coverage and unused code. `make check` first runs parity, plan and
+check-tooling fixtures, vet (native, Darwin and qualification tags), lint and
+guards, stopping on failure. Then Go tests, Python tooling fixtures and the
+browser check run concurrently. Every lane is joined and any failure fails the
+check. The required store test runs before the rest of the Go lane.
+Full `make check` requires `bao` and `chromium` on PATH; standalone `ui-check`
+continues to report its explicit browser prerequisite skip.
+
+`CHECK_P` overrides Go package/build parallelism (default: CPU count divided by
+three, at least one, at most eight). `CHECK_PARALLEL` sets `-parallel` for the
+installer and command shards (default 12). `CHECK_SHARDS` sets the number of
+command processes (default six). These work as environment or make variables:
+`make check CHECK_P=6 CHECK_PARALLEL=12 CHECK_SHARDS=6`. An inherited
+`GOMAXPROCS` remains in effect; it does not cap `t.Parallel` in the heavy packages.
+The command test fixture is compiled once with the existing signing overlay,
+then test names are hashed into disjoint shards. Subtests and fuzz seed corpora
+stay with their parent. Benchmarks retain the ordinary `go test` behavior.
+`tests run: N/N` checks actual starts and completions against that inventory.
+
+Each check invocation and concurrent lane has private `GOTMPDIR`, `TMPDIR` and
+lint cache directories. The build cache can be shared. Browser artifacts also
+stay private. `check-clock` prints stage and package wall times at the end;
+command shard times are separate entries for the same package and must not be
+added to estimate elapsed wall time. Logs, shard assignments and before/after
+command test names remain under `.cache/check/run.*` (`CHECK_ARTIFACTS` changes
+the parent directory); scratch is deleted after all lanes finish.
 `make test` and `make check` require the hold namespace controls with `OBERTH_REQUIRE_HOLD_NAMESPACES=1`; unavailable user, mount or PID namespaces fail this gate. CI runs this in its separate test step, outside the private policy delivery. Direct tests may skip with the prerequisite reason, visible with `go test -v` or `-json`.
 Lint defaults to the pinned `hack/lint-tool.sh`; `GOLANGCI_LINT` overrides it with an executable matching the pin. `make lint-selftest`
 checks budget boundaries and refusals in disposable modules under `GOTMPDIR`.

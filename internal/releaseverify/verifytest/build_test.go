@@ -1,13 +1,45 @@
 package verifytest
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/releaseverify"
 )
 
+func checkSharedFixture(t *testing.T) {
+	t.Helper()
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	overlay := consumerOverlay(t, root, "environment", false)
+	key, _ := releaseverify.PublicKey()
+	digest := sha256.Sum256(key)
+	t.Chdir(filepath.Join(root, "internal/releaseverify/verifytest/testdata/overlay"))
+	t.Setenv("GOFLAGS", "'-overlay="+overlay+"'")
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	binary, flags, err := Build(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := fixtureCommand(ctx, binary, []string{"-test.timeout=2m", "-test.run=^TestForwardedOverlay$", "-test.v"})
+	command.Stdout, command.Stderr = nil, nil
+	command.Env = append(os.Environ(), "GOFLAGS="+flags, "OBERTH_OVERLAY_EXPECT=environment", "OBERTH_OVERLAY_PRODUCT_PIN_SHA256="+hex.EncodeToString(digest[:]))
+	if raw, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("shared fixture lost overlay or product pin: %v\n%s", err, raw)
+	}
+}
+
 func TestFixtureOverlayPreservesSourcePinAndMutation(t *testing.T) {
+	t.Run("shared build", checkSharedFixture)
 	directory, err := os.MkdirTemp(os.Getenv("GOTMPDIR"), "oberth-fixture-overlay-")
 	if err != nil {
 		t.Fatal(err)

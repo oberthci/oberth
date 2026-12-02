@@ -14,6 +14,7 @@ import (
 )
 
 func TestWebURLsSurviveSignedUpgrade(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	f.choices.URL = "https://direct.example:30443"
 	f.choices.WebURLs = []string{"https://web.example", "https://other.example:9443"}
@@ -54,6 +55,7 @@ func TestWebURLsSurviveSignedUpgrade(t *testing.T) {
 }
 
 func TestReviewShowsWholeWebOrigins(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	f.choices.WebURLs = []string{"https://" + strings.Repeat("browser.", 10) + "example:9443", "https://xn--bcher-kva.example"}
 	p := prepare(t, f)
@@ -65,6 +67,7 @@ func TestReviewShowsWholeWebOrigins(t *testing.T) {
 }
 
 func TestWebURLsReplaceAndClearSavedList(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	f.choices.WebURLs = []string{"https://old.example"}
 	apply(t, f, prepare(t, f))
@@ -83,6 +86,7 @@ func TestWebURLsReplaceAndClearSavedList(t *testing.T) {
 }
 
 func TestInstallRefusesInvalidWebOriginsWithBoundedRecovery(t *testing.T) {
+	t.Parallel()
 	for _, address := range []string{"http://web.example", "https://*.example", "https://user@web.example", "https://web.example/path", "https://web.example/", "https://web.example?", "https://web.example#", "https://web.example:0", "https://web.example:65536", "https://web.example:", "https://bücher.example"} {
 		f := setup(t)
 		f.choices.WebURLs = []string{address}
@@ -110,6 +114,7 @@ func TestInstallRefusesInvalidWebOriginsWithBoundedRecovery(t *testing.T) {
 }
 
 func TestReadyUpgradeDoesNotDropWebURLChanges(t *testing.T) {
+	t.Parallel()
 	f, m, target := pendingWithOlderBackups(t)
 	f.engine.CheckEndpoint = func(context.Context, installer.Profile) error { return nil }
 	choices := installer.Choices{Context: f.choices.Context, WebURLs: []string{"https://web.example"}}

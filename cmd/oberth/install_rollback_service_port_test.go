@@ -17,6 +17,7 @@ import (
 // The published chart stays byte-for-byte intact; only its release envelope
 // uses the test signer. The command dispatches through the real rollback path.
 func TestRollbackCommandServicePortRemedyWithArchivedPreviousChart(t *testing.T) {
+	t.Parallel()
 	f, previous := archivedServicePortMaintenance(t)
 	m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
 	upgradeServicePortFixture(t, m, servicePortUpgrade{f.target, "v0.30.18", 443})
