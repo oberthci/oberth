@@ -1,7 +1,7 @@
 "use strict";
 // Step log reading and the live log tail; they use the shared helpers of app.js, which loads after this file.
 async function loadLog(view, path, args, regions, restart) {
- if (restart) { view.logs.abort(); view.logs = new AbortController(); }
+ if (restart) { view.logs.abort(); view.logs = new AbortController(); regions.streamSource = null; }
  const signal = view.logs.signal;
  let delay = 250, observedStep, observedContent;
  view.logBusy = true; view.logDirty = false; view.logReload = () => loadLog(view, path, args, regions, false);
@@ -15,12 +15,26 @@ async function loadLog(view, path, args, regions, restart) {
     const native = args.node_id !== undefined;
     const result = await get(path + (native ? "/containerlog?" : "/logs?") + params({tail: true, limit: 500, ...args}), signal);
     if (signal.aborted) return;
-    if (regions.output.textContent !== (result.content || "")) resetLog(regions, result.content || "");
-    const open = regions.status.querySelector("details")?.open;
-    regions.status.replaceChildren(...[...(result.containers || []).map(item => h("p", {}, "Container: " + item.container)), h("p", {}, result.display_reason || result.meta.reason || (result.content ? "" : copy.emptyLog[0])), logUsage(result.usage), detail(result.detail || result.meta.detail, open)].filter(Boolean));
-    regions.controls.querySelector("button")?.remove();
-    if (result.meta.has_more) regions.controls.append(button("Earlier output", () => loadLog(view, path, {...args, byte_offset: result.meta.next_byte_offset}, regions, true)));
     const target = native ? args : result.containers?.at(-1);
+    const following = result.meta.follow && args.byte_offset === undefined && target;
+    if (following) {
+     const source = JSON.stringify([path, target.node_id, target.container]);
+     if (regions.streamSource !== source) { resetLog(regions, ""); regions.streamBytes = 0; regions.streamSource = source; }
+    } else if (!(regions.streamSource && !result.content && (result.meta.copying || result.meta.waiting))) {
+     const content = result.content || "", shown = regions.output.textContent;
+     if (content !== shown && content.startsWith(shown)) appendLive(regions, content.slice(shown.length));
+     else if (content !== shown) resetLog(regions, content);
+     regions.streamSource = null;
+    }
+    const open = regions.status.querySelector("details")?.open;
+    const status = [...(result.containers || []).map(item => h("p", {}, "Container: " + item.container)), h("p", {}, result.display_reason || result.meta.reason || (result.content ? "" : copy.emptyLog[0])), logUsage(result.usage), detail(result.detail || result.meta.detail, open)].filter(Boolean);
+    if (regions.status.childNodes.length !== status.length || status.some((node, index) => !node.isEqualNode(regions.status.childNodes[index]))) regions.status.replaceChildren(...status);
+    const earlier = regions.controls.querySelector("button");
+    if (!result.meta.has_more || earlier?.byteOffset !== result.meta.next_byte_offset) earlier?.remove();
+    if (result.meta.has_more && !regions.controls.querySelector("button")) {
+     const control = button("Earlier output", () => loadLog(view, path, {...args, byte_offset: result.meta.next_byte_offset}, regions, true));
+     control.byteOffset = result.meta.next_byte_offset; regions.controls.append(control);
+    }
     const projection = JSON.stringify(view.logStep);
     if (projection !== observedStep || result.content !== observedContent) delay = 250;
     observedStep = projection; observedContent = result.content;
@@ -29,6 +43,7 @@ async function loadLog(view, path, args, regions, restart) {
     if (waiting) { await waitLogRetry(view, delay, signal); delay = Math.min(5000, delay * 2); continue; }
     if (!result.meta.follow || args.byte_offset !== undefined || !target) return;
     await streamLog(path, target, {regions, signal});
+    await waitRetry(readSpacing, signal);
    } catch (error) {
     if (signal.aborted) return;
     if (!trouble(error) && !(args.step !== undefined && error.code === "not_found")) showError(error, regions.status);
@@ -71,18 +86,25 @@ async function streamLog(path, target, context) {
  const {regions, signal} = context;
  const response = await exchange(path + "/containerlog/stream?" + params({node_id: target.node_id, container: target.container}), {signal});
  const reader = response.body.getReader(), decoder = new TextDecoder();
+ let received = 0;
  try {
   while (!signal.aborted) {
    const part = await reader.read();
-   appendLive(regions, decoder.decode(part.value, {stream: !part.done}));
+   const bytes = part.value || new Uint8Array(), skip = Math.min(bytes.length, Math.max(0, (regions.streamBytes || 0) - received));
+   received += bytes.length;
+   regions.streamBytes = Math.max(regions.streamBytes || 0, received);
+   appendLive(regions, decoder.decode(bytes.subarray(skip), {stream: !part.done}));
    if (part.done) break;
   }
  } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
 function resetLog(regions, text) {
- regions.output.replaceChildren(); regions.liveBytes = 0; regions.lines = 0; regions.open = false;
- if (regions.gutter) { regions.gutter.firstChild.data = ""; regions.gutter.lines = 0; }
- appendLive(regions, text);
+ if (regions.liveBytes !== undefined && regions.output.textContent === text) return;
+ const next = {output: document.createElement("pre"), status: regions.status, liveBytes: 0, lines: 0, open: false};
+ appendLive(next, text);
+ regions.output.replaceChildren(...next.output.childNodes);
+ regions.liveBytes = next.liveBytes; regions.lines = next.lines; regions.open = next.open;
+ numberLines(regions);
 }
 function newlines(text) {
  let count = 0;
@@ -98,6 +120,7 @@ function numbersLength(count) {
 function numberLines(regions) {
  const gutter = regions.gutter;
  if (!gutter) return;
+ gutter.lines ??= 0;
  const total = regions.lines + (regions.open ? 1 : 0), node = gutter.firstChild;
  if (total < gutter.lines) node.deleteData(numbersLength(total), node.length);
  else if (total > gutter.lines) {

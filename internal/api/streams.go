@@ -39,6 +39,7 @@ func (s *Server) nativeStream(w http.ResponseWriter, r *http.Request, c apicontr
 		return
 	}
 	defer release()
+	args.Follow = true
 	source, err := s.config.Streams.OpenLog(r.Context(), c, args)
 	if err != nil {
 		s.writeError(w, r, err, 0)

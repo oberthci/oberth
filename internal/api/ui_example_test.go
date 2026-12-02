@@ -42,6 +42,9 @@ func TestUIExampleServer(t *testing.T) {
 	if os.Getenv("OBERTH_UI_PROGRESS") != "" {
 		handler = progressExample(t)
 	}
+	if os.Getenv("OBERTH_UI_HELD_LOG") != "" {
+		handler = heldLogExample(t)
+	}
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
