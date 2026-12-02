@@ -95,7 +95,7 @@ func TestCompactReviewShowsClusterUIDAndFitsOneTerminal(t *testing.T) {
 	if rows > 24 {
 		t.Fatal("compact review exceeds one terminal", rows, out.String())
 	}
-	for _, text := range []string{"Context:", "Cluster: https://cluster.oberth.ci (UID: cluster)", "Namespaces:", "Pod Security: restricted (new)/baseline (new)", "Create/update:", "--parallel N", "--no-pod-defaults", "--no-egress", "--external-store URL", "Files:", "full backup after bootstrap.", "needs NetworkPolicy.", "Full values: --detail", "Log retention: 2147483648 bytes (--log-retention-bytes)", installer.BackupLogHint, "Apply? [y/N]"} {
+	for _, text := range []string{"Context:", "Cluster: https://cluster.oberth.ci (UID: cluster)", "Namespaces:", "Pod Security: restricted (new)/baseline (new)", "Create/update:", "--parallel N", "--no-pod-defaults", "--no-egress", "--external-store URL", "Files:", "full backup after bootstrap.", "needs NetworkPolicy.", "Full values: --detail", "Log retention: 2147483648 bytes (logs.retention_budget_bytes)", installer.BackupLogHint, "Apply? [y/N]"} {
 		if !strings.Contains(strings.ReplaceAll(out.String(), ":\n", ": "), text) {
 			t.Fatal("missing approval fact", text, out.String())
 		}

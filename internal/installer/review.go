@@ -202,7 +202,7 @@ func reviewLogRetention(values map[string]any) []string {
 	var lines []string
 	if logs, ok := values["logs"].(map[string]any); ok && logs["retention_budget_bytes"] != nil {
 		bytes, _ := logs["retention_budget_bytes"].(int64)
-		lines = append(lines, fmt.Sprintf("Log retention: %d bytes (--log-retention-bytes)", bytes))
+		lines = append(lines, fmt.Sprintf("Log retention: %d bytes (logs.retention_budget_bytes)", bytes))
 	}
 	return lines
 }

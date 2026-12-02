@@ -55,7 +55,7 @@ func TestDefaultLogRetentionReviewUsesIntegerBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Close()
-	want := "Log retention: 2147483648 bytes (--log-retention-bytes)"
+	want := "Log retention: 2147483648 bytes (logs.retention_budget_bytes)"
 	count := 0
 	for _, line := range p.Review() {
 		if !strings.HasPrefix(line, "Profile: ") && len([]rune(line)) > 80 {
