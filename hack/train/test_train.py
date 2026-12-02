@@ -158,8 +158,8 @@ class TrainTests(unittest.TestCase):
         shutil.copyfile(ROOT / ".gitattributes", self.root / ".gitattributes")
         shutil.copyfile(ROOT / ".gitignore", self.root / ".gitignore")
         self.git("init", "-q", "-b", "main")
-        self.git("config", "user.name", "dima")
-        self.git("config", "user.email", "yellowmegaman@gmail.com")
+        self.git("config", "user.name", "fixture")
+        self.git("config", "user.email", "fixture@example.test")
         self.git("config", "commit.gpgsign", "false")
         self.git("config", "core.hooksPath", ".git/hooks")
         # A conflicting caller driver must not defeat the train's driver selection.
