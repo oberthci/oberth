@@ -20,11 +20,12 @@ async function loadLog(view, path, args, regions, restart) {
     if (following) {
      const source = JSON.stringify([path, target.node_id, target.container]);
      if (regions.streamSource !== source) { resetLog(regions, ""); regions.streamBytes = 0; regions.streamSource = source; }
-    } else if (!(regions.streamSource && !result.content && (result.meta.copying || result.meta.waiting))) {
+    } else {
      const content = result.content || "", shown = regions.output.textContent;
-     if (content !== shown && content.startsWith(shown)) appendLive(regions, content.slice(shown.length));
-     else if (content !== shown) resetLog(regions, content);
-     regions.streamSource = null;
+     const keep = regions.streamSource && (result.meta.copying || result.meta.waiting || shown.endsWith(content) || shown.startsWith(content));
+     if (!keep && content !== shown && content.startsWith(shown)) appendLive(regions, content.slice(shown.length));
+     else if (!keep && content !== shown) resetLog(regions, content);
+     if (!result.meta.copying && !result.meta.waiting) regions.streamSource = null;
     }
     const open = regions.status.querySelector("details")?.open;
     const status = [...(result.containers || []).map(item => h("p", {}, "Container: " + item.container)), h("p", {}, result.display_reason || result.meta.reason || (result.content ? "" : copy.emptyLog[0])), logUsage(result.usage), detail(result.detail || result.meta.detail, open)].filter(Boolean);
@@ -85,18 +86,38 @@ async function waitLogRetry(view, milliseconds, signal) {
 async function streamLog(path, target, context) {
  const {regions, signal} = context;
  const response = await exchange(path + "/containerlog/stream?" + params({node_id: target.node_id, container: target.container}), {signal});
- const reader = response.body.getReader(), decoder = new TextDecoder();
- let received = 0;
+ const reader = response.body.getReader(), decoder = new TextDecoder("utf-8", {ignoreBOM: true}), replay = regions.streamBytes || 0;
+ let received = 0, pending = new Uint8Array();
  try {
   while (!signal.aborted) {
    const part = await reader.read();
-   const bytes = part.value || new Uint8Array(), skip = Math.min(bytes.length, Math.max(0, (regions.streamBytes || 0) - received));
+   if (signal.aborted) return;
+   const bytes = part.value || new Uint8Array(), skip = Math.min(bytes.length, Math.max(0, replay - received));
    received += bytes.length;
-   regions.streamBytes = Math.max(regions.streamBytes || 0, received);
-   appendLive(regions, decoder.decode(bytes.subarray(skip), {stream: !part.done}));
-   if (part.done) break;
+   if (bytes.length > skip) {
+    const chunk = new Uint8Array(pending.length + bytes.length - skip);
+    chunk.set(pending); chunk.set(bytes.subarray(skip), pending.length);
+    const end = utf8End(chunk);
+    appendLive(regions, decoder.decode(chunk.subarray(0, end)));
+    pending = chunk.slice(end);
+    regions.streamBytes = received - pending.length;
+   }
+   if (part.done) {
+    if (received < replay) { resetLog(regions, ""); regions.streamBytes = 0; }
+    break;
+   }
   }
  } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+}
+// Leave only a valid, unfinished UTF-8 character for the next chunk or reconnect.
+function utf8End(bytes) {
+ let start = bytes.length - 1;
+ while (start >= 0 && start >= bytes.length - 3 && (bytes[start] & 0xc0) === 0x80) start--;
+ const first = bytes[start], size = first >= 0xc2 && first <= 0xdf ? 2 : first >= 0xe0 && first <= 0xef ? 3 : first >= 0xf0 && first <= 0xf4 ? 4 : 0;
+ if (!size || bytes.length - start >= size) return bytes.length;
+ const second = bytes[start + 1];
+ if (second !== undefined && ((first === 0xe0 && second < 0xa0) || (first === 0xed && second > 0x9f) || (first === 0xf0 && second < 0x90) || (first === 0xf4 && second > 0x8f))) return bytes.length;
+ return start;
 }
 function resetLog(regions, text) {
  if (regions.liveBytes !== undefined && regions.output.textContent === text) return;
@@ -132,7 +153,7 @@ function numberLines(regions) {
 }
 function appendLive(regions, text) {
  if (regions.liveBytes === undefined) { const initial = regions.output.textContent; resetLog(regions, initial); }
- const encoder = new TextEncoder(), decoder = new TextDecoder(), bytes = encoder.encode(text);
+ const encoder = new TextEncoder(), decoder = new TextDecoder("utf-8", {ignoreBOM: true}), bytes = encoder.encode(text);
  for (let offset = 0; offset < bytes.length;) {
   let tail = regions.output.lastChild;
   if (!tail || tail.logBytes > 4092) { tail = document.createTextNode(""); tail.logBytes = 0; regions.output.append(tail); }

@@ -21,7 +21,9 @@ func (s *Server) nativeStream(w http.ResponseWriter, r *http.Request, c apicontr
 		return
 	}
 	var args apicontract.ContainerArgs
-	raw, err := queryObject(r, schemaForType[apicontract.ContainerArgs]())
+	schema := schemaForType[apicontract.ContainerArgs]()
+	delete(schema["properties"].(apicontract.Schema), "follow")
+	raw, err := queryObject(r, schema)
 	if err == nil {
 		err = decode(raw, &args, apicontract.RequestBytes)
 	}

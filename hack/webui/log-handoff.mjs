@@ -1,0 +1,107 @@
+import {check,deadline} from './cdp.mjs';
+
+export async function logHandoff(client) {
+ await client.loaded('/runs/33333333','.terminal pre');
+ const finished=await finishedLog(client),reconnect=await reconnectLog(client),unicode=await unicodeReconnect(client);
+ return {finished,reconnect,unicode};
+}
+
+async function finishedLog(client) {
+ const result=await deadline('finishing live log',()=>client.evaluate(`(async()=>{
+  const original=fetch,view={logs:new AbortController(),runStatus:'running',logStep:{status:'running'}},regions={output:h('pre'),status:h('div'),controls:h('div')};
+  const pane=h('section',{},regions.status,regions.output);main.append(pane);
+  const lines=Array.from({length:750},(_,i)=>'build line '+i+'\\n'),content=lines.join(''),tail=lines.slice(-500).join('');
+  const snapshots=[{meta:{follow:true},containers:[{node_id:'build',container:'main'}]},
+   {content:'',meta:{waiting:true}},
+   {content:lines.slice(0,40).join(''),meta:{copying:true}},
+   {content:lines.slice(100,600).join(''),meta:{copying:true}},
+   {content:tail,meta:{copying:true}},{content:tail,meta:{}}];
+  let reads=0,streams=0,removals=0,empty=0,shrinks=0,minimum=content.length;
+  const states=[],observer=new MutationObserver(records=>{removals+=records.reduce((n,r)=>n+r.removedNodes.length,0);minimum=Math.min(minimum,regions.output.textContent.length);});
+  window.fetch=(path,options)=>{
+   if(path.startsWith('/example/finish/logs?')){
+    if(reads===2){view.runStatus='passed';view.logStep={status:'passed'};}
+    if(reads>0)states.push({source:regions.streamSource,text:regions.output.textContent.length});
+    return Promise.resolve(new Response(JSON.stringify(snapshots[reads++])));
+   }
+   if(path.startsWith('/example/finish/containerlog/stream?')){streams++;return Promise.resolve(new Response(content));}
+   return original(path,options);
+  };
+  try{
+   const loading=loadLog(view,'/example/finish',{},regions,false);
+   await new Promise(resolve=>{const test=()=>{if(regions.output.textContent===content)resolve();else setTimeout(test,10);};test();});
+   const node=regions.output.firstChild,range=document.createRange();range.setStart(node,0);range.setEnd(node,10);getSelection().removeAllRanges();getSelection().addRange(range);
+   const replace=regions.output.replaceChildren;
+   regions.output.replaceChildren=function(...nodes){const before=this.textContent.length;replace.apply(this,nodes);if(!this.textContent)empty++;if(this.textContent.length<before)shrinks++;};
+   observer.observe(regions.output,{childList:true,characterData:true,subtree:true});
+   await loading;
+   return {reads,streams,status:view.logStep.status,removals,empty,shrinks,minimum,expected:content.length,complete:regions.output.textContent===content,sameNode:node===regions.output.firstChild,selection:getSelection().toString(),source:regions.streamSource,states};
+  }finally{view.logs.abort();observer.disconnect();window.fetch=original;pane.remove();}
+ })()`));
+ check(result.reads===6&&result.streams===1&&result.status==='passed'&&result.complete&&result.minimum===result.expected&&result.shrinks===0&&result.empty===0&&result.removals===0&&result.sameNode&&result.selection==='build line','finishing log shrank or lost its selection '+JSON.stringify(result));
+ check(result.states.every(state=>state.source)&&result.source===null,'stream source retired before the final snapshot '+JSON.stringify(result));
+ return result;
+}
+
+async function reconnectLog(client) {
+ const result=await client.evaluate(`(async()=>{
+  const original=fetch,regions={output:h('pre'),status:h('div')},signal=new AbortController().signal,target={node_id:'build',container:'main'};
+  const old='old output\\n'.repeat(750),fresh='rotated output\\n';let content=old,resets=0,removals=0,calls=0;
+  window.fetch=(path,options)=>path.startsWith('/example/rotate/')?(calls++,Promise.resolve(new Response(content))):original(path,options);
+  try{
+   await streamLog('/example/rotate',target,{regions,signal});
+   const before={text:regions.output.textContent.length,bytes:regions.streamBytes};
+   const replace=regions.output.replaceChildren;regions.output.replaceChildren=function(...nodes){resets++;removals+=this.childNodes.length;return replace.apply(this,nodes);};
+   content=fresh;await streamLog('/example/rotate',target,{regions,signal});
+   const cleared={text:regions.output.textContent,bytes:regions.streamBytes,resets};
+   await streamLog('/example/rotate',target,{regions,signal});
+   const node=regions.output.firstChild;
+   await streamLog('/example/rotate',target,{regions,signal});
+   return {before,cleared,calls,resets,removals,text:regions.output.textContent,bytes:regions.streamBytes,sameNode:node===regions.output.firstChild};
+  }finally{window.fetch=original;}
+ })()`);
+ check(result.before.bytes===result.before.text&&result.cleared.text===''&&result.cleared.bytes===0&&result.cleared.resets===1&&result.resets===1&&result.removals>0&&result.text==='rotated output\n'&&result.bytes===15&&result.sameNode&&result.calls===4,'short reconnect hid rotated output or reset repeatedly '+JSON.stringify(result));
+ return result;
+}
+
+async function unicodeReconnect(client) {
+ const result=await client.evaluate(`(async()=>{
+  const original=fetch,encoder=new TextEncoder(),target={node_id:'build',container:'main'},signal=new AbortController().signal,results=[];
+  try{
+   for(const fail of [false,true])for(const character of ['é','€','😀'])for(let split=1;split<encoder.encode(character).length;split++){
+    const regions={output:h('pre'),status:h('div')},bytes=encoder.encode('prefix '+character+' done\\n');let opening=0;
+    window.fetch=(path,options)=>{
+     if(!path.startsWith('/example/unicode/'))return original(path,options);
+     const first=opening++===0;let sent=false;
+     return Promise.resolve(new Response(new ReadableStream({pull(controller){
+      if(sent){if(first&&fail)controller.error(new Error('broken connection'));else controller.close();return;}
+      sent=true;controller.enqueue(first?bytes.slice(0,7+split):bytes);
+     }})));
+    };
+    try{await streamLog('/example/unicode',target,{regions,signal});}catch(error){if(!fail)throw error;}
+    const partial={text:regions.output.textContent,bytes:regions.streamBytes};
+    await streamLog('/example/unicode',target,{regions,signal});
+    await streamLog('/example/unicode',target,{regions,signal});
+    results.push({fail,character,split,partial,text:regions.output.textContent,bytes:regions.streamBytes,expected:bytes.length});
+   }
+   const raw=[];
+   for(const bytes of [new Uint8Array([0xef,0xbb,0xbf,0xff,0xe0,0x80,0x61]),new Uint8Array([0xc2,0xe2,0x82,0xac])]){
+    const regions={output:h('pre'),status:h('div')};let opening=0,partial;
+    window.fetch=()=>{
+     const first=opening++===0;let sent=false;
+     return Promise.resolve(new Response(new ReadableStream({pull(controller){
+      if(sent){controller.close();return;}sent=true;controller.enqueue(first?bytes.slice(0,2):bytes);
+     }})));
+    };
+    await streamLog('/example/unicode',target,{regions,signal});partial={text:regions.output.textContent,bytes:regions.streamBytes};
+    await streamLog('/example/unicode',target,{regions,signal});const text=regions.output.textContent;
+    await streamLog('/example/unicode',target,{regions,signal});
+    raw.push({bytes:regions.streamBytes,expected:bytes.length,stable:regions.output.textContent===text,complete:text===new TextDecoder('utf-8',{ignoreBOM:true}).decode(bytes),partial});
+   }
+   return {results,raw};
+  }finally{window.fetch=original;}
+ })()`);
+ check(result.results.every(item=>item.partial.text==='prefix '&&item.partial.bytes===7&&item.text==='prefix '+item.character+' done\n'&&item.bytes===item.expected),'reconnect lost or duplicated a split UTF-8 character '+JSON.stringify(result));
+ check(result.raw.every(item=>item.bytes===item.expected&&item.stable&&item.complete)&&result.raw[0].partial.bytes===0&&result.raw[1].partial.bytes===1&&result.raw[1].partial.text==='�','replay cursor counted bytes before they were shown '+JSON.stringify(result.raw));
+ return result;
+}

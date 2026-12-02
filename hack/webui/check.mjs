@@ -21,15 +21,17 @@ import {upstreams} from './upstreams.mjs';
 import {upgrade} from './upgrade.mjs';
 import {assistedSteps} from './assisted-steps.mjs';
 import {heldLog} from './held-log.mjs';
+import {logHandoff} from './log-handoff.mjs';
 
 let client;
 try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['held-log','upstreams','assisted-steps','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check(['log-handoff','held-log','upstreams','assisted-steps','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
  const result={};
  if(!only||only==='held-log')result.heldLog=await heldLog();
+ if(!only||only==='log-handoff')result.logHandoff=await logHandoff(client);
  if(only==='upstreams')result.upstreams=await upstreams(client);
  if(!only||only==='assisted-steps')result.assistedSteps=await assistedSteps(client);
  if(!only||only==='upgrade')result.upgrade=await upgrade(client);
