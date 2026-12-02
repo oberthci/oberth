@@ -115,7 +115,7 @@ func conditionalFinish(t *testing.T, tc conditionalEvidenceCase) {
 		}
 	}
 	assertConditionalNodes(t, s, p.View().RunID, tc)
-	assertConditionalFinish(t, s, p.View().RunID, tc.excluded)
+	assertConditionalFinish(t, s, p.View().RunID, tc)
 }
 
 type unreadableConditionalEvidence struct{ *store.Store }
@@ -177,17 +177,17 @@ func seedConditionalPod(t *testing.T, s *store.Store, w *wf.Workflow, change str
 	t.Fatal("fixture has no armed node")
 }
 
-func assertConditionalFinish(t *testing.T, s *store.Store, id string, excluded bool) {
+func assertConditionalFinish(t *testing.T, s *store.Store, id string, tc conditionalEvidenceCase) {
 	t.Helper()
 	r, err := s.Run(t.Context(), id)
 	compositionOK(t, err)
-	if r.Origin.Assisted != excluded {
-		t.Fatal("wrong evidence eligibility", r.Origin)
-	}
 	ci := s.ProjectCI(t.Context(), stateport.Action{}, id)
 	_, publication := s.Publication(t.Context(), "publication:"+id)
-	if excluded && (ci == nil || publication == nil) || !excluded && (ci != nil || publication != nil || r.Status != stepmodel.RunPassed) {
+	if tc.excluded && (ci == nil || publication == nil) || !tc.excluded && (ci != nil || publication != nil || r.Status != stepmodel.RunPassed) {
 		t.Fatal("CI or publication eligibility differs", ci, publication, r.Status)
+	}
+	if r.Origin.HasAssistance() != tc.excluded || r.Origin.Assisted != tc.inspect || (r.Assistance.Count > 0) != tc.inspect {
+		t.Fatal("wrong evidence eligibility or intervention attribution", r.Origin, r.Assistance.Count)
 	}
 	events, err := s.Events(t.Context(), stateport.EventFilter{Limit: 10})
 	compositionOK(t, err)

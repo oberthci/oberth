@@ -79,7 +79,7 @@ func finishArmedNative(ctx context.Context, t *testing.T, s *store.Store, u stat
 	compositionOK(t, s.Finish(ctx, stateport.Action{}, u))
 	r, err = s.Run(ctx, u.ID)
 	compositionOK(t, err)
-	if r.Status != stepmodel.RunPassed || !r.Origin.Assisted {
+	if r.Status != stepmodel.RunPassed || !r.Origin.HasAssistance() || !r.Origin.HoldExcluded || r.Origin.Assisted || r.Assistance.Count != 0 {
 		t.Fatal("unproven armed success became ordinary evidence", r)
 	}
 }

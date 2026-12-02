@@ -151,14 +151,14 @@ func assertRetainedProofFinish(t *testing.T, s *store.Store, id string, excluded
 	compositionOK(t, err)
 	ci := s.ProjectCI(t.Context(), stateport.Action{}, id)
 	_, publication := s.Publication(t.Context(), "publication:"+id)
-	if r.Status != stepmodel.RunPassed || r.Origin.Assisted != excluded {
-		t.Fatal("missing current proof became real CI/publication evidence", r.Status, r.Origin)
-	}
 	if excluded && (ci == nil || publication == nil) {
 		t.Fatal("missing current proof became real CI/publication evidence", ci, publication)
 	}
 	if !excluded && (ci != nil || publication != nil) {
 		t.Fatal("complete current proof lost ordinary evidence", ci, publication)
+	}
+	if r.Status != stepmodel.RunPassed || r.Origin.HasAssistance() != excluded || r.Origin.Assisted || r.Assistance.Count != 0 {
+		t.Fatal("current proof lost its evidence exclusion without intervention", r.Status, r.Origin, r.Assistance.Count)
 	}
 }
 
