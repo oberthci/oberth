@@ -6,8 +6,11 @@ import (
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
 	"github.com/oberthci/oberth/internal/runlog"
 	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 )
 
 func TestFailedPodCollectionRequiresLastTerminationArchive(t *testing.T) {
@@ -72,4 +75,59 @@ func TestRestartingLogsWaitForFinalCollection(t *testing.T) {
 
 func restartingLogStatus(id string) core.ContainerStatus {
 	return core.ContainerStatus{Name: "init", RestartCount: 1, State: core.ContainerState{Waiting: &core.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}, LastTerminationState: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 1, ContainerID: id}}}
+}
+
+func TestColdPodCacheCollectionMakesBoundedProgress(t *testing.T) {
+	s, _, kube := pendingCollectionScan(t, "pending")
+	e, w := s.executor, s.workflow
+	n, original := w.Status.Nodes["n"], s.pods[0]
+	w.Status.Nodes = wf.Nodes{}
+	logs := &pacingLogs{entries: map[string][]runlog.ContainerLog{}}
+	e.config.Logs, e.config.Cache = logs, pacingCache{}
+	for i := range 10 {
+		next := n
+		next.ID, next.Name, next.Phase = fmt.Sprint("n", i), fmt.Sprint("run.build", i), wf.NodeSucceeded
+		w.Status.Nodes[next.ID] = next
+		p := original.DeepCopy()
+		p.Name = argoutil.GeneratePodName(w.Name, next.Name, argoutil.GetTemplateFromNode(next), next.ID, argoutil.GetWorkflowPodNameVersion(w))
+		p.UID = types.UID(next.ID)
+		p.Annotations["workflows.argoproj.io/node-id"], p.Annotations["workflows.argoproj.io/node-name"] = next.ID, next.Name
+		p.Spec.Containers = []core.Container{{Name: "main"}, {Name: "wait"}}
+		p.Status.Phase = core.PodSucceeded
+		for _, c := range p.Spec.Containers {
+			p.Status.ContainerStatuses = append(p.Status.ContainerStatuses, core.ContainerStatus{Name: c.Name, State: core.ContainerState{Terminated: &core.ContainerStateTerminated{}}})
+			logs.entries[s.binding.RunID] = append(logs.entries[s.binding.RunID], runlog.ContainerLog{NodeID: next.ID, PodUID: string(p.UID), Container: c.Name, State: runlog.Captured})
+		}
+		if _, err := kube.CoreV1().Pods(w.Namespace).Create(t.Context(), p, meta.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tr := &tracking{binding: s.binding}
+	if _, _, err := e.collectionSources(t.Context(), tr, w); !errors.Is(err, errCollectionPending) {
+		t.Fatal("cold lookup exceeded its first-pass budget", err)
+	}
+	entries, _, err := e.collectionSources(t.Context(), tr, w)
+	if err != nil || len(entries) != 20 {
+		t.Fatal("cold lookup repeated completed work instead of advancing", len(entries), err)
+	}
+	reads := 0
+	for _, a := range kube.Actions() {
+		if a.GetVerb() == "get" {
+			reads++
+		}
+	}
+	if reads != 10 {
+		t.Fatal("cold lookup repeated a verified native read", reads)
+	}
+}
+
+func TestCollectionRefreshesRetainedUnfinishedPod(t *testing.T) {
+	s, _, _ := pendingCollectionScan(t, "completed")
+	n := s.workflow.Status.Nodes["n"]
+	if err := s.node(t.Context(), n); !errors.Is(err, errCollectionPending) {
+		t.Fatal("finished live Pod did not defer stale unfinished source", err)
+	}
+	if err := s.node(t.Context(), n); err != nil || len(s.entries) != 1 || s.entries[0].FinalExit == nil {
+		t.Fatal("collection retained a stale unfinished Pod after its live refresh", err, s.entries)
+	}
 }

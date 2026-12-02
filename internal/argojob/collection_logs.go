@@ -45,16 +45,19 @@ func archivePodFinished(p *core.Pod) bool {
 	return !slices.ContainsFunc(statuses, func(c core.ContainerStatus) bool { return c.State.Running != nil })
 }
 
-func (e *Executor) collectionSources(ctx context.Context, b nativebinding.RunBinding, w *wf.Workflow) ([]runlog.ContainerLog, []*core.Pod, error) {
+func (e *Executor) collectionSources(ctx context.Context, t *tracking, w *wf.Workflow) ([]runlog.ContainerLog, []*core.Pod, error) {
 	if e.config.Cache == nil {
 		return nil, nil, errors.New("step log sources are unavailable")
 	}
 	pods := e.config.Cache.Pods(w.Name)
-	old, err := e.collectionReceipts(ctx, b.RunID)
+	old, err := e.collectionReceipts(ctx, t.binding.RunID)
 	if err != nil {
 		return nil, pods, err
 	}
-	scan := collectionScan{executor: e, binding: b, workflow: w, pods: pods, old: old, paths: indexPaths(w)}
+	if t.collectionPods == nil {
+		t.collectionPods = map[string]*core.Pod{}
+	}
+	scan := collectionScan{executor: e, binding: t.binding, workflow: w, pods: pods, lookups: t.collectionPods, old: old, paths: indexPaths(w)}
 	nodes := slices.Collect(maps.Values(w.Status.Nodes))
 	slices.SortFunc(nodes, func(a, b wf.NodeStatus) int { return cmp.Compare(a.ID, b.ID) })
 	for _, n := range nodes {
@@ -73,6 +76,7 @@ type collectionScan struct {
 	binding  nativebinding.RunBinding
 	workflow *wf.Workflow
 	pods     []*core.Pod
+	lookups  map[string]*core.Pod
 	entries  []runlog.ContainerLog
 	reads    int
 	old      map[string][]runlog.ContainerLog
@@ -81,12 +85,18 @@ type collectionScan struct {
 
 func (s *collectionScan) node(ctx context.Context, n wf.NodeStatus) error {
 	e, w := s.executor, s.workflow
-	p := boundPod(w, n, s.pods)
+	if s.lookups == nil {
+		s.lookups = map[string]*core.Pod{}
+	}
+	p, known := s.lookups[n.ID]
+	if !known {
+		p = boundPod(w, n, s.pods)
+	}
 	if capturedNode(w, n, p, s.old[n.ID]) {
 		s.entries = append(s.entries, s.old[n.ID]...)
 		return nil
 	}
-	if p == nil {
+	if p == nil && !known {
 		if s.reads >= collectionBatch {
 			return errCollectionPending
 		}
@@ -97,6 +107,8 @@ func (s *collectionScan) node(ctx context.Context, n wf.NodeStatus) error {
 			return err
 		}
 	}
+	// Retain source lookup results across bounded passes of this collection only.
+	s.lookups[n.ID] = p
 	if p == nil {
 		missing, err := s.archiveAbsentNode(ctx, n, s.old[n.ID])
 		s.entries = append(s.entries, missing...)
@@ -239,7 +251,7 @@ func (e *Executor) collectArchive(ctx context.Context, t *tracking, w *wf.Workfl
 	if w.Status.OffloadNodeStatusVersion != "" {
 		return errors.New("native nodes are not available")
 	}
-	entries, pods, err := e.collectionSources(ctx, t.binding, w)
+	entries, pods, err := e.collectionSources(ctx, t, w)
 	e.capture(ctx, t, w, pods)
 	if err != nil {
 		return err

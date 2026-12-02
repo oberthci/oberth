@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"time"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
-
-	"time"
+	core "k8s.io/api/core/v1"
 )
 
 // Runs is the durable owner's binding and recovery surface.
@@ -60,13 +60,13 @@ type tracking struct {
 	final                    *Observation
 	refusals                 int
 	lastError                string
-	historical               bool
-	archiveOnly              bool
+	historical, archiveOnly  bool
 	archiveRetryAt           time.Time
 	archiveFailures          int
 	collectionUntil          time.Time
 	collectionAbandoned      bool
 	collectionReportPending  bool
+	collectionPods           map[string]*core.Pod
 	evidenceUntil            time.Time
 	captures                 map[string]bool
 	pending                  map[string]captureJob

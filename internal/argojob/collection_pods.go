@@ -37,6 +37,7 @@ func (s *collectionScan) unfinishedPod(ctx context.Context, n wf.NodeStatus, cac
 		return err
 	}
 	if p == nil {
+		s.lookups[n.ID] = nil
 		entries, gapErr := s.archiveAbsentNode(ctx, n, s.old[n.ID])
 		s.entries = append(s.entries, entries...)
 		return gapErr
@@ -50,6 +51,7 @@ func (s *collectionScan) unfinishedPod(ctx context.Context, n wf.NodeStatus, cac
 	if err := e.deleteCollectionPod(ctx, client, p); err != nil {
 		return err
 	}
+	s.lookups[n.ID] = nil
 	s.pods = slices.DeleteFunc(s.pods, func(old *core.Pod) bool { return old.UID == p.UID })
 	return s.removedUnfinishedPod(ctx, n, p)
 }
@@ -79,6 +81,7 @@ func (s *collectionScan) liveUnfinishedPod(ctx context.Context, n wf.NodeStatus,
 	if !podOwned(w, n, p) || p.UID != cached.UID {
 		return nil, ownership(nil)
 	}
+	s.lookups[n.ID] = p
 	if archivePodFinished(p) {
 		return nil, errCollectionPending
 	}

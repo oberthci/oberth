@@ -105,7 +105,7 @@ func TestCollectionFirstPassSpreadsLiveBacklog(t *testing.T) {
 				continue
 			}
 			started++
-			_, _, err := e.collectionSources(t.Context(), tracks[i].binding, w)
+			_, _, err := e.collectionSources(t.Context(), tracks[i], w)
 			if err == nil {
 				objects[i] = nil
 				remaining--

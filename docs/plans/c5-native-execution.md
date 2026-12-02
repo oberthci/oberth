@@ -204,6 +204,8 @@ source runtime, concrete Store, service, transport or installer imports.
    snapshot before deletion with the same preconditions. Capture and deletion share
    source selection. A captured main receipt cannot hide another container after
    restart or replace a live source lookup when the Pod cache is empty.
+   Per-run tracking retains source lookup results across bounded collection passes;
+   a fresh tracker repeats discovery. Live unfinished-Pod checks refresh those results.
    After deletion, unscheduled Pods without container statuses get never-ran;
    unstarted containers get conservative Pod-missing gaps, preserving captured logs;
    a crash before the receipt leaves a conservative Pod-missing receipt. Nodes need
