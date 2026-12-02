@@ -72,7 +72,7 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         src = vm / "src"
         script = (src / "hack/check.sh").read_text()
         entries = re.findall(r"(?m)^\s*run (python3 .*unittest.*)$", script)
-        self.assertEqual(8, len(entries))
+        self.assertEqual(9, len(entries))
         entries.append(re.search(r"lane parity run (python3 [^\n]+)", script)[1])
         for entry in entries:
             args = shlex.split(entry)
@@ -152,7 +152,8 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         self.git("checkout", "-q", "main")
         with tempfile.NamedTemporaryFile(dir=self.fixture.parent) as archive:
             subprocess.run(["git", "archive", "--output=" + archive.name, "HEAD"], cwd=root, check=True)
-            subprocess.run(["tar", "-xf", archive.name, "--skip-old-files", "-C", str(self.fixture)], check=True)
+            with tarfile.open(archive.name) as tree:
+                tree.extractall(self.fixture, members=(entry for entry in tree if not (self.fixture / entry.name).exists()))
         files = subprocess.check_output(["git", "ls-tree", "-rz", "--name-only", "HEAD"], cwd=root).decode().split("\0")[:-1]
         self.git("add", *files)
         self.git("commit", "-qm", "Establish product tree")
@@ -235,6 +236,10 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
 
     def test_docs_check_uses_main_tooling(self):
         self.check_trusted_tools(("hack/test_docs.py",))
+
+    def test_train_checks_use_main_tooling(self):
+        self.check_trusted_tools(("hack/train/train.py", "hack/train/train.sh", "hack/train/test_train.py"),
+                                 "hack/train/test_branch.py")
 
     def test_base_image_checks_use_main_logic(self):
         self.check_trusted_tools(("hack/base-image/test_driver.py", "hack/base-image/test_recipe.py",

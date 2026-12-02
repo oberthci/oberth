@@ -60,8 +60,38 @@ init_check() {
     mkdir -p "${CHECK_ARTIFACTS:-$PWD/.cache/check}"
     CHECK_ARTIFACTS=$(mktemp -d "${CHECK_ARTIFACTS:-$PWD/.cache/check}/run.XXXXXX")
     export CHECK_ARTIFACTS
+    CHECK_PIDS=()
+    # Give each lane a process group, including gates that run sequentially.
+    set -m
     trap finish_check EXIT
+    trap 'cancel_check 15' TERM
+    trap 'cancel_check 2' INT
     printf 'check: p=%s parallel=%s shards=%s artifacts=%s\n' "$CHECK_P" "$CHECK_PARALLEL" "$CHECK_SHARDS" "$CHECK_ARTIFACTS"
+}
+groups_alive() {
+    ps -axo pgid=,stat= | awk -v groups="${CHECK_PIDS[*]}" '
+        BEGIN { split(groups, ids); for (i in ids) active[ids[i]]=1 }
+        $1 in active && $2 !~ /^Z/ { alive=1 }
+        END { exit !alive }'
+}
+cancel_check() {
+    local received=$1 pid deadline=$((SECONDS+5))
+    trap '' TERM INT
+    # Include a launch interrupted before start_lane recorded $!.
+    CHECK_PIDS=($(jobs -p))
+    for pid in "${CHECK_PIDS[@]}"; do kill -TERM -- "-$pid" 2>/dev/null || :; done
+    while groups_alive; do
+        if ((SECONDS >= deadline)); then
+            for pid in "${CHECK_PIDS[@]}"; do kill -KILL -- "-$pid" 2>/dev/null || :; done
+            break
+        fi
+        sleep 0.05
+    done
+    for pid in "${CHECK_PIDS[@]}"; do wait "$pid" || :; done
+    # A lane leader can exit before its descendants. Zombies hold no scratch.
+    while groups_alive; do sleep 0.05; done
+    CHECK_PIDS=()
+    exit "$((128+received))"
 }
 finish_check() {
     local status=$?
@@ -74,36 +104,47 @@ finish_check() {
     printf 'check-clock: total=%ss status=%s\n' "$SECONDS" "$status"
     exit "$status"
 }
-lane() (
-    local name=$1
-    shift
-    export GOTMPDIR="$CHECK_ROOT/$name/go" TMPDIR="$CHECK_TMP_ROOT/$name"
-    export GOLANGCI_LINT_CACHE="$CHECK_ROOT/$name/lint"
-    export OBERTH_UI_ARTIFACTS="$CHECK_ARTIFACTS/$name/ui"
-    mkdir -p "$GOTMPDIR" "$TMPDIR" "$GOLANGCI_LINT_CACHE"
-    local started=$SECONDS
-    trap 'status=$?; printf "check-clock: stage=%s wall=%ss status=%s\n" "$name" "$((SECONDS-started))" "$status" > "$CHECK_ARTIFACTS/$name.clock"' EXIT
-    "$@"
-)
-tails() {
-    local required=$1 status=0 result pid
-    local pids=()
-    export OBERTH_REQUIRE_HOLD_NAMESPACES="$required"
-    lane go go_tests "${3:-}" &
-    pids+=("$!")
-    lane python python_tests &
-    pids+=("$!")
-    if [[ ${2:-} == ui ]]; then
-        lane ui run bash hack/ui-check.sh &
-        pids+=("$!")
-    fi
-    # Join every lane even on failure, so nothing outlives scratch cleanup.
-    for pid in "${pids[@]}"; do
+start_lane() {
+    (
+        set +m
+        local name=$1
+        shift
+        export GOTMPDIR="$CHECK_ROOT/$name/go" TMPDIR="$CHECK_TMP_ROOT/$name"
+        export GOLANGCI_LINT_CACHE="$CHECK_ROOT/$name/lint"
+        export OBERTH_UI_ARTIFACTS="$CHECK_ARTIFACTS/$name/ui"
+        mkdir -p "$GOTMPDIR" "$TMPDIR" "$GOLANGCI_LINT_CACHE"
+        local started=$SECONDS
+        trap 'status=$?; printf "check-clock: stage=%s wall=%ss status=%s\n" "$name" "$((SECONDS-started))" "$status" > "$CHECK_ARTIFACTS/$name.clock"' EXIT
+        trap 'exit 143' TERM
+        trap 'exit 130' INT
+        "$@"
+    ) &
+    CHECK_PIDS+=("$!")
+}
+join_lanes() {
+    local status=0 result pid
+    for pid in "${CHECK_PIDS[@]}"; do
         result=0
         wait "$pid" || result=$?
         if ((status == 0 && result != 0)); then status=$result; fi
     done
+    CHECK_PIDS=()
     return "$status"
+}
+lane() {
+    start_lane "$@"
+    join_lanes
+}
+tails() {
+    local required=$1
+    export OBERTH_REQUIRE_HOLD_NAMESPACES="$required"
+    start_lane go go_tests "${3:-}"
+    start_lane python python_tests
+    if [[ ${2:-} == ui ]]; then
+        start_lane ui run bash hack/ui-check.sh
+    fi
+    # Join every lane even on failure, so nothing outlives scratch cleanup.
+    join_lanes
 }
 case ${1:-check} in
     test) init_check; lane plans plan_tests; lane vet vet; tails "${OBERTH_REQUIRE_HOLD_NAMESPACES:-0}" ;;

@@ -53,6 +53,7 @@ tool_paths=(
     hack/lint-tool.sh
     hack/tools
     hack/test_docs.py
+    hack/train
     hack/base-image/build.py
     hack/base-image/layout.py
     hack/base-image/test_driver.py

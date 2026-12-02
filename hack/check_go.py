@@ -65,24 +65,39 @@ class Runner:
         self.children = set()
         self.lock = threading.RLock()
         self.clocks = []
+        self.cancelled = 0
 
     def stop(self, received, _frame):
         with self.lock:
-            for child in self.children:
-                try:
-                    os.killpg(child.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
+            self.cancelled = 128 + received
+            children = tuple(self.children)
+        for child in children:
+            try:
+                os.killpg(child.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        deadline = time.monotonic() + 2
+        while any(child.poll() is None for child in children) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        # A terminated command may have left descendants holding its output pipe.
+        for child in children:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         raise SystemExit(128 + received)
 
     def run(self, name, args, env, cwd=ROOT, capture=False):
         started = time.monotonic()
         events, output = [], []
-        print("+ " + " ".join(map(str, args)), flush=True)
-        with subprocess.Popen(args, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, start_new_session=True) as child:
-            with self.lock:
-                self.children.add(child)
+        with self.lock:
+            if self.cancelled:
+                return self.cancelled, [], ""
+            print("+ " + " ".join(map(str, args)), flush=True)
+            child = subprocess.Popen(args, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, start_new_session=True)
+            self.children.add(child)
+        with child:
             try:
                 with (self.artifacts / (name + ".log")).open("w") as log:
                     for line in child.stdout:

@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -62,6 +64,19 @@ class Shards(unittest.TestCase):
             runner.finish()
             self.assertEqual(17, status)
             self.assertIn("package=probe wall=1.250s status=fail", (Path(directory) / "go-packages.clock").read_text())
+
+    def test_cancelled_runner_never_starts_queued_commands(self):
+        for received in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(signal=received), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                runner = check_go.Runner(root)
+                with self.assertRaises(SystemExit) as stopped:
+                    runner.stop(received, None)
+                self.assertEqual(128 + received, stopped.exception.code)
+                status, _, _ = runner.run("queued", [sys.executable, "-I", "-c",
+                                          "from pathlib import Path; Path('started').touch()"], os.environ, cwd=root)
+                self.assertEqual(128 + received, status)
+                self.assertFalse((root / "started").exists(), "cancelled runner started queued work")
 
     def test_go_lanes_have_disjoint_scratch(self):
         with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory(prefix="oc.", dir="/tmp") as short:
@@ -119,7 +134,7 @@ class Shards(unittest.TestCase):
                     self.assertEqual((artifacts / "cli-before.txt").read_text(), (artifacts / "cli-after.txt").read_text())
 
 
-PROBE = '''import json, os, pathlib, sys, time
+PROBE = '''import json, os, pathlib, subprocess, sys, time
 args = sys.argv[1:]
 root = pathlib.Path(os.environ["PROBE_ROOT"])
 program = pathlib.Path(sys.argv[0]).name
@@ -138,11 +153,15 @@ elif "hack/guards/run.py" in args: stage = "guards"
 elif "hack/check_go.py" in args: stage = "go"
 elif "ui" in args: stage = "ui"
 else: stage = "python"
-record = dict(stage=stage, args=args, **{key:os.environ.get(key) for key in
+record = dict(stage=stage, args=args, pid=os.getpid(), group=os.getpgrp(), **{key:os.environ.get(key) for key in
               ("GOTMPDIR", "TMPDIR", "GOLANGCI_LINT_CACHE", "GOFLAGS", "OBERTH_UI_ARTIFACTS")})
 fd = os.open(root / "events", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
 os.write(fd, (json.dumps(record)+"\\n").encode())
 os.close(fd)
+if stage in os.environ.get("PROBE_BLOCK", "").split(","):
+    if stage == "go" and os.environ.get("PROBE_REAL_RUNNER"):
+        os.execv(sys.executable, [sys.executable, "-I", str(root / "runner.py")])
+    raise SystemExit(subprocess.call([sys.executable, "-I", str(root / "block.py"), stage]))
 if stage in ("go", "python", "ui"):
     (root / stage).touch()
     deadline = time.monotonic() + 10
@@ -150,6 +169,37 @@ if stage in ("go", "python", "ui"):
         if time.monotonic() > deadline: raise SystemExit(91)
         time.sleep(0.01)
 if stage == os.environ.get("PROBE_FAIL"): raise SystemExit(19)
+'''
+
+
+BLOCK = '''import json, os, pathlib, signal, sys, time
+root = pathlib.Path(os.environ["PROBE_ROOT"])
+stage = sys.argv[1]
+received = False
+def stop(signum, frame):
+    global received
+    received = True
+    (root / (stage + "-signalled")).touch()
+for sig in (signal.SIGTERM, signal.SIGINT):
+    signal.signal(sig, signal.SIG_IGN if os.environ.get("PROBE_STUBBORN") else stop)
+paths = [os.environ[key] for key in ("GOTMPDIR", "TMPDIR", "GOLANGCI_LINT_CACHE")]
+(root / (stage + "-ready")).write_text(json.dumps(dict(pid=os.getpid(), group=os.getpgrp(), paths=paths)))
+while not received or not (root / "release").exists(): time.sleep(0.01)
+(root / (stage + "-exited")).write_text(json.dumps(dict(scratch_present=all(pathlib.Path(p).is_dir() for p in paths))))
+'''
+
+
+RUNNER = '''from concurrent.futures import ThreadPoolExecutor
+import os, pathlib, signal, sys
+root = pathlib.Path(os.environ["PROBE_ROOT"])
+sys.path.insert(0, str(root / "hack"))
+import check_go
+runner = check_go.Runner(pathlib.Path(os.environ["CHECK_ARTIFACTS"]))
+for sig in (signal.SIGTERM, signal.SIGINT): signal.signal(sig, runner.stop)
+try:
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(runner.run, "cancel-probe", [sys.executable, "-I", str(root / "block.py"), "go"], os.environ, root).result()
+finally: runner.finish()
 '''
 
 
@@ -165,35 +215,106 @@ class CheckFlow(unittest.TestCase):
                                         cwd=ROOT, env=env, text=True, capture_output=True, check=True)
                 self.assertEqual(expected, result.stdout)
 
-    def probe(self, fail="", p="3", browser=True):
+    def fixture(self, p="3", browser=True):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory())) / ("checkout-" + "x" * 80)
         directory.mkdir()
         (directory / "hack").mkdir()
         (directory / "bin").mkdir()
-        for name in ("check.sh", "steps.sh"):
+        for name in ("check.sh", "steps.sh", "check_go.py"):
             shutil.copyfile(ROOT / "hack" / name, directory / "hack" / name)
         (directory / "hack/lint-version").write_text("v2.8.0\n")
         (directory / "hack/ui-check.sh").write_text('#!/bin/bash\npython3 ui\n')
-        for name in ("bash", "dirname", "env", "mkdir", "mktemp", "cat", "find"):
+        (directory / "block.py").write_text(BLOCK)
+        (directory / "runner.py").write_text(RUNNER)
+        for name in ("bash", "dirname", "env", "mkdir", "mktemp", "cat", "find", "ps", "awk", "sleep"):
             (directory / "bin" / name).symlink_to(shutil.which(name))
         for name in ("go", "python3", "linter", "bao", *(["chromium"] if browser else [])):
             path = directory / "bin" / name
             path.write_text(f"#!{sys.executable}\n" + PROBE)
             path.chmod(0o755)
         env = dict(os.environ, PATH=str(directory / "bin"),
-                   GOTMPDIR=str(directory), PROBE_ROOT=str(directory), PROBE_FAIL=fail,
+                   GOTMPDIR=str(directory), PROBE_ROOT=str(directory),
                    GOLANGCI_LINT=str(directory / "bin/linter"), CHECK_P=p, CHECK_PARALLEL="12", CHECK_SHARDS="6")
+        return directory, env
+
+    def probe(self, fail="", p="3", browser=True):
+        directory, env = self.fixture(p, browser)
+        env["PROBE_FAIL"] = fail
         result = subprocess.run(["bash", "hack/check.sh", "check"], cwd=directory,
                                 env=env, text=True, capture_output=True, timeout=30)
         events = [json.loads(row) for row in (directory / "events").read_text().splitlines()] if (directory / "events").exists() else []
         return result, events
+
+    def cancel_probe(self, stages, received, stubborn=False, real_runner=False):
+        directory, env = self.fixture()
+        env.update(PROBE_BLOCK=",".join(stages), PROBE_STUBBORN="1" if stubborn else "",
+                   PROBE_REAL_RUNNER="1" if real_runner else "")
+        records = {}
+        with (directory / "cancel.log").open("w") as log:
+            process = subprocess.Popen(["bash", "hack/check.sh", "check"], cwd=directory,
+                                     env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                def await_files(suffix):
+                    deadline = time.monotonic() + 10
+                    while not all((directory / (stage + suffix)).exists() for stage in stages):
+                        self.assertIsNone(process.poll(), "check exited before its children: " + (directory / "cancel.log").read_text())
+                        self.assertLess(time.monotonic(), deadline, "children did not reach " + suffix)
+                        time.sleep(0.01)
+
+                await_files("-ready")
+                records = {stage: json.loads((directory / (stage + "-ready")).read_text()) for stage in stages}
+                process.send_signal(received)
+                if not stubborn:
+                    await_files("-signalled")
+                    # Descendants deliberately outlive their immediate parents.
+                    self.assertIsNone(process.poll(), "check must join children before cleanup")
+                    self.assertTrue(all(Path(path).is_dir() for row in records.values() for path in row["paths"]),
+                                    "scratch removed before children exited")
+                    (directory / "release").touch()
+                process.wait(timeout=12)
+                self.assertEqual(128 + received, process.returncode, (directory / "cancel.log").read_text())
+                self.assertIn(f"status={128 + received}", (directory / "cancel.log").read_text().splitlines()[-1])
+                for stage, row in records.items():
+                    with self.assertRaises(ProcessLookupError, msg="check left a child alive"):
+                        os.kill(row["pid"], 0)
+                    self.assertFalse(any(Path(path).exists() for path in row["paths"]), "scratch survived cancellation")
+                    self.assertFalse(Path(row["paths"][0]).parents[1].exists(), "compiler scratch root survived")
+                    self.assertFalse(Path(row["paths"][1]).parent.exists(), "short scratch root survived")
+                    if not stubborn:
+                        self.assertTrue(json.loads((directory / (stage + "-exited")).read_text())["scratch_present"],
+                                        "child observed scratch deleted before exit")
+            finally:
+                (directory / "release").touch()
+                events = [json.loads(row) for row in (directory / "events").read_text().splitlines()]
+                for group in {process.pid, *(row["group"] for row in events), *(row["group"] for row in records.values())}:
+                    try:
+                        os.killpg(group, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                process.wait(timeout=5)
+
+    def test_cancellation_joins_lane_descendants_before_removing_scratch(self):
+        for received in (signal.SIGTERM, signal.SIGINT):
+            for stages in (("go", "python", "ui"), ("vet",)):
+                with self.subTest(signal=received, stages=stages):
+                    self.cancel_probe(stages, received)
+
+    def test_cancellation_kills_unresponsive_lane_descendants(self):
+        self.cancel_probe(("go", "python", "ui"), signal.SIGTERM, stubborn=True)
+
+    def test_cancellation_reaches_the_go_runners_separate_groups(self):
+        for stubborn in (False, True):
+            with self.subTest(stubborn=stubborn):
+                self.cancel_probe(("go", "python", "ui"), signal.SIGTERM, stubborn=stubborn, real_runner=True)
 
     def test_fast_gates_precede_concurrent_complete_suites(self):
         result, events = self.probe()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         stages = [event["stage"] for event in events]
         self.assertEqual(["parity", "plans", "check-tests", "vet", "vet", "vet", "vet", "lint", "guards"], stages[:9])
-        self.assertCountEqual(["store", "go", "ui", *(["python"] * 6)], stages[9:])
+        self.assertCountEqual(["store", "go", "ui", *(["python"] * 7)], stages[9:])
+        self.assertIn(["-I", "-m", "unittest", "discover", "-s", "hack/train", "-p", "test_*.py"],
+                      [event["args"] for event in events])
         self.assertIn("check-clock: total=", result.stdout)
         self.assertIn("stage=go", result.stdout)
         first = {event["stage"]: event for event in events}
