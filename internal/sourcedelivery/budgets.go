@@ -13,7 +13,8 @@ type Budgets struct {
 }
 
 func DefaultBudgets() Budgets {
-	return Budgets{Exports: 1, Archives: 2, Transfers: 2, Auth: 32, WorkflowWaiters: 16}
+	b, _ := ResolveSettings(nil)
+	return b
 }
 
 func ResolveBudgets(input *Budgets) (Budgets, error) {

@@ -28,6 +28,9 @@ func (r installationRequest) choices() installer.Choices {
 	c.SSHPort, _ = strconv.Atoi(r.text("ssh-port"))
 	r.flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
+		case "source-concurrent-runs":
+			value, _ := strconv.Atoi(f.Value.String())
+			c.SourceConcurrentRuns = &value
 		case "parallel":
 			value, _ := strconv.Atoi(f.Value.String())
 			c.Parallel = &value
@@ -48,15 +51,7 @@ func (r installationRequest) choices() installer.Choices {
 			if c.Values == nil {
 				c.Values = map[string]any{"policies": map[string]any{}}
 			}
-			policy := c.Values["policies"].(map[string]any)
-			switch f.Name {
-			case "egress-allow":
-				policy["allow"] = f.Value.(*egressDestinations).entries
-			case "egress-internet":
-				policy["internet"] = r.enabled(f.Name)
-			case "cluster-cidrs":
-				policy["clusterCIDRs"] = f.Value.(*clusterCIDRs).entries
-			}
+			r.policyChoice(c.Values["policies"].(map[string]any), f)
 		}
 	})
 	return c
@@ -69,4 +64,15 @@ func sourcePins(pairs []string) workflowpolicy.SourcePolicy {
 		policy[consumer] = append(policy[consumer], producer)
 	}
 	return policy
+}
+
+func (r installationRequest) policyChoice(policy map[string]any, f *flag.Flag) {
+	switch f.Name {
+	case "egress-allow":
+		policy["allow"] = f.Value.(*egressDestinations).entries
+	case "egress-internet":
+		policy["internet"] = r.enabled(f.Name)
+	case "cluster-cidrs":
+		policy["clusterCIDRs"] = f.Value.(*clusterCIDRs).entries
+	}
 }

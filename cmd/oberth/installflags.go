@@ -70,6 +70,7 @@ func installationFlags(name string) *flag.FlagSet {
 	switch name {
 	case "install", "upgrade":
 		f.Var(&webURLFlag{}, "web-url", "Additional HTTPS browser origin; repeat to replace the saved list, or pass an empty value to clear it.")
+		f.Int("source-concurrent-runs", 4, "Size source delivery for 1 to 100 concurrent runs; independent of admission.")
 		f.String("resources", "", "Native resources by server, controller, store or executor as JSON; drained rollout required.")
 		f.String("run-policy", "", "Opt-in namespace defaults and aggregate quotas as JSON; requires G2 migration receipts.")
 		f.String("run-priorities", "", "Explicit native nonpreempting run PriorityClass suffixes and values as JSON.")

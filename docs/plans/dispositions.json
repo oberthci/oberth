@@ -9400,7 +9400,7 @@
     "docs/plans/c3-wiring-and-submission.md": "42d705575fd5b611593fa23749e4fa01f2026f55b10d73b76c46c7bcc5911f73",
     "docs/plans/c4-admission-rules-and-plan.md": "7f637aa74a0e1f194d5ebc85930f99b284adc43670343570760ba19ebd54d7bb",
     "docs/plans/c5-native-execution.md": "d93ce525a59eea4767849b48ffacb3368bfab11baf199536a5ade56913f89d72",
-    "docs/plans/c6-source-delivery.md": "b71106fa6c97ae485ff6077584b6b6c690c57b175c4de8b27b3237cdf61213de",
+    "docs/plans/c6-source-delivery.md": "1fb5bcdbd3dba6ecd010ac25d45aca4267841f6c8c11b78fbefa45d01aa55b5f",
     "docs/plans/c7-durable-state.md": "804814a480eb15ccb3fdc072cdd0205bc7df367c03b4714e90c88e69b7ae1998",
     "docs/plans/c8-logs.md": "a0aa31498d5b648731bf3c1b825ce81532df3b69e79ee2bcaa249614958f8fb3",
     "docs/plans/c9-install-and-upgrade.md": "aaea2effd242761495eda45e0e403c7d43877d570b744daa28a59646f2acc546"
@@ -13312,25 +13312,25 @@
       "predicates": []
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:222",
+      "spec": "docs/plans/c6-source-delivery.md:224",
       "markers": [
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "- Authorization retains two in-flight calls per verified Workflow and a global H bound; excess returns immediately. Live Pod/run ownership and sealed admission select source. No cached authorization decision or repeated admission exists. `source_delivery` sets exports E, archives A, transfers T, auth H and Workflow waiters W together: defaults 1/2/2/32/16, ceilings 8/32/32/128/16, E<=A and E<=T. Explicit zero or partial tuples refuse startup; absent uses all defaults. Broker budgets are independent. **Delta:** reserve building archives atomically before E; A includes builds, ready and reader-held files. Identical full bindings join one bounded build; only idle entries evict. Last-waiter cancellation and shutdown join cleanup. T covers a whole load; release E before network writes. Every capacity, repository or repair wait propagates per load and triggers live authorization plus digest equality before any source bytes; ready hits retain their own wait fact. No limit gates run submission or promises tenant isolation. Status shows the tuple.",
+      "basis": "- Authorization retains two in-flight calls per verified Workflow and a global H bound; excess returns immediately. Live Pod/run ownership and sealed admission select source. No cached authorization decision or repeated admission exists. `sourceDelivery.concurrentRuns` (CLI `--source-concurrent-runs`) is 1..100, default 4; runtime uses `source_delivery.concurrent_runs`. Derive E=ceil(N/16), A=T=2E, H=max(32,N+T), W=16: 4 gives 1/2/2/32/16, 30 gives 2/4/4/34/16, 100 gives 7/14/14/114/16. Zero, out-of-range or independent tuple knobs refuse install/startup. Non-default or changed sizing adds one Review row; upgrades retain the choice. Admission and broker budgets are independent. **Delta:** reserve building archives atomically before E; A includes builds, ready and reader-held files. Identical full bindings join one bounded build; only idle entries evict. Last-waiter cancellation and shutdown join cleanup. T covers a whole load; release E before network writes. Every capacity, repository or repair wait propagates per load and triggers live authorization plus digest equality before any source bytes; ready hits retain their own wait fact. No limit gates run submission or promises tenant isolation. Status shows the tuple. A>=T prevents readers from starving builders of archive reservations; T=2E permits build/write overlap. H>=N+T allows initial authorization plus active rechecks, while the per-Workflow two-auth and sixteen-waiter guards stay fixed. Repository gates still serialize builds in one repository; extra E helps independent repositories. Larger profiles require Linux qualification; no throughput or fairness is promised. `TestSourceSizingDerivesOneConsistentTuple` checks every sizing input; the opt-in `TestSourceDeliveryBurstMeasurements` measures real cold delivery for N=30/100.",
       "rows": [
         {
           "category": "HTTP endpoints",
           "name": "POST /api/source/v1/load",
           "disposition": "CHANGE",
-          "reason": "Retain one Git/compression slot released before network writes and separately bound two staged active transfers.",
+          "reason": "Derive compression, archives, transfers, auth and waiters together from concurrent source runs; retain exact delivery checks.",
           "owner": "C6",
           "basis": "- Authorization has two in-flight calls per verified Workflow and a global `SourceClientBurst/3` bound; excess returns immediately. Caller authentication and recorded Workflow ownership are checked; the sealed admission decides what source the run may load. There is no repeated admission, replay computation or authorization-result cache at Load. An export capacity wait does no Git or repository locking. None of these limits gates run submission. More than 16 flooding Workflows can delay another tenant's Loads; no isolation guarantee is claimed. **Delta:** retain one Git/compression slot, release it before network writes, and bound active staged transfers separately at two. Reuse staged files for a sealed binding, with independent readers; keep at most two archives, evict idle files for space and collect dead owners' files. Capacity waits are cancelable; loads recheck Pod/run authorization after transfer or staging capacity waits, before sending bytes. Each Workflow has at most 16 waiters for the two active transfer slots."
         }
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:237",
+      "spec": "docs/plans/c6-source-delivery.md:246",
       "markers": [
         "**Delta:**"
       ],
@@ -13348,7 +13348,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:242",
+      "spec": "docs/plans/c6-source-delivery.md:251",
       "markers": [
         "**Delta:**"
       ],
@@ -13366,7 +13366,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:255",
+      "spec": "docs/plans/c6-source-delivery.md:264",
       "markers": [
         "**Delta:**"
       ],

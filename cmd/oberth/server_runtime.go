@@ -30,7 +30,7 @@ import (
 // serverRuntime contains composition settings; workflow defaults and release
 // routes retain their owning contracts instead of a second policy decoder.
 type serverRuntime struct {
-	SourceDelivery          *sourcedelivery.Budgets                `json:"source_delivery,omitempty"`
+	SourceDelivery          *sourcedelivery.Settings               `json:"source_delivery,omitempty"`
 	ReceiveMaxInputBytes    int64                                  `json:"receive_max_input_bytes"`
 	GitBinary               string                                 `json:"git_binary"`
 	SourceTimeoutSeconds    int                                    `json:"source_timeout_seconds"`
@@ -61,7 +61,7 @@ func decodeRuntime(raw []byte) (serverRuntime, error) {
 		return r, err
 	}
 	if bytes.Equal(bytes.TrimSpace(fields["source_delivery"]), []byte("null")) {
-		return r, serverProblem("config", "runtime.source_delivery: expected a complete positive tuple", nil)
+		return r, serverProblem("config", "runtime.source_delivery: expected concurrent_runs from 1 to 100", nil)
 	}
 	if bytes.Equal(r.Defaults.WorkflowDefaults, []byte("null")) {
 		r.Defaults.WorkflowDefaults = nil
@@ -90,7 +90,7 @@ func validateRuntime(r serverRuntime) error {
 		slices.Sort(problems)
 		return serverProblem("config", strings.Join(problems, "\n"), nil)
 	}
-	if _, err := sourcedelivery.ResolveBudgets(r.SourceDelivery); err != nil {
+	if _, err := sourcedelivery.ResolveSettings(r.SourceDelivery); err != nil {
 		return serverProblem("config", "runtime.source_delivery: "+err.Error(), err)
 	}
 	return r.Routes.Validate()

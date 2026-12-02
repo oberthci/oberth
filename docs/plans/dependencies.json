@@ -249,6 +249,7 @@
       "internal/reponame",
       "internal/runtimeconfig",
       "internal/secretstore",
+      "internal/sourcedelivery",
       "internal/stateport",
       "internal/strictjson",
       "internal/workflowpolicy"
@@ -1135,7 +1136,8 @@
       "consumers": [
         "C1",
         "C6",
-        "C11"
+        "C11",
+        "C9"
       ]
     },
     "internal/sourceplugin": {

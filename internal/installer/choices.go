@@ -31,10 +31,12 @@ type Choices struct {
 	SSHNodePort       int
 	Namespace         string
 	PipelineNamespace string
-	Parallel          *int
-	PodFloor          *bool
-	Egress            *bool
-	Store             *bool
+	// SourceConcurrentRuns sizes delivery independently of native run admission.
+	SourceConcurrentRuns *int
+	Parallel             *int
+	PodFloor             *bool
+	Egress               *bool
+	Store                *bool
 	// SourcePins adds consumer and producer pairs to the saved source pin
 	// policy; ClearSourcePins drops the saved pairs first.
 	SourcePins      workflowpolicy.SourcePolicy

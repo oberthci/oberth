@@ -70,7 +70,7 @@ func values(r Release, c Choices, stored map[string]any) (map[string]any, error)
 	v = merge(v, map[string]any{"nodePorts": map[string]any{"https": c.HTTPSNodePort, "ssh": c.SSHNodePort}})
 	v["servicePort"] = c.HTTPSServicePort
 	v["statusOrigins"] = statusOrigins(c, stored)
-	return inputs(r.chart, v, c.Namespace)
+	return sourceDeliveryValues(r.chart, v, c.Namespace)
 }
 
 // Only operator choices survive across releases; signed chart facts replace old defaults.
@@ -88,7 +88,7 @@ func operatorValues(stored map[string]any) map[string]any {
 }
 
 func allowedOverrideNames() []string {
-	return []string{"runs", "policies", "storage", "database", "logs", "schedules", "assist", "secretStore", "resources", "argoNative", "storeNative", "runPolicy"}
+	return []string{"sourceDelivery", "runs", "policies", "storage", "database", "logs", "schedules", "assist", "secretStore", "resources", "argoNative", "storeNative", "runPolicy"}
 }
 
 func allowedOverrides(v map[string]any) bool {
@@ -122,6 +122,9 @@ func storeAddress(v map[string]any, c Choices) (map[string]any, error) {
 	return merge(v, map[string]any{"secretStore": map[string]any{"address": address}}), nil
 }
 func chosenValues(v map[string]any, c Choices) map[string]any {
+	if c.SourceConcurrentRuns != nil {
+		v = merge(v, map[string]any{"sourceDelivery": map[string]any{"concurrentRuns": *c.SourceConcurrentRuns}})
+	}
 	if c.Parallel != nil {
 		v = merge(v, map[string]any{"runs": map[string]any{"parallel": *c.Parallel}})
 	}

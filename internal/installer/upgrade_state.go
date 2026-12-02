@@ -213,6 +213,9 @@ func (m *Maintenance) selectCompletedUpgrade(ctx context.Context, target Release
 func (m Maintenance) upgradeRoute(ctx context.Context, p *Plan, r Release, repair *Record) (*UpgradePlan, *Record, error) {
 	if repair != nil && repair.State == "completed" {
 		if repair.TargetVersion == r.Version() && p.history.Latest.Status == "deployed" {
+			if changedSourceDelivery(p) {
+				return nil, nil, problem("source-delivery-completion", nil)
+			}
 			saved := deployedChoices(Choices{}, p.history.Choices.Values)
 			if !slices.Equal(p.choices.WebURLs, saved.WebURLs) {
 				return nil, nil, problem("web-url-completion", nil)

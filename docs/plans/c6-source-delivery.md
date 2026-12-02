@@ -216,16 +216,25 @@ repositories. A manual schedule trigger uses ordinary admission; force bypasses 
 - Authorization retains two in-flight calls per verified Workflow and a global H
   bound; excess returns immediately. Live Pod/run ownership and sealed admission
   select source. No cached authorization decision or repeated admission exists.
-  `source_delivery` sets exports E, archives A, transfers T, auth H and Workflow
-  waiters W together: defaults 1/2/2/32/16, ceilings 8/32/32/128/16, E<=A and E<=T.
-  Explicit zero or partial tuples refuse startup; absent uses all defaults. Broker
-  budgets are independent. **Delta:** reserve building archives atomically before E;
+  `sourceDelivery.concurrentRuns` (CLI `--source-concurrent-runs`) is 1..100, default 4;
+  runtime uses `source_delivery.concurrent_runs`. Derive E=ceil(N/16), A=T=2E,
+  H=max(32,N+T), W=16: 4 gives 1/2/2/32/16, 30 gives 2/4/4/34/16, 100 gives
+  7/14/14/114/16. Zero, out-of-range or independent tuple knobs refuse install/startup.
+  Non-default or changed sizing adds one Review row; upgrades retain the choice.
+  Admission and broker budgets are independent. **Delta:** reserve building archives atomically before E;
   A includes builds, ready and reader-held files. Identical full bindings join one
   bounded build; only idle entries evict. Last-waiter cancellation and shutdown join
   cleanup. T covers a whole load; release E before network writes. Every capacity,
   repository or repair wait propagates per load and triggers live authorization plus
   digest equality before any source bytes; ready hits retain their own wait fact.
   No limit gates run submission or promises tenant isolation. Status shows the tuple.
+  A>=T prevents readers from starving builders of archive reservations; T=2E permits
+  build/write overlap. H>=N+T allows initial authorization plus active rechecks, while
+  the per-Workflow two-auth and sixteen-waiter guards stay fixed. Repository gates
+  still serialize builds in one repository; extra E helps independent repositories.
+  Larger profiles require Linux qualification; no throughput or fairness is promised.
+  `TestSourceSizingDerivesOneConsistentTuple` checks every sizing input; the opt-in
+  `TestSourceDeliveryBurstMeasurements` measures real cold delivery for N=30/100.
 
 - Main delivery contains regular files plus sanitized detached `.git` history, index and
   the recorded checkout snapshot. Never export hooks, remotes, credentials, private refs

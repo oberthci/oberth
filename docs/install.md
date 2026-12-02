@@ -29,6 +29,10 @@ The server owns the forge pin; the profile's `SSH trust` file pins the Oberth se
 (`--known-hosts` replaces it). Exit 3: the deploy key was rejected; add it, retry. Binds `oberth`.
 `--upstream <name>` selects an identity with its settings; otherwise reuse a match or host.
 Use the printed path for accounts/releases; [bind](agents.md#install-invite-and-join).
+Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes source delivery.
+Chart: `sourceDelivery.concurrentRuns`; upgrades retain it; 4 restores the default.
+Review adds one row for non-default or changed sizing; admission remains independent.
+Qualify larger profiles on Linux with measured scratch headroom and native resources.
 ## A second installation in the same cluster
 Choose another namespace and two unused node ports. The pipeline namespace defaults to
 `<namespace>-runs`; `--pipeline-namespace` selects another. For example:
