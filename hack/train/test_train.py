@@ -50,8 +50,8 @@ os.write(fd, (json.dumps(args) + "\n").encode())
 os.close(fd)
 mode = json.loads((root / "mode.json").read_text())
 if args[0] == "promote":
-    print("promotion accepted")
-    sys.exit(0)
+    print(mode.get("diagnostic", "promotion accepted"))
+    sys.exit(17 if mode.get("cli_error") == "promote" else 0)
 if args[:2] == ["run", "list"]:
     runs = [json.loads(path.read_text()) for path in (root / "runs").glob("*.json")]
     runs = [run for run in runs if run["ref"] == args[args.index("--ref") + 1]]
@@ -59,12 +59,16 @@ if args[:2] == ["run", "list"]:
         print(json.dumps({"runs": [], "next_cursor": "older"}))
     else:
         print(json.dumps({"runs": runs}))
-    sys.exit(0)
+    sys.exit(17 if mode.get("cli_error") == "run list" else 0)
 record = json.loads((root / "runs" / (args[2] + ".json")).read_text())
 if mode.get("wrong_sha"):
     record["commit_sha"] = "0" * 40
 if mode.get("assisted"):
     record["assist_count"] = 1
+if mode.get("evidence_command", "wait") == args[1]:
+    for field in mode.get("omit_fields", []):
+        record.pop(field, None)
+    record.update(mode.get("evidence_values", {}))
 if args[1] == "wait":
     if mode.get("timeout"):
         record["status"] = "running"
@@ -73,14 +77,43 @@ if args[1] == "wait":
     if mode.get("invalid_wait"):
         print("permission refused")
         sys.exit(1)
-    print(json.dumps({"run": record, "timed_out": bool(mode.get("timeout"))}))
-    sys.exit(1 if record["status"] in ("failed", "cancelled") or mode.get("wait_error") else 0)
+    result = {"run": record, "timed_out": bool(mode.get("timeout"))}
+    for field in mode.get("omit_wait_fields", []):
+        result.pop(field, None)
+    result.update(mode.get("wait_values", {}))
+    print(json.dumps(result))
+    sys.exit(17 if mode.get("cli_error") == "run wait" else
+             1 if record.get("status") in ("failed", "cancelled") or mode.get("wait_error") else 0)
 offset = int(args[args.index("--step-offset") + 1])
 record["steps"] = [{"status": "failed", "name": "check-" + str(offset),
                     "plan_path": str(offset), "display_reason": "test failed"}]
 if offset == 0:
     record["next_step_offset"] = 100
 print(json.dumps(record))
+sys.exit(17 if mode.get("cli_error") == "run get" else 0)
+'''
+
+GIT = r'''#!/usr/bin/env python3
+import json, os, pathlib, subprocess, sys
+root = pathlib.Path(os.environ["TRAIN_FAKE"])
+mode = json.loads((root / "mode.json").read_text())
+args = sys.argv[1:]
+if mode.get("git_error") in args or (mode.get("git_error") == "train-ref" and "--format=%(objectname)" in args):
+    print(mode.get("diagnostic", "injected Git error"), file=sys.stderr)
+    sys.exit(128)
+if args and args[0] == "push":
+    fd = os.open(root / "pushes.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    os.write(fd, (json.dumps(args) + "\n").encode())
+    os.close(fd)
+    if mode.get("push_before_error"):
+        url = subprocess.check_output([REAL_GIT, "remote", "get-url", "oberth"], text=True).strip()
+        print("fatal: unable to access '" + url + "': HTTP 403", file=sys.stderr)
+        sys.exit(17)
+    code = subprocess.call([REAL_GIT, *args])
+    if mode.get("diagnostic"):
+        print(mode["diagnostic"], file=sys.stderr)
+    sys.exit(mode.get("push_exit", code))
+os.execv(REAL_GIT, [REAL_GIT, *args])
 '''
 
 
@@ -113,14 +146,7 @@ class TrainTests(unittest.TestCase):
         (self.bin / "oberth").write_text(OBERTH)
         (self.bin / "oberth").chmod(0o755)
         real_git = shutil.which("git")
-        (self.bin / "git").write_text(
-            "#!/usr/bin/env python3\nimport json, os, pathlib, sys\n"
-            "if len(sys.argv) > 1 and sys.argv[1] == 'push':\n"
-            "    fd = os.open(pathlib.Path(os.environ['TRAIN_FAKE']) / 'pushes.jsonl', "
-            "os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)\n"
-            "    os.write(fd, (json.dumps(sys.argv[1:]) + '\\n').encode())\n"
-            "    os.close(fd)\n"
-            f"os.execv({real_git!r}, [{real_git!r}, *sys.argv[1:]])\n")
+        (self.bin / "git").write_text(GIT.replace("REAL_GIT", repr(real_git)))
         (self.bin / "git").chmod(0o755)
         self.env = {**os.environ, "PATH": str(self.bin) + os.pathsep + os.environ["PATH"],
                     "TRAIN_FAKE": str(self.fake), "GIT_CONFIG_NOSYSTEM": "1",
@@ -178,8 +204,8 @@ class TrainTests(unittest.TestCase):
         self.assertEqual(code, result.returncode, result.stdout + result.stderr)
         return result
 
-    def state(self):
-        return json.loads((self.root / ".train/1.json").read_text())
+    def state(self, number=1):
+        return json.loads((self.root / f".train/{number}.json").read_text())
 
     def calls(self, kind):
         path = self.fake / "calls.jsonl"
@@ -192,6 +218,14 @@ class TrainTests(unittest.TestCase):
     def pushes(self):
         path = self.fake / "pushes.jsonl"
         return path.read_text().splitlines() if path.exists() else []
+
+    def assert_private_train_files(self, secret):
+        directory = self.root / ".train"
+        self.assertEqual(0o700, directory.stat().st_mode & 0o777)
+        for path in directory.rglob("*"):
+            if path.is_file():
+                self.assertEqual(0o600, path.stat().st_mode & 0o777, str(path))
+                self.assertNotIn(secret.encode(), path.read_bytes(), str(path))
 
     def test_order_and_private_checkout(self):
         first = self.head("first")
@@ -239,6 +273,28 @@ class TrainTests(unittest.TestCase):
         self.train(*heads)
         self.assertEqual(1, len(self.state()["roots"]))
         self.assertEqual(3, len(self.state()["nodes"]["1"]["heads"]))
+
+    def test_quoted_and_non_ascii_paths_are_serial(self):
+        paths = ('schema"odd/file', 'schéma/schema file', 'schema\todd/file',
+                 'schema\nodd/file', 'é space/migrations/file\n')
+        heads = [self.head("quoted-" + str(i), path) for i, path in enumerate(paths)]
+        ordinary = self.head("ordinary", 'ordinary"é/file')
+        with patch.dict(os.environ, self.env):
+            ordered = API["ordered"](self.root, self.base, [*heads, ordinary])
+        self.assertEqual([True] * len(paths) + [False], [head["serial"] for head in ordered])
+        self.assertEqual(len(heads) + 1, len(API["groups"](ordered)))
+
+    def test_ancestry_error_aborts_instead_of_reordering(self):
+        older = self.head("older")
+        newer = self.head("newer", base=older)
+        self.mode(git_error="merge-base")
+        result = self.train(newer, older, "--promote", code=2)
+        self.assertIn("Ancestry check failed", result.stderr)
+        self.assertFalse(self.pushes())
+        self.assertFalse(self.calls([]))
+        self.mode()
+        self.train(newer, older)
+        self.assertEqual([older, newer], [head["sha"] for head in self.state()["heads"]])
 
     def test_digest_regenerated_and_plan_driver_used(self):
         parity = self.root / "docs/plans/PARITY.md"
@@ -326,13 +382,13 @@ class TrainTests(unittest.TestCase):
         head = self.head("good-a")
         self.mode(timeout=True)
         self.train(head, code=2)
-        for use_log in (True, False):
+        for use_receipt in (True, False):
             state = self.state()
             state["nodes"]["1"].pop("run")
             state["nodes"]["1"].pop("result", None)
             (self.root / ".train/1.json").write_text(json.dumps(state))
-            if not use_log:
-                (self.root / ".train/1.push.log").unlink()
+            if not use_receipt:
+                (self.root / ".train/1.push.json").unlink()
             self.mode(list_pages=True)
             self.train("--resume", "1")
             self.assertEqual(1, len(self.runs()))
@@ -346,7 +402,7 @@ class TrainTests(unittest.TestCase):
         state = self.state()
         state["nodes"]["1"].pop("run")
         (self.root / ".train/1.json").write_text(json.dumps(state))
-        (self.root / ".train/1.push.log").unlink()
+        (self.root / ".train/1.push.json").unlink()
         for run in (self.fake / "runs").iterdir():
             run.unlink()
         result = self.train("--resume", "1", code=2)
@@ -364,6 +420,135 @@ class TrainTests(unittest.TestCase):
                 self.assertNotIn("oberth promote", result.stdout)
                 self.assertFalse(self.calls(["promote"]))
         self.assertEqual(1, len(self.runs()))
+
+    def test_nonzero_push_never_observes_or_promotes_on_resume(self):
+        head = self.head("good-a")
+        self.mode(push_exit=17)
+        self.train(head, "--promote", code=2)
+        self.assertEqual(1, len(self.runs()))  # Submission succeeded before Git failed.
+        self.assertEqual(17, self.state()["nodes"]["1"]["push_exit"])
+        receipt = json.loads((self.root / ".train/1.push.json").read_text())
+        self.assertEqual({"run_ids": ["run-1"], "exit_code": 17}, receipt)
+        self.assertFalse(self.calls([]))
+        self.mode()
+        for saved_result in (False, True):
+            if saved_result:
+                state = self.state()
+                state["nodes"]["1"].update(run="run-1", result={**self.runs()[0], "failed_steps": []})
+                (self.root / ".train/1.json").write_text(json.dumps(state))
+            self.train("--resume", "1", "--promote", code=2)
+        self.assertEqual(1, len(self.pushes()))
+        self.assertFalse(self.calls([]))
+
+    def test_push_receipts_are_minimal_private_and_secret_free(self):
+        head = self.head("good-a")
+        secret = "synthetic-train-token-8921"
+        diagnostic = "https://example.invalid/repo?token=" + secret
+        self.mode(diagnostic=diagnostic)
+        result = self.train(head, "--promote")
+        self.assertNotIn(secret, result.stdout + result.stderr)
+        receipt = json.loads((self.root / ".train/1.push.json").read_text())
+        self.assertEqual({"run_ids": ["run-1"], "exit_code": 0}, receipt)
+        self.assertNotIn("promotion_receipt", self.state()["nodes"]["1"])
+        self.assert_private_train_files(secret)
+        second = self.head("good-b")
+        self.git("remote", "set-url", "oberth", diagnostic)
+        self.mode(push_before_error=True)
+        result = self.train(second, "--promote", code=2)
+        self.assertNotIn(secret, result.stdout + result.stderr)
+        self.assertEqual(17, self.state(2)["nodes"]["2"]["push_exit"])
+        self.assert_private_train_files(secret)
+        directory = self.root / ".train"
+        legacy = directory / "old.push.log"
+        legacy.write_text(diagnostic)
+        legacy.chmod(0o644)
+        (directory / "lock").chmod(0o644)
+        self.train("--resume", "2", code=2)
+        result = self.train(second, "--remote", diagnostic, "--promote", code=2)
+        self.assertNotIn(secret, result.stdout + result.stderr)
+        self.assertEqual(2, len(self.pushes()))
+        self.assertFalse(list(directory.glob("*.push.log")))
+        self.assert_private_train_files(secret)
+        self.assertEqual(1, len(self.calls(["promote"])))
+
+    def test_interrupted_push_requires_a_known_successful_exit(self):
+        self.mode(timeout=True)
+        self.train(self.head("good-a"), code=2)
+        path = self.root / ".train/1.json"
+        state = self.state()
+        state["nodes"]["1"].pop("push_exit")
+        path.write_text(json.dumps(state))
+        self.mode()
+        self.train("--resume", "1")  # The private receipt survived the state-save gap.
+        self.assertEqual(0, self.state()["nodes"]["1"]["push_exit"])
+        for exit_code in (None, False, "0", 17):
+            state = self.state()
+            state["nodes"]["1"].pop("push_exit", None)
+            path.write_text(json.dumps(state))
+            receipt = {"run_ids": ["run-1"], "exit_code": exit_code}
+            (self.root / ".train/1.push.json").write_text(json.dumps(receipt))
+            self.train("--resume", "1", "--promote", code=2)
+        self.assertEqual(1, len(self.pushes()))
+        self.assertFalse(self.calls(["promote"]))
+
+    def test_every_required_run_field_is_validated(self):
+        head = self.head("good-a")
+        cases = []
+        for field in ("id", "commit_sha", "ref", "status", "assist_count"):
+            cases.append({"omit_fields": [field]})
+            cases.extend({"evidence_values": {field: value}} for value in (None, False, [], {}))
+        cases.extend({"evidence_values": {"assist_count": value}} for value in ("", "0", 0.0, -1))
+        cases.append({"omit_wait_fields": ["timed_out"]})
+        cases.extend({"wait_values": {"timed_out": value}} for value in (None, 0, "", True))
+        for mode in cases:
+            with self.subTest(mode=mode):
+                self.mode(**mode)
+                args = [head] if not (self.root / ".train/1.json").exists() else ["--resume", "1"]
+                self.train(*args, "--promote", code=2)
+                self.assertNotIn("result", self.state()["nodes"]["1"])
+                self.assertFalse(self.calls(["promote"]))
+        self.mode()
+        self.train("--resume", "1", "--promote")
+        self.assertEqual(1, len(self.pushes()))
+        self.assertEqual(1, len(self.calls(["promote"])))
+
+    def test_step_and_saved_evidence_require_complete_identity(self):
+        self.mode(evidence_command="get", omit_fields=["assist_count"])
+        self.train(self.head("bad-1"), code=2)
+        self.mode(evidence_command="get", evidence_values={"status": "passed"})
+        self.train("--resume", "1", code=2)
+        self.assertNotIn("result", self.state()["nodes"]["1"])
+        self.mode()
+        self.train("--resume", "1", code=1)
+        state = self.state()
+        state["nodes"]["1"]["result"].pop("assist_count")
+        (self.root / ".train/1.json").write_text(json.dumps(state))
+        self.train("--resume", "1", "--promote", code=2)
+        self.assertFalse(self.calls(["promote"]))
+
+    def test_other_git_and_cli_errors_fail_closed(self):
+        head = self.head("good-a")
+        for phase in ("remote", "rev-parse", "cat-file", "diff", "for-each-ref", "worktree", "train-ref", "merge", "update-ref"):
+            with self.subTest(git_error=phase):
+                self.mode(git_error=phase, diagnostic="https://example.invalid/?token=synthetic-git-token")
+                result = self.train(head, "--promote", code=2)
+                self.assertNotIn("synthetic-git-token", result.stdout + result.stderr)
+                self.assertFalse(self.pushes())
+                self.assertFalse(self.calls(["promote"]))
+        for phase in ("run list", "run wait", "promote"):
+            with self.subTest(cli_error=phase):
+                self.mode(no_feedback=True, cli_error=phase)
+                args = [head] if not self.runs() else ["--resume", "1"]
+                self.train(*args, "--promote", code=2)
+                self.assertNotIn("promoted", self.state()["nodes"]["1"])
+        self.mode()
+        self.train("--resume", "1", "--promote", code=2)
+        self.assertEqual(1, len(self.pushes()))
+        self.assertEqual(1, len(self.calls(["promote"])))
+        self.mode(cli_error="run get")
+        self.train(self.head("bad-1"), "--promote", code=2)
+        self.assertNotIn("result", self.state(2)["nodes"]["2"])
+        self.assertEqual(1, len(self.calls(["promote"])))
 
     def test_explicit_promotion_is_idempotent(self):
         self.train("--promote", self.head("good-a"))
@@ -409,7 +594,7 @@ class TrainTests(unittest.TestCase):
         head = self.head("good-a")
         self.git("--git-dir=" + str(self.remote), "fetch", str(self.root), "main:refs/heads/train/1")
         result = self.train(head, code=2)
-        self.assertIn("Push outcome is uncertain", result.stderr)
+        self.assertIn("Push failed or was interrupted", result.stderr)
         self.assertEqual(self.base, self.git("--git-dir=" + str(self.remote), "rev-parse", "train/1"))
         self.assertFalse(self.runs())
 
@@ -417,7 +602,7 @@ class TrainTests(unittest.TestCase):
         one = self.head("one", "shared", "one\n")
         two = self.head("two", "shared", "two\n")
         result = self.train(one, two, code=2)
-        self.assertIn("CONFLICT", result.stderr)
+        self.assertIn("git command failed", result.stderr)
         self.assertFalse(self.runs())
         self.assertEqual("main", self.git("branch", "--show-current"))
         self.assertFalse(list((self.root / ".train").glob("work-*")))

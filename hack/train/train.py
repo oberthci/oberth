@@ -18,10 +18,11 @@ class TrainError(Exception):
 
 
 def command(*args, cwd=None, check=True):
-    result = subprocess.run(args, cwd=cwd, text=True, capture_output=True)
+    result = subprocess.run(args, cwd=cwd, text=True, errors="surrogateescape", capture_output=True)
     if check and result.returncode:
-        detail = result.stderr.strip() or result.stdout.strip() or shlex.join(args)
-        raise TrainError(f"{Path(args[0]).name} command failed. Inspect the details below.\n{detail}")
+        # Native diagnostics can contain credentials from Git's configured URL.
+        raise TrainError(f"{Path(args[0]).name} command failed (exit {result.returncode}). "
+                         "Inspect the command locally before resuming.")
     return result
 
 
@@ -36,17 +37,24 @@ def serial(path):
             or ".schema." in path)
 
 
+def ancestor(root, older, newer):
+    reply = command("git", "-C", str(root), "merge-base", "--is-ancestor", older, newer, check=False)
+    if reply.returncode not in (0, 1):
+        raise TrainError("Ancestry check failed. Inspect Git before starting a train.")
+    return reply.returncode == 0
+
+
 def ordered(root, base, heads):
     """Stable ancestor-first order; retain caller order for independent heads."""
     pending = list(heads)
     result = []
     while pending:
         head = next(item for item in pending if not any(
-            other != item and command("git", "-C", str(root), "merge-base", "--is-ancestor",
-                                     other, item, check=False).returncode == 0
+            other != item and ancestor(root, other, item)
             for other in pending))
         pending.remove(head)
-        paths = git(root, "diff", "--name-only", "--no-renames", base + "..." + head).splitlines()
+        paths = command("git", "-C", str(root), "diff", "--name-only", "-z", "--no-renames",
+                        base + "..." + head).stdout.split("\0")
         refs = git(root, "for-each-ref", "--points-at", head, "--format=%(refname)", "refs/heads")
         result.append({"sha": head, "branches": refs.splitlines(), "serial": any(map(serial, paths))})
     return result
@@ -67,17 +75,22 @@ def groups(heads):
     return result
 
 
+def save_json(path, value):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
+        os.fchmod(file.fileno(), 0o600)
+        json.dump(value, file, indent=2)
+        file.write("\n")
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(file.name, path)
+
+
 class Train:
     def __init__(self, root, directory, state, path):
         self.root, self.directory, self.state, self.path = root, directory, state, path
 
     def save(self):
-        with tempfile.NamedTemporaryFile(mode="w", dir=self.directory, delete=False) as file:
-            json.dump(self.state, file, indent=2)
-            file.write("\n")
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(file.name, self.path)
+        save_json(self.path, self.state)
 
     def node(self, name, heads):
         if name not in self.state["nodes"]:
@@ -87,7 +100,7 @@ class Train:
 
     def build(self, node):
         ref = "refs/heads/train/" + node["name"]
-        existing = git(self.root, "rev-parse", "--verify", ref, check=False)
+        existing = git(self.root, "for-each-ref", "--format=%(objectname)", ref)
         if node.get("tip"):
             if existing and existing != node["tip"]:
                 raise TrainError("Train branch moved. Restore its saved tip before resuming.")
@@ -135,21 +148,41 @@ class Train:
 
     def push(self, node):
         ref = "refs/heads/train/" + node["name"]
-        # Persist feedback as it arrives, even if the client is interrupted.
-        with (self.directory / (node["name"] + ".push.log")).open("w") as log:
-            result = subprocess.run(["git", "push", "--force-with-lease=" + ref + ":",
-                                     "-o", "oberth.run=1", "-o", "oberth.assist=0",
-                                     "--", self.state["remote"], node["tip"] + ":" + ref],
-                                    cwd=self.root, stdout=log, stderr=subprocess.STDOUT)
-        return result.returncode
+        receipt = {"run_ids": [], "exit_code": None}
+        path = self.directory / (node["name"] + ".push.json")
+        save_json(path, receipt)
+        pattern = re.compile(r"(?:remote:\s*)?" + re.escape(ref)
+                             + r" ([A-Za-z0-9_-]+)(?: [^\r\n]+)?: run (?:started|accepted|submission failed)\.[ \t]*")
+        # Only allowlisted receipt fields reach disk; never native output or URLs.
+        with subprocess.Popen(["git", "push", "--force-with-lease=" + ref + ":",
+                               "-o", "oberth.run=1", "-o", "oberth.assist=0",
+                               "--", self.state["remote"], node["tip"] + ":" + ref],
+                              cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, errors="replace") as process:
+            for line in process.stdout:
+                match = pattern.fullmatch(line.rstrip("\r\n"))
+                if match and match[1] not in receipt["run_ids"]:
+                    receipt["run_ids"].append(match[1])
+                    save_json(path, receipt)
+            receipt["exit_code"] = process.wait()
+            save_json(path, receipt)
+        return receipt["exit_code"]
+
+    def receipt(self, node):
+        path = self.directory / (node["name"] + ".push.json")
+        return json.loads(path.read_text()) if path.exists() else {}
+
+    def require_push_success(self, node):
+        receipt = self.receipt(node)
+        if "push_exit" not in node and type(receipt.get("exit_code")) is int:
+            node["push_exit"] = receipt["exit_code"]
+            self.save()
+        if (type(node.get("push_exit")) is not int or node["push_exit"] != 0
+                or (receipt and (type(receipt.get("exit_code")) is not int or receipt["exit_code"] != 0))):
+            raise TrainError("Push failed or was interrupted. Inspect the receipt and remote before continuing.")
 
     def recover(self, node):
-        log = self.directory / (node["name"] + ".push.log")
-        feedback = log.read_text() if log.exists() else ""
-        ref = re.escape("refs/heads/train/" + node["name"])
-        runs = set(re.findall(r"(?:^|\n)(?:remote:\s*)?" + ref
-                              + r" ([A-Za-z0-9_-]+)(?: [^\n]+)?: run (?:started|accepted|submission failed)\.",
-                              feedback))
+        runs = set(self.receipt(node).get("run_ids", []))
         if not runs:
             cursor = ""
             while True:
@@ -166,14 +199,16 @@ class Train:
                     raise TrainError("Run cursor did not advance. Inspect the run list.")
                 cursor = following
         if len(runs) != 1:
-            raise TrainError("Push outcome is uncertain. Inspect the saved push log and run list.")
+            raise TrainError("Push outcome is uncertain. Inspect the saved receipt and run list.")
+        if not isinstance(next(iter(runs)), str) or not re.fullmatch(r"[A-Za-z0-9_-]+", next(iter(runs))):
+            raise TrainError("Invalid run receipt. Inspect the run list before continuing.")
         node["run"] = runs.pop()
         self.save()
 
     def identity(self, node, run):
-        if (run.get("id") != node["run"] or run.get("commit_sha") != node["tip"]
+        if (not isinstance(run, dict) or run.get("id") != node["run"] or run.get("commit_sha") != node["tip"]
                 or run.get("ref") != "refs/heads/train/" + node["name"]
-                or run.get("assist_count", 0)):
+                or type(run.get("assist_count")) is not int or run["assist_count"] != 0):
             raise TrainError("Run evidence differs from the train. Inspect the exact run.")
 
     def observe(self, node):
@@ -182,9 +217,11 @@ class Train:
             result = json.loads(reply.stdout)
             run = result["run"]
             self.identity(node, run)
+            if result.get("timed_out") is not False:
+                raise TrainError("Wait has no completed evidence. Resume to observe the saved run.")
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             raise TrainError("Wait returned no run evidence. Resume to observe the saved run.") from error
-        status = run["status"]
+        status = run.get("status")
         if status not in ("passed", "failed"):
             raise TrainError("Run has no verdict. Resume to observe the saved run.")
         if reply.returncode != (1 if status == "failed" else 0):
@@ -195,6 +232,8 @@ class Train:
                 page = json.loads(self.cli("run", "get", node["run"], "--json",
                                            "--step-offset", str(offset)).stdout)
                 self.identity(node, page)
+                if page.get("status") != status:
+                    raise TrainError("Run verdict changed. Inspect the exact run before continuing.")
                 failures.extend(step for step in page.get("steps", []) if step["status"] == "failed")
                 following = page.get("next_step_offset")
                 if following is None:
@@ -202,7 +241,8 @@ class Train:
                 if following <= offset:
                     raise TrainError("Step cursor did not advance. Inspect the run steps.")
                 offset = following
-        return {"status": status, "failed_steps": failures, "reason": run.get("display_reason", "")}
+        return {**{field: run[field] for field in ("id", "commit_sha", "ref", "assist_count", "status")},
+                "failed_steps": failures, "reason": run.get("display_reason", "")}
 
     def run_nodes(self, nodes):
         for node in nodes:
@@ -219,6 +259,8 @@ class Train:
                 node["push_exit"] = future.result()
                 self.save()
         for node in nodes:
+            self.require_push_success(node)
+        for node in nodes:
             if not node.get("run"):
                 self.recover(node)
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -229,6 +271,9 @@ class Train:
                 self.save()
         for node in nodes:
             result = node["result"]
+            self.identity(node, result)
+            if result.get("status") not in ("passed", "failed"):
+                raise TrainError("Saved run has no verdict. Inspect the exact run before continuing.")
             print(f"train/{node['name']}: {result['status']} ({node['run']})")
             if result["status"] == "passed":
                 print(shlex.join(self.promote_command(node)))
@@ -291,11 +336,10 @@ class Train:
                     raise TrainError("Promotion outcome is uncertain. Inspect promotions before continuing.")
                 node["promoting"] = True
                 self.save()
-                result = command(*self.promote_command(node), cwd=self.root)
+                command(*self.promote_command(node), cwd=self.root)
                 node["promoted"] = True
-                node["promotion_receipt"] = result.stdout
                 self.save()
-                print(result.stdout.strip())
+                print("Promotion accepted: " + node["tip"])
         return int(red)
 
 
@@ -303,6 +347,8 @@ def start(root, directory, args, parser):
     if (not 1 <= len(args.heads) <= 6 or len(set(args.heads)) != len(args.heads)
             or not all(re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", head) for head in args.heads)):
         parser.error("supply one to six distinct full READY commit SHAs")
+    if args.remote not in git(root, "remote").splitlines():
+        raise TrainError("Remote name is not configured. Select a named Git remote with --remote.")
     base = git(root, "rev-parse", "--verify", "--end-of-options", args.main + "^{commit}")
     for head in args.heads:
         git(root, "cat-file", "-e", head + "^{commit}")
@@ -332,12 +378,17 @@ def main():
     args = parser.parse_args()
     root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))
     directory = root / ".train"
-    directory.mkdir(exist_ok=True)
-    with (directory / "lock").open("a") as lock:
+    directory.mkdir(mode=0o700, exist_ok=True)
+    directory.chmod(0o700)
+    with os.fdopen(os.open(directory / "lock", os.O_WRONLY | os.O_CREAT, 0o600), "w") as lock:
+        os.fchmod(lock.fileno(), 0o600)
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise TrainError("Another train client is active. Wait for it to finish.") from error
+        # Discard obsolete raw diagnostics; recovery uses receipts or public run IDs.
+        for log in directory.glob("*.push.log"):
+            log.unlink()
         if args.resume:
             if args.heads or not re.fullmatch(r"[1-9][0-9]*", args.resume):
                 parser.error("--resume takes a train number and no heads")
@@ -360,7 +411,7 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (TrainError, OSError, ValueError, KeyError) as error:
+    except (TrainError, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         print("train: " + str(error), file=sys.stderr)
         sys.exit(2)
     except KeyboardInterrupt:
