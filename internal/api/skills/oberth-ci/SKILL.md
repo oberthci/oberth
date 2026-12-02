@@ -13,7 +13,7 @@ and [display](references/display.md) before following a run. This installed-vers
 independent observation phases. Argo owns execution.
 
 An agent push requests CI with -o oberth.run=1; otherwise it is parked and creates no run.
-Add -o oberth.assist=1 only when live held-step fix/resume is intended.
+Add the push option oberth.assist=1 only when live held-step fix/resume is intended.
 After pushing, resolve the receipt to its exact run ID. Parked pushes have no run.
 Before handling notices, attach one run_wait with until finished. Keep that Task independent of
 every prompt and hold observer. For assistance-enabled runs attach until held with after_task naming
