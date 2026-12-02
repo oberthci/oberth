@@ -2,8 +2,8 @@ import {check,deadline} from './cdp.mjs';
 
 export async function logHandoff(client) {
  await client.loaded('/runs/33333333','.terminal pre');
- const finished=await finishedLog(client),reconnect=await reconnectLog(client),checkpointRotation=await rotatedCheckpoint(client),unicode=await unicodeReconnect(client);
- return {finished,reconnect,checkpointRotation,unicode};
+ const finished=await finishedLog(client),reconnect=await reconnectLog(client),checkpointRotation=await rotatedCheckpoint(client),rotationReplays=await rotatedReplays(client),replayIdentity=await replaySources(client),unicode=await unicodeReconnect(client);
+ return {finished,reconnect,checkpointRotation,rotationReplays,replayIdentity,unicode};
 }
 
 async function finishedLog(client) {
@@ -51,14 +51,14 @@ async function reconnectLog(client) {
   window.fetch=(path,options)=>path.startsWith('/example/rotate/')?(calls++,Promise.resolve(new Response(content))):original(path,options);
   try{
    await streamLog('/example/rotate',target,{regions,signal});
-   const before={text:regions.output.textContent.length,bytes:regions.streamBytes};
+   const before={text:regions.output.textContent.length,bytes:regions.streamReplay?.offset};
    const replace=regions.output.replaceChildren;regions.output.replaceChildren=function(...nodes){resets++;removals+=this.childNodes.length;return replace.apply(this,nodes);};
    content=fresh;await streamLog('/example/rotate',target,{regions,signal});
-   const rotated={text:regions.output.textContent,bytes:regions.streamBytes,resets};
+   const rotated={text:regions.output.textContent,bytes:regions.streamReplay?.offset,resets};
    await streamLog('/example/rotate',target,{regions,signal});
    const node=regions.output.firstChild;
    await streamLog('/example/rotate',target,{regions,signal});
-   return {before,rotated,calls,resets,removals,expected:old+rotation+fresh,text:regions.output.textContent,bytes:regions.streamBytes,sameNode:node===regions.output.firstChild};
+   return {before,rotated,calls,resets,removals,expected:old+rotation+fresh,text:regions.output.textContent,bytes:regions.streamReplay?.offset,sameNode:node===regions.output.firstChild};
   }finally{window.fetch=original;}
  })()`);
  check(result.before.bytes===result.before.text&&result.rotated.text.startsWith('old output\n')&&result.rotated.text.endsWith('source log rotated; earlier rerun output may be missing\n')&&result.rotated.bytes===0&&result.resets===0&&result.removals===0&&result.text===result.expected&&result.bytes===15&&result.sameNode&&result.calls===4,'short reconnect hid rotated output or reset repeatedly '+JSON.stringify(result));
@@ -91,12 +91,78 @@ async function rotatedCheckpoint(client) {
    await loadLog(view,'/checkpoint-rotation',{},regions,false);
    const checkpoint=regions.streamCheckpoint,followed=streams,cancelled=new AbortController();cancelled.abort();
    await streamLog('/checkpoint-rotation',{node_id:'vet',container:'main'},{regions,signal:cancelled.signal,snapshot:{content:'stale checkpoint',skip:999,marked:[]}});
-   return {reads,streams:followed,abortedStable:checkpoint===regions.streamCheckpoint,states,replacements,text:regions.output.textContent,complete:regions.output.textContent===complete,bytes:regions.streamBytes,
+   return {reads,streams:followed,abortedStable:checkpoint===regions.streamCheckpoint,states,replacements,text:regions.output.textContent,complete:regions.output.textContent===complete,bytes:regions.streamReplay?.offset,
     sameNode:node===regions.output.firstChild,selection:getSelection().toString(),selected,marks:regions.output.querySelectorAll('.assist-log-mark').length};
   }finally{view.logs.abort();window.fetch=savedFetch;waitRetry=savedWait;getSelection().removeAllRanges();pane.remove();}
  })()`));
  check(result.reads===4&&result.streams===3&&result.abortedStable&&result.complete&&result.bytes===10&&result.replacements===0&&result.sameNode&&result.selection===result.selected&&result.selection==='old'&&result.marks===2,'rotation lost the assist checkpoint or reapplied its obsolete native offset '+JSON.stringify(result));
  check(result.states.slice(1).every(text=>text.startsWith('old failed log\n##### Oberth assist cycle 1\nresuming step\n')),'rotation erased retained history '+JSON.stringify(result));
+ return result;
+}
+
+async function rotatedReplays(client) {
+ const results=await deadline('rotation checkpoint identities',()=>client.evaluate(`(async()=>{
+  const savedFetch=fetch,savedWait=waitRetry,results=[];
+  waitRetry=async()=>{};
+  try{for(const scenario of ['displayed-rerun','equal-offset','changed-offset']){
+   const regions={output:h('pre'),status:h('div'),controls:h('div')},view={logs:new AbortController()},pane=h('section',{},regions.output);main.append(pane);
+   const prefix='old failed log\\n',banner=n=>'##### Oberth assist cycle '+n+'\\nresuming step\\n',checkpoint=prefix+banner(1),
+    rotation='source log rotated; earlier rerun output may be missing\\n',rerun='rerun before cut\\n',fresh=scenario==='changed-offset'?'new\\nagain\\n':'new\\nmore lines\\n',
+    latest=checkpoint+rotation+fresh+banner(2),tail='cycle 2 output\\n',displayed=scenario==='displayed-rerun',
+    complete=displayed?checkpoint+rerun+rotation+'new\\n':latest+tail;
+   let reads=0,streams=0,replacements=0,node,selected;const states=[];
+   const replace=regions.output.replaceChildren;regions.output.replaceChildren=function(...nodes){if(node)replacements++;return replace.apply(this,nodes);};
+   window.fetch=(path,options)=>{
+    if(path.startsWith('/rotation-identity/logs?')){
+     reads++;states.push({text:regions.output.textContent,replay:{...regions.streamReplay},checkpoint:regions.streamCheckpoint&&{...regions.streamCheckpoint}});
+     if(reads===2){node=regions.output.firstChild;const range=document.createRange();range.setStart(node,0);range.setEnd(node,3);getSelection().removeAllRanges();getSelection().addRange(range);selected=getSelection().toString();}
+     const done=reads===(displayed?5:6),captured=!displayed&&reads>=4;
+     return Promise.resolve(new Response(JSON.stringify({content:done?complete:captured?latest:checkpoint,
+      containers:[{node_id:'vet',container:'main'}],meta:{follow:!done,follow_skip_bytes:captured?fresh.length:15,
+       assist_lines:captured?[1,2,6,7]:[1,2]}})));
+    }
+    if(path.startsWith('/rotation-identity/containerlog/stream?')){
+     streams++;return Promise.resolve(new Response(displayed?(streams===1?prefix+rerun:'new\\n'):streams<=2?'new\\n':streams===3?fresh:fresh+tail));
+    }
+    return savedFetch(path,options);
+   };
+   try{
+    await loadLog(view,'/rotation-identity',{},regions,false);
+    results.push({scenario,reads,streams,states,complete:regions.output.textContent===complete,text:regions.output.textContent,expected:complete,
+     replacements,sameNode:node===regions.output.firstChild,selection:getSelection().toString(),selected,marks:regions.output.querySelectorAll('.assist-log-mark').length,
+     replay:regions.streamReplay,checkpoint:regions.streamCheckpoint});
+   }finally{view.logs.abort();getSelection().removeAllRanges();pane.remove();}
+  }return results;}finally{window.fetch=savedFetch;waitRetry=savedWait;}
+ })()`));
+ check(results.every(result=>result.complete&&result.replacements===0&&result.sameNode&&result.selection===result.selected&&result.selection==='old'&&result.marks===(result.scenario==='displayed-rerun'?1:2)),
+  'rotation duplicated a displayed checkpoint or captured native output '+JSON.stringify(results));
+ check(results.every(result=>result.replay.source===JSON.stringify(['/rotation-identity','vet','main'])&&result.replay.generation===1&&result.replay.offset===(result.scenario==='displayed-rerun'?4:result.scenario==='equal-offset'?30:25)&&result.checkpoint.generation===(result.scenario==='displayed-rerun'?0:1)),
+  'rotation reused a cursor from another source or generation '+JSON.stringify(results));
+ return results;
+}
+
+async function replaySources(client) {
+ const result=await client.evaluate(`(async()=>{
+  const savedFetch=fetch,regions={output:h('pre'),status:h('div')},signal=new AbortController().signal,target={node_id:'vet',container:'main'},
+   checkpoint='old failed log\\n##### Oberth assist cycle 1\\nresuming step\\n',snapshot={content:checkpoint,skip:15,marked:[1,2]},
+   rotation='source log rotated; earlier rerun output may be missing\\n',fresh='new\\n',other='other\\n',sidecar='sidecar\\n';
+  let content='old failed log\\n'+'history\\n'.repeat(140000);const states=[];
+  resetLog(regions,checkpoint);
+  window.fetch=(path,options)=>path.startsWith('/source-identity/')?Promise.resolve(new Response(content)):savedFetch(path,options);
+  const follow=async(target,snapshot)=>{await streamLog('/source-identity',target,{regions,signal,snapshot});states.push({...regions.streamReplay});};
+  try{
+   await follow(target,snapshot);const trimmed=regions.streamCheckpoint.end<0;
+   content=fresh;await follow(target,snapshot);await follow(target,snapshot);await follow(target,snapshot);
+   const retired={...regions.streamCheckpoint};
+   content=other;await follow({...target,node_id:'build'});
+   content=sidecar;await follow({...target,node_id:'build',container:'sidecar'});
+   return {trimmed,states,retired,bounded:regions.liveBytes<=1048576,complete:regions.output.textContent.endsWith(rotation+fresh+other+sidecar),rotations:regions.output.textContent.split(rotation).length-1};
+  }finally{window.fetch=savedFetch;}
+ })()`);
+ check(result.trimmed&&result.bounded&&result.complete&&result.rotations===1&&result.retired.generation===0&&result.retired.offset===15&&
+  result.states.map(state=>state.generation).join(',')==='0,1,1,1,0,0'&&result.states.map(state=>state.offset).join(',')==='1120015,0,4,4,6,8'&&
+  result.states[4].source===JSON.stringify(['/source-identity','build','main'])&&result.states[5].source===JSON.stringify(['/source-identity','build','sidecar']),
+  'replay reused a trimmed checkpoint or another container cursor '+JSON.stringify(result));
  return result;
 }
 
@@ -115,10 +181,10 @@ async function unicodeReconnect(client) {
      }})));
     };
     try{await streamLog('/example/unicode',target,{regions,signal});}catch(error){if(!fail)throw error;}
-    const partial={text:regions.output.textContent,bytes:regions.streamBytes};
+    const partial={text:regions.output.textContent,bytes:regions.streamReplay?.offset};
     await streamLog('/example/unicode',target,{regions,signal});
     await streamLog('/example/unicode',target,{regions,signal});
-    results.push({fail,character,split,partial,text:regions.output.textContent,bytes:regions.streamBytes,expected:bytes.length});
+    results.push({fail,character,split,partial,text:regions.output.textContent,bytes:regions.streamReplay?.offset,expected:bytes.length});
    }
    const raw=[];
    for(const bytes of [new Uint8Array([0xef,0xbb,0xbf,0xff,0xe0,0x80,0x61]),new Uint8Array([0xc2,0xe2,0x82,0xac])]){
@@ -129,10 +195,10 @@ async function unicodeReconnect(client) {
       if(sent){controller.close();return;}sent=true;controller.enqueue(first?bytes.slice(0,2):bytes);
      }})));
     };
-    await streamLog('/example/unicode',target,{regions,signal});partial={text:regions.output.textContent,bytes:regions.streamBytes};
+    await streamLog('/example/unicode',target,{regions,signal});partial={text:regions.output.textContent,bytes:regions.streamReplay?.offset};
     await streamLog('/example/unicode',target,{regions,signal});const text=regions.output.textContent;
     await streamLog('/example/unicode',target,{regions,signal});
-    raw.push({bytes:regions.streamBytes,expected:bytes.length,stable:regions.output.textContent===text,complete:text===new TextDecoder('utf-8',{ignoreBOM:true}).decode(bytes),partial});
+    raw.push({bytes:regions.streamReplay?.offset,expected:bytes.length,stable:regions.output.textContent===text,complete:text===new TextDecoder('utf-8',{ignoreBOM:true}).decode(bytes),partial});
    }
    return {results,raw};
   }finally{window.fetch=original;}

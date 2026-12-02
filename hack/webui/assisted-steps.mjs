@@ -89,7 +89,7 @@ async function liveAssistLog(client) {
     selected=getSelection().toString();replacements=0;empty=0;
    }
    let markedAt=-1,position=0;for(const child of regions.output.childNodes){if(markedAt<0&&child.nodeType===Node.ELEMENT_NODE&&child.classList.contains('assist-banner'))markedAt=position;position+=child.textContent.length;}
-   states.push({read:reads,text:regions.output.textContent,marks:regions.output.querySelectorAll('.assist-log-mark').length,markedAt,bytes:regions.streamBytes});
+   states.push({read:reads,text:regions.output.textContent,marks:regions.output.querySelectorAll('.assist-log-mark').length,markedAt,bytes:regions.streamReplay?.offset});
    if(reads===3){stable=regions.status.firstChild;earlier=regions.controls.firstChild;}
    if(reads===4){unmarked=regions.output.querySelectorAll('.assist-banner').length===0;statusStable=stable===regions.status.firstChild;earlierStable=earlier===regions.controls.firstChild;}
    if(reads===5)remarked=regions.output.querySelectorAll('.assist-log-mark').length===1;
@@ -112,7 +112,7 @@ async function liveAssistLog(client) {
    return {reads,streams,replacements,empty,states,selected,selection:getSelection().toString(),sameNode:node===regions.output.firstChild,
     statusStable,earlierStable,unmarked,remarked,
     complete:regions.output.textContent===final,text:regions.output.textContent,marks:regions.output.querySelectorAll('.assist-log-mark').length,
-    trusted:spans.map(span=>span.textContent),positions,expectedStart:prefix.length,bytes:regions.streamBytes,expectedBytes:native.length,accounted:[...regions.output.childNodes].reduce((sum,node)=>sum+node.logBytes,0)===regions.liveBytes,gutter:regions.gutter.textContent};
+    trusted:spans.map(span=>span.textContent),positions,expectedStart:prefix.length,bytes:regions.streamReplay?.offset,expectedBytes:native.length,accounted:[...regions.output.childNodes].reduce((sum,node)=>sum+node.logBytes,0)===regions.liveBytes,gutter:regions.gutter.textContent};
   }finally{view.logs.abort();window.fetch=savedFetch;getSelection().removeAllRanges();pane.remove();}
  })()`);
  check(result.reads===6&&result.streams===5&&result.complete&&result.accounted&&result.bytes===result.expectedBytes,'live assist replay skipped or duplicated output '+JSON.stringify(result));
@@ -143,7 +143,7 @@ async function assistCheckpointAhead(client) {
    };
    try{
     await loadLog(view,'/assist-ahead',{},regions,false);
-    results.push({clipped,reads,streams,followed,complete:regions.output.textContent===complete,marks:regions.output.querySelectorAll('.assist-log-mark').length,bytes:regions.streamBytes,expectedBytes:native.length});
+    results.push({clipped,reads,streams,followed,complete:regions.output.textContent===complete,marks:regions.output.querySelectorAll('.assist-log-mark').length,bytes:regions.streamReplay?.offset,expectedBytes:native.length});
    }finally{view.logs.abort();}
   }return results;}finally{window.fetch=savedFetch;}
  })()`);
