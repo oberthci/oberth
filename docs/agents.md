@@ -74,12 +74,11 @@ For assistance, also use `oberth run wait <run> --until held`; read state after 
 ## Evidence, promotion and release
 Paste canonical bridge display blocks verbatim; without tools, paste public CLI run output whole.
 Keep reasons complete, native detail separate, and accepted objects distinct from tested commits.
-Assisted or resumed runs never promote. Assist opt-in alone with all steps passing and no
-interventions stays ordinary evidence; zero assist_count alone is insufficient.
+Unused assist stays evidence; held, Assisted or resumed runs need a fresh exact-commit pass.
 After consent, follow [agent promotion](releasing.md#agent-promotion) and
 [project releases](releasing.md#release-your-project). Show the resulting default commit's CI and
 publication facts. Resolve lost mutation replies from durable state.
 ## Fix a held step or retry a terminal failure
 Use the [operations procedure](operations.md#wait-retry-and-assist) and versioned
 [fix/resume guidance](../internal/api/skills/oberth-ci/references/fix-resume.md) for these distinct
-flows. Held-step assistance is enabled for explicit opt-in runs under the secret-route guards.
+flows. Eligible branch runs enable held-step assistance by default under the secret-route guards.

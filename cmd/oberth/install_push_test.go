@@ -37,6 +37,7 @@ func TestInstalledAdministratorPushUsesRecordedKey(t *testing.T) {
 	}
 	f.git.Git(t, f.git.Work, "push", "-o", "oberth.run=1", "oberth", "HEAD:refs/heads/installed-admin")
 	run := f.waitRun(t, func(r stateport.Run) bool { return r.Origin.WorkflowUID != "" })
+	requireOrdinaryAssistFallback(t, run)
 	if run.Origin.Actor != "install-admin" {
 		t.Fatal("push did not use the installed administrator", run.Origin.Actor)
 	}

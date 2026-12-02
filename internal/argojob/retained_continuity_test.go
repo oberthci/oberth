@@ -66,7 +66,7 @@ func newRetainedProofFixture(t *testing.T, unarmed bool) *retainedProofFixture {
 	s := compositionStore(t)
 	registerCompositionRepository(t, s, p.View().Repository)
 	request := requestForProgress()
-	request.Assist = !unarmed
+	request.Assist = new(!unarmed)
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}

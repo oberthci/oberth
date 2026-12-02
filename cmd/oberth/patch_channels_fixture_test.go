@@ -139,7 +139,7 @@ func preparePatchChannel(t *testing.T, f deliveryFixture, diagnostics io.Writer)
 		t.Fatal("patch fixture is not assistable", plan)
 	}
 	a := actor.Actor{Identity: "operator", AuthMethod: "cert", Admin: true}
-	ci := model.CIRequest{ReceiveID: request.RunID, Repo: request.Repository, Ref: request.Ref, ObjectSHA: sha, CommitSHA: &sha, Trigger: model.TriggerBranch, Actor: a, Assist: true}
+	ci := model.CIRequest{ReceiveID: request.RunID, Repo: request.Repository, Ref: request.Ref, ObjectSHA: sha, CommitSHA: &sha, Trigger: model.TriggerBranch, Actor: a, Assist: new(true)}
 	_, err = db.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: ci.ReceiveID, Repository: ci.Repo, Actor: a, Runs: []stateport.Acceptance{{Request: ci, Prepared: prepared}}})
 	if err != nil {
 		t.Fatal(err)

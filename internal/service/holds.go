@@ -115,6 +115,9 @@ func (s *Service) prepareHold(ctx context.Context, c apicontract.Caller, id, act
 		return holdRequest{}, err
 	}
 	r, err := s.resolveRun(ctx, a, runQuery{ID: id})
+	if err == nil {
+		err = defaultHoldPolicy(a, r)
+	}
 	return holdRequest{actor: a, run: r}, err
 }
 func (s *Service) PrepareRunHoldAbandon(ctx context.Context, c apicontract.Caller, q apicontract.RunHoldAbandonArgs) (apicontract.Call[apicontract.Receipt], error) {
@@ -177,4 +180,11 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 
 func selectedHoldBinding(r stateport.Run, h model.LiveHold) bool {
 	return h.RunID == r.ID && h.NodeID != "" && h.PodUID != "" && h.PodName != "" && h.Generation > 0 && h.State != "rerunning"
+}
+
+func defaultHoldPolicy(a actor.Actor, r stateport.Run) error {
+	if r.Origin.AssistDefault && !a.Admin && a.Identity != r.Origin.Actor {
+		return refuse(forbidden)
+	}
+	return nil
 }

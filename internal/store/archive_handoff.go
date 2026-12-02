@@ -89,7 +89,11 @@ func (s *Store) commitArchiveHandoff(ctx context.Context, tx *sql.Tx, id string,
 	if err != nil {
 		return err
 	}
-	if !terminal(r.Status) || r.Origin.NativeUID() != proof.WorkflowUID || r.Origin.AssistRequested {
+	assisted, err := inspectionProtectsLogs(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if !terminal(r.Status) || r.Origin.NativeUID() != proof.WorkflowUID || assisted {
 		return refuse(purgeProtected, nil)
 	}
 	if err := s.purgeStep("handoff.before-update"); err != nil {

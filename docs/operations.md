@@ -12,7 +12,7 @@ oberth run get <run>
 oberth log <run> <step>
 ```
 Copy push/list IDs; use unique hex prefixes of at least eight characters, or full scheduled IDs.
-Runs show trigger, schedule, rerun source, actor and assist request. Read the reason, then Detail
+Runs show trigger, schedule, rerun source, actor and assist use. Read the reason, then Detail
 for Pod name, full message and exit code. Show text whole: status reasons fit 40 characters; refusal
 reasons fit 80 and remedies 120. Steps follow dependency levels ([pending
 steps](pipelines.md#plans-and-budgets)); web rails and CLI/agent `┌│└` marks enclose parallel groups
@@ -32,18 +32,18 @@ A wait timeout leaves work running; waiting again is safe. Exit 0 can mean timeo
 failed/cancelled runs: read the state. For code failures, inspect logs and fix. A rerun creates a
 new run, not another attempt. A moved branch may require pushing the intended commit again. Release
 reruns require an administrator. Automated retry follows the [agent instructions](agents.md).
-Held-step assist is enabled for explicit opt-in runs. Read current availability with
-`oberth run hold list <run>` after a push with -o oberth.run=1 -o oberth.assist=1.
-Use the listed step name exactly. Sources are read-only: write a sibling temporary file and mv it
-over the source. Release holds you will not fix: `oberth run hold release <run> --step <step>`.
-Idle holds occupy Pod and run capacity until TTL. After consent, fix in the held step with
-`run hold exec`, explicitly
-rerun the current hold_generation with run_resume and repeat if it holds again, in the same run
+Default holds: 180s, then the run slot frees; pusher/admin only. -o oberth.assist=0 opts out.
+Read `oberth run hold list <run>`; use the listed step name exactly. Sources are read-only: write a
+sibling temporary file and mv it over the source. Release holds you will not fix:
+`oberth run hold release <run> --step <step>`. Idle holds occupy Pod and run capacity until TTL.
+After consent, fix in the held step with `run hold exec`;
+explicitly rerun current hold_generation with run_resume; repeat if held again, in the same run
 and Pod. Never commit or push between live fixes. At the last hold before final resume, read and
 preserve the complete combined patch with run_patch. Confirm its sha256 against the final run_get
 patch_digest; apply and verify at base_commit C. Show the complete patch to the person for review
-before committing. Make ONE fix commit; push with -o oberth.run=1 and assist omitted or false for
-fresh unassisted RF. Only RF's passed exact commit can promote; Assisted runs are never evidence.
+before committing. Make ONE fix commit; push with -o oberth.run=1 for
+fresh unassisted RF. A green run with assist available but unused promotes directly.
+After a hold or intervention, only RF's exact pass promotes; Assisted runs are never evidence.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
 Revert the binary change before release. Never print secrets, credential files or the environment
 during assistance. Follow the [fix/resume reference](

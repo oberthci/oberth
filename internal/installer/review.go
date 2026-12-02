@@ -68,7 +68,7 @@ func review(p *Plan, release string) []string {
 	}
 	lines = append(lines, reviewSettings(p, values)...)
 	if values["assistEnabled"] == true {
-		lines = append(lines, fmt.Sprintf("Assist permission: create pods/exec in %s for %s/oberth.", p.choices.PipelineNamespace, p.choices.Namespace))
+		lines = append(lines, reviewAssistPermission(p, values))
 	}
 	lines = append(lines, reviewEgress(p, values)...)
 	lines = append(lines, reviewNativeChoices(p, values)...)
@@ -112,6 +112,7 @@ func reviewSettings(p *Plan, values map[string]any) []string {
 	if joined := lines[0] + "; " + lines[1]; len(joined) <= 80 {
 		lines = append([]string{joined}, lines[2:]...)
 	}
+
 	return lines
 }
 
@@ -208,4 +209,14 @@ func reviewLogRetention(values map[string]any) []string {
 		lines = append(lines, fmt.Sprintf("Log retention: %d bytes (logs.retention_budget_bytes)", bytes))
 	}
 	return lines
+}
+
+func reviewAssistPermission(p *Plan, values map[string]any) string {
+	line := fmt.Sprintf("pods/exec create %s/oberth in %s", p.choices.Namespace, p.choices.PipelineNamespace)
+	if settingText(values, "assist", "default_on") == "on" {
+		line += fmt.Sprintf("; default: %ss hold uses run slot", settingText(values, "assist", "default_ttl_seconds"))
+	} else {
+		line += "; default: off"
+	}
+	return line
 }

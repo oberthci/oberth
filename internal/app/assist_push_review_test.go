@@ -15,7 +15,7 @@ func TestReviewEnabledPushExplainsRefusal(t *testing.T) {
 		s := f.new(t)
 		r := receive()
 		r.Source = f.source
-		r.Updates[0].Request.Assist = true
+		r.Updates[0].Request.Assist = new(true)
 		if gated {
 			if _, err := s.Gate(t.Context(), r); err != nil {
 				t.Fatal(err)

@@ -60,7 +60,7 @@ func TestReceiveBatchCommitsAndReplaysEveryRun(t *testing.T) {
 	if len(page.Events) != 2 {
 		t.Fatal("push lost its events")
 	}
-	input.Runs[1].Request.Assist = !input.Runs[1].Request.Assist
+	input.Runs[1].Request.Assist = new(true)
 	_, err = s.AcceptBatch(t.Context(), input)
 	requireCode(t, err, publicerr.Conflict)
 }

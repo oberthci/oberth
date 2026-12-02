@@ -65,7 +65,9 @@ type chartServerConfig struct {
 		MaxEntries int `json:"max_entries"`
 	} `json:"schedules"`
 	Assist struct {
-		TTLSeconds int `json:"ttl_seconds"`
+		TTLSeconds        int  `json:"ttl_seconds"`
+		DefaultTTLSeconds int  `json:"default_ttl_seconds"`
+		DefaultOn         bool `json:"default_on"`
 	} `json:"assist"`
 	Runtime chartServerRuntime `json:"runtime"`
 }

@@ -130,7 +130,7 @@ const (
 	logPublicationBlockersSQL = `SELECT run_id FROM publications WHERE ` + pendingLogWorkSQL
 	logPromotionBlockersSQL   = `SELECT run_id FROM promotions WHERE ` + pendingLogWorkSQL + `
 UNION SELECT json_extract(value,'$.source_run_id') FROM promotions WHERE ` + pendingLogWorkSQL
-	logInspectionBlockerSQL = `COALESCE(json_extract(child.origin,'$.assist_requested'),0)`
+	logInspectionBlockerSQL = `EXISTS(SELECT 1 FROM assist_cycles WHERE run_id=child.id)`
 	logLineageBlockerSQL    = `(` + logInspectionBlockerSQL + ` OR child.archive_unknown<>0 OR child.archive_handoff='')`
 )
 
@@ -151,12 +151,22 @@ func retainedLogProtection(ctx context.Context, tx *sql.Tx, r stateport.Run) (st
 	if !terminal(r.Status) {
 		return "run is active", nil
 	}
-	if r.Origin.AssistRequested {
+	assisted, err := inspectionProtectsLogs(ctx, tx, r.ID)
+	if err != nil {
+		return "", err
+	}
+	if assisted {
 		return "inspection protects logs", nil
 	}
 	var reason string
-	err := tx.QueryRowContext(ctx, retainedLogProtectionSQL, r.ID, r.RepositoryID, r.Ref, r.ID, archiveEligibilityUnknown).Scan(&reason)
+	err = tx.QueryRowContext(ctx, retainedLogProtectionSQL, r.ID, r.RepositoryID, r.Ref, r.ID, archiveEligibilityUnknown).Scan(&reason)
 	return reason, databaseError(err)
+}
+
+func inspectionProtectsLogs(ctx context.Context, tx *sql.Tx, id string) (bool, error) {
+	var protected bool
+	err := tx.QueryRowContext(ctx, `SELECT `+logInspectionBlockerSQL+` FROM runs child WHERE child.id=?`, id).Scan(&protected)
+	return protected, databaseError(err)
 }
 
 // Readiness has a reserved connection and performs no mutation or audit scan.

@@ -15,6 +15,7 @@ import (
 func runCauses() []model.RunCause {
 	return []model.RunCause{
 		{Actor: "worker", Trigger: model.TriggerBranch, AssistRequested: true},
+		{Actor: "worker", Trigger: model.TriggerBranch, AssistRequested: true, AssistDefault: true},
 		{Actor: "oberth:scheduler", Trigger: model.TriggerSchedule, ScheduleEntry: "nightly"},
 		{Actor: "worker", Trigger: model.TriggerBranch, RerunOf: runID},
 		{Actor: "owner", Trigger: model.TriggerPromotion},

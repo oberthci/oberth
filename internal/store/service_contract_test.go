@@ -58,7 +58,7 @@ func serviceFixture(t *testing.T) contracttest.RunFixture {
 
 func serviceAdmission(t *testing.T, id string, r model.CIRequest) *admissioncontract.PreparedAdmission {
 	t.Helper()
-	view := admissioncontract.PreparedView{RunID: id, Repository: r.Repo, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: *r.CommitSHA, Trigger: r.Trigger, ScheduleEntry: r.ScheduleEntry, Workflow: &wfv1.Workflow{}, Plan: admissioncontract.Plan{Exact: true, Entries: []admissioncontract.PlanEntry{{Path: "build", Name: "build", HoldEligible: true, HoldArmed: r.Assist}}}}
+	view := admissioncontract.PreparedView{RunID: id, Repository: r.Repo, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: *r.CommitSHA, Trigger: r.Trigger, ScheduleEntry: r.ScheduleEntry, Workflow: &wfv1.Workflow{}, Plan: admissioncontract.Plan{Exact: true, Entries: []admissioncontract.PlanEntry{{Path: "build", Name: "build", HoldEligible: true, HoldArmed: r.Assist != nil && *r.Assist}}}}
 	p, err := admissioncontract.Seal(view)
 	requireOK(t, err)
 	return p

@@ -101,7 +101,7 @@ func TestBActionNativeBindingAndRelay(t *testing.T) {
 	rows, err := e.Holds(t.Context(), b)
 	compositionOK(t, err)
 	h := rows[0]
-	result, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: h, Command: []string{"sh", "-c", "echo output > file"}})
+	result, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: b, Hold: h, Command: []string{"sh", "-c", "echo output > file"}})
 	compositionOK(t, err)
 	if result.ExitCode != 7 || result.Stderr != "" {
 		t.Fatal(result)
@@ -112,11 +112,11 @@ func TestBActionNativeBindingAndRelay(t *testing.T) {
 	for _, foreign := range []string{"", "replacement"} {
 		changed := h
 		changed.PodUID = foreign
-		if _, err = e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: changed, Command: []string{"touch", "effect"}}); err == nil {
+		if _, err = e.HoldExec(t.Context(), argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: b, Hold: changed, Command: []string{"touch", "effect"}}); err == nil {
 			t.Fatal("foreign UID dispatched")
 		}
 	}
-	checkForeignHoldFields(t, e, argojob.HoldExecRequest{Binding: b, Hold: h, Command: []string{"touch", "effect"}})
+	checkForeignHoldFields(t, e, argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: b, Hold: h, Command: []string{"touch", "effect"}})
 	if calls != 0 {
 		t.Fatal("refused identity reached exec", calls)
 	}
@@ -199,12 +199,12 @@ func TestBRelayCapsBothStreamsAndKeepsStderr(t *testing.T) {
 		_, err := fmt.Fprintf(r.Err, "ef\noberth-hold: {\"t\":\"exit\",\"code\":0,\"generation\":%d,\"operation_id\":%q}\n", generation, id)
 		return err
 	}
-	result, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: rows[0], Command: []string{"true"}, MaxOutput: 5})
+	result, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: b, Hold: rows[0], Command: []string{"true"}, MaxOutput: 5})
 	compositionOK(t, err)
 	if result.Stdout != "abcd" || result.Stderr != "e" || !result.Truncated {
 		t.Fatal(result)
 	}
-	result, err = e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: rows[0], Command: []string{"true"}})
+	result, err = e.HoldExec(t.Context(), argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: b, Hold: rows[0], Command: []string{"true"}})
 	compositionOK(t, err)
 	if result.Stderr != "ef\n" || result.Truncated {
 		t.Fatal("stderr or protocol trailer changed the payload", result)
@@ -223,7 +223,7 @@ func checkForeignHoldFields(t *testing.T, e *argojob.Executor, request argojob.H
 		case "pod":
 			changed.PodName = "foreign"
 		}
-		if _, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: request.Binding, Hold: changed, Command: request.Command}); err == nil {
+		if _, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: request.Binding, Hold: changed, Command: request.Command}); err == nil {
 			t.Fatal("foreign identity dispatched", field)
 		}
 	}

@@ -4,15 +4,55 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"reflect"
 	"strings"
 	"testing"
 )
+
+func TestDefaultOfferPatchChecksPusherBeforePreparingAndReading(t *testing.T) {
+	for _, prepared := range []bool{false, true} {
+		t.Run(fmt.Sprint(prepared), func(t *testing.T) {
+			f := heldFixture(t)
+			r, err := f.store.Run(t.Context(), runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Origin.AssistDefault = true
+			f.store.native.SeedRun(r)
+			f.holds.PatchFunc = func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
+				t.Fatal("unauthorized patch read reached native")
+				return apicontract.RunPatch{}, nil
+			}
+			var call apicontract.Call[apicontract.RunPatch]
+			if prepared {
+				call, err = f.s.PrepareRunPatch(t.Context(), workerCaller(), apicontract.RunPatchArgs{ID: runID})
+				if err != nil {
+					t.Fatal("pusher could not prepare patch", err)
+				}
+			}
+			r.Origin.Actor = "another-pusher"
+			f.store.native.SeedRun(r)
+			if !prepared {
+				call, err = f.s.PrepareRunPatch(t.Context(), workerCaller(), apicontract.RunPatchArgs{ID: runID})
+				requireCode(t, err, publicerr.Forbidden)
+				if call != nil {
+					t.Fatal("non-pusher prepared patch read")
+				}
+				return
+			}
+			got, err := call(t.Context())
+			requireCode(t, err, publicerr.Forbidden)
+			assertDeniedPatch(t, got, err)
+		})
+	}
+}
 
 func TestAssistPatchEqualPrivilegeOnly(t *testing.T) {
 	exec, _ := apicontract.Required("run_hold_exec")

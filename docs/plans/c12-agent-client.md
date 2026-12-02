@@ -110,7 +110,7 @@ No global event cursor, event-ID set, pre-push snapshot or promotion-triggered r
 Explicit event/issue browsing retains events_wait, whose deadline ends waiting rather than ID-page eligibility.
 
 Read a finished run; if cancelled, show who cancelled and stop without fixing code or rerunning. Otherwise use its typed retry hint. A rerun hint permits unchanged
-retry. For none, read the failed step's logs and retry_hint.detail; fix a shown code fault and commit/push with consent, or show the reason, detail and log lines to the person and stop. Held-step assistance is enabled for explicit opt-in runs. On run.held, list and fix in the held step,
+retry. For none, read the failed step's logs and retry_hint.detail; fix a shown code fault and commit/push with consent, or show the reason, detail and log lines to the person and stop. Held-step assistance is enabled for eligible branch runs by default. On run.held, list and fix in the held step,
 explicitly rerun its generation and repeat. Read the complete combined patch at the last hold,
 confirm its final digest, show it to the person and make one commit for fresh unassisted CI. Commands
 run with the step identity and mounts and may change files and downstream
@@ -201,12 +201,12 @@ push, wait, promotion and release, without host trust changes.
 For a late failure, obtain consent, push the committed fix parked, call run_resume and keep its finished observation. Its resumed_from data selects the resume loop: fix and resume again on failure, or after consent run_rerun once on a pass. Promote only the passing unassisted run. The run box keeps its existing status, reason and grey other kind.
 
 Only unresolved fresh-run consent after a resumed pass uses run_next. Its form returns an exact R2/F decision and never submits work; explicit later run_rerun owns admission. Already-given exact consent skips the form.
-Live held-step assistance is enabled for explicit opt-in runs under the assist and secret-route
+Live held-step assistance is enabled for eligible branch runs by default under the assist and secret-route
 guards. Keep the same run and Pod; never commit or push between live fixes.
 Read the complete combined patch with run_patch at the last hold before final resume, preserving
 all digest-bound pages. Confirm the final patch_digest and apply/verify at base_commit C.
-The person reviews the complete patch before ONE fix commit; push with oberth.run=1 and assist
-omitted/false for RF. Only RF's unassisted exact-commit pass can promote. assist_count counts
+The person reviews the complete patch before ONE fix commit; push with oberth.run=1 for RF.
+A green run with assist available but unused promotes directly. Only RF's unassisted exact-commit pass can promote. assist_count counts
 attempted interventions, including no-exec resume and unknown dispatch. Revert binary changes
 before release. Never print secrets, credential files or the environment during assistance.
 Only current hold-exec authority permits patch reads; bytes may be unavailable after collection

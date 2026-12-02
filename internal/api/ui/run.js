@@ -1,16 +1,15 @@
 "use strict";
 function assistStep(step) { return step || "root"; }
 function assistSummary(run) {
- if (!(run.assist_count > 0)) return "";
- const actors = [...new Set((run.assist_cycles || []).map(c => c.actor).filter(Boolean))];
- return ["assisted ×" + run.assist_count, (run.assist_steps || []).map(assistStep).join(", "), actors.join(", ")].filter(Boolean).join(" · ");
+ if (run.assist_count > 0) return "assisted ×" + run.assist_count;
+ return run.assist_requested && !(run.display_reason || "").endsWith("; not evidence") ? "assist available (unused)" : "";
 }
-function runMessage(run) { return [run.selected_file ? run.selected_file + " selected" : "", assistSummary(run), run.display_reason].filter(Boolean).join(" · "); }
+function runMessage(run) { return [run.selected_file ? run.selected_file + " selected" : "", run.assist_count > 0 ? assistSummary(run) : "", run.display_reason].filter(Boolean).join(" · "); }
 function runIdentity(run) {
  return h("p", {class: "identity", "aria-label": "Run and commit"}, h("span", {title: "Run ID"}, "run " + run.id.slice(0, 8)), h("span", {class: "commit"}, " · ", h("span", {title: "Commit ID"}, "commit " + (run.commit_sha ? run.commit_sha.slice(0, 12) : "unknown"))));
 }
 function runOrigin(run) {
- const parts = [run.trigger && run.trigger + (run.schedule_entry ? " " + run.schedule_entry : ""), run.rerun_of && "rerun of " + run.rerun_of.slice(0, 8), run.actor && "by " + run.actor, run.assist_requested && "assist requested"].filter(Boolean);
+ const parts = [run.trigger && run.trigger + (run.schedule_entry ? " " + run.schedule_entry : ""), run.rerun_of && "rerun of " + run.rerun_of.slice(0, 8), run.actor && "by " + run.actor].filter(Boolean);
  return parts.join(" · ");
 }
 function runDetail(run, open, origin) {

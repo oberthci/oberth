@@ -88,7 +88,7 @@ func purgeAccepted(t *testing.T, s *purgeDatabase, id string, assist bool) (stat
 	t.Helper()
 	repo := storetest.Repository(t, s.Store)
 	sha := strings.Repeat("a", 40)
-	request := model.CIRequest{ReceiveID: "receive-" + id, Repo: repo.Canonical, Ref: "refs/heads/main", ObjectSHA: sha, CommitSHA: &sha, Actor: actor.Actor{Identity: "operator", AuthMethod: "cert"}, Trigger: model.TriggerBranch, Assist: assist}
+	request := model.CIRequest{ReceiveID: "receive-" + id, Repo: repo.Canonical, Ref: "refs/heads/main", ObjectSHA: sha, CommitSHA: &sha, Actor: actor.Actor{Identity: "operator", AuthMethod: "cert"}, Trigger: model.TriggerBranch, Assist: new(assist)}
 	prepared, err := admissioncontract.Seal(admissioncontract.PreparedView{RunID: id, Repository: request.Repo, Ref: request.Ref, ObjectSHA: sha, CommitSHA: sha, Trigger: request.Trigger, Workflow: &wf.Workflow{}, Plan: admissioncontract.Plan{Exact: true, Entries: []admissioncontract.PlanEntry{{Path: "build", Name: "build"}}}})
 	archiveTestOK(t, err)
 	input := stateport.Acceptance{Request: request, Prepared: prepared}

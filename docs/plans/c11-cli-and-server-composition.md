@@ -361,6 +361,6 @@ and the assisted-steps browser check guard counts, root steps, colours and inlin
 Counts mean attempted interventions, including no-exec resume and unknown dispatch.
 The agent fixes in the held step, reruns and repeats, reads the complete combined patch at
 the last hold, confirms its final digest and shows it to the person before one fix commit.
-Push that commit with oberth.run=1 and assist omitted/false; only the ordinary exact-commit
+Push that commit with oberth.run=1; only the ordinary exact-commit
 pass can promote. Never print secrets, credential files or the environment during assistance.
-Keep messages complete within 40/80/120; the single C5 release gate enables explicit opt-in assist.
+Keep messages complete within 40/80/120; the single C5 release gate enables branch assist by default.

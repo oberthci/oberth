@@ -82,16 +82,17 @@ func (w *holdTail) Write(p []byte) (int, error) {
 }
 func (e *Executor) HoldExec(ctx context.Context, r HoldExecRequest) (ExecResult, error) {
 	r.Timeout, r.MaxOutput = cmp.Or(r.Timeout, DefaultExecTimeout), cmp.Or(r.MaxOutput, DefaultExecOutput)
+	if r.BeforeExec == nil {
+		return ExecResult{}, publicerr.New(publicerr.InvalidInput, "inspection recording is required", "Use run_hold_exec to record assistance before inspection.", nil)
+	}
 	if !validHoldExec(r) {
 		return ExecResult{}, limited()
 	}
 	if err := e.checkHoldExec(ctx, r); err != nil {
 		return ExecResult{}, err
 	}
-	if r.BeforeExec != nil {
-		if err := r.BeforeExec(ctx); err != nil {
-			return ExecResult{}, err
-		}
+	if err := r.BeforeExec(ctx); err != nil {
+		return ExecResult{}, err
 	}
 	command := append(holdOperation(r.Hold, "exec", rand.Text()), []string{"--timeout-ms", strconv.FormatInt(r.Timeout.Milliseconds(), 10), "--"}...)
 	return e.relayHold(ctx, r.Hold, append(command, r.Command...), r.MaxOutput)

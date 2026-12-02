@@ -10,17 +10,19 @@ import (
 
 // RunCause is what started a run, as recorded at acceptance: the trigger, the
 // identity that caused it, the schedule entry of a scheduled run, the run it
-// reruns and whether the push asked for assistance. Run views show it unchanged.
+// reruns and whether assistance was available at admission. Run views show it unchanged.
 type RunCause struct {
 	Actor           string     `json:"actor"`
 	Trigger         RunTrigger `json:"trigger"`
 	ScheduleEntry   string     `json:"schedule_entry"`
 	AssistRequested bool       `json:"assist_requested"`
-	RerunOf         string     `json:"rerun_of"`
+	// AssistDefault identifies an armed installation-default offer.
+	AssistDefault bool   `json:"assist_default,omitempty"`
+	RerunOf       string `json:"rerun_of"`
 }
 
 // RunOrigin holds attribution and execution identity alongside stepmodel.RunSummary.
-// C7 persists assist opt-in and the monotonic Assisted flag separately from verdict.
+// C7 persists assist availability and the monotonic Assisted flag separately from verdict.
 type RunOrigin struct {
 	RunCause
 	// RequestedFile retains an explicit selector even when admission was refused.

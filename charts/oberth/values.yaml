@@ -55,7 +55,9 @@ schedules:
 # Supplied by the installer from admissioncontract.AssistEnabled.
 assistEnabled: false
 assist:
+  default_on: true
   ttl_seconds: 1200
+  default_ttl_seconds: 180
 adminPublicKeySHA256: ''
 server:
   version: 1

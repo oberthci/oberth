@@ -73,7 +73,7 @@ type RunPurgeArgs struct {
 }
 
 type RunRerunArgs struct {
-	Assist bool   `json:"assist,omitempty" desc:"Request assistance only where repository policy and the selected run permit it." sensitive:"false" position:"0"`
+	Assist *bool  `json:"assist,omitempty" desc:"Override the installation assist default for eligible non-default branch runs." sensitive:"false" position:"0"`
 	ID     string `json:"id,omitempty" desc:"Select the exact record ID returned by a list or action; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
 	Reason string `json:"reason,omitempty" desc:"Explain why this action is requested; the service records it with the audit outcome." sensitive:"false" position:"0"`
 }

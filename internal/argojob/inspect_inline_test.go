@@ -98,7 +98,7 @@ func TestReviewAdmittedInlineHold(t *testing.T) {
 			if len(rows) != 1 || rows[0].AvailabilityUnknown {
 				t.Fatal("eligible sealed inline hold missing", rows)
 			}
-			result, err := executor.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: rows[0], Command: []string{"true"}})
+			result, err := executor.HoldExec(t.Context(), argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: b, Hold: rows[0], Command: []string{"true"}})
 			compositionOK(t, err)
 			if result.ExitCode != 0 {
 				t.Fatal(result)
@@ -144,7 +144,7 @@ func checkInlineRefusals(t *testing.T, kind string) {
 		if len(rows) != 0 {
 			t.Fatal("unresolved inline armed", field, rows)
 		}
-		_, err = executor.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: h, Command: []string{"touch", "effect"}})
+		_, err = executor.HoldExec(t.Context(), argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: b, Hold: h, Command: []string{"touch", "effect"}})
 		if err == nil || len(*calls) != 1 {
 			t.Fatal("unbound inline dispatched", field, err, *calls)
 		}
@@ -169,7 +169,7 @@ func TestReplacedProbeCannotAuthorizeHoldActions(t *testing.T) {
 	if len(rows) != 0 {
 		t.Fatal("replaced probe discovered hold", rows)
 	}
-	_, err = executor.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: h, Command: []string{"touch", "effect"}})
+	_, err = executor.HoldExec(t.Context(), argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: b, Hold: h, Command: []string{"touch", "effect"}})
 	if err == nil {
 		t.Fatal("replaced probe authorized exec")
 	}

@@ -166,7 +166,7 @@ func changedReleaseRerun(field string, changed app.Request, history releaseHisto
 	case "trigger":
 		changed.Trigger = model.TriggerBranch
 	case "assist":
-		changed.Assist = true
+		changed.Assist = new(true)
 	case "file":
 		file = ".oberth/other.yaml"
 	case "not-release":

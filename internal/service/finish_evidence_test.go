@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"testing"
+	"time"
 )
 
 func TestArmedFailureFinishesWithoutPublication(t *testing.T) {
@@ -34,5 +35,52 @@ func TestArmedFailureFinishesWithoutPublication(t *testing.T) {
 				t.Fatal("finish event missing", page, err)
 			}
 		})
+	}
+}
+
+func TestHeldAbandonedOrExpiredToleratedFailureNeverEvidence(t *testing.T) {
+	for _, outcome := range []string{"abandoned", "expired"} {
+		t.Run(outcome, func(t *testing.T) { checkHeldToleratedFailure(t, outcome) })
+	}
+}
+
+func checkHeldToleratedFailure(t *testing.T, outcome string) {
+	t.Helper()
+	f, state, path, h := realNoticeFixture(t)
+	if err := f.s.Held(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	// An out-of-band rerun leaves a physically continuous passing native attempt.
+	node := stateport.Node{NodeID: h.NodeID, Path: h.Step, Attempt: 1, Status: stepmodel.StepPassed, Exit: new(0), PodUID: h.PodUID, PodContinuity: true}
+	landedRawNodes(t, path, runID, []stateport.Node{node})
+	r, err := state.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcome == "abandoned" {
+		if err = state.Assist(t.Context(), stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: r.ID, Revision: r.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "abandon"}); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		f.offset.Store(int64(2 * time.Hour))
+	}
+	if err = f.s.Finished(t.Context(), service.FinishedRun{RunID: r.ID, Status: stepmodel.RunPassed, NativePhase: new(stepmodel.NativeSucceeded)}); err != nil {
+		t.Fatal(err)
+	}
+	r, err = state.Run(t.Context(), r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Status != stepmodel.RunPassed || !r.Origin.HasAssistance() || r.Assistance.Count != 0 {
+		t.Fatal("tolerated hold supplied evidence", r)
+	}
+	_, err = f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
+	requireCode(t, err, publicerr.Forbidden)
+	pubs, err := state.Publications(t.Context(), stateport.RecordFilter{Repositories: []string{repository}, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pubs) != 0 {
+		t.Fatal("held run published", pubs)
 	}
 }

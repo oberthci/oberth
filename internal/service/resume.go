@@ -42,7 +42,7 @@ func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunRe
 	if err != nil {
 		return out, err
 	}
-	if err = actionPolicy(a, r); err != nil {
+	if err = resumePolicy(a, r); err != nil {
 		return out, err
 	}
 	if !resumableBranch(r) {
@@ -107,4 +107,11 @@ func resumableBranch(r stateport.Run) bool {
 
 func terminalResumeArgs(q apicontract.RunResumeArgs) bool {
 	return q.Step == "" && q.HoldGeneration == 0 && q.Note == ""
+}
+
+func resumePolicy(a actor.Actor, r stateport.Run) error {
+	if err := actionPolicy(a, r); err != nil {
+		return err
+	}
+	return defaultHoldPolicy(a, r)
 }

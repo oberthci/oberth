@@ -10,38 +10,13 @@ import (
 func assistSummary(run map[string]any) string {
 	number, _ := run["assist_count"].(json.Number)
 	count, err := number.Int64()
-	if err != nil || count <= 0 {
-		return ""
+	if err == nil && count > 0 {
+		return fmt.Sprintf("assisted ×%d", count)
 	}
-	parts := []string{fmt.Sprintf("assisted ×%d", count)}
-	if steps, ok := run["assist_steps"].([]any); ok {
-		names := []string{}
-		for _, v := range steps {
-			names = append(names, assistStep(v))
-		}
-		if len(names) > 0 {
-			parts = append(parts, strings.Join(names, ", "))
-		}
+	if run["assist_requested"] == true && !strings.HasSuffix(publicText(run["display_reason"]), "; not evidence") {
+		return "assist available (unused)"
 	}
-	actors := []string{}
-	seen := map[string]bool{}
-	if cycles, ok := run["assist_cycles"].([]any); ok {
-		for _, value := range cycles {
-			c, ok := value.(map[string]any)
-			if !ok {
-				continue
-			}
-			a := publicText(c["actor"])
-			if a != "" && !seen[a] {
-				seen[a] = true
-				actors = append(actors, a)
-			}
-		}
-	}
-	if len(actors) > 0 {
-		parts = append(parts, strings.Join(actors, ", "))
-	}
-	return strings.Join(parts, " · ")
+	return ""
 }
 
 func renderPatch(out io.Writer, value map[string]any) error {

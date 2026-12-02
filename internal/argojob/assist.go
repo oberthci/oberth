@@ -38,7 +38,7 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	if p.HoldTTL == 0 {
 		p.HoldTTL = 20 * time.Minute
 	}
-	if p.HoldTTL < time.Second || p.HoldTTL > 4*time.Hour || p.HelperImage == "" {
+	if !holdConfigured(p) {
 		return limited()
 	}
 	strategy := t.RetryStrategy
@@ -72,6 +72,9 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	t.Volumes = append(t.Volumes, core.Volume{Name: "oberth-hold-bin", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}}, core.Volume{Name: "oberth-hold-state", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{Medium: core.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}})
 	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: core.Container{Name: "oberth-hold-install", Image: p.HelperImage, Command: []string{"oberth", "internal-hold", "install", "--to", "/oberth-hold/bin"}, VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin"}}}})
 	return nil
+}
+func holdConfigured(p nativebinding.Preparation) bool {
+	return p.HelperImage != "" && (p.HoldTTL == 0 || p.HoldTTL >= time.Second && p.HoldTTL <= 4*time.Hour)
 }
 func canonicalHoldEnv(env []core.EnvVar, value core.EnvVar) []core.EnvVar {
 	out := env[:0]

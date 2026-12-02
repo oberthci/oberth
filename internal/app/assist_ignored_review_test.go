@@ -23,7 +23,7 @@ func TestWithoutAssistLeavesOrdinaryRun(t *testing.T) {
 	s := f.new(t)
 	r := receive()
 	r.Source = f.source
-	r.Updates[0].Request.Assist = false
+	r.Updates[0].Request.Assist = new(false)
 	if _, err := s.Gate(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}

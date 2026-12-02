@@ -205,3 +205,24 @@ func TestBOversizedRequestNeverReachesStart(t *testing.T) {
 	default:
 	}
 }
+
+func TestNonServerPeerCannotRerunHeldCommand(t *testing.T) {
+	runtime, _ := testHoldRuntime(t)
+	runtime.rerunPeer = serverRerunPeer
+	o, path := startTestHoldOwner(t, runtime)
+	_, next := sendHold(t, path, holdRequest{Version: holdProtocol, UID: "uid", Op: "rerun", Generation: 1, OperationID: "outside-server"})
+	f := finalHold(t, next)
+	if f.Type != "refused" || f.Reason != "rerun requires server exec" {
+		t.Fatal("ordinary process acquired rerun authority", f)
+	}
+	select {
+	case <-o.dispatch:
+		t.Fatal("refused peer dispatched authored work")
+	default:
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.rerun != nil || o.generation != 1 {
+		t.Fatal("refused peer changed hold")
+	}
+}

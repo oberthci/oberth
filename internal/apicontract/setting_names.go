@@ -14,6 +14,7 @@ const (
 	SettingStoreMode              = "store mode"
 	SettingLogBytes               = "log bytes per run"
 	SettingScheduleEntries        = "schedule entries"
+	SettingAssistDefault          = "branch assist default"
 	SettingAssistTTL              = "assist TTL seconds"
 	SettingDataSize               = "data volume size"
 	SettingTmpSize                = "temporary volume size"
@@ -38,6 +39,7 @@ func InstallationChoiceNames() []string {
 		SettingLogBytes,
 		SettingScheduleEntries,
 		SettingAssistTTL,
+		SettingAssistDefault,
 		SettingDataSize,
 		SettingTmpSize,
 		SettingDatabaseFile,

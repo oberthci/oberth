@@ -67,7 +67,7 @@ func TestStarterRerunGetsFreshSealAndPreservesAttributedRequest(t *testing.T) {
 	q := startRequest("new-effect", request())
 	q.RerunOf = "r1"
 	q.Reason = "use current pipeline authority"
-	q.Request.Assist = true
+	q.Request.Assist = new(true)
 	q.Request.Actor.Scope = []string{"origin"}
 	out, err := f.new(t).StartRun(t.Context(), q)
 	if err != nil || out.ID != "rerun" || out.State != "started" {
@@ -155,7 +155,7 @@ func TestGateRecordsThroughServiceWithoutRevalidatingTheSeal(t *testing.T) {
 
 func assertRerunFacts(t *testing.T, run stateport.Acceptance, q service.StartRequest) {
 	t.Helper()
-	if run.RerunOf != "r1" || !run.Request.Assist || !reflect.DeepEqual(run.Request, q.Request) {
+	if run.RerunOf != "r1" || (run.Request.Assist == nil || !*run.Request.Assist) || !reflect.DeepEqual(run.Request, q.Request) {
 		t.Fatal("request facts changed", run)
 	}
 	if !strings.Contains(run.Actions[0].Details, q.Reason) {
@@ -199,7 +199,7 @@ func TestStarterRerunIsRecordedByRealStore(t *testing.T) {
 	}}
 	q := startRequest("new-receipt", request())
 	q.RerunOf = "r1"
-	q.Request.Assist = true
+	q.Request.Assist = new(true)
 	q.Reason = "fresh admission"
 	s := f.new(t)
 	want := apicontract.Receipt{ID: "rerun", State: "started"}

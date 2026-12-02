@@ -98,7 +98,7 @@ func landedAdmission(t *testing.T, id string, r model.CIRequest) *admissioncontr
 	hooks := admissioncontract.PrepareHooks{VerifyIdentities: func(_ context.Context, q admissioncontract.IdentityRequest) (admissioncontract.IdentityEvidence, error) {
 		return admissioncontract.IdentityEvidence{Namespace: q.Namespace, Pipeline: admissioncontract.AccountEvidence{Name: q.PipelineAccount, UID: "step-uid"}, State: admissioncontract.StateVerified}, nil
 	}}
-	if r.Assist {
+	if r.Assist != nil && *r.Assist {
 		hooks.TransformNative = func(_ context.Context, _ *wfv1.Workflow, in admissioncontract.TransformInput) error {
 			for i := range in.Plan.Entries {
 				in.Plan.Entries[i].HoldArmed = true

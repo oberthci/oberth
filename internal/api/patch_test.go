@@ -58,7 +58,7 @@ process.stdout.write(JSON.stringify({summary:assistSummary(run),root:assistSumma
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Summary != "assisted ×3 · build, test · one, two" || got.Zero != "" || !strings.Contains(got.Root, " · root · ") || !strings.Contains(got.Message, got.Summary) || !bytes.Contains(got.Detail, []byte("one")) || !bytes.Contains(got.Detail, []byte("two")) {
+	if got.Summary != "assisted ×3" || got.Zero != "" || got.Root != "assisted ×3" || !strings.Contains(got.Message, got.Summary) || !bytes.Contains(got.Detail, []byte("one")) || !bytes.Contains(got.Detail, []byte("two")) {
 		t.Fatal("browser hid count, steps or actors", string(raw))
 	}
 }

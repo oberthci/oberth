@@ -49,15 +49,16 @@ Read the complete combined patch with run_patch at the last hold before final re
 copy and confirm its sha256 against the final run_get patch_digest. Apply and verify it at
 base_commit.
 Show the complete patch to the person for review before committing. Make ONE fix commit, then push
-with -o oberth.run=1 and assist omitted or false for a fresh unassisted RF. Only RF's passed exact
-commit can promote. Assisted and resumed runs are never evidence. Assist opt-in alone, with all
-steps passing and no interventions, stays ordinary evidence; zero assist_count alone is not enough.
+with -o oberth.run=1 for a fresh unassisted RF. Only RF's passed exact
+commit can promote. Assisted and resumed runs are never evidence. A green run with assist
+available but unused, with no holds or interventions, stays ordinary evidence.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch;
 several execs in one generation share a cycle. It does not count successful fixes.
 For a changed binary file, revert the binary change before release and request the patch again.
 Accept a patch refusal and its remedy; never substitute a partial patch. See fix/resume for paging,
-authority, availability and terminal-failure retry. Held-step assistance is enabled for explicit
-opt-in runs under the assist and secret-route guards.
+authority, availability and terminal-failure retry. Assist defaults on for eligible branch runs
+under the assist and secret-route guards; -o oberth.assist=0 opts out per push.
+A green run with assist available but unused promotes directly.
 Never replay an exec after an uncertain reply. Resolve resume by its exact generation and receipt.
 Abandon only after a decision to stop assistance; release with run_hold_abandon never reruns.
 

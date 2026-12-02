@@ -15,12 +15,14 @@ type CIRequest struct {
 	Actor         actor.Actor `json:"actor"`
 	Trigger       RunTrigger  `json:"trigger"`
 	ScheduleEntry string      `json:"schedule_entry"`
-	Assist        bool        `json:"assist"`
+	Assist        *bool       `json:"assist,omitempty"`
+	AssistDefault bool        `json:"assist_default,omitempty"`
 	RequestedFile string      `json:"requested_file,omitempty"`
 }
 
 func (v CIRequest) Clone() CIRequest {
 	v.CommitSHA = copyPointer(v.CommitSHA)
+	v.Assist = copyPointer(v.Assist)
 	v.Actor = v.Actor.Clone()
 	return v
 }

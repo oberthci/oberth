@@ -15,7 +15,8 @@ import (
 
 type runAction struct {
 	ID, Reason, What string
-	Force, Assist    bool
+	Force            bool
+	Assist           *bool
 }
 
 func (s *Service) prepareAction(ctx context.Context, a actor.Actor, q runAction, name string) (actor.Actor, stateport.Run, error) {
@@ -85,7 +86,7 @@ func (s *Service) prepareRerun(ctx context.Context, a actor.Actor, q runAction) 
 		return nil, refuse(moved)
 	}
 	if r.Origin.Resumed() {
-		q.Assist = r.Origin.AssistRequested
+		q.Assist = new(r.Origin.AssistRequested)
 	}
 	request := StartRequest{Request: model.CIRequest{ReceiveID: "rerun:" + s.c.NewID(), Repo: r.Repo, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Actor: a, Trigger: r.Origin.Trigger, ScheduleEntry: r.Origin.ScheduleEntry, Assist: q.Assist}, RerunOf: r.ID, Reason: q.Reason}
 	return bounded(func(ctx context.Context) (apicontract.Receipt, error) {

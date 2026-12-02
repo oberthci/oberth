@@ -55,6 +55,9 @@ func (e admission) transform(ctx context.Context, w *wf.Workflow, in admissionco
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if p.AssistOptional && (!holdConfigured(p) || e.config.Pods == nil) {
+		p.Assist = false
+	}
 	prepareCollection(w)
 	if admissioncontract.ScheduleParent(in.Mode, model.RunTrigger(p.Trigger)) || in.ScheduledChild {
 		v := admissioncontract.PreparedView{Ref: p.Ref.Name, CommitSHA: p.Ref.CommitSHA, Trigger: model.TriggerSchedule}

@@ -121,7 +121,7 @@ func delta2FinishObservation(t *testing.T, p *admissioncontract.PreparedAdmissio
 	s := compositionStore(t)
 	registerCompositionRepository(t, s, "forge/org/repo")
 	r := requestForProgress()
-	r.Assist = true
+	r.Assist = new(true)
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: r.ReceiveID, Repository: r.Repo, Actor: r.Actor, Runs: []stateport.Acceptance{{Request: r, Prepared: p}}})
 	compositionOK(t, err)
 	id := p.View().RunID

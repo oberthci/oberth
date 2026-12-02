@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -161,7 +162,7 @@ func TestRerunDelegatesExactSourceAssistAndReason(t *testing.T) {
 	called := false
 	f.starter.Start = func(_ context.Context, q service.StartRequest) (apicontract.Receipt, error) {
 		called = true
-		if q.Request.Repo != repository || q.Request.Actor.Identity != caller().Identity || q.Request.CommitSHA == nil || *q.Request.CommitSHA != head || !q.Request.Assist || q.Reason != "try again" || q.RerunOf != runID {
+		if q.Request.Repo != repository || q.Request.Actor.Identity != caller().Identity || q.Request.CommitSHA == nil || *q.Request.CommitSHA != head || !reflect.DeepEqual(q.Request.Assist, new(true)) || q.Reason != "try again" || q.RerunOf != runID {
 			t.Fatalf("starter %+v", q)
 		}
 		return apicontract.Receipt{ID: "new-run"}, nil

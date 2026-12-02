@@ -16,6 +16,7 @@ func TestLogPreviewMatchesPromotionAndInspectionBlockers(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			s := testStore(t)
 			r, _ := acceptedMode(t, s, "run", kind == "inspection")
+			r = previewInspection(t, s, r, kind)
 			a := stateport.Action{Actor: "operator"}
 			requireOK(t, s.Finish(t.Context(), a, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
 			want := "inspection protects logs"
@@ -66,4 +67,16 @@ func TestLogPreviewUnknownAndUnavailableNeverProtect(t *testing.T) {
 	if err == nil || len(protected) != 0 {
 		t.Fatal("unavailable preview reported affirmative protection", protected, err)
 	}
+}
+
+func previewInspection(t *testing.T, s *Store, r stateport.Run, kind string) stateport.Run {
+	t.Helper()
+	if kind != "inspection" {
+		return r
+	}
+	requireOK(t, s.BindWorkflow(t.Context(), stateport.Action{Actor: "operator"}, runBinding(r)))
+	var err error
+	r, err = s.Run(t.Context(), r.ID)
+	requireOK(t, err)
+	return cycleWriteForTest(t, s, "operator", cycleIntent(r, "build", 1))
 }

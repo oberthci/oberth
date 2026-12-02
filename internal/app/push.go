@@ -250,7 +250,7 @@ func (s *Submitter) Deliver(ctx context.Context, r Receive) (PushResult, error) 
 	result, err := s.deliver(ctx, r, func(ctx context.Context) (acceptance, error) {
 		return s.preparePush(ctx, Receive{ID: r.ID, Updates: r.Updates, Source: s.d.Source, DefaultAncestor: r.DefaultAncestor}, true)
 	})
-	result.AssistIgnored = !assistEnabled && slices.ContainsFunc(r.Updates, func(u RefUpdate) bool { return u.Request.Assist })
+	result.AssistIgnored = !assistEnabled && slices.ContainsFunc(r.Updates, func(u RefUpdate) bool { return u.Request.Assist != nil && *u.Request.Assist })
 	return result, err
 }
 func (s *Submitter) deliver(ctx context.Context, r Receive, prepare func(context.Context) (acceptance, error)) (PushResult, error) {
@@ -388,7 +388,7 @@ func (s *Submitter) feedback(runs []stateport.Run) PushResult {
 
 func (a *acceptance) acceptRun(run stateport.Acceptance, out Outcome, publicURL string) {
 	a.Runs = append(a.Runs, run)
-	a.Result.assistNotUsed = append(a.Result.assistNotUsed, assistRefusals(assistEnabled && run.Request.Assist, run.Prepared.View().Plan)...)
+	a.Result.assistNotUsed = append(a.Result.assistNotUsed, assistRefusals(assistEnabled && run.Request.Assist != nil && *run.Request.Assist, run.Prepared.View().Plan)...)
 	out.RunID, out.State = run.Prepared.View().RunID, "accepted"
 	out.WatchURL = strings.TrimRight(publicURL, "/") + "/runs/" + out.RunID
 	a.Result.Outcomes = append(a.Result.Outcomes, out)

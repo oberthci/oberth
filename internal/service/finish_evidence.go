@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -11,6 +12,18 @@ func (s *Service) finishingRun(ctx context.Context, id string) (stateport.Run, e
 	r, err := s.c.Runs.Run(ctx, id)
 	if err != nil || r.Origin.Assisted {
 		return r, err
+	}
+	if r.Assistance.Count > 0 {
+		r.Origin.Assisted = true
+		return r, nil
+	}
+	held, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{id}, Kinds: []model.EventKind{model.EventRunHeld}, Limit: 1})
+	if err != nil {
+		return r, err
+	}
+	if len(held.Events) > 0 {
+		r.Origin.Assisted = true
+		return r, nil
 	}
 	for _, entry := range r.Admission.Plan.Entries {
 		if !entry.HoldArmed {

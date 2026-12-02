@@ -33,10 +33,7 @@ func (s *Submitter) admit(ctx context.Context, r Request, source Source, opts ad
 	if err := validRequest(r, opts.mode); err != nil {
 		return stateport.Acceptance{}, err
 	}
-	file, manual := requestedFile(r, opts)
-	if manual {
-		r.File = file
-	}
+	file, manual := requestedFile(&r, opts)
 	selected, release, err := workflowpolicy.Select(s.d.Routes, workflowpolicy.SelectionRequest{
 		Repository: r.Repository, Ref: r.Ref.Name, Tag: r.Trigger == model.TriggerTag, Release: r.Release, File: file, Manual: manual,
 	})
@@ -48,11 +45,17 @@ func (s *Submitter) admit(ctx context.Context, r Request, source Source, opts ad
 			r.Trigger = model.TriggerTag
 		}
 	}
-	scope := Scope{Actor: r.Actor.Clone(), Mode: opts.mode, RepositoryID: r.RepositoryID, Preparation: s.d.Preparation}
+	offer := s.defaultAssistOffer(r)
+	assist, err := s.resolveAssist(ctx, r, source, release)
+	if err != nil {
+		return stateport.Acceptance{}, err
+	}
+	r.Assist = new(assist)
+	scope := Scope{Actor: r.Actor.Clone(), Mode: opts.mode, RepositoryID: r.RepositoryID, Preparation: s.assistPreparation(offer)}
 	scope.defaultAncestor = opts.defaultAncestor
 	scope.Trigger = string(r.Trigger)
 	scope.Ref = r.Ref
-	scope.Repository, scope.File, scope.Release, scope.Assist = r.Repository, selected, release, r.Assist && assistEnabled
+	scope.Repository, scope.File, scope.Release, scope.Assist = r.Repository, selected, release, assist && assistEnabled
 	q, policy, err := s.d.Authority.Load(ctx, scope)
 	if err != nil {
 		return stateport.Acceptance{}, refusal("decision", err)
@@ -75,7 +78,7 @@ func (s *Submitter) admit(ctx context.Context, r Request, source Source, opts ad
 	if err != nil {
 		return stateport.Acceptance{}, admissionFailure(err, r.Ref.Name, selected)
 	}
-	run := stateport.Acceptance{Request: ciRequest(r), Release: scope.Release, Prepared: p}
+	run := stateport.Acceptance{Request: assistRequest(r, p.View().Plan, offer), Release: scope.Release, Prepared: p}
 	if opts.mode == admissioncontract.ModeSubmit {
 		run.Actions = []model.AuditAction{audit(run, opts.reason)}
 	}
@@ -187,7 +190,7 @@ func (s *Submitter) admissionHooks(r Request, source Source, scope Scope) admiss
 	return hooks
 }
 
-func requestedFile(r Request, opts admitOptions) (string, bool) {
+func requestedFile(r *Request, opts admitOptions) (string, bool) {
 	if r.Original != nil && !r.Original.Release {
 		r.File = r.Original.Origin.RequestedFile
 		if selected := r.Original.Admission.SelectedFile; selected != "" && selected != workflowpolicy.BuildFile {

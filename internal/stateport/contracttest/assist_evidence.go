@@ -48,7 +48,7 @@ func inspectionEvidence(t *testing.T, f RunFixture, test inspectionEvidenceCase)
 	t.Helper()
 	p := moving(t, f)
 	b := batchFor(t, f, RunCase{ID: test.name})
-	b.Runs[0].Request.Assist = true
+	b.Runs[0].Request.Assist = new(true)
 	if test.armed {
 		b.Runs[0].Prepared = f.Admit(t, test.name, b.Runs[0].Request)
 	}

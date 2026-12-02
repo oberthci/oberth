@@ -1,14 +1,16 @@
 # Fix held steps and review one patch
 
-Held-step assistance is enabled for explicit opt-in runs under the assist and secret-route guards.
+Held-step assistance is enabled for eligible branch runs by default
+under the assist and secret-route guards.
 A notice or inspection never starts a rerun.
 Reuse consent already given for the same concrete action; obtain missing consent before mutations.
 Never print secrets, credential files or the environment during assistance.
 
 ## Live held-step loop
 
-Start from pushed C with -o oberth.run=1 -o oberth.assist=1. Read current availability with
-run_hold_list. Use step names exactly as listed, never template names or guessed shorthand.
+Start from pushed C. Assist defaults on for eligible branch runs; -o oberth.assist=0 opts out.
+A green run with assist available but unused promotes directly. Read holds with run_hold_list.
+Use step names exactly as listed, never template names or guessed shorthand.
 After consent, fix in the held step with run_hold_exec. Explicitly rerun its saved authored command:
 `run_resume {"id":"11111111","step":"test","hold_generation":1}`.
 Use the current hold_generation, never a saved generation after a new hold. The run, tested C,
@@ -58,10 +60,11 @@ Unsupported files or exceeded bounds refuse the whole patch. Never truncate or b
 Apply and verify the complete patch at base_commit C in a clean local checkout. Show the complete
 patch to the person for review before committing, including additions, deletions and executable-bit
 changes. Reuse existing consent only when it covers this concrete patch and action.
-Make ONE fix commit F from the reviewed patch. Push F with -o oberth.run=1 and assist omitted or
-false for a fresh unassisted RF. Attach independent finished observation to its exact receipt.
+Make ONE fix commit F from the reviewed patch. Push F with -o oberth.run=1 for
+a fresh unassisted RF. Attach independent finished observation to its exact receipt.
 RF must have no overlay, cycles or resumed origin. Only RF's passed exact commit can promote;
-never promote the assisted run, even after it passes. Confirm delivery through publication.
+Never promote a run that held or used assistance, even after it passes.
+Confirm delivery through publication.
 Oberth never commits, schedules, queues or retries this loop on its own.
 
 ## Terminal failed-run retry

@@ -46,7 +46,7 @@ func checkBrokenHelper(t *testing.T, kind string) {
 		return command.Run()
 	}
 	marker := filepath.Join(t.TempDir(), "effect")
-	_, err = e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: holds[0], Command: []string{"touch", marker}})
+	_, err = e.HoldExec(t.Context(), argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: b, Hold: holds[0], Command: []string{"touch", marker}})
 	if err == nil || calls != 1 {
 		t.Fatal("broken helper treated as command result", err, calls)
 	}

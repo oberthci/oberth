@@ -53,7 +53,7 @@ func runFixture(t *testing.T) contracttest.RunFixture {
 }
 func runAdmission(t *testing.T, id string, r model.CIRequest) *admissioncontract.PreparedAdmission {
 	t.Helper()
-	v := admissioncontract.PreparedView{RunID: id, Repository: r.Repo, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: *r.CommitSHA, Trigger: r.Trigger, ScheduleEntry: r.ScheduleEntry, Workflow: &wfv1.Workflow{}, Plan: admissioncontract.Plan{Exact: true, Entries: []admissioncontract.PlanEntry{{Path: "build", Name: "build", HoldEligible: true, HoldArmed: r.Assist}}}}
+	v := admissioncontract.PreparedView{RunID: id, Repository: r.Repo, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: *r.CommitSHA, Trigger: r.Trigger, ScheduleEntry: r.ScheduleEntry, Workflow: &wfv1.Workflow{}, Plan: admissioncontract.Plan{Exact: true, Entries: []admissioncontract.PlanEntry{{Path: "build", Name: "build", HoldEligible: true, HoldArmed: r.Assist != nil && *r.Assist}}}}
 	p, err := admissioncontract.Seal(v)
 	if err != nil {
 		t.Fatal(err)

@@ -45,7 +45,7 @@ func TestNativePreparationReceivesExactFactsAndFixedName(t *testing.T) {
 		return b, err
 	}
 	q := startRequest("native-preparation", request())
-	q.Request.Assist = true
+	q.Request.Assist = new(true)
 	if _, err := f.new(t).StartRun(t.Context(), q); err != nil {
 		t.Fatal(err)
 	}

@@ -152,3 +152,11 @@ func checkLiveHoldRemedy(t *testing.T, err error, reason string) {
 		t.Fatal("live refusal lost actionable remedy", err)
 	}
 }
+
+func TestHeldExecAndResumedPassRefusesPromotion(t *testing.T) {
+	f := startingHoldFixture(t, "build")
+	h := fixtureHold(runID)
+	execStartingHold(t, f, h)
+	checkStartingHoldResume(t, f, h)
+	checkInspectedPassedRun(t, f)
+}

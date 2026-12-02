@@ -62,7 +62,7 @@ func conditionalFinish(t *testing.T, tc conditionalEvidenceCase) {
 	s := compositionStore(t)
 	registerCompositionRepository(t, s, p.View().Repository)
 	request := requestForProgress()
-	request.Assist = !tc.unarmed
+	request.Assist = new(!tc.unarmed)
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}

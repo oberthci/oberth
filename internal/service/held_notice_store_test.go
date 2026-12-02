@@ -19,7 +19,7 @@ func realNoticeFixture(t *testing.T) (*fixture, *store.Store, string, model.Held
 	state, path := landedStoreWithPath(t, f)
 	landedRepository(t, state)
 	b := batch(t)
-	b.Runs[0].Request.Assist = true
+	b.Runs[0].Request.Assist = new(true)
 	b.Runs[0].Prepared = landedAdmission(t, runID, b.Runs[0].Request)
 	if _, err := state.AcceptBatch(t.Context(), b); err != nil {
 		t.Fatal(err)

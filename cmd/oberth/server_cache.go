@@ -201,8 +201,10 @@ func (s cacheSource) ReadFile(ctx context.Context, r gitport.Revision, path stri
 	return s.owner.cache.ReadFile(ctx, r, path)
 }
 func (s cacheSource) Checkout(ctx context.Context, repo string, ref sourcecontract.Ref) (sourcecontract.Export, error) {
-	if err := s.owner.cache.Init(ctx, repo); err != nil {
-		return sourcecontract.Export{}, err
+	if ref == (sourcecontract.Ref{}) {
+		if err := s.owner.cache.Init(ctx, repo); err != nil {
+			return sourcecontract.Export{}, err
+		}
 	}
 	return s.owner.cache.Checkout(ctx, repo, ref)
 }

@@ -40,8 +40,8 @@ func checkPatchReviewGuidance(t *testing.T, text string) {
 		"complete combined patch", "last hold before final resume", "base_commit",
 		"sha256 against the final run_get patch_digest",
 		"show the complete patch to the person for review before committing",
-		"make one fix commit", "-o oberth.run=1 and assist omitted or false",
-		"fresh unassisted rf", "only rf's passed exact commit can promote",
+		"make one fix commit", "-o oberth.run=1",
+		"fresh unassisted rf", "a green run with assist available but unused promotes directly",
 		"attempted interventions, including no-exec resume and unknown dispatch",
 		"revert the binary change before release",
 		"never print secrets, credential files or the environment during assistance",
@@ -82,7 +82,7 @@ func TestSamePodGuidanceRetainsEnablementAndEvidence(t *testing.T) {
 			t.Error("resume guidance omitted guard", phrase)
 		}
 	}
-	if !admissioncontract.AssistEnabled || !strings.Contains(text, "Held-step assistance is enabled for explicit opt-in runs") {
+	if !admissioncontract.AssistEnabled || !strings.Contains(text, "Held-step assistance is enabled for eligible branch runs by default") {
 		t.Fatal("skill does not describe the enabled release")
 	}
 	if strings.Contains(text, "automatically run_rerun") {

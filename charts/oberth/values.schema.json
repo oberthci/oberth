@@ -491,13 +491,24 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "default_on": {
+          "type": "boolean",
+          "description": "Default assistance on eligible non-default branch runs."
+        },
         "ttl_seconds": {
           "type": "integer",
           "minimum": 1
+        },
+        "default_ttl_seconds": {
+          "type": "integer",
+          "minimum": 60,
+          "description": "Default-offer hold lifetime, at most ttl_seconds."
         }
       },
       "required": [
-        "ttl_seconds"
+        "default_on",
+        "ttl_seconds",
+        "default_ttl_seconds"
       ]
     },
     "adminPublicKeySHA256": {

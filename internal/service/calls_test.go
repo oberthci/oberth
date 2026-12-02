@@ -65,7 +65,7 @@ func (s *testService) PrepareCancel(ctx context.Context, a actor.Actor, q action
 	return s.PrepareRunCancel(ctx, apicontract.Caller{Actor: a}, apicontract.RunCancelArgs{ID: q.ID, Force: q.Force, Reason: q.Reason})
 }
 func (s *testService) Rerun(ctx context.Context, a actor.Actor, q actionInput) (apicontract.Receipt, error) {
-	call, err := s.PrepareRunRerun(ctx, apicontract.Caller{Actor: a}, apicontract.RunRerunArgs{ID: q.ID, Assist: q.Assist, Reason: q.Reason})
+	call, err := s.PrepareRunRerun(ctx, apicontract.Caller{Actor: a}, apicontract.RunRerunArgs{ID: q.ID, Assist: new(q.Assist), Reason: q.Reason})
 	return execute(ctx, call, err)
 }
 func (s *testService) Purge(ctx context.Context, a actor.Actor, q actionInput) (apicontract.Receipt, error) {

@@ -27,7 +27,7 @@ func acceptedMode(t *testing.T, s *Store, id string, assist bool) (stateport.Run
 	_, err := s.RegisterRepository(t.Context(), stateport.Action{Actor: "operator"}, "origin/team/repo")
 	requireOK(t, err)
 	sha := strings.Repeat("a", 40)
-	request := model.CIRequest{ReceiveID: "receive-" + id, Repo: "origin/team/repo", Ref: "refs/heads/main", ObjectSHA: sha, CommitSHA: &sha, Actor: actor.Actor{Identity: "operator", AuthMethod: "cert"}, Trigger: model.TriggerBranch, Assist: assist}
+	request := model.CIRequest{ReceiveID: "receive-" + id, Repo: "origin/team/repo", Ref: "refs/heads/main", ObjectSHA: sha, CommitSHA: &sha, Actor: actor.Actor{Identity: "operator", AuthMethod: "cert"}, Trigger: model.TriggerBranch, Assist: new(assist)}
 	view := admissioncontract.PreparedView{RunID: id, Repository: request.Repo, Ref: request.Ref, ObjectSHA: sha, CommitSHA: sha, Trigger: request.Trigger, Workflow: &wfv1.Workflow{}, Plan: admissioncontract.Plan{Exact: true, Entries: []admissioncontract.PlanEntry{{Path: "build", Name: "build"}}}}
 	prepared, err := admissioncontract.Seal(view)
 	requireOK(t, err)
@@ -82,7 +82,7 @@ func TestAcceptedReceiveReplayAndChangedBinding(t *testing.T) {
 	if again.ID != run.ID || independentHead(t, s.readers) != head {
 		t.Fatal("replay changed state")
 	}
-	input.Request.Assist = !input.Request.Assist
+	input.Request.Assist = new(input.Request.Assist == nil || !*input.Request.Assist)
 	_, err = acceptForTest(t.Context(), s, input)
 	requireCode(t, err, publicerr.Conflict)
 }

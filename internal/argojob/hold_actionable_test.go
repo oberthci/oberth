@@ -264,3 +264,26 @@ func TestHoldResumeKeepsStoreErrorRemedy(t *testing.T) {
 		t.Fatal("refused acceptance dispatched", f.dispatches)
 	}
 }
+
+func TestHoldExecRefusesWithoutRecordingFence(t *testing.T) {
+	f := liveResume(t)
+	f.pods.ExecFunc = actionableTransport(f, 1)
+	execs := 0
+	transport := f.pods.ExecFunc
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if len(q.Command) > 1 && q.Command[1] == "exec" {
+			execs++
+		}
+		return transport(ctx, q)
+	}
+	e := argojob.New(f.config)
+	_, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"repair"}})
+	if err == nil || execs != 0 || publicerr.Classify(err).Reason() != "inspection recording is required" {
+		t.Fatal("unrecorded inspection dispatched", execs, err)
+	}
+	// The same live hold is executable with its durable acceptance callback.
+	execActionableHold(t, f, e)
+	if execs != 1 {
+		t.Fatal("valid recording fence did not dispatch once", execs)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -101,11 +102,11 @@ func TestPushOptionsAreExact(t *testing.T) {
 		}
 	}
 	assist, err := gitcache.ParsePushOptions([]string{"oberth.assist=1"})
-	if err != nil || assist.Run || !assist.Assist {
+	if err != nil || assist.Run || !reflect.DeepEqual(assist.Assist, new(true)) {
 		t.Fatal("assistance requested CI", assist, err)
 	}
 	got, err := gitcache.ParsePushOptions([]string{"oberth.assist=1", "oberth.run=0"})
-	if err != nil || !got.Assist || got.Run {
+	if err != nil || !reflect.DeepEqual(got.Assist, new(true)) || got.Run {
 		t.Fatal(got, err)
 	}
 }

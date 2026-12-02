@@ -137,7 +137,7 @@ func (f *composedFixture) checkReleaseTagChanges(t *testing.T, run stateport.Run
 		t.Fatal(err)
 	}
 	f.assertReleaseParameters(t, rerun, want)
-	request.Request.ReceiveID, request.Request.Assist = "changed-release-rerun", true
+	request.Request.ReceiveID, request.Request.Assist = "changed-release-rerun", new(true)
 	if receipt, err := f.owners.wiring.StartRun(t.Context(), request); err == nil {
 		t.Fatal("changed release rerun admitted", receipt)
 	}

@@ -84,7 +84,7 @@ func (s *Submitter) StartRun(ctx context.Context, q service.StartRequest) (apico
 	if o.Problem != nil {
 		receipt.Warning = o.Problem.Remedy()
 	}
-	if q.Request.Assist && !assistEnabled {
+	if q.Request.Assist != nil && *q.Request.Assist && !assistEnabled {
 		if receipt.Warning != "" {
 			receipt.Warning += "\n"
 		}
@@ -113,7 +113,8 @@ func (s *Submitter) prepareStart(ctx context.Context, q service.StartRequest) (a
 		return acceptance{}, err
 	}
 	request := q.Request.Clone()
-	request.RequestedFile = run.Request.RequestedFile
+	request.RequestedFile, request.Assist = run.Request.RequestedFile, run.Request.Assist
+	request.AssistDefault = run.Request.AssistDefault
 	run.Request, run.RerunOf, run.PromotionID = request, q.RerunOf, q.PromotionID
 	return acceptance{BatchAcceptance: stateport.BatchAcceptance{ReceiveID: run.Request.ReceiveID, Repository: run.Request.Repo, Actor: run.Request.Actor.Clone(), Runs: []stateport.Acceptance{run}}, Result: PushResult{Outcomes: []Outcome{{Ref: r.Ref.Name, RunID: r.RunID, State: "accepted"}}}}, nil
 }

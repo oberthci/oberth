@@ -19,7 +19,7 @@ func TestRunGetShowsWhereTheRunCameFrom(t *testing.T) {
 		want, hide []string
 	}{
 		{model.RunCause{Actor: "oberth:scheduler", Trigger: model.TriggerSchedule, ScheduleEntry: "nightly", AssistRequested: true},
-			[]string{"trigger: schedule", "schedule entry: nightly", "actor: oberth:scheduler", "assist requested: true"}, []string{"rerun of"}},
+			[]string{"trigger: schedule", "schedule entry: nightly", "actor: oberth:scheduler", "assist available (unused)"}, []string{"rerun of"}},
 		{model.RunCause{Actor: "worker", Trigger: model.TriggerBranch, RerunOf: "abcdef0123456789"},
 			[]string{"trigger: branch", "rerun of: abcdef0123456789", "actor: worker"}, []string{"assist requested", "schedule entry"}},
 	} {

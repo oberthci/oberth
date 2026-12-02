@@ -59,7 +59,7 @@ func TestReviewExecEndingsPreserveOutput(t *testing.T) {
 			_, _ = fmt.Fprintf(q.Err, "partial error\noberth-hold: {\"t\":%q,\"generation\":%d,\"operation_id\":%q}\n", kind, generation, id)
 			return nil
 		}
-		out, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: rows[0], Command: []string{"command"}})
+		out, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: b, Hold: rows[0], Command: []string{"command"}})
 		want := "Command timed out"
 		if kind == "start_failed" {
 			want = "Command could not start in the held step"
@@ -79,7 +79,7 @@ func TestReviewSameUIDForeignPodRefused(t *testing.T) {
 	pods.Object.OwnerReferences[0].UID = "foreign"
 	calls := 0
 	pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { calls++; return nil }
-	if _, err = e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: rows[0], Command: []string{"touch", "effect"}}); err == nil || calls != 0 {
+	if _, err = e.HoldExec(t.Context(), argojob.HoldExecRequest{BeforeExec: func(context.Context) error { return nil }, Binding: b, Hold: rows[0], Command: []string{"touch", "effect"}}); err == nil || calls != 0 {
 		t.Fatal(err, calls)
 	}
 }

@@ -160,5 +160,5 @@ func sameReleaseRun(old stateport.Run, r Request, file string) bool {
 	return old.Release && r.Release && v.Workflow != nil &&
 		v.Repository == r.Repository && v.Ref == r.Ref.Name && v.ObjectSHA == r.Ref.ObjectSHA &&
 		v.CommitSHA == r.Ref.CommitSHA && v.Trigger == r.Trigger && v.SelectedFile == file &&
-		old.Origin.AssistRequested == r.Assist
+		old.Origin.AssistRequested == (r.Assist != nil && *r.Assist)
 }

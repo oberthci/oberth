@@ -45,7 +45,7 @@ func TestAdoptedServerJSONContract(t *testing.T) {
 			"database":    map[string]any{"file": "/var/lib/oberth/restored.db"},
 			"secretStore": map[string]any{"address": "https://store.oberth.ci", "kv_mount": "values", "auth_mount": "cluster", "writer_role": "writer", "audience": "oberth-store"},
 			"runs":        map[string]any{"parallel": parallel}, "logs": map[string]any{"run_limit_bytes": 1024},
-			"schedules": map[string]any{"max_entries": 12}, "assist": map[string]any{"ttl_seconds": 60},
+			"schedules": map[string]any{"max_entries": 12}, "assist": map[string]any{"ttl_seconds": 60, "default_ttl_seconds": 60},
 			"server": map[string]any{"public": map[string]any{"url": "https://oberth.ci:34443", "ssh_port": 34022}},
 		}
 		objects := rendered(t, values)
@@ -57,7 +57,8 @@ func TestAdoptedServerJSONContract(t *testing.T) {
 			"database_file": "/var/lib/oberth/restored.db",
 			"protocol":      map[string]any{"schema_identity": protocol.SchemaIdentity, "audit_domain": protocol.AuditDomain},
 			"secret_store":  map[string]any{"address": "https://store.oberth.ci", "kv_mount": "values", "auth_mount": "cluster", "writer_role": "writer", "audience": "oberth-store"},
-			"logs":          map[string]any{"run_limit_bytes": 1024, "retention_budget_bytes": logcontract.DefaultRetentionBudgetBytes}, "schedules": values["schedules"], "assist": values["assist"],
+			"logs":          map[string]any{"run_limit_bytes": 1024, "retention_budget_bytes": logcontract.DefaultRetentionBudgetBytes}, "schedules": values["schedules"],
+			"assist":  map[string]any{"default_on": true, "ttl_seconds": 60, "default_ttl_seconds": 60},
 			"runtime": configuredServerRuntime(),
 			"installation": map[string]any{
 				"bundled_store": true, "origins": map[string]any{}, "data_size": "10Gi", "tmp_size": "2Gi",
@@ -279,7 +280,7 @@ func TestAdoptedServerSectionBounds(t *testing.T) {
 		section, field string
 		value          int
 		ok             bool
-	}{{"logs", "run_limit_bytes", 1, true}, {"logs", "run_limit_bytes", 0, false}, {"schedules", "max_entries", 0, true}, {"schedules", "max_entries", -1, false}, {"schedules", "max_entries", 256, true}, {"schedules", "max_entries", 257, false}, {"assist", "ttl_seconds", 1, true}, {"assist", "ttl_seconds", 0, false}} {
+	}{{"logs", "run_limit_bytes", 1, true}, {"logs", "run_limit_bytes", 0, false}, {"schedules", "max_entries", 0, true}, {"schedules", "max_entries", -1, false}, {"schedules", "max_entries", 256, true}, {"schedules", "max_entries", 257, false}, {"assist", "ttl_seconds", 180, true}, {"assist", "ttl_seconds", 1, false}, {"assist", "ttl_seconds", 0, false}} {
 		chart, err := loader.Load(chartPath())
 		if err != nil {
 			t.Fatal(err)

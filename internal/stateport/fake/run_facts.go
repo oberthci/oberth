@@ -2,6 +2,8 @@ package fake
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/model"
+	"slices"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -28,7 +30,7 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 		if err != nil {
 			return err
 		}
-		r.Origin.Assisted = r.Origin.Assisted || stateport.ArmedStepMayHaveHeld(r.Admission.Plan, m.native[r.ID].Stored)
+		r.Origin.Assisted = m.hasAssistEvidence(r)
 		if u.ProjectCI && (r.Origin.HasAssistance()) {
 			return runProblem(publicerr.Conflict)
 		}
@@ -57,6 +59,10 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 		m.runs[r.ID] = r.Clone()
 		return nil
 	})
+}
+
+func (m *runMemory) hasAssistEvidence(r stateport.Run) bool {
+	return r.Origin.Assisted || r.Assistance.Count > 0 || slices.ContainsFunc(m.events, func(e model.AgentEvent) bool { return e.RunID == r.ID && e.Kind == string(model.EventRunHeld) }) || stateport.ArmedStepMayHaveHeld(r.Admission.Plan, m.native[r.ID].Stored)
 }
 
 func (f *Runs) Cancel(ctx context.Context, a stateport.Action, u stateport.RunCancellation) (stateport.Obligation, error) {

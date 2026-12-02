@@ -33,7 +33,7 @@ func assistCycleRun(t *testing.T, f RunFixture) stateport.Run { return assistCyc
 func assistCyclePlanRun(t *testing.T, f RunFixture, root bool) stateport.Run {
 	t.Helper()
 	b := batchFor(t, f, RunCase{ID: "cycles"})
-	b.Runs[0].Request.Assist = true
+	b.Runs[0].Request.Assist = new(true)
 	v := f.Admit(t, "cycles", b.Runs[0].Request).View()
 	if root {
 		v.Plan.Entries[0].Path = ""

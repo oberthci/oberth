@@ -6,8 +6,9 @@ import (
 )
 
 type PushOptions struct {
-	Assist, Run bool
-	File        string
+	Assist *bool
+	Run    bool
+	File   string
 }
 
 func ParsePushOptions(options []string) (PushOptions, error) {
@@ -31,7 +32,7 @@ func ParsePushOptions(options []string) (PushOptions, error) {
 		}
 		switch k {
 		case "oberth.assist":
-			result.Assist = v == "1"
+			result.Assist = new(v == "1")
 		case "oberth.run":
 			result.Run = v == "1"
 		default:

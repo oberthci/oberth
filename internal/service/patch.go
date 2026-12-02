@@ -11,13 +11,20 @@ func (s *Service) PrepareRunPatch(ctx context.Context, c apicontract.Caller, q a
 	if err != nil {
 		return nil, err
 	}
-	if _, err = s.resolveRun(ctx, a, runQuery{ID: q.ID}); err != nil {
+	r, err := s.resolveRun(ctx, a, runQuery{ID: q.ID})
+	if err != nil {
+		return nil, err
+	}
+	if err = defaultHoldPolicy(a, r); err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context) (apicontract.RunPatch, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "run_hold_exec"}, func(ctx context.Context, a actor.Actor) (apicontract.RunPatch, error) {
 			r, err := s.resolveRun(ctx, a, runQuery{ID: q.ID})
 			if err != nil {
+				return apicontract.RunPatch{}, err
+			}
+			if err = defaultHoldPolicy(a, r); err != nil {
 				return apicontract.RunPatch{}, err
 			}
 			return s.c.Holds.Patch(ctx, r, q)

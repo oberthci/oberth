@@ -35,12 +35,12 @@ func (s *Submitter) ResumeRun(ctx context.Context, q service.ResumeRequest) (api
 		return out, refusal("config", nil)
 	}
 	old := q.Run
-	request := model.CIRequest{ReceiveID: q.ID, Repo: old.Repo, Ref: old.Ref, ObjectSHA: q.Commit, CommitSHA: &q.Commit, Actor: q.Actor, Trigger: model.TriggerBranch, Assist: old.Origin.AssistRequested, RequestedFile: old.Origin.RequestedFile}
+	request := model.CIRequest{ReceiveID: q.ID, Repo: old.Repo, Ref: old.Ref, ObjectSHA: q.Commit, CommitSHA: &q.Commit, Actor: q.Actor, Trigger: model.TriggerBranch, Assist: new(old.Origin.AssistRequested), AssistDefault: old.Origin.AssistDefault, RequestedFile: old.Origin.RequestedFile}
 	r, err := s.d.Resolver.ResolveStart(ctx, service.StartRequest{Request: request, RerunOf: old.ID})
 	if err != nil {
 		return out, err
 	}
-	r.Original, r.Assist = &old, old.Origin.AssistRequested
+	r.Original, r.Assist = &old, new(old.Origin.AssistRequested)
 	accepted, err := s.admit(ctx, r, s.d.Source, admitOptions{mode: "submit"})
 	if err != nil {
 		return out, resumeChanged(err)

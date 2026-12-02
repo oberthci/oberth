@@ -26,7 +26,7 @@ func checkArmedTerminalEvidence(t *testing.T, stale bool) {
 	s := compositionStore(t)
 	registerCompositionRepository(t, s, "forge/org/repo")
 	request := requestForProgress()
-	request.Assist = true
+	request.Assist = new(true)
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
 	ctx, cancel := context.WithCancel(t.Context())

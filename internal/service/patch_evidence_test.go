@@ -96,7 +96,7 @@ func acceptPatchPush(t *testing.T, f *fixture, fixed string) stateport.Run {
 	push.ID, push.ObjectSHA, push.CommitSHA = "patch-push", fixed, fixed
 	push.Run = true
 	d, err := f.s.Decide(t.Context(), push)
-	if err != nil || d.Action != "run" || d.Request.Assist {
+	if err != nil || d.Action != "run" || d.Request.Assist != nil && *d.Request.Assist {
 		t.Fatal("patch push did not enter full ordinary admission", d, err)
 	}
 	const id = "abcdef01000000000000000000000003"

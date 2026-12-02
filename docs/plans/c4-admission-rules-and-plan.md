@@ -254,4 +254,4 @@ only eligible later main-source consumers, never pins. Remaining secret routes, 
 onExit stay non-assistable. A reviewed patch commit F gets fresh full admission and no held
 workspace or overlay. Changed pipeline or grant inputs require that full pushed run. Exact
 run-secret matching on patch reads is defence in depth under C2's existing exec authority,
-not a second admission layer or a guarantee about encoded/undeclared secrets. The single release gate enables assistance for explicit opt-in runs.
+not a second admission layer or a guarantee about encoded/undeclared secrets. The single release gate enables assistance for eligible branch runs by default.

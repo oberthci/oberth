@@ -65,7 +65,9 @@ type serverConfig struct {
 		MaxEntries int `json:"max_entries"`
 	} `json:"schedules"`
 	Assist struct {
-		TTLSeconds int `json:"ttl_seconds"`
+		TTLSeconds        int  `json:"ttl_seconds"`
+		DefaultTTLSeconds int  `json:"default_ttl_seconds"`
+		DefaultOn         bool `json:"default_on"`
 	} `json:"assist"`
 	Runtime json.RawMessage `json:"runtime"`
 }
@@ -216,6 +218,7 @@ func (c serverConfig) problems() []string {
 		"logs.retention_budget_bytes": c.Logs.RetentionBudgetBytes > 0,
 		"logs.run_limit_bytes":        c.Logs.RunLimitBytes > 0,
 		"schedules.max_entries":       c.Schedules.MaxEntries >= 0 && c.Schedules.MaxEntries <= 256,
+		"assist.default_ttl_seconds":  c.Assist.DefaultTTLSeconds >= 60 && c.Assist.DefaultTTLSeconds <= c.Assist.TTLSeconds,
 		"assist.ttl_seconds":          c.Assist.TTLSeconds > 0, "runtime": len(c.Runtime) > 0 && c.Runtime[0] == '{',
 	} {
 		if !valid {

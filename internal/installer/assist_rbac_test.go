@@ -125,7 +125,7 @@ func TestAssistExecInstallAndUpgradeReview(t *testing.T) {
 
 func assertAssistPermissionReview(t *testing.T, plan *installer.Plan, runs, server string) {
 	t.Helper()
-	want := fmt.Sprintf("Assist permission: create pods/exec in %s for %s/oberth.", runs, server)
+	want := fmt.Sprintf("pods/exec create %s/oberth in %s", server, runs)
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		t.Fatal(err)
@@ -133,6 +133,71 @@ func assertAssistPermissionReview(t *testing.T, plan *installer.Plan, runs, serv
 	for _, review := range []string{strings.Join(plan.Review(), "\n"), string(raw)} {
 		if strings.Contains(review, want) != admissioncontract.AssistEnabled || strings.Contains(review, "pods/exec") != admissioncontract.AssistEnabled {
 			t.Fatal("review differs from the rendered assist permission", review)
+		}
+	}
+}
+
+func TestAssistDefaultSettingAndReview(t *testing.T) {
+	for _, option := range []any{nil, true, false} {
+		t.Run(fmt.Sprint(option), func(t *testing.T) { checkAssistDefaultSetting(t, option) })
+	}
+	for _, bad := range []any{"true", 1, nil} {
+		if err := compositionRenderError(t, map[string]any{"assist": map[string]any{"default_on": bad}}); err == nil {
+			t.Fatal("invalid assist default rendered", bad)
+		}
+	}
+}
+
+func checkAssistDefaultSetting(t *testing.T, option any) {
+	t.Helper()
+	f := setup(t)
+	if option != nil {
+		f.choices.Values = map[string]any{"assist": map[string]any{"default_on": option}}
+	}
+	plan := prepare(t, f)
+	on := option != false
+	checkAssistDefaultReview(t, plan, on)
+	apply(t, f, plan)
+	config := serverJSON(t, rendered(t, f.charts.Applies[len(f.charts.Applies)-1].Values))
+	if config["assist"].(map[string]any)["default_on"] != on {
+		t.Fatal("rendered setting differs", config["assist"])
+	}
+	saved := prepare(t, f)
+	checkAssistDefaultReview(t, saved, on)
+}
+
+func checkAssistDefaultReview(t *testing.T, plan *installer.Plan, on bool) {
+	t.Helper()
+	count := 0
+	want := "; default: off"
+	if on {
+		want = "; default: 180s hold uses run slot"
+	}
+	for _, line := range plan.Review() {
+		if !strings.HasPrefix(line, "pods/exec create ") {
+			continue
+		}
+		count++
+		if !strings.HasSuffix(line, want) || len(line) > 80 {
+			t.Fatal("assist facts exceed the existing permission row", line)
+		}
+	}
+	if (count == 1) != admissioncontract.AssistEnabled || count > 1 {
+		t.Fatal("review differs from assist gate", count)
+	}
+}
+
+func TestDefaultAssistTTLChartBounds(t *testing.T) {
+	for _, tc := range []struct {
+		ttl, defaultTTL int
+		ok              bool
+	}{
+		{1200, 180, true}, {60, 60, true}, {1200, 60, true}, {1200, 1200, true},
+		{1200, 59, false}, {1200, 0, false}, {1200, 1201, false}, {60, 180, false},
+	} {
+		values := map[string]any{"assist": map[string]any{"ttl_seconds": tc.ttl, "default_ttl_seconds": tc.defaultTTL}}
+		if err := compositionRenderError(t, values); (err == nil) != tc.ok {
+			t.Fatal(tc, err)
 		}
 	}
 }

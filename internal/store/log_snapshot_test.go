@@ -64,9 +64,6 @@ UPDATE runs SET origin=json_set(origin,'$.resumed_from','child') WHERE id='leaf'
 		checkLogSnapshot(t, s, "root", "child")
 		execute(t, s.writer, `UPDATE runs SET archive_handoff='sealed',archive_unknown=0`)
 	}
-	execute(t, s.writer, `UPDATE runs SET origin=json_set(origin,'$.assist_requested',json('true')) WHERE id='leaf'`)
-	checkLogSnapshot(t, s, "root", "child", "leaf")
-	execute(t, s.writer, `UPDATE runs SET origin=json_set(origin,'$.assist_requested',json('false')) WHERE id='leaf'`)
 	for _, setup := range []string{
 		`INSERT INTO obligations VALUES('leaf','cancel',1,'pending','operator')`,
 		`INSERT INTO publications(id,repo_id,run_id,status,value) VALUES('publication',1,'leaf','pending','{}')`,
@@ -81,6 +78,8 @@ UPDATE runs SET origin=json_set(origin,'$.resumed_from','child') WHERE id='leaf'
 		execute(t, s.writer, `UPDATE obligations SET value=''; UPDATE publications SET status='delivered'; UPDATE promotions SET status='passed'`)
 		checkLogSnapshot(t, s)
 	}
+	execute(t, s.writer, `INSERT INTO assist_cycles(run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,outcome) VALUES('leaf',1,'build','operator','native','node','pod',1,'2026-11-16T12:00:00Z','open')`)
+	checkLogSnapshot(t, s, "root", "child", "leaf")
 }
 
 func TestLogSnapshotLineageBoundaries(t *testing.T) {

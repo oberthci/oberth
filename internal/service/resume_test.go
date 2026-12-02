@@ -72,7 +72,7 @@ func TestPassedResumeRerunsAsOrdinary(t *testing.T) {
 	f := setup(t)
 	r := f.resumed(stepmodel.RunPassed, runID)
 	f.starter.Start = func(_ context.Context, q service.StartRequest) (apicontract.Receipt, error) {
-		if q.Request.ObjectSHA != head || q.Request.Assist != r.Origin.AssistRequested || q.RerunOf != r.ID {
+		if q.Request.ObjectSHA != head || q.Request.Assist == nil || *q.Request.Assist != r.Origin.AssistRequested || q.RerunOf != r.ID {
 			t.Fatal("rerun lost source", q)
 		}
 		return apicontract.Receipt{ID: "fresh"}, nil
@@ -113,4 +113,25 @@ func TestResumePromotionRemedyAndFinishedData(t *testing.T) {
 		}
 	}
 	t.Fatal("finished event missing")
+}
+
+func TestResumedRerunRetainsAssistRequest(t *testing.T) {
+	for _, requested := range []bool{false, true} {
+		for _, override := range []*bool{nil, new(false), new(true)} {
+			f := setup(t)
+			r := f.resumed(stepmodel.RunPassed, runID)
+			r.Origin.AssistRequested = requested
+			f.store.native.SeedRun(r)
+			f.starter.Start = func(_ context.Context, q service.StartRequest) (apicontract.Receipt, error) {
+				if q.Request.Assist == nil || *q.Request.Assist != requested {
+					t.Fatal("rerun lost the resumed assist request", requested, q)
+				}
+				return apicontract.Receipt{ID: "fresh"}, nil
+			}
+			call, err := f.s.PrepareRunRerun(t.Context(), workerCaller(), apicontract.RunRerunArgs{ID: r.ID, Assist: override})
+			if _, err := execute(t.Context(), call, err); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 }

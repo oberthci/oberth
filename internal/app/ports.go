@@ -17,20 +17,22 @@ import (
 )
 
 type Deps struct {
-	Lifetime      context.Context
-	SourceTimeout time.Duration
-	PublicURL     string
-	Source        Source
-	Authority     Authority
-	Service       Service
-	Runs          Runs
-	Resolver      StartResolver
-	Native        Native
-	Preparation   nativebinding.Preparation
-	Keeper        Keeper
-	Deadline      Deadline
-	Routes        workflowpolicy.ReleaseRoutes
-	SourcePolicy  []byte
+	Lifetime         context.Context
+	SourceTimeout    time.Duration
+	PublicURL        string
+	AssistDefault    bool
+	AssistDefaultTTL time.Duration
+	Source           Source
+	Authority        Authority
+	Service          Service
+	Runs             Runs
+	Resolver         StartResolver
+	Native           Native
+	Preparation      nativebinding.Preparation
+	Keeper           Keeper
+	Deadline         Deadline
+	Routes           workflowpolicy.ReleaseRoutes
+	SourcePolicy     []byte
 	// Version is the running server's release version, which the printed
 	// source pin command keeps; "" for a development build.
 	Version      string
@@ -39,6 +41,7 @@ type Deps struct {
 
 // Source reads exact objects during its lifetime; Pin proves fresh default ancestry.
 // Pin is safe for concurrent calls.
+// Checkout with an exact ref reads stored state only; an empty ref reads the forge.
 type Source interface {
 	ReadFile(context.Context, gitport.Revision, string) (gitport.File, error)
 	Checkout(context.Context, string, sourcecontract.Ref) (sourcecontract.Export, error)
@@ -77,7 +80,8 @@ type Request struct {
 	Trigger           model.RunTrigger
 	ScheduleEntry     string
 	File              string // Explicit CI file selected by this push or retained rerun.
-	Release, Assist   bool
+	Release           bool
+	Assist            *bool
 	ReleaseHead       gitport.Ref
 	Original          *stateport.Run
 	Actor             actor.Actor

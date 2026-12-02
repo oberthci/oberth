@@ -8,7 +8,10 @@ import (
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/app"
+	"github.com/oberthci/oberth/internal/app/fake"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -28,7 +31,7 @@ func checkAssistPush(t *testing.T, gated bool) {
 	s := f.new(t)
 	r := receive()
 	r.Source = f.source
-	r.Updates[0].Request.Assist = true
+	r.Updates[0].Request.Assist = new(true)
 	other := r.Updates[0]
 	other.Request.RunID, other.Request.Ref.Name = "r2", "refs/heads/other"
 	r.Updates = append(r.Updates, other)
@@ -44,7 +47,7 @@ func checkAssistPush(t *testing.T, gated bool) {
 	if *preparations != 2 || f.prepares.Load() != 2 || f.creates.Load() != 2 {
 		t.Fatal("replay repeated preparation or native creation")
 	}
-	if !r.Updates[0].Request.Assist || !r.Updates[1].Request.Assist {
+	if r.Updates[0].Request.Assist == nil || !*r.Updates[0].Request.Assist || r.Updates[1].Request.Assist == nil || !*r.Updates[1].Request.Assist {
 		t.Fatal("push caller's option was mutated")
 	}
 }
@@ -80,12 +83,12 @@ func TestManualAndInspectPreparationPropagateAssist(t *testing.T) {
 	preparations := expectAssist(t, f, true)
 	s := f.new(t)
 	r := request()
-	r.Assist = true
+	r.Assist = new(true)
 	if _, err := s.Check(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
 	q := startRequest("assist-manual", r)
-	q.Request.Assist = true
+	q.Request.Assist = new(true)
 	result, err := s.StartRun(t.Context(), q)
 	if err != nil || result.State != "started" || *preparations != 2 {
 		t.Fatal(result, err)
@@ -134,7 +137,7 @@ func TestWithoutAssistRetainsOrdinaryEvidence(t *testing.T) {
 	s := f.new(t)
 	r := receive()
 	r.Source = f.source
-	r.Updates[0].Request.Assist = false
+	r.Updates[0].Request.Assist = new(false)
 	result, err := s.Deliver(t.Context(), r)
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +162,7 @@ func TestAssistRerunPreservesSubmissionWarning(t *testing.T) {
 	expectAssist(t, f, true)
 	f.keeper.KeepFunc = func(context.Context, string, []sourcecontract.Binding) error { return errors.New("source unavailable") }
 	q := startRequest("assist-unavailable", request())
-	q.Request.Assist = true
+	q.Request.Assist = new(true)
 	result, err := f.new(t).StartRun(t.Context(), q)
 	if err != nil {
 		t.Fatal(err)
@@ -175,5 +178,81 @@ func TestOrdinaryRerunHasNoAssistNotice(t *testing.T) {
 	result, err := f.new(t).StartRun(t.Context(), startRequest("ordinary-rerun", request()))
 	if err != nil || result.Warning != "" {
 		t.Fatal("ordinary rerun printed assist warning", result, err)
+	}
+}
+
+func TestDefaultAssistAdmissionAndOptOut(t *testing.T) {
+	for _, option := range []string{"unset", "oberth.assist=0", "oberth.assist=1"} {
+		t.Run(option, func(t *testing.T) {
+			f := newFixture(t)
+			f.d.AssistDefault = true
+			useNativeAssist(t, f, true)
+			want := option != "oberth.assist=0"
+			r := receive()
+			r.Source = f.source
+			if option != "unset" {
+				r.Updates[0].Request.Assist = new(want)
+			}
+			s := f.new(t)
+			if _, err := s.Gate(t.Context(), r); err != nil {
+				t.Fatal(err)
+			}
+			result, err := s.Deliver(t.Context(), r)
+			if err != nil || len(result.Outcomes) != 1 || f.creates.Load() != 1 {
+				t.Fatal(result, err)
+			}
+			run, err := f.runs.Run(t.Context(), r.Updates[0].Request.RunID)
+			if err != nil || run.Origin.AssistRequested != want || run.Origin.HasAssistance() {
+				t.Fatal("default not persisted as availability", run.Origin, err)
+			}
+			if run.Admission.Plan.Entries[0].HoldArmed != want {
+				t.Fatal("available offer did not preserve actual arming", run.Admission.Plan, run.Origin)
+			}
+		})
+	}
+}
+
+func TestAssistAdmissionRefusesProtectedRunsAndReruns(t *testing.T) {
+	for _, kind := range []string{"tag", "schedule", "release", "default"} {
+		for _, mode := range []string{"inspect", "submit", "rerun"} {
+			t.Run(kind+"/"+mode, func(t *testing.T) {
+				f := newFixture(t)
+				f.d.AssistDefault = true
+				r := request()
+				r.Assist = new(true)
+				switch kind {
+				case "tag":
+					r.Trigger = model.TriggerTag
+					r.Ref.Name = "refs/tags/v1.0.0"
+				case "schedule":
+					r.Trigger = model.TriggerSchedule
+				case "release":
+					r.Release = true
+				case "default":
+					r.Ref.Name = "refs/heads/main"
+				}
+				f.authority.LoadFunc = func(context.Context, app.Scope) (admissioncontract.PrepareRequest, argoworkflow.Policy, error) {
+					t.Error("protected assist reached authority")
+					return admissioncontract.PrepareRequest{}, argoworkflow.Policy{}, nil
+				}
+				f.d.Resolver = fake.StartResolver{Resolve: func(context.Context, service.StartRequest) (app.Request, error) { return r, nil }}
+				s := f.new(t)
+				var err error
+				switch mode {
+				case "inspect":
+					_, err = s.Check(t.Context(), r)
+				case "submit":
+					_, err = s.Admit(t.Context(), r, f.source)
+				case "rerun":
+					q := startRequest("protected-rerun", r)
+					q.Request.Assist = new(true)
+					_, err = s.StartRun(t.Context(), q)
+				}
+				expectRefusal(t, err, "assist_boundary")
+				if f.creates.Load() != 0 {
+					t.Fatal("protected assist dispatched")
+				}
+			})
+		}
 	}
 }

@@ -267,7 +267,7 @@ class GuidanceContract(unittest.TestCase):
         self.assertIn("const AssistEnabled = true", (ROOT / "internal/admissioncontract/plan.go").read_text())
         self.assertIn("const assistEnabled = admissioncontract.AssistEnabled", (ROOT / "internal/app/messages.go").read_text())
         self.assertEqual(set(re.findall(r'mode:"([^"]+)"', text)), {"retry"})
-        self.assertIn("Held-step assistance is enabled for explicit opt-in runs", text)
+        self.assertIn("Held-step assistance is enabled for eligible branch runs by default", text)
         self.assertIn("assist and secret-route guards", text)
         self.assertNotIn("committed parked F ->", text)
         self.assertNotIn('mode:"in-pod"', text)

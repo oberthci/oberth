@@ -49,8 +49,8 @@ func TestCompositionRequiresTypedFields(t *testing.T) {
 			t.Fatal("configuration refused by the server was rendered", values)
 		}
 	}
-	config := serverJSON(t, rendered(t, map[string]any{"runs": map[string]any{"parallel": 0}, "schedules": map[string]any{"max_entries": 0}, "assist": map[string]any{"ttl_seconds": 1}}))
-	if jsonOf(t, config["schedules"]) != `{"max_entries":0}` || jsonOf(t, config["assist"]) != `{"ttl_seconds":1}` {
+	config := serverJSON(t, rendered(t, map[string]any{"runs": map[string]any{"parallel": 0}, "schedules": map[string]any{"max_entries": 0}, "assist": map[string]any{"ttl_seconds": 60, "default_ttl_seconds": 60}}))
+	if jsonOf(t, config["schedules"]) != `{"max_entries":0}` || jsonOf(t, config["assist"]) != `{"default_on":true,"default_ttl_seconds":60,"ttl_seconds":60}` {
 		t.Fatal("required zero omitted", config)
 	}
 }

@@ -25,6 +25,8 @@ func messages() map[string]message {
 		"release_used":    {"release version is already used", "Release the next version; a release tag on the forge is never moved."},
 		"release_count":   {"push carries more than one release tag", "Push one release tag at a time."},
 		"tag_delivery":    {"release tag not delivered to the forge", "Check the forge: if the tag is there, this version is used; release the next one."},
+		"assist_default":  {"local default branch is unknown", "Ask an administrator to sync the repository, then retry; or push with -o oberth.assist=0."},
+		"assist_boundary": {"assist requires a non-default branch", "Use assist only on a non-release branch run outside the default branch."},
 		"assist":          {"assist unavailable", "assist is not available in this version; running without it"},
 		"push":            {"push refused; nothing ran", "Fix every reported finding, then push again."},
 		"config":          {"submission wiring is incomplete", "Configure every submission dependency before serving."},

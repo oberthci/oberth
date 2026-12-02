@@ -73,8 +73,10 @@ Without MCP Tasks (including "Observation Tasks are required."), read and follow
 For enabled assistance, fix in the held step, rerun and repeat; read the complete combined patch
 at the last hold before final resume and confirm its sha256 against the final run_get patch_digest.
 Apply and verify at base_commit. Show the complete patch to the person for review before committing.
-Make ONE fix commit; push with -o oberth.run=1 and assist omitted or false for fresh unassisted RF.
-Only RF's passed exact commit can promote. Never commit or push between live fixes.
+Make ONE fix commit; push with -o oberth.run=1 for fresh unassisted RF.
+A green run with assist available but unused promotes directly; -o oberth.assist=0 opts out.
+After a hold or intervention, only RF's exact pass promotes.
+Never commit or push between live fixes.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
 For binary changes, revert the binary change before release.
 Never print secrets, credential files or the environment during assistance.

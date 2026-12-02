@@ -20,7 +20,7 @@ func assistFixture(t *testing.T) (*Store, stateport.Run) {
 	v := input.Prepared.View()
 	v.RunID, v.Ref = "cycles", "refs/heads/topic"
 	v.Plan.Entries = append(v.Plan.Entries, admissioncontract.PlanEntry{Path: "test", Name: "test"})
-	input.Prepared, input.Request.Ref, input.Request.Assist = sealView(t, v), v.Ref, true
+	input.Prepared, input.Request.Ref, input.Request.Assist = sealView(t, v), v.Ref, new(true)
 	input.Request.ReceiveID = "cycles"
 	r, err := acceptForTest(t.Context(), s, input)
 	requireOK(t, err)

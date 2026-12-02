@@ -36,6 +36,7 @@ func TestAdministratorPromotesTestedCommitFromEmptyDirectory(t *testing.T) {
 	}
 	f.git.Git(t, f.git.Work, "push", "-o", "oberth.run=1", "oberth", "HEAD:refs/heads/topic")
 	run := f.waitRun(t, func(r stateport.Run) bool { return r.Origin.WorkflowUID != "" })
+	requireOrdinaryAssistFallback(t, run)
 	if code := command.app.run(t.Context(), args); code == 0 {
 		t.Fatal("untested commit promoted from empty directory")
 	}

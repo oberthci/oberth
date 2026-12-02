@@ -365,9 +365,7 @@ func checkPurgeConcurrentWinner(t *testing.T, kind string, winner string) {
 func TestPurgeStoredHoldWinsBeforeBegin(t *testing.T) {
 	f := newPurgeComposition(t, false, false, false)
 	checkProtectionWinner(t, f, func() error {
-		origin := f.run.Origin
-		origin.AssistRequested = true
-		_, err := f.db.sql.ExecContext(t.Context(), `UPDATE runs SET origin=? WHERE id='run'`, purgeJSON(origin))
+		_, err := f.db.sql.ExecContext(t.Context(), `INSERT INTO assist_cycles(run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,outcome) VALUES('run',1,'build','operator','native','node','pod',1,'2026-11-16T12:00:00Z','open')`)
 		return err
 	})
 }

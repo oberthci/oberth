@@ -35,7 +35,7 @@ func TestCIReopenAndChangedDeletionReplayRefuse(t *testing.T) {
 	request := input.Request
 	request.ReceiveID = "delete"
 	requireOK(t, recordDeletion(t, s, deletionForTest(request)))
-	request.Assist = !request.Assist
+	request.Assist = new(request.Assist == nil || !*request.Assist)
 	requireCode(t, recordDeletion(t, s, deletionForTest(request)), publicerr.Conflict)
 }
 

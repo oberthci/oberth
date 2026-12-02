@@ -155,7 +155,7 @@ func TestAssistedFailureDoesNotChangeCIIssue(t *testing.T) {
 	b := batch(t)
 	b.ReceiveID = "assisted-ci"
 	b.Runs[0].Request.ReceiveID = b.ReceiveID
-	b.Runs[0].Request.Assist = true
+	b.Runs[0].Request.Assist = new(true)
 	b.Runs[0].Prepared = landedAdmission(t, "abcdef000000000000000000000000ff", b.Runs[0].Request)
 	accepted, e := f.s.Accept(t.Context(), b)
 	if e != nil {

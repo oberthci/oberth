@@ -43,6 +43,7 @@ func TestComposedCancelledRunLeavesNoLockHolder(t *testing.T) {
 		t.Fatal("push refused", pushed, err)
 	}
 	run := f.waitRun(t, func(r stateport.Run) bool { return r.Origin.WorkflowUID != "" })
+	requireOrdinaryAssistFallback(t, run)
 	ended, waiting := f.controllerWrites(t, run)
 	lock := waiting.Status.Synchronization.Semaphore.Waiting[0].Semaphore
 	held := f.nativeWorkflow(t, run)

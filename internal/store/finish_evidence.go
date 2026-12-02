@@ -11,6 +11,13 @@ func markArmedFailure(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
 	if r.Origin.Assisted {
 		return nil
 	}
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM assist_cycles WHERE run_id=?)
+OR EXISTS(SELECT 1 FROM events WHERE json_extract(value,'$.run_id')=? AND kind='run.held')`, r.ID, r.ID).Scan(&r.Origin.Assisted); err != nil {
+		return databaseError(err)
+	}
+	if r.Origin.Assisted {
+		return nil
+	}
 	for _, entry := range r.Admission.Plan.Entries {
 		if !entry.HoldArmed {
 			continue
