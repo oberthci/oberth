@@ -3,8 +3,6 @@ package runlog
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"math"
@@ -64,7 +62,9 @@ func (r *Reservation) Capture(ctx context.Context, input CaptureRequest) error {
 			return err
 		}
 	}
-	return retryCapture(ctx, input.Retry, func() error { return r.commit(ctx, spool, result) })
+	return retryCapture(ctx, input.Retry, func() error {
+		return r.publishCapture(ctx, stagedCapture{spool: spool, result: result}, r.commit)
+	})
 }
 func (r *Reservation) begin(source io.ReadCloser, gap Gap) error {
 	if r == nil || r.store == nil || !r.used.CompareAndSwap(false, true) {
@@ -94,7 +94,7 @@ func copySource(ctx context.Context, destination io.Writer, source io.ReadCloser
 	<-joined
 	return size, err
 }
-func (r *Reservation) commit(ctx context.Context, spool *os.File, result captureResult) error {
+func (r *Reservation) commit(ctx context.Context, input stagedCapture) error {
 	s := r.store
 	if err := s.lockWrite(ctx, r.run); err != nil {
 		return err
@@ -114,7 +114,7 @@ func (r *Reservation) commit(ctx context.Context, spool *os.File, result capture
 	if saved.Containers[at].State != Copying {
 		return storage(containerCaptureHasNoPendingReceiptReason, nil)
 	}
-	return r.commitBytes(saved, stagedCapture{spool: spool, result: result})
+	return r.commitBytes(saved, input)
 }
 func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 	s := r.store
@@ -135,6 +135,13 @@ func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 	}
 	start := saved.Size
 	keep := min(result.size-skip, max(0, s.limit-start))
+	var digest string
+	if !result.unavailable {
+		digest, err = result.sourceDigest(skip + keep)
+		if err != nil {
+			return err
+		}
+	}
 	if keep < result.size-skip {
 		result.reason = limitReason
 		result.explain(limitDetail)
@@ -153,10 +160,7 @@ func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 	entry.Start, entry.End = saved.Containers[at].Start, saved.Containers[at].End
 	if !result.unavailable {
 		entry.SourceBytes = skip + written
-		entry.SourceSHA256, err = sourceDigest(spool, entry.SourceBytes)
-		if err != nil {
-			return storage(cannotReadStagedContainerOutputReason, err)
-		}
+		entry.SourceSHA256 = digest
 	}
 	entry.State = Captured
 	entry.Reason, entry.Detail = result.reason, result.detail
@@ -167,7 +171,7 @@ func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 
 func (r *Reservation) captureOffset(file *os.File, saved *index, entry ContainerLog, input stagedCapture) (int64, captureResult, error) {
 	result := input.result
-	skip, rotated, err := retainedSourceOffset(input.spool, entry, result)
+	skip, rotated, err := retainedSourceOffset(entry, result)
 	if err != nil {
 		return 0, result, err
 	}
@@ -184,7 +188,7 @@ func (r *Reservation) captureOffset(file *os.File, saved *index, entry Container
 	return skip, result, nil
 }
 
-func retainedSourceOffset(spool *os.File, entry ContainerLog, result captureResult) (int64, bool, error) {
+func retainedSourceOffset(entry ContainerLog, result captureResult) (int64, bool, error) {
 	skip := entry.SourceBytes
 	if result.unavailable || skip == 0 {
 		return 0, false, nil
@@ -192,22 +196,14 @@ func retainedSourceOffset(spool *os.File, entry ContainerLog, result captureResu
 	if result.size < skip {
 		return 0, true, nil
 	}
-	digest, err := sourceDigest(spool, skip)
+	digest, err := result.sourceDigest(skip)
 	if err != nil {
-		return 0, false, storage(cannotReadStagedContainerOutputReason, err)
+		return 0, false, err
 	}
 	if digest != entry.SourceSHA256 {
 		return 0, true, nil
 	}
 	return skip, false, nil
-}
-
-func sourceDigest(spool *os.File, size int64) (string, error) {
-	hash := sha256.New()
-	if _, err := io.Copy(hash, io.NewSectionReader(spool, 0, size)); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
 func (r *Reservation) finishCapture(file *os.File, saved index, at int, input stagedCapture) error {
@@ -223,6 +219,7 @@ func (r *Reservation) finishCapture(file *os.File, saved index, at int, input st
 }
 
 type captureResult struct {
+	digests        map[int64]string
 	unavailable    bool
 	size           int64
 	reason, detail string
@@ -286,8 +283,23 @@ type stagedCapture struct {
 }
 
 func (r *Reservation) readCapture(ctx context.Context, spool *os.File, input CaptureRequest, result captureResult) (captureResult, error) {
-	var err error
-	result.size, err = copySource(ctx, spool, input.Source, min(r.store.limit, math.MaxInt64-1)+1)
+	saved, err := r.store.load(r.run) // Published indexes are replaced atomically.
+	if err != nil {
+		return result, err
+	}
+	var cursor int64
+	if at := position(saved, r.entry); at >= 0 {
+		cursor = saved.Containers[at].SourceBytes
+	}
+	if err := r.store.archiveStep("capture.hash"); err != nil {
+		return result, err
+	}
+	hashes := newSourceHashes(cursor)
+	result.size, err = copySource(ctx, io.MultiWriter(spool, hashes), input.Source, min(r.store.limit, math.MaxInt64-1)+1)
+	result.digests = hashes.digests
+	if hashes.size == result.size {
+		result.digests[result.size] = hashes.sum()
+	}
 	if ctx.Err() != nil {
 		return result, storage(logOperationCanceledReason, ctx.Err())
 	}

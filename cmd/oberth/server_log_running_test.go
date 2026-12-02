@@ -51,4 +51,11 @@ func TestServerLogStreamAssistSequence(t *testing.T) {
 			t.Fatal("checkpoint crossed container identities", got, err)
 		}
 	}
+	if err := reader.owner.c.logs.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := streams.CheckLog(t.Context(), caller, q)
+	if err != nil || got != 2 {
+		t.Fatal("stream check performed retained storage I/O", got, err)
+	}
 }

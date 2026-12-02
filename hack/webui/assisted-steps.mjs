@@ -51,7 +51,7 @@ export async function assistedSteps(client) {
   } finally {get=savedGet;exchange=savedExchange;output.remove();status.remove();controls.remove();}
  })()`);
  check(logs.continued&&logs.bounded&&logs.marks===1&&!logs.spoof&&logs.trusted.length===3&&logs.trusted[0].includes('cycle 1')&&logs.content.includes('rerun passed')&&logs.cleared,'trusted log banner or spoof distinction failed '+JSON.stringify(logs));
- results.push({logs,live:await liveAssistLog(client),ahead:await assistCheckpointAhead(client),handoff:await assistHandoff(client),open:await openAssistLog()});
+ results.push({logs,live:await liveAssistLog(client),ahead:await assistCheckpointAhead(client),handoff:await assistHandoff(client),failedCheckpoint:await failedAssistCheckpoint(client),open:await openAssistLog()});
  return results;
 }
 
@@ -189,4 +189,38 @@ async function openAssistLog() {
   check(final.removed===0&&final.sameNode&&final.selection==='stats.go'&&final.marks===1&&final.text===live.text+'##### Oberth step exited 0\n','assist exit cleared or refilled log '+JSON.stringify(final));
   await client.evaluate('assistObserver.disconnect();getSelection().removeAllRanges()');client.checkFatal();return {held,live,final};
  }finally{await client.close();}
+}
+
+async function failedAssistCheckpoint(client) {
+ const result=await client.evaluate(`(async()=>{
+  const savedFetch=fetch,regions={output:h('pre'),status:h('div'),controls:h('div')},view={logs:new AbortController(),runStatus:'running',logStep:{status:'running'}};
+  const pane=h('section',{},regions.output);main.append(pane);
+  const first='original failure\\n',native=first+first,banner='##### Oberth assist cycle 1\\nresuming step\\ncheckpoint output unavailable\\n',
+   checkpoint=first+banner,complete=checkpoint+first+'##### Oberth step exited 0\\n';
+  let reads=0,streams=0,node,selected,removed=0,replacements=0,observer;const states=[];
+  const replace=regions.output.replaceChildren;regions.output.replaceChildren=function(...nodes){if(node)replacements++;return replace.apply(this,nodes);};
+  window.fetch=(path,options)=>{
+   if(path.startsWith('/failed-assist/logs?')) {
+    reads++;
+    if(reads===1)return Promise.resolve(new Response(JSON.stringify({meta:{follow:true},containers:[{node_id:'vet',container:'main'}]})));
+    if(reads===2){
+     node=regions.output.firstChild;const range=document.createRange();range.setStart(node,0);range.setEnd(node,8);getSelection().removeAllRanges();getSelection().addRange(range);selected=getSelection().toString();
+     observer=new MutationObserver(records=>{removed+=records.filter(record=>[...record.removedNodes].includes(node)).length;});observer.observe(regions.output,{childList:true,subtree:true});
+    }
+    states.push(regions.output.textContent);
+    const meta={assist_lines:[1,2,3],...(reads===2?{follow:true,follow_skip_bytes:first.length}:reads===3?{waiting:true}:reads===4?{copying:true}:{assist_lines:[1,2,3,5]})};
+    return Promise.resolve(new Response(JSON.stringify({content:reads<5?checkpoint:complete,meta,containers:[{node_id:'vet',container:'main'}]})));
+   }
+   if(path.startsWith('/failed-assist/containerlog/stream?')){streams++;return Promise.resolve(new Response(native));}
+   return savedFetch(path,options);
+  };
+  try{
+   await loadLog(view,'/failed-assist',{},regions,false);await Promise.resolve();
+   const exact=regions.output.textContent===complete,emptyRegions={output:h('pre'),status:h('div'),controls:h('div')};appendLive(emptyRegions,native);
+   const emptyMerged=mergeSnapshot(emptyRegions,banner,[0,1,2]);await Promise.resolve();
+   return {reads,streams,states,removed,replacements,exact,emptyMerged,unchanged:regions.output.textContent===complete&&emptyRegions.output.textContent===native,sameNode:node.parentNode===regions.output,selection:getSelection().toString(),selected,marks:regions.output.querySelectorAll('.assist-log-mark').length};
+  }finally{observer?.disconnect();view.logs.abort();window.fetch=savedFetch;getSelection().removeAllRanges();pane.remove();}
+ })()`);
+ check(result.reads===5&&result.streams===2&&result.exact&&result.unchanged&&!result.emptyMerged&&result.replacements===0&&result.removed===0&&result.sameNode&&result.selection===result.selected&&result.selection==='original'&&result.marks===1&&result.states.slice(1).every(text=>text===result.states[1]),'failed assist checkpoint refilled native output during waiting, copying or final capture '+JSON.stringify(result));
+ return result;
 }

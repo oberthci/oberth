@@ -29,7 +29,7 @@ async function loadLog(view, path, args, regions, restart) {
     } else {
      const content = result.content || "", shown = regions.output.textContent;
      const keep = regions.streamSource && (result.meta.copying || result.meta.waiting || shown.endsWith(content) || shown.startsWith(content));
-     const merged = regions.streamSource && result.meta.assist_lines?.length && mergeSnapshot(regions, content, result.meta.assist_lines);
+     const merged = regions.streamSource && !result.meta.copying && !result.meta.waiting && result.meta.assist_lines?.length && mergeSnapshot(regions, content, result.meta.assist_lines);
      if (!merged && !keep && content !== shown && content.startsWith(shown)) appendLive(regions, content.slice(shown.length));
      else if (!merged && !keep && content !== shown) resetLog(regions, content);
      if (!result.meta.copying && !result.meta.waiting) regions.streamSource = null;
@@ -169,6 +169,7 @@ function mergeSnapshot(regions, content, marked) {
   if (previous?.at === native.length) previous.text += line;
   else groups.push({at: native.length, text: line});
  });
+ if (!native) return false;
  let shown = "", existing = new Map();
  for (const node of regions.output.childNodes) {
   if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains("assist-banner")) existing.set(shown.length, (existing.get(shown.length) || "") + node.textContent);

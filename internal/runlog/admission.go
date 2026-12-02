@@ -2,7 +2,6 @@ package runlog
 
 import (
 	"context"
-	"sync"
 
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -114,9 +113,8 @@ func (s *Store) archiveBusy(id string) bool {
 		return true
 	}
 	busy := false
-	for _, entries := range []*sync.Map{&s.active, &s.following} {
-		entries.Range(func(k, _ any) bool { busy = busy || k.(captureKey).run == id; return !busy })
-	}
+	s.active.Range(func(k, _ any) bool { busy = busy || k.(captureKey).run == id; return !busy })
+	s.following.Range(func(k, _ any) bool { busy = busy || k.(streamKey).run == id; return !busy })
 	return busy
 }
 

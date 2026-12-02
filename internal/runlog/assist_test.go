@@ -247,7 +247,7 @@ func TestAssistReadInterruptedStillCheckpoints(t *testing.T) {
 		t.Fatal("native read failure refused checkpoint", err)
 	}
 	body, meta, err := s.Read(t.Context(), "run", ReadRequest{Selector: Selector{Step: "build"}, Filter: Filter{Limit: 100}})
-	if err != nil || !strings.Contains(string(body), "earlier output not retained") || meta.Reason != interruptedReason {
+	if err != nil || !strings.Contains(string(body), "checkpoint output unavailable") || meta.Reason != interruptedReason {
 		t.Fatal(string(body), meta, err)
 	}
 }
@@ -255,3 +255,59 @@ func TestAssistReadInterruptedStillCheckpoints(t *testing.T) {
 type brokenAssistSource struct{}
 
 func (brokenAssistSource) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+func TestAssistBannerBoundIncludesUnavailableNotice(t *testing.T) {
+	for _, loss := range []bool{false, true} {
+		for _, extra := range []int{0, 1} {
+			t.Run(fmt.Sprintf("loss=%t/extra=%d", loss, extra), func(t *testing.T) {
+				checkAssistBannerBound(t, loss, extra)
+			})
+		}
+	}
+}
+
+func TestAssistUnavailableCheckpointKeepsFinalSource(t *testing.T) {
+	s := newStore(t, 4096)
+	entry := native("held")
+	banner := "##### Oberth assist cycle 1\nresuming step\ncheckpoint output unavailable\n"
+	if err := s.Assist(t.Context(), "run", entry, AssistCapture{Sequence: 1, Banner: "##### Oberth assist cycle 1\nresuming step\n", Gap: Gap{Detail: "native logs unavailable"}}); err != nil {
+		t.Fatal(err)
+	}
+	source := "original failure\nrerun passed\n"
+	if err := Archive(t.Context(), s, SourceCapture{RunID: "run", Container: entry, Open: func(context.Context) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(source)), nil }}); err != nil {
+		t.Fatal(err)
+	}
+	body, _, err := s.Read(t.Context(), "run", ReadRequest{Filter: Filter{Limit: 100}})
+	if err != nil || string(body) != banner+source {
+		t.Fatal("failed checkpoint lost the final native source", string(body), err)
+	}
+}
+
+func checkAssistBannerBound(t *testing.T, loss bool, extra int) {
+	t.Helper()
+	const notice = "checkpoint output unavailable\n"
+	s := newStore(t, 64<<10)
+	length := logcontract.MaxAssistBannerBytes + extra
+	input := AssistCapture{Sequence: 1}
+	if loss {
+		length -= len(notice)
+		input.Gap.Detail = "native logs unavailable"
+	} else {
+		input.Source = io.NopCloser(strings.NewReader(""))
+	}
+	input.Banner = strings.Repeat("b", length-1) + "\n"
+	err := s.Assist(t.Context(), "run", native("held"), input)
+	if (err != nil) != (extra > 0) {
+		t.Fatal("banner bound omitted the unavailable notice", err)
+	}
+	entries, readErr := s.Containers(t.Context(), "run")
+	if readErr != nil || (extra > 0 && len(entries) != 0) {
+		t.Fatal("rejected banner published a checkpoint", entries, readErr)
+	}
+	if extra == 0 {
+		body, _, err := s.Read(t.Context(), "run", ReadRequest{Filter: Filter{Limit: 100}})
+		if err != nil || len(body) != logcontract.MaxAssistBannerBytes || (loss && !strings.HasSuffix(string(body), notice)) {
+			t.Fatal("exact-bound banner changed", len(body), err)
+		}
+	}
+}

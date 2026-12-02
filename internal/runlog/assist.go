@@ -25,7 +25,7 @@ func (s *Store) Assist(ctx context.Context, id string, entry ContainerLog, input
 	if err := checkID(id); err != nil {
 		return err
 	}
-	if (input.Source == nil && input.Gap.Detail == "") || input.Sequence < 1 || len(input.Banner) > logcontract.MaxAssistBannerBytes {
+	if (input.Source == nil && input.Gap.Detail == "") || input.Sequence < 1 {
 		return storage(invalidRetainedLogIndexReason, nil)
 	}
 	r := &Reservation{store: s, run: id, entry: entry}
@@ -42,9 +42,12 @@ func (s *Store) Assist(ctx context.Context, id string, entry ContainerLog, input
 		}
 	}
 	if result.reason != "" {
-		input.Banner += "earlier output not retained\n"
+		input.Banner += "checkpoint output unavailable\n"
 	}
-	return r.assistCheckpoint(ctx, stagedCapture{spool: spool, result: result, assist: &input})
+	if len(input.Banner) > logcontract.MaxAssistBannerBytes {
+		return storage(invalidRetainedLogIndexReason, nil)
+	}
+	return r.publishCapture(ctx, stagedCapture{spool: spool, result: result, assist: &input}, r.assistCheckpoint)
 }
 
 func (r *Reservation) assistCheckpoint(ctx context.Context, input stagedCapture) error {
@@ -79,7 +82,7 @@ func (r *Reservation) commitAssist(file *os.File, saved index, at int, input Ass
 	if err := r.store.save(r.run, saved); err != nil {
 		return err
 	}
-	r.store.following.Store(copyKey(r.run, r.entry), true)
+	r.store.following.Store(followKey(r.run, r.entry), saved.Containers[at])
 	return nil
 }
 
@@ -112,4 +115,19 @@ func (r *Reservation) appendAssistText(file *os.File, saved *index, text string)
 		saved.Reason, saved.Detail = limitReason, limitDetail
 	}
 	return nil
+}
+
+// AssistSequence reads one currently followed container without storage I/O.
+// Track restores its durable sequence when native observation resumes.
+func (s *Store) AssistSequence(ctx context.Context, id string, selector Selector) (int64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, storage(logOperationCanceledReason, err)
+	}
+	if err := checkID(id); err != nil {
+		return 0, err
+	}
+	if sequence, ok := s.following.Load(streamKey{id, selector.NodeID, selector.Container}); ok {
+		return sequence.(ContainerLog).AssistSequence, nil
+	}
+	return 0, nil
 }

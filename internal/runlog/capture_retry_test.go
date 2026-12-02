@@ -95,14 +95,14 @@ func TestCommitRetryDiscardsOnlyUnpublishedBytesAndAcceptsPublishedReceipt(t *te
 	}
 	appendUnpublished(t, s)
 	for range 2 {
-		if err = r.commit(t.Context(), spool, captureResult{size: 5}); err != nil {
+		if err = r.publishCapture(t.Context(), stagedCapture{spool: spool, result: captureResult{size: 5}}, r.commit); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err = s.Append(t.Context(), "run", []byte("suffix\n")); err != nil {
 		t.Fatal(err)
 	}
-	if err = r.commit(t.Context(), spool, captureResult{size: 5}); err != nil {
+	if err = r.publishCapture(t.Context(), stagedCapture{spool: spool, result: captureResult{size: 5}}, r.commit); err != nil {
 		t.Fatal(err)
 	}
 	body, _, err := s.Read(t.Context(), "run", ReadRequest{})

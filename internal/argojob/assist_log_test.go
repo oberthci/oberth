@@ -90,7 +90,7 @@ func TestAssistLogFailurePreventsDispatch(t *testing.T) {
 				t.Fatal("source read error blocked dispatch", err, f.dispatches)
 			}
 			body, meta, err := logs.Read(t.Context(), f.request.Binding.RunID, runlog.ReadRequest{Selector: runlog.Selector{Step: f.request.Hold.Step}, Filter: runlog.Filter{Limit: 100}})
-			if err != nil || !strings.Contains(string(body), "earlier output not retained") || !strings.Contains(string(body), "resuming step") || meta.Reason == "" {
+			if err != nil || !strings.Contains(string(body), "checkpoint output unavailable") || !strings.Contains(string(body), "resuming step") || meta.Reason == "" {
 				t.Fatal("source loss was not recorded", string(body), meta, err)
 			}
 		})

@@ -64,8 +64,9 @@ func (s *Store) Track(ctx context.Context, id string, entries []ContainerLog) er
 		}
 	}
 	for _, entry := range entries {
-		if saved.Containers[position(saved, entry)].State == Following {
-			s.following.Store(copyKey(id, entry), true)
+		value := saved.Containers[position(saved, entry)]
+		if value.State == Following {
+			s.following.Store(followKey(id, entry), value)
 		}
 	}
 	return nil
@@ -74,10 +75,10 @@ func (s *Store) Track(ctx context.Context, id string, entries []ContainerLog) er
 // KeepFollowing retires process-only availability absent from a verified snapshot.
 // It performs no storage I/O and cannot revoke an active retained copy.
 func (s *Store) KeepFollowing(id string, entries []ContainerLog) {
-	s.following.Range(func(raw, _ any) bool {
-		key := raw.(captureKey)
+	s.following.Range(func(raw, value any) bool {
+		key, receipt := raw.(streamKey), value.(ContainerLog)
 		if key.run == id && !slices.ContainsFunc(entries, func(entry ContainerLog) bool {
-			return entry.PodUID == key.pod && entry.Container == key.container
+			return entry.NodeID == key.node && entry.PodUID == receipt.PodUID && entry.Container == key.container
 		}) {
 			s.following.Delete(key)
 		}
@@ -131,7 +132,7 @@ func (s *Store) Reserve(ctx context.Context, id string, entry ContainerLog) (*Re
 	}
 	s.active.Store(copyKey(id, entry), true)
 	if live {
-		s.following.Store(copyKey(id, entry), true)
+		s.following.Store(followKey(id, entry), value)
 	}
 	return &Reservation{store: s, run: id, entry: entry}, nil
 }
@@ -199,6 +200,12 @@ func refineEntry(saved *index, at int, entry ContainerLog) (bool, error) {
 	return true, nil
 }
 
+type streamKey struct{ run, node, container string }
+
+func followKey(run string, entry ContainerLog) streamKey {
+	return streamKey{run, entry.NodeID, entry.Container}
+}
+
 type captureKey struct{ run, pod, container string }
 
 func copyKey(run string, entry ContainerLog) captureKey {
@@ -207,7 +214,7 @@ func copyKey(run string, entry ContainerLog) captureKey {
 func (s *Store) availability(run string, entries []ContainerLog) {
 	for i := range entries {
 		if entries[i].State == Following {
-			if _, live := s.following.Load(copyKey(run, entries[i])); !live {
+			if current, live := s.following.Load(followKey(run, entries[i])); !live || current.(ContainerLog).PodUID != entries[i].PodUID {
 				entries[i].State, entries[i].Reason, entries[i].Detail = Interrupted, pendingReason, pendingDetail
 			}
 		}

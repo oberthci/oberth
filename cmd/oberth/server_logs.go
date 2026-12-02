@@ -152,16 +152,7 @@ func (s serverStreams) CheckLog(ctx context.Context, c apicontract.Caller, q api
 	if err := s.authorizeLog(ctx, c, q.ID); err != nil {
 		return 0, err
 	}
-	entries, err := s.owner.c.logs.Containers(ctx, q.ID)
-	if err != nil {
-		return 0, err
-	}
-	for _, entry := range entries {
-		if entry.NodeID == q.NodeID && entry.Container == q.Container {
-			return entry.AssistSequence, nil
-		}
-	}
-	return 0, nil
+	return s.owner.c.logs.AssistSequence(ctx, q.ID, runlog.Selector{NodeID: q.NodeID, Container: q.Container})
 }
 
 func (s serverStreams) authorizeLog(ctx context.Context, c apicontract.Caller, id string) error {

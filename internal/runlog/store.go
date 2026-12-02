@@ -28,7 +28,7 @@ type Store struct {
 	active               sync.Map
 	spools               sync.Map // *os.File -> *spoolState; includes unlinked captures.
 	readers              sync.Map // *os.File -> struct{}; charged until close.
-	following            sync.Map
+	following            sync.Map // streamKey -> ContainerLog; current native observations.
 	infrastructureHealth deliveryEvidenceHealth
 	owner                logcontract.ArchiveOwner
 	admitted             map[string]int64 // bounded process generations, under gate
