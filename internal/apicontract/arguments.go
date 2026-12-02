@@ -102,15 +102,6 @@ func cloneArgument(argument Argument) Argument {
 	return argument
 }
 
-// TimeoutField is the single interpretation of a declaration's timeout tag.
-func TimeoutField(t reflect.Type) (Argument, bool) {
-	metadata := declaredArguments(t)
-	if metadata.timeout < 0 {
-		return Argument{}, false
-	}
-	return cloneArgument(metadata.fields[metadata.timeout].argument), true
-}
-
 // TimeoutSeconds reads the requested timeout or its declared default.
 func TimeoutSeconds(d Definition, input json.RawMessage) (string, int) {
 	metadata := declaredArguments(d.InputType)

@@ -35,11 +35,9 @@ func TestArgumentsDetachCachedIndexes(t *testing.T) {
 	if second[0].Field.Index[0] != original || second[0].Name == "changed" {
 		t.Fatal("argument caller mutated declaration metadata", second)
 	}
-	field, ok := apicontract.TimeoutField(typ)
-	if !ok {
-		t.Fatal("live input lost timeout declaration")
+	for _, field := range first {
+		field.Field.Index[0] = 1000
 	}
-	field.Field.Index[0] = 1000
 	input := apicontract.EventsWaitArgs{}
 	value := reflect.ValueOf(&input).Elem()
 	apicontract.ApplyDefaults(value)
