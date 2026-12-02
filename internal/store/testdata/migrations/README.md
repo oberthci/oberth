@@ -57,3 +57,5 @@ existed and includes held, expired, replaced, unknown, root, resumed and unused 
 The step uses indexed durable facts once, preserves evidence flags and revisions,
 and names missing history explicitly; it never infers expiry from the open clock.
 Upgrade, page-boundary, historical run_get, freeze and rollback tests cover it.
+
+Schema 13-to-14 adds native_timing after pickup attribution and retention audit indexes, without rewriting assistance, observations, receive receipts, grants or audit history. Migration failure preserves schema 13; backup verification and restoration accept each frozen supported layout.

@@ -89,22 +89,21 @@ When the review shows a schema change, take a storage-level copy of the data vol
 oberth upgrade --dry-run
 oberth upgrade --yes
 ```
-Upgrades need signed releases; local charts use `oberth install --chart <directory>`. After
-upgrading, replace the administrator CLI with that release's verified client and repoint wrappers to
-it. `--service-port 443` selects in-cluster HTTPS port 443 (default 8443). `--version <version>`
-selects review/apply. `--release-dir <directory>` reads signed files or version directories;
+After upgrading, replace the administrator CLI with that release's verified client and repoint
+wrappers to it. Use signed releases; local charts use `oberth install --chart <directory>`.
+`--service-port 443` selects in-cluster HTTPS (default 8443); `--version <version>` selects apply.
+`--release-dir <directory>` reads signed files or version directories;
 versions override flat files; invalid directories refuse. Same-schema repair needs both releases
-in their parent. Review preserves settings and names defaults, schema/revision and Helm edits;
+in their parent. Review preserves settings and names defaults, schema/revision and Helm edits.
 JSON has images. Install/upgrade replace Helm edits; rollback/repair refuse. Finish unlabelled
 Workflows first (not adopted). Controller-restart step failures need `oberth run rerun <id>`.
-Backups stay in the profile by version/UTC time; copy off-machine. Success keeps three copies;
-failure keeps recovery files. `--no-backup` opts out. Records bind cluster UID, revisions, versions
-and backup digest. Completion/rollback audit versions/revision. Missing receipts leave success;
+Profile backups use version/UTC time; copy off-machine. Success keeps three, failure keeps recovery.
+`--no-backup` opts out. Records bind cluster UID/revisions/versions and backup digest; completion/
+rollback audit versions/revision. Missing receipts leave success;
 use the printed audit command. If sealed, run `oberth unseal`, repeat upgrade. Wait up to 10 min;
 on timeout check `oberth system status`; once ready `oberth upgrade` completes the record unchanged.
-For 18→19, use v0.30.19's verified CLI first. Keep the automatic archive, `backup.agekey` and
-`rollback.json` in `~/.config/oberth/<profile>/`; copy all off-machine. The database-only archive
-is not a full installation backup; after a schema change, use the appropriate recovery recipe.
+For 18→19 use v0.30.19's verified CLI. Save the automatic database-only archive, `backup.agekey`
+and `rollback.json` under `~/.config/oberth/<profile>/`; copy all off-machine. See recovery below.
 Before downgrading, cancel non-terminal resumed runs or wait for them to finish.
 An orphaned resumed Workflow needs its `oberth.ci/run-record` finalizer removed by hand.
 ### v0.30.22 writer policy
@@ -124,23 +123,21 @@ GET to verify, run Check, then POST `/v1/auth/token/revoke-self` to revoke the s
 ## Roll back
 Review the saved record with `oberth rollback --dry-run`, then run `oberth rollback --yes` with its
 original profile. A different schema, cluster UID or unexpected revision refuses before writes.
-Repeating resumes rollback; without the record, inspect the deployed revision. Offline, use
-`--release-dir <directory>` with signed source-version files; another version refuses.
-For schema 9 → 8, rollback refuses: the schema-8 release cannot open schema 9. Recover with
-that verified signed release and the pre-upgrade **schema-8** archive named by
-`oberth rollback --dry-run` / `rollback.json`, or the pre-upgrade data-volume copy. Preserve the
-schema-9 volume; stop all writers and restore onto a separate empty volume for the original
-installation. With a storage copy, restore its original database/log layout. For the encrypted
-database-only archive, verify its recorded digest, decrypt privately and pipe the database stream
-to the matching schema-8 `oberth restore-database --destination /restore-schema8/oberth.db
---schema-identity oberth-schema-v1 --audit-domain oberth-audit-v2`. Keep the original installation
-Secrets/store and matching saved chart choices; start only the verified schema-8 server/chart
-against the restored volume. This is manual original-installation recovery, not the fresh-installation
-restore below: the automatic archive excludes Secrets, store data and logs. All post-backup history
-(runs, evidence, timing receipts and audit entries) is lost. A schema-9 archive cannot recover
-schema 8. Never lower the schema number or drop tables to force it open.
-For a same-schema v0.30.19 → v0.30.18 rollback, pause schedules, finish/cancel every child,
-verify collection and remove CronWorkflows; recreate schedules with the restored release.
+Reruns resume rollback; without its record, inspect the deployed revision. Offline, use signed
+source-version files with `--release-dir <directory>`; other versions refuse.
+Schema 11 cannot roll back to 10. Recover with the signed schema-10 release and its pre-upgrade
+**schema-10** archive named by `oberth rollback --dry-run` / `rollback.json`, or a data-volume copy.
+Stop all writers; preserve schema 11. Restore a separate empty volume for the original installation.
+Restore a storage copy's database/log layout. For a database-only archive, check its digest, decrypt
+privately and pipe to schema-10 `oberth restore-database --destination /restore-schema10/oberth.db
+--schema-identity oberth-schema-v1 --audit-domain oberth-audit-v2`. Keep original Secrets/store and
+saved chart choices; start only the matching verified schema-10 server/chart on the restored volume.
+This original-installation recovery differs from restore below: the archive excludes Secrets,
+store data and logs. All post-backup runs, evidence, timing receipts and audit entries are lost.
+Schema-11 archives cannot recover 10. Never lower schema numbers or drop tables to downgrade.
+For same-schema v0.30.19 → v0.30.18 rollback, pause schedules and finish/cancel every child;
+verify collection before removing YAML declarations. Verify CronWorkflows are gone; recreate
+schedules with the restored release before resuming them.
 ## Back up
 `oberth backup --out <new-archive-file>` encrypts database, bundled store data and five installation
 Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator public login keys.

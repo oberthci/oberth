@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -30,14 +29,12 @@ type migrationFixture struct {
 	Issues            []model.Issue
 	Grants            stateport.AuthoritySnapshot
 	Audit             []model.AuditAction
-	Observations      []stateport.ObservationRecord       `json:"observations,omitempty"`
-	ReceiveID         string                              `json:"receive_id,omitempty"`
-	ReceiveBinding    json.RawMessage                     `json:"receive_binding,omitempty"`
-	Purge             *stateport.PurgeReceipt             `json:"purge,omitempty"`
-	ArchiveGeneration int64                               `json:"archive_generation,omitempty"`
-	ArchiveUnknown    bool                                `json:"archive_unknown,omitempty"`
-	ArchiveStates     map[string]logcontract.ArchiveState `json:"archive_states,omitempty"`
-	ArchiveRuns       []stateport.Run                     `json:"archive_runs,omitempty"`
+	Observations      []stateport.ObservationRecord `json:"observations,omitempty"`
+	ReceiveID         string                        `json:"receive_id,omitempty"`
+	ReceiveBinding    json.RawMessage               `json:"receive_binding,omitempty"`
+	Purge             *stateport.PurgeReceipt       `json:"purge,omitempty"`
+	ArchiveGeneration int64                         `json:"archive_generation,omitempty"`
+	ArchiveUnknown    bool                          `json:"archive_unknown,omitempty"`
 }
 
 func readMigrationFixture(directory string, number int) ([]byte, migrationFixture, error) {
@@ -106,8 +103,8 @@ func (f migrationFixture) validate(number int, body []byte) error {
 	if len(f.Issues) < 2 || f.Run.ID == "" || f.Repository.ID == 0 || len(f.Grants.Grants) == 0 || len(f.Audit) == 0 {
 		return fmt.Errorf("schema %d fixture has no preservation oracle", number)
 	}
-	if number == 9 && !f.hasAssistEvidence() {
-		return fmt.Errorf("schema 9 fixture lacks cycle or retained history evidence")
+	if number >= 9 && !f.hasAssistEvidence() {
+		return fmt.Errorf("schema %d fixture lacks cycle or retained history evidence", number)
 	}
 	if number == 7 && !f.hasObservationEvidence() {
 		return fmt.Errorf("schema 7 fixture lacks observations or receive evidence")
@@ -117,10 +114,6 @@ func (f migrationFixture) validate(number int, body []byte) error {
 
 func (f migrationFixture) hasAssistEvidence() bool {
 	return len(f.CycleRows) >= 2 && f.Assistance.Count >= 2 && f.hasObservationEvidence()
-}
-
-func (f migrationFixture) hasArchiveEvidence() bool {
-	return len(f.ArchiveStates) > 0 && len(f.ArchiveRuns) > 0
 }
 
 func (f migrationFixture) hasObservationEvidence() bool {
@@ -159,7 +152,7 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	requireOK(t, err)
 	got := want
 	got.Run, got.Repository, got.Issues, got.Grants, got.Audit = run, repository, issues, grants, audit
-	if want.Schema == 9 {
+	if want.Schema >= 9 {
 		got.CycleRows = migrationCycleRows(t, s)
 	}
 	if want.Schema >= 8 {
@@ -177,22 +170,6 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 		}
 	}
 
-	if want.ArchiveStates != nil {
-		got.ArchiveStates = make(map[string]logcontract.ArchiveState, len(want.ArchiveStates))
-		for id := range want.ArchiveStates {
-			value, err := s.ArchiveState(t.Context(), id)
-			requireOK(t, err)
-			got.ArchiveStates[id] = value
-		}
-	}
-	if want.ArchiveRuns != nil {
-		got.ArchiveRuns = make([]stateport.Run, len(want.ArchiveRuns))
-		for i, run := range want.ArchiveRuns {
-			value, err := s.Run(t.Context(), run.ID)
-			requireOK(t, err)
-			got.ArchiveRuns[i] = value
-		}
-	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal("migration changed retained records or observations", encode(got), encode(want))
 	}

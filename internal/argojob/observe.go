@@ -259,62 +259,6 @@ func (e *Executor) restoreSnapshot(ctx context.Context, r stateport.Run, child *
 	e.track(b, r.Admission.Plan, seed)
 	return nil
 }
-func (e *Executor) process(ctx context.Context, name string) {
-	if ctx.Err() != nil {
-		return
-	}
-	if e.processTiming(ctx, name) {
-		return
-	}
-	e.mu.Lock()
-	t := e.tracked[name]
-	e.mu.Unlock()
-	if t == nil {
-		e.discoverRun(ctx, name)
-		return
-	}
-	if !e.collectionDue(ctx, t) {
-		return
-	}
-	if e.settleExpiredCollection(ctx, t) {
-		return
-	}
-	parent := ctx
-	budget := e.observationBudget(t)
-	ctx, cancel := context.WithTimeout(ctx, budget)
-	defer cancel()
-	err := e.observe(ctx, t)
-	if parent.Err() != nil {
-		return
-	}
-	e.logObservation(ctx, t, err)
-	// The finalizer retains the source while this name waits in the queue.
-	// Read it once more before handing the terminal record to collection.
-	if e.expired(t) {
-		e.queue.Forget(name)
-		e.finishTracking(ctx, t)
-		return
-	}
-	if err == nil {
-		e.observationSucceeded(ctx, t)
-		return
-	}
-	if t.archiveOnly {
-		e.collectionFailed(t, err)
-		return
-	}
-	var readError *nativeReadError
-	if t.completed && !errors.As(err, &readError) {
-		t.refusals++
-	}
-	if t.refusals < observationAttempts {
-		e.queue.AddRateLimited(name)
-		return
-	}
-	e.queue.Forget(name)
-	e.finishTracking(ctx, t)
-}
-
 func (e *Executor) collectionFailed(t *tracking, err error) {
 	if !errors.Is(err, errCollectionPending) && t.refusals < observationAttempts-1 {
 		t.refusals++

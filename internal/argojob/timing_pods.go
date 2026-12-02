@@ -61,12 +61,7 @@ func podEvictionResource(pod *core.Pod) string {
 	if pod.Status.Reason != "Evicted" {
 		return ""
 	}
-	for _, condition := range []core.NodeConditionType{core.NodeMemoryPressure, core.NodeDiskPressure, core.NodePIDPressure} {
-		if reason := relevantPressure(condition, pod.Status.Message); reason != "" {
-			return pressureCause(reason)
-		}
-	}
-	return ""
+	return pressureCause(evictionDiagnosis(pod.Status.Message).reason)
 }
 
 func timingPodAttempt(value *stepmodel.NativeTiming, index int, pod *core.Pod) int {

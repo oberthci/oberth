@@ -36,25 +36,29 @@ func (t *timingOwner) nodeObject(event argowatch.NativeObservation, node *core.N
 				continue
 			}
 			native := wf.NodeStatus{FinishedAt: meta.NewTime(*attempt.ControllerFinished)}
-			pod := &core.Pod{Spec: core.PodSpec{NodeName: attempt.AssignedNode}, Status: core.PodStatus{Reason: "Evicted", Phase: core.PodFailed, Message: evictionMessage(attempt.EvictionResource)}}
-			d := pressureDiagnosis(diagnosis{reason: reasonEvicted}, native, pod, []*core.Node{node})
-			t.cause(&value, event, timingCause{node: attempt.NodeID, cause: nativeCause(d.reason), pod: attempt.PodUID})
+			pod := &core.Pod{Spec: core.PodSpec{NodeName: attempt.AssignedNode}, Status: core.PodStatus{Reason: "Evicted", Phase: core.PodFailed}}
+			d := pressureDiagnosis(diagnosis{reason: timingEvictionReason(attempt.EvictionResource)}, native, pod, []*core.Node{node})
+			cause := ""
+			if d.fact != nil {
+				cause = d.fact.Cause
+			}
+			t.cause(&value, event, timingCause{node: attempt.NodeID, cause: cause, pod: attempt.PodUID})
 		}
 		t.commitRow(path, before, value, event)
 	}
 	return t.workflow.Sequence != sequence
 }
 
-func evictionMessage(resource string) string {
+func timingEvictionReason(resource string) string {
 	switch resource {
 	case "memory_pressure":
-		return "memory"
+		return reasonMemoryPressure
 	case "disk_pressure":
-		return "ephemeral-storage"
+		return reasonDiskPressure
 	case "pid_pressure":
-		return "pid"
+		return reasonPIDPressure
 	}
-	return ""
+	return reasonEvicted
 }
 
 func (t *timingOwner) hasNodeTiming() bool {

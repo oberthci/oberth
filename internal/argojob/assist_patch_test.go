@@ -313,7 +313,7 @@ func TestAssistPatchNativeLossDropsMemory(t *testing.T) {
 	if err := f.fold(t, h); err != nil {
 		t.Fatal(err)
 	}
-	f.e.observationSucceeded(&tracking{binding: f.binding, lost: true})
+	f.e.observationSucceeded(t.Context(), &tracking{binding: f.binding, lost: true})
 	if err := f.e.patches.With(t.Context(), h.RunID, func(_ *assistpatch.State, present bool) error {
 		if present {
 			t.Fatal("native loss retained overlay memory")

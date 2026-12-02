@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"testing"
 
@@ -11,30 +12,46 @@ import (
 
 func TestPreviousSchemaBackupRoundTripNeverMigrates(t *testing.T) {
 	t.Parallel()
-	path, fixture := migrationFixturePath(t, 6)
-	options := stateport.Options{Schema: 6, Protocol: testOptions().Protocol}
-	backup, err := NewBackup(path)
-	requireOK(t, err)
-	var archive bytes.Buffer
-	report, err := backup.Snapshot(t.Context(), options, &archive)
-	requireOK(t, err)
-	inspected, err := backup.Inspect(t.Context(), options, bytes.NewReader(archive.Bytes()))
-	requireOK(t, err)
-	destination := path + ".restored"
-	restored, err := backup.Restore(t.Context(), stateport.RestoreRequest{Options: options, Destination: destination}, bytes.NewReader(archive.Bytes()))
-	requireOK(t, err)
-	if report != inspected || report != restored || report.Schema != 6 {
-		t.Fatal("backup changed schema or audit identity", report, inspected, restored)
-	}
-	for _, name := range []string{path, destination} {
-		db := pool(name, "ro", testOptions(), 1)
-		requireOK(t, checkProtocol(t.Context(), db, options))
-		requireOK(t, checkLayout(t.Context(), db, baseline6))
-		requireOK(t, db.Close())
-		s, err := Open(t.Context(), name, testOptions())
-		requireOK(t, err)
-		assertMigrationRecords(t, s, fixture)
-		requireOK(t, s.Close())
+	for number := 6; number <= Schema; number++ {
+		t.Run(fmt.Sprint(number), func(t *testing.T) {
+			path, fixture := migrationFixturePath(t, min(number, Schema-1))
+			if number == Schema {
+				s, err := Open(t.Context(), path, testOptions())
+				requireOK(t, err)
+				requireOK(t, s.Close())
+			}
+			layout, err := currentSchema().layout(number)
+			requireOK(t, err)
+			options := stateport.Options{Schema: number, Protocol: testOptions().Protocol}
+			backup, err := NewBackup(path)
+			requireOK(t, err)
+			var archive bytes.Buffer
+			report, err := backup.Snapshot(t.Context(), options, &archive)
+			requireOK(t, err)
+			inspected, err := backup.Inspect(t.Context(), options, bytes.NewReader(archive.Bytes()))
+			requireOK(t, err)
+			destination := path + ".restored"
+			recorded, err := backup.InspectRecorded(t.Context(), stateport.Options{Schema: Schema, Protocol: testOptions().Protocol}, bytes.NewReader(archive.Bytes()))
+			requireOK(t, err)
+			if recorded != report {
+				t.Fatal("recorded archive inspection changed schema or audit identity", recorded, report)
+			}
+			restored, err := backup.Restore(t.Context(), stateport.RestoreRequest{Options: options, Destination: destination}, bytes.NewReader(archive.Bytes()))
+			requireOK(t, err)
+			if report != inspected || report != restored || report.Schema != number {
+				t.Fatal("backup changed schema or audit identity", report, inspected, restored)
+			}
+			for _, name := range []string{path, destination} {
+				db := pool(name, "ro", testOptions(), 1)
+				requireOK(t, checkProtocol(t.Context(), db, options))
+				requireOK(t, checkLayout(t.Context(), db, layout))
+				requireOK(t, db.Close())
+				s, err := Open(t.Context(), name, testOptions())
+				requireOK(t, err)
+				assertMigrationRecords(t, s, fixture)
+				requireOK(t, s.Close())
+			}
+		})
 	}
 }
 

@@ -73,7 +73,8 @@ func (r *timingReporter) Finished(context.Context, string, Observation) error {
 	r.finished++
 	return nil
 }
-func (*timingReporter) Held(context.Context, model.HeldNotice) error { return nil }
+func (*timingReporter) HoldResult(context.Context, model.LiveHold) error { return nil }
+func (*timingReporter) Held(context.Context, model.HeldNotice) error     { return nil }
 
 func TestNativeReceiptFailureDoesNotFailExecutionObservation(t *testing.T) {
 	e, tr, m, w := timingFixture(t)
