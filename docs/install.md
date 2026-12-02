@@ -33,8 +33,7 @@ Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes source d
 Chart: `sourceDelivery.concurrentRuns`; upgrades retain choices; 4 resets the size.
 Review shows non-default/changed sizing; admission remains independent.
 Older charts accept omitted/default sizing; a non-default size needs support.
-`logs.retention_budget_bytes` defaults to 2GiB; oldest finished bodies expire in background
-after readiness, archive handoff and hourly ticks. Writers never wait for retention.
+`logs.retention_budget_bytes`: 2GiB default; background trim on readiness, handoff and hourly ticks.
 A*544MiB + log budget + 2GiB state/evidence + 2GiB spools/mirrors/scratch must fit `storage.size`.
 A=3*ceil(N/16). Upgrade: expand the existing PVC first, or lower the log budget or N.
 Running logs/indexes stay; status reports retained bytes, evictions, refused trims and excess.
