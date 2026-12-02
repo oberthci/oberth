@@ -167,11 +167,13 @@ class CheckFlow(unittest.TestCase):
             shutil.copyfile(ROOT / "hack" / name, directory / "hack" / name)
         (directory / "hack/lint-version").write_text("v2.8.0\n")
         (directory / "hack/ui-check.sh").write_text('#!/bin/bash\npython3 ui\n')
+        for name in ("bash", "dirname", "env", "mkdir", "mktemp", "cat", "find"):
+            (directory / "bin" / name).symlink_to(shutil.which(name))
         for name in ("go", "python3", "linter", "bao", *(["chromium"] if browser else [])):
             path = directory / "bin" / name
             path.write_text(f"#!{sys.executable}\n" + PROBE)
             path.chmod(0o755)
-        env = dict(os.environ, PATH=str(directory / "bin") + os.pathsep + os.environ["PATH"],
+        env = dict(os.environ, PATH=str(directory / "bin"),
                    GOTMPDIR=str(directory), PROBE_ROOT=str(directory), PROBE_FAIL=fail,
                    GOLANGCI_LINT=str(directory / "bin/linter"), CHECK_P=p, CHECK_PARALLEL="12", CHECK_SHARDS="6")
         result = subprocess.run(["bash", "hack/check.sh", "check"], cwd=directory,
@@ -213,9 +215,18 @@ class CheckFlow(unittest.TestCase):
         self.assertEqual([], events)
 
     def test_full_check_requires_the_browser_suite(self):
-        # A restricted PATH makes the missing prerequisite independent of the host.
-        with patch.dict(os.environ, PATH="/usr/bin:/bin"):
-            result, events = self.probe(browser=False)
+        with tempfile.TemporaryDirectory() as directory:
+            chromium = Path(directory) / "chromium"
+            chromium.write_text("#!/bin/sh\nexit 97\n")
+            chromium.chmod(0o755)
+            with patch.dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"]):
+                result, events = self.probe(browser=False)
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
         self.assertIn("check requires chromium on PATH", result.stderr)
         self.assertNotIn("go", [event["stage"] for event in events])
+        self.assertNotIn("ui", [event["stage"] for event in events])
+
+    def test_full_check_runs_the_browser_suite_when_present(self):
+        result, events = self.probe(browser=True)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(1, [event["stage"] for event in events].count("ui"))
