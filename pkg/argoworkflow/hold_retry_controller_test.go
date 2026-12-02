@@ -24,3 +24,18 @@ func TestHoldRetryPolicyMatchesPinnedController(t *testing.T) {
 		}
 	}
 }
+
+func TestHoldRetryAncestorMatchesPinnedController(t *testing.T) {
+	t.Parallel()
+	command := controllerFixture.Command(controllerContext(t), t, "-test.run=^TestOberthErrorRetryDAGReplaysFailedChild$", "-test.v")
+	if raw, err := controllerOutput(command); err != nil {
+		t.Fatalf("pinned group retry: %v\n%s", err, raw)
+	} else {
+		t.Log(string(raw))
+	}
+	u := holdInvocations{}
+	n := &node{template: &wf.Template{RetryStrategy: &wf.RetryStrategy{RetryPolicy: wf.RetryPolicyOnError}, DAG: &wf.DAGTemplate{FailFast: new(false)}}}
+	if reason := u.groupRetryRefusal(n); reason != holdRetriesFailure {
+		t.Fatal("arming contradicts the native group retry decision", reason)
+	}
+}

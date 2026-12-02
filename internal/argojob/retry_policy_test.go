@@ -183,11 +183,16 @@ func checkFailureRetryArming(t *testing.T, w *wf.Workflow, view admissioncontrac
 
 func TestAssistInheritedErrorRetryPolicies(t *testing.T) {
 	t.Parallel()
-	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError} {
-		for _, scope := range []string{"leaf", "workflow", "defaults", "group", "override"} {
-			t.Run(string(policy)+"/"+scope, func(t *testing.T) {
-				w := errorRetryWorkflow(t, policy, scope)
-				checkErrorRetryArming(t, w, prepareExplicitCommands(t, w))
+	w := errorRetryWorkflow(t, wf.RetryPolicyOnError, "leaf")
+	checkErrorRetryArming(t, w, prepareExplicitCommands(t, w))
+}
+
+func TestAssistErrorRetryAncestorsStayUnarmed(t *testing.T) {
+	t.Parallel()
+	for _, scope := range []string{"workflow", "defaults", "group", "override"} {
+		for _, kind := range []string{"dag", "steps"} {
+			t.Run(scope+"/"+kind, func(t *testing.T) {
+				checkErrorRetryAncestor(t, scope, kind)
 			})
 		}
 	}
@@ -257,5 +262,29 @@ func TestAssistTransientRetryPoliciesStayUnarmed(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func checkErrorRetryAncestor(t *testing.T, scope, kind string) {
+	t.Helper()
+	w := errorRetryWorkflow(t, wf.RetryPolicyOnError, scope)
+	group := &w.Spec.Templates[0]
+	if kind == "steps" {
+		group.DAG = nil
+		group.Steps = []wf.ParallelSteps{{Steps: []wf.WorkflowStep{{Name: "validate", Template: "validate"}, {Name: "verify-immutability", Template: "verify-immutability"}}}}
+	} else {
+		group.DAG.FailFast = new(false)
+	}
+	view := prepareExplicitCommands(t, w)
+	for _, entry := range view.Plan.Entries {
+		leaf := view.Workflow.GetTemplateByName(entry.Template)
+		if entry.HoldArmed || entry.HoldEligible || entry.UnarmedReason() != "not armed: retries on failure" || leaf.Container.Command[0] == "/oberth-hold/bin/oberth-hold" {
+			t.Fatal("retried group can replay a released child", entry, leaf.Container)
+		}
+	}
+	for i := range w.Spec.Templates {
+		if !reflect.DeepEqual(view.Workflow.Spec.Templates[i].RetryStrategy, w.Spec.Templates[i].RetryStrategy) {
+			t.Fatal("authored group retry changed")
+		}
 	}
 }
