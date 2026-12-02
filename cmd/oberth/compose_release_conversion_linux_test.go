@@ -41,14 +41,8 @@ func TestComposedFailedCITagConversionDeliversBeforeExecution(t *testing.T) {
 	if output := f.git.Git(t, f.git.Bare, "for-each-ref", "--format=%(objectname)", tag); output != "" {
 		t.Fatal("failed CI unexpectedly delivered its tag", output)
 	}
-	who := f.joinedActor(t)
-	who.Admin = true
-	call, err := f.owners.service.PrepareRunRerun(t.Context(), apicontract.Caller{Actor: who}, apicontract.RunRerunArgs{ID: old.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	receipt, err := call(t.Context())
-	if err != nil {
+	var receipt apicontract.Receipt
+	if err := f.administratorClient(t).Invoke(t.Context(), "run_rerun", apicontract.RunRerunArgs{ID: old.ID}, &receipt); err != nil {
 		t.Fatal(err)
 	}
 	run, err := f.owners.c.store.Run(t.Context(), receipt.ID)

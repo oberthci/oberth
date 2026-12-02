@@ -37,14 +37,8 @@ func TestComposedConversionCannotOvertakePendingReleaseReceive(t *testing.T) {
 	old, _ := f.failedCISuffixRun(t, commit, "v1.2.3-r10")
 	f.releaseBuild(t, "refs/heads/retested", true)
 	pending := f.pendingReleaseAcceptance(t)
-	who := f.joinedActor(t)
-	who.Admin = true
-	call, err := f.owners.service.PrepareRunRerun(t.Context(), apicontract.Caller{Actor: who}, apicontract.RunRerunArgs{ID: old.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	receipt, err := call(t.Context())
-	if err != nil {
+	var receipt apicontract.Receipt
+	if err := f.administratorClient(t).Invoke(t.Context(), "run_rerun", apicontract.RunRerunArgs{ID: old.ID}, &receipt); err != nil {
 		t.Fatal("conversion did not recover pending release", err)
 	}
 	lower, err := f.owners.c.store.AcceptedRuns(t.Context(), pending)
