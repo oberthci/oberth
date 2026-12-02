@@ -10,7 +10,6 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/argoproj/argo-workflows/v4/workflow/packer"
 	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
-	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/runlog"
 	core "k8s.io/api/core/v1"
@@ -107,12 +106,7 @@ func (s *collectionScan) node(ctx context.Context, n wf.NodeStatus) error {
 	if !archivePodFinished(p) {
 		return s.unfinishedPod(ctx, n, p)
 	}
-	own := authoredContainerStatuses(nodeTemplate(w, n, admissioncontract.MaxNestingDepth), p)
-	for _, c := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
-		if c.State.Terminated != nil {
-			s.entries = append(s.entries, runlog.ContainerLog{NodeID: n.ID, Step: s.paths[n.ID].name, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: c.Name, FinalExit: new(int(c.State.Terminated.ExitCode)), Main: slices.ContainsFunc(own, func(status core.ContainerStatus) bool { return status.Name == c.Name })})
-		}
-	}
+	s.entries = append(s.entries, s.readablePodEntries(n, p)...)
 	return nil
 }
 
@@ -126,11 +120,11 @@ func withCollectionPod(pods []*core.Pod, p *core.Pod) []*core.Pod {
 }
 
 func capturedNode(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, entries []runlog.ContainerLog) bool {
-	if p != nil && (archivePodFinished(p) || !capturedPodContainers(p, entries)) {
+	if p == nil || archivePodFinished(p) || !capturedPodContainers(p, entries) {
 		return false
 	}
 	return (n.Fulfilled() || terminalWorkflow(w)) && len(entries) > 0 && !slices.ContainsFunc(entries, func(e runlog.ContainerLog) bool {
-		return e.State != runlog.Captured || p != nil && e.PodUID != string(p.UID)
+		return e.State != runlog.Captured || e.PodUID != string(p.UID)
 	})
 }
 

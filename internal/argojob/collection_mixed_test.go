@@ -9,8 +9,10 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -178,5 +180,141 @@ func TestCollectionPreservesHeldAndAssistingPods(t *testing.T) {
 				t.Fatal("collection prevented explicit assist dispatch", f.dispatches)
 			}
 		})
+	}
+}
+
+func TestLR1957ColdPodCacheCapturesEveryAvailableContainerBeforeDelete(t *testing.T) {
+	for _, capturedMain := range []bool{false, true} {
+		t.Run(fmt.Sprint("main-receipt-", capturedMain), func(t *testing.T) {
+			db, f, b, pod := collectionFixture(t)
+			f.Object.DeletionTimestamp = nil
+			n := f.Object.Status.Nodes["one"]
+			pod.Name = argoutil.GeneratePodName(f.Object.Name, n.Name, argoutil.GetTemplateFromNode(n), n.ID, argoutil.GetWorkflowPodNameVersion(f.Object))
+			pod.Spec.InitContainers = []core.Container{{Name: "init"}}
+			pod.Spec.Containers = []core.Container{{Name: "main"}, {Name: "wait"}, {Name: "unstarted"}}
+			pod.Status.Phase = core.PodRunning
+			pod.Status.InitContainerStatuses = []core.ContainerStatus{{Name: "init", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{}}}}
+			pod.Status.ContainerStatuses[1].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
+			r, err := db.Run(t.Context(), b.RunID)
+			compositionOK(t, err)
+			compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
+			logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
+			compositionOK(t, err)
+			logs.BindArchiveOwner(db)
+			defer func() { compositionOK(t, logs.Close()) }()
+			if capturedMain {
+				entry := runlog.ContainerLog{NodeID: "one", Step: "build", PodUID: string(pod.UID), PodName: pod.Name, Namespace: pod.Namespace, Container: "main", Main: true, FinalExit: new(0)}
+				reservation, err := logs.ReserveFinal(t.Context(), b.RunID, entry)
+				compositionOK(t, err)
+				compositionOK(t, reservation.Capture(t.Context(), runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("main output\n")), Complete: true}))
+			}
+			kube := kubefake.NewClientset(pod)
+			deletes := 0
+			kube.PrependReactor("delete", "pods", func(a ktesting.Action) (bool, runtime.Object, error) {
+				assertAvailableContainerLogs(t, logs, b.RunID)
+				assertPodDeleteFenced(t, kube, a.(ktesting.DeleteAction))
+				deletes++
+				return false, nil, nil
+			})
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			collected := false
+			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
+			cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: nil}
+			client := snapshotCollectedPods{collectedPodClient{Pods: &fake.Pods{}, native: kube.CoreV1().Pods(pod.Namespace)}, t}
+			e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
+			assertAvailableContainerSources(t, e, b, pod)
+
+			cache.Changed(b.Workflow.Name)
+			_ = e.Run(ctx)
+			if !collected || deletes != 1 {
+				t.Fatal("mixed-state Pod did not finish archive and cleanup", collected, deletes, ctx.Err())
+			}
+			assertAvailableContainerLogs(t, logs, b.RunID)
+			entries, err := logs.Containers(t.Context(), b.RunID)
+			compositionOK(t, err)
+			if len(entries) != 4 {
+				t.Fatal("collection omitted a container receipt", entries)
+			}
+			for _, entry := range entries {
+				if entry.State != runlog.Captured || (entry.Reason != "") != (entry.Container == "unstarted") {
+					t.Fatal("available output became a missing-Pod gap", entry)
+				}
+			}
+		})
+	}
+}
+
+func TestLR1957RestartingInitSidecarLogsSurviveCleanup(t *testing.T) {
+	for _, capturedMain := range []bool{false, true} {
+		t.Run(fmt.Sprint("main-receipt-", capturedMain), func(t *testing.T) {
+			db, f, b, pod := collectionFixture(t)
+			f.Object.DeletionTimestamp = nil
+			pod.Spec.InitContainers = []core.Container{{Name: "init", RestartPolicy: new(core.ContainerRestartPolicyAlways)}}
+			pod.Spec.Containers = []core.Container{{Name: "main"}, {Name: "wait"}, {Name: "unstarted"}}
+			pod.Status.Phase = core.PodRunning
+			pod.Status.InitContainerStatuses = []core.ContainerStatus{{Name: "init", RestartCount: 1, State: core.ContainerState{Waiting: &core.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}, LastTerminationState: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 1, ContainerID: "containerd://terminated-init"}}}}
+			pod.Status.ContainerStatuses[1].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
+			r, err := db.Run(t.Context(), b.RunID)
+			compositionOK(t, err)
+			compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
+			logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
+			compositionOK(t, err)
+			logs.BindArchiveOwner(db)
+			defer func() { compositionOK(t, logs.Close()) }()
+			if capturedMain {
+				entry := runlog.ContainerLog{NodeID: "one", Step: "build", PodUID: string(pod.UID), PodName: pod.Name, Namespace: pod.Namespace, Container: "main", Main: true, FinalExit: new(0)}
+				reservation, err := logs.ReserveFinal(t.Context(), b.RunID, entry)
+				compositionOK(t, err)
+				compositionOK(t, reservation.Capture(t.Context(), runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("main output\n")), Complete: true}))
+			}
+			kube := kubefake.NewClientset(pod)
+			deletes := 0
+			kube.PrependReactor("delete", "pods", func(a ktesting.Action) (bool, runtime.Object, error) {
+				assertAvailableContainerLogs(t, logs, b.RunID)
+				assertPodDeleteFenced(t, kube, a.(ktesting.DeleteAction))
+				deletes++
+				return false, nil, nil
+			})
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			collected := false
+			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
+			cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}
+			client := snapshotCollectedPods{collectedPodClient{Pods: &fake.Pods{}, native: kube.CoreV1().Pods(pod.Namespace)}, t}
+			e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
+			assertAvailableContainerSources(t, e, b, pod)
+
+			cache.Changed(b.Workflow.Name)
+			_ = e.Run(ctx)
+			if !collected || deletes != 1 {
+				t.Fatal("mixed-state Pod did not finish archive and cleanup", collected, deletes, ctx.Err())
+			}
+			assertAvailableContainerLogs(t, logs, b.RunID)
+			entries, err := logs.Containers(t.Context(), b.RunID)
+			compositionOK(t, err)
+			if len(entries) != 4 {
+				t.Fatal("collection omitted a container receipt", entries)
+			}
+			for _, entry := range entries {
+				if entry.State != runlog.Captured || (entry.Reason != "") != (entry.Container == "unstarted") {
+					t.Fatal("available output became a missing-Pod gap", entry)
+				}
+			}
+		})
+	}
+}
+
+func assertAvailableContainerSources(t *testing.T, e *argojob.Executor, b nativebinding.RunBinding, pod *core.Pod) {
+	t.Helper()
+	for _, container := range []string{"init", "main", "wait"} {
+		stream, err := e.OpenLog(t.Context(), b, runlog.ContainerLog{NodeID: "one", PodUID: string(pod.UID), PodName: pod.Name, Namespace: pod.Namespace, Container: container}, false)
+		compositionOK(t, err)
+		body, err := io.ReadAll(stream)
+		compositionOK(t, err)
+		compositionOK(t, stream.Close())
+		if string(body) != container+" output\n" {
+			t.Fatalf("preflight source %s is unreadable: %q", container, body)
+		}
 	}
 }

@@ -164,7 +164,10 @@ func captureEntry(c core.ContainerStatus, entry runlog.ContainerLog, collection 
 		entry.FinalExit = new(int(c.State.Terminated.ExitCode))
 		return entry, true
 	}
-	if c.State.Running != nil {
+	// Kubelet can read the last terminated instance while its replacement waits.
+	// A final Workflow collects that source without claiming a final exit.
+	last := c.LastTerminationState.Terminated
+	if c.State.Running != nil || collection && last != nil && last.ContainerID != "" {
 		entry.State = runlog.Following
 		return entry, collection
 	}

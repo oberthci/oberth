@@ -44,10 +44,7 @@ func (s *collectionScan) unfinishedPod(ctx context.Context, n wf.NodeStatus, cac
 	// Capture readable snapshots before removing their source, including running
 	// sidecars of a final Workflow. Unstarted containers have no output to copy.
 	s.pods = withCollectionPod(s.pods, p)
-	readable := slices.DeleteFunc(s.podEntries(n, p), func(entry runlog.ContainerLog) bool {
-		return entry.FinalExit == nil && entry.State != runlog.Following
-	})
-	if err := e.archivedEntries(ctx, s.binding, readable); err != nil {
+	if err := e.archivedEntries(ctx, s.binding, s.readablePodEntries(n, p)); err != nil {
 		return err
 	}
 	if err := e.deleteCollectionPod(ctx, client, p); err != nil {
@@ -171,6 +168,14 @@ func (e *Executor) deleteCollectedPods(ctx context.Context, w *wf.Workflow) erro
 }
 
 func (s *collectionScan) podEntries(n wf.NodeStatus, p *core.Pod) []runlog.ContainerLog {
+	return s.selectPodEntries(n, p, false)
+}
+
+func (s *collectionScan) readablePodEntries(n wf.NodeStatus, p *core.Pod) []runlog.ContainerLog {
+	return s.selectPodEntries(n, p, true)
+}
+
+func (s *collectionScan) selectPodEntries(n wf.NodeStatus, p *core.Pod, readableOnly bool) []runlog.ContainerLog {
 	own := authoredContainerStatuses(nodeTemplate(s.workflow, n, admissioncontract.MaxNestingDepth), p)
 	statuses := slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses)
 	for _, c := range slices.Concat(p.Spec.InitContainers, p.Spec.Containers) {
@@ -184,12 +189,10 @@ func (s *collectionScan) podEntries(n wf.NodeStatus, p *core.Pod) []runlog.Conta
 	entries := make([]runlog.ContainerLog, 0, len(statuses))
 	for _, c := range statuses {
 		entry := runlog.ContainerLog{NodeID: n.ID, Step: s.paths[n.ID].name, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: c.Name, Main: c.Name == "main" || slices.ContainsFunc(own, func(status core.ContainerStatus) bool { return status.Name == c.Name })}
-		if c.State.Terminated != nil {
-			entry.FinalExit = new(int(c.State.Terminated.ExitCode))
-		} else if c.State.Running != nil {
-			entry.State = runlog.Following
+		entry, readable := captureEntry(c, entry, true)
+		if !readableOnly || readable {
+			entries = append(entries, entry)
 		}
-		entries = append(entries, entry)
 	}
 	return entries
 }
