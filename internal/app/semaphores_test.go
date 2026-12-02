@@ -1,13 +1,16 @@
 package app_test
 
 import (
+	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/app"
+	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 	corev1 "k8s.io/api/core/v1"
@@ -26,6 +29,48 @@ func TestSynchronizationAdmissionInEveryWorkflowFile(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestBranchSynchronizationIgnoresUnselectedRelease(t *testing.T) {
+	t.Parallel()
+	for _, placement := range []string{"workflow", "template", "defaults steps", "defaults DAG"} {
+		for _, mode := range []string{"check", "push"} {
+			t.Run(placement+"/"+mode, func(t *testing.T) {
+				checkUnselectedRelease(t, placement, mode)
+			})
+		}
+	}
+}
+
+func checkUnselectedRelease(t *testing.T, placement, mode string) {
+	t.Helper()
+	f, r := synchronizationFixture(t, workflowpolicy.BuildFile)
+	build := workflow()
+	release, _ := synchronizationWorkflow("semaphore", placement)
+	files := map[string][]byte{
+		workflowpolicy.BuildFile:   document(build),
+		workflowpolicy.ReleaseFile: document(release),
+	}
+	f.source.Read = func(ctx context.Context, rev gitport.Revision, file string) (gitport.File, error) {
+		raw, ok := files[file]
+		if !ok {
+			return missingFile(ctx, rev, file)
+		}
+		return gitport.File{Path: file, Blob: strings.Repeat("c", 40), Mode: 0100644, Bytes: append([]byte(nil), raw...)}, nil
+	}
+	r.Source = f.source
+	prepared, err := prepareSynchronization(t, f, r, mode)
+	if err != nil || prepared == nil {
+		t.Fatal("unselected release semaphore refused branch workflow", err)
+	}
+	view := prepared.View()
+	if view.SelectedFile != workflowpolicy.BuildFile || view.SourceReceipt.File != workflowpolicy.BuildFile {
+		t.Fatal("branch admission changed selected workflow", view.SelectedFile, view.SourceReceipt)
+	}
+	assertNativeSynchronizationPreserved(t, view.Workflow, build, "workflow")
+	if mode == "push" && (f.creates.Load() != 1 || !saved(f, r.ID)) {
+		t.Fatal("branch push did not start and retain its build workflow")
 	}
 }
 
