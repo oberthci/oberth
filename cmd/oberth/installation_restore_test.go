@@ -118,7 +118,7 @@ func TestFreshClusterRestorePreservesDatabaseSecretsValuesAndStore(t *testing.T)
 	checkRestoreLogCoverage(t, result)
 	checkRestoredSecrets(t, f)
 	checkRestoredDatabase(t, f)
-	if len(f.target.charts.Applies) != 2 || f.target.charts.Applies[1].Values["restorePending"] != false || restoreJSON(t, f.target.charts.Applies[1].Values["runs"]) != `{"parallel":5}` {
+	if len(f.target.charts.Applies) != 2 || f.target.charts.Applies[1].Values["restorePending"] != false || restoreJSON(t, declaredRuns(f.target.charts.Applies[1].Values["runs"])) != `{"parallel":5}` {
 		t.Fatal("restore lost saved values or started before both restores completed")
 	}
 	if strings.Contains(restoreJSON(t, result), "snapshot-private-fixture") || strings.Contains(restoreJSON(t, result), "PRIVATE KEY") {
@@ -207,4 +207,16 @@ func fmtStoreStatus(initialized, sealed bool) string {
 		return `{"initialized":true,"sealed":true}`
 	}
 	return `{"initialized":true,"sealed":false}`
+}
+
+// declaredRuns drops chart-declared null defaults; null and absent mean the same choice.
+func declaredRuns(value any) map[string]any {
+	runs, _ := value.(map[string]any)
+	kept := map[string]any{}
+	for key, item := range runs {
+		if item != nil {
+			kept[key] = item
+		}
+	}
+	return kept
 }
