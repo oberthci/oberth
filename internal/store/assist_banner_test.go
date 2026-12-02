@@ -1,0 +1,87 @@
+package store
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/logcontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestAssistBannerUsesRecordedAudit(t *testing.T) {
+	s, r := assistFixture(t)
+	q := cycleIntent(r, "build", 1)
+	q.Argv = []string{"sh", "-c", "repair --token private-value"}
+	cycleWriteForTest(t, s, "operator", q)
+	checkpoint := q
+	checkpoint.Argv, checkpoint.TimeoutS = nil, 0
+	checkpoint.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Cycle.NativeUID, Generation: 1, Exit: new(7), ExecSHA256: q.Audit("").ArgvSHA256}
+	cycleWriteForTest(t, s, "operator", checkpoint)
+	checkpoint.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Cycle.NativeUID, Generation: 1, Patch: &model.AssistPatch{State: "sealed", Digest: strings.Repeat("a", 64), Files: []string{"stats.go"}}}
+	cycleWriteForTest(t, s, "operator", checkpoint)
+	q.Argv, q.TimeoutS = nil, 0
+	q.Cycle.Operation = "resume"
+	q.FailedExit = new(1)
+	q.Note = stateport.AssistNote("reviewed\n" + strings.Repeat("界", 250))
+	cycleWriteForTest(t, s, "resumer", q)
+	banner, err := s.AssistBanner(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"##### Oberth assist cycle 1 (operator operator) #####", "- failed: exit 1", "- exec: [redacted; argc 3; sha256 ", "] -> exit 7", "- changed: 1 files; patch sha256 " + strings.Repeat("a", 64), "operator note: reviewed ", "resuming step\n"} {
+		if !strings.Contains(banner, text) {
+			t.Fatal("missing recorded detail", text, banner)
+		}
+	}
+	if strings.Contains(banner, "private-value") || strings.Contains(banner, "repair") || len(banner) > logcontract.MaxAssistBannerBytes {
+		t.Fatal("unredacted or oversized banner", banner)
+	}
+	note := strings.Split(strings.Split(banner, "operator note: ")[1], "\n")[0]
+	if len([]rune(note)) != 200 {
+		t.Fatal("operator note not bounded", len([]rune(note)))
+	}
+}
+
+func TestAssistBannerBoundsExecs(t *testing.T) {
+	s, r := assistFixture(t)
+	q := cycleIntent(r, "build", 1)
+	for i := 0; i < 40; i++ {
+		cycleWriteForTest(t, s, "operator", q)
+		checkpoint := q
+		checkpoint.Argv, checkpoint.TimeoutS = nil, 0
+		checkpoint.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Cycle.NativeUID, Generation: 1, Exit: new(0)}
+		cycleWriteForTest(t, s, "operator", checkpoint)
+	}
+	banner, err := s.AssistBanner(t.Context(), q)
+	if err != nil || len(banner) > logcontract.MaxAssistBannerBytes || strings.Count(banner, "[redacted;") != 16 || !strings.Contains(banner, "additional audit entries omitted") {
+		t.Fatal(banner, err)
+	}
+}
+
+func TestAssistBannerMatchesOverlappingExecReceipts(t *testing.T) {
+	s, r := assistFixture(t)
+	first := cycleIntent(r, "build", 1)
+	first.Argv = []string{"first"}
+	cycleWriteForTest(t, s, "operator", first)
+	second := first
+	second.Argv = []string{"second"}
+	cycleWriteForTest(t, s, "operator", second)
+	for i, q := range []stateport.HoldAction{second, first} {
+		receipt := q
+		receipt.Argv, receipt.TimeoutS = nil, 0
+		receipt.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Cycle.NativeUID, Generation: 1, Exit: new(6 + i), ExecSHA256: q.Audit("").ArgvSHA256}
+		cycleWriteForTest(t, s, "operator", receipt)
+	}
+	banner, err := s.AssistBanner(t.Context(), first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, q := range []stateport.HoldAction{first, second} {
+		expected := fmt.Sprintf("sha256 %s] -> exit %d", q.Audit("").ArgvSHA256, 7-i)
+		if !strings.Contains(banner, expected) {
+			t.Fatal("exec result assigned to a different command", expected, banner)
+		}
+	}
+}

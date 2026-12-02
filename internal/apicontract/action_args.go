@@ -100,6 +100,7 @@ type PublicationListArgs struct {
 }
 
 type RunResumeArgs struct {
+	Note           string `json:"note,omitempty" desc:"Optional operator note for a live resume, labelled and bounded to 200 characters." sensitive:"true" position:"0"`
 	ID             string `json:"id,omitempty" required:"true" desc:"Select the failed run to resume." sensitive:"false" position:"1"`
 	Commit         string `json:"commit,omitempty" desc:"For a terminal failed run, select the full pushed fix commit at the branch head." sensitive:"false" position:"2"`
 	Step           string `json:"step,omitempty" desc:"Select the live held step to rerun in place." sensitive:"false" position:"0"`

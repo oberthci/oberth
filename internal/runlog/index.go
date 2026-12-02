@@ -59,10 +59,8 @@ func decodeIndex(data []byte, id string) (index, error) {
 	if err := json.Unmarshal(data, &saved); err != nil || !validIndexHeader(saved, id) {
 		return empty, storage(invalidRetainedLogIndexReason, err)
 	}
-	for _, entry := range saved.Containers {
-		if entry.Start < 0 || entry.End < entry.Start || entry.End > saved.Size {
-			return empty, storage(invalidRetainedContainerSpanReason, nil)
-		}
+	if !validSourceSpans(saved) {
+		return empty, storage(invalidRetainedContainerSpanReason, nil)
 	}
 	for _, receipt := range saved.Infrastructure {
 		if !receipt.valid() || receipt.RunID != id {
@@ -114,4 +112,22 @@ func (s *Store) syncDirectory() error {
 
 func validIndexHeader(saved index, id string) bool {
 	return saved.RunID == id && saved.Size >= 0 && saved.Generation >= 0 && saved.PendingDeliveries >= 0
+}
+
+func validSourceSpans(saved index) bool {
+	for _, entry := range saved.Containers {
+		if entry.Start < 0 || entry.End < entry.Start || entry.End > saved.Size || entry.SourceBytes < 0 || entry.AssistSequence < 0 {
+			return false
+		}
+	}
+	return validContinuationSpans(saved)
+}
+
+func validContinuationSpans(saved index) bool {
+	for _, part := range saved.Segments {
+		if part.Start < 0 || part.End <= part.Start || part.End > saved.Size {
+			return false
+		}
+	}
+	return true
 }

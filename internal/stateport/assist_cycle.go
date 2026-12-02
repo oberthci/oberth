@@ -15,6 +15,7 @@ type AssistCycleChange struct {
 	Generation                    int64
 	Exit                          *int
 	Cause                         string
+	ExecSHA256                    string
 	BeforeDigest, AfterDigest     string
 	Patch                         *model.AssistPatch
 }
@@ -46,7 +47,7 @@ func (q AssistCycleChange) validDetails() bool {
 			return false
 		}
 	}
-	return q.Patch == nil || validAssistPatch(*q.Patch)
+	return (q.ExecSHA256 == "" || q.Operation == "checkpoint" && assistDigest(q.ExecSHA256)) && (q.Patch == nil || validAssistPatch(*q.Patch))
 }
 
 func (q AssistCycleChange) emptyDetails() bool {

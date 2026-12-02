@@ -176,6 +176,9 @@ func (v *lineWindow) page(f Filter, meta *Meta) []byte {
 		slices.Reverse(meta.LineOffsets)
 		slices.Reverse(meta.LineNumbers)
 	}
+	for _, body := range bodies {
+		meta.RecordSizes = append(meta.RecordSizes, len(body))
+	}
 	return bytes.Join(bodies, nil)
 }
 

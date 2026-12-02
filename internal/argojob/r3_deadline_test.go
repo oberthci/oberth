@@ -163,3 +163,7 @@ func (*boundedCapture) RecordGap(context.Context, string, runlog.ContainerLog, r
 }
 
 func (r *deadlineReporter) HoldResult(context.Context, model.LiveHold) error { return nil }
+
+func (*boundedCapture) Assist(_ context.Context, _ string, _ runlog.ContainerLog, input runlog.AssistCapture) error {
+	return input.Source.Close()
+}

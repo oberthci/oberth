@@ -25,19 +25,22 @@ const (
 // Reason is a complete phrase of at most 40 characters; Detail holds full text.
 // ParentNodeID is process-only proof permitting refinement of a provisional node.
 type ContainerLog struct {
-	NodeID       string       `json:"node_id"`
-	Step         string       `json:"step"`
-	PodUID       string       `json:"pod_uid"`
-	PodName      string       `json:"pod_name"`
-	Namespace    string       `json:"namespace"`
-	Container    string       `json:"container_name"`
-	Start        int64        `json:"start"`
-	End          int64        `json:"end"`
-	Reason       string       `json:"reason"`
-	Detail       string       `json:"detail,omitempty"`
-	State        CaptureState `json:"state"`
-	Main         bool         `json:"main,omitempty"`
-	ParentNodeID string       `json:"-"`
+	NodeID         string       `json:"node_id"`
+	Step           string       `json:"step"`
+	PodUID         string       `json:"pod_uid"`
+	PodName        string       `json:"pod_name"`
+	Namespace      string       `json:"namespace"`
+	Container      string       `json:"container_name"`
+	Start          int64        `json:"start"`
+	End            int64        `json:"end"`
+	Reason         string       `json:"reason"`
+	Detail         string       `json:"detail,omitempty"`
+	State          CaptureState `json:"state"`
+	Main           bool         `json:"main,omitempty"`
+	ParentNodeID   string       `json:"-"`
+	FinalExit      *int         `json:"-"` // Verified terminal code; not persisted as source bytes.
+	SourceBytes    int64        `json:"source_bytes,omitempty"`
+	AssistSequence int64        `json:"assist_sequence,omitempty"`
 }
 
 type Selector = logcontract.Selector
@@ -58,6 +61,15 @@ const (
 )
 
 type span struct{ start, end int64 }
+
+// A continuation or server banner belongs to one physical container.
+type segment struct {
+	PodUID    string `json:"pod_uid"`
+	Container string `json:"container"`
+	Start     int64  `json:"start"`
+	End       int64  `json:"end"`
+	Banner    bool   `json:"banner,omitempty"`
+}
 type index struct {
 	CompletionUnknown bool                    `json:"completion_unknown,omitempty"`
 	Generation        int64                   `json:"generation,omitempty"`
@@ -67,5 +79,6 @@ type index struct {
 	Reason            string                  `json:"reason"`
 	Detail            string                  `json:"detail,omitempty"`
 	Containers        []ContainerLog          `json:"containers"`
+	Segments          []segment               `json:"segments,omitempty"`
 	Infrastructure    []InfrastructureReceipt `json:"infrastructure,omitempty"`
 }

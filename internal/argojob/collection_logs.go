@@ -10,6 +10,7 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/argoproj/argo-workflows/v4/workflow/packer"
 	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/runlog"
 	core "k8s.io/api/core/v1"
@@ -106,9 +107,10 @@ func (s *collectionScan) node(ctx context.Context, n wf.NodeStatus) error {
 	if !archivePodFinished(p) {
 		return errors.New("step log source is not settled")
 	}
+	own := authoredContainerStatuses(nodeTemplate(w, n, admissioncontract.MaxNestingDepth), p)
 	for _, c := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
 		if c.State.Terminated != nil {
-			s.entries = append(s.entries, runlog.ContainerLog{NodeID: n.ID, Step: s.paths[n.ID].name, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: c.Name})
+			s.entries = append(s.entries, runlog.ContainerLog{NodeID: n.ID, Step: s.paths[n.ID].name, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: c.Name, FinalExit: new(int(c.State.Terminated.ExitCode)), Main: slices.ContainsFunc(own, func(status core.ContainerStatus) bool { return status.Name == c.Name })})
 		}
 	}
 	return nil

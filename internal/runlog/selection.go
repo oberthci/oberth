@@ -7,12 +7,14 @@ import (
 )
 
 type selected struct {
-	spans          []span
-	reason, detail string
-	truncated      bool
-	follow         bool
-	copying        bool
-	waiting        bool
+	spans           []span
+	banners         []span
+	followSkipBytes int64
+	reason, detail  string
+	truncated       bool
+	follow          bool
+	copying         bool
+	waiting         bool
 }
 
 func selection(saved index, request ReadRequest) (selected, error) {
@@ -29,13 +31,12 @@ func selection(saved index, request ReadRequest) (selected, error) {
 		}
 		matched = true
 		result.observe(entry)
+		if entry.State == Following {
+			result.followSkipBytes = entry.SourceBytes
+		}
+		result.appendSpans(saved, entry, filtered)
 		if entry.State != Captured {
 			pending = entry.State
-			result.explain(entry)
-			continue
-		}
-		if filtered {
-			result.spans = append(result.spans, span{entry.Start, entry.End})
 		}
 		result.explain(entry)
 	}
@@ -48,6 +49,23 @@ func selection(saved index, request ReadRequest) (selected, error) {
 		return result, notStored(stateReason(pending))
 	}
 	return result, nil
+}
+
+func (result *selected) appendSpans(saved index, entry ContainerLog, filtered bool) {
+	if filtered && (entry.State == Captured || entry.End > entry.Start) {
+		result.spans = append(result.spans, span{entry.Start, entry.End})
+	}
+	for _, part := range saved.Segments {
+		if part.PodUID != entry.PodUID || part.Container != entry.Container {
+			continue
+		}
+		if filtered {
+			result.spans = append(result.spans, span{part.Start, part.End})
+		}
+		if part.Banner {
+			result.banners = append(result.banners, span{part.Start, part.End})
+		}
+	}
 }
 
 func matches(entry ContainerLog, selector Selector) bool {

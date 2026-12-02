@@ -1,6 +1,7 @@
 package runlog
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -116,8 +117,10 @@ func (s *Store) Read(ctx context.Context, id string, request ReadRequest) ([]byt
 		source = file
 	}
 	body, meta, err := scan(ctx, source, view.spans, request.Filter)
+	meta.AssistLines = assistLines(body, meta, view.banners)
 	meta.Reason, meta.Detail, meta.Follow = view.reason, view.detail, view.follow
 	meta.Copying, meta.Waiting = view.copying, view.waiting
+	meta.FollowSkipBytes = view.followSkipBytes
 	meta.Truncated = meta.Truncated || view.truncated
 	if meta.Bytes == 0 && meta.Reason == "" && unfiltered(request) {
 		meta.Reason = noOutputReason
@@ -160,4 +163,39 @@ func (r *storedStream) Close() error {
 	}
 	r.once.Do(func() { r.err = r.store.closeReader(r.file) })
 	return r.err
+}
+
+// Physical spans can join mid-line. Only a line beginning inside a server range
+// gets provenance; a banner's leading newline cannot mark preceding pod text.
+func assistLines(body []byte, meta Meta, banners []span) []int {
+	var marked []int
+	at, line, start := 0, 0, true
+	for i, size := range meta.RecordSizes {
+		record := body[at : at+size]
+		trusted := bannerOffset(meta.LineOffsets[i], banners)
+		for len(record) > 0 {
+			if trusted && start {
+				marked = append(marked, line)
+			}
+			newline := bytes.IndexByte(record, '\n')
+			if newline < 0 {
+				start = false
+				break
+			}
+			line++
+			start = true
+			record = record[newline+1:]
+		}
+		at += size
+	}
+	return marked
+}
+
+func bannerOffset(offset int64, banners []span) bool {
+	for _, banner := range banners {
+		if offset >= banner.start && offset < banner.end {
+			return true
+		}
+	}
+	return false
 }

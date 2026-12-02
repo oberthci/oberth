@@ -107,6 +107,7 @@ func logBinding(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, entry runlog.Conta
 
 // LogStore archives finished containers and verifies their durable receipts.
 type LogStore interface {
+	Assist(context.Context, string, runlog.ContainerLog, runlog.AssistCapture) error
 	ReserveFinal(context.Context, string, runlog.ContainerLog) (*runlog.Reservation, error)
 	Archived(context.Context, string, []runlog.ContainerLog) (bool, error)
 	Containers(context.Context, string) ([]runlog.ContainerLog, error)
@@ -145,6 +146,7 @@ func (e *Executor) capture(ctx context.Context, t *tracking, w *wf.Workflow, pod
 			}
 			live = append(live, entry)
 			if c.State.Terminated != nil {
+				entry.FinalExit = new(int(c.State.Terminated.ExitCode))
 				jobs[paths[n.ID].name] = append(jobs[paths[n.ID].name], entry)
 			}
 		}

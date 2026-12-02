@@ -1,5 +1,7 @@
 package logcontract
 
+const MaxAssistBannerBytes = 4096
+
 // Selector selects an admitted plan path, native attempt or exact container.
 // Empty selectors read ordinary run output and every captured span. StepSet
 // distinguishes the logical root (empty plan path) from an omitted step.
@@ -32,8 +34,11 @@ type Filter struct {
 
 // Meta carries a complete reason of at most 40 characters and separate detail.
 type Meta struct {
-	Waiting          bool    `json:"waiting,omitempty"` // Selected planned output has no capture yet; an active view may retry.
-	Copying          bool    `json:"copying"`           // Selected retained output has an active copy; readers may poll.
+	RecordSizes      []int   `json:"-"`                           // Returned physical records, before adjacent fragments join.
+	FollowSkipBytes  int64   `json:"follow_skip_bytes,omitempty"` // Native prefix already retained before a live assist.
+	AssistLines      []int   `json:"assist_lines,omitempty"`      // Zero-based returned lines from server-authored indexed banners.
+	Waiting          bool    `json:"waiting,omitempty"`           // Selected planned output has no capture yet; an active view may retry.
+	Copying          bool    `json:"copying"`                     // Selected retained output has an active copy; readers may poll.
 	Reason           string  `json:"reason,omitempty"`
 	Follow           bool    `json:"follow"` // The view may follow the selected running step through its live transport.
 	Detail           string  `json:"detail,omitempty"`

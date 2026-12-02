@@ -112,7 +112,7 @@ func (r *Reservation) commit(ctx context.Context, spool *os.File, result capture
 	if saved.Containers[at].State != Copying {
 		return storage(containerCaptureHasNoPendingReceiptReason, nil)
 	}
-	return r.commitBytes(saved, stagedCapture{spool, result})
+	return r.commitBytes(saved, stagedCapture{spool: spool, result: result})
 }
 func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 	s := r.store
@@ -127,12 +127,17 @@ func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 	if err != nil {
 		return storage(cannotFindLogAppendPositionReason, err)
 	}
-	keep := min(result.size, max(0, s.limit-start))
-	if keep < result.size && result.reason != limitReason {
+	entry := saved.Containers[at]
+	skip, result, err := retainedSourceOffset(entry, result)
+	if err != nil {
+		return err
+	}
+	keep := min(result.size-skip, max(0, s.limit-start))
+	if keep < result.size-skip {
 		result.reason = limitReason
 		result.explain(limitDetail)
 	}
-	if _, err = spool.Seek(0, io.SeekStart); err != nil {
+	if _, err = spool.Seek(skip, io.SeekStart); err != nil {
 		return storage(cannotReadStagedContainerOutputReason, err)
 	}
 	written, err := io.CopyN(file, spool, keep)
@@ -142,13 +147,37 @@ func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 	if err = file.Sync(); err != nil {
 		return storage(cannotSyncContainerBytesReason, err)
 	}
-	entry := saved.Containers[at]
-	entry.Start, entry.End = start, start+written
+	saved.appendSource(at, span{start, start + written})
+	entry.Start, entry.End = saved.Containers[at].Start, saved.Containers[at].End
+	entry.SourceBytes = skip + written
 	entry.State = Captured
 	entry.Reason, entry.Detail = result.reason, result.detail
 	saved.Containers[at] = entry
-	saved.Size = entry.End
-	return s.save(r.run, saved)
+	saved.Size = start + written
+	return r.finishCapture(file, saved, at, input)
+}
+
+func retainedSourceOffset(entry ContainerLog, result captureResult) (int64, captureResult, error) {
+	skip := max(entry.SourceBytes, entry.End-entry.Start)
+	if result.size < skip {
+		if result.reason != podMissingReason {
+			return 0, result, storage(retainedLogBytesAreUnavailableReason, nil)
+		}
+		result.size = skip
+	}
+	return skip, result, nil
+}
+
+func (r *Reservation) finishCapture(file *os.File, saved index, at int, input stagedCapture) error {
+	if input.assist != nil {
+		return r.commitAssist(file, saved, at, *input.assist)
+	}
+	if saved.Containers[at].AssistSequence > 0 && r.entry.FinalExit != nil {
+		if err := r.appendAssistText(file, &saved, assistExit(*r.entry.FinalExit)); err != nil {
+			return err
+		}
+	}
+	return r.store.save(r.run, saved)
 }
 
 type captureResult struct {
@@ -210,6 +239,7 @@ func retryCapture(ctx context.Context, retry func(context.Context) error, operat
 type stagedCapture struct {
 	spool  *os.File
 	result captureResult
+	assist *AssistCapture
 }
 
 func (r *Reservation) readCapture(ctx context.Context, spool *os.File, input CaptureRequest, result captureResult) (captureResult, error) {
@@ -227,4 +257,13 @@ func (r *Reservation) readCapture(ctx context.Context, spool *os.File, input Cap
 		result.explain(err.Error())
 	}
 	return result, nil
+}
+
+func (saved *index) appendSource(at int, part span) {
+	entry := &saved.Containers[at]
+	if entry.SourceBytes == 0 && entry.End == entry.Start {
+		entry.Start, entry.End = part.start, part.end
+	} else if part.end > part.start {
+		saved.Segments = append(saved.Segments, segment{PodUID: entry.PodUID, Container: entry.Container, Start: part.start, End: part.end})
+	}
 }

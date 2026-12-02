@@ -92,3 +92,7 @@ func (*reviewBlockedLogStore) Containers(context.Context, string) ([]runlog.Cont
 func (*reviewBlockedLogStore) RecordGap(context.Context, string, runlog.ContainerLog, runlog.Gap) error {
 	return nil
 }
+
+func (*reviewBlockedLogStore) Assist(_ context.Context, _ string, _ runlog.ContainerLog, input runlog.AssistCapture) error {
+	return input.Source.Close()
+}

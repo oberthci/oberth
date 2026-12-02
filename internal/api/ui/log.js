@@ -17,9 +17,15 @@ async function loadLog(view, path, args, regions, restart) {
     if (signal.aborted) return;
     const target = native ? args : result.containers?.at(-1);
     const following = result.meta.follow && args.byte_offset === undefined && target;
+    let snapshot;
     if (following) {
      const source = JSON.stringify([path, target.node_id, target.container]);
-     if (regions.streamSource !== source) { resetLog(regions, ""); regions.streamBytes = 0; regions.streamSource = source; }
+     const skip = result.meta.follow_skip_bytes || 0;
+     if (regions.streamSource !== source) {
+      resetLog(regions, skip || result.meta.assist_lines?.length ? result.content || "" : "");
+      regions.streamBytes = skip; regions.streamSource = source;
+     }
+     if (skip || result.meta.assist_lines?.length || regions.output.querySelector(".assist-banner")) snapshot = {content: result.content || "", marked: result.meta.assist_lines || [], skip};
     } else {
      const content = result.content || "", shown = regions.output.textContent;
      const keep = regions.streamSource && (result.meta.copying || result.meta.waiting || shown.endsWith(content) || shown.startsWith(content));
@@ -27,6 +33,9 @@ async function loadLog(view, path, args, regions, restart) {
      else if (!keep && content !== shown) resetLog(regions, content);
      if (!result.meta.copying && !result.meta.waiting) regions.streamSource = null;
     }
+    const content = result.content || "", shown = regions.output.textContent;
+    const markOffset = shown.startsWith(content) ? 0 : shown.lastIndexOf(content);
+    if (!following && markOffset >= 0 && (result.meta.assist_lines?.length || regions.output.querySelector(".assist-banner"))) markLog(regions, content, result.meta.assist_lines || [], markOffset);
     const open = regions.status.querySelector("details")?.open;
     const status = [...(result.containers || []).map(item => h("p", {}, "Container: " + item.container)), h("p", {}, result.display_reason || result.meta.reason || (result.content ? "" : copy.emptyLog[0])), logUsage(result.usage), detail(result.detail || result.meta.detail, open)].filter(Boolean);
     if (regions.status.childNodes.length !== status.length || status.some((node, index) => !node.isEqualNode(regions.status.childNodes[index]))) regions.status.replaceChildren(...status);
@@ -43,7 +52,7 @@ async function loadLog(view, path, args, regions, restart) {
     if (result.meta.copying || (result.meta.follow && args.byte_offset === undefined && !target)) { delay = 250; await waitRetry(250, signal); continue; }
     if (waiting) { await waitLogRetry(view, delay, signal); delay = Math.min(5000, delay * 2); continue; }
     if (!result.meta.follow || args.byte_offset !== undefined || !target) return;
-    await streamLog(path, target, {regions, signal});
+    await streamLog(path, target, {regions, signal, snapshot});
     await waitRetry(readSpacing, signal);
    } catch (error) {
     if (signal.aborted) return;
@@ -86,13 +95,23 @@ async function waitLogRetry(view, milliseconds, signal) {
 async function streamLog(path, target, context) {
  const {regions, signal} = context;
  const response = await exchange(path + "/containerlog/stream?" + params({node_id: target.node_id, container: target.container}), {signal});
- const reader = response.body.getReader(), decoder = new TextDecoder("utf-8", {ignoreBOM: true}), replay = regions.streamBytes || 0;
- let received = 0, pending = new Uint8Array();
+ const reader = response.body.getReader(), decoder = new TextDecoder("utf-8", {ignoreBOM: true}), replay = Math.max(regions.streamBytes || 0, context.snapshot?.skip || 0);
+ const checkpointDecoder = context.snapshot ? new TextDecoder("utf-8", {ignoreBOM: true}) : null;
+ let snapshot = context.snapshot, trailing = 0, received = 0, pending = new Uint8Array();
  try {
   while (!signal.aborted) {
    const part = await reader.read();
    if (signal.aborted) return;
    const bytes = part.value || new Uint8Array(), skip = Math.min(bytes.length, Math.max(0, replay - received));
+   if (snapshot) {
+    const start = Math.min(skip, Math.max(0, snapshot.skip - received));
+    trailing += checkpointDecoder.decode(bytes.subarray(start, skip), {stream: true}).length;
+    if (received + bytes.length >= replay) {
+     const offset = followSnapshot(regions, snapshot.content, trailing);
+     if (offset !== undefined) markLog(regions, snapshot.content, snapshot.marked, offset);
+     regions.streamBytes = replay; snapshot = null;
+    }
+   }
    received += bytes.length;
    if (bytes.length > skip) {
     const chunk = new Uint8Array(pending.length + bytes.length - skip);
@@ -127,6 +146,67 @@ function resetLog(regions, text) {
  regions.liveBytes = next.liveBytes; regions.lines = next.lines; regions.open = next.open;
  numberLines(regions);
 }
+// A retained assist checkpoint ends at a native byte cursor. Insert its new
+// suffix before any native bytes already streamed past that cursor.
+function followSnapshot(regions, content, trailing) {
+ const shown = regions.output.textContent;
+ if (trailing > shown.length) return;
+ const prefix = shown.slice(0, shown.length - trailing);
+ if (prefix.endsWith(content)) return prefix.length - content.length;
+ const overlap = logOverlap(prefix, content), added = content.slice(overlap);
+ appendLive(regions, added, logBoundary(regions.output, prefix.length));
+ return prefix.length - overlap - (shown.length + added.length - regions.output.textContent.length);
+}
+// Longest suffix/prefix overlap, bounded by the snapshot rather than the log history.
+function logOverlap(shown, content) {
+ const lengths = new Uint32Array(content.length);
+ for (let i = 1, match = 0; i < content.length; i++) {
+  while (match && content[i] !== content[match]) match = lengths[match - 1];
+  if (content[i] === content[match]) match++;
+  lengths[i] = match;
+ }
+ let match = 0;
+ for (let i = Math.max(0, shown.length - content.length); i < shown.length; i++) {
+  const character = shown[i];
+  while (match && (match === content.length || character !== content[match])) match = lengths[match - 1];
+  if (character === content[match]) match++;
+ }
+ return match;
+}
+// Split only the affected text node. Earlier nodes and selections stay in place.
+function logBoundary(output, offset) {
+ for (const node of output.childNodes) {
+  const length = node.textContent.length;
+  if (!offset) return node;
+  if (offset < length) {
+   const next = node.splitText(offset), encoder = new TextEncoder();
+   node.logBytes = encoder.encode(node.data).length; next.logBytes = encoder.encode(next.data).length;
+   return next;
+  }
+  offset -= length;
+ }
+ return null;
+}
+function markLog(regions, content, marked, offset) {
+ const shownLength = regions.output.textContent.length, wanted = new Map(), lines = content.match(/[^\n]*\n|[^\n]+$/g) || [], trusted = new Set(marked);
+ let at = offset;
+ lines.forEach((line, index) => { if (trusted.has(index) && at >= 0 && at + line.length <= shownLength) wanted.set(at, at + line.length); at += line.length; });
+ let start = 0;
+ for (const node of [...regions.output.childNodes]) {
+  const end = start + node.textContent.length;
+  if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains("assist-banner") && start < at && end > offset) {
+   if (wanted.get(start) === end) wanted.delete(start);
+   else { node.querySelector(".assist-log-mark")?.remove(); node.replaceWith(...node.childNodes); }
+  }
+  start = end;
+ }
+ for (const [start, end] of wanted) {
+  const after = logBoundary(regions.output, end), first = logBoundary(regions.output, start), span = h("span", {class: "assist-banner"});
+  regions.output.insertBefore(span, first); span.logBytes = 0;
+  for (let node = first; node !== after;) { const next = node.nextSibling; span.logBytes += node.logBytes; span.append(node); node = next; }
+  if (span.textContent.startsWith("##### Oberth assist cycle ")) { const mark = assistMark(1); mark.classList.add("assist-log-mark"); span.prepend(mark); }
+ }
+}
 function newlines(text) {
  let count = 0;
  for (let index = text.indexOf("\n"); index >= 0; index = text.indexOf("\n", index + 1)) count++;
@@ -151,25 +231,25 @@ function numberLines(regions) {
  }
  gutter.lines = total;
 }
-function appendLive(regions, text) {
+function appendLive(regions, text, before = null) {
  if (regions.liveBytes === undefined) { const initial = regions.output.textContent; resetLog(regions, initial); }
  const encoder = new TextEncoder(), decoder = new TextDecoder("utf-8", {ignoreBOM: true}), bytes = encoder.encode(text);
  for (let offset = 0; offset < bytes.length;) {
-  let tail = regions.output.lastChild;
-  if (!tail || tail.logBytes > 4092) { tail = document.createTextNode(""); tail.logBytes = 0; regions.output.append(tail); }
+  let tail = before ? before.previousSibling : regions.output.lastChild;
+  if (!tail || tail.nodeType !== Node.TEXT_NODE || tail.logBytes > 4092) { tail = document.createTextNode(""); tail.logBytes = 0; regions.output.insertBefore(tail, before); }
   let end = Math.min(offset + 4096 - tail.logBytes, bytes.length);
   while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
   tail.appendData(decoder.decode(bytes.subarray(offset, end)));
   tail.logBytes += end - offset; regions.liveBytes += end - offset; offset = end;
  }
  regions.lines = (regions.lines || 0) + newlines(text);
- if (text) regions.open = !text.endsWith("\n");
+ if (text) regions.open = !(before ? regions.output.lastChild.textContent : text).endsWith("\n");
  if (regions.liveBytes > 1048576) {
   regions.status.replaceChildren(empty(copy.logBound));
   while (regions.liveBytes > 1048576) {
    const head = regions.output.firstChild;
    let cut = regions.liveBytes - 1048576;
-   if (cut >= head.logBytes) { regions.liveBytes -= head.logBytes; regions.lines -= newlines(head.data); head.remove(); continue; }
+   if (cut >= head.logBytes || head.nodeType !== Node.TEXT_NODE) { regions.liveBytes -= head.logBytes; regions.lines -= newlines(head.textContent); head.remove(); continue; }
    const bytes = encoder.encode(head.data), before = head.data;
    while (cut < bytes.length && (bytes[cut] & 0xc0) === 0x80) cut++;
    head.data = decoder.decode(bytes.subarray(cut)); head.logBytes -= cut; regions.liveBytes -= cut;

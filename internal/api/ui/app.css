@@ -424,3 +424,6 @@ a.repo-group .chevron { visibility: hidden; }
 .upstream-actions { display: flex; gap: 6px; padding: 2px 8px 6px; }
 @media (min-width: 760px) and (max-width: 1199px) { header { flex-wrap: wrap; padding-block: 8px; } nav { order: 3; flex-basis: 100%; } }
 @media (max-width: 759px) { #upstream-options { position: fixed; right: 12px; top: 46px; } #upstream-toggle { padding-inline: 6px; font-size: 11px; } header { gap: 6px; } header > button { padding-inline: 6px; } }
+
+.assist-banner { color: var(--muted); }
+.assist-log-mark { margin-right: .4em; }

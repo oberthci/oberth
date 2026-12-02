@@ -42,7 +42,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 		return out, err
 	}
 	before := func(ctx context.Context) (string, error) {
-		cycle, err := s.acceptHeldCycle(ctx, a.Identity, h)
+		cycle, err := s.acceptHeldCycle(ctx, a.Identity, h, q.Note)
 		if err != nil {
 			return "", err
 		}
@@ -63,6 +63,7 @@ func (s *Service) checkpointHold(ctx context.Context, actor string, lease holdLe
 	}
 	q := holdCycleIntent(current, h, "checkpoint")
 	q.Cycle.Cause, q.Cycle.Exit = result.Cause, result.Exit
+	q.Cycle.ExecSHA256 = result.ExecSHA256
 	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: actor}, q)
 }
 
@@ -123,7 +124,7 @@ func heldCycleResult(h model.LiveHold, cycle model.AssistCycle) (model.HoldResul
 	}
 	return model.HoldResult{}, false
 }
-func (s *Service) acceptHeldCycle(ctx context.Context, actor string, h model.LiveHold) (model.AssistCycle, error) {
+func (s *Service) acceptHeldCycle(ctx context.Context, actor string, h model.LiveHold, note string) (model.AssistCycle, error) {
 	release, err := s.acquire(ctx, "hold:"+h.RunID)
 	if err != nil {
 		return model.AssistCycle{}, err
@@ -134,6 +135,8 @@ func (s *Service) acceptHeldCycle(ctx context.Context, actor string, h model.Liv
 		return model.AssistCycle{}, err
 	}
 	intent := holdCycleIntent(current, h, "resume")
+	intent.Note = stateport.AssistNote(note)
+	intent.FailedExit = new(h.OriginalExit)
 	if err = s.c.HoldStore.Assist(ctx, stateport.Action{Actor: actor}, intent); err != nil {
 		return model.AssistCycle{}, err
 	}

@@ -43,6 +43,10 @@ type Logs struct {
 	KeepFunc       func(string, []runlog.ContainerLog)
 }
 
+func (Logs) Assist(_ context.Context, _ string, _ runlog.ContainerLog, input runlog.AssistCapture) error {
+	return input.Source.Close()
+}
+
 func (f Logs) Containers(ctx context.Context, id string) ([]runlog.ContainerLog, error) {
 	if f.ContainersFunc != nil {
 		return f.ContainersFunc(ctx, id)

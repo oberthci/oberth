@@ -18,6 +18,9 @@ func position(saved index, entry ContainerLog) int {
 	return -1
 }
 func binding(entry ContainerLog) error {
+	if entry.FinalExit != nil && (*entry.FinalExit < 0 || *entry.FinalExit > 255) {
+		return storage(invalidRetainedContainerSpanReason, nil)
+	}
 	for _, value := range []string{entry.NodeID, entry.PodUID, entry.PodName, entry.Namespace, entry.Container} {
 		if value == "" || len(value) > 1024 || strings.ContainsAny(value, "\x00\r\n") {
 			return publicerr.New(publicerr.InvalidInput, incompleteNativeContainerIdentityReason, bindingRemedy, nil)

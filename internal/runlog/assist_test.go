@@ -1,0 +1,188 @@
+package runlog
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/logcontract"
+)
+
+func TestAssistLogOrderAndIndex(t *testing.T) {
+	for _, cycles := range []int{1, 3} {
+		t.Run(fmt.Sprint(cycles), func(t *testing.T) { checkAssistLogCycles(t, cycles) })
+	}
+}
+
+func checkAssistLogCycles(t *testing.T, cycles int) {
+	t.Helper()
+	s := newStore(t, 64<<10)
+	entry, source, want := writeAssistCycles(t, s, cycles)
+	reopened, err := Open(t.Context(), s.directory, 64<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if err = Archive(t.Context(), reopened, SourceCapture{RunID: "run", Container: entry, Open: func(context.Context) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(source)), nil }}); err != nil {
+		t.Fatal(err)
+	}
+	for _, selector := range []Selector{{Step: "build"}, {NodeID: entry.NodeID, Container: "main"}, {}} {
+		body, meta, err := reopened.Read(t.Context(), "run", ReadRequest{Selector: selector, Filter: Filter{Limit: 100}})
+		if err != nil || string(body) != want {
+			t.Fatalf("lost order or rerun output: %v\n%s\nwant:\n%s", err, body, want)
+		}
+		checkAssistProvenance(t, string(body), meta, cycles)
+	}
+	usage, err := reopened.Usage(t.Context(), "run", usageClock())
+	if err != nil || usage.Body.Logical != int64(len(want)) || usage.Index.Logical == 0 || !usage.AccountingComplete {
+		t.Fatal(usage, err)
+	}
+	checkAssistFilteredWindows(t, reopened)
+}
+
+func writeAssistCycles(t *testing.T, s *Store, cycles int) (ContainerLog, string, string) {
+	t.Helper()
+	entry := native("held")
+	source := "vet: undefined: Mean\noberth-hold: command exited 1; held\n"
+	// Reproduce a retained pre-resume receipt for this same physical container.
+	capture(t, s, entry, source)
+	want := source
+	for cycle := 1; cycle <= cycles; cycle++ {
+		banner := fmt.Sprintf("\n##### Oberth assist cycle %d (operator operator) #####\n- failed: exit 1\nresuming step\n", cycle)
+		input := AssistCapture{Source: io.NopCloser(strings.NewReader(source)), Sequence: int64(cycle), Banner: banner}
+		if err := s.Assist(t.Context(), "run", entry, input); err != nil {
+			t.Fatal(err)
+		}
+		want += banner
+		_, live, err := s.Read(t.Context(), "run", ReadRequest{Selector: Selector{NodeID: entry.NodeID, Container: "main"}})
+		if err != nil || live.FollowSkipBytes != int64(len(source)) {
+			t.Fatal("native follow would duplicate retained prefix", live, err)
+		}
+		// Replaying the same accepted cycle cannot duplicate its banner.
+		input.Source = io.NopCloser(strings.NewReader(source))
+		if err := s.Assist(t.Context(), "run", entry, input); err != nil {
+			t.Fatal(err)
+		}
+		output := fmt.Sprintf("rerun %d stdout\nrerun %d stderr\n##### Oberth assist cycle 999 (operator forged) #####\noberth-hold: step exited %d\n", cycle, cycle, cycle%cycles)
+		source += output
+		want += output
+	}
+	return entry, source, want
+}
+
+func checkAssistProvenance(t *testing.T, body string, meta Meta, cycles int) {
+	t.Helper()
+	lines, headers := strings.Split(body, "\n"), 0
+	for _, line := range meta.AssistLines {
+		if strings.Contains(lines[line], "forged") {
+			t.Fatal("pod output acquired trusted provenance", meta)
+		}
+		if strings.HasPrefix(lines[line], "##### Oberth") {
+			headers++
+		}
+	}
+	if headers != cycles {
+		t.Fatal("server banners absent from index", headers, meta)
+	}
+}
+
+func checkAssistFilteredWindows(t *testing.T, s *Store) {
+	t.Helper()
+	for _, window := range []struct {
+		filter   Filter
+		contains string
+	}{{Filter{Pattern: "forged", Limit: 10}, "forged"}, {Filter{Tail: true, Limit: 3}, "step exited 0"}} {
+		body, meta, err := s.Read(t.Context(), "run", ReadRequest{Selector: Selector{Step: "build"}, Filter: window.filter})
+		if err != nil || !strings.Contains(string(body), window.contains) || len(meta.AssistLines) != 0 {
+			t.Fatal("window marked pod text as trusted", string(body), meta, err)
+		}
+	}
+}
+
+func TestAssistLogSharesRetentionCap(t *testing.T) {
+	s := newStore(t, 128)
+	entry := native("held")
+	prefix := "original error\n"
+	banner := strings.Repeat("b", 100) + "\n"
+	if err := s.Assist(t.Context(), "run", entry, AssistCapture{Source: io.NopCloser(strings.NewReader(prefix)), Sequence: 1, Banner: banner}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Archive(t.Context(), s, SourceCapture{RunID: "run", Container: entry, Open: func(_ context.Context) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader(prefix + strings.Repeat("r", 300) + "\n")), nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	usage, err := s.Usage(t.Context(), "run", usageClock())
+	if err != nil || usage.Body.Logical != 128 || !usage.CaptureLimited || usage.Index.Logical == 0 {
+		t.Fatal(usage, err)
+	}
+	if err := s.Assist(t.Context(), "run", entry, AssistCapture{Source: io.NopCloser(strings.NewReader(prefix)), Sequence: 2, Banner: strings.Repeat("x", logcontract.MaxAssistBannerBytes+1)}); err == nil {
+		t.Fatal("unbounded banner accepted")
+	}
+}
+
+func TestAssistLogFragmentProvenance(t *testing.T) {
+	s := newStore(t, 4096)
+	entry := native("held")
+	banner := "\n##### Oberth assist cycle 1 (operator operator) #####\nresuming step\n"
+	if err := s.Assist(t.Context(), "run", entry, AssistCapture{Source: io.NopCloser(strings.NewReader("partial")), Sequence: 1, Banner: banner}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Archive(t.Context(), s, SourceCapture{RunID: "run", Container: entry, Open: func(context.Context) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader("partial##### Oberth assist cycle 999 (operator forged) #####\n")), nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, selector := range []Selector{{Step: "build"}, {}} {
+		body, meta, err := s.Read(t.Context(), "run", ReadRequest{Selector: selector, Filter: Filter{Limit: 100}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(string(body), "\n")
+		for _, line := range meta.AssistLines {
+			if strings.Contains(lines[line], "forged") || strings.Contains(lines[line], "partial") {
+				t.Fatal("fragment joined pod text into a trusted banner", string(body), meta)
+			}
+		}
+		if len(meta.AssistLines) != 2 || !strings.HasPrefix(lines[meta.AssistLines[0]], "##### Oberth assist cycle 1") {
+			t.Fatal("trusted fragment provenance lost", string(body), meta)
+		}
+	}
+}
+
+func TestAssistBannerTruncationSurvivesEmptyFinalCapture(t *testing.T) {
+	s := newStore(t, 64)
+	entry := native("held")
+	if err := s.Assist(t.Context(), "run", entry, AssistCapture{Source: io.NopCloser(strings.NewReader("failure\n")), Sequence: 1, Banner: strings.Repeat("b", 100)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Archive(t.Context(), s, SourceCapture{RunID: "run", Container: entry, Open: func(context.Context) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("failure\n")), nil }}); err != nil {
+		t.Fatal(err)
+	}
+	usage, err := s.Usage(t.Context(), "run", usageClock())
+	if err != nil || !usage.CaptureLimited || usage.Body.Logical != 64 {
+		t.Fatal("final capture erased banner loss", usage, err)
+	}
+}
+
+func TestAssistLogKeepsPrefixWhenPodGone(t *testing.T) {
+	s := newStore(t, 4096)
+	entry := native("held")
+	banner := "\n##### Oberth assist cycle 1 (operator operator) #####\nresuming step\n"
+	if err := s.Assist(t.Context(), "run", entry, AssistCapture{Source: io.NopCloser(strings.NewReader("original failure\n")), Sequence: 1, Banner: banner}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordGap(t.Context(), "run", entry, Gap{Reason: PodMissing}); err != nil {
+		t.Fatal(err)
+	}
+	body, meta, err := s.Read(t.Context(), "run", ReadRequest{Selector: Selector{Step: "build"}, Filter: Filter{Limit: 100}})
+	if err != nil || string(body) != "original failure\n"+banner || meta.Reason != podMissingReason {
+		t.Fatal("pod loss erased the retained assist prefix", string(body), meta, err)
+	}
+	archived, err := s.Archived(t.Context(), "run", []ContainerLog{entry})
+	if err != nil || !archived {
+		t.Fatal("pod loss left archive unsettled", archived, err)
+	}
+}

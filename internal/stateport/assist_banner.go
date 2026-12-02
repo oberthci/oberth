@@ -1,0 +1,98 @@
+package stateport
+
+import (
+	"fmt"
+	"strings"
+	"unicode"
+
+	"github.com/oberthci/oberth/internal/model"
+)
+
+const MaxAssistLogAudits = 65
+
+// AssistNote is deliberately supplied prose, limited to one labelled line.
+func AssistNote(value string) string { return assistLine(value, 200) }
+
+func assistLine(value string, limit int) string {
+	value = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return ' '
+		}
+		return r
+	}, value)
+	runes := []rune(strings.Join(strings.Fields(value), " "))
+	return string(runes[:min(len(runes), limit)])
+}
+
+// AssistBanner renders only recorded metadata. Argv stays redacted exactly as in audit.
+func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
+	matched := cycleAudits(c, audits)
+	note, failed := "", "unknown"
+	for _, a := range matched {
+		if a.Cycle.Operation == "resume" {
+			note = a.Note
+			if a.FailedExit != nil {
+				failed = fmt.Sprint(*a.FailedExit)
+			}
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n##### Oberth assist cycle %d (operator %s) #####\n- failed: exit %s\n", c.Sequence, assistLine(c.Actor, 120), failed)
+	count := assistExecLines(&b, matched)
+	if len(audits) == MaxAssistLogAudits || count > 16 {
+		b.WriteString("- exec: additional audit entries omitted\n")
+	}
+	fmt.Fprintf(&b, "- changed: %d files; patch sha256 %s\n", len(c.Patch.Files), c.Patch.Digest)
+	if note != "" {
+		fmt.Fprintf(&b, "operator note: %s\n", AssistNote(note))
+	}
+	b.WriteString("resuming step\n")
+	return b.String()
+}
+
+func cycleAudits(c model.AssistCycle, audits []HoldAudit) []HoldAudit {
+	var matched []HoldAudit
+	for _, a := range audits {
+		if a.NodeID == c.NodeID && a.PodUID == c.PodUID && a.Cycle != nil && a.Cycle.Generation == c.Generation && a.Cycle.NativeUID == c.NativeUID {
+			matched = append(matched, a)
+		}
+	}
+	return matched
+}
+
+type assistExec struct {
+	digest   string
+	argc     int
+	exit     string
+	finished bool
+}
+
+func assistExecLines(b *strings.Builder, audits []HoldAudit) int {
+	var commands []assistExec
+	for _, a := range audits {
+		switch a.Cycle.Operation {
+		case "exec":
+			commands = append(commands, assistExec{digest: a.ArgvSHA256, argc: a.Argc, exit: "unknown"})
+		case "checkpoint":
+			finishAssistExec(commands, *a.Cycle)
+		}
+	}
+	for _, command := range commands[:min(16, len(commands))] {
+		fmt.Fprintf(b, "- exec: [redacted; argc %d; sha256 %s] -> exit %s\n", command.argc, command.digest, command.exit)
+	}
+	return len(commands)
+}
+
+func finishAssistExec(commands []assistExec, receipt AssistCycleChange) {
+	for i := range commands {
+		c := &commands[i]
+		if c.finished || c.digest != receipt.ExecSHA256 {
+			continue
+		}
+		c.finished = true
+		if receipt.Exit != nil {
+			c.exit = fmt.Sprint(*receipt.Exit)
+		}
+		return
+	}
+}

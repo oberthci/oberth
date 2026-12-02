@@ -366,3 +366,7 @@ func assertCollectionHistoryUnchanged(t *testing.T, f deadlineTrial, tr *trackin
 		t.Fatal("expired historical collection is still tracked")
 	}
 }
+
+func (*deadlineLogs) Assist(_ context.Context, _ string, _ runlog.ContainerLog, input runlog.AssistCapture) error {
+	return input.Source.Close()
+}

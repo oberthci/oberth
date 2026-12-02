@@ -169,7 +169,7 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 					cause = "exec_timeout"
 				}
 			}
-			_ = s.checkpointHold(ctx, r.actor.Identity, lease, stateport.AssistCycleChange{Cause: cause, Exit: exit})
+			_ = s.checkpointHold(ctx, r.actor.Identity, lease, stateport.AssistCycleChange{Cause: cause, Exit: exit, ExecSHA256: (stateport.HoldAction{Argv: q.Argv}).Audit("").ArgvSHA256})
 		}
 		return out, err
 	}, nil
