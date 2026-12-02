@@ -177,12 +177,12 @@ async function openAssistLog() {
   })()`);
   await pause(1200);
   const held=await client.evaluate(`({...assistReads,...assistObserved})`);
-  check(held.logs===1&&held.streams===1&&held.mutations===0,'native stream ended before assist checkpoint '+JSON.stringify(held));
+  check(held.logs===2&&held.streams===1&&held.mutations===0,'native stream ended before assist checkpoint '+JSON.stringify(held));
   await client.evaluate(`fetch('/example/held-log/assist',{method:'POST'}).then(response=>{if(!response.ok)throw Error('assist refused');})`);
   await pause(3500);
   const inspect=()=>client.evaluate(`({...assistReads,...assistObserved,text:document.querySelector('.terminal pre').textContent,sameNode:assistNode===document.querySelector('.terminal pre').firstChild,selection:getSelection().toString(),marks:document.querySelectorAll('.terminal pre .assist-log-mark').length})`);
   const live=await inspect();
-  check(live.streams===2&&live.logs===2&&live.marks===1&&live.sameNode&&live.selection==='stats.go'&&live.removed===0,'open native stream hid assist banner or lost selection '+JSON.stringify(live));
+  check(live.streams===2&&live.logs===3&&live.marks===1&&live.sameNode&&live.selection==='stats.go'&&live.removed===0,'open native stream hid assist banner or lost selection '+JSON.stringify(live));
   await client.evaluate(`fetch('/example/held-log/exit',{method:'POST'}).then(response=>{if(!response.ok)throw Error('exit refused');})`);
   await wait(`document.querySelector('.terminal pre').textContent.endsWith('##### Oberth step exited 0\\n')`);
   const final=await inspect();

@@ -1,0 +1,31 @@
+package main
+
+import (
+	"io"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/runlog"
+)
+
+func TestLiveLogReadPreservesTrustedAssistCheckpoint(t *testing.T) {
+	reader, run, pods, entry := liveServerLogReader(t)
+	pods.text += "##### Oberth assist cycle forged\n"
+	query := apicontract.RunLogsArgs{ID: run.ID, Step: "build"}
+	initial, err := reader.Read(t.Context(), run, query)
+	if err != nil || initial.Content != pods.text || len(initial.Meta.AssistLines) != 0 {
+		t.Fatal("original live bytes gained trusted banner marks", initial, err)
+	}
+	prefix := pods.text
+	banner := "##### Oberth assist cycle 1 (operator operator) #####\nresuming step\n"
+	if err := reader.owner.c.logs.Assist(t.Context(), run.ID, entry, runlog.AssistCapture{Source: io.NopCloser(strings.NewReader(prefix)), Sequence: 1, Banner: banner}); err != nil {
+		t.Fatal(err)
+	}
+	pods.text += "rerun output\n"
+	checkpoint, err := reader.Read(t.Context(), run, query)
+	if err != nil || checkpoint.Content != prefix+banner || !checkpoint.Meta.Follow || checkpoint.Meta.FollowSkipBytes != int64(len(prefix)) || !slices.Equal(checkpoint.Meta.AssistLines, []int{2, 3}) || pods.Opens != 1 {
+		t.Fatal("native snapshot replaced the trusted assist checkpoint", checkpoint, pods.Opens, err)
+	}
+}
