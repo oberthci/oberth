@@ -131,6 +131,9 @@ func TestDocumentationUsesNativeCapacityAndPublicationLocks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if !strings.Contains(strings.ToLower(string(raw)), "semaphores are refused") {
+			t.Fatal("guide omits semaphore refusal", name)
+		}
 		if strings.Contains(string(raw), "oberth-sync-limits") {
 			t.Fatal("guide refers to shared lock sizes", name)
 		}

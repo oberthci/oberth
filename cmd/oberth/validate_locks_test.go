@@ -11,11 +11,13 @@ import (
 	"github.com/oberthci/oberth/internal/api/fake"
 )
 
-func TestValidateLockPlacementIsSuccessfulFinding(t *testing.T) {
+func TestValidateLocksAdmitMutexesAndRefuseSemaphores(t *testing.T) {
 	for _, lock := range []string{"mutexes: [{name: forge/org/repo/build}]", "semaphores: [{configMapKeyRef: {name: oberth-sync-limits, key: build}}]"} {
 		for _, carrier := range []string{"workflow", "steps"} {
 			for _, format := range []string{"text", "json"} {
-				validateLockCase(t, lock, carrier, format)
+				t.Run(lock+"/"+carrier+"/"+format, func(t *testing.T) {
+					validateLockCase(t, lock, carrier, format)
+				})
 			}
 		}
 	}
@@ -40,7 +42,18 @@ func validateLockCase(t *testing.T, lock, carrier, format string) {
 	if format == "json" {
 		args = append(args, "--json")
 	}
-	if code := app.run(t.Context(), args); code != 0 {
+	code := app.run(t.Context(), args)
+	if strings.HasPrefix(lock, "semaphores:") {
+		if code != 1 {
+			t.Fatal("semaphore did not refuse", carrier, code, out.String(), diagnostic.String())
+		}
+		if format == "text" {
+			out = diagnostic
+		}
+		assertSemaphoreValidation(t, out, path+".semaphores[0]", format)
+		return
+	}
+	if code != 0 {
 		t.Fatal("lock placement refused", carrier, code, diagnostic.String())
 	}
 	assertLockOutput(t, out, path, format)
@@ -55,5 +68,26 @@ func assertLockOutput(t *testing.T, out *bytes.Buffer, path, format string) {
 		}
 	} else if !strings.Contains(out.String(), path) || !strings.Contains(out.String(), "leaf templates") {
 		t.Fatal("advisory absent from text", out.String())
+	}
+}
+
+func assertSemaphoreValidation(t *testing.T, out *bytes.Buffer, path, format string) {
+	t.Helper()
+	if format == "json" {
+		var result validationResult
+		if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.OK || len(result.Refusals) != 1 || len(result.Findings) != 0 {
+			t.Fatal("semaphore refusal absent from JSON", out.String(), err)
+		}
+		f := result.Refusals[0]
+		if f.Code != "semaphore" || f.Path != path || f.Advisory {
+			t.Fatal("semaphore refusal lost its declaration", f)
+		}
+	} else {
+		text := strings.Join(strings.Fields(out.String()), " ")
+		for _, fact := range []string{path, "semaphores are not admitted", "resource requests and affinity", "repository mutex"} {
+			if !strings.Contains(text, fact) {
+				t.Fatal("semaphore refusal lacks remedy or declaration", fact, text)
+			}
+		}
 	}
 }

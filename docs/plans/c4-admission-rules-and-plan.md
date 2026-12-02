@@ -136,9 +136,9 @@ containers keep separate log selectors within native attempt evidence.
   metadata, executor names/volumes/env and ungranted credentials in every carrier,
   including defaults, inline calls and hooks. Preserve native placement, resources,
   priority, retries and optional deadlines. Workflow podPriorityClassName aliases oberth-run-release/promotion/qualification/lint resolve to the installation class before sealing. Native Workflow/Pod priority mismatches and unmanaged class references produce bounded advisories after defaults merge; other native fields and intentional serialization remain authored. Installed run classes use Never preemption; custom classes remain the operator's responsibility. Mutex names must be literal
-  `<upstream>/<organization>/<repository>/<lock>` for the run's repository; mutex and semaphore namespaces must be omitted. Offline validation without a repository checks only the mutex shape, with nonempty literal parts.
-  Mutexes and semaphores on a Steps/DAG template or the workflow produce a non-blocking advisory naming the declaration and suggesting leaf locks; admission preserves the authored lock.
-  Semaphore reads stay in same-namespace `oberth-sync-limits`. No CPU math, capacity queue, numeric resource grant,
+  `<upstream>/<organization>/<repository>/<lock>` for the run's repository; mutex namespaces must be omitted. Offline validation without a repository checks only the mutex shape, with nonempty literal parts.
+  Mutexes on a Steps/DAG template or the workflow produce a non-blocking advisory naming the declaration and suggesting leaf locks; admission preserves the authored lock.
+  Semaphores are refused in every workflow and template carrier; capacity uses requests and affinity, exclusivity uses repository mutexes. No CPU math, capacity queue, numeric resource grant,
   release lock or C4 run cap; the sole run cap belongs to Argo globally.
 - Validate exact grant audiences and main-only read-only token mounts. Projections
   expire in 600–3600 seconds; the store login token is mounted under the reserved

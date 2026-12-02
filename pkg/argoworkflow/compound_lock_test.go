@@ -11,7 +11,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
-func TestCompoundLocksAreAdvisoriesInInspectAndSubmit(t *testing.T) {
+func TestCompoundLocksAdmitMutexesAndRefuseSemaphores(t *testing.T) {
 	for _, kind := range []string{"mutex", "semaphore"} {
 		for _, carrier := range []string{"workflow", "steps", "dag", "leaf"} {
 			for _, mode := range []admissioncontract.Mode{admissioncontract.ModeInspect, admissioncontract.ModeSubmit} {
@@ -31,6 +31,13 @@ func checkCompoundLock(t *testing.T, kind, carrier string, mode admissioncontrac
 	r.IdentityRequest.Mode = mode
 	before := bytes.Clone(r.Document)
 	prepared, err := Prepare(t.Context(), r, Policy{}, identityHooks())
+	if kind == "semaphore" {
+		findings := admissionFindings(t, err)
+		if prepared != nil || len(findings) != 1 || findings[0].Advisory || findings[0].Code != "semaphore" || findings[0].Path != wantPath+".semaphores[0]" {
+			t.Fatal("semaphore must refuse without a lock-placement advisory", findings)
+		}
+		return
+	}
 	if err != nil || prepared == nil {
 		t.Fatal("lock placement refused admission", err)
 	}
@@ -44,14 +51,14 @@ func compoundLockWorkflow(kind, carrier string) (*wfv1.Workflow, string) {
 	w := simpleWorkflow()
 	sync := &wfv1.Synchronization{Mutexes: []*wfv1.Mutex{{Name: "forge/org/repo/publish"}}}
 	if kind == "semaphore" {
-		sync = &wfv1.Synchronization{Semaphores: []*wfv1.SemaphoreRef{{ConfigMapKeyRef: &corev1.ConfigMapKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "oberth-sync-limits"}, Key: "build"}}}}
+		sync = &wfv1.Synchronization{Semaphores: []*wfv1.SemaphoreRef{{ConfigMapKeyRef: &corev1.ConfigMapKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "limits"}, Key: "build"}}}}
 	}
 	wantPath := `spec.templates["parent"].synchronization`
 	switch carrier {
 	case "workflow":
 		w.Spec.Synchronization, wantPath = sync, "spec.synchronization"
 	case "leaf":
-		w.Spec.Templates[0].Synchronization = sync
+		w.Spec.Templates[0].Synchronization, wantPath = sync, `spec.templates["main"].synchronization`
 	case "steps", "dag":
 		parent := wfv1.Template{Name: "parent", Synchronization: sync}
 		if carrier == "steps" {

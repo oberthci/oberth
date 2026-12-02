@@ -26,6 +26,7 @@ func messages() map[string]message {
 	maps.Copy(catalogue, parameterMessages())
 	maps.Copy(catalogue, nativeMessages())
 	maps.Copy(catalogue, grantMessages())
+	maps.Copy(catalogue, synchronizationMessages())
 	catalogue["store_config"] = message{reason, remedy}
 	catalogue["store_unverified"] = message{"Secret store configuration is unverified", remedy}
 	return catalogue
@@ -65,6 +66,15 @@ func grantMessages() map[string]message {
 		"device_inline":         {"inline step cannot hold a device grant", "Move this step to a named template, then ask the operator for its device grant."},
 		"resource_name":         {"resource name exceeds 317 bytes", "Use a qualified resource name of at most 317 bytes."},
 		"device_annotation":     {"device annotations bypass device grants", "Remove the annotation; request the device under resources and ask for its device grant."},
+	}
+}
+
+func synchronizationMessages() map[string]message {
+	return map[string]message{
+		"mutex_scope":     {"mutex is outside this repository", "Use a literal upstream/organization/repository/lock name for this repository."},
+		"sync_null":       {"synchronization entry is null", "Remove the null entry or replace it with a repository mutex."},
+		"semaphore":       {"semaphores are not admitted", "Use resource requests and affinity for capacity; use a repository mutex for exclusive access."},
+		"mutex_namespace": {"mutex namespace must be omitted", "Omit the mutex namespace."},
 	}
 }
 
@@ -108,9 +118,6 @@ func literalMessages() map[string]message {
 		"reserved":              {"field belongs to Oberth or the native executor", "Remove this field or rename it outside the reserved names."},
 		"host":                  {"field grants access to the node", "Remove host access and use Pod-local storage, networking and containers."},
 		"patch":                 {"Pod patch can replace the assigned identity", "Remove podSpecPatch and declare native fields directly."},
-		"mutex_scope":           {"mutex is outside this repository", "Use a literal upstream/organization/repository/lock name for this repository, or an oberth-sync-limits semaphore."},
-		"sync_null":             {"synchronization entry is null", "Remove the null entry or replace it with a named mutex or an oberth-sync-limits semaphore."},
-		"mutex_namespace":       {"mutex namespace must be omitted", "Omit the mutex namespace."},
 		"identity":              {"verified execution accounts are required", "Ask the operator to configure and verify the pipeline and resource accounts."},
 		"reference":             {"named namespaced template reference is required", "Use a literal namespaced templateRef and an existing named template."},
 		"cycle":                 {"shared template references contain a cycle", "Break the cycle containing a templateRef edge; local recursion is allowed."},

@@ -130,11 +130,10 @@ func mutexCarriers() []mutexCarrier {
 	}
 }
 
-func TestMutexAndSemaphoreNamesAreNotRewritten(t *testing.T) {
+func TestMutexNamesAreNotRewritten(t *testing.T) {
 	t.Parallel()
 	d := checkDocument{wf: simpleWorkflow(), request: requestFor(t, simpleWorkflow()), hooks: identityHooks()}
-	semaphoreDocument(&d)
-	d.wf.Spec.Synchronization.Mutexes = []*wfv1.Mutex{{Name: "forge/org/repo/publish"}}
+	d.wf.Spec.Synchronization = &wfv1.Synchronization{Mutexes: []*wfv1.Mutex{{Name: "forge/org/repo/publish"}}}
 	d.template().Synchronization = &wfv1.Synchronization{Mutexes: []*wfv1.Mutex{{Name: "forge/org/repo/build"}}}
 	d.sync(t)
 	prepared, err := Prepare(t.Context(), d.request, d.policy, d.hooks)

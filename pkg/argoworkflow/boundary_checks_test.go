@@ -154,9 +154,16 @@ func declarationChecks() []boundaryCheck {
 		{"r-labelsfrom", "reserved", "spec.workflowMetadata.labelsFrom[workflows.argoproj.io/workflow]", nil, func(d *checkDocument) {
 			d.wf.Spec.WorkflowMetadata = &wfv1.WorkflowMetadata{LabelsFrom: map[string]wfv1.LabelValueFrom{"workflows.argoproj.io/workflow": {Expression: "'server'"}}}
 		}},
-		{"r-sem-name", "read", "spec.synchronization.semaphores[0]", semaphoreDocument, func(d *checkDocument) { d.wf.Spec.Synchronization.Semaphores[0].ConfigMapKeyRef.Name = "private" }},
-		{"r-sem-namespace", "read", "spec.synchronization.semaphores[0]", semaphoreDocument, func(d *checkDocument) { d.wf.Spec.Synchronization.Semaphores[0].Namespace = "other" }},
-		{"r-sem-database", "read", "spec.synchronization.semaphores[0]", semaphoreDocument, func(d *checkDocument) {
+		{"r-sem-name", "semaphore", "spec.synchronization.semaphores[0]", nil, func(d *checkDocument) {
+			semaphoreDocument(d)
+			d.wf.Spec.Synchronization.Semaphores[0].ConfigMapKeyRef.Name = "private"
+		}},
+		{"r-sem-namespace", "semaphore", "spec.synchronization.semaphores[0]", nil, func(d *checkDocument) {
+			semaphoreDocument(d)
+			d.wf.Spec.Synchronization.Semaphores[0].Namespace = "other"
+		}},
+		{"r-sem-database", "semaphore", "spec.synchronization.semaphores[0]", nil, func(d *checkDocument) {
+			semaphoreDocument(d)
 			d.wf.Spec.Synchronization.Semaphores[0].Database = &wfv1.SyncDatabaseRef{Key: "private"}
 		}},
 		{"r-data", "read", template + ".data", nil, func(d *checkDocument) { d.template().Data = &wfv1.Data{} }},

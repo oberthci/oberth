@@ -30,9 +30,7 @@ func (g *graph) synchronization(s *wfv1.Synchronization, where string) {
 			g.refuse(fmt.Sprintf("%s.semaphores[%d]", where, i), "sync_null")
 			continue
 		}
-		if sem.Database != nil || sem.Namespace != "" || sem.ConfigMapKeyRef == nil || sem.ConfigMapKeyRef.Name != "oberth-sync-limits" || !literal(sem.ConfigMapKeyRef.Key) {
-			g.refuse(fmt.Sprintf("%s.semaphores[%d]", where, i), "read")
-		}
+		g.refuse(fmt.Sprintf("%s.semaphores[%d]", where, i), "semaphore")
 	}
 }
 func (g *graph) mutex(mutex *wfv1.Mutex, where string) {
