@@ -21,6 +21,7 @@ python_tests() {
     run python3 -I -m unittest discover -s hack -p 'test_ui.py'
     run python3 -I -m unittest discover -s hack -p 'test_docs.py'
     run python3 -I -m unittest discover -s hack/guards -p 'test_*.py'
+    run python3 -I -m unittest discover -s hack/train -p 'test_*.py'
     run python3 -I -m unittest discover -s hack/base-image -p 'test_*.py'
 }
 plan_tests() {
