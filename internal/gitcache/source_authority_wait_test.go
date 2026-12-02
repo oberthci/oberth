@@ -84,7 +84,8 @@ func (f *sourceWaitCase) prepare(t *testing.T) {
 		_ = s.Body.Close()
 	}
 	if f.path == "room" {
-		for i := range 2 {
+		// Fill every staged-archive slot so the load must wait for room.
+		for i := range f.cache.staged.capacity {
 			b := f.binding
 			b.Template += strings.Repeat("x", i+1)
 			s, err := f.cache.Stage(t.Context(), b)
