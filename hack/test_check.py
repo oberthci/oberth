@@ -15,6 +15,7 @@ import unittest
 from unittest.mock import patch
 
 import check_go
+from tools.gate_signal import running
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -278,8 +279,7 @@ class CheckFlow(unittest.TestCase):
                 self.assertEqual(128 + received, process.returncode, (directory / "cancel.log").read_text())
                 self.assertIn(f"status={128 + received}", (directory / "cancel.log").read_text().splitlines()[-1])
                 for stage, row in records.items():
-                    with self.assertRaises(ProcessLookupError, msg="check left a child alive"):
-                        os.kill(row["pid"], 0)
+                    self.assertFalse(running(row["pid"]), "check left a child alive")
                     self.assertFalse(any(Path(path).exists() for path in row["paths"]), "scratch survived cancellation")
                     self.assertFalse(Path(row["paths"][0]).parents[1].exists(), "compiler scratch root survived")
                     self.assertFalse(Path(row["paths"][1]).parent.exists(), "short scratch root survived")
