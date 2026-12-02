@@ -70,8 +70,7 @@ func (e admission) transform(ctx context.Context, w *wf.Workflow, in admissionco
 	}
 	if armedPlan(in.Plan) {
 		return eachTemplate(w, func(t *wf.Template, _ string) error {
-			appendPodEvidence(t, p, e.config.SecretStore)
-			return nil
+			return appendPodEvidence(w, t, p, e.config.SecretStore)
 		})
 	}
 	return nil

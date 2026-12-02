@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"context"
+	"encoding/json"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
@@ -58,15 +59,26 @@ func continuityKind(t *wf.Template) string {
 // Reuse source delivery's Pod-bound identity and durable receipt without fetching
 // an archive for a template that does not consume source. Unarmed siblings also
 // need continuity when any step in the run is armed.
-func appendPodEvidence(t *wf.Template, p nativebinding.Preparation, d runtimeconfig.SecretDelivery) {
+func appendPodEvidence(w *wf.Workflow, t *wf.Template, p nativebinding.Preparation, d runtimeconfig.SecretDelivery) error {
 	if !t.IsLeaf() || continuityKind(t) == "source" || d.BrokerAddress == "" {
-		return
+		return nil
+	}
+	// Argo resolves user-init mounts before PodSpecPatch. Workflow volumes are
+	// lookup-only here; template volumes would duplicate Argo's executor token.
+	if !slices.ContainsFunc(w.Spec.Volumes, func(v core.Volume) bool { return v.Name == "exec-sa-token" }) {
+		var patch core.PodSpec
+		if err := json.Unmarshal([]byte(executorTokenPatch), &patch); err != nil {
+			return err
+		}
+		w.Spec.Volumes = append(w.Spec.Volumes, patch.Volumes...)
 	}
 	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: core.Container{
 		Name: "oberth-pod-evidence", Image: p.HelperImage, Command: []string{"oberth", "internal-pod-evidence"},
-		Env:          []core.EnvVar{{Name: "OBERTH_SOURCE_ENDPOINT", Value: d.BrokerAddress}, {Name: "OBERTH_SOURCE_SERVER_NAME", Value: d.BrokerServerName}, {Name: "OBERTH_SOURCE_CA_PEM", Value: d.BrokerCAPEM}},
-		VolumeMounts: []core.VolumeMount{{Name: "exec-sa-token", MountPath: "/var/run/secrets/kubernetes.io/serviceaccount", ReadOnly: true}},
+		Env:             []core.EnvVar{{Name: "OBERTH_SOURCE_ENDPOINT", Value: d.BrokerAddress}, {Name: "OBERTH_SOURCE_SERVER_NAME", Value: d.BrokerServerName}, {Name: "OBERTH_SOURCE_CA_PEM", Value: d.BrokerCAPEM}},
+		VolumeMounts:    []core.VolumeMount{{Name: "exec-sa-token", MountPath: "/var/run/secrets/kubernetes.io/serviceaccount", ReadOnly: true}},
+		SecurityContext: helperSecurityContext(),
 	}, MirrorVolumeMounts: new(false)})
+	return nil
 }
 
 func armedPlan(plan admissioncontract.Plan) bool {

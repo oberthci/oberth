@@ -42,15 +42,19 @@ func appendSecretHelper(leaf nativeLeaf, image string, declared bool) error {
 	mount.ReadOnly = false
 	installer := wf.UserContainer{Container: core.Container{
 		Name: "oberth-secret-install", Image: image, ImagePullPolicy: core.PullIfNotPresent,
-		Command:      []string{"/usr/local/bin/oberth", "internal-install", "--to", secretHelperDirectory + "/oberth"},
-		VolumeMounts: []core.VolumeMount{mount},
-		SecurityContext: &core.SecurityContext{
-			RunAsUser: new(int64(65532)), RunAsNonRoot: new(true), ReadOnlyRootFilesystem: new(true),
-			AllowPrivilegeEscalation: new(false), Capabilities: &core.Capabilities{Drop: []core.Capability{"ALL"}},
-			SeccompProfile: &core.SeccompProfile{Type: core.SeccompProfileTypeRuntimeDefault},
-		},
+		Command:         []string{"/usr/local/bin/oberth", "internal-install", "--to", secretHelperDirectory + "/oberth"},
+		VolumeMounts:    []core.VolumeMount{mount},
+		SecurityContext: helperSecurityContext(),
 	}, MirrorVolumeMounts: new(false)}
 	t.InitContainers = append([]wf.UserContainer{installer}, t.InitContainers...)
 	*leaf.template = *t
 	return nil
+}
+
+func helperSecurityContext() *core.SecurityContext {
+	return &core.SecurityContext{
+		RunAsUser: new(int64(65532)), RunAsNonRoot: new(true), ReadOnlyRootFilesystem: new(true),
+		AllowPrivilegeEscalation: new(false), Capabilities: &core.Capabilities{Drop: []core.Capability{"ALL"}},
+		SeccompProfile: &core.SeccompProfile{Type: core.SeccompProfileTypeRuntimeDefault},
+	}
 }
