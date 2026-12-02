@@ -29,8 +29,9 @@ async function loadLog(view, path, args, regions, restart) {
     } else {
      const content = result.content || "", shown = regions.output.textContent;
      const keep = regions.streamSource && (result.meta.copying || result.meta.waiting || shown.endsWith(content) || shown.startsWith(content));
-     if (!keep && content !== shown && content.startsWith(shown)) appendLive(regions, content.slice(shown.length));
-     else if (!keep && content !== shown) resetLog(regions, content);
+     const merged = regions.streamSource && result.meta.assist_lines?.length && mergeSnapshot(regions, content, result.meta.assist_lines);
+     if (!merged && !keep && content !== shown && content.startsWith(shown)) appendLive(regions, content.slice(shown.length));
+     else if (!merged && !keep && content !== shown) resetLog(regions, content);
      if (!result.meta.copying && !result.meta.waiting) regions.streamSource = null;
     }
     const content = result.content || "", shown = regions.output.textContent;
@@ -156,6 +157,39 @@ function followSnapshot(regions, content, trailing) {
  const overlap = logOverlap(prefix, content), added = content.slice(overlap);
  appendLive(regions, added, logBoundary(regions.output, prefix.length));
  return prefix.length - overlap - (shown.length + added.length - regions.output.textContent.length);
+}
+// At handoff the retained text adds server lines between native source spans.
+// Compare native text first, then insert only missing server lines in place.
+function mergeSnapshot(regions, content, marked) {
+ const trusted = new Set(marked), groups = [];
+ let native = "";
+ (content.match(/[^\n]*\n|[^\n]+$/g) || []).forEach((line, index) => {
+  if (!trusted.has(index)) { native += line; return; }
+  const previous = groups.at(-1);
+  if (previous?.at === native.length) previous.text += line;
+  else groups.push({at: native.length, text: line});
+ });
+ let shown = "", existing = new Map();
+ for (const node of regions.output.childNodes) {
+  if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains("assist-banner")) existing.set(shown.length, (existing.get(shown.length) || "") + node.textContent);
+  else shown += node.textContent;
+ }
+ const offset = shown.endsWith(native) ? shown.length - native.length : native.startsWith(shown) ? 0 : -1;
+ if (offset < 0 || groups.some(group => !group.text.startsWith(existing.get(offset + group.at) || ""))) return false;
+ if (native.startsWith(shown)) appendLive(regions, native.slice(shown.length));
+ for (const group of groups) {
+  const kept = existing.get(offset + group.at) || "", added = group.text.slice(kept.length);
+  if (!added) continue;
+  let at = 0, source = 0;
+  for (const node of regions.output.childNodes) {
+   const length = node.textContent.length, server = node.nodeType === Node.ELEMENT_NODE && node.classList.contains("assist-banner");
+   if (!server && source + length > offset + group.at) { at += offset + group.at - source; break; }
+   at += length; if (!server) source += length;
+  }
+  appendLive(regions, added, logBoundary(regions.output, at));
+  markLog(regions, added, Array.from({length: newlines(added) + (added.endsWith("\n") ? 0 : 1)}, (_, i) => i), at);
+ }
+ return true;
 }
 // Longest suffix/prefix overlap, bounded by the snapshot rather than the log history.
 function logOverlap(shown, content) {

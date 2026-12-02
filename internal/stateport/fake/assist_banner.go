@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func (f *Runs) AssistBanner(ctx context.Context, q stateport.HoldAction) (string, error) {
+func (f *Runs) AssistBanner(ctx context.Context, q stateport.HoldAction) (model.AssistCycle, string, error) {
 	c, err := f.AssistCycle(ctx, q)
 	if err != nil {
-		return "", err
+		return c, "", err
 	}
 	var audits []stateport.HoldAudit
 	for _, row := range f.Audits() {
@@ -19,8 +20,8 @@ func (f *Runs) AssistBanner(ctx context.Context, q stateport.HoldAction) (string
 			audits = append(audits, a)
 		}
 	}
-	if len(audits) > stateport.MaxAssistLogAudits {
-		audits = audits[len(audits)-stateport.MaxAssistLogAudits:]
+	if len(audits) > stateport.MaxAssistLogAudits+1 {
+		audits = audits[len(audits)-stateport.MaxAssistLogAudits-1:]
 	}
-	return stateport.AssistBanner(c, audits), nil
+	return c, stateport.AssistBanner(c, audits), nil
 }

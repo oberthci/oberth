@@ -148,7 +148,23 @@ func (l serverLogs) Purge(ctx context.Context, r stateport.Run) error {
 
 type serverStreams struct{ owner *serverOwners }
 
-func (s serverStreams) CheckLog(ctx context.Context, c apicontract.Caller, id string) error {
+func (s serverStreams) CheckLog(ctx context.Context, c apicontract.Caller, q apicontract.ContainerArgs) (int64, error) {
+	if err := s.authorizeLog(ctx, c, q.ID); err != nil {
+		return 0, err
+	}
+	entries, err := s.owner.c.logs.Containers(ctx, q.ID)
+	if err != nil {
+		return 0, err
+	}
+	for _, entry := range entries {
+		if entry.NodeID == q.NodeID && entry.Container == q.Container {
+			return entry.AssistSequence, nil
+		}
+	}
+	return 0, nil
+}
+
+func (s serverStreams) authorizeLog(ctx context.Context, c apicontract.Caller, id string) error {
 	call, err := s.owner.service.PrepareRunGet(ctx, c, apicontract.RunGetArgs{ID: id})
 	if err != nil {
 		return err
@@ -170,7 +186,7 @@ func (s serverStreams) CheckLog(ctx context.Context, c apicontract.Caller, id st
 	return err
 }
 func (s serverStreams) OpenLog(ctx context.Context, c apicontract.Caller, q apicontract.ContainerArgs) (io.ReadCloser, error) {
-	if err := s.CheckLog(ctx, c, q.ID); err != nil {
+	if err := s.authorizeLog(ctx, c, q.ID); err != nil {
 		return nil, err
 	}
 	r, err := s.owner.c.store.Run(ctx, q.ID)

@@ -26,16 +26,16 @@ func TestAssistBannerUsesRecordedAudit(t *testing.T) {
 	q.FailedExit = new(1)
 	q.Note = stateport.AssistNote("reviewed\n" + strings.Repeat("界", 250))
 	cycleWriteForTest(t, s, "resumer", q)
-	banner, err := s.AssistBanner(t.Context(), q)
-	if err != nil {
-		t.Fatal(err)
+	cycle, banner, err := s.AssistBanner(t.Context(), q)
+	if err != nil || cycle.Sequence != 1 {
+		t.Fatal(cycle, err)
 	}
 	for _, text := range []string{"##### Oberth assist cycle 1 (operator operator) #####", "- failed: exit 1", "- exec: [redacted; argc 3; sha256 ", "] -> exit 7", "- changed: 1 files; patch sha256 " + strings.Repeat("a", 64), "operator note: reviewed ", "resuming step\n"} {
 		if !strings.Contains(banner, text) {
 			t.Fatal("missing recorded detail", text, banner)
 		}
 	}
-	if strings.Contains(banner, "private-value") || strings.Contains(banner, "repair") || len(banner) > logcontract.MaxAssistBannerBytes {
+	if strings.HasPrefix(banner, "\n") || strings.Contains(banner, "private-value") || strings.Contains(banner, "repair") || len(banner) > logcontract.MaxAssistBannerBytes {
 		t.Fatal("unredacted or oversized banner", banner)
 	}
 	note := strings.Split(strings.Split(banner, "operator note: ")[1], "\n")[0]
@@ -54,8 +54,8 @@ func TestAssistBannerBoundsExecs(t *testing.T) {
 		checkpoint.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Cycle.NativeUID, Generation: 1, Exit: new(0)}
 		cycleWriteForTest(t, s, "operator", checkpoint)
 	}
-	banner, err := s.AssistBanner(t.Context(), q)
-	if err != nil || len(banner) > logcontract.MaxAssistBannerBytes || strings.Count(banner, "[redacted;") != 16 || !strings.Contains(banner, "additional audit entries omitted") {
+	cycle, banner, err := s.AssistBanner(t.Context(), q)
+	if err != nil || cycle.Sequence != 1 || len(banner) > logcontract.MaxAssistBannerBytes || strings.Count(banner, "[redacted;") != 16 || !strings.Contains(banner, "additional audit entries omitted") {
 		t.Fatal(banner, err)
 	}
 }
@@ -74,8 +74,8 @@ func TestAssistBannerMatchesOverlappingExecReceipts(t *testing.T) {
 		receipt.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Cycle.NativeUID, Generation: 1, Exit: new(6 + i), ExecSHA256: q.Audit("").ArgvSHA256}
 		cycleWriteForTest(t, s, "operator", receipt)
 	}
-	banner, err := s.AssistBanner(t.Context(), first)
-	if err != nil {
+	cycle, banner, err := s.AssistBanner(t.Context(), first)
+	if err != nil || cycle.Sequence != 1 {
 		t.Fatal(err)
 	}
 	for i, q := range []stateport.HoldAction{first, second} {
@@ -83,5 +83,26 @@ func TestAssistBannerMatchesOverlappingExecReceipts(t *testing.T) {
 		if !strings.Contains(banner, expected) {
 			t.Fatal("exec result assigned to a different command", expected, banner)
 		}
+	}
+}
+
+func TestAssistBannerAuditLookahead(t *testing.T) {
+	for _, count := range []int{64, 65, 66} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			s, r := assistFixture(t)
+			q := cycleIntent(r, "build", 1)
+			cycleWriteForTest(t, s, "operator", q)
+			receipt := q
+			receipt.Argv = nil
+			receipt.TimeoutS = 0
+			receipt.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Cycle.NativeUID, Generation: 1, Exit: new(0)}
+			for i := 1; i < count; i++ {
+				cycleWriteForTest(t, s, "operator", receipt)
+			}
+			cycle, banner, err := s.AssistBanner(t.Context(), q)
+			if err != nil || cycle.Sequence != 1 || strings.Contains(banner, "additional audit entries omitted") != (count > 65) {
+				t.Fatal("audit truncation claim is inaccurate", count, cycle, banner, err)
+			}
+		})
 	}
 }

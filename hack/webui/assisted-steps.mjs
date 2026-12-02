@@ -1,4 +1,4 @@
-import {check} from './cdp.mjs';
+import {check,launch,deadline,pause} from './cdp.mjs';
 
 export async function assistedSteps(client) {
  await client.loaded('/runs/22222222', '.steps .row');
@@ -51,7 +51,7 @@ export async function assistedSteps(client) {
   } finally {get=savedGet;exchange=savedExchange;output.remove();status.remove();controls.remove();}
  })()`);
  check(logs.continued&&logs.bounded&&logs.marks===1&&!logs.spoof&&logs.trusted.length===3&&logs.trusted[0].includes('cycle 1')&&logs.content.includes('rerun passed')&&logs.cleared,'trusted log banner or spoof distinction failed '+JSON.stringify(logs));
- results.push({logs,live:await liveAssistLog(client),ahead:await assistCheckpointAhead(client)});
+ results.push({logs,live:await liveAssistLog(client),ahead:await assistCheckpointAhead(client),handoff:await assistHandoff(client),open:await openAssistLog()});
  return results;
 }
 
@@ -135,4 +135,58 @@ async function assistCheckpointAhead(client) {
  })()`);
  check(results.every(result=>result.reads===3&&result.streams===2&&result.followed&&result.complete&&result.marks===1&&result.bytes===result.expectedBytes),'retained checkpoint advanced the replay cursor twice or lost growth '+JSON.stringify(results));
  return results;
+}
+
+async function assistHandoff(client) {
+ const result=await client.evaluate(`(async()=>{
+  const savedFetch=fetch,regions={output:h('pre'),status:h('div'),controls:h('div')},view={logs:new AbortController()};
+  const pane=h('section',{},regions.output);main.append(pane);
+  const first='original failure 界\\n',one='rerun one failed\\n',two='rerun two passed\\n',
+   banner=n=>'##### Oberth assist cycle '+n+' (operator operator) #####\\nresuming step\\n',
+   complete=first+banner(1)+one+banner(2)+two+'##### Oberth step exited 0\\n';
+  let reads=0,node,selected,removed=0,mutations=0,observer;
+  window.fetch=(path,options)=>{
+   if(path.startsWith('/assist-handoff/logs?')) {
+    if(++reads===1)return Promise.resolve(new Response(JSON.stringify({meta:{follow:true},containers:[{node_id:'vet',container:'main'}]})));
+    node=regions.output.firstChild;const range=document.createRange();range.setStart(node,0);range.setEnd(node,8);getSelection().removeAllRanges();getSelection().addRange(range);selected=getSelection().toString();
+    observer=new MutationObserver(records=>{mutations+=records.length;removed+=records.filter(record=>[...record.removedNodes].includes(node)).length;});observer.observe(regions.output,{childList:true,characterData:true,subtree:true});
+    return Promise.resolve(new Response(JSON.stringify({content:complete,meta:{assist_lines:[1,2,4,5,7]}})));
+   }
+   if(path.startsWith('/assist-handoff/containerlog/stream?'))return Promise.resolve(new Response(first+one+two));
+   return savedFetch(path,options);
+  };
+  try{await loadLog(view,'/assist-handoff',{},regions,false);await Promise.resolve();return {reads,removed,mutations,complete:regions.output.textContent===complete,text:regions.output.textContent,sameNode:node===regions.output.firstChild,selection:getSelection().toString(),selected,marks:regions.output.querySelectorAll('.assist-log-mark').length};}
+  finally{observer?.disconnect();view.logs.abort();window.fetch=savedFetch;getSelection().removeAllRanges();pane.remove();}
+ })()`);
+ check(result.reads===2&&result.complete&&result.marks===2&&result.removed===0&&result.mutations>0&&result.sameNode&&result.selection===result.selected&&result.selection==='original','assist handoff cleared native output or lost server segments '+JSON.stringify(result));
+ return result;
+}
+
+async function openAssistLog() {
+ const client=await launch({env:{OBERTH_UI_HELD_LOG:'1'},artifacts:process.env.OBERTH_UI_ARTIFACTS+'/assist-open'});
+ try {
+  await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+   const originalFetch=fetch;window.assistReads={logs:0,streams:0};window.fetch=(path,options)=>{const url=new URL(path,location.href);if(url.pathname.endsWith('/logs'))assistReads.logs++;if(url.pathname.endsWith('/containerlog/stream'))assistReads.streams++;return originalFetch(path,options);};`});
+  await client.loaded('/runs/'+'d'.repeat(32),'.terminal pre');
+  const wait=condition=>deadline('open assist stream',()=>client.evaluate(`new Promise(resolve=>{const check=()=>{if(${condition})resolve();else setTimeout(check,10);};check();})`));
+  await wait(`document.querySelector('.terminal pre').textContent.includes('oberth-hold')`);
+  await client.evaluate(`(()=>{
+   const output=document.querySelector('.terminal pre');window.assistNode=output.firstChild;window.assistObserved={removed:0,mutations:0};
+   const range=document.createRange();range.setStart(assistNode,0);range.setEnd(assistNode,8);getSelection().removeAllRanges();getSelection().addRange(range);
+   window.assistObserver=new MutationObserver(records=>{assistObserved.mutations+=records.length;assistObserved.removed+=records.filter(record=>[...record.removedNodes].includes(assistNode)).length;});assistObserver.observe(output,{childList:true,characterData:true,subtree:true});
+  })()`);
+  await pause(1200);
+  const held=await client.evaluate(`({...assistReads,...assistObserved})`);
+  check(held.logs===1&&held.streams===1&&held.mutations===0,'native stream ended before assist checkpoint '+JSON.stringify(held));
+  await client.evaluate(`fetch('/example/held-log/assist',{method:'POST'}).then(response=>{if(!response.ok)throw Error('assist refused');})`);
+  await pause(3500);
+  const inspect=()=>client.evaluate(`({...assistReads,...assistObserved,text:document.querySelector('.terminal pre').textContent,sameNode:assistNode===document.querySelector('.terminal pre').firstChild,selection:getSelection().toString(),marks:document.querySelectorAll('.terminal pre .assist-log-mark').length})`);
+  const live=await inspect();
+  check(live.streams===2&&live.logs===2&&live.marks===1&&live.sameNode&&live.selection==='stats.go'&&live.removed===0,'open native stream hid assist banner or lost selection '+JSON.stringify(live));
+  await client.evaluate(`fetch('/example/held-log/exit',{method:'POST'}).then(response=>{if(!response.ok)throw Error('exit refused');})`);
+  await wait(`document.querySelector('.terminal pre').textContent.endsWith('##### Oberth step exited 0\\n')`);
+  const final=await inspect();
+  check(final.removed===0&&final.sameNode&&final.selection==='stats.go'&&final.marks===1&&final.text===live.text+'##### Oberth step exited 0\n','assist exit cleared or refilled log '+JSON.stringify(final));
+  await client.evaluate('assistObserver.disconnect();getSelection().removeAllRanges()');client.checkFatal();return {held,live,final};
+ }finally{await client.close();}
 }

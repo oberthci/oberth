@@ -9,7 +9,7 @@ import (
 
 type Streams struct {
 	Open    func(context.Context, apicontract.Caller, apicontract.ContainerArgs) (io.ReadCloser, error)
-	Check   func(context.Context, apicontract.Caller, string) error
+	Check   func(context.Context, apicontract.Caller, apicontract.ContainerArgs) (int64, error)
 	Archive func(context.Context, apicontract.Caller, apicontract.Empty) (io.ReadCloser, error)
 }
 
@@ -22,14 +22,14 @@ func (s *Streams) OpenLog(ctx context.Context, c apicontract.Caller, a apicontra
 	}
 	return io.NopCloser(strings.NewReader("native bytes\n")), nil
 }
-func (s *Streams) CheckLog(ctx context.Context, c apicontract.Caller, id string) error {
+func (s *Streams) CheckLog(ctx context.Context, c apicontract.Caller, q apicontract.ContainerArgs) (int64, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return 0, err
 	}
 	if s.Check != nil {
-		return s.Check(ctx, c, id)
+		return s.Check(ctx, c, q)
 	}
-	return nil
+	return 0, nil
 }
 func (s *Streams) Backup(ctx context.Context, c apicontract.Caller, a apicontract.Empty) (io.ReadCloser, error) {
 	if err := ctx.Err(); err != nil {

@@ -39,6 +39,7 @@ type ContainerLog struct {
 	Main           bool         `json:"main,omitempty"`
 	ParentNodeID   string       `json:"-"`
 	FinalExit      *int         `json:"-"` // Verified terminal code; not persisted as source bytes.
+	SourceSHA256   string       `json:"source_sha256,omitempty"`
 	SourceBytes    int64        `json:"source_bytes,omitempty"`
 	AssistSequence int64        `json:"assist_sequence,omitempty"`
 }

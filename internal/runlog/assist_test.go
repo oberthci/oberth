@@ -2,6 +2,8 @@ package runlog
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"strings"
@@ -50,7 +52,7 @@ func writeAssistCycles(t *testing.T, s *Store, cycles int) (ContainerLog, string
 	capture(t, s, entry, source)
 	want := source
 	for cycle := 1; cycle <= cycles; cycle++ {
-		banner := fmt.Sprintf("\n##### Oberth assist cycle %d (operator operator) #####\n- failed: exit 1\nresuming step\n", cycle)
+		banner := fmt.Sprintf("##### Oberth assist cycle %d (operator operator) #####\n- failed: exit 1\nresuming step\n", cycle)
 		input := AssistCapture{Source: io.NopCloser(strings.NewReader(source)), Sequence: int64(cycle), Banner: banner}
 		if err := s.Assist(t.Context(), "run", entry, input); err != nil {
 			t.Fatal(err)
@@ -126,7 +128,7 @@ func TestAssistLogSharesRetentionCap(t *testing.T) {
 func TestAssistLogFragmentProvenance(t *testing.T) {
 	s := newStore(t, 4096)
 	entry := native("held")
-	banner := "\n##### Oberth assist cycle 1 (operator operator) #####\nresuming step\n"
+	banner := "##### Oberth assist cycle 1 (operator operator) #####\nresuming step\n"
 	if err := s.Assist(t.Context(), "run", entry, AssistCapture{Source: io.NopCloser(strings.NewReader("partial")), Sequence: 1, Banner: banner}); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +172,7 @@ func TestAssistBannerTruncationSurvivesEmptyFinalCapture(t *testing.T) {
 func TestAssistLogKeepsPrefixWhenPodGone(t *testing.T) {
 	s := newStore(t, 4096)
 	entry := native("held")
-	banner := "\n##### Oberth assist cycle 1 (operator operator) #####\nresuming step\n"
+	banner := "##### Oberth assist cycle 1 (operator operator) #####\nresuming step\n"
 	if err := s.Assist(t.Context(), "run", entry, AssistCapture{Source: io.NopCloser(strings.NewReader("original failure\n")), Sequence: 1, Banner: banner}); err != nil {
 		t.Fatal(err)
 	}
@@ -186,3 +188,70 @@ func TestAssistLogKeepsPrefixWhenPodGone(t *testing.T) {
 		t.Fatal("pod loss left archive unsettled", archived, err)
 	}
 }
+
+func TestAssistSourceRotation(t *testing.T) {
+	for _, source := range []string{"short rerun\n", strings.Repeat("rerun output\n", 20)} {
+		t.Run(fmt.Sprint(len(source)), func(t *testing.T) { checkAssistSourceRotation(t, source) })
+	}
+}
+
+func checkAssistSourceRotation(t *testing.T, source string) {
+	t.Helper()
+	s := newStore(t, 64<<10)
+	entry := native("held")
+	prefix := strings.Repeat("original failure\n", 10)
+	banner := "##### Oberth assist cycle 1 (operator operator) #####\nresuming step\n"
+	if err := s.Assist(t.Context(), "run", entry, AssistCapture{Source: io.NopCloser(strings.NewReader(prefix)), Sequence: 1, Banner: banner}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(t.Context(), s.directory, 64<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	entries, err := reopened.Containers(t.Context(), "run")
+	digest := sha256.Sum256([]byte(prefix))
+	if err != nil || len(entries) != 1 || entries[0].SourceSHA256 != hex.EncodeToString(digest[:]) {
+		t.Fatal("source digest was not durable", entries, err)
+	}
+	entry.FinalExit = new(0)
+	if err := Archive(t.Context(), reopened, SourceCapture{RunID: "run", Container: entry, Open: func(context.Context) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(source)), nil }}); err != nil {
+		t.Fatal("rotated source blocked capture", err)
+	}
+	checkRotatedAssistOutput(t, reopened, entry, prefix+banner+sourceRotatedDetail+"\n"+source+"##### Oberth step exited 0\n")
+}
+
+func checkRotatedAssistOutput(t *testing.T, s *Store, entry ContainerLog, want string) {
+	t.Helper()
+	body, meta, err := s.Read(t.Context(), "run", ReadRequest{Selector: Selector{Step: "build"}, Filter: Filter{Limit: 100}})
+	if err != nil || string(body) != want || meta.Reason != sourceRotatedReason {
+		t.Fatal("rotated source was cut or loss was hidden", string(body), meta, err)
+	}
+	archived, err := s.Archived(t.Context(), "run", []ContainerLog{entry})
+	if err != nil || !archived {
+		t.Fatal("rotation left cleanup pending", archived, err)
+	}
+	lines := strings.Split(string(body), "\n")
+	for _, at := range meta.AssistLines {
+		if strings.HasPrefix(lines[at], "rerun output") || lines[at] == "short rerun" {
+			t.Fatal("native output acquired server provenance", meta)
+		}
+	}
+}
+
+func TestAssistReadInterruptedStillCheckpoints(t *testing.T) {
+	s := newStore(t, 4096)
+	entry := native("held")
+	source := io.NopCloser(io.MultiReader(strings.NewReader("partial output\n"), brokenAssistSource{}))
+	if err := s.Assist(t.Context(), "run", entry, AssistCapture{Source: source, Sequence: 1, Banner: "##### Oberth assist cycle 1\nresuming step\n"}); err != nil {
+		t.Fatal("native read failure refused checkpoint", err)
+	}
+	body, meta, err := s.Read(t.Context(), "run", ReadRequest{Selector: Selector{Step: "build"}, Filter: Filter{Limit: 100}})
+	if err != nil || !strings.Contains(string(body), "earlier output not retained") || meta.Reason != interruptedReason {
+		t.Fatal(string(body), meta, err)
+	}
+}
+
+type brokenAssistSource struct{}
+
+func (brokenAssistSource) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }

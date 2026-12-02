@@ -65,7 +65,7 @@ func Streams(t *testing.T, c StreamsCase) {
 	if _, err := s.OpenLog(ctx, c.Caller, c.Input); err == nil {
 		t.Fatal("cancelled stream opened")
 	}
-	if err := s.CheckLog(ctx, c.Caller, c.Input.ID); err == nil {
+	if _, err := s.CheckLog(ctx, c.Caller, c.Input); err == nil {
 		t.Fatal("cancelled authorization succeeded")
 	}
 }

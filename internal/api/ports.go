@@ -17,10 +17,11 @@ type Authenticator interface {
 }
 
 // Streams supplies independently authorized native output and backup archives.
-// CheckLog repeats live target authorization; Close must unblock a pending Read.
+// CheckLog repeats live target authorization and returns its assist sequence.
+// Close must unblock a pending Read.
 type Streams interface {
 	OpenLog(context.Context, apicontract.Caller, apicontract.ContainerArgs) (io.ReadCloser, error)
-	CheckLog(context.Context, apicontract.Caller, string) error
+	CheckLog(context.Context, apicontract.Caller, apicontract.ContainerArgs) (int64, error)
 	Backup(context.Context, apicontract.Caller, apicontract.Empty) (io.ReadCloser, error)
 }
 

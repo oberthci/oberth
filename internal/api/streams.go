@@ -42,6 +42,11 @@ func (s *Server) nativeStream(w http.ResponseWriter, r *http.Request, c apicontr
 	}
 	defer release()
 	args.Follow = true
+	sequence, err := s.checkLog(ctx, c, args)
+	if err != nil {
+		s.writeError(w, r, err, 0)
+		return
+	}
 	source, err := s.config.Streams.OpenLog(r.Context(), c, args)
 	if err != nil {
 		s.writeError(w, r, err, 0)
@@ -51,7 +56,7 @@ func (s *Server) nativeStream(w http.ResponseWriter, r *http.Request, c apicontr
 	defer cancel()
 	joined := make(chan struct{})
 	closeSource := sync.OnceFunc(func() { _ = source.Close() })
-	go func() { defer close(joined); s.watchLog(ctx, logWatch{r, c, args.ID, closeSource, cancel}) }()
+	go func() { defer close(joined); s.watchLog(ctx, logWatch{r, c, args, sequence, closeSource, cancel}) }()
 	defer func() { cancel(); closeSource(); <-joined }()
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_ = s.copyStream(w, source)
@@ -60,13 +65,14 @@ func (s *Server) nativeStream(w http.ResponseWriter, r *http.Request, c apicontr
 type logWatch struct {
 	request     *http.Request
 	caller      apicontract.Caller
-	id          string
+	args        apicontract.ContainerArgs
+	sequence    int64
 	closeSource func()
 	cancel      context.CancelFunc
 }
 
 func (s *Server) watchLog(ctx context.Context, state logWatch) {
-	r, c, id, cancel := state.request, state.caller, state.id, state.cancel
+	r, c, cancel := state.request, state.caller, state.cancel
 	defer cancel()
 	defer state.closeSource()
 	ticks, stop := s.config.Runtime.Ticker(time.Second)
@@ -79,7 +85,7 @@ func (s *Server) watchLog(ctx context.Context, state logWatch) {
 		case <-s.drain:
 			return
 		case <-ticks:
-			if err := s.checkLog(ctx, c, id); err != nil {
+			if sequence, err := s.checkLog(ctx, c, state.args); err != nil || sequence != state.sequence {
 				return
 			}
 			if s.config.Runtime.Now().Sub(lastAuth) >= 30*time.Second {
@@ -91,10 +97,10 @@ func (s *Server) watchLog(ctx context.Context, state logWatch) {
 		}
 	}
 }
-func (s *Server) checkLog(ctx context.Context, c apicontract.Caller, id string) error {
+func (s *Server) checkLog(ctx context.Context, c apicontract.Caller, args apicontract.ContainerArgs) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	return s.config.Streams.CheckLog(ctx, c, id)
+	return s.config.Streams.CheckLog(ctx, c, args)
 }
 func (s *Server) copyStream(w http.ResponseWriter, source io.Reader) error {
 	ctrl := http.NewResponseController(w)

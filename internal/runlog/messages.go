@@ -2,6 +2,8 @@ package runlog
 
 // Reasons fit a complete 40-character line. Detail preserves the full explanation.
 const (
+	sourceRotatedReason                       = "source log rotated"
+	sourceRotatedDetail                       = "source log rotated; earlier rerun output may be missing"
 	trimmedReason                             = "log trimmed"
 	cannotInspectLogTrimMarkerReason          = "cannot inspect log trim marker"
 	cannotRecordLogTrimReason                 = "cannot record log trim"

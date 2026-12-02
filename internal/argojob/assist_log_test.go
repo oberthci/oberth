@@ -3,7 +3,9 @@ package argojob_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"io"
@@ -37,6 +39,8 @@ func TestAssistResumeRetainsBeforeDispatch(t *testing.T) {
 	defer logs.Close()
 	original := "vet: undefined: Mean\noberth-hold: command exited 7; held\n"
 	f.config.Logs = logs
+	runs := &singleBannerRead{assistRuns: f.config.Runs}
+	f.config.Runs = runs
 	f.config.Pods = assistLogPods{Pods: f.pods, body: original}
 	transport := f.pods.ExecFunc
 	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
@@ -49,26 +53,47 @@ func TestAssistResumeRetainsBeforeDispatch(t *testing.T) {
 		return transport(ctx, q)
 	}
 	compositionOK(t, argojob.New(f.config).HoldResume(t.Context(), f.request))
+	if runs.cycleReads != 2 || runs.bannerReads != 1 {
+		t.Fatal("cycle was reread for retained banner", runs.cycleReads, runs.bannerReads)
+	}
 	h := f.request.Hold
 	entry := runlog.ContainerLog{NodeID: h.NodeID, Step: h.Step, PodUID: h.PodUID, PodName: h.PodName, Namespace: f.request.Binding.Workflow.Namespace, Container: "main", Main: true, FinalExit: new(0)}
 	compositionOK(t, runlog.Archive(t.Context(), logs, runlog.SourceCapture{RunID: h.RunID, Container: entry, Open: func(context.Context) (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader(original + "rerun stdout\nrerun stderr\n")), nil
 	}}))
 	body, _, err := logs.Read(t.Context(), h.RunID, runlog.ReadRequest{Selector: runlog.Selector{Step: h.Step}, Filter: runlog.Filter{Limit: 100}})
-	if err != nil || !strings.Contains(string(body), "resuming step\nrerun stdout\nrerun stderr\n\noberth-hold: step exited 0\n") || strings.Count(string(body), "undefined: Mean") != 1 {
+	if err != nil || !strings.Contains(string(body), "resuming step\nrerun stdout\nrerun stderr\n##### Oberth step exited 0\n") || strings.Count(string(body), "undefined: Mean") != 1 {
 		t.Fatal(string(body), err)
 	}
 }
 
 func TestAssistLogFailurePreventsDispatch(t *testing.T) {
-	f := liveResume(t)
-	logs, err := runlog.Open(t.Context(), t.TempDir(), 64<<10)
-	compositionOK(t, err)
-	defer logs.Close()
-	f.config.Logs = logs
-	f.config.Pods = assistLogPods{Pods: f.pods, failure: errors.New("logs unavailable")}
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil || f.dispatches != 0 {
-		t.Fatal("rerun escaped failed checkpoint", err, f.dispatches)
+	for _, storeFailure := range []bool{false, true} {
+		t.Run(fmt.Sprint(storeFailure), func(t *testing.T) {
+			f := liveResume(t)
+			logs, err := runlog.Open(t.Context(), t.TempDir(), 64<<10)
+			compositionOK(t, err)
+			defer logs.Close()
+			f.config.Logs = logs
+			f.config.Pods = assistLogPods{Pods: f.pods, failure: errors.New("logs unavailable")}
+			if storeFailure {
+				compositionOK(t, logs.Close())
+			}
+			err = argojob.New(f.config).HoldResume(t.Context(), f.request)
+			if storeFailure {
+				if err == nil || f.dispatches != 0 {
+					t.Fatal("rerun escaped failed store", err, f.dispatches)
+				}
+				return
+			}
+			if err != nil || f.dispatches != 1 {
+				t.Fatal("source read error blocked dispatch", err, f.dispatches)
+			}
+			body, meta, err := logs.Read(t.Context(), f.request.Binding.RunID, runlog.ReadRequest{Selector: runlog.Selector{Step: f.request.Hold.Step}, Filter: runlog.Filter{Limit: 100}})
+			if err != nil || !strings.Contains(string(body), "earlier output not retained") || !strings.Contains(string(body), "resuming step") || meta.Reason == "" {
+				t.Fatal("source loss was not recorded", string(body), meta, err)
+			}
+		})
 	}
 }
 
@@ -81,7 +106,7 @@ func TestAssistFinalExitSurvivesCollection(t *testing.T) {
 	node := f.Object.Status.Nodes["one"]
 	entry := runlog.ContainerLog{NodeID: node.ID, Step: "build", PodUID: string(pod.UID), PodName: pod.Name, Namespace: pod.Namespace, Container: "main", Main: true}
 	prefix := "original failure\n"
-	compositionOK(t, logs.Assist(t.Context(), b.RunID, entry, runlog.AssistCapture{Source: io.NopCloser(strings.NewReader(prefix)), Sequence: 1, Banner: "\n##### Oberth assist cycle 1 (operator operator) #####\nresuming step\n"}))
+	compositionOK(t, logs.Assist(t.Context(), b.RunID, entry, runlog.AssistCapture{Source: io.NopCloser(strings.NewReader(prefix)), Sequence: 1, Banner: "##### Oberth assist cycle 1 (operator operator) #####\nresuming step\n"}))
 	current, err := db.Run(t.Context(), b.RunID)
 	compositionOK(t, err)
 	compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: current.ID, Revision: current.Revision, Status: stepmodel.RunPassed}))
@@ -94,7 +119,24 @@ func TestAssistFinalExitSurvivesCollection(t *testing.T) {
 	config.Cache.(*fake.Cache).Changed(b.Workflow.Name)
 	_ = executor.Run(ctx)
 	body, meta, err := logs.Read(t.Context(), b.RunID, runlog.ReadRequest{Selector: runlog.Selector{Step: "build"}, Filter: runlog.Filter{Limit: 100}})
-	if err != nil || !collected || !strings.Contains(string(body), "resuming step\nrerun output\n\noberth-hold: step exited 0\n") || len(meta.AssistLines) == 0 {
+	if err != nil || !collected || !strings.Contains(string(body), "resuming step\nrerun output\n##### Oberth step exited 0\n") || len(meta.AssistLines) == 0 {
 		t.Fatal("collection lost step attribution or final exit", collected, string(body), meta, err)
 	}
+}
+
+// Acceptance and dispatch readiness read the cycle; retention returns its own cycle.
+type assistRuns = argojob.Runs
+
+type singleBannerRead struct {
+	assistRuns
+	cycleReads, bannerReads int
+}
+
+func (r *singleBannerRead) AssistCycle(ctx context.Context, q stateport.HoldAction) (model.AssistCycle, error) {
+	r.cycleReads++
+	return r.assistRuns.AssistCycle(ctx, q)
+}
+func (r *singleBannerRead) AssistBanner(ctx context.Context, q stateport.HoldAction) (model.AssistCycle, string, error) {
+	r.bannerReads++
+	return r.assistRuns.AssistBanner(ctx, q)
 }

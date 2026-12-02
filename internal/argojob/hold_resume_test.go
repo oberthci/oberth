@@ -129,7 +129,7 @@ func TestAssistRestartUnknownNativeDispatch(t *testing.T) {
 
 func (f *liveResumeFixture) acceptCycle(ctx context.Context) (string, error) {
 	f.writes++
-	owner := f.config.Runs.(*statefake.Runs)
+	owner := f.config.Runs
 	h, b := f.request.Hold, f.request.Binding
 	current, err := owner.Run(ctx, b.RunID)
 	if err != nil {

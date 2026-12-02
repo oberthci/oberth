@@ -3,6 +3,8 @@ package runlog
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"math"
@@ -45,7 +47,7 @@ func (r *Reservation) Capture(ctx context.Context, input CaptureRequest) error {
 		return err
 	}
 	defer r.store.closeSpool(spool)
-	result := captureResult{detail: gap.Detail}
+	result := captureResult{detail: gap.Detail, unavailable: source == nil}
 	if gap.Detail != "" || gap.Reason != "" {
 		result.reason = incompleteReason
 		if gap.Reason == PodMissing {
@@ -116,22 +118,22 @@ func (r *Reservation) commit(ctx context.Context, spool *os.File, result capture
 }
 func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 	s := r.store
-	spool, result := input.spool, input.result
+	spool := input.spool
 	at := position(saved, r.entry)
 	file, err := s.openBody(r.run, os.O_CREATE|os.O_RDWR)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	start, err := appendPosition(file, saved.Size)
-	if err != nil {
+	if _, err := appendPosition(file, saved.Size); err != nil {
 		return storage(cannotFindLogAppendPositionReason, err)
 	}
 	entry := saved.Containers[at]
-	skip, result, err := retainedSourceOffset(entry, result)
+	skip, result, err := r.captureOffset(file, &saved, entry, input)
 	if err != nil {
 		return err
 	}
+	start := saved.Size
 	keep := min(result.size-skip, max(0, s.limit-start))
 	if keep < result.size-skip {
 		result.reason = limitReason
@@ -149,7 +151,13 @@ func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 	}
 	saved.appendSource(at, span{start, start + written})
 	entry.Start, entry.End = saved.Containers[at].Start, saved.Containers[at].End
-	entry.SourceBytes = skip + written
+	if !result.unavailable {
+		entry.SourceBytes = skip + written
+		entry.SourceSHA256, err = sourceDigest(spool, entry.SourceBytes)
+		if err != nil {
+			return storage(cannotReadStagedContainerOutputReason, err)
+		}
+	}
 	entry.State = Captured
 	entry.Reason, entry.Detail = result.reason, result.detail
 	saved.Containers[at] = entry
@@ -157,15 +165,49 @@ func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 	return r.finishCapture(file, saved, at, input)
 }
 
-func retainedSourceOffset(entry ContainerLog, result captureResult) (int64, captureResult, error) {
-	skip := max(entry.SourceBytes, entry.End-entry.Start)
-	if result.size < skip {
-		if result.reason != podMissingReason {
-			return 0, result, storage(retainedLogBytesAreUnavailableReason, nil)
+func (r *Reservation) captureOffset(file *os.File, saved *index, entry ContainerLog, input stagedCapture) (int64, captureResult, error) {
+	result := input.result
+	skip, rotated, err := retainedSourceOffset(input.spool, entry, result)
+	if err != nil {
+		return 0, result, err
+	}
+	if rotated {
+		result.reason = sourceRotatedReason
+		result.explain(sourceRotatedDetail)
+		if err := r.appendAssistText(file, saved, sourceRotatedDetail+"\n"); err != nil {
+			return 0, result, err
 		}
-		result.size = skip
+	}
+	if (rotated || input.assist != nil) && result.reason != "" && saved.Reason == "" {
+		saved.Reason, saved.Detail = result.reason, result.detail
 	}
 	return skip, result, nil
+}
+
+func retainedSourceOffset(spool *os.File, entry ContainerLog, result captureResult) (int64, bool, error) {
+	skip := entry.SourceBytes
+	if result.unavailable || skip == 0 {
+		return 0, false, nil
+	}
+	if result.size < skip {
+		return 0, true, nil
+	}
+	digest, err := sourceDigest(spool, skip)
+	if err != nil {
+		return 0, false, storage(cannotReadStagedContainerOutputReason, err)
+	}
+	if digest != entry.SourceSHA256 {
+		return 0, true, nil
+	}
+	return skip, false, nil
+}
+
+func sourceDigest(spool *os.File, size int64) (string, error) {
+	hash := sha256.New()
+	if _, err := io.Copy(hash, io.NewSectionReader(spool, 0, size)); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
 func (r *Reservation) finishCapture(file *os.File, saved index, at int, input stagedCapture) error {
@@ -181,6 +223,7 @@ func (r *Reservation) finishCapture(file *os.File, saved index, at int, input st
 }
 
 type captureResult struct {
+	unavailable    bool
 	size           int64
 	reason, detail string
 }

@@ -29,8 +29,8 @@ func checkHelperLog(t *testing.T, cycles int) {
 	entry := runlog.ContainerLog{NodeID: "step", Step: "vet", PodUID: "uid", PodName: "pod", Namespace: "runs", Container: "main", Main: true}
 	for generation := int64(1); generation <= int64(cycles); generation++ {
 		loopGeneration(t, f, generation)
-		banner := fmt.Sprintf("\n##### Oberth assist cycle %d (operator operator) #####\nresuming step\n", generation)
-		if err := logs.Assist(ctx, "run", entry, runlog.AssistCapture{Source: io.NopCloser(strings.NewReader(holdDiagnosticText(sink))), Sequence: generation, Banner: banner, PreviousExit: new(1)}); err != nil {
+		banner := fmt.Sprintf("##### Oberth assist cycle %d (operator operator) #####\nresuming step\n", generation)
+		if err := logs.Assist(ctx, "run", entry, runlog.AssistCapture{Source: io.NopCloser(strings.NewReader(holdDiagnosticText(sink))), Sequence: generation, Banner: banner}); err != nil {
 			t.Fatal(err)
 		}
 		writeFix(t, f, int(generation))
@@ -91,8 +91,8 @@ func readHelperLog(t *testing.T, logs *runlog.Store, input runlog.SourceCapture)
 
 func checkHelperOutput(t *testing.T, body string, cycles int) {
 	t.Helper()
-	if strings.Count(body, "oberth-hold: step exited") != cycles {
-		t.Fatal("a cycle lost its recorded final exit", body)
+	if strings.Count(body, "##### Oberth step exited") != 1 || strings.Contains(body, "oberth-hold: step exited") {
+		t.Fatal("final exit was duplicated or used helper provenance", body)
 	}
 	cursor := strings.Index(body, "stderr 0\n")
 	for cycle := 1; cycle <= cycles; cycle++ {
@@ -104,7 +104,7 @@ func checkHelperOutput(t *testing.T, body string, cycles int) {
 		}
 		cursor = max(out, detail)
 	}
-	if strings.LastIndex(body, "oberth-hold: step exited 0\n") <= cursor {
+	if strings.LastIndex(body, "##### Oberth step exited 0\n") <= cursor {
 		t.Fatal("silent success has no final exit", body)
 	}
 }

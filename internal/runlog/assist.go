@@ -10,10 +10,10 @@ import (
 )
 
 type AssistCapture struct {
-	Source       io.ReadCloser
-	Sequence     int64
-	Banner       string
-	PreviousExit *int
+	Source   io.ReadCloser
+	Sequence int64
+	Banner   string
+	Gap      Gap
 }
 
 // Assist checkpoints the stopped command's cumulative source and server banner
@@ -25,7 +25,7 @@ func (s *Store) Assist(ctx context.Context, id string, entry ContainerLog, input
 	if err := checkID(id); err != nil {
 		return err
 	}
-	if input.Source == nil || input.Sequence < 1 || len(input.Banner) > logcontract.MaxAssistBannerBytes {
+	if (input.Source == nil && input.Gap.Detail == "") || input.Sequence < 1 || len(input.Banner) > logcontract.MaxAssistBannerBytes {
 		return storage(invalidRetainedLogIndexReason, nil)
 	}
 	r := &Reservation{store: s, run: id, entry: entry}
@@ -34,9 +34,15 @@ func (s *Store) Assist(ctx context.Context, id string, entry ContainerLog, input
 		return err
 	}
 	defer s.closeSpool(spool)
-	result, err := r.readCapture(ctx, spool, CaptureRequest{Source: input.Source, Complete: true}, captureResult{})
-	if err != nil {
-		return err
+	result := captureResult{reason: incompleteReason, detail: input.Gap.Detail, unavailable: input.Source == nil}
+	if input.Source != nil {
+		result, err = r.readCapture(ctx, spool, CaptureRequest{Source: input.Source}, captureResult{})
+		if err != nil {
+			return err
+		}
+	}
+	if result.reason != "" {
+		input.Banner += "earlier output not retained\n"
 	}
 	return r.assistCheckpoint(ctx, stagedCapture{spool: spool, result: result, assist: &input})
 }
@@ -65,11 +71,6 @@ func (r *Reservation) assistCheckpoint(ctx context.Context, input stagedCapture)
 }
 
 func (r *Reservation) commitAssist(file *os.File, saved index, at int, input AssistCapture) error {
-	if saved.Containers[at].AssistSequence > 0 && input.PreviousExit != nil {
-		if err := r.appendAssistText(file, &saved, assistExit(*input.PreviousExit)); err != nil {
-			return err
-		}
-	}
 	if err := r.appendAssistText(file, &saved, input.Banner); err != nil {
 		return err
 	}
@@ -82,10 +83,19 @@ func (r *Reservation) commitAssist(file *os.File, saved index, at int, input Ass
 	return nil
 }
 
-func assistExit(code int) string { return fmt.Sprintf("\noberth-hold: step exited %d\n", code) }
+func assistExit(code int) string { return fmt.Sprintf("##### Oberth step exited %d\n", code) }
 
 func (r *Reservation) appendAssistText(file *os.File, saved *index, text string) error {
 	start := saved.Size
+	if start > 0 {
+		last := []byte{0}
+		if _, err := file.ReadAt(last, start-1); err != nil {
+			return storage(cannotInspectRetainedLogReason, err)
+		}
+		if last[0] != '\n' {
+			text = "\n" + text
+		}
+	}
 	body := []byte(text)
 	keep := min(int64(len(body)), max(0, r.store.limit-start))
 	if _, err := file.Write(body[:keep]); err != nil {

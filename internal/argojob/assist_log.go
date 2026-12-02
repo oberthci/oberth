@@ -11,18 +11,19 @@ func (e *Executor) retainAssist(ctx context.Context, q HoldResumeRequest, w *wf.
 	if e.config.Logs == nil {
 		return nil
 	}
-	cycle, err := e.config.Runs.AssistCycle(ctx, patchCycleQuery(q))
-	if err != nil {
-		return err
-	}
-	banner, err := e.config.Runs.AssistBanner(ctx, patchCycleQuery(q))
+	cycle, banner, err := e.config.Runs.AssistBanner(ctx, patchCycleQuery(q))
 	if err != nil {
 		return err
 	}
 	entry := runlog.ContainerLog{NodeID: q.Hold.NodeID, Step: q.Hold.Step, PodUID: q.Hold.PodUID, PodName: q.Hold.PodName, Namespace: w.Namespace, Container: "main", Main: true}
 	source, err := e.OpenLog(ctx, q.Binding, entry, false)
+	var gap runlog.Gap
 	if err != nil {
-		return err
+		if source != nil {
+			_ = source.Close()
+			source = nil
+		}
+		gap.Detail = err.Error()
 	}
-	return e.config.Logs.Assist(ctx, q.Binding.RunID, entry, runlog.AssistCapture{Source: source, Sequence: cycle.Sequence, Banner: banner, PreviousExit: new(q.Hold.OriginalExit)})
+	return e.config.Logs.Assist(ctx, q.Binding.RunID, entry, runlog.AssistCapture{Source: source, Sequence: cycle.Sequence, Banner: banner, Gap: gap})
 }

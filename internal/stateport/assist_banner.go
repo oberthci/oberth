@@ -26,7 +26,8 @@ func assistLine(value string, limit int) string {
 
 // AssistBanner renders only recorded metadata. Argv stays redacted exactly as in audit.
 func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
-	matched := cycleAudits(c, audits)
+	omitted := len(audits) > MaxAssistLogAudits
+	matched := cycleAudits(c, audits[max(0, len(audits)-MaxAssistLogAudits):])
 	note, failed := "", "unknown"
 	for _, a := range matched {
 		if a.Cycle.Operation == "resume" {
@@ -37,9 +38,9 @@ func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
 		}
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n##### Oberth assist cycle %d (operator %s) #####\n- failed: exit %s\n", c.Sequence, assistLine(c.Actor, 120), failed)
+	fmt.Fprintf(&b, "##### Oberth assist cycle %d (operator %s) #####\n- failed: exit %s\n", c.Sequence, assistLine(c.Actor, 120), failed)
 	count := assistExecLines(&b, matched)
-	if len(audits) == MaxAssistLogAudits || count > 16 {
+	if omitted || count > 16 {
 		b.WriteString("- exec: additional audit entries omitted\n")
 	}
 	fmt.Fprintf(&b, "- changed: %d files; patch sha256 %s\n", len(c.Patch.Files), c.Patch.Digest)

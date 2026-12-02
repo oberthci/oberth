@@ -70,8 +70,13 @@ func TestNativeTargetRevocationClosesBlockedRead(t *testing.T) {
 				r, w := io.Pipe()
 				close(started)
 				return &closeReader{ReadCloser: r, writer: w, closed: closed}, nil
-			}, Check: func(context.Context, apicontract.Caller, string) error {
-				return publicerr.New(publicerr.Forbidden, "Run is unavailable.", "Use a visible run.", nil)
+			}, Check: func(context.Context, apicontract.Caller, apicontract.ContainerArgs) (int64, error) {
+				select {
+				case <-started:
+				default:
+					return 0, nil
+				}
+				return 0, publicerr.New(publicerr.Forbidden, "Run is unavailable.", "Use a visible run.", nil)
 			}}
 		})
 		p := startSSE(f, "/api/runs/12345678/containerlog/stream?node_id=node&container=main", "GET", "")

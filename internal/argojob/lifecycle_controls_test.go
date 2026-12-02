@@ -298,7 +298,7 @@ func TestPublishedTerminalIsNotReplacedByLaterDeletion(t *testing.T) {
 	}
 }
 
-func (b bindingRefusal) AssistBanner(ctx context.Context, q stateport.HoldAction) (string, error) {
+func (b bindingRefusal) AssistBanner(ctx context.Context, q stateport.HoldAction) (model.AssistCycle, string, error) {
 	return b.owner.AssistBanner(ctx, q)
 }
 
