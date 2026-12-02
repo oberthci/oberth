@@ -20,9 +20,10 @@ func (s *Store) RepositoryScope(ctx context.Context, upstreams []string) ([]stri
 		Upstreams  []string
 		Generation uint64
 	}{upstreams, generation})
-	value, err := generationRead(ctx, &s.repositoryScopes, &s.scopeReads, generation, key, func(ctx context.Context) ([]string, error) {
-		return s.repositoryScope(ctx, upstreams)
-	}, repositoryScopeBytes)
+	value, err := s.repositoryScopes.read(ctx, generation, key, func(ctx context.Context) ([]string, int, error) {
+		value, err := s.repositoryScope(ctx, upstreams)
+		return value, repositoryScopeBytes(value), err
+	})
 	return slices.Clone(value), err
 }
 

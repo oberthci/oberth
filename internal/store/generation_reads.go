@@ -12,6 +12,7 @@ import (
 // Overflow still shares overlapping reads without retaining their result.
 type generationReads[T any] struct {
 	mu         sync.Mutex
+	inflight   singleflight.Group
 	generation uint64
 	bytes      int
 	values     map[string]T
@@ -42,7 +43,7 @@ func (c *generationReads[T]) retain(generation uint64, key string, value T, size
 	}
 }
 
-func generationRead[T any](ctx context.Context, cache *generationReads[T], group *singleflight.Group, generation uint64, key string, read func(context.Context) (T, error), size func(T) int) (T, error) {
+func (cache *generationReads[T]) read(ctx context.Context, generation uint64, key string, read func(context.Context) (T, int, error)) (T, error) {
 	var zero T
 	if err := ctx.Err(); err != nil {
 		return zero, err
@@ -50,13 +51,13 @@ func generationRead[T any](ctx context.Context, cache *generationReads[T], group
 	if value, ok := cache.load(generation, key); ok {
 		return value, nil
 	}
-	return sharedStoreRead(ctx, group, key, func(ctx context.Context) (T, error) {
+	return sharedStoreRead(ctx, &cache.inflight, key, func(ctx context.Context) (T, error) {
 		if value, ok := cache.load(generation, key); ok {
 			return value, nil
 		}
-		value, err := read(ctx)
+		value, size, err := read(ctx)
 		if err == nil && ctx.Err() == nil {
-			cache.retain(generation, key, value, size(value))
+			cache.retain(generation, key, value, size)
 		}
 		return value, err
 	})

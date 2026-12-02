@@ -26,13 +26,13 @@ func validateInput(input any) error { return requiredFields(reflect.ValueOf(inpu
 // Only wire shape, bounded sizes and explicitly tagged repository syntax belong here.
 // Selector combinations, authored paths and audit target resolution belong to C2.
 func requiredFields(v reflect.Value) error {
-	if v.Kind() == reflect.Pointer {
+	switch v.Kind() {
+	case reflect.Pointer:
 		if v.IsNil() {
 			return nil
 		}
 		return requiredFields(v.Elem())
-	}
-	if v.Kind() == reflect.Slice {
+	case reflect.Slice:
 		var errs []error
 		for i := 0; i < v.Len(); i++ {
 			if err := requiredFields(v.Index(i)); err != nil {
@@ -40,8 +40,9 @@ func requiredFields(v reflect.Value) error {
 			}
 		}
 		return errors.Join(errs...)
-	}
-	if v.Kind() != reflect.Struct {
+	case reflect.Struct:
+		// Check declared fields below.
+	default:
 		return nil
 	}
 	var errs []error

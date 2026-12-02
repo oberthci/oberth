@@ -16,7 +16,6 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/stateport"
-	"golang.org/x/sync/singleflight"
 	_ "modernc.org/sqlite" // Registers the embedded database driver.
 )
 
@@ -32,8 +31,6 @@ type Options struct {
 type Store struct {
 	eventPages                                                  generationReads[model.EventPage]
 	repositoryScopes                                            generationReads[[]string]
-	scopeReads                                                  singleflight.Group
-	eventReads                                                  singleflight.Group
 	eventGeneration                                             atomic.Uint64
 	refusals                                                    receiveRefusals
 	metrics                                                     storeMetrics

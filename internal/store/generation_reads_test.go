@@ -13,44 +13,49 @@ import (
 func TestCommittedSnapshotWorkingSetIsBounded(t *testing.T) {
 	for _, large := range []bool{false, true} {
 		t.Run(map[bool]string{false: "variants", true: "bytes"}[large], func(t *testing.T) {
-			s := &Store{}
-			calls := 0
-			read := func(_ context.Context, f stateport.EventFilter) (model.EventPage, error) {
-				calls++
-				page := model.EventPage{NextAfterID: f.After}
-				if large {
-					page.Events = make([]model.AgentEvent, 400)
-					for i := range page.Events {
-						page.Events[i].Data = make([]byte, model.MaxEventDataBytes)
-					}
-				}
-				return page, nil
-			}
-			count := 20
-			if large {
-				count = 2
-			}
-			for i := range count {
-				_, err := s.sharedEventPage(t.Context(), stateport.EventFilter{After: int64(i)}, read)
-				requireOK(t, err)
-			}
-			_, err := s.sharedEventPage(t.Context(), stateport.EventFilter{}, read)
-			requireOK(t, err)
-			if calls != count {
-				t.Fatal("first bounded snapshot was not retained", calls)
-			}
-			_, err = s.sharedEventPage(t.Context(), stateport.EventFilter{After: int64(count - 1)}, read)
-			requireOK(t, err)
-			if calls != count+1 {
-				t.Fatal("raw snapshot working set grew without a bound", calls)
-			}
-			s.eventGeneration.Add(1)
-			_, err = s.sharedEventPage(t.Context(), stateport.EventFilter{}, read)
-			requireOK(t, err)
-			if calls != count+2 {
-				t.Fatal("new generation retained an older snapshot", calls)
-			}
+			checkCommittedSnapshotWorkingSet(t, large)
 		})
+	}
+}
+
+func checkCommittedSnapshotWorkingSet(t *testing.T, large bool) {
+	t.Helper()
+	s := &Store{}
+	calls := 0
+	read := func(_ context.Context, f stateport.EventFilter) (model.EventPage, error) {
+		calls++
+		page := model.EventPage{NextAfterID: f.After}
+		if large {
+			page.Events = make([]model.AgentEvent, 400)
+			for i := range page.Events {
+				page.Events[i].Data = make([]byte, model.MaxEventDataBytes)
+			}
+		}
+		return page, nil
+	}
+	count := 20
+	if large {
+		count = 2
+	}
+	for i := range count {
+		_, err := s.sharedEventPage(t.Context(), stateport.EventFilter{After: int64(i)}, read)
+		requireOK(t, err)
+	}
+	_, err := s.sharedEventPage(t.Context(), stateport.EventFilter{}, read)
+	requireOK(t, err)
+	if calls != count {
+		t.Fatal("first bounded snapshot was not retained", calls)
+	}
+	_, err = s.sharedEventPage(t.Context(), stateport.EventFilter{After: int64(count - 1)}, read)
+	requireOK(t, err)
+	if calls != count+1 {
+		t.Fatal("raw snapshot working set grew without a bound", calls)
+	}
+	s.eventGeneration.Add(1)
+	_, err = s.sharedEventPage(t.Context(), stateport.EventFilter{}, read)
+	requireOK(t, err)
+	if calls != count+2 {
+		t.Fatal("new generation retained an older snapshot", calls)
 	}
 }
 

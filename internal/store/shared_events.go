@@ -26,9 +26,10 @@ func (s *Store) sharedEventPage(ctx context.Context, filter stateport.EventFilte
 		Filter     stateport.EventFilter
 		Generation uint64
 	}{filter, generation})
-	value, err := generationRead(ctx, &s.eventPages, &s.eventReads, generation, key, func(ctx context.Context) (model.EventPage, error) {
-		return read(ctx, filter)
-	}, eventPageBytes)
+	value, err := s.eventPages.read(ctx, generation, key, func(ctx context.Context) (model.EventPage, int, error) {
+		value, err := read(ctx, filter)
+		return value, eventPageBytes(value), err
+	})
 	return value.Clone(), err
 }
 

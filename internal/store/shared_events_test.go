@@ -220,7 +220,7 @@ func TestSharedStoreReadPanicReturnsErrorToAllJoiners(t *testing.T) {
 		done := make(chan error, 100)
 		for range 100 {
 			go func() {
-				value, err := sharedStoreRead(t.Context(), &s.scopeReads, "catalogue", read)
+				value, err := sharedStoreRead(t.Context(), &s.repositoryScopes.inflight, "catalogue", read)
 				if value != nil {
 					t.Error("panicking reader returned catalogue data", value)
 				}
@@ -239,7 +239,7 @@ func TestSharedStoreReadPanicReturnsErrorToAllJoiners(t *testing.T) {
 				t.Fatal("panic did not become a safe reader error", err)
 			}
 		}
-		value, err := sharedStoreRead(t.Context(), &s.scopeReads, "catalogue", func(context.Context) ([]string, error) {
+		value, err := sharedStoreRead(t.Context(), &s.repositoryScopes.inflight, "catalogue", func(context.Context) ([]string, error) {
 			return []string{"origin/team/repo"}, nil
 		})
 		requireOK(t, err)
