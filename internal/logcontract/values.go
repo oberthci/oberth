@@ -37,6 +37,7 @@ type Meta struct {
 	LivePreview      bool    `json:"live_preview,omitempty"`      // Native snapshot only; no retained cursor. Cursor readers request raw bytes.
 	RecordSizes      []int   `json:"-"`                           // Returned physical records, before adjacent fragments join.
 	FollowSkipBytes  int64   `json:"follow_skip_bytes,omitempty"` // Native prefix already retained before a live assist.
+	FollowGeneration int64   `json:"follow_generation,omitempty"` // Source rotation generation owning the native prefix.
 	AssistLines      []int   `json:"assist_lines,omitempty"`      // Zero-based returned lines from server-authored indexed banners.
 	Waiting          bool    `json:"waiting,omitempty"`           // Selected planned output has no capture yet; an active view may retry.
 	Copying          bool    `json:"copying"`                     // Selected retained output has an active copy; readers may poll.

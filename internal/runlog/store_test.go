@@ -320,6 +320,7 @@ func TestIndexLimitsCorruptionAndUnavailableSpans(t *testing.T) {
 		{"malformed", []byte("{")},
 		{"wrong run", []byte(`{"run_id":"other","size":0}`)},
 		{"invalid span", []byte(`{"run_id":"run","size":5,"containers":[{"start":4,"end":2}]}`)},
+		{"negative source generation", []byte(`{"run_id":"run","size":0,"containers":[{"source_generation":-1}]}`)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newStore(t, 100)

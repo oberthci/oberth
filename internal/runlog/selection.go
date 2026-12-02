@@ -7,14 +7,15 @@ import (
 )
 
 type selected struct {
-	spans           []span
-	banners         []span
-	followSkipBytes int64
-	reason, detail  string
-	truncated       bool
-	follow          bool
-	copying         bool
-	waiting         bool
+	spans            []span
+	banners          []span
+	followSkipBytes  int64
+	followGeneration int64
+	reason, detail   string
+	truncated        bool
+	follow           bool
+	copying          bool
+	waiting          bool
 }
 
 func selection(saved index, request ReadRequest) (selected, error) {
@@ -33,6 +34,7 @@ func selection(saved index, request ReadRequest) (selected, error) {
 		result.observe(entry)
 		if entry.State == Following {
 			result.followSkipBytes = entry.SourceBytes
+			result.followGeneration = entry.SourceGeneration
 		}
 		result.appendSpans(saved, entry, filtered)
 		if entry.State != Captured {

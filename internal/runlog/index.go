@@ -116,7 +116,7 @@ func validIndexHeader(saved index, id string) bool {
 
 func validSourceSpans(saved index) bool {
 	for _, entry := range saved.Containers {
-		if entry.Start < 0 || entry.End < entry.Start || entry.End > saved.Size || entry.SourceBytes < 0 || entry.AssistSequence < 0 {
+		if entry.Start < 0 || entry.End < entry.Start || entry.End > saved.Size || entry.SourceBytes < 0 || entry.SourceGeneration < 0 || entry.AssistSequence < 0 {
 			return false
 		}
 	}

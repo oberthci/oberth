@@ -129,7 +129,7 @@ func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 		return storage(cannotFindLogAppendPositionReason, err)
 	}
 	entry := saved.Containers[at]
-	skip, result, err := r.captureOffset(file, &saved, entry, input)
+	skip, result, err := r.captureOffset(file, &saved, &entry, input)
 	if err != nil {
 		return err
 	}
@@ -169,13 +169,14 @@ func (r *Reservation) commitBytes(saved index, input stagedCapture) error {
 	return r.finishCapture(file, saved, at, input)
 }
 
-func (r *Reservation) captureOffset(file *os.File, saved *index, entry ContainerLog, input stagedCapture) (int64, captureResult, error) {
+func (r *Reservation) captureOffset(file *os.File, saved *index, entry *ContainerLog, input stagedCapture) (int64, captureResult, error) {
 	result := input.result
-	skip, rotated, err := retainedSourceOffset(entry, result)
+	skip, rotated, err := retainedSourceOffset(*entry, result)
 	if err != nil {
 		return 0, result, err
 	}
 	if rotated {
+		entry.SourceGeneration++
 		result.reason = sourceRotatedReason
 		result.explain(sourceRotatedDetail)
 		if err := r.appendAssistText(file, saved, sourceRotatedDetail+"\n"); err != nil {

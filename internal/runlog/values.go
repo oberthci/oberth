@@ -25,23 +25,24 @@ const (
 // Reason is a complete phrase of at most 40 characters; Detail holds full text.
 // ParentNodeID is process-only proof permitting refinement of a provisional node.
 type ContainerLog struct {
-	NodeID         string       `json:"node_id"`
-	Step           string       `json:"step"`
-	PodUID         string       `json:"pod_uid"`
-	PodName        string       `json:"pod_name"`
-	Namespace      string       `json:"namespace"`
-	Container      string       `json:"container_name"`
-	Start          int64        `json:"start"`
-	End            int64        `json:"end"`
-	Reason         string       `json:"reason"`
-	Detail         string       `json:"detail,omitempty"`
-	State          CaptureState `json:"state"`
-	Main           bool         `json:"main,omitempty"`
-	ParentNodeID   string       `json:"-"`
-	FinalExit      *int         `json:"-"` // Verified terminal code; not persisted as source bytes.
-	SourceSHA256   string       `json:"source_sha256,omitempty"`
-	SourceBytes    int64        `json:"source_bytes,omitempty"`
-	AssistSequence int64        `json:"assist_sequence,omitempty"`
+	NodeID           string       `json:"node_id"`
+	Step             string       `json:"step"`
+	PodUID           string       `json:"pod_uid"`
+	PodName          string       `json:"pod_name"`
+	Namespace        string       `json:"namespace"`
+	Container        string       `json:"container_name"`
+	Start            int64        `json:"start"`
+	End              int64        `json:"end"`
+	Reason           string       `json:"reason"`
+	Detail           string       `json:"detail,omitempty"`
+	State            CaptureState `json:"state"`
+	Main             bool         `json:"main,omitempty"`
+	ParentNodeID     string       `json:"-"`
+	FinalExit        *int         `json:"-"` // Verified terminal code; not persisted as source bytes.
+	SourceSHA256     string       `json:"source_sha256,omitempty"`
+	SourceBytes      int64        `json:"source_bytes,omitempty"`
+	SourceGeneration int64        `json:"source_generation,omitempty"`
+	AssistSequence   int64        `json:"assist_sequence,omitempty"`
 }
 
 type Selector = logcontract.Selector

@@ -121,6 +121,7 @@ func (s *Store) Read(ctx context.Context, id string, request ReadRequest) ([]byt
 	meta.Reason, meta.Detail, meta.Follow = view.reason, view.detail, view.follow
 	meta.Copying, meta.Waiting = view.copying, view.waiting
 	meta.FollowSkipBytes = view.followSkipBytes
+	meta.FollowGeneration = view.followGeneration
 	meta.Truncated = meta.Truncated || view.truncated
 	if meta.Bytes == 0 && meta.Reason == "" && unfiltered(request) {
 		meta.Reason = noOutputReason
