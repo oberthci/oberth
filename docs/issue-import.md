@@ -29,7 +29,6 @@ preserves local edits. Record order and JSON whitespace do not matter; history a
 After a lost reply, repeat the same file to discover its result.
 
 ## Copyable record
-
 [issues-001.jsonl](examples/issues-001.jsonl) includes a count header and one closed issue with
 body, upstream, author, closer and ordered comment/state history. Copy it as a format example,
 then replace all values with source records. Each record, including its history, occupies one
@@ -50,7 +49,6 @@ Supplied timestamps/offsets survive; history is never sorted by time. History en
 `closed`) only for state entries. Missing attribution/text stays empty.
 
 ## Conversions, loss and limits
-
 Only manual issues import. Convert CI issues to manual, starting the body with provenance naming
 the original repository/ref. Record the kind change and original selectors once per issue in the
 loss file. Later native failed CI creates a separate issue. Limits are **1048576 bytes per file
