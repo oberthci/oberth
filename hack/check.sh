@@ -78,7 +78,12 @@ cancel_check() {
     local received=$1 pid deadline=$((SECONDS+5))
     trap '' TERM INT
     # Include a launch interrupted before start_lane recorded $!.
-    CHECK_PIDS=($(jobs -p))
+    for pid in $(jobs -p); do
+        case " ${CHECK_PIDS[*]} " in
+            *" $pid "*) ;;
+            *) CHECK_PIDS+=("$pid") ;;
+        esac
+    done
     for pid in "${CHECK_PIDS[@]}"; do kill -TERM -- "-$pid" 2>/dev/null || :; done
     while groups_alive; do
         if ((SECONDS >= deadline)); then

@@ -183,8 +183,11 @@ def stop(signum, frame):
 for sig in (signal.SIGTERM, signal.SIGINT):
     signal.signal(sig, signal.SIG_IGN if os.environ.get("PROBE_STUBBORN") else stop)
 paths = [os.environ[key] for key in ("GOTMPDIR", "TMPDIR", "GOLANGCI_LINT_CACHE")]
-(root / (stage + "-ready")).write_text(json.dumps(dict(pid=os.getpid(), group=os.getpgrp(), paths=paths)))
+ready = root / (stage + "-record")
+ready.write_text(json.dumps(dict(pid=os.getpid(), group=os.getpgrp(), paths=paths)))
+ready.replace(root / (stage + "-ready"))
 while not received or not (root / "release").exists(): time.sleep(0.01)
+time.sleep(0.25)
 (root / (stage + "-exited")).write_text(json.dumps(dict(scratch_present=all(pathlib.Path(p).is_dir() for p in paths))))
 '''
 
