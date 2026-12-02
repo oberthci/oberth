@@ -67,6 +67,20 @@ type ReceiveRequest struct {
 	Deliver func(context.Context, ReceiveEvent) ([]string, error)
 }
 
+// LockReceive serializes server-side release admission with repository receives.
+// Hold it from the version check through durable acceptance of the release run.
+func (c *Cache) LockReceive(ctx context.Context, repository string) (func(), error) {
+	p, err := c.path(repository)
+	if err != nil {
+		return nil, err
+	}
+	slot := c.repositoryGate(p + "/receive")
+	if err := acquireContext(ctx, slot); err != nil {
+		return nil, err
+	}
+	return func() { <-slot }, nil
+}
+
 // Receive stores original attribution before Git can change any ref. A failed
 // durable delivery remains ready for replay with its stable event ID.
 func (c *Cache) Receive(ctx context.Context, r ReceiveRequest) (result error) {

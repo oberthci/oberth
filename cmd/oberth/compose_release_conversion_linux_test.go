@@ -35,35 +35,8 @@ func TestComposedFailedCITagConversionDeliversBeforeExecution(t *testing.T) {
 	f.waitStarted(t, done)
 	f.bindClient(t)
 
-	current := f.owners.wiring
-	deps := f.owners.wiringDeps(t.Context())
-	deps.Service = ciTagService{deps.Service}
-	oldWiring, err := app.New(deps)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = oldWiring.Close(context.Background()) })
-	f.owners.wiring = oldWiring
 	const tag = "refs/tags/v1.2.3-r1"
-	f.git.Git(t, f.git.Work, "tag", "-a", "v1.2.3-r1", "-m", "packaging revision", commit)
-	object := f.git.Git(t, f.git.Work, "rev-parse", tag)
-	f.git.Git(t, f.git.Work, "push", "oberth", tag)
-	old := f.waitMatchingRun(t, func(r stateport.Run) bool { return r.Ref == tag && r.Origin.WorkflowUID != "" })
-	if old.Release {
-		t.Fatal("fixture did not record an old CI-only run")
-	}
-	f.deliverSource(t, old)
-	client := f.argo.ArgoprojV1alpha1().Workflows(f.config.PipelineNamespace)
-	w, err := client.Get(t.Context(), old.Origin.WorkflowName, meta.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Status.Phase, w.Status.FinishedAt = wf.WorkflowFailed, meta.NewTime(f.clock.Now())
-	if _, err := client.Update(t.Context(), w, meta.UpdateOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	f.waitMatchingRun(t, func(r stateport.Run) bool { return r.ID == old.ID && r.Status == stepmodel.RunFailed })
-	f.owners.wiring = current
+	old, object := f.failedCISuffixRun(t, commit)
 	f.releaseBuild(t, "refs/heads/retested", true)
 	if output := f.git.Git(t, f.git.Bare, "for-each-ref", "--format=%(objectname)", tag); output != "" {
 		t.Fatal("failed CI unexpectedly delivered its tag", output)
@@ -89,4 +62,38 @@ func TestComposedFailedCITagConversionDeliversBeforeExecution(t *testing.T) {
 	if run.Repo != gittest.Repository {
 		t.Fatal("conversion changed repository", run.Repo)
 	}
+}
+
+func (f *composedFixture) failedCISuffixRun(t *testing.T, commit string) (stateport.Run, string) {
+	t.Helper()
+	current := f.owners.wiring
+	deps := f.owners.wiringDeps(t.Context())
+	deps.Service = ciTagService{deps.Service}
+	oldWiring, err := app.New(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = oldWiring.Close(context.Background()) })
+	f.owners.wiring = oldWiring
+	defer func() { f.owners.wiring = current }()
+	const tag = "refs/tags/v1.2.3-r1"
+	f.git.Git(t, f.git.Work, "tag", "-a", "v1.2.3-r1", "-m", "packaging revision", commit)
+	object := f.git.Git(t, f.git.Work, "rev-parse", tag)
+	f.git.Git(t, f.git.Work, "push", "oberth", tag)
+	old := f.waitMatchingRun(t, func(r stateport.Run) bool { return r.Ref == tag && r.Origin.WorkflowUID != "" })
+	if old.Release {
+		t.Fatal("fixture did not record an old CI-only run")
+	}
+	f.deliverSource(t, old)
+	client := f.argo.ArgoprojV1alpha1().Workflows(f.config.PipelineNamespace)
+	w, err := client.Get(t.Context(), old.Origin.WorkflowName, meta.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Status.Phase, w.Status.FinishedAt = wf.WorkflowFailed, meta.NewTime(f.clock.Now())
+	if _, err := client.Update(t.Context(), w, meta.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	failed := f.waitMatchingRun(t, func(r stateport.Run) bool { return r.ID == old.ID && r.Status == stepmodel.RunFailed })
+	return failed, object
 }

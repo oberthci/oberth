@@ -73,6 +73,11 @@ func (s *Submitter) StartRun(ctx context.Context, q service.StartRequest) (apico
 		return apicontract.Receipt{}, err
 	}
 	defer s.tasks.Done()
+	unlock, err := s.lockRelease(ctx, q)
+	if err != nil {
+		return apicontract.Receipt{}, err
+	}
+	defer unlock()
 	result, err := s.deliver(ctx, Receive{ID: q.Request.ReceiveID}, func(ctx context.Context) (acceptance, error) { return s.prepareStart(ctx, q) })
 	if err != nil {
 		return apicontract.Receipt{}, err
@@ -92,6 +97,13 @@ func (s *Submitter) StartRun(ctx context.Context, q service.StartRequest) (apico
 		receipt.Warning += messages()["assist"].remedy
 	}
 	return receipt, nil
+}
+
+func (s *Submitter) lockRelease(ctx context.Context, q service.StartRequest) (func(), error) {
+	if !service.IsReleaseTag(q.Request.Ref) || s.d.ReleaseGate == nil {
+		return func() {}, nil
+	}
+	return s.d.ReleaseGate(ctx, q.Request.Repo)
 }
 
 func (s *Submitter) submissionContext(parent context.Context) (context.Context, context.CancelFunc) {

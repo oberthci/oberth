@@ -38,6 +38,8 @@ type Deps struct {
 	Version      string
 	ReleaseFacts func(context.Context, Request, string) (admissioncontract.ReleaseFacts, error)
 	DeliverTag   func(context.Context, Request) error
+	// ReleaseGate shares the repository receive lock through durable acceptance.
+	ReleaseGate func(context.Context, string) (func(), error)
 }
 
 // Source reads exact objects during its lifetime; Pin proves fresh default ancestry.
