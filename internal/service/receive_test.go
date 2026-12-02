@@ -22,7 +22,7 @@ func TestReceivePolicyInGate(t *testing.T) {
 		run         bool
 		ref, action string
 		release     bool
-	}{{"agent parks", caller(), false, "refs/heads/topic", "parked", false}, {"agent runs", caller(), true, "refs/heads/topic", "run", false}, {"operator runs", admin(), false, "refs/heads/topic", "run", false}, {"ordinary tag", caller(), false, "refs/tags/check", "run", false}, {"version tag", caller(), false, "refs/tags/v1.2.3", "run", true}, {"not a version", caller(), false, "refs/tags/v1.2.3junk", "run", false}, {"prerelease", caller(), false, "refs/tags/v1.2.3-rc.1", "run", false}, {"extra component", caller(), false, "refs/tags/v1.2.3.4", "run", false}, {"deletion", caller(), false, "refs/heads/topic", "deleted", false}}
+	}{{"agent parks", caller(), false, "refs/heads/topic", "parked", false}, {"agent runs", caller(), true, "refs/heads/topic", "run", false}, {"operator runs", admin(), false, "refs/heads/topic", "run", false}, {"ordinary tag", caller(), false, "refs/tags/check", "run", false}, {"version tag", caller(), false, "refs/tags/v1.2.3", "run", true}, {"not a version", caller(), false, "refs/tags/v1.2.3junk", "run", false}, {"prerelease", caller(), false, "refs/tags/v1.2.3-rc.1", "run", true}, {"revision", caller(), false, "refs/tags/v6.12.111-r4", "run", true}, {"invalid revision", caller(), false, "refs/tags/v1.2.3-r0", "run", false}, {"extra component", caller(), false, "refs/tags/v1.2.3.4", "run", false}, {"deletion", caller(), false, "refs/heads/topic", "deleted", false}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := setup(t)

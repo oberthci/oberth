@@ -16,7 +16,11 @@ func (o *serverOwners) resolveRelease(ctx context.Context, repo stateport.Reposi
 		}
 		r.Original, r.Release = &old, old.Release
 		if !old.Release {
-			return nil
+			if !service.IsReleaseTag(r.Ref.Name) {
+				return nil
+			}
+			// A CI-only tag has no release facts to retain or version to reuse.
+			r.Original = nil
 		}
 	} else if !service.IsReleaseTag(r.Ref.Name) {
 		return nil

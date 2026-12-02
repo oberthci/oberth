@@ -26,18 +26,18 @@ unassisted evidence is still required, and direct default-branch pushes remain r
 
 ## Maintainer release preparation
 
-Stable `vMAJOR.MINOR.PATCH` tags release after setup. The server supplies:
+`vX.Y.Z`, packaging `-rN` and prerelease `-rc.N` release (N ≥ 1; no leading zeros or suffix mixes):
 
-- `version`: the admitted tag, above successful or in-flight releases recorded here, never reused.
+- `version`: never reused, above successful/in-flight releases; `rc.1` < `rc.2` < base < `r1`.
 - `release-tested-commit`: the tag's peeled commit, for lightweight and annotated tags.
 - `release-default-commit`: the exact default head used by the server's Git ancestry check.
 - `release-build-status`: `passed` from the latest admitted `.oberth/build.yaml` run on that commit.
 
 Missing, running, failed or assisted builds refuse: run the build, then push again. Releases and
 administrator reruns need fresh forge ancestry; retry once the forge answers. Reruns keep facts,
-check the version floor and refuse changed identity or assistance. Inputs cannot replace facts;
-builds keep theirs. Offline checks prove no live facts. By hand is the fallback. See
-[tag routing](pipelines.md#build-tags-and-release-tags) for file selection and ambiguity refusal.
+check the floor and refuse identity/assistance changes. For CI-only suffix tags after upgrade,
+`oberth run rerun <run-id>` by an admin enters release with fresh facts; no release was published.
+See [tag routing](pipelines.md#build-tags-and-release-tags) for selection and ambiguity refusal.
 Release files are assets of the tag's GitHub release. Set `release-config.origin` to
 `https://github.com/oberthci/oberth/releases/download`, the
 [canonical address](../internal/releaseverify/origin.go); scripts refuse other addresses.
@@ -47,8 +47,8 @@ Signatures are checked only against the committed pinned key; no public log is u
 
 Push green CI, promote, wait for the promotion to deliver, then release strictly above `latest`.
 The release pipeline prepares the base and signer, builds, signs, pushes both images to the
-registry, publishes the files as the tag's GitHub release, verifies them in a clean Pod and advances
-`latest`. The build checks its commit without rerunning tests. Only signing gets the long-lived key,
+registry, publishes the tag's GitHub release (`-rc.N` is a prerelease, never latest), verifies
+in a clean Pod and advances `latest`. The build checks source; only signing gets the long-lived key,
 only the image push a federated login, only publish/finalize the GitHub token. Branch CI reaches
 neither those credentials nor the release cache. Oberth puts the tag on GitHub when it admits the
 release, before the run; that uses the version: rerun a failed run or release the next one.
@@ -113,7 +113,7 @@ files below `OBERTH_SECRETS_DIR` without exporting values. Check local YAML agai
 
 Use Linux amd64, Go **go1.26.10**, Python 3, curl, Git, make, grep and `sha256sum` in a clean tree.
 Keep work private. Allow 12 GiB and eight minutes (more cold), plus 0.7 GiB in `$TMPDIR`.
-Have registry write access and a repository release-write token. Choose stable `vMAJOR.MINOR.PATCH`
+Have registry write access and a repository release-write token. Choose a release tag as above
 above `latest` (404 means no floor):
 ```sh
 export RELEASE_ORIGIN=https://github.com/oberthci/oberth/releases/download

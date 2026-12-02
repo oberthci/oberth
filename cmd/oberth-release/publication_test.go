@@ -26,6 +26,12 @@ func TestMonotonicReleaseFinalizationContract(t *testing.T) {
 		{"newer", "v1.0.0", "v2.0.0", "v2.0.0"},
 		{"older", "v3.0.0", "v2.0.0", "v3.0.0"},
 		{"equal", "v2.0.0", "v2.0.0", "v2.0.0"},
+		{"revision after stable", "v1.0.0", "v1.0.0-r1", "v1.0.0-r1"},
+		{"stable before revision", "v1.0.0-r1", "v1.0.0", "v1.0.0-r1"},
+		{"revision numeric", "v1.0.0-r2", "v1.0.0-r10", "v1.0.0-r10"},
+		{"revision older", "v1.0.0-r10", "v1.0.0-r2", "v1.0.0-r10"},
+		{"first prerelease", "", "v1.0.0-rc.1", ""},
+		{"prerelease newer base", "v1.0.0", "v2.0.0-rc.2", "v1.0.0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { checkLatest(t, tc) })
 	}
@@ -339,5 +345,41 @@ func TestVersionFieldIsExact(t *testing.T) {
 		if versionMatches([]byte("oberth "+version+" commit=abc date=today\n"), "v1.2.3") != (version == "v1.2.3") {
 			t.Fatal("inexact version", version)
 		}
+	}
+}
+
+func TestPublicationSuffixReleaseKind(t *testing.T) {
+	for _, tag := range []string{"v6.12.111-r4", "v5.15.221-r2", "v2.0.0-rc.2"} {
+		for _, resume := range []bool{false, true} {
+			t.Run(fmt.Sprint(tag, "/", resume), func(t *testing.T) { checkSuffixPublication(t, tag, resume) })
+		}
+	}
+}
+
+func checkSuffixPublication(t *testing.T, tag string, resume bool) {
+	t.Helper()
+	p, fake := githubFixture(t)
+	fake.tags[tag] = fakeCommit
+	if resume {
+		fake.add(tag, true)
+	}
+	if err := p.publishFiles(t.Context(), tag, fakeCommit); err != nil {
+		t.Fatal(err)
+	}
+	release := fake.find(tag, false)
+	prerelease := strings.Contains(tag, "-rc.")
+	if release == nil || release.Draft || release.Prerelease != prerelease || fake.latest != "" {
+		t.Fatal("suffix published with wrong release kind", release, fake.bodies)
+	}
+	for _, body := range fake.bodies {
+		if body["draft"] != nil && body["prerelease"] != prerelease {
+			t.Fatal("prerelease flag missing", body)
+		}
+	}
+	if err := p.finish(t.Context(), tag, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if (fake.latest == tag) == prerelease {
+		t.Fatal("latest classification differs", fake.latest)
 	}
 }

@@ -13,6 +13,9 @@ import (
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
+// NonReleaseTagReason explains why an ordinary tag started CI.
+const NonReleaseTagReason = "not a release version; ran CI"
+
 // Decide applies receive policy before wiring prepares in the quarantine-bound gate.
 // The update supplies exact object/peeled commit identities from source delivery.
 func (s *Service) Decide(ctx context.Context, e RefUpdate) (Decision, error) {
@@ -75,6 +78,8 @@ func (s *Service) runDecision(ctx context.Context, input receiveDecision) (Decis
 				return d, err
 			}
 			d.Release, d.ReleaseHead = true, head
+		} else {
+			d.Message = NonReleaseTagReason
 		}
 	} else if p.Agent && !e.Run {
 		d.Action = "parked"
@@ -83,7 +88,7 @@ func (s *Service) runDecision(ctx context.Context, input receiveDecision) (Decis
 	return d, nil
 }
 
-// IsReleaseTag classifies stable release refs for receive, inspection and reruns.
+// IsReleaseTag classifies release refs for receive, inspection and reruns.
 func IsReleaseTag(ref string) bool {
 	version, ok := strings.CutPrefix(ref, "refs/tags/")
 	return ok && workflowpolicy.IsReleaseVersion(version)

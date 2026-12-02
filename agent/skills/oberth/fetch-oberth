@@ -8,7 +8,7 @@ for argument do
     case "$argument" in
         --force) force=yes ;;
         v*) [ "$version" = latest ] || fail 'Too many versions.' 'Pass one version and optional --force.'; version=$argument ;;
-        *) fail 'Invalid fetch arguments.' 'Run fetch-oberth [--force] [vMAJOR.MINOR.PATCH].' ;;
+        *) fail 'Invalid fetch arguments.' 'Run fetch-oberth [--force] [vX.Y.Z[-rN|-rc.N]].' ;;
     esac
 done
 for tool in openssl awk uname; do
@@ -159,7 +159,7 @@ json_version() {
     }' "$1"
 }
 # Generated from internal/workflowpolicy/release-version.pattern by hack/release-origin.py.
-version_pattern='^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$'
+version_pattern='^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)(-r[1-9][0-9]*|-rc[.][1-9][0-9]*)?$'
 valid_version() {
     printf '%s\n' "$1" | LC_ALL=C awk -v pattern="$version_pattern" '
         length > 128 || $0 !~ pattern {exit 1}
@@ -167,9 +167,13 @@ valid_version() {
 }
 version_older() {
     LC_ALL=C awk -v offered="$1" -v installed="$2" 'BEGIN {
-        sub(/^v/, "", offered); sub(/^v/, "", installed)
-        split(offered, a, "."); split(installed, b, ".")
-        for (i=1; i<=3; i++) {
+        split(offered, x, "-"); split(installed, y, "-")
+        split(substr(x[1], 2), a, "."); split(substr(y[1], 2), b, ".")
+        a[4]=x[2] ~ /^rc/ ? "0" : (x[2] == "" ? "1" : "2")
+        b[4]=y[2] ~ /^rc/ ? "0" : (y[2] == "" ? "1" : "2")
+        sub(/^rc[.]|^r/, "", x[2]); sub(/^rc[.]|^r/, "", y[2])
+        a[5]=x[2]; b[5]=y[2]
+        for (i=1; i<=5; i++) {
             if (length(a[i]) != length(b[i])) exit !(length(a[i]) < length(b[i]))
             if ("x" a[i] != "x" b[i]) exit !("x" a[i] < "x" b[i])
         }
@@ -182,7 +186,7 @@ if [ "$version" = latest ]; then
     download "${origin%/download}/latest/download/release.json" "$work/latest" "$metadata_max"
     version=$(json_version "$work/latest") || fail 'Latest release version is invalid.' 'Choose an exact release version, then retry.'
 fi
-valid_version "$version" || fail 'Release version is invalid.' 'Choose a stable vMAJOR.MINOR.PATCH release.'
+valid_version "$version" || fail 'Release version is invalid.' 'Choose vX.Y.Z, vX.Y.Z-rN or vX.Y.Z-rc.N (N >= 1).'
 if [ "$requested" = latest ]; then
     printf 'Latest resolves to %s.\n' "$version"
     installed=$(readlink "$bin/oberth" 2>/dev/null) || installed=

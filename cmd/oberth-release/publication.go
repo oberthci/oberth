@@ -13,7 +13,6 @@ import (
 
 	"github.com/oberthci/oberth/internal/releaseverify"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
-	"golang.org/x/mod/semver"
 )
 
 type verification struct {
@@ -120,7 +119,7 @@ func (p publication) publishFiles(ctx context.Context, tag, commit string) error
 	if err := p.confirmDraft(ctx, release.ID, names); err != nil {
 		return err
 	}
-	return p.publishDraft(ctx, release.ID)
+	return p.publishDraft(ctx, release.ID, tag)
 }
 
 // addMissing compares every asset the release holds before uploading the
@@ -213,6 +212,10 @@ func (p publication) sameAsset(ctx context.Context, asset githubAsset) error {
 // finish marks the verified tag as GitHub's latest release only when it is
 // newer than the current latest, so latest never moves backwards.
 func (p publication) finish(ctx context.Context, tag string, output io.Writer) error {
+	if workflowpolicy.IsReleasePrerelease(tag) {
+		_, err := fmt.Fprintf(output, "Prerelease %s was not made latest.\n", tag)
+		return err
+	}
 	current, err := p.latestTag(ctx)
 	if err != nil {
 		return err
@@ -222,7 +225,7 @@ func (p publication) finish(ctx context.Context, tag string, output io.Writer) e
 	case current == tag:
 		_, err = fmt.Fprintf(output, "Latest at %s is %s.\n", page, tag)
 		return err
-	case current != "" && semver.Compare(current, tag) > 0:
+	case current != "" && workflowpolicy.CompareReleaseVersions(current, tag) > 0:
 		_, err = fmt.Fprintf(output, "Latest at %s stays %s; %s was not made latest.\n", page, current, tag)
 		return err
 	}

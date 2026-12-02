@@ -245,7 +245,7 @@ func (p publication) releaseFor(ctx context.Context, tag string) (githubRelease,
 			return candidate, nil
 		}
 	}
-	create, err := jsonCall(http.MethodPost, p.repo("/releases"), map[string]any{"tag_name": tag, "name": tag, "draft": true})
+	create, err := jsonCall(http.MethodPost, p.repo("/releases"), map[string]any{"tag_name": tag, "name": tag, "draft": true, "prerelease": workflowpolicy.IsReleasePrerelease(tag)})
 	if err != nil {
 		return release, err
 	}
@@ -269,8 +269,8 @@ func (p publication) upload(ctx context.Context, id int64, name string) error {
 
 // publishDraft makes the release public without making it latest; only
 // finalization after clean verification moves latest.
-func (p publication) publishDraft(ctx context.Context, id int64) error {
-	call, err := jsonCall(http.MethodPatch, p.repo("/releases/%d", id), map[string]any{"draft": false, "make_latest": "false"})
+func (p publication) publishDraft(ctx context.Context, id int64, tag string) error {
+	call, err := jsonCall(http.MethodPatch, p.repo("/releases/%d", id), map[string]any{"draft": false, "prerelease": workflowpolicy.IsReleasePrerelease(tag), "make_latest": "false"})
 	if err != nil {
 		return err
 	}
@@ -290,7 +290,7 @@ func (p publication) latestTag(ctx context.Context) (string, error) {
 		return "", nil
 	case status != http.StatusOK:
 		return "", refused(status, call)
-	case !workflowpolicy.IsReleaseVersion(release.Tag):
+	case !workflowpolicy.IsReleaseVersion(release.Tag) || workflowpolicy.IsReleasePrerelease(release.Tag):
 		return "", fmt.Errorf("%w: latest is %q", latestInvalid, release.Tag)
 	}
 	return release.Tag, nil

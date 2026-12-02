@@ -10,7 +10,6 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
-	"golang.org/x/mod/semver"
 )
 
 // ReleaseRuns reads the server's existing run history and immutable admissions.
@@ -58,7 +57,7 @@ func (v releaseVersion) blockedBy(row stateport.Run) error {
 		return nil
 	}
 	active := row.Status == stepmodel.RunPassed || row.Status == stepmodel.RunQueued || row.Status == stepmodel.RunRunning
-	if active && semver.Compare(v.version, known) <= 0 {
+	if active && workflowpolicy.CompareReleaseVersions(v.version, known) <= 0 {
 		return refusal("release_old", nil)
 	}
 	if v.fresh && known == v.version {

@@ -18,7 +18,7 @@ version=${VERSION:-}
 output=${RELEASE_DIR:-dist}
 base=${RELEASE_BASE:-base-image}
 version_pattern=$(cat internal/workflowpolicy/release-version.pattern) || { echo 'Release version rule is missing; use the complete admitted source.' >&2; exit 1; }
-[[ $version =~ $version_pattern ]] || { echo 'Release version is invalid; use vMAJOR.MINOR.PATCH.' >&2; exit 1; }
+[[ $version =~ $version_pattern ]] || { echo 'Release version is invalid; use vX.Y.Z, vX.Y.Z-rN or vX.Y.Z-rc.N (N >= 1).' >&2; exit 1; }
 [[ ! -e $output ]] || { echo 'Release output exists; choose an empty output path.' >&2; exit 1; }
 [[ -z $source_status ]] || { echo 'Release tree is dirty; commit or remove local changes first.' >&2; exit 1; }
 pinned=$(cat .oberth/pins/go-toolchain 2>/dev/null || true)

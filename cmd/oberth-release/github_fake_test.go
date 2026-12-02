@@ -31,7 +31,8 @@ type githubFake struct {
 
 type fakeRelease struct {
 	githubRelease
-	bytes map[string][]byte
+	Prerelease bool `json:"prerelease"`
+	bytes      map[string][]byte
 }
 
 const fakeRepository = "/repos/oberthci/oberth"
@@ -164,6 +165,7 @@ func (f *githubFake) create(w http.ResponseWriter, r *http.Request) {
 	}
 	draft, _ := value["draft"].(bool)
 	release := f.add(tag, draft)
+	release.Prerelease, _ = value["prerelease"].(bool)
 	w.WriteHeader(http.StatusCreated)
 	f.answer(w, true, release.githubRelease)
 }
@@ -212,6 +214,9 @@ func (f *githubFake) update(w http.ResponseWriter, r *http.Request, path string)
 	value := f.body(r)
 	if draft, ok := value["draft"].(bool); ok {
 		release.Draft = draft
+	}
+	if prerelease, ok := value["prerelease"].(bool); ok {
+		release.Prerelease = prerelease
 	}
 	if value["make_latest"] == "true" && !release.Draft {
 		f.latest = release.Tag

@@ -72,7 +72,7 @@ func (s *Service) prepareRerun(ctx context.Context, a actor.Actor, q runAction) 
 	if !rerunnable(r) {
 		return nil, refuse(active)
 	}
-	if r.Release && !a.Admin {
+	if (r.Release || IsReleaseTag(r.Ref)) && !a.Admin {
 		return nil, refuse(releaseRerunAdmin)
 	}
 	if err := actionPolicy(a, r); err != nil {
@@ -164,5 +164,8 @@ func (s *Service) prepareCheck(ctx context.Context, a actor.Actor, q CheckReques
 func releaseLike(r stateport.Run) bool { return r.Release || strings.HasPrefix(r.Ref, "refs/tags/") }
 
 func rerunnable(r stateport.Run) bool {
-	return terminal(r.Status) && (r.Status != stepmodel.RunPassed || r.Origin.Resumed()) && r.Origin.Trigger != model.TriggerPromotion
+	if !terminal(r.Status) || r.Origin.Trigger == model.TriggerPromotion {
+		return false
+	}
+	return r.Status != stepmodel.RunPassed || r.Origin.Resumed() || !r.Release && r.Origin.Trigger == model.TriggerTag && IsReleaseTag(r.Ref)
 }

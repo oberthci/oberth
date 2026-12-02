@@ -300,7 +300,7 @@ class FetchContract(FetchCase):
         self.assertEqual(self.requests, [])
 
     def test_latest_refuses_downgrade_but_explicit_version_allows_it(self):
-        for installed in ("v1.2.4", "v1.3.0", "v2.0.0", "v10.0.0"):
+        for installed in ("v1.2.4", "v1.3.0", "v2.0.0", "v10.0.0", "v1.2.3-r1", "v1.2.3-r10"):
             with self.subTest(installed=installed):
                 target = self.preserved(installed)
                 self.requests.clear()
@@ -316,7 +316,7 @@ class FetchContract(FetchCase):
                     self.assertEqual(target.read_bytes(), self.binary)
 
     def test_latest_allows_equal_and_newer_versions(self):
-        for installed in ("v1.2.3", "v1.2.2", "v1.1.9", "v0.99.99"):
+        for installed in ("v1.2.3", "v1.2.2", "v1.1.9", "v0.99.99", "v1.2.3-rc.1", "v1.2.3-rc.10"):
             with self.subTest(installed=installed):
                 target = self.preserved(installed)
                 with serve(self.files, self.requests) as origin:
@@ -325,10 +325,19 @@ class FetchContract(FetchCase):
                 self.assertIn(b"Latest resolves to v1.2.3.", result.stdout)
                 self.assertEqual(target.read_bytes(), self.binary)
 
+    def test_signed_suffix_releases_install_explicitly(self):
+        for version in ("v6.12.111-r4", "v5.15.221-r2", "v2.0.0-rc.2"):
+            with self.subTest(version=version):
+                self.release(version=version)
+                with serve(self.files, self.requests) as origin:
+                    result = self.fetch(origin, "--force", version)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((self.home / ".local/bin/oberth").read_bytes(), self.binary)
+
     def test_fetch_version_uses_the_release_grammar(self):
         pattern = (SOURCE.parents[3] / "internal/workflowpolicy/release-version.pattern").read_text().strip()
         self.assertIn("version_pattern='" + pattern + "'", SOURCE.read_text())
-        for version in ("v1.2.3-rc.1", "v1.2.3+build", "v01.2.3", "v1.2"):
+        for version in ("v1.2.3-r0", "v1.2.3-r01", "v1.2.3-rc", "v1.2.3-rc.0", "v1.2.3-rc.01", "v1.2.3-r1-rc.1", "v1.2.3+build", "v01.2.3", "v1.2"):
             with self.subTest(version=version):
                 target = self.preserved()
                 self.requests.clear()

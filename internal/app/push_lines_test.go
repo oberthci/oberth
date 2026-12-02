@@ -19,6 +19,9 @@ func TestPushFeedbackIsCompleteWithoutInternalCodes(t *testing.T) {
 		{"deleted", app.Outcome{Ref: "refs/heads/topic", State: "deleted"}, "refs/heads/topic: ref deleted; nothing ran."},
 		{"absent", app.Outcome{Ref: "refs/heads/topic", File: ".oberth/build.yaml", State: "absent"}, "refs/heads/topic .oberth/build.yaml: no pipeline; nothing ran. Add the selected pipeline file to start CI."},
 		{"accepted", app.Outcome{Ref: "refs/heads/topic", RunID: "r1", State: "accepted", WatchURL: "https://oberth.ci/runs/r1"}, "refs/heads/topic r1: run accepted.\n  watch: https://oberth.ci/runs/r1"},
+		{"CI tag", app.Outcome{Ref: "refs/tags/check", RunID: "r1", State: "started"}, "refs/tags/check r1: run started.\n  not a release version; ran CI"},
+		{"suffix release", app.Outcome{Ref: "refs/tags/v1.2.3-r1", RunID: "r1", State: "started"}, "refs/tags/v1.2.3-r1 r1: run started."},
+		{"prerelease", app.Outcome{Ref: "refs/tags/v1.2.3-rc.1", RunID: "r1", State: "accepted"}, "refs/tags/v1.2.3-rc.1 r1: run accepted."},
 		{"started", app.Outcome{Ref: "refs/heads/topic", RunID: "r1", State: "started"}, "refs/heads/topic r1: run started."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

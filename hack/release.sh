@@ -7,7 +7,7 @@ RELEASE_ORIGIN=${RELEASE_ORIGIN:-}
 RELEASE_ORIGIN=${RELEASE_ORIGIN%/}
 version=${VERSION:-}
 version_pattern=$(cat internal/workflowpolicy/release-version.pattern) || fail 'Release version rule is missing; use the complete admitted source.'
-[[ $version =~ $version_pattern ]] || fail 'Release tag is invalid; use vMAJOR.MINOR.PATCH.'
+[[ $version =~ $version_pattern ]] || fail 'Release tag is invalid; use vX.Y.Z, vX.Y.Z-rN or vX.Y.Z-rc.N (N >= 1).'
 dir=${RELEASE_DIR:-/work/shared/dist}
 work=${RELEASE_SHARED:-/work/shared}
 private=${RELEASE_PRIVATE:-/run/private}

@@ -362,6 +362,9 @@ func (r PushResult) Lines() []string {
 			problem = &Refusal{Code: o.State, Ref: join(o.Ref, o.RunID), File: o.File}
 		}
 		line := problem.Error()
+		if (o.State == "accepted" || o.State == "started") && strings.HasPrefix(o.Ref, "refs/tags/") && !service.IsReleaseTag(o.Ref) {
+			line += "\n  " + service.NonReleaseTagReason
+		}
 		if o.WatchURL != "" {
 			line += "\n  watch: " + o.WatchURL
 		}
