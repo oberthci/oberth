@@ -24,7 +24,7 @@ func (s *Store) AssistBanner(ctx context.Context, q stateport.HoldAction) (model
 	for rows.Next() {
 		var raw string
 		var a stateport.HoldAudit
-		if err = rows.Scan(&raw); err != nil {
+		if err = rows.Scan(&a.ID, &raw); err != nil {
 			return c, "", databaseError(err)
 		}
 		if err = json.Unmarshal([]byte(raw), &a); err != nil {
@@ -39,7 +39,7 @@ func (s *Store) AssistBanner(ctx context.Context, q stateport.HoldAction) (model
 	return c, stateport.AssistBanner(c, audits), nil
 }
 
-const assistBannerSQL = `SELECT details FROM audit WHERE resource_type='run' AND resource_id=?
+const assistBannerSQL = `SELECT id,details FROM audit WHERE resource_type='run' AND resource_id=?
  AND action='run.assist' AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=?
  AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=?
  ORDER BY id DESC LIMIT ?`

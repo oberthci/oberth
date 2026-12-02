@@ -16,6 +16,7 @@ func TestAssistBannerUsesRecordedAudit(t *testing.T) {
 	q := cycleIntent(r, "build", 1)
 	q.Argv = []string{"sh", "-c", "repair --token private-value"}
 	cycleWriteForTest(t, s, "operator", q)
+	commandAuditID, commandDigest := assistExecAuditID(t, s, q), q.Audit("").ArgvSHA256
 	checkpoint := q
 	checkpoint.Argv, checkpoint.TimeoutS = nil, 0
 	checkpoint.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Cycle.NativeUID, Generation: 1, Exit: new(7), ExecSHA256: q.Audit("").ArgvSHA256}
@@ -31,12 +32,12 @@ func TestAssistBannerUsesRecordedAudit(t *testing.T) {
 	if err != nil || cycle.Sequence != 1 {
 		t.Fatal(cycle, err)
 	}
-	for _, text := range []string{"##### Oberth assist cycle 1 (operator operator) #####", "- failed: exit 1", "- exec: [redacted; argc 3; sha256 ", "] -> exit 7", "- changed: 1 files; patch sha256 " + strings.Repeat("a", 64), "operator note: reviewed ", "resuming step\n"} {
+	for _, text := range []string{"##### Oberth assist cycle 1 (operator operator) #####", "- failed: exit 1", fmt.Sprintf("- exec: [redacted; argc 3; audit %d", commandAuditID), "] -> exit 7", "- changed: 1 files; patch sha256 " + strings.Repeat("a", 64), "operator note: reviewed ", "resuming step\n"} {
 		if !strings.Contains(banner, text) {
 			t.Fatal("missing recorded detail", text, banner)
 		}
 	}
-	if strings.HasPrefix(banner, "\n") || strings.Contains(banner, "private-value") || strings.Contains(banner, "repair") || len(banner) > logcontract.MaxAssistBannerBytes {
+	if strings.HasPrefix(banner, "\n") || strings.Contains(banner, "private-value") || strings.Contains(banner, "repair") || strings.Contains(banner, commandDigest) || len(banner) > logcontract.MaxAssistBannerBytes {
 		t.Fatal("unredacted or oversized banner", banner)
 	}
 	note := strings.Split(strings.Split(banner, "operator note: ")[1], "\n")[0]
@@ -80,7 +81,7 @@ func TestAssistBannerMatchesOverlappingExecReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, q := range []stateport.HoldAction{first, second} {
-		expected := fmt.Sprintf("sha256 %s] -> exit %d", q.Audit("").ArgvSHA256, 7-i)
+		expected := fmt.Sprintf("audit %d] -> exit %d", assistExecAuditID(t, s, q), 7-i)
 		if !strings.Contains(banner, expected) {
 			t.Fatal("exec result assigned to a different command", expected, banner)
 		}
@@ -124,4 +125,11 @@ func TestAssistBannerExcludesOtherNativeIdentity(t *testing.T) {
 	if strings.Contains(banner, "different native workflow") || strings.Contains(banner, "additional audit entries omitted") || !strings.Contains(banner, "[redacted;") {
 		t.Fatal("banner mixed native identities", banner)
 	}
+}
+
+func assistExecAuditID(t *testing.T, s *Store, q stateport.HoldAction) int64 {
+	t.Helper()
+	var id int64
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT id FROM audit WHERE resource_id=? AND action='run.assist' AND json_extract(details,'$.ArgvSHA256')=? AND json_extract(details,'$.Cycle.Operation')='exec' ORDER BY id LIMIT 1`, q.RunID, q.Audit("").ArgvSHA256).Scan(&id))
+	return id
 }

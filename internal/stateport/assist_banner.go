@@ -24,7 +24,7 @@ func assistLine(value string, limit int) string {
 	return string(runes[:min(len(runes), limit)])
 }
 
-// AssistBanner renders only recorded metadata. Argv stays redacted exactly as in audit.
+// AssistBanner renders recorded metadata using audit IDs for command references.
 func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
 	omitted := len(audits) > MaxAssistLogAudits
 	matched := cycleAudits(c, audits[max(0, len(audits)-MaxAssistLogAudits):])
@@ -62,6 +62,7 @@ func cycleAudits(c model.AssistCycle, audits []HoldAudit) []HoldAudit {
 }
 
 type assistExec struct {
+	auditID  int64
 	digest   string
 	argc     int
 	exit     string
@@ -73,13 +74,13 @@ func assistExecLines(b *strings.Builder, audits []HoldAudit) int {
 	for _, a := range audits {
 		switch a.Cycle.Operation {
 		case "exec":
-			commands = append(commands, assistExec{digest: a.ArgvSHA256, argc: a.Argc, exit: "unknown"})
+			commands = append(commands, assistExec{auditID: a.ID, digest: a.ArgvSHA256, argc: a.Argc, exit: "unknown"})
 		case "checkpoint":
 			finishAssistExec(commands, *a.Cycle)
 		}
 	}
 	for _, command := range commands[:min(16, len(commands))] {
-		fmt.Fprintf(b, "- exec: [redacted; argc %d; sha256 %s] -> exit %s\n", command.argc, command.digest, command.exit)
+		fmt.Fprintf(b, "- exec: [redacted; argc %d; audit %d] -> exit %s\n", command.argc, command.auditID, command.exit)
 	}
 	return len(commands)
 }

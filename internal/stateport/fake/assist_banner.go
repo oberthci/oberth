@@ -16,7 +16,8 @@ func (f *Runs) AssistBanner(ctx context.Context, q stateport.HoldAction) (model.
 	var audits []stateport.HoldAudit
 	for _, row := range f.Audits() {
 		var a stateport.HoldAudit
-		if row.ResourceID == q.RunID && row.Action == "run.assist" && json.Unmarshal([]byte(row.Details), &a) == nil && a.NodeID == q.NodeID && a.PodUID == q.PodUID && a.Cycle != nil && a.Cycle.Generation == q.Cycle.Generation {
+		if row.ResourceID == q.RunID && row.Action == "run.assist" && json.Unmarshal([]byte(row.Details), &a) == nil && a.NodeID == q.NodeID && a.PodUID == q.PodUID && a.Cycle != nil && a.Cycle.Generation == q.Cycle.Generation && a.Cycle.NativeUID == q.Cycle.NativeUID {
+			a.ID = row.ID
 			audits = append(audits, a)
 		}
 	}

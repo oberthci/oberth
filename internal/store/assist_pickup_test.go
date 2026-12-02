@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -87,7 +88,7 @@ func TestAssistPickupKeepsBannerAudit(t *testing.T) {
 	if cycle.Sequence != 1 || cycle.Actor != "pusher" || cycle.Outcome != "open" {
 		t.Fatal("pickup split the live fix cycle", cycle)
 	}
-	for _, fact := range []string{"assist cycle 1 (operator pusher)", "- failed: exit 7", exec.Audit("").ArgvSHA256 + "] -> exit 0", "operator note: reviewed live fix", "resuming step\n"} {
+	for _, fact := range []string{"assist cycle 1 (operator pusher)", "- failed: exit 7", fmt.Sprintf("audit %d] -> exit 0", assistExecAuditID(t, s, exec)), "operator note: reviewed live fix", "resuming step\n"} {
 		if !strings.Contains(banner, fact) {
 			t.Fatal("pickup lost audited banner detail", fact, banner)
 		}

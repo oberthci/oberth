@@ -4,16 +4,21 @@ import (
 	"context"
 
 	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func (s *Service) agentHoldReader(ctx context.Context, a actor.Actor, r stateport.Run) (bool, error) {
-	if !r.Origin.AssistRequested || terminal(r.Status) || defaultHoldPolicy(a, r) != nil {
+	if !r.Origin.AssistRequested || terminal(r.Status) {
 		return false, nil
 	}
-	policy, err := s.c.Authority.KeyPolicy(ctx, a)
+	request, err := s.prepareHold(ctx, apicontract.Caller{Actor: a}, r.ID, "run_hold_exec")
+	if err != nil {
+		return false, err
+	}
+	policy, err := s.c.Authority.KeyPolicy(ctx, request.actor)
 	return policy.Agent, err
 }
 
@@ -83,16 +88,17 @@ func (s *Service) recordHoldPickup(ctx context.Context, a actor.Actor, r statepo
 	if err := s.ReconcileHold(ctx, h); err != nil {
 		return err
 	}
-	current, err := s.c.Runs.LookupRun(ctx, nil, r.ID)
+	request, err := s.prepareHold(ctx, apicontract.Caller{Actor: a}, r.ID, "run_hold_exec")
 	if err != nil {
 		return err
 	}
+	current := request.run
 	if terminal(current.Status) || current.Origin.NativeUID() != r.Origin.NativeUID() {
 		return nil
 	}
 	intent.Revision = current.Revision
 	event := s.event(current, model.EventRunUpdated, reasonAssisted, "pickup:"+heldIdentity(h.HeldNotice))
-	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: a.Identity, Events: []stateport.EventWrite{event}}, intent)
+	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: request.actor.Identity, Events: []stateport.EventWrite{event}}, intent)
 }
 
 func (s *Service) pickupError(err error) {

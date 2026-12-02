@@ -452,7 +452,7 @@
     "Arguments": [
       {
         "Name": "note",
-        "Sensitive": true,
+        "Sensitive": false,
         "Position": 0
       },
       {

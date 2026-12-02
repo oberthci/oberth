@@ -1,0 +1,40 @@
+package stateport_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestAssistBannerUsesAuditIDsWithoutArgvDigests(t *testing.T) {
+	c := model.AssistCycle{Sequence: 1, NodeID: "node", PodUID: "pod", NativeUID: "native", Generation: 1}
+	var audits []stateport.HoldAudit
+	for i, argv := range [][]string{{"repair", "--token", "guessable-value"}, {"true"}} {
+		q := stateport.HoldAction{NodeID: c.NodeID, PodUID: c.PodUID, Argv: argv, Cycle: &stateport.AssistCycleChange{Operation: "exec", NativeUID: c.NativeUID, Generation: 1}}
+		a := q.Audit("")
+		a.ID = int64(41 + i)
+		audits = append(audits, a)
+		receipt := q
+		receipt.Argv = nil
+		receipt.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: c.NativeUID, Generation: 1, ExecSHA256: a.ArgvSHA256, Exit: new(6 + i)}
+		audits = append(audits, receipt.Audit(""))
+	}
+	banner := stateport.AssistBanner(c, audits)
+	for i, argc := range []int{3, 1} {
+		expected := fmt.Sprintf("[redacted; argc %d; audit %d] -> exit %d", argc, 41+i, 6+i)
+		if !strings.Contains(banner, expected) {
+			t.Fatal("banner lost audit identity or matched exit", banner, expected)
+		}
+	}
+	for _, a := range audits {
+		if strings.Contains(banner, a.ArgvSHA256) {
+			t.Fatal("public banner discloses a guessable argv digest", banner)
+		}
+	}
+	if strings.Contains(banner, "guessable-value") {
+		t.Fatal("public banner discloses argv", banner)
+	}
+}

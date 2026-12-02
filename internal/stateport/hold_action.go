@@ -51,6 +51,7 @@ func validInspection(q HoldAction) bool {
 
 // HoldAudit identifies an inspection without retaining command arguments.
 type HoldAudit struct {
+	ID                                 int64 `json:"-"`
 	Kind, Step, Reason, NodeID, PodUID string
 	Note                               string `json:",omitempty"`
 	FailedExit                         *int   `json:",omitempty"`
