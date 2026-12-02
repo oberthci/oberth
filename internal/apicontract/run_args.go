@@ -9,7 +9,7 @@ type LogsArgs struct {
 	NodeID     string  `json:"node_id,omitempty" desc:"Select the native node ID from the run container inventory." sensitive:"false" position:"0"`
 	Offset     *int    `json:"offset,omitempty" desc:"Skip lines or matches inside the scanned window; reset to zero when continuing a byte cursor." min:"0" sensitive:"false" position:"0"`
 	Pattern    *string `json:"pattern,omitempty" desc:"Filter log lines using this regular expression before returning a bounded window." maxBytes:"512" sensitive:"false" position:"0"`
-	Raw        bool    `json:"raw,omitempty" desc:"Read retained bytes without interpreting display text as protocol markers." sensitive:"false" position:"0"`
+	Raw        bool    `json:"raw,omitempty" desc:"Read retained bytes only, omitting live previews and their non-cursor bytes." sensitive:"false" position:"0"`
 	Repo       string  `json:"repo,omitempty" desc:"Select a visible repository by bare name or canonical upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	SHA        string  `json:"sha,omitempty" desc:"Select the exact source object or an unambiguous visible hexadecimal prefix." required:"true" sensitive:"false" position:"1"`
 	Step       string  `json:"step,omitempty" desc:"Select the authored step or its unambiguous native identity; list the run to discover candidates." sensitive:"false" position:"0"`
@@ -56,7 +56,7 @@ type RunLogsArgs struct {
 	NodeID     string  `json:"node_id,omitempty" desc:"Select the native node ID from the run container inventory." sensitive:"false" position:"0"`
 	Offset     *int    `json:"offset,omitempty" desc:"Skip lines or matches inside the scanned window; reset to zero when continuing a byte cursor." min:"0" sensitive:"false" position:"0"`
 	Pattern    *string `json:"pattern,omitempty" desc:"Filter log lines using this regular expression before returning a bounded window." maxBytes:"512" sensitive:"false" position:"0"`
-	Raw        bool    `json:"raw,omitempty" desc:"Read retained bytes without interpreting display text as protocol markers." sensitive:"false" position:"0"`
+	Raw        bool    `json:"raw,omitempty" desc:"Read retained bytes only, omitting live previews and their non-cursor bytes." sensitive:"false" position:"0"`
 	Step       string  `json:"step,omitempty" desc:"Select the authored step or its unambiguous native identity; list the run to discover candidates." sensitive:"false" position:"0"`
 	Tail       *bool   `json:"tail,omitempty" desc:"Read backward from the retained end instead of forward from the beginning." sensitive:"false" position:"0"`
 }

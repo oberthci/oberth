@@ -87,5 +87,5 @@ func (s *Service) prepareContainers(ctx context.Context, c apicontract.Caller, q
 	}, nil
 }
 func (s *Service) prepareContainerLog(ctx context.Context, c apicontract.Caller, q apicontract.ContainerArgs) (apicontract.Call[apicontract.LogResult], error) {
-	return s.PrepareRunLogs(ctx, c, apicontract.RunLogsArgs{ID: q.ID, NodeID: q.NodeID, Container: q.Container, Pattern: q.Pattern, Context: q.Context, Offset: q.Offset, ByteOffset: q.ByteOffset, Limit: q.Limit, Tail: q.Tail})
+	return s.PrepareRunLogs(ctx, c, apicontract.RunLogsArgs{ID: q.ID, NodeID: q.NodeID, Container: q.Container, Raw: q.Raw, Pattern: q.Pattern, Context: q.Context, Offset: q.Offset, ByteOffset: q.ByteOffset, Limit: q.Limit, Tail: q.Tail})
 }

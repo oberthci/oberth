@@ -41,7 +41,7 @@ func TestHTTPContainerViewsReuseAuthorizedLogOwner(t *testing.T) {
 		if q.Containers {
 			return apicontract.LogResult{Containers: []apicontract.Container{{NodeID: "node", Container: "main"}}}, nil
 		}
-		if q.NodeID != "node" || q.Container != "main" {
+		if q.NodeID != "node" || q.Container != "main" || !q.Raw {
 			t.Error("container log selector changed")
 		}
 		return apicontract.LogResult{Content: "retained output"}, nil
@@ -53,7 +53,7 @@ func TestHTTPContainerViewsReuseAuthorizedLogOwner(t *testing.T) {
 	if err != nil || len(page.Containers) != 1 {
 		t.Fatal("container inventory missing", page, err)
 	}
-	log, err := views.ContainerLog.Handler.Prepare(t.Context(), who, apicontract.ContainerArgs{ID: r.ID, NodeID: "node", Container: "main"})
+	log, err := views.ContainerLog.Handler.Prepare(t.Context(), who, apicontract.ContainerArgs{ID: r.ID, NodeID: "node", Container: "main", Raw: true})
 	result, err := execute(t.Context(), log, err)
 	if err != nil || result.Content != "retained output" || reads != 2 {
 		t.Fatal("container log missing", result, err)
@@ -62,7 +62,7 @@ func TestHTTPContainerViewsReuseAuthorizedLogOwner(t *testing.T) {
 	f.store.native.SeedRun(r)
 	_, err = views.Containers.Handler.Prepare(t.Context(), who, apicontract.IDArgs{ID: r.ID})
 	requireCode(t, err, publicerr.NotFound)
-	_, err = views.ContainerLog.Handler.Prepare(t.Context(), who, apicontract.ContainerArgs{ID: r.ID, NodeID: "node", Container: "main"})
+	_, err = views.ContainerLog.Handler.Prepare(t.Context(), who, apicontract.ContainerArgs{ID: r.ID, NodeID: "node", Container: "main", Raw: true})
 	requireCode(t, err, publicerr.NotFound)
 	if reads != 2 {
 		t.Fatal("hidden run reached log owner")

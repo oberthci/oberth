@@ -31,6 +31,8 @@ func ReadLive(ctx context.Context, source io.Reader, filter Filter) ([]byte, Met
 	}
 	body, meta, err := scan(ctx, bytes.NewReader(data), []span{{0, int64(len(data))}}, filter)
 	meta.Follow, meta.Reason = true, liveReason
+	meta.LivePreview, meta.HasMore, meta.NextByteOffset = true, false, 0
+	meta.LineOffsets = nil
 	meta.ScannedBytes = int64(size)
 	if bounded {
 		meta.Bytes, meta.BytesExact, meta.ScanComplete = int64(size), false, false

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/api"
 	apifake "github.com/oberthci/oberth/internal/api/fake"
@@ -22,7 +21,6 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
-	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type liveLogPods struct {
@@ -51,21 +49,28 @@ func (s *liveLogSource) Close() error { *s.closed = true; return nil }
 
 func liveServerLogReader(t *testing.T) (serverLogs, stateport.Run, *liveLogPods, runlog.ContainerLog) {
 	t.Helper()
-	reader, run, prepared := serverLogFixture(t, starterWorkflow(), strings.Repeat("d", 32))
-	workflows := &fake.Workflows{}
-	pods := &liveLogPods{text: "vet: original failure\n"}
-	pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { t.Fatal("log read executed a command"); return nil }
-	reader.owner.native = argojob.New(argojob.Config{Runs: reader.owner.c.store, Workflows: workflows, Pods: pods})
-	_, err := reader.owner.native.Create(t.Context(), prepared)
+	f := newDeliveryFixture(t)
+	config, workflow := preparePatchChannel(t, f, io.Discard)
+	configurePatchChannels(t, &config, workflow, f.o.c.clock.Now)
+	pods := &liveLogPods{Pods: *config.Pods.(*fake.Pods), text: "vet: original failure\n"}
+	status := pods.ExecFunc
+	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if len(q.Command) < 2 || q.Command[1] != "status" {
+			t.Fatal("log read executed a user command", q.Command)
+		}
+		return status(ctx, q)
+	}
+	pods.Object.Spec.Containers = []core.Container{{Name: "main"}}
+	config.Pods = pods
+	f.o.native = argojob.New(config)
+	reader := serverLogs{f.o}
+	run, err := reader.owner.c.store.Run(t.Context(), "abcdef1234567890abcdef1234567890")
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := workflows.Object
-	n := wf.NodeStatus{ID: "running", Name: w.Name, Type: wf.NodeTypePod, Phase: wf.NodeRunning, TemplateName: "build"}
-	w.Status.Nodes = wf.Nodes{n.ID: n}
-	pods.Object = &core.Pod{ObjectMeta: meta.ObjectMeta{Name: "pod", Namespace: w.Namespace, UID: "pod-uid", Labels: map[string]string{"workflows.argoproj.io/workflow": w.Name}, Annotations: map[string]string{"workflows.argoproj.io/node-id": n.ID, "workflows.argoproj.io/node-name": n.Name}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}, Spec: core.PodSpec{Containers: []core.Container{{Name: "main"}}}, Status: core.PodStatus{ContainerStatuses: []core.ContainerStatus{{Name: "main", Ready: true, State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}}}
-	entry := runlog.ContainerLog{NodeID: n.ID, Step: run.Admission.Plan.Entries[0].Path, PodUID: string(pods.Object.UID), PodName: pods.Object.Name, Namespace: w.Namespace, Container: "main", Main: true, State: runlog.Following}
-	saveReaderStep(t, reader, run, stepmodel.RunStep{Path: entry.Step, Name: "build", Status: stepmodel.StepRunning, AttemptCount: 1, Attempts: []stepmodel.StepAttempt{{NodeID: n.ID, PodName: entry.PodName, Status: stepmodel.StepRunning}}})
+	pod := pods.Object
+	entry := runlog.ContainerLog{NodeID: "node", Step: run.Admission.Plan.Entries[0].Path, PodUID: string(pod.UID), PodName: pod.Name, Namespace: pod.Namespace, Container: "main", Main: true, State: runlog.Following}
+	saveReaderStep(t, reader, run, stepmodel.RunStep{Path: entry.Step, Name: "build", Status: stepmodel.StepRunning, AttemptCount: 1, Attempts: []stepmodel.StepAttempt{{NodeID: entry.NodeID, PodName: entry.PodName, Status: stepmodel.StepRunning}}})
 	if err := reader.owner.c.logs.Track(t.Context(), run.ID, []runlog.ContainerLog{entry}); err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +99,7 @@ func TestMCPRunLogsReadsHeldOutputBeforeAnyExec(t *testing.T) {
 	if err != nil || refused || json.Unmarshal(payload, &result) != nil || result.Content != pods.text || result.Meta.ReturnedLines != 1 || !result.Meta.Follow || !pods.closed {
 		t.Fatal("MCP hid the held container failure", reply.Code, reply.Body.String(), err)
 	}
+	assertLivePreview(t, result.Meta)
 	history, err := reader.owner.c.store.AssistHistory(t.Context(), run.ID, 0, 50)
 	if err != nil || history.Count != 0 {
 		t.Fatal("reading logs created an assist cycle", history, err)
@@ -124,10 +130,16 @@ func TestLiveLogReadRejectsReplacedPod(t *testing.T) {
 			} else {
 				pods.Object.UID = "replacement"
 			}
-			out, err := reader.Read(t.Context(), run, apicontract.RunLogsArgs{ID: run.ID, Step: "build"})
-			if err == nil || out.Content != "" || after && !pods.closed || !after && pods.Opens != 0 {
+			out, err := reader.Read(liveLogContext(t), run, apicontract.RunLogsArgs{ID: run.ID, Step: "build"})
+			if err != nil || out.Content != "" || !out.Meta.Follow || out.Meta.LivePreview || after && !pods.closed || !after && pods.Opens != 0 {
 				t.Fatal("replaced Pod disclosed live bytes", out, err)
 			}
 		})
 	}
+}
+
+// Direct adapter tests supply the same scoped reservation as the API boundary.
+func liveLogContext(t *testing.T) context.Context {
+	t.Helper()
+	return apicontract.WithNativeLogReservation(t.Context(), func() (func(), error) { return func() {}, nil })
 }

@@ -12,13 +12,11 @@ import (
 )
 
 func TestServerLogReadOffersTheLiveAuthoredContainer(t *testing.T) {
-	reader, run, _, entry := liveServerLogReader(t)
-	saveReaderStep(t, reader, run, stepmodel.RunStep{Path: entry.Step, Name: "build", Status: stepmodel.StepRunning, AttemptCount: 1, Attempts: []stepmodel.StepAttempt{{NodeID: entry.NodeID, Status: stepmodel.StepRunning}}})
-	if err := reader.owner.c.logs.Track(t.Context(), run.ID, []runlog.ContainerLog{entry}); err != nil {
-		t.Fatal(err)
-	}
-	out, err := reader.Read(t.Context(), run, apicontract.RunLogsArgs{ID: run.ID, Step: "build"})
-	if err != nil || out.Content != "vet: original failure\n" || !out.Meta.Follow || len(out.Containers) != 1 || out.Containers[0].NodeID != entry.NodeID || out.Containers[0].Container != "main" {
+	reader, run, pods, entry := liveServerLogReader(t)
+	saveReaderStep(t, reader, run, stepmodel.RunStep{Path: entry.Step, Name: "build", Status: stepmodel.StepRunning, AttemptCount: 1, Attempts: []stepmodel.StepAttempt{{NodeID: entry.NodeID, PodName: entry.PodName, Status: stepmodel.StepRunning}}})
+	pods.Object.Status.ContainerStatuses[0].Ready = false
+	out, err := reader.Read(liveLogContext(t), run, apicontract.RunLogsArgs{ID: run.ID, Step: "build"})
+	if err != nil || out.Content != "" || pods.Opens != 0 || !out.Meta.Follow || len(out.Containers) != 1 || out.Containers[0].NodeID != entry.NodeID || out.Containers[0].Container != "main" {
 		t.Fatal("running output has no live target", out, err)
 	}
 }

@@ -1,7 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 
-const cases=[...['queued','running','passed','failed','cancelled'].map(status=>({status,display_reason:''})),
+const cases=[...['queued','running','held','passed','failed','cancelled'].map(status=>({status,display_reason:''})),
  ...['assisted; not evidence','resumed; not evidence','credential withheld: not default branch','credential withheld: default unverified'].map(display_reason=>({status:'passed',display_reason})),
  {status:'failed',display_reason:'assisted; not evidence',repo:'origin/team/'+'long-repository-'.repeat(4),started_at:'2026-11-15T04:58:00Z',finished_at:'2026-11-15T15:00:00Z'}];
 
@@ -31,6 +31,7 @@ export async function statusPills(client) {
      return {overflow:document.documentElement.scrollWidth>innerWidth,rows:Array.from(document.querySelectorAll('.runs a.row')).map(row=>{
       const pill=row.querySelector('.state'),mark=pill.querySelector('.assist-mark'),svg=mark?.querySelector('svg'),path=svg?.querySelector('path');
       return {height:row.getBoundingClientRect().height,columns:row.children.length,overflow:row.scrollWidth>row.clientWidth,
+       statusColour:getComputedStyle(pill).color,markFill:getComputedStyle(pill.querySelector('.mark')||pill).backgroundColor,
        pill:measure(pill),status:pill.textContent.trim(),kind:pill.classList[1],title:pill.title,message:row.querySelector('.message').textContent,
        messageTitle:row.querySelector('.message').title,reasonWhole:measure(row.querySelector('.message')).whole,whenWhole:measure(row.querySelector('.when')).whole,
        marks:row.querySelectorAll('.assist-mark').length,label:mark?.getAttribute('aria-label'),role:mark?.getAttribute('role'),markTitle:mark?.title,
@@ -42,6 +43,8 @@ export async function statusPills(client) {
     const context=JSON.stringify({width,theme,runs});
     check(runs.rows.length===cases.length&&runs.rows[0].pill.width>0&&runs.rows.every(row=>Math.abs(row.pill.width-runs.rows[0].pill.width)<.5),'run pills have unequal widths '+context);
     check(!runs.overflow&&runs.rows.every(row=>!row.overflow&&row.pill.whole&&row.reasonWhole&&row.whenWhole&&row.columns===5&&Math.abs(row.height-runs.rows[0].height)<.5),'status pills clip content or change row height '+context);
+    const running=runs.rows.find(row=>row.kind==='running'),held=runs.rows.find(row=>row.kind==='held');
+    check(held.statusColour===running.statusColour&&held.markFill===running.markFill,'held status does not use the active palette and mark '+context);
     for(const [index,item] of cases.entries()) {
      const row=runs.rows[index],qualified=item.status==='passed'&&Boolean(item.display_reason),assisted=qualified&&item.display_reason==='assisted; not evidence';
      check(row.status===item.status&&row.kind===(qualified?'other':item.status)&&row.message===item.display_reason&&row.messageTitle===item.display_reason,'status or reason changed '+context);

@@ -131,7 +131,10 @@ func (s *Server) private(fn endpoint) http.HandlerFunc {
 			s.writeError(w, r, err, status)
 			return
 		}
-		fn(w, r, c)
+		ctx := apicontract.WithNativeLogReservation(r.Context(), func() (func(), error) {
+			return s.reserveStream("native", c.Actor.Identity)
+		})
+		fn(w, r.WithContext(ctx), c)
 	}
 }
 func (s *Server) routes() {

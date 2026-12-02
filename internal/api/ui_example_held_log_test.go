@@ -29,8 +29,18 @@ func heldLogExample(t *testing.T) http.Handler {
 		c.Auth = exampleAuth{Authenticator: c.Auth, token: os.Getenv("OBERTH_UI_TOKEN")}
 		b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: id, Repo: "origin/team/web", Ref: "main", Status: stepmodel.RunRunning, CreatedAt: testNow(), Steps: []stepmodel.RunStep{{Path: "[1].vet", Name: "vet", Status: stepmodel.StepHeld, DisplayReason: "held for debugging"}}}}}
 		b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{{Repo: "origin/team/web"}}}}
-		b.RunLogs.Handler = apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult](func(context.Context, apicontract.Caller, apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
-			return state.snapshot, nil
+		b.RunLogs.Handler = apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
+			return func(ctx context.Context) (apicontract.LogResult, error) {
+				result, err := state.snapshot(ctx)
+				if result.Content != "" && result.Meta.FollowSkipBytes == 0 {
+					if q.Raw {
+						result.Content = ""
+					} else {
+						result.Meta.LivePreview = true
+					}
+				}
+				return result, err
+			}, nil
 		})
 		b.EventsWait.Handler = exampleEventsEverySecond(id)
 		c.Streams = &fake.Streams{Check: state.check, Open: state.open}

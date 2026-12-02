@@ -13,7 +13,7 @@ async function loadLog(view, path, args, regions, restart) {
     const step = view.logStep;
     if (args.step !== undefined && step?.status === "queued" && !step.attempts?.length && !step.logs?.length) return;
     const native = args.node_id !== undefined;
-    const result = await get(path + (native ? "/containerlog?" : "/logs?") + params({tail: true, limit: 500, ...args}), signal);
+    const result = await get(path + (native ? "/containerlog?" : "/logs?") + params({tail: true, limit: 500, ...args, raw: true}), signal);
     if (signal.aborted) return;
     const target = native ? args : result.containers?.at(-1);
     const following = result.meta.follow && args.byte_offset === undefined && target;

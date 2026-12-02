@@ -337,6 +337,7 @@ type logCursor struct {
 }
 
 func (s *flowSession) currentLogPage(request apicontract.RunLogsArgs, cursor *logCursor) (*apicontract.LogResult, error) {
+	request.Raw = true
 	request.ByteOffset = cursor.offset
 	var logs apicontract.LogResult
 	if err := s.invokeLog("run_logs", request, &logs); err != nil {

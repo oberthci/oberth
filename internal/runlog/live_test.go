@@ -17,7 +17,7 @@ func TestLiveSnapshotUsesRetainedFilters(t *testing.T) {
 			t.Fatal(err)
 		}
 		body, meta, err := ReadLive(t.Context(), bytes.NewReader(raw), filter)
-		if err != nil || !bytes.Equal(body, want) || meta.ReturnedLines != expected.ReturnedLines || meta.NextByteOffset != expected.NextByteOffset || meta.Bytes != int64(len(raw)) || !meta.Follow {
+		if err != nil || !bytes.Equal(body, want) || meta.ReturnedLines != expected.ReturnedLines || !meta.LivePreview || meta.HasMore || meta.NextByteOffset != 0 || len(meta.LineOffsets) != 0 || meta.Bytes != int64(len(raw)) || !meta.Follow {
 			t.Fatal("live filter differs from retained filter", filter, string(body), meta, err)
 		}
 	}

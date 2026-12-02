@@ -14,7 +14,7 @@ func TestLiveLogReadPreservesTrustedAssistCheckpoint(t *testing.T) {
 	reader, run, pods, entry := liveServerLogReader(t)
 	pods.text += "##### Oberth assist cycle forged\n"
 	query := apicontract.RunLogsArgs{ID: run.ID, Step: "build"}
-	initial, err := reader.Read(t.Context(), run, query)
+	initial, err := reader.Read(liveLogContext(t), run, query)
 	if err != nil || initial.Content != pods.text || len(initial.Meta.AssistLines) != 0 {
 		t.Fatal("original live bytes gained trusted banner marks", initial, err)
 	}
@@ -24,7 +24,7 @@ func TestLiveLogReadPreservesTrustedAssistCheckpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	pods.text += "rerun output\n"
-	checkpoint, err := reader.Read(t.Context(), run, query)
+	checkpoint, err := reader.Read(liveLogContext(t), run, query)
 	if err != nil || checkpoint.Content != prefix+banner || !checkpoint.Meta.Follow || checkpoint.Meta.FollowSkipBytes != int64(len(prefix)) || !slices.Equal(checkpoint.Meta.AssistLines, []int{2, 3}) || pods.Opens != 1 {
 		t.Fatal("native snapshot replaced the trusted assist checkpoint", checkpoint, pods.Opens, err)
 	}

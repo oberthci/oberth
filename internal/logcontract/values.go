@@ -34,6 +34,7 @@ type Filter struct {
 
 // Meta carries a complete reason of at most 40 characters and separate detail.
 type Meta struct {
+	LivePreview      bool    `json:"live_preview,omitempty"`      // Native snapshot only; no retained cursor. Cursor readers request raw bytes.
 	RecordSizes      []int   `json:"-"`                           // Returned physical records, before adjacent fragments join.
 	FollowSkipBytes  int64   `json:"follow_skip_bytes,omitempty"` // Native prefix already retained before a live assist.
 	AssistLines      []int   `json:"assist_lines,omitempty"`      // Zero-based returned lines from server-authored indexed banners.

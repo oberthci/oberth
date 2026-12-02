@@ -9,7 +9,7 @@ export async function heldLog() {
     const heldFetch=fetch;window.heldReads={logs:[],streams:[],runs:0};
     window.fetch=async(path,options)=>{
      const url=new URL(path,location.href),state=heldReads;
-     if(url.pathname.endsWith('/logs'))state.logs.push(performance.now());
+     if(url.pathname.endsWith('/logs')||url.pathname.endsWith('/containerlog')){if(url.searchParams.get('raw')!=='true')throw new Error('UI requested a discarded live preview');if(url.pathname.endsWith('/logs'))state.logs.push(performance.now());}
      if(url.pathname.endsWith('/containerlog/stream')){
       state.streams.push(performance.now());
       if(state.streams.length>40)throw new Error('held log request storm');

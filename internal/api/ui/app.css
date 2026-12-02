@@ -80,10 +80,11 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 .state { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; color: var(--muted); background: color-mix(in srgb, currentColor 12%, transparent); font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; vertical-align: middle; }
 .runs .state, .repos .state, .run-summary .state { inline-size: 13ch; justify-content: center; flex: none; padding-inline: 6px; font-family: var(--mono); font-size: 12px; }
 .mark { display: inline-block; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; flex: none; }
-.mark.passed, .mark.failed, .mark.running { background: currentColor; }
+.mark.passed, .mark.failed, .mark.running, .mark.held { background: currentColor; }
 .passed { color: var(--passed); }
 .failed { color: var(--failed); }
 .running { color: var(--running); }
+.held { color: var(--running); }
 
 /* tables: runs, repositories, issues */
 .runs:has(> .row), .repos:has(> .row), .issues:has(> .row) { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
@@ -400,10 +401,10 @@ a.repo-group .chevron { visibility: hidden; }
  nav { align-self: stretch; gap: 4px 22px; }
  nav a { height: auto; min-height: 30px; min-width: 0; padding: 0; border-width: 0 0 1px; border-color: transparent; background: none; }
  nav a[aria-current="page"] { border-color: var(--accent); }
- /* status: a mark and the word; only failed and running light the word */
+ /* status: a mark and the word; active and failed states light the word */
  .state { padding: 0; border: 0; background: none; font-weight: 600; }
- .state:not(.failed, .running) { color: var(--muted); }
- .mark.running, .bar.running { background: none; }
+ .state:not(.failed, .running, .held) { color: var(--muted); }
+ .mark.running, .mark.held, .bar.running { background: none; }
  .bar.running { border: 1px solid currentColor; }
  .runs a.row:has(.failed) { box-shadow: inset 2px 0 var(--failed); }
  /* surfaces: frames, no fills, no bar on the log */
