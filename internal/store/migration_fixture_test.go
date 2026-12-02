@@ -207,8 +207,10 @@ func (f *migrationFixture) projectAssistStepCounts() error {
 		return fmt.Errorf("schema %d fixture has incomplete cycle projection evidence", f.Schema)
 	}
 	f.Assistance.StepCounts = map[string]int64{}
+	f.Assistance.StepOutcomes = map[string]string{}
 	for _, cycle := range f.Assistance.Cycles {
 		f.Assistance.StepCounts[cycle.Step]++
+		f.Assistance.StepOutcomes[cycle.Step] = cycle.Outcome
 	}
 	return nil
 }

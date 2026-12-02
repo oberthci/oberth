@@ -44,7 +44,11 @@ func (s *Service) prepareLogs(ctx context.Context, c apicontract.Caller, input l
 			if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
 				return apicontract.LogResult{}, err
 			}
-			return s.readLogs(ctx, r, q)
+			out, err := s.readLogs(ctx, r, q)
+			if err == nil && !q.Containers {
+				err = s.pickUpLogHolds(ctx, current, r, out.Selection)
+			}
+			return out, err
 		})
 	}), nil
 }

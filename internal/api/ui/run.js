@@ -63,8 +63,11 @@ function stepHeader(step, open = false) {
  const reason = step.display_reason;
  return [h("h2", {}, step.name + " · " + step.status), reason ? h("p", {}, reason) : null, detail(step.detail, open)].filter(Boolean);
 }
-function assistMark(label) {
- return h("span", {class: "assist-mark", title: label, role: "img", "aria-label": label}, document.querySelector("#assist-mark").content.cloneNode(true));
+function assistMark(label, value = "") {
+ return h("span", {class: "assist-mark" + (value ? " " + value : ""), title: label, role: "img", "aria-label": label}, document.querySelector("#assist-mark").content.cloneNode(true));
+}
+function stepAssistMark(value) {
+ return ["picked-up", "fixed", "gave-up"].includes(value) ? assistMark(value, value) : null;
 }
 function stepRows(view, steps, path, pane) {
  const rows = [];
@@ -82,5 +85,5 @@ function stepRows(view, steps, path, pane) {
 function stepRow(view, step, path, pane) {
  return h("a", {class: "row", href: "#log", "data-key": step.plan_path, "aria-current": view.selected === step.plan_path ? "step" : null, onclick: event => {
   event.preventDefault(); chooseStep(view, step, path, pane, true);
- }}, state(step.status), h("span", {class: "mono step-name", title: step.name}, step.name), h("span", {class: "step-marks"}, step.credential_intent ? h("span", {class: "secret"}, "secret") : null, step.assist_count > 0 ? assistMark("assisted ×" + step.assist_count) : null), clock(step));
+ }}, state(step.status), h("span", {class: "step-assist"}, stepAssistMark(step.assist_state)), h("span", {class: "mono step-name", title: step.name}, step.name), h("span", {class: "step-marks"}, step.credential_intent ? h("span", {class: "secret"}, "secret") : null), clock(step));
 }

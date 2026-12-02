@@ -45,15 +45,17 @@ type WaitResult struct {
 	TimedOut       bool                  `json:"timed_out"`
 }
 type LogResult struct {
-	Usage         *logcontract.Usage `json:"usage,omitempty"`
-	Containers    []Container        `json:"containers,omitzero"`
-	ID            string             `json:"id,omitempty"`
-	NodeID        string             `json:"node_id,omitempty"`
-	Container     string             `json:"container,omitempty"`
-	Content       string             `json:"content"`
-	Meta          logcontract.Meta   `json:"meta"`
-	DisplayReason string             `json:"display_reason,omitempty"`
-	Detail        string             `json:"detail,omitempty"`
+	// Selection is the log owner's resolved selector, kept off the wire.
+	Selection     logcontract.Selector `json:"-"`
+	Usage         *logcontract.Usage   `json:"usage,omitempty"`
+	Containers    []Container          `json:"containers,omitzero"`
+	ID            string               `json:"id,omitempty"`
+	NodeID        string               `json:"node_id,omitempty"`
+	Container     string               `json:"container,omitempty"`
+	Content       string               `json:"content"`
+	Meta          logcontract.Meta     `json:"meta"`
+	DisplayReason string               `json:"display_reason,omitempty"`
+	Detail        string               `json:"detail,omitempty"`
 }
 type Container struct {
 	NodeID    string `json:"node_id"`

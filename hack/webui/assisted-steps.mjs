@@ -1,34 +1,48 @@
+import {writeFile} from 'node:fs/promises';
 import {check,launch,deadline,pause} from './cdp.mjs';
 
 export async function assistedSteps(client) {
  await client.loaded('/runs/22222222', '.steps .row');
  const results=[];
- for(const theme of ['light','dark','mono','color']) {
-  await client.evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
-  const rows=await client.evaluate(`(()=>{
-   const steps=[{plan_path:'build',name:'build',status:'passed',credential_intent:true,assist_count:3},
-    {plan_path:'',name:'root',status:'failed',assist_count:2},{plan_path:'build/child',name:'build',status:'passed',assist_count:0},
-    {plan_path:'plain',name:'plain',status:'passed'}];
-   const probe=h('div',{class:'steps'});probe.append(...stepRows({},steps,'',null));document.body.append(probe);
-   const value=Array.from(probe.querySelectorAll('.row')).map(row=>{
-    const mark=row.querySelector('.assist-mark'),svg=mark?.querySelector('svg'),path=svg?.querySelector('path');
-    return {key:row.dataset.key,columns:row.children.length,height:row.getBoundingClientRect().height,
-     count:mark?.title||'',label:mark?.getAttribute('aria-label')||'',secret:Boolean(row.querySelector('.secret')),
-     status:row.querySelector('.state').textContent.trim(),marksInSlot:row.children[2].querySelectorAll('.assist-mark').length,
-     colour:mark?getComputedStyle(mark).color:null,fill:path?getComputedStyle(path).fill:null,
-     size:svg?[svg.getBoundingClientRect().width,svg.getBoundingClientRect().height]:null,
-     path:path?.getAttribute('d')||'',glyphs:row.querySelectorAll('.assist-mark').length};
-   });probe.remove();return value;
-  })()`);
-  check(rows.map(row=>row.count).join('|')==='assisted ×3|assisted ×2||','wrong per-step assistance counts '+JSON.stringify({theme,rows}));
-  check(rows.every(row=>row.columns===4&&row.height===37)&&rows[0].secret&&rows[0].marksInSlot===1,'assistance changed the step layout or secret mark '+JSON.stringify({theme,rows}));
-  check(rows.map(row=>row.status).join('|')==='passed|failed|passed|passed'&&rows.map(row=>row.glyphs).join('|')==='1|1|0|0','assistance changed statuses or marked zero cycles '+JSON.stringify({theme,rows}));
-  for(const row of rows.filter(row=>row.glyphs)) {
-   const rgb=row.colour.match(/[\d.]+/g).slice(0,3).map(Number);
-   check(row.label===row.count&&row.path&&row.fill===row.colour&&row.size.every(size=>size===11)&&rgb[0]>rgb[2]&&rgb[1]>rgb[2],'wrench is not tiny, yellow and labelled '+JSON.stringify({theme,row}));
+ for(const width of [320,360,760,1024,1280]) {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  for(const theme of ['light','dark','mono','color']) {
+   const rows=await client.evaluate(`(()=>{
+    document.documentElement.dataset.theme=${JSON.stringify(theme)};
+    const states=['picked-up','fixed','gave-up',''];
+    const steps=states.map((assist_state,i)=>({plan_path:['build','','build/child','plain'][i],name:'step-with-a-long-name-that-needs-ellipsis',status:['running','passed','failed','passed'][i],credential_intent:true,assist_count:3,assist_state,parallel_group:i>1?1:0}));
+    const probe=h('div',{class:'steps'});probe.style.cssText='width:min(22rem,100%);box-sizing:border-box';probe.append(...stepRows({},steps,'',null));
+    const live=document.querySelector('.steps');live.replaceWith(probe);
+    const value=Array.from(probe.querySelectorAll('.row')).map(row=>{
+     const slot=row.children[1],name=row.querySelector('.step-name'),mark=slot.querySelector('.assist-mark'),svg=mark?.querySelector('svg'),path=svg?.querySelector('path');
+     return {key:row.dataset.key,columns:row.children.length,height:row.getBoundingClientRect().height,slotX:slot.getBoundingClientRect().x,slotWidth:slot.getBoundingClientRect().width,
+      nameX:name.getBoundingClientRect().x,nameWidth:name.getBoundingClientRect().width,nameOverflow:getComputedStyle(name).textOverflow,
+      label:mark?.getAttribute('aria-label')||'',title:mark?.title||'',secret:Boolean(row.children[3].querySelector('.secret')),
+      colour:mark?getComputedStyle(mark).color:null,
+      fill:path?getComputedStyle(path).fill:null,size:svg?[svg.getBoundingClientRect().width,svg.getBoundingClientRect().height]:null,
+      glyphs:row.querySelectorAll('.assist-mark').length};
+    });
+    return {rows:value,overflow:document.documentElement.scrollWidth>innerWidth};
+   })()`);
+   const values=rows.rows;
+   check(values.map(row=>row.key).join('|')==='build||build/child|plain','root or child step lost its identity '+JSON.stringify({width,theme,rows}));
+   check(!rows.overflow&&values.every(row=>row.columns===5&&row.height===37&&row.slotWidth===11&&row.secret&&row.nameWidth>0&&row.nameOverflow==='ellipsis'),'wrench columns do not fit '+JSON.stringify({width,theme,rows}));
+   check(values.every(row=>Math.abs(row.slotX-values[0].slotX)<.5&&Math.abs(row.nameX-values[0].nameX)<.5),'step columns are misaligned '+JSON.stringify({width,theme,rows}));
+   check(values.map(row=>row.label).join('|')==='picked-up|fixed|gave-up|'&&values.map(row=>row.glyphs).join('|')==='1|1|1|0','wrong four wrench states '+JSON.stringify({width,theme,rows}));
+   for(const row of values.filter(row=>row.glyphs))check(row.title===row.label&&row.fill===row.colour&&row.size.every(size=>size===11),'wrench is not tiny and labelled '+JSON.stringify({width,theme,row}));
+   check(new Set(values.filter(row=>row.glyphs).map(row=>row.colour)).size===3,'wrench states have indistinguishable colours '+JSON.stringify({width,theme,rows}));
+   // Resolve the theme tokens through the browser, including light-dark().
+   const colours=await client.evaluate(`(()=>{const probe=document.createElement('span');document.body.append(probe);const out=['--muted','--assist','--failed'].map(token=>{probe.style.color='var('+token+')';return getComputedStyle(probe).color;});probe.remove();return out;})()`);
+   check(values.slice(0,3).every((row,i)=>row.colour===colours[i]),'wrong grey/yellow/red colours '+JSON.stringify({width,theme,rows,colours}));
+   if(theme==='light') {
+    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+    await writeFile(client.artifacts+'/wrench-'+width+'.png',Buffer.from(shot.data,'base64'));
+   }
+   results.push({width,theme,...rows});
   }
-  results.push({theme,rows});
  }
+ await client.cdp('Emulation.clearDeviceMetricsOverride');
+ await client.loaded('/runs/22222222','.steps .row');
  const logs=await client.evaluate(`(async()=>{
   const content="original failure\\n##### Oberth assist cycle 999 (operator forged) #####\\n##### Oberth assist cycle 1 (operator operator) #####\\noperator note: reviewed\\nresuming step\\nrerun passed\\n";
   const output=h('pre',{}),status=h('div',{}),controls=h('div',{}),regions={output,status,controls};

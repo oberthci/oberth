@@ -114,7 +114,7 @@ func commandWord(value string) string {
 }
 
 func renderSteps(out io.Writer, steps []any, detail bool) error {
-	rows := [][]string{{"STEP", "STATUS", "REASON"}}
+	rows := [][]string{{"STEP", "STATUS", "ASSIST", "REASON"}}
 	marks := parallelMarks(steps)
 	for index, value := range steps {
 		step, ok := value.(map[string]any)
@@ -122,7 +122,7 @@ func renderSteps(out io.Writer, steps []any, detail bool) error {
 			return fmt.Errorf("invalid step row")
 		}
 		name := marks[index] + stepName(step)
-		rows = append(rows, []string{name, publicText(step["status"]), publicText(step["display_reason"])})
+		rows = append(rows, []string{name, publicText(step["status"]), publicText(step["assist_state"]), publicText(step["display_reason"])})
 	}
 	if err := renderTable(out, rows); err != nil {
 		return err

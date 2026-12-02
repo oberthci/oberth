@@ -22,17 +22,17 @@ func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 	if c.Operation == "finish" || c.Operation == "observe" {
 		return s.closeAssistCycles(ctx, tx, w)
 	}
-	if _, err := s.closeOlderAssistCycles(ctx, tx, w); err != nil {
-		return err
-	}
-	cycle, err := readAssistCycle(ctx, tx, q)
-	if errors.Is(err, sql.ErrNoRows) {
-		cycle, err = s.openAssistCycle(ctx, tx, w)
-	} else if err == nil {
-		err = advanceAssistCycle(ctx, tx, w, &cycle)
-	}
+	cycle, err := s.joinAssistCycle(ctx, tx, w)
 	if err != nil {
 		return err
+	}
+	if outcome := c.HoldOutcome(); outcome != "" {
+		finish := c
+		finish.Operation, finish.Outcome = "finish", outcome
+		w.q.Cycle = &finish
+		if err = s.closeAssistCycles(ctx, tx, w); err != nil {
+			return err
+		}
 	}
 	if c.Patch != nil {
 		if err = saveAssistPatch(ctx, tx, cycle, *c.Patch); err != nil {
@@ -44,10 +44,29 @@ func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 	return databaseError(err)
 }
 
+func (s *Store) joinAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) (model.AssistCycle, error) {
+	if _, err := s.closeOlderAssistCycles(ctx, tx, w); err != nil {
+		return model.AssistCycle{}, err
+	}
+	cycle, err := readAssistCycle(ctx, tx, w.q)
+	if errors.Is(err, sql.ErrNoRows) {
+		return s.openAssistCycle(ctx, tx, w)
+	}
+	if err != nil {
+		return cycle, err
+	}
+	c := w.q.Cycle
+	if c.Operation == "pickup" || c.Operation == "expire" && cycle.Outcome == "expired" {
+		return cycle, unchanged{}
+	}
+	err = advanceAssistCycle(ctx, tx, w, &cycle)
+	return cycle, err
+}
+
 func (s *Store) openAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) (model.AssistCycle, error) {
 	q, c := w.q, *w.q.Cycle
 	var cycle model.AssistCycle
-	if c.Operation != "exec" && c.Operation != "resume" {
+	if !c.OpensCycle() {
 		return cycle, refuse(conflict, nil)
 	}
 	var generation int64

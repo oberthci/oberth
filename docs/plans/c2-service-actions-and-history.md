@@ -305,8 +305,16 @@ makes no claim about transformed, encoded or undeclared values.
 
 Run views read cycle metadata from C7: exact count, steps in first-cycle order,
 current digest-chain metadata and bounded sequence pages with actors and fixed
-causes. Each returned step has assist_count from the same complete per-step aggregate,
-independent of the cycle-page cursor; `TestAssistStepCountsUseCompleteHistory` guards it.
+causes. Each returned step has assist_count and assist_state from complete per-step facts,
+independent of the cycle-page cursor. The first successful hold-list or log read by an agent
+records pickup once; exec and resume join that generation. Default holds attribute pickup
+only to an agent allowed by the same pusher/admin policy as live hold actions. Re-holds stay picked-up until
+passed, abandoned, expired or finally failed. An untouched abandon or native expiry also
+records a terminal cycle. `TestAssistStateMultipleCycles`, `TestAssistStateAbandonAndExpiry`,
+`TestAssistPickupReadsUseAgentPolicyAndSelectedStep` and `TestAssistStepCountsUseCompleteHistory`
+guard derivation, agent policy, read authority and pagination. Log pickup uses the log owner's
+resolved path or native attempt, so default focus and display names cannot mark other holds;
+`TestAssistLogPickupUsesResolvedSelection` guards that selection.
 Lists and waits carry summary metadata; only run get carries cycle pages.
 Tests: `TestAssistPatchEqualPrivilegeOnly`, `TestAssistPatchRequiresHoldExecAuthority`,
 `TestAssistPatchReadDoesNotResume`, `TestAssistPatchMemoryLifetime`,

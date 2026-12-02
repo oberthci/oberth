@@ -21,7 +21,9 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 	}
 	out.AssistCount, out.AssistSteps = h.Count, h.Steps
 	for i := range out.Steps {
-		out.Steps[i].AssistCount = h.StepCounts[out.Steps[i].Path]
+		step := &out.Steps[i]
+		step.AssistCount = h.StepCounts[step.Path]
+		step.AssistState = stepAssistState(*step, h.StepOutcomes[step.Path])
 	}
 	out.AssistPatch = &stepmodel.AssistPatch{PatchDigest: h.Patch.Digest, Bytes: h.Patch.Size, State: h.Patch.State, Version: h.Patch.Version}
 	for _, c := range h.Cycles {
@@ -46,4 +48,18 @@ func (s *Service) assistSummary(ctx context.Context, r stateport.Run, v *stepmod
 	}
 
 	return nil
+}
+
+// A failed cycle can re-hold; only a final failure ends the live fix.
+func stepAssistState(step stepmodel.RunStep, outcome string) string {
+	if step.AssistCount == 0 {
+		return ""
+	}
+	if outcome == "abandoned" || outcome == "expired" || step.Status == stepmodel.StepFailed {
+		return "gave-up"
+	}
+	if outcome == "passed" || step.Status == stepmodel.StepPassed {
+		return "fixed"
+	}
+	return "picked-up"
 }

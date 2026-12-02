@@ -10,6 +10,7 @@ import (
 type stepMarkRow struct {
 	Columns int
 	Marks   []map[string]string
+	Secret  bool
 }
 
 func TestUIStepAssistanceMarks(t *testing.T) {
@@ -22,10 +23,8 @@ func TestUIStepAssistanceMarks(t *testing.T) {
 const state=s=>h('span',{class:'state'},s),clock=()=>h('time',{},'1s');
 const document={querySelector:s=>({content:{cloneNode:()=>({tag:'svg'})}})};
 ` + source + `
-const steps=[{plan_path:'build',name:'build',status:'passed',credential_intent:true,assist_count:3},
-{plan_path:'',name:'root',status:'failed',assist_count:2},{plan_path:'build/child',name:'build',status:'passed',assist_count:0},
-{plan_path:'plain',name:'plain',status:'passed'}];
-process.stdout.write(JSON.stringify(stepRows({},steps,'',null).map(row=>({columns:row.children.length,marks:row.children[2].children.map(mark=>mark.attrs)}))));`
+const steps=['picked-up','fixed','gave-up',''].map((assist_state,i)=>({plan_path:['build','','build/child','plain'][i],name:'build',status:'running',assist_count:3,assist_state,credential_intent:true}));
+process.stdout.write(JSON.stringify(stepRows({},steps,'',null).map(row=>({columns:row.children.length,marks:row.children[1].children.map(mark=>mark.attrs),secret:row.children[3].children[0].attrs.class==='secret'}))));`
 	raw, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput()
 	if err != nil {
 		t.Fatal(string(raw), err)
@@ -34,30 +33,28 @@ process.stdout.write(JSON.stringify(stepRows({},steps,'',null).map(row=>({column
 	if err := json.Unmarshal(raw, &rows); err != nil || len(rows) != 4 {
 		t.Fatal(string(raw), err)
 	}
-	for i, want := range []string{"assisted ×3", "assisted ×2", "", ""} {
+	for i, want := range []string{"picked-up", "fixed", "gave-up", ""} {
 		checkStepAssistanceMark(t, rows[i], want)
-	}
-	if len(rows[0].Marks) != 2 || rows[0].Marks[0]["class"] != "secret" {
-		t.Fatal("assistance displaced the secret mark", string(raw))
 	}
 }
 
 func checkStepAssistanceMark(t *testing.T, row stepMarkRow, want string) {
 	t.Helper()
-	if row.Columns != 4 {
-		t.Fatal("step layout changed", row)
+	if row.Columns != 5 || !row.Secret {
+		t.Fatal("step columns or secret mark changed", row)
 	}
-	got := ""
-	for _, mark := range row.Marks {
-		if mark["class"] == "assist-mark" {
-			got = mark["title"]
-			if mark["aria-label"] != got || mark["role"] != "img" {
-				t.Fatal("assistance mark has no accessible count", row)
-			}
+	if want == "" {
+		if len(row.Marks) != 0 {
+			t.Fatal("count invented assistance state", row)
 		}
+		return
 	}
-	if got != want {
-		t.Fatal("step assistance mark/count differs", row)
+	if len(row.Marks) != 1 {
+		t.Fatal("missing wrench", row)
+	}
+	mark := row.Marks[0]
+	if mark["title"] != want || mark["aria-label"] != want || mark["role"] != "img" || mark["class"] != "assist-mark "+want {
+		t.Fatal("wrong accessible state", row)
 	}
 }
 

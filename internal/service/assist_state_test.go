@@ -1,0 +1,249 @@
+package service_test
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/logcontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/service"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+func assistState(t *testing.T, f *fixture, want string) {
+	t.Helper()
+	call, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, AssistLimit: 1})
+	out, err := execute(t.Context(), call, err)
+	if err != nil || len(out.Steps) < 1 || out.Steps[0].AssistState != want {
+		t.Fatalf("assist state want %q: %+v, %v", want, out.Steps, err)
+	}
+}
+
+func pickUpList(t *testing.T, f *fixture) {
+	t.Helper()
+	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
+	if _, err = execute(t.Context(), call, err); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAssistStateMultipleCycles(t *testing.T) {
+	f := heldFixture(t)
+	h := fixtureHold(runID)
+	h.State = "held"
+	f.holds.setLive(runID, []model.LiveHold{h})
+	assistState(t, f, "")
+	pickUpList(t, f)
+	assistState(t, f, "picked-up")
+	f.restart(t)
+	pickUpList(t, f)
+	r, _ := f.store.Run(t.Context(), runID)
+	if r.Assistance.Count != 1 || r.Assistance.Cycles[0].Actor != caller().Identity {
+		t.Fatal("pickup was not durable and idempotent", r.Assistance)
+	}
+	failThenPass(f, &h)
+	for generation := int64(1); generation <= 2; generation++ {
+		out, err := resumeLive(t, f, h)
+		if err != nil || out.Cycle != generation {
+			t.Fatal(out, err)
+		}
+		if err = f.s.ReconcileHold(t.Context(), h); err != nil {
+			t.Fatal(err)
+		}
+		want := "picked-up"
+		if generation == 2 {
+			want = "fixed"
+		}
+		assistState(t, f, want)
+	}
+	// An early page must not hide the second cycle's success.
+	r, _ = f.store.Run(t.Context(), runID)
+	if r.Assistance.Count != 2 || r.Assistance.Cycles[0].Outcome != "failed" || r.Assistance.Cycles[1].Outcome != "passed" {
+		t.Fatal(r.Assistance)
+	}
+	if !r.Origin.Assisted {
+		t.Fatal("live fix lost run taint")
+	}
+	// The final native step failure outranks an earlier successful helper receipt.
+	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepFailed}})
+	assistState(t, f, "gave-up")
+}
+
+func failThenPass(f *fixture, hold *model.LiveHold) {
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, selected model.LiveHold, q service.HoldResumption) error {
+		operation, err := q.BeforeResume(ctx)
+		if err != nil {
+			return err
+		}
+		result := "failed"
+		exit := 7
+		if selected.Generation == 2 {
+			result = "passed"
+			exit = 0
+		}
+		hold.Results = append(hold.Results, model.HoldResult{Generation: selected.Generation, OperationID: operation, Outcome: result, ExitCode: exit})
+		if result == "failed" {
+			hold.Generation++
+			hold.State = "held"
+		} else {
+			hold.State = "passed"
+		}
+		f.holds.setLive(runID, []model.LiveHold{*hold})
+		return nil
+	}
+}
+
+func TestAssistStateAbandonAndExpiry(t *testing.T) {
+	for _, pickup := range []bool{false, true} {
+		for _, ending := range []string{"abandon", "expired", "failed"} {
+			t.Run(fmt.Sprint(ending, pickup), func(t *testing.T) { checkAssistEnding(t, ending, pickup) })
+		}
+	}
+}
+
+func checkAssistEnding(t *testing.T, ending string, pickup bool) {
+	t.Helper()
+	f := heldFixture(t)
+	h := fixtureHold(runID)
+	h.State = "held"
+	f.holds.setLive(runID, []model.LiveHold{h})
+	if pickup {
+		pickUpList(t, f)
+	}
+	switch ending {
+	case "abandon":
+		call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Reason: "cannot fix live"})
+		if _, err = execute(t.Context(), call, err); err != nil {
+			t.Fatal(err)
+		}
+	case "expired":
+		h.State = "expired"
+		if err := f.s.ReconcileHold(t.Context(), h); err != nil {
+			t.Fatal(err)
+		}
+	case "failed":
+		f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepFailed}})
+	}
+	want := "gave-up"
+	if ending == "failed" && !pickup {
+		want = ""
+	}
+	assistState(t, f, want)
+}
+
+func TestAssistPickupReadsUseAgentPolicyAndSelectedStep(t *testing.T) {
+	for _, read := range []string{"list", "log", "containers", "other step", "other node", "read error", "human", "unknown", "revoked"} {
+		t.Run(read, func(t *testing.T) { checkPickupRead(t, read) })
+	}
+}
+
+func checkPickupRead(t *testing.T, read string) {
+	t.Helper()
+	f := heldFixture(t)
+	h := fixtureHold(runID)
+	h.State = "held"
+	if read == "unknown" {
+		h.AvailabilityUnknown = true
+	}
+	f.holds.setLive(runID, []model.LiveHold{h})
+	if read == "human" {
+		f.store.Policies[caller().Fingerprint] = service.KeyPolicy{}
+	}
+	var err error
+	switch read {
+	case "list", "human", "unknown", "revoked":
+		err = pickupListRead(t, f, read)
+	default:
+		err = pickupLogRead(t, f, read)
+	}
+	if (err != nil) != (read == "revoked" || read == "read error") {
+		t.Fatal(err)
+	}
+	want := ""
+	if read == "list" || read == "log" {
+		want = "picked-up"
+	}
+	// Restore authority solely for the assertion read.
+	f.store.Actors[caller().Fingerprint] = caller()
+	assistState(t, f, want)
+}
+
+func pickupListRead(t *testing.T, f *fixture, read string) error {
+	t.Helper()
+	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
+	if read == "revoked" {
+		delete(f.store.Actors, caller().Fingerprint)
+	}
+	_, err = execute(t.Context(), call, err)
+	return err
+}
+
+func pickupLogRead(t *testing.T, f *fixture, read string) error {
+	t.Helper()
+	q := apicontract.RunLogsArgs{ID: runID, Step: "build", NodeID: "node"}
+	f.logs.ReadFunc = func(_ context.Context, _ stateport.Run, q apicontract.RunLogsArgs) (apicontract.LogResult, error) {
+		return apicontract.LogResult{Selection: logcontract.Selector{Step: q.Step, StepSet: q.Step != "", NodeID: q.NodeID}}, nil
+	}
+	switch read {
+	case "containers":
+		q.Containers = true
+	case "other step":
+		q.Step, q.NodeID = "other", ""
+	case "other node":
+		q.NodeID = "other"
+	case "read error":
+		f.logs.ReadFunc = func(context.Context, stateport.Run, apicontract.RunLogsArgs) (apicontract.LogResult, error) {
+			return apicontract.LogResult{}, fmt.Errorf("unavailable")
+		}
+	}
+	call, err := f.s.PrepareRunLogs(t.Context(), workerCaller(), q)
+	_, err = execute(t.Context(), call, err)
+	return err
+}
+
+func TestAssistLogPickupUsesResolvedSelection(t *testing.T) {
+	for _, name := range []string{"display name", "default focus", "exact node", "unknown selection"} {
+		t.Run(name, func(t *testing.T) { checkResolvedLogPickup(t, name) })
+	}
+}
+
+func checkResolvedLogPickup(t *testing.T, name string) {
+	t.Helper()
+	f := heldFixture(t)
+	first, second := fixtureHold(runID), fixtureHold(runID)
+	first.State, second.State = "held", "held"
+	second.Step, second.NodeID, second.PodUID = "test", "test-node", "test-pod"
+	f.holds.setLive(runID, []model.LiveHold{first, second})
+	q := apicontract.RunLogsArgs{ID: runID}
+	selection := logcontract.Selector{Step: "test", StepSet: true}
+	switch name {
+	case "display name":
+		q.Step = "test display name"
+	case "exact node":
+		q.NodeID, selection.NodeID, selection.StepSet = "test-node", "test-node", false
+	case "unknown selection":
+		selection = logcontract.Selector{}
+	}
+	f.logs.ReadFunc = func(context.Context, stateport.Run, apicontract.RunLogsArgs) (apicontract.LogResult, error) {
+		return apicontract.LogResult{Selection: selection}, nil
+	}
+	call, err := f.s.PrepareRunLogs(t.Context(), workerCaller(), q)
+	if _, err = execute(t.Context(), call, err); err != nil {
+		t.Fatal(err)
+	}
+	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
+	out, err := execute(t.Context(), get, err)
+	if err != nil || len(out.Steps) != 2 {
+		t.Fatal(out, err)
+	}
+	want := "picked-up"
+	if name == "unknown selection" {
+		want = ""
+	}
+	if out.Steps[0].AssistState != "" || out.Steps[1].AssistState != want {
+		t.Fatal("pickup did not match resolved selection", out.Steps)
+	}
+}

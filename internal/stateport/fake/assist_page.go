@@ -16,6 +16,7 @@ func (f *Runs) AssistHistory(ctx context.Context, id string, after int64, limit 
 		return model.AssistHistory{}, runProblem(publicerr.InvalidInput)
 	}
 	h := f.data.runs[id].Assistance.Clone()
+	assistStepOutcomes(&h)
 	cycles := h.Cycles
 	h.Cycles = nil
 	for _, c := range cycles {
@@ -24,4 +25,14 @@ func (f *Runs) AssistHistory(ctx context.Context, id string, after int64, limit 
 		}
 	}
 	return h, nil
+}
+
+func assistStepOutcomes(h *model.AssistHistory) {
+	h.StepOutcomes = nil
+	if len(h.Cycles) > 0 {
+		h.StepOutcomes = map[string]string{}
+	}
+	for _, c := range h.Cycles {
+		h.StepOutcomes[c.Step] = c.Outcome
+	}
 }

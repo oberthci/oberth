@@ -66,7 +66,7 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 		meta = endedLogMeta(r, steps, request.Selector, meta)
 		err = nil
 	}
-	return apicontract.LogResult{ID: r.ID, Content: string(body), Meta: meta, Containers: containers}, err
+	return apicontract.LogResult{Selection: request.Selector, ID: r.ID, Content: string(body), Meta: meta, Containers: containers}, err
 }
 
 // selectPlannedStep lists the plan and observed step paths and resolves a step

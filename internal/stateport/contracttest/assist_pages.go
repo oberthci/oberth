@@ -27,6 +27,7 @@ func checkAssistCyclePages(t *testing.T, f RunFixture) {
 		h, err := reader.AssistHistory(t.Context(), r.ID, after, 50)
 		checkAssistPageSummary(t, h, err)
 		h.StepCounts["build"] = 0
+		h.StepOutcomes["build"] = "changed"
 		if len(h.Cycles) == 0 {
 			break
 		}
@@ -51,6 +52,9 @@ func checkAssistPageSummary(t *testing.T, h model.AssistHistory, err error) {
 	}
 	if h.StepCounts["build"] != 200 || h.StepCounts["test"] != 5 {
 		t.Fatal("step counts depend on cycle page", h.StepCounts)
+	}
+	if h.StepOutcomes["build"] != "open" || h.StepOutcomes["test"] != "open" {
+		t.Fatal("step outcomes depend on cycle page or alias another read", h.StepOutcomes)
 	}
 	if len(h.Cycles) > 50 {
 		t.Fatal("unbounded page")

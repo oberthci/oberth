@@ -22,6 +22,7 @@ func (f *Runs) Run(ctx context.Context, id string) (stateport.Run, error) {
 	}
 
 	r = r.Clone()
+	assistStepOutcomes(&r.Assistance)
 	if len(r.Assistance.Cycles) > 200 {
 		r.Assistance.Cycles = r.Assistance.Cycles[:200]
 	}

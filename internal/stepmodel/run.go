@@ -20,6 +20,7 @@ type RunStep struct {
 	ParallelGroup    int               `json:"parallel_group,omitempty"`
 	CredentialIntent bool              `json:"credential_intent"`
 	AssistCount      int64             `json:"assist_count,omitempty"`
+	AssistState      string            `json:"assist_state,omitempty"`
 	Status           StepStatus        `json:"status"`
 	DisplayReason    string            `json:"display_reason"`
 	FailureClass     FailureClass      `json:"failure_class,omitempty"`

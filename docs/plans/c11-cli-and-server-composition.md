@@ -351,10 +351,11 @@ existing detail area. Run get continues cycle history with --assist-after and
 and never print ×0. `TestAssistDisplayCountStepsActors` measures the CLI, browser
 and service projections; canonical CLI and transport tests cover the command.
 
-The web step list places a tiny yellow wrench in its existing mark cell beside secret tags.
-Its tooltip is `assisted ×N`, using that step's complete history count; zero is not rendered.
-The status, four-column row layout and selection stay unchanged. `TestUIStepAssistanceMarks`
-and the assisted-steps browser check guard counts, root steps, colours and inline size.
+The web step list reserves a fixed-width wrench column between status and name. Grey means
+`picked-up` during a live fix, yellow means `fixed`, and red means `gave-up` after abandonment,
+expiry or final step failure. No assistance leaves an empty slot. CLI run get prints the same
+short word per step; MCP returns assist_state. `TestUIStepAssistanceMarks` and assisted-steps
+guard all states, secret tags, parallel alignment and widths 320, 360, 760, 1024 and 1280.
 
 ### Held-step patch review
 

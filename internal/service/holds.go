@@ -89,6 +89,9 @@ func (s *Service) auditHoldAction(ctx context.Context, q holdRequest, lease hold
 	}
 	a := stateport.Action{Actor: q.actor.Identity, Reason: q.reason, Events: []stateport.EventWrite{s.event(r, model.EventRunUpdated, reason, "assist:"+q.kind+":"+strconv.FormatInt(r.Revision, 10))}}
 	intent := stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: q.kind, Revision: r.Revision, Argv: q.argv, TimeoutS: q.timeoutS}
+	if q.kind == "abandon" {
+		intent = holdCycleIntent(r, h, "abandon")
+	}
 	if q.kind == "exec" {
 		intent.Kind = "cycle"
 		intent.Cycle = &stateport.AssistCycleChange{Operation: "exec", NativeUID: r.Origin.NativeUID(), Generation: h.Generation}
@@ -105,8 +108,16 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 		return nil, err
 	}
 	return bounded(func(ctx context.Context) (apicontract.HoldPage, error) {
-		rows, err := s.liveHolds(ctx, r)
-		return apicontract.HoldPage{Holds: rows}, err
+		return authorizedRead(ctx, s, readAuthority{a, "run_hold_list"}, func(ctx context.Context, current actor.Actor) (apicontract.HoldPage, error) {
+			if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
+				return apicontract.HoldPage{}, err
+			}
+			rows, err := s.liveHolds(ctx, r)
+			if err == nil {
+				err = s.pickUpHolds(ctx, current, r, rows)
+			}
+			return apicontract.HoldPage{Holds: rows}, err
+		})
 	}), nil
 }
 func (s *Service) prepareHold(ctx context.Context, c apicontract.Caller, id, action string) (holdRequest, error) {
