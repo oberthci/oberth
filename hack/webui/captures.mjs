@@ -79,7 +79,7 @@ const results=[];
      metrics.fonts.text=await evaluate(`Array.from(new Set(Array.from(document.querySelectorAll('body *')).filter(node=>node.matches('button,select,input,option')||Array.from(node.childNodes).some(child=>child.nodeType===3&&child.textContent.trim())).map(node=>getComputedStyle(node).fontFamily)))`);
      check(metrics.fonts.body.includes('monospace')&&!metrics.fonts.body.includes('system-ui')&&metrics.fonts.text.length&&metrics.fonts.text.every(family=>family.includes('monospace')&&!/system-ui|sans-serif/.test(family)),'default design is not monospace throughout '+JSON.stringify(metrics.fonts));
     } else check(metrics.fonts.body.includes('system-ui')&&(page!=='run'||Boolean(metrics.fonts.log?.includes('monospace'))),'font scope is wrong');
-    metrics.textCharacters=await evaluate(`Array.from(new Set(Array.from(document.body.textContent).filter(character=>character.codePointAt(0)>127&&character!=='·')))`);
+    metrics.textCharacters=await evaluate(`Array.from(new Set(Array.from(document.body.textContent).filter(character=>character.codePointAt(0)>127&&!['·','×'].includes(character))))`);
     check(!metrics.textCharacters.length,'unlisted page character '+JSON.stringify(metrics.textCharacters));
     metrics.marks=await evaluate(`Array.from(document.querySelectorAll('a.row .mark')).map(mark=>{const style=getComputedStyle(mark),box=mark.getBoundingClientRect();return {text:mark.textContent,width:box.width,height:box.height,radius:style.borderRadius,border:style.borderTopStyle};})`);
     check(metrics.marks.length===({runs:4,run:4,issues:50,issue:0})[page]&&metrics.marks.every(mark=>!mark.text&&mark.width===7&&mark.height===7&&mark.radius==='50%'&&mark.border==='solid'),'CSS marks missing');

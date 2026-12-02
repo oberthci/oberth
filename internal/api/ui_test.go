@@ -179,7 +179,7 @@ func TestUIFieldsAreContractFields(t *testing.T) {
 	}
 }
 
-func TestUINeverTruncates(t *testing.T) {
+func TestUITruncationKeepsDisclosure(t *testing.T) {
 	html, js, css := uiSources(t)
 	for _, source := range []string{html, js, css} {
 		if strings.Contains(source, "line-clamp") || strings.Contains(source, "…") || regexp.MustCompile(`["'][^"'\n]*\.\.\.["']`).MatchString(source) {
@@ -191,11 +191,8 @@ func TestUINeverTruncates(t *testing.T) {
 			t.Fatal("truncation outside the stylesheet")
 		}
 	}
-	if selector := clippingOutsideNames(css); selector != "" {
-		t.Fatal("CSS clips text outside names and issue titles", selector)
-	}
-	if regexp.MustCompile(`(?i)(?:max-height|line-clamp)\s*:`).MatchString(css) {
-		t.Fatal("CSS clips text")
+	if selector := clippingOutsideDisclosures(css); selector != "" {
+		t.Fatal("CSS clips text without disclosure", selector)
 	}
 	for _, room := range []string{"minmax(calc(40ch", ".runs .row > .message { white-space: normal; overflow-wrap: anywhere; }", "pre-wrap", "overflow-wrap: anywhere"} {
 		if !strings.Contains(css, room) {
@@ -204,20 +201,24 @@ func TestUINeverTruncates(t *testing.T) {
 	}
 }
 
-// clippingOutsideNames returns the first CSS selector that clips text but is not
-// a repository or ref name, an issue title or a step name in a list cell (each carries its whole
-// name as a title). Reasons, messages and logs are never cut.
-func clippingOutsideNames(css string) string {
-	names := map[string]bool{".runs .row > .repo": true, ".runs .row > .ref": true, ".repo-filter": true, ".repo-group-name": true, ".issues .row > .title": true, ".steps .step-name": true}
+// Names retain their title; summary buttons disclose the full text on hover and
+// activation. Only their scrollable disclosures may have a bounded height.
+func clippingOutsideDisclosures(css string) string {
+	names := map[string]bool{".runs .row > .repo": true, ".runs .row > .ref": true, ".repo-filter": true, ".repo-group-name": true, ".issues .row > .title": true, ".steps .step-name": true, ".summary-text": true}
 	rules := regexp.MustCompile(`/\*[\s\S]*?\*/`).ReplaceAllString(css, "")
 	clips := regexp.MustCompile(`(?i)text-overflow|overflow(?:-[xy])?\s*:\s*(?:clip|hidden)\b`)
+	bounded := regexp.MustCompile(`(?i)max-height\s*:`)
+	scrolls := regexp.MustCompile(`(?i)overflow\s*:\s*auto\b`)
 	for _, rule := range regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`).FindAllStringSubmatch(rules, -1) {
-		if !clips.MatchString(rule[2]) {
+		clipped, limited := clips.MatchString(rule[2]), bounded.MatchString(rule[2])
+		if !clipped && !limited {
 			continue
 		}
 		for _, selector := range strings.Split(rule[1], ",") {
-			if !names[strings.TrimSpace(selector)] {
-				return strings.TrimSpace(selector)
+			selector = strings.TrimSpace(selector)
+			popup := selector == ".summary-tip" || selector == ".summary-popup"
+			if clipped && !names[selector] || limited && (!popup || !scrolls.MatchString(rule[2])) {
+				return selector
 			}
 		}
 	}

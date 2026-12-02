@@ -15,7 +15,7 @@ export async function selectedWorkflow(client) {
    const listed=document.querySelector('.runs a.row .message').textContent;
    const run=await get('/api/runs/11111111');run.selected_file=file;
    const box=h('section');box.append(...runHeader(run,h('div'),false));
-   return {listed,detail:box.querySelector('.run-file')?.textContent,
+   return {listed,detail:box.querySelector('.run-file .summary-text')?.textContent,
     plain:runMessage({display_reason:'step failed'}),selected:runMessage({selected_file:file,display_reason:'step failed'})};
   }finally{window.fetch=original;}
  })()`);

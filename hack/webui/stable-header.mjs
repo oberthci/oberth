@@ -1,0 +1,124 @@
+import {writeFile} from 'node:fs/promises';
+import {check,deadline} from './cdp.mjs';
+
+const summary='assisted ×3 · [1].vet, [3].unit, [4].integration · assisted; not evidence';
+const workflow='Workflow: workflows/'+ 'nested/'.repeat(14)+'checks.yaml';
+const stepReason='credential withheld: default unverified · '+ 'step context '.repeat(16);
+
+async function mouse(client,selector,type='click') {
+ await client.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'nearest'})`);
+ const point=await client.evaluate(`(()=>{const box=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2};})()`);
+ await client.cdp('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+ if(type==='click')for(const event of ['mousePressed','mouseReleased'])await client.cdp('Input.dispatchMouseEvent',{type:event,...point,button:'left',clickCount:1});
+ return point;
+}
+async function key(client,key,code,number) {
+ for(const type of ['keyDown','keyUp'])await client.cdp('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode:number,...(type==='keyDown'&&key==='Enter'?{text:'\r',unmodifiedText:'\r'}:{})});
+}
+async function opened(client,selector,value,action='') {
+ await deadline('summary disclosure '+selector+' '+value+' '+action,()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelector(${JSON.stringify(selector)})?.matches(':popover-open')===${value})resolve();else requestAnimationFrame(test);};test();})`));
+}
+
+async function disclosures(client,width,theme) {
+ const results=[];
+ for(const [kind,text] of [['run-reason',summary],['run-file',workflow],['step-reason',stepReason]]) {
+  const selector='.'+kind+' .summary-text',popup='.'+kind+' .summary-popup',tip='.'+kind+' .summary-tip';
+  const metrics=await client.evaluate(`(()=>{
+   const node=document.querySelector(${JSON.stringify(selector)}),box=node.getBoundingClientRect(),style=getComputedStyle(node);
+   return {text:node.textContent,label:node.getAttribute('aria-label'),role:node.tagName,tab:node.tabIndex,whiteSpace:style.whiteSpace,ellipsis:style.textOverflow,
+    height:box.height,lineHeight:parseFloat(style.lineHeight),truncated:node.scrollWidth>node.clientWidth};
+  })()`);
+  check(metrics.text===text&&metrics.label===text&&metrics.role==='BUTTON'&&metrics.tab>=0,'summary lost full accessible text '+JSON.stringify({kind,width,metrics}));
+  check(Math.abs(metrics.height-metrics.lineHeight)<.5&&metrics.whiteSpace==='nowrap'&&metrics.ellipsis==='ellipsis'&&(width!==320||metrics.truncated),'summary is not one truncated line '+JSON.stringify({kind,width,metrics}));
+  await mouse(client,selector,'hover');
+  await opened(client,tip,true);
+  const hover=await client.evaluate(`(()=>{const node=document.querySelector(${JSON.stringify(tip)}),box=node.getBoundingClientRect();return {text:node.textContent,role:node.getAttribute('role'),visible:node.checkVisibility(),left:box.left,right:box.right};})()`);
+  check(hover.visible&&hover.text===text&&hover.role==='tooltip'&&hover.left>=0&&hover.right<=width,'hover lost full summary tooltip '+JSON.stringify({kind,width,hover}));
+  await mouse(client,selector);
+  await opened(client,popup,true,'mouse');
+  const click=await client.evaluate(`(()=>{const node=document.querySelector(${JSON.stringify(popup)}),box=node.getBoundingClientRect();return {text:node.firstElementChild.textContent,role:node.getAttribute('role'),close:node.lastElementChild.textContent,focused:document.activeElement===node.lastElementChild,expanded:document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded'),left:box.left,right:box.right};})()`);
+  check(click.text===text&&click.role==='dialog'&&click.close==='×'&&click.focused&&click.expanded==='true'&&click.left>=0&&click.right<=width,'click lost full summary popover '+JSON.stringify({kind,width,click}));
+  if(kind==='run-reason'&&theme==='light') {
+   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+   await writeFile(`${client.artifacts}/summary-popover-${width}.png`,Buffer.from(shot.data,'base64'));
+  }
+  await mouse(client,popup+' button');
+  await opened(client,popup,false,'close');
+  const closed=await client.evaluate(`document.activeElement===document.querySelector(${JSON.stringify(selector)})&&document.activeElement.getAttribute('aria-expanded')==='false'`);
+  check(closed,'close did not restore summary focus '+kind);
+  await key(client,'Enter','Enter',13);
+  await opened(client,popup,true,'Enter');
+  await key(client,'Escape','Escape',27);
+  await opened(client,popup,false,'Escape');
+  check(await client.evaluate(`document.activeElement===document.querySelector(${JSON.stringify(selector)})`),'Escape did not restore summary focus '+kind);
+  results.push({kind,...metrics,hover,click,closed});
+ }
+ const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+ await writeFile(`${client.artifacts}/stable-header-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));
+ return results;
+}
+
+export async function stableHeader(client) {
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`window.stablePhase=0;
+  const original=fetch;window.fetch=async(path,options)=>{
+   if(new URL(path,location.href).pathname==='/api/events/wait')return new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}));
+   if(new URL(path,location.href).pathname!=='/api/runs/33333333')return original(path,options);
+   const stableRun=await (await original(path,options)).json();
+   const phase=stablePhase,status=['queued','running','running','running','held','passed','failed','cancelled'][phase];
+   return new Response(JSON.stringify({...stableRun,status,selected_file:${JSON.stringify(workflow.slice(10))},display_reason:phase===1?'starting containers':phase===3||phase===4?'held for assistance':phase>=5?'assisted; not evidence':'',
+    started_at:phase?stableRun.created_at:null,finished_at:phase>=5?stableRun.created_at:null,passed:phase>=5?13:0,failed:phase===6?1:0,pending:phase===0?14:0,step_count:14,steps_planned_exact:true,
+    assist_count:phase>=5?3:0,assist_steps:['[1].vet','[3].unit','[4].integration'],assist_cycles:[],failure:null}));
+  };
+ `});
+ try {
+  await client.loaded('/runs/33333333','.run-summary');
+  const results=[];
+  for(const width of [320,760,1280]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   for(const theme of ['light','dark','mono','color']) {
+    await client.evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
+    const phases=[];
+    for(let phase=0;phase<8;phase++) {
+     await client.evaluate(`stablePhase=${phase};screen.read()`);
+     const metrics=await client.evaluate(`(()=>{
+      const header=document.querySelector('.run-head'),reason=header.querySelector('.run-reason'),meta=header.querySelector('.run-meta'),row=header.querySelector('.run-summary');
+      return {height:header.getBoundingClientRect().height,reasonHeight:reason.getBoundingClientRect().height,reason:reason.querySelector('.summary-text')?.textContent||'',
+       metadataTop:meta.getBoundingClientRect().top-header.getBoundingClientRect().top,summaryHeight:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth};
+     })()`);
+     check(metrics.reasonHeight===22,'reason line is not reserved '+JSON.stringify({width,theme,phase,metrics}));
+     check(!metrics.overflow,'run page scrolls horizontally '+JSON.stringify({width,theme,phase,metrics}));
+     phases.push({phase,...metrics});
+    }
+    check(new Set(phases.map(item=>item.height)).size===1&&new Set(phases.map(item=>item.metadataTop)).size===1,'run header height changes across lifecycle '+JSON.stringify({width,theme,phases}));
+    check(phases[0].reason===''&&phases[1].reason==='starting containers'&&phases[2].reason===''&&phases[5].reason===summary,'lifecycle reason fixture changed '+JSON.stringify(phases));
+    await client.evaluate(`(async()=>{stablePhase=5;await screen.read();replace(screen.logHeader,stepHeader({name:'test',status:'passed',display_reason:${JSON.stringify(stepReason)}},false));})()`);
+    const disclosure=await disclosures(client,width,theme);
+    // Live refresh retains an open popover, and keyboard focus on a closed row.
+    await mouse(client,'.run-reason .summary-text');
+    await client.evaluate(`screen.read()`);
+    await opened(client,'.run-reason .summary-popup',true,'refresh');
+    await key(client,'Escape','Escape',27);
+    await opened(client,'.run-reason .summary-popup',false,'refresh Escape');
+    await client.evaluate(`screen.read()`);
+    check(await client.evaluate(`document.activeElement.matches('.run-reason .summary-text')`),'live refresh lost summary focus');
+    if(width===320&&theme==='light') {
+     await client.evaluate(`stablePhase=1;screen.read()`);
+     await mouse(client,'.run-reason .summary-text');
+     const cleared=await client.evaluate(`(async()=>{try {stablePhase=2;await screen.read();return {height:document.querySelector('.run-reason').getBoundingClientRect().height,empty:!document.querySelector('.run-reason .summary-text')};}catch(error){return {error:error.message};}})()`);
+     check(cleared.empty&&cleared.height===22,'clearing an open reason broke the run refresh '+JSON.stringify(cleared));
+     await client.evaluate(`stablePhase=5;screen.read()`);
+     const point=await mouse(client,'.run-reason .summary-text','hover');
+     await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+     await client.cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,radiusX:2,radiusY:2}]});
+     await client.cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+     await opened(client,'.run-reason .summary-popup',true,'tap');
+     await mouse(client,'.run-reason .summary-popup button');
+     await opened(client,'.run-reason .summary-popup',false,'tap close');
+     await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
+    }
+    results.push({width,theme,phases,disclosure});
+   }
+  }
+  return results;
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+}

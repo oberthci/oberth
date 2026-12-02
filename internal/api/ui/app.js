@@ -128,8 +128,11 @@ function notEvidence(reason) { return notEvidenceReasons.includes(reason); }
 setInterval(() => document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end); }), 1000);
 function replace(region, nodes) {
  const key = region.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+ const expanded = region.querySelector(".summary-popup:popover-open")?.parentElement.dataset.key;
  region.replaceChildren(...nodes);
- if (key) Array.from(region.querySelectorAll("[data-key]")).find(node => node.dataset.key === key)?.focus({preventScroll: true});
+ const retained = Array.from(region.querySelectorAll("[data-key]")).find(node => node.dataset.key === (expanded || key));
+ if (expanded) retained?.querySelector(".summary-text")?.click();
+ else if (retained) (retained.querySelector(".summary-text") || retained).focus({preventScroll: true});
 }
 function navigate(path) { history.pushState(null, "", upstreamURL(path)); route(); }
 document.addEventListener("click", event => {
@@ -348,6 +351,9 @@ function escapeTarget() {
  return "/runs" + (query.size ? "?" + query : "");
 }
 document.addEventListener("keydown", event => {
+ const popup = document.querySelector(".summary-popup:popover-open");
+ if (event.key === "Escape" && popup) { event.preventDefault(); popup.hidePopover(); return; }
+ if (event.target.closest(".summary-popup")) return;
  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.target.closest("input,textarea,select,[contenteditable]")) return;
  const paths = ["/runs", "/repos", "/issues", "/status"];
  if (/^[1-4]$/.test(event.key)) { event.preventDefault(); navigate(paths[Number(event.key) - 1]); }

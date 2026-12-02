@@ -19,6 +19,29 @@ function runDetail(run, open, origin) {
   h("pre", {class: "mono"}, ["Run ID: " + run.id, "Object ID: " + run.object_sha, "Commit ID: " + (run.commit_sha || "unknown"), run.repo + " · " + run.ref, origin, fullTimes(run)].filter(Boolean).join("\n")), logUsage(run.log_usage), otherRuns(run));
 }
 function otherRuns(run) { return h("a", {href: "/runs?" + params({repo: run.repo, ref: run.ref})}, "Other runs of this ref"); }
+function summaryLine(text, kind, ...content) {
+ const line = h("p", {class: "summary-line " + kind, "data-key": kind});
+ if (!text) return line;
+ const tip = h("span", {class: "summary-tip", popover: "manual", role: "tooltip"}, text);
+ const popup = h("span", {class: "summary-popup", popover: "auto", role: "dialog", "aria-label": text});
+ const close = h("button", {type: "button", "aria-label": "Close", onclick: () => popup.hidePopover()}, "×");
+ const trigger = h("button", {type: "button", class: "summary-text", "data-key": kind, "aria-label": text, "aria-haspopup": "dialog", "aria-expanded": "false",
+  onmouseenter: () => { if (!popup.matches(":popover-open")) { tip.showPopover(); placeSummary(tip, trigger); } },
+  onmouseleave: () => tip.hidePopover(),
+  onclick: () => { tip.hidePopover(); popup.showPopover(); placeSummary(popup, trigger); close.focus({preventScroll: true}); },
+ }, ...(content.length ? content : [text]));
+ popup.addEventListener("beforetoggle", event => {
+  trigger.setAttribute("aria-expanded", String(event.newState === "open"));
+  if (event.newState === "closed" && popup.contains(document.activeElement)) trigger.focus({preventScroll: true});
+ });
+ popup.append(h("span", {}, text), close); line.append(trigger, tip, popup);
+ return line;
+}
+function placeSummary(popup, trigger) {
+ const box = trigger.getBoundingClientRect(), size = popup.getBoundingClientRect();
+ popup.style.left = Math.max(8, Math.min(box.left, innerWidth - size.width - 8)) + "px";
+ popup.style.top = Math.max(8, Math.min(box.bottom + 4, innerHeight - size.height - 8)) + "px";
+}
 function runHeader(run, actions, open) {
  const counts = [run.passed + "/" + (run.steps_planned_exact ? "" : ">=") + run.step_count + " passed", run.failed && run.failed + " failed", run.pending && run.pending + " pending"].filter(Boolean).map((text, index) => h("span", {}, (index ? " · " : "") + text));
  const origin = runOrigin(run);
@@ -26,16 +49,21 @@ function runHeader(run, actions, open) {
  const row = h("div", {class: "run-summary"}, h("h1", {title: run.repo + " · " + run.ref}, state(run.status, run.display_reason)), run.started_at ? clock(run) : null, h("span", {class: "run-counts"}, counts), cancel);
  new ResizeObserver((_, observer) => { if (row.isConnected) fitRunHeader(row); else observer.disconnect(); }).observe(row);
  return [row,
-  run.selected_file ? h("p", {class: "run-file"}, "Workflow: " + run.selected_file) : null,
-  (assistSummary(run) || run.display_reason) ? h("p", {class: "run-reason"}, run.failure ? h("b", {class: "failed-step"}, run.failure.failed_step_name || run.failure.failed_step) : null, [assistSummary(run), run.display_reason].filter(Boolean).join(" · ")) : null,
+  run.selected_file ? summaryLine("Workflow: " + run.selected_file, "run-file") : null,
+  runReason(run),
   h("div", {class: "run-meta muted"}, h("div", {class: "run-metadata"}, h("span", {class: "run-ref", title: run.repo + " · " + refName(run.ref)}, run.repo + " · " + refName(run.ref)), runIdentity(run), origin ? h("span", {class: "meta-extra", "aria-label": "Started by"}, " · " + origin) : null,
    h("span", {class: "meta-extra"}, " · ", run.started_at ? "Started " : "Created ", h("time", {datetime: run.started_at || run.created_at, title: fullTimes(run)}, time(run.started_at || run.created_at)))), runDetail(run, open, origin))].filter(Boolean);
+}
+function runReason(run) {
+ const reason = [assistSummary(run), run.display_reason].filter(Boolean).join(" · ");
+ const failed = reason && run.failure && (run.failure.failed_step_name || run.failure.failed_step);
+ return summaryLine([failed, reason].filter(Boolean).join(" · "), "run-reason", failed ? h("b", {class: "failed-step"}, failed) : null, failed ? " · " : null, reason);
 }
 function fitRunHeader(row) {
  const counts = row.querySelector(".run-counts"), style = getComputedStyle(row), gap = parseFloat(style.columnGap), countGap = parseFloat(getComputedStyle(counts).columnGap);
  const items = row.querySelectorAll(":scope > :not(.run-counts), .run-counts > span");
  const width = Array.from(items).reduce((total, node) => total + node.getBoundingClientRect().width, 0) + (style.gridTemplateColumns.split(" ").length - 1) * gap + (counts.children.length - 1) * countGap;
- row.classList.toggle("wrap-counts", width > row.clientWidth);
+ row.classList.toggle("wrap-counts", matchMedia("(max-width: 759px)").matches || width > row.clientWidth);
  fitRunMetadata(row.parentElement.querySelector(".run-metadata"));
 }
 function fitRunMetadata(region) {
@@ -55,13 +83,13 @@ function updateSelectedStep(view, selected) {
  if (!selected || JSON.stringify(selected) === JSON.stringify(view.logStep)) return;
  const open = view.logHeader?.querySelector("details")?.open;
  view.logStep = selected;
- if (view.logHeader) view.logHeader.replaceChildren(...stepHeader(selected, open));
+ if (view.logHeader) replace(view.logHeader, stepHeader(selected, open));
  if (!view.logBusy) view.logReload?.();
  else { view.logDirty = true; view.logWake?.(); }
 }
 function stepHeader(step, open = false) {
  const reason = step.display_reason;
- return [h("h2", {}, step.name + " · " + step.status), reason ? h("p", {}, reason) : null, detail(step.detail, open)].filter(Boolean);
+ return [h("h2", {}, step.name + " · " + step.status), reason ? summaryLine(reason, "step-reason") : null, detail(step.detail, open)].filter(Boolean);
 }
 function assistMark(label, value = "") {
  return h("span", {class: "assist-mark" + (value ? " " + value : ""), title: label, role: "img", "aria-label": label}, document.querySelector("#assist-mark").content.cloneNode(true));

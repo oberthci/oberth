@@ -24,7 +24,7 @@ export async function runHeader(client) {
     const rect=header.getBoundingClientRect(),style=getComputedStyle(header),summary=header.querySelector('.run-summary'),meta=header.querySelector('.run-meta');
     const line=node=>{const range=document.createRange();range.selectNodeContents(node);return range.getBoundingClientRect().height;};
     return {height:rect.height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-parseFloat(style.borderTopWidth)-parseFloat(style.borderBottomWidth),lineHeight:parseFloat(style.lineHeight),summary:summary.textContent,counts:header.querySelector('.run-counts').textContent,
-     reason:header.querySelector('.run-reason')?.textContent||'',reasonHeight:header.querySelector('.run-reason')?line(header.querySelector('.run-reason')):0,
+     reason:header.querySelector('.run-reason .summary-text')?.textContent||'',reasonHeight:header.querySelector('.run-reason .summary-text')?line(header.querySelector('.run-reason .summary-text')):0,
      wrapped:summary.classList.contains('wrap-counts'),summaryHeight:summary.getBoundingClientRect().height,metaHeight:meta.getBoundingClientRect().height,
      duration:summary.querySelector('.duration')?.textContent,queuedGap:header.querySelector('.run-counts').getBoundingClientRect().left-summary.querySelector('h1').getBoundingClientRect().right,gap:parseFloat(getComputedStyle(summary).columnGap),
      sizes:[summary,meta,...summary.children].map(node=>[node.className,node.clientWidth,node.scrollWidth,getComputedStyle(node).fontSize]),overflow:document.documentElement.scrollWidth>innerWidth||summary.scrollWidth>summary.clientWidth||meta.scrollWidth>meta.clientWidth,
@@ -32,7 +32,7 @@ export async function runHeader(client) {
    })()`);
    check(metrics.summary.startsWith(status)&&!metrics.summary.includes('run is'),'status sentence retained '+JSON.stringify(metrics));
    const metaLines=width<760?2:1;
-   check(!metrics.overflow&&metrics.summaryHeight<=metrics.lineHeight*(metrics.wrapped?2:1)&&metrics.metaHeight<=metrics.lineHeight*metaLines&&metrics.height<=metrics.lineHeight*(1+metaLines+Number(Boolean(metrics.reason))+Number(metrics.wrapped)),'header exceeds its wrapped layout or overflows '+JSON.stringify({width,theme,status,...metrics}));
+   check(!metrics.overflow&&metrics.summaryHeight<=metrics.lineHeight*(metrics.wrapped?2:1)&&metrics.metaHeight<=metrics.lineHeight*metaLines&&metrics.height<=metrics.lineHeight*(2+metaLines+Number(metrics.wrapped)),'header exceeds its wrapped layout or overflows '+JSON.stringify({width,theme,status,...metrics}));
    check(metrics.reason===(specific&&status!=='passed'?'waiting for a node':'')&&metrics.reasonHeight<=metrics.lineHeight&&(!metrics.reason||metrics.reason==='waiting for a node'),'reason cut or missing '+JSON.stringify(metrics));
    check(metrics.counts===(status==='queued'?'0/14 passed · 14 pending':status==='failed'?'12/14 passed · 1 failed · 1 pending':'13/14 passed'),'step counts changed '+JSON.stringify(metrics));
    if(status==='queued')check(metrics.duration===undefined&&(metrics.wrapped||Math.abs(metrics.queuedGap-metrics.gap)<0.5),'queued header reserves an empty duration gap '+JSON.stringify({width,theme,metrics}));

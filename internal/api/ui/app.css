@@ -134,8 +134,16 @@ a.row:focus-visible { outline-offset: -2px; }
 .wrap-counts .run-counts { grid-column: 1 / -1; grid-row: 2; }
 .run-summary .duration { font-size: inherit; }
 .run-summary > .duration:not(:empty)::before, .run-counts > span:first-child::before { content: "· "; }
-.run-reason { margin: 0; overflow-wrap: anywhere; }
-.run-reason .failed-step { margin-right: 8px; }
+.summary-line { min-width: 0; margin: 0; }
+.run-reason { min-height: 22px; }
+.summary-text { display: block; width: 100%; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; line-height: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.summary-text:hover { color: inherit; }
+.summary-text .failed-step { margin: 0; }
+.summary-tip, .summary-popup { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(36rem, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); color: var(--fg); font: 12px/22px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 6px 20px var(--shadow); }
+.summary-tip { pointer-events: none; }
+.summary-popup:popover-open { display: flex; align-items: flex-start; gap: 8px; }
+.summary-popup > span { min-width: 0; }
+.summary-popup > button { flex: none; height: 22px; padding: 0 6px; }
 .run-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; font-size: 11px; }
 .run-metadata, .identity { display: flex; align-items: center; white-space: nowrap; }
 .run-metadata { min-width: 0; column-gap: 6px; flex-wrap: wrap; white-space: normal; }
