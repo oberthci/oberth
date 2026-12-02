@@ -36,7 +36,7 @@ func TestComposedFailedCITagConversionDeliversBeforeExecution(t *testing.T) {
 	f.bindClient(t)
 
 	const tag = "refs/tags/v1.2.3-r1"
-	old, object := f.failedCISuffixRun(t, commit)
+	old, object := f.failedCISuffixRun(t, commit, "v1.2.3-r1")
 	f.releaseBuild(t, "refs/heads/retested", true)
 	if output := f.git.Git(t, f.git.Bare, "for-each-ref", "--format=%(objectname)", tag); output != "" {
 		t.Fatal("failed CI unexpectedly delivered its tag", output)
@@ -64,7 +64,7 @@ func TestComposedFailedCITagConversionDeliversBeforeExecution(t *testing.T) {
 	}
 }
 
-func (f *composedFixture) failedCISuffixRun(t *testing.T, commit string) (stateport.Run, string) {
+func (f *composedFixture) failedCISuffixRun(t *testing.T, commit, version string) (stateport.Run, string) {
 	t.Helper()
 	current := f.owners.wiring
 	deps := f.owners.wiringDeps(t.Context())
@@ -76,8 +76,8 @@ func (f *composedFixture) failedCISuffixRun(t *testing.T, commit string) (statep
 	t.Cleanup(func() { _ = oldWiring.Close(context.Background()) })
 	f.owners.wiring = oldWiring
 	defer func() { f.owners.wiring = current }()
-	const tag = "refs/tags/v1.2.3-r1"
-	f.git.Git(t, f.git.Work, "tag", "-a", "v1.2.3-r1", "-m", "packaging revision", commit)
+	tag := "refs/tags/" + version
+	f.git.Git(t, f.git.Work, "tag", "-a", version, "-m", "packaging revision", commit)
 	object := f.git.Git(t, f.git.Work, "rev-parse", tag)
 	f.git.Git(t, f.git.Work, "push", "oberth", tag)
 	old := f.waitMatchingRun(t, func(r stateport.Run) bool { return r.Ref == tag && r.Origin.WorkflowUID != "" })

@@ -67,18 +67,27 @@ type ReceiveRequest struct {
 	Deliver func(context.Context, ReceiveEvent) ([]string, error)
 }
 
-// LockReceive serializes server-side release admission with repository receives.
-// Hold it from the version check through durable acceptance of the release run.
-func (c *Cache) LockReceive(ctx context.Context, repository string) (func(), error) {
-	p, err := c.path(repository)
+// BeginReceive serializes repository admission after recovering earlier receives.
+// The caller holds the returned release function through durable acceptance.
+func (c *Cache) BeginReceive(ctx context.Context, r ReceiveRequest) (func(), error) {
+	p, err := c.path(r.Repository)
 	if err != nil {
 		return nil, err
 	}
 	slot := c.repositoryGate(p + "/receive")
-	if err := acquireContext(ctx, slot); err != nil {
+	if err := acquireReceive(ctx, slot, r.Diagnostics); err != nil {
 		return nil, err
 	}
-	return func() { <-slot }, nil
+	unlock := func() { <-slot }
+	if err := c.beforeReceive(ctx, p, r); err != nil {
+		unlock()
+		return nil, c.reportReceiveFailure(r.Diagnostics, err)
+	}
+	if err := ctx.Err(); err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
 }
 
 // Receive stores original attribution before Git can change any ref. A failed
@@ -99,16 +108,11 @@ func (c *Cache) Receive(ctx context.Context, r ReceiveRequest) (result error) {
 	if err = validateAdmission(r.Admission); err != nil {
 		return c.refuseReceive(ctx, r, err)
 	}
-	if err = acquireReceive(ctx, c.repositoryGate(p+"/receive"), r.Diagnostics); err != nil {
+	unlock, err := c.BeginReceive(ctx, r)
+	if err != nil {
 		return c.refuseReceive(ctx, r, err)
 	}
-	defer func() { <-c.repositoryGate(p + "/receive") }()
-	if err = c.beforeReceive(ctx, p, r); err != nil {
-		return c.refuseReceive(ctx, r, c.reportReceiveFailure(r.Diagnostics, err))
-	}
-	if err := ctx.Err(); err != nil {
-		return c.refuseReceive(ctx, r, err)
-	}
+	defer unlock()
 	return c.receiveTransport(ctx, p, r)
 }
 

@@ -4,10 +4,15 @@ import (
 	"context"
 
 	"github.com/oberthci/oberth/internal/app"
+	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 )
+
+func (o *serverOwners) beginRelease(ctx context.Context, repository string) (func(), error) {
+	return o.cache.BeginReceive(ctx, gitcache.ReceiveRequest{Repository: repository, Deliver: o.deliver})
+}
 
 func (o *serverOwners) deliverStartTag(ctx context.Context, r app.Request) error {
 	return o.cache.DeliverReleaseTag(ctx, model.Publication{ID: "release:" + r.RunID, Actor: r.Actor.Identity, Repo: r.Repository, Ref: r.Ref.Name, ObjectSHA: r.Ref.ObjectSHA, CommitSHA: &r.Ref.CommitSHA, PreviousSHA: new("")})
