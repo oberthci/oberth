@@ -10,11 +10,16 @@ import (
 
 func TestChangeWakeSeesAdvancedEventGeneration(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := &Store{options: Options{Clock: func() time.Time {
+		s := &Store{}
+		s.options.Clock = func() time.Time {
+			// Publication can wake a consumer before the writer's next statement.
+			if got := s.eventGeneration.Load(); got != 8 {
+				t.Error("fanout began before raw read generation advanced", got)
+			}
 			// Let the consumer observe any wake at each fanout measurement boundary.
 			synctest.Wait()
 			return time.Time{}
-		}}}
+		}
 		s.eventGeneration.Store(7)
 		sub := s.Subscribe(stateport.ChangeScope{All: true})
 		defer sub.Close()
