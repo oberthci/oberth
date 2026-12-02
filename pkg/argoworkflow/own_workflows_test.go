@@ -2,12 +2,15 @@ package argoworkflow
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 	yaml "go.yaml.in/yaml/v3"
 )
@@ -101,9 +104,9 @@ func TestPipelineResourcesRequireNoStoreAudienceGrant(t *testing.T) {
 
 func TestOwnWorkflowNativeOrdering(t *testing.T) {
 	for _, tc := range []struct {
-		file, class string
-		priority    int32
-	}{{workflowpolicy.BuildFile, "qualification", 10}, {workflowpolicy.ReleaseFile, "release", 30}} {
+		file     string
+		priority int32
+	}{{workflowpolicy.BuildFile, 10}, {workflowpolicy.ReleaseFile, 30}} {
 		raw, err := os.ReadFile(filepath.Join("../..", tc.file))
 		if err != nil {
 			t.Fatal(err)
@@ -112,8 +115,21 @@ func TestOwnWorkflowNativeOrdering(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if w.Spec.Priority == nil || *w.Spec.Priority != tc.priority || w.Spec.PodPriorityClassName != "oberth-run-oberth-"+tc.class {
+		if w.Spec.Priority == nil || *w.Spec.Priority != tc.priority || w.Spec.PodPriorityClassName != "" {
 			t.Fatal("authored native ordering missing", tc.file, w.Spec)
+		}
+		for _, namespace := range []string{"oberth", "second"} {
+			copy := w.DeepCopy()
+			class := "oberth-run-" + namespace + "-lint"
+			raw := json.RawMessage(`{"spec":{"priority":0,"podPriorityClassName":"` + class + `"}}`)
+			canonical, err := sourcecontract.CanonicalJSON(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := admissioncontract.PrepareRequest{Defaults: runtimeconfig.WorkflowDefaultsSnapshot{WorkflowDefaults: raw, Digest: sourcecontract.Digest(canonical)}}
+			if err := applyDefaults(copy, r); err != nil || copy.Spec.PodPriorityClassName != class || *copy.Spec.Priority != tc.priority {
+				t.Fatal("pipeline did not inherit installation class", namespace, copy.Spec, err)
+			}
 		}
 	}
 }

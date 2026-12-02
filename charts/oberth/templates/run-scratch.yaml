@@ -8,5 +8,4 @@ spec:
   limits:
     - type: Container
       defaultRequest: {ephemeral-storage: 1Gi}
-      default: {ephemeral-storage: 8Gi}
 {{- end }}

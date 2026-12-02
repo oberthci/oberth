@@ -40,24 +40,11 @@ func (c *ConfigDir) profile() (Profile, error) {
 	return p, nil
 }
 func (e *Engine) saveProfile(ctx context.Context, p *Plan, i Identities, a admin) (Profile, error) {
+	profile, err := e.profileForPlan(p)
+	if err != nil {
+		return Profile{}, err
+	}
 	c := e.Credentials
-	profile := Profile{
-		Version: 1, ServerVersion: p.release.Version(), Context: p.choices.Context,
-		ClusterUID: p.uid, ServerURL: p.choices.URL, MCPURL: p.choices.URL + "/mcp",
-		BootstrapPending:  true,
-		Ready:             p.previous.Ready,
-		Namespace:         p.choices.Namespace,
-		HTTPSServicePort:  p.choices.HTTPSServicePort,
-		PipelineNamespace: p.choices.PipelineNamespace, HTTPSNodePort: p.choices.HTTPSNodePort, SSHNodePort: p.choices.SSHNodePort,
-	}
-	profile.PreviousAdminKey = p.previous.AdminKey
-	if p.previous.BootstrapPending {
-		profile.PreviousAdminKey = p.previous.PreviousAdminKey
-	}
-	v, _ := inputs(p.release.chart, p.request.Values, p.choices.Namespace)
-	if settingText(v, "secretStore", "bundled") == "on" {
-		profile.RecoveryKey = c.pathFor("recovery")
-	}
 	cert, err := clientcert.ParseCertificate(i.CA.Data["tls.crt"])
 	if err != nil {
 		return Profile{}, err
@@ -100,6 +87,30 @@ func (e *Engine) saveProfile(ctx context.Context, p *Plan, i Identities, a admin
 	}
 	return profile, e.saveBackupJob(ctx, p, profile)
 }
+func (e *Engine) profileForPlan(p *Plan) (Profile, error) {
+	profile := Profile{
+		Version: 1, ServerVersion: p.release.Version(), Context: p.choices.Context,
+		ClusterUID: p.uid, ServerURL: p.choices.URL, MCPURL: p.choices.URL + "/mcp",
+		BootstrapPending:  true,
+		Ready:             p.previous.Ready,
+		Namespace:         p.choices.Namespace,
+		HTTPSServicePort:  p.choices.HTTPSServicePort,
+		PipelineNamespace: p.choices.PipelineNamespace, HTTPSNodePort: p.choices.HTTPSNodePort, SSHNodePort: p.choices.SSHNodePort,
+	}
+	profile.PreviousAdminKey = p.previous.AdminKey
+	if p.previous.BootstrapPending {
+		profile.PreviousAdminKey = p.previous.PreviousAdminKey
+	}
+	v, err := inputs(p.release.chart, p.request.Values, p.choices.Namespace)
+	if err != nil {
+		return Profile{}, err
+	}
+	if settingText(v, "secretStore", "bundled") == "on" {
+		profile.RecoveryKey = e.Credentials.pathFor("recovery")
+	}
+	return profile, nil
+}
+
 func publicDigest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
 
 // prune removes every earlier credential file of this profile except those the

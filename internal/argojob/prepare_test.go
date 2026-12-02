@@ -38,6 +38,9 @@ func fixtureKind(t *testing.T, kind string, options ...nativebinding.Preparation
 	r := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: "forge/org/repo", RunID: "run-0000000000000001", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: "forge/org/repo", Commit: sha}, ObjectSHA: sha, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: account(t, identityname.PipelineCI, "")}}
+	if kind == "chart-defaults" {
+		r.Defaults = renderedWorkflowDefaults(t)
+	}
 	if policy.Capability != nil {
 		r.IdentityRequest.ResourceAccount = policy.Capability.ServiceAccount
 	}
@@ -81,11 +84,8 @@ func fixtureWorkflow(kind string) *wf.Workflow {
 	if kind == "review-inherited-retry" {
 		w.Spec.RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(2))}
 	}
-	if kind == "gc-policy" || kind == "gc-short-ttl" {
+	if kind == "gc-policy" {
 		w.Spec.PodGC = &wf.PodGC{Strategy: wf.PodGCOnPodCompletion}
-		if kind == "gc-short-ttl" {
-			w.Spec.TTLStrategy = &wf.TTLStrategy{SecondsAfterCompletion: new(int32(300))}
-		}
 	}
 	if kind == "definition-probe" {
 		definitionProbeInput(w)

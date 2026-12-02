@@ -109,8 +109,7 @@ argoNative:
       value: 2s
     workflowDefaults:
       spec:
-        ttlStrategy: {secondsAfterCompletion: 300}
-        podGC: {strategy: OnWorkflowCompletion}
+        ttlStrategy: {secondsAfterSuccess: 300, secondsAfterCompletion: 86400}
     logging:
       level: warn
     securityContext:

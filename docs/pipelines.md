@@ -13,10 +13,9 @@ oberth init
 oberth validate .oberth/build.yaml
 ```
 
-The starter only prints a success message: it neither fetches source nor tests your project. Replace
-it with your tests. `init` refuses overwrites without `--force`; `--release` changes only the
-destination to `.oberth/release.yaml`, adding no signing or publication. `validate` connects to no
-server. It runs push admission with placeholder server parameters and reports all refusals in
+Replace the starter's success message with tests; it fetches no source. `init` refuses overwrites.
+`--force` allows overwrites; `--release` only selects `.oberth/release.yaml`, adding no publication.
+`validate` connects to no server: it runs push admission with placeholders, reporting refusals in
 file/field order. “Not checked offline:” lists unverified live facts and check commands;
 needs alone exit 0, refusals exit 1. `-o json` returns `refusals` and `needs`. Never define reserved
 parameters. After [connecting](../README.md#first-green-build), use `check` for live verification:
@@ -86,7 +85,8 @@ Namespaces must be omitted, including in defaults and shared/inline templates; n
 Oberth adds no ordering or capacity queue. Retries are step attempts; reruns are new runs.
 Memory limits are bounds; check OOM/eviction. `oberth lock status`: holders, waiters, `stale` runs.
 The single run cap is Argo `parallelism`; [CPU sizing](../hack/capacity/README.md#node-tuning).
-[Native ordering and observation](../hack/README.md#native-ordering) use existing Argo/Pod fields.
+[Native priority classes](../hack/README.md#native-ordering) are advisory: any repository may choose
+one; they never preempt. Shipped pipelines inherit the install class and set Workflow `priority`.
 ## Cache and outputs
 
 A cache is an existing administrator-granted claim. The example's `build-cache` must match it;

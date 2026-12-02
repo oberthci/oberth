@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/argoproj/argo-workflows/v4/config"
-	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/installer"
 	"helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
@@ -70,7 +69,7 @@ func TestRenderedControllerConfigIsReadable(t *testing.T) {
 	if err != nil {
 		t.Fatal("rendered native config is unusable", err)
 	}
-	if got.WorkflowDefaults == nil || got.WorkflowDefaults.Spec.PodGC.Strategy != wf.PodGCOnWorkflowCompletion || *got.WorkflowDefaults.Spec.TTLStrategy.SecondsAfterCompletion != 300 {
+	if got.WorkflowDefaults == nil || got.WorkflowDefaults.Spec.PodGC != nil || *got.WorkflowDefaults.Spec.TTLStrategy.SecondsAfterCompletion != 86400 || *got.WorkflowDefaults.Spec.TTLStrategy.SecondsAfterSuccess != 300 {
 		t.Fatal("rendered native retention defaults are unusable", got, err)
 	}
 }

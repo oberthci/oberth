@@ -219,7 +219,8 @@ Replace `oberth` with the installation namespace. These classes are
 non-default and nonpreempting, below the protected control class. Argo orders
 workflows waiting for its cap; Kubernetes orders feasible pending Pods.
 Unclassified entrypoints default to lint; choose higher tiers explicitly in templates.
-The shipped build and release templates select qualification and release respectively.
+The shipped build and release templates set Workflow priorities 10 and 30 and inherit
+the installation's default Pod class, so their files work in any installation namespace.
 Credentials and caller urgency do not choose a tier. Template `priorityClassName` remains a deliberate leaf override.
 Mismatches and custom references are advisories; verify custom classes yourself.
 For measured fan-out candidates, start with a ceiling of 2; preserve intentional

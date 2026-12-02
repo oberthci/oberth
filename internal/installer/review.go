@@ -89,7 +89,7 @@ func review(p *Plan, release string) []string {
 
 func reviewSettings(p *Plan, values map[string]any) []string {
 	var lines []string
-	before := merge(p.release.chart.Values, p.history.Choices.Values)
+	before, _ := inputs(p.release.chart, p.history.Choices.Values, p.choices.Namespace)
 	for _, setting := range []struct{ label, section, key, flag string }{
 		{"Parallel runs", "runs", "parallel", "--parallel N"},
 		{"Baseline Pod defaults", "policies", "floor", "--no-pod-defaults"},
@@ -102,7 +102,7 @@ func reviewSettings(p *Plan, values map[string]any) []string {
 		}
 		line := setting.label + ": " + value + " (" + setting.flag + ")"
 		if setting.section == "runs" {
-			line = reviewRunSizing(p, values, line)
+			line = reviewRunSizing(p, values, value)
 		}
 		if setting.section == "secretStore" && p.history.Deployed.Number == 0 && value == "on" {
 			line += "; full backup after bootstrap."

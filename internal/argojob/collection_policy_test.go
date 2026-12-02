@@ -46,19 +46,14 @@ func TestAuthoredPodGCUsesWorkflowTTLWithoutRestoration(t *testing.T) {
 	}
 }
 
-func TestShortNativeTTLStillFencesPodGCAndRetainsArchive(t *testing.T) {
-	prepared, _, _ := fixtureKind(t, "gc-short-ttl")
+func TestChartDefaultsRetainArchiveBeforeTTL(t *testing.T) {
+	prepared, _, _ := fixtureKind(t, "chart-defaults")
 	w := prepared.View().Workflow
-	if w.Spec.TTLStrategy == nil || *w.Spec.TTLStrategy.SecondsAfterCompletion != 300 {
+	if w.Spec.TTLStrategy == nil || *w.Spec.TTLStrategy.SecondsAfterSuccess != 300 || *w.Spec.TTLStrategy.SecondsAfterCompletion != 86400 {
 		t.Fatal("short TTL was lost")
 	}
-	if w.Spec.PodGC == nil || w.Spec.PodGC.Strategy != wf.PodGCOnWorkflowCompletion || w.Spec.PodGC.LabelSelector == nil {
-		t.Fatal("Pod GC lacks archive fence")
-	}
-	selector, err := meta.LabelSelectorAsSelector(w.Spec.PodGC.LabelSelector)
-	compositionOK(t, err)
-	if selector.Matches(labels.Set{}) || selector.Matches(labels.Set{"oberth.ci/archive-held": "yes"}) {
-		t.Fatal("early Pod GC bypasses archive barrier")
+	if w.Spec.PodGC != nil {
+		t.Fatal("chart reintroduced redundant Pod GC", w.Spec.PodGC)
 	}
 	db, f, binding, pod := collectionFixture(t)
 	f.Object.Spec.TTLStrategy = w.Spec.TTLStrategy.DeepCopy()
@@ -71,7 +66,7 @@ func TestShortNativeTTLStillFencesPodGCAndRetainsArchive(t *testing.T) {
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(after *wf.Workflow) {
-		if *after.Spec.TTLStrategy.SecondsAfterCompletion != 300 {
+		if *after.Spec.TTLStrategy.SecondsAfterSuccess != 300 || *after.Spec.TTLStrategy.SecondsAfterCompletion != 86400 {
 			t.Error("archive changed short TTL")
 		}
 		assertCollectedHistory(t, db, logs, binding.RunID)

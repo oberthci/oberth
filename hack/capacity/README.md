@@ -2,8 +2,8 @@
 
 This is an operator runbook. Configuration candidates are unqualified until the
 receipts below exist. Do not raise the run cap from this document's examples.
-The chart supplies a five-minute native TTL with the existing archive finalizer
-and Pod GC fence. [Node tuning](#node-tuning) defines sizing and guard retirement.
+The chart supplies native TTLs of five minutes after success and 24 hours after
+failure/error, protected by the existing archive finalizer and Pod GC fence. [Node tuning](#node-tuning) defines sizing and guard retirement.
 
 ## S1a: host profile
 
@@ -237,20 +237,22 @@ These are test inputs, not measured run requests or a qualified production cap.
 Refresh the snapshot when placement, run shape or control requests change.
 Kubernetes still places feasible Pods; Argo owns execution and its only run cap.
 
-Control requests cannot fall below server 250m/1Gi, controller 100m/512Mi and
-bundled store 50m/128Mi. Limits must cover requests. A sizing input that leaves
+Install/upgrade review requires at least server 250m/1Gi, controller 100m/512Mi
+and bundled store 50m/128Mi; historical backup, deletion and rollback retain saved values. Limits must cover requests. A sizing input that leaves
 no CPU for one typical run refuses before writes. These floors preserve the
 existing control allocation; qualification still decides larger requests.
-A pipeline LimitRange defaults each container's ephemeral storage to 1Gi request
-and 8Gi limit, preserving explicit native values. The opt-in multi-namespace
-run policy owns that same LimitRange when enabled; allocate generated-child
-namespaces there. Scratch limits cover writable layers/logs/disk emptyDir,
+A pipeline LimitRange defaults only each container's ephemeral-storage request
+to 1Gi; explicit requests above 8Gi need no limit to remain valid. Set measured
+native limits where needed. The opt-in multi-namespace run policy replaces this
+LimitRange with its reviewed requests/limits; allocate generated-child namespaces
+there. Scratch limits cover writable layers/logs/disk emptyDir,
 not image cache or PVCs. They reduce unaccounted growth; they cannot guarantee
 freedom from DiskPressure. Measure larger scratch shapes and shared volumes.
 
-Workflow defaults select OnWorkflowCompletion Pod GC and a 300-second TTL.
-C5's existing transformation fences Pod GC with an impossible label selector;
-TTL's background dependent-Pod deletion stays behind its archive finalizer.
+Workflow defaults set secondsAfterSuccess=300 and secondsAfterCompletion=86400.
+Failed/errored runs retain their 24-hour native TTL; resume requires at least one
+hour remaining. No default podGC is needed: C5 fences it with an impossible label
+selector, and TTL background dependent-Pod deletion waits for the archive finalizer.
 Thus cleanup follows durable Finish and archived logs, even after the TTL expires.
 The existing 24-hour collection deadline remains: a collection that cannot
 finish records incomplete evidence before releasing the guard. Held work and

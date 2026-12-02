@@ -57,13 +57,13 @@ func sizedRunValues(values map[string]any, declared any) (map[string]any, error)
 	if _, present := contract["sizing"]; !present {
 		return values, nil
 	}
-	controls, err := controlCPURequests(values)
-	if err != nil {
-		return nil, err
-	}
 	runs, _ := values["runs"].(map[string]any)
 	if runs["sizing"] == nil {
 		return values, nil
+	}
+	controls, err := controlCPURequests(values, false)
+	if err != nil {
+		return nil, err
 	}
 	raw, _ := json.Marshal(runs["sizing"])
 	var sizing runSizing
@@ -94,7 +94,7 @@ func sizedRunValues(values map[string]any, declared any) (map[string]any, error)
 	return values, nil
 }
 
-func controlCPURequests(values map[string]any) (resource.Quantity, error) {
+func controlCPURequests(values map[string]any, floors bool) (resource.Quantity, error) {
 	argo, _ := values["argoNative"].(map[string]any)
 	controller, _ := argo["controller"].(map[string]any)
 	store, _ := values["storeNative"].(map[string]any)
@@ -114,7 +114,7 @@ func controlCPURequests(values map[string]any) (resource.Quantity, error) {
 	for _, part := range parts {
 		raw, _ := json.Marshal(part.value)
 		var resources corev1.ResourceRequirements
-		if json.Unmarshal(raw, &resources) != nil || !validResourceChoices(resources) || resources.Requests.Cpu().Cmp(resource.MustParse(part.cpu)) < 0 || resources.Requests.Memory().Cmp(resource.MustParse(part.mem)) < 0 {
+		if json.Unmarshal(raw, &resources) != nil || !validResourceChoices(resources) || floors && (resources.Requests.Cpu().Cmp(resource.MustParse(part.cpu)) < 0 || resources.Requests.Memory().Cmp(resource.MustParse(part.mem)) < 0) {
 			return resource.Quantity{}, problem("control-resources", nil)
 		}
 		total.Add(*resources.Requests.Cpu())
@@ -122,13 +122,13 @@ func controlCPURequests(values map[string]any) (resource.Quantity, error) {
 	return total, nil
 }
 
-func reviewRunSizing(p *Plan, values map[string]any, fallback string) string {
+func reviewRunSizing(p *Plan, values map[string]any, value string) string {
 	runs, _ := values["runs"].(map[string]any)
 	if runs["sizing"] == nil {
-		return fallback
+		return "Parallel runs: " + value + " (--parallel N)"
 	}
 	chosen, _ := merge(p.release.chart.Values, p.request.Values)["runs"].(map[string]any)
-	return fmt.Sprintf("Parallel runs: %v (CPU sized; chosen %v; 0=no user cap)", runs["parallel"], chosen["parallel"])
+	return fmt.Sprintf("Parallel runs: %s (CPU sized; chosen %v; 0=no cap)", value, chosen["parallel"])
 }
 
 func chosenRunCeiling(runs map[string]any) (int, error) {
@@ -138,4 +138,15 @@ func chosenRunCeiling(runs map[string]any) (int, error) {
 		return 0, problem("parallel", nil)
 	}
 	return chosen, nil
+}
+
+// Historical reads and rollback retain their recorded resource choices. Floors
+// apply only when reviewing an install or upgrade of a chart that declares them.
+func reviewControlFloors(r Release, c Choices, values map[string]any) error {
+	contract, _ := r.chart.Values["runs"].(map[string]any)
+	if _, present := contract["sizing"]; !present || c.keepAdministrator {
+		return nil
+	}
+	_, err := controlCPURequests(values, true)
+	return err
 }

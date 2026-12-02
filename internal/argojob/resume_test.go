@@ -18,6 +18,7 @@ import (
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 )
 
 const resumeDAG = `{"apiVersion":"argoproj.io/v1alpha1","kind":"Workflow","spec":{"entrypoint":"main","templates":[
@@ -28,10 +29,14 @@ func resumeNow() time.Time { return time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
 // resumeFixture is R1 after Argo failed its step b: a passed, c never ran,
 // collection released the record finalizer and every Pod ended.
-func resumeFixture(t *testing.T, document string) argojob.ResumeInput {
+func resumeFixture(t *testing.T, document string, defaults ...runtimeconfig.WorkflowDefaultsSnapshot) argojob.ResumeInput {
 	t.Helper()
 	r := requestForProgress()
-	p := compositionDocument(t, admissionInput{id: "run-0000000000000001", request: r, document: []byte(document)})
+	input := admissionInput{id: "run-0000000000000001", request: r, document: []byte(document)}
+	if len(defaults) > 0 {
+		input.defaults = defaults[0]
+	}
+	p := compositionDocument(t, input)
 	s := memoryAdmissionFor(t, p, r)
 	f := &fake.Workflows{}
 	b, err := argojob.New(argojob.Config{Workflows: f, Runs: s, Progress: s, Now: compositionClock, Cache: &fake.Cache{}, Reporter: &reportSpy{}}).Create(t.Context(), p)
