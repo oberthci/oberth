@@ -179,15 +179,17 @@ def main():
     for received in (signal.SIGTERM, signal.SIGINT):
         signal.signal(received, runner.stop)
     try:
-        env = lane_environment(base, "packages")
-        status, _, packages = runner.run("go-list", ["go", "list", "./..."], env, capture=True)
-        if status:
-            return status
-        packages = packages.splitlines()
-        if CLI not in packages or INSTALLER not in packages:
-            raise ValueError("heavy packages missing from go list")
-        common = ["go", "test", "-json", "-race", "-count=1", "-timeout=30m"]
         with ThreadPoolExecutor(max_workers=4) as pool:
+            # Signals run on the main thread; keep launch/registration on workers.
+            env = lane_environment(base, "packages")
+            status, _, packages = pool.submit(runner.run, "go-list", ["go", "list", "./..."],
+                                              env, capture=True).result()
+            if status:
+                return status
+            packages = packages.splitlines()
+            if CLI not in packages or INSTALLER not in packages:
+                raise ValueError("heavy packages missing from go list")
+            common = ["go", "test", "-json", "-race", "-count=1", "-timeout=30m"]
             futures = [
                 pool.submit(run_shards, runner, base, int(base["CHECK_SHARDS"]), int(base["CHECK_PARALLEL"])),
                 pool.submit(runner.run, "go-packages", [*common, *(p for p in packages if p not in (CLI, INSTALLER))], env),

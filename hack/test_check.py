@@ -207,6 +207,39 @@ finally: runner.finish()
 '''
 
 
+LAUNCH = '''import json, os, pathlib, signal, sys, threading, time
+root = pathlib.Path(os.environ["PROBE_ROOT"])
+sys.path.insert(0, str(root / "hack"))
+import check_go
+paused = False
+def trace(frame, event, arg):
+    global paused
+    if paused or event != "line" or frame.f_code != check_go.Runner.run.__code__:
+        return trace
+    child = frame.f_locals.get("child")
+    if frame.f_locals.get("name") != "go-list" or child is None:
+        return trace
+    registered = child in frame.f_locals["self"].children
+    if registered != (os.environ["PROBE_REGISTRATION"] == "after"):
+        return trace
+    paused = True
+    record = dict(pid=child.pid, registered=registered, thread=threading.current_thread().name)
+    temporary = root / "launch-record"
+    temporary.write_text(json.dumps(record))
+    temporary.replace(root / "launch-paused")
+    while not (root / "launch-release").exists(): time.sleep(0.01)
+    return trace
+stop = check_go.Runner.stop
+def received(self, signum, frame):
+    (root / "launch-signalled").touch()
+    stop(self, signum, frame)
+check_go.Runner.stop = received
+sys.settrace(trace)
+threading.settrace(trace)
+sys.exit(check_go.main())
+'''
+
+
 class CheckFlow(unittest.TestCase):
     def test_cpu_default_is_bounded_and_can_be_overridden(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -309,6 +342,70 @@ class CheckFlow(unittest.TestCase):
         for stubborn in (False, True):
             with self.subTest(stubborn=stubborn):
                 self.cancel_probe(("go", "python", "ui"), signal.SIGTERM, stubborn=stubborn, real_runner=True)
+
+    def launch_probe(self, received, registration):
+        directory, env = self.fixture()
+        env.update(PROBE_BLOCK="python,ui", PROBE_REGISTRATION=registration)
+        (directory / "launch.py").write_text(LAUNCH)
+        python = directory / "bin/python3"
+        python.write_text(f"#!{sys.executable}\nimport os, sys\n"
+                          "if sys.argv[1:] == ['-I', 'hack/check_go.py']:\n"
+                          "    os.execv(sys.executable, [sys.executable, '-I', os.environ['PROBE_ROOT']+'/launch.py'])\n" + PROBE)
+        go = directory / "bin/go"
+        go.write_text(f"#!{sys.executable}\nimport sys\n"
+                      "if sys.argv[1:] == ['list', './...']:\n"
+                      "    sys.argv[1:] = ['go']\n"
+                      f"    exec({BLOCK!r})\n    raise SystemExit(0)\n" + PROBE)
+        records = {}
+        with (directory / "launch.log").open("w") as log:
+            process = subprocess.Popen(["bash", "hack/check.sh", "check"], cwd=directory,
+                                      env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                def await_file(name):
+                    deadline = time.monotonic() + 10
+                    while not (directory / name).exists():
+                        self.assertIsNone(process.poll(), (directory / "launch.log").read_text())
+                        self.assertLess(time.monotonic(), deadline, "launch did not reach " + name)
+                        time.sleep(0.01)
+
+                for name in ("launch-paused", "go-ready", "python-ready", "ui-ready"):
+                    await_file(name)
+                records = {stage: json.loads((directory / (stage+"-ready")).read_text())
+                           for stage in ("go", "python", "ui")}
+                paused = json.loads((directory / "launch-paused").read_text())
+                self.assertEqual(registration == "after", paused["registered"])
+                self.assertEqual(records["go"]["pid"], paused["pid"])
+                process.send_signal(received)
+                await_file("launch-signalled")
+                (directory / "launch-release").touch()
+                (directory / "release").touch()
+                process.wait(timeout=12)
+                self.assertEqual(128+received, process.returncode, (directory / "launch.log").read_text())
+                self.assertIn(f"status={128+received}", (directory / "launch.log").read_text().splitlines()[-1])
+                for stage, row in records.items():
+                    self.assertFalse(running(row["pid"]), "check left a child alive across registration")
+                    self.assertFalse(any(Path(path).exists() for path in row["paths"]), "scratch survived cancellation")
+                    self.assertTrue(json.loads((directory / (stage+"-exited")).read_text())["scratch_present"],
+                                    "child observed scratch deleted across registration")
+            finally:
+                (directory / "launch-release").touch()
+                (directory / "release").touch()
+                events = [json.loads(row) for row in (directory / "events").read_text().splitlines()]
+                groups = {process.pid, *(row["group"] for row in events), *(row["group"] for row in records.values())}
+                if (directory / "launch-paused").exists():
+                    groups.add(json.loads((directory / "launch-paused").read_text())["pid"])
+                for group in groups:
+                    try:
+                        os.killpg(group, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                process.wait(timeout=5)
+
+    def test_cancellation_serializes_launch_and_registration(self):
+        for received in (signal.SIGTERM, signal.SIGINT):
+            for registration in ("before", "after"):
+                with self.subTest(signal=received, registration=registration):
+                    self.launch_probe(received, registration)
 
     def test_fast_gates_precede_concurrent_complete_suites(self):
         result, events = self.probe()
