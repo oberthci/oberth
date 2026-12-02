@@ -32,7 +32,9 @@ func selection(saved index, request ReadRequest) (selected, error) {
 		}
 		matched = true
 		result.observe(entry)
-		if entry.State == Following {
+		// Completion still needs the captured cursor to reconcile the last
+		// checkpoint. A finished sibling must not replace a live source's cursor.
+		if entry.State == Following || (!result.follow && entry.State == Captured) {
 			result.followSkipBytes = entry.SourceBytes
 			result.followGeneration = entry.SourceGeneration
 		}

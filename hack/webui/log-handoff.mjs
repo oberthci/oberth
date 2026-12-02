@@ -181,13 +181,13 @@ async function replaySources(client) {
 export async function uncapturedRotations(client) {
  const results=await deadline('uncaptured native rotations',()=>client.evaluate(`(async()=>{
   const savedFetch=fetch,savedWait=waitRetry,results=[],path='/api/runs/19561956195619561956195619561956';
-  const initial=await get(path+'/logs?step=0&raw=true'),captured=await get(path+'/logs?step=1&raw=true');
+  const initial=await get(path+'/logs?step=0&raw=true'),captured=await get(path+'/logs?step=1&raw=true'),archived=await get(path+'/logs?step=2&raw=true');
   waitRetry=async()=>{};
-  try{for(const scenario of ['early','displayed','displayed-tail','three']){
+  try{for(const scenario of ['early','displayed','displayed-tail','three','terminal-first','terminal-early','terminal-partial-tail']){
    const regions={output:h('pre'),status:h('div'),controls:h('div')},view={logs:new AbortController()},pane=h('section',{},regions.output);main.append(pane);
    const rotation='source log rotated; earlier rerun output may be missing\\n',middle='middle\\n',fresh='new\\n',tail='cycle 2 output\\n',
     native=scenario==='three'?[middle,middle,'short\\n','short\\n',fresh]:[middle,middle,fresh],
-    captureAt=native.length+(scenario.startsWith('displayed')?2:1),doneAt=captureAt+3,
+    terminal=scenario.startsWith('terminal'),captureAt=native.length+(scenario.startsWith('displayed')||terminal&&scenario!=='terminal-early'?2:1),doneAt=terminal?captureAt:captureAt+3,
     history=initial.content+rotation+middle+rotation+(scenario==='three'?'short\\n'+rotation:''),
     expected=history+fresh+'##### Oberth assist cycle 2\\nresuming step\\n'+tail;
    let reads=0,streams=0,replacements=0,node;const states=[];
@@ -197,27 +197,35 @@ export async function uncapturedRotations(client) {
      reads++;states.push({text:regions.output.textContent,replay:{...regions.streamReplay},marks:regions.output.querySelectorAll('.assist-log-mark').length});
      if(reads===2){node=regions.output.firstChild;const range=document.createRange();range.setStart(node,0);range.setEnd(node,3);getSelection().removeAllRanges();getSelection().addRange(range);}
      const snapshot=reads===captureAt+1?{...captured,meta:{...captured.meta,assist_lines:[]}}:reads>=captureAt?captured:initial;
-     return Promise.resolve(new Response(JSON.stringify(reads===doneAt?{...captured,content:captured.content+tail,meta:{...captured.meta,follow:false}}:snapshot)));
+     return Promise.resolve(new Response(JSON.stringify(reads>=doneAt?archived:snapshot)));
     }
     if(url.startsWith('/uncaptured-rotation/containerlog/stream?')){
-     const content=streams<native.length?native[streams]:reads<captureAt&&scenario!=='displayed-tail'?fresh:fresh+tail;streams++;
+     const content=streams<native.length?native[streams]:scenario==='terminal-partial-tail'?fresh+tail.slice(0,7):reads<captureAt&&scenario!=='displayed-tail'&&scenario!=='terminal-first'?fresh:fresh+tail;streams++;
      return Promise.resolve(new Response(content));
     }
     return savedFetch(url,options);
    };
    try{
     await loadLog(view,'/uncaptured-rotation',{},regions,false);
+    // Queued completion reads must keep the same sparse retained pieces.
+    if(terminal)for(let i=0;i<2;i++)await loadLog(view,'/uncaptured-rotation',{},regions,false);
     results.push({scenario,reads,streams,captureAt,states,text:regions.output.textContent,expected,replacements,sameNode:node===regions.output.firstChild,
-     selection:getSelection().toString(),replay:regions.streamReplay,checkpoint:regions.streamCheckpoint,initial:initial.meta,captured:captured.meta,
+     selection:getSelection().toString(),replay:regions.streamReplay,checkpoint:regions.streamCheckpoint,initial:initial.meta,captured:captured.meta,archived:archived.meta,
      marks:regions.output.querySelectorAll('.assist-log-mark').length,trusted:[...regions.output.querySelectorAll('.assist-banner')].map(node=>node.textContent)});
    }finally{view.logs.abort();getSelection().removeAllRanges();pane.remove();}
   }return results;}finally{window.fetch=savedFetch;waitRetry=savedWait;}
  })()`));
  check(results.every(r=>r.initial.follow_skip_bytes===15&&!r.initial.follow_generation&&r.captured.follow_generation===1&&r.captured.follow_skip_bytes===4),
   'rotation example did not use persisted capture metadata '+JSON.stringify(results));
- check(results.every(r=>r.replacements===0&&r.sameNode&&r.selection==='old'&&r.text===r.expected&&r.marks===2&&r.states[r.captureAt+1].marks===0&&r.states[r.captureAt+2].marks===2&&r.states.slice(r.captureAt).every(state=>state.text===r.expected)),
+ check(results.every(r=>!r.archived.follow&&r.archived.follow_generation===1&&r.archived.follow_skip_bytes===19),
+  'archived rotation did not retain the server source cursor '+JSON.stringify(results));
+ check(results.filter(r=>r.scenario.startsWith('terminal')).every(r=>r.reads===r.captureAt+2&&r.streams===r.captureAt-1&&r.text===r.expected),
+  'terminal-first archive duplicated or reordered native output '+JSON.stringify(results));
+ check(results.every(r=>r.replacements===0&&r.sameNode&&r.selection==='old'&&r.text===r.expected&&r.marks===2&&
+  (r.scenario.startsWith('terminal')||r.states[r.captureAt+1].marks===0&&r.states[r.captureAt+2].marks===2)&&r.states.slice(r.captureAt).every(state=>state.text===r.expected)),
   'uncaptured rotations duplicated output or lost displayed history '+JSON.stringify(results));
- check(results.every(r=>r.replay.generation===1&&!r.replay.rotated&&r.replay.offset===19&&r.checkpoint.generation===1&&r.trusted.every(text=>text.startsWith('##### Oberth assist cycle ')||text==='resuming step\n'||text==='source log rotated; earlier rerun output may be missing\n')),
+ check(results.every(r=>r.checkpoint.generation===1&&r.checkpoint.offset===19&&
+  (r.scenario.startsWith('terminal')||r.replay.generation===1&&!r.replay.rotated&&r.replay.offset===19)&&r.trusted.every(text=>text.startsWith('##### Oberth assist cycle ')||text==='resuming step\n'||text==='source log rotated; earlier rerun output may be missing\n')),
   'uncaptured rotations confused native and captured generations '+JSON.stringify(results));
  return results;
 }

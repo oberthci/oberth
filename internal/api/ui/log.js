@@ -31,7 +31,7 @@ async function loadLog(view, path, args, regions, restart) {
      const content = result.content || "", shown = regions.output.textContent;
      const keep = regions.streamSource && (result.meta.copying || result.meta.waiting || shown.endsWith(content) || shown.startsWith(content));
      const checkpoint = regions.streamCheckpoint;
-     const continued = checkpoint && content.startsWith(checkpoint.content) && reconcileCheckpoint(regions, {content, marked: result.meta.assist_lines || [], skip: checkpoint.offset, generation: checkpoint.generation});
+     const continued = checkpoint && content.startsWith(checkpoint.content) && reconcileCheckpoint(regions, {content, marked: result.meta.assist_lines || [], skip: result.meta.follow_skip_bytes || 0, generation: result.meta.follow_generation || 0});
      const merged = continued || (regions.streamSource && !result.meta.copying && !result.meta.waiting && result.meta.assist_lines?.length && mergeSnapshot(regions, content, result.meta.assist_lines));
      if (!merged && !keep && content !== shown && content.startsWith(shown)) appendLive(regions, content.slice(shown.length));
      else if (!merged && !keep && content !== shown) { resetLog(regions, content); regions.streamSource = null; regions.streamCheckpoint = null; regions.streamReplay = null; }
@@ -191,7 +191,9 @@ function reconcileCheckpoint(regions, snapshot) {
    if (new TextEncoder().encode(native).length === snapshot.skip && shown.slice(progress.rotationStart + logRotation.length).startsWith(native)) offset = progress.offset;
    const before = insertCheckpoint(regions, snapshot, overlap, rotation, previous.end);
    if (progress.rotationStart > before) gaps.push({at: rotation, length: progress.rotationStart - before});
-   end = insertCheckpoint(regions, snapshot, rotation, snapshot.content.length, progress.rotationStart);
+   const start = rotation + logRotation.length, firstLine = newlines(snapshot.content.slice(0, start));
+   const merged = mergeSnapshot(regions, snapshot.content.slice(start), snapshot.marked.filter(line => line >= firstLine).map(line => line - firstLine), progress.rotationStart + logRotation.length);
+   end = merged ? regions.output.textContent.length : insertCheckpoint(regions, snapshot, rotation, snapshot.content.length, progress.rotationStart);
   } else end = insertCheckpoint(regions, snapshot, overlap, snapshot.content.length, previous.end);
   regions.streamCheckpoint = {source: progress.source, generation: snapshot.generation, offset: snapshot.skip, content: snapshot.content, end, gaps};
  } else {
@@ -251,7 +253,7 @@ function followSnapshot(regions, content, trailing) {
 }
 // At handoff the retained text adds server lines between native source spans.
 // Compare native text first, then insert only missing server lines in place.
-function mergeSnapshot(regions, content, marked) {
+function mergeSnapshot(regions, content, marked, from = 0) {
  const trusted = new Set(marked), groups = [];
  let native = "";
  (content.match(/[^\n]*\n|[^\n]+$/g) || []).forEach((line, index) => {
@@ -262,7 +264,7 @@ function mergeSnapshot(regions, content, marked) {
  });
  if (!native) return false;
  let shown = "", existing = new Map();
- for (const node of regions.output.childNodes) {
+ for (let node = logBoundary(regions.output, from); node; node = node.nextSibling) {
   if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains("assist-banner")) existing.set(shown.length, (existing.get(shown.length) || "") + node.textContent);
   else shown += node.textContent;
  }
@@ -272,8 +274,8 @@ function mergeSnapshot(regions, content, marked) {
  for (const group of groups) {
   const kept = existing.get(offset + group.at) || "", added = group.text.slice(kept.length);
   if (!added) continue;
-  let at = 0, source = 0;
-  for (const node of regions.output.childNodes) {
+  let at = from, source = 0;
+  for (let node = logBoundary(regions.output, from); node; node = node.nextSibling) {
    const length = node.textContent.length, server = node.nodeType === Node.ELEMENT_NODE && node.classList.contains("assist-banner");
    if (!server && source + length > offset + group.at) { at += offset + group.at - source; break; }
    at += length; if (!server) source += length;

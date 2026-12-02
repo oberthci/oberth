@@ -1,11 +1,72 @@
 package runlog
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
 	"testing"
 )
+
+func TestCapturedCursorDoesNotReplaceFollowingSource(t *testing.T) {
+	for _, liveFirst := range []bool{false, true} {
+		t.Run(fmt.Sprint(liveFirst), func(t *testing.T) {
+			s := newStore(t, 64<<10)
+			live, closed := native("live"), native("closed")
+			entries := []ContainerLog{closed, live}
+			if liveFirst {
+				entries = []ContainerLog{live, closed}
+			}
+			if err := s.Track(t.Context(), "run", entries); err != nil {
+				t.Fatal(err)
+			}
+			capture(t, s, closed, "archived\n")
+			if err := s.Assist(t.Context(), "run", live, AssistCapture{Sequence: 1, Banner: "resuming step\n", Source: io.NopCloser(strings.NewReader("live\n"))}); err != nil {
+				t.Fatal(err)
+			}
+			_, meta, err := s.Read(t.Context(), "run", ReadRequest{})
+			if err != nil || !meta.Follow || meta.FollowSkipBytes != 5 || meta.FollowGeneration != 0 {
+				t.Fatal("finished sibling replaced the live source cursor", meta, err)
+			}
+		})
+	}
+}
+
+func TestArchivedRotationKeepsSourceCursor(t *testing.T) {
+	s := newStore(t, 64<<10)
+	entry := native("held")
+	for i, source := range []string{"old failed log\n", "new\n"} {
+		input := AssistCapture{Sequence: int64(i + 1), Banner: fmt.Sprintf("##### Oberth assist cycle %d\nresuming step\n", i+1), Source: io.NopCloser(strings.NewReader(source))}
+		if err := s.Assist(t.Context(), "run", entry, input); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const source = "new\ncycle 2 output\n"
+	if err := Archive(t.Context(), s, SourceCapture{RunID: "run", Container: entry, Open: func(context.Context) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader(source)), nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(t.Context(), s.directory, 64<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, request := range []ReadRequest{
+		{Selector: Selector{Step: "build"}},
+		{Selector: Selector{Step: "build"}, Filter: Filter{Tail: true, Limit: 1}},
+		{Selector: Selector{NodeID: entry.NodeID, Container: entry.Container}},
+		{Selector: Selector{NodeID: entry.NodeID, Container: entry.Container}, Filter: Filter{Tail: true, Limit: 1}},
+	} {
+		body, meta, err := s.Read(t.Context(), "run", request)
+		if err != nil || meta.Follow || meta.FollowGeneration != 1 || meta.FollowSkipBytes != int64(len(source)) || !strings.HasSuffix(string(body), "cycle 2 output\n") {
+			t.Fatalf("archived rotation lost its source cursor: %q %+v: %v", body, meta, err)
+		}
+	}
+}
 
 func TestAssistFollowGenerationSurvivesRotationAndReopen(t *testing.T) {
 	s := newStore(t, 64<<10)
