@@ -36,22 +36,38 @@ func (c *composition) maintainCache(ctx context.Context) error {
 	logger := slog.New(slog.NewTextHandler(c.diagnostic, nil))
 	ticks, stop := c.clock.Ticker(time.Hour)
 	defer stop()
+	ready := c.health.readySignal
+	var retention <-chan struct{}
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case notice := <-c.cacheNotices:
 			logger.Info("Git cache observation", "reason", notice.reason, "detail", notice.detail)
+		case <-ready:
+			ready = nil
+			if c.logs != nil {
+				retention = c.logs.RetentionNeeded()
+			}
+			c.retainLogs(ctx)
+		case <-retention:
+			c.retainLogs(ctx)
 		case <-ticks:
 			c.health.maintenanceFailure("cache", c.cacheGC(ctx), c.diagnostic)
-			if c.logs != nil {
-				c.health.maintenanceFailure("logs", c.logs.EnforceRetention(ctx), c.diagnostic)
+			if ready == nil {
+				c.retainLogs(ctx)
 			}
 		}
 	}
 }
 
-// Each failed tick is observable without ending the owning lifetime. Log and
+func (c *composition) retainLogs(ctx context.Context) {
+	if c.logs != nil {
+		c.health.maintenanceFailure("logs", c.logs.EnforceRetention(ctx), c.diagnostic)
+	}
+}
+
+// Each failed pass is observable without ending the owning lifetime. Log and
 // Git maintenance failures retain separate health counters and diagnostics.
 func (h *health) maintenanceFailure(kind string, err error, out io.Writer) {
 	if err == nil {

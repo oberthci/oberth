@@ -52,7 +52,7 @@ func TestCLILogUsageShowsTrimmed(t *testing.T) {
 	}
 }
 
-func TestStorageDefersLogBudgetUntilTick(t *testing.T) {
+func TestStorageOpensWithoutRetention(t *testing.T) {
 	for _, replaced := range []bool{false, true} {
 		t.Run(fmt.Sprint(replaced), func(t *testing.T) { storageDefersLogBudget(t, replaced) })
 	}
@@ -85,7 +85,7 @@ func storageDefersLogBudget(t *testing.T, replaced bool) {
 	err = c.logs.EnforceRetention(t.Context())
 	if replaced {
 		if err == nil {
-			t.Fatal("tick hid replaced archive refusal")
+			t.Fatal("maintenance hid replaced archive refusal")
 		}
 		return
 	}
@@ -93,7 +93,7 @@ func storageDefersLogBudget(t *testing.T, replaced bool) {
 	usage, err = c.logs.Usage(t.Context(), f.run.ID, c.clock.Now())
 	archiveTestOK(t, err)
 	if !usage.Trimmed {
-		t.Fatal("configured tick budget not applied", usage)
+		t.Fatal("configured maintenance budget not applied", usage)
 	}
 }
 
@@ -125,13 +125,14 @@ func replaceRetainedBody(t *testing.T, f deliveryFixture) {
 	archiveTestOK(t, os.WriteFile(path, body, 0600))
 }
 
-func TestLogRetentionTickFailureUsesLogHealth(t *testing.T) {
+func TestLogRetentionFailuresUseLogHealth(t *testing.T) {
 	f, _ := archiveTransferFixture(t)
 	replaceRetainedBody(t, f)
 	c := f.o.c
 	clock := fake.NewClock()
 	c.clock = serverClock{clock.Now, clock.Ticker}
-	c.health = &health{clock: c.clock}
+	c.health = &health{clock: c.clock, readySignal: make(chan struct{}), success: clock.Now(), validLeaf: func() bool { return true }}
+	<-c.logs.RetentionNeeded()
 	c.cacheGC = func(context.Context) error { return nil }
 	out := maintenanceLog{make(chan string, 4)}
 	c.diagnostic = out
@@ -151,20 +152,35 @@ func TestLogRetentionTickFailureUsesLogHealth(t *testing.T) {
 	preview, err := c.logs.Inventory(t.Context(), clock.Now)
 	archiveTestOK(t, err)
 	if preview.TrimsRefused != 0 {
-		t.Fatal("retention ran before tick", preview)
+		t.Fatal("retention ran before readiness", preview)
 	}
-	for count := 1; count <= 2; count++ {
-		clock.Advance(time.Hour)
-		select {
-		case line := <-out.lines:
-			if !strings.Contains(line, "Log retention failed.") || strings.Contains(line, "Git maintenance") {
-				t.Fatal(line)
-			}
-		case <-time.After(time.Second):
-			t.Fatal("retention tick did not log its failure")
+	for count := 1; count <= 4; count++ {
+		switch count {
+		case 1:
+			c.health.setStarted(true)
+		case 2:
+			archiveTestOK(t, c.logs.CompleteArchive(t.Context(), f.run.ID, string(f.w.UID), false))
+		default:
+			clock.Advance(time.Hour)
 		}
-		assertLogRetentionHealth(t, f, count)
+		assertLogRetentionFailure(t, f, out, count)
+		if count <= 2 {
+			archiveTestOK(t, c.health.ready(t.Context()))
+		}
 	}
+}
+
+func assertLogRetentionFailure(t *testing.T, f deliveryFixture, out maintenanceLog, count int) {
+	t.Helper()
+	select {
+	case line := <-out.lines:
+		if !strings.Contains(line, "Log retention failed.") || !strings.Contains(line, "retention continues after handoff") || strings.Contains(line, "Git maintenance") {
+			t.Fatal(line)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("retention pass did not log its failure")
+	}
+	assertLogRetentionHealth(t, f, count)
 }
 
 func assertLogRetentionHealth(t *testing.T, f deliveryFixture, count int) {

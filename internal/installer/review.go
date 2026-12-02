@@ -3,7 +3,6 @@ package installer
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/oberthci/oberth/internal/logcontract"
 	"net/url"
 	"strings"
 )
@@ -45,7 +44,7 @@ func review(p *Plan, release string) []string {
 	lines := []string{
 		"Context: " + p.choices.Context,
 		"Cluster: " + p.address + " (UID: " + p.uid + ")",
-		"Namespaces: " + p.choices.Namespace + " / " + p.choices.PipelineNamespace + "; Pod Security: " + strings.ReplaceAll(p.serverPodSecurity, " (new namespace)", " (new)") + " / " + strings.ReplaceAll(p.podSecurity, " (new namespace)", " (new)"),
+		"Namespaces: " + p.choices.Namespace + " / " + p.choices.PipelineNamespace + "; Pod Security: " + strings.ReplaceAll(p.serverPodSecurity, " (new namespace)", " (new)") + "/" + strings.ReplaceAll(p.podSecurity, " (new namespace)", " (new)"),
 		https, ssh, reviewServicePort(p),
 		"Release: " + release,
 		reviewResources(p, values),
@@ -78,14 +77,14 @@ func review(p *Plan, release string) []string {
 	lines = append(lines, reviewSourcePins(p.history.Choices.Values, values, p.history.Deployed.Number > 0)...)
 	lines = append(lines, "Profile: "+p.directory,
 		"Files: installation.json, admin key/cert, CA, known_hosts, age/unseal keys",
-		"Admin: "+p.admin.action)
+		"Admin: "+p.admin.action+"; Full values: --detail")
 	lines = append(lines, reviewHistory(p)...)
 	if p.previous.AdminKey != "" && !p.previous.BootstrapPending && !p.choices.keepAdministrator {
 		lines = append(lines, "Current administrator key: "+p.previous.AdminKey,
 			"Keep each backup's matching administrator key offline; rotation prunes local old keys.")
 	}
 	lines = append(lines, StoreSnapshotHint, BackupLogHint)
-	return append(lines, "Egress requires NetworkPolicy enforcement. Full values: --detail")
+	return lines
 }
 
 func reviewSettings(p *Plan, values map[string]any) []string {
@@ -203,7 +202,7 @@ func reviewLogRetention(values map[string]any) []string {
 	var lines []string
 	if logs, ok := values["logs"].(map[string]any); ok && logs["retention_budget_bytes"] != nil {
 		bytes, _ := logs["retention_budget_bytes"].(int64)
-		lines = append(lines, fmt.Sprintf("Log retention: %d bytes; state/evidence reserve: %d bytes; spools/mirrors/scratch reserve: %d bytes", bytes, logcontract.DatabaseReserveBytes, logcontract.WorkingReserveBytes))
+		lines = append(lines, fmt.Sprintf("Log retention: %d bytes (--log-retention-bytes)", bytes))
 	}
 	return lines
 }

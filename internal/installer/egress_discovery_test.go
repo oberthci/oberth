@@ -75,6 +75,7 @@ func TestUpgradeReviewsChangedDefaultEgressAndOptOut(t *testing.T) {
 		if !strings.Contains(strings.Join(plan.Plan.Review(), "\n"), want+" (--no-egress)") {
 			t.Fatal("upgrade hid changed egress rules", plan.Plan.Review())
 		}
+		assertEgressReviewHint(t, plan.Plan.Review(), disabled)
 		if !disabled {
 			request := f.charts.Previews[len(f.charts.Previews)-1]
 			var network networkingv1.NetworkPolicy
@@ -82,6 +83,22 @@ func TestUpgradeReviewsChangedDefaultEgressAndOptOut(t *testing.T) {
 			if !policyAllows(network, networkTarget{ip: "93.184.216.34"}, corev1.ProtocolTCP, 443) {
 				t.Fatal("saved egress true cut live internet traffic")
 			}
+		}
+	}
+}
+
+func assertEgressReviewHint(t *testing.T, review []string, disabled bool) {
+	t.Helper()
+	hint := "Egress requires NetworkPolicy enforcement."
+	if disabled {
+		hint = "; needs NetworkPolicy."
+	}
+	if !strings.Contains(strings.Join(review, "\n"), hint) {
+		t.Fatal("upgrade hid egress enforcement requirement", review)
+	}
+	for _, line := range review {
+		if strings.HasPrefix(line, "Run egress:") && len(line) > 80 {
+			t.Fatal("egress review wraps", line)
 		}
 	}
 }

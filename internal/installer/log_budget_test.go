@@ -55,9 +55,12 @@ func TestDefaultLogRetentionReviewUsesIntegerBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Close()
-	want := "Log retention: 2147483648 bytes; state/evidence reserve: 2147483648 bytes; spools/mirrors/scratch reserve: 2147483648 bytes"
+	want := "Log retention: 2147483648 bytes (--log-retention-bytes)"
 	count := 0
 	for _, line := range p.Review() {
+		if !strings.HasPrefix(line, "Profile: ") && len([]rune(line)) > 80 {
+			t.Fatalf("default Review line exceeds 80 columns: %q", line)
+		}
 		if strings.HasPrefix(line, "Log retention:") {
 			count++
 			if line != want {

@@ -26,6 +26,11 @@ func reviewEgress(p *Plan, values map[string]any) []string {
 		next = before + " -> " + next
 	}
 	lines := []string{"Run egress: " + next + " (--no-egress)"}
+	if len(lines[0])+len("; needs NetworkPolicy.") <= 80 {
+		lines[0] += "; needs NetworkPolicy."
+	} else {
+		lines = append(lines, "Egress requires NetworkPolicy enforcement.")
+	}
 	policy, _ := values["policies"].(map[string]any)
 	previous, _ := p.history.Deployed.Values["policies"].(map[string]any)
 	entries, _ := policy["allow"].([]any)

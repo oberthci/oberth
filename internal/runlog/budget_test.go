@@ -119,7 +119,7 @@ func TestRetentionNeverEvictsUnsettledOrBusyLogs(t *testing.T) {
 	assertBody()
 }
 
-func TestRetentionWaitsForTickAfterArchiveCompletion(t *testing.T) {
+func TestRetentionWaitsForMaintenanceAfterArchiveCompletion(t *testing.T) {
 	s, _ := archiveStore(t)
 	requireArchiveOK(t, s.Append(t.Context(), "run", []byte(strings.Repeat("x", 1024))))
 	s.BindRetention(1, func(context.Context) ([]string, error) { return []string{"run"}, nil })
@@ -129,11 +129,16 @@ func TestRetentionWaitsForTickAfterArchiveCompletion(t *testing.T) {
 	if usage.Trimmed {
 		t.Fatal("archive completion enforced retention")
 	}
+	select {
+	case <-s.RetentionNeeded():
+	default:
+		t.Fatal("archive completion did not signal maintenance")
+	}
 	requireArchiveOK(t, s.EnforceRetention(t.Context()))
 	usage, err = s.Usage(t.Context(), "run", usageClock())
 	requireArchiveOK(t, err)
 	if !usage.Trimmed {
-		t.Fatal("tick did not enforce retention")
+		t.Fatal("maintenance did not enforce retention")
 	}
 }
 

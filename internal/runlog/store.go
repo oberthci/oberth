@@ -20,6 +20,7 @@ type Store struct {
 	directory            string
 	limit                int64
 	retentionRunning     atomic.Bool
+	retentionNeeded      chan struct{}
 	trimRefusals         atomic.Uint64
 	retentionBytes       int64
 	retentionCandidates  func(context.Context) ([]string, error)
@@ -57,7 +58,7 @@ func Open(ctx context.Context, directory string, limit int64) (*Store, error) {
 	if err != nil {
 		return nil, storage(cannotOpenLogRootReason, err)
 	}
-	return &Store{root: root, directory: directory, limit: limit, gate: make(chan struct{}, 1), preparing: make(chan struct{}, 1), admitted: map[string]int64{}, opening: map[string]chan struct{}{}, deliveries: map[string]*deliveryFlight{}}, nil
+	return &Store{root: root, directory: directory, limit: limit, retentionNeeded: make(chan struct{}, 1), gate: make(chan struct{}, 1), preparing: make(chan struct{}, 1), admitted: map[string]int64{}, opening: map[string]chan struct{}{}, deliveries: map[string]*deliveryFlight{}}, nil
 }
 func (s *Store) Close() error { return s.root.Close() }
 func (s *Store) lock(ctx context.Context) error {

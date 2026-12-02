@@ -16,7 +16,10 @@ func (s *Store) BindRetention(bytes int64, candidates func(context.Context) ([]s
 	s.retentionBytes, s.retentionCandidates = bytes, candidates
 }
 
-// EnforceRetention runs single-flight on the existing maintenance tick. Failed
+// RetentionNeeded coalesces successful handoffs for the existing maintenance loop.
+func (s *Store) RetentionNeeded() <-chan struct{} { return s.retentionNeeded }
+
+// EnforceRetention runs single-flight in the existing maintenance loop. Failed
 // candidates remain intact; other finished bodies can still release the budget.
 func (s *Store) EnforceRetention(ctx context.Context) error {
 	if s.retentionBytes == 0 || s.retentionCandidates == nil || !s.retentionRunning.CompareAndSwap(false, true) {
