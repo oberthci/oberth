@@ -269,7 +269,7 @@ func (m *runMemory) resumeOrigin(a stateport.Acceptance, result *stateport.Run) 
 	}
 	result.Origin.ResumedFrom, result.Origin.ResumeUID, result.Origin.WorkflowName = old.ID, a.Resume.ResumeUID, a.Resume.WorkflowName
 	result.Origin.Assisted, result.Origin.ResumePlan = true, append(a.Resume.ResumePlan[:0:0], a.Resume.ResumePlan...)
-	result.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceResumed}
+	result.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceResumed, Step: model.AssistanceUnknownStep}
 	if old.Failure != nil {
 		result.Origin.AssistanceExclusion.Step = old.Failure.Step
 	}

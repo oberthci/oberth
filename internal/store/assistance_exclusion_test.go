@@ -105,21 +105,38 @@ func TestAssistanceExclusionCycleAndRoot(t *testing.T) {
 }
 
 func TestAssistanceExclusionResumed(t *testing.T) {
-	s := testStore(t)
-	old, input := resumeAcceptance(t, s)
-	// The predecessor's failed step is the resume point, independent of later nodes.
-	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET summary=json_set(summary,'$.failure',json('{"failed_step":"build","failed_step_name":"build","failure_class":"command"}')) WHERE id=?`, old.ID)
-	requireOK(t, err)
-	r, err := acceptForTest(t.Context(), s, input)
-	requireOK(t, err)
-	requireOK(t, s.Close())
-	reopened, err := Open(t.Context(), s.path, testOptions())
-	requireOK(t, err)
-	defer reopened.Close()
-	r, err = reopened.Run(t.Context(), r.ID)
-	requireOK(t, err)
-	if r.Origin.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistanceResumed, Step: "build"}) || !r.Origin.HasAssistance() {
-		t.Fatal("resume lost frozen cause and step", r.Origin)
+	for _, tc := range []struct {
+		name, step string
+		failure    *stepmodel.FailureRecord
+	}{
+		{"missing", model.AssistanceUnknownStep, nil},
+		{"named", "build", &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Step: "build", Name: "build"}},
+		{"root", "", &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Name: "root"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testStore(t)
+			old, input := resumeAcceptance(t, s)
+			body, err := json.Marshal(tc.failure)
+			requireOK(t, err)
+			_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET summary=json_set(summary,'$.failure',json(?)) WHERE id=?`, string(body), old.ID)
+			requireOK(t, err)
+			r, err := acceptForTest(t.Context(), s, input)
+			requireOK(t, err)
+			want := model.AssistanceExclusion{Reason: model.AssistanceResumed, Step: tc.step}
+			if r.Origin.AssistanceExclusion != want || !r.Origin.HasAssistance() || r.Assistance.Count != 0 {
+				t.Fatal("resume did not freeze predecessor failure identity", r.Origin.AssistanceExclusion, want)
+			}
+			requireOK(t, s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
+			requireOK(t, s.Close())
+			reopened, err := Open(t.Context(), s.path, testOptions())
+			requireOK(t, err)
+			defer reopened.Close()
+			r, err = reopened.Run(t.Context(), r.ID)
+			requireOK(t, err)
+			if r.Origin.AssistanceExclusion != want || !r.Origin.HasAssistance() || r.Assistance.Count != 0 {
+				t.Fatal("finish or reopen changed frozen resume identity", r.Origin.AssistanceExclusion, want)
+			}
+		})
 	}
 }
 
