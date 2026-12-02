@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -37,8 +38,14 @@ func sharedStoreRead[T any](ctx context.Context, group *singleflight.Group, key 
 		if err := ctx.Err(); err != nil {
 			return zero, err
 		}
-		done := group.DoChan(key, func() (any, error) {
-			value, err := read(ctx)
+		done := group.DoChan(key, func() (value any, err error) {
+			// Recover here: singleflight otherwise re-panics outside the caller.
+			defer func() {
+				if cause := recover(); cause != nil {
+					value, err = nil, databaseError(fmt.Errorf("shared store read panicked: %v", cause))
+				}
+			}()
+			value, err = read(ctx)
 			if cause := ctx.Err(); cause != nil {
 				return nil, cause
 			}

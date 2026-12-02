@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -203,4 +205,56 @@ func TestCanceledEventReaderOwnsItsFilter(t *testing.T) {
 			t.Fatal("canceled reader's filter remained caller-owned", got)
 		}
 	})
+}
+
+func TestSharedStoreReadPanicReturnsErrorToAllJoiners(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &Store{}
+		var reads atomic.Int64
+		release := make(chan struct{})
+		read := func(context.Context) ([]string, error) {
+			reads.Add(1)
+			<-release
+			panic("private catalogue fault")
+		}
+		done := make(chan error, 100)
+		for range 100 {
+			go func() {
+				value, err := sharedStoreRead(t.Context(), &s.scopeReads, "catalogue", read)
+				if value != nil {
+					t.Error("panicking reader returned catalogue data", value)
+				}
+				done <- err
+			}()
+		}
+		synctest.Wait()
+		if n := reads.Load(); n != 1 {
+			t.Error("joiners did not share the panicking reader", n)
+		}
+		close(release)
+		for range 100 {
+			err := <-done
+			var public *publicerr.Error
+			if !errors.As(err, &public) || public.Code() != publicerr.Unavailable || strings.Contains(err.Error(), "private catalogue fault") {
+				t.Fatal("panic did not become a safe reader error", err)
+			}
+		}
+		value, err := sharedStoreRead(t.Context(), &s.scopeReads, "catalogue", func(context.Context) ([]string, error) {
+			return []string{"origin/team/repo"}, nil
+		})
+		requireOK(t, err)
+		if !reflect.DeepEqual(value, []string{"origin/team/repo"}) {
+			t.Fatal("panicking flight prevented the next read", value)
+		}
+	})
+}
+
+func TestCatalogueReaderPanicReturnsError(t *testing.T) {
+	// An absent reader pool panics inside the real catalogue flight.
+	s := &Store{}
+	value, err := s.RepositoryScope(t.Context(), []string{"origin"})
+	var public *publicerr.Error
+	if value != nil || !errors.As(err, &public) || public.Code() != publicerr.Unavailable {
+		t.Fatal("catalogue reader panic escaped its flight", value, err)
+	}
 }
