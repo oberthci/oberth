@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
@@ -104,5 +105,23 @@ func TestAssistBannerAuditLookahead(t *testing.T) {
 				t.Fatal("audit truncation claim is inaccurate", count, cycle, banner, err)
 			}
 		})
+	}
+}
+
+func TestAssistBannerExcludesOtherNativeIdentity(t *testing.T) {
+	s, r := assistFixture(t)
+	q := cycleIntent(r, "build", 1)
+	cycleWriteForTest(t, s, "operator", q)
+	other := q
+	other.Argv = nil
+	other.Note = "different native workflow"
+	other.Cycle = &stateport.AssistCycleChange{Operation: "resume", NativeUID: "replacement-native", Generation: 1}
+	for range 66 {
+		requireOK(t, s.change(t.Context(), mutation{"other", "run.assist", "run", r.ID, other.Audit("")}, func(*sql.Tx) error { return nil }))
+	}
+	_, banner, err := s.AssistBanner(t.Context(), q)
+	requireOK(t, err)
+	if strings.Contains(banner, "different native workflow") || strings.Contains(banner, "additional audit entries omitted") || !strings.Contains(banner, "[redacted;") {
+		t.Fatal("banner mixed native identities", banner)
 	}
 }

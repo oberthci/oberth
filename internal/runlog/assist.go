@@ -65,6 +65,12 @@ func (r *Reservation) assistCheckpoint(ctx context.Context, input stagedCapture)
 	}
 	at := position(saved, entry)
 	if saved.Containers[at].AssistSequence >= input.assist.Sequence {
+		if err := s.save(id, saved); err != nil {
+			return err
+		}
+		if saved.Containers[at].State == Following {
+			s.following.Store(followKey(id, entry), saved.Containers[at])
+		}
 		return nil
 	}
 	if _, active := s.active.Load(copyKey(id, entry)); active {

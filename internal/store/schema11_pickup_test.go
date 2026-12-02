@@ -11,6 +11,7 @@ import (
 func frozenSchema10() schemaDefinition {
 	current := currentSchema()
 	delete(current.migrations, 10)
+	delete(current.migrations, 11)
 	return schemaDefinition{number: 10, baseline: baseline10, migrations: current.migrations}
 }
 
@@ -22,7 +23,7 @@ func TestSchema10To11PickupActor(t *testing.T) {
 	assertMigrationRecords(t, s, fixture)
 	version, _, err := s.StateMetadata(t.Context())
 	requireOK(t, err)
-	if version != 11 {
+	if version != Schema {
 		t.Fatal("pickup migration did not advance", version)
 	}
 	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO assist_cycles(run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,outcome) VALUES(?,3,'','','native','root','pod',1,'2026-11-16T12:00:00Z','open')`, fixture.Run.ID)

@@ -1,6 +1,11 @@
 package store
 
-import "context"
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"github.com/oberthci/oberth/internal/logcontract"
+)
 
 // LogRetentionCandidates returns only finished, handed-off archives in finish
 // order. Store finish times are canonical UTC; stripping Z preserves fractional ordering.
@@ -25,4 +30,38 @@ func (s *Store) LogRetentionCandidates(ctx context.Context) ([]string, error) {
 		ids = append(ids, id)
 	}
 	return ids, databaseError(rows.Err())
+}
+
+// BeginArchiveTrim commits the dependency fence before the file owner can unlink.
+// A failed or interrupted unlink retains the fence; retries reuse the same proof.
+func (s *Store) BeginArchiveTrim(ctx context.Context, id string) (*logcontract.ArchiveProof, error) {
+	if err := s.purgeStep("trim.before-acquire"); err != nil {
+		return nil, err
+	}
+	var proof *logcontract.ArchiveProof
+	err := s.observe(ctx, func(tx *sql.Tx) error {
+		var handoff string
+		var unknown, purged bool
+		if err := tx.QueryRowContext(ctx, `SELECT archive_handoff,archive_unknown,
+ EXISTS(SELECT 1 FROM purge WHERE run_id=runs.id) FROM runs WHERE id=?`, id).Scan(&handoff, &unknown, &purged); err != nil {
+			return databaseError(err)
+		}
+		if handoff == "" || unknown || purged {
+			return unchanged{}
+		}
+		if err := purgeable(ctx, tx, id); err != nil {
+			return err
+		}
+		if err := json.Unmarshal([]byte(handoff), &proof); err != nil || proof == nil || !validArchiveProof(*proof) {
+			return refuse(invalid, err)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE runs SET archive_trimmed=1 WHERE id=?`, id); err != nil {
+			return databaseError(err)
+		}
+		return s.purgeStep("trim.after-fence")
+	})
+	if err != nil {
+		return nil, err
+	}
+	return proof, nil
 }

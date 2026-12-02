@@ -106,10 +106,12 @@ func foreignSchemaFixture(t *testing.T, s *Store, index int, expected *stateport
 	t.Helper()
 	if index == 2 {
 		execute(t, s.writer, `DROP TABLE assist_cycles`)
+		execute(t, s.writer, `DROP INDEX assist_audit_cycle`)
 		// Foreign archives use a supported frozen layout, so Snapshot can emit
 		// them while the destination still refuses their different binding.
 		execute(t, s.writer, `DROP TABLE observations`)
 		for _, statement := range []string{
+			`ALTER TABLE runs DROP COLUMN archive_trimmed`,
 			`ALTER TABLE runs DROP COLUMN archive_generation`,
 			`ALTER TABLE runs DROP COLUMN archive_handoff`,
 			`ALTER TABLE runs DROP COLUMN archive_unknown`,

@@ -66,6 +66,7 @@ type ArchiveOwner interface {
 	ArchiveState(context.Context, string) (ArchiveState, error)
 	CommitArchive(context.Context, string, ArchiveProof) error
 	MarkArchiveUnknown(context.Context, string) error
+	BeginArchiveTrim(context.Context, string) (*ArchiveProof, error)
 }
 
 // PurgeMetadataFits reserves space for bounded removal facts, timestamps and

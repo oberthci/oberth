@@ -15,7 +15,7 @@ func (s *Store) AssistBanner(ctx context.Context, q stateport.HoldAction) (model
 	if err != nil {
 		return c, "", err
 	}
-	rows, err := s.readers.QueryContext(ctx, `SELECT details FROM audit WHERE resource_type='run' AND resource_id=? AND action='run.assist' AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=? AND json_extract(details,'$.Cycle.Generation')=? ORDER BY id DESC LIMIT ?`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, stateport.MaxAssistLogAudits+1)
+	rows, err := s.readers.QueryContext(ctx, assistBannerSQL, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID, stateport.MaxAssistLogAudits+1)
 	if err != nil {
 		return c, "", databaseError(err)
 	}
@@ -38,3 +38,8 @@ func (s *Store) AssistBanner(ctx context.Context, q stateport.HoldAction) (model
 	slices.Reverse(audits)
 	return c, stateport.AssistBanner(c, audits), nil
 }
+
+const assistBannerSQL = `SELECT details FROM audit WHERE resource_type='run' AND resource_id=?
+ AND action='run.assist' AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=?
+ AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=?
+ ORDER BY id DESC LIMIT ?`

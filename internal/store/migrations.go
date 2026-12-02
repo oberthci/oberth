@@ -22,7 +22,10 @@ func currentSchema() schemaDefinition {
 	return schemaDefinition{number: Schema, baseline: baseline, migrations: map[int]schemaMigration{6: {baseline: baseline6, apply: func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, observationSchema)
 		return err
-	}}, 7: {baseline: baseline7, apply: migrateArchive}, 8: {baseline: baseline8, apply: migrateAssist}, 9: {baseline: baseline9, apply: migrateRootAssist}, 10: {baseline: baseline10, apply: migratePickupAssist}}}
+	}}, 7: {baseline: baseline7, apply: migrateArchive}, 8: {baseline: baseline8, apply: migrateAssist}, 9: {baseline: baseline9, apply: migrateRootAssist}, 10: {baseline: baseline10, apply: migratePickupAssist}, 11: {baseline: baseline11, apply: func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, retentionAuditMigration)
+		return err
+	}}}}
 }
 
 // Archive verification uses the recorded layout without applying any step.
@@ -146,27 +149,34 @@ DROP TABLE assist_cycles_v9;
 }
 
 func migratePickupAssist(ctx context.Context, tx *sql.Tx) error {
-	_, err := tx.ExecContext(ctx, `
+	_, err := tx.ExecContext(ctx, assistAuditIndex+`
 DROP INDEX assist_open_node;
 DROP TRIGGER assist_cycle_terminal;
 ALTER TABLE assist_cycles RENAME TO assist_cycles_v10;
-`+pickupAssistMigration+`
-INSERT INTO assist_cycles SELECT run_id,seq,step,
- CASE WHEN EXISTS(SELECT 1 FROM audit a WHERE a.resource_type='run' AND a.resource_id=assist_cycles_v10.run_id
- AND a.action='run.assist' AND json_extract(a.details,'$.NodeID')=assist_cycles_v10.node_id
- AND json_extract(a.details,'$.PodUID')=assist_cycles_v10.pod_uid
- AND json_extract(a.details,'$.Cycle.NativeUID')=assist_cycles_v10.native_uid
- AND json_extract(a.details,'$.Cycle.Generation')=assist_cycles_v10.hold_generation
- AND json_extract(a.details,'$.Cycle.Operation')='pickup') THEN coalesce((SELECT a.actor FROM audit a
- WHERE a.resource_type='run' AND a.resource_id=assist_cycles_v10.run_id AND a.action='run.assist'
- AND json_extract(a.details,'$.NodeID')=assist_cycles_v10.node_id
- AND json_extract(a.details,'$.PodUID')=assist_cycles_v10.pod_uid
- AND json_extract(a.details,'$.Cycle.NativeUID')=assist_cycles_v10.native_uid
- AND json_extract(a.details,'$.Cycle.Generation')=assist_cycles_v10.hold_generation
- AND json_extract(a.details,'$.Cycle.Operation') IN ('exec','resume') ORDER BY a.id LIMIT 1),'') ELSE actor END,
- native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome,exit_code,cause,before_digest,after_digest,patch_digest,patch_size,patch_files,patch_state
- FROM assist_cycles_v10;
+`+pickupAssistMigration+pickupAssistCopy+`
 DROP TABLE assist_cycles_v10;
+DROP INDEX assist_audit_cycle;
 `)
 	return err
 }
+
+// Materialize the assist history once, then join each cycle to its first operator.
+const pickupAssistCopy = `
+WITH operators AS MATERIALIZED (
+ SELECT resource_id AS run_id,json_extract(details,'$.NodeID') AS node_id,
+ json_extract(details,'$.PodUID') AS pod_uid,json_extract(details,'$.Cycle.Generation') AS generation,
+ json_extract(details,'$.Cycle.NativeUID') AS native_uid,
+ max(json_extract(details,'$.Cycle.Operation')='pickup') AS pickup,
+ min(CASE WHEN json_extract(details,'$.Cycle.Operation') IN ('exec','resume') THEN id END) AS first_operator
+ FROM audit WHERE resource_type='run' AND action='run.assist'
+ GROUP BY resource_id,json_extract(details,'$.NodeID'),json_extract(details,'$.PodUID'),
+ json_extract(details,'$.Cycle.Generation'),json_extract(details,'$.Cycle.NativeUID')
+)
+INSERT INTO assist_cycles SELECT c.run_id,c.seq,c.step,
+ CASE WHEN o.pickup THEN coalesce(a.actor,'') ELSE c.actor END,
+ c.native_uid,c.node_id,c.pod_uid,c.hold_generation,c.started_at,c.finished_at,c.outcome,c.exit_code,
+ c.cause,c.before_digest,c.after_digest,c.patch_digest,c.patch_size,c.patch_files,c.patch_state
+ FROM assist_cycles_v10 c LEFT JOIN operators o ON o.run_id=c.run_id AND o.node_id=c.node_id
+ AND o.pod_uid=c.pod_uid AND o.generation=c.hold_generation AND o.native_uid=c.native_uid
+ LEFT JOIN audit a ON a.id=o.first_operator;
+`

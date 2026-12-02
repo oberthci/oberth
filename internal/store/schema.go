@@ -1,6 +1,6 @@
 package store
 
-const Schema = 11
+const Schema = 12
 
 const archiveMigration = `
 ALTER TABLE runs ADD COLUMN archive_generation INTEGER NOT NULL DEFAULT 0;
@@ -20,4 +20,6 @@ const baseline9 = baseline8 + assistMigration
 
 const baseline10 = baseline8 + rootAssistMigration
 
-const baseline = baseline8 + pickupAssistMigration
+const baseline11 = baseline8 + pickupAssistMigration
+
+const baseline = baseline11 + retentionAuditMigration

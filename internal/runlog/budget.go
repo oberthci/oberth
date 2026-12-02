@@ -96,18 +96,18 @@ func (s *Store) trimBody(ctx context.Context, id string) (int64, error) {
 		return 0, err
 	}
 	defer func() { s.retireSeal(ctx, id); <-s.preparing }()
-	state, err := s.owner.ArchiveState(ctx, id)
+	proof, err := s.owner.BeginArchiveTrim(ctx, id)
 	if err != nil {
 		return 0, err
 	}
-	if state.Handoff == nil || state.Receipt != "" || state.CompletionUnknown {
+	if proof == nil {
 		return 0, nil
 	}
 	if err := s.lock(ctx); err != nil {
 		return 0, err
 	}
 	defer s.unlock()
-	return s.trimSealedBody(id, *state.Handoff)
+	return s.trimSealedBody(id, *proof)
 }
 
 func (s *Store) trimSealedBody(id string, proof logcontract.ArchiveProof) (int64, error) {

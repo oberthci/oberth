@@ -28,7 +28,7 @@ func archiveDependencies(ctx context.Context, tx *sql.Tx, id string, needsLogs b
 SELECT ? UNION SELECT json_extract(r.origin,'$.resumed_from') FROM runs r JOIN chain c ON r.id=c.id
 WHERE COALESCE(json_extract(r.origin,'$.resumed_from'),'')<>'')
 SELECT count(*),count(r.id),COALESCE(sum(COALESCE(json_extract(r.origin,'$.resumed_from'),'')<>''),0),
-COALESCE(max(p.run_id IS NOT NULL AND (p.completed=0 OR ?)),0)
+COALESCE(max((r.archive_trimmed<>0 OR p.run_id IS NOT NULL) AND (coalesce(p.completed,0)=0 OR ?)),0)
 FROM chain c LEFT JOIN runs r ON r.id=c.id LEFT JOIN purge p ON p.run_id=c.id`, id, needsLogs).Scan(&nodes, &known, &links, &fenced)
 	return nodes == known && links < nodes, fenced, databaseError(err)
 }

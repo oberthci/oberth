@@ -231,3 +231,11 @@ func TestArchiveHandoffRejectsSerializedOverflow(t *testing.T) {
 		t.Fatal("oversized serialized snapshot admitted", err)
 	}
 }
+
+func (o *archiveTestOwner) BeginArchiveTrim(ctx context.Context, id string) (*logcontract.ArchiveProof, error) {
+	state, err := o.ArchiveState(ctx, id)
+	if err != nil || state.Receipt != "" || state.CompletionUnknown {
+		return nil, err
+	}
+	return state.Handoff, nil
+}

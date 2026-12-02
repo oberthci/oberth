@@ -253,3 +253,7 @@ func assertTrimmedInventory(t *testing.T, s *Store, indexBytes int64) {
 		t.Fatal("eviction counted twice", preview)
 	}
 }
+
+func (o retentionOwners) BeginArchiveTrim(ctx context.Context, id string) (*logcontract.ArchiveProof, error) {
+	return o[id].BeginArchiveTrim(ctx, id)
+}
