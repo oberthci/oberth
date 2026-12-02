@@ -78,6 +78,7 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 
 /* status pill with its CSS mark */
 .state { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; color: var(--muted); background: color-mix(in srgb, currentColor 12%, transparent); font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; vertical-align: middle; }
+.runs .state, .repos .state, .run-summary .state { inline-size: 13ch; justify-content: center; flex: none; padding-inline: 6px; font-family: var(--mono); font-size: 12px; }
 .mark { display: inline-block; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; flex: none; }
 .mark.passed, .mark.failed, .mark.running { background: currentColor; }
 .passed { color: var(--passed); }
@@ -125,7 +126,7 @@ a.row:focus-visible { outline-offset: -2px; }
 .run-summary:not(:has(> button)) { grid-template-columns: max-content minmax(0, 1fr); }
 .run-summary:has(> .duration):not(:has(> button)) { grid-template-columns: max-content max-content minmax(0, 1fr); }
 .run-summary > h1 { margin: 0; font: inherit; }
-.run-summary .state { padding: 0; border: 0; background: none; font-size: inherit; line-height: inherit; }
+.run-summary .state { padding: 0; border: 0; background: none; line-height: inherit; }
 .run-summary button { grid-column: -2; grid-row: 1; height: 22px; padding: 0 8px; }
 .run-counts { min-width: 0; display: flex; flex-wrap: wrap; column-gap: 6px; }
 .run-counts > span { white-space: nowrap; }
@@ -312,7 +313,7 @@ a.repo-group .chevron { visibility: hidden; }
  .runs { display: block; }
  .runs .row.head { display: none; }
  /* Compact rows keep the date and whole message within the available frame. */
- .runs .row { grid-template-columns: auto minmax(0, max-content) minmax(calc(7ch + 6px), 1fr) auto; grid-template-areas: "state repo ref when" "message message message message"; gap: 0 6px; padding: 7px 8px; font-size: 12px; }
+ .runs .row { grid-template-columns: auto minmax(0, max-content) minmax(calc(7ch + 6px), 1fr) max-content; grid-template-areas: "state repo ref when" "message message message message"; gap: 0 6px; padding: 7px 8px; font-size: 12px; }
  .runs .row:first-of-type { border-radius: 8px 8px 0 0; }
  .runs .row > .state { grid-area: state; padding: 0 6px; gap: 5px; }
  .runs .row > .repo { grid-area: repo; }
