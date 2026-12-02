@@ -24,6 +24,9 @@ func (s *Store) noteChange(change stateport.Change) {
 	s.pendingChanges[change] = struct{}{}
 }
 
+// During the brief commitWrite-to-publishChanges window, a read may still join a
+// pre-commit flight. Subscribers register before reading, so the pending wake
+// makes them reread in the new generation rather than losing the committed fact.
 func (s *Store) publishChanges() {
 	changes := make([]stateport.Change, 0, len(s.pendingChanges))
 	for c := range s.pendingChanges {
@@ -31,6 +34,7 @@ func (s *Store) publishChanges() {
 	}
 	s.pendingChanges = nil
 	if len(changes) > 0 {
+		// Advance before waking subscribers so they cannot rejoin a pre-commit flight.
 		s.eventGeneration.Add(1)
 		started := s.options.Clock()
 		s.notifications.Publish(changes)

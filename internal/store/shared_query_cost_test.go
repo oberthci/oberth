@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"testing/synctest"
 
@@ -84,5 +85,45 @@ func TestCatalogueChangeExcludesLateJoins(t *testing.T) {
 		requireOK(t, held.Close())
 		requireOK(t, <-done)
 		requireOK(t, <-done)
+	})
+}
+
+func TestCatalogueSharingSeparatesUpstreams(t *testing.T) {
+	s := testStore(t)
+	for _, upstream := range []string{"origin", "private"} {
+		requireOK(t, s.RegisterUpstream(t.Context(), stateport.Action{Actor: "operator"}, stateport.Upstream{Name: upstream, Org: upstream + "-team", Kind: "git", BaseURL: "https://oberth.ci", KeyName: "source"}))
+		_, err := s.RegisterRepository(t.Context(), stateport.Action{Actor: "operator"}, upstream+"/"+upstream+"-team/repo")
+		requireOK(t, err)
+	}
+	s.readers.SetMaxOpenConns(1)
+	held, err := s.readers.Conn(t.Context())
+	requireOK(t, err)
+	defer func() { _ = held.Close() }()
+	waits := s.readers.Stats().WaitCount
+	synctest.Test(t, func(t *testing.T) {
+		type reply struct {
+			upstream string
+			repos    []string
+			err      error
+		}
+		done := make(chan reply, 2)
+		for _, upstream := range []string{"origin", "private"} {
+			go func() {
+				repos, err := s.RepositoryScope(t.Context(), []string{upstream})
+				done <- reply{upstream, repos, err}
+			}()
+		}
+		synctest.Wait()
+		if got := s.readers.Stats().WaitCount - waits; got != 2 {
+			t.Error("different upstreams shared a catalogue read", got)
+		}
+		requireOK(t, held.Close())
+		for range 2 {
+			r := <-done
+			requireOK(t, r.err)
+			if !slices.Equal(r.repos, []string{r.upstream + "/" + r.upstream + "-team/repo"}) {
+				t.Error("catalogue read crossed upstream scope", r.upstream, r.repos)
+			}
+		}
 	})
 }
