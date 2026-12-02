@@ -107,7 +107,7 @@ func TestSharedIdentityKeepsMultipleTabsAndStreams(t *testing.T) {
 	}
 }
 
-func holdCapacityConnection(t *testing.T, f *fixture, kind string, ready chan struct{}) *pendingRequest {
+func holdCapacityConnection(t *testing.T, f *fixture, kind string, ready chan struct{}) {
 	t.Helper()
 	method, path, body := "GET", "/api/runs/12345678/containerlog/stream?node_id=node&container=main", ""
 	if kind == "wait" {
@@ -120,7 +120,6 @@ func holdCapacityConnection(t *testing.T, f *fixture, kind string, ready chan st
 	case <-p.joined:
 		t.Fatal("shared identity lost a live connection", kind, p.writer.Body.String())
 	}
-	return p
 }
 
 func TestMCPDiscoveryHasNoSessionBudget(t *testing.T) {
