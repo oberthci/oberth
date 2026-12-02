@@ -81,3 +81,5 @@ run_next. Answering never starts RF. Do not request RF without that consent. The
 `run_rerun {"id":"22222222"}` once on R2 for a fresh unassisted RF.
 Only RF's passed exact commit can promote. The live held-step loop above uses no successor or
 pushed checkout handoff.
+Explicit -o oberth.assist=1 keeps the full hold TTL. Never rely on zero assist_count alone as
+evidence proof: with no interventions the run stays evidence; read the promotion verdict.

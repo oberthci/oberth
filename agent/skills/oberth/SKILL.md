@@ -75,8 +75,7 @@ at the last hold before final resume and confirm its sha256 against the final ru
 Apply and verify at base_commit. Show the complete patch to the person for review before committing.
 Make ONE fix commit; push with -o oberth.run=1 for fresh unassisted RF.
 A green run with assist available but unused promotes directly; -o oberth.assist=0 opts out.
-After a hold or intervention, only RF's exact pass promotes.
-Never commit or push between live fixes.
+After holds or fixes, only RF's exact pass promotes; never commit or push between live fixes.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
 For binary changes, revert the binary change before release.
 Never print secrets, credential files or the environment during assistance.

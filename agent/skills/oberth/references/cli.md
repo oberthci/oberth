@@ -37,3 +37,5 @@ with all steps passing and no interventions stays ordinary evidence; zero assist
 insufficient. Uplink promotion requires uplinks_may_promote: true in default-branch
 .oberth/promotion.yaml. Ask an administrator to promote the refused commit or enable that policy.
 Use the printed command; never bypass policy. A pass alone is not delivery; confirm publication.
+Explicit -o oberth.assist=1 keeps the full hold TTL. Never rely on zero assist_count alone as
+evidence proof: with no interventions the run stays evidence; read the promotion verdict.
