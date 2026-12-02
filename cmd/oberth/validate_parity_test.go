@@ -22,8 +22,8 @@ func TestValidateEveryPublishedWorkflowOffline(t *testing.T) {
 			t.Fatal("workflow fixtures missing", err)
 		}
 		for _, file := range files {
-			// This file supplies cluster resources, not a workflow definition.
-			if filepath.Base(file) == "pipeline-resources.yaml" {
+			// Cluster resources and the promotion policy are not Workflow definitions.
+			if filepath.Base(file) == "pipeline-resources.yaml" || file == filepath.Join(root, ".oberth", "promotion.yaml") {
 				continue
 			}
 			file, err = filepath.Rel(root, file)

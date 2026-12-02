@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -13,6 +14,59 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
+
+func TestOberthPromotionPolicyRequiresUnassistedBranchCI(t *testing.T) {
+	t.Parallel()
+	body, err := os.ReadFile("../../.oberth/promotion.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		status stepmodel.RunStatus
+		sha    string
+		origin model.RunOrigin
+	}{
+		{"passed", stepmodel.RunPassed, head, model.RunOrigin{}},
+		{"failed", stepmodel.RunFailed, head, model.RunOrigin{}},
+		{"untested", stepmodel.RunPassed, strings.Repeat("f", 40), model.RunOrigin{}},
+		{"assisted", stepmodel.RunPassed, head, model.RunOrigin{Assisted: true}},
+		{"held", stepmodel.RunPassed, head, model.RunOrigin{HoldExcluded: true}},
+		{"resumed", stepmodel.RunPassed, head, model.RunOrigin{ResumedFrom: "previous-run"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			f.source.File = func(_ context.Context, repo, path string) (gitport.Ref, gitport.File, error) {
+				if repo != repository || path != ".oberth/promotion.yaml" {
+					t.Fatal("promotion read another policy", repo, path)
+				}
+				return gitport.Ref{Name: "refs/heads/main", ObjectSHA: strings.Repeat("b", 40), CommitSHA: strings.Repeat("b", 40)}, gitport.File{Bytes: body}, nil
+			}
+			r := f.seed(tc.status)
+			tc.origin.RunCause = r.Origin.RunCause
+			r.Origin = tc.origin
+			r.Origin.AssistRequested = true
+			f.store.native.SeedRun(r)
+			call, err := f.s.PreparePromote(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.PromoteArgs{Repo: repository, SHA: tc.sha, Reason: "land tested work"})
+			if tc.name == "passed" {
+				if err != nil {
+					t.Fatal("repository policy refused an uplink's unassisted pass", err)
+				}
+				out, err := call(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				checkFastForwardRecord(t, f, out)
+			} else if err == nil || call != nil || len(f.store.native.PublicationValues()) != 0 {
+				t.Fatal("repository policy accepted ineligible evidence", tc.name, err)
+			}
+			e := update()
+			e.Ref = "refs/heads/main"
+			_, err = f.s.Decide(t.Context(), e)
+			requireCode(t, err, publicerr.Forbidden)
+		})
+	}
+}
 
 func TestPromotionPolicyRefusesUnknownFieldsAndExtraDocuments(t *testing.T) {
 	t.Parallel()
