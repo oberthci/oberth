@@ -231,7 +231,18 @@ func (s *Service) startPromotionRun(ctx context.Context, p model.Promotion, reas
 
 func promotionRunEvidence(r stateport.Run) error {
 	if r.Origin.HasAssistance() && r.Origin.AssistanceExclusion.Reason != "" {
-		return publicerr.New(publicerr.Forbidden, "An unassisted pass is required.", r.Origin.AssistanceExclusion.Reason+"; start an unassisted run: run_rerun "+r.ID, nil)
+		cause := r.Origin.AssistanceExclusion
+		step := cause.Step
+		if step == "" {
+			step = "root command"
+		}
+		reason := cause.Reason + " at " + step + "."
+		if publicerr.CheckMessage(reason, 80) != nil {
+			reason = cause.Reason + "; affected step in detail."
+		}
+		problem := publicerr.New(publicerr.Forbidden, reason, cause.Reason+"; start an unassisted run: run_rerun "+r.ID, nil)
+		problem.Detail = "Step: " + step
+		return problem
 	}
 	if r.Origin.Resumed() && r.Status == stepmodel.RunPassed {
 		return publicerr.New(publicerr.Forbidden, "An unassisted pass is required.", "Start an unassisted run: run_rerun "+r.ID, nil)

@@ -28,14 +28,14 @@ func checkDurableExclusion(t *testing.T, cause string) {
 	path := v.Plan.Entries[0].Path
 	n := stateport.Node{NodeID: "node", Path: path, Attempt: 1, Status: stepmodel.StepPassed, PodUID: "pod", PodContinuity: true}
 	switch cause {
-	case "held", "hold expired":
+	case "held":
 		since := s.options.Clock()
-		if cause == "hold expired" {
-			since = since.Add(-2 * time.Hour)
-		}
 		body, err := json.Marshal(model.HeldNotice{Step: path, HeldSince: since, TTLSeconds: 3600})
 		requireOK(t, err)
 		_, err = eventForTest(t.Context(), s, stateport.EventWrite{Event: model.AgentEvent{Kind: string(model.EventRunHeld), RunID: r.ID, Repo: r.Repo, At: since, Data: body}, Dedupe: "notice"})
+		requireOK(t, err)
+	case "hold expired":
+		_, err := s.writer.ExecContext(t.Context(), `INSERT INTO assist_cycles(run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome) VALUES(?,1,?,'','native','node','pod',1,?,?,'expired')`, r.ID, path, s.options.Clock().Format(timestampFormat), s.options.Clock().Format(timestampFormat))
 		requireOK(t, err)
 	case "pod replaced":
 		n.PodReplaced = true
@@ -60,7 +60,11 @@ func checkDurableExclusion(t *testing.T, cause string) {
 	if !excluded {
 		want = model.AssistanceExclusion{}
 	}
-	if stored.Origin.AssistanceExclusion != want || stored.Origin.HasAssistance() != excluded || stored.Assistance.Count != 0 {
+	wantCount := int64(0)
+	if cause == "hold expired" {
+		wantCount = 1
+	}
+	if stored.Origin.AssistanceExclusion != want || stored.Origin.HasAssistance() != excluded || stored.Assistance.Count != wantCount {
 		t.Fatal("frozen exclusion cause lost", stored.Origin, want)
 	}
 }
@@ -116,5 +120,59 @@ func TestAssistanceExclusionResumed(t *testing.T) {
 	requireOK(t, err)
 	if r.Origin.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistanceResumed, Step: "build"}) || !r.Origin.HasAssistance() {
 		t.Fatal("resume lost frozen cause and step", r.Origin)
+	}
+}
+
+func TestAssistanceExclusionDelayedFinalization(t *testing.T) {
+	for _, delay := range []time.Duration{40 * time.Second, 120 * time.Second} {
+		t.Run(delay.String(), func(t *testing.T) {
+			s, r := assistFixture(t)
+			since := s.options.Clock()
+			now := since
+			s.options.Clock = func() time.Time { return now }
+			body, err := json.Marshal(model.HeldNotice{Step: "build", HeldSince: since, TTLSeconds: 60})
+			requireOK(t, err)
+			_, err = eventForTest(t.Context(), s, stateport.EventWrite{Event: model.AgentEvent{Kind: string(model.EventRunHeld), RunID: r.ID, Repo: r.Repo, At: since, Data: body}, Dedupe: "held"})
+			requireOK(t, err)
+			now = since.Add(30 * time.Second)
+			q := cycleIntent(r, "build", 1)
+			q.Cycle.Operation, q.Argv, q.TimeoutS = "abandon", nil, 0
+			r = cycleWriteForTest(t, s, "operator", q)
+			ended := since.Add(31 * time.Second)
+			requireOK(t, putNodes(t, s, evidenceInput{RunID: r.ID, Nodes: []stateport.Node{{NodeID: "build", Path: "build", Attempt: 1, PodUID: "pod-build", PodContinuity: true, Status: stepmodel.StepFailed, FinishedAt: &ended}}}))
+			now = since.Add(delay)
+			requireOK(t, s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
+			requireOK(t, s.Close())
+			reopened, err := Open(t.Context(), s.path, testOptions())
+			requireOK(t, err)
+			defer reopened.Close()
+			stored, err := reopened.Run(t.Context(), r.ID)
+			requireOK(t, err)
+			if stored.Origin.AssistanceExclusion != (model.AssistanceExclusion{Reason: "held", Step: "build"}) {
+				t.Fatal("finalization delay invented expiry after abandonment", stored.Origin)
+			}
+		})
+	}
+}
+
+func TestAssistanceExclusionRepairsMissingCause(t *testing.T) {
+	for _, operation := range []string{"intervention", "finish"} {
+		t.Run(operation, func(t *testing.T) {
+			s, r := assistFixture(t)
+			r = cycleWriteForTest(t, s, "operator", cycleIntent(r, "build", 1))
+			// An older writer recorded the assistance flag without an explanation.
+			execute(t, s.writer, `UPDATE runs SET origin=json_remove(origin,'$.assistance_exclusion') WHERE id='cycles'`)
+			if operation == "intervention" {
+				r = cycleWriteForTest(t, s, "operator", cycleIntent(r, "build", 1))
+			} else {
+				requireOK(t, s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
+				var err error
+				r, err = s.Run(t.Context(), r.ID)
+				requireOK(t, err)
+			}
+			if r.Origin.AssistanceExclusion != (model.AssistanceExclusion{Reason: "held", Step: "build"}) {
+				t.Fatal("existing assistance flag suppressed missing explanation", r.Origin)
+			}
+		})
 	}
 }

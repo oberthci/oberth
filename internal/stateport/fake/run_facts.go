@@ -3,7 +3,6 @@ package fake
 import (
 	"context"
 	"github.com/oberthci/oberth/internal/model"
-	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -30,7 +29,7 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 		if err != nil {
 			return err
 		}
-		m.markAssistance(&r, f.clock())
+		m.markAssistance(&r)
 		if u.ProjectCI && (r.Origin.HasAssistance()) {
 			return runProblem(publicerr.Conflict)
 		}
@@ -61,19 +60,19 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 	})
 }
 
-func (m *runMemory) markAssistance(r *stateport.Run, at time.Time) {
+func (m *runMemory) markAssistance(r *stateport.Run) {
 	if r.Origin.HasAssistance() {
 		return
 	}
 	if r.Assistance.Count > 0 {
 		r.Origin.Assisted = true
-		r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: r.Assistance.Cycles[0].Step}
+		r.Origin.AssistanceExclusion = r.Assistance.Cycles[0].Exclusion()
 		return
 	}
 	for _, e := range m.events {
 		if e.RunID == r.ID && e.Kind == string(model.EventRunHeld) {
 			r.Origin.HoldExcluded = true
-			r.Origin.AssistanceExclusion = model.HeldExclusion(e.Data, at)
+			r.Origin.AssistanceExclusion = model.HeldExclusion(e.Data)
 			return
 		}
 	}

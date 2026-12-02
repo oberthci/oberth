@@ -131,6 +131,15 @@ func migrationFixturePath(t *testing.T, number int) (string, migrationFixture) {
 
 func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	t.Helper()
+	var number int
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT schema_number FROM protocol`).Scan(&number))
+	if number >= 13 && want.Run.Origin.HasAssistance() && want.Run.Origin.AssistanceExclusion.Reason == "" {
+		// Frozen old-code oracles differ only by this deliberately added explanation.
+		want.Run.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: "hold state unknown", Step: "(unknown)"}
+		if len(want.Assistance.Cycles) > 0 {
+			want.Run.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: "held", Step: want.Assistance.Cycles[0].Step}
+		}
+	}
 	run, err := s.Run(t.Context(), want.Run.ID)
 	requireOK(t, err)
 	repository, err := s.Repository(t.Context(), want.Repository.Canonical, nil)

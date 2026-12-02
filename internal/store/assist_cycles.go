@@ -43,7 +43,7 @@ func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 			return err
 		}
 	}
-	if !w.run.Origin.HasAssistance() {
+	if w.run.Origin.AssistanceExclusion.Reason == "" {
 		w.run.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: q.Step}
 	}
 	w.run.Origin.Assisted = true

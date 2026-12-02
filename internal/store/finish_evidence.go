@@ -10,15 +10,24 @@ import (
 )
 
 // markArmedFailure reads native evidence inside the verdict's transaction.
-func (s *Store) markArmedFailure(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
-	if r.Origin.HasAssistance() {
+func markArmedFailure(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
+	if r.Origin.HasAssistance() && r.Origin.AssistanceExclusion.Reason != "" {
 		return nil
 	}
-	var step string
-	err := tx.QueryRowContext(ctx, `SELECT step FROM assist_cycles WHERE run_id=? ORDER BY seq LIMIT 1`, r.ID).Scan(&step)
+	if r.Origin.Resumed() {
+		step := model.AssistanceUnknownStep
+		err := tx.QueryRowContext(ctx, `SELECT coalesce(json_extract(summary,'$.failure.failed_step'),?) FROM runs WHERE id=?`, step, r.Origin.ResumedFrom).Scan(&step)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return databaseError(err)
+		}
+		r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceResumed, Step: step}
+		return nil
+	}
+	var cycle model.AssistCycle
+	err := tx.QueryRowContext(ctx, `SELECT step,outcome FROM assist_cycles WHERE run_id=? ORDER BY seq LIMIT 1`, r.ID).Scan(&cycle.Step, &cycle.Outcome)
 	if err == nil {
 		r.Origin.Assisted = true
-		r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: step}
+		r.Origin.AssistanceExclusion = cycle.Exclusion()
 		return nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -32,7 +41,7 @@ func (s *Store) markArmedFailure(ctx context.Context, tx *sql.Tx, r *stateport.R
 			return refuse(corrupt, err)
 		}
 		r.Origin.HoldExcluded = true
-		r.Origin.AssistanceExclusion = model.HeldExclusion(event.Data, s.options.Clock())
+		r.Origin.AssistanceExclusion = model.HeldExclusion(event.Data)
 		return nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -47,8 +56,11 @@ func (s *Store) markArmedFailure(ctx context.Context, tx *sql.Tx, r *stateport.R
 			return err
 		}
 		r.Origin.AssistanceExclusion = stateport.ArmedStepExclusion(r.Admission.Plan, nodes)
-		r.Origin.HoldExcluded = r.Origin.AssistanceExclusion.Reason != ""
+		r.Origin.HoldExcluded = r.Origin.HoldExcluded || r.Origin.AssistanceExclusion.Reason != ""
 		break
+	}
+	if r.Origin.HasAssistance() && r.Origin.AssistanceExclusion.Reason == "" {
+		r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHoldUnknown, Step: model.AssistanceUnknownStep}
 	}
 	return nil
 }

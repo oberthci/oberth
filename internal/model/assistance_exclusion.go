@@ -1,9 +1,6 @@
 package model
 
-import (
-	"encoding/json"
-	"time"
-)
+import "encoding/json"
 
 const (
 	AssistanceHeld        = "held"
@@ -11,22 +8,32 @@ const (
 	AssistancePodReplaced = "pod replaced"
 	AssistanceHoldUnknown = "hold state unknown"
 	AssistanceResumed     = "resumed"
+	AssistanceUnknownStep = "(unknown)"
 )
 
 // AssistanceExclusion is the frozen cause and native step at the evidence decision.
-// An empty step names the root command.
+// An empty step names the root command; AssistanceUnknownStep marks lost history.
 type AssistanceExclusion struct {
 	Reason string `json:"reason"`
 	Step   string `json:"step"`
 }
 
-// HeldExclusion freezes whether the recorded hold deadline had elapsed at finish.
-func HeldExclusion(data json.RawMessage, at time.Time) AssistanceExclusion {
-	var h HeldNotice
-	_ = json.Unmarshal(data, &h)
+// HeldExclusion records an observed hold, which alone proves no outcome.
+func HeldExclusion(data json.RawMessage) AssistanceExclusion {
+	var h struct {
+		Step *string `json:"step"`
+	}
+	if json.Unmarshal(data, &h) != nil || h.Step == nil {
+		return AssistanceExclusion{Reason: AssistanceHeld, Step: AssistanceUnknownStep}
+	}
+	return AssistanceExclusion{Reason: AssistanceHeld, Step: *h.Step}
+}
+
+// Exclusion uses the recorded outcome, never the reader's clock.
+func (c AssistCycle) Exclusion() AssistanceExclusion {
 	reason := AssistanceHeld
-	if !h.HeldSince.IsZero() && h.TTLSeconds > 0 && !at.Before(h.HeldSince.Add(time.Duration(h.TTLSeconds)*time.Second)) {
+	if c.Outcome == "expired" {
 		reason = AssistanceHoldExpired
 	}
-	return AssistanceExclusion{Reason: reason, Step: h.Step}
+	return AssistanceExclusion{Reason: reason, Step: c.Step}
 }

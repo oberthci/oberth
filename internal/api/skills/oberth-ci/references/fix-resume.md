@@ -25,7 +25,10 @@ several execs in one generation share a cycle. It does not count successful fixe
 Show the ordered steps, actors, outcomes and fixed causes from cycle history. Assisted and resumed
 runs are never evidence. Assist opt-in alone, with all steps passing and no interventions, stays
 ordinary evidence. A count of zero alone does not authorize promotion. Read run_get's
-assistance_exclusion reason and step for the frozen cause; promotion refusals name that cause.
+assistance_exclusion reason and step for the frozen cause; promotion refusals identify both.
+Schema upgrades freeze recoverable historical causes; absent facts show hold state unknown
+and an (unknown) step, distinct from the root command. A hold notice alone proves no expiry;
+hold expired requires a recorded expired outcome, independent of finalization time.
 Native deadlines keep counting; neither fixes nor restarts renew the original absolute hold expiry.
 Default offers use assist.default_ttl_seconds (shipped as 180 seconds); explicit -o oberth.assist=1
 uses assist.ttl_seconds (default 1200 seconds). Read run_hold_list for the hold's remaining time

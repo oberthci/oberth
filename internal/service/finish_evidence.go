@@ -16,7 +16,7 @@ func (s *Service) finishingRun(ctx context.Context, id string) (stateport.Run, e
 	if r.Assistance.Count > 0 {
 		r.Origin.Assisted = true
 		if len(r.Assistance.Cycles) > 0 {
-			r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: r.Assistance.Cycles[0].Step}
+			r.Origin.AssistanceExclusion = r.Assistance.Cycles[0].Exclusion()
 		}
 		return r, nil
 	}
@@ -26,7 +26,7 @@ func (s *Service) finishingRun(ctx context.Context, id string) (stateport.Run, e
 	}
 	if len(held.Events) > 0 {
 		r.Origin.HoldExcluded = true
-		r.Origin.AssistanceExclusion = model.HeldExclusion(held.Events[0].Data, s.c.Now())
+		r.Origin.AssistanceExclusion = model.HeldExclusion(held.Events[0].Data)
 		return r, nil
 	}
 	for _, entry := range r.Admission.Plan.Entries {

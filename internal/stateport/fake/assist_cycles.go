@@ -50,7 +50,7 @@ func joinMemoryAssistCycle(r *stateport.Run, actor string, q stateport.HoldActio
 		cycle.Outcome, cycle.FinishedAt = outcome, new(at)
 	}
 	summarizeMemoryAssist(r)
-	if !r.Origin.HasAssistance() {
+	if r.Origin.AssistanceExclusion.Reason == "" {
 		r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: q.Step}
 	}
 	r.Origin.Assisted = true

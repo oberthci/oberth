@@ -173,7 +173,7 @@ func (s *Store) saveVerdict(ctx context.Context, tx *sql.Tx, r *stateport.Run, u
 	if err := requireFinishable(ctx, tx, *r, update.Revision); err != nil {
 		return err
 	}
-	if err := s.markArmedFailure(ctx, tx, r); err != nil {
+	if err := markArmedFailure(ctx, tx, r); err != nil {
 		return err
 	}
 	if r.Origin.AssistRequested || r.Origin.Assisted {

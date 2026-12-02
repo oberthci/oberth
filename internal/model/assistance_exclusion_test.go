@@ -21,18 +21,20 @@ func TestAssistanceExclusionJSONAndReasonBudget(t *testing.T) {
 	}
 }
 
-func TestHeldExclusionDeadlineFrozenAtDecision(t *testing.T) {
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	raw, err := json.Marshal(HeldNotice{Step: "build", HeldSince: at, TTLSeconds: 60})
+func TestHeldExclusionDoesNotInferOutcome(t *testing.T) {
+	raw, err := json.Marshal(HeldNotice{Step: "build", HeldSince: time.Unix(1, 0), TTLSeconds: 60})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		after  time.Duration
-		reason string
-	}{{59 * time.Second, AssistanceHeld}, {60 * time.Second, AssistanceHoldExpired}} {
-		if got := HeldExclusion(raw, at.Add(tc.after)); got != (AssistanceExclusion{Reason: tc.reason, Step: "build"}) {
-			t.Fatal(got)
+	if got := HeldExclusion(raw); got != (AssistanceExclusion{Reason: AssistanceHeld, Step: "build"}) {
+		t.Fatal("notice invented an expiry outcome", got)
+	}
+	if got := (AssistCycle{Step: "build", Outcome: "expired"}).Exclusion(); got.Reason != AssistanceHoldExpired {
+		t.Fatal("lost recorded expiry", got)
+	}
+	for _, data := range []string{`{}`, `null`, `{"step":false}`} {
+		if got := HeldExclusion(json.RawMessage(data)); got != (AssistanceExclusion{Reason: AssistanceHeld, Step: AssistanceUnknownStep}) {
+			t.Fatal("missing historical step was called root", got)
 		}
 	}
 }

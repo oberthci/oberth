@@ -50,3 +50,10 @@ first exec/resume. Existing pickup cycles derive their operator from the first
 exec/resume audit; pickup actor/time remain in the unchanged audit. Schema-10
 fixtures pin the prior source and complete history. Upgrade, attribution repair
 and rollback tests preserve audit, foreign keys, indexes and terminal guards.
+
+Schema 12-to-13 keeps the SQL layout and freezes assistance explanations in origin
+JSON during upgrade. The schema-12 fixture comes from the source before that field
+existed and includes held, expired, replaced, unknown, root, resumed and unused runs.
+The step uses indexed durable facts once, preserves evidence flags and revisions,
+and names missing history explicitly; it never infers expiry from the open clock.
+Upgrade, page-boundary, historical run_get, freeze and rollback tests cover it.
