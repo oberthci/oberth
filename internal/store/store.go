@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/stateport"
 	"golang.org/x/sync/singleflight"
@@ -29,6 +30,8 @@ type Options struct {
 
 // Store owns independent writer, observation and reserved live reader pools.
 type Store struct {
+	eventPages                                                  generationReads[model.EventPage]
+	repositoryScopes                                            generationReads[[]string]
 	scopeReads                                                  singleflight.Group
 	eventReads                                                  singleflight.Group
 	eventGeneration                                             atomic.Uint64

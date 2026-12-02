@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -11,7 +12,7 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-// Only overlapping raw queries share work. The complete filter and committed
+// Raw queries share work within one committed generation. The complete filter and
 // generation exclude different scopes and late joins to older snapshots. Service
 // readers still own independent live authorization and public projection.
 func (s *Store) sharedEventPage(ctx context.Context, filter stateport.EventFilter, read func(context.Context, stateport.EventFilter) (model.EventPage, error)) (model.EventPage, error) {
@@ -20,13 +21,14 @@ func (s *Store) sharedEventPage(ctx context.Context, filter stateport.EventFilte
 	filter.RunIDs = slices.Clone(filter.RunIDs)
 	filter.Kinds = slices.Clone(filter.Kinds)
 	filter.RefsGlob = slices.Clone(filter.RefsGlob)
+	generation := s.eventGeneration.Load()
 	key := encode(struct {
 		Filter     stateport.EventFilter
 		Generation uint64
-	}{filter, s.eventGeneration.Load()})
-	value, err := sharedStoreRead(ctx, &s.eventReads, key, func(ctx context.Context) (model.EventPage, error) {
+	}{filter, generation})
+	value, err := generationRead(ctx, &s.eventPages, &s.eventReads, generation, key, func(ctx context.Context) (model.EventPage, error) {
 		return read(ctx, filter)
-	})
+	}, eventPageBytes)
 	return value.Clone(), err
 }
 
@@ -64,4 +66,15 @@ func sharedStoreRead[T any](ctx context.Context, group *singleflight.Group, key 
 			return result.Val.(T), nil
 		}
 	}
+}
+
+func eventPageBytes(page model.EventPage) int {
+	size := 128 + cap(page.Events)*int(reflect.TypeFor[model.AgentEvent]().Size())
+	for _, event := range page.Events {
+		size += len(event.Kind) + len(event.Upstream) + len(event.Repo) + len(event.RunID) + len(event.PromotionID) + len(event.Ref) + len(event.ObjectSHA) + len(event.Summary) + cap(event.Data)
+		if event.CommitSHA != nil {
+			size += len(*event.CommitSHA)
+		}
+	}
+	return size
 }

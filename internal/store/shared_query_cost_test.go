@@ -32,7 +32,7 @@ func checkLiveViewerQueries(t *testing.T, kind string) {
 			_, err := s.RepositoryScope(ctx, []string{"origin"})
 			return err
 		}
-		_, err := s.Events(ctx, stateport.EventFilter{Repositories: []string{"origin/team/repo"}, Limit: 200})
+		_, err := s.Events(ctx, stateport.EventFilter{Repositories: []string{"origin/team/repo"}, After: 1, Limit: 200})
 		return err
 	}
 	synctest.Test(t, func(t *testing.T) {
@@ -49,16 +49,27 @@ func checkLiveViewerQueries(t *testing.T, kind string) {
 			requireOK(t, <-done)
 		}
 	})
-	want := 4
+	want := 5
 	if kind == "catalogue" {
 		want = 1
 	}
 	if queries := p.take(); len(queries) != want {
 		t.Fatal("raw query count multiplied by viewer count", len(queries), fmt.Sprint(queries))
 	}
-	requireOK(t, read(t.Context()))
+	// HTTP viewers need not overlap: each completed call in this committed
+	// generation reuses only raw facts, independently of its authorization call.
+	for range 100 {
+		requireOK(t, read(t.Context()))
+	}
+	if got := len(p.take()); got != 0 {
+		t.Fatal("staggered viewers repeated raw queries", got)
+	}
+	requireOK(t, s.RecordEvents(t.Context(), []stateport.EventWrite{atomicEvent(s, "next-generation")}))
+	for range 100 {
+		requireOK(t, read(t.Context()))
+	}
 	if got := len(p.take()); got != want {
-		t.Fatal("completed result remained cached", got)
+		t.Fatal("committed generation did not get exactly one raw read", got, want)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -34,7 +35,9 @@ func requiredFields(v reflect.Value) error {
 	if v.Kind() == reflect.Slice {
 		var errs []error
 		for i := 0; i < v.Len(); i++ {
-			errs = append(errs, requiredFields(v.Index(i)))
+			if err := requiredFields(v.Index(i)); err != nil {
+				errs = append(errs, err)
+			}
 		}
 		return errors.Join(errs...)
 	}
@@ -42,36 +45,37 @@ func requiredFields(v reflect.Value) error {
 		return nil
 	}
 	var errs []error
-	for i := 0; i < v.NumField(); i++ {
-		f := v.Type().Field(i)
+	for i, f := range inputFields(v.Type()) {
 		value := v.Field(i)
-		key := strings.Split(f.Tag.Get("json"), ",")[0]
-		if f.Tag.Get("required") == "true" && value.IsZero() {
+		key := f.name
+		if f.required && value.IsZero() {
 			errs = append(errs, argumentError(key))
 			continue
 		}
 		if err := fieldBounds(f, value); err != nil {
 			errs = append(errs, argumentError(key))
 		}
-		errs = append(errs, requiredFields(value))
+		if err := requiredFields(value); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	return errors.Join(errs...)
 }
-func fieldBounds(f reflect.StructField, v reflect.Value) error {
+func fieldBounds(f inputField, v reflect.Value) error {
 	if v.Kind() == reflect.Pointer {
 		if v.IsNil() {
 			return nil
 		}
 		v = v.Elem()
 	}
-	if (v.Kind() == reflect.Slice || v.Kind() == reflect.Map) && v.IsNil() && f.Tag.Get("required") != "true" {
+	if (v.Kind() == reflect.Slice || v.Kind() == reflect.Map) && v.IsNil() && !f.required {
 		return nil
 	}
-	if err := repositoryField(f, v); err != nil {
+	if err := repositoryField(f.format, v); err != nil {
 		return err
 	}
-	for _, tag := range []string{"min", "max", "minItems", "maxItems", "maxBytes"} {
-		if exceedsBound(f, v, tag) {
+	for _, bound := range f.bounds {
+		if exceedsBound(f, v, bound) {
 			return refusal("input")
 		}
 	}
@@ -95,23 +99,18 @@ func logDefaults(v reflect.Value) {
 	v.FieldByName("Limit").Set(reflect.ValueOf(&limit))
 }
 
-func exceedsBound(f reflect.StructField, v reflect.Value, tag string) bool {
-	text := f.Tag.Get(tag)
-	if text == "" {
-		return false
-	}
-	bound, _ := strconv.ParseInt(text, 10, 64)
+func exceedsBound(f inputField, v reflect.Value, bound inputBound) bool {
 	n, ok := boundValue(v)
 	if !ok {
 		return false
 	}
-	if v.Kind() == reflect.Int && n == 0 && f.Tag.Get("required") != "true" {
+	if v.Kind() == reflect.Int && n == 0 && !f.required {
 		return false
 	}
-	if tag == "min" || tag == "minItems" {
-		return n < bound
+	if bound.lower {
+		return n < bound.value
 	}
-	return n > bound
+	return n > bound.value
 }
 func boundValue(v reflect.Value) (int64, bool) {
 	switch v.Kind() {
@@ -123,11 +122,11 @@ func boundValue(v reflect.Value) (int64, bool) {
 	return 0, false
 }
 
-func repositoryField(f reflect.StructField, v reflect.Value) error {
-	if v.Kind() == reflect.String && f.Tag.Get("format") == "repo" && v.String() != "" {
+func repositoryField(format string, v reflect.Value) error {
+	if v.Kind() == reflect.String && format == "repo" && v.String() != "" {
 		return reponame.ValidateSelector(v.String())
 	}
-	if f.Tag.Get("format") == "repos" {
+	if format == "repos" {
 		for i := 0; i < v.Len(); i++ {
 			if err := reponame.ValidateSelector(v.Index(i).String()); err != nil {
 				return err
@@ -135,4 +134,40 @@ func repositoryField(f reflect.StructField, v reflect.Value) error {
 		}
 	}
 	return nil
+}
+
+type inputBound struct {
+	value int64
+	lower bool
+}
+type inputField struct {
+	name     string
+	required bool
+	format   string
+	bounds   []inputBound
+}
+
+//nolint:gochecknoglobals // Immutable wire declaration metadata; decoded values are always checked afresh.
+var inputTypes sync.Map
+
+func inputFields(t reflect.Type) []inputField {
+	if value, ok := inputTypes.Load(t); ok {
+		return value.(func() []inputField)()
+	}
+	value, _ := inputTypes.LoadOrStore(t, sync.OnceValue(func() []inputField {
+		fields := make([]inputField, t.NumField())
+		for i := range fields {
+			tag := t.Field(i).Tag
+			field := inputField{name: strings.Split(tag.Get("json"), ",")[0], required: tag.Get("required") == "true", format: tag.Get("format")}
+			for _, name := range []string{"min", "max", "minItems", "maxItems", "maxBytes"} {
+				if text := tag.Get(name); text != "" {
+					number, _ := strconv.ParseInt(text, 10, 64)
+					field.bounds = append(field.bounds, inputBound{value: number, lower: name == "min" || name == "minItems"})
+				}
+			}
+			fields[i] = field
+		}
+		return fields
+	}))
+	return value.(func() []inputField)()
 }

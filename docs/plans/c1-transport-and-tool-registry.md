@@ -42,7 +42,9 @@ requirements, blocking bound, and a typed handler binding. The registry derives 
 lookup, timeout metadata and invocation from that declaration. Missing or duplicate
 declarations and unclassified tools fail construction. C2 supplies typed handlers
 through interfaces; C1 never imports C2's package. There is no reflection-based
-dispatcher or raw-JSON forwarding between handlers.
+dispatcher or raw-JSON forwarding between handlers. Argument defaults, timeout tags
+and wire bounds are read once per compiled type; each request still decodes and
+validates its own values. Returned declaration indexes are detached from metadata.
 
 One shared bounded decoder uses the standard library plainly for Oberth-owned objects:
 bound the input, refuse unknown fields and trailing data, then validate typed arguments

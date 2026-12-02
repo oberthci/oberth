@@ -14,7 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func TestEventQueriesShareOnlyOverlappingSnapshots(t *testing.T) {
+func TestEventQueriesShareCommittedSnapshots(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := &Store{}
 		f := stateport.EventFilter{Repositories: []string{"origin/team/repo"}, Limit: 200}
@@ -57,8 +57,8 @@ func TestEventQueriesShareOnlyOverlappingSnapshots(t *testing.T) {
 		}
 		p, err := s.sharedEventPage(t.Context(), f, read)
 		requireOK(t, err)
-		if p.NextAfterID != 3 {
-			t.Fatal("completed event page remained cached", p)
+		if p.NextAfterID != 2 || string(p.Events[0].Data) != `{}` || *p.Events[0].CommitSHA != "head" {
+			t.Fatal("committed event snapshot was not retained independently", p)
 		}
 	})
 }

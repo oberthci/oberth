@@ -72,10 +72,12 @@ observation](c2-service-actions-and-history.md#events-and-observation), includin
 a projection revision and its event written with the fact, plus separate progress retention. Preserve
 cursor order and replay across restarts; notices never authorize work. The fact writer
 supplies the events; C2 owns reconnect/reset semantics. Committed facts supply bounded scoped hints and subscription generations, including control changes without events; rollback/no-op stays silent. All matching generations advance before any hint is signalled, even through a pending hint, and disappear with their subscription; they support C2's in-flight read identity without another notification registry.
-Identical concurrent raw event queries and catalogue expansions share only in-flight
-SQL work, keyed by the complete filter and committed generation. Completed results
-are removed immediately; consumers receive detached copies and retain their own
-read budgets if the first reader cancels. These rows grant no authority; C2
+Identical raw event queries and catalogue expansions share SQL work by complete
+filter and committed generation, including staggered viewers after the first read.
+Each raw working set retains at most 16 results and 4 MiB of charged data; a newer
+committed generation discards the previous set. Excess results share only overlapping
+reads. Consumers receive detached copies and retain their own read budgets if the
+first reader cancels; errors and cancelled reads are not retained. These rows grant no authority; C2
 keeps its independent actor binding, projection and final delivery checks.
 Use endpoint-seek bounds and run/kind filtering before the page limit; ref matching shares this query owner. Silent internal observations bypass notifications.
 

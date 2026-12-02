@@ -15,13 +15,14 @@ func (s *Store) RepositoryScope(ctx context.Context, upstreams []string) ([]stri
 		return result, ctx.Err()
 	}
 	upstreams = slices.Clone(upstreams)
+	generation := s.eventGeneration.Load()
 	key := encode(struct {
 		Upstreams  []string
 		Generation uint64
-	}{upstreams, s.eventGeneration.Load()})
-	value, err := sharedStoreRead(ctx, &s.scopeReads, key, func(ctx context.Context) ([]string, error) {
+	}{upstreams, generation})
+	value, err := generationRead(ctx, &s.repositoryScopes, &s.scopeReads, generation, key, func(ctx context.Context) ([]string, error) {
 		return s.repositoryScope(ctx, upstreams)
-	})
+	}, repositoryScopeBytes)
 	return slices.Clone(value), err
 }
 
@@ -41,4 +42,12 @@ func (s *Store) repositoryScope(ctx context.Context, upstreams []string) ([]stri
 		result = append(result, name)
 	}
 	return result, databaseError(rows.Err())
+}
+
+func repositoryScopeBytes(repositories []string) int {
+	size := 24 + cap(repositories)*16
+	for _, repository := range repositories {
+		size += len(repository)
+	}
+	return size
 }

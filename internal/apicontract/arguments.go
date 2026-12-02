@@ -3,8 +3,10 @@ package apicontract
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -17,20 +19,51 @@ type Argument struct {
 	Position                        int
 }
 
-// Arguments flattens embedded declarations without assigning implicit positions.
-func Arguments(t reflect.Type) []Argument {
+type argumentDeclaration struct {
+	argument    Argument
+	defaultText string
+	defaultInt  int64
+	timeout     bool
+}
+
+type argumentMetadata struct {
+	fields  []argumentDeclaration
+	timeout int
+}
+
+//nolint:gochecknoglobals // Immutable metadata for compiled declaration types; no request values.
+var argumentTypes sync.Map
+
+func declaredArguments(t reflect.Type) *argumentMetadata {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
+	if value, ok := argumentTypes.Load(t); ok {
+		return value.(func() *argumentMetadata)()
+	}
+	value, _ := argumentTypes.LoadOrStore(t, sync.OnceValue(func() *argumentMetadata {
+		metadata := &argumentMetadata{fields: buildArguments(t), timeout: -1}
+		for i, field := range metadata.fields {
+			if field.timeout {
+				metadata.timeout = i
+				break
+			}
+		}
+		return metadata
+	}))
+	return value.(func() *argumentMetadata)()
+}
+
+func buildArguments(t reflect.Type) []argumentDeclaration {
 	if t.Kind() != reflect.Struct {
 		return nil
 	}
-	var fields []Argument
+	var fields []argumentDeclaration
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
 		if f.Anonymous {
-			for _, child := range Arguments(f.Type) {
-				child.Field.Index = append([]int{i}, child.Field.Index...)
+			for _, child := range declaredArguments(f.Type).fields {
+				child.argument.Field.Index = append([]int{i}, child.argument.Field.Index...)
 				fields = append(fields, child)
 			}
 			continue
@@ -40,42 +73,66 @@ func Arguments(t reflect.Type) []Argument {
 			continue
 		}
 		position, _ := strconv.Atoi(f.Tag.Get("position"))
-		fields = append(fields, Argument{Name: name, Field: f, Required: f.Tag.Get("required") == "true", Sensitive: f.Tag.Get("sensitive") == "true", Positional: position > 0 && f.Tag.Get("flag") == "-", Position: position})
+		text := f.Tag.Get("default")
+		number, _ := strconv.ParseInt(text, 10, 64)
+		fields = append(fields, argumentDeclaration{
+			argument:    Argument{Name: name, Field: f, Required: f.Tag.Get("required") == "true", Sensitive: f.Tag.Get("sensitive") == "true", Positional: position > 0 && f.Tag.Get("flag") == "-", Position: position},
+			defaultText: text, defaultInt: number, timeout: f.Tag.Get("timeout") == "true",
+		})
 	}
 	return fields
 }
 
+// Arguments flattens embedded declarations without assigning implicit positions.
+// Returned indexes belong to the caller, independent of the cached declaration.
+func Arguments(t reflect.Type) []Argument {
+	fields := declaredArguments(t).fields
+	if fields == nil {
+		return nil
+	}
+	result := make([]Argument, len(fields))
+	for i, field := range fields {
+		result[i] = cloneArgument(field.argument)
+	}
+	return result
+}
+
+func cloneArgument(argument Argument) Argument {
+	argument.Field.Index = slices.Clone(argument.Field.Index)
+	return argument
+}
+
 // TimeoutField is the single interpretation of a declaration's timeout tag.
 func TimeoutField(t reflect.Type) (Argument, bool) {
-	for _, f := range Arguments(t) {
-		if f.Field.Tag.Get("timeout") == "true" {
-			return f, true
-		}
+	metadata := declaredArguments(t)
+	if metadata.timeout < 0 {
+		return Argument{}, false
 	}
-	return Argument{}, false
+	return cloneArgument(metadata.fields[metadata.timeout].argument), true
 }
 
 // TimeoutSeconds reads the requested timeout or its declared default.
 func TimeoutSeconds(d Definition, input json.RawMessage) (string, int) {
-	f, ok := TimeoutField(d.InputType)
-	if !ok {
+	metadata := declaredArguments(d.InputType)
+	if metadata.timeout < 0 {
 		return "", 0
 	}
+	f := metadata.fields[metadata.timeout]
 	var args map[string]json.RawMessage
 	_ = json.Unmarshal(input, &args)
 	var seconds int
-	_ = json.Unmarshal(args[f.Name], &seconds)
+	_ = json.Unmarshal(args[f.argument.Name], &seconds)
 	if seconds == 0 {
-		seconds, _ = strconv.Atoi(f.Field.Tag.Get("default"))
+		seconds = int(f.defaultInt)
 	}
-	return f.Name, seconds
+	return f.argument.Name, seconds
 }
 
 // ApplyDefaults assigns only declared zero-value defaults to a decoded input.
 func ApplyDefaults(v reflect.Value) {
-	for _, f := range Arguments(v.Type()) {
-		value := v.FieldByIndex(f.Field.Index)
-		text := f.Field.Tag.Get("default")
+	for _, f := range declaredArguments(v.Type()).fields {
+		value := v.FieldByIndex(f.argument.Field.Index)
+		text := f.defaultText
 		if text == "" || !value.IsZero() {
 			continue
 		}
@@ -83,19 +140,18 @@ func ApplyDefaults(v reflect.Value) {
 		case reflect.String:
 			value.SetString(text)
 		case reflect.Int, reflect.Int64:
-			n, _ := strconv.ParseInt(text, 10, 64)
-			value.SetInt(n)
+			value.SetInt(f.defaultInt)
 		}
 	}
 }
 
 // InputTimeout clamps the declared timeout and updates the decoded input.
 func InputTimeout(v reflect.Value, maximum time.Duration) time.Duration {
-	f, ok := TimeoutField(v.Type())
-	if !ok {
+	metadata := declaredArguments(v.Type())
+	if metadata.timeout < 0 {
 		return 0
 	}
-	value := v.FieldByIndex(f.Field.Index)
+	value := v.FieldByIndex(metadata.fields[metadata.timeout].argument.Field.Index)
 	duration := min(time.Duration(value.Int())*time.Second, maximum)
 	value.SetInt(int64(duration / time.Second))
 	return duration
