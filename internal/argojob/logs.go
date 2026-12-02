@@ -105,7 +105,7 @@ func logBinding(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, entry runlog.Conta
 	return slices.ContainsFunc(slices.Concat(p.Spec.InitContainers, p.Spec.Containers), func(c core.Container) bool { return c.Name == entry.Container })
 }
 
-// LogStore archives finished containers and verifies their durable receipts.
+// LogStore archives final container snapshots and verifies their durable receipts.
 type LogStore interface {
 	Assist(context.Context, string, runlog.ContainerLog, runlog.AssistCapture) error
 	ReserveFinal(context.Context, string, runlog.ContainerLog) (*runlog.Reservation, error)
@@ -141,12 +141,9 @@ func (e *Executor) capture(ctx context.Context, t *tracking, w *wf.Workflow, pod
 				continue
 			}
 			entry := runlog.ContainerLog{NodeID: n.ID, Step: paths[n.ID].name, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: c.Name, Main: slices.ContainsFunc(own, func(status core.ContainerStatus) bool { return status.Name == c.Name })}
-			if c.State.Running != nil {
-				entry.State = runlog.Following
-			}
+			entry, ready := captureEntry(c, entry, t.archiveOnly && terminalWorkflow(w))
 			live = append(live, entry)
-			if c.State.Terminated != nil {
-				entry.FinalExit = new(int(c.State.Terminated.ExitCode))
+			if ready {
 				jobs[paths[n.ID].name] = append(jobs[paths[n.ID].name], entry)
 			}
 		}
@@ -160,6 +157,18 @@ func (e *Executor) capture(ctx context.Context, t *tracking, w *wf.Workflow, pod
 	for _, entries := range jobs {
 		e.offerCapture(t, captureJob{binding: t.binding, entries: entries})
 	}
+}
+
+func captureEntry(c core.ContainerStatus, entry runlog.ContainerLog, collection bool) (runlog.ContainerLog, bool) {
+	if c.State.Terminated != nil {
+		entry.FinalExit = new(int(c.State.Terminated.ExitCode))
+		return entry, true
+	}
+	if c.State.Running != nil {
+		entry.State = runlog.Following
+		return entry, collection
+	}
+	return entry, false
 }
 
 func (e *Executor) archivedSources(ctx context.Context, t *tracking) (map[string]bool, error) {

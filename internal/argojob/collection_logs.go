@@ -126,12 +126,23 @@ func withCollectionPod(pods []*core.Pod, p *core.Pod) []*core.Pod {
 }
 
 func capturedNode(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, entries []runlog.ContainerLog) bool {
-	if p != nil && archivePodFinished(p) {
+	if p != nil && (archivePodFinished(p) || !capturedPodContainers(p, entries)) {
 		return false
 	}
 	return (n.Fulfilled() || terminalWorkflow(w)) && len(entries) > 0 && !slices.ContainsFunc(entries, func(e runlog.ContainerLog) bool {
 		return e.State != runlog.Captured || p != nil && e.PodUID != string(p.UID)
 	})
+}
+
+func capturedPodContainers(p *core.Pod, entries []runlog.ContainerLog) bool {
+	for _, c := range slices.Concat(p.Spec.InitContainers, p.Spec.Containers) {
+		if !slices.ContainsFunc(entries, func(entry runlog.ContainerLog) bool {
+			return entry.Container == c.Name && entry.PodUID == string(p.UID) && entry.State == runlog.Captured
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 func (e *Executor) collectionReceipts(ctx context.Context, id string) (map[string][]runlog.ContainerLog, error) {

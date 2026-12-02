@@ -13,7 +13,7 @@ type SourceCapture struct {
 	Container ContainerLog
 	Open      func(context.Context) (io.ReadCloser, error)
 	Retry     func(context.Context) error
-	// Complete requests a complete bounded archive of a finished container.
+	// Complete requests a complete bounded read of the source snapshot.
 	Complete bool
 }
 

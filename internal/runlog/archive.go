@@ -5,8 +5,8 @@ import (
 	"os"
 )
 
-// ReserveFinal retries an uncommitted archive of a caller-verified finished
-// container. Ordinary Reserve remains single-attempt. Published spans never reopen.
+// ReserveFinal retries an uncommitted archive of a caller-verified final
+// container snapshot. Ordinary Reserve remains single-attempt. Published spans never reopen.
 func (s *Store) ReserveFinal(ctx context.Context, id string, entry ContainerLog) (*Reservation, error) {
 	if err := s.retryFinal(ctx, id, entry); err != nil {
 		return nil, err
@@ -94,7 +94,7 @@ func (s finalReservationStore) Reserve(ctx context.Context, id string, entry Con
 	return s.store.ReserveFinal(ctx, id, entry)
 }
 
-// Archive consumes a terminated container, retaining the existing aggregate cap.
+// Archive consumes a final container snapshot, retaining the aggregate cap.
 // Incomplete reads leave an uncommitted receipt eligible for a later archive.
 func Archive(ctx context.Context, store interface {
 	ReserveFinal(context.Context, string, ContainerLog) (*Reservation, error)

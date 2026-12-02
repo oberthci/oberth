@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -33,7 +34,7 @@ func TestTerminalPendingPodArchivesWithoutWaitingForPodCompletion(t *testing.T) 
 		deletes int
 		gap     runlog.GapReason
 		refused bool
-	}{{"pending", 1, runlog.NotRun, false}, {"absent", 0, runlog.PodMissing, false}, {"scheduled", 1, runlog.PodMissing, false}, {"initializing", 1, runlog.PodMissing, false}, {"running", 1, runlog.PodMissing, false}, {"completed", 0, "", true}, {"replaced", 0, "", true}, {"workflow-absent", 0, "", true}} {
+	}{{"pending", 1, runlog.NotRun, false}, {"absent", 0, runlog.PodMissing, false}, {"scheduled", 1, runlog.PodMissing, false}, {"initializing", 0, "", true}, {"running", 1, runlog.PodMissing, false}, {"completed", 0, "", true}, {"replaced", 0, "", true}, {"workflow-absent", 0, "", true}} {
 		t.Run(tc.live, func(t *testing.T) {
 			s, logs, kube := pendingCollectionScan(t, tc.live)
 			err := s.node(t.Context(), s.workflow.Status.Nodes["n"])
@@ -176,5 +177,49 @@ func TestCapturedMainDoesNotSkipOtherContainers(t *testing.T) {
 	}
 	if len(s.entries) != 2 || s.entries[1].Container != "wait" {
 		t.Fatal("a partial receipt skipped another completed container", s.entries)
+	}
+}
+
+func (l *neverRanLogs) Archived(_ context.Context, _ string, entries []runlog.ContainerLog) (bool, error) {
+	for _, entry := range entries {
+		if !slices.ContainsFunc(l.entries, func(old runlog.ContainerLog) bool {
+			return old.PodUID == entry.PodUID && old.Container == entry.Container
+		}) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func TestUnfinishedPodCollectionRechecksLiveWorkflow(t *testing.T) {
+	s, logs, kube := pendingCollectionScan(t, "pending")
+	live := s.workflow
+	s.workflow = live.DeepCopy()
+	live.Status.Phase = wf.WorkflowRunning
+	if err := s.node(t.Context(), s.workflow.Status.Nodes["n"]); !errors.Is(err, errArchivePending) {
+		t.Fatal("stale terminal source authorized unfinished Pod cleanup", err)
+	}
+	if collectionPodDeleteCount(kube) != 0 || len(logs.entries) != 0 {
+		t.Fatal("live Workflow lost its Pod or acquired final gap receipts", logs.entries)
+	}
+}
+
+func TestCapturedMainDoesNotSkipRunningContainers(t *testing.T) {
+	s, logs, kube := pendingCollectionScan(t, "pending")
+	n := s.workflow.Status.Nodes["n"]
+	p := s.pods[0]
+	p.Spec.Containers = append(p.Spec.Containers, core.Container{Name: "wait"})
+	p.Status.Phase = core.PodRunning
+	p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{}}}, {Name: "wait", State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}
+	if _, err := kube.CoreV1().Pods(p.Namespace).Update(t.Context(), p, meta.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	logs.entries = []runlog.ContainerLog{{NodeID: n.ID, PodUID: string(p.UID), Container: "main", State: runlog.Captured}}
+	s.old[n.ID] = slices.Clone(logs.entries)
+	if err := s.node(t.Context(), n); !errors.Is(err, errArchivePending) {
+		t.Fatal("a captured main receipt hid the running sidecar", err)
+	}
+	if collectionPodDeleteCount(kube) != 0 || len(logs.entries) != 1 {
+		t.Fatal("uncaptured running-container source was removed", logs.entries)
 	}
 }

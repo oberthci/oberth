@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/runlog"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -39,6 +40,15 @@ func (s *collectionScan) unfinishedPod(ctx context.Context, n wf.NodeStatus, cac
 		entries, gapErr := s.archiveAbsentNode(ctx, n, s.old[n.ID])
 		s.entries = append(s.entries, entries...)
 		return gapErr
+	}
+	// Capture readable snapshots before removing their source, including running
+	// sidecars of a final Workflow. Unstarted containers have no output to copy.
+	s.pods = withCollectionPod(s.pods, p)
+	readable := slices.DeleteFunc(s.podEntries(n, p), func(entry runlog.ContainerLog) bool {
+		return entry.FinalExit == nil && entry.State != runlog.Following
+	})
+	if err := e.archivedEntries(ctx, s.binding, readable); err != nil {
+		return err
 	}
 	if err := e.deleteCollectionPod(ctx, client, p); err != nil {
 		return err
@@ -79,9 +89,13 @@ func (s *collectionScan) liveUnfinishedPod(ctx context.Context, n wf.NodeStatus,
 }
 
 func (s *collectionScan) removedUnfinishedPod(ctx context.Context, n wf.NodeStatus, p *core.Pod) error {
-	entries := s.old[n.ID]
-	if len(entries) == 0 {
-		entries = []runlog.ContainerLog{{NodeID: n.ID, Step: s.paths[n.ID].name, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: "main", Main: true}}
+	entries := slices.Clone(s.old[n.ID])
+	for _, entry := range s.podEntries(n, p) {
+		if !slices.ContainsFunc(entries, func(old runlog.ContainerLog) bool {
+			return old.PodUID == entry.PodUID && old.Container == entry.Container
+		}) {
+			entries = append(entries, entry)
+		}
 	}
 	gap := runlog.Gap{Reason: runlog.PodMissing, Detail: "Unfinished Pod removed after Workflow completion."}
 	if podUnstarted(p) {
@@ -154,4 +168,28 @@ func (e *Executor) deleteCollectedPods(ctx context.Context, w *wf.Workflow) erro
 		}
 		options.Continue = pods.Continue
 	}
+}
+
+func (s *collectionScan) podEntries(n wf.NodeStatus, p *core.Pod) []runlog.ContainerLog {
+	own := authoredContainerStatuses(nodeTemplate(s.workflow, n, admissioncontract.MaxNestingDepth), p)
+	statuses := slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses)
+	for _, c := range slices.Concat(p.Spec.InitContainers, p.Spec.Containers) {
+		if !slices.ContainsFunc(statuses, func(status core.ContainerStatus) bool { return status.Name == c.Name }) {
+			statuses = append(statuses, core.ContainerStatus{Name: c.Name})
+		}
+	}
+	if len(statuses) == 0 {
+		statuses = []core.ContainerStatus{{Name: "main"}}
+	}
+	entries := make([]runlog.ContainerLog, 0, len(statuses))
+	for _, c := range statuses {
+		entry := runlog.ContainerLog{NodeID: n.ID, Step: s.paths[n.ID].name, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: c.Name, Main: c.Name == "main" || slices.ContainsFunc(own, func(status core.ContainerStatus) bool { return status.Name == c.Name })}
+		if c.State.Terminated != nil {
+			entry.FinalExit = new(int(c.State.Terminated.ExitCode))
+		} else if c.State.Running != nil {
+			entry.State = runlog.Following
+		}
+		entries = append(entries, entry)
+	}
+	return entries
 }

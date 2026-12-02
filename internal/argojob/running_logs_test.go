@@ -44,6 +44,16 @@ func TestRunningContainerIsTrackedBeforeTerminalCapture(t *testing.T) {
 	assertTrackedAvailability(t, logs, runlog.Interrupted, "missing Pod still offers follow")
 	e.capture(t.Context(), tr, w, []*core.Pod{p})
 	assertTrackedAvailability(t, logs, runlog.Following, "current Pod did not restore follow")
+	tr.archiveOnly = true
+	e.tracked[w.Name] = tr
+	w.Status.Phase = wf.WorkflowRunning
+	e.capture(t.Context(), tr, w, []*core.Pod{p})
+	if len(tr.pending) != 0 {
+		t.Fatal("unfinished Workflow finalized running container logs")
+	}
+	w.Status.Phase = wf.WorkflowFailed
+	e.capture(t.Context(), tr, w, []*core.Pod{p})
+	assertRunningSnapshotJobs(t, tr)
 	e.retire(tr)
 	assertTrackedAvailability(t, logs, runlog.Interrupted, "retired observer still offers follow")
 }
@@ -57,6 +67,18 @@ func assertTrackedAvailability(t *testing.T, logs *runlog.Store, want runlog.Cap
 	for _, entry := range entries {
 		if entry.State != want {
 			t.Fatal(label, entries)
+		}
+	}
+}
+
+func assertRunningSnapshotJobs(t *testing.T, tr *tracking) {
+	t.Helper()
+	if len(tr.pending["build"].entries) != 2 {
+		t.Fatal("final Workflow omitted readable running-container snapshots", tr.pending)
+	}
+	for _, entry := range tr.pending["build"].entries {
+		if entry.FinalExit != nil {
+			t.Fatal("running snapshot claimed a terminal exit", entry)
 		}
 	}
 }
