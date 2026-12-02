@@ -23,6 +23,10 @@ import (
 )
 
 func (o *serverOwners) sourcePart(ctx context.Context) (Part, error) {
+	budgets, err := sourcedelivery.ResolveSettings(o.settings.SourceDelivery)
+	if err != nil {
+		return Part{}, err
+	}
 	server, err := sshserver.New(sshserver.Config{Signer: o.c.hostKey, Lookup: o.sshIdentity, Run: o.gitSession, Refused: o.refusedSession, Now: o.c.clock.Now})
 	if err != nil {
 		return Part{}, err
@@ -33,7 +37,6 @@ func (o *serverOwners) sourcePart(ctx context.Context) (Part, error) {
 	}, Pod: func(ctx context.Context, ns, name string) (*core.Pod, error) {
 		return o.cluster.Kube.CoreV1().Pods(ns).Get(ctx, name, meta.GetOptions{})
 	}}
-	budgets, _ := sourcedelivery.ResolveSettings(o.settings.SourceDelivery)
 	source := sourcedelivery.New(sourcedelivery.Config{Authenticate: authentication.Authenticate, Run: o.sourceRun, Stage: o.cache.Stage, Overlay: o.assistSource, BeginDelivery: o.beginSourceDelivery, Now: o.c.clock.Now, Budgets: &budgets, Metric: o.sourceObservation, Permits: &o.c.health.source.permits, RecordFailure: func(ctx context.Context, caller sourcedelivery.Caller, started time.Time) error {
 		return o.recordDelivery(ctx, caller, runlog.InfrastructureReceipt{Kind: "source", StartedAt: started})
 	}, RecordSuccess: func(ctx context.Context, caller sourcedelivery.Caller, started time.Time) error {

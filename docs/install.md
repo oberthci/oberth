@@ -30,9 +30,10 @@ The server owns the forge pin; the profile's `SSH trust` file pins the Oberth se
 `--upstream <name>` selects an identity with its settings; otherwise reuse a match or host.
 Use the printed path for accounts/releases; [bind](agents.md#install-invite-and-join).
 Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes source delivery.
-Chart: `sourceDelivery.concurrentRuns`; upgrades retain it; 4 restores the default.
+Chart: `sourceDelivery.concurrentRuns`; upgrades retain explicit choices; 4 resets the size.
 Review adds one row for non-default or changed sizing; admission remains independent.
-Qualify larger profiles on Linux with measured scratch headroom and native resources.
+Older charts accept omitted/default sizing; an explicit non-default size needs support.
+Archives need at most half of `storage.size`: N=30 fits 10Gi; use 24Gi for N=100.
 ## A second installation in the same cluster
 Choose another namespace and two unused node ports. The pipeline namespace defaults to
 `<namespace>-runs`; `--pipeline-namespace` selects another. For example:

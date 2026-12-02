@@ -1,11 +1,33 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 )
+
+func TestSourcePartsRefuseInvalidSizing(t *testing.T) {
+	for name, start := range map[string]func(*serverOwners, context.Context) (Part, error){
+		"cache": (*serverOwners).cachePart, "source": (*serverOwners).sourcePart,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := testComposition(t)
+			c.config.DatabaseFile = t.TempDir() + "/state.db"
+			c.hostKey = observationSigner(t)
+			o := &serverOwners{c: c, settings: serverRuntime{SourceDelivery: &sourcedelivery.Settings{ConcurrentRuns: 101}}}
+			_, err := start(o, t.Context())
+			if err == nil || !strings.Contains(err.Error(), "source runs must be between 1 and 100") {
+				t.Fatal("startup did not propagate sizing refusal", err)
+			}
+			if c.source != nil || c.ssh != nil || o.cache != nil {
+				t.Fatal("invalid sizing partially started source delivery")
+			}
+		})
+	}
+}
 
 func TestRuntimeSourceTupleReachesStatusAndRejectsExplicitZero(t *testing.T) {
 	for _, b := range []*sourcedelivery.Settings{nil, {}, {ConcurrentRuns: 30}, {ConcurrentRuns: 101}} {
@@ -30,9 +52,9 @@ func TestRuntimeSourceTupleReachesStatusAndRejectsExplicitZero(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := "exports=1 archives=2 transfers=2 auth=32 workflow_waiters=16"
+		want := "concurrent_runs=4 exports=1 archives=3 transfers=2 auth=32 workflow_waiters=16"
 		if b != nil {
-			want = "exports=2 archives=4 transfers=4 auth=34 workflow_waiters=16"
+			want = "concurrent_runs=30 exports=2 archives=6 transfers=4 auth=34 workflow_waiters=16"
 		}
 		checkSourceStatusSetting(t, r, want)
 	}

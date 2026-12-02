@@ -9,11 +9,11 @@ type Settings struct {
 
 const DefaultConcurrentRuns = 4
 
-// ResolveSettings keeps builders below transfers, and reserves an archive for
-// every active load. Auth covers an initial burst plus all active rechecks.
+// ResolveSettings keeps builders below transfers, and reserves archives for
+// every active load plus assist builders outside T. Auth covers active rechecks.
 // The per-Workflow waiter ceiling stays fixed independently of fleet size.
-// The conservative sizing rule retains the four-run allocation by default;
-// larger profiles require Linux burst and scratch-headroom qualification.
+// Linux cold-burst measurements support sixteen runs per builder; installation
+// validates archive headroom against the data volume.
 func ResolveSettings(input *Settings) (Budgets, error) {
 	runs := DefaultConcurrentRuns
 	if input != nil {
@@ -24,6 +24,6 @@ func ResolveSettings(input *Settings) (Budgets, error) {
 	}
 	exports := (runs + 15) / 16
 	transfers := 2 * exports
-	return Budgets{Exports: exports, Archives: transfers, Transfers: transfers,
+	return Budgets{Exports: exports, Archives: transfers + exports, Transfers: transfers,
 		Auth: max(32, runs+transfers), WorkflowWaiters: 16}, nil
 }

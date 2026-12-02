@@ -104,7 +104,7 @@ func (m Maintenance) rollbackPlan(ctx context.Context, r Record) (*Plan, error) 
 	if earlier.schema() != r.Options.Schema || earlier.protocol().SchemaIdentity != r.Options.Protocol.SchemaIdentity || earlier.protocol().AuditDomain != r.Options.Protocol.AuditDomain {
 		return nil, problem("restore-proof", nil)
 	}
-	c := deployedChoices(Choices{Context: r.Context, Namespace: r.Namespace, Values: operatorValues(merge(earlier.chart.Values, r.Source.Values))}, r.Source.Values)
+	c := deployedChoices(Choices{Context: r.Context, Namespace: r.Namespace, Values: operatorValues(r.Source.Values)}, r.Source.Values)
 	// The recorded configuration replaces the current release's choices;
 	// merging would retain fields introduced by the release being rolled back.
 	c.replaceValues = true

@@ -47,6 +47,7 @@ func TestChartRejectsInvalidSourceSizing(t *testing.T) {
 
 func TestSourceSizingReviewUsesOneRowAndSurvivesUpgrade(t *testing.T) {
 	f := setup(t)
+	f.choices.Values = map[string]any{"storage": map[string]any{"size": "24Gi"}}
 	baseline := prepare(t, f).Review()
 	for _, runs := range []int{30, 100} {
 		f.choices.SourceConcurrentRuns = new(runs)
@@ -60,7 +61,7 @@ func TestSourceSizingReviewUsesOneRowAndSurvivesUpgrade(t *testing.T) {
 	f.choices = installer.Choices{Context: "test"}
 	p := prepare(t, f)
 	requireSourceRow(t, p.Review(), 1)
-	if !strings.Contains(strings.Join(p.Review(), "\n"), "100 runs; build/archive/transfer/auth/wait=7/14/14/114/16") {
+	if !strings.Contains(strings.Join(p.Review(), "\n"), "100 runs; build/archive/transfer/auth/wait=7/21/14/114/16") {
 		t.Fatal("upgrade lost sized limits", p.Review())
 	}
 	f.choices.SourceConcurrentRuns = new(4)
@@ -130,7 +131,7 @@ func TestCompletionRefusesSourceSizingChanges(t *testing.T) {
 	f.engine.CheckEndpoint = func(context.Context, installer.Profile) error { return nil }
 	for _, c := range []installer.Choices{
 		{Context: f.choices.Context, SourceConcurrentRuns: new(30)},
-		{Context: f.choices.Context, Values: map[string]any{"sourceDelivery": map[string]any{"concurrentRuns": 100}}},
+		{Context: f.choices.Context, Values: map[string]any{"sourceDelivery": map[string]any{"concurrentRuns": 100}, "storage": map[string]any{"size": "24Gi"}}},
 	} {
 		_, err := m.PlanUpgrade(t.Context(), target, c, installer.UpgradeOptions{})
 		var problem *installer.Problem
@@ -148,6 +149,7 @@ func TestCompletionRefusesSourceSizingChanges(t *testing.T) {
 func TestSignedUpgradeAndRollbackKeepSourceSizing(t *testing.T) {
 	f := setup(t)
 	f.choices.SourceConcurrentRuns = new(30)
+	f.choices.Values = map[string]any{"storage": map[string]any{"size": "24Gi"}}
 	apply(t, f, prepare(t, f))
 	m := upgradeFixtureAfter(t, &f)
 	p, err := m.PlanUpgrade(t.Context(), f.release, installer.Choices{Context: "test", SourceConcurrentRuns: new(100)}, installer.UpgradeOptions{NoBackup: true})

@@ -152,6 +152,7 @@ func operationProblems() map[string]Problem {
 	return map[string]Problem{
 		"source-delivery-completion": {Reason: "Finish the interrupted upgrade first.", Remedy: "Run oberth upgrade to complete it, then repeat --source-concurrent-runs with the desired sizing."},
 		"source-delivery-chart":      {Reason: "Chart lacks source delivery sizing.", Remedy: "Select a release whose chart includes sourceDelivery.concurrentRuns."},
+		"source-delivery-storage":    {Reason: "Source archives need more data storage.", Remedy: "Increase storage.size to reserve half the data volume for source archives, or lower --source-concurrent-runs."},
 		"source-delivery":            {Reason: "Source delivery settings are invalid.", Remedy: "Set --source-concurrent-runs from 1 to 100; use sourceDelivery.concurrentRuns in chart values."},
 		"run-policy":                 {Reason: "Run namespace policy is invalid.", Remedy: "Set --run-policy to the reviewed namespace allocation and native defaults JSON; qualify G2 before activation."},
 		"resource-choices":           {Reason: "Native resource settings are invalid.", Remedy: "Set --resources to native CPU, memory and ephemeral requests/limits by component; review at drain."},

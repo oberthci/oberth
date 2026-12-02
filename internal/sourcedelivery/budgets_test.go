@@ -9,7 +9,7 @@ import (
 
 func TestSourceBudgetsDefaultAndCeilings(t *testing.T) {
 	b, err := ResolveBudgets(nil)
-	if err != nil || b != (Budgets{1, 2, 2, 32, 16}) {
+	if err != nil || b != (Budgets{1, 3, 2, 32, 16}) {
 		t.Fatal("default tuple", b, err)
 	}
 	for _, b := range []Budgets{{2, 4, 4, 32, 16}, {4, 8, 8, 128, 16}, {8, 32, 32, 128, 16}} {

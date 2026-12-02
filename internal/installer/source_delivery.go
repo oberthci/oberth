@@ -7,20 +7,52 @@ import (
 
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 	"helm.sh/helm/v3/pkg/chart"
+	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 func sourceDeliveryValues(ch *chart.Chart, values map[string]any, namespace string) (map[string]any, error) {
-	if values["sourceDelivery"] != nil && ch.Values["sourceDelivery"] == nil {
-		return nil, problem("source-delivery-chart", nil)
+	selected, err := sourceDeliverySettings(values)
+	if err != nil {
+		return nil, err
+	}
+	supported := ch.Values["sourceDelivery"] != nil
+	if !supported {
+		if selected != nil && selected.ConcurrentRuns != sourcedelivery.DefaultConcurrentRuns {
+			return nil, problem("source-delivery-chart", nil)
+		}
+		values = copyValues(values)
+		delete(values, "sourceDelivery")
 	}
 	resolved, err := inputs(ch, values, namespace)
 	if err != nil {
 		return nil, err
 	}
-	if _, err = sourceDeliverySettings(resolved); err != nil {
+	settings, err := sourceDeliverySettings(resolved)
+	if err != nil {
 		return nil, err
 	}
+	if settings != nil {
+		if err = sourceDeliveryStorage(resolved, settings); err != nil {
+			return nil, err
+		}
+	}
+	// Save only a selected size; chart defaults must not become operator choices.
+	if selected == nil || !supported {
+		delete(resolved, "sourceDelivery")
+	}
 	return resolved, nil
+}
+
+func sourceDeliveryStorage(values map[string]any, settings *sourcedelivery.Settings) error {
+	storage, _ := values["storage"].(map[string]any)
+	size, _ := storage["size"].(string)
+	capacity, err := resource.ParseQuantity(size)
+	b, _ := sourcedelivery.ResolveSettings(settings)
+	required := resource.NewQuantity(2*int64(b.Archives)*sourcedelivery.MaxMainArchiveBytes, resource.BinarySI)
+	if err != nil || capacity.Cmp(*required) < 0 {
+		return problem("source-delivery-storage", err)
+	}
+	return nil
 }
 
 func sourceDeliverySettings(values map[string]any) (*sourcedelivery.Settings, error) {
