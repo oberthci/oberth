@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestArmedEvidenceUsesFinalNativeAttempt(t *testing.T) {
+func TestArmedEvidenceChecksEveryNativeAttempt(t *testing.T) {
 	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", HoldEligible: true, HoldArmed: true}}}
 	for _, test := range []struct {
 		name     string
@@ -25,7 +25,7 @@ func TestArmedEvidenceUsesFinalNativeAttempt(t *testing.T) {
 		{"restarted_passed", []stateport.Node{{Path: "build", Status: stepmodel.StepPassed, PodRestarted: true}}, true},
 		{"restarted_skipped", []stateport.Node{{Path: "build", Status: stepmodel.StepSkipped, NeverRunSkip: true, PodRestarted: true}}, true},
 		{"passed", []stateport.Node{{Path: "build", Status: stepmodel.StepPassed}}, false},
-		{"retry_passed", []stateport.Node{{Path: "build", Attempt: 2, Status: stepmodel.StepPassed, PodUID: "final-pod", PodContinuity: true}, {Path: "build", Attempt: 1, Status: stepmodel.StepFailed}}, false},
+		{"retry_passed", []stateport.Node{{Path: "build", Attempt: 2, Status: stepmodel.StepPassed, PodUID: "final-pod", PodContinuity: true}, {Path: "build", Attempt: 1, Status: stepmodel.StepFailed}}, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			for i := range test.nodes {
@@ -99,6 +99,24 @@ func TestPodContinuityEvidenceUsesWholeRun(t *testing.T) {
 			unarmed.Entries[0].HoldArmed = false
 			if stateport.ArmedStepMayHaveHeld(unarmed, nodes) {
 				t.Fatal("unarmed run lost evidence", path, uid)
+			}
+		}
+	}
+}
+
+func TestArmedEarlierAttemptCannotBecomeEvidence(t *testing.T) {
+	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "group.build", HoldArmed: true}}}
+	for _, status := range []stepmodel.StepStatus{stepmodel.StepFailed, stepmodel.StepUnknown, stepmodel.StepSkipped} {
+		for _, reversed := range []bool{false, true} {
+			nodes := []stateport.Node{
+				{NodeID: "old", Path: "group.build", Attempt: 1, Order: []int{0, 0}, Status: status, Exit: new(7), PodUID: "old-pod", PodContinuity: true},
+				{NodeID: "new", Path: "group.build", Attempt: 2, Order: []int{1, 0}, Status: stepmodel.StepPassed, Exit: new(0), PodUID: "new-pod", PodContinuity: true},
+			}
+			if reversed {
+				nodes[0], nodes[1] = nodes[1], nodes[0]
+			}
+			if !stateport.ArmedStepMayHaveHeld(plan, nodes) {
+				t.Fatal("earlier potentially held attempt became evidence", status, reversed)
 			}
 		}
 	}

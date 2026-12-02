@@ -15,7 +15,7 @@ import (
 
 func TestErrorOnlyRetriesDiscoverEveryFailedAttempt(t *testing.T) {
 	t.Parallel()
-	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError, wf.RetryPolicyOnTransientError} {
+	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError} {
 		leaf := wf.Template{Name: "build", Container: &core.Container{Command: []string{"bash", "-c"}}, RetryStrategy: &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: policy, Backoff: &wf.Backoff{Duration: "30s", Factor: new(intstr.FromInt(2))}}}
 		p := nativebinding.Preparation{Assist: true, HelperImage: "oberth.ci/helper:1"}
 		if err := armHold(&leaf, &wf.Workflow{}, p, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
@@ -93,7 +93,7 @@ func TestBArmingConfigurationBounds(t *testing.T) {
 }
 
 func TestErrorRetryWrapperHoldsFirstFailedExit(t *testing.T) {
-	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError, wf.RetryPolicyOnTransientError} {
+	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError} {
 		leaf := wf.Template{Container: &core.Container{Command: []string{"sh", "-c"}}, RetryStrategy: &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: policy}}
 		if err := armHold(&leaf, &wf.Workflow{}, nativebinding.Preparation{Assist: true, HelperImage: "oberth.ci/helper:1"}, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
 			t.Fatal(err)

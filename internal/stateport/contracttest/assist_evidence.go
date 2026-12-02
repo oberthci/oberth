@@ -9,6 +9,7 @@ import (
 )
 
 type inspectionEvidenceCase struct {
+	priorFailure                         bool
 	name                                 string
 	status                               stepmodel.RunStatus
 	inspect                              bool
@@ -21,6 +22,8 @@ type inspectionEvidenceCase struct {
 
 func checkInspectionEvidence(t *testing.T, f RunFixture) {
 	for _, test := range []inspectionEvidenceCase{
+		{name: "armed_retry_after_unobserved_hold", status: stepmodel.RunPassed, armed: true, native: stepmodel.StepPassed, priorFailure: true, excluded: true},
+		{name: "unarmed_retry_after_failure", status: stepmodel.RunPassed, native: stepmodel.StepPassed, priorFailure: true},
 		{name: "armed_tolerated_failure", excluded: true, status: stepmodel.RunPassed, armed: true, native: stepmodel.StepFailed},
 		{name: "armed_error", excluded: true, status: stepmodel.RunPassed, armed: true, native: stepmodel.StepUnknown},
 		{name: "armed_missing", excluded: true, status: stepmodel.RunPassed, armed: true},
@@ -131,6 +134,10 @@ func inspectionNodes(test inspectionEvidenceCase) []stateport.Node {
 		node.Exit, node.PodUID, node.PodContinuity = nil, "", false
 	}
 	nodes := []stateport.Node{node}
+	if test.priorFailure {
+		nodes[0].Attempt = 2
+		nodes = append(nodes, stateport.Node{PodContinuity: true, PodUID: "old-pod", NodeID: "old", Path: "build", Attempt: 1, Status: stepmodel.StepFailed, Exit: new(7)})
+	}
 	if test.unarmedRestart {
 		nodes = append(nodes, stateport.Node{PodContinuity: true, PodUID: "unarmed-pod", NodeID: "unarmed", Path: "other", Attempt: 1, Status: stepmodel.StepPassed, PodRestarted: true, Exit: new(0)})
 	}

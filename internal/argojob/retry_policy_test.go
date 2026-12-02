@@ -147,7 +147,7 @@ func checkErrorRetryArming(t *testing.T, w *wf.Workflow, view admissioncontract.
 func TestAssistFailureRetryPoliciesStayUnarmed(t *testing.T) {
 	t.Parallel()
 	for _, run := range []string{"helm", "terraform"} {
-		for _, policy := range []wf.RetryPolicy{"", wf.RetryPolicyAlways, wf.RetryPolicyOnFailure} {
+		for _, policy := range []wf.RetryPolicy{"", wf.RetryPolicyAlways, wf.RetryPolicyOnFailure, wf.RetryPolicyOnTransientError} {
 			for _, limit := range []int{0, 2} {
 				t.Run(fmt.Sprintf("%s/%s/%d", run, policy, limit), func(t *testing.T) {
 					w := retryRunWorkflow(t, run)
@@ -183,7 +183,7 @@ func checkFailureRetryArming(t *testing.T, w *wf.Workflow, view admissioncontrac
 
 func TestAssistInheritedErrorRetryPolicies(t *testing.T) {
 	t.Parallel()
-	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError, wf.RetryPolicyOnTransientError} {
+	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError} {
 		for _, scope := range []string{"leaf", "workflow", "defaults", "group", "override"} {
 			t.Run(string(policy)+"/"+scope, func(t *testing.T) {
 				w := errorRetryWorkflow(t, policy, scope)
@@ -241,5 +241,21 @@ func checkFirstFailureHoldGate(t *testing.T, leaf *wf.Template) {
 	}
 	if values["OBERTH_HOLD_ATTEMPT"] != "0" || values["OBERTH_HOLD_LIMIT"] != "0" {
 		t.Fatal("failed exit would wait for error retries", values)
+	}
+}
+
+func TestAssistTransientRetryPoliciesStayUnarmed(t *testing.T) {
+	t.Parallel()
+	for _, scope := range []string{"leaf", "workflow", "defaults", "group", "override"} {
+		t.Run(scope, func(t *testing.T) {
+			w := errorRetryWorkflow(t, wf.RetryPolicyOnTransientError, scope)
+			view := prepareExplicitCommands(t, w)
+			for _, entry := range view.Plan.Entries {
+				leaf := view.Workflow.GetTemplateByName(entry.Template)
+				if entry.HoldArmed || entry.HoldEligible || entry.UnarmedReason() != "not armed: retries on failure" || leaf.Container.Command[0] == "/oberth-hold/bin/oberth-hold" {
+					t.Fatal("transient errors can retry a failed main exit", scope, entry, leaf.Container)
+				}
+			}
+		})
 	}
 }

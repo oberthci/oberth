@@ -111,9 +111,9 @@ func holdRetryRefusal(r *wf.RetryStrategy) string {
 		return ""
 	}
 	switch r.RetryPolicyActual() {
-	case wf.RetryPolicyOnError, wf.RetryPolicyOnTransientError:
+	case wf.RetryPolicyOnError:
 		return ""
-	case wf.RetryPolicyAlways, wf.RetryPolicyOnFailure:
+	case wf.RetryPolicyAlways, wf.RetryPolicyOnFailure, wf.RetryPolicyOnTransientError:
 		return holdRetriesFailure
 	default:
 		return holdRetryUnsupported

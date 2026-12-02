@@ -170,7 +170,7 @@ func TestBEligibilityShapeAndRetryClauses(t *testing.T) {
 			}
 		})
 	}
-	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError, wf.RetryPolicyOnTransientError} {
+	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError} {
 		w := simpleWorkflow()
 		w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(0)), RetryPolicy: policy}
 		if !holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0].HoldEligible {

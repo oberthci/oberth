@@ -45,7 +45,7 @@ func TestHoldSharedUseHasBoundedUnarmedReason(t *testing.T) {
 }
 
 func TestHoldRetryPolicyDecisionIgnoresErrorRetryBudget(t *testing.T) {
-	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError, wf.RetryPolicyOnTransientError} {
+	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError} {
 		for _, strategy := range []*wf.RetryStrategy{{RetryPolicy: policy}, {RetryPolicy: policy, Expression: "true"}, {RetryPolicy: policy, Limit: new(intstr.FromString("{{inputs.parameters.limit}}"))}} {
 			if reason := holdRetryRefusal(strategy); reason != "" {
 				t.Fatal(strategy, reason)

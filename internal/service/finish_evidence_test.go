@@ -86,3 +86,25 @@ func checkHeldToleratedFailure(t *testing.T, outcome string) {
 		t.Fatal("held run published", pubs)
 	}
 }
+
+func TestUnobservedHeldRetryCannotProjectOrPromote(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunRunning)
+	r.Origin.AssistRequested = true
+	r.Admission.Plan.Entries[0].HoldArmed = true
+	f.store.native.SeedRun(r)
+	// No held event or intervention was observed. Both native pods have continuity.
+	f.store.native.SeedNodes(r.ID, []stateport.Node{
+		{NodeID: "failed", Path: "build", Attempt: 1, Status: stepmodel.StepFailed, Exit: new(7), PodUID: "first", PodContinuity: true},
+		{NodeID: "passed", Path: "build", Attempt: 2, Status: stepmodel.StepPassed, Exit: new(0), PodUID: "second", PodContinuity: true},
+	})
+	if err := f.s.Finished(t.Context(), service.FinishedRun{RunID: r.ID, Status: stepmodel.RunPassed, NativePhase: new(stepmodel.NativeSucceeded)}); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := f.store.Run(t.Context(), r.ID)
+	if err != nil || stored.Status != stepmodel.RunPassed || !stored.Origin.HoldExcluded || stored.Origin.Assisted || len(f.store.native.PublicationValues()) != 0 {
+		t.Fatal("unobserved earlier hold became CI evidence", stored, err)
+	}
+	_, err = f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
+	requireCode(t, err, publicerr.Forbidden)
+}
