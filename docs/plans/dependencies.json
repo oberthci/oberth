@@ -995,6 +995,16 @@
         "C13"
       ]
     },
+    "internal/releaseverify/verifytest": {
+      "owner": "C13",
+      "kind": "test_only",
+      "contents": "Signed-release fixtures and consumer test-binary compiler; never product imports",
+      "consumers": [
+        "C9",
+        "C11",
+        "C13"
+      ]
+    },
     "internal/testdb": {
       "owner": "C7",
       "kind": "test_only",
@@ -1637,6 +1647,9 @@
     "internal/logcontract": []
   },
   "test_allow": {
+    "hack/checkfixture": [
+      "internal/releaseverify/verifytest"
+    ],
     "internal/sshserver": [
       "internal/gitssh"
     ],
