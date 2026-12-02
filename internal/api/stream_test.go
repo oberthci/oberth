@@ -56,8 +56,8 @@ func startSSE(f *fixture, path, method, body string) *pendingRequest {
 func waitBody() string {
 	return `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"run_wait","arguments":{"id":"12345678"}}}`
 }
-func TestLongPollAcceptsOneRefusesTwoAndReleases(t *testing.T) {
-	started := make(chan struct{}, 1)
+func TestLongPoll64Accepts65RefusesAndReleases(t *testing.T) {
+	started := make(chan struct{}, 64)
 	release := make(chan struct{})
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
 		b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
@@ -71,7 +71,7 @@ func TestLongPollAcceptsOneRefusesTwoAndReleases(t *testing.T) {
 		}}
 	})
 	var wg sync.WaitGroup
-	for i := 0; i < 1; i++ {
+	for i := 0; i < 64; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -81,7 +81,7 @@ func TestLongPollAcceptsOneRefusesTwoAndReleases(t *testing.T) {
 			}
 		}()
 	}
-	for i := 0; i < 1; i++ {
+	for i := 0; i < 64; i++ {
 		<-started
 	}
 	over := make(chan *httptest.ResponseRecorder, 1)
@@ -98,11 +98,11 @@ func TestLongPollAcceptsOneRefusesTwoAndReleases(t *testing.T) {
 	inputs, _, _ := f.bindings.EventsWait.Handler.(*fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]).Observed()
 	close(release)
 	wg.Wait()
-	if len(inputs) != 1 {
+	if len(inputs) != 64 {
 		t.Fatal("saturated observation reached service preparation")
 	}
 	if accepted {
-		t.Fatal("2th observation reached its handler")
+		t.Fatal("65th observation reached its handler")
 	}
 	assertSuccess(t, request(f, "POST", "/api/events/wait", []byte(`{}`)))
 }
@@ -170,9 +170,9 @@ func TestPrivateBoundedDiagnosticsContract(t *testing.T) {
 		t.Fatal(string(data))
 	}
 }
-func TestNativeStreamAcceptsOneRefusesTwoAndCancellationClosesSource(t *testing.T) {
-	opened := make(chan struct{}, 1)
-	closed := make(chan struct{}, 2)
+func TestNative64Accepts65RefusesAndCancellationClosesSource(t *testing.T) {
+	opened := make(chan struct{}, 64)
+	closed := make(chan struct{}, 65)
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
 		c.Streams = &fake.Streams{Open: func(context.Context, apicontract.Caller, apicontract.ContainerArgs) (io.ReadCloser, error) {
 			reader, writer := io.Pipe()
@@ -181,7 +181,7 @@ func TestNativeStreamAcceptsOneRefusesTwoAndCancellationClosesSource(t *testing.
 		}}
 	})
 	pending := []*pendingRequest{}
-	for i := 0; i < 1; i++ {
+	for i := 0; i < 64; i++ {
 		c := admin()
 		c.CredentialID = fmt.Sprint(i)
 		f.auth.Set(c, nil)
@@ -205,7 +205,7 @@ func TestNativeStreamAcceptsOneRefusesTwoAndCancellationClosesSource(t *testing.
 		for _, p := range pending {
 			<-p.joined
 		}
-		t.Fatal("second native stream reached its source")
+		t.Fatal("65th native stream reached its source")
 	}
 
 	for _, p := range pending {
@@ -214,7 +214,7 @@ func TestNativeStreamAcceptsOneRefusesTwoAndCancellationClosesSource(t *testing.
 	for _, p := range pending {
 		<-p.joined
 	}
-	for i := 0; i < 1; i++ {
+	for i := 0; i < 64; i++ {
 		<-closed
 	}
 	if f.clock.ActiveTickers() != 0 {

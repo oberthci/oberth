@@ -231,15 +231,16 @@ C2/C3/C4/C5/C7/C9/C10 import.
   Lazy reads observe domain facts only. Cancellation and terminal persistence have one CAS winner.
   Retention is initially 25 hours, extended once to one hour after materialization, capped at 26 hours from creation.
   The existing source_delivery.concurrent_runs input N (1..100, default 4) also sizes agents.
-  Use one separately scoped uplink identity per agent. Each identity gets four active and 1024 retained
-  Tasks; the server caps live-deadline Tasks at 4N and unexpired retained Tasks at 1024N atomically.
+  Use one separately scoped uplink identity per agent. Each identity gets 64 active and 1024 retained
+  Tasks; the server caps live-deadline Tasks at 64+4N and unexpired retained Tasks at 1024N atomically.
   Admission settles the caller's overdue orphans and reaps expiry; other owners' expired deadlines
   cannot pin the active ceiling. Durable Tasks hold no stream or background timer.
-  Web event waits allow one per identity and N globally; MCP discovery retains no sessions.
+  The 64 identity floor preserves existing clients; fleet room is N connections and 4N Tasks.
+  Web event waits allow 64 per identity and 64+N globally; MCP discovery retains no sessions.
 - Request streams reauthenticate at 30 seconds with a five-second budget;
   changed authority closes delivery. Event summaries follow the public message
   contract and data stays within 8 KiB.
-- Native log streams: one per identity and N per server (at most 100); access checks each second, credential
+- Native log streams: 64 per identity and 64+N per server (at most 164); access checks each second, credential
   rechecks at 30 seconds, five-second checks and 30-second writes; close the source and
   join the watcher on cancellation. Keep C8's bounded scans. MCP `run_logs` defaults to
   200 tail lines only when no window filter is present; explicit zero/false/empty

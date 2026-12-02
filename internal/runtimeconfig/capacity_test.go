@@ -19,3 +19,21 @@ func TestCapacityUsesOneBoundedInput(t *testing.T) {
 		}
 	}
 }
+
+func TestCapacityPreservesIdentityCapacityAndFleetRoom(t *testing.T) {
+	for _, tc := range []struct{ n, connections, tasks int }{{1, 65, 68}, {4, 68, 80}, {30, 94, 184}, {100, 164, 464}} {
+		c, err := ResolveCapacity(&Capacity{ConcurrentRuns: tc.n})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.GlobalConnections() != tc.connections || c.GlobalObservations() != tc.tasks {
+			t.Fatal("fleet ceilings differ", tc, c)
+		}
+		if ConnectionsPerIdentity != 64 || ObservationsPerIdentity != 64 {
+			t.Fatal("single-identity capacity regressed")
+		}
+		if c.GlobalConnections()-ConnectionsPerIdentity < tc.n || c.GlobalObservations()-ObservationsPerIdentity < 4*tc.n {
+			t.Fatal("one identity can consume the fleet's room", tc)
+		}
+	}
+}

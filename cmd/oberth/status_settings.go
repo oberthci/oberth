@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 )
 
@@ -84,12 +84,10 @@ func (s *settingsRows) server(c serverConfig, r serverRuntime) {
 	s.add("admission timeout seconds", r.AdmissionTimeoutSeconds)
 	s.add("source client burst", r.SourceClientBurst)
 	b, _ := sourcedelivery.ResolveSettings(r.SourceDelivery)
-	runs := runtimeconfig.DefaultConcurrentRuns
-	if r.SourceDelivery != nil {
-		runs = r.SourceDelivery.ConcurrentRuns
-	}
+	capacity, _ := runtimeconfig.ResolveCapacity(r.SourceDelivery)
+	runs := capacity.ConcurrentRuns
 	s.add("source delivery", fmt.Sprintf("concurrent_runs=%d exports=%d archives=%d transfers=%d auth=%d workflow_waiters=%d", runs, b.Exports, b.Archives, b.Transfers, b.Auth, b.WorkflowWaiters))
-	s.observe("agent observation", fmt.Sprintf("agents=%d tasks=%d retained=%d waits=%d streams=%d", runs, runtimeconfig.ObservationsPerIdentity*runs, runtimeconfig.RetainedObservationsPerIdentity*runs, runs, runs))
+	s.observe("agent observation", fmt.Sprintf("agents=%d tasks=%d retained=%d waits=%d streams=%d", runs, capacity.GlobalObservations(), runtimeconfig.RetainedObservationsPerIdentity*runs, capacity.GlobalConnections(), capacity.GlobalConnections()))
 	s.add("receive input bytes", r.ReceiveMaxInputBytes)
 	s.add("default branch", r.DefaultBranch)
 	s.add("image prefixes", r.ImagePrefixes)

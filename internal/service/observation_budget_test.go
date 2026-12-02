@@ -12,7 +12,7 @@ func TestObservationBudgetSharesToolsAndRenewedCredentials(t *testing.T) {
 	f, _, _, _ := realNoticeFixture(t)
 	first := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID})
 	createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
-	for range 2 {
+	for range 62 {
 		createObservation(t, f, "events_wait", apicontract.EventsWaitArgs{})
 	}
 	renewed := workerCaller()

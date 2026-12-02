@@ -71,9 +71,9 @@ func checkSourceStatusSetting(t *testing.T, r serverRuntime, want string) {
 			}
 		}
 	}
-	wantAgents := "agents=4 tasks=16 retained=4096 waits=4 streams=4"
+	wantAgents := "agents=4 tasks=80 retained=4096 waits=68 streams=68"
 	if r.SourceDelivery != nil {
-		wantAgents = "agents=30 tasks=120 retained=30720 waits=30 streams=30"
+		wantAgents = "agents=30 tasks=184 retained=30720 waits=94 streams=94"
 	}
 	foundSource, foundAgents := false, false
 	for _, row := range rows.values {

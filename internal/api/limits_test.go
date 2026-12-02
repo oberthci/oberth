@@ -12,11 +12,19 @@ func TestLongPollQuotaSharesIdentityAcrossCredentials(t *testing.T) {
 	s := &Server{config: Config{Capacity: &runtimeconfig.Capacity{ConcurrentRuns: 4}}, reservations: reservations{counts: map[string]int{}}}
 	caller := apicontract.Caller{}
 	caller.Actor.Identity = "uplink"
-	release, err := s.reserveCall(caller, apicontract.Metadata{LongPoll: true})
-	if err != nil {
-		t.Fatal(err)
+	var releases []func()
+	defer func() {
+		for _, release := range releases {
+			release()
+		}
+	}()
+	for range 64 {
+		release, err := s.reserveCall(caller, apicontract.Metadata{LongPoll: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		releases = append(releases, release)
 	}
-	defer release()
 	caller.CredentialID = "rotated"
 	if _, err := s.reserveCall(caller, apicontract.Metadata{LongPoll: true}); err == nil {
 		t.Fatal("credential rotation bypassed identity quota")

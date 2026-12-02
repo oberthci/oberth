@@ -38,8 +38,8 @@ func TestConcurrentRunSizingReachesTransportAndObservationStore(t *testing.T) {
 func checkComposedTaskBudget(t *testing.T, c *composition) {
 	t.Helper()
 	now := c.clock.Now()
-	for i := range 120 {
-		err := c.store.InsertObservation(t.Context(), stateport.ObservationRecord{ID: fmt.Sprint(i), Owner: fmt.Sprint(i / 4), Status: "working", Revision: 1, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(25 * time.Hour)})
+	for i := range 184 {
+		err := c.store.InsertObservation(t.Context(), stateport.ObservationRecord{ID: fmt.Sprint(i), Owner: fmt.Sprint(i / 64), Status: "working", Revision: 1, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(25 * time.Hour)})
 		if err != nil {
 			t.Fatal("configured Task capacity did not reach storage", i, err)
 		}
@@ -52,7 +52,7 @@ func checkComposedTaskBudget(t *testing.T, c *composition) {
 
 func checkComposedWaitBudget(t *testing.T, c *composition) {
 	t.Helper()
-	started := make(chan struct{}, 31)
+	started := make(chan struct{}, 95)
 	c.bindings.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
 		started <- struct{}{}
 		<-ctx.Done()
@@ -66,7 +66,7 @@ func checkComposedWaitBudget(t *testing.T, c *composition) {
 	var joined sync.WaitGroup
 	defer func() { cancel(); joined.Wait() }()
 	auth := c.auth.(*fake.Authenticator)
-	for i := range 30 {
+	for i := range 94 {
 		auth.Set(apicontract.Caller{Actor: actor.Actor{Identity: fmt.Sprint(i), Fingerprint: fmt.Sprint(i), Admin: true}, CredentialID: fmt.Sprint(i)}, nil)
 		r := httptest.NewRequest("POST", "/api/events/wait", strings.NewReader("{}")).WithContext(ctx)
 		r.Header.Set("Content-Type", "application/json")

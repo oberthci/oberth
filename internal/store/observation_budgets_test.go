@@ -29,7 +29,7 @@ func budgetObservation(s *Store, owner string, i int) stateport.ObservationRecor
 }
 
 func TestObservationFleetBudgets(t *testing.T) {
-	for _, n := range []int{30, 100} {
+	for _, n := range []int{4, 30, 100} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			s := sizedObservationStore(t, n)
 			for i := range n {
@@ -37,11 +37,14 @@ func TestObservationFleetBudgets(t *testing.T) {
 				for j := range 4 {
 					requireOK(t, s.InsertObservation(t.Context(), budgetObservation(s, owner, j)))
 				}
-				requireObservationRefusal(t, s.InsertObservation(t.Context(), budgetObservation(s, owner, 4)), "Identity observation limit reached.")
 			}
+			for i := range 64 {
+				requireOK(t, s.InsertObservation(t.Context(), budgetObservation(s, "coordinator", i)))
+			}
+			requireObservationRefusal(t, s.InsertObservation(t.Context(), budgetObservation(s, "coordinator", 64)), "Identity observation limit reached.")
 			extra := budgetObservation(s, "extra", 0)
 			requireObservationRefusal(t, s.InsertObservation(t.Context(), extra), "Server observation limit reached.")
-			old := budgetObservation(s, "agent-0", 0)
+			old := budgetObservation(s, "coordinator", 0)
 			old.Status, old.Revision = "cancelled", 2
 			saved, err := s.SaveObservation(t.Context(), old, 1)
 			requireOK(t, err)
@@ -56,8 +59,8 @@ func TestObservationFleetBudgets(t *testing.T) {
 
 func TestObservationGlobalOrphansDoNotPinOtherAgents(t *testing.T) {
 	s := sizedObservationStore(t, 1)
-	for i := range 4 {
-		old := budgetObservation(s, "departed", i)
+	for i := range 68 {
+		old := budgetObservation(s, fmt.Sprintf("departed-%d", i/64), i)
 		old.Deadline = s.options.Clock().Add(-time.Second)
 		requireOK(t, s.InsertObservation(t.Context(), old))
 	}
@@ -89,7 +92,7 @@ func TestObservationFleetAdmissionRace(t *testing.T) {
 	s := sizedObservationStore(t, 30)
 	var accepted atomic.Int64
 	var joined sync.WaitGroup
-	for i := range 160 {
+	for i := range 224 {
 		joined.Go(func() {
 			err := s.InsertObservation(t.Context(), budgetObservation(s, fmt.Sprint(i), 0))
 			if err == nil {
@@ -100,7 +103,7 @@ func TestObservationFleetAdmissionRace(t *testing.T) {
 		})
 	}
 	joined.Wait()
-	if accepted.Load() != 120 {
+	if accepted.Load() != 184 {
 		t.Fatal("global Task admission raced", accepted.Load())
 	}
 }

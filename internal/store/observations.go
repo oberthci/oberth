@@ -62,7 +62,7 @@ func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.Obs
 		return databaseError(err)
 	}
 	agents := s.options.Capacity.ConcurrentRuns
-	if v.Status == "working" && active >= runtimeconfig.ObservationsPerIdentity*agents {
+	if v.Status == "working" && active >= s.options.Capacity.GlobalObservations() {
 		return refuse(observationInstallation, nil)
 	}
 	if retained >= runtimeconfig.RetainedObservationsPerIdentity*agents {

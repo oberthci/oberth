@@ -15,28 +15,14 @@ import (
 )
 
 func TestAgentsHoldWaitAndStreamAtConfiguredCapacity(t *testing.T) {
-	for _, n := range []int{30, 100} {
+	for _, n := range []int{4, 30, 100} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) { checkAgentConnections(t, n) })
 	}
 }
 
 func checkAgentConnections(t *testing.T, n int) {
 	t.Helper()
-	waiting, opened := make(chan struct{}, n+1), make(chan struct{}, n+1)
-	closed := make(chan struct{}, n+1)
-	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
-		c.Capacity = &runtimeconfig.Capacity{ConcurrentRuns: n}
-		b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
-			waiting <- struct{}{}
-			<-ctx.Done()
-			return apicontract.EventResult{}, ctx.Err()
-		}}
-		c.Streams = &fake.Streams{Open: func(context.Context, apicontract.Caller, apicontract.ContainerArgs) (io.ReadCloser, error) {
-			reader, writer := io.Pipe()
-			opened <- struct{}{}
-			return &closeReader{ReadCloser: reader, writer: writer, closed: closed}, nil
-		}}
-	})
+	f, waiting, opened := heldConnectionFixture(t, n)
 	var pending []*pendingRequest
 	defer func() {
 		for _, p := range pending {
@@ -46,7 +32,7 @@ func checkAgentConnections(t *testing.T, n int) {
 			<-p.joined
 		}
 	}()
-	for i := range n {
+	for i := range 64 + n {
 		c := admin()
 		c.Actor.Identity = fmt.Sprintf("agent-%d", i)
 		c.CredentialID = c.Actor.Identity
@@ -78,7 +64,7 @@ func checkAgentConnections(t *testing.T, n int) {
 			t.Fatal("N+1 stream reached its source")
 		}
 	}
-	// Cancellation must return both budgets while the other N-1 agents remain attached.
+	// Cancellation must return both budgets while the other G-1 agents remain attached.
 	pending[0].cancel()
 	pending[1].cancel()
 	<-pending[0].joined
@@ -91,6 +77,52 @@ func checkAgentConnections(t *testing.T, n int) {
 	<-opened
 }
 
+func heldConnectionFixture(t *testing.T, n int) (*fixture, chan struct{}, chan struct{}) {
+	t.Helper()
+	waiting, opened := make(chan struct{}, 64+n+1), make(chan struct{}, 64+n+1)
+	closed := make(chan struct{}, 64+n+1)
+	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
+		c.Capacity = &runtimeconfig.Capacity{ConcurrentRuns: n}
+		b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
+			waiting <- struct{}{}
+			<-ctx.Done()
+			return apicontract.EventResult{}, ctx.Err()
+		}}
+		c.Streams = &fake.Streams{Open: func(context.Context, apicontract.Caller, apicontract.ContainerArgs) (io.ReadCloser, error) {
+			reader, writer := io.Pipe()
+			opened <- struct{}{}
+			return &closeReader{ReadCloser: reader, writer: writer, closed: closed}, nil
+		}}
+	})
+	return f, waiting, opened
+}
+
+func TestSharedIdentityKeepsMultipleTabsAndStreams(t *testing.T) {
+	f, waiting, opened := heldConnectionFixture(t, 4)
+	for range 2 {
+		holdCapacityConnection(t, f, "wait", waiting)
+	}
+	for range 8 {
+		holdCapacityConnection(t, f, "native", opened)
+	}
+}
+
+func holdCapacityConnection(t *testing.T, f *fixture, kind string, ready chan struct{}) *pendingRequest {
+	t.Helper()
+	method, path, body := "GET", "/api/runs/12345678/containerlog/stream?node_id=node&container=main", ""
+	if kind == "wait" {
+		method, path, body = "POST", "/api/events/wait", "{}"
+	}
+	p := startSSE(f, path, method, body)
+	t.Cleanup(func() { p.cancel(); <-p.joined })
+	select {
+	case <-ready:
+	case <-p.joined:
+		t.Fatal("shared identity lost a live connection", kind, p.writer.Body.String())
+	}
+	return p
+}
+
 func TestMCPDiscoveryHasNoSessionBudget(t *testing.T) {
 	f := setup(t, nil)
 	for range 101 {
@@ -101,17 +133,10 @@ func TestMCPDiscoveryHasNoSessionBudget(t *testing.T) {
 		}
 	}
 	// Caller-controlled session headers cannot increase the authenticated identity's share.
-	started := make(chan struct{}, 2)
-	f = setup(t, func(_ *api.Config, b *apicontract.Bindings) {
-		b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
-			started <- struct{}{}
-			<-ctx.Done()
-			return apicontract.EventResult{}, ctx.Err()
-		}}
-	})
-	first := startSSE(f, "/api/events/wait", "POST", "{}")
-	defer func() { first.cancel(); <-first.joined }()
-	<-started
+	f, started, _ := heldConnectionFixture(t, 4)
+	for range 64 {
+		holdCapacityConnection(t, f, "wait", started)
+	}
 	r := httptest.NewRequest("POST", "/api/events/wait", strings.NewReader("{}"))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Authorization", "Bearer valid")

@@ -11,7 +11,7 @@ import (
 
 // Admission capacity, not a latency or installation load qualification.
 func TestActorScaleBudgets(t *testing.T) {
-	for _, size := range []int{30, 100} {
+	for _, size := range []int{4, 30, 100} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			checkActorScaleBudgets(t, size)
 		})
@@ -26,6 +26,17 @@ func checkActorScaleBudgets(t *testing.T, size int) {
 		c := apicontract.Caller{CredentialID: fmt.Sprint(i)}
 		c.Actor.Identity = fmt.Sprintf("agent-%d", i)
 		releases = append(releases, reserveScaleActor(t, s, c)...)
+	}
+	c := apicontract.Caller{CredentialID: "coordinator"}
+	c.Actor.Identity = "coordinator"
+	for range 64 {
+		releases = append(releases, reserveScaleActor(t, s, c)...)
+	}
+	c.CredentialID = "rotated"
+	for _, kind := range []string{"wait", "native"} {
+		if _, err := s.reserveStream(kind, c.Actor.Identity); err == nil || err.Error() != refusal(kind+"Identity").Error() {
+			t.Fatal("identity share exceeded while others are present", kind, err)
+		}
 	}
 	for _, kind := range []string{"wait", "native"} {
 		if _, err := s.reserveStream(kind, "extra"); err == nil || err.Error() != refusal(kind+"Installation").Error() {
@@ -59,13 +70,6 @@ func reserveScaleActor(t *testing.T, s *Server, c apicontract.Caller) []func() {
 		t.Fatal(err)
 	}
 	releases = append(releases, release)
-	c.CredentialID = "rotated"
-	if _, err := s.reserveCall(c, apicontract.Metadata{LongPoll: true}); err == nil || err.Error() != refusal("waitIdentity").Error() {
-		t.Fatal("identity wait share", err)
-	}
-	if _, err := s.reserveStream("native", c.Actor.Identity); err == nil || err.Error() != refusal("nativeIdentity").Error() {
-		t.Fatal("identity stream share", err)
-	}
 	return releases
 }
 
@@ -99,7 +103,7 @@ func TestActorScaleAdmissionRace(t *testing.T) {
 			}
 			joined.Wait()
 			close(releases)
-			if len(releases) != 100 {
+			if len(releases) != 164 {
 				t.Fatal("global admission race", len(releases))
 			}
 			var all []func()
@@ -109,4 +113,24 @@ func TestActorScaleAdmissionRace(t *testing.T) {
 			drainScaleActors(t, all, &s.reservations)
 		})
 	}
+}
+
+func TestIdentityShareLeavesRoomForOtherClients(t *testing.T) {
+	s := &Server{config: Config{Capacity: &runtimeconfig.Capacity{ConcurrentRuns: 4}}, reservations: reservations{counts: map[string]int{}}}
+	other := apicontract.Caller{}
+	other.Actor.Identity = "other"
+	releases := reserveScaleActor(t, s, other)
+	defer func() { drainScaleActors(t, releases, &s.reservations) }()
+	owner := apicontract.Caller{}
+	owner.Actor.Identity = "coordinator"
+	for range 64 {
+		releases = append(releases, reserveScaleActor(t, s, owner)...)
+	}
+	for _, kind := range []string{"wait", "native"} {
+		if _, err := s.reserveStream(kind, owner.Actor.Identity); err == nil || err.Error() != refusal(kind+"Identity").Error() {
+			t.Fatal("identity share exceeded with global room", kind, err)
+		}
+	}
+	other.Actor.Identity = "another"
+	releases = append(releases, reserveScaleActor(t, s, other)...)
 }

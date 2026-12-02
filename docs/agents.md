@@ -61,10 +61,10 @@ Bearer issuance is a local identity write; invitations also support separate SSH
 Set install/upgrade `--source-concurrent-runs N` to the expected concurrent agent count (1..100,
 default 4), or chart `sourceDelivery.concurrentRuns`. This also sizes source delivery; admission
 stays independent. For 100 agents, source archives require at least 24Gi data storage.
-Each identity may hold one HTTP event wait, one native log stream and four active MCP Tasks
-(finished, held, event and promotion observations). Server ceilings are N waits, N native streams
-and 4N active Tasks. Retain at most 1024 Tasks per identity and 1024N globally. Tasks hold no open
-connection or background observer. MCP discovery is stateless and allocates no session.
+Each identity may hold 64 HTTP event waits, 64 native log streams and 64 active MCP Tasks.
+Global ceilings are 64+N waits and log streams, 64+4N live Tasks and 1024N retained Tasks.
+Each identity retains at most 1024 Tasks; tabs and shared-uplink observers share these bounds.
+Tasks hold no open connection or background observer. MCP discovery allocates no session.
 Cancel unused waits/Tasks and close streams before replacing them. Credential renewal and
 client/session headers keep the same identity's share; extra agents need separate identities.
 ## Push, observe and respond
