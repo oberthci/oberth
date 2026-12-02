@@ -2,12 +2,13 @@ package api
 
 import (
 	"context"
-	"github.com/oberthci/oberth/internal/apicontract"
 	"io"
 	"mime"
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
 )
 
 func (s *Server) nativeStream(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {
@@ -31,7 +32,7 @@ func (s *Server) nativeStream(w http.ResponseWriter, r *http.Request, c apicontr
 		s.writeError(w, r, err, 400)
 		return
 	}
-	release, err := s.reservations.stream("native", c.Actor.Identity, nativePerIdentity)
+	release, err := s.reserveStream("native", c.Actor.Identity)
 	if err != nil {
 		w.Header().Set("Retry-After", "1")
 		s.writeError(w, r, err, 429)

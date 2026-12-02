@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/oberthci/oberth/internal/logcontract"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 	"helm.sh/helm/v3/pkg/chart"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -18,7 +19,7 @@ func sourceDeliveryValues(ch *chart.Chart, values map[string]any, namespace stri
 	}
 	supported := ch.Values["sourceDelivery"] != nil
 	if !supported {
-		if selected != nil && selected.ConcurrentRuns != sourcedelivery.DefaultConcurrentRuns {
+		if selected != nil && selected.ConcurrentRuns != runtimeconfig.DefaultConcurrentRuns {
 			return nil, problem("source-delivery-chart", nil)
 		}
 		values = copyValues(values)
@@ -44,7 +45,7 @@ func sourceDeliveryValues(ch *chart.Chart, values map[string]any, namespace stri
 	return resolved, nil
 }
 
-func sourceDeliveryStorage(values map[string]any, settings *sourcedelivery.Settings) error {
+func sourceDeliveryStorage(values map[string]any, settings *runtimeconfig.Capacity) error {
 	storage, _ := values["storage"].(map[string]any)
 	size, _ := storage["size"].(string)
 	capacity, err := resource.ParseQuantity(size)
@@ -67,7 +68,7 @@ func sourceDeliveryStorage(values map[string]any, settings *sourcedelivery.Setti
 	return nil
 }
 
-func sourceDeliverySettings(values map[string]any) (*sourcedelivery.Settings, error) {
+func sourceDeliverySettings(values map[string]any) (*runtimeconfig.Capacity, error) {
 	value, present := values["sourceDelivery"]
 	if !present {
 		return nil, nil
@@ -84,7 +85,7 @@ func sourceDeliverySettings(values map[string]any) (*sourcedelivery.Settings, er
 	if err = decoder.Decode(&wire); err != nil {
 		return nil, problem("source-delivery", err)
 	}
-	settings := &sourcedelivery.Settings{ConcurrentRuns: wire.ConcurrentRuns}
+	settings := &runtimeconfig.Capacity{ConcurrentRuns: wire.ConcurrentRuns}
 	if _, err = sourcedelivery.ResolveSettings(settings); err != nil {
 		return nil, problem("source-delivery", err)
 	}
@@ -98,7 +99,7 @@ func reviewSourceDelivery(p *Plan, values map[string]any) []string {
 	}
 	before, _ := sourceDeliverySettings(merge(p.release.chart.Values, p.history.Choices.Values))
 	changed := p.history.Deployed.Number > 0 && before != nil && *before != *settings
-	if settings.ConcurrentRuns == sourcedelivery.DefaultConcurrentRuns && !changed {
+	if settings.ConcurrentRuns == runtimeconfig.DefaultConcurrentRuns && !changed {
 		return nil
 	}
 	b, _ := sourcedelivery.ResolveSettings(settings)

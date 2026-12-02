@@ -72,6 +72,9 @@ const (
 	invalidCommit
 	ambiguousCommit
 	scheduleAdmissionExpired
+	observationIdentity
+	observationInstallation
+	observationRetention
 )
 
 func refuse(kind refusal, cause error) error {

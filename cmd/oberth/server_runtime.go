@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"strings"
 
 	wfclient "github.com/argoproj/argo-workflows/v4/pkg/client/clientset/versioned"
 	"github.com/oberthci/oberth/internal/app"
@@ -24,13 +25,12 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/util/flowcontrol"
-	"strings"
 )
 
 // serverRuntime contains composition settings; workflow defaults and release
 // routes retain their owning contracts instead of a second policy decoder.
 type serverRuntime struct {
-	SourceDelivery          *sourcedelivery.Settings               `json:"source_delivery,omitempty"`
+	SourceDelivery          *runtimeconfig.Capacity                `json:"source_delivery,omitempty"`
 	ReceiveMaxInputBytes    int64                                  `json:"receive_max_input_bytes"`
 	GitBinary               string                                 `json:"git_binary"`
 	SourceTimeoutSeconds    int                                    `json:"source_timeout_seconds"`

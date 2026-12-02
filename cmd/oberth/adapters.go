@@ -86,6 +86,7 @@ func (c constructors) missing() []string {
 func openStorage(ctx context.Context, c *composition) ([]Part, error) {
 	options := store.DefaultOptions(c.clock.Now)
 	options.Protocol = c.config.Protocol
+	options.Capacity = c.settings.SourceDelivery
 	db, err := openDatabase(ctx, c.config.DatabaseFile, options)
 	if err != nil {
 		return nil, err
@@ -144,7 +145,7 @@ func newTransport(ctx context.Context, c *composition, diagnostic io.Writer) err
 		return err
 	}
 	//nolint:contextcheck // The transport owns its observer context; BeginDrain cancels it before components stop.
-	c.api, err = api.New(api.Config{Version: binaryVersion(), BrowserOrigins: []string{c.config.Public.URL}, BearerBrowserOrigins: c.config.Public.WebURLs, Registry: registry, Auth: c.auth, Enroll: c.enroll, Streams: c.streams, AccountBackup: c.accountBackup, Source: c.source, Views: c.views, Observations: c.observations, Runtime: c.runtime, Classify: publicerr.Classify,
+	c.api, err = api.New(api.Config{Capacity: c.settings.SourceDelivery, Version: binaryVersion(), BrowserOrigins: []string{c.config.Public.URL}, BearerBrowserOrigins: c.config.Public.WebURLs, Registry: registry, Auth: c.auth, Enroll: c.enroll, Streams: c.streams, AccountBackup: c.accountBackup, Source: c.source, Views: c.views, Observations: c.observations, Runtime: c.runtime, Classify: publicerr.Classify,
 		Ready: c.health.ready, Live: c.health.live, Metrics: func(ctx context.Context, _ apicontract.Caller) (string, error) {
 			value := c.health.metrics(ctx)
 			if c.store != nil {

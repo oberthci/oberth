@@ -18,6 +18,7 @@ import (
 	"time"
 
 	artifact "github.com/argoproj/argo-workflows/v4/pkg/apiclient/artifact"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 	"github.com/oberthci/oberth/internal/sourceplugin"
 	"k8s.io/utils/clock"
@@ -27,7 +28,7 @@ func TestColdSourceBurstUsesRealDelivery(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("Real source delivery requires Linux process ownership.")
 	}
-	b, err := sourcedelivery.ResolveSettings(&sourcedelivery.Settings{ConcurrentRuns: 30})
+	b, err := sourcedelivery.ResolveSettings(&runtimeconfig.Capacity{ConcurrentRuns: 30})
 	storeOK(t, err)
 	runColdSourceBurst(t, b, 3, 2)
 }
@@ -53,7 +54,7 @@ func TestSourceDeliveryBurstMeasurements(t *testing.T) {
 				budgets := sourcedelivery.Budgets{Exports: 1, Archives: 2, Transfers: 2, Auth: 32, WorkflowWaiters: 16}
 				if profile == "sized" {
 					var err error
-					budgets, err = sourcedelivery.ResolveSettings(&sourcedelivery.Settings{ConcurrentRuns: runs})
+					budgets, err = sourcedelivery.ResolveSettings(&runtimeconfig.Capacity{ConcurrentRuns: runs})
 					storeOK(t, err)
 				}
 				runColdSourceBurst(t, budgets, runs, repositories)

@@ -112,7 +112,7 @@ C3/C11 compose; C5 verifies native bindings before opening log streams.
 5. C2's interactive read budget is ten seconds, including waits. Pattern scans allow one
    per authenticated credential and two globally, acquired in that order; internal
    failure excerpts do not wait for those slots. carry contexts through scanning,
-   index-lock waits and reservation/commit reads. C1 caps native HTTP streams at 32,
+   index-lock waits and reservation/commit reads. C1 caps native HTTP streams at one per identity and N globally (1..100 agents),
    checks access roughly each second, reauthenticates every 30 seconds with a
    five-second budget, bounds writes to 30 seconds and joins owned stream work on
    cancellation. These protect server resources; they are not run capacity gates.

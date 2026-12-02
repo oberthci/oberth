@@ -3,52 +3,72 @@ package api
 import (
 	"fmt"
 	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 )
 
-// This is admission capacity, not a latency or installation load qualification.
+// Admission capacity, not a latency or installation load qualification.
 func TestActorScaleBudgets(t *testing.T) {
 	for _, size := range []int{30, 100} {
-		t.Run(fmt.Sprint(size), func(t *testing.T) { checkActorScaleBudgets(t, size) })
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			checkActorScaleBudgets(t, size)
+		})
 	}
 }
+
 func checkActorScaleBudgets(t *testing.T, size int) {
 	t.Helper()
-	s := &Server{reservations: reservations{counts: map[string]int{}}}
+	s := &Server{config: Config{Capacity: &runtimeconfig.Capacity{ConcurrentRuns: size}}, reservations: reservations{counts: map[string]int{}}}
 	var releases []func()
 	for i := range size {
-		c := apicontract.Caller{CredentialID: fmt.Sprintf("credential-%d", i)}
-		c.Actor.Identity = fmt.Sprintf("actor-%d", i)
+		c := apicontract.Caller{CredentialID: fmt.Sprint(i)}
+		c.Actor.Identity = fmt.Sprintf("agent-%d", i)
 		releases = append(releases, reserveScaleActor(t, s, c)...)
-		if s.reservations.counts["wait:"+c.Actor.Identity] != 2 {
-			t.Fatal("actor wait budgets merged")
+	}
+	for _, kind := range []string{"wait", "native"} {
+		if _, err := s.reserveStream(kind, "extra"); err == nil || err.Error() != refusal(kind+"Installation").Error() {
+			t.Fatal("N+1 admitted", kind, err)
+		}
+		if s.reservations.counts[kind+":extra"] != 0 {
+			t.Fatal("global refusal leaked an identity slot")
 		}
 	}
-	if s.reservations.counts["native"] != size {
-		t.Fatal("native stream budget merged")
-	}
 	drainScaleActors(t, releases, &s.reservations)
+	for _, kind := range []string{"wait", "native"} {
+		release, err := s.reserveStream(kind, "extra")
+		if err != nil {
+			t.Fatal("released capacity unavailable", err)
+		}
+		release()
+	}
 }
+
 func reserveScaleActor(t *testing.T, s *Server, c apicontract.Caller) []func() {
 	t.Helper()
 	var releases []func()
-	for range 2 {
-		release, err := s.reserveCall(c, apicontract.Metadata{LongPoll: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		releases = append(releases, release)
-	}
-	release, err := s.reservations.stream("native", c.Actor.Identity, nativePerIdentity)
+
+	release, err := s.reserveCall(c, apicontract.Metadata{LongPoll: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	releases = append(releases, release)
+	release, err = s.reserveStream("native", c.Actor.Identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	releases = append(releases, release)
+	c.CredentialID = "rotated"
+	if _, err := s.reserveCall(c, apicontract.Metadata{LongPoll: true}); err == nil || err.Error() != refusal("waitIdentity").Error() {
+		t.Fatal("identity wait share", err)
+	}
+	if _, err := s.reserveStream("native", c.Actor.Identity); err == nil || err.Error() != refusal("nativeIdentity").Error() {
+		t.Fatal("identity stream share", err)
+	}
 	return releases
 }
+
 func drainScaleActors(t *testing.T, releases []func(), r *reservations) {
 	t.Helper()
 	var joined sync.WaitGroup
@@ -64,33 +84,29 @@ func drainScaleActors(t *testing.T, releases []func(), r *reservations) {
 }
 
 func TestActorScaleAdmissionRace(t *testing.T) {
-	for _, kind := range []string{"native"} {
+	for _, kind := range []string{"wait", "native"} {
 		t.Run(kind, func(t *testing.T) {
-			r := reservations{counts: map[string]int{}}
-			var admitted atomic.Int64
+			s := &Server{config: Config{Capacity: &runtimeconfig.Capacity{ConcurrentRuns: 100}}, reservations: reservations{counts: map[string]int{}}}
 			var joined sync.WaitGroup
-			releases := make(chan func(), 512)
-			for i := range 512 {
+			releases := make(chan func(), 200)
+			for i := range 200 {
 				joined.Go(func() {
-					release, err := r.stream(kind, fmt.Sprint(i), 32)
+					release, err := s.reserveStream(kind, fmt.Sprint(i))
 					if err == nil {
-						admitted.Add(1)
 						releases <- release
 					}
 				})
 			}
 			joined.Wait()
 			close(releases)
-			if admitted.Load() != 256 {
-				t.Fatal("installation admission race", admitted.Load())
+			if len(releases) != 100 {
+				t.Fatal("global admission race", len(releases))
 			}
+			var all []func()
 			for release := range releases {
-				release()
-				release()
+				all = append(all, release)
 			}
-			if len(r.counts) != 0 {
-				t.Fatal("refused or released admission leaked", r.counts)
-			}
+			drainScaleActors(t, all, &s.reservations)
 		})
 	}
 }

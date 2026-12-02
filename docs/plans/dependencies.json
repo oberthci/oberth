@@ -103,6 +103,7 @@
       "internal/publicerr",
       "internal/reponame",
       "internal/runlog",
+      "internal/runtimeconfig",
       "internal/sourcedelivery",
       "internal/stepmodel",
       "internal/strictjson",
@@ -701,8 +702,9 @@
     "internal/runtimeconfig": {
       "owner": "C4",
       "kind": "shared",
-      "contents": "WorkflowDefaultsSnapshot and SourcePluginConfig values only; C6 reviews registration fields",
+      "contents": "WorkflowDefaultsSnapshot, SourcePluginConfig and shared source/agent Capacity values; C6 reviews registration fields",
       "consumers": [
+        "C1",
         "C3",
         "C4",
         "C5",
@@ -1195,6 +1197,7 @@
       "internal/model",
       "internal/publicerr",
       "internal/reponame",
+      "internal/runtimeconfig",
       "internal/stateport",
       "internal/stepmodel",
       "internal/strictjson"

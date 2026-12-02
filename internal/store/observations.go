@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -34,19 +35,40 @@ func (s *Store) InsertObservation(ctx context.Context, v stateport.ObservationRe
 		if err != nil {
 			return databaseError(err)
 		}
-		var active, retained int
 		if _, err := tx.ExecContext(ctx, `DELETE FROM observations WHERE id IN (SELECT id FROM observations WHERE expires<=? LIMIT 1024)`, s.options.Clock().UTC().Format(timestampFormat)); err != nil {
 			return databaseError(err)
 		}
-		if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(status='working'),0) FROM observations WHERE owner=?`, v.Owner).Scan(&retained, &active); err != nil {
-			return databaseError(err)
-		}
-		if active >= 64 || retained >= 1024 {
-			return publicerr.New(publicerr.Unavailable, "Observation quota reached.", "Cancel an unused observation or wait for retained results to expire.", nil)
+		if err := s.observationRoom(ctx, tx, v); err != nil {
+			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO observations VALUES(?,?,?,?,?,?,?)`, v.ID, v.Owner, v.Status, v.Deadline.UTC().Format(timestampFormat), v.Expires.UTC().Format(timestampFormat), v.Revision, encode(v))
 		return databaseError(err)
 	})
+}
+
+// Check both shares in the insertion transaction; concurrent callers cannot oversubscribe.
+func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.ObservationRecord) error {
+	var active, retained int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(status='working'),0) FROM observations WHERE owner=? AND expires>?`, v.Owner, s.options.Clock().UTC().Format(timestampFormat)).Scan(&retained, &active); err != nil {
+		return databaseError(err)
+	}
+	if v.Status == "working" && active >= runtimeconfig.ObservationsPerIdentity {
+		return refuse(observationIdentity, nil)
+	}
+	if retained >= runtimeconfig.RetainedObservationsPerIdentity {
+		return refuse(observationRetention, nil)
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(status='working' AND deadline>?),0) FROM observations WHERE expires>?`, s.options.Clock().UTC().Format(timestampFormat), s.options.Clock().UTC().Format(timestampFormat)).Scan(&retained, &active); err != nil {
+		return databaseError(err)
+	}
+	agents := s.options.Capacity.ConcurrentRuns
+	if v.Status == "working" && active >= runtimeconfig.ObservationsPerIdentity*agents {
+		return refuse(observationInstallation, nil)
+	}
+	if retained >= runtimeconfig.RetainedObservationsPerIdentity*agents {
+		return refuse(observationRetention, nil)
+	}
+	return nil
 }
 
 func (s *Store) Observation(ctx context.Context, owner, id string) (stateport.ObservationRecord, error) {

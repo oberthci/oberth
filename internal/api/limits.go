@@ -1,17 +1,12 @@
 package api
 
-const (
-	pollsPerIdentity       = 64
-	nativePerIdentity      = 64
-	streamsPerInstallation = 256
-)
-
-func (r *reservations) stream(kind, identity string, perIdentity int) (func(), error) {
-	releaseIdentity, ok := r.acquire(kind+":"+identity, perIdentity)
+// A live request holds one connection per agent, independent of durable Tasks.
+func (s *Server) reserveStream(kind, identity string) (func(), error) {
+	releaseIdentity, ok := s.reservations.acquire(kind+":"+identity, 1)
 	if !ok {
 		return nil, refusal(kind + "Identity")
 	}
-	releaseInstallation, ok := r.acquire(kind, streamsPerInstallation)
+	releaseInstallation, ok := s.reservations.acquire(kind, s.config.Capacity.ConcurrentRuns)
 	if !ok {
 		releaseIdentity()
 		return nil, refusal(kind + "Installation")

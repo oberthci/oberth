@@ -10,12 +10,14 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 )
 
 // Config supplies transport dependencies. Source is returned only from the
 // separate SourceHandler; it is never mounted in the user listener.
 type Config struct {
-	Version string
+	Capacity *runtimeconfig.Capacity
+	Version  string
 	// BrowserOrigins retain the primary-origin policy for every credential type.
 	BrowserOrigins []string
 	// BearerBrowserOrigins apply only to bearer-authenticated MCP and event requests.
@@ -59,7 +61,11 @@ func New(c Config) (*Server, error) {
 	if c.Version == "" {
 		c.Version = "(devel)"
 	}
-	var err error
+	capacity, err := runtimeconfig.ResolveCapacity(c.Capacity)
+	if err != nil {
+		return nil, refusal("capacity")
+	}
+	c.Capacity = &capacity
 	c.BrowserOrigins, err = browserOrigins(c.BrowserOrigins)
 	if err != nil {
 		return nil, err

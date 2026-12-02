@@ -31,7 +31,7 @@ type Choices struct {
 	SSHNodePort       int
 	Namespace         string
 	PipelineNamespace string
-	// SourceConcurrentRuns sizes delivery independently of native run admission.
+	// SourceConcurrentRuns sizes delivery and agents independently of native run admission.
 	SourceConcurrentRuns *int
 	Parallel             *int
 	PodFloor             *bool

@@ -13,10 +13,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/oberthci/oberth/internal/apicontract"
-
 	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -57,8 +56,8 @@ func startSSE(f *fixture, path, method, body string) *pendingRequest {
 func waitBody() string {
 	return `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"run_wait","arguments":{"id":"12345678"}}}`
 }
-func TestLongPoll64Accepts65RefusesAndReleases(t *testing.T) {
-	started := make(chan struct{}, 64)
+func TestLongPollAcceptsOneRefusesTwoAndReleases(t *testing.T) {
+	started := make(chan struct{}, 1)
 	release := make(chan struct{})
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
 		b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
@@ -72,7 +71,7 @@ func TestLongPoll64Accepts65RefusesAndReleases(t *testing.T) {
 		}}
 	})
 	var wg sync.WaitGroup
-	for i := 0; i < 64; i++ {
+	for i := 0; i < 1; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -82,7 +81,7 @@ func TestLongPoll64Accepts65RefusesAndReleases(t *testing.T) {
 			}
 		}()
 	}
-	for i := 0; i < 64; i++ {
+	for i := 0; i < 1; i++ {
 		<-started
 	}
 	over := make(chan *httptest.ResponseRecorder, 1)
@@ -90,7 +89,7 @@ func TestLongPoll64Accepts65RefusesAndReleases(t *testing.T) {
 	accepted := false
 	select {
 	case w := <-over:
-		if !strings.Contains(w.Body.String(), "long-poll limit") {
+		if !strings.Contains(w.Body.String(), "wait limit") {
 			accepted = true
 		}
 	case <-started:
@@ -99,11 +98,11 @@ func TestLongPoll64Accepts65RefusesAndReleases(t *testing.T) {
 	inputs, _, _ := f.bindings.EventsWait.Handler.(*fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]).Observed()
 	close(release)
 	wg.Wait()
-	if len(inputs) != 64 {
+	if len(inputs) != 1 {
 		t.Fatal("saturated observation reached service preparation")
 	}
 	if accepted {
-		t.Fatal("65th observation reached its handler")
+		t.Fatal("2th observation reached its handler")
 	}
 	assertSuccess(t, request(f, "POST", "/api/events/wait", []byte(`{}`)))
 }
@@ -171,9 +170,9 @@ func TestPrivateBoundedDiagnosticsContract(t *testing.T) {
 		t.Fatal(string(data))
 	}
 }
-func TestNative64Accepts65RefusesAndCancellationClosesSource(t *testing.T) {
-	opened := make(chan struct{}, 64)
-	closed := make(chan struct{}, 65)
+func TestNativeStreamAcceptsOneRefusesTwoAndCancellationClosesSource(t *testing.T) {
+	opened := make(chan struct{}, 1)
+	closed := make(chan struct{}, 2)
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
 		c.Streams = &fake.Streams{Open: func(context.Context, apicontract.Caller, apicontract.ContainerArgs) (io.ReadCloser, error) {
 			reader, writer := io.Pipe()
@@ -182,7 +181,7 @@ func TestNative64Accepts65RefusesAndCancellationClosesSource(t *testing.T) {
 		}}
 	})
 	pending := []*pendingRequest{}
-	for i := 0; i < 64; i++ {
+	for i := 0; i < 1; i++ {
 		c := admin()
 		c.CredentialID = fmt.Sprint(i)
 		f.auth.Set(c, nil)
@@ -206,7 +205,7 @@ func TestNative64Accepts65RefusesAndCancellationClosesSource(t *testing.T) {
 		for _, p := range pending {
 			<-p.joined
 		}
-		t.Fatal("65th native stream reached its source")
+		t.Fatal("second native stream reached its source")
 	}
 
 	for _, p := range pending {
@@ -215,7 +214,7 @@ func TestNative64Accepts65RefusesAndCancellationClosesSource(t *testing.T) {
 	for _, p := range pending {
 		<-p.joined
 	}
-	for i := 0; i < 64; i++ {
+	for i := 0; i < 1; i++ {
 		<-closed
 	}
 	if f.clock.ActiveTickers() != 0 {

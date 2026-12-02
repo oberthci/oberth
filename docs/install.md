@@ -29,7 +29,7 @@ The server owns the forge pin; the profile's `SSH trust` file pins the Oberth se
 (`--known-hosts` replaces it). Exit 3: the deploy key was rejected; add it, retry. Binds `oberth`.
 `--upstream <name>` selects an identity with its settings; otherwise reuse a match or host.
 Use the printed path for accounts/releases; [bind](agents.md#install-invite-and-join).
-Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes source delivery.
+Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes sources and agent waits.
 Chart: `sourceDelivery.concurrentRuns`; upgrades retain choices; 4 resets the size.
 Review shows non-default/changed sizing; admission remains independent.
 Older charts accept omitted/default sizing; a non-default size needs support.

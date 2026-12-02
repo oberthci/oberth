@@ -1,4 +1,4 @@
-// Package runtimeconfig carries immutable workflow and source plugin configuration values.
+// Package runtimeconfig carries immutable workflow, source and agent capacity values.
 //
 // Spec: docs/plans/README.md#shared-contracts
 package runtimeconfig

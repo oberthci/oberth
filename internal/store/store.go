@@ -12,12 +12,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/stateport"
 	_ "modernc.org/sqlite" // Registers the embedded database driver.
 )
 
 // Options is copied at construction; Clock is required for durable timestamps.
 type Options struct {
+	Capacity    *runtimeconfig.Capacity
 	Protocol    stateport.Protocol
 	BusyTimeout time.Duration
 	Clock       func() time.Time
@@ -146,7 +148,12 @@ func configuration(path string, o Options) (string, Options, error) {
 	if path == "" || strings.ContainsAny(path, "?\x00#") || strings.HasPrefix(path, "file:") || o.Clock == nil {
 		return "", o, refuse(invalid, nil)
 	}
-	path, err := filepath.Abs(path)
+	capacity, err := runtimeconfig.ResolveCapacity(o.Capacity)
+	if err != nil {
+		return "", o, refuse(invalid, err)
+	}
+	o.Capacity = &capacity
+	path, err = filepath.Abs(path)
 	if err != nil {
 		return "", o, refuse(invalid, err)
 	}

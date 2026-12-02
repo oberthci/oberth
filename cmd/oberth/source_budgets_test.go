@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/oberthci/oberth/internal/sourcedelivery"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 )
 
 func TestSourcePartsRefuseInvalidSizing(t *testing.T) {
@@ -17,7 +17,7 @@ func TestSourcePartsRefuseInvalidSizing(t *testing.T) {
 			c := testComposition(t)
 			c.config.DatabaseFile = t.TempDir() + "/state.db"
 			c.hostKey = observationSigner(t)
-			o := &serverOwners{c: c, settings: serverRuntime{SourceDelivery: &sourcedelivery.Settings{ConcurrentRuns: 101}}}
+			o := &serverOwners{c: c, settings: serverRuntime{SourceDelivery: &runtimeconfig.Capacity{ConcurrentRuns: 101}}}
 			_, err := start(o, t.Context())
 			if err == nil || !strings.Contains(err.Error(), "source runs must be between 1 and 100") {
 				t.Fatal("startup did not propagate sizing refusal", err)
@@ -30,7 +30,7 @@ func TestSourcePartsRefuseInvalidSizing(t *testing.T) {
 }
 
 func TestRuntimeSourceTupleReachesStatusAndRejectsExplicitZero(t *testing.T) {
-	for _, b := range []*sourcedelivery.Settings{nil, {}, {ConcurrentRuns: 30}, {ConcurrentRuns: 101}} {
+	for _, b := range []*runtimeconfig.Capacity{nil, {}, {ConcurrentRuns: 30}, {ConcurrentRuns: 101}} {
 		var fields map[string]any
 		if err := json.Unmarshal(validRuntime(), &fields); err != nil {
 			t.Fatal(err)
@@ -69,10 +69,24 @@ func checkSourceStatusSetting(t *testing.T, r serverRuntime, want string) {
 			if row.Value != want {
 				t.Fatal("effective source tuple differs", row.Value, want)
 			}
-			return
 		}
 	}
-	t.Fatal("effective tuple missing from status", rows.values)
+	wantAgents := "agents=4 tasks=16 retained=4096 waits=4 streams=4"
+	if r.SourceDelivery != nil {
+		wantAgents = "agents=30 tasks=120 retained=30720 waits=30 streams=30"
+	}
+	foundSource, foundAgents := false, false
+	for _, row := range rows.values {
+		if row.Name == "source delivery" {
+			foundSource = true
+		}
+		if row.Name == "agent observation" {
+			foundAgents = row.Value == wantAgents
+		}
+	}
+	if !foundSource || !foundAgents {
+		t.Fatal("effective tuples missing or inconsistent", rows.values)
+	}
 }
 
 func TestRuntimeSourceSizingRejectsConflictingLimits(t *testing.T) {

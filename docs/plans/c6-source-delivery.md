@@ -213,6 +213,8 @@ repositories. A manual schedule trigger uses ordinary admission; force bypasses 
 
 ### Git and endpoint budgets
 
+The same validated concurrent-run count sizes C1/C7 budgets for separate agent identities.
+
 - Authorization retains two in-flight calls per verified Workflow and a global H
   bound; excess returns immediately. Live Pod/run ownership and sealed admission
   select source. No cached authorization decision or repeated admission exists.

@@ -24,7 +24,7 @@ import (
 func TestTaskOrphanQuotaReclaimedAtDeadline(t *testing.T) {
 	f, _, _, _ := realNoticeFixture(t)
 	first := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, TimeoutS: 1})
-	for range 63 {
+	for range 3 {
 		createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, TimeoutS: 1})
 	}
 	raw, _ := json.Marshal(apicontract.RunWaitArgs{ID: runID})

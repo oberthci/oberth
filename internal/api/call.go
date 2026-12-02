@@ -3,8 +3,9 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"github.com/oberthci/oberth/internal/apicontract"
 	"net/http"
+
+	"github.com/oberthci/oberth/internal/apicontract"
 )
 
 func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.Caller, x rpcExchange) {
@@ -118,9 +119,5 @@ func (s *Server) reserveCall(c apicontract.Caller, m apicontract.Metadata) (func
 	if !m.LongPoll {
 		return func() {}, nil
 	}
-	release, ok := s.reservations.acquire("wait:"+c.Actor.Identity, pollsPerIdentity)
-	if !ok {
-		return nil, refusal("longPoll")
-	}
-	return release, nil
+	return s.reserveStream("wait", c.Actor.Identity)
 }
