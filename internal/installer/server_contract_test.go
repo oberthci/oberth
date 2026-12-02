@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/installer"
+	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"helm.sh/helm/v3/pkg/chart/loader"
 	appsv1 "k8s.io/api/apps/v1"
@@ -54,7 +55,7 @@ func TestAdoptedServerJSONContract(t *testing.T) {
 			"database_file": "/var/lib/oberth/restored.db",
 			"protocol":      map[string]any{"schema_identity": protocol.SchemaIdentity, "audit_domain": protocol.AuditDomain},
 			"secret_store":  map[string]any{"address": "https://store.oberth.ci", "kv_mount": "values", "auth_mount": "cluster", "writer_role": "writer", "audience": "oberth-store"},
-			"logs":          values["logs"], "schedules": values["schedules"], "assist": values["assist"],
+			"logs":          map[string]any{"run_limit_bytes": 1024, "retention_budget_bytes": logcontract.DefaultRetentionBudgetBytes}, "schedules": values["schedules"], "assist": values["assist"],
 			"runtime": configuredServerRuntime(),
 			"installation": map[string]any{
 				"bundled_store": true, "origins": map[string]any{}, "data_size": "10Gi", "tmp_size": "2Gi",

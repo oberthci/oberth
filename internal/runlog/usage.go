@@ -26,7 +26,11 @@ func (s *Store) Inventory(ctx context.Context, clock func() time.Time) (logcontr
 // InventoryProtection overlays current durable protection without granting
 // deletion eligibility. Lookups run outside the append gate and file operations.
 func (s *Store) InventoryProtection(ctx context.Context, clock func() time.Time, protected func(context.Context, string) (bool, error)) (logcontract.StoragePreview, error) {
-	out := logcontract.StoragePreview{StartedAt: clock(), Complete: true, BudgetBytes: 6 << 30, ReviewBytes: 4 << 30, TargetBytes: 3 << 30}
+	budget := s.retentionBytes
+	if budget == 0 {
+		budget = logcontract.DefaultRetentionBudgetBytes
+	}
+	out := logcontract.StoragePreview{StartedAt: clock(), Complete: true, BudgetBytes: budget}
 	dir, err := s.root.Open(".")
 	if err != nil {
 		return out, storage(cannotListLogRootReason, err)
@@ -52,6 +56,7 @@ func (s *Store) InventoryProtection(ctx context.Context, clock func() time.Time,
 		out.LogicalBytes += size.Logical
 		out.AllocatedBytes += size.Allocated
 	}
+	out.RetainedBytes = out.Body.Logical + out.Index.Logical
 	out.FinishedAt = clock()
 	if out.Complete {
 		out.BudgetHeadroomBytes = new(max(int64(0), out.BudgetBytes-max(out.LogicalBytes, out.AllocatedBytes)))
@@ -103,6 +108,8 @@ func (s *Store) inventoryEntry(name string, out *logcontract.StoragePreview) (st
 		return "", logcontract.StorageBytes{}
 	}
 	switch {
+	case strings.HasSuffix(name, ".trimmed") && validID(strings.TrimSuffix(name, ".trimmed")) && info.Size() == 0:
+		s.inventoryTrim(name, out)
 	case ownedRun(name) != "" && strings.HasSuffix(name, ".log"):
 		addBytes(&out.Body, size)
 	case ownedRun(name) != "":
@@ -156,8 +163,12 @@ func (s *Store) Usage(ctx context.Context, id string, now time.Time) (logcontrac
 		out.Incomplete = true
 		return out, nil
 	}
+	out.Trimmed, err = s.trimmed(id)
+	if err != nil {
+		return out, err
+	}
 	out.CaptureLimited = saved.Reason == limitReason
-	out.Incomplete = saved.Size != out.Body.Logical
+	out.Incomplete = out.Trimmed || saved.Size != out.Body.Logical
 	for _, entry := range saved.Containers {
 		out.CaptureLimited = out.CaptureLimited || entry.Reason == limitReason
 		out.Incomplete = out.Incomplete || entry.State != Captured || entry.Reason != ""
@@ -185,5 +196,15 @@ func (s *Store) usageFiles(id string, out *logcontract.Usage) {
 		var known bool
 		*file.size, known = logcontract.FileStorage(info)
 		out.AccountingComplete = out.AccountingComplete && known
+	}
+}
+
+func (s *Store) inventoryTrim(name string, out *logcontract.StoragePreview) {
+	out.Evictions++
+	body, err := s.archiveFile(strings.TrimSuffix(name, ".trimmed") + ".log")
+	if err != nil {
+		out.Complete = false
+	} else if body.Present {
+		out.PendingTrims++
 	}
 }

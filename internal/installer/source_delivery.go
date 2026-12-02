@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 	"helm.sh/helm/v3/pkg/chart"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -49,6 +50,16 @@ func sourceDeliveryStorage(values map[string]any, settings *sourcedelivery.Setti
 	capacity, err := resource.ParseQuantity(size)
 	b, _ := sourcedelivery.ResolveSettings(settings)
 	required := resource.NewQuantity(2*int64(b.Archives)*sourcedelivery.MaxMainArchiveBytes, resource.BinarySI)
+	logs, _ := values["logs"].(map[string]any)
+	if budget, ok := logs["retention_budget_bytes"]; ok {
+		raw, _ := json.Marshal(budget)
+		var bytes int64
+		if json.Unmarshal(raw, &bytes) != nil || bytes <= 0 {
+			return problem("log-retention-budget", nil)
+		}
+		required = resource.NewQuantity(int64(b.Archives)*sourcedelivery.MaxMainArchiveBytes+logcontract.DatabaseReserveBytes, resource.BinarySI)
+		required.Add(*resource.NewQuantity(bytes, resource.BinarySI))
+	}
 	if err != nil || capacity.Cmp(*required) < 0 {
 		return problem("source-delivery-storage", err)
 	}

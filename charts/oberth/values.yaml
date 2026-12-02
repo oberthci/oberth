@@ -47,6 +47,7 @@ secretStore:
   caSecret: oberth-store-tls
 logs:
   run_limit_bytes: 67108864
+  retention_budget_bytes: 2147483648
 schedules:
   max_entries: 256
 # Supplied by the installer from admissioncontract.AssistEnabled.

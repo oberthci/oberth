@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -43,7 +44,11 @@ func (c *composition) maintainCache(ctx context.Context) error {
 		case notice := <-c.cacheNotices:
 			logger.Info("Git cache observation", "reason", notice.reason, "detail", notice.detail)
 		case <-ticks:
-			c.health.maintenanceFailure("cache", c.cacheGC(ctx), c.diagnostic)
+			err := c.cacheGC(ctx)
+			if c.logs != nil {
+				err = errors.Join(err, c.logs.EnforceRetention(ctx))
+			}
+			c.health.maintenanceFailure("cache", err, c.diagnostic)
 		}
 	}
 }

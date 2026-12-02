@@ -44,7 +44,7 @@ async function loadLog(view, path, args, regions, restart) {
 }
 function logUsage(usage) {
  if (!usage) return null;
- return h("p", {class: "muted"}, "Retained logs: " + usage.body.logical + " body bytes, " + usage.index.logical + " index bytes · " + (usage.body.allocated + usage.index.allocated) + " allocated bytes · physical run " + usage.physical_run_id + (usage.capture_limited ? " · " + usage.capture_reason : "") + (usage.incomplete ? " · capture incomplete" : "") + (usage.accounting_complete ? "" : " · accounting incomplete") + (usage.purge_completed ? " · purged" : usage.purge_pending ? " · purge pending" : "") + " · " + usage.protection_reason);
+ return h("p", {class: "muted"}, "Retained logs: " + usage.body.logical + " body bytes, " + usage.index.logical + " index bytes · " + (usage.body.allocated + usage.index.allocated) + " allocated bytes · physical run " + usage.physical_run_id + (usage.trimmed ? " · log trimmed" : "") + (usage.capture_limited ? " · " + usage.capture_reason : "") + (usage.incomplete ? " · capture incomplete" : "") + (usage.accounting_complete ? "" : " · accounting incomplete") + (usage.purge_completed ? " · purged" : usage.purge_pending ? " · purge pending" : "") + " · " + usage.protection_reason);
 }
 async function visibleLog(signal) {
  if (!document.hidden || signal.aborted) return;

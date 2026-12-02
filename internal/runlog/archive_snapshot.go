@@ -36,7 +36,11 @@ func (s *Store) archiveSnapshot(id string) (logcontract.ArchiveSnapshot, error) 
 	if p.Index, err = s.archiveFile(id + ".index.json"); err != nil {
 		return out, err
 	}
-	if !p.Index.Present || p.Body.Logical != saved.Size {
+	trimmed, err := s.trimmed(id)
+	if err != nil {
+		return out, err
+	}
+	if !p.Index.Present || !trimmed && p.Body.Logical != saved.Size {
 		return out, archiveUnavailable()
 	}
 	p.Empty = !p.Body.Present && len(saved.Containers) == 0
@@ -112,10 +116,9 @@ func (s *Store) PrepareArchive(ctx context.Context, id string) (*ArchivePreparat
 	if err := s.archiveStep("prepare.before-snapshot"); err != nil {
 		return nil, err
 	}
-	snapshot, err := s.archiveSnapshot(id)
-	snapshot.Proof.WorkflowUID = state.Handoff.WorkflowUID
-	if err != nil || snapshot.Proof != *state.Handoff {
-		return nil, errors.Join(err, archiveUnavailable())
+	snapshot, err := s.preparedSnapshot(id, state)
+	if err != nil {
+		return nil, err
 	}
 	if err := s.lock(ctx); err != nil {
 		return nil, err
@@ -125,4 +128,22 @@ func (s *Store) PrepareArchive(ctx context.Context, id string) (*ArchivePreparat
 	s.seal.preparation = p
 	retained = true
 	return p, nil
+}
+
+func (s *Store) preparedSnapshot(id string, state logcontract.ArchiveState) (logcontract.ArchiveSnapshot, error) {
+	snapshot, err := s.archiveSnapshot(id)
+	snapshot.Proof.WorkflowUID = state.Handoff.WorkflowUID
+	if trimmed, trimErr := s.trimmed(id); trimErr != nil {
+		return snapshot, trimErr
+	} else if trimmed {
+		if _, err := s.validateRemovalFile(id, removalFiles(id, *state.Handoff)[0]); err != nil {
+			return snapshot, err
+		}
+		snapshot.Proof.Body = state.Handoff.Body
+		snapshot.Proof.Empty = state.Handoff.Empty
+	}
+	if err != nil || snapshot.Proof != *state.Handoff {
+		return snapshot, errors.Join(err, archiveUnavailable())
+	}
+	return snapshot, nil
 }

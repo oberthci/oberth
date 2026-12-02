@@ -58,7 +58,8 @@ type chartServerConfig struct {
 		WriterRole string `json:"writer_role"`
 	} `json:"secret_store"`
 	Logs struct {
-		RunLimitBytes int64 `json:"run_limit_bytes"`
+		RunLimitBytes        int64 `json:"run_limit_bytes"`
+		RetentionBudgetBytes int64 `json:"retention_budget_bytes"`
 	} `json:"logs"`
 	Schedules struct {
 		MaxEntries int `json:"max_entries"`

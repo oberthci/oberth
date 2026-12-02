@@ -420,10 +420,16 @@
         "run_limit_bytes": {
           "type": "integer",
           "minimum": 1
+        },
+        "retention_budget_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
         }
       },
       "required": [
-        "run_limit_bytes"
+        "run_limit_bytes",
+        "retention_budget_bytes"
       ]
     },
     "schedules": {

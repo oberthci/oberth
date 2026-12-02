@@ -122,7 +122,7 @@ func setHistoricalRevision(t *testing.T, f fixture, old releaseData) {
 	}
 	previous := f.charts.History.Deployed
 	previous.Version, previous.Kind = old.version, "verified"
-	for _, name := range []string{"policies", "argoNative", "storeNative"} {
+	for _, name := range []string{"policies", "argoNative", "storeNative", "logs"} {
 		previous.Values[name] = ch.Values[name]
 	}
 	for _, name := range []string{"sourceDelivery", "assistEnabled", "egressNetwork", "statusChosen", "statusOrigins", "statusPodSecurity", "servicePort", "restorePending", "restoreMaxBytes", "resources", "runPolicy"} {

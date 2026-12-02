@@ -76,6 +76,7 @@ func (s *settingsRows) server(c serverConfig, r serverRuntime) {
 	s.add("source listen", c.Listen.Source)
 	s.add("health listen", c.Listen.Health)
 	s.add(apicontract.SettingLogBytes, c.Logs.RunLimitBytes)
+	s.add("log retention budget bytes", c.Logs.RetentionBudgetBytes)
 	s.add(apicontract.SettingScheduleEntries, c.Schedules.MaxEntries)
 	s.add(apicontract.SettingAssistTTL, c.Assist.TTLSeconds)
 	s.add("source timeout seconds", r.SourceTimeoutSeconds)
@@ -110,6 +111,7 @@ func (s *settingsRows) pins(policy json.RawMessage) {
 }
 
 func (s *settingsRows) observations(ctx context.Context, a serverAdministration, parts []apicontract.PartStatus) {
+	s.logRetention(ctx, a)
 	seal := "unavailable"
 	for _, p := range parts {
 		if p.Name == "secret store" {
@@ -166,4 +168,20 @@ func onOff(value bool) string {
 		return "on"
 	}
 	return "off"
+}
+
+func (s *settingsRows) logRetention(ctx context.Context, a serverAdministration) {
+	if a.owner.c.logs != nil {
+		usage, err := a.owner.c.logs.Inventory(ctx, a.owner.c.clock.Now)
+		if err == nil {
+			s.observe("retained log bytes", usage.RetainedBytes)
+			s.observe("log accounting complete", usage.Complete)
+			s.observe("log evictions", usage.Evictions)
+			s.observe("log budget excess bytes", max(int64(0), usage.RetainedBytes-usage.BudgetBytes))
+		} else {
+			for _, name := range []string{"retained log bytes", "log evictions", "log budget excess bytes", "log accounting complete"} {
+				s.observe(name, "unavailable")
+			}
+		}
+	}
 }

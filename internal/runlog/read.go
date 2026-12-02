@@ -58,6 +58,11 @@ func (s *Store) snapshot(ctx context.Context, id string, request ReadRequest) (*
 
 // snapshotFromIndex runs while the caller holds the root gate.
 func (s *Store) snapshotFromIndex(ctx context.Context, id string, request ReadRequest, saved index) (*os.File, selected, error) {
+	if trimmed, err := s.trimmed(id); err != nil {
+		return nil, selected{}, err
+	} else if trimmed {
+		return nil, selected{reason: trimmedReason, truncated: true}, nil
+	}
 	s.availability(id, saved.Containers)
 	view, err := selection(saved, request)
 	if err != nil {

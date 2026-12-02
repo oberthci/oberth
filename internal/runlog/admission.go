@@ -27,9 +27,9 @@ func (s *Store) lockWrite(ctx context.Context, id string) error {
 		if err := s.lock(ctx); err != nil {
 			return err
 		}
-		if s.seal != nil && s.seal.id == id {
+		if err := s.writeFence(id); err != nil {
 			s.unlock()
-			return archiveSealed()
+			return err
 		}
 		if s.writeAdmitted(id) {
 			return nil
@@ -132,4 +132,18 @@ func (s *Store) retireSeal(ctx context.Context, id string) {
 func (s *Store) writeAdmitted(id string) bool {
 	_, ok := s.admitted[id]
 	return ok || s.owner == nil
+}
+
+func (s *Store) writeFence(id string) error {
+	trimmed, err := s.trimmed(id)
+	if err != nil {
+		return err
+	}
+	if trimmed {
+		return trimmedError()
+	}
+	if s.seal != nil && s.seal.id == id {
+		return archiveSealed()
+	}
+	return nil
 }

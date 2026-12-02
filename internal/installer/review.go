@@ -3,6 +3,7 @@ package installer
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/oberthci/oberth/internal/logcontract"
 	"net/url"
 	"strings"
 )
@@ -73,6 +74,7 @@ func review(p *Plan, release string) []string {
 	lines = append(lines, reviewEgress(p, values)...)
 	lines = append(lines, reviewNativeChoices(p, values)...)
 	lines = append(lines, reviewSourceDelivery(p, values)...)
+	lines = append(lines, reviewLogRetention(values)...)
 	lines = append(lines, reviewSourcePins(p.history.Choices.Values, values, p.history.Deployed.Number > 0)...)
 	lines = append(lines, "Profile: "+p.directory,
 		"Files: installation.json, admin key/cert, CA, known_hosts, age/unseal keys",
@@ -195,4 +197,12 @@ func reviewReachability(address string) []string {
 		return []string{"Loopback address: only this machine can reach it."}
 	}
 	return nil
+}
+
+func reviewLogRetention(values map[string]any) []string {
+	var lines []string
+	if logs, ok := values["logs"].(map[string]any); ok && logs["retention_budget_bytes"] != nil {
+		lines = append(lines, fmt.Sprintf("Log retention: %v bytes; state/evidence reserve: %d bytes", logs["retention_budget_bytes"], logcontract.DatabaseReserveBytes))
+	}
+	return lines
 }

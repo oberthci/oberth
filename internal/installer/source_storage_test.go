@@ -15,8 +15,8 @@ func TestSourceSizingChecksArchiveStorageBeforePreview(t *testing.T) {
 	}{
 		{4, "10Gi", true}, {30, "10Gi", true}, {48, "10Gi", true},
 		{49, "10Gi", false}, {100, "10Gi", false}, {100, "24Gi", true},
-		{30, "6528Mi", true}, {30, "6527Mi", false},
-		{30, "6845104128", true}, {30, "6845104127", false},
+		{30, "7360Mi", true}, {30, "7359Mi", false},
+		{30, "7717519360", true}, {30, "7717519359", false},
 		{4, "invalid", false}, {4, "-10Gi", false},
 	} {
 		f := setup(t)

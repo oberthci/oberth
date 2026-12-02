@@ -243,6 +243,7 @@
       "internal/identityname",
       "internal/installer",
       "internal/kubeconfig",
+      "internal/logcontract",
       "internal/model",
       "internal/publicerr",
       "internal/releaseverify",
@@ -1169,6 +1170,7 @@
         "C2",
         "C7",
         "C8",
+        "C9",
         "C11"
       ]
     },
@@ -1307,6 +1309,7 @@
       "internal/clientcert",
       "internal/containerimage",
       "internal/identityname",
+      "internal/logcontract",
       "internal/model",
       "internal/publicerr",
       "internal/reponame",

@@ -33,10 +33,11 @@ Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes source d
 Chart: `sourceDelivery.concurrentRuns`; upgrades retain explicit choices; 4 resets the size.
 Review adds one row for non-default or changed sizing; admission remains independent.
 Older charts accept omitted/default sizing; an explicit non-default size needs support.
-Archives need at most half of `storage.size`: N=30 fits 10Gi; use 24Gi for N=100.
+`logs.retention_budget_bytes` defaults to 2GiB; Review shows it. Oldest finished bodies expire.
+Archive worst case + log budget + 2GiB state/evidence reserve must fit `storage.size`.
+Running logs and indexes stay; status reports retained bytes, evictions and any protected excess.
 ## A second installation in the same cluster
-Choose another namespace and two unused node ports. The pipeline namespace defaults to
-`<namespace>-runs`; `--pipeline-namespace` selects another. For example:
+Choose another namespace and two node ports; `--pipeline-namespace` selects the run namespace:
 ```sh
 oberth install --context <context> --namespace second \
   --https-node-port 31443 --ssh-node-port 31022 --dry-run

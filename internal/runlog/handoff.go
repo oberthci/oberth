@@ -52,6 +52,13 @@ func (s *Store) completionResolved(id string, phase archivePhase) bool {
 // CompleteArchive is called only after native sources have settled. Empty is
 // affirmative native proof that there were no sources, never an absent Workflow.
 func (s *Store) CompleteArchive(ctx context.Context, id, uid string, empty bool) error {
+	if err := s.completeArchive(ctx, id, uid, empty); err != nil {
+		return err
+	}
+	return s.EnforceRetention(ctx)
+}
+
+func (s *Store) completeArchive(ctx context.Context, id, uid string, empty bool) error {
 	ready, err := s.ArchiveReady(ctx, id, uid)
 	if err != nil || ready {
 		return err

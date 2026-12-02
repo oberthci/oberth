@@ -60,13 +60,20 @@ func (s *Store) Archived(ctx context.Context, id string, entries []ContainerLog)
 	if len(entries) == 0 {
 		return true, nil
 	}
+	return s.archivedBody(id, saved.Size)
+}
+
+func (s *Store) archivedBody(id string, size int64) (bool, error) {
+	if trimmed, err := s.trimmed(id); err != nil || trimmed {
+		return trimmed, err
+	}
 	body, err := s.openBody(id, os.O_RDONLY)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = body.Close() }()
 	info, err := body.Stat()
-	if err != nil || info.Size() < saved.Size {
+	if err != nil || info.Size() < size {
 		return false, err
 	}
 	// A previous rename may have become visible before its directory sync failed.

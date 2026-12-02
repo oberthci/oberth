@@ -58,7 +58,8 @@ type serverConfig struct {
 		WriterRole string `json:"writer_role"`
 	} `json:"secret_store"`
 	Logs struct {
-		RunLimitBytes int64 `json:"run_limit_bytes"`
+		RunLimitBytes        int64 `json:"run_limit_bytes"`
+		RetentionBudgetBytes int64 `json:"retention_budget_bytes"`
 	} `json:"logs"`
 	Schedules struct {
 		MaxEntries int `json:"max_entries"`
@@ -212,9 +213,10 @@ func (c serverConfig) problems() []string {
 		"protocol":      c.Protocol.Validate() == nil, "secret_store.address": httpsURL(c.SecretStore.Address),
 		"secret_store.audience": strings.TrimSpace(c.SecretStore.Audience) != "" && strings.TrimSpace(c.SecretStore.Audience) == c.SecretStore.Audience,
 		"secret_store.kv_mount": c.SecretStore.KVMount != "", "secret_store.auth_mount": c.SecretStore.AuthMount != "", "secret_store.writer_role": c.SecretStore.WriterRole != "",
-		"logs.run_limit_bytes":  c.Logs.RunLimitBytes > 0,
-		"schedules.max_entries": c.Schedules.MaxEntries >= 0 && c.Schedules.MaxEntries <= 256,
-		"assist.ttl_seconds":    c.Assist.TTLSeconds > 0, "runtime": len(c.Runtime) > 0 && c.Runtime[0] == '{',
+		"logs.retention_budget_bytes": c.Logs.RetentionBudgetBytes > 0,
+		"logs.run_limit_bytes":        c.Logs.RunLimitBytes > 0,
+		"schedules.max_entries":       c.Schedules.MaxEntries >= 0 && c.Schedules.MaxEntries <= 256,
+		"assist.ttl_seconds":          c.Assist.TTLSeconds > 0, "runtime": len(c.Runtime) > 0 && c.Runtime[0] == '{',
 	} {
 		if !valid {
 			p = append(p, key+": invalid value")

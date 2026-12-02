@@ -2,6 +2,10 @@ package runlog
 
 // Reasons fit a complete 40-character line. Detail preserves the full explanation.
 const (
+	trimmedReason                             = "log trimmed"
+	cannotInspectLogTrimMarkerReason          = "cannot inspect log trim marker"
+	cannotRecordLogTrimReason                 = "cannot record log trim"
+	cannotTrimRetainedLogReason               = "cannot trim retained log"
 	archiveSealedReason                       = "archive ownership is sealed"
 	archiveSealedRemedy                       = "Wait for archive handoff or purge reconciliation; deleted archives require a new run."
 	archiveUnknownReason                      = "archive completion unknown"

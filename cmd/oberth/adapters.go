@@ -103,8 +103,9 @@ func openStorage(ctx context.Context, c *composition) ([]Part, error) {
 		return parts, err
 	}
 	c.logs.BindArchiveOwner(c.store)
+	c.logs.BindRetention(c.config.Logs.RetentionBudgetBytes, c.store.LogRetentionCandidates)
 	parts = append(parts, Part{Name: "logs", Shutdown: stopResources, Close: func(context.Context) error { return c.logs.Close() }})
-	return parts, nil
+	return parts, c.logs.EnforceRetention(ctx)
 }
 
 func openDatabase(ctx context.Context, path string, options store.Options) (*store.Store, error) {

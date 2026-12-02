@@ -13,6 +13,7 @@ func (s *flowSession) printLogUsage(usage *logcontract.Usage) error {
 		show bool
 		text string
 	}{
+		{usage.Trimmed, "log trimmed"},
 		{usage.CaptureLimited, usage.CaptureReason},
 		{usage.Incomplete, "capture incomplete"},
 		{!usage.AccountingComplete, "accounting incomplete"},

@@ -18,6 +18,8 @@ type Store struct {
 	root                 *os.Root
 	directory            string
 	limit                int64
+	retentionBytes       int64
+	retentionCandidates  func(context.Context) ([]string, error)
 	gate                 chan struct{}
 	active               sync.Map
 	spools               sync.Map // *os.File -> *spoolState; includes unlinked captures.
@@ -113,14 +115,19 @@ func (s *Store) openBody(id string, flags int) (*os.File, error) {
 
 // Append adds ordinary output under the same aggregate cap as container copies.
 // A full log keeps its explanation in the index even if no text fits the body.
-func (s *Store) Append(ctx context.Context, id string, body []byte) error {
+func (s *Store) Append(ctx context.Context, id string, body []byte) (resultErr error) {
 	if err := checkID(id); err != nil {
 		return err
 	}
 	if err := s.lockWrite(ctx, id); err != nil {
 		return err
 	}
-	defer s.unlock()
+	defer func() {
+		s.unlock()
+		if resultErr == nil {
+			resultErr = s.EnforceRetention(ctx)
+		}
+	}()
 	saved, err := s.load(id)
 	if err != nil {
 		return err

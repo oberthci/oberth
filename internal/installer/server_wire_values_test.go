@@ -29,6 +29,7 @@ func validateChartValues(c chartServerConfig) error {
 		{"secret_store.auth_mount", c.SecretStore.AuthMount != ""},
 		{"secret_store.writer_role", c.SecretStore.WriterRole != ""},
 		{"logs.run_limit_bytes", c.Logs.RunLimitBytes > 0},
+		{"logs.retention_budget_bytes", c.Logs.RetentionBudgetBytes > 0},
 		{"schedules.max_entries", c.Schedules.MaxEntries >= 0 && c.Schedules.MaxEntries <= 256},
 		{"assist.ttl_seconds", c.Assist.TTLSeconds > 0},
 	}
