@@ -4,7 +4,6 @@ Ask the migration supplier for converted UTF-8 JSON Lines files and a separate `
 Oberth ships no issue-export command or exporter. The supplier converts the previous
 installation's records to this format, lists every conversion/shortening in the loss file, and
 retains that installation for full text. Never pass the loss file to `issue import`.
-
 ## Import order
 
 Partition records into nonoverlapping descending number ranges: `issues-001.jsonl` has the highest
@@ -27,7 +26,6 @@ issues are created between imports. This reserves nothing for arbitrary later ex
 number refuses the whole file unless it is an exact complete semantic replay: "already imported"
 preserves local edits. Record order and JSON whitespace do not matter; history array order does.
 After a lost reply, repeat the same file to discover its result.
-
 ## Copyable record
 [issues-001.jsonl](examples/issues-001.jsonl) includes a count header and one closed issue with
 body, upstream, author, closer and ordered comment/state history. Copy it as a format example,
@@ -47,7 +45,6 @@ accepts `todo`, `active`, `waiting`, `review`. `updated_at` defaults to the late
 Supplied timestamps/offsets survive; history is never sorted by time. History entries have `kind`
 (`comment`, `append`, `state`), nonzero `at`, author, optional `text`, and `state` (`open`,
 `closed`) only for state entries. Missing attribution/text stays empty.
-
 ## Conversions, loss and limits
 Only manual issues import. Convert CI issues to manual, starting the body with provenance naming
 the original repository/ref. Record the kind change and original selectors once per issue in the
