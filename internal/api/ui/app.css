@@ -298,6 +298,7 @@ a.repo-group .chevron { visibility: hidden; }
  .chips { gap: 6px; }
  .run-head { padding: 6px 8px; }
  .run-summary { column-gap: 6px; }
+ .run-summary .run-counts { grid-column: 1 / -1; grid-row: 2; }
  .run-layout { display: block; }
  .log { margin-top: 14px; }
  .terminal { min-height: 200px; }

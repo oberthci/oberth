@@ -18,6 +18,13 @@ async function key(client,key,code,number) {
 async function opened(client,selector,value,action='') {
  await deadline('summary disclosure '+selector+' '+value+' '+action,()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelector(${JSON.stringify(selector)})?.matches(':popover-open')===${value})resolve();else requestAnimationFrame(test);};test();})`));
 }
+async function expanded(client,selector) {
+ const {result}=await client.cdp('Runtime.evaluate',{expression:`document.querySelector(${JSON.stringify(selector)})`});
+ try {
+  const {nodes}=await client.cdp('Accessibility.getPartialAXTree',{objectId:result.objectId,fetchRelatives:false});
+  return nodes[0].properties.find(property=>property.name==='expanded')?.value.value;
+ } finally {await client.cdp('Runtime.releaseObject',{objectId:result.objectId});}
+}
 
 async function disclosures(client,width,theme) {
  const results=[];
@@ -36,15 +43,23 @@ async function disclosures(client,width,theme) {
   check(hover.visible&&hover.text===text&&hover.role==='tooltip'&&hover.left>=0&&hover.right<=width,'hover lost full summary tooltip '+JSON.stringify({kind,width,hover}));
   await mouse(client,selector);
   await opened(client,popup,true,'mouse');
-  const click=await client.evaluate(`(()=>{const node=document.querySelector(${JSON.stringify(popup)}),box=node.getBoundingClientRect();return {text:node.firstElementChild.textContent,role:node.getAttribute('role'),close:node.lastElementChild.textContent,focused:document.activeElement===node.lastElementChild,expanded:document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded'),left:box.left,right:box.right};})()`);
-  check(click.text===text&&click.role==='dialog'&&click.close==='×'&&click.focused&&click.expanded==='true'&&click.left>=0&&click.right<=width,'click lost full summary popover '+JSON.stringify({kind,width,click}));
+  const click=await client.evaluate(`(()=>{const node=document.querySelector(${JSON.stringify(popup)}),box=node.getBoundingClientRect();return {text:node.firstElementChild.textContent,role:node.getAttribute('role'),close:node.lastElementChild.textContent,focused:document.activeElement===document.querySelector(${JSON.stringify(selector)}),left:box.left,right:box.right};})()`);
+  click.expanded=await expanded(client,selector);
+  check(click.text===text&&click.role==='dialog'&&click.close==='×'&&click.focused&&click.expanded===true&&click.left>=0&&click.right<=width,'click lost full summary popover '+JSON.stringify({kind,width,click}));
   if(kind==='run-reason'&&theme==='light') {
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
    await writeFile(`${client.artifacts}/summary-popover-${width}.png`,Buffer.from(shot.data,'base64'));
   }
+  if(kind==='run-reason') {
+   await mouse(client,selector);
+   await opened(client,popup,false,'second click');
+   check(await expanded(client,selector)===false,'second click did not collapse accessible summary '+kind);
+   await mouse(client,selector);
+   await opened(client,popup,true,'reopen');
+  }
   await mouse(client,popup+' button');
   await opened(client,popup,false,'close');
-  const closed=await client.evaluate(`document.activeElement===document.querySelector(${JSON.stringify(selector)})&&document.activeElement.getAttribute('aria-expanded')==='false'`);
+  const closed=await client.evaluate(`document.activeElement===document.querySelector(${JSON.stringify(selector)})`)&&await expanded(client,selector)===false;
   check(closed,'close did not restore summary focus '+kind);
   await key(client,'Enter','Enter',13);
   await opened(client,popup,true,'Enter');
@@ -93,14 +108,26 @@ export async function stableHeader(client) {
     check(phases[0].reason===''&&phases[1].reason==='starting containers'&&phases[2].reason===''&&phases[5].reason===summary,'lifecycle reason fixture changed '+JSON.stringify(phases));
     await client.evaluate(`(async()=>{stablePhase=5;await screen.read();replace(screen.logHeader,stepHeader({name:'test',status:'passed',display_reason:${JSON.stringify(stepReason)}},false));})()`);
     const disclosure=await disclosures(client,width,theme);
-    // Live refresh retains an open popover, and keyboard focus on a closed row.
+    // Refresh preserves placement and focus both inside and outside the popover.
     await mouse(client,'.run-reason .summary-text');
-    await client.evaluate(`screen.read()`);
+    await key(client,'Tab','Tab',9);
+    check(await client.evaluate(`document.activeElement.matches('.run-reason .summary-popup button')`),'Tab did not enter summary popover');
+    const refresh=await client.evaluate(`(async()=>{await screen.read();const popup=document.querySelector('.run-reason .summary-popup'),trigger=document.querySelector('.run-reason .summary-text');return {top:popup.getBoundingClientRect().top,triggerBottom:trigger.getBoundingClientRect().bottom,focused:popup.contains(document.activeElement)};})()`);
     await opened(client,'.run-reason .summary-popup',true,'refresh');
+    check(refresh.top>=refresh.triggerBottom,'refreshed popover covers summary '+JSON.stringify({width,theme,refresh}));
+    check(refresh.focused,'live refresh lost popover focus');
     await key(client,'Escape','Escape',27);
     await opened(client,'.run-reason .summary-popup',false,'refresh Escape');
     await client.evaluate(`screen.read()`);
     check(await client.evaluate(`document.activeElement.matches('.run-reason .summary-text')`),'live refresh lost summary focus');
+    await mouse(client,'.run-reason .summary-text');
+    for(let tabs=0;tabs<20&&!await client.evaluate(`document.activeElement.matches('.terminal pre')`);tabs++)await key(client,'Tab','Tab',9);
+    check(await client.evaluate(`document.activeElement.matches('.terminal pre')`),'Tab did not leave summary popover');
+    const outside=await client.evaluate(`(async()=>{const focused=document.activeElement;await screen.read();return {preserved:document.activeElement===focused,open:document.querySelector('.run-reason .summary-popup').matches(':popover-open')};})()`);
+    check(outside.preserved&&outside.open,'live refresh stole focus outside popover '+JSON.stringify({width,theme,outside}));
+    await key(client,'Escape','Escape',27);
+    await opened(client,'.run-reason .summary-popup',false,'outside Escape');
+    check(await client.evaluate(`document.activeElement.matches('.terminal pre')`),'closing popover stole outside focus');
     if(width===320&&theme==='light') {
      await client.evaluate(`stablePhase=1;screen.read()`);
      await mouse(client,'.run-reason .summary-text');
@@ -116,7 +143,7 @@ export async function stableHeader(client) {
      await opened(client,'.run-reason .summary-popup',false,'tap close');
      await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
     }
-    results.push({width,theme,phases,disclosure});
+    results.push({width,theme,phases,disclosure,refresh,outside});
    }
   }
   return results;

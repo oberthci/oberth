@@ -25,7 +25,7 @@ export async function runHeader(client) {
     const line=node=>{const range=document.createRange();range.selectNodeContents(node);return range.getBoundingClientRect().height;};
     return {height:rect.height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-parseFloat(style.borderTopWidth)-parseFloat(style.borderBottomWidth),lineHeight:parseFloat(style.lineHeight),summary:summary.textContent,counts:header.querySelector('.run-counts').textContent,
      reason:header.querySelector('.run-reason .summary-text')?.textContent||'',reasonHeight:header.querySelector('.run-reason .summary-text')?line(header.querySelector('.run-reason .summary-text')):0,
-     wrapped:summary.classList.contains('wrap-counts'),summaryHeight:summary.getBoundingClientRect().height,metaHeight:meta.getBoundingClientRect().height,
+     wrapped:header.querySelector('.run-counts').getBoundingClientRect().top>=summary.querySelector('h1').getBoundingClientRect().bottom-.5,summaryHeight:summary.getBoundingClientRect().height,metaHeight:meta.getBoundingClientRect().height,
      duration:summary.querySelector('.duration')?.textContent,queuedGap:header.querySelector('.run-counts').getBoundingClientRect().left-summary.querySelector('h1').getBoundingClientRect().right,gap:parseFloat(getComputedStyle(summary).columnGap),
      sizes:[summary,meta,...summary.children].map(node=>[node.className,node.clientWidth,node.scrollWidth,getComputedStyle(node).fontSize]),overflow:document.documentElement.scrollWidth>innerWidth||summary.scrollWidth>summary.clientWidth||meta.scrollWidth>meta.clientWidth,
      cancel:Array.from(summary.querySelectorAll('button')).map(node=>({text:node.textContent,disabled:node.disabled,right:node.getBoundingClientRect().right})),right:rect.right};

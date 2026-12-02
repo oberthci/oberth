@@ -128,11 +128,19 @@ function notEvidence(reason) { return notEvidenceReasons.includes(reason); }
 setInterval(() => document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end); }), 1000);
 function replace(region, nodes) {
  const key = region.contains(document.activeElement) ? document.activeElement.dataset.key : null;
- const expanded = region.querySelector(".summary-popup:popover-open")?.parentElement.dataset.key;
+ const expanded = region.querySelector(".summary-popup:popover-open");
+ const focusPopup = expanded?.contains(document.activeElement);
+ const expandedKey = expanded?.parentElement.dataset.key;
  region.replaceChildren(...nodes);
- const retained = Array.from(region.querySelectorAll("[data-key]")).find(node => node.dataset.key === (expanded || key));
- if (expanded) retained?.querySelector(".summary-text")?.click();
- else if (retained) (retained.querySelector(".summary-text") || retained).focus({preventScroll: true});
+ const keyed = Array.from(region.querySelectorAll("[data-key]"));
+ const retained = keyed.find(node => node.dataset.key === expandedKey), focused = keyed.find(node => node.dataset.key === key);
+ const trigger = retained?.querySelector(".summary-text"), popup = retained?.querySelector(".summary-popup");
+ if (focused) (focused.querySelector(".summary-text") || focused).focus({preventScroll: true});
+ if (expandedKey && popup) {
+  if (focusPopup) trigger.focus({preventScroll: true});
+  popup.showPopover(); placeSummary(popup, trigger);
+  if (focusPopup) popup.querySelector("button").focus({preventScroll: true});
+ }
 }
 function navigate(path) { history.pushState(null, "", upstreamURL(path)); route(); }
 document.addEventListener("click", event => {

@@ -23,17 +23,14 @@ function summaryLine(text, kind, ...content) {
  const line = h("p", {class: "summary-line " + kind, "data-key": kind});
  if (!text) return line;
  const tip = h("span", {class: "summary-tip", popover: "manual", role: "tooltip"}, text);
- const popup = h("span", {class: "summary-popup", popover: "auto", role: "dialog", "aria-label": text});
- const close = h("button", {type: "button", "aria-label": "Close", onclick: () => popup.hidePopover()}, "×");
- const trigger = h("button", {type: "button", class: "summary-text", "data-key": kind, "aria-label": text, "aria-haspopup": "dialog", "aria-expanded": "false",
+ const popup = h("span", {id: "summary-" + kind, class: "summary-popup", popover: "auto", role: "dialog", "aria-label": text});
+ const close = h("button", {type: "button", "aria-label": "Close", popovertarget: popup.id, popovertargetaction: "hide"}, "×");
+ const trigger = h("button", {type: "button", class: "summary-text", "data-key": kind, "aria-label": text, "aria-haspopup": "dialog", popovertarget: popup.id,
   onmouseenter: () => { if (!popup.matches(":popover-open")) { tip.showPopover(); placeSummary(tip, trigger); } },
   onmouseleave: () => tip.hidePopover(),
-  onclick: () => { tip.hidePopover(); popup.showPopover(); placeSummary(popup, trigger); close.focus({preventScroll: true}); },
+  onclick: () => tip.hidePopover(),
  }, ...(content.length ? content : [text]));
- popup.addEventListener("beforetoggle", event => {
-  trigger.setAttribute("aria-expanded", String(event.newState === "open"));
-  if (event.newState === "closed" && popup.contains(document.activeElement)) trigger.focus({preventScroll: true});
- });
+ popup.addEventListener("toggle", event => { if (event.newState === "open") placeSummary(popup, trigger); });
  popup.append(h("span", {}, text), close); line.append(trigger, tip, popup);
  return line;
 }
@@ -63,7 +60,7 @@ function fitRunHeader(row) {
  const counts = row.querySelector(".run-counts"), style = getComputedStyle(row), gap = parseFloat(style.columnGap), countGap = parseFloat(getComputedStyle(counts).columnGap);
  const items = row.querySelectorAll(":scope > :not(.run-counts), .run-counts > span");
  const width = Array.from(items).reduce((total, node) => total + node.getBoundingClientRect().width, 0) + (style.gridTemplateColumns.split(" ").length - 1) * gap + (counts.children.length - 1) * countGap;
- row.classList.toggle("wrap-counts", matchMedia("(max-width: 759px)").matches || width > row.clientWidth);
+ row.classList.toggle("wrap-counts", width > row.clientWidth);
  fitRunMetadata(row.parentElement.querySelector(".run-metadata"));
 }
 function fitRunMetadata(region) {
