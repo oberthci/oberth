@@ -90,6 +90,10 @@ func (c *Cache) follow(ctx context.Context, repo string) {
 }
 
 func forgeRefusal(reason, remedy, repo string, cause error) error {
+	var outage *gitport.UnavailableError
+	if errors.As(cause, &outage) && outage.DeniedKey != "" {
+		return outage
+	}
 	var updating *gitport.FetchUnfinishedError
 	if errors.As(cause, &updating) {
 		reason, remedy = gitport.FetchUnfinishedReason, gitport.FetchUnfinishedRemedy

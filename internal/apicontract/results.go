@@ -168,7 +168,15 @@ type IssueResult struct {
 type IssueManyResult struct {
 	Issues []IssueResult `json:"issues"`
 }
+type RepositoryIdentity struct {
+	Source      string `json:"source"`
+	Fingerprint string `json:"fingerprint"`
+	PublicKey   string `json:"public_key,omitempty"`
+	Remedy      string `json:"remedy,omitempty"`
+}
+
 type Repository struct {
+	SSHIdentity   *RepositoryIdentity   `json:"ssh_identity,omitempty"`
 	Repo          string                `json:"repo"`
 	DefaultBranch string                `json:"default_branch"`
 	Archived      bool                  `json:"archived"`
@@ -265,6 +273,7 @@ type Uplink struct {
 	Pending     bool       `json:"pending"`
 }
 type PublicIdentity struct {
+	Fingerprint string `json:"fingerprint,omitempty"`
 	Name        string `json:"name"`
 	PublicKey   string `json:"public_key,omitempty"`
 	Certificate string `json:"certificate,omitempty"`

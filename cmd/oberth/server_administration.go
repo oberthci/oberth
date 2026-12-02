@@ -85,25 +85,35 @@ func (a serverAdministration) keyPath(name string) (string, error) {
 	if name == "shared" {
 		return a.owner.c.config.Files.ForgeKey, nil
 	}
+	return path, generateServerKey(path)
+}
+
+func generateServerKey(path string) error {
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer clear(key)
 	block, err := ssh.MarshalPrivateKey(key, "")
 	if err != nil {
-		return "", err
+		return err
 	}
-	if err = writeServerState(path, pem.EncodeToMemory(block)); err != nil {
-		return "", err
+	defer clear(block.Bytes)
+	encoded := pem.EncodeToMemory(block)
+	defer clear(encoded)
+	if err = writeServerState(path, encoded); err != nil {
+		return err
 	}
-	return path, nil
+	return nil
 }
 func (a serverAdministration) configure(ctx context.Context, u stateport.Upstream) (string, error) {
 	key, err := a.keyPath(u.KeyName)
 	if err != nil {
 		return "", err
 	}
+	return a.configureIdentity(ctx, u, key, a.identityDirectory(u.KeyName))
+}
+func (a serverAdministration) configureIdentity(ctx context.Context, u stateport.Upstream, key, dir string) (string, error) {
 	endpoint, err := url.Parse(u.BaseURL)
 	if err != nil {
 		return "", err
@@ -112,7 +122,6 @@ func (a serverAdministration) configure(ctx context.Context, u stateport.Upstrea
 	if port == "" {
 		port = "22"
 	}
-	dir := a.identityDirectory(u.KeyName)
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return "", err
 	}
@@ -135,6 +144,10 @@ func (a serverAdministration) PublicIdentity(ctx context.Context, name string) (
 	if err != nil {
 		return apicontract.PublicIdentity{}, err
 	}
+	return a.publicIdentityPath(ctx, name, path)
+}
+func (a serverAdministration) publicIdentityPath(ctx context.Context, name, path string) (apicontract.PublicIdentity, error) {
+	var err error
 	var raw []byte
 	if path == a.owner.c.config.Files.ForgeKey {
 		raw, err = secretstore.ReadMountedFile(path, 64<<10, "files.forge_key")
@@ -149,7 +162,7 @@ func (a serverAdministration) PublicIdentity(ctx context.Context, name string) (
 	if err != nil {
 		return apicontract.PublicIdentity{}, err
 	}
-	return apicontract.PublicIdentity{Name: name, PublicKey: string(ssh.MarshalAuthorizedKey(signer.PublicKey()))}, ctx.Err()
+	return apicontract.PublicIdentity{Name: name, Fingerprint: ssh.FingerprintSHA256(signer.PublicKey()), PublicKey: string(ssh.MarshalAuthorizedKey(signer.PublicKey()))}, ctx.Err()
 }
 func (a serverAdministration) Status(ctx context.Context, action string) (apicontract.SystemStatus, error) {
 	err := a.owner.c.health.ready(ctx)

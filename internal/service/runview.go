@@ -248,6 +248,15 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 	if err != nil {
 		return nil, err
 	}
+	if s.c.People.Administration != nil {
+		for i, r := range repos {
+			identity, err := s.c.People.Administration.RepositoryIdentity(ctx, r, "")
+			if err != nil {
+				return nil, err
+			}
+			out[i].SSHIdentity = &apicontract.RepositoryIdentity{Source: identity.Source, Fingerprint: identity.Fingerprint}
+		}
+	}
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 8)
 	for i := range out {

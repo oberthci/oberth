@@ -65,6 +65,7 @@ type Config struct {
 // Remote selects exactly one registered endpoint and its dedicated SSH command.
 // Local absolute paths support offline repositories; network endpoints use SSH.
 type Remote struct {
+	IdentityFingerprint                      string
 	URL, SSHBinary, SSHConfig, DefaultBranch string
 	RepositoryID                             int64
 	// repository is the canonical name the cache read the remote for; forge

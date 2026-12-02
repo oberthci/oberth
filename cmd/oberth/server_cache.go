@@ -78,17 +78,35 @@ func (o *serverOwners) upstream(ctx context.Context, canonical string) (gitcache
 	base.Host = sshURLHost(base)
 	remote.URL = base.String()
 	remote.SSHBinary = filepath.Join(o.runtimeDirectory(), "git-ssh")
-	remote.SSHConfig, err = (serverAdministration{o}).configure(ctx, u)
-	if err != nil {
-		return remote, err
-	}
 	r, err := o.c.store.Repository(ctx, canonical, nil)
 	if err == nil {
 		remote.RepositoryID = r.ID
 	} else if !missingStore(err) {
 		return remote, err
 	}
-	return remote, nil
+	a := serverAdministration{o}
+	if r.ID > 0 {
+		path, source, e := a.repositoryIdentityPath(r, u)
+		if e != nil {
+			return remote, e
+		}
+		if source == "repository" {
+			identity, e := a.publicIdentityPath(ctx, source, path)
+			if e != nil {
+				return remote, e
+			}
+			remote.IdentityFingerprint = identity.Fingerprint
+			remote.SSHConfig, err = a.configureIdentity(ctx, u, path, filepath.Dir(path))
+			return remote, err
+		}
+	}
+	remote.SSHConfig, err = a.configure(ctx, u)
+	if err != nil {
+		return remote, err
+	}
+	identity, err := a.PublicIdentity(ctx, u.KeyName)
+	remote.IdentityFingerprint = identity.Fingerprint
+	return remote, err
 }
 func (o *serverOwners) liveOwners(ctx context.Context, cursor string) (gitcache.OwnerPage, error) {
 	before, err := strconv.ParseInt("0"+cursor, 10, 64)

@@ -164,7 +164,7 @@ func refreshedFrom(p string) string {
 
 // forgeIdentity binds the address, catalogue ID and default branch.
 func forgeIdentity(r Remote) string {
-	return r.URL + "\x00" + strconv.FormatInt(r.RepositoryID, 10) + "\x00" + r.DefaultBranch
+	return r.URL + "\x00" + strconv.FormatInt(r.RepositoryID, 10) + "\x00" + r.DefaultBranch + "\x00" + r.IdentityFingerprint
 }
 
 // recordRefreshAt records a refresh from r's forge, which no forge failure

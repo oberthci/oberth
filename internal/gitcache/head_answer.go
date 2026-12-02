@@ -37,12 +37,12 @@ type evidence struct {
 }
 
 type evidenceIdentity struct {
-	url, branch string
-	repository  int64
+	url, branch, fingerprint string
+	repository               int64
 }
 
 func proofIdentity(r Remote) evidenceIdentity {
-	return evidenceIdentity{url: r.URL, branch: r.DefaultBranch, repository: r.RepositoryID}
+	return evidenceIdentity{url: r.URL, branch: r.DefaultBranch, repository: r.RepositoryID, fingerprint: r.IdentityFingerprint}
 }
 
 func newHeadAnswers() *headAnswers {

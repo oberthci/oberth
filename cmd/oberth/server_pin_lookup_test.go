@@ -38,7 +38,8 @@ func TestComposedPinsResolveRegistrationOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := &serverOwners{c: &composition{store: db, config: serverConfig{DatabaseFile: dbpath}}, settings: serverRuntime{DefaultBranch: "refs/heads/main"}}
+	forgeKey, _ := composeSSHKey(t, t.TempDir(), "forge-key")
+	owner := &serverOwners{c: &composition{store: db, config: serverConfig{DatabaseFile: dbpath, Files: serverFiles{ForgeKey: forgeKey}}}, settings: serverRuntime{DefaultBranch: "refs/heads/main"}}
 	var calls atomic.Int64
 	c, err := gitcache.New(t.Context(), gitcache.Config{Root: filepath.Join(f.Root, "cache"), Scratch: filepath.Join(f.Root, "scratch"), Binary: f.Binary, Now: now,
 		Upstream: func(ctx context.Context, repo string) (gitcache.Remote, error) {

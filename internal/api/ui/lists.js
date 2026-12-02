@@ -73,7 +73,7 @@ function reposScreen(view) {
 // inside it are links of their own, and a link's name would otherwise take in
 // every bar's title.
 function repoRow(repo) {
- const cells = [h("span", {class: "mono"}, repo.repo), h("span", {class: "mono"}, repo.default_branch && refName(repo.default_branch)),
+ const cells = [h("span", {class: "mono"}, repo.repo, repo.ssh_identity ? h("small", {class: "muted"}, " · " + repo.ssh_identity.source + " · " + repo.ssh_identity.fingerprint) : null), h("span", {class: "mono"}, repo.default_branch && refName(repo.default_branch)),
   h("span", {title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? [state(repo.latest_run.status, repo.latest_run.display_reason), " · " + refName(repo.latest_run.ref) + " · " + time(repo.latest_run.created_at)] : "no runs"),
   h("span", {}, repo.branch_count === null ? "unknown" : String(repo.branch_count))];
  return h("a", {class: "row", href: "/runs?" + params({repo: repo.repo}), "data-key": repo.repo, "aria-label": cells.map(cell => cell.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ")},

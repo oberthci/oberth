@@ -1,0 +1,232 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/gitssh"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/store"
+	"golang.org/x/crypto/ssh"
+)
+
+func repositoryKeyFixture(t *testing.T) (serverAdministration, stateport.Repository, stateport.Repository) {
+	t.Helper()
+	root := t.TempDir()
+	dbpath := filepath.Join(root, "state.db")
+	db, err := store.Create(t.Context(), dbpath, store.DefaultOptions(func() time.Time { return time.Unix(2000000000, 0) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	action := stateport.Action{Actor: "operator"}
+	if err := db.RegisterUpstream(t.Context(), action, stateport.Upstream{Name: "origin", Org: "team", Kind: "ssh", BaseURL: "ssh://git@forge.oberth.ci/team", KeyName: "dedicated"}); err != nil {
+		t.Fatal(err)
+	}
+	one, err := db.RegisterRepository(t.Context(), action, "origin/team/one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := db.RegisterRepository(t.Context(), action, "origin/team/two")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a := serverAdministration{&serverOwners{c: &composition{store: db, config: serverConfig{DatabaseFile: dbpath}}, settings: serverRuntime{DefaultBranch: "refs/heads/main"}}}
+	if _, err := a.keyPath("dedicated"); err != nil {
+		t.Fatal(err)
+	}
+	return a, one, two
+}
+
+func TestRepositoryDeployKeySelection(t *testing.T) {
+	a, one, two := repositoryKeyFixture(t)
+	original, err := a.owner.upstream(t.Context(), one.Canonical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := changeRepositoryIdentity(t, a, one, "create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := a.owner.upstream(t.Context(), one.Canonical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configured, err := gitssh.Configure(selected.SSHConfig, gitssh.Config{Host: "forge.oberth.ci"})
+	if err != nil || configured.Identity != a.repositoryKeyPath(one.ID) || configured.KnownHosts != a.pinsPath() {
+		t.Fatal("repo key or upstream host pins not selected", configured, err)
+	}
+	if selected.IdentityFingerprint != identity.Fingerprint || original.IdentityFingerprint == selected.IdentityFingerprint {
+		t.Fatal("forge evidence did not bind repo key")
+	}
+	other, err := a.owner.upstream(t.Context(), two.Canonical)
+	if err != nil || other.SSHConfig != original.SSHConfig || other.IdentityFingerprint != original.IdentityFingerprint {
+		t.Fatal("another repository changed identity", err)
+	}
+}
+
+func TestRepositoryDeployKeyCreationIsRepeatable(t *testing.T) {
+	a, r, _ := repositoryKeyFixture(t)
+	first, err := changeRepositoryIdentity(t, a, r, "create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry, err := changeRepositoryIdentity(t, a, r, "create")
+	if err != nil || retry.Fingerprint != first.Fingerprint {
+		t.Fatal("rerun replaced the key", err)
+	}
+}
+
+func TestRepositoryDeployKeyRotation(t *testing.T) {
+	a, r, _ := repositoryKeyFixture(t)
+	first, err := changeRepositoryIdentity(t, a, r, "create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated, err := changeRepositoryIdentity(t, a, r, "rotate")
+	if err != nil || rotated.Fingerprint == first.Fingerprint {
+		t.Fatal("key did not rotate", err)
+	}
+	after, err := a.owner.upstream(t.Context(), r.Canonical)
+	if err != nil || after.IdentityFingerprint != rotated.Fingerprint {
+		t.Fatal("rotation was not selected", err)
+	}
+	shown, err := a.RepositoryIdentity(t.Context(), r, "show")
+	if err != nil || shown.Fingerprint != rotated.Fingerprint {
+		t.Fatal("show did not retain rotation", err)
+	}
+}
+
+func TestRepositoryDeployKeyRemoval(t *testing.T) {
+	a, r, _ := repositoryKeyFixture(t)
+	original, err := a.owner.upstream(t.Context(), r.Canonical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := changeRepositoryIdentity(t, a, r, "create"); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := changeRepositoryIdentity(t, a, r, "remove")
+	if err != nil || removed.Source != "upstream" || removed.Fingerprint != original.IdentityFingerprint {
+		t.Fatal("removal did not restore upstream identity", err)
+	}
+	if _, err := os.Lstat(a.repositoryKeyPath(r.ID)); !os.IsNotExist(err) {
+		t.Fatal("removed private key remains", err)
+	}
+}
+
+func TestRepositoryDeployKeyPublicMaterial(t *testing.T) {
+	a, r, _ := repositoryKeyFixture(t)
+	var diagnostic bytes.Buffer
+	a.owner.c.diagnostic = &diagnostic
+	identity, err := changeRepositoryIdentity(t, a, r, "create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(a.repositoryKeyPath(r.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(identity)
+	if bytes.Contains(encoded, raw) || strings.Contains(string(encoded), "PRIVATE KEY") || bytes.Contains(diagnostic.Bytes(), raw) || strings.Contains(diagnostic.String(), "PRIVATE KEY") {
+		t.Fatal("response exposed a private key")
+	}
+	public, _, _, _, err := ssh.ParseAuthorizedKey([]byte(identity.PublicKey))
+	if err != nil || identity.Source != "repository" || identity.Fingerprint != ssh.FingerprintSHA256(public) {
+		t.Fatal("incorrect public deploy identity", identity, err)
+	}
+}
+
+func TestRepositoryDeployKeyPrivateModes(t *testing.T) {
+	a, r, _ := repositoryKeyFixture(t)
+	if _, err := changeRepositoryIdentity(t, a, r, "create"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{a.repositoryKeyPath(r.ID), filepath.Dir(a.repositoryKeyPath(r.ID))} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := os.FileMode(0600)
+		if info.IsDir() {
+			want = 0700
+		}
+		if info.Mode().Perm() != want {
+			t.Fatal("repository identity mode is not private", info.Mode())
+		}
+	}
+}
+
+func TestRepositoryDeployKeyReadDoesNotGenerateAndRejectsUnsafeState(t *testing.T) {
+	a, one, _ := repositoryKeyFixture(t)
+	if _, err := a.RepositoryIdentity(t.Context(), one, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Dir(a.repositoryKeyPath(one.ID))); !os.IsNotExist(err) {
+		t.Fatal("reading created repository key state", err)
+	}
+	if _, err := changeRepositoryIdentity(t, a, one, "create"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(a.repositoryKeyPath(one.ID), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.RepositoryIdentity(t.Context(), one, "show"); err == nil {
+		t.Fatal("unsafe key permissions were accepted")
+	}
+	if _, err := a.owner.upstream(t.Context(), one.Canonical); err == nil {
+		t.Fatal("unsafe key was used by forge transport")
+	}
+}
+
+func changeRepositoryIdentity(t *testing.T, a serverAdministration, r stateport.Repository, operation string) (apicontract.RepositoryIdentity, error) {
+	t.Helper()
+	if err := a.changeRepositoryKey(t.Context(), r, operation); err != nil {
+		return apicontract.RepositoryIdentity{}, err
+	}
+	return a.RepositoryIdentity(t.Context(), r, "show")
+}
+
+func TestRepositoryDeployKeyGeneratedMode(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "id_ed25519")
+	if err := generateServerKey(path); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("generated private key mode is not 0600", err)
+	}
+}
+
+func TestRepositoryDeployKeyCannotFollowReregistration(t *testing.T) {
+	a, r, _ := repositoryKeyFixture(t)
+	if _, err := changeRepositoryIdentity(t, a, r, "create"); err != nil {
+		t.Fatal(err)
+	}
+	action := stateport.Action{Actor: "operator"}
+	if err := a.owner.c.store.RemoveRepository(t.Context(), action, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := a.owner.c.store.RegisterRepository(t.Context(), action, r.Canonical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := a.RepositoryIdentity(t.Context(), replacement, "")
+	if err != nil || identity.Source != "upstream" {
+		t.Fatal("replacement registration inherited old private key", err)
+	}
+	if err := a.changeRepositoryKey(t.Context(), r, "rotate"); err == nil {
+		t.Fatal("stale registration changed private key")
+	}
+}

@@ -3,6 +3,8 @@ package gitport
 import "github.com/oberthci/oberth/internal/publicerr"
 
 const (
+	ForgeDeniedReason   = "The forge denied this key."
+	ForgeDeniedRemedy   = "Add this public key as a deploy key with write access, then rerun the command."
 	ForgeStatusReason   = "forge unavailable"
 	ForgeReason         = "The forge could not be reached."
 	ForgeRemedy         = "Retry when the forge is reachable; ask the server operator if it stays unavailable."

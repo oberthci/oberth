@@ -17,6 +17,7 @@ func flowFlags(name string) *flag.FlagSet {
 		f.String("out", "", "Private handoff file.")
 		f.String("expires", "24h", "Invitation lifetime.")
 	case "repo add":
+		f.Bool("dedicated-key", false, "Generate a server-owned deploy key for this repository.")
 		f.String("upstream", "", "Name of an existing or new upstream.")
 		f.String("expected-host-fingerprint", "", "The forge's SSH host-key fingerprint, verified by the administrator.")
 		f.Bool("repin", false, "Replace a changed forge host key after verification.")

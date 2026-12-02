@@ -129,6 +129,13 @@ inputResponses. Request-scoped progress remains available; session/GET recovery 
 
 ### Repository and identity choices
 
+Administrators can add a repository with `--dedicated-key`: a server-generated private
+key remains on the server, its public key and deploy-key remedy are printed, and access
+is rechecked. `repo key show|rotate|remove <repo>` is administrator-only and audited.
+All forge operations select that repository's key, otherwise its upstream's key; host
+pins stay with the upstream. Repository lists expose only the source and public fingerprint.
+SSH authentication denial names the public fingerprint and a deploy-key remedy.
+
 **Delta:** `repo add` accepts normal SSH, SCP-style SSH and HTTPS forge addresses with the
 forge's own SSH user, a path of any depth and an optional `.git` suffix. As in Git, a relative SCP-style path of a user other than `git` is in that user's home and is stored as `ssh://user@host/~/path`; an absolute SCP path and a `git@` SCP path keep the root form. A new upstream
 stores the address without its last part; that namespace's last directory is the organization.

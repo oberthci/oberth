@@ -64,8 +64,13 @@ func registerUpstream(s *flowSession, u *url.URL, source apicontract.Upstream, f
 	if err != nil {
 		return err
 	}
+	checkRepo := repo.Organization + "/" + repo.Name
+	dedicated := *flagValue[bool](flags, "dedicated-key")
+	if dedicated {
+		checkRepo = ""
+	}
 	var registered apicontract.Upstream
-	return s.invoke("upstream_add", apicontract.UpstreamAddArgs{Name: source.Name, BaseURL: source.BaseURL, CheckRepo: repo.Organization + "/" + repo.Name, ExpectedHostFingerprint: *flagValue[string](flags, "expected-host-fingerprint"), Repin: *flagValue[bool](flags, "repin")}, &registered)
+	return s.invoke("upstream_add", apicontract.UpstreamAddArgs{Name: source.Name, BaseURL: source.BaseURL, CheckRepo: checkRepo, NoWait: dedicated, ExpectedHostFingerprint: *flagValue[string](flags, "expected-host-fingerprint"), Repin: *flagValue[bool](flags, "repin")}, &registered)
 }
 
 func derivedUpstreamName(u *url.URL) string { return strings.ReplaceAll(u.Hostname(), ".", "-") }

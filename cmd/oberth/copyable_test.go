@@ -35,7 +35,7 @@ func TestHelpCommandRemainsOneCopyableLine(t *testing.T) {
 	if code := app.run(t.Context(), []string{"help", "repo", "add"}); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
-	want := "oberth repo add <forge URL> [--known-hosts file] [--expected-host-fingerprint fingerprint] [--repin] [--upstream name]"
+	want := "oberth repo add <forge URL> [--known-hosts file] [--expected-host-fingerprint fingerprint] [--repin] [--upstream name] [--dedicated-key]"
 	if !strings.HasPrefix(out.String(), want+"\n") {
 		t.Fatal("command was wrapped or lost arguments", out.String())
 	}

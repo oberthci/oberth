@@ -51,6 +51,9 @@ func bindAction(b *apicontract.Bindings) {
 }
 
 func bindIdentity(b *apicontract.Bindings) {
+	b.RepoKeyShow.Handler = &Handler[apicontract.RepoKeyShowArgs, apicontract.RepositoryIdentity]{Value: apicontract.RepositoryIdentity{Source: "repository", Fingerprint: "SHA256:fixture"}}
+	b.RepoKeyRotate.Handler = &Handler[apicontract.RepoKeyRotateArgs, apicontract.RepositoryIdentity]{Value: apicontract.RepositoryIdentity{Source: "repository", Fingerprint: "SHA256:fixture"}}
+	b.RepoKeyRemove.Handler = &Handler[apicontract.RepoKeyRemoveArgs, apicontract.RepositoryIdentity]{Value: apicontract.RepositoryIdentity{Source: "repository", Fingerprint: "SHA256:fixture"}}
 	b.SecretPut.Handler = &Handler[apicontract.SecretPutArgs, apicontract.Receipt]{Value: apicontract.Receipt{}}
 	b.AccessAllow.Handler = &Handler[apicontract.AccessAllowArgs, apicontract.Grant]{Value: apicontract.Grant{}}
 	b.AccessDismiss.Handler = &Handler[apicontract.AccessDismissArgs, apicontract.Receipt]{Value: apicontract.Receipt{}}

@@ -101,7 +101,7 @@ func TestToolRegistryAndDecodeContract(t *testing.T) {
 	}
 	request(f, "POST", "/mcp", []byte(`{"jsonrpc":"2.0","id":1,"method":"server/discover"}`))
 	tools := listTools(t, r, admin())
-	if len(tools) != 77 {
+	if len(tools) != 80 {
 		t.Fatalf("incomplete inventory: %d", len(tools))
 	}
 	for _, tool := range tools {

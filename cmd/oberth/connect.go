@@ -206,7 +206,10 @@ func registerRepository(s *flowSession, address string, flags *flag.FlagSet, kno
 	}
 	repo := name.Upstream + "/" + name.Organization + "/" + name.Name
 	var registered apicontract.Repository
-	if err = s.invoke("repo_add", apicontract.RepoAddArgs{Repo: repo, Upstream: upstream}, &registered); err != nil {
+	if err = s.invoke("repo_add", apicontract.RepoAddArgs{Repo: repo, Upstream: upstream, DedicatedKey: *flagValue[bool](flags, "dedicated-key")}, &registered); err != nil {
+		return err
+	}
+	if err = s.repositoryKeyNotice(registered.SSHIdentity); err != nil {
 		return err
 	}
 	if registered.Repo == "" {
@@ -291,4 +294,11 @@ func issuedTrust(profile client.Profile, record, serverURL string) error {
 		return err
 	}
 	return gitssh.CheckPins(profile.KnownHosts, net.JoinHostPort(endpoint.Hostname(), sshPort(endpoint)))
+}
+
+func (s *flowSession) repositoryKeyNotice(identity *apicontract.RepositoryIdentity) error {
+	if identity == nil || identity.PublicKey == "" {
+		return nil
+	}
+	return s.fact("%s%s", identity.PublicKey, identity.Remedy)
 }

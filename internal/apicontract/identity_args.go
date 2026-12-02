@@ -71,6 +71,7 @@ type ClientRenewArgs struct {
 }
 
 type RepoAddArgs struct {
+	DedicatedKey  bool   `json:"dedicated_key,omitempty" desc:"Generate a server-owned SSH deploy key for this repository only." sensitive:"false" position:"0"`
 	DefaultBranch string `json:"default_branch,omitempty" desc:"Name the default branch for the repository mapping; omission uses the configured default." sensitive:"false" position:"0"`
 	Repo          string `json:"repo,omitempty" desc:"Select a visible repository by bare name or canonical upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"0"`
 	Upstream      string `json:"upstream,omitempty" desc:"Choose the registered upstream that owns the repository or issue." required:"true" sensitive:"false" position:"0"`
@@ -81,6 +82,14 @@ type RepoArchiveArgs struct {
 	Repo   string `json:"repo,omitempty" desc:"Select a visible repository by bare name or canonical upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
 	Reason string `json:"reason,omitempty" desc:"Explain why this action is requested; the service records it with the audit outcome." sensitive:"false" position:"0"`
 }
+
+type RepoKeyShowArgs struct {
+	Repo   string `json:"repo,omitempty" desc:"Select the repository whose public SSH identity is read or changed." required:"true" format:"repo" sensitive:"false" position:"1"`
+	Reason string `json:"reason,omitempty" desc:"Explain why this identity action is requested for the audit record." sensitive:"false" position:"0"`
+}
+
+type RepoKeyRotateArgs RepoKeyShowArgs
+type RepoKeyRemoveArgs RepoKeyShowArgs
 
 type RepoListArgs struct {
 	NamesOnly  bool   `json:"names_only,omitempty" desc:"Read repository names and archive state without Git facts or latest runs." sensitive:"false" position:"0"`

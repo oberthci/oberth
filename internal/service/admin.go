@@ -115,7 +115,12 @@ func (s *Service) PrepareRepoAdd(ctx context.Context, c apicontract.Caller, q ap
 			return apicontract.Repository{}, bad("default_branch")
 		}
 		r, e := s.c.People.Admin.RegisterRepository(ctx, s.peopleAction(a, "repository.changed", q.Reason, q.Repo), q.Repo)
-		return apicontract.Repository{Repo: r.Canonical, DefaultBranch: branch, Archived: r.Archived}, e
+		out := apicontract.Repository{Repo: r.Canonical, DefaultBranch: branch, Archived: r.Archived}
+		if e == nil && q.DedicatedKey {
+			identity, err := s.repositoryKey(ctx, a, r, repositoryChange{Action: "create", Reason: q.Reason})
+			out.SSHIdentity, e = &identity, err
+		}
+		return out, e
 	}})
 }
 func (s *Service) repositoryAdmin(ctx context.Context, c apicontract.Caller, q repositoryChange) (apicontract.Call[apicontract.Repository], error) {

@@ -32,7 +32,7 @@ func flowCommands() []flowCommand {
 	commands := []flowCommand{
 		{"issue import", "issue import <file> [--dry-run] [--upstream <local>]", "Import JSON Lines without overwriting records: 1048576 bytes per file and encoded request; 131072 bytes per line and complete issue. Use several files with disjoint numbers, in file order, into an installation with no issues, before its first push. Format and example: docs/issue-import.md.", 1, 1, importIssues},
 		{"access allow", "access allow <repo> <file> <step> <path> | --kind pvc <repo> <claim>", "Approve the exact access recipe printed by admission.", 0, 4, allowAccess},
-		{"repo add", "repo add <forge URL> [--known-hosts file] [--expected-host-fingerprint fingerprint] [--repin] [--upstream name]", "Register a forge repository and bind this checkout.", 1, 1, addRepository},
+		{"repo add", "repo add <forge URL> [--known-hosts file] [--expected-host-fingerprint fingerprint] [--repin] [--upstream name] [--dedicated-key]", "Register a forge repository and bind this checkout.", 1, 1, addRepository},
 		{"invite", "invite <upstream> [--identity name] [--out file] [--expires duration]", "Invite an uplink to every repository in one upstream.", 1, 1, invite},
 		{"join", "join <invitation-file>", "Join an installation and bind this checkout.", 1, 1, join},
 		{"renew", "renew", "Renew the selected profile certificate with its retained key.", 0, 0, renew},

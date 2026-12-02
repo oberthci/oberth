@@ -1,11 +1,9 @@
 # Oberth
 
 Oberth is a thin CI/CD front door over Kubernetes and Argo Workflows. You push a commit; Oberth
-checks your repository's own workflow YAML and runs it. Oberth never schedules, queues, orders or
-rate-limits runs; Argo runs them.
-
-CI means building and testing each change; CD means delivering the tested commit. Oberth runs on
-your cluster, for you and your agents.
+checks your repository's workflow YAML and runs it. It never schedules, queues, orders or
+rate-limits runs; Argo runs them. CI builds and tests each change; CD delivers the tested commit.
+Oberth runs on your cluster, for you and your agents.
 
 ## First green build
 
@@ -15,9 +13,8 @@ checked-in fetcher verifies signed releases using its pinned public key; see
 [installation](docs/install.md#obtain-the-cli). Build with [pipelines](docs/pipelines.md);
 `oberth init` supplies a starter. Replace angle-bracket placeholders before running.
 
-Before installing into a cluster that already has Oberth, use the
-[second-installation procedure](docs/install.md#a-second-installation-in-the-same-cluster). The
-default command below is for a first installation.
+For an existing Oberth cluster, follow the
+[second-installation procedure](docs/install.md#a-second-installation-in-the-same-cluster).
 
 1. Install. Supply the reachable HTTPS address, read the review and confirm when ready:
 
@@ -37,6 +34,9 @@ default command below is for a first installation.
    ```sh
    oberth repo add <forge-url>
    ```
+
+   Use `--upstream <name> --dedicated-key` for a repo key. Install its public key with write access,
+   then rerun. Admins use `oberth repo key show|rotate|remove <repo>`; lists show its fingerprint.
 
    This first attempt stops and prints the forge's offered SSH host fingerprints.
    Compare one with the host keys in the forge's official SSH documentation or the list

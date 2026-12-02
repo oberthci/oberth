@@ -70,6 +70,7 @@ type Administration interface {
 	ReceiveOutbox(context.Context, stateport.Action, []string, apicontract.ReceiveOutboxArgs) (apicontract.OutboxResult, error)
 	PrepareUpstream(context.Context, apicontract.UpstreamAddArgs) (PreparedUpstream, error)
 	PersistKey(context.Context, apicontract.UpstreamProvideKeyArgs) (apicontract.Upstream, error)
+	RepositoryIdentity(context.Context, stateport.Repository, string) (apicontract.RepositoryIdentity, error)
 	ProbeRepository(context.Context, stateport.Repository) error
 	PublicIdentity(context.Context, string) (apicontract.PublicIdentity, error)
 	ProbeUpstream(context.Context, string, string) (apicontract.Upstream, error)

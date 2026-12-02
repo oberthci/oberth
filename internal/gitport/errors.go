@@ -73,11 +73,15 @@ func (e *AuthorRefusalError) Error() string {
 }
 
 type UnavailableError struct {
-	Op    string
-	Cause error
+	Op        string
+	Cause     error
+	DeniedKey string
 }
 
 func (e *UnavailableError) Reason() string {
+	if e.DeniedKey != "" {
+		return ForgeDeniedReason
+	}
 	if e.Op == "forge" {
 		return ForgeReason
 	}
@@ -85,6 +89,9 @@ func (e *UnavailableError) Reason() string {
 }
 
 func (e *UnavailableError) Remedy() string {
+	if e.DeniedKey != "" {
+		return ForgeDeniedRemedy
+	}
 	if e.Op == "forge" {
 		return ForgeRemedy
 	}
@@ -93,6 +100,9 @@ func (e *UnavailableError) Remedy() string {
 func (e *UnavailableError) Error() string {
 	text := e.Reason() + " " + e.Remedy()
 	if e.Op == "forge" {
+		if e.DeniedKey != "" {
+			text += " Fingerprint: " + e.DeniedKey
+		}
 		return text
 	}
 	if e.Op != "" {
@@ -105,7 +115,12 @@ func (e *UnavailableError) Error() string {
 }
 func (e *UnavailableError) Unwrap() error {
 	if e.Op == "forge" {
-		return publicerr.New(publicerr.Unavailable, e.Reason(), e.Remedy(), e.Cause)
+		problem := publicerr.New(publicerr.Unavailable, e.Reason(), e.Remedy(), e.Cause)
+		if e.DeniedKey != "" {
+			problem = publicerr.New(publicerr.Forbidden, e.Reason(), e.Remedy(), e.Cause)
+			problem.Context = []string{"Public key fingerprint: " + e.DeniedKey}
+		}
+		return problem
 	}
 	return e.Cause
 }

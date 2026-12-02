@@ -123,10 +123,11 @@ func (p *testIssuer) Issue(identity string, raw []byte, d time.Duration) ([]byte
 }
 
 type testAdministration struct {
-	Prepare func(context.Context, apicontract.UpstreamAddArgs) (service.PreparedUpstream, error)
-	Probe   func(context.Context, string, string) (apicontract.Upstream, error)
-	Outbox  func(stateport.Action, []string, apicontract.ReceiveOutboxArgs) (apicontract.OutboxResult, error)
-	Key     func(context.Context, apicontract.UpstreamProvideKeyArgs) (apicontract.Upstream, error)
+	RepositoryKey func(context.Context, stateport.Repository, string) (apicontract.RepositoryIdentity, error)
+	Prepare       func(context.Context, apicontract.UpstreamAddArgs) (service.PreparedUpstream, error)
+	Probe         func(context.Context, string, string) (apicontract.Upstream, error)
+	Outbox        func(stateport.Action, []string, apicontract.ReceiveOutboxArgs) (apicontract.OutboxResult, error)
+	Key           func(context.Context, apicontract.UpstreamProvideKeyArgs) (apicontract.Upstream, error)
 }
 
 func (p *testAdministration) PrepareUpstream(ctx context.Context, q apicontract.UpstreamAddArgs) (service.PreparedUpstream, error) {
@@ -140,6 +141,12 @@ func (p *testAdministration) PersistKey(ctx context.Context, q apicontract.Upstr
 		return p.Key(ctx, q)
 	}
 	return apicontract.Upstream{Name: q.Name}, nil
+}
+func (p *testAdministration) RepositoryIdentity(ctx context.Context, r stateport.Repository, op string) (apicontract.RepositoryIdentity, error) {
+	if p.RepositoryKey != nil {
+		return p.RepositoryKey(ctx, r, op)
+	}
+	return apicontract.RepositoryIdentity{Source: "upstream"}, nil
 }
 func (*testAdministration) ProbeRepository(context.Context, stateport.Repository) error { return nil }
 func (p *testAdministration) ProbeUpstream(ctx context.Context, name, repo string) (apicontract.Upstream, error) {

@@ -1553,6 +1553,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "dedicated_key",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "default_branch",
         "Sensitive": false,
         "Position": 0
@@ -1579,6 +1584,63 @@
     "Name": "repo_archive",
     "Summary": "Archive a repository to stop new work.",
     "Command": "repo archive",
+    "CommandFlow": false,
+    "Arguments": [
+      {
+        "Name": "repo",
+        "Sensitive": false,
+        "Position": 1
+      },
+      {
+        "Name": "reason",
+        "Sensitive": false,
+        "Position": 0
+      }
+    ],
+    "SensitiveResult": null
+  },
+  {
+    "Name": "repo_key_show",
+    "Summary": "Show the repository public SSH identity.",
+    "Command": "repo key show",
+    "CommandFlow": false,
+    "Arguments": [
+      {
+        "Name": "repo",
+        "Sensitive": false,
+        "Position": 1
+      },
+      {
+        "Name": "reason",
+        "Sensitive": false,
+        "Position": 0
+      }
+    ],
+    "SensitiveResult": null
+  },
+  {
+    "Name": "repo_key_rotate",
+    "Summary": "Rotate the repository SSH deploy key.",
+    "Command": "repo key rotate",
+    "CommandFlow": false,
+    "Arguments": [
+      {
+        "Name": "repo",
+        "Sensitive": false,
+        "Position": 1
+      },
+      {
+        "Name": "reason",
+        "Sensitive": false,
+        "Position": 0
+      }
+    ],
+    "SensitiveResult": null
+  },
+  {
+    "Name": "repo_key_remove",
+    "Summary": "Remove the repository SSH deploy key.",
+    "Command": "repo key remove",
     "CommandFlow": false,
     "Arguments": [
       {

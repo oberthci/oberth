@@ -37,7 +37,7 @@ func (a serverAdministration) ProbeRepository(ctx context.Context, r stateport.R
 	if err != nil {
 		return err
 	}
-	identity, err := a.PublicIdentity(ctx, u.KeyName)
+	identity, err := a.RepositoryIdentity(ctx, r, "")
 	if err != nil {
 		return err
 	}
@@ -45,7 +45,7 @@ func (a serverAdministration) ProbeRepository(ctx context.Context, r stateport.R
 	if err != nil {
 		return err
 	}
-	key := app.ProbeKey{Address: u.BaseURL, Fingerprint: fmt.Sprintf("%x", sha256.Sum256([]byte(identity.PublicKey))), PinsDigest: fmt.Sprintf("%x", sha256.Sum256(pins)), Repository: r.Canonical}
+	key := app.ProbeKey{Address: u.BaseURL, Fingerprint: fmt.Sprintf("%x", sha256.Sum256([]byte(identity.Fingerprint))), PinsDigest: fmt.Sprintf("%x", sha256.Sum256(pins)), Repository: r.Canonical}
 	result := a.owner.checks.CheckRepository(ctx, key)
 	if result.Reason == gitport.EmptyForgeReason {
 		return nil
@@ -53,6 +53,11 @@ func (a serverAdministration) ProbeRepository(ctx context.Context, r stateport.R
 	if result.Reason == gitport.ForgeHistoryLostReason {
 		problem := publicerr.Classify(&gitport.ForgeHistoryLostError{})
 		problem.Context = []string{"Repository: " + r.Canonical}
+		return problem
+	}
+	if result.Reason == gitport.ForgeDeniedReason {
+		problem := publicerr.New(publicerr.Forbidden, gitport.ForgeDeniedReason, gitport.ForgeDeniedRemedy, nil)
+		problem.Context = []string{"Repository: " + r.Canonical, "Public key fingerprint: " + identity.Fingerprint}
 		return problem
 	}
 	if result.Detail != "" {
@@ -146,6 +151,8 @@ func checkEach(out apicontract.Upstream, repos []stateport.Repository, check fun
 // clone still running are named; anything else is a failed check.
 func upstreamProbeStatusReason(err error) string {
 	switch publicerr.Classify(err).Reason() {
+	case gitport.ForgeDeniedReason:
+		return gitport.ForgeDeniedReason
 	case gitssh.HostKeyMismatchReason:
 		return gitssh.HostKeyMismatchReason
 	case repositoryArchivedReason:

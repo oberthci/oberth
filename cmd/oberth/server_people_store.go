@@ -25,7 +25,12 @@ func (s serverPeopleStore) ArchiveRepository(ctx context.Context, a stateport.Ac
 	return s.settleReceives(ctx, s.Store.ArchiveRepository(ctx, a, id))
 }
 func (s serverPeopleStore) RemoveRepository(ctx context.Context, a stateport.Action, id int64) error {
-	err := s.owner.cache.RegistrationChange(ctx, "", func() error { return s.Store.RemoveRepository(ctx, a, id) })
+	err := s.owner.cache.RegistrationChange(ctx, "", func() error {
+		if err := s.Store.RemoveRepository(ctx, a, id); err != nil {
+			return err
+		}
+		return (serverAdministration{s.owner}).removeRepositoryKey(id)
+	})
 	return s.settleReceives(ctx, err)
 }
 func (s serverPeopleStore) settleReceives(ctx context.Context, err error) error {
