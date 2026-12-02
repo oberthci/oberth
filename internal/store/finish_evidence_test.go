@@ -25,7 +25,7 @@ func TestArmedFinishMarkCommitsWithVerdict(t *testing.T) {
 	}
 	unchanged, err := s.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if unchanged.Origin.Assisted || unchanged.Status != r.Status || unchanged.Revision != r.Revision {
+	if unchanged.Origin.HasAssistance() || unchanged.Status != r.Status || unchanged.Revision != r.Revision {
 		t.Fatal("failed finish leaked mark or verdict", unchanged)
 	}
 	_, err = s.writer.ExecContext(t.Context(), `DROP TRIGGER refuse_armed_finish`)
@@ -40,7 +40,7 @@ func TestArmedFinishMarkCommitsWithVerdict(t *testing.T) {
 	defer reopened.Close()
 	stored, err := reopened.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if !stored.Origin.Assisted || stored.Status != stepmodel.RunPassed {
+	if !stored.Origin.HoldExcluded || stored.Origin.Assisted || stored.Status != stepmodel.RunPassed {
 		t.Fatal("reopen lost atomic evidence decision", stored)
 	}
 }
@@ -50,6 +50,6 @@ func createFinishCommitFailure(t *testing.T, s *Store) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.writer.ExecContext(t.Context(), `CREATE TRIGGER refuse_armed_finish AFTER UPDATE OF origin ON runs WHEN json_extract(NEW.origin,'$.assisted')=1 BEGIN INSERT INTO finish_commit_failure VALUES('absent'); END`)
+	_, err = s.writer.ExecContext(t.Context(), `CREATE TRIGGER refuse_armed_finish AFTER UPDATE OF origin ON runs WHEN json_extract(NEW.origin,'$.hold_excluded')=1 BEGIN INSERT INTO finish_commit_failure VALUES('absent'); END`)
 	return err
 }

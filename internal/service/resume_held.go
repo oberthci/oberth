@@ -77,9 +77,6 @@ func (s *Service) ReconcileHold(ctx context.Context, h model.LiveHold) error {
 	if err != nil {
 		return err
 	}
-	if cycle.Sequence == 0 && h.State == "expired" {
-		return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: "native"}, holdCycleIntent(r, h, "expire"))
-	}
 	if cycle.Sequence == 0 || cycle.NativeUID != r.Origin.NativeUID() {
 		return nil
 	}

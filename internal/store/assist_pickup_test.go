@@ -17,7 +17,7 @@ func TestAssistPickupDurableAndIdempotent(t *testing.T) {
 	requireOK(t, s.Assist(t.Context(), stateport.Action{Actor: "second-agent"}, q))
 	got, err := s.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if got.Revision != r.Revision || got.Assistance.Count != 1 || got.Assistance.Cycles[0].Actor != "first-agent" || independentHead(t, s.readers) != head {
+	if got.Revision != r.Revision || got.Assistance.Count != 1 || got.Assistance.Cycles[0].Actor != "" || independentHead(t, s.readers) != head {
 		t.Fatal("repeat read changed pickup", got.Assistance)
 	}
 	if !got.Origin.Assisted {
@@ -35,29 +35,14 @@ func TestAssistPickupDurableAndIdempotent(t *testing.T) {
 	}
 }
 
-func TestAssistUntouchedAbandonAndExpiry(t *testing.T) {
-	for _, operation := range []string{"abandon", "expire"} {
-		t.Run(operation, func(t *testing.T) {
-			s, r := assistFixture(t)
-			q := cycleIntent(r, "build", 1)
-			q.Cycle.Operation, q.Argv, q.TimeoutS = operation, nil, 0
-			r = cycleWriteForTest(t, s, "agent", q)
-			want := "abandoned"
-			if operation == "expire" {
-				want = "expired"
-			}
-			if r.Assistance.Count != 1 || r.Assistance.Cycles[0].Outcome != want || r.Assistance.StepOutcomes["build"] != want || !r.Origin.Assisted {
-				t.Fatal(r.Assistance)
-			}
-			if operation == "expire" {
-				head := independentHead(t, s.readers)
-				q.Revision = r.Revision
-				requireOK(t, s.Assist(t.Context(), stateport.Action{Actor: "native"}, q))
-				if head != independentHead(t, s.readers) {
-					t.Fatal("repeated expiry advanced audit")
-				}
-			}
-		})
+func TestAssistUntouchedAbandon(t *testing.T) {
+	s, r := assistFixture(t)
+	q := cycleIntent(r, "build", 1)
+	q.Cycle.Operation, q.Argv, q.TimeoutS = "abandon", nil, 0
+	head := independentHead(t, s.readers)
+	got := cycleWriteForTest(t, s, "agent", q)
+	if got.Assistance.Count != 0 || got.Origin.Assisted || got.Revision != r.Revision+1 || head == independentHead(t, s.readers) {
+		t.Fatal("untouched abandon counted or tainted assistance", got)
 	}
 }
 
@@ -85,7 +70,7 @@ func TestAssistPickupKeepsBannerAudit(t *testing.T) {
 	s, r := assistFixture(t)
 	pickup := cycleIntent(r, "build", 1)
 	pickup.Cycle.Operation, pickup.Argv, pickup.TimeoutS = "pickup", nil, 0
-	cycleWriteForTest(t, s, "pusher", pickup)
+	cycleWriteForTest(t, s, "log-reader", pickup)
 	exec := cycleIntent(r, "build", 1)
 	exec.Argv = []string{"repair", "fixture-private-value"}
 	cycleWriteForTest(t, s, "pusher", exec)
@@ -96,7 +81,7 @@ func TestAssistPickupKeepsBannerAudit(t *testing.T) {
 	resume := cycleIntent(r, "build", 1)
 	resume.Cycle.Operation, resume.Argv, resume.TimeoutS = "resume", nil, 0
 	resume.FailedExit, resume.Note = new(7), "reviewed live fix"
-	cycleWriteForTest(t, s, "pusher", resume)
+	cycleWriteForTest(t, s, "resumer", resume)
 	cycle, banner, err := s.AssistBanner(t.Context(), resume)
 	requireOK(t, err)
 	if cycle.Sequence != 1 || cycle.Actor != "pusher" || cycle.Outcome != "open" {
@@ -109,6 +94,11 @@ func TestAssistPickupKeepsBannerAudit(t *testing.T) {
 	}
 	if strings.Count(banner, "- exec: ") != 1 || strings.Contains(banner, "fixture-private-value") {
 		t.Fatal("pickup fabricated or exposed an exec", banner)
+	}
+	var reader, pickedAt string
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT actor,created_at FROM audit WHERE resource_id=? AND action='run.assist' AND json_extract(details,'$.Cycle.Operation')='pickup'`, r.ID).Scan(&reader, &pickedAt))
+	if reader != "log-reader" || pickedAt == "" {
+		t.Fatal("pickup lost its separate reader/time fact", reader, pickedAt)
 	}
 	history, err := s.AssistHistory(t.Context(), r.ID, 0, 1)
 	requireOK(t, err)

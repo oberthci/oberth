@@ -33,23 +33,5 @@ func (s *Store) applyHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 		return err
 	}
 	w.run = r
-	if q.Cycle != nil {
-		return s.assistCycle(ctx, tx, w)
-	}
-	return s.recordHoldIntent(ctx, tx, w)
-}
-
-func (s *Store) recordHoldIntent(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
-	r, q := w.run, w.q
-	if terminal(r.Status) {
-		return nil
-	}
-	if q.Kind == "abandon" {
-		_, err := tx.ExecContext(ctx, `UPDATE assist_cycles SET outcome='abandoned',finished_at=? WHERE run_id=? AND node_id=? AND pod_uid=? AND outcome='open'`, s.options.Clock().UTC().Format(timestampFormat), r.ID, q.NodeID, q.PodUID)
-		if err != nil {
-			return databaseError(err)
-		}
-	}
-	_, err := tx.ExecContext(ctx, `UPDATE runs SET origin=?,revision=revision+1 WHERE id=?`, encode(r.Origin), r.ID)
-	return databaseError(err)
+	return s.assistCycle(ctx, tx, w)
 }

@@ -22,18 +22,7 @@ func (q HoldAction) Valid() bool {
 	if q.RunID == "" || q.NodeID == "" || q.PodUID == "" || !q.validResumeLog() {
 		return false
 	}
-	if q.Kind == "cycle" {
-		return q.validCycleAction()
-	}
-	if q.Cycle != nil {
-		return false
-	}
-	switch q.Kind {
-	case "abandon":
-		return len(q.Argv) == 0 && q.TimeoutS == 0
-	default:
-		return false
-	}
+	return q.Kind == "cycle" && q.validCycleAction()
 }
 
 func (q HoldAction) validResumeLog() bool {

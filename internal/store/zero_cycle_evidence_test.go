@@ -23,7 +23,7 @@ func TestZeroCycleAssistedNeverEvidence(t *testing.T) {
 	requireOK(t, s.Finish(t.Context(), stateport.Action{}, u))
 	r, err = s.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if !r.Origin.Assisted || !r.Origin.HasAssistance() || r.Assistance.Count != 0 {
+	if r.Origin.Assisted || !r.Origin.HoldExcluded || !r.Origin.HasAssistance() || r.Assistance.Count != 0 {
 		t.Fatal("armed exclusion depends on intervention count", r.Origin, r.Assistance)
 	}
 	if err = s.PreparePublication(t.Context(), stateport.Action{Actor: "operator"}, publicationIntent(r)); err == nil {

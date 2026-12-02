@@ -40,16 +40,18 @@ func (s *Service) prepareLogs(ctx context.Context, c apicontract.Caller, input l
 			}
 			defer release()
 		}
-		return authorizedRead(ctx, s, readAuthority{a, input.action}, func(ctx context.Context, current actor.Actor) (apicontract.LogResult, error) {
+		var reader actor.Actor
+		out, err := authorizedRead(ctx, s, readAuthority{a, input.action}, func(ctx context.Context, current actor.Actor) (apicontract.LogResult, error) {
 			if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
 				return apicontract.LogResult{}, err
 			}
-			out, err := s.readLogs(ctx, r, q)
-			if err == nil && !q.Containers {
-				err = s.pickUpLogHolds(ctx, current, r, out.Selection)
-			}
-			return out, err
+			reader = current
+			return s.readLogs(ctx, r, q)
 		})
+		if err == nil && !q.Containers {
+			s.pickupError(s.pickUpLogHolds(ctx, reader, r, out.Selection))
+		}
+		return out, err
 	}), nil
 }
 

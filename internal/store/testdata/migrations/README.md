@@ -44,3 +44,9 @@ foreign keys to that table. It never drops runs or disables foreign keys. The
 transaction preserves every cycle column, recreates the open-node index and closed
 cycle trigger, and permits empty root steps. Upgrade and injected-failure tests
 prove record preservation, root insertion, index/trigger behavior and rollback.
+
+Schema 10-to-11 rebuilds the same child table to permit an empty operator until the
+first exec/resume. Existing pickup cycles derive their operator from the first
+exec/resume audit; pickup actor/time remain in the unchanged audit. Schema-10
+fixtures pin the prior source and complete history. Upgrade, attribution repair
+and rollback tests preserve audit, foreign keys, indexes and terminal guards.

@@ -25,3 +25,18 @@ func TestResumedRunHasAssistance(t *testing.T) {
 		t.Fatal("resumed_from lost", string(raw), err)
 	}
 }
+
+func TestHoldExcludedWithoutAssistance(t *testing.T) {
+	o := RunOrigin{HoldExcluded: true}
+	if o.Assisted || !o.HasAssistance() {
+		t.Fatal("hold exclusion requires assistance", o)
+	}
+	raw, err := json.Marshal(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back RunOrigin
+	if err = json.Unmarshal(raw, &back); err != nil || back.Assisted || !back.HoldExcluded || !back.HasAssistance() {
+		t.Fatal("hold exclusion lost", string(raw), err)
+	}
+}

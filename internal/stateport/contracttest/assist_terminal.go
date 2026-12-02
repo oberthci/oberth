@@ -31,7 +31,7 @@ func checkCycleTerminalAction(t *testing.T, f RunFixture, outcome string) {
 		want = "unknown"
 	case "release":
 		q = cycleIntent(r, "build", 1)
-		q.Kind, q.Cycle, q.Argv, q.TimeoutS = "abandon", nil, nil, 0
+		q.Cycle.Operation, q.Argv, q.TimeoutS = "abandon", nil, 0
 		writeCycle(t, f, "operator", q)
 		want = "abandoned"
 	default:

@@ -26,6 +26,10 @@ func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 	if err != nil {
 		return err
 	}
+	if cycle.Sequence == 0 {
+		_, err = tx.ExecContext(ctx, `UPDATE runs SET revision=revision+1 WHERE id=?`, q.RunID)
+		return databaseError(err)
+	}
 	if outcome := c.HoldOutcome(); outcome != "" {
 		finish := c
 		finish.Operation, finish.Outcome = "finish", outcome
@@ -50,13 +54,16 @@ func (s *Store) joinAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) (
 	}
 	cycle, err := readAssistCycle(ctx, tx, w.q)
 	if errors.Is(err, sql.ErrNoRows) {
+		if w.q.Cycle.Operation == "abandon" {
+			return cycle, nil
+		}
 		return s.openAssistCycle(ctx, tx, w)
 	}
 	if err != nil {
 		return cycle, err
 	}
 	c := w.q.Cycle
-	if c.Operation == "pickup" || c.Operation == "expire" && cycle.Outcome == "expired" {
+	if c.Operation == "pickup" {
 		return cycle, unchanged{}
 	}
 	err = advanceAssistCycle(ctx, tx, w, &cycle)
@@ -77,7 +84,7 @@ func (s *Store) openAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) (
 	if c.Generation <= generation {
 		return cycle, refuse(conflict, nil)
 	}
-	cycle = model.AssistCycle{RunID: q.RunID, Step: q.Step, Actor: w.actor, NativeUID: c.NativeUID, NodeID: q.NodeID, PodUID: q.PodUID, Generation: c.Generation, StartedAt: s.options.Clock().UTC(), Outcome: "open"}
+	cycle = model.AssistCycle{RunID: q.RunID, Step: q.Step, Actor: c.Operator("", w.actor), NativeUID: c.NativeUID, NodeID: q.NodeID, PodUID: q.PodUID, Generation: c.Generation, StartedAt: s.options.Clock().UTC(), Outcome: "open"}
 	err = tx.QueryRowContext(ctx, `SELECT coalesce(max(seq),0)+1 FROM assist_cycles WHERE run_id=?`, q.RunID).Scan(&cycle.Sequence)
 	if err != nil {
 		return cycle, databaseError(err)
@@ -106,7 +113,8 @@ func advanceAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite, cycle *mo
 	if c.Exit != nil || c.Cause != "" {
 		cycle.Exit, cycle.Cause = c.Exit, c.Cause
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE assist_cycles SET exit_code=?,cause=?,before_digest=?,after_digest=? WHERE run_id=? AND seq=? AND outcome='open'`, cycle.Exit, cycle.Cause, cycle.BeforeDigest, cycle.AfterDigest, cycle.RunID, cycle.Sequence)
+	cycle.Actor = c.Operator(cycle.Actor, w.actor)
+	_, err := tx.ExecContext(ctx, `UPDATE assist_cycles SET actor=?,exit_code=?,cause=?,before_digest=?,after_digest=? WHERE run_id=? AND seq=? AND outcome='open'`, cycle.Actor, cycle.Exit, cycle.Cause, cycle.BeforeDigest, cycle.AfterDigest, cycle.RunID, cycle.Sequence)
 	return databaseError(err)
 }
 

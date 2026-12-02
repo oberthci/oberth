@@ -2,7 +2,6 @@ package fake
 
 import (
 	"context"
-	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -31,25 +30,11 @@ func (m *runMemory) assist(a stateport.Action, q stateport.HoldAction) error {
 		return runProblem(publicerr.InvalidInput)
 	}
 	r = r.Clone()
-	if q.Cycle != nil {
-		if err := applyAssistCycle(&r, a.Actor, q, m.now); err != nil {
-			return err
-		}
-	}
-	if q.Kind == "abandon" {
-		abandonMemoryCycles(&r, q, m.now)
+	if err := applyAssistCycle(&r, a.Actor, q, m.now); err != nil {
+		return err
 	}
 	r.Revision++
 	m.runs[r.ID] = r.Clone()
 	m.appendAudit(model.AuditAction{Actor: a.Actor, Action: "run.assist", ResourceType: "run", ResourceID: r.ID, Details: jsonValue(q.Audit(a.Reason))})
 	return nil
-}
-
-func abandonMemoryCycles(r *stateport.Run, q stateport.HoldAction, at time.Time) {
-	for i := range r.Assistance.Cycles {
-		c := &r.Assistance.Cycles[i]
-		if c.NodeID == q.NodeID && c.PodUID == q.PodUID && c.Outcome == "open" {
-			c.Outcome, c.FinishedAt = "abandoned", new(at)
-		}
-	}
 }

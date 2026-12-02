@@ -28,7 +28,7 @@ export async function assistedSteps(client) {
    check(values.map(row=>row.key).join('|')==='build||build/child|plain','root or child step lost its identity '+JSON.stringify({width,theme,rows}));
    check(!rows.overflow&&values.every(row=>row.columns===5&&row.height===37&&row.slotWidth===11&&row.secret&&row.nameWidth>0&&row.nameOverflow==='ellipsis'),'wrench columns do not fit '+JSON.stringify({width,theme,rows}));
    check(values.every(row=>Math.abs(row.slotX-values[0].slotX)<.5&&Math.abs(row.nameX-values[0].nameX)<.5),'step columns are misaligned '+JSON.stringify({width,theme,rows}));
-   check(values.map(row=>row.label).join('|')==='picked-up|fixed|gave-up|'&&values.map(row=>row.glyphs).join('|')==='1|1|1|0','wrong four wrench states '+JSON.stringify({width,theme,rows}));
+   check(values.map(row=>row.label).join('|')==='assist: picked up|assist: fixed|assist: gave up|'&&values.map(row=>row.glyphs).join('|')==='1|1|1|0','wrong four wrench states '+JSON.stringify({width,theme,rows}));
    for(const row of values.filter(row=>row.glyphs))check(row.title===row.label&&row.fill===row.colour&&row.size.every(size=>size===11),'wrench is not tiny and labelled '+JSON.stringify({width,theme,row}));
    check(new Set(values.filter(row=>row.glyphs).map(row=>row.colour)).size===3,'wrench states have indistinguishable colours '+JSON.stringify({width,theme,rows}));
    // Resolve the theme tokens through the browser, including light-dark().

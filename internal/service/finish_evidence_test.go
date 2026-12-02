@@ -5,6 +5,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stateport/contracttest"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ func TestArmedFailureFinishesWithoutPublication(t *testing.T) {
 				t.Fatal(err)
 			}
 			stored, err := f.store.Run(t.Context(), r.ID)
-			if err != nil || stored.Status != stepmodel.RunPassed || !stored.Origin.Assisted || len(f.store.native.PublicationValues()) != 0 {
+			if err != nil || stored.Status != stepmodel.RunPassed || !stored.Origin.HasAssistance() || stored.Origin.Assisted || len(f.store.native.PublicationValues()) != 0 {
 				t.Fatal("held failure changed native result or supplied evidence", stored, err)
 			}
 			_, err = f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
@@ -58,7 +59,8 @@ func checkHeldToleratedFailure(t *testing.T, outcome string) {
 		t.Fatal(err)
 	}
 	if outcome == "abandoned" {
-		if err = state.Assist(t.Context(), stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: r.ID, Revision: r.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "abandon"}); err != nil {
+		r = contracttest.BindCycleRun(t, state, r)
+		if err = state.Assist(t.Context(), stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: r.ID, Revision: r.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "abandon", NativeUID: r.Origin.NativeUID(), Generation: h.Generation}}); err != nil {
 			t.Fatal(err)
 		}
 	} else {

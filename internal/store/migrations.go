@@ -22,7 +22,7 @@ func currentSchema() schemaDefinition {
 	return schemaDefinition{number: Schema, baseline: baseline, migrations: map[int]schemaMigration{6: {baseline: baseline6, apply: func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, observationSchema)
 		return err
-	}}, 7: {baseline: baseline7, apply: migrateArchive}, 8: {baseline: baseline8, apply: migrateAssist}, 9: {baseline: baseline9, apply: migrateRootAssist}}}
+	}}, 7: {baseline: baseline7, apply: migrateArchive}, 8: {baseline: baseline8, apply: migrateAssist}, 9: {baseline: baseline9, apply: migrateRootAssist}, 10: {baseline: baseline10, apply: migratePickupAssist}}}
 }
 
 // Archive verification uses the recorded layout without applying any step.
@@ -141,6 +141,32 @@ ALTER TABLE assist_cycles RENAME TO assist_cycles_v9;
 `+rootAssistMigration+`
 INSERT INTO assist_cycles SELECT * FROM assist_cycles_v9;
 DROP TABLE assist_cycles_v9;
+`)
+	return err
+}
+
+func migratePickupAssist(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+DROP INDEX assist_open_node;
+DROP TRIGGER assist_cycle_terminal;
+ALTER TABLE assist_cycles RENAME TO assist_cycles_v10;
+`+pickupAssistMigration+`
+INSERT INTO assist_cycles SELECT run_id,seq,step,
+ CASE WHEN EXISTS(SELECT 1 FROM audit a WHERE a.resource_type='run' AND a.resource_id=assist_cycles_v10.run_id
+ AND a.action='run.assist' AND json_extract(a.details,'$.NodeID')=assist_cycles_v10.node_id
+ AND json_extract(a.details,'$.PodUID')=assist_cycles_v10.pod_uid
+ AND json_extract(a.details,'$.Cycle.NativeUID')=assist_cycles_v10.native_uid
+ AND json_extract(a.details,'$.Cycle.Generation')=assist_cycles_v10.hold_generation
+ AND json_extract(a.details,'$.Cycle.Operation')='pickup') THEN coalesce((SELECT a.actor FROM audit a
+ WHERE a.resource_type='run' AND a.resource_id=assist_cycles_v10.run_id AND a.action='run.assist'
+ AND json_extract(a.details,'$.NodeID')=assist_cycles_v10.node_id
+ AND json_extract(a.details,'$.PodUID')=assist_cycles_v10.pod_uid
+ AND json_extract(a.details,'$.Cycle.NativeUID')=assist_cycles_v10.native_uid
+ AND json_extract(a.details,'$.Cycle.Generation')=assist_cycles_v10.hold_generation
+ AND json_extract(a.details,'$.Cycle.Operation') IN ('exec','resume') ORDER BY a.id LIMIT 1),'') ELSE actor END,
+ native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome,exit_code,cause,before_digest,after_digest,patch_digest,patch_size,patch_files,patch_state
+ FROM assist_cycles_v10;
+DROP TABLE assist_cycles_v10;
 `)
 	return err
 }

@@ -30,14 +30,6 @@ func HoldStore(t *testing.T, p HoldPort, r stateport.Run) {
 func checkMovingHolds(t *testing.T, f RunFixture) {
 	p := moving(t, f)
 	r := assistCycleRun(t, f)
-	q := assistIntent(r)
-	q.Kind, q.Cycle, q.Argv, q.TimeoutS = "abandon", nil, nil, 0
-	mustRun(t, p.Assist(t.Context(), stateport.Action{Actor: r.Origin.Actor}, q))
-	r, err := p.Run(t.Context(), r.ID)
-	mustRun(t, err)
-	if r.Origin.Assisted {
-		t.Fatal("release guessed an inspection outcome")
-	}
 	HoldStore(t, p, r)
 	requireMovingAudit(t, f, "run.assist")
 	for _, a := range f.Audit(t) {

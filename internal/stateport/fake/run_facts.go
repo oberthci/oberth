@@ -30,7 +30,8 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 		if err != nil {
 			return err
 		}
-		r.Origin.Assisted = m.hasAssistEvidence(r)
+		r.Origin.Assisted = r.Origin.Assisted || r.Assistance.Count > 0
+		r.Origin.HoldExcluded = r.Origin.HoldExcluded || m.hasHoldEvidence(r)
 		if u.ProjectCI && (r.Origin.HasAssistance()) {
 			return runProblem(publicerr.Conflict)
 		}
@@ -61,8 +62,8 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 	})
 }
 
-func (m *runMemory) hasAssistEvidence(r stateport.Run) bool {
-	return r.Origin.Assisted || r.Assistance.Count > 0 || slices.ContainsFunc(m.events, func(e model.AgentEvent) bool { return e.RunID == r.ID && e.Kind == string(model.EventRunHeld) }) || stateport.ArmedStepMayHaveHeld(r.Admission.Plan, m.native[r.ID].Stored)
+func (m *runMemory) hasHoldEvidence(r stateport.Run) bool {
+	return slices.ContainsFunc(m.events, func(e model.AgentEvent) bool { return e.RunID == r.ID && e.Kind == string(model.EventRunHeld) }) || stateport.ArmedStepMayHaveHeld(r.Admission.Plan, m.native[r.ID].Stored)
 }
 
 func (f *Runs) Cancel(ctx context.Context, a stateport.Action, u stateport.RunCancellation) (stateport.Obligation, error) {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os/exec"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -53,7 +54,7 @@ func checkStepAssistanceMark(t *testing.T, row stepMarkRow, want string) {
 		t.Fatal("missing wrench", row)
 	}
 	mark := row.Marks[0]
-	if mark["title"] != want || mark["aria-label"] != want || mark["role"] != "img" || mark["class"] != "assist-mark "+want {
+	if mark["title"] != "assist: "+strings.ReplaceAll(want, "-", " ") || mark["aria-label"] != "assist: "+strings.ReplaceAll(want, "-", " ") || mark["role"] != "img" || mark["class"] != "assist-mark "+want {
 		t.Fatal("wrong accessible state", row)
 	}
 }

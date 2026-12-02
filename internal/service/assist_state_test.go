@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -41,7 +42,7 @@ func TestAssistStateMultipleCycles(t *testing.T) {
 	f.restart(t)
 	pickUpList(t, f)
 	r, _ := f.store.Run(t.Context(), runID)
-	if r.Assistance.Count != 1 || r.Assistance.Cycles[0].Actor != caller().Identity {
+	if r.Assistance.Count != 1 || r.Assistance.Cycles[0].Actor != "" {
 		t.Fatal("pickup was not durable and idempotent", r.Assistance)
 	}
 	failThenPass(f, &h)
@@ -91,6 +92,9 @@ func failThenPass(f *fixture, hold *model.LiveHold) {
 		} else {
 			hold.State = "passed"
 		}
+		if result == "passed" {
+			f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepPassed}})
+		}
 		f.holds.setLive(runID, []model.LiveHold{*hold})
 		return nil
 	}
@@ -128,14 +132,18 @@ func checkAssistEnding(t *testing.T, ending string, pickup bool) {
 		f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepFailed}})
 	}
 	want := "gave-up"
-	if ending == "failed" && !pickup {
+	if !pickup {
 		want = ""
 	}
 	assistState(t, f, want)
+	r, err := f.store.Run(t.Context(), runID)
+	if err != nil || r.Origin.Assisted != pickup || (r.Assistance.Count > 0) != pickup {
+		t.Fatal("untouched ending invented assistance", r, err)
+	}
 }
 
 func TestAssistPickupReadsUseAgentPolicyAndSelectedStep(t *testing.T) {
-	for _, read := range []string{"list", "log", "containers", "other step", "other node", "read error", "human", "unknown", "revoked"} {
+	for _, read := range []string{"list", "log", "containers", "other step", "other node", "read error", "human", "unknown", "revoked", "expired", "passed", "failed", "rerunning", "lost"} {
 		t.Run(read, func(t *testing.T) { checkPickupRead(t, read) })
 	}
 }
@@ -148,13 +156,16 @@ func checkPickupRead(t *testing.T, read string) {
 	if read == "unknown" {
 		h.AvailabilityUnknown = true
 	}
+	if slices.Contains([]string{"expired", "passed", "failed", "rerunning", "lost"}, read) {
+		h.State = read
+	}
 	f.holds.setLive(runID, []model.LiveHold{h})
 	if read == "human" {
 		f.store.Policies[caller().Fingerprint] = service.KeyPolicy{}
 	}
 	var err error
 	switch read {
-	case "list", "human", "unknown", "revoked":
+	case "list", "human", "unknown", "revoked", "expired", "passed", "failed", "rerunning", "lost":
 		err = pickupListRead(t, f, read)
 	default:
 		err = pickupLogRead(t, f, read)

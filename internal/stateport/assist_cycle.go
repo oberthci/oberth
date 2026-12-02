@@ -9,7 +9,7 @@ import (
 )
 
 // AssistCycleChange is a generation-bound internal write, not a native command.
-// Pickup, exec and resume open a cycle; abandon and expiry also record untouched holds.
+// Pickup, exec and resume open a cycle; abandon only closes an existing cycle.
 type AssistCycleChange struct {
 	Operation, NativeUID, Outcome string
 	Generation                    int64
@@ -28,7 +28,7 @@ func (q AssistCycleChange) Valid() bool {
 		return false
 	}
 	switch q.Operation {
-	case "pickup", "exec", "resume", "observe", "abandon", "expire":
+	case "pickup", "exec", "resume", "observe", "abandon":
 		return q.emptyDetails()
 	case "checkpoint":
 		return q.Outcome == "" && (q.Patch != nil || q.Cause != "" || q.Exit != nil)
@@ -111,19 +111,25 @@ func validAssistCause(cause string) bool {
 // OpensCycle identifies the facts that can first record a held generation.
 func (q AssistCycleChange) OpensCycle() bool {
 	switch q.Operation {
-	case "pickup", "exec", "resume", "abandon", "expire":
+	case "pickup", "exec", "resume":
 		return true
 	}
 	return false
 }
 
-// HoldOutcome records an explicit release or native expiry without a rerun.
+// HoldOutcome records an explicit release without a rerun.
 func (q AssistCycleChange) HoldOutcome() string {
 	switch q.Operation {
 	case "abandon":
 		return "abandoned"
-	case "expire":
-		return "expired"
 	}
 	return ""
+}
+
+// Operator keeps pickup attribution in audit and claims only the first exec/resume.
+func (q AssistCycleChange) Operator(current, actor string) string {
+	if current == "" && (q.Operation == "exec" || q.Operation == "resume") {
+		return actor
+	}
+	return current
 }

@@ -11,7 +11,7 @@ import (
 type inspectionEvidenceCase struct {
 	name                                 string
 	status                               stepmodel.RunStatus
-	inspect, release                     bool
+	inspect                              bool
 	armed, unarmedRestart                bool
 	native                               stepmodel.StepStatus
 	neverRunSkip, podRestarted, excluded bool
@@ -37,7 +37,6 @@ func checkInspectionEvidence(t *testing.T, f RunFixture) {
 		{name: "inspected_all_success", excluded: true, status: stepmodel.RunPassed, inspect: true, armed: true, native: stepmodel.StepPassed},
 		{name: "requested_passed", status: stepmodel.RunPassed},
 		{name: "requested_failed", status: stepmodel.RunFailed},
-		{name: "release_without_exec", status: stepmodel.RunPassed, release: true},
 		{name: "inspected_native_pass", excluded: true, status: stepmodel.RunPassed, inspect: true},
 		{name: "inspected_native_failure", excluded: true, status: stepmodel.RunFailed, inspect: true},
 	} {
@@ -66,11 +65,8 @@ func inspectionEvidence(t *testing.T, f RunFixture, test inspectionEvidenceCase)
 		r = bindCycleRun(t, f, r)
 	}
 	a := stateport.Action{Actor: r.Origin.Actor}
-	if test.inspect || test.release {
+	if test.inspect {
 		q := assistIntent(r)
-		if test.release {
-			q.Kind, q.Cycle, q.Argv, q.TimeoutS = "abandon", nil, nil, 0
-		}
 		mustRun(t, p.Assist(t.Context(), a, q))
 	}
 	r, err = p.Run(t.Context(), r.ID)
@@ -109,7 +105,7 @@ func finishInspectionEvidence(t *testing.T, p MovingPort, r stateport.Run, test 
 	}
 	r, err = p.Run(t.Context(), r.ID)
 	mustRun(t, err)
-	if r.Status != test.status || r.Origin.Assisted != excluded {
+	if r.Status != test.status || r.Origin.HasAssistance() != excluded || r.Origin.Assisted != test.inspect {
 		t.Fatal("inspection changed native result", r)
 	}
 	return r

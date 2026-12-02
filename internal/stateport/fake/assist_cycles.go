@@ -13,8 +13,12 @@ func applyAssistCycle(r *stateport.Run, actor string, q stateport.HoldAction, at
 	if r.Origin.NativeUID() != c.NativeUID || runTerminal(*r) {
 		return runProblem(publicerr.Conflict)
 	}
-	if memoryHoldReadRecorded(r, q) {
+	index := memoryHoldCycle(r, q)
+	if c.Operation == "pickup" && index >= 0 {
 		return noRunChange{}
+	}
+	if c.Operation == "abandon" && index < 0 {
+		return nil
 	}
 	closed := closeMemoryNodeCycles(r, q, at)
 	if c.Operation == "observe" {
@@ -29,11 +33,16 @@ func applyAssistCycle(r *stateport.Run, actor string, q stateport.HoldAction, at
 		}
 		return nil
 	}
+	return joinMemoryAssistCycle(r, actor, q, at)
+}
+
+func joinMemoryAssistCycle(r *stateport.Run, actor string, q stateport.HoldAction, at time.Time) error {
+	c := q.Cycle
 	index, err := openMemoryAssistCycle(r, actor, q, at)
 	if err != nil {
 		return err
 	}
-	if err = updateAssistCycle(&r.Assistance.Cycles[index], *c); err != nil {
+	if err = updateAssistCycle(&r.Assistance.Cycles[index], *c, actor); err != nil {
 		return err
 	}
 	if outcome := c.HoldOutcome(); outcome != "" {
@@ -45,17 +54,13 @@ func applyAssistCycle(r *stateport.Run, actor string, q stateport.HoldAction, at
 	return nil
 }
 
-func memoryHoldReadRecorded(r *stateport.Run, q stateport.HoldAction) bool {
-	c := q.Cycle
-	if c.Operation != "pickup" && c.Operation != "expire" {
-		return false
-	}
-	for _, cycle := range r.Assistance.Cycles {
-		if cycle.NodeID == q.NodeID && cycle.PodUID == q.PodUID && cycle.Generation == c.Generation {
-			return c.Operation == "pickup" || cycle.Outcome == "expired"
+func memoryHoldCycle(r *stateport.Run, q stateport.HoldAction) int {
+	for i, cycle := range r.Assistance.Cycles {
+		if cycle.NodeID == q.NodeID && cycle.PodUID == q.PodUID && cycle.Generation == q.Cycle.Generation {
+			return i
 		}
 	}
-	return false
+	return -1
 }
 
 func closeMemoryNodeCycles(r *stateport.Run, q stateport.HoldAction, at time.Time) bool {
@@ -97,6 +102,7 @@ func openMemoryAssistCycle(r *stateport.Run, actor string, q stateport.HoldActio
 	if c.Generation <= generation || !c.OpensCycle() {
 		return 0, runProblem(publicerr.Conflict)
 	}
+	actor = c.Operator("", actor)
 	seq := int64(len(h.Cycles) + 1)
 	h.Cycles = append(h.Cycles, model.AssistCycle{RunID: r.ID, Sequence: seq, Step: q.Step, Actor: actor, NativeUID: c.NativeUID, NodeID: q.NodeID, PodUID: q.PodUID, Generation: c.Generation, StartedAt: at, Outcome: "open", Patch: model.AssistPatch{Version: seq, State: "none", Files: []string{}}})
 	return len(h.Cycles) - 1, nil
@@ -118,7 +124,8 @@ func summarizeMemoryAssist(r *stateport.Run) {
 	h.Patch = model.CurrentAssistPatch(h.Cycles)
 }
 
-func updateAssistCycle(cycle *model.AssistCycle, c stateport.AssistCycleChange) error {
+func updateAssistCycle(cycle *model.AssistCycle, c stateport.AssistCycleChange, actor string) error {
+	cycle.Actor = c.Operator(cycle.Actor, actor)
 	if cycle.Outcome != "open" {
 		return runProblem(publicerr.Conflict)
 	}

@@ -10,7 +10,7 @@ import (
 // The store recomputes the mark in its finishing transaction.
 func (s *Service) finishingRun(ctx context.Context, id string) (stateport.Run, error) {
 	r, err := s.c.Runs.Run(ctx, id)
-	if err != nil || r.Origin.Assisted {
+	if err != nil || r.Origin.HasAssistance() {
 		return r, err
 	}
 	if r.Assistance.Count > 0 {
@@ -22,7 +22,7 @@ func (s *Service) finishingRun(ctx context.Context, id string) (stateport.Run, e
 		return r, err
 	}
 	if len(held.Events) > 0 {
-		r.Origin.Assisted = true
+		r.Origin.HoldExcluded = true
 		return r, nil
 	}
 	for _, entry := range r.Admission.Plan.Entries {
@@ -33,7 +33,7 @@ func (s *Service) finishingRun(ctx context.Context, id string) (stateport.Run, e
 		if err != nil {
 			return r, err
 		}
-		r.Origin.Assisted = stateport.ArmedStepMayHaveHeld(r.Admission.Plan, nodes)
+		r.Origin.HoldExcluded = stateport.ArmedStepMayHaveHeld(r.Admission.Plan, nodes)
 		break
 	}
 	return r, nil

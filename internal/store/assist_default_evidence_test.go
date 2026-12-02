@@ -26,7 +26,7 @@ func checkRecordedAssistVerdict(t *testing.T, evidence string) {
 		_, err := eventForTest(t.Context(), s, stateport.EventWrite{Event: e, Dedupe: evidence})
 		requireOK(t, err)
 		if evidence == "held-abandoned" {
-			requireOK(t, s.Assist(t.Context(), stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: r.ID, Revision: r.Revision, Step: "build", NodeID: "build", PodUID: "pod-build", Kind: "abandon"}))
+			requireOK(t, s.Assist(t.Context(), stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: r.ID, Revision: r.Revision, Step: "build", NodeID: "build", PodUID: "pod-build", Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "abandon", NativeUID: r.Origin.NativeUID(), Generation: 1}}))
 		}
 	}
 	r, err := s.Run(t.Context(), r.ID)
@@ -42,7 +42,7 @@ func checkRecordedAssistVerdict(t *testing.T, evidence string) {
 	requireOK(t, s.Finish(t.Context(), stateport.Action{}, u))
 	r, err = s.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if !r.Origin.Assisted || r.Status != stepmodel.RunPassed {
+	if !r.Origin.HasAssistance() || r.Origin.Assisted != (evidence == "cycle") || r.Status != stepmodel.RunPassed {
 		t.Fatal("verdict lost native result or exclusion", r)
 	}
 	if err = s.PreparePublication(t.Context(), stateport.Action{Actor: "operator"}, publicationIntent(r)); err == nil {

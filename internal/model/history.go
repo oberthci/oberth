@@ -22,12 +22,13 @@ type RunCause struct {
 }
 
 // RunOrigin holds attribution and execution identity alongside stepmodel.RunSummary.
-// C7 persists assist availability and the monotonic Assisted flag separately from verdict.
+// C7 persists assist availability, intervention and hold exclusion separately from verdict.
 type RunOrigin struct {
 	RunCause
 	// RequestedFile retains an explicit selector even when admission was refused.
 	RequestedFile string `json:"requested_file,omitempty"`
 	Assisted      bool   `json:"assisted"`
+	HoldExcluded  bool   `json:"hold_excluded,omitempty"`
 	WorkflowName  string `json:"workflow_name"`
 	WorkflowUID   string `json:"workflow_uid"`
 	// ResumedFrom names the failed run whose Workflow this run resumed on a
@@ -141,9 +142,9 @@ func copyPointer[T any](value *T) *T {
 	return &copy
 }
 
-// HasAssistance excludes audited inspection dispatches and resumed runs from
-// evidence. Requesting assist alone leaves a run ordinary.
-func (o RunOrigin) HasAssistance() bool { return o.Assisted || o.Resumed() }
+// HasAssistance excludes picked-up, inspected, possibly held and resumed runs
+// from evidence. Availability alone leaves a run ordinary.
+func (o RunOrigin) HasAssistance() bool { return o.Assisted || o.HoldExcluded || o.Resumed() }
 
 // Resumed reports a run that resumed a failed run's Workflow. It is no build
 // of its commit in either direction: it neither gives nor blocks evidence.

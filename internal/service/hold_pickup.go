@@ -49,33 +49,54 @@ func (s *Service) pickUpLogHolds(ctx context.Context, a actor.Actor, r stateport
 	return s.recordHoldPickups(ctx, a, r, selected)
 }
 
-// The native read supplies the generation; the store records its first reader
-// once. Repeated reads neither advance the audit head nor replace the actor.
+// The native read supplies the generation. Existing cycles need no write gate.
 func (s *Service) recordHoldPickups(ctx context.Context, a actor.Actor, r stateport.Run, holds []model.LiveHold) error {
+	for _, h := range holds {
+		if h.State != "held" || h.AvailabilityUnknown || !selectedHoldBinding(r, h) {
+			continue
+		}
+		intent := holdCycleIntent(r, h, "pickup")
+		if _, err := s.c.HoldStore.AssistCycle(ctx, intent); err == nil {
+			continue
+		} else if !isMissing(err) {
+			return err
+		}
+		if err := s.recordHoldPickup(ctx, a, r, h); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) recordHoldPickup(ctx context.Context, a actor.Actor, r stateport.Run, h model.LiveHold) error {
 	release, err := s.acquire(ctx, "hold:"+r.ID)
 	if err != nil {
 		return err
 	}
 	defer release()
-	for _, h := range holds {
-		if h.State != "held" || h.AvailabilityUnknown || !selectedHoldBinding(r, h) {
-			continue
-		}
-		if err := s.ReconcileHold(ctx, h); err != nil {
-			return err
-		}
-		current, err := s.c.Runs.Run(ctx, r.ID)
-		if err != nil {
-			return err
-		}
-		if terminal(current.Status) || current.Origin.NativeUID() != r.Origin.NativeUID() {
-			continue
-		}
-		intent := holdCycleIntent(current, h, "pickup")
-		event := s.event(current, model.EventRunUpdated, reasonAssisted, "pickup:"+heldIdentity(h.HeldNotice))
-		if err := s.c.HoldStore.Assist(ctx, stateport.Action{Actor: a.Identity, Events: []stateport.EventWrite{event}}, intent); err != nil {
-			return err
-		}
+	intent := holdCycleIntent(r, h, "pickup")
+	if _, err := s.c.HoldStore.AssistCycle(ctx, intent); err == nil {
+		return nil
+	} else if !isMissing(err) {
+		return err
 	}
-	return nil
+	if err := s.ReconcileHold(ctx, h); err != nil {
+		return err
+	}
+	current, err := s.c.Runs.LookupRun(ctx, nil, r.ID)
+	if err != nil {
+		return err
+	}
+	if terminal(current.Status) || current.Origin.NativeUID() != r.Origin.NativeUID() {
+		return nil
+	}
+	intent.Revision = current.Revision
+	event := s.event(current, model.EventRunUpdated, reasonAssisted, "pickup:"+heldIdentity(h.HeldNotice))
+	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: a.Identity, Events: []stateport.EventWrite{event}}, intent)
+}
+
+func (s *Service) pickupError(err error) {
+	if err != nil {
+		s.c.OnError(err)
+	}
 }

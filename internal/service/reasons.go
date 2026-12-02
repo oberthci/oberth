@@ -255,7 +255,7 @@ func notEvidence(o model.RunOrigin, status stepmodel.RunStatus) string {
 	switch {
 	case o.Resumed():
 		return reasonResumed
-	case o.Assisted && status == stepmodel.RunPassed:
+	case o.HasAssistance() && status == stepmodel.RunPassed:
 		return reasonAssistedRun
 	}
 	return ""

@@ -8,14 +8,14 @@ import (
 
 // markArmedFailure reads native evidence inside the verdict's transaction.
 func markArmedFailure(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
-	if r.Origin.Assisted {
+	if r.Origin.HasAssistance() {
 		return nil
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM assist_cycles WHERE run_id=?)
-OR EXISTS(SELECT 1 FROM events WHERE json_extract(value,'$.run_id')=? AND kind='run.held')`, r.ID, r.ID).Scan(&r.Origin.Assisted); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM assist_cycles WHERE run_id=?),
+EXISTS(SELECT 1 FROM events WHERE json_extract(value,'$.run_id')=? AND kind='run.held')`, r.ID, r.ID).Scan(&r.Origin.Assisted, &r.Origin.HoldExcluded); err != nil {
 		return databaseError(err)
 	}
-	if r.Origin.Assisted {
+	if r.Origin.HasAssistance() {
 		return nil
 	}
 	for _, entry := range r.Admission.Plan.Entries {
@@ -26,7 +26,7 @@ OR EXISTS(SELECT 1 FROM events WHERE json_extract(value,'$.run_id')=? AND kind='
 		if err != nil {
 			return err
 		}
-		r.Origin.Assisted = stateport.ArmedStepMayHaveHeld(r.Admission.Plan, nodes)
+		r.Origin.HoldExcluded = stateport.ArmedStepMayHaveHeld(r.Admission.Plan, nodes)
 		break
 	}
 	return nil

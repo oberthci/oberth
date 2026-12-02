@@ -102,7 +102,7 @@ these limits. C2 owns the
 
 ### Baseline and backup
 
-**Delta:** The current baseline is schema 10, with only current records, constraints
+**Delta:** The current baseline is schema 11, with only current records, constraints
 and query indexes and no configured release-role records. The append-only, metadata-only `assist_cycles` table starts empty at migration. Sealed patch metadata is selected by the verified before/after digest-chain head, independently of cycle sequence; a disconnected chain, fork or loop is unavailable. Repeated and empty patches still advance a unique fold link. Blocked attempts do not hide an existing sealed head. `TestMovingStateContract/assist_cycles/patch_release_order` runs on real and fake stores, including the exact head reader. Only digest, size, file list and state reach history, with no patch bodies. Current-schema opens add no persistent schema objects. Existing receive receipt JSON retains all accepted old/new ref values and at most 16 replaced heads, including parked and no-pipeline pushes; inherit only when the old object equals the previous accepted new object. A disposable connection-local index rebuilds from those receipts for sync. Run publications copy their original receive's set into private durable evidence, separate from the live lease; the durable schema stays unchanged. A layout pin for each
 schema number pins its lineage by layout; no step receipt is stored. A changed layout requires a new
 number. Open applies numbered forward steps in one transaction, preserving immutable IDs,
@@ -279,10 +279,14 @@ Archive generations, native handoff identities and sticky completion uncertainty
 
 Assistance history returns per-step counts and latest outcomes with its ordered step summary.
 The grouped query computes them over all cycles, independently of cycle paging; these are
-derived metadata, not durable columns. Pickup opens one generation-bound cycle and repeated
-reads preserve its actor, audit head and revision. Abandon and native expiry also record holds
-that were never picked up. TestAssistPickupDurableAndIdempotent, TestAssistUntouchedAbandonAndExpiry
-and TestAssistLatestOutcomeBeyondHistoryPage guard those facts. The shared cycle_pages
-contract checks counts beyond 200 cycles and isolates returned maps.
+derived metadata, not durable columns. Pickup opens one generation-bound cycle with an empty
+operator; the audit records who picked it up and when. The first exec or resume claims the
+operator. Repeated reads use a plain cycle lookup and preserve audit head and revision.
+Untouched abandon/expiry creates no cycle, count or Assisted flag. A separate hold_excluded
+origin fact preserves the existing evidence exclusion at finish. Schema 10-to-11 permits
+an empty operator and repairs pickup attribution from existing audits without rewriting them.
+TestAssistPickupDurableAndIdempotent, TestAssistUntouchedAbandon, TestSchema10To11PickupActor,
+TestSchema11RepairsPickupOperators and TestAssistLatestOutcomeBeyondHistoryPage guard these
+facts. The shared cycle_pages contract checks counts beyond 200 cycles and isolates maps.
 
 A requested but never-held assist run remains ordinary evidence and is purgeable. Retention and archive handoff protect recorded assist cycles. The verdict transaction also excludes any run with an assist cycle or run.held event, including out-of-band reruns and tolerated failures after abandon or expiry. `TestNeverHeldAssistRequestCanBeArchivedAndPurged`, `TestRecordedAssistExcludedInVerdictTransaction` and `TestAssistCycleCommitSurvivesCrashBeforeDispatch` guard these facts.

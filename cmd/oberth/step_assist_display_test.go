@@ -21,3 +21,14 @@ func TestRunGetDisplaysStepAssistState(t *testing.T) {
 		}
 	}
 }
+
+func TestRunGetHidesUnusedAssistColumn(t *testing.T) {
+	var out bytes.Buffer
+	steps := []any{map[string]any{"name": "build", "status": "running"}, map[string]any{"name": "test", "status": "pending", "assist_state": ""}}
+	if err := renderSteps(&out, steps, false); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "ASSIST") || !strings.Contains(out.String(), "REASON") {
+		t.Fatal("unused assist column", out.String())
+	}
+}

@@ -13,7 +13,7 @@ func TestSchema9To10RootCyclesPreserveHistory(t *testing.T) {
 	requireOK(t, err)
 	assertMigrationRecords(t, old, fixture)
 	requireOK(t, old.Close())
-	s, err := Open(t.Context(), path, testOptions())
+	s, err := open(t.Context(), path, testOptions(), frozenSchema10())
 	requireOK(t, err)
 	defer func() { requireOK(t, s.Close()) }()
 	assertMigrationRecords(t, s, fixture)

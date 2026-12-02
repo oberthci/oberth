@@ -7,6 +7,7 @@ import (
 )
 
 // AssistCycle attributes one intervention in one native hold generation.
+// Actor is the first exec/resume operator; pickup actor/time live in audit.
 // Several inspection commands can belong to the same cycle.
 type AssistCycle struct {
 	RunID, Step, Actor, NativeUID, NodeID, PodUID string

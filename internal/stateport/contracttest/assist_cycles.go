@@ -18,6 +18,7 @@ func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"cycle_pages":         checkAssistCyclePages,
 		"cycle_receipts":      checkCycleReceipts,
 		"count_and_actors":    checkCycleCountAndActors,
+		"pickup_actor":        checkPickupActor,
 		"higher_generation":   checkCycleHigherGeneration,
 		"refused_preflight":   checkCycleRefusedPreflight,
 		"unchanged_observe":   checkCycleUnchangedObserve,
@@ -263,5 +264,27 @@ func checkCycleRootEntrypoint(t *testing.T, f RunFixture) {
 	r = writeCycle(t, f, "fixer", q)
 	if r.Assistance.Count != 2 || r.Assistance.Cycles[0].Outcome != "failed" {
 		t.Fatal("root hold cannot repeat", r.Assistance)
+	}
+}
+
+func checkPickupActor(t *testing.T, f RunFixture) {
+	r := assistCycleRun(t, f)
+	for i, op := range []string{"exec", "resume"} {
+		q := cycleIntent(r, "build", int64(i+1))
+		q.Cycle.Operation, q.Argv, q.TimeoutS = "pickup", nil, 0
+		r = writeCycle(t, f, "reader", q)
+		if r.Assistance.Cycles[i].Actor != "" {
+			t.Fatal("pickup claimed the operator", r.Assistance)
+		}
+		q.Cycle.Operation = op
+		if op == "exec" {
+			q.Argv, q.TimeoutS = []string{"true"}, 60
+		}
+		r = writeCycle(t, f, "fixer", q)
+		r = writeCycle(t, f, "other", q)
+		if r.Assistance.Count != int64(i+1) || r.Assistance.Cycles[i].Actor != "fixer" {
+			t.Fatal("first operator attribution changed", r.Assistance)
+		}
+		r = writeCycle(t, f, "native", cycleResult(q, "failed"))
 	}
 }

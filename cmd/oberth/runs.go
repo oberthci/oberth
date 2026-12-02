@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -114,7 +115,14 @@ func commandWord(value string) string {
 }
 
 func renderSteps(out io.Writer, steps []any, detail bool) error {
-	rows := [][]string{{"STEP", "STATUS", "ASSIST", "REASON"}}
+	rows := [][]string{{"STEP", "STATUS", "REASON"}}
+	assisted := slices.ContainsFunc(steps, func(value any) bool {
+		step, _ := value.(map[string]any)
+		return publicText(step["assist_state"]) != ""
+	})
+	if assisted {
+		rows[0] = []string{"STEP", "STATUS", "ASSIST", "REASON"}
+	}
 	marks := parallelMarks(steps)
 	for index, value := range steps {
 		step, ok := value.(map[string]any)
@@ -122,7 +130,11 @@ func renderSteps(out io.Writer, steps []any, detail bool) error {
 			return fmt.Errorf("invalid step row")
 		}
 		name := marks[index] + stepName(step)
-		rows = append(rows, []string{name, publicText(step["status"]), publicText(step["assist_state"]), publicText(step["display_reason"])})
+		row := []string{name, publicText(step["status"])}
+		if assisted {
+			row = append(row, publicText(step["assist_state"]))
+		}
+		rows = append(rows, append(row, publicText(step["display_reason"])))
 	}
 	if err := renderTable(out, rows); err != nil {
 		return err

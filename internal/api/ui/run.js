@@ -67,7 +67,7 @@ function assistMark(label, value = "") {
  return h("span", {class: "assist-mark" + (value ? " " + value : ""), title: label, role: "img", "aria-label": label}, document.querySelector("#assist-mark").content.cloneNode(true));
 }
 function stepAssistMark(value) {
- return ["picked-up", "fixed", "gave-up"].includes(value) ? assistMark(value, value) : null;
+ return ["picked-up", "fixed", "gave-up"].includes(value) ? assistMark("assist: " + value.replaceAll("-", " "), value) : null;
 }
 function stepRows(view, steps, path, pane) {
  const rows = [];
