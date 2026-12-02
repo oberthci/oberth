@@ -59,6 +59,9 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 	request.Selector, containers = defaultLogContainer(steps, request.Selector, entries)
 	request.OwnOnly = request.Selector.Container == ""
 	body, meta, err := l.owner.c.logs.Read(ctx, r.ID, request)
+	if liveLogAvailable(request.Selector, meta, err) {
+		body, meta, err = l.readLiveLog(ctx, r, request)
+	}
 	if err != nil && q.Container == "" && defaultLogUnavailable(err, r, containers) {
 		meta = endedLogMeta(r, steps, request.Selector, meta)
 		err = nil

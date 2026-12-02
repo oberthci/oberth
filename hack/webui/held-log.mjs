@@ -13,14 +13,15 @@ export async function heldLog() {
      if(url.pathname.endsWith('/containerlog/stream')){
       state.streams.push(performance.now());
       if(state.streams.length>40)throw new Error('held log request storm');
-      ${eof?`return new Response(state.appended?'stats.go\\noberth-hold: command exited 1; held until …\\nrepair output\\n':'stats.go\\noberth-hold: command exited 1; held until …\\n');`:''}
+      ${eof?`return new Response(state.appended?'stats.go: invalid format\\noberth-hold: command exited 1; held until …\\nrepair output\\n':'stats.go: invalid format\\noberth-hold: command exited 1; held until …\\n');`:''}
      }
      if(url.pathname==='/api/runs/${'d'.repeat(32)}')state.runs++;
      return heldFetch(path,options);
     };`});
    await client.loaded('/runs/'+'d'.repeat(32),'.terminal pre');
    const wait=condition=>deadline('held log output',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(${condition})resolve();else setTimeout(test,10);};test();})`));
-   await wait(`document.querySelector('.terminal pre').textContent.includes('oberth-hold')`);
+   await wait(`document.querySelector('.terminal pre').textContent.includes('stats.go: invalid format')&&document.querySelector('.terminal pre').textContent.includes('oberth-hold')`);
+   check(await client.evaluate(`document.querySelector('.steps [aria-current="step"][data-key="[1].vet"] .state')?.textContent.trim()==='held'&&document.querySelector('h2')?.textContent==='vet · held'`),'selected failed step did not read held');
    const before=await client.evaluate(`(()=>{
     const output=document.querySelector('.terminal pre'),range=document.createRange();
     window.heldNode=output.firstChild;range.setStart(heldNode,0);range.setEnd(heldNode,8);
@@ -35,7 +36,7 @@ export async function heldLog() {
    await wait(`heldReads.runs>=${before.runs+10}`);
    const inspect=()=>client.evaluate(`({...heldReads,text:document.querySelector('.terminal pre').textContent,selection:getSelection().toString(),sameNode:heldNode===document.querySelector('.terminal pre').firstChild})`);
    const held=await inspect();
-   check(held.logs.length<=(eof?12:1)&&held.streams.length<=(eof?12:1),'held log exceeded request budget '+JSON.stringify({eof,held}));
+   check(held.logs.length<=(eof?12:2)&&held.streams.length<=(eof?12:1),'held log exceeded request budget '+JSON.stringify({eof,held}));
    check(held.text===before.text&&held.empty===0&&held.removals===0&&held.mutations===0&&held.sameNode&&held.selection==='stats.go','held log changed across ten refresh ticks '+JSON.stringify({eof,held}));
    if(eof)check(held.streams.length>=8&&held.streams.slice(1).every((at,i)=>at-held.streams[i]>=900),'ended stream retries were not paced '+JSON.stringify(held.streams));
    await client.evaluate(`heldReads.appended=true;fetch('/example/held-log/append',{method:'POST'}).then(r=>{if(!r.ok)throw Error('append refused');})`);

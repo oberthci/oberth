@@ -4,6 +4,7 @@ const (
 	StepPending StepStatus = "pending"
 	StepQueued  StepStatus = "queued"
 	StepRunning StepStatus = "running"
+	StepHeld    StepStatus = "held"
 	StepPassed  StepStatus = "passed"
 	StepFailed  StepStatus = "failed"
 	StepSkipped StepStatus = "skipped"
@@ -12,7 +13,7 @@ const (
 
 func (s StepStatus) Valid() bool {
 	switch s {
-	case StepPending, StepQueued, StepRunning, StepPassed, StepFailed, StepSkipped, StepUnknown:
+	case StepPending, StepQueued, StepRunning, StepHeld, StepPassed, StepFailed, StepSkipped, StepUnknown:
 		return true
 	}
 	return false

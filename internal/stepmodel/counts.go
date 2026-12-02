@@ -39,7 +39,7 @@ func (c *LogicalStepCounts) add(step RunStep) error {
 		c.Pending++
 	case StepQueued:
 		c.Queued++
-	case StepRunning:
+	case StepRunning, StepHeld:
 		c.Running++
 	case StepPassed:
 		c.Passed++

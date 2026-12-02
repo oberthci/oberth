@@ -85,6 +85,7 @@ const (
 	noOutputReason                            = "run has produced no output yet"
 	waitingReason                             = "step waiting to start"
 	followingReason                           = "step is running"
+	liveReason                                = "live container output"
 	copyingReason                             = "step output is being copied"
 	purgedReason                              = "log was purged"
 	unknownStepReason                         = "step is unknown"

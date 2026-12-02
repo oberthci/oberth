@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/api/fake"
@@ -27,6 +28,12 @@ func realServerLogReader(t *testing.T) (serverLogs, stateport.Run) {
 
 func realServerLogReaderFor(t *testing.T, document string, ids ...string) (serverLogs, stateport.Run) {
 	t.Helper()
+	reader, run, _ := serverLogFixture(t, document, ids...)
+	return reader, run
+}
+
+func serverLogFixture(t *testing.T, document string, ids ...string) (serverLogs, stateport.Run, *admissioncontract.PreparedAdmission) {
+	t.Helper()
 	db, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(fake.NewClock().Now))
 	if err != nil {
 		t.Fatal(err)
@@ -38,8 +45,10 @@ func realServerLogReaderFor(t *testing.T, document string, ids ...string) (serve
 	if len(ids) > 0 {
 		id = ids[0]
 	}
-	request := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeInspect, Repository: repo.Canonical, RunID: id, Ref: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha, FileBlob: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", Document: []byte(document)}
-	prepared, err := argoworkflow.Prepare(t.Context(), request, argoworkflow.Policy{}, admissioncontract.PrepareHooks{OfflineValidation: true})
+	request := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeInspect, Repository: repo.Canonical, RunID: id, Ref: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha, FileBlob: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", Document: []byte(document), IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: "ci-step"}}
+	prepared, err := argoworkflow.Prepare(t.Context(), request, argoworkflow.Policy{}, admissioncontract.PrepareHooks{OfflineValidation: true, VerifyIdentities: func(_ context.Context, q admissioncontract.IdentityRequest) (admissioncontract.IdentityEvidence, error) {
+		return admissioncontract.IdentityEvidence{Namespace: q.Namespace, Pipeline: admissioncontract.AccountEvidence{Name: q.PipelineAccount, UID: "step-uid"}, State: admissioncontract.StateVerified}, nil
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +63,7 @@ func realServerLogReaderFor(t *testing.T, document string, ids ...string) (serve
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = logs.Close() })
-	return serverLogs{owner: &serverOwners{c: &composition{store: db, logs: logs, clock: serverClock{Now: fake.NewClock().Now}}}}, accepted.Runs[0]
+	return serverLogs{owner: &serverOwners{c: &composition{store: db, logs: logs, clock: serverClock{Now: fake.NewClock().Now}}}}, accepted.Runs[0], prepared
 }
 
 func saveReaderStep(t *testing.T, reader serverLogs, run stateport.Run, step stepmodel.RunStep) {

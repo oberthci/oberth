@@ -2,7 +2,7 @@ package stepmodel
 
 import "time"
 
-// StepStatus is pending, queued, running, passed, failed, skipped or unknown.
+// StepStatus is pending, queued, running, held, passed, failed, skipped or unknown.
 type StepStatus string
 
 type StepAttempt struct {
@@ -16,7 +16,7 @@ type LogicalStepCounts struct {
 	Exact   bool `json:"steps_planned_exact"`
 	Pending int  `json:"pending"`
 	Queued  int  `json:"queued"`
-	Running int  `json:"running"`
+	Running int  `json:"running"` // Includes held containers, which still belong to the active run.
 	Passed  int  `json:"passed"`
 	Failed  int  `json:"failed"`
 	Skipped int  `json:"skipped"`

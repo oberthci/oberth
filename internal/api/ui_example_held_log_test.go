@@ -19,7 +19,7 @@ import (
 
 func heldLogExample(t *testing.T) http.Handler {
 	id := strings.Repeat("d", 32)
-	state := &heldLogState{content: "stats.go\noberth-hold: command exited 1; held until …\n", changed: make(chan struct{})}
+	state := &heldLogState{content: "stats.go: invalid format\noberth-hold: command exited 1; held until …\n", waiting: true, changed: make(chan struct{})}
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		c.Runtime.Now = testNow
 		c.Runtime.Ticker = func(interval time.Duration) (<-chan time.Time, func()) {
@@ -27,7 +27,7 @@ func heldLogExample(t *testing.T) http.Handler {
 			return tick.C, tick.Stop
 		}
 		c.Auth = exampleAuth{Authenticator: c.Auth, token: os.Getenv("OBERTH_UI_TOKEN")}
-		b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: id, Repo: "origin/team/web", Ref: "main", Status: stepmodel.RunRunning, CreatedAt: testNow(), Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepRunning, DisplayReason: "held for debugging"}}}}}
+		b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: id, Repo: "origin/team/web", Ref: "main", Status: stepmodel.RunRunning, CreatedAt: testNow(), Steps: []stepmodel.RunStep{{Path: "[1].vet", Name: "vet", Status: stepmodel.StepHeld, DisplayReason: "held for debugging"}}}}}
 		b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{{Repo: "origin/team/web"}}}}
 		b.RunLogs.Handler = apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult](func(context.Context, apicontract.Caller, apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
 			return state.snapshot, nil
@@ -52,14 +52,21 @@ type heldLogState struct {
 	mu                  sync.Mutex
 	content, checkpoint string
 	sequence, skip      int64
-	finished            bool
+	finished, waiting   bool
 	changed             chan struct{}
 }
 
 func (s *heldLogState) snapshot(context.Context) (apicontract.LogResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.waiting {
+		s.waiting = false
+		return apicontract.LogResult{Meta: logcontract.Meta{Waiting: true, Reason: "waiting for log capture"}}, nil
+	}
 	result := apicontract.LogResult{Content: s.checkpoint, Meta: logcontract.Meta{Follow: !s.finished, FollowSkipBytes: s.skip, Reason: "step is running"}, Containers: []apicontract.Container{{NodeID: "held", Container: "main"}}, Usage: &logcontract.Usage{Index: logcontract.StorageBytes{Logical: 1985}}}
+	if s.sequence == 0 {
+		result.Content = s.content
+	}
 	if s.sequence > 0 {
 		result.Meta.AssistLines = []int{2, 3}
 	}

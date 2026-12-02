@@ -222,6 +222,7 @@ func (s *Service) view(ctx context.Context, a actor.Actor, r stateport.Run) (ste
 	}
 	if !terminal(r.Status) {
 		holds, _ := s.liveHolds(ctx, r)
+		projectHeldSteps(&v, r.Steps, holds)
 		if slices.ContainsFunc(holds, func(h model.LiveHold) bool {
 			return h.RunID == r.ID && !h.AvailabilityUnknown && h.PodUID != "" && h.NodeID != ""
 		}) {

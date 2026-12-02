@@ -49,7 +49,7 @@ async function loadLog(view, path, args, regions, restart) {
     const projection = JSON.stringify(view.logStep);
     if (projection !== observedStep || result.content !== observedContent) delay = 250;
     observedStep = projection; observedContent = result.content;
-    const waiting = result.meta.waiting && view.runStatus === "running" && view.logStep?.status === "running" && args.byte_offset === undefined;
+    const waiting = result.meta.waiting && view.runStatus === "running" && ["running", "held"].includes(view.logStep?.status) && args.byte_offset === undefined;
     if (result.meta.copying || (result.meta.follow && args.byte_offset === undefined && !target)) { delay = 250; await waitRetry(250, signal); continue; }
     if (waiting) { await waitLogRetry(view, delay, signal); delay = Math.min(5000, delay * 2); continue; }
     if (!result.meta.follow || args.byte_offset !== undefined || !target) return;

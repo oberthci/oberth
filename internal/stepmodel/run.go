@@ -59,7 +59,7 @@ func Progress(current RunStatus, _ string, steps []RunStep, waiting string) (Run
 		status = RunRunning
 	}
 	for _, step := range steps {
-		unfinished := step.Status == StepPending || step.Status == StepQueued || step.Status == StepRunning
+		unfinished := step.Status == StepPending || step.Status == StepQueued || step.Status == StepRunning || step.Status == StepHeld
 		if unfinished && NativeWait(step.DisplayReason) {
 			return status, step.DisplayReason
 		}
