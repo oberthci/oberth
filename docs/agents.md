@@ -59,12 +59,11 @@ Use `oberth invite <upstream>` and join once per agent, or provision each identi
 `oberth uplink add --identity <agent> --scope '["<upstream>"]' --bearer-file <private-file>`.
 Bearer issuance is a local identity write; invitations also support separate SSH keys/profiles.
 Set install/upgrade `--source-concurrent-runs N` to the expected concurrent agent count (1..100,
-default 4), or chart `sourceDelivery.concurrentRuns`. This also sizes source delivery; admission
-stays independent. For 100 agents, source archives require at least 24Gi data storage.
+default 4), or chart `sourceDelivery.concurrentRuns`. This also sizes source delivery and its
+storage (see install.md); admission stays independent.
 Each identity may hold 64 HTTP event waits, 64 native log streams and 64 active MCP Tasks.
 Each identity gets four waits and four streams outside shared pools of max(256,64+N) each.
-At 1024N retained Tasks, evict the largest holder's oldest finished Task; never live/unsettled.
-Each identity retains at most 1024 Tasks. Live Tasks have no global cap or background observer.
+Retention: 1024 Tasks per identity; at 1024N the largest holder's oldest finished Task goes.
 MCP discovery allocates no session. Close unused waits/streams and cancel unused Tasks. Renewal and
 client/session headers keep the same identity's share; extra agents need separate identities.
 ## Push, observe and respond
