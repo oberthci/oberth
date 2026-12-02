@@ -30,7 +30,13 @@ function summaryLine(text, kind, ...content) {
   onmouseleave: () => tip.hidePopover(),
   onclick: () => tip.hidePopover(),
  }, ...(content.length ? content : [text]));
- popup.addEventListener("toggle", event => { if (event.newState === "open") placeSummary(popup, trigger); });
+ popup.addEventListener("beforetoggle", event => {
+  if (event.newState !== "open") return;
+  // Measure the closed popover before its first paint.
+  popup.style.display = "flex";
+  placeSummary(popup, trigger);
+  popup.style.display = "";
+ });
  popup.append(h("span", {}, text), close); line.append(trigger, tip, popup);
  return line;
 }

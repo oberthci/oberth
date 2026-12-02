@@ -26,6 +26,34 @@ async function expanded(client,selector) {
  } finally {await client.cdp('Runtime.releaseObject',{objectId:result.objectId});}
 }
 
+async function firstOpenFrames(client,width) {
+ const selector='.run-reason .summary-text',results=[];
+ await client.evaluate('screen.read()');
+ await client.evaluate(`document.querySelector('.run-head').style.marginTop='320px';document.body.style.paddingBottom='900px';scrollTo(0,0)`);
+ try {
+  for(const scroll of [0,160]) {
+   await client.evaluate(`scrollTo(0,${scroll});window.summaryFirstFrame=new Promise(resolve=>{
+    const trigger=document.querySelector(${JSON.stringify(selector)}),popup=trigger.parentElement.querySelector('.summary-popup');
+    trigger.addEventListener('click',()=>requestAnimationFrame(()=>{
+     const box=popup.getBoundingClientRect();
+     resolve({open:popup.matches(':popover-open'),top:box.top,left:box.left,right:box.right,triggerBottom:trigger.getBoundingClientRect().bottom,scroll:scrollY});
+    }),{once:true});
+   });true`);
+   await mouse(client,selector);
+   const frame=await deadline('first open summary frame',()=>client.evaluate('summaryFirstFrame'));
+   check(frame.open&&Math.abs(frame.top-frame.triggerBottom-4)<.5&&frame.left>=0&&frame.right<=width,'summary popover misplaced in first open frame '+JSON.stringify({width,scroll,frame}));
+   check(frame.scroll===scroll,'summary first-frame scroll fixture did not scroll '+JSON.stringify(frame));
+   results.push(frame);
+   await mouse(client,selector);
+   await opened(client,'.run-reason .summary-popup',false,'first frame close');
+  }
+  check(results[0].triggerBottom-results[1].triggerBottom===160,'summary trigger did not move after scroll');
+  return results;
+ } finally {
+  await client.evaluate(`document.querySelector('.run-head').style.marginTop='';document.body.style.paddingBottom='';scrollTo(0,0)`);
+ }
+}
+
 async function disclosures(client,width,theme) {
  const results=[];
  for(const [kind,text] of [['run-reason',summary],['run-file',workflow],['step-reason',stepReason]]) {
@@ -143,7 +171,8 @@ export async function stableHeader(client) {
      await opened(client,'.run-reason .summary-popup',false,'tap close');
      await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
     }
-    results.push({width,theme,phases,disclosure,refresh,outside});
+    const firstFrames=theme==='light'&&width!==760?await firstOpenFrames(client,width):[];
+    results.push({width,theme,phases,firstFrames,disclosure,refresh,outside});
    }
   }
   return results;

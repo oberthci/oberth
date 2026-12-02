@@ -20,5 +20,6 @@ const controls=[
  {name:'refresh-focus',file:'app.js',from:'if (focusPopup) popup.querySelector("button").focus',to:'popup.querySelector("button").focus',failure:'live refresh stole focus outside popover'},
  {name:'refresh-return',file:'app.js',from:'if (focusPopup) trigger.focus({preventScroll: true});',to:'',failure:'live refresh lost summary focus'},
  {name:'native-toggle',file:'run.js',from:'"aria-haspopup": "dialog", popovertarget: popup.id',to:'"aria-haspopup": "dialog", popovertarget: popup.id, popovertargetaction: "show"',failure:'summary disclosure .run-reason .summary-popup false second click'},
+ {name:'first-frame',file:'run.js',from:'popup.addEventListener("beforetoggle",',to:'popup.addEventListener("toggle",',failure:'summary popover misplaced in first open frame'},
 ];
 await runControls('stable-header',controls);
