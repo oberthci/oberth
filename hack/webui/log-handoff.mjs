@@ -3,7 +3,8 @@ import {check,deadline} from './cdp.mjs';
 export async function logHandoff(client) {
  await client.loaded('/runs/33333333','.terminal pre');
  const finished=await finishedLog(client),reconnect=await reconnectLog(client),checkpointRotation=await rotatedCheckpoint(client),rotationReplays=await rotatedReplays(client),replayIdentity=await replaySources(client),unicode=await unicodeReconnect(client);
- return {finished,reconnect,checkpointRotation,rotationReplays,replayIdentity,unicode};
+ const multipleRotations=await uncapturedRotations(client);
+ return {finished,reconnect,checkpointRotation,rotationReplays,replayIdentity,unicode,multipleRotations};
 }
 
 async function finishedLog(client) {
@@ -143,7 +144,7 @@ async function rotatedReplays(client) {
  })()`));
  check(results.every(result=>result.complete&&result.replacements===0&&result.sameNode&&result.selection===result.selected&&result.selection==='old'&&result.marks===(result.scenario==='displayed-rerun'?1:2)),
   'rotation duplicated a displayed checkpoint or captured native output '+JSON.stringify(results));
- check(results.every(result=>result.replay.source===JSON.stringify(['/rotation-identity','vet','main'])&&result.replay.generation===result.generation&&result.replay.offset===(result.scenario==='displayed-rerun'?4:result.freshBytes+15)&&result.checkpoint.generation===(result.scenario==='displayed-rerun'?0:result.generation)),
+ check(results.every(result=>result.replay.source===JSON.stringify(['/rotation-identity','vet','main'])&&result.replay.generation===(result.scenario==='displayed-rerun'?0:result.generation)&&result.replay.rotated===(result.scenario==='displayed-rerun')&&result.replay.offset===(result.scenario==='displayed-rerun'?4:result.freshBytes+15)&&result.checkpoint.generation===(result.scenario==='displayed-rerun'?0:result.generation)),
   'rotation reused a cursor from another source or generation '+JSON.stringify(results));
  check(results.every(result=>result.trusted.every(text=>text.startsWith('##### Oberth assist cycle ')||text==='resuming step\n')),
   'rotation gave native output server provenance '+JSON.stringify(results));
@@ -171,10 +172,54 @@ async function replaySources(client) {
   }finally{window.fetch=savedFetch;}
  })()`);
  check(result.trimmed&&result.bounded&&result.complete&&result.rotations===1&&result.retired.generation===0&&result.retired.offset===15&&
-  result.states.map(state=>state.generation).join(',')==='0,1,1,1,0,0'&&result.states.map(state=>state.offset).join(',')==='1120015,0,4,4,6,8'&&
+  result.states.every(state=>state.generation===0)&&result.states.map(state=>state.rotated).join(',')==='false,true,true,true,false,false'&&result.states.map(state=>state.offset).join(',')==='1120015,0,4,4,6,8'&&
   result.states[4].source===JSON.stringify(['/source-identity','build','main'])&&result.states[5].source===JSON.stringify(['/source-identity','build','sidecar']),
   'replay reused a trimmed checkpoint or another container cursor '+JSON.stringify(result));
  return result;
+}
+
+export async function uncapturedRotations(client) {
+ const results=await deadline('uncaptured native rotations',()=>client.evaluate(`(async()=>{
+  const savedFetch=fetch,savedWait=waitRetry,results=[],path='/api/runs/19561956195619561956195619561956';
+  const initial=await get(path+'/logs?step=0&raw=true'),captured=await get(path+'/logs?step=1&raw=true');
+  waitRetry=async()=>{};
+  try{for(const scenario of ['early','displayed','displayed-tail','three']){
+   const regions={output:h('pre'),status:h('div'),controls:h('div')},view={logs:new AbortController()},pane=h('section',{},regions.output);main.append(pane);
+   const rotation='source log rotated; earlier rerun output may be missing\\n',middle='middle\\n',fresh='new\\n',tail='cycle 2 output\\n',
+    native=scenario==='three'?[middle,middle,'short\\n','short\\n',fresh]:[middle,middle,fresh],
+    captureAt=native.length+(scenario.startsWith('displayed')?2:1),doneAt=captureAt+3,
+    history=initial.content+rotation+middle+rotation+(scenario==='three'?'short\\n'+rotation:''),
+    expected=history+fresh+'##### Oberth assist cycle 2\\nresuming step\\n'+tail;
+   let reads=0,streams=0,replacements=0,node;const states=[];
+   const replace=regions.output.replaceChildren;regions.output.replaceChildren=function(...nodes){if(node)replacements++;return replace.apply(this,nodes);};
+   window.fetch=(url,options)=>{
+    if(url.startsWith('/uncaptured-rotation/logs?')){
+     reads++;states.push({text:regions.output.textContent,replay:{...regions.streamReplay},marks:regions.output.querySelectorAll('.assist-log-mark').length});
+     if(reads===2){node=regions.output.firstChild;const range=document.createRange();range.setStart(node,0);range.setEnd(node,3);getSelection().removeAllRanges();getSelection().addRange(range);}
+     const snapshot=reads===captureAt+1?{...captured,meta:{...captured.meta,assist_lines:[]}}:reads>=captureAt?captured:initial;
+     return Promise.resolve(new Response(JSON.stringify(reads===doneAt?{...captured,content:captured.content+tail,meta:{...captured.meta,follow:false}}:snapshot)));
+    }
+    if(url.startsWith('/uncaptured-rotation/containerlog/stream?')){
+     const content=streams<native.length?native[streams]:reads<captureAt&&scenario!=='displayed-tail'?fresh:fresh+tail;streams++;
+     return Promise.resolve(new Response(content));
+    }
+    return savedFetch(url,options);
+   };
+   try{
+    await loadLog(view,'/uncaptured-rotation',{},regions,false);
+    results.push({scenario,reads,streams,captureAt,states,text:regions.output.textContent,expected,replacements,sameNode:node===regions.output.firstChild,
+     selection:getSelection().toString(),replay:regions.streamReplay,checkpoint:regions.streamCheckpoint,initial:initial.meta,captured:captured.meta,
+     marks:regions.output.querySelectorAll('.assist-log-mark').length,trusted:[...regions.output.querySelectorAll('.assist-banner')].map(node=>node.textContent)});
+   }finally{view.logs.abort();getSelection().removeAllRanges();pane.remove();}
+  }return results;}finally{window.fetch=savedFetch;waitRetry=savedWait;}
+ })()`));
+ check(results.every(r=>r.initial.follow_skip_bytes===15&&!r.initial.follow_generation&&r.captured.follow_generation===1&&r.captured.follow_skip_bytes===4),
+  'rotation example did not use persisted capture metadata '+JSON.stringify(results));
+ check(results.every(r=>r.replacements===0&&r.sameNode&&r.selection==='old'&&r.text===r.expected&&r.marks===2&&r.states[r.captureAt+1].marks===0&&r.states[r.captureAt+2].marks===2&&r.states.slice(r.captureAt).every(state=>state.text===r.expected)),
+  'uncaptured rotations duplicated output or lost displayed history '+JSON.stringify(results));
+ check(results.every(r=>r.replay.generation===1&&!r.replay.rotated&&r.replay.offset===19&&r.checkpoint.generation===1&&r.trusted.every(text=>text.startsWith('##### Oberth assist cycle ')||text==='resuming step\n'||text==='source log rotated; earlier rerun output may be missing\n')),
+  'uncaptured rotations confused native and captured generations '+JSON.stringify(results));
+ return results;
 }
 
 async function unicodeReconnect(client) {

@@ -1,4 +1,5 @@
 "use strict";
+const logRotation = "source log rotated; earlier rerun output may be missing\n";
 // Step log reading and the live log tail; they use the shared helpers of app.js, which loads after this file.
 async function loadLog(view, path, args, regions, restart) {
  if (restart) { view.logs.abort(); view.logs = new AbortController(); regions.streamSource = null; regions.streamCheckpoint = null; regions.streamReplay = null; }
@@ -29,7 +30,9 @@ async function loadLog(view, path, args, regions, restart) {
     } else {
      const content = result.content || "", shown = regions.output.textContent;
      const keep = regions.streamSource && (result.meta.copying || result.meta.waiting || shown.endsWith(content) || shown.startsWith(content));
-     const merged = regions.streamSource && !result.meta.copying && !result.meta.waiting && result.meta.assist_lines?.length && mergeSnapshot(regions, content, result.meta.assist_lines);
+     const checkpoint = regions.streamCheckpoint;
+     const continued = checkpoint && content.startsWith(checkpoint.content) && reconcileCheckpoint(regions, {content, marked: result.meta.assist_lines || [], skip: checkpoint.offset, generation: checkpoint.generation});
+     const merged = continued || (regions.streamSource && !result.meta.copying && !result.meta.waiting && result.meta.assist_lines?.length && mergeSnapshot(regions, content, result.meta.assist_lines));
      if (!merged && !keep && content !== shown && content.startsWith(shown)) appendLive(regions, content.slice(shown.length));
      else if (!merged && !keep && content !== shown) { resetLog(regions, content); regions.streamSource = null; regions.streamCheckpoint = null; regions.streamReplay = null; }
     }
@@ -99,15 +102,18 @@ async function streamLog(path, target, context) {
  const source = JSON.stringify([path, target.node_id, target.container]);
  const generation = context.generation ?? context.snapshot?.generation ?? 0;
  if (regions.streamReplay?.source !== source) {
-  regions.streamReplay = {source, generation, offset: 0}; regions.streamCheckpoint = null;
+  regions.streamReplay = {source, generation, offset: 0, rotated: false}; regions.streamCheckpoint = null;
  }
  const progress = regions.streamReplay;
- if (generation > progress.generation) { progress.generation = generation; progress.offset = 0; }
+ const advanced = generation > progress.generation;
+ if (advanced) progress.generation = generation;
  let snapshot = context.snapshot;
- if (snapshot && reconcileCheckpoint(regions, snapshot)) snapshot = null;
+ const reconciled = snapshot && reconcileCheckpoint(regions, snapshot);
+ if (reconciled) snapshot = null;
+ if (advanced) { progress.offset = reconciled?.offset || 0; progress.rotated = false; }
  const checkpoint = regions.streamCheckpoint;
- const cursor = checkpoint?.source === source && checkpoint.generation === progress.generation ? checkpoint.offset : 0;
- const snapshotSkip = snapshot?.generation === progress.generation ? snapshot.skip : 0;
+ const cursor = !progress.rotated && checkpoint?.source === source && checkpoint.generation === progress.generation ? checkpoint.offset : 0;
+ const snapshotSkip = !progress.rotated && snapshot?.generation === progress.generation ? snapshot.skip : 0;
  const reader = response.body.getReader(), decoder = new TextDecoder("utf-8", {ignoreBOM: true}), replay = Math.max(progress.offset, snapshot ? snapshotSkip : cursor);
  const checkpointDecoder = snapshot ? new TextDecoder("utf-8", {ignoreBOM: true}) : null;
  let trailing = 0, received = 0, pending = new Uint8Array();
@@ -143,8 +149,11 @@ async function streamLog(path, target, context) {
       if (offset !== undefined) markLog(regions, snapshot.content, snapshot.marked, offset);
       if (offset !== undefined) regions.streamCheckpoint = {source, generation: snapshot.generation, offset: snapshot.skip, content: snapshot.content, end: offset + snapshot.content.length};
      }
-     appendLive(regions, "source log rotated; earlier rerun output may be missing\n");
-     progress.generation++; progress.offset = 0;
+     progress.rotationStart = regions.output.textContent.length;
+     appendLive(regions, logRotation);
+     // Local rotations can outnumber captures. Retire the captured cursor until
+     // server metadata advances, without incrementing its generation here.
+     progress.rotated = true; progress.offset = 0;
     }
     break;
    }
@@ -155,27 +164,61 @@ async function streamLog(path, target, context) {
 // capture text already streamed after that boundary; insert only what is new.
 function reconcileCheckpoint(regions, snapshot) {
  const previous = regions.streamCheckpoint, progress = regions.streamReplay, shown = regions.output.textContent;
+ let offset = 0;
  if (previous?.source === progress.source && previous.content === snapshot.content) {
   previous.offset = snapshot.skip; previous.generation = snapshot.generation;
-  markLog(regions, snapshot.content, snapshot.marked, previous.end - snapshot.content.length);
-  return true;
+  markCheckpoint(regions, snapshot, previous);
+  return {offset};
  }
  if (previous && previous.source === progress.source && previous.end >= 0) {
   const overlap = logOverlap(previous.content, snapshot.content);
   if (!overlap && snapshot.content) return false;
-  const added = snapshot.content.slice(overlap), trailing = shown.slice(previous.end);
-  let shared = 0;
-  while (shared < added.length && shared < trailing.length && added[shared] === trailing[shared]) shared++;
-  const at = previous.end + shared;
-  const end = previous.end + added.length;
-  regions.streamCheckpoint = {source: progress.source, generation: snapshot.generation, offset: snapshot.skip, content: snapshot.content, end};
-  appendLive(regions, added.slice(shared), logBoundary(regions.output, at));
+  const removed = previous.content.length - overlap;
+  const gaps = (previous.gaps || []).filter(gap => gap.at >= removed).map(gap => ({at: gap.at - removed, length: gap.length}));
+  let rotation = -1, at = 0, native = "";
+  if (snapshot.generation !== previous.generation && progress.rotated && progress.rotationStart >= previous.end) {
+   const trusted = new Set(snapshot.marked);
+   (snapshot.content.match(/[^\n]*\n|[^\n]+$/g) || []).forEach((line, index) => {
+    if (trusted.has(index) && line === logRotation) { rotation = at; native = ""; }
+    else if (rotation >= 0 && !trusted.has(index)) native += line;
+    at += line.length;
+   });
+  }
+  let end;
+  if (rotation >= overlap) {
+   // Preserve locally displayed progress only when the captured native prefix
+   // matches this observed rotation; numeric offsets alone cannot bind it.
+   if (new TextEncoder().encode(native).length === snapshot.skip && shown.slice(progress.rotationStart + logRotation.length).startsWith(native)) offset = progress.offset;
+   const before = insertCheckpoint(regions, snapshot, overlap, rotation, previous.end);
+   if (progress.rotationStart > before) gaps.push({at: rotation, length: progress.rotationStart - before});
+   end = insertCheckpoint(regions, snapshot, rotation, snapshot.content.length, progress.rotationStart);
+  } else end = insertCheckpoint(regions, snapshot, overlap, snapshot.content.length, previous.end);
+  regions.streamCheckpoint = {source: progress.source, generation: snapshot.generation, offset: snapshot.skip, content: snapshot.content, end, gaps};
  } else {
   if (shown !== snapshot.content) return false;
   regions.streamCheckpoint = {source: progress.source, generation: snapshot.generation, offset: snapshot.skip, content: snapshot.content, end: shown.length};
  }
- markLog(regions, snapshot.content, snapshot.marked, regions.streamCheckpoint.end - snapshot.content.length);
- return true;
+ markCheckpoint(regions, snapshot, regions.streamCheckpoint);
+ return {offset};
+}
+function insertCheckpoint(regions, snapshot, start, end, at) {
+ const content = snapshot.content.slice(start, end), trailing = regions.output.textContent.slice(at);
+ let shared = 0;
+ while (shared < content.length && shared < trailing.length && content[shared] === trailing[shared]) shared++;
+ appendLive(regions, content.slice(shared), logBoundary(regions.output, at + shared));
+ const removed = trailing.length + at + content.length - shared - regions.output.textContent.length;
+ return at + content.length - removed;
+}
+// Uncaptured native history remains between retained pieces. Map provenance
+// through those gaps, including when only the server's markings change.
+function markCheckpoint(regions, snapshot, checkpoint) {
+ const gaps = checkpoint.gaps || [];
+ let start = 0, at = checkpoint.end - snapshot.content.length - gaps.reduce((total, gap) => total + gap.length, 0);
+ for (const gap of [...gaps, {at: snapshot.content.length, length: 0}]) {
+  const firstLine = newlines(snapshot.content.slice(0, start));
+  markLog(regions, snapshot.content.slice(start, gap.at), snapshot.marked.filter(line => line >= firstLine).map(line => line - firstLine), at);
+  at += gap.at - start + gap.length; start = gap.at;
+ }
 }
 // Leave only a valid, unfinished UTF-8 character for the next chunk or reconnect.
 function utf8End(bytes) {
@@ -316,6 +359,11 @@ function numberLines(regions) {
 }
 function appendLive(regions, text, before = null) {
  if (regions.liveBytes === undefined) { const initial = regions.output.textContent; resetLog(regions, initial); }
+ if (before && regions.streamReplay?.rotationStart !== undefined) {
+  let at = 0;
+  for (const node of regions.output.childNodes) { if (node === before) break; at += node.textContent.length; }
+  if (at <= regions.streamReplay.rotationStart) regions.streamReplay.rotationStart += text.length;
+ }
  const encoder = new TextEncoder(), decoder = new TextDecoder("utf-8", {ignoreBOM: true}), bytes = encoder.encode(text);
  for (let offset = 0; offset < bytes.length;) {
   let tail = before ? before.previousSibling : regions.output.lastChild;
@@ -335,6 +383,7 @@ function appendLive(regions, text, before = null) {
    if (cut >= head.logBytes || head.nodeType !== Node.TEXT_NODE) {
     regions.liveBytes -= head.logBytes; regions.lines -= newlines(head.textContent);
     if (regions.streamCheckpoint) regions.streamCheckpoint.end -= head.textContent.length;
+    if (regions.streamReplay?.rotationStart !== undefined) regions.streamReplay.rotationStart -= head.textContent.length;
     head.remove(); continue;
    }
    const bytes = encoder.encode(head.data), before = head.data;
@@ -343,6 +392,7 @@ function appendLive(regions, text, before = null) {
    const removed = before.length - head.data.length;
    regions.lines -= newlines(before.slice(0, removed));
    if (regions.streamCheckpoint) regions.streamCheckpoint.end -= removed;
+   if (regions.streamReplay?.rotationStart !== undefined) regions.streamReplay.rotationStart -= removed;
   }
  }
  numberLines(regions);
