@@ -54,6 +54,10 @@ func newDeliveryFixture(t *testing.T) deliveryFixture {
 }
 
 func newDeliveryFixtureFor(t *testing.T, id string) deliveryFixture {
+	return newDeliveryFixtureWithArming(t, id, false)
+}
+
+func newDeliveryFixtureWithArming(t *testing.T, id string, armed bool) deliveryFixture {
 	t.Helper()
 	c := testComposition(t)
 	c.config.DatabaseFile = filepath.Join(t.TempDir(), "state.db")
@@ -66,7 +70,16 @@ func newDeliveryFixtureFor(t *testing.T, id string) deliveryFixture {
 	repo := storetest.Repository(t, db)
 	sha := strings.Repeat("a", 40)
 	request := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeInspect, Repository: repo.Canonical, RunID: id, Ref: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha, FileBlob: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", Document: []byte(starterWorkflow()), IdentityRequest: admissioncontract.IdentityRequest{Namespace: c.config.PipelineNamespace}}
-	prepared, err := argoworkflow.Prepare(t.Context(), request, argoworkflow.Policy{}, admissioncontract.PrepareHooks{OfflineValidation: true})
+	hooks := admissioncontract.PrepareHooks{OfflineValidation: true}
+	if armed {
+		hooks.TransformNative = func(_ context.Context, _ *wf.Workflow, in admissioncontract.TransformInput) error {
+			for i := range in.Plan.Entries {
+				in.Plan.Entries[i].HoldArmed = true
+			}
+			return nil
+		}
+	}
+	prepared, err := argoworkflow.Prepare(t.Context(), request, argoworkflow.Policy{}, hooks)
 	if err != nil {
 		t.Fatal(err)
 	}

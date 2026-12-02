@@ -45,6 +45,7 @@ func (o *serverOwners) sourcePart(ctx context.Context) (Part, error) {
 	secrets := o.secretDeliveryHandler(o.brokerAuthentication().Authenticate)
 	mux := http.NewServeMux()
 	mux.Handle(secretstore.BrokerPath, secrets)
+	mux.Handle(sourcedelivery.PodEvidencePath, o.podEvidenceHandler(authentication.Authenticate))
 	mux.Handle("/", source)
 	o.c.source = mux
 	return Part{Name: "source"}, ctx.Err()

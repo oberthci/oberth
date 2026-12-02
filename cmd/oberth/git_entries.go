@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/client"
@@ -16,7 +17,9 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/secretstore"
+	"github.com/oberthci/oberth/internal/sourceplugin"
 	"golang.org/x/crypto/ssh"
+	"k8s.io/utils/clock"
 )
 
 // runBinary dispatches helper executables before ordinary CLI parsing.
@@ -136,6 +139,26 @@ func (a application) helperEntry(ctx context.Context, argv []string) (int, bool)
 		args = args[1:]
 	}
 	return argojob.RunHold(ctx, args, argojob.HoldIO{In: a.in, Out: a.out, Err: a.diagnostic}), true
+}
+
+func (a application) podEvidence(ctx context.Context) int {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	config := sourceplugin.Environment()
+	config.Now = a.config.Time
+	if config.Now == nil {
+		config.Now = clock.RealClock{}.Now
+	}
+	client, err := sourceplugin.New(config)
+	if err == nil {
+		defer client.Close()
+		err = client.RegisterPod(ctx)
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(a.diagnostic, err)
+		return 1
+	}
+	return 0
 }
 
 // Projected keys may be links and root-owned; other users must not read them.

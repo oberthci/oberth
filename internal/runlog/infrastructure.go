@@ -10,7 +10,7 @@ import (
 )
 
 // InfrastructureReceipt is a server-observed terminal failure or superseding
-// successful delivery, never step output.
+// successful delivery or mandatory Pod registration, never step output.
 // RunID, workflow, node, path and physical Pod identity are verified by the caller.
 type InfrastructureReceipt struct {
 	RunID       string    `json:"run_id"`
@@ -27,7 +27,7 @@ type InfrastructureReceipt struct {
 }
 
 func (r InfrastructureReceipt) valid() bool {
-	return validID(r.RunID) && validID(r.WorkflowUID) && validID(r.NodeID) && validID(r.PodUID) && r.PodRestarts >= 0 && len(r.Step) <= 4096 && (r.Kind == "source" || r.Kind == "secret")
+	return validID(r.RunID) && validID(r.WorkflowUID) && validID(r.NodeID) && validID(r.PodUID) && r.PodRestarts >= 0 && len(r.Step) <= 4096 && (r.Kind == "source" || r.Kind == "secret" || r.Kind == "pod")
 }
 
 func (r InfrastructureReceipt) sameDelivery(other InfrastructureReceipt) bool {
@@ -75,7 +75,7 @@ func (s *Store) Infrastructure(ctx context.Context, id string) ([]Infrastructure
 	return slices.DeleteFunc(receipts, func(r InfrastructureReceipt) bool { return r.Delivered }), err
 }
 
-// Deliveries includes successful source deliveries so native evidence can prove
+// Deliveries includes successful source deliveries and Pod registrations to prove
 // the physical Pod history without a separate execution record.
 func (s *Store) Deliveries(ctx context.Context, id string) ([]InfrastructureReceipt, error) {
 	if err := checkID(id); err != nil {

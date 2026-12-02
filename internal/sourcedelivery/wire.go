@@ -11,6 +11,7 @@ import (
 
 const (
 	LoadPath                  = "/api/source/v1/load"
+	PodEvidencePath           = "/api/source/v1/pod"
 	ReceiptTrailer            = "Oberth-Source-Receipt"
 	LoadContentType           = "application/gzip"
 	MaxLoadRequestBytes       = 16 << 10

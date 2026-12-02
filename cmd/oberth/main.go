@@ -44,6 +44,9 @@ func (a application) runProcess(ctx context.Context, argv []string) int {
 }
 
 func (a application) processEntry(ctx context.Context, argv []string) int {
+	if len(argv) == 2 && argv[1] == "internal-pod-evidence" {
+		return a.podEvidence(ctx)
+	}
 	if code, handled := a.helperEntry(ctx, argv); handled {
 		return code
 	}

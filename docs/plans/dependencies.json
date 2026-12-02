@@ -305,6 +305,7 @@
       "internal/setuptui",
       "internal/sourcecontract",
       "internal/sourcedelivery",
+      "internal/sourceplugin",
       "internal/sshserver",
       "internal/stateport",
       "internal/staticgit",
@@ -1148,7 +1149,8 @@
       "kind": "runtime",
       "contents": "Artifact plugin with verified staging and deadline-bounded restart waiting",
       "consumers": [
-        "C6"
+        "C6",
+        "C11"
       ]
     },
     "internal/apicontract": {

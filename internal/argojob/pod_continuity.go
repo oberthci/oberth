@@ -4,13 +4,15 @@ import (
 	"context"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/stateport"
 	core "k8s.io/api/core/v1"
 	"slices"
 )
 
-// Every physical Pod of a source consumer must complete the existing verified
-// source delivery before main can run. Its durable receipts retain even an
+// Every physical Pod must complete a verified source delivery or identity init
+// before main can run. Their durable receipts retain even an
 // execution the native observer missed. Cache observations alone cannot prove
 // that the first Pod was observed rather than an already-created replacement.
 func podContinuity(in projectionInput, n wf.NodeStatus, p *core.Pod) bool {
@@ -19,7 +21,7 @@ func podContinuity(in projectionInput, n wf.NodeStatus, p *core.Pod) bool {
 	}
 	delivered := false
 	for _, r := range in.infrastructure {
-		if !matchesDeliveryNode(r, in, n) || r.Kind != "source" {
+		if !matchesDeliveryNode(r, in, n) || r.Kind != continuityKind(nodeTemplate(in.w, n, admissioncontract.MaxNestingDepth)) {
 			continue
 		}
 		if r.Uncertain || r.PodUID != string(p.UID) || r.PodRestarts != 0 {
@@ -35,12 +37,36 @@ func podProofAvailable(in projectionInput, n wf.NodeStatus, p *core.Pod) bool {
 		return false
 	}
 	template := nodeTemplate(in.w, n, admissioncontract.MaxNestingDepth)
-	if template == nil || !slices.ContainsFunc(template.Inputs.Artifacts, func(a wf.Artifact) bool {
-		return !a.Optional && a.Plugin != nil && a.Plugin.Name == "oberth"
-	}) {
-		return false
+	return continuityKind(template) != ""
+}
+
+func continuityKind(t *wf.Template) string {
+	if t == nil {
+		return ""
 	}
-	return true
+	if slices.ContainsFunc(t.Inputs.Artifacts, func(a wf.Artifact) bool { return !a.Optional && a.Plugin != nil && a.Plugin.Name == "oberth" }) {
+		return "source"
+	}
+	if slices.ContainsFunc(t.InitContainers, func(c wf.UserContainer) bool {
+		return c.Name == "oberth-pod-evidence" && slices.Equal(c.Command, []string{"oberth", "internal-pod-evidence"}) && len(c.Args) == 0
+	}) {
+		return "pod"
+	}
+	return ""
+}
+
+// Reuse source delivery's Pod-bound identity and durable receipt without fetching
+// an archive for a template that does not consume source. Unarmed siblings also
+// need continuity when any step in the run is armed.
+func appendPodEvidence(t *wf.Template, p nativebinding.Preparation, d runtimeconfig.SecretDelivery) {
+	if !t.IsLeaf() || continuityKind(t) == "source" || d.BrokerAddress == "" {
+		return
+	}
+	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: core.Container{
+		Name: "oberth-pod-evidence", Image: p.HelperImage, Command: []string{"oberth", "internal-pod-evidence"},
+		Env:          []core.EnvVar{{Name: "OBERTH_SOURCE_ENDPOINT", Value: d.BrokerAddress}, {Name: "OBERTH_SOURCE_SERVER_NAME", Value: d.BrokerServerName}, {Name: "OBERTH_SOURCE_CA_PEM", Value: d.BrokerCAPEM}},
+		VolumeMounts: []core.VolumeMount{{Name: "exec-sa-token", MountPath: "/var/run/secrets/kubernetes.io/serviceaccount", ReadOnly: true}},
+	}, MirrorVolumeMounts: new(false)})
 }
 
 func armedPlan(plan admissioncontract.Plan) bool {
