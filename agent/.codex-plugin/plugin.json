@@ -1,6 +1,6 @@
 {
   "name": "oberth",
-  "version": "0.30.0",
+  "version": "0.30.1",
   "description": "Connect to Oberth with the verified CLI and register the bridge printed by join.",
   "skills": "./skills/",
   "hooks": []

@@ -223,7 +223,7 @@ func skillInvocations(text string) ([][2]string, error) {
 		if example == nil && !strings.ContainsAny(span, "{}") {
 			continue
 		}
-		if example != nil && example[1] == "git" {
+		if example != nil && (example[1] == "git" || example[1] == "oberth") {
 			continue // Shell commands are checked by the agent command contract.
 		}
 		if example == nil || !strings.HasPrefix(example[2], "{") || !json.Valid([]byte(example[2])) {

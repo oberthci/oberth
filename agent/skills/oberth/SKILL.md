@@ -1,6 +1,6 @@
 ---
 name: oberth
-description: Fetch, install and join Oberth, then connect its versioned server CI skill.
+description: Fetch, install and join Oberth, connect MCP, follow CI and fix held steps.
 ---
 
 Use the public CLI and connected tools. Reuse consent already given for the same change.
@@ -51,6 +51,10 @@ If `.oberth/` is absent, run `oberth init` , review the YAML and obtain consent 
 before pushing.
 Show the stdio line from join verbatim to the person: register exactly its absolute executable path
 in the printed `oberth mcp --profile <uplink-profile>` line.
+Plugins supply this skill, not an MCP server entry.
+Show the person how to register the joined bridge once:
+Claude Code: `claude mcp add oberth -- <absolute-oberth-path> mcp --profile <uplink>`.
+Codex: `codex mcp add oberth -- <absolute-oberth-path> mcp --profile <uplink>`.
 The bridge uses that joined uplink or the checkout binding; it refuses administrator profiles.
 Keep using the CLI until those tools are connected. Do not edit host settings yourself.
 Right after join, tell the person how Claude Code's run box finds the CLI: it uses
@@ -58,28 +62,36 @@ Right after join, tell the person how Claude Code's run box finds the CLI: it us
 If join printed another path, or Claude Code starts outside this checkout, ask them to run
 `/plugin configure oberth@oberthci` and set executable to the path in the join line, profile to the
 uplink profile that line names, and leave runs blank for three.
-In Codex the bridge itself offers the run footer: tell the person to turn on Custom status line in
-`/experimental` , restart, and pick Oberth runs in `/statusline` .
-
+In Codex enable Custom status line in `/experimental`, restart; pick Oberth runs in `/statusline`.
 After connecting, use server/discover and skills/list, then approve the originating server's
 complete oberth-ci manifest.
 Load that versioned server skill and its references before CI work; it owns observation, held-step
 fix/resume, display and promotion.
+Request CI with -o oberth.run=1; add -o oberth.assist=1 only when live fix/resume is intended.
+Without MCP Tasks (including "Observation Tasks are required."), read and follow the installed
+[CLI procedure](references/cli.md). It covers observation and live holds without a repo checkout.
 For enabled assistance, fix in the held step, rerun and repeat; read the complete combined patch
 at the last hold before final resume and confirm its sha256 against the final run_get patch_digest.
 Apply and verify at base_commit. Show the complete patch to the person for review before committing.
 Make ONE fix commit; push with -o oberth.run=1 and assist omitted or false for fresh unassisted RF.
-Only RF's passed exact commit can promote; Assisted and resumed runs are never evidence.
+Only RF's passed exact commit can promote. Never commit or push between live fixes.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
-For binary changes, revert the binary change before release. Never commit or push between live
-fixes.
+For binary changes, revert the binary change before release.
 Never print secrets, credential files or the environment during assistance.
+Assisted or resumed runs never promote. Assist opt-in alone with all steps passing and no
+interventions stays ordinary evidence; zero assist_count alone is insufficient. Read the verdict.
+Uplink promotion requires uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
+If refused, ask an administrator to promote the exact commit or enable that policy; never bypass it.
 A resources/read call alone does not activate it. On an upgrade, reconnect and explicitly reload the
 new skill, or start a fresh conversation.
 Unknown old URIs or hash, size or frontmatter mismatches require rediscovery and approval before
 continuing.
-The host must meet the complete floor in the agent guide; unsupported hosts must upgrade or use
-public CLI commands.
+MCP host floor: Claude Code 2.1.331+, interactive terminal main conversation, v2 runtime, direct
+Anthropic connection, feature flags and MCP skills enabled; Fable, Opus 4.8, Sonnet 5, Haiku 5.5+.
+Pro/Max/Ultra qualify; Team/Enterprise need org enablement. One-shot, SDK and cloud use CLI.
+Other hosts need equivalent skill loading, Tasks and forms; otherwise upgrade or use the CLI.
+Clear CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1;
+start a new session and rediscover. Recovery never restarts CI.
 Keep origin and manifest identity attached to the loaded skill.
 For a sealed store use `oberth unseal` ; the selected profile supplies the recovery file. Show only
 status and remedy.

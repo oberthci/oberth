@@ -179,11 +179,20 @@ class RunBoxContract(unittest.TestCase):
             self.assertEqual(manifest["name"], "oberth")
             versions.add(manifest["version"])
         # One package version for both hosts: an update delivers the shared skill to each.
-        self.assertEqual(len(versions), 1)
+        self.assertEqual(versions, {"0.30.1"})
         manifest = json.loads((AGENT / ".codex-plugin/plugin.json").read_text())
         self.assertEqual(manifest["skills"], "./skills/")
         self.assertEqual(manifest["hooks"], [])
-        self.assertTrue((AGENT / manifest["skills"] / "oberth/SKILL.md").is_file())
+        skill = AGENT / manifest["skills"] / "oberth/SKILL.md"
+        self.assertTrue(skill.is_file())
+        self.assertIn("references/cli.md", skill.read_text())
+        for reference in re.findall(r"\[[^]]+\]\(([^)]+)\)", skill.read_text()):
+            self.assertTrue((skill.parent / reference).is_file())
+        # A joined absolute executable/profile cannot be known at plugin installation.
+        for name in (".mcp.json", "mcp.json"):
+            self.assertFalse((AGENT / name).exists())
+        for host in (".claude-plugin", ".codex-plugin"):
+            self.assertNotIn("mcpServers", json.loads((AGENT / host / "plugin.json").read_text()))
 
 
 if __name__ == "__main__":

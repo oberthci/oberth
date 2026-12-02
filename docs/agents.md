@@ -38,8 +38,7 @@ MCP (Model Context Protocol) connects the agent's tools through the standard-inp
 refuses to start with an administrator profile. The host launches that process; it needs no
 private-CA trust edit or client-key paths. Do not substitute a bare executable name or a file from
 the checkout. Keep using CLI commands until the tools are connected.
-The bridge uses the selected CLI profile and its pinned HTTPS trust. Without a profile it gives
-setup instructions and no tools; it does not try another installation.
+The bridge uses the selected profile and pinned HTTPS trust; missing selection gives setup guidance.
 Only MCP 2026-07-28 is supported, including enrollment and standalone CLI calls.
 The complete host floor is Claude Code 2.1.331+ in the interactive terminal main conversation,
 v2 runtime, direct Anthropic connection, feature flags and MCP skills enabled; Fable, Opus 4.8,
@@ -50,9 +49,7 @@ Clear CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and CLAUDE_CODE_DISABLE_MCP_TASK_BACK
 then start a new session and rediscover/attach. Keep the same server name, transport, command/URL,
 args, env, headers and timeout for same-session recovery. Otherwise read durable state and attach
 afresh. Recovery never restarts CI. Unsupported hosts must upgrade or use the standalone CLI.
-
-The optional [agent plugins](install.md#agent-plugins) add a run box and run/watch commands.
-
+The optional [agent plugins](install.md#agent-plugins) add setup guidance and a run display.
 ## Run many agents
 Give each agent its own scoped uplink identity and private key/profile; never share credentials.
 Use `oberth invite <upstream>` and join once per agent, or provision each identity with
@@ -72,12 +69,13 @@ After reviewing the commit and obtaining consent, request CI with
 no run starts. Approve and load the versioned oberth-ci server skill and its references.
 Resource reads do not activate skills. Upgrade: reconnect and reload, or start a fresh conversation.
 Verify its origin, complete manifest, hashes and sizes before continuing CI.
-Without tools, follow `oberth log <run>` in a background shell, then `oberth run wait <run>`.
-Exit zero means the wait completed; read the verdict.
+Without MCP Tasks, run `oberth run wait <run>` in the background; `oberth log <run>` shows logs.
+For assistance, also use `oberth run wait <run> --until held`; read state after a timeout.
 ## Evidence, promotion and release
 Paste canonical bridge display blocks verbatim; without tools, paste public CLI run output whole.
 Keep reasons complete, native detail separate, and accepted objects distinct from tested commits.
-Assisted or resumed runs are never evidence; obtain a fresh unassisted pass for the exact commit.
+Assisted or resumed runs never promote. Assist opt-in alone with all steps passing and no
+interventions stays ordinary evidence; zero assist_count alone is insufficient.
 After consent, follow [agent promotion](releasing.md#agent-promotion) and
 [project releases](releasing.md#release-your-project). Show the resulting default commit's CI and
 publication facts. Resolve lost mutation replies from durable state.

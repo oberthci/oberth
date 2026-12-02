@@ -11,11 +11,9 @@ your cluster, for you and your agents.
 
 Start with a Kubernetes context you control, a trusted Oberth CLI, Git, and a checkout with
 `.oberth/build.yaml` committed. A forge is the server that stores your upstream Git repository. The
-checked-in fetcher has no published signing key and cannot obtain the CLI at this revision. Before
-continuing, obtain a signed release and independently trusted public pin from the maintainer. See
-[installation](docs/install.md) for verified acquisition once published. Prepare the build with
-[pipelines](docs/pipelines.md); `oberth init` supplies a starter. These commands assume both are
-ready. Replace angle-bracket placeholders before running.
+checked-in fetcher verifies signed releases using its pinned public key; see
+[installation](docs/install.md#obtain-the-cli). Build with [pipelines](docs/pipelines.md);
+`oberth init` supplies a starter. Replace angle-bracket placeholders before running.
 
 Before installing into a cluster that already has Oberth, use the
 [second-installation procedure](docs/install.md#a-second-installation-in-the-same-cluster). The

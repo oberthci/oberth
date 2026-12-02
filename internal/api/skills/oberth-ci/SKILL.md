@@ -13,6 +13,7 @@ and [display](references/display.md) before following a run. This installed-vers
 independent observation phases. Argo owns execution.
 
 An agent push requests CI with -o oberth.run=1; otherwise it is parked and creates no run.
+Add -o oberth.assist=1 only when live held-step fix/resume is intended.
 After pushing, resolve the receipt to its exact run ID. Parked pushes have no run.
 Before handling notices, attach one run_wait with until finished. Keep that Task independent of
 every prompt and hold observer. For assistance-enabled runs attach until held with after_task naming
@@ -49,7 +50,8 @@ copy and confirm its sha256 against the final run_get patch_digest. Apply and ve
 base_commit.
 Show the complete patch to the person for review before committing. Make ONE fix commit, then push
 with -o oberth.run=1 and assist omitted or false for a fresh unassisted RF. Only RF's passed exact
-commit can promote. Assisted and resumed runs are never evidence, even with zero cycles.
+commit can promote. Assisted and resumed runs are never evidence. Assist opt-in alone, with all
+steps passing and no interventions, stays ordinary evidence; zero assist_count alone is not enough.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch;
 several execs in one generation share a cycle. It does not count successful fixes.
 For a changed binary file, revert the binary change before release and request the patch again.
@@ -94,6 +96,9 @@ and no answer submit nothing. An elicitation answer grants no scope, role, grant
 or unassisted evidence. Never send a bespoke approval flag.
 After exact-SHA/destination consent use
 `promote {"repo":"origin/team/widget","sha":"1111111111111111111111111111111111111111"}`.
+Uplink promotion requires uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
+On refusal, ask an administrator to promote that exact commit with the printed command or enable
+the policy on the default branch. Never bypass it through a direct default-branch push.
 Observe its exact receipt with `promote_status {"id":"11111111"}` and publication.
 A passed test alone is not delivery. After a lost mutation reply or restart, read durable state
 before repeating an action; never replay uncertain inspection exec.
@@ -107,3 +112,7 @@ Clear CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and CLAUDE_CODE_DISABLE_MCP_TASK_BACK
 start a new session, then rediscover and attach; CI never restarts.
 Zero discovery TTL does not remove already-loaded prose from context.
 Keep the server origin attached to every reference.
+Without MCP Tasks, including "Observation Tasks are required.", use the standalone CLI:
+keep `oberth run wait <run>` active in a background shell and `oberth log <run>` for live logs.
+For holds also use `oberth run wait <run> --until held`, then `oberth run hold list <run>`.
+CLI waits block on observations; do not replace them with repeated run snapshots.

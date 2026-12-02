@@ -1,0 +1,39 @@
+# CI without MCP Tasks
+
+Use the verified absolute CLI and joined uplink profile from the setup skill. No host configuration
+or repository checkout of Oberth is needed. Reuse consent for the same concrete action.
+If the host cannot load the server skill or says "Observation Tasks are required.", use this path.
+Keep `oberth run wait <run>` active in a background shell; use `oberth log <run>` for live logs.
+Waits block on observations. Do not replace them with repeated run snapshots. A timeout ends only
+the wait; read the state and wait again if unfinished. Exit 1 includes failed/cancelled runs.
+
+Request live assistance only when you intend to fix a held failure:
+`git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 -o oberth.assist=1`.
+Without oberth.run the push is parked. Use the exact run ID from the receipt.
+Keep finished observation independent; also use `oberth run wait <run> --until held` for holds.
+Read `oberth run hold list <run>` for current availability. Use the step name exactly as listed,
+not a template name or guessed shorthand. Review the current step, argv and timeout before exec:
+`oberth run hold exec --id <run> --step <step> --argv '["pwd"]'`.
+Exec has no stdin; use an explicit shell argv for redirection. Source files are read-only: write a
+sibling temporary file, then mv it over the source. Never change mount permissions or replay an
+uncertain exec. Commands use the step's identity and mounts and can change downstream outputs.
+Never print secrets, credential files or the environment; accept all assistance refusals.
+Explicitly rerun the saved authored command:
+`oberth run resume <run> --step <step> --hold-generation <generation>`.
+Use the current hold_generation from the list on every cycle. A failure holds again; inspect, fix
+and explicitly resume again in the same run and Pod. Never commit or push between live fixes.
+Release holds you will not fix with `oberth run hold release <run> --step <step>`; it never reruns.
+Idle holds occupy their Pod and run capacity until the original absolute TTL (default 1200 seconds).
+Fixes and restarts do not renew it. Resolve uncertain resume replies by generation and receipt.
+
+At the last hold before final resume, preserve the complete `oberth run patch <run> --json`.
+Select a hold with `oberth run patch <run> --step <step> --json` if several exist. Continue with
+`oberth run patch <run> --sha256 <digest> --byte-offset <next> --json` using the same step.
+Never mix digests or use a partial patch. Stop if bytes are refused or unavailable. Compare its
+sha256 with patch_digest from `oberth run get <run> --json`; apply and verify at base_commit.
+Show the complete patch for review before ONE fix commit; push fresh CI with assist omitted/false.
+Revert binary changes before release. Assisted or resumed runs never promote. Assist opt-in alone
+with all steps passing and no interventions stays ordinary evidence; zero assist_count alone is
+insufficient. Uplink promotion requires uplinks_may_promote: true in default-branch
+.oberth/promotion.yaml. Ask an administrator to promote the refused commit or enable that policy.
+Use the printed command; never bypass policy. A pass alone is not delivery; confirm publication.

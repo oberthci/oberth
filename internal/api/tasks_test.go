@@ -75,6 +75,16 @@ func checkTaskCreation(t *testing.T, f *fixture, spy *observationSpy, support bo
 	}
 }
 
+func TestTasksRefusalGivesCLIFallback(t *testing.T) {
+	f := setup(t, nil)
+	w := taskRequest(f, "tools/call", map[string]any{"name": "run_wait", "arguments": map[string]any{"id": "12345678"}}, false)
+	for _, command := range []string{"oberth run wait", "oberth log"} {
+		if !bytes.Contains(w.Body.Bytes(), []byte(command)) {
+			t.Fatal("capability refusal omitted the CLI fallback", w.Body.String())
+		}
+	}
+}
+
 func checkTaskMethod(t *testing.T, f *fixture, spy *observationSpy, method string) {
 	t.Helper()
 	before := spy.reads

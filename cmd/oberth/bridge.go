@@ -63,5 +63,8 @@ func (a application) agentTools(profile string) error {
 		path = strconv.Quote(path)
 	}
 	_, err = fmt.Fprintf(a.out, "agent tools: stdio MCP server \"oberth\" = %s mcp --profile %s\n", path, commandWord(profile))
-	return err
+	if err != nil {
+		return err
+	}
+	return writeWrapped(a.out, "agent guidance: connect this bridge, then approve and load its versioned oberth-ci skill and references. Without MCP Tasks, use oberth run wait <run> and oberth log <run>.")
 }

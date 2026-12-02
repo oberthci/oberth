@@ -65,7 +65,7 @@ Full backups encrypt five installation Secrets and bundled store data; log bodie
 Keep each backup's matching administrator private file, age identity and recovery material apart.
 `OBERTH_PROFILE` or `~/.config/oberth/current` selects; joining keeps it. Missing admin keys refuse.
 ## Agent plugins
-Once public, add the Claude Code skill and run box with `/plugin marketplace add oberthci/oberth`
+Add the Claude Code skill and run box with `/plugin marketplace add oberthci/oberth`
 and `/plugin install oberth@oberthci`. Default: fetcher's `~/.local/bin/oberth`, `OBERTH_PROFILE` or
 joined checkout profile. Elsewhere, use join's `agent tools: stdio MCP server "oberth"` line:
 ```sh
@@ -73,17 +73,16 @@ claude plugin configure oberth@oberthci --values-stdin <<'JSON'
 {"executable":"/absolute/verified/path/from-join","profile":"uplink-profile-from-join","runs":3}
 JSON
 ```
-Options take precedence; blank means unset. No profile hides the box. Use the verified executable,
-never a checkout file. While a run is active or ended under 10 minutes ago, the box shows up to
-`runs` runs (0 to 10; blank is three; none at 0): id, repository, ref, status, steps, time, age,
-failed step. `/oberth-runs [--limit=N]` adds why a run failed or was cancelled;
-`/oberth-watch <id-or-prefix>` toasts on completion; the model uses the bridge's tools. Update:
+Options override defaults; blank is unset. A missing profile hides the box. Avoid checkout files.
+The box shows up to `runs` (0..10; blank: three). `/oberth-runs [--limit=N]` adds failure reasons.
+Neither plugin registers MCP. Use join's absolute bridge line with
+`claude mcp add --transport stdio oberth -- <line>`. Then restart and load the server CI skill.
+The installed setup skill includes CLI fallback when MCP Tasks are unavailable. Update:
 `claude plugin marketplace update oberthci`, `claude plugin update oberth@oberthci`, restart. Codex:
 `codex plugin marketplace add oberthci/oberth`, then `codex plugin add oberth@oberthci` (skill:
 `agent/.codex-plugin/plugin.json`). Register join's bridge line exactly with
-`codex mcp add oberth -- <line>` ([setup](agents.md#connect-the-tools)). Enable Custom status line
-in `/experimental`, restart, then choose `Oberth runs` in `/statusline`: the box's cells for three
-recent runs, refreshed every 15 seconds. No plugin commands or completion toasts; ask for runs.
+`codex mcp add oberth -- <line>` ([setup](agents.md#connect-the-tools)). For the footer, enable
+Custom status line in `/experimental`, restart and select Oberth runs in `/statusline`.
 ## Upgrade
 When the review shows a schema change, take a storage-level copy of the data volume before applying.
 ```sh

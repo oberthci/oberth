@@ -113,8 +113,14 @@ func TestRegistrationNamesAbsoluteExecutable(t *testing.T) {
 	if err := a.agentTools("uplink"); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != `agent tools: stdio MCP server "oberth" = `+real+" mcp --profile uplink\n" {
+	line := `agent tools: stdio MCP server "oberth" = ` + real + " mcp --profile uplink\n"
+	if !strings.HasPrefix(out.String(), line) {
 		t.Fatalf("registration picked checkout or unresolved link: %s", out.String())
+	}
+	for _, guidance := range []string{"versioned oberth-ci skill and references", "Without MCP Tasks", "oberth run wait <run>", "oberth log <run>"} {
+		if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), guidance) {
+			t.Fatal("registration omitted installed guidance", guidance)
+		}
 	}
 	assertDefaultRegistration(t, a, &out)
 

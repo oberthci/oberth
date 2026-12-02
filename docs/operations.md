@@ -28,13 +28,16 @@ Passing and publication are separate; check publication if a tag has not reached
 oberth run wait <run>
 oberth run rerun <run>
 ```
-A wait timeout leaves work running; waiting again is safe. Exit 0 includes failed runs: read the
-printed state. For code failures, inspect step logs and fix before pushing again. A rerun creates a
+A wait timeout leaves work running; waiting again is safe. Exit 0 can mean timeout; exit 1 includes
+failed/cancelled runs: read the state. For code failures, inspect logs and fix. A rerun creates a
 new run, not another attempt. A moved branch may require pushing the intended commit again. Release
 reruns require an administrator. Automated retry follows the [agent instructions](agents.md).
-
 Held-step assist is enabled for explicit opt-in runs. Read current availability with
-`oberth run hold list <run>`. After consent, fix in the held step with `run hold exec`, explicitly
+`oberth run hold list <run>` after a push with -o oberth.run=1 -o oberth.assist=1.
+Use the listed step name exactly. Sources are read-only: write a sibling temporary file and mv it
+over the source. Release holds you will not fix: `oberth run hold release <run> --step <step>`.
+Idle holds occupy Pod and run capacity until TTL. After consent, fix in the held step with
+`run hold exec`, explicitly
 rerun the current hold_generation with run_resume and repeat if it holds again, in the same run
 and Pod. Never commit or push between live fixes. At the last hold before final resume, read and
 preserve the complete combined patch with run_patch. Confirm its sha256 against the final run_get

@@ -7,7 +7,8 @@ Never print secrets, credential files or the environment during assistance.
 
 ## Live held-step loop
 
-Start from pushed C with explicit assist opt-in. Read current availability with run_hold_list.
+Start from pushed C with -o oberth.run=1 -o oberth.assist=1. Read current availability with
+run_hold_list. Use step names exactly as listed, never template names or guessed shorthand.
 After consent, fix in the held step with run_hold_exec. Explicitly rerun its saved authored command:
 `run_resume {"id":"11111111","step":"test","hold_generation":1}`.
 Use the current hold_generation, never a saved generation after a new hold. The run, tested C,
@@ -19,13 +20,18 @@ No observer, form, retry advice or successful inspection starts a rerun.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch;
 several execs in one generation share a cycle. It does not count successful fixes.
 Show the ordered steps, actors, outcomes and fixed causes from cycle history. Assisted and resumed
-runs are never evidence, even with zero cycles. A count of zero does not authorize promotion.
+runs are never evidence. Assist opt-in alone, with all steps passing and no interventions, stays
+ordinary evidence. A count of zero alone does not authorize promotion.
 Native deadlines keep counting; neither fixes nor restarts renew the original absolute hold expiry.
+An idle hold occupies its Pod and run capacity until TTL (default 1200 seconds); release holds you
+will not fix with run_hold_abandon rather than waiting for expiry. Release never reruns the step.
 Remaining secret routes and consumed outputs.result refuse assistance. Accept the refusal and
 remedy; never bypass it through exec. Never replay an exec after an uncertain reply. Resolve an
 uncertain resume by its exact generation and operation receipt before another request.
 Inspection uses the step's identity and mounts and can change files and outputs. Secret routes
 are excluded; image contents, fetched values and shared state are not certified secret-free.
+Source files are read-only. Write a sibling temporary file, then mv it over the source; do not
+attempt an in-place write or change mount permissions. Exec argv needs an explicit shell for this.
 Read the original container's exit code separately from inspection output. The helper's deadline
 bounds its own wait, not collection or finalization; the native run result remains authoritative.
 

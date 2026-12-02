@@ -22,3 +22,7 @@ directory; fetching does not execute the downloaded client.
 The bootstrap skill owns installation and joining. After discovery, approve and load the server-owned
 oberth-ci skill and references. Resource reads alone do not activate it. An upgrade requires
 reconnection and explicit reload, or a fresh conversation; old prose can persist in host context.
+Both plugin manifests are versioned together. Neither registers an MCP server: only join knows the
+verified absolute executable and scoped uplink profile. Use the registration commands in the installed
+skill, then load the server's complete versioned manifest. The installed skill also carries CLI
+wait, hold/fix/resume and promotion guidance for hosts without MCP Tasks; no checkout is required.

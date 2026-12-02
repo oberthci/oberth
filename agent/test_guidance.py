@@ -12,7 +12,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parent.parent
-FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices next_byte_offset hold_generation assist_count patch_digest base_commit sha256 byte_offset max_bytes".split())
+FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices next_byte_offset hold_generation assist_count patch_digest base_commit sha256 byte_offset max_bytes uplinks_may_promote".split())
 
 
 @functools.lru_cache(maxsize=1)
@@ -29,6 +29,11 @@ def command_table():
 def server_instructions():
     base = ROOT / "internal/api/skills/oberth-ci"
     return "\n".join((base / name).read_text() for name in ("SKILL.md", "references/fix-resume.md", "references/display.md")).replace("{{server-version}}", "test-build")
+
+
+def installed_instructions():
+    base = ROOT / "agent/skills/oberth"
+    return "\n".join(p.read_text() for p in (base / "SKILL.md", *sorted((base / "references").glob("*.md"))))
 
 
 def check_command(command, commands):
@@ -125,7 +130,7 @@ def check_invocations(text, tools):
         match = re.fullmatch(r"([a-z][a-z0-9_]*)\s+(.+)", span[1:-1])
         if not match and not re.search(r"[{}]", span):
             continue
-        if match and match[1] in ("git", "oberth", "sh", "command"):
+        if match and match[1] in ("git", "oberth", "sh", "command", "claude", "codex"):
             continue
         if not match or match[1] not in tools:
             raise ValueError("unchecked skill invocation: " + span)
@@ -182,12 +187,32 @@ class GuidanceContract(unittest.TestCase):
         self.assertLess(len(skill.splitlines()), 100)
         self.assertTrue(skill.startswith("---\nname: oberth\ndescription:"))
         try:
-            check_guidance(skill, server_instructions())
+            check_guidance(installed_instructions(), server_instructions())
         except ValueError as error:
             self.fail(str(error))
 
+    def test_installed_skill_has_connection_and_cli_fallback(self):
+        skill = " ".join(installed_instructions().split())
+        for phrase in ("claude mcp add oberth --", "codex mcp add oberth --",
+                       "Plugins supply this skill, not an MCP server entry.",
+                       "Observation Tasks are required.", "oberth run wait <run>",
+                       "oberth run hold list <run>", "--hold-generation <generation>",
+                       "oberth run hold release <run>", "sibling temporary file",
+                       "uplinks_may_promote: true", "no interventions", "absolute TTL"):
+            self.assertIn(phrase, skill)
+
+    def test_installed_and_server_guidance_keep_evidence_and_hold_rules(self):
+        texts = [installed_instructions(), server_instructions()]
+        for text in texts:
+            text = " ".join(text.split())
+            for phrase in ("-o oberth.assist=1", "exactly as listed", "hold_generation",
+                           "sibling temporary file", "run capacity", "zero assist_count alone",
+                           "uplinks_may_promote: true", "default-branch", "administrator"):
+                self.assertIn(phrase, text)
+            self.assertNotIn("never evidence, even with zero cycles", text)
+
     def test_reviewer_drifts_are_rejected(self):
-        skill = (ROOT / "agent/skills/oberth/SKILL.md").read_text()
+        skill = installed_instructions()
         instructions = server_instructions()
         drifts = {
             "extra subcommand": (skill + "\n`oberth run watch <run>`", instructions),
@@ -266,7 +291,7 @@ class GuidanceContract(unittest.TestCase):
                     self.assertNotIn(phrase.lower(), text.lower())
 
     def test_skill_line_widths(self):
-        skills = [ROOT / "agent/skills/oberth/SKILL.md",
+        skills = [*sorted((ROOT / "agent/skills/oberth").rglob("*.md")),
                   *sorted((ROOT / "internal/api/skills/oberth-ci").rglob("*.md"))]
         for path in skills:
             for number, line in enumerate(path.read_text().splitlines(), 1):
