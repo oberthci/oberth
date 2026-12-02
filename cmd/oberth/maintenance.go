@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -44,25 +43,27 @@ func (c *composition) maintainCache(ctx context.Context) error {
 		case notice := <-c.cacheNotices:
 			logger.Info("Git cache observation", "reason", notice.reason, "detail", notice.detail)
 		case <-ticks:
-			err := c.cacheGC(ctx)
+			c.health.maintenanceFailure("cache", c.cacheGC(ctx), c.diagnostic)
 			if c.logs != nil {
-				err = errors.Join(err, c.logs.EnforceRetention(ctx))
+				c.health.maintenanceFailure("logs", c.logs.EnforceRetention(ctx), c.diagnostic)
 			}
-			c.health.maintenanceFailure("cache", err, c.diagnostic)
 		}
 	}
 }
 
-// Each failed tick is observable without ending the owning lifetime. The cache
-// error carries repository paths, including every failure in a joined error.
+// Each failed tick is observable without ending the owning lifetime. Log and
+// Git maintenance failures retain separate health counters and diagnostics.
 func (h *health) maintenanceFailure(kind string, err error, out io.Writer) {
 	if err == nil {
 		return
 	}
 	h.mu.Lock()
-	if kind == "retention" {
+	switch kind {
+	case "logs":
+		h.logRetentionFailures++
+	case "retention":
 		h.retentionFailures++
-	} else {
+	default:
 		h.cacheFailures++
 	}
 	h.mu.Unlock()

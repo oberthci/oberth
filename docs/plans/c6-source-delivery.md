@@ -232,7 +232,7 @@ repositories. A manual schedule trigger uses ordinary admission; force bypasses 
   build/write overlap. H>=N+T allows initial authorization plus active rechecks, while
   the per-Workflow two-auth and sixteen-waiter guards stay fixed. Repository gates
   still serialize builds in one repository; extra E helps independent repositories.
-  Installation requires A * 544 MiB + log retention budget + 2 GiB state reserve to fit storage.size.
+  Installation requires A * 544 MiB + log retention budget + 2 GiB state/evidence reserve + 2 GiB spools/mirrors/scratch reserve to fit storage.size; upgrades expand the existing PVC first or lower the budgets.
   `TestSourceSizingDerivesOneConsistentTuple` checks every sizing input; the opt-in
   `TestSourceDeliveryBurstMeasurements` measures real cold delivery for N=30/100.
 

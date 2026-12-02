@@ -92,17 +92,12 @@ func copySource(ctx context.Context, destination io.Writer, source io.ReadCloser
 	<-joined
 	return size, err
 }
-func (r *Reservation) commit(ctx context.Context, spool *os.File, result captureResult) (resultErr error) {
+func (r *Reservation) commit(ctx context.Context, spool *os.File, result captureResult) error {
 	s := r.store
 	if err := s.lockWrite(ctx, r.run); err != nil {
 		return err
 	}
-	defer func() {
-		s.unlock()
-		if resultErr == nil {
-			resultErr = s.EnforceRetention(ctx)
-		}
-	}()
+	defer s.unlock()
 	saved, err := s.load(r.run)
 	if err != nil {
 		return err

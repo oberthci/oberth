@@ -57,7 +57,8 @@ func sourceDeliveryStorage(values map[string]any, settings *sourcedelivery.Setti
 		if json.Unmarshal(raw, &bytes) != nil || bytes <= 0 {
 			return problem("log-retention-budget", nil)
 		}
-		required = resource.NewQuantity(int64(b.Archives)*sourcedelivery.MaxMainArchiveBytes+logcontract.DatabaseReserveBytes, resource.BinarySI)
+		logs["retention_budget_bytes"] = bytes
+		required = resource.NewQuantity(int64(b.Archives)*sourcedelivery.MaxMainArchiveBytes+logcontract.DatabaseReserveBytes+logcontract.WorkingReserveBytes, resource.BinarySI)
 		required.Add(*resource.NewQuantity(bytes, resource.BinarySI))
 	}
 	if err != nil || capacity.Cmp(*required) < 0 {

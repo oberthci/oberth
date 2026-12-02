@@ -266,6 +266,7 @@ func serverMessages() map[string][2]string {
 		"part":        {"A required server part is missing.", "Use a build containing every configured component."},
 		"shutdown":    {"Server shutdown exceeded a part's budget.", "Check the named part; its dependencies were left open."},
 		"cache":       {"Git maintenance failed.", "The server will try Git maintenance again at the next hourly tick."},
+		"logs":        {"Log retention failed.", "Inspect log storage; retention continues at the next hourly tick."},
 		"retention":   {"Event retention failed.", "The server will try retention again at the next daily tick."},
 		"stopped":     {"A server background part stopped.", "Check the server diagnostics and restart."},
 		"starting":    {"Server is starting.", "Wait for startup to finish, then retry."},

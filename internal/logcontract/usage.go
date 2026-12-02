@@ -6,6 +6,8 @@ const (
 	DefaultRetentionBudgetBytes int64 = 2 << 30
 	// DatabaseReserveBytes includes state, evidence indexes and future timing receipts.
 	DatabaseReserveBytes int64 = 2 << 30
+	// WorkingReserveBytes leaves fixed headroom for spools, mirrors and scratch.
+	WorkingReserveBytes int64 = 2 << 30
 )
 
 // StorageBytes separates apparent file length from filesystem allocation.
@@ -39,6 +41,7 @@ type Usage struct {
 // between StartedAt and FinishedAt, separately from file sizes. No field promises
 // reclamation.
 type StoragePreview struct {
+	TrimsRefused         uint64        `json:"trims_refused"`
 	PendingTrims         int           `json:"pending_trims"`
 	Evictions            int64         `json:"evictions"`
 	RetainedBytes        int64         `json:"retained_bytes"`

@@ -119,15 +119,21 @@ func TestRetentionNeverEvictsUnsettledOrBusyLogs(t *testing.T) {
 	assertBody()
 }
 
-func TestRetentionRunsAfterAppendAndArchiveCompletion(t *testing.T) {
+func TestRetentionWaitsForTickAfterArchiveCompletion(t *testing.T) {
 	s, _ := archiveStore(t)
 	requireArchiveOK(t, s.Append(t.Context(), "run", []byte(strings.Repeat("x", 1024))))
 	s.BindRetention(1, func(context.Context) ([]string, error) { return []string{"run"}, nil })
 	requireArchiveOK(t, s.CompleteArchive(t.Context(), "run", "workflow", false))
 	usage, err := s.Usage(t.Context(), "run", usageClock())
 	requireArchiveOK(t, err)
+	if usage.Trimmed {
+		t.Fatal("archive completion enforced retention")
+	}
+	requireArchiveOK(t, s.EnforceRetention(t.Context()))
+	usage, err = s.Usage(t.Context(), "run", usageClock())
+	requireArchiveOK(t, err)
 	if !usage.Trimmed {
-		t.Fatal("archive completion did not enforce retention")
+		t.Fatal("tick did not enforce retention")
 	}
 }
 
@@ -172,8 +178,14 @@ func TestRetentionEvictsOldestFinishedBodyFirst(t *testing.T) {
 	requireArchiveOK(t, s.Append(t.Context(), "running", body))
 	usage, err := s.Usage(t.Context(), "new", usageClock())
 	requireArchiveOK(t, err)
+	if usage.Trimmed {
+		t.Fatal("append enforced retention")
+	}
+	requireArchiveOK(t, s.EnforceRetention(t.Context()))
+	usage, err = s.Usage(t.Context(), "new", usageClock())
+	requireArchiveOK(t, err)
 	if !usage.Trimmed {
-		t.Fatal("append did not enforce retention")
+		t.Fatal("tick did not enforce retention")
 	}
 	usage, err = s.Usage(t.Context(), "running", usageClock())
 	requireArchiveOK(t, err)
@@ -199,7 +211,7 @@ func TestRetentionRefusesReplacedEvidence(t *testing.T) {
 	}
 }
 
-func TestRetentionRunsAfterCaptureCommit(t *testing.T) {
+func TestRetentionWaitsForTickAfterCaptureCommit(t *testing.T) {
 	s := newStore(t, 4096)
 	s.BindArchiveOwner(retentionOwners{"old": {}, "running": {}})
 	requireArchiveOK(t, s.Append(t.Context(), "old", []byte(strings.Repeat("x", 1024))))
@@ -212,8 +224,14 @@ func TestRetentionRunsAfterCaptureCommit(t *testing.T) {
 	requireArchiveOK(t, reservation.Capture(t.Context(), CaptureRequest{Source: io.NopCloser(strings.NewReader(strings.Repeat("x", 1024)))}))
 	usage, err := s.Usage(t.Context(), "old", usageClock())
 	requireArchiveOK(t, err)
+	if usage.Trimmed {
+		t.Fatal("capture commit enforced retention")
+	}
+	requireArchiveOK(t, s.EnforceRetention(t.Context()))
+	usage, err = s.Usage(t.Context(), "old", usageClock())
+	requireArchiveOK(t, err)
 	if !usage.Trimmed {
-		t.Fatal("capture commit did not enforce retention")
+		t.Fatal("tick did not enforce retention")
 	}
 	usage, err = s.Usage(t.Context(), "running", usageClock())
 	requireArchiveOK(t, err)

@@ -2,6 +2,7 @@ package installer_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/installer"
@@ -13,10 +14,10 @@ func TestSourceSizingChecksArchiveStorageBeforePreview(t *testing.T) {
 		size string
 		fits bool
 	}{
-		{4, "10Gi", true}, {30, "10Gi", true}, {48, "10Gi", true},
-		{49, "10Gi", false}, {100, "10Gi", false}, {100, "24Gi", true},
-		{30, "7360Mi", true}, {30, "7359Mi", false},
-		{30, "7717519360", true}, {30, "7717519359", false},
+		{4, "10Gi", true}, {30, "10Gi", true}, {32, "10Gi", true},
+		{33, "10Gi", false}, {100, "10Gi", false}, {100, "24Gi", true},
+		{30, "9408Mi", true}, {30, "9407Mi", false},
+		{30, "9865003008", true}, {30, "9865003007", false},
 		{4, "invalid", false}, {4, "-10Gi", false},
 	} {
 		f := setup(t)
@@ -31,7 +32,7 @@ func TestSourceSizingChecksArchiveStorageBeforePreview(t *testing.T) {
 			continue
 		}
 		var problem *installer.Problem
-		if !errors.As(err, &problem) || problem.Code != "source-delivery-storage" || len(problem.Reason) > 40 || len(problem.Remedy) > 120 || len(f.charts.Previews) != 0 {
+		if !errors.As(err, &problem) || problem.Code != "source-delivery-storage" || len(problem.Reason) > 40 || len(problem.Remedy) > 120 || !strings.Contains(problem.Remedy, "expand an existing PVC first") || len(f.charts.Previews) != 0 {
 			t.Fatal("archive storage reached Preview", tc, err)
 		}
 	}

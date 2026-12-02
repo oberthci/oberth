@@ -16,47 +16,55 @@ func (s *Store) BindRetention(bytes int64, candidates func(context.Context) ([]s
 	s.retentionBytes, s.retentionCandidates = bytes, candidates
 }
 
-// EnforceRetention reuses the archive seal, never queues work or removes an
-// active capture. Protected bytes may exceed the budget; status reports excess.
+// EnforceRetention runs single-flight on the existing maintenance tick. Failed
+// candidates remain intact; other finished bodies can still release the budget.
 func (s *Store) EnforceRetention(ctx context.Context) error {
-	if s.retentionBytes == 0 || s.retentionCandidates == nil {
+	if s.retentionBytes == 0 || s.retentionCandidates == nil || !s.retentionRunning.CompareAndSwap(false, true) {
 		return nil
 	}
-	usage, err := s.Inventory(ctx, func() time.Time { return time.Time{} })
+	defer s.retentionRunning.Store(false)
+	var pending []string
+	usage, err := s.inventoryProtection(ctx, func() time.Time { return time.Time{} }, nil, &pending)
 	if err != nil {
 		return err
 	}
 	retained := usage.Body.Logical + usage.Index.Logical
-	if retained <= s.retentionBytes && usage.PendingTrims == 0 {
-		return nil
+	var ids []string
+	if retained > s.retentionBytes {
+		ids, err = s.retentionCandidates(ctx)
+		if err != nil {
+			return err
+		}
 	}
-	ids, err := s.retentionCandidates(ctx)
-	if err != nil {
-		return err
-	}
-	return s.enforceRetainedBodies(ctx, retained, ids)
+	return s.enforceRetainedBodies(ctx, retained, append(pending, ids...), len(pending))
 }
 
-func (s *Store) enforceRetainedBodies(ctx context.Context, retained int64, ids []string) error {
-	for _, id := range ids {
-		trimmed, err := s.trimmed(id)
-		if err != nil {
-			return err
+func (s *Store) enforceRetainedBodies(ctx context.Context, retained int64, ids []string, pending int) error {
+	var failures error
+	seen := make(map[string]bool)
+	for at, id := range ids {
+		if at >= pending && retained <= s.retentionBytes {
+			break
 		}
-		if !trimmed && retained <= s.retentionBytes {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(failures, err)
+		}
+		if seen[id] {
 			continue
 		}
+		seen[id] = true
 		removed, err := s.trimBody(ctx, id)
 		var busy archiveSealError
-		if errors.As(err, &busy) {
-			continue
-		}
 		if err != nil {
-			return err
+			s.trimRefusals.Add(1)
+			if !errors.As(err, &busy) {
+				failures = errors.Join(failures, err)
+			}
+			continue
 		}
 		retained -= removed
 	}
-	return nil
+	return failures
 }
 
 func (s *Store) trimmed(id string) (bool, error) {

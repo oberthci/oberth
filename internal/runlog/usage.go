@@ -26,11 +26,15 @@ func (s *Store) Inventory(ctx context.Context, clock func() time.Time) (logcontr
 // InventoryProtection overlays current durable protection without granting
 // deletion eligibility. Lookups run outside the append gate and file operations.
 func (s *Store) InventoryProtection(ctx context.Context, clock func() time.Time, protected func(context.Context, string) (bool, error)) (logcontract.StoragePreview, error) {
+	return s.inventoryProtection(ctx, clock, protected, nil)
+}
+
+func (s *Store) inventoryProtection(ctx context.Context, clock func() time.Time, protected func(context.Context, string) (bool, error), pending *[]string) (logcontract.StoragePreview, error) {
 	budget := s.retentionBytes
 	if budget == 0 {
 		budget = logcontract.DefaultRetentionBudgetBytes
 	}
-	out := logcontract.StoragePreview{StartedAt: clock(), Complete: true, BudgetBytes: budget}
+	out := logcontract.StoragePreview{StartedAt: clock(), Complete: true, BudgetBytes: budget, TrimsRefused: s.trimRefusals.Load()}
 	dir, err := s.root.Open(".")
 	if err != nil {
 		return out, storage(cannotListLogRootReason, err)
@@ -46,7 +50,7 @@ func (s *Store) InventoryProtection(ctx context.Context, clock func() time.Time,
 		return out, storage(cannotInspectLogEvidenceReason, err)
 	}
 	out.FreeBytes, out.FreeInodes = stat.Bavail*uint64(stat.Bsize), stat.Ffree
-	if err := s.inventoryDirectory(ctx, dir, &out, protected); err != nil {
+	if err := s.inventoryDirectory(ctx, dir, protectionSample{out: &out, lookup: protected, pending: pending}); err != nil {
 		return out, err
 	}
 	s.spoolUsage(&out)
@@ -64,7 +68,7 @@ func (s *Store) InventoryProtection(ctx context.Context, clock func() time.Time,
 	return out, nil
 }
 
-func (s *Store) inventoryDirectory(ctx context.Context, dir *os.File, out *logcontract.StoragePreview, protected func(context.Context, string) (bool, error)) error {
+func (s *Store) inventoryDirectory(ctx context.Context, dir *os.File, sample protectionSample) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return storage(logOperationCanceledReason, err)
@@ -74,9 +78,9 @@ func (s *Store) inventoryDirectory(ctx context.Context, dir *os.File, out *logco
 			if err := ctx.Err(); err != nil {
 				return storage(logOperationCanceledReason, err)
 			}
-			id, size := s.inventoryEntry(entry.Name(), out)
+			id, size := s.inventoryEntry(ctx, entry.Name(), sample)
 			if id != "" {
-				if err := classifyUsage(ctx, id, size, protectionSample{out, protected}); err != nil {
+				if err := classifyUsage(ctx, id, size, sample); err != nil {
 					return err
 				}
 			}
@@ -91,7 +95,8 @@ func (s *Store) inventoryDirectory(ctx context.Context, dir *os.File, out *logco
 	return nil
 }
 
-func (s *Store) inventoryEntry(name string, out *logcontract.StoragePreview) (string, logcontract.StorageBytes) {
+func (s *Store) inventoryEntry(ctx context.Context, name string, sample protectionSample) (string, logcontract.StorageBytes) {
+	out := sample.out
 	info, err := s.root.Lstat(name)
 	if err != nil {
 		out.Complete = false
@@ -109,7 +114,7 @@ func (s *Store) inventoryEntry(name string, out *logcontract.StoragePreview) (st
 	}
 	switch {
 	case strings.HasSuffix(name, ".trimmed") && validID(strings.TrimSuffix(name, ".trimmed")) && info.Size() == 0:
-		s.inventoryTrim(name, out)
+		s.inventoryTrim(ctx, name, sample)
 	case ownedRun(name) != "" && strings.HasSuffix(name, ".log"):
 		addBytes(&out.Body, size)
 	case ownedRun(name) != "":
@@ -125,8 +130,9 @@ func (s *Store) inventoryEntry(name string, out *logcontract.StoragePreview) (st
 }
 
 type protectionSample struct {
-	out    *logcontract.StoragePreview
-	lookup func(context.Context, string) (bool, error)
+	pending *[]string
+	out     *logcontract.StoragePreview
+	lookup  func(context.Context, string) (bool, error)
 }
 
 func classifyUsage(ctx context.Context, id string, size logcontract.StorageBytes, sample protectionSample) error {
@@ -199,12 +205,28 @@ func (s *Store) usageFiles(id string, out *logcontract.Usage) {
 	}
 }
 
-func (s *Store) inventoryTrim(name string, out *logcontract.StoragePreview) {
+func (s *Store) inventoryTrim(ctx context.Context, name string, sample protectionSample) {
+	out := sample.out
 	out.Evictions++
-	body, err := s.archiveFile(strings.TrimSuffix(name, ".trimmed") + ".log")
+	id := strings.TrimSuffix(name, ".trimmed")
+	body, err := s.archiveFile(id + ".log")
 	if err != nil {
 		out.Complete = false
-	} else if body.Present {
-		out.PendingTrims++
+		return
+	}
+	if !body.Present || body.Logical == 0 {
+		return
+	}
+	if s.owner != nil {
+		state, err := s.owner.ArchiveState(ctx, id)
+		if err != nil {
+			out.Complete = false
+		} else if state.Receipt != "" || state.CompletionUnknown {
+			return
+		}
+	}
+	out.PendingTrims++
+	if sample.pending != nil {
+		*sample.pending = append(*sample.pending, id)
 	}
 }

@@ -30,12 +30,13 @@ The server owns the forge pin; the profile's `SSH trust` file pins the Oberth se
 `--upstream <name>` selects an identity with its settings; otherwise reuse a match or host.
 Use the printed path for accounts/releases; [bind](agents.md#install-invite-and-join).
 Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes source delivery.
-Chart: `sourceDelivery.concurrentRuns`; upgrades retain explicit choices; 4 resets the size.
-Review adds one row for non-default or changed sizing; admission remains independent.
-Older charts accept omitted/default sizing; an explicit non-default size needs support.
-`logs.retention_budget_bytes` defaults to 2GiB; Review shows it. Oldest finished bodies expire.
-Archive worst case + log budget + 2GiB state/evidence reserve must fit `storage.size`.
-Running logs and indexes stay; status reports retained bytes, evictions and any protected excess.
+Chart: `sourceDelivery.concurrentRuns`; upgrades retain choices; 4 resets the size.
+Review shows non-default/changed sizing; admission remains independent.
+Older charts accept omitted/default sizing; a non-default size needs support.
+`logs.retention_budget_bytes` defaults to 2GiB; oldest finished bodies expire on the hourly tick.
+A*544MiB + log budget + 2GiB state/evidence + 2GiB spools/mirrors/scratch must fit `storage.size`.
+A=3*ceil(N/16). Upgrade: expand the existing PVC first, or lower the log budget or N.
+Running logs/indexes stay; status reports retained bytes, evictions, refused trims and excess.
 ## A second installation in the same cluster
 Choose another namespace and two node ports; `--pipeline-namespace` selects the run namespace:
 ```sh

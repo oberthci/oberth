@@ -177,9 +177,10 @@ func (s *settingsRows) logRetention(ctx context.Context, a serverAdministration)
 			s.observe("retained log bytes", usage.RetainedBytes)
 			s.observe("log accounting complete", usage.Complete)
 			s.observe("log evictions", usage.Evictions)
+			s.observe("log trims refused", usage.TrimsRefused)
 			s.observe("log budget excess bytes", max(int64(0), usage.RetainedBytes-usage.BudgetBytes))
 		} else {
-			for _, name := range []string{"retained log bytes", "log evictions", "log budget excess bytes", "log accounting complete"} {
+			for _, name := range []string{"retained log bytes", "log evictions", "log trims refused", "log budget excess bytes", "log accounting complete"} {
 				s.observe(name, "unavailable")
 			}
 		}

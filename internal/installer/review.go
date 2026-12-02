@@ -202,7 +202,8 @@ func reviewReachability(address string) []string {
 func reviewLogRetention(values map[string]any) []string {
 	var lines []string
 	if logs, ok := values["logs"].(map[string]any); ok && logs["retention_budget_bytes"] != nil {
-		lines = append(lines, fmt.Sprintf("Log retention: %v bytes; state/evidence reserve: %d bytes", logs["retention_budget_bytes"], logcontract.DatabaseReserveBytes))
+		bytes, _ := logs["retention_budget_bytes"].(int64)
+		lines = append(lines, fmt.Sprintf("Log retention: %d bytes; state/evidence reserve: %d bytes; spools/mirrors/scratch reserve: %d bytes", bytes, logcontract.DatabaseReserveBytes, logcontract.WorkingReserveBytes))
 	}
 	return lines
 }
