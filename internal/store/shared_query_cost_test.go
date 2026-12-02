@@ -138,3 +138,19 @@ func TestCatalogueSharingSeparatesUpstreams(t *testing.T) {
 		}
 	})
 }
+
+func TestCatalogueCompletedSnapshotsDetachResults(t *testing.T) {
+	s := testStore(t)
+	accepted(t, s, "catalogue-copies")
+	first, err := s.RepositoryScope(t.Context(), []string{"origin"})
+	requireOK(t, err)
+	if len(first) != 1 {
+		t.Fatal("catalogue fixture did not resolve", first)
+	}
+	first[0] = "changed"
+	second, err := s.RepositoryScope(t.Context(), []string{"origin"})
+	requireOK(t, err)
+	if !slices.Equal(second, []string{"origin/team/repo"}) {
+		t.Fatal("consumer mutated the retained catalogue snapshot", second)
+	}
+}
