@@ -70,6 +70,7 @@ func newFixture(t *testing.T) *fixture {
 		TerminateFunc: func(ctx context.Context, _ nativebinding.RunBinding) error { return ctx.Err() },
 	}
 	f.d = app.Deps{AssistDefaultTTL: 180 * time.Second, SourceTimeout: time.Minute, Lifetime: context.Background(), PublicURL: "https://oberth.ci", Source: f.source, Authority: f.authority, Runs: f.runs, Service: f.runs, Resolver: fake.StartResolver{Resolve: resolveStart}, Native: f.native, Keeper: f.keeper, Deadline: context.WithTimeout}
+	f.d.DeliverTag = func(context.Context, app.Request) error { return nil }
 	return f
 }
 func object(v admissioncontract.PreparedView) nativebinding.Object {

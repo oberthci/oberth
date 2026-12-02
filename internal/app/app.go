@@ -8,6 +8,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
@@ -111,6 +112,15 @@ func (s *Submitter) prepareStart(ctx context.Context, q service.StartRequest) (a
 	run, err := s.admit(ctx, r, s.d.Source, admitOptions{mode: admissioncontract.ModeSubmit, reason: q.Reason})
 	if err != nil {
 		return acceptance{}, err
+	}
+	if run.Release && r.Original == nil {
+		var deliver func(context.Context, gitport.Ref) error
+		if s.d.DeliverTag != nil {
+			deliver = func(ctx context.Context, _ gitport.Ref) error { return s.d.DeliverTag(ctx, r) }
+		}
+		if err := deliverReleaseTag(ctx, deliver, r.Ref); err != nil {
+			return acceptance{}, err
+		}
 	}
 	request := q.Request.Clone()
 	request.RequestedFile, request.Assist = run.Request.RequestedFile, run.Request.Assist

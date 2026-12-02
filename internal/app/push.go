@@ -66,7 +66,11 @@ func (s *Submitter) Gate(ctx context.Context, r Receive) (PushResult, error) {
 		return PushResult{}, refusal("closed", nil)
 	}
 	if tag != nil {
-		if err = deliverReleaseTag(ctx, r.Forge, *tag); err != nil {
+		var deliver func(context.Context, gitport.Ref) error
+		if r.Forge != nil {
+			deliver = r.Forge.DeliverTag
+		}
+		if err = deliverReleaseTag(ctx, deliver, *tag); err != nil {
 			return PushResult{}, err
 		}
 	}
@@ -189,10 +193,10 @@ func releaseTag(runs []stateport.Acceptance) (*gitport.Ref, error) {
 // moves, so no release run exists for a tag the forge lacks. A failed delivery
 // refuses the whole push; a delivered tag stays, and its version is then used
 // even if the run fails.
-func deliverReleaseTag(ctx context.Context, forge TagForge, tag gitport.Ref) error {
+func deliverReleaseTag(ctx context.Context, deliver func(context.Context, gitport.Ref) error, tag gitport.Ref) error {
 	var cause error
-	if forge != nil {
-		if cause = forge.DeliverTag(ctx, tag); cause == nil {
+	if deliver != nil {
+		if cause = deliver(ctx, tag); cause == nil {
 			return nil
 		}
 	}

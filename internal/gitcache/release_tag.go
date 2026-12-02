@@ -12,6 +12,23 @@ import (
 // maxReleaseTagBytes bounds the pusher-written tag object the forge receives.
 const maxReleaseTagBytes = 64 << 10
 
+// DeliverReleaseTag delivers an existing local tag through the same create-only forge
+// check as receive admission. It never moves a different tag on the forge.
+func (c *Cache) DeliverReleaseTag(ctx context.Context, r model.Publication) error {
+	if !strings.HasPrefix(r.Ref, "refs/tags/") {
+		return refuse("immutable tag")
+	}
+	p, err := c.path(r.Repo)
+	if err != nil {
+		return err
+	}
+	if err := c.lockRead(ctx, p); err != nil {
+		return err
+	}
+	defer c.unlock(p)
+	return c.deliverTag(ctx, r)
+}
+
 // DeliverTag puts an admitted release tag on the forge before any ref moves
 // here, so the release run builds a tag the forge already has. It pushes the
 // exact object this receive creates at that tag: the commit itself, or one tag

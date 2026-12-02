@@ -37,6 +37,7 @@ type Deps struct {
 	// source pin command keeps; "" for a development build.
 	Version      string
 	ReleaseFacts func(context.Context, Request, string) (admissioncontract.ReleaseFacts, error)
+	DeliverTag   func(context.Context, Request) error
 }
 
 // Source reads exact objects during its lifetime; Pin proves fresh default ancestry.
