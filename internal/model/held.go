@@ -3,6 +3,7 @@ package model
 import "time"
 
 const (
+	HoldGoneRemedy    = "List holds; if none remain, read the run status."
 	HoldRetryRemedy   = "List holds, then retry with the current generation."
 	HoldAbandonRemedy = "Abandon the hold; this run cannot resume in place."
 )

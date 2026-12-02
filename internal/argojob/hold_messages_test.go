@@ -16,7 +16,7 @@ func TestHoldMessageBudgets(t *testing.T) {
 		err    error
 		remedy string
 	}{
-		{notHeld(nil), model.HoldRetryRemedy},
+		{notHeld(nil), model.HoldGoneRemedy},
 		{resumeRefusal("starting", "native node is Pending"), model.HoldRetryRemedy},
 		{resumeRefusal(reasonResumeFinish, ""), model.HoldRetryRemedy},
 		{resumeRefusal(ReasonResumeStart, "another Pod is still running"), model.HoldRetryRemedy},

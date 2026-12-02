@@ -30,7 +30,7 @@ const (
 	unavailableReason = "Native execution is unavailable"
 	bindingRemedy     = "Inspect the persisted run and its named Workflow."
 	accountRemedy     = "Install the admitted step account and retry the push."
-	holdRemedy        = model.HoldRetryRemedy
+	holdRemedy        = model.HoldGoneRemedy
 	limitRemedy       = "Use at most 15 minutes and 4 MiB for an inspection command."
 	nativeRemedy      = "Read the run status before retrying the operation."
 )
@@ -116,9 +116,11 @@ func holdActionError(err error) error {
 	}
 	p := publicerr.Classify(err)
 	remedy := model.HoldAbandonRemedy
-	if p.Reason() == holdReason || p.Reason() == "starting" || p.Reason() == reasonResumeFinish ||
-		p.Reason() == ReasonResumeStart && (p.Detail == "held attempt changed" || p.Detail == "another Pod is still running" || p.Detail == "Pod is being deleted") {
+	if p.Reason() == holdReason {
 		remedy = holdRemedy
+	} else if p.Reason() == "starting" || p.Reason() == reasonResumeFinish ||
+		p.Reason() == ReasonResumeStart && (p.Detail == "held attempt changed" || p.Detail == "another Pod is still running" || p.Detail == "Pod is being deleted") {
+		remedy = model.HoldRetryRemedy
 	}
 	e := publicerr.New(p.Code(), strings.TrimSuffix(p.Reason(), "; push for a full run"), remedy, nil)
 	e.ID, e.Detail, e.Context = p.ID, p.Detail, p.Context

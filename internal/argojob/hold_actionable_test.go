@@ -127,7 +127,10 @@ func TestHoldActionsRefuseChangedAttempt(t *testing.T) {
 			e := argojob.New(f.config)
 			checkChangedHoldListing(t, f, e, change)
 			remedy := model.HoldAbandonRemedy
-			if change == "stale generation" || change == "replaced Pod" || change == "missing receipt" {
+			switch change {
+			case "stale generation", "replaced Pod":
+				remedy = model.HoldGoneRemedy
+			case "missing receipt":
 				remedy = model.HoldRetryRemedy
 			}
 			assertHoldActionsRefuse(t, f, e, remedy)
