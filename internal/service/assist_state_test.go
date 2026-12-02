@@ -228,6 +228,10 @@ func checkResolvedLogPickup(t *testing.T, name string) {
 	first.State, second.State = "held", "held"
 	second.Step, second.NodeID, second.PodUID = "test", "test-node", "test-pod"
 	f.holds.setLive(runID, []model.LiveHold{first, second})
+	f.store.native.SeedSteps(runID, []stepmodel.RunStep{
+		{Path: first.Step, Status: stepmodel.StepRunning},
+		{Path: second.Step, Status: stepmodel.StepRunning},
+	})
 	q := apicontract.RunLogsArgs{ID: runID}
 	selection := logcontract.Selector{Step: "test", StepSet: true}
 	switch name {

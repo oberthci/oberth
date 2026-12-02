@@ -29,6 +29,10 @@ func heldFixture(t *testing.T) *fixture {
 	r.Origin.WorkflowUID = "workflow-uid"
 	f.store.native.SeedRun(r)
 	h := fixtureHold(r.ID)
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{
+		{Path: h.Step, Name: h.Step, Status: stepmodel.StepRunning, Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: r.Origin.NativeUID()}, Attempts: []stepmodel.StepAttempt{{NodeID: h.NodeID, PodName: h.PodName, Status: stepmodel.StepRunning}}},
+		{Path: "test", Name: "test", Status: stepmodel.StepPending},
+	})
 	f.holds.setLive(r.ID, []model.LiveHold{h})
 	if err := f.s.Held(t.Context(), h.HeldNotice); err != nil {
 		t.Fatal(err)

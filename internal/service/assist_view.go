@@ -6,7 +6,6 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
-	"slices"
 )
 
 func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, out *apicontract.RunRecord) error {
@@ -22,7 +21,7 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 		return err
 	}
 	out.AssistCount, out.AssistSteps = h.Count, h.Steps
-	s.stepAssistance(ctx, r, h, out.Steps)
+	stepAssistance(r, h, out.Steps)
 	out.AssistPatch = &stepmodel.AssistPatch{PatchDigest: h.Patch.Digest, Bytes: h.Patch.Size, State: h.Patch.State, Version: h.Patch.Version}
 	for _, c := range h.Cycles {
 		out.AssistCycles = append(out.AssistCycles, apicontract.AssistCycle{Sequence: c.Sequence, Step: c.Step, Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})
@@ -49,14 +48,14 @@ func (s *Service) assistSummary(ctx context.Context, r stateport.Run, v *stepmod
 }
 
 // Grey requires a live hold or running step; final native states end the fix.
-func stepAssistState(step stepmodel.RunStep, outcome string, active, held bool) string {
+func stepAssistState(step stepmodel.RunStep, outcome string, active bool) string {
 	if step.AssistCount == 0 {
 		return ""
 	}
 	if outcome == "abandoned" || outcome == "expired" || step.Status == stepmodel.StepFailed {
 		return "gave-up"
 	}
-	live := active && (held || step.Status == stepmodel.StepRunning)
+	live := active && (step.Status == stepmodel.StepHeld || step.Status == stepmodel.StepRunning)
 	if !live && step.Status != stepmodel.StepPassed {
 		return "gave-up"
 	}
@@ -66,18 +65,11 @@ func stepAssistState(step stepmodel.RunStep, outcome string, active, held bool) 
 	return "picked-up"
 }
 
-func (s *Service) stepAssistance(ctx context.Context, r stateport.Run, h model.AssistHistory, steps []stepmodel.RunStep) {
-	var holds []model.LiveHold
+func stepAssistance(r stateport.Run, h model.AssistHistory, steps []stepmodel.RunStep) {
 	active := !terminal(r.Status)
-	if active && h.Count > 0 {
-		holds, _ = s.liveHolds(ctx, r)
-	}
 	for i := range steps {
 		step := &steps[i]
 		step.AssistCount = h.StepCounts[step.Path]
-		held := slices.ContainsFunc(holds, func(h model.LiveHold) bool {
-			return h.Step == step.Path && h.State == "held" && !h.AvailabilityUnknown && selectedHoldBinding(r, h)
-		})
-		step.AssistState = stepAssistState(*step, h.StepOutcomes[step.Path], active, held)
+		step.AssistState = stepAssistState(*step, h.StepOutcomes[step.Path], active)
 	}
 }

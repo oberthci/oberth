@@ -107,7 +107,7 @@ func TestHoldUntouchedExpiryPollingDoesNotWrite(t *testing.T) {
 
 func TestAssistWrenchFinalAndLiveStates(t *testing.T) {
 	for _, active := range []bool{false, true} {
-		for _, status := range []stepmodel.StepStatus{stepmodel.StepPending, stepmodel.StepQueued, stepmodel.StepRunning, stepmodel.StepPassed, stepmodel.StepFailed, stepmodel.StepSkipped, stepmodel.StepUnknown, "canceled", "lost"} {
+		for _, status := range []stepmodel.StepStatus{stepmodel.StepPending, stepmodel.StepQueued, stepmodel.StepRunning, stepmodel.StepHeld, stepmodel.StepPassed, stepmodel.StepFailed, stepmodel.StepSkipped, stepmodel.StepUnknown, "canceled", "lost"} {
 			t.Run(fmt.Sprint(active, "/", status), func(t *testing.T) {
 				f, h := pickupReadFixture(t)
 				pickUpList(t, f)
@@ -125,7 +125,7 @@ func TestAssistWrenchFinalAndLiveStates(t *testing.T) {
 				want := "gave-up"
 				if status == stepmodel.StepPassed {
 					want = "fixed"
-				} else if active && status == stepmodel.StepRunning {
+				} else if active && (status == stepmodel.StepRunning || status == stepmodel.StepHeld) {
 					want = "picked-up"
 				}
 				assistState(t, f, want)
