@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"go/ast"
 	"go/parser"
@@ -60,6 +61,7 @@ func TestGateHonorsEarlierCallerAdmissionDeadline(t *testing.T) {
 }
 
 func gateFixture(t *testing.T) (*Cache, gateSession, string) {
+	contracttest.NativeProcess(t)
 	t.Helper()
 	c, err := New(t.Context(), Config{Root: t.TempDir(), Scratch: t.TempDir(), Binary: "/usr/bin/git"})
 	if err != nil {

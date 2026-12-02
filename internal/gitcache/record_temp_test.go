@@ -1,6 +1,7 @@
 package gitcache_test
 
 import (
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +11,7 @@ import (
 )
 
 func TestStartupRemovesUnownedRecordTemps(t *testing.T) {
+	contracttest.NativeProcess(t)
 	f := gittest.New(t)
 	cfg := reviewConfig(t, f)
 	c := thirdInit(t, cfg)

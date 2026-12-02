@@ -3,6 +3,7 @@ package gitcache
 import (
 	"context"
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -18,6 +19,7 @@ func TestArchiveReservationsBoundConcurrentMisses(t *testing.T) {
 }
 
 func TestCacheAppliesTheValidatedSourceTuple(t *testing.T) {
+	contracttest.NativeProcess(t)
 	f := newExportWaitFixture(t)
 	b := sourcedelivery.Budgets{Exports: 2, Archives: 4, Transfers: 4, Auth: 32, WorkflowWaiters: 16}
 	c, err := New(t.Context(), Config{Root: t.TempDir(), Scratch: t.TempDir(), Binary: f.cache.config.Binary, SourceDelivery: &b})

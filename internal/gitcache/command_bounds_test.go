@@ -2,6 +2,7 @@ package gitcache
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 
 // These are command-output bounds, independently of supported source sizes.
 func TestNativeCommandCaptureAcceptsNRefusesNPlusOne(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	c, err := New(t.Context(), Config{Root: t.TempDir(), Scratch: t.TempDir(), Binary: "/usr/bin/git"})
 	if err != nil {
@@ -54,6 +56,7 @@ func TestNativeCommandCaptureAcceptsNRefusesNPlusOne(t *testing.T) {
 }
 
 func TestStartupCleanupFailureRefusesOpenAndReleasesOwnership(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	root := t.TempDir()
 	scratch := t.TempDir()
@@ -88,6 +91,7 @@ func TestStartupCleanupFailureRefusesOpenAndReleasesOwnership(t *testing.T) {
 }
 
 func TestRepositoryGatesDoNotBlockOtherRepositories(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	c, err := New(t.Context(), Config{Root: t.TempDir(), Scratch: t.TempDir(), Binary: "/usr/bin/git"})
 	if err != nil {

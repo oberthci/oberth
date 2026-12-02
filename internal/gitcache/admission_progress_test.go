@@ -2,6 +2,7 @@ package gitcache
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"k8s.io/utils/clock"
 	"os/exec"
 	"path/filepath"
@@ -48,6 +49,7 @@ func TestAdmissionAndHookHandoffsExcludeIdleExpiry(t *testing.T) {
 }
 
 func TestNativeCommandReusesProvidedProgress(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	repo := filepath.Join(t.TempDir(), "repository")
 	if out, err := exec.CommandContext(t.Context(), "/usr/bin/git", "init", "--bare", repo).CombinedOutput(); err != nil {

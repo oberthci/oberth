@@ -3,6 +3,7 @@ package gitcache_test
 import (
 	"context"
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"os"
 	"path/filepath"
@@ -133,6 +134,7 @@ type pinFixture struct {
 
 func newPinFixture(t *testing.T) *pinFixture {
 	t.Helper()
+	contracttest.NativeProcess(t)
 	x := &pinFixture{f: gittest.New(t), pipeline: gittest.New(t), wire: gittest.New(t), moved: gittest.New(t), now: time.Unix(2000000000, 0)}
 	x.cfg = reviewConfig(t, x.f)
 	x.cfg.Now = func() time.Time { x.mu.Lock(); defer x.mu.Unlock(); return x.now }

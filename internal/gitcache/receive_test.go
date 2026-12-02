@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"os"
 	"os/exec"
@@ -51,6 +52,7 @@ func receiveCache(
 	return configuredReceiveCache(t, f, func(cfg *gitcache.Config) { cfg.PreReceive = gate })
 }
 func configuredReceiveCache(t *testing.T, f *gittest.Fixture, configure func(*gitcache.Config)) *gitcache.Cache {
+	contracttest.NativeProcess(t)
 	t.Helper()
 	binary, err := os.Executable()
 	if err != nil {

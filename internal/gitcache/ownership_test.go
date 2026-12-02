@@ -1,6 +1,7 @@
 package gitcache_test
 
 import (
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 )
 
 func TestCacheRootProcessOwnership(t *testing.T) {
+	contracttest.NativeProcess(t)
 	if root := os.Getenv("OBERTH_TEST_OWNED_ROOT"); root != "" {
 		cache, err := gitcache.New(t.Context(), gitcache.Config{Root: root, Scratch: root + "-scratch", Binary: "/usr/bin/git"})
 		if err == nil {

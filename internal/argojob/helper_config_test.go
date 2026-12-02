@@ -1,11 +1,14 @@
 package argojob
 
 import (
+	"bytes"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMalformedHelperConfigurationNeverStartsOriginal(t *testing.T) {
@@ -39,21 +42,30 @@ func TestMalformedHelperConfigurationNeverStartsOriginal(t *testing.T) {
 	}
 }
 func TestSocketShapesCannotCreateHold(t *testing.T) {
-	for _, kind := range []string{"directory", "symlink"} {
+	for kind, create := range map[string]func(string) error{
+		"directory": func(path string) error { return os.Mkdir(path, 0700) },
+		"symlink":   func(path string) error { return os.Symlink("missing", path) },
+	} {
 		t.Run(kind, func(t *testing.T) {
 			r, _ := testHoldRuntime(t)
 			path := filepath.Join(r.root, "hold.sock")
-			var err error
-			if kind == "directory" {
-				err = os.Mkdir(path, 0700)
-			} else {
-				err = os.Symlink("missing", path)
-			}
-			if err != nil {
+			if err := create(path); err != nil {
 				t.Fatal(err)
 			}
-			if code := r.dispatch(t.Context(), []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard}); code != 7 {
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			var diagnostic bytes.Buffer
+			if code := r.dispatch(ctx, []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: &diagnostic}); code != 7 {
 				t.Fatal("bind failure changed original code", code)
+			}
+			if ctx.Err() != nil || strings.Contains(diagnostic.String(), "held until") {
+				t.Fatal("occupied socket path created a hold", diagnostic.String())
+			}
+			if _, err := os.Lstat(path); err != nil {
+				t.Fatal("occupied socket path was removed", err)
+			}
+			if _, err := os.Lstat(filepath.Join(r.root, "missing")); !os.IsNotExist(err) {
+				t.Fatal("bind followed the socket symlink", err)
 			}
 		})
 	}

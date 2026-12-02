@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"os"
 	"os/exec"
 	"testing"
@@ -46,6 +47,7 @@ func TestTrackingInvalidationSurvivesCrashBeforeHeadPublication(t *testing.T) {
 }
 
 func TestTrackingInvalidationCrashWorker(t *testing.T) {
+	contracttest.NativeProcess(t)
 	data := os.Getenv("OBERTH_TRACKING_CRASH")
 	if data == "" {
 		t.Skip("subprocess boundary worker")

@@ -1,6 +1,7 @@
 package gitcache
 
 import (
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"os"
 	"os/exec"
 	"strings"
@@ -90,6 +91,7 @@ type exportWaitFixture struct {
 }
 
 func newExportWaitFixture(t *testing.T) exportWaitFixture {
+	contracttest.NativeProcess(t)
 	t.Helper()
 	binary, err := exec.LookPath("git")
 	if err != nil {

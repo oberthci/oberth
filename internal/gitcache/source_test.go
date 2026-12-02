@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"os"
 	"path/filepath"
@@ -113,6 +114,7 @@ func TestRestoreRepinsBeforeDeletingOrphans(t *testing.T) {
 		t.Fatal(refs)
 	}
 }
+
 // A live owner whose recorded source is gone stops deletion only in its own
 // repository: another repository is collected, archived and removable.
 func TestGoneOwnerStopsCollectionOnlyInItsRepository(t *testing.T) {
@@ -141,10 +143,13 @@ func TestGoneOwnerStopsCollectionOnlyInItsRepository(t *testing.T) {
 // goneOwnerCache builds a cache at root, which may be spelled uncleanly, holding
 // the fixture repository and an empty second one.
 func goneOwnerCache(t *testing.T, f *gittest.Fixture, root string, owners []gitcache.Owner) *gitcache.Cache {
+	contracttest.NativeProcess(t)
 	t.Helper()
 	c, err := gitcache.New(t.Context(), gitcache.Config{
 		Root: root, Scratch: filepath.Join(f.Root, "scratch"), Binary: f.Binary,
-		LiveOwners: func(context.Context, string) (gitcache.OwnerPage, error) { return gitcache.OwnerPage{Owners: owners}, nil },
+		LiveOwners: func(context.Context, string) (gitcache.OwnerPage, error) {
+			return gitcache.OwnerPage{Owners: owners}, nil
+		},
 		Upstream: func(context.Context, string) (gitcache.Remote, error) {
 			return gitcache.Remote{RepositoryID: 1, URL: f.Bare, DefaultBranch: "refs/heads/main"}, nil
 		}})
@@ -408,6 +413,7 @@ func TestUploadHidesPrivateRefsAndUsesIndependentSnapshot(t *testing.T) {
 }
 
 func testInvalidUpstreamURLs(t *testing.T, f *gittest.Fixture) {
+	contracttest.NativeProcess(t)
 	t.Helper()
 	endpoint := ""
 	c, err := gitcache.New(t.Context(), gitcache.Config{

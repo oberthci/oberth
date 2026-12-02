@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -20,6 +21,7 @@ func TestFailedHistoryReleasesScratchBeforeNextBuilder(t *testing.T) {
 }
 
 func TestInterruptedHistoryScratchIsRemovedBeforeStartup(t *testing.T) {
+	contracttest.NativeProcess(t)
 	f := newExportWaitFixture(t)
 	if err := f.cache.Close(); err != nil {
 		t.Fatal(err)

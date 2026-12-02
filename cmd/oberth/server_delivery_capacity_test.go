@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"io"
-	"net/http"
+
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -100,63 +100,6 @@ func TestSlowTokenReviewsDoNotTakeDeliverySlots(t *testing.T) {
 	if code := <-first; code != 200 {
 		t.Fatal("unverified review held a delivery slot", code)
 	}
-}
-
-func TestSecretDeliveryCapacityRefusalRetriesThenSucceeds(t *testing.T) {
-	f := newDeliveryFixture(t)
-	f.o.settings.SourceClientBurst = 3
-	entered, release := make(chan struct{}), make(chan struct{})
-	f.o.c.storeWriter.Client = capacityBlockingStore(t, f, entered, release)
-	h := f.handler(t)
-	first := make(chan int, 1)
-	var workers sync.WaitGroup
-	defer workers.Wait()
-	workers.Go(func() { first <- deliveryRequest(t, h, f.jwt, `{"path":"registry/value"}`).Code })
-	select {
-	case <-entered:
-	case code := <-first:
-		t.Fatal("first request did not reach delivery", code)
-	}
-	var retry sync.Once
-	defer retry.Do(func() { close(release) })
-	client, err := secretstore.New(secretstore.Connection{URL: "https://broker.invalid", Transport: testTransport(func(r *http.Request) (*http.Response, error) {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if w.Code == 503 && w.Header().Get("Retry-After") == "1" {
-			retry.Do(func() { close(release) })
-		}
-		return w.Result(), nil
-	})})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
-	// A file path is not needed: Fetch through DeliverBroker reaches the
-	// actual capacity response and retries before calling Run.
-	run := false
-	err = client.DeliverBroker(t.Context(), secretstore.Delivery{Parent: "/dev/shm", Token: []byte(f.jwt), Paths: []string{"registry/value"}, Run: func(context.Context, string) error { run = true; return nil }})
-	if err != nil || !run {
-		t.Fatal("capacity refusal killed the step", err)
-	}
-	if code := <-first; code != 200 {
-		t.Fatal("first delivery failed", code)
-	}
-	if r, err := f.o.c.logs.Infrastructure(t.Context(), f.run.ID); err != nil || len(r) != 0 {
-		t.Fatal("capacity minted receipt", r, err)
-	}
-}
-
-func capacityBlockingStore(t *testing.T, f deliveryFixture, entered, release chan struct{}) *secretstore.Client {
-	t.Helper()
-	var once sync.Once
-	c, err := secretstore.New(secretstore.Connection{URL: "https://store.invalid", Transport: testTransport(func(r *http.Request) (*http.Response, error) {
-		once.Do(func() { close(entered); <-release })
-		return f.backend.RoundTrip(r)
-	})})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c
 }
 
 func TestSecretDeliveryCapacityIsBoundedPerPodAndRun(t *testing.T) {

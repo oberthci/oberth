@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"os"
 	"os/exec"
@@ -19,6 +20,7 @@ import (
 )
 
 func TestR2CrashDuringReconciliation(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	for _, phase := range []string{"before", "after"} {
 		t.Run(phase, func(t *testing.T) {
@@ -78,6 +80,7 @@ func r2RefTransaction(t *testing.T, dir, body string) {
 	}
 }
 func TestR2ReconciliationTurnoverBound(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	f := gittest.New(t)
 	var seed strings.Builder
@@ -158,6 +161,7 @@ func TestR2TagCreatedDuringPublishIsAlreadyExists(t *testing.T) {
 }
 
 func TestR2PackedFetchCrashReopens(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	f := gittest.New(t)
 	f.Git(t, f.Bare, "update-ref", "refs/heads/topic", f.Commit)
@@ -190,6 +194,7 @@ func TestR2PackedFetchCrashReopens(t *testing.T) {
 }
 
 func TestR2TransientMirrorCountAtLimit(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	f := gittest.New(t)
 	var seed strings.Builder

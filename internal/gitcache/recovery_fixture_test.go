@@ -3,6 +3,7 @@ package gitcache_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 
 	"os"
 	"path/filepath"
@@ -18,6 +19,8 @@ import (
 )
 
 func reviewConfig(t *testing.T, f *gittest.Fixture) gitcache.Config {
+	t.Helper()
+	contracttest.NativeProcess(t)
 	bin, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -32,6 +35,7 @@ func reviewConfig(t *testing.T, f *gittest.Fixture) gitcache.Config {
 }
 func reviewNew(t *testing.T, cfg gitcache.Config) *gitcache.Cache {
 	t.Helper()
+	contracttest.NativeProcess(t)
 	c, e := gitcache.New(t.Context(), cfg)
 	if e != nil {
 		t.Fatal(e)
@@ -41,6 +45,7 @@ func reviewNew(t *testing.T, cfg gitcache.Config) *gitcache.Cache {
 }
 func reviewWrapper(t *testing.T, f *gittest.Fixture) string {
 	t.Helper()
+	contracttest.NativeProcess(t)
 	script := filepath.Join(f.Root, "git-wrapper")
 	shim := filepath.Join(f.Root, "fault.so")
 	image, err := nativeFaultImage()

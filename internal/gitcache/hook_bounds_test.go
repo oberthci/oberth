@@ -2,11 +2,13 @@ package gitcache
 
 import (
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"strings"
 	"testing"
 )
 
 func TestReservedPatternAccepts255Refuses256(t *testing.T) {
+	contracttest.NativeProcess(t)
 	for _, n := range []int{255, 256} {
 		c, err := New(t.Context(),
 			Config{

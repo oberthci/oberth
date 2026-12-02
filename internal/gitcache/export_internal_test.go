@@ -3,6 +3,7 @@ package gitcache
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 )
 
 func TestBusyExportWaitIsCancelableBeforeAnyGitOrRepositoryLock(t *testing.T) {
+	contracttest.NativeProcess(t)
 	t.Parallel()
 	c, err := New(t.Context(), Config{Root: t.TempDir(), Scratch: t.TempDir(), Binary: "/uncontacted/git"})
 	if err != nil {

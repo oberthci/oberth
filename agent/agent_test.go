@@ -33,7 +33,8 @@ func TestRunBoxContract(t *testing.T) {
 func runAgentContracts(t *testing.T, modules ...string) {
 	t.Helper()
 	trackInputs(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 180*time.Second)
+	// The relocated contract reruns the fetch suite within its own three-minute bound.
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
 	defer cancel()
 	binary := filepath.Join(t.TempDir(), "oberth")
 	build := exec.CommandContext(ctx, "go", "build", "-p=1", "-o", binary, "./cmd/oberth")

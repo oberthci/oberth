@@ -22,15 +22,15 @@ func TestKeepContract(t *testing.T) {
 	f.Git(t, f.Work, "tag", "-a", "release", "-m", "release", f.Commit)
 	tag := f.Git(t, f.Work, "rev-parse", "refs/tags/release")
 	f.Git(t, f.Work, "push", f.Bare, "refs/tags/release")
-	c := f.Cache(t, nil)
 	root := sourcecontract.Revision{Repository: gittest.Repository, Commit: f.Commit}
 	f.Write(t, "second", []byte("second"))
 	next := f.CommitFile(t, "second")
-	f.Git(t, f.Store(), "fetch", f.Work, next)
 	binding := f.Binding()
 	binding.Export.Ref = sourcecontract.Ref{Name: "refs/tags/release", ObjectSHA: tag, CommitSHA: f.Commit}
 	binding.Export.DefaultBranch = sourcecontract.Ref{Name: "refs/heads/default", ObjectSHA: next, CommitSHA: next}
 	t.Run("real Git", func(t *testing.T) {
+		c := f.Cache(t, nil)
+		f.Git(t, f.Store(), "fetch", f.Work, next)
 		contracttest.Keep(t, contracttest.Retention{Keep: c.Keep, Root: binding, Has: func(owner, repo, object string) bool {
 			return repo == gittest.Repository &&
 				f.Git(

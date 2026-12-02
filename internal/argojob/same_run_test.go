@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"k8s.io/utils/clock"
 )
 
 type fixLoop struct {
@@ -64,7 +66,7 @@ func fixRequest(generation int64, id string) holdRequest {
 func loopFrame(t *testing.T, f *fixLoop, q holdRequest) holdFrame {
 	t.Helper()
 	conn, next := sendHold(t, f.socket, q)
-	if err := conn.SetDeadline(f.clock.Now().Add(3 * time.Second)); err != nil {
+	if err := conn.SetDeadline((clock.RealClock{}).Now().Add(3 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	frame := next()

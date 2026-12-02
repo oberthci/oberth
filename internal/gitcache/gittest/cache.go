@@ -3,6 +3,7 @@ package gittest
 import (
 	"context"
 	"github.com/oberthci/oberth/internal/gitcache"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"path/filepath"
 	"testing"
@@ -12,6 +13,7 @@ const Repository = "origin/team/widget"
 
 func (f *Fixture) Cache(t *testing.T, live func(context.Context, string) (gitcache.OwnerPage, error)) *gitcache.Cache {
 	t.Helper()
+	contracttest.NativeProcess(t)
 	c, err := gitcache.New(t.Context(), gitcache.Config{
 		Root: filepath.Join(f.Root, "cache"), Scratch: filepath.Join(f.Root, "scratch"),
 		Binary: f.Binary, LiveOwners: live,

@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"encoding/pem"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"net"
 	"os"
 	"os/exec"
@@ -53,6 +54,7 @@ type composedFixture struct {
 
 func composeFixture(t *testing.T, binary string) *composedFixture {
 	t.Helper()
+	contracttest.NativeProcess(t)
 	f := &composedFixture{serverFixture: fixtureServer(t), git: gittest.New(t), argo: wffake.NewSimpleClientset(), kube: kubefake.NewClientset(), binary: binary, listed: make(chan struct{}), allowList: make(chan struct{})}
 	rejectStreamingList := func(a ktest.Action) (bool, watch.Interface, error) {
 		if a.(interface{ GetListOptions() meta.ListOptions }).GetListOptions().SendInitialEvents != nil {

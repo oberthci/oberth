@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"net"
 	"os"
@@ -55,6 +56,7 @@ func newReviewEnv(t *testing.T) *reviewEnv {
 	return newReviewEnvConfigured(t, nil)
 }
 func newReviewEnvConfigured(t *testing.T, configure func(*gitcache.Config)) *reviewEnv {
+	contracttest.NativeProcess(t)
 	t.Helper()
 	f := gittest.New(t)
 	f.Git(t, f.Work, "tag", "-a", "v1", "-m", "release v1")
@@ -316,6 +318,7 @@ func TestReviewPushMessages(t *testing.T) {
 }
 
 func newReviewEnvNoGate(t *testing.T, f *gittest.Fixture) *reviewEnv {
+	contracttest.NativeProcess(t)
 	bin, _ := os.Executable()
 	c, err := gitcache.New(t.Context(), gitcache.Config{Root: filepath.Join(f.Root, "cache2"), Scratch: filepath.Join(f.Root, "scratch2"), Binary: f.Binary, HookBinary: reviewHook(t, bin),
 		LiveOwners: func(context.Context, string) (gitcache.OwnerPage, error) { return gitcache.OwnerPage{}, nil }})

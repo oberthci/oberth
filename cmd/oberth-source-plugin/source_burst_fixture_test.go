@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -34,6 +35,7 @@ type sourceBurstFixture struct {
 }
 
 func newSourceBurstFixture(t *testing.T, budgets sourcedelivery.Budgets) *sourceBurstFixture {
+	contracttest.NativeProcess(t)
 	t.Helper()
 	f := &sourceBurstFixture{git: gittest.New(t), pods: map[string]*corev1.Pod{}}
 	payload := make([]byte, 1<<20)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"path/filepath"
 	"slices"
@@ -73,6 +74,7 @@ func TestRefNoticeDoesNotHoldItsReader(t *testing.T) {
 // A fetch that learns a forge move returns while the reconciliation it
 // started is still running.
 func TestSlowReconciliationDoesNotDelayAFetch(t *testing.T) {
+	contracttest.NativeProcess(t)
 	slow := &slowReconcile{started: make(chan []string, 1), release: make(chan struct{}), ctxs: make(chan context.Context, 1)}
 	notices := newRefNotices(t.Context(), slow.run, func(error) {})
 	defer func() { _ = notices.close(t.Context()) }()

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -60,6 +61,7 @@ func composedEvidenceChange(t *testing.T, operation string) {
 }
 
 func composedEvidenceCache(t *testing.T, f *gittest.Fixture, id int64, now func() time.Time) *gitcache.Cache {
+	contracttest.NativeProcess(t)
 	t.Helper()
 	// Transport slowness answers immediately, so only the cache can decide.
 	binary := filepath.Join(t.TempDir(), "git")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"os"
 	"os/exec"
@@ -73,6 +74,7 @@ func checkPreparationStop(t *testing.T, damage, boundary string) {
 }
 
 func reopenStoppedReceive(t *testing.T, cfg gitcache.Config) *gitcache.Cache {
+	contracttest.NativeProcess(t)
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()

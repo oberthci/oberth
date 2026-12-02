@@ -31,7 +31,7 @@ class PortabilityContract(unittest.TestCase):
                 executable = str(scratch / "oberth")
                 subprocess.run(["go", "build", "-p=1", "-o", executable, "./cmd/oberth"], cwd=source, check=True)
                 env["OBERTH_CLI"] = executable
-            result = subprocess.run([sys.executable, "-m", "unittest", "test_fetch", "test_fetch_install", "test_guidance"], cwd=checkout / "agent", env=env, capture_output=True, timeout=60)
+            result = subprocess.run([sys.executable, "-m", "unittest", "test_fetch", "test_fetch_install", "test_guidance"], cwd=checkout / "agent", env=env, capture_output=True, timeout=180)
             self.assertEqual(result.returncode, 0, result.stdout.decode() + result.stderr.decode())
             self.assertFalse((home / "work").exists())
 

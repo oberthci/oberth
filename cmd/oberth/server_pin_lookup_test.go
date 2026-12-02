@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"os"
 	"path/filepath"
 	"sync"
@@ -17,6 +18,7 @@ import (
 )
 
 func TestComposedPinsResolveRegistrationOnce(t *testing.T) {
+	contracttest.NativeProcess(t)
 	f := gittest.New(t)
 	var clock atomic.Int64
 	clock.Store(2000000000000000000)

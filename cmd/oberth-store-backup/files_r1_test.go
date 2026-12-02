@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -97,7 +98,11 @@ func TestOutputSyncFailureIsNotSuccess(t *testing.T) {
 	reader, writer, err := os.Pipe()
 	must(t, err)
 	defer func() { must(t, reader.Close()) }()
-	if err := syncOutput(writer); !errors.Is(err, syscall.EINVAL) {
+	want := syscall.EINVAL
+	if runtime.GOOS == "darwin" {
+		want = syscall.EBADF // Darwin fsync rejects pipe descriptors with EBADF.
+	}
+	if err := syncOutput(writer); !errors.Is(err, want) {
 		t.Fatal("sync failure lost", err)
 	}
 }

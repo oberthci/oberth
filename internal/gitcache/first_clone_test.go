@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -204,6 +205,7 @@ func TestFirstCloneOfAMovedUpstreamPublishesNothing(t *testing.T) {
 // without cloning, and Inits racing Close leave no clone behind (run with
 // -race, which also checks the wait against a late start).
 func TestNoFirstCloneStartsOnceCloseBegins(t *testing.T) {
+	contracttest.NativeProcess(t)
 	f := gittest.New(t)
 	cfg := reviewConfig(t, f)
 	_, log := slowForge(t, f, &cfg)
@@ -250,6 +252,7 @@ func TestNoFirstCloneStartsOnceCloseBegins(t *testing.T) {
 }
 
 func TestCloseEndsARunningFirstClone(t *testing.T) {
+	contracttest.NativeProcess(t)
 	f := gittest.New(t)
 	cfg := reviewConfig(t, f)
 	_, _ = slowForge(t, f, &cfg)

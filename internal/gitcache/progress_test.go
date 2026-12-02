@@ -3,6 +3,7 @@ package gitcache
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 )
 
 func TestNativeIdleAndTotalBudgetsStopAndJoinStalledGit(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	for _, mode := range []string{"idle", "local-total", "transfer-total"} {
 		t.Run(mode, func(t *testing.T) {
@@ -70,6 +72,7 @@ func TestProgressCountsOnlyPositiveBytes(t *testing.T) {
 	}
 }
 func TestExportAndGCBudgetsCancelWork(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	c, err := New(t.Context(), Config{Root: t.TempDir(), Scratch: t.TempDir(), Binary: "/usr/bin/git"})
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"net"
 	"os"
 	"os/exec"
@@ -76,6 +77,7 @@ func TestBaseImageCloneFetchPushAndPinnedHost(t *testing.T) {
 }
 
 func TestBaseImageServerCloneFetchPublish(t *testing.T) {
+	contracttest.NativeProcess(t)
 	r := newBaseRuntime(t)
 	root := t.TempDir()
 	binary, err := os.Executable()

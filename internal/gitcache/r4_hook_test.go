@@ -3,6 +3,7 @@ package gitcache_test
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"os"
 	"path/filepath"
@@ -94,6 +95,7 @@ func TestNewRejectsUnusableConfiguredHook(t *testing.T) {
 	}
 }
 func checkUnusableHook(t *testing.T, kind string) {
+	contracttest.NativeProcess(t)
 	t.Helper()
 
 	f := gittest.New(t)

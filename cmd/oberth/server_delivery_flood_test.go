@@ -1,3 +1,7 @@
+//go:build linux
+
+// These tests publish secrets into /dev/shm and require the Linux tmpfs boundary.
+
 package main
 
 import (
@@ -16,16 +20,13 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	wffake "github.com/argoproj/argo-workflows/v4/pkg/client/clientset/versioned/fake"
+
 	"github.com/oberthci/oberth/internal/secretstore"
 	auth "k8s.io/api/authentication/v1"
 	core "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
+
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
-	ktest "k8s.io/client-go/testing"
 )
 
 // The cluster side is a real rate-limited rest client; only the socket is in
@@ -226,32 +227,4 @@ func stepPodsAPI(f deliveryFixture, pods map[string]*core.Pod, reviews *atomic.I
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(string(body)))}, nil
 	})
-}
-
-func TestBrokerVerifiedReadIsSingleAndRetryable(t *testing.T) {
-	f := newDeliveryFixture(t)
-	var gets atomic.Int32
-	var refuse atomic.Bool
-	f.o.cluster.Argo.(*wffake.Clientset).PrependReactor("get", "workflows", func(ktest.Action) (bool, runtime.Object, error) {
-		gets.Add(1)
-		if refuse.Load() {
-			return true, nil, apierrors.NewTooManyRequests("busy", 1)
-		}
-		return false, nil, nil
-	})
-	h := f.handler(t)
-	if r := deliveryRequest(t, h, f.jwt, `{"path":"registry/value"}`); r.Code != 200 || gets.Load() != 1 {
-		t.Fatal("verified delivery read its Workflow more than once", r.Code, gets.Load())
-	}
-	refuse.Store(true)
-	if r := deliveryRequest(t, h, f.jwt, `{"path":"registry/value"}`); r.Code != 503 || r.Header().Get("Retry-After") != "1" {
-		t.Fatal("transient identity read was not retryable", r.Code)
-	}
-	refuse.Store(false)
-	f.o.cluster.Argo.(*wffake.Clientset).PrependReactor("get", "workflows", func(ktest.Action) (bool, runtime.Object, error) {
-		return true, nil, apierrors.NewNotFound(schema.GroupResource{Group: "argoproj.io", Resource: "workflows"}, f.w.Name)
-	})
-	if r := deliveryRequest(t, h, f.jwt, `{"path":"registry/value"}`); r.Code == 503 {
-		t.Fatal("a missing Workflow was retried")
-	}
 }

@@ -5,6 +5,7 @@ package gitcache_test
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"io"
 	"os"
 	"path/filepath"
@@ -34,6 +35,7 @@ func thirdServes(ctx context.Context, c *gitcache.Cache, f *gittest.Fixture) err
 // An upstream that replaces branch a/b by branch a (or the reverse) is an
 // ordinary rename. The cache must follow it and must keep serving.
 func TestThirdUpstreamDirectoryFileRename(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	cases := []struct{ name, from, to string }{
 		{"long-to-short", "topic/x", "topic"},

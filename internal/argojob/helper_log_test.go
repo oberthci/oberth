@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/runlog"
+	"k8s.io/utils/clock"
 )
 
 func TestAssistHelperRerunOutputAndFinalExit(t *testing.T) {
@@ -56,9 +57,11 @@ func checkHelperLog(t *testing.T, cycles int) {
 
 func loggingFixLoop(t *testing.T, cycles int) (*fixLoop, *holdReadyWriter, context.Context) {
 	t.Helper()
-	r, clock := testHoldRuntime(t)
+	r, fakeClock := testHoldRuntime(t)
+	// Socket deadlines need wall time across every real command generation.
+	r.now = (clock.RealClock{}).Now
 	dir := t.TempDir()
-	f := &fixLoop{runtime: r, clock: clock, edit: filepath.Join(dir, "fix"), executions: filepath.Join(dir, "commands"), socket: filepath.Join(r.root, "hold.sock"), done: make(chan struct{})}
+	f := &fixLoop{runtime: r, clock: fakeClock, edit: filepath.Join(dir, "fix"), executions: filepath.Join(dir, "commands"), socket: filepath.Join(r.root, "hold.sock"), done: make(chan struct{})}
 	writeFix(t, f, 0)
 	sink := &holdReadyWriter{ready: make(chan struct{})}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

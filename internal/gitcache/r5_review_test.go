@@ -3,6 +3,7 @@ package gitcache_test
 import (
 	"context"
 	"github.com/oberthci/oberth/internal/gitcache"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"io"
 	"os"
@@ -57,6 +58,7 @@ func fourthCrashFixture(t *testing.T) (*gittest.Fixture, *gitcache.Cache, gitcac
 }
 
 func TestFourthRollbackAfterCrashAndMaintenance(t *testing.T) {
+	contracttest.NativeProcess(t)
 	// Keep ownership release/reopen isolated from other tests' subprocess startup.
 	f, c, cfg, accepted := fourthCrashFixture(t)
 	root := f.Root
