@@ -73,7 +73,7 @@ func TestSamePodGuidanceRetainsEnablementAndEvidence(t *testing.T) {
 		`mode:"retry"`, "assist and secret-route guards",
 		"Native deadlines keep counting", "outputs.result", "No observer, form, retry advice",
 		"never evidence", "Do not request RF without that consent",
-		`run_resume {"id":"11111111","step":"test","hold_generation":1}`,
+		`run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`,
 		"Patch reads require the same current authority as run_hold_exec",
 		"including headers and page boundaries", "never mix snapshots or use a partial patch",
 		"Terminal reads last only until collection or server restart",

@@ -22,7 +22,7 @@ func TestGoneHoldActionsUseStatusRemedy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			resume, err := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: runID, Step: h.Step, HoldGeneration: h.Generation})
+			resume, err := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation})
 			if err != nil {
 				t.Fatal(err)
 			}

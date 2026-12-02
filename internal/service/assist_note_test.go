@@ -19,7 +19,7 @@ func TestAssistResumeNoteBoundedInAudit(t *testing.T) {
 		_, err := q.BeforeResume(ctx)
 		return err
 	}
-	call, err := f.s.PrepareRunResume(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunResumeArgs{ID: runID, Step: h.Step, HoldGeneration: h.Generation, Note: "reviewed\n" + strings.Repeat("界", 250)})
+	call, err := f.s.PrepareRunResume(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation, Note: "reviewed\n" + strings.Repeat("界", 250)})
 	if err != nil {
 		t.Fatal(err)
 	}

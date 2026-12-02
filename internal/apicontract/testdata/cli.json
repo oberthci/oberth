@@ -471,6 +471,11 @@
         "Position": 0
       },
       {
+        "Name": "pod_uid",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "hold_generation",
         "Sensitive": false,
         "Position": 0

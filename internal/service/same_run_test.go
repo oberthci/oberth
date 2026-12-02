@@ -16,7 +16,7 @@ import (
 
 func resumeLive(t *testing.T, f *fixture, h model.LiveHold) (apicontract.ResumeResult, error) {
 	t.Helper()
-	call, err := f.s.PrepareRunResume(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunResumeArgs{ID: h.RunID, Step: h.Step, HoldGeneration: h.Generation})
+	call, err := f.s.PrepareRunResume(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunResumeArgs{ID: h.RunID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation})
 	if err != nil {
 		return apicontract.ResumeResult{}, err
 	}
@@ -86,7 +86,7 @@ func TestLiveResumeRefusesCommit(t *testing.T) {
 		return nil
 	}
 	before, _ := f.store.Run(t.Context(), runID)
-	call, err := f.s.PrepareRunResume(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunResumeArgs{ID: runID, Step: "build", HoldGeneration: 1, Commit: head})
+	call, err := f.s.PrepareRunResume(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunResumeArgs{ID: runID, Step: "build", PodUID: fixtureHold(runID).PodUID, HoldGeneration: 1, Commit: head})
 	if err == nil {
 		_, err = call(t.Context())
 	}

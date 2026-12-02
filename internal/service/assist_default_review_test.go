@@ -82,7 +82,7 @@ func controlDefaultHold(t *testing.T, f *fixture, a actor.Actor, action string) 
 		_, err = execute(t.Context(), call, err)
 		return err
 	case "resume":
-		call, err := f.s.PrepareRunResume(t.Context(), c, apicontract.RunResumeArgs{ID: runID, Step: "build", HoldGeneration: 1})
+		call, err := f.s.PrepareRunResume(t.Context(), c, apicontract.RunResumeArgs{ID: runID, Step: "build", PodUID: fixtureHold(runID).PodUID, HoldGeneration: 1})
 		_, err = execute(t.Context(), call, err)
 		return err
 	default:

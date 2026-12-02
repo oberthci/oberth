@@ -109,7 +109,7 @@ func TestLiveResumeRefusalsUseCurrentHoldRemedy(t *testing.T) {
 					t.Fatal("invalid live resume reached native dispatch")
 					return nil
 				}
-				q := apicontract.RunResumeArgs{ID: runID, Step: "build", HoldGeneration: 1}
+				q := apicontract.RunResumeArgs{ID: runID, Step: "build", PodUID: fixtureHold(runID).PodUID, HoldGeneration: 1}
 				switch reason {
 				case "hold generation changed":
 					h := fixtureHold(runID)

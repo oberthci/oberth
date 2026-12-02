@@ -104,6 +104,7 @@ type RunResumeArgs struct {
 	ID             string `json:"id,omitempty" required:"true" desc:"Select the failed run to resume." sensitive:"false" position:"1"`
 	Commit         string `json:"commit,omitempty" desc:"For a terminal failed run, select the full pushed fix commit at the branch head." sensitive:"false" position:"2"`
 	Step           string `json:"step,omitempty" desc:"Select the live held step to rerun in place." sensitive:"false" position:"0"`
+	PodUID         string `json:"pod_uid,omitempty" desc:"Use the live pod_uid returned by run_hold_list; omit for terminal retry." sensitive:"false" position:"0"`
 	HoldGeneration int64  `json:"hold_generation,omitempty" desc:"Use the live hold generation returned by run_hold_list; omit for terminal retry." min:"0" sensitive:"false" position:"0"`
 }
 
