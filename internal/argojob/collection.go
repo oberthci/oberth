@@ -108,34 +108,54 @@ func collectionAllowed(w *wf.Workflow, historical bool) bool {
 }
 
 func (e *Executor) releaseCollected(ctx context.Context, b nativebinding.RunBinding, w *wf.Workflow) error {
+	owner := e
+	if e.live != nil {
+		owner = e.live
+	}
+	owner.resumeMu.Lock()
+	defer owner.resumeMu.Unlock()
 	historical := w.Spec.TTLStrategy == nil && !slices.Contains(w.Finalizers, nativebinding.RecordFinalizer)
-	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		live, err := e.config.Workflows.Get(ctx, w.Name, meta.GetOptions{})
-		if err != nil {
-			return err
-		}
-		if err := e.verifyObserved(ctx, b, live); err != nil {
-			return err
-		}
-		if !collectionAllowed(live, historical) {
-			return nil
-		}
-		finalizers := slices.DeleteFunc(slices.Clone(live.Finalizers), func(f string) bool { return f == nativebinding.RecordFinalizer })
-		patch := []map[string]any{
-			{"op": "test", "path": "/metadata/uid", "value": b.Workflow.UID},
-			{"op": "replace", "path": "/metadata/resourceVersion", "value": live.ResourceVersion},
-			{"op": "add", "path": "/metadata/finalizers", "value": finalizers},
-		}
-		if live.Spec.TTLStrategy == nil {
-			patch = append(patch, map[string]any{"op": "add", "path": "/spec/ttlStrategy", "value": &wf.TTLStrategy{SecondsAfterCompletion: new(workflowRetentionSeconds)}})
-		}
-		body, _ := json.Marshal(patch)
-		_, err = e.config.Workflows.Patch(ctx, PatchRequest{Name: live.Name, Body: body})
-		return err
+	var mutationErr error
+	retryErr := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		mutationErr = e.releaseCollectedAttempt(ctx, b, w.Name, historical)
+		return mutationErr
 	})
+	// The native retry helper can discard a deadline error without a conflict.
+	if retryErr != nil {
+		return retryErr
+	}
+	return mutationErr
+}
+
+func (e *Executor) releaseCollectedAttempt(ctx context.Context, b nativebinding.RunBinding, name string, historical bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	live, err := e.config.Workflows.Get(ctx, name, meta.GetOptions{})
+	if err != nil {
+		return err
+	}
+	if err := e.verifyObserved(ctx, b, live); err != nil {
+		return err
+	}
+	if !collectionAllowed(live, historical) {
+		return nil
+	}
+	if err := e.deleteCollectedPods(ctx, live); err != nil {
+		return err
+	}
+	finalizers := slices.DeleteFunc(slices.Clone(live.Finalizers), func(f string) bool { return f == nativebinding.RecordFinalizer })
+	patch := []map[string]any{
+		{"op": "test", "path": "/metadata/uid", "value": b.Workflow.UID},
+		{"op": "replace", "path": "/metadata/resourceVersion", "value": live.ResourceVersion},
+		{"op": "add", "path": "/metadata/finalizers", "value": finalizers},
+	}
+	if live.Spec.TTLStrategy == nil {
+		patch = append(patch, map[string]any{"op": "add", "path": "/spec/ttlStrategy", "value": &wf.TTLStrategy{SecondsAfterCompletion: new(workflowRetentionSeconds)}})
+	}
+	body, _ := json.Marshal(patch)
+	_, err = e.config.Workflows.Patch(ctx, PatchRequest{Name: live.Name, Body: body})
+	return err
 }
 
 func prepareCollection(w *wf.Workflow) {
@@ -143,7 +163,7 @@ func prepareCollection(w *wf.Workflow) {
 		w.Spec.TTLStrategy = &wf.TTLStrategy{SecondsAfterCompletion: new(workflowRetentionSeconds)}
 	}
 	if w.Spec.PodGC != nil {
-		// Collection belongs to Workflow TTL after archive, including when the
+		// Pod deletion belongs to archive collection, including when the
 		// author requested earlier Pod GC. Completed Workflows are not reconciled
 		// again by Argo, so no post-completion policy restoration is attempted.
 		w.Spec.PodGC = &wf.PodGC{Strategy: wf.PodGCOnWorkflowCompletion, LabelSelector: &meta.LabelSelector{MatchExpressions: []meta.LabelSelectorRequirement{

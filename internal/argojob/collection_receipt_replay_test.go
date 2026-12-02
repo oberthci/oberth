@@ -38,7 +38,7 @@ func TestArchiveFinalizerReplaysCommittedHandoffWithoutRecapture(t *testing.T) {
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
 	cache := &fake.Cache{WorkflowObject: f.Object}
-	e := argojob.New(argojob.Config{Runs: db, Logs: replayArchives{logs, t}, Workflows: native, Cache: cache, Now: compositionClock})
+	e := argojob.New(argojob.Config{Runs: db, Logs: replayArchives{logs, t}, Pods: &fake.Pods{}, Workflows: native, Cache: cache, Now: compositionClock})
 	cache.Changed(b.Workflow.Name)
 	_ = e.Run(ctx)
 	if !collected {

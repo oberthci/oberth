@@ -196,9 +196,19 @@ source runtime, concrete Store, service, transport or installer imports.
    An already absent Workflow is settled. No missing record is recreated.
    Terminal nodes without a Pod get a durable never-ran or Pod-missing receipt
    after a live absence check; captured partial receipts remain readable and
-   collectible. Native TTL collects owned Pods and ends their PVC holds.
-   Authored Pod GC is replaced by collection at Workflow TTL, with no post-finish
-   restoration. Finished-Workflow collection has its own observation worker,
+   collectible. After archive handoff, the existing collector lists owned Pods
+   in pages of eight and deletes them with UID/resourceVersion preconditions
+   before releasing the record finalizer. Workflow TTL retains the resume window
+   independently. Unfinished Pods are reread live and deleted with the same preconditions before
+   recording receipts: unscheduled Pods without container statuses get never-ran;
+   others get conservative Pod-missing gaps, preserving already captured logs;
+   a crash before the receipt leaves a conservative Pod-missing receipt. Nodes need
+   not be fulfilled once the Workflow is final. Deletion errors retain existing
+   collection ownership/backoff; no cleanup worker or scheduling loop is added.
+   Collection mutations share the native resume write lock. Native Pod GC skips
+   unfulfilled nodes and bypasses archive guards, so authored Pod GC remains fenced,
+   with no post-finish restoration. TestFinishedWorkflowCollectsPendingPodsBeforeWorkflowTTL
+   covers all final phases, an unfulfilled Pending node and an unrecorded owned Pod. Finished-Workflow collection has its own observation worker,
    retry queue, one copy worker and shared API client budget of five requests per
    second with burst one. It admits at most eight Workflow attempts per 15-second
    pass and eight live Pod lookups per attempt, at five collection reads per

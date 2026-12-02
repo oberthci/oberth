@@ -40,7 +40,10 @@ func TestOperationsExplainsLogCleanupAndEviction(t *testing.T) {
 	}
 	text := strings.Join(strings.Fields(string(raw)), " ")
 	for _, fact := range []string{
-		"Archive finalizers fence Workflow/Pod deletion until logs or absence receipts are durable",
+		"Finish removes owned Pods after log handoff",
+		"Unfinished Pods are stopped first",
+		"unscheduled, unstarted Pods get never-ran receipts",
+		"Archive guards give up after 24 hours of failed collection",
 		"300 seconds after success, 24 hours after failure",
 		"Eligible finished log bodies are evicted above the 2 GiB budget",
 		"indexes and trim receipts remain",

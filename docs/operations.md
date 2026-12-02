@@ -20,13 +20,13 @@ with visible ends. Missing duration is unknown. See step, attempt or container l
 windows and earlier output. The `secret` tag marks credential intent, not that a value was read.
 Runs may be Argo-queued, waiting for a node, running, passed, failed or cancelled. Holds show live
 eligible containers. Backfill keeps history; failed archives log a reason and back off to an hour.
-Archive finalizers fence Workflow/Pod deletion until logs or absence receipts are durable.
-Cleanup defaults: 300 seconds after success, 24 hours after failure. Eligible finished log bodies
+Finish removes owned Pods after log handoff. Unfinished Pods are stopped first; unscheduled,
+unstarted Pods get never-ran receipts. Archive guards give up after 24 hours of failed collection.
+Workflow TTL: 300 seconds after success, 24 hours after failure. Eligible finished log bodies
 are evicted above the 2 GiB budget; indexes and trim receipts remain. See [retention settings](
 install.md#review-and-install) and [Workflow TTL settings](../charts/oberth/values.yaml).
 Passing and publication are separate; check publication if a tag has not reached the forge.
 ## Wait, retry and assist
-
 ```sh
 oberth run wait <run>
 oberth run rerun <run>

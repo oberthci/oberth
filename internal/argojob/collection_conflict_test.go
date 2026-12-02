@@ -6,11 +6,13 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/argojob/fake"
 )
 
 func TestCollectionRechecksFinalizersAfterNativeConflict(t *testing.T) {
 	t.Parallel()
-	e, f, b := submitted(t)
+	_, f, b := submitted(t)
+	e := argojob.New(argojob.Config{Workflows: f, Pods: &fake.Pods{}})
 	f.Object.Status.Phase = wf.WorkflowSucceeded
 	f.BeforePatch = func() {
 		f.BeforePatch = nil

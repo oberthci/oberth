@@ -83,7 +83,7 @@ type collectionScan struct {
 func (s *collectionScan) node(ctx context.Context, n wf.NodeStatus) error {
 	e, w := s.executor, s.workflow
 	p := boundPod(w, n, s.pods)
-	if p == nil && capturedNode(n, s.old[n.ID]) {
+	if capturedNode(w, n, p, s.old[n.ID]) {
 		s.entries = append(s.entries, s.old[n.ID]...)
 		return nil
 	}
@@ -105,7 +105,7 @@ func (s *collectionScan) node(ctx context.Context, n wf.NodeStatus) error {
 	}
 	s.pods = withCollectionPod(s.pods, p)
 	if !archivePodFinished(p) {
-		return errors.New("step log source is not settled")
+		return s.unfinishedPod(ctx, n, p)
 	}
 	own := authoredContainerStatuses(nodeTemplate(w, n, admissioncontract.MaxNestingDepth), p)
 	for _, c := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
@@ -125,8 +125,13 @@ func withCollectionPod(pods []*core.Pod, p *core.Pod) []*core.Pod {
 	return append(pods, p)
 }
 
-func capturedNode(n wf.NodeStatus, entries []runlog.ContainerLog) bool {
-	return n.Fulfilled() && len(entries) > 0 && !slices.ContainsFunc(entries, func(e runlog.ContainerLog) bool { return e.State != runlog.Captured })
+func capturedNode(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, entries []runlog.ContainerLog) bool {
+	if p != nil && archivePodFinished(p) {
+		return false
+	}
+	return (n.Fulfilled() || terminalWorkflow(w)) && len(entries) > 0 && !slices.ContainsFunc(entries, func(e runlog.ContainerLog) bool {
+		return e.State != runlog.Captured || p != nil && e.PodUID != string(p.UID)
+	})
 }
 
 func (e *Executor) collectionReceipts(ctx context.Context, id string) (map[string][]runlog.ContainerLog, error) {
@@ -167,23 +172,18 @@ func (e *Executor) collectionPod(ctx context.Context, w *wf.Workflow, n wf.NodeS
 
 func (s *collectionScan) archiveAbsentNode(ctx context.Context, n wf.NodeStatus, entries []runlog.ContainerLog) ([]runlog.ContainerLog, error) {
 	e, b, w := s.executor, s.binding, s.workflow
-	if !n.Fulfilled() || e.config.Logs == nil {
+	if !n.Fulfilled() && !terminalWorkflow(w) || e.config.Logs == nil {
 		return nil, errors.New("step log source is not settled")
 	}
 	gap := runlog.Gap{Reason: runlog.PodMissing, Detail: "The terminal step's Pod is absent from the API."}
 	if len(entries) == 0 {
 		entries = []runlog.ContainerLog{{NodeID: n.ID, Step: s.paths[n.ID].name, Namespace: w.Namespace, PodName: n.ID, PodUID: "absent-" + n.ID, Container: "main", Main: true}}
-		if n.HostNodeName == "" && n.Phase != wf.NodeSucceeded && (n.Outputs == nil || n.Outputs.ExitCode == nil) {
+		if nodeNeverRan(n) {
 			gap = runlog.Gap{Reason: runlog.NotRun}
 		}
 	}
-	for _, entry := range entries {
-		if entry.State == runlog.Captured {
-			continue
-		}
-		if err := e.config.Logs.RecordGap(ctx, b.RunID, entry, gap); err != nil {
-			return nil, err
-		}
+	if err := e.recordCollectionGap(ctx, b.RunID, entries, gap); err != nil {
+		return nil, err
 	}
 	return entries, nil
 }

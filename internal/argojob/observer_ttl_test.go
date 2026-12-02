@@ -78,6 +78,13 @@ func (p ttlPods) Get(ctx context.Context, name string, opts meta.GetOptions) (*c
 	return p.kube.CoreV1().Pods("ci").Get(ctx, name, opts)
 }
 
+func (p ttlPods) List(ctx context.Context, opts meta.ListOptions) (*core.PodList, error) {
+	return p.kube.CoreV1().Pods("ci").List(ctx, opts)
+}
+func (p ttlPods) Delete(ctx context.Context, name string, opts meta.DeleteOptions) error {
+	return p.kube.CoreV1().Pods("ci").Delete(ctx, name, opts)
+}
+
 type ttlCache struct {
 	workflows argotyped.WorkflowInterface
 	pods      *kubefake.Clientset
