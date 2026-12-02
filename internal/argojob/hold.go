@@ -35,7 +35,7 @@ func holdArmed(w *wf.Workflow, n wf.NodeStatus) bool {
 	if values == nil {
 		return false
 	}
-	return armedAttempt(w, n, t, values)
+	return values["OBERTH_HOLD_ATTEMPT"].Value == "0" && values["OBERTH_HOLD_LIMIT"].Value == "0"
 }
 func armedEnvironment(main *core.Container) map[string]core.EnvVar {
 	values := map[string]core.EnvVar{}
@@ -53,20 +53,6 @@ func armedEnvironment(main *core.Container) map[string]core.EnvVar {
 		return nil
 	}
 	return values
-}
-func armedAttempt(w *wf.Workflow, n wf.NodeStatus, t *wf.Template, values map[string]core.EnvVar) bool {
-	limit, err := strconv.Atoi(values["OBERTH_HOLD_LIMIT"].Value)
-	if err != nil || limit < 0 {
-		return false
-	}
-	if values["OBERTH_HOLD_ATTEMPT"].Value == "0" {
-		return limit == 0 && t.RetryStrategy == nil && w.Spec.RetryStrategy == nil
-	}
-	if values["OBERTH_HOLD_ATTEMPT"].Value != "{{retries}}" {
-		return false
-	}
-	order := indexPaths(w)[n.ID].order
-	return len(order) > 0 && order[len(order)-1] == limit
 }
 func holdCandidates(w *wf.Workflow, pods []*core.Pod, run string) []model.LiveHold {
 	out := []model.LiveHold{}

@@ -39,3 +39,10 @@ type HoldResult struct {
 	Outcome     string `json:"outcome"`
 	ExitCode    int    `json:"exit_code"`
 }
+
+// UnarmedStep is an admission decision, without a live Pod or hold authority.
+type UnarmedStep struct {
+	Step   string `json:"step"`
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}

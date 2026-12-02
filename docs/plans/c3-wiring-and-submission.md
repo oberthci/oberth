@@ -123,3 +123,7 @@ oberth.run=1 enters ordinary full admission. Unused assist availability permits 
 cycles or resume origin; C remains the assisted run's tested commit. No observer or patch
 read submits work. Only an explicit caller starts RF, whose ordinary exact-commit pass is
 the promotion prerequisite. `TestPatchCommitStartsUnassistedEvidence` covers this composition.
+
+Explicit assistance with no armed step prints `assist not used: no steps armed` in push
+feedback, including replay. Per-step reasons remain bounded and grouped by reason.
+TestReviewEnabledPushExplainsRefusal guards submission and replay.

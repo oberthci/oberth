@@ -150,6 +150,9 @@ func renderSteps(out io.Writer, steps []any, detail bool) error {
 }
 
 func renderWait(out io.Writer, value map[string]any, detail bool) error {
+	if err := renderUnarmedSteps(out, value); err != nil {
+		return err
+	}
 	if timedOut, _ := value["timed_out"].(bool); timedOut {
 		if err := writeWrapped(out, "Wait timed out."); err != nil {
 			return err

@@ -158,7 +158,7 @@ func TestDelta2ParentRetryCannotEraseHeldFailure(t *testing.T) {
 	t.Parallel()
 	p := delta2Admission(t, delta2Parent)
 	plan := p.View().Plan
-	if len(plan.Entries) != 1 || plan.Entries[0].HoldArmed || plan.Entries[0].HoldEligible || plan.Entries[0].HoldRefusal != "inside a retried group" {
+	if len(plan.Entries) != 1 || plan.Entries[0].HoldArmed || plan.Entries[0].HoldEligible || plan.Entries[0].HoldRefusal != "retries on failure" {
 		t.Fatal("parent retry leaf remained eligible", plan)
 	}
 	leaf := p.View().Workflow.GetTemplateByName("build")
@@ -188,7 +188,7 @@ func TestDelta2ReusedTemplateInsideDynamicGroupIsCovered(t *testing.T) {
 	t.Parallel()
 	p := delta2Admission(t, delta2Dynamic)
 	plan := p.View().Plan
-	if len(plan.Entries) != 3 || plan.Entries[0].HoldArmed || plan.Entries[0].HoldEligible || !plan.Entries[1].Dynamic || plan.Entries[1].HoldArmed || plan.Entries[0].HoldRefusal != "its template is also used where assist cannot apply" {
+	if len(plan.Entries) != 3 || plan.Entries[0].HoldArmed || plan.Entries[0].HoldEligible || !plan.Entries[1].Dynamic || plan.Entries[1].HoldArmed || plan.Entries[0].HoldRefusal != "shared with ineligible use" {
 		t.Fatal("fixture plan", plan)
 	}
 	leaf := p.View().Workflow.GetTemplateByName("build")

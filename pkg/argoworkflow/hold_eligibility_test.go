@@ -86,7 +86,7 @@ func holdSecretRoute(w *wf.Workflow, s *core.SecretKeySelector, route string) st
 func TestBEligibilityBeforeTransformAndAfterSeal(t *testing.T) {
 	t.Parallel()
 	w := simpleWorkflow()
-	w.Spec.RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(0))}
+	w.Spec.RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(0)), RetryPolicy: wf.RetryPolicyOnError}
 	w.Spec.Templates[0].Container.Command = nil
 	w.Spec.TemplateDefaults = &wf.Template{Container: &core.Container{Command: []string{"true"}}}
 	hook := identityHooks()
@@ -151,8 +151,8 @@ func TestBEligibilityShapeAndRetryClauses(t *testing.T) {
 		{"expression", func(w *wf.Workflow) {
 			w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(1)), Expression: "true"}
 		}},
-		{"OnError", func(w *wf.Workflow) {
-			w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(1)), RetryPolicy: wf.RetryPolicyOnError}
+		{"Always", func(w *wf.Workflow) {
+			w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: wf.RetryPolicyAlways}
 		}},
 		{"container set", func(w *wf.Workflow) {
 			w.Spec.Templates[0].Container = nil
@@ -170,7 +170,7 @@ func TestBEligibilityShapeAndRetryClauses(t *testing.T) {
 			}
 		})
 	}
-	for _, policy := range []wf.RetryPolicy{"", wf.RetryPolicyAlways, wf.RetryPolicyOnFailure} {
+	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError, wf.RetryPolicyOnTransientError} {
 		w := simpleWorkflow()
 		w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(0)), RetryPolicy: policy}
 		if !holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0].HoldEligible {

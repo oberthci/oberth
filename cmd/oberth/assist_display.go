@@ -14,6 +14,9 @@ func assistSummary(run map[string]any) string {
 		return fmt.Sprintf("assisted ×%d", count)
 	}
 	if run["assist_requested"] == true && !strings.HasSuffix(publicText(run["display_reason"]), "; not evidence") {
+		if rows, ok := run["unarmed_steps"].([]any); ok && len(rows) > 0 {
+			return "assist requested (unused)"
+		}
 		return "assist available (unused)"
 	}
 	return ""
@@ -37,6 +40,9 @@ func renderAssistFacts(out io.Writer, run map[string]any, detail bool) error {
 		if err := writeWrapped(out, text); err != nil {
 			return err
 		}
+	}
+	if err := renderUnarmedSteps(out, run); err != nil {
+		return err
 	}
 	if detail {
 		if rows, ok := run["assist_cycles"].([]any); ok {
@@ -62,4 +68,21 @@ func assistStep(value any) string {
 		return name
 	}
 	return "root"
+}
+
+func renderUnarmedSteps(out io.Writer, value map[string]any) error {
+	steps, _ := value["unarmed_steps"].([]any)
+	if len(steps) == 0 {
+		return nil
+	}
+	rows := [][]string{{"STEP", "ASSIST"}}
+	for _, value := range steps {
+		step := value.(map[string]any)
+		name := publicText(step["step"])
+		if name == "" {
+			name = publicText(step["name"])
+		}
+		rows = append(rows, []string{name, publicText(step["reason"])})
+	}
+	return renderTable(out, rows)
 }

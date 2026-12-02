@@ -1,23 +1,27 @@
 package argoworkflow
 
-import "github.com/oberthci/oberth/internal/admissioncontract"
+import (
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
+)
 
 const (
-	holdRetriedGroup = "inside a retried group"
-	holdLoop         = "inside a loop"
-	holdSharedUse    = "its template is also used where assist cannot apply"
+	holdRetriesFailure   = "retries on failure"
+	holdRetryUnsupported = "has unsupported retry policy"
+	holdLoop             = "inside a loop"
+	holdSharedUse        = "shared with ineligible use"
 )
 
 type holdInvocations struct {
 	uses          map[*node]map[string]bool
 	omitted       map[*call]bool
-	workflowRetry bool
+	workflowRetry *wf.RetryStrategy
 }
 
 // holdInvocationRefusals includes uses hidden by bounded or dynamic plan entries.
 // Each resolved node/context is visited once, independently of invocation count.
 func (g *graph) holdInvocationRefusals(plan admissioncontract.Plan, omitted map[*call]bool) map[string]string {
-	u := holdInvocations{uses: map[*node]map[string]bool{}, omitted: omitted, workflowRetry: g.workflow.Spec.RetryStrategy != nil}
+	u := holdInvocations{uses: map[*node]map[string]bool{}, omitted: omitted, workflowRetry: g.workflow.Spec.RetryStrategy}
 	for _, c := range g.roots {
 		u.invoke(c, "")
 	}
@@ -64,8 +68,8 @@ func (u *holdInvocations) visit(n *node, reason string) {
 		u.uses[n] = reasons
 	}
 	reasons[reason] = true
-	if reason == "" && !leaf(n.template) && (n.template.RetryStrategy != nil || u.workflowRetry) {
-		reason = holdRetriedGroup
+	if reason == "" && !leaf(n.template) {
+		reason = u.groupRetryRefusal(n)
 	}
 	for _, c := range n.calls {
 		u.invoke(c, reason)
@@ -76,10 +80,18 @@ func holdUseRefusal(reasons map[string]bool) string {
 	if reasons[""] && len(reasons) > 1 {
 		return holdSharedUse
 	}
-	for _, reason := range []string{holdLoop, holdRetriedGroup, holdSharedUse} {
+	for _, reason := range []string{holdLoop, holdRetriesFailure, holdRetryUnsupported, holdSharedUse} {
 		if reasons[reason] {
 			return reason
 		}
 	}
 	return ""
+}
+
+func (u *holdInvocations) groupRetryRefusal(n *node) string {
+	strategy := n.template.RetryStrategy
+	if strategy == nil {
+		strategy = u.workflowRetry
+	}
+	return holdRetryRefusal(strategy)
 }

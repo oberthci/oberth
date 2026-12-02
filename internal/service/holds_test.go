@@ -25,6 +25,10 @@ func heldFixture(t *testing.T) *fixture {
 	f := setup(t)
 	r := f.seed(stepmodel.RunRunning)
 	r.Origin.AssistRequested = true
+	for i := range r.Admission.Plan.Entries {
+		r.Admission.Plan.Entries[i].HoldEligible = true
+		r.Admission.Plan.Entries[i].HoldArmed = true
+	}
 	r.Origin.WorkflowName = "workflow"
 	r.Origin.WorkflowUID = "workflow-uid"
 	f.store.native.SeedRun(r)

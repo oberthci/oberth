@@ -110,7 +110,8 @@ steps_unknown,findings
 FROM runs WHERE id=?`
 
 func readRun(ctx context.Context, tx *sql.Tx, id string, admissionBody bool) (stateport.Run, error) {
-	column := "NULL"
+	column := `CASE WHEN json_extract(origin,'$.assist_requested')=1 AND length(admission)>0
+THEN json_object('plan',json_extract(admission,'$.plan')) END`
 	if admissionBody {
 		column = "admission"
 	}

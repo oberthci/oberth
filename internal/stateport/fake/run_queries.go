@@ -87,7 +87,11 @@ func queryProjection(r stateport.Run, record bool) stateport.Run {
 	r.Assistance = stateport.Run{}.Assistance
 	r.RunSummary = runSummary(r)
 	if record {
+		plan := r.Admission.Plan
 		r.Admission = stateport.Run{}.Admission
+		if r.Origin.AssistRequested {
+			r.Admission.Plan = plan
+		}
 	}
 	return r.Clone()
 }

@@ -41,17 +41,10 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	if !holdConfigured(p) {
 		return limited()
 	}
-	strategy := t.RetryStrategy
-	limit := "0"
-	attempt := "0"
-	if strategy != nil {
-		limit = strategy.Limit.String()
-		attempt = "{{retries}}"
-	}
 	main.Command = append([]string{holdBinary, "run", "--"}, main.Command...)
 	values := []core.EnvVar{
-		{Name: "OBERTH_HOLD_ATTEMPT", Value: attempt},
-		{Name: "OBERTH_HOLD_LIMIT", Value: limit},
+		{Name: "OBERTH_HOLD_ATTEMPT", Value: "0"},
+		{Name: "OBERTH_HOLD_LIMIT", Value: "0"},
 		{Name: "OBERTH_HOLD_TTL", Value: strconv.FormatInt(int64(p.HoldTTL/time.Second), 10)},
 		{Name: "OBERTH_HOLD_POD_UID", ValueFrom: &core.EnvVarSource{FieldRef: &core.ObjectFieldSelector{FieldPath: "metadata.uid"}}},
 		{Name: "OBERTH_HOLD_PROTOCOL", Value: "3"},

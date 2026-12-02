@@ -87,7 +87,7 @@ Native execution never selects grants again. CI never selects a release
 identity; missing CI accounts refuse without fallback.
 
 **Delta:** Assist uses the single [release gate](#assist-enablement). Eligible
-failed final-attempt containers offer list, exec and release, with no continue
+failed containers on their current attempt offer list, exec and release, with no continue
 or file tool. An audited inspection dispatch, an armed run without proven physical Pod continuity for every node that ran, or an armed step whose final result is neither success nor a positive never-run skip excludes
 the run from CI, promotion and publication evidence. Commands use the step
 identity and mounts, may change files and
@@ -98,11 +98,11 @@ image contents, fetched values or readable shared and previously written state. 
 
 C4 computes eligibility over authored effective templates before the assist
 transform and freezes it in the sealed plan. Unknown decisions are ineligible;
-Assist applies only to steps the plan lists one to one: leaves beneath retried
-groups and loop expansions stay unarmed, and every resolved use of a template,
+Assist applies only to steps the plan lists one to one: leaves beneath groups
+that retry failures and loop expansions stay unarmed, and every resolved use of a template,
 including uses hidden beneath dynamic or bounded subtree placeholders, must be
-represented by an eligible plan entry before that template is wrapped. A leaf's
-own retries remain supported. C5 records actual arming
+represented by an eligible plan entry before that template is wrapped. Error-only
+retry policies remain supported for leaves and groups. C5 records actual arming
 on the sealed plan entries. Authored helper paths or environment names remain
 admissible as on main and make the colliding step ineligible. Inline steps and DAG
 tasks use the same graph node keys; native lookup follows their boundary and
@@ -313,3 +313,17 @@ hold transfers a pushed checkout or creates a successor. Attempt counts include 
 resume and unknown dispatch, not successful fixes. Revert changed binary files before release.
 Never print secrets or the environment during assistance. These instructions do not activate
 the gate or waive the existing Pod-replacement/retry-authority reviews and real native walks.
+
+Explicit bash and /usr/bin/env commands use the same hold wrapper, preserving argv and
+image. OnError and OnTransientError strategies can arm; the helper holds the current
+failed command without waiting for the authored error-retry limit. Native retry strategy,
+limit and backoff remain unchanged. Always, OnFailure and omitted policy refuse with
+`not armed: retries on failure`, including zero limits and inherited group policies.
+Expression-only retry uses Argo's Always default and also refuses. An explicit error-only
+policy may narrow retries with an expression without losing eligibility. Unknown policies
+remain ineligible. TestAssistProductionRetryShapes reproduces the confirmed retry shape of
+both runs; TestAssistFailureRetryPoliciesStayUnarmed and
+TestAssistFailureRetryAncestorRefusesErrorOnlyLeaf guard the exclusion.
+TestAssistInheritedErrorRetryPolicies checks defaults, workflow, group and explicit override;
+TestErrorRetryWrapperHoldsFirstFailedExit and TestErrorOnlyRetriesDiscoverEveryFailedAttempt
+verify immediate hold and native discovery on every error-retry attempt.

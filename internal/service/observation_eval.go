@@ -31,7 +31,7 @@ func (s *Service) evaluateRunObservation(ctx context.Context, a actor.Actor, v *
 	if err != nil {
 		return nil, false, err
 	}
-	out := apicontract.WaitResult{Run: &view}
+	out := apicontract.WaitResult{Run: &view, UnarmedSteps: unarmedSteps(r)}
 	if state.Until == "held" {
 		return s.evaluateHoldObservation(ctx, holdEvaluation{v, state, r, out})
 	}

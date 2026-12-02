@@ -38,7 +38,7 @@ func TestReviewInheritedRetryArming(t *testing.T) {
 	for _, v := range p.View().Workflow.Spec.Templates[0].Container.Env {
 		values[v.Name] = v.Value
 	}
-	if values["OBERTH_HOLD_ATTEMPT"] != "{{retries}}" || values["OBERTH_HOLD_LIMIT"] != "2" {
+	if values["OBERTH_HOLD_ATTEMPT"] != "0" || values["OBERTH_HOLD_LIMIT"] != "0" {
 		t.Fatal(values)
 	}
 }

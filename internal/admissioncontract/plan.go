@@ -40,3 +40,18 @@ type PlanEntry struct {
 	HoldEligible     bool   `json:"hold_eligible,omitempty"`
 	HoldRefusal      string `json:"hold_refusal,omitempty"`
 }
+
+// UnarmedReason qualifies an admitted step without replacing its native outcome.
+func (e PlanEntry) UnarmedReason() string {
+	if e.HoldArmed {
+		return ""
+	}
+	if e.HoldRefusal == "" {
+		return "not armed: reason unavailable"
+	}
+	reason := "not armed: " + e.HoldRefusal
+	if len([]rune(reason)) > 40 {
+		return "not armed: ineligible template"
+	}
+	return reason
+}

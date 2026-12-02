@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -111,19 +110,16 @@ func holdRetryRefusal(r *wf.RetryStrategy) string {
 	if r == nil {
 		return ""
 	}
-	if r.Expression != "" || r.Limit == nil {
-		return "has unsupported retries"
+	switch r.RetryPolicyActual() {
+	case wf.RetryPolicyOnError, wf.RetryPolicyOnTransientError:
+		return ""
+	case wf.RetryPolicyAlways, wf.RetryPolicyOnFailure:
+		return holdRetriesFailure
+	default:
+		return holdRetryUnsupported
 	}
-	policy := r.RetryPolicyActual()
-	if policy != wf.RetryPolicyOnFailure && policy != wf.RetryPolicyAlways {
-		return "has unsupported retry policy"
-	}
-	limit, err := strconv.ParseInt(r.Limit.String(), 10, 64)
-	if err != nil || limit < 0 {
-		return "has unresolved retry limit"
-	}
-	return ""
 }
+
 func holdReadsSecret(t *wf.Template, shared []core.Volume) bool {
 	mounted := map[string]bool{}
 	for _, c := range containers(t) {

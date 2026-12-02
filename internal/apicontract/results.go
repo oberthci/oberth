@@ -14,9 +14,10 @@ import (
 // RunRecord is one run as run_get and run_list return it: the run projection
 // and the recorded cause of the run, both visible only inside the caller's scope.
 type RunRecord struct {
-	AssistCycles    []AssistCycle      `json:"assist_cycles,omitzero"`
-	NextAssistAfter *int64             `json:"next_assist_after,omitempty"`
-	LogUsage        *logcontract.Usage `json:"log_usage,omitempty"`
+	UnarmedSteps    []model.UnarmedStep `json:"unarmed_steps,omitempty"`
+	AssistCycles    []AssistCycle       `json:"assist_cycles,omitzero"`
+	NextAssistAfter *int64              `json:"next_assist_after,omitempty"`
+	LogUsage        *logcontract.Usage  `json:"log_usage,omitempty"`
 	stepmodel.RunSummary
 	model.RunCause
 	// SelectedFile is the explicit workflow choice, including refused admissions.
@@ -38,6 +39,7 @@ type RunCounts struct {
 	Cancelled int `json:"cancelled"`
 }
 type WaitResult struct {
+	UnarmedSteps   []model.UnarmedStep   `json:"unarmed_steps,omitempty"`
 	HeldNotices    []model.HeldNotice    `json:"held_notices,omitempty"`
 	SnapshotNeeded bool                  `json:"snapshot_needed,omitempty"`
 	HoldsDrained   bool                  `json:"holds_drained,omitempty"`

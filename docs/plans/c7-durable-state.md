@@ -290,3 +290,7 @@ TestSchema11RepairsPickupOperators and TestAssistLatestOutcomeBeyondHistoryPage 
 facts. The shared cycle_pages contract checks counts beyond 200 cycles and isolates maps.
 
 A requested but never-held assist run remains ordinary evidence and is purgeable. Retention and archive handoff protect recorded assist cycles. The verdict transaction also excludes any run with an assist cycle or run.held event, including out-of-band reruns and tolerated failures after abandon or expiry. `TestNeverHeldAssistRequestCanBeArchivedAndPurged`, `TestRecordedAssistExcludedInVerdictTransaction` and `TestAssistCycleCommitSurvivesCrashBeforeDispatch` guard these facts.
+
+Assist-requested metadata lookups project only the sealed plan alongside history metadata;
+ordinary lookups omit it. No workflow body is decoded for these arming diagnostics.
+TestUnarmedPlanMetadataSurvivesInvalidWorkflow guards both paths.

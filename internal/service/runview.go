@@ -85,6 +85,7 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if err != nil {
 		return out, err
 	}
+	out.UnarmedSteps = unarmedSteps(r)
 	out.LogUsage = &usage
 	return out, nil
 }

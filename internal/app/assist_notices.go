@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"slices"
+	"strings"
 )
 
 type assistRefusal struct{ name, reason string }
@@ -10,9 +12,12 @@ type assistRefusal struct{ name, reason string }
 func assistRefusals(enabled bool, plan admissioncontract.Plan) []assistRefusal {
 	var refusals []assistRefusal
 	if enabled {
+		if !slices.ContainsFunc(plan.Entries, func(e admissioncontract.PlanEntry) bool { return e.HoldArmed }) {
+			refusals = append(refusals, assistRefusal{reason: "no steps armed"})
+		}
 		for _, e := range plan.Entries {
-			if !e.HoldEligible && e.HoldRefusal != "" {
-				refusals = append(refusals, assistRefusal{e.Name, e.HoldRefusal})
+			if reason := e.UnarmedReason(); reason != "" {
+				refusals = append(refusals, assistRefusal{e.Name, strings.TrimPrefix(reason, "not armed: ")})
 			}
 		}
 	}

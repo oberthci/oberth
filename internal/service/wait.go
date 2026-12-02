@@ -104,6 +104,7 @@ func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (obser
 	if err != nil {
 		return out, err
 	}
+	out.result.UnarmedSteps = unarmedSteps(o.run)
 	out.state, out.result.Run = r, &current
 	out.holds, err = s.waitHolds(wait, r, o)
 	return out, err

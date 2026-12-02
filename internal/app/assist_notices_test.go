@@ -9,7 +9,7 @@ import (
 
 func TestReviewAssistRefusalLines(t *testing.T) {
 	t.Parallel()
-	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", HoldEligible: true}, {Path: "deploy", Name: "deploy", HoldRefusal: "reads a secret"}, {Path: "fetch", Name: "fetch", HoldRefusal: "uses artifacts"}}}
+	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", HoldEligible: true, HoldArmed: true}, {Path: "deploy", Name: "deploy", HoldRefusal: "reads a secret"}, {Path: "fetch", Name: "fetch", HoldRefusal: "uses artifacts"}}}
 	want := []string{"assist not used: deploy: reads a secret", "assist not used: fetch: uses artifacts"}
 	if got := assistRefusalLines(assistRefusals(true, plan)); !slices.Equal(got, want) {
 		t.Fatal(got)
@@ -35,11 +35,11 @@ func TestRefusalReasonsAreUniqueBoundedAcrossRuns(t *testing.T) {
 		plan.Entries = append(plan.Entries, admissioncontract.PlanEntry{Name: "publish", Template: "shared", Path: "release.publish(3:linux-amd64)", HoldRefusal: "has container restart policy"})
 	}
 	r := PushResult{assistNotUsed: append(assistRefusals(true, plan), assistRefusals(true, plan)...)}
-	if got := r.Lines(); len(got) != 1 || got[0] != "assist not used: publish: has container restart policy" {
+	if got := r.Lines(); len(got) != 2 || got[0] != "assist not used: no steps armed" || got[1] != "assist not used: publish: has container restart policy" {
 		t.Fatal(got)
 	}
 	plan.Entries[0].Name = strings.Repeat("s", 63)
-	if got := assistRefusalLines(assistRefusals(true, plan)); len(got) != 1 || got[0] != "assist not used: has container restart policy" {
+	if got := assistRefusalLines(assistRefusals(true, plan)); len(got) != 2 || got[1] != "assist not used: has container restart policy" {
 		t.Fatal(got)
 	}
 }
@@ -63,7 +63,7 @@ func TestRefusalSummaryCapsDistinctReasons(t *testing.T) {
 
 func TestInvocationRefusalsStayCompleteAndUnique(t *testing.T) {
 	t.Parallel()
-	reasons := []string{"inside a retried group", "its template is also used where assist cannot apply", "inside a loop"}
+	reasons := []string{"retries on failure", "its template is also used where assist cannot apply", "inside a loop"}
 	var refusals []assistRefusal
 	for _, reason := range reasons {
 		for range 3 {
