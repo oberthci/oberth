@@ -63,8 +63,7 @@ func TestObservationRetainedBudgets(t *testing.T) {
 	for i := range 3 {
 		owner := fmt.Sprintf("agent-%d", i)
 		for j := range 1024 {
-			v := budgetObservation(s, owner, j)
-			v.Status = "cancelled"
+			v := settledObservation(s, owner, j, "cancelled")
 			requireOK(t, s.InsertObservation(t.Context(), v))
 		}
 		v := budgetObservation(s, owner, 1024)
@@ -111,6 +110,7 @@ func TestObservationRetentionEvictsLargestOwnersOldestFinished(t *testing.T) {
 			v.Status = "completed"
 			if tc.owner == "small" {
 				v.Created = v.Created.Add(-4 * time.Hour)
+				v.Updated = v.Created
 			} else if i < 2 {
 				// Both live and overdue, unsettled Tasks must survive eviction.
 				v.Status = "working"
@@ -121,6 +121,7 @@ func TestObservationRetentionEvictsLargestOwnersOldestFinished(t *testing.T) {
 			} else if i == 99 {
 				v.Status = "failed"
 				v.Created = v.Created.Add(-2 * time.Hour)
+				v.Updated = v.Created
 			}
 			requireOK(t, s.InsertObservation(t.Context(), v))
 		}
@@ -150,6 +151,30 @@ func TestObservationRetentionEvictsLargestOwnersOldestFinished(t *testing.T) {
 	}
 }
 
+// A result that settled less than an hour ago keeps its promised hour.
+func TestObservationRetentionKeepsFreshResults(t *testing.T) {
+	s := sizedObservationStore(t, 1)
+	for i := range 1024 {
+		v := budgetObservation(s, fmt.Sprint(i/64), i)
+		v.Status = "completed"
+		requireOK(t, s.InsertObservation(t.Context(), v))
+	}
+	requireObservationRefusal(t, s.InsertObservation(t.Context(), budgetObservation(s, "extra", 0)), "Observation retention limit reached.")
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE observations SET value=json_set(value,'$.Updated',?) WHERE id='0-0'`, s.options.Clock().UTC().Add(-2*time.Hour).Format(time.RFC3339Nano))
+	requireOK(t, err)
+	requireOK(t, s.InsertObservation(t.Context(), budgetObservation(s, "extra", 0)))
+	if _, err := s.Observation(t.Context(), "0", "0-0"); err == nil {
+		t.Fatal("eviction skipped the only settled result")
+	}
+}
+
+func settledObservation(s *Store, owner string, i int, status string) stateport.ObservationRecord {
+	v := budgetObservation(s, owner, i)
+	v.Status, v.Created = status, v.Created.Add(-2*time.Hour)
+	v.Updated = v.Created
+	return v
+}
+
 func TestObservationRetentionNeverEvictsUnsettledTasks(t *testing.T) {
 	s := sizedObservationStore(t, 1)
 	for i := range 1024 {
@@ -160,7 +185,7 @@ func TestObservationRetentionNeverEvictsUnsettledTasks(t *testing.T) {
 	extra := budgetObservation(s, "extra", 0)
 	requireObservationRefusal(t, s.InsertObservation(t.Context(), extra), "Observation retention limit reached.")
 	v := budgetObservation(s, "0", 0)
-	v.Status, v.Revision = "cancelled", 2
+	v.Status, v.Revision, v.Updated = "cancelled", 2, v.Created.Add(-2*time.Hour)
 	saved, err := s.SaveObservation(t.Context(), v, 1)
 	requireOK(t, err)
 	if !saved {

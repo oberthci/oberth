@@ -70,15 +70,18 @@ func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.Obs
 
 const observationCountQuery = `SELECT count(*) FROM observations`
 
-// Only terminal Tasks are eligible; overdue working Tasks still need settlement.
+// Only terminal Tasks finished at least an hour ago are eligible: overdue working
+// Tasks still need settlement, and a fresh result keeps its promised hour.
 func (s *Store) evictObservation(ctx context.Context, tx *sql.Tx) error {
+	settled := s.options.Clock().UTC().Add(-time.Hour).Format(time.RFC3339Nano)
 	result, err := tx.ExecContext(ctx, `DELETE FROM observations WHERE id=(
  SELECT id FROM observations
  WHERE owner=(SELECT owner FROM observations GROUP BY owner
-  HAVING sum(status IN ('completed','cancelled','failed'))>0
+  HAVING sum(status IN ('completed','cancelled','failed') AND julianday(json_extract(value,'$.Updated'))<=julianday(?1))>0
   ORDER BY count(*) DESC,owner LIMIT 1)
  AND status IN ('completed','cancelled','failed')
- ORDER BY json_extract(value,'$.Created'),id LIMIT 1)`)
+ AND julianday(json_extract(value,'$.Updated'))<=julianday(?1)
+ ORDER BY json_extract(value,'$.Created'),id LIMIT 1)`, settled)
 	if err != nil {
 		return databaseError(err)
 	}
