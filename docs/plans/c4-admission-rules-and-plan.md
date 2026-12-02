@@ -257,8 +257,8 @@ run-secret matching on patch reads is defence in depth under C2's existing exec 
 not a second admission layer or a guarantee about encoded/undeclared secrets. The single release gate enables assistance for eligible branch runs by default.
 
 Assistance retry eligibility uses the effective Argo retry policy for each leaf and
-surrounding group: OnError and OnTransientError may arm; Always, OnFailure and omitted
+surrounding group: only OnError may arm; OnTransientError, Always, OnFailure and omitted
 policy stay unarmed with `not armed: retries on failure`. Expression-only retry inherits
 Argo's Always default. Native retry limits, backoff and expression remain authored.
 TestAssistProductionRetryShapes and TestHoldRetryPolicyDecisionIgnoresErrorRetryBudget
-check the policy decision; TestAssistFailureRetryAncestorRefusesErrorOnlyLeaf checks ancestry.
+check the policy decision; TestAssistFailureRetryAncestorRefusesErrorOnlyLeaf checks ancestry. TestHoldRetryPolicyMatchesPinnedController exercises the pinned controller with failed exit 7 and a transient termination message.

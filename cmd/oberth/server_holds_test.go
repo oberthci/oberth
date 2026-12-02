@@ -104,10 +104,13 @@ func TestHoldNativeAdapterRefusesMissingBinding(t *testing.T) {
 		p.found = false
 		p.findErr = fault
 		h := heldRuns{p}
-		_, listErr := h.List(t.Context(), p.run)
+		rows, listErr := h.List(t.Context(), p.run)
+		if !errors.Is(listErr, fault) || len(rows) != 0 {
+			t.Fatal("missing workflow changed list result", rows, listErr)
+		}
 		_, execErr := h.Exec(t.Context(), p.run, p.hold, service.HoldInspection{Args: apicontract.RunHoldExecArgs{Argv: []string{"true"}}})
 		releaseErr := h.Abandon(t.Context(), p.run, p.hold)
-		for _, err := range []error{listErr, execErr, releaseErr} {
+		for _, err := range []error{execErr, releaseErr} {
 			if err == nil || fault != nil && !errors.Is(err, fault) {
 				t.Fatal("missing binding was not refused", err)
 			}

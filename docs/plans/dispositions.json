@@ -9390,16 +9390,16 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "3681a569b8b754804ce7ba93593a4d3bfd04c92e363a38b48c7b57baee1244f7",
+    "docs/plans/c1-transport-and-tool-registry.md": "14a9bc0388459f94d6f4067f1f976ee328fdcbba3d6810f8d1c73c13f49acfd1",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
     "docs/plans/c11-cli-and-server-composition.md": "bc4efd9de4571e09cac05b69d8e07a7b25a3acd5864ee1bf2c59f176437b5ff4",
-    "docs/plans/c12-agent-client.md": "10d6bc495ae9c97023f67b0b2c2caaa3b1a2f8a983ba25f2a2c746d5891b6f77",
-    "docs/plans/c13-own-pipelines.md": "484a485bd59da194c24d098c7ad5251ca3c4235dab08f39b914eb51a8ed793c0",
+    "docs/plans/c12-agent-client.md": "9e07f84699e7586c01bf8fe479156ed8a05f9110a280d816aeb4ae1ed9f7e334",
+    "docs/plans/c13-own-pipelines.md": "c1a8735d3a6b6bff5f6caf4b41dd19571990fe0ffda39e5726777ac538e80330",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "2a927bd1a24c3e01aa60b9f7771d71cd9874234f779d4f807fccd4885eec121b",
-    "docs/plans/c3-wiring-and-submission.md": "4e3573e20aefee7469923eba53548b2c893f6f1ca3f37602f830c9d8242d4d2b",
-    "docs/plans/c4-admission-rules-and-plan.md": "e9ebea8e1bc49d49d4af05a6cb03f3e05b5bec5e525bd822ef35951de9226daa",
-    "docs/plans/c5-native-execution.md": "1c9d485b9907b7d495ef674be5ab623b119ec0bc3de8eb83428e71e79e3bf341",
+    "docs/plans/c2-service-actions-and-history.md": "43e7afb6478af94ac8139927b3dc3a727e79bbd5a6277f5ba7844f30eebdef53",
+    "docs/plans/c3-wiring-and-submission.md": "306433b35098617c85b557a07f1a58f5083a15ca32c8cfedf50b32ef2d5214e7",
+    "docs/plans/c4-admission-rules-and-plan.md": "07c5593e74353c2b6bd34e3aa13dd66b6b5db8f888dee8325aefbbeff303592a",
+    "docs/plans/c5-native-execution.md": "d4f54e9580797d36041f05d7e3659e491f0285c6c3c1cc8224bf3ed63cd9f869",
     "docs/plans/c6-source-delivery.md": "e7eb9157db9d4a0aae5b72c89a15be878ac6565b33ecd8670c515f8156db9e4e",
     "docs/plans/c7-durable-state.md": "ca63b153e389c2fd61f9e9a8c7d0b6812c1185cfc6ee042e0a02beeb7f91f511",
     "docs/plans/c8-logs.md": "f756d896d4f9e1bfb4c9e43dea7374a31724c3b25960f12d18fbae844ff2d238",
@@ -10765,14 +10765,14 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "3. **Delta:** Tests run once, uncached, with the race detector over `./...`; tools are pinned in `go.mod`. A failing test, missing event or cleanup failure cannot become green through wrapper success. No vulnerability scanners run in the own pipelines. Assist remains off pending review and real-cluster checks; runs with an audited inspection exec or an armed step without a succeeded final native result lose evidence eligibility. Asking for assist alone does not.",
+      "basis": "3. **Delta:** Tests run once, uncached, with the race detector over `./...`; tools are pinned in `go.mod`. A failing test, missing event or cleanup failure cannot become green through wrapper success. No vulnerability scanners run in the own pipelines. Assist remains off pending review and real-cluster checks; runs with an audited inspection exec or any armed attempt without a succeeded native result lose evidence eligibility. Asking for assist alone does not.",
       "rows": [
         {
           "category": "Folded issues",
           "name": "#1606",
           "disposition": "CHANGE",
           "reason": "Carry native-source Go VCS stamping policy (-buildvcs=false for unsuitable source metadata), cold private-cache budgets/deadlines and scoped source Git from the four named hotfix commits.",
-          "basis": "3. **Delta:** Tests run once, uncached, with the race detector over `./...`; tools are pinned in `go.mod`. A failing test, missing event or cleanup failure cannot become green through wrapper success. No vulnerability scanners run in the own pipelines. Assist remains off pending review and real-cluster checks; runs with an audited inspection exec or an armed step without a succeeded final native result lose evidence eligibility. Asking for assist alone does not."
+          "basis": "3. **Delta:** Tests run once, uncached, with the race detector over `./...`; tools are pinned in `go.mod`. A failing test, missing event or cleanup failure cannot become green through wrapper success. No vulnerability scanners run in the own pipelines. Assist remains off pending review and real-cluster checks; runs with an audited inspection exec or any armed attempt without a succeeded native result lose evidence eligibility. Asking for assist alone does not."
         }
       ],
       "predicates": []

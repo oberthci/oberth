@@ -142,7 +142,7 @@ Installation policy follows [C9 invariant 7](c9-install-and-upgrade.md#invariant
    pinned in `go.mod`. A failing test, missing event or cleanup failure cannot
    become green through wrapper success. No vulnerability scanners run in the
    own pipelines. Assist remains off pending review and real-cluster checks;
-   runs with an audited inspection exec or an armed step without a succeeded final
+   runs with an audited inspection exec or any armed attempt without a succeeded
    native result lose evidence eligibility. Asking for assist alone does not. Tests on the gittest fixture run the packaged static Git, exported from the run's checked base and named in `OBERTH_TEST_GIT`, so they wait for the base pull: a failed pull leaves the push without a test result, and resource requests govern concurrent Go steps.
 4. Resource requests, limits, scratch, deadlines, parallelism and synchronization remain
    YAML-owned. Keep native workflow/publication locks where already authored. No server

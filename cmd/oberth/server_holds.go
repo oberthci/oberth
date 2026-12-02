@@ -37,9 +37,12 @@ func (h heldRuns) binding(ctx context.Context, r stateport.Run) (nativebinding.R
 	return b, err
 }
 func (h heldRuns) List(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
-	b, err := h.binding(ctx, r)
+	b, found, err := h.native.Find(ctx, r)
 	if err != nil {
 		return nil, err
+	}
+	if !found {
+		return []model.LiveHold{}, nil
 	}
 	return h.native.Holds(ctx, b)
 }

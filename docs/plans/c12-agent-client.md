@@ -119,7 +119,7 @@ Native results are authoritative; the original code is best-effort diagnostic
 text. Eligibility excludes declared and resolved secret routes, without
 certifying image contents, fetched values or readable shared state. Promote
 only a passing run for the exact commit with neither an audited inspection exec
-nor an armed step without a succeeded final native result. Merely
+nor an armed attempt without a succeeded native result. Merely
 requesting assist leaves evidence ordinary; a command audit marks the run before
 dispatch, even if that dispatch fails. Finish also marks a run when any sealed armed step did not succeed, including a
 missing native result. Armed steps that all succeeded stay ordinary unless
