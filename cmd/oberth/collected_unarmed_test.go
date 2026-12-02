@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -22,13 +25,65 @@ type collectedHoldPorts struct {
 }
 
 func TestUnarmedHoldListSurvivesCollectedWorkflow(t *testing.T) {
-	p := newHoldProbe(t)
-	p.run.ID = "19541954195419541954195419541954"
-	p.found = false // The production adapter's native lookup no longer finds the Workflow.
-	p.run.Status, p.run.Repo = stepmodel.RunFailed, "origin/team/repo"
-	p.run.Origin.AssistRequested, p.run.Origin.WorkflowUID = true, "workflow-uid"
-	p.run.HasAdmission = true
-	p.run.Admission.Plan = admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "verify-immutability", HoldRefusal: "retries on failure"}}}
+	checkUnavailableUnarmedList(t, "collected", true)
+}
+
+func TestUnarmedHoldListSurvivesNativeLookupFailure(t *testing.T) {
+	for _, kind := range []string{"lookup", "holds"} {
+		for _, diagnostic := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/diagnostic=%v", kind, diagnostic), func(t *testing.T) {
+				checkUnavailableUnarmedList(t, kind, diagnostic)
+			})
+		}
+	}
+}
+
+func checkUnavailableUnarmedList(t *testing.T, kind string, diagnostic bool) {
+	t.Helper()
+	p, fault := unavailableHoldProbe(t, kind, diagnostic)
+	var reported []error
+	svc, db := unavailableHoldService(t, p, func(err error) { reported = append(reported, err) })
+	caller := apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "cert", Admin: true}}
+	list, err := svc.PrepareRunHoldList(t.Context(), caller, apicontract.RunHoldListArgs{ID: p.run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := list(t.Context())
+	if !diagnostic {
+		if !errors.Is(err, fault) || len(page.Holds) != 0 || len(reported) != 0 {
+			t.Fatal("live failure without frozen reasons must remain an error", page, err, reported)
+		}
+		return
+	}
+	checkUnavailableReason(t, p.run.ID, page, err)
+	if kind != "collected" && (len(reported) != 1 || !errors.Is(reported[0], fault)) {
+		t.Fatal("lookup failure was not reported", reported)
+	}
+	checkUnavailableReadEffects(t, p, db)
+}
+
+func checkUnavailableReadEffects(t *testing.T, p *holdNativeProbe, db *statefake.Runs) {
+	t.Helper()
+	current, err := db.LookupRun(t.Context(), nil, p.run.ID)
+	wantReads := 0
+	if p.nativeErr != nil {
+		wantReads = 1
+	}
+	if err != nil || !reflect.DeepEqual(current, p.run) || p.effects != wantReads {
+		t.Fatal("unavailable diagnostic read changed run or dispatched native work", current, err, p.effects)
+	}
+}
+
+func checkUnavailableReason(t *testing.T, id string, page apicontract.HoldPage, err error) {
+	t.Helper()
+	want := model.LiveHold{HeldNotice: model.HeldNotice{RunID: id, Step: "verify-immutability"}, Reason: "not armed: retries on failure"}
+	if err != nil || len(page.Holds) != 1 || !reflect.DeepEqual(page.Holds[0], want) {
+		t.Fatal("collected workflow hid durable non-actionable reason", page, err)
+	}
+}
+
+func unavailableHoldService(t *testing.T, p *holdNativeProbe, report func(error)) (*service.Service, *statefake.Runs) {
+	t.Helper()
 	db := statefake.NewRuns(apifake.NewClock().Now)
 	db.SeedRepository(stateport.Repository{Canonical: p.run.Repo, Upstream: "origin", Name: "team/repo"})
 	db.SeedRun(p.run)
@@ -38,19 +93,35 @@ func TestUnarmedHoldListSurvivesCollectedWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	absent := collectedHoldPorts{}
-	cfg := service.Config{Publications: db, Promotions: db, MovingGit: absent, HoldStore: db, Holds: heldRuns{p}, Runs: db, Catalog: db, Events: db, Git: absent, Source: absent, Exec: absent, Starter: absent, Logs: absent, Authority: retainedReadAuthority{}, Now: apifake.NewClock().Now, NewID: func() string { return "unused" }, OnError: func(err error) { t.Error(err) }, AfterFunc: func(d time.Duration, f func()) service.Timer { return time.AfterFunc(d, f) }}
+	cfg := service.Config{Publications: db, Promotions: db, MovingGit: absent, HoldStore: db, Holds: heldRuns{p}, Runs: db, Catalog: db, Events: db, Git: absent, Source: absent, Exec: absent, Starter: absent, Logs: absent, Authority: retainedReadAuthority{}, Now: apifake.NewClock().Now, NewID: func() string { return "unused" }, OnError: report, AfterFunc: func(d time.Duration, f func()) service.Timer { return time.AfterFunc(d, f) }}
 	svc, err := service.New(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	caller := apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "cert", Admin: true}}
-	list, err := svc.PrepareRunHoldList(t.Context(), caller, apicontract.RunHoldListArgs{ID: p.run.ID})
-	if err != nil {
-		t.Fatal(err)
+	return svc, db
+}
+
+func unavailableHoldProbe(t *testing.T, kind string, diagnostic bool) (*holdNativeProbe, error) {
+	t.Helper()
+	p := newHoldProbe(t)
+	p.run.ID = "19541954195419541954195419541954"
+	fault := errors.New("native state unavailable")
+	switch kind {
+	case "collected":
+		p.found = false
+	case "lookup":
+		p.findErr = fault
+	case "holds":
+		p.nativeErr = fault
 	}
-	page, err := list(t.Context())
-	want := model.LiveHold{HeldNotice: model.HeldNotice{RunID: p.run.ID, Step: "verify-immutability"}, Reason: "not armed: retries on failure"}
-	if err != nil || len(page.Holds) != 1 || page.Holds[0].HeldNotice != want.HeldNotice || page.Holds[0].Reason != want.Reason || page.Holds[0].Actionable || p.effects != 0 {
-		t.Fatal("collected workflow hid durable non-actionable reason", page, err, p.effects)
+	p.run.Status, p.run.Repo = stepmodel.RunRunning, "origin/team/repo"
+	if kind == "collected" {
+		p.run.Status = stepmodel.RunFailed
 	}
+	p.run.Origin.AssistRequested, p.run.Origin.WorkflowUID = true, "workflow-uid"
+	p.run.HasAdmission = true
+	if diagnostic {
+		p.run.Admission.Plan = admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "verify-immutability", HoldRefusal: "retries on failure"}}}
+	}
+	return p, fault
 }

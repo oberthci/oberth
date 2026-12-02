@@ -113,12 +113,17 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 			if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
 				return apicontract.HoldPage{}, err
 			}
+			unarmed := unarmedSteps(r)
 			rows, err := s.liveHolds(ctx, r)
 			reader = current
 			if err != nil {
-				return apicontract.HoldPage{}, err
+				if len(unarmed) == 0 {
+					return apicontract.HoldPage{}, err
+				}
+				s.c.OnError(err)
+				rows = nil
 			}
-			for _, step := range unarmedSteps(r) {
+			for _, step := range unarmed {
 				rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: step.Step}, Reason: step.Reason})
 			}
 			return apicontract.HoldPage{Holds: rows}, nil
