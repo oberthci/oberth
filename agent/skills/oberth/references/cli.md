@@ -19,9 +19,10 @@ sibling temporary file, then mv it over the source. Never change mount permissio
 uncertain exec. Commands use the step's identity and mounts and can change downstream outputs.
 Never print secrets, credential files or the environment; accept all assistance refusals.
 Explicitly rerun the saved authored command:
-`oberth run resume <run> --step <step> --hold-generation <generation>`.
-Use the current hold_generation from the list on every cycle. A failure holds again; inspect, fix
-and explicitly resume again in the same run and Pod. Never commit or push between live fixes.
+`oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
+Use the current pod_uid and hold_generation from the same listed hold on every cycle; never reuse
+an old pair. A failure holds again; inspect, fix and explicitly resume in the same run and Pod.
+Never commit or push between live fixes.
 Release holds you will not fix with `oberth run hold release <run> --step <step>`; it never reruns.
 Idle holds occupy their Pod and run capacity until the original absolute TTL. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1200 seconds); default offers use

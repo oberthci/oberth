@@ -13,10 +13,11 @@ A green run with assist available but unused promotes directly. Read holds with 
 Use step names exactly as listed, never template names or guessed shorthand.
 After consent, fix in the held step with run_hold_exec. Explicitly rerun its saved authored command:
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
-Use the current pod_uid and hold_generation from the same hold; never reuse an old pair. The run, tested C,
-native identity and Pod stay the same. A failed rerun holds again at the next generation: inspect,
-fix, explicitly resume and repeat. Never commit or push between live fixes. A commit argument on a
-live hold refuses. Do not abandon before resuming; abandon ends assistance without rerunning.
+Use the current pod_uid and hold_generation from the same hold; never reuse an old pair.
+The run, tested C, native identity and Pod stay the same. A failed rerun holds again at the next
+generation: inspect, fix, explicitly resume and repeat. Never commit or push between live fixes.
+A commit argument on a live hold refuses. Do not abandon before resuming; abandon ends assistance
+without rerunning.
 No observer, form, retry advice or successful inspection starts a rerun.
 
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch;

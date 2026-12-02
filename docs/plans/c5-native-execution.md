@@ -99,10 +99,12 @@ image contents, fetched values or readable shared and previously written state. 
 C4 computes eligibility over authored effective templates before the assist
 transform and freezes it in the sealed plan. Unknown decisions are ineligible;
 Assist applies only to steps the plan lists one to one: leaves beneath groups
-that retry failures and loop expansions stay unarmed, and every resolved use of a template,
+with any retry policy and loop expansions stay unarmed, and every resolved use of a template,
 including uses hidden beneath dynamic or bounded subtree placeholders, must be
-represented by an eligible plan entry before that template is wrapped. Error-only
-retry policies remain supported for leaves and groups. C5 records actual arming
+represented by an eligible plan entry before that template is wrapped. Only OnError
+retries remain supported for leaves. A group's OnError can replay failed children after a
+sibling Error; TestHoldRetryAncestorMatchesPinnedController checks this native behavior.
+C5 records actual arming
 on the sealed plan entries. Authored helper paths or environment names remain
 admissible as on main and make the colliding step ineligible. Inline steps and DAG
 tasks use the same graph node keys; native lookup follows their boundary and

@@ -337,5 +337,8 @@ under C5's lifecycle and secret-route guards. `TestPatchCommitStartsUnassistedEv
 Run get and wait expose unarmed_steps from frozen admission decisions, with step, name and
 reason (at most 40 characters). Hold list includes these as non-actionable entries without
 Pod identity or generation; they never enter live discovery, pickup or hold selection.
-Terminal holds_drained accounts for observed hold notices; unarmed reasons remain visible after native Workflow collection. TestUnarmedHoldListSurvivesCollectedWorkflow checks the production adapter.
+Terminal holds_drained accounts for observed hold notices; unarmed reasons remain visible after
+native Workflow collection or lookup failure. Failed live reads contribute no actionable rows;
+without frozen reasons the lookup error remains an error. TestUnarmedHoldListSurvivesCollectedWorkflow
+and TestUnarmedHoldListSurvivesNativeLookupFailure check the production adapter.
 TestUnarmedReasonsOnRunGetHoldListAndWait and TestUnarmedTaskReasonsSurviveDrain guard this.
