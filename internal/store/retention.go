@@ -100,7 +100,7 @@ func purgeable(ctx context.Context, tx *sql.Tx, runID string) error {
 	if err != nil {
 		return err
 	}
-	known, _, err := archiveDependencies(ctx, tx, runID, false)
+	known, _, _, err := archiveDependencies(ctx, tx, runID, false)
 	if err != nil {
 		return err
 	}

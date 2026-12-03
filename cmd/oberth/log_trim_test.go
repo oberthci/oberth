@@ -6,6 +6,7 @@ import (
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/store"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -30,8 +31,10 @@ func TestRetentionPreservesLiveDependenciesAfterCandidateSnapshot(t *testing.T) 
 			archiveTestOK(t, err)
 			reason, err := f.db.LogProtection(t.Context(), f.run.ID)
 			archiveTestOK(t, err)
-			if reason == "archive eligibility unknown" {
-				t.Fatal("fixture lacks protection", kind)
+			current, err := f.db.LogRetentionCandidates(t.Context())
+			archiveTestOK(t, err)
+			if reason == "archive eligibility unknown" || slices.Contains(current, f.run.ID) {
+				t.Fatal("protected archive still applies trim pressure", kind, reason, current)
 			}
 			// Return the snapshot taken before the dependency was admitted.
 			logs.BindRetention(1, func(context.Context) ([]string, error) { return candidates, nil })

@@ -32,10 +32,10 @@ Use the printed path for accounts/releases; [bind](agents.md#install-invite-and-
 Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes sources and agent waits.
 Chart: `sourceDelivery.concurrentRuns`; upgrades keep choices; 4 resets. Review shows size changes;
 admission is independent. Older charts accept omitted/default sizes; other sizes need support.
-`logs.retention_budget_bytes`: 2GiB default; background trim on readiness, handoff and hourly ticks.
-A*544MiB + log budget + 2GiB state/evidence + 2GiB spools/mirrors/scratch must fit `storage.size`.
-A=3*ceil(N/16). Upgrade: expand the existing PVC first, or lower the log budget or N.
-Running logs/indexes stay; status reports retained bytes, evictions, refused trims and excess.
+Install/upgrade: `--logs-budget-bytes N` saves `logs.retention_budget_bytes` (default 2GiB).
+Readiness/handoff/hourly trim eligible bodies; protected logs/indexes need extra disk.
+A*544MiB + budget + 2GiB state/evidence + 2GiB spools/mirrors/scratch must fit `storage.size`.
+A=3*ceil(N/16). Expand existing PVCs first or lower budget/N; status warns at 80% retained bytes.
 ## A second installation in the same cluster
 Choose another namespace and two node ports; `--pipeline-namespace` selects the run namespace:
 ```sh

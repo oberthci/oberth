@@ -188,8 +188,13 @@ func (s *settingsRows) logRetention(ctx context.Context, a serverAdministration)
 			s.observe("log evictions", usage.Evictions)
 			s.observe("log trims refused", usage.TrimsRefused)
 			s.observe("log budget excess bytes", max(int64(0), usage.RetainedBytes-usage.BudgetBytes))
+			warning := "none"
+			if usage.RetainedBytes >= usage.BudgetBytes-usage.BudgetBytes/5 {
+				warning = "Retained logs at 80% of budget or more."
+			}
+			s.observe("log retention warning", warning)
 		} else {
-			for _, name := range []string{"retained log bytes", "log evictions", "log trims refused", "log budget excess bytes", "log accounting complete"} {
+			for _, name := range []string{"retained log bytes", "log evictions", "log trims refused", "log budget excess bytes", "log accounting complete", "log retention warning"} {
 				s.observe(name, "unavailable")
 			}
 		}

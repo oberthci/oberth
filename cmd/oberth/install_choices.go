@@ -47,14 +47,27 @@ func (r installationRequest) choices() installer.Choices {
 			c.ClearSourcePins = r.enabled(f.Name)
 		case "source-pin":
 			c.SourcePins = sourcePins(f.Value.(*sourcePinFlag).pairs)
-		case "egress-allow", "egress-internet", "cluster-cidrs":
-			if c.Values == nil {
-				c.Values = map[string]any{"policies": map[string]any{}}
-			}
-			r.policyChoice(c.Values["policies"].(map[string]any), f)
+		case "logs-budget-bytes", "egress-allow", "egress-internet", "cluster-cidrs":
+			c.Values = r.valueChoice(c.Values, f)
 		}
 	})
 	return c
+}
+
+func (r installationRequest) valueChoice(values map[string]any, f *flag.Flag) map[string]any {
+	if values == nil {
+		values = map[string]any{}
+	}
+	if f.Name == "logs-budget-bytes" {
+		value, _ := strconv.ParseInt(f.Value.String(), 10, 64)
+		values["logs"] = map[string]any{"retention_budget_bytes": value}
+	} else {
+		if values["policies"] == nil {
+			values["policies"] = map[string]any{}
+		}
+		r.policyChoice(values["policies"].(map[string]any), f)
+	}
+	return values
 }
 
 func sourcePins(pairs []string) workflowpolicy.SourcePolicy {

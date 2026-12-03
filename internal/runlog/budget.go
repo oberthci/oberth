@@ -10,8 +10,8 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-// BindRetention configures the one budget before log users start. Candidates
-// come from the durable run owner, oldest finished first; indexes never expire.
+// BindRetention budgets eligible log bodies, oldest finished first. Protected
+// archives and permanent indexes remain outside this budget.
 func (s *Store) BindRetention(bytes int64, candidates func(context.Context) ([]string, error)) {
 	s.retentionBytes, s.retentionCandidates = bytes, candidates
 }
@@ -31,12 +31,25 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	retained := usage.Body.Logical + usage.Index.Logical
+	retained := usage.Body.Logical
 	var ids []string
 	if retained > s.retentionBytes {
 		ids, err = s.retentionCandidates(ctx)
 		if err != nil {
 			return err
+		}
+		// Only candidate bodies can release this budget. Permanent evidence must
+		// not cause every new finished body to be evicted.
+		retained = 0
+		for _, id := range ids {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			body, err := s.archiveFile(id + ".log")
+			if err != nil {
+				return err
+			}
+			retained += body.Logical
 		}
 	}
 	return s.enforceRetainedBodies(ctx, retained, append(pending, ids...), len(pending))

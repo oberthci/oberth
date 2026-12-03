@@ -39,6 +39,7 @@ const (
 	bindingChanged
 	assistNotRequested
 	purgeProtected
+	logBodyTrimmed
 	purgeRunning
 	purgeReceiptChanged
 	purgeReconciliation

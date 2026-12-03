@@ -27,7 +27,7 @@ func TestRetentionSkipsRefusedCandidateAndStopsUnderBudget(t *testing.T) {
 	before, err := s.Inventory(t.Context(), usageClock)
 	requireArchiveOK(t, err)
 	queries := 0
-	s.BindRetention(before.RetainedBytes-1024, func(context.Context) ([]string, error) {
+	s.BindRetention(2048, func(context.Context) ([]string, error) {
 		queries++
 		return []string{"bad", "good", "later"}, nil
 	})

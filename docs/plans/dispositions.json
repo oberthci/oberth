@@ -9402,7 +9402,7 @@
     "docs/plans/c5-native-execution.md": "e170a0ba61ca381fefd9b4d68b320d7efb688610c300d8d2b2bbc2324d7ea2f8",
     "docs/plans/c6-source-delivery.md": "e7eb9157db9d4a0aae5b72c89a15be878ac6565b33ecd8670c515f8156db9e4e",
     "docs/plans/c7-durable-state.md": "8259e16a3d864d6cc04f99d0580b591b976f719a988affac6c6acf2922e985f6",
-    "docs/plans/c8-logs.md": "f756d896d4f9e1bfb4c9e43dea7374a31724c3b25960f12d18fbae844ff2d238",
+    "docs/plans/c8-logs.md": "d3912806f850d2723b0b69767e0a843315c560d70347c6d5afb91a1f74ded6fb",
     "docs/plans/c9-install-and-upgrade.md": "545dd09ceb4901dbf9b5f058ed30a921e47d05190fd1e52205efb2efb02e1e59"
   },
   "deltas": [

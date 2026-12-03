@@ -96,6 +96,8 @@ func workDiagnostics() map[refusal]diagnostic {
 			"Use the exact admitted repository, revision and workflow identity."},
 		purgeProtected: {publicerr.Conflict, "run evidence is protected by durable work",
 			"Complete its obligations and pending publication before purging."},
+		logBodyTrimmed: {publicerr.Conflict, "log body trimmed by retention budget",
+			"Start a new unassisted run before promoting or resuming."},
 		purgeRunning: {publicerr.Conflict, "run is still active",
 			"Wait for a terminal verdict before purging evidence."},
 		purgeReceiptChanged: {publicerr.Conflict, "purge receipt differs from the recorded intent",

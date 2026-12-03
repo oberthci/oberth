@@ -159,33 +159,39 @@ func (o retentionOwners) MarkArchiveUnknown(ctx context.Context, id string) erro
 
 func TestRetentionEvictsOldestFinishedBodyFirst(t *testing.T) {
 	s := newStore(t, 4096)
-	owners := retentionOwners{"old": {}, "new": {}, "running": {}}
+	owners := retentionOwners{"old": {}, "new": {}, "later": {}, "running": {}}
 	s.BindArchiveOwner(owners)
 	body := []byte(strings.Repeat("x", 1024))
-	for _, id := range []string{"old", "new", "running"} {
+	for _, id := range []string{"old", "new", "later", "running"} {
 		requireArchiveOK(t, s.Append(t.Context(), id, body))
 	}
-	for _, id := range []string{"old", "new"} {
+	for _, id := range []string{"old", "new", "later"} {
 		requireArchiveOK(t, s.CompleteArchive(t.Context(), id, "workflow", false))
 	}
-	before, err := s.Inventory(t.Context(), usageClock)
-	requireArchiveOK(t, err)
-	s.BindRetention(before.RetainedBytes-1024, func(context.Context) ([]string, error) { return []string{"old", "new", "running"}, nil })
+	candidates := func(context.Context) ([]string, error) { return []string{"old", "new", "later"}, nil }
+	s.BindRetention(2048, candidates)
 	requireArchiveOK(t, s.EnforceRetention(t.Context()))
-	for _, id := range []string{"old", "new", "running"} {
+	for _, id := range []string{"old", "new", "later", "running"} {
 		usage, err := s.Usage(t.Context(), id, usageClock())
 		requireArchiveOK(t, err)
 		if usage.Trimmed != (id == "old") {
 			t.Fatal("wrong eviction order", id, usage)
 		}
 	}
-	// New running output applies pressure again; existing running bytes survive.
+	// Running output adds no trim pressure; lowering the budget does.
 	requireArchiveOK(t, s.Append(t.Context(), "running", body))
 	usage, err := s.Usage(t.Context(), "new", usageClock())
 	requireArchiveOK(t, err)
 	if usage.Trimmed {
 		t.Fatal("append enforced retention")
 	}
+	requireArchiveOK(t, s.EnforceRetention(t.Context()))
+	usage, err = s.Usage(t.Context(), "new", usageClock())
+	requireArchiveOK(t, err)
+	if usage.Trimmed {
+		t.Fatal("running output applied trim pressure", usage)
+	}
+	s.BindRetention(1024, candidates)
 	requireArchiveOK(t, s.EnforceRetention(t.Context()))
 	usage, err = s.Usage(t.Context(), "new", usageClock())
 	requireArchiveOK(t, err)
@@ -223,9 +229,7 @@ func TestRetentionWaitsForTickAfterCaptureCommit(t *testing.T) {
 	requireArchiveOK(t, s.CompleteArchive(t.Context(), "old", "workflow", false))
 	reservation, err := s.Reserve(t.Context(), "running", native("node"))
 	requireArchiveOK(t, err)
-	before, err := s.Inventory(t.Context(), usageClock)
-	requireArchiveOK(t, err)
-	s.BindRetention(before.RetainedBytes, func(context.Context) ([]string, error) { return []string{"old"}, nil })
+	s.BindRetention(1, func(context.Context) ([]string, error) { return []string{"old"}, nil })
 	requireArchiveOK(t, reservation.Capture(t.Context(), CaptureRequest{Source: io.NopCloser(strings.NewReader(strings.Repeat("x", 1024)))}))
 	usage, err := s.Usage(t.Context(), "old", usageClock())
 	requireArchiveOK(t, err)

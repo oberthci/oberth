@@ -69,6 +69,7 @@ func installationFlags(name string) *flag.FlagSet {
 	switch name {
 	case "install", "upgrade":
 		addAssistFlags(f)
+		f.Int64("logs-budget-bytes", 0, "Retention budget for eligible log bodies in bytes (default 2147483648); protected logs and indexes are extra.")
 		f.Int("parallel", 0, "Maximum concurrent runs; CPU sizing may lower it.")
 		f.Var(&webURLFlag{}, "web-url", "Additional HTTPS browser origin; repeat to replace the saved list, or pass an empty value to clear it.")
 		f.Int("source-concurrent-runs", 4, "Size source delivery and agents for 1 to 100 concurrent runs; independent of admission.")
