@@ -151,10 +151,8 @@ func (o *holdOwner) serve(ctx context.Context, listener net.Listener) {
 }
 func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
-	o.mu.Lock()
-	deadline := o.runtime.now().Add(o.remainingLocked())
-	o.mu.Unlock()
-	_ = conn.SetReadDeadline(deadline)
+	// Request framing stays bounded even when a rerun outlives idle expiry.
+	_ = conn.SetReadDeadline(o.runtime.now().Add(time.Second))
 	stream := &holdStream{conn: conn, now: o.runtime.now}
 	var r holdRequest
 	if err := readHoldFrame(conn, &r); err != nil {

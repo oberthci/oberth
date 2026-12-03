@@ -57,6 +57,10 @@ func TestDefaultHoldWaitFreezesCountdown(t *testing.T) {
 	timer <- clock.Now()
 	checkHeldCountdown(t, r.clientHoldWait(t, ctx, "unpause"), 160000, false)
 	timer = <-clock.timers
+	// Paused cap timers can precede the unpause notification.
+	for clock.duration(timer) > 160*time.Second {
+		timer = <-clock.timers
+	}
 	if clock.duration(timer) != 160*time.Second {
 		t.Fatal("unpause did not reset the expiry timer", clock.duration(timer))
 	}

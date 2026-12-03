@@ -55,7 +55,7 @@ func (o *holdOwner) expiryTimer() <-chan time.Time {
 	}
 	remaining := o.remainingLocked()
 	if !o.pausedAt.IsZero() {
-		remaining = min(o.deadline.Add(maxHoldPause-o.pausedFor).Sub(o.runtime.now()), o.since.Add(4*time.Hour).Sub(o.runtime.now()))
+		remaining = o.since.Add(4 * time.Hour).Sub(o.runtime.now())
 	}
 	return o.runtime.after(max(0, remaining))
 }
