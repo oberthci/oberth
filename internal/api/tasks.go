@@ -10,8 +10,8 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-func observationTool(name string) bool {
-	return name == "run_wait" || name == "wait" || name == "events_wait" || name == "promote_status"
+func observationTool(req apicontract.MCPRequest, name string) bool {
+	return req.SupportsTasks() && (name == "run_wait" || name == "wait" || name == "events_wait" || name == "promote_status")
 }
 
 func (s *Server) taskCapability(w http.ResponseWriter, r *http.Request, x rpcExchange) bool {
@@ -32,9 +32,6 @@ type observationCall struct {
 
 func (s *Server) createTask(w http.ResponseWriter, r *http.Request, c apicontract.Caller, call observationCall) {
 	x, p, t := call.Exchange, call.Params, call.Tool
-	if !s.taskCapability(w, r, x) {
-		return
-	}
 	trace := s.toolTrace(t.meta, nil)
 	defer s.finishTrace(trace)
 	trace.Outcome = Complete

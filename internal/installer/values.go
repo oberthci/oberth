@@ -92,7 +92,7 @@ func operatorValues(stored map[string]any) map[string]any {
 }
 
 func allowedOverrideNames() []string {
-	return []string{"sourceDelivery", "runs", "policies", "storage", "database", "logs", "schedules", "assist", "secretStore", "resources", "argoNative", "storeNative", "runPolicy"}
+	return []string{"observations", "sourceDelivery", "runs", "policies", "storage", "database", "logs", "schedules", "assist", "secretStore", "resources", "argoNative", "storeNative", "runPolicy"}
 }
 
 func allowedOverrides(v map[string]any) bool {
@@ -234,7 +234,8 @@ func explicitValueSettings(c Choices) []string {
 	chosen := []string{}
 	for name, path := range map[string][2]string{
 		apicontract.SettingParallelRuns: {"runs", "parallel"}, apicontract.SettingPodDefaults: {"policies", "floor"}, apicontract.SettingLinkLocalFilter: {"policies", "egress"},
-		"log retention budget bytes": {"logs", "retention_budget_bytes"}, apicontract.SettingLogBytes: {"logs", "run_limit_bytes"}, apicontract.SettingScheduleEntries: {"schedules", "max_entries"}, apicontract.SettingAssistTTL: {"assist", "ttl_seconds"}, apicontract.SettingAssistDefault: {"assist", "default_on"},
+		apicontract.SettingRetainedTasks: {"observations", "retainedPerIdentity"},
+		"log retention budget bytes":     {"logs", "retention_budget_bytes"}, apicontract.SettingLogBytes: {"logs", "run_limit_bytes"}, apicontract.SettingScheduleEntries: {"schedules", "max_entries"}, apicontract.SettingAssistTTL: {"assist", "ttl_seconds"}, apicontract.SettingAssistDefault: {"assist", "default_on"},
 		apicontract.SettingAssistDefaultTTL: {"assist", "default_ttl_seconds"},
 		apicontract.SettingStoreMode:        {"secretStore", "bundled"}, apicontract.SettingDatabaseFile: {"database", "file"},
 		apicontract.SettingDataSize: {"storage", "size"}, apicontract.SettingTmpSize: {"storage", "tmp"},

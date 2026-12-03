@@ -13,7 +13,6 @@ func failure(key string, cause error) *publicerr.Error {
 
 func catalogue() map[string][2]string {
 	return map[string][2]string{
-		"observation":      {"Observation ended without a result.", "Read durable state and attach a new observation; cancellation does not cancel CI."},
 		"interaction":      {"Server requested further interaction.", "Use an interactive host; read durable state before another action."},
 		"request_size":     {"The encoded request exceeds 1048576 bytes.", "Use a smaller request and retry."},
 		"client_cert":      {"Server refused this client certificate.", "Run oberth renew if it is still permitted; otherwise ask an administrator for a new invitation."},

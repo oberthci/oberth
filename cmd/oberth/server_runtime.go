@@ -30,20 +30,21 @@ import (
 // serverRuntime contains composition settings; workflow defaults and release
 // routes retain their owning contracts instead of a second policy decoder.
 type serverRuntime struct {
-	SourceDelivery          *runtimeconfig.Capacity                `json:"source_delivery,omitempty"`
-	ReceiveMaxInputBytes    int64                                  `json:"receive_max_input_bytes"`
-	GitBinary               string                                 `json:"git_binary"`
-	SourceTimeoutSeconds    int                                    `json:"source_timeout_seconds"`
-	AdmissionTimeoutSeconds int                                    `json:"admission_timeout_seconds"`
-	SourceClientBurst       int                                    `json:"source_client_burst"`
-	DefaultBranch           string                                 `json:"default_branch"`
-	ImagePrefixes           []string                               `json:"image_prefixes"`
-	HelperImage             string                                 `json:"helper_image"`
-	Defaults                runtimeconfig.WorkflowDefaultsSnapshot `json:"workflow_defaults"`
-	SourcePolicy            json.RawMessage                        `json:"source_policy"`
-	Routes                  workflowpolicy.ReleaseRoutes           `json:"release_routes"`
-	IssueStaleSeconds       int                                    `json:"issue_stale_after_seconds"`
-	IssueActiveStaleSeconds int                                    `json:"issue_active_stale_after_seconds"`
+	RetainedObservationsPerIdentity *int                                   `json:"retained_observations_per_identity,omitempty"`
+	SourceDelivery                  *runtimeconfig.Capacity                `json:"source_delivery,omitempty"`
+	ReceiveMaxInputBytes            int64                                  `json:"receive_max_input_bytes"`
+	GitBinary                       string                                 `json:"git_binary"`
+	SourceTimeoutSeconds            int                                    `json:"source_timeout_seconds"`
+	AdmissionTimeoutSeconds         int                                    `json:"admission_timeout_seconds"`
+	SourceClientBurst               int                                    `json:"source_client_burst"`
+	DefaultBranch                   string                                 `json:"default_branch"`
+	ImagePrefixes                   []string                               `json:"image_prefixes"`
+	HelperImage                     string                                 `json:"helper_image"`
+	Defaults                        runtimeconfig.WorkflowDefaultsSnapshot `json:"workflow_defaults"`
+	SourcePolicy                    json.RawMessage                        `json:"source_policy"`
+	Routes                          workflowpolicy.ReleaseRoutes           `json:"release_routes"`
+	IssueStaleSeconds               int                                    `json:"issue_stale_after_seconds"`
+	IssueActiveStaleSeconds         int                                    `json:"issue_active_stale_after_seconds"`
 }
 
 // An installation stale window lasts from a minute to a year.
@@ -62,6 +63,9 @@ func decodeRuntime(raw []byte) (serverRuntime, error) {
 	}
 	if bytes.Equal(bytes.TrimSpace(fields["source_delivery"]), []byte("null")) {
 		return r, serverProblem("config", "runtime.source_delivery: expected concurrent_runs from 1 to 100", nil)
+	}
+	if bytes.Equal(bytes.TrimSpace(fields["retained_observations_per_identity"]), []byte("null")) {
+		return r, serverProblem("config", "runtime.retained_observations_per_identity: expected an integer", nil)
 	}
 	if bytes.Equal(r.Defaults.WorkflowDefaults, []byte("null")) {
 		r.Defaults.WorkflowDefaults = nil
@@ -92,6 +96,9 @@ func validateRuntime(r serverRuntime) error {
 	}
 	if _, err := sourcedelivery.ResolveSettings(r.SourceDelivery); err != nil {
 		return serverProblem("config", "runtime.source_delivery: "+err.Error(), err)
+	}
+	if _, err := runtimeconfig.ResolveObservationRetention(r.RetainedObservationsPerIdentity); err != nil {
+		return serverProblem("config", "runtime: "+err.Error(), err)
 	}
 	return r.Routes.Validate()
 }

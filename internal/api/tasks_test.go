@@ -65,23 +65,13 @@ func checkTaskCreation(t *testing.T, f *fixture, spy *observationSpy, support bo
 		t.Fatal(w.Body.String())
 	}
 	if !support {
-		if w.Code != 400 || wire.Error == nil || wire.Error.Code != -32021 || spy.creates != 0 {
-			t.Fatal("capability check occurred after creation", w.Body.String())
+		if w.Code != 200 || wire.Error != nil || wire.Result.ResultType != "complete" || wire.Result.TaskID != "" || spy.creates != 0 {
+			t.Fatal("foreground wait created a retained Task", w.Body.String())
 		}
 		return
 	}
 	if w.Code != 200 || wire.Result.ResultType != "task" || wire.Result.TaskID == "" || spy.creates != 1 {
 		t.Fatal(w.Body.String())
-	}
-}
-
-func TestTasksRefusalGivesCLIFallback(t *testing.T) {
-	f := setup(t, nil)
-	w := taskRequest(f, "tools/call", map[string]any{"name": "run_wait", "arguments": map[string]any{"id": "12345678"}}, false)
-	for _, command := range []string{"oberth run wait", "oberth log"} {
-		if !bytes.Contains(w.Body.Bytes(), []byte(command)) {
-			t.Fatal("capability refusal omitted the CLI fallback", w.Body.String())
-		}
 	}
 }
 
@@ -101,5 +91,28 @@ func checkTaskMethod(t *testing.T, f *fixture, spy *observationSpy, method strin
 	}
 	if method != "tasks/get" && wire.Result["taskId"] != nil {
 		t.Fatal("acknowledgement includes task", w.Body.String())
+	}
+}
+
+func TestPollingAndMutationsNeverCreateTasks(t *testing.T) {
+	spy := &observationSpy{}
+	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Observations = spy })
+	for name, args := range map[string]map[string]any{
+		"run_get":    {"id": "12345678"},
+		"run_list":   {},
+		"promote":    {"repo": "origin/team/widget", "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+		"run_resume": {"id": "12345678", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+	} {
+		w := taskRequest(f, "tools/call", map[string]any{"name": name, "arguments": args}, true)
+		var wire struct {
+			Result struct {
+				ResultType, TaskID string
+				IsError            bool
+			}
+			Error any
+		}
+		if json.Unmarshal(w.Body.Bytes(), &wire) != nil || w.Code != 200 || wire.Error != nil || wire.Result.IsError || wire.Result.ResultType != "complete" || wire.Result.TaskID != "" || spy.creates != 0 {
+			t.Fatal("poll or mutation created a Task", name, w.Body.String())
+		}
 	}
 }

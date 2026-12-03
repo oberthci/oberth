@@ -87,6 +87,7 @@ func openStorage(ctx context.Context, c *composition) ([]Part, error) {
 	options := store.DefaultOptions(c.clock.Now)
 	options.Protocol = c.config.Protocol
 	options.Capacity = c.settings.SourceDelivery
+	options.RetainedObservationsPerIdentity = c.settings.RetainedObservationsPerIdentity
 	db, err := openDatabase(ctx, c.config.DatabaseFile, options)
 	if err != nil {
 		return nil, err

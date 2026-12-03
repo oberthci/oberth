@@ -29,8 +29,24 @@ func TestCapacityPreservesSharedPoolAndIdentityFloor(t *testing.T) {
 		if c.GlobalConnections() != 256 {
 			t.Fatal("shared pool regressed below existing streams", n, c.GlobalConnections())
 		}
-		if ConnectionsPerIdentity != 64 || ConnectionFloorPerIdentity != 4 || ObservationsPerIdentity != 64 || RetainedObservationsPerIdentity != 1024 {
+		if ConnectionsPerIdentity != 64 || ConnectionFloorPerIdentity != 4 || ObservationsPerIdentity != 64 || DefaultRetainedObservationsPerIdentity != 1024 {
 			t.Fatal("identity allowances changed")
+		}
+	}
+}
+
+func TestObservationRetentionSetting(t *testing.T) {
+	if got, err := ResolveObservationRetention(nil); err != nil || got != 1024 {
+		t.Fatal(got, err)
+	}
+	for _, n := range []int{-1, 0, 1, 64, 1024, 65536, 65537} {
+		got, err := ResolveObservationRetention(&n)
+		if n >= 1 && n <= 65536 {
+			if err != nil || got != n {
+				t.Fatal(n, got, err)
+			}
+		} else if err == nil {
+			t.Fatal("invalid retention accepted", n)
 		}
 	}
 }

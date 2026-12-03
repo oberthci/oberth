@@ -16,11 +16,6 @@ func (w rpcExchange) toolRequest(name string, input json.RawMessage) ([]byte, er
 	params := map[string]json.RawMessage{}
 	if len(w.request.Params) == 0 {
 		w.request.Params, _ = apicontract.WithClientMetadata(nil)
-		if observationTool(name) {
-			meta := apicontract.ClientMetadata()
-			meta[apicontract.ClientCapabilitiesMeta] = json.RawMessage(`{"extensions":{"io.modelcontextprotocol/tasks":{}}}`)
-			w.request.Params, _ = json.Marshal(map[string]any{"_meta": meta})
-		}
 	}
 	if len(w.request.Params) > 0 {
 		if err := json.Unmarshal(w.request.Params, &params); err != nil {

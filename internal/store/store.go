@@ -21,10 +21,11 @@ import (
 
 // Options is copied at construction; Clock is required for durable timestamps.
 type Options struct {
-	Capacity    *runtimeconfig.Capacity
-	Protocol    stateport.Protocol
-	BusyTimeout time.Duration
-	Clock       func() time.Time
+	RetainedObservationsPerIdentity *int
+	Capacity                        *runtimeconfig.Capacity
+	Protocol                        stateport.Protocol
+	BusyTimeout                     time.Duration
+	Clock                           func() time.Time
 }
 
 // Store owns independent writer, observation and reserved live reader pools.
@@ -164,6 +165,11 @@ func configuration(path string, o Options) (string, Options, error) {
 		return "", o, refuse(invalid, err)
 	}
 	o.Capacity = &capacity
+	retention, err := runtimeconfig.ResolveObservationRetention(o.RetainedObservationsPerIdentity)
+	if err != nil {
+		return "", o, refuse(invalid, err)
+	}
+	o.RetainedObservationsPerIdentity = &retention
 	path, err = filepath.Abs(path)
 	if err != nil {
 		return "", o, refuse(invalid, err)

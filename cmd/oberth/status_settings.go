@@ -94,9 +94,11 @@ func (s *settingsRows) server(c serverConfig, r serverRuntime) {
 	s.add("source client burst", r.SourceClientBurst)
 	b, _ := sourcedelivery.ResolveSettings(r.SourceDelivery)
 	capacity, _ := runtimeconfig.ResolveCapacity(r.SourceDelivery)
+	retained, _ := runtimeconfig.ResolveObservationRetention(r.RetainedObservationsPerIdentity)
+	s.add(apicontract.SettingRetainedTasks, retained)
 	runs := capacity.ConcurrentRuns
 	s.add("source delivery", fmt.Sprintf("concurrent_runs=%d exports=%d archives=%d transfers=%d auth=%d workflow_waiters=%d", runs, b.Exports, b.Archives, b.Transfers, b.Auth, b.WorkflowWaiters))
-	s.derived("agent observation", "source delivery", fmt.Sprintf("agents=%d tasks/identity=%d retained=%d waits/shared=%d streams/shared=%d floor/identity=%d", runs, runtimeconfig.ObservationsPerIdentity, runtimeconfig.RetainedObservationsPerIdentity*runs, capacity.GlobalConnections(), capacity.GlobalConnections(), runtimeconfig.ConnectionFloorPerIdentity))
+	s.derived("agent observation", "source delivery", fmt.Sprintf("agents=%d tasks/identity=%d retained=%d waits/shared=%d streams/shared=%d floor/identity=%d", runs, runtimeconfig.ObservationsPerIdentity, retained*runs, capacity.GlobalConnections(), capacity.GlobalConnections(), runtimeconfig.ConnectionFloorPerIdentity))
 	s.add("receive input bytes", r.ReceiveMaxInputBytes)
 	s.add("default branch", r.DefaultBranch)
 	s.add("image prefixes", r.ImagePrefixes)

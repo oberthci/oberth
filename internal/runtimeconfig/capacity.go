@@ -2,19 +2,29 @@ package runtimeconfig
 
 import "errors"
 
-// Capacity sizes source delivery and agent observation, independently of admission.
-// The existing source_delivery.concurrent_runs setting is the only sizing input.
+// Capacity sizes source delivery and live agent connections independently of admission.
 type Capacity struct {
 	ConcurrentRuns int `json:"concurrent_runs"`
 }
 
 const (
-	DefaultConcurrentRuns           = 4
-	ConnectionsPerIdentity          = 64
-	ConnectionFloorPerIdentity      = 4
-	ObservationsPerIdentity         = 64
-	RetainedObservationsPerIdentity = 1024
+	DefaultConcurrentRuns                  = 4
+	ConnectionsPerIdentity                 = 64
+	ConnectionFloorPerIdentity             = 4
+	ObservationsPerIdentity                = 64
+	DefaultRetainedObservationsPerIdentity = 1024
 )
+
+// ResolveObservationRetention bounds durable Tasks independently of source sizing.
+func ResolveObservationRetention(input *int) (int, error) {
+	if input == nil {
+		return DefaultRetainedObservationsPerIdentity, nil
+	}
+	if *input < 1 || *input > 65536 {
+		return 0, errors.New("retained observations per identity must be between 1 and 65536")
+	}
+	return *input, nil
+}
 
 func ResolveCapacity(input *Capacity) (Capacity, error) {
 	c := Capacity{ConcurrentRuns: DefaultConcurrentRuns}

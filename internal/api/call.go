@@ -25,7 +25,7 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		s.writeRPC(w, r, resp)
 		return
 	}
-	if observationTool(params.Name) {
+	if observationTool(req, params.Name) {
 		s.createTask(w, r, c, observationCall{x, params, t})
 		return
 	}

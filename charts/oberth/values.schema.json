@@ -775,6 +775,14 @@
         "default"
       ]
     },
+    "observations": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "retainedPerIdentity": {"type": "integer", "minimum": 1, "maximum": 65536}
+      },
+      "required": ["retainedPerIdentity"]
+    },
     "sourceDelivery": {
       "type": "object",
       "additionalProperties": false,

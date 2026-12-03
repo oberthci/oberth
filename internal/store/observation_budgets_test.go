@@ -248,3 +248,69 @@ func requireObservationRefusal(t *testing.T, err error, reason string) {
 	requireOK(t, publicerr.CheckMessage(e.Reason(), 40))
 	requireOK(t, publicerr.CheckMessage(e.Remedy(), 120))
 }
+
+func TestObservationRetentionConfiguredLimitAndReleaseTime(t *testing.T) {
+	options := testOptions()
+	options.RetainedObservationsPerIdentity = new(2)
+	s, err := Open(t.Context(), baselineDatabase.Path(t), options)
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, s.Close()) })
+	for i := range 2 {
+		v := budgetObservation(s, "busy", i)
+		v.Status = "cancelled"
+		v.Expires = s.options.Clock().Add(time.Duration(7+i) * time.Minute)
+		requireOK(t, s.InsertObservation(t.Context(), v))
+	}
+	err = s.InsertObservation(t.Context(), budgetObservation(s, "busy", 2))
+	requireObservationRefusal(t, err, "Observation retention limit reached.")
+	if got := publicerr.Classify(err).Remedy(); got != "2/2 used; next slot frees in ~7m." {
+		t.Fatal("quota refusal lost usage or earliest expiry", got)
+	}
+	// Quota is shared across credentials of an owner, independent of Task status.
+	v := budgetObservation(s, "other", 0)
+	requireOK(t, s.InsertObservation(t.Context(), v))
+}
+
+func TestObservationGlobalRetentionReleaseTime(t *testing.T) {
+	for _, terminal := range []bool{false, true} {
+		t.Run(fmt.Sprint(terminal), func(t *testing.T) {
+			options := testOptions()
+			options.Capacity = &runtimeconfig.Capacity{ConcurrentRuns: 1}
+			options.RetainedObservationsPerIdentity = new(1)
+			s, err := Open(t.Context(), baselineDatabase.Path(t), options)
+			requireOK(t, err)
+			t.Cleanup(func() { requireOK(t, s.Close()) })
+			v := budgetObservation(s, "busy", 0)
+			minutes := 25 * 60
+			if terminal {
+				v.Status = "completed"
+				v.Updated = v.Updated.Add(-53 * time.Minute)
+				minutes = 7
+			}
+			requireOK(t, s.InsertObservation(t.Context(), v))
+			err = s.InsertObservation(t.Context(), budgetObservation(s, "other", 0))
+			requireObservationRefusal(t, err, "Observation retention limit reached.")
+			if got := publicerr.Classify(err).Remedy(); got != fmt.Sprintf("1/1 used; next slot frees in ~%dm.", minutes) {
+				t.Fatal("global refusal lost earliest release", got)
+			}
+		})
+	}
+}
+
+func TestObservationLoweredLimitReclaimsExpiredBacklog(t *testing.T) {
+	s := sizedObservationStore(t, 4)
+	for i := range 2100 {
+		requireOK(t, s.InsertObservation(t.Context(), budgetObservation(s, fmt.Sprint(i/64), i)))
+	}
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE observations SET expires=?`, s.options.Clock().Add(-time.Second).UTC().Format(timestampFormat))
+	requireOK(t, err)
+	// Reopening with a lower limit must make progress even beyond the prune batch.
+	path, options := s.path, s.options
+	requireOK(t, s.Close())
+	options.RetainedObservationsPerIdentity = new(1)
+	options.Capacity = &runtimeconfig.Capacity{ConcurrentRuns: 1}
+	reopened, err := Open(t.Context(), path, options)
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, reopened.Close()) })
+	requireOK(t, reopened.InsertObservation(t.Context(), budgetObservation(reopened, "new", 0)))
+}

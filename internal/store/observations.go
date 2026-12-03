@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -49,39 +51,46 @@ func (s *Store) InsertObservation(ctx context.Context, v stateport.ObservationRe
 // Check both shares in the insertion transaction; concurrent callers cannot oversubscribe.
 func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.ObservationRecord) error {
 	var active, retained int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(status='working'),0) FROM observations WHERE owner=? AND expires>?`, v.Owner, s.options.Clock().UTC().Format(timestampFormat)).Scan(&retained, &active); err != nil {
+	var next string
+	if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(status='working'),0),coalesce(min(expires),'') FROM observations WHERE owner=? AND expires>?`, v.Owner, s.options.Clock().UTC().Format(timestampFormat)).Scan(&retained, &active, &next); err != nil {
 		return databaseError(err)
 	}
 	if v.Status == "working" && active >= runtimeconfig.ObservationsPerIdentity {
 		return refuse(observationIdentity, nil)
 	}
-	if retained >= runtimeconfig.RetainedObservationsPerIdentity {
-		return refuse(observationRetention, nil)
+	limit := *s.options.RetainedObservationsPerIdentity
+	if retained >= limit {
+		expires, err := time.Parse(timestampFormat, next)
+		if err != nil {
+			return databaseError(err)
+		}
+		return s.observationRetentionRefusal(retained, limit, expires)
 	}
 	// An unfiltered COUNT uses SQLite's index Count, without a row-by-row scan.
 	if err := tx.QueryRowContext(ctx, observationCountQuery).Scan(&retained); err != nil {
 		return databaseError(err)
 	}
-	if retained >= runtimeconfig.RetainedObservationsPerIdentity*s.options.Capacity.ConcurrentRuns {
-		return s.evictObservation(ctx, tx)
+	if retained >= limit*s.options.Capacity.ConcurrentRuns {
+		return s.evictObservation(ctx, tx, retained, limit*s.options.Capacity.ConcurrentRuns)
 	}
 	return nil
 }
 
 const observationCountQuery = `SELECT count(*) FROM observations`
 
-// Only terminal Tasks finished at least an hour ago are eligible: overdue working
-// Tasks still need settlement, and a fresh result keeps its promised hour.
-func (s *Store) evictObservation(ctx context.Context, tx *sql.Tx) error {
-	settled := s.options.Clock().UTC().Add(-time.Hour).Format(time.RFC3339Nano)
+// Expired Tasks and terminal Tasks finished at least an hour ago are eligible.
+// Unexpired working Tasks need settlement; a fresh result keeps its promised hour.
+func (s *Store) evictObservation(ctx context.Context, tx *sql.Tx, used, limit int) error {
+	now := s.options.Clock().UTC()
+	settled := now.Add(-time.Hour).Format(time.RFC3339Nano)
 	result, err := tx.ExecContext(ctx, `DELETE FROM observations WHERE id=(
  SELECT id FROM observations
  WHERE owner=(SELECT owner FROM observations GROUP BY owner
-  HAVING sum(status IN ('completed','cancelled','failed') AND julianday(json_extract(value,'$.Updated'))<=julianday(?1))>0
+  HAVING sum(expires<=?2 OR (status IN ('completed','cancelled','failed') AND julianday(json_extract(value,'$.Updated'))<=julianday(?1)))>0
   ORDER BY count(*) DESC,owner LIMIT 1)
- AND status IN ('completed','cancelled','failed')
- AND julianday(json_extract(value,'$.Updated'))<=julianday(?1)
- ORDER BY json_extract(value,'$.Created'),id LIMIT 1)`, settled)
+ AND (expires<=?2 OR (status IN ('completed','cancelled','failed')
+ AND julianday(json_extract(value,'$.Updated'))<=julianday(?1)))
+ ORDER BY json_extract(value,'$.Created'),id LIMIT 1)`, settled, now.Format(timestampFormat))
 	if err != nil {
 		return databaseError(err)
 	}
@@ -90,9 +99,23 @@ func (s *Store) evictObservation(ctx context.Context, tx *sql.Tx) error {
 		return databaseError(err)
 	}
 	if deleted == 0 {
-		return refuse(observationRetention, nil)
+		// A global slot can open at expiry or when a finished Task has kept its hour.
+		var next int64
+		if err := tx.QueryRowContext(ctx, `SELECT min(CASE WHEN status IN ('completed','cancelled','failed')
+ THEN min(unixepoch(expires),unixepoch(json_extract(value,'$.Updated'))+3600)
+ ELSE unixepoch(expires) END) FROM observations`).Scan(&next); err != nil {
+			return databaseError(err)
+		}
+		expires := time.Unix(next, 0)
+		return s.observationRetentionRefusal(used, limit, expires)
 	}
 	return nil
+}
+
+func (s *Store) observationRetentionRefusal(used, limit int, next time.Time) error {
+	code, reason, remedy := message(observationRetention)
+	minutes := max(0, int(math.Ceil(next.Sub(s.options.Clock()).Minutes())))
+	return publicerr.New(code, reason, fmt.Sprintf(remedy, used, limit, minutes), nil)
 }
 
 func (s *Store) Observation(ctx context.Context, owner, id string) (stateport.ObservationRecord, error) {

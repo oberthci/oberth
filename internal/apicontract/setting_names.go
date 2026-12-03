@@ -13,6 +13,7 @@ const (
 	SettingSourcePins             = "source pins"
 	SettingStoreMode              = "store mode"
 	SettingLogBytes               = "log bytes per run"
+	SettingRetainedTasks          = "retained Tasks per identity"
 	SettingScheduleEntries        = "schedule entries"
 	SettingAssistDefault          = "branch assist default"
 	SettingAssistTTL              = "assist TTL seconds"
@@ -38,6 +39,7 @@ func InstallationChoiceNames() []string {
 		SettingSourcePins,
 		SettingStoreMode,
 		SettingLogBytes,
+		SettingRetainedTasks,
 		SettingScheduleEntries,
 		SettingAssistTTL,
 		SettingAssistDefault,

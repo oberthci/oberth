@@ -55,12 +55,12 @@ func archivedRelease(t *testing.T, version, digest string) releaseData {
 }
 
 func TestRollbackToReleasedChartUsesItsDeclaredValues(t *testing.T) {
-	rollbackToReleasedChart(t, historicalStatusRelease(t), []string{"sourceDelivery", "assistEnabled", "statusChosen", "statusOrigins", "statusPodSecurity", "egressNetwork", "servicePort", "restorePending", "restoreMaxBytes"})
+	rollbackToReleasedChart(t, historicalStatusRelease(t), []string{"observations", "sourceDelivery", "assistEnabled", "statusChosen", "statusOrigins", "statusPodSecurity", "egressNetwork", "servicePort", "restorePending", "restoreMaxBytes"})
 }
 
 func TestRollbackToPreviousReleaseHasNoMissingPriorityClass(t *testing.T) {
 	old := archivedRelease(t, "v0.30.15", "508a087f17d41cc00b710590a840404424859a0346e96b019ea526a38e69effd")
-	rollbackToReleasedChart(t, old, []string{"sourceDelivery", "assistEnabled", "egressNetwork", "servicePort", "restorePending", "restoreMaxBytes"})
+	rollbackToReleasedChart(t, old, []string{"observations", "sourceDelivery", "assistEnabled", "egressNetwork", "servicePort", "restorePending", "restoreMaxBytes"})
 }
 
 func rollbackToReleasedChart(t *testing.T, old releaseData, undeclared []string) {
@@ -135,7 +135,7 @@ func setHistoricalRevision(t *testing.T, f fixture, old releaseData) {
 	for _, name := range []string{"policies", "argoNative", "storeNative", "logs"} {
 		previous.Values[name] = ch.Values[name]
 	}
-	for _, name := range []string{"sourceDelivery", "assistEnabled", "egressNetwork", "statusChosen", "statusOrigins", "statusPodSecurity", "servicePort", "restorePending", "restoreMaxBytes", "resources", "runPolicy"} {
+	for _, name := range []string{"observations", "sourceDelivery", "assistEnabled", "egressNetwork", "statusChosen", "statusOrigins", "statusPodSecurity", "servicePort", "restorePending", "restoreMaxBytes", "resources", "runPolicy"} {
 		delete(previous.Values, name)
 	}
 	runs, _ := previous.Values["runs"].(map[string]any)
@@ -147,6 +147,7 @@ func setHistoricalRevision(t *testing.T, f fixture, old releaseData) {
 	server := previous.Values["server"].(map[string]any)
 	runtime := server["runtime"].(map[string]any)
 	delete(runtime, "source_delivery")
+	delete(runtime, "retained_observations_per_identity")
 	if _, err = installer.Render(ch, previous.Values, f.choices.Namespace); err != nil {
 		t.Fatal("historical revision does not validate", err)
 	}

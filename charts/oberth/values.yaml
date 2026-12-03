@@ -1,4 +1,5 @@
 sourceDelivery: {concurrentRuns: 4}
+observations: {retainedPerIdentity: 1024}
 servicePort: 8443
 nodePorts:
   https: 30443

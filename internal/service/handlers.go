@@ -80,6 +80,9 @@ func (s *Service) PrepareRunCheck(ctx context.Context, c apicontract.Caller, q a
 	return call, err
 }
 func (s *Service) PrepareRunWait(ctx context.Context, c apicontract.Caller, q apicontract.RunWaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
+	if q.AfterTask != "" {
+		return nil, bad("after_task")
+	}
 	timeout := toolTimeout(q.TimeoutS)
 
 	call, err := s.prepareWait(ctx, c.Actor, runQuery{ID: q.ID, Until: q.Until, Action: "run_wait"}, timeout)

@@ -55,14 +55,14 @@ Give each agent its own scoped uplink identity and private key/profile; never sh
 Use `oberth invite <upstream>` and join once per agent, or provision each identity with
 `oberth uplink add --identity <agent> --scope '["<upstream>"]' --bearer-file <private-file>`.
 Bearer issuance is a local identity write; invitations also support separate SSH keys/profiles.
-Set install/upgrade `--source-concurrent-runs N` to the expected concurrent agent count (1..100,
-default 4), or chart `sourceDelivery.concurrentRuns`. This also sizes source delivery and its
-storage (see install.md); admission stays independent.
+Size for agents: install/upgrade `--source-concurrent-runs N` (1..100, default 4) or chart
+`sourceDelivery.concurrentRuns`; source delivery/storage scale too; admission stays independent.
 Each identity may hold 64 HTTP event waits, 64 native log streams and 64 active MCP Tasks.
 Each identity gets four waits and four streams outside shared pools of max(256,64+N) each.
-Retention: 1024 Tasks per identity; at 1024N the largest holder's oldest finished Task goes.
-MCP discovery allocates no session. Close unused waits/streams and cancel unused Tasks. Renewal and
-client/session headers keep the same identity's share; extra agents need separate identities.
+Retention: `observations.retainedPerIdentity` sets Tasks per identity (1..65536, default 1024).
+At limit times N, the largest holder's oldest finished Task goes after its first hour.
+Refusals show usage/expiry time; polling, mutations and CLI waits retain no Tasks.
+Discovery keeps no session; close waits/streams, cancel unused Tasks; headers keep identity shares.
 ## Push, observe and respond
 After reviewing the commit and obtaining consent, request CI with
 `git push oberth HEAD:refs/heads/change -o oberth.run=1`. Without that option a push is parked:
