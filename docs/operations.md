@@ -45,6 +45,7 @@ Opt out: -o oberth.assist=0. `oberth run hold list <run>`: eligibility/exact ste
 `oberth run hold release <run> --step <step>`. TTL is at most 4h; idle holds use Pod/run capacity.
 Sibling pauses end by 4h from failure; native deadlines keep counting. Accepted reruns finish
 under native deadlines; failures after hold expiry end assistance. Lists show the earlier deadline.
+Pod deadlines refuse holds: cannot guarantee TTL + rerun.
 Outside templates, holds accept only sealed `{{workflow.parameters.x}}`. After consent, fix in the
 held step with `run hold exec`; rerun current hold_generation with run_resume; repeat if held again,
 in the same run and Pod. Never commit or push between live fixes. At the last hold before final

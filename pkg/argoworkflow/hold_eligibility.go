@@ -60,6 +60,11 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) string {
 	if holdSourceOutputsUnresolved(t) {
 		return "has unresolved output paths"
 	}
+	// The controller derives Pod deadlines from all three fields. Command duration
+	// is unbounded, so no finite lifetime guarantees room for the TTL and rerun.
+	if t.ActiveDeadlineSeconds != nil || t.Timeout != "" || g.workflow.Spec.ActiveDeadlineSeconds != nil {
+		return "Pod deadline < TTL + rerun"
+	}
 	if reason := holdShapeRefusal(t); reason != "" {
 		return reason
 	}

@@ -113,8 +113,8 @@ except the product source input, any output artifact or any archive location
 makes a leaf ineligible.
 
 C5 wraps the failed container's command with its paired helper, preserving argv,
-streams, authored retries and deadlines. It adds no Pod deadline. Defaults are merged only into an eligible template about to be armed; unarmed Workflows keep main's sealed shape. Workflow secret/token/CSI admission is unchanged. The helper owns a monotonic TTL (default 20 minutes, maximum
-4 hours), paused during sibling waits for at most four hours total per helper, including explicit holds. Repeated waits and reruns never reset this pause budget; native deadlines keep counting. Cooperative release or expiry kills registered inspection process
+streams, authored retries and deadlines. It adds no Pod deadline. A finite Pod deadline from effective template activeDeadlineSeconds/timeout or Workflow activeDeadlineSeconds refuses arming: TTL plus the unbounded authored rerun cannot be guaranteed (`TestHoldArmingRefusesPodDeadline`). Defaults are merged only into an eligible template about to be armed; unarmed Workflows keep main's sealed shape. Workflow secret/token/CSI admission is unchanged. The helper owns a monotonic TTL (default 20 minutes, maximum
+4 hours), paused during sibling waits only until four hours from the first failure. Repeated waits and reruns never reset the cap; native deadlines keep counting. Cooperative release or expiry kills registered inspection process
 groups and returns the saved nonzero code. It publishes the stopped signal before killing groups; racing inspections answer closed, not a fabricated child exit. A release reply is written before owner exit. TTL bounds only a functioning
 helper's wait; collection, native observation and finalization have no bound
 from it. Native lifecycle reasons and exits may differ from the original code,
