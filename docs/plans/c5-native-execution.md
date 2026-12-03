@@ -205,7 +205,12 @@ source runtime, concrete Store, service, transport or installer imports.
    source selection. A captured main receipt cannot hide another container after
    restart or replace a live source lookup when the Pod cache is empty.
    Per-run tracking retains source lookup results across bounded collection passes;
-   a fresh tracker repeats discovery. Live unfinished-Pod checks refresh those results.
+   changed informer resource versions replace retained snapshots. An unchanged cache
+   view cannot undo a live refresh or absence check; a fresh tracker repeats discovery.
+   Before handoff, the same paged owned-Pod listing discovers readable sources missing
+   from status.nodes. Their bounded snapshots use exact Workflow/Pod/container ownership
+   without inferring an authored step or main role. Missing node identity or archive
+   proof keeps the source and archive guard; cleanup rechecks unrecorded-source receipts.
    After deletion, unscheduled Pods without container statuses get never-ran;
    unstarted containers get conservative Pod-missing gaps, preserving captured logs;
    a crash before the receipt leaves a conservative Pod-missing receipt. Nodes need

@@ -11,7 +11,6 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
-	core "k8s.io/api/core/v1"
 )
 
 // Runs is the durable owner's binding and recovery surface.
@@ -66,7 +65,7 @@ type tracking struct {
 	collectionUntil          time.Time
 	collectionAbandoned      bool
 	collectionReportPending  bool
-	collectionPods           map[string]*core.Pod
+	collectionPods           map[string]*collectionPodLookup
 	evidenceUntil            time.Time
 	captures                 map[string]bool
 	pending                  map[string]captureJob

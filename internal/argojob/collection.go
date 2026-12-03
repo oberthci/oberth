@@ -141,7 +141,7 @@ func (e *Executor) releaseCollectedAttempt(ctx context.Context, b nativebinding.
 	if !collectionAllowed(live, historical) {
 		return nil
 	}
-	if err := e.deleteCollectedPods(ctx, live); err != nil {
+	if err := e.deleteCollectedPods(ctx, b, live); err != nil {
 		return err
 	}
 	finalizers := slices.DeleteFunc(slices.Clone(live.Finalizers), func(f string) bool { return f == nativebinding.RecordFinalizer })

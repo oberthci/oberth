@@ -7,6 +7,7 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/runlog"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -37,7 +38,7 @@ func (s *collectionScan) unfinishedPod(ctx context.Context, n wf.NodeStatus, cac
 		return err
 	}
 	if p == nil {
-		s.lookups[n.ID] = nil
+		s.lookups[n.ID].pod = nil
 		entries, gapErr := s.archiveAbsentNode(ctx, n, s.old[n.ID])
 		s.entries = append(s.entries, entries...)
 		return gapErr
@@ -51,7 +52,7 @@ func (s *collectionScan) unfinishedPod(ctx context.Context, n wf.NodeStatus, cac
 	if err := e.deleteCollectionPod(ctx, client, p); err != nil {
 		return err
 	}
-	s.lookups[n.ID] = nil
+	s.lookups[n.ID].pod = nil
 	s.pods = slices.DeleteFunc(s.pods, func(old *core.Pod) bool { return old.UID == p.UID })
 	return s.removedUnfinishedPod(ctx, n, p)
 }
@@ -81,7 +82,7 @@ func (s *collectionScan) liveUnfinishedPod(ctx context.Context, n wf.NodeStatus,
 	if !podOwned(w, n, p) || p.UID != cached.UID {
 		return nil, ownership(nil)
 	}
-	s.lookups[n.ID] = p
+	s.lookups[n.ID].pod = p
 	if archivePodFinished(p) {
 		return nil, errCollectionPending
 	}
@@ -141,7 +142,22 @@ func (e *Executor) deleteCollectionPod(ctx context.Context, client resumePodsCli
 
 // Archive handoff precedes dependent deletion. Workflow TTL alone retains failed
 // Pods for a day; native Pod GC also skips unfulfilled nodes of finished runs.
-func (e *Executor) deleteCollectedPods(ctx context.Context, w *wf.Workflow) error {
+func (e *Executor) deleteCollectedPods(ctx context.Context, b nativebinding.RunBinding, w *wf.Workflow) error {
+	return e.visitCollectionPods(ctx, w, func(client resumePodsClient, p *core.Pod) error {
+		if _, recorded := w.Status.Nodes[p.Annotations["workflows.argoproj.io/node-id"]]; !recorded {
+			entries, err := unrecordedPodEntries(w, p)
+			if err != nil {
+				return err
+			}
+			if err := e.archivedEntries(ctx, b, entries); err != nil {
+				return err
+			}
+		}
+		return e.deleteCollectionPod(ctx, client, p)
+	})
+}
+
+func (e *Executor) visitCollectionPods(ctx context.Context, w *wf.Workflow, visit func(resumePodsClient, *core.Pod) error) error {
 	client, ok := e.config.Pods.(resumePodsClient)
 	if !ok {
 		return errors.New("step Pod cleanup is unavailable")
@@ -159,7 +175,7 @@ func (e *Executor) deleteCollectedPods(ctx context.Context, w *wf.Workflow) erro
 			if p.Namespace != w.Namespace || !controlledBy(w, &p) {
 				continue
 			}
-			if err := e.deleteCollectionPod(ctx, client, &p); err != nil {
+			if err := visit(client, &p); err != nil {
 				return err
 			}
 		}

@@ -55,7 +55,7 @@ func (e *Executor) collectionSources(ctx context.Context, t *tracking, w *wf.Wor
 		return nil, pods, err
 	}
 	if t.collectionPods == nil {
-		t.collectionPods = map[string]*core.Pod{}
+		t.collectionPods = map[string]*collectionPodLookup{}
 	}
 	scan := collectionScan{executor: e, binding: t.binding, workflow: w, pods: pods, lookups: t.collectionPods, old: old, paths: indexPaths(w)}
 	nodes := slices.Collect(maps.Values(w.Status.Nodes))
@@ -71,27 +71,42 @@ func (e *Executor) collectionSources(ctx context.Context, t *tracking, w *wf.Wor
 	return scan.entries, scan.pods, nil
 }
 
+type collectionPodLookup struct {
+	pod          *core.Pod
+	cacheVersion string
+}
+
 type collectionScan struct {
 	executor *Executor
 	binding  nativebinding.RunBinding
 	workflow *wf.Workflow
 	pods     []*core.Pod
-	lookups  map[string]*core.Pod
+	lookups  map[string]*collectionPodLookup
 	entries  []runlog.ContainerLog
 	reads    int
 	old      map[string][]runlog.ContainerLog
 	paths    nativePaths
 }
 
+func (s *collectionScan) sourceLookup(n wf.NodeStatus) (*collectionPodLookup, bool) {
+	if s.lookups == nil {
+		s.lookups = map[string]*collectionPodLookup{}
+	}
+	lookup, known := s.lookups[n.ID]
+	if !known {
+		lookup = &collectionPodLookup{}
+	}
+	// An unchanged informer snapshot cannot undo a live refresh or absence check.
+	if cached := boundPod(s.workflow, n, s.pods); cached != nil && (!known || cached.ResourceVersion != lookup.cacheVersion) {
+		lookup.pod, lookup.cacheVersion = cached, cached.ResourceVersion
+	}
+	return lookup, known
+}
+
 func (s *collectionScan) node(ctx context.Context, n wf.NodeStatus) error {
 	e, w := s.executor, s.workflow
-	if s.lookups == nil {
-		s.lookups = map[string]*core.Pod{}
-	}
-	p, known := s.lookups[n.ID]
-	if !known {
-		p = boundPod(w, n, s.pods)
-	}
+	lookup, known := s.sourceLookup(n)
+	p := lookup.pod
 	if capturedNode(w, n, p, s.old[n.ID]) {
 		s.entries = append(s.entries, s.old[n.ID]...)
 		return nil
@@ -108,7 +123,8 @@ func (s *collectionScan) node(ctx context.Context, n wf.NodeStatus) error {
 		}
 	}
 	// Retain source lookup results across bounded passes of this collection only.
-	s.lookups[n.ID] = p
+	lookup.pod = p
+	s.lookups[n.ID] = lookup
 	if p == nil {
 		missing, err := s.archiveAbsentNode(ctx, n, s.old[n.ID])
 		s.entries = append(s.entries, missing...)
@@ -257,6 +273,9 @@ func (e *Executor) collectArchive(ctx context.Context, t *tracking, w *wf.Workfl
 		return err
 	}
 	if err = e.archivedEntries(ctx, t.binding, entries); err != nil {
+		return err
+	}
+	if err := e.archiveUnrecordedPods(ctx, t, w); err != nil {
 		return err
 	}
 	if err := e.recordCollected(ctx, t, w, pods); err != nil {

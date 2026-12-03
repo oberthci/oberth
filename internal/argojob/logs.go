@@ -59,10 +59,6 @@ func (e *Executor) openLog(ctx context.Context, b nativebinding.RunBinding, entr
 	if err != nil {
 		return nil, err
 	}
-	n, ok := w.Status.Nodes[entry.NodeID]
-	if !ok {
-		return nil, ownership(nil)
-	}
 	if err := e.logReadBudget(ctx, options.collection); err != nil {
 		return nil, err
 	}
@@ -70,7 +66,8 @@ func (e *Executor) openLog(ctx context.Context, b nativebinding.RunBinding, entr
 	if err != nil {
 		return nil, err
 	}
-	if !logBinding(w, n, p, entry) {
+	n, ok := logSourceNode(w, p, entry, options.collection)
+	if !ok || !logBinding(w, n, p, entry) {
 		return nil, ownership(nil)
 	}
 	if err := e.logReadBudget(ctx, options.collection); err != nil {
@@ -90,6 +87,17 @@ func (e *Executor) openLog(ctx context.Context, b nativebinding.RunBinding, entr
 		return nil, ownership(err)
 	}
 	return stream, nil
+}
+
+func logSourceNode(w *wf.Workflow, p *core.Pod, entry runlog.ContainerLog, collection bool) (wf.NodeStatus, bool) {
+	if n, ok := w.Status.Nodes[entry.NodeID]; ok {
+		return n, true
+	}
+	if !collection || !terminalWorkflow(w) {
+		return wf.NodeStatus{}, false
+	}
+	n := unrecordedPodNode(p)
+	return n, n.ID != "" && n.Name != "" && n.ID == entry.NodeID
 }
 
 func (e *Executor) logReadBudget(ctx context.Context, collection bool) error {
