@@ -136,7 +136,9 @@ func (f *liveResumeFixture) acceptCycle(ctx context.Context) (string, error) {
 		return "", err
 	}
 	q := stateport.HoldAction{RunID: b.RunID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: b.Workflow.UID, Generation: h.Generation}}
-	q.FailedExit = new(h.OriginalExit)
+	if h.OriginalExit > 0 && h.OriginalExit <= 255 {
+		q.FailedExit = new(h.OriginalExit)
+	}
 	if err = owner.Assist(ctx, stateport.Action{Actor: "operator"}, q); err != nil {
 		return "", err
 	}
