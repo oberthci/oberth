@@ -37,15 +37,12 @@ oberth run rerun <run>
 `--timeout-s` spans server waits capped at 600s; MCP: “server wait limit reached; call again”.
 Timeout keeps work running: exit 0; failed/cancelled/refused: 1. Read state/refusal and logs to fix.
 Reruns create runs; moved refs may need a push. Admins rerun releases. [Automated retry](agents.md).
-Hold exec exits 1 on command failure; run patch exits 1 when unavailable. Both exit 1 on refusal.
-Default holds: 180s, then the run slot frees. Control and patches need the pusher or an admin.
-Opt out: -o oberth.assist=0.
+Exec fails/refuses; patch unavailable/refused: exit 1. Default hold: 180s; slot frees; pusher/admin.
 Hold logs keep `oberth-hold: command exited N`, give the fix deadline in UTC and release guidance.
 `##### Oberth assist cycle` and `resuming step` delimit fix summaries. `- failed: exit N` uses the
 recorded failed-command code; `unknown (exit code not recorded)` means no resume audit records it.
-List `oberth run hold list <run>` for eligibility; `run wait --until held` waits for an actionable
-hold. Use the exact step name. Sources are read-only: write a sibling temporary file and mv it
-over the source. Release holds you will not fix:
+Opt out: -o oberth.assist=0. `oberth run hold list <run>`: eligibility/exact step names.
+`run wait --until held`: actionable. Sources read-only: write a sibling temporary file; mv. Release:
 `oberth run hold release <run> --step <step>`. Idle holds occupy Pod and run capacity until TTL.
 Outside templates, holds accept only sealed `{{workflow.parameters.x}}`. After consent, fix in the
 held step with `run hold exec`; rerun current hold_generation with run_resume; repeat if held again,
