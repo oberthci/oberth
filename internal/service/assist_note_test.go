@@ -27,21 +27,7 @@ func TestLiveResumeAuditsUnknownExitWithoutRefusing(t *testing.T) {
 			if _, err := resumeLive(t, f, h); err != nil {
 				t.Fatal("exit metadata blocked live resume", err)
 			}
-			found := false
-			for _, row := range f.store.native.Audits() {
-				var a stateport.HoldAudit
-				if json.Unmarshal([]byte(row.Details), &a) != nil || a.Cycle == nil || a.Cycle.Operation != "resume" {
-					continue
-				}
-				found = true
-				known := exit > 0 && exit <= 255
-				if (a.FailedExit != nil) != known || known && *a.FailedExit != exit {
-					t.Fatal("audit invented or lost the failed exit", exit, a.FailedExit)
-				}
-			}
-			if !found {
-				t.Fatal("resume lost its audit")
-			}
+			checkResumeAuditExit(t, f, exit)
 		})
 	}
 }
@@ -106,5 +92,24 @@ func TestAssistExecReceiptKeepsAuditDigest(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("exec result was not recorded")
+	}
+}
+
+func checkResumeAuditExit(t *testing.T, f *fixture, exit int) {
+	t.Helper()
+	found := false
+	for _, row := range f.store.native.Audits() {
+		var a stateport.HoldAudit
+		if json.Unmarshal([]byte(row.Details), &a) != nil || a.Cycle == nil || a.Cycle.Operation != "resume" {
+			continue
+		}
+		found = true
+		known := exit > 0 && exit <= 255
+		if (a.FailedExit != nil) != known || known && *a.FailedExit != exit {
+			t.Fatal("audit invented or lost the failed exit", exit, a.FailedExit)
+		}
+	}
+	if !found {
+		t.Fatal("resume lost its audit")
 	}
 }

@@ -24,51 +24,7 @@ import (
 func TestLiveHoldCompletionCleanupAndExitMetadata(t *testing.T) {
 	for _, exit := range []int{1, 0, -1, 137, 256} {
 		t.Run(fmt.Sprint(exit), func(t *testing.T) {
-			f, _ := patchNative(t)
-			setHoldCompletionCleanup(t, f)
-			statusTransport := f.pods.ExecFunc
-			f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
-				var reply bytes.Buffer
-				destination := q.Err
-				q.Err = &reply
-				if q.Command[1] == "capture" {
-					q.Command = append([]string(nil), q.Command...)
-					q.Command[1] = "preview"
-				}
-				if err := statusTransport(ctx, q); err != nil {
-					return err
-				}
-				body := bytes.ReplaceAll(reply.Bytes(), []byte(`"original_exit":7`), []byte(fmt.Sprintf(`"original_exit":%d`, exit)))
-				if exit == 0 { // Older helpers may omit the field entirely.
-					body = bytes.ReplaceAll(body, []byte(`"original_exit":0,`), nil)
-				}
-				_, err := destination.Write(body)
-				return err
-			}
-			e := argojob.New(f.config)
-			rows, err := e.Holds(t.Context(), f.request.Binding)
-			compositionOK(t, err)
-			f.request.Hold = checkListedHold(t, rows, "")
-			// Use the same live authority for inspection and patch preview.
-			transport := f.pods.ExecFunc
-			f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
-				if q.Command[1] == "exec" {
-					_, id := frameIdentity(q.Command)
-					_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"exit\",\"code\":0,\"generation\":1,\"operation_id\":%q}\n", id)
-					return err
-				}
-				return transport(ctx, q)
-			}
-			execActionableHold(t, f, e)
-			patch, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{})
-			compositionOK(t, err)
-			if !strings.Contains(patch.Patch, "reviewable edit") {
-				t.Fatal("live hold lost patch preview", patch)
-			}
-			compositionOK(t, e.HoldResume(t.Context(), f.request))
-			if f.dispatches != 1 || f.pods.Deletes != 0 {
-				t.Fatal("resume lost the live Pod", f.dispatches, f.pods.Deletes)
-			}
+			checkLiveHoldCompletionCleanup(t, exit)
 		})
 	}
 }
@@ -125,39 +81,7 @@ func TestOffloadedLiveHoldReadsVersionedNodes(t *testing.T) {
 func TestOffloadedLiveHoldRefusesUnavailableNodes(t *testing.T) {
 	for _, mode := range []string{"no reader", "read failed", "empty snapshot", "canceled"} {
 		t.Run(mode, func(t *testing.T) {
-			f := liveResume(t)
-			w := f.config.Workflows.(*fake.Workflows).Object
-			nodes := w.Status.Nodes
-			w.Status.Nodes, w.Status.OffloadNodeStatusVersion = nil, "snapshot-1"
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			if mode != "no reader" {
-				f.config.OffloadedNodes = offloadedHoldNodes(func(context.Context, string, string) (wf.Nodes, error) {
-					switch mode {
-					case "read failed":
-						return nil, errors.New("storage unavailable")
-					case "canceled":
-						cancel()
-						return nodes, nil
-					}
-					return nil, nil
-				})
-			}
-			e := argojob.New(f.config)
-			err := e.HoldResume(ctx, f.request)
-			if err == nil || f.writes != 0 || f.dispatches != 0 {
-				t.Fatal("unread offloaded nodes authorized a resume", err, f.writes, f.dispatches)
-			}
-			if mode == "canceled" {
-				if !errors.Is(err, context.Canceled) {
-					t.Fatal("offload read lost cancellation", err)
-				}
-			} else if !strings.Contains(publicerr.Classify(err).Detail, "node status offloaded by Argo") {
-				t.Fatal("offload failure lost its condition", err)
-			}
-			if _, err = e.Holds(ctx, f.request.Binding); err == nil {
-				t.Fatal("unread offloaded status became an empty successful list")
-			}
+			checkUnavailableOffloadedHold(t, mode)
 		})
 	}
 }
@@ -194,5 +118,91 @@ func TestHoldWindowRefusalsNameTheCondition(t *testing.T) {
 				t.Fatal("refusal lost the precise condition or crossed acceptance", err, f.writes, f.dispatches)
 			}
 		})
+	}
+}
+
+func checkLiveHoldCompletionCleanup(t *testing.T, exit int) {
+	t.Helper()
+	f, _ := patchNative(t)
+	setHoldCompletionCleanup(t, f)
+	statusTransport := f.pods.ExecFunc
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		var reply bytes.Buffer
+		destination := q.Err
+		q.Err = &reply
+		if q.Command[1] == "capture" {
+			q.Command = append([]string(nil), q.Command...)
+			q.Command[1] = "preview"
+		}
+		if err := statusTransport(ctx, q); err != nil {
+			return err
+		}
+		body := bytes.ReplaceAll(reply.Bytes(), []byte(`"original_exit":7`), []byte(fmt.Sprintf(`"original_exit":%d`, exit)))
+		if exit == 0 { // Older helpers may omit the field entirely.
+			body = bytes.ReplaceAll(body, []byte(`"original_exit":0,`), nil)
+		}
+		_, err := destination.Write(body)
+		return err
+	}
+	e := argojob.New(f.config)
+	rows, err := e.Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	f.request.Hold = checkListedHold(t, rows, "")
+	// Use the same live authority for inspection and patch preview.
+	transport := f.pods.ExecFunc
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if q.Command[1] == "exec" {
+			_, id := frameIdentity(q.Command)
+			_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"exit\",\"code\":0,\"generation\":1,\"operation_id\":%q}\n", id)
+			return err
+		}
+		return transport(ctx, q)
+	}
+	execActionableHold(t, f, e)
+	patch, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{})
+	compositionOK(t, err)
+	if !strings.Contains(patch.Patch, "reviewable edit") {
+		t.Fatal("live hold lost patch preview", patch)
+	}
+	compositionOK(t, e.HoldResume(t.Context(), f.request))
+	if f.dispatches != 1 || f.pods.Deletes != 0 {
+		t.Fatal("resume lost the live Pod", f.dispatches, f.pods.Deletes)
+	}
+}
+
+func checkUnavailableOffloadedHold(t *testing.T, mode string) {
+	t.Helper()
+	f := liveResume(t)
+	w := f.config.Workflows.(*fake.Workflows).Object
+	nodes := w.Status.Nodes
+	w.Status.Nodes, w.Status.OffloadNodeStatusVersion = nil, "snapshot-1"
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	if mode != "no reader" {
+		f.config.OffloadedNodes = offloadedHoldNodes(func(context.Context, string, string) (wf.Nodes, error) {
+			switch mode {
+			case "read failed":
+				return nil, errors.New("storage unavailable")
+			case "canceled":
+				cancel()
+				return nodes, nil
+			}
+			return nil, nil
+		})
+	}
+	e := argojob.New(f.config)
+	err := e.HoldResume(ctx, f.request)
+	if err == nil || f.writes != 0 || f.dispatches != 0 {
+		t.Fatal("unread offloaded nodes authorized a resume", err, f.writes, f.dispatches)
+	}
+	if mode == "canceled" {
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal("offload read lost cancellation", err)
+		}
+	} else if !strings.Contains(publicerr.Classify(err).Detail, "node status offloaded by Argo") {
+		t.Fatal("offload failure lost its condition", err)
+	}
+	if _, err = e.Holds(ctx, f.request.Binding); err == nil {
+		t.Fatal("unread offloaded status became an empty successful list")
 	}
 }

@@ -31,42 +31,7 @@ func TestCLILiveHoldWithCompletionCleanup(t *testing.T) {
 			pods := config.Pods.(*argofake.Pods)
 			transport := pods.ExecFunc
 			reruns := 0
-			pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
-				if q.Command[1] == "preview" {
-					return transport(ctx, q)
-				}
-				if q.Command[1] == "capture" {
-					q.Command = append([]string(nil), q.Command...)
-					q.Command[1] = "preview"
-					var diagnostic strings.Builder
-					destination := q.Err
-					q.Err = &diagnostic
-					if err := transport(ctx, q); err != nil {
-						return err
-					}
-					_, err := io.WriteString(destination, strings.ReplaceAll(diagnostic.String(), "patch-preview", "patch-capture"))
-					return err
-				}
-				id := ""
-				for i, word := range q.Command {
-					if word == "--operation-id" {
-						id = q.Command[i+1]
-					}
-				}
-				reply := map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": delivery.o.c.clock.Now(), "ttl": 1200, "remaining_ms": 60000}
-				if exit != 0 {
-					reply["original_exit"] = exit
-				}
-				switch q.Command[1] {
-				case "exec":
-					reply["t"], reply["code"] = "exit", 0
-				case "rerun":
-					reruns++
-					reply["t"] = "rerunning"
-				}
-				_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-				return json.NewEncoder(q.Err).Encode(reply)
-			}
+			pods.ExecFunc = liveCleanupTransport(transport, exit, delivery.o.c.clock.Now, &reruns)
 			f := heldStatusFor(t, delivery.o, config, "abcdef1234567890abcdef1234567890")
 			caller := f.caller()
 			caller.CredentialID = "operator"
@@ -96,5 +61,44 @@ func TestCLILiveHoldWithCompletionCleanup(t *testing.T) {
 				t.Fatal("live fix changed the Pod or repeated dispatch", reruns, pods.Deletes)
 			}
 		})
+	}
+}
+
+func liveCleanupTransport(transport func(context.Context, argojob.ExecRequest) error, exit int, now func() time.Time, reruns *int) func(context.Context, argojob.ExecRequest) error {
+	return func(ctx context.Context, q argojob.ExecRequest) error {
+		if q.Command[1] == "preview" {
+			return transport(ctx, q)
+		}
+		if q.Command[1] == "capture" {
+			q.Command = append([]string(nil), q.Command...)
+			q.Command[1] = "preview"
+			var diagnostic strings.Builder
+			destination := q.Err
+			q.Err = &diagnostic
+			if err := transport(ctx, q); err != nil {
+				return err
+			}
+			_, err := io.WriteString(destination, strings.ReplaceAll(diagnostic.String(), "patch-preview", "patch-capture"))
+			return err
+		}
+		id := ""
+		for i, word := range q.Command {
+			if word == "--operation-id" {
+				id = q.Command[i+1]
+			}
+		}
+		reply := map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": now(), "ttl": 1200, "remaining_ms": 60000}
+		if exit != 0 {
+			reply["original_exit"] = exit
+		}
+		switch q.Command[1] {
+		case "exec":
+			reply["t"], reply["code"] = "exit", 0
+		case "rerun":
+			(*reruns)++
+			reply["t"] = "rerunning"
+		}
+		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
+		return json.NewEncoder(q.Err).Encode(reply)
 	}
 }

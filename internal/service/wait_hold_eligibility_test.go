@@ -18,20 +18,7 @@ func TestWaitHeldUsesListedActionability(t *testing.T) {
 				f := heldFixture(t)
 				h := fixtureHold(runID)
 				h.State, h.Actionable = "held", true
-				switch mode {
-				case "refused":
-					h.Actionable, h.Reason, h.Detail = false, "resume could not start", "Workflow is shutting down: Stop"
-				case "sibling wait":
-					h.Actionable, h.Reason, h.Detail = false, "waiting for another step", "waiting: another step is still running"
-				case "unknown":
-					h.AvailabilityUnknown = true
-				case "rerunning":
-					h.State = "rerunning"
-				case "old run":
-					h.RunID = "old"
-				case "no generation":
-					h.Generation = 0
-				}
+				h = waitEligibilityHold(h, mode)
 				f.holds.setLive(runID, []model.LiveHold{h})
 				result, err := f.s.Wait(t.Context(), caller(), viewQuery{ID: runID, Until: "held"}, time.Second)
 				if err != nil || result.Run == nil || result.TimedOut != (mode != "actionable") {
@@ -62,4 +49,22 @@ func TestWaitHeldUsesOneSnapshotForReadinessAndSummary(t *testing.T) {
 			t.Fatal("wait mixed eligibility snapshots", result, reads, err)
 		}
 	})
+}
+
+func waitEligibilityHold(h model.LiveHold, mode string) model.LiveHold {
+	switch mode {
+	case "refused":
+		h.Actionable, h.Reason, h.Detail = false, "resume could not start", "Workflow is shutting down: Stop"
+	case "sibling wait":
+		h.Actionable, h.Reason, h.Detail = false, "waiting for another step", "waiting: another step is still running"
+	case "unknown":
+		h.AvailabilityUnknown = true
+	case "rerunning":
+		h.State = "rerunning"
+	case "old run":
+		h.RunID = "old"
+	case "no generation":
+		h.Generation = 0
+	}
+	return h
 }
