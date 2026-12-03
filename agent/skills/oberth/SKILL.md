@@ -3,23 +3,20 @@ name: oberth
 description: Fetch, install and join Oberth, connect MCP, follow CI and fix held steps.
 ---
 
-Use the public CLI and connected tools. Reuse consent already given for the same change.
-Show the concrete target and changes before an unapproved install, commit, push, promotion or
-release.
-Repeated not ready results never authorize an upgrade, rollback or restart.
-Inspect the reported component and remedy; keep observing runs in flight.
-Maintenance needs explicit authorization for its target and changes after reviewing active runs.
-Secrets, invitations and recovery material enter commands by private-file path; never read or paste
-their contents.
+Use the public CLI and connected tools. Reuse consent already given for the same change. Show the
+concrete target and changes before an unapproved install, commit, push, promotion or release.
+Repeated not ready results never authorize an upgrade, rollback or restart. Inspect the reported
+component and remedy; keep observing runs in flight. Maintenance needs explicit authorization for
+its target and changes after reviewing active runs. Secrets, invitations and recovery material enter
+commands by private-file path; never read or paste their contents.
 
 Check the trusted user installation with `oberth version` ; if absent, after consent run
 `sh <skill-directory>/fetch-oberth` .
 Run every command below using the absolute executable path printed by fetch-oberth or returned by
 `command -v oberth` .
 Reject a checkout executable or a relative path. The fetcher needs curl or wget, openssl, and
-sha256sum or shasum.
-It carries its release public key; no checkout or machine configuration is needed.
-Use `sh <skill-directory>/fetch-oberth --force <version>` only for a reviewed replacement.
+sha256sum or shasum. It carries its release public key; no checkout or machine configuration is
+needed. Use `sh <skill-directory>/fetch-oberth --force <version>` only for a reviewed replacement.
 Do not install prerequisites, change the trust store, edit agent settings, or change global Git or
 SSH configuration.
 
