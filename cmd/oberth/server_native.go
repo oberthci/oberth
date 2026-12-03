@@ -4,10 +4,12 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"path/filepath"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argowatch"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -33,7 +35,7 @@ func (o *serverOwners) nativePart(ctx context.Context) (Part, error) {
 	prepareChild := func(ctx context.Context, v admissioncontract.PreparedView, id int64) (*admissioncontract.PreparedAdmission, error) {
 		return o.wiring.PrepareScheduledChild(ctx, v, id)
 	}
-	o.native = argojob.New(argojob.Config{AssistSource: func(ctx context.Context, b sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
+	o.native = argojob.New(argojob.Config{PatchStore: assistpatch.NewCheckpoints(filepath.Join(filepath.Dir(o.c.config.DatabaseFile), "assist-patches")), AssistSource: func(ctx context.Context, b sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
 		tree, err := o.cache.SourceTree(ctx, b.Revision)
 		if err != nil {
 			return nil, nil, err

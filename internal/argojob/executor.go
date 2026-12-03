@@ -79,6 +79,7 @@ type NativeClients struct {
 }
 
 type Config struct {
+	PatchStore         *assistpatch.Checkpoints
 	OffloadedNodes     OffloadedNodes
 	PatchSecrets       func(context.Context, stateport.Run) ([][]byte, error)
 	AssistSource       func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error)

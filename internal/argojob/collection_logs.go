@@ -294,12 +294,16 @@ func (e *Executor) collectArchive(ctx context.Context, t *tracking, w *wf.Workfl
 }
 
 func (e *Executor) settleArchive(ctx context.Context, t *tracking, w *wf.Workflow) error {
+	// Remove private bytes before releasing the native recovery fence. A crash
+	// after finalizer release must not strand checkpoints outside discovery.
+	if err := e.dropPatch(t.binding.RunID); err != nil {
+		return err
+	}
 	if collectionAllowed(w, t.historical) {
 		if err := e.releaseCollected(ctx, t.binding, w); err != nil {
 			return err
 		}
 	}
-	e.patches.Drop(t.binding.RunID)
 	t.settled = true
 	return nil
 }

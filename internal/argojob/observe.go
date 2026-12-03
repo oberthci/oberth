@@ -276,7 +276,11 @@ func (e *Executor) observationSucceeded(ctx context.Context, t *tracking) {
 		if !t.lost {
 			e.collectFinished(t)
 		} else {
-			e.patches.Drop(t.binding.RunID)
+			if err := e.dropPatch(t.binding.RunID); err != nil {
+				e.logError(ctx, t.binding.RunID, err)
+				e.queue.AddRateLimited(t.binding.Workflow.Name)
+				return
+			}
 		}
 		if err := e.sealTiming(ctx, t); err != nil {
 			e.logError(ctx, t.binding.RunID, err)
@@ -348,11 +352,17 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 
 func (e *Executor) adoptionFailed(ctx context.Context, t *tracking, err error) error {
 	if errors.As(err, new(ErrAbsent)) {
+		if err := e.dropPatch(t.binding.RunID); err != nil {
+			return err
+		}
 		t.lost = true
 		return e.reportDeleted(ctx, t)
 	}
 	var foreign *nativebinding.Refusal
 	if errors.As(err, &foreign) {
+		if err := e.dropPatch(t.binding.RunID); err != nil {
+			return err
+		}
 		t.lost = true
 		return e.publish(ctx, t, observationFailure(err))
 	}

@@ -69,9 +69,9 @@ Patch reads require the same current authority as run_hold_exec on this run, rec
 page. Ordinary run_get access or a notice grants no patch access. Exact run-secret matching checks
 the whole patch before any page, including headers and page boundaries; this is defence in depth,
 not detection of encoded, transformed or undeclared secrets. Never print secret values or matches.
-Patch bytes live only in server memory and step workspaces, never durable history, logs or notices.
-A restart reconstructs only from a verified live held Pod; otherwise it refuses. Terminal reads
-last only until collection or server restart. Historical sealed metadata promises no retained bytes.
+Sealed patch bytes survive server restart in private, bounded checkpoints until collection or native
+loss removes them. Reads still check current authority and run secrets. Missing or corrupt bytes
+refuse; historical sealed metadata promises no retained bytes. Keep the local copy before resuming.
 For binary changes, revert the binary change before release and request the patch again.
 Unsupported files or exceeded bounds refuse the whole patch. Never truncate or bypass a refusal.
 

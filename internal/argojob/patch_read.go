@@ -61,6 +61,12 @@ func patchReadBinding(r stateport.Run, b nativebinding.RunBinding) bool {
 func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpatch.State, present bool) (assistpatch.State, error) {
 	if p.run.Status != stepmodel.RunRunning {
 		// Retention grants availability, never a new role or a helper promise.
+		if e.config.PatchStore != nil && terminalChild(p.run) && p.query.Step == "" {
+			if err := e.restorePatch(ctx, p.binding, p.run, s); err != nil {
+				return assistpatch.State{}, err
+			}
+			present = s.Metadata.State == "sealed"
+		}
 		if !retainedPatch(p, *s, present) {
 			return assistpatch.State{}, assistpatch.Unavailable()
 		}

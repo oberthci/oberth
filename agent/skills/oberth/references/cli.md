@@ -45,9 +45,10 @@ TTL. Resolve uncertain resume replies by generation and receipt.
 At the last hold before final resume, preserve the complete `oberth run patch <run> --json`.
 Select a hold with `oberth run patch <run> --step <step> --json` if several exist. Continue with
 `oberth run patch <run> --sha256 <digest> --byte-offset <next> --json` using the same step.
-Never mix digests or use a partial patch. Stop if bytes are refused or unavailable. Compare its
+Sealed patches survive restart until collection/native loss. Keep a local copy. Compare its
 sha256 with patch_digest from `oberth run get <run> --json`; apply and verify at base_commit.
-Show the complete patch for review before ONE fix commit; push fresh CI with assist omitted/false.
+Never mix digests or partial patches; stop on refusal. Review the complete patch before ONE fix
+commit; push fresh CI with assist omitted/false.
 Revert binary changes before release. Assisted or resumed runs never promote. Assist opt-in alone
 with all steps passing and no interventions stays ordinary evidence; zero assist_count alone is
 insufficient. Uplink promotion requires uplinks_may_promote: true in default-branch

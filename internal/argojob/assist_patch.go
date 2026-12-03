@@ -73,7 +73,7 @@ func (e *Executor) restorePatch(ctx context.Context, b nativebinding.RunBinding,
 	if s.Metadata.State == "sealed" && s.Metadata.Digest == p.Digest && s.Metadata.Version == p.Version {
 		return nil
 	}
-	rec, err := e.newestPatchPod(ctx, b, r)
+	rec, err := e.patchRecovery(ctx, b, r)
 	if err != nil {
 		return err
 	}
@@ -120,13 +120,13 @@ func matchesPatchPod(m assistpatch.Manifest, r stateport.Run, b nativebinding.Ru
 	return m.Run == r.ID && m.Commit == b.Revision.Commit && m.NativeUID == b.Workflow.UID && m.PodUID == h.PodUID && m.Version == r.Assistance.Patch.Version && m.Patch == r.Assistance.Patch.Digest
 }
 func (e *Executor) rebuildPatch(ctx context.Context, r stateport.Run, rec assistpatch.Recovery) (assistpatch.State, error) {
+	if !rec.Valid() {
+		return assistpatch.State{}, assistpatch.Unavailable()
+	}
 	b, _ := mainBinding(r)
 	base, err := e.patchBase(ctx, b, patchPaths(rec.Files))
 	if err != nil {
 		return assistpatch.State{}, err
-	}
-	if !verifiedPatchFiles(rec) {
-		return assistpatch.State{}, assistpatch.Unavailable()
 	}
 	patch, err := assistpatch.Diff(base.Files, rec.Files)
 	p := r.Assistance.Patch
@@ -138,17 +138,6 @@ func (e *Executor) rebuildPatch(ctx context.Context, r stateport.Run, rec assist
 		return assistpatch.State{}, assistpatch.Unavailable()
 	}
 	return assistpatch.State{Overlay: rec.Files, Base: base.Files, Patch: patch, Metadata: p, Chain: rec.Manifest.Chain, Ignores: base.Ignores, IgnoredTracked: base.IgnoredTracked}, nil
-}
-func verifiedPatchFiles(rec assistpatch.Recovery) bool {
-	if len(rec.Files) != len(rec.Manifest.Files) {
-		return false
-	}
-	for p, f := range rec.Files {
-		if f.Stamp() != rec.Manifest.Files[p] {
-			return false
-		}
-	}
-	return true
 }
 func patchPaths(files map[string]assistpatch.File) map[string]bool {
 	wanted := map[string]bool{}
@@ -201,6 +190,9 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, s 
 		return err
 	}
 	if _, err = next.Manifest(r.ID, q.Binding.Revision.Commit, q.Binding.Workflow.UID, q.Hold.PodUID).Encode(); err != nil {
+		return err
+	}
+	if err = e.checkpointPatch(ctx, q, *s, next); err != nil {
 		return err
 	}
 	if err = e.savePatch(ctx, q, cycle, patchCheckpoint{patch: next.Metadata, before: s.Chain, after: next.Chain}); err != nil {

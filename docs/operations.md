@@ -50,7 +50,7 @@ in the same run and Pod. Never commit or push between live fixes. At the last ho
 resume, read and preserve the complete combined patch with run_patch. Confirm its sha256 against the
 final run_get patch_digest; apply and verify at base_commit C. Show the complete patch to the person
 for review before committing. Make ONE fix commit; push with -o oberth.run=1 for fresh unassisted
-RF. A green run with assist available but unused promotes directly.
+RF. Unused assist can promote. Sealed patches survive restart until collection/native loss.
 run_get shows frozen assistance_exclusion cause and step; assisted runs are never evidence.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
 Readers without control skip pickup; pickup/release counts zero. Revert the binary change before

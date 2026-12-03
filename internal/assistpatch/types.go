@@ -1,4 +1,4 @@
-// Package assistpatch captures held edits and composes bounded, memory-only source overlays.
+// Package assistpatch captures held edits and composes bounded source overlays.
 //
 // Spec: docs/plans/c6-source-delivery.md#checkout-snapshot
 package assistpatch
@@ -47,6 +47,21 @@ type Capture struct {
 type Recovery struct {
 	Manifest Manifest
 	Files    map[string]File
+}
+
+func (r Recovery) Valid() bool {
+	if len(r.Files) != len(r.Manifest.Files) || len(r.Files) > MaxFiles {
+		return false
+	}
+	total := 0
+	for p, f := range r.Files {
+		stamp, exists := r.Manifest.Files[p]
+		if !exists || !validPath(p) || len(f.Data) > MaxFile || !text(f.Data) || f.Deleted && (len(f.Data) != 0 || f.Exec) || f.Stamp() != stamp {
+			return false
+		}
+		total += len(f.Data)
+	}
+	return total <= MaxBytes
 }
 
 // Manifest lives beside the helper socket, outside /work/src. It contains no file bodies.
