@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -15,6 +16,11 @@ func (s *Service) agentHoldReader(ctx context.Context, a actor.Actor, r statepor
 		return false, nil
 	}
 	request, err := s.prepareHold(ctx, apicontract.Caller{Actor: a}, r.ID, "run_hold_exec")
+	// Reading does not require control authority; pickup is optional for readers
+	// who cannot inspect this hold. Explicit control calls keep their refusal.
+	if err != nil && publicerr.Classify(err).Code() == publicerr.Forbidden {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}

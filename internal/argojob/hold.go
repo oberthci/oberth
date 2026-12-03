@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,9 +19,18 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// LiveHolds accepts history projections as well as complete admissions. Only
-// native hold candidates need the sealed admission used to verify ownership.
+// LiveHolds verifies the recorded binding without recovering or tracking a run.
+// History projections load the sealed admission only for native hold candidates.
 func (e *Executor) LiveHolds(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
+	if r.Origin.NativeUID() == "" {
+		return []model.LiveHold{}, nil
+	}
+	if e.config.Cache == nil {
+		return nil, unavailable(nil)
+	}
+	if !slices.ContainsFunc(e.config.Cache.Pods(r.Origin.WorkflowName), heldPod) {
+		return []model.LiveHold{}, nil
+	}
 	if r.Admission.RunID == "" {
 		candidate, err := e.hasHoldCandidate(ctx, r.ID)
 		if err != nil || !candidate {
@@ -32,22 +42,23 @@ func (e *Executor) LiveHolds(ctx context.Context, r stateport.Run) ([]model.Live
 		}
 		r = full
 	}
-	b, found, err := e.Find(ctx, r)
-	if err != nil || !found {
-		return []model.LiveHold{}, err
+	b := runBinding(r.Admission, r.RepositoryID, nativebinding.Object{Namespace: r.Admission.Identity.Namespace, Name: r.Origin.WorkflowName, UID: r.Origin.NativeUID()})
+	holds, err := e.Holds(ctx, b)
+	if errors.As(err, new(ErrAbsent)) {
+		return []model.LiveHold{}, nil
 	}
-	return e.Holds(ctx, b)
+	return holds, err
 }
 
-// Candidate membership is only a cheap read filter; Find and Holds still verify
-// the durable admission and the current native objects before projecting a hold.
+// Candidate membership is only a cheap read filter; Holds still verifies the
+// durable admission and the current native objects before projecting a hold.
 func (e *Executor) hasHoldCandidate(ctx context.Context, id string) (bool, error) {
 	if e.config.Cache == nil {
 		return false, unavailable(nil)
 	}
 	name := nativebinding.WorkflowName(id)
 	pods := e.config.Cache.Pods(name)
-	if len(pods) == 0 {
+	if !slices.ContainsFunc(pods, heldPod) {
 		return false, nil
 	}
 	w, ok := e.config.Cache.Workflow(name)
@@ -75,7 +86,7 @@ func (e *Executor) hasHoldCandidate(ctx context.Context, id string) (bool, error
 }
 
 func heldPod(p *core.Pod) bool {
-	return slices.ContainsFunc(p.Status.ContainerStatuses, func(c core.ContainerStatus) bool { return c.Name == "main" && c.State.Running != nil && c.Ready })
+	return p != nil && slices.ContainsFunc(p.Status.ContainerStatuses, func(c core.ContainerStatus) bool { return c.Name == "main" && c.State.Running != nil && c.Ready })
 }
 func holdArmed(w *wf.Workflow, n wf.NodeStatus) bool {
 	t := nodeTemplate(w, n, admissioncontract.MaxNestingDepth)
