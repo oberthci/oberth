@@ -37,7 +37,7 @@ func TestStackedKeyProbeKeepsSelectedIdentity(t *testing.T) {
 				a.owner.checks = &app.Checks{Deadline: context.WithTimeout, Git: keyProbeGit{read: func(context.Context, string, string) (gitport.Ref, error) {
 					cause := errors.New(gitssh.ReasonIdentityRefused + "\nprivate child diagnostics")
 					if typed {
-						return gitport.Ref{}, &gitport.UnavailableError{Op: "forge", Cause: cause, DeniedKey: identity.Fingerprint}
+						return gitport.Ref{}, &gitport.UnavailableError{Op: "forge", Cause: errors.New("private child diagnostics"), DeniedKey: identity.Fingerprint}
 					}
 					return gitport.Ref{}, cause
 				}}}
