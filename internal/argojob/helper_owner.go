@@ -159,6 +159,8 @@ func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 		_ = stream.send(holdFrame{Type: "refused", Reason: "invalid request"})
 		return
 	}
+	// Execution uses its own budget; keep watching for a later disconnect.
+	_ = conn.SetReadDeadline(time.Time{})
 	if privilegedHoldOp(r.Op) && (o.runtime.rerunPeer == nil || !o.runtime.rerunPeer(conn)) {
 		_ = stream.send(holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Reason: "rerun requires server exec"})
 		return
