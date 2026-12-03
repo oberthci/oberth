@@ -130,20 +130,47 @@ func (e *Executor) heldReceipts(ctx context.Context, id string, in ResumeInput, 
 	if err != nil {
 		return err
 	}
-	waiting := inPodNativeReceipts(in.Workflow, nodes, held.NodeID)
+	holds, err := e.currentRunHolds(ctx, in, held)
+	if err != nil {
+		return err
+	}
+	waiting := inPodNativeReceipts(in.Workflow, nodes, holds)
 	if waiting != nil && !holdWaiting(waiting) {
 		return waiting
 	}
-	if err = inPodReceipts(in.Pods, nodes, held.PodUID); err != nil {
+	if err = inPodReceipts(in.Pods, nodes, holds); err != nil {
 		return err
 	}
 	return waiting
 }
 
-func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, heldUID string) error {
+// Readiness discovers candidates; only a current helper receipt establishes a hold.
+func (e *Executor) currentRunHolds(ctx context.Context, in ResumeInput, held model.LiveHold) ([]model.LiveHold, error) {
+	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
+	defer cancel()
+	holds := []model.LiveHold{held}
+	for _, h := range holdCandidates(in.Workflow, in.Pods, held.RunID) {
+		if h.PodUID == held.PodUID {
+			continue
+		}
+		e.queryHold(ctx, &h)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if h.AvailabilityUnknown {
+			return nil, resumeRefusal(reasonResumeFinish, "sibling hold status unavailable")
+		}
+		if h.State == "held" {
+			holds = append(holds, h)
+		}
+	}
+	return holds, nil
+}
+
+func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, holds []model.LiveHold) error {
 	var waiting error
 	for _, p := range pods {
-		if string(p.UID) == heldUID || heldPod(p) {
+		if slices.ContainsFunc(holds, func(h model.LiveHold) bool { return h.PodUID == string(p.UID) }) {
 			continue
 		}
 		if p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed {
@@ -162,10 +189,10 @@ func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, heldUID string) err
 	return waiting
 }
 
-func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, held string) error {
+func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, holds []model.LiveHold) error {
 	var waiting error
 	for _, n := range w.Status.Nodes {
-		if n.Type != wf.NodeTypePod || n.ID == held || n.Phase == wf.NodePending || n.Phase == wf.NodeRunning && holdArmed(w, n) {
+		if n.Type != wf.NodeTypePod || n.Phase == wf.NodePending || slices.ContainsFunc(holds, func(h model.LiveHold) bool { return h.NodeID == n.ID }) {
 			continue
 		}
 		if !n.Phase.Fulfilled(nil) {

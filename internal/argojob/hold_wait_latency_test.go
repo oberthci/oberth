@@ -89,11 +89,15 @@ func TestDefaultHoldSerialObservationKeepsTTL(t *testing.T) {
 	cache.PodObjects = append(cache.PodObjects, f.config.Pods.(heldSiblings).additional[0])
 	transport, advance := argojob.ClockedHoldTransport(t, f.request.Hold.PodUID)
 	otherTransport := actionableTransport(f, 1)
-	pauses, competingReads := 0, 0
-	f.pods.ExecFunc = serialHoldTransport(transport, otherTransport, func() { competingReads++; advance(30 * time.Second) }, func() { pauses++ })
+	pauses, competingReads, observations := 0, 0, 0
+	f.pods.ExecFunc = serialHoldTransport(transport, otherTransport, func() {
+		if observations > 0 {
+			competingReads++
+			advance(30 * time.Second)
+		}
+	}, func() { pauses++ })
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	observations := 0
 	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
 		if h.NodeID != f.request.Hold.NodeID || h.State != "held" {
 			return nil
@@ -108,10 +112,10 @@ func TestDefaultHoldSerialObservationKeepsTTL(t *testing.T) {
 		return nil
 	}
 	err := argojob.New(f.config).Run(ctx)
-	if !errors.Is(err, context.Canceled) || observations != 9 || competingReads != 8 || pauses != 1 || f.dispatches != 0 {
+	if !errors.Is(err, context.Canceled) || observations != 9 || competingReads != 16 || pauses != 1 || f.dispatches != 0 {
 		t.Fatal("serial observation or transition-only clock update failed", err, observations, competingReads, pauses, f.dispatches)
 	}
-	t.Log("eight competing reads consumed 240s of logical time; held TTL remains 180000ms; one pause command")
+	t.Log("sixteen competing reads consumed 480s of logical time; held TTL remains 180000ms; one pause command")
 }
 
 func TestDefaultHoldPauseEndsOnChangedEligibility(t *testing.T) {

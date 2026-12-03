@@ -91,7 +91,7 @@ func nativeHeldSibling(t *testing.T, f *liveResumeFixture, name string) model.Li
 	h.Step, h.NodeID, h.PodName, h.PodUID = name, n.ID, pod.Name, string(pod.UID)
 	return h
 }
-func TestSameRunTwoNativeHeldSteps(t *testing.T) {
+func TestSameRunTwoNativeHeldStepsResumeAfterCompletion(t *testing.T) {
 	f := liveResume(t)
 	second := nativeHeldSiblings(t, f)
 	first := f.request.Hold
@@ -116,6 +116,9 @@ func TestSameRunTwoNativeHeldSteps(t *testing.T) {
 		f.request.Hold = h
 		if err := e.HoldResume(t.Context(), f.request); err != nil {
 			t.Fatal("held sibling prevented explicit fix", err)
+		}
+		if h.PodUID == second.PodUID {
+			finishWaitSibling(t, f)
 		}
 	}
 	if f.dispatches != 2 || f.pods.Deletes != 0 {
