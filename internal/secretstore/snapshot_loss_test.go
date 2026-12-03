@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,12 +22,12 @@ import (
 
 func TestSnapshotTransferFailuresKeepTheirCause(t *testing.T) {
 	t.Parallel()
+	t.Run("deadline", testSnapshotTransferDeadline)
 	for _, scenario := range []struct {
 		name, reason string
 		deadline     time.Duration
 	}{
 		{"disconnect", "Store connection lost", 5 * time.Second},
-		{"deadline", "Backup deadline expired", 100 * time.Millisecond},
 		{"overlimit", "Secret data exceeds its bound or is incomplete.", 5 * time.Second},
 		{"stalled", "Store connection lost", 40 * time.Second},
 	} {
@@ -44,9 +45,6 @@ func TestSnapshotTransferFailuresKeepTheirCause(t *testing.T) {
 			if out.Len() == 0 || transfers.Load() != 1 || revokes.Load() != 1 {
 				t.Fatal("failure did not follow a single partial transfer with revocation", out.Len(), transfers.Load(), revokes.Load())
 			}
-			if scenario.name == "deadline" && !errors.Is(err, context.DeadlineExceeded) {
-				t.Fatal("deadline cause was lost", err)
-			}
 			if scenario.name == "stalled" && (elapsed < 29*time.Second || elapsed > 35*time.Second || ctx.Err() != nil || errors.Is(err, context.Canceled)) {
 				t.Fatal("stalled read did not fail at the 30-second idle bound", elapsed, ctx.Err(), err)
 			}
@@ -54,23 +52,117 @@ func TestSnapshotTransferFailuresKeepTheirCause(t *testing.T) {
 	}
 }
 
-func TestSnapshotOpenFailureKeepsTransportCause(t *testing.T) {
-	backend := &fake.Store{Initialized: true}
-	cause := fmt.Errorf("private-transport: %w", syscall.ECONNRESET)
-	client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: snapshotTransport(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Path == "/v1/sys/storage/raft/snapshot" {
-			return nil, cause
+func testSnapshotTransferDeadline(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		backend := &fake.Store{Initialized: true}
+		transfers, revokes := 0, 0
+		client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: snapshotTransport(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.Path {
+			case "/v1/sys/storage/raft/snapshot":
+				transfers++
+				body := io.MultiReader(strings.NewReader("part"), canceledSnapshotBody{r.Context()})
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(body), Request: r}, nil
+			case "/v1/auth/token/revoke-self":
+				revokes++
+			}
+			return backend.RoundTrip(r)
+		})})
+		if err != nil {
+			t.Fatal(err)
 		}
-		return backend.RoundTrip(r)
-	})})
-	if err != nil {
-		t.Fatal(err)
+		defer client.Close()
+		// Virtual time advances only once the partial transfer blocks on its next read.
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+		var out strings.Builder
+		err = client.Snapshot(ctx, secretstore.SnapshotRequest{Config: config(), JWT: []byte("projection"), Limit: 8}, &out)
+		assertSnapshotFailure(t, err, "Backup deadline expired")
+		if !errors.Is(err, context.DeadlineExceeded) || out.String() != "part" || transfers != 1 || revokes != 1 {
+			t.Fatal("deadline lost its cause, partial transfer or single revocation", err, out.String(), transfers, revokes)
+		}
+	})
+}
+
+func TestSnapshotLoginDeadlineKeepsItsCause(t *testing.T) {
+	t.Parallel()
+	for _, phase := range []string{"dial", "body", "transport"} {
+		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
+			testSnapshotLoginDeadline(t, phase)
+		})
 	}
-	defer client.Close()
-	err = client.Snapshot(t.Context(), secretstore.SnapshotRequest{Config: config(), JWT: []byte("projection"), Limit: 8}, io.Discard)
-	assertSnapshotFailure(t, err, "Store connection lost")
-	if !errors.Is(err, cause) || !backend.Revoked {
-		t.Fatal("snapshot open lost its private transport cause or failed to revoke", err)
+}
+
+func testSnapshotLoginDeadline(t *testing.T, phase string) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+		dial := &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+			<-ctx.Done()
+			return nil, fmt.Errorf("private-dial: %w", syscall.ECONNREFUSED)
+		}}
+		defer dial.CloseIdleConnections()
+		calls := 0
+		client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: snapshotTransport(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if r.URL.Path != "/v1/auth/kubernetes/login" {
+				t.Error("failed login continued to snapshot or revocation", r.URL.Path)
+			}
+			if phase == "dial" {
+				return dial.RoundTrip(r)
+			}
+			if phase == "transport" {
+				return nil, context.DeadlineExceeded
+			}
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: canceledSnapshotBody{r.Context()}, Request: r}, nil
+		})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		var out strings.Builder
+		err = client.Snapshot(ctx, secretstore.SnapshotRequest{Config: config(), JWT: []byte("projection"), Limit: 8}, &out)
+		assertSnapshotFailure(t, err, "Backup deadline expired")
+		if !errors.Is(err, context.DeadlineExceeded) || out.Len() != 0 || calls != 1 {
+			t.Fatal("login deadline lost its cause, wrote data or retried", err, out.Len(), calls)
+		}
+	})
+}
+
+func TestSnapshotRequestFailureKeepsTransportCause(t *testing.T) {
+	for _, phase := range []struct {
+		name, path, reason string
+		revoked            bool
+	}{
+		{"login", "/v1/auth/kubernetes/login", "Secret store connection failed.", false},
+		{"snapshot", "/v1/sys/storage/raft/snapshot", "Store connection lost", true},
+	} {
+		t.Run(phase.name, func(t *testing.T) {
+			backend := &fake.Store{Initialized: true}
+			cause := fmt.Errorf("private-transport: %w", syscall.ECONNRESET)
+			client, err := secretstore.New(secretstore.Connection{URL: "https://store.test", Transport: snapshotTransport(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == phase.path {
+					return nil, cause
+				}
+				return backend.RoundTrip(r)
+			})})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			err = client.Snapshot(t.Context(), secretstore.SnapshotRequest{Config: config(), JWT: []byte("projection"), Limit: 8}, io.Discard)
+			if phase.revoked {
+				assertSnapshotFailure(t, err, phase.reason)
+			}
+			var refusal *publicerr.Error
+			if !errors.As(err, &refusal) || refusal.Reason() != phase.reason || strings.Contains(err.Error(), "private-") {
+				t.Fatal("transport failure lost its public diagnostic", err)
+			}
+			if !errors.Is(err, cause) || backend.Revoked != phase.revoked {
+				t.Fatal("snapshot request lost its private transport cause or wrong revocation", err, backend.Revoked)
+			}
+		})
 	}
 }
 
@@ -139,7 +231,7 @@ func snapshotLossServer(t *testing.T, scenario string) (*secretstore.Client, *at
 			_, _ = io.WriteString(w, "part")
 			w.(http.Flusher).Flush()
 			switch scenario {
-			case "stalled", "deadline":
+			case "stalled":
 				<-r.Context().Done()
 			case "overlimit":
 				_, _ = io.WriteString(w, "private-tail")

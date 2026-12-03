@@ -116,6 +116,9 @@ func (c *Client) Snapshot(ctx context.Context, request SnapshotRequest, out io.W
 	}
 	token, err := c.snapshotLogin(ctx, request)
 	if err != nil {
+		if errors.Is(ctxCause(ctx, err), context.DeadlineExceeded) {
+			return snapshotReadFailure(ctx, err)
+		}
 		return err
 	}
 	defer clear(token)
