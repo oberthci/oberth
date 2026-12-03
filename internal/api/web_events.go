@@ -21,15 +21,16 @@ func (s *Server) webEventWait(w http.ResponseWriter, r *http.Request, c apicontr
 		return
 	}
 	defer release()
-	ctx, cancel := s.observationContext(r.Context())
-	defer cancel()
 	timer := time.NewTimer(100 * time.Millisecond)
 	defer timer.Stop()
 	select {
 	case <-timer.C:
-	case <-ctx.Done():
-		s.writeError(w, r, ctx.Err(), 0)
+	case <-r.Context().Done():
+		s.writeError(w, r, r.Context().Err(), 0)
+		return
+	case <-s.observers.Done():
+		s.writeError(w, r, refusal("restarting"), http.StatusServiceUnavailable)
 		return
 	}
-	s.action("events_wait")(w, r.WithContext(ctx), c)
+	s.action("events_wait")(w, r, c)
 }
