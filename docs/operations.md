@@ -63,7 +63,8 @@ Issues and Status. On the direct URL, use a bearer or browser certificate. Creat
 credential outside Git on the admin profile; add `--ssh-public-key` only for Git access.
 Choose an unused identity name. Scope accepts upstream names (every repository there) or exact
 `upstream/organization/name` repositories. Only `["*"]` lifts the limit; `[]` refuses.
-
+For a client certificate, add `--csr-file x.csr` (public PEM CSR only; keep the private key local).
+Inline PEM works with `--csr "$(cat x.csr)"` or `--csr="$(cat x.csr)"`; choose one CSR source.
 ```sh
 mkdir -m 700 <private-directory>
 oberth uplink add --identity browser-reader --scope '["<upstream>"]' \
@@ -101,7 +102,6 @@ Full backups encrypt store data and installation Secrets; database-only excludes
 originals: `recovery` unseals, but cannot restore. See [backup and recovery](install.md#back-up).
 
 For external stores, run these advanced checks in an operator Pod with store network access:
-
 ```sh
 oberth secretstore check --config <server-config> \
   --ca-file <store-ca-file> --token-file <operator-token-file>

@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"reflect"
 	"strings"
 
 	"fmt"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
+	"github.com/oberthci/oberth/internal/clientcert"
 	"slices"
 )
 
@@ -70,12 +72,32 @@ func parseCommon(args []string) (commonOptions, []string, []string) {
 		}
 		if !matched {
 			rest = append(rest, arg)
+			if toolFlagTakesValue(rest, args[i:]) {
+				i++
+				rest = append(rest, args[i])
+			}
 		}
 	}
 	if problem := bearerProblem(o, rest); problem != "" {
 		problems = append(problems, problem)
 	}
 	return o, rest, problems
+}
+
+func toolFlagTakesValue(rest, args []string) bool {
+	if len(args) < 2 {
+		return false
+	}
+	arg := args[0]
+	if !strings.HasPrefix(arg, "--") || strings.Contains(arg, "=") {
+		return false
+	}
+	row, _, ok := findCommand(commands(), rest)
+	if !ok {
+		return false
+	}
+	field, ok := findField(argumentFields(row.definition.InputType), strings.TrimPrefix(arg, "--"))
+	return ok && argumentType(field).Kind() != reflect.Bool
 }
 
 func bearerProblem(o commonOptions, rest []string) string {
@@ -95,7 +117,7 @@ func commonFlag(o *commonOptions, args []string, i int) (int, bool, string) {
 		if !strings.HasPrefix(args[i], "--") || name != f.name {
 			continue
 		}
-		if !has && i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+		if !has && i+1 < len(args) {
 			i++
 			value = args[i]
 			has = true
@@ -113,13 +135,19 @@ type argumentField struct {
 	name, flag                      string
 	field                           reflect.StructField
 	required, sensitive, positional bool
+	csrFile                         bool
 	position                        int
 }
 
 func argumentFields(t reflect.Type) []argumentField {
 	var fields []argumentField
 	for _, f := range apicontract.Arguments(t) {
-		fields = append(fields, argumentField{f.Name, strings.ReplaceAll(f.Name, "_", "-"), f.Field, f.Required, f.Sensitive, f.Positional, f.Position})
+		field := argumentField{name: f.Name, flag: strings.ReplaceAll(f.Name, "_", "-"), field: f.Field, required: f.Required, sensitive: f.Sensitive, positional: f.Positional, position: f.Position}
+		fields = append(fields, field)
+		if f.Name == "csr" && !f.Sensitive && !f.Positional {
+			field.flag, field.required, field.position, field.csrFile = "csr-file", false, 0, true
+			fields = append(fields, field)
+		}
 	}
 	slices.SortStableFunc(fields, func(a, b argumentField) int { return a.position - b.position })
 	return fields
@@ -182,11 +210,14 @@ func argumentFlag(fields []argumentField, values map[string]json.RawMessage, arg
 		}
 		value, has = "true", true
 	}
-	if !has && i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+	if !has && i+1 < len(args) {
 		i++
 		value, has = args[i], true
 	}
 	if !has {
+		if name == "csr" {
+			return i, []string{"--csr requires a value; use --csr=<PEM> or --csr-file"}
+		}
 		return i, []string{"--" + name + " requires a value"}
 	}
 	return i, setArgument(values, field, value, nil)
@@ -230,6 +261,13 @@ func setArgument(values map[string]json.RawMessage, f argumentField, text string
 			return append(problems, "duplicate argument "+f.name)
 		}
 	}
+	if f.csrFile {
+		value, err := readCSRFile(text)
+		if err != nil {
+			return append(problems, err.Error())
+		}
+		text = value
+	}
 	var data []byte
 	if argumentType(f).Kind() == reflect.String {
 		data, _ = json.Marshal(text)
@@ -242,6 +280,22 @@ func setArgument(values map[string]json.RawMessage, f argumentField, text string
 	}
 	values[f.name] = data
 	return problems
+}
+
+func readCSRFile(path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", errors.New("cannot read --csr-file; choose a readable public PEM CSR file")
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, apicontract.EnrollmentBytes+1))
+	if err != nil {
+		return "", errors.New("cannot read --csr-file; choose a readable public PEM CSR file")
+	}
+	if _, err = clientcert.ParseCSR(data); err != nil {
+		return "", errors.New("--csr-file must contain one public PEM CSR")
+	}
+	return string(data), nil
 }
 
 func rawArgs(row command, args []string, in io.Reader, problems []string) ([]byte, []string) {

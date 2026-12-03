@@ -109,6 +109,9 @@ func commandSynopsis(row command, fields []argumentField) string {
 	return synopsis
 }
 func argumentHelp(f argumentField) string {
+	if f.csrFile {
+		return "--csr-file (path): Read one public PEM CSR file; keep its private key local. Choose this or --csr."
+	}
 	kind := argumentKind(f)
 	if value := f.field.Tag.Get("default"); value != "" {
 		kind += ", default " + value
@@ -123,7 +126,11 @@ func argumentHelp(f argumentField) string {
 	if f.sensitive {
 		name = f.flag
 	}
-	return name + " (" + kind + "): " + cliWords(f.field.Tag.Get("desc"))
+	description := cliWords(f.field.Tag.Get("desc"))
+	if f.name == "csr" && !f.sensitive {
+		description += " Use --csr=<PEM> or --csr-file <path>."
+	}
+	return name + " (" + kind + "): " + description
 }
 
 func argumentKind(f argumentField) string {
