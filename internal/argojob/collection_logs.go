@@ -243,6 +243,9 @@ func (e *Executor) observeArchiveSource(ctx context.Context, t *tracking, ready 
 	w, err := e.Adopt(ctx, t.binding)
 	if errors.As(err, new(ErrAbsent)) {
 		if ready {
+			if err := e.dropPatch(t.binding.RunID); err != nil {
+				return err
+			}
 			t.settled = true
 			return nil
 		}

@@ -12,22 +12,9 @@ func (e *Executor) checkpointPatch(ctx context.Context, q HoldResumeRequest, bef
 	if e.config.PatchStore == nil {
 		return nil
 	}
-	r, err := e.config.Runs.Run(ctx, q.Binding.RunID)
-	if err != nil {
-		return err
-	}
-	values, err := e.patchSecrets(ctx, r)
-	defer func() {
-		for _, v := range values {
-			clear(v)
-		}
-	}()
-	if err != nil {
-		return assistpatch.Refuse("patch secret check unavailable")
-	}
-	if _, err = assistpatch.Page(next, assistpatch.ReadRequest{Limit: 1}, values); err != nil {
-		return err
-	}
+	// This is private resume state, like the held Pod's recovery manifest.
+	// Export still resolves and checks current run secrets before disclosing bytes;
+	// persistence must not require the write-only server role to read secrets.
 	m := next.Manifest(q.Binding.RunID, q.Binding.Revision.Commit, q.Binding.Workflow.UID, q.Hold.PodUID)
 	return e.config.PatchStore.Save(ctx, before.Chain, assistpatch.Recovery{Manifest: m, Files: next.Overlay})
 }

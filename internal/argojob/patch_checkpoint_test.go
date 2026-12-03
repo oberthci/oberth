@@ -77,38 +77,18 @@ func TestAssistCheckpointTerminalRestart(t *testing.T) {
 }
 
 func TestAssistCheckpointRefusesBeforeSealing(t *testing.T) {
-	for _, mode := range []string{"write", "secret", "secret-unavailable"} {
-		t.Run(mode, func(t *testing.T) { checkRefusedCheckpoint(t, mode) })
-	}
-}
-
-func checkRefusedCheckpoint(t *testing.T, mode string) {
-	t.Helper()
-
 	f := newPatchFixture(t)
 	directory := filepath.Join(t.TempDir(), "patches")
-	if mode == "write" {
-		if err := os.WriteFile(directory, nil, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f.e.config.PatchStore = assistpatch.NewCheckpoints(directory)
-	f.e.config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) {
-		if mode == "secret-unavailable" {
-			return nil, errors.New("synthetic secret diagnostic")
-		}
-		return [][]byte{[]byte("synthetic run secret")}, nil
-	}
-	h, root := f.hold(t, "a", f.base, nil)
-	if err := os.WriteFile(filepath.Join(root, "a"), []byte("synthetic run secret\n"), 0644); err != nil {
+	if err := os.WriteFile(directory, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if mode == "write" {
-		f.e.config.PatchSecrets = nil
+	f.e.config.PatchStore = assistpatch.NewCheckpoints(directory)
+	h, root := f.hold(t, "a", f.base, nil)
+	if err := os.WriteFile(filepath.Join(root, "a"), []byte("safe fix\n"), 0644); err != nil {
+		t.Fatal(err)
 	}
-	err := f.fold(t, h)
-	if err == nil || strings.Contains(err.Error(), "synthetic") {
-		t.Fatal("unsafe checkpoint sealed or disclosed secret", err)
+	if err := f.fold(t, h); err == nil {
+		t.Fatal("failed persistence was accepted")
 	}
 	r, err := f.runs.Run(t.Context(), h.RunID)
 	if err != nil || r.Assistance.Patch.State == "sealed" {

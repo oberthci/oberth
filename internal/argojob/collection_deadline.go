@@ -89,6 +89,12 @@ func (e *Executor) settleExpiredCollection(parent context.Context, t *tracking) 
 	if !t.archiveOnly || !e.collectionExpired(t) {
 		return false
 	}
+	// Expiry also retires historical and incomplete collections. Keep the
+	// recovery fence and retry tracking until their private bytes are removed.
+	if err := e.dropPatch(t.binding.RunID); err != nil {
+		e.retryRelease(t, err)
+		return true
+	}
 	ctx, cancel := context.WithTimeout(parent, e.config.ObservationTimeout)
 	ready, readyErr := e.archiveReady(ctx, t)
 	cancel()
@@ -112,14 +118,8 @@ func (e *Executor) settleExpiredCollection(parent context.Context, t *tracking) 
 			if ready {
 				readyErr = err // Committed evidence must survive native release.
 			}
-			if t.historical {
-				t.settled, err = true, nil
-			} else {
-				err = e.abandonCollection(parent, t, readyErr)
-			}
+			err = e.abandonCollection(parent, t, readyErr)
 		}
-	} else if t.historical {
-		t.settled = true
 	} else {
 		err = e.abandonCollection(parent, t, readyErr)
 	}
@@ -135,6 +135,10 @@ func (e *Executor) settleExpiredCollection(parent context.Context, t *tracking) 
 }
 
 func (e *Executor) abandonCollection(parent context.Context, t *tracking, readyErr error) error {
+	if t.historical {
+		t.settled = true
+		return nil
+	}
 	markErr := readyErr
 	// An unreadable handoff cannot authorize invalidating committed evidence.
 	if !t.collectionAbandoned && readyErr == nil {
