@@ -13,30 +13,9 @@ type holdSnapshot struct {
 }
 
 func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, live holdSnapshot) {
-	unknown, verified := live.err != nil, false
-	var blocked *model.LiveHold
-	for _, h := range live.holds {
-		if h.RunID == view.ID {
-			unknown = unknown || h.AvailabilityUnknown
-			verified = verified || heldStepBinding(view.ID, h) && h.Actionable
-			if heldStepBinding(view.ID, h) && !h.Actionable && blocked == nil {
-				copy := h
-				blocked = &copy
-			}
-		}
-	}
+	unknown, verified, blocked := summarizeHoldSnapshot(view.ID, live)
 	if unknown {
-		view.DisplayReason = "hold state unknown"
-		view.Detail = "Live debugging holds could not be verified. List holds or retry."
-		for i := range view.Steps {
-			if view.Steps[i].Status == stepmodel.StepRunning {
-				view.Steps[i].Status = stepmodel.StepUnknown
-				view.Steps[i].DisplayReason = "hold state unknown"
-				if n := len(view.Steps[i].Attempts); n > 0 {
-					view.Steps[i].Attempts[n-1].Status = stepmodel.StepUnknown
-				}
-			}
-		}
+		projectUnknownHoldSummary(view)
 	}
 	projectHeldSteps(view, steps, live.holds)
 	if verified {
@@ -45,6 +24,36 @@ func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, l
 	} else if blocked != nil {
 		view.DisplayReason = blocked.Reason
 		view.Detail = strings.TrimSpace(blocked.Detail + " " + blocked.Remedy)
+	}
+}
+
+func summarizeHoldSnapshot(run string, live holdSnapshot) (bool, bool, *model.LiveHold) {
+	unknown, verified := live.err != nil, false
+	var blocked *model.LiveHold
+	for _, h := range live.holds {
+		if h.RunID == run {
+			unknown = unknown || h.AvailabilityUnknown
+			verified = verified || heldStepBinding(run, h) && h.Actionable
+			if heldStepBinding(run, h) && !h.Actionable && blocked == nil {
+				copy := h
+				blocked = &copy
+			}
+		}
+	}
+	return unknown, verified, blocked
+}
+
+func projectUnknownHoldSummary(view *stepmodel.RunSummary) {
+	view.DisplayReason = "hold state unknown"
+	view.Detail = "Live debugging holds could not be verified. List holds or retry."
+	for i := range view.Steps {
+		if view.Steps[i].Status == stepmodel.StepRunning {
+			view.Steps[i].Status = stepmodel.StepUnknown
+			view.Steps[i].DisplayReason = "hold state unknown"
+			if n := len(view.Steps[i].Attempts); n > 0 {
+				view.Steps[i].Attempts[n-1].Status = stepmodel.StepUnknown
+			}
+		}
 	}
 }
 
