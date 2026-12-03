@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -59,11 +60,17 @@ func whoami(s *flowSession, args []string) error {
 
 func validWhoamiProfile(profile client.Profile, dir string) bool {
 	server, err := apicontract.ParseServerAddress(profile.ServerURL)
-	return err == nil && server.Scheme == "https" && validWhoamiName(filepath.Base(dir))
+	return err == nil && server.Scheme == "https" && safeWhoamiField(profile.ServerURL) && validWhoamiName(filepath.Base(dir))
 }
 
 func validWhoamiName(name string) bool {
-	return name != "" && len(name) <= 256 && strings.TrimSpace(name) == name && !strings.ContainsAny(name, "\r\n\x00")
+	return name != "" && len(name) <= 256 && strings.TrimSpace(name) == name && !strings.ContainsAny(name, "\r\n\x00") && safeWhoamiField(name)
+}
+
+func safeWhoamiField(value string) bool {
+	// Public files can contain credentials. Refuse PEM markers and PEM-width
+	// base64 runs, including complete single-line keys and compact PEM.
+	return !regexp.MustCompile(`PRIVATE KEY|[A-Za-z0-9+/]{64}`).MatchString(value)
 }
 
 type localIdentity struct {
