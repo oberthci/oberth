@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"slices"
@@ -20,6 +21,7 @@ type holdRequest struct {
 	step, reason, kind string
 	argv               []string
 	timeoutS           int
+	execID             string
 }
 type holdLease struct {
 	run  stateport.Run
@@ -114,7 +116,7 @@ func (s *Service) auditHoldAction(ctx context.Context, q holdRequest, lease hold
 	}
 	if q.kind == "exec" {
 		intent.Kind = "cycle"
-		intent.Cycle = &stateport.AssistCycleChange{Operation: "exec", NativeUID: r.Origin.NativeUID(), Generation: h.Generation}
+		intent.Cycle = &stateport.AssistCycleChange{Operation: "exec", NativeUID: r.Origin.NativeUID(), Generation: h.Generation, ExecID: q.execID}
 	}
 	return s.c.HoldStore.Assist(ctx, a, intent)
 }
@@ -191,6 +193,8 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 	r.step, r.reason, r.kind = q.Step, q.Reason, "exec"
 	r.argv, r.timeoutS = q.Argv, q.TimeoutS
 	return func(ctx context.Context) (apicontract.ExecResult, error) {
+		q, r := q, r
+		r.execID = rand.Text()
 		op, cancel := context.WithTimeout(ctx, time.Duration(q.TimeoutS)*time.Second)
 		defer cancel()
 		lease, err := s.holdAction(op, r)
@@ -216,7 +220,7 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 					cause = "exec_timeout"
 				}
 			}
-			_ = s.checkpointHold(ctx, r.actor.Identity, lease, stateport.AssistCycleChange{Cause: cause, Exit: exit, ExecSHA256: (stateport.HoldAction{Argv: q.Argv}).Audit("").ArgvSHA256})
+			_ = s.checkpointHold(ctx, r.actor.Identity, lease, stateport.AssistCycleChange{Cause: cause, Exit: exit, ExecID: r.execID, ExecSHA256: (stateport.HoldAction{Argv: q.Argv}).Audit("").ArgvSHA256})
 		}
 		return out, err
 	}, nil

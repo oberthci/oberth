@@ -41,8 +41,8 @@ Inspection uses the step's identity and mounts and can change files and outputs.
 are excluded; image contents, fetched values and shared state are not certified secret-free.
 Source files are read-only. Write a sibling temporary file, then mv it over the source; do not
 attempt an in-place write or change mount permissions. Exec argv needs an explicit shell for this.
-Read the original container's exit code separately from inspection output. The helper's deadline
-bounds its own wait, not collection or finalization; the native run result remains authoritative.
+Read the original container's exit code separately from inspection output; a lost exec reply means
+unknown, never success. The native result remains authoritative beyond the helper's wait deadline.
 
 At the last hold before final resume, read the complete combined patch with run_patch:
 `run_patch` takes id, optional step, sha256, byte_offset and max_bytes. Select one held step when

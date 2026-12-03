@@ -1,0 +1,90 @@
+package argojob_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/argojob"
+	utilexec "k8s.io/client-go/util/exec"
+)
+
+func TestExecRequiresItsOwnCompleteReply(t *testing.T) {
+	for _, mode := range []string{"missing", "lost", "malformed", "transport", "operation", "generation", "wrong-exit"} {
+		t.Run(mode, func(t *testing.T) { checkIncompleteExecReply(t, mode) })
+	}
+}
+
+func checkIncompleteExecReply(t *testing.T, mode string) {
+	t.Helper()
+	c, _, p, b := inspectFixture(t)
+	e := argojob.New(c)
+	holds, err := e.Holds(t.Context(), b)
+	compositionOK(t, err)
+	prior, calls := p.ExecFunc, 0
+	p.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if q.Command[1] == "status" {
+			return prior(ctx, q)
+		}
+		calls++
+		_, _ = fmt.Fprint(q.Out, "partial output")
+		return incompleteExecReply(mode, q)
+	}
+	out, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: holds[0], Command: []string{"repair"}, BeforeExec: func(context.Context) error { return nil }})
+	if err == nil || out.ExitCode == 0 || out.Stdout != "partial output" || calls != 1 {
+		t.Fatal("uncertain exec reported success or replayed", out, err, calls)
+	}
+}
+
+func incompleteExecReply(mode string, q argojob.ExecRequest) error {
+	generation, id := frameIdentity(q.Command)
+	switch mode {
+	case "missing":
+		return nil
+	case "lost":
+		return errors.New("stream lost")
+	case "malformed":
+		_, _ = fmt.Fprint(q.Err, "oberth-hold: {")
+		return nil
+	case "operation":
+		id = "another-command"
+	case "generation":
+		generation++
+	}
+	_, _ = fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"exit\",\"generation\":%d,\"operation_id\":%q}\n", generation, id)
+	if mode == "wrong-exit" {
+		return utilexec.CodeExitError{Code: 7, Err: errors.New("reply lost")}
+	}
+	if mode == "transport" {
+		return errors.New("stream lost")
+	}
+	return nil
+}
+
+func TestExecAcceptsConfirmedRemoteExits(t *testing.T) {
+	for _, code := range []int{0, 7, 120, 121, 122, 123, 124, 137, 255} {
+		t.Run(fmt.Sprint(code), func(t *testing.T) {
+			c, _, p, b := inspectFixture(t)
+			e := argojob.New(c)
+			holds, err := e.Holds(t.Context(), b)
+			compositionOK(t, err)
+			prior := p.ExecFunc
+			p.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+				if q.Command[1] == "status" {
+					return prior(ctx, q)
+				}
+				generation, id := frameIdentity(q.Command)
+				_, _ = fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"exit\",\"code\":%d,\"generation\":%d,\"operation_id\":%q}\n", code, generation, id)
+				if code == 0 {
+					return nil
+				}
+				return utilexec.CodeExitError{Code: code, Err: errors.New("remote command failed")}
+			}
+			out, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: holds[0], Command: []string{"repair"}, BeforeExec: func(context.Context) error { return nil }})
+			if err != nil || out.ExitCode != code {
+				t.Fatal(out, err)
+			}
+		})
+	}
+}

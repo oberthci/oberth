@@ -67,6 +67,7 @@ func (s *Service) checkpointHold(ctx context.Context, actor string, lease holdLe
 	q := holdCycleIntent(current, h, "checkpoint")
 	q.Cycle.Cause, q.Cycle.Exit = result.Cause, result.Exit
 	q.Cycle.ExecSHA256 = result.ExecSHA256
+	q.Cycle.ExecID = result.ExecID
 	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: actor}, q)
 }
 

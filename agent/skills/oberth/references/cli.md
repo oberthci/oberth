@@ -17,6 +17,7 @@ not a template name or guessed shorthand. Review the current step, argv and time
 Exec has no stdin; use an explicit shell argv for redirection. Source files are read-only: write a
 sibling temporary file, then mv it over the source. Never change mount permissions or replay an
 uncertain exec. Commands use the step's identity and mounts and can change downstream outputs.
+Exec exits 0 for confirmed success and 1 otherwise; a lost reply means unknown. Never replay it.
 Never print secrets, credential files or the environment; accept all assistance refusals.
 Explicitly rerun the saved authored command:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.

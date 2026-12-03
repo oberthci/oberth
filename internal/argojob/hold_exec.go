@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
+	utilexec "k8s.io/client-go/util/exec"
 )
 
 const (
@@ -105,24 +107,38 @@ func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, command []st
 	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: stdout, Err: tail})
 	f, payload, ok := holdReply(tail.body)
 	_, _ = stderr.Write(payload)
-	result := ExecResult{Stdout: stdout.body.String(), Stderr: stderr.body.String(), Truncated: stdout.truncated || stderr.truncated}
-	if !ok {
-		return result, notHeld(err)
+	result := ExecResult{Stdout: stdout.body.String(), Stderr: stderr.body.String(), ExitCode: -1, Truncated: stdout.truncated || stderr.truncated}
+	if !ok || !completeHoldReply(f, h, command, err) {
+		return result, execUnknown(err)
 	}
-	result.ExitCode = holdFrameCode(f)
-	if f.Type == "closed" && command[1] == "release" && (f.Generation != h.Generation || f.OperationID != "abandon") {
-		return result, notHeld(err)
-	}
-	if f.Type == "exit" || f.Type == "closed" && command[1] == "release" {
+	if f.Type == "exit" && command[1] == "exec" || f.Type == "closed" && command[1] == "release" {
+		result.ExitCode = holdFrameCode(f)
 		return result, nil
 	}
 	if f.Type == "timeout" {
+		result.ExitCode = holdFrameCode(f)
 		return result, execFailure(result, publicerr.Unavailable, context.DeadlineExceeded)
 	}
 	if f.Type == "start_failed" {
+		result.ExitCode = holdFrameCode(f)
 		return result, execFailure(result, publicerr.InvalidInput, err)
 	}
 	return result, notHeld(err)
+}
+
+func completeHoldReply(f holdFrame, h model.LiveHold, command []string, err error) bool {
+	if f.Generation != h.Generation || f.OperationID != command[7] {
+		return false
+	}
+	if err == nil {
+		return true
+	}
+	var exit utilexec.ExitError
+	return errors.As(err, &exit) && exit.Exited() && exit.ExitStatus() == holdFrameCode(f)
+}
+
+func execUnknown(cause error) error {
+	return publicerr.New(publicerr.Unavailable, "Command outcome is unknown", "Read the current hold; never replay an inspection after an uncertain reply.", cause)
 }
 func holdReply(data []byte) (holdFrame, []byte, bool) {
 	at := bytes.LastIndex(data, []byte("oberth-hold: "))

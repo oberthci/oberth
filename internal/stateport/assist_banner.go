@@ -39,7 +39,7 @@ func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "##### Oberth assist cycle %d (operator %s) #####\n- failed: exit %s\n", c.Sequence, assistLine(c.Actor, 120), failed)
 	matched := cycleAudits(c, audits[max(0, len(audits)-MaxAssistLogAudits):])
-	count := assistExecLines(&b, matched)
+	count := assistExecLines(&b, matched, omitted)
 	if omitted || count > 16 {
 		b.WriteString("- exec: additional audit entries omitted\n")
 	}
@@ -64,19 +64,22 @@ func cycleAudits(c model.AssistCycle, audits []HoldAudit) []HoldAudit {
 type assistExec struct {
 	auditID  int64
 	digest   string
+	execID   string
 	argc     int
 	exit     string
 	finished bool
 }
 
-func assistExecLines(b *strings.Builder, audits []HoldAudit) int {
+func assistExecLines(b *strings.Builder, audits []HoldAudit, omitted bool) int {
 	var commands []assistExec
 	for _, a := range audits {
 		switch a.Cycle.Operation {
 		case "exec":
-			commands = append(commands, assistExec{auditID: a.ID, digest: a.ArgvSHA256, argc: a.Argc, exit: "unknown"})
+			commands = append(commands, assistExec{auditID: a.ID, digest: a.ArgvSHA256, execID: a.Cycle.ExecID, argc: a.Argc, exit: "unknown"})
 		case "checkpoint":
-			finishAssistExec(commands, *a.Cycle)
+			if !omitted || a.Cycle.ExecID != "" {
+				finishAssistExec(commands, *a.Cycle)
+			}
 		}
 	}
 	for _, command := range commands[:min(16, len(commands))] {
@@ -86,15 +89,21 @@ func assistExecLines(b *strings.Builder, audits []HoldAudit) int {
 }
 
 func finishAssistExec(commands []assistExec, receipt AssistCycleChange) {
+	match := -1
 	for i := range commands {
 		c := &commands[i]
-		if c.finished || c.digest != receipt.ExecSHA256 {
+		if c.finished || c.execID != receipt.ExecID || c.digest != receipt.ExecSHA256 {
 			continue
 		}
-		c.finished = true
-		if receipt.Exit != nil {
-			c.exit = fmt.Sprint(*receipt.Exit)
+		if match >= 0 {
+			return // Legacy overlapping identical commands have no unambiguous receipt.
 		}
-		return
+		match = i
+	}
+	if match >= 0 {
+		commands[match].finished = true
+		if receipt.Exit != nil {
+			commands[match].exit = fmt.Sprint(*receipt.Exit)
+		}
 	}
 }

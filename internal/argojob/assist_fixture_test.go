@@ -26,6 +26,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	utilexec "k8s.io/client-go/util/exec"
 )
 
 type patchPods struct {
@@ -46,7 +47,7 @@ func (p *patchPods) Exec(ctx context.Context, q ExecRequest) error {
 	}
 	code := r.client(ctx, q.Command[1:], HoldIO{Out: q.Out, Err: q.Err})
 	if code != 0 {
-		return fmt.Errorf("helper exit %d", code)
+		return utilexec.CodeExitError{Code: code, Err: fmt.Errorf("helper exit %d", code)}
 	}
 	return nil
 }

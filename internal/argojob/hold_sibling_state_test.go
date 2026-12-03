@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -81,7 +82,8 @@ func TestSiblingHelperStateSharedByHoldActions(t *testing.T) {
 func siblingInspectionTransport(transport func(context.Context, argojob.ExecRequest) error) func(context.Context, argojob.ExecRequest) error {
 	return func(ctx context.Context, q argojob.ExecRequest) error {
 		if q.Command[1] == "exec" {
-			_, err := q.Err.Write([]byte("oberth-hold: {\"t\":\"exit\",\"code\":0}\n"))
+			generation, id := frameIdentity(q.Command)
+			_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"exit\",\"code\":0,\"generation\":%d,\"operation_id\":%q}\n", generation, id)
 			return err
 		}
 		return transport(ctx, q)

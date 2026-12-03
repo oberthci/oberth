@@ -16,6 +16,7 @@ type AssistCycleChange struct {
 	Exit                          *int
 	Cause                         string
 	ExecSHA256                    string
+	ExecID                        string `json:",omitempty"`
 	BeforeDigest, AfterDigest     string
 	Patch                         *model.AssistPatch
 }
@@ -24,7 +25,7 @@ func (q AssistCycleChange) Valid() bool {
 	if q.NativeUID == "" || q.Generation < 1 || !validAssistCause(q.Cause) {
 		return false
 	}
-	if !q.validDetails() {
+	if !q.validDetails() || !q.validExecIdentity() {
 		return false
 	}
 	switch q.Operation {
@@ -34,6 +35,17 @@ func (q AssistCycleChange) Valid() bool {
 		return q.Outcome == "" && (q.Patch != nil || q.Cause != "" || q.Exit != nil)
 	case "finish":
 		return q.validOutcome()
+	}
+	return false
+}
+
+func (q AssistCycleChange) validExecIdentity() bool {
+	if q.ExecID == "" {
+		return true
+	}
+	switch q.Operation {
+	case "exec", "checkpoint":
+		return len(q.ExecID) <= 128
 	}
 	return false
 }

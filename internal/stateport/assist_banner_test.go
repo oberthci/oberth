@@ -60,3 +60,34 @@ func TestAssistBannerExplainsMissingExit(t *testing.T) {
 		})
 	}
 }
+
+func TestTruncatedBannerDoesNotGuessLegacyExecReceipt(t *testing.T) {
+	c := model.AssistCycle{NodeID: "node", PodUID: "pod", NativeUID: "native", Generation: 1}
+	for _, identified := range []bool{false, true} {
+		q := stateport.HoldAction{NodeID: c.NodeID, PodUID: c.PodUID, Argv: []string{"repair"}, Cycle: &stateport.AssistCycleChange{Operation: "exec", NativeUID: c.NativeUID, Generation: 1}}
+		first := q.Audit("")
+		audits := []stateport.HoldAudit{first}
+		filler := first
+		filler.Cycle = &stateport.AssistCycleChange{Operation: "observe", NativeUID: c.NativeUID, Generation: 1}
+		for range 63 {
+			audits = append(audits, filler)
+		}
+		if identified {
+			q.Cycle = &stateport.AssistCycleChange{Operation: "exec", NativeUID: c.NativeUID, Generation: 1, ExecID: "visible-command"}
+		}
+		visible := q.Audit("")
+		visible.ID = 65
+		audits = append(audits, visible)
+		receipt := visible
+		receipt.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: c.NativeUID, Generation: 1, ExecID: q.Cycle.ExecID, ExecSHA256: first.ArgvSHA256, Exit: new(7)}
+		audits = append(audits, receipt)
+		banner := stateport.AssistBanner(c, audits)
+		want := "unknown"
+		if identified {
+			want = "7"
+		}
+		if !strings.Contains(banner, "audit 65] -> exit "+want+"\n") {
+			t.Fatal("receipt matched outside the retained audit window", identified, banner)
+		}
+	}
+}
