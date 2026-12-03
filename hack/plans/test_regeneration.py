@@ -30,7 +30,7 @@ class RegenerationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             file = Path(directory)/"source-map.json"
             file.write_text("{}")
-            with patch.dict(PARITY["source_map"].__globals__, {"ROOT": Path(directory)}):
+            with patch.dict(PARITY["source_map"].__globals__, {"ROOT": Path(os.path.realpath(directory))}):
                 with self.assertRaisesRegex(AssertionError, "outside the repository"):
                     PARITY["read_source_map"](str(file))
 
