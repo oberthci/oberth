@@ -79,8 +79,8 @@ func checkCLIOverlappingResumes(t *testing.T, afterReply bool) {
 	code, out := runCLI(t.Context(), "build", string(pods.Object.UID))
 	transport.checkRefused(t)
 	current, err := f.owner.c.store.Run(t.Context(), f.run.ID)
-	if err != nil || !transport.overlapped || current.Assistance.Count != 2 || !current.Origin.HasAssistance() {
-		t.Fatal("composed fixture did not reach both acceptances with exclusion", err, transport.overlapped, current.Assistance, current.Origin)
+	if err != nil || !transport.overlapped || current.Assistance.Count != 1 || !current.Origin.HasAssistance() {
+		t.Fatal("composed fixture did not count exactly one accepted resume with overlap excluded", err, transport.overlapped, current.Assistance, current.Origin)
 	}
 	t.Logf("CLI exit=%d accepted cycles=%d reruns=%d output=%s", code, current.Assistance.Count, pods.reruns, out)
 	if code != 0 || pods.reruns != 1 || transport.running[pods.other.Name] {
