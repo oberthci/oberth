@@ -34,8 +34,8 @@ Passing and publication are separate; check publication if a tag has not reached
 oberth run wait <run>
 oberth run rerun <run>
 ```
-`--timeout-s` spans server waits capped at 600s; MCP: “server wait limit reached; call again”.
-Timeout keeps work running: exit 0; failed/cancelled/refused: 1. Read state/refusal and logs to fix.
+`--timeout-s` spans 600s server waits; CLI allows 30s for the summary. MCP callers call again.
+Timeout leaves work running: exit 0; failed/cancelled/refused: 1. Caller interruption wins.
 Reruns create runs; moved refs may need a push. Admins rerun releases. [Automated retry](agents.md).
 Exec fails/refuses; patch unavailable/refused: exit 1. Default hold: 180s; slot frees; pusher/admin.
 Hold logs keep `oberth-hold: command exited N`, give the fix deadline in UTC and release guidance.

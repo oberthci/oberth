@@ -22,8 +22,8 @@ func (a application) waitRun(ctx context.Context, remote *client.Client, call re
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
-		// Retries and response reads share the original wait's remaining budget.
-		request, cancel := context.WithTimeout(ctx, deadline.Sub(a.config.Time()))
+		// Share one response allowance across renewals, retries and reads.
+		request, cancel := context.WithTimeout(ctx, deadline.Add(30*time.Second).Sub(a.config.Time()))
 		next, refused, err := callRemote(request, remote, call)
 		expired := err != nil && request.Err() == context.DeadlineExceeded && ctx.Err() == nil
 		cancel()

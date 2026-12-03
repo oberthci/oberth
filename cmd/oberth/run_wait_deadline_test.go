@@ -37,7 +37,7 @@ func checkRunWaitDeadline(t *testing.T, mode string) {
 	app.config.Transport = delayedRunWaitTransport(app.config.Transport, mode)
 	code := app.run(t.Context(), []string{"run", "wait", "deadbeef", "--timeout-s", strconv.Itoa(seconds), "--json"})
 	var result apicontract.WaitResult
-	if err := json.Unmarshal(out.Bytes(), &result); err != nil || code != 0 || !result.TimedOut || app.config.Time().Sub(start) != time.Duration(seconds)*time.Second {
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil || code != 0 || !result.TimedOut || app.config.Time().Sub(start) != time.Duration(seconds)*time.Second+30*time.Second {
 		t.Fatalf("deadline: elapsed=%s code=%d output=%s diagnostic=%s err=%v", app.config.Time().Sub(start), code, out, diagnostic, err)
 	}
 	if mode != "first request" && (result.Run == nil || result.Run.ID != "deadbeef") {
@@ -57,7 +57,7 @@ func delayedRunWaitTransport(base http.RoundTripper, mode string) http.RoundTrip
 			return nil, syscall.ECONNRESET
 		}
 		select {
-		case <-time.After(3 * time.Second):
+		case <-time.After(60 * time.Second):
 			return base.RoundTrip(r)
 		case <-r.Context().Done():
 			return nil, r.Context().Err()
@@ -72,14 +72,14 @@ func TestRunWaitPreservesParentInterruption(t *testing.T) {
 				app, out, diagnostic := fixture(t, fake.Bindings())
 				app.config.Now = time.Now //nolint:forbidigo // synctest owns the context and transport clocks.
 				start := app.config.Time()
-				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
 				defer cancel()
 				if wantCode == 130 {
 					go func() { <-time.After(time.Second / 2); cancel() }()
 				}
 				app.config.Transport = delayedRunWaitTransport(app.config.Transport, "first request")
-				code := app.run(ctx, []string{"run", "wait", "deadbeef", "--timeout-s", "601", "--json"})
-				if code != wantCode || out.Len() != 0 || app.config.Time().Sub(start) > time.Second {
+				code := app.run(ctx, []string{"run", "wait", "deadbeef", "--timeout-s", "1", "--json"})
+				if code != wantCode || out.Len() != 0 || app.config.Time().Sub(start) > 1500*time.Millisecond {
 					t.Fatalf("parent interruption: code=%d output=%s diagnostic=%s", code, out, diagnostic)
 				}
 			})
