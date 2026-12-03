@@ -30,6 +30,7 @@ type LiveHold struct {
 	AvailabilityUnknown bool         `json:"availability_unknown,omitempty"`
 	Actionable          bool         `json:"actionable"`
 	Reason              string       `json:"reason,omitempty"`
+	Detail              string       `json:"detail,omitempty"`
 }
 
 // HoldResult is the helper's receipt for one explicit authored-command rerun.

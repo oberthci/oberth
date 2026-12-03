@@ -158,7 +158,7 @@ func heldResumeEligibility(ctx context.Context, in ResumeInput, h model.LiveHold
 	if err := inPodWindow(in.Workflow, in.Pods, h); err != nil {
 		return err
 	}
-	if err := sameLiveSpec(in.Sealed.Workflow, in.Workflow); err != nil {
+	if err := sameLiveSpec(ctx, in.Sealed.Workflow, in.Workflow); err != nil {
 		return err
 	}
 	projected, err := Project(ctx, Projection{Plan: in.Sealed.Plan, Workflow: in.Workflow})

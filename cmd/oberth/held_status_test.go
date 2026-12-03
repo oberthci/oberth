@@ -115,6 +115,27 @@ func TestRealStoreNativeHeldStatusWorkflowCacheMiss(t *testing.T) {
 	f.checkHeld(t)
 }
 
+func TestRealStoreNativeHoldSpecDifferenceDetail(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	f.config.Workflows.(*patchWorkflows).Object.Spec.Entrypoint = "changed"
+	const detail = "live spec differs: spec.entrypoint"
+	raw := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
+	var page apicontract.HoldPage
+	if err := json.Unmarshal(raw, &page); err != nil || len(page.Holds) != 1 || page.Holds[0].Actionable || page.Holds[0].Reason != "pipeline changed" || page.Holds[0].Detail != detail {
+		t.Fatal("MCP hold list lost the changed field", string(raw), err)
+	}
+	for _, asJSON := range []bool{false, true} {
+		args := []string{"run", "hold", "list", f.run.ID}
+		if asJSON {
+			args = append(args, "--json")
+		}
+		app, out, diagnostic := fixture(t, f.svc.Bindings())
+		if code := app.run(t.Context(), args); code != 0 || !strings.Contains(out.String(), detail) {
+			t.Fatal("CLI hold list lost the changed field", code, out.String(), diagnostic.String())
+		}
+	}
+}
+
 func (f *heldStatusFixture) caller() apicontract.Caller {
 	return apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "cert", Admin: true}}
 }

@@ -1,0 +1,1732 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Workflow",
+  "metadata": {
+    "annotations": {
+      "oberth.ci/ref": "refs/heads/feature/teal-colour",
+      "oberth.ci/run-id": "008b1a157cffe09bbb4debb40e03f398",
+      "oberth.ci/spec-identity": "b94d36340d67b04f88efc87afc15ead9179d761d6ee6e136702cc52f124cca8c",
+      "workflows.argoproj.io/pod-name-format": "v2"
+    },
+    "creationTimestamp": "2026-12-03T11:26:45Z",
+    "finalizers": [
+      "oberth.ci/run-record"
+    ],
+    "generation": 15,
+    "labels": {
+      "oberth.ci/engine": "argo",
+      "oberth.ci/repo": "32",
+      "oberth.ci/run": "008b1a157cffe09bbb4debb40e03f398",
+      "oberth.ci/sha": "27126f630cec04e8ac66206000abee1ace2278de",
+      "oberth.ci/trigger": "branch",
+      "workflows.argoproj.io/completed": "true",
+      "workflows.argoproj.io/controller-instanceid": "oberth",
+      "workflows.argoproj.io/phase": "Failed"
+    },
+    "name": "run-f86f7fb54506299bdddf8909fdfefda2",
+    "namespace": "oberth-runs",
+    "resourceVersion": "5654625",
+    "uid": "dcbffc23-7ad6-4308-b809-e7f596623d31"
+  },
+  "spec": {
+    "activeDeadlineSeconds": 1800,
+    "arguments": {
+      "parameters": [
+        {
+          "name": "oberth-secretstore-address",
+          "value": "https://oberth-store.oberth.svc:8200"
+        },
+        {
+          "name": "oberth-source",
+          "value": "008b1a157cffe09bbb4debb40e03f398"
+        },
+        {
+          "name": "oberth-trigger",
+          "value": "branch"
+        }
+      ]
+    },
+    "automountServiceAccountToken": false,
+    "entrypoint": "build",
+    "executor": {
+      "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348"
+    },
+    "podPriorityClassName": "oberth-run-oberth-lint",
+    "podSpecPatch": "{\"volumes\":[{\"name\":\"exec-sa-token\",\"projected\":{\"sources\":[{\"serviceAccountToken\":{\"expirationSeconds\":3600,\"path\":\"token\"}},{\"configMap\":{\"name\":\"kube-root-ca.crt\",\"items\":[{\"key\":\"ca.crt\",\"path\":\"ca.crt\"}]}},{\"downwardAPI\":{\"items\":[{\"path\":\"namespace\",\"fieldRef\":{\"apiVersion\":\"v1\",\"fieldPath\":\"metadata.namespace\"}}]}}]},\"secret\":null}]}",
+    "priority": 0,
+    "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
+    "templateDefaults": {
+      "automountServiceAccountToken": false,
+      "container": {
+        "env": [
+          {
+            "name": "GOCACHE",
+            "value": "/tmp/go-build"
+          },
+          {
+            "name": "GOMODCACHE",
+            "value": "/tmp/go-mod"
+          },
+          {
+            "name": "GOTOOLCHAIN",
+            "value": "local"
+          },
+          {
+            "name": "GOFLAGS",
+            "value": "-buildvcs=false -mod=readonly -p=2"
+          },
+          {
+            "name": "GOMAXPROCS",
+            "value": "2"
+          },
+          {
+            "name": "BUILD_VERSION",
+            "value": "branch"
+          }
+        ],
+        "image": "golang:1.24-alpine",
+        "name": "",
+        "resources": {
+          "limits": {
+            "cpu": "2",
+            "memory": "1Gi"
+          },
+          "requests": {
+            "cpu": "1",
+            "memory": "256Mi"
+          }
+        },
+        "workingDir": "/work/src"
+      },
+      "inputs": {},
+      "metadata": {},
+      "outputs": {},
+      "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348"
+    },
+    "templates": [
+      {
+        "automountServiceAccountToken": false,
+        "inputs": {},
+        "metadata": {},
+        "name": "build",
+        "outputs": {},
+        "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
+        "steps": [
+          [
+            {
+              "arguments": {},
+              "name": "format",
+              "template": "format"
+            }
+          ],
+          [
+            {
+              "arguments": {},
+              "name": "vet",
+              "template": "vet"
+            }
+          ],
+          [
+            {
+              "arguments": {},
+              "name": "unit",
+              "template": "unit"
+            }
+          ],
+          [
+            {
+              "arguments": {},
+              "name": "palette",
+              "template": "palette"
+            }
+          ],
+          [
+            {
+              "arguments": {},
+              "name": "contrast",
+              "template": "contrast"
+            }
+          ],
+          [
+            {
+              "arguments": {},
+              "name": "render",
+              "template": "render"
+            }
+          ],
+          [
+            {
+              "arguments": {},
+              "name": "docs",
+              "template": "docs"
+            }
+          ]
+        ]
+      },
+      {
+        "automountServiceAccountToken": false,
+        "container": {
+          "command": [
+            "/oberth-hold/bin/oberth-hold",
+            "run",
+            "--",
+            "sh",
+            "scripts/step.sh",
+            "format"
+          ],
+          "env": [
+            {
+              "name": "GIT_CONFIG_COUNT",
+              "value": "1"
+            },
+            {
+              "name": "GIT_CONFIG_KEY_0",
+              "value": "safe.directory"
+            },
+            {
+              "name": "GIT_CONFIG_VALUE_0",
+              "value": "/work/src"
+            },
+            {
+              "name": "GOCACHE",
+              "value": "/tmp/go-build"
+            },
+            {
+              "name": "GOMODCACHE",
+              "value": "/tmp/go-mod"
+            },
+            {
+              "name": "GOTOOLCHAIN",
+              "value": "local"
+            },
+            {
+              "name": "GOFLAGS",
+              "value": "-buildvcs=false -mod=readonly -p=2"
+            },
+            {
+              "name": "GOMAXPROCS",
+              "value": "2"
+            },
+            {
+              "name": "BUILD_VERSION",
+              "value": "{{workflow.parameters.oberth-trigger}}"
+            },
+            {
+              "name": "OBERTH_HOLD_ATTEMPT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_LIMIT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_TTL",
+              "value": "1200"
+            },
+            {
+              "name": "OBERTH_HOLD_POD_UID",
+              "valueFrom": {
+                "fieldRef": {
+                  "fieldPath": "metadata.uid"
+                }
+              }
+            },
+            {
+              "name": "OBERTH_HOLD_PROTOCOL",
+              "value": "3"
+            },
+            {
+              "name": "OBERTH_HOLD_SOURCE",
+              "value": "1"
+            },
+            {
+              "name": "OBERTH_HOLD_EXCLUDES",
+              "value": "null"
+            }
+          ],
+          "image": "golang:1.24-alpine",
+          "name": "",
+          "readinessProbe": {
+            "exec": {
+              "command": [
+                "/oberth-hold/bin/oberth-hold",
+                "status",
+                "--probe"
+              ]
+            },
+            "failureThreshold": 1,
+            "periodSeconds": 5,
+            "successThreshold": 1,
+            "timeoutSeconds": 2
+          },
+          "resources": {
+            "limits": {
+              "cpu": "2",
+              "memory": "1Gi"
+            },
+            "requests": {
+              "cpu": "1",
+              "memory": "256Mi"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/oberth-hold/bin",
+              "name": "oberth-hold-bin",
+              "readOnly": true
+            },
+            {
+              "mountPath": "/oberth-hold/state",
+              "name": "oberth-hold-state"
+            }
+          ],
+          "workingDir": "/work/src"
+        },
+        "executor": {
+          "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348"
+        },
+        "initContainers": [
+          {
+            "command": [
+              "oberth",
+              "internal-hold",
+              "install",
+              "--to",
+              "/oberth-hold/bin"
+            ],
+            "image": "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth@sha256:ff1457250a0c94ade0a0092f85ebfbf9f5401374a133d3d6d6150867e3e80739",
+            "name": "oberth-hold-install",
+            "resources": {},
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true,
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/oberth-hold/bin",
+                "name": "oberth-hold-bin"
+              }
+            ]
+          }
+        ],
+        "inputs": {
+          "artifacts": [
+            {
+              "mode": 493,
+              "name": "source",
+              "path": "/work/src",
+              "plugin": {
+                "configuration": "{\"version\":1,\"kind\":\"main\"}",
+                "key": "{{workflow.parameters.oberth-source}}",
+                "name": "oberth"
+              }
+            }
+          ]
+        },
+        "metadata": {},
+        "name": "format",
+        "outputs": {},
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"}]}]}",
+        "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
+        "volumes": [
+          {
+            "emptyDir": {},
+            "name": "oberth-hold-bin"
+          },
+          {
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "1Mi"
+            },
+            "name": "oberth-hold-state"
+          }
+        ]
+      },
+      {
+        "automountServiceAccountToken": false,
+        "container": {
+          "command": [
+            "/oberth-hold/bin/oberth-hold",
+            "run",
+            "--",
+            "sh",
+            "scripts/step.sh",
+            "vet"
+          ],
+          "env": [
+            {
+              "name": "GIT_CONFIG_COUNT",
+              "value": "1"
+            },
+            {
+              "name": "GIT_CONFIG_KEY_0",
+              "value": "safe.directory"
+            },
+            {
+              "name": "GIT_CONFIG_VALUE_0",
+              "value": "/work/src"
+            },
+            {
+              "name": "GOCACHE",
+              "value": "/tmp/go-build"
+            },
+            {
+              "name": "GOMODCACHE",
+              "value": "/tmp/go-mod"
+            },
+            {
+              "name": "GOTOOLCHAIN",
+              "value": "local"
+            },
+            {
+              "name": "GOFLAGS",
+              "value": "-buildvcs=false -mod=readonly -p=2"
+            },
+            {
+              "name": "GOMAXPROCS",
+              "value": "2"
+            },
+            {
+              "name": "BUILD_VERSION",
+              "value": "{{workflow.parameters.oberth-trigger}}"
+            },
+            {
+              "name": "OBERTH_HOLD_ATTEMPT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_LIMIT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_TTL",
+              "value": "1200"
+            },
+            {
+              "name": "OBERTH_HOLD_POD_UID",
+              "valueFrom": {
+                "fieldRef": {
+                  "fieldPath": "metadata.uid"
+                }
+              }
+            },
+            {
+              "name": "OBERTH_HOLD_PROTOCOL",
+              "value": "3"
+            },
+            {
+              "name": "OBERTH_HOLD_SOURCE",
+              "value": "1"
+            },
+            {
+              "name": "OBERTH_HOLD_EXCLUDES",
+              "value": "null"
+            }
+          ],
+          "image": "golang:1.24-alpine",
+          "name": "",
+          "readinessProbe": {
+            "exec": {
+              "command": [
+                "/oberth-hold/bin/oberth-hold",
+                "status",
+                "--probe"
+              ]
+            },
+            "failureThreshold": 1,
+            "periodSeconds": 5,
+            "successThreshold": 1,
+            "timeoutSeconds": 2
+          },
+          "resources": {
+            "limits": {
+              "cpu": "2",
+              "memory": "1Gi"
+            },
+            "requests": {
+              "cpu": "1",
+              "memory": "256Mi"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/oberth-hold/bin",
+              "name": "oberth-hold-bin",
+              "readOnly": true
+            },
+            {
+              "mountPath": "/oberth-hold/state",
+              "name": "oberth-hold-state"
+            }
+          ],
+          "workingDir": "/work/src"
+        },
+        "executor": {
+          "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348"
+        },
+        "initContainers": [
+          {
+            "command": [
+              "oberth",
+              "internal-hold",
+              "install",
+              "--to",
+              "/oberth-hold/bin"
+            ],
+            "image": "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth@sha256:ff1457250a0c94ade0a0092f85ebfbf9f5401374a133d3d6d6150867e3e80739",
+            "name": "oberth-hold-install",
+            "resources": {},
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true,
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/oberth-hold/bin",
+                "name": "oberth-hold-bin"
+              }
+            ]
+          }
+        ],
+        "inputs": {
+          "artifacts": [
+            {
+              "mode": 493,
+              "name": "source",
+              "path": "/work/src",
+              "plugin": {
+                "configuration": "{\"version\":1,\"kind\":\"main\"}",
+                "key": "{{workflow.parameters.oberth-source}}",
+                "name": "oberth"
+              }
+            }
+          ]
+        },
+        "metadata": {},
+        "name": "vet",
+        "outputs": {},
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"}]}]}",
+        "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
+        "volumes": [
+          {
+            "emptyDir": {},
+            "name": "oberth-hold-bin"
+          },
+          {
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "1Mi"
+            },
+            "name": "oberth-hold-state"
+          }
+        ]
+      },
+      {
+        "automountServiceAccountToken": false,
+        "container": {
+          "command": [
+            "/oberth-hold/bin/oberth-hold",
+            "run",
+            "--",
+            "sh",
+            "scripts/step.sh",
+            "unit"
+          ],
+          "env": [
+            {
+              "name": "GIT_CONFIG_COUNT",
+              "value": "1"
+            },
+            {
+              "name": "GIT_CONFIG_KEY_0",
+              "value": "safe.directory"
+            },
+            {
+              "name": "GIT_CONFIG_VALUE_0",
+              "value": "/work/src"
+            },
+            {
+              "name": "GOCACHE",
+              "value": "/tmp/go-build"
+            },
+            {
+              "name": "GOMODCACHE",
+              "value": "/tmp/go-mod"
+            },
+            {
+              "name": "GOTOOLCHAIN",
+              "value": "local"
+            },
+            {
+              "name": "GOFLAGS",
+              "value": "-buildvcs=false -mod=readonly -p=2"
+            },
+            {
+              "name": "GOMAXPROCS",
+              "value": "2"
+            },
+            {
+              "name": "BUILD_VERSION",
+              "value": "{{workflow.parameters.oberth-trigger}}"
+            },
+            {
+              "name": "OBERTH_HOLD_ATTEMPT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_LIMIT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_TTL",
+              "value": "1200"
+            },
+            {
+              "name": "OBERTH_HOLD_POD_UID",
+              "valueFrom": {
+                "fieldRef": {
+                  "fieldPath": "metadata.uid"
+                }
+              }
+            },
+            {
+              "name": "OBERTH_HOLD_PROTOCOL",
+              "value": "3"
+            },
+            {
+              "name": "OBERTH_HOLD_SOURCE",
+              "value": "1"
+            },
+            {
+              "name": "OBERTH_HOLD_EXCLUDES",
+              "value": "null"
+            }
+          ],
+          "image": "golang:1.24-alpine",
+          "name": "",
+          "readinessProbe": {
+            "exec": {
+              "command": [
+                "/oberth-hold/bin/oberth-hold",
+                "status",
+                "--probe"
+              ]
+            },
+            "failureThreshold": 1,
+            "periodSeconds": 5,
+            "successThreshold": 1,
+            "timeoutSeconds": 2
+          },
+          "resources": {
+            "limits": {
+              "cpu": "2",
+              "memory": "1Gi"
+            },
+            "requests": {
+              "cpu": "1",
+              "memory": "256Mi"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/oberth-hold/bin",
+              "name": "oberth-hold-bin",
+              "readOnly": true
+            },
+            {
+              "mountPath": "/oberth-hold/state",
+              "name": "oberth-hold-state"
+            }
+          ],
+          "workingDir": "/work/src"
+        },
+        "executor": {
+          "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348"
+        },
+        "initContainers": [
+          {
+            "command": [
+              "oberth",
+              "internal-hold",
+              "install",
+              "--to",
+              "/oberth-hold/bin"
+            ],
+            "image": "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth@sha256:ff1457250a0c94ade0a0092f85ebfbf9f5401374a133d3d6d6150867e3e80739",
+            "name": "oberth-hold-install",
+            "resources": {},
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true,
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/oberth-hold/bin",
+                "name": "oberth-hold-bin"
+              }
+            ]
+          }
+        ],
+        "inputs": {
+          "artifacts": [
+            {
+              "mode": 493,
+              "name": "source",
+              "path": "/work/src",
+              "plugin": {
+                "configuration": "{\"version\":1,\"kind\":\"main\"}",
+                "key": "{{workflow.parameters.oberth-source}}",
+                "name": "oberth"
+              }
+            }
+          ]
+        },
+        "metadata": {},
+        "name": "unit",
+        "outputs": {},
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"}]}]}",
+        "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
+        "volumes": [
+          {
+            "emptyDir": {},
+            "name": "oberth-hold-bin"
+          },
+          {
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "1Mi"
+            },
+            "name": "oberth-hold-state"
+          }
+        ]
+      },
+      {
+        "automountServiceAccountToken": false,
+        "container": {
+          "command": [
+            "/oberth-hold/bin/oberth-hold",
+            "run",
+            "--",
+            "sh",
+            "scripts/step.sh",
+            "palette"
+          ],
+          "env": [
+            {
+              "name": "GIT_CONFIG_COUNT",
+              "value": "1"
+            },
+            {
+              "name": "GIT_CONFIG_KEY_0",
+              "value": "safe.directory"
+            },
+            {
+              "name": "GIT_CONFIG_VALUE_0",
+              "value": "/work/src"
+            },
+            {
+              "name": "GOCACHE",
+              "value": "/tmp/go-build"
+            },
+            {
+              "name": "GOMODCACHE",
+              "value": "/tmp/go-mod"
+            },
+            {
+              "name": "GOTOOLCHAIN",
+              "value": "local"
+            },
+            {
+              "name": "GOFLAGS",
+              "value": "-buildvcs=false -mod=readonly -p=2"
+            },
+            {
+              "name": "GOMAXPROCS",
+              "value": "2"
+            },
+            {
+              "name": "BUILD_VERSION",
+              "value": "{{workflow.parameters.oberth-trigger}}"
+            },
+            {
+              "name": "OBERTH_HOLD_ATTEMPT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_LIMIT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_TTL",
+              "value": "1200"
+            },
+            {
+              "name": "OBERTH_HOLD_POD_UID",
+              "valueFrom": {
+                "fieldRef": {
+                  "fieldPath": "metadata.uid"
+                }
+              }
+            },
+            {
+              "name": "OBERTH_HOLD_PROTOCOL",
+              "value": "3"
+            },
+            {
+              "name": "OBERTH_HOLD_SOURCE",
+              "value": "1"
+            },
+            {
+              "name": "OBERTH_HOLD_EXCLUDES",
+              "value": "null"
+            }
+          ],
+          "image": "golang:1.24-alpine",
+          "name": "",
+          "readinessProbe": {
+            "exec": {
+              "command": [
+                "/oberth-hold/bin/oberth-hold",
+                "status",
+                "--probe"
+              ]
+            },
+            "failureThreshold": 1,
+            "periodSeconds": 5,
+            "successThreshold": 1,
+            "timeoutSeconds": 2
+          },
+          "resources": {
+            "limits": {
+              "cpu": "2",
+              "memory": "1Gi"
+            },
+            "requests": {
+              "cpu": "1",
+              "memory": "256Mi"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/oberth-hold/bin",
+              "name": "oberth-hold-bin",
+              "readOnly": true
+            },
+            {
+              "mountPath": "/oberth-hold/state",
+              "name": "oberth-hold-state"
+            }
+          ],
+          "workingDir": "/work/src"
+        },
+        "executor": {
+          "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348"
+        },
+        "initContainers": [
+          {
+            "command": [
+              "oberth",
+              "internal-hold",
+              "install",
+              "--to",
+              "/oberth-hold/bin"
+            ],
+            "image": "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth@sha256:ff1457250a0c94ade0a0092f85ebfbf9f5401374a133d3d6d6150867e3e80739",
+            "name": "oberth-hold-install",
+            "resources": {},
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true,
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/oberth-hold/bin",
+                "name": "oberth-hold-bin"
+              }
+            ]
+          }
+        ],
+        "inputs": {
+          "artifacts": [
+            {
+              "mode": 493,
+              "name": "source",
+              "path": "/work/src",
+              "plugin": {
+                "configuration": "{\"version\":1,\"kind\":\"main\"}",
+                "key": "{{workflow.parameters.oberth-source}}",
+                "name": "oberth"
+              }
+            }
+          ]
+        },
+        "metadata": {},
+        "name": "palette",
+        "outputs": {},
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"}]}]}",
+        "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
+        "volumes": [
+          {
+            "emptyDir": {},
+            "name": "oberth-hold-bin"
+          },
+          {
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "1Mi"
+            },
+            "name": "oberth-hold-state"
+          }
+        ]
+      },
+      {
+        "automountServiceAccountToken": false,
+        "container": {
+          "command": [
+            "/oberth-hold/bin/oberth-hold",
+            "run",
+            "--",
+            "sh",
+            "scripts/step.sh",
+            "contrast"
+          ],
+          "env": [
+            {
+              "name": "GIT_CONFIG_COUNT",
+              "value": "1"
+            },
+            {
+              "name": "GIT_CONFIG_KEY_0",
+              "value": "safe.directory"
+            },
+            {
+              "name": "GIT_CONFIG_VALUE_0",
+              "value": "/work/src"
+            },
+            {
+              "name": "GOCACHE",
+              "value": "/tmp/go-build"
+            },
+            {
+              "name": "GOMODCACHE",
+              "value": "/tmp/go-mod"
+            },
+            {
+              "name": "GOTOOLCHAIN",
+              "value": "local"
+            },
+            {
+              "name": "GOFLAGS",
+              "value": "-buildvcs=false -mod=readonly -p=2"
+            },
+            {
+              "name": "GOMAXPROCS",
+              "value": "2"
+            },
+            {
+              "name": "BUILD_VERSION",
+              "value": "{{workflow.parameters.oberth-trigger}}"
+            },
+            {
+              "name": "OBERTH_HOLD_ATTEMPT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_LIMIT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_TTL",
+              "value": "1200"
+            },
+            {
+              "name": "OBERTH_HOLD_POD_UID",
+              "valueFrom": {
+                "fieldRef": {
+                  "fieldPath": "metadata.uid"
+                }
+              }
+            },
+            {
+              "name": "OBERTH_HOLD_PROTOCOL",
+              "value": "3"
+            },
+            {
+              "name": "OBERTH_HOLD_SOURCE",
+              "value": "1"
+            },
+            {
+              "name": "OBERTH_HOLD_EXCLUDES",
+              "value": "null"
+            }
+          ],
+          "image": "golang:1.24-alpine",
+          "name": "",
+          "readinessProbe": {
+            "exec": {
+              "command": [
+                "/oberth-hold/bin/oberth-hold",
+                "status",
+                "--probe"
+              ]
+            },
+            "failureThreshold": 1,
+            "periodSeconds": 5,
+            "successThreshold": 1,
+            "timeoutSeconds": 2
+          },
+          "resources": {
+            "limits": {
+              "cpu": "2",
+              "memory": "1Gi"
+            },
+            "requests": {
+              "cpu": "1",
+              "memory": "256Mi"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/oberth-hold/bin",
+              "name": "oberth-hold-bin",
+              "readOnly": true
+            },
+            {
+              "mountPath": "/oberth-hold/state",
+              "name": "oberth-hold-state"
+            }
+          ],
+          "workingDir": "/work/src"
+        },
+        "executor": {
+          "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348"
+        },
+        "initContainers": [
+          {
+            "command": [
+              "oberth",
+              "internal-hold",
+              "install",
+              "--to",
+              "/oberth-hold/bin"
+            ],
+            "image": "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth@sha256:ff1457250a0c94ade0a0092f85ebfbf9f5401374a133d3d6d6150867e3e80739",
+            "name": "oberth-hold-install",
+            "resources": {},
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true,
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/oberth-hold/bin",
+                "name": "oberth-hold-bin"
+              }
+            ]
+          }
+        ],
+        "inputs": {
+          "artifacts": [
+            {
+              "mode": 493,
+              "name": "source",
+              "path": "/work/src",
+              "plugin": {
+                "configuration": "{\"version\":1,\"kind\":\"main\"}",
+                "key": "{{workflow.parameters.oberth-source}}",
+                "name": "oberth"
+              }
+            }
+          ]
+        },
+        "metadata": {},
+        "name": "contrast",
+        "outputs": {},
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"}]}]}",
+        "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
+        "volumes": [
+          {
+            "emptyDir": {},
+            "name": "oberth-hold-bin"
+          },
+          {
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "1Mi"
+            },
+            "name": "oberth-hold-state"
+          }
+        ]
+      },
+      {
+        "automountServiceAccountToken": false,
+        "container": {
+          "command": [
+            "/oberth-hold/bin/oberth-hold",
+            "run",
+            "--",
+            "sh",
+            "scripts/step.sh",
+            "render"
+          ],
+          "env": [
+            {
+              "name": "GIT_CONFIG_COUNT",
+              "value": "1"
+            },
+            {
+              "name": "GIT_CONFIG_KEY_0",
+              "value": "safe.directory"
+            },
+            {
+              "name": "GIT_CONFIG_VALUE_0",
+              "value": "/work/src"
+            },
+            {
+              "name": "GOCACHE",
+              "value": "/tmp/go-build"
+            },
+            {
+              "name": "GOMODCACHE",
+              "value": "/tmp/go-mod"
+            },
+            {
+              "name": "GOTOOLCHAIN",
+              "value": "local"
+            },
+            {
+              "name": "GOFLAGS",
+              "value": "-buildvcs=false -mod=readonly -p=2"
+            },
+            {
+              "name": "GOMAXPROCS",
+              "value": "2"
+            },
+            {
+              "name": "BUILD_VERSION",
+              "value": "{{workflow.parameters.oberth-trigger}}"
+            },
+            {
+              "name": "OBERTH_HOLD_ATTEMPT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_LIMIT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_TTL",
+              "value": "1200"
+            },
+            {
+              "name": "OBERTH_HOLD_POD_UID",
+              "valueFrom": {
+                "fieldRef": {
+                  "fieldPath": "metadata.uid"
+                }
+              }
+            },
+            {
+              "name": "OBERTH_HOLD_PROTOCOL",
+              "value": "3"
+            },
+            {
+              "name": "OBERTH_HOLD_SOURCE",
+              "value": "1"
+            },
+            {
+              "name": "OBERTH_HOLD_EXCLUDES",
+              "value": "null"
+            }
+          ],
+          "image": "golang:1.24-alpine",
+          "name": "",
+          "readinessProbe": {
+            "exec": {
+              "command": [
+                "/oberth-hold/bin/oberth-hold",
+                "status",
+                "--probe"
+              ]
+            },
+            "failureThreshold": 1,
+            "periodSeconds": 5,
+            "successThreshold": 1,
+            "timeoutSeconds": 2
+          },
+          "resources": {
+            "limits": {
+              "cpu": "2",
+              "memory": "1Gi"
+            },
+            "requests": {
+              "cpu": "1",
+              "memory": "256Mi"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/oberth-hold/bin",
+              "name": "oberth-hold-bin",
+              "readOnly": true
+            },
+            {
+              "mountPath": "/oberth-hold/state",
+              "name": "oberth-hold-state"
+            }
+          ],
+          "workingDir": "/work/src"
+        },
+        "executor": {
+          "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348"
+        },
+        "initContainers": [
+          {
+            "command": [
+              "oberth",
+              "internal-hold",
+              "install",
+              "--to",
+              "/oberth-hold/bin"
+            ],
+            "image": "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth@sha256:ff1457250a0c94ade0a0092f85ebfbf9f5401374a133d3d6d6150867e3e80739",
+            "name": "oberth-hold-install",
+            "resources": {},
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true,
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/oberth-hold/bin",
+                "name": "oberth-hold-bin"
+              }
+            ]
+          }
+        ],
+        "inputs": {
+          "artifacts": [
+            {
+              "mode": 493,
+              "name": "source",
+              "path": "/work/src",
+              "plugin": {
+                "configuration": "{\"version\":1,\"kind\":\"main\"}",
+                "key": "{{workflow.parameters.oberth-source}}",
+                "name": "oberth"
+              }
+            }
+          ]
+        },
+        "metadata": {},
+        "name": "render",
+        "outputs": {},
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"}]}]}",
+        "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
+        "volumes": [
+          {
+            "emptyDir": {},
+            "name": "oberth-hold-bin"
+          },
+          {
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "1Mi"
+            },
+            "name": "oberth-hold-state"
+          }
+        ]
+      },
+      {
+        "automountServiceAccountToken": false,
+        "container": {
+          "command": [
+            "/oberth-hold/bin/oberth-hold",
+            "run",
+            "--",
+            "sh",
+            "scripts/step.sh",
+            "docs"
+          ],
+          "env": [
+            {
+              "name": "GIT_CONFIG_COUNT",
+              "value": "1"
+            },
+            {
+              "name": "GIT_CONFIG_KEY_0",
+              "value": "safe.directory"
+            },
+            {
+              "name": "GIT_CONFIG_VALUE_0",
+              "value": "/work/src"
+            },
+            {
+              "name": "GOCACHE",
+              "value": "/tmp/go-build"
+            },
+            {
+              "name": "GOMODCACHE",
+              "value": "/tmp/go-mod"
+            },
+            {
+              "name": "GOTOOLCHAIN",
+              "value": "local"
+            },
+            {
+              "name": "GOFLAGS",
+              "value": "-buildvcs=false -mod=readonly -p=2"
+            },
+            {
+              "name": "GOMAXPROCS",
+              "value": "2"
+            },
+            {
+              "name": "BUILD_VERSION",
+              "value": "{{workflow.parameters.oberth-trigger}}"
+            },
+            {
+              "name": "OBERTH_HOLD_ATTEMPT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_LIMIT",
+              "value": "0"
+            },
+            {
+              "name": "OBERTH_HOLD_TTL",
+              "value": "1200"
+            },
+            {
+              "name": "OBERTH_HOLD_POD_UID",
+              "valueFrom": {
+                "fieldRef": {
+                  "fieldPath": "metadata.uid"
+                }
+              }
+            },
+            {
+              "name": "OBERTH_HOLD_PROTOCOL",
+              "value": "3"
+            },
+            {
+              "name": "OBERTH_HOLD_SOURCE",
+              "value": "1"
+            },
+            {
+              "name": "OBERTH_HOLD_EXCLUDES",
+              "value": "null"
+            }
+          ],
+          "image": "golang:1.24-alpine",
+          "name": "",
+          "readinessProbe": {
+            "exec": {
+              "command": [
+                "/oberth-hold/bin/oberth-hold",
+                "status",
+                "--probe"
+              ]
+            },
+            "failureThreshold": 1,
+            "periodSeconds": 5,
+            "successThreshold": 1,
+            "timeoutSeconds": 2
+          },
+          "resources": {
+            "limits": {
+              "cpu": "2",
+              "memory": "1Gi"
+            },
+            "requests": {
+              "cpu": "1",
+              "memory": "256Mi"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/oberth-hold/bin",
+              "name": "oberth-hold-bin",
+              "readOnly": true
+            },
+            {
+              "mountPath": "/oberth-hold/state",
+              "name": "oberth-hold-state"
+            }
+          ],
+          "workingDir": "/work/src"
+        },
+        "executor": {
+          "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348"
+        },
+        "initContainers": [
+          {
+            "command": [
+              "oberth",
+              "internal-hold",
+              "install",
+              "--to",
+              "/oberth-hold/bin"
+            ],
+            "image": "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth@sha256:ff1457250a0c94ade0a0092f85ebfbf9f5401374a133d3d6d6150867e3e80739",
+            "name": "oberth-hold-install",
+            "resources": {},
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true,
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/oberth-hold/bin",
+                "name": "oberth-hold-bin"
+              }
+            ]
+          }
+        ],
+        "inputs": {
+          "artifacts": [
+            {
+              "mode": 493,
+              "name": "source",
+              "path": "/work/src",
+              "plugin": {
+                "configuration": "{\"version\":1,\"kind\":\"main\"}",
+                "key": "{{workflow.parameters.oberth-source}}",
+                "name": "oberth"
+              }
+            }
+          ]
+        },
+        "metadata": {},
+        "name": "docs",
+        "outputs": {},
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"}]}]}",
+        "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
+        "volumes": [
+          {
+            "emptyDir": {},
+            "name": "oberth-hold-bin"
+          },
+          {
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "1Mi"
+            },
+            "name": "oberth-hold-state"
+          }
+        ]
+      }
+    ],
+    "ttlStrategy": {
+      "secondsAfterCompletion": 86400,
+      "secondsAfterSuccess": 300
+    }
+  },
+  "status": {
+    "artifactGCStatus": {
+      "notSpecified": true
+    },
+    "artifactRepositoryRef": {
+      "artifactRepository": {},
+      "default": true
+    },
+    "conditions": [
+      {
+        "status": "False",
+        "type": "PodRunning"
+      },
+      {
+        "status": "True",
+        "type": "Completed"
+      }
+    ],
+    "finishedAt": "2026-12-03T11:33:12Z",
+    "message": "child 'run-f86f7fb54506299bdddf8909fdfefda2-900723680' failed",
+    "nodes": {
+      "run-f86f7fb54506299bdddf8909fdfefda2": {
+        "children": [
+          "run-f86f7fb54506299bdddf8909fdfefda2-1176225786"
+        ],
+        "displayName": "run-f86f7fb54506299bdddf8909fdfefda2",
+        "finishedAt": "2026-12-03T11:33:12Z",
+        "id": "run-f86f7fb54506299bdddf8909fdfefda2",
+        "message": "child 'run-f86f7fb54506299bdddf8909fdfefda2-900723680' failed",
+        "name": "run-f86f7fb54506299bdddf8909fdfefda2",
+        "outboundNodes": [
+          "run-f86f7fb54506299bdddf8909fdfefda2-900723680"
+        ],
+        "phase": "Failed",
+        "progress": "2/3",
+        "resourcesDuration": {
+          "cpu": 144,
+          "ephemeral-storage": 25,
+          "memory": 478
+        },
+        "startedAt": "2026-12-03T11:26:45Z",
+        "templateName": "build",
+        "templateScope": "local/run-f86f7fb54506299bdddf8909fdfefda2",
+        "type": "Steps"
+      },
+      "run-f86f7fb54506299bdddf8909fdfefda2-1107450607": {
+        "boundaryID": "run-f86f7fb54506299bdddf8909fdfefda2",
+        "children": [
+          "run-f86f7fb54506299bdddf8909fdfefda2-2182632663"
+        ],
+        "displayName": "format",
+        "finishedAt": "2026-12-03T11:28:18Z",
+        "hostNodeName": "worker",
+        "id": "run-f86f7fb54506299bdddf8909fdfefda2-1107450607",
+        "inputs": {
+          "artifacts": [
+            {
+              "mode": 493,
+              "name": "source",
+              "path": "/work/src",
+              "plugin": {
+                "configuration": "{\"version\":1,\"kind\":\"main\"}",
+                "key": "008b1a157cffe09bbb4debb40e03f398",
+                "name": "oberth"
+              }
+            }
+          ]
+        },
+        "name": "run-f86f7fb54506299bdddf8909fdfefda2[0].format",
+        "outputs": {
+          "exitCode": "0"
+        },
+        "phase": "Succeeded",
+        "progress": "1/1",
+        "resourcesDuration": {
+          "cpu": 1,
+          "ephemeral-storage": 0,
+          "memory": 5
+        },
+        "startedAt": "2026-12-03T11:26:45Z",
+        "taskResultSynced": true,
+        "templateName": "format",
+        "templateScope": "local/run-f86f7fb54506299bdddf8909fdfefda2",
+        "type": "Pod"
+      },
+      "run-f86f7fb54506299bdddf8909fdfefda2-1176225786": {
+        "boundaryID": "run-f86f7fb54506299bdddf8909fdfefda2",
+        "children": [
+          "run-f86f7fb54506299bdddf8909fdfefda2-1107450607"
+        ],
+        "displayName": "[0]",
+        "finishedAt": "2026-12-03T11:28:21Z",
+        "id": "run-f86f7fb54506299bdddf8909fdfefda2-1176225786",
+        "name": "run-f86f7fb54506299bdddf8909fdfefda2[0]",
+        "nodeFlag": {},
+        "phase": "Succeeded",
+        "progress": "2/3",
+        "resourcesDuration": {
+          "cpu": 144,
+          "ephemeral-storage": 25,
+          "memory": 478
+        },
+        "startedAt": "2026-12-03T11:26:45Z",
+        "templateScope": "local/run-f86f7fb54506299bdddf8909fdfefda2",
+        "type": "StepGroup"
+      },
+      "run-f86f7fb54506299bdddf8909fdfefda2-2182632663": {
+        "boundaryID": "run-f86f7fb54506299bdddf8909fdfefda2",
+        "children": [
+          "run-f86f7fb54506299bdddf8909fdfefda2-3510060038"
+        ],
+        "displayName": "[1]",
+        "finishedAt": "2026-12-03T11:28:52Z",
+        "id": "run-f86f7fb54506299bdddf8909fdfefda2-2182632663",
+        "name": "run-f86f7fb54506299bdddf8909fdfefda2[1]",
+        "nodeFlag": {},
+        "phase": "Succeeded",
+        "progress": "1/2",
+        "resourcesDuration": {
+          "cpu": 143,
+          "ephemeral-storage": 25,
+          "memory": 473
+        },
+        "startedAt": "2026-12-03T11:28:21Z",
+        "templateScope": "local/run-f86f7fb54506299bdddf8909fdfefda2",
+        "type": "StepGroup"
+      },
+      "run-f86f7fb54506299bdddf8909fdfefda2-2183177116": {
+        "boundaryID": "run-f86f7fb54506299bdddf8909fdfefda2",
+        "children": [
+          "run-f86f7fb54506299bdddf8909fdfefda2-900723680"
+        ],
+        "displayName": "[2]",
+        "finishedAt": "2026-12-03T11:33:12Z",
+        "id": "run-f86f7fb54506299bdddf8909fdfefda2-2183177116",
+        "message": "child 'run-f86f7fb54506299bdddf8909fdfefda2-900723680' failed",
+        "name": "run-f86f7fb54506299bdddf8909fdfefda2[2]",
+        "nodeFlag": {},
+        "phase": "Failed",
+        "progress": "0/1",
+        "resourcesDuration": {
+          "cpu": 129,
+          "ephemeral-storage": 23,
+          "memory": 422
+        },
+        "startedAt": "2026-12-03T11:28:52Z",
+        "templateScope": "local/run-f86f7fb54506299bdddf8909fdfefda2",
+        "type": "StepGroup"
+      },
+      "run-f86f7fb54506299bdddf8909fdfefda2-3510060038": {
+        "boundaryID": "run-f86f7fb54506299bdddf8909fdfefda2",
+        "children": [
+          "run-f86f7fb54506299bdddf8909fdfefda2-2183177116"
+        ],
+        "displayName": "vet",
+        "finishedAt": "2026-12-03T11:28:49Z",
+        "hostNodeName": "worker",
+        "id": "run-f86f7fb54506299bdddf8909fdfefda2-3510060038",
+        "inputs": {
+          "artifacts": [
+            {
+              "mode": 493,
+              "name": "source",
+              "path": "/work/src",
+              "plugin": {
+                "configuration": "{\"version\":1,\"kind\":\"main\"}",
+                "key": "008b1a157cffe09bbb4debb40e03f398",
+                "name": "oberth"
+              }
+            }
+          ]
+        },
+        "name": "run-f86f7fb54506299bdddf8909fdfefda2[1].vet",
+        "outputs": {
+          "exitCode": "0"
+        },
+        "phase": "Succeeded",
+        "progress": "1/1",
+        "resourcesDuration": {
+          "cpu": 14,
+          "ephemeral-storage": 2,
+          "memory": 51
+        },
+        "startedAt": "2026-12-03T11:28:21Z",
+        "taskResultSynced": true,
+        "templateName": "vet",
+        "templateScope": "local/run-f86f7fb54506299bdddf8909fdfefda2",
+        "type": "Pod"
+      },
+      "run-f86f7fb54506299bdddf8909fdfefda2-900723680": {
+        "boundaryID": "run-f86f7fb54506299bdddf8909fdfefda2",
+        "displayName": "unit",
+        "finishedAt": "2026-12-03T11:32:43Z",
+        "hostNodeName": "worker",
+        "id": "run-f86f7fb54506299bdddf8909fdfefda2-900723680",
+        "inputs": {
+          "artifacts": [
+            {
+              "mode": 493,
+              "name": "source",
+              "path": "/work/src",
+              "plugin": {
+                "configuration": "{\"version\":1,\"kind\":\"main\"}",
+                "key": "008b1a157cffe09bbb4debb40e03f398",
+                "name": "oberth"
+              }
+            }
+          ]
+        },
+        "message": "main: Error (exit code 1)",
+        "name": "run-f86f7fb54506299bdddf8909fdfefda2[2].unit",
+        "outputs": {
+          "exitCode": "1"
+        },
+        "phase": "Failed",
+        "progress": "0/1",
+        "resourcesDuration": {
+          "cpu": 129,
+          "ephemeral-storage": 23,
+          "memory": 422
+        },
+        "startedAt": "2026-12-03T11:28:52Z",
+        "taskResultSynced": true,
+        "templateName": "unit",
+        "templateScope": "local/run-f86f7fb54506299bdddf8909fdfefda2",
+        "type": "Pod"
+      }
+    },
+    "phase": "Failed",
+    "progress": "2/3",
+    "resourcesDuration": {
+      "cpu": 144,
+      "ephemeral-storage": 25,
+      "memory": 478
+    },
+    "startedAt": "2026-12-03T11:26:45Z"
+  }
+}

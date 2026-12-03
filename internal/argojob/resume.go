@@ -2,7 +2,6 @@ package argojob
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -67,7 +66,7 @@ func PlanResume(ctx context.Context, in ResumeInput) (ResumePlan, error) {
 	if err := resumeWindow(w, in.Pods, in.Now); err != nil {
 		return ResumePlan{}, err
 	}
-	if err := sameLiveSpec(in.Sealed.Workflow, w); err != nil {
+	if err := sameLiveSpec(ctx, in.Sealed.Workflow, w); err != nil {
 		return ResumePlan{}, err
 	}
 	retried, names, err := formulateRetry(ctx, w)
@@ -161,23 +160,6 @@ func workflowTTL(w *wf.Workflow) (time.Duration, bool) {
 		return time.Duration(*s.SecondsAfterCompletion) * time.Second, true
 	}
 	return 0, false
-}
-
-// sameLiveSpec is P5 on the live object: the native spec must still be the
-// sealed one. Collection's PodGC replacement and TTL are part of the sealed
-// spec; a shutdown already refused in resumeWindow.
-func sameLiveSpec(sealed, live *wf.Workflow) error {
-	if sealed == nil {
-		return resumeRefusal(ReasonResumeChanged, "sealed Workflow is missing")
-	}
-	expected := sealed.DeepCopy()
-	prepareCollection(expected)
-	want, errWant := json.Marshal(expected.Spec)
-	got, errGot := json.Marshal(live.Spec)
-	if errWant != nil || errGot != nil || string(want) != string(got) {
-		return resumeRefusal(ReasonResumeChanged, "live Workflow spec differs from the sealed spec")
-	}
-	return nil
 }
 
 // formulateRetry is the product's only native retry call. Argo panics on a

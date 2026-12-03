@@ -1,0 +1,67 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: colors-build-
+spec:
+  entrypoint: build
+  activeDeadlineSeconds: 1800
+  templateDefaults:
+    container:
+      image: golang:1.24-alpine
+      workingDir: /work/src
+      env:
+        - {name: GOCACHE, value: /tmp/go-build}
+        - {name: GOMODCACHE, value: /tmp/go-mod}
+        - {name: GOTOOLCHAIN, value: local}
+        - {name: GOFLAGS, value: '-buildvcs=false -mod=readonly -p=2'}
+        - {name: GOMAXPROCS, value: '2'}
+        - {name: BUILD_VERSION, value: '{{workflow.parameters.oberth-trigger}}'}
+      resources:
+        requests: {cpu: '1', memory: 256Mi}
+        limits: {cpu: '2', memory: 1Gi}
+  templates:
+    - name: build
+      steps:
+        - - {name: format, template: format}
+        - - {name: vet, template: vet}
+        - - {name: unit, template: unit}
+        - - {name: palette, template: palette}
+        - - {name: contrast, template: contrast}
+        - - {name: render, template: render}
+        - - {name: docs, template: docs}
+    - name: format
+      inputs:
+        artifacts: &source
+          - name: source
+            path: /work/src
+            mode: 0755
+            plugin:
+              name: oberth
+              key: '{{workflow.parameters.oberth-source}}'
+              configuration: '{"version":1,"kind":"main"}'
+      container:
+        command: [sh, scripts/step.sh, format]
+    - name: vet
+      inputs: {artifacts: *source}
+      container:
+        command: [sh, scripts/step.sh, vet]
+    - name: unit
+      inputs: {artifacts: *source}
+      container:
+        command: [sh, scripts/step.sh, unit]
+    - name: palette
+      inputs: {artifacts: *source}
+      container:
+        command: [sh, scripts/step.sh, palette]
+    - name: contrast
+      inputs: {artifacts: *source}
+      container:
+        command: [sh, scripts/step.sh, contrast]
+    - name: render
+      inputs: {artifacts: *source}
+      container:
+        command: [sh, scripts/step.sh, render]
+    - name: docs
+      inputs: {artifacts: *source}
+      container:
+        command: [sh, scripts/step.sh, docs]

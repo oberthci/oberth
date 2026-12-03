@@ -138,6 +138,40 @@ func TestHoldActionsRefuseChangedAttempt(t *testing.T) {
 	}
 }
 
+func TestHoldResolvedDefaultsRemainActionable(t *testing.T) {
+	f := liveResume(t)
+	f.pods.ExecFunc = actionableTransport(f, 1)
+	owner := f.config.Runs.(*statefake.Runs)
+	r, err := owner.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	r.Admission.Workflow.Spec.TemplateDefaults = &wf.Template{Container: &core.Container{Env: []core.EnvVar{{Name: "BUILD_VERSION", Value: "{{workflow.parameters.oberth-trigger}}"}}}}
+	owner.SeedRun(r)
+	w := f.config.Workflows.(*fake.Workflows).Object
+	w.Spec.TemplateDefaults = r.Admission.Workflow.Spec.TemplateDefaults.DeepCopy()
+	w.Spec.TemplateDefaults.Container.Env[0].Value = "branch"
+	e := argojob.New(f.config)
+	rows, err := e.Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	f.request.Hold = checkListedHold(t, rows, "")
+	if rows[0].Detail != "" {
+		t.Fatal("resolved defaults advertised a difference", rows)
+	}
+	// A real edit still refuses both actions before their acceptance fences,
+	// and the same field detail survives listing and the action refusal.
+	w.Spec.TemplateDefaults.Container.Env[0].Value = "tampered"
+	rows, err = e.Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	h := checkListedHold(t, rows, "pipeline changed")
+	const detail = "live spec differs: spec.templateDefaults.container.env[0].value"
+	if h.Detail != detail {
+		t.Fatal("hold list lost the changed field", h)
+	}
+	assertHoldActionsRefuse(t, f, e, model.HoldAbandonRemedy)
+	if err := e.HoldResume(t.Context(), f.request); err == nil || publicerr.Classify(err).Detail != detail {
+		t.Fatal("hold action lost the changed field", err)
+	}
+}
+
 func TestSecretHoldRemainsListedAndCanBeAbandoned(t *testing.T) {
 	f := liveResume(t)
 	nativeHeldSiblings(t, f)

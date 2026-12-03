@@ -14,7 +14,7 @@ import (
 
 func (c command) resultOptions(o commonOptions, refused bool) commonOptions {
 	o.resultType = c.definition.ResultType
-	o.detail = o.detail || c.definition.Name == "schedule_list" || refused && c.definition.Name == "access_revoke"
+	o.detail = o.detail || c.definition.Name == "schedule_list" || c.definition.Name == "run_hold_list" || refused && c.definition.Name == "access_revoke"
 	return o
 }
 

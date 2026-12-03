@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -150,6 +151,7 @@ func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]mod
 		h.Actionable = err == nil
 		if err != nil {
 			h.Reason = holdListingReason(err)
+			h.Detail = publicerr.Classify(err).Detail
 			if h.AvailabilityUnknown {
 				h.Reason = "availability unknown"
 			}
