@@ -59,3 +59,5 @@ and names missing history explicitly; it never infers expiry from the open clock
 Upgrade, page-boundary, historical run_get, freeze and rollback tests cover it.
 
 Schema 13-to-14 adds native_timing after pickup attribution and retention audit indexes, without rewriting assistance, observations, receive receipts, grants or audit history. Migration failure preserves schema 13; backup verification and restoration accept each frozen supported layout.
+The schema-13 fixture pins the landed assistance-exclusion source, including named
+and root cycles and a frozen explanation; timing advances it without rewriting records.

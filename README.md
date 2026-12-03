@@ -4,7 +4,6 @@ Oberth is a thin CI/CD front door over Kubernetes and Argo Workflows. You push a
 checks your repository's workflow YAML and runs it. It never schedules, queues, orders or
 rate-limits runs; Argo runs them. CI builds and tests each change; CD delivers the tested commit.
 Oberth runs on your cluster, for you and your agents.
-
 ## First green build
 
 Start with a Kubernetes context you control, a trusted Oberth CLI, Git, and a checkout with

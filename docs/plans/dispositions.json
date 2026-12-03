@@ -9390,18 +9390,18 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "d8acfefc64d61e11532fd33367330504009129dca833a53f9d03032dab6a2afa",
+    "docs/plans/c1-transport-and-tool-registry.md": "39e695d15193a96458a20f20b4d71ef35474a74bc11015290248722035b9caa3",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
     "docs/plans/c11-cli-and-server-composition.md": "027fc8f72a6b8c475bc54a75e2ec793be1dc5d1f2a9b5800d08ead3651c8eeab",
     "docs/plans/c12-agent-client.md": "9e07f84699e7586c01bf8fe479156ed8a05f9110a280d816aeb4ae1ed9f7e334",
     "docs/plans/c13-own-pipelines.md": "c1a8735d3a6b6bff5f6caf4b41dd19571990fe0ffda39e5726777ac538e80330",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "66dbb886c2c13c42808299d23b6273c1daa8ceebd45298d5420663d7cb71e37a",
+    "docs/plans/c2-service-actions-and-history.md": "445c5bd4bbafe24415fab15c827e2273d2c68bdcd08c03b6686f26f88694bd85",
     "docs/plans/c3-wiring-and-submission.md": "306433b35098617c85b557a07f1a58f5083a15ca32c8cfedf50b32ef2d5214e7",
     "docs/plans/c4-admission-rules-and-plan.md": "1878bd61a9b8eea1e0f8d40b5b3bed46d01880db18c4e2273068f1168d766085",
-    "docs/plans/c5-native-execution.md": "05123b23da7283471608f772cc0db1b4787b27fd5814537e3c3c8cd4b194a1a8",
+    "docs/plans/c5-native-execution.md": "e170a0ba61ca381fefd9b4d68b320d7efb688610c300d8d2b2bbc2324d7ea2f8",
     "docs/plans/c6-source-delivery.md": "e7eb9157db9d4a0aae5b72c89a15be878ac6565b33ecd8670c515f8156db9e4e",
-    "docs/plans/c7-durable-state.md": "ca63b153e389c2fd61f9e9a8c7d0b6812c1185cfc6ee042e0a02beeb7f91f511",
+    "docs/plans/c7-durable-state.md": "8259e16a3d864d6cc04f99d0580b591b976f719a988affac6c6acf2922e985f6",
     "docs/plans/c8-logs.md": "f756d896d4f9e1bfb4c9e43dea7374a31724c3b25960f12d18fbae844ff2d238",
     "docs/plans/c9-install-and-upgrade.md": "545dd09ceb4901dbf9b5f058ed30a921e47d05190fd1e52205efb2efb02e1e59"
   },
@@ -9412,7 +9412,7 @@
         "**Delta:**"
       ],
       "scope": "implementation",
-      "basis": "**Delta:** each tool has one typed declaration: name, description, argument type/schema, result type/schema, visibility and scope classification, mutation and audit requirements, blocking bound, and a typed handler binding. The registry derives listing, lookup, timeout metadata and invocation from that declaration. Missing or duplicate declarations and unclassified tools fail construction. C2 supplies typed handlers through interfaces; C1 never imports C2's package. There is no reflection-based dispatcher or raw-JSON forwarding between handlers.",
+      "basis": "**Delta:** each tool has one typed declaration: name, description, argument type/schema, result type/schema, visibility and scope classification, mutation and audit requirements, blocking bound, and a typed handler binding. The registry derives listing, lookup, timeout metadata and invocation from that declaration. Missing or duplicate declarations and unclassified tools fail construction. C2 supplies typed handlers through interfaces; C1 never imports C2's package. There is no reflection-based dispatcher or raw-JSON forwarding between handlers. Argument defaults, timeout tags and wire bounds are read once per compiled type; each request still decodes and validates its own values. Returned declaration indexes are detached from metadata.",
       "rows": [],
       "annotations": [
         {
@@ -9422,7 +9422,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:56",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:58",
       "markers": [
         "**Delta:**"
       ],
@@ -9437,7 +9437,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:81",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:83",
       "markers": [
         "**Delta:**"
       ],
@@ -9507,7 +9507,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:104",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:106",
       "markers": [
         "**Delta:**"
       ],
@@ -9522,7 +9522,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:117",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:119",
       "markers": [
         "**Delta:**"
       ],
@@ -9537,7 +9537,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:137",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:139",
       "markers": [
         "**Delta:**"
       ],
@@ -9596,7 +9596,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:153",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:155",
       "markers": [
         "**Delta:**"
       ],
@@ -9634,7 +9634,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:161",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:163",
       "markers": [
         "**Delta:**"
       ],
@@ -9815,7 +9815,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:170",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:172",
       "markers": [
         "**Delta:**"
       ],
@@ -9839,7 +9839,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:182",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:184",
       "markers": [
         "**Delta:**"
       ],
@@ -10087,7 +10087,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:189",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:191",
       "markers": [
         "**Delta:**"
       ],
@@ -10096,7 +10096,7 @@
       "rows": []
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:194",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:196",
       "markers": [
         "**Delta:**"
       ],
@@ -10150,12 +10150,12 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:258",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:260",
       "markers": [
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** C1 never writes a secret, token or private key to logs, events, diagnostics or command output. Server diagnostics use a fixed field list. The UI shows a new pushed run within five seconds and preserves the CLI's run, step and log identities. Steps stay in plan order; consecutive runs of at least two rows with the same positive `parallel_group` share an inset rail with visible ends and at least 3:1 panel contrast, keeping one line per row at one text level. The CLI and agent block use `┌ │ └` for each group; single rows carry no mark. `credential_intent` shows one `secret` tag without secret names or values. Issue bodies are plain text. Imported issues show their original author, closer, ordered history and imported mark through the same issue view. The status screen shows one reason, its detail and run counts. Executor-noise lines appear as returned by the log read; the bundled controller disables informational executor diagnostics at their source. Run tables stay inside their frame from 320 px, including dated rows; headings stay on one line and compact rows wrap when needed. The script has no folding rule. Live web updates use the separate HTTP event-wait route to trigger reads. Read the first event immediately; coalesce events at the cursor while its read and one-second burst interval finish. Preserve open Details and log selections when their content is unchanged. Step reasons add diagnostics beyond the status; reads do not invent status sentences. Only a changed selected-step projection reloads a settled log; waiting output retries while the run and step are running, from 250 ms doubling to 5 s, reset on selected-step or output progress; hidden tabs pause log reads. Signed-out visitors see only the sign-in card. The header starts hidden and appears only after an accepted bearer or browser certificate sign-in; a 401 hides it. Navigation keeps the sign-in card until the server answers. Visible signed-in pages make a bounded status read every two seconds, including idle pages. Connection trouble shows the reconnecting notice and changes the server light; an available answer clears both on every route. First-load trouble also shows the notice while the header and sign-in card are both hidden.",
+      "basis": "**Delta:** C1 never writes a secret, token or private key to logs, events, diagnostics or command output. Server diagnostics use a fixed field list. The UI shows a new pushed run within five seconds and preserves the CLI's run, step and log identities. Steps stay in plan order; consecutive runs of at least two rows with the same positive `parallel_group` share an inset rail with visible ends and at least 3:1 panel contrast, keeping one line per row at one text level. The CLI and agent block use `┌ │ └` for each group; single rows carry no mark. `credential_intent` shows one `secret` tag without secret names or values. Issue bodies are plain text. Imported issues show their original author, closer, ordered history and imported mark through the same issue view. The status screen shows one reason, its detail and run counts. Executor-noise lines appear as returned by the log read; the bundled controller disables informational executor diagnostics at their source. Run tables stay inside their frame from 320 px, including dated rows; headings stay on one line and compact rows wrap when needed. The script has no folding rule. Live web updates use the separate HTTP event-wait route to trigger reads. Browser event requests with `after_id` batch commits for 250 ms before service reads, bounding a serial follower to four resumed requests per second; cancellation or drain releases the wait. Initial subscriptions capture their cursor immediately. Explicit reads and MCP observations bypass this interval. Read the returned events immediately; coalesce page reads at the cursor while its read and one-second burst interval finish. Preserve open Details and log selections when their content is unchanged. Step reasons add diagnostics beyond the status; reads do not invent status sentences. Only a changed selected-step projection reloads a settled log; waiting output retries while the run and step are running, from 250 ms doubling to 5 s, reset on selected-step or output progress; hidden tabs pause log reads. Signed-out visitors see only the sign-in card. The header starts hidden and appears only after an accepted bearer or browser certificate sign-in; a 401 hides it. Navigation keeps the sign-in card until the server answers. Visible signed-in pages make a bounded status read every two seconds, including idle pages. Connection trouble shows the reconnecting notice and changes the server light; an available answer clears both on every route. First-load trouble also shows the notice while the header and sign-in card are both hidden.",
       "rows": [],
       "predicates": [
         {
@@ -10163,7 +10163,7 @@
           "name_regex": "^(?:status\\ and\\ authentication)$",
           "disposition": "CHANGE",
           "reason": "The status screen shows readiness, version, one reason with detail and run counts; diagnostics use authenticated CLI tools.",
-          "basis": "**Delta:** C1 never writes a secret, token or private key to logs, events, diagnostics or command output. Server diagnostics use a fixed field list. The UI shows a new pushed run within five seconds and preserves the CLI's run, step and log identities. Steps stay in plan order; consecutive runs of at least two rows with the same positive `parallel_group` share an inset rail with visible ends and at least 3:1 panel contrast, keeping one line per row at one text level. The CLI and agent block use `┌ │ └` for each group; single rows carry no mark. `credential_intent` shows one `secret` tag without secret names or values. Issue bodies are plain text. Imported issues show their original author, closer, ordered history and imported mark through the same issue view. The status screen shows one reason, its detail and run counts. Executor-noise lines appear as returned by the log read; the bundled controller disables informational executor diagnostics at their source. Run tables stay inside their frame from 320 px, including dated rows; headings stay on one line and compact rows wrap when needed. The script has no folding rule. Live web updates use the separate HTTP event-wait route to trigger reads. Read the first event immediately; coalesce events at the cursor while its read and one-second burst interval finish. Preserve open Details and log selections when their content is unchanged. Step reasons add diagnostics beyond the status; reads do not invent status sentences. Only a changed selected-step projection reloads a settled log; waiting output retries while the run and step are running, from 250 ms doubling to 5 s, reset on selected-step or output progress; hidden tabs pause log reads. Signed-out visitors see only the sign-in card. The header starts hidden and appears only after an accepted bearer or browser certificate sign-in; a 401 hides it. Navigation keeps the sign-in card until the server answers. Visible signed-in pages make a bounded status read every two seconds, including idle pages. Connection trouble shows the reconnecting notice and changes the server light; an available answer clears both on every route. First-load trouble also shows the notice while the header and sign-in card are both hidden.",
+          "basis": "**Delta:** C1 never writes a secret, token or private key to logs, events, diagnostics or command output. Server diagnostics use a fixed field list. The UI shows a new pushed run within five seconds and preserves the CLI's run, step and log identities. Steps stay in plan order; consecutive runs of at least two rows with the same positive `parallel_group` share an inset rail with visible ends and at least 3:1 panel contrast, keeping one line per row at one text level. The CLI and agent block use `┌ │ └` for each group; single rows carry no mark. `credential_intent` shows one `secret` tag without secret names or values. Issue bodies are plain text. Imported issues show their original author, closer, ordered history and imported mark through the same issue view. The status screen shows one reason, its detail and run counts. Executor-noise lines appear as returned by the log read; the bundled controller disables informational executor diagnostics at their source. Run tables stay inside their frame from 320 px, including dated rows; headings stay on one line and compact rows wrap when needed. The script has no folding rule. Live web updates use the separate HTTP event-wait route to trigger reads. Browser event requests with `after_id` batch commits for 250 ms before service reads, bounding a serial follower to four resumed requests per second; cancellation or drain releases the wait. Initial subscriptions capture their cursor immediately. Explicit reads and MCP observations bypass this interval. Read the returned events immediately; coalesce page reads at the cursor while its read and one-second burst interval finish. Preserve open Details and log selections when their content is unchanged. Step reasons add diagnostics beyond the status; reads do not invent status sentences. Only a changed selected-step projection reloads a settled log; waiting output retries while the run and step are running, from 250 ms doubling to 5 s, reset on selected-step or output progress; hidden tabs pause log reads. Signed-out visitors see only the sign-in card. The header starts hidden and appears only after an accepted bearer or browser certificate sign-in; a 401 hides it. Navigation keeps the sign-in card until the server answers. Visible signed-in pages make a bounded status read every two seconds, including idle pages. Connection trouble shows the reconnecting notice and changes the server light; an available answer clears both on every route. First-load trouble also shows the notice while the header and sign-in card are both hidden.",
           "item": 37
         },
         {
@@ -10171,7 +10171,7 @@
           "name_regex": "^(?:run\\ detail,\\ steps\\ and\\ log\\ parts)$",
           "disposition": "CHANGE",
           "reason": "Steps remain in plan order with a credential_intent secret tag; logs appear as returned.",
-          "basis": "**Delta:** C1 never writes a secret, token or private key to logs, events, diagnostics or command output. Server diagnostics use a fixed field list. The UI shows a new pushed run within five seconds and preserves the CLI's run, step and log identities. Steps stay in plan order; consecutive runs of at least two rows with the same positive `parallel_group` share an inset rail with visible ends and at least 3:1 panel contrast, keeping one line per row at one text level. The CLI and agent block use `┌ │ └` for each group; single rows carry no mark. `credential_intent` shows one `secret` tag without secret names or values. Issue bodies are plain text. Imported issues show their original author, closer, ordered history and imported mark through the same issue view. The status screen shows one reason, its detail and run counts. Executor-noise lines appear as returned by the log read; the bundled controller disables informational executor diagnostics at their source. Run tables stay inside their frame from 320 px, including dated rows; headings stay on one line and compact rows wrap when needed. The script has no folding rule. Live web updates use the separate HTTP event-wait route to trigger reads. Read the first event immediately; coalesce events at the cursor while its read and one-second burst interval finish. Preserve open Details and log selections when their content is unchanged. Step reasons add diagnostics beyond the status; reads do not invent status sentences. Only a changed selected-step projection reloads a settled log; waiting output retries while the run and step are running, from 250 ms doubling to 5 s, reset on selected-step or output progress; hidden tabs pause log reads. Signed-out visitors see only the sign-in card. The header starts hidden and appears only after an accepted bearer or browser certificate sign-in; a 401 hides it. Navigation keeps the sign-in card until the server answers. Visible signed-in pages make a bounded status read every two seconds, including idle pages. Connection trouble shows the reconnecting notice and changes the server light; an available answer clears both on every route. First-load trouble also shows the notice while the header and sign-in card are both hidden.",
+          "basis": "**Delta:** C1 never writes a secret, token or private key to logs, events, diagnostics or command output. Server diagnostics use a fixed field list. The UI shows a new pushed run within five seconds and preserves the CLI's run, step and log identities. Steps stay in plan order; consecutive runs of at least two rows with the same positive `parallel_group` share an inset rail with visible ends and at least 3:1 panel contrast, keeping one line per row at one text level. The CLI and agent block use `┌ │ └` for each group; single rows carry no mark. `credential_intent` shows one `secret` tag without secret names or values. Issue bodies are plain text. Imported issues show their original author, closer, ordered history and imported mark through the same issue view. The status screen shows one reason, its detail and run counts. Executor-noise lines appear as returned by the log read; the bundled controller disables informational executor diagnostics at their source. Run tables stay inside their frame from 320 px, including dated rows; headings stay on one line and compact rows wrap when needed. The script has no folding rule. Live web updates use the separate HTTP event-wait route to trigger reads. Browser event requests with `after_id` batch commits for 250 ms before service reads, bounding a serial follower to four resumed requests per second; cancellation or drain releases the wait. Initial subscriptions capture their cursor immediately. Explicit reads and MCP observations bypass this interval. Read the returned events immediately; coalesce page reads at the cursor while its read and one-second burst interval finish. Preserve open Details and log selections when their content is unchanged. Step reasons add diagnostics beyond the status; reads do not invent status sentences. Only a changed selected-step projection reloads a settled log; waiting output retries while the run and step are running, from 250 ms doubling to 5 s, reset on selected-step or output progress; hidden tabs pause log reads. Signed-out visitors see only the sign-in card. The header starts hidden and appears only after an accepted bearer or browser certificate sign-in; a 401 hides it. Navigation keeps the sign-in card until the server answers. Visible signed-in pages make a bounded status read every two seconds, including idle pages. Connection trouble shows the reconnecting notice and changes the server light; an available answer clears both on every route. First-load trouble also shows the notice while the header and sign-in card are both hidden.",
           "item": 37
         }
       ]
@@ -11134,35 +11134,35 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work.",
+      "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail and native timing use allowlisted typed facts bound to the recorded Workflow UID; only the selected step page reads receipts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work.",
       "rows": [
         {
           "category": "MCP tools",
           "name": "run_get",
           "disposition": "CHANGE",
           "reason": "run_get: canonical five-state status; remove delivered/waiting run aliases while retaining publication status separately.",
-          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
+          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail and native timing use allowlisted typed facts bound to the recorded Workflow UID; only the selected step page reads receipts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
         },
         {
           "category": "MCP tools",
           "name": "run_list",
           "disposition": "CHANGE",
           "reason": "run_list: canonical five-state status; remove delivered/waiting run aliases while retaining publication status separately.",
-          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
+          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail and native timing use allowlisted typed facts bound to the recorded Workflow UID; only the selected step page reads receipts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
         },
         {
           "category": "MCP tools",
           "name": "run_wait",
           "disposition": "CHANGE",
           "reason": "run_wait: canonical five-state status; remove delivered/waiting run aliases while retaining publication status separately.",
-          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
+          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail and native timing use allowlisted typed facts bound to the recorded Workflow UID; only the selected step page reads receipts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
         },
         {
           "category": "MCP tools",
           "name": "status",
           "disposition": "CHANGE",
           "reason": "status: canonical five-state status; remove delivered/waiting run aliases while retaining publication status separately.",
-          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail uses allowlisted typed facts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
+          "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. Public Detail and native timing use allowlisted typed facts bound to the recorded Workflow UID; only the selected step page reads receipts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work."
         }
       ]
     },
@@ -11227,14 +11227,14 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** After commit, coalesce scoped repository/run/upstream wake hints; silent observations do not wake readers. Subscribe before every read; authority, removal and pruning invalidate affected readers. Reauthorize after the final read, including timeouts; discard the reply if scope changed. Join only simultaneous identical event/run/promotion reads within the same current actor and authority snapshot. Include canonical targets, scope, every filter, cursor, upper boundary and limit in the read identity; each consumer receives its own copy and reauthorizes delivery. Keep shared reads within ten seconds independently of the first caller; one cancellation leaves other consumers active, and the last cancellation releases the read. Remove completed entries immediately. Matching committed generations exclude late joins to older reads; dirty empty pages and snapshots recheck authority and explicitly selected repositories before rereading, without resolving implicit catalogue scope; selector semantics belong to the read identity, while captured nonempty event pages retain their upper cursor and pending wake for continuation. Event queries capture an upper cursor and filter scope/run/kind before their limit, at most 500 internally and 200 publicly. Ref matching belongs to the same query owner. Advance past examined filter misses; never skip unexamined matches. Pages carry events, next_after_id, latest_id, oldest_id, has_more and gap; hints never replace durable events. A pruned cursor requires a snapshot. Progress retention is separately 24 hours or newest 10,000, whichever removes first. Ordinary events are kept for 30 days; C11 calls retention once a day. Streams and waits are observations only. Completion/timeout reads durable state again. sync_status shows current native holders/waiters/stale units only, without stored intervals.",
+      "basis": "**Delta:** After commit, coalesce scoped repository/run/upstream wake hints; silent observations do not wake readers. Subscribe before every read; authority, removal and pruning invalidate affected readers. Reauthorize after the final read, including timeouts; discard the reply if scope changed. At the service layer, join only simultaneous identical event/run/promotion reads within the same current actor and authority snapshot. Include canonical targets, scope, every filter, cursor, upper boundary and limit in the read identity; each consumer receives its own copy and reauthorizes delivery. Keep shared reads within ten seconds independently of the first caller; one cancellation leaves other consumers active, and the last cancellation releases the read. Remove completed entries immediately. Matching committed generations exclude late joins to older reads; dirty empty pages and snapshots recheck authority and explicitly selected repositories before rereading, without resolving implicit catalogue scope; selector semantics belong to the read identity, while captured nonempty event pages retain their upper cursor and pending wake for continuation. Event queries capture an upper cursor and filter scope/run/kind before their limit, at most 500 internally and 200 publicly. Ref matching belongs to the same query owner. Advance past examined filter misses; never skip unexamined matches. Pages carry events, next_after_id, latest_id, oldest_id, has_more and gap; hints never replace durable events. A pruned cursor requires a snapshot. Progress retention is separately 24 hours or newest 10,000, whichever removes first. Ordinary events are kept for 30 days; C11 calls retention once a day. Streams and waits are observations only. Completion/timeout reads durable state again. sync_status shows current native holders/waiters/stale units only, without stored intervals.",
       "rows": [
         {
           "category": "MCP tools",
           "name": "events_wait",
           "disposition": "CHANGE",
           "reason": "events_wait: old/future/pruned cursors report gaps/reset semantics and scans terminate at captured upper cursor; never silently acknowledge unseen matches.",
-          "basis": "**Delta:** After commit, coalesce scoped repository/run/upstream wake hints; silent observations do not wake readers. Subscribe before every read; authority, removal and pruning invalidate affected readers. Reauthorize after the final read, including timeouts; discard the reply if scope changed. Join only simultaneous identical event/run/promotion reads within the same current actor and authority snapshot. Include canonical targets, scope, every filter, cursor, upper boundary and limit in the read identity; each consumer receives its own copy and reauthorizes delivery. Keep shared reads within ten seconds independently of the first caller; one cancellation leaves other consumers active, and the last cancellation releases the read. Remove completed entries immediately. Matching committed generations exclude late joins to older reads; dirty empty pages and snapshots recheck authority and explicitly selected repositories before rereading, without resolving implicit catalogue scope; selector semantics belong to the read identity, while captured nonempty event pages retain their upper cursor and pending wake for continuation. Event queries capture an upper cursor and filter scope/run/kind before their limit, at most 500 internally and 200 publicly. Ref matching belongs to the same query owner. Advance past examined filter misses; never skip unexamined matches. Pages carry events, next_after_id, latest_id, oldest_id, has_more and gap; hints never replace durable events. A pruned cursor requires a snapshot. Progress retention is separately 24 hours or newest 10,000, whichever removes first. Ordinary events are kept for 30 days; C11 calls retention once a day. Streams and waits are observations only. Completion/timeout reads durable state again. sync_status shows current native holders/waiters/stale units only, without stored intervals."
+          "basis": "**Delta:** After commit, coalesce scoped repository/run/upstream wake hints; silent observations do not wake readers. Subscribe before every read; authority, removal and pruning invalidate affected readers. Reauthorize after the final read, including timeouts; discard the reply if scope changed. At the service layer, join only simultaneous identical event/run/promotion reads within the same current actor and authority snapshot. Include canonical targets, scope, every filter, cursor, upper boundary and limit in the read identity; each consumer receives its own copy and reauthorizes delivery. Keep shared reads within ten seconds independently of the first caller; one cancellation leaves other consumers active, and the last cancellation releases the read. Remove completed entries immediately. Matching committed generations exclude late joins to older reads; dirty empty pages and snapshots recheck authority and explicitly selected repositories before rereading, without resolving implicit catalogue scope; selector semantics belong to the read identity, while captured nonempty event pages retain their upper cursor and pending wake for continuation. Event queries capture an upper cursor and filter scope/run/kind before their limit, at most 500 internally and 200 publicly. Ref matching belongs to the same query owner. Advance past examined filter misses; never skip unexamined matches. Pages carry events, next_after_id, latest_id, oldest_id, has_more and gap; hints never replace durable events. A pruned cursor requires a snapshot. Progress retention is separately 24 hours or newest 10,000, whichever removes first. Ordinary events are kept for 30 days; C11 calls retention once a day. Streams and waits are observations only. Completion/timeout reads durable state again. sync_status shows current native holders/waiters/stale units only, without stored intervals."
         }
       ]
     },
@@ -13542,10 +13542,10 @@
         "**Delta:**"
       ],
       "spec": "docs/plans/c7-durable-state.md:70",
-      "basis": "Store applies C2's ordinary event retention separately from progress retention. Events retain monotonic IDs, dedupe keys and ascending exclusive `after_id` reads. The eight-kind envelope is pinned in [Shared contracts](README.md#shared-contracts); scope IDs and dedupe keys stay internal. **Delta:** implement C2's [Events and observation](c2-service-actions-and-history.md#events-and-observation), including a projection revision and its event written with the fact, plus separate progress retention. Preserve cursor order and replay across restarts; notices never authorize work. The fact writer supplies the events; C2 owns reconnect/reset semantics. Committed facts supply bounded scoped hints and subscription generations, including control changes without events; rollback/no-op stays silent. All matching generations advance before any hint is signalled, even through a pending hint, and disappear with their subscription; they support C2's in-flight read identity without another notification registry. Use endpoint-seek bounds and run/kind filtering before the page limit; ref matching shares this query owner. Silent internal observations bypass notifications."
+      "basis": "Store applies C2's ordinary event retention separately from progress retention. Events retain monotonic IDs, dedupe keys and ascending exclusive `after_id` reads. The eight-kind envelope is pinned in [Shared contracts](README.md#shared-contracts); scope IDs and dedupe keys stay internal. **Delta:** implement C2's [Events and observation](c2-service-actions-and-history.md#events-and-observation), including a projection revision and its event written with the fact, plus separate progress retention. Preserve cursor order and replay across restarts; notices never authorize work. The fact writer supplies the events; C2 owns reconnect/reset semantics. Committed facts supply bounded scoped hints and subscription generations, including control changes without events; rollback/no-op stays silent. All matching generations advance before any hint is signalled, even through a pending hint, and disappear with their subscription; they support C2's in-flight read identity without another notification registry. Identical raw event queries and catalogue expansions share SQL work by complete filter and committed generation, including staggered viewers after the first read. Before reuse, a read-only `PRAGMA data_version` check on the existing single idle connection observes commits through other handles/processes. Its lease covers version comparison; a changed version or replaced physical connection advances the generation. Failed/cancelled checks return no cached facts. This adds one prepared check per public read, with no schema object or polling worker. Each raw working set retains at most 16 results and 4 MiB of charged data; a newer committed generation discards the previous set. Excess results share only overlapping reads. Consumers receive detached copies and retain their own read budgets if the first reader cancels; errors and cancelled reads are not retained. These rows grant no authority; C2 keeps its independent actor binding, projection and final delivery checks. Use endpoint-seek bounds and run/kind filtering before the page limit; ref matching shares this query owner. Silent internal observations bypass notifications."
     },
     {
-      "spec": "docs/plans/c7-durable-state.md:82",
+      "spec": "docs/plans/c7-durable-state.md:94",
       "markers": [
         "**Delta:**"
       ],
@@ -13579,11 +13579,11 @@
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c7-durable-state.md:105",
-      "basis": "**Delta:** The current baseline is schema 12, with only current records, constraints and query indexes and no configured release-role records. The append-only, metadata-only `assist_cycles` table starts empty at migration. Sealed patch metadata is selected by the verified before/after digest-chain head, independently of cycle sequence; a disconnected chain, fork or loop is unavailable. Repeated and empty patches still advance a unique fold link. Blocked attempts do not hide an existing sealed head. `TestMovingStateContract/assist_cycles/patch_release_order` runs on real and fake stores, including the exact head reader. Only digest, size, file list and state reach history, with no patch bodies. Retention commits an archive-body trim fence with the same protection predicate as purge before unlinking; dependency admission checks that fence through the existing archive chain. Assist audits have a partial index on the exact native cycle identity and audit order. The pickup migration groups that indexed history once. Current-schema opens add no persistent schema objects. Existing receive receipt JSON retains all accepted old/new ref values and at most 16 replaced heads, including parked and no-pipeline pushes; inherit only when the old object equals the previous accepted new object. A disposable connection-local index rebuilds from those receipts for sync. Run publications copy their original receive's set into private durable evidence, separate from the live lease; the durable schema stays unchanged. A layout pin for each schema number pins its lineage by layout; no step receipt is stored. A changed layout requires a new number. Open applies numbered forward steps in one transaction, preserving immutable IDs, receipts and grants; the full audit chain and head are verified before commit. A gap refuses read-only and names the source schema's upgrade release; newer schemas refuse. Supported older backups verify their frozen layout without migration; unsupported versions name their reader release. Each step has a previous-code fixture proving complete record reads and unknown-ID refusal; the release guard requires both. Its named coverage test must run and pass. Current-schema opens only verify; creation and maintenance stay distinct. A missing admin database is never created."
+      "spec": "docs/plans/c7-durable-state.md:117",
+      "basis": "**Delta:** The current baseline is schema 13, with only current records, constraints and query indexes and no configured release-role records. The append-only, metadata-only `assist_cycles` table starts empty at migration. Sealed patch metadata is selected by the verified before/after digest-chain head, independently of cycle sequence; a disconnected chain, fork or loop is unavailable. Repeated and empty patches still advance a unique fold link. Blocked attempts do not hide an existing sealed head. `TestMovingStateContract/assist_cycles/patch_release_order` runs on real and fake stores, including the exact head reader. Only digest, size, file list and state reach history, with no patch bodies. Retention commits an archive-body trim fence with the same protection predicate as purge before unlinking; dependency admission checks that fence through the existing archive chain. Assist audits have a partial index on the exact native cycle identity and audit order. The pickup migration groups that indexed history once. Current-schema opens add no persistent schema objects. Existing receive receipt JSON retains all accepted old/new ref values and at most 16 replaced heads, including parked and no-pipeline pushes; inherit only when the old object equals the previous accepted new object. A disposable connection-local index rebuilds from those receipts for sync. Run publications copy their original receive's set into private durable evidence, separate from the live lease; schema 12 migrates transactionally to schema 13 for native timing. A layout pin for each schema number pins its lineage by layout; the matching pre-upgrade reader and archive or storage copy recover to a separate empty volume, losing post-backup history; timing receipts survive event pruning and log purge. A changed layout requires a new number. Open applies numbered forward steps in one transaction, preserving immutable IDs, receipts and grants; the full audit chain and head are verified before commit. A gap refuses read-only and names the source schema's upgrade release; newer schemas refuse. Supported older backups verify their frozen layout without migration; unsupported versions name their reader release. Each step has a previous-code fixture proving complete record reads and unknown-ID refusal; the release guard requires both. Its named coverage test must run and pass. Current-schema opens only verify; creation and maintenance stay distinct. A missing admin database is never created."
     },
     {
-      "spec": "docs/plans/c7-durable-state.md:165",
+      "spec": "docs/plans/c7-durable-state.md:177",
       "markers": [
         "**Delta:**"
       ],
@@ -14056,7 +14056,7 @@
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c7-durable-state.md:174",
+      "spec": "docs/plans/c7-durable-state.md:186",
       "basis": "4. Execution recovery never refires work. Existing named Workflows require C5 binding verification; API errors cannot establish absence. Stranded work fails with the restart reason. Cancellation obligations survive lost replies; a stale completion cannot clear a newer obligation. Pending publication remains its owner's responsibility. C7 applies [C5's evidence rule](c5-native-execution.md#accounts-and-holds) atomically with finish. C7 persists one typed failure/retry record produced by C5 and projected by C2; human wording cannot decide eligibility (**Delta:**)."
     },
     {
@@ -14103,7 +14103,7 @@
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c7-durable-state.md:256",
+      "spec": "docs/plans/c7-durable-state.md:268",
       "basis": "**Delta:** Source custody tables → stored admission and write-once native identity; transplanted migration catalog → numbered forward steps; per-mutation audit verification → read/backup/restore checks."
     },
     {

@@ -169,7 +169,6 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 			t.Fatal("migration lost receive receipt", err)
 		}
 	}
-
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal("migration changed retained records or observations", encode(got), encode(want))
 	}

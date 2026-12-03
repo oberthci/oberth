@@ -125,16 +125,16 @@ Review the saved record with `oberth rollback --dry-run`, then run `oberth rollb
 original profile. A different schema, cluster UID or unexpected revision refuses before writes.
 Reruns resume rollback; without its record, inspect the deployed revision. Offline, use signed
 source-version files with `--release-dir <directory>`; other versions refuse.
-Schema 11 cannot roll back to 10. Recover with the signed schema-10 release and its pre-upgrade
-**schema-10** archive named by `oberth rollback --dry-run` / `rollback.json`, or a data-volume copy.
-Stop all writers; preserve schema 11. Restore a separate empty volume for the original installation.
+Schema 14 cannot roll back to 13. Recover with the signed schema-13 release and its pre-upgrade
+**schema-13** archive named by `oberth rollback --dry-run` / `rollback.json`, or a data-volume copy.
+Stop all writers; preserve schema 14. Restore a separate empty volume for the original installation.
 Restore a storage copy's database/log layout. For a database-only archive, check its digest, decrypt
-privately and pipe to schema-10 `oberth restore-database --destination /restore-schema10/oberth.db
+privately and pipe to schema-13 `oberth restore-database --destination /restore-schema13/oberth.db
 --schema-identity oberth-schema-v1 --audit-domain oberth-audit-v2`. Keep original Secrets/store and
-saved chart choices; start only the matching verified schema-10 server/chart on the restored volume.
+saved chart choices; start only the matching verified schema-13 server/chart on the restored volume.
 This original-installation recovery differs from restore below: the archive excludes Secrets,
 store data and logs. All post-backup runs, evidence, timing receipts and audit entries are lost.
-Schema-11 archives cannot recover 10. Never lower schema numbers or drop tables to downgrade.
+Schema-14 archives cannot recover 13. Never lower schema numbers or drop tables to downgrade.
 For same-schema v0.30.19 → v0.30.18 rollback, pause schedules and finish/cancel every child;
 verify collection before removing YAML declarations. Verify CronWorkflows are gone; recreate
 schedules with the restored release before resuming them.

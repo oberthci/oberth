@@ -3,7 +3,6 @@
 A pipeline is an Argo Workflow: `.oberth/build.yaml` runs CI; `.oberth/release.yaml` runs releases.
 See the [admission boundary](security.md#the-six-things-oberth-protects) and
 [source delivery](#source-is-explicit-and-private-to-each-step).
-
 ## Start with a complete file
 
 Prepare a starter before connecting:
@@ -50,7 +49,6 @@ Replace fixture images and pinned repository/commit values with your own, and co
 grants before pushing. The examples supply no images, repositories, claims or credentials. Build
 images need `sh`, `git`, `tar` and standard file tools; the release image also needs `oberth`.
 Replace the archive command with your tests or publisher. Scratch archives are not uploaded.
-
 ## Source is explicit and private to each step
 
 A source-consuming step declares an input artifact, named `source` in the examples: plugin `oberth`,
@@ -68,14 +66,12 @@ receive no hook. Explicit per-command configuration is portable. A pin (kind `pi
 name and commit ID on the producer's default history) arrives under `/work/sources/<name>` without
 `.git`. An administrator allows each pair, a repository's own older commits included, with
 `oberth upgrade --source-pin <consumer>=<producer>`; a refused push prints it for its pair.
-
 ## Pass refs as data
 
 Refs can contain shell syntax. Pass them and other parameters through environment variables or
 separate arguments, then quote shell variables. Never interpolate parameters into shell program
 text. The build example passes the stamped `oberth-trigger` through `env` as `TRIGGER`; it is not a
 branch-name parameter and never becomes shell source.
-
 ## Ordering, retries and deadlines
 
 Use Argo steps, DAG dependencies, retries, synchronization and `activeDeadlineSeconds`.

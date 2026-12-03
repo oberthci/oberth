@@ -8,7 +8,7 @@ imageRepository: europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth
 imageDigest: unset
 sourcePluginImageRepository: europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth-source-plugin
 sourcePluginImageDigest: unset
-targetSchema: 13
+targetSchema: 14
 restorePending: false
 restoreMaxBytes: 0
 runs:

@@ -282,7 +282,7 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 			return nil, ctx.Err()
 		}
 		wg.Add(1)
-		go func() { defer wg.Done(); defer func() { <-slots }(); s.branchCount(ctx, &record[i]) }()
+		go func() { defer wg.Done(); defer func() { <-slots }(); s.branchCount(ctx, &out[i]) }()
 	}
 	wg.Wait()
 	return out, nil

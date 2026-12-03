@@ -10,22 +10,22 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func frozenSchema10() schemaDefinition {
+func frozenSchema13() schemaDefinition {
 	current := currentSchema()
-	delete(current.migrations, 10)
-	current.number, current.baseline = 10, baseline10
+	delete(current.migrations, 13)
+	current.number, current.baseline = 13, baseline13
 	return current
 }
 
-func TestTimingSchema11RequiresSchema10Recovery(t *testing.T) {
-	path, fixture := migrationFixturePath(t, 10)
-	old, err := open(t.Context(), path, testOptions(), frozenSchema10())
+func TestTimingSchema14RequiresSchema13Recovery(t *testing.T) {
+	path, fixture := migrationFixturePath(t, 13)
+	old, err := open(t.Context(), path, testOptions(), frozenSchema13())
 	requireOK(t, err)
-	options := stateport.Options{Protocol: testOptions().Protocol, Schema: 10}
+	options := stateport.Options{Protocol: testOptions().Protocol, Schema: 13}
 	var archive bytes.Buffer
 	report, err := old.Snapshot(t.Context(), options, &archive)
 	requireOK(t, err)
-	if report.Schema != 10 {
+	if report.Schema != 13 {
 		t.Fatal("pre-upgrade archive lost its schema", report)
 	}
 	requireOK(t, old.Close())
@@ -35,27 +35,27 @@ func TestTimingSchema11RequiresSchema10Recovery(t *testing.T) {
 	requireOK(t, upgraded.Close())
 	before, err := os.ReadFile(path)
 	requireOK(t, err)
-	_, err = open(t.Context(), path, testOptions(), frozenSchema10())
+	_, err = open(t.Context(), path, testOptions(), frozenSchema13())
 	requireCode(t, err, publicerr.SchemaRefused)
 	after, err := os.ReadFile(path)
 	requireOK(t, err)
 	if !bytes.Equal(before, after) {
-		t.Fatal("schema-10 reader changed schema 11 on refusal")
+		t.Fatal("schema-13 reader changed schema 14 on refusal")
 	}
 	backup, err := NewBackup(path)
 	requireOK(t, err)
-	destination := filepath.Join(t.TempDir(), "restored-schema10.sqlite")
+	destination := filepath.Join(t.TempDir(), "restored-schema13.sqlite")
 	restored, err := backup.Restore(t.Context(), stateport.RestoreRequest{Options: options, Destination: destination}, bytes.NewReader(archive.Bytes()))
 	requireOK(t, err)
 	if restored != report {
 		t.Fatal("pre-upgrade restore changed its manifest", restored, report)
 	}
-	recovered, err := open(t.Context(), destination, testOptions(), frozenSchema10())
+	recovered, err := open(t.Context(), destination, testOptions(), frozenSchema13())
 	requireOK(t, err)
 	assertMigrationRecords(t, recovered, fixture)
 	number, _, err := recovered.StateMetadata(t.Context())
 	requireOK(t, err)
-	if number != 10 {
+	if number != 13 {
 		t.Fatal("recovery silently upgraded the restored database", number)
 	}
 	requireOK(t, recovered.Close())

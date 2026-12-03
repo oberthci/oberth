@@ -11,6 +11,7 @@ func TestSchemaNumberPinsBaselineLayout(t *testing.T) {
 	t.Parallel()
 	// A changed baseline requires a new version entry, preserving each pinned layout.
 	layouts := map[int]string{
+		14: "78b8822062df13a3249ee5b47cfd11459d4cdda845dfb62fbce5bf5fafc53a2c",
 		13: "d89bb7eb2d01b6aba3a059012ed2d97ac851001d15a4a0268a0248d976834856",
 		12: "d89bb7eb2d01b6aba3a059012ed2d97ac851001d15a4a0268a0248d976834856",
 		11: "a6024b8a98ba91cb67ef99c1b7719bdbfcdbf8a304201ceb40250321d87ab18d",
@@ -21,7 +22,7 @@ func TestSchemaNumberPinsBaselineLayout(t *testing.T) {
 		6:  "2b60a816b2be80901757d902b06fc7e6e9aa9b513328fd67c4e2347481acc8e4",
 		5:  "a181c1bbcb6822bfde71da3298e68aea1645823e1b35a36e2b7f7b4129d7615a",
 	}
-	for number, definition := range map[int]string{6: baseline6, 7: baseline7, 8: baseline8, 9: baseline9, 10: baseline10, 11: baseline11, 12: baseline12, Schema: baseline} {
+	for number, definition := range map[int]string{6: baseline6, 7: baseline7, 8: baseline8, 9: baseline9, 10: baseline10, 11: baseline11, 12: baseline12, 13: baseline13, Schema: baseline} {
 		want, ok := layouts[number]
 		if !ok {
 			t.Fatalf("schema %d has no pinned baseline digest", number)
