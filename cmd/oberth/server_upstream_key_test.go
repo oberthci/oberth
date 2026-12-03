@@ -45,6 +45,7 @@ func upstreamKeyAdministration(t *testing.T, names ...string) serverAdministrati
 	t.Cleanup(func() { _ = db.Close() })
 	key, _ := composeSSHKey(t, t.TempDir(), "mounted-key")
 	a := serverAdministration{&serverOwners{c: &composition{store: db, config: serverConfig{DatabaseFile: filepath.Join(dir, "state.db"), Files: serverFiles{ForgeKey: key}}, diagnostic: &bytes.Buffer{}}}}
+	a.owner.c.clock.Now = time.Now //nolint:forbidigo // Probe context deadlines follow wall time.
 	for _, name := range names {
 		keyName := "shared"
 		if name == "dedicated" {

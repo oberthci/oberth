@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -44,17 +45,38 @@ func (a serverAdministration) PersistKey(ctx context.Context, q apicontract.Upst
 		return apicontract.UpstreamKeyResult{}, err
 	}
 	out.Scope = scope
-	for _, name := range names {
-		probe, err := a.ProbeUpstream(ctx, name, "")
-		if err != nil {
-			problem := publicerr.Classify(err)
-			probe.Name, probe.Pending = name, new(true)
-			probe.DisplayReason = upstreamProbeStatusReason(err)
-			probe.Context, probe.Remedy = problem.Context, problem.Remedy()
-		}
-		out.Upstreams = append(out.Upstreams, probe)
+	for i, name := range names {
+		out.Upstreams = append(out.Upstreams, a.probeImportedKey(ctx, name, len(names)-i))
 	}
 	return out, nil
+}
+
+func (a serverAdministration) probeImportedKey(ctx context.Context, name string, remaining int) apicontract.Upstream {
+	remedy := "Probe this upstream again to verify the imported key."
+	if ctx.Err() != nil {
+		return apicontract.Upstream{Name: name, Pending: new(true), DisplayReason: "Upstream was not checked.", Remedy: remedy}
+	}
+	budget := 15 * time.Second
+	if deadline, ok := ctx.Deadline(); ok {
+		// Reserve a share for the reply as well as each remaining upstream.
+		budget = min(budget, deadline.Sub(a.owner.c.clock.Now())/time.Duration(remaining+1))
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	probe, err := a.ProbeUpstream(probeCtx, name, "")
+	if probeCtx.Err() != nil {
+		probe.Name, probe.Pending = name, new(true)
+		probe.DisplayReason, probe.Remedy, probe.Context = "Upstream probe timed out.", remedy, nil
+		if probeCtx.Err() == context.Canceled {
+			probe.DisplayReason = "Upstream probe canceled."
+		}
+	} else if err != nil {
+		problem := publicerr.Classify(err)
+		probe.Name, probe.Pending = name, new(true)
+		probe.DisplayReason = upstreamProbeStatusReason(err)
+		probe.Context, probe.Remedy = problem.Context, problem.Remedy()
+	}
+	return probe
 }
 
 func (a serverAdministration) upstreamKeyScope(ctx context.Context, u stateport.Upstream, q apicontract.UpstreamProvideKeyArgs, public string) ([]string, string, error) {
