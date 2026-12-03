@@ -25,12 +25,13 @@ Use the current pod_uid and hold_generation from the same listed hold on every c
 an old pair. A failure holds again; inspect, fix and explicitly resume in the same run and Pod.
 Never commit or push between live fixes.
 Release holds you will not fix with `oberth run hold release <run> --step <step>`; it never reruns.
-Idle holds occupy their Pod and run capacity until the original absolute TTL. Explicit
+Idle holds occupy their Pod and run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1200 seconds); default offers use
 assist.default_ttl_seconds (shipped as 180 seconds). Read the hold list for remaining time
 and expiry.
 Pending, running or terminating siblings allow exec but block resume: actionable is false.
-Default offers pause their TTL during this wait; explicit offers and native deadlines keep counting.
+Both offer types pause their TTL during this wait, up to four hours total per helper.
+Native deadlines keep counting; repeated waits and reruns do not reset the pause budget.
 After sibling receipts, resume explicitly while the DAG is live. Fixes and restarts never renew
 TTL. Resolve uncertain resume replies by generation and receipt.
 

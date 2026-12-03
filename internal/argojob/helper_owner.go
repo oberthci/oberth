@@ -38,6 +38,7 @@ type holdOwner struct {
 	config          holdConfig
 	since, deadline time.Time
 	pausedAt        time.Time
+	pausedFor       time.Duration
 	deadlineChanged chan struct{}
 	stopped, done   chan struct{}
 }

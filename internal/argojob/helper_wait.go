@@ -2,6 +2,9 @@ package argojob
 
 import "time"
 
+// Pause time is cumulative across sibling waits and rerun generations.
+const maxHoldPause = 4 * time.Hour
+
 func (o *holdOwner) timeLeft() time.Duration {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -11,22 +14,30 @@ func (o *holdOwner) timeLeft() time.Duration {
 func (o *holdOwner) remainingLocked() time.Duration {
 	now := o.runtime.now()
 	if !o.pausedAt.IsZero() {
-		now = o.pausedAt
+		if now.Sub(o.pausedAt) < maxHoldPause-o.pausedFor {
+			now = o.pausedAt
+		} else {
+			o.waitLocked(false)
+		}
 	}
 	return o.deadline.Sub(now)
 }
 
-// The helper owns the pause until an observed change or explicit rerun clears
-// it. Observer latency is not time available to the caller; native deadlines
-// and cancellation still belong to the Pod and Workflow.
+// The helper owns a bounded pause even if the observer disappears. Native
+// deadlines and cancellation still belong to the Pod and Workflow.
 func (o *holdOwner) waitLocked(paused bool) {
 	if paused == !o.pausedAt.IsZero() {
 		return
 	}
 	if paused {
+		if o.pausedFor >= maxHoldPause {
+			return
+		}
 		o.pausedAt = o.runtime.now()
 	} else {
-		o.deadline = o.deadline.Add(o.runtime.now().Sub(o.pausedAt))
+		elapsed := min(o.runtime.now().Sub(o.pausedAt), maxHoldPause-o.pausedFor)
+		o.deadline = o.deadline.Add(elapsed)
+		o.pausedFor += elapsed
 		o.pausedAt = time.Time{}
 	}
 	select {
@@ -39,7 +50,7 @@ func (o *holdOwner) expiryTimer() <-chan time.Time {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if !o.pausedAt.IsZero() {
-		return nil
+		return o.runtime.after(max(0, o.deadline.Add(maxHoldPause-o.pausedFor).Sub(o.runtime.now())))
 	}
 	return o.runtime.after(max(0, o.remainingLocked()))
 }

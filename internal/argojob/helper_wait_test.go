@@ -45,6 +45,10 @@ func TestDefaultHoldWaitFreezesCountdown(t *testing.T) {
 	<-diagnostic.ready
 	clock.advance(20 * time.Second)
 	checkHeldCountdown(t, r.clientHoldWait(t, ctx, "pause"), 160000, true)
+	bounded := <-clock.timers
+	if clock.duration(bounded) != 4*time.Hour+160*time.Second {
+		t.Fatal("pause did not install its bounded expiry", clock.duration(bounded))
+	}
 	// No observer renewal while serial work exceeds the entire default TTL.
 	clock.advance(10 * time.Minute)
 	_, next := sendHold(t, filepath.Join(r.root, "hold.sock"), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
@@ -137,8 +141,8 @@ func TestPausedHoldIgnoresOldExpiry(t *testing.T) {
 		t.Fatal(frame)
 	}
 	clock.advance(30 * time.Minute)
-	if o.expire() || o.expiryTimer() != nil || o.timeLeft() != 20*time.Minute {
-		t.Fatal("original expiry spent paused time or installed a renewal timer")
+	if o.expire() || o.expiryTimer() == nil || o.timeLeft() != 20*time.Minute {
+		t.Fatal("original expiry spent paused time or lost the bounded expiry timer")
 	}
 	_, frame, _, _ = o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "unpause", Generation: 1, OperationID: "siblings"})
 	if frame.TTLPaused || frame.RemainingMS != 1200000 {
@@ -219,5 +223,56 @@ func TestExplicitRerunEndsSiblingPause(t *testing.T) {
 	_, frame, _, _ = o.admit(fixRequest(1, "cycle-1"))
 	if frame.Type != "rerunning" || !o.deadline.Equal(original.Add(2*time.Second)) || !o.pausedAt.IsZero() {
 		t.Fatal("explicit rerun retained a future pause", frame, o.deadline, o.pausedAt)
+	}
+}
+
+// A lost observer must not retain a helper (and its run slot) indefinitely.
+func TestHoldPauseExpiresWithoutObserver(t *testing.T) {
+	r, clock := testHoldRuntime(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	diagnostic := &holdReadyWriter{ready: make(chan struct{})}
+	ended := make(chan int, 1)
+	go func() {
+		ended <- r.dispatch(ctx, []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: diagnostic})
+	}()
+	<-clock.timers
+	<-diagnostic.ready
+	checkHeldCountdown(t, r.clientHoldWait(t, ctx, "pause"), 1200000, true)
+	var timer chan time.Time
+	select {
+	case timer = <-clock.timers:
+	case <-time.After(5 * time.Second):
+		t.Fatal("paused hold has no expiry timer")
+	}
+	if clock.duration(timer) != 4*time.Hour+20*time.Minute {
+		t.Fatal("paused hold lacks a bounded expiry timer", clock.duration(timer))
+	}
+	clock.advance(365 * 24 * time.Hour)
+	timer <- clock.Now()
+	assertExpiredHold(t, r, ended)
+}
+
+func TestHoldPauseBudgetCannotBeRenewed(t *testing.T) {
+	o, _, clock := testHoldOwner(t)
+	q := holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"}
+	o.admit(q)
+	clock.advance(3 * time.Hour)
+	o.admit(q) // A repeated pause cannot reset the cap.
+	q.Op = "unpause"
+	o.admit(q)
+	q.Op = "pause"
+	o.admit(q)
+	clock.advance(time.Hour + time.Second)
+	_, frame, _, _ := o.admit(q)
+	checkHeldCountdown(t, frame, 1199000, false)
+	q.Op = "unpause"
+	o.admit(q)
+	q.Op = "pause"
+	_, frame, _, _ = o.admit(q)
+	checkHeldCountdown(t, frame, 1199000, false)
+	clock.advance(1199 * time.Second)
+	if !o.expire() {
+		t.Fatal("repeated clock transitions renewed the pause budget")
 	}
 }

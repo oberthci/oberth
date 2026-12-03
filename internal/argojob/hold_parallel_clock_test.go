@@ -51,10 +51,7 @@ func checkParallelSiblingClock(t *testing.T, state string, defaultOffer bool) {
 		}
 		observations++
 		want := int64(180000)
-		if !defaultOffer && observations > 1 {
-			want -= 6000
-		}
-		checkParallelClockResult(t, h, defaultOffer, want)
+		checkParallelClockResult(t, h, want)
 		if observations == 1 {
 			advance(6 * time.Second)
 		} else {
@@ -68,9 +65,9 @@ func checkParallelSiblingClock(t *testing.T, state string, defaultOffer bool) {
 	}
 }
 
-func checkParallelClockResult(t *testing.T, h model.LiveHold, defaultOffer bool, want int64) {
+func checkParallelClockResult(t *testing.T, h model.LiveHold, want int64) {
 	t.Helper()
-	if h.Actionable || h.TTLPaused != defaultOffer || h.RemainingMS != want || h.Reason != "waiting for another step" {
+	if h.Actionable || !h.TTLPaused || h.RemainingMS != want || h.Reason != "waiting for another step" {
 		t.Error("sibling wait changed resume readiness or the selected TTL policy", h, want)
 	}
 }

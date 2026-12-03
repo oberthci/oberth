@@ -31,7 +31,8 @@ and an (unknown) step, distinct from the root command. A hold notice alone prove
 hold expired requires a recorded expired outcome, independent of finalization time.
 Pending, running or terminating siblings allow inspection but block resume: actionable is false.
 Resume explicitly after siblings finish and final receipts are recorded, while the DAG is live.
-Default offers pause their hold TTL during this wait; explicit offers keep counting down.
+Both offer types pause their hold TTL during this wait, up to four hours total per helper.
+Repeated waits and reruns do not reset this pause budget.
 Native deadlines keep counting; fixes and restarts never renew the hold TTL.
 Default offers use assist.default_ttl_seconds (shipped as 180 seconds); explicit -o oberth.assist=1
 uses assist.ttl_seconds (default 1200 seconds). Read run_hold_list for the hold's remaining time

@@ -37,15 +37,7 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 
 // Listing is read-only. Only the native observer controls the helper clock.
 func (e *Executor) updateHoldClock(ctx context.Context, h *model.LiveHold, err error) {
-	if !holdWaiting(err) && !h.TTLPaused {
-		return
-	}
-	r, readErr := e.config.Runs.Run(ctx, h.RunID)
-	if readErr != nil {
-		e.logError(ctx, h.RunID, readErr)
-		return
-	}
-	paused := r.Origin.AssistDefault && holdWaiting(err)
+	paused := holdWaiting(err)
 	if paused == h.TTLPaused {
 		return
 	}

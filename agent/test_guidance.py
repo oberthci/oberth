@@ -213,7 +213,7 @@ class GuidanceContract(unittest.TestCase):
                        "Observation Tasks are required.", "oberth run wait <run>",
                        "oberth run hold list <run>", "--hold-generation <generation>",
                        "oberth run hold release <run>", "sibling temporary file",
-                       "uplinks_may_promote: true", "no interventions", "absolute TTL"):
+                       "uplinks_may_promote: true", "no interventions", "TTL expiry"):
             self.assertIn(phrase, skill)
 
     def test_installed_and_server_guidance_keep_evidence_and_hold_rules(self):
