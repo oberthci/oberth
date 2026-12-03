@@ -127,7 +127,7 @@ Reruns resume rollback; without its record, inspect the deployed revision. Offli
 source-version files with `--release-dir <directory>`; other versions refuse.
 Schema 14 cannot roll back to 13. Recover with the signed schema-13 release and its pre-upgrade
 **schema-13** archive named by `oberth rollback --dry-run` / `rollback.json`, or a data-volume copy.
-Stop all writers; preserve schema 14. Restore a separate empty volume for the original installation.
+Stop all writers; preserve schema 15. Restore a separate empty volume for the original installation.
 Restore a storage copy's database/log layout. For a database-only archive, check its digest, decrypt
 privately and pipe to schema-13 `oberth restore-database --destination /restore-schema13/oberth.db
 --schema-identity oberth-schema-v1 --audit-domain oberth-audit-v2`. Keep original Secrets/store and

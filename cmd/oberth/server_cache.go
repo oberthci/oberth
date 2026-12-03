@@ -86,12 +86,12 @@ func (o *serverOwners) upstream(ctx context.Context, canonical string) (gitcache
 	}
 	a := serverAdministration{o}
 	if r.ID > 0 {
-		path, source, e := a.repositoryIdentityPath(r, u)
+		path, fingerprint, e := a.repositoryIdentityPath(ctx, r, u)
 		if e != nil {
 			return remote, e
 		}
-		if source == "repository" {
-			identity, e := a.publicIdentityPath(ctx, source, path)
+		if fingerprint != "" {
+			identity, e := a.publicRepositoryIdentity(ctx, path, fingerprint)
 			if e != nil {
 				return remote, e
 			}

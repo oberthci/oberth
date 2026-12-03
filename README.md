@@ -36,7 +36,7 @@ For an existing Oberth cluster, follow the
 
    Use `--upstream <name> --dedicated-key` for a repo key. Install its public key with write access,
    then rerun. Admins: `oberth repo key show <repo>` (also rotate, remove); lists show it.
-
+   Missing, replaced or unrecorded keys refuse use after upgrades/restores; rotate/remove to repair.
    This first attempt stops and prints the forge's offered SSH host fingerprints.
    Compare one with the host keys in the forge's official SSH documentation or the list
    supplied by its administrator. After verifying it, register and bind the checkout:

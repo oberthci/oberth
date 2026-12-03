@@ -84,6 +84,88 @@ func TestRepositoryDeployKeyCreationIsRepeatable(t *testing.T) {
 	}
 }
 
+func TestRepositoryDeployKeyMissingFailsClosed(t *testing.T) {
+	a, r, _ := repositoryKeyFixture(t)
+	if _, err := changeRepositoryIdentity(t, a, r, "create"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(a.repositoryKeyPath(r.ID)); err != nil {
+		t.Fatal(err)
+	}
+	assertRepositoryKeyRefused(t, a, r)
+	if _, err := changeRepositoryIdentity(t, a, r, "create"); err == nil {
+		t.Fatal("repeat creation replaced the missing selected key")
+	}
+	if _, err := os.Lstat(a.repositoryKeyPath(r.ID)); !os.IsNotExist(err) {
+		t.Fatal("read regenerated the selected key", err)
+	}
+}
+
+func TestRepositoryDeployKeyUnrecordedRefused(t *testing.T) {
+	a, r, _ := repositoryKeyFixture(t)
+	path := a.repositoryKeyPath(r.ID)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := generateServerKey(path); err != nil {
+		t.Fatal(err)
+	}
+	assertRepositoryKeyRefused(t, a, r)
+	if _, err := changeRepositoryIdentity(t, a, r, "create"); err != nil {
+		t.Fatal("explicit creation could not recover the key", err)
+	}
+}
+
+func TestRepositoryDeployKeySubstitutionRefused(t *testing.T) {
+	a, r, _ := repositoryKeyFixture(t)
+	if _, err := changeRepositoryIdentity(t, a, r, "create"); err != nil {
+		t.Fatal(err)
+	}
+	if err := generateServerKey(a.repositoryKeyPath(r.ID)); err != nil {
+		t.Fatal(err)
+	}
+	assertRepositoryKeyRefused(t, a, r)
+	if _, err := changeRepositoryIdentity(t, a, r, "create"); err == nil {
+		t.Fatal("repeat creation accepted a substituted key")
+	}
+	if _, err := changeRepositoryIdentity(t, a, r, "rotate"); err != nil {
+		t.Fatal("explicit rotation could not recover the key", err)
+	}
+}
+
+func TestRepositoryDeployKeySelectionSurvivesReopen(t *testing.T) {
+	a, r, _ := repositoryKeyFixture(t)
+	key, err := changeRepositoryIdentity(t, a, r, "create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.owner.c.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(t.Context(), a.owner.c.config.DatabaseFile, store.DefaultOptions(func() time.Time { return time.Unix(2000000000, 0) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	a.owner.c.store = db
+	selected, err := a.owner.upstream(t.Context(), r.Canonical)
+	if err != nil || selected.IdentityFingerprint != key.Fingerprint {
+		t.Fatal("reopen lost the selected repository key", err)
+	}
+}
+
+func assertRepositoryKeyRefused(t *testing.T, a serverAdministration, r stateport.Repository) {
+	t.Helper()
+	for _, operation := range []string{"", "show"} {
+		if _, err := a.RepositoryIdentity(t.Context(), r, operation); err == nil {
+			t.Errorf("%q accepted inconsistent repository key state", operation)
+		}
+	}
+	if _, err := a.owner.upstream(t.Context(), r.Canonical); err == nil {
+		t.Error("forge transport accepted inconsistent repository key state")
+	}
+}
+
 func TestRepositoryDeployKeyRotation(t *testing.T) {
 	a, r, _ := repositoryKeyFixture(t)
 	first, err := changeRepositoryIdentity(t, a, r, "create")

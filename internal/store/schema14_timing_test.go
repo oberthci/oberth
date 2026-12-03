@@ -14,7 +14,7 @@ import (
 
 func TestSchema13To14TimingPreservesHistory(t *testing.T) {
 	path, fixture := migrationFixturePath(t, 13)
-	s, err := Open(t.Context(), path, testOptions())
+	s, err := open(t.Context(), path, testOptions(), frozenSchema14())
 	requireOK(t, err)
 	defer func() { requireOK(t, s.Close()) }()
 	assertMigrationRecords(t, s, fixture)

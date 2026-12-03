@@ -112,6 +112,7 @@ func foreignSchemaFixture(t *testing.T, s *Store, index int, expected *stateport
 		execute(t, s.writer, `DROP TABLE native_timing`)
 		execute(t, s.writer, `DROP TABLE observations`)
 		for _, statement := range []string{
+			`ALTER TABLE repositories DROP COLUMN ssh_key_fingerprint`,
 			`ALTER TABLE runs DROP COLUMN archive_trimmed`,
 			`ALTER TABLE runs DROP COLUMN archive_generation`,
 			`ALTER TABLE runs DROP COLUMN archive_handoff`,

@@ -18,11 +18,18 @@ func (a serverAdministration) repositoryKeyPath(id int64) string {
 	return filepath.Join(filepath.Dir(a.owner.c.config.DatabaseFile), "repository-identities", strconv.FormatInt(id, 10), "id_ed25519")
 }
 
-func (a serverAdministration) repositoryIdentityPath(r stateport.Repository, u stateport.Upstream) (string, string, error) {
+func (a serverAdministration) repositoryIdentityPath(ctx context.Context, r stateport.Repository, u stateport.Upstream) (string, string, error) {
 	if r.ID > 0 {
 		path := a.repositoryKeyPath(r.ID)
+		fingerprint, err := a.owner.c.store.RepositorySSHKey(ctx, r.ID)
+		if err != nil {
+			return "", "", err
+		}
+		if fingerprint != "" {
+			return path, fingerprint, nil
+		}
 		if _, err := os.Lstat(path); err == nil {
-			return path, "repository", nil
+			return "", "", repositoryKeyMismatch()
 		} else if !os.IsNotExist(err) {
 			return "", "", err
 		}
@@ -31,7 +38,27 @@ func (a serverAdministration) repositoryIdentityPath(r stateport.Repository, u s
 	if _, err := os.Lstat(path); os.IsNotExist(err) && u.KeyName == "shared" {
 		path = a.owner.c.config.Files.ForgeKey
 	}
-	return path, "upstream", nil
+	return path, "", nil
+}
+
+func repositoryKeyMismatch() error {
+	return publicerr.New(publicerr.Conflict, "Repository key state differs.", "Rotate or remove the repository key, then verify forge access.", nil)
+}
+
+func (a serverAdministration) publicRepositoryIdentity(ctx context.Context, path, fingerprint string) (apicontract.PublicIdentity, error) {
+	source := "upstream"
+	if fingerprint != "" {
+		source = "repository"
+	}
+	identity, err := a.publicIdentityPath(ctx, source, path)
+	identity.Name = source
+	if fingerprint != "" && os.IsNotExist(err) {
+		return identity, repositoryKeyMismatch()
+	}
+	if err == nil && fingerprint != "" && identity.Fingerprint != fingerprint {
+		return identity, repositoryKeyMismatch()
+	}
+	return identity, err
 }
 
 func (a serverAdministration) RepositoryIdentity(ctx context.Context, r stateport.Repository, operation string) (apicontract.RepositoryIdentity, error) {
@@ -50,13 +77,14 @@ func (a serverAdministration) RepositoryIdentity(ctx context.Context, r statepor
 	if err != nil {
 		return apicontract.RepositoryIdentity{}, err
 	}
-	path, source, err := a.repositoryIdentityPath(r, u)
+	path, fingerprint, err := a.repositoryIdentityPath(ctx, r, u)
 	if err != nil {
 		return apicontract.RepositoryIdentity{}, err
 	}
-	identity, err := a.publicIdentityPath(ctx, source, path)
+	identity, err := a.publicRepositoryIdentity(ctx, path, fingerprint)
+	source := identity.Name
 	// A never-probed upstream has no key yet. Reads must not generate one.
-	if operation == "" && os.IsNotExist(err) {
+	if operation == "" && fingerprint == "" && os.IsNotExist(err) {
 		return apicontract.RepositoryIdentity{Source: source}, nil
 	}
 	if err != nil {
@@ -94,22 +122,53 @@ func (a serverAdministration) changeRepositoryKey(ctx context.Context, r statepo
 	if current.ID != r.ID {
 		return publicerr.New(publicerr.Conflict, "Repository registration changed.", "List repositories and retry with the current registration.", nil)
 	}
-	path := a.repositoryKeyPath(r.ID)
 	switch operation {
-	case "create", "rotate":
-		if operation == "create" {
-			if _, err := os.Lstat(path); err == nil {
-				return checkServerState(path, false)
-			} else if !os.IsNotExist(err) {
-				return err
-			}
-		}
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	case "create":
+		return a.createRepositoryKey(ctx, current)
+	case "rotate":
+		return a.generateRepositoryKey(ctx, current)
+	case "remove":
+		if err := a.removeRepositoryKey(r.ID); err != nil {
 			return err
 		}
-		return generateServerKey(path)
-	case "remove":
-		return a.removeRepositoryKey(r.ID)
+		return a.owner.c.store.SetRepositorySSHKey(ctx, r.ID, "")
 	}
 	return serverProblem("config", "repository key action is invalid", nil)
+}
+
+func (a serverAdministration) createRepositoryKey(ctx context.Context, r stateport.Repository) error {
+	path := a.repositoryKeyPath(r.ID)
+	fingerprint, err := a.owner.c.store.RepositorySSHKey(ctx, r.ID)
+	if err != nil {
+		return err
+	}
+	if fingerprint != "" {
+		_, err := a.publicRepositoryIdentity(ctx, path, fingerprint)
+		return err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return a.recordRepositoryKey(ctx, r)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return a.generateRepositoryKey(ctx, r)
+}
+
+func (a serverAdministration) generateRepositoryKey(ctx context.Context, r stateport.Repository) error {
+	path := a.repositoryKeyPath(r.ID)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	if err := generateServerKey(path); err != nil {
+		return err
+	}
+	return a.recordRepositoryKey(ctx, r)
+}
+
+func (a serverAdministration) recordRepositoryKey(ctx context.Context, r stateport.Repository) error {
+	identity, err := a.publicIdentityPath(ctx, "repository", a.repositoryKeyPath(r.ID))
+	if err != nil {
+		return err
+	}
+	return a.owner.c.store.SetRepositorySSHKey(ctx, r.ID, identity.Fingerprint)
 }
