@@ -73,7 +73,8 @@ func (a serverAdministration) probeImportedKey(ctx context.Context, name string,
 	} else if err != nil {
 		problem := publicerr.Classify(err)
 		probe.Name, probe.Pending = name, new(true)
-		probe.DisplayReason = upstreamProbeStatusReason(err)
+		reason := upstreamProbeStatusReason(err)
+		probe.DisplayReason = reason
 		probe.Context, probe.Remedy = problem.Context, problem.Remedy()
 	}
 	return probe
