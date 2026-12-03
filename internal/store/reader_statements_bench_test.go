@@ -7,7 +7,8 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// Measure native one-shot preparation and the cache against identical store APIs.
+// Measure native one-shot preparation and the cache against identical SQL owners.
+// Raw event/catalogue reads isolate SQL reuse from generation-result sharing.
 // read-prepares/op counts SQL query preparations, excluding the driver's internal
 // transaction-control statements and SQLite's automatic schema recompilations.
 func BenchmarkReaderStatements(b *testing.B) {
@@ -60,7 +61,7 @@ func benchmarkReaderCall(b *testing.B, s *Store, id, name string) func() error {
 	switch name {
 	case "events_wait":
 		return func() error {
-			_, err := s.Events(b.Context(), stateport.EventFilter{Repositories: []string{"origin/team/repo"}, Limit: 20})
+			_, err := s.readEvents(b.Context(), stateport.EventFilter{Repositories: []string{"origin/team/repo"}, Limit: 20})
 			return err
 		}
 	case "run_get":
@@ -68,6 +69,6 @@ func benchmarkReaderCall(b *testing.B, s *Store, id, name string) func() error {
 	case "run_list":
 		return func() error { _, err := s.Runs(b.Context(), stateport.RunFilter{Limit: 20}); return err }
 	default:
-		return func() error { _, err := s.RepositoryScope(b.Context(), []string{"origin"}); return err }
+		return func() error { _, err := s.repositoryScope(b.Context(), []string{"origin"}); return err }
 	}
 }

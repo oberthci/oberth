@@ -13,7 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-type statementMeter struct{ prepares, closes atomic.Int64 }
+type statementMeter struct{ prepares, closes, queries atomic.Int64 }
 
 type meteredReaderDriver struct {
 	driver.Driver
@@ -45,12 +45,18 @@ func (c meteredReaderConn) PrepareContext(ctx context.Context, query string) (dr
 func (c meteredReaderConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	// The native one-shot QueryContext prepares one VM on every call.
 	c.meter.prepares.Add(1)
+	c.meter.queries.Add(1)
 	return c.sqliteReaderConn.(driver.QueryerContext).QueryContext(ctx, query, args)
 }
 
 type meteredReaderStmt struct {
 	sqliteReaderStmt
 	meter *statementMeter
+}
+
+func (s meteredReaderStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	s.meter.queries.Add(1)
+	return s.sqliteReaderStmt.QueryContext(ctx, args)
 }
 
 func (s meteredReaderStmt) Close() error {
