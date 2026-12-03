@@ -17,6 +17,7 @@ func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"root_entrypoint":     checkCycleRootEntrypoint,
 		"cycle_pages":         checkAssistCyclePages,
 		"cycle_receipts":      checkCycleReceipts,
+		"banner_failure":      checkCycleBannerFailure,
 		"count_and_actors":    checkCycleCountAndActors,
 		"pickup_actor":        checkPickupActor,
 		"higher_generation":   checkCycleHigherGeneration,

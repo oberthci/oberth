@@ -354,7 +354,7 @@ func (w *holdReadyWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	n, err := w.body.Write(p)
-	if strings.Contains(w.body.String(), "release with run_hold_abandon") {
+	if strings.Contains(w.body.String(), "an agent can release the hold") {
 		w.once.Do(func() { close(w.ready) })
 	}
 	return n, err

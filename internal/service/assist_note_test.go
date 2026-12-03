@@ -15,6 +15,8 @@ import (
 func TestAssistResumeNoteBoundedInAudit(t *testing.T) {
 	f := heldFixture(t)
 	h := fixtureHold(runID)
+	h.OriginalExit = 1
+	f.holds.setLive(runID, []model.LiveHold{h})
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
 		_, err := q.BeforeResume(ctx)
 		return err
@@ -33,6 +35,9 @@ func TestAssistResumeNoteBoundedInAudit(t *testing.T) {
 			found = true
 			if len([]rune(a.Note)) != 200 || strings.ContainsAny(a.Note, "\r\n") {
 				t.Fatal("unbounded operator note", a.Note)
+			}
+			if a.FailedExit == nil || *a.FailedExit != 1 {
+				t.Fatal("held command exit not recorded before dispatch", a.FailedExit)
 			}
 		}
 	}

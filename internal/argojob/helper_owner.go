@@ -117,7 +117,7 @@ func holdFailureDiagnostic(c holdConfig, code int, since time.Time, w io.Writer)
 	_, _ = io.WriteString(w, holdFailureMessage(c, code, since))
 }
 func holdFailureMessage(c holdConfig, code int, since time.Time) string {
-	return fmt.Sprintf("oberth-hold: command exited %d; held until about %s; release with run_hold_abandon\n", code, since.Add(c.ttl).UTC().Format(time.RFC3339))
+	return fmt.Sprintf("oberth-hold: command exited %d; held for a fix until %s UTC; an agent can release the hold\n", code, since.Add(c.ttl).UTC().Format("15:04"))
 }
 func (o *holdOwner) close() { o.mu.Lock(); defer o.mu.Unlock(); o.closeLocked() }
 func (o *holdOwner) closeLocked() {

@@ -34,10 +34,11 @@ func (p assistLogPods) Logs(_ context.Context, _ string, options core.PodLogOpti
 
 func TestAssistResumeRetainsBeforeDispatch(t *testing.T) {
 	f := liveResume(t)
+	f.request.Hold.OriginalExit = 1
 	logs, err := runlog.Open(t.Context(), t.TempDir(), 64<<10)
 	compositionOK(t, err)
 	defer logs.Close()
-	original := "vet: undefined: Mean\noberth-hold: command exited 7; held\n"
+	original := "vet: undefined: Mean\noberth-hold: command exited 1; held\n"
 	f.config.Logs = logs
 	runs := &singleBannerRead{assistRuns: f.config.Runs}
 	f.config.Runs = runs
@@ -48,6 +49,9 @@ func TestAssistResumeRetainsBeforeDispatch(t *testing.T) {
 			body, meta, err := logs.Read(ctx, f.request.Binding.RunID, runlog.ReadRequest{Selector: runlog.Selector{Step: f.request.Hold.Step}, Filter: runlog.Filter{Limit: 100}})
 			if err != nil || !strings.HasPrefix(string(body), original) || !strings.Contains(string(body), "##### Oberth assist cycle 1 (operator operator) #####") || len(meta.AssistLines) == 0 {
 				t.Fatal("dispatch preceded trusted log checkpoint", string(body), meta, err)
+			}
+			if !strings.Contains(string(body), "\n- failed: exit 1\n") {
+				t.Fatal("recorded failure lost before fix dispatch", string(body))
 			}
 		}
 		return transport(ctx, q)

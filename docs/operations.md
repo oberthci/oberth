@@ -39,6 +39,9 @@ Timeout leaves work running. Exit 0 includes timeout; 1 covers failed/cancelled 
 Read state/refusal, inspect logs and fix. Reruns create new runs; moved branches may need a push.
 Release reruns require an administrator. Automated retry follows [agent instructions](agents.md).
 Default holds: 180s, then the run slot frees; pusher/admin only. -o oberth.assist=0 opts out.
+Hold logs keep `oberth-hold: command exited N`, give the fix deadline in UTC and release guidance.
+`##### Oberth assist cycle` and `resuming step` delimit fix summaries. `- failed: exit N` uses the
+recorded failed-command code; `unknown (exit code not recorded)` means no resume audit records it.
 Read `oberth run hold list <run>`; use the listed step name exactly. Sources are read-only: write a
 sibling temporary file and mv it over the source. Release holds you will not fix:
 `oberth run hold release <run> --step <step>`. Idle holds occupy Pod and run capacity until TTL.
@@ -110,7 +113,6 @@ oberth secretstore check --config <server-config> \
 oberth secretstore setup --config <server-config> \
   --ca-file <store-ca-file> --token-file <operator-token-file>
 ```
-
 Supply `--config` (reachable server store address/audience), `--ca-file` (CA), and `--token-file`
 (private OpenBao operator token). The administrator profile lacks them; a projected Kubernetes login
 token is not an operator token. Follow [operator inputs](install.md#unseal-after-restart).

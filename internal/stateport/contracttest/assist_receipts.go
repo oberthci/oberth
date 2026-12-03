@@ -79,3 +79,28 @@ func checkPatchReleaseOrder(t *testing.T, f RunFixture) {
 		t.Fatal("exact chain head reader lost release order", head)
 	}
 }
+
+func checkCycleBannerFailure(t *testing.T, f RunFixture) {
+	r := assistCycleRun(t, f)
+	reader, ok := f.Port.(interface {
+		AssistBanner(context.Context, stateport.HoldAction) (model.AssistCycle, string, error)
+	})
+	if !ok {
+		t.Fatal("fixture lacks assist banners")
+	}
+	q := cycleIntent(r, "build", 1)
+	q.Argv, q.TimeoutS, q.FailedExit = nil, 0, new(1)
+	q.Cycle.Operation = "resume"
+	writeCycle(t, f, "operator", q)
+	checkpoint := q
+	checkpoint.FailedExit = nil
+	checkpoint.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Cycle.NativeUID, Generation: 1, Exit: new(0)}
+	for range stateport.MaxAssistLogAudits + 2 {
+		writeCycle(t, f, "operator", checkpoint)
+	}
+	_, banner, err := reader.AssistBanner(t.Context(), q)
+	mustRun(t, err)
+	if !strings.Contains(banner, "\n- failed: exit 1\n") || !strings.Contains(banner, "additional audit entries omitted") {
+		t.Fatal("recorded exit lost behind bounded exec history", banner)
+	}
+}

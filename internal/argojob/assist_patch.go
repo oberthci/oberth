@@ -230,7 +230,7 @@ func (e *Executor) composeHeldPatch(ctx context.Context, r stateport.Run, s assi
 	return s.Fold(in.sequence, in.capture, base.Files, base.Ignores)
 }
 func patchCycleQuery(q HoldResumeRequest) stateport.HoldAction {
-	return stateport.HoldAction{RunID: q.Binding.RunID, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Cycle: &stateport.AssistCycleChange{Generation: q.Hold.Generation}}
+	return stateport.HoldAction{RunID: q.Binding.RunID, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Cycle: &stateport.AssistCycleChange{NativeUID: q.Binding.Workflow.UID, Generation: q.Hold.Generation}}
 }
 func (e *Executor) blockPatch(ctx context.Context, q HoldResumeRequest) {
 	cycle, err := e.config.Runs.AssistCycle(ctx, patchCycleQuery(q))

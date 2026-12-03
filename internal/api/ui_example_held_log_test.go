@@ -19,7 +19,7 @@ import (
 
 func heldLogExample(t *testing.T) http.Handler {
 	id := strings.Repeat("d", 32)
-	state := &heldLogState{content: "stats.go: invalid format\noberth-hold: command exited 1; held until …\n", waiting: true, changed: make(chan struct{})}
+	state := &heldLogState{content: "stats.go: invalid format\noberth-hold: command exited 1; held for a fix until 16:39 UTC; an agent can release the hold\n", waiting: true, changed: make(chan struct{})}
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		c.Runtime.Now = testNow
 		c.Runtime.Ticker = func(interval time.Duration) (<-chan time.Time, func()) {

@@ -136,6 +136,7 @@ func (f *liveResumeFixture) acceptCycle(ctx context.Context) (string, error) {
 		return "", err
 	}
 	q := stateport.HoldAction{RunID: b.RunID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: b.Workflow.UID, Generation: h.Generation}}
+	q.FailedExit = new(h.OriginalExit)
 	if err = owner.Assist(ctx, stateport.Action{Actor: "operator"}, q); err != nil {
 		return "", err
 	}
@@ -152,7 +153,7 @@ func (f *liveResumeFixture) acceptCycle(ctx context.Context) (string, error) {
 }
 func (f *liveResumeFixture) transport(_ context.Context, q argojob.ExecRequest) error {
 	generation, id := frameIdentity(q.Command)
-	reply := map[string]any{"t": "held", "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "original_exit": 7}
+	reply := map[string]any{"t": "held", "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "original_exit": f.request.Hold.OriginalExit}
 	if f.accepted {
 		reply["t"] = "rerunning"
 	}

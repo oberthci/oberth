@@ -27,9 +27,8 @@ func assistLine(value string, limit int) string {
 // AssistBanner renders recorded metadata using audit IDs for command references.
 func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
 	omitted := len(audits) > MaxAssistLogAudits
-	matched := cycleAudits(c, audits[max(0, len(audits)-MaxAssistLogAudits):])
-	note, failed := "", "unknown"
-	for _, a := range matched {
+	note, failed := "", "unknown (exit code not recorded)"
+	for _, a := range cycleAudits(c, audits) {
 		if a.Cycle.Operation == "resume" {
 			note = a.Note
 			if a.FailedExit != nil {
@@ -39,6 +38,7 @@ func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "##### Oberth assist cycle %d (operator %s) #####\n- failed: exit %s\n", c.Sequence, assistLine(c.Actor, 120), failed)
+	matched := cycleAudits(c, audits[max(0, len(audits)-MaxAssistLogAudits):])
 	count := assistExecLines(&b, matched)
 	if omitted || count > 16 {
 		b.WriteString("- exec: additional audit entries omitted\n")

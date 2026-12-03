@@ -58,7 +58,7 @@ func TestSocketShapesCannotCreateHold(t *testing.T) {
 			if code := r.dispatch(ctx, []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: &diagnostic}); code != 7 {
 				t.Fatal("bind failure changed original code", code)
 			}
-			if ctx.Err() != nil || strings.Contains(diagnostic.String(), "held until") {
+			if ctx.Err() != nil || strings.Contains(diagnostic.String(), "held for a fix") {
 				t.Fatal("occupied socket path created a hold", diagnostic.String())
 			}
 			if _, err := os.Lstat(path); err != nil {

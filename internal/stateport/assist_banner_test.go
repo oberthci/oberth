@@ -38,3 +38,25 @@ func TestAssistBannerUsesAuditIDsWithoutArgvDigests(t *testing.T) {
 		t.Fatal("public banner discloses argv", banner)
 	}
 }
+
+func TestAssistBannerExplainsMissingExit(t *testing.T) {
+	c := model.AssistCycle{Sequence: 1, NodeID: "node", PodUID: "pod", NativeUID: "native", Generation: 1}
+	for _, test := range []struct {
+		name string
+		exit *int
+		want string
+	}{
+		{"missing", nil, "unknown (exit code not recorded)"},
+		{"zero", new(0), "0"},
+		{"one", new(1), "1"},
+		{"seven", new(7), "7"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := stateport.HoldAudit{NodeID: c.NodeID, PodUID: c.PodUID, FailedExit: test.exit, Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: c.NativeUID, Generation: c.Generation}}
+			banner := stateport.AssistBanner(c, []stateport.HoldAudit{a})
+			if !strings.Contains(banner, "\n- failed: exit "+test.want+"\n") {
+				t.Fatal("incorrect failure summary", banner)
+			}
+		})
+	}
+}
