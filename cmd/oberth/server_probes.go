@@ -69,19 +69,23 @@ func (a serverAdministration) ProbeRepository(ctx context.Context, r stateport.R
 		}
 		return forgeKeyRefusal(r.Canonical, u.BaseURL, public.PublicKey)
 	}
+	return a.repositoryProbeError(ctx, r.Canonical, result)
+}
+
+func (a serverAdministration) repositoryProbeError(ctx context.Context, repository string, result app.ProbeResult) error {
 	if result.Detail != "" {
-		a.logCheck(ctx, r.Canonical, result)
+		a.logCheck(ctx, repository, result)
 	}
 	unfinished := map[string]string{gitport.CloneUnfinishedReason: gitport.CloneUnfinishedRemedy, gitport.FetchUnfinishedReason: gitport.FetchUnfinishedRemedy}
 	if remedy, ok := unfinished[result.Reason]; ok {
 		problem := publicerr.New(publicerr.Unavailable, result.Reason, remedy, nil)
-		problem.Context = []string{"Repository: " + r.Canonical}
+		problem.Context = []string{"Repository: " + repository}
 		return problem
 	}
 	if result.Detail != "" {
 		reason, remedy := probeFailureMessage(result)
 		problem := publicerr.New(publicerr.Unavailable, reason, remedy, nil)
-		problem.Context = []string{"Repository: " + r.Canonical}
+		problem.Context = []string{"Repository: " + repository}
 		return problem
 	}
 	return nil
