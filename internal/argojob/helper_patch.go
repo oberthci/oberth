@@ -22,7 +22,7 @@ func (o *holdOwner) captureEntry(ctx context.Context) {
 	if o.runtime.env("OBERTH_HOLD_SOURCE") != "1" {
 		return
 	}
-	ctx, cancel := context.WithDeadline(ctx, minTime(o.deadline, o.runtime.now().Add(30*time.Second)))
+	ctx, cancel := context.WithDeadline(ctx, o.runtime.now().Add(min(o.remainingLocked(), 30*time.Second)))
 	defer cancel()
 	if o.delivered == nil {
 		if err := o.readManifest(); err != nil {
@@ -44,12 +44,6 @@ func (o *holdOwner) readManifest() error {
 	o.manifest = m
 	o.delivered = maps.Clone(m.Files)
 	return nil
-}
-func minTime(a, b time.Time) time.Time {
-	if a.Before(b) {
-		return a
-	}
-	return b
 }
 func (o *holdOwner) acceptCapture() {
 	if !o.captured {
@@ -82,7 +76,7 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 		_ = stream.send(holdFrame{Type: "exit", Generation: o.generation, OperationID: r.OperationID})
 		return
 	}
-	ctx, cancel := context.WithDeadline(ctx, minTime(o.deadline, o.runtime.now().Add(30*time.Second)))
+	ctx, cancel := context.WithDeadline(ctx, o.runtime.now().Add(min(o.remainingLocked(), 30*time.Second)))
 	defer cancel()
 	value, err := o.patchValue(ctx, r.Op)
 	if err != nil {

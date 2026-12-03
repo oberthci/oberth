@@ -17,30 +17,44 @@ import (
 
 type heldSiblings struct {
 	*fake.Pods
-	second *core.Pod
+	second     *core.Pod
+	additional []*core.Pod
 }
 
 func (p heldSiblings) List(ctx context.Context, _ meta.ListOptions) (*core.PodList, error) {
-	return &core.PodList{Items: []core.Pod{*p.Object.DeepCopy(), *p.second.DeepCopy()}}, ctx.Err()
+	list := &core.PodList{Items: []core.Pod{*p.Object.DeepCopy(), *p.second.DeepCopy()}}
+	for _, pod := range p.additional {
+		list.Items = append(list.Items, *pod.DeepCopy())
+	}
+	return list, ctx.Err()
 }
 func (p heldSiblings) Get(ctx context.Context, name string, o meta.GetOptions) (*core.Pod, error) {
 	if name == p.second.Name {
 		return p.second.DeepCopy(), ctx.Err()
 	}
+	for _, pod := range p.additional {
+		if name == pod.Name {
+			return pod.DeepCopy(), ctx.Err()
+		}
+	}
 	return p.Pods.Get(ctx, name, o)
 }
-func addSiblingSpec(w *wf.Workflow) {
+func addSiblingSpec(w *wf.Workflow, name string) {
 	for i := range w.Spec.Templates {
 		dag := w.Spec.Templates[i].DAG
 		if dag == nil {
 			continue
 		}
 		sibling := dag.Tasks[0].DeepCopy()
-		sibling.Name = "other"
+		sibling.Name = name
 		dag.Tasks = append(dag.Tasks, *sibling)
 	}
 }
 func nativeHeldSiblings(t *testing.T, f *liveResumeFixture) model.LiveHold {
+	t.Helper()
+	return nativeHeldSibling(t, f, "other")
+}
+func nativeHeldSibling(t *testing.T, f *liveResumeFixture, name string) model.LiveHold {
 	t.Helper()
 	w := f.config.Workflows.(*fake.Workflows).Object
 	owner := f.config.Runs.(*statefake.Runs)
@@ -48,10 +62,10 @@ func nativeHeldSiblings(t *testing.T, f *liveResumeFixture) model.LiveHold {
 	compositionOK(t, err)
 	view := r.Admission.Clone()
 	entry := view.Plan.Entries[0]
-	entry.Path, entry.Name = "other", "other"
+	entry.Path, entry.Name = name, name
 	view.Plan.Entries = append(view.Plan.Entries, entry)
-	addSiblingSpec(view.Workflow)
-	addSiblingSpec(w)
+	addSiblingSpec(view.Workflow, name)
+	addSiblingSpec(w, name)
 	prepared, err := admissioncontract.Seal(view)
 	compositionOK(t, err)
 	r.Admission = prepared.View()
@@ -61,15 +75,20 @@ func nativeHeldSiblings(t *testing.T, f *liveResumeFixture) model.LiveHold {
 	w.Annotations[nativebinding.IdentityAnnotation] = r.Admission.SpecDigest
 	original := w.Status.Nodes["held"]
 	n := original.DeepCopy()
-	n.ID, n.Name, n.DisplayName = "other", w.Name+".other", "other"
+	n.ID, n.Name, n.DisplayName = name, w.Name+"."+name, name
 	w.Status.Nodes[n.ID] = *n
 	pod := nativePod(w, *n, 0)
 	pod.Status.Phase = core.PodRunning
 	pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
 	pod.Status.ContainerStatuses[0].Ready = true
-	f.config.Pods = heldSiblings{Pods: f.pods, second: pod}
+	if siblings, ok := f.config.Pods.(heldSiblings); ok {
+		siblings.additional = append(siblings.additional, pod)
+		f.config.Pods = siblings
+	} else {
+		f.config.Pods = heldSiblings{Pods: f.pods, second: pod}
+	}
 	h := f.request.Hold
-	h.Step, h.NodeID, h.PodName, h.PodUID = "other", n.ID, pod.Name, string(pod.UID)
+	h.Step, h.NodeID, h.PodName, h.PodUID = name, n.ID, pod.Name, string(pod.UID)
 	return h
 }
 func TestSameRunTwoNativeHeldSteps(t *testing.T) {

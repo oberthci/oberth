@@ -38,7 +38,7 @@ func waitObservationFixture(t *testing.T, mode string) (*liveResumeFixture, *int
 	r.Origin.AssistDefault = mode != "explicit"
 	owner.SeedRun(r)
 	f.pods.ExecFunc = actionableTransport(f, 1)
-	changeHoldEligibility(t, f, mode)
+	changeHoldEligibility(t.Context(), t, f, mode)
 	changeQueuedNativeHold(t, f, mode)
 	if mode == "pending sibling" {
 		f.config.Pods.(heldSiblings).second.Status.Phase = core.PodPending
@@ -50,11 +50,8 @@ func waitObservationFixture(t *testing.T, mode string) (*liveResumeFixture, *int
 	pauses := 0
 	transport := f.pods.ExecFunc
 	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
-		if q.Command[1] == "wait" {
+		if q.Command[1] == "pause" {
 			pauses++
-			if q.Command[len(q.Command)-1] != "5000" {
-				t.Fatal("observer sent an unbounded pause", q.Command)
-			}
 		}
 		return transport(ctx, q)
 	}
@@ -105,13 +102,13 @@ func TestDefaultHoldObserverEndsPauseAfterSiblingFinishes(t *testing.T) {
 	r.Origin.AssistDefault = true
 	owner.SeedRun(r)
 	paused := false
-	var leases []string
+	var commands []string
 	transport := actionableTransport(f, 1)
 	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
-		if q.Command[1] == "wait" {
-			lease := q.Command[len(q.Command)-1]
-			leases = append(leases, lease)
-			paused = lease != "0"
+		switch op := q.Command[1]; op {
+		case "pause", "unpause":
+			commands = append(commands, op)
+			paused = op == "pause"
 		}
 		var reply bytes.Buffer
 		destination := q.Err
@@ -143,8 +140,8 @@ func TestDefaultHoldObserverEndsPauseAfterSiblingFinishes(t *testing.T) {
 		return nil
 	}
 	err = argojob.New(f.config).Run(ctx)
-	if !errors.Is(err, context.Canceled) || strings.Join(leases, ",") != "5000,0" || f.dispatches != 0 {
-		t.Fatal("observer did not end its pause without resuming", leases, f.dispatches, err)
+	if !errors.Is(err, context.Canceled) || strings.Join(commands, ",") != "pause,unpause" || f.dispatches != 0 {
+		t.Fatal("observer did not end its pause without resuming", commands, f.dispatches, err)
 	}
 }
 

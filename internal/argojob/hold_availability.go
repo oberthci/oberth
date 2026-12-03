@@ -45,20 +45,21 @@ func (e *Executor) updateHoldClock(ctx context.Context, h *model.LiveHold, err e
 		e.logError(ctx, h.RunID, readErr)
 		return
 	}
-	lease := int64(0)
-	if r.Origin.AssistDefault && holdWaiting(err) {
-		lease = holdWaitLease.Milliseconds()
-	}
-	if lease == 0 && !h.TTLPaused {
+	paused := r.Origin.AssistDefault && holdWaiting(err)
+	if paused == h.TTLPaused {
 		return
 	}
-	e.setHoldWait(ctx, h, lease)
+	e.setHoldWait(ctx, h, paused)
 }
 
-func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, lease int64) {
+func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bool) {
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
 	defer cancel()
-	command := append(holdOperation(*h, "wait", "siblings"), "--timeout-ms", strconv.FormatInt(lease, 10))
+	op := "unpause"
+	if paused {
+		op = "pause"
+	}
+	command := holdOperation(*h, op, "siblings")
 	output := &boundedOutput{limit: 4096}
 	waitErr := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: &boundedOutput{limit: 4096}, Err: output})
 	frame, _, ok := holdReply(output.body.Bytes())

@@ -4,17 +4,17 @@ import (
 	"context"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
-func (r holdRuntime) clientHoldWait(t *testing.T, ctx context.Context, ms int64) holdFrame {
+func (r holdRuntime) clientHoldWait(t *testing.T, ctx context.Context, op string) holdFrame {
 	t.Helper()
 	var out strings.Builder
-	args := []string{"wait", "--pod-uid", "uid", "--generation", "1", "--operation-id", "siblings", "--timeout-ms", strconv.FormatInt(ms, 10)}
+	args := []string{op, "--pod-uid", "uid", "--generation", "1", "--operation-id", "siblings"}
 	if code := r.dispatch(ctx, args, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: &out}); code != 0 {
 		t.Fatal("clock update refused", code, out.String())
 	}
@@ -44,100 +44,180 @@ func TestDefaultHoldWaitFreezesCountdown(t *testing.T) {
 	timer := <-clock.timers
 	<-diagnostic.ready
 	clock.advance(20 * time.Second)
-	wait := func(ms int64) holdFrame { return r.clientHoldWait(t, ctx, ms) }
-	for i := 0; i < 61; i++ {
-		if frame := wait(5000); !frame.TTLPaused || frame.RemainingMS != 160000 {
-			t.Fatal("sibling wait consumed the default TTL", frame)
-		}
-		if i < 60 {
-			clock.advance(4 * time.Second)
-		}
-	}
-	// Firing the original TTL timer must recheck the extended deadline.
+	checkHeldCountdown(t, r.clientHoldWait(t, ctx, "pause"), 160000, true)
+	// No observer renewal while serial work exceeds the entire default TTL.
+	clock.advance(10 * time.Minute)
+	_, next := sendHold(t, filepath.Join(r.root, "hold.sock"), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
+	checkHeldCountdown(t, finalHold(t, next), 160000, true)
+	// The original expiry notification must recheck the helper-owned pause.
 	timer <- clock.Now()
-	timer = <-clock.timers
-	if clock.duration(timer) != 165*time.Second {
-		t.Fatal("old expiry timer ended a paused hold", clock.duration(timer))
-	}
-	if frame := wait(0); frame.TTLPaused || frame.RemainingMS != 160000 {
-		t.Fatal("sibling completion did not restore the remaining budget", frame)
-	}
+	checkHeldCountdown(t, r.clientHoldWait(t, ctx, "unpause"), 160000, false)
 	timer = <-clock.timers
 	if clock.duration(timer) != 160*time.Second {
 		t.Fatal("unpause did not reset the expiry timer", clock.duration(timer))
 	}
 	clock.advance(159 * time.Second)
-	_, next := sendHold(t, filepath.Join(r.root, "hold.sock"), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
-	if frame := finalHold(t, next); frame.RemainingMS != 1000 || frame.Type != "held" {
-		t.Fatal("unpause changed the remaining lifetime", frame)
-	}
+	_, next = sendHold(t, filepath.Join(r.root, "hold.sock"), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
+	checkHeldCountdown(t, finalHold(t, next), 1000, false)
 	clock.advance(time.Second)
 	timer <- clock.Now()
+	// An old timer and the unpause can both request a replacement timer.
+	select {
+	case another := <-clock.timers:
+		another <- clock.Now()
+	default:
+	}
 	assertExpiredHold(t, r, ended)
 }
 
-func TestHoldWaitLeaseLapsesAndCannotRevive(t *testing.T) {
+func checkHeldCountdown(t *testing.T, frame holdFrame, remaining int64, paused bool) {
+	t.Helper()
+	if frame.Type != "held" || frame.RemainingMS != remaining || frame.TTLPaused != paused {
+		t.Fatal("hold countdown changed", frame)
+	}
+}
+
+func TestHoldPauseCannotReviveExpiredOwner(t *testing.T) {
 	o, path, clock := testHoldOwner(t)
-	request := holdRequest{Version: holdProtocol, UID: "uid", Op: "wait", Generation: 1, OperationID: "siblings", TimeoutMS: 5000}
-	_, next := sendHold(t, path, request)
-	if f := finalHold(t, next); !f.TTLPaused || f.RemainingMS != 1200000 {
-		t.Fatal(f)
-	}
-	clock.advance(6 * time.Second)
-	_, next = sendHold(t, path, holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
-	if f := finalHold(t, next); f.TTLPaused || f.RemainingMS != 1199000 {
-		t.Fatal("lost observer left the countdown paused", f)
-	}
-	clock.advance(1199 * time.Second)
-	_, next = sendHold(t, path, request)
+	clock.advance(20 * time.Minute)
+	_, next := sendHold(t, path, holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
 	if f := finalHold(t, next); f.Type != "closed" || f.RemainingMS != 0 {
-		t.Fatal("wait revived an expired hold", f)
+		t.Fatal("pause revived an expired hold", f)
 	}
-	if o.timeLeft() != 0 {
+	if o.timeLeft() != 0 || !o.pausedAt.IsZero() {
 		t.Fatal("expired hold acquired more lifetime")
 	}
 }
 
 func TestHoldWaitRequiresServerAndCurrentAttempt(t *testing.T) {
-	for _, change := range []string{"peer", "UID", "generation", "limit"} {
-		t.Run(change, func(t *testing.T) {
-			r, _ := testHoldRuntime(t)
-			r.rerunPeer = func(net.Conn) bool { return change != "peer" }
-			o, path := startTestHoldOwner(t, r)
-			original := o.deadline
-			q := holdRequest{Version: holdProtocol, UID: "uid", Op: "wait", Generation: 1, OperationID: "siblings", TimeoutMS: 5000}
-			switch change {
-			case "UID":
-				q.UID = "replacement"
-			case "generation":
-				q.Generation++
-			case "limit":
-				q.TimeoutMS++
-			}
-			_, next := sendHold(t, path, q)
-			if f := finalHold(t, next); f.Type != "refused" {
-				t.Fatal("unauthorized clock update accepted", f)
-			}
-			o.mu.Lock()
-			unchanged := o.deadline.Equal(original) && o.pauseUntil.IsZero()
-			o.mu.Unlock()
-			if !unchanged {
-				t.Fatal("refused clock update changed lifetime")
+	for _, op := range []string{"pause", "unpause"} {
+		t.Run(op, func(t *testing.T) {
+			for _, change := range []string{"peer", "UID", "generation", "closed"} {
+				t.Run(change, func(t *testing.T) { checkHoldClockFence(t, op, change) })
 			}
 		})
+	}
+}
+
+func checkHoldClockFence(t *testing.T, op, change string) {
+	t.Helper()
+	r, _ := testHoldRuntime(t)
+	r.rerunPeer = func(net.Conn) bool { return change != "peer" }
+	o, path := startTestHoldOwner(t, r)
+	q := holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"}
+	if op == "unpause" {
+		o.admit(q)
+	}
+	original, pausedAt := o.deadline, o.pausedAt
+	q.Op = op
+	switch change {
+	case "UID":
+		q.UID = "replacement"
+	case "generation":
+		q.Generation++
+	case "closed":
+		o.close()
+	}
+	_, next := sendHold(t, path, q)
+	if f := finalHold(t, next); f.Type != "refused" && (change != "closed" || f.Type != "closed") {
+		t.Fatal("unauthorized clock update accepted", f)
+	}
+	o.mu.Lock()
+	unchanged := o.deadline.Equal(original) && o.pausedAt.Equal(pausedAt)
+	o.mu.Unlock()
+	if !unchanged {
+		t.Fatal("refused clock update changed lifetime")
+	}
+}
+
+func TestPausedHoldIgnoresOldExpiry(t *testing.T) {
+	o, _, clock := testHoldOwner(t)
+	_, frame, _, _ := o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
+	if !frame.TTLPaused {
+		t.Fatal(frame)
+	}
+	clock.advance(30 * time.Minute)
+	if o.expire() || o.expiryTimer() != nil || o.timeLeft() != 20*time.Minute {
+		t.Fatal("original expiry spent paused time or installed a renewal timer")
+	}
+	_, frame, _, _ = o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "unpause", Generation: 1, OperationID: "siblings"})
+	if frame.TTLPaused || frame.RemainingMS != 1200000 {
+		t.Fatal("unpause changed the remaining lifetime", frame)
+	}
+	clock.advance(20 * time.Minute)
+	if !o.expire() {
+		t.Fatal("unpaused hold did not expire after its remaining lifetime")
+	}
+}
+
+func TestPausedHoldAllowsBoundedInspection(t *testing.T) {
+	o, path, clock := testHoldOwner(t)
+	_, next := sendHold(t, path, holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
+	if f := finalHold(t, next); !f.TTLPaused {
+		t.Fatal(f)
+	}
+	clock.advance(30 * time.Minute)
+	_, next = sendHold(t, path, holdRequest{Version: holdProtocol, UID: "uid", Op: "exec", Generation: 1, OperationID: "inspect", TimeoutMS: 1000, Argv: []string{"sh", "-c", "printf inspected"}})
+	if frame := finalHold(t, next); frame.Type != "exit" || frame.Code != 0 {
+		t.Fatal("paused hold refused inspection after its original deadline", frame)
+	}
+	if timer := <-clock.timers; clock.duration(timer) != time.Second || o.timeLeft() != 20*time.Minute {
+		t.Fatal("paused inspection lost its request bound or spent hold time", clock.duration(timer), o.timeLeft())
+	}
+}
+
+func TestPausedHoldPatchUsesRemainingBudget(t *testing.T) {
+	f := newPatchFixture(t)
+	h, root := f.hold(t, "a", f.base, nil)
+	o := f.pods.owners["a"]
+	o.mu.Lock()
+	// An already-paused source hold whose original deadline is in the past.
+	o.pausedAt = o.runtime.now().Add(-30 * time.Minute)
+	o.deadline = o.pausedAt.Add(20 * time.Minute)
+	o.mu.Unlock()
+	if err := os.WriteFile(filepath.Join(root, "a"), []byte("source fix\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.fold(t, h); err != nil {
+		t.Fatal("paused hold used its elapsed original deadline for patch capture", err)
+	}
+}
+
+func TestPausedHoldHonorsCancellation(t *testing.T) {
+	r, clock := testHoldRuntime(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	diagnostic := &holdReadyWriter{ready: make(chan struct{})}
+	ended := make(chan int, 1)
+	go func() {
+		ended <- r.dispatch(ctx, []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: diagnostic})
+	}()
+	<-diagnostic.ready
+	if f := r.clientHoldWait(t, ctx, "pause"); !f.TTLPaused {
+		t.Fatal(f)
+	}
+	clock.advance(30 * time.Minute)
+	cancel()
+	select {
+	case code := <-ended:
+		if code != 7 {
+			t.Fatal("cancellation lost the held failure", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("paused helper ignored cancellation")
 	}
 }
 
 func TestExplicitRerunEndsSiblingPause(t *testing.T) {
 	o, _, clock := testHoldOwner(t)
 	original := o.deadline
-	_, frame, _, _ := o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "wait", Generation: 1, OperationID: "siblings", TimeoutMS: 5000})
+	_, frame, _, _ := o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
 	if !frame.TTLPaused {
 		t.Fatal("hold did not pause", frame)
 	}
 	clock.advance(2 * time.Second)
 	_, frame, _, _ = o.admit(fixRequest(1, "cycle-1"))
-	if frame.Type != "rerunning" || !o.deadline.Equal(original.Add(2*time.Second)) || clock.Now().Before(o.pauseUntil) {
-		t.Fatal("explicit rerun retained a future pause", frame, o.deadline, o.pauseUntil)
+	if frame.Type != "rerunning" || !o.deadline.Equal(original.Add(2*time.Second)) || !o.pausedAt.IsZero() {
+		t.Fatal("explicit rerun retained a future pause", frame, o.deadline, o.pausedAt)
 	}
 }

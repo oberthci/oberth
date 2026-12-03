@@ -37,7 +37,7 @@ type holdOwner struct {
 	runtime         holdRuntime
 	config          holdConfig
 	since, deadline time.Time
-	pauseUntil      time.Time
+	pausedAt        time.Time
 	deadlineChanged chan struct{}
 	stopped, done   chan struct{}
 }
@@ -65,7 +65,7 @@ func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnosti
 		return holdDiagnostic(diagnostic, code, err)
 	}
 	o := newHoldOwner(ctx, r, c, code)
-	timer := r.after(max(0, o.deadline.Sub(r.now())))
+	timer := r.after(o.timeLeft())
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
 		return holdDiagnostic(diagnostic, code, err)
@@ -93,10 +93,10 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 			}
 			_, _ = fmt.Fprintf(diagnostics, "oberth-hold: fix command failed\n%s", holdFailureMessage(o.config, result.code, o.since))
 		case <-o.deadlineChanged:
-			timer = o.runtime.after(o.timeLeft())
+			timer = o.expiryTimer()
 		case <-timer:
-			if left := o.timeLeft(); left > 0 {
-				timer = o.runtime.after(left)
+			if !o.expire() {
+				timer = o.expiryTimer()
 				continue
 			}
 			_, _ = fmt.Fprintln(diagnostics, "oberth-hold: hold expired")
@@ -150,7 +150,7 @@ func (o *holdOwner) serve(ctx context.Context, listener net.Listener) {
 func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
 	o.mu.Lock()
-	deadline := o.deadline
+	deadline := o.runtime.now().Add(o.remainingLocked())
 	o.mu.Unlock()
 	_ = conn.SetReadDeadline(deadline)
 	stream := &holdStream{conn: conn, now: o.runtime.now}
@@ -183,7 +183,7 @@ func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 }
 
 func validHoldRequest(r holdRequest) bool {
-	if r.Version != holdProtocol || r.UID == "" || r.TimeoutMS < 0 || r.TimeoutMS > MaxExecTimeout.Milliseconds() || len(r.Argv) > 256 || len(r.OperationID) > 128 || r.Generation < 0 || r.Op == "wait" && r.TimeoutMS > holdWaitLease.Milliseconds() {
+	if r.Version != holdProtocol || r.UID == "" || r.TimeoutMS < 0 || r.TimeoutMS > MaxExecTimeout.Milliseconds() || len(r.Argv) > 256 || len(r.OperationID) > 128 || r.Generation < 0 {
 		return false
 	}
 	return validHoldOperation(r)
@@ -196,7 +196,7 @@ func validHoldOperation(r holdRequest) bool {
 		return r.Generation > 0
 	case "exec":
 		return r.Generation > 0 && r.OperationID != "" && len(r.Argv) > 0 && r.Argv[0] != ""
-	case "wait", "rerun", "capture", "unseal", "rehydrate", "preview":
+	case "pause", "unpause", "rerun", "capture", "unseal", "rehydrate", "preview":
 		return r.Generation > 0 && r.OperationID != ""
 	}
 	return false
@@ -211,9 +211,7 @@ func (o *holdOwner) admit(r holdRequest) (*inspection, holdFrame, <-chan time.Ti
 		return nil, frame, nil, r.Op == "release" && frame.Type == "closed" && frame.OperationID == r.OperationID
 	}
 	if r.Op == "rerun" {
-		if o.runtime.now().Before(o.pauseUntil) {
-			o.waitLocked(0)
-		}
+		o.waitLocked(false)
 		o.acceptCapture()
 		o.rerun = &r
 		o.stopLocked()
@@ -226,7 +224,7 @@ func (o *holdOwner) admit(r holdRequest) (*inspection, holdFrame, <-chan time.Ti
 	}
 	child.stopped = o.stopped
 	o.children[child.cmd.Process.Pid] = true
-	remaining := o.deadline.Sub(o.runtime.now())
+	remaining := o.remainingLocked()
 	timeout := time.Duration(r.TimeoutMS) * time.Millisecond
 	if timeout == 0 {
 		timeout = DefaultExecTimeout
@@ -236,7 +234,7 @@ func (o *holdOwner) admit(r holdRequest) (*inspection, holdFrame, <-chan time.Ti
 
 func privilegedHoldOp(op string) bool {
 	switch op {
-	case "wait", "rerun", "capture", "unseal", "rehydrate", "preview":
+	case "pause", "unpause", "rerun", "capture", "unseal", "rehydrate", "preview":
 		return true
 	}
 	return false

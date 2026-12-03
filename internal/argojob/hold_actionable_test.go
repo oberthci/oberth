@@ -123,7 +123,7 @@ func TestHoldActionsRefuseChangedAttempt(t *testing.T) {
 			// Retain the old informer identity while the live Pod is replaced.
 			f.config.Cache.(*fake.Cache).PodObjects = []*core.Pod{f.pods.Object.DeepCopy()}
 			changeQueuedNativeHold(t, f, change)
-			changeHoldEligibility(t, f, change)
+			changeHoldEligibility(t.Context(), t, f, change)
 			e := argojob.New(f.config)
 			checkChangedHoldListing(t, f, e, change)
 			remedy := model.HoldAbandonRemedy
@@ -256,7 +256,7 @@ func TestPendingHoldExecRefusesWithLiveHelper(t *testing.T) {
 	assertHoldActionsRefuse(t, f, argojob.New(f.config), model.HoldRetryRemedy)
 }
 
-func changeHoldEligibility(t *testing.T, f *liveResumeFixture, change string) {
+func changeHoldEligibility(ctx context.Context, t *testing.T, f *liveResumeFixture, change string) {
 	t.Helper()
 	w := f.config.Workflows.(*fake.Workflows).Object
 	switch change {
@@ -266,7 +266,7 @@ func changeHoldEligibility(t *testing.T, f *liveResumeFixture, change string) {
 		w.Spec.Parallelism = new(int64(2))
 	case "secret step", "result consumed", "terminal run":
 		owner := f.config.Runs.(*statefake.Runs)
-		r, err := owner.Run(t.Context(), f.request.Binding.RunID)
+		r, err := owner.Run(ctx, f.request.Binding.RunID)
 		compositionOK(t, err)
 		switch change {
 		case "secret step":
@@ -360,7 +360,7 @@ func TestSiblingWaitDoesNotHideUnsafeHold(t *testing.T) {
 			f.config.Pods.(heldSiblings).second.Status.ContainerStatuses = nil
 			f.pods.ExecFunc = actionableTransport(f, 1)
 			changeQueuedNativeHold(t, f, change)
-			changeHoldEligibility(t, f, change)
+			changeHoldEligibility(t.Context(), t, f, change)
 			before := false
 			_, err := argojob.New(f.config).HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"repair"}, BeforeExec: func(context.Context) error { before = true; return nil }})
 			if err == nil || before || publicerr.Classify(err).Reason() == "waiting for another step" {

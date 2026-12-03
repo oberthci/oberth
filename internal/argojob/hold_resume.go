@@ -55,7 +55,7 @@ func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) error {
 	if err = e.retainAssist(ctx, q, w); err != nil {
 		return err
 	}
-	return e.dispatchHeld(ctx, q.Hold, id)
+	return e.dispatchHeld(ctx, q, id)
 }
 func (e *Executor) holdDispatchReady(ctx context.Context, q HoldResumeRequest) error {
 	current, err := e.config.Runs.Run(ctx, q.Binding.RunID)
@@ -74,7 +74,11 @@ func (e *Executor) holdDispatchReady(ctx context.Context, q HoldResumeRequest) e
 	}
 	return nil
 }
-func (e *Executor) dispatchHeld(ctx context.Context, h model.LiveHold, id string) error {
+func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id string) error {
+	if _, err := e.actionableHold(ctx, q.Binding, &q.Hold); err != nil {
+		return holdActionError(err)
+	}
+	h := q.Hold
 	output := &boundedOutput{limit: 64 << 10}
 	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "rerun", id), Out: &boundedOutput{limit: 4096}, Err: output})
 	frame, _, ok := holdReply(output.body.Bytes())
