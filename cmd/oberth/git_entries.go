@@ -42,6 +42,23 @@ func (a application) gitSSH(ctx context.Context, args []string) int {
 	if len(args) >= 2 && args[0] == "--config" {
 		path, args = args[1], args[2:]
 	}
+	cfg, err := a.configureGitSSH(path, args)
+	if err != nil {
+		return a.failed(a.gitSSHProblem(err))
+	}
+	cfg.Now, cfg.Scratch = a.config.Time, filepath.Dir(path)
+	err = a.streamGitSSH(ctx, cfg)
+	if err == nil {
+		return 0
+	}
+	var remote *ssh.ExitError
+	if errors.As(err, &remote) {
+		return remote.ExitStatus()
+	}
+	return a.failed(err)
+}
+
+func (a application) configureGitSSH(path string, args []string) (gitssh.Config, error) {
 	cfg, err := parseGitSSH(args)
 	if err == nil && a.env(gitssh.ConfigEnvironment) != "" {
 		cfg.ReadFile = func(file string, private bool) ([]byte, error) {
@@ -56,19 +73,25 @@ func (a application) gitSSH(ctx context.Context, args []string) int {
 	if err == nil {
 		cfg, err = gitssh.Configure(path, cfg)
 	}
+	if err == nil && len(args) > 0 && args[0] == "--pack" && a.env(gitssh.ConfigEnvironment) == "" {
+		cfg.Identity, err = profileGitIdentity(filepath.Dir(path))
+	}
+	return cfg, err
+}
+
+// Checkout pack commands use the profile's current identity across rotations.
+func profileGitIdentity(dir string) (string, error) {
+	profile, _, err := client.SelectedProfile(filepath.Dir(dir), filepath.Base(dir))
 	if err != nil {
-		return a.failed(a.gitSSHProblem(err))
+		return "", err
 	}
-	cfg.Now, cfg.Scratch = a.config.Time, filepath.Dir(path)
-	err = a.streamGitSSH(ctx, cfg)
-	if err == nil {
-		return 0
+	if profile.Uplink {
+		return filepath.Join(dir, client.UplinkPushKeyFile), nil
 	}
-	var remote *ssh.ExitError
-	if errors.As(err, &remote) {
-		return remote.ExitStatus()
+	if profile.AdminKey == "" {
+		return "", flowError("contract", nil)
 	}
-	return a.failed(err)
+	return profile.AdminKey, nil
 }
 
 func parseGitSSH(args []string) (gitssh.Config, error) {

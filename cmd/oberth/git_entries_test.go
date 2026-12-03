@@ -3,12 +3,43 @@ package main
 import (
 	"bytes"
 	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/gitssh"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestProfileGitIdentityUsesBoundProfile(t *testing.T) {
+	for _, uplink := range []bool{false, true} {
+		command, _ := bindingRepoCommand(t, uplink)
+		dir := filepath.Join(command.app.base, "install")
+		profile, _, err := client.SelectedProfile(command.app.base, "install")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Remove(filepath.Join(command.app.base, "current")); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Symlink("unrelated", filepath.Join(command.app.base, "current")); err != nil {
+			t.Fatal(err)
+		}
+		want := profile.AdminKey
+		if uplink {
+			want = filepath.Join(dir, client.UplinkPushKeyFile)
+		}
+		if got, err := profileGitIdentity(dir); err != nil || got != want {
+			t.Fatal("Git used a different profile or identity kind", got, want, err)
+		}
+		if err = os.Remove(filepath.Join(dir, "installation.json")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = profileGitIdentity(dir); err == nil {
+			t.Fatal("missing bound profile did not refuse")
+		}
+	}
+}
 
 func TestGitExecutableEntriesRefuseMalformedInvocations(t *testing.T) {
 	for _, argv := range [][]string{{"/hooks/pre-receive", "extra"}, {"/hooks/reference-transaction"}, {"oberth", "git-ssh"}, {"/private/git-ssh", "--unexpected"}} {
