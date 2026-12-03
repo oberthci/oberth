@@ -228,7 +228,7 @@ func selectedHoldBinding(r stateport.Run, h model.LiveHold) bool {
 
 func defaultHoldPolicy(a actor.Actor, r stateport.Run) error {
 	if r.Origin.AssistDefault && !a.Admin && a.Identity != r.Origin.Actor {
-		return refuse(forbidden)
+		return refuse(defaultHoldOwner)
 	}
 	return nil
 }

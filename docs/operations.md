@@ -38,7 +38,8 @@ oberth run rerun <run>
 Timeout keeps work running: exit 0; failed/cancelled/refused: 1. Read state/refusal and logs to fix.
 Reruns create runs; moved refs may need a push. Admins rerun releases. [Automated retry](agents.md).
 Hold exec exits 1 on command failure; run patch exits 1 when unavailable. Both exit 1 on refusal.
-Default holds: 180s, then the run slot frees; pusher/admin only. -o oberth.assist=0 opts out.
+Default holds: 180s, then the run slot frees. Control and patches need the pusher or an admin.
+Opt out: -o oberth.assist=0.
 Hold logs keep `oberth-hold: command exited N`, give the fix deadline in UTC and release guidance.
 `##### Oberth assist cycle` and `resuming step` delimit fix summaries. `- failed: exit N` uses the
 recorded failed-command code; `unknown (exit code not recorded)` means no resume audit records it.
@@ -165,7 +166,7 @@ Ordinary events remain 30 days; progress remains 24 hours or the newest 10,000, 
 first. This changes no terminal, hold or publication retention. Retention and timeouts cancel no
 work. Logs default to 64 MiB per run. Purged, cut, running and empty output differ: read reason and
 detail. A stream ending does not prove completion. `oberth log <run>` follows output and reports the
-observed result; check the run record after reconnecting or removed output.
+observed result; permission refusals keep their remedy. Recheck state after reconnects or removal.
 `oberth publication list --repo <repo>` shows deliveries. Pending or failed rows are the publication
 outbox, separate from push recovery. `oberth publication retry` requests delivery;
 `oberth publication abandon` abandons it. Their help names the required identifier and reason. A

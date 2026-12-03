@@ -71,7 +71,7 @@ func logCertificate(path string) ([]byte, error) {
 
 func logAuthenticationFailed(err error) bool {
 	p := publicerr.Classify(err)
-	return p.Code() == publicerr.Forbidden || p.Reason() == "Server refused this client certificate."
+	return p.Code() == publicerr.Forbidden && p.Reason() == "Caller credentials are invalid." || p.Reason() == "Server refused this client certificate."
 }
 
 func (s *flowSession) reconnectLog(name string, args, out any) error {
@@ -115,6 +115,9 @@ func (s *flowSession) reconnectLog(name string, args, out any) error {
 	}
 	s.resolved, identity.digest = resolved, sha256.Sum256(data)
 	if err = s.invoke(name, args, out); err != nil {
+		if publicerr.Classify(err).Code() == publicerr.Forbidden && !logAuthenticationFailed(err) {
+			return err
+		}
 		return fail(err)
 	}
 	return nil

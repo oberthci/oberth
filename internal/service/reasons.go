@@ -103,6 +103,7 @@ const (
 	grantArgumentUnused
 	promotionHeadInvalid
 	releaseRerunAdmin
+	defaultHoldOwner
 )
 
 type diagnostic struct {
@@ -149,6 +150,7 @@ func diagnostics() []diagnostic {
 		{publicerr.InvalidInput, "This grant kind takes no %s argument.", "Drop that argument, or choose the grant kind it belongs to with kind."},
 		{publicerr.InvalidInput, "The default branch head is not a readable branch.", "Check the repository's default branch on the forge, then retry the promotion."},
 		{publicerr.Forbidden, "Release reruns need an administrator.", "Ask an administrator to rerun this release, or release the next version."},
+		{publicerr.Forbidden, "Default holds require the pusher or an administrator.", "Ask the run's pusher or an installation administrator to inspect, resume, release or read its patch."},
 	}
 }
 func issueReadAlone(id int64) *publicerr.Error {

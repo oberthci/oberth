@@ -203,7 +203,7 @@ func TestLogReconnectsOnceOnAuthenticationFailure(t *testing.T) {
 		b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Run: func(context.Context) (apicontract.RunRecord, error) {
 			calls++
 			if calls <= failures {
-				return apicontract.RunRecord{}, publicerr.New(publicerr.Forbidden, "Identity was revoked.", "Use a current identity.", nil)
+				return apicontract.RunRecord{}, publicerr.New(publicerr.Forbidden, "Caller credentials are invalid.", "Reconnect with a current bearer or verified client certificate.", nil)
 			}
 			return apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "12345678", Status: stepmodel.RunPassed}}, nil
 		}}
@@ -224,7 +224,7 @@ func TestLogReconnectKeepsOriginalTrust(t *testing.T) {
 		if err := os.WriteFile(f.session.profile.CAFile, []byte("changed trust"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		return apicontract.RunRecord{}, publicerr.New(publicerr.Forbidden, "Identity was revoked.", "Use a current identity.", nil)
+		return apicontract.RunRecord{}, publicerr.New(publicerr.Forbidden, "Caller credentials are invalid.", "Reconnect with a current bearer or verified client certificate.", nil)
 	}}
 	app, _, diagnostic := fixture(t, b)
 	env := app.env

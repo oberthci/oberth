@@ -8,7 +8,6 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"reflect"
@@ -41,14 +40,14 @@ func TestDefaultOfferPatchChecksPusherBeforePreparingAndReading(t *testing.T) {
 			f.store.native.SeedRun(r)
 			if !prepared {
 				call, err = f.s.PrepareRunPatch(t.Context(), workerCaller(), apicontract.RunPatchArgs{ID: runID})
-				requireCode(t, err, publicerr.Forbidden)
+				checkDefaultHoldRefusal(t, err)
 				if call != nil {
 					t.Fatal("non-pusher prepared patch read")
 				}
 				return
 			}
 			got, err := call(t.Context())
-			requireCode(t, err, publicerr.Forbidden)
+			checkDefaultHoldRefusal(t, err)
 			assertDeniedPatch(t, got, err)
 		})
 	}
