@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -141,5 +142,61 @@ func TestNativeTimingRetentionRechecksStaleCandidate(t *testing.T) {
 	requireOK(t, err)
 	if timing.WorkflowUID != v.WorkflowUID {
 		t.Fatal("stale candidate erased receipt", timing)
+	}
+}
+
+func TestNativeTimingRetentionWriterWaitDoesNotResurrectExpiredRows(t *testing.T) {
+	s := testStore(t)
+	r := timingRun(t, s, "queued-writer")
+	v := stepmodel.NativeTiming{WorkflowUID: r.Origin.NativeUID(), Process: "p", Sequence: 1}
+	b := stateport.NativeTimingBatch{RunID: r.ID, Workflow: v, Steps: map[string]stepmodel.NativeTiming{"build": v}, Details: []stateport.NativeDetail{stateport.BoundNativeDetail("diagnostic")}}
+	requireOK(t, s.SaveNativeTiming(t.Context(), b))
+	requireOK(t, s.Finish(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
+	finished := s.options.Clock()
+	var now atomic.Value
+	now.Store(finished.Add(nativeTimingRetention - time.Second))
+	opts := s.options
+	opts.Clock = func() time.Time { return now.Load().(time.Time) }
+	other, err := Open(t.Context(), s.path, opts)
+	requireOK(t, err)
+	defer func() { requireOK(t, other.Close()) }()
+	sampled := make(chan struct{})
+	var once atomic.Bool
+	s.options.Clock = func() time.Time {
+		at := now.Load().(time.Time)
+		if once.CompareAndSwap(false, true) {
+			close(sampled)
+		}
+		return at
+	}
+	// An independent handle can perform maintenance while this handle's writer is occupied.
+	s.writes <- struct{}{}
+	held := true
+	defer func() {
+		if held {
+			<-s.writes
+		}
+	}()
+	done := make(chan error, 1)
+	b.Workflow.Sequence++
+	go func() { done <- s.SaveNativeTiming(t.Context(), b) }()
+	select {
+	case <-sampled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("writer did not start")
+	}
+	now.Store(finished.Add(nativeTimingRetention + time.Second))
+	requireOK(t, other.RetainNativeTiming(t.Context()))
+	var count int
+	requireOK(t, other.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM native_timing WHERE run_id=?`, r.ID).Scan(&count))
+	if count != 0 {
+		t.Fatalf("maintenance did not remove rows: %d", count)
+	}
+	<-s.writes
+	held = false
+	requireOK(t, <-done)
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM native_timing WHERE run_id=?`, r.ID).Scan(&count))
+	if count != 0 {
+		t.Fatalf("queued timing writer resurrected %d expired rows", count)
 	}
 }
