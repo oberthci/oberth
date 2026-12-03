@@ -15,31 +15,25 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestRetentionProtectedGrowthKeepsNewPassesPromotable(t *testing.T) {
+func TestRetentionProtectedBodiesContributeBudgetPressure(t *testing.T) {
 	f := newPurgeComposition(t, false, false, false)
 	_, err := f.db.sql.ExecContext(t.Context(), `INSERT INTO assist_cycles(run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome) VALUES('run',1,'build','operator','uid','node','pod',1,'2026-11-16T12:00:00Z','2026-11-16T12:01:00Z','passed')`)
 	archiveTestOK(t, err)
+	archiveTestOK(t, f.logs.Append(t.Context(), f.run.ID, []byte(strings.Repeat("x", 512))))
+	newer := retainedPassedRun(t, f, "newer", 16)
 	f.logs.BindRetention(48, f.db.LogRetentionCandidates)
-	var passes []stateport.Run
-	for i := 1; i <= 3; i++ {
-		// Permanent assisted output grows beyond the budget on each pass.
-		archiveTestOK(t, f.logs.Append(t.Context(), f.run.ID, []byte(strings.Repeat("x", 512))))
-		r := retainedPassedRun(t, f, fmt.Sprintf("pass-%d", i), 16)
-		archiveTestOK(t, f.logs.EnforceRetention(t.Context()))
-		usage, err := f.logs.Usage(t.Context(), r.ID, purgeStoreOptions().Clock())
-		archiveTestOK(t, err)
-		if usage.Trimmed || usage.Body.Logical != 16 {
-			t.Fatal("protected growth trimmed a new passed run", usage)
-		}
-		passes = append(passes, r)
-		preview, err := f.logs.Inventory(t.Context(), purgeStoreOptions().Clock)
-		archiveTestOK(t, err)
-		if preview.RetainedBytes <= preview.BudgetBytes || preview.Index.Logical <= preview.BudgetBytes || preview.Evictions != 0 {
-			t.Fatal("fixture did not cross the protected/index cliff", preview)
-		}
+	archiveTestOK(t, f.logs.EnforceRetention(t.Context()))
+	protected, err := f.logs.Usage(t.Context(), f.run.ID, purgeStoreOptions().Clock())
+	archiveTestOK(t, err)
+	eligible, err := f.logs.Usage(t.Context(), newer.ID, purgeStoreOptions().Clock())
+	archiveTestOK(t, err)
+	if protected.Trimmed || protected.Body.Logical < 512 || !eligible.Trimmed || eligible.Body.Logical != 0 {
+		t.Fatal("protected bodies did not contribute pressure or lost protection", protected, eligible)
 	}
-	for _, r := range passes {
-		archiveTestOK(t, f.db.PreparePromotion(t.Context(), stateport.Action{Actor: "operator"}, retainedPromotion(r)))
+	preview, err := f.logs.Inventory(t.Context(), purgeStoreOptions().Clock)
+	archiveTestOK(t, err)
+	if preview.Body.Logical <= preview.BudgetBytes || preview.Evictions != 1 {
+		t.Fatal("unreclaimable pressure was hidden", preview)
 	}
 }
 
@@ -128,7 +122,7 @@ func TestStatusWarnsAtEightyPercentRetainedLogs(t *testing.T) {
 	}
 }
 
-func TestReviewProtectionAfterSnapshotDoesNotEvictNewPass(t *testing.T) {
+func TestRetentionProtectionAfterSnapshotStillContributesPressure(t *testing.T) {
 	for _, protectAfterSnapshot := range []bool{false, true} {
 		t.Run(fmt.Sprint(protectAfterSnapshot), func(t *testing.T) {
 			f := newPurgeComposition(t, false, false, false)
@@ -148,13 +142,18 @@ func TestReviewProtectionAfterSnapshotDoesNotEvictNewPass(t *testing.T) {
 				return ids, err
 			})
 			trimErr := f.logs.EnforceRetention(t.Context())
+			protected, err := f.logs.Usage(t.Context(), f.run.ID, purgeStoreOptions().Clock())
+			archiveTestOK(t, err)
+			if protected.Trimmed || protected.Body.Logical == 0 {
+				t.Fatal("protection fence lost body", protected, trimErr)
+			}
 			current, err := f.db.LogRetentionCandidates(t.Context())
 			archiveTestOK(t, err)
 			usage, err := f.logs.Usage(t.Context(), newer.ID, purgeStoreOptions().Clock())
 			archiveTestOK(t, err)
 			promotionErr := f.db.PreparePromotion(t.Context(), stateport.Action{Actor: "operator"}, retainedPromotion(newer))
-			if usage.Trimmed || usage.Body.Logical != 16 || promotionErr != nil {
-				t.Fatalf("new pass lost to protected bytes: trimmed=%v body=%d current=%v trim=%v promotion=%v", usage.Trimmed, usage.Body.Logical, current, trimErr, promotionErr)
+			if !usage.Trimmed || usage.Body.Logical != 0 || promotionErr == nil {
+				t.Fatalf("protected pressure did not trim eligible body: trimmed=%v body=%d current=%v trim=%v promotion=%v", usage.Trimmed, usage.Body.Logical, current, trimErr, promotionErr)
 			}
 		})
 	}

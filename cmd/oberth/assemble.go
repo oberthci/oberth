@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -32,7 +33,7 @@ func assemble(ctx context.Context, c *composition, life *lifecycle, builders con
 	life.add(Part{Name: "health", Run: c.health.run, Ready: c.health.waitSample})
 	life.add(Part{Name: "event retention", Run: func(ctx context.Context) error {
 		return c.health.retainEvents(ctx, func(ctx context.Context, ordinary, progress time.Time) error {
-			return c.store.RetainEvents(ctx, ordinary, progress)
+			return errors.Join(c.store.RetainEvents(ctx, ordinary, progress), c.store.RetainNativeTiming(ctx))
 		}, c.diagnostic)
 	}})
 	return nil

@@ -9,8 +9,8 @@ import (
 
 // LogRetentionCandidates returns only finished, handed-off archives in finish
 // order. Store finish times are canonical UTC; stripping Z preserves fractional ordering.
-// Active, protected, unknown and transferred archives do not consume the body
-// budget. The writer rechecks protection before authorizing an eviction.
+// Eligibility is separate from byte accounting: protected bodies still consume
+// the budget. The writer rechecks protection before authorizing an eviction.
 func (s *Store) LogRetentionCandidates(ctx context.Context) ([]string, error) {
 	rows, err := s.auditReaders.QueryContext(ctx, `SELECT r.id FROM runs r
  WHERE r.status IN ('passed','failed','cancelled') AND r.archive_handoff<>'' AND r.archive_unknown=0

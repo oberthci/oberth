@@ -33,9 +33,9 @@ Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes sources 
 Chart: `sourceDelivery.concurrentRuns`; upgrades keep choices; 4 resets. Review shows size changes;
 admission is independent. Older charts accept omitted/default sizes; other sizes need support.
 Install/upgrade: `--logs-budget-bytes N` saves `logs.retention_budget_bytes` (default 2GiB).
-Readiness/handoff/hourly trim eligible bodies; protected logs/indexes need extra disk.
+All bodies count; readiness/handoff/hourly trim eligible bodies. Protected logs may exceed budget.
 A*544MiB + budget + 2GiB state/evidence + 2GiB spools/mirrors/scratch must fit `storage.size`.
-A=3*ceil(N/16). Expand existing PVCs first or lower budget/N; status warns at 80% retained bytes.
+A=3*ceil(N/16). Add index disk; expand PVCs or lower budget/N. Status warns at 80% retained bytes.
 ## A second installation in the same cluster
 Choose another namespace and two node ports; `--pipeline-namespace` selects the run namespace:
 ```sh

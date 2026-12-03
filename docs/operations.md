@@ -1,10 +1,9 @@
 # Operate Oberth
 
-`oberth system status` shows readiness; `oberth commit status <ref>` shows CI. Browser Status adds
-version, run counts and detail. After replacing the signing key, run upgrades with
-the new release's client; an older client pins the earlier key and refuses the new release.
-[Installation](install.md) covers upgrades, backups and unseal. Keep Git policy compatible with
-the bound remote; `oberth repo add` rechecks.
+`oberth system status`: readiness; `oberth commit status <ref>`: CI. Browser Status: version, run
+counts and detail. After replacing the signing key, run upgrades with the new release's client; an
+older client pins the earlier key and refuses the new release. [Installation](install.md) covers
+upgrades, backups and unseal. Match Git policy to the bound remote; `oberth repo add` rechecks.
 Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.
@@ -28,6 +27,7 @@ unstarted Pods get never-ran receipts. Archive guards give up after 24 hours of 
 Workflow TTL: 300 seconds after success, 24 hours after failure. Eligible finished log bodies
 are evicted above the 2 GiB budget; indexes and trim receipts remain. See [retention settings](
 install.md#review-and-install) and [Workflow TTL settings](../charts/oberth/values.yaml).
+All bodies count; protected ones stay. Timing expires 30 days after finish during daily maintenance.
 Passing and publication are separate; check publication if a tag has not reached the forge.
 ## Wait, retry and assist
 ```sh

@@ -46,10 +46,11 @@ func validateNativeTiming(ctx context.Context, tx timingTransaction, batch nativ
 	var body string
 	var previous sql.NullString
 	var steps, details string
+	var expired bool
 	err := tx.StmtContext(ctx, tx.queries.binding).QueryRowContext(ctx,
-		sql.Named("run", batch.run), sql.Named("keys", len(batch.steps) > 0), sql.Named("dictionary", len(batch.details) > 0),
+		sql.Named("run", batch.run), sql.Named("before", tx.before), sql.Named("keys", len(batch.steps) > 0), sql.Named("dictionary", len(batch.details) > 0),
 		sql.Named("paths", batch.pathsJSON), sql.Named("digests", batch.digestsJSON),
-	).Scan(&body, &previous, &budget.keys, &budget.bytes, &steps, &details)
+	).Scan(&body, &previous, &budget.keys, &budget.bytes, &steps, &details, &expired)
 	if err != nil {
 		return "", databaseError(err)
 	}
@@ -60,6 +61,9 @@ func validateNativeTiming(ctx context.Context, tx timingTransaction, batch nativ
 	uid := origin.NativeUID()
 	if uid == "" || batch.uid != uid {
 		return "", refuse(bindingChanged, nil)
+	}
+	if expired {
+		return "", unchanged{}
 	}
 	if err := json.Unmarshal([]byte(steps), &budget.steps); err != nil {
 		return "", refuse(corrupt, err)

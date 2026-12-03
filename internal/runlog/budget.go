@@ -10,8 +10,8 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-// BindRetention budgets eligible log bodies, oldest finished first. Protected
-// archives and permanent indexes remain outside this budget.
+// BindRetention budgets all log bodies, evicting eligible archives oldest first.
+// Protected bodies contribute pressure but cannot be evicted; indexes remain.
 func (s *Store) BindRetention(bytes int64, candidates func(context.Context) ([]string, error)) {
 	s.retentionBytes, s.retentionCandidates = bytes, candidates
 }
@@ -34,7 +34,7 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 	retained := usage.Body.Logical
 	var ids []string
 	if retained > s.retentionBytes {
-		retained, ids, err = s.retentionPressure(ctx)
+		ids, err = s.retentionCandidates(ctx)
 		if err != nil {
 			return err
 		}
@@ -42,25 +42,10 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 	return s.enforceRetainedBodies(ctx, retained, append(pending, ids...), len(pending))
 }
 
-// Only candidate bodies can release this budget. Invalid files are refused by
-// trimBody individually so they cannot block accounting for later candidates.
-func (s *Store) retentionPressure(ctx context.Context) (int64, []string, error) {
-	ids, err := s.retentionCandidates(ctx)
-	if err != nil {
-		return 0, nil, err
-	}
-	var retained int64
-	for _, id := range ids {
-		if err := ctx.Err(); err != nil {
-			return 0, nil, err
-		}
-		body, err := s.archiveFile(id + ".log")
-		if err != nil {
-			continue
-		}
-		retained += body.Logical
-	}
-	return retained, ids, nil
+// Protection changes eligibility, never the number of retained body bytes.
+func (s *Store) retentionPressure(ctx context.Context) (int64, error) {
+	usage, err := s.Inventory(ctx, func() time.Time { return time.Time{} })
+	return usage.Body.Logical, err
 }
 
 func (s *Store) enforceRetainedBodies(ctx context.Context, retained int64, ids []string, pending int) error {
@@ -93,9 +78,9 @@ func (s *Store) enforceRetainedBodies(ctx context.Context, retained int64, ids [
 			continue
 		}
 		// A refused candidate may have gained protection after the snapshot.
-		// Refresh pressure before deciding whether another body must be lost.
+		// Refresh total body pressure before considering another candidate.
 		var refreshErr error
-		retained, _, refreshErr = s.retentionPressure(ctx)
+		retained, refreshErr = s.retentionPressure(ctx)
 		if refreshErr != nil {
 			return errors.Join(failures, refreshErr)
 		}

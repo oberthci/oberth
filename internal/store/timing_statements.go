@@ -19,6 +19,7 @@ type timingStatements struct {
 type timingTransaction struct {
 	*sql.Tx
 	queries *timingStatements
+	before  string
 }
 
 func prepareTimingStatements(ctx context.Context, writer, readers *sql.DB) (*timingStatements, error) {
@@ -31,7 +32,8 @@ func prepareTimingStatements(ctx context.Context, writer, readers *sql.DB) (*tim
 CASE WHEN $keys THEN (SELECT count(*) FROM native_timing WHERE run_id=r.id AND kind='step') ELSE 0 END,
 CASE WHEN $dictionary THEN (SELECT coalesce(sum(length(CAST(value AS BLOB))+length(path)),0) FROM native_timing WHERE run_id=r.id AND kind='detail') ELSE 0 END,
 CASE WHEN $keys THEN ` + timingStepsJSON + ` ELSE '{}' END,
-CASE WHEN $dictionary THEN (SELECT json_group_array(path) FROM native_timing WHERE run_id=r.id AND kind='detail' AND path IN (SELECT value FROM json_each($digests))) ELSE '[]' END
+CASE WHEN $dictionary THEN (SELECT json_group_array(path) FROM native_timing WHERE run_id=r.id AND kind='detail' AND path IN (SELECT value FROM json_each($digests))) ELSE '[]' END,
+coalesce((` + expiredNativeTimingSQL + `),0)
 FROM runs r LEFT JOIN native_timing t ON t.run_id=r.id AND t.kind='workflow' AND t.path='' WHERE r.id=$run`},
 		{&s.write, `INSERT INTO native_timing VALUES(?,?,?,?) ON CONFLICT(run_id,kind,path) DO UPDATE SET value=excluded.value`},
 		{&s.detailWrite, `INSERT INTO native_timing VALUES(?,'detail',?,?) ON CONFLICT(run_id,kind,path) DO NOTHING`},

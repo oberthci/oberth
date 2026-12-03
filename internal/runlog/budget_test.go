@@ -173,7 +173,7 @@ func TestRetentionEvictsOldestFinishedBodyFirst(t *testing.T) {
 		queries++
 		return []string{"old", "new", "later"}, nil
 	}
-	s.BindRetention(2048, candidates)
+	s.BindRetention(3072, candidates)
 	requireArchiveOK(t, s.EnforceRetention(t.Context()))
 	for _, id := range []string{"old", "new", "later", "running"} {
 		usage, err := s.Usage(t.Context(), id, usageClock())
@@ -182,7 +182,7 @@ func TestRetentionEvictsOldestFinishedBodyFirst(t *testing.T) {
 			t.Fatal("wrong eviction order", id, usage)
 		}
 	}
-	// Running output adds no trim pressure; lowering the budget does.
+	// Running output contributes pressure; only maintenance trims eligible logs.
 	requireArchiveOK(t, s.Append(t.Context(), "running", body))
 	usage, err := s.Usage(t.Context(), "new", usageClock())
 	requireArchiveOK(t, err)
@@ -192,12 +192,12 @@ func TestRetentionEvictsOldestFinishedBodyFirst(t *testing.T) {
 	requireArchiveOK(t, s.EnforceRetention(t.Context()))
 	usage, err = s.Usage(t.Context(), "new", usageClock())
 	requireArchiveOK(t, err)
-	if usage.Trimmed {
-		t.Fatal("running output applied trim pressure", usage)
+	if !usage.Trimmed {
+		t.Fatal("running output did not apply trim pressure", usage)
 	}
 	s.BindRetention(1024, candidates)
 	requireArchiveOK(t, s.EnforceRetention(t.Context()))
-	usage, err = s.Usage(t.Context(), "new", usageClock())
+	usage, err = s.Usage(t.Context(), "later", usageClock())
 	requireArchiveOK(t, err)
 	if !usage.Trimmed {
 		t.Fatal("tick did not enforce retention")

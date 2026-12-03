@@ -47,6 +47,8 @@ func TestOperationsExplainsLogCleanupAndEviction(t *testing.T) {
 		"300 seconds after success, 24 hours after failure",
 		"Eligible finished log bodies are evicted above the 2 GiB budget",
 		"indexes and trim receipts remain",
+		"All bodies count; protected ones stay",
+		"Timing expires 30 days after finish during daily maintenance",
 		"install.md#review-and-install", "../charts/oberth/values.yaml",
 	} {
 		if !strings.Contains(text, fact) {

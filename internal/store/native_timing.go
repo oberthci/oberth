@@ -33,10 +33,11 @@ func (s *Store) SaveNativeTimings(ctx context.Context, batches []stateport.Nativ
 		}
 		prepared[i] = value
 	}
+	before := s.nativeTimingCutoff()
 	return s.observe(ctx, func(tx *sql.Tx) error {
 		changed := false
 		for _, batch := range prepared {
-			err := writeNativeTiming(ctx, timingTransaction{Tx: tx, queries: s.timing}, batch)
+			err := writeNativeTiming(ctx, timingTransaction{Tx: tx, queries: s.timing, before: before}, batch)
 			var same unchanged
 			if errors.As(err, &same) {
 				continue

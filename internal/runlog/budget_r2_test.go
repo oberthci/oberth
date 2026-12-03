@@ -226,7 +226,7 @@ func TestReviewBadCandidateDoesNotBlockLaterEviction(t *testing.T) {
 	}
 }
 
-func TestRetentionRefreshFailureStopsEviction(t *testing.T) {
+func TestRetentionProtectionChangeKeepsOtherBodiesEligible(t *testing.T) {
 	s := newStore(t, 4096)
 	owners := retentionOwners{"old": {}, "new": {}}
 	s.BindArchiveOwner(owners)
@@ -234,7 +234,7 @@ func TestRetentionRefreshFailureStopsEviction(t *testing.T) {
 		requireArchiveOK(t, s.Append(t.Context(), id, []byte(strings.Repeat("x", 1024))))
 		requireArchiveOK(t, s.CompleteArchive(t.Context(), id, "workflow", false))
 	}
-	unavailable := errors.New("retention query unavailable")
+	unavailable := errors.New("unexpected eligibility refresh")
 	queries := 0
 	s.BindRetention(1024, func(context.Context) ([]string, error) {
 		queries++
@@ -245,14 +245,19 @@ func TestRetentionRefreshFailureStopsEviction(t *testing.T) {
 		owners["old"].state.CompletionUnknown = true
 		return []string{"old", "new"}, nil
 	})
-	if err := s.EnforceRetention(t.Context()); !errors.Is(err, unavailable) {
-		t.Fatal("retention hid refresh failure", err)
+	requireArchiveOK(t, s.EnforceRetention(t.Context()))
+	if queries != 1 {
+		t.Fatal("protection change refreshed eligibility", queries)
 	}
 	for _, id := range []string{"old", "new"} {
 		usage, err := s.Usage(t.Context(), id, usageClock())
 		requireArchiveOK(t, err)
-		if usage.Trimmed || usage.Body.Logical != 1024 {
-			t.Fatal("failed refresh evicted a body", id, usage)
+		want := int64(1024)
+		if id == "new" {
+			want = 0
+		}
+		if usage.Trimmed != (id == "new") || usage.Body.Logical != want {
+			t.Fatal("changed protection hid pressure or lost protected body", id, usage)
 		}
 	}
 }
