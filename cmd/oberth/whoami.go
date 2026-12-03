@@ -68,9 +68,9 @@ func validWhoamiName(name string) bool {
 }
 
 func safeWhoamiField(value string) bool {
-	// Public files can contain credentials. Refuse PEM markers and PEM-width
-	// base64 runs, including complete single-line keys and compact PEM.
-	return !regexp.MustCompile(`PRIVATE KEY|[A-Za-z0-9+/]{64}`).MatchString(value)
+	// Public files can contain credentials. Refuse PEM markers and base64 runs,
+	// including short final PEM lines, complete single-line keys and compact PEM.
+	return !regexp.MustCompile(`PRIVATE KEY|[A-Za-z0-9+/]{20}`).MatchString(value)
 }
 
 type localIdentity struct {
