@@ -28,16 +28,16 @@ An administrator profile stays selected; select the joined profile explicitly:
 OBERTH_PROFILE=<uplink-profile> oberth repo list
 OBERTH_PROFILE=<uplink-profile> oberth repo add <forge-url>
 ```
-The checkout uses the uplink for pushes; name that profile in the agent connection, never admin
-credentials. After consumed-invitation failure, expiry or revocation, get a fresh invitation.
+Select that uplink profile for the agent connection and pushes; never use admin credentials.
+`oberth whoami --profile <uplink-profile>` shows local identity, server, fingerprint and expiry.
+It reads no keys or live scope/revocation. After expiry, revocation or a spent invite, invite again.
 `oberth commit status <ref>` shows CI; `oberth renew` renews within its permitted renewal period.
 ## Connect the tools
-MCP (Model Context Protocol) connects the agent's tools through the standard-input/output bridge
-`oberth mcp`. Join prints its absolute executable path with the uplink profile explicitly selected:
-`<absolute-oberth-path> mcp --profile <uplink-profile>`. Register exactly that line. `oberth mcp`
-refuses to start with an administrator profile. The host launches that process; it needs no
-private-CA trust edit or client-key paths. Do not substitute a bare executable name or a file from
-the checkout. Keep using CLI commands until the tools are connected.
+MCP (Model Context Protocol) connects agent tools over standard input/output with `oberth mcp`.
+Join prints its absolute executable path with the uplink profile explicitly selected:
+`<absolute-oberth-path> mcp --profile <uplink-profile>`. Register it verbatim; admin is refused.
+The host launches it without private-CA edits or key paths. Never substitute a bare name or checkout
+file. Use CLI commands until tools connect.
 The bridge uses the selected profile and pinned HTTPS trust; missing selection gives setup guidance.
 Only MCP 2026-07-28 is supported, including enrollment and standalone CLI calls.
 The complete host floor is Claude Code 2.1.331+ in the interactive terminal main conversation,

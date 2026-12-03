@@ -9,6 +9,8 @@ func flowFlags(name string) *flag.FlagSet {
 	}
 	f := flag.NewFlagSet(name, flag.ContinueOnError)
 	switch name {
+	case "whoami":
+		f.String("profile", "", "Local profile; defaults to OBERTH_PROFILE, then current.")
 	case "issue import":
 		f.Bool("dry-run", false, "Validate the entire file without writing.")
 		f.String("upstream", "", "Map every source upstream to this registered local upstream.")
@@ -34,6 +36,17 @@ func flowFlags(name string) *flag.FlagSet {
 	case "log":
 		f.String("pattern", "", "Line filter.")
 		f.Bool("tail", false, "Read the end of the retained window.")
+	}
+	return f
+}
+
+// Common output flags are parsed before flow-specific flags.
+func flowHelpFlags(name string) *flag.FlagSet {
+	f := flowFlags(name)
+	if name == "whoami" {
+		f.Bool("json", false, "Print the JSON result.")
+		f.Bool("detail", false, "Show full detail.")
+		f.String("o", "", "Use json for the JSON result.")
 	}
 	return f
 }

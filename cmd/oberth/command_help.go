@@ -19,7 +19,7 @@ func (a application) bespokeHelp(words []string) (int, bool) {
 			if row, _, ok := findCommand(commands(), words); ok && len(strings.Fields(row.path)) > len(strings.Fields(flow.name)) {
 				continue
 			}
-			return a.nativeHelp(nativeHelpRequest{flow.usage, flow.summary, flowFlags(flow.name), true}), true
+			return a.nativeHelp(nativeHelpRequest{flow.usage, flow.summary, flowHelpFlags(flow.name), flow.name != "whoami"}), true
 		}
 	}
 	if row, ok := installationCommandFor(words); ok {

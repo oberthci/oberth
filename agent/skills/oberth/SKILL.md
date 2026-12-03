@@ -45,8 +45,8 @@ Ask the person which kube context; never pick one:
 
 Use `--url` and `--ssh-port` on install only for mapped ports; keep them identical between review
 and apply.
-The selected profile, from install or join, pins the Oberth server's SSH keys.
-Pass `--known-hosts` to repo add only to replace those pins, never with the forge's keys.
+`oberth whoami --profile <uplink>` shows local identity without keys; scope/revocation is unchecked.
+Install/join pins server keys; use `--known-hosts` on repo add to repin, never with forge keys.
 If `.oberth/` is absent, run `oberth init` , review the YAML and obtain consent for its commit
 before pushing.
 Show the stdio line from join verbatim to the person: register exactly its absolute executable path
