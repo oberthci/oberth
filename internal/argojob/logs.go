@@ -51,11 +51,20 @@ func (e *Executor) OpenLog(ctx context.Context, b nativebinding.RunBinding, entr
 
 type logReadOptions struct{ follow, collection bool }
 
+func (e *Executor) unpackedLog(ctx context.Context, b nativebinding.RunBinding, options logReadOptions) (*wf.Workflow, error) {
+	// Verified live reads need the same versioned graph as hold discovery.
+	// Terminal collection retains its owned-Pod fallback without that graph.
+	if options.collection {
+		return e.unpacked(ctx, b)
+	}
+	return e.unpackedHold(ctx, b)
+}
+
 func (e *Executor) openLog(ctx context.Context, b nativebinding.RunBinding, entry runlog.ContainerLog, options logReadOptions) (io.ReadCloser, error) {
 	if err := e.logReadBudget(ctx, options.collection); err != nil {
 		return nil, err
 	}
-	w, err := e.unpacked(ctx, b)
+	w, err := e.unpackedLog(ctx, b, options)
 	if err != nil {
 		return nil, err
 	}

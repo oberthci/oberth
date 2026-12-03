@@ -7,7 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 )
 
-// Holds require the native attempt graph. Terminal diagnostic log collection
+// Holds and verified live logs require the native attempt graph. Terminal log collection
 // can instead verify its owned Pod without retrieving offloaded nodes.
 func (e *Executor) unpackedHold(ctx context.Context, b nativebinding.RunBinding) (*wf.Workflow, error) {
 	w, err := e.unpacked(ctx, b)

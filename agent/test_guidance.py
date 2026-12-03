@@ -12,7 +12,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parent.parent
-FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices next_byte_offset pod_uid hold_generation assist_count patch_digest base_commit sha256 byte_offset max_bytes uplinks_may_promote default_ttl_seconds ttl_seconds assistance_exclusion".split())
+FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices next_byte_offset pod_uid hold_generation assist_count patch_digest base_commit sha256 byte_offset max_bytes uplinks_may_promote default_ttl_seconds ttl_seconds assistance_exclusion exit_code".split())
 
 
 @functools.lru_cache(maxsize=1)
@@ -225,6 +225,18 @@ class GuidanceContract(unittest.TestCase):
                            "uplinks_may_promote: true", "default-branch", "administrator"):
                 self.assertIn(phrase, text)
             self.assertNotIn("never evidence, even with zero cycles", text)
+
+    def test_live_hold_decisions_use_current_availability_and_command_result(self):
+        for path in ("agent/skills/oberth/references/cli.md",
+                     "internal/api/skills/oberth-ci/references/fix-resume.md"):
+            text = " ".join((ROOT / path).read_text().split())
+            with self.subTest(path=path):
+                for phrase in ("actionable", "detail", "remedy", "exit_code",
+                               "inspection exit", "original command", "never resumes",
+                               "fresh hold list", "generation"):
+                    self.assertIn(phrase, text)
+                self.assertIn("blocked", text)
+                self.assertIn("do not abandon", text.lower())
 
     def test_reviewer_drifts_are_rejected(self):
         skill = installed_instructions()

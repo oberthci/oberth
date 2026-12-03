@@ -11,8 +11,12 @@ Request live assistance only when you intend to fix a held failure:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 -o oberth.assist=1`.
 Without oberth.run the push is parked. Use the exact run ID from the receipt.
 Keep finished observation independent; also use `oberth run wait <run> --until held` for holds.
-Read `oberth run hold list <run>` for current availability. Use the step name exactly as listed,
-not a template name or guessed shorthand. Review the current step, argv and timeout before exec:
+Read `oberth run hold list <run>` for actionable, detail and remedy; blocked holds may stay visible.
+Wait-until-held requires resume readiness. Inspection may be allowed while a sibling runs;
+follow the remedy before retrying resume. Use the step name exactly as listed, never a template.
+Read the original failure with `oberth log <run> <step> --pattern <pattern>` before inspection.
+Default offers permit the pusher or an administrator; accept ownership refusals and their remedy.
+Review the current step, argv and timeout:
 `oberth run hold exec --id <run> --step <step> --argv '["pwd"]'`.
 Exec has no stdin; use an explicit shell argv for redirection. Source files are read-only: write a
 sibling temporary file, then mv it over the source. Never change mount permissions or replay an
@@ -21,9 +25,12 @@ Exec exits 0 for confirmed success and 1 otherwise; a lost reply means unknown. 
 Never print secrets, credential files or the environment; accept all assistance refusals.
 Explicitly rerun the saved authored command:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
-Use the current pod_uid and hold_generation from the same listed hold on every cycle; never reuse
-an old pair. A failure holds again; inspect, fix and explicitly resume in the same run and Pod.
+Use a fresh hold list after each rerun; take pod_uid and hold_generation from the same listed hold.
+A failure holds again; inspect, fix and explicitly resume in the same run and Pod.
 Never commit or push between live fixes.
+Check exit_code: CLI exit 1 means inspection failed/refused. A zero inspection exit never resumes
+the original command or proves its fix; explicitly resume and observe its result. Missing original
+command exit metadata is unknown. Do not abandon before resuming; release ends assistance.
 Release holds you will not fix with `oberth run hold release <run> --step <step>`; it never reruns.
 Idle holds occupy their Pod and run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1200 seconds); default offers use

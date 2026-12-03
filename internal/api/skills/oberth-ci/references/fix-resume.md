@@ -10,10 +10,14 @@ Never print secrets, credential files or the environment during assistance.
 
 Start from pushed C. Assist defaults on for eligible branch runs; -o oberth.assist=0 opts out.
 A green run with assist available but unused promotes directly. Read holds with run_hold_list.
-Use step names exactly as listed, never template names or guessed shorthand.
+Use step names exactly as listed, never template names or guessed shorthand. Read actionable,
+detail and remedy: a blocked hold can remain visible; wait-until-held requires resume readiness.
+Inspection may be allowed while a sibling runs; follow the remedy before retrying resume.
+Read run_logs for that exact held step's original failure before inspection.
+Default offers permit the pusher or an administrator; accept ownership refusals and their remedy.
 After consent, fix in the held step with run_hold_exec. Explicitly rerun its saved authored command:
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
-Use the current pod_uid and hold_generation from the same hold; never reuse an old pair.
+Use a fresh hold list after each rerun; take pod_uid and hold_generation from the same hold.
 The run, tested C, native identity and Pod stay the same. A failed rerun holds again at the next
 generation: inspect, fix, explicitly resume and repeat. Never commit or push between live fixes.
 A commit argument on a live hold refuses. Do not abandon before resuming; abandon ends assistance
@@ -45,8 +49,11 @@ Inspection uses the step's identity and mounts and can change files and outputs.
 are excluded; image contents, fetched values and shared state are not certified secret-free.
 Source files are read-only. Write a sibling temporary file, then mv it over the source; do not
 attempt an in-place write or change mount permissions. Exec argv needs an explicit shell for this.
-Read the original container's exit code separately from inspection output; a lost exec reply means
-unknown, never success. The native result remains authoritative beyond the helper's wait deadline.
+Check inspection exit_code even when the tool call succeeds; a lost exec reply means unknown, never
+success. A zero inspection exit never resumes the original command or proves its fix; explicitly
+resume and observe its result. Read the original container's exit code separately; missing exit
+metadata is unknown. The helper's deadline bounds its own wait, not collection or finalization; the
+native run result remains authoritative.
 
 At the last hold before final resume, read the complete combined patch with run_patch:
 `run_patch` takes id, optional step, sha256, byte_offset and max_bytes. Select one held step when
