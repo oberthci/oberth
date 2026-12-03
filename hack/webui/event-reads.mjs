@@ -8,7 +8,9 @@ export async function eventReads(client) {
 }
 
 async function viewEvents(client,path) {
- const list=path==="/runs",selector=list?".runs a.row":".run-head";
+ // The reason container also contains tooltip/popover copies and a Close button.
+ // Observe the visible summary text so hidden disclosure content cannot mask an update.
+ const list=path==="/runs",selector=list?".runs a.row":".run-head",message=list?'.message':'.run-reason .summary-text';
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const eventFetch=fetch;
   const eventReply=value=>new Response(JSON.stringify(value));
@@ -40,7 +42,7 @@ async function viewEvents(client,path) {
   const single=await deadline('single event is read immediately',()=>client.evaluate(`(async()=>{
    const state=uiEventReads,start=performance.now(),before=state.reads.length;
    state.emit('running','first event');
-   await new Promise(resolve=>{const test=()=>{const row=document.querySelector(${JSON.stringify(selector)});if(row.querySelector('.state').textContent.trim()!=='running'||row.querySelector(${JSON.stringify(list?'.message':'.run-reason')}).textContent.endsWith('first event')===false)return;observer.disconnect();resolve();};const observer=new MutationObserver(test);observer.observe(main,{subtree:true,childList:true,characterData:true});test();});
+   await new Promise(resolve=>{const test=()=>{const row=document.querySelector(${JSON.stringify(selector)});if(row.querySelector('.state').textContent.trim()!=='running'||row.querySelector(${JSON.stringify(message)}).textContent.endsWith('first event')===false)return;observer.disconnect();resolve();};const observer=new MutationObserver(test);observer.observe(main,{subtree:true,childList:true,characterData:true});test();});
    return {elapsedMS:performance.now()-start,reads:state.reads.length-before};
   })()`),750);
   check(single.reads===1,'single event made extra reads '+JSON.stringify(single));
@@ -56,7 +58,7 @@ async function viewEvents(client,path) {
   check(held.notificationMS<100,'event notification waited behind refresh '+JSON.stringify(held));
   check(held.reads===1&&held.pending===1&&held.cursor===events+1,'burst started overlapping reads '+JSON.stringify(held));
   await client.evaluate(`uiEventReads.hold=false;uiEventReads.pending.splice(0).forEach(release=>release())`);
-  await wait('burst latest state is reflected',`document.querySelector(${JSON.stringify(selector+' .state')}).textContent.trim()==='passed'&&document.querySelector(${JSON.stringify(selector+(list?' .message':' .run-reason'))}).textContent.endsWith('burst ${events-1}')&&!screen.reading`);
+  await wait('burst latest state is reflected',`document.querySelector(${JSON.stringify(selector+' .state')}).textContent.trim()==='passed'&&document.querySelector(${JSON.stringify(selector+' '+message)}).textContent.endsWith('burst ${events-1}')&&!screen.reading`);
   const burst=await client.evaluate(`({reads:uiEventReads.reads.length-uiEventReads.burstStart,notice:notice.textContent})`);
   check(burst.reads<=2&&burst.notice==='','burst made more than two reads or showed an error '+JSON.stringify(burst));
   await wait('held burst subscription resumes','uiEventReads.next&&!screen.reading');
@@ -65,7 +67,7 @@ async function viewEvents(client,path) {
    await client.evaluate(`uiEventReads.emit(${JSON.stringify(index===events-1?'passed':'running')},${JSON.stringify('fast burst '+index)})`);
    await pause(10);
   }
-  await wait('fast burst latest state is reflected',`document.querySelector(${JSON.stringify(selector+' .state')}).textContent.trim()==='passed'&&document.querySelector(${JSON.stringify(selector+(list?' .message':' .run-reason'))}).textContent.endsWith('fast burst ${events-1}')&&!screen.reading`);
+  await wait('fast burst latest state is reflected',`document.querySelector(${JSON.stringify(selector+' .state')}).textContent.trim()==='passed'&&document.querySelector(${JSON.stringify(selector+' '+message)}).textContent.endsWith('fast burst ${events-1}')&&!screen.reading`);
   const fastBurst=await client.evaluate(`({reads:uiEventReads.reads.length-uiEventReads.burstStart,notice:notice.textContent})`);
   check(fastBurst.reads<=2&&fastBurst.notice==='','fast burst made more than two refreshes or showed an error '+JSON.stringify(fastBurst));
   const settling=await client.evaluate(`(async()=>{
@@ -80,7 +82,7 @@ async function viewEvents(client,path) {
    state.status='running';state.message='settling';await refresh(view);
    return {before};
   })()`);
-  await wait('refresh arriving as a read settles is rendered',`document.querySelector(${JSON.stringify(selector+' .state')}).textContent.trim()==='failed'&&document.querySelector(${JSON.stringify(selector+(list?' .message':' .run-reason'))}).textContent.endsWith('settled event')&&!screen.reading`);
+  await wait('refresh arriving as a read settles is rendered',`document.querySelector(${JSON.stringify(selector+' .state')}).textContent.trim()==='failed'&&document.querySelector(${JSON.stringify(selector+' '+message)}).textContent.endsWith('settled event')&&!screen.reading`);
   settling.reads=await client.evaluate(`uiEventReads.reads.length-${settling.before}`);
   check(settling.reads===2,'settling refresh was lost or repeated '+JSON.stringify(settling));
   return {single,held,burst:{events,...burst},fastBurst:{events,...fastBurst},settling};
