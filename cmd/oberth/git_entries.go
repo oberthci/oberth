@@ -74,7 +74,12 @@ func (a application) configureGitSSH(path string, args []string) (gitssh.Config,
 		cfg, err = gitssh.Configure(path, cfg)
 	}
 	if err == nil && len(args) > 0 && args[0] == "--pack" && a.env(gitssh.ConfigEnvironment) == "" {
-		cfg.Identity, err = profileGitIdentity(filepath.Dir(path))
+		dir := filepath.Dir(path)
+		// Standalone sidecars have no installation record and keep their explicit
+		// identity. A present but invalid profile must still refuse the command.
+		if _, statErr := os.Lstat(filepath.Join(dir, "installation.json")); !errors.Is(statErr, os.ErrNotExist) {
+			cfg.Identity, err = profileGitIdentity(dir)
+		}
 	}
 	return cfg, err
 }

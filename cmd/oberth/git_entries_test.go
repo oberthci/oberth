@@ -32,12 +32,62 @@ func TestProfileGitIdentityUsesBoundProfile(t *testing.T) {
 		if got, err := profileGitIdentity(dir); err != nil || got != want {
 			t.Fatal("Git used a different profile or identity kind", got, want, err)
 		}
+		checkPackProfileIdentity(t, command.app, dir, want)
 		if err = os.Remove(filepath.Join(dir, "installation.json")); err != nil {
 			t.Fatal(err)
 		}
 		if _, err = profileGitIdentity(dir); err == nil {
 			t.Fatal("missing bound profile did not refuse")
 		}
+	}
+}
+
+func checkPackProfileIdentity(t *testing.T, app application, dir, want string) {
+	t.Helper()
+	path := filepath.Join(dir, "ssh.config")
+	data := sshConfiguration(sshConnection{Host: "oberth.local", User: "git", Port: "2222", Key: filepath.Join(dir, "stale.key"), Hosts: filepath.Join(dir, "known_hosts")})
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, verb := range []string{"git-upload-pack", "git-receive-pack"} {
+		cfg, err := app.configureGitSSH(path, []string{"--pack", "git@oberth.local", verb, "/origin/team/widget.git"})
+		if err != nil || cfg.Identity != want {
+			t.Fatal("pack command did not refresh the bound identity", cfg.Identity, want, err)
+		}
+	}
+}
+
+func TestGitSSHPackStandaloneSidecar(t *testing.T) {
+	command, _ := bindingRepoCommand(t, false)
+	dir := t.TempDir()
+	path, key, hosts := filepath.Join(dir, "ssh.config"), filepath.Join(dir, "operator.key"), filepath.Join(dir, "known_hosts")
+	data := sshConfiguration(sshConnection{Host: "oberth.local", User: "git", Port: "2222", Key: key, Hosts: hosts})
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, verb := range []string{"git-upload-pack", "git-receive-pack"} {
+		cfg, err := command.app.configureGitSSH(path, []string{"--pack", "git@oberth.local", verb, "/origin/team/widget.git"})
+		if err != nil || cfg.Identity != key || cfg.KnownHosts != hosts || cfg.Port != "2222" {
+			t.Fatal("standalone pack command lost its explicit connection", cfg, err)
+		}
+	}
+	// An invalid installation record cannot downgrade to standalone credentials.
+	profile := filepath.Join(dir, "installation.json")
+	if err := os.WriteFile(profile, []byte("invalid profile"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--pack", "git@oberth.local", "git-receive-pack", "/origin/team/widget.git"}
+	if _, err := command.app.configureGitSSH(path, args); err == nil {
+		t.Fatal("invalid profile fell back to the sidecar identity")
+	}
+	if err := os.Remove(profile); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("missing-profile", profile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := command.app.configureGitSSH(path, args); err == nil {
+		t.Fatal("dangling profile link fell back to the sidecar identity")
 	}
 }
 
