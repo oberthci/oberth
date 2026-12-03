@@ -29,8 +29,8 @@ OBERTH_PROFILE=<uplink-profile> oberth repo list
 OBERTH_PROFILE=<uplink-profile> oberth repo add <forge-url>
 ```
 Select that uplink profile for the agent connection and pushes; never use admin credentials.
-`oberth whoami --profile <uplink-profile>` shows local identity, server, fingerprint and expiry.
-It reads no keys or live scope/revocation. After expiry, revocation or a spent invite, invite again.
+`oberth whoami --profile <uplink-profile>` shows saved identity, scope, server and Git repository.
+Only owner-private `installation.json` is read; older fields may be blank, with no live checks.
 `oberth commit status <ref>` shows CI; `oberth renew` renews within its permitted renewal period.
 ## Connect the tools
 MCP (Model Context Protocol) connects agent tools over standard input/output with `oberth mcp`.

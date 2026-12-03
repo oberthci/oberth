@@ -36,7 +36,7 @@ func flowCommands() []flowCommand {
 		{"invite", "invite [<upstream> | --repo upstream/org/name] [--identity name] [--out file] [--expires duration]", "Invite an uplink to one repository, or every repository in an upstream.", 0, 1, invite},
 		{"join", "join <invitation-file>", "Join an installation and bind this checkout.", 1, 1, join},
 		{"renew", "renew", "Renew the selected profile certificate with its retained key.", 0, 0, renew},
-		{"whoami", "whoami [--profile name]", "Show local profile and certificate identity without reading private keys; live scope and revocation are not checked.", 0, 0, whoami},
+		{"whoami", "whoami [--profile name]", "Show local saved profile identity, scope and repository; reads only installation.json, with no live scope or revocation check.", 0, 0, whoami},
 		{"promote", "promote [sha] [--repo repo]", "Promote a tested commit and follow its CI run.", 0, 1, promote}, {"release", "release <tag>", "Check, tag, push and follow a release.", 1, 1, release},
 		{"audit", "audit", "Read complete ordered audit history.", 0, 0, audit}, {"log", "log <run> [step] [--pattern expression]", "Follow retained logs for a run.", 1, 2, logRun},
 		{"init", "init [--release] [--force]", "Write a starter pipeline for review.", 0, 0, initialize}, {"validate", "validate [file]", "Validate an authored pipeline file.", 0, 1, validate},
@@ -195,7 +195,6 @@ func flowMessages() map[string][2]string {
 	return map[string][2]string{
 		"whoami_profile":     {"No local profile selected.", "Use oberth whoami --profile <name> after install or join."},
 		"whoami_metadata":    {"Profile metadata is invalid.", "Select an installed profile with a valid HTTPS server URL."},
-		"whoami_certificate": {"Profile certificate is invalid.", "Select an installed profile or ask an administrator for a fresh invitation."},
 		"invitation_file":    {"Invitation file is not valid JSON.", "Ask the administrator for a new invitation file."},
 		"invite_trust":       {"The profile's SSH trust does not pin this installation.", "Run oberth invite with the administrator profile that install saved."},
 		"invitation_remove":  {"Joined, but could not remove the spent invitation file.", "Remove the named invitation file; the joined profile is ready to use."},

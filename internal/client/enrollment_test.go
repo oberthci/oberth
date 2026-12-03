@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,6 +135,11 @@ func TestRedeemPreparesThenVerifies(t *testing.T) {
 				}
 			} else if err != nil {
 				t.Fatal(err)
+			} else {
+				profile, _, err := SelectedPublicProfile(filepath.Dir(dir), filepath.Base(dir))
+				if err != nil || profile.Identity != f.invitation.Identity || !slices.Equal(profile.Scope, f.invitation.Scope) {
+					t.Fatal("join did not save its verified identity and scope", err)
+				}
 			}
 		})
 	}

@@ -2,33 +2,23 @@ package main
 
 import (
 	"bytes"
-	"crypto/rand"
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/oberthci/oberth/internal/client"
-	"github.com/oberthci/oberth/internal/clientcert"
-	"github.com/oberthci/oberth/internal/clientcert/issuer"
 )
 
 func whoamiFixture(t *testing.T) (application, *bytes.Buffer, *bytes.Buffer, []byte) {
 	t.Helper()
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
-	ca, key := authority(t, now)
-	private, csr := renewalKey(t)
-	authority, err := issuer.Load(ca, key, rand.Reader, func() time.Time { return now })
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, _, err := authority.Issue("agent-one", csr, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	private, _ := renewalKey(t)
 	base := t.TempDir()
 	for _, name := range []string{"joined", "operator"} {
 		dir := filepath.Join(base, name)
@@ -39,12 +29,12 @@ func whoamiFixture(t *testing.T) (application, *bytes.Buffer, *bytes.Buffer, []b
 		if name == "operator" {
 			profile.AdminCert = filepath.Join(dir, "versioned.crt")
 		}
-		operatorCert, _, err := authority.Issue("operator", csr, time.Hour)
-		if err != nil {
-			t.Fatal(err)
+		profile.Identity, profile.Scope = "agent-one", []string{"origin/team/widget"}
+		if name == "operator" {
+			profile.Identity = "admin"
 		}
 		raw, _ := json.Marshal(profile)
-		for path, value := range map[string][]byte{"installation.json": raw, "admin.crt": cert, "versioned.crt": operatorCert, "admin.key": private, "push.key": private, "token": []byte("private-bearer-marker")} {
+		for path, value := range map[string][]byte{"installation.json": raw, "admin.crt": []byte("unused certificate"), "versioned.crt": []byte("unused versioned certificate"), "admin.key": private, "push.key": private, "token": []byte("private-bearer-marker")} {
 			if err := client.WritePrivate(filepath.Join(dir, path), value); err != nil {
 				t.Fatal(err)
 			}
@@ -54,7 +44,12 @@ func whoamiFixture(t *testing.T) (application, *bytes.Buffer, *bytes.Buffer, []b
 		t.Fatal(err)
 	}
 	out, diagnostic := &bytes.Buffer{}, &bytes.Buffer{}
-	app := application{base: base, out: out, diagnostic: diagnostic, env: func(name string) string {
+	app := application{base: base, git: func(_ context.Context, args []string) (string, error) {
+		if !slices.Equal(args, []string{"config", "--get", "oberth.repository"}) {
+			t.Fatal("unexpected Git operation")
+		}
+		return "origin/team/widget", nil
+	}, out: out, diagnostic: diagnostic, env: func(name string) string {
 		if name == "OBERTH_PROFILE" {
 			return "joined"
 		}
@@ -72,45 +67,41 @@ func TestWhoamiReportsLocalSelectedIdentityWithoutKeys(t *testing.T) {
 		if code := a.run(t.Context(), args); code != 0 || diagnostic.Len() != 0 {
 			t.Fatal("whoami failed", code, diagnostic.String())
 		}
-		for _, want := range []string{"agent-one", "joined", "https://oberth.invalid", "2026-12-03T13:00:00Z"} {
+		for _, want := range []string{"agent-one", "joined", "https://oberth.invalid", "origin/team/widget"} {
 			if !strings.Contains(out.String(), want) {
 				t.Errorf("whoami omitted %s", want)
 			}
 		}
-		assertWhoamiFingerprint(t, a.base, out.String())
 		assertWhoamiNoSecrets(t, private, out.String()+diagnostic.String())
 		if strings.Contains(strings.Join(args, " "), "json") {
-			var result map[string]string
-			if err := json.Unmarshal(out.Bytes(), &result); err != nil || len(result) != 6 || result["identity"] != "agent-one" || !strings.Contains(result["source"], "local certificate") {
-				t.Fatal("whoami JSON has an unexpected public schema", err)
-			}
+			checkWhoamiJSON(t, out.Bytes())
 		}
 	}
 }
 
-func assertWhoamiFingerprint(t *testing.T, base, output string) {
+func checkWhoamiJSON(t *testing.T, raw []byte) {
 	t.Helper()
-	cert, err := client.ReadPublic(filepath.Join(base, "joined", "admin.crt"))
-	if err != nil {
-		t.Fatal(err)
+	var result map[string]any
+	if err := json.Unmarshal(raw, &result); err != nil || len(result) != 5 || result["identity"] != "agent-one" || result["repository"] != "origin/team/widget" {
+		t.Fatal("whoami JSON has an unexpected public schema", err)
 	}
-	leaf, err := clientcert.ParseCertificate(cert)
-	if err != nil || !strings.Contains(output, clientcert.Pin(leaf)) {
-		t.Fatal("whoami omitted public key fingerprint", err)
+	scope, ok := result["scope"].([]any)
+	if !ok || len(scope) != 1 || scope[0] != "origin/team/widget" {
+		t.Fatal("whoami omitted its saved scope")
 	}
 }
 
-func TestWhoamiProfilePrecedenceAndDeclaredCertificate(t *testing.T) {
+func TestWhoamiProfilePrecedence(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		args []string
 		env  string
 		want string
 	}{
-		{"current", nil, "", "operator"},
+		{"current", nil, "", "admin"},
 		{"environment", nil, "joined", "agent-one"},
-		{"flag", []string{"--profile", "operator"}, "joined", "operator"},
-		{"equals flag", []string{"--profile=operator"}, "missing", "operator"},
+		{"flag", []string{"--profile", "operator"}, "joined", "admin"},
+		{"equals flag", []string{"--profile=operator"}, "missing", "admin"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, out, diagnostic, private := whoamiFixture(t)
@@ -124,37 +115,37 @@ func TestWhoamiProfilePrecedenceAndDeclaredCertificate(t *testing.T) {
 			if code := a.run(t.Context(), args); code != 0 {
 				t.Fatal("whoami failed", code, diagnostic.String())
 			}
-			var result map[string]string
+			var result map[string]any
 			if err := json.Unmarshal(out.Bytes(), &result); err != nil || result["identity"] != tc.want {
-				t.Fatal("whoami used the wrong certificate", err)
+				t.Fatal("whoami used the wrong profile", err)
 			}
 			assertWhoamiNoSecrets(t, private, out.String()+diagnostic.String())
 		})
 	}
 }
 
-func TestWhoamiWorksWithoutAnyPrivateCredential(t *testing.T) {
+func TestWhoamiWorksWithoutCertificatesOrPrivateCredentials(t *testing.T) {
 	a, out, diagnostic, private := whoamiFixture(t)
-	for _, name := range []string{"admin.key", "push.key", "token"} {
+	for _, name := range []string{"admin.crt", "versioned.crt", "ca.crt", "admin.key", "push.key", "token"} {
 		path := filepath.Join(a.base, "joined", name)
-		if err := os.Remove(path); err != nil {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
 		if err := os.Mkdir(path, 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// An expired local certificate remains inspectable for renewal diagnosis.
+	// No certificate or credential is needed for saved metadata inspection.
 	a.config.Now = func() time.Time { return time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC) }
 	if code := a.run(t.Context(), []string{"whoami"}); code != 0 || !strings.Contains(out.String(), "agent-one") {
-		t.Fatal("whoami needed private credentials or a current certificate", code, diagnostic.String())
+		t.Fatal("whoami needed a certificate or private credential", code, diagnostic.String())
 	}
 	assertWhoamiNoSecrets(t, private, out.String()+diagnostic.String())
 }
 
 func TestWhoamiNeverOutputsKeyBytesOnRefusal(t *testing.T) {
 	for _, mode := range [][]string{nil, {"--json"}, {"--detail"}, {"--json", "--detail"}} {
-		for _, kind := range []string{"missing certificate", "malformed certificate", "key instead of certificate", "linked certificate", "unsafe certificate", "missing profile", "bad metadata", "no selection", "transport override", "arguments"} {
+		for _, kind := range []string{"missing metadata", "linked metadata", "unsafe metadata", "missing profile", "bad metadata", "no selection", "transport override", "arguments"} {
 			t.Run(kind+strings.Join(mode, " "), func(t *testing.T) {
 				a, out, diagnostic, private := whoamiFixture(t)
 				args := append([]string{"whoami"}, mode...)
@@ -173,21 +164,17 @@ func TestWhoamiNeverOutputsKeyBytesOnRefusal(t *testing.T) {
 }
 
 func breakWhoamiFixture(a *application, kind string, private []byte) ([]string, error) {
-	path := filepath.Join(a.base, "joined", "admin.crt")
+	path := filepath.Join(a.base, "joined", "installation.json")
 	switch kind {
-	case "missing certificate":
+	case "missing metadata":
 		return nil, os.Remove(path)
-	case "malformed certificate":
-		return nil, os.WriteFile(path, append([]byte("malformed\n"), private...), 0600)
-	case "key instead of certificate":
-		return nil, os.WriteFile(path, private, 0600)
-	case "linked certificate":
+	case "linked metadata":
 		if err := os.Remove(path); err != nil {
 			return nil, err
 		}
 		return nil, os.Symlink("admin.key", path)
-	case "unsafe certificate":
-		return nil, os.Chmod(path, 0666)
+	case "unsafe metadata":
+		return nil, os.Chmod(path, 0644)
 	case "missing profile":
 		return []string{"--profile", "absent"}, nil
 	case "bad metadata":

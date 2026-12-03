@@ -4,97 +4,35 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
+	"unicode/utf8"
 )
 
-// SelectedPublicProfile inspects only the selected profile's unique installation.json.
+// SelectedPublicProfile reads only the fixed installation.json. Paths in its
+// contents are metadata, never file-access authority for local inspection.
 func SelectedPublicProfile(base, name string) (Profile, string, error) {
 	return loadProfileWithReader(base, name, func(dir string) (Profile, error) {
-		data, err := readProfilePublicFile(dir, "installation.json", "")
-		if err != nil {
-			return Profile{}, err
+		path := filepath.Join(dir, "installation.json")
+		info, err := os.Lstat(path)
+		if err != nil || !safeInspectionFile(info) {
+			return Profile{}, fileFailure(path, "profile", nil)
 		}
-		p, err := parseProfile(dir, data)
-		if err == nil {
-			_, err = publicProfileFileInfo(dir, "installation.json", p.AdminKey)
+		data, err := readCheckedFile(path, true, info)
+		if err != nil || !utf8.Valid(data) {
+			return Profile{}, fileFailure(path, "profile", nil)
 		}
-		return p, err
+		return parseProfile(dir, data)
 	})
 }
 
-// ReadProfileCertificate opens only the exact public certificate named by the profile.
-func ReadProfileCertificate(dir string, p Profile) ([]byte, error) {
-	path := p.AdminCert
-	if path == "" {
-		path = filepath.Join(dir, "admin.crt")
-	}
-	if filepath.Dir(path) != dir || filepath.Ext(path) != ".crt" {
-		return nil, fileFailure(path, "read", nil)
-	}
-	return readProfilePublicFile(dir, filepath.Base(path), p.AdminKey)
-}
-
-func readProfilePublicFile(dir, name, key string) ([]byte, error) {
-	info, err := publicProfileFileInfo(dir, name, key)
-	if err != nil {
-		return nil, err
-	}
-	return readCheckedFile(filepath.Join(dir, name), false, info)
-}
-
-func publicProfileFileInfo(dir, name, key string) (fs.FileInfo, error) {
-	path := filepath.Join(dir, name)
-	info, err := os.Lstat(path)
-	if err != nil || !uniqueProfileFile(info) {
-		return nil, fileFailure(path, "read", err)
-	}
-	keys := []string{filepath.Join(dir, "admin.key"), filepath.Join(dir, UplinkPushKeyFile), filepath.Join(dir, "token")}
-	if key != "" {
-		keys = append(keys, key)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, fileFailure(path, "read", err)
-	}
-	exactName := false
-	for _, entry := range entries {
-		exactName = exactName || entry.Name() == name
-		lower := strings.ToLower(entry.Name())
-		if strings.HasSuffix(lower, ".key") || strings.HasSuffix(lower, ".key.tmp") {
-			keys = append(keys, filepath.Join(dir, entry.Name()))
-		}
-	}
-	if !exactName {
-		return nil, fileFailure(path, "read", nil)
-	}
-	if !distinctFromPrivateFiles(info, keys) {
-		return nil, fileFailure(path, "read", nil)
-	}
-	return info, nil
-}
-
-func distinctFromPrivateFiles(info fs.FileInfo, keys []string) bool {
-	for _, keyPath := range keys {
-		private, err := os.Stat(keyPath)
-		if os.IsNotExist(err) {
-			continue
-		}
-		if err != nil || os.SameFile(info, private) {
-			return false
-		}
-	}
-	return true
-}
-
 func matchesProfileFile(expected, info fs.FileInfo) bool {
-	return expected == nil || os.SameFile(expected, info) && uniqueProfileFile(info)
+	return expected == nil || os.SameFile(expected, info) && safeInspectionFile(info)
 }
 
-func uniqueProfileFile(info fs.FileInfo) bool {
-	if info == nil || !info.Mode().IsRegular() {
+func safeInspectionFile(info fs.FileInfo) bool {
+	if info == nil || !info.Mode().IsRegular() || info.Mode() & ^fs.FileMode(0600) != 0 || !owned(info, 077) {
 		return false
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	return ok && stat.Nlink == 1
+	return ok && stat.Nlink == 1 && info.Size() <= 1<<20
 }

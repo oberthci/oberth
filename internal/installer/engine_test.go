@@ -101,6 +101,9 @@ func TestResumablePrivateEnrollmentContract(t *testing.T) {
 	t.Run("missing administrator key refuses", func(t *testing.T) {
 		f := setup(t)
 		r := apply(t, f, prepare(t, f))
+		if r.Profile.Identity != "admin" {
+			t.Fatal("installation omitted its saved administrator identity")
+		}
 		if err := os.Remove(r.Profile.AdminKey); err != nil {
 			t.Fatal(err)
 		}

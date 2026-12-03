@@ -232,6 +232,7 @@ func prepareJoin(dir string, invitation model.InvitationFile) (localKeys, error)
 
 func saveJoinFiles(dir string, result model.InviteCertificate, ca []byte, metadata Profile) error {
 	metadata.SSHURL = result.SSHURL
+	metadata.Identity, metadata.Scope = result.Identity, result.Scope
 	profile, _ := json.Marshal(metadata)
 	for name, data := range map[string][]byte{"admin.crt": []byte(result.Certificate), UplinkCAFile: ca, "installation.json": profile} {
 		if err := WritePrivate(filepath.Join(dir, name), data); err != nil {

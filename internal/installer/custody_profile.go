@@ -89,7 +89,7 @@ func (e *Engine) saveProfile(ctx context.Context, p *Plan, i Identities, a admin
 }
 func (e *Engine) profileForPlan(p *Plan) (Profile, error) {
 	profile := Profile{
-		Version: 1, ServerVersion: p.release.Version(), Context: p.choices.Context,
+		Identity: "admin", Version: 1, ServerVersion: p.release.Version(), Context: p.choices.Context,
 		ClusterUID: p.uid, ServerURL: p.choices.URL, MCPURL: p.choices.URL + "/mcp",
 		BootstrapPending:  true,
 		Ready:             p.previous.Ready,

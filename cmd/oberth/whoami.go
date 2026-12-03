@@ -4,15 +4,13 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strings"
-	"time"
+	"unicode"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
-	"github.com/oberthci/oberth/internal/clientcert"
 )
 
-// whoami inspects public local files only. It does not authenticate to a server
-// or infer live authorization from a saved certificate.
+// whoami reports saved metadata without loading certificates or credentials.
 func whoami(s *flowSession, args []string) error {
 	f := flowFlags("whoami")
 	if _, err := parseFlow(f, args); err != nil {
@@ -35,38 +33,42 @@ func whoami(s *flowSession, args []string) error {
 	if !validWhoamiProfile(profile, dir) {
 		return flowError("whoami_metadata", nil)
 	}
-	raw, err := client.ReadProfileCertificate(dir, profile)
+	repository, err := s.git("config", "--get", "oberth.repository")
 	if err != nil {
-		return flowError("whoami_certificate", nil)
+		repository = ""
 	}
-	cert, err := clientcert.ParseCertificate(raw)
-	if err != nil || !validWhoamiName(cert.Subject.CommonName) {
-		return flowError("whoami_certificate", err)
+	if repository != "" && !validWhoamiName(repository) {
+		return flowError("whoami_metadata", nil)
 	}
 	result := localIdentity{
-		Source:  "local certificate; live scope and revocation not checked",
 		Profile: filepath.Base(dir), ServerURL: profile.ServerURL,
-		Identity: cert.Subject.CommonName, KeyFingerprint: clientcert.Pin(cert),
-		ExpiresAt: cert.NotAfter.UTC().Format(time.RFC3339),
+		Identity: profile.Identity, Scope: profile.Scope, Repository: repository,
 	}
 	s.last, _ = json.Marshal(result)
-	return s.fact("%s\nprofile: %s\nserver: %s\nidentity: %s\nkey fingerprint (SHA-256): %s\nexpires: %s", result.Source, result.Profile, result.ServerURL, result.Identity, result.KeyFingerprint, result.ExpiresAt)
+	return s.fact("profile: %s\nserver: %s\nidentity: %s\nsaved scope: %s\nrepository: %s", result.Profile, result.ServerURL, result.Identity, strings.Join(result.Scope, ", "), result.Repository)
 }
 
 func validWhoamiProfile(profile client.Profile, dir string) bool {
 	server, err := apicontract.ParseServerAddress(profile.ServerURL)
-	return err == nil && server.Scheme == "https" && validWhoamiName(filepath.Base(dir))
+	if err != nil || server.Scheme != "https" || !validWhoamiName(filepath.Base(dir)) || profile.Identity != "" && !validWhoamiName(profile.Identity) {
+		return false
+	}
+	for _, scope := range profile.Scope {
+		if !validWhoamiName(scope) {
+			return false
+		}
+	}
+	return true
 }
 
 func validWhoamiName(name string) bool {
-	return name != "" && len(name) <= 256 && strings.TrimSpace(name) == name && !strings.ContainsAny(name, "\r\n\x00")
+	return name != "" && len(name) <= 256 && strings.TrimSpace(name) == name && !strings.ContainsFunc(name, unicode.IsControl)
 }
 
 type localIdentity struct {
-	Source         string `json:"source"`
-	Profile        string `json:"profile"`
-	ServerURL      string `json:"server_url"`
-	Identity       string `json:"identity"`
-	KeyFingerprint string `json:"key_fingerprint"`
-	ExpiresAt      string `json:"expires_at"`
+	Profile    string   `json:"profile"`
+	ServerURL  string   `json:"server_url"`
+	Identity   string   `json:"identity"`
+	Scope      []string `json:"scope"`
+	Repository string   `json:"repository"`
 }

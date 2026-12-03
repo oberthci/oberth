@@ -15,13 +15,15 @@ import (
 
 // Profile is public installation metadata; credential paths are fixed by its directory.
 type Profile struct {
-	Uplink     bool   `json:"uplink,omitempty"`
-	ServerURL  string `json:"server_url"`
-	SSHURL     string `json:"ssh_url,omitempty"`
-	AdminKey   string `json:"admin_key,omitempty"`
-	AdminCert  string `json:"admin_certificate,omitempty"`
-	CAFile     string `json:"ca_file,omitempty"`
-	KnownHosts string `json:"known_hosts,omitempty"`
+	Identity   string   `json:"identity,omitempty"`
+	Scope      []string `json:"scope,omitempty"`
+	Uplink     bool     `json:"uplink,omitempty"`
+	ServerURL  string   `json:"server_url"`
+	SSHURL     string   `json:"ssh_url,omitempty"`
+	AdminKey   string   `json:"admin_key,omitempty"`
+	AdminCert  string   `json:"admin_certificate,omitempty"`
+	CAFile     string   `json:"ca_file,omitempty"`
+	KnownHosts string   `json:"known_hosts,omitempty"`
 }
 
 // ProfileDir returns one context's directory without accepting path components.

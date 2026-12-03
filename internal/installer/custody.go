@@ -14,6 +14,7 @@ import (
 
 // Profile contains public endpoints, identity and credential paths, never keys.
 type Profile struct {
+	Identity          string `json:"identity,omitempty"`
 	Namespace         string `json:"namespace"`
 	PipelineNamespace string `json:"pipeline_namespace,omitempty"`
 	HTTPSNodePort     int    `json:"https_node_port,omitempty"`

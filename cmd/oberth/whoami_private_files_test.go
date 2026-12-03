@@ -53,16 +53,17 @@ func whoamiPrivatePaths(t *testing.T, base string, private []byte) []string {
 	var paths []string
 	for _, name := range []string{"joined", "operator"} {
 		dir := filepath.Join(base, name)
-		profile := client.Profile{ServerURL: "https://oberth.invalid", AdminKey: filepath.Join(dir, "client.key")}
+		profile := client.Profile{Identity: "saved-" + name, Scope: []string{"origin/team/widget"}, ServerURL: "https://oberth.invalid", AdminKey: filepath.Join(dir, "client.key"), CAFile: filepath.Join(dir, "ca.crt"), KnownHosts: filepath.Join(dir, "known_hosts")}
 		if name == "operator" {
 			profile.AdminCert = filepath.Join(dir, "versioned.crt")
 		}
 		writeWhoamiProfile(t, dir, profile)
-		if err := os.WriteFile(profile.AdminKey, private, 0600); err != nil {
-			t.Fatal(err)
-		}
-		for _, file := range []string{"client.key", "admin.key", "push.key", "token"} {
-			paths = append(paths, filepath.Join(dir, file))
+		for _, file := range []string{"client.key", "admin.key", "push.key", "token", "admin.crt", "versioned.crt", "ca.crt", "known_hosts"} {
+			path := filepath.Join(dir, file)
+			if err := os.WriteFile(path, private, 0600); err != nil {
+				t.Fatal("fixture write failed")
+			}
+			paths = append(paths, path)
 		}
 	}
 	return paths
@@ -100,52 +101,9 @@ func checkWhoamiPrivateReplacement(t *testing.T, path, want string, output func(
 	}
 }
 
-func TestWhoamiCertificateCannotSelectPrivatePath(t *testing.T) {
-	for _, mode := range whoamiModes() {
-		for _, file := range []string{"admin.key", "push.key", "client.key", "client.pem", "private.crt"} {
-			t.Run(file+strings.Join(mode, " "), func(t *testing.T) {
-				a, _, _, _ := whoamiFixture(t)
-				dir := filepath.Join(a.base, "joined")
-				path := filepath.Join(dir, file)
-				keyPath := filepath.Join(dir, "client.key")
-				if file == "private.crt" {
-					keyPath = dir + "/./" + file
-				}
-				writeWhoamiProfile(t, dir, client.Profile{ServerURL: "https://oberth.invalid", AdminCert: path, AdminKey: keyPath})
-				checkWhoamiPrivateCertificate(t, a, append([]string{"whoami"}, mode...), path)
-			})
-		}
-	}
-}
-
-func checkWhoamiPrivateCertificate(t *testing.T, a application, args []string, path string) {
-	t.Helper()
-	// A certificate at a private-key path must never be opened, even
-	// when its contents would otherwise produce a valid identity.
-	cert, err := os.ReadFile(filepath.Join(filepath.Dir(path), "admin.crt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var wantDiagnostic string
-	for _, content := range [][]byte{cert, []byte("garbage")} {
-		if err := os.WriteFile(path, content, 0600); err != nil {
-			t.Fatal(err)
-		}
-		out, diagnostic := &bytes.Buffer{}, &bytes.Buffer{}
-		a.out, a.diagnostic = out, diagnostic
-		if code := a.run(t.Context(), args); code == 0 || out.Len() != 0 || diagnostic.Len() == 0 {
-			t.Fatal("whoami accepted a private-key path as a certificate", code)
-		}
-		if wantDiagnostic != "" && diagnostic.String() != wantDiagnostic {
-			t.Fatal("private file replacement changed refusal output")
-		}
-		wantDiagnostic = diagnostic.String()
-	}
-}
-
 func TestWhoamiAcceptsLongPublicMetadata(t *testing.T) {
 	for _, mode := range whoamiModes() {
-		for _, field := range []string{"server_path", "certificate_identity", "profile_name"} {
+		for _, field := range []string{"server_path", "identity", "profile_name"} {
 			t.Run(field+strings.Join(mode, " "), func(t *testing.T) {
 				const name = "continuousintegration"
 				a, out, diagnostic, private := whoamiFixture(t)
@@ -154,8 +112,8 @@ func TestWhoamiAcceptsLongPublicMetadata(t *testing.T) {
 				switch field {
 				case "server_path":
 					profile.ServerURL += "/" + name
-				case "certificate_identity":
-					writeWhoamiIdentity(t, dir, name)
+				case "identity":
+					profile.Identity = name
 				case "profile_name":
 					newDir := filepath.Join(a.base, name)
 					if err := os.Rename(dir, newDir); err != nil {
