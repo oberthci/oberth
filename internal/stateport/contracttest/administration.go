@@ -2,8 +2,10 @@ package contracttest
 
 import (
 	"context"
+	"errors"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +21,7 @@ type AdministrationPort interface {
 	ImportIssues(context.Context, stateport.Action, stateport.IssueImport) (stateport.IssueImportResult, error)
 	CreateIssue(context.Context, stateport.Action, model.Issue) (model.Issue, error)
 	UpdateIssue(context.Context, stateport.Action, model.IssuePatch) (model.Issue, error)
-	ChangeGrant(context.Context, stateport.Action, stateport.GrantChange) (stateport.AuthoritySnapshot, error)
+	ChangeGrant(context.Context, stateport.Action, stateport.GrantChange, func(stateport.AuthoritySnapshot) error) (stateport.AuthoritySnapshot, error)
 	Grants(context.Context, []string) (stateport.AuthoritySnapshot, error)
 	RecordAdministration(context.Context, stateport.Action, model.AuditAction) error
 	AdministrativeAudit(context.Context, []string, stateport.AdministrativeFilter) ([]stateport.AuditRecord, error)
@@ -36,6 +38,7 @@ type AdministrationFixture struct {
 
 func AdministrationSuite(t *testing.T, factory func(*testing.T) AdministrationFixture) {
 	for name, check := range map[string]func(*testing.T, AdministrationFixture){
+		"validated_grant":        checkGrantValidation,
 		"invalid_grant":          checkInvalidGrant,
 		"dismiss_pending_only":   checkPendingGrantDismissal,
 		"issue_read_scope":       checkIssueReadScope,
@@ -69,7 +72,7 @@ func checkGrantKinds(t *testing.T, f AdministrationFixture) {
 	kinds := []stateport.GrantKind{stateport.GrantStorePath, stateport.GrantSecret, stateport.GrantConfigMap, stateport.GrantImagePull, stateport.GrantPVC, stateport.GrantDevice, stateport.GrantAudience, stateport.GrantCapability, stateport.GrantSourcePin}
 	for _, kind := range kinds {
 		g := administrativeGrant(kind)
-		out, err := f.Port.ChangeGrant(ctx, administrativeAction(string(kind)), g)
+		out, err := f.Port.ChangeGrant(ctx, administrativeAction(string(kind)), g, nil)
 		mustRun(t, err)
 		if out.Revision != initial.Authority.Revision+int64(len(out.Grants)) {
 			t.Fatal("generation or full snapshot lost", out)
@@ -81,7 +84,7 @@ func checkGrantKinds(t *testing.T, f AdministrationFixture) {
 	}
 	g := out.Authority.Grants[0].Clone()
 	g.Repository = "origin/team/hidden"
-	all, err := f.Port.ChangeGrant(ctx, administrativeAction("hidden-grant"), g)
+	all, err := f.Port.ChangeGrant(ctx, administrativeAction("hidden-grant"), g, nil)
 	mustRun(t, err)
 	if len(all.Grants) != len(kinds)+1 {
 		t.Fatal("change returned a partial generation", all)
@@ -106,10 +109,10 @@ func checkGrantKinds(t *testing.T, f AdministrationFixture) {
 
 func checkGrantRevokeAndCopies(t *testing.T, f AdministrationFixture, g stateport.GrantChange) {
 	g.Revoke = true
-	first, err := f.Port.ChangeGrant(t.Context(), administrativeAction("revoke"), g)
+	first, err := f.Port.ChangeGrant(t.Context(), administrativeAction("revoke"), g, nil)
 	mustRun(t, err)
 	g.Revoke = false
-	second, err := f.Port.ChangeGrant(t.Context(), administrativeAction("approve"), g)
+	second, err := f.Port.ChangeGrant(t.Context(), administrativeAction("approve"), g, nil)
 	mustRun(t, err)
 	if second.Revision != first.Revision+1 {
 		t.Fatal("grant generation lost", first, second)
@@ -248,17 +251,17 @@ func checkGrantRollback(t *testing.T, f AdministrationFixture) {
 	f.Repository(t, "origin/team/hidden")
 	g := stateport.GrantChange{Kind: stateport.GrantPVC, Repository: administrativeRepo, Path: "claim", Tier: "ci"}
 	assertAdministrativeRollback(t, f, func(a stateport.Action) error {
-		v, err := f.Port.ChangeGrant(t.Context(), a, g)
+		v, err := f.Port.ChangeGrant(t.Context(), a, g, nil)
 		if v.Revision != 0 {
 			t.Fatal("returned uncommitted snapshot", v)
 		}
 		return err
 	})
 	g.Repository = "origin/team/hidden"
-	_, err := f.Port.ChangeGrant(t.Context(), administrativeAction("claim-after-rollback"), g)
+	_, err := f.Port.ChangeGrant(t.Context(), administrativeAction("claim-after-rollback"), g, nil)
 	mustRun(t, err)
 	g.Repository = administrativeRepo
-	if _, err = f.Port.ChangeGrant(t.Context(), administrativeAction("foreign-claim"), g); err == nil {
+	if _, err = f.Port.ChangeGrant(t.Context(), administrativeAction("foreign-claim"), g, nil); err == nil {
 		t.Fatal("PVC owner changed")
 	}
 }
@@ -278,7 +281,7 @@ func checkUpstreamRollback(t *testing.T, f AdministrationFixture) {
 func checkInvalidGrant(t *testing.T, f AdministrationFixture) {
 	before := administrationState(t, f)
 	for _, kind := range []stateport.GrantKind{"unknown", "release_identity"} {
-		if _, err := f.Port.ChangeGrant(t.Context(), administrativeAction("invalid-kind"), stateport.GrantChange{Kind: kind, Repository: administrativeRepo}); err == nil {
+		if _, err := f.Port.ChangeGrant(t.Context(), administrativeAction("invalid-kind"), stateport.GrantChange{Kind: kind, Repository: administrativeRepo}, nil); err == nil {
 			t.Fatal("unsupported grant kind accepted", kind)
 		}
 	}
@@ -303,24 +306,24 @@ func checkPendingGrantDismissal(t *testing.T, f AdministrationFixture) {
 	pending.Path = "pending/key"
 	pending.Dismiss = true
 	for _, key := range []string{"dismiss-pending", "dismiss-pending-again"} {
-		_, err := f.Port.ChangeGrant(t.Context(), administrativeAction(key), pending)
+		_, err := f.Port.ChangeGrant(t.Context(), administrativeAction(key), pending, nil)
 		mustRun(t, err)
 	}
 	for _, revoked := range []bool{false, true} {
 		g := administrativeGrant(stateport.GrantStorePath)
 		g.Path = map[bool]string{false: "approved/key", true: "revoked/key"}[revoked]
-		_, err := f.Port.ChangeGrant(t.Context(), administrativeAction(g.Path+"-approve"), g)
+		_, err := f.Port.ChangeGrant(t.Context(), administrativeAction(g.Path+"-approve"), g, nil)
 		mustRun(t, err)
 		if revoked {
 			g.Revoke = true
-			_, err = f.Port.ChangeGrant(t.Context(), administrativeAction(g.Path+"-revoke"), g)
+			_, err = f.Port.ChangeGrant(t.Context(), administrativeAction(g.Path+"-revoke"), g, nil)
 			mustRun(t, err)
 		}
 		before := administrationState(t, f)
 		changes := observeChanges(t, f.Port)
 		g.Revoke = false
 		g.Dismiss = true
-		_, err = f.Port.ChangeGrant(t.Context(), administrativeAction(g.Path+"-dismiss"), g)
+		_, err = f.Port.ChangeGrant(t.Context(), administrativeAction(g.Path+"-dismiss"), g, nil)
 		if err == nil {
 			t.Fatal("dismiss ended an approved or revoked grant")
 		}
@@ -351,5 +354,43 @@ func checkReservedGlobalUpstream(t *testing.T, f AdministrationFixture) {
 	}
 	if !reflect.DeepEqual(before, administrationState(t, f)) {
 		t.Fatal("reserved name wrote state")
+	}
+}
+
+func checkGrantValidation(t *testing.T, f AdministrationFixture) {
+	f.Repository(t, "origin/team/hidden")
+	retained := stateport.GrantChange{Kind: stateport.GrantSourcePin, Repository: "origin/team/hidden", Path: "origin/team/old"}
+	_, err := f.Port.ChangeGrant(t.Context(), administrativeAction("retained-pin"), retained, nil)
+	mustRun(t, err)
+	before := administrationState(t, f)
+	changed := observeChanges(t, f.Port)
+	rejected := errors.New("policy limit")
+	candidate := stateport.GrantChange{Kind: stateport.GrantSourcePin, Repository: administrativeRepo, Path: "origin/team/new"}
+	checks := 0
+	snapshot, err := f.Port.ChangeGrant(t.Context(), administrativeAction("rejected-pin"), candidate, func(next stateport.AuthoritySnapshot) error {
+		checks++
+		assertGrantValidationSnapshot(t, next, before.Authority.Revision, []stateport.GrantChange{retained, candidate})
+		return rejected
+	})
+	if checks != 1 || !errors.Is(err, rejected) || snapshot.Revision != 0 {
+		t.Fatal("grant validation did not refuse the proposed generation", checks, snapshot, err)
+	}
+	if !reflect.DeepEqual(before, administrationState(t, f)) {
+		t.Fatal("failed validation committed grant, revision, audit or event")
+	}
+	unchangedSignal(t, changed)
+}
+
+func assertGrantValidationSnapshot(t *testing.T, next stateport.AuthoritySnapshot, revision int64, expected []stateport.GrantChange) {
+	t.Helper()
+	if next.Revision != revision+1 || len(next.Grants) != len(expected) {
+		t.Fatal("validator did not receive complete proposed generation", next)
+	}
+	for _, want := range expected {
+		if !slices.ContainsFunc(next.Grants, func(g stateport.GrantChange) bool {
+			return g.Kind == want.Kind && g.Repository == want.Repository && g.Path == want.Path
+		}) {
+			t.Fatal("validator lost retained or candidate grant", next)
+		}
 	}
 }

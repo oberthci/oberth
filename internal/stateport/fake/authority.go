@@ -22,7 +22,7 @@ func (m *runMemory) grantSnapshot(scope []string) stateport.AuthoritySnapshot {
 	sort.Slice(v.Grants, func(i, j int) bool { return grantKey(v.Grants[i]) < grantKey(v.Grants[j]) })
 	return v
 }
-func (f *Runs) ChangeGrant(ctx context.Context, a stateport.Action, g stateport.GrantChange) (stateport.AuthoritySnapshot, error) {
+func (f *Runs) ChangeGrant(ctx context.Context, a stateport.Action, g stateport.GrantChange, validate func(stateport.AuthoritySnapshot) error) (stateport.AuthoritySnapshot, error) {
 	var out stateport.AuthoritySnapshot
 	err := f.movingChange(ctx, "ChangeGrant", a.Events, func(m *runMemory) error {
 
@@ -37,8 +37,13 @@ func (f *Runs) ChangeGrant(ctx context.Context, a stateport.Action, g stateport.
 
 		m.grants[grantKey(g)] = g.Clone()
 		m.grantRevision++
-		m.appendAudit(model.AuditAction{Actor: a.Actor, Action: "authority.changed", ResourceType: "authority", ResourceID: g.Repository, Details: jsonValue(map[string]any{"reason": a.Reason, "grant": g})})
 		out = m.grantSnapshot(nil)
+		if validate != nil {
+			if err := validate(out); err != nil {
+				return err
+			}
+		}
+		m.appendAudit(model.AuditAction{Actor: a.Actor, Action: "authority.changed", ResourceType: "authority", ResourceID: g.Repository, Details: jsonValue(map[string]any{"reason": a.Reason, "grant": g})})
 		return nil
 	})
 	if err != nil {

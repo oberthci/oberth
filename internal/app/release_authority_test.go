@@ -99,7 +99,7 @@ func grantAudience(t *testing.T, p *store.Store, step string) {
 	t.Helper()
 	_, err := p.ChangeGrant(t.Context(), stateport.Action{Actor: request().Actor.Identity}, stateport.GrantChange{
 		Kind: stateport.GrantAudience, Repository: request().Repository, File: ".oberth/release.yaml", Step: step, Path: "publisher",
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

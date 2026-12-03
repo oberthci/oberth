@@ -47,7 +47,7 @@ func TestRepositoryRemovalCheckRollsBackCascadesWithoutAuditOrNotification(t *te
 	a := stateport.Action{Actor: "operator"}
 	before, err := s.ChangeGrant(t.Context(), a, stateport.GrantChange{
 		Kind: stateport.GrantStorePath, Repository: repo.Canonical, File: "build.yaml", Step: "build", Path: "registry/key",
-	})
+	}, nil)
 	requireOK(t, err)
 	head, changes := independentHead(t, s.readers), observeChanges(t, s)
 	requireOK(t, s.CheckRepositoryRemoval(t.Context(), repo.ID))

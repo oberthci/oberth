@@ -37,7 +37,7 @@ func secretTarget() apicontract.SecretPutArgs {
 }
 func approveSecret(t *testing.T, p *peopleFixture, q apicontract.SecretPutArgs) {
 	t.Helper()
-	_, err := p.state.ChangeGrant(t.Context(), stateport.Action{Actor: admin().Identity}, stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret})
+	_, err := p.state.ChangeGrant(t.Context(), stateport.Action{Actor: admin().Identity}, stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestSecretWriterRefusesAnotherRepositoryAndUnapprovedTuple(t *testing.T) {
 			case "secret":
 				q.Secret = "other/path"
 			case "revoked":
-				_, err := p.state.ChangeGrant(t.Context(), stateport.Action{Actor: admin().Identity}, stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret, Revoke: true})
+				_, err := p.state.ChangeGrant(t.Context(), stateport.Action{Actor: admin().Identity}, stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret, Revoke: true}, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -204,7 +204,7 @@ func TestSecretRevokedAfterPreparationIsNeverWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = p.state.ChangeGrant(ctx, stateport.Action{Actor: admin().Identity}, stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: target.Repo, File: target.Workflow, Step: target.Step, Path: target.Secret, Revoke: true})
+	_, err = p.state.ChangeGrant(ctx, stateport.Action{Actor: admin().Identity}, stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: target.Repo, File: target.Workflow, Step: target.Step, Path: target.Secret, Revoke: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

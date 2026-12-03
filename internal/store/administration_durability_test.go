@@ -37,7 +37,7 @@ func TestAdministrationLateFailureRollsBackWholeDatabase(t *testing.T) {
 func changeAdministration(ctx context.Context, s *Store, a stateport.Action, kind string) error {
 	switch kind {
 	case "grant":
-		_, err := s.ChangeGrant(ctx, a, stateport.GrantChange{Kind: stateport.GrantPVC, Repository: "origin/team/repo", Path: "claim", Tier: "ci"})
+		_, err := s.ChangeGrant(ctx, a, stateport.GrantChange{Kind: stateport.GrantPVC, Repository: "origin/team/repo", Path: "claim", Tier: "ci"}, nil)
 		return err
 	case "audit":
 		return s.RecordAdministration(ctx, a, model.AuditAction{Actor: a.Actor, Action: "not committed", ResourceType: "repository", ResourceID: "origin/team/repo"})
@@ -51,7 +51,7 @@ func TestAdministrationSurvivesReopen(t *testing.T) {
 	s := testStore(t)
 	atomicRepository(t, s)
 	a := stateport.Action{Actor: "operator", Reason: "approved"}
-	g, err := s.ChangeGrant(t.Context(), a, stateport.GrantChange{Kind: stateport.GrantAudience, Repository: "origin/team/repo", File: ".oberth/release.yaml", Step: "publish", Path: "publisher"})
+	g, err := s.ChangeGrant(t.Context(), a, stateport.GrantChange{Kind: stateport.GrantAudience, Repository: "origin/team/repo", File: ".oberth/release.yaml", Step: "publish", Path: "publisher"}, nil)
 	requireOK(t, err)
 	requireOK(t, s.RecordAdministration(t.Context(), a, model.AuditAction{Actor: a.Actor, Action: "backup.completed", ResourceType: "installation", Details: `{"bytes":1}`}))
 	records, err := s.AdministrativeAudit(t.Context(), nil, stateport.AdministrativeFilter{Limit: 200})

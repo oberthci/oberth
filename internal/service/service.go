@@ -12,6 +12,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
 const readTimeout = 10 * time.Second
@@ -39,6 +40,7 @@ type Config struct {
 	Now          func() time.Time
 }
 type Service struct {
+	sourcePolicy   workflowpolicy.SourcePolicy
 	eventReads     readGroup[model.EventPage]
 	runReads       readGroup[stateport.RunState]
 	promotionReads readGroup[promotionSnapshot]
@@ -70,9 +72,14 @@ func New(ctx context.Context, c Config) (*Service, error) {
 	if err := c.People.ReleaseRoutes.Validate(); err != nil {
 		return nil, err
 	}
+	policy, err := workflowpolicy.ParseSourcePolicy(c.People.SourcePolicy)
+	if err != nil {
+		return nil, err
+	}
+	c.People.SourcePolicy = nil
 	c.People.ReleaseRoutes = c.People.ReleaseRoutes.Clone()
 	life, cancel := context.WithCancel(ctx)
-	return &Service{gates: map[string]*gate{}, timers: map[string]Timer{}, c: c, ctx: life, cancel: cancel, scans: make(map[string]chan struct{}), slots: make(chan struct{}, 2)}, nil
+	return &Service{sourcePolicy: policy, gates: map[string]*gate{}, timers: map[string]Timer{}, c: c, ctx: life, cancel: cancel, scans: make(map[string]chan struct{}), slots: make(chan struct{}, 2)}, nil
 }
 func (s *Service) Shutdown(ctx context.Context) error { return s.stopMoving(ctx) }
 

@@ -83,7 +83,7 @@ func (s *Service) changeGrant(ctx context.Context, c apicontract.Caller, g state
 	// Revocation commits its exact tuple even if another tuple prevents rebuild.
 	// Publish's callback and the resulting generation are protected by C10's fence.
 	if g.Revoke || g.Dismiss {
-		snapshot, err := s.c.People.Grants.ChangeGrant(ctx, s.peopleAction(c.Actor, "authority.changed", reason, g.Repository), g)
+		snapshot, err := s.c.People.Grants.ChangeGrant(ctx, s.peopleAction(c.Actor, "authority.changed", reason, g.Repository), g, nil)
 		if err != nil {
 			return grantOutcome{}, err
 		}
@@ -97,7 +97,11 @@ func (s *Service) changeGrant(ctx context.Context, c apicontract.Caller, g state
 		return outcome, nil
 	}
 	unsynced, err := s.c.People.Publication.Publish(ctx, g.Repository, func(ctx context.Context) (stateport.AuthoritySnapshot, error) {
-		return s.c.People.Grants.ChangeGrant(ctx, s.peopleAction(c.Actor, "authority.changed", reason, g.Repository), g)
+		var validate func(stateport.AuthoritySnapshot) error
+		if g.Kind == stateport.GrantSourcePin {
+			validate = s.validateSourcePolicy
+		}
+		return s.c.People.Grants.ChangeGrant(ctx, s.peopleAction(c.Actor, "authority.changed", reason, g.Repository), g, validate)
 	})
 	return grantOutcome{unsynced: unsynced != nil}, err
 }

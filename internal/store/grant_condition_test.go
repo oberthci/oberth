@@ -12,7 +12,7 @@ func TestGrantConditionRoundTripAndAudit(t *testing.T) {
 	s := testStore(t)
 	r := atomicRepository(t, s)
 	g := stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: r.Canonical, File: ".oberth/build.yaml", Step: "build", Path: "ci/private", DefaultBranchOnly: true}
-	_, err := s.ChangeGrant(t.Context(), stateport.Action{Actor: "administrator"}, g)
+	_, err := s.ChangeGrant(t.Context(), stateport.Action{Actor: "administrator"}, g, nil)
 	requireOK(t, err)
 	snapshot, err := s.Grants(t.Context(), []string{r.Canonical})
 	requireOK(t, err)
@@ -31,7 +31,7 @@ func TestGrantConditionRoundTripAndAudit(t *testing.T) {
 		t.Fatal("audit lost condition", err)
 	}
 	g.Revoke = true
-	_, err = s.ChangeGrant(t.Context(), stateport.Action{Actor: "administrator"}, g)
+	_, err = s.ChangeGrant(t.Context(), stateport.Action{Actor: "administrator"}, g, nil)
 	requireOK(t, err)
 	snapshot, err = s.Grants(t.Context(), []string{r.Canonical})
 	requireOK(t, err)

@@ -103,7 +103,7 @@ func TestSecretPresenceChecksEveryReadableAccount(t *testing.T) {
 			case "default":
 				kinds = []identityname.Kind{identityname.StepCIDefault}
 			}
-			_, err := p.state.ChangeGrant(t.Context(), stateport.Action{Actor: admin().Identity}, stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret, DefaultBranchOnly: mode == "default"})
+			_, err := p.state.ChangeGrant(t.Context(), stateport.Action{Actor: admin().Identity}, stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret, DefaultBranchOnly: mode == "default"}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

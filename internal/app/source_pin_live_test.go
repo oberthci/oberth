@@ -38,7 +38,7 @@ func TestLiveSourcePinChangesReachAdmissionWithActiveRun(t *testing.T) {
 	s := f.new(t)
 	change := func(consumer, producer string, revoke bool) {
 		t.Helper()
-		_, err := f.runs.ChangeGrant(t.Context(), stateport.Action{Actor: "operator", Reason: "source policy"}, stateport.GrantChange{Kind: stateport.GrantSourcePin, Repository: consumer, Path: producer, Revoke: revoke})
+		_, err := f.runs.ChangeGrant(t.Context(), stateport.Action{Actor: "operator", Reason: "source policy"}, stateport.GrantChange{Kind: stateport.GrantSourcePin, Repository: consumer, Path: producer, Revoke: revoke}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -82,7 +82,7 @@ func TestChangeGrantCapabilitySizeBound(t *testing.T) {
 			body := []byte(`"` + strings.Repeat("x", size-2) + `"`)
 			grant := stateport.GrantChange{Kind: stateport.GrantCapability, Repository: repo.Canonical, Capability: body}
 			before := databaseContents(t, s.readers)
-			snapshot, err := s.ChangeGrant(t.Context(), stateport.Action{Actor: "operator"}, grant)
+			snapshot, err := s.ChangeGrant(t.Context(), stateport.Action{Actor: "operator"}, grant, nil)
 			if size > 16<<10 {
 				if databaseContents(t, s.readers) != before {
 					t.Error("oversized capability changed grants, revision, audit or events")

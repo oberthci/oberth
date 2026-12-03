@@ -49,7 +49,7 @@ func grantBuildAndRelease(t *testing.T, f *fixture, r app.Request) {
 	t.Helper()
 	for _, file := range []string{".oberth/build.yaml", ".oberth/release.yaml"} {
 		grant := stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: r.Repository, File: file, Step: "build", Path: "ci/token"}
-		if _, err := f.runs.ChangeGrant(t.Context(), stateport.Action{Actor: r.Actor.Identity}, grant); err != nil {
+		if _, err := f.runs.ChangeGrant(t.Context(), stateport.Action{Actor: r.Actor.Identity}, grant, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

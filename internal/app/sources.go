@@ -8,8 +8,8 @@ import (
 	"sync"
 
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/sourcecontract"
-	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
@@ -118,33 +118,13 @@ type pinDecision struct {
 // CurrentSourcePolicy overlays durable access decisions on installer policy.
 // A revoked pair shadows the installer pair, including after a restart.
 func (s *Submitter) CurrentSourcePolicy(ctx context.Context, scope []string) (workflowpolicy.SourcePolicy, error) {
-	policy := workflowpolicy.SourcePolicy{}
-	for consumer, producers := range s.policy {
-		if scope == nil || slices.Contains(scope, consumer) {
-			policy[consumer] = slices.Clone(producers)
-		}
-	}
 	snapshot, err := s.d.SourceGrants(ctx, scope)
 	if err != nil {
 		return nil, refusal("policy", err)
 	}
-	for _, g := range snapshot.Grants {
-		if g.Kind != stateport.GrantSourcePin {
-			continue
-		}
-		producers := slices.DeleteFunc(policy[g.Repository], func(p string) bool { return p == g.Path })
-		if !g.Revoke && !g.Dismiss {
-			producers = append(producers, g.Path)
-		}
-		if len(producers) == 0 {
-			delete(policy, g.Repository)
-		} else {
-			policy[g.Repository] = producers
-		}
-	}
-	raw, err := json.Marshal(policy)
+	policy, err := service.EffectiveSourcePolicy(s.policy, snapshot, scope)
 	if err != nil {
 		return nil, refusal("policy", err)
 	}
-	return sourcePolicy(raw)
+	return policy, nil
 }

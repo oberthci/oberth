@@ -47,8 +47,11 @@ type Issuer interface {
 type AuthorityPublication interface {
 	Publish(ctx context.Context, repository string, apply func(context.Context) (stateport.AuthoritySnapshot, error)) (unsynced, err error)
 }
+
+// ChangeGrant runs its optional in-memory validator on the resulting snapshot
+// in the same transaction as the tuple, authority revision and audit.
 type GrantStore interface {
-	ChangeGrant(context.Context, stateport.Action, stateport.GrantChange) (stateport.AuthoritySnapshot, error)
+	ChangeGrant(context.Context, stateport.Action, stateport.GrantChange, func(stateport.AuthoritySnapshot) error) (stateport.AuthoritySnapshot, error)
 	Grants(context.Context, []string) (stateport.AuthoritySnapshot, error)
 }
 type ClusterPolicy interface {
@@ -111,6 +114,7 @@ type People struct {
 	IssueWindows   model.IssueWindows
 	StateMetadata  StateMetadata
 	SecretWriter   SecretWriter
+	SourcePolicy   []byte
 	ReleaseRoutes  workflowpolicy.ReleaseRoutes
 	Schedules      Schedules
 	Issues         IssueStore

@@ -141,7 +141,7 @@ func (c *admissionCluster) grantSecrets(t *testing.T, n int) {
 	for i := range n {
 		step := fmt.Sprintf("step-%d", i)
 		grant := stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: request().Repository, File: ".oberth/build.yaml", Step: step, Path: "ci/" + step}
-		_, err := c.source.runs.ChangeGrant(t.Context(), stateport.Action{Actor: request().Actor.Identity}, grant)
+		_, err := c.source.runs.ChangeGrant(t.Context(), stateport.Action{Actor: request().Actor.Identity}, grant, nil)
 		landedOK(t, err)
 	}
 }

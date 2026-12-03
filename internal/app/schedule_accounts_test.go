@@ -61,7 +61,7 @@ func assertScheduledSecretAccount(t *testing.T, f *fixture, accounts map[string]
 	r := request()
 	r.ScheduleEntry = "nightly"
 	grant := stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: r.Repository, File: ".oberth/build.yaml", Step: "build", Path: "ci/token"}
-	if _, err := f.runs.ChangeGrant(t.Context(), stateport.Action{Actor: r.Actor.Identity}, grant); err != nil {
+	if _, err := f.runs.ChangeGrant(t.Context(), stateport.Action{Actor: r.Actor.Identity}, grant, nil); err != nil {
 		t.Fatal(err)
 	}
 	f.source.Read = func(_ context.Context, _ gitport.Revision, file string) (gitport.File, error) {

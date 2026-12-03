@@ -10,8 +10,10 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// ChangeGrant commits the exact authority tuple and one coherent generation.
-func (s *Store) ChangeGrant(ctx context.Context, a stateport.Action, g stateport.GrantChange) (stateport.AuthoritySnapshot, error) {
+// ChangeGrant validates the resulting snapshot under the writer transaction,
+// then commits the exact tuple, generation and audit together. Validate must
+// perform only in-memory checks; nil accepts the snapshot.
+func (s *Store) ChangeGrant(ctx context.Context, a stateport.Action, g stateport.GrantChange, validate func(stateport.AuthoritySnapshot) error) (stateport.AuthoritySnapshot, error) {
 	if !g.Kind.Valid() || !validRepository(g.Repository) || len(g.Capability) > maxCapabilityBytes {
 		return stateport.AuthoritySnapshot{}, refuse(invalid, nil)
 	}
@@ -33,7 +35,13 @@ func (s *Store) ChangeGrant(ctx context.Context, a stateport.Action, g stateport
 			return databaseError(err)
 		}
 		snapshot, err = grantSnapshot(ctx, tx, nil)
-		return err
+		if err != nil {
+			return err
+		}
+		if validate != nil {
+			return validate(snapshot)
+		}
+		return nil
 	}, a.Events...)
 	if err != nil {
 		return stateport.AuthoritySnapshot{}, err
