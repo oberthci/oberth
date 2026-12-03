@@ -3,6 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
+
+	"github.com/oberthci/oberth/internal/model"
 )
 
 // Freeze recoverable history once during upgrade, before any public reads.
@@ -18,10 +21,14 @@ func migrateAssistanceExclusions(ctx context.Context, tx *sql.Tx) error {
 		}
 		for _, id := range ids {
 			r, err := readRun(ctx, tx, id, true)
-			if err != nil {
+			var decode *runDecodeError
+			if errors.As(err, &decode) {
+				// Selection already proves assistance; unreadable history cannot
+				// supply a more precise explanation or ordinary evidence.
+				r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHoldUnknown, Step: model.AssistanceUnknownStep}
+			} else if err != nil {
 				return err
-			}
-			if err := markArmedFailure(ctx, tx, &r); err != nil {
+			} else if err := markArmedFailure(ctx, tx, &r); err != nil {
 				return err
 			}
 			// Preserve all attribution, evidence flags, revisions and unknown JSON.

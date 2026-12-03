@@ -119,6 +119,12 @@ THEN json_object('plan',json_extract(admission,'$.plan')) END`
 	return scanRun(tx.QueryRowContext(ctx, runReadPrefix+column+runReadSuffix, id))
 }
 
+// runDecodeError distinguishes unreadable run JSON from storage failures.
+type runDecodeError struct{ cause error }
+
+func (e *runDecodeError) Error() string { return e.cause.Error() }
+func (e *runDecodeError) Unwrap() error { return e.cause }
+
 func scanRun(row *sql.Row) (stateport.Run, error) {
 	var r stateport.Run
 	var summary, origin, findings string
@@ -137,7 +143,7 @@ func scanRun(row *sql.Row) (stateport.Run, error) {
 		target any
 	}{{[]byte(summary), &r.RunSummary}, {[]byte(origin), &r.Origin}, {admission, &r.Admission}, {[]byte(findings), &r.Findings}} {
 		if err := json.Unmarshal(pair.body, pair.target); err != nil {
-			return r, refuse(corrupt, err)
+			return r, refuse(corrupt, &runDecodeError{cause: err})
 		}
 	}
 	r.LogicalStepCounts = counts
