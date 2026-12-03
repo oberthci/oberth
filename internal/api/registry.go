@@ -80,7 +80,7 @@ func bindDefinition(d apicontract.Definition) Tool {
 			// Use the existing preparation budget and cancellation owner; batching
 			// must not extend the request's deadline or occupy a service reader.
 			if prepareCtx.Value(browserEventBatchKey{}) != nil {
-				timer := time.NewTimer(100 * time.Millisecond)
+				timer := time.NewTimer(250 * time.Millisecond)
 				defer timer.Stop()
 				select {
 				case <-timer.C:

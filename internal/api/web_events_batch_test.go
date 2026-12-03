@@ -22,7 +22,7 @@ func TestBrowserEventRequestsBatchBeforeReading(t *testing.T) {
 			synctest.Wait()
 			inputs, _, _ := h.Observed()
 			before := len(inputs)
-			timer := time.NewTimer(99 * time.Millisecond)
+			timer := time.NewTimer(249 * time.Millisecond)
 			<-timer.C
 			synctest.Wait()
 			select {

@@ -35,7 +35,7 @@ func TestBrowserEventBatchRetainsCommittedEvents(t *testing.T) {
 		}()
 		synctest.Wait()
 		first := acceptLiveRun(t, f, "refs/heads/first")
-		timer := time.NewTimer(99 * time.Millisecond)
+		timer := time.NewTimer(249 * time.Millisecond)
 		<-timer.C
 		last := acceptLiveRun(t, f, "refs/heads/last")
 		timer.Reset(time.Millisecond)

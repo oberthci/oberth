@@ -267,7 +267,7 @@ screen shows one reason, its detail and run counts. Executor-noise lines appear
 as returned by the log read; the bundled controller disables informational executor diagnostics at their source.
 Run tables stay inside their frame from 320 px, including dated rows; headings stay on one line and compact rows wrap when needed.
 The script has no folding rule. Live web updates use the separate HTTP event-wait route to trigger reads.
-Each browser event request batches commits for 100 ms before service reads, bounding a serial follower to ten requests per second; cancellation or drain releases the wait. Explicit reads and MCP observations bypass this interval.
+Each browser event request batches commits for 250 ms before service reads, bounding a serial follower to four requests per second; cancellation or drain releases the wait. Explicit reads and MCP observations bypass this interval.
 Read the returned events immediately; coalesce page reads at the cursor while its read and one-second burst interval finish.
 Preserve open Details and log selections when their content is unchanged.
 Step reasons add diagnostics beyond the status; reads do not invent status sentences.
