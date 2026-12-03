@@ -57,7 +57,7 @@ func TestBrowserBatchCancellationReleasesCapacity(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				r := httptest.NewRequest("POST", "/api/events/wait", strings.NewReader(`{}`)).WithContext(ctx)
+				r := httptest.NewRequest("POST", "/api/events/wait", strings.NewReader(`{"after_id":42}`)).WithContext(ctx)
 				r.Header.Set("Content-Type", "application/json")
 				r.Header.Set("Authorization", "Bearer valid")
 				f.server.Handler().ServeHTTP(httptest.NewRecorder(), modernRequest(r))
@@ -80,7 +80,7 @@ func TestBrowserBatchCancellationReleasesCapacity(t *testing.T) {
 				t.Fatal("cancelled browser batch reached service preparation")
 			}
 			if !drain {
-				assertSuccess(t, request(f, "POST", "/api/events/wait", []byte(`{}`)))
+				assertSuccess(t, request(f, "POST", "/api/events/wait", []byte(`{"after_id":42}`)))
 			}
 		})
 	}

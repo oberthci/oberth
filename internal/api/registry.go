@@ -77,9 +77,9 @@ func bindDefinition(d apicontract.Definition) Tool {
 			budget.install(deadline)
 		}
 		call, err := ownedCall(prepareCtx, func() (apicontract.Call[any], error) {
-			// Use the existing preparation budget and cancellation owner; batching
-			// must not extend the request's deadline or occupy a service reader.
-			if prepareCtx.Value(browserEventBatchKey{}) != nil {
+			// Initial subscriptions must capture their cursor immediately. Resumed
+			// browser waits batch within the existing preparation budget and owner.
+			if args, ok := input.(*apicontract.EventsWaitArgs); ok && args.AfterID != nil && prepareCtx.Value(browserEventBatchKey{}) != nil {
 				timer := time.NewTimer(250 * time.Millisecond)
 				defer timer.Stop()
 				select {

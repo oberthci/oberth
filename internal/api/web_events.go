@@ -8,8 +8,8 @@ import (
 
 type browserEventBatchKey struct{}
 
-// Browser event observation batches changes before reading. A serial follower
-// cannot turn faster notifications into an unbounded rate of authenticated reads.
+// Browser event observation batches changes when resuming from a cursor. A serial
+// follower cannot turn faster notifications into unbounded authenticated reads.
 // Explicit reads and MCP observations keep their independent lifetimes.
 func (s *Server) webEventWait(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {
 	t, ok := s.config.Registry.entries["events_wait"]

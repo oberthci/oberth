@@ -118,39 +118,46 @@ func TestServiceOwnsCombinationsAndCompleteResults(t *testing.T) {
 	}
 }
 func TestWebWaitBoundaryHasMarginAndClampsServiceTimeout(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		parent, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-		defer cancel()
-		outer, _ := parent.Deadline()
-		var input apicontract.EventsWaitArgs
-		var deadline time.Time
-		f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
-			c.MaximumWait = time.Second
-			b.EventsWait.Handler = apicontract.HandlerFunc[apicontract.EventsWaitArgs, apicontract.EventResult](func(ctx context.Context, _ apicontract.Caller, a apicontract.EventsWaitArgs) (apicontract.Call[apicontract.EventResult], error) {
-				input = a
-				deadline, _ = ctx.Deadline()
-				return func(ctx context.Context) (apicontract.EventResult, error) {
-					timer := time.NewTimer(time.Duration(a.TimeoutS) * time.Second)
-					defer timer.Stop()
-					select {
-					case <-timer.C:
-						return apicontract.EventResult{TimedOut: true}, nil
-					case <-ctx.Done():
-						return apicontract.EventResult{}, ctx.Err()
-					}
-				}, nil
+	for name, raw := range map[string]string{
+		"initial": `{"timeout_s":600}`,
+		"resumed": `{"after_id":42,"timeout_s":600}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				parent, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				outer, _ := parent.Deadline()
+				var input apicontract.EventsWaitArgs
+				var deadline time.Time
+				f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
+					c.MaximumWait = time.Second
+					b.EventsWait.Handler = apicontract.HandlerFunc[apicontract.EventsWaitArgs, apicontract.EventResult](func(ctx context.Context, _ apicontract.Caller, a apicontract.EventsWaitArgs) (apicontract.Call[apicontract.EventResult], error) {
+						input = a
+						deadline, _ = ctx.Deadline()
+						return func(ctx context.Context) (apicontract.EventResult, error) {
+							timer := time.NewTimer(time.Duration(a.TimeoutS) * time.Second)
+							defer timer.Stop()
+							select {
+							case <-timer.C:
+								return apicontract.EventResult{TimedOut: true}, nil
+							case <-ctx.Done():
+								return apicontract.EventResult{}, ctx.Err()
+							}
+						}, nil
+					})
+				})
+				r := httptest.NewRequest("POST", "/api/events/wait", strings.NewReader(raw)).WithContext(parent)
+				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set("Authorization", "Bearer valid")
+				w := httptest.NewRecorder()
+				f.server.Handler().ServeHTTP(w, modernRequest(r))
+				assertSuccess(t, w)
+				if input.TimeoutS != 1 || outer.Sub(deadline) != 4*time.Second || !strings.Contains(w.Body.String(), `"timed_out":true`) {
+					t.Fatal("wait boundary lost its timeout or deadline margin", w.Body.String(), input, outer.Sub(deadline))
+				}
 			})
 		})
-		r := httptest.NewRequest("POST", "/api/events/wait", strings.NewReader(`{"timeout_s":600}`)).WithContext(parent)
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Authorization", "Bearer valid")
-		w := httptest.NewRecorder()
-		f.server.Handler().ServeHTTP(w, modernRequest(r))
-		assertSuccess(t, w)
-		if input.TimeoutS != 1 || outer.Sub(deadline) != 4*time.Second || !strings.Contains(w.Body.String(), `"timed_out":true`) {
-			t.Fatal("wait boundary lost its timeout or deadline margin", w.Body.String(), input, outer.Sub(deadline))
-		}
-	})
+	}
 }
 func TestExpiredWebWaitDeadlineIsStillATimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

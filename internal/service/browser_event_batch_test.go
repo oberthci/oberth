@@ -56,3 +56,32 @@ func TestBrowserEventBatchRetainsCommittedEvents(t *testing.T) {
 		}
 	})
 }
+
+func TestReviewBrowserFirstSubscriptionRetainsInFlightCommit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := realEventsFixture(t)
+		who := workerCaller()
+		who.CredentialID = "test-credential"
+		server := serviceHTTPServer(t, f, apifake.NewAuth(who))
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			r := httptest.NewRequest("POST", "/api/events/wait", strings.NewReader(`{"timeout_s":1}`))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Authorization", "Bearer valid")
+			w := httptest.NewRecorder()
+			server.Handler().ServeHTTP(w, r)
+			done <- w
+		}()
+		synctest.Wait()
+		time.Sleep(100 * time.Millisecond)
+		committed := acceptLiveRun(t, f, "refs/heads/first-subscription")
+		response := <-done
+		var page apicontract.EventResult
+		if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil || response.Code != 200 {
+			t.Fatal("browser request failed", response.Body.String(), err)
+		}
+		if len(page.Events) != 1 || page.Events[0].RunID != committed.ID {
+			t.Fatalf("in-flight commit skipped: timed_out=%v events=%v cursor=%d latest=%d", page.TimedOut, page.Events, page.NextAfterID, page.LatestID)
+		}
+	})
+}
