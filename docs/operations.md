@@ -53,9 +53,9 @@ for review before committing. Make ONE fix commit; push with -o oberth.run=1 for
 RF. A green run with assist available but unused promotes directly.
 run_get shows frozen assistance_exclusion cause and step; assisted runs are never evidence.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
-Readers without control permission skip pickup. Pickup/release counts zero. Revert binary changes
-before release. Never print secrets, credentials or the environment. See the [fix/resume reference](
-../internal/api/skills/oberth-ci/references/fix-resume.md) for pages, refusals and terminal retries.
+Readers without control skip pickup; pickup/release counts zero. Revert the binary change before
+release. Never print secrets, credential files or the environment during assistance. [Fix/resume
+reference](../internal/api/skills/oberth-ci/references/fix-resume.md): pages, refusals, retries.
 `oberth run cancel <run>` stops work. To purge retained logs:
 `oberth run purge --id <run> --what logs --reason <reason>`. Read state after a lost mutation reply.
 ## Browser access
