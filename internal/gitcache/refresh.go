@@ -134,7 +134,7 @@ func (c *Cache) recordRefreshResult(p string, err error) error {
 // A nonempty incomplete binding is not a completed inventory record.
 func (c *Cache) lastRefresh(p string) time.Time {
 	stamp, identity := readRecord(filepath.Join(p, "oberth-refreshed"))
-	if identity != "" && strings.Count(identity, "\x00") != 2 {
+	if identity != "" && strings.Count(identity, "\x00") != 3 {
 		return time.Time{}
 	}
 	return stamp
@@ -162,7 +162,7 @@ func refreshedFrom(p string) string {
 	return identity
 }
 
-// forgeIdentity binds the address, catalogue ID and default branch.
+// forgeIdentity binds the address, catalogue ID, default branch and SSH identity.
 func forgeIdentity(r Remote) string {
 	return r.URL + "\x00" + strconv.FormatInt(r.RepositoryID, 10) + "\x00" + r.DefaultBranch + "\x00" + r.IdentityFingerprint
 }
