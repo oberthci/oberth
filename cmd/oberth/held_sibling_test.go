@@ -101,7 +101,23 @@ func newSiblingStatusFixture(t *testing.T) (*heldStatusFixture, *siblingStatusPo
 }
 
 func TestCLIDefaultSourceFreeHoldBesideRunningSibling(t *testing.T) {
+	for _, state := range []string{"running", "pending", "terminating"} {
+		t.Run(state, func(t *testing.T) { checkCLISiblingResumeWindow(t, state) })
+	}
+}
+
+func checkCLISiblingResumeWindow(t *testing.T, state string) {
+	t.Helper()
 	f, pods, w := newSiblingStatusFixture(t)
+	switch state {
+	case "pending":
+		other := w.Status.Nodes["other"]
+		other.Phase = wf.NodePending
+		w.Status.Nodes[other.ID] = other
+		pods.other.Status.Phase = core.PodPending
+	case "terminating":
+		pods.other.DeletionTimestamp = new(meta.NewTime(f.owner.c.clock.Now()))
+	}
 	pusher := apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "cert"}, CredentialID: "pusher"}
 	runCLI := func(caller apicontract.Caller, want int, words ...string) string {
 		t.Helper()
@@ -129,6 +145,11 @@ func TestCLIDefaultSourceFreeHoldBesideRunningSibling(t *testing.T) {
 		t.Fatal("pusher could not inspect while the sibling ran", pods.execs, pods.reruns)
 	}
 	completeSiblingStatus(t, f, pods, w)
+	pods.other.DeletionTimestamp = nil
+	ready := checkReadySiblingCLI(t, runCLI, pusher, f.run.ID)
+	if ready.PodUID != h.PodUID || ready.Generation != h.Generation || ready.Step != h.Step {
+		t.Fatal("DAG sibling completion changed held identity", h, ready)
+	}
 	runCLI(pusher, 0, resume...)
 	checkSiblingResume(t, f, pods)
 }
@@ -177,4 +198,14 @@ func checkSiblingResume(t *testing.T, f *heldStatusFixture, pods *siblingStatusP
 	if err != nil || pods.reruns != 1 || pods.Deletes != 0 || !current.Origin.HasAssistance() || !current.Origin.Assisted || current.Assistance.Count != 1 {
 		t.Fatal("sibling completion lost in-place resume or evidence exclusion", current.Origin, current.Assistance, pods.reruns, err)
 	}
+}
+
+func checkReadySiblingCLI(t *testing.T, runCLI holdCLI, caller apicontract.Caller, id string) model.LiveHold {
+	t.Helper()
+	raw := runCLI(caller, 0, "run", "hold", "list", id, "--json")
+	var page apicontract.HoldPage
+	if err := json.Unmarshal([]byte(raw), &page); err != nil || len(page.Holds) != 1 || !page.Holds[0].Actionable {
+		t.Fatal("DAG sibling completion did not reopen resume", raw, err)
+	}
+	return page.Holds[0]
 }

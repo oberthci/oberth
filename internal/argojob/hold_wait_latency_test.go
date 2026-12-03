@@ -118,7 +118,7 @@ func TestDefaultHoldSerialObservationKeepsTTL(t *testing.T) {
 	t.Log("sixteen competing reads consumed 480s of logical time; held TTL remains 180000ms; one pause command")
 }
 
-func TestDefaultHoldPauseEndsOnChangedEligibility(t *testing.T) {
+func TestDefaultHoldPauseTracksChangedEligibility(t *testing.T) {
 	for _, change := range []string{"sibling finished", "native deadline", "changed spec", "missing receipt", "pending sibling"} {
 		t.Run(change, func(t *testing.T) { checkChangedHoldEligibility(t, change) })
 	}
@@ -144,8 +144,8 @@ func checkChangedHoldEligibility(t *testing.T, change string) {
 			advance(4 * time.Minute)
 			changePausedHold(reportCtx, t, f, change)
 		} else {
-			if h.TTLPaused || h.RemainingMS != 180000 || h.Actionable != (change == "sibling finished") {
-				t.Error("changed eligibility left a pause or bypassed native safety", h)
+			if h.TTLPaused != (change == "pending sibling") || h.RemainingMS != 180000 || h.Actionable != (change == "sibling finished") {
+				t.Error("changed eligibility lost the pause policy or bypassed native safety", h)
 			}
 			cancel()
 		}

@@ -8,6 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestHeldGoneAttemptNeedsDurableReceipt(t *testing.T) {
@@ -42,5 +43,21 @@ func TestReadyPodNeedsHeldReceipt(t *testing.T) {
 	holds := []model.LiveHold{{HeldNotice: model.HeldNotice{PodUID: string(p.UID)}}}
 	if err := inPodReceipts([]*core.Pod{p}, nil, holds); err != nil {
 		t.Fatal("current held receipt did not exempt its own Pod", err)
+	}
+}
+
+func TestDeletingFinishedPodNeedsFinalReceipt(t *testing.T) {
+	t.Parallel()
+	p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: "finished", UID: "finished-uid", DeletionTimestamp: new(meta.Time{})}, Status: core.PodStatus{Phase: core.PodSucceeded}}
+	if err := inPodReceipts([]*core.Pod{p}, nil, nil); err == nil || holdWaiting(err) {
+		t.Fatal("deleting Pod bypassed its durable final receipt", err)
+	}
+	rows := []stateport.Node{{PodUID: string(p.UID), Status: stepmodel.StepPassed}}
+	if err := inPodReceipts([]*core.Pod{p}, rows, nil); !holdWaiting(err) {
+		t.Fatal("deleting sibling lost its wait", err)
+	}
+	p.DeletionTimestamp = nil
+	if err := inPodReceipts([]*core.Pod{p}, rows, nil); err != nil {
+		t.Fatal("finished sibling blocked resume", err)
 	}
 }

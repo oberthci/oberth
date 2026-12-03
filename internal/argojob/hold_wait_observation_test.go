@@ -76,7 +76,7 @@ func checkHoldWaitObservation(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 	want := 0
-	if mode == "default" {
+	if mode == "default" || mode == "pending sibling" {
 		want = 1
 	}
 	if *pauses != want || f.writes != 0 || f.dispatches != 0 {

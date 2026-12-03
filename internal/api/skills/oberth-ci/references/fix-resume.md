@@ -29,7 +29,10 @@ assistance_exclusion reason and step for the frozen cause; promotion refusals id
 Schema upgrades freeze recoverable historical causes; absent facts show hold state unknown
 and an (unknown) step, distinct from the root command. A hold notice alone proves no expiry;
 hold expired requires a recorded expired outcome, independent of finalization time.
-Native deadlines keep counting; neither fixes nor restarts renew the original absolute hold expiry.
+Pending, running or terminating siblings allow inspection but block resume: actionable is false.
+Resume explicitly after siblings finish and final receipts are recorded, while the DAG is live.
+Default offers pause their hold TTL during this wait; explicit offers keep counting down.
+Native deadlines keep counting; fixes and restarts never renew the hold TTL.
 Default offers use assist.default_ttl_seconds (shipped as 180 seconds); explicit -o oberth.assist=1
 uses assist.ttl_seconds (default 1200 seconds). Read run_hold_list for the hold's remaining time
 and expiry. An idle hold occupies its Pod and run capacity; release holds you will not fix with

@@ -29,7 +29,10 @@ Idle holds occupy their Pod and run capacity until the original absolute TTL. Ex
 -o oberth.assist=1 uses assist.ttl_seconds (default 1200 seconds); default offers use
 assist.default_ttl_seconds (shipped as 180 seconds). Read the hold list for remaining time
 and expiry.
-Fixes and restarts do not renew it. Resolve uncertain resume replies by generation and receipt.
+Pending, running or terminating siblings allow exec but block resume: actionable is false.
+Default offers pause their TTL during this wait; explicit offers and native deadlines keep counting.
+After sibling receipts, resume explicitly while the DAG is live. Fixes and restarts never renew
+TTL. Resolve uncertain resume replies by generation and receipt.
 
 At the last hold before final resume, preserve the complete `oberth run patch <run> --json`.
 Select a hold with `oberth run patch <run> --step <step> --json` if several exist. Continue with
