@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/gitssh"
@@ -94,7 +95,7 @@ func TestRepoAddTrustRetryUsesWireIdentifier(t *testing.T) {
 			}
 			defer remote.Close()
 			err = remote.Invoke(t.Context(), "upstream_add", map[string]string{"name": "origin", "base_url": "ssh://forge.oberth.local/team"}, nil)
-			err = repoAddTrustFailure(err, "ssh://forge.oberth.local/team/widget.git", "/private/known_hosts", "origin", false)
+			err = repoAddTrustFailure(err, "ssh://forge.oberth.local/team/widget.git", "/private/known_hosts", apicontract.RepoAddArgs{Upstream: "origin"})
 			var problem *publicerr.Error
 			if !errors.As(err, &problem) {
 				t.Fatal("wire refusal lost", err)

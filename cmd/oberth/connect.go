@@ -197,16 +197,18 @@ func registerRepository(s *flowSession, address string, flags *flag.FlagSet, kno
 		return err
 	}
 	upstream, err := repositoryUpstream(s, u, *flagValue[string](flags, "upstream"), flags)
+	input := apicontract.RepoAddArgs{Upstream: upstream, DedicatedKey: *flagValue[bool](flags, "dedicated-key")}
 	if err != nil {
-		return repoAddTrustFailure(err, address, known, upstream, *flagValue[bool](flags, "dedicated-key"))
+		return repoAddTrustFailure(err, address, known, input)
 	}
 	name, err := repositoryFromURL(upstream, u)
 	if err != nil {
 		return err
 	}
 	repo := name.Upstream + "/" + name.Organization + "/" + name.Name
+	input.Repo = repo
 	var registered apicontract.Repository
-	if err = s.invoke("repo_add", apicontract.RepoAddArgs{Repo: repo, Upstream: upstream, DedicatedKey: *flagValue[bool](flags, "dedicated-key")}, &registered); err != nil {
+	if err = s.invoke("repo_add", input, &registered); err != nil {
 		return err
 	}
 	if err = s.repositoryKeyNotice(registered.SSHIdentity); err != nil {
