@@ -62,7 +62,14 @@ func TestReviewHeldListWindowAndPerRunFailure(t *testing.T) {
 		return []model.LiveHold{fixtureHold(row.ID)}, nil
 	}
 	out, err := f.s.RunList(t.Context(), caller(), viewQuery{Held: true, Limit: 50})
-	if err != nil || len(out.Runs) != 2 || out.Runs[1].ID != unreadable.ID || out.Runs[1].DisplayReason != "hold state unknown" || out.Runs[0].ID != runID || seen[old.ID] || !seen[unreadable.ID] {
+	// The cloned runs share a Sequence, so their order is not defined: compare by ID.
+	reasons := map[string]string{}
+	for _, run := range out.Runs {
+		reasons[run.ID] = run.DisplayReason
+	}
+	reason, listed := reasons[unreadable.ID]
+	_, current := reasons[runID]
+	if err != nil || len(out.Runs) != 2 || !listed || reason != "hold state unknown" || !current || seen[old.ID] || !seen[unreadable.ID] {
 		t.Fatal(out, err, seen)
 	}
 }
