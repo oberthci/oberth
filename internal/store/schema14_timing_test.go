@@ -53,14 +53,14 @@ func TestSchema14TimingMigrationRollback(t *testing.T) {
 	}
 }
 
-func TestSchema14RefusesEveryOlderReader(t *testing.T) {
+func TestSchemaRefusesEveryOlderReader(t *testing.T) {
 	path, _ := migrationFixturePath(t, 13)
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	requireOK(t, s.Close())
 	before, err := os.ReadFile(path)
 	requireOK(t, err)
-	for number := 6; number < 14; number++ {
+	for number := 6; number < Schema; number++ {
 		t.Run(fmt.Sprint(number), func(t *testing.T) {
 			layout, err := currentSchema().layout(number)
 			requireOK(t, err)
@@ -69,7 +69,7 @@ func TestSchema14RefusesEveryOlderReader(t *testing.T) {
 			after, err := os.ReadFile(path)
 			requireOK(t, err)
 			if !bytes.Equal(before, after) {
-				t.Fatal("older reader changed schema 14 on refusal")
+				t.Fatal("older reader changed the current schema on refusal")
 			}
 		})
 	}

@@ -57,7 +57,7 @@ func TestSchema12MigrationRollback(t *testing.T) {
 func TestAssistBannerUsesExactCycleIndex(t *testing.T) {
 	s := testStore(t)
 	plan := queryPlan(t, s, strings.ReplaceAll(assistBannerSQL, "?", "1"))
-	if !strings.Contains(plan, "SEARCH audit USING INDEX assist_audit_cycle") || strings.Contains(plan, "TEMP B-TREE") {
+	if !strings.Contains(plan, "SEARCH audit USING INDEX assist_audit_cycle") || !strings.Contains(plan, "SEARCH audit USING INDEX assist_audit_failure") || strings.Contains(plan, "TEMP B-TREE") {
 		t.Fatal("banner scans or sorts audit history", plan)
 	}
 }

@@ -14,6 +14,7 @@ import (
 func frozenSchema14() schemaDefinition {
 	current := currentSchema()
 	delete(current.migrations, 14)
+	delete(current.migrations, 15)
 	return schemaDefinition{number: 14, baseline: baseline14, migrations: current.migrations}
 }
 
@@ -25,7 +26,7 @@ func TestSchema14To15RepositoryKeyPreservesHistory(t *testing.T) {
 	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO native_timing(run_id,kind,path,value) VALUES(?,'workflow','',?)`, fixture.Run.ID, timing)
 	requireOK(t, err)
 	requireOK(t, s.Close())
-	s, err = Open(t.Context(), path, testOptions())
+	s, err = open(t.Context(), path, testOptions(), frozenSchema15())
 	requireOK(t, err)
 	defer func() { requireOK(t, s.Close()) }()
 	assertMigrationRecords(t, s, fixture)
@@ -39,12 +40,12 @@ func TestSchema14To15RepositoryKeyPreservesHistory(t *testing.T) {
 	if retained != timing {
 		t.Fatal("key migration changed native timing")
 	}
-	requireOK(t, checkLayout(t.Context(), s.readers, baseline))
+	requireOK(t, checkLayout(t.Context(), s.readers, baseline15))
 }
 
 func TestSchema15RefusesSchema14Reader(t *testing.T) {
 	path, _ := migrationFixturePath(t, 14)
-	s, err := Open(t.Context(), path, testOptions())
+	s, err := open(t.Context(), path, testOptions(), frozenSchema15())
 	requireOK(t, err)
 	requireOK(t, s.Close())
 	before, err := os.ReadFile(path)

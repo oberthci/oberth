@@ -29,7 +29,7 @@ func TestTimingSchema14RequiresSchema13Recovery(t *testing.T) {
 		t.Fatal("pre-upgrade archive lost its schema", report)
 	}
 	requireOK(t, old.Close())
-	upgraded, err := Open(t.Context(), path, testOptions())
+	upgraded, err := open(t.Context(), path, testOptions(), frozenSchema14())
 	requireOK(t, err)
 	assertMigrationRecords(t, upgraded, fixture)
 	requireOK(t, upgraded.Close())

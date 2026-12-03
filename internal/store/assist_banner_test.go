@@ -2,7 +2,9 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -10,6 +12,29 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
+
+func TestAssistBannerBoundsScannedWork(t *testing.T) {
+	s := testStore(t)
+	rows, err := s.readers.QueryContext(t.Context(), `SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='audit' AND sql IS NOT NULL`)
+	requireOK(t, err)
+	var indexes strings.Builder
+	for rows.Next() {
+		var definition string
+		requireOK(t, rows.Scan(&definition))
+		indexes.WriteString(definition + ";\n")
+	}
+	requireOK(t, rows.Err())
+	requireOK(t, rows.Close())
+	input, err := json.Marshal(map[string]any{"query": assistBannerSQL, "indexes": indexes.String(), "limit": stateport.MaxAssistLogAudits + 1})
+	requireOK(t, err)
+	command := exec.CommandContext(t.Context(), "python3", "-I", "testdata/assist_banner_scan.py")
+	command.Stdin = strings.NewReader(string(input))
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("banner scan-work repro: %v\n%s", err, output)
+	}
+	t.Log(string(output))
+}
 
 func TestAssistBannerUsesRecordedAudit(t *testing.T) {
 	s, r := assistFixture(t)

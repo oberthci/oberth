@@ -66,3 +66,8 @@ Schema 14-to-15 records the selected repository SSH fingerprint. Existing rows s
 without a receipt; unrecorded key files require explicit creation, rotation or removal.
 The schema-14 fixture comes from the previous source; upgrade and rollback preserve
 records, indexes and audit history. Private key bytes remain outside the database.
+
+Schema 15-to-16 adds a partial index for recorded resume failures, bounding banner
+lookup work even after many checkpoints or resumes without exits. The schema-15
+fixture pins main's SSH-fingerprint layout and preserves its key receipt and
+historical failure; upgrade and rollback tests preserve records.
