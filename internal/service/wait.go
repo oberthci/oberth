@@ -93,20 +93,24 @@ func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (obser
 	if err != nil {
 		return out, err
 	}
-	if r.Revision != o.run.Revision {
+	if r.Revision != o.run.Revision || !terminal(r.Status) && o.run.Origin.AssistRequested && o.run.Origin.NativeUID() == "" {
 		o.run, err = s.c.Runs.Run(ctx, r.ID)
 		if err != nil {
 			return out, err
 		}
 	}
 	o.run.RunSummary = r.RunSummary
-	current, err := s.view(ctx, o.actor, o.run)
+	live := holdSnapshot{}
+	if !terminal(r.Status) {
+		live.holds, live.err = s.liveHolds(wait, o.run)
+	}
+	current, err := s.viewWithHolds(ctx, o.actor, o.run, live)
 	if err != nil {
 		return out, err
 	}
 	out.result.UnarmedSteps = unarmedSteps(o.run)
 	out.state, out.result.Run = r, &current
-	out.holds, err = s.waitHolds(wait, r, o)
+	out.holds, err = waitHolds(r, o, live)
 	return out, err
 }
 
@@ -148,24 +152,16 @@ func (s *Service) authorizeWaitDelivery(ctx context.Context, o *waitOptions) err
 func waitReady(r stateport.RunState, until string, initial stateport.RunState) bool {
 	return terminal(r.Status) || until == "any" && !reflect.DeepEqual(r, initial)
 }
-func (s *Service) waitHolds(ctx context.Context, r stateport.RunState, o *waitOptions) ([]model.HeldNotice, error) {
+func waitHolds(r stateport.RunState, o *waitOptions, live holdSnapshot) ([]model.HeldNotice, error) {
 	if o.until != "held" && o.until != "any" || !o.run.Origin.AssistRequested || terminal(r.Status) {
 		return nil, nil
 	}
-	if o.run.Origin.NativeUID() == "" {
-		latest, err := s.c.Runs.Run(ctx, r.ID)
-		if err != nil {
-			return nil, err
-		}
-		o.run = latest
+	if live.err != nil {
+		return nil, live.err
 	}
-	rows, err := s.liveHolds(ctx, o.run)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]model.HeldNotice, 0, len(rows))
-	for _, h := range rows {
-		if h.AvailabilityUnknown {
+	out := make([]model.HeldNotice, 0, len(live.holds))
+	for _, h := range live.holds {
+		if !heldStepBinding(r.ID, h) || !h.Actionable {
 			continue
 		}
 		out = append(out, h.HeldNotice)

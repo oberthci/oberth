@@ -210,8 +210,34 @@ func (e *Executor) unpacked(ctx context.Context, b nativebinding.RunBinding) (*w
 		return nil, err
 	}
 	w = w.DeepCopy()
-	if err = packer.DecompressWorkflow(ctx, w); err != nil {
+	if err = e.unpackNodes(ctx, w); err != nil {
 		return nil, err
 	}
 	return w, ctx.Err()
+}
+
+// Only a versioned read can replace offloaded status; informer nodes or Pod
+// readiness cannot stand in for the native attempt graph. Work on owned copies
+// so hydrating a hold never changes the cached or persisted Workflow.
+func (e *Executor) unpackNodes(ctx context.Context, w *wf.Workflow) error {
+	if err := packer.DecompressWorkflow(ctx, w); err != nil {
+		return err
+	}
+	version := w.Status.OffloadNodeStatusVersion
+	if version == "" {
+		return ctx.Err()
+	}
+	if e.config.OffloadedNodes == nil {
+		return resumeRefusal(ReasonResumeStart, "node status offloaded by Argo; nodes unavailable")
+	}
+	nodes, err := e.config.OffloadedNodes.Get(ctx, string(w.UID), version)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err != nil || len(nodes) == 0 {
+		return resumeRefusal(reasonResumeFinish, "node status offloaded by Argo; versioned read failed")
+	}
+	w.Status.Nodes = nodes.DeepCopy()
+	w.Status.OffloadNodeStatusVersion = ""
+	return nil
 }

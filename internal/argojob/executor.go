@@ -36,6 +36,12 @@ type Workflows interface {
 	Patch(context.Context, PatchRequest) (*wf.Workflow, error)
 }
 
+// OffloadedNodes reads Argo's immutable node snapshot by Workflow UID and
+// offload version. Argo's OffloadNodeStatusRepo implements this read port.
+type OffloadedNodes interface {
+	Get(context.Context, string, string) (wf.Nodes, error)
+}
+
 // Accounts reads and creates the namespace-scoped accounts admission names.
 type Accounts interface {
 	Get(context.Context, string, meta.GetOptions) (*core.ServiceAccount, error)
@@ -73,6 +79,7 @@ type NativeClients struct {
 }
 
 type Config struct {
+	OffloadedNodes     OffloadedNodes
 	PatchSecrets       func(context.Context, stateport.Run) ([][]byte, error)
 	AssistSource       func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error)
 	InstanceID         string

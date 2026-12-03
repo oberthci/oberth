@@ -144,7 +144,7 @@ func resumableWorkflow(w *wf.Workflow) error {
 
 func workspaceDeleted(w *wf.Workflow) bool {
 	gc := w.Spec.VolumeClaimGC
-	return len(w.Spec.VolumeClaimTemplates) > 0 && gc != nil && gc.Strategy == wf.VolumeClaimGCOnCompletion
+	return w.Status.Phase.Completed() && len(w.Spec.VolumeClaimTemplates) > 0 && gc != nil && gc.Strategy == wf.VolumeClaimGCOnCompletion
 }
 
 // workflowTTL mirrors the TTL Argo's collector applies (gccontroller ttl).

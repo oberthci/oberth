@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -11,6 +12,39 @@ import (
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 )
+
+func TestLiveResumeAuditsUnknownExitWithoutRefusing(t *testing.T) {
+	for _, exit := range []int{0, -1, 256, 1, 137, 255} {
+		t.Run(fmt.Sprint(exit), func(t *testing.T) {
+			f := heldFixture(t)
+			h := fixtureHold(runID)
+			h.OriginalExit = exit
+			f.holds.setLive(runID, []model.LiveHold{h})
+			f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+				_, err := q.BeforeResume(ctx)
+				return err
+			}
+			if _, err := resumeLive(t, f, h); err != nil {
+				t.Fatal("exit metadata blocked live resume", err)
+			}
+			found := false
+			for _, row := range f.store.native.Audits() {
+				var a stateport.HoldAudit
+				if json.Unmarshal([]byte(row.Details), &a) != nil || a.Cycle == nil || a.Cycle.Operation != "resume" {
+					continue
+				}
+				found = true
+				known := exit > 0 && exit <= 255
+				if (a.FailedExit != nil) != known || known && *a.FailedExit != exit {
+					t.Fatal("audit invented or lost the failed exit", exit, a.FailedExit)
+				}
+			}
+			if !found {
+				t.Fatal("resume lost its audit")
+			}
+		})
+	}
+}
 
 func TestAssistResumeNoteBoundedInAudit(t *testing.T) {
 	f := heldFixture(t)

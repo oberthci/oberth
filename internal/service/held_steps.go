@@ -14,10 +14,15 @@ type holdSnapshot struct {
 
 func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, live holdSnapshot) {
 	unknown, verified := live.err != nil, false
+	var blocked *model.LiveHold
 	for _, h := range live.holds {
 		if h.RunID == view.ID {
 			unknown = unknown || h.AvailabilityUnknown
-			verified = verified || heldStepBinding(view.ID, h)
+			verified = verified || heldStepBinding(view.ID, h) && h.Actionable
+			if heldStepBinding(view.ID, h) && !h.Actionable && blocked == nil {
+				copy := h
+				blocked = &copy
+			}
 		}
 	}
 	if unknown {
@@ -37,6 +42,9 @@ func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, l
 	if verified {
 		view.DisplayReason = "held for debugging"
 		view.Detail = "An admitted Pod is in a verified live debugging hold."
+	} else if blocked != nil {
+		view.DisplayReason = blocked.Reason
+		view.Detail = strings.TrimSpace(blocked.Detail + " " + blocked.Remedy)
 	}
 }
 

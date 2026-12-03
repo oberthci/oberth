@@ -8,7 +8,6 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/argoproj/argo-workflows/v4/workflow/packer"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
@@ -61,7 +60,8 @@ func (e *Executor) hasHoldCandidate(ctx context.Context, id string) (bool, error
 			return false, unavailable(err)
 		}
 	}
-	if err := packer.DecompressWorkflow(ctx, w); err != nil {
+	w = w.DeepCopy()
+	if err := e.unpackNodes(ctx, w); err != nil {
 		return false, err
 	}
 	if len(holdCandidates(w, pods, id)) == 0 {

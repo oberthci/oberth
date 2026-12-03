@@ -41,8 +41,9 @@ Default holds: 180s, then the run slot frees; pusher/admin only. -o oberth.assis
 Hold logs keep `oberth-hold: command exited N`, give the fix deadline in UTC and release guidance.
 `##### Oberth assist cycle` and `resuming step` delimit fix summaries. `- failed: exit N` uses the
 recorded failed-command code; `unknown (exit code not recorded)` means no resume audit records it.
-Read `oberth run hold list <run>`; use the listed step name exactly. Sources are read-only: write a
-sibling temporary file and mv it over the source. Release holds you will not fix:
+List `oberth run hold list <run>` for eligibility; `run wait --until held` waits for an actionable
+hold. Use the exact step name. Sources are read-only: write a sibling temporary file and mv it
+over the source. Release holds you will not fix:
 `oberth run hold release <run> --step <step>`. Idle holds occupy Pod and run capacity until TTL.
 Outside templates, holds accept only sealed `{{workflow.parameters.x}}`. After consent, fix in the
 held step with `run hold exec`; rerun current hold_generation with run_resume; repeat if held again,

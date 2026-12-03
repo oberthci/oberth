@@ -18,7 +18,7 @@ import (
 )
 
 func fixtureHold(id string) model.LiveHold {
-	return model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, RunID: id, Step: "build", NodeID: "node", PodUID: "pod-uid", HeldSince: at(), TTLSeconds: 1200}, PodName: "held-pod", RemainingMS: 1200000}
+	return model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, RunID: id, Step: "build", NodeID: "node", PodUID: "pod-uid", HeldSince: at(), TTLSeconds: 1200}, PodName: "held-pod", State: "held", Actionable: true, RemainingMS: 1200000}
 }
 func heldFixture(t *testing.T) *fixture {
 	t.Helper()
@@ -247,7 +247,7 @@ func TestListedNonActionableHoldCanBeAbandoned(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			f := heldFixture(t)
 			h := fixtureHold(runID)
-			h.State, h.Reason = "held", reason
+			h.State, h.Reason, h.Actionable = "held", reason, false
 			f.holds.setLive(runID, []model.LiveHold{h})
 			list, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
 			if err != nil {

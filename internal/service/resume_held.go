@@ -139,7 +139,9 @@ func (s *Service) acceptHeldCycle(ctx context.Context, actor string, h model.Liv
 	}
 	intent := holdCycleIntent(current, h, "resume")
 	intent.Note = stateport.AssistNote(note)
-	intent.FailedExit = new(h.OriginalExit)
+	if h.OriginalExit > 0 && h.OriginalExit <= 255 {
+		intent.FailedExit = new(h.OriginalExit)
+	}
 	if err = s.c.HoldStore.Assist(ctx, stateport.Action{Actor: actor}, intent); err != nil {
 		return model.AssistCycle{}, err
 	}

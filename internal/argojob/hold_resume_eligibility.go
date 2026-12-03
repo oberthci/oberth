@@ -58,9 +58,21 @@ func inPodSecretRefusal() error {
 }
 
 func inPodWindow(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) error {
-	if w.Status.Phase != wf.WorkflowRunning || w.DeletionTimestamp != nil || w.Spec.Shutdown != "" || w.Status.OffloadNodeStatusVersion != "" || workspaceDeleted(w) || h.OriginalExit <= 0 || h.OriginalExit > 255 {
-		return resumeRefusal(ReasonResumeStart, "Workflow or hold is not live")
+	switch {
+	case w.DeletionTimestamp != nil:
+		return resumeRefusal(ReasonResumeStart, "Workflow is being deleted")
+	case w.Spec.Shutdown != "":
+		return resumeRefusal(ReasonResumeStart, "Workflow is shutting down: "+string(w.Spec.Shutdown))
+	case workspaceDeleted(w):
+		return resumeRefusal(ReasonResumeStart, "workspace volumes were deleted at completion")
+	case w.Status.Phase != wf.WorkflowRunning:
+		return resumeRefusal(ReasonResumeStart, "Workflow phase is "+string(w.Status.Phase))
+	case w.Status.OffloadNodeStatusVersion != "":
+		return resumeRefusal(ReasonResumeStart, "node status offloaded by Argo; nodes unavailable")
 	}
+	// OriginalExit is diagnostic metadata, not evidence that the hold is live.
+	// Older helpers can omit it; the current receipt and native attempt fence
+	// exec, patch and rerun independently of the failed command's exit status.
 	if w.Status.Nodes[h.NodeID].Phase == wf.NodePending {
 		return resumeRefusal("starting", "native node is Pending")
 	}
