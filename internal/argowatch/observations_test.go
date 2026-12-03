@@ -10,7 +10,31 @@ import (
 	"k8s.io/apimachinery/pkg/watch"
 )
 
-func TestNativeWatchClosureAndTombstoneAreOrdered(t *testing.T) {
+func TestNativeWatchClosurePreservesContinuity(t *testing.T) {
+	for index, source := range []string{"workflow", "pod", "node"} {
+		t.Run(source, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := &Hub{now: func() time.Time { return time.Unix(1800000000, 0) }, epochs: [3]uint64{1, 1, 1}}
+				var observations []NativeObservation
+				h.OnObservation(func(event NativeObservation) { observations = append(observations, event) })
+				h.sourceHealth(index, true)
+				underlying := watch.NewRaceFreeFake()
+				wrapped := h.watch(t.Context(), index, underlying)
+				underlying.Stop()
+				if event, ok := <-wrapped.ResultChan(); ok {
+					t.Fatalf("normal closure fabricated an event: %+v", event)
+				}
+				wrapped.Stop()
+				synctest.Wait()
+				if len(observations) != 1 || !h.healthy[index] || !h.synced[index] || h.epochs[index] != 1 {
+					t.Fatalf("normal closure broke continuity: %+v", observations)
+				}
+			})
+		})
+	}
+}
+
+func TestNativeWatchErrorAndTombstoneAreOrdered(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := &Hub{now: func() time.Time { return time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC) }, epochs: [3]uint64{1, 1, 1}}
 		var observations []NativeObservation
@@ -30,10 +54,12 @@ func TestNativeWatchClosureAndTombstoneAreOrdered(t *testing.T) {
 		if !last.Deleted || last.Object != pod || !last.Healthy {
 			t.Fatal("cache delivery preceded tombstone", last)
 		}
-		underlying.Stop()
-		if event := <-wrapped.ResultChan(); event.Type != watch.Error {
-			t.Fatal("closure did not require relist", event)
+		status := &meta.Status{Status: meta.StatusFailure, Reason: meta.StatusReasonExpired, Code: 410}
+		underlying.Error(status)
+		if event := <-wrapped.ResultChan(); event.Type != watch.Error || event.Object != status {
+			t.Fatal("watch error was not forwarded", event)
 		}
+		underlying.Stop()
 		if _, ok := <-wrapped.ResultChan(); ok {
 			t.Fatal("closed source stayed open")
 		}
@@ -52,6 +78,6 @@ func TestNativeWatchClosureAndTombstoneAreOrdered(t *testing.T) {
 func assertWatchBreak(t *testing.T, last, broken NativeObservation) {
 	t.Helper()
 	if broken.Healthy || broken.Sequence <= last.Sequence || broken.Epoch <= last.Epoch {
-		t.Fatal("closure did not break continuity", broken)
+		t.Fatal("watch error did not break continuity", broken)
 	}
 }
