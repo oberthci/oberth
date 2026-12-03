@@ -7,8 +7,22 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func observationExitCode(tool string, data json.RawMessage) int {
-	if tool != "run_wait" {
+func resultExitCode(tool string, data json.RawMessage) int {
+	switch tool {
+	case "run_hold_exec":
+		var result apicontract.ExecResult
+		if json.Unmarshal(data, &result) != nil || result.ExitCode != 0 {
+			return 1
+		}
+		return 0
+	case "run_patch":
+		var result apicontract.RunPatch
+		if json.Unmarshal(data, &result) != nil || !result.Available {
+			return 1
+		}
+		return 0
+	case "run_wait":
+	default:
 		return 0
 	}
 	var result apicontract.WaitResult

@@ -161,7 +161,7 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 	if refused {
 		return 1
 	}
-	return observationExitCode(row.definition.Name, data)
+	return resultExitCode(row.definition.Name, data)
 }
 
 func (a application) toolList(rows []command, problems []string) int {

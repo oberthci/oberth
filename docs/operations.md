@@ -37,6 +37,7 @@ oberth run rerun <run>
 `--timeout-s` spans server waits capped at 600s; MCP: “server wait limit reached; call again”.
 Timeout keeps work running: exit 0; failed/cancelled/refused: 1. Read state/refusal and logs to fix.
 Reruns create runs; moved refs may need a push. Admins rerun releases. [Automated retry](agents.md).
+Hold exec exits 1 on command failure; run patch exits 1 when unavailable. Both exit 1 on refusal.
 Default holds: 180s, then the run slot frees; pusher/admin only. -o oberth.assist=0 opts out.
 Hold logs keep `oberth-hold: command exited N`, give the fix deadline in UTC and release guidance.
 `##### Oberth assist cycle` and `resuming step` delimit fix summaries. `- failed: exit N` uses the
