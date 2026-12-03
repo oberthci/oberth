@@ -171,21 +171,9 @@ func CapabilityGrantCommand(repo, capability string) string {
 	return newLine("workflow capability grant").flag("repo", repo).flag("capability", capability).flag("reason", "<reason>").String()
 }
 
-// SourcePinCommand lets the consumer's pipelines pin commits of the producer
-// its own pipeline names. The pair is one consumer=producer value, so a name
-// that begins with "-", holds "=" or is empty prints no command. A release
-// version keeps the upgrade on that version; "" leaves the version out.
-func SourcePinCommand(consumer, producer, version string) string {
-	for _, name := range []string{consumer, producer} {
-		if name == "" || flagLike(name) || strings.Contains(name, "=") {
-			return ""
-		}
-	}
-	c := newLine("upgrade")
-	if version != "" {
-		c.flag("version", version)
-	}
-	return c.flag("source-pin", consumer+"="+producer).String()
+// SourcePinCommand allows the exact consumer and producer through live access policy.
+func SourcePinCommand(consumer, producer string) string {
+	return newLine("access allow").word("--kind", "source-pin").flag("repo", consumer).flag("producer", producer).String()
 }
 
 // commandLine collects the words of one command in order; unsafe marks a

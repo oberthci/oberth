@@ -89,35 +89,28 @@ func authorityFixture(t *testing.T) contracttest.AuthorityFixture {
 }
 func TestEveryConstructorDependencyIsRequired(t *testing.T) {
 	t.Parallel()
-	for _, field := range []string{"source", "authority", "runs", "native", "keeper", "deadline", "url", "lifetime", "service", "resolver"} {
+	missing := map[string]func(*app.Deps){
+		"source":        func(d *app.Deps) { d.Source = nil },
+		"source grants": func(d *app.Deps) { d.SourceGrants = nil },
+		"authority":     func(d *app.Deps) { d.Authority = nil },
+		"runs":          func(d *app.Deps) { d.Runs = nil },
+		"native":        func(d *app.Deps) { d.Native = nil },
+		"keeper":        func(d *app.Deps) { d.Keeper = nil },
+		"deadline":      func(d *app.Deps) { d.Deadline = nil },
+		"url":           func(d *app.Deps) { d.PublicURL = "invalid" },
+		"lifetime":      func(d *app.Deps) { d.Lifetime = nil },
+		"service":       func(d *app.Deps) { d.Service = nil },
+		"resolver":      func(d *app.Deps) { d.Resolver = nil },
+	}
+	for field, omit := range missing {
 		t.Run(field, func(t *testing.T) {
 			f := newFixture(t)
-			switch field {
-			case "service":
-				f.d.Service = nil
-			case "resolver":
-				f.d.Resolver = nil
-			case "source":
-				f.d.Source = nil
-			case "authority":
-				f.d.Authority = nil
-			case "runs":
-				f.d.Runs = nil
-			case "native":
-				f.d.Native = nil
-			case "keeper":
-				f.d.Keeper = nil
-			case "deadline":
-				f.d.Deadline = nil
-			case "lifetime":
-				f.d.Lifetime = nil
-			case "url":
-				f.d.PublicURL = "invalid"
-			}
+			omit(&f.d)
 			_, err := app.New(f.d)
 			expectRefusal(t, err, "config")
 		})
 	}
+
 }
 func TestClosedSubmitterRejectsNewWork(t *testing.T) {
 	t.Parallel()

@@ -35,7 +35,13 @@ func (a serverAdministration) effectiveSettings(ctx context.Context, parts []api
 	rows := settingsRows{origins: a.owner.c.config.Installation.Origins}
 	rows.server(a.owner.c.config, a.owner.settings)
 	rows.values = append(rows.values, observations...)
-	rows.pins(a.owner.settings.SourcePolicy)
+	if a.owner.wiring == nil {
+		rows.pins(a.owner.settings.SourcePolicy)
+	} else if policy, err := a.owner.wiring.CurrentSourcePolicy(ctx, nil); err == nil {
+		rows.observe(apicontract.SettingSourcePins, len(policy.Pairs()))
+	} else {
+		rows.observe(apicontract.SettingSourcePins, "unavailable")
+	}
 	rows.observations(ctx, a, parts)
 	rows.installation(a.owner.c.config.Installation)
 	return rows.values

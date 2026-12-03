@@ -8,7 +8,7 @@ import (
 
 // grantPlaceholders names each access selector's value in a usage line.
 func grantPlaceholders() map[string]string {
-	return map[string]string{"workflow": "<file>", "step": "<step>", "secret": "<path>", "audience": "<audience>", "claim": "<claim>", "tier": "<ci|release>"}
+	return map[string]string{"workflow": "<file>", "step": "<step>", "secret": "<path>", "audience": "<audience>", "claim": "<claim>", "tier": "<ci|release>", "producer": "<producer>"}
 }
 
 // grantArgumentProblems states, by flag, the first selector the grant kind

@@ -65,7 +65,7 @@ permissions. Oberth adds that setting for main-source steps while retaining your
 receive no hook. Explicit per-command configuration is portable. A pin (kind `pin`, full repository
 name and commit ID on the producer's default history) arrives under `/work/sources/<name>` without
 `.git`. An administrator allows each pair, a repository's own older commits included, with
-`oberth upgrade --source-pin <consumer>=<producer>`; a refused push prints it for its pair.
+`oberth access allow --kind source-pin <consumer> <producer>`; a refused push prints its exact pair.
 ## Pass refs as data
 
 Refs can contain shell syntax. Pass them and other parameters through environment variables or

@@ -5,7 +5,7 @@ import "slices"
 // grantSelectors are the access arguments that select a grant, in the order a
 // refusal names them.
 func grantSelectors() []string {
-	return []string{"repo", "workflow", "step", "secret", "audience", "claim", "tier"}
+	return []string{"repo", "workflow", "step", "secret", "audience", "claim", "tier", "producer"}
 }
 
 // GrantArguments is the one table of the selectors each grant kind takes: all
@@ -17,6 +17,8 @@ func GrantArguments(kind string) ([]string, bool) {
 		return []string{"repo", "workflow", "step", "secret"}, true
 	case "identity":
 		return []string{"repo", "workflow", "step", "secret", "audience"}, true
+	case "source-pin":
+		return []string{"repo", "producer"}, true
 	case "pvc":
 		return []string{"repo", "claim", "tier"}, true
 	}

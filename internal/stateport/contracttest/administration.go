@@ -66,7 +66,7 @@ func checkGrantKinds(t *testing.T, f AdministrationFixture) {
 	ctx := t.Context()
 	f.Repository(t, "origin/team/hidden")
 	initial := administrationState(t, f)
-	kinds := []stateport.GrantKind{stateport.GrantStorePath, stateport.GrantSecret, stateport.GrantConfigMap, stateport.GrantImagePull, stateport.GrantPVC, stateport.GrantDevice, stateport.GrantAudience, stateport.GrantCapability}
+	kinds := []stateport.GrantKind{stateport.GrantStorePath, stateport.GrantSecret, stateport.GrantConfigMap, stateport.GrantImagePull, stateport.GrantPVC, stateport.GrantDevice, stateport.GrantAudience, stateport.GrantCapability, stateport.GrantSourcePin}
 	for _, kind := range kinds {
 		g := administrativeGrant(kind)
 		out, err := f.Port.ChangeGrant(ctx, administrativeAction(string(kind)), g)
@@ -289,6 +289,9 @@ func checkInvalidGrant(t *testing.T, f AdministrationFixture) {
 
 func administrativeGrant(kind stateport.GrantKind) stateport.GrantChange {
 	g := stateport.GrantChange{Kind: kind, Repository: administrativeRepo, File: ".oberth/build.yaml", Step: "build", Path: "credential", Capability: []byte(`{"namespace":"ci"}`)}
+	if kind == stateport.GrantSourcePin {
+		return stateport.GrantChange{Kind: kind, Repository: administrativeRepo, Path: "origin/team/source"}
+	}
 	if kind == stateport.GrantPVC {
 		g.File, g.Step, g.Tier = "", "", "ci"
 	}

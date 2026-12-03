@@ -33,9 +33,8 @@ type Deps struct {
 	Deadline         Deadline
 	Routes           workflowpolicy.ReleaseRoutes
 	SourcePolicy     []byte
-	// Version is the running server's release version, which the printed
-	// source pin command keeps; "" for a development build.
-	Version      string
+	// SourceGrants reads current, repository-scoped source pin decisions.
+	SourceGrants func(context.Context, []string) (stateport.AuthoritySnapshot, error)
 	ReleaseFacts func(context.Context, Request, string) (admissioncontract.ReleaseFacts, error)
 	DeliverTag   func(context.Context, Request) error
 	// ReleaseGate recovers earlier receives and holds their gate through acceptance.

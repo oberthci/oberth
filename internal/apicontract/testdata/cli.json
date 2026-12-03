@@ -941,10 +941,15 @@
   },
   {
     "Name": "access_allow",
-    "Summary": "Approve a secret access request.",
+    "Summary": "Approve an exact access grant.",
     "Command": "access allow",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "producer",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "default_branch_only",
         "Sensitive": false,
@@ -1034,7 +1039,7 @@
   },
   {
     "Name": "access_list",
-    "Summary": "List visible secret access requests and grants.",
+    "Summary": "List visible access requests and grants.",
     "Command": "access list",
     "CommandFlow": false,
     "Arguments": [
@@ -1073,10 +1078,15 @@
   },
   {
     "Name": "access_revoke",
-    "Summary": "Revoke a secret access grant.",
+    "Summary": "Revoke an exact access grant.",
     "Command": "access revoke",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "producer",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "audience",
         "Sensitive": false,

@@ -112,7 +112,7 @@ func (s *Submitter) submissionContext(parent context.Context) (context.Context, 
 	return ctx, func() { stop(); cancel() }
 }
 func dependencies(d Deps) bool {
-	return d.SourceTimeout > 0 && d.Lifetime != nil && d.Source != nil && d.Authority != nil && d.Runs != nil && d.Service != nil && d.Native != nil && d.Keeper != nil && d.Deadline != nil && d.Resolver != nil
+	return d.SourceTimeout > 0 && d.Lifetime != nil && d.Source != nil && d.Authority != nil && d.Runs != nil && d.Service != nil && d.Native != nil && d.Keeper != nil && d.Deadline != nil && d.Resolver != nil && d.SourceGrants != nil
 }
 
 func (s *Submitter) prepareStart(ctx context.Context, q service.StartRequest) (acceptance, error) {

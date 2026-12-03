@@ -26,11 +26,12 @@ const (
 	GrantDevice     GrantKind = "device"
 	GrantAudience   GrantKind = "identity"
 	GrantCapability GrantKind = "capability"
+	GrantSourcePin  GrantKind = "source-pin"
 )
 
 func (k GrantKind) Valid() bool {
 	switch k {
-	case GrantStorePath, GrantSecret, GrantConfigMap, GrantImagePull, GrantPVC, GrantDevice, GrantAudience, GrantCapability:
+	case GrantStorePath, GrantSecret, GrantConfigMap, GrantImagePull, GrantPVC, GrantDevice, GrantAudience, GrantCapability, GrantSourcePin:
 		return true
 	}
 	return false

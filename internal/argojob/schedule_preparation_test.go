@@ -152,6 +152,9 @@ func scheduleSubmitter(t *testing.T, source app.Source, runs app.Runs, policies 
 		policy = policies[0]
 	}
 	s, err := app.New(app.Deps{Lifetime: t.Context(), SourceTimeout: time.Minute, PublicURL: "https://oberth.ci", Source: source,
+		SourceGrants: func(context.Context, []string) (stateport.AuthoritySnapshot, error) {
+			return stateport.AuthoritySnapshot{}, nil
+		},
 		Authority: scheduleAuthority{pipeline, policy}, Native: executor, Runs: runs, Service: unused, Keeper: unused, Resolver: unused, Deadline: context.WithTimeout})
 	compositionOK(t, err)
 	t.Cleanup(func() { compositionOK(t, s.Close(context.Background())) })

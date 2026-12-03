@@ -11,6 +11,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/identityname"
+	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
@@ -24,8 +25,12 @@ func grantInput(q apicontract.AccessAllowArgs) (stateport.GrantChange, error) {
 		return stateport.GrantChange{}, grantArgument(name, missing)
 	}
 	g := stateport.GrantChange{Kind: kind, Repository: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret, Tier: q.Tier, DefaultBranchOnly: q.DefaultBranchOnly}
-	if q.DefaultBranchOnly && kind != stateport.GrantStorePath && kind != stateport.GrantAudience {
-		return g, grantArgument("default_branch_only", false)
+	if q.DefaultBranchOnly {
+		switch kind {
+		case stateport.GrantStorePath, stateport.GrantAudience:
+		default:
+			return g, grantArgument("default_branch_only", false)
+		}
 	}
 	switch kind {
 	case stateport.GrantStorePath, stateport.GrantSecret, stateport.GrantConfigMap, stateport.GrantImagePull, stateport.GrantDevice, stateport.GrantAudience:
@@ -35,6 +40,9 @@ func grantInput(q apicontract.AccessAllowArgs) (stateport.GrantChange, error) {
 		if kind == stateport.GrantAudience {
 			g.Path = q.Audience
 		}
+	case stateport.GrantSourcePin:
+		g.Path = q.Producer
+		return g, sourcePinProducer(q.Producer)
 	case stateport.GrantPVC:
 		g.Path = q.Claim
 		if q.Tier != "ci" && q.Tier != "release" {
@@ -48,7 +56,7 @@ func grantInput(q apicontract.AccessAllowArgs) (stateport.GrantChange, error) {
 
 // grantGiven reports which access selectors the request carries.
 func grantGiven(q apicontract.AccessAllowArgs) func(string) bool {
-	values := map[string]string{"repo": q.Repo, "workflow": q.Workflow, "step": q.Step, "secret": q.Secret, "audience": q.Audience, "claim": q.Claim, "tier": q.Tier}
+	values := map[string]string{"repo": q.Repo, "workflow": q.Workflow, "step": q.Step, "secret": q.Secret, "audience": q.Audience, "claim": q.Claim, "tier": q.Tier, "producer": q.Producer}
 	return func(name string) bool { return values[name] != "" }
 }
 
@@ -149,7 +157,7 @@ func (s *Service) PrepareAccessAllow(ctx context.Context, c apicontract.Caller, 
 	return s.prepareAccess(ctx, c, q, false)
 }
 func (s *Service) PrepareAccessRevoke(ctx context.Context, c apicontract.Caller, q apicontract.AccessRevokeArgs) (apicontract.Call[apicontract.Receipt], error) {
-	args := apicontract.AccessAllowArgs{Audience: q.Audience, Claim: q.Claim, Kind: q.Kind, Repo: q.Repo, Secret: q.Secret, Step: q.Step, Tier: q.Tier, Workflow: q.Workflow, Reason: q.Reason}
+	args := apicontract.AccessAllowArgs{Audience: q.Audience, Claim: q.Claim, Producer: q.Producer, Kind: q.Kind, Repo: q.Repo, Secret: q.Secret, Step: q.Step, Tier: q.Tier, Workflow: q.Workflow, Reason: q.Reason}
 	call, e := s.prepareAccess(ctx, c, args, true)
 	if e != nil {
 		return nil, e
@@ -309,6 +317,13 @@ func grantTuple(q apicontract.AccessAllowArgs, g stateport.GrantChange) error {
 			return bad(map[string]string{"repo": "repo", "file": "workflow", "step": "step", "path": "secret", "audience": "audience"}[invalid.Path])
 		}
 		return err
+	}
+	return nil
+}
+
+func sourcePinProducer(producer string) error {
+	if _, err := reponame.ParseRepository(producer); err != nil {
+		return bad("producer")
 	}
 	return nil
 }

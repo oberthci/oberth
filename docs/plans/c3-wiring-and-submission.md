@@ -84,7 +84,9 @@ installer, log store, watch or health adapter. C11 injects every dependency.
   not bound accepted submission lifetime. Stop intent survives Create and
   Terminate never downgrades. C11 stops receives and drains Close first.
 - Pending declarations are computed without partial success. Source policy is
-  at most 64 KiB, 256 consumers and 64 producers per consumer. C4/C6 own document
+  at most 64 KiB, 256 consumers and 64 producers per consumer. Each pinned admission
+  reads current source-pin access decisions over installer policy; revoked pairs
+  override installer pairs across restarts. Main-only admissions add no policy read. C4/C6 own document
   and source bounds. Repository probes have a 15-second deadline.
 - Every reason/remedy comes from one catalogue and meets the public 40/80/120
   limits. C3 adds no workload cap, execution queue or submission journal.

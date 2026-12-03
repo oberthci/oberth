@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
@@ -30,14 +32,16 @@ type sourceBinder struct {
 	r      Request
 	source Source
 	pins   map[sourcecontract.Revision]*pinDecision
+	policy workflowpolicy.SourcePolicy
+	err    error
 }
 
 func (s *Submitter) binder(r Request, source Source) *sourceBinder {
-	return &sourceBinder{s: s, r: r, source: source, pins: map[sourcecontract.Revision]*pinDecision{}}
+	return &sourceBinder{s: s, r: r, source: source, pins: map[sourcecontract.Revision]*pinDecision{}, policy: s.policy}
 }
 
 func (bdr *sourceBinder) bind(ctx context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
-	s, r, source := bdr.s, bdr.r, bdr.source
+	r, source := bdr.r, bdr.source
 	b := sourcecontract.Binding{Descriptor: d, RepositoryID: r.RepositoryID, Revision: sourcecontract.Revision{Repository: r.Repository, Commit: r.Ref.CommitSHA}}
 	if d.Kind == sourcecontract.Main {
 		snapshot, err := source.Checkout(ctx, r.Repository, r.Ref)
@@ -47,8 +51,11 @@ func (bdr *sourceBinder) bind(ctx context.Context, d sourcecontract.Descriptor) 
 		b.Export = snapshot
 		return b, err
 	}
-	if !s.policy.Allows(r.Repository, d.Repository) {
-		return b, refusal("pin", nil).withCommand(publicerr.SourcePinCommand(r.Repository, d.Repository, s.d.Version))
+	if bdr.err != nil {
+		return b, bdr.err
+	}
+	if !bdr.policy.Allows(r.Repository, d.Repository) {
+		return b, refusal("pin", nil).withCommand(publicerr.SourcePinCommand(r.Repository, d.Repository))
 	}
 	b.Revision = sourcecontract.Revision{Repository: d.Repository, Commit: d.Commit}
 	decision := bdr.pins[b.Revision]
@@ -68,7 +75,7 @@ func (bdr *sourceBinder) bind(ctx context.Context, d sourcecontract.Descriptor) 
 		Consumer   string
 		Descriptor sourcecontract.Descriptor
 		Allowed    []string
-	}{r.Repository, d, s.policy[r.Repository]})
+	}{r.Repository, d, bdr.policy[r.Repository]})
 	b.RepositoryID, b.AuthorizationDigest = decision.id, sourcecontract.Digest(proof)
 	return b, nil
 }
@@ -77,12 +84,16 @@ func (bdr *sourceBinder) bind(ctx context.Context, d sourcecontract.Descriptor) 
 // binding declarations. A refusal for one producer does not cancel the others.
 // C4's pinned-destination limit bounds this fan-out to at most four decisions.
 func (bdr *sourceBinder) prepare(ctx context.Context, descriptors []sourcecontract.Descriptor) {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || !slices.ContainsFunc(descriptors, func(d sourcecontract.Descriptor) bool { return d.Kind == sourcecontract.Pinned }) {
+		return
+	}
+	bdr.policy, bdr.err = bdr.s.CurrentSourcePolicy(ctx, []string{bdr.r.Repository})
+	if bdr.err != nil {
 		return
 	}
 	var wg sync.WaitGroup
 	for _, d := range descriptors {
-		if d.Kind != sourcecontract.Pinned || !bdr.s.policy.Allows(bdr.r.Repository, d.Repository) {
+		if d.Kind != sourcecontract.Pinned || !bdr.policy.Allows(bdr.r.Repository, d.Repository) {
 			continue
 		}
 		at := sourcecontract.Revision{Repository: d.Repository, Commit: d.Commit}
@@ -102,4 +113,38 @@ type pinDecision struct {
 	id        int64
 	reachable bool
 	err       error
+}
+
+// CurrentSourcePolicy overlays durable access decisions on installer policy.
+// A revoked pair shadows the installer pair, including after a restart.
+func (s *Submitter) CurrentSourcePolicy(ctx context.Context, scope []string) (workflowpolicy.SourcePolicy, error) {
+	policy := workflowpolicy.SourcePolicy{}
+	for consumer, producers := range s.policy {
+		if scope == nil || slices.Contains(scope, consumer) {
+			policy[consumer] = slices.Clone(producers)
+		}
+	}
+	snapshot, err := s.d.SourceGrants(ctx, scope)
+	if err != nil {
+		return nil, refusal("policy", err)
+	}
+	for _, g := range snapshot.Grants {
+		if g.Kind != stateport.GrantSourcePin {
+			continue
+		}
+		producers := slices.DeleteFunc(policy[g.Repository], func(p string) bool { return p == g.Path })
+		if !g.Revoke && !g.Dismiss {
+			producers = append(producers, g.Path)
+		}
+		if len(producers) == 0 {
+			delete(policy, g.Repository)
+		} else {
+			policy[g.Repository] = producers
+		}
+	}
+	raw, err := json.Marshal(policy)
+	if err != nil {
+		return nil, refusal("policy", err)
+	}
+	return sourcePolicy(raw)
 }

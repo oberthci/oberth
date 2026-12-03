@@ -18,6 +18,7 @@ func TestDecidingGrantRecipesRetainNamedFields(t *testing.T) {
 		args []string
 		want apicontract.AccessAllowArgs
 	}{
+		{"source-pin", []string{"--kind", "source-pin", "origin/team/widget", "origin/team/source"}, apicontract.AccessAllowArgs{Kind: "source-pin", Repo: "origin/team/widget", Producer: "origin/team/source"}},
 		{"pvc", []string{"--kind", "pvc", "--tier", "ci", "source/team/widget", "build-cache"}, apicontract.AccessAllowArgs{Kind: "pvc", Tier: "ci", Repo: "source/team/widget", Claim: "build-cache"}},
 		{"named-tuple", []string{"--repo", "source/team/widget", "--workflow", ".oberth/build.yaml", "--step", "build", "registry/key"}, apicontract.AccessAllowArgs{Repo: "source/team/widget", Workflow: ".oberth/build.yaml", Step: "build", Secret: "registry/key"}},
 		{"flags-then-names", []string{"--workflow", ".oberth/build.yaml", "source/team/widget", "build", "registry/key"}, apicontract.AccessAllowArgs{Repo: "source/team/widget", Workflow: ".oberth/build.yaml", Step: "build", Secret: "registry/key"}},
@@ -128,5 +129,21 @@ func TestDecidingRawToolInputRequiresObject(t *testing.T) {
 				t.Fatalf("nonobject input: exit=%d calls=%d diagnostic=%q want=%q", code, calls, diagnostic.String(), want)
 			}
 		})
+	}
+}
+
+func TestSourcePinRevokeRetainsProducer(t *testing.T) {
+	b := fake.Bindings()
+	handler := &fake.Handler[apicontract.AccessRevokeArgs, apicontract.Receipt]{}
+	b.AccessRevoke.Handler = handler
+	app, _, diagnostic := fixture(t, b)
+	args := []string{"access", "revoke", "origin/team/widget", "--kind", "source-pin", "--producer", "origin/team/source"}
+	if code := app.run(t.Context(), args); code != 0 {
+		t.Fatal(code, diagnostic.String())
+	}
+	inputs, _, calls := handler.Observed()
+	want := apicontract.AccessRevokeArgs{Kind: "source-pin", Repo: "origin/team/widget", Producer: "origin/team/source"}
+	if calls != 1 || inputs[0] != want {
+		t.Fatal("revoke changed the exact source pin", inputs)
 	}
 }

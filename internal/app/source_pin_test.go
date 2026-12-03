@@ -25,9 +25,8 @@ func pinFixture(t *testing.T, policy, producer string) *fixture {
 // the administrator command that allows exactly the refused pair.
 func TestPinRefusalCarriesTheAdministratorCommand(t *testing.T) {
 	t.Parallel()
-	command := "oberth upgrade --version 'v0.30.3' --source-pin 'origin/team/widget=origin/team/source'"
+	command := "oberth access allow --kind source-pin --repo 'origin/team/widget' --producer 'origin/team/source'"
 	f := pinFixture(t, "{}", "origin/team/source")
-	f.d.Version = "v0.30.3"
 	s := f.new(t)
 	_, err := s.Admit(context.Background(), request(), f.source)
 	expectRefusal(t, err, "pin")
@@ -49,7 +48,7 @@ func TestSelfPinNeedsItsOwnPolicyPair(t *testing.T) {
 	f := pinFixture(t, `{"origin/team/widget":["origin/team/source"]}`, self)
 	_, err := f.new(t).Admit(context.Background(), request(), f.source)
 	expectRefusal(t, err, "pin")
-	if !strings.Contains(err.Error(), "Administrator: oberth upgrade --source-pin 'origin/team/widget=origin/team/widget'") {
+	if !strings.Contains(err.Error(), "Administrator: oberth access allow --kind source-pin --repo 'origin/team/widget' --producer 'origin/team/widget'") {
 		t.Fatalf("self-pin refusal lacks its command:\n%v", err)
 	}
 	f = pinFixture(t, `{"origin/team/widget":["origin/team/widget"]}`, self)

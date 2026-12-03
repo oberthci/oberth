@@ -76,7 +76,6 @@ into this installation's Sign in form, never a URL or command argument. The brow
 this origin and sends it in the authorization header. Sign out afterward; use a trusted browser
 profile on shared machines. The public shell has no run data. Reads obey scope; actions also require
 suitable state and server authority. The bearer expires in an hour. To end access, revoke it:
-
 ```sh
 oberth uplink revoke browser-reader --reason 'End browser access'
 ```
@@ -96,12 +95,14 @@ put that approval prints. `oberth access revoke` takes no condition flag and del
 `access dismiss` handles pending requests. Declarations grant nothing; audit records requests.
 A `device` grant hands out a device; see [secret writes](pipelines.md#secrets-and-identity).
 Approve resource grants with the [recipe](pipelines.md#kubernetes-resources-and-virtual-machines).
-Allow pins: `oberth upgrade --source-pin <consumer>=<producer>` (repeatable); upgrades keep them.
-Drop with `--no-source-pins`, list with `--detail`. Install configures the bundled store.
+Live pins: `oberth access allow --kind source-pin <consumer> <producer>`; no drain or key rotation.
+Revoke: `oberth access revoke <consumer> --kind source-pin --producer <producer>`; audited.
+Decisions: `oberth access list --kind source-pin --revoked`. Revocations override installer pins.
+Install/upgrade: `--source-pin C=P`, `--no-source-pins`; `--detail` counts effective pairs.
 Full backups encrypt store data and installation Secrets; database-only excludes both. Keep
 originals: `recovery` unseals, but cannot restore. See [backup and recovery](install.md#back-up).
 
-For external stores, run these advanced checks in an operator Pod with store network access:
+Install configures the bundled store; external checks need an operator Pod on the store network:
 ```sh
 oberth secretstore check --config <server-config> \
   --ca-file <store-ca-file> --token-file <operator-token-file>
