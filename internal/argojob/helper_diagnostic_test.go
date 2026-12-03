@@ -63,6 +63,7 @@ func checkBlockedHoldDiagnostic(t *testing.T, phase string) {
 		}
 	}
 	if phase == "hold expired" {
+		clock.advance(20 * time.Minute)
 		timer <- clock.Now()
 	}
 	select {
@@ -71,6 +72,7 @@ func checkBlockedHoldDiagnostic(t *testing.T, phase string) {
 		t.Fatal("diagnostic did not reach blocked sink")
 	}
 	if phase != "hold expired" {
+		clock.advance(20 * time.Minute)
 		timer <- clock.Now()
 	}
 	assertExpiredHold(t, r, ended)

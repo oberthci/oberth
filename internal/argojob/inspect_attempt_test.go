@@ -98,7 +98,7 @@ func TestErrorRetryWrapperHoldsFirstFailedExit(t *testing.T) {
 		if err := armHold(&leaf, &wf.Workflow{}, nativebinding.Preparation{Assist: true, HelperImage: "oberth.ci/helper:1"}, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
 			t.Fatal(err)
 		}
-		r, _ := testHoldRuntime(t)
+		r, clock := testHoldRuntime(t)
 		env := map[string]string{"OBERTH_HOLD_POD_UID": "uid"}
 		for _, value := range leaf.Container.Env {
 			if value.ValueFrom == nil {
@@ -107,8 +107,9 @@ func TestErrorRetryWrapperHoldsFirstFailedExit(t *testing.T) {
 		}
 		r.env = func(key string) string { return env[key] }
 		held := false
-		r.after = func(time.Duration) <-chan time.Time {
+		r.after = func(d time.Duration) <-chan time.Time {
 			held = true
+			clock.advance(d)
 			timer := make(chan time.Time, 1)
 			timer <- r.now()
 			return timer

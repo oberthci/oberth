@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"slices"
 	"syscall"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 )
@@ -37,7 +38,7 @@ func (o *holdOwner) receiptLocked(r holdRequest) holdFrame {
 	return o.heldReply(r, f)
 }
 func (o *holdOwner) statusFrame(id string) holdFrame {
-	f := holdFrame{Generation: o.generation, OperationID: id, HeldSince: o.since, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.deadline.Sub(o.runtime.now()).Milliseconds()), OriginalExit: o.originalExit}
+	f := holdFrame{Generation: o.generation, OperationID: id, HeldSince: o.since, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.deadline.Sub(maxTime(o.runtime.now(), o.pauseUntil)).Milliseconds()), TTLPaused: o.runtime.now().Before(o.pauseUntil), OriginalExit: o.originalExit}
 	for _, result := range o.results {
 		f.Results = append(f.Results, result)
 	}
@@ -61,7 +62,11 @@ func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
 		f.Type, f.Reason = "refused", "hold generation changed"
 		return f
 	}
-	if r.Op == "status" {
+	if r.Op == "wait" {
+		o.waitLocked(time.Duration(r.TimeoutMS) * time.Millisecond)
+		f = o.statusFrame(r.OperationID)
+	}
+	if r.Op == "status" || r.Op == "wait" {
 		f.Type = "held"
 		if len(o.results) > 0 {
 			f.Reason = "fix command failed"

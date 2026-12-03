@@ -26,6 +26,7 @@ func TestReviewSocketMode(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Errorf("socket permissions: %v %v", info, err)
 	}
+	c.advance(20 * time.Minute)
 	timer <- c.Now()
 	if code := <-done; code != 7 {
 		t.Fatal(code)

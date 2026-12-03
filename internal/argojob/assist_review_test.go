@@ -164,6 +164,7 @@ func TestAssistSnapshotDoesNotExtendExpiry(t *testing.T) {
 			var delay time.Duration
 			r.after = func(d time.Duration) <-chan time.Time {
 				delay = d
+				clock.advance(d)
 				timer := make(chan time.Time, 1)
 				timer <- clock.Now()
 				return timer

@@ -107,6 +107,16 @@ func newPatchChannelFixture(t *testing.T, diagnostics io.Writer, secretError err
 
 func preparePatchChannel(t *testing.T, f deliveryFixture, diagnostics io.Writer) (argojob.Config, *wf.Workflow) {
 	t.Helper()
+	return prepareHoldWorkflow(t, f, diagnostics, holdWorkflowFixture{document: patchChannelWorkflow})
+}
+
+type holdWorkflowFixture struct {
+	document    string
+	defaultHold bool
+}
+
+func prepareHoldWorkflow(t *testing.T, f deliveryFixture, diagnostics io.Writer, input holdWorkflowFixture) (argojob.Config, *wf.Workflow) {
+	t.Helper()
 	db := f.o.c.store
 	workflows := &patchWorkflows{}
 	name, err := identityname.Name(identityname.Key{Repository: f.run.Repo}, identityname.PipelineCI)
@@ -117,8 +127,12 @@ func preparePatchChannel(t *testing.T, f deliveryFixture, diagnostics io.Writer)
 		Accounts: argofake.Accounts{Names: map[string]string{name: "pipeline-uid"}},
 		Now:      f.o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(diagnostics, nil))}
 	preparer := argojob.New(config)
-	hooks := preparer.Hooks(nativebinding.Preparation{Repository: f.run.Repo, File: ".oberth/build.yaml", Assist: true, HelperImage: "oberth.ci/helper:1", HoldTTL: time.Minute})
-	document := []byte(patchChannelWorkflow)
+	ttl := time.Minute
+	if input.defaultHold {
+		ttl = 180 * time.Second
+	}
+	hooks := preparer.Hooks(nativebinding.Preparation{Repository: f.run.Repo, File: ".oberth/build.yaml", Assist: true, HelperImage: "oberth.ci/helper:1", HoldTTL: ttl})
+	document := []byte(input.document)
 	sha := strings.Repeat("a", 40)
 	revision := sourcecontract.Revision{Repository: f.run.Repo, Commit: sha}
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
@@ -135,11 +149,16 @@ func preparePatchChannel(t *testing.T, f deliveryFixture, diagnostics io.Writer)
 		t.Fatal(err)
 	}
 	plan := prepared.View().Plan
-	if len(plan.Entries) != 1 || !plan.Entries[0].HoldArmed || !plan.Entries[0].HoldEligible {
-		t.Fatal("patch fixture is not assistable", plan)
+	if len(plan.Entries) == 0 {
+		t.Fatal("hold fixture has no steps", plan)
+	}
+	for _, entry := range plan.Entries {
+		if !entry.HoldArmed || !entry.HoldEligible {
+			t.Fatal("hold fixture is not assistable", plan)
+		}
 	}
 	a := actor.Actor{Identity: "operator", AuthMethod: "cert", Admin: true}
-	ci := model.CIRequest{ReceiveID: request.RunID, Repo: request.Repository, Ref: request.Ref, ObjectSHA: sha, CommitSHA: &sha, Trigger: model.TriggerBranch, Actor: a, Assist: new(true)}
+	ci := model.CIRequest{ReceiveID: request.RunID, Repo: request.Repository, Ref: request.Ref, ObjectSHA: sha, CommitSHA: &sha, Trigger: model.TriggerBranch, Actor: a, Assist: new(true), AssistDefault: input.defaultHold}
 	_, err = db.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: ci.ReceiveID, Repository: ci.Repo, Actor: a, Runs: []stateport.Acceptance{{Request: ci, Prepared: prepared}}})
 	if err != nil {
 		t.Fatal(err)

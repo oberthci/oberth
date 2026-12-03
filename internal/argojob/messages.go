@@ -116,10 +116,12 @@ func holdActionError(err error) error {
 	}
 	p := publicerr.Classify(err)
 	remedy := model.HoldAbandonRemedy
-	if p.Reason() == holdReason {
+	if holdWaiting(err) {
+		remedy = holdWaitingRemedy
+	} else if p.Reason() == holdReason {
 		remedy = holdRemedy
 	} else if p.Reason() == "starting" || p.Reason() == reasonResumeFinish ||
-		p.Reason() == ReasonResumeStart && (p.Detail == "held attempt changed" || p.Detail == "another Pod is still running" || p.Detail == "Pod is being deleted") {
+		p.Reason() == ReasonResumeStart && (p.Detail == "held attempt changed" || p.Detail == "Pod is being deleted") {
 		remedy = model.HoldRetryRemedy
 	}
 	e := publicerr.New(p.Code(), strings.TrimSuffix(p.Reason(), "; push for a full run"), remedy, nil)
@@ -143,8 +145,19 @@ func holdListingReason(err error) string {
 	if p.Reason() == "secret step after rerun" {
 		return "secret step follows"
 	}
-	if p.Reason() == ReasonResumeStart && p.Detail == "another Pod is still running" {
-		return "another Pod is running"
-	}
 	return strings.TrimSuffix(p.Reason(), "; push for a full run")
+}
+
+const holdWaitingReason = "waiting for another step"
+const holdWaitingDetail = "waiting: another step is still running"
+const holdWaitingRemedy = "Inspect the held step now; retry resume after the other step finishes."
+
+func siblingWait() error {
+	p := publicerr.New(publicerr.InvalidTransition, holdWaitingReason, holdWaitingRemedy, nil)
+	p.Detail = holdWaitingDetail
+	return p
+}
+
+func holdWaiting(err error) bool {
+	return err != nil && publicerr.Classify(err).Reason() == holdWaitingReason
 }

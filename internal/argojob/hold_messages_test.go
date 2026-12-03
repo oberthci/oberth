@@ -19,7 +19,7 @@ func TestHoldMessageBudgets(t *testing.T) {
 		{notHeld(nil), model.HoldGoneRemedy},
 		{resumeRefusal("starting", "native node is Pending"), model.HoldRetryRemedy},
 		{resumeRefusal(reasonResumeFinish, ""), model.HoldRetryRemedy},
-		{resumeRefusal(ReasonResumeStart, "another Pod is still running"), model.HoldRetryRemedy},
+		{siblingWait(), holdWaitingRemedy},
 		{inPodSecretRefusal(), model.HoldAbandonRemedy},
 		{resumeRefusal(ReasonResumeStart, "Workflow or hold is not live"), model.HoldAbandonRemedy},
 		{resumeRefusal(ReasonResumeUnsafe, ""), model.HoldAbandonRemedy},

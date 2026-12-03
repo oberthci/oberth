@@ -37,6 +37,7 @@ type holdFrame struct {
 	Remedy       string             `json:"remedy,omitempty"`
 	HeldSince    time.Time          `json:"heldSince,omitzero"`
 	TTL          int64              `json:"ttl,omitempty"`
+	TTLPaused    bool               `json:"ttl_paused,omitempty"`
 	RemainingMS  int64              `json:"remaining_ms,omitempty"`
 	OriginalExit int                `json:"original_exit,omitempty"`
 }

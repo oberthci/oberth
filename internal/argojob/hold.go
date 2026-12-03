@@ -148,14 +148,7 @@ func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]mod
 		if !h.AvailabilityUnknown && h.State != "held" {
 			continue
 		}
-		h.Actionable = err == nil
-		if err != nil {
-			h.Reason = holdListingReason(err)
-			h.Detail = publicerr.Classify(err).Detail
-			if h.AvailabilityUnknown {
-				h.Reason = "availability unknown"
-			}
-		}
+		holdAvailability(&h, err)
 		live = append(live, h)
 	}
 	return live, nil
@@ -173,6 +166,7 @@ func (e *Executor) queryHold(ctx context.Context, h *model.LiveHold) holdFrame {
 	}
 	h.HeldSince, h.TTLSeconds, h.RemainingMS = status.HeldSince, status.TTL, status.RemainingMS
 	h.Generation, h.State, h.Results, h.OriginalExit = status.Generation, status.Type, status.Results, status.OriginalExit
+	h.TTLPaused = status.TTLPaused
 	return status
 }
 func (e *Executor) verifyHold(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
@@ -228,6 +222,9 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 		e.queryHold(ctx, &h)
 		if h.AvailabilityUnknown {
 			continue
+		}
+		if h.State == "held" {
+			e.observeHoldAvailability(ctx, t, &h)
 		}
 		e.timingHold(ctx, t, h)
 		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {

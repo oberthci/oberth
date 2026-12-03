@@ -20,6 +20,7 @@ type HeldNotice struct {
 }
 
 // LiveHold is a status reply from the helper; availability is queried for each call.
+// Actionable describes resume readiness; Remedy can offer inspection while waiting.
 type LiveHold struct {
 	HeldNotice
 	OriginalExit        int          `json:"-"`
@@ -31,6 +32,8 @@ type LiveHold struct {
 	Actionable          bool         `json:"actionable"`
 	Reason              string       `json:"reason,omitempty"`
 	Detail              string       `json:"detail,omitempty"`
+	Remedy              string       `json:"remedy,omitempty"`
+	TTLPaused           bool         `json:"ttl_paused,omitempty"`
 }
 
 // HoldResult is the helper's receipt for one explicit authored-command rerun.

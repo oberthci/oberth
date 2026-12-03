@@ -152,5 +152,8 @@ func (e *Executor) checkHoldExec(ctx context.Context, r HoldExecRequest) error {
 		return notHeld(nil)
 	}
 	_, err := e.actionableHold(ctx, r.Binding, &r.Hold)
+	if holdWaiting(err) {
+		return nil
+	}
 	return holdActionError(err)
 }

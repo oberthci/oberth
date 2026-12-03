@@ -1,6 +1,8 @@
 package service
 
 import (
+	"strings"
+
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -51,6 +53,10 @@ func projectHeldSteps(view *stepmodel.RunSummary, steps []stepmodel.RunStep, hol
 			}
 			view.Steps[i].Status = stepmodel.StepHeld
 			view.Steps[i].DisplayReason = "held for debugging"
+			if hold.Reason != "" {
+				view.Steps[i].DisplayReason = hold.Reason
+				view.Steps[i].Detail = strings.TrimSpace(hold.Detail + " " + hold.Remedy)
+			}
 			view.Steps[i].Attempts[len(step.Attempts)-1].Status = stepmodel.StepHeld
 		}
 	}

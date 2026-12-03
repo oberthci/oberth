@@ -259,6 +259,7 @@ func TestBUnexpectedWrapperRestart(t *testing.T) {
 	go func() { result <- r.dispatch(t.Context(), args, streams) }()
 	timer := <-clock.timers
 	<-diagnostic.ready
+	clock.advance(20 * time.Minute)
 	timer <- clock.Now()
 	if code := <-result; code != 7 {
 		t.Fatal(code)

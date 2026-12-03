@@ -184,6 +184,7 @@ func TestAssistHoldDeadlineUnchanged(t *testing.T) {
 	if !next.HeldSince.Equal(first.HeldSince) || next.TTL != first.TTL || next.RemainingMS != first.RemainingMS-(5*time.Minute).Milliseconds() {
 		t.Fatal("rerun renewed the deadline", first, next)
 	}
+	f.clock.advance(15 * time.Minute)
 	timer <- f.clock.Now()
 	select {
 	case <-f.done:

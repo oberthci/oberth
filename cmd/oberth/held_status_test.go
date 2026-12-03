@@ -75,7 +75,7 @@ func heldStatusFor(t *testing.T, o *serverOwners, config argojob.Config, id stri
 	if err != nil {
 		t.Fatal("read held status run", err)
 	}
-	pod := config.Pods.(*argofake.Pods).Object
+	pod := config.Cache.Pods(f.run.Origin.WorkflowName)[0]
 	saveReaderStep(t, serverLogs{o}, f.run, stepmodel.RunStep{Path: f.run.Admission.Plan.Entries[0].Path, Name: "build", Status: stepmodel.StepRunning, AttemptCount: 1, Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: f.run.Origin.NativeUID()},
 		Attempts: []stepmodel.StepAttempt{{NodeID: "node", PodName: pod.Name, Status: stepmodel.StepRunning}}})
 	return f

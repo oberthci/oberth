@@ -8,6 +8,8 @@ import (
 
 	"github.com/oberthci/oberth/internal/argowatch"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -57,6 +59,16 @@ func (r *timingHoldReporter) Held(_ context.Context, h model.HeldNotice) error {
 	return nil
 }
 
+type timingHoldRunStore = Runs
+
+type timingHoldRuns struct{ timingHoldRunStore }
+
+func (timingHoldRuns) Run(context.Context, string) (stateport.Run, error) {
+	var r stateport.Run
+	r.Status = stepmodel.RunFailed
+	return r, nil
+}
+
 func TestTimingHoldsPreserveGenerationNotices(t *testing.T) {
 	e, tr, m, w := timingFixture(t)
 	at := e.config.Now()
@@ -65,7 +77,7 @@ func TestTimingHoldsPreserveGenerationNotices(t *testing.T) {
 	pod.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: meta.NewTime(at)}}}}
 	e.timings.receive(argowatch.NativeObservation{Source: "pod", Epoch: 1, Sequence: 2, At: at, Healthy: true, Synced: true, Object: pod})
 	pods, reporter := &timingHoldPods{}, &timingHoldReporter{}
-	e.config.Pods, e.config.Reporter = pods, reporter
+	e.config.Pods, e.config.Reporter, e.config.Runs = pods, reporter, timingHoldRuns{}
 	holds := []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: tr.binding.RunID, Step: "build", NodeID: "n", PodUID: string(pod.UID)}, PodName: pod.Name}}
 	for _, generation := range []int{1, 1, 2} {
 		pods.reply = fmt.Sprintf("oberth-hold: {\"t\":\"held\",\"generation\":%d,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}\n", generation, at.Add(time.Duration(generation)*time.Second).Format(time.RFC3339))

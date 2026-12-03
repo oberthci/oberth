@@ -33,12 +33,17 @@ func (response) SetWriteDeadline(time.Time) error { return nil }
 
 func fixture(t *testing.T, bindings apicontract.Bindings) (application, *bytes.Buffer, *bytes.Buffer) {
 	t.Helper()
+	return fixtureCaller(t, bindings, apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "bearer", Admin: true}, CredentialID: "credential"})
+}
+
+func fixtureCaller(t *testing.T, bindings apicontract.Bindings, caller apicontract.Caller) (application, *bytes.Buffer, *bytes.Buffer) {
+	t.Helper()
 	clock := fake.NewClock()
 	registry, err := api.Builtin(bindings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	auth := fake.NewAuth(apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "bearer", Admin: true}, CredentialID: "credential"})
+	auth := fake.NewAuth(caller)
 	s, err := api.New(api.Config{Observations: fake.NewObservations(bindings, clock.Now, clock.Nonce), Registry: registry, Auth: auth, Classify: publicerr.Classify, Runtime: clock.Runtime(), FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)

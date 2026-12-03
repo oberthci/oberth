@@ -315,17 +315,59 @@ func checkChangedHoldListing(t *testing.T, f *liveResumeFixture, e *argojob.Exec
 	}
 }
 
-func TestHoldBesideRunningPodRemainsAbandonable(t *testing.T) {
+func TestHoldBesideRunningPodAllowsExecThenResume(t *testing.T) {
 	f := liveResume(t)
 	nativeHeldSiblings(t, f)
-	f.config.Pods.(heldSiblings).second.Status.ContainerStatuses = nil
+	sibling := f.config.Pods.(heldSiblings).second
+	sibling.Status.ContainerStatuses = nil
 	f.pods.ExecFunc = actionableTransport(f, 1)
 	e := argojob.New(f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
-	h := checkListedHold(t, rows, "another Pod is running")
-	assertHoldActionsRefuse(t, f, e, model.HoldRetryRemedy)
-	compositionOK(t, e.Abandon(t.Context(), f.request.Binding, h))
+	h := checkListedHold(t, rows, "waiting for another step")
+	if h.Detail != "waiting: another step is still running" || h.Remedy != "Inspect the held step now; retry resume after the other step finishes." {
+		t.Fatal("sibling wait lost its cause or remedy", h)
+	}
+	f.request.Hold = h
+	checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), h.Remedy)
+	if f.writes != 0 || f.dispatches != 0 {
+		t.Fatal("waiting hold accepted a resume", f.writes, f.dispatches)
+	}
+	execActionableHold(t, f, e)
+	// Native completion alone is insufficient: preserve the durable receipt fence.
+	sibling.Status.Phase = core.PodSucceeded
+	w := f.config.Workflows.(*fake.Workflows).Object
+	n := w.Status.Nodes["other"]
+	n.Phase = wf.NodeSucceeded
+	w.Status.Nodes[n.ID] = n
+	checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), model.HoldRetryRemedy)
+	owner := f.config.Runs.(*statefake.Runs)
+	owner.SeedNodes(f.request.Binding.RunID, []stateport.Node{{NodeID: n.ID, PodUID: string(sibling.UID), Status: stepmodel.StepPassed}})
+	rows, err = e.Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	f.request.Hold = checkListedHold(t, rows, "")
+	compositionOK(t, e.HoldResume(t.Context(), f.request))
+	if f.dispatches != 1 || f.writes != 1 || f.pods.Deletes != 0 {
+		t.Fatal("finished sibling did not permit one in-place resume", f.dispatches, f.writes, f.pods.Deletes)
+	}
+}
+
+func TestSiblingWaitDoesNotHideUnsafeHold(t *testing.T) {
+	for _, change := range []string{"missing receipt", "changed spec", "secret step", "result consumed", "terminal run", "expired hold", "stale generation", "replaced Pod"} {
+		t.Run(change, func(t *testing.T) {
+			f := liveResume(t)
+			nativeHeldSiblings(t, f)
+			f.config.Pods.(heldSiblings).second.Status.ContainerStatuses = nil
+			f.pods.ExecFunc = actionableTransport(f, 1)
+			changeQueuedNativeHold(t, f, change)
+			changeHoldEligibility(t, f, change)
+			before := false
+			_, err := argojob.New(f.config).HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"repair"}, BeforeExec: func(context.Context) error { before = true; return nil }})
+			if err == nil || before || publicerr.Classify(err).Reason() == "waiting for another step" {
+				t.Fatal("sibling masked an unsafe hold", change, err, before)
+			}
+		})
+	}
 }
 
 func TestHoldResumeKeepsStoreErrorRemedy(t *testing.T) {

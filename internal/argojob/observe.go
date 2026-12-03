@@ -72,6 +72,7 @@ type tracking struct {
 	pending                  map[string]captureJob
 	capturing                int
 	holds                    map[string]bool
+	holdReasons              map[string]string
 }
 
 type trackingSeed struct {

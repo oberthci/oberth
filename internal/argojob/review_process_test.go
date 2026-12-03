@@ -135,6 +135,7 @@ func checkReviewExpiryRound(t *testing.T, viaSignal bool) {
 	if viaSignal {
 		signals <- syscall.SIGTERM
 	} else {
+		testClock.advance(20 * time.Minute)
 		ttl <- testClock.Now()
 	}
 	select {
