@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -70,8 +71,24 @@ func checkStoredReleaseLine(t *testing.T, tc releaseLineCase, mode string) {
 	if !errors.As(err, &refused) || refused.Code != "release_old" {
 		t.Fatal("same-line downgrade or replay was admitted", err)
 	}
+	checkReleaseBlocker(t, err, tc.known)
+}
+
+func checkReleaseBlocker(t *testing.T, err error, known string) {
+	t.Helper()
 	wire, encodeErr := json.Marshal(publicerr.Classify(err))
-	if encodeErr != nil || !strings.Contains(string(wire), tc.known) || !strings.Contains(err.Error(), tc.known) {
+	if encodeErr != nil {
+		t.Fatal(encodeErr)
+	}
+	var diagnostic bytes.Buffer
+	cli := application{diagnostic: &diagnostic}
+	if renderErr := cli.renderRefusal(wire, commonOptions{}); renderErr != nil {
+		t.Fatal(renderErr)
+	}
+	if !strings.Contains(diagnostic.String(), known) {
+		t.Fatalf("default CLI refusal omits blocking version %q: %s", known, diagnostic.String())
+	}
+	if !strings.Contains(string(wire), known) || !strings.Contains(err.Error(), known) {
 		t.Fatal("blocking version missing from public refusal", err, string(wire), encodeErr)
 	}
 }

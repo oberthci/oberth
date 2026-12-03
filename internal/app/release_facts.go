@@ -62,8 +62,10 @@ func (v releaseVersion) blockedBy(row stateport.Run) error {
 	if active && workflowpolicy.CompareReleaseVersions(v.version, known) <= 0 {
 		m := messages()["release_old"]
 		cause := publicerr.New(publicerr.InvalidInput, m.reason, m.remedy, nil)
-		cause.Detail = "Blocking release: " + known + "."
-		return refusal("release_old", cause)
+		refused := refusal("release_old", cause)
+		refused.Detail = "Blocking release: " + known + "."
+		cause.Context = []string{refused.Detail}
+		return refused
 	}
 	if v.fresh && known == v.version {
 		return refusal("release_used", nil)
