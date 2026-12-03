@@ -394,7 +394,8 @@
         ],
         "C5": [
           "ValidateNativeSchema",
-          "Template"
+          "Template",
+          "HoldOutputExcludes"
         ],
         "C10": [
           "ValidateNativeSchema"
