@@ -78,6 +78,10 @@ func ReadPublic(path string) ([]byte, error) {
 }
 
 func readFile(path string, private bool) ([]byte, error) {
+	return readCheckedFile(path, private, nil)
+}
+
+func readCheckedFile(path string, private bool, expected fs.FileInfo) ([]byte, error) {
 	root, err := directory(filepath.Dir(path), false)
 	if err != nil {
 		return nil, err
@@ -89,7 +93,7 @@ func readFile(path string, private bool) ([]byte, error) {
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || !owned(info, permissionMask(private)) || private && !privateMode(info) {
+	if err != nil || !info.Mode().IsRegular() || !owned(info, permissionMask(private)) || private && !privateMode(info) || !matchesProfileFile(expected, info) {
 		operation := "read"
 		if private {
 			operation = "private"
@@ -172,6 +176,10 @@ func syncDirectory(root *os.Root) error {
 }
 
 func loadProfile(base, name string) (Profile, string, error) {
+	return loadProfileWithReader(base, name, readProfile)
+}
+
+func loadProfileWithReader(base, name string, read func(string) (Profile, error)) (Profile, string, error) {
 	if _, err := os.Lstat(base); errors.Is(err, fs.ErrNotExist) && name == "" {
 		return Profile{}, "", nil
 	}
@@ -198,7 +206,7 @@ func loadProfile(base, name string) (Profile, string, error) {
 		return Profile{}, "", err
 	}
 	_ = root.Close()
-	p, err := readProfile(dir)
+	p, err := read(dir)
 	return p, dir, err
 }
 
@@ -207,9 +215,13 @@ func readProfile(dir string) (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
+	return parseProfile(dir, data)
+}
+
+func parseProfile(dir string, data []byte) (Profile, error) {
 	var p Profile
 	if json.Unmarshal(data, &p) != nil || strings.TrimSpace(p.ServerURL) == "" {
-		return Profile{}, fileFailure(filepath.Join(dir, "installation.json"), "profile", err)
+		return Profile{}, fileFailure(filepath.Join(dir, "installation.json"), "profile", nil)
 	}
 	for _, path := range []string{p.AdminKey, p.AdminCert, p.CAFile} {
 		if path != "" && (!filepath.IsAbs(path) || filepath.Dir(path) != dir) {

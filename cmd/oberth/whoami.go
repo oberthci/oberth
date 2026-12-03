@@ -25,7 +25,7 @@ func whoami(s *flowSession, args []string) error {
 	if name == "" {
 		name = s.app.env("OBERTH_PROFILE")
 	}
-	profile, dir, err := client.SelectedProfile(s.app.base, name)
+	profile, dir, err := client.SelectedPublicProfile(s.app.base, name)
 	if err != nil {
 		return flowError("whoami_metadata", nil)
 	}
@@ -35,16 +35,7 @@ func whoami(s *flowSession, args []string) error {
 	if !validWhoamiProfile(profile, dir) {
 		return flowError("whoami_metadata", nil)
 	}
-	path := profile.AdminCert
-	if path == "" {
-		path = filepath.Join(dir, "admin.crt")
-	}
-	// Only the public certificate is inspectable. Metadata must not redirect
-	// this read to a client key, including a key given a certificate suffix.
-	if !publicWhoamiCertificate(path, profile.AdminKey) {
-		return flowError("whoami_certificate", nil)
-	}
-	raw, err := client.ReadPublic(path)
+	raw, err := client.ReadProfileCertificate(dir, profile)
 	if err != nil {
 		return flowError("whoami_certificate", nil)
 	}
@@ -60,10 +51,6 @@ func whoami(s *flowSession, args []string) error {
 	}
 	s.last, _ = json.Marshal(result)
 	return s.fact("%s\nprofile: %s\nserver: %s\nidentity: %s\nkey fingerprint (SHA-256): %s\nexpires: %s", result.Source, result.Profile, result.ServerURL, result.Identity, result.KeyFingerprint, result.ExpiresAt)
-}
-
-func publicWhoamiCertificate(path, key string) bool {
-	return filepath.Ext(path) == ".crt" && filepath.Clean(path) != filepath.Clean(key)
 }
 
 func validWhoamiProfile(profile client.Profile, dir string) bool {
