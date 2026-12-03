@@ -61,7 +61,8 @@ Each identity may hold 64 HTTP event waits, 64 native log streams and 64 active 
 Each identity gets four waits and four streams outside shared pools of max(256,64+N) each.
 Retention: `observations.retainedPerIdentity` sets Tasks per identity (1..65536, default 1024).
 At limit times N, the largest holder's oldest finished Task goes after its first hour.
-Refusals show usage/expiry time; polling, mutations and CLI waits retain no Tasks.
+Refusals show usage and time until a slot opens; polling, mutations and CLI waits retain no Tasks.
+A quota follow notice preserves promotion success; use its command to follow CI later.
 Discovery keeps no session; close waits/streams, cancel unused Tasks; headers keep identity shares.
 ## Push, observe and respond
 After reviewing the commit and obtaining consent, request CI with
@@ -75,9 +76,8 @@ For assistance, also use `oberth run wait <run> --until held`; read state after 
 Paste canonical bridge display blocks verbatim; without tools, paste public CLI run output whole.
 Keep reasons complete, native detail separate, and accepted objects distinct from tested commits.
 Unused assist stays evidence; held, Assisted or resumed runs need a fresh exact-commit pass.
-After consent, follow [agent promotion](releasing.md#agent-promotion) and
-[project releases](releasing.md#release-your-project). Show the resulting default commit's CI and
-publication facts. Resolve lost mutation replies from durable state.
+See [promotion](releasing.md#agent-promotion) and [release](releasing.md#release-your-project).
+Get consent; show default CI/publication facts. Resolve lost mutation replies from durable state.
 ## Fix a held step or retry a terminal failure
 Use the [operations procedure](operations.md#wait-retry-and-assist) and versioned
 [fix/resume guidance](../internal/api/skills/oberth-ci/references/fix-resume.md) for these distinct

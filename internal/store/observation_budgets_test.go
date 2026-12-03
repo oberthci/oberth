@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -313,4 +314,54 @@ func TestObservationLoweredLimitReclaimsExpiredBacklog(t *testing.T) {
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, reopened.Close()) })
 	requireOK(t, reopened.InsertObservation(t.Context(), budgetObservation(reopened, "new", 0)))
+}
+
+func TestReviewLoweredRetentionReportsUsableSlot(t *testing.T) {
+	for _, tc := range []struct {
+		limit, minutes int
+		expiries       []int
+	}{
+		{1, 9, []int{9, 7, 8}},
+		{2, 8, []int{9, 7, 8}},
+		{3, 7, []int{9, 7, 8}},
+		{2, 7, []int{9, 7, 7}},
+	} {
+		t.Run(fmt.Sprint(tc), func(t *testing.T) {
+			options := testOptions()
+			now := options.Clock()
+			options.Clock = func() time.Time { return now }
+			options.RetainedObservationsPerIdentity = new(3)
+			path := baselineDatabase.Path(t)
+			s, err := Open(t.Context(), path, options)
+			requireOK(t, err)
+			for i, minutes := range tc.expiries {
+				v := budgetObservation(s, "busy", i)
+				v.Status = "cancelled"
+				v.Expires = now.Add(time.Duration(minutes) * time.Minute)
+				v.Created = v.Expires.Add(-25 * time.Hour)
+				v.Updated = v.Created.Add(time.Minute)
+				v.Deadline = v.Updated
+				requireOK(t, s.InsertObservation(t.Context(), v))
+			}
+			requireOK(t, s.Close())
+			options.RetainedObservationsPerIdentity = &tc.limit
+			s, err = Open(t.Context(), path, options)
+			requireOK(t, err)
+			t.Cleanup(func() { requireOK(t, s.Close()) })
+			err = s.InsertObservation(t.Context(), budgetObservation(s, "busy", 3))
+			requireObservationRefusal(t, err, "Observation retention limit reached.")
+			got := publicerr.Classify(err).Remedy()
+			if want := fmt.Sprintf("3/%d used; next slot frees in ~%dm.", tc.limit, tc.minutes); got != want {
+				t.Fatal("refusal advertises expiry before a usable slot opens:", got, "want", want)
+			}
+			now = now.Add(time.Duration(tc.minutes-1) * time.Minute)
+			err = s.InsertObservation(t.Context(), budgetObservation(s, "busy", 3))
+			requireObservationRefusal(t, err, "Observation retention limit reached.")
+			if got := publicerr.Classify(err).Remedy(); !strings.HasSuffix(got, "next slot frees in ~1m.") {
+				t.Fatal("refusal lost remaining release time", got)
+			}
+			now = now.Add(time.Minute)
+			requireOK(t, s.InsertObservation(t.Context(), budgetObservation(s, "busy", 3)))
+		})
+	}
 }

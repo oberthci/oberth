@@ -51,12 +51,20 @@ func promote(s *flowSession, args []string) error {
 	if err = s.fact("main commit: %s", status.Promotion.ResultSHA); err != nil {
 		return err
 	}
-	return s.promotionCI(*repo, status.Promotion.ResultSHA)
+	return s.promotionCI(*repo, status)
 }
 
-func (s *flowSession) promotionCI(repo, sha string) error {
+func (s *flowSession) promotionCI(repo string, status apicontract.PromotionWaitResult) error {
+	sha := status.Promotion.ResultSHA
 	run, err := s.waitFor(apicontract.WaitArgs{Repo: repo, SHA: sha})
 	if err != nil {
+		problem := publicerr.Classify(err)
+		if problem.Code() == publicerr.Unavailable {
+			switch problem.Reason() {
+			case "Observation retention limit reached.", "Identity observation limit reached.", "Identity wait limit reached.", "Server wait limit reached.":
+				return s.promotionFollowNotice(repo, status, problem)
+			}
+		}
 		return err
 	}
 	if err = s.fact("CI run: %s\nresult: %s", run.ID, run.Status); err != nil {

@@ -51,8 +51,8 @@ func (s *Store) InsertObservation(ctx context.Context, v stateport.ObservationRe
 // Check both shares in the insertion transaction; concurrent callers cannot oversubscribe.
 func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.ObservationRecord) error {
 	var active, retained int
-	var next string
-	if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(status='working'),0),coalesce(min(expires),'') FROM observations WHERE owner=? AND expires>?`, v.Owner, s.options.Clock().UTC().Format(timestampFormat)).Scan(&retained, &active, &next); err != nil {
+	now := s.options.Clock().UTC().Format(timestampFormat)
+	if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(status='working'),0) FROM observations WHERE owner=? AND expires>?`, v.Owner, now).Scan(&retained, &active); err != nil {
 		return databaseError(err)
 	}
 	if v.Status == "working" && active >= runtimeconfig.ObservationsPerIdentity {
@@ -60,6 +60,11 @@ func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.Obs
 	}
 	limit := *s.options.RetainedObservationsPerIdentity
 	if retained >= limit {
+		// Enough Tasks must expire to bring usage below the configured limit.
+		var next string
+		if err := tx.QueryRowContext(ctx, `SELECT expires FROM observations WHERE owner=? AND expires>? ORDER BY expires LIMIT 1 OFFSET ?`, v.Owner, now, retained-limit).Scan(&next); err != nil {
+			return databaseError(err)
+		}
 		expires, err := time.Parse(timestampFormat, next)
 		if err != nil {
 			return databaseError(err)

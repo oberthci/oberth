@@ -77,6 +77,11 @@ func PromoteCommand(repo, sha string) string {
 	return newLine("promote").arg(sha).flag("repo", repo).String()
 }
 
+// WaitCommand observes the run for an exact repository commit.
+func WaitCommand(repo, sha string) string {
+	return newLine("wait").flag("repo", repo).flag("sha", sha).String()
+}
+
 // IssueDeleteCommand deletes one issue; issue IDs start at 1.
 func IssueDeleteCommand(id int64) string {
 	if id < 1 {
