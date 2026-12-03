@@ -73,7 +73,8 @@ func TestReviewBrowserFirstSubscriptionRetainsInFlightCommit(t *testing.T) {
 			done <- w
 		}()
 		synctest.Wait()
-		time.Sleep(100 * time.Millisecond)
+		timer := time.NewTimer(100 * time.Millisecond)
+		<-timer.C
 		committed := acceptLiveRun(t, f, "refs/heads/first-subscription")
 		response := <-done
 		var page apicontract.EventResult

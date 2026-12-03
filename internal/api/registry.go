@@ -77,16 +77,8 @@ func bindDefinition(d apicontract.Definition) Tool {
 			budget.install(deadline)
 		}
 		call, err := ownedCall(prepareCtx, func() (apicontract.Call[any], error) {
-			// Initial subscriptions must capture their cursor immediately. Resumed
-			// browser waits batch within the existing preparation budget and owner.
-			if args, ok := input.(*apicontract.EventsWaitArgs); ok && args.AfterID != nil && prepareCtx.Value(browserEventBatchKey{}) != nil {
-				timer := time.NewTimer(250 * time.Millisecond)
-				defer timer.Stop()
-				select {
-				case <-timer.C:
-				case <-prepareCtx.Done():
-					return nil, prepareCtx.Err()
-				}
+			if err := batchBrowserEvents(prepareCtx, input); err != nil {
+				return nil, err
 			}
 			return d.Prepare(prepareCtx, c, input)
 		}, func() {
