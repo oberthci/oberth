@@ -7,7 +7,7 @@ import (
 
 func addAssistFlags(f *flag.FlagSet) {
 	f.String("assist-default", "", "Default assistance on eligible branch runs: on or off.")
-	f.String("assist-ttl", "", "Maximum assistance hold duration, in whole seconds (for example 20m).")
+	f.String("assist-ttl", "", "Assistance hold window, in whole seconds, at most 4h (for example 20m).")
 	f.String("assist-default-ttl", "", "Default assistance hold duration, at least 1m and at most --assist-ttl.")
 }
 

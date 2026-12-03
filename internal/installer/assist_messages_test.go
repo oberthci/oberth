@@ -8,6 +8,8 @@ import (
 func TestChartErrorKeepsOtherFailures(t *testing.T) {
 	for _, detail := range []string{
 		"permission denied",
+		"- at '/other/ttl_seconds': maximum: got 14,401, want 14,400",
+		"- at '/assist/ttl_seconds': maximum: got 14,402, want 14,401",
 		"- at '/other/default_ttl_seconds': minimum: got 59, want 60",
 		"- at '/assist/default_ttl_seconds': type: got string, want integer",
 		"- at '/assist/default_ttl_seconds': minimum: got 59, want 90",

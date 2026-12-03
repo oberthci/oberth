@@ -132,7 +132,7 @@ func TestAssistFlagsUpgradeOverridesSavedChoices(t *testing.T) {
 			if !on {
 				defaultChange = "on -> off"
 			}
-			assertAssistReview(t, plan.Plan, [3]string{defaultChange, "1200 -> 600", "180 -> 60"})
+			assertAssistReview(t, plan.Plan, [3]string{defaultChange, "1200 -> 600", "1200 -> 60"})
 			m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
 			if _, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); err != nil {
 				t.Fatal(err)
@@ -302,9 +302,13 @@ func assistBoundsCases() []assistBoundsCase {
 		Remedy: "Set --assist-default-ttl no higher than --assist-ttl, then retry the same command."}
 	defaultMin := installer.Problem{Code: "assist-default-ttl-min", Reason: "Default assist TTL is below 1m.",
 		Remedy: "Set --assist-default-ttl to at least 1m, then retry the same command."}
+	ttlMax := installer.Problem{Code: "assist-ttl-max", Reason: "Assist TTL exceeds 4h.",
+		Remedy: "Set --assist-ttl and --assist-default-ttl to at most 4h, then retry the same command."}
 	ttlMin := installer.Problem{Code: "assist-ttl-min", Reason: "Assist TTL must be positive.",
 		Remedy: "Set --assist-ttl to at least --assist-default-ttl, then retry the same command."}
 	return []assistBoundsCase{
+		{[]string{"--assist-ttl=4h1s"}, ttlMax},
+		{[]string{"--assist-ttl=4h1s", "--assist-default-ttl=4h1s"}, ttlMax},
 		{[]string{"--assist-ttl=1m"}, order},
 		{[]string{"--assist-ttl=1m", "--assist-default-ttl=2m"}, order},
 		{[]string{"--assist-default-ttl=21m"}, order},

@@ -144,7 +144,11 @@ func checkChangedHoldEligibility(t *testing.T, change string) {
 			advance(4 * time.Minute)
 			changePausedHold(reportCtx, t, f, change)
 		} else {
-			if h.TTLPaused != (change == "pending sibling") || h.RemainingMS != 180000 || h.Actionable != (change == "sibling finished") {
+			remaining := int64(180000)
+			if change == "native deadline" {
+				remaining = 0
+			}
+			if h.TTLPaused != (change == "pending sibling") || h.RemainingMS != remaining || h.Actionable != (change == "sibling finished") {
 				t.Error("changed eligibility lost the pause policy or bypassed native safety", h)
 			}
 			cancel()

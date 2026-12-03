@@ -12,7 +12,8 @@ func (o *holdOwner) timeLeft() time.Duration {
 }
 
 func (o *holdOwner) remainingLocked() time.Duration {
-	now := o.runtime.now()
+	wall := o.runtime.now()
+	now := wall
 	if !o.pausedAt.IsZero() {
 		if now.Sub(o.pausedAt) < maxHoldPause-o.pausedFor {
 			now = o.pausedAt
@@ -20,11 +21,11 @@ func (o *holdOwner) remainingLocked() time.Duration {
 			o.waitLocked(false)
 		}
 	}
-	return o.deadline.Sub(now)
+	return min(o.deadline.Sub(now), o.since.Add(4*time.Hour).Sub(wall))
 }
 
-// The helper owns a bounded pause even if the observer disappears. Native
-// deadlines and cancellation still belong to the Pod and Workflow.
+// Sibling waits preserve the idle budget, bounded by four hours from the
+// original failure across all generations. Native deadlines still apply.
 func (o *holdOwner) waitLocked(paused bool) {
 	if paused == !o.pausedAt.IsZero() {
 		return
@@ -49,18 +50,31 @@ func (o *holdOwner) waitLocked(paused bool) {
 func (o *holdOwner) expiryTimer() <-chan time.Time {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if !o.pausedAt.IsZero() {
-		return o.runtime.after(max(0, o.deadline.Add(maxHoldPause-o.pausedFor).Sub(o.runtime.now())))
+	if o.rerun != nil {
+		return nil
 	}
-	return o.runtime.after(max(0, o.remainingLocked()))
+	remaining := o.remainingLocked()
+	if !o.pausedAt.IsZero() {
+		remaining = min(o.deadline.Add(maxHoldPause-o.pausedFor).Sub(o.runtime.now()), o.since.Add(4*time.Hour).Sub(o.runtime.now()))
+	}
+	return o.runtime.after(max(0, remaining))
 }
 
+// An accepted authored rerun is governed by native deadlines, not the idle clock.
 func (o *holdOwner) expire() bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.remainingLocked() > 0 {
+	if o.rerun != nil || o.remainingLocked() > 0 {
 		return false
 	}
 	o.closeLocked()
 	return true
+}
+
+// Keep an outstanding timer; a timer spent during rerun needs rearming on failure.
+func (o *holdOwner) resumeExpiryTimer(timer <-chan time.Time) <-chan time.Time {
+	if timer != nil {
+		return timer
+	}
+	return o.expiryTimer()
 }

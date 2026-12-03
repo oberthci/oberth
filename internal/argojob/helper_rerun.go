@@ -77,7 +77,7 @@ func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
 func (o *holdOwner) startAuthored(request holdRequest) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.closed || !o.runtime.now().Before(o.deadline) {
+	if o.closed {
 		o.closeLocked()
 		return
 	}
@@ -112,7 +112,7 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 	o.results[result.request.Generation] = model.HoldResult{Generation: result.request.Generation, OperationID: result.request.OperationID, Outcome: outcome, ExitCode: result.code}
 	o.active, o.rerun = nil, nil
 	o.originalExit = result.code
-	if result.code == 0 || o.closed || !o.runtime.now().Before(o.deadline) {
+	if result.code == 0 || o.closed || o.remainingLocked() <= 0 {
 		o.closeLocked()
 		return true
 	}

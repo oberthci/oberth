@@ -92,6 +92,7 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 			if o.finishAuthored(ctx, result) {
 				return o.authoredExit()
 			}
+			timer = o.resumeExpiryTimer(timer)
 			_, _ = fmt.Fprintf(diagnostics, "oberth-hold: fix command failed\n%s", holdFailureMessage(o.config, result.code, o.since))
 		case <-o.deadlineChanged:
 			timer = o.expiryTimer()

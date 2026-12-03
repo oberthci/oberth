@@ -171,7 +171,7 @@ func checkAssistDefaultReview(t *testing.T, plan *installer.Plan, on bool) {
 	count := 0
 	want := "; default: off"
 	if on {
-		want = "; default: 180s hold uses run slot"
+		want = "; default: 1200s hold uses run slot"
 	}
 	for _, line := range plan.Review() {
 		if !strings.HasPrefix(line, "pods/exec create ") {
@@ -192,6 +192,7 @@ func TestDefaultAssistTTLChartBounds(t *testing.T) {
 		ttl, defaultTTL int
 		ok              bool
 	}{
+		{14400, 14400, true}, {14401, 1200, false}, {14401, 14401, false},
 		{1200, 180, true}, {60, 60, true}, {1200, 60, true}, {1200, 1200, true},
 		{1200, 59, false}, {1200, 0, false}, {1200, 1201, false}, {60, 180, false},
 	} {
@@ -199,5 +200,12 @@ func TestDefaultAssistTTLChartBounds(t *testing.T) {
 		if err := compositionRenderError(t, values); (err == nil) != tc.ok {
 			t.Fatal(tc, err)
 		}
+	}
+}
+
+func TestShippedAssistTTLAllowsTwentyMinuteFix(t *testing.T) {
+	config := serverJSON(t, rendered(t, nil))["assist"].(map[string]any)
+	if config["default_ttl_seconds"] != float64(1200) {
+		t.Fatal("shipped fix window is too short", config)
 	}
 }

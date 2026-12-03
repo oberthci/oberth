@@ -39,3 +39,21 @@ func TestAssistNativeDeadlineUnchanged(t *testing.T) {
 		t.Fatal("fix changed native identity, deadline, status or Pod")
 	}
 }
+
+func TestListedHoldUsesEarlierNativeDeadline(t *testing.T) {
+	f := liveResume(t)
+	f.pods.ExecFunc = actionableTransport(f, 1)
+	f.pods.Object.Status.StartTime = new(meta.NewTime(compositionClock().Add(-50 * time.Second)))
+	f.pods.Object.Spec.ActiveDeadlineSeconds = new(int64(60))
+	rows, err := argojob.New(f.config).Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	if len(rows) != 1 || rows[0].RemainingMS != 10000 || !rows[0].Actionable {
+		t.Fatal("hold listing ignored the native Pod deadline", rows)
+	}
+	f.pods.Object.Spec.ActiveDeadlineSeconds = new(int64(50))
+	rows, err = argojob.New(f.config).Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	if len(rows) != 1 || rows[0].RemainingMS != 0 || rows[0].Actionable {
+		t.Fatal("expired native Pod remained actionable", rows)
+	}
+}

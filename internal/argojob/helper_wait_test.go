@@ -142,7 +142,7 @@ func TestPausedHoldIgnoresOldExpiry(t *testing.T) {
 	}
 	clock.advance(30 * time.Minute)
 	if o.expire() || o.expiryTimer() == nil || o.timeLeft() != 20*time.Minute {
-		t.Fatal("original expiry spent paused time or lost the bounded expiry timer")
+		t.Fatal("original expiry spent paused time or lost the cap timer")
 	}
 	_, frame, _, _ = o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "unpause", Generation: 1, OperationID: "siblings"})
 	if frame.TTLPaused || frame.RemainingMS != 1200000 {

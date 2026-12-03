@@ -1,5 +1,4 @@
 # Operate Oberth
-
 `oberth system status`: readiness; `oberth commit status <ref>`: CI. Browser Status: version, run
 counts and detail. After replacing the signing key, run upgrades with the new release's client; an
 older client pins the earlier key and refuses the new release. [Installation](install.md) covers
@@ -37,13 +36,15 @@ oberth run rerun <run>
 `--timeout-s` spans 600s server waits; CLI allows 30s for the summary. MCP callers call again.
 Timeout leaves work running: exit 0; failed/cancelled/refused: 1. Caller interruption wins.
 Reruns create runs; moved refs may need a push. Admins rerun releases. [Automated retry](agents.md).
-Exec fails/refuses; patch unavailable/refused: exit 1. Default hold: 180s; slot frees; pusher/admin.
-Hold logs keep `oberth-hold: command exited N`, give the fix deadline in UTC and release guidance.
+Exec/patch failure or refusal: exit 1. Default hold: 1200s; slot frees; pusher/admin.
+Hold logs keep `oberth-hold: command exited N`, the idle deadline in UTC and release guidance.
 `##### Oberth assist cycle` and `resuming step` delimit fix summaries. `- failed: exit N` uses the
 recorded failed-command code; `unknown (exit code not recorded)` means no resume audit records it.
 Opt out: -o oberth.assist=0. `oberth run hold list <run>`: eligibility/exact step names.
 `run wait --until held`: actionable. Sources read-only: write a sibling temporary file; mv. Release:
-`oberth run hold release <run> --step <step>`. Idle holds occupy Pod and run capacity until TTL.
+`oberth run hold release <run> --step <step>`. TTL is at most 4h; idle holds use Pod/run capacity.
+Sibling pauses end by 4h from failure; native deadlines keep counting. Accepted reruns finish
+under native deadlines; failures after hold expiry end assistance. Lists show the earlier deadline.
 Outside templates, holds accept only sealed `{{workflow.parameters.x}}`. After consent, fix in the
 held step with `run hold exec`; rerun current hold_generation with run_resume; repeat if held again,
 in the same run and Pod. Never commit or push between live fixes. At the last hold before final

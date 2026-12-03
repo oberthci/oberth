@@ -21,7 +21,7 @@ func holdAvailability(h *model.LiveHold, err error) {
 }
 
 func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *model.LiveHold) {
-	_, err := e.holdEligibility(ctx, t.binding, *h)
+	_, err := e.holdEligibility(ctx, t.binding, h)
 	holdAvailability(h, err)
 	key := h.NodeID + "/" + h.PodUID + "/" + strconv.FormatInt(h.Generation, 10)
 	diagnostic := h.Reason + "/" + h.Detail
@@ -59,5 +59,5 @@ func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bo
 		e.config.Logger.Warn("hold clock update failed", "run", h.RunID, "node", h.NodeID, "pod", h.PodName, "error", waitErr, "valid_reply", ok)
 		return
 	}
-	h.RemainingMS, h.TTLPaused = frame.RemainingMS, frame.TTLPaused
+	h.RemainingMS, h.TTLPaused = min(h.RemainingMS, frame.RemainingMS), frame.TTLPaused
 }

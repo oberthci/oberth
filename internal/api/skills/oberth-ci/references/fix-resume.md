@@ -39,10 +39,10 @@ and an (unknown) step, distinct from the root command. A hold notice alone prove
 hold expired requires a recorded expired outcome, independent of finalization time.
 Pending, running or terminating siblings allow inspection but block resume: actionable is false.
 Resume explicitly after siblings finish and final receipts are recorded, while the DAG is live.
-Both offer types pause their hold TTL during this wait, up to four hours total per helper.
-Repeated waits and reruns do not reset this pause budget.
-Native deadlines keep counting; fixes and restarts never renew the hold TTL.
-Default offers use assist.default_ttl_seconds (shipped as 180 seconds); explicit -o oberth.assist=1
+Both offer types pause idle TTL during this wait, capped at four hours from the first failure.
+Accepted reruns finish under native deadlines; failures after expiry end assistance.
+Repeated waits, fixes and restarts never renew the TTL or cap.
+Default offers use assist.default_ttl_seconds (shipped as 1200 seconds); explicit -o oberth.assist=1
 uses assist.ttl_seconds (default 1200 seconds). Read run_hold_list for the hold's remaining time
 and expiry. An idle hold occupies its Pod and run capacity; release holds you will not fix with
 run_hold_abandon rather than waiting for expiry. Release never reruns the step.

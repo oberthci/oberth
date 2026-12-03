@@ -66,6 +66,8 @@ func chartError(code string, err error) error {
 			switch {
 			case strings.Contains(line, "assist.default_ttl_seconds must not exceed assist.ttl_seconds"):
 				return problem("assist-ttl-order", err)
+			case assistTTLAboveLimit(line):
+				return problem("assist-ttl-max", err)
 			case strings.HasPrefix(line, "- at '/assist/default_ttl_seconds': minimum:") && strings.HasSuffix(line, ", want 60"):
 				return problem("assist-default-ttl-min", err)
 			case strings.HasPrefix(line, "- at '/assist/ttl_seconds': minimum:") && strings.HasSuffix(line, ", want 1"):
@@ -74,6 +76,10 @@ func chartError(code string, err error) error {
 		}
 	}
 	return problem(code, err)
+}
+
+func assistTTLAboveLimit(line string) bool {
+	return (strings.HasPrefix(line, "- at '/assist/ttl_seconds': maximum:") || strings.HasPrefix(line, "- at '/assist/default_ttl_seconds': maximum:")) && (strings.HasSuffix(line, ", want 14400") || strings.HasSuffix(line, ", want 14,400"))
 }
 
 // output wraps at spaces and preserves a long path as one copyable token.
@@ -165,6 +171,7 @@ func operationProblems() map[string]Problem {
 	return map[string]Problem{
 		"assist-ttl-order":           {Reason: "Default assist TTL exceeds assist TTL.", Remedy: "Set --assist-default-ttl no higher than --assist-ttl, then retry the same command."},
 		"assist-default-ttl-min":     {Reason: "Default assist TTL is below 1m.", Remedy: "Set --assist-default-ttl to at least 1m, then retry the same command."},
+		"assist-ttl-max":             {Reason: "Assist TTL exceeds 4h.", Remedy: "Set --assist-ttl and --assist-default-ttl to at most 4h, then retry the same command."},
 		"assist-ttl-min":             {Reason: "Assist TTL must be positive.", Remedy: "Set --assist-ttl to at least --assist-default-ttl, then retry the same command."},
 		"source-delivery-completion": {Reason: "Finish the interrupted upgrade first.", Remedy: "Run oberth upgrade to complete it, then repeat --source-concurrent-runs with the desired sizing."},
 		"source-delivery-chart":      {Reason: "Chart lacks source delivery sizing.", Remedy: "Select a release whose chart includes sourceDelivery.concurrentRuns."},

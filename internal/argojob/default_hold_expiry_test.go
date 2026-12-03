@@ -13,13 +13,6 @@ import (
 
 func TestDefaultAssistHoldExpiresAndFreesRunSlot(t *testing.T) {
 	r, clock := testHoldRuntime(t)
-	env := r.env
-	r.env = func(key string) string {
-		if key == "OBERTH_HOLD_TTL" {
-			return "180"
-		}
-		return env(key)
-	}
 	slots := argosync.NewMultiThrottler(1, 0, func(string) {})
 	slots.Add("runs/held", 0, clock.Now())
 	slots.Add("runs/next", 0, clock.Now())
@@ -36,10 +29,10 @@ func TestDefaultAssistHoldExpiresAndFreesRunSlot(t *testing.T) {
 	timer := <-clock.timers
 	<-diagnostic.ready
 	_, next := sendHold(t, filepath.Join(r.root, "hold.sock"), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
-	if frame := finalHold(t, next); frame.Type != "held" || frame.TTL != 180 || clock.duration(timer) != 180*time.Second {
+	if frame := finalHold(t, next); frame.Type != "held" || frame.TTL != 1200 || clock.duration(timer) != 1200*time.Second {
 		t.Fatal("default hold lost its bounded lifetime", frame, clock.duration(timer))
 	}
-	clock.advance(179 * time.Second)
+	clock.advance(1199 * time.Second)
 	select {
 	case code := <-ended:
 		t.Fatal("default hold expired early", code)

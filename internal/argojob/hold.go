@@ -155,7 +155,7 @@ func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]mod
 	for _, h := range out {
 		err := e.currentHold(ctx, b, &h)
 		if err == nil {
-			_, err = e.holdEligibility(ctx, b, h)
+			_, err = e.holdEligibility(ctx, b, &h)
 		}
 		if err != nil && !holdRefusal(err) {
 			return nil, err

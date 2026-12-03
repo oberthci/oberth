@@ -113,10 +113,10 @@ func (e *Executor) actionableHold(ctx context.Context, b nativebinding.RunBindin
 	if err := e.currentHold(ctx, b, h); err != nil {
 		return nil, err
 	}
-	return e.holdEligibility(ctx, b, *h)
+	return e.holdEligibility(ctx, b, h)
 }
 
-func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) (*wf.Workflow, error) {
+func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold) (*wf.Workflow, error) {
 	r, err := e.config.Runs.Run(ctx, b.RunID)
 	if err != nil {
 		return nil, err
@@ -133,10 +133,13 @@ func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBindi
 		return nil, err
 	}
 	in := ResumeInput{Sealed: r.Admission, Workflow: w, Pods: pods, Now: e.config.Now()}
-	if err = heldResumeEligibility(ctx, in, h); err != nil {
+	if left, _ := inPodDeadline(w, pods, *h, in.Now); left >= 0 {
+		h.RemainingMS = min(h.RemainingMS, left)
+	}
+	if err = heldResumeEligibility(ctx, in, *h); err != nil {
 		return nil, err
 	}
-	if err = e.heldReceipts(ctx, r.ID, in, h); err != nil {
+	if err = e.heldReceipts(ctx, r.ID, in, *h); err != nil {
 		return nil, err
 	}
 	return w, nil

@@ -34,13 +34,13 @@ command exit metadata is unknown. Do not abandon before resuming; release ends a
 Release holds you will not fix with `oberth run hold release <run> --step <step>`; it never reruns.
 Idle holds occupy their Pod and run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1200 seconds); default offers use
-assist.default_ttl_seconds (shipped as 180 seconds). Read the hold list for remaining time
+assist.default_ttl_seconds (shipped as 1200 seconds). Read the hold list for remaining time
 and expiry.
 Pending, running or terminating siblings allow exec but block resume: actionable is false.
-Both offer types pause their TTL during this wait, up to four hours total per helper.
-Native deadlines keep counting; repeated waits and reruns do not reset the pause budget.
+Both offer types pause idle TTL during this wait, capped at four hours from the first failure.
+Accepted reruns finish under native deadlines; failures after expiry end assistance.
 After sibling receipts, resume explicitly while the DAG is live. Fixes and restarts never renew
-TTL. Resolve uncertain resume replies by generation and receipt.
+TTL or the cap. Resolve uncertain resume replies by generation and receipt.
 
 At the last hold before final resume, preserve the complete `oberth run patch <run> --json`.
 Select a hold with `oberth run patch <run> --step <step> --json` if several exist. Continue with
