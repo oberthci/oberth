@@ -75,6 +75,11 @@ func (e *Executor) holdDispatchReady(ctx context.Context, q HoldResumeRequest) e
 	return nil
 }
 func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id string) error {
+	// Keep the final sibling scan and dispatch together; competing callers retry explicitly.
+	if _, busy := e.holdResumes.LoadOrStore(q.Binding.RunID, struct{}{}); busy {
+		return holdActionError(resumeRefusal(reasonResumeFinish, "another resume is in progress"))
+	}
+	defer e.holdResumes.Delete(q.Binding.RunID)
 	if _, err := e.actionableHold(ctx, q.Binding, &q.Hold); err != nil {
 		return holdActionError(err)
 	}

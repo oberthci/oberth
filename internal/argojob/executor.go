@@ -101,6 +101,7 @@ type Config struct {
 }
 type Executor struct {
 	resumeMu         sync.Mutex
+	holdResumes      sync.Map
 	patches          *assistpatch.Memory
 	timings          *timingRegistry
 	collector        *Executor
