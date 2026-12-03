@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
-	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/gitssh"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
