@@ -88,9 +88,6 @@ func installationFlags(name string) *flag.FlagSet {
 	switch name {
 	case "install", "upgrade", "rollback":
 		f.Bool("dry-run", false, "Review without applying.")
-	}
-	switch name {
-	case "install", "upgrade", "rollback":
 		f.Bool("yes", false, "Apply the reviewed operation.")
 	}
 	return f
