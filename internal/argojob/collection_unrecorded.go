@@ -51,6 +51,9 @@ func (e *Executor) archiveUnrecordedPods(ctx context.Context, t *tracking, w *wf
 			e.offerCapture(t, captureJob{binding: t.binding, entries: entries})
 			return err
 		}
+		if e.config.Logs == nil {
+			return err
+		}
 		// Expired dispatch cannot carry this final bounded snapshot. The
 		// collection owner attempts it before releasing an incomplete guard.
 		for _, entry := range entries {

@@ -71,7 +71,7 @@ func (s *blockedFinalSnapshot) Read([]byte) (int, error) {
 func (s *blockedFinalSnapshot) Close() error { close(s.closed); return nil }
 
 func TestExpiredHandoffFinalCaptureAndRelease(t *testing.T) {
-	for _, mode := range []string{"captured", "blocked", "missing-identity"} {
+	for _, mode := range []string{"captured", "blocked", "missing-identity", "missing-logs"} {
 		t.Run(mode, func(t *testing.T) {
 			db, native, b, pod := collectionFixture(t)
 			native.Object.DeletionTimestamp = nil
@@ -100,6 +100,9 @@ func TestExpiredHandoffFinalCaptureAndRelease(t *testing.T) {
 			config := argojob.Config{ObservationTimeout: time.Minute, Metrics: metrics, Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: pods, Cache: &fake.Cache{WorkflowObject: native.Object}, Now: compositionClock}
 			if pods.block {
 				config.ObservationTimeout = 2 * time.Second
+			}
+			if mode == "missing-logs" {
+				config.Logs, config.Archives = nil, logs
 			}
 			e := argojob.New(config)
 			_, _, _ = argojob.ReviewExpiredArchivePasses(e, t.Context(), b)
