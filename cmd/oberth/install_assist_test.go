@@ -144,10 +144,10 @@ func TestAssistFlagsUpgradeOverridesSavedChoices(t *testing.T) {
 }
 
 func TestAssistFlagsUpgradeValidatesSavedBounds(t *testing.T) {
-	for _, arg := range []string{"--assist-ttl=1m", "--assist-default-ttl=21m"} {
-		t.Run(arg, func(t *testing.T) {
+	for _, test := range assistBoundsCases() {
+		t.Run(strings.Join(test.args, "/"), func(t *testing.T) {
 			f := signedMaintenanceFixture(t)
-			choices, err := assistCLIChoices(t, "upgrade", arg)
+			choices, err := assistCLIChoices(t, "upgrade", test.args...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -159,10 +159,10 @@ func TestAssistFlagsUpgradeValidatesSavedBounds(t *testing.T) {
 			if plan != nil {
 				plan.Plan.Close()
 			}
-			var problem *installer.Problem
-			if !errors.As(err, &problem) || problem.Code != "chart" || len(f.charts.Applies) != applies || len(f.charts.Previews) != previews {
+			if len(f.charts.Applies) != applies || len(f.charts.Previews) != previews {
 				t.Fatal("upgrade did not validate assistance against saved values", err)
 			}
+			assertAssistBoundsRefusal(t, err, test.want)
 		})
 	}
 }
@@ -248,18 +248,23 @@ func TestAssistFlagsRefuseInvalidValues(t *testing.T) {
 			{"--assist-ttl=forever"}, {"--assist-default-ttl="}, {"--assist-ttl=1.5s"},
 			{"--assist-default-ttl=60.5s"},
 			{"--assist-default-ttl=999999999999999999999h"},
-			{"--assist-ttl=0s"}, {"--assist-ttl=-1s"}, {"--assist-default-ttl=59s"},
-			{"--assist-default-ttl=0s"}, {"--assist-default-ttl=-1m"},
-			{"--assist-ttl=1m", "--assist-default-ttl=2m"}, {"--assist-ttl=1m"},
 		} {
 			t.Run(command+strings.Join(args, "/"), func(t *testing.T) {
-				checkAssistFlagRefusal(t, command, args)
+				if err := checkAssistFlagRefusal(t, command, args); publicerr.Classify(err).Code() != publicerr.InvalidInput {
+					t.Fatal("assistance syntax was not refused at the CLI", err)
+				}
+			})
+		}
+		for _, test := range assistBoundsCases() {
+			t.Run(command+strings.Join(test.args, "/"), func(t *testing.T) {
+				err := checkAssistFlagRefusal(t, command, test.args)
+				assertAssistBoundsRefusal(t, err, test.want)
 			})
 		}
 	}
 }
 
-func checkAssistFlagRefusal(t *testing.T, command string, args []string) {
+func checkAssistFlagRefusal(t *testing.T, command string, args []string) error {
 	t.Helper()
 	choices, err := assistCLIChoices(t, command, args...)
 	engine, charts := offlineInstallEngine(t, t.TempDir())
@@ -280,8 +285,49 @@ func checkAssistFlagRefusal(t *testing.T, command string, args []string) {
 	}
 	var problem *installer.Problem
 	if errors.As(err, &problem) {
-		if problem.Code != "chart" || publicerr.CheckMessage(problem.Reason, 40) != nil || publicerr.CheckMessage(problem.Remedy, 120) != nil {
+		if publicerr.CheckMessage(problem.Reason, 40) != nil || publicerr.CheckMessage(problem.Remedy, 120) != nil {
 			t.Fatal("assistance values bypassed chart validation or message budgets", problem)
 		}
+	}
+	return err
+}
+
+type assistBoundsCase struct {
+	args []string
+	want installer.Problem
+}
+
+func assistBoundsCases() []assistBoundsCase {
+	order := installer.Problem{Code: "assist-ttl-order", Reason: "Default assist TTL exceeds assist TTL.",
+		Remedy: "Set --assist-default-ttl no higher than --assist-ttl, then retry the same command."}
+	defaultMin := installer.Problem{Code: "assist-default-ttl-min", Reason: "Default assist TTL is below 1m.",
+		Remedy: "Set --assist-default-ttl to at least 1m, then retry the same command."}
+	ttlMin := installer.Problem{Code: "assist-ttl-min", Reason: "Assist TTL must be positive.",
+		Remedy: "Set --assist-ttl to at least --assist-default-ttl, then retry the same command."}
+	return []assistBoundsCase{
+		{[]string{"--assist-ttl=1m"}, order},
+		{[]string{"--assist-ttl=1m", "--assist-default-ttl=2m"}, order},
+		{[]string{"--assist-default-ttl=21m"}, order},
+		{[]string{"--assist-default-ttl=59s"}, defaultMin},
+		{[]string{"--assist-default-ttl=0s"}, defaultMin},
+		{[]string{"--assist-default-ttl=-1m"}, defaultMin},
+		{[]string{"--assist-ttl=0s"}, ttlMin},
+		{[]string{"--assist-ttl=-1s"}, ttlMin},
+	}
+}
+
+func assertAssistBoundsRefusal(t *testing.T, err error, want installer.Problem) {
+	t.Helper()
+	var problem *installer.Problem
+	if !errors.As(err, &problem) || problem.Code != want.Code || problem.Reason != want.Reason || problem.Remedy != want.Remedy {
+		t.Fatal("assistance bounds refusal lost its constraint, flags or operation", err)
+	}
+	app, _, diagnostic := fixture(t, fake.Bindings())
+	if app.failed(installationFailure(err)) != 1 {
+		t.Fatal("invalid assistance bounds succeeded")
+	}
+	text := strings.Join(strings.Fields(diagnostic.String()), " ")
+	if !strings.Contains(text, want.Reason+" "+want.Remedy) || strings.Contains(text, "oberth install") {
+		t.Fatal("CLI lost the assistance constraint or changed the operation", diagnostic.String())
 	}
 }

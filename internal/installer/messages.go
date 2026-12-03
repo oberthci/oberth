@@ -60,6 +60,19 @@ func chartError(code string, err error) error {
 	if errors.As(err, &refusal) {
 		return refusal
 	}
+	if code == "chart" {
+		for _, line := range strings.Split(err.Error(), "\n") {
+			line = strings.TrimSpace(line)
+			switch {
+			case strings.Contains(line, "assist.default_ttl_seconds must not exceed assist.ttl_seconds"):
+				return problem("assist-ttl-order", err)
+			case strings.HasPrefix(line, "- at '/assist/default_ttl_seconds': minimum:") && strings.HasSuffix(line, ", want 60"):
+				return problem("assist-default-ttl-min", err)
+			case strings.HasPrefix(line, "- at '/assist/ttl_seconds': minimum:") && strings.HasSuffix(line, ", want 1"):
+				return problem("assist-ttl-min", err)
+			}
+		}
+	}
 	return problem(code, err)
 }
 
@@ -150,6 +163,9 @@ func problems() map[string]Problem {
 
 func operationProblems() map[string]Problem {
 	return map[string]Problem{
+		"assist-ttl-order":           {Reason: "Default assist TTL exceeds assist TTL.", Remedy: "Set --assist-default-ttl no higher than --assist-ttl, then retry the same command."},
+		"assist-default-ttl-min":     {Reason: "Default assist TTL is below 1m.", Remedy: "Set --assist-default-ttl to at least 1m, then retry the same command."},
+		"assist-ttl-min":             {Reason: "Assist TTL must be positive.", Remedy: "Set --assist-ttl to at least --assist-default-ttl, then retry the same command."},
 		"source-delivery-completion": {Reason: "Finish the interrupted upgrade first.", Remedy: "Run oberth upgrade to complete it, then repeat --source-concurrent-runs with the desired sizing."},
 		"source-delivery-chart":      {Reason: "Chart lacks source delivery sizing.", Remedy: "Select a release whose chart includes sourceDelivery.concurrentRuns."},
 		"source-delivery-storage":    {Reason: "Data storage budget does not fit.", Remedy: "Increase storage.size (expand an existing PVC first), lower logs.retention_budget_bytes or --source-concurrent-runs."},
