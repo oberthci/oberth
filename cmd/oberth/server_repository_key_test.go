@@ -129,10 +129,14 @@ func checkLegacyRepositoryKey(t *testing.T, first string) {
 		t.Fatal(err)
 	}
 	checkLegacyRepositoryKeyRead(t, a, r, first)
+	for _, retry := range []string{"list", "show", "transport"} {
+		checkLegacyRepositoryKeyRead(t, a, r, retry)
+	}
 	recorded, err := a.owner.c.store.RepositorySSHKey(t.Context(), r.ID)
 	if err != nil || recorded == "" {
 		t.Fatal("legacy fingerprint not retained", recorded, err)
 	}
+	assertRepositoryKeyReceiptAudit(t, a, r, recorded)
 	after, err := os.ReadFile(path)
 	if err != nil || !bytes.Equal(before, after) {
 		t.Fatal("adoption replaced the private key", err)
@@ -236,6 +240,10 @@ func TestRepositoryDeployKeyLegacyAdoptionSurvivesReopen(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	a.owner.c.store = db
+	for _, retry := range []string{"list", "show", "transport"} {
+		checkLegacyRepositoryKeyRead(t, a, r, retry)
+	}
+	assertRepositoryKeyReceiptAudit(t, a, r, key.Fingerprint)
 	remote, err := a.owner.upstream(t.Context(), r.Canonical)
 	if err != nil || remote.IdentityFingerprint != key.Fingerprint {
 		t.Fatal("reopen lost adopted key", remote, err)

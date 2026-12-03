@@ -19,11 +19,11 @@ RecordEvents BindPublication RegisterIdentity ReplaceKey RegisterKey SetKeyScope
 BindWorkflow Finish CreateIssue UpdateIssue ChangeIssueLock CloseIssue ReopenIssue DeleteIssue AcceptBatch
 ChangeGrant InstallAdmin PreparePublication StartPublicationAttempt SettlePublication AbandonPublication RetryPublication SaveProgress AdvanceNative PreparePromotion FinishPromotion Invite Enroll
 AddCertificatePin ReserveInvitation Assist RecordAction UnarchiveRepository FailUnbound PutNodes CompleteEvidence ProjectCI ImportIssues
-BeginEvidence Cancel RotateCredential BeginPurge BeginArchivePurge FinishPurge MarkArchiveUnknown RetainEvents pruneEvents`)
+BeginEvidence Cancel RotateCredential BeginPurge BeginArchivePurge FinishPurge MarkArchiveUnknown RetainEvents pruneEvents SetRepositorySSHKey`)
 	// Archive generations and handoff identities are internal ownership facts.
 	// MarkArchiveUnknown changes retained-evidence availability and publishes a
 	// scoped hint; BeginArchivePurge uses the existing purge audit classifier.
-	silent := strings.Fields(`RetainSchedule PublishSchedule ForgetSchedule PruneSchedules InsertObservation SaveObservation ReopenArchive CommitArchive BeginArchiveTrim RecordArchiveRemoval saveArchiveRemoval SaveNativeTiming SaveNativeTimings SetRepositorySSHKey pruneNativeTiming`)
+	silent := strings.Fields(`RetainSchedule PublishSchedule ForgetSchedule PruneSchedules InsertObservation SaveObservation ReopenArchive CommitArchive BeginArchiveTrim RecordArchiveRemoval saveArchiveRemoval SaveNativeTiming SaveNativeTimings pruneNativeTiming`)
 	known := make(map[string]bool)
 	for _, name := range append(public, silent...) {
 		known[name] = true
