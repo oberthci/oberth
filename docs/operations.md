@@ -50,12 +50,12 @@ in the same run and Pod. Never commit or push between live fixes. At the last ho
 resume, read and preserve the complete combined patch with run_patch. Confirm its sha256 against the
 final run_get patch_digest; apply and verify at base_commit C. Show the complete patch to the person
 for review before committing. Make ONE fix commit; push with -o oberth.run=1 for fresh unassisted
-RF. Unused assist can promote. Sealed patches survive restart until collection/native loss.
-run_get shows frozen assistance_exclusion cause and step; assisted runs are never evidence.
-assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
-Readers without control skip pickup; pickup/release counts zero. Revert the binary change before
-release. Never print secrets, credential files or the environment during assistance. [Fix/resume
-reference](../internal/api/skills/oberth-ci/references/fix-resume.md): pages, refusals, retries.
+RF. A green run with assist available but unused promotes directly. Sealed patches survive restart
+until collection/native loss. run_get shows frozen assistance_exclusion cause and step; assisted
+runs are never evidence. assist_count counts attempted interventions, including no-exec resume and
+unknown dispatch. Readers without control skip pickup; pickup/release counts zero. Revert the binary
+change before release. Never print secrets, credential files or the environment during assistance.
+[Fix/resume reference](../internal/api/skills/oberth-ci/references/fix-resume.md).
 `oberth run cancel <run>` stops work. To purge retained logs:
 `oberth run purge --id <run> --what logs --reason <reason>`. Read state after a lost mutation reply.
 ## Browser access

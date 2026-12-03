@@ -76,7 +76,8 @@ func TestSamePodGuidanceRetainsEnablementAndEvidence(t *testing.T) {
 		`run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`,
 		"Patch reads require the same current authority as run_hold_exec",
 		"including headers and page boundaries", "never mix snapshots or use a partial patch",
-		"Terminal reads last only until collection or server restart",
+		"Sealed patch bytes survive server restart in private, bounded checkpoints until collection or native loss",
+		"Missing or corrupt bytes refuse", "Keep the local copy before resuming",
 	} {
 		if !strings.Contains(text, phrase) {
 			t.Error("resume guidance omitted guard", phrase)
