@@ -147,12 +147,15 @@ func (f *composedFixture) deliverSourceThrough(t *testing.T, r stateport.Run, di
 func (f *composedFixture) deliverLocated(t *testing.T, r stateport.Run, locator string, dial func(context.Context, string, string) (net.Conn, error)) string {
 	t.Helper()
 	pod := f.sourcePod(t, r)
+	// The server already invokes this fake; client-go's Prepend does not lock the chain itself.
+	f.kube.Lock()
 	f.kube.PrependReactor("create", "tokenreviews", func(action ktest.Action) (bool, runtime.Object, error) {
 		review := action.(ktest.CreateAction).GetObject().(*auth.TokenReview).DeepCopy()
 		review.Status.Authenticated = review.Spec.Token == "bound-token"
 		review.Status.User = auth.UserInfo{Username: "system:serviceaccount:" + pod.Namespace + ":" + pod.Spec.ServiceAccountName, Extra: map[string]auth.ExtraValue{"authentication.kubernetes.io/pod-name": {pod.Name}, "authentication.kubernetes.io/pod-uid": {string(pod.UID)}}}
 		return true, review, nil
 	})
+	f.kube.Unlock()
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
