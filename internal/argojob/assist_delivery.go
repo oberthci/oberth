@@ -50,7 +50,7 @@ func (e *Executor) AssistStage(ctx context.Context, d AssistDelivery, b sourceco
 			if err != nil {
 				return err
 			}
-			s.Ignores, s.IgnoredTracked = base.Ignores, base.IgnoredTracked
+			s.Ignores, s.IgnoredTracked, s.Tracked = base.Ignores, base.IgnoredTracked, holdTrackedOutputs(r.Admission.Workflow, base.Tracked)
 		}
 		manifest, err := s.Manifest(id, b.Revision.Commit, d.UID, d.PodUID).Encode()
 		if err != nil {

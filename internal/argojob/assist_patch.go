@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -14,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
 
 func mainBinding(r stateport.Run) (sourcecontract.Binding, bool) {
@@ -137,7 +139,7 @@ func (e *Executor) rebuildPatch(ctx context.Context, r stateport.Run, rec assist
 	if err != nil || head.AfterDigest != rec.Manifest.Chain {
 		return assistpatch.State{}, assistpatch.Unavailable()
 	}
-	return assistpatch.State{Overlay: rec.Files, Base: base.Files, Patch: patch, Metadata: p, Chain: rec.Manifest.Chain, Ignores: base.Ignores, IgnoredTracked: base.IgnoredTracked}, nil
+	return assistpatch.State{Overlay: rec.Files, Base: base.Files, Patch: patch, Metadata: p, Chain: rec.Manifest.Chain, Ignores: base.Ignores, IgnoredTracked: base.IgnoredTracked, Tracked: holdTrackedOutputs(r.Admission.Workflow, base.Tracked)}, nil
 }
 func patchPaths(files map[string]assistpatch.File) map[string]bool {
 	wanted := map[string]bool{}
@@ -218,7 +220,7 @@ func (e *Executor) composeHeldPatch(ctx context.Context, r stateport.Run, s assi
 	if err != nil {
 		return assistpatch.State{}, err
 	}
-	s.IgnoredTracked = base.IgnoredTracked
+	s.IgnoredTracked, s.Tracked = base.IgnoredTracked, holdTrackedOutputs(r.Admission.Workflow, base.Tracked)
 	return s.Fold(in.sequence, in.capture, base.Files, base.Ignores)
 }
 func patchCycleQuery(q HoldResumeRequest) stateport.HoldAction {
@@ -271,4 +273,33 @@ func heldHasMain(r stateport.Run, w *wf.Workflow, h model.LiveHold) bool {
 		return nil
 	})
 	return found
+}
+
+// Only declared outputs need extra tracked-path exceptions in the helper manifest.
+func holdTrackedOutputs(w *wf.Workflow, tracked []string) []string {
+	if w == nil {
+		return tracked
+	}
+	var excludes []string
+	_ = eachTemplate(w, func(t *wf.Template, _ string) error {
+		main := holdMain(t)
+		if main == nil {
+			return nil
+		}
+		var paths []string
+		if json.Unmarshal([]byte(argoworkflow.HoldOutputExcludes(t, main)), &paths) != nil {
+			return nil // Unresolved output paths are unarmed at admission.
+		}
+		excludes = append(excludes, paths...)
+		return nil
+	})
+	var out []string
+	for _, p := range tracked {
+		if slices.ContainsFunc(excludes, func(x string) bool {
+			return p == x || strings.HasPrefix(p, x+"/")
+		}) {
+			out = append(out, p)
+		}
+	}
+	return out
 }

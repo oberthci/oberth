@@ -102,14 +102,14 @@ func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
 		return nil, assistpatch.Refuse("patch outputs unresolved")
 	}
 	if op == "preview" {
-		candidate, err := assistpatch.CollectSource(ctx, o.sourceRoot(), o.snapshot, assistpatch.SourcePolicy{Ignores: o.manifest.Ignores, IgnoredTracked: o.manifest.IgnoredTracked, Excludes: excludes})
+		candidate, err := assistpatch.CollectSource(ctx, o.sourceRoot(), o.snapshot, assistpatch.SourcePolicy{Ignores: o.manifest.Ignores, IgnoredTracked: o.manifest.IgnoredTracked, Tracked: o.manifest.Tracked, Excludes: excludes})
 		candidate.Delivered = o.delivered
 		return candidate, err
 	}
 	o.stopLocked()
 	o.captured = true
 	var err error
-	o.candidate, err = assistpatch.CollectSource(ctx, o.sourceRoot(), o.snapshot, assistpatch.SourcePolicy{Ignores: o.manifest.Ignores, IgnoredTracked: o.manifest.IgnoredTracked, Excludes: excludes})
+	o.candidate, err = assistpatch.CollectSource(ctx, o.sourceRoot(), o.snapshot, assistpatch.SourcePolicy{Ignores: o.manifest.Ignores, IgnoredTracked: o.manifest.IgnoredTracked, Tracked: o.manifest.Tracked, Excludes: excludes})
 	o.candidate.Delivered = o.delivered
 	return o.candidate, err
 }

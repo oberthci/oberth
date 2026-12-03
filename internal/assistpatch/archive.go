@@ -13,6 +13,7 @@ type Base struct {
 	Files          map[string]File
 	Ignores        map[string][]byte
 	IgnoredTracked []string
+	Tracked        []string
 }
 
 type baseReader struct {
@@ -66,6 +67,7 @@ func (r *baseReader) finish(ctx context.Context, tree map[string]int64) (Base, e
 		if err := ctx.Err(); err != nil {
 			return Base{}, err
 		}
+		base.Tracked = append(base.Tracked, p)
 		if matchers.ignored(p, base.Ignores) {
 			base.IgnoredTracked = append(base.IgnoredTracked, p)
 		}

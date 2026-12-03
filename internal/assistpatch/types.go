@@ -72,6 +72,7 @@ type Manifest struct {
 	Files                          map[string]Stamp
 	Ignores                        map[string][]byte
 	IgnoredTracked                 []string
+	Tracked                        []string
 }
 
 func (f File) Stamp() Stamp {

@@ -111,6 +111,7 @@ func (r *contextReader) Read(p []byte) (int, error) {
 type SourcePolicy struct {
 	Ignores        map[string][]byte
 	IgnoredTracked []string
+	Tracked        []string
 	Excludes       []string
 }
 
@@ -158,6 +159,10 @@ func changedPaths(before, now Snapshot) []string {
 	return Paths(paths)
 }
 func (p SourcePolicy) skip(name string) bool {
+	// Output declarations describe generated files; they cannot hide C's source.
+	if slices.Contains(p.Tracked, name) {
+		return false
+	}
 	return excluded(name, p.Excludes) || !slices.Contains(p.IgnoredTracked, name) && ignored(name, p.Ignores)
 }
 func collectFile(ctx context.Context, p string, old, current Stamp) (File, error) {

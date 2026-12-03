@@ -1,7 +1,6 @@
 package argoworkflow
 
 import (
-	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -38,34 +37,8 @@ func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
 	return plan
 }
 
-var resumeResultReference = regexp.MustCompile(`(?:outputs|\[\s*['"]outputs['"]\s*\])\s*(?:\.\s*result|\[\s*['"]result['"]\s*\])`)
 var holdTemplateTag = regexp.MustCompile(`(?s)\{\{.*?\}\}`)
 
-// Include external and inline effective templates. Conservatively refuse every
-// held producer when the graph consumes result; its stdout is append-only.
-func (g *graph) consumesResult() bool {
-	values := []any{g.workflow.Spec}
-	for _, n := range g.nodes {
-		values = append(values, n.template)
-	}
-	for _, v := range values {
-		b, err := json.Marshal(v)
-		if err != nil {
-			return true
-		}
-		consumed := false
-		walkStrings(b, func(_, value string) string {
-			for _, tag := range holdTemplateTag.FindAllString(value, -1) {
-				consumed = consumed || resumeResultReference.MatchString(tag)
-			}
-			return value
-		})
-		if consumed {
-			return true
-		}
-	}
-	return false
-}
 func (g *graph) holdRefusal(e admissioncontract.PlanEntry) string {
 	n := g.byKey[e.Template]
 	if n == nil {

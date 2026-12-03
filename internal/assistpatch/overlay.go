@@ -18,13 +18,14 @@ type State struct {
 	Chain          string
 	Ignores        map[string][]byte
 	IgnoredTracked []string
+	Tracked        []string
 }
 
 func Empty() State {
 	return State{Overlay: map[string]File{}, Base: map[string]File{}, Chain: EmptyChain()}
 }
 func (s State) Manifest(run, commit, native, pod string) Manifest {
-	m := Manifest{Run: run, Commit: commit, NativeUID: native, PodUID: pod, Version: s.Metadata.Version, Chain: s.Chain, Patch: s.Metadata.Digest, Files: map[string]Stamp{}, Ignores: s.Ignores, IgnoredTracked: s.IgnoredTracked}
+	m := Manifest{Run: run, Commit: commit, NativeUID: native, PodUID: pod, Version: s.Metadata.Version, Chain: s.Chain, Patch: s.Metadata.Digest, Files: map[string]Stamp{}, Ignores: s.Ignores, IgnoredTracked: s.IgnoredTracked, Tracked: s.Tracked}
 	for p, f := range s.Overlay {
 		m.Files[p] = f.Stamp()
 	}
@@ -32,8 +33,10 @@ func (s State) Manifest(run, commit, native, pod string) Manifest {
 }
 func (s State) Size() int {
 	n := len(s.Patch) + 4096
-	for _, p := range s.IgnoredTracked {
-		n += len(p) + 16
+	for _, paths := range [][]string{s.IgnoredTracked, s.Tracked} {
+		for _, p := range paths {
+			n += len(p) + 16
+		}
 	}
 	for p, b := range s.Ignores {
 		n += len(p) + len(b) + 128
@@ -50,6 +53,7 @@ func (s State) Fold(seq int64, c Capture, base map[string]File, ignores map[stri
 	out := Empty()
 	out.Ignores = ignores
 	out.IgnoredTracked = s.IgnoredTracked
+	out.Tracked = s.Tracked
 	for p, f := range s.Overlay {
 		out.Overlay[p] = f
 	}

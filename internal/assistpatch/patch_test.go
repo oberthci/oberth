@@ -329,3 +329,28 @@ func TestAssistPatchEqualLengthSymlinkChange(t *testing.T) {
 		t.Fatal("equal-length symlink replacement escaped refusal", c, err)
 	}
 }
+
+func TestAssistPatchTrackedOutputsAndGeneratedFiles(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"outputs/edit", "outputs/delete", "outputs/generated"} {
+		put(t, root, name, []byte("before hold\n"))
+	}
+	before, err := SnapshotRoot(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, root, "outputs/edit", []byte("source fix\n"))
+	if err = os.Remove(filepath.Join(root, "outputs/delete")); err != nil {
+		t.Fatal(err)
+	}
+	put(t, root, "outputs/generated", []byte{0, 255})
+	put(t, root, "outputs/new", []byte{0, 255})
+	capture, err := CollectSource(t.Context(), root, before, SourcePolicy{
+		Tracked:  []string{"outputs/edit", "outputs/delete"},
+		Ignores:  map[string][]byte{".gitignore": []byte("outputs/\n")},
+		Excludes: []string{"outputs"},
+	})
+	if err != nil || len(capture.Changes) != 2 || string(capture.Changes["outputs/edit"].File.Data) != "source fix\n" || !capture.Changes["outputs/delete"].File.Deleted {
+		t.Fatal("tracked source edit/deletion lost or generated outputs captured", capture, err)
+	}
+}
