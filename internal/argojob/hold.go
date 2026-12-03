@@ -236,12 +236,12 @@ func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h mo
 	}
 	return nil
 }
-func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) {
+func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) error {
 	if !slices.ContainsFunc(t.plan.Entries, func(entry admissioncontract.PlanEntry) bool { return entry.HoldArmed }) {
-		return
+		return nil
 	}
 	e.reportLiveHolds(ctx, t, holdCandidates(w, pods, t.binding.RunID))
-	e.reportEndedHolds(ctx, t, w, pods)
+	return e.reportEndedHolds(ctx, t, w, pods)
 }
 func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) {
 	if len(holds) > 0 {
@@ -270,7 +270,7 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 		}
 	}
 }
-func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) {
+func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) error {
 	for _, n := range w.Status.Nodes {
 		if n.Type != wf.NodeTypePod || n.Phase == wf.NodePending || !holdArmed(w, n) {
 			continue
@@ -279,13 +279,19 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: t.binding.RunID, Step: nodePath(w, n), NodeID: n.ID}, State: "unknown"}
 		if p == nil {
 			h.State = "lost"
-			_ = e.config.Reporter.HoldResult(ctx, h)
+			if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
+				return err
+			}
 			continue
 		}
 		if !n.Phase.Fulfilled(nil) {
 			continue
 		}
 		h.PodUID, h.PodName = string(p.UID), p.Name
-		_ = e.config.Reporter.HoldResult(ctx, h)
+		readHoldResult(w, n, p, &h)
+		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
+			return err
+		}
 	}
+	return nil
 }

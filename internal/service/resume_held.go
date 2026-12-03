@@ -118,6 +118,9 @@ func heldCycleResult(h model.LiveHold, cycle model.AssistCycle) (model.HoldResul
 			return receipt, true
 		}
 	}
+	if h.Generation != 0 && h.Generation != cycle.Generation {
+		return model.HoldResult{}, false
+	}
 	switch h.State {
 	case "passed", "failed", "unknown", "lost", "expired":
 		return model.HoldResult{Outcome: h.State, ExitCode: h.OriginalExit}, true

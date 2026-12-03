@@ -335,6 +335,9 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 		return &nativeReadError{err}
 	}
 	e.timingSnapshot(t, o.workflow, pods)
+	if err = e.reportHolds(ctx, t, o.workflow, pods); err != nil {
+		return err
+	}
 	var terminalError error
 	if (t.final != nil || terminalWorkflow(w)) && !t.completed {
 		// A reader told the run finished sees its final steps and counts.
@@ -344,7 +347,6 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 	e.capture(ctx, t, w, pods)
 	settled := e.evidenceSettled(t, o, pods)
 	progressError := e.saveObservation(ctx, t, o)
-	e.reportHolds(ctx, t, w, pods)
 	t.settled = settled
 	err = errors.Join(terminalError, progressError)
 	return err

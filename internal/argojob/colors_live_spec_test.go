@@ -25,7 +25,7 @@ import (
 
 // These fixtures are the Colors pipeline at 27126f630cec and the spec of
 // production run 008b1a157cff (v0.30.24), before any assist action.
-// Node hostnames in the captured status are neutralized.
+// Node hostnames are neutralized; the spec includes current helper receipt outputs.
 func colorsAdmission(t *testing.T) (*admissioncontract.PreparedAdmission, *wf.Workflow) {
 	t.Helper()
 	document, err := os.ReadFile("testdata/colors-build.yaml")

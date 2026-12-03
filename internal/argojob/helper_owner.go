@@ -33,6 +33,7 @@ type holdOwner struct {
 	active          *exec.Cmd
 	activeDone      chan struct{}
 	originalExit    int
+	outcome         string
 	children        map[int]bool
 	runtime         holdRuntime
 	config          holdConfig
@@ -72,6 +73,7 @@ func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnosti
 	}
 	defer listener.Close()
 	defer o.close()
+	defer o.saveResult()
 	if err = os.Chmod(listener.Addr().String(), 0600); err != nil {
 		return holdDiagnostic(diagnostic, code, err)
 	}
@@ -101,6 +103,7 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 				continue
 			}
 			_, _ = fmt.Fprintln(diagnostics, "oberth-hold: hold expired")
+			o.outcome = "expired"
 			return o.end(syscall.SIGTERM)
 		case <-ctx.Done():
 			return o.end(syscall.SIGTERM)

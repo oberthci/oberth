@@ -25,6 +25,10 @@ func holdOperation(h model.LiveHold, op, id string) []string {
 
 // Only the shared hold check gets hold remedies; store, patch and dispatch errors keep their own.
 func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) error {
+	if _, busy := e.holdResumes.LoadOrStore(q.Binding.RunID, struct{}{}); busy {
+		return holdActionError(resumeFinishing("another resume is in progress"))
+	}
+	defer e.holdResumes.Delete(q.Binding.RunID)
 	if q.Hold.Generation < 1 {
 		return holdActionError(notHeld(nil))
 	}
@@ -32,6 +36,10 @@ func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) error {
 	if err != nil {
 		return holdActionError(err)
 	}
+	return e.resumeHeld(ctx, q, w)
+}
+
+func (e *Executor) resumeHeld(ctx context.Context, q HoldResumeRequest, w *wf.Workflow) error {
 	id, err := q.BeforeResume(ctx)
 	if err != nil {
 		return err
@@ -75,11 +83,6 @@ func (e *Executor) holdDispatchReady(ctx context.Context, q HoldResumeRequest) e
 	return nil
 }
 func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id string) error {
-	// Keep the final sibling scan and dispatch together; competing callers retry explicitly.
-	if _, busy := e.holdResumes.LoadOrStore(q.Binding.RunID, struct{}{}); busy {
-		return holdActionError(resumeFinishing("another resume is in progress"))
-	}
-	defer e.holdResumes.Delete(q.Binding.RunID)
 	if _, err := e.actionableHold(ctx, q.Binding, &q.Hold); err != nil {
 		return holdActionError(err)
 	}

@@ -40,6 +40,7 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 		return limited()
 	}
 	main.Command = append([]string{holdBinary, "run", "--"}, main.Command...)
+	addHoldResultOutput(t)
 	values := []core.EnvVar{
 		{Name: "OBERTH_HOLD_ATTEMPT", Value: "0"},
 		{Name: "OBERTH_HOLD_LIMIT", Value: "0"},

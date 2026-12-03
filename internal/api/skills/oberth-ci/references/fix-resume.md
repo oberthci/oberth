@@ -30,6 +30,10 @@ No observer, form, retry advice or successful inspection starts a rerun.
 
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch;
 several execs in one generation share a cycle. It does not count successful fixes.
+A competing resume refuses before acceptance and adds no intervention. An accepted intent whose
+later dispatch is uncertain still counts; read the current receipt before explicitly retrying.
+Terminal outcomes come from the helper's generation-bound native output. Missing receipts stay
+unknown; neither finalization time nor the reader's clock proves expiry.
 Show the ordered steps, actors, outcomes and fixed causes from cycle history. Assisted and resumed
 runs are never evidence. Assist opt-in alone, with all steps passing and no interventions, stays
 ordinary evidence. A count of zero alone does not authorize promotion. Read run_get's

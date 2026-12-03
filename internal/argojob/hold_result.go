@@ -1,0 +1,114 @@
+package argojob
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/model"
+	core "k8s.io/api/core/v1"
+)
+
+const holdResultPath = holdState + "/result.json"
+
+// A native output preserves the final receipt after the helper socket closes,
+// without replacing the authored command's termination message or outputs.
+type holdTerminalResult struct {
+	PodUID     string            `json:"pod_uid"`
+	Generation int64             `json:"generation"`
+	Outcome    string            `json:"outcome"`
+	Result     *model.HoldResult `json:"result,omitempty"`
+}
+
+func addHoldResultOutput(t *wf.Template) {
+	name := "oberth-hold-result"
+	for slices.ContainsFunc(t.Outputs.Parameters, func(p wf.Parameter) bool { return p.Name == name }) {
+		name += "-result"
+	}
+	t.Outputs.Parameters = append(t.Outputs.Parameters, wf.Parameter{Name: name, ValueFrom: &wf.ValueFrom{Path: holdResultPath, Default: wf.AnyStringPtr("")}})
+}
+
+func (o *holdOwner) saveResult() {
+	o.mu.Lock()
+	result := holdTerminalResult{PodUID: o.config.uid, Generation: o.generation, Outcome: o.outcome}
+	if receipt, ok := o.results[o.generation]; ok {
+		result.Result = &receipt
+		if receipt.Outcome == "passed" {
+			result.Outcome = "passed"
+		}
+	} else if receipt, ok := o.results[o.generation-1]; ok {
+		result.Result = &receipt
+	}
+	o.mu.Unlock()
+	body, err := json.Marshal(result)
+	if err != nil {
+		return
+	}
+	file, err := os.CreateTemp(o.runtime.root, ".result-")
+	if err != nil {
+		return
+	}
+	defer func() { _ = os.Remove(file.Name()) }()
+	_, err = file.Write(body)
+	closed := file.Close()
+	if err == nil && closed == nil {
+		_ = os.Rename(file.Name(), filepath.Join(o.runtime.root, "result.json"))
+	}
+}
+
+func readHoldResult(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveHold) {
+	t := nodeTemplate(w, n, admissioncontract.MaxNestingDepth)
+	if t == nil || n.Outputs == nil || n.FailedPodRestarts > 0 || timingRestart(p, "main") > 0 {
+		return
+	}
+	body := holdResultValue(t, n.Outputs)
+	var result holdTerminalResult
+	if len(body) > 4096 || json.Unmarshal([]byte(body), &result) != nil || !result.valid(string(p.UID)) {
+		return
+	}
+	h.Generation = result.Generation
+	if result.Outcome == "expired" {
+		h.State = "expired"
+	}
+	if result.Result != nil {
+		h.Results = []model.HoldResult{*result.Result}
+	}
+}
+
+func holdResultValue(t *wf.Template, outputs *wf.Outputs) string {
+	for _, declaration := range t.Outputs.Parameters {
+		if declaration.ValueFrom == nil || declaration.ValueFrom.Path != holdResultPath {
+			continue
+		}
+		for _, output := range outputs.Parameters {
+			if output.Name == declaration.Name && output.Value != nil {
+				return output.Value.String()
+			}
+		}
+	}
+	return ""
+}
+
+func (r holdTerminalResult) valid(uid string) bool {
+	if r.PodUID != uid || r.Generation < 1 {
+		return false
+	}
+	if r.Result != nil && !validHoldResult(*r.Result, r.Generation) {
+		return false
+	}
+	switch r.Outcome {
+	case "passed":
+		return r.Result != nil && r.Result.Generation == r.Generation && r.Result.Outcome == "passed"
+	case "expired", "":
+		return true
+	}
+	return false
+}
+
+func validHoldResult(r model.HoldResult, generation int64) bool {
+	return r.Generation > 0 && r.Generation <= generation && r.OperationID != "" && len(r.OperationID) <= 128 &&
+		(r.Outcome == "passed" && r.ExitCode == 0 || r.Outcome == "failed" && r.ExitCode > 0 && r.ExitCode <= 255 || r.Outcome == "abandoned")
+}

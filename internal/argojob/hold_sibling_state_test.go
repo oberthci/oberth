@@ -32,11 +32,12 @@ func TestSiblingRerunAfterResumeAcceptance(t *testing.T) {
 		f.request.Hold = second
 		err := e.HoldResume(ctx, f.request)
 		f.request.Hold = first
-		return err
+		checkBusyHoldResume(t, err)
+		return nil
 	}
 	err := e.HoldResume(t.Context(), f.request)
-	if err == nil || !accepted[second.PodName] || f.dispatches != 1 || f.writes != 2 || publicerr.Classify(err).Detail != "waiting: another step is still running" {
-		t.Fatal("accepted sibling rerun escaped the final helper check", err, accepted, f.dispatches, f.writes)
+	if err != nil || accepted[second.PodName] || f.dispatches != 1 || f.writes != 1 {
+		t.Fatal("competing sibling resume crossed acceptance", err, accepted, f.dispatches, f.writes)
 	}
 }
 

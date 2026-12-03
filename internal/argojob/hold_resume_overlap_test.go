@@ -69,7 +69,7 @@ func checkOverlappingNativeResume(t *testing.T, point string) {
 
 func checkSingleNativeDispatch(t *testing.T, f *liveResumeFixture, accepted map[string]bool, secondPod string) {
 	t.Helper()
-	if f.dispatches != 1 || f.writes != 2 || !accepted[f.request.Hold.PodName] || accepted[secondPod] {
+	if f.dispatches != 1 || f.writes != 1 || !accepted[f.request.Hold.PodName] || accepted[secondPod] {
 		t.Fatal("overlapping explicit resumes dispatched two siblings", f.dispatches, f.writes, accepted)
 	}
 }
