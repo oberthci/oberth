@@ -30,9 +30,8 @@ The server owns the forge pin; the profile's `SSH trust` file pins the Oberth se
 `--upstream <name>` selects an identity with its settings; otherwise reuse a match or host.
 Use the printed path for accounts/releases; [bind](agents.md#install-invite-and-join).
 Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes sources and agent waits.
-Chart: `sourceDelivery.concurrentRuns`; upgrades retain choices; 4 resets the size.
-Review shows non-default/changed sizing; admission remains independent.
-Older charts accept omitted/default sizing; a non-default size needs support.
+Chart: `sourceDelivery.concurrentRuns`; upgrades keep choices; 4 resets. Review shows size changes;
+admission is independent. Older charts accept omitted/default sizes; other sizes need support.
 `logs.retention_budget_bytes`: 2GiB default; background trim on readiness, handoff and hourly ticks.
 A*544MiB + log budget + 2GiB state/evidence + 2GiB spools/mirrors/scratch must fit `storage.size`.
 A=3*ceil(N/16). Upgrade: expand the existing PVC first, or lower the log budget or N.
@@ -53,8 +52,9 @@ Hand-made namespaces stay outside removal; `default`/`kube-*` are forbidden. Rev
 compatible foreign definitions stay. Required schema fields and served/storage versions must match
 our pinned controller. Server namespace is the Argo instance ID; default controllers skip it. Ours
 watches its pipeline namespace; names include namespaces. Rollback keeps shared definitions.
-`assist.default_on`: true for eligible branch runs; false disables the default, not explicit opt-in.
-`assist.default_ttl_seconds`: 180; bounded by 60 and assist.ttl_seconds. Holds occupy run slots.
+Install/upgrade: `--assist-default on|off`, `--assist-ttl 20m`, `--assist-default-ttl 3m`.
+Review/status show saved choices; omission keeps them. Whole seconds: 1m <= default TTL <= TTL.
+Defaults: on/20m/3m in chart `assist`. Off keeps explicit opt-in; holds occupy run slots.
 Removing the Argo release keeps them by resource policy; every run object depends on those
 definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
 release notes name as compatible. Install and upgrade refuse workflow definitions that would drop

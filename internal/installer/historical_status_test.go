@@ -69,6 +69,7 @@ func rollbackToReleasedChart(t *testing.T, old releaseData, undeclared []string)
 	apply(t, f, prepare(t, f))
 	setHistoricalRevision(t, f, old)
 	target := loadFixture(t, releaseFor(t, "v0.31.0", 6))
+	f.choices.Values = map[string]any{"assist": map[string]any{"default_on": false, "ttl_seconds": 600, "default_ttl_seconds": 60}}
 	m := installer.Maintenance{Engine: f.engine, ActiveRuns: func(context.Context, string) (int, error) { return 0, nil }, Options: stateport.Options{Schema: 6, Protocol: stateport.DefaultProtocol()}, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
 		if version != old.version {
 			t.Fatal("wrong rollback release", version)
@@ -99,6 +100,15 @@ func rollbackToReleasedChart(t *testing.T, old releaseData, undeclared []string)
 		if _, exists := last.Values[name]; exists {
 			t.Fatal("undeclared value reached the old chart", name)
 		}
+	}
+	assist := last.Values["assist"].(map[string]any)
+	for _, name := range []string{"default_on", "default_ttl_seconds"} {
+		if _, exists := assist[name]; exists {
+			t.Fatal("later assistance choice reached the released rollback chart", name)
+		}
+	}
+	if fmt.Sprint(assist["ttl_seconds"]) == "600" {
+		t.Fatal("rollback retained the target release's assistance TTL")
 	}
 }
 

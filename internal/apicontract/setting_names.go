@@ -16,6 +16,7 @@ const (
 	SettingScheduleEntries        = "schedule entries"
 	SettingAssistDefault          = "branch assist default"
 	SettingAssistTTL              = "assist TTL seconds"
+	SettingAssistDefaultTTL       = "default assist TTL seconds"
 	SettingDataSize               = "data volume size"
 	SettingTmpSize                = "temporary volume size"
 	SettingDatabaseFile           = "database file"
@@ -40,6 +41,7 @@ func InstallationChoiceNames() []string {
 		SettingScheduleEntries,
 		SettingAssistTTL,
 		SettingAssistDefault,
+		SettingAssistDefaultTTL,
 		SettingDataSize,
 		SettingTmpSize,
 		SettingDatabaseFile,

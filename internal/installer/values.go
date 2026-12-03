@@ -235,7 +235,8 @@ func explicitValueSettings(c Choices) []string {
 	for name, path := range map[string][2]string{
 		apicontract.SettingParallelRuns: {"runs", "parallel"}, apicontract.SettingPodDefaults: {"policies", "floor"}, apicontract.SettingLinkLocalFilter: {"policies", "egress"},
 		"log retention budget bytes": {"logs", "retention_budget_bytes"}, apicontract.SettingLogBytes: {"logs", "run_limit_bytes"}, apicontract.SettingScheduleEntries: {"schedules", "max_entries"}, apicontract.SettingAssistTTL: {"assist", "ttl_seconds"}, apicontract.SettingAssistDefault: {"assist", "default_on"},
-		apicontract.SettingStoreMode: {"secretStore", "bundled"}, apicontract.SettingDatabaseFile: {"database", "file"},
+		apicontract.SettingAssistDefaultTTL: {"assist", "default_ttl_seconds"},
+		apicontract.SettingStoreMode:        {"secretStore", "bundled"}, apicontract.SettingDatabaseFile: {"database", "file"},
 		apicontract.SettingDataSize: {"storage", "size"}, apicontract.SettingTmpSize: {"storage", "tmp"},
 	} {
 		if object, ok := c.Values[path[0]].(map[string]any); ok {

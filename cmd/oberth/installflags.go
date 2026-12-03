@@ -68,6 +68,7 @@ func installationFlags(name string) *flag.FlagSet {
 	addInstallerInputs(f, name)
 	switch name {
 	case "install", "upgrade":
+		addAssistFlags(f)
 		f.Int("parallel", 0, "Maximum concurrent runs; CPU sizing may lower it.")
 		f.Var(&webURLFlag{}, "web-url", "Additional HTTPS browser origin; repeat to replace the saved list, or pass an empty value to clear it.")
 		f.Int("source-concurrent-runs", 4, "Size source delivery and agents for 1 to 100 concurrent runs; independent of admission.")

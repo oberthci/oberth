@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/oberthci/oberth/internal/apicontract"
 )
 
 const foreignReview = "Helm revision %d: changed outside Oberth; use reviewed values."
@@ -90,11 +92,21 @@ func review(p *Plan, release string) []string {
 func reviewSettings(p *Plan, values map[string]any) []string {
 	var lines []string
 	before, _ := inputs(p.release.chart, p.history.Choices.Values, p.choices.Namespace)
-	for _, setting := range []struct{ label, section, key, flag string }{
-		{"Parallel runs", "runs", "parallel", "--parallel N"},
-		{"Baseline Pod defaults", "policies", "floor", "--no-pod-defaults"},
-		{"Bundled store", "secretStore", "bundled", "--external-store URL"},
+	origins := statusOrigins(p.choices, p.history.Choices.Values)
+	for _, setting := range []struct{ label, section, key, flag, choice string }{
+		{"Parallel runs", "runs", "parallel", "--parallel N", ""},
+		{"Baseline Pod defaults", "policies", "floor", "--no-pod-defaults", ""},
+		{"Bundled store", "secretStore", "bundled", "--external-store URL", ""},
+		{"Branch assistance", "assist", "default_on", "--assist-default on|off", apicontract.SettingAssistDefault},
+		{"Assist TTL seconds", "assist", "ttl_seconds", "--assist-ttl DURATION", apicontract.SettingAssistTTL},
+		{"Default assist TTL seconds", "assist", "default_ttl_seconds", "--assist-default-ttl DURATION", apicontract.SettingAssistDefaultTTL},
 	} {
+		if setting.choice != "" {
+			block, _ := values[setting.section].(map[string]any)
+			if _, declared := block[setting.key]; !declared || origins[setting.choice] != "chosen" {
+				continue
+			}
+		}
 		value := settingText(values, setting.section, setting.key)
 		old := settingText(before, setting.section, setting.key)
 		if p.history.Deployed.Number > 0 && old != value {

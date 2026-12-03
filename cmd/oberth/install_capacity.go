@@ -39,6 +39,9 @@ func reviewCapacity(r installationRequest, in io.Reader, out io.Writer) error {
 }
 
 func (s *installationSession) nativeChoices() error {
+	if err := s.assistChoices(); err != nil {
+		return err
+	}
 	for _, choice := range []struct {
 		name   string
 		decode func(string) (map[string]any, error)

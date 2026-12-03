@@ -88,6 +88,7 @@ func (s *settingsRows) server(c serverConfig, r serverRuntime) {
 	s.add(apicontract.SettingScheduleEntries, c.Schedules.MaxEntries)
 	s.add(apicontract.SettingAssistTTL, c.Assist.TTLSeconds)
 	s.add(apicontract.SettingAssistDefault, c.Assist.DefaultOn)
+	s.add(apicontract.SettingAssistDefaultTTL, c.Assist.DefaultTTLSeconds)
 	s.add("source timeout seconds", r.SourceTimeoutSeconds)
 	s.add("admission timeout seconds", r.AdmissionTimeoutSeconds)
 	s.add("source client burst", r.SourceClientBurst)
