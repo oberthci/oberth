@@ -194,6 +194,7 @@ const serverTrustRemedy = "Pass --known-hosts with the SSH trust file that insta
 func flowMessages() map[string][2]string {
 	return map[string][2]string{
 		"whoami_profile":     {"No local profile selected.", "Use oberth whoami --profile <name> after install or join."},
+		"whoami_metadata":    {"Profile metadata is invalid.", "Select an installed profile with a valid HTTPS server URL."},
 		"whoami_certificate": {"Profile certificate is invalid.", "Select an installed profile or ask an administrator for a fresh invitation."},
 		"invitation_file":    {"Invitation file is not valid JSON.", "Ask the administrator for a new invitation file."},
 		"invite_trust":       {"The profile's SSH trust does not pin this installation.", "Run oberth invite with the administrator profile that install saved."},

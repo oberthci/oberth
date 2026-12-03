@@ -3,8 +3,10 @@ package main
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/clientcert"
 )
@@ -25,10 +27,13 @@ func whoami(s *flowSession, args []string) error {
 	}
 	profile, dir, err := client.SelectedProfile(s.app.base, name)
 	if err != nil {
-		return err
+		return flowError("whoami_metadata", nil)
 	}
 	if dir == "" {
 		return flowError("whoami_profile", nil)
+	}
+	if !validWhoamiProfile(profile, dir) {
+		return flowError("whoami_metadata", nil)
 	}
 	path := profile.AdminCert
 	if path == "" {
@@ -36,10 +41,10 @@ func whoami(s *flowSession, args []string) error {
 	}
 	raw, err := client.ReadPublic(path)
 	if err != nil {
-		return err
+		return flowError("whoami_certificate", nil)
 	}
 	cert, err := clientcert.ParseCertificate(raw)
-	if err != nil || cert.Subject.CommonName == "" {
+	if err != nil || !validWhoamiName(cert.Subject.CommonName) {
 		return flowError("whoami_certificate", err)
 	}
 	result := localIdentity{
@@ -50,6 +55,15 @@ func whoami(s *flowSession, args []string) error {
 	}
 	s.last, _ = json.Marshal(result)
 	return s.fact("%s\nprofile: %s\nserver: %s\nidentity: %s\nkey fingerprint (SHA-256): %s\nexpires: %s", result.Source, result.Profile, result.ServerURL, result.Identity, result.KeyFingerprint, result.ExpiresAt)
+}
+
+func validWhoamiProfile(profile client.Profile, dir string) bool {
+	server, err := apicontract.ParseServerAddress(profile.ServerURL)
+	return err == nil && server.Scheme == "https" && validWhoamiName(filepath.Base(dir))
+}
+
+func validWhoamiName(name string) bool {
+	return name != "" && len(name) <= 256 && strings.TrimSpace(name) == name && !strings.ContainsAny(name, "\r\n\x00")
 }
 
 type localIdentity struct {

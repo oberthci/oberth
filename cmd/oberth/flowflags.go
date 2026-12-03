@@ -40,17 +40,6 @@ func flowFlags(name string) *flag.FlagSet {
 	return f
 }
 
-// Common output flags are parsed before flow-specific flags.
-func flowHelpFlags(name string) *flag.FlagSet {
-	f := flowFlags(name)
-	if name == "whoami" {
-		f.Bool("json", false, "Print the JSON result.")
-		f.Bool("detail", false, "Show full detail.")
-		f.String("o", "", "Use json for the JSON result.")
-	}
-	return f
-}
-
 func flagValue[T any](f *flag.FlagSet, name string) *T {
 	value := f.Lookup(name).Value.(flag.Getter).Get().(T)
 	return &value

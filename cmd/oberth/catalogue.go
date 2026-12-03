@@ -25,9 +25,9 @@ func commandCatalogue() map[string]commandSyntax {
 		}
 	}
 	for _, flow := range flowCommands() {
-		flags := flagSyntax(flowHelpFlags(flow.name))
+		flags := flagSyntax(flowFlags(flow.name))
 		if flow.name == "whoami" {
-			flags = helpSyntax(flags)
+			flags = outputSyntax(flags)
 		} else {
 			flags = transportSyntax(flags)
 		}
@@ -105,9 +105,12 @@ func transportSyntax(flags map[string]int) map[string]int {
 	for _, field := range transportFlags(&commonOptions{}) {
 		flags["--"+field.name] = 1
 	}
-	flags["--detail"], flags["--json"], flags["--help"] = 0, 0, 0
-	flags["-o"], flags["-h"] = 1, 0
-	return flags
+	return outputSyntax(flags)
+}
+
+func outputSyntax(flags map[string]int) map[string]int {
+	flags["--detail"], flags["--json"], flags["-o"] = 0, 0, 1
+	return helpSyntax(flags)
 }
 
 func helpSyntax(flags map[string]int) map[string]int {

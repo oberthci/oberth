@@ -19,7 +19,7 @@ func (a application) bespokeHelp(words []string) (int, bool) {
 			if row, _, ok := findCommand(commands(), words); ok && len(strings.Fields(row.path)) > len(strings.Fields(flow.name)) {
 				continue
 			}
-			return a.nativeHelp(nativeHelpRequest{flow.usage, flow.summary, flowHelpFlags(flow.name), flow.name != "whoami"}), true
+			return a.nativeHelp(nativeHelpRequest{flow.usage, flow.summary, flowFlags(flow.name), flow.name != "whoami"}), true
 		}
 	}
 	if row, ok := installationCommandFor(words); ok {
@@ -56,6 +56,8 @@ func (a application) nativeHelp(h nativeHelpRequest) int {
 		for _, f := range transportFlags(&commonOptions{}) {
 			lines = append(lines, "--"+f.name+" ("+f.kind+"): "+f.description)
 		}
+	}
+	if h.transport || h.flags.Name() == "whoami" {
 		lines = append(lines, "--detail: show full detail", "--json, -o json: print the JSON result")
 	}
 	lines = append(lines, "--help, -h: show this help")
