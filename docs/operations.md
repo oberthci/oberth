@@ -63,8 +63,7 @@ Issues and Status. On the direct URL, use a bearer or browser certificate. Creat
 credential outside Git on the admin profile; add `--ssh-public-key` only for Git access.
 Choose an unused identity name. Scope accepts upstream names (every repository there) or exact
 `upstream/organization/name` repositories. Only `["*"]` lifts the limit; `[]` refuses.
-For a client certificate, add `--csr-file x.csr` (public PEM CSR only; keep the private key local).
-Inline PEM works with `--csr "$(cat x.csr)"` or `--csr="$(cat x.csr)"`; choose one CSR source.
+One public PEM CSR: `--csr-file x.csr`/`--csr "$(cat x.csr)"`/`--csr="$(cat x.csr)"`; keep key local
 ```sh
 mkdir -m 700 <private-directory>
 oberth uplink add --identity browser-reader --scope '["<upstream>"]' \
