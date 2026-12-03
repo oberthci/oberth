@@ -28,7 +28,13 @@ type signedMaintenance struct {
 
 func signedMaintenanceFixture(t *testing.T) signedMaintenance {
 	t.Helper()
-	return signedMaintenanceFixtureAt(t, t.TempDir())
+	base := t.TempDir()
+	// This stands in for the private configuration base created by profile
+	// selection; testing.TempDir permissions depend on the process umask.
+	if err := os.Chmod(base, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return signedMaintenanceFixtureAt(t, base)
 }
 
 func signedMaintenanceFixtureAt(t *testing.T, base string) signedMaintenance {
