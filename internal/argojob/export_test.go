@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"fmt"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/nativebinding"
@@ -37,6 +38,32 @@ func ReviewArchivePasses(e *Executor, ctx context.Context, b nativebinding.RunBi
 	if ready && !t.settled {
 		t.collectionUntil = e.config.Now().Add(-1)
 		e.settleExpiredCollection(ctx, t)
+	}
+	return ready, len(t.pending), err
+}
+
+// Exercise the real expiry path after inventory commits its empty-source handoff.
+func ReviewExpiredArchivePasses(e *Executor, ctx context.Context, b nativebinding.RunBinding) (bool, int, error) {
+	t := &tracking{binding: b, archiveOnly: true, completed: true, captures: map[string]bool{}}
+	e.tracked[b.Workflow.Name] = t
+	err := e.observeArchive(ctx, t)
+	ready, readyErr := e.archiveReady(ctx, t)
+	if readyErr != nil || !ready {
+		return ready, len(t.pending), readyErr
+	}
+	now := e.config.Now()
+	e.config.Now = func() time.Time { return now }
+	t.collectionUntil = now.Add(-1)
+	for range 3 {
+		e.settleExpiredCollection(ctx, t)
+		// Advance the clock to the scheduled release retry; the original deadline remains.
+		now = t.archiveRetryAt
+		if job, ok := e.nextCapture(); ok {
+			e.captureBatch(ctx, job)
+		}
+		if t.settled {
+			break
+		}
 	}
 	return ready, len(t.pending), err
 }

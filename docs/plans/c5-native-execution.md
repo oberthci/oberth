@@ -213,6 +213,10 @@ source runtime, concrete Store, service, transport or installer imports.
    proof keeps the source and archive guard; cleanup rechecks unrecorded-source receipts.
    Later collection passes repeat that inventory and offer missing receipts to the
    existing bounded capture worker, so a Pod becoming readable during handoff can settle.
+   At expiry, the collection owner attempts missing diagnostic snapshots directly
+   within one capture budget, then commits the updated log-generation handoff before
+   deletion. A failed final attempt releases the record finalizer as incomplete;
+   committed or unreadable handoff evidence is preserved, and unproven Pods stay.
    After deletion, unscheduled Pods without container statuses get never-ran;
    unstarted containers get conservative Pod-missing gaps, preserving captured logs;
    a crash before the receipt leaves a conservative Pod-missing receipt. Nodes need
@@ -231,7 +235,8 @@ source runtime, concrete Store, service, transport or installer imports.
    receipts skip live GETs and an attempt reuses its first Pod lookup. Deferred
    work backs off from one minute to one hour, capped by that one collection
    deadline, with `run evidence archive deferred` and its retry delay. After the
-   deadline there is no further archive retry. Replay cannot take ownership
+   deadline there is no further archive retry beyond that final snapshot attempt.
+   Replay cannot take ownership
    while the live observer still tracks the run. Historical unheld collection
    only archives logs and patches retention; it never reprojects steps or
    rewrites captured log attribution. Completed run evidence is not rewritten when

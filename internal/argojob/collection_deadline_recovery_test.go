@@ -211,3 +211,28 @@ func TestCollectionDeadlinePreservesUnreadableHandoff(t *testing.T) {
 		t.Fatal("unreadable handoff authorized evidence invalidation")
 	}
 }
+
+func TestExpiredHandoffFailedHistoricalSnapshotKeepsRunFacts(t *testing.T) {
+	f := newDeadlineTrial(t, "store-begin-refusal")
+	tr := primeCollectionDeadline(t, f, "store-begin-refusal")
+	w, err := f.client.Get(t.Context(), f.name, meta.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Finalizers, w.Spec.TTLStrategy = []string{"another.ci/owner"}, nil
+	if _, err := f.client.Update(t.Context(), w, meta.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	tr.historical = true
+	f.records.complete[tr.binding.RunID], f.records.archives[tr.binding.RunID] = true, true
+	f.executor.config.Pods = nil // The final source inventory cannot complete.
+	f.clock.SetTime(tr.collectionUntil)
+	f.executor.process(t.Context(), f.name)
+	w, err = f.client.Get(t.Context(), f.name, meta.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.executor.tracked[f.name] != nil || f.records.marks != 0 || !f.records.complete[tr.binding.RunID] || w.Annotations[collectionIncompleteAnnotation] != "" || f.executor.config.Metrics.IncompleteEvidence.Load() != 0 {
+		t.Fatal("expired historical snapshot reopened collection or rewrote run facts")
+	}
+}

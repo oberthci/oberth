@@ -256,6 +256,9 @@ func (e *Executor) observeArchiveSource(ctx context.Context, t *tracking, ready 
 	}
 	if ready {
 		if err := e.archiveUnrecordedPods(ctx, t, w); err != nil {
+			if e.collectionExpired(t) {
+				return errors.Join(errFinalCollectionCapture, err)
+			}
 			return err
 		}
 		return e.settleArchive(ctx, t, w)

@@ -28,7 +28,14 @@ func unrecordedPodEntries(w *wf.Workflow, p *core.Pod) ([]runlog.ContainerLog, e
 }
 
 func (e *Executor) archiveUnrecordedPods(ctx context.Context, t *tracking, w *wf.Workflow) error {
-	return e.visitCollectionPods(ctx, w, func(_ resumePodsClient, p *core.Pod) error {
+	final := e.collectionExpired(t)
+	if final {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, captureBudget)
+		defer cancel()
+	}
+	copied := false
+	err := e.visitCollectionPods(ctx, w, func(_ resumePodsClient, p *core.Pod) error {
 		if _, recorded := w.Status.Nodes[p.Annotations["workflows.argoproj.io/node-id"]]; recorded {
 			return nil
 		}
@@ -36,12 +43,29 @@ func (e *Executor) archiveUnrecordedPods(ctx context.Context, t *tracking, w *wf
 		if err != nil {
 			return err
 		}
-		if err := e.archivedEntries(ctx, t.binding, entries); err != nil {
-			if errors.Is(err, errArchivePending) {
-				e.offerCapture(t, captureJob{binding: t.binding, entries: entries})
-			}
+		err = e.archivedEntries(ctx, t.binding, entries)
+		if !errors.Is(err, errArchivePending) {
 			return err
 		}
-		return nil
+		if !final {
+			e.offerCapture(t, captureJob{binding: t.binding, entries: entries})
+			return err
+		}
+		// Expired dispatch cannot carry this final bounded snapshot. The
+		// collection owner attempts it before releasing an incomplete guard.
+		for _, entry := range entries {
+			if err := e.captureContainer(ctx, t.binding, entry, true); err != nil {
+				return err
+			}
+		}
+		copied = true
+		return e.archivedEntries(ctx, t.binding, entries)
 	})
+	if err == nil && copied {
+		// New diagnostic receipts reopen the log generation, including after
+		// an empty handoff. Commit its updated proof before deleting sources.
+		e.config.Logs.KeepFollowing(t.binding.RunID, nil)
+		err = e.handoffArchive(ctx, t, false)
+	}
+	return err
 }

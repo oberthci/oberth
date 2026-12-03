@@ -21,6 +21,7 @@ const collectionIncompleteAnnotation = "oberth.ci/evidence-incomplete"
 const collectionDeadlineAnnotation = "oberth.ci/collection-deadline"
 
 var errCollectionStore = errors.New("native evidence store is unavailable")
+var errFinalCollectionCapture = errors.New("final collection capture failed")
 
 // A fallback deadline belongs to the native source, so missing run storage and
 // reconstruction of tracking cannot grant another collection window.
@@ -99,6 +100,24 @@ func (e *Executor) settleExpiredCollection(parent context.Context, t *tracking) 
 		ctx, cancel = context.WithTimeout(parent, e.config.ObservationTimeout)
 		err = e.observeArchiveSource(ctx, t, true)
 		cancel()
+		if errors.Is(err, errFinalCollectionCapture) || errors.Is(err, errArchivePending) {
+			e.mu.Lock()
+			t.lastError = err.Error()
+			e.mu.Unlock()
+			// A failed final snapshot must not retain the guard forever. Recheck
+			// the handoff: a new reservation may have invalidated its generation.
+			ctx, cancel = context.WithTimeout(parent, e.config.ObservationTimeout)
+			ready, readyErr = e.archiveReady(ctx, t)
+			cancel()
+			if ready {
+				readyErr = err // Committed evidence must survive native release.
+			}
+			if t.historical {
+				t.settled, err = true, nil
+			} else {
+				err = e.abandonCollection(parent, t, readyErr)
+			}
+		}
 	} else if t.historical {
 		t.settled = true
 	} else {
