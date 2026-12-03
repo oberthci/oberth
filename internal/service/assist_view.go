@@ -29,7 +29,7 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 	for _, c := range h.Cycles {
 		out.AssistCycles = append(out.AssistCycles, apicontract.AssistCycle{Sequence: c.Sequence, Step: c.Step, Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})
 	}
-	if len(h.Cycles) > 0 && h.Cycles[len(h.Cycles)-1].Sequence < h.Count {
+	if len(h.Cycles) > 0 && h.Cycles[len(h.Cycles)-1].Sequence < h.LastSequence {
 		next := h.Cycles[len(h.Cycles)-1].Sequence
 		out.NextAssistAfter = &next
 	}
@@ -52,7 +52,7 @@ func (s *Service) assistSummary(ctx context.Context, r stateport.Run, v *stepmod
 
 // Grey requires a live hold or running step; final native states end the fix.
 func stepAssistState(step stepmodel.RunStep, outcome string, active bool) string {
-	if step.AssistCount == 0 {
+	if step.AssistCount == 0 && outcome == "" {
 		return ""
 	}
 	if outcome == "abandoned" || outcome == "expired" || step.Status == stepmodel.StepFailed {

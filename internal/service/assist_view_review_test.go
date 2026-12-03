@@ -30,7 +30,7 @@ func TestAssistRunGetUsesOneHeldObservation(t *testing.T) {
 				calls = 0
 				call, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
 				out, err := execute(t.Context(), call, err)
-				if err != nil || len(out.Steps) != 2 || out.Steps[0].Status != stepmodel.StepHeld || out.Steps[0].AssistState != "picked-up" || out.Steps[0].AssistCount != 1 {
+				if err != nil || len(out.Steps) != 2 || out.Steps[0].Status != stepmodel.StepHeld || out.Steps[0].AssistState != "picked-up" || out.Steps[0].AssistCount != 0 {
 					t.Fatalf("verified held step lost its grey wrench: %+v, %v", out.Steps, err)
 				}
 				if calls != 1 {

@@ -60,11 +60,7 @@ func checkDurableExclusion(t *testing.T, cause string) {
 	if !excluded {
 		want = model.AssistanceExclusion{}
 	}
-	wantCount := int64(0)
-	if cause == "hold expired" {
-		wantCount = 1
-	}
-	if stored.Origin.AssistanceExclusion != want || stored.Origin.HasAssistance() != excluded || stored.Assistance.Count != wantCount {
+	if stored.Origin.AssistanceExclusion != want || stored.Origin.HasAssistance() != excluded || stored.Assistance.Count != 0 {
 		t.Fatal("frozen exclusion cause lost", stored.Origin, want)
 	}
 }

@@ -19,7 +19,7 @@ func (s *Store) AssistHistory(ctx context.Context, id string, after int64, limit
 	}
 	defer func() { _ = tx.Rollback() }()
 	err = func() error {
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM assist_cycles WHERE run_id=?`, id).Scan(&r.Assistance.Count); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT count(nullif(actor,'')),coalesce(max(seq),0) FROM assist_cycles WHERE run_id=?`, id).Scan(&r.Assistance.Count, &r.Assistance.LastSequence); err != nil {
 			return databaseError(err)
 		}
 		cycles, err := tx.QueryContext(ctx, `SELECT `+assistCycleColumns+` FROM assist_cycles WHERE run_id=? AND seq>? ORDER BY seq LIMIT ?`, id, after, limit)

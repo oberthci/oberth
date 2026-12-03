@@ -27,10 +27,11 @@ type AssistPatch struct {
 	Files         []string
 }
 
-// AssistHistory counts recorded intervention attempts, including unknown dispatch.
-// Cycles is a bounded prefix.
+// AssistHistory counts generations with exec/resume intent, including unknown dispatch.
+// Cycles includes pickups; LastSequence bounds paging independently of Count.
 type AssistHistory struct {
 	Count        int64
+	LastSequence int64 `json:"-"`
 	Steps        []string
 	StepCounts   map[string]int64
 	StepOutcomes map[string]string

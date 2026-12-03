@@ -18,7 +18,7 @@ func TestAssistPickupDurableAndIdempotent(t *testing.T) {
 	requireOK(t, s.Assist(t.Context(), stateport.Action{Actor: "second-agent"}, q))
 	got, err := s.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if got.Revision != r.Revision || got.Assistance.Count != 1 || got.Assistance.Cycles[0].Actor != "" || independentHead(t, s.readers) != head {
+	if got.Revision != r.Revision || got.Assistance.Count != 0 || got.Assistance.Cycles[0].Actor != "" || independentHead(t, s.readers) != head {
 		t.Fatal("repeat read changed pickup", got.Assistance)
 	}
 	if !got.Origin.Assisted {

@@ -113,16 +113,21 @@ func openMemoryAssistCycle(r *stateport.Run, actor string, q stateport.HoldActio
 
 func summarizeMemoryAssist(r *stateport.Run) {
 	h := &r.Assistance
-	h.Count, h.Steps = int64(len(h.Cycles)), nil
+	h.Count, h.LastSequence, h.Steps = 0, 0, nil
 	h.StepCounts = nil
-	if h.Count > 0 {
+	if len(h.Cycles) > 0 {
 		h.StepCounts = map[string]int64{}
 	}
 	for _, cycle := range h.Cycles {
-		if h.StepCounts[cycle.Step] == 0 {
+		if _, seen := h.StepCounts[cycle.Step]; !seen {
 			h.Steps = append(h.Steps, cycle.Step)
+			h.StepCounts[cycle.Step] = 0
 		}
-		h.StepCounts[cycle.Step]++
+		if cycle.Actor != "" {
+			h.Count++
+			h.StepCounts[cycle.Step]++
+		}
+		h.LastSequence = max(h.LastSequence, cycle.Sequence)
 	}
 	h.Patch = model.CurrentAssistPatch(h.Cycles)
 }
