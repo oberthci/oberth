@@ -76,7 +76,20 @@ func bindDefinition(d apicontract.Definition) Tool {
 			deadline, _ := prepareCtx.Deadline()
 			budget.install(deadline)
 		}
-		call, err := ownedCall(prepareCtx, func() (apicontract.Call[any], error) { return d.Prepare(prepareCtx, c, input) }, func() {
+		call, err := ownedCall(prepareCtx, func() (apicontract.Call[any], error) {
+			// Use the existing preparation budget and cancellation owner; batching
+			// must not extend the request's deadline or occupy a service reader.
+			if prepareCtx.Value(browserEventBatchKey{}) != nil {
+				timer := time.NewTimer(100 * time.Millisecond)
+				defer timer.Stop()
+				select {
+				case <-timer.C:
+				case <-prepareCtx.Done():
+					return nil, prepareCtx.Err()
+				}
+			}
+			return d.Prepare(prepareCtx, c, input)
+		}, func() {
 			if budget != nil {
 				budget.expire(prepareCtx, local, timeout)
 			}

@@ -1,10 +1,12 @@
 package api
 
 import (
+	"context"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"net/http"
-	"time"
 )
+
+type browserEventBatchKey struct{}
 
 // Browser event observation batches changes before reading. A serial follower
 // cannot turn faster notifications into an unbounded rate of authenticated reads.
@@ -21,16 +23,6 @@ func (s *Server) webEventWait(w http.ResponseWriter, r *http.Request, c apicontr
 		return
 	}
 	defer release()
-	timer := time.NewTimer(100 * time.Millisecond)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-	case <-r.Context().Done():
-		s.writeError(w, r, r.Context().Err(), 0)
-		return
-	case <-s.observers.Done():
-		s.writeError(w, r, refusal("restarting"), http.StatusServiceUnavailable)
-		return
-	}
+	r = r.WithContext(context.WithValue(r.Context(), browserEventBatchKey{}, true))
 	s.action("events_wait")(w, r, c) //nolint:contextcheck // The action derives its budget and drain context from this request.
 }
