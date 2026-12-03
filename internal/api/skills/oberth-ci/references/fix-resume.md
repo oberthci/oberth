@@ -10,7 +10,8 @@ Never print secrets, credential files or the environment during assistance.
 
 Start from pushed C. Assist defaults on for eligible branch runs; -o oberth.assist=0 opts out.
 A green run with assist available but unused promotes directly. Read holds with run_hold_list.
-Use step names exactly as listed, never template names or guessed shorthand. Read actionable,
+For an unmatched step, list holds; use names exactly as listed, never template names or shorthand.
+Read actionable,
 detail and remedy: a blocked hold can remain visible; wait-until-held requires resume readiness.
 Inspection may be allowed while a sibling runs; follow the remedy before retrying resume.
 Read run_logs for that exact held step's original failure before inspection.

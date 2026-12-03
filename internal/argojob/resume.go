@@ -94,13 +94,15 @@ func PlanResume(ctx context.Context, in ResumeInput) (ResumePlan, error) {
 }
 
 func resumeRefusal(reason, detail string) error {
-	remedy := remedyResume
-	if reason == reasonResumeFinish {
-		remedy = remedyResumeWait
-	}
-	e := publicerr.New(publicerr.InvalidTransition, reason, remedy, nil)
+	e := publicerr.New(publicerr.InvalidTransition, reason, remedyResume, nil)
 	e.Detail = detail
 	return e
+}
+
+func resumeFinishing(detail string) error {
+	e := publicerr.New(publicerr.InvalidTransition, reasonResumeFinish, remedyResumeWait, nil)
+	e.Detail = detail
+	return &holdRecoveryError{e, holdRetry}
 }
 
 // resumeWindow is P3 on the live objects: a failed, unstopped, unoffloaded
@@ -112,7 +114,7 @@ func resumeWindow(w *wf.Workflow, pods []*core.Pod, now time.Time) error {
 	}
 	for _, p := range pods {
 		if p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed {
-			return resumeRefusal(reasonResumeFinish, "Pod "+p.Name+" has not ended")
+			return resumeFinishing("Pod " + p.Name + " has not ended")
 		}
 	}
 	if ttl, ok := workflowTTL(w); ok {
@@ -135,7 +137,7 @@ func resumableWorkflow(w *wf.Workflow) error {
 	case w.Status.OffloadNodeStatusVersion != "":
 		return resumeRefusal(ReasonResumeStart, "Workflow nodes are offloaded")
 	case slices.Contains(w.Finalizers, nativebinding.RecordFinalizer):
-		return resumeRefusal(reasonResumeFinish, "run record finalizer is still held")
+		return resumeFinishing("run record finalizer is still held")
 	case workspaceDeleted(w):
 		return resumeRefusal(ReasonResumeChanged, "workspace volumes were deleted at completion")
 	}

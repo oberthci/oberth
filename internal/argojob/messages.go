@@ -93,7 +93,7 @@ func withDetail(e *publicerr.Error) *publicerr.Error {
 	return e
 }
 func notHeld(cause error) error {
-	return publicerr.New(publicerr.Conflict, holdReason, holdRemedy, cause)
+	return &holdRecoveryError{publicerr.New(publicerr.Conflict, holdReason, holdRemedy, cause), holdGone}
 }
 
 func holdStatusError(cause error) error {
@@ -126,13 +126,16 @@ func holdActionError(err error) error {
 	}
 	p := publicerr.Classify(err)
 	remedy := model.HoldAbandonRemedy
-	if holdWaiting(err) {
-		remedy = holdWaitingRemedy
-	} else if p.Reason() == holdReason {
-		remedy = holdRemedy
-	} else if p.Reason() == "starting" || p.Reason() == reasonResumeFinish ||
-		p.Reason() == ReasonResumeStart && (p.Detail == "held attempt changed" || p.Detail == "Pod is being deleted") {
-		remedy = model.HoldRetryRemedy
+	var recovery *holdRecoveryError
+	if errors.As(err, &recovery) {
+		switch recovery.recovery {
+		case holdSiblingWait:
+			remedy = holdWaitingRemedy
+		case holdGone:
+			remedy = holdRemedy
+		case holdRetry:
+			remedy = model.HoldRetryRemedy
+		}
 	}
 	e := publicerr.New(p.Code(), strings.TrimSuffix(p.Reason(), "; push for a full run"), remedy, nil)
 	e.ID, e.Detail, e.Context = p.ID, p.Detail, p.Context
@@ -162,12 +165,33 @@ const holdWaitingReason = "waiting for another step"
 const holdWaitingDetail = "waiting: another step is still running"
 const holdWaitingRemedy = "Inspect the held step now; retry resume after the other step finishes."
 
+// Recovery follows the check that refused, independently of public wording.
+type holdRecovery uint8
+
+const (
+	holdRetry holdRecovery = iota + 1
+	holdGone
+	holdSiblingWait
+)
+
+type holdRecoveryError struct {
+	error
+	recovery holdRecovery
+}
+
+func (e *holdRecoveryError) Unwrap() error { return e.error }
+
+func retryHoldRefusal(reason, detail string) error {
+	return &holdRecoveryError{resumeRefusal(reason, detail), holdRetry}
+}
+
 func siblingWait() error {
 	p := publicerr.New(publicerr.InvalidTransition, holdWaitingReason, holdWaitingRemedy, nil)
 	p.Detail = holdWaitingDetail
-	return p
+	return &holdRecoveryError{p, holdSiblingWait}
 }
 
 func holdWaiting(err error) bool {
-	return err != nil && publicerr.Classify(err).Reason() == holdWaitingReason
+	var recovery *holdRecoveryError
+	return errors.As(err, &recovery) && recovery.recovery == holdSiblingWait
 }

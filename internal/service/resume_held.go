@@ -15,17 +15,13 @@ import (
 func holdCycleIntent(r stateport.Run, h model.LiveHold, op string) stateport.HoldAction {
 	return stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Revision: r.Revision, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: op, NativeUID: r.Origin.NativeUID(), Generation: h.Generation}}
 }
-func heldResumeRefusal(reason string) error {
-	remedy := "List the run's active holds and retry with the current step and generation, without commit."
-	if reason == "hold generation changed" || reason == "hold pod changed" {
-		remedy = model.HoldRetryRemedy
-	}
+func heldResumeRefusal(reason, remedy string) error {
 	return publicerr.New(publicerr.InvalidTransition, reason, remedy, nil)
 }
 func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run, q apicontract.RunResumeArgs) (apicontract.ResumeResult, error) {
 	out := apicontract.ResumeResult{Run: r.ID, Mode: "held"}
 	if q.Commit != "" {
-		return out, heldResumeRefusal("live resume does not accept commit")
+		return out, heldResumeRefusal("live resume does not accept commit", remedyHoldCommit)
 	}
 	r, err := s.c.Runs.Run(ctx, r.ID)
 	if err != nil {
@@ -36,10 +32,10 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 		return out, err
 	}
 	if h.Generation != q.HoldGeneration {
-		return out, heldResumeRefusal("hold generation changed")
+		return out, heldResumeRefusal("hold generation changed", model.HoldRetryRemedy)
 	}
 	if h.PodUID != q.PodUID {
-		return out, heldResumeRefusal("hold pod changed")
+		return out, heldResumeRefusal("hold pod changed", model.HoldRetryRemedy)
 	}
 	if err = s.ReconcileHold(ctx, h); err != nil {
 		return out, err

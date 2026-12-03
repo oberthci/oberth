@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -27,8 +28,8 @@ func TestHoldMessageBudgets(t *testing.T) {
 		remedy string
 	}{
 		{notHeld(nil), model.HoldGoneRemedy},
-		{resumeRefusal("starting", "native node is Pending"), model.HoldRetryRemedy},
-		{resumeRefusal(reasonResumeFinish, ""), model.HoldRetryRemedy},
+		{retryHoldRefusal("starting", "native node is Pending"), model.HoldRetryRemedy},
+		{resumeFinishing(""), model.HoldRetryRemedy},
 		{siblingWait(), holdWaitingRemedy},
 		{inPodSecretRefusal(), model.HoldAbandonRemedy},
 		{resumeRefusal(ReasonResumeStart, "Workflow or hold is not live"), model.HoldAbandonRemedy},
@@ -70,6 +71,46 @@ func TestHoldActionPreservesNonRefusalErrors(t *testing.T) {
 	for _, err := range []error{context.Canceled, context.DeadlineExceeded, errors.New("read failed"), unavailable(errors.New("API offline")), notHeld(context.Canceled), limited(), execFailure(ExecResult{}, publicerr.Unavailable, nil)} {
 		if got := holdActionError(err); !errors.Is(got, err) {
 			t.Fatal("non-refusal error was replaced", got, err)
+		}
+	}
+}
+
+func TestHoldRecoveryDoesNotFollowDiagnosticText(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct{ reason, detail string }{
+		{holdReason, ""},
+		{"starting", "native node is Pending"},
+		{reasonResumeFinish, ""},
+		{ReasonResumeStart, "held attempt changed"},
+		{ReasonResumeStart, "Pod is being deleted"},
+		{holdWaitingReason, holdWaitingDetail},
+	} {
+		t.Run(test.reason+test.detail, func(t *testing.T) {
+			err := publicerr.New(publicerr.InvalidTransition, test.reason, remedyResume, nil)
+			err.Detail = test.detail
+			if holdWaiting(err) || publicerr.Classify(holdActionError(err)).Remedy() != model.HoldAbandonRemedy {
+				t.Fatal("diagnostic text selected hold recovery", err)
+			}
+		})
+	}
+}
+
+func TestHoldRecoverySurvivesRewordingAndWrapping(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		kind   holdRecovery
+		remedy string
+	}{
+		{holdRetry, model.HoldRetryRemedy},
+		{holdGone, model.HoldGoneRemedy},
+		{holdSiblingWait, holdWaitingRemedy},
+	} {
+		original := publicerr.New(publicerr.InvalidTransition, "Reworded refusal", remedyResume, nil)
+		original.ID, original.Detail, original.Context = "diagnostic", "Reworded detail", []string{"held step"}
+		err := fmt.Errorf("native check: %w", &holdRecoveryError{original, test.kind})
+		p := publicerr.Classify(holdActionError(err))
+		if p.Reason() != original.Reason() || p.Remedy() != test.remedy || p.ID != original.ID || p.Detail != original.Detail || len(p.Context) != 1 || p.Context[0] != "held step" || holdWaiting(err) != (test.kind == holdSiblingWait) {
+			t.Fatal("rewording or wrapping changed recovery", p)
 		}
 	}
 }

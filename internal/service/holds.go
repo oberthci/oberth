@@ -65,6 +65,9 @@ func (s *Service) selectedHold(ctx context.Context, r stateport.Run, step string
 		}
 	}
 	if len(selected) == 0 {
+		if step != "" && len(rows) > 0 {
+			return model.LiveHold{}, refuse(holdStepMissing)
+		}
 		return model.LiveHold{}, refuse(holdInactive)
 	}
 	if len(selected) > 1 {

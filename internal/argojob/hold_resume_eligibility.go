@@ -74,14 +74,14 @@ func inPodWindow(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) error {
 	// Older helpers can omit it; the current receipt and native attempt fence
 	// exec, patch and rerun independently of the failed command's exit status.
 	if w.Status.Nodes[h.NodeID].Phase == wf.NodePending {
-		return resumeRefusal("starting", "native node is Pending")
+		return retryHoldRefusal("starting", "native node is Pending")
 	}
 	p, err := liveHeldPod(w, pods, h)
 	if err != nil {
 		return err
 	}
 	if !inPodAttemptMatches(w, p, h) {
-		return resumeRefusal(ReasonResumeStart, "held attempt changed")
+		return retryHoldRefusal(ReasonResumeStart, "held attempt changed")
 	}
 	return nil
 }
@@ -94,7 +94,7 @@ func liveHeldPod(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) (*core.Pod,
 		}
 		if string(p.UID) == h.PodUID && p.Name == h.PodName {
 			if p.DeletionTimestamp != nil {
-				return nil, resumeRefusal(ReasonResumeStart, "Pod is being deleted")
+				return nil, retryHoldRefusal(ReasonResumeStart, "Pod is being deleted")
 			}
 			heldPodObject = p
 			continue
@@ -176,7 +176,7 @@ func (e *Executor) currentRunHolds(ctx context.Context, in ResumeInput, held mod
 			return nil, err
 		}
 		if h.AvailabilityUnknown {
-			return nil, resumeRefusal(reasonResumeFinish, "sibling hold status unavailable")
+			return nil, resumeFinishing("sibling hold status unavailable")
 		}
 		if h.State == "held" {
 			holds = append(holds, h)
@@ -193,7 +193,7 @@ func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, holds []model.LiveH
 		}
 		if p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed {
 			if p.Status.Phase != core.PodRunning && p.Status.Phase != core.PodPending {
-				return resumeRefusal(reasonResumeFinish, "another Pod is not running or finished")
+				return resumeFinishing("another Pod is not running or finished")
 			}
 			waiting = siblingWait()
 			continue
@@ -201,7 +201,7 @@ func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, holds []model.LiveH
 		if !slices.ContainsFunc(nodes, func(n stateport.Node) bool {
 			return n.PodUID == string(p.UID) && (n.Status == stepmodel.StepPassed || n.Status == stepmodel.StepFailed)
 		}) {
-			return resumeRefusal(reasonResumeFinish, fmt.Sprintf("Pod %s has no durable final receipt", p.Name))
+			return resumeFinishing(fmt.Sprintf("Pod %s has no durable final receipt", p.Name))
 		}
 		if p.DeletionTimestamp != nil {
 			waiting = siblingWait()
@@ -218,13 +218,13 @@ func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, holds []model.L
 		}
 		if !n.Phase.Fulfilled(nil) {
 			if n.Phase != wf.NodeRunning && n.Phase != wf.NodePending {
-				return resumeRefusal(reasonResumeFinish, "native attempt state is unresolved")
+				return resumeFinishing("native attempt state is unresolved")
 			}
 			waiting = siblingWait()
 			continue
 		}
 		if !slices.ContainsFunc(nodes, func(saved stateport.Node) bool { return saved.NodeID == n.ID && nodeReceiptEnded(saved) }) {
-			return resumeRefusal(reasonResumeFinish, "a native attempt has no durable final receipt")
+			return resumeFinishing("a native attempt has no durable final receipt")
 		}
 	}
 	return waiting

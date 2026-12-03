@@ -46,6 +46,7 @@ const (
 	reasonAssistedRun              = "assisted; not evidence"
 
 	reasonHoldAbandon = "hold release requested"
+	remedyHoldCommit  = "List the run's active holds and retry with the current step and generation, without commit."
 
 	reasonQueued    = "waiting for execution"
 	reasonRunning   = "run is running"
@@ -104,6 +105,7 @@ const (
 	promotionHeadInvalid
 	releaseRerunAdmin
 	defaultHoldOwner
+	holdStepMissing
 )
 
 type diagnostic struct {
@@ -151,6 +153,7 @@ func diagnostics() []diagnostic {
 		{publicerr.InvalidInput, "The default branch head is not a readable branch.", "Check the repository's default branch on the forge, then retry the promotion."},
 		{publicerr.Forbidden, "Release reruns need an administrator.", "Ask an administrator to rerun this release, or release the next version."},
 		{publicerr.Forbidden, "Default holds require the pusher or an administrator.", "Ask the run's pusher or an installation administrator to inspect, resume, release or read its patch."},
+		{publicerr.InvalidInput, "No hold matches the selected step.", "List the run's active holds and use a step name exactly as listed."},
 	}
 }
 func issueReadAlone(id int64) *publicerr.Error {

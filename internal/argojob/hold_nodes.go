@@ -36,7 +36,7 @@ func (e *Executor) hydrateHoldNodes(ctx context.Context, w *wf.Workflow) error {
 		return err
 	}
 	if err != nil || len(nodes) == 0 {
-		return resumeRefusal(reasonResumeFinish, "node status offloaded by Argo; versioned read failed")
+		return resumeFinishing("node status offloaded by Argo; versioned read failed")
 	}
 	w.Status.Nodes = nodes.DeepCopy()
 	w.Status.OffloadNodeStatusVersion = ""
