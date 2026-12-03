@@ -198,7 +198,7 @@ func registerRepository(s *flowSession, address string, flags *flag.FlagSet, kno
 	}
 	upstream, err := repositoryUpstream(s, u, *flagValue[string](flags, "upstream"), flags)
 	if err != nil {
-		return repoAddTrustFailure(err, address, known, upstream)
+		return repoAddTrustFailure(err, address, known, upstream, *flagValue[bool](flags, "dedicated-key"))
 	}
 	name, err := repositoryFromURL(upstream, u)
 	if err != nil {

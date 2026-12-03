@@ -48,3 +48,27 @@ func TestRepoAddDedicatedKeyDoesNotProbeANewUpstreamIdentity(t *testing.T) {
 		t.Fatal("new upstream used a repository key or probed its unrelated identity", inputs)
 	}
 }
+
+func TestReviewDedicatedKeySurvivesHostTrustRetry(t *testing.T) {
+	b := fake.Bindings()
+	b.UpstreamList.Handler = &fake.Handler[apicontract.UpstreamListArgs, apicontract.UpstreamPage]{Value: apicontract.UpstreamPage{Upstreams: []apicontract.Upstream{}}}
+	problem := publicerr.New(publicerr.Forbidden, forgeTrustReason, "Verify the offered fingerprint.", nil)
+	problem.ID = forgeTrustID
+	b.UpstreamAdd.Handler = &fake.Handler[apicontract.UpstreamAddArgs, apicontract.Upstream]{Error: problem}
+	command := urlCheckoutCommand(t, b, false)
+	command.app.env = func(string) string { return "" }
+	if code := command.run(t, "--upstream", "origin", "--dedicated-key"); code != 1 {
+		t.Fatal("trust confirmation unexpectedly succeeded", code)
+	}
+	diagnostic := command.diagnostic.String()
+	for _, label := range []string{"Retry:", "Changed key only:"} {
+		_, retry, found := strings.Cut(diagnostic, label)
+		if !found {
+			t.Fatal("no retry command", label, diagnostic)
+		}
+		retry = strings.SplitN(strings.TrimSpace(retry), "\n", 2)[0]
+		if !strings.Contains(retry, "--dedicated-key") {
+			t.Fatal("host trust retry drops the requested repository key:", label, retry)
+		}
+	}
+}
