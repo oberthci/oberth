@@ -5,7 +5,6 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/stateport"
-	"time"
 )
 
 // heldRunPage filters live candidates before the requested page limit.
@@ -19,18 +18,15 @@ func (s *Service) heldRunPage(ctx context.Context, a actor.Actor, f stateport.Ru
 			return page, err
 		}
 		for _, r := range rows {
-			if terminal(r.Status) && r.FinishedAt != nil && s.c.Now().Sub(*r.FinishedAt) > 4*time.Hour+time.Minute {
+			live := s.listedHolds(ctx, r)
+			if len(live.holds) == 0 && live.err == nil {
 				continue
 			}
-			holds, _ := s.liveHolds(ctx, r)
-			if len(holds) == 0 {
-				continue
-			}
-			record, err := s.record(ctx, a, r)
+			v, err := s.viewWithHolds(ctx, a, r, live)
 			if err != nil {
 				return apicontract.RunPage{}, err
 			}
-			page.Runs = append(page.Runs, record)
+			page.Runs = append(page.Runs, apicontract.RunRecord{RunSummary: v, RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile})
 			if len(page.Runs) == want {
 				page.NextCursor = r.ID
 				return page, nil

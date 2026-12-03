@@ -113,7 +113,7 @@ func liveLogAPI(t *testing.T, bindings apicontract.Bindings) *api.Server {
 		t.Fatal(err)
 	}
 	clock := apifake.NewClock()
-	server, err := api.New(api.Config{Registry: registry, Auth: apifake.NewAuth(apicontract.Caller{Actor: actor.Actor{Identity: "operator", Admin: true}, CredentialID: "operator"}), Runtime: clock.Runtime(), Classify: publicerr.Classify, Diagnostics: &apifake.Diagnostics{}, FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil)), Streams: &apifake.Streams{}, Enroll: &apifake.Handler[model.InviteRedemption, model.InviteCertificate]{}, Observations: apifake.NewObservations(bindings, clock.Now, clock.Nonce)})
+	server, err := api.New(api.Config{Registry: registry, Auth: apifake.NewAuth(apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "cert", Admin: true}, CredentialID: "operator"}), Runtime: clock.Runtime(), Classify: publicerr.Classify, Diagnostics: &apifake.Diagnostics{}, FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil)), Streams: &apifake.Streams{}, Enroll: &apifake.Handler[model.InviteRedemption, model.InviteCertificate]{}, Observations: apifake.NewObservations(bindings, clock.Now, clock.Nonce)})
 	if err != nil {
 		t.Fatal(err)
 	}

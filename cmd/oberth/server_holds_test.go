@@ -44,7 +44,11 @@ func (p *holdNativeProbe) Find(_ context.Context, r stateport.Run) (nativebindin
 	}
 	return p.binding, p.found, p.findErr
 }
-func (p *holdNativeProbe) Holds(_ context.Context, b nativebinding.RunBinding) ([]model.LiveHold, error) {
+func (p *holdNativeProbe) LiveHolds(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
+	b, found, err := p.Find(ctx, r)
+	if err != nil || !found {
+		return nil, err
+	}
 	p.check(b, p.hold)
 	p.effects++
 	return []model.LiveHold{p.hold}, p.nativeErr

@@ -50,7 +50,7 @@ func checkUnavailableUnarmedList(t *testing.T, kind string, diagnostic bool) {
 	}
 	page, err := list(t.Context())
 	if !diagnostic {
-		if !errors.Is(err, fault) || len(page.Holds) != 0 || len(reported) != 0 {
+		if !errors.Is(err, fault) || len(page.Holds) != 0 || len(reported) != 1 || !errors.Is(reported[0], fault) {
 			t.Fatal("live failure without frozen reasons must remain an error", page, err, reported)
 		}
 		return

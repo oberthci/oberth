@@ -1,0 +1,259 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/api"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/argojob"
+	argofake "github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/service"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+type heldStatusRunStore = argojob.Runs
+
+type countedHoldRuns struct {
+	heldStatusRunStore
+	reads int
+	fault error
+}
+
+func (r *countedHoldRuns) Run(ctx context.Context, id string) (stateport.Run, error) {
+	r.reads++
+	if r.fault != nil {
+		return stateport.Run{}, r.fault
+	}
+	return r.heldStatusRunStore.Run(ctx, id)
+}
+
+type heldStatusFixture struct {
+	owner  *serverOwners
+	svc    *service.Service
+	run    stateport.Run
+	config argojob.Config
+	runs   *countedHoldRuns
+	errors bytes.Buffer
+}
+
+func newHeldStatusFixture(t *testing.T) *heldStatusFixture {
+	t.Helper()
+	f := newDeliveryFixture(t)
+	config, workflow := preparePatchChannel(t, f, io.Discard)
+	configurePatchChannels(t, &config, workflow, f.o.c.clock.Now)
+	return heldStatusFor(t, f.o, config, "abcdef1234567890abcdef1234567890")
+}
+
+func heldStatusFor(t *testing.T, o *serverOwners, config argojob.Config, id string) *heldStatusFixture {
+	t.Helper()
+	f := &heldStatusFixture{owner: o, config: config, runs: &countedHoldRuns{heldStatusRunStore: config.Runs}}
+	f.config.Runs = f.runs
+	o.native = argojob.New(f.config)
+	db := o.c.store
+	var err error
+	f.svc, err = service.New(t.Context(), service.Config{Publications: db, Promotions: db, MovingGit: o.cache,
+		HoldStore: db, Holds: heldRuns{o.native}, Runs: db, Authority: heldStatusAuthority{}, Catalog: db, Events: db,
+		Git: o, Source: serviceSource{o.wiring, "refs/heads/main"}, Exec: o, Starter: o.wiring, Logs: serverLogs{o},
+		Now: o.c.clock.Now, NewID: func() string { return "abcdef1234567890abcdef1234567891" }, AfterFunc: func(d time.Duration, fn func()) service.Timer { return time.AfterFunc(d, fn) }, OnError: func(err error) { fmt.Fprintln(&f.errors, err) }})
+	if err != nil {
+		t.Fatal("create held status service", err)
+	}
+	t.Cleanup(func() { _ = f.svc.Shutdown(context.Background()) })
+	f.run, err = db.Run(t.Context(), id)
+	if err != nil {
+		t.Fatal("read held status run", err)
+	}
+	pod := config.Pods.(*argofake.Pods).Object
+	saveReaderStep(t, serverLogs{o}, f.run, stepmodel.RunStep{Path: f.run.Admission.Plan.Entries[0].Path, Name: "build", Status: stepmodel.StepRunning, AttemptCount: 1, Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: f.run.Origin.NativeUID()},
+		Attempts: []stepmodel.StepAttempt{{NodeID: "node", PodName: pod.Name, Status: stepmodel.StepRunning}}})
+	return f
+}
+
+type heldStatusAuthority struct{ patchChannelAuthority }
+
+func (heldStatusAuthority) KeyPolicy(context.Context, actor.Actor) (service.KeyPolicy, error) {
+	return service.KeyPolicy{Agent: true}, nil
+}
+
+func TestRealStoreNativeHeldStatus(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	f.checkHeld(t)
+	// Removing the live hold must remove the public projection and filter row.
+	f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses = nil
+	call, err := f.svc.PrepareRunGet(t.Context(), f.caller(), apicontract.RunGetArgs{ID: f.run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := call(t.Context())
+	if err != nil || got.Steps[0].Status != stepmodel.StepRunning || got.DisplayReason == "held for debugging" {
+		t.Fatal("removed hold still projects held", got, err)
+	}
+	var page apicontract.RunPage
+	if err := json.Unmarshal(heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_list", apicontract.RunListArgs{Held: true}), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Runs) != 0 {
+		t.Fatal("removed hold remains in held list", page)
+	}
+}
+
+func TestRealStoreNativeHeldStatusWorkflowCacheMiss(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	f.config.Cache.(*argofake.Cache).WorkflowObject = nil
+	f.checkHeld(t)
+}
+
+func (f *heldStatusFixture) caller() apicontract.Caller {
+	return apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "cert", Admin: true}}
+}
+
+func (f *heldStatusFixture) checkHeld(t *testing.T) {
+	t.Helper()
+	f.pickUp(t)
+	server := liveLogAPI(t, f.svc.Bindings())
+	raw := heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID})
+	assertHeldGet(t, raw)
+	raw = heldStatusTool(t, server, "run_list", apicontract.RunListArgs{Held: true, Repo: f.run.Repo, Limit: 1})
+	f.assertHeldPage(t, raw)
+	f.checkCLI(t)
+}
+
+func (f *heldStatusFixture) pickUp(t *testing.T) {
+	t.Helper()
+	call, err := f.svc.PrepareRunHoldList(t.Context(), f.caller(), apicontract.RunHoldListArgs{ID: f.run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	holds, err := call(t.Context())
+	if err != nil || len(holds.Holds) != 1 || !holds.Holds[0].Actionable {
+		t.Fatal("fixture has no actionable native hold", holds, err)
+	}
+
+}
+
+func (f *heldStatusFixture) assertHeldPage(t *testing.T, raw []byte) {
+	t.Helper()
+	var page apicontract.RunPage
+	if err := json.Unmarshal(raw, &page); err != nil || len(page.Runs) != 1 || page.Runs[0].ID != f.run.ID || page.Runs[0].DisplayReason != "held for debugging" {
+		t.Fatal("MCP run_list --held lost native hold", string(raw), err)
+	}
+}
+
+func assertHeldGet(t *testing.T, raw []byte) {
+	t.Helper()
+	var got apicontract.RunRecord
+	if err := json.Unmarshal(raw, &got); err != nil || len(got.Steps) != 1 || got.Steps[0].Status != stepmodel.StepHeld || got.Steps[0].AssistState != "picked-up" || got.DisplayReason != "held for debugging" {
+		t.Fatal("MCP run_get lost native hold", string(raw), err)
+	}
+
+}
+
+func (f *heldStatusFixture) checkCLI(t *testing.T) {
+	t.Helper()
+	for _, words := range [][]string{{"run", "get", f.run.ID}, {"run", "list", "--held", "--repo", f.run.Repo}} {
+		for _, asJSON := range []bool{false, true} {
+			args := append([]string{}, words...)
+			if asJSON {
+				args = append(args, "--json")
+			}
+			app, out, diagnostic := fixture(t, f.svc.Bindings())
+			if code := app.run(t.Context(), args); code != 0 || !strings.Contains(out.String(), "held") {
+				t.Fatal("CLI lost native held state", args, code, out.String(), diagnostic.String())
+			}
+			if asJSON {
+				if words[1] == "get" {
+					assertHeldGet(t, out.Bytes())
+				} else {
+					f.assertHeldPage(t, out.Bytes())
+				}
+			}
+		}
+	}
+}
+
+func heldStatusTool(t *testing.T, server *api.Server, name string, args any) json.RawMessage {
+	t.Helper()
+	params, err := json.Marshal(map[string]any{"name": name, "arguments": args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err = apicontract.WithClientMetadata(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`"held-status"`), Method: "tools/call", Params: params}
+	body, err := json.Marshal(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest("POST", "/mcp", bytes.NewReader(body))
+	request.Header = wire.Headers()
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer valid")
+	reply := httptest.NewRecorder()
+	server.Handler().ServeHTTP(reply, request)
+	payload, refused, _, err := apicontract.ToolPayloadForID(reply.Body.Bytes(), wire.ID)
+	if err != nil || refused {
+		t.Fatal("MCP call refused", name, reply.Body.String(), err)
+	}
+	return payload
+}
+
+func TestRealStoreNativeHoldLookupFailureIsUnknown(t *testing.T) {
+	for _, kind := range []string{"admission read", "native binding", "helper unavailable"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newHeldStatusFixture(t)
+			f.pickUp(t)
+			switch kind {
+			case "admission read":
+				f.runs.fault = errors.New("sealed admission read failed")
+			case "native binding":
+				f.config.Workflows.(*patchWorkflows).Object.Annotations[nativebinding.IdentityAnnotation] = "changed"
+			case "helper unavailable":
+				f.config.Pods.(*argofake.Pods).ExecFunc = func(context.Context, argojob.ExecRequest) error { return io.ErrUnexpectedEOF }
+			}
+			f.checkUnknown(t)
+			if kind != "helper unavailable" && !strings.Contains(f.errors.String(), f.run.ID) {
+				t.Fatal("hold lookup detail was not logged", f.errors.String())
+			}
+		})
+	}
+}
+
+func (f *heldStatusFixture) checkUnknown(t *testing.T) {
+	t.Helper()
+	server := liveLogAPI(t, f.svc.Bindings())
+	raw := heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID})
+	var got apicontract.RunRecord
+	if err := json.Unmarshal(raw, &got); err != nil || got.DisplayReason != "hold state unknown" || got.Steps[0].Status != stepmodel.StepUnknown || got.Steps[0].AssistState != "picked-up" {
+		t.Fatal("failed hold lookup presented running", string(raw), err)
+	}
+	raw = heldStatusTool(t, server, "run_list", apicontract.RunListArgs{Held: true})
+	var page apicontract.RunPage
+	if err := json.Unmarshal(raw, &page); err != nil || len(page.Runs) != 1 || page.Runs[0].DisplayReason != "hold state unknown" {
+		t.Fatal("failed hold lookup vanished from held list", string(raw), err)
+	}
+}
+
+func TestRealStoreNativeHoldNoncandidateSkipsAdmission(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	f.runs.fault = errors.New("noncandidate admission must not be read")
+	f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses = nil
+	var page apicontract.RunPage
+	raw := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_list", apicontract.RunListArgs{Held: true})
+	if err := json.Unmarshal(raw, &page); err != nil || len(page.Runs) != 0 || f.runs.reads != 0 {
+		t.Fatal("noncandidate needed full admission", string(raw), f.runs.reads, err)
+	}
+}

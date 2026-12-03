@@ -8,13 +8,67 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/argoproj/argo-workflows/v4/workflow/packer"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/stateport"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+// LiveHolds accepts history projections as well as complete admissions. Only
+// native hold candidates need the sealed admission used to verify ownership.
+func (e *Executor) LiveHolds(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
+	if r.Admission.RunID == "" {
+		candidate, err := e.hasHoldCandidate(ctx, r.ID)
+		if err != nil || !candidate {
+			return []model.LiveHold{}, err
+		}
+		full, err := e.config.Runs.Run(ctx, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		r = full
+	}
+	b, found, err := e.Find(ctx, r)
+	if err != nil || !found {
+		return []model.LiveHold{}, err
+	}
+	return e.Holds(ctx, b)
+}
+
+// Candidate membership is only a cheap read filter; Find and Holds still verify
+// the durable admission and the current native objects before projecting a hold.
+func (e *Executor) hasHoldCandidate(ctx context.Context, id string) (bool, error) {
+	if e.config.Cache == nil {
+		return false, unavailable(nil)
+	}
+	name := nativebinding.WorkflowName(id)
+	pods := e.config.Cache.Pods(name)
+	if len(pods) == 0 {
+		return false, nil
+	}
+	w, ok := e.config.Cache.Workflow(name)
+	if !ok {
+		var err error
+		w, err = e.config.Workflows.Get(ctx, name, meta.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		if err != nil {
+			return false, unavailable(err)
+		}
+	}
+	if err := packer.DecompressWorkflow(ctx, w); err != nil {
+		return false, err
+	}
+	if len(holdCandidates(w, pods, id)) == 0 {
+		return false, nil
+	}
+	return true, nil
+}
 
 func heldPod(p *core.Pod) bool {
 	return slices.ContainsFunc(p.Status.ContainerStatuses, func(c core.ContainerStatus) bool { return c.Name == "main" && c.State.Running != nil && c.Ready })
@@ -111,6 +165,7 @@ func (e *Executor) queryHold(ctx context.Context, h *model.LiveHold) holdFrame {
 	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: []string{holdBinary, "status", "--pod-uid", h.PodUID}, Out: &boundedOutput{limit: 4096}, Err: out})
 	status, _, ok := holdReply(out.body.Bytes())
 	if err != nil || !ok || (status.Type != "held" && status.Type != "rerunning") || status.Generation < 1 || status.HeldSince.IsZero() || status.TTL <= 0 || status.TTL > 14400 || status.RemainingMS < 0 {
+		e.config.Logger.Warn("hold status unavailable", "run", h.RunID, "pod", h.PodName, "error", err, "valid_reply", ok)
 		h.AvailabilityUnknown = true
 		return holdFrame{}
 	}

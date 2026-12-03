@@ -5,6 +5,39 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
+type holdSnapshot struct {
+	holds []model.LiveHold
+	err   error
+}
+
+func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, live holdSnapshot) {
+	unknown, verified := live.err != nil, false
+	for _, h := range live.holds {
+		if h.RunID == view.ID {
+			unknown = unknown || h.AvailabilityUnknown
+			verified = verified || heldStepBinding(view.ID, h)
+		}
+	}
+	if unknown {
+		view.DisplayReason = "hold state unknown"
+		view.Detail = "Live debugging holds could not be verified. List holds or retry."
+		for i := range view.Steps {
+			if view.Steps[i].Status == stepmodel.StepRunning {
+				view.Steps[i].Status = stepmodel.StepUnknown
+				view.Steps[i].DisplayReason = "hold state unknown"
+				if n := len(view.Steps[i].Attempts); n > 0 {
+					view.Steps[i].Attempts[n-1].Status = stepmodel.StepUnknown
+				}
+			}
+		}
+	}
+	projectHeldSteps(view, steps, live.holds)
+	if verified {
+		view.DisplayReason = "held for debugging"
+		view.Detail = "An admitted Pod is in a verified live debugging hold."
+	}
+}
+
 // A hold is live observation, independent of whether an assist cycle has begun.
 func projectHeldSteps(view *stepmodel.RunSummary, steps []stepmodel.RunStep, holds []model.LiveHold) {
 	for i, step := range steps {

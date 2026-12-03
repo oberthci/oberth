@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"time"
@@ -29,7 +30,26 @@ func (s *Service) liveHolds(ctx context.Context, r stateport.Run) ([]model.LiveH
 	if !r.Origin.AssistRequested || r.Origin.NativeUID() == "" {
 		return []model.LiveHold{}, nil
 	}
-	return s.c.Holds.List(ctx, r)
+	holds, err := s.c.Holds.List(ctx, r)
+	if err != nil {
+		s.c.OnError(fmt.Errorf("look up live holds for run %s: %w (cause: %v)", r.ID, err, holdLookupCause(err)))
+	}
+	return holds, err
+}
+
+func holdLookupCause(err error) string {
+	if cause := errors.Unwrap(err); cause != nil {
+		return cause.Error()
+	}
+	return "none"
+}
+
+func (s *Service) listedHolds(ctx context.Context, r stateport.Run) holdSnapshot {
+	if terminal(r.Status) && r.FinishedAt != nil && s.c.Now().Sub(*r.FinishedAt) > 4*time.Hour+time.Minute {
+		return holdSnapshot{}
+	}
+	holds, err := s.liveHolds(ctx, r)
+	return holdSnapshot{holds, err}
 }
 func (s *Service) selectedHold(ctx context.Context, r stateport.Run, step string) (model.LiveHold, error) {
 	rows, err := s.liveHolds(ctx, r)
@@ -120,7 +140,6 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 				if len(unarmed) == 0 {
 					return apicontract.HoldPage{}, err
 				}
-				s.c.OnError(err)
 				rows = nil
 			}
 			for _, step := range unarmed {

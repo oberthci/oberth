@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -214,22 +213,24 @@ func (s *Service) view(ctx context.Context, a actor.Actor, r stateport.Run) (ste
 	if !a.CanTouchRepository(r.Repo) {
 		return stepmodel.RunSummary{}, refuse(forbidden)
 	}
+	var live holdSnapshot
+	if !terminal(r.Status) {
+		live.holds, live.err = s.liveHolds(ctx, r)
+	}
+	return s.viewWithHolds(ctx, a, r, live)
+}
+
+func (s *Service) viewWithHolds(ctx context.Context, a actor.Actor, r stateport.Run, live holdSnapshot) (stepmodel.RunSummary, error) {
+	if !a.CanTouchRepository(r.Repo) {
+		return stepmodel.RunSummary{}, refuse(forbidden)
+	}
 	r = r.Clone()
 	bindNativeReferences(&r)
 	v := summary(r.RunSummary)
 	if r.Status == stepmodel.RunRunning && stepmodel.NativeWait(v.DisplayReason) {
 		v.Detail = strings.TrimSpace(v.Detail + "\n" + nativeWaitingDetail(r))
 	}
-	if !terminal(r.Status) {
-		holds, _ := s.liveHolds(ctx, r)
-		projectHeldSteps(&v, r.Steps, holds)
-		if slices.ContainsFunc(holds, func(h model.LiveHold) bool {
-			return h.RunID == r.ID && !h.AvailabilityUnknown && h.PodUID != "" && h.NodeID != ""
-		}) {
-			v.DisplayReason = "held for debugging"
-			v.Detail = "An admitted Pod is in a verified live debugging hold."
-		}
-	}
+	projectHoldSummary(&v, r.Steps, live)
 	if err := s.publicCancellation(ctx, r, &v); err != nil {
 		return stepmodel.RunSummary{}, err
 	}

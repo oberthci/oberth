@@ -18,7 +18,7 @@ type holdNative interface {
 	RunPatch(context.Context, nativebinding.RunBinding, assistpatch.ReadRequest) (assistpatch.PageResult, error)
 	HoldResume(context.Context, argojob.HoldResumeRequest) error
 	Find(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error)
-	Holds(context.Context, nativebinding.RunBinding) ([]model.LiveHold, error)
+	LiveHolds(context.Context, stateport.Run) ([]model.LiveHold, error)
 	HoldExec(context.Context, argojob.HoldExecRequest) (argojob.ExecResult, error)
 	Abandon(context.Context, nativebinding.RunBinding, model.LiveHold) error
 }
@@ -37,14 +37,7 @@ func (h heldRuns) binding(ctx context.Context, r stateport.Run) (nativebinding.R
 	return b, err
 }
 func (h heldRuns) List(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
-	b, found, err := h.native.Find(ctx, r)
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return []model.LiveHold{}, nil
-	}
-	return h.native.Holds(ctx, b)
+	return h.native.LiveHolds(ctx, r)
 }
 func (h heldRuns) Abandon(ctx context.Context, r stateport.Run, hold model.LiveHold) error {
 	b, err := h.binding(ctx, r)

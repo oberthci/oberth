@@ -55,7 +55,7 @@ func stepAssistState(step stepmodel.RunStep, outcome string, active bool) string
 	if outcome == "abandoned" || outcome == "expired" || step.Status == stepmodel.StepFailed {
 		return "gave-up"
 	}
-	live := active && (step.Status == stepmodel.StepHeld || step.Status == stepmodel.StepRunning)
+	live := active && liveAssistStep(step)
 	if !live && step.Status != stepmodel.StepPassed {
 		return "gave-up"
 	}
@@ -63,6 +63,10 @@ func stepAssistState(step stepmodel.RunStep, outcome string, active bool) string
 		return "fixed"
 	}
 	return "picked-up"
+}
+
+func liveAssistStep(step stepmodel.RunStep) bool {
+	return step.Status == stepmodel.StepHeld || step.Status == stepmodel.StepRunning || step.Status == stepmodel.StepUnknown && step.DisplayReason == "hold state unknown"
 }
 
 func stepAssistance(r stateport.Run, h model.AssistHistory, steps []stepmodel.RunStep) {

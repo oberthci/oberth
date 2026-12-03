@@ -44,7 +44,11 @@ func TestRunGetDoesNotProjectUnverifiedOrOldHolds(t *testing.T) {
 			f.store.native.SeedSteps(runID, []stepmodel.RunStep{step})
 			f.holds.setLive(runID, []model.LiveHold{h})
 			out, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
-			if err != nil || len(out.Steps) != 1 || out.Steps[0].Status != stepmodel.StepRunning {
+			want := stepmodel.StepRunning
+			if change == "unknown" {
+				want = stepmodel.StepUnknown
+			}
+			if err != nil || len(out.Steps) != 1 || out.Steps[0].Status != want {
 				t.Fatal("unverified or previous hold changed the step", out, err)
 			}
 		})
