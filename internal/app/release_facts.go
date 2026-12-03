@@ -7,9 +7,11 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
+	"golang.org/x/mod/semver"
 )
 
 // ReleaseRuns reads the server's existing run history and immutable admissions.
@@ -19,7 +21,7 @@ type ReleaseRuns interface {
 }
 
 // VerifiedReleaseFacts uses the ancestry decision's exact head and stored build
-// result. Successful and in-flight releases define this repository’s version floor;
+// result. Successful and in-flight releases define the MAJOR.MINOR line's version floor;
 // a version any earlier release run used is not released again.
 func VerifiedReleaseFacts(ctx context.Context, r Request, file string, runs ReleaseRuns) (admissioncontract.ReleaseFacts, error) {
 	if r.Original != nil {
@@ -50,15 +52,18 @@ type releaseVersion struct {
 }
 
 // blockedBy refuses the proposed release when a recorded release run holds
-// its version or a newer one.
+// its version or a newer one in the same MAJOR.MINOR line.
 func (v releaseVersion) blockedBy(row stateport.Run) error {
 	known := strings.TrimPrefix(row.Ref, "refs/tags/")
-	if !row.Release || !workflowpolicy.IsReleaseVersion(known) {
+	if !row.Release || !workflowpolicy.IsReleaseVersion(known) || semver.MajorMinor(v.version) != semver.MajorMinor(known) {
 		return nil
 	}
 	active := row.Status == stepmodel.RunPassed || row.Status == stepmodel.RunQueued || row.Status == stepmodel.RunRunning
 	if active && workflowpolicy.CompareReleaseVersions(v.version, known) <= 0 {
-		return refusal("release_old", nil)
+		m := messages()["release_old"]
+		cause := publicerr.New(publicerr.InvalidInput, m.reason, m.remedy, nil)
+		cause.Detail = "Blocking release: " + known + "."
+		return refusal("release_old", cause)
 	}
 	if v.fresh && known == v.version {
 		return refusal("release_used", nil)

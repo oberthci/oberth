@@ -95,12 +95,13 @@ func TestReleaseFactsRefusals(t *testing.T) {
 		})
 	}
 }
-func TestReleaseVersionUsesHighestSuccessfulRepositoryRelease(t *testing.T) {
+func TestReleaseVersionUsesSuccessfulReleasesInSameLine(t *testing.T) {
 	for _, tc := range []struct {
 		tag                   string
 		passed, release, want bool
 	}{
-		{"v1.2.2", true, true, true}, {"v1.2.3", true, true, false}, {"v2.0.0", true, true, false},
+		{"v1.2.2", true, true, true}, {"v1.2.3", true, true, false}, {"v1.2.4", true, true, false},
+		{"v1.3.0", true, true, true}, {"v2.0.0", true, true, true},
 		{"v1.2.3-rc.1", true, true, true}, {"v1.2.3+build", true, true, true},
 		{"v9.0.0", false, true, true}, {"v9.0.0", true, false, true}, {"ordinary", true, true, true},
 	} {
@@ -190,19 +191,19 @@ func TestReleaseBuildUsesLatestResultAndVersionFloorCrossesPages(t *testing.T) {
 	for i := range h {
 		h[i].Sequence = int64(len(h) - i)
 	}
-	h[len(h)-1] = stateport.Run{RunSummary: stepmodel.RunSummary{Repo: r.Repository, Ref: "refs/tags/v9.0.0", Status: stepmodel.RunPassed}, Origin: model.RunOrigin{RunCause: model.RunCause{Trigger: model.TriggerTag}}, Sequence: 1, Release: true}
+	h[len(h)-1] = stateport.Run{RunSummary: stepmodel.RunSummary{Repo: r.Repository, Ref: "refs/tags/v1.2.9", Status: stepmodel.RunPassed}, Origin: model.RunOrigin{RunCause: model.RunCause{Trigger: model.TriggerTag}}, Sequence: 1, Release: true}
 	_, err = app.VerifiedReleaseFacts(t.Context(), r, workflowpolicy.ReleaseFile, h)
 	expectRefusal(t, err, "release_old")
 }
 
 func TestReleaseVersionFloorIncludesInFlightRuns(t *testing.T) {
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunQueued, stepmodel.RunRunning, stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
-		for _, version := range []string{"v1.2.2", "v1.2.3", "v2.0.0"} {
+		for _, version := range []string{"v1.2.2", "v1.2.3", "v1.2.4", "v2.0.0"} {
 			t.Run(string(status)+"/"+version, func(t *testing.T) {
 				r, h := releaseRequest(), buildHistory()
 				old := stateport.Run{RunSummary: stepmodel.RunSummary{ID: "other-release", Repo: r.Repository, Ref: "refs/tags/" + version, Status: status}, Origin: model.RunOrigin{RunCause: model.RunCause{Trigger: model.TriggerTag}}, Sequence: 2, Release: true}
 				_, err := app.VerifiedReleaseFacts(t.Context(), r, workflowpolicy.ReleaseFile, append(releaseHistory{old}, h...))
-				blocked := version != "v1.2.2" && (status == stepmodel.RunQueued || status == stepmodel.RunRunning || status == stepmodel.RunPassed)
+				blocked := (version == "v1.2.3" || version == "v1.2.4") && (status == stepmodel.RunQueued || status == stepmodel.RunRunning || status == stepmodel.RunPassed)
 				switch {
 				case blocked:
 					expectRefusal(t, err, "release_old")
@@ -252,7 +253,7 @@ func TestReleaseRerunCannotPublishBelowCurrentVersionFloor(t *testing.T) {
 	r.Original = &old
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunRunning, stepmodel.RunQueued, stepmodel.RunFailed} {
 		t.Run(string(status), func(t *testing.T) {
-			newer := stateport.Run{RunSummary: stepmodel.RunSummary{ID: "newer-release", Repo: r.Repository, Ref: "refs/tags/v1.3.0", Status: status}, Origin: model.RunOrigin{RunCause: model.RunCause{Trigger: model.TriggerTag}}, Release: true, Sequence: 2}
+			newer := stateport.Run{RunSummary: stepmodel.RunSummary{ID: "newer-release", Repo: r.Repository, Ref: "refs/tags/v1.2.4", Status: status}, Origin: model.RunOrigin{RunCause: model.RunCause{Trigger: model.TriggerTag}}, Release: true, Sequence: 2}
 			_, err := app.VerifiedReleaseFacts(t.Context(), r, workflowpolicy.ReleaseFile, releaseHistory{newer, old})
 			if status == stepmodel.RunFailed {
 				if err != nil {

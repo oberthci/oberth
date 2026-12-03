@@ -28,7 +28,7 @@ unassisted evidence is still required, and direct default-branch pushes remain r
 
 `vX.Y.Z`, packaging `-rN` and prerelease `-rc.N` release (N ≥ 1; no leading zeros or suffix mixes):
 
-- `version`: never reused, above successful/in-flight releases; `rc.1` < `rc.2` < base < `r1`.
+- `version`: never reused, above passed/in-flight releases in MAJOR.MINOR; rc.1 < rc.2 < base < r1.
 - `release-tested-commit`: the tag's peeled commit, for lightweight and annotated tags.
 - `release-default-commit`: the exact default head used by the server's Git ancestry check.
 - `release-build-status`: `passed` from the latest admitted `.oberth/build.yaml` run on that commit.

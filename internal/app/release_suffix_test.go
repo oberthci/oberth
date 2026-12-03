@@ -24,6 +24,9 @@ func TestSuffixedReleaseVersionFloorAndReuse(t *testing.T) {
 		{"v1.2.3-rc.10", "v1.2.3-rc.2", true}, {"v1.2.3-rc.2", "v1.2.3-rc.10", false},
 		{"v1.2.4-rc.1", "v1.2.3-r99", true}, {"v1.2.3-r2", "v1.2.3-r2", false},
 		{"v1.2.3-rc.2", "v1.2.3-rc.2", false},
+		{"v5.15.221-r2", "v6.12.111-r4", true}, {"v5.15.221-rc.2", "v6.12.111", true},
+		{"v5.15.221", "v5.16.0", true}, {"v5.15.221", "v5.150.1", true},
+		{"v5.15.221-r2", "v5.15.222-rc.1", false}, {"v5.15.222-rc.1", "v5.15.221-r99", true},
 	} {
 		for _, status := range []stepmodel.RunStatus{stepmodel.RunQueued, stepmodel.RunRunning, stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
 			t.Run(tc.proposed+"/"+tc.known+"/"+string(status), func(t *testing.T) {
