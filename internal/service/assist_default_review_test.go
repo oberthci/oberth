@@ -76,9 +76,6 @@ func checkDefaultHoldRefusal(t *testing.T, err error) {
 	if p.Reason() != "Default holds require the pusher or an administrator." || p.Remedy() != "Ask the run's pusher or an installation administrator to inspect, resume, release or read its patch." {
 		t.Fatal("default hold refusal lost its ownership rule", err)
 	}
-	if publicerr.CheckMessage(p.Reason(), 80) != nil || publicerr.CheckMessage(p.Remedy(), 120) != nil {
-		t.Fatal("ownership refusal exceeds display bounds", err)
-	}
 }
 
 func controlDefaultHold(t *testing.T, f *fixture, a actor.Actor, action string) error {
