@@ -2,6 +2,7 @@ package argoworkflow
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 
 	"github.com/expr-lang/expr/ast"
@@ -21,24 +22,70 @@ func (g *graph) consumesResult() bool {
 			return true
 		}
 		consumed := false
-		walkStrings(b, func(path, value string) string {
-			consumed = consumed || holdValueConsumesResult(path, value)
+		walkStrings(b, func(_, value string) string {
+			consumed = consumed || holdValueConsumesResult(false, value)
 			return value
 		})
-		if consumed {
+		if consumed || holdResultValue(reflect.ValueOf(v), false) {
 			return true
 		}
 	}
 	return false
 }
 
-func holdValueConsumesResult(path, value string) bool {
-	if strings.HasSuffix(path, ".expression") || strings.HasSuffix(path, ".fromExpression") {
+// Keep schema fields distinct from user map keys, including metadata and items.
+func holdResultValue(value reflect.Value, expression bool) bool {
+	switch value.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		return !value.IsNil() && holdResultValue(value.Elem(), expression)
+	case reflect.Struct:
+		return holdResultStruct(value)
+	case reflect.Slice, reflect.Array:
+		for i := range value.Len() {
+			if holdResultValue(value.Index(i), false) {
+				return true
+			}
+		}
+	case reflect.Map:
+		for _, key := range value.MapKeys() {
+			if holdResultValue(value.MapIndex(key), false) {
+				return true
+			}
+		}
+	case reflect.String:
+		return expression && holdValueConsumesResult(true, value.String())
+	}
+	return false
+}
+
+func holdResultStruct(value reflect.Value) bool {
+	for i := range value.NumField() {
+		field := value.Type().Field(i)
+		name := strings.Split(field.Tag.Get("json"), ",")[0]
+		if !field.IsExported() || name == "-" {
+			continue
+		}
+		if holdResultValue(value.Field(i), name == "expression" || name == "fromExpression") {
+			return true
+		}
+	}
+	return false
+}
+
+func holdValueConsumesResult(rawExpression bool, value string) bool {
+	if value == "" {
+		return false
+	}
+	if rawExpression {
 		return expressionConsumesResult(value)
 	}
 	for _, tag := range holdTemplateTag.FindAllString(value, -1) {
-		expression := strings.TrimSpace(tag[2 : len(tag)-2])
-		if expressionConsumesResult(strings.TrimPrefix(expression, "=")) {
+		text := strings.TrimSpace(tag[2 : len(tag)-2])
+		if expression, ok := strings.CutPrefix(text, "="); ok {
+			if expressionConsumesResult(expression) {
+				return true
+			}
+		} else if text == "outputs.result" || strings.HasSuffix(text, ".outputs.result") {
 			return true
 		}
 	}
