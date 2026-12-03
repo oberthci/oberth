@@ -1,7 +1,6 @@
 package service_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -39,21 +38,16 @@ func callWithUnknownHoldStep(t *testing.T, f *fixture, action string) error {
 	switch action {
 	case "exec":
 		call, err := f.s.PrepareRunHoldExec(t.Context(), workerCaller(), apicontract.RunHoldExecArgs{ID: runID, Step: "wrong-template-name", Argv: []string{"true"}})
-		return invokeUnknownHold(t.Context(), call, err)
+		_, err = execute(t.Context(), call, err)
+		return err
 	case "resume":
 		h := fixtureHold(runID)
 		call, err := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: runID, Step: "wrong-template-name", PodUID: h.PodUID, HoldGeneration: h.Generation})
-		return invokeUnknownHold(t.Context(), call, err)
+		_, err = execute(t.Context(), call, err)
+		return err
 	default:
 		call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "wrong-template-name"})
-		return invokeUnknownHold(t.Context(), call, err)
-	}
-}
-
-func invokeUnknownHold[T any](ctx context.Context, call apicontract.Call[T], err error) error {
-	if err != nil {
+		_, err = execute(t.Context(), call, err)
 		return err
 	}
-	_, err = call(ctx)
-	return err
 }
