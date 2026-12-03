@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -112,6 +116,7 @@ func TestCSRFileRefusesBeforeTransmission(t *testing.T) {
 		{"oversized", string(csr) + strings.Repeat(" ", apicontract.EnrollmentBytes), "one public PEM CSR", []string{"--csr-file", inputPath}},
 		{"missing", "", "readable public PEM CSR file", []string{"--csr-file", filepath.Join(dir, "absent")}},
 		{"directory", "", "readable public PEM CSR file", []string{"--csr-file", dir}},
+		{"device", "", "readable public PEM CSR file", []string{"--csr-file", os.DevNull}},
 		{"inline-then-file", "", "duplicate argument csr", []string{"--csr", string(csr), "--csr-file", publicPath}},
 		{"file-then-inline", "", "duplicate argument csr", []string{"--csr-file", publicPath, "--csr", string(csr)}},
 		{"repeated-file", "", "duplicate argument csr", []string{"--csr-file", publicPath, "--csr-file", publicPath}},
@@ -146,6 +151,120 @@ func TestCSRFileRefusesBeforeTransmission(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestReviewCSRFileRejectsSkippedPrefix(t *testing.T) {
+	private, csr := renewalKey(t)
+	cases := map[string]string{
+		"malformed-prefix":       "-----BEGIN CERTIFICATE REQUEST-----\nPRIVATE-DATA-MARKER\n" + string(csr),
+		"incomplete-private-key": "-----BEGIN CERTIFICATE REQUEST-----\n" + strings.ReplaceAll(string(private), "-----END PRIVATE KEY-----\n", "") + string(csr),
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "input.csr")
+			if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			b := fake.Bindings()
+			h := &fake.Handler[apicontract.UplinkAddArgs, apicontract.Identity]{}
+			b.UplinkAdd.Handler = h
+			app, out, diagnostic := fixture(t, b)
+			requests := 0
+			transport := app.config.Transport
+			app.config.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
+				requests++
+				return transport.RoundTrip(r)
+			})
+			code := app.run(t.Context(), []string{"uplink", "add", "--identity", "agent", "--scope", `["source"]`, "--csr-file", path})
+			inputs, _, calls := h.Observed()
+			transmittedWholeFile := calls == 1 && inputs[0].CSR == body
+			if code != 2 || requests != 0 || calls != 0 || out.Len() != 0 {
+				t.Fatalf("non-public prefix accepted: code=%d requests=%d handlerCalls=%d transmittedWholeFile=%v diagnostic=%q", code, requests, calls, transmittedWholeFile, diagnostic.String())
+			}
+			if !strings.Contains(diagnostic.String(), "one public PEM CSR") || strings.Contains(diagnostic.String(), path) || strings.Contains(diagnostic.String(), "PRIVATE") {
+				t.Fatal("CSR refusal disclosed input or omitted remedy", diagnostic.String())
+			}
+		})
+	}
+}
+
+func TestReviewCSRFileRejectsFIFO(t *testing.T) {
+	if path := os.Getenv("OBERTH_REVIEW_CSR_FIFO"); path != "" {
+		if _, err := readCSRFile(path); err == nil {
+			t.Fatal("FIFO accepted")
+		}
+		return
+	}
+	path := filepath.Join(t.TempDir(), "input.csr")
+	if err := syscall.Mkfifo(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestReviewCSRFileRejectsFIFO$")
+	cmd.Env = append(os.Environ(), "OBERTH_REVIEW_CSR_FIFO="+path)
+	output, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		t.Fatal("CSR FIFO read did not return; byte limit does not bound blocking open")
+	}
+	if err != nil {
+		t.Fatalf("child failed: %v %s", err, output)
+	}
+}
+
+func TestCSRFileRefusesBufferedFIFO(t *testing.T) {
+	if path := os.Getenv("OBERTH_TEST_CSR_STREAM"); path != "" {
+		assertCSRFileSourceRefused(t, path)
+		return
+	}
+	path := filepath.Join(t.TempDir(), "input.csr")
+	if err := syscall.Mkfifo(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Retain the buffered bytes after the writer closes, without a blocking open.
+	reader, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	writer, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	_, csr := renewalKey(t)
+	if _, err := writer.Write(csr); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestCSRFileRefusesBufferedFIFO$")
+	cmd.Env = append(os.Environ(), "OBERTH_TEST_CSR_STREAM="+path)
+	output, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		t.Fatal("CSR FIFO read did not return")
+	}
+	if err != nil {
+		t.Fatalf("child failed: %v %s", err, output)
+	}
+}
+
+func assertCSRFileSourceRefused(t *testing.T, path string) {
+	t.Helper()
+	app, out, diagnostic := fixture(t, fake.Bindings())
+	requests := 0
+	transport := app.config.Transport
+	app.config.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
+		requests++
+		return transport.RoundTrip(r)
+	})
+	code := app.run(t.Context(), []string{"uplink", "add", "--identity", "agent", "--scope", `["source"]`, "--csr-file", path})
+	if code != 2 || requests != 0 || out.Len() != 0 || !strings.Contains(diagnostic.String(), "readable public PEM CSR file") || strings.Contains(diagnostic.String(), path) {
+		t.Fatalf("stream source not refused before transport: code=%d requests=%d output=%q diagnostic=%q", code, requests, out.String(), diagnostic.String())
 	}
 }
 

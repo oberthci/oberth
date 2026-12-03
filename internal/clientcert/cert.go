@@ -27,7 +27,8 @@ func pemBytes(raw []byte, kind string) ([]byte, error) {
 		return nil, refusal(fmt.Sprintf("PEM input exceeds the %d-byte (64 KiB) limit", maxPEMBytes), "remove extra data or supply a smaller PEM input")
 	}
 	raw = bytes.TrimSpace(raw)
-	if !bytes.HasPrefix(raw, []byte("-----BEGIN "+kind+"-----")) {
+	// pem.Decode can skip malformed blocks before a later valid block.
+	if !bytes.HasPrefix(raw, []byte("-----BEGIN "+kind+"-----")) || bytes.Count(raw, []byte("-----BEGIN ")) != 1 {
 		return nil, refusal("expected one PEM "+kind, "supply exactly one PEM "+kind+" block without extra data or headers")
 	}
 	block, rest := pem.Decode(raw)

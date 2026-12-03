@@ -7,6 +7,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"syscall"
 
 	"fmt"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -283,11 +284,15 @@ func setArgument(values map[string]json.RawMessage, f argumentField, text string
 }
 
 func readCSRFile(path string) (string, error) {
-	file, err := os.Open(path)
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return "", errors.New("cannot read --csr-file; choose a readable public PEM CSR file")
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return "", errors.New("cannot read --csr-file; choose a readable public PEM CSR file")
+	}
 	data, err := io.ReadAll(io.LimitReader(file, apicontract.EnrollmentBytes+1))
 	if err != nil {
 		return "", errors.New("cannot read --csr-file; choose a readable public PEM CSR file")

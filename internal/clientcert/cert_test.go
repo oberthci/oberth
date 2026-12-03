@@ -104,6 +104,58 @@ func TestCSRSignatureAndKeyPolicy(t *testing.T) {
 	}
 }
 
+func TestPEMRejectsSkippedPrefix(t *testing.T) {
+	key := testKey(2)
+	der, err := x509.CreateCertificateRequest(bytes.NewReader(make([]byte, 8192)), &x509.CertificateRequest{}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	privatePEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: private})
+	for _, tc := range []struct {
+		kind  string
+		der   []byte
+		parse func([]byte) error
+	}{
+		{"CERTIFICATE", certificateFixture(t).Raw, func(raw []byte) error { _, err := ParseCertificate(raw); return err }},
+		{"CERTIFICATE REQUEST", der, func(raw []byte) error { _, err := ParseCSR(raw); return err }},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			encoded := string(pem.EncodeToMemory(&pem.Block{Type: tc.kind, Bytes: tc.der}))
+			checkPublicPEMFormats(t, encoded, tc.parse)
+			for name, prefix := range map[string]string{
+				"malformed-prefix":       "PRIVATE-DATA-MARKER\n",
+				"incomplete-private-key": strings.ReplaceAll(string(privatePEM), "-----END PRIVATE KEY-----\n", ""),
+				"broken-same-kind":       "!invalid-base64!\n-----END " + tc.kind + "-----\n",
+			} {
+				t.Run(name, func(t *testing.T) {
+					raw := "-----BEGIN " + tc.kind + "-----\n" + prefix + encoded
+					err := tc.parse([]byte(raw))
+					if err == nil {
+						t.Fatal("PEM parser accepted skipped prefix")
+					}
+					assertRemedy(t, err, "supply exactly one PEM")
+					if strings.Contains(err.Error(), "PRIVATE") {
+						t.Fatal("PEM refusal disclosed skipped input")
+					}
+				})
+			}
+		})
+	}
+}
+
+func checkPublicPEMFormats(t *testing.T, encoded string, parse func([]byte) error) {
+	t.Helper()
+	for _, raw := range []string{encoded, " \n" + encoded + "\t", strings.ReplaceAll(encoded, "\n", "\r\n")} {
+		if err := parse([]byte(raw)); err != nil {
+			t.Fatal("valid public PEM refused", err)
+		}
+	}
+}
+
 func TestRefusalRemediesNameTheRequiredCorrection(t *testing.T) {
 	_, err := ParseCertificate(bytes.Repeat([]byte("x"), maxPEMBytes+1))
 	var refusal *Error
