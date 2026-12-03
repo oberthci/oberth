@@ -156,7 +156,7 @@ func (e *Executor) heldReceipts(ctx context.Context, id string, in ResumeInput, 
 	return waiting
 }
 
-// Readiness discovers candidates; only a current helper receipt establishes a hold.
+// A running main container is a candidate; only its current receipt establishes a hold.
 func (e *Executor) currentRunHolds(ctx context.Context, in ResumeInput, held model.LiveHold) ([]model.LiveHold, error) {
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
 	defer cancel()
@@ -169,7 +169,9 @@ func (e *Executor) currentRunHolds(ctx context.Context, in ResumeInput, held mod
 		if p.DeletionTimestamp != nil || p.Status.Phase != core.PodRunning || in.Workflow.Status.Nodes[h.NodeID].Phase != wf.NodeRunning {
 			continue
 		}
-		e.queryHold(ctx, &h)
+		if err := e.queryHold(ctx, &h); err != nil {
+			return nil, err
+		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

@@ -17,6 +17,7 @@ import (
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	kexec "k8s.io/client-go/util/exec"
 )
 
 // LiveHolds verifies the recorded binding without recovering or tracking a run.
@@ -86,7 +87,7 @@ func (e *Executor) hasHoldCandidate(ctx context.Context, id string) (bool, error
 }
 
 func heldPod(p *core.Pod) bool {
-	return p != nil && slices.ContainsFunc(p.Status.ContainerStatuses, func(c core.ContainerStatus) bool { return c.Name == "main" && c.State.Running != nil && c.Ready })
+	return p != nil && slices.ContainsFunc(p.Status.ContainerStatuses, func(c core.ContainerStatus) bool { return c.Name == "main" && c.State.Running != nil })
 }
 func holdArmed(w *wf.Workflow, n wf.NodeStatus) bool {
 	t := nodeTemplate(w, n, admissioncontract.MaxNestingDepth)
@@ -167,22 +168,36 @@ func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]mod
 	}
 	return live, nil
 }
-func (e *Executor) queryHold(ctx context.Context, h *model.LiveHold) holdFrame {
+func (e *Executor) queryHold(ctx context.Context, h *model.LiveHold) error {
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
 	defer cancel()
 	out := &boundedOutput{limit: 1 << 20}
 	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: []string{holdBinary, "status", "--pod-uid", h.PodUID}, Out: &boundedOutput{limit: 4096}, Err: out})
-	status, _, ok := holdReply(out.body.Bytes())
-	if err != nil || !ok || (status.Type != "held" && status.Type != "rerunning") || status.Generation < 1 || status.HeldSince.IsZero() || status.TTL <= 0 || status.TTL > 14400 || status.RemainingMS < 0 {
-		e.config.Logger.Warn("hold status unavailable", "run", h.RunID, "pod", h.PodName, "error", err, "valid_reply", ok)
+	var exit kexec.ExitError
+	if errors.As(err, &exit) && exit.ExitStatus() == 122 {
+		h.State = "closed"
+		return nil
+	}
+	if err != nil {
 		h.AvailabilityUnknown = true
-		return holdFrame{}
+		return holdStatusError(err)
+	}
+	status, _, ok := holdReply(out.body.Bytes())
+	if !ok || !validHoldStatus(status) {
+		e.config.Logger.Warn("hold status unavailable", "run", h.RunID, "pod", h.PodName, "valid_reply", ok)
+		h.AvailabilityUnknown = true
+		return nil
 	}
 	h.HeldSince, h.TTLSeconds, h.RemainingMS = status.HeldSince, status.TTL, status.RemainingMS
 	h.Generation, h.State, h.Results, h.OriginalExit = status.Generation, status.Type, status.Results, status.OriginalExit
 	h.TTLPaused = status.TTLPaused
-	return status
+	return nil
 }
+
+func validHoldStatus(status holdFrame) bool {
+	return (status.Type == "held" || status.Type == "rerunning") && status.Generation > 0 && !status.HeldSince.IsZero() && status.TTL > 0 && status.TTL <= 14400 && status.RemainingMS >= 0
+}
+
 func (e *Executor) verifyHold(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
 	if h.RunID != b.RunID {
 		return notHeld(nil)
@@ -233,7 +248,9 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 		e.queue.AddAfter(t.binding.Workflow.Name, time.Second)
 	}
 	for _, h := range holds {
-		e.queryHold(ctx, &h)
+		if err := e.queryHold(ctx, &h); err != nil {
+			e.logError(ctx, h.RunID, err)
+		}
 		if h.AvailabilityUnknown {
 			continue
 		}

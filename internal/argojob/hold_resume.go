@@ -147,7 +147,9 @@ func (e *Executor) currentHold(ctx context.Context, b nativebinding.RunBinding, 
 		return err
 	}
 	live := *h
-	e.queryHold(ctx, &live)
+	if err := e.queryHold(ctx, &live); err != nil {
+		return err
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}

@@ -93,9 +93,7 @@ func siblingInspectionTransport(transport func(context.Context, argojob.ExecRequ
 func TestSiblingHoldStatusMustBeAvailable(t *testing.T) {
 	for _, reply := range []struct {
 		name, body string
-		err        error
 	}{
-		{name: "unavailable", err: errors.New("helper unavailable")},
 		{name: "malformed", body: "not a helper receipt\n"},
 		{name: "closed", body: "oberth-hold: {\"t\":\"closed\",\"generation\":1}\n"},
 	} {
@@ -108,7 +106,7 @@ func TestSiblingHoldStatusMustBeAvailable(t *testing.T) {
 					if _, err := q.Err.Write([]byte(reply.body)); err != nil {
 						return err
 					}
-					return reply.err
+					return nil
 				}
 				return transport(ctx, q)
 			}

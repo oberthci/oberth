@@ -95,6 +95,16 @@ func withDetail(e *publicerr.Error) *publicerr.Error {
 func notHeld(cause error) error {
 	return publicerr.New(publicerr.Conflict, holdReason, holdRemedy, cause)
 }
+
+func holdStatusError(cause error) error {
+	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
+		return cause
+	}
+	if apierrors.IsForbidden(cause) || apierrors.IsUnauthorized(cause) {
+		return withDetail(publicerr.New(publicerr.Unavailable, "Hold status access denied", "Ask the operator to restore pods/exec access in the run namespace, then list holds again.", cause))
+	}
+	return unavailable(cause)
+}
 func limited() error { return publicerr.New(publicerr.InvalidInput, limitReason, limitRemedy, nil) }
 
 const (

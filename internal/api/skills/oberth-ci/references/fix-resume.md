@@ -15,6 +15,9 @@ detail and remedy: a blocked hold can remain visible; wait-until-held requires r
 Inspection may be allowed while a sibling runs; follow the remedy before retrying resume.
 Read run_logs for that exact held step's original failure before inspection.
 Default offers permit the pusher or an administrator; accept ownership refusals and their remedy.
+Live holds use current helper receipts; a delayed readiness probe does not hide them.
+A failed hold lookup is not an empty list, even when unarmed-step reasons are available.
+For pods/exec access refusals, ask the operator to restore access in the run namespace.
 After consent, fix in the held step with run_hold_exec. Explicitly rerun its saved authored command:
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
 Use a fresh hold list after each rerun; take pod_uid and hold_generation from the same hold.

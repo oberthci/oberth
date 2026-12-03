@@ -58,7 +58,7 @@ func inspectFixtureMode(t *testing.T, assist bool) (argojob.Config, *fake.Workfl
 	c := argojob.Config{Runs: owner, Progress: owner, Workflows: w, Pods: pods, Cache: &fake.Cache{WorkflowObject: w.Object, PodObjects: []*core.Pod{pod}}, Now: compositionClock, Reporter: &reportSpy{}}
 	return c, w, pods, b
 }
-func TestBReadinessDiscovery(t *testing.T) {
+func TestBRunningMainDiscovery(t *testing.T) {
 	t.Parallel()
 	c, w, p, b := inspectFixture(t)
 	e := argojob.New(c)
@@ -75,16 +75,16 @@ func TestBReadinessDiscovery(t *testing.T) {
 		p.Object.Status.ContainerStatuses[0].Ready = ready
 		holds, err = e.Holds(t.Context(), b)
 		compositionOK(t, err)
-		if (len(holds) == 1) != ready {
-			t.Fatal("aggregate Pod readiness used", holds, ready)
+		if len(holds) != 1 || holds[0].AvailabilityUnknown {
+			t.Fatal("probe readiness overrode the current helper receipt", holds, ready)
 		}
 	}
 	p.Object.Status.ContainerStatuses[0].Ready = true
-	p.ExecFunc = func(context.Context, argojob.ExecRequest) error { return errors.New("stream lost") }
+	cause := errors.New("stream lost")
+	p.ExecFunc = func(context.Context, argojob.ExecRequest) error { return cause }
 	holds, err = e.Holds(t.Context(), b)
-	compositionOK(t, err)
-	if len(holds) != 1 || !holds[0].AvailabilityUnknown || holds[0].Actionable || holds[0].Reason == "" {
-		t.Fatal("unknown availability was hidden or offered as actionable", holds)
+	if !errors.Is(err, cause) || len(holds) != 0 {
+		t.Fatal("transport failure became a successful list", holds, err)
 	}
 	_ = w
 	unarmed, _, _, unarmedBinding := inspectFixtureMode(t, false)
