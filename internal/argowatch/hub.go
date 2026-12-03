@@ -80,12 +80,16 @@ func (h *Hub) informer(in informerInput) (cache.SharedIndexInformer, error) {
 	lw := &cache.ListWatch{
 		ListWithContextFunc: func(ctx context.Context, o meta.ListOptions) (runtime.Object, error) {
 			o.LabelSelector = in.selector
+			h.sourceHealth(in.index, false)
 			result, err := in.list(ctx, o)
 			h.listed(in.index, result, err)
 			return result, err
 		},
 		WatchFuncWithContext: func(ctx context.Context, o meta.ListOptions) (watch.Interface, error) {
 			o.LabelSelector = in.selector
+			if o.SendInitialEvents != nil && *o.SendInitialEvents {
+				h.sourceHealth(in.index, false)
+			}
 			result, err := in.watch(ctx, o)
 			if err != nil {
 				h.sourceHealth(in.index, false)
