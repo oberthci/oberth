@@ -284,7 +284,7 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 			}
 			continue
 		}
-		if !n.Phase.Fulfilled(nil) {
+		if !n.Fulfilled() {
 			continue
 		}
 		h.PodUID, h.PodName = string(p.UID), p.Name

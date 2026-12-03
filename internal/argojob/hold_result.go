@@ -53,6 +53,10 @@ func (o *holdOwner) saveResult() {
 	}
 	defer func() { _ = os.Remove(file.Name()) }()
 	_, err = file.Write(body)
+	if err == nil {
+		// Argo's wait collector may run as a different UID.
+		err = file.Chmod(0644)
+	}
 	closed := file.Close()
 	if err == nil && closed == nil {
 		_ = os.Rename(file.Name(), filepath.Join(o.runtime.root, "result.json"))

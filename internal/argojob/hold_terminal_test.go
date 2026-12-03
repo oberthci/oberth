@@ -66,7 +66,9 @@ func TestHoldTerminalReceiptSurvivesHelperExit(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("helper did not exit")
 			}
-			body, err := os.ReadFile(filepath.Join(f.runtime.root, "result.json"))
+			path := filepath.Join(f.runtime.root, "result.json")
+			checkHoldReceiptCollectorAccess(t, path)
+			body, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatal("terminal helper receipt missing", err)
 			}
@@ -79,6 +81,18 @@ func TestHoldTerminalReceiptSurvivesHelperExit(t *testing.T) {
 				t.Fatal("wrong terminal receipt", string(body), err)
 			}
 		})
+	}
+}
+
+func checkHoldReceiptCollectorAccess(t *testing.T, path string) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The wait collector can use a different UID and the shared fsGroup.
+	if mode := info.Mode().Perm(); mode&0040 == 0 || mode&0022 != 0 {
+		t.Fatalf("receipt must be readable by the collector without granting write access: %04o", mode)
 	}
 }
 
