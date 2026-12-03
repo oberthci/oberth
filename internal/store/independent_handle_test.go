@@ -12,6 +12,10 @@ import (
 	"github.com/oberthci/oberth/internal/store"
 )
 
+func independentClock() time.Time {
+	return time.Date(2026, time.December, 3, 12, 0, 0, 0, time.UTC)
+}
+
 func independentOK(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -21,7 +25,7 @@ func independentOK(t *testing.T, err error) {
 
 func independentStorePair(t *testing.T) (*store.Store, *store.Store, string) {
 	t.Helper()
-	options := store.DefaultOptions(time.Now)
+	options := store.DefaultOptions(independentClock)
 	path := filepath.Join(t.TempDir(), "state.sqlite")
 	reader, err := store.Create(t.Context(), path, options)
 	independentOK(t, err)
@@ -46,7 +50,7 @@ func independentEventFreshness(t *testing.T, reader, writer *store.Store) {
 	filter := stateport.EventFilter{Limit: 200}
 	before, err := reader.Events(t.Context(), filter)
 	independentOK(t, err)
-	independentOK(t, writer.RecordEvents(t.Context(), []stateport.EventWrite{{Dedupe: "external-event", Event: model.AgentEvent{Kind: "run.updated", Repo: "origin/team/repo", At: time.Now(), Summary: "updated"}}}))
+	independentOK(t, writer.RecordEvents(t.Context(), []stateport.EventWrite{{Dedupe: "external-event", Event: model.AgentEvent{Kind: "run.updated", Repo: "origin/team/repo", At: independentClock(), Summary: "updated"}}}))
 	after, err := reader.Events(t.Context(), filter)
 	independentOK(t, err)
 	oracle, err := writer.Events(t.Context(), filter)
@@ -82,14 +86,14 @@ func independentCatalogueFreshness(t *testing.T, reader, writer *store.Store) {
 
 func TestIndependentHandleRetention(t *testing.T) {
 	reader, writer, _ := independentStorePair(t)
-	independentOK(t, writer.RecordEvents(t.Context(), []stateport.EventWrite{{Dedupe: "retained-event", Event: model.AgentEvent{Kind: "run.finished", Repo: "origin/team/repo", At: time.Now(), Summary: "finished"}}}))
+	independentOK(t, writer.RecordEvents(t.Context(), []stateport.EventWrite{{Dedupe: "retained-event", Event: model.AgentEvent{Kind: "run.finished", Repo: "origin/team/repo", At: independentClock(), Summary: "finished"}}}))
 	filter := stateport.EventFilter{Limit: 200, InitialHistory: true}
 	before, err := reader.Events(t.Context(), filter)
 	independentOK(t, err)
 	if len(before.Events) != 1 || before.Gap {
 		t.Fatal("retention fixture did not warm a continuous page", before)
 	}
-	until := time.Now().Add(time.Hour)
+	until := independentClock().Add(time.Hour)
 	independentOK(t, writer.RetainEvents(t.Context(), until, until))
 	after, err := reader.Events(t.Context(), filter)
 	independentOK(t, err)
@@ -106,7 +110,7 @@ func TestIndependentHandleRetention(t *testing.T) {
 func TestIndependentProcessFreshness(t *testing.T) {
 	const marker = "OBERTH_TEST_INDEPENDENT_STORE"
 	if path := os.Getenv(marker); path != "" {
-		writer, err := store.Open(t.Context(), path, store.DefaultOptions(time.Now))
+		writer, err := store.Open(t.Context(), path, store.DefaultOptions(independentClock))
 		independentOK(t, err)
 		independentOK(t, writer.RecordEvents(t.Context(), []stateport.EventWrite{{Dedupe: "process-event", Event: model.AgentEvent{Kind: "run.updated", Repo: "origin/team/repo", Summary: "process commit"}}}))
 		independentOK(t, writer.Close())
