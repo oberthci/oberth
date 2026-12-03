@@ -17,6 +17,7 @@ import (
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/pkg/argoworkflow"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -235,7 +236,7 @@ func TestAssistPatchSourceArming(t *testing.T) {
 		t.Fatal("source snapshot or declared output exclusion absent", values)
 	}
 	tmpl.Outputs.Parameters[0].ValueFrom.Path = "{{inputs.parameters.path}}"
-	if holdOutputExcludes(tmpl, tmpl.Container) != "unresolved" {
+	if argoworkflow.HoldOutputExcludes(tmpl, tmpl.Container) != "unresolved" {
 		t.Fatal("dynamic output path exported")
 	}
 }

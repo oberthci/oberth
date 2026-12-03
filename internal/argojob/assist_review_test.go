@@ -69,6 +69,32 @@ func TestAssistPatchIgnoredPreHoldBuildFiles(t *testing.T) {
 	}
 }
 
+func TestAssistPatchDeclaredOutputFilesStayExcluded(t *testing.T) {
+	f := newPatchFixture(t)
+	h, root := f.hold(t, "a", f.base, nil)
+	o := f.pods.owners["a"]
+	previous := o.runtime.env
+	o.runtime.env = func(key string) string {
+		if key == "OBERTH_HOLD_EXCLUDES" {
+			return `["result"]`
+		}
+		return previous(key)
+	}
+	if err := os.WriteFile(filepath.Join(root, "result"), []byte{0, 255}, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "a"), []byte("source fix\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.fold(t, h); err != nil {
+		t.Fatal("declared output blocked a source fix", err)
+	}
+	r, err := f.runs.Run(t.Context(), h.RunID)
+	if err != nil || !reflect.DeepEqual(r.Assistance.Patch.Files, []string{"a"}) {
+		t.Fatal("declared output entered patch", r.Assistance.Patch, err)
+	}
+}
+
 func checkIgnoredPreHoldBuildFiles(t *testing.T, kind string) {
 	t.Helper()
 	f := newPatchFixture(t)

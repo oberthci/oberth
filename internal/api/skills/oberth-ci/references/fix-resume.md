@@ -46,7 +46,8 @@ Default offers use assist.default_ttl_seconds (shipped as 180 seconds); explicit
 uses assist.ttl_seconds (default 1200 seconds). Read run_hold_list for the hold's remaining time
 and expiry. An idle hold occupies its Pod and run capacity; release holds you will not fix with
 run_hold_abandon rather than waiting for expiry. Release never reruns the step.
-Remaining secret routes and consumed outputs.result refuse assistance. Accept the refusal and
+Consumed outputs.result, unresolved output paths and unsupported globals prevent arming; literal
+outputs.result text does not. Remaining secret routes refuse assistance. Accept every refusal and
 remedy; never bypass it through exec. Never replay an exec after an uncertain reply. Resolve an
 uncertain resume by its exact generation and operation receipt before another request.
 Inspection uses the step's identity and mounts and can change files and outputs. Secret routes

@@ -1,12 +1,10 @@
 package argojob
 
 import (
-	"encoding/json"
-	"path"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/oberthci/oberth/pkg/argoworkflow"
 	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -56,7 +54,7 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	for _, input := range t.Inputs.Artifacts {
 		if input.Path == "/work/src" {
 			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_SOURCE", Value: "1"})
-			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_EXCLUDES", Value: holdOutputExcludes(t, main)})
+			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_EXCLUDES", Value: argoworkflow.HoldOutputExcludes(t, main)})
 			t.PodSpecPatch = `{"initContainers":[{"name":"init-artifact-oberth","env":[{"name":"OBERTH_ASSIST_STATE","value":"1"}],"volumeMounts":[{"name":"oberth-hold-state","mountPath":"/oberth-hold/state"}]}]}`
 			break
 		}
@@ -86,32 +84,4 @@ func holdMain(t *wf.Template) *core.Container {
 		return &t.Script.Container
 	}
 	return nil
-}
-
-func holdOutputExcludes(t *wf.Template, main *core.Container) string {
-	var out []string
-	for _, p := range t.Outputs.Parameters {
-		if p.ValueFrom == nil || p.ValueFrom.Path == "" {
-			continue
-		}
-		v := p.ValueFrom.Path
-		if strings.Contains(v, "{{") {
-			return "unresolved"
-		}
-		if !path.IsAbs(v) {
-			if !path.IsAbs(main.WorkingDir) || strings.Contains(main.WorkingDir, "{{") {
-				return "unresolved"
-			}
-			v = path.Join(main.WorkingDir, v)
-		}
-		v = path.Clean(v)
-		if v == "/work/src" {
-			return "unresolved"
-		}
-		if strings.HasPrefix(v, "/work/src/") {
-			out = append(out, strings.TrimPrefix(v, "/work/src/"))
-		}
-	}
-	b, _ := json.Marshal(out)
-	return string(b)
 }

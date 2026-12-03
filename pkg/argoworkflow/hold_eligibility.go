@@ -18,6 +18,7 @@ func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
 	plan := g.planWithOmissions(omitted)
 	uses := g.holdInvocationRefusals(plan, omitted)
 	resultConsumed := assist && g.consumesResult()
+	unsupportedGlobals := g.unsupportedHoldGlobals()
 	for i := range plan.Entries {
 		e := &plan.Entries[i]
 		e.ResultConsumed = resultConsumed
@@ -29,12 +30,16 @@ func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
 		if e.HoldRefusal == "" {
 			e.HoldRefusal = g.holdRefusal(*e)
 		}
+		if e.HoldRefusal == "" && unsupportedGlobals {
+			e.HoldRefusal = "has unsupported globals"
+		}
 		e.HoldEligible = e.HoldRefusal == ""
 	}
 	return plan
 }
 
 var resumeResultReference = regexp.MustCompile(`(?:outputs|\[\s*['"]outputs['"]\s*\])\s*(?:\.\s*result|\[\s*['"]result['"]\s*\])`)
+var holdTemplateTag = regexp.MustCompile(`(?s)\{\{.*?\}\}`)
 
 // Include external and inline effective templates. Conservatively refuse every
 // held producer when the graph consumes result; its stdout is append-only.
@@ -48,8 +53,14 @@ func (g *graph) consumesResult() bool {
 		if err != nil {
 			return true
 		}
-		// Unescape JSON strings before recognizing expression indexing syntax.
-		if resumeResultReference.MatchString(strings.ReplaceAll(string(b), `\"`, `"`)) {
+		consumed := false
+		walkStrings(b, func(_, value string) string {
+			for _, tag := range holdTemplateTag.FindAllString(value, -1) {
+				consumed = consumed || resumeResultReference.MatchString(tag)
+			}
+			return value
+		})
+		if consumed {
 			return true
 		}
 	}
@@ -69,6 +80,12 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) string {
 	}
 	if g.holdUsesArtifacts(n) {
 		return "uses artifacts"
+	}
+	if e.ResultConsumed {
+		return "consumes outputs.result"
+	}
+	if holdSourceOutputsUnresolved(t) {
+		return "has unresolved output paths"
 	}
 	if reason := holdShapeRefusal(t); reason != "" {
 		return reason
