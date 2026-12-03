@@ -20,16 +20,18 @@ CHROMIUM_BIN=$(command -v chromium)
 printf 'ui-browser: RUN (chromium is available)\n'
 export OBERTH_UI_STEP_FILE="$OBERTH_UI_ARTIFACTS/check-step"
 printf 'compile example server' > "$OBERTH_UI_STEP_FILE"
-if { timeout --signal=KILL 180s bash -ec '
-    go test -c -p="${CHECK_P:-1}" -buildvcs=false -o "$OBERTH_UI_BINARY" ./internal/api
-    printf "launch browser" > "$OBERTH_UI_STEP_FILE"
-    node hack/webui/check.mjs "$@"
-' ui-check "$@"; } 2> "$OBERTH_UI_ARTIFACTS/check-stderr"; then
+# The compile shares the CPU with the parallel gate; only the browser run has the hang limit.
+if ! timeout --signal=KILL 600s go test -c -p="${CHECK_P:-1}" -buildvcs=false -o "$OBERTH_UI_BINARY" ./internal/api; then
+    printf 'ui-browser: FAIL (compile example server)\n' >&2
+    exit 1
+fi
+printf 'launch browser' > "$OBERTH_UI_STEP_FILE"
+if { timeout --signal=KILL "${OBERTH_UI_LIMIT:-300}s" node hack/webui/check.mjs "$@"; } 2> "$OBERTH_UI_ARTIFACTS/check-stderr"; then
     cat "$OBERTH_UI_ARTIFACTS/check-stderr" >&2
 else
     result=$?
     if [[ $result == 137 ]]; then
-        printf 'ui-browser: FAIL (180s limit: %s)\n' "$(< "$OBERTH_UI_STEP_FILE")" >&2
+        printf 'ui-browser: FAIL (%ss limit: %s)\n' "${OBERTH_UI_LIMIT:-300}" "$(< "$OBERTH_UI_STEP_FILE")" >&2
     else
         cat "$OBERTH_UI_ARTIFACTS/check-stderr" >&2
     fi
