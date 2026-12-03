@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -124,5 +125,37 @@ func TestStatusWarnsAtEightyPercentRetainedLogs(t *testing.T) {
 			t.Fatal("status omitted retention warning")
 		}
 		assertSettingsCLI(t, raw, *status.Settings)
+	}
+}
+
+func TestReviewProtectionAfterSnapshotDoesNotEvictNewPass(t *testing.T) {
+	for _, protectAfterSnapshot := range []bool{false, true} {
+		t.Run(fmt.Sprint(protectAfterSnapshot), func(t *testing.T) {
+			f := newPurgeComposition(t, false, false, false)
+			newer := retainedPassedRun(t, f, "newer", 16)
+			protect := func() {
+				archiveTestOK(t, f.db.PreparePromotion(t.Context(), stateport.Action{Actor: "operator"}, retainedPromotion(f.run)))
+			}
+			if !protectAfterSnapshot {
+				protect()
+			}
+			f.logs.BindRetention(16, func(ctx context.Context) ([]string, error) {
+				ids, err := f.db.LogRetentionCandidates(ctx)
+				if protectAfterSnapshot {
+					protect()
+					protectAfterSnapshot = false
+				}
+				return ids, err
+			})
+			trimErr := f.logs.EnforceRetention(t.Context())
+			current, err := f.db.LogRetentionCandidates(t.Context())
+			archiveTestOK(t, err)
+			usage, err := f.logs.Usage(t.Context(), newer.ID, purgeStoreOptions().Clock())
+			archiveTestOK(t, err)
+			promotionErr := f.db.PreparePromotion(t.Context(), stateport.Action{Actor: "operator"}, retainedPromotion(newer))
+			if usage.Trimmed || usage.Body.Logical != 16 || promotionErr != nil {
+				t.Fatalf("new pass lost to protected bytes: trimmed=%v body=%d current=%v trim=%v promotion=%v", usage.Trimmed, usage.Body.Logical, current, trimErr, promotionErr)
+			}
+		})
 	}
 }

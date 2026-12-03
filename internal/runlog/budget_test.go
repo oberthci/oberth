@@ -168,7 +168,11 @@ func TestRetentionEvictsOldestFinishedBodyFirst(t *testing.T) {
 	for _, id := range []string{"old", "new", "later"} {
 		requireArchiveOK(t, s.CompleteArchive(t.Context(), id, "workflow", false))
 	}
-	candidates := func(context.Context) ([]string, error) { return []string{"old", "new", "later"}, nil }
+	queries := 0
+	candidates := func(context.Context) ([]string, error) {
+		queries++
+		return []string{"old", "new", "later"}, nil
+	}
 	s.BindRetention(2048, candidates)
 	requireArchiveOK(t, s.EnforceRetention(t.Context()))
 	for _, id := range []string{"old", "new", "later", "running"} {
@@ -202,6 +206,9 @@ func TestRetentionEvictsOldestFinishedBodyFirst(t *testing.T) {
 	requireArchiveOK(t, err)
 	if usage.Trimmed || usage.Body.Logical != 2048 {
 		t.Fatal("running log evicted", usage)
+	}
+	if queries != 3 {
+		t.Fatal("already trimmed body refreshed eligibility", queries)
 	}
 }
 

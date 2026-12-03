@@ -50,6 +50,9 @@ func TestRetentionSkipsRefusedCandidateAndStopsUnderBudget(t *testing.T) {
 			t.Fatal("wrong body evicted", id, usage)
 		}
 	}
+	if queries != 1 {
+		t.Fatal("file refusal refreshed eligibility", queries)
+	}
 	requireArchiveOK(t, s.EnforceRetention(t.Context()))
 	if queries != 1 {
 		t.Fatal("candidates queried below budget", queries)
@@ -194,5 +197,62 @@ func TestRetentionPendingTrimClearsWhenProtected(t *testing.T) {
 				t.Fatal("protected trim kept pending or lost evidence", after)
 			}
 		})
+	}
+}
+
+func TestReviewBadCandidateDoesNotBlockLaterEviction(t *testing.T) {
+	s := newStore(t, 4096)
+	s.BindArchiveOwner(retentionOwners{"bad": {}, "good": {}, "later": {}})
+	body := []byte(strings.Repeat("x", 1024))
+	for _, id := range []string{"bad", "good", "later"} {
+		requireArchiveOK(t, s.Append(t.Context(), id, body))
+		requireArchiveOK(t, s.CompleteArchive(t.Context(), id, "workflow", false))
+	}
+	requireArchiveOK(t, s.root.Rename("bad.log", "original"))
+	requireArchiveOK(t, os.Mkdir(s.directory+"/bad.log", 0700))
+	before, previewErr := s.Inventory(t.Context(), usageClock)
+	requireArchiveOK(t, previewErr)
+	s.BindRetention(before.RetainedBytes-1024, func(context.Context) ([]string, error) { return []string{"bad", "good", "later"}, nil })
+	err := s.EnforceRetention(t.Context())
+	if err == nil {
+		t.Fatal("bad candidate was not reported")
+	}
+	good, usageErr := s.Usage(t.Context(), "good", usageClock())
+	requireArchiveOK(t, usageErr)
+	later, usageErr := s.Usage(t.Context(), "later", usageClock())
+	requireArchiveOK(t, usageErr)
+	if !good.Trimmed || later.Trimmed {
+		t.Fatalf("bad candidate blocked eviction: good trimmed=%v later trimmed=%v err=%v", good.Trimmed, later.Trimmed, err)
+	}
+}
+
+func TestRetentionRefreshFailureStopsEviction(t *testing.T) {
+	s := newStore(t, 4096)
+	owners := retentionOwners{"old": {}, "new": {}}
+	s.BindArchiveOwner(owners)
+	for _, id := range []string{"old", "new"} {
+		requireArchiveOK(t, s.Append(t.Context(), id, []byte(strings.Repeat("x", 1024))))
+		requireArchiveOK(t, s.CompleteArchive(t.Context(), id, "workflow", false))
+	}
+	unavailable := errors.New("retention query unavailable")
+	queries := 0
+	s.BindRetention(1024, func(context.Context) ([]string, error) {
+		queries++
+		if queries > 1 {
+			return nil, unavailable
+		}
+		// Model a candidate becoming ineligible after the first snapshot.
+		owners["old"].state.CompletionUnknown = true
+		return []string{"old", "new"}, nil
+	})
+	if err := s.EnforceRetention(t.Context()); !errors.Is(err, unavailable) {
+		t.Fatal("retention hid refresh failure", err)
+	}
+	for _, id := range []string{"old", "new"} {
+		usage, err := s.Usage(t.Context(), id, usageClock())
+		requireArchiveOK(t, err)
+		if usage.Trimmed || usage.Body.Logical != 1024 {
+			t.Fatal("failed refresh evicted a body", id, usage)
+		}
 	}
 }
