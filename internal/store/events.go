@@ -46,6 +46,9 @@ func (s *Store) Events(ctx context.Context, filter stateport.EventFilter) (model
 	if !filter.Valid() {
 		return result, refuse(invalid, nil)
 	}
+	if err := s.refreshReadGeneration(ctx); err != nil {
+		return result, err
+	}
 	return s.sharedEventPage(ctx, filter, s.readEvents)
 }
 

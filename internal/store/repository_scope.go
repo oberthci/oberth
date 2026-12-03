@@ -14,6 +14,9 @@ func (s *Store) RepositoryScope(ctx context.Context, upstreams []string) ([]stri
 	if len(upstreams) == 0 {
 		return result, ctx.Err()
 	}
+	if err := s.refreshReadGeneration(ctx); err != nil {
+		return nil, err
+	}
 	upstreams = slices.Clone(upstreams)
 	generation := s.eventGeneration.Load()
 	key := encode(struct {

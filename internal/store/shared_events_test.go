@@ -250,8 +250,10 @@ func TestSharedStoreReadPanicReturnsErrorToAllJoiners(t *testing.T) {
 }
 
 func TestCatalogueReaderPanicReturnsError(t *testing.T) {
-	// An absent reader pool panics inside the real catalogue flight.
-	s := &Store{}
+	// An absent ordinary reader pool panics after the real version check.
+	s := testStore(t)
+	requireOK(t, s.readers.Close())
+	s.readers = nil
 	value, err := s.RepositoryScope(t.Context(), []string{"origin"})
 	var public *publicerr.Error
 	if value != nil || !errors.As(err, &public) || public.Code() != publicerr.Unavailable {

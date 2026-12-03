@@ -74,6 +74,11 @@ cursor order and replay across restarts; notices never authorize work. The fact 
 supplies the events; C2 owns reconnect/reset semantics. Committed facts supply bounded scoped hints and subscription generations, including control changes without events; rollback/no-op stays silent. All matching generations advance before any hint is signalled, even through a pending hint, and disappear with their subscription; they support C2's in-flight read identity without another notification registry.
 Identical raw event queries and catalogue expansions share SQL work by complete
 filter and committed generation, including staggered viewers after the first read.
+Before reuse, a read-only `PRAGMA data_version` check on the existing single idle
+connection observes commits through other handles/processes. Its lease covers
+version comparison; a changed version or replaced physical connection advances
+the generation. Failed/cancelled checks return no cached facts. This adds one
+prepared check per public read, with no schema object or polling worker.
 Each raw working set retains at most 16 results and 4 MiB of charged data; a newer
 committed generation discards the previous set. Excess results share only overlapping
 reads. Consumers receive detached copies and retain their own read budgets if the

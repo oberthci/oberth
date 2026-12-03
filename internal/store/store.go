@@ -29,6 +29,7 @@ type Options struct {
 
 // Store owns independent writer, observation and reserved live reader pools.
 type Store struct {
+	readVersion                                                 readVersion
 	eventPages                                                  generationReads[model.EventPage]
 	repositoryScopes                                            generationReads[[]string]
 	eventGeneration                                             atomic.Uint64
