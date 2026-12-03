@@ -156,7 +156,7 @@ a bounded leaf adapter, not a dependency of Store.
 1. One writer, WAL, foreign keys and full synchronization; bounded reads use read-only
    connections with fresh snapshots. Eight ordinary read connections and two audit-scan
    connections retain idle connections within those same bounds and remain separate from reserved authentication, readiness and idle readers.
-   Token identity and scope share a transaction. Authentication reserves four readers,
+   Token identity and scope share a transaction; that same read requests optional use accounting only when its once-per-minute timestamp is due, avoiding unchanged writer transactions. Authentication reserves four readers,
    with at most three calls per protocol so one protocol cannot consume the reserve. No
    authorization cache or immutable live reader. Default busy timeout is five seconds;
    caller deadlines bound waits. Shutdown releases the Store mutex before joining

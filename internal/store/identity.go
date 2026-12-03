@@ -189,18 +189,23 @@ func (s *Store) Authenticate(ctx context.Context, protocol int, digest string) (
 	defer func() { _ = tx.Rollback() }()
 	var k stateport.Key
 	var scope, expiry string
-	err = tx.QueryRowContext(ctx, `SELECT k.fingerprint,k.identity,k.admin,k.scope,k.kind,k.park_on_push,c.expires FROM credentials
-c JOIN keys k ON k.fingerprint=c.fingerprint WHERE c.digest=? AND c.revoked=0 AND k.revoked=0 AND (k.expires_at IS NULL OR k.expires_at>?)`, digest, s.options.Clock().UTC().Format(timestampFormat)).Scan(&k.Fingerprint, &k.Identity, &k.Admin,
-		&scope, &k.Kind, &k.ParkOnPush, &expiry)
+	var recordUse bool
+	now := s.options.Clock().UTC()
+	err = tx.QueryRowContext(ctx, `SELECT k.fingerprint,k.identity,k.admin,k.scope,k.kind,k.park_on_push,c.expires,
+c.last_used IS NULL OR c.last_used<? FROM credentials
+c JOIN keys k ON k.fingerprint=c.fingerprint WHERE c.digest=? AND c.revoked=0 AND k.revoked=0 AND (k.expires_at IS NULL OR k.expires_at>?)`, now.Add(-time.Minute).Format(timestampFormat), digest, now.Format(timestampFormat)).Scan(&k.Fingerprint, &k.Identity, &k.Admin,
+		&scope, &k.Kind, &k.ParkOnPush, &expiry, &recordUse)
 	if err != nil {
 		return actor.Actor{}, refuse(forbidden, err)
 	}
 	if err := s.validAuthentication(&k, scope, expiry); err != nil {
 		return actor.Actor{}, err
 	}
-	select {
-	case s.uses <- digest:
-	default:
+	if recordUse {
+		select {
+		case s.uses <- digest:
+		default:
+		}
 	}
 	return actor.Actor{
 		AuthMethod:  "bearer",
