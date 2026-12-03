@@ -52,7 +52,7 @@ For an existing Oberth cluster, follow the
 3. Create an [uplink](docs/agents.md) for the approved upstream. Join with its file:
 
    ```sh
-   oberth invite <upstream>
+   oberth invite --repo <upstream/org/repo>
    oberth join <invitation-file>
    ```
 

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -160,7 +161,7 @@ func eventChangeScope(a actor.Actor, q eventQuery) stateport.ChangeScope {
 	if len(q.Repos) > 0 {
 		return stateport.ChangeScope{Repositories: q.Repos}
 	}
-	return stateport.ChangeScope{Upstreams: a.Scope, All: len(a.Scope) == 0}
+	return stateport.ChangeScope{Repositories: q.repositories, Upstreams: issueEventUpstreams(a, q), All: len(a.Scope) == 0}
 }
 
 func (s *Service) prepareSyncStatus(ctx context.Context, a actor.Actor) (func(context.Context) ([]Lock, error), error) {
@@ -201,5 +202,11 @@ func issueEventUpstreams(a actor.Actor, q eventQuery) []string {
 	if len(q.Repos) > 0 || len(q.RunIDs) > 0 || q.Own {
 		return nil
 	}
-	return a.Scope
+	upstreams := []string{}
+	for _, name := range a.Scope {
+		if !strings.Contains(name, "/") {
+			upstreams = append(upstreams, name)
+		}
+	}
+	return upstreams
 }

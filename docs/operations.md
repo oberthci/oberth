@@ -66,8 +66,8 @@ enrollment. Match scheme, host and port exactly; suffixes, other ports and HTTP 
 without Origin keep existing rules. Open the browser URL or watch link for Runs, Repositories,
 Issues and Status. On the direct URL, use a bearer or browser certificate. Create a short-lived
 credential outside Git on the admin profile; add `--ssh-public-key` only for Git access.
-Choose an unused identity name. `<upstream>` is the first repository name component; scope covers
-every repository there. Only `["*"]` lifts the limit; `[]` refuses.
+Choose an unused identity name. Scope accepts upstream names (every repository there) or exact
+`upstream/organization/name` repositories. Only `["*"]` lifts the limit; `[]` refuses.
 
 ```sh
 mkdir -m 700 <private-directory>

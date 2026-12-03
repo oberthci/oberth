@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -424,3 +425,50 @@ func TestFailedReleaseStopsBeforePublicationWait(t *testing.T) {
 }
 
 func ptrReleaseSHA() *string { value := strings.Repeat("a", 40); return &value }
+
+func TestInviteRepositoryScopeReachesWireUnchanged(t *testing.T) {
+	b := fake.Bindings()
+	handler := &fake.Handler[apicontract.UplinkInviteArgs, model.Invitation]{Value: model.Invitation{Identity: "agent", ServerURL: "https://oberth.local", Scope: []string{"origin/team/widget"}}}
+	b.UplinkInvite.Handler = handler
+	app, _, diagnostic := fixture(t, b)
+	app.base = t.TempDir()
+	if err := os.Chmod(app.base, 0700); err != nil {
+		t.Fatal(err)
+	}
+	env, key := app.env, issuerKey(t, issuerSSH, issuerHostKeys)
+	app.env = func(name string) string {
+		if name == "OBERTH_CLIENT_KEY" {
+			return key
+		}
+		return env(name)
+	}
+	path := filepath.Join(app.base, "repo-invitation.json")
+	if code := app.run(t.Context(), []string{"invite", "--repo", "origin/team/widget", "--out", path}); code != 0 {
+		t.Fatal(code, diagnostic.String())
+	}
+	calls, _, _ := handler.Observed()
+	if len(calls) != 1 || len(calls[0].Scope) != 1 || calls[0].Scope[0] != "origin/team/widget" {
+		t.Fatal("repo invitation widened wire scope", calls)
+	}
+	raw, err := client.ReadPrivate(path)
+	var invitation model.InvitationFile
+	if err != nil || json.Unmarshal(raw, &invitation) != nil || len(invitation.Scope) != 1 || invitation.Scope[0] != "origin/team/widget" {
+		t.Fatal("repository scope lost from handoff", err)
+	}
+}
+
+func TestInviteRefusesAmbiguousRepositoryScope(t *testing.T) {
+	b := fake.Bindings()
+	handler := &fake.Handler[apicontract.UplinkInviteArgs, model.Invitation]{}
+	b.UplinkInvite.Handler = handler
+	app, _, _ := fixture(t, b)
+	for _, args := range [][]string{{"invite"}, {"invite", "origin", "--repo", "origin/team/widget"}, {"invite", "--repo", "widget"}} {
+		if code := app.run(t.Context(), args); code == 0 {
+			t.Fatal("ambiguous or noncanonical invitation accepted", args)
+		}
+	}
+	calls, _, _ := handler.Observed()
+	if len(calls) != 0 {
+		t.Fatal("invalid invitation reached server")
+	}
+}

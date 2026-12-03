@@ -27,8 +27,8 @@ func publicIdentity(identity string, scope []string) error {
 		errs = append(errs, bad("identity"))
 	}
 	for _, name := range scope {
-		if reponame.ValidateUpstreamName(name) != nil {
-			errs = append(errs, publicerr.New(publicerr.InvalidInput, "Uplink scope must name upstreams.", "Use an upstream name, such as origin; it grants every repository in that upstream.", nil))
+		if reponame.ValidateScopeEntry(name) != nil {
+			errs = append(errs, publicerr.New(publicerr.InvalidInput, "Uplink scope is invalid.", "Use upstream names or exact upstream/organization/name repositories.", nil))
 		}
 	}
 	return errors.Join(errs...)
@@ -110,7 +110,7 @@ func (s *Service) PrepareUplinkAdd(ctx context.Context, c apicontract.Caller, q 
 		return nil, e
 	}
 	return bounded(func(ctx context.Context) (apicontract.Identity, error) {
-		if _, err := s.requireUpstreams(ctx, q.Scope); err != nil {
+		if _, err := s.requireUplinkScope(ctx, q.Scope); err != nil {
 			return apicontract.Identity{}, err
 		}
 		v, out, err := s.credential(stateport.Key{Identity: q.Identity, Fingerprint: fingerprint, Scope: publicScope(q.Scope), Admin: q.Admin, Kind: "agent", ParkOnPush: true}, q.CSR, q.TTL, q.BearerDigest)
@@ -217,7 +217,7 @@ func (s *Service) PrepareUplinkInvite(ctx context.Context, c apicontract.Caller,
 	}
 	v := model.Invitation{ID: s.c.NewID(), Identity: q.Identity, Scope: publicScope(q.Scope), ServerURL: q.ServerURL, CAPin: s.c.People.CAPin, ExpiresAt: s.c.Now().Add(d)}
 	return bounded(func(ctx context.Context) (model.Invitation, error) {
-		if _, err := s.requireUpstreams(ctx, q.Scope); err != nil {
+		if _, err := s.requireUplinkScope(ctx, q.Scope); err != nil {
 			return model.Invitation{}, err
 		}
 		e := s.c.People.Enrollment.Invite(ctx, s.peopleAction(a, "invitation.created", q.Reason, ""), stateport.Invitation{Public: v, Digest: q.SecretDigest})
@@ -271,7 +271,7 @@ func (s *Service) validateRedemption(ctx context.Context, v model.Invitation, q 
 	if q.ServerURL != v.ServerURL || q.CAPin != v.CAPin {
 		return refuse(invitationRefused)
 	}
-	_, err := s.requireUpstreams(ctx, v.Scope)
+	_, err := s.requireUplinkScope(ctx, v.Scope)
 	return err
 }
 

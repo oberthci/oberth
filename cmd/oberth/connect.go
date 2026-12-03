@@ -27,8 +27,9 @@ func invite(s *flowSession, args []string) error {
 	if err != nil {
 		return err
 	}
-	if !validFlowArgs("invite", rest) {
-		return usageProblems{"invite requires an upstream"}
+	scope, err := invitationScope(rest, *flagValue[string](f, "repo"))
+	if err != nil {
+		return err
 	}
 	if err = s.connect(); err != nil {
 		return err
@@ -54,13 +55,25 @@ func invite(s *flowSession, args []string) error {
 	if err != nil {
 		return err
 	}
-	result, err := s.remote.Invite(s.ctx, apicontract.UplinkInviteArgs{Identity: *identity, Scope: []string{rest[0]}, Expires: *expires, ServerURL: s.resolved.URL}, path, hosts)
+	result, err := s.remote.Invite(s.ctx, apicontract.UplinkInviteArgs{Identity: *identity, Scope: []string{scope}, Expires: *expires, ServerURL: s.resolved.URL}, path, hosts)
 	if err != nil {
 		return err
 	}
 	s.last, _ = json.Marshal(result)
 	return s.fact("invitation: %s\nrecipient runs: oberth join %s", path, shellArgument(path))
 }
+func invitationScope(rest []string, repo string) (string, error) {
+	switch {
+	case len(rest) == 1 && repo == "":
+		return rest[0], reponame.ValidateUpstreamName(rest[0])
+	case len(rest) == 0 && repo != "":
+		_, err := reponame.ParseRepository(repo)
+		return repo, err
+	default:
+		return "", usageProblems{"invite requires an upstream or --repo upstream/organization/name"}
+	}
+}
+
 func join(s *flowSession, args []string) error {
 	if !validFlowArgs("join", args) {
 		return usageProblems{"join requires one invitation file"}

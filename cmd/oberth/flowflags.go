@@ -13,6 +13,7 @@ func flowFlags(name string) *flag.FlagSet {
 		f.Bool("dry-run", false, "Validate the entire file without writing.")
 		f.String("upstream", "", "Map every source upstream to this registered local upstream.")
 	case "invite":
+		f.String("repo", "", "Grant only this exact upstream/organization/name repository.")
 		f.String("identity", "agent", "Invited identity.")
 		f.String("out", "", "Private handoff file.")
 		f.String("expires", "24h", "Invitation lifetime.")

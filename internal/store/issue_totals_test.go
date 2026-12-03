@@ -83,6 +83,8 @@ func totalsScopes() []issueScope {
 		upstreamIssueScope(stateport.IssueScope{}), upstreamIssueScope(stateport.IssueScope{Global: true}),
 		upstreamIssueScope(stateport.IssueScope{Upstreams: []string{}}), upstreamIssueScope(stateport.IssueScope{Upstreams: []string{"origin"}}),
 		upstreamIssueScope(stateport.IssueScope{Upstreams: []string{"origin", "other"}, Global: true}),
+		upstreamIssueScope(stateport.IssueScope{Upstreams: []string{"origin/team/repo"}}),
+		upstreamIssueScope(stateport.IssueScope{Upstreams: []string{"origin/team/tool", "other"}}),
 	}
 }
 

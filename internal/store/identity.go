@@ -29,7 +29,7 @@ func validScope(upstreams []string) bool {
 		return false
 	}
 	for _, name := range upstreams {
-		if reponame.ValidateUpstreamName(name) != nil {
+		if reponame.ValidateScopeEntry(name) != nil {
 			return false
 		}
 	}

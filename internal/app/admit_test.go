@@ -195,6 +195,7 @@ func TestAdmissionRefusals(t *testing.T) {
 	}{
 		{"actor", "request", func(_ *fixture, r *app.Request) { r.Actor.Identity = "" }},
 		{"scope", "request", func(_ *fixture, r *app.Request) { r.Actor.Scope = []string{"other"} }},
+		{"repository scope", "request", func(_ *fixture, r *app.Request) { r.Actor.Scope = []string{"origin/team/sandbox"} }},
 		{"run", "request", func(_ *fixture, r *app.Request) { r.RunID = "" }},
 		{"repoid", "request", func(_ *fixture, r *app.Request) { r.RepositoryID = 0 }},
 		{"repo", "request", func(_ *fixture, r *app.Request) { r.Repository = "widget" }},
@@ -303,5 +304,14 @@ func TestEachGrantCommandIsTheFixOfItsOwnFinding(t *testing.T) {
 		if !found {
 			t.Fatalf("grant command is not beside its finding: %s\n%s", path, err)
 		}
+	}
+}
+
+func TestAdmissionAcceptsExactRepositoryScope(t *testing.T) {
+	f := newFixture(t)
+	r := request()
+	r.Actor.Scope = []string{r.Repository}
+	if _, err := f.new(t).Admit(t.Context(), r, f.source); err != nil {
+		t.Fatal("exact repository grant refused admission", err)
 	}
 }

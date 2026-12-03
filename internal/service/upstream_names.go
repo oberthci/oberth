@@ -39,6 +39,25 @@ func (s *Service) requireUpstreams(ctx context.Context, requested []string) (int
 	return checkUpstreams(known, requested)
 }
 
+// requireUplinkScope checks registration before issuing or changing authority.
+func (s *Service) requireUplinkScope(ctx context.Context, scope []string) (int, error) {
+	upstreams := make([]string, len(scope))
+	for i, name := range scope {
+		upstreams[i], _, _ = strings.Cut(name, "/")
+	}
+	if first, err := s.requireUpstreams(ctx, upstreams); err != nil {
+		return first, err
+	}
+	for i, name := range scope {
+		if strings.Contains(name, "/") {
+			if _, err := s.c.Catalog.Repository(ctx, name, nil); err != nil {
+				return i, err
+			}
+		}
+	}
+	return -1, nil
+}
+
 func checkUpstreams(known, requested []string) (int, error) {
 	first := -1
 	missing := []string{}

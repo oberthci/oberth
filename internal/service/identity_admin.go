@@ -42,7 +42,7 @@ func (s *Service) PrepareUplinkScope(ctx context.Context, c apicontract.Caller, 
 		return nil, e
 	}
 	return bounded(func(ctx context.Context) (apicontract.Identity, error) {
-		if _, err := s.requireUpstreams(ctx, scope); err != nil {
+		if _, err := s.requireUplinkScope(ctx, scope); err != nil {
 			return apicontract.Identity{}, err
 		}
 		e := s.c.People.Enrollment.SetKeyScope(ctx, s.peopleAction(a, "identity.changed", q.Reason, ""), k.Fingerprint, scope)

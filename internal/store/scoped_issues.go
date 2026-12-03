@@ -9,7 +9,7 @@ import (
 )
 
 func scopedIssuePredicate(scope stateport.IssueScope) (string, []any) {
-	p, a := scopePredicate("upstream", scope.Upstreams)
+	p, a := repositoryScopePredicate("repo", "upstream", scope.Upstreams)
 	p = "(" + p + " AND upstream NOT IN ('','global'))"
 	if scope.Global {
 		p += " OR upstream IN ('','global')"

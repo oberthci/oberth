@@ -20,7 +20,7 @@ func (f *Runs) RepositoryScope(ctx context.Context, upstreams []string) ([]strin
 	}
 	out := []string{}
 	for _, r := range f.data.repos {
-		if slices.Contains(upstreams, r.Upstream) {
+		if slices.Contains(upstreams, r.Upstream) || slices.Contains(upstreams, r.Canonical) {
 			out = append(out, r.Canonical)
 		}
 	}

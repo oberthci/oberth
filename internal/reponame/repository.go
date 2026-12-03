@@ -134,3 +134,12 @@ func validSegment(value string) bool {
 func alphanumeric(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
+
+// ValidateScopeEntry accepts an upstream grant or one exact repository grant.
+func ValidateScopeEntry(value string) error {
+	if strings.Contains(value, "/") {
+		_, err := ParseRepository(value)
+		return err
+	}
+	return ValidateUpstreamName(value)
+}

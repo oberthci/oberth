@@ -4,9 +4,9 @@ cannot widen its access. Use the [agent skill](../agent/skills/oberth/SKILL.md) 
 ## Install, invite and join
 The person chooses the Kubernetes context. Follow [install review](install.md#review-and-install).
 Reuse consent for that concrete change; show deploy key, next actions and private recovery copies.
-An administrator invites an upstream, granting access to all its repositories:
+Administrators invite one repository, or use `invite <upstream>` for every repository there:
 ```sh
-oberth invite <upstream>
+oberth invite --repo <upstream/organization/name>
 ```
 The administrator registers repositories using the [verified forge fingerprint](install.md).
 Join binds no fresh clone; list visible repositories and bind the checkout:
@@ -52,8 +52,8 @@ afresh. Recovery never restarts CI. Unsupported hosts must upgrade or use the st
 The optional [agent plugins](install.md#agent-plugins) add setup guidance and a run display.
 ## Run many agents
 Give each agent its own scoped uplink identity and private key/profile; never share credentials.
-Use `oberth invite <upstream>` and join once per agent, or provision each identity with
-`oberth uplink add --identity <agent> --scope '["<upstream>"]' --bearer-file <private-file>`.
+Use `oberth invite --repo <upstream/organization/name>` and join once per agent, or provision with
+`oberth uplink add --identity agent --scope '["<upstream/org/repo>"]' --bearer-file <private-file>`.
 Bearer issuance is a local identity write; invitations also support separate SSH keys/profiles.
 Size for agents: install/upgrade `--source-concurrent-runs N` (1..100, default 4) or chart
 `sourceDelivery.concurrentRuns`; source delivery/storage scale too; admission stays independent.

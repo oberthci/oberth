@@ -54,7 +54,7 @@ func ResolveRepository(ctx context.Context, catalog CatalogStore, a actor.Actor,
 	if reponame.ValidateSelector(selector) != nil {
 		return stateport.Repository{}, bad("repo")
 	}
-	scope, err := catalog.RepositoryScope(ctx, upstreamScope(a))
+	scope, err := catalog.RepositoryScope(ctx, repositoryGrants(a))
 	if err != nil {
 		return stateport.Repository{}, err
 	}
@@ -170,9 +170,9 @@ func (s *Service) triggerRun(ctx context.Context, input runSelection) (stateport
 }
 
 func (s *Service) repositoryScope(ctx context.Context, a actor.Actor) ([]string, error) {
-	return s.c.Catalog.RepositoryScope(ctx, upstreamScope(a))
+	return s.c.Catalog.RepositoryScope(ctx, repositoryGrants(a))
 }
-func upstreamScope(a actor.Actor) []string {
+func repositoryGrants(a actor.Actor) []string {
 	if len(a.Scope) == 0 {
 		return nil
 	}

@@ -36,12 +36,12 @@ Ask the person which kube context; never pick one:
    Show the credential-free URL, registered repository, remote and push line.
    Exit 3: show the deploy-key remedy and wait. For an empty forge repository, ask the person
    to push its first commit with their own forge access, then retry; the deploy key is in-cluster.
-4. Invite the agent identity: `oberth invite <upstream>`. Show scope, expiry and path only.
+4. Invite the agent: `oberth invite --repo <upstream/org/repo>`. Show scope, expiry and path only.
 5. Join: `oberth join <invitation-file>`. Show identity, scope, profile, repository binding,
    push line and printed absolute stdio connection line.
 
-An invitation scopes access to every repository in one upstream: the first component of
-the full `<upstream>/<organization>/<repository>` name, not the full repository name.
+`oberth invite --repo <upstream/org/repo>` grants one exact repository.
+`oberth invite <upstream>` grants every repository there, including upstream-wide issues.
 
 Use `--url` and `--ssh-port` on install only for mapped ports; keep them identical between review
 and apply.

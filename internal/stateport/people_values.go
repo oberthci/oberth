@@ -47,7 +47,8 @@ type Credential struct {
 	ExpiresAt           time.Time
 }
 
-// IssueScope authorizes upstream task lists independently of registered repositories.
+// IssueScope grants upstreams or exact repository issues. Upstream-wide tasks
+// require an upstream grant; Global includes installation tasks.
 type IssueScope struct {
 	Upstreams []string
 	Global    bool

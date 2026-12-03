@@ -21,7 +21,7 @@ func (a Actor) Clone() Actor {
 
 // CanTouchRepository reports repository visibility for an authenticated actor.
 // An identified actor with empty scope can touch every repository. Scope entries
-// name upstreams. Admin does not bypass scope. Repository names are canonical
+// name upstreams or exact repositories. Admin does not bypass scope. Names are canonical
 // upstream/org/name values.
 func (a Actor) CanTouchRepository(repository string) bool {
 	if a.Identity == "" || a.AuthMethod == "" {
@@ -31,5 +31,5 @@ func (a Actor) CanTouchRepository(repository string) bool {
 	if !ok || upstream == "" {
 		return false
 	}
-	return len(a.Scope) == 0 || slices.Contains(a.Scope, upstream)
+	return len(a.Scope) == 0 || slices.Contains(a.Scope, upstream) || slices.Contains(a.Scope, repository)
 }

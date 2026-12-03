@@ -125,7 +125,7 @@ func checkScopeCatalog(t *testing.T, f RunFixture) {
 	if all != nil {
 		t.Fatal("nil scope lost all meaning")
 	}
-	for _, upstreams := range [][]string{{}, {"unknown"}, {"origin/team/repo"}} {
+	for _, upstreams := range [][]string{{}, {"unknown"}, {"origin/team/unknown"}} {
 		names, err := f.Port.RepositoryScope(t.Context(), upstreams)
 		mustRun(t, err)
 		if names == nil || len(names) != 0 {
@@ -139,6 +139,11 @@ func checkScopeCatalog(t *testing.T, f RunFixture) {
 	}
 	for i := range 201 {
 		f.Repository(t, fmt.Sprintf("origin/team/repo-%d", i))
+	}
+	names, err = f.Port.RepositoryScope(t.Context(), []string{"origin/team/repo"})
+	mustRun(t, err)
+	if len(names) != 1 || names[0] != "origin/team/repo" {
+		t.Fatal("exact grant exposed neighboring repositories", names)
 	}
 	first, err := f.Port.Repositories(t.Context(), stateport.CatalogFilter{Limit: 200})
 	mustRun(t, err)

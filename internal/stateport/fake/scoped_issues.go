@@ -14,7 +14,7 @@ func issueInScope(v model.Issue, scope stateport.IssueScope) bool {
 	if v.Upstream == "" || v.Upstream == "global" {
 		return scope.Global
 	}
-	return scope.Upstreams == nil || slices.Contains(scope.Upstreams, v.Upstream)
+	return scope.Upstreams == nil || slices.Contains(scope.Upstreams, v.Upstream) || v.Repo != "" && slices.Contains(scope.Upstreams, v.Repo)
 }
 func (f *Runs) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id int64) (model.Issue, error) {
 	f.mu.Lock()

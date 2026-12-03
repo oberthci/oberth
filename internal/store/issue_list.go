@@ -53,7 +53,7 @@ func repositoryIssueScope(scope []string) issueScope {
 func upstreamIssueScope(scope stateport.IssueScope) issueScope {
 	set := issueScope{in: func(v *issueFact) bool {
 		global := v.upstream == "" || v.upstream == "global"
-		return !global && (scope.Upstreams == nil || slices.Contains(scope.Upstreams, v.upstream)) || scope.Global && global
+		return !global && (scope.Upstreams == nil || slices.Contains(scope.Upstreams, v.upstream) || v.repo != "" && slices.Contains(scope.Upstreams, v.repo)) || scope.Global && global
 	}}
 	set.sql, set.args = scopedIssuePredicate(scope)
 	return set

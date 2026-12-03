@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -18,7 +20,10 @@ func (s *Service) scopedRepoUpstreams(ctx context.Context, a actor.Actor) ([]api
 	}
 	out := []apicontract.Upstream{}
 	for _, u := range bindings {
-		if a.CanTouchRepository(u.Name + "/" + u.Org + "/repository") {
+		if len(a.Scope) == 0 || slices.ContainsFunc(a.Scope, func(name string) bool {
+			upstream, _, _ := strings.Cut(name, "/")
+			return upstream == u.Name
+		}) {
 			out = append(out, apicontract.Upstream{Name: u.Name, Org: u.Org, BaseURL: u.BaseURL})
 		}
 	}

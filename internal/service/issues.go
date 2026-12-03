@@ -79,18 +79,20 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 		return nil, err
 	}
 	return bounded(func(ctx context.Context) (model.Issue, error) {
-		v, e := s.issue(ctx, a, q.ID)
-		if e != nil {
+		return authorizedRead(ctx, s, readAuthority{a, "issue_get"}, func(ctx context.Context, a actor.Actor) (model.Issue, error) {
+			v, e := s.issue(ctx, a, q.ID)
+			if e != nil {
+				return v, e
+			}
+			now := s.c.Now()
+			v.Stale = windows.Stale(v, now)
+			v = withoutExpiredLock(v, now)
+			raw, e := json.Marshal(v)
+			if e == nil && len(raw) > issueBytes {
+				return model.Issue{}, refuse(issueTooLarge)
+			}
 			return v, e
-		}
-		now := s.c.Now()
-		v.Stale = windows.Stale(v, now)
-		v = withoutExpiredLock(v, now)
-		raw, e := json.Marshal(v)
-		if e == nil && len(raw) > issueBytes {
-			return model.Issue{}, refuse(issueTooLarge)
-		}
-		return v, e
+		})
 	}), nil
 }
 func (s *Service) PrepareIssueGetMany(ctx context.Context, c apicontract.Caller, q apicontract.IssueGetManyArgs) (apicontract.Call[apicontract.IssueManyResult], error) {
@@ -135,10 +137,6 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 	if e != nil {
 		return nil, e
 	}
-	scope := issueReadScope(a)
-	if selected != nil {
-		scope.Upstreams = within(scope.Upstreams, selected)
-	}
 	if q.Repo != "" {
 		r, err := s.resolveRepo(ctx, a, q.Repo)
 		if err != nil {
@@ -158,7 +156,27 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		return nil, err
 	}
 	f.Windows = windows
-	return bounded(func(ctx context.Context) (apicontract.IssuePage, error) { return s.issuePage(ctx, scope, f) }), nil
+	selected = slices.Clone(selected)
+	return bounded(func(ctx context.Context) (apicontract.IssuePage, error) {
+		return authorizedRead(ctx, s, readAuthority{a, "issue_list"}, func(ctx context.Context, a actor.Actor) (apicontract.IssuePage, error) {
+			return s.issuePage(ctx, selectedIssueScope(a, selected), f)
+		})
+	}), nil
+}
+
+func selectedIssueScope(a actor.Actor, selected []string) stateport.IssueScope {
+	scope := issueReadScope(a)
+	if selected != nil {
+		if scope.Upstreams == nil {
+			scope.Upstreams = selected
+		} else {
+			scope.Upstreams = slices.DeleteFunc(slices.Clone(scope.Upstreams), func(name string) bool {
+				upstream, _, _ := strings.Cut(name, "/")
+				return !slices.Contains(selected, upstream)
+			})
+		}
+	}
+	return scope
 }
 
 // issuePage returns metadata rows with their totals; each cursor is offered

@@ -66,12 +66,12 @@ func TestCheckoutValidatesSSHEndpoint(t *testing.T) {
 	}
 }
 
-func TestInviteHelpDescribesEveryRepositoryOfUpstream(t *testing.T) {
+func TestInviteHelpDescribesRepositoryAndUpstreamScopes(t *testing.T) {
 	app, out, diagnostic := fixture(t, fake.Bindings())
 	if code := app.run(t.Context(), []string{"invite", "--help"}); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
-	if !strings.Contains(out.String(), "invite <upstream>") || !strings.Contains(out.String(), "every repository") {
+	if !strings.Contains(out.String(), "--repo") || !strings.Contains(out.String(), "every repository") {
 		t.Fatal("help promises repository authority", out.String())
 	}
 }
