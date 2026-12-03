@@ -6,6 +6,9 @@ description: Fetch, install and join Oberth, connect MCP, follow CI and fix held
 Use the public CLI and connected tools. Reuse consent already given for the same change.
 Show the concrete target and changes before an unapproved install, commit, push, promotion or
 release.
+Repeated not ready results never authorize an upgrade, rollback or restart.
+Inspect the reported component and remedy; keep observing runs in flight.
+Maintenance needs explicit authorization for its target and changes after reviewing active runs.
 Secrets, invitations and recovery material enter commands by private-file path; never read or paste
 their contents.
 

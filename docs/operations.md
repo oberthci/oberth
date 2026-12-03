@@ -5,6 +5,9 @@ version, run counts and detail. After replacing the signing key, run upgrades wi
 the new release's client; an older client pins the earlier key and refuses the new release.
 [Installation](install.md) covers upgrades, backups and unseal. Keep Git policy compatible with
 the bound remote; `oberth repo add` rechecks.
+Repeated not ready results never authorize an upgrade, rollback or restart.
+Inspect the reported component and remedy; keep observing runs in flight.
+Maintenance needs explicit authorization for its target and changes after reviewing active runs.
 ## Read a failure
 ```sh
 oberth run list
@@ -82,7 +85,6 @@ Revocation cannot retract copied data. Issue bodies are plain text. An administr
 issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale after 24 hours unchanged
 (2 if `active`): `server.runtime.issue_stale_after_seconds`, `issue_active_stale_after_seconds`.
 ## Grants and secrets
-
 `oberth access list --repo <repo> --kind store_path --json` lists grants and `default_branch_only`;
 admins see each account as `present` or `absent`. `--default-branch-only` on `access allow` or
 `secret put` needs fresh default-ref proof; other runs withhold credentials and say why. Store and
@@ -114,7 +116,6 @@ Supply `--config` (reachable server store address/audience), `--ca-file` (CA), a
 token is not an operator token. Follow [operator inputs](install.md#unseal-after-restart).
 `check` reads rules; `setup` writes static roles/policies, only for reviewed repair.
 ## Schedules and the one run cap
-
 `.oberth/schedule.yaml` on the default branch contains a `schedules` list. Each entry has a unique
 `name`, numeric five-field `cron`, optional `branch` and `timezone`, and Argo `concurrencyPolicy`.
 UTC is default; named shortcuts and seconds refuse. Each entry selects its branch's build pipeline,
@@ -141,7 +142,6 @@ repository, pause state and any refusal. The list does not predict the next occu
 Argo fires and handles overlap; Oberth adds no timer. `oberth lock status` shows lock holders.
 Set `activeDeadlineSeconds` on scheduled pipelines: a run Oberth never records waits till then.
 ## Events and cursors
-
 `oberth events wait --after-id <cursor>` observes authorized durable events; `oberth audit` gives
 administrator action receipts. Progress observations are not audit records. `--repos`, `--run-ids`,
 `--refs-glob` and `--kinds` take JSON arrays, even for one item; `--own` is a boolean. Start at 0:
