@@ -1,7 +1,6 @@
 package argojob
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -9,14 +8,13 @@ import (
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/argoproj/argo-workflows/v4/util/template"
 )
 
 // sameLiveSpec is P5: compare the entire sealed spec, including collection's
 // PodGC and TTL policy. Argo's substituteGlobalVariables persists substitutions
-// outside spec.templates (notably templateDefaults). Accept that deterministic
-// form too, using only sealed argument values, never live arguments or outputs.
-func sameLiveSpec(ctx context.Context, sealed, live *wf.Workflow) error {
+// outside spec.templates (notably templateDefaults). Accept exact parameter tags
+// resolved with sealed values, never live arguments, outputs or expressions.
+func sameLiveSpec(sealed, live *wf.Workflow) error {
 	if sealed == nil {
 		return resumeRefusal(ReasonResumeChanged, "sealed Workflow is missing")
 	}
@@ -33,7 +31,7 @@ func sameLiveSpec(ctx context.Context, sealed, live *wf.Workflow) error {
 	if string(want) == string(got) {
 		return nil
 	}
-	want, err = resolvedSealedSpec(ctx, expected.Spec)
+	want, err = resolvedSealedSpec(expected.Spec)
 	if err != nil {
 		return resumeRefusal(ReasonResumeChanged, "sealed spec parameters cannot be resolved")
 	}
@@ -55,24 +53,27 @@ func sameLiveSpec(ctx context.Context, sealed, live *wf.Workflow) error {
 	return nil
 }
 
-func resolvedSealedSpec(ctx context.Context, spec wf.WorkflowSpec) ([]byte, error) {
-	// Match the native controller's scope exactly: templates retain expressions.
+func resolvedSealedSpec(spec wf.WorkflowSpec) ([]byte, error) {
+	// Only reproduce sealed parameter substitutions outside spec.templates.
+	// Other globals and expressions remain literal and differences fail closed.
 	templates := spec.Templates
 	spec.Templates = nil
 	raw, err := json.Marshal(spec)
 	if err != nil {
 		return nil, err
 	}
-	params := map[string]any{}
+	var replacements []string
 	for _, p := range spec.Arguments.Parameters {
 		if p.Value != nil {
-			params["workflow.parameters."+p.Name] = p.Value.String()
+			quoted, err := json.Marshal(p.Value.String())
+			if err != nil {
+				return nil, err
+			}
+			replacements = append(replacements, "{{workflow.parameters."+p.Name+"}}", string(quoted[1:len(quoted)-1]))
 		}
 	}
-	resolved, err := template.Replace(ctx, string(raw), params, true)
-	if err != nil {
-		return nil, err
-	}
+	// Replacer makes one literal pass: values cannot inject JSON or expand tags.
+	resolved := strings.NewReplacer(replacements...).Replace(string(raw))
 	var normalized wf.WorkflowSpec
 	if err = json.Unmarshal([]byte(resolved), &normalized); err != nil {
 		return nil, err

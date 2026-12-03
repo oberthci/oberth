@@ -172,6 +172,49 @@ func TestHoldResolvedDefaultsRemainActionable(t *testing.T) {
 	}
 }
 
+func TestHoldRefusesUnsupportedDefaultResolution(t *testing.T) {
+	for _, test := range []struct {
+		name, tag, resolved string
+	}{
+		{"expression", "{{=sprig.upper('branch')}}", "BRANCH"},
+		{"workflow name", "{{workflow.name}}", ""},
+		{"unknown parameter", "{{workflow.parameters.not-sealed}}", "unsealed"},
+		{"unknown tag", "{{unknown}}", "unsealed"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := liveResume(t)
+			f.pods.ExecFunc = actionableTransport(f, 1)
+			owner := f.config.Runs.(*statefake.Runs)
+			r, err := owner.Run(t.Context(), f.request.Binding.RunID)
+			compositionOK(t, err)
+			r.Admission.Workflow.Spec.TemplateDefaults = &wf.Template{Container: &core.Container{Env: []core.EnvVar{
+				{Name: "TRIGGER", Value: "{{workflow.parameters.oberth-trigger}}"},
+				{Name: "OTHER", Value: test.tag},
+			}}}
+			owner.SeedRun(r)
+			w := f.config.Workflows.(*fake.Workflows).Object
+			w.Spec.TemplateDefaults = r.Admission.Workflow.Spec.TemplateDefaults.DeepCopy()
+			w.Spec.TemplateDefaults.Container.Env[0].Value = "branch"
+			e := argojob.New(f.config)
+			rows, err := e.Holds(t.Context(), f.request.Binding)
+			compositionOK(t, err)
+			f.request.Hold = checkListedHold(t, rows, "")
+			resolved := test.resolved
+			if test.tag == "{{workflow.name}}" {
+				resolved = w.Name
+			}
+			w.Spec.TemplateDefaults.Container.Env[1].Value = resolved
+			rows, err = e.Holds(t.Context(), f.request.Binding)
+			compositionOK(t, err)
+			h := checkListedHold(t, rows, "pipeline changed")
+			if h.Detail != "live spec differs: spec.templateDefaults.container.env[1].value" {
+				t.Fatal("hold list lost the changed field", h)
+			}
+			assertHoldActionsRefuse(t, f, e, model.HoldAbandonRemedy)
+		})
+	}
+}
+
 func TestSecretHoldRemainsListedAndCanBeAbandoned(t *testing.T) {
 	f := liveResume(t)
 	nativeHeldSiblings(t, f)

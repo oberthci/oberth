@@ -66,7 +66,7 @@ func PlanResume(ctx context.Context, in ResumeInput) (ResumePlan, error) {
 	if err := resumeWindow(w, in.Pods, in.Now); err != nil {
 		return ResumePlan{}, err
 	}
-	if err := sameLiveSpec(ctx, in.Sealed.Workflow, w); err != nil {
+	if err := sameLiveSpec(in.Sealed.Workflow, w); err != nil {
 		return ResumePlan{}, err
 	}
 	retried, names, err := formulateRetry(ctx, w)

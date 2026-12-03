@@ -39,6 +39,11 @@ Default holds: 180s, then the run slot frees; pusher/admin only. -o oberth.assis
 Read `oberth run hold list <run>`; use the listed step name exactly. Sources are read-only: write a
 sibling temporary file and mv it over the source. Release holds you will not fix:
 `oberth run hold release <run> --step <step>`. Idle holds occupy Pod and run capacity until TTL.
+Hold and retry eligibility accept Argo's resolution of exact `{{workflow.parameters.<name>}}`
+tags outside `spec.templates` only when the values match the sealed arguments. Other tags,
+including `{{workflow.name}}` and `{{=...}}` expressions in `templateDefaults`, stay literal in
+the comparison. If Argo resolves them, eligibility refuses with `pipeline changed` and the
+changed field in Detail. Move those tags into `spec.templates` to keep holds actionable.
 After consent, fix in the held step with `run hold exec`;
 explicitly rerun current hold_generation with run_resume; repeat if held again, in the same run
 and Pod. Never commit or push between live fixes. At the last hold before final resume, read and
