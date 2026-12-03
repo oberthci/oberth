@@ -189,7 +189,7 @@ source runtime, concrete Store, service, transport or installer imports.
    `terminal evidence incomplete` ERROR after native release or absence is
    confirmed. Failed native cleanup retains collection ownership and uses the
    existing collector backoff solely to reconcile release. A committed handoff
-   takes the successful read-only release path even after expiry; an unreadable
+   takes the successful release path even after expiry; an unreadable
    handoff does not authorize evidence invalidation. Missing records or store
    configuration cannot retain the finalizer indefinitely: a metadata-only native update
    records the bounded incomplete reason and removes only Oberth's finalizer.
@@ -211,6 +211,8 @@ source runtime, concrete Store, service, transport or installer imports.
    from status.nodes. Their bounded snapshots use exact Workflow/Pod/container ownership
    without inferring an authored step or main role. Missing node identity or archive
    proof keeps the source and archive guard; cleanup rechecks unrecorded-source receipts.
+   Later collection passes repeat that inventory and offer missing receipts to the
+   existing bounded capture worker, so a Pod becoming readable during handoff can settle.
    After deletion, unscheduled Pods without container statuses get never-ran;
    unstarted containers get conservative Pod-missing gaps, preserving captured logs;
    a crash before the receipt leaves a conservative Pod-missing receipt. Nodes need
@@ -232,7 +234,8 @@ source runtime, concrete Store, service, transport or installer imports.
    deadline there is no further archive retry. Replay cannot take ownership
    while the live observer still tracks the run. Historical unheld collection
    only archives logs and patches retention; it never reprojects steps or
-   rewrites captured log attribution. A committed archive handoff stays read-only.
+   rewrites captured log attribution. Completed run evidence is not rewritten when
+   later diagnostic captures reopen the log archive generation.
    Shutdown leaves Workflows intact.
 6. Reasons are closed phrases of at most 40 characters. Raw native text stays in internal evidence;
    C2 rebuilds public Detail from typed facts and authorized references. Inspection commands retain their deadline and output

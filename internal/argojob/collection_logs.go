@@ -221,8 +221,8 @@ func (s *collectionScan) archiveAbsentNode(ctx context.Context, n wf.NodeStatus,
 	return entries, nil
 }
 
-// A committed handoff is read-only. Before that handoff, the record finalizer
-// also protects terminal evidence missed by the live observer or a restart.
+// A committed handoff preserves run evidence. Cleanup can still discover
+// unrecorded log sources that need capture before their Pods can be deleted.
 func (e *Executor) observeArchive(ctx context.Context, t *tracking) error {
 	if t.binding.RepositoryID == 0 {
 		if err := e.bindCollection(ctx, t); err != nil {
@@ -255,6 +255,9 @@ func (e *Executor) observeArchiveSource(ctx context.Context, t *tracking, ready 
 		return errArchivePending
 	}
 	if ready {
+		if err := e.archiveUnrecordedPods(ctx, t, w); err != nil {
+			return err
+		}
 		return e.settleArchive(ctx, t, w)
 	}
 	return e.collectArchive(ctx, t, w)
