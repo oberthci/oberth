@@ -82,7 +82,10 @@ func (c *Client) Call(ctx context.Context, d apicontract.Definition, input json.
 }
 
 func (c *Client) call(ctx context.Context, d apicontract.Definition, input json.RawMessage, wire rpcExchange) (json.RawMessage, bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout(d, input))
+	timeout := callTimeout(d, input)
+	// The transport allowance belongs to this call, not an earlier parent deadline.
+	pollDeadline := c.now().Add(timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
 	var budget *restartretry.Budget
@@ -91,7 +94,7 @@ func (c *Client) call(ctx context.Context, d apicontract.Definition, input json.
 		if err := ctx.Err(); err != nil {
 			return nil, false, feedback.beforeSendFailure(d, err)
 		}
-		input = remainingInput(d, input, deadline.Sub(c.now()))
+		input = remainingInput(d, input, pollDeadline.Sub(c.now()))
 		data, refused, retry, err := c.attempt(ctx, d, input, wire)
 		if budget != nil && err != nil {
 			retry = restartretry.Transient(err)
