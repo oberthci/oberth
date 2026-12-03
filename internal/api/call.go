@@ -103,7 +103,11 @@ func (s *Server) toolResponse(ctx context.Context, reply toolReply, traces ...*D
 	if err != nil {
 		return s.toolFailure(ctx, err, traces...)
 	}
-	return toolResult{Content: []content{{"text", string(data)}}, StructuredContent: json.RawMessage(data)}
+	blocks := []content{{"text", string(data)}}
+	if wait, ok := reply.value.(apicontract.WaitResult); ok && wait.TimedOut {
+		blocks = append(blocks, content{"text", "server wait limit reached; call again"})
+	}
+	return toolResult{Content: blocks, StructuredContent: json.RawMessage(data)}
 }
 func (s *Server) toolFailure(ctx context.Context, err error, traces ...*Diagnostic) toolResult {
 	traceOutcome(traces, Failed)

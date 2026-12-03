@@ -45,7 +45,14 @@ func Display(tool string, structured json.RawMessage) (string, bool) {
 		if a.render(structured, false, options) != nil {
 			return "", false
 		}
-		return safeDisplay(out.String()), true
+		display := out.String()
+		if tool == "run_wait" || tool == "wait" {
+			var result apicontract.WaitResult
+			if json.Unmarshal(structured, &result) == nil && result.TimedOut {
+				display = strings.Replace(display, "Wait timed out.", "server wait limit reached; call again", 1)
+			}
+		}
+		return safeDisplay(display), true
 	default:
 		return "", false
 	}

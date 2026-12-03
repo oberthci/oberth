@@ -76,5 +76,8 @@ func (a application) callExplicit(ctx context.Context, remote *client.Client, ca
 		}
 		return remote.CallDecision(ctx, call.definition, call.input, a.decisionAnswer)
 	}
+	if call.definition.Name == "run_wait" {
+		return a.waitRun(ctx, remote, call)
+	}
 	return callRemote(ctx, remote, call)
 }

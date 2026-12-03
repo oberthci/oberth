@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -39,6 +41,12 @@ func checkRunWaitExit(t *testing.T, status stepmodel.RunStatus, format string) {
 	result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "deadbeef", Repo: "origin/team/widget", Ref: "refs/heads/main", Status: status}, TimedOut: status == stepmodel.RunRunning || status == stepmodel.RunQueued}
 	b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: result}
 	app, out, diagnostic := fixture(t, b)
+	now := app.config.Time()
+	app.config.Now = func() time.Time { return now }
+	b.RunWait.Handler.(*fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]).Run = func(context.Context) (apicontract.WaitResult, error) {
+		now = now.Add(86400 * time.Second)
+		return result, nil
+	}
 	want := 0
 	if status == stepmodel.RunFailed || status == stepmodel.RunCancelled {
 		want = 1

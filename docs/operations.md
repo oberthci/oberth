@@ -34,10 +34,10 @@ Passing and publication are separate; check publication if a tag has not reached
 oberth run wait <run>
 oberth run rerun <run>
 ```
-A wait timeout leaves work running; waiting again is safe. Exit 0 can mean timeout; exit 1 includes
-failed/cancelled runs: read the state. For code failures, inspect logs and fix. A rerun creates a
-new run, not another attempt. A moved branch may require pushing the intended commit again. Release
-reruns require an administrator. Automated retry follows the [agent instructions](agents.md).
+`--timeout-s` spans server waits capped at 600s; MCP says “server wait limit reached; call again”.
+Timeout leaves work running. Exit 0 includes timeout; 1 covers failed/cancelled runs or refusal.
+Read state/refusal, inspect logs and fix. Reruns create new runs; moved branches may need a push.
+Release reruns require an administrator. Automated retry follows [agent instructions](agents.md).
 Default holds: 180s, then the run slot frees; pusher/admin only. -o oberth.assist=0 opts out.
 Read `oberth run hold list <run>`; use the listed step name exactly. Sources are read-only: write a
 sibling temporary file and mv it over the source. Release holds you will not fix:

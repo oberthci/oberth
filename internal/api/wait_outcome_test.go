@@ -25,3 +25,18 @@ func TestMCPRunWaitReturnsFailedAndCancelledRunsWithoutRefusal(t *testing.T) {
 		})
 	}
 }
+
+func TestMCPRunWaitExplainsServerWaitLimit(t *testing.T) {
+	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
+		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{TimedOut: true}}
+	})
+	w := taskRequest(f, "tools/call", map[string]any{"name": "run_wait", "arguments": map[string]any{"id": "deadbeef", "timeout_s": 1800}}, false)
+	assertSuccess(t, w)
+	if !strings.Contains(w.Body.String(), "server wait limit reached; call again") {
+		t.Fatal(w.Body.String())
+	}
+	inputs, _, calls := f.bindings.RunWait.Handler.(*fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]).Observed()
+	if calls != 1 || len(inputs) != 1 || inputs[0].TimeoutS != 600 {
+		t.Fatal("server cap changed", inputs, calls)
+	}
+}
