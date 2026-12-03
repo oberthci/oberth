@@ -8,6 +8,7 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/argoproj/argo-workflows/v4/workflow/packer"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
@@ -61,7 +62,10 @@ func (e *Executor) hasHoldCandidate(ctx context.Context, id string) (bool, error
 		}
 	}
 	w = w.DeepCopy()
-	if err := e.unpackNodes(ctx, w); err != nil {
+	if err := packer.DecompressWorkflow(ctx, w); err != nil {
+		return false, err
+	}
+	if err := e.hydrateHoldNodes(ctx, w); err != nil {
 		return false, err
 	}
 	if len(holdCandidates(w, pods, id)) == 0 {
@@ -130,7 +134,7 @@ func holdCandidates(w *wf.Workflow, pods []*core.Pod, run string) []model.LiveHo
 	return out
 }
 func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]model.LiveHold, error) {
-	w, err := e.unpacked(ctx, b)
+	w, err := e.unpackedHold(ctx, b)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +176,7 @@ func (e *Executor) verifyHold(ctx context.Context, b nativebinding.RunBinding, h
 	if h.RunID != b.RunID {
 		return notHeld(nil)
 	}
-	w, err := e.unpacked(ctx, b)
+	w, err := e.unpackedHold(ctx, b)
 	if err != nil {
 		return err
 	}

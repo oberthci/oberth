@@ -106,7 +106,7 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 	if err = e.checkHoldExec(ctx, HoldExecRequest{Binding: p.binding, Hold: h}); err != nil {
 		return model.LiveHold{}, err
 	}
-	w, err := e.unpacked(ctx, p.binding)
+	w, err := e.unpackedHold(ctx, p.binding)
 	if err != nil {
 		return model.LiveHold{}, err
 	}

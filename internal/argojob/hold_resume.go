@@ -124,7 +124,7 @@ func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBindi
 	if terminalChild(r) {
 		return nil, resumeRefusal("run cannot resume", "run ended")
 	}
-	w, err := e.unpacked(ctx, b)
+	w, err := e.unpackedHold(ctx, b)
 	if err != nil {
 		return nil, err
 	}

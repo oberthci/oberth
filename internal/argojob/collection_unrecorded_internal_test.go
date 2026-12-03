@@ -32,18 +32,23 @@ func (p *unrecordedLogPods) Logs(context.Context, string, core.PodLogOptions) (i
 }
 
 func TestUnrecordedCollectionLogBinding(t *testing.T) {
-	for _, field := range []string{"valid", "public", "live-workflow", "uid", "owner", "namespace", "container", "node-name", "replacement-after-open"} {
-		t.Run(field, func(t *testing.T) {
-			checkUnrecordedCollectionLogBinding(t, field)
+	for _, version := range []string{"", "snapshot-1"} {
+		t.Run("offload="+version, func(t *testing.T) {
+			for _, field := range []string{"valid", "public", "live-workflow", "uid", "owner", "namespace", "container", "node-name", "replacement-after-open"} {
+				t.Run(field, func(t *testing.T) {
+					checkUnrecordedCollectionLogBinding(t, field, version)
+				})
+			}
 		})
 	}
 }
 
-func checkUnrecordedCollectionLogBinding(t *testing.T, field string) {
+func checkUnrecordedCollectionLogBinding(t *testing.T, field, version string) {
 	t.Helper()
 	s, _, _ := pendingCollectionScan(t, "pending")
 	p := s.pods[0]
 	delete(s.workflow.Status.Nodes, "n")
+	s.workflow.Status.OffloadNodeStatusVersion = version
 	entry := runlog.ContainerLog{NodeID: p.Annotations["workflows.argoproj.io/node-id"], PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: "main"}
 	pods := &unrecordedLogPods{pod: p}
 	s.executor.config.Pods = pods
