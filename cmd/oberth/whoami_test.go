@@ -225,7 +225,7 @@ func assertWhoamiNoSecrets(t *testing.T, private []byte, output string) {
 		}
 	}
 	for _, line := range strings.Split(string(private), "\n") {
-		if len(line) > 20 && !strings.HasPrefix(line, "-----") && strings.Contains(output, line) {
+		if line != "" && !strings.HasPrefix(line, "-----") && strings.Contains(output, line) {
 			t.Fatal("whoami disclosed encoded private key bytes")
 		}
 	}

@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
@@ -40,6 +39,11 @@ func whoami(s *flowSession, args []string) error {
 	if path == "" {
 		path = filepath.Join(dir, "admin.crt")
 	}
+	// Only the public certificate is inspectable. Metadata must not redirect
+	// this read to a client key, including a key given a certificate suffix.
+	if !publicWhoamiCertificate(path, profile.AdminKey) {
+		return flowError("whoami_certificate", nil)
+	}
 	raw, err := client.ReadPublic(path)
 	if err != nil {
 		return flowError("whoami_certificate", nil)
@@ -58,19 +62,17 @@ func whoami(s *flowSession, args []string) error {
 	return s.fact("%s\nprofile: %s\nserver: %s\nidentity: %s\nkey fingerprint (SHA-256): %s\nexpires: %s", result.Source, result.Profile, result.ServerURL, result.Identity, result.KeyFingerprint, result.ExpiresAt)
 }
 
+func publicWhoamiCertificate(path, key string) bool {
+	return filepath.Ext(path) == ".crt" && filepath.Clean(path) != filepath.Clean(key)
+}
+
 func validWhoamiProfile(profile client.Profile, dir string) bool {
 	server, err := apicontract.ParseServerAddress(profile.ServerURL)
-	return err == nil && server.Scheme == "https" && safeWhoamiField(profile.ServerURL) && validWhoamiName(filepath.Base(dir))
+	return err == nil && server.Scheme == "https" && validWhoamiName(filepath.Base(dir))
 }
 
 func validWhoamiName(name string) bool {
-	return name != "" && len(name) <= 256 && strings.TrimSpace(name) == name && !strings.ContainsAny(name, "\r\n\x00") && safeWhoamiField(name)
-}
-
-func safeWhoamiField(value string) bool {
-	// Public files can contain credentials. Refuse PEM markers and base64 runs,
-	// including short final PEM lines, complete single-line keys and compact PEM.
-	return !regexp.MustCompile(`PRIVATE KEY|[A-Za-z0-9+/]{20}`).MatchString(value)
+	return name != "" && len(name) <= 256 && strings.TrimSpace(name) == name && !strings.ContainsAny(name, "\r\n\x00")
 }
 
 type localIdentity struct {
