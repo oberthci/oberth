@@ -37,3 +37,18 @@ func checkRunPurge(t *testing.T, f RunFixture) {
 		t.Fatal("purge acknowledgement missing", after)
 	}
 }
+
+func checkPickupPurge(t *testing.T, f RunFixture) {
+	r := assistCycleRun(t, f)
+	q := cycleIntent(r, "build", 1)
+	q.Cycle.Operation, q.Argv, q.TimeoutS = "pickup", nil, 0
+	writeCycle(t, f, "reader", q)
+	q.Cycle.Operation = "abandon"
+	r = writeCycle(t, f, "reader", q)
+	if r.Assistance.Count != 0 || len(r.Assistance.Cycles) != 1 {
+		t.Fatal("expected pickup-only history", r.Assistance)
+	}
+	a := stateport.Action{Actor: "operator"}
+	mustRun(t, f.Port.Finish(t.Context(), a, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
+	runCode(t, f.Port.BeginPurge(t.Context(), a, r.ID, "receipt"), publicerr.Conflict)
+}

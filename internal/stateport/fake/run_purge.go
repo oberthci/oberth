@@ -15,7 +15,7 @@ func (m *runMemory) purgeable(id string) error {
 	if !runTerminal(r) {
 		return runProblem(publicerr.Conflict)
 	}
-	if r.Assistance.Count > 0 || m.purgeDependents(id) {
+	if len(r.Assistance.Cycles) > 0 || m.purgeDependents(id) {
 		return runProblem(publicerr.Conflict)
 	}
 	return m.purgeWork(id)
