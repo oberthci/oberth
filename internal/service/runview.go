@@ -267,7 +267,8 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 		for i, r := range repos {
 			identity, err := s.c.People.Administration.RepositoryIdentity(ctx, r, "")
 			if err != nil {
-				return nil, err
+				// Optional identity metadata must not hide repository facts.
+				continue
 			}
 			out[i].SSHIdentity = &apicontract.RepositoryIdentity{Source: identity.Source, Fingerprint: identity.Fingerprint}
 		}
