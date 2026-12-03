@@ -13,6 +13,9 @@ import (
 // resolveAssist is the admission boundary for every submission and inspection.
 func (s *Submitter) resolveAssist(ctx context.Context, r Request, source Source, release bool) (bool, error) {
 	requested := s.d.AssistDefault
+	if r.Original != nil {
+		requested = r.Original.Origin.AssistRequested
+	}
 	if r.Assist != nil {
 		requested = *r.Assist
 	}
@@ -54,8 +57,8 @@ func assistRequest(r Request, plan admissioncontract.Plan, offer bool) model.CIR
 }
 
 func (s *Submitter) defaultAssistOffer(r Request) bool {
-	if r.Original != nil && r.Original.Origin.AssistDefault && r.Assist != nil && *r.Assist {
-		return true
+	if r.Original != nil {
+		return r.Original.Origin.AssistDefault
 	}
 	return r.Assist == nil && s.d.AssistDefault
 }
