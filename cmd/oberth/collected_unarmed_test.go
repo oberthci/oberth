@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	apifake "github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -22,6 +24,10 @@ type collectedHoldPorts struct {
 	collectedNativePorts
 	service.Exec
 	service.Logs
+}
+
+func (collectedHoldPorts) Usage(context.Context, stateport.Run) (logcontract.Usage, error) {
+	return logcontract.Usage{}, nil
 }
 
 func TestUnarmedHoldListSurvivesCollectedWorkflow(t *testing.T) {
@@ -49,17 +55,30 @@ func checkUnavailableUnarmedList(t *testing.T, kind string, diagnostic bool) {
 		t.Fatal(err)
 	}
 	page, err := list(t.Context())
-	if !diagnostic {
+	if kind != "collected" {
 		if !errors.Is(err, fault) || len(page.Holds) != 0 || len(reported) != 1 || !errors.Is(reported[0], fault) {
-			t.Fatal("live failure without frozen reasons must remain an error", page, err, reported)
+			t.Fatal("live lookup failure must remain an error even with frozen reasons", page, err, reported)
 		}
-		return
-	}
-	checkUnavailableReason(t, p.run.ID, page, err)
-	if kind != "collected" && (len(reported) != 1 || !errors.Is(reported[0], fault)) {
-		t.Fatal("lookup failure was not reported", reported)
+	} else {
+		checkUnavailableReason(t, p.run.ID, page, err)
 	}
 	checkUnavailableReadEffects(t, p, db)
+	if diagnostic {
+		checkUnavailableRunGet(t, svc, caller, p.run.ID)
+	}
+}
+
+func checkUnavailableRunGet(t *testing.T, svc *service.Service, caller apicontract.Caller, id string) {
+	t.Helper()
+	get, err := svc.PrepareRunGet(t.Context(), caller, apicontract.RunGetArgs{ID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err := get(t.Context())
+	want := []model.UnarmedStep{{Step: "verify-immutability", Reason: "not armed: retries on failure"}}
+	if err != nil || !reflect.DeepEqual(record.UnarmedSteps, want) {
+		t.Fatal("run get hid durable non-actionable reason", record.UnarmedSteps, err)
+	}
 }
 
 func checkUnavailableReadEffects(t *testing.T, p *holdNativeProbe, db *statefake.Runs) {
@@ -123,5 +142,6 @@ func unavailableHoldProbe(t *testing.T, kind string, diagnostic bool) (*holdNati
 	if diagnostic {
 		p.run.Admission.Plan = admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "verify-immutability", HoldRefusal: "retries on failure"}}}
 	}
+	p.run.Steps = stateport.ProjectSteps(p.run, nil)
 	return p, fault
 }

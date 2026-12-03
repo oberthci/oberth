@@ -19,6 +19,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	kexec "k8s.io/client-go/util/exec"
 )
 
 const sourceFreeSiblingWorkflow = `apiVersion: argoproj.io/v1alpha1
@@ -50,6 +51,9 @@ func (p siblingStatusPods) List(ctx context.Context, _ meta.ListOptions) (*core.
 }
 
 func (p *siblingStatusPods) Exec(_ context.Context, q argojob.ExecRequest) error {
+	if q.Pod == p.other.Name {
+		return kexec.CodeExitError{Code: 122}
+	}
 	id := ""
 	for i, word := range q.Command {
 		if word == "--operation-id" {

@@ -249,7 +249,7 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 	}
 	for _, h := range holds {
 		if err := e.queryHold(ctx, &h); err != nil {
-			e.logError(ctx, h.RunID, err)
+			e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
 		}
 		if h.AvailabilityUnknown {
 			continue
