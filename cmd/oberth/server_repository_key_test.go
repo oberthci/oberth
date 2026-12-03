@@ -101,7 +101,14 @@ func TestRepositoryDeployKeyMissingFailsClosed(t *testing.T) {
 	}
 }
 
-func TestRepositoryDeployKeyUnrecordedRefused(t *testing.T) {
+func TestRepositoryDeployKeyLegacyAdoptedOnce(t *testing.T) {
+	for _, first := range []string{"list", "show", "transport"} {
+		t.Run(first, func(t *testing.T) { checkLegacyRepositoryKey(t, first) })
+	}
+}
+
+func legacyRepositoryKeyFixture(t *testing.T) (serverAdministration, stateport.Repository) {
+	t.Helper()
 	a, r, _ := repositoryKeyFixture(t)
 	path := a.repositoryKeyPath(r.ID)
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -110,9 +117,69 @@ func TestRepositoryDeployKeyUnrecordedRefused(t *testing.T) {
 	if err := generateServerKey(path); err != nil {
 		t.Fatal(err)
 	}
+	return a, r
+}
+
+func checkLegacyRepositoryKey(t *testing.T, first string) {
+	t.Helper()
+	a, r := legacyRepositoryKeyFixture(t)
+	path := a.repositoryKeyPath(r.ID)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkLegacyRepositoryKeyRead(t, a, r, first)
+	recorded, err := a.owner.c.store.RepositorySSHKey(t.Context(), r.ID)
+	if err != nil || recorded == "" {
+		t.Fatal("legacy fingerprint not retained", recorded, err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("adoption replaced the private key", err)
+	}
+	if err := generateServerKey(path); err != nil {
+		t.Fatal(err)
+	}
 	assertRepositoryKeyRefused(t, a, r)
-	if _, err := changeRepositoryIdentity(t, a, r, "create"); err != nil {
-		t.Fatal("explicit creation could not recover the key", err)
+	current, err := a.owner.c.store.RepositorySSHKey(t.Context(), r.ID)
+	if err != nil || current != recorded {
+		t.Fatal("substitution changed the adopted fingerprint", current, err)
+	}
+}
+
+func checkLegacyRepositoryKeyRead(t *testing.T, a serverAdministration, r stateport.Repository, first string) {
+	t.Helper()
+	want, err := a.publicIdentityPath(t.Context(), "repository", a.repositoryKeyPath(r.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch first {
+	case "list":
+		checkRepositoryIdentityList(t, repositoryListService(t, a), r.Canonical, want.Fingerprint)
+	case "transport":
+		remote, err := a.owner.upstream(t.Context(), r.Canonical)
+		if err != nil || remote.IdentityFingerprint != want.Fingerprint {
+			t.Fatal("legacy transport key not adopted", remote, err)
+		}
+	case "show":
+		got, err := a.RepositoryIdentity(t.Context(), r, "show")
+		if err != nil || got.Source != "repository" || got.Fingerprint != want.Fingerprint {
+			t.Fatal("legacy key not adopted", got, err)
+		}
+	}
+}
+
+func TestRepositoryDeployKeyLegacyUnsafeRefused(t *testing.T) {
+	for _, fault := range []string{"corrupt", "permissions", "directory", "symlink"} {
+		t.Run(fault, func(t *testing.T) {
+			a, r := legacyRepositoryKeyFixture(t)
+			damageRepositoryIdentity(t, a.repositoryKeyPath(r.ID), fault)
+			assertRepositoryKeyRefused(t, a, r)
+			recorded, err := a.owner.c.store.RepositorySSHKey(t.Context(), r.ID)
+			if err != nil || recorded != "" {
+				t.Fatal("unsafe legacy key was recorded", recorded, err)
+			}
+		})
 	}
 }
 
@@ -152,6 +219,31 @@ func TestRepositoryDeployKeySelectionSurvivesReopen(t *testing.T) {
 	if err != nil || selected.IdentityFingerprint != key.Fingerprint {
 		t.Fatal("reopen lost the selected repository key", err)
 	}
+}
+
+func TestRepositoryDeployKeyLegacyAdoptionSurvivesReopen(t *testing.T) {
+	a, r := legacyRepositoryKeyFixture(t)
+	key, err := a.RepositoryIdentity(t.Context(), r, "show")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.owner.c.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(t.Context(), a.owner.c.config.DatabaseFile, store.DefaultOptions(func() time.Time { return time.Unix(2000000000, 0) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	a.owner.c.store = db
+	remote, err := a.owner.upstream(t.Context(), r.Canonical)
+	if err != nil || remote.IdentityFingerprint != key.Fingerprint {
+		t.Fatal("reopen lost adopted key", remote, err)
+	}
+	if err := os.Remove(a.repositoryKeyPath(r.ID)); err != nil {
+		t.Fatal(err)
+	}
+	assertRepositoryKeyRefused(t, a, r)
 }
 
 func assertRepositoryKeyRefused(t *testing.T, a serverAdministration, r stateport.Repository) {

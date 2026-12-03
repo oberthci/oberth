@@ -19,7 +19,7 @@ import (
 )
 
 func TestRepoListSurvivesUnreadableIdentity(t *testing.T) {
-	for _, fault := range []string{"corrupt", "permissions", "directory"} {
+	for _, fault := range []string{"corrupt", "permissions", "directory", "missing", "substituted", "symlink"} {
 		for _, broken := range []int{0, 1} {
 			t.Run(fault+string(rune('1'+broken)), func(t *testing.T) {
 				checkUnreadableRepositoryIdentity(t, fault, broken)
@@ -72,8 +72,8 @@ func checkRepositoryIdentityList(t *testing.T, svc *service.Service, repo, finge
 func checkListedRepositoryIdentity(t *testing.T, r apicontract.Repository, repo, fingerprint string) {
 	t.Helper()
 	if r.Repo == repo && fingerprint == "" {
-		if r.SSHIdentity != nil {
-			t.Fatal("failed identity was published", r.SSHIdentity)
+		if r.SSHIdentity == nil || r.SSHIdentity.DisplayReason != "SSH identity refused." || r.SSHIdentity.Remedy == "" || r.SSHIdentity.Fingerprint != "" {
+			t.Fatal("refused identity lost safe status and remedy", r.SSHIdentity)
 		}
 		return
 	}
@@ -90,6 +90,14 @@ func damageRepositoryIdentity(t *testing.T, path, fault string) {
 		err = os.WriteFile(path, []byte("invalid private identity"), 0600)
 	case "permissions":
 		err = os.Chmod(path, 0644)
+	case "missing":
+		err = os.Remove(path)
+	case "substituted":
+		err = generateServerKey(path)
+	case "symlink":
+		if err = os.Rename(path, path+".original"); err == nil {
+			err = os.Symlink(path+".original", path)
+		}
 	case "directory":
 		if err = os.Remove(path); err == nil {
 			err = os.Mkdir(path, 0700)

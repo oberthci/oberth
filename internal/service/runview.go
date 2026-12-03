@@ -267,7 +267,12 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 		for i, r := range repos {
 			identity, err := s.c.People.Administration.RepositoryIdentity(ctx, r, "")
 			if err != nil {
-				// Optional identity metadata must not hide repository facts.
+				// Keep repository facts visible without exposing private paths,
+				// key bytes, or an unverified fingerprint from the failed read.
+				out[i].SSHIdentity = &apicontract.RepositoryIdentity{
+					DisplayReason: "SSH identity refused.",
+					Remedy:        "Ask an administrator to inspect the repository key, then rotate or remove it and verify forge access.",
+				}
 				continue
 			}
 			out[i].SSHIdentity = &apicontract.RepositoryIdentity{Source: identity.Source, Fingerprint: identity.Fingerprint}

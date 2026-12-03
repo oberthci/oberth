@@ -83,6 +83,27 @@ func TestRepositoryListPublishesOnlyIdentityFingerprint(t *testing.T) {
 	}
 }
 
+func TestRepositoryListPublishesSafeIdentityRefusal(t *testing.T) {
+	p := people(t)
+	p.f.c.People.Administration.(*testAdministration).RepositoryKey = func(context.Context, stateport.Repository, string) (apicontract.RepositoryIdentity, error) {
+		return apicontract.RepositoryIdentity{Source: "repository", Fingerprint: "SHA256:unverified", PublicKey: "private payload", Remedy: "private path"}, errors.New("private cause and path")
+	}
+	p.f.restart(t)
+	call, err := p.f.s.PrepareRepoList(t.Context(), workerCaller(), apicontract.RepoListArgs{RecentRuns: true})
+	out, err := execute(t.Context(), call, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if !strings.Contains(text, `"display_reason":"SSH identity refused."`) || !strings.Contains(text, `"remedy":`) || strings.Contains(text, "private") || strings.Contains(text, "unverified") || strings.Contains(text, "public_key") {
+		t.Fatal("repository list lost safe refusal or exposed identity failure details", text)
+	}
+}
+
 func TestRepositoryKeyRechecksCurrentAdminBeforeAudit(t *testing.T) {
 	p := people(t)
 	writes := 0

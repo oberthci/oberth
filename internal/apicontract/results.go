@@ -169,10 +169,11 @@ type IssueManyResult struct {
 	Issues []IssueResult `json:"issues"`
 }
 type RepositoryIdentity struct {
-	Source      string `json:"source"`
-	Fingerprint string `json:"fingerprint"`
-	PublicKey   string `json:"public_key,omitempty"`
-	Remedy      string `json:"remedy,omitempty"`
+	DisplayReason string `json:"display_reason,omitempty"`
+	Source        string `json:"source"`
+	Fingerprint   string `json:"fingerprint"`
+	PublicKey     string `json:"public_key,omitempty"`
+	Remedy        string `json:"remedy,omitempty"`
 }
 
 type Repository struct {

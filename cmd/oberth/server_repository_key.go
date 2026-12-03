@@ -19,6 +19,8 @@ func (a serverAdministration) repositoryKeyPath(id int64) string {
 }
 
 func (a serverAdministration) repositoryIdentityPath(ctx context.Context, r stateport.Repository, u stateport.Upstream) (string, string, error) {
+	a.owner.repoKeyMu.Lock()
+	defer a.owner.repoKeyMu.Unlock()
 	if r.ID > 0 {
 		path := a.repositoryKeyPath(r.ID)
 		fingerprint, err := a.owner.c.store.RepositorySSHKey(ctx, r.ID)
@@ -29,7 +31,16 @@ func (a serverAdministration) repositoryIdentityPath(ctx context.Context, r stat
 			return path, fingerprint, nil
 		}
 		if _, err := os.Lstat(path); err == nil {
-			return "", "", repositoryKeyMismatch()
+			// Keys created before fingerprint receipts are adopted once, after
+			// the same private-file and key checks used for recorded identities.
+			identity, err := a.publicIdentityPath(ctx, "repository", path)
+			if err != nil {
+				return "", "", err
+			}
+			if err := a.owner.c.store.SetRepositorySSHKey(ctx, r.ID, identity.Fingerprint); err != nil {
+				return "", "", err
+			}
+			return path, identity.Fingerprint, nil
 		} else if !os.IsNotExist(err) {
 			return "", "", err
 		}
@@ -115,6 +126,8 @@ func (a serverAdministration) removeRepositoryKey(id int64) error {
 }
 
 func (a serverAdministration) changeRepositoryKey(ctx context.Context, r stateport.Repository, operation string) error {
+	a.owner.repoKeyMu.Lock()
+	defer a.owner.repoKeyMu.Unlock()
 	current, err := a.owner.c.store.Repository(ctx, r.Canonical, nil)
 	if err != nil {
 		return err
