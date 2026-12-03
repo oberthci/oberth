@@ -17,14 +17,23 @@ func (a application) waitRun(ctx context.Context, remote *client.Client, call re
 	if err := json.Unmarshal(call.input, &args); err != nil {
 		return nil, false, err
 	}
+	data := json.RawMessage(`{"timed_out":true}`)
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
-		data, refused, err := callRemote(ctx, remote, call)
-		if err != nil || refused {
-			return data, refused, err
+		// Retries and response reads share the original wait's remaining budget.
+		request, cancel := context.WithTimeout(ctx, deadline.Sub(a.config.Time()))
+		next, refused, err := callRemote(request, remote, call)
+		expired := err != nil && request.Err() == context.DeadlineExceeded && ctx.Err() == nil
+		cancel()
+		if expired {
+			return data, false, nil
 		}
+		if err != nil || refused {
+			return next, refused, err
+		}
+		data = next
 		var result apicontract.WaitResult
 		if err := json.Unmarshal(data, &result); err != nil {
 			return nil, false, err
