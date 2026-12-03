@@ -10,7 +10,9 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -369,5 +371,57 @@ func TestForgeKeyRefusalKeepsLongForgeOutOfBoundedReason(t *testing.T) {
 	problem := publicerr.Classify(err)
 	if problem.Reason() != forgeKeyRefusedReason || publicerr.CheckMessage(problem.Reason(), 40) != nil || publicerr.CheckMessage(problem.Remedy(), 120) != nil || !strings.Contains(strings.Join(problem.Context, "\n"), host) {
 		t.Fatal("long forge address broke the bounded diagnostic")
+	}
+}
+
+func TestUpstreamSharedKeyImportsSerializeWriteAndProbe(t *testing.T) {
+	a := upstreamKeyAdministration(t, "a", "b")
+	prepareUpstreamKeyProbes(t, a, []string{"a", "b"})
+	first, _ := replacementUpstreamKey(t)
+	second, _ := replacementUpstreamKey(t)
+	entered, advanced, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	a.owner.checks = &app.Checks{Deadline: context.WithTimeout, Git: keyProbeGit{read: func(ctx context.Context, _, _ string) (gitport.Ref, error) {
+		switch calls.Add(1) {
+		case 1:
+			close(entered)
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return gitport.Ref{}, ctx.Err()
+			}
+		case 2:
+			close(advanced)
+		}
+		return gitport.Ref{}, nil
+	}}}
+	results := make(chan error, 2)
+	go func() {
+		_, err := a.PersistKey(t.Context(), apicontract.UpstreamProvideKeyArgs{Name: "a", PrivateKey: first, Shared: true})
+		results <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first import never reached its probe")
+	}
+	go func() {
+		_, err := a.PersistKey(t.Context(), apicontract.UpstreamProvideKeyArgs{Name: "b", PrivateKey: second, Shared: true})
+		results <- err
+	}()
+	overlapped := false
+	select {
+	case <-advanced:
+		overlapped = true
+	case <-time.After(5 * time.Second):
+	}
+	close(release)
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Fatal("concurrent key import failed", err)
+		}
+	}
+	if overlapped {
+		t.Fatal("concurrent import replaced the key before the first probe completed")
 	}
 }
