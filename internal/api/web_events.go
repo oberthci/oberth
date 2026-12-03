@@ -32,5 +32,5 @@ func (s *Server) webEventWait(w http.ResponseWriter, r *http.Request, c apicontr
 		s.writeError(w, r, refusal("restarting"), http.StatusServiceUnavailable)
 		return
 	}
-	s.action("events_wait")(w, r, c)
+	s.action("events_wait")(w, r, c) //nolint:contextcheck // The action derives its budget and drain context from this request.
 }
