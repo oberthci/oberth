@@ -32,6 +32,7 @@ func namespaceRuntime(t *testing.T) holdRuntime {
 	t.Helper()
 	r, _ := testHoldRuntime(t)
 	r.root = filepath.Join(os.Getenv("OBERTH_HOLD_TEST_ROOT"), "state")
+	r.socket = filepath.Join(r.root, "hold.sock")
 	r.rerunPeer = serverRerunPeer
 	return r
 }

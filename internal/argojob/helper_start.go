@@ -27,6 +27,9 @@ type holdRuntime struct {
 	start           func([]string) (*inspection, error)
 	quiesce         func(context.Context) error
 	root            string
+	socket          string
+	listen          func(context.Context, string) (net.Listener, error)
+	listener        net.Listener
 	sourceRoot      string
 	env             func(string) string
 	now             func() time.Time
@@ -47,13 +50,16 @@ type holdConfig struct {
 
 // RunHold is the executable entry for oberth-hold and internal-hold install.
 func RunHold(ctx context.Context, args []string, streams HoldIO) int {
-	return holdEntry(ctx, args, streams, holdState)
+	runtime := holdRuntime{root: holdState, listen: bindHoldSocket}
+	return holdEntry(ctx, args, streams, runtime)
 }
-func holdEntry(ctx context.Context, args []string, streams HoldIO, root string) int {
+func holdEntry(ctx context.Context, args []string, streams HoldIO, runtime holdRuntime) int {
 	signals := make(chan os.Signal, 32)
 	signal.Notify(signals)
 	defer signal.Stop(signals)
-	runtime := holdRuntime{root: root, start: startInspection, quiesce: quiesceHoldProcesses, env: os.Getenv, now: clock.RealClock{}.Now, after: time.After, signals: signals, rerunPeer: serverRerunPeer}
+	runtime.start, runtime.quiesce, runtime.env = startInspection, quiesceHoldProcesses, os.Getenv
+	runtime.now, runtime.after = clock.RealClock{}.Now, time.After
+	runtime.signals, runtime.rerunPeer = signals, serverRerunPeer
 	return runtime.dispatch(ctx, args, streams)
 }
 func (r holdRuntime) dispatch(ctx context.Context, args []string, streams HoldIO) int {
@@ -133,6 +139,11 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 	if err != nil {
 		return holdDiagnostic(streams.Err, 125, err)
 	}
+	r.listener, err = r.listen(ctx, r.socketName(c.uid))
+	if err != nil {
+		return holdDiagnostic(streams.Err, 125, fmt.Errorf("%w; abandon the hold", err))
+	}
+	defer r.listener.Close()
 	r.cwd, _ = os.Getwd()
 	r.commandEnv = os.Environ()
 	cmd := exec.Command(argv[0], argv[1:]...)

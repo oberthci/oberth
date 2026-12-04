@@ -50,8 +50,13 @@ func checkBlockedHoldDiagnostic(t *testing.T, phase string) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	r.listener, err = r.listen(t.Context(), r.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.listener.Close()
 	ended := make(chan int, 1)
-	go func() { ended <- r.hold(ctx, c, 7, w) }()
+	go func() { code := r.hold(ctx, c, 7, w); _ = r.listener.Close(); ended <- code }()
 	timer := <-clock.timers
 	if phase != "command exited" {
 		<-w.initial

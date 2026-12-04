@@ -2,7 +2,9 @@ package argojob
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -51,7 +53,7 @@ func testHoldRuntime(t *testing.T) (holdRuntime, *holdTestClock) {
 	clock := newHoldTestClock()
 	root := holdTempDir(t)
 	values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "1200", "OBERTH_HOLD_POD_UID": "uid", "OBERTH_HOLD_PROTOCOL": "3"}
-	return holdRuntime{root: root, start: startInspection, env: func(key string) string { return values[key] }, now: clock.Now, after: clock.After, signals: make(chan os.Signal, 8), rerunPeer: func(net.Conn) bool { return true }}, clock
+	return holdRuntime{root: root, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, start: startInspection, env: func(key string) string { return values[key] }, now: clock.Now, after: clock.After, signals: make(chan os.Signal, 8), rerunPeer: func(net.Conn) bool { return true }}, clock
 }
 func testHoldOwner(t *testing.T) (*holdOwner, string, *holdTestClock) {
 	t.Helper()
@@ -395,7 +397,7 @@ func TestBHelperFailureBindAndSignals(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(r.root, "hold.sock"), []byte("occupied"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := r.dispatch(t.Context(), []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard}); code != 7 {
+	if code := r.dispatch(t.Context(), []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard}); code != 125 {
 		t.Fatal(code)
 	}
 	earlier, _ := testHoldRuntime(t)
@@ -426,4 +428,11 @@ func cleanupInspection(t *testing.T, child *inspection) {
 			_ = syscall.Kill(-child.cmd.Process.Pid, syscall.SIGKILL)
 		}
 	})
+}
+
+func listenTestHoldSocket(_ context.Context, path string) (net.Listener, error) {
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		return nil, fmt.Errorf("hold socket name taken")
+	}
+	return net.Listen("unix", path)
 }

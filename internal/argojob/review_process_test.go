@@ -240,7 +240,7 @@ func TestReviewHelperProcessEntry(t *testing.T) {
 	}
 	signals := make(chan os.Signal, 8)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT)
-	r := holdRuntime{root: os.Getenv("REVIEW_ROOT"), start: startInspection, env: os.Getenv, now: clock.RealClock{}.Now, after: time.After, signals: signals}
+	r := holdRuntime{root: os.Getenv("REVIEW_ROOT"), socket: filepath.Join(os.Getenv("REVIEW_ROOT"), "hold.sock"), listen: listenTestHoldSocket, start: startInspection, env: os.Getenv, now: clock.RealClock{}.Now, after: time.After, signals: signals}
 	var args []string
 	_ = json.Unmarshal([]byte(os.Getenv("REVIEW_ARGS")), &args)
 	os.Exit(r.dispatch(context.Background(), args, HoldIO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}))

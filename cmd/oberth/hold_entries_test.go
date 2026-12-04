@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func TestHeldExecutableEntriesWithoutProfile(t *testing.T) {
+func TestHoldExecutableEntriesWithoutProfile(t *testing.T) {
 	t.Parallel()
 	binary := composeBinary(t)
 	destination := t.TempDir()

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -15,9 +14,9 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 	if err != nil {
 		return holdDiagnostic(streams.Err, 120, err)
 	}
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(r.root, "hold.sock"))
+	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", r.socketName(request.UID))
 	if err != nil {
-		return holdDiagnostic(streams.Err, 122, fmt.Errorf("hold is no longer available"))
+		return finishHoldClient(holdUnavailableFrame(request), streams, probe)
 	}
 	defer conn.Close()
 	done := make(chan struct{})
@@ -121,4 +120,8 @@ func holdClientOption(request *holdRequest, option, value string) error {
 		return fmt.Errorf("unknown option %s", strings.TrimSpace(option))
 	}
 	return nil
+}
+
+func holdUnavailableFrame(request holdRequest) holdFrame {
+	return holdFrame{Type: "closed", Generation: request.Generation, OperationID: request.OperationID, Reason: "hold owner unavailable", Remedy: "Abandon the hold."}
 }

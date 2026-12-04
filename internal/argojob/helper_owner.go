@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -70,27 +68,11 @@ func newHoldOwner(ctx context.Context, r holdRuntime, c holdConfig, code int) *h
 
 func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnostic io.Writer) int {
 	r.streams.Err = diagnostic
-	path := filepath.Join(r.root, "hold.sock")
-	// Darwin bind follows dangling symlinks; an occupied path cannot own a hold.
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		if err == nil {
-			err = fmt.Errorf("hold socket path already exists")
-		}
-		return holdDiagnostic(diagnostic, code, err)
-	}
 	o := newHoldOwner(ctx, r, c, code)
 	timer := r.after(o.timeLeft())
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	if err != nil {
-		return holdDiagnostic(diagnostic, code, err)
-	}
-	defer listener.Close()
 	defer o.close()
 	defer o.saveResult()
-	if err = os.Chmod(listener.Addr().String(), 0600); err != nil {
-		return holdDiagnostic(diagnostic, code, err)
-	}
-	go o.serve(ctx, listener)
+	go o.serve(ctx, r.listener)
 	diagnostics := newHoldDiagnostics(diagnostic)
 	defer close(diagnostics)
 	holdFailureDiagnostic(code, o.effectiveDeadline(ctx), diagnostics)

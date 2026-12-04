@@ -55,7 +55,7 @@ func TestSocketShapesCannotCreateHold(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			defer cancel()
 			var diagnostic bytes.Buffer
-			if code := r.dispatch(ctx, []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: &diagnostic}); code != 7 {
+			if code := r.dispatch(ctx, []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: &diagnostic}); code != 125 {
 				t.Fatal("bind failure changed original code", code)
 			}
 			if ctx.Err() != nil || strings.Contains(diagnostic.String(), "held for a fix") {

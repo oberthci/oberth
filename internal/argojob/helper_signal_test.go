@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// The state root is the only injected input; holdEntry is the production
+// Portable tests inject the state root and socket; holdEntry is the production
 // subscription and dispatch used by RunHold, without an alternate signal path.
 func TestReviewPublicEntrySignalChild(t *testing.T) {
 	if os.Getenv("OBERTH_REVIEW_CHILD") != "1" {
@@ -23,7 +23,7 @@ func TestReviewPublicEntrySignalChild(t *testing.T) {
 	if os.Getenv("OBERTH_REVIEW_ROUTINE") == "1" {
 		script = `trap 'printf forwarded > "$1"; exit 0' CHLD URG WINCH PIPE; printf ready; read line; exit 7`
 	}
-	code := holdEntry(context.Background(), []string{"run", "--", "sh", "-c", script, "sh", os.Getenv("OBERTH_REVIEW_MARKER")}, HoldIO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, os.Getenv("OBERTH_REVIEW_ROOT"))
+	code := holdEntry(context.Background(), []string{"run", "--", "sh", "-c", script, "sh", os.Getenv("OBERTH_REVIEW_MARKER")}, HoldIO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, holdRuntime{root: os.Getenv("OBERTH_REVIEW_ROOT"), socket: filepath.Join(os.Getenv("OBERTH_REVIEW_ROOT"), "hold.sock"), listen: listenTestHoldSocket})
 	os.Exit(code)
 }
 func signalEntryProcess(t *testing.T, routine bool) (*exec.Cmd, io.WriteCloser, io.Reader, string, string) {

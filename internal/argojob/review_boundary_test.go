@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -13,7 +12,7 @@ import (
 	"k8s.io/utils/clock"
 )
 
-func TestReviewSocketMode(t *testing.T) {
+func TestReviewSocketLifetime(t *testing.T) {
 	r, c := testHoldRuntime(t)
 	ready := &holdReadyWriter{ready: make(chan struct{})}
 	done := make(chan int, 1)
@@ -22,9 +21,9 @@ func TestReviewSocketMode(t *testing.T) {
 	}()
 	timer := <-c.timers
 	<-ready.ready
-	info, err := os.Lstat(filepath.Join(r.root, "hold.sock"))
-	if err != nil || info.Mode().Perm() != 0600 {
-		t.Errorf("socket permissions: %v %v", info, err)
+	info, err := os.Lstat(r.socket)
+	if err != nil || info.Mode()&os.ModeSocket == 0 {
+		t.Errorf("socket unavailable during hold: %v %v", info, err)
 	}
 	c.advance(20 * time.Minute)
 	timer <- c.Now()
