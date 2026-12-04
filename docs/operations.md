@@ -98,13 +98,13 @@ put that approval prints. `oberth access revoke` takes no condition flag and del
 `access dismiss` handles pending requests. Declarations grant nothing; audit records requests.
 A `device` grant hands out a device; see [secret writes](pipelines.md#secrets-and-identity).
 Approve resource grants with the [recipe](pipelines.md#kubernetes-resources-and-virtual-machines).
-Admins delegate: `oberth access allow --kind release-rerun|release-identity --repo <repo>
---identity <uplink>`; list/revoke same tuple (live scope). Exact repos only; no upstream scope.
-Latest failed release: infra failures uncapped, others one delegated rerun per tag, then admin.
-Admin reruns do not count. Exact plans and complete receipts (all retries) must prove no run of its
-ref reached publish/credentials. Unknown proof refuses; rerun audits name failed steps and reasons.
+Admins delegate: `oberth access allow --kind release-rerun|release-identity --repo <repo> --identity
+<uplink>`; list/revoke same tuple (live scope). Only exact repositories are supported;
+upstream-scoped delegations are unavailable. Latest failed release only; non-infra failures get one
+delegated rerun per tag (admin ones don't count). Exact plans and complete receipts (all retries)
+must prove no run of its ref reached publish/credentials. Unknown proof refuses.
 Identity confirms a pending recipe's exact file/step/audience before any publish or identity grant.
-Revoked grants block. `delegation.used` audits grant ID, target and outcome; audit failure refuses.
+Revoked grants block. `delegation.used` audits grant, target, outcome, failed steps; error refuses.
 Live pins: `oberth access allow --kind source-pin <consumer> <producer>`; no drain or key rotation.
 Revoke: `oberth access revoke <consumer> --kind source-pin --producer <producer>`; audited.
 Decisions: `oberth access list --kind source-pin --revoked`. Revocations override installer pins.
