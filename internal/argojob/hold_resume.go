@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -117,6 +118,8 @@ func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
 	}
 	reason := ""
 	switch frame.Refusal {
+	case "hold_source_unsealed":
+		return assistpatch.Refuse("source capture required")
 	case "hold_input_changed":
 		reason = "input artifact changed"
 	case "hold_input_timeout":

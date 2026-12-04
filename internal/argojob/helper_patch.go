@@ -3,9 +3,11 @@ package argojob
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
@@ -34,7 +36,16 @@ func (o *holdOwner) captureEntry(ctx context.Context) {
 	o.snapshot, o.captureErr = assistpatch.SnapshotRoot(ctx, o.sourceRoot())
 }
 func (o *holdOwner) readManifest() error {
-	b, err := os.ReadFile(filepath.Join(o.runtime.root, assistpatch.ManifestFile))
+	f, err := os.OpenFile(filepath.Join(o.runtime.root, assistpatch.ManifestFile), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return assistpatch.CaptureUnavailable()
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > assistpatch.MaxManifest {
+		return assistpatch.CaptureUnavailable()
+	}
+	b, err := io.ReadAll(io.LimitReader(f, assistpatch.MaxManifest+1))
 	if err != nil {
 		return assistpatch.CaptureUnavailable()
 	}
@@ -48,6 +59,10 @@ func (o *holdOwner) readManifest() error {
 	maps.Copy(o.delivered, m.Files)
 	return nil
 }
+func (o *holdOwner) sourceUnsealed() bool {
+	return o.runtime.env("OBERTH_HOLD_SOURCE") == "1" && !o.captured
+}
+
 func (o *holdOwner) acceptCapture() {
 	if !o.captured {
 		return

@@ -229,6 +229,9 @@ func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, hold
 		return nil, frame, nil, r.Op == "release" && frame.Type == "closed" && frame.OperationID == r.OperationID
 	}
 	if r.Op == "rerun" {
+		if o.sourceUnsealed() {
+			return nil, holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Refusal: "hold_source_unsealed", Reason: "source capture required"}, nil, false
+		}
 		o.publishStatusLocked(true)
 		wasClosing := o.closing
 		o.stopLocked()
