@@ -129,7 +129,7 @@ func checkHoldProbeBatchBound(t *testing.T, f *liveResumeFixture, other nativebi
 	if observed.IsZero() || observed.Sub(start) > bound {
 		t.Fatalf("another run waited %s for eight hanging probes; bound %s", observed.Sub(start), bound)
 	}
-	if calls.Load() != 4 || active.Load() != 0 {
+	if calls.Load() != 8 || active.Load() != 0 {
 		t.Fatal("batch did not bound or join its workers", calls.Load(), active.Load())
 	}
 	t.Logf("another run observed after %s with eight hanging execs (bound %s)", observed.Sub(start), bound)
@@ -231,5 +231,70 @@ func checkProbeHeldGeneration(t *testing.T, rows []model.LiveHold, want int64) {
 	}
 	if h := rows[index]; h.Generation != want || h.AvailabilityUnknown {
 		t.Fatal("healthy held pod lost its one-second cadence", want, h)
+	}
+}
+
+func TestHoldProbeHungPodBacksOffAndClearsHeldState(t *testing.T) {
+	f := liveResume(t)
+	synctest.Test(t, func(t *testing.T) {
+		wall := clock.RealClock{}.Now
+		f.config.Now = wall
+		start := wall()
+		transport := f.pods.ExecFunc
+		var hung atomic.Bool
+		attempts := make(chan int, 64)
+		f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+			if !hung.Load() {
+				return transport(ctx, q)
+			}
+			attempts <- int(wall().Sub(start) / time.Second)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		e := argojob.New(f.config)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- e.Run(ctx) }()
+		defer func() {
+			cancel()
+			if err := <-done; !errors.Is(err, context.Canceled) {
+				t.Error(err)
+			}
+		}()
+		synctest.Wait()
+		r, err := f.config.Runs.Run(ctx, f.request.Binding.RunID)
+		compositionOK(t, err)
+		rows, err := e.LiveHolds(ctx, r)
+		compositionOK(t, err)
+		checkObservedRead(t, rows, "held")
+		hung.Store(true)
+		for second := 1; second <= 54; second++ {
+			<-time.After(time.Second)
+			synctest.Wait()
+			before := len(attempts)
+			rows, err = e.LiveHolds(ctx, r)
+			compositionOK(t, err)
+			if second >= 2 {
+				checkHungProbeReceipt(t, rows)
+			}
+			if len(attempts) != before {
+				t.Fatal("cached read executed a hung probe", before, len(attempts))
+			}
+		}
+		want := []int{1, 3, 6, 11, 20, 36, 52}
+		var got []int
+		for len(attempts) > 0 {
+			got = append(got, <-attempts)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatal("hung Ready pod did not back off to 15s between completed attempts", got, want)
+		}
+	})
+}
+
+func checkHungProbeReceipt(t *testing.T, rows []model.LiveHold) {
+	t.Helper()
+	if len(rows) != 1 || !rows[0].AvailabilityUnknown || rows[0].Actionable || rows[0].State == "held" || rows[0].Generation != 0 {
+		t.Error("timed-out pod retained its held receipt", rows)
 	}
 }

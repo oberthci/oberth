@@ -349,7 +349,7 @@ func TestHoldDiscoveryBoundsSlowStatusExec(t *testing.T) {
 			calls++
 			start := wall()
 			<-ctx.Done()
-			if elapsed := wall().Sub(start); elapsed != 2*time.Second {
+			if elapsed := wall().Sub(start); elapsed != time.Second {
 				t.Errorf("discovery status exec held the observer for %s", elapsed)
 			}
 			return ctx.Err()
@@ -360,8 +360,8 @@ func TestHoldDiscoveryBoundsSlowStatusExec(t *testing.T) {
 		if err := e.Run(ctx); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatal(err)
 		}
-		if calls != 2 {
-			t.Fatal("shared cutoff did not retry on the next one-second cycle", calls)
+		if calls != 1 {
+			t.Fatal("timed-out not-Ready pod bypassed its 15s cadence", calls)
 		}
 		r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 		compositionOK(t, err)

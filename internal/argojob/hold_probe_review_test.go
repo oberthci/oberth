@@ -79,23 +79,68 @@ func checkReviewReadyTransition(t *testing.T, failures int) {
 }
 
 func TestHoldProbeSharedBudgetDoesNotChangeFailureState(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		now := clock.RealClock{}.Now
-		pods := &reviewProbePods{exec: func(ctx context.Context, _ ExecRequest) error { <-ctx.Done(); return ctx.Err() }}
-		e := reviewProbeExecutor(t, pods, now)
-		p := reviewProbe(0, true)
-		memo := p.observation
-		memo.active, memo.backoff, memo.next = true, 2*time.Second, now().Add(-time.Second)
-		memo.hold.State, memo.hold.Generation = "held", 7
-		e.holdObservations[p.key] = memo
-		ctx, cancel := context.WithTimeout(t.Context(), 350*time.Millisecond)
-		defer cancel()
-		h := e.discoverHold(ctx, p.observation, p.key)
-		got := e.holdObservations[p.key]
-		if got.backoff != memo.backoff || !got.next.Equal(memo.next) || !reflect.DeepEqual(h, memo.hold) {
-			t.Fatal("shared cutoff changed a pod's failure state, due time or receipt", got, memo, h)
-		}
-	})
+	for _, delay := range []time.Duration{0, time.Second} {
+		t.Run(delay.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { checkReviewSharedCutoff(t, delay) })
+		})
+	}
+}
+
+func checkReviewSharedCutoff(t *testing.T, delay time.Duration) {
+	t.Helper()
+	now := clock.RealClock{}.Now
+	pods := &reviewProbePods{exec: func(ctx context.Context, _ ExecRequest) error {
+		<-ctx.Done()
+		<-time.After(delay)
+		return ctx.Err()
+	}}
+	e := reviewProbeExecutor(t, pods, now)
+	p := reviewProbe(0, true)
+	memo := p.observation
+	memo.active, memo.backoff, memo.next = true, 2*time.Second, now().Add(-time.Second)
+	memo.hold.State, memo.hold.Generation = "held", 7
+	e.holdObservations[p.key] = memo
+	ctx, cancel := context.WithTimeout(t.Context(), 350*time.Millisecond)
+	defer cancel()
+	h := e.discoverHold(ctx, p.observation, p.key)
+	got := e.holdObservations[p.key]
+	if got.backoff != memo.backoff || !got.next.Equal(memo.next) || !reflect.DeepEqual(h, memo.hold) {
+		t.Fatal("shared cutoff changed a pod's failure state, due time or receipt", got, memo, h)
+	}
+}
+
+func TestHoldProbeOwnTimeoutClearsHeldState(t *testing.T) {
+	for _, delay := range []time.Duration{0, time.Second} {
+		t.Run(delay.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { checkReviewOwnTimeout(t, delay) })
+		})
+	}
+}
+
+func checkReviewOwnTimeout(t *testing.T, delay time.Duration) {
+	t.Helper()
+	now := clock.RealClock{}.Now
+	pods := &reviewProbePods{exec: func(ctx context.Context, _ ExecRequest) error {
+		<-ctx.Done()
+		<-time.After(delay)
+		return ctx.Err()
+	}}
+	e := reviewProbeExecutor(t, pods, now)
+	p := reviewProbe(0, true)
+	memo := p.observation
+	memo.active, memo.backoff, memo.next = true, 2*time.Second, now().Add(-time.Second)
+	memo.hold.State, memo.hold.Generation = "held", 7
+	e.holdObservations[p.key] = memo
+	ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+	defer cancel()
+	h := e.discoverHold(ctx, p.observation, p.key)
+	got := e.holdObservations[p.key]
+	if got.backoff != 4*time.Second || !got.next.Equal(got.probed.Add(got.backoff)) {
+		t.Error("own timeout did not increase failure backoff", got)
+	}
+	if !h.AvailabilityUnknown || h.State == "held" || h.Actionable || h.Generation != 0 {
+		t.Error("own timeout retained stale held state", h)
+	}
 }
 
 func TestHoldProbeSkippedPodsRunInNextCycle(t *testing.T) {
@@ -122,7 +167,6 @@ func checkReviewProbeFairness(t *testing.T, known bool) {
 		return ctx.Err()
 	}}
 	e := reviewProbeExecutor(t, pods, clock.RealClock{}.Now)
-	e.config.ObservationTimeout = 350 * time.Millisecond
 	probes := make([]holdProbe, 8)
 	for i := range probes {
 		probes[i] = reviewProbe(i, !known)
@@ -142,7 +186,9 @@ func checkReviewProbeFairness(t *testing.T, known bool) {
 		for i := range probes {
 			probes[i].next = e.holdObservations[probes[i].key].next
 		}
-		e.probeHolds(t.Context(), make([]model.LiveHold, 8), probes)
+		ctx, cancel := context.WithTimeout(t.Context(), 350*time.Millisecond)
+		e.probeHolds(ctx, make([]model.LiveHold, 8), probes)
+		cancel()
 		mu.Lock()
 		previousSkipped = checkReviewProbeCycle(t, calls, before, previousSkipped)
 		if cycle == 1 && len(calls) != 8 {

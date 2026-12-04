@@ -176,19 +176,12 @@ func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, 
 }
 
 func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold) (error, bool) {
-	probe, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
+	timeout := errors.New("hold probe timeout")
+	probe, cancel := context.WithTimeoutCause(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout)/2, timeout)
 	defer cancel()
-	if shared, ok := ctx.Deadline(); ok {
-		deadline, _ := probe.Deadline()
-		if !deadline.Before(shared) {
-			// Reuse the shared timer when it supplies the per-exec bound. Equal
-			// timers can otherwise fire the child before the shared context.
-			cancel()
-			probe = ctx
-		}
-	}
 	err := e.queryHoldStatus(probe, h)
-	cutoff := ctx.Err() != nil
+	// The first cancellation wins, even if exec returns after both deadlines.
+	cutoff := ctx.Err() != nil && !errors.Is(context.Cause(probe), timeout)
 	if err != nil && (!cutoff || !errors.Is(err, ctx.Err())) {
 		e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
 	}
