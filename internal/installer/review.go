@@ -92,6 +92,7 @@ func review(p *Plan, release string) []string {
 func reviewSettings(p *Plan, values map[string]any) []string {
 	var lines []string
 	before, _ := inputs(p.release.chart, p.history.Choices.Values, p.choices.Namespace)
+	reviewHistoricalRunSizing(before, p.history.Choices.Values)
 	origins := statusOrigins(p.choices, p.history.Choices.Values)
 	for _, setting := range []struct{ label, section, key, flag, choice string }{
 		{"Parallel runs", "runs", "parallel", "--parallel N", ""},

@@ -4,37 +4,26 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"sigs.k8s.io/yaml"
 )
 
-func TestHostGuideRecipeMatchesValidatedProfile(t *testing.T) {
+func TestHostGuideLinksCanonicalNativeRecipe(t *testing.T) {
 	raw, err := os.ReadFile("../../docs/operations.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, section, ok := strings.Cut(string(raw), "## Single-node host recipe\n")
-	if !ok {
-		t.Fatal("missing operator recipe")
+	if !strings.Contains(string(raw), "k3s >=1.32") || !strings.Contains(string(raw), "../hack/capacity/README.md#s1a-host-profile") {
+		t.Fatal("operator guide omits host version or canonical recipe")
 	}
-	_, block, ok := strings.Cut(section, "```yaml\n")
-	if !ok {
-		t.Fatal("missing exact native configuration")
-	}
-	block, _, ok = strings.Cut(block, "\n```")
-	if !ok {
-		t.Fatal("unclosed native configuration")
-	}
-	var got map[string]any
-	if err := yaml.Unmarshal([]byte(block), &got); err != nil {
+	recipe, err := os.ReadFile("../../hack/capacity/README.md")
+	if err != nil {
 		t.Fatal(err)
 	}
-	want := hostFixture(t)
-	want["kubeReserved"] = map[string]any{}
-	if !reflectHostEqual(got, want) {
-		t.Fatal("operator recipe differs from validated native profile", got, want)
+	for _, required := range []string{"## S1a: host profile", "../../internal/installer/kubelet-profile.yaml", "/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/", "remove conflicting kubelet CLI flags", "save exact prior", "restart k3s once", "node configz and status"} {
+		if !strings.Contains(string(recipe), required) {
+			t.Fatal("native recipe omits", required)
+		}
 	}
-	if !strings.Contains(section, "/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/") || !strings.Contains(section, "k3s >=1.32") {
-		t.Fatal("recipe omits host path/version boundary")
+	if differences := ReviewHost(hostFixture(t)); len(differences) != 1 || !strings.Contains(differences[0], "matches") {
+		t.Fatal("linked native configuration is not the validated profile", differences)
 	}
 }

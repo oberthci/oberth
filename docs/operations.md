@@ -5,7 +5,9 @@ the new release. [Installation](install.md) covers upgrades, backups and unseal.
 below v0.30.28 revoke all release delegations; a dead server takes
 `--force-downgrade-without-grant-check`. Repeated not ready results never authorize an upgrade,
 rollback or restart. Inspect the reported component and remedy; keep observing runs in flight.
-Maintenance needs explicit authorization for its target and changes after reviewing active runs.
+Maintenance needs explicit authorization for its target and changes after reviewing active runs. For
+k3s >=1.32 host changes, follow the [single-node
+recipe](../hack/capacity/README.md#s1a-host-profile) and its exact native drop-in.
 ## Read a failure
 ```sh
 oberth run list

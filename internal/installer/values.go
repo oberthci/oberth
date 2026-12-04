@@ -33,6 +33,9 @@ func values(r Release, c Choices, stored map[string]any) (map[string]any, error)
 		return nil, described("service-port-chart", nil, fmt.Sprintf("HTTPS Service port: %d", c.HTTPSServicePort))
 	}
 	saved := operatorValues(stored)
+	if !c.keepAdministrator {
+		saved = migrateSizedParallel(saved, r.chart.Values["runs"])
+	}
 	if c.replaceValues {
 		saved = nil
 	}

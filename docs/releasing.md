@@ -1,4 +1,5 @@
 # Release a tested commit
+
 ## Release your project
 
 Put your publisher in `.oberth/release.yaml`; provision [grants](pipelines.md#secrets-and-identity).
@@ -12,14 +13,17 @@ git switch --detach <resulting-commit-sha>
 # Wait for passing, unassisted CI; if default moved, inspect its head and evidence first.
 oberth release v0.1.0
 ```
+
 Release checks eligibility and grants before creating/pushing a tag; refusals create none. Follow
 printed grant remedies and retry. Existing tags require the same commit. Confirm the run and
 [publication receipt](operations.md#retention-and-publication).
 `check --local` selects no release run or release-tier grants; `release` tags without a dry run.
+
 ## Agent promotion
 
 Commit `uplinks_may_promote: true` in `.oberth/promotion.yaml` to permit uplink promotion; passing
 unassisted evidence is still required, and direct default-branch pushes remain refused.
+
 ## Maintainer release preparation
 
 `vX.Y.Z`, packaging `-rN` and prerelease `-rc.N` release (N ≥ 1; no leading zeros or suffix mixes):
@@ -38,6 +42,7 @@ Release files are assets of the tag's GitHub release. Set `release-config.origin
 `https://github.com/oberthci/oberth/releases/download`, the
 [canonical address](../internal/releaseverify/origin.go); scripts refuse other addresses.
 Signatures are checked only against the committed pinned key; no public log is used.
+
 ## Release Oberth through Oberth
 
 Push green CI, promote, wait for the promotion to deliver, then release strictly above `latest`.
@@ -72,6 +77,7 @@ oberth secret put --repo '<repo>' --file .oberth/build.yaml --step lint-and-guar
 oberth secret put --repo '<repo>' --file .oberth/build.yaml --step lint-and-guards-pass \
   oberth/policy/identity < <identity-file>
 ```
+
 Both stay outside Git; pushers can read them. The identity is the commits' one `Name <email>` line.
 Registry pushes use workload identity federation:
 [setup](https://cloud.google.com/iam/docs/workload-identity-federation-with-kubernetes).
@@ -88,6 +94,7 @@ Exchange failure stops the push; no stored registry login is used. The release n
 - `oberth/data/release/signing` (step `release-files-signed`): the pinned private `release.key`.
 - `oberth/data/release/github-token` (steps `release-published-immutable` and
   `latest-advanced-monotonic`): a token with read/write contents on this repository only.
+
 ```sh
 oberth secret put --repo '<repo>' --file .oberth/release.yaml --step release-files-signed \
   oberth/data/release/signing < <private-key-file>
@@ -96,11 +103,13 @@ oberth secret put --repo '<repo>' --file .oberth/release.yaml --step release-pub
 oberth secret put --repo '<repo>' --file .oberth/release.yaml --step latest-advanced-monotonic \
   oberth/data/release/github-token < <github-token-file>
 ```
+
 Missing grants print remedies; creating objects grants none. `secretstore exec` delivers granted
 files below `OBERTH_SECRETS_DIR` without exporting values. Check local YAML against live grants with
 [check](pipelines.md#start-with-a-complete-file). The VM install walk,
 [walk-vm.yaml](../.oberth/walk-vm.yaml), uses [file selection](pipelines.md). Its objects are in
 [walk setup](../.oberth/resources/walk-vm.yaml), with its VM capability and SSH exception.
+
 ## First release by hand
 
 Use Linux amd64, Go **go1.26.10**, Python 3, curl, Git, make, grep and `sha256sum` in a clean tree.
@@ -151,6 +160,7 @@ grep -E '"commit"|sha256:' "$RELEASE_DIR/release.json"
 ```
 Base preparation exits 0 after checking its pin; the build prints “Release bytes built.” Compare
 the printed record's commit with HEAD. Deliver the key and sign offline with closed input:
+
 ```sh
 export OBERTH_SECRETS_DIR="$RELEASE_WORK/secrets"
 mkdir -p "$OBERTH_SECRETS_DIR/oberth/data/release"
@@ -160,12 +170,14 @@ chmod 600 "$OBERTH_SECRETS_DIR/oberth/data/release/signing"
 bash hack/release.sh sign
 "$RELEASE_TOOL" verify --dir "$RELEASE_DIR" --version "$VERSION"
 ```
+
 Signing prints “Release signature verified.”; local verification prints “Release verified.” Log in
 as `oauth2accesstoken` with a short-lived access token. Only where the cloud has no federation,
 a service-account JSON key may use `_json_key`. For a workflow fallback, replace the identity
 projection and login command with `secretstore exec --`, declare and grant
 `oberth/data/release/registry/config.json` to the push step alone, and set `DOCKER_CONFIG` to its
 delivered directory. Never fall back automatically after a federation failure.
+
 ```sh
 export DOCKER_CONFIG="$RELEASE_PRIVATE/registry"
 go tool -modfile=hack/tools/crane.mod crane auth login europe-west4-docker.pkg.dev \
@@ -180,6 +192,7 @@ bash hack/release.sh verify
 "$RELEASE_TOOL" finalize --dir "$RELEASE_DIR" --version "$VERSION" --origin "$RELEASE_ORIGIN" \
   --token-file "<github-token-file>" --receipt "$RELEASE_SHARED/verified.json"
 ```
+
 Compare each printed push digest with the record's images. Push the tag to GitHub first, at the
 signed commit. Publish checks it, public image reads and existing assets before uploading a draft.
 It confirms and publishes without making it latest; it prints version, file count and destination.
@@ -189,10 +202,12 @@ retries; other bytes for a published asset refuse. Retain the receipt and build 
 By hand the token reaches the tool only as `--token-file <path>`: a file only you can read (mode
 600) outside `$RELEASE_DIR`, else it refuses. Publish uploads only the ten signed file names.
 After confirming encrypted offline key custody, delete both plaintext copies:
+
 ```sh
 python3 -c 'import pathlib,sys; [pathlib.Path(p).unlink() for p in sys.argv[1:]]' \
   "$RELEASE_WORK/release.key" "$OBERTH_SECRETS_DIR/oberth/data/release/signing"
 ```
+
 ## Release accounts
 
 Exact repo/file/step grants select deterministic release accounts for admitted release tags.
@@ -205,6 +220,7 @@ grants. See [grant operations](operations.md#grants-and-secrets) and the
 Release files are the assets of `https://github.com/oberthci/oberth/releases/tag/<version>`.
 `oberth-release <operation> --help` lists flags. Build from the trusted committed pin. Put the
 checksum list, bundle, record and release files in a clean directory, then run:
+
 ```sh
 oberth-release verify --dir <download-directory> --version <version>
 ```

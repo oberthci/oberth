@@ -1,0 +1,74 @@
+package installer
+
+import (
+	"strings"
+	"testing"
+
+	"helm.sh/helm/v3/pkg/chart/loader"
+)
+
+func TestNativeTuningReviewReadsReleaseChartDefaults(t *testing.T) {
+	ch, err := loader.Load("../../charts/oberth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Modify release bytes, rather than installer constants or operator choices.
+	for _, file := range ch.Raw {
+		switch file.Name {
+		case "templates/run-scratch.yaml":
+			file.Data = []byte(strings.Replace(string(file.Data), "defaultRequest: {ephemeral-storage: 1Gi}", "defaultRequest: {ephemeral-storage: 2Gi}\n      default: {ephemeral-storage: 16Gi}", 1))
+		case "templates/run-priority.yaml":
+			file.Data = []byte(strings.Replace(string(file.Data), `"release" 30000 "promotion" 20000 "qualification" 10000 "lint" 0`, `"release" 40000 "promotion" 25000 "qualification" 15000 "lint" 100`, 1))
+		}
+	}
+	p := &Plan{release: Release{chart: ch}, choices: Choices{Namespace: "second"}}
+	before, err := inputs(ch, nil, "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, policy := range []bool{false, true} {
+		values, err := inputs(ch, map[string]any{"runPolicy": map[string]any{"enabled": policy, "namespaces": map[string]any{"second-runs": map[string]any{"cpuMilli": 1000, "memoryMi": 1024, "pods": 10, "ephemeralGi": 16}}}}, "second")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Render(ch, values, "second"); err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Join(reviewNativeTuning(p, before, values), "\n")
+		want := []string{"PriorityClass release: 40000", "PriorityClass promotion: 25000", "PriorityClass qualification: 15000", "PriorityClass lint: 100"}
+		if policy {
+			want = append(want, "Run scratch request/container: 1Gi", "Run scratch limit/container: 8Gi")
+		} else {
+			want = append(want, "Run scratch request/container: 2Gi", "Run scratch limit/container: 16Gi")
+		}
+		for _, line := range want {
+			if !strings.Contains(lines, line) {
+				t.Fatalf("review omits %q\n%s", line, lines)
+			}
+		}
+	}
+}
+
+func TestNativeTuningReviewReadsNumericScratchQuantities(t *testing.T) {
+	ch, err := loader.Load("../../charts/oberth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := inputs(ch, map[string]any{"runPolicy": map[string]any{
+		"enabled":        true,
+		"namespaces":     map[string]any{"second-runs": map[string]any{"cpuMilli": 1000, "memoryMi": 1024, "pods": 10, "ephemeralGi": 16}},
+		"defaultRequest": map[string]any{"ephemeral-storage": 1073741824},
+		"default":        map[string]any{"ephemeral-storage": 2147483648},
+	}}, "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Render(ch, values, "second"); err != nil {
+		t.Fatal(err)
+	}
+	p := &Plan{release: Release{chart: ch}, choices: Choices{Namespace: "second"}}
+	settings := nativeTuningSettings(p, values)
+	if settings["Run scratch request/container"] != "1073741824" || settings["Run scratch limit/container"] != "2147483648" {
+		t.Fatal("review lost native numeric scratch quantities", settings)
+	}
+}

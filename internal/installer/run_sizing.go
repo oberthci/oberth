@@ -87,6 +87,33 @@ func sizedRunValues(values map[string]any, declared any) (map[string]any, error)
 	return values, nil
 }
 
+// A saved zero under the ceiling contract selects CPU sizing, never unlimited.
+func migrateSizedParallel(values map[string]any, declared any) map[string]any {
+	contract, _ := declared.(map[string]any)
+	runs, _ := values["runs"].(map[string]any)
+	if _, current := contract["effectiveParallel"]; !current || runs["sizing"] == nil || runs["effectiveParallel"] != nil || runs["parallel"] == nil {
+		return values
+	}
+	chosen, err := chosenRunParallel(runs)
+	if err != nil || chosen != 0 {
+		return values
+	}
+	return merge(values, map[string]any{"runs": map[string]any{"parallel": nil}})
+}
+
+func reviewHistoricalRunSizing(values, stored map[string]any) {
+	previous, _ := stored["runs"].(map[string]any)
+	if previous["sizing"] == nil || previous["effectiveParallel"] != nil {
+		return
+	}
+	ceiling, err := runCPUCeiling(values, previous["sizing"])
+	if err != nil {
+		return
+	}
+	runs, _ := values["runs"].(map[string]any)
+	runs["effectiveParallel"] = historicalRunCeiling(number(previous["parallel"]), ceiling, true)
+}
+
 func historicalRunDefault(runs, contract map[string]any) {
 	if runs != nil && runs["parallel"] == nil && contract["parallel"] != nil {
 		runs["parallel"] = contract["parallel"]
@@ -158,6 +185,9 @@ func controlCPURequests(values map[string]any, floors bool) (resource.Quantity, 
 func reviewRunSizing(p *Plan, values map[string]any, value string) string {
 	runs, _ := values["runs"].(map[string]any)
 	if runs["sizing"] == nil {
+		if runs["parallel"] == nil {
+			return "Parallel runs: " + value + " (fallback; --parallel auto)"
+		}
 		return "Parallel runs: " + value + " (--parallel N)"
 	}
 	chosen, _ := merge(p.release.chart.Values, p.request.Values)["runs"].(map[string]any)

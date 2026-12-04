@@ -6,6 +6,10 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"helm.sh/helm/v3/pkg/releaseutil"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	kyaml "k8s.io/apimachinery/pkg/util/yaml"
 )
 
 func reviewNativeChoices(p *Plan, values map[string]any) []string {
@@ -33,7 +37,7 @@ func reviewNativeChoices(p *Plan, values map[string]any) []string {
 }
 
 func reviewNativeTuning(p *Plan, before, values map[string]any) []string {
-	old, next := nativeTuningSettings(before), nativeTuningSettings(values)
+	old, next := nativeTuningSettings(p, before), nativeTuningSettings(p, values)
 	keys := make([]string, 0, len(old)+len(next))
 	for key := range old {
 		keys = append(keys, key)
@@ -59,18 +63,8 @@ func reviewNativeTuning(p *Plan, before, values map[string]any) []string {
 	return lines
 }
 
-func nativeTuningSettings(values map[string]any) map[string]string {
-	settings := map[string]string{"Run scratch request/container": "1Gi", "Run scratch limit/container": "none"}
-	policy, _ := values["runPolicy"].(map[string]any)
-	if policy["enabled"] == true {
-		for key, field := range map[string]string{"Run scratch request/container": "defaultRequest", "Run scratch limit/container": "default"} {
-			resources, _ := policy[field].(map[string]any)
-			settings[key] = "none"
-			if resources["ephemeral-storage"] != nil {
-				settings[key] = fmt.Sprint(resources["ephemeral-storage"])
-			}
-		}
-	}
+func nativeTuningSettings(p *Plan, values map[string]any) map[string]string {
+	settings := renderedNativeTuning(p, values)
 	argo, _ := values["argoNative"].(map[string]any)
 	controller, _ := argo["controller"].(map[string]any)
 	defaults, _ := controller["workflowDefaults"].(map[string]any)
@@ -84,13 +78,51 @@ func nativeTuningSettings(values map[string]any) map[string]string {
 	if spec["podGC"] == nil {
 		settings["Workflow podGC"] = "off; archive handoff"
 	}
-	runs, _ := values["runs"].(map[string]any)
-	classes, ok := runs["priorityClasses"].(map[string]any)
-	if !ok {
-		classes = map[string]any{"release": 30000, "promotion": 20000, "qualification": 10000, "lint": 0}
-	}
-	for name, priority := range classes {
-		settings["PriorityClass "+name] = fmt.Sprint(priority)
+	return settings
+}
+
+func renderedNativeTuning(p *Plan, values map[string]any) map[string]string {
+	settings := map[string]string{"Run scratch request/container": "none", "Run scratch limit/container": "none"}
+	files, _ := Render(p.release.chart, values, p.choices.Namespace)
+	prefix := "oberth-run-" + p.choices.Namespace + "-"
+	pipeline, _ := values["pipeline"].(map[string]any)
+	for _, file := range files {
+		for _, raw := range releaseutil.SplitManifests(file) {
+			var object unstructured.Unstructured
+			if kyaml.NewYAMLOrJSONDecoder(strings.NewReader(raw), 4096).Decode(&object) != nil {
+				continue
+			}
+			recordNativeTuning(settings, object, prefix, fmt.Sprint(pipeline["namespace"]))
+		}
 	}
 	return settings
+}
+
+func recordNativeTuning(settings map[string]string, object unstructured.Unstructured, prefix, namespace string) {
+	switch object.GetKind() {
+	case "PriorityClass":
+		if strings.HasPrefix(object.GetName(), prefix) {
+			settings["PriorityClass "+strings.TrimPrefix(object.GetName(), prefix)] = fmt.Sprint(object.Object["value"])
+		}
+	case "LimitRange":
+		if object.GetNamespace() == namespace {
+			limits, _, _ := unstructured.NestedSlice(object.Object, "spec", "limits")
+			recordScratchDefaults(settings, limits)
+		}
+	}
+}
+
+func recordScratchDefaults(settings map[string]string, limits []any) {
+	for _, item := range limits {
+		limit, _ := item.(map[string]any)
+		if limit["type"] != "Container" {
+			continue
+		}
+		for label, field := range map[string]string{"request": "defaultRequest", "limit": "default"} {
+			quantity, found, _ := unstructured.NestedFieldNoCopy(limit, field, "ephemeral-storage")
+			if found {
+				settings["Run scratch "+label+"/container"] = fmt.Sprint(quantity)
+			}
+		}
+	}
 }
