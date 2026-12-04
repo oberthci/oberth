@@ -161,6 +161,9 @@ func (s *Store) Run(ctx context.Context, id string) (stateport.Run, error) {
 	if err == nil {
 		err = readAssistHistory(ctx, tx, &r)
 	}
+	if err == nil && r.Origin.RerunOf != "" {
+		err = readRerunAuthority(ctx, tx, &r)
+	}
 	return r, err
 }
 

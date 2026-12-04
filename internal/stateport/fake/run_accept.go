@@ -92,6 +92,9 @@ func (m *runMemory) acceptRun(b stateport.BatchAcceptance, a stateport.Acceptanc
 		return stateport.Run{}, err
 	}
 	result := stateport.Run{RunSummary: stepmodel.RunSummary{Repo: r.Repo, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Status: stepmodel.RunQueued, CreatedAt: at.UTC()}, Origin: model.RunOrigin{RunCause: model.RunCause{Actor: r.Actor.Identity, Trigger: r.Trigger, ScheduleEntry: r.ScheduleEntry, AssistRequested: r.Assist != nil && *r.Assist, RerunOf: a.RerunOf}, RequestedFile: r.RequestedFile}, Revision: 1, Release: a.Release, RepositoryID: m.repos[r.Repo].ID}
+	if a.RerunOf != "" {
+		result.RerunAdmin = new(r.Actor.Admin)
+	}
 	if err := applyFakeAdmission(&result, a); err != nil {
 		return result, err
 	}

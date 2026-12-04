@@ -121,8 +121,8 @@ func (s *Service) delegatedRerun(ctx context.Context, a actor.Actor, r stateport
 	if err != nil {
 		return refuse(releaseRerunAdmin)
 	}
-	if !r.Release || r.Status != stepmodel.RunFailed || r.Failure == nil || r.Failure.Class != stepmodel.FailureInfrastructure {
-		return delegationRefusal("Needs a failed infrastructure release.")
+	if !r.Release || r.Status != stepmodel.RunFailed {
+		return delegationRefusal("Needs a failed release run.")
 	}
 	if !r.HasAdmission || !r.EvidenceComplete || !r.Admission.Plan.Exact || len(r.Admission.Plan.Entries) == 0 {
 		return delegationRefusal("Publish progress is not fully proven.")
@@ -131,6 +131,7 @@ func (s *Service) delegatedRerun(ctx context.Context, a actor.Actor, r stateport
 	if err != nil {
 		return err
 	}
+	use.FailedSteps = failedReleaseSteps(steps)
 	if err := prePublish(r, steps); err != nil {
 		return err
 	}
@@ -176,6 +177,7 @@ type delegationUse struct {
 	Actor                          actor.Actor
 	Repo, RunID, Operation, Reason string
 	GrantID, File, Step, Audience  string
+	FailedSteps                    []releaseStepFailure
 }
 
 func (use *delegationUse) grant(g stateport.GrantChange) {
@@ -194,7 +196,7 @@ func (s *Service) auditDelegation(ctx context.Context, use delegationUse, refusa
 		outcome = "refused"
 		detail = publicerr.Classify(refusal).Reason()
 	}
-	raw, _ := json.Marshal(map[string]string{"operation": use.Operation, "outcome": outcome, "run": use.RunID, "reason": detail, "grant_id": use.GrantID, "file": use.File, "step": use.Step, "audience": use.Audience})
+	raw, _ := json.Marshal(map[string]any{"failed_steps": use.FailedSteps, "operation": use.Operation, "outcome": outcome, "run": use.RunID, "reason": detail, "grant_id": use.GrantID, "file": use.File, "step": use.Step, "audience": use.Audience})
 	err := s.c.People.Admin.RecordAdministration(ctx, s.peopleAction(use.Actor, "delegation.used", use.Reason, use.Repo), model.AuditAction{Action: "delegation.used", ResourceType: "repository", ResourceID: use.Repo, Details: string(raw)})
 	return errors.Join(refusal, err)
 }

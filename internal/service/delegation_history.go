@@ -51,9 +51,21 @@ func (s *Service) unpublishedRef(ctx context.Context, original stateport.Run) er
 	first := true
 	err := s.releaseHistory(ctx, filter, func(row stateport.Run) error {
 		if first && row.ID != original.ID {
-			return delegationRefusal("Only the latest run of a release ref may be rerun.")
+			return delegationRefusal("Rerun the latest release run.")
 		}
 		first = false
+		if row.Origin.RerunOf != "" {
+			r, err := s.c.Runs.Run(ctx, row.ID)
+			if err != nil {
+				return err
+			}
+			if r.RerunAdmin == nil {
+				return delegationRefusal("Rerun authority unknown; ask an admin.")
+			}
+			if !*r.RerunAdmin {
+				return delegationRefusal("delegated rerun used; ask an admin")
+			}
+		}
 		return s.historicalPrePublish(ctx, row)
 	})
 	if err == nil && first {

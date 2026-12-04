@@ -68,7 +68,7 @@ func TestDelegatedReleaseRerunAndAudit(t *testing.T) {
 }
 
 func TestDelegatedReleaseRerunRefusesUnprovenOrPublished(t *testing.T) {
-	for _, mode := range []string{"started", "retry", "timestamp", "missing", "dynamic", "author", "other-repo", "revoked", "incomplete", "unknown", "credential", "no-boundary", "extra"} {
+	for _, mode := range []string{"started", "retry", "timestamp", "missing", "dynamic", "other-repo", "revoked", "incomplete", "unknown", "credential", "no-boundary", "extra"} {
 		t.Run(mode, func(t *testing.T) {
 			p := people(t)
 			delegate(t, p, "release-rerun")
@@ -78,8 +78,6 @@ func TestDelegatedReleaseRerunRefusesUnprovenOrPublished(t *testing.T) {
 			switch mode {
 			case "dynamic":
 				r.Admission.Plan.Exact = false
-			case "author":
-				r.Failure.Class = stepmodel.FailureAuthor
 			case "other-repo":
 				r.Repo = "origin/team/other"
 				p.f.store.native.SeedRepository(stateport.Repository{ID: 2, Canonical: r.Repo, Upstream: "origin", Name: "other"})

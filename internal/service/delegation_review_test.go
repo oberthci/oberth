@@ -218,7 +218,7 @@ func checkDelegationAuditTarget(t *testing.T, operation string) {
 	if err != nil || len(rows) == 0 {
 		t.Fatal(rows, err)
 	}
-	var details map[string]string
+	var details map[string]any
 	if err = json.Unmarshal([]byte(rows[0].Details), &details); err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func checkDelegationAuditTarget(t *testing.T, operation string) {
 	}
 }
 
-func assertDelegationGrantTarget(t *testing.T, details map[string]string, kind string) {
+func assertDelegationGrantTarget(t *testing.T, details map[string]any, kind string) {
 	t.Helper()
 	wantID := kind + ":" + repository + ":::" + caller().Identity + ":"
 	if details["grant_id"] != wantID || details["file"] != identityApproval().Workflow {

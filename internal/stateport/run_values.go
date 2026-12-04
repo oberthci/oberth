@@ -12,6 +12,9 @@ import (
 // Run joins one summary to its durable admission, origin and revision.
 // Revision fences run-control facts; native observations do not advance it.
 type Run struct {
+	// RerunAdmin is derived from the immutable receive actor, never current authority.
+	// Nil means no rerun or missing acceptance proof; it is not persisted on the run.
+	RerunAdmin   *bool `json:"-"`
 	HasAdmission bool
 	Findings     []admissioncontract.Finding
 	RepositoryID int64
@@ -133,6 +136,9 @@ type RunCancellation struct {
 
 // Clone detaches the returned projection and immutable admission from the reader.
 func (r Run) Clone() Run {
+	if r.RerunAdmin != nil {
+		r.RerunAdmin = new(*r.RerunAdmin)
+	}
 	r.Origin.PassedBeforePatch = slices.Clone(r.Origin.PassedBeforePatch)
 	r.Origin.PrePatchInFlight = slices.Clone(r.Origin.PrePatchInFlight)
 	r.Origin.ResumePlan = append(r.Origin.ResumePlan[:0:0], r.Origin.ResumePlan...)
