@@ -100,7 +100,7 @@ A `device` grant hands out a device; see [secret writes](pipelines.md#secrets-an
 Approve resource grants with the [recipe](pipelines.md#kubernetes-resources-and-virtual-machines).
 Admins delegate: `oberth access allow --kind release-rerun|release-identity --repo <repo>
 --identity <uplink>`; list/revoke same tuple (live scope). Exact repos only; no upstream scope.
-Latest failed release, any failure class: one delegated rerun per tag, then admin or new version.
+Latest failed release: infra failures uncapped, others one delegated rerun per tag, then admin.
 Admin reruns do not count. Exact plans and complete receipts (all retries) must prove no run of its
 ref reached publish/credentials. Unknown proof refuses; rerun audits name failed steps and reasons.
 Identity confirms a pending recipe's exact file/step/audience before any publish or identity grant.

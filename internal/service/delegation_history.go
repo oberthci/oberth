@@ -48,6 +48,8 @@ func (s *Service) unreleasedRepository(ctx context.Context, repo string) error {
 
 func (s *Service) unpublishedRef(ctx context.Context, original stateport.Run) error {
 	filter := stateport.RunFilter{Repositories: []string{original.Repo}, Ref: original.Ref, Limit: stateport.RunPageLimit}
+	// Infrastructure failures keep their uncapped #1998 path; the one-per-tag cap bounds other failures.
+	capped := original.Failure == nil || original.Failure.Class != stepmodel.FailureInfrastructure
 	first := true
 	err := s.releaseHistory(ctx, filter, func(row stateport.Run) error {
 		if first && row.ID != original.ID {
@@ -62,8 +64,8 @@ func (s *Service) unpublishedRef(ctx context.Context, original stateport.Run) er
 			if r.RerunAdmin == nil {
 				return delegationRefusal("Rerun authority unknown; ask an admin.")
 			}
-			if !*r.RerunAdmin {
-				return delegationRefusal("delegated rerun used; ask an admin")
+			if capped && !*r.RerunAdmin {
+				return delegationRefusal("Delegated rerun used; ask an admin.")
 			}
 		}
 		return s.historicalPrePublish(ctx, row)

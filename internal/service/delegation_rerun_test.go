@@ -73,6 +73,7 @@ func TestDelegatedReleaseOneRerunPerTag(t *testing.T) {
 	delegate(t, p, "release-rerun")
 	r := delegatedRelease(t, p)
 	r.Sequence = 1
+	r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureDeadline}
 	p.f.store.native.SeedRun(r)
 	latest := r
 	starts := 0
@@ -121,7 +122,7 @@ func seedReleaseRerun(t *testing.T, p *peopleFixture, old stateport.Run, admin b
 func assertRerunCap(t *testing.T, p *peopleFixture, id string) {
 	t.Helper()
 	call, err := p.f.s.PrepareRunRerun(t.Context(), workerCaller(), apicontract.RunRerunArgs{ID: id})
-	if _, err = execute(t.Context(), call, err); err == nil || publicerr.Classify(err).Reason() != "delegated rerun used; ask an admin" {
+	if _, err = execute(t.Context(), call, err); err == nil || publicerr.Classify(err).Reason() != "Delegated rerun used; ask an admin." {
 		t.Fatal("delegated tag cap missing", err)
 	}
 	if len(publicerr.Classify(err).Reason()) > 40 {
@@ -163,5 +164,24 @@ func TestDelegatedReleaseCapScopesTag(t *testing.T) {
 	call, err := p.f.s.PrepareRunRerun(t.Context(), workerCaller(), apicontract.RunRerunArgs{ID: fresh.ID})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal("other tag consumed cap", err)
+	}
+}
+
+func TestDelegatedReleaseInfrastructureFailuresStayUncapped(t *testing.T) {
+	p := people(t)
+	delegate(t, p, "release-rerun")
+	r := delegatedRelease(t, p)
+	r.Sequence = 1
+	p.f.store.native.SeedRun(r)
+	latest := r
+	p.f.starter.Start = func(_ context.Context, q service.StartRequest) (apicontract.Receipt, error) {
+		latest = seedReleaseRerun(t, p, latest, q.Request.Actor.Admin)
+		return apicontract.Receipt{ID: latest.ID, State: "started"}, nil
+	}
+	for attempt := range 2 {
+		call, err := p.f.s.PrepareRunRerun(t.Context(), workerCaller(), apicontract.RunRerunArgs{ID: latest.ID})
+		if _, err = execute(t.Context(), call, err); err != nil {
+			t.Fatal("infrastructure failure rerun refused", attempt, err)
+		}
 	}
 }
