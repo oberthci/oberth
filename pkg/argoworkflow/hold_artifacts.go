@@ -20,7 +20,10 @@ func (g *graph) holdArtifactRefusal(n *node) string {
 		reason := ""
 		switch {
 		case g.holdOrigins[slot{n, "in:" + a.Name}] != "":
-			reason = g.holdOrigins[slot{n, "in:" + a.Name}]
+			if g.holdOrigins[slot{n, "in:" + a.Name}] == holdSecretProducer {
+				return string(holdSecretProducer)
+			}
+			reason = string(g.holdOrigins[slot{n, "in:" + a.Name}])
 		case len(origins) == 0:
 			reason = "origin unknown"
 		case a.Path == "/work/src" && allSourceOrigins(origins):
@@ -74,7 +77,13 @@ func holdInputMountRefusal(t *wf.Template, a wf.Artifact) string {
 			return "input overlap"
 		}
 	}
-	for _, c := range containers(t) {
+	// Ordinary init containers exit before main can hold and cannot write after
+	// the digest. Restartable init containers are sidecars and can still write.
+	duringHold := *t
+	duringHold.InitContainers = slices.DeleteFunc(slices.Clone(t.InitContainers), func(c wf.UserContainer) bool {
+		return c.RestartPolicy == nil || *c.RestartPolicy != core.ContainerRestartPolicyAlways
+	})
+	for _, c := range containers(&duringHold) {
 		if holdCanRemount(c.container.SecurityContext) {
 			return "can remount"
 		}
@@ -84,7 +93,7 @@ func holdInputMountRefusal(t *wf.Template, a wf.Artifact) string {
 			}
 		}
 	}
-	if slices.ContainsFunc(append(slices.Clone(t.InitContainers), t.Sidecars...), func(c wf.UserContainer) bool {
+	if slices.ContainsFunc(slices.Concat(duringHold.InitContainers, duringHold.Sidecars), func(c wf.UserContainer) bool {
 		return c.MirrorVolumeMounts != nil && *c.MirrorVolumeMounts
 	}) {
 		return "writable mirror"

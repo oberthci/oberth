@@ -50,7 +50,6 @@ func TestHoldArtifactUnsafeLayouts(t *testing.T) {
 			t.Container.VolumeMounts = []core.VolumeMount{{Name: "work", MountPath: "/inputs"}}
 		}},
 		{"mirror", "writable mirror", func(t *wf.Template) { t.Sidecars = []wf.UserContainer{{MirrorVolumeMounts: new(true)}} }},
-		{"init mirror", "writable mirror", func(t *wf.Template) { t.InitContainers = []wf.UserContainer{{MirrorVolumeMounts: new(true)}} }},
 		{"input", "input overlap", func(t *wf.Template) {
 			t.Inputs.Artifacts = append(t.Inputs.Artifacts, wf.Artifact{Name: "nested", Path: "/inputs/data/nested"})
 		}},

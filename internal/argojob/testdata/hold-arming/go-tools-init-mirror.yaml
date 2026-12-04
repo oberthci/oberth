@@ -1,0 +1,47 @@
+# Go vet/test/lint/build fan-out with a downloaded toolchain and a setup init container.
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+spec:
+  entrypoint: pipeline
+  activeDeadlineSeconds: 3600
+  templates:
+    - name: pipeline
+      dag:
+        tasks:
+          - {name: toolchain, template: toolchain}
+          - {name: vet, template: go, dependencies: [toolchain], arguments: {parameters: [{name: target, value: vet}], artifacts: [{name: tools, from: '{{tasks.toolchain.outputs.artifacts.tools}}'}]}}
+          - {name: test, template: go, dependencies: [toolchain], arguments: {parameters: [{name: target, value: test}], artifacts: [{name: tools, from: '{{tasks.toolchain.outputs.artifacts.tools}}'}]}}
+          - {name: lint, template: go, dependencies: [toolchain], arguments: {parameters: [{name: target, value: lint}], artifacts: [{name: tools, from: '{{tasks.toolchain.outputs.artifacts.tools}}'}]}}
+          - {name: build, template: go, dependencies: [toolchain], arguments: {parameters: [{name: target, value: build}], artifacts: [{name: tools, from: '{{tasks.toolchain.outputs.artifacts.tools}}'}]}}
+    - name: toolchain
+      inputs:
+        artifacts:
+          - name: source
+            path: /work/src
+            mode: 0755
+            plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}', configuration: '{"version":1,"kind":"main"}'}
+      container:
+        image: golang:1.27
+        command: [sh, -ec]
+        args: ['mkdir -p /tmp/tools; cp /usr/local/go/bin/go /tmp/tools/go']
+      outputs:
+        artifacts: [{name: tools, path: /tmp/tools}]
+    - name: go
+      activeDeadlineSeconds: 1200
+      inputs:
+        parameters: [{name: target}]
+        artifacts:
+          - {name: source, path: /work/src, mode: 0755, plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}', configuration: '{"version":1,"kind":"main"}'}}
+          - {name: tools, path: /tools}
+      initContainers:
+        - name: prepare-tools
+          image: golang:1.27
+          mirrorVolumeMounts: true
+          command: [sh, -ec]
+          args: ['chmod +x /tools/go']
+      container:
+        image: golang:1.27
+        workingDir: /work/src
+        command: [sh, -ec]
+        args: ['make "$TARGET"']
+        env: [{name: TARGET, value: '{{inputs.parameters.target}}'}]

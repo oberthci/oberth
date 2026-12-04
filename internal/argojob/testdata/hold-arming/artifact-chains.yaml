@@ -1,0 +1,42 @@
+# Build/package/verify through a nested steps template and its output alias.
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+spec:
+  entrypoint: pipeline
+  templates:
+    - name: pipeline
+      steps:
+        - - {name: build, template: build}
+        - - {name: package, template: package, arguments: {artifacts: [{name: binary, from: '{{steps.build.outputs.artifacts.binary}}'}]}}
+        - - {name: verify, template: verify, arguments: {artifacts: [{name: package, from: '{{steps.package.outputs.artifacts.package}}'}]}}
+          - {name: test, template: build}
+    - name: build
+      container:
+        image: golang:1.27
+        command: [sh, -ec]
+        args: ['go build -o /tmp/binary ./cmd/app']
+      outputs:
+        artifacts: [{name: binary, path: /tmp/binary}]
+    - name: package
+      inputs:
+        artifacts: [{name: binary}]
+      steps:
+        - - {name: archive, template: archive, arguments: {artifacts: [{name: binary, from: '{{inputs.artifacts.binary}}'}]}}
+      outputs:
+        artifacts: [{name: package, from: '{{steps.archive.outputs.artifacts.package}}'}]
+    - name: archive
+      inputs:
+        artifacts: [{name: binary, path: /inputs/binary}]
+      container:
+        image: golang:1.27
+        command: [sh, -ec]
+        args: ['tar cf /tmp/package.tar -C /inputs binary']
+      outputs:
+        artifacts: [{name: package, path: /tmp/package.tar}]
+    - name: verify
+      inputs:
+        artifacts: [{name: package, path: /inputs/package.tar}]
+      container:
+        image: golang:1.27
+        command: [sh, -ec]
+        args: ['tar tf /inputs/package.tar']
