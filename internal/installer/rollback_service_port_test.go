@@ -48,7 +48,7 @@ func upgradeWithServicePort(t *testing.T, old releaseData) (fixture, installer.M
 	f := setup(t)
 	apply(t, f, prepare(t, f))
 	setHistoricalRevision(t, f, old)
-	m := installer.Maintenance{Engine: f.engine, ActiveRuns: func(context.Context, string) (int, error) { return 0, nil }, Options: stateport.Options{Schema: 6, Protocol: stateport.DefaultProtocol()}, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
+	m := installer.Maintenance{Engine: f.engine, AuthorityGrants: emptyAuthorityGrants, ActiveRuns: func(context.Context, string) (int, error) { return 0, nil }, Options: stateport.Options{Schema: 6, Protocol: stateport.DefaultProtocol()}, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
 		if version != old.version {
 			t.Fatal("wrong rollback release", version)
 		}

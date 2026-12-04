@@ -63,6 +63,9 @@ func (m Maintenance) rollbackSource(ctx context.Context, r Record, history Histo
 	if !sourceUnchanged(r, history.Latest) && !rollbackLineage(r, history.Latest) {
 		return changedRevision(history.Latest.Number, nil)
 	}
+	if err := m.checkGrantDowngrade(ctx, r.Source.Version, history.baseline().Version); err != nil {
+		return err
+	}
 	return m.applyRollback(ctx, r)
 }
 func (m Maintenance) applyRollback(ctx context.Context, r Record) error {
@@ -138,8 +141,10 @@ func (m Maintenance) validateRollback(ctx context.Context, r Record, p *Plan) er
 	if !sourceUnchanged(r, p.history.Latest) && !rollbackLineage(r, p.history.Latest) {
 		return changedRevision(p.history.Latest.Number, nil)
 	}
-	_, err := m.Engine.revalidate(ctx, p)
-	return err
+	if _, err := m.Engine.revalidate(ctx, p); err != nil {
+		return err
+	}
+	return m.checkGrantDowngrade(ctx, r.Source.Version, p.history.baseline().Version)
 }
 func (m Maintenance) revertChart(ctx context.Context, r Record, plan *Plan) error {
 	latest := plan.history.Latest

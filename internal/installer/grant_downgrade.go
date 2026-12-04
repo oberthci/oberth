@@ -9,10 +9,10 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// v0.30.28 is the first release line that reads release delegations.
 func (m Maintenance) checkGrantDowngrade(ctx context.Context, target, current string) error {
+	// Published v0.30.28 is the first release with delegated grant kinds; include its prereleases.
 	const firstDelegations = "v0.30.28-0"
-	if semver.Compare(target, current) >= 0 || semver.Compare(target, firstDelegations) >= 0 {
+	if semver.Compare(current, firstDelegations) < 0 || semver.Compare(target, current) >= 0 || semver.Compare(target, firstDelegations) >= 0 {
 		return nil
 	}
 	if m.AuthorityGrants == nil {

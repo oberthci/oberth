@@ -3,6 +3,7 @@ package installer_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"reflect"
 	"strings"
 	"testing"
@@ -24,6 +25,8 @@ func TestUpgradeChecksDelegatedGrantDowngrade(t *testing.T) {
 		{"same version", "v0.30.28", "v0.30.28", false, "", 0},
 		{"supported target", "v0.30.29", "v0.30.28-rc1", false, "", 0},
 		{"older target", "v0.30.28", "v0.30.26", true, "", 1},
+		{"older current", "v0.30.27", "v0.30.26", false, "", 0},
+		{"delegation prerelease", "v0.30.28-rc1", "v0.30.27", false, "authority-downgrade", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, m := delegationDowngradeFixture(t, tc.current)
@@ -135,6 +138,159 @@ func TestDowngradeRefusesUnavailableGrantFacts(t *testing.T) {
 			}
 			if !errors.As(err, &refusal) || refusal.Code != want {
 				t.Fatal("unreadable grants allowed downgrade", err)
+			}
+		})
+	}
+}
+
+func grantRollbackFixture(t *testing.T, current string) (fixture, installer.Maintenance) {
+	t.Helper()
+	f, m := delegationDowngradeFixture(t, "v0.30.26")
+	target := loadFixture(t, releaseFor(t, current, 1))
+	plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{NoBackup: true})
+	if plan != nil {
+		defer plan.Plan.Close()
+	}
+	applyGrantCompatibleUpgrade(t, m, plan, err)
+	return f, m
+}
+
+func TestRollbackChecksDelegatedGrantDowngrade(t *testing.T) {
+	for _, current := range []string{"v0.30.28", "v0.30.28-rc1"} {
+		t.Run(current, func(t *testing.T) {
+			f, m := grantRollbackFixture(t, current)
+			reads := 0
+			m.AuthorityGrants = func(context.Context) ([]stateport.GrantChange, error) {
+				reads++
+				return []stateport.GrantChange{
+					{Kind: stateport.GrantReleaseRerun, Repository: "origin/team/a", Path: "release-bot"},
+					{Kind: stateport.GrantReleaseIdentity, Repository: "origin/team/b", Path: "identity-bot"},
+				}, nil
+			}
+			assertRollbackGrantRefusal(t, f, m, "authority-downgrade")
+			if reads != 1 {
+				t.Fatal("rollback did not check grants before planning", reads)
+			}
+		})
+	}
+}
+
+func TestRollbackRechecksDelegationsBeforeWrites(t *testing.T) {
+	f, m := grantRollbackFixture(t, "v0.30.28")
+	var grants []stateport.GrantChange
+	reads := 0
+	m.AuthorityGrants = func(context.Context) ([]stateport.GrantChange, error) {
+		reads++
+		return grants, nil
+	}
+	files := m.ReleaseFiles
+	m.ReleaseFiles = func(ctx context.Context, version string) (fs.FS, error) {
+		if reads != 1 {
+			t.Fatal("rollback did not check grants before loading the release", reads)
+		}
+		grants = []stateport.GrantChange{
+			{Kind: stateport.GrantReleaseRerun, Repository: "origin/team/a", Path: "release-bot"},
+			{Kind: stateport.GrantReleaseIdentity, Repository: "origin/team/b", Path: "identity-bot"},
+		}
+		return files(ctx, version)
+	}
+	assertRollbackGrantRefusal(t, f, m, "authority-downgrade")
+	if reads != 2 {
+		t.Fatal("rollback did not recheck grants before writes", reads)
+	}
+}
+
+func assertRollbackGrantRefusal(t *testing.T, f fixture, m installer.Maintenance, code string) {
+	t.Helper()
+	before := directoryBytes(t, f.dir)
+	history := f.charts.History
+	applies := len(f.charts.Applies)
+	f.client.ClearActions()
+	f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error {
+		t.Fatal("refused rollback released finalizers")
+		return nil
+	}
+	err := m.Rollback(t.Context())
+	var refusal *installer.Problem
+	if !errors.As(err, &refusal) || refusal.Code != code {
+		t.Fatal("wrong rollback grant refusal", err)
+	}
+	if code == "authority-downgrade" {
+		assertGrantDowngrade(t, err)
+	}
+	if !reflect.DeepEqual(before, directoryBytes(t, f.dir)) || applies != len(f.charts.Applies) || !reflect.DeepEqual(history, f.charts.History) {
+		t.Fatal("refused rollback wrote local state or chart")
+	}
+	for _, action := range f.client.Actions() {
+		if !readOnly(action) {
+			t.Fatal("refused rollback wrote cluster state")
+		}
+	}
+}
+
+func TestRollbackAllowsRevokedDelegations(t *testing.T) {
+	f, m := grantRollbackFixture(t, "v0.30.28")
+	reads := 0
+	m.AuthorityGrants = func(context.Context) ([]stateport.GrantChange, error) {
+		reads++
+		return []stateport.GrantChange{
+			{Kind: stateport.GrantReleaseRerun, Repository: "origin/team/a", Path: "bot", Revoke: true},
+			{Kind: stateport.GrantReleaseIdentity, Repository: "origin/team/a", Path: "bot", Revoke: true},
+			{Kind: stateport.GrantPVC, Repository: "origin/team/a", Path: "cache"},
+		}, nil
+	}
+	if err := m.Rollback(t.Context()); err != nil {
+		t.Fatal("revoked delegations prevented rollback", err)
+	}
+	if reads != 2 || f.charts.History.Latest.Version != "v0.30.26" || readUpgradeRecord(t, f).State != "done" {
+		t.Fatal("rollback did not check grants and restore the earlier release", reads)
+	}
+}
+
+func TestRollbackRefusesUnavailableGrantFacts(t *testing.T) {
+	for _, missing := range []bool{false, true} {
+		t.Run(boolText(missing), func(t *testing.T) {
+			f, m := grantRollbackFixture(t, "v0.30.28")
+			m.AuthorityGrants = nil
+			code := "wiring"
+			if !missing {
+				m.AuthorityGrants = func(context.Context) ([]stateport.GrantChange, error) { return nil, errors.New("offline") }
+				code = "authority-read"
+			}
+			assertRollbackGrantRefusal(t, f, m, code)
+		})
+	}
+}
+
+func TestUpgradeAndRollbackBeforeDelegationsSkipGrantReads(t *testing.T) {
+	for _, rollback := range []bool{false, true} {
+		t.Run(boolText(rollback), func(t *testing.T) {
+			var f fixture
+			var m installer.Maintenance
+			if rollback {
+				f, m = grantRollbackFixture(t, "v0.30.27")
+			} else {
+				f, m = delegationDowngradeFixture(t, "v0.30.27")
+			}
+			reads := 0
+			m.AuthorityGrants = func(context.Context) ([]stateport.GrantChange, error) {
+				reads++
+				return nil, errors.New("older server cannot report delegated grants")
+			}
+			if rollback {
+				if err := m.Rollback(t.Context()); err != nil {
+					t.Fatal("unreadable grants prevented an older rollback", err)
+				}
+			} else {
+				target := loadFixture(t, releaseFor(t, "v0.30.26", 1))
+				plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{NoBackup: true})
+				if plan != nil {
+					defer plan.Plan.Close()
+				}
+				applyGrantCompatibleUpgrade(t, m, plan, err)
+			}
+			if reads != 0 || f.charts.History.Latest.Version != "v0.30.26" {
+				t.Fatal("older downgrade read grants or did not restore the earlier release", reads)
 			}
 		})
 	}

@@ -70,7 +70,7 @@ func rollbackToReleasedChart(t *testing.T, old releaseData, undeclared []string)
 	setHistoricalRevision(t, f, old)
 	target := loadFixture(t, releaseFor(t, "v0.31.0", 6))
 	f.choices.Values = map[string]any{"assist": map[string]any{"default_on": false, "ttl_seconds": 600, "default_ttl_seconds": 60}}
-	m := installer.Maintenance{Engine: f.engine, ActiveRuns: func(context.Context, string) (int, error) { return 0, nil }, Options: stateport.Options{Schema: 6, Protocol: stateport.DefaultProtocol()}, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
+	m := installer.Maintenance{Engine: f.engine, AuthorityGrants: emptyAuthorityGrants, ActiveRuns: func(context.Context, string) (int, error) { return 0, nil }, Options: stateport.Options{Schema: 6, Protocol: stateport.DefaultProtocol()}, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
 		if version != old.version {
 			t.Fatal("wrong rollback release", version)
 		}
