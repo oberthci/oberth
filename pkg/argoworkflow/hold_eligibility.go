@@ -40,7 +40,7 @@ func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
 
 func (g *graph) holdSecretIntent(n *node) bool {
 	t := n.template
-	return g.nodeUsesCredentials(n) || holdReadsSecret(t, g.workflow.Spec.Volumes) || holdResourceSecret(t) || t.ServiceAccountName != "" && holdHasOutputs(t)
+	return g.nodeUsesCredentials(n) || holdReadsSecret(t, g.workflow.Spec.Volumes) || holdResourceSecret(t)
 }
 
 var holdTemplateTag = regexp.MustCompile(`(?s)\{\{.*?\}\}`)
@@ -173,7 +173,7 @@ func secretEnvironment(c *core.Container) bool {
 	return slices.ContainsFunc(c.Env, func(e core.EnvVar) bool { return e.ValueFrom != nil && e.ValueFrom.SecretKeyRef != nil }) || slices.ContainsFunc(c.EnvFrom, func(e core.EnvFromSource) bool { return e.SecretRef != nil })
 }
 func holdSecretVolume(v core.Volume) bool {
-	if v.Secret != nil || v.CSI != nil {
+	if v.Secret != nil {
 		return true
 	}
 	return v.Projected != nil && slices.ContainsFunc(v.Projected.Sources, func(p core.VolumeProjection) bool { return p.Secret != nil || p.ServiceAccountToken != nil })

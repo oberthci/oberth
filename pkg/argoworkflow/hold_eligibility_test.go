@@ -25,7 +25,7 @@ func holdPlanFor(t *testing.T, w *wf.Workflow, r admissioncontract.PrepareReques
 func TestBAllResolvedSecretRoutes(t *testing.T) {
 	t.Parallel()
 	selector := &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: "private"}, Key: "dummy"}
-	for _, route := range []string{"env", "envFrom", "volume", "projection", "workflow volume", "csi", "input artifact", "output artifact", "archive", "inherited env", "init env", "sidecar env"} {
+	for _, route := range []string{"env", "envFrom", "volume", "projection", "workflow volume", "input artifact", "output artifact", "archive", "inherited env", "init env", "sidecar env"} {
 		t.Run(route, func(t *testing.T) {
 			w := simpleWorkflow()
 			kind := holdSecretRoute(w, selector, route)
@@ -38,7 +38,7 @@ func TestBAllResolvedSecretRoutes(t *testing.T) {
 			}
 			admitted, err := Prepare(t.Context(), r, policy, identityHooks())
 			if err != nil {
-				if route == "csi" || route == "inherited env" {
+				if route == "inherited env" {
 					return
 				}
 				t.Fatal("granted ordinary execution refused", err)
@@ -66,9 +66,6 @@ func holdSecretRoute(w *wf.Workflow, s *core.SecretKeySelector, route string) st
 			w.Spec.Volumes = t.Volumes
 			t.Volumes = nil
 		}
-	case "csi":
-		t.Volumes = []core.Volume{{Name: "v", VolumeSource: core.VolumeSource{CSI: &core.CSIVolumeSource{Driver: "example.test", NodePublishSecretRef: &s.LocalObjectReference}}}}
-		t.Container.VolumeMounts = []core.VolumeMount{{Name: "v", MountPath: "/data"}}
 	case "input artifact":
 		clusterLocation(w, s, "s3")
 	case "output artifact", "archive":

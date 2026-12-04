@@ -8,7 +8,7 @@ import (
 )
 
 func TestHoldArtifactSecretProducerIntent(t *testing.T) {
-	for _, route := range []string{"env", "envFrom", "volume", "projection", "workflow volume", "csi", "input artifact", "output artifact", "archive", "init env", "sidecar env", "declared secret", "identity", "argument selector"} {
+	for _, route := range []string{"env", "envFrom", "volume", "projection", "workflow volume", "input artifact", "output artifact", "archive", "init env", "sidecar env", "declared secret", "identity", "argument selector"} {
 		for _, chain := range []string{"direct", "transitive"} {
 			t.Run(route+"/"+chain, func(t *testing.T) {
 				checkArtifactProducerTaint(t, artifactProducerWorkflow(route, chain == "transitive"))

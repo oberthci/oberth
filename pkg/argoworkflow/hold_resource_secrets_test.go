@@ -91,7 +91,7 @@ func TestHoldSecretResourceActionsAndArtifacts(t *testing.T) {
 	}
 }
 
-func TestHoldServiceAccountOutputAndVolumeProvenance(t *testing.T) {
+func TestHoldAuthoredServiceAccountDoesNotTaintProvenance(t *testing.T) {
 	for _, route := range []string{"none", "parameter", "artifact", "writable volume", "readonly volume"} {
 		t.Run(route, func(t *testing.T) {
 			w := resourceOutputWorkflow()
@@ -113,9 +113,8 @@ func TestHoldServiceAccountOutputAndVolumeProvenance(t *testing.T) {
 				p.Container.VolumeMounts = []core.VolumeMount{{Name: "shared", MountPath: "/shared", ReadOnly: route == "readonly volume"}}
 				consumer.Container.VolumeMounts = []core.VolumeMount{{Name: "shared", MountPath: "/shared"}}
 			}
-			secret := route == "parameter" || route == "artifact" || route == "writable volume"
 			plan := holdPlanFor(t, w, requestFor(t, w), Policy{})
-			if plan.Entries[0].SecretRoute != secret || plan.Entries[1].HoldEligible == secret || plan.Entries[1].SecretRoute != secret {
+			if plan.Entries[0].SecretRoute || !plan.Entries[1].HoldEligible || plan.Entries[1].SecretRoute {
 				t.Fatal("account output/volume provenance classified incorrectly", plan)
 			}
 		})

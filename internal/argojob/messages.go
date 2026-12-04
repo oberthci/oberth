@@ -3,7 +3,6 @@ package argojob
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -185,16 +184,11 @@ func retryHoldRefusal(reason, detail string) error {
 	return &holdRecoveryError{resumeRefusal(reason, detail), holdRetry}
 }
 
-func siblingWait(steps map[string]bool) error {
-	if len(steps) == 0 {
+func siblingWait(waiting bool) error {
+	if !waiting {
 		return nil
 	}
-	suffix := "s"
-	if len(steps) == 1 {
-		suffix = ""
-	}
-	reason := fmt.Sprintf("resume after %d active step%s", len(steps), suffix)
-	p := publicerr.New(publicerr.InvalidTransition, reason, holdWaitingRemedy, nil)
+	p := publicerr.New(publicerr.InvalidTransition, holdWaitingDetail, holdWaitingRemedy, nil)
 	p.Detail = holdWaitingDetail
 	return &holdRecoveryError{p, holdSiblingWait}
 }
