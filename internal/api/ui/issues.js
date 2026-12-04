@@ -21,11 +21,11 @@ function touched(issue, now) {
  return h("span", {class: "touched", title}, issue.closed_at ? "closed " + span(now - Date.parse(issue.closed_at)) + " ago" : span(now - Date.parse(issue.updated_at)) + " ago");
 }
 function lockLine(issue, now) {
- return h("span", {class: "lock", title: issue.lock ? "Locked by " + issue.lock.owner + " until " + fullTime(issue.lock.expires_at) : null}, issue.lock ? issue.lock.owner + " · " + span(Date.parse(issue.lock.expires_at) - now, true) + " left" : "");
+ return h("span", {class: "lock", title: issue.lock ? "Locked by " + issue.lock.owner + " until " + fullTime(issue.lock.expires_at) : null}, issue.lock ? [h("span", {class: "lock-owner", title: issue.lock.owner}, issue.lock.owner), " · " + span(Date.parse(issue.lock.expires_at) - now, true) + " left"] : "");
 }
 const issuePlace = issue => issue.repo || (issue.upstream && issue.upstream !== "global" ? issue.upstream : "global");
 // One line per issue on the run list's baseline: number and kind, title,
-// repository, status, lock and age. Only the title, a name, may be cut to
+// repository, status, lock and age. Names may be cut to
 // fit its column (see app.css); it keeps its whole text as its title.
 function issueRow(issue, names, back, now) {
  const place = issuePlace(issue);

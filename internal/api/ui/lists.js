@@ -75,10 +75,13 @@ function reposScreen(view) {
 function repoRow(repo) {
  const identity = repo.ssh_identity;
  const key = identity && (identity.display_reason ? identity.display_reason + " " + (identity.remedy || "") : identity.source + " · " + identity.fingerprint);
- const cells = [h("span", {class: "mono"}, repo.repo, key ? h("small", {class: "muted"}, " · " + key) : null), h("span", {class: "mono"}, repo.default_branch && refName(repo.default_branch)),
-  h("span", {title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? [state(repo.latest_run.status, repo.latest_run.display_reason), " · " + refName(repo.latest_run.ref) + " · " + time(repo.latest_run.created_at)] : "no runs"),
+ const name = h("span", {class: "repo-name", title: repo.repo}, repo.repo);
+ const cells = [h("span", {class: "repo-cell mono"}, name, key ? h("span", {class: "key-source muted", title: key, "aria-label": key}, identity.display_reason ? "!" : identity.source === "upstream" ? "U" : "R") : null),
+  h("span", {class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
+  h("span", {class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? [state(repo.latest_run.status, repo.latest_run.display_reason),
+   h("span", {class: "latest-ref", title: repo.latest_run.ref}, " · " + refName(repo.latest_run.ref)), h("span", {class: "latest-time"}, " · " + time(repo.latest_run.created_at))] : "no runs"),
   h("span", {}, repo.branch_count === null ? "unknown" : String(repo.branch_count))];
- return h("a", {class: "row", href: "/runs?" + params({repo: repo.repo}), "data-key": repo.repo, "aria-label": cells.map(cell => cell.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ")},
+ return h("a", {class: "row", href: "/runs?" + params({repo: repo.repo}), "data-key": repo.repo, "aria-label": cells.map(cell => cell.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ") + (key ? " " + key : "")},
   cells.slice(0, 3), recentRuns(repo.recent_runs || []), cells[3]);
 }
 // A repository's last runs as bars, oldest left: green passed, red failed, yellow

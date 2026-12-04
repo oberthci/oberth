@@ -25,11 +25,11 @@ export async function runRows(client) {
      const measure=node=>{
       const range=document.createRange();range.selectNodeContents(node);
       const bounds=node.getBoundingClientRect(),lines=Array.from(range.getClientRects()).filter(part=>part.width>0);
-      return {text:node.textContent,width:bounds.width,textWidth:range.getBoundingClientRect().width,whole:lines.every(part=>part.left>=bounds.left-.5&&part.right<=bounds.right+.5&&part.left>=box.left-.5&&part.right<=box.right+.5),lines:lines.length};
+      return {text:node.textContent,width:bounds.width,textWidth:range.getBoundingClientRect().width,whole:lines.every(part=>part.left>=bounds.left-.5&&part.right<=bounds.right+.5&&part.left>=box.left-.5&&part.right<=box.left+table.scrollWidth+.5),lines:lines.length};
      };
      const rows=Array.from(table.querySelectorAll('a.row')).map(row=>({height:row.getBoundingClientRect().height,message:measure(row.querySelector('.message')),ref:row.querySelector('.ref').textContent,refWidth:row.querySelector('.ref').clientWidth,refTextWidth:row.querySelector('.ref').scrollWidth,when:measure(row.querySelector('.when')),overflow:row.scrollWidth>row.clientWidth}));
      const visible=getComputedStyle(table.querySelector('.head')).display!=='none';
-     const headings=visible?Array.from(table.querySelectorAll('.head > *')).map(measure):[];
+     const headings=visible?Array.from(table.querySelectorAll('.head > *')).filter(node=>node.checkVisibility()).map(measure):[];
      const label=document.querySelector('.filters label'),range=document.createRange();range.setStart(label.firstChild,0);range.setEnd(label.firstChild,10);
      return {rows,headings,themeLabelWidth:range.getBoundingClientRect().width,tableWidth:box.width,frameWidth:frame.width-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),inside:box.left>=frame.left+parseFloat(style.paddingLeft)-.5&&box.right<=frame.right-parseFloat(style.paddingRight)+.5,pageOverflow:document.documentElement.scrollWidth>innerWidth};
     })()`);
@@ -39,10 +39,10 @@ export async function runRows(client) {
     check(metrics.headings.every(item=>item.whole&&item.lines===1),'run heading breaks a word or crosses its column '+context);
     if(width===1024&&['mono','color'].includes(theme))check(Math.abs(metrics.headings[1].textWidth-metrics.themeLabelWidth)<.5,'run heading differs from its theme label '+context);
     check(metrics.rows.every(row=>Math.abs(row.height-metrics.rows[0].height)<.5),'run rows have unequal heights '+context);
-    if(width>=900)check(metrics.rows.every(row=>Math.abs(row.height-37)<.5),'wide run rows wrap '+context);
-    if(width>=500)check(metrics.rows.filter(row=>row.ref==='master').every(row=>row.refTextWidth<=row.refWidth),'six-character run ref is cut '+context);
-    if(width>=840)check(metrics.rows.filter(row=>row.ref==='fix-login').every(row=>row.refTextWidth<=row.refWidth),'ordinary run ref lost its space '+context);
-    if(width>=1024)check(metrics.rows.every(row=>row.refTextWidth<=row.refWidth),'wide run ref is cut '+context);
+    check(metrics.rows.every(row=>Math.abs(row.height-37)<.5),'wide run rows wrap '+context);
+    if(width>=900)check(metrics.rows.filter(row=>row.ref==='master').every(row=>row.refTextWidth<=row.refWidth),'six-character run ref is cut '+context);
+    if(width>=1280)check(metrics.rows.filter(row=>row.ref==='fix-login').every(row=>row.refTextWidth<=row.refWidth),'ordinary run ref lost its space '+context);
+    if(width>=1280)check(metrics.rows.every(row=>row.refTextWidth<=row.refWidth),'wide run ref is cut '+context);
     if(scene==='long-finished')check(metrics.rows[0].when.text.length>=21,'dated fixture lacks a long finished WHEN '+context);
     if(scene==='older'&&((width===768&&theme==='light')||([840,900,1100].includes(width)&&['mono','color'].includes(theme)))) {
      const shot=await client.cdp('Page.captureScreenshot',{format:'png'});

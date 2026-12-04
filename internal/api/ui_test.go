@@ -194,9 +194,9 @@ func TestUITruncationKeepsDisclosure(t *testing.T) {
 	if selector := clippingOutsideDisclosures(css); selector != "" {
 		t.Fatal("CSS clips text without disclosure", selector)
 	}
-	for _, room := range []string{"minmax(calc(40ch", ".runs .row > .message { white-space: normal; overflow-wrap: anywhere; }", "pre-wrap", "overflow-wrap: anywhere"} {
+	for _, room := range []string{"minmax(calc(40ch", ".runs .row > .message { min-height: 1lh; white-space: nowrap; }", "pre-wrap", "overflow-wrap: anywhere"} {
 		if !strings.Contains(css, room) {
-			t.Fatal("full reasons/logs cannot wrap", room)
+			t.Fatal("full reasons/logs lost their space", room)
 		}
 	}
 }
@@ -204,7 +204,7 @@ func TestUITruncationKeepsDisclosure(t *testing.T) {
 // Names retain their title; summary buttons disclose the full text on hover and
 // activation. Only their scrollable disclosures may have a bounded height.
 func clippingOutsideDisclosures(css string) string {
-	names := map[string]bool{".runs .row > .repo": true, ".runs .row > .ref": true, ".repo-filter": true, ".repo-group-name": true, ".issues .row > .title": true, ".steps .step-name": true, ".summary-text": true}
+	names := map[string]bool{".runs .row > .repo": true, ".runs .row > .ref": true, ".repo-filter": true, ".repo-group-name": true, ".issues .row > .title": true, ".steps .step-name": true, ".summary-text": true, ".repos .repo-name": true, ".repos .branch": true, ".repos .latest-ref": true, ".issues .place": true, ".issues .lock-owner": true}
 	rules := regexp.MustCompile(`/\*[\s\S]*?\*/`).ReplaceAllString(css, "")
 	clips := regexp.MustCompile(`(?i)text-overflow|overflow(?:-[xy])?\s*:\s*(?:clip|hidden)\b`)
 	bounded := regexp.MustCompile(`(?i)max-height\s*:`)

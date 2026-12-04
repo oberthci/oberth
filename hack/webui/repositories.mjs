@@ -5,7 +5,7 @@ import {check} from './cdp.mjs';
 // the example's spelled order (p passed, f failed, r running, q queued, c
 // cancelled); every bar links to its run with status, ref and time as its title;
 // a repository without runs says so. One read serves every row, and each row
-// stays one line from 1024px. A pass that is not evidence (a) is drawn as other
+// stays one line at every width. A pass that is not evidence (a) is drawn as other
 // runs that are no result, with its reason ending the bar title and as the
 // latest-run cell's title; the cell keeps the status word.
 const spelled={'origin/team/api':'pfpppcfppppfrppppqfp','origin/team/web':'ppapr','mirror/tools/cli':''};
@@ -26,14 +26,13 @@ export async function repositories(client){
   for(const row of page.rows){
    const letters=spelled[row.key];
    check(JSON.stringify(row.bars.map(bar=>bar.colour))===JSON.stringify([...letters].map(letter=>colour[letter])),'bars out of order or miscoloured '+JSON.stringify(row));
-   check(row.bars.every((bar,index)=>bar.href==='/runs/'+(0x7700+index).toString(16).padStart(32,'0')+'?upstreams=*'&&bar.label===null&&bar.title.split(' · ')[1]==='topic-'+index&&bar.tab===-1&&bar.width===5&&bar.height===16&&(!index||bar.left>row.bars[index-1].left)),'bar link, title or shape wrong '+JSON.stringify(row.bars));
+   check(row.bars.every((bar,index)=>bar.href==='/runs/'+(0x7700+index).toString(16).padStart(32,'0')+'?upstreams=*'&&bar.label===null&&bar.title.split(' · ')[1]==='topic-'+index&&bar.tab===-1&&(width<1280||bar.width===5&&bar.height===16)&&(width<1280||!index||bar.left>row.bars[index-1].left)),'bar link, title or shape wrong '+JSON.stringify(row.bars));
    // The bars live inside the row's link: the strip is hidden from the accessibility tree, so the
    // bars are no separate nodes in it (the row's name is checked below).
    check(row.hidden==='true','bar strip exposed inside the row link '+JSON.stringify(row));
    if(!letters)check(row.latest==='no runs'&&!row.bars.length,'repository without runs not marked '+JSON.stringify(row));
-   // From 1024px each row is one line: no cell taller than the status pill's line. Narrower, a
-   // long latest-run line wraps rather than being cut; the bars keep their one line.
-   if(width>=1024)check(row.cells.every(height=>height<=24)&&row.height<=44,'repository row is not one line '+JSON.stringify({width,row}));
+   // Every visible cell stays within one line, including on a phone.
+   check(row.cells.every(height=>height<=24)&&row.height<=44,'repository row is not one line '+JSON.stringify({width,row}));
   }
   const api=page.rows.find(row=>row.key==='origin/team/api');
   // The example carries stored refs (refs/heads/...) and a latest run from an earlier day; the row

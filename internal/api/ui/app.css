@@ -72,7 +72,7 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 #signin form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 16px; }
 #signin label { display: grid; gap: 6px; flex: 1; color: var(--muted); font-size: 12px; }
 .filters, .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
-.filters label, label.toolbar { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.filters label, label.toolbar { min-width: 0; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .empty { padding: 28px; border: 1px dashed var(--line); border-radius: 8px; background: var(--panel); color: var(--muted); text-align: center; }
 .empty p { margin: 2px 0; }
 
@@ -88,28 +88,28 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 
 /* tables: runs, repositories, issues */
 .runs:has(> .row), .repos:has(> .row), .issues:has(> .row) { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
-.row { display: grid; gap: 12px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--fg); overflow-wrap: anywhere; }
+.row { display: grid; gap: 12px; align-items: center; padding: 7px 12px; line-height: 22px; white-space: nowrap; border-bottom: 1px solid var(--line); color: var(--fg); overflow-wrap: normal; }
 .row:last-child { border-bottom-color: transparent; border-radius: 0 0 8px 8px; }
 a.row:hover { background: var(--panel2); text-decoration: none; }
 a.row:focus-visible { outline-offset: -2px; }
 .row.head { padding-top: 8px; padding-bottom: 8px; background: var(--panel2); color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; border-radius: 8px 8px 0 0; }
-/* Wide run data and headings use one 22px line in five columns.
-   Compact rows separate the message and, on small screens, the date. A name too long
-   for its column ends in an ellipsis and keeps the whole name as its title; a
-   reason is never cut: the 40-character rule always fits its column (the row's
-   12px inset comes out of the first and last columns). */
-.runs { font-family: var(--mono); display: grid; grid-template-columns: calc(12ch + 12px) minmax(4ch, 18ch) minmax(4ch, 24ch) max-content minmax(calc(40ch + 13px), 1fr); column-gap: 12px; }
-.runs .row { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding-block: 7px; line-height: 22px; overflow-wrap: normal; }
+/* Names may ellipsize; the status, date and 40-character reason keep their room. */
+.runs { font-family: var(--mono); display: grid; grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(0, 1.3fr) max-content minmax(calc(40ch + 13px), 1.6fr); column-gap: 12px; }
+.runs .row { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 7px; line-height: 22px; overflow-wrap: normal; }
 .runs .row > * { min-width: 0; white-space: nowrap; }
 .runs .row > .repo, .runs .row > .ref { overflow: hidden; text-overflow: ellipsis; }
-.runs .row > .message { white-space: normal; overflow-wrap: anywhere; }
+.runs .row > .message { min-height: 1lh; white-space: nowrap; }
 .runs .row > .state { justify-self: start; align-self: center; }
 .runs > .pager, .runs > .empty { grid-column: 1 / -1; }
 .when { color: var(--muted); font-size: 12px; }
 .runs .when { font-size: inherit; }
 .pager { display: block; margin-top: 10px; font-size: 12px; }
 .runs > .pager { margin: 0; padding: 10px 12px; }
-.repos .row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 3fr) 138px 96px; }
+.repos .row { grid-template-columns: minmax(0, 1.7fr) minmax(0, .8fr) minmax(0, 2.4fr) 138px 76px; }
+.repos .row > * { min-width: 0; white-space: nowrap; }
+.repos .repo-cell, .repos .latest { display: flex; align-items: center; gap: 6px; }
+.repos .repo-name, .repos .branch, .repos .latest-ref { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.repos .key-source, .repos .latest-time { flex: none; }
 .repos a.row > span:first-child { font-weight: 700; }
 /* The last 20 runs: a 5px bar each with a 2px gap fill the 138px column; the
    newest sits at the right edge so rows line up by recency. */
@@ -237,10 +237,12 @@ a.repo-group .chevron { visibility: hidden; }
    and below, and one line per issue in the run list's rhythm (a 22px line,
    7px above and below). Only a title too long for its column ends in an
    ellipsis; the row keeps the whole title as its title. */
-.issues { display: grid; grid-template-columns: max-content minmax(12ch, 1fr) max-content max-content max-content max-content; column-gap: 12px; }
+.issues { display: grid; grid-template-columns: max-content minmax(0, 1.4fr) minmax(0, 1fr) max-content minmax(0, .7fr) max-content; column-gap: 12px; }
 .issues .row { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding-block: 7px; line-height: 22px; overflow-wrap: normal; }
 .issues .row > * { min-width: 0; white-space: nowrap; }
-.issues .row > .title { overflow: hidden; text-overflow: ellipsis; }
+.issues .row > .title, .issues .place, .issues .lock-owner { overflow: hidden; text-overflow: ellipsis; }
+.issues .lock { display: flex; }
+.issues .lock-owner { min-width: 0; }
 .issues .row > .state { justify-self: start; align-self: center; }
 .issues > .empty { grid-column: 1 / -1; }
 .issue-id b, .issue-id small, .issues .place, .touched { color: var(--muted); }
@@ -303,44 +305,32 @@ a.repo-group .chevron { visibility: hidden; }
  .log { margin-top: 14px; }
  .terminal { min-height: 200px; }
  .repos .head, .issues .head { display: none; }
- /* A phone shows name and default branch, the latest run and the branch count,
-    then the bars on their own last line. */
- .repos .row { grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: dense; gap: 6px 16px; }
- .repos .recent { grid-column: 1 / -1; }
- .repos .recent:empty { display: none; }
- /* As the run list on a phone: status and title on the first line; number,
-    repository, lock and age on the second. */
- .issues { display: block; }
- .issues .row { grid-template-columns: max-content max-content max-content minmax(0, 1fr); grid-template-areas: "state title title title" "id place lock when"; gap: 0 8px; padding: 7px 8px; font-size: 12px; }
- .issues .row > .state { grid-area: state; padding: 0 6px; gap: 5px; }
- .issues .row > .title { grid-area: title; }
- .issues .row > .issue-id { grid-area: id; }
- .issues .row > .place { grid-area: place; }
- .issues .row > .lock { grid-area: lock; }
- .issues .row > .touched { grid-area: when; justify-self: end; }
- .issues .row > :not(.state, .title) { font-size: 11px; }
- .issue-id small.manual { display: none; }
  .filters > .issue-search { flex: 1 1 0; }
  .issue-head { padding: 12px; }
 }
+/* Narrow lists shed columns while keeping every visible row on one line. */
+@media (max-width: 1279px) {
+ .repos .row { grid-template-columns: minmax(0, 1.4fr) minmax(0, .7fr) minmax(0, 2fr); }
+ .repos .row > :nth-child(n+4) { display: none; }
+ .issues { grid-template-columns: max-content minmax(0, 1.5fr) minmax(0, 1fr) max-content; }
+ .issues .row > :nth-child(n+5) { display: none; }
+ .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(0, 1fr) minmax(calc(40ch + 13px), 1.6fr); }
+ .runs .row > :nth-child(4) { display: none; }
+}
 @media (max-width: 899px) {
- .runs { display: block; }
- .runs .row.head { display: none; }
- /* Compact rows keep the date and whole message within the available frame. */
- .runs .row { grid-template-columns: auto minmax(0, max-content) minmax(calc(7ch + 6px), 1fr) max-content; grid-template-areas: "state repo ref when" "message message message message"; gap: 0 6px; padding: 7px 8px; font-size: 12px; }
- .runs .row:first-of-type { border-radius: 8px 8px 0 0; }
- .runs .row > .state { grid-area: state; padding: 0 6px; gap: 5px; }
- .runs .row > .repo { grid-area: repo; }
- .runs .row > .ref { grid-area: ref; }
- .runs .row > .when { grid-area: when; }
- .runs .row > .message { grid-area: message; min-height: 1lh; }
- .runs .ref::before { content: "\00B7"; margin-right: 6px; color: var(--muted); }
+ .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(calc(40ch + 13px), 1.6fr); }
+ .runs .row > :nth-child(3), .repos .latest-time { display: none; }
 }
-@media (max-width: 499px) {
- .runs .row { grid-template-columns: auto minmax(0, max-content) minmax(calc(7ch + 6px), 1fr); grid-template-areas: "state repo ref" "when when when" "message message message"; }
+@media (max-width: 759px) {
+ .repos .row { grid-template-columns: minmax(0, 1fr) max-content; }
+ .repos .row > :nth-child(2), .repos .latest-ref { display: none; }
+ .issues { grid-template-columns: max-content minmax(0, 1fr) max-content; }
+ .issues .row > :nth-child(3) { display: none; }
 }
-@media (max-width: 359px) {
- .runs .row > .message { min-height: 2lh; }
+@media (max-width: 599px) {
+ /* The required status and reason scroll together on the smallest screens. */
+ .runs { grid-template-columns: calc(13ch + 12px) minmax(calc(40ch + 13px), 1fr); overflow-x: auto; }
+ .runs .row > :nth-child(2), .runs .row.head { display: none; }
 }
 /* The default themes use a 1440px list, lowercase tabs, 22px status chips,
    and a full-width run view. */

@@ -11,6 +11,7 @@ import {selectedWorkflow} from './selected-workflow.mjs';
 import {liveness} from './liveness.mjs';
 import {startingRun} from './starting-run.mjs';
 import {progress} from './progress.mjs';
+import {listRows} from './list-rows.mjs';
 import {runRows} from './run-rows.mjs';
 import {containersFit} from './containers.mjs';
 import {eventReads} from './event-reads.mjs';
@@ -31,8 +32,9 @@ try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check(['list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='list-rows')result.listRows=await listRows(client);
  if(!only||only==='held-log')result.heldLog=await heldLog();
  if(!only||only==='log-handoff')result.logHandoff=await logHandoff(client);
  if(only==='upstreams')result.upstreams=await upstreams(client);
