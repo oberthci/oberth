@@ -77,27 +77,30 @@ func checkRefusedMemorySerialization(t *testing.T, collect bool) {
 func TestDeliveryPolicyCacheRespectsPatchReservations(t *testing.T) {
 	m := NewMemory()
 	m.used = GlobalBytes
-	if err := m.Delivery(t.Context(), "fresh", func(s *State, _ bool) error {
+	policy := func(s *State, _ bool) error {
+		if s.PolicyChecked || s.PolicyErr != nil {
+			t.Fatal("temporary cache refusal retained policy authority")
+		}
 		s.PolicyChecked = true
 		s.Ignores = map[string][]byte{".gitignore": []byte("cache/\n")}
 		return nil
-	}); err != nil {
+	}
+	if err := m.Delivery(t.Context(), "fresh", policy); err != nil {
 		t.Fatal("fresh delivery reserved patch work", err)
 	}
-	if m.used != GlobalBytes || len(m.runs["fresh"].state.Ignores) != 0 {
+	if _, exists := m.runs["fresh"]; exists || m.used != GlobalBytes {
 		t.Fatal("optional policy exceeded the aggregate patch cap", m.used)
 	}
-	if err := m.Delivery(t.Context(), "fresh", func(s *State, _ bool) error {
-		if !s.PolicyChecked || s.PolicyErr == nil {
-			t.Fatal("policy cache pressure would repeat the source unpack")
-		}
-		return nil
-	}); err != nil {
+	m.used = 0 // The in-flight work releases its reservation.
+	if err := m.Delivery(t.Context(), "fresh", policy); err != nil {
 		t.Fatal(err)
 	}
+	if !m.runs["fresh"].state.PolicyChecked || len(m.runs["fresh"].state.Ignores) != 1 {
+		t.Fatal("policy cache did not retry after pressure ended")
+	}
 	m.Drop("fresh")
-	if len(m.runs) != 0 || m.used != GlobalBytes {
-		t.Fatal("collection retained policy state or released a work reservation")
+	if len(m.runs) != 0 || m.used != 0 || m.cached != 0 {
+		t.Fatal("collection retained policy state")
 	}
 }
 
@@ -136,13 +139,25 @@ func TestDeliveryPolicyCacheLeavesOnePatchReservation(t *testing.T) {
 	}); !errors.Is(err, context.Canceled) {
 		t.Fatal("cached fresh policies crowded out patch work", err)
 	}
-	if m.used != GlobalBytes-workBytes || len(m.runs["overflow"].state.Ignores) != 0 || m.runs["overflow"].state.PolicyErr == nil {
-		t.Fatal("policy overflow did not retain headroom and its refusal", m.used)
+	if _, exists := m.runs["overflow"]; m.used != GlobalBytes-workBytes || exists {
+		t.Fatal("policy overflow lost headroom or retained a temporary refusal", m.used)
 	}
+	m.Drop("first")
+	if err := m.Delivery(t.Context(), "overflow", func(s *State, _ bool) error {
+		s.PolicyChecked = true
+		s.Ignores = map[string][]byte{".gitignore": policy}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.runs["overflow"].state.Ignores) != 1 {
+		t.Fatal("policy did not cache after retained pressure ended")
+	}
+
 	for _, id := range []string{"first", "second", "overflow"} {
 		m.Drop(id)
 	}
-	if m.used != 0 || len(m.runs) != 0 {
+	if m.used != 0 || m.cached != 0 || len(m.runs) != 0 {
 		t.Fatal("dropping policy cache leaked its charge", m.used)
 	}
 }

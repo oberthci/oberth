@@ -148,7 +148,7 @@ func (e *Executor) freshAssistManifest(ctx context.Context, d AssistDelivery, so
 
 func fixedAssistPolicyRefusal(err error) bool {
 	switch publicerr.Classify(err).Reason() {
-	case assistpatch.CapacityReason, "assist inventory too large", "patch file type unsupported", "patch exceeds byte bound", "assist ignore rules too large":
+	case "assist inventory too large", "patch file type unsupported", "patch exceeds byte bound", "assist ignore rules too large":
 		return true
 	}
 	return false

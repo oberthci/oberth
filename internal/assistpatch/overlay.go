@@ -183,9 +183,10 @@ type slot struct {
 // Memory owns all run maps and patch buffers. Work reservations include candidate,
 // base and encoded transfer buffers; fresh deliveries use only the run gate.
 type Memory struct {
-	mu   sync.Mutex
-	runs map[string]*slot
-	used int
+	mu     sync.Mutex
+	runs   map[string]*slot
+	used   int
+	cached int // Sum of retained run-slot charges.
 }
 
 const workBytes = 32 << 20
@@ -261,17 +262,13 @@ func (m *Memory) acquire(id string, reservation int) (*slot, error) {
 }
 
 // Called with mu held. Optional policy leaves room for one more patch-work
-// reservation; remember the failed cache attempt in the bounded run slot.
+// reservation. Transient pressure discards this cache attempt, not future ones.
 func (m *Memory) commit(s *slot, current State, reservation int) {
 	charge := current.Size()
-	if reservation == 0 && m.used-s.charge+charge+workBytes > GlobalBytes {
-		current = s.state
-		if !s.present {
-			current = Empty()
-		}
-		current.PolicyChecked, current.PolicyErr = true, Refuse(CapacityReason)
-		charge = s.charge
+	if reservation == 0 && (m.cached-s.charge+charge+workBytes > GlobalBytes || m.used-s.charge+charge > GlobalBytes) {
+		return
 	}
+	m.cached += charge - s.charge
 	m.used += charge - s.charge
 	s.state, s.present, s.charge = current, true, charge
 }
@@ -301,6 +298,7 @@ func (m *Memory) Drop(id string) {
 	m.mu.Lock()
 	if m.runs[id] == s {
 		m.used -= s.charge
+		m.cached -= s.charge
 		delete(m.runs, id)
 	}
 	m.mu.Unlock()
