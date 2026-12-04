@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"os/exec"
@@ -110,6 +111,11 @@ func namespaceCommand(t *testing.T, role string) *exec.Cmd {
 		if err = os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// In-process hold clients make this test binary non-dumpable; a non-dumpable
+	// parent cannot write a new user namespace's ID maps, so restore it first.
+	if err = unix.Prctl(unix.PR_SET_DUMPABLE, 1, 0, 0, 0); err != nil {
+		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), self, "-test.run=^TestHoldNamespaceProcess$", "-test.timeout=30s")
 	cmd.Env = append(os.Environ(), "OBERTH_HOLD_TEST_ROLE="+role, "OBERTH_HOLD_TEST_ROOT="+root)
