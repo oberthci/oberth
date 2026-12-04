@@ -9,11 +9,12 @@ import (
 type IssueKind string
 
 const (
-	IssueManual IssueKind = "manual"
-	IssueCI     IssueKind = "ci"
+	IssueManual    IssueKind = "manual"
+	IssueCI        IssueKind = "ci"
+	IssueMilestone IssueKind = "milestone"
 )
 
-func (v IssueKind) Valid() bool { return v == IssueManual || v == IssueCI }
+func (v IssueKind) Valid() bool { return v == IssueManual || v == IssueCI || v == IssueMilestone }
 
 // IssueState is the durable open/closed state, separate from work status.
 type IssueState string
@@ -48,6 +49,9 @@ type Issue struct {
 	Author         string             `json:"author,omitempty"`
 	Closer         string             `json:"closer,omitempty"`
 	History        []IssueHistory     `json:"history,omitempty"`
+	Labels         []string           `json:"labels,omitempty"`
+	Milestone      *int64             `json:"milestone,omitempty"`
+	Due            string             `json:"due,omitempty"`
 	ID             int64              `json:"id"`
 	Revision       int64              `json:"revision"`
 	Kind           IssueKind          `json:"kind"`
@@ -72,6 +76,8 @@ func (v Issue) Clone() Issue {
 	v.Imported = copyPointer(v.Imported)
 	v.SourceClosedAt = copyPointer(v.SourceClosedAt)
 	v.History = slices.Clone(v.History)
+	v.Labels = slices.Clone(v.Labels)
+	v.Milestone = copyPointer(v.Milestone)
 	v.Lock = copyPointer(v.Lock)
 	v.ClosedAt = copyPointer(v.ClosedAt)
 	return v

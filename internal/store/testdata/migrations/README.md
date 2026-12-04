@@ -71,3 +71,8 @@ Schema 15-to-16 adds a partial index for recorded resume failures, bounding bann
 lookup work even after many checkpoints or resumes without exits. The schema-15
 fixture pins main's SSH-fingerprint layout and preserves its key receipt and
 historical failure; upgrade and rollback tests preserve records.
+
+Schema 16-to-17 adds the nullable issues.milestone foreign key and its partial
+index. Labels and due dates remain in issues.value. The previous-code schema-16
+fixture and backup round trips preserve old records without inventing links;
+failed migration rolls back both the column and index.

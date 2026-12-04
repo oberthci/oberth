@@ -19,6 +19,11 @@ func (s *Store) CreateIssue(ctx context.Context, action stateport.Action, issue 
 	if !issue.Kind.Valid() || issue.Title == "" {
 		return model.Issue{}, refuse(invalid, nil)
 	}
+	var err error
+	issue, err = issue.NormalizeWorkspace()
+	if err != nil {
+		return model.Issue{}, err
+	}
 	issue.Author = action.Actor
 	issue.ID = 0
 	issue.Revision = 1
@@ -29,7 +34,13 @@ func (s *Store) CreateIssue(ctx context.Context, action stateport.Action, issue 
 	issue.ClosedAt = nil
 	issue.CreatedAt = s.options.Clock().UTC()
 	issue.UpdatedAt = issue.CreatedAt
-	err := s.change(ctx, mutation{action.Actor, "issue.create", "issue", "", issue.Title}, func(tx *sql.Tx) error {
+	err = s.change(ctx, mutation{action.Actor, "issue.create", "issue", "", issue.Title}, func(tx *sql.Tx) error {
+		if err := requireMilestoneAccess(ctx, tx, action, issue.Milestone); err != nil {
+			return err
+		}
+		if err := checkIssueMilestone(ctx, tx, issue); err != nil {
+			return err
+		}
 		if err := s.saveIssue(ctx, tx, &issue, true); err != nil {
 			return err
 		}
@@ -60,10 +71,10 @@ func (s *Store) saveIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, i
 	if err := model.CheckIssueBudget(*issue); err != nil {
 		return err
 	}
-	query := `UPDATE issues SET revision=?,upstream=?,repo=?,state=?,value=? WHERE id=?`
-	args := []any{issue.Revision, issue.Upstream, issue.Repo, issue.State, encode(*issue), issue.ID}
+	query := `UPDATE issues SET revision=?,upstream=?,repo=?,state=?,milestone=?,value=? WHERE id=?`
+	args := []any{issue.Revision, issue.Upstream, issue.Repo, issue.State, issue.Milestone, encode(*issue), issue.ID}
 	if insert {
-		query = `INSERT INTO issues(revision,upstream,repo,state,value,id) VALUES(?,?,?,?,?,?)`
+		query = `INSERT INTO issues(revision,upstream,repo,state,milestone,value,id) VALUES(?,?,?,?,?,?,?)`
 	}
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return databaseError(err)
@@ -97,15 +108,21 @@ func (s *Store) UpdateIssue(ctx context.Context, action stateport.Action, patch 
 		if err != nil {
 			return err
 		}
-		if err := requireIssueVersion(issue, patch); err != nil {
+		now := s.options.Clock().UTC()
+		if err := requireIssueEdit(issue, patch, action.Actor, now); err != nil {
 			return err
 		}
-		now := s.options.Clock().UTC()
-		if issue.Lock != nil && issue.Lock.ExpiresAt.After(now) && issue.Lock.Owner != action.Actor {
-			return refuse(lockHeld, nil)
-		}
 		before := encode(issue)
-		issue = applyIssuePatch(issue, patch)
+		if err := requireMilestoneAccess(ctx, tx, action, patch.Milestone); err != nil {
+			return err
+		}
+		issue, err = patch.ApplyWorkspace(applyIssuePatch(issue, patch))
+		if err != nil {
+			return err
+		}
+		if err := checkIssueMilestone(ctx, tx, issue); err != nil {
+			return err
+		}
 		if encode(issue) == before {
 			return unchanged{}
 		}
@@ -158,6 +175,9 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		if issue.State == model.IssueClosed {
 			return unchanged{}
 		}
+		if err := checkMilestoneClose(ctx, tx, issue); err != nil {
+			return err
+		}
 		issue.State = model.IssueClosed
 		issue.ClosedAt = &now
 		issue.UpdatedAt = now
@@ -167,7 +187,10 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 	}, action.Events...)
 }
 
-func requireIssueVersion(issue model.Issue, patch model.IssuePatch) error {
+func requireIssueEdit(issue model.Issue, patch model.IssuePatch, actor string, now time.Time) error {
+	if issue.Lock != nil && issue.Lock.ExpiresAt.After(now) && issue.Lock.Owner != actor {
+		return refuse(lockHeld, nil)
+	}
 	if patch.ExpectedRevision != nil && *patch.ExpectedRevision != issue.Revision {
 		return refuse(issueChanged, nil)
 	}
@@ -198,7 +221,7 @@ func (s *Store) ReopenIssue(ctx context.Context, action stateport.Action, reques
 		if err != nil {
 			return err
 		}
-		if issue.Kind != model.IssueManual {
+		if issue.Kind == model.IssueCI {
 			return refuse(transition, nil)
 		}
 		if issue.Revision != request.Revision {
@@ -231,7 +254,7 @@ func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, reques
 		if err := action.CheckIssueDeletion(issue); err != nil {
 			return err
 		}
-		if issue.Kind != model.IssueManual {
+		if issue.Kind == model.IssueCI {
 			return refuse(transition, nil)
 		}
 		if issue.Revision != request.Revision {
@@ -239,6 +262,9 @@ func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, reques
 		}
 		if issue.Lock != nil && issue.Lock.Owner != action.Actor && issue.Lock.ExpiresAt.After(s.options.Clock()) {
 			return refuse(lockHeld, nil)
+		}
+		if err := checkMilestoneDelete(ctx, tx, issue); err != nil {
+			return err
 		}
 		action.ObserveIssue(issue)
 		if _, err := tx.ExecContext(ctx, `DELETE FROM issues WHERE id=?`, issue.ID); err != nil {

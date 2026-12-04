@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 )
@@ -11,6 +12,11 @@ import (
 // Upstream pointing to empty or global requests an installation-wide issue;
 // the service checks authority for that move before changing durable state.
 type IssuePatch struct {
+	Labels             []string         `json:"labels,omitempty"`
+	AddLabels          []string         `json:"add_labels,omitempty"`
+	RemoveLabels       []string         `json:"remove_labels,omitempty"`
+	Milestone          *int64           `json:"milestone,omitempty"`
+	Due                *string          `json:"due,omitempty"`
 	ID                 int64            `json:"id"`
 	ExpectedRevision   *int64           `json:"expected_revision,omitempty"`
 	ExpectedBodySHA256 string           `json:"expected_body_sha256,omitempty"`
@@ -26,13 +32,18 @@ func (v IssuePatch) Clone() IssuePatch {
 	v.Body = copyPointer(v.Body)
 	v.WorkStatus = copyPointer(v.WorkStatus)
 	v.Upstream = copyPointer(v.Upstream)
+	v.Labels = slices.Clone(v.Labels)
+	v.AddLabels = slices.Clone(v.AddLabels)
+	v.RemoveLabels = slices.Clone(v.RemoveLabels)
+	v.Milestone = copyPointer(v.Milestone)
+	v.Due = copyPointer(v.Due)
 	return v
 }
 
 // Validate reports every independently knowable ID, revision and work-state
 // refusal. Body-hash comparison and authorization belong to the durable action.
 func (v IssuePatch) Validate() error {
-	var errs []error
+	errs := []error{v.validateWorkspace()}
 	if v.ID <= 0 {
 		errs = append(errs, publicerr.New(publicerr.InvalidInput, "invalid issue ID", "supply a positive issue ID", nil))
 	}
@@ -55,6 +66,8 @@ func (v IssuePatch) Validate() error {
 // older issues and After to newer ones, by issue ID. Empty selectors and zero
 // limits take the service defaults.
 type IssueFilter struct {
+	Milestone  int64           `json:"milestone,omitempty"`
+	Label      string          `json:"label,omitempty"`
 	Repo       string          `json:"repo,omitempty"`
 	WorkStatus IssueWorkStatus `json:"work_status,omitempty"`
 	Kind       IssueKind       `json:"kind,omitempty"`

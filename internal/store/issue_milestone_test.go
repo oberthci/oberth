@@ -1,0 +1,74 @@
+package store
+
+import (
+	"bytes"
+	"path/filepath"
+	"reflect"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stateport/contracttest"
+	"testing"
+)
+
+func TestIssueMilestones(t *testing.T) {
+	t.Parallel()
+	contracttest.IssueMilestones(t, testStore(t))
+}
+
+func TestIssueWorkspaceBackupRoundTrip(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	a := stateport.Action{Actor: "operator"}
+	root, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "release", Due: "2026-12-31", Labels: []string{"ready"}})
+	requireOK(t, err)
+	child, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "task", Upstream: "origin", Milestone: &root.ID, Labels: []string{"verified"}})
+	requireOK(t, err)
+	var archive bytes.Buffer
+	options := stateport.Options{Protocol: testOptions().Protocol, Schema: Schema}
+	_, err = s.Snapshot(t.Context(), options, &archive)
+	requireOK(t, err)
+	b, err := NewBackup(s.path)
+	requireOK(t, err)
+	destination := filepath.Join(t.TempDir(), "restored.sqlite")
+	_, err = b.Restore(t.Context(), stateport.RestoreRequest{Options: options, Destination: destination}, bytes.NewReader(archive.Bytes()))
+	requireOK(t, err)
+	restored, err := Open(t.Context(), destination, testOptions())
+	requireOK(t, err)
+	defer func() { requireOK(t, restored.Close()) }()
+	for _, want := range []model.Issue{root, child} {
+		got, err := restored.Issue(t.Context(), want.ID)
+		requireOK(t, err)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatal("backup changed workspace", got, want)
+		}
+	}
+	page, err := restored.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{Milestone: root.ID, Label: "verified", Limit: 10})
+	requireOK(t, err)
+	if page.Total != 1 || page.Issues[0].ID != child.ID {
+		t.Fatal("restored index lost link", page)
+	}
+}
+
+func TestMilestoneConcurrentCycleRefused(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	a := stateport.Action{Actor: "operator"}
+	one, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "one"})
+	requireOK(t, err)
+	two, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "two"})
+	requireOK(t, err)
+	start, results := make(chan struct{}), make(chan error, 2)
+	for _, patch := range []model.IssuePatch{{ID: one.ID, Milestone: &two.ID}, {ID: two.ID, Milestone: &one.ID}} {
+		go func() {
+			<-start
+			_, err := s.UpdateIssue(t.Context(), a, patch)
+			results <- err
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	if (first == nil) == (second == nil) {
+		t.Fatal("concurrent links did not serialize", first, second)
+	}
+}

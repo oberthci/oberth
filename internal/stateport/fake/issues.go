@@ -82,7 +82,7 @@ func (f *Runs) Issues(ctx context.Context, scope []string, q model.IssueFilter) 
 	}
 	set := []model.Issue{}
 	for _, v := range f.data.issues {
-		if issueVisible(v, scope) && issueInSet(v, q) {
+		if issueVisible(v, scope) && f.data.issueInSet(v, q) {
 			set = append(set, v.Clone())
 		}
 	}
@@ -108,9 +108,20 @@ func (f *Runs) CreateIssue(ctx context.Context, a stateport.Action, v model.Issu
 		if !v.Kind.Valid() || v.Title == "" {
 			return runProblem(publicerr.InvalidInput)
 		}
+		var err error
+		v, err = v.NormalizeWorkspace()
+		if err != nil {
+			return err
+		}
+		if err := m.milestoneAccess(a, v.Milestone); err != nil {
+			return err
+		}
 		v.Author = a.Actor
 		m.issueID++
 		v.ID = m.issueID
+		if err := m.checkMilestone(v); err != nil {
+			return err
+		}
 		v.Revision = 1
 		v.State = model.IssueOpen
 		v.WorkStatus = model.IssueTodo
@@ -141,21 +152,9 @@ func (f *Runs) UpdateIssue(ctx context.Context, a stateport.Action, p model.Issu
 		if !ok {
 			return runProblem(publicerr.NotFound)
 		}
-		v = v.Clone()
-		if p.ExpectedRevision != nil && *p.ExpectedRevision != v.Revision {
-			return runProblem(publicerr.Conflict)
-		}
-		if locked(v, a.Actor, f.clock()) {
-			return runProblem(publicerr.Conflict)
-		}
-		v = patchIssue(v, p)
-		if v.Title == "" {
-			return runProblem(publicerr.InvalidInput)
-		}
-		v.Revision++
-		v.UpdatedAt = f.clock()
-		if v.Lock != nil && v.Lock.Owner == a.Actor {
-			v.Lock.ExpiresAt = f.clock().Add(5 * time.Minute)
+		v, err = m.editIssue(v, p, a, f.clock())
+		if err != nil {
+			return err
 		}
 		a.ObserveIssue(v)
 		if err := m.saveIssue(v); err != nil {
@@ -200,8 +199,11 @@ func (f *Runs) issueState(ctx context.Context, a stateport.Action, q stateport.I
 		if v.Revision != q.Revision || v.CIWorkID != q.WorkID || locked(v, a.Actor, f.clock()) {
 			return runProblem(publicerr.Conflict)
 		}
-		if action != "CloseIssue" && v.Kind != model.IssueManual {
+		if action != "CloseIssue" && v.Kind == model.IssueCI {
 			return runProblem(publicerr.InvalidTransition)
+		}
+		if err := m.milestoneTransition(v, action); err != nil {
+			return err
 		}
 		if action == "DeleteIssue" {
 			if err := a.CheckIssueDeletion(v); err != nil {
@@ -251,7 +253,16 @@ func (m *runMemory) ciIssue(r stateport.Run) model.Issue {
 
 // issueInSet matches the filter's repository, kind and query, the selectors
 // that also bound the list's counts.
-func issueInSet(v model.Issue, q model.IssueFilter) bool {
+func (m *runMemory) issueInSet(v model.Issue, q model.IssueFilter) bool {
+	if q.Milestone > 0 && !m.inMilestone(v, q.Milestone) {
+		return false
+	}
+	if q.Label != "" {
+		label, err := model.NormalizeIssueLabel(q.Label)
+		if err != nil || !slices.Contains(v.Labels, label) {
+			return false
+		}
+	}
 	if q.Repo != "" && q.Repo != v.Repo || q.Kind != "" && q.Kind != v.Kind {
 		return false
 	}

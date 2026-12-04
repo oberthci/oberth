@@ -1,6 +1,6 @@
 package store
 
-const Schema = 16
+const Schema = 17
 
 const archiveMigration = `
 ALTER TABLE runs ADD COLUMN archive_generation INTEGER NOT NULL DEFAULT 0;
@@ -32,4 +32,11 @@ const repositorySSHKeyMigration = `ALTER TABLE repositories ADD COLUMN ssh_key_f
 
 const baseline15 = baseline14 + repositorySSHKeyMigration
 
-const baseline = baseline15 + assistFailureIndex
+const baseline16 = baseline15 + assistFailureIndex
+
+const issueMilestoneMigration = `
+ALTER TABLE issues ADD COLUMN milestone INTEGER REFERENCES issues(id);
+CREATE INDEX issues_milestone ON issues(milestone) WHERE milestone IS NOT NULL;
+`
+
+const baseline = baseline16 + issueMilestoneMigration

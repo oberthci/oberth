@@ -75,6 +75,9 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	if err := validateIssueFilter(f); err != nil {
 		return page, err
 	}
+	if f.Label != "" {
+		f.Label, _ = model.NormalizeIssueLabel(f.Label)
+	}
 	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return page, databaseError(err)
@@ -84,7 +87,7 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	list.set, list.args = issueSet(scope.sql, scope.args, f, s.options.Clock())
 	var facts []issueFact
 	var cut [2]sql.NullFloat64
-	cached := scope.in != nil && f.Query == ""
+	cached := scope.in != nil && f.Query == "" && f.Milestone == 0 && f.Label == ""
 	if cached {
 		facts, cut, cached = s.snapshotFacts(ctx, tx, list.args[:2])
 	}
@@ -112,6 +115,14 @@ func issueSet(scope string, args []any, f model.IssueFilter, now time.Time) (str
 	if f.Kind != "" {
 		query += ` AND json_extract(value,'$.kind')=?`
 		args = append(args, string(f.Kind))
+	}
+	if f.Milestone > 0 {
+		query += ` AND ` + milestoneChildren
+		args = append(args, f.Milestone, f.Milestone)
+	}
+	if f.Label != "" {
+		query += ` AND EXISTS (SELECT 1 FROM json_each(issues.value,'$.labels') WHERE value=?)`
+		args = append(args, f.Label)
 	}
 	if f.Query != "" {
 		query += ` AND instr(lower(json_extract(value,'$.title') || ' ' || json_extract(value,'$.body')),lower(?))>0`
@@ -226,13 +237,17 @@ func validateIssueFilter(filter model.IssueFilter) error {
 	if filter.Kind != "" && !filter.Kind.Valid() {
 		return refuse(invalid, nil)
 	}
-	if filter.State != "" && filter.State != "all" && filter.State != "open" && filter.State != "closed" {
+	if filter.State != "" && filter.State != "all" && !model.IssueState(filter.State).Valid() {
 		return refuse(invalid, nil)
+	}
+	if filter.Label != "" {
+		_, err := model.NormalizeIssueLabel(filter.Label)
+		return err
 	}
 	return nil
 }
 
 // validIssuePaging allows one cursor at a time and no negative cursor or window.
 func validIssuePaging(f model.IssueFilter) bool {
-	return f.Before >= 0 && f.After >= 0 && (f.Before == 0 || f.After == 0) && f.Windows.General >= 0 && f.Windows.Active >= 0
+	return f.Milestone >= 0 && f.Before >= 0 && f.After >= 0 && (f.Before == 0 || f.After == 0) && f.Windows.General >= 0 && f.Windows.Active >= 0
 }

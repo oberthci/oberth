@@ -39,7 +39,7 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 	}
 	set := []model.Issue{}
 	for _, v := range f.data.issues {
-		if issueInScope(v, scope) && issueInSet(v, q) {
+		if issueInScope(v, scope) && f.data.issueInSet(v, q) {
 			set = append(set, v.Clone())
 		}
 	}

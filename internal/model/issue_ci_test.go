@@ -51,3 +51,18 @@ func TestNativeCIBodyBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestCIOutcomePreservesWorkspace(t *testing.T) {
+	issue := Issue{Labels: []string{"verified"}, Milestone: new(int64(7))}
+	for _, passed := range []bool{false, true} {
+		got := issue.WithCIOutcome(CIIssueOutcome{Repo: "origin/team/repo", Passed: passed})
+		if len(got.Labels) != 1 || got.Labels[0] != "verified" || got.Milestone == nil || *got.Milestone != 7 {
+			t.Fatal(got)
+		}
+		got.Labels[0] = "changed"
+		*got.Milestone = 8
+		if issue.Labels[0] != "verified" || *issue.Milestone != 7 {
+			t.Fatal("CI outcome aliases workspace")
+		}
+	}
+}
