@@ -67,7 +67,10 @@ func holdFailureContinuation(t *wf.Template) bool {
 	}
 	if t.DAG != nil {
 		for _, task := range t.DAG.Tasks {
-			if task.ContinuesOn(wf.NodeFailed) || task.ContinuesOn(wf.NodeError) {
+			_, successOnly := holdSuccessDependencies(&task)
+			// A failure branch can let this DAG succeed with failed children.
+			// Its success cannot prove those children safe from native replay.
+			if !successOnly || task.ContinuesOn(wf.NodeFailed) || task.ContinuesOn(wf.NodeError) {
 				return true
 			}
 		}

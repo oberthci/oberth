@@ -106,6 +106,8 @@ spec:
         annotations: {oberth.ci/secret-paths: 'oberth/policy/names,oberth/policy/identity'}
       inputs:
         artifacts: *source-artifacts
+      volumes:
+        - {name: lint-tmp, emptyDir: {}}
       container:
         command: [/work/shared/oberth, secretstore, exec]
         args: [--, bash, hack/static.sh]
@@ -113,16 +115,18 @@ spec:
         # Keep a separate warm claim; the /cache mount overrides the same path in templateDefaults.
         volumeMounts:
           - {name: lint-cache, mountPath: /cache}
-          # Guards read the built executable here; all temporary writes stay on their own cache.
+          - {name: lint-tmp, mountPath: /tmp}
+          # Guards read the built executable here; temporary writes stay in the Pod's emptyDir.
           - {name: work, mountPath: /work/shared, readOnly: true}
         # Steps have no home directory: the linter's cache lives on the cache volume beside GOCACHE.
         # Unbounded, the whole step peaked at 7749 MiB of its 8Gi; GOMEMLIMIT is a soft limit per Go
         # process that keeps the guards' analysis heap near 6 GiB (guards 46 s against 41-43 s).
-        # The linter's run lock lives in the temporary directory: a per-run one lets runs overlap.
+        # Pod-local temporary files and linter locks let runs overlap without filling the cache claim.
         env:
           - {name: BUILD_DEFAULT_REF, value: refs/heads/main}
           - {name: GOLANGCI_LINT_CACHE, value: /cache/golangci-lint}
-          - {name: GOTMPDIR, value: '/cache/tmp/{{workflow.uid}}'}
+          - {name: GOTMPDIR, value: /tmp}
+          - {name: TMPDIR, value: /tmp}
           - {name: GOMEMLIMIT, value: 6GiB}
         resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
     - name: prepare-base

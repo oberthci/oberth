@@ -12,6 +12,19 @@ import (
 var holdDependsOperand = regexp.MustCompile(`[a-zA-Z0-9][a-zA-Z0-9-]*(\.[a-zA-Z]+)?`)
 
 func holdDependsTasks(task *wf.DAGTask, named map[string]*call) ([]string, bool) {
+	dependencies, ok := holdSuccessDependencies(task)
+	if !ok {
+		return nil, false
+	}
+	for _, name := range dependencies {
+		if named[name] == nil || name == task.Name {
+			return nil, false
+		}
+	}
+	return dependencies, true
+}
+
+func holdSuccessDependencies(task *wf.DAGTask) ([]string, bool) {
 	if task == nil || task.Depends != "" && len(task.Dependencies) > 0 {
 		return nil, false
 	}
@@ -25,7 +38,7 @@ func holdDependsTasks(task *wf.DAGTask, named map[string]*call) ([]string, bool)
 		return "true"
 	})
 	for _, name := range dependencies {
-		if named[name] == nil || name == task.Name {
+		if name == "" {
 			return nil, false
 		}
 	}
