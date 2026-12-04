@@ -6,7 +6,8 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-// IssueBytes bounds the complete public issue, including retained source history.
+// IssueBytes bounds the complete issue content, including retained source history.
+// Read-only delivery and activity have a separate service response allowance.
 const IssueBytes = 128 << 10
 
 // CheckIssueBudget runs on the complete projection before an edit is committed.

@@ -15,6 +15,8 @@ import (
 )
 
 type IssueStore interface {
+	IssueDeliveries(context.Context, []stateport.IssueBranch) (map[stateport.IssueBranch]string, error)
+	IssueActivity(context.Context, stateport.IssueActivityQuery) ([]model.IssueActivity, error)
 	ImportIssues(context.Context, stateport.Action, stateport.IssueImport) (stateport.IssueImportResult, error)
 	ScopedIssue(context.Context, stateport.IssueScope, int64) (model.Issue, error)
 	ScopedIssues(context.Context, stateport.IssueScope, model.IssueFilter) (stateport.IssuePage, error)

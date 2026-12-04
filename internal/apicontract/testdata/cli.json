@@ -744,6 +744,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "activity",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "active_stale_after",
         "Sensitive": false,
         "Position": 0

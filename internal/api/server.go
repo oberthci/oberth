@@ -41,6 +41,7 @@ type Config struct {
 }
 
 type Server struct {
+	presence        agentPresence
 	forms           decisionForms
 	observers       context.Context
 	cancelObservers context.CancelFunc
@@ -131,7 +132,7 @@ func (s *Server) private(fn endpoint) http.HandlerFunc {
 			s.writeError(w, r, err, status)
 			return
 		}
-		ctx := apicontract.WithNativeLogReservation(r.Context(), func() (func(), error) {
+		ctx := apicontract.WithNativeLogReservation(apicontract.WithAgentPresence(r.Context(), &s.presence), func() (func(), error) {
 			return s.reserveStream("native", c.Actor.Identity)
 		})
 		fn(w, r.WithContext(ctx), c)

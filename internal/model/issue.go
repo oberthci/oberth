@@ -42,6 +42,8 @@ func (v IssueWorkStatus) Valid() bool {
 // Issue is the public issue record. Stale and Lock are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
+	Delivery string          `json:"delivery,omitempty"`
+	Activity []IssueActivity `json:"activity,omitempty"`
 	// Author is the native creator or immutable source attribution on imported issues.
 	// Closer and SourceClosedAt are immutable source attribution.
 	SourceClosedAt *time.Time         `json:"source_closed_at,omitempty"`
@@ -73,6 +75,7 @@ type Issue struct {
 }
 
 func (v Issue) Clone() Issue {
+	v.Activity = slices.Clone(v.Activity)
 	v.Imported = copyPointer(v.Imported)
 	v.SourceClosedAt = copyPointer(v.SourceClosedAt)
 	v.History = slices.Clone(v.History)

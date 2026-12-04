@@ -1,0 +1,106 @@
+package api
+
+import (
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/apicontract"
+)
+
+func presenceCaller(identity, scope string) apicontract.Caller {
+	return apicontract.Caller{CredentialID: "credential:" + identity, Actor: actor.Actor{Identity: identity, AuthMethod: "bearer", Scope: []string{scope}}}
+}
+
+func TestAgentPresenceConnectionScopePruningAndBounds(t *testing.T) {
+	var p agentPresence
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	a := presenceCaller("worker", "origin")
+	p.call(a, "peer-one", "claude", now)
+	p.call(a, "peer-one", "claude", now.Add(time.Second))
+	p.call(a, "peer-two", "", now)
+	p.call(presenceCaller("hidden", "private"), "peer-three", "gemini", now)
+	got := p.Online(a.Actor, now.Add(2*time.Second))
+	if got.Count != 2 || got.ByVendor["claude"] != 1 || got.ByActor["worker"] != 1 {
+		t.Fatal(got)
+	}
+	last := p.LastCall(a.Actor, "worker", "origin/team/repo", now.Add(2*time.Second))
+	if last == nil || last.Calls != 2 || last.Status != "online" || last.Summary != "last call 1s ago" {
+		t.Fatal(last)
+	}
+	if p.LastCall(a.Actor, "hidden", "", now) != nil {
+		t.Fatal("foreign presence disclosed")
+	}
+	if p.Online(a.Actor, now.Add(presenceOnline+time.Second)).Count != 0 {
+		t.Fatal("offline connections counted")
+	}
+	if p.LastCall(a.Actor, "worker", "", now.Add(presenceRetention+time.Second)) != nil || len(p.connections) != 0 {
+		t.Fatal("retention not pruned")
+	}
+}
+
+func TestAgentPresenceBounds(t *testing.T) {
+	var p agentPresence
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	a := presenceCaller("worker", "origin")
+	for i := range presenceLimit + 10 {
+		p.call(a, fmt.Sprint(i), "", now.Add(time.Duration(i)*time.Second))
+	}
+	if len(p.connections) != presenceLimit {
+		t.Fatal(len(p.connections))
+	}
+	if _, ok := p.connections[presenceConnection{a.CredentialID, "0"}]; ok {
+		t.Fatal("oldest connection not evicted")
+	}
+}
+
+func TestAgentPresenceConcurrentCallsAndScopeChanges(t *testing.T) {
+	var p agentPresence
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	a := presenceCaller("worker", "origin/team/repo")
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Go(func() {
+			for range 20 {
+				p.call(a, "peer", "", now)
+				p.Online(a.Actor, now)
+				p.LastCall(a.Actor, a.Actor.Identity, "", now)
+			}
+		})
+	}
+	wg.Wait()
+	if got := p.LastCall(a.Actor, a.Actor.Identity, "", now); got == nil || got.Calls != 320 {
+		t.Fatal(got)
+	}
+	other := presenceCaller("reader", "origin/team/other")
+	if p.Online(other.Actor, now).Count != 0 {
+		t.Fatal("sibling repository scope leaked")
+	}
+	other.Actor.Scope = []string{"origin/team/repo/nested"}
+	if p.Online(other.Actor, now).Count != 0 {
+		t.Fatal("repository prefix treated as an upstream")
+	}
+	a.Actor.Scope = []string{"private"}
+	p.call(a, "peer", "", now)
+	if p.Online(other.Actor, now).Count != 0 {
+		t.Fatal("old connection scope retained")
+	}
+}
+
+func TestAgentPresenceVendorNames(t *testing.T) {
+	for _, tc := range []struct {
+		name, vendor string
+		agent        bool
+	}{
+		{"claude-code", "claude", true}, {"codex", "chatgpt", true}, {"gemini-cli", "gemini", true},
+		{"private host label", "", true}, {"oberth-web", "", false},
+	} {
+		req := rpcRequest{Params: []byte(fmt.Sprintf(`{"_meta":{"io.modelcontextprotocol/clientInfo":{"name":%q}}}`, tc.name))}
+		vendor, agent := presenceVendor(req)
+		if vendor != tc.vendor || agent != tc.agent {
+			t.Fatal(tc, vendor, agent)
+		}
+	}
+}

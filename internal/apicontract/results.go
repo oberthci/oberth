@@ -150,12 +150,13 @@ type GrantPage struct {
 // continues to older issues and NextAfter to newer ones, each only when
 // there are some.
 type IssuePage struct {
-	Issues     []model.Issue     `json:"issues"`
-	Counts     model.IssueCounts `json:"counts"`
-	Total      int               `json:"total"`
-	Offset     int               `json:"offset"`
-	NextBefore int64             `json:"next_before,omitempty"`
-	NextAfter  int64             `json:"next_after,omitempty"`
+	Agents     *model.AgentsOnline `json:"agents,omitempty"`
+	Issues     []model.Issue       `json:"issues"`
+	Counts     model.IssueCounts   `json:"counts"`
+	Total      int                 `json:"total"`
+	Offset     int                 `json:"offset"`
+	NextBefore int64               `json:"next_before,omitempty"`
+	NextAfter  int64               `json:"next_after,omitempty"`
 }
 type IssueResult struct {
 	State         model.IssueState `json:"state,omitempty"`

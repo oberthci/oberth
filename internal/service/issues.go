@@ -17,6 +17,9 @@ import (
 
 const issueBytes = model.IssueBytes
 
+// Evidence is bounded separately so an accepted complete body stays readable.
+const issueReadBytes = issueBytes + (64 << 10)
+
 func (s *Service) issue(ctx context.Context, a actor.Actor, id int64) (model.Issue, error) {
 	v, err := s.c.People.Issues.ScopedIssue(ctx, issueReadScope(a), id)
 	if isMissing(err) {
@@ -75,6 +78,10 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 	if err != nil {
 		return nil, err
 	}
+	activity, err := issueWindow(q.Activity, 6*time.Hour, "activity")
+	if err != nil || activity > 24*time.Hour {
+		return nil, bad("activity")
+	}
 	if _, err = s.issue(ctx, a, q.ID); err != nil {
 		return nil, err
 	}
@@ -87,8 +94,16 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			now := s.c.Now()
 			v.Stale = windows.Stale(v, now)
 			v = withoutExpiredLock(v, now)
+			rows := []model.Issue{v}
+			if e = s.issueDeliveries(ctx, a, rows); e != nil {
+				return model.Issue{}, e
+			}
+			v = rows[0]
+			if e = s.issueActivity(ctx, a, &v, activity); e != nil {
+				return model.Issue{}, e
+			}
 			raw, e := json.Marshal(v)
-			if e == nil && len(raw) > issueBytes {
+			if e == nil && len(raw) > issueReadBytes {
 				return model.Issue{}, refuse(issueTooLarge)
 			}
 			return v, e
@@ -104,7 +119,7 @@ func (s *Service) PrepareIssueGetMany(ctx context.Context, c apicontract.Caller,
 		out := apicontract.IssueManyResult{Issues: []apicontract.IssueResult{}}
 		remaining := issueBytes - 32 - len(ids)*512
 		if len(ids) == 1 {
-			remaining = issueBytes
+			remaining = issueReadBytes
 		}
 		for _, id := range ids {
 			call, err := s.PrepareIssueGet(ctx, c, apicontract.IssueGetArgs{ID: id, StaleAfter: q.StaleAfter, ActiveStaleAfter: q.ActiveStaleAfter})
@@ -159,7 +174,15 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 	selected = slices.Clone(selected)
 	return bounded(func(ctx context.Context) (apicontract.IssuePage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "issue_list"}, func(ctx context.Context, a actor.Actor) (apicontract.IssuePage, error) {
-			return s.issuePage(ctx, selectedIssueScope(a, selected), f)
+			out, err := s.issuePage(ctx, selectedIssueScope(a, selected), f)
+			if err == nil {
+				err = s.issueDeliveries(ctx, a, out.Issues)
+			}
+			if presence := apicontract.Presence(ctx); presence != nil {
+				agents := presence.Online(a, s.c.Now())
+				out.Agents = &agents
+			}
+			return out, err
 		})
 	}), nil
 }
