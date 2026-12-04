@@ -867,6 +867,21 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "vendor",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "host",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "account",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "id",
         "Sensitive": false,
         "Position": 1,

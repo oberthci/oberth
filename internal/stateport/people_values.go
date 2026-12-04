@@ -25,8 +25,9 @@ type Enrollment struct {
 }
 
 type IssueLockRequest struct {
-	ID    int64
-	Owner string
+	ID      int64
+	Owner   string
+	Display model.IssueLockDisplay
 }
 
 type IssueClose struct {

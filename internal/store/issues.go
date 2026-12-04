@@ -143,7 +143,7 @@ func (s *Store) UpdateIssue(ctx context.Context, action stateport.Action, patch 
 
 func (s *Store) ChangeIssueLock(ctx context.Context, action stateport.Action, request stateport.IssueLockRequest) error {
 	action.Events = slices.Clone(action.Events)
-	if request.Owner == "" {
+	if request.Owner == "" || !request.Display.Valid() {
 		return refuse(invalid, nil)
 	}
 	return s.change(ctx, mutation{action.Actor, "issue.lock", "issue", formatID(request.ID), request}, func(tx *sql.Tx) error {
@@ -155,7 +155,8 @@ func (s *Store) ChangeIssueLock(ctx context.Context, action stateport.Action, re
 		if issue.Lock != nil && issue.Lock.Owner != request.Owner && issue.Lock.ExpiresAt.After(now) {
 			return refuse(lockHeld, nil)
 		}
-		issue.Lock = &model.IssueLock{Owner: request.Owner, AcquiredAt: now, ExpiresAt: now.Add(5 * time.Minute)}
+		issue.Lock = &model.IssueLock{Owner: request.Owner, AcquiredAt: now, ExpiresAt: now.Add(5 * time.Minute),
+			Vendor: request.Display.Vendor, Host: request.Display.Host, Account: request.Display.Account}
 		action.ObserveIssue(issue)
 		return s.saveIssue(ctx, tx, &issue, false)
 	}, action.Events...)

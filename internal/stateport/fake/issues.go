@@ -171,6 +171,9 @@ func locked(v model.Issue, owner string, now time.Time) bool {
 }
 func (f *Runs) ChangeIssueLock(ctx context.Context, a stateport.Action, q stateport.IssueLockRequest) error {
 	a.Events = slices.Clone(a.Events)
+	if q.Owner == "" || !q.Display.Valid() {
+		return runProblem(publicerr.InvalidInput)
+	}
 	return f.movingChange(ctx, "ChangeIssueLock", a.Events, func(m *runMemory) error {
 		v, ok := m.issues[q.ID]
 		if !ok {
@@ -180,7 +183,8 @@ func (f *Runs) ChangeIssueLock(ctx context.Context, a stateport.Action, q statep
 			return runProblem(publicerr.Conflict)
 		}
 		v = v.Clone()
-		v.Lock = &model.IssueLock{Owner: q.Owner, AcquiredAt: f.clock(), ExpiresAt: f.clock().Add(5 * time.Minute)}
+		v.Lock = &model.IssueLock{Owner: q.Owner, AcquiredAt: f.clock(), ExpiresAt: f.clock().Add(5 * time.Minute),
+			Vendor: q.Display.Vendor, Host: q.Display.Host, Account: q.Display.Account}
 		a.ObserveIssue(v)
 		if err := m.saveIssue(v); err != nil {
 			return err

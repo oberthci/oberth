@@ -14,14 +14,17 @@ import (
 
 // Config injects time, waiting and an optional HTTP transport for deterministic tests.
 type Config struct {
-	Diagnostic io.Writer
-	Options    Options
-	Transport  http.RoundTripper
-	Now        func() time.Time
-	Wait       func(context.Context, time.Duration) error
+	// IssueAccount is declared by the user, masked before any network request.
+	IssueAccount string
+	Diagnostic   io.Writer
+	Options      Options
+	Transport    http.RoundTripper
+	Now          func() time.Time
+	Wait         func(context.Context, time.Duration) error
 }
 
 type Client struct {
+	issueAccount        string
 	diagnostic          io.Writer
 	http                *http.Client
 	endpoint, tokenFile string
@@ -54,7 +57,11 @@ func New(cfg Config) (*Client, error) {
 	if cfg.Diagnostic == nil {
 		cfg.Diagnostic = io.Discard
 	}
-	return &Client{diagnostic: &diagnosticWriter{out: cfg.Diagnostic}, http: h, endpoint: endpoint, tokenFile: cfg.Options.TokenFile, now: cfg.Time, wait: cfg.WaitFor, certificate: certificate}, nil
+	account, err := MaskIssueAccount(cfg.IssueAccount)
+	if err != nil {
+		return nil, err
+	}
+	return &Client{issueAccount: account, diagnostic: &diagnosticWriter{out: cfg.Diagnostic}, http: h, endpoint: endpoint, tokenFile: cfg.Options.TokenFile, now: cfg.Time, wait: cfg.WaitFor, certificate: certificate}, nil
 }
 
 // Close releases idle connections after a command.
@@ -148,6 +155,13 @@ func remainingInput(d apicontract.Definition, input json.RawMessage, left time.D
 }
 
 func (c *Client) attempt(ctx context.Context, d apicontract.Definition, input json.RawMessage, wire rpcExchange) (json.RawMessage, bool, bool, error) {
+	if d.Name == "issue_lock" {
+		var err error
+		input, err = c.issueLockInput(input, wire.request)
+		if err != nil {
+			return nil, false, false, err
+		}
+	}
 	body, err := wire.toolRequest(d.Name, input)
 	if err != nil {
 		return nil, false, false, failure("reply", err)

@@ -369,8 +369,12 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 	if _, e = s.issue(ctx, a, q.ID); e != nil {
 		return nil, e
 	}
+	display := model.IssueLockDisplay{Vendor: q.Vendor, Host: q.Host, Account: q.Account}
+	if !display.Valid() {
+		return nil, bad("lock display identity")
+	}
 	return bounded(func(ctx context.Context) (model.IssueLock, error) {
-		err := s.c.People.Issues.ChangeIssueLock(ctx, s.peopleAction(a, "issue.updated", q.Reason, ""), stateport.IssueLockRequest{ID: q.ID, Owner: a.Identity})
+		err := s.c.People.Issues.ChangeIssueLock(ctx, s.peopleAction(a, "issue.updated", q.Reason, ""), stateport.IssueLockRequest{ID: q.ID, Owner: a.Identity, Display: display})
 		if err != nil {
 			return model.IssueLock{}, err
 		}

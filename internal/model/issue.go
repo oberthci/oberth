@@ -88,6 +88,9 @@ type IssueLock struct {
 	Owner      string    `json:"owner"`
 	AcquiredAt time.Time `json:"acquired_at"`
 	ExpiresAt  time.Time `json:"expires_at"`
+	Vendor     string    `json:"vendor,omitempty"`
+	Host       string    `json:"host,omitempty"`
+	Account    string    `json:"account,omitempty"`
 }
 
 // IssueWindows are one read's stale windows: Active for active issues,

@@ -16,7 +16,7 @@ func (a application) mcpEntry(ctx context.Context, args []string) (int, bool) {
 	if len(args) == 0 || args[0] != "mcp" {
 		return 0, false
 	}
-	profile, err := a.mcpProfile(ctx, args[1:])
+	profile, account, err := a.mcpProfile(ctx, args[1:])
 	if err != nil {
 		var problems usageProblems
 		if errors.As(err, &problems) {
@@ -24,6 +24,7 @@ func (a application) mcpEntry(ctx context.Context, args []string) (int, bool) {
 		}
 		return a.failed(err), true
 	}
+	a.config.IssueAccount = account
 	return a.runMCP(ctx, profile), true
 }
 
