@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"net"
 	"net/http"
 	"reflect"
 	"strings"
@@ -8,6 +10,8 @@ import (
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/client"
+	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
 )
@@ -49,5 +53,34 @@ func TestUpgradeCommandRefusesDelegatedGrantDowngrade(t *testing.T) {
 				t.Fatal("downgrade omitted live grant read", inputs, calls)
 			}
 		})
+	}
+}
+
+func TestRollbackCommandOfflineGrantOverridePrintsRecovery(t *testing.T) {
+	f := signedMaintenanceFixture(t)
+	release, _ := signedInstallRelease(t, "v0.30.28")
+	m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
+	plan, err := m.PlanUpgrade(t.Context(), release, f.session.choices, installer.UpgradeOptions{NoBackup: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.Plan.Close()
+	if _, err := m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); err != nil {
+		t.Fatal(err)
+	}
+	f.session.app.config = client.Config{Now: f.session.engine.Now, Transport: testTransport(func(*http.Request) (*http.Response, error) {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	})}
+	app, out, diagnostic := f.rollbackApplication(t)
+	args := []string{"rollback", "--release-dir", f.previous, "--yes"}
+	if code := app.run(t.Context(), args); code != 1 || !strings.Contains(diagnostic.String(), "Cannot check live delegated grants.") {
+		t.Fatal("default failed open", code, diagnostic)
+	}
+	diagnostic.Reset()
+	if code := app.run(t.Context(), append(args, "--force-downgrade-without-grant-check")); code != 0 {
+		t.Fatal("offline override failed", code, diagnostic)
+	}
+	if !strings.Contains(out.String(), installer.GrantDowngradeRecovery) || !strings.Contains(out.String(), "Rolled back to v0.1.0") {
+		t.Fatal("missing recovery or rollback result", out)
 	}
 }

@@ -234,8 +234,10 @@ func backupProblems(catalogue map[string]Problem) map[string]Problem {
 
 func grantProblems(catalogue map[string]Problem) map[string]Problem {
 	for code, entry := range map[string]Problem{
-		"authority-downgrade": {Reason: "Target can't read delegated grants.", Remedy: "Revoke the listed grants, then retry the downgrade."},
-		"authority-read":      {Reason: "Cannot check live delegated grants.", Remedy: "Restore administrator access to the live server, then retry the downgrade."},
+		"authority-downgrade":       {Reason: "Target can't read delegated grants.", Remedy: "Revoke the listed grants, then retry the downgrade."},
+		"authority-override-unused": {Reason: "Override needs a delegation downgrade.", Remedy: "Remove --force-downgrade-without-grant-check and retry."},
+		"authority-override":        {Reason: "Live server is readable.", Remedy: "Remove --force-downgrade-without-grant-check and retry."},
+		"authority-read":            {Reason: "Cannot check live delegated grants.", Remedy: "Restore administrator access to the live server, then retry the downgrade."},
 	} {
 		catalogue[code] = entry
 	}

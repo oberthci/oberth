@@ -107,7 +107,7 @@ spec:
       inputs:
         artifacts: *source-artifacts
       volumes:
-        - {name: lint-tmp, emptyDir: {}}
+        - {name: lint-tmp, emptyDir: {sizeLimit: 1Gi}}
       container:
         command: [/work/shared/oberth, secretstore, exec]
         args: [--, bash, hack/static.sh]

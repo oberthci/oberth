@@ -4,7 +4,7 @@ Source evidence pin: 5e1200a2. Release oracle: the released v0.23.4 tag once pub
 
 Regenerate: python3 hack/plans/parity.py --reference /path/to/old-checkout --rewrite /path/to/REWRITE.md. Portable self-check: python3 hack/plans/parity.py --check.
 Only extracted REWRITE.md §4 issue-table cells are hashed; unrelated prose/line numbers are not inputs. SHA256 a894a915ff94061a92cc88abdf96f9a76b292cf1e899d3cf96f62a1fa31d64e0.
-Spec input: docs/plans/dispositions.json (override --dispositions); SHA256 dfb8de3297b1bbb77975c78b57f944ea0f26947ccf16f6a57618d7e06f054df5; 111 marked Delta locations.
+Spec input: docs/plans/dispositions.json (override --dispositions); SHA256 fc7b0d918c339756169ddccbdbd20fe74f3b03fa934398112e66306586f51b12; 111 marked Delta locations.
 Sweep input: docs/plans/sweeps.json (override --sweeps, --sweep-dir); SHA256 9491f4c23060f639f680275de382e69e7a25f79de60c40fd611d9bc58b03941e; 32 findings.
 Dependency input: docs/plans/dependencies.json; SHA256 f31d379fff453e96bd4893800fc6c2e171ecd3a7d9e2b87b860ba1c19db3fbf0. JSON consumer permissions, recorded reference ownership and intended package acyclicity are checked on every run.
 
@@ -880,6 +880,7 @@ Schema replay finds 51 current reference tables. No live database is read. Inspe
 | --yes [runUnseal] | C11 | accept the host-bound auto-unseal risk shown by --seal-to-host; type BoolVar; default false; consumers unseal; registration conditions in runUnseal apply; cmd/oberth/unseal.go:23 | KEEP | needs test |  |
 | --yes [runUpgrade] | C11 | confirm reviewed ServiceAccount removals; with --rollback, accept the plan including database replacement; type BoolVar; default false; consumers upgrade; registration conditions in runUpgrade apply; cmd/oberth/upgrade.go:39 | KEEP | TestUpgradeDefaultWaitProcessGraph (cmd/oberth/upgrade_default_wait_process_linux_test.go; candidate: differential coverage still required) |  |
 | --yes [runUpstream] | C11 | approve generation of the upstream identity; type Bool; default false; consumers upstream, upstream add, upstream list, upstream provide-key, upstream remove; registration conditions in runUpstream apply; cmd/oberth/admin_remote.go:74 | KEEP | needs test |  |
+| --force-downgrade-without-grant-check [addInstallerInputs] | C11 | Emergency rollback across the delegation boundary only when grant and metadata reads prove the live server unreadable; default false; print inventory/revoke recovery commands before writes; cmd/oberth/installflags.go | NEW (current contract); docs/plans/c9-install-and-upgrade.md | TestRollbackCommandOfflineGrantOverridePrintsRecovery (cmd/oberth/install_grants_test.go) |  |
 
 ## MCP tools
 

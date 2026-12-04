@@ -239,3 +239,9 @@ An unavailable binary, a failing test or a skipped test fails the leaf.
 `TestBuildRunsPinnedStoreCheck` checks the unconditional build leaf, its shared
 store image pin and deadlines, and executes the authored scripts with pass,
 failure, skip and missing-binary fixtures.
+
+The build lint leaf uses a Pod-local `lint-tmp` emptyDir with `sizeLimit: 1Gi`
+for GOTMPDIR/TMPDIR. Local Go 1.26.10 `make lint` peaked at 424864 KiB under
+`du -sk` sampling; the limit exceeds twice that measurement. The credential
+leaf retains its separate persistent lint cache and read-only shared work mount.
+`TestLintTemporaryVolumeHasMeasuredBudget` checks the scratch bound and headroom.

@@ -143,6 +143,7 @@ func (f *sourcePinFlag) Set(value string) error {
 
 func addInstallerInputs(f *flag.FlagSet, name string) {
 	if name == "rollback" {
+		f.Bool("force-downgrade-without-grant-check", false, "Allow an offline delegation downgrade; revoke grants after recovery.")
 		f.String("release-dir", "", "Signed source-release files, or version subdirectories.")
 	}
 	switch name {

@@ -19,6 +19,9 @@ type Maintenance struct {
 	ActiveRuns      func(context.Context, string) (int, error)
 	AuthorityGrants func(context.Context) ([]stateport.GrantChange, error)
 	Options         stateport.Options
+
+	ForceDowngradeWithoutGrantCheck bool
+	DowngradeWarning                func(string) error
 }
 type UpgradeOptions struct {
 	NoBackup bool

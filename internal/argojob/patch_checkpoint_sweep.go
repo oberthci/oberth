@@ -13,6 +13,7 @@ import (
 
 const checkpointSweepInterval = 10 * time.Minute
 const checkpointSweepTimeout = time.Minute
+const checkpointUnresolvedPasses = 3
 
 // One lifetime-owned worker prevents overlap between periodic passes and joins
 // cancellation. Slow lookups neither occupy the observation queue nor hold the
@@ -46,9 +47,12 @@ func (e *Executor) retainCheckpoint(parent context.Context, id, name string) (bo
 		var err error
 		id, err = e.checkpointOwner(ctx, name)
 		if err != nil || id == "" {
-			return err != nil, err
+			return e.unresolvedCheckpoint(parent, name, err)
 		}
 	}
+	e.mu.Lock()
+	delete(e.checkpointUnresolved, name)
+	e.mu.Unlock()
 	r, err := e.config.Runs.Run(ctx, id)
 	if publicerr.Classify(err).Code() == publicerr.NotFound {
 		return false, nil
@@ -72,8 +76,10 @@ func (e *Executor) retainCheckpoint(parent context.Context, id, name string) (bo
 	return !terminalWorkflow(w) || e.collectionCandidate(w), nil
 }
 
-// Invalid contents cannot name their owner. Resolve the filename from durable
-// history instead; a failed or timed-out lookup keeps the file for a later pass.
+// CheckpointName is a one-way digest, not a run id. Invalid legacy files
+// therefore need a history search; valid contents already use direct Run lookup.
+// Bound unresolved ownership to three observations so long histories cannot
+// keep invalid files consuming checkpoint capacity forever.
 func (e *Executor) checkpointOwner(ctx context.Context, name string) (string, error) {
 	q := stateport.RunFilter{Limit: 200}
 	for {
@@ -94,4 +100,25 @@ func (e *Executor) checkpointOwner(ctx context.Context, name string) (string, er
 		}
 		q.Cursor = rows[len(rows)-1].ID
 	}
+}
+
+func (e *Executor) unresolvedCheckpoint(ctx context.Context, name string, err error) (bool, error) {
+	if ctx.Err() != nil {
+		return true, ctx.Err()
+	}
+	e.mu.Lock()
+	if e.checkpointUnresolved == nil {
+		e.checkpointUnresolved = map[string]int{}
+	}
+	e.checkpointUnresolved[name]++
+	passes := e.checkpointUnresolved[name]
+	if passes >= checkpointUnresolvedPasses {
+		delete(e.checkpointUnresolved, name)
+	}
+	e.mu.Unlock()
+	if passes < checkpointUnresolvedPasses {
+		return true, err
+	}
+	e.config.Logger.WarnContext(ctx, "assist checkpoint owner unresolved; quarantining", "file", name, "passes", passes, "error", err)
+	return false, nil
 }

@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"testing"
@@ -13,8 +14,9 @@ func TestIssueUpstreamViewerBrowser(t *testing.T) {
 	}
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Fatal("browser assertion requires node")
+		t.Skip("browser assertion requires node >= 22 with WebSocket")
 	}
+	requireBrowserNode(t, node)
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -26,4 +28,17 @@ func TestIssueUpstreamViewerBrowser(t *testing.T) {
 		t.Fatalf("issue upstream browser: %v\n%s", err, output)
 	}
 	t.Log(string(output))
+}
+
+func requireBrowserNode(t *testing.T, node string) {
+	t.Helper()
+	probe := exec.CommandContext(t.Context(), node, "-p", `JSON.stringify({major: Number(process.versions.node.split('.')[0]), websocket: typeof WebSocket === 'function'})`)
+	output, err := probe.CombinedOutput()
+	var capability struct {
+		Major     int  `json:"major"`
+		WebSocket bool `json:"websocket"`
+	}
+	if err != nil || json.Unmarshal(output, &capability) != nil || capability.Major < 22 || !capability.WebSocket {
+		t.Skipf("browser assertion requires node >= 22 with WebSocket (probe: %s, error: %v)", output, err)
+	}
 }

@@ -306,3 +306,13 @@ The release's single assist gate adds `create` on core `pods/exec` only for the 
 `oberth` ServiceAccount in the pipeline namespace; disabled releases grant the server no exec permission.
 The controller always has pipeline `pods/exec` create for cancellation, deadlines and sidecar stops. See
 the [permission model](../security.md#keys-recovery-and-trust).
+
+`rollback --force-downgrade-without-grant-check` is an emergency exception for
+crossing the v0.30.28 delegation boundary while both grant and server-metadata
+reads fail with network dial errors or timeouts. The default remains fail-closed;
+readable, forbidden and malformed responses refuse the override. Recheck before
+writes and print both grant inventory commands and the exact per-row revoke
+command forms before proceeding. After rollback, use a v0.30.28+ client/server
+to revoke every surviving release-rerun and release-identity delegation before
+another downgrade. `TestRollbackGrantOverrideRequiresUnreadableServer` and
+`TestRollbackCommandOfflineGrantOverridePrintsRecovery` inspect the exception.

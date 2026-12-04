@@ -201,6 +201,19 @@ func (s installationSession) rollback(ctx context.Context, out io.Writer) error 
 	}
 	defer source.close()
 	maintenance := s.maintenance(source)
+	maintenance.LiveState = source.liveState
+	maintenance.ForceDowngradeWithoutGrantCheck = s.request.enabled("force-downgrade-without-grant-check")
+	warned := false
+	maintenance.DowngradeWarning = func(message string) error {
+		if warned {
+			return nil
+		}
+		if _, err := fmt.Fprintln(out, message); err != nil {
+			return err
+		}
+		warned = true
+		return nil
+	}
 	finished := maintenance.RollbackFinished()
 	rolled := s.engine.WatchController(ctx)
 	if err = maintenance.Rollback(ctx); err != nil {
