@@ -14,7 +14,7 @@ export async function listRows(client) {
    if(route==='/api/repos')page.repositories.forEach((repo,index)=>{
     repo.repo=longRepo.slice(0,-1)+index;repo.default_branch=longRef;
     repo.ssh_identity={source:index%2?'repository':'upstream',fingerprint:'SHA256:'+'k'.repeat(43)};
-    if(repo.latest_run)repo.latest_run.ref=longRef;
+    if(repo.latest_run){repo.latest_run.ref=longRef;if(index%2)repo.latest_run.status='cancelled';}
    });
    if(route==='/api/repos'&&!new URL(path,location.href).searchParams.has('names_only')){
     page.repositories.push({...page.repositories[0],repo:longRepo+'-refused',ssh_identity:{display_reason:'SSH identity refused.',remedy:'Ask an administrator to inspect the repository key.'}});
@@ -30,7 +30,7 @@ export async function listRows(client) {
   };`});
  const results=[];
  try {
-  for(const width of [1280,1440,1920,1024,760,600,360])for(const theme of ['light','dark','mono','color']) {
+  for(const width of [1280,1440,1920,1279,1024,900,899,760,600,360])for(const theme of ['light','dark','mono','color']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
    for(const [path,selector] of [['/repos','.repos a.row'],['/runs','.runs a.row'],['/issues','.issues a.row'],['/status','.setting-row']]) {
@@ -42,7 +42,7 @@ export async function listRows(client) {
     const metrics=await client.evaluate(`(()=>{
      const visible=node=>node.checkVisibility();
      const whole=node=>{
-      const box=node.getBoundingClientRect(),cell=node.closest('.message,.repo-cell')?.getBoundingClientRect()||box,range=document.createRange();range.selectNodeContents(node);
+      const box=node.getBoundingClientRect(),cell=node.closest('.message,.repo-cell,.latest')?.getBoundingClientRect()||box,range=document.createRange();range.selectNodeContents(node);
       return node.checkVisibility()&&getComputedStyle(node).textOverflow!=='ellipsis'&&[...range.getClientRects()].filter(rect=>rect.width).every(rect=>rect.left>=Math.max(box.left,cell.left)-.5&&rect.right<=Math.min(box.right,cell.right)+.5);
      };
      return {overflow:document.documentElement.scrollWidth>innerWidth,tableOverflow:document.querySelector('.runs,.repos')?.scrollWidth>document.querySelector('.runs,.repos')?.clientWidth,rows:[...document.querySelectorAll(${JSON.stringify(selector)})].map(row=>{
@@ -57,7 +57,7 @@ export async function listRows(client) {
     })()`);
     const context=JSON.stringify({width,theme,path,...metrics});
     check(metrics.rows.length>0&&!metrics.overflow,'list fixture missing or page overflow '+context);
-    if(width>=1280)check(!metrics.tableOverflow,'wide list scrolls horizontally '+context);
+    if(width>=600)check(!metrics.tableOverflow,'list scrolls horizontally above phone widths '+context);
     check(metrics.rows.every(row=>Math.abs(row.content-row.line)<1&&row.cells.every(cell=>cell.height<=row.line+1&&cell.space==='nowrap')),'list row is not one line '+context);
     check(metrics.rows.every(row=>row.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis'))),'list name cut without its full title '+context);
     check(metrics.rows.every(row=>row.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
@@ -67,6 +67,7 @@ export async function listRows(client) {
      check(metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.width>=10),'run prefix has no room for its ellipsis '+context);
     }
     if(path==='/repos'){
+     if(width<900)check(metrics.rows.every(row=>row.cells.length===2&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
      check(metrics.rows.every(row=>!row.text.includes('SHA256:')),'fingerprint still in repository row '+context);
      check(['SSH identity refused.','R'.repeat(40)].every(reason=>metrics.rows.some(row=>row.facts.some(fact=>fact.text===reason&&fact.whole)&&row.identity.title.includes('Ask an administrator to inspect the repository key.'))),'SSH refusal reason hidden '+context);
      check(metrics.rows.filter(row=>['U','R'].includes(row.identity?.text)).every(row=>row.identity.legend===(row.identity.text==='U'?'upstream':'repository')),'identity source mark lacks its legend '+context);
