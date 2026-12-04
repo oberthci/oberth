@@ -70,9 +70,14 @@ func assertBaseDependency(t *testing.T, name string) {
 		t.Fatal(err)
 	}
 	found := false
+	want := "prepare-base"
+	if name == "build" {
+		// Only success proves the public build precedes the credential-bearing lint step.
+		want += ".Succeeded"
+	}
 	for _, task := range wf.GetTemplateByName(name).DAG.Tasks {
 		if task.Name == "release-bytes-build" {
-			found = task.Depends == "prepare-base"
+			found = task.Depends == want
 		}
 	}
 	if !found {

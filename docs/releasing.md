@@ -59,7 +59,8 @@ pipeline namespace. Set both release.yaml mutexes to `upstream/org/repo/release-
 Semaphores are refused. Caches need uid/gid 65534 access. Then grant:
 
 ```sh
-for c in build{,-lint}-cache; do oberth access allow --kind pvc --tier ci '<repo>' "$c"; done
+oberth access allow --kind pvc --tier ci '<repo>' 'build-cache'
+oberth access allow --kind pvc --tier ci '<repo>' 'build-lint-cache'
 oberth access allow --kind pvc --tier release '<repo>' 'release-cache'
 oberth access allow --kind identity --audience 'oberth-release-registry' \
   '<repo>' '.oberth/release.yaml' 'release-images-pushed' 'identity'
@@ -193,9 +194,8 @@ bash hack/release.sh verify
 ```
 
 Compare each printed push digest with the record's images. Push the tag to GitHub first, at the
-signed commit. Publish checks it, public image reads and every existing asset before writing,
-uploads into a draft, confirms it and publishes it without making it latest; it prints the
-version, file count and destination.
+signed commit. Publish checks it, public image reads and existing assets before uploading a draft.
+It confirms and publishes without making it latest; it prints version, file count and destination.
 Clean verification prints “Release verified.” and writes the receipt. Finalize prints where `latest`
 points; if it stays newer, nothing moved and exit 0 is intentional. Keep signed bytes for identical
 retries; other bytes for a published asset refuse. Retain the receipt and build evidence.

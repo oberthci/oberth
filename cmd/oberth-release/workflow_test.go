@@ -64,7 +64,7 @@ func ownHooks(t *testing.T, request admissioncontract.PrepareRequest) admissionc
 
 // ownPolicy is what any repository's build and release get: claims, no capability.
 func ownPolicy() argoworkflow.Policy {
-	return argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "argo", PVCClaims: map[string]bool{"build-cache": true, "release-cache": true}}
+	return argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "argo", PVCClaims: map[string]bool{"build-cache": true, "build-lint-cache": true, "release-cache": true}}
 }
 
 // walkPolicy adds the VM capability only the walk asks for.

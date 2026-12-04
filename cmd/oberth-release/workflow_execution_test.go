@@ -22,7 +22,7 @@ import (
 func workflowFixture(t *testing.T) string {
 	t.Helper()
 	dir := releaseBuildTree(t)
-	for _, path := range []string{"shared"} {
+	for _, path := range []string{"shared", "tmp"} {
 		if err := os.MkdirAll(filepath.Join(dir, path), 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +81,7 @@ func executeWorkflowTemplate(t *testing.T, wf *wfv1.Workflow, template *wfv1.Tem
 	for _, base := range []*wfv1.Template{wf.Spec.TemplateDefaults, template} {
 		for _, env := range base.Container.Env {
 			if env.Value != "" {
-				command.Env = append(command.Env, env.Name+"="+strings.NewReplacer("/cache/", dir+"/cache/", "/work/shared", dir+"/shared").Replace(env.Value))
+				command.Env = append(command.Env, env.Name+"="+strings.NewReplacer("/cache/", dir+"/cache/", "/work/shared", dir+"/shared", "/tmp", dir+"/tmp").Replace(env.Value))
 			}
 		}
 	}
@@ -139,11 +139,12 @@ func executeGoStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask) (string, 
 	dir := workflowFixture(t)
 	values := workflowValues(dir)
 	values["TARGET"] = task.Arguments.Parameters[0].Value.String()
-	if task.Depends == "prepare-base" {
-		configureBaseFixture(t, dir)
-		if output, err := executeWorkflowTemplate(t, wf, wf.GetTemplateByName("prepare-base"), values); err != nil {
-			t.Fatal("written base predecessor failed", err, string(output))
-		}
+	if task.Depends != "prepare-base.Succeeded" {
+		t.Fatal("Go step does not require successful base preparation", task.Name, task.Depends)
+	}
+	configureBaseFixture(t, dir)
+	if output, err := executeWorkflowTemplate(t, wf, wf.GetTemplateByName("prepare-base"), values); err != nil {
+		t.Fatal("written base predecessor failed", err, string(output))
 	}
 	output, err := executeWorkflowTemplate(t, wf, wf.GetTemplateByName(task.Template), values)
 	if err != nil {

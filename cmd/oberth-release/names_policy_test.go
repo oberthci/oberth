@@ -101,8 +101,8 @@ exec "$@"
 }
 
 const (
-	fixtureIdentity  = "Fixture Author <author@example.invalid>"
-	identityMissing  = "Identity oberth/policy/identity is missing; store and grant it.\n"
+	fixtureIdentity   = "Fixture Author <author@example.invalid>"
+	identityMissing   = "Identity oberth/policy/identity is missing; store and grant it.\n"
 	identityMalformed = "Identity must be one \"Name <email>\" line; store it again.\n"
 )
 
@@ -209,7 +209,7 @@ echo diff >> "$STATIC_LOG"
 `)
 	writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `[ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_SECRETS_DIR:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
 case "$*" in *'version --short') cat hack/lint-version | sed 's/^v//';;
- *'run '*./...) [ "$TMPDIR" = "$FIXTURE_ROOT/shared/tmp" ] && [ "$GOLANGCI_LINT_CACHE" = "$FIXTURE_ROOT/cache/golangci-lint" ] || exit 93
+ *'run '*./...) [ "$GOTMPDIR" = "$FIXTURE_ROOT/tmp" ] && [ "$TMPDIR" = "$GOTMPDIR" ] && [ "$GOLANGCI_LINT_CACHE" = "$FIXTURE_ROOT/cache/golangci-lint" ] || exit 93
   echo lint >> "$STATIC_LOG";;
  *) exit 98;; esac
 `)
@@ -220,7 +220,7 @@ case "$*" in
  *'hack/tools/go_tool.py lint version --short') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
   cat hack/lint-version | sed 's/^v//';;
  *'hack/tools/go_tool.py lint run --config .golangci.yml ./...') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
-  [ "$TMPDIR" = "$FIXTURE_ROOT/shared/tmp" ] && [ "$GOLANGCI_LINT_CACHE" = "$FIXTURE_ROOT/cache/golangci-lint" ] || exit 93; echo lint >> "$STATIC_LOG";;
+  [ "$GOTMPDIR" = "$FIXTURE_ROOT/tmp" ] && [ "$TMPDIR" = "$GOTMPDIR" ] && [ "$GOLANGCI_LINT_CACHE" = "$FIXTURE_ROOT/cache/golangci-lint" ] || exit 93; echo lint >> "$STATIC_LOG";;
  'hack/guards/run.py') [ "${OBERTH_GUARDS_NAMES_FILE:-}" = "$EXPECTED_NAMES" ] && [ -s "$OBERTH_GUARDS_NAMES_FILE" ] || exit 97
   [ "$GIT_CONFIG_COUNT" = 3 ] && `+git+`--get-all safe.directory | grep -qx /work/src || exit 95
   [ "$(`+git+`user.name) <$(`+git+`user.email)>" = '`+fixtureIdentity+`' ] || exit 94
