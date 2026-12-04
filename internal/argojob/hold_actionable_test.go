@@ -402,3 +402,27 @@ func TestHoldExecRefusesWithoutRecordingFence(t *testing.T) {
 		t.Fatal("valid recording fence did not dispatch once", execs)
 	}
 }
+
+func TestHoldActionsRefuseWorkflowExitHandler(t *testing.T) {
+	for _, phase := range []wf.NodePhase{wf.NodePending, wf.NodeRunning, wf.NodeSucceeded, wf.NodeFailed} {
+		t.Run(string(phase), func(t *testing.T) {
+			f := liveResume(t)
+			f.pods.ExecFunc = actionableTransport(f, 1)
+			w := f.config.Workflows.(*fake.Workflows).Object
+			w.Status.Nodes["exit-id"] = wf.NodeStatus{ID: "exit-id", Name: w.Name + ".onExit", Phase: phase, Type: wf.NodeTypeSteps}
+			e := argojob.New(f.config)
+			rows, err := e.Holds(t.Context(), f.request.Binding)
+			compositionOK(t, err)
+			checkListedHold(t, rows, argojob.ReasonResumeStart)
+			assertHoldActionsRefuse(t, f, e, model.HoldAbandonRemedy)
+		})
+	}
+}
+
+func TestHoldExecAllowsTaskExitHandler(t *testing.T) {
+	f := liveResume(t)
+	f.pods.ExecFunc = actionableTransport(f, 1)
+	w := f.config.Workflows.(*fake.Workflows).Object
+	w.Status.Nodes["task-exit"] = wf.NodeStatus{ID: "task-exit", Name: w.Name + ".another.onExit", Phase: wf.NodeSucceeded, Type: wf.NodeTypeSteps}
+	execActionableHold(t, f, argojob.New(f.config))
+}

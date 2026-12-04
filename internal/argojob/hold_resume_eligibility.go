@@ -63,6 +63,8 @@ func inPodWindow(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) error {
 		return resumeRefusal(ReasonResumeStart, "Workflow is being deleted")
 	case w.Spec.Shutdown != "":
 		return resumeRefusal(ReasonResumeStart, "Workflow is shutting down: "+string(w.Spec.Shutdown))
+	case workflowExitStarted(w):
+		return resumeRefusal(ReasonResumeStart, "Workflow exit handler has started")
 	case workspaceDeleted(w):
 		return resumeRefusal(ReasonResumeStart, "workspace volumes were deleted at completion")
 	case w.Status.Phase != wf.WorkflowRunning:
@@ -84,6 +86,15 @@ func inPodWindow(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) error {
 		return retryHoldRefusal(ReasonResumeStart, "held attempt changed")
 	}
 	return nil
+}
+
+func workflowExitStarted(w *wf.Workflow) bool {
+	for _, n := range w.Status.Nodes {
+		if n.Name == w.Name+".onExit" {
+			return true
+		}
+	}
+	return false
 }
 
 func liveHeldPod(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) (*core.Pod, error) {

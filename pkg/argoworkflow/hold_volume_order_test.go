@@ -36,7 +36,7 @@ func TestHoldVolumeDependencyCycleCannotProveOrder(t *testing.T) {
 		{Name: "a", Dependencies: []string{"b"}},
 		{Name: "b", Dependencies: []string{"a"}},
 	}}}, calls: []*call{{name: "a", dag: true}, {name: "b", dag: true}}}
-	if holdVolumeDependencies(n) != nil {
+	if holdVolumeDependencies(n, false) != nil {
 		t.Fatal("cyclic dependencies established strict ordering")
 	}
 }

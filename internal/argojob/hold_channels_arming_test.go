@@ -3,6 +3,7 @@ package argojob_test
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -55,6 +56,7 @@ func TestHoldResourceObjectRelayArming(t *testing.T) {
 				w.Spec.Templates[2].Resource.Action = action
 				view := prepareChannelFixture(t, w)
 				checkChannelEntry(t, view, "use", "input from a secret step")
+				checkArmingFloor(t, view.Plan, 0, 4)
 				checkArmedWrappers(t, view)
 			})
 		}
@@ -101,7 +103,54 @@ func TestHoldFailureMessageExitArming(t *testing.T) {
 			w.Spec.OnExit = exit.Name
 			view := prepareChannelFixture(t, w)
 			checkChannelEntry(t, view, "onExit", "input origin unknown")
+			checkArmingFloor(t, view.Plan, 0, 2)
 			checkArmedWrappers(t, view)
 		})
 	}
+}
+
+func TestHoldExitRouterClaimArming(t *testing.T) {
+	for _, tc := range []struct {
+		file         string
+		armed, total int
+	}{
+		{"exit-router-claim", 3, 4},
+		{"exit-router-merged-claim", 3, 5},
+		{"neg-exit-router-kept-claim", 0, 4},
+		{"neg-task-exit-hook-relay", 1, 3},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			w := channelWorkflow(t, tc.file)
+			if tc.file == "neg-task-exit-hook-relay" {
+				// workflow.failures is only available to workflow exit handlers.
+				// Use supported task diagnostic text at the native boundary.
+				w.Spec.Templates[0].DAG.Tasks[0].Hooks[wf.ExitLifecycleEvent].Arguments.Parameters[0].Value = wf.AnyStringPtr("{{tasks.first.exitCode}}")
+			}
+			view := prepareChannelFixture(t, w)
+			checkArmingFloor(t, view.Plan, tc.armed, tc.total)
+			if tc.armed > 0 {
+				checkChannelEntry(t, view, "first", "")
+			}
+			if tc.file == "exit-router-merged-claim" {
+				checkChannelEntry(t, view, "second", "")
+				checkChannelEntry(t, view, "fence-a", "input origin unknown")
+				checkChannelEntry(t, view, "fence-b", "input origin unknown")
+			}
+			if tc.file == "neg-task-exit-hook-relay" {
+				checkChannelEntry(t, view, "reader", "input origin unknown")
+			}
+			checkArmedWrappers(t, view)
+		})
+	}
+}
+
+func TestHoldNamedResourceRelayArming(t *testing.T) {
+	w := channelWorkflow(t, "relay")
+	for _, i := range []int{2, 3} {
+		w.Spec.Templates[i].Resource.Manifest = strings.ReplaceAll(w.Spec.Templates[i].Resource.Manifest, "relay-{{workflow.name}}", "relay")
+	}
+	view := prepareChannelFixture(t, w)
+	checkChannelEntry(t, view, "use", "input origin unknown")
+	checkArmingFloor(t, view.Plan, 0, 4)
+	checkArmedWrappers(t, view)
 }

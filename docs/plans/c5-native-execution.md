@@ -121,7 +121,7 @@ from it. Native lifecycle reasons and exits may differ from the original code,
 whose diagnostic text goes only to stderr and may be absent or lost. No closed hold outcome is stored.
 
 Discovery lists every verified armed held row and retains unknown availability. Each row reports actionability and a reason of at most 40 characters; verified holds remain selectable for abandon even when exec or resume is ineligible. Live holds allow future OnWorkflowCompletion workspace cleanup and missing exit metadata. A configured OffloadedNodes reader hydrates the exact Workflow UID/version before hold checks; absent or failed reads refuse explicitly. Wait-until-held uses the listed actionability and the same snapshot as its summary.
-Exec and live resume share live Pod, node, plan, deadline and receipt checks; only Running native nodes with a known current helper generation are actionable. Transient refusals ask for a fresh listing and generation; permanent refusals ask to abandon.
+Exec and live resume share live Pod, node, plan, deadline and receipt checks; only Running native nodes with a known current helper generation are actionable. Once a Workflow's onExit node exists, both refuse (`TestHoldActionsRefuseWorkflowExitHandler`). Transient refusals ask for a fresh listing and generation; permanent refusals ask to abandon.
 Infrastructure and context errors remain errors, so waits cannot infer completion from an unreadable list. Actions recheck and pass the Pod UID and generation to the helper. Start and registration share its
 close mutex. An uncertain exec reply is never replayed. The immutable `run.held`
 notice is best effort and cannot block native finalization. Asking for assist

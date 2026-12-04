@@ -1,0 +1,54 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata: {}
+spec:
+  entrypoint: main
+  onExit: exit-router
+  volumeClaimGC: {strategy: OnWorkflowCompletion}
+  volumeClaimTemplates:
+  - metadata: {name: work}
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources: {requests: {storage: 1Gi}}
+  templates:
+  - name: main
+    dag:
+      tasks:
+      - {name: first, template: unit}
+      - {name: second, template: unit-b, dependencies: [first]}
+  - name: unit
+    container:
+      image: busybox:1.37@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      command: [sh, -c, "echo ok > /work/state"]
+      volumeMounts: [{name: work, mountPath: /work}]
+  - name: unit-b
+    container:
+      image: busybox:1.37@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      command: [sh, -c, "echo ok > /work/state"]
+      volumeMounts: [{name: work, mountPath: /work}]
+  - name: unit-c
+    container:
+      image: busybox:1.37@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      command: [sh, -c, "echo ok > /work/state"]
+      volumeMounts: [{name: work, mountPath: /work}]
+  - name: exit-router
+    steps:
+    - - name: finish
+        template: finish
+  - name: finish
+    steps:
+    - - name: probe
+        template: unit-c
+    - - name: verdict
+        template: verdict
+        arguments:
+          parameters:
+          - {name: failures, value: '{{workflow.failures}}'}
+  - name: verdict
+    inputs:
+      parameters: [{name: failures}]
+    container:
+      image: busybox:1.37@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      command: [sh, -c, "echo \"$FAILURES\" > /work/verdict"]
+      env: [{name: FAILURES, value: '{{inputs.parameters.failures}}'}]
+      volumeMounts: [{name: work, mountPath: /work}]

@@ -7,52 +7,112 @@ import (
 	core "k8s.io/api/core/v1"
 )
 
+// Ordering belongs to a call-site invocation, while taint and hold eligibility
+// belong to a template. A repeated template is safe only if every pair of its
+// invocations proves the same order.
+type holdVolumeInvocation struct {
+	node      *node
+	call      *call
+	route     []*holdVolumeInvocation
+	uncertain bool
+	repeated  bool
+	hook      bool
+	exitOwner *holdVolumeInvocation
+}
+
 type holdVolumeOrdering struct {
-	reachable map[*node]bool
-	uncertain map[*node]bool
-	routes    map[*node][]*call
-	parents   map[*node]map[*call]map[*call]bool
-	retry     *wf.RetryStrategy
+	reachable   map[*node]bool
+	invocations map[*node][]*holdVolumeInvocation
+	parents     map[*node]map[*call]map[*call]bool
+	retry       *wf.RetryStrategy
+	fresh       bool
+	visits      int
+	exhausted   bool
 }
 
 func (g *graph) holdVolumeOrder() *holdVolumeOrdering {
-	o := &holdVolumeOrdering{reachable: map[*node]bool{}, uncertain: map[*node]bool{}, routes: map[*node][]*call{}, parents: map[*node]map[*call]map[*call]bool{}, retry: g.workflow.Spec.RetryStrategy}
+	gc := g.workflow.Spec.VolumeClaimGC
+	o := &holdVolumeOrdering{
+		reachable: map[*node]bool{}, invocations: map[*node][]*holdVolumeInvocation{},
+		parents: map[*node]map[*call]map[*call]bool{}, retry: g.workflow.Spec.RetryStrategy,
+		fresh: len(g.workflow.Spec.VolumeClaimTemplates) > 0 && gc != nil && gc.Strategy == wf.VolumeClaimGCOnCompletion,
+	}
+	var entry *holdVolumeInvocation
 	for _, c := range g.roots {
-		o.visit(c, nil, c.path != "spec.entrypoint")
+		invocation := holdVolumeInvocation{call: c, uncertain: c.path != "spec.entrypoint", hook: c.path != "spec.entrypoint"}
+		if o.fresh && c.suffix == "onExit" {
+			invocation.uncertain, invocation.exitOwner = false, entry
+		}
+		visited := o.visit(invocation)
+		if c.path == "spec.entrypoint" {
+			entry = visited
+		}
+	}
+	if o.exhausted {
+		// No partial traversal may hide a writer. Without bounded complete
+		// routes, every template is a possible volume user and none is ordered.
+		for _, n := range g.nodes {
+			o.reachable[n] = true
+		}
 	}
 	return o
 }
 
-func (o *holdVolumeOrdering) visit(c *call, route []*call, uncertain bool) {
-	if c.inspectionOnly {
-		return
+func (o *holdVolumeOrdering) visit(invocation holdVolumeInvocation) *holdVolumeInvocation {
+	c := invocation.call
+	if c.inspectionOnly || o.exhausted {
+		return nil
 	}
-	uncertain = uncertain || c.dynamic || c.items != nil || len(c.candidates) > 0
-	for _, n := range append([]*node{c.target}, c.candidates...) {
-		o.visitTarget(n, c, route, uncertain)
+	invocation.repeated = invocation.repeated || c.dynamic || c.items != nil || len(c.candidates) > 0
+	invocation.uncertain = invocation.uncertain || invocation.repeated
+	visited := o.visitTarget(c.target, invocation)
+	for _, n := range c.candidates {
+		o.visitTarget(n, invocation)
 	}
 	for _, hook := range c.hooks {
-		o.visit(hook, route, true)
+		h := holdVolumeInvocation{call: hook, route: invocation.route, uncertain: true, repeated: invocation.repeated, hook: true}
+		if o.fresh && hook.suffix == "onExit" && visited != nil {
+			h.uncertain, h.exitOwner = visited.uncertain, visited
+		}
+		o.visit(h)
 	}
+	return visited
 }
 
-func (o *holdVolumeOrdering) visitTarget(n *node, c *call, route []*call, uncertain bool) {
-	if n == nil || o.uncertain[n] {
-		return
+func (o *holdVolumeOrdering) visitTarget(n *node, invocation holdVolumeInvocation) *holdVolumeInvocation {
+	if n == nil {
+		return nil
 	}
-	uncertain = uncertain || o.reachable[n] || holdMayStillRun(n.template) || holdFailureContinuation(n.template)
-	o.uncertain[n] = uncertain
-	if !o.reachable[n] {
-		o.routes[n] = append(slices.Clone(route), c)
+	o.visits++
+	if o.exhausted || o.visits > maxInspectionNodes {
+		o.exhausted = true
+		return nil
 	}
+	for _, ancestor := range invocation.route {
+		if ancestor.node == n {
+			o.exhausted = true
+			return nil
+		}
+	}
+	invocation.node = n
+	invocation.uncertain = invocation.uncertain || holdMayStillRun(n.template) || !o.fresh && holdFailureContinuation(n.template)
+	i := &invocation
+	i.route = append(slices.Clone(i.route), i)
+	o.invocations[n] = append(o.invocations[n], i)
 	o.reachable[n] = true
+	o.visitChildren(i)
+	return i
+}
+
+func (o *holdVolumeOrdering) visitChildren(i *holdVolumeInvocation) {
+	n := i.node
 	retry := n.template.RetryStrategy
 	if retry == nil {
 		retry = o.retry
 	}
-	// A retrying group can replay S after P has already persisted bytes.
 	for _, child := range n.calls {
-		o.visit(child, o.routes[n], uncertain || retry != nil)
+		// A retrying group can replay S after P has already persisted bytes.
+		o.visit(holdVolumeInvocation{call: child, route: i.route, uncertain: i.uncertain || retry != nil, repeated: i.repeated || retry != nil})
 	}
 }
 
@@ -90,25 +150,45 @@ func holdFailureContinuation(t *wf.Template) bool {
 }
 
 func (o *holdVolumeOrdering) before(s, p *node) bool {
-	if o == nil || s == nil || p == nil || s == p || o.uncertain[s] || o.uncertain[p] {
+	if o == nil || o.exhausted || s == nil || p == nil || s == p || len(o.invocations[s]) == 0 || len(o.invocations[p]) == 0 {
 		return false
 	}
-	parent, first, second := holdDivergentCalls(o.routes[s], o.routes[p])
-	if parent == nil {
+	if len(o.invocations[s]) > maxInspectionNodes/len(o.invocations[p]) {
 		return false
+	}
+	for _, first := range o.invocations[s] {
+		for _, second := range o.invocations[p] {
+			if !o.beforeInvocation(first, second) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (o *holdVolumeOrdering) beforeInvocation(s, p *holdVolumeInvocation) bool {
+	if o.fresh && o.beforeExit(s, p) {
+		return true
+	}
+	if s.uncertain || p.uncertain {
+		return false
+	}
+	parent, first, second := holdDivergentCalls(s.route, p.route)
+	if parent == nil || first.hook || second.hook {
+		return false // Hooks are not step groups or DAG tasks of their parent.
 	}
 	if parent.template.DAG == nil {
-		return first.stepGroup < second.stepGroup
+		return first.call.stepGroup < second.call.stepGroup
 	}
 	dependencies, ok := o.parents[parent]
 	if !ok {
-		dependencies = holdVolumeDependencies(parent)
+		dependencies = holdVolumeDependencies(parent, o.fresh)
 		o.parents[parent] = dependencies
 	}
-	return holdDependencyBefore(first, second, dependencies, map[*call]bool{})
+	return holdDependencyBefore(first.call, second.call, dependencies, map[*call]bool{})
 }
 
-func holdDivergentCalls(a, b []*call) (*node, *call, *call) {
+func holdDivergentCalls(a, b []*holdVolumeInvocation) (*node, *holdVolumeInvocation, *holdVolumeInvocation) {
 	i := 0
 	for i < len(a) && i < len(b) && a[i] == b[i] {
 		i++
@@ -116,11 +196,33 @@ func holdDivergentCalls(a, b []*call) (*node, *call, *call) {
 	if i == 0 || i == len(a) || i == len(b) {
 		return nil, nil, nil // Different roots or overlapping invocations.
 	}
-	return a[i-1].target, a[i], b[i]
+	return a[i-1].node, a[i], b[i]
 }
 
-func holdVolumeDependencies(n *node) map[*call]map[*call]bool {
-	if holdFailureContinuation(n.template) {
+// Exit hooks start after their owner finishes, retries included. This window
+// cannot survive terminal resume on a kept claim; completion GC also makes
+// terminal resume ineligible in internal/argojob.
+func (o *holdVolumeOrdering) beforeExit(s, p *holdVolumeInvocation) bool {
+	if s.repeated || p.repeated || holdMayStillRun(s.node.template) {
+		return false
+	}
+	for _, hook := range p.route {
+		owner := hook.exitOwner
+		if owner == nil || owner.repeated || len(hook.route) > 1 && owner.uncertain {
+			continue
+		}
+		if slices.Contains(s.route, owner) {
+			return true
+		}
+		if len(hook.route) > 1 && o.beforeInvocation(s, owner) {
+			return true
+		}
+	}
+	return false
+}
+
+func holdVolumeDependencies(n *node, fresh bool) map[*call]map[*call]bool {
+	if !fresh && holdFailureContinuation(n.template) {
 		return nil
 	}
 	parents := map[*call]map[*call]bool{}
