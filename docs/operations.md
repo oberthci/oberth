@@ -1,13 +1,11 @@
 # Operate Oberth
-`oberth system status`: readiness; `oberth commit status <ref>`: CI. After replacing the signing
+Readiness: `oberth system status`; CI: `oberth commit status <ref>`. After replacing the signing
 key, run upgrades with the new release's client; an older client pins the earlier key and refuses
-the new release. [Installation](install.md) covers upgrades, backups and unseal. Before rollback
-below v0.30.28 revoke all release delegations; a dead server takes
-`--force-downgrade-without-grant-check`. Repeated not ready results never authorize an upgrade,
-rollback or restart. Inspect the reported component and remedy; keep observing runs in flight.
-Maintenance needs explicit authorization for its target and changes after reviewing active runs. For
-k3s >=1.32 host changes, follow the [single-node
-recipe](../hack/capacity/README.md#s1a-host-profile) and its exact native drop-in.
+the new release. [Install](install.md): upgrade, backup, unseal. Rollback below v0.30.28: revoke
+release delegations; a dead server needs `--force-downgrade-without-grant-check`. Repeated not ready
+results never authorize an upgrade, rollback or restart. Inspect the reported component and remedy;
+keep observing runs in flight. Maintenance needs explicit authorization for its target and changes
+after reviewing active runs. k3s >=1.32: [recipe](../hack/capacity/README.md#s1a-host-profile).
 ## Read a failure
 ```sh
 oberth run list
