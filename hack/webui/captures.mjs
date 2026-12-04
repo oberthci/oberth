@@ -32,7 +32,7 @@ const results=[];
     if(page==='runs')for(const row of metrics.rowHeights){
      const lines=1;
      check(Math.abs(row.content-lines*row.lineHeight)<0.5&&Math.abs(row.height-metrics.rowHeights[0].height)<0.5,'run row is not '+lines+' line(s) or rows not uniform '+JSON.stringify({width,...row}));
-     const first=row.cells.filter(cell=>cell.height>0);
+     const first=row.cells.filter(cell=>cell.bottom>0);
      check(row.cells.every(cell=>cell.size===row.cells[0].size&&cell.height<=row.lineHeight+0.5)&&first.every(cell=>Math.abs(cell.bottom-first[0].bottom)<1),'run cells differ in size or baseline '+JSON.stringify({width,...row}));
      if(width===1280)check(row.cells.every(cell=>!cell.cut),'example run cell cut at 1280 '+JSON.stringify(row.cells));
      check(!/AM|PM|0m \d+s|\d{3}m/.test(row.when),'long time form '+row.when);

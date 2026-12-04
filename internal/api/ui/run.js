@@ -4,7 +4,8 @@ function assistSummary(run) {
  if (run.assist_count > 0) return "assisted ×" + run.assist_count;
  return run.assist_requested && !run.assistance_exclusion && !(run.display_reason || "").endsWith("; not evidence") ? "assist available (unused)" : "";
 }
-function runMessage(run) { return [run.selected_file ? run.selected_file + " selected" : "", run.assist_count > 0 ? assistSummary(run) : "", run.display_reason].filter(Boolean).join(" · "); }
+function runMessagePrefix(run) { return [run.selected_file ? run.selected_file + " selected" : "", run.assist_count > 0 ? assistSummary(run) : ""].filter(Boolean).join(" · "); }
+function runMessage(run) { return [runMessagePrefix(run), run.display_reason].filter(Boolean).join(" · "); }
 function runIdentity(run) {
  return h("p", {class: "identity", "aria-label": "Run and commit"}, h("span", {title: "Run ID"}, "run " + run.id.slice(0, 8)), h("span", {class: "commit"}, " · ", h("span", {title: "Commit ID"}, "commit " + (run.commit_sha ? run.commit_sha.slice(0, 12) : "unknown"))));
 }

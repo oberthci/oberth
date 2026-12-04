@@ -93,19 +93,22 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 a.row:hover { background: var(--panel2); text-decoration: none; }
 a.row:focus-visible { outline-offset: -2px; }
 .row.head { padding-top: 8px; padding-bottom: 8px; background: var(--panel2); color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; border-radius: 8px 8px 0 0; }
-/* Names may ellipsize; the status, date and 40-character reason keep their room. */
-.runs { font-family: var(--mono); display: grid; grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(0, 1.3fr) max-content minmax(calc(40ch + 13px), 1.6fr); column-gap: 12px; }
+/* Names may ellipsize; reserve the status, date, 40-character reason and prefix ellipsis. */
+.runs { font-family: var(--mono); display: grid; grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(0, 1.3fr) max-content minmax(calc(40ch + 25px), 1.6fr); column-gap: 12px; }
 .runs .row { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 7px; line-height: 22px; overflow-wrap: normal; }
 .runs .row > * { min-width: 0; white-space: nowrap; }
 .runs .row > .repo, .runs .row > .ref { overflow: hidden; text-overflow: ellipsis; }
-.runs .row > .message { min-height: 1lh; white-space: nowrap; }
+.runs .row > .message { display: flex; min-height: 1lh; white-space: nowrap; }
+.message-prefix { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.message-reason { flex: none; }
 .runs .row > .state { justify-self: start; align-self: center; }
 .runs > .pager, .runs > .empty { grid-column: 1 / -1; }
 .when { color: var(--muted); font-size: 12px; }
 .runs .when { font-size: inherit; }
 .pager { display: block; margin-top: 10px; font-size: 12px; }
 .runs > .pager { margin: 0; padding: 10px 12px; }
-.repos .row { grid-template-columns: minmax(0, 1.7fr) minmax(0, .8fr) minmax(0, 2.4fr) 138px 76px; }
+.repos .row { grid-template-columns: minmax(var(--repo-min, 0px), 1.7fr) minmax(0, .8fr) minmax(0, 2.4fr) 138px 76px; }
+.repos .row:has(.key-reason) { --repo-min: calc(40ch + 6px); }
 .repos .row > * { min-width: 0; white-space: nowrap; }
 .repos .repo-cell, .repos .latest { display: flex; align-items: center; gap: 6px; }
 .repos .repo-name, .repos .branch, .repos .latest-ref { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -310,27 +313,28 @@ a.repo-group .chevron { visibility: hidden; }
 }
 /* Narrow lists shed columns while keeping every visible row on one line. */
 @media (max-width: 1279px) {
- .repos .row { grid-template-columns: minmax(0, 1.4fr) minmax(0, .7fr) minmax(0, 2fr); }
+ .repos .row { grid-template-columns: minmax(var(--repo-min, 0px), 1.4fr) minmax(0, .7fr) minmax(0, 2fr); }
  .repos .row > :nth-child(n+4) { display: none; }
  .issues { grid-template-columns: max-content minmax(0, 1.5fr) minmax(0, 1fr) max-content; }
  .issues .row > :nth-child(n+5) { display: none; }
- .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(0, 1fr) minmax(calc(40ch + 13px), 1.6fr); }
+ .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(0, 1fr) minmax(calc(40ch + 25px), 1.6fr); }
  .runs .row > :nth-child(4) { display: none; }
 }
 @media (max-width: 899px) {
- .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(calc(40ch + 13px), 1.6fr); }
+ .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(calc(40ch + 25px), 1.6fr); }
  .runs .row > :nth-child(3), .repos .latest-time { display: none; }
 }
 @media (max-width: 759px) {
- .repos .row { grid-template-columns: minmax(0, 1fr) max-content; }
+ .repos .row { grid-template-columns: minmax(var(--repo-min, 0px), 1fr) max-content; }
  .repos .row > :nth-child(2), .repos .latest-ref { display: none; }
  .issues { grid-template-columns: max-content minmax(0, 1fr) max-content; }
  .issues .row > :nth-child(3) { display: none; }
 }
 @media (max-width: 599px) {
  /* The required status and reason scroll together on the smallest screens. */
- .runs { grid-template-columns: calc(13ch + 12px) minmax(calc(40ch + 13px), 1fr); overflow-x: auto; }
+ .runs { grid-template-columns: calc(13ch + 12px) minmax(calc(40ch + 25px), 1fr); overflow-x: auto; }
  .runs .row > :nth-child(2), .runs .row.head { display: none; }
+ .repos { overflow-x: auto; }
 }
 /* The default themes use a 1440px list, lowercase tabs, 22px status chips,
    and a full-width run view. */

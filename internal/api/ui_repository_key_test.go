@@ -25,10 +25,11 @@ for(const source of ['repository','upstream']){
  const row=box.repoRow({repo:'origin/team/widget',branch_count:0,ssh_identity:{source,fingerprint:'SHA256:public'}});
  const glyph=row.children[0].children[1];
  if(row.textContent.includes('SHA256:public')||glyph.attrs.title!==source+' · SHA256:public'||!row.attrs['aria-label'].includes('SHA256:public'))throw Error('identity missing from tooltip or accessible row');
- if(glyph.children[0] !== (source==='upstream'?'U':'R'))throw Error('identity source glyph missing');
+ if(glyph.children[0].children[0] !== (source==='upstream'?'U':'R')||glyph.children[0].attrs.title!==source)throw Error('identity source glyph or legend missing');
  if(row.children[0].children[0].attrs.title!=='origin/team/widget')throw Error('full repository title missing');
 }
 const refused=box.repoRow({repo:'origin/team/widget',branch_count:0,ssh_identity:{display_reason:'SSH identity refused.',remedy:'Ask an administrator to inspect the repository key.'}});
+if(refused.children[0].children[1].textContent!=='SSH identity refused.')throw Error('refusal reason hidden');
 for(const text of ['SSH identity refused.','Ask an administrator to inspect the repository key.']){
  if(!refused.children[0].children[1].attrs.title.includes(text)||!refused.attrs['aria-label'].includes(text))throw Error('refusal missing from tooltip or accessible row');
 }

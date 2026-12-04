@@ -53,10 +53,16 @@ async function runsScreen(view) {
   if (signal.aborted) return;
   replace(region, page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["STATUS", "REPOSITORY", "REF", "WHEN", "MESSAGE"].map(text => h("span", {}, text))),
    ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id}, state(run.status, run.display_reason), h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo),
-    h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), h("span", {class: "message", title: runMessage(run) || null}, runMessage(run)))),
+    h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), runMessageCell(run))),
    ] : [empty(hasViewFilters(query) ? copy.filteredRuns : copy.emptyRuns)]);
   if (page.next_cursor) region.append(h("a", {class: "pager", href: "/runs?" + params({...Object.fromEntries(query), before: page.next_cursor})}, "Older runs"));
  };
+}
+function runMessageCell(run) {
+ const prefix = runMessagePrefix(run);
+ return h("span", {class: "message", title: runMessage(run) || null},
+  prefix ? h("span", {class: "message-prefix", title: prefix}, prefix + (run.display_reason ? " · " : "")) : null,
+  h("span", {class: "message-reason"}, run.display_reason));
 }
 function reposScreen(view) {
  const query = new URLSearchParams(location.search), region = h("div", {class: "repos"});
@@ -76,7 +82,8 @@ function repoRow(repo) {
  const identity = repo.ssh_identity;
  const key = identity && (identity.display_reason ? identity.display_reason + " " + (identity.remedy || "") : identity.source + " · " + identity.fingerprint);
  const name = h("span", {class: "repo-name", title: repo.repo}, repo.repo);
- const cells = [h("span", {class: "repo-cell mono"}, name, key ? h("span", {class: "key-source muted", title: key, "aria-label": key}, identity.display_reason ? "!" : identity.source === "upstream" ? "U" : "R") : null),
+ const cells = [h("span", {class: "repo-cell mono"}, name, key ? h("span", {class: "key-source muted" + (identity.display_reason ? " key-reason" : ""), title: key, "aria-label": key},
+  identity.display_reason || h("span", {title: identity.source}, identity.source === "upstream" ? "U" : "R")) : null),
   h("span", {class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
   h("span", {class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? [state(repo.latest_run.status, repo.latest_run.display_reason),
    h("span", {class: "latest-ref", title: repo.latest_run.ref}, " · " + refName(repo.latest_run.ref)), h("span", {class: "latest-time"}, " · " + time(repo.latest_run.created_at))] : "no runs"),

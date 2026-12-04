@@ -9,6 +9,10 @@ if ! command -v node >/dev/null; then
     printf 'ui-browser: FAIL (node is required when chromium is available)\n' >&2
     exit 1
 fi
+node_major=$(node -p 'process.versions.node.split(".")[0]')
+if ((node_major < 22)); then
+    export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--experimental-websocket"
+fi
 export GOTMPDIR="${GOTMPDIR:-$HOME/.cache/go-tmp}"
 export TMPDIR="${TMPDIR:-$GOTMPDIR}"
 export GOMAXPROCS=2

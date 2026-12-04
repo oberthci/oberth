@@ -8,7 +8,7 @@ import unittest
 
 
 class BrowserGate(unittest.TestCase):
-    def run_gate(self, browser, commands=None):
+    def run_gate(self, browser, commands=None, extra_env=None):
         root = Path(__file__).resolve().parents[1]
         scratch = Path(os.environ.get('GOTMPDIR', Path.home() / '.cache/go-tmp'))
         scratch.mkdir(parents=True, exist_ok=True)
@@ -25,7 +25,7 @@ class BrowserGate(unittest.TestCase):
             executable = directory / name
             executable.write_text(source)
             executable.chmod(0o755)
-        environment = {**os.environ, 'PATH': str(directory)}
+        environment = {**os.environ, 'PATH': str(directory), **(extra_env or {})}
         environment.pop('OBERTH_UI_ARTIFACTS', None)
         return subprocess.run(['/bin/bash', 'hack/ui-check.sh'], cwd=self.checkout,
                               env=environment,
@@ -43,7 +43,7 @@ class BrowserGate(unittest.TestCase):
 
     def test_hard_limit_reports_the_stalled_step_and_uses_ignored_output(self):
         result = self.run_gate(True, {
-            'node': '#!/bin/sh\nexit 0\n',
+            'node': '#!/bin/sh\nprintf "22\\n"\n',
             'mkdir': '#!/bin/sh\nexec /bin/mkdir "$@"\n',
             'timeout': '''#!/bin/sh
 [ "$1" = --signal=KILL ] || exit 2
@@ -60,3 +60,20 @@ exit 137
         self.assertNotIn('ui-browser: PASS', result.stdout)
         self.assertEqual('stalled browser assertion',
                          (self.checkout / '.cache/webui/check-step').read_text())
+
+    def test_node20_enables_websocket_and_preserves_existing_options(self):
+        for major in (20, 22):
+            with self.subTest(major=major):
+                expected = '--no-warnings' + (' --experimental-websocket' if major < 22 else '')
+                result = self.run_gate(True, {
+                    'node': f'#!/bin/sh\nprintf "{major}\\n"\n',
+                    'mkdir': '#!/bin/sh\nexec /bin/mkdir "$@"\n',
+                    'cat': '#!/bin/sh\nexec /bin/cat "$@"\n',
+                    'timeout': '''#!/bin/sh
+[ "$2" = 600s ] && [ "$3" = go ] && exit 0
+[ "$2" = 300s ] && [ "$3" = node ] || exit 2
+[ "$NODE_OPTIONS" = "$EXPECTED_NODE_OPTIONS" ] || exit 3
+''',
+                }, {'NODE_OPTIONS': '--no-warnings', 'EXPECTED_NODE_OPTIONS': expected})
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('ui-browser: PASS', result.stdout)

@@ -16,7 +16,11 @@ export async function listRows(client) {
     repo.ssh_identity={source:index%2?'repository':'upstream',fingerprint:'SHA256:'+'k'.repeat(43)};
     if(repo.latest_run)repo.latest_run.ref=longRef;
    });
-   if(route==='/api/runs')page.runs.forEach((run,index)=>{run.repo=longRepo;run.ref=longRef;run.display_reason=index%2?'R'.repeat(40):'';});
+   if(route==='/api/repos'&&!new URL(path,location.href).searchParams.has('names_only')){
+    page.repositories.push({...page.repositories[0],repo:longRepo+'-refused',ssh_identity:{display_reason:'SSH identity refused.',remedy:'Ask an administrator to inspect the repository key.'}});
+    page.repositories.push({...page.repositories[0],repo:longRepo+'-long-refusal',ssh_identity:{display_reason:'R'.repeat(40),remedy:'Ask an administrator to inspect the repository key.'}});
+   }
+   if(route==='/api/runs')page.runs.forEach((run,index)=>{run.repo=longRepo;run.ref=longRef;run.selected_file=index%2?'.oberth/release-pipeline.yaml':'';run.assist_count=index%2?3:0;run.display_reason=index%2?'R'.repeat(40):'';});
    if(route==='/api/issues')page.issues.forEach(issue=>{
     issue.repo=longRepo;issue.title='Long issue title '.repeat(12);
     if(issue.lock)issue.lock.owner='owner-'.repeat(16);
@@ -31,27 +35,42 @@ export async function listRows(client) {
    await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
    for(const [path,selector] of [['/repos','.repos a.row'],['/runs','.runs a.row'],['/issues','.issues a.row'],['/status','.setting-row']]) {
     await client.loaded(path,selector);
-    if(width===1280&&theme==='light'&&path==='/repos') {
+    if(width===1280&&theme==='light'&&['/repos','/runs'].includes(path)) {
      const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
-     await writeFile(client.artifacts+'/repositories-long.png',Buffer.from(shot.data,'base64'));
+     await writeFile(client.artifacts+(path==='/repos'?'/repositories-long.png':'/runs-workflow-reason.png'),Buffer.from(shot.data,'base64'));
     }
     const metrics=await client.evaluate(`(()=>{
      const visible=node=>node.checkVisibility();
-     return {overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll(${JSON.stringify(selector)})].map(row=>{
+     const whole=node=>{
+      const box=node.getBoundingClientRect(),cell=node.closest('.message,.repo-cell')?.getBoundingClientRect()||box,range=document.createRange();range.selectNodeContents(node);
+      return node.checkVisibility()&&getComputedStyle(node).textOverflow!=='ellipsis'&&[...range.getClientRects()].filter(rect=>rect.width).every(rect=>rect.left>=Math.max(box.left,cell.left)-.5&&rect.right<=Math.min(box.right,cell.right)+.5);
+     };
+     return {overflow:document.documentElement.scrollWidth>innerWidth,tableOverflow:document.querySelector('.runs,.repos')?.scrollWidth>document.querySelector('.runs,.repos')?.clientWidth,rows:[...document.querySelectorAll(${JSON.stringify(selector)})].map(row=>{
       const style=getComputedStyle(row),height=row.getBoundingClientRect().height, inset=node=>{const s=getComputedStyle(node);return parseFloat(s.paddingTop)+parseFloat(s.paddingBottom)+parseFloat(s.borderTopWidth)+parseFloat(s.borderBottomWidth);};
       return {text:row.textContent,height,line:parseFloat(style.lineHeight),content:height-inset(row)-(row.matches('.setting-row')?inset(row.firstElementChild):0),
        cells:[...row.children].filter(visible).map(cell=>({text:cell.textContent,space:getComputedStyle(cell).whiteSpace,height:cell.getBoundingClientRect().height-inset(cell)})),
        names:[...row.querySelectorAll('.repo,.ref,.repo-name,.branch,.latest-ref,.title,.place,.lock-owner')].filter(visible).map(cell=>({text:cell.textContent,title:cell.title,cut:cell.scrollWidth>cell.clientWidth,overflow:getComputedStyle(cell).textOverflow})),
-       facts:[...row.querySelectorAll('.state,.message')].filter(visible).map(cell=>({text:cell.textContent,whole:cell.scrollWidth<=cell.clientWidth+1,overflow:getComputedStyle(cell).textOverflow}))};
+       prefix:row.querySelector('.message-prefix')&&{text:row.querySelector('.message-prefix').textContent,title:row.querySelector('.message-prefix').title,width:row.querySelector('.message-prefix').clientWidth,overflow:getComputedStyle(row.querySelector('.message-prefix')).textOverflow},
+       identity:row.querySelector('.key-source')&&{text:row.querySelector('.key-source').textContent,title:row.querySelector('.key-source').title,legend:row.querySelector('.key-source [title]')?.title},
+       facts:[...row.querySelectorAll('.state,.message-reason,.key-reason')].filter(visible).map(cell=>({text:cell.textContent,whole:whole(cell),overflow:getComputedStyle(cell).textOverflow}))};
      })};
     })()`);
     const context=JSON.stringify({width,theme,path,...metrics});
     check(metrics.rows.length>0&&!metrics.overflow,'list fixture missing or page overflow '+context);
+    if(width>=1280)check(!metrics.tableOverflow,'wide list scrolls horizontally '+context);
     check(metrics.rows.every(row=>Math.abs(row.content-row.line)<1&&row.cells.every(cell=>cell.height<=row.line+1&&cell.space==='nowrap')),'list row is not one line '+context);
     check(metrics.rows.every(row=>row.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis'))),'list name cut without its full title '+context);
     check(metrics.rows.every(row=>row.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
-    if(path==='/runs')check(metrics.rows.some(row=>row.facts.some(fact=>fact.text==='R'.repeat(40)))&&metrics.rows.every(row=>row.facts.length===2),'40-character reason hidden '+context);
-    if(path==='/repos')check(metrics.rows.every(row=>!row.text.includes('SHA256:')),'fingerprint still in repository row '+context);
+    if(path==='/runs'){
+     check(metrics.rows.some(row=>row.facts.some(fact=>fact.text==='R'.repeat(40)))&&metrics.rows.every(row=>row.facts.length===2),'40-character reason hidden '+context);
+     check(metrics.rows.some(row=>row.prefix)&&metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.title==='.oberth/release-pipeline.yaml selected · assisted ×3'&&row.prefix.overflow==='ellipsis'),'selected workflow and assist prefix lacks ellipsis or full title '+context);
+     check(metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.width>=10),'run prefix has no room for its ellipsis '+context);
+    }
+    if(path==='/repos'){
+     check(metrics.rows.every(row=>!row.text.includes('SHA256:')),'fingerprint still in repository row '+context);
+     check(['SSH identity refused.','R'.repeat(40)].every(reason=>metrics.rows.some(row=>row.facts.some(fact=>fact.text===reason&&fact.whole)&&row.identity.title.includes('Ask an administrator to inspect the repository key.'))),'SSH refusal reason hidden '+context);
+     check(metrics.rows.filter(row=>['U','R'].includes(row.identity?.text)).every(row=>row.identity.legend===(row.identity.text==='U'?'upstream':'repository')),'identity source mark lacks its legend '+context);
+    }
     results.push({width,theme,path,heights:metrics.rows.map(row=>row.height)});
    }
   }
