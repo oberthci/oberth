@@ -241,7 +241,7 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 	if v.malformed {
 		return false, false
 	}
-	return l.filter.Kind == "" || v.kind == string(l.filter.Kind), true
+	return l.filter.IncludesKind(model.IssueKind(v.kind)), true
 }
 
 // selects is the selection rule over a listed record.

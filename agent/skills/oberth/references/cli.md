@@ -70,10 +70,10 @@ Assign with `oberth issue update <id> --milestone <parent>`; zero clears the lin
 Nest milestones one level; close open children first.
 Milestone dates: `oberth issue update <id> --due YYYY-MM-DD`; an empty string clears due.
 `oberth issue update <id> --labels '["verified in walk"]'` sets labels; an empty array clears.
-Use `oberth issue update <id> --add-labels '["ready"]'` to add labels;
-`oberth issue update <id> --remove-labels '["ready"]'` removes them.
-Create supports these labels too; within one edit, set, then add, then remove.
+Create accepts labels too; each edit replaces the whole list.
 Six labels, 20 characters each: letters, digits, spaces, dots, hyphens and colons;
 normalized lower-case and deduplicated.
-List with `oberth issue list --milestone <id> --label <text>`; child milestones are included.
+List with `oberth issue list --milestone <id> --label <text>`;
+this includes issues in child milestones.
+Use `oberth issue list --kind milestone` to list milestones. Open issues require an open milestone.
 `oberth issue update <id> --expected-revision <revision>` guards edits; reread after a conflict.

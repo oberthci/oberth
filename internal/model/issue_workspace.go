@@ -60,11 +60,8 @@ func issueDue(due string) error {
 }
 
 func (v IssuePatch) validateWorkspace() error {
-	var errs []error
-	for _, labels := range [][]string{v.Labels, v.AddLabels, v.RemoveLabels} {
-		_, err := NormalizeIssueLabels(labels)
-		errs = append(errs, err)
-	}
+	_, err := NormalizeIssueLabels(v.Labels)
+	errs := []error{err}
 	if v.Milestone != nil && *v.Milestone < 0 {
 		errs = append(errs, workspaceInvalid("invalid milestone ID", "Use a positive ID, or zero to clear."))
 	}
@@ -74,25 +71,15 @@ func (v IssuePatch) validateWorkspace() error {
 	return errors.Join(errs...)
 }
 
-// ApplyWorkspace sets labels, adds, then removes; zero clears the milestone.
+// ApplyWorkspace replaces labels; zero clears the milestone.
 // Omitted or null inputs preserve the current value; an empty label set clears it.
 func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	if err := v.validateWorkspace(); err != nil {
 		return issue, err
 	}
-	labels := issue.Labels
 	if v.Labels != nil {
-		labels = v.Labels
+		issue.Labels = v.Labels
 	}
-	labels, err := NormalizeIssueLabels(labels)
-	if err != nil {
-		return issue, err
-	}
-	add, _ := NormalizeIssueLabels(v.AddLabels)
-	remove, _ := NormalizeIssueLabels(v.RemoveLabels)
-	labels = append(labels, add...)
-	slices.Sort(labels)
-	issue.Labels = slices.DeleteFunc(slices.Compact(labels), func(s string) bool { return slices.Contains(remove, s) })
 	if v.Milestone != nil {
 		issue.Milestone = copyPointer(v.Milestone)
 		if *v.Milestone == 0 {
@@ -130,14 +117,30 @@ func (v Issue) ValidateMilestoneLink(parent Issue, hasMilestones bool) error {
 	switch {
 	case parent.Kind != IssueMilestone:
 		return workspaceInvalid("target is not a milestone", "Choose an issue of kind milestone.")
+	case v.State == IssueOpen && parent.State == IssueClosed:
+		return workspaceInvalid("milestone is closed", "Reopen the milestone or choose an open one.")
 	case v.ID == parent.ID:
 		return workspaceInvalid("milestone cannot link to itself", "Choose a different milestone.")
 	case parent.Milestone != nil && *parent.Milestone == v.ID:
 		return workspaceInvalid("milestone cycle", "Remove the existing parent link first.")
 	case v.Kind == IssueMilestone && (parent.Milestone != nil || hasMilestones):
 		return workspaceInvalid("milestones nest one level deep", "Use a root milestone as the parent.")
-	case parent.Upstream != "" && parent.Upstream != "global" && parent.Upstream != v.Upstream:
+	case !slices.Contains([]string{"", "global", v.Upstream}, parent.Upstream):
 		return workspaceInvalid("milestone scope mismatch", "Choose the same upstream or global.")
 	}
 	return nil
+}
+
+// ChangesMilestone reports whether an edit changes the graph's link or scope.
+func (v IssuePatch) ChangesMilestone(issue Issue) bool {
+	current := int64(0)
+	if issue.Milestone != nil {
+		current = *issue.Milestone
+	}
+	return v.Milestone != nil && *v.Milestone != current || v.Upstream != nil && *v.Upstream != issue.Upstream
+}
+
+// IncludesKind keeps milestones out of ordinary issue lists and counts.
+func (v IssueFilter) IncludesKind(kind IssueKind) bool {
+	return v.Kind == "" && kind != IssueMilestone || v.Kind == kind
 }

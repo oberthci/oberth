@@ -46,7 +46,44 @@ func TestIssueWorkspaceBackupRoundTrip(t *testing.T) {
 	page, err := restored.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{Milestone: root.ID, Label: "verified", Limit: 10})
 	requireOK(t, err)
 	if page.Total != 1 || page.Issues[0].ID != child.ID {
-		t.Fatal("restored index lost link", page)
+		t.Fatal("restored JSON lost link", page)
+	}
+}
+
+func TestMilestoneMetadataEditsDoNotScanChildren(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	a := stateport.Action{Actor: "operator"}
+	root, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "release", Upstream: "origin"})
+	requireOK(t, err)
+	child, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "task", Upstream: "origin", Milestone: &root.ID})
+	requireOK(t, err)
+	// An invalid JSON row makes any child scan fail, exposing unnecessary reads.
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET value='invalid JSON' WHERE id=?`, child.ID)
+	requireOK(t, err)
+	for _, patch := range []model.IssuePatch{
+		{ID: root.ID, Title: new("renamed")},
+		{ID: root.ID, Body: new("description"), Labels: []string{"ready"}, Due: new("2026-12-31")},
+		{ID: root.ID, Upstream: &root.Upstream, Milestone: new(int64(0))},
+	} {
+		_, err := s.UpdateIssue(t.Context(), a, patch)
+		requireOK(t, err)
+	}
+	if _, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: root.ID, Upstream: new("other")}); err == nil {
+		t.Fatal("graph edit did not check children")
+	}
+}
+
+func TestMilestoneTotalsMatchScan(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	a := stateport.Action{Actor: "operator"}
+	for _, kind := range []model.IssueKind{model.IssueManual, model.IssueMilestone, model.IssueCI} {
+		_, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: kind, Title: "row", Upstream: "origin"})
+		requireOK(t, err)
+	}
+	for _, kind := range []model.IssueKind{"", model.IssueMilestone, model.IssueManual, model.IssueCI} {
+		requireTotalsMatchScan(t, s, repositoryIssueScope(nil), model.IssueFilter{Kind: kind, Limit: 10})
 	}
 }
 

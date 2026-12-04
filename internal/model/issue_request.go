@@ -13,8 +13,6 @@ import (
 // the service checks authority for that move before changing durable state.
 type IssuePatch struct {
 	Labels             []string         `json:"labels,omitempty"`
-	AddLabels          []string         `json:"add_labels,omitempty"`
-	RemoveLabels       []string         `json:"remove_labels,omitempty"`
 	Milestone          *int64           `json:"milestone,omitempty"`
 	Due                *string          `json:"due,omitempty"`
 	ID                 int64            `json:"id"`
@@ -33,8 +31,6 @@ func (v IssuePatch) Clone() IssuePatch {
 	v.WorkStatus = copyPointer(v.WorkStatus)
 	v.Upstream = copyPointer(v.Upstream)
 	v.Labels = slices.Clone(v.Labels)
-	v.AddLabels = slices.Clone(v.AddLabels)
-	v.RemoveLabels = slices.Clone(v.RemoveLabels)
 	v.Milestone = copyPointer(v.Milestone)
 	v.Due = copyPointer(v.Due)
 	return v

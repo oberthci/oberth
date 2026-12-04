@@ -51,6 +51,10 @@ func (m *runMemory) inMilestone(v model.Issue, id int64) bool {
 }
 
 func (m *runMemory) milestoneTransition(v model.Issue, action string) error {
+	if action == "ReopenIssue" {
+		v.State = model.IssueOpen
+		return m.checkMilestone(v)
+	}
 	if v.Kind != model.IssueMilestone {
 		return nil
 	}
@@ -76,12 +80,15 @@ func (m *runMemory) editIssue(v model.Issue, p model.IssuePatch, a stateport.Act
 	if err := m.milestoneAccess(a, p.Milestone); err != nil {
 		return v, err
 	}
+	graphChanged := p.ChangesMilestone(v)
 	v, err := p.ApplyWorkspace(patchIssue(v, p))
 	if err != nil {
 		return v, err
 	}
-	if err := m.checkMilestone(v); err != nil {
-		return v, err
+	if graphChanged {
+		if err := m.checkMilestone(v); err != nil {
+			return v, err
+		}
 	}
 	if v.Title == "" {
 		return v, runProblem(publicerr.InvalidInput)

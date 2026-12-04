@@ -161,7 +161,7 @@ func upgradeDatabaseRows(ctx context.Context, t *testing.T, path string) []strin
 		`SELECT identity,domain FROM protocol`,
 		`SELECT sequence,id,repo_id,ref,status,release,origin,summary,admission,findings,revision,
 evidence_complete,evidence_sequence,evidence_expected,evidence_received,step_count,steps_planned_exact,steps_pending,
-steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown FROM runs`, `SELECT id,revision,upstream,repo,state,value FROM issues`, `SELECT * FROM repositories`,
+steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown FROM runs`, `SELECT * FROM issues`, `SELECT * FROM repositories`,
 		`SELECT * FROM authority_grants`, `SELECT * FROM audit`, `SELECT * FROM audit_head`,
 	} {
 		rows, err := db.QueryContext(ctx, query)

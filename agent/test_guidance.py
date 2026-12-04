@@ -12,7 +12,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parent.parent
-FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices next_byte_offset pod_uid hold_generation assist_count patch_digest base_commit sha256 byte_offset max_bytes uplinks_may_promote default_ttl_seconds ttl_seconds assistance_exclusion exit_code add_labels remove_labels expected_revision".split())
+FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices next_byte_offset pod_uid hold_generation assist_count patch_digest base_commit sha256 byte_offset max_bytes uplinks_may_promote default_ttl_seconds ttl_seconds assistance_exclusion exit_code expected_revision".split())
 
 
 @functools.lru_cache(maxsize=1)

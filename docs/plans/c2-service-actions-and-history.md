@@ -346,10 +346,12 @@ TestUnarmedReasonsOnRunGetHoldListAndWait and TestUnarmedTaskReasonsSurviveDrain
 ### Issue labels and milestones
 
 Existing issue tools create manual issues or milestones and edit labels, milestone
-links and milestone-only due dates. Labels are set, added, then removed; empty sets
+links and milestone-only due dates. Labels replace the whole list; empty sets
 clear labels, zero clears a milestone and an empty date clears due. Revision checks
 cover the whole edit. Labels normalize to a sorted set of at most six 20-character
 ASCII labels using letters, digits, spaces, dots, hyphens and colons. Milestones
 span one upstream's repositories; global milestones require an unscoped administrator.
-List filters include a parent's child milestones and scope every row and count.
+List filters include issues in a parent's child milestones and scope every row and count.
+Milestones appear only with kind=milestone. Open issues require an open milestone,
+including when reopened; closed milestones refuse new open links.
 Manual issue creation accepts a repository; milestone creation has no repository.

@@ -71,10 +71,10 @@ func (s *Store) saveIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, i
 	if err := model.CheckIssueBudget(*issue); err != nil {
 		return err
 	}
-	query := `UPDATE issues SET revision=?,upstream=?,repo=?,state=?,milestone=?,value=? WHERE id=?`
-	args := []any{issue.Revision, issue.Upstream, issue.Repo, issue.State, issue.Milestone, encode(*issue), issue.ID}
+	query := `UPDATE issues SET revision=?,upstream=?,repo=?,state=?,value=? WHERE id=?`
+	args := []any{issue.Revision, issue.Upstream, issue.Repo, issue.State, encode(*issue), issue.ID}
 	if insert {
-		query = `INSERT INTO issues(revision,upstream,repo,state,milestone,value,id) VALUES(?,?,?,?,?,?,?)`
+		query = `INSERT INTO issues(revision,upstream,repo,state,value,id) VALUES(?,?,?,?,?,?)`
 	}
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return databaseError(err)
@@ -113,6 +113,7 @@ func (s *Store) UpdateIssue(ctx context.Context, action stateport.Action, patch 
 			return err
 		}
 		before := encode(issue)
+		graphChanged := patch.ChangesMilestone(issue)
 		if err := requireMilestoneAccess(ctx, tx, action, patch.Milestone); err != nil {
 			return err
 		}
@@ -120,8 +121,10 @@ func (s *Store) UpdateIssue(ctx context.Context, action stateport.Action, patch 
 		if err != nil {
 			return err
 		}
-		if err := checkIssueMilestone(ctx, tx, issue); err != nil {
-			return err
+		if graphChanged {
+			if err := checkIssueMilestone(ctx, tx, issue); err != nil {
+				return err
+			}
 		}
 		if encode(issue) == before {
 			return unchanged{}
@@ -235,6 +238,9 @@ func (s *Store) ReopenIssue(ctx context.Context, action stateport.Action, reques
 			return refuse(lockHeld, nil)
 		}
 		issue.State = model.IssueOpen
+		if err := checkMilestoneLink(ctx, tx, issue, false); err != nil {
+			return err
+		}
 		issue.ClosedAt = nil
 		issue.UpdatedAt = now
 		issue.Revision++

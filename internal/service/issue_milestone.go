@@ -46,7 +46,7 @@ func (s *Service) newWorkspaceIssue(ctx context.Context, a actor.Actor, q apicon
 		}
 		v.Repo, v.Upstream = repo.Canonical, upstream
 	}
-	p := model.IssuePatch{Labels: q.Labels, AddLabels: q.AddLabels, RemoveLabels: q.RemoveLabels, Milestone: q.Milestone, Due: q.Due}
+	p := model.IssuePatch{Labels: q.Labels, Milestone: q.Milestone, Due: q.Due}
 	return p.ApplyWorkspace(v)
 }
 

@@ -19,9 +19,9 @@ func TestIssueWorkspaceValidation(t *testing.T) {
 		{"empty", Issue{}, IssuePatch{Labels: []string{"  "}}, "invalid label length"},
 		{"long", Issue{}, IssuePatch{Labels: []string{strings.Repeat("a", 21)}}, "invalid label length"},
 		{"many", Issue{}, IssuePatch{Labels: []string{"a", "b", "c", "d", "e", "f", "g"}}, "too many labels"},
-		{"unsafe", Issue{}, IssuePatch{AddLabels: []string{"<script>"}}, "invalid label"},
+		{"unsafe", Issue{}, IssuePatch{Labels: []string{"<script>"}}, "invalid label"},
 		{"newline", Issue{}, IssuePatch{Labels: []string{"a\nb"}}, "invalid label"},
-		{"unicode", Issue{}, IssuePatch{RemoveLabels: []string{"é"}}, "invalid label"},
+		{"unicode", Issue{}, IssuePatch{Labels: []string{"é"}}, "invalid label"},
 		{"negative", Issue{}, IssuePatch{Milestone: new(int64(-1))}, "invalid milestone ID"},
 		{"manual due", Issue{Kind: IssueManual}, IssuePatch{Due: new("2026-12-31")}, "due requires a milestone"},
 		{"manual clear due", Issue{Kind: IssueManual}, IssuePatch{Due: new("")}, "due requires a milestone"},
@@ -47,9 +47,9 @@ func TestIssueWorkspaceValidation(t *testing.T) {
 
 func TestIssueWorkspacePatchAndClone(t *testing.T) {
 	original := Issue{Kind: IssueMilestone, Milestone: new(int64(9)), Due: "2026-12-31", Labels: []string{"old"}}
-	patch := IssuePatch{Labels: []string{"B", "a", "a"}, AddLabels: []string{"c"}, RemoveLabels: []string{"B"}, Milestone: new(int64(0)), Due: new("")}
+	patch := IssuePatch{Labels: []string{"B", "a", "a"}, Milestone: new(int64(0)), Due: new("")}
 	got, err := patch.ApplyWorkspace(original.Clone())
-	if err != nil || !reflect.DeepEqual(got.Labels, []string{"a", "c"}) || got.Milestone != nil || got.Due != "" {
+	if err != nil || !reflect.DeepEqual(got.Labels, []string{"a", "b"}) || got.Milestone != nil || got.Due != "" {
 		t.Fatal(got, err)
 	}
 	if original.Labels[0] != "old" || *original.Milestone != 9 || patch.Labels[0] != "B" {
@@ -66,10 +66,10 @@ func TestIssueWorkspacePatchAndClone(t *testing.T) {
 }
 
 func TestIssueWorkspacePatchClone(t *testing.T) {
-	patch := IssuePatch{Labels: []string{"B"}, AddLabels: []string{"c"}, RemoveLabels: []string{"B"}, Milestone: new(int64(0)), Due: new("")}
+	patch := IssuePatch{Labels: []string{"B"}, Milestone: new(int64(0)), Due: new("")}
 	cloned := patch.Clone()
-	cloned.Labels[0], cloned.AddLabels[0], cloned.RemoveLabels[0], *cloned.Milestone, *cloned.Due = "x", "x", "x", 10, "x"
-	if patch.Labels[0] != "B" || patch.AddLabels[0] != "c" || patch.RemoveLabels[0] != "B" || *patch.Milestone != 0 || *patch.Due != "" {
+	cloned.Labels[0], *cloned.Milestone, *cloned.Due = "x", 10, "x"
+	if patch.Labels[0] != "B" || *patch.Milestone != 0 || *patch.Due != "" {
 		t.Fatal("patch clone aliases")
 	}
 }
@@ -82,6 +82,7 @@ func TestMilestoneLinkValidation(t *testing.T) {
 		children      bool
 		want          string
 	}{
+		{"closed parent", Issue{ID: 2, Kind: IssueManual, State: IssueOpen}, Issue{ID: 1, Kind: IssueMilestone, State: IssueClosed}, false, "milestone is closed"},
 		{"ordinary", Issue{ID: 2, Kind: IssueManual, Upstream: "origin"}, root, false, ""},
 		{"child", Issue{ID: 2, Kind: IssueMilestone, Upstream: "origin"}, root, false, ""},
 		{"self", root, root, false, "milestone cannot link to itself"},

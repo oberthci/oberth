@@ -675,16 +675,6 @@
         "Position": 0
       },
       {
-        "Name": "add_labels",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "remove_labels",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
         "Name": "milestone",
         "Sensitive": false,
         "Position": 0
@@ -918,16 +908,6 @@
     "Arguments": [
       {
         "Name": "labels",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "add_labels",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "remove_labels",
         "Sensitive": false,
         "Position": 0
       },

@@ -57,16 +57,16 @@ func TestMilestoneToolsEditAndClose(t *testing.T) {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
 			root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "release", Kind: "milestone", Upstream: "origin", Due: new("2026-12-31")})
-			one := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "task", Upstream: "origin", Milestone: &root.ID, Labels: []string{" Initial "}, AddLabels: []string{"next"}, RemoveLabels: []string{"initial"}})
+			one := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "task", Upstream: "origin", Milestone: &root.ID, Labels: []string{" Next "}})
 			if root.Due != "2026-12-31" || !slices.Equal(one.Labels, []string{"next"}) {
 				t.Fatal(root, one)
 			}
-			update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: one.ID, ExpectedRevision: &one.Revision, Labels: []string{"SET"}, AddLabels: []string{"added"}, RemoveLabels: []string{"set"}})
+			update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: one.ID, ExpectedRevision: &one.Revision, Labels: []string{"REPLACED"}})
 			result, err := execute(t.Context(), update, err)
-			if err != nil || !slices.Equal(result.Issue.Labels, []string{"added"}) {
+			if err != nil || !slices.Equal(result.Issue.Labels, []string{"replaced"}) {
 				t.Fatal(result, err)
 			}
-			update, err = p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: one.ID, ExpectedRevision: &one.Revision, AddLabels: []string{"stale"}})
+			update, err = p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: one.ID, ExpectedRevision: &one.Revision, Labels: []string{"stale"}})
 			_, err = execute(t.Context(), update, err)
 			requireCode(t, err, publicerr.Conflict)
 			checkWorkspaceClose(t, p, root, one)

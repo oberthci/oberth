@@ -115,6 +115,8 @@ func issueSet(scope string, args []any, f model.IssueFilter, now time.Time) (str
 	if f.Kind != "" {
 		query += ` AND json_extract(value,'$.kind')=?`
 		args = append(args, string(f.Kind))
+	} else {
+		query += ` AND CASE WHEN json_valid(value) THEN json_extract(value,'$.kind') END IS NOT 'milestone'`
 	}
 	if f.Milestone > 0 {
 		query += ` AND ` + milestoneChildren

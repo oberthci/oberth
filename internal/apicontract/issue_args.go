@@ -12,11 +12,9 @@ type IssueCloseArgs struct {
 }
 
 type IssueCreateArgs struct {
-	Labels       []string `json:"labels,omitempty" desc:"Replace labels with this set; an empty array clears them. At most six labels of 20 characters." maxItems:"6" sensitive:"false" position:"0"`
-	AddLabels    []string `json:"add_labels,omitempty" desc:"Add these labels after setting the label set." maxItems:"6" sensitive:"false" position:"0"`
-	RemoveLabels []string `json:"remove_labels,omitempty" desc:"Remove these labels after setting and adding labels." maxItems:"6" sensitive:"false" position:"0"`
-	Milestone    *int64   `json:"milestone,omitempty" desc:"Assign a milestone or parent milestone; zero clears the link." min:"0" sensitive:"false" position:"0"`
-	Due          *string  `json:"due,omitempty" desc:"Set a milestone due date as YYYY-MM-DD; an empty string clears it." sensitive:"false" position:"0"`
+	Labels    []string `json:"labels,omitempty" desc:"Replace labels with this set; an empty array clears them. At most six labels of 20 characters." maxItems:"6" sensitive:"false" position:"0"`
+	Milestone *int64   `json:"milestone,omitempty" desc:"Assign a milestone or parent milestone; zero clears the link." min:"0" sensitive:"false" position:"0"`
+	Due       *string  `json:"due,omitempty" desc:"Set a milestone due date as YYYY-MM-DD; an empty string clears it." sensitive:"false" position:"0"`
 
 	Kind     string  `json:"kind,omitempty" desc:"Create a manual issue by default, or a milestone." sensitive:"false" position:"0"`
 	Repo     string  `json:"repo,omitempty" desc:"Associate a manual issue with a visible repository." format:"repo" sensitive:"false" position:"0"`
@@ -49,7 +47,7 @@ type IssueListArgs struct {
 	ActiveStaleAfter string `json:"active_stale_after,omitempty" desc:"Active-issue stale window; never changes locks." sensitive:"false" position:"0"`
 	After            int64  `json:"after,omitempty" desc:"Continue a newer page using the newer-page cursor from the preceding reply." min:"0" sensitive:"false" position:"0"`
 	Before           int64  `json:"before,omitempty" desc:"Older-page record-ID cursor from the reply." min:"0" sensitive:"false" position:"0"`
-	Kind             string `json:"kind,omitempty" desc:"Resource category to read or change." sensitive:"false" position:"0"`
+	Kind             string `json:"kind,omitempty" desc:"Choose manual, ci or milestone; milestones are excluded unless explicitly requested." sensitive:"false" position:"0"`
 	Limit            int    `json:"limit,omitempty" desc:"Page size; continue with the returned cursor." min:"1" max:"50" sensitive:"false" position:"0"`
 	Query            string `json:"query,omitempty" desc:"Search the authorized issue metadata before pagination." sensitive:"false" position:"0"`
 	Repo             string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
@@ -70,11 +68,9 @@ type IssueReopenArgs struct {
 }
 
 type IssueUpdateArgs struct {
-	Labels       []string `json:"labels,omitempty" desc:"Replace labels with this set; an empty array clears them. At most six labels of 20 characters." maxItems:"6" sensitive:"false" position:"0"`
-	AddLabels    []string `json:"add_labels,omitempty" desc:"Add these labels after setting the label set." maxItems:"6" sensitive:"false" position:"0"`
-	RemoveLabels []string `json:"remove_labels,omitempty" desc:"Remove these labels after setting and adding labels." maxItems:"6" sensitive:"false" position:"0"`
-	Milestone    *int64   `json:"milestone,omitempty" desc:"Assign a milestone or parent milestone; zero clears the link." min:"0" sensitive:"false" position:"0"`
-	Due          *string  `json:"due,omitempty" desc:"Set a milestone due date as YYYY-MM-DD; an empty string clears it." sensitive:"false" position:"0"`
+	Labels    []string `json:"labels,omitempty" desc:"Replace labels with this set; an empty array clears them. At most six labels of 20 characters." maxItems:"6" sensitive:"false" position:"0"`
+	Milestone *int64   `json:"milestone,omitempty" desc:"Assign a milestone or parent milestone; zero clears the link." min:"0" sensitive:"false" position:"0"`
+	Due       *string  `json:"due,omitempty" desc:"Set a milestone due date as YYYY-MM-DD; an empty string clears it." sensitive:"false" position:"0"`
 
 	Body             *string `json:"body,omitempty" desc:"Supply the complete issue body; it is never silently shortened." sensitive:"false" position:"0"`
 	ExpectedRevision *int64  `json:"expected_revision,omitempty" desc:"Require this current issue revision before changing it; omit for an unconditional authorized update." min:"1" sensitive:"false" position:"0"`

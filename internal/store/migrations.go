@@ -31,9 +31,6 @@ func currentSchema() schemaDefinition {
 	}}, 15: {baseline: baseline15, apply: func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, assistFailureIndex)
 		return err
-	}}, 16: {baseline: baseline16, apply: func(ctx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, issueMilestoneMigration)
-		return err
 	}}}}
 }
 

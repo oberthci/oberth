@@ -56,11 +56,28 @@ func IssueMilestones(t *testing.T, p MilestonePort) {
 		t.Fatal("third milestone level accepted")
 	}
 	checkMilestonePages(t, p, root, one)
+	checkMilestoneParentMove(t, p, root)
 	checkMilestoneClosing(t, p, []model.Issue{root, child, one, two})
+}
+
+func checkMilestoneParentMove(t *testing.T, p MilestonePort, root model.Issue) {
+	t.Helper()
+	a := stateport.Action{Actor: "operator"}
+	other, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "other root", Upstream: root.Upstream})
+	mustRun(t, err)
+	_, err = p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: root.ID, Milestone: &other.ID})
+	if err == nil || publicerr.Classify(err).Reason() != "milestones nest one level deep" {
+		t.Fatal("moved a parent with milestone children", err)
+	}
+	if after := readLifecycleIssue(t, p, root.ID); !reflect.DeepEqual(root, after) {
+		t.Fatal("refused parent move wrote an issue", after)
+	}
+	mustRun(t, p.DeleteIssue(t.Context(), a, stateport.IssueClose{ID: other.ID, Revision: other.Revision}))
 }
 
 func checkMilestonePages(t *testing.T, p MilestonePort, root, one model.Issue) {
 	t.Helper()
+	checkMilestoneKinds(t, p, root)
 	for _, scope := range []stateport.IssueScope{{Global: true}, {Upstreams: []string{one.Repo}}} {
 		page, err := p.ScopedIssues(t.Context(), scope, model.IssueFilter{Milestone: root.ID, Label: "VERIFIED in walk", State: "all", Limit: 10})
 		mustRun(t, err)
@@ -94,20 +111,90 @@ func checkMilestoneClosing(t *testing.T, p MilestonePort, issues []model.Issue) 
 	for _, v := range []model.Issue{one, two, child} {
 		mustRun(t, p.CloseIssue(t.Context(), a, request(v)))
 	}
-	// An open grandchild counts even under a closed child milestone.
+	// Reopening cannot put open work beneath a closed milestone.
 	one = readLifecycleIssue(t, p, one.ID)
+	err := p.ReopenIssue(t.Context(), a, request(one))
+	if err == nil || publicerr.Classify(err).Reason() != "milestone is closed" {
+		t.Fatal("reopened under a closed milestone", err)
+	}
+	if after := readLifecycleIssue(t, p, one.ID); !reflect.DeepEqual(one, after) {
+		t.Fatal("refused reopen wrote an issue", after)
+	}
+	child = readLifecycleIssue(t, p, child.ID)
+	mustRun(t, p.ReopenIssue(t.Context(), a, request(child)))
 	mustRun(t, p.ReopenIssue(t.Context(), a, request(one)))
 	if err := p.CloseIssue(t.Context(), a, request(root)); err == nil {
 		t.Fatal("open grandchild ignored")
 	}
 	one = readLifecycleIssue(t, p, one.ID)
 	mustRun(t, p.CloseIssue(t.Context(), a, request(one)))
+	child = readLifecycleIssue(t, p, child.ID)
+	mustRun(t, p.CloseIssue(t.Context(), a, request(child)))
 	mustRun(t, p.CloseIssue(t.Context(), a, request(root)))
 	root = readLifecycleIssue(t, p, root.ID)
+	checkClosedIssueCounts(t, p)
+	checkClosedMilestoneLinks(t, p, root)
 	mustRun(t, p.ReopenIssue(t.Context(), a, request(root)))
 	cleared, err := p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: two.ID, Milestone: new(int64(0)), Labels: []string{}})
 	mustRun(t, err)
 	if cleared.Milestone != nil || len(cleared.Labels) != 0 {
 		t.Fatal("clear lost", cleared)
+	}
+}
+
+func checkClosedMilestoneLinks(t *testing.T, p MilestonePort, root model.Issue) {
+	t.Helper()
+	a := stateport.Action{Actor: "operator"}
+	for _, kind := range []model.IssueKind{model.IssueManual, model.IssueMilestone} {
+		_, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: kind, Title: "linked", Upstream: root.Upstream, Milestone: &root.ID})
+		if err == nil || publicerr.Classify(err).Reason() != "milestone is closed" {
+			t.Fatal("created under a closed milestone", kind, err)
+		}
+		v, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: kind, Title: "unlinked", Upstream: root.Upstream})
+		mustRun(t, err)
+		_, err = p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Milestone: &root.ID})
+		if err == nil || publicerr.Classify(err).Reason() != "milestone is closed" {
+			t.Fatal("linked to a closed milestone", kind, err)
+		}
+		if after := readLifecycleIssue(t, p, v.ID); !reflect.DeepEqual(v, after) {
+			t.Fatal("refused link wrote an issue", after)
+		}
+		mustRun(t, p.CloseIssue(t.Context(), a, stateport.IssueClose{ID: v.ID, Revision: v.Revision}))
+		v, err = p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Milestone: &root.ID})
+		mustRun(t, err)
+		err = p.ReopenIssue(t.Context(), a, stateport.IssueClose{ID: v.ID, Revision: v.Revision})
+		if err == nil || publicerr.Classify(err).Reason() != "milestone is closed" {
+			t.Fatal("reopened linked closed issue", kind, err)
+		}
+	}
+}
+
+func checkMilestoneKinds(t *testing.T, p MilestonePort, root model.Issue) {
+	t.Helper()
+	for _, query := range []model.IssueFilter{
+		{State: "all", Limit: 10},
+		{State: "all", Limit: 10, Query: "o"},
+		{State: "all", Limit: 10, Milestone: root.ID},
+		{State: "all", Limit: 10, Kind: model.IssueMilestone},
+	} {
+		page, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, query)
+		mustRun(t, err)
+		if len(page.Issues) != 2 || page.Total != 2 || page.Counts.Open != 2 || page.Counts.Todo != 2 {
+			t.Fatal("milestone kind changed issue totals", query, page)
+		}
+		for _, row := range page.Issues {
+			if (row.Kind == model.IssueMilestone) != (query.Kind == model.IssueMilestone) {
+				t.Fatal("unexpected milestone row", query, row)
+			}
+		}
+	}
+}
+
+func checkClosedIssueCounts(t *testing.T, p MilestonePort) {
+	t.Helper()
+	page, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{State: "closed", Limit: 10})
+	mustRun(t, err)
+	if len(page.Issues) != 2 || page.Total != 2 || page.Counts.Closed != 2 || page.Counts.Open != 0 {
+		t.Fatal("closed milestones counted as issues", page)
 	}
 }

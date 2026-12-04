@@ -114,7 +114,7 @@ these limits. C2 owns the
 
 ### Baseline and backup
 
-**Delta:** The current baseline is schema 17, with only current records, constraints
+**Delta:** The current baseline is schema 16, with only current records, constraints
 and query indexes and no configured release-role records. The append-only, metadata-only `assist_cycles` table starts empty at migration. Sealed patch metadata is selected by the verified before/after digest-chain head, independently of cycle sequence; a disconnected chain, fork or loop is unavailable. Repeated and empty patches still advance a unique fold link. Blocked attempts do not hide an existing sealed head. `TestMovingStateContract/assist_cycles/patch_release_order` runs on real and fake stores, including the exact head reader. Only digest, size, file list and state reach history, with no patch bodies. Retention commits an archive-body trim fence with the same protection predicate as purge before unlinking; dependency admission checks that fence through the existing archive chain. Assist audits have a partial index on the exact native cycle identity and audit order. The pickup migration groups that indexed history once. Current-schema opens add no persistent schema objects. Existing receive receipt JSON retains all accepted old/new ref values and at most 16 replaced heads, including parked and no-pipeline pushes; inherit only when the old object equals the previous accepted new object. A disposable connection-local index rebuilds from those receipts for sync. Run publications copy their original receive's set into private durable evidence, separate from the live lease; schema 12 migrates transactionally to schema 13 for native timing. A layout pin for each
 schema number pins its lineage by layout; the matching pre-upgrade reader and archive or storage copy recover to a separate empty volume, losing post-backup history; timing receipts survive event pruning and log purge. A changed layout requires a new
 number. Open applies numbered forward steps in one transaction, preserving immutable IDs,
@@ -309,8 +309,9 @@ TestUnarmedPlanMetadataSurvivesInvalidWorkflow guards both paths.
 
 ### Issue milestones
 
-Schema 16-to-17 adds a nullable indexed milestone foreign key; labels and due dates
-stay in issue JSON. Writes validate scope and one-level nesting in the transaction.
-Closing refuses open descendants; deletion refuses linked children. Scoped list
-rows and counts share the same descendant and label predicates. Schema-16 fixtures,
-restored backups and failed-migration rollback preserve the complete retained history.
+Milestone links, labels and due dates stay in issue JSON at schema 16, without a
+new table, column, index or migration. Writes validate scope and one-level nesting
+in the transaction. Graph edits check children with EXISTS; other edits do not
+scan children. Closing refuses open descendants; deletion refuses linked children.
+Scoped list rows and counts share JSON descendant and label predicates, excluding
+milestones unless explicitly requested. Backups preserve the workspace fields.

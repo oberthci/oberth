@@ -119,11 +119,11 @@ func (f *Runs) CreateIssue(ctx context.Context, a stateport.Action, v model.Issu
 		v.Author = a.Actor
 		m.issueID++
 		v.ID = m.issueID
+		v.State = model.IssueOpen
 		if err := m.checkMilestone(v); err != nil {
 			return err
 		}
 		v.Revision = 1
-		v.State = model.IssueOpen
 		v.WorkStatus = model.IssueTodo
 		v.Occurrences = 1
 		v.CreatedAt = f.clock()
@@ -263,7 +263,7 @@ func (m *runMemory) issueInSet(v model.Issue, q model.IssueFilter) bool {
 			return false
 		}
 	}
-	if q.Repo != "" && q.Repo != v.Repo || q.Kind != "" && q.Kind != v.Kind {
+	if q.Repo != "" && q.Repo != v.Repo || !q.IncludesKind(v.Kind) {
 		return false
 	}
 	return q.Query == "" || strings.Contains(strings.ToLower(v.Title+" "+v.Body), strings.ToLower(q.Query))

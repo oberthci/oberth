@@ -5,7 +5,7 @@
 // cursor. The address holds the whole choice; an issue's page links back to it.
 const issueChips = [["all open", "open", {}], ["todo", "todo", {work_status: "todo"}], ["active", "active", {work_status: "active"}], ["waiting", "waiting", {work_status: "waiting"}],
  ["review", "review", {work_status: "review"}], ["stale", "stale", {stale: "true"}], ["closed", "closed", {state: "closed"}]];
-const issueChoice = query => Object.fromEntries(["state", "work_status", "stale", "query", "before", "after"].map(key => [key, query.get(key)]));
+const issueChoice = query => Object.fromEntries(["state", "work_status", "stale", "query", "before", "after", "kind", "milestone", "label"].map(key => [key, query.get(key)]));
 const chosenChip = query => query.get("state") === "closed" ? "closed" : query.get("stale") === "true" ? "stale" : query.get("work_status") || "all open";
 const number = value => (value || 0).toLocaleString("en-US");
 function span(milliseconds, up) {
@@ -30,7 +30,7 @@ const issuePlace = issue => issue.repo || (issue.upstream && issue.upstream !== 
 function issueRow(issue, names, back, now) {
  const place = issuePlace(issue);
  return h("a", {class: "row", href: "/issues/" + issue.id + back, "data-key": String(issue.id)},
-  h("span", {class: "issue-id"}, h("b", {}, "#" + issue.id), " ", h("small", {class: issue.kind}, issue.kind === "ci" ? "CI" : "manual")),
+  h("span", {class: "issue-id"}, h("b", {}, "#" + issue.id), " ", h("small", {class: issue.kind}, issue.kind === "ci" ? "CI" : issue.kind)),
   h("span", {class: "title", title: issue.title}, issue.title), h("span", {class: "place", title: place}, names.get(place) || place),
   workChip(issue.state === "closed" ? "closed" : issue.work_status), lockLine(issue, now), touched(issue, now));
 }
@@ -67,7 +67,7 @@ function issuesScreen(view, id) {
   const [page, names] = await Promise.all([upstreamIssues(choice, signal), view.names]);
   if (signal.aborted) return;
   const chosen = chosenChip(query), now = Date.now();
-  replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, number(page.counts[key])))));
+  replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, kind: choice.kind, milestone: choice.milestone, label: choice.label, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, number(page.counts[key])))));
   replace(top, [issuePager(page, choice, "Pages")]); replace(bottom, [issuePager(page, choice, "Pages, again")]);
   replace(region, page.issues.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["#", "ISSUE", "REPOSITORY", "STATUS", "LOCK", "UPDATED"].map(text => h("span", {}, text))), ...page.issues.map(issue => issueRow(issue, names, location.search, now))]
    : [empty(choice.before || choice.after ? copy.pastIssues : hasViewFilters(query) ? copy.filteredIssues : copy.emptyIssues)]);
@@ -84,7 +84,7 @@ function issueScreen(view, id) {
   region.replaceChildren(h("section", {class: "issue-head"}, h("h1", {}, "#" + issue.id + " " + issue.title),
    h("p", {class: "issue-states"}, workChip(issue.state), issue.state === "open" ? workChip(issue.work_status) : null, touched(issue, now), issue.lock ? ["locked by", lockLine(issue, now)] : null),
    h("p", {class: "mono", title: issue.upstream || "global"}, issuePlace(issue) + (issue.branch ? " · " + issue.branch : "")),
-   h("p", {}, (issue.kind === "ci" ? "CI" : "manual") + " · " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
+   h("p", {}, (issue.kind === "ci" ? "CI" : issue.kind) + " · " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
    h("p", {class: "muted"}, times.flatMap(([word, at], index) => [index ? " · " : "", word + " ", h("time", {datetime: at, title: fullTime(at)}, time(at))]))),
    h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
  };

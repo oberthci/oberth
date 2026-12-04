@@ -1,0 +1,41 @@
+package api_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"testing"
+)
+
+func TestUIIssueKinds(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	source, err := os.ReadFile("ui/issues.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(string(source))
+	program := fmt.Sprintf(`const vm=require('node:vm');
+function h(tag,attrs={},...children){return {tag,attrs,children:children.flat().filter(x=>x!=null),append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join('')}}}
+const box={h,URLSearchParams,fullTime:x=>x,time:x=>x,visibleIssue:()=>true,main:h('main'),location:{search:''},document:{createDocumentFragment:()=>h('fragment')}};
+vm.createContext(box);vm.runInContext(%s,box);
+(async()=>{
+ for(const [kind,label] of [['manual','manual'],['ci','CI'],['milestone','milestone']]){
+  const issue={id:1,kind,title:'Release',state:'open',work_status:'todo',occurrences:1};
+  const row=box.issueRow(issue,new Map(),'',0);
+  if(row.children[0].children[2].textContent!==label)throw Error('wrong row kind: '+kind);
+  box.get=async()=>issue;
+  const view={controller:{signal:{aborted:false}}};box.main.children=[];
+  box.issueScreen(view,1);await view.read();
+  if(box.main.children[1].children[0].children[3].textContent!==label+' · 1 occurrence')throw Error('wrong detail kind: '+kind);
+ }
+ const choice=vm.runInContext("issueChoice(new URLSearchParams('kind=milestone&milestone=7&label=ready'))",box);
+ if(choice.kind!=='milestone'||choice.milestone!=='7'||choice.label!=='ready')throw Error('workspace filters lost');
+})().catch(error=>{console.error(error);process.exitCode=1});`, encoded)
+	if out, err := exec.CommandContext(t.Context(), node, "-e", program).CombinedOutput(); err != nil {
+		t.Fatalf("issue kind: %v %s", err, out)
+	}
+}

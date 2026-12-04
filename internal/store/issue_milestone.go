@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -11,7 +10,7 @@ import (
 )
 
 // The same descendant set bounds list counts and the atomic close check.
-const milestoneChildren = `(milestone=? OR milestone IN (SELECT id FROM issues WHERE milestone=? AND json_extract(value,'$.kind')='milestone'))`
+const milestoneChildren = `(json_extract(value,'$.milestone')=? OR json_extract(value,'$.milestone') IN (SELECT id FROM issues WHERE json_extract(value,'$.milestone')=? AND json_extract(value,'$.kind')='milestone'))`
 
 func requireMilestoneAccess(ctx context.Context, tx *sql.Tx, a stateport.Action, id *int64) error {
 	if id == nil || *id == 0 {
@@ -30,17 +29,14 @@ func requireMilestoneAccess(ctx context.Context, tx *sql.Tx, a stateport.Action,
 // Read the graph in the writer's transaction, including children when a
 // milestone moves. No caller-supplied snapshot can authorize a stale link.
 func checkIssueMilestone(ctx context.Context, tx *sql.Tx, issue model.Issue) error {
-	children, err := milestoneMembers(ctx, tx, issue.ID)
+	hasMilestones, err := checkMilestoneChildren(ctx, tx, issue)
 	if err != nil {
 		return err
 	}
-	hasMilestones := false
-	for _, child := range children {
-		hasMilestones = hasMilestones || child.Kind == model.IssueMilestone
-		if err := child.ValidateMilestoneLink(issue, false); err != nil {
-			return err
-		}
-	}
+	return checkMilestoneLink(ctx, tx, issue, hasMilestones)
+}
+
+func checkMilestoneLink(ctx context.Context, tx *sql.Tx, issue model.Issue, hasMilestones bool) error {
 	if issue.Milestone == nil {
 		return nil
 	}
@@ -51,25 +47,25 @@ func checkIssueMilestone(ctx context.Context, tx *sql.Tx, issue model.Issue) err
 	return issue.ValidateMilestoneLink(parent, hasMilestones)
 }
 
-func milestoneMembers(ctx context.Context, tx *sql.Tx, id int64) ([]model.Issue, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT value FROM issues WHERE milestone=?`, id)
+func checkMilestoneChildren(ctx context.Context, tx *sql.Tx, issue model.Issue) (bool, error) {
+	if issue.Kind != model.IssueMilestone || issue.ID == 0 {
+		return false, nil
+	}
+	var hasMilestones, foreign bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM issues WHERE json_extract(value,'$.milestone')=? AND json_extract(value,'$.kind')='milestone')`, issue.ID).Scan(&hasMilestones)
 	if err != nil {
-		return nil, databaseError(err)
+		return false, databaseError(err)
 	}
-	defer func() { _ = rows.Close() }()
-	var children []model.Issue
-	for rows.Next() {
-		var body string
-		var child model.Issue
-		if err := rows.Scan(&body); err != nil {
-			return nil, databaseError(err)
+	if issue.Upstream != "" && issue.Upstream != "global" {
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM issues WHERE json_extract(value,'$.milestone')=? AND upstream<>?)`, issue.ID, issue.Upstream).Scan(&foreign)
+		if err != nil {
+			return false, databaseError(err)
 		}
-		if err := json.Unmarshal([]byte(body), &child); err != nil {
-			return nil, refuse(corrupt, err)
-		}
-		children = append(children, child)
 	}
-	return children, databaseError(rows.Err())
+	if foreign {
+		return false, publicerr.New(publicerr.InvalidInput, "milestone scope mismatch", "Choose the same upstream or global.", nil)
+	}
+	return hasMilestones, nil
 }
 
 func checkMilestoneClose(ctx context.Context, tx *sql.Tx, issue model.Issue) error {
@@ -88,8 +84,11 @@ func checkMilestoneClose(ctx context.Context, tx *sql.Tx, issue model.Issue) err
 }
 
 func checkMilestoneDelete(ctx context.Context, tx *sql.Tx, issue model.Issue) error {
+	if issue.Kind != model.IssueMilestone {
+		return nil
+	}
 	var linked bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM issues WHERE milestone=?)`, issue.ID).Scan(&linked)
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM issues WHERE json_extract(value,'$.milestone')=?)`, issue.ID).Scan(&linked)
 	if err != nil {
 		return databaseError(err)
 	}

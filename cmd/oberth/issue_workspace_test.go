@@ -13,7 +13,7 @@ func TestIssueWorkspaceCreateFlags(t *testing.T) {
 	h := &fake.Handler[apicontract.IssueCreateArgs, apicontract.IssueResult]{}
 	b.IssueCreate.Handler = h
 	app, _, diagnostic := fixture(t, b)
-	args := []string{"issue", "create", "release", "description", "--kind", "milestone", "--upstream", "global", "--milestone", "7", "--due", "2026-12-31", "--labels", `["ready"]`, "--add-labels", `["next"]`, "--remove-labels", `["ready"]`}
+	args := []string{"issue", "create", "release", "description", "--kind", "milestone", "--upstream", "global", "--milestone", "7", "--due", "2026-12-31", "--labels", `["ready"]`}
 	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
@@ -22,7 +22,7 @@ func TestIssueWorkspaceCreateFlags(t *testing.T) {
 	if q.Kind != "milestone" || q.Upstream != "global" || q.Milestone == nil || *q.Milestone != 7 || q.Due == nil || *q.Due != "2026-12-31" {
 		t.Fatal(q)
 	}
-	if !slices.Equal(q.Labels, []string{"ready"}) || !slices.Equal(q.AddLabels, []string{"next"}) || !slices.Equal(q.RemoveLabels, []string{"ready"}) {
+	if !slices.Equal(q.Labels, []string{"ready"}) {
 		t.Fatal(q)
 	}
 }
@@ -32,16 +32,13 @@ func TestIssueWorkspaceUpdateFlags(t *testing.T) {
 	update := &fake.Handler[apicontract.IssueUpdateArgs, apicontract.IssueResult]{}
 	b.IssueUpdate.Handler = update
 	app, _, diagnostic := fixture(t, b)
-	args := []string{"issue", "update", "8", "--expected-revision", "2", "--labels", "[]", "--add-labels", `["added"]`, "--remove-labels", `["removed"]`, "--milestone", "0", "--due="}
+	args := []string{"issue", "update", "8", "--expected-revision", "2", "--labels", "[]", "--milestone", "0", "--due="}
 	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
 	updates, _, _ := update.Observed()
 	q := updates[0]
 	if q.ID != 8 || q.ExpectedRevision == nil || *q.ExpectedRevision != 2 || q.Labels == nil || q.Milestone == nil || *q.Milestone != 0 || q.Due == nil || *q.Due != "" {
-		t.Fatal(q)
-	}
-	if !slices.Equal(q.AddLabels, []string{"added"}) || !slices.Equal(q.RemoveLabels, []string{"removed"}) {
 		t.Fatal(q)
 	}
 }
@@ -56,5 +53,20 @@ func TestIssueWorkspaceListFlags(t *testing.T) {
 	lists, _, _ := list.Observed()
 	if lists[0].Milestone != 7 || lists[0].Label != "verified in walk" {
 		t.Fatal(lists)
+	}
+}
+
+func TestIssueLabelsRejectIncrementalFlags(t *testing.T) {
+	for _, operation := range []string{"create", "update"} {
+		for _, flag := range []string{"--add-labels", "--remove-labels"} {
+			app, _, diagnostic := fixture(t, fake.Bindings())
+			args := []string{"issue", operation, "1"}
+			if operation == "create" {
+				args = append(args, "body")
+			}
+			if code := app.run(t.Context(), append(args, flag, `["ready"]`)); code == 0 {
+				t.Fatal("incremental label flag accepted", args, diagnostic.String())
+			}
+		}
 	}
 }
