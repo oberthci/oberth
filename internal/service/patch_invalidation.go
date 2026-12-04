@@ -1,11 +1,13 @@
 package service
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -32,4 +34,23 @@ func qualifyPatchPasses(v *stepmodel.RunSummary, o model.RunOrigin) {
 	if v.Status == stepmodel.RunPassed {
 		v.DisplayReason = reasonPassedBeforePatch
 	}
+}
+
+// Resolve against the complete persisted step set, independently of public paging.
+// This read does not promote failed or still-running steps to stale passes.
+func (s *Service) patchPasses(ctx context.Context, r stateport.Run) (model.RunOrigin, error) {
+	o := r.Origin
+	if len(o.PrePatchInFlight) == 0 {
+		return o, nil
+	}
+	steps, err := s.c.Runs.Steps(ctx, r.ID)
+	if err != nil {
+		return o, err
+	}
+	for _, step := range steps {
+		if step.Status == stepmodel.StepPassed && slices.Contains(o.PrePatchInFlight, step.Path) && !slices.Contains(o.PassedBeforePatch, step.Path) {
+			o.PassedBeforePatch = append(o.PassedBeforePatch, step.Path)
+		}
+	}
+	return o, nil
 }

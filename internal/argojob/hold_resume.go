@@ -158,7 +158,12 @@ type holdEligibilityRequest struct {
 }
 
 func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold) (*wf.Workflow, error) {
-	return e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: b, hold: h})
+	w, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: b, hold: h})
+	// Sibling activity pauses idle TTL, but source invalidation permits a live rerun.
+	if holdWaiting(err) {
+		err = nil
+	}
+	return w, err
 }
 
 func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRequest) (*wf.Workflow, error) {
@@ -187,7 +192,7 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 		return nil, err
 	}
 	if err = e.heldReceipts(ctx, r.ID, in, *h); err != nil {
-		return nil, err
+		return w, err
 	}
 	return w, nil
 }

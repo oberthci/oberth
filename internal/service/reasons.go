@@ -247,7 +247,11 @@ func (s *Service) viewWithHolds(ctx context.Context, a actor.Actor, r stateport.
 		v.Detail = resumeDetail(r, v.Detail)
 	}
 	v.Detail = holdReportDetail(v.Detail, r.Diagnostic)
-	qualifyPatchPasses(&v, r.Origin)
+	origin, err := s.patchPasses(ctx, r)
+	if err != nil {
+		return stepmodel.RunSummary{}, err
+	}
+	qualifyPatchPasses(&v, origin)
 	return v, nil
 }
 

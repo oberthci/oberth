@@ -18,21 +18,23 @@ func checkPatchInvalidation(t *testing.T, f RunFixture) {
 	q.Cycle.BeforeDigest, q.Cycle.AfterDigest = strings.Repeat("a", 64), strings.Repeat("b", 64)
 	q.Cycle.Patch = &model.AssistPatch{State: "sealed", Digest: strings.Repeat("c", 64), Files: []string{"F"}}
 	q.Cycle.PassedBeforePatch = []string{"test"}
+	q.Cycle.PrePatchInFlight = []string{"build"}
 	writeCycle(t, f, "fixer", q)
 	// Repeating a checkpoint or completing the held step cannot clear the fact.
 	writeCycle(t, f, "fixer", q)
 	r = writeCycle(t, f, "observer", cycleResult(q, "passed"))
 	r = writeCycle(t, f, "fixer", cycleIntent(r, "build", 2))
-	if !reflect.DeepEqual(r.Origin.PassedBeforePatch, []string{"test"}) {
+	if !reflect.DeepEqual(r.Origin.PassedBeforePatch, []string{"test"}) || !reflect.DeepEqual(r.Origin.PrePatchInFlight, []string{"build"}) {
 		t.Fatal("lost or duplicated invalidated pass", r.Origin)
 	}
 	copy := r.Clone()
 	copy.Origin.PassedBeforePatch[0] = "changed"
-	if r.Origin.PassedBeforePatch[0] != "test" {
+	copy.Origin.PrePatchInFlight[0] = "changed"
+	if r.Origin.PassedBeforePatch[0] != "test" || r.Origin.PrePatchInFlight[0] != "build" {
 		t.Fatal("clone aliases invalidation")
 	}
 	q.Revision, q.Cycle.Generation = r.Revision, 2
-	q.Cycle.PassedBeforePatch = []string{"outside-plan"}
+	q.Cycle.PrePatchInFlight = []string{"outside-plan"}
 	if err := moving(t, f).Assist(t.Context(), stateport.Action{Actor: "fixer"}, q); err == nil {
 		t.Fatal("unplanned invalidation was accepted")
 	}

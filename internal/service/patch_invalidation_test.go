@@ -109,3 +109,60 @@ func TestPassedBeforePatchRetainsHoldReportWarning(t *testing.T) {
 		t.Fatal("stale pass qualification hid hold-report warning", out.Detail)
 	}
 }
+
+func TestInFlightPatchPassesOnEveryRunSurface(t *testing.T) {
+	for _, status := range []stepmodel.StepStatus{stepmodel.StepRunning, stepmodel.StepPassed, stepmodel.StepFailed} {
+		t.Run(string(status), func(t *testing.T) {
+			checkInFlightPatchPass(t, status)
+
+		})
+	}
+}
+
+func assertInFlightPatchPages(t *testing.T, f *fixture, want bool) {
+	t.Helper()
+	next, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, StepOffset: 1, StepLimit: 1})
+	page, err := execute(t.Context(), next, err)
+	if err != nil || len(page.Steps) != 1 || page.Steps[0].DisplayReason == "passed before patch" || (len(page.PassedBeforePatch) == 1) != want {
+		t.Fatal("paging lost invalidation or marked a later checkout", page, err)
+	}
+	list, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{})
+	rows, err := execute(t.Context(), list, err)
+	if err != nil || len(rows.Runs) != 1 || (len(rows.Runs[0].PassedBeforePatch) == 1) != want {
+		t.Fatal("run list lost in-flight qualification", rows, err)
+	}
+}
+
+func checkInFlightPatchPass(t *testing.T, status stepmodel.StepStatus) {
+	t.Helper()
+	f := heldFixture(t)
+	r, err := f.store.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Reopen persisted origin facts into a fresh value, independently of native progress.
+	body := []byte(`{"pre_patch_in_flight":["contracts"]}`)
+	if err := json.Unmarshal(body, &r.Origin); err != nil {
+		t.Fatal(err)
+	}
+	r.Status, r.Origin.Assisted = stepmodel.RunRunning, true
+	if status == stepmodel.StepFailed {
+		r.Status, r.DisplayReason = stepmodel.RunFailed, "exited with code 7"
+	}
+	f.store.native.SeedRun(r)
+	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "contracts", Status: status, DisplayReason: "native result"}, {Path: "build", Status: stepmodel.StepPassed}})
+	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, StepLimit: 1})
+	out, err := execute(t.Context(), get, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := status == stepmodel.StepPassed
+	if len(out.Steps) != 1 || (out.Steps[0].DisplayReason == "passed before patch") != want || (len(out.PassedBeforePatch) == 1) != want {
+		t.Fatal("in-flight step qualified before passing, or its pass was missed", out)
+	}
+	if status == stepmodel.StepFailed && (out.Status != stepmodel.RunFailed || out.DisplayReason != "exited with code 7") {
+		t.Fatal("native failure was masked", out)
+	}
+	assertInFlightPatchPages(t, f, want)
+
+}

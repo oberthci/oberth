@@ -42,29 +42,16 @@ func TestParallelSiblingWaitKeepsInspectionAndResumeWindow(t *testing.T) {
 	for _, state := range []string{"pending", "pending without Pod", "terminating", "terminating held", "terminating finished"} {
 		t.Run(state, func(t *testing.T) {
 			f := liveResume(t)
-			sibling := parallelSiblingState(t, f, state)
+			parallelSiblingState(t, f, state)
 			f.pods.ExecFunc = actionableTransport(f, 1)
 			e := argojob.New(f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
-			h := checkListedHold(t, rows, "resume after 1 active step")
-			if h.Actionable || h.Remedy != "Inspect the held step now; retry resume after the other step finishes." {
-				t.Fatal("waiting sibling lost inspection guidance or advertised resume", h)
-			}
-			f.request.Hold = h
-			checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), h.Remedy)
-			if f.writes != 0 || f.dispatches != 0 {
-				t.Fatal("sibling wait crossed resume acceptance", f.writes, f.dispatches)
+			f.request.Hold = checkListedHold(t, rows, "")
+			if !f.request.Hold.Actionable {
+				t.Fatal("sibling blocked live resume", f.request.Hold)
 			}
 			execActionableHold(t, f, e)
-			if state == "pending without Pod" {
-				f.config.Pods = heldSiblings{Pods: f.pods, second: sibling}
-			}
-			f.config.Pods.(heldSiblings).second.DeletionTimestamp = nil
-			finishWaitSibling(t, f)
-			rows, err = e.Holds(t.Context(), f.request.Binding)
-			compositionOK(t, err)
-			f.request.Hold = checkListedHold(t, rows, "")
 			compositionOK(t, e.HoldResume(t.Context(), f.request))
 			if f.writes != 1 || f.dispatches != 1 || f.pods.Deletes != 0 {
 				t.Fatal("finished sibling closed the in-place resume window", f.writes, f.dispatches)

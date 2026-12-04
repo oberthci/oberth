@@ -15,6 +15,7 @@ func TestAssistCycleBackupRestore(t *testing.T) {
 	r = cycleWriteForTest(t, s, "fixer", cycleIntent(r, "build", 1))
 	sealed := checkpointIntent(r, 1)
 	sealed.Cycle.PassedBeforePatch = []string{"test"}
+	sealed.Cycle.PrePatchInFlight = []string{"build"}
 	r = cycleWriteForTest(t, s, "fixer", sealed)
 	r = cycleWriteForTest(t, s, "observer", cycleResult(cycleIntent(r, "build", 1), "failed"))
 	r = cycleWriteForTest(t, s, "fixer", cycleIntent(r, "build", 2))
@@ -44,8 +45,8 @@ func TestAssistCycleBackupRestore(t *testing.T) {
 	defer func() { requireOK(t, restored.Close()) }()
 	got, err := restored.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if !reflect.DeepEqual(r.Assistance, got.Assistance) || !got.Origin.Assisted || !reflect.DeepEqual(got.Origin.PassedBeforePatch, []string{"test"}) {
-		t.Fatal("restore lost cycles, immutable results, checkpoint or taint", got.Assistance)
+	if !reflect.DeepEqual(r.Assistance, got.Assistance) || !reflect.DeepEqual(r.Origin, got.Origin) || !reflect.DeepEqual(got.Origin.PrePatchInFlight, []string{"build"}) {
+		t.Fatal("restore lost cycles, source invalidation or attribution", got.Assistance, got.Origin)
 	}
 	audit, head, err := s.Audit(t.Context(), 0, 200)
 	requireOK(t, err)
@@ -61,13 +62,14 @@ func TestAssistCheckpointRollbackAndFixedCauses(t *testing.T) {
 	r = cycleWriteForTest(t, s, "fixer", cycleIntent(r, "build", 1))
 	q := checkpointIntent(r, 1)
 	q.Cycle.PassedBeforePatch = []string{"test"}
+	q.Cycle.PrePatchInFlight = []string{"build"}
 	execute(t, s.writer, `CREATE TRIGGER reject_checkpoint BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT,'audit refused'); END`)
 	if err := s.Assist(t.Context(), stateport.Action{Actor: "fixer"}, q); err == nil {
 		t.Fatal("failed checkpoint audit committed")
 	}
 	after, err := s.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if !reflect.DeepEqual(r.Assistance, after.Assistance) || after.Revision != r.Revision || len(after.Origin.PassedBeforePatch) != 0 {
+	if !reflect.DeepEqual(r.Assistance, after.Assistance) || after.Revision != r.Revision || len(after.Origin.PassedBeforePatch)+len(after.Origin.PrePatchInFlight) != 0 {
 		t.Fatal("checkpoint leaked before its audit committed", after.Assistance)
 	}
 	execute(t, s.writer, `DROP TRIGGER reject_checkpoint`)

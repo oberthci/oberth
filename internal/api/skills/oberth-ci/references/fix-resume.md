@@ -13,7 +13,7 @@ A green run with assist available but unused promotes directly. Read holds with 
 For an unmatched step, list holds; use names exactly as listed, never template names or shorthand.
 Read actionable,
 detail and remedy: a blocked hold can remain visible; wait-until-held requires resume readiness.
-Inspection may be allowed while a sibling runs; follow the remedy before retrying resume.
+Held cells can resume while siblings run; follow each current hold's refusal and remedy.
 Read run_logs for that exact held step's original failure before inspection.
 Default offers permit the pusher or an administrator; accept ownership refusals and their remedy.
 Live holds use current helper receipts; a delayed readiness probe does not hide them.
@@ -28,7 +28,7 @@ A commit argument on a live hold refuses. Do not abandon before resuming; abando
 without rerunning.
 No observer, form, retry advice or successful inspection starts a rerun.
 
-A source patch invalidates already-passed steps whose plan includes the main checkout.
+A source patch invalidates earlier passes and in-flight main-source steps that later pass.
 They show passed before patch; a final native pass says passed before patch; not predictive.
 Show that qualification and the affected steps whole: those checks did not validate the live fix.
 Current plans cannot certify commands cheap and side-effect free, so Oberth marks these passes
@@ -52,9 +52,9 @@ assistance_exclusion reason and step for the frozen cause; promotion refusals id
 Schema upgrades freeze recoverable historical causes; absent facts show hold state unknown
 and an (unknown) step, distinct from the root command. A hold notice alone proves no expiry;
 hold expired requires a recorded expired outcome, independent of finalization time.
-Pending, running or terminating siblings allow inspection but block resume: actionable is false.
-Resume explicitly after siblings finish and final receipts are recorded, while the DAG is live.
-Both offer types pause idle TTL during this wait, capped at four hours from the first failure.
+Pending or running siblings permit live resume; pre-patch checkouts are qualified if they pass.
+Final native receipts must still settle; missing or unresolved receipts refuse resume.
+Both offer types pause idle TTL during sibling activity, capped at four hours from first failure.
 Native deadlines allow arming. Holds need one second plus the observed command duration remaining.
 Lists cap remaining time by the earliest native deadline; short budgets refuse with
 "native deadline too soon". Accepted reruns finish under native deadlines; failures after expiry

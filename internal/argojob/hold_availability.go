@@ -9,6 +9,9 @@ import (
 )
 
 func holdAvailability(h *model.LiveHold, err error) {
+	if holdWaiting(err) {
+		err = nil
+	}
 	h.Actionable = err == nil
 	h.Reason, h.Detail, h.Remedy = "", "", ""
 	if err != nil {

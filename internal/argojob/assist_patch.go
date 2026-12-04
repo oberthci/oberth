@@ -191,6 +191,14 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 			_ = e.patchRPC(ctx, q.Hold, "unseal", nil)
 		}
 	}()
+	w, err = e.patchCaptureWorkflow(ctx, q.Binding, w)
+	if err != nil {
+		return err
+	}
+	// Freeze receipts before capture: later deliveries can replace a step's
+	// receipt while the helper is sealing its tree.
+	deliveries := e.patchDeliveries(ctx, r.ID)
+	captured := e.config.Now()
 	if err = e.patchRPC(ctx, q.Hold, "capture", &capture); err != nil {
 		return err
 	}
@@ -198,22 +206,31 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 	if err != nil {
 		return err
 	}
-	passed, err := passedSourceSteps(ctx, r.Admission.Plan, w, !bytes.Equal(s.Patch, next.Patch))
-	if err != nil {
-		return err
-	}
-	if _, err = next.Manifest(r.ID, q.Binding.Revision.Commit, q.Binding.Workflow.UID, q.Hold.PodUID).Encode(); err != nil {
-		return err
-	}
-	if err = e.checkpointPatch(ctx, q, *s, next); err != nil {
-		return err
-	}
-	if err = e.savePatch(ctx, q, cycle, patchCheckpoint{patch: next.Metadata, before: s.Chain, after: next.Chain, passed: passed}); err != nil {
+	if err = e.sealHeldPatch(ctx, q, cycle, heldPatchFold{before: *s, next: next, source: patchFlight{run: r, workflow: w, captured: captured, changed: !bytes.Equal(s.Patch, next.Patch), deliveries: deliveries}}); err != nil {
 		return err
 	}
 	*s = next
 	sealed = true
 	return nil
+}
+
+type heldPatchFold struct {
+	before, next assistpatch.State
+	source       patchFlight
+}
+
+func (e *Executor) sealHeldPatch(ctx context.Context, q HoldResumeRequest, cycle model.AssistCycle, fold heldPatchFold) error {
+	passed, inFlight, err := patchSourceInvalidation(ctx, fold.source)
+	if err != nil {
+		return err
+	}
+	if _, err = fold.next.Manifest(q.Binding.RunID, q.Binding.Revision.Commit, q.Binding.Workflow.UID, q.Hold.PodUID).Encode(); err != nil {
+		return err
+	}
+	if err = e.checkpointPatch(ctx, q, fold.before, fold.next); err != nil {
+		return err
+	}
+	return e.savePatch(ctx, q, cycle, patchCheckpoint{patch: fold.next.Metadata, before: fold.before.Chain, after: fold.next.Chain, passed: passed, inFlight: inFlight})
 }
 
 type heldCapture struct {
@@ -248,6 +265,7 @@ type patchCheckpoint struct {
 	patch         model.AssistPatch
 	before, after string
 	passed        []string
+	inFlight      []string
 }
 
 func (e *Executor) savePatch(ctx context.Context, q HoldResumeRequest, c model.AssistCycle, p patchCheckpoint) error {
@@ -263,7 +281,7 @@ func (e *Executor) savePatch(ctx context.Context, q HoldResumeRequest, c model.A
 	if c.Actor == "" {
 		c.Actor = "native"
 	}
-	return e.config.Runs.Assist(ctx, stateport.Action{Actor: c.Actor}, stateport.HoldAction{RunID: current.ID, Step: q.Hold.Step, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Binding.Workflow.UID, Generation: q.Hold.Generation, Cause: cause, Patch: &p.patch, BeforeDigest: p.before, AfterDigest: p.after, PassedBeforePatch: p.passed}})
+	return e.config.Runs.Assist(ctx, stateport.Action{Actor: c.Actor}, stateport.HoldAction{RunID: current.ID, Step: q.Hold.Step, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Binding.Workflow.UID, Generation: q.Hold.Generation, Cause: cause, Patch: &p.patch, BeforeDigest: p.before, AfterDigest: p.after, PassedBeforePatch: p.passed, PrePatchInFlight: p.inFlight}})
 }
 
 func heldHasMain(r stateport.Run, w *wf.Workflow, h model.LiveHold) bool {

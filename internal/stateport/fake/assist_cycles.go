@@ -54,7 +54,7 @@ func joinMemoryAssistCycle(r *stateport.Run, actor string, q stateport.HoldActio
 		r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: q.Step}
 	}
 	r.Origin.Assisted = true
-	if !stateport.RecordPatchInvalidation(r, c.PassedBeforePatch) {
+	if !stateport.RecordPatchInvalidation(r, c.PassedBeforePatch, c.PrePatchInFlight) {
 		return runProblem(publicerr.InvalidInput)
 	}
 	return nil

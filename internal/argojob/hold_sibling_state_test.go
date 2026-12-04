@@ -11,7 +11,6 @@ import (
 
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
 )
 
@@ -64,19 +63,15 @@ func TestSiblingHelperStateSharedByHoldActions(t *testing.T) {
 	f.request.Hold = first
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
-	h := checkListedHold(t, rows, "resume after 1 active step")
-	if h.Detail != "waiting: another step is still running" || !strings.Contains(h.Remedy, "retry resume") {
-		t.Fatal("stale readiness hid the running sibling", h)
+	h := checkListedHold(t, rows, "")
+	if !h.Actionable {
+		t.Fatal("rerunning sibling blocked the held cell", h)
 	}
 	f.pods.ExecFunc = siblingInspectionTransport(f.pods.ExecFunc)
 	execActionableHold(t, f, e)
-	if err := e.HoldResume(t.Context(), f.request); err == nil || f.dispatches != 1 {
-		t.Fatal("inspection bypassed the running sibling refusal", err, f.dispatches)
-	}
-	finishWaitSibling(t, f)
 	compositionOK(t, e.HoldResume(t.Context(), f.request))
 	if f.dispatches != 2 {
-		t.Fatal("finished sibling blocked later explicit resume", f.dispatches)
+		t.Fatal("sibling blocked independent explicit resume", f.dispatches)
 	}
 }
 
@@ -131,7 +126,7 @@ func TestArmedSiblingNeedsCurrentPod(t *testing.T) {
 	// The native running node remains, but its Pod is absent from the live list.
 	f.config.Pods = f.pods
 	err := argojob.New(f.config).HoldResume(t.Context(), f.request)
-	if err == nil || f.writes != 0 || f.dispatches != 0 || publicerr.Classify(err).Detail != "waiting: another step is still running" {
+	if err != nil || f.writes != 1 || f.dispatches != 1 {
 		t.Fatal("armed running node was treated as held without its Pod", err, f.writes, f.dispatches)
 	}
 }
@@ -196,7 +191,7 @@ func TestDefaultHoldPausesForSiblingRerunBeforeReadinessUpdate(t *testing.T) {
 			return nil
 		}
 		observations++
-		if h.Actionable || !h.TTLPaused || h.RemainingMS != 180000 || h.Detail != "waiting: another step is still running" {
+		if !h.Actionable || !h.TTLPaused || h.RemainingMS != 180000 || h.Detail != "" {
 			t.Error("stale sibling readiness prevented the default pause", h)
 		}
 		if observations == 1 {
@@ -242,7 +237,7 @@ func checkReviewRound2RunningSibling(t *testing.T, stale bool) {
 	}
 	f.request.Hold = first
 	err := e.HoldResume(t.Context(), f.request)
-	if err == nil || f.dispatches != 1 {
-		t.Fatalf("resumed while sibling helper was rerunning and native readiness lagged: dispatches=%d err=%v", f.dispatches, err)
+	if err != nil || f.dispatches != 2 {
+		t.Fatalf("could not resume beside a rerunning sibling: dispatches=%d err=%v", f.dispatches, err)
 	}
 }

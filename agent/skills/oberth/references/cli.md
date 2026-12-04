@@ -12,8 +12,8 @@ Request live assistance only when you intend to fix a held failure:
 Without oberth.run the push is parked. Use the exact run ID from the receipt.
 Keep finished observation independent; also use `oberth run wait <run> --until held` for holds.
 Read `oberth run hold list <run>` for actionable, detail and remedy; blocked holds may stay visible.
-Wait-until-held requires resume readiness. Inspection may be allowed while a sibling runs;
-follow the remedy before retrying resume. Use the step name exactly as listed, never a template.
+Wait-until-held requires resume readiness. Held cells can resume while siblings run; follow each
+current refusal and remedy. Use the step name exactly as listed, never a template.
 Read the original failure with `oberth log <run> <step> --pattern <pattern>` before inspection.
 Default offers permit the pusher or an administrator; accept ownership refusals and their remedy.
 Review the current step, argv and timeout:
@@ -36,13 +36,13 @@ Idle holds occupy their Pod and run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1200 seconds); default offers use
 assist.default_ttl_seconds (shipped as 1200 seconds). Read the hold list for remaining time
 and expiry.
-Pending, running or terminating siblings allow exec but block resume: actionable is false.
-Both offer types pause idle TTL during this wait, capped at four hours from the first failure.
+Pending or running siblings permit live resume; pre-patch checkouts are qualified if they pass.
+Both offer types pause idle TTL during sibling activity, capped at four hours from first failure.
 Native deadlines allow arming. Holds need one second plus the observed command duration remaining.
 Lists cap remaining time by the earliest native deadline; short budgets refuse with
 "native deadline too soon". Accepted reruns finish under native deadlines; failures after expiry
 end assistance.
-After sibling receipts, resume explicitly while the DAG is live. Fixes and restarts never renew
+Final native receipts must still settle. Resume explicitly; fixes and restarts never renew
 TTL or the cap. Resolve uncertain resume replies by generation and receipt.
 
 At the last hold before final resume, preserve the complete `oberth run patch <run> --json`.

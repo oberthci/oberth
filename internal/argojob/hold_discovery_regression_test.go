@@ -80,15 +80,15 @@ func TestSiblingHoldStatusFailureKeepsHealthyHold(t *testing.T) {
 	e := argojob.New(f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
-	checkListedHold(t, rows, "resume after 1 active step")
+	checkListedHold(t, rows, "")
 	f.pods.ExecFunc = siblingInspectionTransport(f.pods.ExecFunc)
 	execActionableHold(t, f, e)
 	err = e.HoldResume(t.Context(), f.request)
-	if err == nil || publicerr.Classify(err).Detail != "waiting: another step is still running" {
-		t.Fatal("unknown sibling bypassed resume safety", err)
+	if err != nil {
+		t.Fatal("unreadable sibling prevented a live resume", err)
 	}
-	if f.writes != 0 || f.dispatches != 0 {
-		t.Fatal("sibling failure crossed acceptance", f.writes, f.dispatches)
+	if f.writes != 1 || f.dispatches != 1 {
+		t.Fatal("sibling transport failure blocked explicit resume", f.writes, f.dispatches)
 	}
 }
 

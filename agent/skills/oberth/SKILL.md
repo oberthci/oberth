@@ -69,7 +69,7 @@ fix/resume, display and promotion.
 Request CI with -o oberth.run=1; add -o oberth.assist=1 only when live fix/resume is intended.
 Without MCP Tasks (including "Observation Tasks are required."), read and follow the installed
 [CLI procedure](references/cli.md). It covers observation and live holds without a repo checkout.
-For enabled assistance, fix in the held step, rerun and repeat; read the complete combined patch
+Fix in the held step while siblings run, rerun and repeat; read the complete combined patch
 at the last hold before final resume and confirm its sha256 against the final run_get patch_digest.
 Apply and verify at base_commit. Show the complete patch to the person for review before committing.
 Make ONE fix commit; push with -o oberth.run=1 for fresh unassisted RF.

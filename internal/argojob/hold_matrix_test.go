@@ -1,14 +1,15 @@
 package argojob_test
 
 import (
-	"fmt"
+	"context"
+	"slices"
 	"testing"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
-	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -50,32 +51,19 @@ func heldMatrix(t *testing.T) (*liveResumeFixture, func(time.Duration)) {
 	}
 }
 
-func TestHeldMatrixCountsActiveSteps(t *testing.T) {
+func TestHeldMatrixResumesWhileSiblingsRun(t *testing.T) {
 	f, advance := heldMatrix(t)
 	e := argojob.New(f.config)
-	for _, seconds := range []int{10, 20, 30} {
-		advance(time.Duration(seconds) * time.Second)
-		rows, err := e.Holds(t.Context(), f.request.Binding)
-		compositionOK(t, err)
-		count := 4 - seconds/10
-		suffix := "s"
-		if count == 1 {
-			suffix = ""
-		}
-		want := fmt.Sprintf("resume after %d active step%s", count, suffix)
-		h := checkListedHold(t, rows, want)
-		if h.Actionable || len(h.Reason) > 40 {
-			t.Fatal("matrix offered an unsafe resume or exceeded reason budget", h)
-		}
-		err = e.HoldResume(t.Context(), f.request)
-		if err == nil || publicerr.Classify(err).Reason() != want || f.writes != 0 || f.dispatches != 0 {
-			t.Fatal("matrix resume lost its exact count or crossed acceptance", err, f.writes, f.dispatches)
-		}
+	advance(10 * time.Second)
+	rows, err := e.Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	h := checkListedHold(t, rows, "")
+	if !h.Actionable {
+		t.Fatal("held matrix cell was not immediately resumable", h)
 	}
-	advance(40 * time.Second)
 	compositionOK(t, e.HoldResume(t.Context(), f.request))
 	if f.writes != 1 || f.dispatches != 1 || f.pods.Deletes != 0 {
-		t.Fatal("finished matrix did not permit one in-place resume", f.writes, f.dispatches, f.pods.Deletes)
+		t.Fatal("running matrix did not permit one in-place resume", f.writes, f.dispatches, f.pods.Deletes)
 	}
 }
 
@@ -95,8 +83,67 @@ func TestHeldMatrixFirstResumable(t *testing.T) {
 			break
 		}
 	}
-	if first != 40*time.Second {
+	if first != 10*time.Second {
 		t.Fatal("unexpected time to first resumable hold", first)
 	}
 	t.Logf("fixture clock: first hold=10s; first resumable=%s from start, %s after hold", first, first-10*time.Second)
+}
+
+func TestHeldMatrixPatchCapturesRunningSources(t *testing.T) {
+	f, _ := patchNative(t)
+	for _, name := range []string{"other", "third", "fourth"} {
+		nativeHeldSibling(t, f, name)
+	}
+	runs := f.config.Runs.(*statefake.Runs)
+	r, err := runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	for i := range r.Admission.Plan.Entries {
+		r.Admission.Plan.Entries[i].SourceScope = "main"
+	}
+	runs.SeedRun(r)
+	w := f.config.Workflows.(*fake.Workflows).Object
+	// The informer snapshot predates the siblings' native starts. Capture must
+	// refresh through the API under the overlay gate, even with no source receipts.
+	cached := w.DeepCopy()
+	for _, name := range []string{"other", "third", "fourth"} {
+		delete(cached.Status.Nodes, name)
+	}
+	f.config.Cache.(*fake.Cache).WorkflowObject = cached
+	for _, p := range append([]*core.Pod{f.config.Pods.(heldSiblings).second}, f.config.Pods.(heldSiblings).additional...) {
+		p.Status.ContainerStatuses = nil
+	}
+	now := compositionClock().Add(10 * time.Second)
+	f.config.Now = func() time.Time { return now }
+	f.request.Hold.HeldSince = now
+	logs, err := runlog.Open(t.Context(), t.TempDir(), 64<<10)
+	compositionOK(t, err)
+	t.Cleanup(func() { compositionOK(t, logs.Close()) })
+	f.config.Infrastructure = logs
+	transport := f.pods.ExecFunc
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if q.Command[1] == "capture" {
+			// A newer receipt written during capture must not hide an older checkout.
+			now = now.Add(time.Second)
+			d := runlog.InfrastructureReceipt{RunID: r.ID, WorkflowUID: string(w.UID), NodeID: "other", Step: "other", PodUID: string(f.config.Pods.(heldSiblings).second.UID), Kind: "source", StartedAt: now, FinishedAt: now, Delivered: true}
+			compositionOK(t, logs.RecordInfrastructure(ctx, d))
+			q.Command = slices.Clone(q.Command)
+			q.Command[1] = "preview"
+		}
+		return transport(ctx, q)
+	}
+	e := argojob.New(f.config)
+	compositionOK(t, e.HoldResume(t.Context(), f.request))
+	if f.writes != 1 || f.dispatches != 1 || f.pods.Deletes != 0 {
+		t.Fatal("matrix did not dispatch exactly one live rerun", f.writes, f.dispatches, f.pods.Deletes)
+	}
+	r, err = f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	for _, path := range []string{"other", "third", "fourth"} {
+		if !slices.Contains(r.Origin.PrePatchInFlight, path) {
+			t.Fatal("stale informer hid an in-flight source", path, r.Origin)
+		}
+	}
+	if f.config.Workflows.(*fake.Workflows).Gets == 0 {
+		t.Fatal("capture used the stale informer")
+	}
 }

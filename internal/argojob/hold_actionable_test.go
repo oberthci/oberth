@@ -324,15 +324,11 @@ func TestHoldBesideRunningPodAllowsExecThenResume(t *testing.T) {
 	e := argojob.New(f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
-	h := checkListedHold(t, rows, "resume after 1 active step")
-	if h.Detail != "waiting: another step is still running" || h.Remedy != "Inspect the held step now; retry resume after the other step finishes." {
-		t.Fatal("sibling wait lost its cause or remedy", h)
+	h := checkListedHold(t, rows, "")
+	if !h.Actionable {
+		t.Fatal("running sibling blocked the held cell", h)
 	}
 	f.request.Hold = h
-	checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), h.Remedy)
-	if f.writes != 0 || f.dispatches != 0 {
-		t.Fatal("waiting hold accepted a resume", f.writes, f.dispatches)
-	}
 	execActionableHold(t, f, e)
 	// Native completion alone is insufficient: preserve the durable receipt fence.
 	sibling.Status.Phase = core.PodSucceeded

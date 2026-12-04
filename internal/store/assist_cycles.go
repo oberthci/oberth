@@ -123,7 +123,7 @@ func advanceAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite, cycle *mo
 
 func saveAssistPatch(ctx context.Context, tx *sql.Tx, w *cycleWrite, cycle model.AssistCycle) error {
 	p := *w.q.Cycle.Patch
-	if !stateport.RecordPatchInvalidation(&w.run, w.q.Cycle.PassedBeforePatch) {
+	if !stateport.RecordPatchInvalidation(&w.run, w.q.Cycle.PassedBeforePatch, w.q.Cycle.PrePatchInFlight) {
 		return refuse(invalid, nil)
 	}
 	if p.Files == nil {

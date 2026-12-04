@@ -46,11 +46,11 @@ until TTL. Pauses end 4h after first failure. Reruns finish under native deadlin
 failures end assistance. Lists cap TTL by native time. Deadlines allow arming; holds may refuse with
 `native deadline too soon`. Outside templates, use sealed `{{workflow.parameters.x}}`. With consent,
 fix in the held step with `run hold exec`; run_resume reruns current hold_generation; repeat in the
-same run and Pod. Never commit or push between live fixes. At the last hold before final resume,
-save the complete combined patch with run_patch. Check sha256 against the final run_get
-patch_digest; apply and verify at base_commit C. Show the complete patch to the person for review
-before committing. Make ONE fix commit; push with -o oberth.run=1 for fresh unassisted RF. A green
-run with assist available but unused promotes directly. Sealed patches survive restart until
+same run and Pod while siblings run. Never commit or push between live fixes. At the last hold
+before final resume, save the complete combined patch with run_patch. Check sha256 against the final
+run_get patch_digest; apply and verify at base_commit C. Show the complete patch to the person for
+review before committing. Make ONE fix commit; push with -o oberth.run=1 for fresh unassisted RF. A
+green run with assist available but unused promotes directly. Sealed patches survive restart until
 collection/native loss. run_get freezes assistance_exclusion cause and step; assisted runs are never
 evidence. assist_count counts attempted interventions, including no-exec resume and unknown
 dispatch; refusals without rerun dispatch count zero. Revert the binary change before release. Never

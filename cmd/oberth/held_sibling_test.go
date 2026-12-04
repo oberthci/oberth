@@ -134,10 +134,6 @@ func checkCLISiblingResumeWindow(t *testing.T, state string) {
 	}
 	h := checkSiblingCLIViews(t, runCLI, pusher, f.run.ID)
 	resume := []string{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1"}
-	out := strings.Join(strings.Fields(runCLI(pusher, 1, resume...)), " ")
-	if !strings.Contains(out, "retry resume after the other step finishes") || pods.reruns != 0 {
-		t.Fatal("blocked resume lost its remedy or dispatched", out, pods.reruns)
-	}
 	otherPusher := pusher
 	otherPusher.Actor.Identity = "other"
 	execWords := []string{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`}
@@ -149,6 +145,8 @@ func checkCLISiblingResumeWindow(t *testing.T, state string) {
 	if pods.execs != 1 || pods.reruns != 0 {
 		t.Fatal("pusher could not inspect while the sibling ran", pods.execs, pods.reruns)
 	}
+	runCLI(pusher, 0, resume...)
+	checkSiblingResume(t, f, pods)
 	completeSiblingStatus(t, f, pods, w)
 	pods.other.DeletionTimestamp = nil
 	f.observe(t)
@@ -156,7 +154,6 @@ func checkCLISiblingResumeWindow(t *testing.T, state string) {
 	if ready.PodUID != h.PodUID || ready.Generation != h.Generation || ready.Step != h.Step {
 		t.Fatal("DAG sibling completion changed held identity", h, ready)
 	}
-	runCLI(pusher, 0, resume...)
 	checkSiblingResume(t, f, pods)
 }
 
@@ -166,15 +163,15 @@ func checkSiblingCLIViews(t *testing.T, runCLI holdCLI, pusher apicontract.Calle
 	t.Helper()
 	raw := runCLI(pusher, 0, "run", "hold", "list", id, "--json")
 	var page apicontract.HoldPage
-	if err := json.Unmarshal([]byte(raw), &page); err != nil || len(page.Holds) != 1 || page.Holds[0].Actionable || page.Holds[0].Detail != "waiting: another step is still running" || !strings.Contains(page.Holds[0].Remedy, "retry resume after") {
-		t.Fatal("CLI lost sibling wait detail or remedy", raw, err)
+	if err := json.Unmarshal([]byte(raw), &page); err != nil || len(page.Holds) != 1 || !page.Holds[0].Actionable || page.Holds[0].Reason != "" || page.Holds[0].Detail != "" || page.Holds[0].Remedy != "" {
+		t.Fatal("CLI did not offer immediate live resume", raw, err)
 	}
 	h := page.Holds[0]
 	for _, words := range [][]string{{"run", "hold", "list", id}, {"run", "get", id}} {
 		for _, suffix := range [][]string{{"--detail"}, {"--json"}} {
 			out := strings.Join(strings.Fields(runCLI(pusher, 0, append(words, suffix...)...)), " ")
-			if !strings.Contains(out, h.Detail) || !strings.Contains(out, h.Remedy) {
-				t.Fatal("CLI lost the live hold cause", out)
+			if !strings.Contains(out, h.Step) || strings.Contains(out, "resume after") {
+				t.Fatal("CLI lost the live hold or retained a sibling wait", out)
 			}
 		}
 	}

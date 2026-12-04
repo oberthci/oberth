@@ -84,7 +84,7 @@ func checkHoldWaitObservation(t *testing.T, mode string) {
 		t.Fatal("observer changed the wrong hold or resumed on its own", pauses, f.writes, f.dispatches, logs.String())
 	}
 	if mode == "default" {
-		for _, fact := range []string{f.request.Binding.RunID, f.request.Binding.Workflow.Name, f.request.Hold.PodName, "node=held", "generation=1", "waiting: another step is still running", "retry resume after the other step finishes"} {
+		for _, fact := range []string{f.request.Binding.RunID, f.request.Binding.Workflow.Name, f.request.Hold.PodName, "node=held", "generation=1", "reason=\"\""} {
 			if !strings.Contains(logs.String(), fact) {
 				t.Fatal("server log lost hold diagnostic", fact, logs.String())
 			}

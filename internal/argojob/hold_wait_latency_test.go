@@ -9,7 +9,6 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -71,14 +70,8 @@ func TestReviewRunningSiblingBeforeDispatch(t *testing.T) {
 		return nil
 	}
 	err := argojob.New(f.config).HoldResume(t.Context(), f.request)
-	if f.dispatches != 0 || err == nil || publicerr.Classify(err).Detail != "waiting: another step is still running" {
-		t.Fatalf("dispatched while sibling was running: dispatches=%d err=%v", f.dispatches, err)
-	}
-	f.before = nil
-	finishWaitSibling(t, f)
-	compositionOK(t, argojob.New(f.config).HoldResume(t.Context(), f.request))
-	if f.dispatches != 1 {
-		t.Fatal("explicit resume after sibling completion did not dispatch once", f.dispatches)
+	if err != nil || f.dispatches != 1 || f.writes != 1 {
+		t.Fatal("running sibling blocked explicit dispatch", err, f.dispatches, f.writes)
 	}
 }
 
@@ -150,7 +143,7 @@ func checkChangedHoldEligibility(t *testing.T, change string) {
 			if change == "native deadline" {
 				remaining = 0
 			}
-			if h.TTLPaused != (change == "pending sibling") || h.RemainingMS != remaining || h.Actionable != (change == "sibling finished") {
+			if h.TTLPaused != (change == "pending sibling") || h.RemainingMS != remaining || h.Actionable != pausedHoldCanResume(change) {
 				t.Error("changed eligibility lost the pause policy or bypassed native safety", h)
 			}
 			cancel()
@@ -194,4 +187,8 @@ func serialHoldTransport(held, other func(context.Context, argojob.ExecRequest) 
 		}
 		return held(ctx, q)
 	}
+}
+
+func pausedHoldCanResume(change string) bool {
+	return change == "sibling finished" || change == "pending sibling"
 }

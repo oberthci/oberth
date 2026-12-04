@@ -115,7 +115,7 @@ func (s *Service) recordFinished(ctx context.Context, f finishedRecord) error {
 }
 
 func finishedReason(r stateport.Run, o FinishedRun) string {
-	if o.Status == stepmodel.RunPassed && len(r.Origin.PassedBeforePatch) > 0 {
+	if o.Status == stepmodel.RunPassed && len(r.Origin.PassedBeforePatch)+len(r.Origin.PrePatchInFlight) > 0 {
 		return reasonPassedBeforePatch
 	}
 	if why := notEvidence(r.Origin, o.Status); why != "" {

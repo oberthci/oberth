@@ -20,6 +20,7 @@ type AssistCycleChange struct {
 	BeforeDigest, AfterDigest     string
 	Patch                         *model.AssistPatch
 	PassedBeforePatch             []string `json:",omitempty"`
+	PrePatchInFlight              []string `json:",omitempty"`
 }
 
 func (q AssistCycleChange) Valid() bool {
@@ -67,7 +68,7 @@ func (q AssistCycleChange) validDetails() bool {
 }
 
 func (q AssistCycleChange) validInvalidation() bool {
-	return len(q.PassedBeforePatch) == 0 || q.Operation == "checkpoint" && q.Patch != nil && q.Patch.State == "sealed"
+	return len(q.PassedBeforePatch)+len(q.PrePatchInFlight) == 0 || q.Operation == "checkpoint" && q.Patch != nil && q.Patch.State == "sealed"
 }
 
 func (q AssistCycleChange) emptyDetails() bool {

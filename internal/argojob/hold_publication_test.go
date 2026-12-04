@@ -108,7 +108,7 @@ func checkPublishedHolds(t *testing.T, rows []model.LiveHold, hung bool) {
 		t.Fatal("publication lost a hold candidate", rows)
 	}
 	for _, h := range rows {
-		if hung {
+		if hung && h.AvailabilityUnknown {
 			if h.Actionable || h.Reason == "" {
 				t.Error("hung sibling lost its unavailability reason", h)
 			}
