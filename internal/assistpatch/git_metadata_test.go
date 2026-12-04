@@ -24,6 +24,9 @@ func checkGitMetadataChange(t *testing.T, name, change string) {
 	path := ".git/" + name
 	if change != "add" {
 		put(t, root, path, []byte("before\n"))
+		if name == "index" {
+			put(t, root, path, testGitIndex(indexFixture{version: 2}))
+		}
 	}
 	before, err := SnapshotRoot(t.Context(), root)
 	if err != nil {

@@ -5,15 +5,18 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 )
 
 // GitMetadataReason refuses an unreviewable change to the held Git repository.
 const GitMetadataReason = "git metadata changed in hold"
 
-// gitMetadataStamp covers the complete tree, including objects, index and refs.
-// Config includes can name arbitrary files, so exclusions would leave gaps.
+// gitMetadataStamp covers the complete tree, including objects and refs, with
+// semantic index entries so Git's stat/cache refreshes do not invalidate holds.
+// Config includes can name arbitrary files, so other exclusions leave gaps.
 // Only hashes and modes are retained; metadata never enters the source patch.
 func gitMetadataStamp(ctx context.Context, root string) (Stamp, error) {
 	h := sha256.New()
@@ -41,7 +44,7 @@ func gitMetadataStamp(ctx context.Context, root string) (Stamp, error) {
 			_, _ = fmt.Fprintf(h, "%q:dir:%o\n", filepath.ToSlash(name), info.Mode())
 			return nil
 		}
-		s, err := fileStamp(ctx, p, d)
+		s, err := gitMetadataFile(ctx, p, d, name == "index")
 		if err != nil {
 			return err
 		}
@@ -53,4 +56,28 @@ func gitMetadataStamp(ctx context.Context, root string) (Stamp, error) {
 		return nil
 	})
 	return Stamp{Digest: hex.EncodeToString(h.Sum(nil))}, err
+}
+
+func gitMetadataFile(ctx context.Context, path string, d fs.DirEntry, index bool) (Stamp, error) {
+	if !index || !d.Type().IsRegular() {
+		return fileStamp(ctx, path, d)
+	}
+	digest, err := gitIndexFile(ctx, path)
+	return Stamp{Digest: digest}, err
+}
+
+func gitIndexFile(ctx context.Context, path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", Unavailable()
+	}
+	data, readErr := io.ReadAll(&contextReader{ctx: ctx, r: io.LimitReader(f, (64<<20)+1)})
+	closeErr := f.Close()
+	if readErr != nil || closeErr != nil {
+		return "", Unavailable()
+	}
+	if len(data) > 64<<20 {
+		return "", Refuse(GitMetadataReason)
+	}
+	return gitIndexDigest(data)
 }

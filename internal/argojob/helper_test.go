@@ -226,6 +226,7 @@ func TestBActionAdmissionAndClose(t *testing.T) {
 	}
 }
 func TestBInspectionSurface(t *testing.T) {
+	t.Setenv("GIT_OPTIONAL_LOCKS", "1")
 	_, path, _ := testHoldOwner(t)
 	output := filepath.Join(t.TempDir(), "output")
 	_, next := sendHold(t, path, holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "exec", Argv: []string{"sh", "-c", "printf changed > \"$1\"", "sh", output}})
@@ -236,7 +237,7 @@ func TestBInspectionSurface(t *testing.T) {
 	if err != nil || string(data) != "changed" {
 		t.Fatal(string(data), err)
 	}
-	_, next = sendHold(t, path, holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "exec", Argv: []string{"printf", "arbitrary"}})
+	_, next = sendHold(t, path, holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "exec", Argv: []string{"sh", "-c", "printf 'arbitrary:%s' \"$GIT_OPTIONAL_LOCKS\""}})
 	var text string
 	for {
 		f := next()
@@ -245,7 +246,7 @@ func TestBInspectionSurface(t *testing.T) {
 			break
 		}
 	}
-	if text != "arbitrary" {
+	if text != "arbitrary:0" {
 		t.Fatal(text)
 	}
 }

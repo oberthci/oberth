@@ -28,6 +28,8 @@ A commit argument on a live hold refuses. Do not abandon before resuming; abando
 without rerunning.
 No observer, form, retry advice or successful inspection starts a rerun.
 Capture and resume stop every process in the held container, including open exec sessions.
+git commands that change .git contents (commit, config, hooks) make resume refuse;
+status and diff are fine.
 
 A source patch invalidates earlier passes and in-flight main-source steps that later pass.
 They show passed before patch; a final native pass says passed before patch; not predictive.

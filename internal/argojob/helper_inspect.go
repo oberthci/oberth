@@ -20,6 +20,7 @@ type inspection struct {
 
 func startInspection(argv []string) (*inspection, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	out, ow, err := os.Pipe()
 	if err != nil {
