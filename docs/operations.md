@@ -98,11 +98,11 @@ put that approval prints. `oberth access revoke` takes no condition flag and del
 `access dismiss` handles pending requests. Declarations grant nothing; audit records requests.
 A `device` grant hands out a device; see [secret writes](pipelines.md#secrets-and-identity).
 Approve resource grants with the [recipe](pipelines.md#kubernetes-resources-and-virtual-machines).
-Admins delegate: `oberth access allow --kind release-rerun --repo <repo> --identity <uplink>`;
-`oberth access allow --kind release-identity --repo <repo> --identity <uplink>`.
-List/revoke with the same kind, repo and identity (live scope); exact repositories only.
-Reruns require the latest failed infrastructure run; no run of its ref can use publish/credentials.
-Exact plans and complete receipts must prove this, retries included; unknown evidence refuses.
+Admins delegate: `oberth access allow --kind release-rerun|release-identity --repo <repo>
+--identity <uplink>`; list/revoke with the same kind, repo and identity (live scope).
+Only exact repositories are supported; upstream-scoped delegations are unavailable.
+Reruns need the latest failed infra run; no run of its ref may reach publish/credentials, proven
+by exact plans and complete receipts (retries included); unknown evidence refuses.
 Identity confirms a pending recipe's exact file/step/audience before any publish or identity grant.
 Revoked grants block. `delegation.used` audits grant ID, target and outcome; audit failure refuses.
 Live pins: `oberth access allow --kind source-pin <consumer> <producer>`; no drain or key rotation.
