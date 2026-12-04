@@ -63,6 +63,7 @@ func checkpointCollection(t *testing.T, mode string) (deadlineTrial, *tracking, 
 	t.Helper()
 	f := newDeadlineTrial(t, "store-begin-refusal")
 	tr := primeCollectionDeadline(t, f, "store-begin-refusal")
+	tr.plan.Entries[0].HoldArmed = true
 	dir := filepath.Join(t.TempDir(), "patches")
 	f.executor.config.PatchStore = assistpatch.NewCheckpoints(dir)
 	s, err := assistpatch.Empty().Fold(1, assistpatch.Capture{Changes: map[string]assistpatch.Change{"file": {File: assistpatch.File{Data: []byte("private fix\n")}}}}, nil, nil)

@@ -243,7 +243,7 @@ func (e *Executor) observeArchiveSource(ctx context.Context, t *tracking, ready 
 	w, err := e.Adopt(ctx, t.binding)
 	if errors.As(err, new(ErrAbsent)) {
 		if ready {
-			if err := e.dropPatch(t.binding.RunID); err != nil {
+			if err := e.dropPatch(ctx, t); err != nil {
 				return err
 			}
 			t.settled = true
@@ -297,9 +297,9 @@ func (e *Executor) collectArchive(ctx context.Context, t *tracking, w *wf.Workfl
 }
 
 func (e *Executor) settleArchive(ctx context.Context, t *tracking, w *wf.Workflow) error {
-	// Remove private bytes before releasing the native recovery fence. A crash
-	// after finalizer release must not strand checkpoints outside discovery.
-	if err := e.dropPatch(t.binding.RunID); err != nil {
+	// Try private cleanup before native release. A bounded failure records a
+	// warning and leaves the periodic sweep responsible for remaining bytes.
+	if err := e.dropPatch(ctx, t); err != nil {
 		return err
 	}
 	if collectionAllowed(w, t.historical) {

@@ -4,10 +4,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"syscall"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/secretstore"
+	"github.com/oberthci/oberth/internal/serverstate"
 )
 
 // Server state permits access only to the server owner and its own Pod group.
@@ -17,26 +17,12 @@ func checkServerState(path string, directory bool) error {
 	if err != nil {
 		return err
 	}
-	if !safeServerState(info, directory) {
+	if !serverstate.Safe(info, directory) {
 		problem := publicerr.New(publicerr.Forbidden, "Server state permissions are unsafe.", "Restore the server's ownership and group; remove other access and group execute access to files.", nil)
 		problem.Context = []string{"File: " + path}
 		return problem
 	}
 	return nil
-}
-
-func safeServerState(info os.FileInfo, directory bool) bool {
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || stat.Uid != uint32(os.Geteuid()) {
-		return false
-	}
-	if info.Mode().Perm()&0070 != 0 && stat.Gid != uint32(os.Getegid()) {
-		return false
-	}
-	if directory {
-		return info.IsDir() && info.Mode().Perm()&0007 == 0
-	}
-	return info.Mode().IsRegular() && info.Mode().Perm()&0017 == 0
 }
 
 func readServerState(path string) ([]byte, error) {

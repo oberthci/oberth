@@ -77,6 +77,8 @@ type tracking struct {
 	capturing                int
 	holds                    map[string]bool
 	holdReasons              map[string]string
+	patchCleanupFailures     int
+	patchCleanupDone         bool
 }
 
 type trackingSeed struct {
@@ -144,16 +146,27 @@ func (e *Executor) Run(ctx context.Context) error {
 	e.queue.Add("")
 	logsDone := e.startCaptures(ctx)
 	collectionDone := make(chan struct{})
+	sweepDone := make(chan struct{})
 	defer func() {
 		cancel()
 		e.queue.ShutDown()
 		e.collector.queue.ShutDown()
 		<-logsDone
 		<-collectionDone
+		<-sweepDone
 		e.shutdownTiming(ctx)
 	}()
 	go func() { <-ctx.Done(); e.queue.ShutDown(); e.collector.queue.ShutDown() }()
 	go func() { defer close(collectionDone); e.collector.runCollection(ctx) }()
+	go func() {
+		defer close(sweepDone)
+		if e.config.PatchStore == nil || e.config.Runs == nil {
+			return
+		}
+		ticker := time.NewTicker(checkpointSweepInterval)
+		defer ticker.Stop()
+		e.runCheckpointSweeps(ctx, ticker.C)
+	}()
 	for {
 		name, closed := e.queue.Get()
 		if closed {
@@ -178,7 +191,7 @@ func (e *Executor) recover(ctx context.Context) error {
 	}
 	var failures []error
 	if e.config.PatchStore != nil {
-		failures = append(failures, e.config.PatchStore.Sweep(ctx, e.retainCheckpoint))
+		failures = append(failures, e.sweepCheckpoints(ctx))
 	}
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunQueued, stepmodel.RunRunning} {
 		failures = append(failures, e.recoverStatus(ctx, status))
@@ -285,7 +298,7 @@ func (e *Executor) observationSucceeded(ctx context.Context, t *tracking) {
 		if !t.lost {
 			e.collectFinished(t)
 		} else {
-			if err := e.dropPatch(t.binding.RunID); err != nil {
+			if err := e.dropPatch(ctx, t); err != nil {
 				e.logError(ctx, t.binding.RunID, err)
 				e.queue.AddRateLimited(t.binding.Workflow.Name)
 				return
@@ -362,7 +375,7 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 
 func (e *Executor) adoptionFailed(ctx context.Context, t *tracking, err error) error {
 	if errors.As(err, new(ErrAbsent)) {
-		if err := e.dropPatch(t.binding.RunID); err != nil {
+		if err := e.dropPatch(ctx, t); err != nil {
 			return err
 		}
 		t.lost = true
@@ -370,7 +383,7 @@ func (e *Executor) adoptionFailed(ctx context.Context, t *tracking, err error) e
 	}
 	var foreign *nativebinding.Refusal
 	if errors.As(err, &foreign) {
-		if err := e.dropPatch(t.binding.RunID); err != nil {
+		if err := e.dropPatch(ctx, t); err != nil {
 			return err
 		}
 		t.lost = true

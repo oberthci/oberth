@@ -2,11 +2,40 @@ package argojob
 
 import (
 	"context"
+	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+const checkpointSweepInterval = 10 * time.Minute
+const checkpointSweepTimeout = time.Minute
+
+// One lifetime-owned worker prevents overlap between periodic passes and joins
+// cancellation. Slow lookups neither occupy the observation queue nor hold the
+// checkpoint mutex; the entire pass shares one deadline.
+func (e *Executor) runCheckpointSweeps(ctx context.Context, ticks <-chan time.Time) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticks:
+			if err := e.sweepCheckpoints(ctx); err != nil && ctx.Err() == nil {
+				e.logError(ctx, "checkpoint sweep", err)
+			}
+		}
+	}
+}
+
+func (e *Executor) sweepCheckpoints(parent context.Context) error {
+	if e.config.PatchStore == nil || e.config.Runs == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(parent, checkpointSweepTimeout)
+	defer cancel()
+	return e.config.PatchStore.Sweep(ctx, e.retainCheckpoint)
+}
 
 func (e *Executor) retainCheckpoint(parent context.Context, id string) (bool, error) {
 	ctx, cancel := context.WithTimeout(parent, e.config.ObservationTimeout)

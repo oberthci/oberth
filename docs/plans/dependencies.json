@@ -55,7 +55,8 @@
     "C11": [
       "cmd/oberth/**",
       "internal/client/**",
-      "internal/restartretry/**"
+      "internal/restartretry/**",
+      "internal/serverstate/**"
     ],
     "C12": [
       "agent/**"
@@ -199,6 +200,7 @@
       "internal/pushretry",
       "internal/reponame",
       "internal/runtimeconfig",
+      "internal/serverstate",
       "internal/sourcecontract",
       "internal/sourcedelivery",
       "internal/sourceplugin",
@@ -317,7 +319,8 @@
       "pkg/argoworkflow/specsize",
       "internal/apicontract",
       "internal/logcontract",
-      "internal/strictjson"
+      "internal/strictjson",
+      "internal/serverstate"
     ],
     "C12": [],
     "C13": [
@@ -1201,6 +1204,15 @@
         "C6",
         "C11"
       ]
+    },
+    "internal/serverstate": {
+      "owner": "C11",
+      "kind": "runtime",
+      "contents": "Server-owned state file and directory permission checks shared by composition and assist checkpoints",
+      "consumers": [
+        "C6",
+        "C11"
+      ]
     }
   },
   "shared_per_component": {
@@ -1573,8 +1585,10 @@
     "internal/assistpatch": [
       "internal/model",
       "internal/publicerr",
-      "internal/sourcecontract"
-    ]
+      "internal/sourcecontract",
+      "internal/serverstate"
+    ],
+    "internal/serverstate": []
   },
   "shared_dependencies": {
     "internal/strictjson": [

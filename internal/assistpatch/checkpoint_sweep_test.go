@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/serverstate"
 )
 
 func TestCheckpointStatePermissionBoundary(t *testing.T) {
@@ -40,15 +42,15 @@ func checkCheckpointPermissions(t *testing.T, path string, mode os.FileMode, dir
 	stat := info.Sys().(*syscall.Stat_t)
 	stat.Gid = uint32(os.Getegid())
 	want := mode.Perm()&0007 == 0 && (directory || mode.Perm()&0010 == 0)
-	if safeCheckpointState(info, directory) != want {
+	if serverstate.Safe(info, directory) != want {
 		t.Fatal("server group permission boundary", directory, mode)
 	}
 	stat.Gid++
-	if safeCheckpointState(info, directory) != (mode.Perm()&0077 == 0) {
+	if serverstate.Safe(info, directory) != (mode.Perm()&0077 == 0) {
 		t.Fatal("foreign group permission boundary", directory, mode)
 	}
 	stat.Uid++
-	if safeCheckpointState(info, directory) {
+	if serverstate.Safe(info, directory) {
 		t.Fatal("foreign owner accepted", directory, mode)
 	}
 }
@@ -83,7 +85,7 @@ func TestCheckpointSweepLookupFailureAndCancellationRetainBytes(t *testing.T) {
 	}
 }
 
-func TestCheckpointSweepRefusesLinksAndKeepsUnownedFiles(t *testing.T) {
+func TestCheckpointSweepQuarantinesLinksAndKeepsUnownedFiles(t *testing.T) {
 	c := privateCheckpoints(t)
 	outside := filepath.Join(t.TempDir(), "outside")
 	if err := os.WriteFile(outside, []byte("private"), 0600); err != nil {
@@ -100,12 +102,12 @@ func TestCheckpointSweepRefusesLinksAndKeepsUnownedFiles(t *testing.T) {
 		t.Fatal("sweep followed a link")
 		return false, nil
 	})
-	if err == nil {
-		t.Fatal("sweep accepted symlink")
+	if err != nil {
+		t.Fatal("sweep could not quarantine symlink", err)
 	}
-	for _, path := range []string{outside, unknown, filepath.Join(c.directory, checkpointName("run"))} {
+	for _, path := range []string{outside, unknown} {
 		if _, err := os.Lstat(path); err != nil {
-			t.Fatal("sweep removed an unsafe or unowned file", err)
+			t.Fatal("sweep removed a target or unowned file", err)
 		}
 	}
 }

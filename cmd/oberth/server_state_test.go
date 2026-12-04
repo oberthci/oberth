@@ -8,6 +8,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/gitssh"
+	"github.com/oberthci/oberth/internal/serverstate"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -101,7 +102,7 @@ func checkStateOwnership(t *testing.T, path string, directory bool) {
 		t.Fatal(err)
 	}
 	info.Sys().(*syscall.Stat_t).Uid++
-	if safeServerState(info, directory) {
+	if serverstate.Safe(info, directory) {
 		t.Fatal("foreign-owned state accepted")
 	}
 }
@@ -116,11 +117,11 @@ func checkStatePermissions(t *testing.T, path string, mode os.FileMode, director
 		t.Fatal(err)
 	}
 	want := mode.Perm()&0007 == 0 && (directory || mode.Perm()&0010 == 0)
-	if safeServerState(info, directory) != want {
+	if serverstate.Safe(info, directory) != want {
 		t.Fatal("permission boundary", directory, mode)
 	}
 	info.Sys().(*syscall.Stat_t).Gid++
-	if safeServerState(info, directory) != (mode.Perm()&0077 == 0) {
+	if serverstate.Safe(info, directory) != (mode.Perm()&0077 == 0) {
 		t.Fatal("foreign group boundary", directory, mode)
 	}
 }

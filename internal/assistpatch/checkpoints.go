@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 
+	"github.com/oberthci/oberth/internal/serverstate"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
@@ -18,8 +18,9 @@ import (
 // Each run retains the durable head and one candidate, so a failed metadata
 // transaction cannot destroy the prior head. Metadata alone authorizes recovery.
 type Checkpoints struct {
-	directory string
-	mu        sync.Mutex
+	directory  string
+	mu         sync.Mutex
+	sweepAfter string
 }
 
 func NewCheckpoints(directory string) *Checkpoints { return &Checkpoints{directory: directory} }
@@ -81,7 +82,7 @@ func (c *Checkpoints) readFile(name string) ([]Recovery, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !safeCheckpointState(info, false) || info.Size() > 2*MaxWire {
+	if !serverstate.Safe(info, false) || info.Size() > 2*MaxWire {
 		return nil, Unavailable()
 	}
 	f, err := root.Open(name)
@@ -104,6 +105,12 @@ func (c *Checkpoints) capacity(name string, size int) error {
 	}
 	total, count := int64(size), 1
 	for _, entry := range entries {
+		if entry.Name() == quarantineDirectory {
+			if !privateQuarantine(entry) {
+				return Unavailable()
+			}
+			continue
+		}
 		info, err := entry.Info()
 		if err != nil || !info.Mode().IsRegular() {
 			return Unavailable()
@@ -127,25 +134,14 @@ func (c *Checkpoints) capacity(name string, size int) error {
 	return nil
 }
 
-func (c *Checkpoints) privateDirectory() bool {
-	info, err := os.Lstat(c.directory)
-	return err == nil && safeCheckpointState(info, true)
+func privateQuarantine(entry os.DirEntry) bool {
+	info, err := entry.Info()
+	return err == nil && serverstate.Safe(info, true)
 }
 
-// Match server state on volumes that add access for the server's own Pod group.
-// New directories and files still use 0700 and 0600 respectively.
-func safeCheckpointState(info os.FileInfo, directory bool) bool {
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || stat.Uid != uint32(os.Geteuid()) {
-		return false
-	}
-	if info.Mode().Perm()&0070 != 0 && stat.Gid != uint32(os.Getegid()) {
-		return false
-	}
-	if directory {
-		return info.IsDir() && info.Mode().Perm()&0007 == 0
-	}
-	return info.Mode().IsRegular() && info.Mode().Perm()&0017 == 0
+func (c *Checkpoints) privateDirectory() bool {
+	info, err := os.Lstat(c.directory)
+	return err == nil && serverstate.Safe(info, true)
 }
 
 func (c *Checkpoints) ensureDirectory() error {
@@ -193,15 +189,20 @@ func syncCheckpointDirectory(directory string) error {
 func (c *Checkpoints) Drop(run string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	_, err := os.Lstat(c.directory)
-	if errors.Is(err, os.ErrNotExist) {
+	// Absence needs no mutation or directory sync, including on an unhealthy
+	// volume. Ordinary runs must never depend on checkpoint storage health.
+	path := filepath.Join(c.directory, checkpointName(run))
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		return nil
-	}
-	if err != nil || !c.privateDirectory() {
+	} else if err != nil {
 		return Unavailable()
 	}
-	err = os.Remove(filepath.Join(c.directory, checkpointName(run)))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if !c.privateDirectory() {
+		return Unavailable()
+	}
+	if err := os.Remove(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
 		return Unavailable()
 	}
 	return syncCheckpointDirectory(c.directory)

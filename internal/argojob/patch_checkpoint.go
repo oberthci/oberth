@@ -43,10 +43,39 @@ func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding
 	return e.checkpointPatchPod(ctx, b, r)
 }
 
-func (e *Executor) dropPatch(id string) error {
-	e.patches.Drop(id)
-	if e.config.PatchStore != nil {
-		return e.config.PatchStore.Drop(id)
+const checkpointCleanupAttempts = 3
+
+// Cleanup cannot indefinitely hold a terminal run or its native finalizer.
+// Periodic sweeping remains responsible for bytes left after release.
+func (e *Executor) dropPatch(ctx context.Context, t *tracking) error {
+	if t.patchCleanupDone {
+		return nil
 	}
+	id := t.binding.RunID
+	e.patches.Drop(id)
+	if e.config.PatchStore == nil {
+		t.patchCleanupDone = true
+		return nil
+	}
+	err := e.config.PatchStore.Drop(id)
+	if err == nil {
+		t.patchCleanupDone = true
+		return nil
+	}
+	t.patchCleanupFailures++
+	retry := armedPlan(t.plan)
+	if !retry && e.config.Runs != nil {
+		// A carried overlay can belong to a successor without an armed step.
+		// Missing metadata must not turn checkpoint cleanup into a new fence.
+		lookup, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
+		r, readErr := e.config.Runs.Run(lookup, id)
+		cancel()
+		retry = readErr == nil && (r.Assistance.Count > 0 || r.Assistance.Patch.Version > 0)
+	}
+	if retry && t.patchCleanupFailures < checkpointCleanupAttempts {
+		return err
+	}
+	t.patchCleanupDone = true
+	e.config.Logger.WarnContext(ctx, "assist checkpoint cleanup abandoned; releasing run", "run_id", id, "attempts", t.patchCleanupFailures, "cause", err)
 	return nil
 }
