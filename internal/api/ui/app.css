@@ -168,7 +168,6 @@ a.row:focus-visible { outline-offset: -2px; }
    ends in an ellipsis and keeps the whole name as its title. */
 .steps .row { grid-template-columns: 9ch 11px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 7px 14px 7px 11px; border-bottom: 1px solid transparent; border-left: 3px solid transparent; color: var(--muted); font-size: 12px; line-height: 22px; white-space: nowrap; }
 .steps .step-name { overflow: hidden; text-overflow: ellipsis; }
-.steps .step-stale { display: block; white-space: normal; line-height: 1.4; }
 .steps .row .state { height: auto; padding: 0; border: 0; background: none; font-size: inherit; font-weight: 600; line-height: inherit; }
 .steps [aria-current="step"] { background: var(--panel2); color: var(--fg); font-weight: 600; border-left-color: var(--accent); }
 .steps .duration { color: var(--muted); text-align: right; }
