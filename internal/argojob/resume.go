@@ -40,13 +40,14 @@ const (
 // ResumeInput is one live read of the failed predecessor's Workflow and its
 // Pods, the predecessor's sealed admission, and the successor's identity.
 type ResumeInput struct {
-	Predecessor nativebinding.RunBinding
-	Sealed      admissioncontract.PreparedView
-	Workflow    *wf.Workflow
-	Pods        []*core.Pod
-	RunID       string
-	Commit      string
-	Now         time.Time
+	holdSnapshot bool
+	Predecessor  nativebinding.RunBinding
+	Sealed       admissioncontract.PreparedView
+	Workflow     *wf.Workflow
+	Pods         []*core.Pod
+	RunID        string
+	Commit       string
+	Now          time.Time
 }
 
 // ResumePod is a Pod Argo's retry deletes; UID is empty when it is already gone.

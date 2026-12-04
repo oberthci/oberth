@@ -219,6 +219,7 @@ func (f *productionChain) run(t *testing.T, want int, words ...string) []byte {
 
 func (f *productionChain) listAndWait(t *testing.T, generation int64) model.LiveHold {
 	t.Helper()
+	f.status.observe(t)
 	var page apicontract.HoldPage
 	if err := json.Unmarshal(f.run(t, 0, "run", "hold", "list", f.status.run.ID, "--json"), &page); err != nil || len(page.Holds) != 1 {
 		t.Fatal("captured graph lost the live hold", page, err)

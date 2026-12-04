@@ -169,20 +169,29 @@ func (e *Executor) currentRunHolds(ctx context.Context, in ResumeInput, held mod
 		if p.DeletionTimestamp != nil || p.Status.Phase != core.PodRunning || in.Workflow.Status.Nodes[h.NodeID].Phase != wf.NodeRunning {
 			continue
 		}
-		if err := e.queryHold(ctx, &h); err != nil {
-			return nil, err
+		if in.holdSnapshot {
+			h = e.observedHold(p, h)
+		} else {
+			// An unreadable sibling is unknown, never authority to resume it.
+			// Keep the selected hold inspectable through the normal sibling wait.
+			if err := e.querySiblingHold(ctx, &h); err == nil && h.AvailabilityUnknown {
+				return nil, resumeFinishing("sibling hold status unavailable")
+			}
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if h.AvailabilityUnknown {
-			return nil, resumeFinishing("sibling hold status unavailable")
-		}
-		if h.State == "held" {
+		if !h.AvailabilityUnknown && h.State == "held" {
 			holds = append(holds, h)
 		}
 	}
 	return holds, nil
+}
+
+func (e *Executor) querySiblingHold(ctx context.Context, h *model.LiveHold) error {
+	ctx, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
+	defer cancel()
+	return e.queryHold(ctx, h)
 }
 
 func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, holds []model.LiveHold) error {

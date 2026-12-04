@@ -122,6 +122,7 @@ func checkCLISiblingResumeWindow(t *testing.T, state string) {
 	case "terminating":
 		pods.other.DeletionTimestamp = new(meta.NewTime(f.owner.c.clock.Now()))
 	}
+	f.observe(t)
 	pusher := apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "cert"}, CredentialID: "pusher"}
 	runCLI := func(caller apicontract.Caller, want int, words ...string) string {
 		t.Helper()
@@ -150,6 +151,7 @@ func checkCLISiblingResumeWindow(t *testing.T, state string) {
 	}
 	completeSiblingStatus(t, f, pods, w)
 	pods.other.DeletionTimestamp = nil
+	f.observe(t)
 	ready := checkReadySiblingCLI(t, runCLI, pusher, f.run.ID)
 	if ready.PodUID != h.PodUID || ready.Generation != h.Generation || ready.Step != h.Step {
 		t.Fatal("DAG sibling completion changed held identity", h, ready)

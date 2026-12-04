@@ -40,18 +40,18 @@ func TestHoldStatusReturnsTransportFailures(t *testing.T) {
 			f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return cause }
 			e := argojob.New(f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
-			checkHoldStatusFailure(t, err, cause)
-			if len(rows) != 0 {
-				t.Fatal("helper transport failure became a successful list", rows, err)
+			compositionOK(t, err)
+			if len(rows) != 1 || !rows[0].AvailabilityUnknown || rows[0].Actionable {
+				t.Fatal("helper transport failure did not mark its Pod unknown", rows, err)
 			}
+			err = e.HoldResume(t.Context(), f.request)
+			checkHoldStatusFailure(t, err, cause)
 			p := publicerr.Classify(err)
 			if apierrors.IsForbidden(cause) || apierrors.IsUnauthorized(cause) {
 				if p.Reason() != "Hold status access denied" || p.Detail != cause.Error() || p.Remedy() != "Ask the operator to restore pods/exec access in the run namespace, then list holds again." {
 					t.Fatal("cluster access failure lost operator guidance", p)
 				}
 			}
-			err = e.HoldResume(t.Context(), f.request)
-			checkHoldStatusFailure(t, err, cause)
 			if f.writes != 0 || f.dispatches != 0 {
 				t.Fatal("helper failure lost its cause or crossed acceptance", err)
 			}
@@ -66,7 +66,7 @@ func checkHoldStatusFailure(t *testing.T, err, cause error) {
 	}
 }
 
-func TestSiblingHoldStatusReturnsTransportFailure(t *testing.T) {
+func TestSiblingHoldStatusFailureKeepsHealthyHold(t *testing.T) {
 	f := liveResume(t)
 	second := nativeHeldSiblings(t, f)
 	cause := errors.New("helper unavailable")
@@ -79,11 +79,14 @@ func TestSiblingHoldStatusReturnsTransportFailure(t *testing.T) {
 	}
 	e := argojob.New(f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
-	checkHoldStatusFailure(t, err, cause)
-	if len(rows) != 0 {
-		t.Fatal("sibling transport failure became a successful list", rows)
+	compositionOK(t, err)
+	checkListedHold(t, rows, "waiting for another step")
+	f.pods.ExecFunc = siblingInspectionTransport(f.pods.ExecFunc)
+	execActionableHold(t, f, e)
+	err = e.HoldResume(t.Context(), f.request)
+	if err == nil || publicerr.Classify(err).Detail != "waiting: another step is still running" {
+		t.Fatal("unknown sibling bypassed resume safety", err)
 	}
-	checkHoldStatusFailure(t, e.HoldResume(t.Context(), f.request), cause)
 	if f.writes != 0 || f.dispatches != 0 {
 		t.Fatal("sibling failure crossed acceptance", f.writes, f.dispatches)
 	}
@@ -128,7 +131,9 @@ func TestHoldHistoryDiscoveryDoesNotRequireReadyProbe(t *testing.T) {
 	compositionOK(t, err)
 	r.Admission.RunID = ""
 	// The history projection must pass the candidate filter before loading admission.
-	rows, err := argojob.New(f.config).LiveHolds(t.Context(), r)
+	e := argojob.New(f.config)
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+	rows, err := e.LiveHolds(t.Context(), r)
 	compositionOK(t, err)
 	checkListedHold(t, rows, "")
 }

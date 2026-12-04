@@ -124,7 +124,18 @@ func (e *Executor) actionableHold(ctx context.Context, b nativebinding.RunBindin
 	return e.holdEligibility(ctx, b, h)
 }
 
+type holdEligibilityRequest struct {
+	binding  nativebinding.RunBinding
+	hold     *model.LiveHold
+	observed bool
+}
+
 func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold) (*wf.Workflow, error) {
+	return e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: b, hold: h})
+}
+
+func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRequest) (*wf.Workflow, error) {
+	b, h := q.binding, q.hold
 	r, err := e.config.Runs.Run(ctx, b.RunID)
 	if err != nil {
 		return nil, err
@@ -140,7 +151,7 @@ func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBindi
 	if err != nil {
 		return nil, err
 	}
-	in := ResumeInput{Sealed: r.Admission, Workflow: w, Pods: pods, Now: e.config.Now()}
+	in := ResumeInput{Sealed: r.Admission, Workflow: w, Pods: pods, Now: e.config.Now(), holdSnapshot: q.observed}
 	if left, _ := inPodDeadline(w, pods, *h, in.Now); left >= 0 {
 		h.RemainingMS = min(h.RemainingMS, left)
 	}
@@ -157,15 +168,16 @@ func (e *Executor) currentHold(ctx context.Context, b nativebinding.RunBinding, 
 	if err := e.verifyHold(ctx, b, *h); err != nil {
 		return err
 	}
+	generation := h.Generation
 	live := *h
-	if err := e.queryHold(ctx, &live); err != nil {
+	err := e.queryHold(ctx, &live)
+	*h = live
+	if err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	generation := h.Generation
-	*h = live
 	if live.AvailabilityUnknown || live.State != "held" || generation > 0 && live.Generation != generation {
 		return notHeld(nil)
 	}

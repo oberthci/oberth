@@ -116,6 +116,7 @@ func (e *Executor) track(b nativebinding.RunBinding, plan admissioncontract.Plan
 	e.queue.Add(b.Workflow.Name)
 }
 func (e *Executor) Untrack(name string) {
+	e.forgetObservedHolds(name)
 	e.mu.Lock()
 	e.untrackTiming(name)
 	delete(e.tracked, name)
@@ -131,6 +132,7 @@ func (e *Executor) retire(t *tracking) {
 	defer e.mu.Unlock()
 	name := t.binding.Workflow.Name
 	if e.tracked[name] == t {
+		e.forgetObservedHolds(name)
 		delete(e.tracked, name)
 		delete(e.recoveryErrors, name)
 	}

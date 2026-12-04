@@ -59,12 +59,7 @@ func (s *Service) selectedHold(ctx context.Context, r stateport.Run, step string
 	if err != nil {
 		return model.LiveHold{}, err
 	}
-	var selected []model.LiveHold
-	for _, h := range rows {
-		if step == "" || h.Step == step {
-			selected = append(selected, h)
-		}
-	}
+	selected := selectedHoldRows(rows, step)
 	if len(selected) == 0 {
 		if step != "" && len(rows) > 0 {
 			return model.LiveHold{}, refuse(holdStepMissing)
@@ -80,6 +75,22 @@ func (s *Service) selectedHold(ctx context.Context, r stateport.Run, step string
 	}
 	return h, nil
 }
+func selectedHoldRows(rows []model.LiveHold, step string) []model.LiveHold {
+	var selected []model.LiveHold
+	for _, h := range rows {
+		if step == "" && h.AvailabilityUnknown {
+			continue
+		}
+		if step == "" || h.Step == step {
+			selected = append(selected, h)
+		}
+	}
+	if step == "" && len(selected) == 0 {
+		selected = rows
+	}
+	return selected
+}
+
 func (s *Service) holdAction(ctx context.Context, q holdRequest) (holdLease, error) {
 	release, err := s.acquire(ctx, "hold:"+q.run.ID)
 	if err != nil {

@@ -20,7 +20,7 @@ import (
 	kexec "k8s.io/client-go/util/exec"
 )
 
-// LiveHolds verifies the recorded binding without recovering or tracking a run.
+// LiveHolds projects the observer's last result without executing in a Pod.
 // History projections load the sealed admission only for native hold candidates.
 func (e *Executor) LiveHolds(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
 	if r.Origin.NativeUID() == "" {
@@ -44,15 +44,15 @@ func (e *Executor) LiveHolds(ctx context.Context, r stateport.Run) ([]model.Live
 		r = full
 	}
 	b := runBinding(r.Admission, r.RepositoryID, nativebinding.Object{Namespace: r.Admission.Identity.Namespace, Name: r.Origin.WorkflowName, UID: r.Origin.NativeUID()})
-	holds, err := e.Holds(ctx, b)
+	holds, err := e.observedHolds(ctx, b)
 	if errors.As(err, new(ErrAbsent)) {
 		return []model.LiveHold{}, nil
 	}
 	return holds, err
 }
 
-// Candidate membership is only a cheap read filter; Holds still verifies the
-// durable admission and the current native objects before projecting a hold.
+// Candidate membership is only a cheap read filter; the recorded binding and
+// native attempt graph still fence the observer's memoized result.
 func (e *Executor) hasHoldCandidate(ctx context.Context, id string) (bool, error) {
 	if e.config.Cache == nil {
 		return false, unavailable(nil)
@@ -145,6 +145,9 @@ func holdCandidates(w *wf.Workflow, pods []*core.Pod, run string) []model.LiveHo
 	})
 	return out
 }
+
+// Holds performs fresh discovery for explicit patch operations. Run reads use
+// LiveHolds; actions separately verify their selected Pod and generation.
 func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]model.LiveHold, error) {
 	w, err := e.unpackedHold(ctx, b)
 	if err != nil {
@@ -153,11 +156,16 @@ func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]mod
 	out := holdCandidates(w, e.config.Cache.Pods(w.Name), b.RunID)
 	live := out[:0]
 	for _, h := range out {
-		err := e.currentHold(ctx, b, &h)
+		probe, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
+		err := e.currentHold(probe, b, &h)
+		cancel()
 		if err == nil {
 			_, err = e.holdEligibility(ctx, b, &h)
 		}
-		if err != nil && !holdRefusal(err) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if err != nil && !holdRefusal(err) && !h.AvailabilityUnknown {
 			return nil, err
 		}
 		if !h.AvailabilityUnknown && h.State != "held" {
@@ -240,10 +248,20 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 	if !slices.ContainsFunc(t.plan.Entries, func(entry admissioncontract.PlanEntry) bool { return entry.HoldArmed }) {
 		return true, nil
 	}
+	// Hold discovery must not make terminal evidence depend on a node reader.
+	if w.Status.OffloadNodeStatusVersion != "" && slices.ContainsFunc(pods, heldPod) {
+		w = w.DeepCopy()
+		if err := e.hydrateHoldNodes(ctx, w); err != nil {
+			e.logError(ctx, t.binding.RunID, err)
+			return e.holdReportRetry(t, err), err
+		}
+	}
+	// Receipt backoff must not delay discovery or the observer's read memo.
+	holds := e.discoverHolds(ctx, t, w, pods)
 	if e.config.Now().Before(t.holdReportRetryAt) {
 		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
 	}
-	err := errors.Join(e.reportLiveHolds(ctx, t, holdCandidates(w, pods, t.binding.RunID)), e.reportEndedHolds(ctx, t, w, pods))
+	err := errors.Join(e.reportLiveHolds(ctx, t, holds), e.reportEndedHolds(ctx, t, w, pods))
 	if err != nil {
 		e.logError(ctx, t.binding.RunID, err)
 	}
@@ -251,19 +269,15 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 }
 func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) error {
 	var result error
-	if len(holds) > 0 {
-		e.queue.AddAfter(t.binding.Workflow.Name, time.Second)
-	}
 	for _, h := range holds {
-		if err := e.queryHold(ctx, &h); err != nil {
-			e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
-		}
 		if h.AvailabilityUnknown {
 			continue
 		}
 		if h.State == "held" {
+			e.queue.AddAfter(t.binding.Workflow.Name, time.Second)
 			e.observeHoldAvailability(ctx, t, &h)
 		}
+		e.saveObservedHold(h)
 		e.timingHold(ctx, t, h)
 		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
 			result = errors.Join(result, err)

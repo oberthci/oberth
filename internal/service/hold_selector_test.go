@@ -1,11 +1,13 @@
 package service_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func TestUnknownHoldStepNamesUseSelectorRemedy(t *testing.T) {
@@ -30,6 +32,25 @@ func TestUnknownHoldStepNamesUseSelectorRemedy(t *testing.T) {
 			f.holds.setLive(runID, []model.LiveHold{})
 			checkGoneHoldRefusal(t, callWithUnknownHoldStep(t, f, action))
 		})
+	}
+}
+
+func TestUnknownSiblingDoesNotMaskConfirmedHoldSelection(t *testing.T) {
+	t.Parallel()
+	f := heldFixture(t)
+	healthy := fixtureHold(runID)
+	unknown := healthy
+	unknown.Step, unknown.NodeID, unknown.PodUID = "test", "sibling", "sibling-uid"
+	unknown.AvailabilityUnknown, unknown.Actionable = true, false
+	f.holds.setLive(runID, []model.LiveHold{unknown, healthy})
+	selected := false
+	f.holds.Execute = func(_ context.Context, _ stateport.Run, h model.LiveHold, _ apicontract.RunHoldExecArgs) (apicontract.ExecResult, error) {
+		selected = h.PodUID == healthy.PodUID
+		return apicontract.ExecResult{}, nil
+	}
+	call, err := f.s.PrepareRunHoldExec(t.Context(), workerCaller(), apicontract.RunHoldExecArgs{ID: runID, Argv: []string{"true"}})
+	if _, err = execute(t.Context(), call, err); err != nil || !selected {
+		t.Fatal("unknown sibling masked the sole confirmed hold", selected, err)
 	}
 }
 

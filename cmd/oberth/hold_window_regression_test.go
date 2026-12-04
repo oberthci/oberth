@@ -33,6 +33,7 @@ func TestCLILiveHoldWithCompletionCleanup(t *testing.T) {
 			reruns := 0
 			pods.ExecFunc = liveCleanupTransport(transport, exit, delivery.o.c.clock.Now, &reruns)
 			f := heldStatusFor(t, delivery.o, config, "abcdef1234567890abcdef1234567890")
+			f.observe(t)
 			caller := f.caller()
 			caller.CredentialID = "operator"
 			runCLI := func(words ...string) string {

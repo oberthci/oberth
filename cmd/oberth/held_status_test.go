@@ -40,12 +40,13 @@ func (r *countedHoldRuns) Run(ctx context.Context, id string) (stateport.Run, er
 }
 
 type heldStatusFixture struct {
-	owner  *serverOwners
-	svc    *service.Service
-	run    stateport.Run
-	config argojob.Config
-	runs   *countedHoldRuns
-	errors bytes.Buffer
+	owner    *serverOwners
+	svc      *service.Service
+	run      stateport.Run
+	config   argojob.Config
+	observed *argojob.Executor
+	runs     *countedHoldRuns
+	errors   bytes.Buffer
 }
 
 func newHeldStatusFixture(t *testing.T) *heldStatusFixture {
@@ -64,7 +65,7 @@ func heldStatusFor(t *testing.T, o *serverOwners, config argojob.Config, id stri
 	db := o.c.store
 	var err error
 	f.svc, err = service.New(t.Context(), service.Config{Publications: db, Promotions: db, MovingGit: o.cache,
-		HoldStore: db, Holds: heldRuns{o.native}, Runs: db, Authority: heldStatusAuthority{}, Catalog: db, Events: db,
+		HoldStore: db, Holds: heldRuns{heldStatusNative{holdNative: o.native, fixture: f}}, Runs: db, Authority: heldStatusAuthority{}, Catalog: db, Events: db,
 		Git: o, Source: serviceSource{o.wiring, "refs/heads/main"}, Exec: o, Starter: o.wiring, Logs: serverLogs{o},
 		Now: o.c.clock.Now, NewID: func() string { return "abcdef1234567890abcdef1234567891" }, AfterFunc: func(d time.Duration, fn func()) service.Timer { return time.AfterFunc(d, fn) }, OnError: func(err error) { fmt.Fprintln(&f.errors, err) }})
 	if err != nil {
@@ -118,6 +119,7 @@ func TestRealStoreNativeHeldStatusWorkflowCacheMiss(t *testing.T) {
 func TestRealStoreNativeHoldSpecDifferenceDetail(t *testing.T) {
 	f := newHeldStatusFixture(t)
 	f.config.Workflows.(*patchWorkflows).Object.Spec.Entrypoint = "changed"
+	f.observe(t)
 	const detail = "live spec differs: spec.entrypoint"
 	raw := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
 	var page apicontract.HoldPage
@@ -153,6 +155,7 @@ func (f *heldStatusFixture) checkHeld(t *testing.T) {
 
 func (f *heldStatusFixture) pickUp(t *testing.T) {
 	t.Helper()
+	f.observe(t)
 	call, err := f.svc.PrepareRunHoldList(t.Context(), f.caller(), apicontract.RunHoldListArgs{ID: f.run.ID})
 	if err != nil {
 		t.Fatal(err)
@@ -240,10 +243,12 @@ func TestRealStoreNativeHoldLookupFailureIsUnknown(t *testing.T) {
 			switch kind {
 			case "admission read":
 				f.runs.fault = errors.New("sealed admission read failed")
+				f.observe(t)
 			case "native binding":
 				f.config.Workflows.(*patchWorkflows).Object.Annotations[nativebinding.IdentityAnnotation] = "changed"
 			case "helper unavailable":
 				f.config.Pods.(*argofake.Pods).ExecFunc = func(context.Context, argojob.ExecRequest) error { return io.ErrUnexpectedEOF }
+				f.observe(t)
 			}
 			f.checkUnknown(t)
 			if kind != "helper unavailable" && !strings.Contains(f.errors.String(), f.run.ID) {

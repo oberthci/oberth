@@ -83,8 +83,8 @@ func TestBRunningMainDiscovery(t *testing.T) {
 	cause := errors.New("stream lost")
 	p.ExecFunc = func(context.Context, argojob.ExecRequest) error { return cause }
 	holds, err = e.Holds(t.Context(), b)
-	if !errors.Is(err, cause) || len(holds) != 0 {
-		t.Fatal("transport failure became a successful list", holds, err)
+	if err != nil || len(holds) != 1 || !holds[0].AvailabilityUnknown || holds[0].Actionable {
+		t.Fatal("transport failure did not mark its Pod unknown", holds, err)
 	}
 	_ = w
 	unarmed, _, _, unarmedBinding := inspectFixtureMode(t, false)

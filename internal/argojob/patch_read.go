@@ -101,6 +101,9 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 	}
 	var selected []model.LiveHold
 	for _, h := range rows {
+		if p.query.Step == "" && h.AvailabilityUnknown {
+			continue
+		}
 		if p.query.Step == "" || h.Step == p.query.Step {
 			selected = append(selected, h)
 		}

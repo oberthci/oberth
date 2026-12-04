@@ -19,7 +19,7 @@ type HeldNotice struct {
 	TTLSeconds int64     `json:"ttl_seconds,omitempty"`
 }
 
-// LiveHold is a status reply from the helper; availability is queried for each call.
+// LiveHold is an observed status reply from the helper.
 // Actionable describes resume readiness; Remedy can offer inspection while waiting.
 type LiveHold struct {
 	HeldNotice

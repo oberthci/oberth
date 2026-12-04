@@ -58,6 +58,7 @@ func checkRecordedHoldReads(t *testing.T, status stepmodel.RunStatus, projection
 	native := f.config.Workflows.(*fake.Workflows)
 	before := native.Gets
 	e := argojob.New(f.config)
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	for range 3 {
 		rows, err := e.LiveHolds(t.Context(), r)
 		compositionOK(t, err)
@@ -76,9 +77,11 @@ func TestLiveHoldReadStillVerifiesNativeOwnership(t *testing.T) {
 	f := liveResume(t)
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
+	e := argojob.New(f.config)
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	w := f.config.Workflows.(*fake.Workflows)
 	w.Object.UID = "replacement"
-	_, err = argojob.New(f.config).LiveHolds(t.Context(), r)
+	_, err = e.LiveHolds(t.Context(), r)
 	var refusal *nativebinding.Refusal
 	if !errors.As(err, &refusal) {
 		t.Fatal("read accepted a replacement Workflow")
@@ -93,15 +96,18 @@ func TestLiveHoldReadCacheMissDistinguishesAbsenceAndOutage(t *testing.T) {
 			compositionOK(t, err)
 			f.config.Cache.(*fake.Cache).WorkflowObject = nil
 			native := f.config.Workflows.(*fake.Workflows)
+			store := &holdReadRuns{holdReadPort: f.config.Runs}
+			f.config.Runs = store
+			e := argojob.New(f.config)
 			switch mode {
+			case "present":
+				compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 			case "absent":
 				native.Object = nil
 			case "outage":
 				native.GetError = errors.New("native API unavailable")
 			}
-			store := &holdReadRuns{holdReadPort: f.config.Runs}
-			f.config.Runs = store
-			rows, err := argojob.New(f.config).LiveHolds(t.Context(), r)
+			rows, err := e.LiveHolds(t.Context(), r)
 			if mode == "outage" {
 				if !errors.Is(err, native.GetError) {
 					t.Fatal("API outage became absence", rows, err)
