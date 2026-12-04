@@ -163,6 +163,9 @@ func (o *holdOwner) unchangedCapture(ctx context.Context, op string) (any, error
 		return nil, o.manifestErr
 	}
 	now, err := assistpatch.SnapshotRoot(ctx, o.sourceRoot())
+	if err == nil && o.snapshot[".git"] != now[".git"] {
+		return nil, assistpatch.Refuse(assistpatch.GitMetadataReason)
+	}
 	if err != nil || !maps.Equal(o.snapshot, now) {
 		return nil, assistpatch.CaptureUnavailable()
 	}

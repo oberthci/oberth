@@ -1,0 +1,38 @@
+// This cgo-free Linux probe leaves a live writer after the thread-group leader exits.
+package main
+
+import (
+	"os"
+	"runtime"
+	"syscall"
+)
+
+func main() {
+	runtime.LockOSThread()
+	if syscall.Gettid() != os.Getpid() {
+		os.Exit(2)
+	}
+	// Raw exit leaves the runtime's leader P behind. Keep another P available
+	// so the worker can complete its gated write even under GOMAXPROCS=1.
+	runtime.GOMAXPROCS(2)
+	ready := make(chan struct{})
+	go func() {
+		runtime.LockOSThread()
+		if _, err := os.Stdout.WriteString("ready\n"); err != nil {
+			os.Exit(3)
+		}
+		close(ready)
+		var gate [1]byte
+		input := os.NewFile(3, "gate")
+		if n, err := input.Read(gate[:]); err != nil || n != 1 {
+			os.Exit(4)
+		}
+		if err := os.WriteFile(os.Args[1], []byte("unreviewed\n"), 0644); err != nil {
+			os.Exit(5)
+		}
+		os.Exit(0)
+	}()
+	<-ready
+	_, _, _ = syscall.RawSyscall(syscall.SYS_EXIT, 0, 0, 0)
+	select {}
+}

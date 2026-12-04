@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func (o *holdOwner) quiesce(ctx context.Context) error {
@@ -31,26 +32,37 @@ func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 		return &holdFrame{Type: "refused", Refusal: "hold_source_unsealed", Reason: "source capture required"}
 	}
 	if o.manifestErr != nil {
-		current, err := assistpatch.SnapshotRoot(ctx, o.sourceRoot())
-		if err != nil || !maps.Equal(o.snapshot, current) {
-			return sourceChangedRefusal()
-		}
-		return nil
+		return o.checkUnchangedRerun(ctx)
 	}
 	// CollectSource uses the existing snapshot/stamps and the captured source
 	// policy, including tracked output exceptions. Compare the entire delta so
 	// edits to previously unchanged files, modes and deletions are all checked.
 	value, err := o.patchValue(ctx, "preview")
 	if err != nil {
-		return sourceChangedRefusal()
+		return sourceChangedRefusal(err)
 	}
 	current := value.(assistpatch.Capture)
 	if !maps.EqualFunc(o.candidate.Changes, current.Changes, func(a, b assistpatch.Change) bool { return a.Before == b.Before && a.File.Stamp() == b.File.Stamp() }) {
-		return sourceChangedRefusal()
+		return sourceChangedRefusal(nil)
 	}
 	return nil
 }
 
-func sourceChangedRefusal() *holdFrame {
-	return &holdFrame{Type: "refused", Refusal: "hold_source_changed", Reason: "captured source changed"}
+func (o *holdOwner) checkUnchangedRerun(ctx context.Context) *holdFrame {
+	current, err := assistpatch.SnapshotRoot(ctx, o.sourceRoot())
+	if err == nil && o.snapshot[".git"] != current[".git"] {
+		return sourceChangedRefusal(assistpatch.Refuse(assistpatch.GitMetadataReason))
+	}
+	if err != nil || !maps.Equal(o.snapshot, current) {
+		return sourceChangedRefusal(nil)
+	}
+	return nil
+}
+
+func sourceChangedRefusal(err error) *holdFrame {
+	reason := "captured source changed"
+	if err != nil && publicerr.Classify(err).Reason() == assistpatch.GitMetadataReason {
+		reason = assistpatch.GitMetadataReason
+	}
+	return &holdFrame{Type: "refused", Refusal: "hold_source_changed", Reason: reason}
 }

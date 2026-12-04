@@ -27,6 +27,7 @@ generation: inspect, fix, explicitly resume and repeat. Never commit or push bet
 A commit argument on a live hold refuses. Do not abandon before resuming; abandon ends assistance
 without rerunning.
 No observer, form, retry advice or successful inspection starts a rerun.
+Capture and resume stop every process in the held container, including open exec sessions.
 
 A source patch invalidates earlier passes and in-flight main-source steps that later pass.
 They show passed before patch; a final native pass says passed before patch; not predictive.

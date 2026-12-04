@@ -107,7 +107,7 @@ func killHoldProcesses(ctx context.Context, proc *os.File) (bool, error) {
 			if err := ctx.Err(); err != nil {
 				return false, err
 			}
-			live, err := killHoldProcess(proc, name, protected)
+			live, err := killHoldProcess(ctx, proc, name, protected)
 			if err != nil {
 				return false, err
 			}
@@ -116,27 +116,85 @@ func killHoldProcesses(ctx context.Context, proc *os.File) (bool, error) {
 	}
 }
 
-func killHoldProcess(proc *os.File, name string, protected map[int]bool) (bool, error) {
+func killHoldProcess(ctx context.Context, proc *os.File, name string, protected map[int]bool) (bool, error) {
 	pid, err := strconv.Atoi(name)
 	if err != nil || pid <= 0 || protected[pid] {
 		return false, nil
 	}
-	state, _, err := holdProcessStat(proc, pid)
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
-		return false, nil
-	}
-	if err != nil {
+	live, err := holdProcessAlive(ctx, proc, pid)
+	if err != nil || !live {
 		return false, err
-	}
-	// Zombies cannot execute or write. Reaping here would race exec.Cmd.Wait.
-	if state == "Z" || state == "X" {
-		return false, nil
 	}
 	err = syscall.Kill(pid, syscall.SIGKILL)
 	if err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, syscall.EPERM) {
 		return false, err
 	}
 	return true, nil
+}
+
+func holdProcessAlive(ctx context.Context, proc *os.File, pid int) (bool, error) {
+	state, _, err := holdProcessStat(proc, pid)
+	if holdProcessGone(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// An exited leader may still have live worker threads. Only skip a TGID
+	// after every task is dead; reaping here would race exec.Cmd.Wait.
+	if state == "Z" || state == "X" {
+		return holdLiveTasks(ctx, proc, pid)
+	}
+	return true, nil
+}
+
+func holdLiveTasks(ctx context.Context, proc *os.File, pid int) (bool, error) {
+	fd, err := syscall.Openat(int(proc.Fd()), fmt.Sprintf("%d/task", pid), os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if holdProcessGone(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	tasks := os.NewFile(uintptr(fd), "process tasks")
+	defer tasks.Close()
+	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		names, err := tasks.Readdirnames(128)
+		if errors.Is(err, io.EOF) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		for _, name := range names {
+			live, err := holdTaskAlive(tasks, name)
+			if err != nil || live {
+				return live, err
+			}
+		}
+	}
+}
+
+func holdTaskAlive(tasks *os.File, name string) (bool, error) {
+	tid, err := strconv.Atoi(name)
+	if err != nil || tid <= 0 {
+		return false, errors.New("invalid process task")
+	}
+	state, _, err := holdProcessRecord(tasks, name+"/stat", tid)
+	if holdProcessGone(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return state != "Z" && state != "X", nil
+}
+
+func holdProcessGone(err error) bool {
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH)
 }
 
 func holdProcessStat(proc *os.File, pid int) (string, int, error) {

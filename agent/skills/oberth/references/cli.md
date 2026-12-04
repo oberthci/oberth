@@ -28,6 +28,7 @@ Explicitly rerun the saved authored command:
 Use a fresh hold list after each rerun; take pod_uid and hold_generation from the same listed hold.
 A failure holds again; inspect, fix and explicitly resume in the same run and Pod.
 Never commit or push between live fixes.
+Capture and resume stop every process in the held container, including open exec sessions.
 Check exit_code: CLI exit 1 means inspection failed/refused. A zero inspection exit never resumes
 the original command or proves its fix; explicitly resume and observe its result. Missing original
 command exit metadata is unknown. Do not abandon before resuming; release ends assistance.

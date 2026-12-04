@@ -19,7 +19,8 @@ func TestHoldSourceProcess(t *testing.T) {
 		sourceProcessRefusal(t, role)
 		return
 	}
-	if os.Getenv("OBERTH_HOLD_TEST_ROLE") != "quiesce" {
+	role := os.Getenv("OBERTH_HOLD_TEST_ROLE")
+	if role != "quiesce" && role != "leader-exit" {
 		return
 	}
 	privateMounts(t)
@@ -28,7 +29,11 @@ func TestHoldSourceProcess(t *testing.T) {
 	}
 	for _, point := range []string{"capture", "rerun"} {
 		t.Run(point, func(t *testing.T) {
-			checkDetachedSourceWriter(t, point)
+			start := detachedSourceWriter
+			if role == "leader-exit" {
+				start = leaderExitSourceWriter
+			}
+			checkSourceWriter(t, point, start)
 		})
 	}
 }
@@ -59,7 +64,7 @@ func detachedSourceWriter(t *testing.T, path string) (*exec.Cmd, *os.File) {
 	return writer, write
 }
 
-func checkDetachedSourceWriter(t *testing.T, point string) {
+func checkSourceWriter(t *testing.T, point string, start func(*testing.T, string) (*exec.Cmd, *os.File)) {
 	t.Helper()
 	f := newPatchFixture(t)
 	h, root := f.hold(t, "a", f.base, nil)
@@ -70,7 +75,7 @@ func checkDetachedSourceWriter(t *testing.T, point string) {
 			t.Fatal(err)
 		}
 	}
-	writer, write := detachedSourceWriter(t, filepath.Join(root, "a"))
+	writer, write := start(t, filepath.Join(root, "a"))
 	if point == "capture" {
 		if _, err := o.patchValue(t.Context(), "capture"); err != nil {
 			t.Fatal(err)

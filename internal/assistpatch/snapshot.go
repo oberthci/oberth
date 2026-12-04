@@ -45,6 +45,11 @@ func (i *inventory) visit(p string, d fs.DirEntry, err error) error {
 	}
 	name = filepath.ToSlash(name)
 	if name == ".git" {
+		s, err := gitMetadataStamp(i.ctx, p)
+		if err != nil {
+			return err
+		}
+		i.files[name] = s
 		if d.IsDir() {
 			return filepath.SkipDir
 		}
@@ -119,6 +124,9 @@ func CollectSource(ctx context.Context, root string, before Snapshot, policy Sou
 	now, err := SnapshotRoot(ctx, root)
 	if err != nil {
 		return Capture{}, err
+	}
+	if before[".git"] != now[".git"] {
+		return Capture{}, Refuse(GitMetadataReason)
 	}
 	out := Capture{Changes: map[string]Change{}}
 	total := 0
