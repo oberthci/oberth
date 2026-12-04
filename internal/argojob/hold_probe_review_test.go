@@ -63,16 +63,16 @@ func checkReviewReadyTransition(t *testing.T, failures int) {
 		if i > 0 {
 			<-time.After(15 * time.Second)
 		}
-		e.discoverHold(t.Context(), p.observation, p.key)
+		e.discoverHold(t.Context(), t.Context(), p.observation, p.key)
 	}
 	<-time.After(500 * time.Millisecond)
 	p.observation.ready = true
-	e.discoverHold(t.Context(), p.observation, p.key)
+	e.discoverHold(t.Context(), t.Context(), p.observation, p.key)
 	if calls != failures {
 		t.Fatal("Ready transition bypassed short failure backoff", calls)
 	}
 	<-time.After(500 * time.Millisecond)
-	h := e.discoverHold(t.Context(), p.observation, p.key)
+	h := e.discoverHold(t.Context(), t.Context(), p.observation, p.key)
 	if calls != failures+1 || h.AvailabilityUnknown {
 		t.Fatal("Ready pod retained the old 15s failure deadline", calls, h)
 	}
@@ -102,7 +102,7 @@ func checkReviewSharedCutoff(t *testing.T, delay time.Duration) {
 	e.holdObservations[p.key] = memo
 	ctx, cancel := context.WithTimeout(t.Context(), 350*time.Millisecond)
 	defer cancel()
-	h := e.discoverHold(ctx, p.observation, p.key)
+	h := e.discoverHold(ctx, ctx, p.observation, p.key)
 	got := e.holdObservations[p.key]
 	if got.backoff != memo.backoff || !got.next.Equal(memo.next) || !reflect.DeepEqual(h, memo.hold) {
 		t.Fatal("shared cutoff changed a pod's failure state, due time or receipt", got, memo, h)
@@ -131,9 +131,9 @@ func checkReviewOwnTimeout(t *testing.T, delay time.Duration) {
 	memo.active, memo.backoff, memo.next = true, 2*time.Second, now().Add(-time.Second)
 	memo.hold.State, memo.hold.Generation = "held", 7
 	e.holdObservations[p.key] = memo
-	ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	h := e.discoverHold(ctx, p.observation, p.key)
+	h := e.discoverHold(ctx, ctx, p.observation, p.key)
 	got := e.holdObservations[p.key]
 	if got.backoff != 4*time.Second || !got.next.Equal(got.probed.Add(got.backoff)) {
 		t.Error("own timeout did not increase failure backoff", got)
@@ -173,7 +173,7 @@ func checkReviewProbeFairness(t *testing.T, known bool) {
 	}
 	if known {
 		for _, p := range probes {
-			e.discoverHold(t.Context(), p.observation, p.key)
+			e.discoverHold(t.Context(), t.Context(), p.observation, p.key)
 			<-time.After(time.Millisecond)
 		}
 		<-time.After(15 * time.Second)

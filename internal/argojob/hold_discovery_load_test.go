@@ -349,7 +349,7 @@ func TestHoldDiscoveryBoundsSlowStatusExec(t *testing.T) {
 			calls++
 			start := wall()
 			<-ctx.Done()
-			if elapsed := wall().Sub(start); elapsed != time.Second {
+			if elapsed := wall().Sub(start); elapsed != 2*time.Second {
 				t.Errorf("discovery status exec held the observer for %s", elapsed)
 			}
 			return ctx.Err()

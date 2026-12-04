@@ -12,10 +12,12 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	core "k8s.io/api/core/v1"
+	"k8s.io/utils/clock"
 )
 
 const holdDiscoveryInterval = 15 * time.Second
 const holdDiscoveryTimeout = 2 * time.Second
+const holdDiscoveryBudget = 2 * time.Second
 const holdDiscoveryWorkers = 4
 
 // Restarts invalidate both positive and negative receipts, even with the same UID.
@@ -114,7 +116,9 @@ func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflo
 }
 
 func (e *Executor) probeHolds(ctx context.Context, holds []model.LiveHold, probes []holdProbe) {
-	ctx, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
+	// The batch deadline stops new probes; running execs keep their own limit.
+	// Joining the workers bounds discovery by the budget plus one exec limit.
+	batch, cancel := context.WithTimeout(ctx, min(holdDiscoveryBudget, e.config.ObservationTimeout))
 	defer cancel()
 	e.scheduleHoldProbes(probes)
 	slices.SortStableFunc(probes, func(a, b holdProbe) int {
@@ -129,14 +133,14 @@ func (e *Executor) probeHolds(ctx context.Context, holds []model.LiveHold, probe
 	for range min(holdDiscoveryWorkers, len(probes)) {
 		workers.Go(func() {
 			for probe := range jobs {
-				holds[probe.index] = e.discoverHold(ctx, probe.observation, probe.key)
+				holds[probe.index] = e.discoverHold(ctx, batch, probe.observation, probe.key)
 			}
 		})
 	}
 	workers.Wait()
 }
 
-func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, key holdPodKey) model.LiveHold {
+func (e *Executor) discoverHold(ctx, batch context.Context, candidate holdObservation, key holdPodKey) model.LiveHold {
 	e.holdMu.Lock()
 	memo, seen := e.holdObservations[key]
 	e.holdMu.Unlock()
@@ -149,7 +153,9 @@ func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, 
 		e.queue.AddAfter(candidate.workflow, candidate.discoveryNext(memo).Sub(now))
 		return memo.hold
 	}
-	if ctx.Err() != nil {
+	// The deadline may have passed while its cancellation timer waits to run.
+	deadline, limited := batch.Deadline()
+	if batch.Err() != nil || limited && !(clock.RealClock{}).Now().Before(deadline) {
 		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, false)
 	}
 	candidate.attempted = now
@@ -177,11 +183,12 @@ func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, 
 
 func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold) (error, bool) {
 	timeout := errors.New("hold probe timeout")
-	probe, cancel := context.WithTimeoutCause(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout)/2, timeout)
+	probe, cancel := context.WithTimeoutCause(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout), timeout)
 	defer cancel()
 	err := e.queryHoldStatus(probe, h)
-	// The first cancellation wins, even if exec returns after both deadlines.
-	cutoff := ctx.Err() != nil && !errors.Is(context.Cause(probe), timeout)
+	// Apply every completed result. For errors, the first cancellation wins,
+	// even if exec returns after both its own and the parent's deadlines.
+	cutoff := err != nil && ctx.Err() != nil && !errors.Is(context.Cause(probe), timeout)
 	if err != nil && (!cutoff || !errors.Is(err, ctx.Err())) {
 		e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
 	}

@@ -93,13 +93,16 @@ func checkHoldProbeBatchBound(t *testing.T, f *liveResumeFixture, other nativebi
 	wall := clock.RealClock{}.Now
 	f.config.Now, f.config.ObservationTimeout = wall, timeout
 	var active, calls atomic.Int32
+	durations := make(chan time.Duration, 8)
 	f.pods.ExecFunc = func(ctx context.Context, _ argojob.ExecRequest) error {
+		started := wall()
 		if n := active.Add(1); n > 4 {
 			t.Errorf("unbounded status concurrency: %d", n)
 		}
 		defer active.Add(-1)
 		calls.Add(1)
 		<-ctx.Done()
+		durations <- wall().Sub(started)
 		return ctx.Err()
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -125,12 +128,18 @@ func checkHoldProbeBatchBound(t *testing.T, f *liveResumeFixture, other nativebi
 	if err := e.Run(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	bound := min(2*time.Second, timeout)
+	limit := min(2*time.Second, timeout)
+	bound := 2 * limit // Stop starting at the budget, then join each running exec.
 	if observed.IsZero() || observed.Sub(start) > bound {
 		t.Fatalf("another run waited %s for eight hanging probes; bound %s", observed.Sub(start), bound)
 	}
-	if calls.Load() != 8 || active.Load() != 0 {
+	if calls.Load() != 4 || active.Load() != 0 {
 		t.Fatal("batch did not bound or join its workers", calls.Load(), active.Load())
+	}
+	for len(durations) > 0 {
+		if elapsed := <-durations; elapsed != limit {
+			t.Errorf("hung exec did not get its independent %s limit: %s", limit, elapsed)
+		}
 	}
 	t.Logf("another run observed after %s with eight hanging execs (bound %s)", observed.Sub(start), bound)
 }
@@ -268,20 +277,20 @@ func TestHoldProbeHungPodBacksOffAndClearsHeldState(t *testing.T) {
 		compositionOK(t, err)
 		checkObservedRead(t, rows, "held")
 		hung.Store(true)
-		for second := 1; second <= 54; second++ {
+		for second := 1; second <= 60; second++ {
 			<-time.After(time.Second)
 			synctest.Wait()
 			before := len(attempts)
 			rows, err = e.LiveHolds(ctx, r)
 			compositionOK(t, err)
-			if second >= 2 {
+			if second >= 3 {
 				checkHungProbeReceipt(t, rows)
 			}
 			if len(attempts) != before {
 				t.Fatal("cached read executed a hung probe", before, len(attempts))
 			}
 		}
-		want := []int{1, 3, 6, 11, 20, 36, 52}
+		want := []int{1, 4, 8, 14, 24, 41, 58}
 		var got []int
 		for len(attempts) > 0 {
 			got = append(got, <-attempts)
