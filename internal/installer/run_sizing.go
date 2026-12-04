@@ -87,15 +87,16 @@ func sizedRunValues(values map[string]any, declared any) (map[string]any, error)
 	return values, nil
 }
 
-// A saved zero under the ceiling contract selects CPU sizing, never unlimited.
-func migrateSizedParallel(values map[string]any, declared any) map[string]any {
-	contract, _ := declared.(map[string]any)
+// Legacy sized choices at or above the CPU ceiling selected automatic capacity.
+func migrateSizedParallel(values map[string]any, defaults map[string]any) map[string]any {
+	contract, _ := defaults["runs"].(map[string]any)
 	runs, _ := values["runs"].(map[string]any)
 	if _, current := contract["effectiveParallel"]; !current || runs["sizing"] == nil || runs["effectiveParallel"] != nil || runs["parallel"] == nil {
 		return values
 	}
 	chosen, err := chosenRunParallel(runs)
-	if err != nil || chosen != 0 {
+	ceiling, ceilingErr := runCPUCeiling(merge(defaults, values), runs["sizing"])
+	if err != nil || ceilingErr != nil || chosen != 0 && chosen < ceiling {
 		return values
 	}
 	return merge(values, map[string]any{"runs": map[string]any{"parallel": nil}})
@@ -184,15 +185,21 @@ func controlCPURequests(values map[string]any, floors bool) (resource.Quantity, 
 
 func reviewRunSizing(p *Plan, values map[string]any, value string) string {
 	runs, _ := values["runs"].(map[string]any)
-	if runs["sizing"] == nil {
-		if runs["parallel"] == nil {
-			return "Parallel runs: " + value + " (fallback; --parallel auto)"
-		}
-		return "Parallel runs: " + value + " (--parallel N)"
+	selected, _ := p.choices.Values["runs"].(map[string]any)
+	_, explicit := selected["parallel"]
+	if p.choices.Parallel != nil || explicit {
+		return "Parallel runs: " + value + " (--parallel)"
 	}
-	chosen, _ := merge(p.release.chart.Values, p.request.Values)["runs"].(map[string]any)
+	chosen, _ := p.request.Values["runs"].(map[string]any)
 	if chosen["parallel"] != nil {
-		return fmt.Sprintf("Parallel runs: %s (--parallel overrides CPU sizing)", value)
+		return "Parallel runs: " + value + " (saved choice)"
+	}
+	previous, _ := p.history.Choices.Values["runs"].(map[string]any)
+	if previous["parallel"] != nil {
+		return "Parallel runs: " + value + " (saved default, now auto)"
+	}
+	if runs["sizing"] == nil {
+		return "Parallel runs: " + value + " (fallback; --parallel auto)"
 	}
 	return fmt.Sprintf("Parallel runs: %s (CPU sized)", value)
 }

@@ -168,36 +168,3 @@ observed result; permission refusals keep their remedy. Recheck state after reco
 outbox, separate from push recovery. `oberth publication retry` requests delivery;
 `oberth publication abandon` abandons it. Their help names the required identifier and reason. A
 release is published after its admitted tag is delivered with the tested commit and receipt.
-## Single-node host recipe
-For k3s >=1.32, save prior config, drain naturally and remove conflicting kubelet CLI flags.
-The operator writes `90-capacity.conf` under `/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/`:
-```yaml
-apiVersion: kubelet.config.k8s.io/v1beta1
-kind: KubeletConfiguration
-maxPods: 110
-systemReserved: {cpu: 1500m, memory: 4Gi}
-kubeReserved: {}
-enforceNodeAllocatable: [pods]
-imageGCHighThresholdPercent: 75
-imageGCLowThresholdPercent: 65
-imageMinimumGCAge: 2m0s
-imageMaximumGCAge: 168h0m0s
-mergeDefaultEvictionSettings: false
-evictionHard:
-  memory.available: 1Gi
-  nodefs.available: 10%
-  nodefs.inodesFree: 5%
-  imagefs.available: 10%
-  imagefs.inodesFree: 5%
-evictionMinimumReclaim:
-  nodefs.available: 10%
-  imagefs.available: 10%
-evictionPressureTransitionPeriod: 5m0s
-containerLogMaxSize: 10Mi
-containerLogMaxFiles: 5
-```
-Keep kubeReserved empty: 1500m/4Gi already reserves the combined daemons. Restart k3s only
-in that maintenance window; capture effective configz and allocatable, then qualify and uncordon.
-Keep containerd's generated config and native GC defaults; review effective values with
-`oberth install capacity --output json < evidence.json`. [Full recipe](../hack/capacity/README.md).
-[k3s configuration](https://docs.k3s.io/installation/configuration) defines drop-in precedence.

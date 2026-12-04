@@ -15,9 +15,11 @@ func TestLegacySizingUpgradeReviewsHistoricalCeiling(t *testing.T) {
 		parallel                 any
 		review, retained, native string
 	}{
-		{0, nil, "Parallel runs: 3 (CPU sized)", "Parallel runs: 3 (CPU sized)", "3"},
-		{8, float64(8), "Parallel runs: 3 -> 8 (--parallel overrides CPU sizing)", "Parallel runs: 8 (--parallel overrides CPU sizing)", "8"},
-		{4, float64(4), "Parallel runs: 3 -> 4 (--parallel overrides CPU sizing)", "Parallel runs: 4 (--parallel overrides CPU sizing)", "4"},
+		{0, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3 (CPU sized)", "3"},
+		{8, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3 (CPU sized)", "3"},
+		{4, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3 (CPU sized)", "3"},
+		{3, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3 (CPU sized)", "3"},
+		{2, float64(2), "Parallel runs: 2 (saved choice)", "Parallel runs: 2 (saved choice)", "2"},
 	} {
 		t.Run(fmt.Sprint(tc.saved), func(t *testing.T) {
 			f := legacySizingFixture(t, tc.saved)
@@ -90,10 +92,10 @@ func TestLegacySizingUpgradeHonorsExplicitUnlimited(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Plan.Close()
-	assertSizingReview(t, p.Plan, "Parallel runs: 3 -> 0 (--parallel overrides CPU sizing)")
+	assertSizingReview(t, p.Plan, "Parallel runs: 3 -> 0 (--parallel)")
 	apply(t, f, p.Plan)
 	f.choices = installer.Choices{Context: "test"}
-	assertSizingReview(t, prepare(t, f), "Parallel runs: 0 (--parallel overrides CPU sizing)")
+	assertSizingReview(t, prepare(t, f), "Parallel runs: 0 (saved choice)")
 }
 
 func TestRunSizingReviewDistinguishesFallbackFromExplicitFour(t *testing.T) {
@@ -101,7 +103,67 @@ func TestRunSizingReviewDistinguishesFallbackFromExplicitFour(t *testing.T) {
 	assertSizingReview(t, prepare(t, f), "Parallel runs: 4 (fallback; --parallel auto)")
 	four := 4
 	f.choices.Parallel = &four
-	if line := prepare(t, f).Review(); !strings.Contains(strings.Join(line, "\n"), "Parallel runs: 4 (--parallel N)") {
+	if line := prepare(t, f).Review(); !strings.Contains(strings.Join(line, "\n"), "Parallel runs: 4 (--parallel)") {
 		t.Fatal("explicit four mislabeled", line)
+	}
+}
+
+func TestLegacyUnsizedParallelUpgradeKeepsSavedValue(t *testing.T) {
+	for _, saved := range []int{0, 8} {
+		t.Run(fmt.Sprint(saved), func(t *testing.T) {
+			f := legacySizingFixture(t, saved)
+			runs := f.charts.History.Deployed.Values["runs"].(map[string]any)
+			runs["sizing"] = nil
+			m := upgradeFixtureAfter(t, &f)
+			p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer p.Plan.Close()
+			assertSizingReview(t, p.Plan, fmt.Sprintf("Parallel runs: %d (saved choice); Baseline Pod defaults: on (--no-pod-defaults)", saved))
+			apply(t, f, p.Plan)
+			deployed := f.charts.History.Deployed.Values["runs"].(map[string]any)
+			if deployed["parallel"] != float64(saved) || deployed["effectiveParallel"] != saved {
+				t.Fatal("unsized saved parallel changed", deployed)
+			}
+		})
+	}
+}
+
+func TestLegacySizingUpgradeExplicitParallelWins(t *testing.T) {
+	for _, saved := range []int{0, 4, 8} {
+		for _, selected := range []int{0, 2, 8, -1} {
+			t.Run(fmt.Sprintf("saved%d/selected%d", saved, selected), func(t *testing.T) {
+				checkLegacyParallelUpgrade(t, saved, selected)
+			})
+		}
+	}
+}
+
+func checkLegacyParallelUpgrade(t *testing.T, saved, selected int) {
+	t.Helper()
+	f := legacySizingFixture(t, saved)
+	want := selected
+	if selected < 0 {
+		f.choices.Values = map[string]any{"runs": map[string]any{"parallel": nil}}
+		want = 3
+	} else {
+		f.choices.Parallel = &selected
+	}
+	m := upgradeFixtureAfter(t, &f)
+	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Plan.Close()
+	value := fmt.Sprint(want)
+	if want != 3 {
+		value = "3 -> " + value
+	}
+	assertSizingReview(t, p.Plan, "Parallel runs: "+value+" (--parallel)")
+	apply(t, f, p.Plan)
+	deployed := f.charts.History.Deployed.Values["runs"].(map[string]any)
+	if deployed["effectiveParallel"] != want || selected < 0 && deployed["parallel"] != nil || selected >= 0 && deployed["parallel"] != selected {
+		t.Fatal("explicit parallel did not win", deployed)
 	}
 }

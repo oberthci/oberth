@@ -35,7 +35,7 @@ func TestNativeTuningReviewReadsReleaseChartDefaults(t *testing.T) {
 			t.Fatal(err)
 		}
 		lines := strings.Join(reviewNativeTuning(p, before, values), "\n")
-		want := []string{"PriorityClass release: 40000", "PriorityClass promotion: 25000", "PriorityClass qualification: 15000", "PriorityClass lint: 100"}
+		want := []string{"Native tuning defaults: target release; arrows compare saved choices.", "PriorityClass release: 40000", "PriorityClass promotion: 25000", "PriorityClass qualification: 15000", "PriorityClass lint: 100"}
 		if policy {
 			want = append(want, "Run scratch request/container: 1Gi", "Run scratch limit/container: 8Gi")
 		} else {
@@ -67,8 +67,30 @@ func TestNativeTuningReviewReadsNumericScratchQuantities(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &Plan{release: Release{chart: ch}, choices: Choices{Namespace: "second"}}
-	settings := nativeTuningSettings(p, values)
+	settings, err := nativeTuningSettings(p, values)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if settings["Run scratch request/container"] != "1073741824" || settings["Run scratch limit/container"] != "2147483648" {
 		t.Fatal("review lost native numeric scratch quantities", settings)
+	}
+}
+
+func TestNativeTuningReviewReportsUnavailableOnRenderFailure(t *testing.T) {
+	ch, err := loader.Load("../../charts/oberth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := inputs(ch, nil, "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := merge(values, map[string]any{"runPolicy": map[string]any{"enabled": true, "namespaces": map[string]any{}}})
+	p := &Plan{release: Release{chart: ch}, choices: Choices{Namespace: "second"}, history: History{Deployed: Revision{Number: 1}}}
+	for _, pair := range [][2]map[string]any{{broken, values}, {values, broken}} {
+		lines := strings.Join(reviewNativeTuning(p, pair[0], pair[1]), "\n")
+		if !strings.Contains(lines, "unavailable") || !strings.Contains(lines, "target release defaults") || strings.Contains(lines, "->") || strings.Contains(lines, "none") {
+			t.Fatal("failed render advertised configuration changes", lines)
+		}
 	}
 }

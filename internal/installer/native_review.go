@@ -26,7 +26,11 @@ func reviewNativeChoices(p *Plan, values map[string]any) []string {
 			lines = append(lines, fmt.Sprintf("Native %s: %s; qualify and roll out at drain.", name, raw))
 		}
 	}
-	lines = append(lines, reviewNativeTuning(p, before, values)...)
+	// The same immutable plan is reviewed again when upgrade metadata is added.
+	if p.nativeTuningReview == nil {
+		p.nativeTuningReview = reviewNativeTuning(p, before, values)
+	}
+	lines = append(lines, p.nativeTuningReview...)
 	runs, _ := values["runs"].(map[string]any)
 	parallel := number(runs["effectiveParallel"])
 	source, _ := sourceDeliverySettings(values)
@@ -37,7 +41,20 @@ func reviewNativeChoices(p *Plan, values map[string]any) []string {
 }
 
 func reviewNativeTuning(p *Plan, before, values map[string]any) []string {
-	old, next := nativeTuningSettings(p, before), nativeTuningSettings(p, values)
+	next, err := nativeTuningSettings(p, values)
+	if err != nil {
+		return []string{"Native tuning: unavailable (target release defaults; render failed)."}
+	}
+	old := next
+	// Only these inputs affect the rendered run classes and scratch defaults.
+	if !reflect.DeepEqual(nativeTuningInputs(before), nativeTuningInputs(values)) {
+		old, err = nativeTuningSettings(p, before)
+		if err != nil {
+			return []string{"Native tuning: unavailable (target release defaults; render failed)."}
+		}
+	}
+	old = workflowTuningSettings(before, old)
+	next = workflowTuningSettings(values, next)
 	keys := make([]string, 0, len(old)+len(next))
 	for key := range old {
 		keys = append(keys, key)
@@ -46,7 +63,7 @@ func reviewNativeTuning(p *Plan, before, values map[string]any) []string {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
-	var lines []string
+	lines := []string{"Native tuning defaults: target release; arrows compare saved choices."}
 	for _, key := range slices.Compact(keys) {
 		value, present := next[key]
 		if !present {
@@ -63,8 +80,16 @@ func reviewNativeTuning(p *Plan, before, values map[string]any) []string {
 	return lines
 }
 
-func nativeTuningSettings(p *Plan, values map[string]any) map[string]string {
-	settings := renderedNativeTuning(p, values)
+func nativeTuningInputs(values map[string]any) map[string]any {
+	runs, _ := values["runs"].(map[string]any)
+	return map[string]any{"priorityClasses": runs["priorityClasses"], "runPolicy": values["runPolicy"], "pipeline": values["pipeline"]}
+}
+
+func workflowTuningSettings(values map[string]any, rendered map[string]string) map[string]string {
+	settings := make(map[string]string, len(rendered)+3)
+	for key, value := range rendered {
+		settings[key] = value
+	}
 	argo, _ := values["argoNative"].(map[string]any)
 	controller, _ := argo["controller"].(map[string]any)
 	defaults, _ := controller["workflowDefaults"].(map[string]any)
@@ -81,9 +106,12 @@ func nativeTuningSettings(p *Plan, values map[string]any) map[string]string {
 	return settings
 }
 
-func renderedNativeTuning(p *Plan, values map[string]any) map[string]string {
+func nativeTuningSettings(p *Plan, values map[string]any) (map[string]string, error) {
 	settings := map[string]string{"Run scratch request/container": "none", "Run scratch limit/container": "none"}
-	files, _ := Render(p.release.chart, values, p.choices.Namespace)
+	files, err := Render(p.release.chart, values, p.choices.Namespace)
+	if err != nil {
+		return nil, err
+	}
 	prefix := "oberth-run-" + p.choices.Namespace + "-"
 	pipeline, _ := values["pipeline"].(map[string]any)
 	for _, file := range files {
@@ -95,7 +123,7 @@ func renderedNativeTuning(p *Plan, values map[string]any) map[string]string {
 			recordNativeTuning(settings, object, prefix, fmt.Sprint(pipeline["namespace"]))
 		}
 	}
-	return settings
+	return settings, nil
 }
 
 func recordNativeTuning(settings map[string]string, object unstructured.Unstructured, prefix, namespace string) {

@@ -91,6 +91,7 @@ type Plan struct {
 	request                    ChartRequest
 	uid                        string
 	history                    History
+	nativeTuningReview         []string
 	review                     []string
 	digest                     string
 	identities                 Identities

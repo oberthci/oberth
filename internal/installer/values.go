@@ -34,7 +34,7 @@ func values(r Release, c Choices, stored map[string]any) (map[string]any, error)
 	}
 	saved := operatorValues(stored)
 	if !c.keepAdministrator {
-		saved = migrateSizedParallel(saved, r.chart.Values["runs"])
+		saved = migrateSizedParallel(saved, r.chart.Values)
 	}
 	if c.replaceValues {
 		saved = nil
