@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	core "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes/scheme"
 	typed "k8s.io/client-go/kubernetes/typed/core/v1"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/remotecommand"
 )
 
@@ -57,6 +59,10 @@ func (o *serverOwners) collectionClients(namespace string) argojob.NativeClients
 	return argojob.NativeClients{Workflows: argojob.WorkflowClient{NativeWorkflows: argo.ArgoprojV1alpha1().Workflows(namespace)}, Pods: nativePods{PodInterface: kube.CoreV1().Pods(namespace), owner: o}}
 }
 
+// errPodExecUnavailable reports a cluster client without an exec transport
+// (for example a fake clientset); hold reads then degrade instead of panicking.
+var errPodExecUnavailable = errors.New("pod exec is unavailable on this cluster client")
+
 type nativePods struct {
 	typed.PodInterface
 	owner *serverOwners
@@ -67,7 +73,11 @@ func (p nativePods) Logs(ctx context.Context, name string, opts core.PodLogOptio
 }
 func (p nativePods) Exec(ctx context.Context, r argojob.ExecRequest) error {
 	c := p.owner
-	request := c.cluster.Kube.CoreV1().RESTClient().Post().Namespace(c.c.config.PipelineNamespace).Resource("pods").Name(r.Pod).SubResource("exec").VersionedParams(&core.PodExecOptions{Container: r.Container, Command: r.Command, Stdin: r.In != nil, Stdout: r.Out != nil, Stderr: r.Err != nil}, scheme.ParameterCodec)
+	rc, ok := c.cluster.Kube.CoreV1().RESTClient().(*rest.RESTClient)
+	if c.cluster.REST == nil || !ok || rc == nil {
+		return errPodExecUnavailable
+	}
+	request := rc.Post().Namespace(c.c.config.PipelineNamespace).Resource("pods").Name(r.Pod).SubResource("exec").VersionedParams(&core.PodExecOptions{Container: r.Container, Command: r.Command, Stdin: r.In != nil, Stdout: r.Out != nil, Stderr: r.Err != nil}, scheme.ParameterCodec)
 	executor, err := remotecommand.NewSPDYExecutor(c.cluster.REST, "POST", request.URL())
 	if err != nil {
 		return err
