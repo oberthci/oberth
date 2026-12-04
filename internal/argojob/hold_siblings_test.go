@@ -3,6 +3,7 @@ package argojob_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -79,7 +80,7 @@ func nativeHeldSibling(t *testing.T, f *liveResumeFixture, name string) model.Li
 	w.Status.Nodes[n.ID] = *n
 	pod := nativePod(w, *n, 0)
 	pod.Status.Phase = core.PodRunning
-	pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
+	pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: meta.NewTime(time.Unix(100, 0))}}
 	pod.Status.ContainerStatuses[0].Ready = true
 	if siblings, ok := f.config.Pods.(heldSiblings); ok {
 		siblings.additional = append(siblings.additional, pod)

@@ -189,6 +189,9 @@ func (e *Executor) queryHoldStatus(ctx context.Context, h *model.LiveHold) error
 		e.changedOwnerHold(h)
 		return err
 	}
+	if holdRefusal(err) {
+		return err
+	}
 	var exit kexec.ExitError
 	if errors.As(err, &exit) && exit.ExitStatus() == 122 {
 		h.State = "closed"

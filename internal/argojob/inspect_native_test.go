@@ -17,6 +17,7 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func inspectFixture(t *testing.T) (argojob.Config, *fake.Workflows, *fake.Pods, nativebinding.RunBinding) {
@@ -34,7 +35,7 @@ func inspectFixtureMode(t *testing.T, assist bool) (argojob.Config, *fake.Workfl
 	w.Object.Status.Phase = wf.WorkflowRunning
 	pod := nativePod(w.Object, n, 0)
 	pod.Status.Phase = core.PodRunning
-	pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
+	pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: meta.NewTime(time.Unix(100, 0))}}
 	pod.Status.ContainerStatuses[0].Ready = true
 	pods := &fake.Pods{Object: pod, ExecFunc: func(_ context.Context, r argojob.ExecRequest) error {
 		if len(r.Command) < 4 || r.Command[0] != "/oberth-hold/bin/oberth-hold" || r.Command[2] != "--pod-uid" || r.Command[3] != string(pod.UID) {

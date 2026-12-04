@@ -185,7 +185,7 @@ func configurePatchChannels(t *testing.T, config *argojob.Config, w *wf.Workflow
 		Labels:          map[string]string{"workflows.argoproj.io/workflow": w.Name},
 		Annotations:     map[string]string{"workflows.argoproj.io/node-id": "node", "workflows.argoproj.io/node-name": w.Name},
 		OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: &controller}}},
-		Status: core.PodStatus{Phase: core.PodRunning, ContainerStatuses: []core.ContainerStatus{{Name: "main", Ready: true, State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}}}
+		Status: core.PodStatus{Phase: core.PodRunning, ContainerStatuses: []core.ContainerStatus{{Name: "main", Ready: true, State: core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: meta.NewTime(time.Unix(100, 0))}}}}}}
 	config.Pods = &argofake.Pods{Object: pod, ExecFunc: func(_ context.Context, q argojob.ExecRequest) error {
 		if q.Command[1] == "status" {
 			_, err := fmt.Fprintf(q.Err, "oberth-hold: ")

@@ -66,16 +66,22 @@ func (w *boundedOutput) Write(p []byte) (int, error) {
 }
 
 type holdTail struct {
-	mu    sync.Mutex
-	body  []byte
-	out   *boundedOutput
-	limit int
+	mu     sync.Mutex
+	body   []byte
+	out    *boundedOutput
+	limit  int
+	frames int
+	suffix []byte
 }
 
 func (w *holdTail) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	n := len(p)
+	marker := []byte("oberth-hold: ")
+	joined := append(w.suffix, p...)
+	w.frames += bytes.Count(joined, marker)
+	w.suffix = bytes.Clone(joined[max(0, len(joined)-len(marker)+1):])
 	w.body = append(w.body, p...)
 	if spill := len(w.body) - cmp.Or(w.limit, 4096); spill > 0 {
 		_, _ = w.out.Write(w.body[:spill])
@@ -106,7 +112,7 @@ func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, command []st
 	stdout, stderr := &boundedOutput{limit: limit, budget: budget}, &boundedOutput{limit: limit, budget: budget}
 	tail := &holdTail{out: stderr}
 	err := e.execHold(ctx, h, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: stdout, Err: tail})
-	if isOwnerChanged(err) {
+	if holdRefusal(err) {
 		return ExecResult{}, err
 	}
 	f, payload, ok := holdReply(tail.body)
@@ -145,9 +151,10 @@ func execUnknown(cause error) error {
 	return publicerr.New(publicerr.Unavailable, "Command outcome is unknown", "Read the current hold; never replay an inspection after an uncertain reply.", cause)
 }
 func holdReply(data []byte) (holdFrame, []byte, bool) {
-	at := bytes.LastIndex(data, []byte("oberth-hold: "))
+	marker := []byte("oberth-hold: ")
+	at := bytes.Index(data, marker)
 	var f holdFrame
-	if at < 0 || json.Unmarshal(bytes.TrimSpace(data[at+len("oberth-hold: "):]), &f) != nil {
+	if at < 0 || bytes.Count(data, marker) != 1 || json.Unmarshal(bytes.TrimSpace(data[at+len(marker):]), &f) != nil {
 		return f, data, false
 	}
 	return f, data[:at], f.Type == "held" || f.Type == "rerunning" || f.Type == "result" || f.Type == "exit" || f.Type == "closed" || f.Type == "timeout" || f.Type == "refused" || f.Type == "start_failed"

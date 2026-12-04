@@ -71,7 +71,7 @@ func TestHoldOwnerDeathRebindRefused(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("owner did not enter hold")
 	}
-	pods := &identityProbePods{line: line}
+	pods := &identityProbePods{line: ownerLogLine(line), uid: uid}
 	e := newExecutor(Config{Pods: pods})
 	t.Cleanup(e.queue.ShutDown)
 	h := model.LiveHold{HeldNotice: model.HeldNotice{PodUID: uid}, PodName: "held"}

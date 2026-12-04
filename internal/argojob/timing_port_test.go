@@ -41,7 +41,7 @@ type timingHoldPods struct {
 }
 
 func (*timingHoldPods) Logs(context.Context, string, core.PodLogOptions) (io.ReadCloser, error) {
-	return io.NopCloser(strings.NewReader("oberth-hold-owner pid=1 start=1\n")), nil
+	return io.NopCloser(strings.NewReader(ownerLogLine("oberth-hold-owner pid=1 start=1\n"))), nil
 }
 
 func (p *timingHoldPods) Exec(_ context.Context, q ExecRequest) error {
@@ -82,7 +82,7 @@ func TestTimingHoldsPreserveGenerationNotices(t *testing.T) {
 	pod := ownedTimingPod(w)
 	pod.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: meta.NewTime(at)}}}}
 	e.timings.receive(argowatch.NativeObservation{Source: "pod", Epoch: 1, Sequence: 2, At: at, Healthy: true, Synced: true, Object: pod})
-	pods, reporter := &timingHoldPods{}, &timingHoldReporter{}
+	pods, reporter := &timingHoldPods{Pods: &identityProbePods{uid: string(pod.UID)}}, &timingHoldReporter{}
 	e.config.Pods, e.config.Reporter, e.config.Runs = pods, reporter, timingHoldRuns{}
 	holds := []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: tr.binding.RunID, Step: "build", NodeID: "n", PodUID: string(pod.UID)}, PodName: pod.Name}}
 	for _, generation := range []int{1, 1, 2} {

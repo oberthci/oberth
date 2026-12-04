@@ -4,14 +4,18 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type holdOwnerIdentity struct {
@@ -51,20 +55,42 @@ func (e *Executor) holdOwnerIdentity(ctx context.Context, h model.LiveHold) (*ho
 	if v, ok := e.holdOwners.Load(h.PodUID); ok {
 		return v.(*holdOwnerIdentity), nil
 	}
+	pod, err := e.config.Pods.Get(ctx, h.PodName, meta.GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	var startedAt time.Time
+	if pod != nil && string(pod.UID) == h.PodUID {
+		for _, c := range pod.Status.ContainerStatuses {
+			if c.Name == "main" && c.State.Running != nil {
+				startedAt = c.State.Running.StartedAt.Time
+			}
+		}
+	}
 	// An unset TailLines starts at the head, not the last line. Limit both the
-	// API response and our reader; never search later authored output for a marker.
-	stream, err := e.config.Pods.Logs(ctx, h.PodName, core.PodLogOptions{Container: "main", LimitBytes: new(int64(128))})
+	// API response and our reader. The timestamp rejects rotated log heads,
+	// including after a server restart, without persisting the identity.
+	stream, err := e.config.Pods.Logs(ctx, h.PodName, core.PodLogOptions{Container: "main", LimitBytes: new(int64(128)), Timestamps: true})
 	if err != nil {
 		return nil, err
 	}
 	defer stream.Close()
 	line, err := bufio.NewReader(io.LimitReader(stream, 128)).ReadString('\n')
-	process, parseErr := parseHoldProcess(line)
+	process, parseErr := parseHoldOwnerLog(line, startedAt)
 	if err != nil || parseErr != nil {
-		return nil, publicerr.New(publicerr.Unavailable, "hold owner identity unavailable", model.HoldAbandonRemedy, errors.Join(err, parseErr))
+		return nil, publicerr.New(publicerr.InvalidTransition, "hold owner unverified", model.HoldAbandonRemedy, errors.Join(err, parseErr))
 	}
 	value, _ := e.holdOwners.LoadOrStore(h.PodUID, &holdOwnerIdentity{process: process})
 	return value.(*holdOwnerIdentity), nil
+}
+
+func parseHoldOwnerLog(line string, startedAt time.Time) (holdProcess, error) {
+	stamp, marker, ok := strings.Cut(line, " ")
+	at, err := time.Parse(time.RFC3339Nano, stamp)
+	if !ok || err != nil || startedAt.IsZero() || at.Before(startedAt) || at.After(startedAt.Add(2*time.Second)) {
+		return holdProcess{}, fmt.Errorf("hold owner unverified")
+	}
+	return parseHoldProcess(marker)
 }
 
 // Every hold exec authenticates before sending a request and checks the client's
@@ -83,6 +109,9 @@ func (e *Executor) execHold(ctx context.Context, h model.LiveHold, request ExecR
 	tail := &holdTail{out: &boundedOutput{}, limit: maxHoldFrame + 4096}
 	request.Err = io.MultiWriter(request.Err, tail)
 	err = e.config.Pods.Exec(ctx, request)
+	if tail.frames > 1 {
+		return publicerr.New(publicerr.InvalidTransition, "hold reply malformed", model.HoldAbandonRemedy, nil)
+	}
 	frame, _, ok := holdReply(tail.body)
 	if ok && frame.Owner != owner.process || owner.dead.Load() {
 		owner.dead.Store(true)

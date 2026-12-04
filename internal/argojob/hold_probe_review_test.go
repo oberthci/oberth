@@ -15,6 +15,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/model"
 	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kexec "k8s.io/client-go/util/exec"
 	"k8s.io/utils/clock"
 )
@@ -26,8 +27,12 @@ type reviewProbePods struct {
 
 func (p *reviewProbePods) Exec(ctx context.Context, q ExecRequest) error { return p.exec(ctx, q) }
 
+func (*reviewProbePods) Get(ctx context.Context, name string, options meta.GetOptions) (*core.Pod, error) {
+	return (&identityProbePods{uid: name}).Get(ctx, name, options)
+}
+
 func (*reviewProbePods) Logs(context.Context, string, core.PodLogOptions) (io.ReadCloser, error) {
-	return io.NopCloser(strings.NewReader("oberth-hold-owner pid=1 start=1\n")), nil
+	return io.NopCloser(strings.NewReader(ownerLogLine("oberth-hold-owner pid=1 start=1\n"))), nil
 }
 
 func reviewProbe(index int, ready bool) holdProbe {

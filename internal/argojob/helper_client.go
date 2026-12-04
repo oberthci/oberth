@@ -9,6 +9,9 @@ import (
 )
 
 func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) int {
+	if err := protectHoldClient(); err != nil {
+		return holdDiagnostic(streams.Err, 125, err)
+	}
 	request, probe, err := r.clientRequest(args)
 	if err != nil {
 		return holdDiagnostic(streams.Err, 120, err)
