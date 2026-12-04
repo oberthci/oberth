@@ -278,14 +278,14 @@ func TestAssistProtocol3(t *testing.T) {
 }
 func TestAssistResumeStopsInspections(t *testing.T) {
 	o, _, _ := testHoldOwner(t)
-	child, frame, _, _ := o.admit(holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "inspect", Op: "exec", Argv: []string{"sh", "-c", "exec cat /dev/zero >/dev/null"}})
+	child, frame, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "inspect", Op: "exec", Argv: []string{"sh", "-c", "exec cat /dev/zero >/dev/null"}})
 	if child == nil {
 		t.Fatal(frame)
 	}
 	cleanupInspection(t, child)
 	defer child.out.Close()
 	defer child.detail.Close()
-	_, frame, _, _ = o.admit(fixRequest(1, "cycle-1"))
+	_, frame, _, _ = o.admit(t.Context(), fixRequest(1, "cycle-1"))
 	if frame.Type != "rerunning" {
 		t.Fatal(frame)
 	}

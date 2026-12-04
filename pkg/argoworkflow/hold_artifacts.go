@@ -12,7 +12,8 @@ import (
 
 // Storage locations are not replayed: Argo finishes downloading inputs before
 // main starts, and the helper reruns main in that same Pod. Only the main source
-// tree may be edited; all other inputs need isolated, read-only native mounts.
+// tree may be edited during a hold; other inputs need isolated native mounts
+// and their contents are checked against the start of each hold generation.
 func (g *graph) holdArtifactRefusal(n *node) string {
 	for _, a := range n.template.Inputs.Artifacts {
 		origins := g.inventory.all[slot{n, a.Name}]
@@ -46,7 +47,7 @@ func allSourceOrigins(origins map[sourcecontract.Descriptor]bool) bool {
 func holdInputRefusal(t *wf.Template, a wf.Artifact) string {
 	switch {
 	case a.Optional:
-		// Argo omits absent optional mounts; a static patch would invent an invalid one.
+		// Digest checks require a materialized input at every declared path.
 		return "optional mount"
 	case !path.IsAbs(a.Path) || path.Clean(a.Path) != a.Path || strings.ContainsAny(a.Path, "{}"):
 		return "path unresolved"
@@ -105,5 +106,8 @@ func holdCanRemount(s *core.SecurityContext) bool {
 	if s == nil || s.Capabilities == nil {
 		return false
 	}
-	return slices.Contains(s.Capabilities.Add, "ALL") || slices.Contains(s.Capabilities.Add, "SYS_ADMIN")
+	return slices.ContainsFunc(s.Capabilities.Add, func(capability core.Capability) bool {
+		name := strings.TrimPrefix(strings.ToUpper(string(capability)), "CAP_")
+		return name == "SYS_ADMIN" || name == "ALL"
+	})
 }

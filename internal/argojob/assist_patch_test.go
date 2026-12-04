@@ -173,11 +173,11 @@ func TestAssistPatchCaptureFreezesExec(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := f.pods.owners["a"]
-	child, frame, _, _ := o.admit(holdRequest{Version: holdProtocol, UID: h.PodUID, Generation: 1, OperationID: "inspect", Op: "exec", Argv: []string{"true"}})
+	child, frame, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: h.PodUID, Generation: 1, OperationID: "inspect", Op: "exec", Argv: []string{"true"}})
 	if child != nil || frame.Type != "closed" {
 		t.Fatal("sealed source changed before dispatch", frame)
 	}
-	_, frame, _, _ = o.admit(holdRequest{Version: holdProtocol, UID: h.PodUID, Generation: 1, OperationID: "resume", Op: "rerun"})
+	_, frame, _, _ = o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: h.PodUID, Generation: 1, OperationID: "resume", Op: "rerun"})
 	if frame.Type != "rerunning" {
 		t.Fatal("sealed source cannot explicitly rerun", frame)
 	}

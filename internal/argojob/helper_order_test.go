@@ -43,7 +43,7 @@ func checkExecAdmissionBarriers(t *testing.T, release bool) {
 			o.mu.Unlock()
 			t.Error("register is outside close mutex")
 		}
-		if process == nil || !o.children[process.Pid] {
+		if process == nil || o.children[process.Pid] == nil {
 			t.Error("budget computed before child registration")
 		}
 		close(registered)
@@ -52,7 +52,7 @@ func checkExecAdmissionBarriers(t *testing.T, release bool) {
 	}
 	childResult := make(chan *inspection, 1)
 	go func() {
-		child, _, _, _ := o.admit(holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "exec", Argv: []string{"sh", "-c", "exec cat /dev/zero >/dev/null"}})
+		child, _, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "exec", Argv: []string{"sh", "-c", "exec cat /dev/zero >/dev/null"}})
 		childResult <- child
 	}()
 	<-validated
@@ -60,7 +60,7 @@ func checkExecAdmissionBarriers(t *testing.T, release bool) {
 	go func() {
 		close(closeBegan)
 		if release {
-			_, _, _, _ = o.admit(holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "release"})
+			_, _, _, _ = o.admit(t.Context(), holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "release"})
 		} else {
 			o.close()
 		}

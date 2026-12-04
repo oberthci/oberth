@@ -98,12 +98,35 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 	if err == nil && ok && holdReplyMatches(frame, h, id) {
 		return nil
 	}
+	if ok {
+		if refusal := holdInputRefusal(frame, h, id); refusal != nil {
+			return refusal
+		}
+	}
 	// Query the exact receipt after a lost reply. Never replay within recovery.
 	status, statusErr := e.holdOperationStatus(ctx, h, id)
 	if statusErr == nil && (status.Type == "result" || status.Type == "rerunning") {
 		return nil
 	}
 	return publicerr.New(publicerr.Unavailable, "fix dispatch unknown", "Read the current hold before explicitly requesting another fix.", errors.Join(err, statusErr))
+}
+
+func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
+	if frame.Type != "refused" || frame.Generation != h.Generation || frame.OperationID != id {
+		return nil
+	}
+	reason := ""
+	switch frame.Refusal {
+	case "hold_input_changed":
+		reason = "input artifact changed"
+	case "hold_inputs_unavailable":
+		reason = "input artifacts unavailable"
+	default:
+		return nil
+	}
+	err := publicerr.New(publicerr.InvalidTransition, reason, model.HoldAbandonRemedy, nil)
+	err.ID, err.Detail = frame.Refusal, frame.Reason
+	return err
 }
 func (e *Executor) holdOperationStatus(ctx context.Context, h model.LiveHold, id string) (holdFrame, error) {
 	output := &boundedOutput{limit: 1 << 20}

@@ -72,3 +72,27 @@ func checkArtifactRerunFiles(t *testing.T, input, output string) {
 		t.Fatal("rerun did not replace artifact output", string(got), err)
 	}
 }
+
+func TestArtifactInputCopyIntoSourcePatch(t *testing.T) {
+	f := newPatchFixture(t)
+	archive, manifest := f.deliver(t, "a")
+	h, root := f.hold(t, "a", archive, manifest)
+	input := filepath.Join(t.TempDir(), "built")
+	if err := os.WriteFile(input, []byte("producer build\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(root, "copied-input"), data, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.fold(t, h); err != nil {
+		t.Fatal(err)
+	}
+	record, err := f.runs.Run(t.Context(), h.RunID)
+	if err != nil || !reflect.DeepEqual(record.Assistance.Patch.Files, []string{"copied-input"}) {
+		t.Fatal("input copy outside declared outputs was omitted from source patch", record.Assistance.Patch, err)
+	}
+}

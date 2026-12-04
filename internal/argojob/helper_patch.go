@@ -19,6 +19,7 @@ func (o *holdOwner) sourceRoot() string {
 	return "/work/src"
 }
 func (o *holdOwner) captureEntry(ctx context.Context) {
+	o.captureInputs(ctx)
 	if o.runtime.env("OBERTH_HOLD_SOURCE") != "1" {
 		return
 	}

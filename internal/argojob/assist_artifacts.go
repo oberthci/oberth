@@ -4,30 +4,24 @@ import (
 	"encoding/json"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	core "k8s.io/api/core/v1"
 )
 
-// Patch after Argo creates its artifact mounts. Adding authored mounts would
-// instead make Argo download into user volumes, bypassing native isolation.
-func readOnlyHoldInputs(t *wf.Template) error {
-	var mounts []map[string]any
+// Leave native artifact mounts unchanged. The helper records their contents
+// only after an authored attempt fails, then checks them before each rerun.
+func configureHoldInputs(t *wf.Template, main *core.Container) error {
+	inputs := map[string]string{}
 	for _, a := range t.Inputs.Artifacts {
 		if a.Path != "/work/src" {
-			mounts = append(mounts, map[string]any{"mountPath": a.Path, "readOnly": true})
+			inputs[a.Name] = a.Path
 		}
 	}
-	if len(mounts) == 0 {
+	if len(inputs) == 0 {
 		return nil
 	}
-	patch := map[string]any{}
-	if t.PodSpecPatch != "" {
-		if err := json.Unmarshal([]byte(t.PodSpecPatch), &patch); err != nil {
-			return err
-		}
-	}
-	patch["containers"] = []any{map[string]any{"name": "main", "volumeMounts": mounts}}
-	raw, err := json.Marshal(patch)
+	raw, err := json.Marshal(inputs)
 	if err == nil {
-		t.PodSpecPatch = string(raw)
+		main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_INPUTS", Value: string(raw)})
 	}
 	return err
 }

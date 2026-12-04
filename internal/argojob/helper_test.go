@@ -111,7 +111,7 @@ func TestBExecStartCloseOrdering(t *testing.T) {
 		if closeFirst {
 			o.close()
 		}
-		child, frame, _, _ := o.admit(holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "exec", Argv: []string{"sh", "-c", "echo started > \"$1\"; exec cat /dev/zero > /dev/null", "sh", sentinel}})
+		child, frame, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "exec", Argv: []string{"sh", "-c", "echo started > \"$1\"; exec cat /dev/zero > /dev/null", "sh", sentinel}})
 		cleanupInspection(t, child)
 		if closeFirst {
 			if child != nil || frame.Type != "closed" {
@@ -123,7 +123,7 @@ func TestBExecStartCloseOrdering(t *testing.T) {
 			t.Fatal(frame)
 		}
 		o.mu.Lock()
-		registered := o.children[child.cmd.Process.Pid]
+		registered := o.children[child.cmd.Process.Pid] != nil
 		o.mu.Unlock()
 		if !registered {
 			t.Fatal("child returned without registration")

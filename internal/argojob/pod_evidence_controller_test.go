@@ -56,7 +56,7 @@ func checkPodEvidenceNativeCase(t *testing.T, directory, kind string, evaluator 
 			t.Fatal("restricted-v1.35 rejected native Pod", result.ForbiddenDetail())
 		}
 		if kind == "artifacts" {
-			checkReadOnlyArtifactPod(t, pod)
+			checkNativeArtifactPod(t, pod)
 		}
 		for _, init := range pod.Spec.InitContainers {
 			if init.Name != "oberth-pod-evidence" {
@@ -215,13 +215,13 @@ func TestPodEvidenceDeclaredTokenMatchesExecutorPatch(t *testing.T) {
 	t.Fatal("projected token is missing from native volume resolution")
 }
 
-func checkReadOnlyArtifactPod(t *testing.T, pod *core.Pod) {
+func checkNativeArtifactPod(t *testing.T, pod *core.Pod) {
 	t.Helper()
 	var main bool
 	for _, c := range pod.Spec.Containers {
 		if c.Name == "main" {
 			main = true
-			checkReadOnlyArtifactMain(t, c)
+			checkNativeArtifactMain(t, c)
 		}
 	}
 	if !main {
@@ -236,7 +236,7 @@ func checkReadOnlyArtifactPod(t *testing.T, pod *core.Pod) {
 	t.Fatal("artifact mount patch erased source checkpoint delivery")
 }
 
-func checkReadOnlyArtifactMain(t *testing.T, c core.Container) {
+func checkNativeArtifactMain(t *testing.T, c core.Container) {
 	t.Helper()
 	if !strings.Contains(strings.Join(append(slices.Clone(c.Command), c.Args...), " "), "oberth-hold") {
 		t.Fatal("artifact step lost held command", c.Command, c.Args)
@@ -247,7 +247,7 @@ func checkReadOnlyArtifactMain(t *testing.T, c core.Container) {
 		case "/work/src":
 			source = mount.Name == "input-artifacts" && mount.SubPath == "source" && !mount.ReadOnly
 		case "/inputs/data":
-			data = mount.Name == "input-artifacts" && mount.SubPath == "data" && mount.ReadOnly
+			data = mount.Name == "input-artifacts" && mount.SubPath == "data" && !mount.ReadOnly
 		}
 	}
 	if !source || !data {

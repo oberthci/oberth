@@ -68,7 +68,7 @@ func TestHoldFailureLogUsesEffectiveDeadline(t *testing.T) {
 			clock.advance(tc.pause)
 			o.waitLocked(false)
 			request := fixRequest(1, "cycle")
-			o.admit(request)
+			o.admit(t.Context(), request)
 			<-o.dispatch
 			o.completed <- holdCommandResult{request: request, code: 23}
 			ctx, cancel := context.WithCancel(t.Context())

@@ -10,7 +10,7 @@ import (
 
 func TestHoldPauseHasAbsoluteCap(t *testing.T) {
 	o, _, clock := testHoldOwner(t)
-	o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
+	o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
 	clock.advance(4*time.Hour - time.Second)
 	if o.timeLeft() != time.Second || o.expiryTimer() == nil {
 		t.Fatal("paused hold has no bounded expiry", o.timeLeft())
@@ -24,9 +24,9 @@ func TestHoldPauseHasAbsoluteCap(t *testing.T) {
 func TestHoldRepeatedPausesCannotExtendCap(t *testing.T) {
 	o, _, clock := testHoldOwner(t)
 	for i := 0; i < 4; i++ {
-		o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
+		o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
 		clock.advance(time.Hour)
-		o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "unpause", Generation: 1, OperationID: "siblings"})
+		o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "unpause", Generation: 1, OperationID: "siblings"})
 	}
 	if !o.expire() {
 		t.Fatal("repeated pauses renewed the absolute cap")
@@ -54,7 +54,7 @@ func checkAcceptedRerunExpiry(t *testing.T, queued bool) {
 	r.commandEnv = os.Environ()
 	r.streams = HoldIO{In: input, Out: writer, Err: io.Discard}
 	o, _ := startTestHoldOwner(t, r)
-	_, frame, _, _ := o.admit(fixRequest(1, "cycle"))
+	_, frame, _, _ := o.admit(t.Context(), fixRequest(1, "cycle"))
 	if frame.Type != "rerunning" {
 		t.Fatal(frame)
 	}

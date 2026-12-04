@@ -114,7 +114,7 @@ func checkHoldClockFence(t *testing.T, op, change string) {
 	o, path := startTestHoldOwner(t, r)
 	q := holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"}
 	if op == "unpause" {
-		o.admit(q)
+		o.admit(t.Context(), q)
 	}
 	original, pausedAt := o.deadline, o.pausedAt
 	q.Op = op
@@ -140,7 +140,7 @@ func checkHoldClockFence(t *testing.T, op, change string) {
 
 func TestPausedHoldIgnoresOldExpiry(t *testing.T) {
 	o, _, clock := testHoldOwner(t)
-	_, frame, _, _ := o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
+	_, frame, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
 	if !frame.TTLPaused {
 		t.Fatal(frame)
 	}
@@ -148,7 +148,7 @@ func TestPausedHoldIgnoresOldExpiry(t *testing.T) {
 	if o.expire() || o.expiryTimer() == nil || o.timeLeft() != 20*time.Minute {
 		t.Fatal("original expiry spent paused time or lost the cap timer")
 	}
-	_, frame, _, _ = o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "unpause", Generation: 1, OperationID: "siblings"})
+	_, frame, _, _ = o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "unpause", Generation: 1, OperationID: "siblings"})
 	if frame.TTLPaused || frame.RemainingMS != 1200000 {
 		t.Fatal("unpause changed the remaining lifetime", frame)
 	}
@@ -219,12 +219,12 @@ func TestPausedHoldHonorsCancellation(t *testing.T) {
 func TestExplicitRerunEndsSiblingPause(t *testing.T) {
 	o, _, clock := testHoldOwner(t)
 	original := o.deadline
-	_, frame, _, _ := o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
+	_, frame, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
 	if !frame.TTLPaused {
 		t.Fatal("hold did not pause", frame)
 	}
 	clock.advance(2 * time.Second)
-	_, frame, _, _ = o.admit(fixRequest(1, "cycle-1"))
+	_, frame, _, _ = o.admit(t.Context(), fixRequest(1, "cycle-1"))
 	if frame.Type != "rerunning" || !o.deadline.Equal(original.Add(2*time.Second)) || !o.pausedAt.IsZero() {
 		t.Fatal("explicit rerun retained a future pause", frame, o.deadline, o.pausedAt)
 	}
@@ -260,20 +260,20 @@ func TestHoldPauseExpiresWithoutObserver(t *testing.T) {
 func TestHoldPauseBudgetCannotBeRenewed(t *testing.T) {
 	o, _, clock := testHoldOwner(t)
 	q := holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"}
-	o.admit(q)
+	o.admit(t.Context(), q)
 	clock.advance(3 * time.Hour)
-	o.admit(q) // A repeated pause cannot reset the cap.
+	o.admit(t.Context(), q) // A repeated pause cannot reset the cap.
 	q.Op = "unpause"
-	o.admit(q)
+	o.admit(t.Context(), q)
 	q.Op = "pause"
-	o.admit(q)
+	o.admit(t.Context(), q)
 	clock.advance(time.Hour - time.Second)
-	_, frame, _, _ := o.admit(q)
+	_, frame, _, _ := o.admit(t.Context(), q)
 	checkHeldCountdown(t, frame, 1000, true)
 	q.Op = "unpause"
-	o.admit(q)
+	o.admit(t.Context(), q)
 	q.Op = "pause"
-	_, frame, _, _ = o.admit(q)
+	_, frame, _, _ = o.admit(t.Context(), q)
 	checkHeldCountdown(t, frame, 1000, true)
 	clock.advance(time.Second)
 	if !o.expire() {

@@ -23,6 +23,8 @@ type holdOwner struct {
 	delivered       map[string]assistpatch.Stamp
 	candidate       assistpatch.Capture
 	captureErr      error
+	inputs          []holdInputSnapshot
+	inputErr        string
 	captured        bool
 	closing, closed bool
 	rerun           *holdRequest
@@ -34,7 +36,7 @@ type holdOwner struct {
 	activeDone      chan struct{}
 	originalExit    int
 	outcome         string
-	children        map[int]bool
+	children        map[int]*inspection
 	runtime         holdRuntime
 	config          holdConfig
 	since, deadline time.Time
@@ -50,7 +52,7 @@ type holdCommandResult struct {
 
 func newHoldOwner(ctx context.Context, r holdRuntime, c holdConfig, code int) *holdOwner {
 	since := r.now()
-	o := &holdOwner{deadlineChanged: make(chan struct{}, 1), runtime: r, config: c, originalExit: code, generation: 1, since: since, deadline: since.Add(c.ttl), children: map[int]bool{}, stopped: make(chan struct{}), done: make(chan struct{}), dispatch: make(chan holdRequest, 1), completed: make(chan holdCommandResult, 1), results: map[int64]model.HoldResult{}}
+	o := &holdOwner{deadlineChanged: make(chan struct{}, 1), runtime: r, config: c, originalExit: code, generation: 1, since: since, deadline: since.Add(c.ttl), children: map[int]*inspection{}, stopped: make(chan struct{}), done: make(chan struct{}), dispatch: make(chan holdRequest, 1), completed: make(chan holdCommandResult, 1), results: map[int64]model.HoldResult{}}
 	o.captureEntry(ctx)
 	return o
 }
@@ -171,7 +173,7 @@ func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 		o.patchRequest(ctx, r, stream)
 		return
 	}
-	cmd, frame, budget, release := o.admit(r)
+	cmd, frame, budget, release := o.admit(ctx, r)
 	if cmd == nil {
 		if release {
 			o.awaitAuthored()
@@ -206,8 +208,8 @@ func validHoldOperation(r holdRequest) bool {
 	return false
 }
 
-// Command start and registration share the close mutex; waits and socket I/O do not.
-func (o *holdOwner) admit(r holdRequest) (*inspection, holdFrame, <-chan time.Time, bool) {
+// Command start, inspection shutdown and input validation share the close mutex.
+func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, holdFrame, <-chan time.Time, bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	frame := o.replyLocked(r)
@@ -215,10 +217,19 @@ func (o *holdOwner) admit(r holdRequest) (*inspection, holdFrame, <-chan time.Ti
 		return nil, frame, nil, r.Op == "release" && frame.Type == "closed" && frame.OperationID == r.OperationID
 	}
 	if r.Op == "rerun" {
+		wasClosing := o.closing
+		o.stopLocked()
+		if refusal := o.checkInputs(ctx); refusal != nil {
+			if !wasClosing {
+				o.closing = false
+				o.stopped = make(chan struct{})
+			}
+			refusal.Generation, refusal.OperationID = r.Generation, r.OperationID
+			return nil, *refusal, nil, false
+		}
 		o.waitLocked(false)
 		o.acceptCapture()
 		o.rerun = &r
-		o.stopLocked()
 		o.dispatch <- r
 		return nil, holdFrame{Type: "rerunning", Generation: r.Generation, OperationID: r.OperationID}, nil, false
 	}
@@ -227,7 +238,7 @@ func (o *holdOwner) admit(r holdRequest) (*inspection, holdFrame, <-chan time.Ti
 		return nil, holdFrame{Type: "start_failed", Generation: o.generation, OperationID: r.OperationID, Reason: "command could not start"}, nil, false
 	}
 	child.stopped = o.stopped
-	o.children[child.cmd.Process.Pid] = true
+	o.children[child.cmd.Process.Pid] = child
 	remaining := o.remainingLocked()
 	timeout := time.Duration(r.TimeoutMS) * time.Millisecond
 	if timeout == 0 {

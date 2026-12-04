@@ -27,7 +27,7 @@ import (
 )
 
 // Replay the retained Colors Steps graph through the public hold loop.
-// The artifact variant retains a producer output as a read-only unit input.
+// The artifact variant retains a producer output as a unit input.
 // The PVC variant adds the cleanup policy recorded in the kit incident (#1984).
 // Helper replies and later generations are simulated; no cluster is required.
 func TestProductionHoldChain(t *testing.T) {

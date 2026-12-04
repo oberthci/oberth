@@ -8,7 +8,7 @@ import (
 
 func TestReviewI1987StatusAfterIdleExpiry(t *testing.T) {
 	o, socket, _ := testHoldOwner(t)
-	_, frame, _, _ := o.admit(fixRequest(1, "cycle"))
+	_, frame, _, _ := o.admit(t.Context(), fixRequest(1, "cycle"))
 	if frame.Type != "rerunning" {
 		t.Fatal(frame)
 	}
@@ -41,7 +41,7 @@ func TestReviewI1987StatusAfterIdleExpiry(t *testing.T) {
 func TestReviewI1987PausedTimerUsesCap(t *testing.T) {
 	o, _, clock := testHoldOwner(t)
 	clock.advance(20*time.Minute - time.Millisecond)
-	o.admit(holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
+	o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
 	first := o.expiryTimer()
 	clock.advance(time.Millisecond)
 	if o.expire() {
@@ -56,7 +56,7 @@ func TestReviewI1987PausedTimerUsesCap(t *testing.T) {
 func TestReviewI1987FailureAfterIdleExpiry(t *testing.T) {
 	o, _, clock := testHoldOwner(t)
 	request := fixRequest(1, "cycle")
-	_, frame, _, _ := o.admit(request)
+	_, frame, _, _ := o.admit(t.Context(), request)
 	if frame.Type != "rerunning" {
 		t.Fatal(frame)
 	}

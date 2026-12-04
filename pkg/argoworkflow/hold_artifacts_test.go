@@ -77,6 +77,24 @@ func TestHoldArtifactForwardedCredentials(t *testing.T) {
 	}
 }
 
+func TestHoldArtifactRemountCapabilitySpellings(t *testing.T) {
+	for _, capability := range []core.Capability{"SYS_ADMIN", "ALL", "CAP_SYS_ADMIN", "CAP_ALL", "sys_admin", "all", "cap_sys_admin", "Cap_All"} {
+		t.Run(string(capability), func(t *testing.T) {
+			w := sourceWorkflow()
+			leaf := &w.Spec.Templates[0]
+			leaf.Inputs.Artifacts = append(leaf.Inputs.Artifacts, wf.Artifact{Name: "data", Path: "/inputs/data", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "input"}}})
+			leaf.Container.SecurityContext = &core.SecurityContext{Capabilities: &core.Capabilities{Add: []core.Capability{capability}}}
+			entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
+			if entry.HoldEligible || entry.UnarmedReason() != "not armed: input data: can remount" {
+				t.Fatal("remount capability escaped the hold guard", entry)
+			}
+		})
+	}
+	if holdCanRemount(&core.SecurityContext{Capabilities: &core.Capabilities{Add: []core.Capability{"CAP_NET_ADMIN"}}}) {
+		t.Fatal("unrelated capability classified as remount access")
+	}
+}
+
 func checkForwardedArtifactCredentials(t *testing.T, route string) {
 	t.Helper()
 	w := sourceWorkflow()
