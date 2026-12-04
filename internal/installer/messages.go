@@ -87,6 +87,7 @@ func wrap(operation string, err error) error {
 }
 func problems() map[string]Problem {
 	result := map[string]Problem{
+		"holds-live":             {Reason: "holds are live", Remedy: "release or wait for holds to expire"},
 		"service-create":         {Reason: "This account cannot create Services.", Remedy: "Grant permission to create Services in the named namespace, then retry."},
 		"service-update":         {Reason: "This account cannot update Services.", Remedy: "Grant permission to update Services in the named namespace, then retry."},
 		"namespace-reserved":     {Reason: "System namespaces cannot hold an installation.", Remedy: "Choose another namespace for the server and pipelines."},
@@ -138,7 +139,6 @@ func problems() map[string]Problem {
 		"secret-input":           {Reason: "Secret input is missing, unreadable or larger than 1 MiB.", Remedy: "Read the value from standard input or a readable file; never pass it as a command argument."},
 		"store-starting":         {Reason: "The bundled store Pod is not running yet.", Remedy: "Wait for the owned store Pod to start within the installation deadline."},
 		"restore-exists":         {Reason: "The restore or backup destination already exists.", Remedy: "Choose a new file; inspect existing output before removing it."},
-		"restore-proof":          {Reason: "The selected database or archive does not match its recovery proof.", Remedy: "Use the matching authenticated backup, protocol, schema and audit head."},
 		"operation":              {Reason: "Another installation operation owns this profile.", Remedy: "Wait for that command to finish, then prepare and review again."},
 		"chart-timeout":          {Reason: "The chart phase did not finish before its deadline.", Remedy: "Check image pulls, storage and permissions, then rerun oberth install to repair and retry."},
 	}
@@ -213,6 +213,7 @@ func operationProblems() map[string]Problem {
 
 func backupProblems(catalogue map[string]Problem) map[string]Problem {
 	for code, entry := range map[string]Problem{
+		"restore-proof":         {Reason: "The selected database or archive does not match its recovery proof.", Remedy: "Use the matching authenticated backup, protocol, schema and audit head."},
 		"backup":                {Reason: "The encrypted database backup could not be completed.", Remedy: "Check the age key, archive, destination and reported cause; retry with complete input."},
 		"backup-destination":    {Reason: "The backup destination directory is missing or cannot be used.", Remedy: "Create its directory or choose a destination in an existing writable directory."},
 		"backup-staging":        {Reason: "The incomplete backup file is unavailable or has changed.", Remedy: "Inspect the destination and choose a new backup path."},

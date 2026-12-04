@@ -17,6 +17,7 @@ type Maintenance struct {
 	LiveState       func(context.Context) (stateport.Options, error)
 	Source          SnapshotPort
 	ActiveRuns      func(context.Context, string) (int, error)
+	LiveHolds       func(context.Context) (int, error)
 	AuthorityGrants func(context.Context) ([]stateport.GrantChange, error)
 	Options         stateport.Options
 
@@ -119,6 +120,9 @@ func (m Maintenance) Upgrade(ctx context.Context, p *UpgradePlan, approved strin
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.Engine.chartLimit()+m.Engine.waitLimit()+2*time.Minute)
 	defer cancel()
+	if _, err = m.upgradeRuns(ctx, p.Plan.choices.PipelineNamespace); err != nil {
+		return result, err
+	}
 	unlock, e := m.Engine.Credentials.lock()
 	if e != nil {
 		return result, e
@@ -275,11 +279,7 @@ func (m *Maintenance) prepareUpgrade(ctx context.Context, r Release, c Choices, 
 	if err = m.checkGrantDowngrade(ctx, r.Version(), p.history.baseline().Version); err != nil {
 		return fail(err)
 	}
-	active := m.ActiveRuns
-	if active == nil {
-		active = m.Engine.activeRuns
-	}
-	count, err := active(ctx, p.choices.PipelineNamespace)
+	count, err := m.upgradeRuns(ctx, p.choices.PipelineNamespace)
 	if err != nil {
 		return fail(err)
 	}
@@ -341,4 +341,24 @@ func (m Maintenance) validateUpgrade(r Release, o UpgradeOptions) error {
 	}
 
 	return nil
+}
+
+// Reuse the native run count; a terminal installation cannot have live holds.
+func (m Maintenance) upgradeRuns(ctx context.Context, namespace string) (int, error) {
+	active := m.ActiveRuns
+	if active == nil {
+		active = m.Engine.activeRuns
+	}
+	count, err := active(ctx, namespace)
+	if err != nil || count == 0 || m.LiveHolds == nil {
+		return count, err
+	}
+	holds, err := m.LiveHolds(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if holds > 0 {
+		return 0, described("holds-live", nil, fmt.Sprintf("%d holds are live; release or wait for holds to expire.", holds))
+	}
+	return count, nil
 }

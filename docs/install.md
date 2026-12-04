@@ -84,6 +84,7 @@ The installed setup skill includes CLI fallback when MCP Tasks are unavailable. 
 `codex mcp add oberth -- <line>` ([setup](agents.md#connect-the-tools)). For the footer, enable
 Custom status line in `/experimental`, restart and select Oberth runs in `/statusline`.
 ## Upgrade
+Upgrade/dry run refuse live holds; release or wait for holds to expire.
 When the review shows a schema change, take a storage-level copy of the data volume before applying.
 ```sh
 oberth upgrade --dry-run
@@ -265,6 +266,5 @@ This removes credentials, recovery material, records and backups. Select a live 
 | Terminal, default ports: install with `--context` | 8 | 3 |
 | Unattended, mapped ports: apply only, with `--yes --url --ssh-port` | 8 | 6 |
 | Agent, mapped ports: address and SSH port on both commands | 9 | 10 |
-
 Counts include registration refusal/retry; agents add dry-run command/flags. Required env: +1 flag.
 Three release commands assume no refusals; grants add approval/retries. `secret put`: three flags.

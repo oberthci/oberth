@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -96,7 +97,7 @@ func (s installationSession) snapshotSource() (*installationSnapshot, error) {
 
 func (s installationSession) maintenance(source *installationSnapshot) installer.Maintenance {
 	return installer.Maintenance{Engine: s.engine, Source: source,
-		Options: s.options, AuthorityGrants: source.authorityGrants,
+		Options: s.options, AuthorityGrants: source.authorityGrants, LiveHolds: source.liveHolds,
 		ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
 			return installationReleaseFiles(ctx, s.request, version)
 		}}
@@ -261,4 +262,26 @@ func (s installationSession) reviewRollback(out io.Writer) error {
 		return nil
 	}
 	return installationProblem("Rollback requires explicit approval.", "Run oberth rollback --dry-run to review the record, then oberth rollback --yes to apply it.")
+}
+
+func (s *installationSnapshot) liveHolds(ctx context.Context) (int, error) {
+	q := apicontract.RunListArgs{Held: true, Limit: 100}
+	count := 0
+	for {
+		var page apicontract.RunPage
+		if err := s.remote.Invoke(ctx, "run_list", q, &page); err != nil {
+			return 0, err
+		}
+		for _, run := range page.Runs {
+			var holds apicontract.HoldPage
+			if err := s.remote.Invoke(ctx, "run_hold_list", apicontract.RunHoldListArgs{ID: run.ID}, &holds); err != nil {
+				return 0, err
+			}
+			count += len(holds.Holds)
+		}
+		if page.NextCursor == "" {
+			return count, nil
+		}
+		q.Before = page.NextCursor
+	}
 }
