@@ -73,7 +73,7 @@ func TestSourceDeliveryReceiptWriteFailureStillPublishesCompletion(t *testing.T)
 		},
 		Stage: func(context.Context, sourcecontract.Binding) (sourcedelivery.Staged, error) {
 			return sourcedelivery.Staged{Body: io.NopCloser(strings.NewReader("source")), Bytes: 6}, nil
-		}, RecordSuccess: func(ctx context.Context, caller sourcedelivery.Caller, started time.Time) error {
+		}, RecordSuccess: func(ctx context.Context, caller sourcedelivery.Caller, started time.Time, _ sourcedelivery.LoadReceipt) error {
 			return f.o.recordDelivery(ctx, caller, runlog.InfrastructureReceipt{Kind: "source", StartedAt: started, Delivered: true})
 		}}
 	body, err := json.Marshal(sourcedelivery.LoadRequest{Locator: f.run.ID, Descriptor: sourcecontract.Descriptor{Version: 1, Kind: sourcecontract.Main}})

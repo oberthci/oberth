@@ -23,7 +23,10 @@ type InfrastructureReceipt struct {
 	StartedAt   time.Time `json:"started_at"`
 	FinishedAt  time.Time `json:"finished_at"`
 	Delivered   bool      `json:"delivered,omitempty"`
-	Uncertain   bool      `json:"-"` // A failed write retained only in this process.
+	// Main-source success records policy authority independently of Pod files.
+	AssistManifestKnown  bool   `json:"assist_manifest_known,omitempty"`
+	AssistManifestDigest string `json:"assist_manifest_digest,omitempty"`
+	Uncertain            bool   `json:"-"` // A failed write retained only in this process.
 }
 
 func (r InfrastructureReceipt) valid() bool {
@@ -56,6 +59,7 @@ func (s *Store) RecordInfrastructure(ctx context.Context, r InfrastructureReceip
 	}
 	for i, old := range saved.Infrastructure {
 		if old.sameDelivery(r) {
+			r = r.retainAssistManifest(old)
 			// Persist completion order, including success tombstones. A delayed
 			// failure writer cannot resurrect a superseded delivery failure.
 			if old == r || old.FinishedAt.After(r.FinishedAt) || old.FinishedAt.Equal(r.FinishedAt) && old.Delivered {
@@ -67,6 +71,14 @@ func (s *Store) RecordInfrastructure(ctx context.Context, r InfrastructureReceip
 	}
 	saved.Infrastructure = append(saved.Infrastructure, r)
 	return s.save(r.RunID, saved)
+}
+
+func (r InfrastructureReceipt) retainAssistManifest(old InfrastructureReceipt) InfrastructureReceipt {
+	// A later pin delivery or failure carries no new main-source policy.
+	if r.Kind == "source" && !r.AssistManifestKnown {
+		r.AssistManifestKnown, r.AssistManifestDigest = old.AssistManifestKnown, old.AssistManifestDigest
+	}
+	return r
 }
 
 // Infrastructure returns detached server receipts from the run's durable index.

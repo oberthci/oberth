@@ -10,6 +10,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
 func (o *holdOwner) sourceRoot() string {
@@ -25,7 +26,9 @@ func (o *holdOwner) captureEntry(ctx context.Context) {
 	}
 	ctx, cancel := context.WithDeadline(ctx, o.runtime.now().Add(min(o.remainingLocked(), 30*time.Second)))
 	defer cancel()
-	if o.delivered == nil {
+	if o.delivered == nil && o.manifestErr == nil {
+		// A failed delivery stays unavailable for this Pod. Authored commands
+		// and inspections can write this path after the first hold entry.
 		o.manifestErr = o.readManifest()
 	}
 	o.snapshot, o.captureErr = assistpatch.SnapshotRoot(ctx, o.sourceRoot())
@@ -40,7 +43,9 @@ func (o *holdOwner) readManifest() error {
 		return assistpatch.CaptureUnavailable()
 	}
 	o.manifest = m
-	o.delivered = maps.Clone(m.Files)
+	o.manifestDigest = sourcecontract.Digest(b)
+	o.delivered = make(map[string]assistpatch.Stamp, len(m.Files))
+	maps.Copy(o.delivered, m.Files)
 	return nil
 }
 func (o *holdOwner) acceptCapture() {
@@ -76,6 +81,11 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 	}
 	ctx, cancel := context.WithDeadline(ctx, o.runtime.now().Add(min(o.remainingLocked(), 30*time.Second)))
 	defer cancel()
+	// Only the server's own delivery receipt can authorize Pod-local policy.
+	// A missing/mismatched receipt permanently disables it for this owner.
+	if r.ManifestDigest == "" || r.ManifestDigest != o.manifestDigest {
+		o.manifestErr = assistpatch.CaptureUnavailable()
+	}
 	value, err := o.patchValue(ctx, r.Op)
 	if err != nil {
 		if r.Op == "capture" {

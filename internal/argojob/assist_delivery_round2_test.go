@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -112,12 +113,12 @@ func checkFreshAssistPolicyReads(t *testing.T, failed bool) {
 	t.Helper()
 	f := newPatchFixture(t)
 	f.base = patchArchive(t, map[string]string{"a": "C a\n", ".gitignore": "cache/\n"})
+	if failed {
+		f.base = patchArchive(t, map[string]string{".gitignore": strings.Repeat("x", assistpatch.MaxManifest/2+1)})
+	}
 	source, reads := f.e.config.AssistSource, 0
 	f.e.config.AssistSource = func(ctx context.Context, b sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
 		reads++
-		if failed {
-			return nil, nil, io.ErrUnexpectedEOF
-		}
 		return source(ctx, b)
 	}
 	for _, pod := range []string{"a", "b", "c"} {

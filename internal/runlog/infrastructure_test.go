@@ -2,6 +2,7 @@ package runlog
 
 import (
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -38,6 +39,33 @@ func TestInfrastructureReceiptSurvivesConcurrentCaptureAndReopen(t *testing.T) {
 	if err != nil || len(other) != 0 {
 		t.Fatal("cross-run receipt", other, err)
 	}
+}
+
+func TestAssistManifestRecordSurvivesPinsAndReopen(t *testing.T) {
+	s := newStore(t, 4096)
+	r := InfrastructureReceipt{RunID: "run", WorkflowUID: "workflow", NodeID: "node", Step: "build", PodUID: "pod", Kind: "source", StartedAt: time.Unix(100, 0), FinishedAt: time.Unix(101, 0), Delivered: true, AssistManifestKnown: true, AssistManifestDigest: strings.Repeat("a", 64)}
+	if err := s.RecordInfrastructure(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	pin := r
+	pin.AssistManifestKnown, pin.AssistManifestDigest = false, ""
+	pin.FinishedAt = r.FinishedAt.Add(time.Second)
+	if err := s.RecordInfrastructure(t.Context(), pin); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(t.Context(), s.directory, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reopened.Close() }()
+	checkAssistManifestRecord(t, reopened, r)
+	// An explicitly unavailable main delivery must supersede the old policy.
+	r.FinishedAt = pin.FinishedAt.Add(time.Second)
+	r.AssistManifestDigest = ""
+	if err := reopened.RecordInfrastructure(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	checkAssistManifestRecord(t, reopened, r)
 }
 
 func TestInfrastructureSuccessSupersedesFailureAcrossReopenAndWriteOrder(t *testing.T) {
@@ -95,5 +123,16 @@ func TestInfrastructureReceiptRejectsInvalidIdentity(t *testing.T) {
 	got, err := s.Infrastructure(t.Context(), "run")
 	if err != nil || len(got) != 0 {
 		t.Fatal(got, err)
+	}
+}
+
+func checkAssistManifestRecord(t *testing.T, s *Store, want InfrastructureReceipt) {
+	t.Helper()
+	got, err := s.Deliveries(t.Context(), want.RunID)
+	if err != nil || len(got) != 1 {
+		t.Fatal("main-source receipt unavailable", got, err)
+	}
+	if !got[0].AssistManifestKnown || got[0].AssistManifestDigest != want.AssistManifestDigest {
+		t.Fatal("main-source policy authority changed", got, want)
 	}
 }

@@ -118,3 +118,31 @@ func TestFreshDeliveryWithFullRunCache(t *testing.T) {
 		t.Fatal("fresh delivery retained an overflow cache slot")
 	}
 }
+
+func TestDeliveryPolicyCacheLeavesOnePatchReservation(t *testing.T) {
+	m := NewMemory()
+	policy := make([]byte, workBytes/2-4096-len(".gitignore")-128)
+	for _, id := range []string{"first", "second", "overflow"} {
+		if err := m.Delivery(t.Context(), id, func(s *State, _ bool) error {
+			s.PolicyChecked = true
+			s.Ignores = map[string][]byte{".gitignore": policy}
+			return nil
+		}); err != nil {
+			t.Fatal("policy pressure refused sealed source", err)
+		}
+	}
+	if err := m.With(t.Context(), "patch", func(*State, bool) error {
+		return context.Canceled // Exercise, then release the whole work reservation.
+	}); !errors.Is(err, context.Canceled) {
+		t.Fatal("cached fresh policies crowded out patch work", err)
+	}
+	if m.used != GlobalBytes-workBytes || len(m.runs["overflow"].state.Ignores) != 0 || m.runs["overflow"].state.PolicyErr == nil {
+		t.Fatal("policy overflow did not retain headroom and its refusal", m.used)
+	}
+	for _, id := range []string{"first", "second", "overflow"} {
+		m.Drop(id)
+	}
+	if m.used != 0 || len(m.runs) != 0 {
+		t.Fatal("dropping policy cache leaked its charge", m.used)
+	}
+}

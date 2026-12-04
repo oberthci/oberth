@@ -8,6 +8,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -117,10 +118,18 @@ func (e *Executor) freshAssistManifest(ctx context.Context, d AssistDelivery, so
 	b, r := source.binding, source.run
 	if !cached.PolicyChecked {
 		base, err := e.patchBase(ctx, b, nil)
-		cached.PolicyChecked, cached.PolicyErr = true, err
-		if err == nil {
-			cached.Ignores, cached.IgnoredTracked, cached.Tracked = base.Ignores, base.IgnoredTracked, holdTrackedOutputs(r.Admission.Workflow, base.Tracked)
+		if err != nil {
+			// Sealed-source bounds are fixed; transport and cancellation failures
+			// must allow the next physical Pod to try policy preparation again.
+			cached.PolicyChecked = fixedAssistPolicyRefusal(err)
+			if cached.PolicyChecked {
+				cached.PolicyErr = err
+			}
+			e.assistDeliveryWarning(ctx, d.RunID, "assist policy read failed", err)
+			return nil
 		}
+		cached.PolicyChecked, cached.PolicyErr = true, nil
+		cached.Ignores, cached.IgnoredTracked, cached.Tracked = base.Ignores, base.IgnoredTracked, holdTrackedOutputs(r.Admission.Workflow, base.Tracked)
 	}
 	if cached.PolicyErr != nil {
 		e.assistDeliveryWarning(ctx, d.RunID, "assist policy read failed", cached.PolicyErr)
@@ -135,6 +144,14 @@ func (e *Executor) freshAssistManifest(ctx context.Context, d AssistDelivery, so
 		return nil
 	}
 	return manifest
+}
+
+func fixedAssistPolicyRefusal(err error) bool {
+	switch publicerr.Classify(err).Reason() {
+	case assistpatch.CapacityReason, "assist inventory too large", "patch file type unsupported", "patch exceeds byte bound", "assist ignore rules too large":
+		return true
+	}
+	return false
 }
 
 func (e *Executor) assistDeliveryWarning(ctx context.Context, id, reason string, cause error) {

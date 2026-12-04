@@ -53,9 +53,9 @@ func (s *Server) load(ctx context.Context, w http.ResponseWriter, r *http.Reques
 	}
 	load := transfer{request: request, admission: run.Admission.Digest, index: index, stage: staged}
 	load.stage.Body = &failureReader{ReadCloser: staged.Body, fail: func(err error) error { return s.recordFailure(ctx, run.caller, started, err) }}
-	load.success = func() error {
+	load.success = func(receipt LoadReceipt) error {
 		if s.config.RecordSuccess != nil {
-			return s.config.RecordSuccess(deliveryContext(ctx), run.caller, started)
+			return s.config.RecordSuccess(deliveryContext(ctx), run.caller, started, receipt)
 		}
 		return nil
 	}

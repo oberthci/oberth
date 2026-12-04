@@ -61,7 +61,7 @@ type Config struct {
 	Budgets       *Budgets
 	Now           func() time.Time
 	RecordFailure func(context.Context, Caller, time.Time) error
-	RecordSuccess func(context.Context, Caller, time.Time) error
+	RecordSuccess func(context.Context, Caller, time.Time, LoadReceipt) error
 	BeginDelivery func(context.Context, Caller) (context.Context, func(), error)
 }
 type Server struct {
@@ -328,7 +328,7 @@ type transfer struct {
 	admission string
 	index     int
 	stage     Staged
-	success   func() error
+	success   func(LoadReceipt) error
 }
 
 func (s *Server) send(ctx context.Context, w http.ResponseWriter, t transfer) {
@@ -373,7 +373,7 @@ func (s *Server) send(ctx context.Context, w http.ResponseWriter, t transfer) {
 		outcome(w, "unavailable")
 		return
 	}
-	if t.success != nil && t.success() != nil {
+	if t.success != nil && t.success(receipt) != nil {
 		outcome(w, "unavailable")
 	}
 	w.Header().Set(ReceiptTrailer, value)

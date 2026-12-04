@@ -146,6 +146,7 @@ func TestHeldPatchCapturesInFlightSource(t *testing.T) {
 	captureTime := time.Unix(100, 0)
 	f.e.config.Now = func() time.Time { return captureTime }
 	f.e.config.Infrastructure = logs
+	f.recordManifest(t, h, f.pods.owners[h.PodName].manifestDigest)
 	// Pending init has already fetched source. Another delivery is absent from
 	// the native snapshot, but its source receipt still requires invalidation.
 	for _, path := range []string{"a", "legacy", "future"} {

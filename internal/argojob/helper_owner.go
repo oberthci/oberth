@@ -27,6 +27,7 @@ type holdOwner struct {
 	candidate       assistpatch.Capture
 	captureErr      error
 	manifestErr     error
+	manifestDigest  string
 	inputs          []holdInputSnapshot
 	inputErr        error
 	captured        bool

@@ -115,6 +115,8 @@ func holdClientOption(request *holdRequest, option, value string) error {
 		request.Generation = n
 	case "--operation-id":
 		request.OperationID = value
+	case "--manifest-digest":
+		request.ManifestDigest = value
 	default:
 		return fmt.Errorf("unknown option %s", strings.TrimSpace(option))
 	}

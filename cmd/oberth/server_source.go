@@ -39,8 +39,8 @@ func (o *serverOwners) sourcePart(ctx context.Context) (Part, error) {
 	}}
 	source := sourcedelivery.New(sourcedelivery.Config{Authenticate: authentication.Authenticate, Run: o.sourceRun, Stage: o.cache.Stage, Overlay: o.assistSource, BeginDelivery: o.beginSourceDelivery, Now: o.c.clock.Now, Budgets: &budgets, Metric: o.sourceObservation, Permits: &o.c.health.source.permits, RecordFailure: func(ctx context.Context, caller sourcedelivery.Caller, started time.Time) error {
 		return o.recordDelivery(ctx, caller, runlog.InfrastructureReceipt{Kind: "source", StartedAt: started})
-	}, RecordSuccess: func(ctx context.Context, caller sourcedelivery.Caller, started time.Time) error {
-		return o.recordDelivery(ctx, caller, runlog.InfrastructureReceipt{Kind: "source", StartedAt: started, Delivered: true})
+	}, RecordSuccess: func(ctx context.Context, caller sourcedelivery.Caller, started time.Time, receipt sourcedelivery.LoadReceipt) error {
+		return o.recordDelivery(ctx, caller, runlog.InfrastructureReceipt{Kind: "source", StartedAt: started, Delivered: true, AssistManifestKnown: receipt.Descriptor.Kind == sourcecontract.Main, AssistManifestDigest: receipt.ManifestDigest})
 	}})
 	secrets := o.secretDeliveryHandler(o.brokerAuthentication().Authenticate)
 	mux := http.NewServeMux()

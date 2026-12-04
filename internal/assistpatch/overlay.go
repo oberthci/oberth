@@ -260,11 +260,11 @@ func (m *Memory) acquire(id string, reservation int) (*slot, error) {
 	return s, nil
 }
 
-// Called with mu held. Optional policy cannot consume memory already reserved
-// for patch work; remember the failed cache attempt in the bounded run slot.
+// Called with mu held. Optional policy leaves room for one more patch-work
+// reservation; remember the failed cache attempt in the bounded run slot.
 func (m *Memory) commit(s *slot, current State, reservation int) {
 	charge := current.Size()
-	if reservation == 0 && m.used-s.charge+charge > GlobalBytes {
+	if reservation == 0 && m.used-s.charge+charge+workBytes > GlobalBytes {
 		current = s.state
 		if !s.present {
 			current = Empty()

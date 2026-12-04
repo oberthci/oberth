@@ -64,6 +64,7 @@ func (o *serverOwners) recordDelivery(ctx context.Context, caller sourcedelivery
 	}
 	r.Kind = result.Kind
 	r.StartedAt, r.FinishedAt, r.Delivered = result.StartedAt, finished, result.Delivered
+	r.AssistManifestKnown, r.AssistManifestDigest = result.AssistManifestKnown, result.AssistManifestDigest
 	return o.persistDelivery(ctx, r)
 }
 

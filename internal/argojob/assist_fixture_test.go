@@ -20,6 +20,7 @@ import (
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
@@ -103,7 +104,12 @@ func newPatchFixture(t *testing.T) *patchFixture {
 		t.Fatal(err)
 	}
 	f.runs.SeedRun(r)
-	f.e = New(Config{Now: func() time.Time { return time.Unix(100, 0) }, Runs: f.runs, Pods: f.pods, AssistSource: func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
+	logs, err := runlog.Open(t.Context(), t.TempDir(), 64<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = logs.Close() })
+	f.e = New(Config{Now: func() time.Time { return time.Unix(100, 0) }, Runs: f.runs, Pods: f.pods, Infrastructure: logs, AssistSource: func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
 		tree := map[string]int64{}
 		gz, err := gzip.NewReader(bytes.NewReader(f.base))
 		if err != nil {
@@ -162,6 +168,7 @@ func (f *patchFixture) hold(t *testing.T, name string, archive []byte, manifest 
 	f.pods.runtimes[name] = r
 	f.pods.owners[name] = owner
 	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "patch-run", Step: name, NodeID: name, PodUID: "uid-" + name, Generation: 1}, PodName: name, State: "held"}
+	f.recordManifest(t, h, sourcecontract.Digest(manifest))
 	current, err := f.runs.Run(t.Context(), h.RunID)
 	if err != nil {
 		t.Fatal(err)
@@ -171,6 +178,16 @@ func (f *patchFixture) hold(t *testing.T, name string, archive []byte, manifest 
 		t.Fatal(err)
 	}
 	return h, root
+}
+
+func (f *patchFixture) recordManifest(t *testing.T, h model.LiveHold, digest string) {
+	t.Helper()
+	logs := f.e.config.Infrastructure.(*runlog.Store)
+	now := f.e.config.Now()
+	err := logs.RecordInfrastructure(t.Context(), runlog.InfrastructureReceipt{RunID: h.RunID, WorkflowUID: "native", NodeID: h.NodeID, Step: h.Step, PodUID: h.PodUID, Kind: "source", StartedAt: now, FinishedAt: now, Delivered: true, AssistManifestKnown: true, AssistManifestDigest: digest})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 func (f *patchFixture) fold(t *testing.T, h model.LiveHold) error {
 	t.Helper()

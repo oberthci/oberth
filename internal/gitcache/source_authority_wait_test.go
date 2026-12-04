@@ -130,7 +130,10 @@ func (f *sourceWaitCase) config(change string) sourcedelivery.Config {
 			digest = strings.Repeat("b", 64)
 		}
 		return sourcedelivery.Run{Namespace: "runs", Workflow: "workflow", UID: "workflow-uid", Terminal: change == "terminal" && f.changed.Load(), Admission: admissioncontract.PreparedView{RunID: "run", Digest: digest, SourceBindings: []sourcecontract.Binding{f.binding}}}, nil
-	}, RecordSuccess: func(context.Context, sourcedelivery.Caller, time.Time) error { f.receipts.Add(1); return nil }}
+	}, RecordSuccess: func(context.Context, sourcedelivery.Caller, time.Time, sourcedelivery.LoadReceipt) error {
+		f.receipts.Add(1)
+		return nil
+	}}
 }
 
 func (f *sourceWaitCase) checkResponse(t *testing.T, w *httptest.ResponseRecorder) {

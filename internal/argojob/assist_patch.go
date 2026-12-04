@@ -32,7 +32,11 @@ func (e *Executor) patchRPC(ctx context.Context, h model.LiveHold, op string, va
 	defer cancel()
 	out, diagnostic := &boundedOutput{limit: assistpatch.MaxWire}, &boundedOutput{limit: 4096}
 	id := "patch-" + op
-	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, op, id), Out: out, Err: diagnostic})
+	command, err := e.patchOperation(ctx, h, op, id)
+	if err != nil {
+		return err
+	}
+	err = e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: out, Err: diagnostic})
 	f, _, ok := holdReply(diagnostic.body.Bytes())
 	if err != nil || !ok || f.Type != "exit" || f.Code != 0 || out.truncated {
 		return patchRPCFailure(f, ok)

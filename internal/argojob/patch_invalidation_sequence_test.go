@@ -33,6 +33,7 @@ func TestHeldPatchLinearRerunIsFresh(t *testing.T) {
 		}
 	})
 	f.e.config.Infrastructure = logs
+	f.recordManifest(t, h, f.pods.owners[h.PodName].manifestDigest)
 	before := f.e.config.Now().Add(-time.Second)
 	if err := logs.RecordInfrastructure(t.Context(), runlog.InfrastructureReceipt{RunID: h.RunID, WorkflowUID: "native", NodeID: "a", Step: "a", PodUID: h.PodUID, Kind: "source", StartedAt: before, FinishedAt: before, Delivered: true}); err != nil {
 		t.Fatal(err)

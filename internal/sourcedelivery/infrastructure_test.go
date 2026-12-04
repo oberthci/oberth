@@ -86,7 +86,7 @@ func TestSourceDatabaseFailureAfterDeliveryDeadlineIsTerminal(t *testing.T) {
 func TestSourceCompletionSurvivesReceiptWriteFailure(t *testing.T) {
 	c := deliveryRulesConfig()
 	calls := 0
-	c.RecordSuccess = func(context.Context, sourcedelivery.Caller, time.Time) error {
+	c.RecordSuccess = func(context.Context, sourcedelivery.Caller, time.Time, sourcedelivery.LoadReceipt) error {
 		calls++
 		return errors.New("index unavailable")
 	}
