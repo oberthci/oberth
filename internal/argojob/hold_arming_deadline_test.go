@@ -136,10 +136,19 @@ func prepareDeadlineDocument(t *testing.T, document []byte, templates ...*wf.Wor
 
 func prepareArmingDocument(t *testing.T, document []byte, policy argoworkflow.Policy, templates ...*wf.WorkflowTemplate) *admissioncontract.PreparedAdmission {
 	t.Helper()
+	return prepareArmingRequest(t, armingRequest(t, document), policy, templates...)
+}
+
+func armingRequest(t *testing.T, document []byte) admissioncontract.PrepareRequest {
+	t.Helper()
 	sha, blob := strings.Repeat("a", 40), strings.Repeat("b", 40)
-	r := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: "forge/org/repo", RunID: "run-0000000000000001", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
+	return admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: "forge/org/repo", RunID: "run-0000000000000001", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: "forge/org/repo", Commit: sha}, ObjectSHA: sha, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: account(t, identityname.PipelineCI, "")}}
+}
+
+func prepareArmingRequest(t *testing.T, r admissioncontract.PrepareRequest, policy argoworkflow.Policy, templates ...*wf.WorkflowTemplate) *admissioncontract.PreparedAdmission {
+	t.Helper()
 	for _, path := range []string{"oberth/policy/names", "oberth/policy/identity"} {
 		r.Grants = append(r.Grants, admissioncontract.GrantEvidence{Repository: r.Repository, File: r.SelectedFile, Step: "lint-and-guards-pass", Kind: "secret", Path: path, Revision: "operator-approval", State: admissioncontract.StateVerified})
 	}
@@ -151,7 +160,7 @@ func prepareArmingDocument(t *testing.T, document []byte, policy argoworkflow.Po
 	e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: accounts}})
 	hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repository, File: r.SelectedFile, Assist: true, HoldTTL: 20 * time.Minute, HelperImage: secretHelperTestImage})
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
-		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: r.SourceReceipt.Revision, Export: sourcecontract.Export{Ref: sourcecontract.Ref{Name: r.Ref, ObjectSHA: sha, CommitSHA: sha}, DefaultBranch: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha}}}, nil
+		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: r.SourceReceipt.Revision, Export: sourcecontract.Export{Ref: sourcecontract.Ref{Name: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA}, DefaultBranch: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA}}}, nil
 	}
 	if len(templates) > 0 {
 		policy.TemplateGetter = func(_ context.Context, name string) (*wf.WorkflowTemplate, error) {

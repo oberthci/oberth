@@ -18,12 +18,17 @@ type holdVolumeLink struct {
 	perRun bool
 }
 
-func (f *holdArtifactFlow) persistedVolumeOrigins() {
+func (f *holdArtifactFlow) persistedOrigins() {
 	// Find every possible secret writer, including relays that run later in
 	// this run. Their named PVCs may already contain bytes from an earlier run.
 	flow := *f
 	flow.reasons, flow.events, flow.target = maps.Clone(f.reasons), slices.Clone(f.events), nil
 	flow.propagate()
+	for object, persisted := range f.persistedObjects {
+		if persisted {
+			f.add(object, flow.reasons[object])
+		}
+	}
 	for from, links := range f.volumeLinks {
 		for _, link := range links {
 			if !link.perRun {

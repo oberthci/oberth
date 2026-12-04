@@ -85,7 +85,6 @@ func checkSecretParameterAdmission(t *testing.T, shape, output, sink string) {
 		ref = "{{" + shape + ".produce.outputs.result}}"
 	case "expression":
 		ref = "{{=" + shape + "['produce'].outputs.parameters.data}}"
-		reason = "input origin unknown"
 	case "env expression":
 		ref = "{{=$env['" + shape + "']['produce']['outputs']['parameters']['data']}}"
 		reason = "input origin unknown"

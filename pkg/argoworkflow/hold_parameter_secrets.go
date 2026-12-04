@@ -6,8 +6,6 @@ import (
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/expr-lang/expr/ast"
-	"github.com/expr-lang/expr/parser"
 )
 
 func (f *holdArtifactFlow) link(from, to slot) {
@@ -62,7 +60,7 @@ func (f *holdArtifactFlow) values(parent *node, to slot, value any) {
 	}
 	walkStrings(raw, func(path, value string) string {
 		if (path == "expression" || strings.HasSuffix(path, ".expression") || strings.HasSuffix(path, ".fromExpression")) && value != "" {
-			f.expression(to, value)
+			f.expression(parent, to, value)
 		}
 		for _, tag := range holdTemplateTag.FindAllString(value, -1) {
 			f.parameterReference(parent, to, strings.TrimSpace(tag[2:len(tag)-2]))
@@ -75,27 +73,29 @@ func (f *holdArtifactFlow) parameterReference(parent *node, to slot, reference s
 	parts := strings.Split(reference, ".")
 	switch {
 	case strings.HasPrefix(reference, "="):
-		// Admission permits this exact resource-manifest encoding. Base64
-		// preserves the named input's provenance, including secret taint.
-		if match := resourceEncodedInput.FindStringSubmatch("{{" + reference + "}}"); parent != nil && parent.template.Resource != nil && match != nil {
-			f.inputParameterReference(parent, to, []string{"inputs", "parameters", match[1]})
-			return
-		}
-		// Computed and indexed references need not expose a statically named
-		// producer. Refuse rather than certify an expression's data origin.
-		f.expression(to, strings.TrimPrefix(reference, "="))
+		f.expression(parent, to, strings.TrimPrefix(reference, "="))
 	case parts[0] == "workflow":
 		f.globalReference(to, reference)
 	case parts[0] == "inputs":
 		f.inputParameterReference(parent, to, parts)
 	case parts[0] == "tasks" || parts[0] == "steps":
-		f.outputReference(parent, to, parts)
+		if len(parts) == 3 && slices.Contains([]string{"message", "exitCode"}, parts[2]) {
+			f.add(to, "origin unknown")
+		} else {
+			f.outputReference(parent, to, parts)
+		}
 	case strings.ContainsAny(reference, "[]"):
 		f.add(to, "origin unknown")
 	}
 }
 
 func (f *holdArtifactFlow) globalReference(to slot, reference string) {
+	if reference == "workflow.failures" {
+		// Termination messages can contain bytes from any step, even one
+		// without declared outputs. Their origin cannot be certified.
+		f.add(to, "origin unknown")
+		return
+	}
 	if reference == "workflow.parameters" {
 		for name := range f.globals {
 			if strings.HasPrefix(name, "workflow.parameters.") {
@@ -127,27 +127,6 @@ func (f *holdArtifactFlow) inputParameterReference(parent *node, to slot, parts 
 		f.link(slot{parent, "param-in:" + parts[2]}, to)
 	} else {
 		f.add(to, "origin unknown")
-	}
-}
-
-func (f *holdArtifactFlow) expression(to slot, value string) {
-	tree, err := parser.Parse(value)
-	if err != nil {
-		f.add(to, "origin unknown")
-		return
-	}
-	visitor := holdDataReferences{}
-	ast.Walk(&tree.Node, &visitor)
-	if visitor.found {
-		f.add(to, "origin unknown")
-	}
-}
-
-type holdDataReferences struct{ found bool }
-
-func (v *holdDataReferences) Visit(node *ast.Node) {
-	if identifier, ok := (*node).(*ast.IdentifierNode); ok {
-		v.found = v.found || slices.Contains([]string{"$env", "inputs", "outputs", "tasks", "steps", "workflow"}, identifier.Value)
 	}
 }
 

@@ -47,14 +47,15 @@ func holdArtifactSecrets(t *wf.Template) bool {
 }
 
 type holdArtifactFlow struct {
-	reasons        map[slot]admissioncontract.HoldRefusal
-	links          map[slot][]slot
-	events         []slot
-	globals        map[string]bool
-	dynamicGlobals bool
-	volumeLinks    map[slot][]holdVolumeLink
-	order          *holdVolumeOrdering
-	target         *node
+	reasons          map[slot]admissioncontract.HoldRefusal
+	links            map[slot][]slot
+	events           []slot
+	globals          map[string]bool
+	dynamicGlobals   bool
+	persistedObjects map[slot]bool
+	volumeLinks      map[slot][]holdVolumeLink
+	order            *holdVolumeOrdering
+	target           *node
 }
 
 func (f *holdArtifactFlow) add(s slot, reason admissioncontract.HoldRefusal) {
@@ -99,6 +100,7 @@ func (g *graph) holdArtifactOrigins() map[slot]admissioncontract.HoldRefusal {
 		}
 		f.call(nil, &root)
 	}
+	f.resourceObjects(g)
 	f.sharedVolumes(g)
 	return f.origins(g)
 }
@@ -108,7 +110,7 @@ func (f *holdArtifactFlow) origins(g *graph) map[slot]admissioncontract.HoldRefu
 		f.propagate()
 		return f.reasons
 	}
-	f.persistedVolumeOrigins()
+	f.persistedOrigins()
 	origins := map[slot]admissioncontract.HoldRefusal{}
 	for _, n := range g.nodes {
 		flow := *f
@@ -127,7 +129,13 @@ func (f *holdArtifactFlow) propagate() {
 	for i := 0; i < len(f.events); i++ {
 		from := f.events[i]
 		for _, to := range f.links[from] {
-			f.add(to, f.reasons[from])
+			reason := f.reasons[from]
+			if f.persistedObjects[to] {
+				// A named object may retain bytes from another run. Its
+				// current writer cannot certify the stored data's origin.
+				reason = "origin unknown"
+			}
+			f.add(to, reason)
 		}
 		// A future writer cannot seed a per-run claim in the target's time
 		// window, even through a concurrent relay. Named PVCs can already

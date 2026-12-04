@@ -1,0 +1,46 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata: {generateName: ex-}
+spec:
+  entrypoint: main
+  arguments: {parameters: [{name: mode, value: a}, {name: other, value: b}]}
+  templates:
+  - name: main
+    steps:
+    - - name: tok
+        template: tok
+    - - name: lit
+        template: use1
+        arguments: {parameters: [{name: v, value: "{{=workflow.parameters['mode'] == 'a' ? workflow.parameters['other'] : ''}}"}]}
+      - name: sec
+        template: use2
+        arguments: {parameters: [{name: v, value: "{{=steps['tok'].status == 'Succeeded' ? steps['tok'].outputs.parameters['t'] : '{}'}}"}]}
+      - name: dyn
+        template: use3
+        arguments: {parameters: [{name: v, value: "{{=toJson(steps)}}"}]}
+  - name: tok
+    container:
+      image: alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+      command: [sh, -c, "printf %s \"$T\" > /tmp/t"]
+      env: [{name: T, valueFrom: {secretKeyRef: {name: s, key: k}}}]
+    outputs: {parameters: [{name: t, valueFrom: {path: /tmp/t}}]}
+  - name: use
+    inputs: {parameters: [{name: v}]}
+    container:
+      image: alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+      command: [sh, -c, "echo {{inputs.parameters.v}} | wc -c"]
+  - name: use1
+    inputs: {parameters: [{name: v}]}
+    container:
+      image: alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+      command: [sh, -c, "echo {{inputs.parameters.v}} | wc -c"]
+  - name: use2
+    inputs: {parameters: [{name: v}]}
+    container:
+      image: alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+      command: [sh, -c, "echo {{inputs.parameters.v}} | wc -c"]
+  - name: use3
+    inputs: {parameters: [{name: v}]}
+    container:
+      image: alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+      command: [sh, -c, "echo {{inputs.parameters.v}} | wc -c"]

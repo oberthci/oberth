@@ -1,0 +1,55 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata: {generateName: relay-}
+spec:
+  entrypoint: main
+  templates:
+  - name: main
+    dag:
+      tasks:
+      - name: tok
+        template: tok
+      - name: put
+        template: put
+        dependencies: [tok]
+        arguments: {parameters: [{name: t, value: "{{tasks.tok.outputs.parameters.t}}"}]}
+      - name: read
+        template: read
+        dependencies: [put]
+      - name: use
+        template: use
+        dependencies: [read]
+        arguments: {parameters: [{name: v, value: "{{tasks.read.outputs.parameters.v}}"}]}
+  - name: tok
+    container:
+      image: alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+      command: [sh, -c, "printf %s \"$T\" > /tmp/t"]
+      env: [{name: T, valueFrom: {secretKeyRef: {name: s, key: k}}}]
+    outputs: {parameters: [{name: t, valueFrom: {path: /tmp/t}}]}
+  - name: put
+    inputs: {parameters: [{name: t}]}
+    resource:
+      action: create
+      manifest: |
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: relay-{{workflow.name}}
+          namespace: ci
+          annotations:
+            x: "{{=sprig.b64enc(inputs.parameters['t'])}}"
+  - name: read
+    resource:
+      action: get
+      manifest: |
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: relay-{{workflow.name}}
+          namespace: ci
+    outputs: {parameters: [{name: v, valueFrom: {jqFilter: "."}}]}
+  - name: use
+    inputs: {parameters: [{name: v}]}
+    container:
+      image: alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+      command: [sh, -c, "echo {{inputs.parameters.v}} | wc -c"]
