@@ -46,7 +46,7 @@ func (l serverLogs) readLiveLog(ctx context.Context, r stateport.Run, q runlog.R
 		}) {
 			break
 		}
-		source, err := l.owner.native.OpenLog(ctx, binding, entry, false)
+		source, err := l.owner.native.OpenLogPreview(ctx, binding, entry)
 		if err != nil {
 			return nil, runlog.Meta{}, err
 		}

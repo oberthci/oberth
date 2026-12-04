@@ -49,7 +49,19 @@ func (e *Executor) OpenLog(ctx context.Context, b nativebinding.RunBinding, entr
 	return e.openLog(ctx, b, entry, logReadOptions{follow: follow})
 }
 
-type logReadOptions struct{ follow, collection bool }
+// OpenLogPreview requires a ready container in addition to the live binding.
+// Hold discovery tolerates probe lag; an optional preview can wait for readiness.
+func (e *Executor) OpenLogPreview(ctx context.Context, b nativebinding.RunBinding, entry runlog.ContainerLog) (io.ReadCloser, error) {
+	return e.openLog(ctx, b, entry, logReadOptions{preview: true})
+}
+
+type logReadOptions struct{ follow, collection, preview bool }
+
+func (o logReadOptions) ready(p *core.Pod, container string) bool {
+	return !o.preview || p != nil && slices.ContainsFunc(p.Status.ContainerStatuses, func(c core.ContainerStatus) bool {
+		return c.Name == container && c.State.Running != nil && c.Ready
+	})
+}
 
 func (e *Executor) unpackedLog(ctx context.Context, b nativebinding.RunBinding, options logReadOptions) (*wf.Workflow, error) {
 	// Verified live reads need the same versioned graph as hold discovery.
@@ -79,6 +91,9 @@ func (e *Executor) openLog(ctx context.Context, b nativebinding.RunBinding, entr
 	if !ok || !logBinding(w, n, p, entry) {
 		return nil, ownership(nil)
 	}
+	if !options.ready(p, entry.Container) {
+		return nil, unavailable(nil)
+	}
 	if err := e.logReadBudget(ctx, options.collection); err != nil {
 		return nil, err
 	}
@@ -94,6 +109,10 @@ func (e *Executor) openLog(ctx context.Context, b nativebinding.RunBinding, entr
 	if err != nil || !logBinding(w, n, again, entry) {
 		_ = stream.Close()
 		return nil, ownership(err)
+	}
+	if !options.ready(again, entry.Container) {
+		_ = stream.Close()
+		return nil, unavailable(nil)
 	}
 	return stream, nil
 }

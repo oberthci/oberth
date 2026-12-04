@@ -68,7 +68,7 @@ func assertCapturedCursor(t *testing.T, reader serverLogs, run stateport.Run, po
 }
 
 func TestLivePreviewFailurePreservesRetainedReply(t *testing.T) {
-	for _, change := range []string{"running", "unknown", "rerunning", "source", "replaced pod", "reservation", "missing reservation"} {
+	for _, change := range []string{"running", "running after open", "unknown", "rerunning", "source", "replaced pod", "reservation", "missing reservation"} {
 		t.Run(change, func(t *testing.T) {
 			reader, run, pods, _ := liveServerLogReader(t)
 			ctx := liveLogContext(t)
@@ -83,6 +83,9 @@ func TestLivePreviewFailurePreservesRetainedReply(t *testing.T) {
 				}
 				if !got.Meta.Follow || got.Meta.LivePreview || got.Content != "" {
 					t.Fatal("preview failure cannot follow", got, err)
+				}
+				if change == "running after open" && !pods.closed {
+					t.Fatal("unready preview source was not closed")
 				}
 			}
 		})
@@ -114,6 +117,8 @@ func changeLivePreview(ctx context.Context, pods *liveLogPods, change string) co
 	switch change {
 	case "running":
 		pods.Object.Status.ContainerStatuses[0].Ready = false
+	case "running after open":
+		pods.OnLogs = func() { pods.Object.Status.ContainerStatuses[0].Ready = false }
 	case "unknown":
 		pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return io.ErrUnexpectedEOF }
 	case "rerunning":
