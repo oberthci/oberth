@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -161,7 +162,6 @@ func holdListingReason(err error) string {
 	return strings.TrimSuffix(p.Reason(), "; push for a full run")
 }
 
-const holdWaitingReason = "waiting for another step"
 const holdWaitingDetail = "waiting: another step is still running"
 const holdWaitingRemedy = "Inspect the held step now; retry resume after the other step finishes."
 
@@ -185,8 +185,16 @@ func retryHoldRefusal(reason, detail string) error {
 	return &holdRecoveryError{resumeRefusal(reason, detail), holdRetry}
 }
 
-func siblingWait() error {
-	p := publicerr.New(publicerr.InvalidTransition, holdWaitingReason, holdWaitingRemedy, nil)
+func siblingWait(steps map[string]bool) error {
+	if len(steps) == 0 {
+		return nil
+	}
+	suffix := "s"
+	if len(steps) == 1 {
+		suffix = ""
+	}
+	reason := fmt.Sprintf("resume after %d active step%s", len(steps), suffix)
+	p := publicerr.New(publicerr.InvalidTransition, reason, holdWaitingRemedy, nil)
 	p.Detail = holdWaitingDetail
 	return &holdRecoveryError{p, holdSiblingWait}
 }

@@ -18,17 +18,17 @@ func TestHeldGoneAttemptNeedsDurableReceipt(t *testing.T) {
 		"gone": {ID: "gone", Type: wf.NodeTypePod, Phase: wf.NodeSucceeded},
 	}}}
 	holds := []model.LiveHold{{HeldNotice: model.HeldNotice{NodeID: "held"}}}
-	if err := inPodNativeReceipts(w, nil, holds); err == nil {
+	if err := inPodNativeReceipts(w, nil, holds, map[string]bool{}); err == nil {
 		t.Fatal("gone attempt was carried without a durable receipt")
 	}
 	rows := []stateport.Node{{NodeID: "gone", PodUID: "collected-pod", Status: stepmodel.StepPassed}}
-	if err := inPodNativeReceipts(w, rows, holds); err != nil {
+	if err := inPodNativeReceipts(w, rows, holds, map[string]bool{}); err != nil {
 		t.Fatal("durable carried attempt refused", err)
 	}
 	n := w.Status.Nodes["gone"]
 	n.Phase = wf.NodeRunning
 	w.Status.Nodes["gone"] = n
-	if err := inPodNativeReceipts(w, rows, holds); err == nil {
+	if err := inPodNativeReceipts(w, rows, holds, map[string]bool{}); err == nil {
 		t.Fatal("another running native attempt was carried")
 	}
 }
@@ -37,11 +37,11 @@ func TestReadyPodNeedsHeldReceipt(t *testing.T) {
 	t.Parallel()
 	p := &core.Pod{Status: core.PodStatus{Phase: core.PodRunning, ContainerStatuses: []core.ContainerStatus{{Name: "main", Ready: true, State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}}}
 	p.UID = "running-sibling"
-	if err := inPodReceipts([]*core.Pod{p}, nil, nil); !holdWaiting(err) {
+	if err := inPodReceipts([]*core.Pod{p}, nil, nil, map[string]bool{}); !holdWaiting(err) {
 		t.Fatal("Pod readiness alone certified a held sibling", err)
 	}
 	holds := []model.LiveHold{{HeldNotice: model.HeldNotice{PodUID: string(p.UID)}}}
-	if err := inPodReceipts([]*core.Pod{p}, nil, holds); err != nil {
+	if err := inPodReceipts([]*core.Pod{p}, nil, holds, map[string]bool{}); err != nil {
 		t.Fatal("current held receipt did not exempt its own Pod", err)
 	}
 }
@@ -49,15 +49,15 @@ func TestReadyPodNeedsHeldReceipt(t *testing.T) {
 func TestDeletingFinishedPodNeedsFinalReceipt(t *testing.T) {
 	t.Parallel()
 	p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: "finished", UID: "finished-uid", DeletionTimestamp: new(meta.Time{})}, Status: core.PodStatus{Phase: core.PodSucceeded}}
-	if err := inPodReceipts([]*core.Pod{p}, nil, nil); err == nil || holdWaiting(err) {
+	if err := inPodReceipts([]*core.Pod{p}, nil, nil, map[string]bool{}); err == nil || holdWaiting(err) {
 		t.Fatal("deleting Pod bypassed its durable final receipt", err)
 	}
 	rows := []stateport.Node{{PodUID: string(p.UID), Status: stepmodel.StepPassed}}
-	if err := inPodReceipts([]*core.Pod{p}, rows, nil); !holdWaiting(err) {
+	if err := inPodReceipts([]*core.Pod{p}, rows, nil, map[string]bool{}); !holdWaiting(err) {
 		t.Fatal("deleting sibling lost its wait", err)
 	}
 	p.DeletionTimestamp = nil
-	if err := inPodReceipts([]*core.Pod{p}, rows, nil); err != nil {
+	if err := inPodReceipts([]*core.Pod{p}, rows, nil, map[string]bool{}); err != nil {
 		t.Fatal("finished sibling blocked resume", err)
 	}
 }

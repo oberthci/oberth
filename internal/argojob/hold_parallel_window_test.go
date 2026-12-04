@@ -47,7 +47,7 @@ func TestParallelSiblingWaitKeepsInspectionAndResumeWindow(t *testing.T) {
 			e := argojob.New(f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
-			h := checkListedHold(t, rows, "waiting for another step")
+			h := checkListedHold(t, rows, "resume after 1 active step")
 			if h.Actionable || h.Remedy != "Inspect the held step now; retry resume after the other step finishes." {
 				t.Fatal("waiting sibling lost inspection guidance or advertised resume", h)
 			}
@@ -83,7 +83,7 @@ func TestParallelSiblingWaitKeepsSafetyRefusals(t *testing.T) {
 				changeQueuedNativeHold(t, f, change)
 				changeHoldEligibility(t.Context(), t, f, change)
 				err := argojob.New(f.config).HoldResume(t.Context(), f.request)
-				if err == nil || publicerr.Classify(err).Reason() == "waiting for another step" || f.writes != 0 || f.dispatches != 0 {
+				if err == nil || publicerr.Classify(err).Reason() == "resume after 1 active step" || f.writes != 0 || f.dispatches != 0 {
 					t.Fatal("sibling wait masked a safety refusal", err, f.writes, f.dispatches)
 				}
 			})

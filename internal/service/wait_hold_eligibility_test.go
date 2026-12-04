@@ -56,7 +56,7 @@ func waitEligibilityHold(h model.LiveHold, mode string) model.LiveHold {
 	case "refused":
 		h.Actionable, h.Reason, h.Detail = false, "resume could not start", "Workflow is shutting down: Stop"
 	case "sibling wait":
-		h.Actionable, h.Reason, h.Detail = false, "waiting for another step", "waiting: another step is still running"
+		h.Actionable, h.Reason, h.Detail = false, "resume after 1 active step", "waiting: another step is still running"
 	case "unknown":
 		h.AvailabilityUnknown = true
 	case "rerunning":

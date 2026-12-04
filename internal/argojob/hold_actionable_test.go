@@ -324,7 +324,7 @@ func TestHoldBesideRunningPodAllowsExecThenResume(t *testing.T) {
 	e := argojob.New(f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
-	h := checkListedHold(t, rows, "waiting for another step")
+	h := checkListedHold(t, rows, "resume after 1 active step")
 	if h.Detail != "waiting: another step is still running" || h.Remedy != "Inspect the held step now; retry resume after the other step finishes." {
 		t.Fatal("sibling wait lost its cause or remedy", h)
 	}
@@ -363,7 +363,7 @@ func TestSiblingWaitDoesNotHideUnsafeHold(t *testing.T) {
 			changeHoldEligibility(t.Context(), t, f, change)
 			before := false
 			_, err := argojob.New(f.config).HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"repair"}, BeforeExec: func(context.Context) error { before = true; return nil }})
-			if err == nil || before || publicerr.Classify(err).Reason() == "waiting for another step" {
+			if err == nil || before || publicerr.Classify(err).Reason() == "resume after 1 active step" {
 				t.Fatal("sibling masked an unsafe hold", change, err, before)
 			}
 		})

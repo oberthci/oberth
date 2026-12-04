@@ -80,7 +80,7 @@ func TestSiblingHoldStatusFailureKeepsHealthyHold(t *testing.T) {
 	e := argojob.New(f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
-	checkListedHold(t, rows, "waiting for another step")
+	checkListedHold(t, rows, "resume after 1 active step")
 	f.pods.ExecFunc = siblingInspectionTransport(f.pods.ExecFunc)
 	execActionableHold(t, f, e)
 	err = e.HoldResume(t.Context(), f.request)

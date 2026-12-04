@@ -64,7 +64,7 @@ func TestSiblingHelperStateSharedByHoldActions(t *testing.T) {
 	f.request.Hold = first
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
-	h := checkListedHold(t, rows, "waiting for another step")
+	h := checkListedHold(t, rows, "resume after 1 active step")
 	if h.Detail != "waiting: another step is still running" || !strings.Contains(h.Remedy, "retry resume") {
 		t.Fatal("stale readiness hid the running sibling", h)
 	}

@@ -30,7 +30,7 @@ func TestHoldMessageBudgets(t *testing.T) {
 		{notHeld(nil), model.HoldGoneRemedy},
 		{retryHoldRefusal("starting", "native node is Pending"), model.HoldRetryRemedy},
 		{resumeFinishing(""), model.HoldRetryRemedy},
-		{siblingWait(), holdWaitingRemedy},
+		{siblingWait(map[string]bool{"sibling": true}), holdWaitingRemedy},
 		{inPodSecretRefusal(), model.HoldAbandonRemedy},
 		{resumeRefusal(ReasonResumeStart, "Workflow or hold is not live"), model.HoldAbandonRemedy},
 		{resumeRefusal(ReasonResumeUnsafe, ""), model.HoldAbandonRemedy},
@@ -84,7 +84,7 @@ func TestHoldRecoveryDoesNotFollowDiagnosticText(t *testing.T) {
 		{reasonResumeFinish, ""},
 		{ReasonResumeStart, "held attempt changed"},
 		{ReasonResumeStart, "Pod is being deleted"},
-		{holdWaitingReason, holdWaitingDetail},
+		{"resume after 1 active step", holdWaitingDetail},
 	} {
 		t.Run(test.reason+test.detail, func(t *testing.T) {
 			err := publicerr.New(publicerr.InvalidTransition, test.reason, remedyResume, nil)

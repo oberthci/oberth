@@ -286,7 +286,7 @@ func TestSiblingTransportFailureIsIsolatedInObservedHolds(t *testing.T) {
 				t.Fatal("failed sibling was not unknown", h)
 			}
 		} else {
-			checkListedHold(t, []model.LiveHold{h}, "waiting for another step")
+			checkListedHold(t, []model.LiveHold{h}, "resume after 1 active step")
 		}
 	}
 	f.pods.ExecFunc = siblingInspectionTransport(f.pods.ExecFunc)
