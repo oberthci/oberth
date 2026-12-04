@@ -46,7 +46,7 @@ func TestHoldUnresolvedOutputPathsAreUnarmedAtAdmission(t *testing.T) {
 		leaf.Container.WorkingDir = output.workdir
 		leaf.Outputs.Parameters = []wf.Parameter{{Name: "result", ValueFrom: &wf.ValueFrom{Path: output.path}}}
 		entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-		if entry.HoldEligible != (output.refusal == "") || entry.HoldRefusal != output.refusal {
+		if entry.HoldEligible != (output.refusal == "") || string(entry.HoldRefusal) != output.refusal {
 			t.Fatal("admission and patch capture disagree", output, entry)
 		}
 	}

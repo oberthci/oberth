@@ -50,7 +50,7 @@ func checkHoldInvocationContext(t *testing.T, shape, route string) {
 		t.Fatal("eligibility changed admission", err)
 	}
 	for _, entry := range p.View().Plan.Entries {
-		if entry.HoldEligible != (want == "") || entry.HoldRefusal != want {
+		if entry.HoldEligible != (want == "") || string(entry.HoldRefusal) != want {
 			t.Fatal("wrong invocation eligibility", route, entry, want)
 		}
 	}

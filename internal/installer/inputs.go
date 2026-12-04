@@ -60,6 +60,9 @@ func preparedChart(ch *chart.Chart, values map[string]any, namespace string) (*c
 	skipSharedDefinitions(ch, values)
 	values, err := inputs(ch, values, namespace)
 	if err == nil {
+		err = validateAssistTTL(values)
+	}
+	if err == nil {
 		err = chartutil.ProcessDependencies(ch, values)
 	}
 	return ch, values, err

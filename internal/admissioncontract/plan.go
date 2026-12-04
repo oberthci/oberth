@@ -3,6 +3,11 @@ package admissioncontract
 // AssistEnabled is the single release gate for admission, resume and installer RBAC.
 const AssistEnabled = true
 
+// HoldRefusal identifies why a template cannot be armed for assistance.
+type HoldRefusal string
+
+const HoldNativeDeadline HoldRefusal = "has a native deadline"
+
 const (
 	CredentialWithheldReason   = "credential withheld: not default branch"
 	CredentialUnverifiedReason = "credential withheld: default unverified"
@@ -25,20 +30,20 @@ func (p Plan) WithheldReason() string {
 }
 
 type PlanEntry struct {
-	Path             string `json:"plan_path"`
-	Name             string `json:"name"`
-	Template         string `json:"-"`
-	FanOut           bool   `json:"fan_out,omitempty"`
-	Dynamic          bool   `json:"dynamic"`
-	ParallelGroup    int    `json:"parallel_group,omitempty"`
-	CredentialIntent bool   `json:"credential_intent"`
-	CredentialReason string `json:"credential_reason,omitempty"`
-	SecretRoute      bool   `json:"secret_route,omitempty"`
-	OutputParameters bool   `json:"output_parameters,omitempty"`
-	ResultConsumed   bool   `json:"result_consumed,omitempty"`
-	HoldArmed        bool   `json:"hold_armed,omitempty"`
-	HoldEligible     bool   `json:"hold_eligible,omitempty"`
-	HoldRefusal      string `json:"hold_refusal,omitempty"`
+	Path             string      `json:"plan_path"`
+	Name             string      `json:"name"`
+	Template         string      `json:"-"`
+	FanOut           bool        `json:"fan_out,omitempty"`
+	Dynamic          bool        `json:"dynamic"`
+	ParallelGroup    int         `json:"parallel_group,omitempty"`
+	CredentialIntent bool        `json:"credential_intent"`
+	CredentialReason string      `json:"credential_reason,omitempty"`
+	SecretRoute      bool        `json:"secret_route,omitempty"`
+	OutputParameters bool        `json:"output_parameters,omitempty"`
+	ResultConsumed   bool        `json:"result_consumed,omitempty"`
+	HoldArmed        bool        `json:"hold_armed,omitempty"`
+	HoldEligible     bool        `json:"hold_eligible,omitempty"`
+	HoldRefusal      HoldRefusal `json:"hold_refusal,omitempty"`
 }
 
 // UnarmedReason qualifies an admitted step without replacing its native outcome.
@@ -49,7 +54,7 @@ func (e PlanEntry) UnarmedReason() string {
 	if e.HoldRefusal == "" {
 		return "not armed: reason unavailable"
 	}
-	reason := "not armed: " + e.HoldRefusal
+	reason := "not armed: " + string(e.HoldRefusal)
 	if len([]rune(reason)) > 40 {
 		return "not armed: ineligible template"
 	}

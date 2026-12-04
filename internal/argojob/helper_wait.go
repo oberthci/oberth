@@ -1,9 +1,11 @@
 package argojob
 
-import "time"
+import (
+	"context"
+	"time"
 
-// Pause time is cumulative across sibling waits and rerun generations.
-const maxHoldPause = 4 * time.Hour
+	"github.com/oberthci/oberth/internal/admissioncontract"
+)
 
 func (o *holdOwner) timeLeft() time.Duration {
 	o.mu.Lock()
@@ -12,16 +14,28 @@ func (o *holdOwner) timeLeft() time.Duration {
 }
 
 func (o *holdOwner) remainingLocked() time.Duration {
-	wall := o.runtime.now()
+	return o.remainingAtLocked(o.runtime.now())
+}
+
+func (o *holdOwner) remainingAtLocked(wall time.Time) time.Duration {
 	now := wall
 	if !o.pausedAt.IsZero() {
-		if now.Sub(o.pausedAt) < maxHoldPause-o.pausedFor {
-			now = o.pausedAt
-		} else {
-			o.waitLocked(false)
-		}
+		now = o.pausedAt
 	}
-	return min(o.deadline.Sub(now), o.since.Add(4*time.Hour).Sub(wall))
+	return min(o.deadline.Sub(now), o.since.Add(admissioncontract.MaxHoldTTL).Sub(wall))
+}
+
+// Authored Pod/Workflow deadlines refuse arming. Any owner context bound still
+// takes precedence over the pause-adjusted idle deadline and absolute hold cap.
+func (o *holdOwner) effectiveDeadline(ctx context.Context) time.Time {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	now := o.runtime.now()
+	deadline := now.Add(o.remainingAtLocked(now))
+	if bound, ok := ctx.Deadline(); ok && bound.Before(deadline) {
+		deadline = bound
+	}
+	return deadline
 }
 
 // Sibling waits preserve the idle budget, bounded by four hours from the
@@ -31,14 +45,10 @@ func (o *holdOwner) waitLocked(paused bool) {
 		return
 	}
 	if paused {
-		if o.pausedFor >= maxHoldPause {
-			return
-		}
 		o.pausedAt = o.runtime.now()
 	} else {
-		elapsed := min(o.runtime.now().Sub(o.pausedAt), maxHoldPause-o.pausedFor)
+		elapsed := o.runtime.now().Sub(o.pausedAt)
 		o.deadline = o.deadline.Add(elapsed)
-		o.pausedFor += elapsed
 		o.pausedAt = time.Time{}
 	}
 	select {
@@ -55,7 +65,7 @@ func (o *holdOwner) expiryTimer() <-chan time.Time {
 	}
 	remaining := o.remainingLocked()
 	if !o.pausedAt.IsZero() {
-		remaining = o.since.Add(4 * time.Hour).Sub(o.runtime.now())
+		remaining = o.since.Add(admissioncontract.MaxHoldTTL).Sub(o.runtime.now())
 	}
 	return o.runtime.after(max(0, remaining))
 }

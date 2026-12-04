@@ -164,7 +164,7 @@ func TestBEligibilityShapeAndRetryClauses(t *testing.T) {
 			tc.change(w)
 			p := holdPlanFor(t, w, requestFor(t, w), Policy{})
 			for _, e := range p.Entries {
-				if e.HoldEligible || utf8.RuneCountInString(e.HoldRefusal) > 40 {
+				if e.HoldEligible || utf8.RuneCountInString(string(e.HoldRefusal)) > 40 {
 					t.Fatal(e)
 				}
 			}
@@ -214,7 +214,7 @@ func TestBMountedSecretDecisionAndResidualState(t *testing.T) {
 		t.Fatal("ordinary readable state refused")
 	}
 	p := holdPlanFor(t, w, requestFor(t, w), Policy{})
-	if strings.Contains(p.Entries[0].HoldRefusal, "secret-free") {
+	if strings.Contains(string(p.Entries[0].HoldRefusal), "secret-free") {
 		t.Fatal("invented data certification")
 	}
 }

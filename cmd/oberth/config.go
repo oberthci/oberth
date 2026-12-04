@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -219,7 +220,7 @@ func (c serverConfig) problems() []string {
 		"logs.run_limit_bytes":        c.Logs.RunLimitBytes > 0,
 		"schedules.max_entries":       c.Schedules.MaxEntries >= 0 && c.Schedules.MaxEntries <= 256,
 		"assist.default_ttl_seconds":  c.Assist.DefaultTTLSeconds >= 60 && c.Assist.DefaultTTLSeconds <= c.Assist.TTLSeconds,
-		"assist.ttl_seconds":          c.Assist.TTLSeconds > 0 && c.Assist.TTLSeconds <= 14400, "runtime": len(c.Runtime) > 0 && c.Runtime[0] == '{',
+		"assist.ttl_seconds":          admissioncontract.ValidHoldTTL(int64(c.Assist.TTLSeconds)), "runtime": len(c.Runtime) > 0 && c.Runtime[0] == '{',
 	} {
 		if !valid {
 			p = append(p, key+": invalid value")

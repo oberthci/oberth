@@ -14,7 +14,7 @@ import (
 
 func TestHoldFailureUsesPlainWords(t *testing.T) {
 	since := time.Date(2026, 12, 3, 17, 36, 37, 0, time.FixedZone("local", 3600))
-	got := holdFailureMessage(holdConfig{ttl: 3 * time.Minute}, 1, since)
+	got := holdFailureMessage(1, since.Add(3*time.Minute))
 	want := "oberth-hold: command exited 1; held for a fix until 16:39 UTC; an agent can release the hold\n"
 	if got != want {
 		t.Fatalf("hold diagnostic = %q; want %q", got, want)

@@ -38,7 +38,7 @@ func TestAssistCommandEligibilityDependsOnDeclaredInputs(t *testing.T) {
 
 func TestHoldSharedUseHasBoundedUnarmedReason(t *testing.T) {
 	reason := holdUseRefusal(map[string]bool{"": true, holdLoop: true})
-	entry := admissioncontract.PlanEntry{HoldRefusal: reason}
+	entry := admissioncontract.PlanEntry{HoldRefusal: admissioncontract.HoldRefusal(reason)}
 	if got := entry.UnarmedReason(); got != "not armed: shared with ineligible use" {
 		t.Fatal(got)
 	}

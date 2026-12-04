@@ -22,12 +22,12 @@ import (
 
 func TestHoldArmingRefusesPodDeadline(t *testing.T) {
 	for _, kind := range []string{"container", "script", "inherited", "workflow", "timeout", "inherited timeout"} {
-		for _, seconds := range []int{600, 2400} {
+		for _, seconds := range []int{600, 2400, 86400} {
 			w := deadlineHoldWorkflow(kind, seconds)
 			p := prepareDeadlineHold(t, w)
 			view := p.View()
 			entry := view.Plan.Entries[0]
-			if entry.HoldEligible || entry.HoldArmed || entry.UnarmedReason() != "not armed: Pod deadline < TTL + rerun" {
+			if entry.HoldEligible || entry.HoldArmed || entry.HoldRefusal != admissioncontract.HoldNativeDeadline || entry.UnarmedReason() != "not armed: has a native deadline" {
 				t.Fatalf("%s/%d: unsafe deadline armed without reason: %+v", kind, seconds, entry)
 			}
 			effective, err := defaults.Template(view.Workflow.Spec.TemplateDefaults, &view.Workflow.Spec.Templates[0])

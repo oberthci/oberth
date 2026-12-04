@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -47,7 +48,7 @@ func holdLookupCause(err error) string {
 }
 
 func (s *Service) listedHolds(ctx context.Context, r stateport.Run) holdSnapshot {
-	if terminal(r.Status) && r.FinishedAt != nil && s.c.Now().Sub(*r.FinishedAt) > 4*time.Hour+time.Minute {
+	if terminal(r.Status) && r.FinishedAt != nil && s.c.Now().Sub(*r.FinishedAt) > admissioncontract.MaxHoldTTL+time.Minute {
 		return holdSnapshot{}
 	}
 	holds, err := s.liveHolds(ctx, r)

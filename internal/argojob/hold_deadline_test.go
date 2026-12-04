@@ -57,3 +57,30 @@ func TestListedHoldUsesEarlierNativeDeadline(t *testing.T) {
 		t.Fatal("expired native Pod remained actionable", rows)
 	}
 }
+
+func TestListedHoldUsesEarliestOfHoldPodAndWorkflow(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		pod, workflow int64
+		want          int64
+	}{
+		{"hold", 120, 180, 60000},
+		{"pod", 30, 180, 30000},
+		{"workflow", 120, 20, 20000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := liveResume(t)
+			f.pods.ExecFunc = actionableTransport(f, 1)
+			f.pods.Object.Status.StartTime = new(meta.NewTime(compositionClock()))
+			f.pods.Object.Spec.ActiveDeadlineSeconds = new(tc.pod)
+			w := f.config.Workflows.(*fake.Workflows).Object
+			w.Status.StartedAt = meta.NewTime(compositionClock())
+			w.Spec.ActiveDeadlineSeconds = new(tc.workflow)
+			rows, err := argojob.New(f.config).Holds(t.Context(), f.request.Binding)
+			compositionOK(t, err)
+			if len(rows) != 1 || rows[0].RemainingMS != tc.want {
+				t.Fatal("listing did not report the effective deadline", rows)
+			}
+		})
+	}
+}

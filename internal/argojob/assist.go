@@ -65,7 +65,7 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	return nil
 }
 func holdConfigured(p nativebinding.Preparation) bool {
-	return p.HelperImage != "" && (p.HoldTTL == 0 || p.HoldTTL >= time.Second && p.HoldTTL <= 4*time.Hour)
+	return p.HelperImage != "" && p.HoldTTL%time.Second == 0 && admissioncontract.ValidHoldTTL(int64(p.HoldTTL/time.Second))
 }
 func canonicalHoldEnv(env []core.EnvVar, value core.EnvVar) []core.EnvVar {
 	out := env[:0]

@@ -195,7 +195,7 @@ func (e *Executor) queryHold(ctx context.Context, h *model.LiveHold) error {
 }
 
 func validHoldStatus(status holdFrame) bool {
-	return (status.Type == "held" || status.Type == "rerunning") && status.Generation > 0 && !status.HeldSince.IsZero() && status.TTL > 0 && status.TTL <= 14400 && status.RemainingMS >= 0
+	return (status.Type == "held" || status.Type == "rerunning") && status.Generation > 0 && !status.HeldSince.IsZero() && admissioncontract.ValidHoldTTL(status.TTL) && status.RemainingMS >= 0
 }
 
 func (e *Executor) verifyHold(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {

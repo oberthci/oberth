@@ -25,7 +25,7 @@ func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
 			e.SecretRoute = e.CredentialIntent || holdReadsSecret(n.template, g.workflow.Spec.Volumes) || n.template.Resource != nil || n.template.ServiceAccountName != ""
 			e.OutputParameters = len(n.template.Outputs.Parameters) > 0
 		}
-		e.HoldRefusal = uses[e.Template]
+		e.HoldRefusal = admissioncontract.HoldRefusal(uses[e.Template])
 		if e.HoldRefusal == "" {
 			e.HoldRefusal = g.holdRefusal(*e)
 		}
@@ -39,7 +39,7 @@ func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
 
 var holdTemplateTag = regexp.MustCompile(`(?s)\{\{.*?\}\}`)
 
-func (g *graph) holdRefusal(e admissioncontract.PlanEntry) string {
+func (g *graph) holdRefusal(e admissioncontract.PlanEntry) admissioncontract.HoldRefusal {
 	n := g.byKey[e.Template]
 	if n == nil {
 		return "eligibility unresolved"
@@ -63,16 +63,16 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) string {
 	// The controller derives Pod deadlines from all three fields. Command duration
 	// is unbounded, so no finite lifetime guarantees room for the TTL and rerun.
 	if g.holdHasNativeDeadline(t) {
-		return "Pod deadline < TTL + rerun"
+		return admissioncontract.HoldNativeDeadline
 	}
 	if reason := holdShapeRefusal(t); reason != "" {
-		return reason
+		return admissioncontract.HoldRefusal(reason)
 	}
 	r := t.RetryStrategy
 	if r == nil {
 		r = g.workflow.Spec.RetryStrategy
 	}
-	return holdRetryRefusal(r)
+	return admissioncontract.HoldRefusal(holdRetryRefusal(r))
 }
 func (g *graph) holdHasNativeDeadline(t *wf.Template) bool {
 	return t.ActiveDeadlineSeconds != nil || t.Timeout != "" || g.workflow.Spec.ActiveDeadlineSeconds != nil

@@ -60,26 +60,7 @@ func chartError(code string, err error) error {
 	if errors.As(err, &refusal) {
 		return refusal
 	}
-	if code == "chart" {
-		for _, line := range strings.Split(err.Error(), "\n") {
-			line = strings.TrimSpace(line)
-			switch {
-			case strings.Contains(line, "assist.default_ttl_seconds must not exceed assist.ttl_seconds"):
-				return problem("assist-ttl-order", err)
-			case assistTTLAboveLimit(line):
-				return problem("assist-ttl-max", err)
-			case strings.HasPrefix(line, "- at '/assist/default_ttl_seconds': minimum:") && strings.HasSuffix(line, ", want 60"):
-				return problem("assist-default-ttl-min", err)
-			case strings.HasPrefix(line, "- at '/assist/ttl_seconds': minimum:") && strings.HasSuffix(line, ", want 1"):
-				return problem("assist-ttl-min", err)
-			}
-		}
-	}
 	return problem(code, err)
-}
-
-func assistTTLAboveLimit(line string) bool {
-	return (strings.HasPrefix(line, "- at '/assist/ttl_seconds': maximum:") || strings.HasPrefix(line, "- at '/assist/default_ttl_seconds': maximum:")) && (strings.HasSuffix(line, ", want 14400") || strings.HasSuffix(line, ", want 14,400"))
 }
 
 // output wraps at spaces and preserves a long path as one copyable token.

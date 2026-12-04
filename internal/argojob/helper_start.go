@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"k8s.io/utils/clock"
 )
 
@@ -82,7 +83,7 @@ func (r holdRuntime) configuration() (holdConfig, error) {
 	}
 	ttl, err := strconv.ParseInt(r.env("OBERTH_HOLD_TTL"), 10, 64)
 	c.uid = r.env("OBERTH_HOLD_POD_UID")
-	if err != nil || ttl <= 0 || ttl > 14400 || c.uid == "" || r.env("OBERTH_HOLD_PROTOCOL") != "3" {
+	if err != nil || !admissioncontract.ValidHoldTTL(ttl) || c.uid == "" || r.env("OBERTH_HOLD_PROTOCOL") != "3" {
 		return c, fmt.Errorf("invalid configuration")
 	}
 	c.ttl = time.Duration(ttl) * time.Second

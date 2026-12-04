@@ -38,7 +38,6 @@ type holdOwner struct {
 	config          holdConfig
 	since, deadline time.Time
 	pausedAt        time.Time
-	pausedFor       time.Duration
 	deadlineChanged chan struct{}
 	stopped, done   chan struct{}
 }
@@ -79,7 +78,7 @@ func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnosti
 	go o.serve(ctx, listener)
 	diagnostics := newHoldDiagnostics(diagnostic)
 	defer close(diagnostics)
-	holdFailureDiagnostic(c, code, o.since, diagnostics)
+	holdFailureDiagnostic(code, o.effectiveDeadline(ctx), diagnostics)
 	return o.loop(ctx, timer, diagnostics)
 }
 
@@ -93,7 +92,7 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 				return o.authoredExit()
 			}
 			timer = o.resumeExpiryTimer(timer)
-			_, _ = fmt.Fprintf(diagnostics, "oberth-hold: fix command failed\n%s", holdFailureMessage(o.config, result.code, o.since))
+			_, _ = fmt.Fprintf(diagnostics, "oberth-hold: fix command failed\n%s", holdFailureMessage(result.code, o.effectiveDeadline(ctx)))
 		case <-o.deadlineChanged:
 			timer = o.expiryTimer()
 		case <-timer:
@@ -115,11 +114,11 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 	}
 }
 
-func holdFailureDiagnostic(c holdConfig, code int, since time.Time, w io.Writer) {
-	_, _ = io.WriteString(w, holdFailureMessage(c, code, since))
+func holdFailureDiagnostic(code int, deadline time.Time, w io.Writer) {
+	_, _ = io.WriteString(w, holdFailureMessage(code, deadline))
 }
-func holdFailureMessage(c holdConfig, code int, since time.Time) string {
-	return fmt.Sprintf("oberth-hold: command exited %d; held for a fix until %s UTC; an agent can release the hold\n", code, since.Add(c.ttl).UTC().Format("15:04"))
+func holdFailureMessage(code int, deadline time.Time) string {
+	return fmt.Sprintf("oberth-hold: command exited %d; held for a fix until %s UTC; an agent can release the hold\n", code, deadline.UTC().Format("15:04"))
 }
 func (o *holdOwner) close() { o.mu.Lock(); defer o.mu.Unlock(); o.closeLocked() }
 func (o *holdOwner) closeLocked() {

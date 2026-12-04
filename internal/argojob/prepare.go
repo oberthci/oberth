@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 
@@ -54,6 +55,9 @@ func (e admission) verifyIdentities(ctx context.Context, r admissioncontract.Ide
 func (e admission) transform(ctx context.Context, w *wf.Workflow, in admissioncontract.TransformInput, p nativebinding.Preparation) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if p.HoldTTL == 0 {
+		p.HoldTTL = 20 * time.Minute
 	}
 	if p.AssistOptional && (!holdConfigured(p) || e.config.Pods == nil) {
 		p.Assist = false

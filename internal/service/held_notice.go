@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
 // Held appends an immutable observation. It changes neither controls nor outcomes.
 func (s *Service) Held(ctx context.Context, h model.HeldNotice) error {
-	if h.Generation < 1 || h.HeldSince.IsZero() || h.TTLSeconds <= 0 || h.TTLSeconds > 14400 || h.NodeID == "" || h.PodUID == "" {
+	if h.Generation < 1 || h.HeldSince.IsZero() || !admissioncontract.ValidHoldTTL(h.TTLSeconds) || h.NodeID == "" || h.PodUID == "" {
 		return bad("hold")
 	}
 	r, err := s.c.Runs.Run(ctx, h.RunID)

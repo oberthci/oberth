@@ -559,10 +559,13 @@
           "EvidenceState",
           "Finding",
           "GrantEvidence",
+          "HoldNativeDeadline",
+          "HoldRefusal",
           "IdentityEvidence",
           "IdentityRequest",
           "MaxCapabilityKinds",
           "MaxDocumentBytes",
+          "MaxHoldTTL",
           "MaxNestingDepth",
           "MaxPinnedDestinations",
           "MaxPlanBytes",
@@ -585,7 +588,8 @@
           "StateUnknown",
           "StateVerified",
           "TemplateSnapshot",
-          "TransformInput"
+          "TransformInput",
+          "ValidHoldTTL"
         ],
         "C2": [
           "CredentialWithheldReason",
