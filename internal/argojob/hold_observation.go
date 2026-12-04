@@ -29,6 +29,7 @@ type holdPodKey struct {
 type holdObservation struct {
 	workflow  string
 	hold      model.LiveHold
+	published model.LiveHold // Reader snapshot; held receipts require eligibility first.
 	next      time.Time
 	ready     bool
 	active    bool
@@ -58,13 +59,22 @@ func holdPodIdentity(p *core.Pod) (holdPodKey, bool) {
 }
 
 func (e *Executor) observedHold(p *core.Pod, candidate model.LiveHold) model.LiveHold {
+	return e.cachedHold(p, candidate, true)
+}
+
+func (e *Executor) cachedHold(p *core.Pod, candidate model.LiveHold, published bool) model.LiveHold {
 	key, _ := holdPodIdentity(p)
 	e.holdMu.Lock()
 	defer e.holdMu.Unlock()
 	if memo, ok := e.holdObservations[key]; ok && sameHoldCandidate(memo.hold, candidate) {
 		h := memo.hold
-		h.Results = slices.Clone(h.Results)
-		return h
+		if published {
+			h = memo.published
+		}
+		if sameHoldCandidate(h, candidate) {
+			h.Results = slices.Clone(h.Results)
+			return h
+		}
 	}
 	candidate.AvailabilityUnknown = true
 	holdAvailability(&candidate, unavailable(nil))
@@ -174,11 +184,21 @@ func (e *Executor) discoverHold(ctx, batch context.Context, candidate holdObserv
 	}
 	candidate.probed = e.config.Now()
 	candidate.next = candidate.probed.Add(interval)
+	e.saveHoldProbe(key, candidate, memo)
+	e.queue.AddAfter(candidate.workflow, interval)
+	return candidate.hold
+}
+
+func (e *Executor) saveHoldProbe(key holdPodKey, candidate, memo holdObservation) {
+	// Sibling eligibility uses the raw receipt. Readers keep the last complete
+	// snapshot until observeLiveHold computes and publishes the new eligibility.
+	candidate.published = memo.published
+	if candidate.hold.State != "held" || candidate.hold.AvailabilityUnknown {
+		candidate.published = candidate.hold
+	}
 	e.holdMu.Lock()
 	e.holdObservations[key] = candidate
 	e.holdMu.Unlock()
-	e.queue.AddAfter(candidate.workflow, interval)
-	return candidate.hold
 }
 
 func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold) (error, bool) {
@@ -277,7 +297,7 @@ func (e *Executor) saveObservedHold(h model.LiveHold) {
 	defer e.holdMu.Unlock()
 	for key, memo := range e.holdObservations {
 		if sameHoldCandidate(memo.hold, h) {
-			memo.hold = h
+			memo.hold, memo.published = h, h
 			e.holdObservations[key] = memo
 		}
 	}

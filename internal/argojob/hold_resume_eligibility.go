@@ -175,7 +175,7 @@ func (e *Executor) currentRunHolds(ctx context.Context, in ResumeInput, held mod
 			continue
 		}
 		if in.holdSnapshot {
-			h = e.observedHold(p, h)
+			h = e.cachedHold(p, h, false)
 		} else {
 			// An unreadable sibling is unknown, never authority to resume it.
 			// Keep the selected hold inspectable through the normal sibling wait.
