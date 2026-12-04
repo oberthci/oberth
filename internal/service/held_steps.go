@@ -15,7 +15,7 @@ type holdSnapshot struct {
 func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, live holdSnapshot) {
 	unknown, verified, blocked := summarizeHoldSnapshot(view.ID, live)
 	if unknown {
-		projectUnknownHoldSummary(view)
+		projectUnknownHoldSummary(view, steps, live)
 	}
 	projectHeldSteps(view, steps, live.holds)
 	if verified {
@@ -43,11 +43,17 @@ func summarizeHoldSnapshot(run string, live holdSnapshot) (bool, bool, *model.Li
 	return unknown, verified, blocked
 }
 
-func projectUnknownHoldSummary(view *stepmodel.RunSummary) {
+func projectUnknownHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, live holdSnapshot) {
 	view.DisplayReason = "hold state unknown"
 	view.Detail = "Live debugging holds could not be verified. List holds or retry."
 	for i := range view.Steps {
-		if view.Steps[i].Status == stepmodel.StepRunning {
+		unknown := live.err != nil
+		for _, h := range live.holds {
+			if h.AvailabilityUnknown && holdMatchesStep(view.ID, steps[i], h) {
+				unknown = true
+			}
+		}
+		if unknown && view.Steps[i].Status == stepmodel.StepRunning {
 			view.Steps[i].Status = stepmodel.StepUnknown
 			view.Steps[i].DisplayReason = "hold state unknown"
 			if n := len(view.Steps[i].Attempts); n > 0 {
@@ -55,6 +61,14 @@ func projectUnknownHoldSummary(view *stepmodel.RunSummary) {
 			}
 		}
 	}
+}
+
+func holdMatchesStep(run string, step stepmodel.RunStep, h model.LiveHold) bool {
+	if h.RunID != run || h.Step != step.Path || len(step.Attempts) == 0 {
+		return false
+	}
+	a := step.Attempts[len(step.Attempts)-1]
+	return h.NodeID != "" && h.PodName != "" && h.NodeID == a.NodeID && h.PodName == a.PodName
 }
 
 // A hold is live observation, independent of whether an assist cycle has begun.

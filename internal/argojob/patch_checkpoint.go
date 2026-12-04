@@ -40,7 +40,7 @@ func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding
 	}
 	// Older checkpoints may have metadata only. Keep verified held-Pod recovery
 	// for those runs; never substitute an unpatched source stream.
-	return e.newestPatchPod(ctx, b, r)
+	return e.checkpointPatchPod(ctx, b, r)
 }
 
 func (e *Executor) dropPatch(id string) error {

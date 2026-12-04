@@ -85,27 +85,33 @@ func (e *Executor) restorePatch(ctx context.Context, b nativebinding.RunBinding,
 	}
 	return err
 }
-func (e *Executor) newestPatchPod(ctx context.Context, b nativebinding.RunBinding, r stateport.Run) (assistpatch.Recovery, error) {
-	holds, err := e.Holds(ctx, b)
+func (e *Executor) checkpointPatchPod(ctx context.Context, b nativebinding.RunBinding, r stateport.Run) (assistpatch.Recovery, error) {
+	head, err := e.config.Runs.AssistPatchHead(ctx, r.ID)
 	if err != nil {
 		return assistpatch.Recovery{}, assistpatch.Unavailable()
 	}
-	var chosen *assistpatch.Recovery
-	var newest time.Time
-	for _, h := range holds {
-		rec, err := e.readPatchPod(ctx, b, h)
-		if err != nil || !matchesPatchPod(rec.Manifest, r, b, h) {
-			continue
-		}
-		if chosen == nil || h.HeldSince.After(newest) {
-			chosen = &rec
-			newest = h.HeldSince
-		}
-	}
-	if chosen == nil {
+	w, err := e.unpackedHold(ctx, b)
+	if err != nil {
 		return assistpatch.Recovery{}, assistpatch.Unavailable()
 	}
-	return *chosen, nil
+	// Legacy recovery needs only the Pod that wrote the durable checkpoint.
+	for _, h := range holdCandidates(w, e.config.Cache.Pods(w.Name), b.RunID) {
+		if h.PodUID != head.PodUID {
+			continue
+		}
+		probe, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
+		err := e.currentHold(probe, b, &h)
+		cancel()
+		if err != nil {
+			return assistpatch.Recovery{}, assistpatch.Unavailable()
+		}
+		rec, err := e.readPatchPod(ctx, b, h)
+		if err != nil || !matchesPatchPod(rec.Manifest, r, b, h) {
+			return assistpatch.Recovery{}, assistpatch.Unavailable()
+		}
+		return rec, nil
+	}
+	return assistpatch.Recovery{}, assistpatch.Unavailable()
 }
 func (e *Executor) readPatchPod(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) (assistpatch.Recovery, error) {
 	var rec assistpatch.Recovery

@@ -4,6 +4,7 @@ import (
 	"context"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/runlog"
 	"io"
@@ -52,6 +53,14 @@ func (e *Executor) OpenLog(ctx context.Context, b nativebinding.RunBinding, entr
 // OpenLogPreview requires a ready container in addition to the live binding.
 // Hold discovery tolerates probe lag; an optional preview can wait for readiness.
 func (e *Executor) OpenLogPreview(ctx context.Context, b nativebinding.RunBinding, entry runlog.ContainerLog) (io.ReadCloser, error) {
+	// Verify only the selected source; sibling holds cannot authorize its log.
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: b.RunID, Step: entry.Step, NodeID: entry.NodeID, PodUID: entry.PodUID}, PodName: entry.PodName}
+	probe, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
+	err := e.currentHold(probe, b, &h)
+	cancel()
+	if err != nil {
+		return nil, err
+	}
 	return e.openLog(ctx, b, entry, logReadOptions{preview: true})
 }
 

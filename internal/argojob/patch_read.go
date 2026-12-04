@@ -95,24 +95,21 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 }
 
 func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.LiveHold, error) {
-	rows, err := e.Holds(ctx, p.binding)
+	rows, err := e.observedHolds(ctx, p.binding)
 	if err != nil {
 		return model.LiveHold{}, err
 	}
-	var selected []model.LiveHold
-	for _, h := range rows {
-		if p.query.Step == "" && h.AvailabilityUnknown {
-			continue
-		}
-		if p.query.Step == "" || h.Step == p.query.Step {
-			selected = append(selected, h)
-		}
-	}
+	selected := patchHoldRows(rows, p.query.Step)
 	if len(selected) != 1 {
 		return model.LiveHold{}, assistpatch.Refuse("select one held step")
 	}
 	h := selected[0]
-	if err = e.checkHoldExec(ctx, HoldExecRequest{Binding: p.binding, Hold: h}); err != nil {
+	h.AvailabilityUnknown = false
+	if err = e.currentHold(ctx, p.binding, &h); err != nil {
+		return model.LiveHold{}, err
+	}
+	_, err = e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: p.binding, hold: &h, observed: true})
+	if err != nil && !holdWaiting(err) {
 		return model.LiveHold{}, err
 	}
 	w, err := e.unpackedHold(ctx, p.binding)
@@ -123,6 +120,24 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 		return model.LiveHold{}, assistpatch.Unavailable()
 	}
 	return h, nil
+}
+
+func patchHoldRows(rows []model.LiveHold, step string) []model.LiveHold {
+	var selected []model.LiveHold
+	for _, h := range rows {
+		if step == "" && h.AvailabilityUnknown {
+			continue
+		}
+		if step == "" || h.Step == step {
+			selected = append(selected, h)
+		}
+	}
+	// A cold observer may still have one unambiguous native candidate. Verify
+	// that selected Pod directly without probing the rest of the workflow.
+	if step == "" && len(selected) == 0 && len(rows) == 1 {
+		selected = rows
+	}
+	return selected
 }
 
 func (e *Executor) patchSecrets(ctx context.Context, r stateport.Run) ([][]byte, error) {

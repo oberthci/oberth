@@ -91,7 +91,7 @@ func checkArmedDiscoveryBudget(t *testing.T, f *liveResumeFixture, heldSibling b
 	r, err := f.config.Runs.Run(ctx, f.request.Binding.RunID)
 	compositionOK(t, err)
 	readDone := readObservedHolds(ctx, e, r)
-	for range 60 {
+	for range 120 {
 		synctest.Wait()
 		cache.Changed(f.request.Binding.Workflow.Name)
 		synctest.Wait()
@@ -107,7 +107,7 @@ func checkArmedDiscoveryBudget(t *testing.T, f *liveResumeFixture, heldSibling b
 		heldPod = siblings.second.Name
 	}
 	checkDiscoveryCounts(t, calls, cache.PodObjects, heldPod)
-	t.Logf("status execs per Pod over 60s: %v", calls)
+	t.Logf("status execs per Pod over 120s: %v", calls)
 }
 
 func readObservedHolds(ctx context.Context, e *argojob.Executor, r stateport.Run) <-chan error {
@@ -129,13 +129,13 @@ func checkDiscoveryCounts(t *testing.T, calls map[string]int, pods []*core.Pod, 
 	t.Helper()
 	for _, p := range pods {
 		if p.Name == heldPod {
-			if calls[p.Name] < 55 {
+			if calls[p.Name] < 115 {
 				t.Fatal("confirmed hold lost its one-second observation cadence", calls)
 			}
 			continue
 		}
-		// Four probes at 0, 15, 30 and 45s; allow the exact 60s boundary.
-		if calls[p.Name] < 4 || calls[p.Name] > 5 {
+		// Eight probes at 0, 15, ... 105s; allow the exact 120s boundary.
+		if calls[p.Name] < 8 || calls[p.Name] > 9 {
 			t.Fatal("watch events or held sibling bypassed per-Pod pacing", calls)
 		}
 	}
@@ -302,6 +302,7 @@ func TestSiblingTransportFailureDoesNotBlockPatchRead(t *testing.T) {
 		return transport(ctx, q)
 	}
 	e := argojob.New(f.config)
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	if len(rows) != 2 || !rows[1].AvailabilityUnknown {

@@ -75,3 +75,29 @@ func changeViewHold(h *model.LiveHold, step *stepmodel.RunStep, change string) {
 		h.PodUID = ""
 	}
 }
+
+func TestUnknownHoldOnlyChangesItsCurrentStep(t *testing.T) {
+	for _, change := range []string{"unknown", "old node", "other pod", "other step", "other run"} {
+		t.Run(change, func(t *testing.T) {
+			f := heldFixture(t)
+			h := fixtureHold(runID)
+			h.AvailabilityUnknown, h.Actionable = true, false
+			step := stepmodel.RunStep{Path: h.Step, Name: "build", Status: stepmodel.StepRunning, Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: "workflow-uid"}, Attempts: []stepmodel.StepAttempt{{NodeID: h.NodeID, PodName: h.PodName, Status: stepmodel.StepRunning}}}
+			changeViewHold(&h, &step, change)
+			sibling := stepmodel.RunStep{Path: "test", Name: "test", Status: stepmodel.StepRunning, Diagnostic: step.Diagnostic, Attempts: []stepmodel.StepAttempt{{NodeID: "test-node", PodName: "test-pod", Status: stepmodel.StepRunning}}}
+			f.store.native.SeedSteps(runID, []stepmodel.RunStep{step, sibling})
+			f.holds.setLive(runID, []model.LiveHold{h})
+			out, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+			if err != nil || len(out.Steps) != 2 {
+				t.Fatal(out, err)
+			}
+			want := stepmodel.StepRunning
+			if change == "unknown" {
+				want = stepmodel.StepUnknown
+			}
+			if out.Steps[0].Status != want || out.Steps[0].Attempts[len(step.Attempts)-1].Status != want || out.Steps[1].Status != stepmodel.StepRunning || out.Steps[1].Attempts[0].Status != stepmodel.StepRunning {
+				t.Fatal("one unknown hold changed another running attempt", out.Steps)
+			}
+		})
+	}
+}

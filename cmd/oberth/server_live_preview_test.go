@@ -113,6 +113,23 @@ func TestLivePreviewReservationReleasedOnSuccessAndFailure(t *testing.T) {
 	}
 }
 
+func TestLivePreviewChecksSelectedHoldOnce(t *testing.T) {
+	reader, run, pods, _ := liveServerLogReader(t)
+	transport := pods.ExecFunc
+	calls := 0
+	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		calls++
+		if q.Pod != pods.Object.Name {
+			t.Fatal("live preview probed another Pod", q.Pod)
+		}
+		return transport(ctx, q)
+	}
+	got, err := reader.Read(liveLogContext(t), run, apicontract.RunLogsArgs{ID: run.ID, Step: "build"})
+	if err != nil || got.Content != pods.text || !got.Meta.LivePreview || calls != 1 {
+		t.Fatal("preview repeated hold discovery", got, err, calls)
+	}
+}
+
 func changeLivePreview(ctx context.Context, pods *liveLogPods, change string) context.Context {
 	switch change {
 	case "running":

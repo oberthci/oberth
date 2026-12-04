@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/argoproj/argo-workflows/v4/workflow/packer"
@@ -274,7 +273,6 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 			continue
 		}
 		if h.State == "held" {
-			e.queue.AddAfter(t.binding.Workflow.Name, time.Second)
 			e.observeHoldAvailability(ctx, t, &h)
 		}
 		e.saveObservedHold(h)

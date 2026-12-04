@@ -2,10 +2,8 @@ package main
 
 import (
 	"context"
-	"slices"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -37,15 +35,6 @@ func (l serverLogs) readLiveLog(ctx context.Context, r stateport.Run, q runlog.R
 		if !found {
 			break
 		}
-		holds, err := l.owner.native.Holds(ctx, binding)
-		if err != nil {
-			return nil, runlog.Meta{}, err
-		}
-		if !slices.ContainsFunc(holds, func(h model.LiveHold) bool {
-			return heldLogEntry(r.ID, entry, h)
-		}) {
-			break
-		}
 		source, err := l.owner.native.OpenLogPreview(ctx, binding, entry)
 		if err != nil {
 			return nil, runlog.Meta{}, err
@@ -58,8 +47,4 @@ func (l serverLogs) readLiveLog(ctx context.Context, r stateport.Run, q runlog.R
 
 func liveLogEntry(entry runlog.ContainerLog, selector runlog.Selector) bool {
 	return entry.State == runlog.Following && entry.Main && entry.NodeID == selector.NodeID && entry.Container == selector.Container
-}
-
-func heldLogEntry(run string, entry runlog.ContainerLog, h model.LiveHold) bool {
-	return h.RunID == run && h.Step == entry.Step && h.NodeID == entry.NodeID && h.PodUID == entry.PodUID && h.PodName == entry.PodName && h.State == "held" && !h.AvailabilityUnknown && h.Generation > 0
 }

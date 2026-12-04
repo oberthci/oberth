@@ -26,6 +26,7 @@ type holdObservation struct {
 	hold     model.LiveHold
 	next     time.Time
 	ready    bool
+	active   bool
 }
 
 func holdPodIdentity(p *core.Pod) (holdPodKey, bool) {
@@ -100,7 +101,8 @@ func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, 
 	memo, seen := e.holdObservations[key]
 	e.holdMu.Unlock()
 	now := e.config.Now()
-	if seen && sameHoldCandidate(memo.hold, candidate.hold) && memo.hold.State != "held" && !candidate.ready && now.Before(memo.next) {
+	seen = seen && sameHoldCandidate(memo.hold, candidate.hold)
+	if seen && !memo.active && !candidate.ready && now.Before(memo.next) {
 		e.queue.AddAfter(candidate.workflow, memo.next.Sub(now))
 		return memo.hold
 	}
@@ -113,14 +115,22 @@ func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, 
 	if candidate.hold.AvailabilityUnknown {
 		holdAvailability(&candidate.hold, unavailable(err))
 	}
-	candidate.next = e.config.Now().Add(holdDiscoveryInterval)
+	interval := candidate.discoveryInterval(seen && memo.active)
+	candidate.next = e.config.Now().Add(interval)
 	e.holdMu.Lock()
 	e.holdObservations[key] = candidate
 	e.holdMu.Unlock()
-	if candidate.hold.State != "held" || candidate.hold.AvailabilityUnknown {
-		e.queue.AddAfter(candidate.workflow, holdDiscoveryInterval)
-	}
+	e.queue.AddAfter(candidate.workflow, interval)
 	return candidate.hold
+}
+
+func (o *holdObservation) discoveryInterval(wasActive bool) time.Duration {
+	// A failed probe must not forget a confirmed hold or in-flight rerun.
+	o.active = o.hold.State == "held" || o.hold.State == "rerunning" || o.hold.AvailabilityUnknown && wasActive
+	if o.ready || o.active {
+		return time.Second
+	}
+	return holdDiscoveryInterval
 }
 
 func (e *Executor) saveObservedHold(h model.LiveHold) {
