@@ -121,6 +121,8 @@ func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
 		reason = "input artifact changed"
 	case "hold_input_timeout":
 		reason = "input check timed out"
+	case "hold_input_canceled":
+		reason = "input check canceled"
 	case "hold_inputs_unavailable":
 		reason = "input artifacts unavailable"
 	default:

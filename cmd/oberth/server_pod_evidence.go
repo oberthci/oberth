@@ -42,6 +42,9 @@ func (o *serverOwners) podEvidenceHandler(authenticate func(context.Context, str
 			secretDeliveryRefusal(w, err)
 			return
 		}
+		if deadline := sourcedelivery.PodDeadline(caller.Pod); !deadline.IsZero() {
+			w.Header().Set(sourcedelivery.PodDeadlineHeader, deadline.Format(time.RFC3339Nano))
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 }

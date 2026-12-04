@@ -85,6 +85,11 @@ func checkPodEvidenceNativeIdentity(t *testing.T, pod *core.Pod, init core.Conta
 	if !slices.Contains(init.VolumeMounts, mount) {
 		t.Fatal("missing private projected token mount", init.VolumeMounts)
 	}
+	for _, main := range pod.Spec.Containers {
+		if main.Name == "main" && slices.Contains(main.Env, core.EnvVar{Name: "OBERTH_HOLD_PROTOCOL", Value: "3"}) {
+			checkHoldPodDeadlineState(t, init)
+		}
+	}
 	checkPodEvidenceTokenProjection(t, pod)
 	checkPodEvidenceWorkloadIsolation(t, pod)
 	if !slices.Equal(init.Command, []string{"oberth", "internal-pod-evidence"}) {
@@ -252,5 +257,31 @@ func checkNativeArtifactMain(t *testing.T, c core.Container) {
 	}
 	if !source || !data {
 		t.Fatal("native artifact isolation or source editing lost", c.VolumeMounts)
+	}
+}
+
+func TestHoldPodDeadlineStateMountedInNativeInit(t *testing.T) {
+	for _, kind := range []string{"default", "explicit"} {
+		t.Run(kind, func(t *testing.T) {
+			view := podEvidenceAdmission(t, kind).View()
+			template := view.Workflow.Spec.Templates[0]
+			for _, init := range template.InitContainers {
+				if init.Name != "oberth-pod-evidence" {
+					continue
+				}
+				checkHoldPodDeadlineState(t, init.Container)
+				return
+			}
+			t.Fatal("native identity init missing")
+		})
+	}
+}
+
+func checkHoldPodDeadlineState(t *testing.T, init core.Container) {
+	t.Helper()
+	wantEnv := core.EnvVar{Name: "OBERTH_ASSIST_STATE", Value: "1"}
+	wantMount := core.VolumeMount{Name: "oberth-hold-state", MountPath: "/oberth-hold/state"}
+	if !slices.Contains(init.Env, wantEnv) || !slices.Contains(init.VolumeMounts, wantMount) {
+		t.Fatal("Pod deadline cannot reach helper", init)
 	}
 }

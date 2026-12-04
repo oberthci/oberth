@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 )
 
 func (s *Server) load(ctx context.Context, w http.ResponseWriter, r *http.Request, request LoadRequest) {
@@ -60,6 +61,9 @@ func (s *Server) load(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		_ = staged.Body.Close()
 		s.failure(w, err)
 		return
+	}
+	if deadline := PodDeadline(run.caller.Pod); !deadline.IsZero() {
+		w.Header().Set(PodDeadlineHeader, deadline.Format(time.RFC3339Nano))
 	}
 	s.send(ctx, w, load)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -20,14 +21,14 @@ type holdInputSnapshot struct {
 }
 
 func (o *holdOwner) captureInputs(ctx context.Context) {
-	o.inputs, o.inputErr = nil, ""
+	o.inputs, o.inputErr = nil, nil
 	raw := o.runtime.env("OBERTH_HOLD_INPUTS")
 	if raw == "" {
 		return
 	}
 	var inputs map[string]string
 	if json.Unmarshal([]byte(raw), &inputs) != nil {
-		o.inputErr = "input artifact inventory unavailable"
+		o.inputErr = errors.New("input artifact inventory unavailable")
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, min(o.remainingLocked(), 30*time.Second))
@@ -40,16 +41,16 @@ func (o *holdOwner) captureInputs(ctx context.Context) {
 	for _, name := range names {
 		path := inputs[name]
 		if name == "" || !filepath.IsAbs(path) || filepath.Clean(path) != path {
-			o.inputErr = "input artifact inventory unavailable"
+			o.inputErr = errors.New("input artifact inventory unavailable")
 			return
 		}
 		digest, err := holdArtifactDigest(ctx, path)
 		if ctx.Err() != nil {
-			o.inputErr = "input check timed out"
+			o.inputErr = ctx.Err()
 			return
 		}
 		if err != nil {
-			o.inputErr = "input artifact " + name + " could not be recorded"
+			o.inputErr = fmt.Errorf("input artifact %s could not be recorded", name)
 			return
 		}
 		o.inputs = append(o.inputs, holdInputSnapshot{name: name, path: path, digest: digest})
@@ -57,11 +58,11 @@ func (o *holdOwner) captureInputs(ctx context.Context) {
 }
 
 func (o *holdOwner) checkInputs(ctx context.Context) *holdFrame {
-	if o.inputErr == "input check timed out" {
-		return inputScanTimeout()
+	if refusal := inputScanContextRefusal(o.inputErr); refusal != nil {
+		return refusal
 	}
-	if o.inputErr != "" {
-		return &holdFrame{Type: "refused", Refusal: "hold_inputs_unavailable", Reason: o.inputErr}
+	if o.inputErr != nil {
+		return &holdFrame{Type: "refused", Refusal: "hold_inputs_unavailable", Reason: o.inputErr.Error()}
 	}
 	ctx, cancel := context.WithTimeout(ctx, min(o.remainingLocked(), 30*time.Second))
 	defer cancel()
@@ -71,20 +72,23 @@ func (o *holdOwner) checkInputs(ctx context.Context) *holdFrame {
 		select {
 		case <-child.done:
 		case <-ctx.Done():
-			return inputScanTimeout()
+			return inputScanContextRefusal(ctx.Err())
 		}
 	}
 	for _, input := range o.inputs {
 		digest, err := holdArtifactDigest(ctx, input.path)
 		if ctx.Err() != nil {
-			return inputScanTimeout()
+			return inputScanContextRefusal(ctx.Err())
 		}
 		if err != nil || digest != input.digest {
 			return &holdFrame{Type: "refused", Refusal: "hold_input_changed", Reason: "input artifact " + input.name + " changed during the hold"}
 		}
 	}
-	if ctx.Err() != nil || o.remainingLocked() <= 0 {
-		return inputScanTimeout()
+	if refusal := inputScanContextRefusal(ctx.Err()); refusal != nil {
+		return refusal
+	}
+	if o.remainingLocked() <= 0 {
+		return inputScanContextRefusal(context.DeadlineExceeded)
 	}
 	return nil
 }
@@ -170,6 +174,13 @@ func (r holdInputReader) Read(b []byte) (int, error) {
 	return r.reader.Read(b)
 }
 
-func inputScanTimeout() *holdFrame {
-	return &holdFrame{Type: "refused", Refusal: "hold_input_timeout", Reason: "input check timed out"}
+func inputScanContextRefusal(err error) *holdFrame {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return &holdFrame{Type: "refused", Refusal: "hold_input_timeout", Reason: "input check timed out"}
+	case errors.Is(err, context.Canceled):
+		return &holdFrame{Type: "refused", Refusal: "hold_input_canceled", Reason: "input check canceled"}
+	default:
+		return nil
+	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 	authv1 "k8s.io/api/authentication/v1"
 	corev1 "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestSourceLoadRequiresTheExactSealedAdmissionAndDescriptor(t *testing.T) {
@@ -190,4 +191,19 @@ func requestRulesSource(t *testing.T, server *sourcedelivery.Server, descriptor 
 	response := httptest.NewRecorder()
 	server.ServeHTTP(response, request)
 	return response
+}
+
+func TestSourceLoadReturnsLivePodDeadline(t *testing.T) {
+	config := deliveryRulesConfig()
+	start := time.Date(2026, 12, 4, 6, 0, 0, 0, time.UTC)
+	config.Authenticate = func(context.Context, string) (sourcedelivery.Caller, error) {
+		return sourcedelivery.Caller{Namespace: "runs", Workflow: "workflow", UID: "workflow-uid", Pod: &corev1.Pod{
+			Spec:   corev1.PodSpec{ActiveDeadlineSeconds: new(int64(180))},
+			Status: corev1.PodStatus{StartTime: new(meta.NewTime(start))},
+		}}, nil
+	}
+	response := requestRulesSource(t, sourcedelivery.New(config), sourcecontract.Descriptor{Version: 1, Kind: sourcecontract.Main})
+	if response.Code != http.StatusOK || response.Header().Get(sourcedelivery.PodDeadlineHeader) != start.Add(3*time.Minute).Format(time.RFC3339Nano) {
+		t.Fatal("source init lacks live Pod deadline", response.Code, response.Header())
+	}
 }

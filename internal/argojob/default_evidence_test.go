@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -175,7 +176,11 @@ func defaultEvidenceAdmission(t *testing.T) *admissioncontract.PreparedAdmission
 		t.Fatal("source-free step gained a source download")
 	}
 	init := p.View().Workflow.Spec.Templates[0].InitContainers
-	if len(init) != 2 || init[1].Name != "oberth-pod-evidence" || len(init[1].VolumeMounts) != 1 || init[1].VolumeMounts[0].Name != "exec-sa-token" || !init[1].VolumeMounts[0].ReadOnly {
+	wantMounts := []core.VolumeMount{
+		{Name: "exec-sa-token", MountPath: "/var/run/secrets/kubernetes.io/serviceaccount", ReadOnly: true},
+		{Name: "oberth-hold-state", MountPath: "/oberth-hold/state"},
+	}
+	if len(init) != 2 || init[1].Name != "oberth-pod-evidence" || !slices.Equal(init[1].VolumeMounts, wantMounts) {
 		t.Fatal("identity init missing or token mount differs", init)
 	}
 	return p

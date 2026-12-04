@@ -8,8 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/oberthci/oberth/internal/assistpatch"
 )
 
 func TestHoldLogCappedByNativeDeadline(t *testing.T) {
@@ -159,5 +162,130 @@ func TestHoldRerunReportsOwnDuration(t *testing.T) {
 	}
 	if status["command_duration_ms"] != float64(2000) {
 		t.Fatal("duration includes idle hold time or was lost", status)
+	}
+}
+
+func TestHoldLogCappedByPodDeadline(t *testing.T) {
+	for _, kind := range []string{"pod", "workflow", "context", "paused"} {
+		t.Run(kind, func(t *testing.T) { checkHoldLogPodDeadline(t, kind) })
+	}
+}
+
+func checkHoldLogPodDeadline(t *testing.T, kind string) {
+	t.Helper()
+	r, clock := testHoldRuntime(t)
+	podDeadline := clock.Now().Add(2 * time.Minute)
+	want := podDeadline
+	workflow := clock.Now().Add(10 * time.Minute)
+	ctx := t.Context()
+	switch kind {
+	case "workflow":
+		want = clock.Now().Add(30 * time.Second)
+		workflow = want
+	case "context":
+		want = clock.Now().Add(20 * time.Second)
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, want)
+		defer cancel()
+	}
+	env := r.env
+	r.env = func(key string) string {
+		switch key {
+		case "ARGO_DEADLINE":
+			return workflow.Format(time.RFC3339Nano)
+		default:
+			return env(key)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(r.root, assistpatch.HoldDeadlineFile), []byte(podDeadline.Format(time.RFC3339Nano)), 0444); err != nil {
+		t.Fatal(err)
+	}
+	c, err := r.configuration()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := newHoldOwner(ctx, r, c, 7)
+	if kind == "paused" {
+		o.waitLocked(true)
+		clock.advance(time.Minute)
+	}
+	deadline := o.effectiveDeadline(ctx)
+	got := holdFailureMessage(7, deadline)
+	if !deadline.Equal(want) || !strings.Contains(got, "until "+want.UTC().Format("15:04")+" UTC") {
+		t.Fatal("log exceeds earliest deadline", deadline, want, got)
+	}
+}
+
+func TestHoldInputContextReasons(t *testing.T) {
+	for _, stage := range []string{"capture", "scan", "inspection", "empty"} {
+		for _, reason := range []string{"canceled", "timeout"} {
+			t.Run(stage+"/"+reason, func(t *testing.T) { checkHoldInputContextReason(t, stage, reason) })
+		}
+	}
+}
+
+func checkHoldInputContextReason(t *testing.T, stage, reason string) {
+	t.Helper()
+	r := artifactRuntime(t, map[string]string{"input": t.TempDir()})
+	c, err := r.configuration()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := newHoldOwner(t.Context(), r, c, 7)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	want := "input check canceled"
+	if reason == "timeout" {
+		ctx, cancel = context.WithDeadline(t.Context(), r.now().Add(-time.Second))
+		defer cancel()
+		want = "input check timed out"
+	}
+	ctx = prepareInputContextStage(o, ctx, stage, t.Context())
+	_, frame, _, _ := o.admit(ctx, fixRequest(1, "context"))
+	if frame.Type != "refused" || frame.Refusal != "hold_input_"+reason || frame.Reason != want {
+		t.Fatal("input check lost context error", frame)
+	}
+	if o.rerun != nil || len(o.dispatch) != 0 {
+		t.Fatal("interrupted input check dispatched rerun")
+	}
+}
+
+func prepareInputContextStage(o *holdOwner, ctx context.Context, stage string, live context.Context) context.Context {
+	switch stage {
+	case "capture":
+		o.captureInputs(ctx)
+		return live
+	case "inspection":
+		o.children[99999999] = &inspection{done: make(chan struct{})}
+	case "empty":
+		o.inputs = nil
+	}
+	return ctx
+}
+
+func TestHoldPodDeadlineRequiresSmallRegularFile(t *testing.T) {
+	for _, kind := range []string{"symlink", "fifo", "oversized"} {
+		t.Run(kind, func(t *testing.T) {
+			r, clock := testHoldRuntime(t)
+			path := filepath.Join(r.root, assistpatch.HoldDeadlineFile)
+			var err error
+			switch kind {
+			case "symlink":
+				target := filepath.Join(t.TempDir(), "deadline")
+				if err = os.WriteFile(target, []byte(clock.Now().Format(time.RFC3339Nano)), 0600); err == nil {
+					err = os.Symlink(target, path)
+				}
+			case "fifo":
+				err = syscall.Mkfifo(path, 0600)
+			case "oversized":
+				err = os.WriteFile(path, []byte(strings.Repeat("x", 65)), 0600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if deadline := r.podDeadline(); !deadline.IsZero() {
+				t.Fatal("unsafe native deadline file accepted", deadline)
+			}
+		})
 	}
 }

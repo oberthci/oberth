@@ -72,12 +72,17 @@ func appendPodEvidence(w *wf.Workflow, t *wf.Template, p nativebinding.Preparati
 		}
 		w.Spec.Volumes = append(w.Spec.Volumes, patch.Volumes...)
 	}
-	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: core.Container{
+	init := core.Container{
 		Name: "oberth-pod-evidence", Image: p.HelperImage, Command: []string{"oberth", "internal-pod-evidence"},
 		Env:             []core.EnvVar{{Name: "OBERTH_SOURCE_ENDPOINT", Value: d.BrokerAddress}, {Name: "OBERTH_SOURCE_SERVER_NAME", Value: d.BrokerServerName}, {Name: "OBERTH_SOURCE_CA_PEM", Value: d.BrokerCAPEM}},
 		VolumeMounts:    []core.VolumeMount{{Name: "exec-sa-token", MountPath: "/var/run/secrets/kubernetes.io/serviceaccount", ReadOnly: true}},
 		SecurityContext: helperSecurityContext(),
-	}, MirrorVolumeMounts: new(false)})
+	}
+	if main := holdMain(t); main != nil && len(main.Command) > 0 && main.Command[0] == holdBinary {
+		init.Env = append(init.Env, core.EnvVar{Name: "OBERTH_ASSIST_STATE", Value: "1"})
+		init.VolumeMounts = append(init.VolumeMounts, core.VolumeMount{Name: "oberth-hold-state", MountPath: holdState})
+	}
+	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: init, MirrorVolumeMounts: new(false)})
 	return nil
 }
 

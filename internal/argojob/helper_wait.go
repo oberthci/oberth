@@ -2,9 +2,14 @@ package argojob
 
 import (
 	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/assistpatch"
 )
 
 func (o *holdOwner) timeLeft() time.Duration {
@@ -35,9 +40,31 @@ func (o *holdOwner) effectiveDeadline(ctx context.Context) time.Time {
 	if native, err := time.Parse(time.RFC3339Nano, o.runtime.env("ARGO_DEADLINE")); err == nil && !native.IsZero() && native.Before(deadline) {
 		deadline = native
 	}
+	if native := o.runtime.podDeadline(); !native.IsZero() && native.Before(deadline) {
+		deadline = native
+	}
 	if bound, ok := ctx.Deadline(); ok && bound.Before(deadline) {
 		deadline = bound
 	}
+	return deadline
+}
+
+// The authenticated init records the live Pod deadline before main starts.
+func (r holdRuntime) podDeadline() time.Time {
+	f, err := os.OpenFile(filepath.Join(r.root, assistpatch.HoldDeadlineFile), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return time.Time{}
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 64 {
+		return time.Time{}
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, 64))
+	if err != nil {
+		return time.Time{}
+	}
+	deadline, _ := time.Parse(time.RFC3339Nano, string(raw))
 	return deadline
 }
 

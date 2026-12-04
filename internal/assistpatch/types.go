@@ -23,6 +23,8 @@ const (
 	GlobalBytes    = 64 << 20
 	ManifestHeader = "Oberth-Assist-Manifest"
 	ManifestFile   = "assist-manifest.json"
+	// HoldDeadlineFile accompanies init-delivered state used by the hold helper.
+	HoldDeadlineFile = "native-deadline"
 )
 
 type Stamp struct {

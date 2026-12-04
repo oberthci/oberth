@@ -34,7 +34,7 @@ func TestAssistManifestReceiptAndPrivateState(t *testing.T) {
 		t.Fatal("missing manifest accepted")
 	}
 	root := t.TempDir()
-	if err = writeAssistManifest(root, b); err != nil {
+	if err = writeHoldState(root, assistpatch.ManifestFile, b); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(filepath.Join(root, assistpatch.ManifestFile))

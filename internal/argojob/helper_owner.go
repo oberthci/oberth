@@ -27,7 +27,7 @@ type holdOwner struct {
 	candidate       assistpatch.Capture
 	captureErr      error
 	inputs          []holdInputSnapshot
-	inputErr        string
+	inputErr        error
 	captured        bool
 	closing, closed bool
 	rerun           *holdRequest

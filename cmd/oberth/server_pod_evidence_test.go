@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
@@ -122,4 +123,24 @@ func assertPodEvidenceReceipt(t *testing.T, f deliveryFixture, receipts []runlog
 		t.Fatal("registration trusted selectors or lost identity", receipts)
 	}
 
+}
+
+func TestPodEvidenceReturnsLivePodDeadline(t *testing.T) {
+	f := newDeliveryFixtureWithArming(t, "pod-evidence", true)
+	f.o.c.diagnostic = io.Discard
+	pod := f.pod.DeepCopy()
+	start := time.Date(2026, 12, 4, 6, 0, 0, 0, time.UTC)
+	pod.Status.StartTime = new(meta.NewTime(start))
+	pod.Spec.ActiveDeadlineSeconds = new(int64(180))
+	if _, err := f.o.cluster.Kube.CoreV1().Pods(pod.Namespace).Update(t.Context(), pod, meta.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, sourcedelivery.PodEvidencePath, nil)
+	request.Header.Set("Authorization", "Bearer "+f.jwt)
+	reply := httptest.NewRecorder()
+	f.o.podEvidenceHandler(f.authentication(t).Authenticate).ServeHTTP(reply, request)
+	want := start.Add(3 * time.Minute).Format(time.RFC3339Nano)
+	if reply.Code != http.StatusNoContent || reply.Header().Get(sourcedelivery.PodDeadlineHeader) != want {
+		t.Fatal("live Pod deadline missing from init acknowledgement", reply.Code, reply.Header())
+	}
 }

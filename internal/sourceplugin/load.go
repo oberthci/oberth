@@ -122,6 +122,9 @@ func publishSource(ctx context.Context, response *http.Response, f *os.File, pat
 	if f.Sync() != nil || f.Close() != nil {
 		return failure(reasonFile)
 	}
+	if err = saveHoldDeadline("/oberth-hold/state", response); err != nil {
+		return err
+	}
 	if err = saveDeliveredManifest(manifest); err != nil {
 		return err
 	}
@@ -132,7 +135,7 @@ func publishSource(ctx context.Context, response *http.Response, f *os.File, pat
 }
 func saveDeliveredManifest(manifest []byte) error {
 	if len(manifest) > 0 && os.Getenv("OBERTH_ASSIST_STATE") == "1" {
-		if writeAssistManifest("/oberth-hold/state", manifest) != nil {
+		if writeHoldState("/oberth-hold/state", assistpatch.ManifestFile, manifest) != nil {
 			return failure(reasonFile)
 		}
 	}
@@ -234,8 +237,8 @@ func verifyAssistManifest(value, receipt string) ([]byte, error) {
 	}
 	return b, nil
 }
-func writeAssistManifest(root string, b []byte) error {
-	f, err := os.CreateTemp(root, ".assist-manifest-")
+func writeHoldState(root, name string, b []byte) error {
+	f, err := os.CreateTemp(root, ".hold-state-")
 	if err != nil {
 		return err
 	}
@@ -250,5 +253,5 @@ func writeAssistManifest(root string, b []byte) error {
 	if err = f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), filepath.Join(root, assistpatch.ManifestFile))
+	return os.Rename(f.Name(), filepath.Join(root, name))
 }
