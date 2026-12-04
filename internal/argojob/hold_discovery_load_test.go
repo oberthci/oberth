@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -73,10 +74,13 @@ func checkArmedDiscoveryBudget(t *testing.T, f *liveResumeFixture, heldSibling b
 	}
 	f.config.Now = clock.RealClock{}.Now
 	calls := map[string]int{}
+	var callsMu sync.Mutex
 	transport := f.pods.ExecFunc
 	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
 		if q.Command[1] == "status" {
+			callsMu.Lock()
 			calls[q.Pod]++
+			callsMu.Unlock()
 		}
 		if heldSibling && q.Pod == siblings.second.Name {
 			return transport(ctx, q)

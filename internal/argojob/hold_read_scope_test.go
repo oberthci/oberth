@@ -3,6 +3,7 @@ package argojob_test
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/argojob"
@@ -30,8 +31,11 @@ func TestPatchReadOnlyProbesSelectedPod(t *testing.T) {
 			addRunningReadSiblings(t, f)
 			transport := f.pods.ExecFunc
 			calls := map[string]int{}
+			var callsMu sync.Mutex
 			f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+				callsMu.Lock()
 				calls[q.Pod]++
+				callsMu.Unlock()
 				if q.Pod != f.request.Hold.PodName {
 					return absentHoldSocket()
 				}

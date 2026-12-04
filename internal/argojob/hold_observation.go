@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -14,6 +15,7 @@ import (
 
 const holdDiscoveryInterval = 15 * time.Second
 const holdDiscoveryTimeout = 2 * time.Second
+const holdDiscoveryWorkers = 4
 
 // Restarts invalidate both positive and negative receipts, even with the same UID.
 type holdPodKey struct {
@@ -27,6 +29,14 @@ type holdObservation struct {
 	next     time.Time
 	ready    bool
 	active   bool
+	backoff  time.Duration
+}
+
+type holdProbe struct {
+	index       int
+	key         holdPodKey
+	observation holdObservation
+	next        time.Time
 }
 
 func holdPodIdentity(p *core.Pod) (holdPodKey, bool) {
@@ -80,20 +90,44 @@ func (e *Executor) observedHolds(ctx context.Context, b nativebinding.RunBinding
 func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) []model.LiveHold {
 	holds := holdCandidates(w, pods, t.binding.RunID)
 	active := map[holdPodKey]bool{}
+	probes := make([]holdProbe, 0, len(holds))
+	e.holdMu.Lock()
 	for i, h := range holds {
 		p := boundPod(w, w.Status.Nodes[h.NodeID], pods)
 		key, ready := holdPodIdentity(p)
 		active[key] = true
-		holds[i] = e.discoverHold(ctx, holdObservation{workflow: w.Name, hold: h, ready: ready}, key)
+		probes = append(probes, holdProbe{index: i, key: key, observation: holdObservation{workflow: w.Name, hold: h, ready: ready}, next: e.holdObservations[key].next})
 	}
-	e.holdMu.Lock()
 	for key, memo := range e.holdObservations {
 		if memo.workflow == w.Name && !active[key] {
 			delete(e.holdObservations, key)
 		}
 	}
 	e.holdMu.Unlock()
+	e.probeHolds(ctx, holds, probes)
 	return holds
+}
+
+func (e *Executor) probeHolds(ctx context.Context, holds []model.LiveHold, probes []holdProbe) {
+	ctx, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
+	defer cancel()
+	// Unattempted and overdue Pods go first, so a slow batch cannot monopolize
+	// the worker slots on every observation.
+	slices.SortStableFunc(probes, func(a, b holdProbe) int { return a.next.Compare(b.next) })
+	jobs := make(chan holdProbe, len(probes))
+	for _, probe := range probes {
+		jobs <- probe
+	}
+	close(jobs)
+	var workers sync.WaitGroup
+	for range min(holdDiscoveryWorkers, len(probes)) {
+		workers.Go(func() {
+			for probe := range jobs {
+				holds[probe.index] = e.discoverHold(ctx, probe.observation, probe.key)
+			}
+		})
+	}
+	workers.Wait()
 }
 
 func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, key holdPodKey) model.LiveHold {
@@ -102,9 +136,22 @@ func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, 
 	e.holdMu.Unlock()
 	now := e.config.Now()
 	seen = seen && sameHoldCandidate(memo.hold, candidate.hold)
-	if seen && !memo.active && !candidate.ready && now.Before(memo.next) {
+	if !seen {
+		memo = holdObservation{}
+	}
+	if seen && candidate.discoveryDeferred(memo, now) {
 		e.queue.AddAfter(candidate.workflow, memo.next.Sub(now))
 		return memo.hold
+	}
+	if ctx.Err() != nil {
+		// Budget exhaustion is not a failed exec for an unattempted Pod.
+		e.queue.AddAfter(candidate.workflow, time.Second)
+		if seen {
+			return memo.hold
+		}
+		candidate.hold.AvailabilityUnknown = true
+		holdAvailability(&candidate.hold, unavailable(nil))
+		return candidate.hold
 	}
 	probe, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
 	err := e.queryHold(probe, &candidate.hold)
@@ -116,12 +163,20 @@ func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, 
 		holdAvailability(&candidate.hold, unavailable(err))
 	}
 	interval := candidate.discoveryInterval(seen && memo.active)
+	if err != nil {
+		candidate.backoff = min(holdDiscoveryInterval, max(time.Second, 2*memo.backoff))
+		interval = max(interval, candidate.backoff)
+	}
 	candidate.next = e.config.Now().Add(interval)
 	e.holdMu.Lock()
 	e.holdObservations[key] = candidate
 	e.holdMu.Unlock()
 	e.queue.AddAfter(candidate.workflow, interval)
 	return candidate.hold
+}
+
+func (o holdObservation) discoveryDeferred(memo holdObservation, now time.Time) bool {
+	return (memo.backoff > 0 || !memo.active && !o.ready) && now.Before(memo.next)
 }
 
 func (o *holdObservation) discoveryInterval(wasActive bool) time.Duration {
