@@ -157,7 +157,7 @@ func remainingInput(d apicontract.Definition, input json.RawMessage, left time.D
 func (c *Client) attempt(ctx context.Context, d apicontract.Definition, input json.RawMessage, wire rpcExchange) (json.RawMessage, bool, bool, error) {
 	if d.Name == "issue_lock" {
 		var err error
-		input, err = c.issueLockInput(input, wire.request)
+		input, err = c.issueLockInput(input, wire)
 		if err != nil {
 			return nil, false, false, err
 		}

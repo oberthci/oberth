@@ -2,6 +2,7 @@ package client
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 )
@@ -10,6 +11,7 @@ type rpcRequest = apicontract.MCPRequest
 type rpcExchange struct {
 	request  rpcRequest
 	progress func() error
+	bridge   bool
 }
 
 func (w rpcExchange) toolRequest(name string, input json.RawMessage) ([]byte, error) {
@@ -24,6 +26,13 @@ func (w rpcExchange) toolRequest(name string, input json.RawMessage) ([]byte, er
 	}
 	if params == nil {
 		params = map[string]json.RawMessage{}
+	}
+	// Remove aliases before replacing fields so unsanitized arguments cannot
+	// travel beside the canonical values or win case-insensitive decoding.
+	for key := range params {
+		if strings.EqualFold(key, "name") || strings.EqualFold(key, "arguments") {
+			delete(params, key)
+		}
 	}
 	params["name"], _ = json.Marshal(name)
 	params["arguments"] = input

@@ -58,9 +58,9 @@ type IssueListArgs struct {
 }
 
 type IssueLockArgs struct {
-	Vendor  string `json:"vendor,omitempty" desc:"Display-only vendor: openai, anthropic, google or other; never grants access." sensitive:"false" position:"0"`
-	Host    string `json:"host,omitempty" desc:"Display-only short hostname, at most 40 ASCII letters, digits, hyphens or underscores." sensitive:"false" position:"0"`
-	Account string `json:"account,omitempty" desc:"Display-only account mask, at most 40 characters. CLI and bridge mask an address locally; direct server calls must supply a mask." sensitive:"false" position:"0"`
+	Vendor  string `json:"vendor,omitempty" schema:"-" desc:"Display-only vendor: openai, anthropic, google or other; never grants access." sensitive:"false" position:"0"`
+	Host    string `json:"host,omitempty" schema:"-" desc:"Display-only short hostname, at most 40 ASCII letters, digits, hyphens or underscores." sensitive:"false" position:"0"`
+	Account string `json:"account,omitempty" schema:"-" desc:"Display-only lowercase account mask, at most 24 characters with a 2–10 letter ending. CLI and bridge mask an address locally; direct server calls must supply a mask." sensitive:"false" position:"0"`
 	ID      int64  `json:"id,omitempty" desc:"The returned integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
 	Reason  string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }

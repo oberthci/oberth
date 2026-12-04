@@ -87,7 +87,7 @@ func (b *bridge) forwardTool(ctx context.Context, req rpcRequest, tool bridgeToo
 		return
 	}
 	defer CleanupCredentials(paths)
-	wire := rpcExchange{request: req, progress: b.progress(ctx, tool.token)}
+	wire := rpcExchange{request: req, progress: b.progress(ctx, tool.token), bridge: true}
 	data, refused, err := b.client.call(ctx, tool.definition, tool.arguments, wire)
 	data, err = b.checkProtocol(req, data, err)
 	if ctx.Err() != nil {

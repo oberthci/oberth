@@ -44,7 +44,7 @@ func structSchema(t reflect.Type) apicontract.Schema {
 	required := []string{}
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
-		if !f.IsExported() {
+		if !f.IsExported() || f.Tag.Get("schema") == "-" {
 			continue
 		}
 		if f.Anonymous {

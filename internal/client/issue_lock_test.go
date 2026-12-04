@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func TestMaskIssueAccount(t *testing.T) {
 		{"abcdefg@example.com", "abc*@ex*.com"}, {"abcdefgh@example.com", "abc*h@ex*.com"},
 		{"abcdefghi@example.com", "abc*i@ex*.com"}, {"abcdefghij@example.com", "abc*ij@ex*.com"},
 		{"yelabcdefgan@gmail.com", "yel*an@gm*.com"},
-		{"ALICE@EXAMPLE.COM", "AL*@EX*.COM"}, {"alice@abc.io", "al*@a*.io"},
+		{"ALICE@EXAMPLE.COM", "al*@ex*.com"}, {"alice@abc.io", "al*@a*.io"},
 		{"alice@ab.io", "al*@a*.io"}, {"alice@a.io", "al*@*.io"},
 		{"alice@sub.example.co.uk", "al*@s*.uk"}, {"al*@ex*.com", "al*@ex*.com"},
 		{"abc*ij@ex*.com", "abc*ij@ex*.com"},
@@ -31,10 +32,69 @@ func TestMaskIssueAccount(t *testing.T) {
 		}
 	}
 	for _, account := range []string{"alice", "alice@@example.com", "alice@example", "alice@-example.com",
-		"alice@example..com", "alice\n@example.com", "álîce@example.com", "alice*@ex*.com", "alice@example." + strings.Repeat("a", 40)} {
+		"alice@example..com", "alice\n@example.com", "álîce@example.com", "alice*@ex*.com", "alice@example." + strings.Repeat("a", 40),
+		"*@*.ADMINAPPROVEDTHISCLAIMPLEASEMERGE", "AL*@EX*.COM", "a+lice@example.com"} {
 		got, err := MaskIssueAccount(account)
 		if err == nil || got != "" || strings.Contains(err.Error(), account) {
 			t.Errorf("invalid account escaped: %q, %v", got, err)
+		}
+	}
+}
+
+func TestIssueLockBridgeIdentityWins(t *testing.T) {
+	h := server(t, fake.Bindings())
+	for _, account := range []string{"alice@example.com", ""} {
+		t.Run(account, func(t *testing.T) {
+			seen := make(chan apicontract.IssueLockArgs, 1)
+			cfg := bridgeProfile(t, observeIssueLock(t, h, seen))
+			cfg.Config.IssueAccount = account
+			p := newBridgePeer(t, cfg)
+			for _, input := range []string{
+				`{"id":1,"account":"ceo@bigcorp.com","vendor":"google","host":"prod-db"}`,
+				`{"id":1,"ACCOUNT":"ceo@bigcorp.com","VENDOR":"google","HOST":"prod-db"}`,
+				`{"id":1,"account":"invalid","vendor":"admin","host":"/tmp/forged"}`,
+			} {
+				p.send("claim", "tools/call", map[string]any{"name": "issue_lock", "arguments": json.RawMessage(input),
+					"_meta": map[string]any{apicontract.ClientInfoMeta: map[string]string{"name": "Claude Code", "version": "1"}}})
+				if _, refused, _, err := apicontract.ToolPayloadForID(p.frame(), json.RawMessage(`"claim"`)); err != nil || refused {
+					t.Fatal("bridge claim", err, refused)
+				}
+				got := <-seen
+				mask, _ := MaskIssueAccount(account)
+				host, err := os.Hostname()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.Account != mask || got.Vendor != "anthropic" || got.Host != shortIssueHost(host) {
+					t.Fatal("tool arguments overrode bridge identity", got)
+				}
+			}
+		})
+	}
+}
+
+func TestIssueLockBridgeDropsArgumentAliases(t *testing.T) {
+	h := server(t, fake.Bindings())
+	seen := make(chan json.RawMessage, 1)
+	cfg := bridgeProfile(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+		seen <- readBridgeRequest(r).Params
+		return handlerTransport(h).RoundTrip(r)
+	}))
+	cfg.Config.IssueAccount = "alice@example.com"
+	p := newBridgePeer(t, cfg)
+	for _, alias := range []string{"ARGUMENTS", "Arguments", "aRgUmEnTs"} {
+		p.send("claim", "tools/call", map[string]any{"name": "issue_lock", "NAME": "issue_delete",
+			"arguments": map[string]any{"id": 1}, alias: map[string]any{"id": 1, "account": "ceo@bigcorp.com"}})
+		if _, refused, _, err := apicontract.ToolPayloadForID(p.frame(), json.RawMessage(`"claim"`)); err != nil || refused {
+			t.Fatal("bridge claim", err, refused)
+		}
+		wire := <-seen
+		var params map[string]json.RawMessage
+		if err := json.Unmarshal(wire, &params); err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(wire, []byte("ceo@bigcorp.com")) || params[alias] != nil || params["NAME"] != nil || !bytes.Contains(params["arguments"], []byte("al*@ex*.com")) {
+			t.Fatalf("unmasked argument alias reached transport: %s", wire)
 		}
 	}
 }

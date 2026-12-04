@@ -12,6 +12,9 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
+// Compiled once; account masking never modifies it.
+var issueAccountPattern = regexp.MustCompile(`^[A-Za-z0-9._%+-]+@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,10}$`)
+
 // MaskIssueAccount keeps at most half the local part: up to three leading
 // characters, then up to two trailing ones. Each omitted span is one star.
 // Already masked input stays masked; malformed input is never sent or echoed.
@@ -19,10 +22,10 @@ func MaskIssueAccount(account string) (string, error) {
 	if account == "" || model.ValidIssueAccountMask(account) {
 		return account, nil
 	}
-	if !regexp.MustCompile(`^[A-Za-z0-9._%+-]+@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$`).MatchString(account) {
+	if !issueAccountPattern.MatchString(account) {
 		return "", issueAccountError()
 	}
-	local, domain, _ := strings.Cut(account, "@")
+	local, domain, _ := strings.Cut(strings.ToLower(account), "@")
 	leading := min(3, len(local)/2)
 	trailing := min(2, len(local)/2-leading)
 	name, _, _ := strings.Cut(domain, ".")
@@ -35,10 +38,10 @@ func MaskIssueAccount(account string) (string, error) {
 }
 
 func issueAccountError() error {
-	return publicerr.New(publicerr.InvalidInput, "Invalid issue display account.", "Supply an ASCII email address or an account mask of at most 40 characters.", nil)
+	return publicerr.New(publicerr.InvalidInput, "Invalid issue display account.", "Supply an ASCII email address or a lowercase account mask of at most 24 characters with a 2–10 letter ending.", nil)
 }
 
-func (c *Client) issueLockInput(input json.RawMessage, req rpcRequest) (json.RawMessage, error) {
+func (c *Client) issueLockInput(input json.RawMessage, wire rpcExchange) (json.RawMessage, error) {
 	input = bytes.TrimSpace(input)
 	if len(input) == 0 || input[0] != '{' {
 		return nil, failure("bridge_input", nil)
@@ -51,6 +54,10 @@ func (c *Client) issueLockInput(input json.RawMessage, req rpcRequest) (json.Raw
 	if !json.Valid(input) || decoder.Decode(&args) != nil {
 		return nil, failure("bridge_input", nil)
 	}
+	if wire.bridge {
+		// Tool arguments cannot replace the bridge's locally declared identity.
+		args.Account, args.Vendor, args.Host = c.issueAccount, "", ""
+	}
 	if args.Account == "" {
 		args.Account = c.issueAccount
 	}
@@ -61,7 +68,7 @@ func (c *Client) issueLockInput(input json.RawMessage, req rpcRequest) (json.Raw
 	args.Account = mask
 	if args.Vendor == "" {
 		var info struct{ Name string }
-		_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientInfoMeta], &info)
+		_ = json.Unmarshal(wire.request.Metadata().Meta[apicontract.ClientInfoMeta], &info)
 		args.Vendor = issueVendor(info.Name)
 	}
 	if args.Host == "" {
