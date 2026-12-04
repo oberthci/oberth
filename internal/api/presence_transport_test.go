@@ -1,8 +1,12 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
-	"errors"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,21 +23,39 @@ func TestMCPCallsExposeOnlyMemoryPresence(t *testing.T) {
 			return func(ctx context.Context) (apicontract.IssuePage, error) {
 				p := apicontract.Presence(ctx)
 				if p == nil {
-					return apicontract.IssuePage{}, errors.New("transport presence missing")
+					t.Fatal("transport presence missing")
 				}
 				// Use the latest call's own timestamp; the fixture clock is injected.
 				agents := p.Online(c.Actor, now())
 				last := p.LastCall(c.Actor, c.Actor.Identity, "", now())
-				if last == nil {
-					return apicontract.IssuePage{}, errors.New("call missing")
+				if last != nil {
+					calls = last.Calls
 				}
-				calls = last.Calls
 				return apicontract.IssuePage{Agents: &agents}, nil
 			}, nil
 		})
 	})
-	for i := range 2 {
+	for range 2 {
 		assertSuccess(t, rpc(f, "issue_list", map[string]any{}))
+		if calls != 0 {
+			t.Fatal("standalone CLI counted as an agent")
+		}
+	}
+	for i := range 2 {
+		params, _ := json.Marshal(map[string]any{"name": "issue_list", "arguments": map[string]any{}, "_meta": map[string]any{apicontract.ProtocolVersionMeta: apicontract.ProtocolVersion, apicontract.ClientCapabilitiesMeta: map[string]any{}, apicontract.ClientInfoMeta: map[string]string{"name": "Claude Code", "version": "1"}}})
+		wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`"bridge"`), Method: "tools/call", Params: params}
+		raw, _ := json.Marshal(wire)
+		r := httptest.NewRequest("POST", "/mcp", bytes.NewReader(raw))
+		r.Header = wire.Headers()
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer valid")
+		r.RemoteAddr = "192.0.2.1:" + fmt.Sprint(50000+i)
+		w := httptest.NewRecorder()
+		f.server.Handler().ServeHTTP(w, r)
+		assertSuccess(t, w)
+		if strings.Contains(w.Body.String(), "by_actor") || !strings.Contains(w.Body.String(), `"claude":1`) {
+			t.Fatal(w.Body.String())
+		}
 		if calls != uint64(i+1) {
 			t.Fatal(calls)
 		}

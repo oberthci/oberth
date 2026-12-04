@@ -47,8 +47,11 @@ func (v IssueWorkStatus) ValidFilter() bool {
 // Issue is the public issue record. Stale, Lock, Delivery and Activity are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
-	Delivery string          `json:"delivery,omitempty"`
-	Activity []IssueActivity `json:"activity,omitempty"`
+	// CIOpenRunID retains the run that opened the current CI failure episode.
+	// Passing results and edits preserve it; a new failure after closure replaces it.
+	CIOpenRunID string          `json:"ci_open_run_id,omitempty"`
+	Delivery    string          `json:"delivery,omitempty"`
+	Activity    []IssueActivity `json:"activity,omitempty"`
 	// Author is the native creator or immutable source attribution on imported issues.
 	// Closer and SourceClosedAt are immutable source attribution.
 	SourceClosedAt *time.Time         `json:"source_closed_at,omitempty"`

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -30,7 +31,7 @@ func (f *Runs) IssueDeliveries(ctx context.Context, branches []stateport.IssueBr
 func (m *runMemory) issueDelivery(b stateport.IssueBranch) string {
 	contained := map[string]bool{}
 	for _, p := range m.promotions {
-		if p.Repo == b.Repo && p.SourceRef == b.Ref && m.issueLanded(p) {
+		if p.Repo == b.Repo && p.SourceRef == b.Ref && m.issueAfterFloor(b, p) && m.issueLanded(p) {
 			contained[p.ResultSHA] = true
 		}
 	}
@@ -162,4 +163,64 @@ func issueActivityOrder(a, b model.IssueActivity) int {
 		return c
 	}
 	return strings.Compare(a.PromotionID, b.PromotionID)
+}
+
+// The fake retains the opening facts that the durable store derives from CI
+// receipts and reopen audit rows. Edits and passing outcomes do not move them.
+type issueDeliveryFloor struct {
+	at       time.Time
+	sequence int64
+	sha      *string
+}
+
+func (m *runMemory) issueAfterFloor(b stateport.IssueBranch, p model.Promotion) bool {
+	if b.IssueID == 0 {
+		return true
+	}
+	issue, ok := m.issues[b.IssueID]
+	source, found := m.runs[p.SourceRunID]
+	if !ok || !found || source.Repo != b.Repo {
+		return false
+	}
+	if source.CommitSHA == nil || *source.CommitSHA != p.SourceSHA {
+		return false
+	}
+	source = m.firstIssueSource(source)
+	floor := m.issueFloor(issue)
+	if issue.Kind == model.IssueCI {
+		return floor.beforeCICommit(source)
+	}
+	if floor.at.Before(issue.CreatedAt) {
+		floor.at = issue.CreatedAt
+	}
+	return source.CreatedAt.After(floor.at)
+}
+
+func (m *runMemory) firstIssueSource(source stateport.Run) stateport.Run {
+	// Retesting a previously observed old commit does not make that code new.
+	for _, r := range m.runs {
+		if r.Repo == source.Repo && r.CommitSHA != nil && *r.CommitSHA == *source.CommitSHA && r.Sequence < source.Sequence {
+			source = r
+		}
+	}
+	return source
+}
+
+func (m *runMemory) issueFloor(issue model.Issue) issueDeliveryFloor {
+	floor, known := m.issueFloors[issue.ID]
+	if issue.Kind == model.IssueCI {
+		id := issue.CIOpenRunID
+		if id == "" && !known {
+			id = issue.CIWorkID
+		}
+		if id != "" {
+			r := m.runs[id]
+			floor.sequence, floor.sha = r.Sequence, r.CommitSHA
+		}
+	}
+	return floor
+}
+
+func (f issueDeliveryFloor) beforeCICommit(source stateport.Run) bool {
+	return f.sequence > 0 && source.Sequence > f.sequence && (f.sha == nil || *source.CommitSHA != *f.sha)
 }

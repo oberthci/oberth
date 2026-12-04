@@ -43,3 +43,61 @@ func TestIssueEvidenceFakeReadsExistingFacts(t *testing.T) {
 		t.Fatal("observations wrote audit")
 	}
 }
+
+func TestIssueDeliveryFakeOpeningFloors(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	f := NewRuns(func() time.Time { return now })
+	b := stateport.IssueBranch{Repo: "origin/team/repo", Ref: "refs/heads/topic"}
+	seed := func(id string, status stepmodel.RunStatus) stateport.Run {
+		f.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: id, Repo: b.Repo, Ref: b.Ref, CommitSHA: new(id), Status: status, CreatedAt: now}})
+		return f.data.runs[id]
+	}
+	red := seed("red", stepmodel.RunFailed)
+	if err := f.data.recordProjection(red, now); err != nil {
+		t.Fatal(err)
+	}
+	b.IssueID = 1
+	green := seed("green", stepmodel.RunPassed)
+	if err := f.data.recordProjection(green, now); err != nil {
+		t.Fatal(err)
+	}
+	p := model.Promotion{ID: "p", Repo: b.Repo, SourceRef: b.Ref, SourceRunID: green.ID, SourceSHA: *green.CommitSHA, TargetRef: "refs/heads/main", ResultSHA: "result", Status: model.PromotionPassed}
+	f.data.promotions[p.ID] = p
+	f.data.publications["land"] = model.Publication{Repo: b.Repo, PromotionID: p.ID, Ref: p.TargetRef, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered}
+	assertFakeIssueDelivery(t, f, b, "landed")
+	reopened := seed("reopened", stepmodel.RunFailed)
+	if err := f.data.recordProjection(reopened, now); err != nil {
+		t.Fatal(err)
+	}
+	assertFakeIssueDelivery(t, f, b, "none")
+	now = now.Add(time.Hour)
+	manual, err := f.CreateIssue(t.Context(), stateport.Action{Actor: "worker"}, model.Issue{Kind: model.IssueManual, Title: "manual", Upstream: "origin", Repo: b.Repo, Branch: b.Ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.IssueID = manual.ID
+	assertFakeIssueDelivery(t, f, b, "none")
+	now = now.Add(time.Hour)
+	source := seed("fresh", stepmodel.RunPassed)
+	p.SourceRunID, p.SourceSHA = source.ID, *source.CommitSHA
+	f.data.promotions[p.ID] = p
+	assertFakeIssueDelivery(t, f, b, "landed")
+	closeRequest := stateport.IssueClose{ID: manual.ID, Revision: manual.Revision}
+	if err := f.CloseIssue(t.Context(), stateport.Action{Actor: "worker"}, closeRequest); err != nil {
+		t.Fatal(err)
+	}
+	closeRequest.Revision++
+	now = now.Add(time.Hour)
+	if err := f.ReopenIssue(t.Context(), stateport.Action{Actor: "worker"}, closeRequest); err != nil {
+		t.Fatal(err)
+	}
+	assertFakeIssueDelivery(t, f, b, "none")
+}
+
+func assertFakeIssueDelivery(t *testing.T, f *Runs, b stateport.IssueBranch, want string) {
+	t.Helper()
+	got, err := f.IssueDeliveries(t.Context(), []stateport.IssueBranch{b})
+	if err != nil || got[b] != want {
+		t.Fatal(got, err)
+	}
+}

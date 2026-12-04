@@ -37,13 +37,16 @@ func (s *Service) issueDeliveryRows(ctx context.Context, a actor.Actor, scope st
 	scan.State, scan.WorkStatus, scan.Stale = "all", "", false
 	scan.Before, scan.After, scan.Limit = 0, 0, 200
 	var rows []model.Issue
+	deliveryCtx, cancel := deliveryContext(ctx)
+	defer cancel()
+	deliveryFailed := false
 	for {
 		page, err := s.issuePage(ctx, scope, scan)
 		if err != nil {
 			return nil, err
 		}
-		if err = s.issueDeliveries(ctx, a, page.Issues); err != nil {
-			return nil, err
+		if !deliveryFailed {
+			deliveryFailed = s.issueDeliveries(deliveryCtx, a, page.Issues) != nil
 		}
 		for i := range page.Issues {
 			page.Issues[i].Stale = f.Windows.Stale(page.Issues[i], s.c.Now())
@@ -53,6 +56,12 @@ func (s *Service) issueDeliveryRows(ctx context.Context, a actor.Actor, scope st
 			break
 		}
 		scan.Before = page.NextBefore
+	}
+	if deliveryFailed {
+		for i := range rows {
+			rows[i].Delivery = ""
+			rows[i].Stale = f.Windows.Stale(rows[i], s.c.Now())
+		}
 	}
 	return rows, nil
 }

@@ -17,10 +17,22 @@ func issueBranch(v model.Issue) stateport.IssueBranch {
 	if ref != "" && !strings.HasPrefix(ref, "refs/") {
 		ref = "refs/heads/" + ref
 	}
-	return stateport.IssueBranch{Repo: v.Repo, Ref: ref}
+	return stateport.IssueBranch{Repo: v.Repo, Ref: ref, IssueID: v.ID}
 }
 
-// Enrich only visible repository branches, deduplicated across the whole page.
+// Delivery is optional evidence with a budget shared by the page and sidebar.
+const issueDeliveryBudget = 250 * time.Millisecond
+
+type issueDeliveryDeadline struct{}
+
+func deliveryContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if deadline, ok := ctx.Value(issueDeliveryDeadline{}).(time.Time); ok {
+		return context.WithDeadline(ctx, deadline)
+	}
+	return context.WithTimeout(ctx, issueDeliveryBudget)
+}
+
+// Enrich visible branches with a separate floor for each issue.
 func (s *Service) issueDeliveries(ctx context.Context, a actor.Actor, issues []model.Issue) error {
 	branches := []stateport.IssueBranch{}
 	seen := map[stateport.IssueBranch]bool{}
@@ -29,7 +41,7 @@ func (s *Service) issueDeliveries(ctx context.Context, a actor.Actor, issues []m
 		if b.Ref == "" || !a.CanTouchRepository(b.Repo) {
 			continue
 		}
-		issues[i].Delivery = "none"
+		issues[i].Delivery = ""
 		if !seen[b] {
 			branches = append(branches, b)
 			seen[b] = true
@@ -38,6 +50,8 @@ func (s *Service) issueDeliveries(ctx context.Context, a actor.Actor, issues []m
 	if len(branches) == 0 {
 		return nil
 	}
+	ctx, cancel := deliveryContext(ctx)
+	defer cancel()
 	delivery, err := s.c.People.Issues.IssueDeliveries(ctx, branches)
 	if err != nil {
 		return err

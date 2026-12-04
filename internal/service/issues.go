@@ -94,9 +94,8 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			now := s.c.Now()
 			v = withoutExpiredLock(v, now)
 			rows := []model.Issue{v}
-			if e = s.issueDeliveries(ctx, a, rows); e != nil {
-				return model.Issue{}, e
-			}
+			// Delivery is optional; a timed-out observation must not hide the issue.
+			_ = s.issueDeliveries(ctx, a, rows)
 			v = rows[0]
 			v.Stale = windows.Stale(v, now)
 			if e = s.issueActivity(ctx, a, &v, activity); e != nil {
@@ -108,40 +107,6 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			}
 			return v, e
 		})
-	}), nil
-}
-func (s *Service) PrepareIssueGetMany(ctx context.Context, c apicontract.Caller, q apicontract.IssueGetManyArgs) (apicontract.Call[apicontract.IssueManyResult], error) {
-	if _, err := s.peopleAllow(ctx, c.Actor, "issue_get_many"); err != nil {
-		return nil, err
-	}
-	ids := slices.Clone(q.IDs)
-	return bounded(func(ctx context.Context) (apicontract.IssueManyResult, error) {
-		out := apicontract.IssueManyResult{Issues: []apicontract.IssueResult{}}
-		remaining := issueBytes - 32 - len(ids)*512
-		if len(ids) == 1 {
-			remaining = issueReadBytes
-		}
-		for _, id := range ids {
-			call, err := s.PrepareIssueGet(ctx, c, apicontract.IssueGetArgs{ID: id, StaleAfter: q.StaleAfter, ActiveStaleAfter: q.ActiveStaleAfter})
-			v := model.Issue{}
-			if err == nil {
-				v, err = call(ctx)
-			}
-			row := apicontract.IssueResult{ID: id}
-			if err != nil {
-				row.Error = publicIssueError(err)
-			} else {
-				raw, _ := json.Marshal(v)
-				if len(raw) > remaining {
-					row.Error = issueReadAlone(id)
-				} else {
-					remaining -= len(raw)
-					row.Issue = &v
-				}
-			}
-			out.Issues = append(out.Issues, row)
-		}
-		return out, nil
 	}), nil
 }
 func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
@@ -175,6 +140,10 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 	selected = slices.Clone(selected)
 	return bounded(func(ctx context.Context) (apicontract.IssuePage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "issue_list"}, func(ctx context.Context, a actor.Actor) (apicontract.IssuePage, error) {
+			evidence, cancel := deliveryContext(ctx)
+			defer cancel()
+			deadline, _ := evidence.Deadline()
+			ctx = context.WithValue(ctx, issueDeliveryDeadline{}, deadline)
 			scope := selectedIssueScope(a, selected)
 			page, err := s.issueDeliveryPage(ctx, a, scope, f)
 			if presence := apicontract.Presence(ctx); presence != nil {

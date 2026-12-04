@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -13,12 +14,14 @@ import (
 )
 
 const presenceLimit = 1024
+const presenceCredentialLimit = 16
 const presenceRetention = 24 * time.Hour
 const presenceOnline = 2 * time.Minute
 
 // The stateless MCP transport has no session ID. The authenticated credential
-// and HTTP peer identify a connection; neither key is exposed in observations.
-type presenceConnection struct{ credential, peer string }
+// and peer host/vendor identify a bridge; ephemeral ports never create agents.
+// These keys are private and each credential has its own entry cap.
+type presenceConnection struct{ credential, host, vendor string }
 type agentConnection struct {
 	actor  actor.Actor
 	vendor string
@@ -37,17 +40,31 @@ func (p *agentPresence) call(c apicontract.Caller, peer, vendor string, now time
 	if p.connections == nil {
 		p.connections = map[presenceConnection]agentConnection{}
 	}
-	key := presenceConnection{c.CredentialID, peer}
+	host, _, err := net.SplitHostPort(peer)
+	if err != nil {
+		host = peer
+	}
+	key := presenceConnection{c.CredentialID, host, vendor}
 	v, exists := p.connections[key]
-	if !exists && len(p.connections) >= presenceLimit {
+	if !exists {
 		var oldest presenceConnection
 		var at time.Time
+		count := 0
 		for k, v := range p.connections {
+			if k.credential != c.CredentialID {
+				continue
+			}
+			count++
 			if at.IsZero() || v.last.Before(at) {
 				oldest, at = k, v.last
 			}
 		}
-		delete(p.connections, oldest)
+		if count >= presenceCredentialLimit {
+			delete(p.connections, oldest)
+		} else if len(p.connections) >= presenceLimit {
+			// A new credential cannot evict another credential's live observations.
+			return
+		}
 	}
 	v.actor, v.vendor, v.last = c.Actor.Clone(), vendor, now
 	v.calls++
@@ -66,17 +83,17 @@ func (p *agentPresence) Online(a actor.Actor, now time.Time) model.AgentsOnline 
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.prune(now)
-	out := model.AgentsOnline{ByVendor: map[string]int{}, ByActor: map[string]int{}}
+	out := model.AgentsOnline{ByVendor: map[string]int{}}
 	for _, v := range p.connections {
 		if !now.Before(v.last.Add(presenceOnline)) || !presenceOverlap(a, v.actor) {
 			continue
 		}
 		out.Count++
-		if v.vendor != "" {
-			out.ByVendor[v.vendor]++
-		} else {
-			out.ByActor[v.actor.Identity]++
+		vendor := v.vendor
+		if vendor == "" {
+			vendor = "other"
 		}
+		out.ByVendor[vendor]++
 	}
 	return out
 }
@@ -127,7 +144,7 @@ func presenceUpstream(upstream, repo string) bool {
 func presenceVendor(req rpcRequest) (string, bool) {
 	var info struct{ Name string }
 	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientInfoMeta], &info)
-	if strings.EqualFold(info.Name, "oberth-web") {
+	if info.Name == "" || strings.EqualFold(info.Name, "oberth-web") || strings.EqualFold(info.Name, "oberth") {
 		return "", false
 	}
 	switch model.IssueAgentVendor(info.Name) {

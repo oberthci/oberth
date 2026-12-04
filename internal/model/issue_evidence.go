@@ -18,5 +18,4 @@ type IssueActivity struct {
 type AgentsOnline struct {
 	Count    int            `json:"count"`
 	ByVendor map[string]int `json:"by_vendor"`
-	ByActor  map[string]int `json:"by_actor"`
 }

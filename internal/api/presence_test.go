@@ -1,7 +1,9 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -23,7 +25,7 @@ func TestAgentPresenceConnectionScopePruningAndBounds(t *testing.T) {
 	p.call(a, "peer-two", "", now)
 	p.call(presenceCaller("hidden", "private"), "peer-three", "gemini", now)
 	got := p.Online(a.Actor, now.Add(2*time.Second))
-	if got.Count != 2 || got.ByVendor["claude"] != 1 || got.ByActor["worker"] != 1 {
+	if got.Count != 2 || got.ByVendor["claude"] != 1 || got.ByVendor["other"] != 1 {
 		t.Fatal(got)
 	}
 	last := p.LastCall(a.Actor, "worker", "origin/team/repo", now.Add(2*time.Second))
@@ -45,13 +47,13 @@ func TestAgentPresenceBounds(t *testing.T) {
 	var p agentPresence
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	a := presenceCaller("worker", "origin")
-	for i := range presenceLimit + 10 {
+	for i := range presenceCredentialLimit + 10 {
 		p.call(a, fmt.Sprint(i), "", now.Add(time.Duration(i)*time.Second))
 	}
-	if len(p.connections) != presenceLimit {
+	if len(p.connections) != presenceCredentialLimit {
 		t.Fatal(len(p.connections))
 	}
-	if _, ok := p.connections[presenceConnection{a.CredentialID, "0"}]; ok {
+	if _, ok := p.connections[presenceConnection{a.CredentialID, "0", ""}]; ok {
 		t.Fatal("oldest connection not evicted")
 	}
 }
@@ -96,12 +98,65 @@ func TestAgentPresenceVendorNames(t *testing.T) {
 	}{
 		{"claude-code", "claude", true}, {"codex", "chatgpt", true}, {"gemini-cli", "gemini", true},
 		{"Claude Code 2", "claude", true}, {"OpenAI Codex desktop", "chatgpt", true}, {"Google Gemini CLI", "gemini", true},
-		{"private host label", "", true}, {"oberth-web", "", false},
+		{"private host label", "", true}, {"oberth", "", false}, {"", "", false}, {"oberth-web", "", false},
 	} {
 		req := rpcRequest{Params: []byte(fmt.Sprintf(`{"_meta":{"io.modelcontextprotocol/clientInfo":{"name":%q}}}`, tc.name))}
 		vendor, agent := presenceVendor(req)
 		if vendor != tc.vendor || agent != tc.agent {
 			t.Fatal(tc, vendor, agent)
 		}
+	}
+}
+
+func TestAgentPresencePortsVendorsAndCredentialIsolation(t *testing.T) {
+	var p agentPresence
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	a := presenceCaller("worker", "origin")
+	b := presenceCaller("other", "origin")
+	p.call(b, "192.0.2.2:50000", "gemini", now)
+	for i := range presenceLimit + 10 {
+		p.call(a, fmt.Sprintf("192.0.2.1:%d", 10000+i), "claude", now)
+	}
+	if got := p.Online(a.Actor, now); got.Count != 2 || got.ByVendor["claude"] != 1 {
+		t.Fatal(got)
+	}
+	p.call(a, "192.0.2.1:50000", "chatgpt", now)
+	p.call(a, "[2001:db8::1]:50000", "claude", now)
+	p.call(a, "[2001:db8::1]:50001", "claude", now)
+	if got := p.Online(a.Actor, now); got.Count != 4 {
+		t.Fatal(got)
+	}
+	for i := range presenceLimit + 10 {
+		p.call(a, fmt.Sprint("host", i), "claude", now.Add(time.Duration(i)*time.Millisecond))
+	}
+	if len(p.connections) != presenceCredentialLimit+1 || p.LastCall(b.Actor, b.Actor.Identity, "", now) == nil {
+		t.Fatal("credential evicted another credential")
+	}
+}
+
+func TestAgentPresenceOnlyVendorCountsDisclosed(t *testing.T) {
+	var p agentPresence
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	unscoped := presenceCaller("private-unscoped-identity", "")
+	unscoped.Actor.Scope = nil
+	p.call(unscoped, "host", "", now)
+	got := p.Online(presenceCaller("reader", "origin").Actor, now)
+	raw, err := json.Marshal(got)
+	if err != nil || got.Count != 1 || got.ByVendor["other"] != 1 || strings.Contains(string(raw), "by_actor") || strings.Contains(string(raw), unscoped.Actor.Identity) {
+		t.Fatal(string(raw), err)
+	}
+}
+
+func TestAgentPresenceGlobalBound(t *testing.T) {
+	var p agentPresence
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	for i := range presenceLimit + 10 {
+		p.call(presenceCaller(fmt.Sprint(i), "origin"), "host", "", now)
+	}
+	if len(p.connections) != presenceLimit {
+		t.Fatal(len(p.connections))
+	}
+	if p.LastCall(presenceCaller("0", "origin").Actor, "0", "", now) == nil {
+		t.Fatal("global cap evicted another credential")
 	}
 }

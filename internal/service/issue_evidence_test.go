@@ -3,6 +3,8 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -55,8 +57,8 @@ func TestIssueEvidenceBatchAndRepositoryAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spy.deliveryCalls != 1 || len(spy.branches) != 1 || spy.branches[0].Repo != repository || spy.branches[0].Ref != "refs/heads/topic" {
-		t.Fatal("not batched by visible branch", spy)
+	if spy.deliveryCalls != 1 || len(spy.branches) != 2 || spy.branches[0].Repo != repository || spy.branches[0].Ref != "refs/heads/topic" {
+		t.Fatal("not batched by visible issue", spy)
 	}
 	if len(page.Issues) != 3 || page.Issues[0].Delivery != "" || page.Issues[1].Delivery != "none" {
 		t.Fatal(page)
@@ -173,5 +175,76 @@ func TestIssueEvidenceKeepsCompleteBodyReadable(t *testing.T) {
 	page, err := execute(t.Context(), many, err)
 	if err != nil || page.Issues[0].Issue == nil || page.Issues[0].Issue.Body != body {
 		t.Fatal("single issue read differs", err)
+	}
+}
+
+func TestIssueGetManyBatchesDeliveryAndOmitsActivity(t *testing.T) {
+	p := people(t)
+	spy := &issueEvidenceSpy{IssueStore: p.state}
+	p.f.c.People.Issues = spy
+	p.f.restart(t)
+	a, b := evidenceIssue(t, p, repository), evidenceIssue(t, p, repository)
+	call, err := p.f.s.PrepareIssueGetMany(t.Context(), workerCaller(), apicontract.IssueGetManyArgs{IDs: []int64{b.ID, 9999, a.ID, b.ID}})
+	got, err := execute(t.Context(), call, err)
+	if err != nil || spy.deliveryCalls != 1 || len(spy.branches) != 2 || len(spy.activityCalls) != 0 {
+		t.Fatal(got, err, spy)
+	}
+	if len(got.Issues) != 4 || got.Issues[1].Error == nil {
+		t.Fatal(got)
+	}
+	for _, i := range []int{0, 2, 3} {
+		if got.Issues[i].Issue == nil || got.Issues[i].Issue.Delivery != "none" || len(got.Issues[i].Issue.Activity) != 0 {
+			t.Fatal(got)
+		}
+	}
+}
+
+type unavailableDeliveryStore struct {
+	service.IssueStore
+	calls   int
+	timeout bool
+}
+
+func (s *unavailableDeliveryStore) IssueDeliveries(ctx context.Context, b []stateport.IssueBranch) (map[stateport.IssueBranch]string, error) {
+	s.calls++
+	if s.calls == 1 {
+		out := map[stateport.IssueBranch]string{}
+		for _, v := range b {
+			out[v] = "released"
+		}
+		return out, nil
+	}
+	if s.timeout {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return nil, errors.New("delivery unavailable")
+}
+
+func TestIssueListDeliveryFailureReturnsCompletePage(t *testing.T) {
+	for _, timeout := range []bool{false, true} {
+		t.Run(fmt.Sprint(timeout), func(t *testing.T) {
+			p := people(t)
+			store := &unavailableDeliveryStore{IssueStore: p.state, timeout: timeout}
+			p.f.c.People.Issues = store
+			p.f.restart(t)
+			for range 205 {
+				evidenceIssue(t, p, repository)
+			}
+			start := time.Now() //nolint:forbidigo // Measure the real delivery latency regression.
+			call, err := p.f.s.PrepareIssueList(t.Context(), workerCaller(), apicontract.IssueListArgs{Limit: 20})
+			page, err := execute(t.Context(), call, err)
+			elapsed := time.Since(start) //nolint:forbidigo // The performance bound is wall-clock time.
+			if err != nil || len(page.Issues) != 20 || page.Total != 205 || page.Counts != (model.IssueCounts{Open: 205, Todo: 205}) || page.Finished.Count != 0 {
+				t.Fatal(page, err)
+			}
+			raw, err := json.Marshal(page)
+			if err != nil || strings.Contains(string(raw), `"delivery"`) {
+				t.Fatal("partial or false delivery leaked", string(raw), err)
+			}
+			if elapsed >= 500*time.Millisecond {
+				t.Fatal("optional evidence blocked page", elapsed)
+			}
+		})
 	}
 }
