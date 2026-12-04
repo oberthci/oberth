@@ -46,7 +46,7 @@ func (s *Service) prepareIssueListView(ctx context.Context, c apicontract.Caller
 	if err != nil {
 		return nil, err
 	}
-	return s.prepareIssueList(ctx, c, q.IssueListArgs, selected)
+	return s.prepareIssueList(ctx, c, q, selected)
 }
 
 // nil is All; an allocated empty selection is None. Unknown names can only

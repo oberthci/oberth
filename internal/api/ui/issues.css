@@ -1,0 +1,162 @@
+/* The workspace uses the product palette; cyan means delivered, still open. */
+:root { --landed: light-dark(#06697b, #8be9fd); --dim: light-dark(#526078, #6272a4); }
+:root main:has(.workspace, .issue) { max-width: 1600px; }
+.workspace-top { display: flex; align-items: center; gap: 18px; min-height: 30px; margin-bottom: 12px; }
+.workspace-top h1 { margin: 0; line-height: 30px; }
+.issue-stats { display: flex; flex-wrap: wrap; gap: 18px; margin-left: auto; color: var(--muted); font-size: 12px; }
+.workspace-stat, .vendor-count { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.workspace-stat b { color: var(--fg); }
+.vendor-count { margin-left: 6px; }
+.vendor-glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.agent { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); }
+.agent.offline .vendor-glyph, .agent.none { color: var(--dim); }
+.agent.offline .host { color: var(--muted); }
+.host { max-width: 10ch; overflow: hidden; text-overflow: ellipsis; }
+.issue-filters { flex-wrap: nowrap; }
+.issue-filters .chips { min-width: 0; }
+.issue-filters .issue-search { flex: 1 1 8ch; min-width: 8ch; }
+.milestone-picker { display: none; max-width: 36ch; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start; }
+.issue-list { min-width: 0; }
+.issue-list > :first-child .pages { margin-top: 0; }
+.issues { display: grid; grid-template-columns: max-content minmax(0, 1fr) repeat(5, max-content); column-gap: 10px; }
+.issues .row { column-gap: 10px; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 7px; line-height: 22px; }
+.issues .row > *, .issue-fields .row > *, .issue-activity .row > * { min-width: 0; white-space: nowrap; }
+.issue-id, .issues .place, .account, .touched { color: var(--muted); }
+.issue-id { font-weight: 700; }
+.issue-title { display: flex; align-items: center; min-width: 0; }
+.issues .title { max-width: 40ch; flex: 0 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.issues .place { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+.account { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+.issues .touched { text-align: right; }
+.issues > .empty { grid-column: 1 / -1; }
+.work.active { color: var(--accent); }
+.work.landed, .work.released { color: var(--landed); }
+.work.closed, .work.online { color: var(--passed); }
+.work.refused { color: var(--failed); }
+.work.open { color: var(--fg); }
+.work:is(.active, .closed, .released, .open, .refused, .online) .mark { background: currentColor; }
+.issues .state { inline-size: 84px; height: 22px; }
+.touched.stale { color: var(--running); font-weight: 700; }
+/* Secondary pieces wrap entirely below the clipped line. They never ellipsize. */
+.issue-fit { display: flex; flex-wrap: wrap; align-content: flex-start; flex: 1 1 0; min-width: 0; height: 22px; overflow: hidden; }
+.issue-fit::before { content: ""; width: 0; height: 22px; }
+.issue-fit > * { flex: none; white-space: nowrap; }
+.issue-fit.labels { justify-content: flex-end; }
+.issue-label { display: inline-flex; align-items: center; height: 18px; margin: 2px 0 2px 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 10.5px; line-height: 1; }
+.issue-label.system { border-color: var(--edge); color: var(--fg); }
+.issue-label.refused { border-color: var(--failed); color: var(--failed); background: color-mix(in srgb, var(--failed) 12%, transparent); }
+.issues .issue-group { display: flex; gap: 12px; background: var(--panel2); color: var(--muted); font-size: 12px; }
+.group-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.group-count { margin-left: auto; flex: none; }
+.milestone-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.milestone-parent { color: var(--muted); }
+.milestones, .issue-fields, .issue-activity { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
+.milestones { position: sticky; top: 60px; grid-template-columns: minmax(0, 1fr) max-content 60px; column-gap: 10px; font-size: 12px; }
+.milestones .row, .issue-fields .row, .issue-activity .row { padding-block: 7px; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.milestones .head > :last-child { grid-column: 2 / -1; text-align: right; }
+.milestone-row { color: var(--fg); }
+.milestone-row.child .milestone-name { padding-left: 16px; }
+.milestone-row[aria-current="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
+.milestone-count { color: var(--muted); text-align: right; }
+.milestone-row:not(:has(.milestone-bar)) .milestone-count { grid-column: span 2; }
+.milestone-bar { display: inline-flex; gap: 1px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--line); }
+.milestone-bar i { display: block; min-width: 2px; height: 100%; }
+.segment-closed { background: var(--passed); }
+.segment-finished { background: var(--landed); }
+.segment-active { background: var(--accent); }
+.segment-todo { background: var(--line); }
+.milestone-legend { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 7px 12px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.milestone-legend i { display: inline-block; width: 10px; height: 7px; border-radius: 4px; margin-right: 4px; }
+.issue-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; white-space: nowrap; }
+.issue-head h1 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 30px; overflow: hidden; text-overflow: ellipsis; }
+.issue-states { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
+.issue-states .issue-fit { justify-content: flex-end; font-size: 12px; }
+.issue-states .issue-fit > * { margin-left: 12px; }
+.issue-fields { grid-template-columns: max-content minmax(0, 1fr); column-gap: 18px; }
+.field-key { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+.field-value, .what { display: flex; align-items: center; min-width: 0; }
+.field-value { gap: 10px; }
+.field-main, .activity-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.field-value .issue-fit > *, .what .issue-fit > * { display: inline-flex; align-items: center; gap: 8px; margin-left: 10px; }
+.field-value .labels { justify-content: flex-start; }
+.field-value .labels > * { margin-left: 0; margin-right: 6px; }
+.field-value .milestone-bar { width: 96px; }
+.issue-fields .lock { display: inline-flex; }
+.lock-owner { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.issue-body, .imported-source pre { padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); font: inherit; font-size: 12px; line-height: 1.6; }
+.issue > .issue-body { margin: 12px 0; }
+.issue-meta { font-size: 11px; }
+.activity-title { margin: 16px 0 8px; }
+.issue-activity { grid-template-columns: max-content max-content minmax(0, 1fr) max-content max-content; column-gap: 14px; }
+.issue-activity .row { color: var(--fg); }
+.issue-activity .at { color: var(--muted); }
+.issue-activity .event { font-weight: 700; }
+.issue-activity .reason { color: var(--failed); }
+.issue-activity .state { height: 22px; }
+.issue-activity .result { display: flex; align-items: center; }
+.issue-activity .by { display: inline-flex; }
+@media (max-width: 1579px) {
+ .issues { grid-template-columns: max-content minmax(0, 1fr) repeat(4, max-content); }
+ .issues .account { display: none; }
+}
+@media (max-width: 1339px) {
+ .workspace { grid-template-columns: minmax(0, 1fr); }
+ .milestones { display: none; }
+ .milestone-picker { display: inline-block; }
+ .issue-filters { flex-wrap: wrap; }
+ .issue-filters .chips { flex: 1 1 100%; }
+}
+@media (max-width: 1099px) {
+ .vendor-name { display: none; }
+ .issue-head { flex-wrap: wrap; }
+ .issue-head h1 { flex-basis: 100%; }
+}
+@media (max-width: 919px) {
+ .issues .place .up, .milestone-parent { display: none; }
+ .issues .place { max-width: 9ch; }
+ .issue-activity { grid-template-columns: max-content max-content minmax(0, 1fr) max-content; }
+ .issue-activity .by { display: none; }
+}
+@media (max-width: 819px) {
+ .issues { grid-template-columns: max-content minmax(0, 1fr) repeat(3, max-content); }
+ .issues .place, .issues .agent .host { display: none; }
+ .workspace-top { flex-wrap: wrap; gap: 6px; }
+ .issue-stats { margin-left: 0; flex-wrap: wrap; }
+}
+@media (max-width: 679px) {
+ .issues .state { inline-size: auto; padding: 0; border: 0; background: none; gap: 0; }
+ .issues .status-word { display: none; }
+ .issues .state-heading { visibility: hidden; }
+ .issue-activity .result .status-word { display: none; }
+ .issue-activity .result .state { padding: 0; border: 0; background: none; gap: 0; }
+ .issue-activity .head .result { visibility: hidden; }
+}
+@media (max-width: 619px) {
+ .issues { display: block; font-size: 11.5px; }
+ .issues .row { display: flex; gap: 8px; padding-inline: 8px; }
+ .issues .head, .issues .labels, .issues .agent.none, .issues .touched:not(.stale) { display: none; }
+ .issues .state { order: -1; flex: none; }
+ .issues .issue-id { flex: none; }
+ .issues .issue-title { flex: 1 1 0; }
+ .issues .agent, .issues .touched { flex: none; }
+ .issues .stale-word, .closed-count { display: none; }
+ .issue-fields { grid-template-columns: minmax(0, 1fr); font-size: 12px; }
+ .issue-fields .field-key { display: none; }
+ .issue-head h1 { font-size: 13px; }
+ .issue-filters .chips { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+ .issue-filters .chip { flex: none; }
+ .milestone-picker { flex: 1 1 45%; max-width: 55%; }
+ .issue-filters .issue-search { flex: 1 1 35%; }
+ .issue-filters button { display: none; }
+ .issue-activity { font-size: 11.5px; column-gap: 8px; }
+}
+@media (max-width: 519px) {
+ .issues .is-stale .agent { display: none; }
+ .issues .row { gap: 6px; }
+ .issue-stats { font-size: 10px; }
+ .workspace-stat { flex-wrap: wrap; }
+}
+@media (max-width: 410px) {
+ .issues .agent, .issues .touched { display: none; }
+}

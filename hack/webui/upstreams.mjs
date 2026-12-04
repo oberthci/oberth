@@ -264,7 +264,7 @@ export async function upstreams(client) {
   await ready('/repos?upstreams=','.repos .empty');
   check(await evaluate(`!document.querySelector('.repos a.row')`),'empty selection showed repositories');
   await ready('/issues?upstreams=','.issues a.row');
-  check(await evaluate(`Array.from(document.querySelectorAll('.issues .place')).every(node=>node.title==='global')`),'empty selection showed upstream issues');
+  check(await evaluate(`Array.from(document.querySelectorAll('.issues a.row .place')).every(node=>node.title==='global')`),'empty selection showed upstream issues');
   await ready('/status?upstreams=','.cards .card-value');
   check(await evaluate(`Array.from(document.querySelectorAll('.card-value')).slice(1).every(node=>node.textContent==='0')`),'empty selection showed run totals');
  });

@@ -46,3 +46,19 @@ func assertUpstreamQueries(t *testing.T, queries []*string) {
 		}
 	}
 }
+
+func TestIssueWorkspaceHTTPSelectorsStayReadOnly(t *testing.T) {
+	issues := &fake.Handler[apicontract.IssueListViewArgs, apicontract.IssuePage]{}
+	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Views.Issues.Handler = issues })
+	assertSuccess(t, request(f, "GET", "/api/issues?workspace=true&unassigned=true&upstreams=origin", nil))
+	inputs, _, calls := issues.Observed()
+	if calls != 1 || len(inputs) != 1 || !inputs[0].Workspace || !inputs[0].Unassigned || inputs[0].Upstreams == nil || *inputs[0].Upstreams != "origin" {
+		t.Fatal("workspace view lost its scoped selectors", inputs)
+	}
+	for _, field := range []string{"workspace", "unassigned"} {
+		got := rpc(f, "issue_list", map[string]any{field: true})
+		if !strings.Contains(got.Body.String(), `"isError":true`) || !strings.Contains(got.Body.String(), "A JSON field is unknown.") {
+			t.Fatal("web-only selector reached the tool", field, got.Body.String())
+		}
+	}
+}

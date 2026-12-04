@@ -25,6 +25,7 @@ import {assistedSteps} from './assisted-steps.mjs';
 import {heldLog} from './held-log.mjs';
 import {logHandoff} from './log-handoff.mjs';
 import {statusPills} from './status-pills.mjs';
+import {oneLineRows} from './one-line-rows.mjs';
 import {stableHeader} from './stable-header.mjs';
 
 let client;
@@ -32,8 +33,9 @@ try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check(['one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='one-line-rows')result.oneLineRows=await oneLineRows(client);
  if(!only||only==='list-rows')result.listRows=await listRows(client);
  if(!only||only==='held-log')result.heldLog=await heldLog();
  if(!only||only==='log-handoff')result.logHandoff=await logHandoff(client);

@@ -87,7 +87,7 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	list.set, list.args = issueSet(scope.sql, scope.args, f, s.options.Clock())
 	var facts []issueFact
 	var cut [2]sql.NullFloat64
-	cached := scope.in != nil && f.Query == "" && f.Milestone == 0 && f.Label == ""
+	cached := scope.in != nil && f.Query == "" && f.Milestone == 0 && f.Label == "" && !f.Unassigned
 	if cached {
 		facts, cut, cached = s.snapshotFacts(ctx, tx, list.args[:2])
 	}
@@ -117,6 +117,12 @@ func issueSet(scope string, args []any, f model.IssueFilter, now time.Time) (str
 		args = append(args, string(f.Kind))
 	} else {
 		query += ` AND CASE WHEN json_valid(value) THEN json_extract(value,'$.kind') END IS NOT 'milestone'`
+	}
+	if f.ExcludeMilestones {
+		query += ` AND json_extract(value,'$.kind')<>'milestone'`
+	}
+	if f.Unassigned {
+		query += ` AND milestone IS NULL`
 	}
 	if f.Milestone > 0 {
 		query += ` AND ` + milestoneChildren

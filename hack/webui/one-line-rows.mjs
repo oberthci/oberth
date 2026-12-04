@@ -1,0 +1,78 @@
+import {writeFile} from 'node:fs/promises';
+import {check,step} from './cdp.mjs';
+import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+
+// Include every breakpoint used by the existing row/capture suites, both sides
+// of the workspace breakpoints, and desktop/phone delivery sizes.
+const widths=[320,339,340,359,360,383,384,400,410,411,430,499,500,519,520,599,600,619,620,679,680,759,760,768,780,798,800,819,820,839,840,860,899,900,919,920,960,1024,1099,1100,1101,1199,1200,1201,1279,1280,1339,1340,1440,1579,1580,1600,1920];
+const themes=['light','dark','mono','color'];
+export async function oneLineRows(client) {
+ step('workspace one-line rows');
+ const results=[];
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(workspaceFixture(true))});
+ try {
+  const previous=new Map();
+  for(const width of widths) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+   for(const [path,selector] of [['/issues','.issues a.row'],['/issues/12154','.issue-activity .row']]) {
+    await client.loaded(path,selector);
+    for(const theme of themes) {
+     const metrics=await client.evaluate(`(()=>{
+      document.documentElement.dataset.theme=${JSON.stringify(theme)};
+      const visible=node=>{if(!node.checkVisibility())return false;const box=node.getBoundingClientRect();for(let parent=node.parentElement;parent;parent=parent.parentElement){if(getComputedStyle(parent).overflow==='hidden'){const clip=parent.getBoundingClientRect();if(box.top>=clip.bottom||box.bottom<=clip.top)return false;}}return true;};
+      const whole=node=>{const box=node.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(node);return [...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5);};
+      const rows=[...document.querySelectorAll('.issues a.row,.issue-group,.milestones .row,.issue-fields .row,.issue-activity .row')].filter(visible);
+      return {overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(row=>({height:row.getBoundingClientRect().height,line:getComputedStyle(row).lineHeight,cells:[...row.children].filter(visible).map(cell=>cell.getBoundingClientRect().height)})),
+       names:[...document.querySelectorAll('.title,.host,.account,.activity-name,.milestone-name')].filter(node=>visible(node)&&node.textContent&&!node.closest('.head')).map(node=>({text:node.textContent,title:node.title,cut:node.scrollWidth>node.clientWidth,overflow:getComputedStyle(node).textOverflow})),
+       facts:[...document.querySelectorAll('.status-word,.reason,.issue-label')].filter(visible).map(node=>({text:node.textContent,whole:whole(node),overflow:getComputedStyle(node).textOverflow})),
+       columns:[...document.querySelector('.issues a.row,.issue-activity .row:not(.head)').children].map((node,i)=>visible(node)?i:null).filter(i=>i!==null),
+       titles:[...document.querySelectorAll('.issues .title')].map(node=>({width:node.clientWidth,textWidth:node.scrollWidth}))};
+     })()`);
+     const context=JSON.stringify({width,theme,path,...metrics});
+     check(!metrics.overflow&&metrics.rows.length>0,'workspace overflow or fixture absent '+context);
+     check(metrics.rows.every(row=>row.height===37&&row.cells.every(height=>height<=22)),'workspace row wrapped '+context);
+     check(metrics.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis')),'name lacks full title or ellipsis '+context);
+     check(metrics.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis'),'status, reason or label clipped '+context);
+     if(width>=384)check(metrics.titles.every(title=>title.textWidth<=title.width),'40-character issue title cut '+context);
+     const key=theme+path,prior=previous.get(key)||[];
+     check(prior.every(column=>metrics.columns.includes(column)),'columns reappear on narrower screen '+context);
+     previous.set(key,metrics.columns);
+     results.push({width,theme,path,rows:metrics.rows.length});
+    }
+   }
+  }
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ const scene=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(workspaceFixture())});
+ try {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
+  await client.loaded('/issues','.issues a.row');
+  check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===11&&document.querySelectorAll('.chips a').length===7&&document.querySelector('.issues .issue-group').textContent.includes('Post-quantum encryption')`),'workspace grouping or chips missing');
+  for(const [query,count] of [['milestone=101',6],['milestone=102',2],['unassigned=true',2],['kind=milestone&state=closed',1],['work_status=landed',2],['work_status=released',1],['query=Wrapper',2]]) {
+   await client.loaded('/issues?'+query,'.issues a.row');
+   check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===${count}`),'workspace filter failed '+query);
+  }
+  await client.loaded('/issues/12153','.issue h1');
+  check(await client.evaluate(`document.querySelector('.issue-fields').textContent.includes('landed a81f0c3')&&document.querySelector('.issue-fields').textContent.includes('released v2.6.0')`),'delivery evidence missing from the code field');
+  await client.loaded('/issues?milestone=102','.issues a.row');
+  await client.evaluate(`document.querySelector('.issues a.row').click()`);
+  check(await client.evaluate(`(async()=>{await screen.reading;return location.search.includes('milestone=102')&&document.querySelector('.back').search.includes('milestone=102')})()`),'issue backlink lost milestone choice');
+  for(const width of [1600,430])for(const [page,path,selector] of [['issues','/issues','.issues a.row'],['issue','/issues/12154','.issue-activity .row']]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+   await client.loaded(path,selector);
+   await client.evaluate(`theme('dark');screen.agents?.(workspaceAgents({agents:workspaceData.agents}));`);
+   const capture=await client.cdp('Page.captureScreenshot',{format:'png'});
+   await writeFile(`${client.artifacts}/IWS-D-${page}-${width}.png`,Buffer.from(capture.data,'base64'));
+  }
+  check(await client.evaluate(`document.querySelector('.issue-fields').textContent.includes('dev*@ex*.com')&&document.querySelectorAll('.issue-activity a').length===2&&!document.querySelector('main button')`),'detail evidence, links or read-only behavior wrong');
+  check(!client.requests.some(request=>request.path==='/mcp'&&/issue_(create|update|close|lock)/.test(request.body||'')),'workspace made a mutation');
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:scene.identifier});
+  await client.evaluate(`theme('auto')`);
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+ }
+ await client.loaded('/issues?work_status=landed','.issues .empty');
+ check(await client.evaluate(`!document.querySelector('#notice').textContent&&!document.querySelector('.issues a.row')`),'absent delivery fields broke the empty landed filter');
+ await client.loaded('/issues/42','.issue h1');
+ check(await client.evaluate(`!document.querySelector('.issue-activity')&&document.querySelector('.issue-body')`),'absent activity hid the issue body or invented activity');
+ return results;
+}

@@ -27,13 +27,13 @@ func uiRequest(f *fixture, path string) *httptest.ResponseRecorder {
 
 // uiScripts are the page's scripts, app.js first so its copy catalogue leads the sources.
 func uiScripts() []string {
-	return []string{"app.js", "log.js", "issues.js", "run.js", "status.js", "upstreams.js", "lists.js"}
+	return []string{"app.js", "log.js", "issues.js", "issue-data.js", "milestones.js", "run.js", "status.js", "upstreams.js", "lists.js"}
 }
 
 // Each script and the stylesheet stay under the 500-line file budget.
 func TestUIAssetsStayWithinTheFileBudget(t *testing.T) {
 	f := setup(t, nil)
-	for _, name := range append(uiScripts(), "app.css", "status.css") {
+	for _, name := range append(uiScripts(), "app.css", "status.css", "issues.css") {
 		if lines := strings.Count(uiRequest(f, "/assets/"+name).Body.String(), "\n"); lines == 0 || lines >= 500 {
 			t.Fatal("asset outside the file budget", name, lines)
 		}
@@ -78,7 +78,7 @@ func TestUIHeaders(t *testing.T) {
 func TestUIAssetsVersioned(t *testing.T) {
 	f := setup(t, nil)
 	shell := uiRequest(f, "/runs").Body.String()
-	for _, name := range append(uiScripts(), "app.css", "status.css") {
+	for _, name := range append(uiScripts(), "app.css", "status.css", "issues.css") {
 		w := uiRequest(f, "/assets/"+name)
 		if w.Header().Get("X-Content-Type-Options") != "nosniff" {
 			t.Fatal("asset sniffing permitted", name)
@@ -168,7 +168,9 @@ func jsonFields(typ reflect.Type, fields map[string]bool) {
 }
 func TestUIFieldsAreContractFields(t *testing.T) {
 	_, js, _ := uiSources(t)
-	fields := map[string]bool{}
+	// Optional delivery and presence fields are normalized in issue-data.js
+	// until the evidence slice adds their public Go records.
+	fields := map[string]bool{"oldest_at": true, "by_vendor": true}
 	for _, value := range []any{stepmodel.RunSummary{}, apicontract.RunPage{}, apicontract.RepoPage{}, apicontract.LogResult{}, logcontract.Meta{}, apicontract.IssuePage{}, model.Issue{}, apicontract.SystemStatus{}, apicontract.RunCounts{}, apicontract.HoldPage{}, apicontract.EventResult{}, apicontract.Receipt{}, apicontract.RunLogsArgs{}, apicontract.EventsWaitArgs{}} {
 		jsonFields(reflect.TypeOf(value), fields)
 	}

@@ -1,0 +1,94 @@
+package service_test
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+)
+
+func workspaceRead(t *testing.T, p *peopleFixture, q apicontract.IssueListViewArgs) apicontract.IssuePage {
+	t.Helper()
+	q.Workspace = true
+	call, err := p.f.s.Views().Issues.Handler.Prepare(t.Context(), workerCaller(), q)
+	page, err := execute(t.Context(), call, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return page
+}
+
+// workspaceSeed returns the parent milestone, child member and unassigned IDs.
+func workspaceSeed(t *testing.T, p *peopleFixture) [3]int64 {
+	t.Helper()
+	registerIssueUpstream(t, p, "other")
+	root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "product", Kind: "milestone", Upstream: "origin"})
+	child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "component", Kind: "milestone", Upstream: "origin", Milestone: &root.ID})
+	one := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "member", Upstream: "origin", Milestone: &child.ID})
+	two := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "complete", Upstream: "origin", Milestone: &root.ID})
+	call, err := p.f.s.PrepareIssueClose(t.Context(), adminCaller(), apicontract.IssueCloseArgs{ID: two.ID})
+	if _, err = execute(t.Context(), call, err); err != nil {
+		t.Fatal(err)
+	}
+	free := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "unassigned", Upstream: "origin"})
+	createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "private plan", Kind: "milestone", Upstream: "other"})
+	createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "private task", Upstream: "other"})
+	return [3]int64{root.ID, one.ID, free.ID}
+}
+
+func TestIssueWorkspaceProgressFollowsScopeAndDescendants(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			ids := workspaceSeed(t, p)
+			page := workspaceRead(t, p, apicontract.IssueListViewArgs{IssueListArgs: apicontract.IssueListArgs{Limit: 1}})
+			if page.Total != 2 || page.Counts.Open != 2 || page.Counts.Closed != 1 {
+				t.Fatal("issue counts include milestones or hidden issues", page)
+			}
+			if len(page.Issues) != 1 || page.Issues[0].ID != ids[2] || page.NextBefore != ids[2] {
+				t.Fatal("issue cursor includes milestones", page)
+			}
+			checkWorkspaceProgress(t, page.Workspace, ids[0])
+			checkWorkspaceSelections(t, p, ids)
+		})
+	}
+}
+
+func checkWorkspaceProgress(t *testing.T, w *apicontract.IssueWorkspace, root int64) {
+	t.Helper()
+	if w == nil || len(w.Milestones) != 2 || w.Counts.Open != 2 || w.Unassigned.Open != 1 {
+		t.Fatal("workspace scope or unassigned counts", w)
+	}
+	for _, m := range w.Milestones {
+		wantClosed := 0
+		if m.ID == root {
+			wantClosed = 1
+		}
+		if m.Counts.Open != 1 || m.Counts.Closed != wantClosed || m.Body != "" {
+			t.Fatal("progress includes milestones, hidden rows or bodies", m)
+		}
+	}
+}
+
+func checkWorkspaceSelections(t *testing.T, p *peopleFixture, ids [3]int64) {
+	t.Helper()
+	for _, test := range []struct {
+		q    apicontract.IssueListViewArgs
+		ids  []int64
+		open int
+	}{
+		{apicontract.IssueListViewArgs{IssueListArgs: apicontract.IssueListArgs{Milestone: ids[0]}}, []int64{ids[1]}, 2},
+		{apicontract.IssueListViewArgs{Unassigned: true}, []int64{ids[2]}, 2},
+		{apicontract.IssueListViewArgs{UpstreamViewArgs: apicontract.UpstreamViewArgs{Upstreams: new("")}}, nil, 0},
+	} {
+		page := workspaceRead(t, p, test.q)
+		var got []int64
+		for _, issue := range page.Issues {
+			got = append(got, issue.ID)
+		}
+		if !slices.Equal(got, test.ids) || page.Total != len(test.ids) || page.Workspace.Counts.Open != test.open {
+			t.Fatal("selection or sidebar differs", page)
+		}
+	}
+}

@@ -144,6 +144,17 @@ type GrantPage struct {
 	Grants []Grant `json:"grants"`
 }
 
+type IssueMilestone struct {
+	model.Issue
+	Counts model.IssueCounts `json:"counts"`
+}
+
+type IssueWorkspace struct {
+	Milestones []IssueMilestone  `json:"milestones"`
+	Counts     model.IssueCounts `json:"counts"`
+	Unassigned model.IssueCounts `json:"unassigned"`
+}
+
 // IssuePage is one page of issue metadata, newest first. Counts covers every
 // visible issue matching the repository, kind and query; Total the issues
 // matching the whole filter, of which Offset precede this page. NextBefore
@@ -151,6 +162,7 @@ type GrantPage struct {
 // there are some.
 type IssuePage struct {
 	Agents     *model.AgentsOnline `json:"agents,omitempty"`
+	Workspace  *IssueWorkspace     `json:"workspace,omitempty"`
 	Issues     []model.Issue       `json:"issues"`
 	Counts     model.IssueCounts   `json:"counts"`
 	Total      int                 `json:"total"`

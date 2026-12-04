@@ -262,7 +262,7 @@ const issueRead=(client,mark)=>client.requests.slice(mark).filter(request=>reque
 async function issueChipsAndPaging(client){
  await client.loaded('/issues','.issues a.row');
  const first=await client.evaluate(issueState);
- check(JSON.stringify(first.chips)===JSON.stringify([['all open 64','true'],['todo 40',null],['active 3',null],['waiting 7',null],['review 14',null],['stale 4',null],['closed 8',null]]),'chips lack their counts or the current mark '+JSON.stringify(first.chips));
+ check(JSON.stringify(first.chips)===JSON.stringify([['all open 64','true'],['todo 40',null],['active 3',null],['landed 0',null],['released 0',null],['stale 4',null],['closed 8',null]]),'chips lack their counts or the current mark '+JSON.stringify(first.chips));
  check(JSON.stringify(first.positions)==='["1-50 of 64","1-50 of 64"]'&&first.rows.length===50&&first.newer.join()==='SPAN,SPAN'&&first.older.join()==='A,A','first page position or pager wrong '+JSON.stringify(first));
  let mark=client.requests.length;
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
@@ -288,13 +288,13 @@ async function issueChipsAndPaging(client){
 async function issueSearchAndStale(client){
  await client.loaded('/issues?stale=true','.issues a.row');
  const stale=await client.evaluate(`Array.from(document.querySelectorAll('.issues a.row')).map(row=>({id:row.dataset.key,touched:row.querySelector('.touched').textContent,stale:row.querySelector('.touched').classList.contains('stale'),colour:getComputedStyle(row.querySelector('.touched')).color,lock:row.querySelector('.lock')?.textContent||null,place:[row.querySelector('.place').textContent,row.querySelector('.place').title]}))`);
- check(JSON.stringify(stale.map(row=>[row.id,row.touched]))===JSON.stringify([['70','stale · 3h untouched'],['68','stale · 26h untouched'],['42','stale · 10h untouched'],['1','stale · 24h untouched']])&&stale.every(row=>row.stale),'stale rows lack their reason line '+JSON.stringify(stale));
+ check(JSON.stringify(stale.map(row=>[row.id,row.touched]))===JSON.stringify([['70','stale 3h'],['68','stale 26h'],['42','stale 10h'],['1','stale 24h']])&&stale.every(row=>row.stale),'stale rows lack their reason line '+JSON.stringify(stale));
  const running=await client.evaluate(`(()=>{const probe=h('span',{class:'running'});document.body.append(probe);const colour=getComputedStyle(probe).color;probe.remove();return colour;})()`);
  check(stale.every(row=>row.colour===running),'stale text is not in the warning token '+JSON.stringify({running,stale}));
- check(JSON.stringify(stale[2].lock)==='"editor · 5m left"'&&JSON.stringify(stale.map(row=>row.place))==='[["api","origin/team/api"],["origin","origin"],["cli","mirror/tools/cli"],["web","origin/team/web"]]','lock line or place wrong '+JSON.stringify(stale));
+ check(stale.every(row=>row.lock===null)&&JSON.stringify(stale.map(row=>row.place))==='[["origin/api","origin/team/api"],["origin","origin"],["mirror/cli","mirror/tools/cli"],["origin/web","origin/team/web"]]','lock line or place wrong '+JSON.stringify(stale));
  await client.loaded('/issues','.issues a.row');
- const locked=await client.evaluate(`document.querySelector('.issues a.row[data-key="71"] .lock').textContent`);
- check(locked==='agent-b · 3m left','lock holder and time left missing '+locked);
+ const locked=await client.evaluate(`document.querySelector('.issues a.row[data-key="71"] .agent').title`);
+ check(locked.includes('ChatGPT')&&locked.includes('builder')&&locked.includes('dev*@ex*.com'),'agent display identity missing '+locked);
  const mark=client.requests.length;
  await client.evaluate(`(()=>{const input=document.querySelector('.issue-search');input.focus();input.value='fla';input.dispatchEvent(new Event('input'));input.value='flaky';input.dispatchEvent(new Event('input'));})()`);
  await settle(client,`${listSearch}==='?query=flaky'&&document.querySelectorAll('.issues a.row').length===9`,'search');

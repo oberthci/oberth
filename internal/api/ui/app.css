@@ -238,25 +238,6 @@ a.repo-group .chevron { visibility: hidden; }
  .runs .at-word { display: none; }
 }
 
-/* issues, the agents' workspace: chips with counts, search, a pager above
-   and below, and one line per issue in the run list's rhythm (a 22px line,
-   7px above and below). Only a title too long for its column ends in an
-   ellipsis; the row keeps the whole title as its title. */
-.issues { display: grid; grid-template-columns: max-content minmax(0, 1.4fr) minmax(0, 1fr) max-content minmax(0, .7fr) max-content; column-gap: 12px; }
-.issues .row { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding-block: 7px; line-height: 22px; overflow-wrap: normal; }
-.issues .row > * { min-width: 0; white-space: nowrap; }
-.issues .row > .title, .issues .place, .issues .lock-owner { overflow: hidden; text-overflow: ellipsis; }
-.issues .lock { display: flex; }
-.issues .lock-owner { min-width: 0; }
-.issues .row > .state { justify-self: start; align-self: center; }
-.issues > .empty { grid-column: 1 / -1; }
-.issue-id b, .issue-id small, .issues .place, .touched { color: var(--muted); }
-.issue-id small { font-size: 11px; line-height: 1; }
-.issues .title { font-weight: 600; }
-.touched.stale { color: var(--running); font-weight: 700; }
-.work.active { color: var(--accent); }
-.work.review { color: var(--fg); }
-.mark.active, .mark.review { background: currentColor; }
 .chip .count { margin-left: 4px; color: var(--fg); font-weight: 700; }
 .chip[aria-current="true"] .count { color: inherit; }
 .filters > .issue-search { flex: 1 1 24ch; }
@@ -266,13 +247,6 @@ a.repo-group .chevron { visibility: hidden; }
 .pages > a:hover { border-color: var(--edge); text-decoration: none; }
 .pages > [aria-disabled] { color: var(--muted); opacity: .48; }
 
-/* one issue: a header band like a run's, the body, then any imported history */
-.issue-head { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.issue-head > * { margin: 0; font-size: 12px; }
-.issue-head > h1 { margin-bottom: 4px; font-size: 18px; overflow-wrap: anywhere; }
-.issue-states { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.issue-body, .imported-source pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); font-size: 12px; line-height: 1.55; }
-.issue > .issue-body { margin: 12px 0; }
 .imported-source h3 { font-size: 14px; margin: 18px 0 6px; }
 .imported-source h4 { margin: 18px 0 7px; color: var(--muted); font-size: 12px; letter-spacing: .05em; text-transform: uppercase; }
 .imported-source ol { padding-left: 22px; }
@@ -309,16 +283,13 @@ a.repo-group .chevron { visibility: hidden; }
  .run-layout { display: block; }
  .log { margin-top: 14px; }
  .terminal { min-height: 200px; }
- .repos .head, .issues .head { display: none; }
+ .repos .head { display: none; }
  .filters > .issue-search { flex: 1 1 0; }
- .issue-head { padding: 12px; }
 }
 /* Narrow lists shed columns while keeping every visible row on one line. */
 @media (max-width: 1279px) {
  .repos .row { grid-template-columns: minmax(min-content, 1.4fr) minmax(0, .7fr) minmax(min-content, 2fr); }
  .repos .row > :nth-child(n+4) { display: none; }
- .issues { grid-template-columns: max-content minmax(0, 1.5fr) minmax(0, 1fr) max-content; }
- .issues .row > :nth-child(n+5) { display: none; }
  .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(0, 1fr) minmax(calc(40ch + 25px), 1.6fr); }
  .runs .row > :nth-child(4) { display: none; }
 }
@@ -330,8 +301,6 @@ a.repo-group .chevron { visibility: hidden; }
  .repos .latest { grid-template-columns: max-content; }
 }
 @media (max-width: 759px) {
- .issues { grid-template-columns: max-content minmax(0, 1fr) max-content; }
- .issues .row > :nth-child(3) { display: none; }
 }
 @media (max-width: 599px) {
  /* The required status and reason scroll together on the smallest screens. */

@@ -145,9 +145,9 @@ func (s *Service) PrepareIssueGetMany(ctx context.Context, c apicontract.Caller,
 	}), nil
 }
 func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
-	return s.prepareIssueList(ctx, c, q, nil)
+	return s.prepareIssueList(ctx, c, apicontract.IssueListViewArgs{IssueListArgs: q}, nil)
 }
-func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListArgs, selected []string) (apicontract.Call[apicontract.IssuePage], error) {
+func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListViewArgs, selected []string) (apicontract.Call[apicontract.IssuePage], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_list")
 	if e != nil {
 		return nil, e
@@ -160,6 +160,8 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		q.Repo = r.Canonical
 	}
 	f := model.IssueFilter{Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Stale: q.Stale, Before: q.Before, After: q.After, Limit: q.Limit}
+	f.ExcludeMilestones = q.Workspace && f.Kind != model.IssueMilestone
+	f.Unassigned = q.Unassigned
 	if f.Limit == 0 {
 		f.Limit = 20
 	}
@@ -174,15 +176,19 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 	selected = slices.Clone(selected)
 	return bounded(func(ctx context.Context) (apicontract.IssuePage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "issue_list"}, func(ctx context.Context, a actor.Actor) (apicontract.IssuePage, error) {
-			out, err := s.issuePage(ctx, selectedIssueScope(a, selected), f)
+			scope := selectedIssueScope(a, selected)
+			page, err := s.issuePage(ctx, scope, f)
 			if err == nil {
-				err = s.issueDeliveries(ctx, a, out.Issues)
+				err = s.issueDeliveries(ctx, a, page.Issues)
 			}
 			if presence := apicontract.Presence(ctx); presence != nil {
 				agents := presence.Online(a, s.c.Now())
-				out.Agents = &agents
+				page.Agents = &agents
 			}
-			return out, err
+			if err == nil && q.Workspace {
+				page.Workspace, err = s.issueWorkspace(ctx, scope, f.Windows)
+			}
+			return page, err
 		})
 	}), nil
 }
