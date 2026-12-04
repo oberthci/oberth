@@ -251,6 +251,9 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 	if w.Status.OffloadNodeStatusVersion != "" && slices.ContainsFunc(pods, heldPod) {
 		w = w.DeepCopy()
 		if err := e.hydrateHoldNodes(ctx, w); err != nil {
+			if e.config.Now().Before(t.holdReportRetryAt) {
+				return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
+			}
 			e.logError(ctx, t.binding.RunID, err)
 			return e.holdReportRetry(t, err), err
 		}
@@ -258,6 +261,11 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 	// Receipt backoff must not delay discovery or the observer's read memo.
 	holds := e.discoverHolds(ctx, t, w, pods)
 	if e.config.Now().Before(t.holdReportRetryAt) {
+		for _, h := range holds {
+			if !h.AvailabilityUnknown {
+				e.observeLiveHold(ctx, t, h)
+			}
+		}
 		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
 	}
 	err := errors.Join(e.reportLiveHolds(ctx, t, holds), e.reportEndedHolds(ctx, t, w, pods))
@@ -272,11 +280,7 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 		if h.AvailabilityUnknown {
 			continue
 		}
-		if h.State == "held" {
-			e.observeHoldAvailability(ctx, t, &h)
-		}
-		e.saveObservedHold(h)
-		e.timingHold(ctx, t, h)
+		h = e.observeLiveHold(ctx, t, h)
 		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
 			result = errors.Join(result, err)
 			continue

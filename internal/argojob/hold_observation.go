@@ -133,6 +133,16 @@ func (o *holdObservation) discoveryInterval(wasActive bool) time.Duration {
 	return holdDiscoveryInterval
 }
 
+// Keep live eligibility, helper clocks and timing independent of receipt writes.
+func (e *Executor) observeLiveHold(ctx context.Context, t *tracking, h model.LiveHold) model.LiveHold {
+	if h.State == "held" {
+		e.observeHoldAvailability(ctx, t, &h)
+	}
+	e.saveObservedHold(h)
+	e.timingHold(ctx, t, h)
+	return h
+}
+
 func (e *Executor) saveObservedHold(h model.LiveHold) {
 	e.holdMu.Lock()
 	defer e.holdMu.Unlock()
