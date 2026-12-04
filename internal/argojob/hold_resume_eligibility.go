@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -63,7 +64,7 @@ func inPodWindow(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) error {
 		return resumeRefusal(ReasonResumeStart, "Workflow is being deleted")
 	case w.Spec.Shutdown != "":
 		return resumeRefusal(ReasonResumeStart, "Workflow is shutting down: "+string(w.Spec.Shutdown))
-	case workflowExitStarted(w):
+	case workflowExitStarted(w) && !inWorkflowExit(w, h.NodeID):
 		return resumeRefusal(ReasonResumeStart, "Workflow exit handler has started")
 	case workspaceDeleted(w):
 		return resumeRefusal(ReasonResumeStart, "workspace volumes were deleted at completion")
@@ -95,6 +96,15 @@ func workflowExitStarted(w *wf.Workflow) bool {
 		}
 	}
 	return false
+}
+
+// inWorkflowExit reports whether the held node belongs to the workflow exit
+// tree. Main-tree holds stop at the exit handler; exit-tree holds can only
+// exist after it starts, and admission ordered them for that.
+func inWorkflowExit(w *wf.Workflow, id string) bool {
+	exit := w.Name + ".onExit"
+	name := w.Status.Nodes[id].Name
+	return name == exit || strings.HasPrefix(name, exit+".") || strings.HasPrefix(name, exit+"[")
 }
 
 func liveHeldPod(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) (*core.Pod, error) {
