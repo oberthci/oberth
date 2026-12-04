@@ -75,6 +75,8 @@ func checkCLIOverlappingResumes(t *testing.T, afterReply bool) {
 	config.Pods = transport
 	f := heldStatusFor(t, original.owner, config, original.run.ID)
 	transport.hook = transport.overlap(t, f, afterReply)
+	// Holds are read from the observer's last result (#2010), so observe before resuming.
+	f.observe(t)
 	runCLI := f.overlapCLI(t)
 	code, out := runCLI(t.Context(), "build", string(pods.Object.UID))
 	transport.checkRefused(t)
