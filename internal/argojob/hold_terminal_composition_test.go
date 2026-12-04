@@ -17,7 +17,7 @@ import (
 )
 
 func TestHoldTerminalOutcomeBeforeRunFinish(t *testing.T) {
-	for _, outcome := range []string{"passed", "expired", "unknown", "wrong Pod", "wrong generation", "wrong operation", "malformed", "restarted", "write retry"} {
+	for _, outcome := range []string{"passed", "expired", "unknown", "wrong Pod", "wrong generation", "wrong operation", "malformed", "restarted", "write retry", "persistent write failure"} {
 		t.Run(outcome, func(t *testing.T) { checkHoldTerminalFinish(t, outcome) })
 	}
 }
@@ -59,30 +59,61 @@ func checkHoldTerminalFinish(t *testing.T, outcome string) {
 	c.Cache = &nativefake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{pod}}
 	attempts := 0
 	c.Reporter = &reportSpy{HoldResultFunc: func(ctx context.Context, hold model.LiveHold) error {
-		if outcome == "write retry" && attempts == 0 {
-			attempts++
-			return errors.New("receipt write temporarily unavailable")
+		if failTerminalHoldWrite(outcome, &attempts) {
+			return errors.New("receipt write unavailable")
 		}
 		return svc.ReconcileHold(ctx, hold)
 	}, FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		defer cancel()
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}
-	if err = argojob.New(c).Run(ctx); !errors.Is(err, context.Canceled) {
+	if err = observeTerminalHold(ctx, c, outcome, w.Name); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	r, err = s.Run(t.Context(), h.RunID)
 	compositionOK(t, err)
-	want := outcome
-	switch outcome {
-	case "wrong Pod", "wrong generation", "wrong operation", "malformed", "restarted":
-		want = "unknown"
-	case "write retry":
-		want = "expired"
-	}
+	want := terminalHoldOutcome(t, outcome, attempts)
 	if len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].Outcome != want || r.Assistance.Count != 1 || !r.Origin.HasAssistance() {
 		t.Fatal("terminal outcome lost before durable finish", outcome, r.Assistance)
 	}
+}
+
+func failTerminalHoldWrite(outcome string, attempts *int) bool {
+	if outcome == "persistent write failure" || outcome == "write retry" && *attempts == 0 {
+		*attempts++
+		return true
+	}
+	return false
+}
+
+func observeTerminalHold(ctx context.Context, c argojob.Config, outcome, name string) error {
+	e := argojob.New(c)
+	if outcome != "persistent write failure" {
+		return e.Run(ctx)
+	}
+	if err := e.RecoverChildrenForTest(ctx); err != nil {
+		return err
+	}
+	for range 5 {
+		e.ProcessForTest(ctx, name)
+	}
+	return ctx.Err()
+}
+
+func terminalHoldOutcome(t *testing.T, outcome string, attempts int) string {
+	t.Helper()
+	switch outcome {
+	case "wrong Pod", "wrong generation", "wrong operation", "malformed", "restarted":
+		return "unknown"
+	case "write retry":
+		return "expired"
+	case "persistent write failure":
+		if attempts < 2 || attempts > 5 {
+			t.Fatal("terminal hold reporting did not use bounded retries", attempts)
+		}
+		return "unknown"
+	}
+	return outcome
 }
 
 func seedTerminalReceipt(t *testing.T, n *wf.NodeStatus, h model.LiveHold, outcome string) {
@@ -103,7 +134,7 @@ func seedTerminalReceipt(t *testing.T, n *wf.NodeStatus, h model.LiveHold, outco
 	if outcome == "wrong operation" {
 		value["outcome"], value["result"] = "passed", model.HoldResult{Generation: 1, OperationID: "cycle-2", Outcome: "passed"}
 	}
-	if outcome == "restarted" || outcome == "write retry" {
+	if outcome == "restarted" || outcome == "write retry" || outcome == "persistent write failure" {
 		value["outcome"] = "expired"
 	}
 	body, err := json.Marshal(value)

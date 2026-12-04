@@ -236,12 +236,20 @@ func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h mo
 	}
 	return nil
 }
-func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) error {
+func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (bool, error) {
 	if !slices.ContainsFunc(t.plan.Entries, func(entry admissioncontract.PlanEntry) bool { return entry.HoldArmed }) {
-		return nil
+		return true, nil
 	}
 	e.reportLiveHolds(ctx, t, holdCandidates(w, pods, t.binding.RunID))
-	return e.reportEndedHolds(ctx, t, w, pods)
+	err := e.reportEndedHolds(ctx, t, w, pods)
+	if err == nil {
+		t.holdRefusals = 0
+	} else {
+		t.holdRefusals++
+	}
+	// Give transient receipt writes a chance to precede Finished, within a
+	// bounded budget so a persistent refusal cannot stall native finalization.
+	return t.holdRefusals == 0 || t.holdRefusals >= observationAttempts, err
 }
 func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) {
 	if len(holds) > 0 {
@@ -271,6 +279,7 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 	}
 }
 func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) error {
+	var result error
 	for _, n := range w.Status.Nodes {
 		if n.Type != wf.NodeTypePod || n.Phase == wf.NodePending || !holdArmed(w, n) {
 			continue
@@ -279,9 +288,7 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: t.binding.RunID, Step: nodePath(w, n), NodeID: n.ID}, State: "unknown"}
 		if p == nil {
 			h.State = "lost"
-			if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
-				return err
-			}
+			result = errors.Join(result, e.config.Reporter.HoldResult(ctx, h))
 			continue
 		}
 		if !n.Fulfilled() {
@@ -289,9 +296,7 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 		}
 		h.PodUID, h.PodName = string(p.UID), p.Name
 		readHoldResult(w, n, p, &h)
-		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
-			return err
-		}
+		result = errors.Join(result, e.config.Reporter.HoldResult(ctx, h))
 	}
-	return nil
+	return result
 }
