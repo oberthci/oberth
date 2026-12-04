@@ -185,3 +185,39 @@ func TestDelegatedReleaseInfrastructureFailuresStayUncapped(t *testing.T) {
 		}
 	}
 }
+
+func TestDelegatedReleaseCapCountsRerunCause(t *testing.T) {
+	for _, infrastructure := range []bool{false, true} {
+		t.Run(fmt.Sprint(infrastructure), func(t *testing.T) {
+			p := people(t)
+			delegate(t, p, "release-rerun")
+			r := delegatedRelease(t, p)
+			r.Sequence = 1
+			r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
+			if infrastructure {
+				r.Failure.Class = stepmodel.FailureInfrastructure
+			}
+			p.f.store.native.SeedRun(r)
+			latest := seedReleaseRerun(t, p, r, false)
+			// The rerun's outcome does not classify the rerun it requested.
+			latest.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureInfrastructure}
+			if infrastructure {
+				latest.Failure.Class = stepmodel.FailureAuthor
+			}
+			p.f.store.native.SeedRun(latest)
+			if !infrastructure {
+				// An uncapped infrastructure recovery followed by an author failure
+				// must still remember the earlier author rerun allowance was used.
+				latest = seedReleaseRerun(t, p, latest, false)
+				latest.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
+				p.f.store.native.SeedRun(latest)
+				assertRerunCap(t, p, latest.ID)
+				return
+			}
+			call, err := p.f.s.PrepareRunRerun(t.Context(), workerCaller(), apicontract.RunRerunArgs{ID: latest.ID})
+			if _, err = execute(t.Context(), call, err); err != nil {
+				t.Fatal("infrastructure recovery consumed author rerun allowance", err)
+			}
+		})
+	}
+}

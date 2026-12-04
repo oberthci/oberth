@@ -56,17 +56,8 @@ func (s *Service) unpublishedRef(ctx context.Context, original stateport.Run) er
 			return delegationRefusal("Rerun the latest release run.")
 		}
 		first = false
-		if row.Origin.RerunOf != "" {
-			r, err := s.c.Runs.Run(ctx, row.ID)
-			if err != nil {
-				return err
-			}
-			if r.RerunAdmin == nil {
-				return delegationRefusal("Rerun authority unknown; ask an admin.")
-			}
-			if capped && !*r.RerunAdmin {
-				return delegationRefusal("Delegated rerun used; ask an admin.")
-			}
+		if err := s.delegatedRerunAllowance(ctx, row, capped); err != nil {
+			return err
 		}
 		return s.historicalPrePublish(ctx, row)
 	})
@@ -74,6 +65,30 @@ func (s *Service) unpublishedRef(ctx context.Context, original stateport.Run) er
 		return delegationRefusal("Release history is not fully proven.")
 	}
 	return err
+}
+
+func (s *Service) delegatedRerunAllowance(ctx context.Context, row stateport.Run, capped bool) error {
+	if row.Origin.RerunOf == "" {
+		return nil
+	}
+	r, err := s.c.Runs.Run(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	if r.RerunAdmin == nil {
+		return delegationRefusal("Rerun authority unknown; ask an admin.")
+	}
+	if !capped || *r.RerunAdmin {
+		return nil
+	}
+	parent, err := s.c.Runs.Run(ctx, r.Origin.RerunOf)
+	if err != nil {
+		return err
+	}
+	if parent.Failure == nil || parent.Failure.Class != stepmodel.FailureInfrastructure {
+		return delegationRefusal("Delegated rerun used; ask an admin.")
+	}
+	return nil
 }
 
 // List rows omit admissions. Load the complete evidence for every earlier run,
