@@ -8,7 +8,10 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 )
 
-const holdSecretProducer admissioncontract.HoldRefusal = "input from a secret step"
+const (
+	holdSecretProducer admissioncontract.HoldRefusal = "input from a secret step"
+	holdUnknownOrigin  admissioncontract.HoldRefusal = "input origin unknown"
+)
 
 // Match admission's selector inventory, including nested HTTP authentication and
 // storage encryption keys. A granted artifact credential still prevents holds.
@@ -42,9 +45,11 @@ func holdArtifactSecrets(t *wf.Template) bool {
 }
 
 type holdArtifactFlow struct {
-	reasons map[slot]admissioncontract.HoldRefusal
-	links   map[slot][]slot
-	events  []slot
+	reasons        map[slot]admissioncontract.HoldRefusal
+	links          map[slot][]slot
+	events         []slot
+	globals        map[string]bool
+	dynamicGlobals bool
 }
 
 func (f *holdArtifactFlow) add(s slot, reason admissioncontract.HoldRefusal) {
@@ -55,14 +60,14 @@ func (f *holdArtifactFlow) add(s slot, reason admissioncontract.HoldRefusal) {
 	}
 }
 
-// Argo forwards storage locations (and their selectors) through artifact
-// arguments and output aliases. A producer's credential intent also taints all
-// its outputs, including new artifacts generated from tainted inputs. Resolve
-// that transitive intent before native rewriting.
+// Resolve credential intent through artifacts, parameters, results and shared
+// volumes before native rewriting. Inputs and runtime values taint every output
+// of a producer, so mixed channels and nested output aliases share one fixpoint.
 func (g *graph) holdArtifactOrigins() map[slot]admissioncontract.HoldRefusal {
-	f := holdArtifactFlow{reasons: map[slot]admissioncontract.HoldRefusal{}, links: map[slot][]slot{}}
+	f := holdArtifactFlow{reasons: map[slot]admissioncontract.HoldRefusal{}, links: map[slot][]slot{}, globals: map[string]bool{}}
+	f.globalParameters(g)
 	for _, n := range g.nodes {
-		if g.nodeUsesCredentials(n) || holdReadsSecret(n.template, g.workflow.Spec.Volumes) {
+		if g.holdSecretIntent(n) {
 			f.produce(n, holdSecretProducer)
 		}
 		for _, a := range n.template.Inputs.Artifacts {
@@ -77,12 +82,18 @@ func (g *graph) holdArtifactOrigins() map[slot]admissioncontract.HoldRefusal {
 				f.add(slot{n, "out:" + a.Name}, "origin unknown")
 			}
 		}
+		f.parameters(n)
+		f.sharedVolumes(g, n)
 		for _, c := range edges(n) {
 			f.call(n, c)
 		}
 	}
 	for _, c := range g.roots {
-		f.call(nil, c)
+		root := *c
+		if c.path == "spec.entrypoint" {
+			root.arguments = g.workflow.Spec.Arguments
+		}
+		f.call(nil, &root)
 	}
 	f.propagate()
 	return f.reasons
@@ -94,7 +105,7 @@ func (f *holdArtifactFlow) propagate() {
 		for _, to := range f.links[from] {
 			f.add(to, f.reasons[from])
 		}
-		if strings.HasPrefix(from.name, "in:") {
+		if strings.HasPrefix(from.name, "in:") || strings.HasPrefix(from.name, "param-in:") || from.name == "use" {
 			reason := holdSecretProducer
 			if f.reasons[from] == "origin unknown" {
 				// An unresolved input may also carry secret-derived content.
@@ -106,9 +117,14 @@ func (f *holdArtifactFlow) propagate() {
 }
 
 func (f *holdArtifactFlow) produce(n *node, reason admissioncontract.HoldRefusal) {
+	f.add(slot{n, "use"}, reason)
 	for _, a := range n.template.Outputs.Artifacts {
 		f.add(slot{n, "out:" + a.Name}, reason)
 	}
+	for _, p := range n.template.Outputs.Parameters {
+		f.add(slot{n, "param-out:" + p.Name}, reason)
+	}
+	f.add(slot{n, "result"}, reason)
 }
 
 func (f *holdArtifactFlow) declare(n *node, a wf.Artifact, prefix string) {
@@ -122,33 +138,57 @@ func (f *holdArtifactFlow) call(parent *node, c *call) {
 	if c.target == nil {
 		return
 	}
-	for _, a := range c.arguments.Artifacts {
-		f.declare(c.target, a, "in:")
-		if !a.HasLocation() {
-			f.forward(parent, slot{c.target, "in:" + a.Name}, a.From)
+	for _, declared := range c.target.template.Inputs.Artifacts {
+		a := declared
+		context := c.target
+		if argument := c.arguments.Artifacts.GetArtifactByName(a.Name); argument != nil {
+			a = *argument
+			context = parent
 		}
+		f.declare(c.target, a, "in:")
+		f.inputArtifact(context, slot{c.target, "in:" + a.Name}, a)
 	}
+	f.parameterArguments(parent, c)
+}
+
+func (f *holdArtifactFlow) inputArtifact(parent *node, to slot, a wf.Artifact) {
+	if a.From != "" && !a.HasLocation() {
+		f.forward(parent, to, a.From)
+		return
+	}
+	if _, ok := descriptor(a); ok {
+		return // Admission validates and binds these source inputs.
+	}
+	if a.Raw != nil && a.From == "" && a.FromExpression == "" && reflect.DeepEqual(a.ArtifactLocation, wf.ArtifactLocation{Raw: a.Raw, ArchiveLogs: a.ArchiveLogs}) {
+		f.values(parent, to, a.Raw)
+		return // Literal raw bytes cannot alias a producer's stored output.
+	}
+	// A key, repository default, or workflow global can name a secret output
+	// without a producer edge. Storage credentials alone do not prove origin.
+	f.add(to, "origin unknown")
 }
 
 func (f *holdArtifactFlow) forward(parent *node, to slot, from string) {
 	if name := inputReference(from); parent != nil && name != "" {
-		f.links[slot{parent, "in:" + name}] = append(f.links[slot{parent, "in:" + name}], to)
-		return
+		if parent.template.Inputs.Artifacts.GetArtifactByName(name) != nil {
+			f.links[slot{parent, "in:" + name}] = append(f.links[slot{parent, "in:" + name}], to)
+			return
+		}
 	}
 	ref := strings.Split(strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(from), "{{"), "}}")), ".")
-	if parent != nil && len(ref) == 5 && (ref[0] == "steps" || ref[0] == "tasks") && ref[2] == "outputs" && ref[3] == "artifacts" {
-		for _, c := range parent.calls {
-			if c.name == ref[1] && c.target != nil {
-				source := slot{c.target, "out:" + ref[4]}
-				f.links[source] = append(f.links[source], to)
-				return
-			}
+	if len(ref) == 5 && (ref[0] == "steps" || ref[0] == "tasks") && ref[2] == "outputs" && ref[3] == "artifacts" {
+		if n := holdOutputNode(parent, ref[1]); n != nil && n.template.Outputs.Artifacts.GetArtifactByName(ref[4]) != nil {
+			f.link(slot{n, "out:" + ref[4]}, to)
+			return
 		}
 	}
 	f.add(to, "origin unknown")
 }
 
 func (g *graph) holdInputSecret(n *node) bool {
+	if g.holdOrigins[slot{n, "use"}] == holdSecretProducer {
+		return true
+	}
 	for _, a := range n.template.Inputs.Artifacts {
 		if reason := g.holdOrigins[slot{n, "in:" + a.Name}]; reason == "reads a secret" || reason == holdSecretProducer {
 			return true

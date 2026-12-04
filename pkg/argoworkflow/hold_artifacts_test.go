@@ -13,7 +13,7 @@ func TestHoldMaterializedArtifacts(t *testing.T) {
 		{Raw: &wf.RawArtifact{Data: "build output"}},
 		{HTTP: &wf.HTTPArtifact{URL: "https://example.test/build"}},
 		{S3: &wf.S3Artifact{S3Bucket: wf.S3Bucket{Bucket: "builds"}, Key: "build"}},
-		{}, // A producer's output is resolved by Argo before the Pod starts.
+		{}, // No linked producer proves where this materialized input came from.
 	} {
 		w := sourceWorkflow()
 		leaf := &w.Spec.Templates[0]
@@ -21,8 +21,11 @@ func TestHoldMaterializedArtifacts(t *testing.T) {
 		leaf.Outputs.Artifacts = []wf.Artifact{{Name: "result", Path: "/work/src/build/result"}}
 		leaf.ArchiveLocation = &wf.ArtifactLocation{S3: &wf.S3Artifact{S3Bucket: wf.S3Bucket{Bucket: "outputs"}}}
 		entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-		if !entry.HoldEligible {
-			t.Fatal("materialized input and rerun output refused", entry)
+		if entry.HoldEligible != (location.Raw != nil) {
+			t.Fatal("unlinked storage input has unproven origin", entry)
+		}
+		if !entry.HoldEligible && entry.HoldRefusal != "input data: origin unknown" {
+			t.Fatal("unlinked storage input lost its refusal", entry)
 		}
 		if got := HoldOutputExcludes(leaf, leaf.Container); got != `["build/result"]` {
 			t.Fatal("artifact output entered patch scope", got)

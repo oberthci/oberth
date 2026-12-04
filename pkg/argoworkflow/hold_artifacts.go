@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	core "k8s.io/api/core/v1"
 )
@@ -14,14 +15,14 @@ import (
 // main starts, and the helper reruns main in that same Pod. Only the main source
 // tree may be edited during a hold; other inputs need isolated native mounts
 // and their contents are checked against the start of each hold generation.
-func (g *graph) holdArtifactRefusal(n *node) string {
+func (g *graph) holdArtifactRefusal(n *node) admissioncontract.HoldRefusal {
 	for _, a := range n.template.Inputs.Artifacts {
 		origins := g.inventory.all[slot{n, a.Name}]
 		reason := ""
 		switch {
 		case g.holdOrigins[slot{n, "in:" + a.Name}] != "":
 			if g.holdOrigins[slot{n, "in:" + a.Name}] == holdSecretProducer {
-				return string(holdSecretProducer)
+				return holdSecretProducer
 			}
 			reason = string(g.holdOrigins[slot{n, "in:" + a.Name}])
 		case len(origins) == 0:
@@ -32,10 +33,21 @@ func (g *graph) holdArtifactRefusal(n *node) string {
 			reason = holdInputRefusal(n.template, a)
 		}
 		if reason != "" {
-			return "input " + a.Name + ": " + reason
+			return holdArtifactInputReason(a.Name, reason)
 		}
 	}
 	return ""
+}
+
+func holdArtifactInputReason(name, reason string) admissioncontract.HoldRefusal {
+	message := admissioncontract.HoldRefusal("input " + name + ": " + reason)
+	if len(message) <= 40 {
+		return message
+	}
+	if reason == "origin unknown" {
+		return holdUnknownOrigin
+	}
+	return "unsafe artifact input"
 }
 
 func allSourceOrigins(origins map[sourcecontract.Descriptor]bool) bool {

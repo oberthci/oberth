@@ -53,17 +53,38 @@ func TestHoldArmingPreservesNativeDeadlines(t *testing.T) {
 func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
-	view := prepareDeadlineDocument(t, document).View()
-	armed := 0
-	for _, entry := range view.Plan.Entries {
-		if entry.HoldArmed {
-			armed++
+	w, err := argoworkflow.Decode(document)
+	compositionOK(t, err)
+	// Remove credential intent in this control: the original lint step shares
+	// writable work/cache volumes with every Pod, which must prevent holds.
+	for i := range w.Spec.Templates {
+		leaf := &w.Spec.Templates[i]
+		if leaf.Name == "lint-and-guards-pass" {
+			delete(leaf.Metadata.Annotations, argoworkflow.SecretPathsAnnotation)
+			leaf.Container.Command = []string{"bash", "hack/static.sh"}
+			leaf.Container.Args = nil
 		}
 	}
-	t.Logf("unmodified .oberth/build.yaml: %d armed steps", armed)
-	if armed == 0 {
-		t.Fatal("repository build lost all live fix/resume steps", view.Plan)
+	view := prepareDeadlineHold(t, w).View()
+	checkArmingFloor(t, view.Plan, 5, 5)
+	checkArmedWrappers(t, view)
+}
+
+func TestRepositoryBuildSharedSecretVolumesStayUnarmed(t *testing.T) {
+	document, err := os.ReadFile("../../.oberth/build.yaml")
+	compositionOK(t, err)
+	view := prepareDeadlineDocument(t, document).View()
+	checkArmingFloor(t, view.Plan, 0, 5)
+	for _, entry := range view.Plan.Entries {
+		reason := admissioncontract.HoldRefusal("input from a secret step")
+		if entry.Template == "lint-and-guards-pass" {
+			reason = "reads a secret"
+		}
+		if !entry.SecretRoute || entry.HoldEligible || entry.HoldRefusal != reason {
+			t.Fatal("repository build shared secret volumes escaped refusal", entry)
+		}
 	}
+	checkArmedWrappers(t, view)
 }
 
 func deadlineHoldWorkflow(kind string, seconds int) *wf.Workflow {
@@ -98,7 +119,7 @@ func prepareDeadlineHold(t *testing.T, w *wf.Workflow) *admissioncontract.Prepar
 	return prepareDeadlineDocument(t, document)
 }
 
-func prepareDeadlineDocument(t *testing.T, document []byte) *admissioncontract.PreparedAdmission {
+func prepareDeadlineDocument(t *testing.T, document []byte, templates ...*wf.WorkflowTemplate) *admissioncontract.PreparedAdmission {
 	t.Helper()
 	sha, blob := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	r := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: "forge/org/repo", RunID: "run-0000000000000001", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
@@ -113,6 +134,16 @@ func prepareDeadlineDocument(t *testing.T, document []byte) *admissioncontract.P
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: r.SourceReceipt.Revision, Export: sourcecontract.Export{Ref: sourcecontract.Ref{Name: r.Ref, ObjectSHA: sha, CommitSHA: sha}, DefaultBranch: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha}}}, nil
 	}
 	policy := argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "ci", PVCClaims: map[string]bool{"build-cache": true}, SecretstoreAddress: secretDelivery().Address}
+	if len(templates) > 0 {
+		policy.TemplateGetter = func(_ context.Context, name string) (*wf.WorkflowTemplate, error) {
+			for _, template := range templates {
+				if template.Name == name {
+					return template.DeepCopy(), nil
+				}
+			}
+			return nil, nil
+		}
+	}
 	p, err := argoworkflow.Prepare(t.Context(), r, policy, hooks)
 	compositionOK(t, err)
 	return p

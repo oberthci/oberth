@@ -23,19 +23,23 @@ func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
 		e := &plan.Entries[i]
 		e.ResultConsumed = resultConsumed
 		if n := g.byKey[e.Template]; n != nil {
-			e.SecretRoute = e.CredentialIntent || g.holdInputSecret(n) || holdReadsSecret(n.template, g.workflow.Spec.Volumes) || n.template.Resource != nil || n.template.ServiceAccountName != ""
+			e.SecretRoute = e.CredentialIntent || g.holdInputSecret(n) || g.holdSecretIntent(n)
 			e.OutputParameters = len(n.template.Outputs.Parameters) > 0
 		}
 		e.HoldRefusal = admissioncontract.HoldRefusal(uses[e.Template])
 		if e.HoldRefusal == "" {
 			e.HoldRefusal = g.holdRefusal(*e)
 		}
-		if e.HoldRefusal == "" && unsupportedGlobals {
+		if (e.HoldRefusal == "" || e.HoldRefusal == holdUnknownOrigin) && unsupportedGlobals {
 			e.HoldRefusal = "has unsupported globals"
 		}
 		e.HoldEligible = e.HoldRefusal == ""
 	}
 	return plan
+}
+
+func (g *graph) holdSecretIntent(n *node) bool {
+	return g.nodeUsesCredentials(n) || holdReadsSecret(n.template, g.workflow.Spec.Volumes) || n.template.Resource != nil || n.template.ServiceAccountName != ""
 }
 
 var holdTemplateTag = regexp.MustCompile(`(?s)\{\{.*?\}\}`)
@@ -55,8 +59,8 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) admissioncontract.Hol
 	if reason := g.holdArtifactRefusal(n); reason != "" {
 		return admissioncontract.HoldRefusal(reason)
 	}
-	if e.ResultConsumed {
-		return "consumes outputs.result"
+	if reason := g.holdRuntimeRefusal(n, e.ResultConsumed); reason != "" {
+		return reason
 	}
 	if holdSourceOutputsUnresolved(t) {
 		return "has unresolved output paths"
@@ -69,6 +73,20 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) admissioncontract.Hol
 		r = g.workflow.Spec.RetryStrategy
 	}
 	return admissioncontract.HoldRefusal(holdRetryRefusal(r))
+}
+
+func (g *graph) holdRuntimeRefusal(n *node, resultConsumed bool) admissioncontract.HoldRefusal {
+	reason := g.holdOrigins[slot{n, "use"}]
+	if reason != "" && reason != "origin unknown" {
+		return holdSecretProducer
+	}
+	if resultConsumed {
+		return "consumes outputs.result"
+	}
+	if reason == "origin unknown" {
+		return holdUnknownOrigin
+	}
+	return ""
 }
 func holdShapeRefusal(t *wf.Template) string {
 	var main *core.Container
