@@ -20,6 +20,10 @@ func whoamiFixture(t *testing.T) (application, *bytes.Buffer, *bytes.Buffer, []b
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	private, _ := renewalKey(t)
 	base := t.TempDir()
+	// TempDir permissions depend on umask; installed profile roots are private.
+	if err := os.Chmod(base, 0700); err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"joined", "operator"} {
 		dir := filepath.Join(base, name)
 		if err := os.Mkdir(dir, 0700); err != nil {
