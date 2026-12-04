@@ -111,3 +111,36 @@ func TestCheckpointSweepKeepsLinksAndUnownedFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckpointSweepRemovesLegacyQuarantine(t *testing.T) {
+	c := privateCheckpoints(t)
+	dir := filepath.Join(c.directory, "quarantine")
+	if err := os.MkdirAll(filepath.Join(dir, "nested"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "nested", "checkpoint"), []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Sweep(t.Context(), func(context.Context, string, string) (bool, error) {
+		t.Fatal("quarantine caused an owner lookup")
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("legacy quarantine remains after sweep", err)
+	}
+	if body, err := os.ReadFile(outside); err != nil || string(body) != "keep" {
+		t.Fatal("quarantine cleanup followed a link", err)
+	}
+	if err := c.Save(t.Context(), EmptyChain(), checkpointRecord(t, "run", "fix\n")); err != nil {
+		t.Fatal("cleanup did not restore checkpoint saves", err)
+	}
+}

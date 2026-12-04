@@ -127,8 +127,6 @@ type Executor struct {
 	collectionReads  *rate.Limiter
 	collectionWindow time.Time
 	collectionCount  int
-
-	checkpointUnresolved map[string]int
 }
 
 func New(c Config) *Executor {

@@ -2,35 +2,26 @@ package assistpatch
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"log/slog"
 	"os"
 	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/oberthci/oberth/internal/serverstate"
-	"k8s.io/utils/clock"
 )
 
-const quarantineDirectory = "quarantine"
-
 type checkpointCandidate struct {
-	name       string
-	info       os.FileInfo
-	quarantine bool
+	name string
+	info os.FileInfo
 }
 
 // Sweep lists and stats private files under the storage mutex, then reads,
 // decodes and resolves durable ownership outside it. Each mutation rechecks the
 // snapshot: a concurrent Save replaces the inode even if content is unchanged.
-// retain receives the decoded run (empty for invalid contents) and the filename;
-// it protects resolved live owners. For invalid contents only, it may release
-// unresolved ownership after a bounded number of consecutive failed lookups;
-// Sweep then quarantines the unchanged file rather than deleting it.
+// retain protects decoded live owners. Invalid contents cannot authorize recovery
+// and are deleted without an ownership lookup.
 func (c *Checkpoints) Sweep(ctx context.Context, retain func(context.Context, string, string) (bool, error)) error {
 	c.mu.Lock()
 	candidates, err := c.sweepCandidates(ctx)
@@ -52,11 +43,12 @@ func (c *Checkpoints) Sweep(ctx context.Context, retain func(context.Context, st
 				failures = append(failures, err)
 				continue
 			}
-			candidate.quarantine = invalid
-			keep, err := retain(ctx, run, candidate.name)
-			if err != nil || keep {
-				failures = append(failures, err)
-				continue
+			if !invalid {
+				keep, err := retain(ctx, run, candidate.name)
+				if err != nil || keep {
+					failures = append(failures, err)
+					continue
+				}
 			}
 		}
 		c.mu.Lock()
@@ -86,9 +78,13 @@ func (c *Checkpoints) sweepCandidates(ctx context.Context) ([]checkpointCandidat
 	if err != nil {
 		return nil, Unavailable()
 	}
-	// A stuck quarantine entry must not stop live checkpoint reclamation.
-	if err := pruneQuarantine(ctx, root, (clock.RealClock{}).Now().Add(-7*24*time.Hour)); err != nil {
-		slog.WarnContext(ctx, "assist checkpoint quarantine prune failed", "error", err)
+	// Remove pre-release quarantine contents before their directory so older
+	// releases can save checkpoints after rollback. Root never follows links.
+	if err := root.RemoveAll("quarantine"); err != nil {
+		return nil, Unavailable()
+	}
+	if err := syncCheckpointDirectory(c.directory); err != nil {
+		return nil, err
 	}
 	return c.sweepEntries(ctx, root, entries)
 }
@@ -100,7 +96,7 @@ func (c *Checkpoints) sweepEntries(ctx context.Context, root *os.Root, entries [
 			return nil, err
 		}
 		name := entry.Name()
-		if name == quarantineDirectory {
+		if name == "quarantine" {
 			continue
 		}
 		info, err := root.Lstat(name)
@@ -141,45 +137,10 @@ func (c *Checkpoints) sweepCandidate(ctx context.Context, candidate checkpointCa
 	if !os.SameFile(info, candidate.info) || info.Size() != candidate.info.Size() || info.Mode() != candidate.info.Mode() || !info.ModTime().Equal(candidate.info.ModTime()) {
 		return nil
 	}
-	if candidate.quarantine {
-		return quarantineCheckpoint(ctx, root, candidate.name)
-	}
 	if err := root.Remove(candidate.name); err != nil {
 		return Unavailable()
 	}
 	return syncCheckpointDirectory(c.directory)
-}
-
-func quarantineCheckpoint(ctx context.Context, root *os.Root, name string) error {
-	if err := root.Mkdir(quarantineDirectory, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-		return Unavailable()
-	}
-	info, err := root.Lstat(quarantineDirectory)
-	if err != nil || !serverstate.Safe(info, true) {
-		return Unavailable()
-	}
-	// Unique names retain previous evidence when a bad checkpoint recurs.
-	target := quarantineDirectory + "/" + name + "-" + rand.Text()
-	if err := root.Rename(name, target); err != nil {
-		return Unavailable()
-	}
-	// The retention window starts at quarantine, not at the checkpoint's last write.
-	now := (clock.RealClock{}).Now()
-	if err := root.Chtimes(target, now, now); err != nil {
-		return Unavailable()
-	}
-	slog.WarnContext(ctx, "assist checkpoint quarantined", "file", name)
-	quarantine, err := root.Open(quarantineDirectory)
-	if err != nil {
-		return Unavailable()
-	}
-	defer quarantine.Close()
-	parent, err := root.Open(".")
-	if err != nil {
-		return Unavailable()
-	}
-	defer parent.Close()
-	return errors.Join(quarantine.Sync(), parent.Sync())
 }
 
 func (c *Checkpoints) checkpointRun(ctx context.Context, name string) (string, bool, error) {
@@ -198,57 +159,6 @@ func (c *Checkpoints) checkpointRun(ctx context.Context, name string) (string, b
 		}
 	}
 	return run, false, nil
-}
-
-func pruneQuarantine(ctx context.Context, root *os.Root, before time.Time) error {
-	info, err := root.Lstat(quarantineDirectory)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil || !serverstate.Safe(info, true) {
-		return Unavailable()
-	}
-	quarantine, err := root.OpenRoot(quarantineDirectory)
-	if err != nil {
-		return Unavailable()
-	}
-	defer quarantine.Close()
-	return pruneQuarantineEntries(ctx, quarantine, before)
-}
-
-func pruneQuarantineEntries(ctx context.Context, root *os.Root, before time.Time) error {
-	dir, err := root.Open(".")
-	if err != nil {
-		return Unavailable()
-	}
-	defer dir.Close()
-	entries, err := dir.ReadDir(-1)
-	if err != nil {
-		return Unavailable()
-	}
-	changed := false
-	var failed error
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		info, err := entry.Info()
-		if err != nil {
-			failed = Unavailable()
-			continue
-		}
-		if info.ModTime().Before(before) {
-			if err := root.RemoveAll(entry.Name()); err != nil {
-				failed = Unavailable()
-				continue
-			}
-			changed = true
-		}
-	}
-	if changed {
-		return errors.Join(failed, dir.Sync())
-	}
-	return failed
 }
 
 func checkpointFileName(name string) bool {

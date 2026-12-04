@@ -74,9 +74,7 @@ func (c *Checkpoints) read(ctx context.Context, run string) ([]Recovery, error) 
 	return decodeCheckpoint(body)
 }
 
-// Keep I/O failures separate from invalid contents: only the latter can justify
-// quarantine, once the owner is confirmed inactive or remains unresolved for
-// the caller's bounded consecutive lookup passes. Resolved live owners stay.
+// I/O failures retain bytes; invalid contents cannot authorize recovery.
 func (c *Checkpoints) checkpointBytes(ctx context.Context, name string) ([]byte, error) {
 	if !c.privateDirectory() {
 		return nil, os.ErrNotExist
@@ -116,12 +114,6 @@ func (c *Checkpoints) capacity(name string, size int) error {
 	}
 	total, count := int64(size), 1
 	for _, entry := range entries {
-		if entry.Name() == quarantineDirectory {
-			if !privateQuarantine(entry) {
-				return Unavailable()
-			}
-			continue
-		}
 		info, err := entry.Info()
 		if err != nil || !info.Mode().IsRegular() {
 			return Unavailable()
@@ -143,11 +135,6 @@ func (c *Checkpoints) capacity(name string, size int) error {
 		return Refuse("assist checkpoint limit reached")
 	}
 	return nil
-}
-
-func privateQuarantine(entry os.DirEntry) bool {
-	info, err := entry.Info()
-	return err == nil && serverstate.Safe(info, true)
 }
 
 func (c *Checkpoints) privateDirectory() bool {

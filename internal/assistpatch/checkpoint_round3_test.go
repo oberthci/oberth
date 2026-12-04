@@ -7,8 +7,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"k8s.io/utils/clock"
 )
 
 func TestCheckpointSweepUnreadableLiveRunSurvives(t *testing.T) {
@@ -32,57 +30,6 @@ func TestCheckpointSweepUnreadableLiveRunSurvives(t *testing.T) {
 	}
 	if _, err := NewCheckpoints(c.directory).Load(t.Context(), "live", r.Manifest.Chain); err != nil {
 		t.Fatal("restored permissions did not restore reviewed bytes", err)
-	}
-}
-
-func TestCheckpointSweepInvalidLiveRunSurvives(t *testing.T) {
-	for _, mode := range []string{"corrupt", "wrong-run"} {
-		t.Run(mode, func(t *testing.T) {
-			c := privateCheckpoints(t)
-			makeQuarantineCandidate(t, c, mode)
-			path := filepath.Join(c.directory, CheckpointName("bad-run"))
-			lookups := 0
-			if err := c.Sweep(t.Context(), func(_ context.Context, run, name string) (bool, error) {
-				lookups++
-				if run != "" || name != filepath.Base(path) {
-					t.Fatal("invalid contents supplied an owner", run, name)
-				}
-				return true, nil
-			}); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := os.Stat(path); err != nil || lookups != 1 {
-				t.Fatal("sweep moved a live invalid checkpoint", err, lookups)
-			}
-		})
-	}
-}
-
-func TestCheckpointSweepPrunesQuarantineAfterSevenDays(t *testing.T) {
-	c := privateCheckpoints(t)
-	dir := filepath.Join(c.directory, quarantineDirectory)
-	if err := os.Mkdir(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	now := (clock.RealClock{}).Now()
-	for _, name := range []string{"old", "fresh"} {
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, nil, 0600); err != nil {
-			t.Fatal(err)
-		}
-		if name == "old" {
-			before := now.Add(-8 * 24 * time.Hour)
-			if err := os.Chtimes(path, before, before); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	if err := c.Sweep(t.Context(), func(context.Context, string, string) (bool, error) { return false, nil }); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 1 || entries[0].Name() != "fresh" {
-		t.Fatal("quarantine retention did not expire only old entries", entries, err)
 	}
 }
 
@@ -186,30 +133,5 @@ func changeCheckpointIdentity(t *testing.T, c *Checkpoints, mode string) {
 	}
 	if err := os.Chtimes(path, mtime, mtime); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestCheckpointQuarantineRetentionStartsAtQuarantine(t *testing.T) {
-	directory := filepath.Join(t.TempDir(), "checkpoints")
-	c := NewCheckpoints(directory)
-	if err := c.Save(t.Context(), "", checkpointRecord(t, "dead", "x\n")); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(directory, CheckpointName("dead"))
-	if err := os.WriteFile(path, []byte("not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	old := (clock.RealClock{}).Now().Add(-8 * 24 * time.Hour)
-	if err := os.Chtimes(path, old, old); err != nil {
-		t.Fatal(err)
-	}
-	drop := func(context.Context, string, string) (bool, error) { return false, nil }
-	for pass := range 2 {
-		if err := c.Sweep(t.Context(), drop); err != nil {
-			t.Fatal(pass, err)
-		}
-	}
-	if entries, err := os.ReadDir(filepath.Join(directory, "quarantine")); err != nil || len(entries) != 1 {
-		t.Fatal("an old checkpoint lost its quarantine evidence on the next pass", len(entries), err)
 	}
 }

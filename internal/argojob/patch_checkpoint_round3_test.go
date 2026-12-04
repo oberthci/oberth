@@ -63,44 +63,6 @@ func TestCheckpointStartupSweepDoesNotBlockOrRetryRecovery(t *testing.T) {
 	})
 }
 
-func TestAssistCheckpointInvalidLiveOwnerRetained(t *testing.T) {
-	for _, mode := range []string{"corrupt", "wrong-run"} {
-		t.Run(mode, func(t *testing.T) { checkInvalidLiveCheckpointOwner(t, mode) })
-	}
-}
-
-func checkInvalidLiveCheckpointOwner(t *testing.T, mode string) {
-	t.Helper()
-	f, dir := checkpointFixture(t)
-	path := filepath.Join(dir, assistpatch.CheckpointName("patch-run"))
-	body, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bad := []byte("{")
-	if mode == "wrong-run" {
-		bad = bytes.ReplaceAll(body, []byte("patch-run"), []byte("different-run"))
-	}
-	if err := os.WriteFile(path, bad, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.e.sweepCheckpoints(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if kept, err := os.ReadFile(path); err != nil || !bytes.Equal(kept, bad) {
-		t.Fatal("live invalid checkpoint was moved or changed", err)
-	}
-	if err := os.WriteFile(path, body, 0600); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 1 {
-		t.Fatal("live invalid checkpoint was quarantined", entries, err)
-	}
-	f.e = New(f.e.config)
-	f.deliver(t, "next")
-}
-
 func TestCheckpointCleanupDoesNotLookupAssistance(t *testing.T) {
 	f, dir := checkpointFixture(t)
 	reads := 0

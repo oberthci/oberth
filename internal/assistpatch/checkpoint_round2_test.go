@@ -66,41 +66,39 @@ func TestCheckpointSweepLookupDoesNotBlockSaveOrLoad(t *testing.T) {
 	}
 }
 
-func TestCheckpointSweepQuarantinesInvalidFilesAndReclaimsCapacity(t *testing.T) {
+func TestCheckpointSweepDeletesInvalidFilesAndReclaimsCapacity(t *testing.T) {
 	for _, mode := range []string{"corrupt", "oversized", "wrong-run"} {
-		t.Run(mode, func(t *testing.T) { checkCheckpointQuarantine(t, mode) })
+		t.Run(mode, func(t *testing.T) { checkCheckpointDeletion(t, mode) })
 	}
 }
 
-func checkCheckpointQuarantine(t *testing.T, mode string) {
+func checkCheckpointDeletion(t *testing.T, mode string) {
 	t.Helper()
 	c := privateCheckpoints(t)
 	path := filepath.Join(c.directory, CheckpointName("bad-run"))
-	makeQuarantineCandidate(t, c, mode)
+	makeInvalidCheckpoint(t, c, mode)
 	lookups := 0
 	for range 2 {
 		if err := c.Sweep(t.Context(), func(context.Context, string, string) (bool, error) {
 			lookups++
 			return false, nil
 		}); err != nil {
-			t.Fatal("quarantine left recovery retrying", err)
+			t.Fatal("deletion left recovery retrying", err)
 		}
 	}
-	entries, err := os.ReadDir(filepath.Join(c.directory, "quarantine"))
-	if err != nil || len(entries) != 1 || lookups != 1 {
-		t.Fatal("invalid checkpoint not isolated", entries, lookups, err)
+	entries, err := os.ReadDir(c.directory)
+	if err != nil || len(entries) != 0 || lookups != 0 {
+		t.Fatal("invalid checkpoint not deleted", entries, lookups, err)
 	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		t.Fatal("quarantined checkpoint remains recoverable", err)
+		t.Fatal("deleted checkpoint remains recoverable", err)
 	}
-	// Quarantine size and entries must not consume the live checkpoint cap.
-	fillCheckpoints(t, filepath.Join(c.directory, "quarantine"), "bytes")
 	if err := c.Save(t.Context(), EmptyChain(), checkpointRecord(t, "new-run", "fix\n")); err != nil {
-		t.Fatal("quarantine consumes checkpoint capacity", err)
+		t.Fatal("invalid checkpoint consumes capacity", err)
 	}
 }
 
-func makeQuarantineCandidate(t *testing.T, c *Checkpoints, mode string) {
+func makeInvalidCheckpoint(t *testing.T, c *Checkpoints, mode string) {
 	t.Helper()
 	path := filepath.Join(c.directory, CheckpointName("bad-run"))
 	switch mode {
