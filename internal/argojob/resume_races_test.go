@@ -37,7 +37,7 @@ func TestResumeStopAfterOwnershipMoves(t *testing.T) {
 			stop := func() {
 				r, err := s.Run(t.Context(), in.RunID)
 				compositionOK(t, err)
-					_, err = s.Cancel(t.Context(), stateport.Action{Actor: r.Origin.Actor}, stateport.RunCancellation{ID: r.ID, Revision: r.Revision})
+				_, err = s.Cancel(t.Context(), stateport.Action{Actor: r.Origin.Actor}, stateport.RunCancellation{ID: r.ID, Revision: r.Revision})
 				compositionOK(t, err)
 			}
 			if lostReply {

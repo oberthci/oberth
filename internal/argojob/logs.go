@@ -101,20 +101,33 @@ func (e *Executor) openLog(ctx context.Context, b nativebinding.RunBinding, entr
 	if err != nil {
 		return nil, err
 	}
-	if err := e.logReadBudget(ctx, options.collection); err != nil {
+	if err := e.confirmLogStream(ctx, logTarget{w: w, node: n, pod: p.Name, entry: entry}, options); err != nil {
 		_ = stream.Close()
 		return nil, err
 	}
-	again, err := e.config.Pods.Get(ctx, p.Name, meta.GetOptions{})
-	if err != nil || !logBinding(w, n, again, entry) {
-		_ = stream.Close()
-		return nil, ownership(err)
-	}
-	if !options.ready(again, entry.Container) {
-		_ = stream.Close()
-		return nil, unavailable(nil)
-	}
 	return stream, nil
+}
+
+type logTarget struct {
+	w     *wf.Workflow
+	node  wf.NodeStatus
+	pod   string
+	entry runlog.ContainerLog
+}
+
+// confirmLogStream re-verifies the binding and readiness after the stream opened.
+func (e *Executor) confirmLogStream(ctx context.Context, t logTarget, options logReadOptions) error {
+	if err := e.logReadBudget(ctx, options.collection); err != nil {
+		return err
+	}
+	again, err := e.config.Pods.Get(ctx, t.pod, meta.GetOptions{})
+	if err != nil || !logBinding(t.w, t.node, again, t.entry) {
+		return ownership(err)
+	}
+	if !options.ready(again, t.entry.Container) {
+		return unavailable(nil)
+	}
+	return nil
 }
 
 func logSourceNode(w *wf.Workflow, p *core.Pod, entry runlog.ContainerLog, collection bool) (wf.NodeStatus, bool) {
