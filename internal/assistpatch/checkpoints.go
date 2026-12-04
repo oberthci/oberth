@@ -75,7 +75,8 @@ func (c *Checkpoints) read(ctx context.Context, run string) ([]Recovery, error) 
 }
 
 // Keep I/O failures separate from invalid contents: only the latter can justify
-// quarantine, after the durable owner has confirmed the file is no longer live.
+// quarantine, once the owner is confirmed inactive or remains unresolved for
+// the caller's bounded consecutive lookup passes. Resolved live owners stay.
 func (c *Checkpoints) checkpointBytes(ctx context.Context, name string) ([]byte, error) {
 	if !c.privateDirectory() {
 		return nil, os.ErrNotExist

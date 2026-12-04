@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -13,7 +14,7 @@ import (
 
 func TestRollbackGrantOverrideRequiresUnreadableServer(t *testing.T) {
 	for _, tc := range []struct{ mode, code string }{
-		{"offline", ""}, {"timeout", ""}, {"readable", "authority-override"}, {"delegations", "authority-override"},
+		{"offline", ""}, {"timeout", "authority-read"}, {"readable", "authority-override"}, {"delegations", "authority-override"},
 		{"forbidden", "authority-read"}, {"bad-reply", "authority-read"}, {"no-warning", "wiring"},
 		{"back-online", "authority-override"}, {"metadata-readable", "authority-override"},
 	} {
@@ -48,7 +49,7 @@ func TestRollbackGrantOverrideRequiresUnreadableServer(t *testing.T) {
 }
 
 func offlineGrantServer() error {
-	return &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	return &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
 }
 
 func overrideGrantFacts(mode string, reads int) ([]stateport.GrantChange, error) {

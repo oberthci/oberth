@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -33,12 +34,14 @@ func TestIssueUpstreamViewerBrowser(t *testing.T) {
 func requireBrowserNode(t *testing.T, node string) {
 	t.Helper()
 	probe := exec.CommandContext(t.Context(), node, "-p", `JSON.stringify({major: Number(process.versions.node.split('.')[0]), websocket: typeof WebSocket === 'function'})`)
-	output, err := probe.CombinedOutput()
+	var stderr bytes.Buffer
+	probe.Stderr = &stderr
+	output, err := probe.Output()
 	var capability struct {
 		Major     int  `json:"major"`
 		WebSocket bool `json:"websocket"`
 	}
 	if err != nil || json.Unmarshal(output, &capability) != nil || capability.Major < 22 || !capability.WebSocket {
-		t.Skipf("browser assertion requires node >= 22 with WebSocket (probe: %s, error: %v)", output, err)
+		t.Skipf("browser assertion requires node >= 22 with WebSocket (probe: %s, stderr: %s, error: %v)", output, stderr.String(), err)
 	}
 }

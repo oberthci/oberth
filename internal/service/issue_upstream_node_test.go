@@ -8,15 +8,16 @@ import (
 
 func TestIssueBrowserNodeCapabilities(t *testing.T) {
 	for _, tc := range []struct {
-		name, output string
-		ready        bool
+		name, output, warning string
+		ready                 bool
 	}{
-		{"old", `{"major":20,"websocket":true}`, false},
-		{"missing-websocket", `{"major":22,"websocket":false}`, false},
-		{"supported", `{"major":22,"websocket":true}`, true},
+		{"old", `{"major":20,"websocket":true}`, "", false},
+		{"missing-websocket", `{"major":22,"websocket":false}`, "", false},
+		{"supported", `{"major":22,"websocket":true}`, "", true},
+		{"supported-with-warning", `{"major":22,"websocket":true}`, "ExperimentalWarning: WebSocket", true},
 	} {
 		node := filepath.Join(t.TempDir(), "node")
-		if err := os.WriteFile(node, []byte("#!/bin/sh\nprintf '%s\\n' '"+tc.output+"'\n"), 0700); err != nil {
+		if err := os.WriteFile(node, []byte("#!/bin/sh\nprintf '%s\\n' '"+tc.warning+"' >&2\nprintf '%s\\n' '"+tc.output+"'\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
 		continued := false

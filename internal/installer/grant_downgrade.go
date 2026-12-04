@@ -6,6 +6,8 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 	"golang.org/x/mod/semver"
@@ -64,17 +66,39 @@ func (m Maintenance) unreadableGrantDowngrade(ctx context.Context, target string
 	if m.LiveState == nil || m.DowngradeWarning == nil {
 		return problem("wiring", nil)
 	}
-	// A failed grant endpoint alone is insufficient: independently probe the
-	// live server metadata and refuse if that endpoint can still be read.
-	_, probeErr := m.LiveState(ctx)
-	if ctx.Err() != nil || !unreadableServer(probeErr) {
-		return problem("authority-override", probeErr)
+	if err := m.confirmUnreadableServer(ctx); err != nil {
+		return err
 	}
 	return m.DowngradeWarning(GrantDowngradeRecovery)
 }
 
+// Require three failed metadata dials across at least 30 seconds. A brief pod
+// restart cannot authorize bypass, nor can a slow or responding HTTP server.
+func (m Maintenance) confirmUnreadableServer(ctx context.Context) error {
+	for _, delay := range []time.Duration{0, 10 * time.Second, 20 * time.Second} {
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return problem("authority-override", ctx.Err())
+		case <-timer.C:
+		}
+		_, err := m.LiveState(ctx)
+		if ctx.Err() != nil {
+			return problem("authority-override", ctx.Err())
+		}
+		if !unreadableServer(err) {
+			return problem("authority-override", err)
+		}
+	}
+	return nil
+}
+
 func unreadableServer(err error) bool {
 	var operation *net.OpError
-	var network net.Error
-	return errors.As(err, &operation) && operation.Op == "dial" || errors.As(err, &network) && network.Timeout()
+	if !errors.As(err, &operation) || operation.Op != "dial" || operation.Timeout() || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var dns *net.DNSError
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENETUNREACH) || errors.Is(err, syscall.EHOSTUNREACH) || errors.As(err, &dns)
 }

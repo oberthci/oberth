@@ -20,10 +20,11 @@ func TestLintTemporaryVolumeHasMeasuredBudget(t *testing.T) {
 		if volume.EmptyDir == nil || volume.EmptyDir.SizeLimit == nil {
 			t.Fatal("lint scratch is unbounded")
 		}
-		// Local make lint peaked at 424864 KiB; retain at least twice that space.
-		minimum := resource.NewQuantity(2*424864*1024, resource.BinarySI)
+		// Go 1.26.10 make static (lint, guards, parity) peaked at 712392 KiB
+		// with du -sk sampled every 0.1 s on the same GOTMPDIR; retain 2.5x.
+		minimum := resource.NewQuantity(5*712392*1024/2, resource.BinarySI)
 		if volume.EmptyDir.SizeLimit.Cmp(*minimum) < 0 {
-			t.Fatal("lint scratch lacks 2x measured headroom", volume.EmptyDir.SizeLimit)
+			t.Fatal("lint scratch lacks 2.5x measured static headroom", volume.EmptyDir.SizeLimit)
 		}
 		return
 	}

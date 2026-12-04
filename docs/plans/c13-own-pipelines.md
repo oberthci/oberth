@@ -240,8 +240,10 @@ An unavailable binary, a failing test or a skipped test fails the leaf.
 store image pin and deadlines, and executes the authored scripts with pass,
 failure, skip and missing-binary fixtures.
 
-The build lint leaf uses a Pod-local `lint-tmp` emptyDir with `sizeLimit: 1Gi`
-for GOTMPDIR/TMPDIR. Local Go 1.26.10 `make lint` peaked at 424864 KiB under
-`du -sk` sampling; the limit exceeds twice that measurement. The credential
-leaf retains its separate persistent lint cache and read-only shared work mount.
+The build lint leaf uses a Pod-local `lint-tmp` emptyDir with `sizeLimit: 1792Mi`
+for GOTMPDIR/TMPDIR. Local Go 1.26.10 `make static` (lint, guards and parity)
+peaked at 712392 KiB (696 MiB) with `du -sk` sampled every 0.1 s on the same
+GOTMPDIR, CHECK_P=2, GOMAXPROCS=6 and GOMEMLIMIT=6GiB. The limit provides 2.58x
+that peak, above the 2.5x minimum. The credential leaf retains its separate
+persistent lint cache and read-only shared work mount.
 `TestLintTemporaryVolumeHasMeasuredBudget` checks the scratch bound and headroom.

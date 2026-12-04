@@ -1,11 +1,11 @@
 package main
 
 import (
-	"errors"
 	"net"
 	"net/http"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/api/fake"
@@ -69,7 +69,7 @@ func TestRollbackCommandOfflineGrantOverridePrintsRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.session.app.config = client.Config{Now: f.session.engine.Now, Transport: testTransport(func(*http.Request) (*http.Response, error) {
-		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
 	})}
 	app, out, diagnostic := f.rollbackApplication(t)
 	args := []string{"rollback", "--release-dir", f.previous, "--yes"}

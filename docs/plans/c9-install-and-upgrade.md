@@ -308,9 +308,10 @@ The controller always has pipeline `pods/exec` create for cancellation, deadline
 the [permission model](../security.md#keys-recovery-and-trust).
 
 `rollback --force-downgrade-without-grant-check` is an emergency exception for
-crossing the v0.30.28 delegation boundary while both grant and server-metadata
-reads fail with network dial errors or timeouts. The default remains fail-closed;
-readable, forbidden and malformed responses refuse the override. Recheck before
+crossing the v0.30.28 delegation boundary after a refused, no-route or DNS dial
+failure reading grants and three such metadata failures over at least 30 seconds
+with backoff. Timeouts, any HTTP response, cancellation and other errors refuse;
+the default remains fail-closed. Recheck the full outage window before
 writes and print both grant inventory commands and the exact per-row revoke
 command forms before proceeding. After rollback, use a v0.30.28+ client/server
 to revoke every surviving release-rerun and release-identity delegation before

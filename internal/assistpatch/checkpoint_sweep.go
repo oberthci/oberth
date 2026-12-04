@@ -28,7 +28,9 @@ type checkpointCandidate struct {
 // decodes and resolves durable ownership outside it. Each mutation rechecks the
 // snapshot: a concurrent Save replaces the inode even if content is unchanged.
 // retain receives the decoded run (empty for invalid contents) and the filename;
-// it must protect the filename's durable owner even when contents are invalid.
+// it protects resolved live owners. For invalid contents only, it may release
+// unresolved ownership after a bounded number of consecutive failed lookups;
+// Sweep then quarantines the unchanged file rather than deleting it.
 func (c *Checkpoints) Sweep(ctx context.Context, retain func(context.Context, string, string) (bool, error)) error {
 	c.mu.Lock()
 	candidates, err := c.sweepCandidates(ctx)

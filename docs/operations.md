@@ -3,8 +3,8 @@
 counts and detail. After replacing the signing key, run upgrades with the new release's client; an
 older client pins the earlier key and refuses the new release. [Installation](install.md) covers
 upgrades, backups and unseal. Before rollback below v0.30.28, revoke all release delegations.
-Emergency: `oberth rollback --yes --force-downgrade-without-grant-check` requires an unreadable
-server; readable grants still refuse. Afterwards follow its list/revoke commands for both delegation
+Emergency: `oberth rollback --yes --force-downgrade-without-grant-check` requires three failed
+dials over 30 s; timeouts or HTTP replies refuse. Follow list/revoke commands for both delegation
 kinds using a v0.30.28+ client/server. Maintenance needs explicit authorization after run review.
 ## Read a failure
 ```sh
