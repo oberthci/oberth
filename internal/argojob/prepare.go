@@ -105,7 +105,7 @@ func (e admission) transformLeaf(ctx context.Context, leaf nativeLeaf, in admiss
 		}
 	}
 	t.ServiceAccountName, t.Executor = account, &wf.ExecutorConfig{ServiceAccountName: in.Identity.Pipeline.Name}
-	appendSourceTrust(t, in.SourceBindings)
+	appendSourceTrust(t, key, in.SourceBindings)
 	if err := e.appendSecrets(t, grants); err != nil {
 		return err
 	}

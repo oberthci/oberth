@@ -1,7 +1,9 @@
 package argoworkflow
 
 import (
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -50,6 +52,9 @@ type holdArtifactFlow struct {
 	events         []slot
 	globals        map[string]bool
 	dynamicGlobals bool
+	volumeLinks    map[slot][]slot
+	order          *holdVolumeOrdering
+	target         *node
 }
 
 func (f *holdArtifactFlow) add(s slot, reason admissioncontract.HoldRefusal) {
@@ -83,7 +88,6 @@ func (g *graph) holdArtifactOrigins() map[slot]admissioncontract.HoldRefusal {
 			}
 		}
 		f.parameters(n)
-		f.sharedVolumes(g, n)
 		for _, c := range edges(n) {
 			f.call(n, c)
 		}
@@ -95,8 +99,27 @@ func (g *graph) holdArtifactOrigins() map[slot]admissioncontract.HoldRefusal {
 		}
 		f.call(nil, &root)
 	}
-	f.propagate()
-	return f.reasons
+	f.sharedVolumes(g)
+	return f.origins(g)
+}
+
+func (f *holdArtifactFlow) origins(g *graph) map[slot]admissioncontract.HoldRefusal {
+	if len(f.volumeLinks) == 0 {
+		f.propagate()
+		return f.reasons
+	}
+	origins := map[slot]admissioncontract.HoldRefusal{}
+	for _, n := range g.nodes {
+		flow := *f
+		flow.reasons, flow.events, flow.target = maps.Clone(f.reasons), slices.Clone(f.events), n
+		flow.propagate()
+		for s, reason := range flow.reasons {
+			if s.node == n {
+				origins[s] = reason
+			}
+		}
+	}
+	return origins
 }
 
 func (f *holdArtifactFlow) propagate() {
@@ -104,6 +127,14 @@ func (f *holdArtifactFlow) propagate() {
 		from := f.events[i]
 		for _, to := range f.links[from] {
 			f.add(to, f.reasons[from])
+		}
+		// Evaluate storage flow in the target step's time window. A writer
+		// that cannot start until this hold finishes cannot seed ANY volume
+		// path into it, including a path through a concurrent relay step.
+		if !f.order.before(f.target, from.node) {
+			for _, to := range f.volumeLinks[from] {
+				f.add(to, f.reasons[from])
+			}
 		}
 		if strings.HasPrefix(from.name, "in:") || strings.HasPrefix(from.name, "param-in:") || from.name == "use" {
 			reason := holdSecretProducer

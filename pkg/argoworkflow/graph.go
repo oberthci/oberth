@@ -97,6 +97,7 @@ func (g *graph) build() {
 	if !g.continuing() {
 		return
 	}
+	g.isolateHoldVolumeUses()
 	g.addScope("", g.workflow.Spec, "spec")
 	if !g.constructing("spec.entrypoint") {
 		return

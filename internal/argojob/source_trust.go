@@ -14,9 +14,9 @@ const (
 	trustDir = "/work/src"
 )
 
-func appendSourceTrust(t *wf.Template, bindings []sourcecontract.Binding) {
+func appendSourceTrust(t *wf.Template, key string, bindings []sourcecontract.Binding) {
 	if !slices.ContainsFunc(bindings, func(b sourcecontract.Binding) bool {
-		return b.Template == t.Name && b.Descriptor.Kind == sourcecontract.Main
+		return b.Template == key && b.Descriptor.Kind == sourcecontract.Main
 	}) {
 		return
 	}

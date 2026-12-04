@@ -1,10 +1,12 @@
 package argojob_test
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 )
 
@@ -49,10 +51,49 @@ func checkArmingFloor(t *testing.T, plan admissioncontract.Plan, wantArmed, want
 func checkArmedWrappers(t *testing.T, view admissioncontract.PreparedView) {
 	t.Helper()
 	for _, template := range view.Workflow.Spec.Templates {
-		if template.Container != nil && strings.Contains(strings.Join(template.Container.Command, " "), "oberth-hold") != templateArmed(view.Plan, template.Name) {
-			t.Fatal("hold wrapper disagrees with final armed plan", template.Name)
+		location := wrapperLocation{template, template.Name, fmt.Sprintf("spec.templates[%q]", template.Name)}
+		checkTemplateWrappers(t, location, view.Plan)
+	}
+}
+
+type wrapperLocation struct {
+	template  wf.Template
+	key, path string
+}
+
+func checkTemplateWrappers(t *testing.T, location wrapperLocation, plan admissioncontract.Plan) {
+	t.Helper()
+	main := location.template.Container
+	if location.template.Script != nil {
+		main = &location.template.Script.Container
+	}
+	if main != nil && strings.Contains(strings.Join(main.Command, " "), "oberth-hold") != templateArmed(plan, location.key) {
+		t.Fatal("hold wrapper disagrees with final armed plan", location.key)
+	}
+	for _, child := range wrapperChildren(location) {
+		checkTemplateWrappers(t, child, plan)
+	}
+}
+
+func wrapperChildren(location wrapperLocation) []wrapperLocation {
+	children := []wrapperLocation{}
+	for i, group := range location.template.Steps {
+		for _, step := range group.Steps {
+			if step.Inline != nil {
+				key := fmt.Sprintf("%s.steps[%d][%q]", location.path, i, step.Name)
+				children = append(children, wrapperLocation{*step.Inline, key, key + ".inline"})
+			}
 		}
 	}
+	if location.template.DAG != nil {
+		for _, task := range location.template.DAG.Tasks {
+			if task.Inline != nil {
+				key := location.path + ".dag.tasks[" + task.Name + "]"
+				children = append(children, wrapperLocation{*task.Inline, key, key + ".inline"})
+			}
+		}
+	}
+	return children
 }
 
 func checkSecretProducerArming(t *testing.T, plan admissioncontract.Plan) {

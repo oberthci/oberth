@@ -56,6 +56,22 @@ func TestSourceTrustIndexesActualEntriesAndKeepsOtherValues(t *testing.T) {
 	}
 }
 
+func TestSourceTrustForIsolatedVolumeTemplate(t *testing.T) {
+	leaf := &wf.Template{Name: "build", Container: &core.Container{Command: []string{"true"}}}
+	w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "main", DAG: &wf.DAGTemplate{Tasks: []wf.DAGTask{{Name: "build", Inline: leaf}}}}}}}
+	key := `spec.templates["main"].dag.tasks[build]`
+	in := admissioncontract.TransformInput{SourceBindings: []sourcecontract.Binding{{Template: key, Descriptor: sourcecontract.Descriptor{Kind: sourcecontract.Main}}}}
+	h := argojob.New(argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"})
+	compositionOK(t, h.TransformNative(t.Context(), w, in))
+	values := map[string]string{}
+	for _, env := range leaf.Container.Env {
+		values[env.Name] = env.Value
+	}
+	if values["GIT_CONFIG_COUNT"] != "1" || values["GIT_CONFIG_KEY_0"] != "safe.directory" || values["GIT_CONFIG_VALUE_0"] != "/work/src" {
+		t.Fatal("isolated source template lost its Git trust binding", values)
+	}
+}
+
 func TestResourceAccountAppliesOnlyToResourceLeaves(t *testing.T) {
 	t.Parallel()
 	w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{}}, {Name: "deploy", Resource: &wf.ResourceTemplate{}}}}}

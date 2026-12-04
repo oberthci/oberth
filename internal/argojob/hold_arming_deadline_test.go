@@ -70,14 +70,20 @@ func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
 	checkArmedWrappers(t, view)
 }
 
-func TestRepositoryBuildSharedSecretVolumesStayUnarmed(t *testing.T) {
+func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document).View()
-	checkArmingFloor(t, view.Plan, 0, 5)
+	checkArmingFloor(t, view.Plan, 2, 5)
 	for _, entry := range view.Plan.Entries {
+		if entry.Name == "prepare-base" || entry.Name == "release-bytes-build" {
+			if !entry.HoldArmed || !entry.HoldEligible || entry.SecretRoute || entry.HoldRefusal != "" {
+				t.Fatal("repository build ancestor lost its safe time window", entry)
+			}
+			continue
+		}
 		reason := admissioncontract.HoldRefusal("input from a secret step")
-		if entry.Template == "lint-and-guards-pass" {
+		if entry.Name == "lint-and-guards-pass" {
 			reason = "reads a secret"
 		}
 		if !entry.SecretRoute || entry.HoldEligible || entry.HoldRefusal != reason {
