@@ -15,6 +15,9 @@ import (
 
 func delegate(t *testing.T, p *peopleFixture, kind string) {
 	t.Helper()
+	if kind == "release-identity" {
+		pendingIdentity(t, p, identityApproval())
+	}
 	q := apicontract.AccessAllowArgs{Repo: repository, Kind: kind, Identity: caller().Identity, Reason: "repository coordinator"}
 	call, err := p.f.s.PrepareAccessAllow(t.Context(), adminCaller(), q)
 	if _, err = execute(t.Context(), call, err); err != nil {

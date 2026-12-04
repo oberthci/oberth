@@ -95,6 +95,11 @@ func (s *Service) changeGrant(ctx context.Context, c apicontract.Caller, g state
 		return outcome, nil
 	}
 	unsynced, err := s.c.People.Publication.Publish(ctx, g.Repository, func(ctx context.Context) (stateport.AuthoritySnapshot, error) {
+		if !c.Actor.Admin && g.Kind == stateport.GrantAudience {
+			if err := s.unprovisionedIdentityStep(ctx, g); err != nil {
+				return stateport.AuthoritySnapshot{}, err
+			}
+		}
 		var validate func(stateport.AuthoritySnapshot) error
 		if g.Kind == stateport.GrantSourcePin {
 			validate = s.validateSourcePolicy

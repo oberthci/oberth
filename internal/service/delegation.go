@@ -34,24 +34,27 @@ func (s *Service) accessActor(ctx context.Context, a actor.Actor, action string,
 	return live, nil
 }
 
-func (s *Service) delegated(ctx context.Context, a actor.Actor, repo string, kind stateport.GrantKind) error {
+func (s *Service) delegated(ctx context.Context, a actor.Actor, repo string, kind stateport.GrantKind) (stateport.GrantChange, error) {
 	if s.c.People.Grants == nil || !a.CanTouchRepository(repo) {
-		return refuse(forbidden)
+		return stateport.GrantChange{}, refuse(forbidden)
 	}
 	snapshot, err := s.c.People.Grants.Grants(ctx, []string{repo})
 	if err != nil {
-		return err
+		return stateport.GrantChange{}, err
 	}
 	for _, g := range snapshot.Grants {
-		if g.Kind == kind && g.Repository == repo && g.Path == a.Identity && !g.Revoke && !g.Dismiss {
-			return nil
+		if g.Kind == kind && g.Repository == repo && g.Path == a.Identity {
+			if g.Revoke || g.Dismiss {
+				return g, refuse(forbidden)
+			}
+			return g, nil
 		}
 	}
-	return refuse(forbidden)
+	return stateport.GrantChange{}, refuse(forbidden)
 }
 
 func (s *Service) applyDelegatedAccess(ctx context.Context, c apicontract.Caller, g stateport.GrantChange, reason string) (apicontract.Grant, error) {
-	if !g.Kind.DelegatesRelease() && apicontract.Admin.Allows(c.Actor) {
+	if !g.Kind.DelegatesRelease() && g.Kind != stateport.GrantAudience && apicontract.Admin.Allows(c.Actor) {
 		return s.applyAccess(ctx, c, g, reason)
 	}
 	release, err := s.acquire(ctx, delegationKey(g.Repository))
@@ -68,8 +71,8 @@ func (s *Service) applyDelegatedAccess(ctx context.Context, c apicontract.Caller
 		return apicontract.Grant{}, err
 	}
 	if !apicontract.Admin.Allows(c.Actor) {
-		err = s.firstReleaseIdentity(ctx, c.Actor, g)
-		use := delegationUse{Actor: c.Actor, Repo: g.Repository, Operation: "access_allow", Reason: reason}
+		use := delegationUse{Actor: c.Actor, Repo: g.Repository, Operation: "access_allow", Reason: reason, File: g.File, Step: g.Step, Audience: g.Path}
+		err = s.firstReleaseIdentity(ctx, c.Actor, g, &use)
 		if err = s.auditDelegation(ctx, use, err); err != nil {
 			return apicontract.Grant{}, err
 		}
@@ -77,14 +80,20 @@ func (s *Service) applyDelegatedAccess(ctx context.Context, c apicontract.Caller
 	return s.applyAccess(ctx, c, g, reason)
 }
 
-func (s *Service) firstReleaseIdentity(ctx context.Context, a actor.Actor, g stateport.GrantChange) error {
-	if g.Kind != stateport.GrantAudience || g.Revoke || g.DefaultBranchOnly || !slices.Contains(s.c.People.ReleaseRoutes.Files(g.Repository), g.File) {
-		return refuse(forbidden)
-	}
-	if _, err := s.resolveRepo(ctx, a, g.Repository); err != nil {
+func (s *Service) firstReleaseIdentity(ctx context.Context, a actor.Actor, g stateport.GrantChange, use *delegationUse) error {
+	delegation, err := s.delegated(ctx, a, g.Repository, stateport.GrantReleaseIdentity)
+	use.grant(delegation)
+	if err != nil {
 		return err
 	}
-	if err := s.delegated(ctx, a, g.Repository, stateport.GrantReleaseIdentity); err != nil {
+	if g.Kind != stateport.GrantAudience || g.Revoke || g.DefaultBranchOnly || g.Step == "*" || !slices.Contains(s.c.People.ReleaseRoutes.Files(g.Repository), g.File) {
+		return refuse(forbidden)
+	}
+	repo, err := s.resolveRepo(ctx, a, g.Repository)
+	if err != nil {
+		return err
+	}
+	if err := s.pendingReleaseIdentity(ctx, a, repo, g); err != nil {
 		return err
 	}
 	if err := s.unprovisionedIdentityStep(ctx, g); err != nil {
@@ -99,35 +108,17 @@ func (s *Service) unprovisionedIdentityStep(ctx context.Context, g stateport.Gra
 		return err
 	}
 	for _, old := range snapshot.Grants {
-		if old.Kind == g.Kind && old.File == g.File && old.Step == g.Step {
+		if old.Kind == stateport.GrantAudience && old.Repository == g.Repository {
 			return delegationRefusal("Release identity already provisioned.")
 		}
 	}
 	return nil
 }
 
-func (s *Service) unreleasedRepository(ctx context.Context, repo string) error {
-	filter := stateport.RunFilter{Repositories: []string{repo}, Trigger: model.TriggerTag, Limit: stateport.RunPageLimit}
-	for range 2 {
-		rows, err := s.c.Runs.Runs(ctx, filter)
-		if err != nil {
-			return err
-		}
-		for _, r := range rows {
-			if r.Release && r.Status == stepmodel.RunPassed {
-				return delegationRefusal("Repository already has a release.")
-			}
-			filter.Before = r.Sequence
-		}
-		if len(rows) < filter.Limit {
-			return nil
-		}
-	}
-	return delegationRefusal("Release history is not fully proven.")
-}
-
-func (s *Service) delegatedRerun(ctx context.Context, a actor.Actor, r stateport.Run) error {
-	if err := s.delegated(ctx, a, r.Repo, stateport.GrantReleaseRerun); err != nil {
+func (s *Service) delegatedRerun(ctx context.Context, a actor.Actor, r stateport.Run, use *delegationUse) error {
+	delegation, err := s.delegated(ctx, a, r.Repo, stateport.GrantReleaseRerun)
+	use.grant(delegation)
+	if err != nil {
 		return refuse(releaseRerunAdmin)
 	}
 	if !r.Release || r.Status != stepmodel.RunFailed || r.Failure == nil || r.Failure.Class != stepmodel.FailureInfrastructure {
@@ -140,7 +131,10 @@ func (s *Service) delegatedRerun(ctx context.Context, a actor.Actor, r stateport
 	if err != nil {
 		return err
 	}
-	return prePublish(r, steps)
+	if err := prePublish(r, steps); err != nil {
+		return err
+	}
+	return s.unpublishedRef(ctx, r)
 }
 
 // A frozen exact plan and a receipt for every entry are required. Credential
@@ -181,11 +175,18 @@ func delegationRefusal(reason string) error {
 type delegationUse struct {
 	Actor                          actor.Actor
 	Repo, RunID, Operation, Reason string
+	GrantID, File, Step, Audience  string
+}
+
+func (use *delegationUse) grant(g stateport.GrantChange) {
+	if g.Kind != "" {
+		use.GrantID = grantID(g)
+	}
 }
 
 func (s *Service) auditDelegation(ctx context.Context, use delegationUse, refusal error) error {
 	if s.c.People.Admin == nil {
-		return refusal
+		return errors.Join(refusal, refuse(unavailable))
 	}
 	outcome := "authorized"
 	detail := ""
@@ -193,13 +194,13 @@ func (s *Service) auditDelegation(ctx context.Context, use delegationUse, refusa
 		outcome = "refused"
 		detail = publicerr.Classify(refusal).Reason()
 	}
-	raw, _ := json.Marshal(map[string]string{"operation": use.Operation, "outcome": outcome, "run": use.RunID, "reason": detail})
+	raw, _ := json.Marshal(map[string]string{"operation": use.Operation, "outcome": outcome, "run": use.RunID, "reason": detail, "grant_id": use.GrantID, "file": use.File, "step": use.Step, "audience": use.Audience})
 	err := s.c.People.Admin.RecordAdministration(ctx, s.peopleAction(use.Actor, "delegation.used", use.Reason, use.Repo), model.AuditAction{Action: "delegation.used", ResourceType: "repository", ResourceID: use.Repo, Details: string(raw)})
 	return errors.Join(refusal, err)
 }
 
 func rerunUse(a actor.Actor, r stateport.Run, reason string) delegationUse {
-	return delegationUse{Actor: a, Repo: r.Repo, RunID: r.ID, Operation: "run_rerun", Reason: reason}
+	return delegationUse{Actor: a, Repo: r.Repo, RunID: r.ID, Operation: "run_rerun", Reason: reason, File: r.Admission.SelectedFile}
 }
 
 func (s *Service) startDelegatedRerun(ctx context.Context, request StartRequest) (apicontract.Receipt, error) {
@@ -209,10 +210,11 @@ func (s *Service) startDelegatedRerun(ctx context.Context, request StartRequest)
 	}
 	defer release()
 	live, r, err := s.prepareAction(ctx, request.Request.Actor, runAction{ID: request.RerunOf}, "run_rerun")
+	use := rerunUse(live, r, request.Reason)
 	if err == nil {
-		err = s.delegatedRerun(ctx, live, r)
+		err = s.delegatedRerun(ctx, live, r, &use)
 	}
-	use := delegationUse{Actor: request.Request.Actor, Repo: request.Request.Repo, RunID: request.RerunOf, Operation: "run_rerun", Reason: request.Reason}
+	use.Actor, use.Repo, use.RunID = request.Request.Actor, request.Request.Repo, request.RerunOf
 	if err = s.auditDelegation(ctx, use, err); err != nil {
 		return apicontract.Receipt{}, err
 	}
@@ -224,15 +226,19 @@ func stepMayHaveRun(step stepmodel.RunStep) bool {
 	return step.Started() || step.StartedAt != nil || step.AttemptCount > len(step.Attempts) || step.FinishedAt != nil && step.Status != stepmodel.StepSkipped
 }
 func publishBoundary(entry admissioncontract.PlanEntry) bool {
-	return entry.CredentialIntent || entry.SecretRoute || strings.Contains(strings.ToLower(entry.Name+" "+entry.Path+" "+entry.Template), "publish")
+	return entry.CredentialIntent || entry.SecretRoute || namedPublish(entry)
+}
+func namedPublish(entry admissioncontract.PlanEntry) bool {
+	return strings.Contains(strings.ToLower(entry.Name+" "+entry.Path+" "+entry.Template), "publish")
 }
 func delegatedReleaseRerun(a actor.Actor, r stateport.Run) bool {
 	return (r.Release || IsReleaseTag(r.Ref)) && !a.Admin
 }
 func (s *Service) rerunPolicy(ctx context.Context, a actor.Actor, r stateport.Run, reason string) error {
 	if delegatedReleaseRerun(a, r) {
-		if err := s.delegatedRerun(ctx, a, r); err != nil {
-			return s.auditDelegation(ctx, rerunUse(a, r, reason), err)
+		use := rerunUse(a, r, reason)
+		if err := s.delegatedRerun(ctx, a, r, &use); err != nil {
+			return s.auditDelegation(ctx, use, err)
 		}
 		return nil
 	}

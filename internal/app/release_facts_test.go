@@ -125,7 +125,7 @@ func TestReleaseRerunRetainsFactsAndRefusesChangedIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	original := stateport.Run{RunSummary: stepmodel.RunSummary{ID: "original", Repo: r.Repository}, Release: true, HasAdmission: true, Admission: admissioncontract.PreparedView{Workflow: &wf.Workflow{}, Repository: r.Repository, Ref: r.Ref.Name, ObjectSHA: r.Ref.ObjectSHA, CommitSHA: r.Ref.CommitSHA, Trigger: r.Trigger, SelectedFile: workflowpolicy.ReleaseFile}}
+	original := stateport.Run{RunSummary: stepmodel.RunSummary{ID: "original", Repo: r.Repository, Ref: r.Ref.Name}, Release: true, HasAdmission: true, Admission: admissioncontract.PreparedView{Workflow: &wf.Workflow{}, Repository: r.Repository, Ref: r.Ref.Name, ObjectSHA: r.Ref.ObjectSHA, CommitSHA: r.Ref.CommitSHA, Trigger: r.Trigger, SelectedFile: workflowpolicy.ReleaseFile}}
 	for name, value := range facts.Parameters() {
 		original.Admission.Workflow.Spec.Arguments.Parameters = append(original.Admission.Workflow.Spec.Arguments.Parameters, wf.Parameter{Name: name, Value: wf.AnyStringPtr(value)})
 	}
@@ -148,7 +148,7 @@ func TestReleaseRerunRetainsFactsAndRefusesChangedIdentity(t *testing.T) {
 }
 
 func releaseHistoryMatch(r stateport.Run, f stateport.RunFilter) bool {
-	if r.Repo != f.Repositories[0] || f.CommitSHA != "" && (r.CommitSHA == nil || *r.CommitSHA != f.CommitSHA) {
+	if r.Repo != f.Repositories[0] || f.Ref != "" && r.Ref != f.Ref || f.CommitSHA != "" && (r.CommitSHA == nil || *r.CommitSHA != f.CommitSHA) {
 		return false
 	}
 	return (f.Trigger == "" || r.Origin.Trigger == f.Trigger) && (f.Status == "" || r.Status == f.Status)
@@ -278,7 +278,7 @@ func (h *releaseReadCounter) Run(ctx context.Context, id string) (stateport.Run,
 
 func TestReleaseRerunUsesLoadedOriginalWithoutAnotherRead(t *testing.T) {
 	r := releaseRequest()
-	original := stateport.Run{RunSummary: stepmodel.RunSummary{ID: "original", Repo: r.Repository, Status: stepmodel.RunFailed}, Release: true, Admission: admissioncontract.PreparedView{Workflow: &wf.Workflow{}, Repository: r.Repository, Ref: r.Ref.Name, ObjectSHA: r.Ref.ObjectSHA, CommitSHA: r.Ref.CommitSHA, Trigger: r.Trigger, SelectedFile: workflowpolicy.ReleaseFile}}
+	original := stateport.Run{RunSummary: stepmodel.RunSummary{ID: "original", Repo: r.Repository, Ref: r.Ref.Name, Status: stepmodel.RunFailed}, Release: true, Admission: admissioncontract.PreparedView{Workflow: &wf.Workflow{}, Repository: r.Repository, Ref: r.Ref.Name, ObjectSHA: r.Ref.ObjectSHA, CommitSHA: r.Ref.CommitSHA, Trigger: r.Trigger, SelectedFile: workflowpolicy.ReleaseFile}}
 	facts := admissioncontract.ReleaseFacts{Version: "v1.2.3", TestedCommit: r.Ref.CommitSHA, DefaultCommit: r.ReleaseHead.CommitSHA, BuildStatus: "passed"}
 	for name, value := range facts.Parameters() {
 		original.Admission.Workflow.Spec.Arguments.Parameters = append(original.Admission.Workflow.Spec.Arguments.Parameters, wf.Parameter{Name: name, Value: wf.AnyStringPtr(value)})

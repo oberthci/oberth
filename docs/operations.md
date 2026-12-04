@@ -100,12 +100,12 @@ A `device` grant hands out a device; see [secret writes](pipelines.md#secrets-an
 Approve resource grants with the [recipe](pipelines.md#kubernetes-resources-and-virtual-machines).
 Admins delegate: `oberth access allow --kind release-rerun --repo <repo> --identity <uplink>`;
 `oberth access allow --kind release-identity --repo <repo> --identity <uplink>`.
-Use `access list --kind <kind> --repo <repo>`; revoke with
-`oberth access revoke <repo> --kind <kind> --identity <uplink>`. Live scope still applies.
-No other admin powers transfer. Reruns need failed infrastructure releases, exact plans and complete
-receipts proving publish/credential steps never started, retries included; unknown evidence refuses.
-`access allow --kind identity` provisions new release-workflow steps before the first passed
-tagged release only. Authority/run audits remain; `delegation.used` records authorization/refusal.
+Use `access list` or `access revoke` with the same kind, repo and identity; live scope applies.
+Only exact repositories are supported; upstream-scoped delegations are unavailable.
+Reruns require the latest failed infrastructure run; no run of its ref can use publish/credentials.
+Exact plans and complete receipts must prove this, retries included; unknown evidence refuses.
+Identity confirms a pending recipe's exact file/step/audience before any publish or identity grant.
+Revoked grants block. `delegation.used` audits grant ID, target and outcome; audit failure refuses.
 Live pins: `oberth access allow --kind source-pin <consumer> <producer>`; no drain or key rotation.
 Revoke: `oberth access revoke <consumer> --kind source-pin --producer <producer>`; audited.
 Decisions: `oberth access list --kind source-pin --revoked`. Revocations override installer pins.

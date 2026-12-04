@@ -166,6 +166,11 @@ def check_guidance(skill, instructions, commands=None):
 
 
 class GuidanceContract(unittest.TestCase):
+
+    def test_release_delegation_documents_exact_repository_scope(self):
+        text = " ".join((ROOT / "docs/operations.md").read_text().split())
+        self.assertIn("Only exact repositories are supported; upstream-scoped delegations are unavailable.", text)
+
     def test_hold_guidance_distinguishes_default_offers_from_explicit_opt_in(self):
         for path in ("internal/api/skills/oberth-ci/references/fix-resume.md",
                      "agent/skills/oberth/references/cli.md"):

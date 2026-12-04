@@ -119,7 +119,6 @@ func retainedReleaseFacts(ctx context.Context, r Request, file string, runs Rele
 	if !sameReleaseRun(old, r, file) {
 		return admissioncontract.ReleaseFacts{}, refusal("release_rerun", nil)
 	}
-
 	values := map[string]string{}
 	for _, p := range v.Workflow.Spec.Arguments.Parameters {
 		if admissioncontract.IsReleaseParameter(p.Name) && p.Value != nil {
@@ -134,7 +133,26 @@ func retainedReleaseFacts(ctx context.Context, r Request, file string, runs Rele
 	if err := newerRelease(ctx, releaseVersion{r.Repository, facts.Version, false}, runs); err != nil {
 		return facts, err
 	}
+	if err := latestDelegatedRelease(ctx, r, runs); err != nil {
+		return facts, err
+	}
 	return facts, nil
+}
+
+// Recheck under submission's repository fence: a request prepared before
+// another rerun cannot select an older admission.
+func latestDelegatedRelease(ctx context.Context, r Request, runs ReleaseRuns) error {
+	if r.Actor.Admin {
+		return nil
+	}
+	rows, err := runs.Runs(ctx, stateport.RunFilter{Repositories: []string{r.Repository}, Ref: r.Original.Admission.Ref, Limit: 1})
+	if err != nil {
+		return err
+	}
+	if len(rows) != 1 || rows[0].ID != r.Original.ID {
+		return refusal("release_rerun", nil)
+	}
+	return nil
 }
 
 func buildResult(ctx context.Context, row stateport.Run, runs ReleaseRuns) (bool, error) {
