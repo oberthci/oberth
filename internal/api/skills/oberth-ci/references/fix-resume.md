@@ -30,16 +30,11 @@ No observer, form, retry advice or successful inspection starts a rerun.
 
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch;
 several execs in one generation share a cycle. It does not count successful fixes.
-A competing resume refuses before acceptance and adds no intervention.
-A refusal after acceptance counts zero when no rerun was dispatched, including deadline,
-status, patch, log-retention or final readiness refusal: refused after accept, no dispatch.
-Audit history records the no-dispatch refusal; patch blocks retain their specific cause.
-Unknown dispatch also counts; read the current receipt before explicitly retrying.
+A competing resume refuses first, adding none. A refusal after acceptance counts zero when no rerun
+was dispatched: refused after accept, no dispatch. Unknown dispatch counts; read the receipt first.
 Terminal outcomes come from the helper's generation-bound native output. Missing receipts stay
-unknown; neither finalization time nor the reader's clock proves expiry. Receipt writes retry within
-a 15-second grace with 1, 2, 4 and capped 8-second backoff, independent of informer event bursts.
-Persistent failures leave the cycle unknown and show a hold-report warning in run_get detail.
-Native progress, evidence settling and patch cleanup continue through hold-report failures.
+unknown; neither finalization time nor the reader's clock proves expiry. Persistent receipt failures
+leave a hold-report warning in run_get detail; evidence settling and patch cleanup continue.
 Show the ordered steps, actors, outcomes and fixed causes from cycle history. Assisted and resumed
 runs are never evidence. Assist opt-in alone, with all steps passing and no interventions, stays
 ordinary evidence. A count of zero alone does not authorize promotion. Read run_get's
