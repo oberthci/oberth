@@ -46,7 +46,7 @@ func TestDefaultHoldWaitFreezesCountdown(t *testing.T) {
 	clock.advance(20 * time.Second)
 	checkHeldCountdown(t, r.clientHoldWait(t, ctx, "pause"), 160000, true)
 	bounded := <-clock.timers
-	if clock.duration(bounded) != 4*time.Hour+160*time.Second {
+	if clock.duration(bounded) != 4*time.Hour-20*time.Second {
 		t.Fatal("pause did not install its bounded expiry", clock.duration(bounded))
 	}
 	// No observer renewal while serial work exceeds the entire default TTL.
@@ -249,7 +249,7 @@ func TestHoldPauseExpiresWithoutObserver(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("paused hold has no expiry timer")
 	}
-	if clock.duration(timer) != 4*time.Hour+20*time.Minute {
+	if clock.duration(timer) != 4*time.Hour {
 		t.Fatal("paused hold lacks a bounded expiry timer", clock.duration(timer))
 	}
 	clock.advance(365 * 24 * time.Hour)
@@ -267,16 +267,16 @@ func TestHoldPauseBudgetCannotBeRenewed(t *testing.T) {
 	o.admit(q)
 	q.Op = "pause"
 	o.admit(q)
-	clock.advance(time.Hour + time.Second)
+	clock.advance(time.Hour - time.Second)
 	_, frame, _, _ := o.admit(q)
-	checkHeldCountdown(t, frame, 1199000, false)
+	checkHeldCountdown(t, frame, 1000, true)
 	q.Op = "unpause"
 	o.admit(q)
 	q.Op = "pause"
 	_, frame, _, _ = o.admit(q)
-	checkHeldCountdown(t, frame, 1199000, false)
-	clock.advance(1199 * time.Second)
+	checkHeldCountdown(t, frame, 1000, true)
+	clock.advance(time.Second)
 	if !o.expire() {
-		t.Fatal("repeated clock transitions renewed the pause budget")
+		t.Fatal("repeated clock transitions renewed the pause cap")
 	}
 }

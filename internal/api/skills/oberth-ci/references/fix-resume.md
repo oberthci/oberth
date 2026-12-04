@@ -41,7 +41,7 @@ Pending, running or terminating siblings allow inspection but block resume: acti
 Resume explicitly after siblings finish and final receipts are recorded, while the DAG is live.
 Both offer types pause idle TTL during this wait, capped at four hours from the first failure.
 Accepted reruns finish under native deadlines; failures after expiry end assistance.
-Repeated waits, fixes and restarts never renew the TTL or cap.
+Native deadlines keep counting; repeated waits, fixes and restarts never renew the TTL or cap.
 Default offers use assist.default_ttl_seconds (shipped as 1200 seconds); explicit -o oberth.assist=1
 uses assist.ttl_seconds (default 1200 seconds). Read run_hold_list for the hold's remaining time
 and expiry. An idle hold occupies its Pod and run capacity; release holds you will not fix with

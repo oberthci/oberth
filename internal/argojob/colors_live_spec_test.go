@@ -34,6 +34,11 @@ func colorsAdmission(t *testing.T) (*admissioncontract.PreparedAdmission, *wf.Wo
 	compositionOK(t, err)
 	live := &wf.Workflow{}
 	compositionOK(t, json.Unmarshal(raw, live))
+	// Current admission refuses holds with a finite native deadline. Use a
+	// deadline-free variant of both captures to retain the wrapped-spec and
+	// terminal-retry checks; TestHoldArmingRefusesPodDeadline covers refusal.
+	document = []byte(strings.Replace(string(document), "  activeDeadlineSeconds: 1800\n", "", 1))
+	live.Spec.ActiveDeadlineSeconds = nil
 	// The installed defaults include installer.defaultRunPriority in addition
 	// to the chart retention defaults.
 	defaults := renderedWorkflowDefaults(t)

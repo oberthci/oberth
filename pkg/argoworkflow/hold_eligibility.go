@@ -62,7 +62,7 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) string {
 	}
 	// The controller derives Pod deadlines from all three fields. Command duration
 	// is unbounded, so no finite lifetime guarantees room for the TTL and rerun.
-	if t.ActiveDeadlineSeconds != nil || t.Timeout != "" || g.workflow.Spec.ActiveDeadlineSeconds != nil {
+	if g.holdHasNativeDeadline(t) {
 		return "Pod deadline < TTL + rerun"
 	}
 	if reason := holdShapeRefusal(t); reason != "" {
@@ -74,6 +74,10 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) string {
 	}
 	return holdRetryRefusal(r)
 }
+func (g *graph) holdHasNativeDeadline(t *wf.Template) bool {
+	return t.ActiveDeadlineSeconds != nil || t.Timeout != "" || g.workflow.Spec.ActiveDeadlineSeconds != nil
+}
+
 func holdShapeRefusal(t *wf.Template) string {
 	var main *core.Container
 	if t.Container != nil {

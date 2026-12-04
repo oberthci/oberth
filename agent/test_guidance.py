@@ -171,14 +171,14 @@ class GuidanceContract(unittest.TestCase):
                      "agent/skills/oberth/references/cli.md"):
             with self.subTest(path=path):
                 text = " ".join((ROOT / path).read_text().split())
-                self.assertIn("assist.default_ttl_seconds (shipped as 180 seconds)", text)
+                self.assertIn("assist.default_ttl_seconds (shipped as 1200 seconds)", text)
                 self.assertIn("assist.ttl_seconds (default 1200 seconds)", text)
                 self.assertIn("-o oberth.assist=1", text)
                 self.assertIn("remaining time", text)
                 self.assertIn("expiry", text)
                 self.assertNotIn("TTL (default 1200 seconds)", text)
         values = (ROOT / "charts/oberth/values.yaml").read_text()
-        self.assertIn("  default_ttl_seconds: 180\n", values)
+        self.assertIn("  default_ttl_seconds: 1200\n", values)
         self.assertIn("  ttl_seconds: 1200\n", values)
 
     def test_reported_times_keep_their_timezone(self):
