@@ -119,6 +119,8 @@ func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
 	switch frame.Refusal {
 	case "hold_input_changed":
 		reason = "input artifact changed"
+	case "hold_input_timeout":
+		reason = "input check timed out"
 	case "hold_inputs_unavailable":
 		reason = "input artifacts unavailable"
 	default:
@@ -177,6 +179,7 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 	in := ResumeInput{Sealed: r.Admission, Workflow: w, Pods: pods, Now: e.config.Now(), holdSnapshot: q.observed}
 	if left, _ := inPodDeadline(w, pods, *h, in.Now); left >= 0 {
 		h.RemainingMS = min(h.RemainingMS, left)
+		h.TTLSeconds = min(h.TTLSeconds, left/1000)
 	}
 	if err = heldResumeEligibility(ctx, in, *h); err != nil {
 		return nil, err

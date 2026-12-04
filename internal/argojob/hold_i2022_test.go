@@ -1,0 +1,81 @@
+package argojob_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
+)
+
+func TestHoldSecondFixBudgetExcludesIdle(t *testing.T) {
+	for _, duration := range []int64{1000, 10000} {
+		t.Run(fmt.Sprint(duration), func(t *testing.T) {
+			f := nativeDeadlineResume(t)
+			f.request.Hold.Generation = 2
+			w := f.config.Workflows.(*fake.Workflows).Object
+			n := w.Status.Nodes[f.request.Hold.NodeID]
+			n.StartedAt.Time = f.request.Hold.HeldSince.Add(-time.Minute)
+			w.Status.Nodes[n.ID] = n
+			f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+				generation, id := frameIdentity(q.Command)
+				if q.Command[1] == "status" && id == "" {
+					generation = 2
+				}
+				kind := "held"
+				if q.Command[1] == "rerun" {
+					f.dispatches++
+					kind = "rerunning"
+				}
+				_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
+				return json.NewEncoder(q.Err).Encode(map[string]any{"t": kind, "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "command_duration_ms": duration})
+			}
+			e := argojob.New(f.config)
+			rows, err := e.Holds(t.Context(), f.request.Binding)
+			compositionOK(t, err)
+			if duration == 10000 {
+				checkListedHold(t, rows, "native deadline too soon")
+				return
+			}
+			checkListedHold(t, rows, "")
+			compositionOK(t, e.HoldResume(t.Context(), f.request))
+			if f.dispatches != 1 {
+				t.Fatal("second fix was not dispatched", f.dispatches)
+			}
+		})
+	}
+}
+
+func TestHoldNoticeTTLCappedByNativeDeadline(t *testing.T) {
+	f := nativeDeadlineResume(t)
+	var notice model.HeldNotice
+	f.config.Reporter.(*reportSpy).HeldFunc = func(_ context.Context, h model.HeldNotice) error { notice = h; return nil }
+	compositionOK(t, argojob.New(f.config).ObserveHoldsForTest(t.Context(), f.request.Binding))
+	if notice.TTLSeconds != 10 {
+		t.Fatal("notice TTL exceeds native deadline", notice)
+	}
+}
+
+func TestHoldInputTimeoutDispatchTypedReason(t *testing.T) {
+	f := liveResume(t)
+	transport := f.pods.ExecFunc
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if q.Command[1] != "rerun" {
+			return transport(ctx, q)
+		}
+		generation, id := frameIdentity(q.Command)
+		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
+		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "refused", "generation": generation, "operation_id": id, "refusal": "hold_input_timeout", "reason": "input check timed out"})
+	}
+	err := argojob.New(f.config).HoldResume(t.Context(), f.request)
+	p := publicerr.Classify(err)
+	if err == nil || p.ID != "hold_input_timeout" || p.Reason() != "input check timed out" {
+		t.Fatal("timeout lost typed reason", err)
+	}
+	compositionOK(t, publicerr.CheckMessage(p.Reason(), 40))
+}

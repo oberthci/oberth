@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"slices"
 	"syscall"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 )
@@ -37,7 +38,7 @@ func (o *holdOwner) receiptLocked(r holdRequest) holdFrame {
 	return o.heldReply(r, f)
 }
 func (o *holdOwner) statusFrame(id string) holdFrame {
-	f := holdFrame{Generation: o.generation, OperationID: id, HeldSince: o.since, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.remainingLocked().Milliseconds()), TTLPaused: !o.pausedAt.IsZero(), OriginalExit: o.originalExit}
+	f := holdFrame{Generation: o.generation, OperationID: id, HeldSince: o.since, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.remainingLocked().Milliseconds()), TTLPaused: !o.pausedAt.IsZero(), OriginalExit: o.originalExit, CommandDurationMS: o.commandDuration.Milliseconds()}
 	for _, result := range o.results {
 		f.Results = append(f.Results, result)
 	}
@@ -76,7 +77,7 @@ func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
 }
 func (o *holdOwner) startAuthored(request holdRequest) {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	if o.closed {
 		o.closeLocked()
 		return
@@ -85,6 +86,7 @@ func (o *holdOwner) startAuthored(request holdRequest) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Dir, cmd.Env = o.runtime.cwd, o.runtime.commandEnv
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = o.runtime.streams.In, o.runtime.streams.Out, o.runtime.streams.Err
+	started := o.runtime.now()
 	if err := cmd.Start(); err != nil {
 		o.completed <- holdCommandResult{request: request, code: 127}
 		return
@@ -94,13 +96,14 @@ func (o *holdOwner) startAuthored(request holdRequest) {
 	o.activeDone = done
 	go func() {
 		code := commandStatus(cmd.Wait())
+		duration := max(time.Duration(0), o.runtime.now().Sub(started))
 		close(done)
-		o.completed <- holdCommandResult{request: request, code: code}
+		o.completed <- holdCommandResult{request: request, code: code, duration: duration}
 	}()
 }
 func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult) bool {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	if o.abandonedLocked() {
 		o.active, o.rerun = nil, nil
 		return true
@@ -112,11 +115,13 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 	o.results[result.request.Generation] = model.HoldResult{Generation: result.request.Generation, OperationID: result.request.OperationID, Outcome: outcome, ExitCode: result.code}
 	o.active, o.rerun = nil, nil
 	o.originalExit = result.code
+	o.commandDuration = result.duration
 	if result.code == 0 || o.closed || o.remainingLocked() <= 0 {
 		o.closeLocked()
 		return true
 	}
 	o.generation++
+	o.publishStatusLocked(true)
 	o.captureEntry(ctx)
 	o.closing = false
 	o.stopped = make(chan struct{})
@@ -130,7 +135,7 @@ func (o *holdOwner) end(signal os.Signal) int {
 	if active != nil {
 		_ = active.Process.Signal(signal)
 	}
-	o.mu.Unlock()
+	o.unlock()
 	if active != nil {
 		result := <-o.completed
 		if !abandoned {
@@ -157,13 +162,13 @@ func (o *holdOwner) releaseLocked(r holdRequest) holdFrame {
 func (o *holdOwner) awaitAuthored() {
 	o.mu.Lock()
 	done := o.activeDone
-	o.mu.Unlock()
+	o.unlock()
 	if done != nil {
 		<-done
 	}
 }
 func (o *holdOwner) abandonedLocked() bool { return o.results[o.generation].Outcome == "abandoned" }
-func (o *holdOwner) authoredExit() int     { o.mu.Lock(); defer o.mu.Unlock(); return o.originalExit }
+func (o *holdOwner) authoredExit() int     { o.mu.Lock(); defer o.unlock(); return o.originalExit }
 func (o *holdOwner) capturedOperation(op string) bool {
 	return o.captured && (privilegedHoldOp(op) || op == "status" || op == "release")
 }

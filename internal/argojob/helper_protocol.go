@@ -27,20 +27,21 @@ type holdRequest struct {
 	OperationID string   `json:"operation_id"`
 }
 type holdFrame struct {
-	Generation   int64              `json:"generation"`
-	OperationID  string             `json:"operation_id"`
-	Results      []model.HoldResult `json:"results,omitempty"`
-	Type         string             `json:"t"`
-	Data         []byte             `json:"d,omitempty"`
-	Code         int                `json:"code,omitempty"`
-	Reason       string             `json:"reason,omitempty"`
-	Refusal      string             `json:"refusal,omitempty"`
-	Remedy       string             `json:"remedy,omitempty"`
-	HeldSince    time.Time          `json:"heldSince,omitzero"`
-	TTL          int64              `json:"ttl,omitempty"`
-	TTLPaused    bool               `json:"ttl_paused,omitempty"`
-	RemainingMS  int64              `json:"remaining_ms,omitempty"`
-	OriginalExit int                `json:"original_exit,omitempty"`
+	Generation        int64              `json:"generation"`
+	OperationID       string             `json:"operation_id"`
+	Results           []model.HoldResult `json:"results,omitempty"`
+	Type              string             `json:"t"`
+	Data              []byte             `json:"d,omitempty"`
+	Code              int                `json:"code,omitempty"`
+	Reason            string             `json:"reason,omitempty"`
+	Refusal           string             `json:"refusal,omitempty"`
+	Remedy            string             `json:"remedy,omitempty"`
+	HeldSince         time.Time          `json:"heldSince,omitzero"`
+	TTL               int64              `json:"ttl,omitempty"`
+	TTLPaused         bool               `json:"ttl_paused,omitempty"`
+	RemainingMS       int64              `json:"remaining_ms,omitempty"`
+	CommandDurationMS int64              `json:"command_duration_ms,omitempty"`
+	OriginalExit      int                `json:"original_exit,omitempty"`
 }
 
 func readHoldFrame(r io.Reader, v any) error {

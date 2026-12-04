@@ -66,7 +66,7 @@ func (o *holdOwner) unseal() {
 }
 func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *holdStream) {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	frame := o.replyLocked(r)
 	if frame.Type != "" && frame.Type != "held" {
 		_ = stream.send(frame)

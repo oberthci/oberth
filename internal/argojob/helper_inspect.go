@@ -44,7 +44,7 @@ func startInspection(argv []string) (*inspection, error) {
 }
 func (o *holdOwner) execute(conn net.Conn, s *holdStream, child *inspection, timer <-chan time.Time) {
 	pid := child.cmd.Process.Pid
-	defer func() { o.mu.Lock(); delete(o.children, pid); o.mu.Unlock(); _ = syscall.Kill(-pid, syscall.SIGKILL) }()
+	defer func() { o.mu.Lock(); delete(o.children, pid); o.unlock(); _ = syscall.Kill(-pid, syscall.SIGKILL) }()
 	defer child.out.Close()
 	defer child.detail.Close()
 	lost := make(chan struct{})

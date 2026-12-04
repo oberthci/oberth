@@ -9,7 +9,7 @@ import (
 
 func (o *holdOwner) timeLeft() time.Duration {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	return max(0, o.remainingLocked())
 }
 
@@ -29,9 +29,12 @@ func (o *holdOwner) remainingAtLocked(wall time.Time) time.Duration {
 // the pause-adjusted idle deadline and absolute hold cap.
 func (o *holdOwner) effectiveDeadline(ctx context.Context) time.Time {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	now := o.runtime.now()
 	deadline := now.Add(o.remainingAtLocked(now))
+	if native, err := time.Parse(time.RFC3339Nano, o.runtime.env("ARGO_DEADLINE")); err == nil && !native.IsZero() && native.Before(deadline) {
+		deadline = native
+	}
 	if bound, ok := ctx.Deadline(); ok && bound.Before(deadline) {
 		deadline = bound
 	}
@@ -59,7 +62,7 @@ func (o *holdOwner) waitLocked(paused bool) {
 
 func (o *holdOwner) expiryTimer() <-chan time.Time {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	if o.rerun != nil {
 		return nil
 	}
@@ -73,7 +76,7 @@ func (o *holdOwner) expiryTimer() <-chan time.Time {
 // An accepted authored rerun is governed by native deadlines, not the idle clock.
 func (o *holdOwner) expire() bool {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	if o.rerun != nil || o.remainingLocked() > 0 {
 		return false
 	}

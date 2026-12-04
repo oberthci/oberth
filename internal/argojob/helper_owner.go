@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -18,6 +19,8 @@ import (
 
 type holdOwner struct {
 	mu              sync.Mutex
+	scanStatus      atomic.Pointer[holdOwner]
+	commandDuration time.Duration
 	snapshot        assistpatch.Snapshot
 	manifest        assistpatch.Manifest
 	delivered       map[string]assistpatch.Stamp
@@ -46,14 +49,16 @@ type holdOwner struct {
 }
 
 type holdCommandResult struct {
-	request holdRequest
-	code    int
+	request  holdRequest
+	code     int
+	duration time.Duration
 }
 
 func newHoldOwner(ctx context.Context, r holdRuntime, c holdConfig, code int) *holdOwner {
 	since := r.now()
-	o := &holdOwner{deadlineChanged: make(chan struct{}, 1), runtime: r, config: c, originalExit: code, generation: 1, since: since, deadline: since.Add(c.ttl), children: map[int]*inspection{}, stopped: make(chan struct{}), done: make(chan struct{}), dispatch: make(chan holdRequest, 1), completed: make(chan holdCommandResult, 1), results: map[int64]model.HoldResult{}}
+	o := &holdOwner{deadlineChanged: make(chan struct{}, 1), runtime: r, config: c, commandDuration: r.commandDuration, originalExit: code, generation: 1, since: since, deadline: since.Add(c.ttl), children: map[int]*inspection{}, stopped: make(chan struct{}), done: make(chan struct{}), dispatch: make(chan holdRequest, 1), completed: make(chan holdCommandResult, 1), results: map[int64]model.HoldResult{}}
 	o.captureEntry(ctx)
+	o.publishStatusLocked(false)
 	return o
 }
 
@@ -125,7 +130,7 @@ func holdFailureDiagnostic(code int, deadline time.Time, w io.Writer) {
 func holdFailureMessage(code int, deadline time.Time) string {
 	return fmt.Sprintf("oberth-hold: command exited %d; held for a fix until %s UTC; an agent can release the hold\n", code, deadline.UTC().Format("15:04"))
 }
-func (o *holdOwner) close() { o.mu.Lock(); defer o.mu.Unlock(); o.closeLocked() }
+func (o *holdOwner) close() { o.mu.Lock(); defer o.unlock(); o.closeLocked() }
 func (o *holdOwner) closeLocked() {
 	o.closed = true
 	o.stopLocked()
@@ -210,13 +215,19 @@ func validHoldOperation(r holdRequest) bool {
 
 // Command start, inspection shutdown and input validation share the close mutex.
 func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, holdFrame, <-chan time.Time, bool) {
+	if r.Op == "status" {
+		if snapshot := o.scanStatus.Load(); snapshot != nil {
+			return nil, snapshot.replyLocked(r), nil, false
+		}
+	}
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	frame := o.replyLocked(r)
 	if frame.Type != "" {
 		return nil, frame, nil, r.Op == "release" && frame.Type == "closed" && frame.OperationID == r.OperationID
 	}
 	if r.Op == "rerun" {
+		o.publishStatusLocked(true)
 		wasClosing := o.closing
 		o.stopLocked()
 		if refusal := o.checkInputs(ctx); refusal != nil {

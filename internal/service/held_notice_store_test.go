@@ -3,6 +3,7 @@ package service_test
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -143,5 +144,21 @@ func checkNoticeControl(t *testing.T, state *store.Store, before stateport.Run) 
 	}
 	if after.Revision != before.Revision || after.Status != before.Status {
 		t.Fatal("notice changed run control or result", after)
+	}
+}
+
+// A native deadline can leave less than a whole second when first observed.
+func TestHeldNoticeAcceptsZeroCappedTTL(t *testing.T) {
+	f, state, _, h := realNoticeFixture(t)
+	h.TTLSeconds = 0
+	if err := f.s.Held(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(heldEvent(t, state).Data, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if value, ok := payload["ttl_seconds"]; !ok || value != float64(0) {
+		t.Fatal("zero capped TTL was lost", payload)
 	}
 }

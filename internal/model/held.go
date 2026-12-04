@@ -16,13 +16,14 @@ type HeldNotice struct {
 	NodeID     string    `json:"node_id"`
 	PodUID     string    `json:"pod_uid"`
 	HeldSince  time.Time `json:"held_since,omitzero"`
-	TTLSeconds int64     `json:"ttl_seconds,omitempty"`
+	TTLSeconds int64     `json:"ttl_seconds"`
 }
 
 // LiveHold is an observed status reply from the helper.
 // Actionable describes resume readiness; Remedy can offer inspection while waiting.
 type LiveHold struct {
 	HeldNotice
+	CommandDurationMS   int64        `json:"-"`
 	OriginalExit        int          `json:"-"`
 	State               string       `json:"-"`
 	Results             []HoldResult `json:"-"`

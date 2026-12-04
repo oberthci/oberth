@@ -203,6 +203,7 @@ func (e *Executor) queryHoldStatus(ctx context.Context, h *model.LiveHold) error
 	h.HeldSince, h.TTLSeconds, h.RemainingMS = status.HeldSince, status.TTL, status.RemainingMS
 	h.Generation, h.State, h.Results, h.OriginalExit = status.Generation, status.Type, status.Results, status.OriginalExit
 	h.TTLPaused = status.TTLPaused
+	h.CommandDurationMS = status.CommandDurationMS
 	return nil
 }
 

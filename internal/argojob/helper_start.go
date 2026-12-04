@@ -24,18 +24,19 @@ type HoldIO struct {
 	Out, Err io.Writer
 }
 type holdRuntime struct {
-	start      func([]string) (*inspection, error)
-	root       string
-	sourceRoot string
-	env        func(string) string
-	now        func() time.Time
-	after      func(time.Duration) <-chan time.Time
-	signals    <-chan os.Signal
-	rerunPeer  func(net.Conn) bool
-	command    []string
-	streams    HoldIO
-	cwd        string
-	commandEnv []string
+	start           func([]string) (*inspection, error)
+	root            string
+	sourceRoot      string
+	env             func(string) string
+	now             func() time.Time
+	after           func(time.Duration) <-chan time.Time
+	signals         <-chan os.Signal
+	rerunPeer       func(net.Conn) bool
+	command         []string
+	streams         HoldIO
+	cwd             string
+	commandEnv      []string
+	commandDuration time.Duration
 }
 type holdConfig struct {
 	attempt, limit int64
@@ -135,11 +136,13 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 	r.commandEnv = os.Environ()
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.In, streams.Out, streams.Err
+	started := r.now()
 	if err = cmd.Start(); err != nil {
 		return holdDiagnostic(streams.Err, 127, err)
 	}
 
 	code, canceled := r.waitOriginal(ctx, cmd)
+	r.commandDuration = max(0, r.now().Sub(started))
 	if code == 0 || c.attempt != c.limit || canceled || r.canceled(ctx) {
 		return code
 	}
