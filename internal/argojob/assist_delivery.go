@@ -31,20 +31,28 @@ func (e *Executor) AssistStage(ctx context.Context, d AssistDelivery, b sourceco
 		return stage, nil
 	}
 	id := d.RunID
-	r, err := e.config.Runs.Run(ctx, id)
-	if err != nil {
-		e.assistDeliveryWarning(ctx, id, "assist run read failed", err)
+	fresh := false
+	err := e.patches.Delivery(ctx, id, func(s *assistpatch.State, _ bool) error {
+		// Decide under the same gate held throughout capture and durable sealing.
+		// A delivery starting inside that window must observe the sealed head.
+		r, err := e.config.Runs.Run(ctx, id)
+		if err != nil {
+			e.assistDeliveryWarning(ctx, id, "assist run read failed", err)
+			return err
+		}
+		if !r.Origin.AssistRequested {
+			e.assistDeliveryWarning(ctx, id, "assist request changed", nil)
+			return assistpatch.Unavailable()
+		}
+		fresh = r.Assistance.Patch.Version == 0 && (r.Assistance.Patch.State == "" || r.Assistance.Patch.State == "none")
+		if fresh {
+			// Policy failures disable capture, while sealed source still loads.
+			stage.Manifest = e.freshAssistManifest(ctx, d, assistDeliverySource{binding: b, run: r}, s)
+		}
+		return nil
+	})
+	if err != nil || fresh {
 		return stage, err
-	}
-	if !r.Origin.AssistRequested {
-		e.assistDeliveryWarning(ctx, id, "assist request changed", nil)
-		return stage, assistpatch.Unavailable()
-	}
-	if r.Assistance.Patch.Version == 0 && (r.Assistance.Patch.State == "" || r.Assistance.Patch.State == "none") {
-		// No accepted patch needs recovery, rewriting or a patch work reservation.
-		// Optional capture policy must not prevent the sealed source from loading.
-		stage.Manifest = e.freshAssistManifest(ctx, d, b, r)
-		return stage, nil
 	}
 	return e.patchedAssistStage(ctx, d, b, body)
 }
@@ -96,18 +104,31 @@ func (e *Executor) patchedAssistStage(ctx context.Context, d AssistDelivery, b s
 	return stage, err
 }
 
-func (e *Executor) freshAssistManifest(ctx context.Context, d AssistDelivery, b sourcecontract.Binding, r stateport.Run) []byte {
+type assistDeliverySource struct {
+	binding sourcecontract.Binding
+	run     stateport.Run
+}
+
+func (e *Executor) freshAssistManifest(ctx context.Context, d AssistDelivery, source assistDeliverySource, cached *assistpatch.State) []byte {
 	if d.PodUID == "" {
 		e.assistDeliveryWarning(ctx, d.RunID, "assist Pod identity missing", nil)
 		return nil
 	}
-	base, err := e.patchBase(ctx, b, nil)
-	if err != nil {
-		e.assistDeliveryWarning(ctx, d.RunID, "assist policy read failed", err)
+	b, r := source.binding, source.run
+	if !cached.PolicyChecked {
+		base, err := e.patchBase(ctx, b, nil)
+		cached.PolicyChecked, cached.PolicyErr = true, err
+		if err == nil {
+			cached.Ignores, cached.IgnoredTracked, cached.Tracked = base.Ignores, base.IgnoredTracked, holdTrackedOutputs(r.Admission.Workflow, base.Tracked)
+		}
+	}
+	if cached.PolicyErr != nil {
+		e.assistDeliveryWarning(ctx, d.RunID, "assist policy read failed", cached.PolicyErr)
 		return nil
 	}
+	// The durable head is empty even if an unaccepted candidate is cached.
 	s := assistpatch.Empty()
-	s.Ignores, s.IgnoredTracked, s.Tracked = base.Ignores, base.IgnoredTracked, holdTrackedOutputs(r.Admission.Workflow, base.Tracked)
+	s.Ignores, s.IgnoredTracked, s.Tracked = cached.Ignores, cached.IgnoredTracked, cached.Tracked
 	manifest, err := s.Manifest(d.RunID, b.Revision.Commit, d.UID, d.PodUID).Encode()
 	if err != nil {
 		e.assistDeliveryWarning(ctx, d.RunID, "assist manifest encode failed", err)

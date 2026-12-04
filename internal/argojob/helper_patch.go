@@ -26,21 +26,18 @@ func (o *holdOwner) captureEntry(ctx context.Context) {
 	ctx, cancel := context.WithDeadline(ctx, o.runtime.now().Add(min(o.remainingLocked(), 30*time.Second)))
 	defer cancel()
 	if o.delivered == nil {
-		if err := o.readManifest(); err != nil {
-			o.captureErr = err
-			return
-		}
+		o.manifestErr = o.readManifest()
 	}
 	o.snapshot, o.captureErr = assistpatch.SnapshotRoot(ctx, o.sourceRoot())
 }
 func (o *holdOwner) readManifest() error {
 	b, err := os.ReadFile(filepath.Join(o.runtime.root, assistpatch.ManifestFile))
 	if err != nil {
-		return assistpatch.Unavailable()
+		return assistpatch.CaptureUnavailable()
 	}
 	m, err := assistpatch.DecodeManifest(b)
 	if err != nil || m.PodUID != o.config.uid {
-		return assistpatch.Unavailable()
+		return assistpatch.CaptureUnavailable()
 	}
 	o.manifest = m
 	o.delivered = maps.Clone(m.Files)
@@ -92,6 +89,21 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
 	if o.snapshot == nil || o.captureErr != nil {
 		return nil, assistpatch.Unavailable()
+	}
+	if o.manifestErr != nil {
+		// Without delivery policy, only a byte-for-byte unchanged workspace can
+		// resume safely. Never infer ignore rules or authorized patch preimages.
+		if op != "capture" {
+			return nil, o.manifestErr
+		}
+		o.stopLocked()
+		now, err := assistpatch.SnapshotRoot(ctx, o.sourceRoot())
+		if err != nil || !maps.Equal(o.snapshot, now) {
+			return nil, assistpatch.CaptureUnavailable()
+		}
+		o.captured = true
+		o.candidate = assistpatch.Capture{}
+		return o.candidate, nil
 	}
 	if op == "rehydrate" {
 		files, err := assistpatch.Rehydrate(ctx, o.sourceRoot(), o.snapshot, o.manifest)

@@ -48,6 +48,8 @@ func (e *Executor) patchRPC(ctx context.Context, h model.LiveHold, op string, va
 func patchRPCFailure(f holdFrame, ok bool) error {
 	if ok && f.Type == "refused" {
 		switch f.Reason {
+		case assistpatch.CaptureReason:
+			return assistpatch.CaptureUnavailable()
 		case "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved":
 			return assistpatch.Refuse(f.Reason)
 		}
@@ -185,9 +187,9 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 		return nil
 	}
 	var capture assistpatch.Capture
-	sealed := false
+	prepared := false
 	defer func() {
-		if !sealed {
+		if !prepared {
 			_ = e.patchRPC(ctx, q.Hold, "unseal", nil)
 		}
 	}()
@@ -202,6 +204,12 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 	if err = e.patchRPC(ctx, q.Hold, "capture", &capture); err != nil {
 		return err
 	}
+	if len(capture.Changes) == 0 && r.Assistance.Patch.Version == 0 {
+		// An unchanged workspace needs no patch checkpoint or source policy.
+		// Keep the helper frozen until dispatch without creating a chain head.
+		prepared = true
+		return nil
+	}
 	next, err := e.composeHeldPatch(ctx, r, *s, heldCapture{sequence: cycle.Sequence, capture: capture})
 	if err != nil {
 		return err
@@ -210,7 +218,7 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 		return err
 	}
 	*s = next
-	sealed = true
+	prepared = true
 	return nil
 }
 
@@ -240,6 +248,9 @@ type heldCapture struct {
 }
 
 func (e *Executor) composeHeldPatch(ctx context.Context, r stateport.Run, s assistpatch.State, in heldCapture) (assistpatch.State, error) {
+	if len(in.capture.Changes) == 0 {
+		return s.Fold(in.sequence, in.capture, nil, s.Ignores)
+	}
 	wanted := patchPaths(s.Overlay)
 	for p := range in.capture.Changes {
 		wanted[p] = true

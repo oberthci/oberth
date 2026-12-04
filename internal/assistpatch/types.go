@@ -87,7 +87,26 @@ func (f File) Stamp() Stamp {
 	return Stamp{Digest: sourcecontract.Digest(f.Data), Size: int64(len(f.Data)), Exec: f.Exec}
 }
 func EmptyChain() string { return sourcecontract.Digest(nil) }
+
+const (
+	CapacityReason = "assist memory limit reached"
+	CapacityRemedy = "Assist memory is shared; wait and retry, or ask an administrator to check capacity."
+	CaptureReason  = "assist capture manifest unavailable"
+	CaptureRemedy  = "Revert workspace edits to resume without a patch, or ask an administrator to check source delivery."
+)
+
+func CaptureUnavailable() error {
+	e := publicerr.New(publicerr.InvalidTransition, CaptureReason, CaptureRemedy, nil)
+	e.ID = "assist_capture_unavailable"
+	return e
+}
+
 func Refuse(reason string) error {
+	if reason == CapacityReason {
+		e := publicerr.New(publicerr.InvalidTransition, reason, CapacityRemedy, nil)
+		e.ID = "assist_patch_capacity"
+		return e
+	}
 	remedy := "Push your reviewed patch for a fresh run."
 	if reason == "patch includes binary files" {
 		remedy = "Revert the binary change before release."

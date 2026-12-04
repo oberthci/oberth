@@ -19,6 +19,8 @@ type State struct {
 	Ignores        map[string][]byte
 	IgnoredTracked []string
 	Tracked        []string
+	PolicyChecked  bool
+	PolicyErr      error
 }
 
 func Empty() State {
@@ -170,15 +172,16 @@ func matchesIgnore(p, dir string, matcher gitignore.IgnoreMatcher) bool {
 }
 
 type slot struct {
-	gate    chan struct{}
-	state   State
-	present bool
-	charge  int
-	users   int
+	gate      chan struct{}
+	state     State
+	present   bool
+	charge    int
+	users     int
+	transient bool
 }
 
 // Memory owns all run maps and patch buffers. Work reservations include candidate,
-// base and encoded transfer buffers; ordinary source deliveries never enter it.
+// base and encoded transfer buffers; fresh deliveries use only the run gate.
 type Memory struct {
 	mu   sync.Mutex
 	runs map[string]*slot
@@ -189,18 +192,20 @@ const workBytes = 32 << 20
 
 func NewMemory() *Memory { return &Memory{runs: map[string]*slot{}} }
 func (m *Memory) With(ctx context.Context, id string, fn func(*State, bool) error) error {
-	m.mu.Lock()
-	s := m.runs[id]
-	if s == nil {
-		if len(m.runs) >= 256 {
-			m.mu.Unlock()
-			return Refuse("assist memory limit reached")
-		}
-		s = &slot{gate: make(chan struct{}, 1)}
-		m.runs[id] = s
+	return m.with(ctx, id, workBytes, fn)
+}
+
+// Delivery shares the sealing/collection gate and caches the run's source policy
+// without reserving candidate, base or patch transfer buffers.
+func (m *Memory) Delivery(ctx context.Context, id string, fn func(*State, bool) error) error {
+	return m.with(ctx, id, 0, fn)
+}
+
+func (m *Memory) with(ctx context.Context, id string, reservation int, fn func(*State, bool) error) error {
+	s, err := m.acquire(id, reservation)
+	if err != nil {
+		return err
 	}
-	s.users++
-	m.mu.Unlock()
 	defer m.releaseSlot(id, s)
 	select {
 	case s.gate <- struct{}{}:
@@ -213,34 +218,69 @@ func (m *Memory) With(ctx context.Context, id string, fn func(*State, bool) erro
 		m.mu.Unlock()
 		return Unavailable()
 	}
-	if m.used+workBytes > GlobalBytes {
+	if reservation > 0 && (s.transient || m.used+reservation > GlobalBytes) {
 		m.mu.Unlock()
-		return Refuse("assist memory limit reached")
+		return Refuse(CapacityReason)
 	}
-	m.used += workBytes
+	m.used += reservation
 	m.mu.Unlock()
 	current := s.state
 	if !s.present {
 		current = Empty()
 	}
-	err := fn(&current, s.present)
+	err = fn(&current, s.present)
 	m.mu.Lock()
-	m.used -= workBytes
-	if err == nil {
-		m.used -= s.charge
-		s.state, s.present = current, true
-		s.charge = current.Size()
-		m.used += s.charge
+	m.used -= reservation
+	if err == nil && !s.transient {
+		m.commit(s, current, reservation)
 	}
 	m.mu.Unlock()
 	return err
+}
+
+func (m *Memory) acquire(id string, reservation int) (*slot, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.runs[id]
+	if s == nil {
+		full := len(m.runs) >= 256
+		if full && reservation > 0 {
+			return nil, Refuse(CapacityReason)
+		}
+		s = &slot{gate: make(chan struct{}, 1), transient: full}
+		if full {
+			// Fresh source still gets the sealing gate when the cache is full.
+			// Skip optional policy rather than unpacking it on every delivery.
+			s.state, s.present = Empty(), true
+			s.state.PolicyChecked, s.state.PolicyErr = true, Refuse(CapacityReason)
+		}
+		m.runs[id] = s
+	}
+	s.users++
+	return s, nil
+}
+
+// Called with mu held. Optional policy cannot consume memory already reserved
+// for patch work; remember the failed cache attempt in the bounded run slot.
+func (m *Memory) commit(s *slot, current State, reservation int) {
+	charge := current.Size()
+	if reservation == 0 && m.used-s.charge+charge > GlobalBytes {
+		current = s.state
+		if !s.present {
+			current = Empty()
+		}
+		current.PolicyChecked, current.PolicyErr = true, Refuse(CapacityReason)
+		charge = s.charge
+	}
+	m.used += charge - s.charge
+	s.state, s.present, s.charge = current, true, charge
 }
 
 func (m *Memory) releaseSlot(id string, s *slot) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s.users--
-	if s.users == 0 && !s.present && m.runs[id] == s {
+	if s.users == 0 && (!s.present || s.transient) && m.runs[id] == s {
 		delete(m.runs, id)
 	}
 }
@@ -271,7 +311,7 @@ func (m *Memory) Pin(s State) (func(), error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.used+n > GlobalBytes {
-		return nil, Refuse("assist memory limit reached")
+		return nil, Refuse(CapacityReason)
 	}
 	m.used += n
 	var once sync.Once

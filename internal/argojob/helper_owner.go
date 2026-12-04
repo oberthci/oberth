@@ -26,6 +26,7 @@ type holdOwner struct {
 	delivered       map[string]assistpatch.Stamp
 	candidate       assistpatch.Capture
 	captureErr      error
+	manifestErr     error
 	inputs          []holdInputSnapshot
 	inputErr        error
 	captured        bool

@@ -3,6 +3,7 @@ package assistpatch
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"testing/synctest"
 )
@@ -70,5 +71,50 @@ func checkRefusedMemorySerialization(t *testing.T, collect bool) {
 		}
 	} else if err != nil || len(m.runs) != 1 || string(m.runs["run"].state.Patch) != "sealed release" {
 		t.Fatal("failed read disconnected queued release", err)
+	}
+}
+
+func TestDeliveryPolicyCacheRespectsPatchReservations(t *testing.T) {
+	m := NewMemory()
+	m.used = GlobalBytes
+	if err := m.Delivery(t.Context(), "fresh", func(s *State, _ bool) error {
+		s.PolicyChecked = true
+		s.Ignores = map[string][]byte{".gitignore": []byte("cache/\n")}
+		return nil
+	}); err != nil {
+		t.Fatal("fresh delivery reserved patch work", err)
+	}
+	if m.used != GlobalBytes || len(m.runs["fresh"].state.Ignores) != 0 {
+		t.Fatal("optional policy exceeded the aggregate patch cap", m.used)
+	}
+	if err := m.Delivery(t.Context(), "fresh", func(s *State, _ bool) error {
+		if !s.PolicyChecked || s.PolicyErr == nil {
+			t.Fatal("policy cache pressure would repeat the source unpack")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m.Drop("fresh")
+	if len(m.runs) != 0 || m.used != GlobalBytes {
+		t.Fatal("collection retained policy state or released a work reservation")
+	}
+}
+
+func TestFreshDeliveryWithFullRunCache(t *testing.T) {
+	m := NewMemory()
+	for i := range 256 {
+		m.runs[fmt.Sprint(i)] = &slot{gate: make(chan struct{}, 1)}
+	}
+	if err := m.Delivery(t.Context(), "fresh", func(s *State, _ bool) error {
+		if !s.PolicyChecked || s.PolicyErr == nil {
+			t.Fatal("full cache did not skip optional policy preparation")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal("full patch cache refused fresh sealed source", err)
+	}
+	if len(m.runs) != 256 || m.used != 0 {
+		t.Fatal("fresh delivery retained an overflow cache slot")
 	}
 }
