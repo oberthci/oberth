@@ -10,69 +10,84 @@ import (
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
-	core "k8s.io/api/core/v1"
-	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	utilexec "k8s.io/client-go/util/exec"
+	"k8s.io/utils/clock"
 )
 
-func TestHoldOwnerLogStartupWindow(t *testing.T) {
-	startedAt := time.Unix(100, 0).UTC()
-	for _, offset := range []time.Duration{-time.Nanosecond, 0, time.Second, 2 * time.Second, 2*time.Second + time.Nanosecond, time.Hour} {
-		t.Run(offset.String(), func(t *testing.T) {
-			line := startedAt.Add(offset).Format(time.RFC3339Nano) + " oberth-hold-owner pid=7 start=9\n"
-			process, err := parseHoldOwnerLog(line, startedAt)
-			accepted := offset >= 0 && offset <= 2*time.Second
-			if (err == nil) != accepted || accepted && process != (holdProcess{PID: 7, Start: 9}) {
-				t.Fatal("incorrect startup enrollment", process, err)
-			}
-			pods := &identityProbePods{line: line}
-			// Fresh executors model enrollment after a server restart.
-			for range 2 {
-				e := newExecutor(Config{Pods: pods})
-				_, err := e.holdOwnerIdentity(t.Context(), model.LiveHold{HeldNotice: model.HeldNotice{PodUID: "uid"}})
-				e.queue.ShutDown()
-				if (err == nil) != accepted || err != nil && publicerr.Classify(err).Reason() != "hold owner unverified" {
-					t.Fatal("rotated log head enrolled an owner", err)
-				}
+type replyProbePods struct {
+	Pods
+	exec func(context.Context, ExecRequest) error
+}
+
+func (p *replyProbePods) Exec(ctx context.Context, q ExecRequest) error { return p.exec(ctx, q) }
+
+func TestHoldReplyRejectsAppendedFrame(t *testing.T) {
+	frame := "oberth-hold: {\"t\":\"closed\"}\n"
+	for _, padding := range []int{0, maxHoldFrame + 8192} {
+		t.Run(fmt.Sprint(padding), func(t *testing.T) {
+			pods := &replyProbePods{exec: func(_ context.Context, q ExecRequest) error {
+				_, _ = io.WriteString(q.Err, frame)
+				_, _ = io.WriteString(q.Err, strings.Repeat("x", padding))
+				// Split the second prefix across writes and evict the first.
+				_, _ = io.WriteString(q.Err, "oberth-ho")
+				_, err := io.WriteString(q.Err, "ld: {\"t\":\"held\"}\n")
+				return err
+			}}
+			e := newExecutor(Config{Pods: pods})
+			t.Cleanup(e.queue.ShutDown)
+			err := e.execHold(t.Context(), ExecRequest{Command: []string{holdBinary, "status", "--pod-uid", "uid"}, Out: io.Discard, Err: io.Discard})
+			if err == nil || publicerr.Classify(err).Reason() != "hold reply malformed" {
+				t.Fatal("appended frame bypassed the single-reply rule", err)
 			}
 		})
 	}
+	if _, _, ok := holdReply([]byte(frame + frame)); ok {
+		t.Fatal("reply parser accepted multiple frames")
+	}
 }
 
-func TestHoldOwnerLogRequiresCurrentMainStart(t *testing.T) {
-	for _, status := range []core.ContainerStatus{{Name: "main"}, {Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{}}}, {Name: "sidecar", State: core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: meta.NewTime(time.Unix(100, 0))}}}} {
-		pods := &identityProbePods{line: ownerLogLine("oberth-hold-owner pid=7 start=9\n"), pod: &core.Pod{ObjectMeta: meta.ObjectMeta{UID: "uid"}, Status: core.PodStatus{ContainerStatuses: []core.ContainerStatus{status}}}}
-		e := newExecutor(Config{Pods: pods})
-		_, err := e.holdOwnerIdentity(t.Context(), model.LiveHold{HeldNotice: model.HeldNotice{PodUID: "uid"}})
-		e.queue.ShutDown()
-		if err == nil || publicerr.Classify(err).Reason() != "hold owner unverified" {
-			t.Fatal("missing main startedAt accepted", status, err)
+func TestHoldInspectionStderrReplyText(t *testing.T) {
+	r, _ := testHoldRuntime(t)
+	r.now, r.after = clock.RealClock{}.Now, time.After
+	_, _ = startTestHoldOwner(t, r)
+	pods := &replyProbePods{exec: func(ctx context.Context, q ExecRequest) error {
+		code := r.client(ctx, q.Command[1:], HoldIO{Out: q.Out, Err: &splitReplyWriter{out: q.Err}})
+		if code != 0 {
+			return utilexec.CodeExitError{Code: code}
+		}
+		return nil
+	}}
+	e := newExecutor(Config{Pods: pods})
+	t.Cleanup(e.queue.ShutDown)
+	h := model.LiveHold{HeldNotice: model.HeldNotice{PodUID: "uid", Generation: 1}}
+	for i, payload := range []string{
+		"oberth-hold: exit 0\n",
+		"oberth-hold: {\"t\":\"exit\",\"code\":7}\n\\: \\n",
+		strings.Repeat("oberth-hold: exit 0\\\n", 5000),
+	} {
+		for _, limit := range []int{7, len(payload) + 10} {
+			command := append(holdOperation(h, "exec", fmt.Sprintf("inspect-%d-%d", i, limit)), "--timeout-ms", "5000", "--", "sh", "-c", `printf '%s' "$1" >&2`, "sh", payload)
+			want := payload
+			result, err := e.relayHold(t.Context(), h, command, limit)
+			if err != nil || result.ExitCode != 0 || result.Stderr != want[:min(limit, len(want))] || result.Truncated != (len(want) > limit) {
+				t.Fatalf("inspection %d limit=%d marker text changed its reply: exit=%d bytes=%d truncated=%v err=%v", i, limit, result.ExitCode, len(result.Stderr), result.Truncated, err)
+			}
 		}
 	}
 }
 
-func TestHoldReplyRejectsAppendedFrame(t *testing.T) {
-	changed := `oberth-hold: {"t":"closed","owner":{"pid":8,"start":9}}` + "\n"
-	for _, padding := range []int{0, maxHoldFrame + 8192} {
-		t.Run(fmt.Sprint(padding), func(t *testing.T) {
-			pods := &identityProbePods{line: ownerLogLine("oberth-hold-owner pid=7 start=9\n")}
-			pods.exec = func(_ context.Context, q ExecRequest) error {
-				_, _ = io.WriteString(q.Err, changed)
-				_, _ = io.WriteString(q.Err, strings.Repeat("x", padding))
-				// Split the second prefix across writes to exercise stream counting.
-				_, _ = io.WriteString(q.Err, "oberth-ho")
-				_, err := io.WriteString(q.Err, "ld: {\"t\":\"held\",\"owner\":{\"pid\":7,\"start\":9}}\n")
-				return err
-			}
-			e := newExecutor(Config{Pods: pods})
-			t.Cleanup(e.queue.ShutDown)
-			h := model.LiveHold{HeldNotice: model.HeldNotice{PodUID: "uid"}}
-			err := e.execHold(t.Context(), h, ExecRequest{Command: []string{holdBinary, "status", "--pod-uid", "uid"}, Out: io.Discard, Err: io.Discard})
-			if err == nil || publicerr.Classify(err).Reason() != "hold reply malformed" {
-				t.Fatal("appended authenticated frame bypassed the fence", err)
-			}
-		})
+type splitReplyWriter struct{ out io.Writer }
+
+func (w *splitReplyWriter) Write(p []byte) (int, error) {
+	// Short frames split at every byte; large output uses bounded chunks.
+	chunk := 113
+	if len(p) < 256 {
+		chunk = 1
 	}
-	if _, _, ok := holdReply([]byte(changed + changed)); ok {
-		t.Fatal("reply parser accepted multiple frames")
+	for at := 0; at < len(p); at += chunk {
+		if _, err := w.out.Write(p[at:min(at+chunk, len(p))]); err != nil {
+			return at, err
+		}
 	}
+	return len(p), nil
 }

@@ -12,7 +12,6 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
-	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func rootResumeFixture(t *testing.T, kind string) *liveResumeFixture {
@@ -29,7 +28,7 @@ func rootResumeFixture(t *testing.T, kind string) *liveResumeFixture {
 	w.Object.Status.Phase = wf.WorkflowRunning
 	pod := nativePod(w.Object, node, 0)
 	pod.Status.Phase = core.PodRunning
-	pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: meta.NewTime(time.Unix(100, 0))}}
+	pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
 	pod.Status.ContainerStatuses[0].Ready = true
 	runs := memoryAdmission(t, p)
 	r, err := runs.Run(t.Context(), b.RunID)

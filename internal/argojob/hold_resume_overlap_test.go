@@ -91,7 +91,7 @@ func TestHoldResumeFinalCheckReleasesReservation(t *testing.T) {
 			defer cancel()
 			failed := false
 			f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
-				if f.writes == 1 && len(q.Command) == 8 {
+				if f.writes == 1 && len(q.Command) == 4 {
 					failed = true
 					if failure == "canceled" {
 						cancel()

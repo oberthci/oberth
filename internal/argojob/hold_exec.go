@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"io"
 	"strconv"
 	"sync"
 	"time"
@@ -68,8 +69,7 @@ func (w *boundedOutput) Write(p []byte) (int, error) {
 type holdTail struct {
 	mu     sync.Mutex
 	body   []byte
-	out    *boundedOutput
-	limit  int
+	out    io.Writer
 	frames int
 	suffix []byte
 }
@@ -83,7 +83,7 @@ func (w *holdTail) Write(p []byte) (int, error) {
 	w.frames += bytes.Count(joined, marker)
 	w.suffix = bytes.Clone(joined[max(0, len(joined)-len(marker)+1):])
 	w.body = append(w.body, p...)
-	if spill := len(w.body) - cmp.Or(w.limit, 4096); spill > 0 {
+	if spill := len(w.body) - 4096; spill > 0 {
 		_, _ = w.out.Write(w.body[:spill])
 		w.body = append([]byte(nil), w.body[spill:]...)
 	}
@@ -110,13 +110,14 @@ func (e *Executor) HoldExec(ctx context.Context, r HoldExecRequest) (ExecResult,
 func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, command []string, limit int) (ExecResult, error) {
 	budget := &outputBudget{remaining: limit}
 	stdout, stderr := &boundedOutput{limit: limit, budget: budget}, &boundedOutput{limit: limit, budget: budget}
-	tail := &holdTail{out: stderr}
-	err := e.execHold(ctx, h, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: stdout, Err: tail})
+	decoded := &holdStderr{out: stderr}
+	tail := &holdTail{out: decoded}
+	err := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: stdout, Err: tail})
 	if holdRefusal(err) {
 		return ExecResult{}, err
 	}
 	f, payload, ok := holdReply(tail.body)
-	_, _ = stderr.Write(payload)
+	_, _ = decoded.Write(payload)
 	result := ExecResult{Stdout: stdout.body.String(), Stderr: stderr.body.String(), ExitCode: -1, Truncated: stdout.truncated || stderr.truncated}
 	if !ok || !completeHoldReply(f, h, command, err) {
 		return result, execUnknown(err)
@@ -155,7 +156,7 @@ func holdReply(data []byte) (holdFrame, []byte, bool) {
 	at := bytes.Index(data, marker)
 	var f holdFrame
 	if at < 0 || bytes.Count(data, marker) != 1 || json.Unmarshal(bytes.TrimSpace(data[at+len(marker):]), &f) != nil {
-		return f, data, false
+		return holdFrame{}, data, false
 	}
 	return f, data[:at], f.Type == "held" || f.Type == "rerunning" || f.Type == "result" || f.Type == "exit" || f.Type == "closed" || f.Type == "timeout" || f.Type == "refused" || f.Type == "start_failed"
 }

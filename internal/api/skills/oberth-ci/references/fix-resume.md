@@ -74,6 +74,7 @@ uncertain resume by its exact generation and operation receipt before another re
 Inspection uses the step's identity and mounts and can change files and outputs. Secret routes
 are excluded; image contents, fetched values and shared state are not certified secret-free.
 Same-UID code in a held step is the author's own code; assisted runs are never promotion evidence.
+Code inside a held step can interfere with its own hold; assisted runs are never promotion evidence.
 Downloaded input artifacts keep their normal mounts in the same Pod across reruns. Each hold
 records their content digests; resume refuses if an input changed during that hold. Never replace
 them during inspection. Output artifacts are produced by the rerun. The source patch covers only

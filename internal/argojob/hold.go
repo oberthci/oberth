@@ -184,11 +184,7 @@ func (e *Executor) queryHold(ctx context.Context, h *model.LiveHold) error {
 // queryHoldStatus uses the caller's per-exec deadline.
 func (e *Executor) queryHoldStatus(ctx context.Context, h *model.LiveHold) error {
 	out := &boundedOutput{limit: 1 << 20}
-	err := e.execHold(ctx, *h, ExecRequest{Pod: h.PodName, Container: "main", Command: []string{holdBinary, "status", "--pod-uid", h.PodUID}, Out: &boundedOutput{limit: 4096}, Err: out})
-	if isOwnerChanged(err) {
-		e.changedOwnerHold(h)
-		return err
-	}
+	err := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: []string{holdBinary, "status", "--pod-uid", h.PodUID}, Out: &boundedOutput{limit: 4096}, Err: out})
 	if holdRefusal(err) {
 		return err
 	}
@@ -207,18 +203,11 @@ func (e *Executor) queryHoldStatus(ctx context.Context, h *model.LiveHold) error
 		h.AvailabilityUnknown = true
 		return nil
 	}
-	if v, ok := e.holdOwners.Load(h.PodUID); ok {
-		v.(*holdOwnerIdentity).last.Store(&status)
-	}
-	applyHoldStatus(h, status)
-	return nil
-}
-
-func applyHoldStatus(h *model.LiveHold, status holdFrame) {
 	h.HeldSince, h.TTLSeconds, h.RemainingMS = status.HeldSince, status.TTL, status.RemainingMS
 	h.Generation, h.State, h.Results, h.OriginalExit = status.Generation, status.Type, status.Results, status.OriginalExit
 	h.TTLPaused = status.TTLPaused
 	h.CommandDurationMS = min(max(0, status.CommandDurationMS), admissioncontract.MaxHoldTTL.Milliseconds())
+	return nil
 }
 
 func validHoldStatus(status holdFrame) bool {
@@ -255,9 +244,6 @@ func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h mo
 		return err
 	}
 	result, err := e.relayHold(ctx, h, holdOperation(h, "release", "abandon"), DefaultExecOutput)
-	if isOwnerChanged(err) {
-		return nil
-	}
 	if err != nil {
 		return err
 	}

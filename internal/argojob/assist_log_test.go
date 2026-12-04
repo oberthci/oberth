@@ -25,10 +25,7 @@ type assistLogPods struct {
 	failure error
 }
 
-func (p assistLogPods) Logs(ctx context.Context, name string, options core.PodLogOptions) (io.ReadCloser, error) {
-	if options.LimitBytes != nil {
-		return p.Pods.Logs(ctx, name, options)
-	}
+func (p assistLogPods) Logs(_ context.Context, _ string, options core.PodLogOptions) (io.ReadCloser, error) {
 	if options.Follow {
 		return nil, errors.New("checkpoint must not follow")
 	}

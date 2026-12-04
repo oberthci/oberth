@@ -167,17 +167,11 @@ func (f *Pods) Patch(_ context.Context, request argojob.PatchRequest) (*core.Pod
 }
 func (f *Pods) Exec(ctx context.Context, r argojob.ExecRequest) error {
 	if f.ExecFunc != nil {
-		if len(r.Command) > 0 && r.Command[0] == "/oberth-hold/bin/oberth-hold" {
-			r.Err = &holdClientReply{out: r.Err}
-		}
 		return f.ExecFunc(ctx, r)
 	}
 	return nil
 }
-func (f *Pods) Logs(_ context.Context, _ string, options core.PodLogOptions) (io.ReadCloser, error) {
-	if options.Container == "main" && options.LimitBytes != nil {
-		return io.NopCloser(strings.NewReader("1970-01-01T00:01:40Z oberth-hold-owner pid=1 start=1\n")), nil
-	}
+func (f *Pods) Logs(context.Context, string, core.PodLogOptions) (io.ReadCloser, error) {
 	f.Opens++
 	if f.OnLogs != nil {
 		f.OnLogs()

@@ -66,7 +66,7 @@ func TestHoldClientRefusesTracer(t *testing.T) {
 	}
 	var diagnostic bytes.Buffer
 	cmd.Stderr = &diagnostic
-	out := startHoldTestProcess(t, cmd)
+	out := startHoldClientProcess(t, cmd)
 	if line, err := out.ReadString('\n'); err != nil || line != "ready\n" {
 		t.Fatal("trace fixture did not start", line, err)
 	}
@@ -93,4 +93,17 @@ func holdClientProcess(t *testing.T, role string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHoldClientProtectionProcess$")
 	cmd.Env = append(os.Environ(), "OBERTH_HOLD_CLIENT_ROLE="+role, "GORACE=atexit_sleep_ms=0")
 	return cmd
+}
+
+func startHoldClientProcess(t *testing.T, cmd *exec.Cmd) *bufio.Reader {
+	t.Helper()
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	return bufio.NewReader(out)
 }

@@ -35,11 +35,11 @@ type patchPods struct {
 	owners   map[string]*holdOwner
 }
 
-func (p *patchPods) Get(ctx context.Context, name string, options meta.GetOptions) (*core.Pod, error) {
-	return (&identityProbePods{uid: "uid-" + name}).Get(ctx, name, options)
+func (p *patchPods) Get(context.Context, string, meta.GetOptions) (*core.Pod, error) {
+	return nil, fmt.Errorf("unexpected get")
 }
 func (p *patchPods) Logs(context.Context, string, core.PodLogOptions) (io.ReadCloser, error) {
-	return io.NopCloser(strings.NewReader(ownerLogLine((holdProcess{PID: 1, Start: 1}).line()))), nil
+	return nil, fmt.Errorf("unexpected logs")
 }
 func (p *patchPods) Exec(ctx context.Context, q ExecRequest) error {
 	r, ok := p.runtimes[q.Pod]

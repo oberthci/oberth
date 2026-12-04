@@ -112,7 +112,6 @@ type Executor struct {
 	holdObservations map[holdPodKey]holdObservation
 	resumeMu         sync.Mutex
 	holdResumes      sync.Map
-	holdOwners       sync.Map // Pod UID -> immutable process identity and terminal fence.
 	patches          *assistpatch.Memory
 	timings          *timingRegistry
 	collector        *Executor

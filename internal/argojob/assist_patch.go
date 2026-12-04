@@ -62,17 +62,14 @@ func (e *Executor) patchCall(ctx context.Context, h model.LiveHold, call holdPat
 	if err != nil {
 		return err, true
 	}
-	err = e.execHold(ctx, h, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: out, Err: diagnostic})
-	if isOwnerChanged(err) {
-		return err
+	err = e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: out, Err: diagnostic})
+	if holdRefusal(err) {
+		return err, true
 	}
 	f, _, ok := holdReply(diagnostic.body.Bytes())
 	matched := ok && f.Generation == h.Generation && f.OperationID == call.id
-	if err != nil || !ok || f.Type != "exit" || f.Code != 0 || out.truncated {
+	if err != nil || !matched || f.Type != "exit" || f.Code != 0 || out.truncated {
 		return patchRPCFailure(f, matched), matched
-	}
-	if !matched {
-		return assistpatch.Unavailable(), false
 	}
 	if call.value != nil && json.Unmarshal(out.body.Bytes(), call.value) != nil {
 		return assistpatch.Unavailable(), true

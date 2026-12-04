@@ -95,18 +95,16 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 	}
 	h := q.Hold
 	output := &boundedOutput{limit: 64 << 10}
-	err := e.execHold(ctx, h, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "rerun", id), Out: &boundedOutput{limit: 4096}, Err: output})
-	if isOwnerChanged(err) {
+	err := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "rerun", id), Out: &boundedOutput{limit: 4096}, Err: output})
+	if holdRefusal(err) {
 		return err
 	}
 	frame, _, ok := holdReply(output.body.Bytes())
 	if err == nil && ok && holdReplyMatches(frame, h, id) {
 		return nil
 	}
-	if ok {
-		if refusal := holdInputRefusal(frame, h, id); refusal != nil {
-			return refusal
-		}
+	if refusal := holdInputRefusal(frame, h, id); refusal != nil {
+		return refusal
 	}
 	// Query the exact receipt after a lost reply. Never replay within recovery.
 	status, statusErr := e.recoverHoldDispatch(ctx, h, id)
@@ -185,8 +183,8 @@ func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
 }
 func (e *Executor) holdOperationStatus(ctx context.Context, h model.LiveHold, id string) (holdFrame, error) {
 	output := &boundedOutput{limit: 1 << 20}
-	err := e.execHold(ctx, h, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "status", id), Out: &boundedOutput{limit: 4096}, Err: output})
-	if isOwnerChanged(err) {
+	err := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "status", id), Out: &boundedOutput{limit: 4096}, Err: output})
+	if holdRefusal(err) {
 		return holdFrame{}, err
 	}
 	frame, _, ok := holdReply(output.body.Bytes())
@@ -222,9 +220,6 @@ func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBindi
 
 func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRequest) (*wf.Workflow, error) {
 	b, h := q.binding, q.hold
-	if e.holdOwnerDead(h.PodUID) {
-		return nil, ownerChanged()
-	}
 	r, err := e.config.Runs.Run(ctx, b.RunID)
 	if err != nil {
 		return nil, err

@@ -116,7 +116,7 @@ func TestAssistRestartUnknownNativeDispatch(t *testing.T) {
 	observed := false
 	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
 		if q.Command[1] == "status" && f.accepted {
-			if len(q.Command) > 8 {
+			if len(q.Command) > 4 {
 				return errors.New("receipt temporarily unavailable")
 			}
 			observed = true

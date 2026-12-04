@@ -16,7 +16,6 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
-	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func inlineFixtureShape(w *wf.Workflow, kind string) {
@@ -68,7 +67,7 @@ func preparedInlineHold(t *testing.T, kind string) (argojob.Config, nativebindin
 	workflows.Object.Status.Phase = wf.WorkflowRunning
 	pod := nativePod(workflows.Object, n, 0)
 	pod.Status.Phase = core.PodRunning
-	pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: meta.NewTime(time.Unix(100, 0))}}
+	pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
 	pod.Status.ContainerStatuses[0].Ready = true
 	calls := []string{}
 	pods := &fake.Pods{Object: pod, ExecFunc: func(_ context.Context, q argojob.ExecRequest) error {
@@ -225,7 +224,7 @@ func pairedInlineFixture(t *testing.T, kind string) (argojob.Config, nativebindi
 		}
 		pod := nativePod(workflows.Object, n, 0)
 		pod.Status.Phase = core.PodRunning
-		pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: meta.NewTime(time.Unix(100, 0))}}
+		pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
 		pod.Status.ContainerStatuses[0].Ready = true
 		pods = append(pods, pod)
 	}

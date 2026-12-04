@@ -1,11 +1,13 @@
 package argojob
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 )
 
 func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) int {
@@ -21,16 +23,6 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 		return finishHoldClient(holdUnavailableFrame(request), streams, probe)
 	}
 	defer conn.Close()
-	peerProcess := r.peerProcess
-	if peerProcess == nil {
-		peerProcess = holdPeerProcess
-	}
-	owner, identityErr := peerProcess(conn)
-	if identityErr != nil || request.Owner.valid() && owner != request.Owner {
-		f := holdUnavailableFrame(request)
-		f.Owner, f.Reason = owner, "hold owner changed"
-		return finishHoldClient(f, streams, probe)
-	}
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -43,10 +35,10 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 	if err = writeHoldFrame(conn, request); err != nil {
 		return holdDiagnostic(streams.Err, 124, err)
 	}
-	return readHoldClient(conn, streams, probe, owner)
+	return readHoldClient(conn, streams, probe)
 }
 
-func readHoldClient(conn net.Conn, streams HoldIO, probe bool, owner holdProcess) int {
+func readHoldClient(conn net.Conn, streams HoldIO, probe bool) int {
 	for {
 		var f holdFrame
 		if err := readHoldFrame(conn, &f); err != nil {
@@ -60,13 +52,13 @@ func readHoldClient(conn net.Conn, streams HoldIO, probe bool, owner holdProcess
 			out := streams.Out
 			if f.Type == "err" {
 				out = streams.Err
+				// Escape authored stderr so it cannot contain a reply prefix.
+				f.Data = bytes.ReplaceAll(bytes.ReplaceAll(f.Data, []byte(`\`), []byte(`\\`)), []byte(":"), []byte(`\:`))
 			}
 			if _, err := out.Write(f.Data); err != nil {
 				return 124
 			}
 		default:
-			// The peer's wire payload cannot supply its own authentication.
-			f.Owner = owner
 			return finishHoldClient(f, streams, probe)
 		}
 	}
@@ -131,7 +123,7 @@ func holdClientOption(request *holdRequest, option, value string) error {
 	case "--manifest-digest":
 		request.ManifestDigest = value
 	default:
-		return holdOwnerOption(request, option, value)
+		return fmt.Errorf("unknown option %s", strings.TrimSpace(option))
 	}
 	return nil
 }
