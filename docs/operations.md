@@ -57,7 +57,7 @@ dispatch; refusals without rerun dispatch count zero. Revert the binary change b
 print secrets, credential files or the environment during assistance.
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`
 stops work. To purge retained logs: `oberth run purge --id <run> --what logs --reason <reason>`.
-Read state after a lost mutation reply. Reruns retain read-only artifact inputs and produce outputs.
+Read state after a lost mutation reply. Changed artifact inputs refuse resume.
 ## Browser access
 Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
 proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)
