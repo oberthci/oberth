@@ -2,12 +2,14 @@ package argojob
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 // AssistDelivery comes from the authenticated source owner in composition.
@@ -29,22 +31,49 @@ func (e *Executor) AssistStage(ctx context.Context, d AssistDelivery, b sourceco
 		return stage, nil
 	}
 	id := d.RunID
-	if d.PodUID == "" {
+	r, err := e.config.Runs.Run(ctx, id)
+	if err != nil {
+		e.assistDeliveryWarning(ctx, id, "assist run read failed", err)
+		return stage, err
+	}
+	if !r.Origin.AssistRequested {
+		e.assistDeliveryWarning(ctx, id, "assist request changed", nil)
 		return stage, assistpatch.Unavailable()
 	}
+	if r.Assistance.Patch.Version == 0 && (r.Assistance.Patch.State == "" || r.Assistance.Patch.State == "none") {
+		// No accepted patch needs recovery, rewriting or a patch work reservation.
+		// Optional capture policy must not prevent the sealed source from loading.
+		stage.Manifest = e.freshAssistManifest(ctx, d, b, r)
+		return stage, nil
+	}
+	return e.patchedAssistStage(ctx, d, b, body)
+}
+
+func (e *Executor) patchedAssistStage(ctx context.Context, d AssistDelivery, b sourcecontract.Binding, body io.ReadCloser) (AssistOverlay, error) {
+	stage := AssistOverlay{Body: body}
+	id := d.RunID
+	if d.PodUID == "" {
+		e.assistDeliveryWarning(ctx, id, "assist Pod identity missing", nil)
+		return stage, assistpatch.Unavailable()
+	}
+	reason := "assist patch reservation failed"
 	err := e.patches.With(ctx, id, func(s *assistpatch.State, _ bool) error {
+		reason = "assist run read failed"
 		r, err := e.config.Runs.Run(ctx, id)
 		if err != nil {
 			return err
 		}
 		if !r.Origin.AssistRequested {
+			reason = "assist request changed"
 			return assistpatch.Unavailable()
 		}
 		binding := nativebinding.RunBinding{RunID: r.ID, RepositoryID: r.RepositoryID, Revision: b.Revision, Ref: r.Ref, Trigger: string(r.Origin.Trigger), Identity: r.Admission.Digest, SpecSHA256: r.Admission.SpecDigest, Workflow: nativebinding.Object{Namespace: d.Namespace, Name: d.Workflow, UID: d.UID}}
+		reason = "assist patch recovery failed"
 		if err = e.restorePatch(ctx, binding, r, s); err != nil {
 			return err
 		}
 		if s.Ignores == nil {
+			reason = "assist policy read failed"
 			var base assistpatch.Base
 			base, err = e.patchBase(ctx, b, nil)
 			if err != nil {
@@ -52,14 +81,50 @@ func (e *Executor) AssistStage(ctx context.Context, d AssistDelivery, b sourceco
 			}
 			s.Ignores, s.IgnoredTracked, s.Tracked = base.Ignores, base.IgnoredTracked, holdTrackedOutputs(r.Admission.Workflow, base.Tracked)
 		}
+		reason = "assist manifest encode failed"
 		manifest, err := s.Manifest(id, b.Revision.Commit, d.UID, d.PodUID).Encode()
 		if err != nil {
 			return err
 		}
 		stage.Manifest = manifest
+		reason = "assist overlay failed"
 		return e.overlayStage(ctx, s, &stage)
 	})
+	if err != nil {
+		e.assistDeliveryWarning(ctx, id, reason, err)
+	}
 	return stage, err
+}
+
+func (e *Executor) freshAssistManifest(ctx context.Context, d AssistDelivery, b sourcecontract.Binding, r stateport.Run) []byte {
+	if d.PodUID == "" {
+		e.assistDeliveryWarning(ctx, d.RunID, "assist Pod identity missing", nil)
+		return nil
+	}
+	base, err := e.patchBase(ctx, b, nil)
+	if err != nil {
+		e.assistDeliveryWarning(ctx, d.RunID, "assist policy read failed", err)
+		return nil
+	}
+	s := assistpatch.Empty()
+	s.Ignores, s.IgnoredTracked, s.Tracked = base.Ignores, base.IgnoredTracked, holdTrackedOutputs(r.Admission.Workflow, base.Tracked)
+	manifest, err := s.Manifest(d.RunID, b.Revision.Commit, d.UID, d.PodUID).Encode()
+	if err != nil {
+		e.assistDeliveryWarning(ctx, d.RunID, "assist manifest encode failed", err)
+		return nil
+	}
+	return manifest
+}
+
+func (e *Executor) assistDeliveryWarning(ctx context.Context, id, reason string, cause error) {
+	if inner := errors.Unwrap(cause); inner != nil {
+		cause = inner
+	}
+	detail := ""
+	if cause != nil {
+		detail = cause.Error()
+	}
+	e.config.Logger.WarnContext(ctx, "assist source delivery", "run_id", id, "reason", reason, "cause", detail)
 }
 func (e *Executor) overlayStage(ctx context.Context, s *assistpatch.State, stage *AssistOverlay) error {
 	if len(s.Overlay) == 0 {

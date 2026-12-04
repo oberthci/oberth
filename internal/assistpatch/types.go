@@ -5,6 +5,7 @@ package assistpatch
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -24,7 +25,9 @@ const (
 	ManifestHeader = "Oberth-Assist-Manifest"
 	ManifestFile   = "assist-manifest.json"
 	// HoldDeadlineFile accompanies init-delivered state used by the hold helper.
-	HoldDeadlineFile = "native-deadline"
+	HoldDeadlineFile  = "native-deadline"
+	UnavailableReason = "assist source unavailable"
+	UnavailableRemedy = "Ask an administrator to check this run's assist source delivery warning."
 )
 
 type Stamp struct {
@@ -93,7 +96,11 @@ func Refuse(reason string) error {
 	e.ID = "assist_patch"
 	return e
 }
-func Unavailable() error { return Refuse("assist source unavailable") }
+func Unavailable(cause ...error) error {
+	e := publicerr.New(publicerr.InvalidTransition, UnavailableReason, UnavailableRemedy, errors.Join(cause...))
+	e.ID = "assist_patch"
+	return e
+}
 func validPath(p string) bool {
 	return sourcecontract.ValidateFilePath(p) == nil && !strings.ContainsAny(p, "\\\x00\r\n") && p != ".git" && !strings.HasPrefix(p, ".git/")
 }

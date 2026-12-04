@@ -60,7 +60,7 @@ func (e *Executor) patchBase(ctx context.Context, b sourcecontract.Binding, path
 	}
 	body, tree, err := e.config.AssistSource(ctx, b)
 	if err != nil {
-		return assistpatch.Base{}, assistpatch.Unavailable()
+		return assistpatch.Base{}, assistpatch.Unavailable(err)
 	}
 	defer body.Close()
 	return assistpatch.ReadBase(ctx, body, paths, tree)

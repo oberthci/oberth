@@ -3,6 +3,8 @@ package sourceplugin
 import (
 	"encoding/base64"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +13,14 @@ import (
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 )
+
+func TestAssistUnavailableRemedyNamesServerWarning(t *testing.T) {
+	response := &http.Response{StatusCode: 410, Body: io.NopCloser(strings.NewReader(`{"version":1,"code":"gone","message":"assist source unavailable"}`))}
+	err := responseFailure(response)
+	if err == nil || err.Error() != assistpatch.UnavailableReason+". "+assistpatch.UnavailableRemedy || strings.Contains(err.Error(), "Push") {
+		t.Fatal("fresh run received a misleading patch remedy", err)
+	}
+}
 
 func TestAssistManifestReceiptAndPrivateState(t *testing.T) {
 	m := assistpatch.Empty().Manifest("run", strings.Repeat("a", 40), "native", "pod")

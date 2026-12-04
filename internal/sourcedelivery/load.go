@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"time"
+
+	"github.com/oberthci/oberth/internal/assistpatch"
 )
 
 func (s *Server) load(ctx context.Context, w http.ResponseWriter, r *http.Request, request LoadRequest) {
@@ -44,7 +46,7 @@ func (s *Server) load(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		overlaid, overlayErr := s.config.Overlay(ctx, run, binding, staged)
 		if overlayErr != nil {
 			_ = staged.Body.Close()
-			s.failure(w, &Failure{Code: "gone", Message: "assist source unavailable"})
+			s.failure(w, &Failure{Code: "gone", Message: assistpatch.UnavailableReason})
 			return
 		}
 		staged = overlaid

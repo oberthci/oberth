@@ -170,7 +170,7 @@ func responseFailure(response *http.Response) error {
 			return limit
 		}
 		if wire.Code == "gone" && response.StatusCode == 410 {
-			return &loadRefusal{code: wire.Code, tagMoved: wire.Message == "tag moved since admission", assistUnavailable: wire.Message == "assist source unavailable"}
+			return &loadRefusal{code: wire.Code, tagMoved: wire.Message == "tag moved since admission", assistUnavailable: wire.Message == assistpatch.UnavailableReason}
 		}
 		return failure(reasonReceipt)
 	}
@@ -194,7 +194,7 @@ func (e *loadRefusal) Error() string {
 		return fmt.Sprintf("%s (%g MiB). %s", failure.Error(), float64(e.limit)/(1<<20), failure.Remedy())
 	}
 	if e.assistUnavailable {
-		return "assist source unavailable. Push your reviewed patch for a fresh run."
+		return assistpatch.UnavailableReason + ". " + assistpatch.UnavailableRemedy
 	}
 	failure := &sourcedelivery.Failure{Code: "gone"}
 	if e.tagMoved {

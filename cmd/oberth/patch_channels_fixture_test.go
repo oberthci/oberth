@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -111,8 +112,9 @@ func preparePatchChannel(t *testing.T, f deliveryFixture, diagnostics io.Writer)
 }
 
 type holdWorkflowFixture struct {
-	document    string
-	defaultHold bool
+	runID, commit string
+	document      string
+	defaultHold   bool
 }
 
 func prepareHoldWorkflow(t *testing.T, f deliveryFixture, diagnostics io.Writer, input holdWorkflowFixture) (argojob.Config, *wf.Workflow) {
@@ -133,14 +135,15 @@ func prepareHoldWorkflow(t *testing.T, f deliveryFixture, diagnostics io.Writer,
 	}
 	hooks := preparer.Hooks(nativebinding.Preparation{Repository: f.run.Repo, File: ".oberth/build.yaml", Assist: true, HelperImage: "oberth.ci/helper:1", HoldTTL: ttl})
 	document := []byte(input.document)
-	sha := strings.Repeat("a", 40)
+	sha := cmp.Or(input.commit, strings.Repeat("a", 40))
+	runID := cmp.Or(input.runID, "abcdef1234567890abcdef1234567890")
 	revision := sourcecontract.Revision{Repository: f.run.Repo, Commit: sha}
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: f.run.RepositoryID, Revision: revision,
 			Export: sourcecontract.Export{Ref: sourcecontract.Ref{Name: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha}, DefaultBranch: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha}}}, nil
 	}
 	request := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: f.run.Repo,
-		RunID: "abcdef1234567890abcdef1234567890", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, FileBlob: sha, Trigger: model.TriggerBranch,
+		RunID: runID, Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, FileBlob: sha, Trigger: model.TriggerBranch,
 		SelectedFile: ".oberth/build.yaml", Document: document,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: revision, ObjectSHA: sha, File: ".oberth/build.yaml", Blob: sha, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: f.o.c.config.PipelineNamespace, PipelineAccount: name}}

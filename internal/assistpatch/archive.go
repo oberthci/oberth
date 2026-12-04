@@ -31,7 +31,7 @@ func ReadBase(ctx context.Context, r io.Reader, wanted map[string]bool, tree map
 	}
 	gz, err := gzip.NewReader(r)
 	if err != nil {
-		return Base{}, Unavailable()
+		return Base{}, Unavailable(err)
 	}
 	defer gz.Close()
 	tr := tar.NewReader(&contextReader{ctx: ctx, r: gz})
@@ -42,7 +42,7 @@ func ReadBase(ctx context.Context, r io.Reader, wanted map[string]bool, tree map
 			break
 		}
 		if err != nil {
-			return Base{}, Unavailable()
+			return Base{}, Unavailable(err)
 		}
 		if err = reader.entry(h, tr); err != nil {
 			return Base{}, err

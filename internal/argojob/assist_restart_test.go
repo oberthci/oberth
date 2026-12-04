@@ -101,7 +101,7 @@ func TestAssistOverlayRestartInTransit(t *testing.T) {
 	if stage.Body != nil {
 		defer stage.Body.Close()
 	}
-	if err == nil || !strings.Contains(err.Error(), "assist source unavailable") || !strings.Contains(err.Error(), "Push your reviewed patch for a fresh run.") {
+	if err == nil || !strings.Contains(err.Error(), "assist source unavailable") || !strings.Contains(err.Error(), assistpatch.UnavailableRemedy) {
 		t.Fatal("restart silently delivered C after release", err)
 	}
 	if p.live.dispatches != 1 || p.recoveryCalls != 0 {
