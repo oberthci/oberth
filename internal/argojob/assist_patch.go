@@ -79,6 +79,8 @@ func (e *Executor) patchCall(ctx context.Context, h model.LiveHold, call holdPat
 func patchRPCFailure(f holdFrame, ok bool) error {
 	if ok && f.Type == "refused" {
 		switch f.Reason {
+		case assistpatch.GitMetadataReason, "git metadata unsupported":
+			return retryHoldRefusal(f.Reason, f.Reason)
 		case assistpatch.CaptureReason:
 			return assistpatch.CaptureUnavailable()
 		case "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved", "hold processes remain", "hold process scan unavailable":

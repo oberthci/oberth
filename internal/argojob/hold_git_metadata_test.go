@@ -46,3 +46,28 @@ func checkGitMetadataRefusal(t *testing.T, point string, fallback bool) {
 		t.Fatal("git metadata allowed rerun", frame)
 	}
 }
+
+func TestAssistGitMetadataRefusalPreservesRunPatch(t *testing.T) {
+	for _, reason := range []string{"git metadata changed in hold", "git metadata unsupported"} {
+		t.Run(reason, func(t *testing.T) {
+			f := newPatchFixture(t)
+			h, root := f.hold(t, "a", f.base, nil)
+			if reason == "git metadata unsupported" {
+				if err := os.Symlink("config", filepath.Join(root, ".git", "linked")); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(filepath.Join(root, ".git", "config"), []byte("changed"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			err := f.fold(t, h)
+			p := publicerr.Classify(err)
+			if err == nil || p.Reason() != reason || p.Detail != reason || len(p.Reason()) > 40 {
+				t.Fatal("resume lost its complete metadata refusal", err, p.Detail)
+			}
+			r, err := f.runs.Run(t.Context(), h.RunID)
+			if err != nil || r.Assistance.Patch.State == "blocked" {
+				t.Fatal("hold-local refusal blocked the run patch", r.Assistance.Patch, err)
+			}
+		})
+	}
+}
