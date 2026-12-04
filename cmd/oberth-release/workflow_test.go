@@ -70,6 +70,7 @@ func ownPolicy() argoworkflow.Policy {
 // walkPolicy adds the VM capability only the walk asks for.
 func walkPolicy() argoworkflow.Policy {
 	p := ownPolicy()
+	p.PVCClaims["walk-cache"] = true
 	p.Capability = &argoworkflow.Capability{Namespace: "oberth-walk", ServiceAccount: "vm-executor", ResourceKinds: []argoworkflow.ResourceKind{
 		{APIVersion: "kubevirt.io/v1", Kind: "VirtualMachineInstance", Actions: []string{"create", "delete"}},
 		{APIVersion: "v1", Kind: "PersistentVolumeClaim", Actions: []string{"create", "delete"}},

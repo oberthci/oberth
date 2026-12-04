@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	core "k8s.io/api/core/v1"
 )
 
 type holdVolumeOrdering struct {
@@ -39,7 +40,7 @@ func (o *holdVolumeOrdering) visitTarget(n *node, c *call, route []*call, uncert
 	if n == nil || o.uncertain[n] {
 		return
 	}
-	uncertain = uncertain || o.reachable[n] || n.template.Daemon != nil && *n.template.Daemon || holdFailureContinuation(n.template)
+	uncertain = uncertain || o.reachable[n] || holdMayStillRun(n.template) || holdFailureContinuation(n.template)
 	o.uncertain[n] = uncertain
 	if !o.reachable[n] {
 		o.routes[n] = append(slices.Clone(route), c)
@@ -53,6 +54,16 @@ func (o *holdVolumeOrdering) visitTarget(n *node, c *call, route []*call, uncert
 	for _, child := range n.calls {
 		o.visit(child, o.routes[n], uncertain || retry != nil)
 	}
+}
+
+func holdMayStillRun(t *wf.Template) bool {
+	// Without a static termination proof, companions may outlive main.
+	if t.Daemon != nil && *t.Daemon || len(t.Sidecars) > 0 || t.ContainerSet != nil && len(t.ContainerSet.Containers) > 1 {
+		return true
+	}
+	return slices.ContainsFunc(t.InitContainers, func(c wf.UserContainer) bool {
+		return c.RestartPolicy != nil && *c.RestartPolicy == core.ContainerRestartPolicyAlways
+	})
 }
 
 func holdFailureContinuation(t *wf.Template) bool {
@@ -109,6 +120,9 @@ func holdDivergentCalls(a, b []*call) (*node, *call, *call) {
 }
 
 func holdVolumeDependencies(n *node) map[*call]map[*call]bool {
+	if holdFailureContinuation(n.template) {
+		return nil
+	}
 	parents := map[*call]map[*call]bool{}
 	named := map[string]*call{}
 	for _, c := range n.calls {

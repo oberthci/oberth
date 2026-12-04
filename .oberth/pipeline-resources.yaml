@@ -1,4 +1,4 @@
-# The objects .oberth/build.yaml and .oberth/release.yaml read, and nothing else.
+# The objects build.yaml, walk-vm.yaml and release.yaml read, and nothing else.
 # Replace every REPLACE_WITH_* value, then apply this file in the pipeline namespace.
 # Creating an object grants no access: run the grant and secret lines the refusals
 # print, listed in docs/releasing.md. Store the private names policy and the
@@ -23,6 +23,17 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: build-lint-cache
+  namespace: REPLACE_WITH_PIPELINE_NAMESPACE
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: REPLACE_WITH_CACHE_STORAGE_CLASS
+  resources:
+    requests: {storage: REPLACE_WITH_CACHE_SIZE}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: walk-cache
   namespace: REPLACE_WITH_PIPELINE_NAMESPACE
 spec:
   accessModes: [ReadWriteOnce]

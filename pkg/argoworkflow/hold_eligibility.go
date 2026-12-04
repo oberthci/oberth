@@ -39,7 +39,8 @@ func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
 }
 
 func (g *graph) holdSecretIntent(n *node) bool {
-	return g.nodeUsesCredentials(n) || holdReadsSecret(n.template, g.workflow.Spec.Volumes) || n.template.Resource != nil || n.template.ServiceAccountName != ""
+	t := n.template
+	return g.nodeUsesCredentials(n) || holdReadsSecret(t, g.workflow.Spec.Volumes) || holdResourceSecret(t) || t.ServiceAccountName != "" && holdHasOutputs(t)
 }
 
 var holdTemplateTag = regexp.MustCompile(`(?s)\{\{.*?\}\}`)

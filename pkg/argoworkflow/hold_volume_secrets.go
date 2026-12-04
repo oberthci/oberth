@@ -67,6 +67,12 @@ func (f *holdArtifactFlow) linkSharedVolume(mounts map[*node]bool, perRun bool) 
 			// can retain secret bytes from previous or concurrent runs.
 			if !perRun || !f.order.before(consumer, producer) {
 				from := slot{producer, "use"}
+				// An explicit account can write credential-derived bytes to a
+				// volume even when it declares no output parameters/artifacts.
+				if producer.template.ServiceAccountName != "" {
+					from = slot{producer, "volume-writer"}
+					f.add(from, holdSecretProducer)
+				}
 				f.volumeLinks[from] = append(f.volumeLinks[from], holdVolumeLink{slot{consumer, "use"}, perRun})
 			}
 		}

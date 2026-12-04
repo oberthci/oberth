@@ -27,7 +27,7 @@ func checkNestedFailureDepends(t *testing.T, invocation, wrapper, expression str
 	document, err := json.Marshal(w)
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document, templates...).View()
-	safe := expression == "" || expression == "consume.Succeeded" || expression == "(consume.Succeeded && consume.Succeeded)"
+	safe := expression == "" || expression == "consume" || expression == "consume.Succeeded" || expression == "(consume.Succeeded && consume.Succeeded)"
 	found := false
 	for _, entry := range view.Plan.Entries {
 		if entry.Name == "consume" {

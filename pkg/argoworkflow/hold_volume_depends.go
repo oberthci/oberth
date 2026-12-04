@@ -17,7 +17,8 @@ func holdDependsTasks(task *wf.DAGTask, named map[string]*call) ([]string, bool)
 		return nil, false
 	}
 	for _, name := range dependencies {
-		if named[name] == nil || name == task.Name {
+		c := named[name]
+		if c == nil || c.target == nil || name == task.Name || holdMayStillRun(c.target.template) {
 			return nil, false
 		}
 	}
@@ -31,7 +32,7 @@ func holdSuccessDependencies(task *wf.DAGTask) ([]string, bool) {
 	dependencies := append([]string{}, task.Dependencies...)
 	expression := holdDependsOperand.ReplaceAllStringFunc(task.Depends, func(operand string) string {
 		parts := strings.Split(operand, ".")
-		if len(parts) != 2 || parts[1] != "Succeeded" {
+		if len(parts) == 2 && parts[1] != "Succeeded" {
 			dependencies = append(dependencies, "")
 		}
 		dependencies = append(dependencies, parts[0])
@@ -53,7 +54,9 @@ func holdSuccessDependencies(task *wf.DAGTask) ([]string, bool) {
 	ast.Walk(&tree.Node, &visitor)
 	// Completion alone is insufficient: native retry/resume can replay a
 	// failed ancestor on the kept claim after a secret writer has run. Only
-	// positive success conjunctions (or plain dependencies) prove ordering.
+	// positive success conjunctions prove ordering. Bare names (including
+	// dependencies) also accept Skipped, which wrote nothing, and Daemoned;
+	// holdDependsTasks excludes templates that can still be running.
 	return dependencies, visitor.valid
 }
 

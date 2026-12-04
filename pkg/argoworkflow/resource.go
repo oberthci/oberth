@@ -125,11 +125,13 @@ func resourceEnvelope(r *wfv1.ResourceTemplate, namespace string) (map[string]an
 	}
 	return object, envelopeNames(object, meta)
 }
+
+var resourceEncodedInput = regexp.MustCompile(`^{{=sprig\.b64enc\(inputs\.parameters\['([A-Za-z0-9_-]+)'\]\)}}$`)
+
 func resourceDataExpressions(node *yamlv3.Node) int {
 	count := 0
 	if strings.Contains(node.Value, "{{") {
-		encoded := regexp.MustCompile(`^{{=sprig\.b64enc\(inputs\.parameters\['[A-Za-z0-9_-]+'\]\)}}$`)
-		if node.Kind != yamlv3.ScalarNode || node.Style != yamlv3.DoubleQuotedStyle || node.Tag != "!!str" || !encoded.MatchString(node.Value) {
+		if node.Kind != yamlv3.ScalarNode || node.Style != yamlv3.DoubleQuotedStyle || node.Tag != "!!str" || !resourceEncodedInput.MatchString(node.Value) {
 			return -1
 		}
 		count++

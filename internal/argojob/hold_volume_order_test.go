@@ -128,7 +128,7 @@ func TestHoldSharedVolumeDependsAdmission(t *testing.T) {
 	}{
 		{"consume.Succeeded", true},
 		{"(consume.Succeeded && other.Succeeded)", true},
-		{"consume", false},
+		{"consume", true},
 		{"consume.Failed", false},
 		{"consume.Errored", false},
 		{"consume.Skipped", false},

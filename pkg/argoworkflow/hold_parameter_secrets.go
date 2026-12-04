@@ -75,6 +75,12 @@ func (f *holdArtifactFlow) parameterReference(parent *node, to slot, reference s
 	parts := strings.Split(reference, ".")
 	switch {
 	case strings.HasPrefix(reference, "="):
+		// Admission permits this exact resource-manifest encoding. Base64
+		// preserves the named input's provenance, including secret taint.
+		if match := resourceEncodedInput.FindStringSubmatch("{{" + reference + "}}"); parent != nil && parent.template.Resource != nil && match != nil {
+			f.inputParameterReference(parent, to, []string{"inputs", "parameters", match[1]})
+			return
+		}
 		// Computed and indexed references need not expose a statically named
 		// producer. Refuse rather than certify an expression's data origin.
 		f.expression(to, strings.TrimPrefix(reference, "="))

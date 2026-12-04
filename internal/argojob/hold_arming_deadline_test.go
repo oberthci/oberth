@@ -130,6 +130,12 @@ func prepareDeadlineHold(t *testing.T, w *wf.Workflow) *admissioncontract.Prepar
 
 func prepareDeadlineDocument(t *testing.T, document []byte, templates ...*wf.WorkflowTemplate) *admissioncontract.PreparedAdmission {
 	t.Helper()
+	policy := argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "ci", PVCClaims: map[string]bool{"build-cache": true, "build-lint-cache": true}, SecretstoreAddress: secretDelivery().Address}
+	return prepareArmingDocument(t, document, policy, templates...)
+}
+
+func prepareArmingDocument(t *testing.T, document []byte, policy argoworkflow.Policy, templates ...*wf.WorkflowTemplate) *admissioncontract.PreparedAdmission {
+	t.Helper()
 	sha, blob := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	r := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: "forge/org/repo", RunID: "run-0000000000000001", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: "forge/org/repo", Commit: sha}, ObjectSHA: sha, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(document)},
@@ -137,12 +143,16 @@ func prepareDeadlineDocument(t *testing.T, document []byte, templates ...*wf.Wor
 	for _, path := range []string{"oberth/policy/names", "oberth/policy/identity"} {
 		r.Grants = append(r.Grants, admissioncontract.GrantEvidence{Repository: r.Repository, File: r.SelectedFile, Step: "lint-and-guards-pass", Kind: "secret", Path: path, Revision: "operator-approval", State: admissioncontract.StateVerified})
 	}
-	e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid", account(t, identityname.StepCI, "lint-and-guards-pass"): "lint-uid"}}})
+	accounts := map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid", account(t, identityname.StepCI, "lint-and-guards-pass"): "lint-uid"}
+	if policy.Capability != nil {
+		r.IdentityRequest.ResourceAccount = policy.Capability.ServiceAccount
+		accounts[policy.Capability.ServiceAccount] = "resource-uid"
+	}
+	e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: accounts}})
 	hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repository, File: r.SelectedFile, Assist: true, HoldTTL: 20 * time.Minute, HelperImage: secretHelperTestImage})
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: r.SourceReceipt.Revision, Export: sourcecontract.Export{Ref: sourcecontract.Ref{Name: r.Ref, ObjectSHA: sha, CommitSHA: sha}, DefaultBranch: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha}}}, nil
 	}
-	policy := argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "ci", PVCClaims: map[string]bool{"build-cache": true, "build-lint-cache": true}, SecretstoreAddress: secretDelivery().Address}
 	if len(templates) > 0 {
 		policy.TemplateGetter = func(_ context.Context, name string) (*wf.WorkflowTemplate, error) {
 			for _, template := range templates {

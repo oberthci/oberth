@@ -13,7 +13,7 @@ spec:
         resources: {requests: {storage: 6Gi}}
   volumes:
     - name: cache
-      persistentVolumeClaim: {claimName: build-cache}
+      persistentVolumeClaim: {claimName: walk-cache}
   templateDefaults:
     container:
       image: golang@sha256:7202554ed358a37f41c44e4910ae29bbc5ef0715f289ac637218adbb0ca132dd

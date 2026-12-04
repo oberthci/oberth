@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+spec:
+  entrypoint: matrix
+  templates:
+    - name: matrix
+      dag:
+        tasks:
+          - {name: vm-amd64, template: vm, arguments: {parameters: [{name: arch, value: amd64}]}}
+          - {name: vm-arm64, template: vm, arguments: {parameters: [{name: arch, value: arm64}]}}
+          - {name: test-amd64, template: test, depends: vm-amd64, arguments: {parameters: [{name: vm, value: '{{tasks.vm-amd64.outputs.parameters.name}}'}]}}
+          - {name: test-arm64, template: test, depends: vm-arm64, arguments: {parameters: [{name: vm, value: '{{tasks.vm-arm64.outputs.parameters.name}}'}]}}
+    - name: vm
+      inputs:
+        parameters: [{name: arch}]
+      resource:
+        action: create
+        manifest: |
+          apiVersion: kubevirt.io/v1
+          kind: VirtualMachineInstance
+          metadata: {generateName: '{{workflow.name}}-', namespace: oberth-walk}
+      outputs:
+        parameters:
+          - {name: name, valueFrom: {jsonPath: '{.metadata.name}'}}
+    - name: test
+      inputs:
+        parameters: [{name: vm}]
+      container:
+        image: example.test/vm-test:1
+        command: [sh, -ec]
+        args: ['test -n "$VM"']
+        env: [{name: VM, value: '{{inputs.parameters.vm}}'}]

@@ -52,12 +52,12 @@ const (
 	walkResourcesFile  = "../../.oberth/resources/walk-vm.yaml"
 )
 
-// The build's file holds exactly what build and release read; the walk's
-// objects live in their own file beside the walk.
+// Pipeline resources hold exactly what build, release and walk read; the
+// walk's deployment namespace objects live in their own file beside the walk.
 func TestPipelineObjectsSupplyWorkflowReferences(t *testing.T) {
 	objects := pipelineResources(t, buildResourcesFile)
 	used := map[string]bool{}
-	for _, name := range []string{"build", "release"} {
+	for _, name := range []string{"build", "release", "walk"} {
 		workflow, err := argoworkflow.Decode(ownWorkflow(t, name))
 		if err != nil {
 			t.Fatal(err)
@@ -66,7 +66,7 @@ func TestPipelineObjectsSupplyWorkflowReferences(t *testing.T) {
 	}
 	for key := range objects {
 		if !used[key] {
-			t.Fatal("pipeline resources hold an object the build and release never read", key)
+			t.Fatal("pipeline resources hold an object no workflow reads", key)
 		}
 	}
 	walk, err := argoworkflow.Decode(ownWorkflow(t, "walk"))
