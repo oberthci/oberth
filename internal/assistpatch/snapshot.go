@@ -23,7 +23,8 @@ type inventory struct {
 	entries int
 }
 
-// SnapshotRoot hashes once at hold entry. It never retains pre-hold file bodies.
+// SnapshotRoot hashes source files and guarded Git metadata without retaining bodies.
+// The hold owner separately saves the index for restoration after quiescing writers.
 func SnapshotRoot(ctx context.Context, root string) (Snapshot, error) {
 	inv := inventory{ctx: ctx, root: root, files: Snapshot{}}
 	err := filepath.WalkDir(root, inv.visit)

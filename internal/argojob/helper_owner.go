@@ -22,6 +22,7 @@ type holdOwner struct {
 	scanStatus      atomic.Pointer[holdOwner]
 	commandDuration time.Duration
 	snapshot        assistpatch.Snapshot
+	gitIndex        *assistpatch.GitIndex
 	manifest        assistpatch.Manifest
 	delivered       map[string]assistpatch.Stamp
 	candidate       assistpatch.Capture

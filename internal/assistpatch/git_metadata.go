@@ -5,17 +5,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 )
 
 // GitMetadataReason refuses an unreviewable change to the held Git repository.
 const GitMetadataReason = "git metadata changed in hold"
 
-// gitMetadataStamp covers the complete tree, including objects and refs, with
-// semantic index entries so Git's stat/cache refreshes do not invalidate holds.
+// gitMetadataStamp covers the complete tree, including objects and refs, except
+// the index and its lock, which the hold owner restores after quiescing writers.
 // Config includes can name arbitrary files, so other exclusions leave gaps.
 // Only hashes and modes are retained; metadata never enters the source patch.
 func gitMetadataStamp(ctx context.Context, root string) (Stamp, error) {
@@ -36,6 +34,9 @@ func gitMetadataStamp(ctx context.Context, root string) (Stamp, error) {
 		if err != nil {
 			return Unavailable()
 		}
+		if restoredGitMetadata(name) {
+			return skipRestoredMetadata(d)
+		}
 		info, err := d.Info()
 		if err != nil {
 			return Unavailable()
@@ -44,7 +45,7 @@ func gitMetadataStamp(ctx context.Context, root string) (Stamp, error) {
 			_, _ = fmt.Fprintf(h, "%q:dir:%o\n", filepath.ToSlash(name), info.Mode())
 			return nil
 		}
-		s, err := gitMetadataFile(ctx, p, d, name == "index")
+		s, err := fileStamp(ctx, p, d)
 		if err != nil {
 			return err
 		}
@@ -58,26 +59,11 @@ func gitMetadataStamp(ctx context.Context, root string) (Stamp, error) {
 	return Stamp{Digest: hex.EncodeToString(h.Sum(nil))}, err
 }
 
-func gitMetadataFile(ctx context.Context, path string, d fs.DirEntry, index bool) (Stamp, error) {
-	if !index || !d.Type().IsRegular() {
-		return fileStamp(ctx, path, d)
-	}
-	digest, err := gitIndexFile(ctx, path)
-	return Stamp{Digest: digest}, err
-}
+func restoredGitMetadata(name string) bool { return name == "index" || name == "index.lock" }
 
-func gitIndexFile(ctx context.Context, path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", Unavailable()
+func skipRestoredMetadata(d fs.DirEntry) error {
+	if d.IsDir() {
+		return filepath.SkipDir
 	}
-	data, readErr := io.ReadAll(&contextReader{ctx: ctx, r: io.LimitReader(f, (64<<20)+1)})
-	closeErr := f.Close()
-	if readErr != nil || closeErr != nil {
-		return "", Unavailable()
-	}
-	if len(data) > 64<<20 {
-		return "", Refuse(GitMetadataReason)
-	}
-	return gitIndexDigest(data)
+	return nil
 }

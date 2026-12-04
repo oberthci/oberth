@@ -9,7 +9,7 @@ import (
 )
 
 func TestAssistPatchRefusesGitMetadataChanges(t *testing.T) {
-	for _, name := range []string{"config", "config.worktree", "hooks/pre-commit", "info/attributes", "objects/included-config", "index", "refs/heads/main"} {
+	for _, name := range []string{"config", "config.worktree", "hooks/pre-commit", "info/attributes", "objects/included-config", "refs/heads/main", "packed-refs", "modules/config", "objects/info/alternates"} {
 		for _, change := range []string{"add", "edit", "delete", "exec"} {
 			t.Run(name+"/"+change, func(t *testing.T) {
 				checkGitMetadataChange(t, name, change)
@@ -24,9 +24,6 @@ func checkGitMetadataChange(t *testing.T, name, change string) {
 	path := ".git/" + name
 	if change != "add" {
 		put(t, root, path, []byte("before\n"))
-		if name == "index" {
-			put(t, root, path, testGitIndex(indexFixture{version: 2}))
-		}
 	}
 	before, err := SnapshotRoot(t.Context(), root)
 	if err != nil {

@@ -28,6 +28,9 @@ func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 	if o.runtime.env("OBERTH_HOLD_SOURCE") != "1" {
 		return nil
 	}
+	if err := o.gitIndex.Restore(ctx, o.sourceRoot()); err != nil {
+		return sourceChangedRefusal(err)
+	}
 	if !o.captured {
 		return &holdFrame{Type: "refused", Refusal: "hold_source_unsealed", Reason: "source capture required"}
 	}

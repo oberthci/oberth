@@ -33,7 +33,11 @@ func (o *holdOwner) captureEntry(ctx context.Context) {
 		// and inspections can write this path after the first hold entry.
 		o.manifestErr = o.readManifest()
 	}
+	o.gitIndex = nil
 	o.snapshot, o.captureErr = assistpatch.SnapshotRoot(ctx, o.sourceRoot())
+	if o.captureErr == nil {
+		o.gitIndex, o.captureErr = assistpatch.SaveGitIndex(ctx, o.sourceRoot())
+	}
 }
 func (o *holdOwner) readManifest() error {
 	f, err := os.OpenFile(filepath.Join(o.runtime.root, assistpatch.ManifestFile), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -126,6 +130,9 @@ func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
 	if op == "capture" {
 		o.stopLocked()
 		if err := o.quiesce(ctx); err != nil {
+			return nil, err
+		}
+		if err := o.gitIndex.Restore(ctx, o.sourceRoot()); err != nil {
 			return nil, err
 		}
 	}
