@@ -26,8 +26,8 @@ func TestAssistUnsealedOwnerCannotUseSealedCycleToRerun(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "a"), []byte("unreviewed edit\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.fold(t, h); err != nil {
-		t.Fatal("durable cycle should skip another fold", err)
+	if err := f.fold(t, h); err == nil {
+		t.Fatal("changed capture recovered an older sealed patch")
 	}
 	checkUnsealedDispatch(t, f, h)
 }

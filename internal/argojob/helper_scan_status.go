@@ -12,6 +12,8 @@ func (o *holdOwner) publishStatusLocked(scanning bool) {
 		results: maps.Clone(o.results), originalExit: o.originalExit,
 		commandDuration: o.commandDuration, closed: o.closed,
 		closing: o.closing && !scanning, captured: o.captured, rerun: o.rerun,
+		rerunRefusal: o.rerunRefusal,
+		pendingRerun: o.pendingRerun,
 	})
 }
 

@@ -25,6 +25,9 @@ func (o *holdOwner) replyLocked(r holdRequest) holdFrame {
 	return f
 }
 func (o *holdOwner) receiptLocked(r holdRequest) holdFrame {
+	if r.Op == "status" && o.rerunRefusal != nil && o.rerunRefusal.Generation == r.Generation && o.rerunRefusal.OperationID == r.OperationID {
+		return *o.rerunRefusal
+	}
 	if result, ok := o.results[r.Generation]; ok && result.OperationID == r.OperationID && (r.Op == "rerun" || r.Op == "status") {
 		return holdFrame{Type: "result", Generation: result.Generation, OperationID: result.OperationID, Code: result.ExitCode, Results: []model.HoldResult{result}}
 	}
@@ -39,6 +42,7 @@ func (o *holdOwner) receiptLocked(r holdRequest) holdFrame {
 }
 func (o *holdOwner) statusFrame(id string) holdFrame {
 	f := holdFrame{Generation: o.generation, OperationID: id, HeldSince: o.since, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.remainingLocked().Milliseconds()), TTLPaused: !o.pausedAt.IsZero(), OriginalExit: o.originalExit, CommandDurationMS: o.commandDuration.Milliseconds()}
+	f.Checking = o.pendingRerun != nil && o.pendingRerun.OperationID == id && o.pendingRerun.Generation == o.generation
 	for _, result := range o.results {
 		f.Results = append(f.Results, result)
 	}

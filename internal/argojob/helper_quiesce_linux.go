@@ -1,0 +1,174 @@
+package argojob
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/oberthci/oberth/internal/assistpatch"
+)
+
+// The wrapper runs in main itself, with main's PID namespace and credentials.
+// Sessions and process groups are irrelevant: detached authored processes and
+// runtime-injected RPC clients are both killed. Clients recover the saved reply
+// through a later exec. A process with different credentials that we cannot kill
+// makes the capture/rerun fail closed.
+func quiesceHoldProcesses(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	proc, err := holdProcessTable()
+	if err != nil {
+		return err
+	}
+	defer proc.Close()
+	for {
+		if ctx.Err() != nil {
+			return assistpatch.Refuse("hold processes remain")
+		}
+		remaining, err := killHoldProcesses(ctx, proc)
+		if err != nil {
+			if ctx.Err() != nil {
+				return assistpatch.Refuse("hold processes remain")
+			}
+			return assistpatch.Refuse("hold process scan unavailable")
+		}
+		if !remaining {
+			return nil
+		}
+		timer := time.NewTimer(10 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return assistpatch.Refuse("hold processes remain")
+		case <-timer.C:
+		}
+	}
+}
+
+func holdProcessTable() (*os.File, error) {
+	proc, err := os.OpenFile("/proc", os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, assistpatch.Refuse("hold process scan unavailable")
+	}
+	var filesystem syscall.Statfs_t
+	valid := syscall.Fstatfs(int(proc.Fd()), &filesystem) == nil && filesystem.Type == procFilesystem
+	// A foreign PID namespace's procfs must not supply our signal targets.
+	_, parent, err := holdProcessRecord(proc, "self/stat", os.Getpid())
+	if !valid || err != nil || parent != os.Getppid() {
+		_ = proc.Close()
+		return nil, assistpatch.Refuse("hold process scan unavailable")
+	}
+	return proc, nil
+}
+
+func holdProtectedProcesses(proc *os.File) (map[int]bool, error) {
+	protected := map[int]bool{}
+	for pid := os.Getpid(); pid > 0; {
+		if protected[pid] {
+			return nil, errors.New("invalid process ancestry")
+		}
+		protected[pid] = true
+		_, parent, err := holdProcessStat(proc, pid)
+		if err != nil {
+			return nil, err
+		}
+		pid = parent
+	}
+	return protected, nil
+}
+
+func killHoldProcesses(ctx context.Context, proc *os.File) (bool, error) {
+	protected, err := holdProtectedProcesses(proc)
+	if err != nil {
+		return false, err
+	}
+	if _, err := proc.Seek(0, 0); err != nil {
+		return false, err
+	}
+	remaining := false
+	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		names, err := proc.Readdirnames(128)
+		if errors.Is(err, io.EOF) {
+			return remaining, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		for _, name := range names {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
+			live, err := killHoldProcess(proc, name, protected)
+			if err != nil {
+				return false, err
+			}
+			remaining = remaining || live
+		}
+	}
+}
+
+func killHoldProcess(proc *os.File, name string, protected map[int]bool) (bool, error) {
+	pid, err := strconv.Atoi(name)
+	if err != nil || pid <= 0 || protected[pid] {
+		return false, nil
+	}
+	state, _, err := holdProcessStat(proc, pid)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// Zombies cannot execute or write. Reaping here would race exec.Cmd.Wait.
+	if state == "Z" || state == "X" {
+		return false, nil
+	}
+	err = syscall.Kill(pid, syscall.SIGKILL)
+	if err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, syscall.EPERM) {
+		return false, err
+	}
+	return true, nil
+}
+
+func holdProcessStat(proc *os.File, pid int) (string, int, error) {
+	return holdProcessRecord(proc, fmt.Sprintf("%d/stat", pid), pid)
+}
+
+func holdProcessRecord(proc *os.File, path string, pid int) (string, int, error) {
+	fd, err := syscall.Openat(int(proc.Fd()), path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return "", 0, err
+	}
+	f := os.NewFile(uintptr(fd), "process stat")
+	defer f.Close()
+	var filesystem syscall.Statfs_t
+	if syscall.Fstatfs(fd, &filesystem) != nil || filesystem.Type != procFilesystem {
+		return "", 0, errors.New("invalid process filesystem")
+	}
+	body, err := io.ReadAll(io.LimitReader(f, 4096))
+	if err != nil || !strings.HasPrefix(string(body), strconv.Itoa(pid)+" (") {
+		return "", 0, errors.New("invalid process stat")
+	}
+	end := strings.LastIndexByte(string(body), ')')
+	if end < 0 {
+		return "", 0, errors.New("invalid process stat")
+	}
+	fields := strings.Fields(string(body[end+1:]))
+	if len(fields) < 2 {
+		return "", 0, errors.New("invalid process stat")
+	}
+	parent, err := strconv.Atoi(fields[1])
+	if err != nil || parent < 0 {
+		return "", 0, errors.New("invalid process parent")
+	}
+	return fields[0], parent, nil
+}

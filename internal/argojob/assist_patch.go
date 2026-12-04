@@ -30,31 +30,58 @@ func mainBinding(r stateport.Run) (sourcecontract.Binding, bool) {
 func (e *Executor) patchRPC(ctx context.Context, h model.LiveHold, op string, value any) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	call := holdPatchCall{op: op, id: "patch-" + op, value: value}
+	err, complete := e.patchCall(ctx, h, call)
+	if op == "capture" && !complete {
+		retry, cancelRetry := context.WithTimeout(ctx, holdRecoveryGrace)
+		defer cancelRetry()
+		// The process sweep deliberately kills the requesting main-container
+		// exec. Read the stored result without replaying the capture.
+		for {
+			if !waitHoldRecovery(retry) {
+				return assistpatch.Unavailable()
+			}
+			call.op = "capture-result"
+			err, complete = e.patchCall(ctx, h, call)
+			if complete {
+				break
+			}
+		}
+	}
+	return err
+}
+
+type holdPatchCall struct {
+	op, id string
+	value  any
+}
+
+func (e *Executor) patchCall(ctx context.Context, h model.LiveHold, call holdPatchCall) (error, bool) {
 	out, diagnostic := &boundedOutput{limit: assistpatch.MaxWire}, &boundedOutput{limit: 4096}
-	id := "patch-" + op
-	command, err := e.patchOperation(ctx, h, op, id)
+	command, err := e.patchOperation(ctx, h, call.op, call.id)
 	if err != nil {
-		return err
+		return err, true
 	}
 	err = e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: out, Err: diagnostic})
 	f, _, ok := holdReply(diagnostic.body.Bytes())
+	matched := ok && f.Generation == h.Generation && f.OperationID == call.id
 	if err != nil || !ok || f.Type != "exit" || f.Code != 0 || out.truncated {
-		return patchRPCFailure(f, ok)
+		return patchRPCFailure(f, matched), matched
 	}
-	if f.Generation != h.Generation || f.OperationID != id {
-		return assistpatch.Unavailable()
+	if !matched {
+		return assistpatch.Unavailable(), false
 	}
-	if value != nil && json.Unmarshal(out.body.Bytes(), value) != nil {
-		return assistpatch.Unavailable()
+	if call.value != nil && json.Unmarshal(out.body.Bytes(), call.value) != nil {
+		return assistpatch.Unavailable(), true
 	}
-	return nil
+	return nil, true
 }
 func patchRPCFailure(f holdFrame, ok bool) error {
 	if ok && f.Type == "refused" {
 		switch f.Reason {
 		case assistpatch.CaptureReason:
 			return assistpatch.CaptureUnavailable()
-		case "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved":
+		case "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved", "hold processes remain", "hold process scan unavailable":
 			return assistpatch.Refuse(f.Reason)
 		}
 	}
@@ -188,7 +215,7 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 		return err
 	}
 	if cycle.Patch.State == "sealed" {
-		return nil
+		return e.ensureSealedCapture(ctx, q, r, cycle)
 	}
 	var capture assistpatch.Capture
 	prepared := false

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/assistpatch"
@@ -105,11 +106,51 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 		}
 	}
 	// Query the exact receipt after a lost reply. Never replay within recovery.
-	status, statusErr := e.holdOperationStatus(ctx, h, id)
-	if statusErr == nil && (status.Type == "result" || status.Type == "rerunning") {
+	status, statusErr := e.recoverHoldDispatch(ctx, h, id)
+	if statusErr == nil && holdReplyMatches(status, h, id) {
 		return nil
 	}
+	if statusErr == nil {
+		if refusal := holdInputRefusal(status, h, id); refusal != nil {
+			return refusal
+		}
+	}
 	return publicerr.New(publicerr.Unavailable, "fix dispatch unknown", "Read the current hold before explicitly requesting another fix.", errors.Join(err, statusErr))
+}
+
+func (e *Executor) recoverHoldDispatch(ctx context.Context, h model.LiveHold, id string) (holdFrame, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	retry, cancelRetry := context.WithTimeout(ctx, holdRecoveryGrace)
+	defer cancelRetry()
+	waiting := retry
+	for {
+		if !waitHoldRecovery(waiting) {
+			return holdFrame{}, waiting.Err()
+		}
+		frame, err := e.holdOperationStatus(ctx, h, id)
+		if err == nil && !frame.Checking {
+			return frame, nil
+		}
+		if err == nil {
+			waiting = ctx
+		}
+	}
+}
+
+// Cover the two-second sweep without turning an unavailable helper into a
+// full scan timeout. A confirmed in-progress scan keeps its own longer bound.
+const holdRecoveryGrace = 2500 * time.Millisecond
+
+func waitHoldRecovery(ctx context.Context) bool {
+	timer := time.NewTimer(50 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
 }
 
 func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
@@ -128,6 +169,10 @@ func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
 		reason = "input check canceled"
 	case "hold_inputs_unavailable":
 		reason = "input artifacts unavailable"
+	case "hold_source_changed":
+		reason = "captured source changed"
+	case "hold_processes_remain":
+		reason = "hold processes remain"
 	default:
 		return nil
 	}
@@ -139,7 +184,7 @@ func (e *Executor) holdOperationStatus(ctx context.Context, h model.LiveHold, id
 	output := &boundedOutput{limit: 1 << 20}
 	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "status", id), Out: &boundedOutput{limit: 4096}, Err: output})
 	frame, _, ok := holdReply(output.body.Bytes())
-	if err != nil || !ok || frame.Generation != h.Generation || frame.OperationID != id {
+	if !ok || err != nil && frame.Type != "refused" || frame.Generation != h.Generation || frame.OperationID != id {
 		return holdFrame{}, notHeld(err)
 	}
 	return frame, nil

@@ -25,6 +25,7 @@ type HoldIO struct {
 }
 type holdRuntime struct {
 	start           func([]string) (*inspection, error)
+	quiesce         func(context.Context) error
 	root            string
 	sourceRoot      string
 	env             func(string) string
@@ -52,7 +53,7 @@ func holdEntry(ctx context.Context, args []string, streams HoldIO, root string) 
 	signals := make(chan os.Signal, 32)
 	signal.Notify(signals)
 	defer signal.Stop(signals)
-	runtime := holdRuntime{root: root, start: startInspection, env: os.Getenv, now: clock.RealClock{}.Now, after: time.After, signals: signals, rerunPeer: serverRerunPeer}
+	runtime := holdRuntime{root: root, start: startInspection, quiesce: quiesceHoldProcesses, env: os.Getenv, now: clock.RealClock{}.Now, after: time.After, signals: signals, rerunPeer: serverRerunPeer}
 	return runtime.dispatch(ctx, args, streams)
 }
 func (r holdRuntime) dispatch(ctx context.Context, args []string, streams HoldIO) int {

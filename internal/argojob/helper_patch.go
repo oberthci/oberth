@@ -72,10 +72,12 @@ func (o *holdOwner) acceptCapture() {
 	}
 	o.candidate = assistpatch.Capture{}
 	o.captured = false
+	o.captureReply = nil
 }
 func (o *holdOwner) unseal() {
 	o.captured = false
 	o.candidate = assistpatch.Capture{}
+	o.captureReply = nil
 	if o.closing && !o.closed {
 		o.closing = false
 		o.stopped = make(chan struct{})
@@ -101,34 +103,37 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 	if r.ManifestDigest == "" || r.ManifestDigest != o.manifestDigest {
 		o.manifestErr = assistpatch.CaptureUnavailable()
 	}
+	if r.Op == "capture-result" {
+		o.sendCaptureReply(r, stream)
+		return
+	}
 	value, err := o.patchValue(ctx, r.Op)
-	if err != nil {
-		if r.Op == "capture" {
+	if r.Op == "capture" {
+		if err != nil {
 			o.unseal()
 		}
-		_ = stream.send(holdFrame{Type: "refused", Reason: publicerr.Classify(err).Reason()})
+		// Cleanup also kills the requesting exec. Keep its exact result for a
+		// subsequent read, including refusals, without repeating the capture.
+		o.captureReply = &holdCaptureReply{generation: r.Generation, id: r.OperationID, digest: r.ManifestDigest, value: value, err: err}
+	}
+	if err != nil {
+		_ = stream.send(holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Reason: publicerr.Classify(err).Reason()})
 		return
 	}
 	sendPatchValue(stream, value, holdFrame{Type: "exit", Generation: o.generation, OperationID: r.OperationID})
 }
 func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
+	if op == "capture" {
+		o.stopLocked()
+		if err := o.quiesce(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if o.snapshot == nil || o.captureErr != nil {
 		return nil, assistpatch.Unavailable()
 	}
 	if o.manifestErr != nil {
-		// Without delivery policy, only a byte-for-byte unchanged workspace can
-		// resume safely. Never infer ignore rules or authorized patch preimages.
-		if op != "capture" {
-			return nil, o.manifestErr
-		}
-		o.stopLocked()
-		now, err := assistpatch.SnapshotRoot(ctx, o.sourceRoot())
-		if err != nil || !maps.Equal(o.snapshot, now) {
-			return nil, assistpatch.CaptureUnavailable()
-		}
-		o.captured = true
-		o.candidate = assistpatch.Capture{}
-		return o.candidate, nil
+		return o.unchangedCapture(ctx, op)
 	}
 	if op == "rehydrate" {
 		files, err := assistpatch.Rehydrate(ctx, o.sourceRoot(), o.snapshot, o.manifest)
@@ -144,12 +149,50 @@ func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
 		candidate.Delivered = o.delivered
 		return candidate, err
 	}
-	o.stopLocked()
 	o.captured = true
 	var err error
 	o.candidate, err = assistpatch.CollectSource(ctx, o.sourceRoot(), o.snapshot, assistpatch.SourcePolicy{Ignores: o.manifest.Ignores, IgnoredTracked: o.manifest.IgnoredTracked, Tracked: o.manifest.Tracked, Excludes: excludes})
 	o.candidate.Delivered = o.delivered
 	return o.candidate, err
+}
+
+func (o *holdOwner) unchangedCapture(ctx context.Context, op string) (any, error) {
+	// Without delivery policy, only a byte-for-byte unchanged workspace can
+	// resume safely. Never infer ignore rules or authorized patch preimages.
+	if op != "capture" {
+		return nil, o.manifestErr
+	}
+	now, err := assistpatch.SnapshotRoot(ctx, o.sourceRoot())
+	if err != nil || !maps.Equal(o.snapshot, now) {
+		return nil, assistpatch.CaptureUnavailable()
+	}
+	o.captured = true
+	o.candidate = assistpatch.Capture{}
+	return o.candidate, nil
+}
+
+type holdCaptureReply struct {
+	generation int64
+	id         string
+	digest     string
+	value      any
+	err        error
+}
+
+func (o *holdOwner) sendCaptureReply(r holdRequest, stream *holdStream) {
+	reply := o.captureReply
+	frame := holdFrame{Type: "exit", Generation: r.Generation, OperationID: r.OperationID}
+	if reply == nil || reply.generation != r.Generation || reply.id != r.OperationID || reply.digest != r.ManifestDigest {
+		frame.Type, frame.Reason = "refused", "capture result unavailable"
+		_ = stream.send(frame)
+		return
+	}
+	if reply.err != nil {
+		frame.Type, frame.Reason = "refused", publicerr.Classify(reply.err).Reason()
+		_ = stream.send(frame)
+		return
+	}
+	sendPatchValue(stream, reply.value, frame)
 }
 func sendPatchValue(stream *holdStream, value any, final holdFrame) {
 	b, err := json.Marshal(value)

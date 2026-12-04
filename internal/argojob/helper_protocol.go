@@ -36,6 +36,7 @@ type holdFrame struct {
 	Code              int                `json:"code,omitempty"`
 	Reason            string             `json:"reason,omitempty"`
 	Refusal           string             `json:"refusal,omitempty"`
+	Checking          bool               `json:"checking,omitempty"`
 	Remedy            string             `json:"remedy,omitempty"`
 	HeldSince         time.Time          `json:"heldSince,omitzero"`
 	TTL               int64              `json:"ttl,omitempty"`

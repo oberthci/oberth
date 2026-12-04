@@ -31,6 +31,9 @@ type holdOwner struct {
 	inputs          []holdInputSnapshot
 	inputErr        error
 	captured        bool
+	captureReply    *holdCaptureReply
+	rerunRefusal    *holdFrame
+	pendingRerun    *holdRequest
 	closing, closed bool
 	rerun           *holdRequest
 	generation      int64
@@ -176,7 +179,7 @@ func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 		_ = stream.send(holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Reason: "rerun requires server exec"})
 		return
 	}
-	if r.Op == "capture" || r.Op == "unseal" || r.Op == "rehydrate" || r.Op == "preview" {
+	if patchHoldOperation(r.Op) {
 		o.patchRequest(ctx, r, stream)
 		return
 	}
@@ -195,6 +198,14 @@ func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 	o.execute(conn, stream, cmd, budget)
 }
 
+func patchHoldOperation(op string) bool {
+	switch op {
+	case "capture", "capture-result", "unseal", "rehydrate", "preview":
+		return true
+	}
+	return false
+}
+
 func validHoldRequest(r holdRequest) bool {
 	if r.Version != holdProtocol || r.UID == "" || r.TimeoutMS < 0 || r.TimeoutMS > MaxExecTimeout.Milliseconds() || len(r.Argv) > 256 || len(r.OperationID) > 128 || r.Generation < 0 {
 		return false
@@ -209,7 +220,7 @@ func validHoldOperation(r holdRequest) bool {
 		return r.Generation > 0
 	case "exec":
 		return r.Generation > 0 && r.OperationID != "" && len(r.Argv) > 0 && r.Argv[0] != ""
-	case "pause", "unpause", "rerun", "capture", "unseal", "rehydrate", "preview":
+	case "pause", "unpause", "rerun", "capture", "capture-result", "unseal", "rehydrate", "preview":
 		return r.Generation > 0 && r.OperationID != ""
 	}
 	return false
@@ -232,17 +243,22 @@ func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, hold
 		if o.sourceUnsealed() {
 			return nil, holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Refusal: "hold_source_unsealed", Reason: "source capture required"}, nil, false
 		}
+		o.rerunRefusal = nil
+		o.pendingRerun = &r
+		defer func() { o.pendingRerun = nil }()
 		o.publishStatusLocked(true)
 		wasClosing := o.closing
 		o.stopLocked()
-		if refusal := o.checkInputs(ctx); refusal != nil {
+		if refusal := o.checkRerun(ctx); refusal != nil {
 			if !wasClosing {
 				o.closing = false
 				o.stopped = make(chan struct{})
 			}
 			refusal.Generation, refusal.OperationID = r.Generation, r.OperationID
+			o.rerunRefusal = refusal
 			return nil, *refusal, nil, false
 		}
+		o.rerunRefusal = nil
 		o.waitLocked(false)
 		o.acceptCapture()
 		o.rerun = &r
@@ -265,7 +281,7 @@ func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, hold
 
 func privilegedHoldOp(op string) bool {
 	switch op {
-	case "pause", "unpause", "rerun", "capture", "unseal", "rehydrate", "preview":
+	case "pause", "unpause", "rerun", "capture", "capture-result", "unseal", "rehydrate", "preview":
 		return true
 	}
 	return false
