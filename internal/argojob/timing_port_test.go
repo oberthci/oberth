@@ -81,13 +81,7 @@ func TestTimingHoldsPreserveGenerationNotices(t *testing.T) {
 	holds := []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: tr.binding.RunID, Step: "build", NodeID: "n", PodUID: string(pod.UID)}, PodName: pod.Name}}
 	for _, generation := range []int{1, 1, 2} {
 		pods.reply = fmt.Sprintf("oberth-hold: {\"t\":\"held\",\"generation\":%d,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}\n", generation, at.Add(time.Duration(generation)*time.Second).Format(time.RFC3339))
-		h := holds[0]
-		if err := e.queryHold(t.Context(), &h); err != nil {
-			t.Fatal(err)
-		}
-		if err := e.reportLiveHolds(t.Context(), tr, []model.LiveHold{h}); err != nil {
-			t.Fatal(err)
-		}
+		reportTimingHold(t, e, tr, holds[0])
 	}
 	if len(reporter.results) != 3 || len(reporter.notices) != 2 || reporter.notices[1].Generation != 2 {
 		t.Fatal("timing changed generation-bound reporting", reporter)
@@ -100,14 +94,19 @@ func TestTimingHoldsPreserveGenerationNotices(t *testing.T) {
 		t.Fatal("repeat hold lost its verified command endpoint", container)
 	}
 	pods.reply = "unavailable"
-	h := holds[0]
+	reportTimingHold(t, e, tr, holds[0])
+	if len(reporter.results) != 3 || len(m.writes) != 2 {
+		t.Fatal("unknown hold became durable timing or a hold result")
+	}
+}
+
+// reportTimingHold queries one hold and reports it as the observer would.
+func reportTimingHold(t *testing.T, e *Executor, tr *tracking, h model.LiveHold) {
+	t.Helper()
 	if err := e.queryHold(t.Context(), &h); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.reportLiveHolds(t.Context(), tr, []model.LiveHold{h}); err != nil {
 		t.Fatal(err)
-	}
-	if len(reporter.results) != 3 || len(m.writes) != 2 {
-		t.Fatal("unknown hold became durable timing or a hold result")
 	}
 }
