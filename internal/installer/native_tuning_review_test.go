@@ -1,6 +1,7 @@
 package installer_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -28,19 +29,31 @@ func TestNativeTuningUpgradeReviewShowsValuesAndRemovals(t *testing.T) {
 	defer p.Plan.Close()
 	review := strings.Join(p.Plan.Review(), "\n")
 	for _, want := range []string{
-		"Workflow TTL secondsAfterSuccess: 60 -> 300",
-		"Workflow TTL secondsAfterCompletion: 3600 -> 86400",
-		`Workflow podGC: {"strategy":"OnWorkflowCompletion"} -> off; archive handoff`,
-		"Run scratch limit/container: none -> 8Gi",
-		"Run scratch request/container: 1Gi",
-		"PriorityClass release: 30000 -> 40000",
-		"PriorityClass qualification: 10000 -> removed (class retained)",
-		"PriorityClass promotion: 20000 -> removed (class retained)",
-		"PriorityClass lint: 0 -> removed (class retained)",
+		"TTL secondsAfterSuccess: 60 -> 300",
+		"Workflow: TTL secondsAfterCompletion: 3600 -> 86400",
+		`podGC: {"strategy":"OnWorkflowCompletion"} -> off; archive handoff`,
+		"Scratch: limit/container: none -> 8Gi",
+		"release: 30000 -> 40000",
+		"qualification: 10000 -> removed (class retained)",
+		"promotion: 20000 -> removed (class retained)",
+		"PriorityClass: lint: 0 -> removed (class retained)",
 	} {
 		if !strings.Contains(review, want) {
 			t.Fatalf("review omits %q\n%s", want, review)
 		}
+	}
+	if strings.Contains(review, "request/container") {
+		t.Fatal("compact review includes unchanged scratch request", review)
+	}
+	for _, group := range []string{"PriorityClass:", "Scratch:", "Workflow:"} {
+		if strings.Count(review, group) != 1 {
+			t.Fatal("compact review did not group native changes", group, review)
+		}
+	}
+	detail := nativeTuningDetail(t, p.Plan)
+	if !strings.Contains(detail, "Scratch request/container: 1Gi -> 1Gi") ||
+		!strings.Contains(detail, "PriorityClass release: 30000 -> 40000") {
+		t.Fatal("detail omits current and target tuning", detail)
 	}
 	if len(f.charts.Applies) != 1 {
 		t.Fatal("upgrade review applied configuration")
@@ -68,4 +81,61 @@ func TestRunSizingExplicitOverridePersistsAndNullRestoresAutomatic(t *testing.T)
 	apply(t, f, p)
 	f.choices = installer.Choices{Context: "test"}
 	assertSizingReview(t, prepare(t, f), "Parallel runs: 3 (CPU sized)")
+}
+
+func TestNativeTuningUnchangedValuesStayInDetail(t *testing.T) {
+	f := setup(t)
+	p := prepare(t, f)
+	for _, want := range []string{
+		"PriorityClass release: 30000", "PriorityClass promotion: 20000",
+		"PriorityClass qualification: 10000", "PriorityClass lint: 0",
+		"Scratch request/container: 1Gi", "Scratch limit/container: none",
+		"Workflow TTL secondsAfterSuccess: 300", "Workflow TTL secondsAfterCompletion: 86400",
+		"Workflow podGC: off; archive handoff",
+	} {
+		if !strings.Contains(nativeTuningDetail(t, p), want) {
+			t.Fatalf("detail omits %q", want)
+		}
+	}
+	assertCompactNativeTuning(t, p, "Native tuning: target release defaults; --detail shows them")
+	apply(t, f, p)
+	p = prepare(t, f)
+	assertCompactNativeTuning(t, p, "Native tuning: unchanged; --detail shows target release defaults and choices")
+	for _, want := range []string{
+		"PriorityClass release: 30000 -> 30000", "PriorityClass promotion: 20000 -> 20000",
+		"PriorityClass qualification: 10000 -> 10000", "PriorityClass lint: 0 -> 0",
+		"Scratch request/container: 1Gi -> 1Gi", "Scratch limit/container: none -> none",
+		"Workflow TTL secondsAfterSuccess: 300 -> 300", "Workflow TTL secondsAfterCompletion: 86400 -> 86400",
+		"Workflow podGC: off; archive handoff -> off; archive handoff",
+	} {
+		if !strings.Contains(nativeTuningDetail(t, p), want) {
+			t.Fatalf("detail omits %q", want)
+		}
+	}
+}
+
+func nativeTuningDetail(t *testing.T, p *installer.Plan) string {
+	t.Helper()
+	var detail struct {
+		Tuning []string `json:"native_tuning"`
+	}
+	if err := json.Unmarshal([]byte(strings.Join(p.Detail(), "\n")), &detail); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(detail.Tuning, "\n")
+}
+
+func assertCompactNativeTuning(t *testing.T, p *installer.Plan, summary string) {
+	t.Helper()
+	var tuning []string
+	for _, line := range p.Review() {
+		for _, prefix := range []string{"Native tuning", "PriorityClass", "Scratch", "Workflow TTL", "Workflow podGC", "Workflow:"} {
+			if strings.HasPrefix(line, prefix) {
+				tuning = append(tuning, line)
+			}
+		}
+	}
+	if len(tuning) != 1 || tuning[0] != summary {
+		t.Fatal("unchanged native tuning must occupy one summary line", tuning)
+	}
 }

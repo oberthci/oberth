@@ -92,6 +92,7 @@ type Plan struct {
 	uid                        string
 	history                    History
 	nativeTuningReview         []string
+	nativeTuningDetail         []string
 	review                     []string
 	digest                     string
 	identities                 Identities

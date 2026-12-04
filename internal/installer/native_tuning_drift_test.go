@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -31,15 +32,17 @@ func TestNativeTuningReviewReadsReleaseChartDefaults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Render(ch, values, "second"); err != nil {
-			t.Fatal(err)
+		p.request.Values = values
+		p.nativeTuningReview, p.nativeTuningDetail = reviewNativeTuning(p, before, values)
+		lines := nativeTuningDetailText(t, p)
+		if strings.Join(p.nativeTuningReview, "\n") != "Native tuning: target release defaults; --detail shows them" {
+			t.Fatal("fresh install expands native tuning in compact review", p.nativeTuningReview)
 		}
-		lines := strings.Join(reviewNativeTuning(p, before, values), "\n")
 		want := []string{"Native tuning defaults: target release; arrows compare saved choices.", "PriorityClass release: 40000", "PriorityClass promotion: 25000", "PriorityClass qualification: 15000", "PriorityClass lint: 100"}
 		if policy {
-			want = append(want, "Run scratch request/container: 1Gi", "Run scratch limit/container: 8Gi")
+			want = append(want, "Scratch request/container: 1Gi", "Scratch limit/container: 8Gi")
 		} else {
-			want = append(want, "Run scratch request/container: 2Gi", "Run scratch limit/container: 16Gi")
+			want = append(want, "Scratch request/container: 2Gi", "Scratch limit/container: 16Gi")
 		}
 		for _, line := range want {
 			if !strings.Contains(lines, line) {
@@ -71,7 +74,7 @@ func TestNativeTuningReviewReadsNumericScratchQuantities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings["Run scratch request/container"] != "1073741824" || settings["Run scratch limit/container"] != "2147483648" {
+	if settings["Scratch request/container"] != "1073741824" || settings["Scratch limit/container"] != "2147483648" {
 		t.Fatal("review lost native numeric scratch quantities", settings)
 	}
 }
@@ -88,9 +91,21 @@ func TestNativeTuningReviewReportsUnavailableOnRenderFailure(t *testing.T) {
 	broken := merge(values, map[string]any{"runPolicy": map[string]any{"enabled": true, "namespaces": map[string]any{}}})
 	p := &Plan{release: Release{chart: ch}, choices: Choices{Namespace: "second"}, history: History{Deployed: Revision{Number: 1}}}
 	for _, pair := range [][2]map[string]any{{broken, values}, {values, broken}} {
-		lines := strings.Join(reviewNativeTuning(p, pair[0], pair[1]), "\n")
+		compact, detail := reviewNativeTuning(p, pair[0], pair[1])
+		lines := strings.Join(append(compact, detail...), "\n")
 		if !strings.Contains(lines, "unavailable") || !strings.Contains(lines, "target release defaults") || strings.Contains(lines, "->") || strings.Contains(lines, "none") {
 			t.Fatal("failed render advertised configuration changes", lines)
 		}
 	}
+}
+
+func nativeTuningDetailText(t *testing.T, p *Plan) string {
+	t.Helper()
+	var detail struct {
+		Tuning []string `json:"native_tuning"`
+	}
+	if err := json.Unmarshal([]byte(strings.Join(p.Detail(), "\n")), &detail); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(detail.Tuning, "\n")
 }

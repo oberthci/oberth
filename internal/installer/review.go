@@ -16,7 +16,7 @@ func (p *Plan) Detail() []string {
 	values, _ := inputs(p.release.chart, p.request.Values, p.choices.Namespace)
 	raw, _ := json.MarshalIndent(map[string]any{
 		"context": p.choices.Context, "cluster_address": p.address, "cluster_uid": p.uid,
-		"images": reviewImages(values),
+		"images": reviewImages(values), "native_tuning": p.nativeTuningDetail,
 		"values": values, "failed_revision_values": p.history.Latest.Values,
 		"foreign_revisions": p.history.Foreign,
 	}, "", "  ")
@@ -44,8 +44,7 @@ func review(p *Plan, release string) []string {
 		release += " (unverified local chart)"
 	}
 	lines := []string{
-		"Context: " + p.choices.Context,
-		"Cluster: " + p.address + " (UID: " + p.uid + ")",
+		"Context: " + p.choices.Context + "; Cluster: " + p.address + " (UID: " + p.uid + ")",
 		"Namespaces: " + p.choices.Namespace + " / " + p.choices.PipelineNamespace + "; Pod Security: " + strings.ReplaceAll(p.serverPodSecurity, " (new namespace)", " (new)") + "/" + strings.ReplaceAll(p.podSecurity, " (new namespace)", " (new)"),
 		https, ssh, reviewServicePort(p),
 		"Release: " + release,

@@ -92,10 +92,11 @@ func TestCompactReviewShowsClusterUIDAndFitsOneTerminal(t *testing.T) {
 			remaining = remaining[lineBreak(remaining, 80):]
 		}
 	}
-	if rows > 24 {
+	t.Logf("compact review occupies %d rows including approval at 80 columns", rows)
+	if rows > 23 {
 		t.Fatal("compact review exceeds one terminal", rows, out.String())
 	}
-	for _, text := range []string{"Context:", "Cluster: https://cluster.oberth.ci (UID: cluster)", "Namespaces:", "Pod Security: restricted (new)/baseline (new)", "Create/update:", "--parallel N", "--no-pod-defaults", "--no-egress", "--external-store URL", "Files:", "full backup after bootstrap.", "needs NetworkPolicy.", "Full values: --detail", "Log retention: 2147483648 bytes (logs.retention_budget_bytes)", installer.BackupLogHint, "Apply? [y/N]"} {
+	for _, text := range []string{"Context:", "Cluster: https://cluster.oberth.ci (UID: cluster)", "Namespaces:", "Pod Security: restricted (new)/baseline (new)", "Create/update:", "Native tuning: target release defaults; --detail shows them", "--parallel auto", "--no-pod-defaults", "--no-egress", "--external-store URL", "Files:", "full backup after bootstrap.", "needs NetworkPolicy.", "Full values: --detail", "Log retention: 2147483648 bytes (logs.retention_budget_bytes)", installer.BackupLogHint, "Apply? [y/N]"} {
 		if !strings.Contains(strings.ReplaceAll(out.String(), ":\n", ": "), text) {
 			t.Fatal("missing approval fact", text, out.String())
 		}
@@ -124,7 +125,7 @@ func TestReviewOfTwentyFiveRowsIsPaged(t *testing.T) {
 	if extra < 1 {
 		t.Fatal("compact review fixture leaves no room for a long context")
 	}
-	p := reviewPlanContext(t, strings.Repeat("x", 80*extra))
+	p := reviewPlanContext(t, strings.Repeat("x ", 40*extra))
 	rows := reviewRows(t, p)
 	if rows != 25 {
 		t.Fatal("fixture must occupy exactly 25 review rows", rows)
