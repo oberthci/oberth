@@ -247,6 +247,7 @@ func (s *Service) viewWithHolds(ctx context.Context, a actor.Actor, r stateport.
 		v.Detail = resumeDetail(r, v.Detail)
 	}
 	v.Detail = holdReportDetail(v.Detail, r.Diagnostic)
+	qualifyPatchPasses(&v, r.Origin)
 	return v, nil
 }
 

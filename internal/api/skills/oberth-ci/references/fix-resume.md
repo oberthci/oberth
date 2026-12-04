@@ -28,6 +28,16 @@ A commit argument on a live hold refuses. Do not abandon before resuming; abando
 without rerunning.
 No observer, form, retry advice or successful inspection starts a rerun.
 
+A source patch invalidates already-passed steps whose plan includes the main checkout.
+They show passed before patch; a final native pass says passed before patch; not predictive.
+Show that qualification and the affected steps whole: those checks did not validate the live fix.
+Current plans cannot certify commands cheap and side-effect free, so Oberth marks these passes
+stale instead of replaying them. Names such as lint or test prove no replay safety. Empty changes
+and steps with no main-source input add no stale passes; unresolved scopes are conservative.
+Later private checkouts receive the patch. Stale facts survive restarts and later empty fixes.
+Review and verify the patch locally, then obtain the fresh unassisted RF as described below;
+never describe a stale assisted pass as predicting RF. Promotion still requires unassisted evidence.
+
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch;
 several execs in one generation share a cycle. It does not count successful fixes.
 A competing resume refuses first, adding none. A refusal after acceptance counts zero when no rerun

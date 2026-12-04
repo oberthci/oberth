@@ -152,12 +152,13 @@ func footerRun(run apicontract.RunRecord, runs []apicontract.RunRecord, now time
 
 // Qualified passes retain their native status and use the neutral colour.
 const (
-	reasonResumed  = "resumed; not evidence"
-	reasonAssisted = "assisted; not evidence"
+	reasonResumed     = "resumed; not evidence"
+	reasonAssisted    = "assisted; not evidence"
+	reasonBeforePatch = "passed before patch; not predictive"
 )
 
 func notEvidence(run apicontract.RunRecord) string {
-	if run.DisplayReason == reasonResumed || run.DisplayReason == reasonAssisted || run.DisplayReason == admissioncontract.CredentialWithheldReason || run.DisplayReason == admissioncontract.CredentialUnverifiedReason {
+	if run.DisplayReason == reasonResumed || run.DisplayReason == reasonAssisted || run.DisplayReason == reasonBeforePatch || run.DisplayReason == admissioncontract.CredentialWithheldReason || run.DisplayReason == admissioncontract.CredentialUnverifiedReason {
 		return run.DisplayReason
 	}
 	return ""

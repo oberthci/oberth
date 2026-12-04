@@ -39,6 +39,7 @@ func (s RunStep) Clone() RunStep {
 func (r RunSummary) Clone() RunSummary {
 	r.Diagnostic = r.Diagnostic.Clone()
 	r.AssistSteps = slices.Clone(r.AssistSteps)
+	r.PassedBeforePatch = slices.Clone(r.PassedBeforePatch)
 	r.AssistPatch = clonePointer(r.AssistPatch)
 	if r.Timing != nil {
 		timing := r.Timing.Clone()

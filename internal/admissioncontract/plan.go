@@ -32,9 +32,11 @@ func (p Plan) WithheldReason() string {
 }
 
 type PlanEntry struct {
-	Path             string      `json:"plan_path"`
-	Name             string      `json:"name"`
-	Template         string      `json:"-"`
+	Path     string `json:"plan_path"`
+	Name     string `json:"name"`
+	Template string `json:"-"`
+	// SourceScope is "main", "none", or empty when unresolved or predating scope recording.
+	SourceScope      string      `json:"source_scope,omitempty"`
 	FanOut           bool        `json:"fan_out,omitempty"`
 	Dynamic          bool        `json:"dynamic"`
 	ParallelGroup    int         `json:"parallel_group,omitempty"`

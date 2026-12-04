@@ -115,9 +115,10 @@ function stepRows(view, steps, path, pane) {
  return rows;
 }
 function stepRow(view, step, path, pane) {
+ const stale = step.display_reason === "passed before patch";
  return h("a", {class: "row", href: "#log", "data-key": step.plan_path, "aria-current": view.selected === step.plan_path ? "step" : null, onclick: event => {
   event.preventDefault(); chooseStep(view, step, path, pane, true);
- }}, state(step.status), h("span", {class: "step-assist"}, stepAssistMark(step.assist_state)), h("span", {class: "mono step-name", title: step.name}, step.name), h("span", {class: "step-marks"}, step.credential_intent ? h("span", {class: "secret"}, "secret") : null), clock(step));
+ }}, state(step.status, step.display_reason), h("span", {class: "step-assist"}, stepAssistMark(step.assist_state)), h("span", {class: "mono step-name", title: step.name}, step.name, stale ? h("span", {class: "step-stale"}, step.display_reason) : null), h("span", {class: "step-marks"}, step.credential_intent ? h("span", {class: "secret"}, "secret") : null), clock(step));
 }
 function runActions(view, run, repositories, holds) {
  view.actionButtons = [];

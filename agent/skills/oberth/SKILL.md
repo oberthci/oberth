@@ -77,7 +77,7 @@ A green run with assist available but unused promotes directly; -o oberth.assist
 After holds or fixes, only RF's exact pass promotes; never commit or push between live fixes.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
 Refusals without rerun dispatch count zero.
-For binary changes, revert the binary change before release.
+For binary changes, revert the binary change before release. Passed before patch means stale.
 Never print secrets, credential files or the environment during assistance.
 Assisted or resumed runs never promote. Assist opt-in alone with all steps passing and no
 interventions stays ordinary evidence; zero assist_count alone is insufficient. Read the verdict.

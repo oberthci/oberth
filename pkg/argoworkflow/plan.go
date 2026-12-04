@@ -11,6 +11,7 @@ import (
 )
 
 type planner struct {
+	graph             *graph
 	credentials       map[*node]bool
 	credentialReasons map[*node]string
 	credentialReason  string
@@ -26,7 +27,7 @@ type planner struct {
 func (g *graph) plan() admissioncontract.Plan { return g.planWithOmissions(nil) }
 
 func (g *graph) planWithOmissions(omitted map[*call]bool) admissioncontract.Plan {
-	p := planner{credentials: map[*node]bool{}, credentialReasons: map[*node]string{}, omitted: omitted, plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{}, Exact: true}, active: map[*node]bool{}, emptyBytes: emptyPlanBytes()}
+	p := planner{graph: g, credentials: map[*node]bool{}, credentialReasons: map[*node]string{}, omitted: omitted, plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{}, Exact: true}, active: map[*node]bool{}, emptyBytes: emptyPlanBytes()}
 	for _, n := range g.nodes {
 		p.credentials[n] = g.nodeUsesCredentials(n)
 		p.credentialReasons[n] = g.credentialReason(n)
@@ -127,7 +128,7 @@ func (p *planner) visit(n *node, path, name string, group int) bool {
 		if name == "" {
 			name = n.template.Name
 		}
-		return p.append(admissioncontract.PlanEntry{Path: path, Name: name, Template: n.key, ParallelGroup: group, CredentialIntent: p.credentials[n], CredentialReason: p.credentialReasons[n]})
+		return p.append(admissioncontract.PlanEntry{Path: path, Name: name, Template: n.key, SourceScope: p.graph.planSourceScope(n), ParallelGroup: group, CredentialIntent: p.credentials[n], CredentialReason: p.credentialReasons[n]})
 	}
 	start, size := len(p.plan.Entries), p.bytes
 	p.active[n] = true

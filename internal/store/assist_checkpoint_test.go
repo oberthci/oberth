@@ -13,7 +13,9 @@ import (
 func TestAssistCycleBackupRestore(t *testing.T) {
 	s, r := assistFixture(t)
 	r = cycleWriteForTest(t, s, "fixer", cycleIntent(r, "build", 1))
-	r = cycleWriteForTest(t, s, "fixer", checkpointIntent(r, 1))
+	sealed := checkpointIntent(r, 1)
+	sealed.Cycle.PassedBeforePatch = []string{"test"}
+	r = cycleWriteForTest(t, s, "fixer", sealed)
 	r = cycleWriteForTest(t, s, "observer", cycleResult(cycleIntent(r, "build", 1), "failed"))
 	r = cycleWriteForTest(t, s, "fixer", cycleIntent(r, "build", 2))
 	if r.Assistance.Patch.Version != 1 || r.Assistance.Patch.Digest != strings.Repeat("c", 64) {
@@ -42,7 +44,7 @@ func TestAssistCycleBackupRestore(t *testing.T) {
 	defer func() { requireOK(t, restored.Close()) }()
 	got, err := restored.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if !reflect.DeepEqual(r.Assistance, got.Assistance) || !got.Origin.Assisted {
+	if !reflect.DeepEqual(r.Assistance, got.Assistance) || !got.Origin.Assisted || !reflect.DeepEqual(got.Origin.PassedBeforePatch, []string{"test"}) {
 		t.Fatal("restore lost cycles, immutable results, checkpoint or taint", got.Assistance)
 	}
 	audit, head, err := s.Audit(t.Context(), 0, 200)
@@ -58,13 +60,14 @@ func TestAssistCheckpointRollbackAndFixedCauses(t *testing.T) {
 	s, r := assistFixture(t)
 	r = cycleWriteForTest(t, s, "fixer", cycleIntent(r, "build", 1))
 	q := checkpointIntent(r, 1)
+	q.Cycle.PassedBeforePatch = []string{"test"}
 	execute(t, s.writer, `CREATE TRIGGER reject_checkpoint BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT,'audit refused'); END`)
 	if err := s.Assist(t.Context(), stateport.Action{Actor: "fixer"}, q); err == nil {
 		t.Fatal("failed checkpoint audit committed")
 	}
 	after, err := s.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if !reflect.DeepEqual(r.Assistance, after.Assistance) || after.Revision != r.Revision {
+	if !reflect.DeepEqual(r.Assistance, after.Assistance) || after.Revision != r.Revision || len(after.Origin.PassedBeforePatch) != 0 {
 		t.Fatal("checkpoint leaked before its audit committed", after.Assistance)
 	}
 	execute(t, s.writer, `DROP TRIGGER reject_checkpoint`)

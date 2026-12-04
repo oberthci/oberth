@@ -19,6 +19,7 @@ type AssistCycleChange struct {
 	ExecID                        string `json:",omitempty"`
 	BeforeDigest, AfterDigest     string
 	Patch                         *model.AssistPatch
+	PassedBeforePatch             []string `json:",omitempty"`
 }
 
 func (q AssistCycleChange) Valid() bool {
@@ -51,6 +52,9 @@ func (q AssistCycleChange) validExecIdentity() bool {
 }
 
 func (q AssistCycleChange) validDetails() bool {
+	if !q.validInvalidation() {
+		return false
+	}
 	if q.Exit != nil && (*q.Exit < 0 || *q.Exit > 255) {
 		return false
 	}
@@ -60,6 +64,10 @@ func (q AssistCycleChange) validDetails() bool {
 		}
 	}
 	return (q.ExecSHA256 == "" || q.Operation == "checkpoint" && assistDigest(q.ExecSHA256)) && (q.Patch == nil || validAssistPatch(*q.Patch))
+}
+
+func (q AssistCycleChange) validInvalidation() bool {
+	return len(q.PassedBeforePatch) == 0 || q.Operation == "checkpoint" && q.Patch != nil && q.Patch.State == "sealed"
 }
 
 func (q AssistCycleChange) emptyDetails() bool {

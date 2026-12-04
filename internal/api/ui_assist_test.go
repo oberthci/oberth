@@ -85,3 +85,23 @@ process.stdout.write(JSON.stringify([assistSummary({...base,assist_count:0}),ass
 		}
 	}
 }
+
+func TestUIStepPassedBeforePatchLabel(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("browser script runtime unavailable")
+	}
+	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
+	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat().filter(c=>c!==null&&c!==undefined)});
+const state=(status,reason)=>({status,reason}),clock=()=>h('time',{},'1s');
+` + source + `
+const step={plan_path:'contracts',name:'contracts',status:'passed',display_reason:'passed before patch'};
+const row=stepRow({},step,'',null);
+const label=row.children[2].children[1];
+if(row.children.length!==5||row.children[0].reason!==step.display_reason||label.attrs.class!=='step-stale'||label.children[0]!==step.display_reason)throw Error('step list lost stale qualification');
+const plain=stepRow({},{...step,display_reason:''},'',null);
+if(plain.children[2].children.length!==1)throw Error('ordinary step gained stale label');`
+	if raw, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
+		t.Fatal(string(raw), err)
+	}
+}

@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"slices"
@@ -162,13 +163,13 @@ func (e *Executor) foldHeldPatch(ctx context.Context, q HoldResumeRequest, w *wf
 	if !heldHasMain(r, w, q.Hold) {
 		return nil
 	}
-	err = e.patches.With(ctx, r.ID, func(s *assistpatch.State, _ bool) error { return e.prepareHeldPatch(ctx, q, s) })
+	err = e.patches.With(ctx, r.ID, func(s *assistpatch.State, _ bool) error { return e.prepareHeldPatch(ctx, q, w, s) })
 	if err != nil && publicerr.Classify(err).ID == "assist_patch" {
 		e.blockPatch(ctx, q)
 	}
 	return err
 }
-func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, s *assistpatch.State) error {
+func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w *wf.Workflow, s *assistpatch.State) error {
 	r, err := e.config.Runs.Run(ctx, q.Binding.RunID)
 	if err != nil {
 		return err
@@ -197,13 +198,17 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, s 
 	if err != nil {
 		return err
 	}
+	passed, err := passedSourceSteps(ctx, r.Admission.Plan, w, !bytes.Equal(s.Patch, next.Patch))
+	if err != nil {
+		return err
+	}
 	if _, err = next.Manifest(r.ID, q.Binding.Revision.Commit, q.Binding.Workflow.UID, q.Hold.PodUID).Encode(); err != nil {
 		return err
 	}
 	if err = e.checkpointPatch(ctx, q, *s, next); err != nil {
 		return err
 	}
-	if err = e.savePatch(ctx, q, cycle, patchCheckpoint{patch: next.Metadata, before: s.Chain, after: next.Chain}); err != nil {
+	if err = e.savePatch(ctx, q, cycle, patchCheckpoint{patch: next.Metadata, before: s.Chain, after: next.Chain, passed: passed}); err != nil {
 		return err
 	}
 	*s = next
@@ -242,6 +247,7 @@ func (e *Executor) blockPatch(ctx context.Context, q HoldResumeRequest) {
 type patchCheckpoint struct {
 	patch         model.AssistPatch
 	before, after string
+	passed        []string
 }
 
 func (e *Executor) savePatch(ctx context.Context, q HoldResumeRequest, c model.AssistCycle, p patchCheckpoint) error {
@@ -257,7 +263,7 @@ func (e *Executor) savePatch(ctx context.Context, q HoldResumeRequest, c model.A
 	if c.Actor == "" {
 		c.Actor = "native"
 	}
-	return e.config.Runs.Assist(ctx, stateport.Action{Actor: c.Actor}, stateport.HoldAction{RunID: current.ID, Step: q.Hold.Step, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Binding.Workflow.UID, Generation: q.Hold.Generation, Cause: cause, Patch: &p.patch, BeforeDigest: p.before, AfterDigest: p.after}})
+	return e.config.Runs.Assist(ctx, stateport.Action{Actor: c.Actor}, stateport.HoldAction{RunID: current.ID, Step: q.Hold.Step, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Binding.Workflow.UID, Generation: q.Hold.Generation, Cause: cause, Patch: &p.patch, BeforeDigest: p.before, AfterDigest: p.after, PassedBeforePatch: p.passed}})
 }
 
 func heldHasMain(r stateport.Run, w *wf.Workflow, h model.LiveHold) bool {

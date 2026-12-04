@@ -123,7 +123,7 @@ function state(status, reason) {
  return h("span", {class: "state " + kind, title: kind === "other" ? reason : null}, mark, status + " ");
 }
 // Qualified passes keep their reason and use the neutral colour.
-const notEvidenceReasons = ["resumed; not evidence", "assisted; not evidence", "credential withheld: not default branch", "credential withheld: default unverified"];
+const notEvidenceReasons = ["resumed; not evidence", "assisted; not evidence", "credential withheld: not default branch", "credential withheld: default unverified", "passed before patch", "passed before patch; not predictive"];
 function notEvidence(reason) { return notEvidenceReasons.includes(reason); }
 setInterval(() => document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end); }), 1000);
 function replace(region, nodes) {

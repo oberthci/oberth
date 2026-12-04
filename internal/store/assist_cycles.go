@@ -39,7 +39,7 @@ func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 		}
 	}
 	if c.Patch != nil {
-		if err = saveAssistPatch(ctx, tx, cycle, *c.Patch); err != nil {
+		if err = saveAssistPatch(ctx, tx, &w, cycle); err != nil {
 			return err
 		}
 	}
@@ -121,7 +121,11 @@ func advanceAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite, cycle *mo
 	return databaseError(err)
 }
 
-func saveAssistPatch(ctx context.Context, tx *sql.Tx, cycle model.AssistCycle, p model.AssistPatch) error {
+func saveAssistPatch(ctx context.Context, tx *sql.Tx, w *cycleWrite, cycle model.AssistCycle) error {
+	p := *w.q.Cycle.Patch
+	if !stateport.RecordPatchInvalidation(&w.run, w.q.Cycle.PassedBeforePatch) {
+		return refuse(invalid, nil)
+	}
 	if p.Files == nil {
 		p.Files = []string{}
 	}

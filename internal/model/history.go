@@ -37,6 +37,8 @@ type RunOrigin struct {
 	ResumedFrom string          `json:"resumed_from,omitempty"`
 	ResumeUID   string          `json:"resume_uid,omitempty"`
 	ResumePlan  json.RawMessage `json:"resume_plan,omitempty"`
+	// PassedBeforePatch records source-dependent passes invalidated at a patch checkpoint.
+	PassedBeforePatch []string `json:"passed_before_patch,omitempty"`
 }
 
 // ReleaseReceipt identifies a delivered release, never a merely passing run.

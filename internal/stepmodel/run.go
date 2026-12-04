@@ -112,10 +112,11 @@ type RunSummary struct {
 	StartedAt     *time.Time        `json:"started_at"`
 	FinishedAt    *time.Time        `json:"finished_at"`
 	LogicalStepCounts
-	Steps          []RunStep      `json:"steps,omitzero"`
-	NextStepOffset *int           `json:"next_step_offset,omitempty"`
-	Failure        *FailureRecord `json:"failure,omitempty"`
-	AssistCount    int64          `json:"assist_count"`
-	AssistSteps    []string       `json:"assist_steps,omitzero"`
-	AssistPatch    *AssistPatch   `json:"assist_patch,omitempty"`
+	Steps             []RunStep      `json:"steps,omitzero"`
+	NextStepOffset    *int           `json:"next_step_offset,omitempty"`
+	Failure           *FailureRecord `json:"failure,omitempty"`
+	AssistCount       int64          `json:"assist_count"`
+	AssistSteps       []string       `json:"assist_steps,omitzero"`
+	AssistPatch       *AssistPatch   `json:"assist_patch,omitempty"`
+	PassedBeforePatch []string       `json:"passed_before_patch,omitempty"`
 }

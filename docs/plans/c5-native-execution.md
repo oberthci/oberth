@@ -269,7 +269,7 @@ never queued again; its start is the earliest start of a started step. A
 current reason follows the first concrete current step wait in stable plan order,
 including while the run is running; otherwise use an applicable Workflow wait or the queued fallback.
 An obsolete waiting rank never overrides a newer cause. A verified live debugging hold takes precedence;
-resumed always and assisted-on-pass keep their existing not-evidence reasons.
+resumed always and assisted-on-pass keep their existing not-evidence reasons. At a changed held-source patch checkpoint, project the live native steps and record already-passed main-source steps atomically with the patch seal. Their durable run-origin paths survive later native progress, restart, empty fixes and bounded cycle pages. Current plans certify no side-effect-free replay, so these steps retain native passed with `passed before patch`; a final pass is qualified `passed before patch; not predictive`. Source-free steps and unchanged patches add no invalidations. `TestHeldPatchInvalidatesEarlierSourcePass` and `TestPassedBeforePatchAppearsOnEveryRunSurface` cover both the affected and unaffected paths; checkpoint rollback and backup tests cover durability.
 A public projection batch writes at most one run.updated and no control revision;
 raw message churn with unchanged public facts writes neither steps nor evidence generations.
 A Pending step whose Pod ran, exited, was evicted, disrupted or timed out says `starting containers`

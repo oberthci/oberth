@@ -54,10 +54,10 @@ run with assist available but unused promotes directly. Sealed patches survive r
 collection/native loss. run_get freezes assistance_exclusion cause and step; assisted runs are never
 evidence. assist_count counts attempted interventions, including no-exec resume and unknown
 dispatch; refusals without rerun dispatch count zero. Revert the binary change before release. Never
-print secrets, credential files or the environment during assistance.
+print secrets, credential files or the environment during assistance. Passed before patch is stale.
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`
-stops work. To purge retained logs: `oberth run purge --id <run> --what logs --reason <reason>`.
-Read state after a lost mutation reply. Changed artifact inputs refuse resume.
+stops work. Purge: `oberth run purge --id <run> --what logs --reason <reason>`; reread after lost
+replies. Changed artifact inputs refuse resume; stale assisted passes don't predict clean checks.
 ## Browser access
 Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
 proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)
