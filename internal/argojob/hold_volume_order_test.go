@@ -20,9 +20,16 @@ func sharedVolumeTaintWorkflow(shape string) *wf.Workflow {
 	return w
 }
 
+func perRunVolumeTaintWorkflow(shape string) *wf.Workflow {
+	w := sharedVolumeTaintWorkflow(shape)
+	w.Spec.Volumes = nil
+	w.Spec.VolumeClaimTemplates = []core.PersistentVolumeClaim{{ObjectMeta: meta.ObjectMeta{Name: "shared"}, Spec: core.PersistentVolumeClaimSpec{AccessModes: []core.PersistentVolumeAccessMode{core.ReadWriteOnce}, Resources: core.VolumeResourceRequirements{Requests: core.ResourceList{core.ResourceStorage: resource.MustParse("1Gi")}}}}}
+	return w
+}
+
 func TestHoldSharedVolumeTimeAndMountModeAdmission(t *testing.T) {
 	for _, shape := range []string{"tasks", "steps"} {
-		for _, scenario := range []string{"ancestor", "descendant", "concurrent", "readonly producer", "readonly claim", "readonly consumer", "readonly producer with writer", "workflow exit", "parent retry"} {
+		for _, scenario := range []string{"ancestor", "named ancestor", "descendant", "concurrent", "readonly producer", "readonly claim", "readonly consumer", "readonly producer with writer", "workflow exit", "parent retry", "continue failed", "continue errored"} {
 			t.Run(shape+"/"+scenario, func(t *testing.T) { checkHoldVolumeScenario(t, shape, scenario) })
 		}
 	}
@@ -30,7 +37,10 @@ func TestHoldSharedVolumeTimeAndMountModeAdmission(t *testing.T) {
 
 func checkHoldVolumeScenario(t *testing.T, shape, scenario string) {
 	t.Helper()
-	w := sharedVolumeTaintWorkflow(shape)
+	w := perRunVolumeTaintWorkflow(shape)
+	if scenario == "named ancestor" || scenario == "readonly claim" {
+		w = sharedVolumeTaintWorkflow(shape)
+	}
 	setHoldVolumeOrdering(w, scenario)
 	setHoldVolumeMode(w, scenario)
 	safe := map[string]bool{"ancestor": true, "readonly producer": true, "readonly claim": true}[scenario]
@@ -61,7 +71,7 @@ func checkHoldVolumeScenario(t *testing.T, shape, scenario string) {
 func setHoldVolumeOrdering(w *wf.Workflow, scenario string) {
 	group := &w.Spec.Templates[2]
 	switch scenario {
-	case "ancestor", "workflow exit", "parent retry":
+	case "ancestor", "named ancestor", "workflow exit", "parent retry", "continue failed", "continue errored":
 		setHoldVolumeAncestor(group)
 	case "concurrent":
 		if group.DAG != nil {
@@ -76,6 +86,14 @@ func setHoldVolumeOrdering(w *wf.Workflow, scenario string) {
 	}
 	if scenario == "parent retry" {
 		group.RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(1)), RetryPolicy: wf.RetryPolicyOnError}
+	}
+	if scenario == "continue failed" || scenario == "continue errored" {
+		continuation := &wf.ContinueOn{Failed: scenario == "continue failed", Error: scenario == "continue errored"}
+		if group.DAG != nil {
+			group.DAG.Tasks[1].ContinueOn = continuation
+		} else {
+			group.Steps[0].Steps[0].ContinueOn = continuation
+		}
 	}
 }
 
@@ -104,22 +122,58 @@ func setHoldVolumeMode(w *wf.Workflow, scenario string) {
 }
 
 func TestHoldSharedVolumeDependsAdmission(t *testing.T) {
-	for _, expression := range []string{"consume", "consume.Succeeded", "(consume.Succeeded || consume.Skipped) && !consume.Failed", "consume.Succeeded || other.Succeeded"} {
-		t.Run(expression, func(t *testing.T) {
-			w := sharedVolumeTaintWorkflow("tasks")
+	for _, tc := range []struct {
+		expression string
+		safe       bool
+	}{
+		{"consume.Succeeded", true},
+		{"(consume.Succeeded && other.Succeeded)", true},
+		{"consume", false},
+		{"consume.Failed", false},
+		{"consume.Errored", false},
+		{"consume.Skipped", false},
+		{"consume.Omitted", false},
+		{"consume.Daemoned", false},
+		{"!consume.Failed", false},
+		{"(consume.Succeeded || consume.Skipped) && !consume.Failed", false},
+		{"consume.Succeeded || other.Succeeded", false},
+	} {
+		t.Run(tc.expression, func(t *testing.T) {
+			w := perRunVolumeTaintWorkflow("tasks")
 			group := &w.Spec.Templates[2]
 			group.DAG.Tasks[1].Dependencies = nil
-			group.DAG.Tasks[0].Depends = expression
+			group.DAG.Tasks[0].Depends = tc.expression
 			other := *w.Spec.Templates[1].DeepCopy()
 			other.Name = "other"
 			other.Container.VolumeMounts = nil
 			group.DAG.Tasks = append(group.DAG.Tasks, wf.DAGTask{Name: "other", Template: "other"})
 			w.Spec.Templates = append(w.Spec.Templates, other)
 			view := prepareDeadlineHold(t, w).View()
-			checkArmingFloor(t, view.Plan, 2, 3)
+			armed := 1
+			if tc.safe {
+				armed = 2
+			} else {
+				// Failed tasks can be retried on the kept claim after the
+				// secret writer has run; completion alone is not a proof.
+				checkTaintAdmission(t, view, "consumer", "input from a secret step")
+			}
+			checkArmingFloor(t, view.Plan, armed, 3)
 			checkArmedWrappers(t, view)
 		})
 	}
+}
+
+func TestHoldRepeatedVolumeTemplateRefusedAsOneUnit(t *testing.T) {
+	w := perRunVolumeTaintWorkflow("tasks")
+	group := &w.Spec.Templates[2]
+	setHoldVolumeAncestor(group)
+	group.DAG.Tasks = append(group.DAG.Tasks, wf.DAGTask{Name: "concurrent", Template: w.Spec.Templates[1].Name})
+	view := prepareDeadlineHold(t, w).View()
+	// One call precedes the writer and another can overlap it. They share a
+	// template and wrapper, so both calls retain the conservative decision.
+	checkArmingFloor(t, view.Plan, 0, 3)
+	checkTaintAdmission(t, view, "consumer", "input from a secret step")
+	checkArmedWrappers(t, view)
 }
 
 func TestHoldSharedVolumeNestedTemplateRefOrderAdmission(t *testing.T) {
@@ -134,7 +188,7 @@ func TestHoldSharedVolumeNestedTemplateRefOrderAdmission(t *testing.T) {
 
 func checkNestedHoldVolumeOrder(t *testing.T, shape string, ancestor bool) {
 	t.Helper()
-	w := sharedVolumeTaintWorkflow(shape)
+	w := perRunVolumeTaintWorkflow(shape)
 	worker := *w.Spec.Templates[1].DeepCopy()
 	worker.Name = "worker"
 	ref := &wf.TemplateRef{Name: "tools", Template: worker.Name}
@@ -169,28 +223,46 @@ func checkNestedHoldVolumeOrder(t *testing.T, shape string, ancestor bool) {
 
 func TestHoldSharedVolumeRelayTimeWindowAdmission(t *testing.T) {
 	for _, ancestor := range []bool{false, true} {
-		t.Run(map[bool]string{false: "descendant", true: "ancestor"}[ancestor], func(t *testing.T) {
-			w := sharedVolumeTaintWorkflow("tasks")
-			w.Spec.VolumeClaimTemplates = []core.PersistentVolumeClaim{{ObjectMeta: meta.ObjectMeta{Name: "other"}, Spec: core.PersistentVolumeClaimSpec{AccessModes: []core.PersistentVolumeAccessMode{core.ReadWriteOnce}, Resources: core.VolumeResourceRequirements{Requests: core.ResourceList{core.ResourceStorage: resource.MustParse("1Gi")}}}}}
-			consumer, group := &w.Spec.Templates[1], &w.Spec.Templates[2]
-			consumer.Container.VolumeMounts[0].Name = "other"
-			relay := *consumer.DeepCopy()
-			relay.Name = "relay"
-			relay.Container.VolumeMounts = []core.VolumeMount{{Name: "shared", MountPath: "/first", ReadOnly: true}, {Name: "other", MountPath: "/second"}}
-			group.DAG.Tasks = append(group.DAG.Tasks, wf.DAGTask{Name: "relay", Template: "relay", Dependencies: []string{"produce"}})
-			group.DAG.Tasks[1].Dependencies = []string{"relay"}
-			if ancestor {
-				setHoldVolumeAncestor(group)
-				group.DAG.Tasks[2].Dependencies = nil // Relay can overlap either side.
-			}
-			w.Spec.Templates = append(w.Spec.Templates, relay)
-			view := prepareDeadlineHold(t, w).View()
-			armed := 0
-			if ancestor {
-				armed = 1
-			}
-			checkArmingFloor(t, view.Plan, armed, 3)
-			checkArmedWrappers(t, view)
-		})
+		for _, named := range []string{"none", "shared", "other"} {
+			t.Run(map[bool]string{false: "descendant", true: "ancestor"}[ancestor]+"/named-"+named, func(t *testing.T) {
+				checkHoldVolumeRelay(t, ancestor, named)
+			})
+		}
 	}
+}
+
+func checkHoldVolumeRelay(t *testing.T, ancestor bool, named string) {
+	t.Helper()
+	w := perRunVolumeTaintWorkflow("tasks")
+	other := *w.Spec.VolumeClaimTemplates[0].DeepCopy()
+	other.Name = "other"
+	w.Spec.VolumeClaimTemplates = append(w.Spec.VolumeClaimTemplates, other)
+	if named != "none" {
+		for i, claim := range w.Spec.VolumeClaimTemplates {
+			if claim.Name == named {
+				w.Spec.VolumeClaimTemplates = append(w.Spec.VolumeClaimTemplates[:i], w.Spec.VolumeClaimTemplates[i+1:]...)
+				break
+			}
+		}
+		w.Spec.Volumes = []core.Volume{{Name: named, VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "build-cache"}}}}
+	}
+	consumer, group := &w.Spec.Templates[1], &w.Spec.Templates[2]
+	consumer.Container.VolumeMounts[0].Name = "other"
+	relay := *consumer.DeepCopy()
+	relay.Name = "relay"
+	relay.Container.VolumeMounts = []core.VolumeMount{{Name: "shared", MountPath: "/first", ReadOnly: true}, {Name: "other", MountPath: "/second"}}
+	group.DAG.Tasks = append(group.DAG.Tasks, wf.DAGTask{Name: "relay", Template: "relay", Dependencies: []string{"produce"}})
+	group.DAG.Tasks[1].Dependencies = []string{"relay"}
+	if ancestor {
+		setHoldVolumeAncestor(group)
+		group.DAG.Tasks[2].Dependencies = nil // Relay can overlap either side.
+	}
+	w.Spec.Templates = append(w.Spec.Templates, relay)
+	view := prepareDeadlineHold(t, w).View()
+	armed := 0
+	if ancestor && named == "none" {
+		armed = 1
+	}
+	checkArmingFloor(t, view.Plan, armed, 3)
+	checkArmedWrappers(t, view)
 }

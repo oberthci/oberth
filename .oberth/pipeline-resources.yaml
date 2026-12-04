@@ -22,6 +22,17 @@ spec:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
+  name: build-lint-cache
+  namespace: REPLACE_WITH_PIPELINE_NAMESPACE
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: REPLACE_WITH_CACHE_STORAGE_CLASS
+  resources:
+    requests: {storage: REPLACE_WITH_CACHE_SIZE}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
   name: release-cache
   namespace: REPLACE_WITH_PIPELINE_NAMESPACE
 spec:

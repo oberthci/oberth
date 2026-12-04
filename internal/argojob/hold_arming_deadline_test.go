@@ -55,8 +55,8 @@ func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
 	compositionOK(t, err)
 	w, err := argoworkflow.Decode(document)
 	compositionOK(t, err)
-	// Remove credential intent in this control: the original lint step shares
-	// writable work/cache volumes with every Pod, which must prevent holds.
+	// Remove credential intent in this control so only native deadline and
+	// repeated-template behavior determine whether all five calls can arm.
 	for i := range w.Spec.Templates {
 		leaf := &w.Spec.Templates[i]
 		if leaf.Name == "lint-and-guards-pass" {
@@ -74,11 +74,14 @@ func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document).View()
-	checkArmingFloor(t, view.Plan, 2, 5)
+	checkArmingFloor(t, view.Plan, 4, 5)
+	if len(view.SourceBindings) != 4 {
+		t.Fatal("named template reuse changed source binding count", len(view.SourceBindings))
+	}
 	for _, entry := range view.Plan.Entries {
-		if entry.Name == "prepare-base" || entry.Name == "release-bytes-build" {
+		if entry.Name != "lint-and-guards-pass" {
 			if !entry.HoldArmed || !entry.HoldEligible || entry.SecretRoute || entry.HoldRefusal != "" {
-				t.Fatal("repository build ancestor lost its safe time window", entry)
+				t.Fatal("repository build public step lost its isolated storage", entry)
 			}
 			continue
 		}
@@ -139,7 +142,7 @@ func prepareDeadlineDocument(t *testing.T, document []byte, templates ...*wf.Wor
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: r.SourceReceipt.Revision, Export: sourcecontract.Export{Ref: sourcecontract.Ref{Name: r.Ref, ObjectSHA: sha, CommitSHA: sha}, DefaultBranch: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha}}}, nil
 	}
-	policy := argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "ci", PVCClaims: map[string]bool{"build-cache": true}, SecretstoreAddress: secretDelivery().Address}
+	policy := argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "ci", PVCClaims: map[string]bool{"build-cache": true, "build-lint-cache": true}, SecretstoreAddress: secretDelivery().Address}
 	if len(templates) > 0 {
 		policy.TemplateGetter = func(_ context.Context, name string) (*wf.WorkflowTemplate, error) {
 			for _, template := range templates {

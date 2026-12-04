@@ -52,7 +52,7 @@ type holdArtifactFlow struct {
 	events         []slot
 	globals        map[string]bool
 	dynamicGlobals bool
-	volumeLinks    map[slot][]slot
+	volumeLinks    map[slot][]holdVolumeLink
 	order          *holdVolumeOrdering
 	target         *node
 }
@@ -108,6 +108,7 @@ func (f *holdArtifactFlow) origins(g *graph) map[slot]admissioncontract.HoldRefu
 		f.propagate()
 		return f.reasons
 	}
+	f.persistedVolumeOrigins()
 	origins := map[slot]admissioncontract.HoldRefusal{}
 	for _, n := range g.nodes {
 		flow := *f
@@ -128,12 +129,12 @@ func (f *holdArtifactFlow) propagate() {
 		for _, to := range f.links[from] {
 			f.add(to, f.reasons[from])
 		}
-		// Evaluate storage flow in the target step's time window. A writer
-		// that cannot start until this hold finishes cannot seed ANY volume
-		// path into it, including a path through a concurrent relay step.
-		if !f.order.before(f.target, from.node) {
-			for _, to := range f.volumeLinks[from] {
-				f.add(to, f.reasons[from])
+		// A future writer cannot seed a per-run claim in the target's time
+		// window, even through a concurrent relay. Named PVCs can already
+		// contain its bytes from another run, so ordering never exempts them.
+		for _, link := range f.volumeLinks[from] {
+			if !link.perRun || !f.order.before(f.target, from.node) {
+				f.add(link.to, f.reasons[from])
 			}
 		}
 		if strings.HasPrefix(from.name, "in:") || strings.HasPrefix(from.name, "param-in:") || from.name == "use" {

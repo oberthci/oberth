@@ -5,6 +5,8 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestHoldSharedVolumeUnprovableOrdering(t *testing.T) {
@@ -16,7 +18,7 @@ func TestHoldSharedVolumeUnprovableOrdering(t *testing.T) {
 			consumer.Inputs.Artifacts = consumer.Inputs.Artifacts[:1]
 			group.DAG.Tasks[1].Dependencies, group.DAG.Tasks[1].Arguments = nil, wf.Arguments{}
 			group.DAG.Tasks[0].Depends = expression
-			w.Spec.Volumes = []core.Volume{{Name: "shared", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "shared"}}}}
+			w.Spec.VolumeClaimTemplates = []core.PersistentVolumeClaim{{ObjectMeta: meta.ObjectMeta{Name: "shared"}, Spec: core.PersistentVolumeClaimSpec{AccessModes: []core.PersistentVolumeAccessMode{core.ReadWriteOnce}, Resources: core.VolumeResourceRequirements{Requests: core.ResourceList{core.ResourceStorage: resource.MustParse("1Gi")}}}}}
 			producer.Container.VolumeMounts = []core.VolumeMount{{Name: "shared", MountPath: "/shared"}}
 			consumer.Container.VolumeMounts = producer.Container.VolumeMounts
 			plan := holdPlanFor(t, w, requestFor(t, w), Policy{})
@@ -39,7 +41,7 @@ func TestHoldVolumeDependencyCycleCannotProveOrder(t *testing.T) {
 	}
 }
 
-func TestHoldVolumeIsolationPreservesInlineLoopFence(t *testing.T) {
+func TestHoldVolumeRepeatedUsesPreserveInlineLoopFence(t *testing.T) {
 	w := holdInvocationWorkflow("dag")
 	leaf, group := w.Spec.Templates[0], w.Spec.Templates[1]
 	w.Spec.Volumes = []core.Volume{{Name: "shared", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "shared"}}}}
@@ -55,7 +57,7 @@ func TestHoldVolumeIsolationPreservesInlineLoopFence(t *testing.T) {
 	for _, entry := range plan.Entries {
 		if entry.Name == "first" || entry.Name == "second" {
 			if entry.HoldEligible || entry.HoldRefusal != holdSharedUse {
-				t.Fatal("volume isolation bypassed an inline loop's shared-use fence", entry)
+				t.Fatal("repeated volume uses bypassed an inline loop's shared-use fence", entry)
 			}
 		}
 	}

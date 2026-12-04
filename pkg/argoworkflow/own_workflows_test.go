@@ -41,7 +41,7 @@ func checkOwnWorkflowSubmit(t *testing.T, file, namespace string) {
 	hooks.ReleaseFacts = func(context.Context) (admissioncontract.ReleaseFacts, error) {
 		return admissioncontract.ReleaseFacts{Version: "v0.1.0", TestedCommit: r.CommitSHA, DefaultCommit: r.CommitSHA, BuildStatus: "passed"}, nil
 	}
-	p := Policy{ServerNamespace: namespace, ArgoNamespace: "ci", PVCClaims: map[string]bool{"build-cache": true, "release-cache": true}}
+	p := Policy{ServerNamespace: namespace, ArgoNamespace: "ci", PVCClaims: map[string]bool{"build-cache": true, "build-lint-cache": true, "release-cache": true}}
 	if file == workflowpolicy.BuildFile {
 		// The build gets what any repository's would: no capability or resource account.
 		hooks.LoginAudience = ownChartAudience(t)

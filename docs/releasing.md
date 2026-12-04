@@ -59,7 +59,7 @@ pipeline namespace. Set both release.yaml mutexes to `upstream/org/repo/release-
 Semaphores are refused. Caches need uid/gid 65534 access. Then grant:
 
 ```sh
-oberth access allow --kind pvc --tier ci '<repo>' 'build-cache'
+for c in build{,-lint}-cache; do oberth access allow --kind pvc --tier ci '<repo>' "$c"; done
 oberth access allow --kind pvc --tier release '<repo>' 'release-cache'
 oberth access allow --kind identity --audience 'oberth-release-registry' \
   '<repo>' '.oberth/release.yaml' 'release-images-pushed' 'identity'

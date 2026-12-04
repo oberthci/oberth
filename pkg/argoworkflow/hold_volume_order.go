@@ -39,7 +39,7 @@ func (o *holdVolumeOrdering) visitTarget(n *node, c *call, route []*call, uncert
 	if n == nil || o.uncertain[n] {
 		return
 	}
-	uncertain = uncertain || o.reachable[n] || n.template.Daemon != nil && *n.template.Daemon
+	uncertain = uncertain || o.reachable[n] || n.template.Daemon != nil && *n.template.Daemon || holdFailureContinuation(n.template)
 	o.uncertain[n] = uncertain
 	if !o.reachable[n] {
 		o.routes[n] = append(slices.Clone(route), c)
@@ -53,6 +53,26 @@ func (o *holdVolumeOrdering) visitTarget(n *node, c *call, route []*call, uncert
 	for _, child := range n.calls {
 		o.visit(child, o.routes[n], uncertain || retry != nil)
 	}
+}
+
+func holdFailureContinuation(t *wf.Template) bool {
+	// A tolerated failure can be resumed on the kept claim after later
+	// writers, including when that failure belongs to a nested invocation.
+	for _, group := range t.Steps {
+		for _, step := range group.Steps {
+			if step.ContinuesOn(wf.NodeFailed) || step.ContinuesOn(wf.NodeError) {
+				return true
+			}
+		}
+	}
+	if t.DAG != nil {
+		for _, task := range t.DAG.Tasks {
+			if task.ContinuesOn(wf.NodeFailed) || task.ContinuesOn(wf.NodeError) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (o *holdVolumeOrdering) before(s, p *node) bool {
