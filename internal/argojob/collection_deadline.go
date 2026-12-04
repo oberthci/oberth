@@ -89,12 +89,8 @@ func (e *Executor) settleExpiredCollection(parent context.Context, t *tracking) 
 	if !t.archiveOnly || !e.collectionExpired(t) {
 		return false
 	}
-	// Expiry also retires historical and incomplete collections. Give private
-	// cleanup a bounded retry window before releasing the recovery fence.
-	if err := e.dropPatch(parent, t); err != nil {
-		e.retryRelease(t, err)
-		return true
-	}
+	// Expiry also retires historical and incomplete collections.
+	e.dropPatch(parent, t)
 	ctx, cancel := context.WithTimeout(parent, e.config.ObservationTimeout)
 	ready, readyErr := e.archiveReady(ctx, t)
 	cancel()

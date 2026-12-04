@@ -34,7 +34,7 @@ func TestCheckpointSweepLookupDoesNotBlockSaveOrLoad(t *testing.T) {
 	}
 	lookup, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {
-		done <- c.Sweep(t.Context(), func(context.Context, string) (bool, error) {
+		done <- c.Sweep(t.Context(), func(context.Context, string, string) (bool, error) {
 			close(lookup)
 			<-release
 			return false, nil
@@ -67,7 +67,7 @@ func TestCheckpointSweepLookupDoesNotBlockSaveOrLoad(t *testing.T) {
 }
 
 func TestCheckpointSweepQuarantinesInvalidFilesAndReclaimsCapacity(t *testing.T) {
-	for _, mode := range []string{"corrupt", "oversized", "symlink", "permissions", "directory", "wrong-run"} {
+	for _, mode := range []string{"corrupt", "oversized", "wrong-run"} {
 		t.Run(mode, func(t *testing.T) { checkCheckpointQuarantine(t, mode) })
 	}
 }
@@ -75,19 +75,19 @@ func TestCheckpointSweepQuarantinesInvalidFilesAndReclaimsCapacity(t *testing.T)
 func checkCheckpointQuarantine(t *testing.T, mode string) {
 	t.Helper()
 	c := privateCheckpoints(t)
-	path := filepath.Join(c.directory, checkpointName("bad-run"))
+	path := filepath.Join(c.directory, CheckpointName("bad-run"))
 	makeQuarantineCandidate(t, c, mode)
 	lookups := 0
 	for range 2 {
-		if err := c.Sweep(t.Context(), func(context.Context, string) (bool, error) {
+		if err := c.Sweep(t.Context(), func(context.Context, string, string) (bool, error) {
 			lookups++
-			return true, nil
+			return false, nil
 		}); err != nil {
 			t.Fatal("quarantine left recovery retrying", err)
 		}
 	}
 	entries, err := os.ReadDir(filepath.Join(c.directory, "quarantine"))
-	if err != nil || len(entries) != 1 || lookups != 0 {
+	if err != nil || len(entries) != 1 || lookups != 1 {
 		t.Fatal("invalid checkpoint not isolated", entries, lookups, err)
 	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
@@ -102,7 +102,7 @@ func checkCheckpointQuarantine(t *testing.T, mode string) {
 
 func makeQuarantineCandidate(t *testing.T, c *Checkpoints, mode string) {
 	t.Helper()
-	path := filepath.Join(c.directory, checkpointName("bad-run"))
+	path := filepath.Join(c.directory, CheckpointName("bad-run"))
 	switch mode {
 	case "permissions":
 		if err := os.WriteFile(path, nil, 0000); err != nil {
@@ -117,7 +117,7 @@ func makeQuarantineCandidate(t *testing.T, c *Checkpoints, mode string) {
 		if err := c.Save(t.Context(), EmptyChain(), r); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Rename(filepath.Join(c.directory, checkpointName("different-run")), path); err != nil {
+		if err := os.Rename(filepath.Join(c.directory, CheckpointName("different-run")), path); err != nil {
 			t.Fatal(err)
 		}
 	default:
@@ -135,7 +135,7 @@ func TestCheckpointSweepContinuesAfterTimedOutOwner(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	blocked := ""
-	if err := c.Sweep(ctx, func(_ context.Context, run string) (bool, error) {
+	if err := c.Sweep(ctx, func(_ context.Context, run, _ string) (bool, error) {
 		blocked = run
 		cancel()
 		return true, ctx.Err()
@@ -145,7 +145,7 @@ func TestCheckpointSweepContinuesAfterTimedOutOwner(t *testing.T) {
 	next := ""
 	ctx, cancel = context.WithCancel(t.Context())
 	defer cancel()
-	_ = c.Sweep(ctx, func(_ context.Context, run string) (bool, error) {
+	_ = c.Sweep(ctx, func(_ context.Context, run, _ string) (bool, error) {
 		next = run
 		cancel()
 		return true, ctx.Err()

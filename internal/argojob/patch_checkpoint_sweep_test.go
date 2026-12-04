@@ -47,7 +47,7 @@ func TestAssistCheckpointStartupReclaimsCapacity(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.e = New(f.e.config)
-	if err := f.e.recover(t.Context()); err != nil {
+	if err := f.e.sweepCheckpoints(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(directory)
@@ -92,7 +92,10 @@ func checkpointStartupRetention(t *testing.T, mode string) {
 	f.e.config.Workflows = checkpointStartupNative(mode)
 	f.e.config.Now = func() time.Time { return time.Unix(100, 0) }
 	f.e = New(f.e.config)
-	err = f.e.recover(t.Context())
+	if err := f.e.recover(t.Context()); err != nil {
+		t.Fatal("checkpoint failures blocked recovery", err)
+	}
+	err = f.e.sweepCheckpoints(t.Context())
 	wantError := mode == "native-error" || mode == "store-error"
 	if (err != nil) != wantError {
 		t.Fatal("startup failed to preserve lookup failure", err)

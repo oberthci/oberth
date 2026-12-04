@@ -66,7 +66,7 @@ func TestCheckpointSweepLookupFailureAndCancellationRetainBytes(t *testing.T) {
 		if mode == "canceled" {
 			cancel()
 		}
-		err := c.Sweep(ctx, func(context.Context, string) (bool, error) {
+		err := c.Sweep(ctx, func(context.Context, string, string) (bool, error) {
 			return false, errors.New("lookup failed")
 		})
 		cancel()
@@ -77,7 +77,7 @@ func TestCheckpointSweepLookupFailureAndCancellationRetainBytes(t *testing.T) {
 			t.Fatal("sweep discarded unconfirmed bytes", mode, err)
 		}
 	}
-	if err := c.Sweep(t.Context(), func(context.Context, string) (bool, error) { return false, nil }); err != nil {
+	if err := c.Sweep(t.Context(), func(context.Context, string, string) (bool, error) { return false, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.Load(t.Context(), "run", r.Manifest.Chain); err == nil {
@@ -85,27 +85,27 @@ func TestCheckpointSweepLookupFailureAndCancellationRetainBytes(t *testing.T) {
 	}
 }
 
-func TestCheckpointSweepQuarantinesLinksAndKeepsUnownedFiles(t *testing.T) {
+func TestCheckpointSweepKeepsLinksAndUnownedFiles(t *testing.T) {
 	c := privateCheckpoints(t)
 	outside := filepath.Join(t.TempDir(), "outside")
 	if err := os.WriteFile(outside, []byte("private"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(c.directory, checkpointName("run"))); err != nil {
+	if err := os.Symlink(outside, filepath.Join(c.directory, CheckpointName("run"))); err != nil {
 		t.Fatal(err)
 	}
 	unknown := filepath.Join(c.directory, "unowned")
 	if err := os.WriteFile(unknown, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	err := c.Sweep(t.Context(), func(context.Context, string) (bool, error) {
+	err := c.Sweep(t.Context(), func(context.Context, string, string) (bool, error) {
 		t.Fatal("sweep followed a link")
 		return false, nil
 	})
 	if err != nil {
-		t.Fatal("sweep could not quarantine symlink", err)
+		t.Fatal("sweep failed on a symlink", err)
 	}
-	for _, path := range []string{outside, unknown} {
+	for _, path := range []string{outside, unknown, filepath.Join(c.directory, CheckpointName("run"))} {
 		if _, err := os.Lstat(path); err != nil {
 			t.Fatal("sweep removed a target or unowned file", err)
 		}

@@ -77,7 +77,6 @@ type tracking struct {
 	capturing                int
 	holds                    map[string]bool
 	holdReasons              map[string]string
-	patchCleanupFailures     int
 	patchCleanupDone         bool
 }
 
@@ -190,9 +189,6 @@ func (e *Executor) recover(ctx context.Context) error {
 		return nil
 	}
 	var failures []error
-	if e.config.PatchStore != nil {
-		failures = append(failures, e.sweepCheckpoints(ctx))
-	}
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunQueued, stepmodel.RunRunning} {
 		failures = append(failures, e.recoverStatus(ctx, status))
 	}
@@ -298,11 +294,7 @@ func (e *Executor) observationSucceeded(ctx context.Context, t *tracking) {
 		if !t.lost {
 			e.collectFinished(t)
 		} else {
-			if err := e.dropPatch(ctx, t); err != nil {
-				e.logError(ctx, t.binding.RunID, err)
-				e.queue.AddRateLimited(t.binding.Workflow.Name)
-				return
-			}
+			e.dropPatch(ctx, t)
 		}
 		if err := e.sealTiming(ctx, t); err != nil {
 			e.logError(ctx, t.binding.RunID, err)
@@ -375,17 +367,13 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 
 func (e *Executor) adoptionFailed(ctx context.Context, t *tracking, err error) error {
 	if errors.As(err, new(ErrAbsent)) {
-		if err := e.dropPatch(ctx, t); err != nil {
-			return err
-		}
+		e.dropPatch(ctx, t)
 		t.lost = true
 		return e.reportDeleted(ctx, t)
 	}
 	var foreign *nativebinding.Refusal
 	if errors.As(err, &foreign) {
-		if err := e.dropPatch(ctx, t); err != nil {
-			return err
-		}
+		e.dropPatch(ctx, t)
 		t.lost = true
 		return e.publish(ctx, t, observationFailure(err))
 	}

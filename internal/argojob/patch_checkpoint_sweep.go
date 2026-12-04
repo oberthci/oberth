@@ -4,7 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -17,13 +19,13 @@ const checkpointSweepTimeout = time.Minute
 // checkpoint mutex; the entire pass shares one deadline.
 func (e *Executor) runCheckpointSweeps(ctx context.Context, ticks <-chan time.Time) {
 	for {
+		if err := e.sweepCheckpoints(ctx); err != nil && ctx.Err() == nil {
+			e.logError(ctx, "checkpoint sweep", err)
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticks:
-			if err := e.sweepCheckpoints(ctx); err != nil && ctx.Err() == nil {
-				e.logError(ctx, "checkpoint sweep", err)
-			}
 		}
 	}
 }
@@ -37,9 +39,16 @@ func (e *Executor) sweepCheckpoints(parent context.Context) error {
 	return e.config.PatchStore.Sweep(ctx, e.retainCheckpoint)
 }
 
-func (e *Executor) retainCheckpoint(parent context.Context, id string) (bool, error) {
+func (e *Executor) retainCheckpoint(parent context.Context, id, name string) (bool, error) {
 	ctx, cancel := context.WithTimeout(parent, e.config.ObservationTimeout)
 	defer cancel()
+	if id == "" {
+		var err error
+		id, err = e.checkpointOwner(ctx, name)
+		if err != nil || id == "" {
+			return err != nil, err
+		}
+	}
 	r, err := e.config.Runs.Run(ctx, id)
 	if publicerr.Classify(err).Code() == publicerr.NotFound {
 		return false, nil
@@ -61,4 +70,28 @@ func (e *Executor) retainCheckpoint(parent context.Context, id string) (bool, er
 		return false, nil
 	}
 	return !terminalWorkflow(w) || e.collectionCandidate(w), nil
+}
+
+// Invalid contents cannot name their owner. Resolve the filename from durable
+// history instead; a failed or timed-out lookup keeps the file for a later pass.
+func (e *Executor) checkpointOwner(ctx context.Context, name string) (string, error) {
+	q := stateport.RunFilter{Limit: 200}
+	for {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		rows, err := e.config.Runs.Runs(ctx, q)
+		if err != nil {
+			return "", err
+		}
+		for _, r := range rows {
+			if assistpatch.CheckpointName(r.ID) == name {
+				return r.ID, nil
+			}
+		}
+		if len(rows) < q.Limit {
+			return "", nil
+		}
+		q.Cursor = rows[len(rows)-1].ID
+	}
 }

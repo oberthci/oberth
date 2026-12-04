@@ -98,7 +98,7 @@ func TestCheckpointPeriodicSweepRetriesTimesOutAndJoinsShutdown(t *testing.T) {
 	})
 }
 
-func TestCheckpointCleanupFailureEventuallyReleasesCollection(t *testing.T) {
+func TestCheckpointCleanupFailureImmediatelyReleasesCollection(t *testing.T) {
 	for _, mode := range []string{"deadline", "absent", "historical", "collected"} {
 		t.Run(mode, func(t *testing.T) { checkCheckpointRelease(t, mode) })
 	}
@@ -111,17 +111,11 @@ func checkCheckpointRelease(t *testing.T, mode string) {
 	if err := os.Chmod(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	for range 5 {
-		if tr.settled {
-			break
-		}
-		_ = attemptCheckpointCollection(t, f, tr, mode)
-		if !tr.archiveRetryAt.IsZero() {
-			f.clock.SetTime(tr.archiveRetryAt)
-		}
+	if err := attemptCheckpointCollection(t, f, tr, mode); err != nil {
+		t.Fatal("checkpoint failure blocked collection", err)
 	}
 	if !tr.settled {
-		t.Fatal("checkpoint failure retained collection forever")
+		t.Fatal("checkpoint failure retained collection on the first attempt")
 	}
 	if mode == "deadline" || mode == "collected" {
 		w, err := f.client.Get(t.Context(), f.name, meta.GetOptions{})
@@ -208,7 +202,7 @@ func attemptCheckpointRetirement(t *testing.T, f deadlineTrial, tr *tracking, mo
 	}
 }
 
-func TestCheckpointAssistedNativeLossReleasesAfterRetries(t *testing.T) {
+func TestCheckpointAssistedNativeLossReleasesImmediately(t *testing.T) {
 	for _, mode := range []string{"native-loss", "foreign", "retirement"} {
 		t.Run(mode, func(t *testing.T) { checkAssistedCheckpointLoss(t, mode) })
 	}
@@ -226,13 +220,12 @@ func checkAssistedCheckpointLoss(t *testing.T, mode string) {
 	if err := os.Chmod(directory, 0755); err != nil {
 		t.Fatal(err)
 	}
-	for attempt := range 3 {
-		attemptAssistedCheckpointLoss(t, f.e, tr, mode)
-		tracked := f.e.tracked[f.binding.Workflow.Name] == tr
-		if tracked != (attempt < 2) {
-			t.Fatal("assisted native loss did not honor bounded cleanup", attempt, tracked)
-		}
+	attemptAssistedCheckpointLoss(t, f.e, tr, mode)
+	if f.e.tracked[f.binding.Workflow.Name] == tr {
+		t.Fatal("assisted native loss retained tracking on the first attempt")
 	}
+	// Repeated cleanup remains idempotent and emits one warning.
+	f.e.dropPatch(t.Context(), tr)
 	if strings.Count(output.String(), "assist checkpoint cleanup abandoned") != 1 || strings.Contains(output.String(), "durable fix") {
 		t.Fatal("cleanup warning missing, repeated, or contains patch bytes", output.String())
 	}

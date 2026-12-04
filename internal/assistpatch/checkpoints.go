@@ -25,7 +25,8 @@ type Checkpoints struct {
 
 func NewCheckpoints(directory string) *Checkpoints { return &Checkpoints{directory: directory} }
 
-func checkpointName(run string) string { return sourcecontract.Digest([]byte(run)) + ".json" }
+// CheckpointName identifies a run without trusting the checkpoint contents.
+func CheckpointName(run string) string { return sourcecontract.Digest([]byte(run)) + ".json" }
 
 func (c *Checkpoints) Load(ctx context.Context, run, chain string) (Recovery, error) {
 	c.mu.Lock()
@@ -33,7 +34,7 @@ func (c *Checkpoints) Load(ctx context.Context, run, chain string) (Recovery, er
 	if err := ctx.Err(); err != nil {
 		return Recovery{}, err
 	}
-	records, err := c.read(run)
+	records, err := c.read(ctx, run)
 	if err != nil {
 		return Recovery{}, Unavailable()
 	}
@@ -54,22 +55,28 @@ func (c *Checkpoints) Save(ctx context.Context, before string, r Recovery) error
 	if err := c.ensureDirectory(); err != nil {
 		return err
 	}
-	body, err := c.candidate(before, r)
+	body, err := c.candidate(ctx, before, r)
 	if err != nil {
 		return err
 	}
-	name := checkpointName(r.Manifest.Run)
+	name := CheckpointName(r.Manifest.Run)
 	if err = c.capacity(name, len(body)); err != nil {
 		return err
 	}
 	return c.replace(ctx, name, body)
 }
 
-func (c *Checkpoints) read(run string) ([]Recovery, error) {
-	return c.readFile(checkpointName(run))
+func (c *Checkpoints) read(ctx context.Context, run string) ([]Recovery, error) {
+	body, err := c.checkpointBytes(ctx, CheckpointName(run))
+	if err != nil {
+		return nil, err
+	}
+	return decodeCheckpoint(body)
 }
 
-func (c *Checkpoints) readFile(name string) ([]Recovery, error) {
+// Keep I/O failures separate from invalid contents: only the latter can justify
+// quarantine, after the durable owner has confirmed the file is no longer live.
+func (c *Checkpoints) checkpointBytes(ctx context.Context, name string) ([]byte, error) {
 	if !c.privateDirectory() {
 		return nil, os.ErrNotExist
 	}
@@ -82,7 +89,7 @@ func (c *Checkpoints) readFile(name string) ([]Recovery, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !serverstate.Safe(info, false) || info.Size() > 2*MaxWire {
+	if !serverstate.Safe(info, false) {
 		return nil, Unavailable()
 	}
 	f, err := root.Open(name)
@@ -90,9 +97,12 @@ func (c *Checkpoints) readFile(name string) ([]Recovery, error) {
 		return nil, err
 	}
 	defer f.Close()
-	body, err := io.ReadAll(io.LimitReader(f, 2*MaxWire+1))
+	return io.ReadAll(io.LimitReader(&contextReader{ctx: ctx, r: f}, 2*MaxWire+1))
+}
+
+func decodeCheckpoint(body []byte) ([]Recovery, error) {
 	var records []Recovery
-	if err != nil || len(body) > 2*MaxWire || json.Unmarshal(body, &records) != nil || len(records) > 2 {
+	if len(body) > 2*MaxWire || json.Unmarshal(body, &records) != nil || len(records) > 2 {
 		return nil, Unavailable()
 	}
 	return records, nil
@@ -191,7 +201,7 @@ func (c *Checkpoints) Drop(run string) error {
 	defer c.mu.Unlock()
 	// Absence needs no mutation or directory sync, including on an unhealthy
 	// volume. Ordinary runs must never depend on checkpoint storage health.
-	path := filepath.Join(c.directory, checkpointName(run))
+	path := filepath.Join(c.directory, CheckpointName(run))
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		return nil
 	} else if err != nil {
@@ -208,8 +218,8 @@ func (c *Checkpoints) Drop(run string) error {
 	return syncCheckpointDirectory(c.directory)
 }
 
-func (c *Checkpoints) candidate(before string, r Recovery) ([]byte, error) {
-	records, err := c.read(r.Manifest.Run)
+func (c *Checkpoints) candidate(ctx context.Context, before string, r Recovery) ([]byte, error) {
+	records, err := c.read(ctx, r.Manifest.Run)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, Unavailable()
 	}

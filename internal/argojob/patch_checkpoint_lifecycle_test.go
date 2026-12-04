@@ -4,13 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/assistpatch"
-	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -114,48 +112,28 @@ func TestAssistCheckpointCleanupAllExits(t *testing.T) {
 	}
 }
 
-func TestAssistCheckpointCleanupRetriesBeforeRetirement(t *testing.T) {
+func TestAssistCheckpointSweepReclaimsFailedRetirementCleanup(t *testing.T) {
 	for _, mode := range []string{"deadline", "absent", "historical"} {
-		t.Run(mode, func(t *testing.T) { checkCheckpointCleanupRetry(t, mode) })
-	}
-}
-
-func checkCheckpointCleanupRetry(t *testing.T, mode string) {
-	t.Helper()
-	f, tr, dir := checkpointCollection(t, mode)
-	// An unsafe directory makes deletion refuse even when tests run as root.
-	if err := os.Chmod(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	checkCheckpointDeletionPending(t, f, tr)
-	if err := os.Chmod(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if mode != "absent" {
-		if !tr.archiveRetryAt.After(f.clock.Now()) {
-			t.Fatal("failed deletion did not schedule a retry")
-		}
-		f.clock.SetTime(tr.archiveRetryAt)
-	}
-	if err := settleCheckpointCollection(t, f, tr); err != nil || !tr.settled {
-		t.Fatal("collection did not retry deletion", err)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 0 {
-		t.Fatal("retry retained private checkpoints", entries, err)
-	}
-}
-
-func checkCheckpointDeletionPending(t *testing.T, f deadlineTrial, tr *tracking) {
-	t.Helper()
-	err := settleCheckpointCollection(t, f, tr)
-	if tr.settled || f.executor.tracked[f.name] != tr || !f.executor.collectionExpired(tr) && err == nil {
-		t.Fatal("failed deletion retired collection", err)
-	}
-	if !tr.historical && f.executor.collectionExpired(tr) {
-		w, err := f.client.Get(t.Context(), f.name, meta.GetOptions{})
-		if err != nil || !slices.Contains(w.Finalizers, nativebinding.RecordFinalizer) {
-			t.Fatal("failed deletion released recovery fence", w, err)
-		}
+		t.Run(mode, func(t *testing.T) {
+			f, tr, dir := checkpointCollection(t, mode)
+			if err := os.Chmod(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := settleCheckpointCollection(t, f, tr); err != nil || !tr.settled {
+				t.Fatal("checkpoint failure blocked retirement", err)
+			}
+			if err := os.Chmod(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.executor.config.PatchStore.Sweep(t.Context(), func(context.Context, string, string) (bool, error) {
+				return false, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) != 0 {
+				t.Fatal("sweep retained retired checkpoint", entries, err)
+			}
+		})
 	}
 }

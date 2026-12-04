@@ -53,7 +53,7 @@ func TestCheckpointsWriteAheadAndRestart(t *testing.T) {
 
 func assertCheckpointModes(t *testing.T, directory string) {
 	t.Helper()
-	for _, path := range []string{directory, filepath.Join(directory, checkpointName("run"))} {
+	for _, path := range []string{directory, filepath.Join(directory, CheckpointName("run"))} {
 		info, err := os.Stat(path)
 		if err != nil {
 			t.Fatal(err)
@@ -73,7 +73,7 @@ func TestCheckpointsRefuseInvalidFiles(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			c := privateCheckpoints(t)
 			r := checkpointRecord(t, "run", "private\n")
-			path := filepath.Join(c.directory, checkpointName("run"))
+			path := filepath.Join(c.directory, CheckpointName("run"))
 			setInvalidCheckpoint(t, path, mode)
 
 			ctx, cancel := context.WithCancel(t.Context())
@@ -177,7 +177,7 @@ func checkCheckpointVolumeGroup(t *testing.T, mode os.FileMode) {
 	if err := c.Save(t.Context(), EmptyChain(), r); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{c.directory, filepath.Join(c.directory, checkpointName("run"))} {
+	for _, path := range []string{c.directory, filepath.Join(c.directory, CheckpointName("run"))} {
 		if err := os.Chown(path, -1, os.Getegid()); err != nil {
 			t.Fatal(err)
 		}
@@ -185,7 +185,7 @@ func checkCheckpointVolumeGroup(t *testing.T, mode os.FileMode) {
 	if err := os.Chmod(c.directory, mode); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(filepath.Join(c.directory, checkpointName("run")), 0660); err != nil {
+	if err := os.Chmod(filepath.Join(c.directory, CheckpointName("run")), 0660); err != nil {
 		t.Fatal(err)
 	}
 	c = NewCheckpoints(c.directory)
@@ -195,7 +195,7 @@ func checkCheckpointVolumeGroup(t *testing.T, mode os.FileMode) {
 	if err := c.Save(t.Context(), r.Manifest.Chain, r); err != nil {
 		t.Fatal("volume group blocked checkpoint save", err)
 	}
-	info, err := os.Stat(filepath.Join(c.directory, checkpointName("run")))
+	info, err := os.Stat(filepath.Join(c.directory, CheckpointName("run")))
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal("checkpoint write did not remain private", info, err)
 	}
