@@ -347,7 +347,10 @@ at most 2 KiB with an explicit truncation flag; drops are exposed and logs are l
 
 Read the combined patch while the last hold is live and keep the local copy. Its complete
 digest must match final metadata before person review and one commit. Private checkpoints survive
-restart until collection or native loss; terminal reads recheck authority and run secrets. Missing
+restart until collection or native loss; terminal reads recheck authority and run secrets. Startup
+sweeps unpublished files and checkpoints for purged runs, collected or missing native owners;
+lookup failures retain bytes for retry. Existing state permits the server's own Pod group, with
+no other access or group execute on files; new checkpoints remain 0700/0600. Missing
 bytes refuse; the agent follows the reviewed-patch fresh-run remedy. Ordinary fresh F delivery
 has no overlay, cycle or resumed origin. Only main-source consumers in the assisted R receive
 C+overlay. Patch bodies never enter Git cache, SQL, backups, logs, events or audit records.

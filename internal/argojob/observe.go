@@ -177,6 +177,9 @@ func (e *Executor) recover(ctx context.Context) error {
 		return nil
 	}
 	var failures []error
+	if e.config.PatchStore != nil {
+		failures = append(failures, e.config.PatchStore.Sweep(ctx, e.retainCheckpoint))
+	}
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunQueued, stepmodel.RunRunning} {
 		failures = append(failures, e.recoverStatus(ctx, status))
 	}

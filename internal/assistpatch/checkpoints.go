@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
@@ -64,6 +65,10 @@ func (c *Checkpoints) Save(ctx context.Context, before string, r Recovery) error
 }
 
 func (c *Checkpoints) read(run string) ([]Recovery, error) {
+	return c.readFile(checkpointName(run))
+}
+
+func (c *Checkpoints) readFile(name string) ([]Recovery, error) {
 	if !c.privateDirectory() {
 		return nil, os.ErrNotExist
 	}
@@ -72,12 +77,11 @@ func (c *Checkpoints) read(run string) ([]Recovery, error) {
 		return nil, err
 	}
 	defer root.Close()
-	name := checkpointName(run)
 	info, err := root.Lstat(name)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > 2*MaxWire {
+	if !safeCheckpointState(info, false) || info.Size() > 2*MaxWire {
 		return nil, Unavailable()
 	}
 	f, err := root.Open(name)
@@ -125,7 +129,23 @@ func (c *Checkpoints) capacity(name string, size int) error {
 
 func (c *Checkpoints) privateDirectory() bool {
 	info, err := os.Lstat(c.directory)
-	return err == nil && info.IsDir() && info.Mode().Perm()&0077 == 0
+	return err == nil && safeCheckpointState(info, true)
+}
+
+// Match server state on volumes that add access for the server's own Pod group.
+// New directories and files still use 0700 and 0600 respectively.
+func safeCheckpointState(info os.FileInfo, directory bool) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || stat.Uid != uint32(os.Geteuid()) {
+		return false
+	}
+	if info.Mode().Perm()&0070 != 0 && stat.Gid != uint32(os.Getegid()) {
+		return false
+	}
+	if directory {
+		return info.IsDir() && info.Mode().Perm()&0007 == 0
+	}
+	return info.Mode().IsRegular() && info.Mode().Perm()&0017 == 0
 }
 
 func (c *Checkpoints) ensureDirectory() error {

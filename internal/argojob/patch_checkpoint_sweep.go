@@ -1,0 +1,35 @@
+package argojob
+
+import (
+	"context"
+
+	"github.com/oberthci/oberth/internal/publicerr"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+func (e *Executor) retainCheckpoint(parent context.Context, id string) (bool, error) {
+	ctx, cancel := context.WithTimeout(parent, e.config.ObservationTimeout)
+	defer cancel()
+	r, err := e.config.Runs.Run(ctx, id)
+	if publicerr.Classify(err).Code() == publicerr.NotFound {
+		return false, nil
+	}
+	if err != nil {
+		return true, err
+	}
+	if !terminalChild(r) || e.config.Workflows == nil {
+		return true, nil
+	}
+	w, err := e.config.Workflows.Get(ctx, r.Origin.WorkflowName, meta.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return true, err
+	}
+	if string(w.UID) != r.Origin.NativeUID() {
+		return false, nil
+	}
+	return !terminalWorkflow(w) || e.collectionCandidate(w), nil
+}

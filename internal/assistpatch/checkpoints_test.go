@@ -161,3 +161,45 @@ func setInvalidCheckpoint(t *testing.T, path, mode string) {
 		}
 	}
 }
+
+func TestCheckpointsSurviveVolumeGroupPermissions(t *testing.T) {
+	for _, mode := range []os.FileMode{0770, os.ModeSetgid | 0770} {
+		t.Run(mode.String(), func(t *testing.T) {
+			checkCheckpointVolumeGroup(t, mode)
+		})
+	}
+}
+
+func checkCheckpointVolumeGroup(t *testing.T, mode os.FileMode) {
+	t.Helper()
+	c := privateCheckpoints(t)
+	r := checkpointRecord(t, "run", "private fix\n")
+	if err := c.Save(t.Context(), EmptyChain(), r); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{c.directory, filepath.Join(c.directory, checkpointName("run"))} {
+		if err := os.Chown(path, -1, os.Getegid()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(c.directory, mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(c.directory, checkpointName("run")), 0660); err != nil {
+		t.Fatal(err)
+	}
+	c = NewCheckpoints(c.directory)
+	if got, err := c.Load(t.Context(), "run", r.Manifest.Chain); err != nil || !reflect.DeepEqual(got, r) {
+		t.Fatal("volume group blocked checkpoint recovery", got, err)
+	}
+	if err := c.Save(t.Context(), r.Manifest.Chain, r); err != nil {
+		t.Fatal("volume group blocked checkpoint save", err)
+	}
+	info, err := os.Stat(filepath.Join(c.directory, checkpointName("run")))
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("checkpoint write did not remain private", info, err)
+	}
+	if err := c.Drop("run"); err != nil {
+		t.Fatal("volume group blocked checkpoint cleanup", err)
+	}
+}
