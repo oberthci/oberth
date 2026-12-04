@@ -14,13 +14,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def examples(text):
     """Read fenced commands and inline command references, including continuations."""
-    fenced, pending, start = False, "", 0
+    fenced, commands, pending, start = False, False, "", 0
     for number, line in enumerate(text.splitlines(), 1):
         stripped = line.strip()
         if stripped.startswith("```"):
             if pending:
                 raise ValueError("unfinished command continuation")
             fenced = not fenced
+            commands = fenced and stripped[3:].strip() in {"", "sh", "bash", "shell", "console"}
+            continue
+        if fenced and not commands:
             continue
         if fenced:
             if not pending:
@@ -163,6 +166,18 @@ class DocumentationCommands(unittest.TestCase):
             words = command_words(example)
             self.assertEqual(words[:2], ["oberth", "repo"])
             self.assertEqual(command_error(words, self.catalogue, True), "")
+
+    def test_only_shell_fences_supply_commands(self):
+        for language in ("yaml", "json", "hcl"):
+            with self.subTest(language=language):
+                self.assertEqual(list(examples(f"```{language}\noberth invented\n```")), [])
+        for language in ("", "sh", "bash", "shell", "console"):
+            with self.subTest(language=language):
+                rows = list(examples(f"```{language}\noberth invented\n```"))
+                self.assertEqual(len(rows), 1)
+                self.assertTrue(command_error(command_words(rows[0][1]), self.catalogue, rows[0][2]))
+        with self.assertRaises(ValueError):
+            list(examples("```yaml\nmaxPods: 110"))
 
     def test_shell_examples_keep_quotes_continuations_and_redirects_as_data(self):
         text = "```sh\noberth secret put --repo 'forge/team/app' \\\n  --file .oberth/release.yaml --step release key < <value-file>\n```"

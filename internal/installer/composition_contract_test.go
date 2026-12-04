@@ -30,7 +30,9 @@ func compositionRenderError(t *testing.T, values map[string]any) error {
 func TestCompositionRequiresTypedFields(t *testing.T) {
 	t.Parallel()
 	for _, values := range []map[string]any{
-		{"runs": map[string]any{"parallel": nil}},
+		{"runs": nil},
+		{"runs": "automatic"},
+		{"runs": map[string]any{"parallel": "automatic"}},
 		{"logs": map[string]any{"run_limit_bytes": nil}},
 		{"schedules": map[string]any{"max_entries": nil}},
 		{"assist": map[string]any{"enabled": false}},

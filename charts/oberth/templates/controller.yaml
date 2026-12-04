@@ -1,6 +1,6 @@
 {{- define "oberth.controllerData" -}}
 instanceID: {{ .Release.Namespace | quote }}
-parallelism: {{ .Values.runs.parallel | quote }}
+parallelism: {{ if eq .Values.runs.parallel nil }}{{ .Values.runs.effectiveParallel | quote }}{{ else }}{{ .Values.runs.parallel | quote }}{{ end }}
 executor: |
   image: {{ (include "oberth.executorImage" .) | quote }}
   imagePullPolicy: {{ .Values.argoNative.images.pullPolicy | quote }}

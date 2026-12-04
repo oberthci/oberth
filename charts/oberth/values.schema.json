@@ -15,6 +15,10 @@
       "additionalProperties": false,
       "properties": {
         "parallel": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "effectiveParallel": {
           "type": "integer",
           "minimum": 0
         },
@@ -67,10 +71,7 @@
             }
           }
         }
-      },
-      "required": [
-        "parallel"
-      ]
+      }
     },
     "policies": {
       "type": "object",

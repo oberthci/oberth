@@ -118,7 +118,7 @@ func TestFreshClusterRestorePreservesDatabaseSecretsValuesAndStore(t *testing.T)
 	checkRestoreLogCoverage(t, result)
 	checkRestoredSecrets(t, f)
 	checkRestoredDatabase(t, f)
-	if len(f.target.charts.Applies) != 2 || f.target.charts.Applies[1].Values["restorePending"] != false || restoreJSON(t, declaredRuns(f.target.charts.Applies[1].Values["runs"])) != `{"parallel":5}` {
+	if len(f.target.charts.Applies) != 2 || f.target.charts.Applies[1].Values["restorePending"] != false || restoreJSON(t, declaredRuns(f.target.charts.Applies[1].Values["runs"])) != `{"effectiveParallel":5,"parallel":5}` {
 		t.Fatal("restore lost saved values or started before both restores completed")
 	}
 	if strings.Contains(restoreJSON(t, result), "snapshot-private-fixture") || strings.Contains(restoreJSON(t, result), "PRIVATE KEY") {

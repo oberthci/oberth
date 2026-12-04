@@ -32,8 +32,15 @@ func (r installationRequest) choices() installer.Choices {
 			value, _ := strconv.Atoi(f.Value.String())
 			c.SourceConcurrentRuns = &value
 		case "parallel":
-			value, _ := strconv.Atoi(f.Value.String())
-			c.Parallel = &value
+			if f.Value.String() == "auto" {
+				if c.Values == nil {
+					c.Values = map[string]any{}
+				}
+				c.Values["runs"] = map[string]any{"parallel": nil}
+			} else {
+				value, _ := strconv.Atoi(f.Value.String())
+				c.Parallel = &value
+			}
 		case "no-pod-defaults":
 			value := !r.enabled(f.Name)
 			c.PodFloor = &value

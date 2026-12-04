@@ -70,10 +70,10 @@ func installationFlags(name string) *flag.FlagSet {
 	case "install", "upgrade":
 		addAssistFlags(f)
 		f.Int64("logs-budget-bytes", 0, "Retention budget for eligible log bodies in bytes (default 2147483648); protected logs and indexes are extra.")
-		f.Int("parallel", 0, "Maximum concurrent runs; CPU sizing may lower it.")
+		f.Var(&parallelFlag{}, "parallel", "Override native concurrent runs (N, zero unlimited), or auto for CPU sizing/fallback four.")
 		f.Var(&webURLFlag{}, "web-url", "Additional HTTPS browser origin; repeat to replace the saved list, or pass an empty value to clear it.")
 		f.Int("source-concurrent-runs", 4, "Size source delivery and agents for 1 to 100 concurrent runs; independent of admission.")
-		f.String("run-sizing", "", "Frozen node and typical concurrent run CPU requests as JSON; combines with --parallel.")
+		f.String("run-sizing", "", "Frozen node and typical concurrent run CPU requests as JSON; --parallel overrides sizing.")
 		f.String("resources", "", "Native resources by server, controller, store or executor as JSON; drained rollout required.")
 		f.String("run-policy", "", "Opt-in namespace defaults and aggregate quotas as JSON; requires G2 migration receipts.")
 		f.String("run-priorities", "", "Explicit native nonpreempting run PriorityClass suffixes and values as JSON.")

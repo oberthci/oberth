@@ -121,7 +121,12 @@ func reviewSettings(p *Plan, values map[string]any) []string {
 		}
 		lines = append(lines, line)
 	}
-	if joined := lines[0] + "; " + lines[1]; len(joined) <= 80 {
+	return compactSettings(lines, values)
+}
+
+func compactSettings(lines []string, values map[string]any) []string {
+	runs, _ := values["runs"].(map[string]any)
+	if joined := lines[0] + "; " + lines[1]; runs["sizing"] == nil && len(joined) <= 80 {
 		lines = append([]string{joined}, lines[2:]...)
 	}
 
@@ -147,6 +152,9 @@ func reviewHistory(p *Plan) []string {
 }
 func settingText(values map[string]any, section, key string) string {
 	block, _ := values[section].(map[string]any)
+	if section == "runs" && key == "parallel" && block["effectiveParallel"] != nil {
+		return fmt.Sprint(block["effectiveParallel"])
+	}
 	if section == "secretStore" && key == "bundled" && block[key] == false {
 		return "external " + fmt.Sprint(block["address"])
 	}

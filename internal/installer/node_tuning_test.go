@@ -14,12 +14,12 @@ import (
 
 const sizingFixture = `{"allocatableMilliCPU":10500,"nonRunMilliCPU":1100,"typicalPodMilliCPU":[2000,500,500]}`
 
-func TestNodeTuningCapUsesWholeRunRequestsAndChosenCeiling(t *testing.T) {
+func TestNodeTuningCapUsesWholeRunRequestsAndExplicitOverride(t *testing.T) {
 	for _, tc := range []struct {
-		chosen int
+		chosen any
 		cpu    int
 		want   string
-	}{{0, 10500, "3"}, {2, 10500, "2"}, {8, 10500, "3"}, {8, 16500, "5"}} {
+	}{{nil, 10500, "3"}, {nil, 16500, "5"}, {0, 10500, "0"}, {2, 10500, "2"}, {8, 10500, "8"}} {
 		values, err := installer.RunSizingChoices(sizingFixture)
 		if err != nil {
 			t.Fatal(err)
@@ -32,7 +32,7 @@ func TestNodeTuningCapUsesWholeRunRequestsAndChosenCeiling(t *testing.T) {
 			t.Fatal(tc, data["parallelism"])
 		}
 		if runs["parallel"] != tc.chosen {
-			t.Fatal("render mutated chosen ceiling")
+			t.Fatal("render mutated explicit override")
 		}
 	}
 }
@@ -44,22 +44,20 @@ func TestNodeTuningSizingSurvivesUpgradeAndReviewIsOneBoundedLine(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	cap := 8
-	f.choices.Parallel = &cap
 	p := prepare(t, f)
-	assertSizingReview(t, p, "Parallel runs: 3 (CPU sized; chosen 8; 0=no cap)")
+	assertSizingReview(t, p, "Parallel runs: 3 (CPU sized)")
 	apply(t, f, p)
 	last := f.charts.Applies[len(f.charts.Applies)-1]
-	if last.Values["runs"].(map[string]any)["parallel"] != 8 {
-		t.Fatal("derived cap replaced chosen ceiling")
+	if last.Values["runs"].(map[string]any)["parallel"] != nil {
+		t.Fatal("derived cap became a saved override")
 	}
 	f.choices = installer.Choices{Context: "test"}
-	assertSizingReview(t, prepare(t, f), "Parallel runs: 3 (CPU sized; chosen 8; 0=no cap)")
+	assertSizingReview(t, prepare(t, f), "Parallel runs: 3 (CPU sized)")
 	f.choices.Values, err = installer.RunSizingChoices(strings.Replace(sizingFixture, "10500", "16500", 1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertSizingReview(t, prepare(t, f), "Parallel runs: 3 -> 5 (CPU sized; chosen 8; 0=no cap)")
+	assertSizingReview(t, prepare(t, f), "Parallel runs: 3 -> 5 (CPU sized)")
 }
 
 func TestNodeTuningReviewShowsExistingCapWhenSizingIsAdded(t *testing.T) {
@@ -70,7 +68,7 @@ func TestNodeTuningReviewShowsExistingCapWhenSizingIsAdded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertSizingReview(t, prepare(t, f), "Parallel runs: 4 -> 3 (CPU sized; chosen 4; 0=no cap)")
+	assertSizingReview(t, prepare(t, f), "Parallel runs: 4 -> 3 (CPU sized)")
 }
 
 func TestNodeTuningReviewShowsSourceDeliveryBelowEffectiveRunCap(t *testing.T) {
@@ -81,11 +79,11 @@ func TestNodeTuningReviewShowsSourceDeliveryBelowEffectiveRunCap(t *testing.T) {
 		sized  bool
 		want   string
 	}{
-		{"default source below cap", 8, nil, true, "Source delivery sized for 4 runs, below the run cap of 5."},
-		{"explicit source below cap", 8, new(3), true, "Source delivery sized for 3 runs, below the run cap of 5."},
-		{"source equals effective cap", 8, new(5), true, ""},
-		{"source exceeds effective cap", 8, new(6), true, ""},
-		{"chosen ceiling limits cap", 3, nil, true, ""},
+		{"default source below cap", 8, nil, true, "Source delivery sized for 4 runs, below the run cap of 8."},
+		{"explicit source below cap", 8, new(3), true, "Source delivery sized for 3 runs, below the run cap of 8."},
+		{"source equals effective cap", 8, new(8), true, ""},
+		{"source exceeds effective cap", 8, new(9), true, ""},
+		{"explicit override limits cap", 3, nil, true, ""},
 		{"unsized cap", 8, nil, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -226,7 +224,6 @@ func TestNodeTuningReservesRenderedControls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	values["runs"].(map[string]any)["parallel"] = 8
 	values["resources"] = map[string]any{"requests": map[string]any{"cpu": "3500m"}}
 	data := object(t, rendered(t, values), "ConfigMap", "oberth-controller-config")["data"].(map[string]any)
 	if data["parallelism"] != "1" {
@@ -277,7 +274,7 @@ func TestNodeTuningReviewLargestChoiceFits80Columns(t *testing.T) {
 	}
 }
 
-func TestNodeTuningDoesNotHideInvalidChosenCeiling(t *testing.T) {
+func TestNodeTuningDoesNotHideInvalidExplicitOverride(t *testing.T) {
 	ch, err := loader.Load(chartPath())
 	if err != nil {
 		t.Fatal(err)

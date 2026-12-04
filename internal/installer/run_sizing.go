@@ -19,7 +19,7 @@ type runSizing struct {
 	Pods        []int64 `json:"typicalPodMilliCPU"`
 }
 
-// RunSizingChoices keeps one reviewed sizing object with the existing run cap.
+// RunSizingChoices keeps one reviewed sizing object with an optional native override.
 // A null choice removes sizing; it never invents measurements for missing data.
 func RunSizingChoices(raw string) (map[string]any, error) {
 	var sizing *runSizing
@@ -54,23 +54,63 @@ func (s runSizing) valid() bool {
 
 func sizedRunValues(values map[string]any, declared any) (map[string]any, error) {
 	contract, _ := declared.(map[string]any)
-	if _, present := contract["sizing"]; !present {
-		return values, nil
-	}
 	runs, _ := values["runs"].(map[string]any)
-	if runs["sizing"] == nil {
+	if _, present := contract["sizing"]; !present {
+		historicalRunDefault(runs, contract)
 		return values, nil
 	}
-	controls, err := controlCPURequests(values, false)
+	if runs == nil {
+		return nil, problem("choices", nil)
+	}
+	chosen, err := chosenRunParallel(runs)
 	if err != nil {
 		return nil, err
 	}
-	raw, _ := json.Marshal(runs["sizing"])
+	ceiling := 4
+	if runs["sizing"] != nil {
+		ceiling, err = runCPUCeiling(values, runs["sizing"])
+		if err != nil {
+			return nil, err
+		}
+	}
+	effective := chosen
+	if runs["parallel"] == nil {
+		effective = ceiling
+	}
+	if _, automatic := contract["effectiveParallel"]; automatic {
+		runs["effectiveParallel"] = effective
+	} else {
+		// Historical charts used the selected value as a ceiling. Preserve their
+		// recorded contract for backup/rollback rather than injecting a new field.
+		runs["parallel"] = historicalRunCeiling(effective, ceiling, runs["sizing"] != nil)
+	}
+	return values, nil
+}
+
+func historicalRunDefault(runs, contract map[string]any) {
+	if runs != nil && runs["parallel"] == nil && contract["parallel"] != nil {
+		runs["parallel"] = contract["parallel"]
+	}
+}
+
+func historicalRunCeiling(chosen, ceiling int, sized bool) int {
+	if sized && (chosen == 0 || chosen > ceiling) {
+		return ceiling
+	}
+	return chosen
+}
+
+func runCPUCeiling(values map[string]any, value any) (int, error) {
+	controls, err := controlCPURequests(values, false)
+	if err != nil {
+		return 0, err
+	}
+	raw, _ := json.Marshal(value)
 	var sizing runSizing
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	if d.Decode(&sizing) != nil || !sizing.valid() {
-		return nil, problem("run-sizing", nil)
+		return 0, problem("run-sizing", nil)
 	}
 	var typical int64
 	for _, cpu := range sizing.Pods {
@@ -78,20 +118,13 @@ func sizedRunValues(values map[string]any, declared any) (map[string]any, error)
 	}
 	budget := sizing.Allocatable - sizing.NonRun
 	if controls.Cmp(*resource.NewMilliQuantity(budget, resource.DecimalSI)) >= 0 {
-		return nil, problem("run-capacity", nil)
+		return 0, problem("run-capacity", nil)
 	}
 	ceiling := (budget - controls.MilliValue()) / typical
 	if ceiling < 1 {
-		return nil, problem("run-capacity", nil)
+		return 0, problem("run-capacity", nil)
 	}
-	chosen, err := chosenRunCeiling(runs)
-	if err != nil {
-		return nil, err
-	}
-	if chosen == 0 || int64(chosen) > ceiling {
-		runs["parallel"] = int(ceiling)
-	}
-	return values, nil
+	return int(ceiling), nil
 }
 
 func controlCPURequests(values map[string]any, floors bool) (resource.Quantity, error) {
@@ -128,13 +161,16 @@ func reviewRunSizing(p *Plan, values map[string]any, value string) string {
 		return "Parallel runs: " + value + " (--parallel N)"
 	}
 	chosen, _ := merge(p.release.chart.Values, p.request.Values)["runs"].(map[string]any)
-	return fmt.Sprintf("Parallel runs: %s (CPU sized; chosen %v; 0=no cap)", value, chosen["parallel"])
+	if chosen["parallel"] != nil {
+		return fmt.Sprintf("Parallel runs: %s (--parallel overrides CPU sizing)", value)
+	}
+	return fmt.Sprintf("Parallel runs: %s (CPU sized)", value)
 }
 
-func chosenRunCeiling(runs map[string]any) (int, error) {
+func chosenRunParallel(runs map[string]any) (int, error) {
 	var chosen int
 	raw, _ := json.Marshal(runs["parallel"])
-	if runs["parallel"] == nil || json.Unmarshal(raw, &chosen) != nil || chosen < 0 {
+	if json.Unmarshal(raw, &chosen) != nil || chosen < 0 {
 		return 0, problem("parallel", nil)
 	}
 	return chosen, nil

@@ -226,13 +226,13 @@ Job children. Use the existing capacity sampler's final Pod inventory; missing
 joins or requests require measurement, not guessed sizing.
 
 The installer computes floor((allocatable - non-run - rendered control requests)
-/ sum(typical Pod requests)). A positive `--parallel` further bounds that result;
-zero removes only this user ceiling. No sizing preserves the existing cap
-(default four; zero unlimited). Null explicitly clears sizing. Saved values keep
-the chosen ceiling and frozen snapshot; no runtime observer changes the cap.
+/ sum(typical Pod requests)) when `runs.parallel` is null. An explicit `--parallel`
+overrides the result exactly; zero means unlimited. No sizing uses fallback four.
+`--parallel auto` (null `runs.parallel`) restores automatic sizing; null `runs.sizing` clears the snapshot.
+Saved values keep the nullable override and snapshot; no runtime observer changes the cap.
 Review prints one sizing line; `--detail` retains the full public input.
 For illustration only, 10500m allocatable, 1100m other/maintenance, 400m controls
-and [2000,500,500]m typical concurrent Pods yield three, even with --parallel 8.
+and [2000,500,500]m typical concurrent Pods yield three; --parallel 8 overrides to eight.
 These are test inputs, not measured run requests or a qualified production cap.
 Refresh the snapshot when placement, run shape or control requests change.
 Kubernetes still places feasible Pods; Argo owns execution and its only run cap.

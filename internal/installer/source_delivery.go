@@ -42,8 +42,8 @@ func sourceDeliveryValues(ch *chart.Chart, values map[string]any, namespace stri
 	if selected == nil || !supported {
 		delete(resolved, "sourceDelivery")
 	}
-	// Sizing is derived at rendering; persist the operator's ceiling, so a later
-	// snapshot can raise the effective cap without losing the reviewed choice.
+	// Sizing is derived at rendering; persist the nullable operator override,
+	// so a later snapshot can resize automatic parallelism in either direction.
 	if runs, ok := resolved["runs"].(map[string]any); ok {
 		original, _ := merge(ch.Values, values)["runs"].(map[string]any)
 		runs["parallel"] = original["parallel"]

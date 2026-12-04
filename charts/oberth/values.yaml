@@ -13,7 +13,8 @@ targetSchema: 16
 restorePending: false
 restoreMaxBytes: 0
 runs:
-  parallel: 4
+  parallel: null
+  effectiveParallel: 4
   sizing: null
   priorityClasses: null
 resources:
