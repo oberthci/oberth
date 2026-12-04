@@ -66,9 +66,10 @@ func (w *boundedOutput) Write(p []byte) (int, error) {
 }
 
 type holdTail struct {
-	mu   sync.Mutex
-	body []byte
-	out  *boundedOutput
+	mu    sync.Mutex
+	body  []byte
+	out   *boundedOutput
+	limit int
 }
 
 func (w *holdTail) Write(p []byte) (int, error) {
@@ -76,7 +77,7 @@ func (w *holdTail) Write(p []byte) (int, error) {
 	defer w.mu.Unlock()
 	n := len(p)
 	w.body = append(w.body, p...)
-	if spill := len(w.body) - 4096; spill > 0 {
+	if spill := len(w.body) - cmp.Or(w.limit, 4096); spill > 0 {
 		_, _ = w.out.Write(w.body[:spill])
 		w.body = append([]byte(nil), w.body[spill:]...)
 	}
@@ -104,7 +105,10 @@ func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, command []st
 	budget := &outputBudget{remaining: limit}
 	stdout, stderr := &boundedOutput{limit: limit, budget: budget}, &boundedOutput{limit: limit, budget: budget}
 	tail := &holdTail{out: stderr}
-	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: stdout, Err: tail})
+	err := e.execHold(ctx, h, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: stdout, Err: tail})
+	if isOwnerChanged(err) {
+		return ExecResult{}, err
+	}
 	f, payload, ok := holdReply(tail.body)
 	_, _ = stderr.Write(payload)
 	result := ExecResult{Stdout: stdout.body.String(), Stderr: stderr.body.String(), ExitCode: -1, Truncated: stdout.truncated || stderr.truncated}

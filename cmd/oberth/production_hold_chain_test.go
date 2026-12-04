@@ -343,7 +343,10 @@ type productionHelper struct {
 	results       []model.HoldResult
 }
 
-func (p *productionHelper) Logs(context.Context, string, core.PodLogOptions) (io.ReadCloser, error) {
+func (p *productionHelper) Logs(ctx context.Context, name string, options core.PodLogOptions) (io.ReadCloser, error) {
+	if options.LimitBytes != nil {
+		return p.Pods.Logs(ctx, name, options)
+	}
 	p.Opens++
 	return io.NopCloser(strings.NewReader("unit: original failure\noberth-hold: command exited 1\n")), nil
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"strconv"
-	"strings"
 )
 
 func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) int {
@@ -19,6 +18,16 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 		return finishHoldClient(holdUnavailableFrame(request), streams, probe)
 	}
 	defer conn.Close()
+	peerProcess := r.peerProcess
+	if peerProcess == nil {
+		peerProcess = holdPeerProcess
+	}
+	owner, identityErr := peerProcess(conn)
+	if identityErr != nil || request.Owner.valid() && owner != request.Owner {
+		f := holdUnavailableFrame(request)
+		f.Owner, f.Reason = owner, "hold owner changed"
+		return finishHoldClient(f, streams, probe)
+	}
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -31,10 +40,10 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 	if err = writeHoldFrame(conn, request); err != nil {
 		return holdDiagnostic(streams.Err, 124, err)
 	}
-	return readHoldClient(conn, streams, probe)
+	return readHoldClient(conn, streams, probe, owner)
 }
 
-func readHoldClient(conn net.Conn, streams HoldIO, probe bool) int {
+func readHoldClient(conn net.Conn, streams HoldIO, probe bool, owner holdProcess) int {
 	for {
 		var f holdFrame
 		if err := readHoldFrame(conn, &f); err != nil {
@@ -53,6 +62,8 @@ func readHoldClient(conn net.Conn, streams HoldIO, probe bool) int {
 				return 124
 			}
 		default:
+			// The peer's wire payload cannot supply its own authentication.
+			f.Owner = owner
 			return finishHoldClient(f, streams, probe)
 		}
 	}
@@ -117,7 +128,7 @@ func holdClientOption(request *holdRequest, option, value string) error {
 	case "--manifest-digest":
 		request.ManifestDigest = value
 	default:
-		return fmt.Errorf("unknown option %s", strings.TrimSpace(option))
+		return holdOwnerOption(request, option, value)
 	}
 	return nil
 }

@@ -95,7 +95,10 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 	}
 	h := q.Hold
 	output := &boundedOutput{limit: 64 << 10}
-	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "rerun", id), Out: &boundedOutput{limit: 4096}, Err: output})
+	err := e.execHold(ctx, h, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "rerun", id), Out: &boundedOutput{limit: 4096}, Err: output})
+	if isOwnerChanged(err) {
+		return err
+	}
 	frame, _, ok := holdReply(output.body.Bytes())
 	if err == nil && ok && holdReplyMatches(frame, h, id) {
 		return nil
@@ -182,7 +185,10 @@ func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
 }
 func (e *Executor) holdOperationStatus(ctx context.Context, h model.LiveHold, id string) (holdFrame, error) {
 	output := &boundedOutput{limit: 1 << 20}
-	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "status", id), Out: &boundedOutput{limit: 4096}, Err: output})
+	err := e.execHold(ctx, h, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "status", id), Out: &boundedOutput{limit: 4096}, Err: output})
+	if isOwnerChanged(err) {
+		return holdFrame{}, err
+	}
 	frame, _, ok := holdReply(output.body.Bytes())
 	if !ok || err != nil && frame.Type != "refused" || frame.Generation != h.Generation || frame.OperationID != id {
 		return holdFrame{}, notHeld(err)
@@ -216,6 +222,9 @@ func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBindi
 
 func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRequest) (*wf.Workflow, error) {
 	b, h := q.binding, q.hold
+	if e.holdOwnerDead(h.PodUID) {
+		return nil, ownerChanged()
+	}
 	r, err := e.config.Runs.Run(ctx, b.RunID)
 	if err != nil {
 		return nil, err

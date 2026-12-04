@@ -22,7 +22,7 @@ func TestBusyResumeRefusalDoesNotCountIntervention(t *testing.T) {
 	transport := f.pods.ExecFunc
 	refused := false
 	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
-		if !refused && f.writes == 1 && q.Pod == first.PodName && len(q.Command) == 4 {
+		if !refused && f.writes == 1 && q.Pod == first.PodName && len(q.Command) == 8 {
 			refused = true
 			f.request.Hold = second
 			err := e.HoldResume(ctx, f.request)
@@ -116,8 +116,8 @@ func acceptedResumeRefusal(f *liveResumeFixture, point string, refused *bool) fu
 			return transport(ctx, q)
 		}
 		switch {
-		case point == "operation receipt" && q.Command[1] == "status" && len(q.Command) > 4,
-			point == "final readiness" && len(q.Command) == 4:
+		case point == "operation receipt" && q.Command[1] == "status" && len(q.Command) > 8,
+			point == "final readiness" && len(q.Command) == 8:
 			*refused = true
 			return errors.New("status unavailable after acceptance")
 		case point == "patch" && q.Command[1] == "capture":

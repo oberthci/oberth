@@ -3,6 +3,8 @@ package argojob
 import (
 	"context"
 	"fmt"
+	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +38,10 @@ func TestTimingCollectionHandoffKeepsFR3Deadline(t *testing.T) {
 type timingHoldPods struct {
 	Pods
 	reply string
+}
+
+func (*timingHoldPods) Logs(context.Context, string, core.PodLogOptions) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader("oberth-hold-owner pid=1 start=1\n")), nil
 }
 
 func (p *timingHoldPods) Exec(_ context.Context, q ExecRequest) error {
@@ -80,7 +86,7 @@ func TestTimingHoldsPreserveGenerationNotices(t *testing.T) {
 	e.config.Pods, e.config.Reporter, e.config.Runs = pods, reporter, timingHoldRuns{}
 	holds := []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: tr.binding.RunID, Step: "build", NodeID: "n", PodUID: string(pod.UID)}, PodName: pod.Name}}
 	for _, generation := range []int{1, 1, 2} {
-		pods.reply = fmt.Sprintf("oberth-hold: {\"t\":\"held\",\"generation\":%d,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}\n", generation, at.Add(time.Duration(generation)*time.Second).Format(time.RFC3339))
+		pods.reply = fmt.Sprintf("oberth-hold: {\"owner\":{\"pid\":1,\"start\":1},\"t\":\"held\",\"generation\":%d,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}\n", generation, at.Add(time.Duration(generation)*time.Second).Format(time.RFC3339))
 		reportTimingHold(t, e, tr, holds[0])
 	}
 	if len(reporter.results) != 3 || len(reporter.notices) != 2 || reporter.notices[1].Generation != 2 {

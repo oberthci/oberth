@@ -25,6 +25,11 @@ func TestHoldSocketLinuxProcess(t *testing.T) {
 	r, _ := testHoldRuntime(t)
 	r.root, r.socket, r.listen = os.Getenv("OBERTH_HOLD_SOCKET_ROOT"), "", bindHoldSocket
 	r.env, r.now, r.after = os.Getenv, clock.RealClock{}.Now, time.After
+	r.peerProcess = nil
+	if role == "impostor" {
+		runHoldImpostor(t)
+		return
+	}
 	if role == "dumpable" {
 		if err := unix.Prctl(unix.PR_SET_DUMPABLE, 1, 0, 0, 0); err != nil {
 			t.Fatal(err)
@@ -83,6 +88,19 @@ func TestHoldOwnerNotDumpable(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "command")); err != nil {
 		t.Fatal("protected owner did not start authored command", err)
+	}
+}
+
+func TestHoldOwnerIdentityPrecedesAuthoredOutput(t *testing.T) {
+	cmd, _, _ := holdSocketProcess(t, "owner", "printf 'authored output\\n'")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	first, rest, ok := strings.Cut(string(out), "\n")
+	owner, err := parseHoldProcess(first + "\n")
+	if !ok || err != nil || owner.PID != int32(cmd.Process.Pid) || !strings.HasPrefix(rest, "authored output\n") {
+		t.Fatal("authored output preceded the owner identity", string(out), err)
 	}
 }
 

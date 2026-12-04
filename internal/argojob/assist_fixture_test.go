@@ -39,7 +39,7 @@ func (p *patchPods) Get(context.Context, string, meta.GetOptions) (*core.Pod, er
 	return nil, fmt.Errorf("unexpected get")
 }
 func (p *patchPods) Logs(context.Context, string, core.PodLogOptions) (io.ReadCloser, error) {
-	return nil, fmt.Errorf("unexpected logs")
+	return io.NopCloser(strings.NewReader((holdProcess{PID: 1, Start: 1}).line())), nil
 }
 func (p *patchPods) Exec(ctx context.Context, q ExecRequest) error {
 	r, ok := p.runtimes[q.Pod]

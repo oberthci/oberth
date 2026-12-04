@@ -137,9 +137,13 @@ func startNamespaceOwner(t *testing.T) (*exec.Cmd, string) {
 		namespaceUnavailable(t, err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	line, err := bufio.NewReader(out).ReadString('\n')
+	reader := bufio.NewReader(out)
+	line, err := reader.ReadString('\n')
 	if err != nil || line != "READY\n" {
-		t.Fatal("namespace owner unavailable", line, err, diagnostic.String())
+		_ = cmd.Process.Kill()
+		remaining, _ := io.ReadAll(reader)
+		_ = cmd.Wait() // Join the diagnostic writer before inspecting its buffer.
+		t.Fatal("namespace owner unavailable", line, err, string(remaining), diagnostic.String())
 	}
 	root := strings.TrimPrefix(cmd.Env[len(cmd.Env)-1], "OBERTH_HOLD_TEST_ROOT=")
 	return cmd, root

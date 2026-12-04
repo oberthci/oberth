@@ -18,16 +18,18 @@ const maxHoldFrame = 1 << 20
 const holdProtocol = 3
 
 type holdRequest struct {
-	Version        int      `json:"v"`
-	Op             string   `json:"op"`
-	UID            string   `json:"uid"`
-	TimeoutMS      int64    `json:"timeout_ms,omitempty"`
-	Argv           []string `json:"argv,omitempty"`
-	Generation     int64    `json:"generation"`
-	OperationID    string   `json:"operation_id"`
-	ManifestDigest string   `json:"manifest_digest,omitempty"`
+	Owner          holdProcess `json:"-"`
+	Version        int         `json:"v"`
+	Op             string      `json:"op"`
+	UID            string      `json:"uid"`
+	TimeoutMS      int64       `json:"timeout_ms,omitempty"`
+	Argv           []string    `json:"argv,omitempty"`
+	Generation     int64       `json:"generation"`
+	OperationID    string      `json:"operation_id"`
+	ManifestDigest string      `json:"manifest_digest,omitempty"`
 }
 type holdFrame struct {
+	Owner             holdProcess        `json:"owner"`
 	Generation        int64              `json:"generation"`
 	OperationID       string             `json:"operation_id"`
 	Results           []model.HoldResult `json:"results,omitempty"`

@@ -60,6 +60,9 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) admissioncontract.Hol
 	if reason := g.holdArtifactRefusal(n); reason != "" {
 		return admissioncontract.HoldRefusal(reason)
 	}
+	if holdCanTraceOwner(t) {
+		return "can trace hold owner"
+	}
 	if reason := g.holdRuntimeRefusal(n, e.ResultConsumed); reason != "" {
 		return reason
 	}
@@ -74,6 +77,22 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) admissioncontract.Hol
 		r = g.workflow.Spec.RetryStrategy
 	}
 	return admissioncontract.HoldRefusal(holdRetryRefusal(r))
+}
+
+func holdCanTraceOwner(t *wf.Template) bool {
+	for _, c := range containers(t) {
+		s := c.container.SecurityContext
+		if s == nil || s.Capabilities == nil {
+			continue
+		}
+		for _, capability := range s.Capabilities.Add {
+			name := strings.TrimPrefix(strings.ToUpper(string(capability)), "CAP_")
+			if name == "SYS_PTRACE" || name == "ALL" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (g *graph) holdRuntimeRefusal(n *node, resultConsumed bool) admissioncontract.HoldRefusal {

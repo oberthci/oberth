@@ -29,7 +29,10 @@ type liveLogPods struct {
 	closed bool
 }
 
-func (p *liveLogPods) Logs(_ context.Context, _ string, options core.PodLogOptions) (io.ReadCloser, error) {
+func (p *liveLogPods) Logs(ctx context.Context, name string, options core.PodLogOptions) (io.ReadCloser, error) {
+	if options.LimitBytes != nil {
+		return p.Pods.Logs(ctx, name, options)
+	}
 	if options.Follow || options.Container != "main" {
 		return nil, io.ErrUnexpectedEOF
 	}

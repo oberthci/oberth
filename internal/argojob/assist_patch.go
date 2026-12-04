@@ -62,7 +62,10 @@ func (e *Executor) patchCall(ctx context.Context, h model.LiveHold, call holdPat
 	if err != nil {
 		return err, true
 	}
-	err = e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: out, Err: diagnostic})
+	err = e.execHold(ctx, h, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: out, Err: diagnostic})
+	if isOwnerChanged(err) {
+		return err
+	}
 	f, _, ok := holdReply(diagnostic.body.Bytes())
 	matched := ok && f.Generation == h.Generation && f.OperationID == call.id
 	if err != nil || !ok || f.Type != "exit" || f.Code != 0 || out.truncated {

@@ -15,3 +15,11 @@ func TestHoldOwnerNotDumpable(t *testing.T) {
 func TestHoldAbstractSocketRealOwner(t *testing.T) {
 	t.Skip("abstract Unix sockets require Linux")
 }
+
+func TestHoldOwnerDeathRebindRefused(t *testing.T) {
+	t.Skip("SO_PEERCRED and abstract Unix sockets require Linux")
+}
+
+func TestHoldOwnerIdentityPrecedesAuthoredOutput(t *testing.T) {
+	t.Skip("hold process identity and abstract Unix sockets require Linux")
+}

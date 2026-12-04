@@ -50,7 +50,7 @@ func (p *reviewOverlapPods) Exec(ctx context.Context, q argojob.ExecRequest) err
 			state = "rerunning"
 		}
 		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-		return json.NewEncoder(q.Err).Encode(map[string]any{"t": state, "generation": 1, "operation_id": id, "original_exit": 7, "heldSince": p.since, "ttl": 180, "remaining_ms": 180000})
+		return json.NewEncoder(q.Err).Encode(map[string]any{"owner": map[string]int{"pid": 1, "start": 1}, "t": state, "generation": 1, "operation_id": id, "original_exit": 7, "heldSince": p.since, "ttl": 180, "remaining_ms": 180000})
 	}
 	if p.hook != nil {
 		return p.hook(ctx, q, reply)

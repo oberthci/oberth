@@ -18,7 +18,7 @@ func TestHoldProbeSuccessfulResultAtBatchDeadlineIsApplied(t *testing.T) {
 		wall := clock.RealClock{}.Now
 		pods := &reviewProbePods{exec: func(ctx context.Context, q ExecRequest) error {
 			<-ctx.Done()
-			_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":9,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}\n", wall().Format(time.RFC3339))
+			_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"owner\":{\"pid\":1,\"start\":1},\"t\":\"held\",\"generation\":9,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}\n", wall().Format(time.RFC3339))
 			return err
 		}}
 		e := reviewProbeExecutor(t, pods, wall)

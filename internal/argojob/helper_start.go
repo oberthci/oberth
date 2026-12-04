@@ -36,6 +36,7 @@ type holdRuntime struct {
 	after           func(time.Duration) <-chan time.Time
 	signals         <-chan os.Signal
 	rerunPeer       func(net.Conn) bool
+	peerProcess     func(net.Conn) (holdProcess, error)
 	command         []string
 	streams         HoldIO
 	cwd             string
@@ -144,6 +145,9 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 		return holdDiagnostic(streams.Err, 125, fmt.Errorf("%w; abandon the hold", err))
 	}
 	defer r.listener.Close()
+	if err = r.publishOwner(streams); err != nil {
+		return holdDiagnostic(streams.Err, 125, err)
+	}
 	r.cwd, _ = os.Getwd()
 	r.commandEnv = os.Environ()
 	cmd := exec.Command(argv[0], argv[1:]...)
