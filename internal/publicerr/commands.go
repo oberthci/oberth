@@ -176,6 +176,11 @@ func SourcePinCommand(consumer, producer string) string {
 	return newLine("access allow").word("--kind", "source-pin").flag("repo", consumer).flag("producer", producer).String()
 }
 
+// DelegationRevokeCommand revokes one exact repository release delegation.
+func DelegationRevokeCommand(kind, repo, identity string) string {
+	return newLine("access revoke").flag("kind", kind).flag("repo", repo).flag("identity", identity).String()
+}
+
 // commandLine collects the words of one command in order; unsafe marks a
 // value that would be read as a flag and has no flag form.
 type commandLine struct {

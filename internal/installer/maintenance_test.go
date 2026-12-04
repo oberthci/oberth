@@ -26,10 +26,14 @@ func maintenanceFixture(t *testing.T) (fixture, installer.Maintenance) {
 	setInstalledMetadata(t, f, "local", 1)
 	f.release = loadFixture(t, releaseFixture(t))
 	source, options := backupFixture(t)
-	return f, installer.Maintenance{Engine: f.engine, Source: source, Options: options, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
+	return f, installer.Maintenance{Engine: f.engine, Source: source, Options: options, AuthorityGrants: emptyAuthorityGrants, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
 		return releaseFor(t, version, 1).files, ctx.Err()
 	}, ActiveRuns: func(context.Context, string) (int, error) { return 3, nil }}
 }
+func emptyAuthorityGrants(ctx context.Context) ([]stateport.GrantChange, error) {
+	return nil, ctx.Err()
+}
+
 func TestRollbackLineage(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)

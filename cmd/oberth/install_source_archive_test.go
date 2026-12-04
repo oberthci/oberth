@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/installer"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func TestArchivedUpgradeAcceptsDefaultSourceSizing(t *testing.T) {
@@ -14,7 +16,7 @@ func TestArchivedUpgradeAcceptsDefaultSourceSizing(t *testing.T) {
 		refuses bool
 	}{{nil, false}, {new(4), false}, {new(30), true}} {
 		f, previous := archivedServicePortMaintenance(t)
-		m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
+		m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options, AuthorityGrants: func(ctx context.Context) ([]stateport.GrantChange, error) { return nil, ctx.Err() }}
 		upgradeServicePortFixture(t, m, servicePortUpgrade{f.target, "v0.30.18", 8443})
 		c := installer.Choices{Context: f.session.engine.Cluster.Context, SourceConcurrentRuns: tc.runs}
 		// Persist the choice on the current chart, then select the archived chart

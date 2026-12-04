@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -19,7 +20,7 @@ import (
 func TestRollbackCommandServicePortRemedyWithArchivedPreviousChart(t *testing.T) {
 	t.Parallel()
 	f, previous := archivedServicePortMaintenance(t)
-	m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
+	m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options, AuthorityGrants: func(ctx context.Context) ([]stateport.GrantChange, error) { return nil, ctx.Err() }}
 	upgradeServicePortFixture(t, m, servicePortUpgrade{f.target, "v0.30.18", 443})
 	app, out, diagnostic := f.rollbackApplication(t)
 	path := filepath.Join(app.base, "installed", "rollback.json")

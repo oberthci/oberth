@@ -96,7 +96,7 @@ func (s installationSession) snapshotSource() (*installationSnapshot, error) {
 
 func (s installationSession) maintenance(source *installationSnapshot) installer.Maintenance {
 	return installer.Maintenance{Engine: s.engine, Source: source,
-		Options: s.options,
+		Options: s.options, AuthorityGrants: source.authorityGrants,
 		ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
 			return installationReleaseFiles(ctx, s.request, version)
 		}}

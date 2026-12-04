@@ -2,7 +2,7 @@
 `oberth system status`: readiness; `oberth commit status <ref>`: CI. Browser Status: version, run
 counts and detail. After replacing the signing key, run upgrades with the new release's client; an
 older client pins the earlier key and refuses the new release. [Installation](install.md) covers
-upgrades, backups and unseal. Match Git policy to the bound remote; `oberth repo add` rechecks.
+upgrades, backups and unseal. Before rollback below v0.30.28, revoke all release delegations.
 Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.

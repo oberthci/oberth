@@ -61,7 +61,7 @@ func foreignVersionCase(t *testing.T, version string) {
 	}
 	assertInstallRefusal(t, f, "upgrade-required")
 	_, options := backupFixture(t)
-	m := installer.Maintenance{Engine: f.engine, Options: options, ActiveRuns: func(context.Context, string) (int, error) { return 0, nil }}
+	m := installer.Maintenance{Engine: f.engine, Options: options, AuthorityGrants: emptyAuthorityGrants, ActiveRuns: func(context.Context, string) (int, error) { return 0, nil }}
 	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
 	if err != nil {
 		t.Fatal(err)

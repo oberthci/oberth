@@ -145,7 +145,7 @@ func problems() map[string]Problem {
 	for key, value := range operationProblems() {
 		result[key] = value
 	}
-	return backupProblems(result)
+	return grantProblems(backupProblems(result))
 }
 
 func operationProblems() map[string]Problem {
@@ -226,6 +226,16 @@ func backupProblems(catalogue map[string]Problem) map[string]Problem {
 		"restore-occupied":      {Reason: "Restore target is already in use.", Remedy: "Use a fresh cluster and new profile; preserve the existing installation and its volume."},
 		"restore-database":      {Reason: "Database restore did not finish.", Remedy: "The server remains stopped. Preserve its volume; inspect storage and retry in a fresh target."},
 		"restore-store":         {Reason: "Bundled-store restore did not finish.", Remedy: "The server remains stopped. Keep the archive and unseal file; inspect the store before retrying."},
+	} {
+		catalogue[code] = entry
+	}
+	return catalogue
+}
+
+func grantProblems(catalogue map[string]Problem) map[string]Problem {
+	for code, entry := range map[string]Problem{
+		"authority-downgrade": {Reason: "Target can't read delegated grants.", Remedy: "Revoke the listed grants, then retry the downgrade."},
+		"authority-read":      {Reason: "Cannot check live delegated grants.", Remedy: "Restore administrator access to the live server, then retry the downgrade."},
 	} {
 		catalogue[code] = entry
 	}

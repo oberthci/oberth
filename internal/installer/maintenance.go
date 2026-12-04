@@ -12,12 +12,13 @@ import (
 )
 
 type Maintenance struct {
-	Engine       *Engine
-	ReleaseFiles func(context.Context, string) (fs.FS, error)
-	LiveState    func(context.Context) (stateport.Options, error)
-	Source       SnapshotPort
-	ActiveRuns   func(context.Context, string) (int, error)
-	Options      stateport.Options
+	Engine          *Engine
+	ReleaseFiles    func(context.Context, string) (fs.FS, error)
+	LiveState       func(context.Context) (stateport.Options, error)
+	Source          SnapshotPort
+	ActiveRuns      func(context.Context, string) (int, error)
+	AuthorityGrants func(context.Context) ([]stateport.GrantChange, error)
+	Options         stateport.Options
 }
 type UpgradeOptions struct {
 	NoBackup bool
@@ -268,6 +269,9 @@ func (m *Maintenance) prepareUpgrade(ctx context.Context, r Release, c Choices, 
 	if p.history.Deployed.Number == 0 && p.history.Latest.Status != "superseded" {
 		return fail(problem("upgrade-source", nil))
 	}
+	if err = m.checkGrantDowngrade(ctx, r.Version(), p.history.baseline().Version); err != nil {
+		return fail(err)
+	}
 	active := m.ActiveRuns
 	if active == nil {
 		active = m.Engine.activeRuns
@@ -285,6 +289,9 @@ func (m Maintenance) beginUpgrade(ctx context.Context, p *UpgradePlan) (record R
 		return Record{}, err
 	}
 	record = p.record
+	if err = m.checkGrantDowngrade(ctx, record.TargetVersion, p.Plan.history.baseline().Version); err != nil {
+		return Record{}, err
+	}
 	if p.repair != nil {
 		if record, err = m.repairUpgrade(ctx, p); err != nil {
 			return Record{}, err
