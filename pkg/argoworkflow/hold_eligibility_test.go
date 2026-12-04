@@ -320,7 +320,7 @@ func TestBMissingArtifactOrigin(t *testing.T) {
 	g.inventory = g.sources()
 	n := g.byKey["main"]
 	n.template.Inputs.Artifacts = []wf.Artifact{{Name: "unresolved"}}
-	if !g.holdUsesArtifacts(n) {
+	if g.holdArtifactRefusal(n) != "input unresolved: origin unknown" {
 		t.Fatal("artifact without resolved source eligible")
 	}
 }

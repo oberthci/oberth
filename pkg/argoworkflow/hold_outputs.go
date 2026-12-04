@@ -13,19 +13,10 @@ import (
 // "unresolved" prevents capture when a declaration cannot be resolved safely.
 func HoldOutputExcludes(t *wf.Template, main *core.Container) string {
 	var out []string
-	for _, p := range t.Outputs.Parameters {
-		if p.ValueFrom == nil || p.ValueFrom.Path == "" {
-			continue
-		}
-		v := p.ValueFrom.Path
-		if strings.Contains(v, "{{") {
+	for _, output := range holdOutputPaths(t) {
+		v, ok := holdOutputPath(output, main.WorkingDir)
+		if !ok {
 			return "unresolved"
-		}
-		if !path.IsAbs(v) {
-			if !path.IsAbs(main.WorkingDir) || strings.Contains(main.WorkingDir, "{{") {
-				return "unresolved"
-			}
-			v = path.Join(main.WorkingDir, v)
 		}
 		v = path.Clean(v)
 		if v == "/work/src" {
@@ -37,4 +28,30 @@ func HoldOutputExcludes(t *wf.Template, main *core.Container) string {
 	}
 	b, _ := json.Marshal(out)
 	return string(b)
+}
+
+func holdOutputPaths(t *wf.Template) []string {
+	var paths []string
+	for _, p := range t.Outputs.Parameters {
+		if p.ValueFrom != nil && p.ValueFrom.Path != "" {
+			paths = append(paths, p.ValueFrom.Path)
+		}
+	}
+	for _, a := range t.Outputs.Artifacts {
+		paths = append(paths, a.Path)
+	}
+	return paths
+}
+
+func holdOutputPath(value, workdir string) (string, bool) {
+	if value == "" || strings.Contains(value, "{{") {
+		return "", false
+	}
+	if !path.IsAbs(value) {
+		if !path.IsAbs(workdir) || strings.Contains(workdir, "{{") {
+			return "", false
+		}
+		value = path.Join(workdir, value)
+	}
+	return path.Clean(value), true
 }

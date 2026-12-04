@@ -19,3 +19,10 @@ func TestUnarmedReasonIsCompleteAndBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestLongInputRefusalKeepsSpecificReason(t *testing.T) {
+	entry := PlanEntry{HoldRefusal: HoldRefusal("input " + strings.Repeat("long", 30) + ": mutable volume")}
+	if got := entry.UnarmedReason(); got != "not armed: input: mutable volume" {
+		t.Fatal(got)
+	}
+}

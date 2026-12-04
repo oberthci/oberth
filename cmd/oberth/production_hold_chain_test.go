@@ -27,6 +27,7 @@ import (
 )
 
 // Replay the retained Colors Steps graph through the public hold loop.
+// The artifact variant retains a producer output as a read-only unit input.
 // The PVC variant adds the cleanup policy recorded in the kit incident (#1984).
 // Helper replies and later generations are simulated; no cluster is required.
 func TestProductionHoldChain(t *testing.T) {
@@ -76,7 +77,7 @@ type productionChain struct{ status *heldStatusFixture }
 func productionHoldChain(t *testing.T, pvc bool, storage string) (*productionChain, *productionHelper) {
 	t.Helper()
 	delivery := newDeliveryFixture(t)
-	document, err := os.ReadFile("../../internal/argojob/testdata/colors-build.yaml")
+	document, err := os.ReadFile("../../internal/argojob/testdata/colors-artifacts-build.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -52,6 +52,7 @@ type templateScope struct {
 	nodes []*node
 }
 type graph struct {
+	holdOrigins       map[slot]string
 	offlineValidation bool
 	loginAudience     string
 	secretGrants      map[string][]admissioncontract.GrantEvidence

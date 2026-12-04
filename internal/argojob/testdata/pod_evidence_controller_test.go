@@ -16,7 +16,7 @@ import (
 )
 
 func TestOberthPodEvidencePods(t *testing.T) {
-	for _, kind := range []string{"unarmed", "default", "explicit", "mixed", "source"} {
+	for _, kind := range []string{"unarmed", "default", "explicit", "mixed", "source", "artifacts"} {
 		t.Run(kind, func(t *testing.T) { renderPodEvidencePods(t, kind) })
 	}
 }

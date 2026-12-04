@@ -57,6 +57,10 @@ remedy; never bypass it through exec. Never replay an exec after an uncertain re
 uncertain resume by its exact generation and operation receipt before another request.
 Inspection uses the step's identity and mounts and can change files and outputs. Secret routes
 are excluded; image contents, fetched values and shared state are not certified secret-free.
+Downloaded input artifacts stay mounted read-only and unchanged in the same Pod across reruns;
+never replace them. Output artifacts are produced by the rerun. Artifact inputs never enter the
+source patch. Optional inputs may omit their mount. Overlapping source, output or volume paths,
+writable mirrors, remount capabilities, credential routes and unresolved origins refuse by input.
 Source files are read-only. Write a sibling temporary file, then mv it over the source; do not
 attempt an in-place write or change mount permissions. Exec argv needs an explicit shell for this.
 Check inspection exit_code even when the tool call succeeds; a lost exec reply means unknown, never

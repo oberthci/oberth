@@ -13,6 +13,7 @@ import (
 
 // eligibleHoldPlan makes each authored decision once, before native injections.
 func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
+	g.holdOrigins = g.holdArtifactOrigins()
 	omitted := map[*call]bool{}
 	plan := g.planWithOmissions(omitted)
 	uses := g.holdInvocationRefusals(plan, omitted)
@@ -22,7 +23,7 @@ func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
 		e := &plan.Entries[i]
 		e.ResultConsumed = resultConsumed
 		if n := g.byKey[e.Template]; n != nil {
-			e.SecretRoute = e.CredentialIntent || holdReadsSecret(n.template, g.workflow.Spec.Volumes) || n.template.Resource != nil || n.template.ServiceAccountName != ""
+			e.SecretRoute = e.CredentialIntent || g.holdInputSecret(n) || holdReadsSecret(n.template, g.workflow.Spec.Volumes) || n.template.Resource != nil || n.template.ServiceAccountName != ""
 			e.OutputParameters = len(n.template.Outputs.Parameters) > 0
 		}
 		e.HoldRefusal = admissioncontract.HoldRefusal(uses[e.Template])
@@ -51,8 +52,8 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) admissioncontract.Hol
 	if holdNamespaceCollision(t) {
 		return "uses helper namespace"
 	}
-	if g.holdUsesArtifacts(n) {
-		return "uses artifacts"
+	if reason := g.holdArtifactRefusal(n); reason != "" {
+		return admissioncontract.HoldRefusal(reason)
 	}
 	if e.ResultConsumed {
 		return "consumes outputs.result"
@@ -120,6 +121,9 @@ func holdRetryRefusal(r *wf.RetryStrategy) string {
 }
 
 func holdReadsSecret(t *wf.Template, shared []core.Volume) bool {
+	if holdArtifactSecrets(t) {
+		return true
+	}
 	mounted := map[string]bool{}
 	for _, c := range containers(t) {
 		if secretEnvironment(c.container) {
@@ -144,23 +148,6 @@ func holdSecretVolume(v core.Volume) bool {
 		return true
 	}
 	return v.Projected != nil && slices.ContainsFunc(v.Projected.Sources, func(p core.VolumeProjection) bool { return p.Secret != nil || p.ServiceAccountToken != nil })
-}
-func (g *graph) holdUsesArtifacts(n *node) bool {
-	if n.template.ArchiveLocation != nil || len(n.template.Outputs.Artifacts) > 0 {
-		return true
-	}
-	for _, a := range n.template.Inputs.Artifacts {
-		origins := g.inventory.all[slot{n, a.Name}]
-		if len(origins) == 0 {
-			return true
-		}
-		for source := range origins {
-			if !source.Kind.Valid() {
-				return true
-			}
-		}
-	}
-	return false
 }
 func frozenHoldPlan(observed, authored admissioncontract.Plan) admissioncontract.Plan {
 	entries := make(map[string]admissioncontract.PlanEntry, len(authored.Entries))

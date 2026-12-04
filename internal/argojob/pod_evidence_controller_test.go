@@ -27,7 +27,7 @@ import (
 
 func TestPodEvidenceNativeCreationAndRestrictedPolicy(t *testing.T) {
 	directory := t.TempDir()
-	for _, kind := range []string{"unarmed", "default", "explicit", "mixed", "source"} {
+	for _, kind := range []string{"unarmed", "default", "explicit", "mixed", "source", "artifacts"} {
 		w := podEvidenceAdmission(t, kind).View().Workflow
 		raw, err := json.Marshal(w)
 		compositionOK(t, err)
@@ -40,7 +40,7 @@ func TestPodEvidenceNativeCreationAndRestrictedPolicy(t *testing.T) {
 	}
 	evaluator, err := psapolicy.NewEvaluator(psapolicy.DefaultChecks(), nil)
 	compositionOK(t, err)
-	for _, kind := range []string{"unarmed", "default", "explicit", "mixed", "source"} {
+	for _, kind := range []string{"unarmed", "default", "explicit", "mixed", "source", "artifacts"} {
 		t.Run(kind, func(t *testing.T) { checkPodEvidenceNativeCase(t, directory, kind, evaluator) })
 	}
 }
@@ -55,6 +55,9 @@ func checkPodEvidenceNativeCase(t *testing.T, directory, kind string, evaluator 
 		if result := restrictedHelperResult(evaluator, pod); !result.Allowed {
 			t.Fatal("restricted-v1.35 rejected native Pod", result.ForbiddenDetail())
 		}
+		if kind == "artifacts" {
+			checkReadOnlyArtifactPod(t, pod)
+		}
 		for _, init := range pod.Spec.InitContainers {
 			if init.Name != "oberth-pod-evidence" {
 				continue
@@ -68,7 +71,7 @@ func checkPodEvidenceNativeCase(t *testing.T, directory, kind string, evaluator 
 	if kind == "mixed" {
 		want = 2
 	}
-	if kind == "unarmed" || kind == "source" {
+	if kind == "unarmed" || kind == "source" || kind == "artifacts" {
 		want = 0
 	}
 	if count != want {
@@ -169,9 +172,15 @@ func podEvidenceAdmission(t *testing.T, kind string) *admissioncontract.Prepared
 		other.Container.ReadinessProbe = &core.Probe{ProbeHandler: core.ProbeHandler{Exec: &core.ExecAction{Command: []string{"true"}}}}
 		w.Spec.Templates = append(w.Spec.Templates, other)
 	}
-	if kind == "source" {
+	if kind == "source" || kind == "artifacts" {
 		w.Spec.Templates[0].Inputs.Artifacts = []wf.Artifact{{Name: "source", Path: "/work/src", Mode: new(int32(0755)), ArtifactLocation: wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "{{workflow.parameters.oberth-source}}", Configuration: `{"version":1,"kind":"main"}`}}}}
 	}
+	if kind == "artifacts" {
+		leaf := &w.Spec.Templates[0]
+		leaf.Inputs.Artifacts = append(leaf.Inputs.Artifacts, wf.Artifact{Name: "data", Path: "/inputs/data", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "retained build output"}}})
+		leaf.Outputs.Artifacts = []wf.Artifact{{Name: "result", Path: "/tmp/result"}}
+	}
+
 	document, err := json.Marshal(w)
 	compositionOK(t, err)
 	pipeline := account(t, identityname.PipelineCI, "")
@@ -204,4 +213,44 @@ func TestPodEvidenceDeclaredTokenMatchesExecutorPatch(t *testing.T) {
 		}
 	}
 	t.Fatal("projected token is missing from native volume resolution")
+}
+
+func checkReadOnlyArtifactPod(t *testing.T, pod *core.Pod) {
+	t.Helper()
+	var main bool
+	for _, c := range pod.Spec.Containers {
+		if c.Name == "main" {
+			main = true
+			checkReadOnlyArtifactMain(t, c)
+		}
+	}
+	if !main {
+		t.Fatal("artifact Pod has no main container")
+	}
+
+	for _, c := range pod.Spec.InitContainers {
+		if c.Name == "init-artifact-oberth" && slices.ContainsFunc(c.Env, func(v core.EnvVar) bool { return v.Name == "OBERTH_ASSIST_STATE" && v.Value == "1" }) {
+			return
+		}
+	}
+	t.Fatal("artifact mount patch erased source checkpoint delivery")
+}
+
+func checkReadOnlyArtifactMain(t *testing.T, c core.Container) {
+	t.Helper()
+	if !strings.Contains(strings.Join(append(slices.Clone(c.Command), c.Args...), " "), "oberth-hold") {
+		t.Fatal("artifact step lost held command", c.Command, c.Args)
+	}
+	var source, data bool
+	for _, mount := range c.VolumeMounts {
+		switch mount.MountPath {
+		case "/work/src":
+			source = mount.Name == "input-artifacts" && mount.SubPath == "source" && !mount.ReadOnly
+		case "/inputs/data":
+			data = mount.Name == "input-artifacts" && mount.SubPath == "data" && mount.ReadOnly
+		}
+	}
+	if !source || !data {
+		t.Fatal("native artifact isolation or source editing lost", c.VolumeMounts)
+	}
 }

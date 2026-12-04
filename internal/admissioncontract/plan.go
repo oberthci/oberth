@@ -1,5 +1,7 @@
 package admissioncontract
 
+import "strings"
+
 // AssistEnabled is the single release gate for admission, resume and installer RBAC.
 const AssistEnabled = true
 
@@ -55,6 +57,13 @@ func (e PlanEntry) UnarmedReason() string {
 		return "not armed: reason unavailable"
 	}
 	reason := "not armed: " + string(e.HoldRefusal)
+	if len([]rune(reason)) > 40 && strings.HasPrefix(string(e.HoldRefusal), "input ") {
+		// Keep the actionable artifact diagnosis in compact views. The sealed plan
+		// retains the complete input name when it cannot fit the reason budget.
+		if _, detail, ok := strings.Cut(string(e.HoldRefusal), ": "); ok {
+			reason = "not armed: input: " + detail
+		}
+	}
 	if len([]rune(reason)) > 40 {
 		return "not armed: ineligible template"
 	}
