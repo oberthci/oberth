@@ -43,6 +43,7 @@ type patchFlight struct {
 	workflow   *wf.Workflow
 	captured   time.Time
 	changed    bool
+	heldStep   string
 	deliveries []runlog.InfrastructureReceipt
 }
 
@@ -52,16 +53,12 @@ func inFlightSourceSteps(ctx context.Context, in patchFlight) ([]string, error) 
 	if !in.changed {
 		return nil, nil
 	}
-	statuses := map[string]bool{}
-	for _, n := range in.workflow.Status.Nodes {
-		if n.Type == wf.NodeTypePod {
-			path := nodePath(in.workflow, n)
-			statuses[path] = statuses[path] || !n.Phase.Fulfilled(nil)
-		}
-	}
+	statuses := patchSourceActivity(in.workflow)
 	var paths []string
 	for _, entry := range in.run.Admission.Plan.Entries {
-		if entry.SourceScope == "none" {
+		// This hold reruns its captured tree. Other captures' invalidations
+		// remain durable: its tree can still lack another hold's edits.
+		if entry.SourceScope == "none" || entry.Path == in.heldStep {
 			continue
 		}
 		active, exists := statuses[entry.Path]
@@ -74,6 +71,18 @@ func inFlightSourceSteps(ctx context.Context, in patchFlight) ([]string, error) 
 		}
 	}
 	return paths, ctx.Err()
+}
+
+func patchSourceActivity(w *wf.Workflow) map[string]bool {
+	statuses := map[string]bool{}
+	native := indexPaths(w)
+	for _, n := range w.Status.Nodes {
+		if n.Type == wf.NodeTypePod {
+			path := native[n.ID].name
+			statuses[path] = statuses[path] || !n.Phase.Fulfilled(nil)
+		}
+	}
+	return statuses
 }
 
 func sourceAtCapture(deliveries []runlog.InfrastructureReceipt, in patchFlight, path string) (before, after bool) {

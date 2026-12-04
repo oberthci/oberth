@@ -111,10 +111,40 @@ func TestPassedBeforePatchRetainsHoldReportWarning(t *testing.T) {
 }
 
 func TestInFlightPatchPassesOnEveryRunSurface(t *testing.T) {
-	for _, status := range []stepmodel.StepStatus{stepmodel.StepRunning, stepmodel.StepPassed, stepmodel.StepFailed} {
+	for _, status := range []stepmodel.StepStatus{stepmodel.StepRunning, stepmodel.StepPassed, stepmodel.StepFailed, stepmodel.StepSkipped} {
 		t.Run(string(status), func(t *testing.T) {
 			checkInFlightPatchPass(t, status)
 
+		})
+	}
+}
+
+func TestFinishedPatchReasonRequiresPassedStep(t *testing.T) {
+	for _, status := range []stepmodel.StepStatus{stepmodel.StepPassed, stepmodel.StepSkipped, stepmodel.StepFailed, stepmodel.StepRunning} {
+		t.Run(string(status), func(t *testing.T) {
+			f := heldFixture(t)
+			r, err := f.store.Run(t.Context(), runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Status, r.Origin.Assisted = stepmodel.RunRunning, true
+			r.Origin.PrePatchInFlight = []string{"contracts"}
+			f.store.native.SeedRun(r)
+			f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "contracts", Status: status}, {Path: "build", Status: stepmodel.StepPassed}})
+			if err := f.s.Finished(t.Context(), service.FinishedRun{RunID: runID, Status: stepmodel.RunPassed}); err != nil {
+				t.Fatal(err)
+			}
+			stored, err := f.store.Run(t.Context(), runID)
+			want := status == stepmodel.StepPassed
+			if err != nil || (stored.DisplayReason == "passed before patch; not predictive") != want {
+				t.Fatal("terminal reason disagrees with qualified steps", stored.DisplayReason, err)
+			}
+			assertInFlightPatchPages(t, f, want)
+			wait, err := f.s.PrepareRunWait(t.Context(), workerCaller(), apicontract.RunWaitArgs{ID: runID})
+			out, err := execute(t.Context(), wait, err)
+			if err != nil || out.Run == nil || (out.Run.DisplayReason == "passed before patch; not predictive") != want {
+				t.Fatal("wait reason disagrees with qualified steps", out, err)
+			}
 		})
 	}
 }

@@ -57,8 +57,8 @@ func checkHeldPatchInvalidation(t *testing.T, changed bool) {
 	if changed {
 		want = []string{"a", "legacy"}
 	}
-	if changed && !reflect.DeepEqual(origin.PrePatchInFlight, []string{"b"}) {
-		t.Fatal("held source was not captured as in flight", origin)
+	if len(origin.PrePatchInFlight) != 0 {
+		t.Fatal("held step invalidated its own rerun", origin)
 	}
 	if !reflect.DeepEqual(origin.PassedBeforePatch, want) {
 		t.Fatalf("earlier passes: got %v, want %v", origin.PassedBeforePatch, want)
@@ -164,7 +164,7 @@ func TestHeldPatchCapturesInFlightSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(r.Origin.PrePatchInFlight, []string{"a", "b", "legacy", "future"}) {
+	if !reflect.DeepEqual(r.Origin.PrePatchInFlight, []string{"a", "legacy", "future"}) {
 		t.Fatal("capture lost running, missing-delivery, Pending-init or delivery-only source", r.Origin)
 	}
 }

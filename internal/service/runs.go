@@ -87,6 +87,13 @@ func (s *Service) recordFinished(ctx context.Context, f finishedRecord) error {
 	if err := s.cancellationReason(ctx, r, &o); err != nil {
 		return err
 	}
+	if o.Status == stepmodel.RunPassed {
+		origin, err := s.patchPasses(ctx, r)
+		if err != nil {
+			return err
+		}
+		r.Origin = origin
+	}
 	reason := finishedReason(r, o)
 	if r.Origin.Resumed() && o.Failure != nil {
 		// A resumed run is never rerun for its verdict: an unassisted run of
@@ -115,7 +122,7 @@ func (s *Service) recordFinished(ctx context.Context, f finishedRecord) error {
 }
 
 func finishedReason(r stateport.Run, o FinishedRun) string {
-	if o.Status == stepmodel.RunPassed && len(r.Origin.PassedBeforePatch)+len(r.Origin.PrePatchInFlight) > 0 {
+	if o.Status == stepmodel.RunPassed && len(r.Origin.PassedBeforePatch) > 0 {
 		return reasonPassedBeforePatch
 	}
 	if why := notEvidence(r.Origin, o.Status); why != "" {

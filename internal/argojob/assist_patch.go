@@ -220,6 +220,7 @@ type heldPatchFold struct {
 }
 
 func (e *Executor) sealHeldPatch(ctx context.Context, q HoldResumeRequest, cycle model.AssistCycle, fold heldPatchFold) error {
+	fold.source.heldStep = q.Hold.Step
 	passed, inFlight, err := patchSourceInvalidation(ctx, fold.source)
 	if err != nil {
 		return err
