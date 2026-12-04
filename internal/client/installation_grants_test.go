@@ -6,7 +6,6 @@ import (
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func TestInstallationDelegationsUseHTTPGrantKinds(t *testing.T) {
@@ -25,11 +24,11 @@ func TestInstallationDelegationsUseHTTPGrantKinds(t *testing.T) {
 	if calls != 2 || len(inputs) != 2 || inputs[0] != (apicontract.AccessListArgs{Kind: "release-rerun"}) || inputs[1] != (apicontract.AccessListArgs{Kind: "release-identity"}) {
 		t.Fatal("wrong delegation query", inputs, calls)
 	}
-	want := []stateport.GrantChange{
-		{Kind: stateport.GrantReleaseRerun, Repository: "origin/team/a", Path: "bot"},
-		{Kind: stateport.GrantReleaseRerun, Repository: "origin/team/b", Path: "old-bot", Revoke: true},
-		{Kind: stateport.GrantReleaseIdentity, Repository: "origin/team/a", Path: "bot"},
-		{Kind: stateport.GrantReleaseIdentity, Repository: "origin/team/b", Path: "old-bot", Revoke: true},
+	want := []Delegation{
+		{Kind: "release-rerun", Repository: "origin/team/a", Path: "bot"},
+		{Kind: "release-rerun", Repository: "origin/team/b", Path: "old-bot", Revoked: true},
+		{Kind: "release-identity", Repository: "origin/team/a", Path: "bot"},
+		{Kind: "release-identity", Repository: "origin/team/b", Path: "old-bot", Revoked: true},
 	}
 	if !reflect.DeepEqual(grants, want) {
 		t.Fatal("lost delegation facts", grants)
