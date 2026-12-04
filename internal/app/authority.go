@@ -85,7 +85,7 @@ func (a *AuthorityReader) Load(ctx context.Context, s Scope) (admissioncontract.
 }
 func (a authoritySnapshot) apply(ctx context.Context, g stateport.GrantChange) error {
 	q, p := a.request, a.policy
-	if g.Kind == stateport.GrantSourcePin {
+	if g.Kind == stateport.GrantSourcePin || g.Kind.DelegatesRelease() {
 		return nil
 	}
 	if g.Kind == stateport.GrantCapability {

@@ -1,6 +1,8 @@
 package apicontract
 
 type AccessAllowArgs struct {
+	Identity string `json:"identity,omitempty" desc:"Name the uplink receiving this exact repository release delegation." sensitive:"false" position:"0"`
+
 	Producer string `json:"producer,omitempty" desc:"Select the canonical producer repository whose exact commits the consumer may pin." sensitive:"false" position:"0"`
 
 	DefaultBranchOnly bool   `json:"default_branch_only,omitempty" desc:"Restrict a stored secret or projected identity to default-branch runs with fresh forge proof." sensitive:"false" position:"0"`
@@ -33,6 +35,8 @@ type AccessListArgs struct {
 }
 
 type AccessRevokeArgs struct {
+	Identity string `json:"identity,omitempty" desc:"Name the uplink receiving this exact repository release delegation." sensitive:"false" position:"0"`
+
 	Producer string `json:"producer,omitempty" desc:"Select the canonical producer repository whose exact commits the consumer may pin." sensitive:"false" position:"0"`
 
 	Audience string `json:"audience,omitempty" desc:"Select the projected identity token audience approved for this workflow step." sensitive:"false" position:"0"`

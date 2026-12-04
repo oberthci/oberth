@@ -70,3 +70,15 @@ func TestAccessRevokeRejectsConditionFlag(t *testing.T) {
 		t.Fatal("revoke accepted a condition flag with no effect", code, diagnostic.String())
 	}
 }
+
+func TestReleaseDelegationGrantSelectors(t *testing.T) {
+	for _, kind := range []string{"release-rerun", "release-identity"} {
+		q, err := grantRequest([]string{"--kind", kind, "--repo", "origin/team/repo", "--identity", "coordinator"})
+		if err != nil || q.Kind != kind || q.Identity != "coordinator" || q.Repo != "origin/team/repo" {
+			t.Fatal(q, err)
+		}
+		if _, err = grantRequest([]string{"--kind", kind, "--repo", "origin/team/repo", "--identity", "coordinator", "--step", "publish"}); err == nil {
+			t.Fatal("delegation accepted workflow selectors")
+		}
+	}
+}

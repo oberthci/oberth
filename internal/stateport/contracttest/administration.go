@@ -69,7 +69,7 @@ func checkGrantKinds(t *testing.T, f AdministrationFixture) {
 	ctx := t.Context()
 	f.Repository(t, "origin/team/hidden")
 	initial := administrationState(t, f)
-	kinds := []stateport.GrantKind{stateport.GrantStorePath, stateport.GrantSecret, stateport.GrantConfigMap, stateport.GrantImagePull, stateport.GrantPVC, stateport.GrantDevice, stateport.GrantAudience, stateport.GrantCapability, stateport.GrantSourcePin}
+	kinds := []stateport.GrantKind{stateport.GrantStorePath, stateport.GrantSecret, stateport.GrantConfigMap, stateport.GrantImagePull, stateport.GrantPVC, stateport.GrantDevice, stateport.GrantAudience, stateport.GrantCapability, stateport.GrantSourcePin, stateport.GrantReleaseRerun, stateport.GrantReleaseIdentity}
 	for _, kind := range kinds {
 		g := administrativeGrant(kind)
 		out, err := f.Port.ChangeGrant(ctx, administrativeAction(string(kind)), g, nil)

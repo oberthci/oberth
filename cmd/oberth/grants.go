@@ -13,6 +13,9 @@ import (
 // Admission emits either repository/file/step/path or repository/claim recipes.
 // Flags come from the same binding as raw tools; only this user flow maps recipes.
 func grantPositions(kind string) []string {
+	if kind == "release-rerun" || kind == "release-identity" {
+		return []string{"repo", "identity"}
+	}
 	if kind == "source-pin" {
 		return []string{"repo", "producer"}
 	}

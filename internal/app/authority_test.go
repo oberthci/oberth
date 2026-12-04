@@ -84,3 +84,17 @@ func TestAudienceGrantKeepsURLSeparateFromCredentialPath(t *testing.T) {
 		t.Fatal("audience was interpreted as a credential path", q.Grants)
 	}
 }
+
+func TestReleaseDelegationsDoNotBecomeWorkflowCredentials(t *testing.T) {
+	q := admissioncontract.PrepareRequest{}
+	p := argoworkflow.Policy{}
+	for _, kind := range []stateport.GrantKind{stateport.GrantReleaseRerun, stateport.GrantReleaseIdentity} {
+		g := stateport.GrantChange{Kind: kind, Repository: "origin/team/widget", Path: "coordinator"}
+		if err := (authoritySnapshot{request: &q, policy: &p, revision: "1"}).apply(t.Context(), g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(q.Grants) != 0 || q.IdentityRequest.ResourceAccount != "" {
+		t.Fatal("delegation became workflow authority", q)
+	}
+}

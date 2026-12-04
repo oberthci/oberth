@@ -72,10 +72,8 @@ func (s *Service) prepareRerun(ctx context.Context, a actor.Actor, q runAction) 
 	if !rerunnable(r) {
 		return nil, refuse(active)
 	}
-	if (r.Release || IsReleaseTag(r.Ref)) && !a.Admin {
-		return nil, refuse(releaseRerunAdmin)
-	}
-	if err := actionPolicy(a, r); err != nil {
+	delegated := delegatedReleaseRerun(a, r)
+	if err := s.rerunPolicy(ctx, a, r, q.Reason); err != nil {
 		return nil, err
 	}
 	ref, err := s.c.Git.ResolveRef(ctx, r.Repo, r.Ref)
@@ -90,6 +88,9 @@ func (s *Service) prepareRerun(ctx context.Context, a actor.Actor, q runAction) 
 	}
 	request := StartRequest{Request: model.CIRequest{ReceiveID: "rerun:" + s.c.NewID(), Repo: r.Repo, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Actor: a, Trigger: r.Origin.Trigger, ScheduleEntry: r.Origin.ScheduleEntry, Assist: q.Assist}, RerunOf: r.ID, Reason: q.Reason}
 	return bounded(func(ctx context.Context) (apicontract.Receipt, error) {
+		if delegated {
+			return s.startDelegatedRerun(ctx, request)
+		}
 		out, err := s.c.Starter.StartRun(ctx, request)
 		if releaseLike(r) {
 			out.Warning = reasonRelease

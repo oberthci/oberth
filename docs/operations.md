@@ -98,13 +98,20 @@ put that approval prints. `oberth access revoke` takes no condition flag and del
 `access dismiss` handles pending requests. Declarations grant nothing; audit records requests.
 A `device` grant hands out a device; see [secret writes](pipelines.md#secrets-and-identity).
 Approve resource grants with the [recipe](pipelines.md#kubernetes-resources-and-virtual-machines).
+Admins delegate: `oberth access allow --kind release-rerun --repo <repo> --identity <uplink>`;
+`oberth access allow --kind release-identity --repo <repo> --identity <uplink>`.
+Use `access list --kind <kind> --repo <repo>`; revoke with
+`oberth access revoke <repo> --kind <kind> --identity <uplink>`. Live scope still applies.
+No other admin powers transfer. Reruns need failed infrastructure releases, exact plans and complete
+receipts proving publish/credential steps never started, retries included; unknown evidence refuses.
+`access allow --kind identity` provisions new release-workflow steps before the first passed
+tagged release only. Authority/run audits remain; `delegation.used` records authorization/refusal.
 Live pins: `oberth access allow --kind source-pin <consumer> <producer>`; no drain or key rotation.
 Revoke: `oberth access revoke <consumer> --kind source-pin --producer <producer>`; audited.
 Decisions: `oberth access list --kind source-pin --revoked`. Revocations override installer pins.
 Install/upgrade: `--source-pin C=P`, `--no-source-pins`; `--detail` counts effective pairs.
 Full backups encrypt store data and installation Secrets; database-only excludes both. Keep
 originals: `recovery` unseals, but cannot restore. See [backup and recovery](install.md#back-up).
-
 Install configures the bundled store; external checks need an operator Pod on the store network:
 ```sh
 oberth secretstore check --config <server-config> \
@@ -125,11 +132,9 @@ is found too; push others: `git push oberth <branch>`. Put `{{...}}` only in `sp
 keep other `spec` fields literal: Pod metadata, arguments, volumes and `templateDefaults`.
 A branch cannot contain `{{`. Pushed runs have neither restriction. Preparation refuses before
 publishing and names the field. Reason: `schedule field must be literal`:
-
 > Move the expression into a template; schedules need literal spec-level fields.
 
 For a dynamic branch, the reason is `schedule ref contains template syntax`:
-
 > Rename the branch without '{{'.
 ```sh
 oberth schedule list --repo <repo>
@@ -137,7 +142,6 @@ oberth schedule pause --repo <repo> --entry <entry>
 oberth schedule resume --repo <repo> --entry <entry>
 oberth schedule trigger --repo <repo> --entry <entry>
 ```
-
 Pause stops future admission, not accepted work. `oberth schedule list` shows each entry's
 repository, pause state and any refusal. The list does not predict the next occurrence.
 Argo fires and handles overlap; Oberth adds no timer. `oberth lock status` shows lock holders.
@@ -146,19 +150,16 @@ Set `activeDeadlineSeconds` on scheduled pipelines: a run Oberth never records w
 `oberth events wait --after-id <cursor>` observes authorized durable events; `oberth audit` gives
 administrator action receipts. Progress observations are not audit records. `--repos`, `--run-ids`,
 `--refs-glob` and `--kinds` take JSON arrays, even for one item; `--own` is a boolean. Start at 0:
-
 ```sh
 oberth events wait --after-id 0 --repos '["<repo>"]' --kinds '["run.updated"]' \
   --refs-glob '["refs/heads/*"]' --json
 ```
-
 Scope applies before output; a glob's star never crosses a slash. Save the JSON `next_after_id` for
 the next `--after-id`, even on an empty page or timeout. Do not derive it from visible events. Drain
 more pages before waiting, skip handled IDs, and resume after the saved cursor on reconnect. After a
 gap, reread current run/repository state and resume from the returned cursor. `run.updated` asks
 observers to reread progress; it authorizes no action. Incomplete history is no permanent snapshot.
 ## Retention and publication
-
 Ordinary events remain 30 days; progress remains 24 hours or the newest 10,000, whichever removes
 first. This changes no terminal, hold or publication retention. Retention and timeouts cancel no
 work. Logs default to 64 MiB per run. Purged, cut, running and empty output differ: read reason and

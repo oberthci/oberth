@@ -18,20 +18,27 @@ type Upstream struct {
 type GrantKind string
 
 const (
-	GrantStorePath  GrantKind = "store_path"
-	GrantSecret     GrantKind = "secret"
-	GrantConfigMap  GrantKind = "configmap"
-	GrantImagePull  GrantKind = "image_pull_secret"
-	GrantPVC        GrantKind = "pvc"
-	GrantDevice     GrantKind = "device"
-	GrantAudience   GrantKind = "identity"
-	GrantCapability GrantKind = "capability"
-	GrantSourcePin  GrantKind = "source-pin"
+	GrantStorePath       GrantKind = "store_path"
+	GrantSecret          GrantKind = "secret"
+	GrantConfigMap       GrantKind = "configmap"
+	GrantImagePull       GrantKind = "image_pull_secret"
+	GrantPVC             GrantKind = "pvc"
+	GrantDevice          GrantKind = "device"
+	GrantAudience        GrantKind = "identity"
+	GrantCapability      GrantKind = "capability"
+	GrantSourcePin       GrantKind = "source-pin"
+	GrantReleaseRerun    GrantKind = "release-rerun"
+	GrantReleaseIdentity GrantKind = "release-identity"
 )
+
+// DelegatesRelease identifies service authority that never becomes a step credential.
+func (k GrantKind) DelegatesRelease() bool {
+	return k == GrantReleaseRerun || k == GrantReleaseIdentity
+}
 
 func (k GrantKind) Valid() bool {
 	switch k {
-	case GrantStorePath, GrantSecret, GrantConfigMap, GrantImagePull, GrantPVC, GrantDevice, GrantAudience, GrantCapability, GrantSourcePin:
+	case GrantStorePath, GrantSecret, GrantConfigMap, GrantImagePull, GrantPVC, GrantDevice, GrantAudience, GrantCapability, GrantSourcePin, GrantReleaseRerun, GrantReleaseIdentity:
 		return true
 	}
 	return false

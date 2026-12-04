@@ -25,12 +25,8 @@ func grantInput(q apicontract.AccessAllowArgs) (stateport.GrantChange, error) {
 		return stateport.GrantChange{}, grantArgument(name, missing)
 	}
 	g := stateport.GrantChange{Kind: kind, Repository: q.Repo, File: q.Workflow, Step: q.Step, Path: q.Secret, Tier: q.Tier, DefaultBranchOnly: q.DefaultBranchOnly}
-	if q.DefaultBranchOnly {
-		switch kind {
-		case stateport.GrantStorePath, stateport.GrantAudience:
-		default:
-			return g, grantArgument("default_branch_only", false)
-		}
+	if err := grantCondition(g); err != nil {
+		return g, err
 	}
 	switch kind {
 	case stateport.GrantStorePath, stateport.GrantSecret, stateport.GrantConfigMap, stateport.GrantImagePull, stateport.GrantDevice, stateport.GrantAudience:
@@ -40,6 +36,8 @@ func grantInput(q apicontract.AccessAllowArgs) (stateport.GrantChange, error) {
 		if kind == stateport.GrantAudience {
 			g.Path = q.Audience
 		}
+	case stateport.GrantReleaseRerun, stateport.GrantReleaseIdentity:
+		return delegationInput(q, g)
 	case stateport.GrantSourcePin:
 		g.Path = q.Producer
 		return g, sourcePinProducer(q.Producer)
@@ -56,7 +54,7 @@ func grantInput(q apicontract.AccessAllowArgs) (stateport.GrantChange, error) {
 
 // grantGiven reports which access selectors the request carries.
 func grantGiven(q apicontract.AccessAllowArgs) func(string) bool {
-	values := map[string]string{"repo": q.Repo, "workflow": q.Workflow, "step": q.Step, "secret": q.Secret, "audience": q.Audience, "claim": q.Claim, "tier": q.Tier, "producer": q.Producer}
+	values := map[string]string{"repo": q.Repo, "workflow": q.Workflow, "step": q.Step, "secret": q.Secret, "audience": q.Audience, "claim": q.Claim, "tier": q.Tier, "producer": q.Producer, "identity": q.Identity}
 	return func(name string) bool { return values[name] != "" }
 }
 
@@ -110,7 +108,7 @@ func (s *Service) prepareAccess(ctx context.Context, c apicontract.Caller, q api
 	if revoke {
 		action = "access_revoke"
 	}
-	a, e := s.peopleAllow(ctx, c.Actor, action)
+	a, e := s.accessActor(ctx, c.Actor, action, q.Kind)
 	if e != nil {
 		return nil, e
 	}
@@ -129,13 +127,13 @@ func (s *Service) prepareAccess(ctx context.Context, c apicontract.Caller, q api
 		return nil, conditionRefusal("release")
 	}
 	return bounded(func(ctx context.Context) (apicontract.Grant, error) {
-		live, err := s.peopleAllow(ctx, c.Actor, action)
+		live, err := s.accessActor(ctx, c.Actor, action, q.Kind)
 		if err != nil {
 			return apicontract.Grant{}, err
 		}
 		liveCaller := c
 		liveCaller.Actor = live
-		return s.applyAccess(ctx, liveCaller, g, q.Reason)
+		return s.applyDelegatedAccess(ctx, liveCaller, g, q.Reason)
 	}), nil
 }
 func (s *Service) applyAccess(ctx context.Context, c apicontract.Caller, g stateport.GrantChange, reason string) (apicontract.Grant, error) {
@@ -161,7 +159,7 @@ func (s *Service) PrepareAccessAllow(ctx context.Context, c apicontract.Caller, 
 	return s.prepareAccess(ctx, c, q, false)
 }
 func (s *Service) PrepareAccessRevoke(ctx context.Context, c apicontract.Caller, q apicontract.AccessRevokeArgs) (apicontract.Call[apicontract.Receipt], error) {
-	args := apicontract.AccessAllowArgs{Audience: q.Audience, Claim: q.Claim, Producer: q.Producer, Kind: q.Kind, Repo: q.Repo, Secret: q.Secret, Step: q.Step, Tier: q.Tier, Workflow: q.Workflow, Reason: q.Reason}
+	args := apicontract.AccessAllowArgs{Identity: q.Identity, Audience: q.Audience, Claim: q.Claim, Producer: q.Producer, Kind: q.Kind, Repo: q.Repo, Secret: q.Secret, Step: q.Step, Tier: q.Tier, Workflow: q.Workflow, Reason: q.Reason}
 	call, e := s.prepareAccess(ctx, c, args, true)
 	if e != nil {
 		return nil, e
@@ -330,4 +328,19 @@ func sourcePinProducer(producer string) error {
 		return bad("producer")
 	}
 	return nil
+}
+
+func grantCondition(g stateport.GrantChange) error {
+	if g.DefaultBranchOnly && g.Kind != stateport.GrantStorePath && g.Kind != stateport.GrantAudience {
+		return grantArgument("default_branch_only", false)
+	}
+	return nil
+}
+
+func delegationInput(q apicontract.AccessAllowArgs, g stateport.GrantChange) (stateport.GrantChange, error) {
+	g.Path = q.Identity
+	if publicIdentity(q.Identity, nil) != nil {
+		return g, bad("identity")
+	}
+	return g, nil
 }

@@ -946,6 +946,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "identity",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "producer",
         "Sensitive": false,
         "Position": 0
@@ -1082,6 +1087,11 @@
     "Command": "access revoke",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "identity",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "producer",
         "Sensitive": false,
