@@ -16,9 +16,11 @@ func renderIssues(out io.Writer, page map[string]any, detail bool) error {
 	if err := writeWrapped(out, summary); err != nil {
 		return err
 	}
-	if agents, ok := page["agents"].(map[string]any); ok {
-		if err := renderFacts(out, "agents", agents, detail); err != nil {
-			return err
+	for _, key := range []string{"agents", "finished"} {
+		if values, ok := page[key].(map[string]any); ok {
+			if err := renderFacts(out, key, values, detail); err != nil {
+				return err
+			}
 		}
 	}
 	issues, _ := page["issues"].([]any)

@@ -2,7 +2,7 @@
 // Read-only issue screens. Filters, search and paging live in the address.
 const issueChips = [["all open", "open", {}], ["todo", "todo", {work_status: "todo"}], ["active", "active", {work_status: "active"}], ["landed", "landed", {work_status: "landed"}],
  ["released", "released", {work_status: "released"}], ["stale", "stale", {stale: "true"}], ["closed", "closed", {state: "closed"}]];
-const issueChoice = query => Object.fromEntries(["state", "work_status", "stale", "query", "before", "after", "milestone", "unassigned", "kind"].map(key => [key, query.get(key)]));
+const issueChoice = query => Object.fromEntries(["state", "work_status", "stale", "query", "before", "after", "milestone", "unassigned", "kind", "label", "repo"].map(key => [key, query.get(key)]));
 const chosenChip = query => query.get("state") === "closed" ? "closed" : query.get("stale") === "true" ? "stale" : query.get("work_status") || "all open";
 const number = value => (value || 0).toLocaleString("en-US");
 function span(milliseconds, up) {
@@ -34,7 +34,6 @@ function agentCell(agent) {
 }
 function issueLabels(issue) {
  return [issue.kind === "ci" ? h("span", {class: "issue-label system"}, "CI") : null,
-  issue.refusal ? h("span", {class: "issue-label refused", title: issue.refusal.reason}, "promotion refused") : null,
   ...(issue.labels || []).map(label => h("span", {class: "issue-label", title: label}, label))].filter(Boolean);
 }
 function issueRow(issue, names, back, now) {
@@ -76,14 +75,13 @@ function issuesScreen(view, id) {
  const search = h("input", {type: "search", class: "issue-search", "aria-label": "Search issues", placeholder: "Search titles and bodies", value: new URLSearchParams(location.search).get("query") || "", oninput: () => searchIssues(view, search.value)});
  main.append(h("div", {class: "workspace-top"}, h("h1", {}, "Issues"), stats), h("div", {class: "filters issue-filters"}, chips, picker, search, button("Reload", () => refresh(view))),
   h("div", {class: "workspace"}, h("div", {class: "issue-list"}, top, region, bottom), sidebar));
- view.agents = agents => { view.presence = agents; paintWorkspaceStats(stats, agents, view.finished); };
  view.names = get("/api/repos?names_only=true", signal).then(page => shortNames(page.repositories.filter(item => visibleRepo(item.repo)).map(item => item.repo)), () => new Map());
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
   const [page, names] = await Promise.all([readIssuePage(choice, signal), view.names]);
   if (signal.aborted) return;
   const chosen = chosenChip(query), now = Date.now();
-  view.finished = page.finished; paintWorkspaceStats(stats, view.presence, view.finished);
+  paintWorkspaceStats(stats, page.presence, page.finished);
   replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, kind: choice.kind, label: choice.label, milestone: choice.milestone, unassigned: choice.unassigned, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, number(page.counts[key])))));
   replace(top, [issuePager(page, choice, "Pages")]); replace(bottom, [issuePager(page, choice, "Pages, again")]);
   paintMilestones(sidebar, picker, page, choice);
@@ -94,7 +92,7 @@ function issuesScreen(view, id) {
 function paintWorkspaceStats(region, agents, finished) {
  replace(region, [agents ? h("span", {class: "workspace-stat"}, h("b", {}, number(agents.online)), " agents online", ...Object.entries(agents.vendors).map(([vendor, count]) => {
   const agent = workspaceAgent({vendor}); return h("span", {class: "vendor-count", title: vendorName[agent.vendor]}, vendorGlyph(agent.vendor), h("span", {class: "vendor-name"}, vendorName[agent.vendor]), " " + number(count));
- })) : null, finished ? h("span", {class: "workspace-stat"}, h("b", {}, number(finished.count)), " finished, not closed", finished.oldest ? h("span", {class: "muted"}, " · oldest " + span(Date.now() - Date.parse(finished.oldest))) : null) : null].filter(Boolean));
+ })) : null, finished ? h("span", {class: "workspace-stat"}, h("b", {}, number(finished.count)), " finished, not closed", finished.oldest ? h("span", {class: "muted"}, " · oldest update " + span(Date.now() - Date.parse(finished.oldest))) : null) : null].filter(Boolean));
 }
 function issueScreen(view, id) {
  const signal = view.controller.signal, region = h("div", {class: "issue"});
@@ -121,18 +119,17 @@ function issueFields(issue, workspace, now) {
  const milestone = workspace?.milestones.find(item => item.id === (issue.milestone || issue.id)), agent = issue.assignment, code = issue.code;
  return h("div", {class: "issue-fields"},
   field("Milestone", milestone ? [h("a", {class: "field-main", href: "/issues?milestone=" + milestone.id, title: milestoneTitle(milestone, workspace.milestones)}, milestoneName(milestone, workspace.milestones)), h("span", {class: "issue-fit"}, h("span", {}, milestoneBar(milestone.counts), " " + milestoneCount(milestone.counts) + " closed"), milestone.due ? text("due " + milestone.due) : null)] : text("No milestone")),
-  field("Code", text((code.repo || issuePlace(issue)) + (code.branch ? " · branch " + refName(code.branch) : "")), h("span", {class: "issue-fit"}, code.head ? text("head " + code.head) : null,
-   code.landed ? text("landed " + code.landed) : null, code.release ? text("released " + code.release) : null)),
-  field("Assignee", agent ? [agentCell(agent), text(agent.mask), h("span", {class: "issue-fit"}, issue.claimed ? text("claimed " + time(issue.claimed)) : null, issue.lock ? lockLine(issue, now) : null)] : text("Unassigned")),
+  field("Code", text((code.repo || issuePlace(issue)) + (code.branch ? " · branch " + refName(code.branch) : "")), h("span", {class: "issue-fit"}, code.delivery ? text("delivery " + code.delivery) : null)),
+  field("Assignee", agent ? [agentCell(agent), text(agent.mask), h("span", {class: "issue-fit"}, issue.lock ? lockLine(issue, now) : null)] : text("Unassigned")),
   field("Labels", h("span", {class: "issue-fit labels"}, issueLabels(issue).length ? issueLabels(issue) : text("-"))));
 }
 function issueActivity(issue) {
  if (!issue.activityRows.length) return [];
  return [h("h2", {class: "activity-title"}, "Activity · last 6 hours"), h("div", {class: "issue-activity"},
   h("div", {class: "row head", "aria-hidden": "true"}, ["TIME", "ACTIVITY", "WHAT", "RESULT", "BY"].map((text, i) => h("span", {class: ["at", "event", "what", "result", "by"][i]}, text))),
-  ...issue.activityRows.map(row => h(row.href ? "a" : "div", {class: "row", href: row.href, title: row.reason},
+  ...issue.activityRows.map(row => h(row.href ? "a" : "div", {class: "row", href: row.href},
    h("time", {class: "at", datetime: row.at, title: fullTime(row.at)}, time(row.at)), h("span", {class: "event"}, row.kind),
-   h("span", {class: "what"}, h("span", {class: "activity-name", title: row.what}, row.what), h("span", {class: "issue-fit"}, row.reason ? h("span", {class: "reason"}, row.reason) : null)),
+   h("span", {class: "what"}, h("span", {class: "activity-name", title: row.what}, row.what), h("span", {class: "issue-fit"}, row.calls !== null ? h("span", {}, number(row.calls) + " calls") : null)),
    h("span", {class: "result"}, row.result ? workChip(row.result) : null), h("span", {class: "by"}, agentCell(row.agent)))))];
 }
 function importedSource(issue) {

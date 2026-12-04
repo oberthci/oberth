@@ -95,6 +95,7 @@ func TestAgentPresenceVendorNames(t *testing.T) {
 		agent        bool
 	}{
 		{"claude-code", "claude", true}, {"codex", "chatgpt", true}, {"gemini-cli", "gemini", true},
+		{"Claude Code 2", "claude", true}, {"OpenAI Codex desktop", "chatgpt", true}, {"Google Gemini CLI", "gemini", true},
 		{"private host label", "", true}, {"oberth-web", "", false},
 	} {
 		req := rpcRequest{Params: []byte(fmt.Sprintf(`{"_meta":{"io.modelcontextprotocol/clientInfo":{"name":%q}}}`, tc.name))}

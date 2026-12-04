@@ -1,6 +1,9 @@
 package model
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // Compiled once; validation never modifies these expressions.
 var (
@@ -29,4 +32,18 @@ func (v IssueLockDisplay) Valid() bool {
 // client can enforce the half-visible rule against the original address.
 func ValidIssueAccountMask(mask string) bool {
 	return len(mask) <= 24 && issueAccountMaskPattern.MatchString(mask)
+}
+
+// IssueAgentVendor uses the same fixed vocabulary for bridge locks and presence.
+func IssueAgentVendor(name string) string {
+	switch name = strings.ToLower(name); {
+	case strings.Contains(name, "claude"), strings.Contains(name, "anthropic"):
+		return "anthropic"
+	case strings.Contains(name, "codex"), strings.Contains(name, "chatgpt"), strings.Contains(name, "openai"):
+		return "openai"
+	case strings.Contains(name, "gemini"), strings.Contains(name, "google"):
+		return "google"
+	default:
+		return "other"
+	}
 }

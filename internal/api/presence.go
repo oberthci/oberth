@@ -127,14 +127,15 @@ func presenceUpstream(upstream, repo string) bool {
 func presenceVendor(req rpcRequest) (string, bool) {
 	var info struct{ Name string }
 	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientInfoMeta], &info)
-	switch strings.ToLower(info.Name) {
-	case "oberth-web":
+	if strings.EqualFold(info.Name, "oberth-web") {
 		return "", false
-	case "claude", "claude-code", "claude code":
+	}
+	switch model.IssueAgentVendor(info.Name) {
+	case "anthropic":
 		return "claude", true
-	case "codex", "chatgpt", "openai-codex":
+	case "openai":
 		return "chatgpt", true
-	case "gemini", "gemini-cli":
+	case "google":
 		return "gemini", true
 	default:
 		return "", true

@@ -155,12 +155,19 @@ type IssueWorkspace struct {
 	Unassigned model.IssueCounts `json:"unassigned"`
 }
 
+// IssueFinished counts delivered open issues and their oldest update.
+type IssueFinished struct {
+	Count    int        `json:"count"`
+	OldestAt *time.Time `json:"oldest_at,omitempty"`
+}
+
 // IssuePage is one page of issue metadata, newest first. Counts covers every
 // visible issue matching the repository, kind and query; Total the issues
 // matching the whole filter, of which Offset precede this page. NextBefore
 // continues to older issues and NextAfter to newer ones, each only when
 // there are some.
 type IssuePage struct {
+	Finished   *IssueFinished      `json:"finished,omitempty"`
 	Agents     *model.AgentsOnline `json:"agents,omitempty"`
 	Workspace  *IssueWorkspace     `json:"workspace,omitempty"`
 	Issues     []model.Issue       `json:"issues"`

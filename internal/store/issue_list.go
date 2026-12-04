@@ -118,11 +118,8 @@ func issueSet(scope string, args []any, f model.IssueFilter, now time.Time) (str
 	} else {
 		query += ` AND CASE WHEN json_valid(value) THEN json_extract(value,'$.kind') END IS NOT 'milestone'`
 	}
-	if f.ExcludeMilestones {
-		query += ` AND json_extract(value,'$.kind')<>'milestone'`
-	}
 	if f.Unassigned {
-		query += ` AND milestone IS NULL`
+		query += ` AND json_extract(value,'$.milestone') IS NULL`
 	}
 	if f.Milestone > 0 {
 		query += ` AND ` + milestoneChildren

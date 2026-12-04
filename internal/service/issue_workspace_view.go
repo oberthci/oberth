@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -10,16 +11,16 @@ import (
 
 // The sidebar describes the authorized workspace, independent of the current
 // search and cursor. Member totals include descendants but not milestone records.
-func (s *Service) issueWorkspace(ctx context.Context, scope stateport.IssueScope, windows model.IssueWindows) (*apicontract.IssueWorkspace, error) {
+func (s *Service) issueWorkspace(ctx context.Context, a actor.Actor, scope stateport.IssueScope, windows model.IssueWindows) (*apicontract.IssueWorkspace, error) {
 	out := &apicontract.IssueWorkspace{Milestones: []apicontract.IssueMilestone{}}
-	members := model.IssueFilter{ExcludeMilestones: true, State: "all", Limit: 1, Windows: windows}
-	page, err := s.c.People.Issues.ScopedIssues(ctx, scope, members)
+	members := model.IssueFilter{State: "all", Limit: 1, Windows: windows}
+	page, err := s.issueDeliveryPage(ctx, a, scope, members)
 	if err != nil {
 		return nil, err
 	}
 	out.Counts = page.Counts
 	members.Unassigned = true
-	page, err = s.c.People.Issues.ScopedIssues(ctx, scope, members)
+	page, err = s.issueDeliveryPage(ctx, a, scope, members)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +34,7 @@ func (s *Service) issueWorkspace(ctx context.Context, scope stateport.IssueScope
 		}
 		for _, milestone := range milestones.Issues {
 			members.Milestone = milestone.ID
-			progress, err := s.c.People.Issues.ScopedIssues(ctx, scope, members)
+			progress, err := s.issueDeliveryPage(ctx, a, scope, members)
 			if err != nil {
 				return nil, err
 			}

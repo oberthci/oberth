@@ -69,26 +69,13 @@ func (c *Client) issueLockInput(input json.RawMessage, wire rpcExchange) (json.R
 	if args.Vendor == "" {
 		var info struct{ Name string }
 		_ = json.Unmarshal(wire.request.Metadata().Meta[apicontract.ClientInfoMeta], &info)
-		args.Vendor = issueVendor(info.Name)
+		args.Vendor = model.IssueAgentVendor(info.Name)
 	}
 	if args.Host == "" {
 		host, _ := os.Hostname()
 		args.Host = shortIssueHost(host)
 	}
 	return json.Marshal(args)
-}
-
-func issueVendor(name string) string {
-	switch name = strings.ToLower(name); {
-	case strings.Contains(name, "claude"), strings.Contains(name, "anthropic"):
-		return "anthropic"
-	case strings.Contains(name, "codex"), strings.Contains(name, "chatgpt"), strings.Contains(name, "openai"):
-		return "openai"
-	case strings.Contains(name, "gemini"), strings.Contains(name, "google"):
-		return "google"
-	default:
-		return "other"
-	}
 }
 
 func shortIssueHost(host string) string {

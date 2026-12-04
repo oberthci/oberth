@@ -33,9 +33,8 @@
 .work.active { color: var(--accent); }
 .work.landed, .work.released { color: var(--landed); }
 .work.closed, .work.online { color: var(--passed); }
-.work.refused { color: var(--failed); }
 .work.open { color: var(--fg); }
-.work:is(.active, .closed, .released, .open, .refused, .online) .mark { background: currentColor; }
+.work:is(.active, .closed, .released, .open, .online) .mark { background: currentColor; }
 .issues .state { inline-size: 84px; height: 22px; }
 .touched.stale { color: var(--running); font-weight: 700; }
 /* Secondary pieces wrap entirely below the clipped line. They never ellipsize. */
@@ -45,7 +44,6 @@
 .issue-fit.labels { justify-content: flex-end; }
 .issue-label { display: inline-flex; align-items: center; height: 18px; margin: 2px 0 2px 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 10.5px; line-height: 1; }
 .issue-label.system { border-color: var(--edge); color: var(--fg); }
-.issue-label.refused { border-color: var(--failed); color: var(--failed); background: color-mix(in srgb, var(--failed) 12%, transparent); }
 .issues .issue-group { display: flex; gap: 12px; background: var(--panel2); color: var(--muted); font-size: 12px; }
 .group-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .group-count { margin-left: auto; flex: none; }

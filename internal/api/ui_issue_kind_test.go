@@ -17,20 +17,24 @@ func TestUIIssueKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	encoded, _ := json.Marshal(string(source))
+	adapter, err := os.ReadFile("ui/issue-data.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(string(adapter) + "\n" + string(source))
 	program := fmt.Sprintf(`const vm=require('node:vm');
 function h(tag,attrs={},...children){return {tag,attrs,children:children.flat().filter(x=>x!=null),append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join('')}}}
-const box={h,URLSearchParams,fullTime:x=>x,time:x=>x,visibleIssue:()=>true,main:h('main'),location:{search:''},document:{createDocumentFragment:()=>h('fragment')}};
+const box={h,URLSearchParams,fullTime:x=>x,time:x=>x,visibleIssue:()=>true,upstreamOf:x=>x.split('/')[0],main:h('main'),location:{search:''},document:{createDocumentFragment:()=>h('fragment')}};
 vm.createContext(box);vm.runInContext(%s,box);
 (async()=>{
  for(const [kind,label] of [['manual','manual'],['ci','CI'],['milestone','milestone']]){
-  const issue={id:1,kind,title:'Release',state:'open',work_status:'todo',occurrences:1};
+  const issue=box.workspaceIssue({id:1,kind,title:'Release',state:'open',work_status:'todo',occurrences:1});
   const row=box.issueRow(issue,new Map(),'',0);
-  if(row.children[0].children[2].textContent!==label)throw Error('wrong row kind: '+kind);
-  box.get=async()=>issue;
+  if(row.children[0].textContent!=='#1'||box.issueLabels(issue).length!==(kind==='ci'?1:0))throw Error('wrong row kind: '+kind);
+  box.readWorkspaceIssue=async()=>issue;box.readIssuePage=async()=>({milestones:[]});
   const view={controller:{signal:{aborted:false}}};box.main.children=[];
   box.issueScreen(view,1);await view.read();
-  if(box.main.children[1].children[0].children[3].textContent!==label+' · 1 occurrence')throw Error('wrong detail kind: '+kind);
+  if(!box.main.children[1].children.some(node=>node.attrs?.class==='issue-meta muted'&&node.textContent===label+' · 1 occurrence'))throw Error('wrong detail kind: '+kind);
  }
  const choice=vm.runInContext("issueChoice(new URLSearchParams('kind=milestone&milestone=7&label=ready'))",box);
  if(choice.kind!=='milestone'||choice.milestone!=='7'||choice.label!=='ready')throw Error('workspace filters lost');

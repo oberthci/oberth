@@ -39,7 +39,12 @@ func (v IssueWorkStatus) Valid() bool {
 	return v == IssueTodo || v == IssueActive || v == IssueWaiting || v == IssueReview
 }
 
-// Issue is the public issue record. Stale and Lock are read observations;
+// ValidFilter includes observed delivery states without making them writable.
+func (v IssueWorkStatus) ValidFilter() bool {
+	return v.Valid() || v == "landed" || v == "released"
+}
+
+// Issue is the public issue record. Stale, Lock, Delivery and Activity are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
 	Delivery string          `json:"delivery,omitempty"`
@@ -108,7 +113,7 @@ type IssueWindows struct {
 // list query applies the same rule to count and filter.
 func (w IssueWindows) Stale(v Issue, now time.Time) bool {
 	window := w.General
-	if v.WorkStatus == IssueActive {
+	if v.WorkStatus == IssueActive || v.Delivery == "landed" || v.Delivery == "released" {
 		window = w.Active
 	}
 	return window > 0 && v.State == IssueOpen && !now.Before(v.UpdatedAt.Add(window))
@@ -117,11 +122,13 @@ func (w IssueWindows) Stale(v Issue, now time.Time) bool {
 // IssueCounts are a list's totals: open and closed issues and, among the
 // open ones, each work status and the stale ones.
 type IssueCounts struct {
-	Open    int `json:"open"`
-	Closed  int `json:"closed"`
-	Todo    int `json:"todo"`
-	Active  int `json:"active"`
-	Waiting int `json:"waiting"`
-	Review  int `json:"review"`
-	Stale   int `json:"stale"`
+	Landed   int `json:"landed"`
+	Released int `json:"released"`
+	Open     int `json:"open"`
+	Closed   int `json:"closed"`
+	Todo     int `json:"todo"`
+	Active   int `json:"active"`
+	Waiting  int `json:"waiting"`
+	Review   int `json:"review"`
+	Stale    int `json:"stale"`
 }

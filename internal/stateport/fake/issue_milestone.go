@@ -103,6 +103,5 @@ func (m *runMemory) editIssue(v model.Issue, p model.IssuePatch, a stateport.Act
 }
 
 func (m *runMemory) inWorkspace(v model.Issue, q model.IssueFilter) bool {
-	return (!q.ExcludeMilestones || v.Kind != model.IssueMilestone) &&
-		(!q.Unassigned || v.Milestone == nil) && (q.Milestone == 0 || m.inMilestone(v, q.Milestone))
+	return (!q.Unassigned || v.Milestone == nil) && (q.Milestone == 0 || m.inMilestone(v, q.Milestone))
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 )
 
 func TestMaskIssueAccount(t *testing.T) {
@@ -49,15 +50,17 @@ func TestIssueLockBridgeIdentityWins(t *testing.T) {
 			cfg := bridgeProfile(t, observeIssueLock(t, h, seen))
 			cfg.Config.IssueAccount = account
 			p := newBridgePeer(t, cfg)
-			for _, input := range []string{
+			for i, input := range []string{
 				`{"id":1,"account":"ceo@bigcorp.com","vendor":"google","host":"prod-db"}`,
 				`{"id":1,"ACCOUNT":"ceo@bigcorp.com","VENDOR":"google","HOST":"prod-db"}`,
 				`{"id":1,"account":"invalid","vendor":"admin","host":"/tmp/forged"}`,
 			} {
-				p.send("claim", "tools/call", map[string]any{"name": "issue_lock", "arguments": json.RawMessage(input),
+				requestID, _ := json.Marshal(i + 1)
+				p.send(i+1, "tools/call", map[string]any{"name": "issue_lock", "arguments": json.RawMessage(input),
 					"_meta": map[string]any{apicontract.ClientInfoMeta: map[string]string{"name": "Claude Code", "version": "1"}}})
-				if _, refused, _, err := apicontract.ToolPayloadForID(p.frame(), json.RawMessage(`"claim"`)); err != nil || refused {
-					t.Fatal("bridge claim", err, refused)
+				frame := p.frame()
+				if _, refused, _, err := apicontract.ToolPayloadForID(frame, requestID); err != nil || refused {
+					t.Fatal("bridge claim", err, refused, string(frame))
 				}
 				got := <-seen
 				mask, _ := MaskIssueAccount(account)
@@ -83,10 +86,12 @@ func TestIssueLockBridgeDropsArgumentAliases(t *testing.T) {
 	cfg.Config.IssueAccount = "alice@example.com"
 	p := newBridgePeer(t, cfg)
 	for _, alias := range []string{"ARGUMENTS", "Arguments", "aRgUmEnTs"} {
-		p.send("claim", "tools/call", map[string]any{"name": "issue_lock", "NAME": "issue_delete",
+		requestID, _ := json.Marshal(alias)
+		p.send(alias, "tools/call", map[string]any{"name": "issue_lock", "NAME": "issue_delete",
 			"arguments": map[string]any{"id": 1}, alias: map[string]any{"id": 1, "account": "ceo@bigcorp.com"}})
-		if _, refused, _, err := apicontract.ToolPayloadForID(p.frame(), json.RawMessage(`"claim"`)); err != nil || refused {
-			t.Fatal("bridge claim", err, refused)
+		frame := p.frame()
+		if _, refused, _, err := apicontract.ToolPayloadForID(frame, requestID); err != nil || refused {
+			t.Fatal("bridge claim", err, refused, string(frame))
 		}
 		wire := <-seen
 		var params map[string]json.RawMessage
@@ -103,7 +108,7 @@ func TestIssueVendorAndShortHost(t *testing.T) {
 	for name, vendor := range map[string]string{"Claude Code": "anthropic", "Anthropic": "anthropic",
 		"codex-mcp-client": "openai", "ChatGPT": "openai", "OpenAI": "openai",
 		"Gemini CLI": "google", "Google": "google", "unrecognized": "other", "": "other"} {
-		if got := issueVendor(name); got != vendor {
+		if got := model.IssueAgentVendor(name); got != vendor {
 			t.Errorf("%q: %q, want %q", name, got, vendor)
 		}
 	}

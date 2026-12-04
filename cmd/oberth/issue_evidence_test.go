@@ -16,7 +16,7 @@ func TestIssueDeliveryActivityAndPresenceInCLI(t *testing.T) {
 	issue.Activity = []model.IssueActivity{{Time: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC), Kind: "mcp", Summary: "last call 1s ago", Status: "online", Actor: "worker", Calls: 8}}
 	get := &fake.Handler[apicontract.IssueGetArgs, model.Issue]{Value: issue}
 	b.IssueGet.Handler = get
-	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Issues: []model.Issue{issue}, Total: 1, Agents: &model.AgentsOnline{Count: 1, ByActor: map[string]int{"worker": 1}}}}
+	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Issues: []model.Issue{issue}, Total: 1, Finished: &apicontract.IssueFinished{Count: 1}, Agents: &model.AgentsOnline{Count: 1, ByActor: map[string]int{"worker": 1}}}}
 	app, out, diagnostic := fixture(t, b)
 	if code := app.run(t.Context(), []string{"issue", "get", "1", "--activity", "24h"}); code != 0 {
 		t.Fatal(diagnostic.String())
@@ -29,7 +29,7 @@ func TestIssueDeliveryActivityAndPresenceInCLI(t *testing.T) {
 	if code := app.run(t.Context(), []string{"issue", "list"}); code != 0 {
 		t.Fatal(diagnostic.String())
 	}
-	for _, want := range []string{"delivery: released", "agents / count: 1", "agents / by actor / worker: 1"} {
+	for _, want := range []string{"delivery: released", "agents / count: 1", "agents / by actor / worker: 1", "finished / count: 1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(want, out.String())
 		}

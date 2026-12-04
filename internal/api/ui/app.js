@@ -402,7 +402,6 @@ function readStatus() {
  const timeout = setTimeout(() => { controller.expired = true; reached(false); }, 1000);
  const observe = ok => { if (ok || !controller.expired) reached(ok); };
  exchange("/api/status", {signal: controller.signal, observe}).then(response => response.json()).then(status => {
-  screen?.agents?.(workspaceAgents(status));
   if (connection.reading === controller) { connection.ready = status.ready; server.querySelector(".ver").textContent = status.version; paintServer(); }
  }).catch(() => {}).finally(() => { clearTimeout(timeout); if (connection.reading === controller) connection.reading = null; });
 }

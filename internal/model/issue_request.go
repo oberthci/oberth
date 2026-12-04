@@ -62,18 +62,17 @@ func (v IssuePatch) Validate() error {
 // older issues and After to newer ones, by issue ID. Empty selectors and zero
 // limits take the service defaults.
 type IssueFilter struct {
-	ExcludeMilestones bool            `json:"-"`
-	Unassigned        bool            `json:"-"`
-	Milestone         int64           `json:"milestone,omitempty"`
-	Label             string          `json:"label,omitempty"`
-	Repo              string          `json:"repo,omitempty"`
-	WorkStatus        IssueWorkStatus `json:"work_status,omitempty"`
-	Kind              IssueKind       `json:"kind,omitempty"`
-	State             string          `json:"state,omitempty"`
-	Query             string          `json:"query,omitempty"`
-	Stale             bool            `json:"stale,omitempty"`
-	Before            int64           `json:"before,omitempty"`
-	After             int64           `json:"after,omitempty"`
-	Limit             int             `json:"limit,omitempty"`
-	Windows           IssueWindows    `json:"-"`
+	Unassigned bool            `json:"-"`
+	Milestone  int64           `json:"milestone,omitempty"`
+	Label      string          `json:"label,omitempty"`
+	Repo       string          `json:"repo,omitempty"`
+	WorkStatus IssueWorkStatus `json:"work_status,omitempty"`
+	Kind       IssueKind       `json:"kind,omitempty"`
+	State      string          `json:"state,omitempty"`
+	Query      string          `json:"query,omitempty"`
+	Stale      bool            `json:"stale,omitempty"`
+	Before     int64           `json:"before,omitempty"`
+	After      int64           `json:"after,omitempty"`
+	Limit      int             `json:"limit,omitempty"`
+	Windows    IssueWindows    `json:"-"`
 }

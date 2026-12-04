@@ -47,21 +47,24 @@ export async function oneLineRows(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/issues','.issues a.row');
   check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===11&&document.querySelectorAll('.chips a').length===7&&document.querySelector('.issues .issue-group').textContent.includes('Post-quantum encryption')`),'workspace grouping or chips missing');
+  check(await client.evaluate(`document.querySelector('.issue-stats').textContent.includes('3 agents online')&&document.querySelector('.issue-stats').textContent.includes('ChatGPT 1')&&document.querySelector('.issue-stats').textContent.includes('3 finished, not closed')`),'wire presence or finished counts missing');
   for(const [query,count] of [['milestone=101',6],['milestone=102',2],['unassigned=true',2],['kind=milestone&state=closed',1],['work_status=landed',2],['work_status=released',1],['query=Wrapper',2]]) {
    await client.loaded('/issues?'+query,'.issues a.row');
    check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===${count}`),'workspace filter failed '+query);
   }
+  await client.loaded('/issues/12154','.issue-activity .row');
+  check(await client.evaluate(`document.querySelector('.issue-activity').textContent.includes('last call 40s ago')&&document.querySelector('.issue-activity').textContent.includes('8 calls')&&document.querySelector('.issue-activity time').dateTime==='2026-11-16T20:20:00Z'&&document.querySelector('.issue-activity .online')`),'activity wire fields missing');
   await client.loaded('/issues/12153','.issue h1');
-  check(await client.evaluate(`document.querySelector('.issue-fields').textContent.includes('landed a81f0c3')&&document.querySelector('.issue-fields').textContent.includes('released v2.6.0')`),'delivery evidence missing from the code field');
+  check(await client.evaluate(`document.querySelector('.issue-fields').textContent.includes('delivery released')`),'delivery evidence missing from the code field');
   await client.loaded('/issues?milestone=102','.issues a.row');
   await client.evaluate(`document.querySelector('.issues a.row').click()`);
   check(await client.evaluate(`(async()=>{await screen.reading;return location.search.includes('milestone=102')&&document.querySelector('.back').search.includes('milestone=102')})()`),'issue backlink lost milestone choice');
   for(const width of [1600,430])for(const [page,path,selector] of [['issues','/issues','.issues a.row'],['issue','/issues/12154','.issue-activity .row']]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,selector);
-   await client.evaluate(`theme('dark');screen.agents?.(workspaceAgents({agents:workspaceData.agents}));`);
+   await client.evaluate(`theme('dark');`);
    const capture=await client.cdp('Page.captureScreenshot',{format:'png'});
-   await writeFile(`${client.artifacts}/IWS-D-${page}-${width}.png`,Buffer.from(capture.data,'base64'));
+   await writeFile(`${client.artifacts}/IWS-INT-${page}-${width}.png`,Buffer.from(capture.data,'base64'));
   }
   check(await client.evaluate(`document.querySelector('.issue-fields').textContent.includes('dev*@ex*.com')&&document.querySelectorAll('.issue-activity a').length===2&&!document.querySelector('main button')`),'detail evidence, links or read-only behavior wrong');
   check(!client.requests.some(request=>request.path==='/mcp'&&/issue_(create|update|close|lock)/.test(request.body||'')),'workspace made a mutation');

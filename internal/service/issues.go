@@ -92,13 +92,13 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 				return v, e
 			}
 			now := s.c.Now()
-			v.Stale = windows.Stale(v, now)
 			v = withoutExpiredLock(v, now)
 			rows := []model.Issue{v}
 			if e = s.issueDeliveries(ctx, a, rows); e != nil {
 				return model.Issue{}, e
 			}
 			v = rows[0]
+			v.Stale = windows.Stale(v, now)
 			if e = s.issueActivity(ctx, a, &v, activity); e != nil {
 				return model.Issue{}, e
 			}
@@ -160,7 +160,6 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		q.Repo = r.Canonical
 	}
 	f := model.IssueFilter{Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Stale: q.Stale, Before: q.Before, After: q.After, Limit: q.Limit}
-	f.ExcludeMilestones = q.Workspace && f.Kind != model.IssueMilestone
 	f.Unassigned = q.Unassigned
 	if f.Limit == 0 {
 		f.Limit = 20
@@ -177,16 +176,13 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 	return bounded(func(ctx context.Context) (apicontract.IssuePage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "issue_list"}, func(ctx context.Context, a actor.Actor) (apicontract.IssuePage, error) {
 			scope := selectedIssueScope(a, selected)
-			page, err := s.issuePage(ctx, scope, f)
-			if err == nil {
-				err = s.issueDeliveries(ctx, a, page.Issues)
-			}
+			page, err := s.issueDeliveryPage(ctx, a, scope, f)
 			if presence := apicontract.Presence(ctx); presence != nil {
 				agents := presence.Online(a, s.c.Now())
 				page.Agents = &agents
 			}
 			if err == nil && q.Workspace {
-				page.Workspace, err = s.issueWorkspace(ctx, scope, f.Windows)
+				page.Workspace, err = s.issueWorkspace(ctx, a, scope, f.Windows)
 			}
 			return page, err
 		})
@@ -420,6 +416,7 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 
 func issueSelectors(f model.IssueFilter) error {
 	var errs []error
+	errs = append(errs, issuePagingSelectors(f))
 	if f.Milestone < 0 {
 		errs = append(errs, bad("milestone"))
 	}
@@ -433,11 +430,18 @@ func issueSelectors(f model.IssueFilter) error {
 	if f.State != "all" && !model.IssueState(f.State).Valid() {
 		errs = append(errs, bad("state"))
 	}
-	if f.WorkStatus != "" && !f.WorkStatus.Valid() {
+	if f.WorkStatus != "" && !f.WorkStatus.ValidFilter() {
 		errs = append(errs, bad("work_status"))
 	}
-	if f.Before > 0 && f.After > 0 {
-		errs = append(errs, bad("after"))
-	}
 	return errors.Join(errs...)
+}
+
+func issuePagingSelectors(f model.IssueFilter) error {
+	if f.Limit < 1 || f.Limit > 200 || f.Before < 0 || f.After < 0 {
+		return bad("limit or cursor")
+	}
+	if f.Before > 0 && f.After > 0 {
+		return bad("after")
+	}
+	return nil
 }
