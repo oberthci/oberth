@@ -38,6 +38,7 @@ func TestHoldMessageBudgets(t *testing.T) {
 		{resumeRefusal("result consumed", ""), model.HoldAbandonRemedy},
 		{resumeRefusal("held step cannot resume", ""), model.HoldAbandonRemedy},
 		{resumeRefusal("hold expired", ""), model.HoldAbandonRemedy},
+		{resumeRefusal("native deadline too soon", ""), model.HoldAbandonRemedy},
 		{resumeRefusal("run cannot resume", ""), model.HoldAbandonRemedy},
 	} {
 		p := publicerr.Classify(holdActionError(test.err))

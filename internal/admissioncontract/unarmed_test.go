@@ -7,7 +7,7 @@ import (
 )
 
 func TestUnarmedReasonIsCompleteAndBounded(t *testing.T) {
-	for _, refusal := range []HoldRefusal{"", HoldNativeDeadline, "reads a secret", "uses helper namespace", "uses artifacts", "no explicit command", "not a container or script", "is a daemon", "has authored probes", "has container restart policy", "has unsupported retries", "has unsupported retry policy", "has unresolved retry limit", "retries on failure", "inside a loop", "shared with ineligible use", HoldRefusal(strings.Repeat("界", 41))} {
+	for _, refusal := range []HoldRefusal{"", "reads a secret", "uses helper namespace", "uses artifacts", "no explicit command", "not a container or script", "is a daemon", "has authored probes", "has container restart policy", "has unsupported retries", "has unsupported retry policy", "has unresolved retry limit", "retries on failure", "inside a loop", "shared with ineligible use", HoldRefusal(strings.Repeat("界", 41))} {
 		entry := PlanEntry{HoldRefusal: refusal}
 		reason := entry.UnarmedReason()
 		if !strings.HasPrefix(reason, "not armed: ") || utf8.RuneCountInString(reason) > 40 || strings.Contains(reason, "...") {

@@ -81,9 +81,6 @@ func productionHoldChain(t *testing.T, pvc bool, storage string) (*productionCha
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Exercise the live hold loop with a deadline-free Colors variant;
-	// finite native deadlines now refuse arming before the helper is installed.
-	document = []byte(strings.Replace(string(document), "  activeDeadlineSeconds: 1800\n", "", 1))
 	if pvc {
 		document = []byte(strings.Replace(string(document), "spec:\n", "spec:\n  volumeClaimGC: {strategy: OnWorkflowCompletion}\n  volumeClaimTemplates:\n    - metadata: {name: work}\n      spec:\n        accessModes: [ReadWriteOnce]\n        resources: {requests: {storage: 1Gi}}\n", 1))
 	}

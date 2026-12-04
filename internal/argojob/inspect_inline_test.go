@@ -19,6 +19,9 @@ import (
 )
 
 func inlineFixtureShape(w *wf.Workflow, kind string) {
+	if strings.Contains(kind, "deadline") {
+		w.Spec.ActiveDeadlineSeconds = new(int64(60))
+	}
 	leaf := w.Spec.Templates[0].DeepCopy()
 	leaf.Name = ""
 	group := wf.Template{Name: "group"}

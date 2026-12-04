@@ -43,8 +43,8 @@ recorded)`: no resume audit record. Opt out: -o oberth.assist=0. `oberth run hol
 steps/eligibility. `run wait --until held`: actionable. Sources read-only: write a sibling temporary
 file; mv. Release: `oberth run hold release <run> --step <step>`. Idle holds use Pod/run capacity
 until TTL. Pauses end 4h after first failure. Reruns finish under native deadlines; post-expiry
-failures end assistance. Lists show earlier deadlines. Native deadlines refuse arming: `has a native
-deadline`. Outside templates, holds accept only sealed `{{workflow.parameters.x}}`. With consent,
+failures end assistance. Lists cap TTL by native time. Deadlines allow arming; holds may refuse with
+`native deadline too soon`. Outside templates, use sealed `{{workflow.parameters.x}}`. With consent,
 fix in the held step with `run hold exec`; run_resume reruns current hold_generation; repeat in the
 same run and Pod. Never commit or push between live fixes. At the last hold before final resume,
 save the complete combined patch with run_patch. Check sha256 against the final run_get

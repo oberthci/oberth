@@ -226,9 +226,12 @@ func heldResumeEligibility(ctx context.Context, in ResumeInput, h model.LiveHold
 		return err
 	}
 	// Read native deadlines for the same attempt; no write extends either one.
-	left, _ := inPodDeadline(in.Workflow, in.Pods, h, in.Now)
+	left, tooShort := inPodDeadline(in.Workflow, in.Pods, h, in.Now)
 	if left == 0 || h.RemainingMS <= 0 {
 		return resumeRefusal("hold expired", "native or hold deadline elapsed")
+	}
+	if tooShort {
+		return resumeRefusal("native deadline too soon", "remaining native time cannot fit a minimal fix and rerun")
 	}
 	return nil
 }

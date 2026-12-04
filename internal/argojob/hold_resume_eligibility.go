@@ -130,8 +130,13 @@ func inPodDeadline(w *wf.Workflow, pods []*core.Pod, h model.LiveHold, now time.
 	}
 	left := max(int64(0), deadline.Sub(now).Milliseconds())
 	n := w.Status.Nodes[h.NodeID]
-	duration := h.HeldSince.Sub(n.StartedAt.Time)
-	return left, !n.StartedAt.IsZero() && time.Duration(left)*time.Millisecond < duration
+	// Reserve one second for a minimal fix, plus the observed command duration.
+	// Native deadlines keep running even while the helper's idle TTL is paused.
+	budget := time.Second
+	if !n.StartedAt.IsZero() {
+		budget += max(time.Duration(0), h.HeldSince.Sub(n.StartedAt.Time))
+	}
+	return left, time.Duration(left)*time.Millisecond < budget
 }
 
 func (e *Executor) heldReceipts(ctx context.Context, id string, in ResumeInput, held model.LiveHold) error {

@@ -55,7 +55,10 @@ hold expired requires a recorded expired outcome, independent of finalization ti
 Pending, running or terminating siblings allow inspection but block resume: actionable is false.
 Resume explicitly after siblings finish and final receipts are recorded, while the DAG is live.
 Both offer types pause idle TTL during this wait, capped at four hours from the first failure.
-Accepted reruns finish under native deadlines; failures after expiry end assistance.
+Native deadlines allow arming. Holds need one second plus the observed command duration remaining.
+Lists cap remaining time by the earliest native deadline; short budgets refuse with
+"native deadline too soon". Accepted reruns finish under native deadlines; failures after expiry
+end assistance.
 Native deadlines keep counting; repeated waits, fixes and restarts never renew the TTL or cap.
 Default offers use assist.default_ttl_seconds (shipped as 1200 seconds); explicit -o oberth.assist=1
 uses assist.ttl_seconds (default 1200 seconds). Read run_hold_list for the hold's remaining time

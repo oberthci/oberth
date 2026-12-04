@@ -1,7 +1,9 @@
 package argojob_test
 
 import (
+	"context"
 	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -20,31 +22,47 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
-func TestHoldArmingRefusesPodDeadline(t *testing.T) {
+func TestHoldArmingPreservesNativeDeadlines(t *testing.T) {
 	for _, kind := range []string{"container", "script", "inherited", "workflow", "timeout", "inherited timeout"} {
-		for _, seconds := range []int{600, 2400, 86400} {
+		for _, seconds := range []int{1, 600, 2400, 86400} {
 			w := deadlineHoldWorkflow(kind, seconds)
 			p := prepareDeadlineHold(t, w)
 			view := p.View()
 			entry := view.Plan.Entries[0]
-			if entry.HoldEligible || entry.HoldArmed || entry.HoldRefusal != admissioncontract.HoldNativeDeadline || entry.UnarmedReason() != "not armed: has a native deadline" {
-				t.Fatalf("%s/%d: unsafe deadline armed without reason: %+v", kind, seconds, entry)
+			if !entry.HoldEligible || !entry.HoldArmed || entry.HoldRefusal != "" || entry.UnarmedReason() != "" {
+				t.Fatalf("%s/%d: native deadline prevented arming: %+v", kind, seconds, entry)
 			}
 			effective, err := defaults.Template(view.Workflow.Spec.TemplateDefaults, &view.Workflow.Spec.Templates[0])
 			compositionOK(t, err)
 			authored, err := defaults.Template(w.Spec.TemplateDefaults, &w.Spec.Templates[0])
 			compositionOK(t, err)
 			if !reflect.DeepEqual([]any{effective.ActiveDeadlineSeconds, effective.Timeout, view.Workflow.Spec.ActiveDeadlineSeconds}, []any{authored.ActiveDeadlineSeconds, authored.Timeout, w.Spec.ActiveDeadlineSeconds}) {
-				t.Fatal("hold refusal changed authored deadline")
+				t.Fatal("arming changed authored deadline")
 			}
-			if strings.Contains(strings.Join(holdCommand(view.Workflow.Spec.Templates[0]), " "), "oberth-hold") {
-				t.Fatal("refused step still wrapped")
+			if !strings.Contains(strings.Join(holdCommand(view.Workflow.Spec.Templates[0]), " "), "oberth-hold") {
+				t.Fatal("armed step was not wrapped")
 			}
 		}
 	}
 	control, _, _ := fixture(t, nativebinding.Preparation{Assist: true, HoldTTL: 20 * time.Minute, HelperImage: "oberth.ci/helper:1"})
 	if !control.View().Plan.Entries[0].HoldArmed {
 		t.Fatal("unbounded Pod no longer arms")
+	}
+}
+
+func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
+	document, err := os.ReadFile("../../.oberth/build.yaml")
+	compositionOK(t, err)
+	view := prepareDeadlineDocument(t, document).View()
+	armed := 0
+	for _, entry := range view.Plan.Entries {
+		if entry.HoldArmed {
+			armed++
+		}
+	}
+	t.Logf("unmodified .oberth/build.yaml: %d armed steps", armed)
+	if armed == 0 {
+		t.Fatal("repository build lost all live fix/resume steps", view.Plan)
 	}
 }
 
@@ -77,12 +95,25 @@ func prepareDeadlineHold(t *testing.T, w *wf.Workflow) *admissioncontract.Prepar
 	t.Helper()
 	document, err := json.Marshal(w)
 	compositionOK(t, err)
+	return prepareDeadlineDocument(t, document)
+}
+
+func prepareDeadlineDocument(t *testing.T, document []byte) *admissioncontract.PreparedAdmission {
+	t.Helper()
 	sha, blob := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	r := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: "forge/org/repo", RunID: "run-0000000000000001", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: "forge/org/repo", Commit: sha}, ObjectSHA: sha, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: account(t, identityname.PipelineCI, "")}}
-	e := argojob.New(argojob.Config{Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid"}}})
-	p, err := argoworkflow.Prepare(t.Context(), r, argoworkflow.Policy{}, e.Hooks(nativebinding.Preparation{Repository: r.Repository, File: r.SelectedFile, Assist: true, HoldTTL: 20 * time.Minute, HelperImage: "oberth.ci/helper:1"}))
+	for _, path := range []string{"oberth/policy/names", "oberth/policy/identity"} {
+		r.Grants = append(r.Grants, admissioncontract.GrantEvidence{Repository: r.Repository, File: r.SelectedFile, Step: "lint-and-guards-pass", Kind: "secret", Path: path, Revision: "operator-approval", State: admissioncontract.StateVerified})
+	}
+	e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid", account(t, identityname.StepCI, "lint-and-guards-pass"): "lint-uid"}}})
+	hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repository, File: r.SelectedFile, Assist: true, HoldTTL: 20 * time.Minute, HelperImage: secretHelperTestImage})
+	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
+		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: r.SourceReceipt.Revision, Export: sourcecontract.Export{Ref: sourcecontract.Ref{Name: r.Ref, ObjectSHA: sha, CommitSHA: sha}, DefaultBranch: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha}}}, nil
+	}
+	policy := argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "ci", PVCClaims: map[string]bool{"build-cache": true}, SecretstoreAddress: secretDelivery().Address}
+	p, err := argoworkflow.Prepare(t.Context(), r, policy, hooks)
 	compositionOK(t, err)
 	return p
 }

@@ -25,8 +25,8 @@ func (o *holdOwner) remainingAtLocked(wall time.Time) time.Duration {
 	return min(o.deadline.Sub(now), o.since.Add(admissioncontract.MaxHoldTTL).Sub(wall))
 }
 
-// Authored Pod/Workflow deadlines refuse arming. Any owner context bound still
-// takes precedence over the pause-adjusted idle deadline and absolute hold cap.
+// Native deadlines keep counting. An owner context bound takes precedence over
+// the pause-adjusted idle deadline and absolute hold cap.
 func (o *holdOwner) effectiveDeadline(ctx context.Context) time.Time {
 	o.mu.Lock()
 	defer o.mu.Unlock()

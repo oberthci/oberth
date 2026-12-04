@@ -61,11 +61,6 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) admissioncontract.Hol
 	if holdSourceOutputsUnresolved(t) {
 		return "has unresolved output paths"
 	}
-	// The controller derives Pod deadlines from all three fields. Command duration
-	// is unbounded, so no finite lifetime guarantees room for the TTL and rerun.
-	if g.holdHasNativeDeadline(t) {
-		return admissioncontract.HoldNativeDeadline
-	}
 	if reason := holdShapeRefusal(t); reason != "" {
 		return admissioncontract.HoldRefusal(reason)
 	}
@@ -75,10 +70,6 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) admissioncontract.Hol
 	}
 	return admissioncontract.HoldRefusal(holdRetryRefusal(r))
 }
-func (g *graph) holdHasNativeDeadline(t *wf.Template) bool {
-	return t.ActiveDeadlineSeconds != nil || t.Timeout != "" || g.workflow.Spec.ActiveDeadlineSeconds != nil
-}
-
 func holdShapeRefusal(t *wf.Template) string {
 	var main *core.Container
 	if t.Container != nil {

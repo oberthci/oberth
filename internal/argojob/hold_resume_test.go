@@ -28,7 +28,12 @@ type liveResumeFixture struct {
 
 func liveResume(t *testing.T) *liveResumeFixture {
 	t.Helper()
-	config, b, _ := preparedInlineHold(t, "review-inline-dag-script")
+	return liveResumeKind(t, "review-inline-dag-script")
+}
+
+func liveResumeKind(t *testing.T, kind string) *liveResumeFixture {
+	t.Helper()
+	config, b, _ := preparedInlineHold(t, kind)
 	pods := config.Pods.(*fake.Pods)
 	owner := config.Runs.(*statefake.Runs)
 	r, err := owner.Run(t.Context(), b.RunID)
@@ -39,6 +44,10 @@ func liveResume(t *testing.T) *liveResumeFixture {
 	compositionOK(t, owner.BindWorkflow(t.Context(), stateport.Action{Actor: "operator"}, b))
 	f := &liveResumeFixture{config: config, pods: pods}
 	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: b.RunID, Step: "inline", NodeID: "held", PodUID: string(pods.Object.UID), Generation: 1, HeldSince: time.Unix(100, 0), TTLSeconds: 1200}, State: "held", PodName: pods.Object.Name, OriginalExit: 7, RemainingMS: 60000}
+	w := config.Workflows.(*fake.Workflows).Object
+	n := w.Status.Nodes[h.NodeID]
+	n.StartedAt.Time = h.HeldSince.Add(-time.Second)
+	w.Status.Nodes[h.NodeID] = n
 	f.request = argojob.HoldResumeRequest{Binding: b, Hold: h, BeforeResume: f.acceptCycle, BeforeDispatch: f.dispatchCycle}
 	pods.ExecFunc = f.transport
 	return f

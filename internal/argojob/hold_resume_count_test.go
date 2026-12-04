@@ -63,8 +63,8 @@ func TestResumeDeadlinePassesInsideBeforeResume(t *testing.T) {
 	now := compositionClock()
 	f.config.Now = func() time.Time { return now }
 	f.pods.Object.Status.StartTime = new(meta.NewTime(now))
-	f.pods.Object.Spec.ActiveDeadlineSeconds = new(int64(1))
-	f.before = func(context.Context) error { now = now.Add(time.Second); return nil }
+	f.pods.Object.Spec.ActiveDeadlineSeconds = new(int64(3))
+	f.before = func(context.Context) error { now = now.Add(3 * time.Second); return nil }
 	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
 		t.Fatal("expired native deadline was accepted")
 	}

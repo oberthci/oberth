@@ -8,8 +8,6 @@ const AssistEnabled = true
 // HoldRefusal identifies why a template cannot be armed for assistance.
 type HoldRefusal string
 
-const HoldNativeDeadline HoldRefusal = "has a native deadline"
-
 const (
 	CredentialWithheldReason   = "credential withheld: not default branch"
 	CredentialUnverifiedReason = "credential withheld: default unverified"

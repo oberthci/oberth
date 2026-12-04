@@ -38,7 +38,10 @@ assist.default_ttl_seconds (shipped as 1200 seconds). Read the hold list for rem
 and expiry.
 Pending, running or terminating siblings allow exec but block resume: actionable is false.
 Both offer types pause idle TTL during this wait, capped at four hours from the first failure.
-Accepted reruns finish under native deadlines; failures after expiry end assistance.
+Native deadlines allow arming. Holds need one second plus the observed command duration remaining.
+Lists cap remaining time by the earliest native deadline; short budgets refuse with
+"native deadline too soon". Accepted reruns finish under native deadlines; failures after expiry
+end assistance.
 After sibling receipts, resume explicitly while the DAG is live. Fixes and restarts never renew
 TTL or the cap. Resolve uncertain resume replies by generation and receipt.
 
