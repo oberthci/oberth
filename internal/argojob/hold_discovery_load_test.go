@@ -360,8 +360,8 @@ func TestHoldDiscoveryBoundsSlowStatusExec(t *testing.T) {
 		if err := e.Run(ctx); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatal(err)
 		}
-		if calls != 1 {
-			t.Fatal("failed status exec bypassed discovery pacing", calls)
+		if calls != 2 {
+			t.Fatal("shared cutoff did not retry on the next one-second cycle", calls)
 		}
 		r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 		compositionOK(t, err)

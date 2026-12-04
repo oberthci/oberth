@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -24,12 +25,14 @@ type holdPodKey struct {
 }
 
 type holdObservation struct {
-	workflow string
-	hold     model.LiveHold
-	next     time.Time
-	ready    bool
-	active   bool
-	backoff  time.Duration
+	workflow  string
+	hold      model.LiveHold
+	next      time.Time
+	ready     bool
+	active    bool
+	backoff   time.Duration
+	probed    time.Time // Last completed probe; shared cutoffs do not move backoff.
+	attempted time.Time // Includes interrupted attempts, for fair worker ordering.
 }
 
 type holdProbe struct {
@@ -37,6 +40,8 @@ type holdProbe struct {
 	key         holdPodKey
 	observation holdObservation
 	next        time.Time
+	attempted   time.Time
+	priority    int
 }
 
 func holdPodIdentity(p *core.Pod) (holdPodKey, bool) {
@@ -96,7 +101,7 @@ func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflo
 		p := boundPod(w, w.Status.Nodes[h.NodeID], pods)
 		key, ready := holdPodIdentity(p)
 		active[key] = true
-		probes = append(probes, holdProbe{index: i, key: key, observation: holdObservation{workflow: w.Name, hold: h, ready: ready}, next: e.holdObservations[key].next})
+		probes = append(probes, holdProbe{index: i, key: key, observation: holdObservation{workflow: w.Name, hold: h, ready: ready}})
 	}
 	for key, memo := range e.holdObservations {
 		if memo.workflow == w.Name && !active[key] {
@@ -111,9 +116,10 @@ func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflo
 func (e *Executor) probeHolds(ctx context.Context, holds []model.LiveHold, probes []holdProbe) {
 	ctx, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
 	defer cancel()
-	// Unattempted and overdue Pods go first, so a slow batch cannot monopolize
-	// the worker slots on every observation.
-	slices.SortStableFunc(probes, func(a, b holdProbe) int { return a.next.Compare(b.next) })
+	e.scheduleHoldProbes(probes)
+	slices.SortStableFunc(probes, func(a, b holdProbe) int {
+		return cmp.Or(cmp.Compare(a.priority, b.priority), a.next.Compare(b.next), a.attempted.Compare(b.attempted))
+	})
 	jobs := make(chan holdProbe, len(probes))
 	for _, probe := range probes {
 		jobs <- probe
@@ -139,25 +145,18 @@ func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, 
 	if !seen {
 		memo = holdObservation{}
 	}
-	if seen && candidate.discoveryDeferred(memo, now) {
-		e.queue.AddAfter(candidate.workflow, memo.next.Sub(now))
+	if seen && now.Before(candidate.discoveryNext(memo)) {
+		e.queue.AddAfter(candidate.workflow, candidate.discoveryNext(memo).Sub(now))
 		return memo.hold
 	}
 	if ctx.Err() != nil {
-		// Budget exhaustion is not a failed exec for an unattempted Pod.
-		e.queue.AddAfter(candidate.workflow, time.Second)
-		if seen {
-			return memo.hold
-		}
-		candidate.hold.AvailabilityUnknown = true
-		holdAvailability(&candidate.hold, unavailable(nil))
-		return candidate.hold
+		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, false)
 	}
-	probe, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
-	err := e.queryHold(probe, &candidate.hold)
-	cancel()
-	if err != nil {
-		e.logError(ctx, candidate.hold.RunID, errors.Join(err, errors.Unwrap(err)))
+	candidate.attempted = now
+	err, cutoff := e.queryHoldProbe(ctx, &candidate.hold)
+	if cutoff {
+		// A shared cutoff is scheduling pressure, not evidence of a pod failure.
+		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, true)
 	}
 	if candidate.hold.AvailabilityUnknown {
 		holdAvailability(&candidate.hold, unavailable(err))
@@ -167,7 +166,8 @@ func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, 
 		candidate.backoff = min(holdDiscoveryInterval, max(time.Second, 2*memo.backoff))
 		interval = max(interval, candidate.backoff)
 	}
-	candidate.next = e.config.Now().Add(interval)
+	candidate.probed = e.config.Now()
+	candidate.next = candidate.probed.Add(interval)
 	e.holdMu.Lock()
 	e.holdObservations[key] = candidate
 	e.holdMu.Unlock()
@@ -175,8 +175,82 @@ func (e *Executor) discoverHold(ctx context.Context, candidate holdObservation, 
 	return candidate.hold
 }
 
-func (o holdObservation) discoveryDeferred(memo holdObservation, now time.Time) bool {
-	return (memo.backoff > 0 || !memo.active && !o.ready) && now.Before(memo.next)
+func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold) (error, bool) {
+	probe, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
+	defer cancel()
+	if shared, ok := ctx.Deadline(); ok {
+		deadline, _ := probe.Deadline()
+		if !deadline.Before(shared) {
+			// Reuse the shared timer when it supplies the per-exec bound. Equal
+			// timers can otherwise fire the child before the shared context.
+			cancel()
+			probe = ctx
+		}
+	}
+	err := e.queryHoldStatus(probe, h)
+	cutoff := ctx.Err() != nil
+	if err != nil && (!cutoff || !errors.Is(err, ctx.Err())) {
+		e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
+	}
+	return err, cutoff
+}
+
+// Current Ready/held/rerunning state takes precedence over stale due times.
+// Within each class, untouched and then oldest-due pods get the worker slots.
+func (e *Executor) scheduleHoldProbes(probes []holdProbe) {
+	e.holdMu.Lock()
+	defer e.holdMu.Unlock()
+	for i := range probes {
+		p := &probes[i]
+		memo := e.holdObservations[p.key]
+		if !sameHoldCandidate(memo.hold, p.observation.hold) {
+			memo = holdObservation{}
+		}
+		p.priority = 2
+		if p.observation.ready || memo.active {
+			p.priority = 0
+		} else if memo.attempted.IsZero() {
+			p.priority = 1
+		}
+		p.next, p.attempted = p.observation.discoveryNext(memo), memo.attempted
+		// Interrupted probes remain due, behind pods still waiting for a turn.
+		if p.next.Before(p.attempted) {
+			p.next = p.attempted
+		}
+	}
+}
+
+func (o holdObservation) discoveryNext(memo holdObservation) time.Time {
+	if o.ready || memo.active {
+		// Keep only actual failure backoff, measured from the completed attempt;
+		// the old inactive 15s cadence must not postpone a Ready transition.
+		if memo.backoff > 0 {
+			backoff := memo.backoff
+			if o.ready && !memo.ready {
+				backoff = min(backoff, time.Second)
+			}
+			return memo.probed.Add(backoff)
+		}
+		return time.Time{}
+	}
+	return memo.next
+}
+
+func (e *Executor) deferHoldProbe(probe holdProbe, memo holdObservation, attempted bool) model.LiveHold {
+	candidate := probe.observation
+	if memo.workflow == "" {
+		memo.workflow, memo.hold = candidate.workflow, candidate.hold
+		memo.hold.AvailabilityUnknown = true
+		holdAvailability(&memo.hold, unavailable(nil))
+	}
+	if attempted {
+		memo.attempted = candidate.attempted
+		e.holdMu.Lock()
+		e.holdObservations[probe.key] = memo
+		e.holdMu.Unlock()
+	}
+	e.queue.AddAfter(candidate.workflow, time.Second)
+	return memo.hold
 }
 
 func (o *holdObservation) discoveryInterval(wasActive bool) time.Duration {

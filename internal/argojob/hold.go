@@ -178,6 +178,11 @@ func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]mod
 func (e *Executor) queryHold(ctx context.Context, h *model.LiveHold) error {
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
 	defer cancel()
+	return e.queryHoldStatus(ctx, h)
+}
+
+// queryHoldStatus uses the caller's per-exec deadline.
+func (e *Executor) queryHoldStatus(ctx context.Context, h *model.LiveHold) error {
 	out := &boundedOutput{limit: 1 << 20}
 	err := e.config.Pods.Exec(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: []string{holdBinary, "status", "--pod-uid", h.PodUID}, Out: &boundedOutput{limit: 4096}, Err: out})
 	var exit kexec.ExitError
