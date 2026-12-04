@@ -39,7 +39,7 @@ func liveResume(t *testing.T) *liveResumeFixture {
 	compositionOK(t, owner.BindWorkflow(t.Context(), stateport.Action{Actor: "operator"}, b))
 	f := &liveResumeFixture{config: config, pods: pods}
 	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: b.RunID, Step: "inline", NodeID: "held", PodUID: string(pods.Object.UID), Generation: 1, HeldSince: time.Unix(100, 0), TTLSeconds: 1200}, State: "held", PodName: pods.Object.Name, OriginalExit: 7, RemainingMS: 60000}
-	f.request = argojob.HoldResumeRequest{Binding: b, Hold: h, BeforeResume: f.acceptCycle}
+	f.request = argojob.HoldResumeRequest{Binding: b, Hold: h, BeforeResume: f.acceptCycle, BeforeDispatch: f.dispatchCycle}
 	pods.ExecFunc = f.transport
 	return f
 }
@@ -135,7 +135,7 @@ func (f *liveResumeFixture) acceptCycle(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	q := stateport.HoldAction{RunID: b.RunID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: b.Workflow.UID, Generation: h.Generation}}
+	q := stateport.HoldAction{RunID: b.RunID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "reserve", NativeUID: b.Workflow.UID, Generation: h.Generation}}
 	if h.OriginalExit > 0 && h.OriginalExit <= 255 {
 		q.FailedExit = new(h.OriginalExit)
 	}
@@ -152,6 +152,14 @@ func (f *liveResumeFixture) acceptCycle(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("cycle-%d", cycle.Sequence), nil
+}
+func (f *liveResumeFixture) dispatchCycle(ctx context.Context) error {
+	h, b := f.request.Hold, f.request.Binding
+	current, err := f.config.Runs.Run(ctx, b.RunID)
+	if err != nil {
+		return err
+	}
+	return f.config.Runs.Assist(ctx, stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: b.RunID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: b.Workflow.UID, Generation: h.Generation}})
 }
 func (f *liveResumeFixture) transport(_ context.Context, q argojob.ExecRequest) error {
 	generation, id := frameIdentity(q.Command)

@@ -90,6 +90,8 @@ func projectNativeProgress(r stateport.Run, p stateport.Progress) stateport.Run 
 	if !terminal(r.Status) {
 		r.Status, r.DisplayReason = stepmodel.Progress(r.Status, r.DisplayReason, p.Steps, p.Waiting)
 		r.Diagnostic = p.DiagnosticFor(r.DisplayReason)
+	} else {
+		r.Diagnostic = p.ReportDiagnostic(r.Diagnostic)
 	}
 	return r
 }

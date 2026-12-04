@@ -221,6 +221,15 @@ class GuidanceContract(unittest.TestCase):
                        "uplinks_may_promote: true", "no interventions", "TTL expiry"):
             self.assertIn(phrase, skill)
 
+    def test_resume_refusals_without_dispatch_do_not_count(self):
+        for path in ("agent/skills/oberth/SKILL.md", "internal/api/skills/oberth-ci/SKILL.md",
+                     "docs/operations.md", "internal/api/skills/oberth-ci/references/fix-resume.md"):
+            text = " ".join((ROOT / path).read_text().lower().split())
+            with self.subTest(path=path):
+                self.assertRegex(text, r"refusals without rerun dispatch count zero|a refusal after acceptance counts zero when no rerun was dispatched")
+                self.assertNotIn("refusals after acceptance still count", text)
+                self.assertNotIn("a refusal after acceptance still counts", text)
+
     def test_installed_and_server_guidance_keep_evidence_and_hold_rules(self):
         texts = [installed_instructions(), server_instructions()]
         for text in texts:

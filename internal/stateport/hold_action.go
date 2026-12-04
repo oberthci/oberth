@@ -29,7 +29,7 @@ func (q HoldAction) validResumeLog() bool {
 	if q.Note == "" && q.FailedExit == nil {
 		return true
 	}
-	if q.Cycle == nil || q.Cycle.Operation != "resume" || q.Note != AssistNote(q.Note) {
+	if q.Cycle == nil || (q.Cycle.Operation != "resume" && q.Cycle.Operation != "reserve") || q.Note != AssistNote(q.Note) {
 		return false
 	}
 	return q.FailedExit == nil || *q.FailedExit >= 0 && *q.FailedExit <= 255
@@ -51,7 +51,8 @@ func validInspection(q HoldAction) bool {
 
 // HoldAudit identifies an inspection without retaining command arguments.
 type HoldAudit struct {
-	ID                                 int64 `json:"-"`
+	ID                                 int64  `json:"-"`
+	Actor                              string `json:"-"`
 	Kind, Step, Reason, NodeID, PodUID string
 	Note                               string `json:",omitempty"`
 	FailedExit                         *int   `json:",omitempty"`

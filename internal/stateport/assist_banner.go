@@ -29,7 +29,10 @@ func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
 	omitted := len(audits) > MaxAssistLogAudits
 	note, failed := "", "unknown (exit code not recorded)"
 	for _, a := range cycleAudits(c, audits) {
-		if a.Cycle.Operation == "resume" {
+		if a.Cycle.Operation == "resume" || a.Cycle.Operation == "reserve" {
+			if c.Actor == "" {
+				c.Actor = a.Actor
+			}
 			note = a.Note
 			if a.FailedExit != nil {
 				failed = fmt.Sprint(*a.FailedExit)

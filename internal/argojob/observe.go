@@ -59,7 +59,10 @@ type tracking struct {
 	completed, lost, settled bool
 	final                    *Observation
 	refusals                 int
-	holdRefusals             int
+	holdReportError          error
+	holdReportRetryAt        time.Time
+	holdReportUntil          time.Time
+	holdReportBackoff        time.Duration
 	lastError                string
 	historical, archiveOnly  bool
 	archiveRetryAt           time.Time
@@ -337,6 +340,7 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 	}
 	e.timingSnapshot(t, o.workflow, pods)
 	holdsReady, holdError := e.reportHolds(ctx, t, o.workflow, pods)
+	holdReportDiagnostic(&o, holdError)
 	var terminalError error
 	if (t.final != nil || terminalWorkflow(w)) && !t.completed && holdsReady {
 		// A reader told the run finished sees its final steps and counts.
@@ -347,7 +351,7 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 	settled := e.evidenceSettled(t, o, pods)
 	progressError := e.saveObservation(ctx, t, o)
 	t.settled = settled
-	err = errors.Join(holdError, terminalError, progressError)
+	err = errors.Join(terminalError, progressError)
 	return err
 }
 

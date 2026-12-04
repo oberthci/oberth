@@ -246,6 +246,7 @@ func (s *Service) viewWithHolds(ctx context.Context, a actor.Actor, r stateport.
 	if r.Origin.Resumed() {
 		v.Detail = resumeDetail(r, v.Detail)
 	}
+	v.Detail = holdReportDetail(v.Detail, r.Diagnostic)
 	return v, nil
 }
 

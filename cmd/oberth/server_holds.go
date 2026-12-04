@@ -60,5 +60,5 @@ func (h heldRuns) Resume(ctx context.Context, r stateport.Run, hold model.LiveHo
 	if err != nil {
 		return err
 	}
-	return h.native.HoldResume(ctx, argojob.HoldResumeRequest{Binding: b, Hold: hold, BeforeResume: q.BeforeResume})
+	return h.native.HoldResume(ctx, argojob.HoldResumeRequest{Binding: b, Hold: hold, BeforeResume: q.BeforeResume, BeforeDispatch: q.BeforeDispatch})
 }

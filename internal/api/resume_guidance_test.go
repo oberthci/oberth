@@ -78,7 +78,9 @@ func TestSamePodGuidanceRetainsEnablementAndEvidence(t *testing.T) {
 		"including headers and page boundaries", "never mix snapshots or use a partial patch",
 		"Sealed patch bytes survive server restart in private, bounded checkpoints until collection or native loss",
 		"Missing or corrupt bytes refuse", "Keep the local copy before resuming",
-		"A refusal after acceptance still counts",
+		"A refusal after acceptance counts zero when no rerun was dispatched",
+		"refused after accept, no dispatch", "hold-report warning in run_get detail",
+		"evidence settling and patch cleanup continue",
 	} {
 		if !strings.Contains(text, phrase) {
 			t.Error("resume guidance omitted guard", phrase)

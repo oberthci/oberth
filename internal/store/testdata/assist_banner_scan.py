@@ -5,7 +5,7 @@ import sys
 
 request = json.load(sys.stdin)
 db = sqlite3.connect(":memory:")
-db.execute("CREATE TABLE audit(id INTEGER PRIMARY KEY,resource_type TEXT,resource_id TEXT,action TEXT,details TEXT)")
+db.execute("CREATE TABLE audit(id INTEGER PRIMARY KEY,resource_type TEXT,resource_id TEXT,action TEXT,details TEXT,actor TEXT)")
 db.executescript(request["indexes"])
 params = ("run", "node", "pod", 1, "native", request["limit"])
 print("SQLite", sqlite3.sqlite_version)
@@ -16,13 +16,13 @@ for recorded in (True, False):
             "Generation": 1, "NativeUID": "native", "Operation": "resume"}}
         if recorded:
             resume["FailedExit"] = 1
-        db.execute("INSERT INTO audit VALUES(1,'run','run','run.assist',?)", (json.dumps(resume),))
+        db.execute("INSERT INTO audit VALUES(1,'run','run','run.assist',?,'operator')", (json.dumps(resume),))
         checkpoint = {"NodeID": "node", "PodUID": "pod", "Cycle": {
             "Generation": 1, "NativeUID": "native", "Operation": "checkpoint", "Exit": 0}}
-        db.executemany("INSERT INTO audit VALUES(?,'run','run','run.assist',?)",
+        db.executemany("INSERT INTO audit VALUES(?,'run','run','run.assist',?,'operator')",
                        ((i + 2, json.dumps(checkpoint)) for i in range(count)))
         # Resumes without a recorded exit must not cause another residual scan.
-        db.executemany("INSERT INTO audit VALUES(?,'run','run','run.assist',?)",
+        db.executemany("INSERT INTO audit VALUES(?,'run','run','run.assist',?,'operator')",
                        ((count + i + 2, json.dumps({k: v for k, v in resume.items()
                                                   if k != "FailedExit"})) for i in range(count)))
         ticks = [0]

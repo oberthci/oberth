@@ -39,7 +39,7 @@ func rootResumeFixture(t *testing.T, kind string) *liveResumeFixture {
 	compositionOK(t, runs.BindWorkflow(t.Context(), stateport.Action{Actor: "operator"}, b))
 	pods := &fake.Pods{Object: pod}
 	f := &liveResumeFixture{pods: pods, config: argojob.Config{Runs: runs, Progress: runs, Workflows: w, Pods: pods, Cache: &fake.Cache{WorkflowObject: w.Object, PodObjects: []*core.Pod{pod}}, Now: compositionClock}}
-	f.request = argojob.HoldResumeRequest{Binding: b, Hold: model.LiveHold{HeldNotice: model.HeldNotice{RunID: b.RunID, NodeID: "held", PodUID: string(pod.UID), Generation: 1, HeldSince: time.Unix(100, 0), TTLSeconds: 1200}, PodName: pod.Name, State: "held", OriginalExit: 7, RemainingMS: 60000}, BeforeResume: f.acceptCycle}
+	f.request = argojob.HoldResumeRequest{Binding: b, Hold: model.LiveHold{HeldNotice: model.HeldNotice{RunID: b.RunID, NodeID: "held", PodUID: string(pod.UID), Generation: 1, HeldSince: time.Unix(100, 0), TTLSeconds: 1200}, PodName: pod.Name, State: "held", OriginalExit: 7, RemainingMS: 60000}, BeforeResume: f.acceptCycle, BeforeDispatch: f.dispatchCycle}
 	pods.ExecFunc = f.transport
 	return f
 }

@@ -27,8 +27,8 @@ type AssistPatch struct {
 	Files         []string
 }
 
-// AssistHistory counts generations with exec/resume intent, including unknown dispatch.
-// Cycles includes pickups; LastSequence bounds paging independently of Count.
+// AssistHistory counts generations with exec/resume dispatch intent, including unknown dispatch.
+// Cycles includes uncounted pickups/reservations; LastSequence bounds paging independently of Count.
 type AssistHistory struct {
 	Count        int64
 	LastSequence int64 `json:"-"`

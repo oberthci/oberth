@@ -113,8 +113,11 @@ func (p *reviewOverlapPods) overlap(t *testing.T, f *heldStatusFixture, afterRep
 		if err != nil {
 			return err
 		}
-		if current.Assistance.Count != 1 {
+		if len(current.Assistance.Cycles) != 1 {
 			return reply()
+		}
+		if current.Assistance.Count != 0 {
+			t.Fatal("reservation counted before final sibling checks", current.Assistance)
 		}
 		p.overlapped = true
 		var replyErr error

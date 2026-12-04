@@ -35,7 +35,7 @@ func TestLiveResumeRejectsStalePodAfterNativeRetry(t *testing.T) {
 				if h.NodeID != replacement.NodeID || h.PodUID != replacement.PodUID {
 					t.Fatal(h)
 				}
-				_, err := q.BeforeResume(ctx)
+				_, err := acceptHeldDispatch(ctx, q)
 				return err
 			}
 			_, err = call(t.Context())

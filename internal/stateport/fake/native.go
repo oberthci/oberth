@@ -79,6 +79,8 @@ func (f *Runs) SaveProgress(ctx context.Context, id string, p stateport.Progress
 			r.Status, r.DisplayReason = stepmodel.Progress(r.Status, r.DisplayReason, steps, p.Waiting)
 			p.Steps = steps
 			r.Diagnostic = p.DiagnosticFor(r.DisplayReason)
+		} else {
+			r.Diagnostic = p.ReportDiagnostic(r.Diagnostic)
 		}
 		r.Steps = append([]stepmodel.RunStep{}, steps...)
 		r = r.Clone()

@@ -40,19 +40,19 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	if err = s.ReconcileHold(ctx, h); err != nil {
 		return out, err
 	}
-	before := func(ctx context.Context) (string, error) {
-		cycle, err := s.acceptHeldCycle(ctx, a.Identity, h, q.Note)
-		if err != nil {
-			return "", err
-		}
-		out.Cycle = cycle.Sequence
-		return fmt.Sprintf("cycle-%d", cycle.Sequence), nil
+	attempt := heldResumeAttempt{service: s, actor: a.Identity, intent: heldResumeIntent(r, h, q.Note)}
+	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch})
+	out.Cycle = attempt.sequence
+	return out, attempt.result(ctx, holdLease{run: r, hold: h}, err)
+}
+
+func heldResumeIntent(r stateport.Run, h model.LiveHold, note string) stateport.HoldAction {
+	intent := holdCycleIntent(r, h, "reserve")
+	intent.Note = stateport.AssistNote(note)
+	if h.OriginalExit > 0 && h.OriginalExit <= 255 {
+		intent.FailedExit = new(h.OriginalExit)
 	}
-	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{BeforeResume: before})
-	if err != nil && out.Cycle != 0 && publicerr.Classify(err).ID != "assist_patch" {
-		_ = s.checkpointHold(ctx, a.Identity, holdLease{run: r, hold: h}, stateport.AssistCycleChange{Cause: "dispatch_unknown"})
-	}
-	return out, err
+	return intent
 }
 func (s *Service) checkpointHold(ctx context.Context, actor string, lease holdLease, result stateport.AssistCycleChange) error {
 	r, h := lease.run, lease.hold
@@ -127,21 +127,17 @@ func heldCycleResult(h model.LiveHold, cycle model.AssistCycle) (model.HoldResul
 	}
 	return model.HoldResult{}, false
 }
-func (s *Service) acceptHeldCycle(ctx context.Context, actor string, h model.LiveHold, note string) (model.AssistCycle, error) {
-	release, err := s.acquire(ctx, "hold:"+h.RunID)
+func (s *Service) acceptHeldCycle(ctx context.Context, actor string, intent stateport.HoldAction) (model.AssistCycle, error) {
+	release, err := s.acquire(ctx, "hold:"+intent.RunID)
 	if err != nil {
 		return model.AssistCycle{}, err
 	}
 	defer release()
-	current, err := s.c.Runs.LookupRun(ctx, nil, h.RunID)
+	current, err := s.c.Runs.LookupRun(ctx, nil, intent.RunID)
 	if err != nil {
 		return model.AssistCycle{}, err
 	}
-	intent := holdCycleIntent(current, h, "resume")
-	intent.Note = stateport.AssistNote(note)
-	if h.OriginalExit > 0 && h.OriginalExit <= 255 {
-		intent.FailedExit = new(h.OriginalExit)
-	}
+	intent.Revision = current.Revision
 	if err = s.c.HoldStore.Assist(ctx, stateport.Action{Actor: actor}, intent); err != nil {
 		return model.AssistCycle{}, err
 	}

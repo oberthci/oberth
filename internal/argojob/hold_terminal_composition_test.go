@@ -65,7 +65,7 @@ func checkHoldTerminalFinish(t *testing.T, outcome string) {
 		return svc.ReconcileHold(ctx, hold)
 	}, FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		defer cancel()
-		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
+		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure, Diagnostic: o.Diagnostic})
 	}}
 	if err = observeTerminalHold(ctx, c, outcome, w.Name); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
@@ -73,6 +73,9 @@ func checkHoldTerminalFinish(t *testing.T, outcome string) {
 	r, err = s.Run(t.Context(), h.RunID)
 	compositionOK(t, err)
 	want := terminalHoldOutcome(t, outcome, attempts)
+	if outcome == "persistent write failure" && (r.Diagnostic == nil || !r.Diagnostic.HoldReportUnavailable) {
+		t.Fatal("persistent hold error missing from durable run", r.Diagnostic)
+	}
 	if len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].Outcome != want || r.Assistance.Count != 1 || !r.Origin.HasAssistance() {
 		t.Fatal("terminal outcome lost before durable finish", outcome, r.Assistance)
 	}
@@ -87,14 +90,23 @@ func failTerminalHoldWrite(outcome string, attempts *int) bool {
 }
 
 func observeTerminalHold(ctx context.Context, c argojob.Config, outcome, name string) error {
-	e := argojob.New(c)
-	if outcome != "persistent write failure" {
-		return e.Run(ctx)
+	if outcome != "persistent write failure" && outcome != "write retry" {
+		return argojob.New(c).Run(ctx)
 	}
+	now := c.Now()
+	c.Now = func() time.Time { return now }
+	e := argojob.New(c)
 	if err := e.RecoverChildrenForTest(ctx); err != nil {
 		return err
 	}
-	for range 5 {
+	for range 20 {
+		e.ProcessForTest(ctx, name)
+	}
+	if ctx.Err() != nil && outcome == "persistent write failure" {
+		return errors.New("informer burst exhausted hold retry budget without elapsed time")
+	}
+	for _, delay := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second} {
+		now = now.Add(delay)
 		e.ProcessForTest(ctx, name)
 	}
 	return ctx.Err()

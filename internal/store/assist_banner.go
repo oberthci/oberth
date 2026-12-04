@@ -25,7 +25,7 @@ func (s *Store) AssistBanner(ctx context.Context, q stateport.HoldAction) (model
 	for rows.Next() {
 		var raw string
 		var a stateport.HoldAudit
-		if err = rows.Scan(&a.ID, &raw); err != nil {
+		if err = rows.Scan(&a.ID, &raw, &a.Actor); err != nil {
 			return c, "", databaseError(err)
 		}
 		if err = json.Unmarshal([]byte(raw), &a); err != nil {
@@ -41,11 +41,11 @@ func (s *Store) AssistBanner(ctx context.Context, q stateport.HoldAction) (model
 	return c, stateport.AssistBanner(c, audits), nil
 }
 
-const assistBannerIdentitySQL = `SELECT id,details FROM audit WHERE resource_type='run' AND resource_id=?1
+const assistBannerIdentitySQL = `SELECT id,details,actor FROM audit WHERE resource_type='run' AND resource_id=?1
  AND action='run.assist' AND json_extract(details,'$.NodeID')=?2 AND json_extract(details,'$.PodUID')=?3
  AND json_extract(details,'$.Cycle.Generation')=?4 AND json_extract(details,'$.Cycle.NativeUID')=?5`
 
-const assistBannerSQL = `SELECT id,details FROM (` + assistBannerIdentitySQL + ` ORDER BY id DESC LIMIT ?6)
- UNION ALL SELECT id,details FROM (` + assistBannerIdentitySQL + `
+const assistBannerSQL = `SELECT id,details,actor FROM (` + assistBannerIdentitySQL + ` ORDER BY id DESC LIMIT ?6)
+ UNION ALL SELECT id,details,actor FROM (` + assistBannerIdentitySQL + `
  AND json_extract(details,'$.Cycle.Operation')='resume' AND json_extract(details,'$.FailedExit') IS NOT NULL
  ORDER BY id DESC LIMIT 1)`

@@ -13,6 +13,12 @@ func (e *Executor) RecordChildForTest(ctx context.Context, w *wf.Workflow) error
 }
 func (e *Executor) ProcessForTest(ctx context.Context, name string) { e.process(ctx, name) }
 
+func (e *Executor) TrackingForTest(name string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.tracked[name] != nil
+}
+
 func (e *Executor) ChildRetriesForTest(name string) int { return e.queue.NumRequeues(name) }
 func (e *Executor) ChildNoticesForTest() int {
 	e.mu.Lock()

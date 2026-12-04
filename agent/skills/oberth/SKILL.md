@@ -2,7 +2,6 @@
 name: oberth
 description: Fetch, install and join Oberth, connect MCP, follow CI and fix held steps.
 ---
-
 Use the public CLI and connected tools. Reuse consent already given for the same change. Show the
 concrete target and changes before an unapproved install, commit, push, promotion or release.
 Repeated not ready results never authorize an upgrade, rollback or restart. Inspect the reported
@@ -77,6 +76,7 @@ Make ONE fix commit; push with -o oberth.run=1 for fresh unassisted RF.
 A green run with assist available but unused promotes directly; -o oberth.assist=0 opts out.
 After holds or fixes, only RF's exact pass promotes; never commit or push between live fixes.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
+Refusals without rerun dispatch count zero.
 For binary changes, revert the binary change before release.
 Never print secrets, credential files or the environment during assistance.
 Assisted or resumed runs never promote. Assist opt-in alone with all steps passing and no

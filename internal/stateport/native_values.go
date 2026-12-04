@@ -49,6 +49,25 @@ type Progress struct {
 }
 
 func (p Progress) DiagnosticFor(reason string) *stepmodel.NativeDiagnostic {
+	diagnostic := p.nativeDiagnosticFor(reason)
+	return p.ReportDiagnostic(diagnostic)
+}
+
+// ReportDiagnostic preserves the run's native cause while updating receipt health.
+func (p Progress) ReportDiagnostic(diagnostic *stepmodel.NativeDiagnostic) *stepmodel.NativeDiagnostic {
+	diagnostic = diagnostic.Clone()
+	if p.Diagnostic != nil && p.Diagnostic.HoldReportUnavailable {
+		if diagnostic == nil {
+			diagnostic = &stepmodel.NativeDiagnostic{}
+		}
+		diagnostic.HoldReportUnavailable = true
+	} else if diagnostic != nil {
+		diagnostic.HoldReportUnavailable = false
+	}
+	return diagnostic
+}
+
+func (p Progress) nativeDiagnosticFor(reason string) *stepmodel.NativeDiagnostic {
 	for _, step := range p.Steps {
 		if step.DisplayReason == reason && step.Diagnostic != nil {
 			return step.Diagnostic.Clone()

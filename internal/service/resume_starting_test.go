@@ -79,7 +79,7 @@ func checkStartingHoldResume(t *testing.T, f *fixture, h model.LiveHold) {
 	resumes := 0
 	f.holds.ResumeFunc = func(ctx context.Context, r stateport.Run, selected model.LiveHold, q service.HoldResumption) error {
 		checkStartingSelection(t, r, h, selected)
-		operation, err := q.BeforeResume(ctx)
+		operation, err := acceptHeldDispatch(ctx, q)
 		if err == nil {
 			f.checkCycleBeforeDispatch(ctx, t, selected, operation)
 			resumes++

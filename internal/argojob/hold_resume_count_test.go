@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/runlog"
+	"github.com/oberthci/oberth/internal/stateport"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestBusyResumeRefusalDoesNotCountIntervention(t *testing.T) {
@@ -37,7 +40,7 @@ func TestBusyResumeRefusalDoesNotCountIntervention(t *testing.T) {
 	}
 }
 
-func TestAcceptedResumeRefusalStillCountsIntervention(t *testing.T) {
+func TestAcceptedResumeRefusalDoesNotCountIntervention(t *testing.T) {
 	for _, point := range []string{"operation receipt", "final readiness", "patch", "log"} {
 		t.Run(point, func(t *testing.T) {
 			f := acceptedResumeFixture(t, point)
@@ -48,10 +51,45 @@ func TestAcceptedResumeRefusalStillCountsIntervention(t *testing.T) {
 			}
 			r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 			compositionOK(t, err)
-			if !refused || f.dispatches != 0 || f.writes != 1 || r.Assistance.Count != 1 || len(r.Assistance.Cycles) != 1 {
-				t.Fatal("accepted intent lost its intervention", refused, f.dispatches, f.writes, r.Assistance)
+			if !refused || f.dispatches != 0 || f.writes != 1 || r.Assistance.Count != 0 || len(r.Assistance.Cycles) != 1 {
+				t.Fatal("refusal without dispatch counted an intervention", refused, f.dispatches, f.writes, r.Assistance)
 			}
 		})
+	}
+}
+
+func TestResumeDeadlinePassesInsideBeforeResume(t *testing.T) {
+	f := liveResume(t)
+	now := compositionClock()
+	f.config.Now = func() time.Time { return now }
+	f.pods.Object.Status.StartTime = new(meta.NewTime(now))
+	f.pods.Object.Spec.ActiveDeadlineSeconds = new(int64(1))
+	f.before = func(context.Context) error { now = now.Add(time.Second); return nil }
+	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+		t.Fatal("expired native deadline was accepted")
+	}
+	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	if f.writes != 1 || f.dispatches != 0 || r.Assistance.Count != 0 {
+		t.Fatal("deadline passing during acceptance counted an intervention", r.Assistance, f.writes, f.dispatches)
+	}
+}
+
+func TestResumeRefusalPreservesEarlierExecIntervention(t *testing.T) {
+	f := liveResume(t)
+	h := f.request.Hold
+	r, err := f.config.Runs.Run(t.Context(), h.RunID)
+	compositionOK(t, err)
+	compositionOK(t, f.config.Runs.Assist(t.Context(), stateport.Action{Actor: "fixer"}, stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Revision: r.Revision, Kind: "cycle", Argv: []string{"repair"}, TimeoutS: 10, Cycle: &stateport.AssistCycleChange{Operation: "exec", NativeUID: r.Origin.NativeUID(), Generation: h.Generation}}))
+	refused := false
+	f.pods.ExecFunc = acceptedResumeRefusal(f, "operation receipt", &refused)
+	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+		t.Fatal("status refusal acknowledged")
+	}
+	r, err = f.config.Runs.Run(t.Context(), h.RunID)
+	compositionOK(t, err)
+	if !refused || f.dispatches != 0 || r.Assistance.Count != 1 || r.Assistance.Cycles[0].Actor != "fixer" {
+		t.Fatal("refused resume lost earlier exec", r.Assistance)
 	}
 }
 

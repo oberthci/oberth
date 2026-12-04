@@ -28,7 +28,7 @@ func TestSameRunThreeFixes(t *testing.T) {
 	h.State = "held"
 	calls := 0
 	f.holds.ResumeFunc = func(ctx context.Context, r stateport.Run, selected model.LiveHold, q service.HoldResumption) error {
-		operation, err := q.BeforeResume(ctx)
+		operation, err := acceptHeldDispatch(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -65,7 +65,7 @@ func TestSameRunTwoHeldSteps(t *testing.T) {
 	f.store.native.SeedRun(r)
 	f.holds.setLive(runID, []model.LiveHold{first, second})
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
-		_, err := q.BeforeResume(ctx)
+		_, err := acceptHeldDispatch(ctx, q)
 		return err
 	}
 	for _, h := range []model.LiveHold{second, first} {
@@ -100,7 +100,7 @@ func TestAssistRestartUnknownDispatch(t *testing.T) {
 	attempts := 0
 	unknown := errors.New("reply unavailable")
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
-		if _, err := q.BeforeResume(ctx); err != nil {
+		if _, err := acceptHeldDispatch(ctx, q); err != nil {
 			return err
 		}
 		attempts++
@@ -147,7 +147,7 @@ func TestAssistResumeAuditFailurePreventsDispatch(t *testing.T) {
 	f := heldFixture(t)
 	dispatched := false
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
-		if _, err := q.BeforeResume(ctx); err != nil {
+		if _, err := acceptHeldDispatch(ctx, q); err != nil {
 			return err
 		}
 		dispatched = true
@@ -210,7 +210,7 @@ func checkThreeCycleResults(t *testing.T, f *fixture, h model.LiveHold, calls in
 func TestAssistPodLossClosesCycle(t *testing.T) {
 	f := heldFixture(t)
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
-		_, err := q.BeforeResume(ctx)
+		_, err := acceptHeldDispatch(ctx, q)
 		return err
 	}
 	h := fixtureHold(runID)
@@ -234,7 +234,7 @@ func TestAssistExecAndResumeShareCycle(t *testing.T) {
 	}
 	before := countedExecCycle(t, f)
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
-		_, err := q.BeforeResume(ctx)
+		_, err := acceptHeldDispatch(ctx, q)
 		return err
 	}
 	out, err := resumeLive(t, f, fixtureHold(runID))
@@ -289,7 +289,7 @@ func TestAssistResumeRootHold(t *testing.T) {
 		if selected.Step != "" {
 			t.Fatal("root identity changed", selected)
 		}
-		_, err := q.BeforeResume(ctx)
+		_, err := acceptHeldDispatch(ctx, q)
 		dispatched = err == nil
 		return err
 	}
@@ -302,7 +302,7 @@ func TestAssistAbandonInFlightCycleIsImmutable(t *testing.T) {
 	f := heldFixture(t)
 	h := fixtureHold(runID)
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
-		if _, err := q.BeforeResume(ctx); err != nil {
+		if _, err := acceptHeldDispatch(ctx, q); err != nil {
 			return err
 		}
 		call, err := f.s.PrepareRunHoldAbandon(ctx, apicontract.Caller{Actor: caller()}, apicontract.RunHoldAbandonArgs{ID: runID, Step: h.Step})
@@ -350,7 +350,7 @@ func TestAssistPatchBlockIsNotUnknownDispatch(t *testing.T) {
 		t.Fatal("blocked export accepted")
 	}
 	r, err := f.store.Run(t.Context(), runID)
-	if err != nil || r.Assistance.Cycles[0].Cause != "patch_blocked" {
+	if err != nil || r.Assistance.Count != 0 || r.Assistance.Cycles[0].Cause != "patch_blocked" {
 		t.Fatal("blocked collection reported a dispatch", r.Assistance, err)
 	}
 }

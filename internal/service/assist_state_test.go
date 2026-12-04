@@ -75,7 +75,7 @@ func TestAssistStateMultipleCycles(t *testing.T) {
 
 func failThenPass(f *fixture, hold *model.LiveHold) {
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, selected model.LiveHold, q service.HoldResumption) error {
-		operation, err := q.BeforeResume(ctx)
+		operation, err := acceptHeldDispatch(ctx, q)
 		if err != nil {
 			return err
 		}

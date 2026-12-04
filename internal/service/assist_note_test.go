@@ -21,7 +21,7 @@ func TestLiveResumeAuditsUnknownExitWithoutRefusing(t *testing.T) {
 			h.OriginalExit = exit
 			f.holds.setLive(runID, []model.LiveHold{h})
 			f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
-				_, err := q.BeforeResume(ctx)
+				_, err := acceptHeldDispatch(ctx, q)
 				return err
 			}
 			if _, err := resumeLive(t, f, h); err != nil {
@@ -38,7 +38,7 @@ func TestAssistResumeNoteBoundedInAudit(t *testing.T) {
 	h.OriginalExit = 1
 	f.holds.setLive(runID, []model.LiveHold{h})
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
-		_, err := q.BeforeResume(ctx)
+		_, err := acceptHeldDispatch(ctx, q)
 		return err
 	}
 	call, err := f.s.PrepareRunResume(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation, Note: "reviewed\n" + strings.Repeat("界", 250)})

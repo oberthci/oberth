@@ -13,6 +13,7 @@ import (
 )
 
 const nativeDetailRestricted = "native detail restricted"
+const holdReportWarning = "Hold result reporting unavailable; assistance outcomes may be incomplete."
 
 // NativeLogMeta projects a failed step's native diagnosis before it becomes
 // public log metadata. Capture metadata and authorized command bytes are separate.
@@ -80,7 +81,7 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 	if v.Status == stepmodel.RunPassed && stepmodel.NativeWait(v.DisplayReason) {
 		v.DisplayReason, v.Diagnostic = "", nil
 	}
-	v.Detail, v.Diagnostic = projectNativeDetail(v.Detail, v.Diagnostic)
+	v.Detail, v.Diagnostic = projectRunNativeDetail(v.Detail, v.Diagnostic)
 	v.Detail = credentialDetail(v.DisplayReason, v.Detail)
 	for i := range v.Steps {
 		step := &v.Steps[i]
@@ -109,6 +110,25 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 			v.Failure.Retry.Detail = nativeDetailRestricted
 		}
 	}
+}
+
+func projectRunNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) (string, *stepmodel.NativeDiagnostic) {
+	detail, safe := projectNativeDetail(opaque, diagnostic)
+	if diagnostic != nil && diagnostic.HoldReportUnavailable {
+		detail = holdReportDetail(detail, diagnostic)
+		if safe == nil {
+			safe = &stepmodel.NativeDiagnostic{}
+		}
+		safe.HoldReportUnavailable = true
+	}
+	return detail, safe
+}
+
+func holdReportDetail(detail string, diagnostic *stepmodel.NativeDiagnostic) string {
+	if diagnostic != nil && diagnostic.HoldReportUnavailable && !strings.Contains(detail, holdReportWarning) {
+		return strings.TrimSpace(detail + "\n" + holdReportWarning)
+	}
+	return detail
 }
 
 func credentialDetail(reason, detail string) string {

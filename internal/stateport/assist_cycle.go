@@ -9,7 +9,7 @@ import (
 )
 
 // AssistCycleChange is a generation-bound internal write, not a native command.
-// Pickup, exec and resume open a cycle; abandon only closes an existing cycle.
+// Pickup and reserve open uncounted cycles; exec and resume claim interventions.
 type AssistCycleChange struct {
 	Operation, NativeUID, Outcome string
 	Generation                    int64
@@ -29,7 +29,7 @@ func (q AssistCycleChange) Valid() bool {
 		return false
 	}
 	switch q.Operation {
-	case "pickup", "exec", "resume", "observe", "abandon":
+	case "pickup", "reserve", "resume_refused", "exec", "resume", "observe", "abandon":
 		return q.emptyDetails()
 	case "checkpoint":
 		return q.Outcome == "" && (q.Patch != nil || q.Cause != "" || q.Exit != nil)
@@ -123,7 +123,7 @@ func validAssistCause(cause string) bool {
 // OpensCycle identifies the facts that can first record a held generation.
 func (q AssistCycleChange) OpensCycle() bool {
 	switch q.Operation {
-	case "pickup", "exec", "resume":
+	case "pickup", "reserve", "exec", "resume":
 		return true
 	}
 	return false

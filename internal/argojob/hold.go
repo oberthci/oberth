@@ -240,18 +240,17 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 	if !slices.ContainsFunc(t.plan.Entries, func(entry admissioncontract.PlanEntry) bool { return entry.HoldArmed }) {
 		return true, nil
 	}
-	e.reportLiveHolds(ctx, t, holdCandidates(w, pods, t.binding.RunID))
-	err := e.reportEndedHolds(ctx, t, w, pods)
-	if err == nil {
-		t.holdRefusals = 0
-	} else {
-		t.holdRefusals++
+	if e.config.Now().Before(t.holdReportRetryAt) {
+		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
 	}
-	// Give transient receipt writes a chance to precede Finished, within a
-	// bounded budget so a persistent refusal cannot stall native finalization.
-	return t.holdRefusals == 0 || t.holdRefusals >= observationAttempts, err
+	err := errors.Join(e.reportLiveHolds(ctx, t, holdCandidates(w, pods, t.binding.RunID)), e.reportEndedHolds(ctx, t, w, pods))
+	if err != nil {
+		e.logError(ctx, t.binding.RunID, err)
+	}
+	return e.holdReportRetry(t, err), err
 }
-func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) {
+func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) error {
+	var result error
 	if len(holds) > 0 {
 		e.queue.AddAfter(t.binding.Workflow.Name, time.Second)
 	}
@@ -267,6 +266,7 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 		}
 		e.timingHold(ctx, t, h)
 		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
+			result = errors.Join(result, err)
 			continue
 		}
 		key := h.Step + "/" + h.NodeID + "/" + h.PodUID + "/" + strconv.FormatInt(h.Generation, 10)
@@ -277,6 +277,7 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 			t.holds[key] = true
 		}
 	}
+	return result
 }
 func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) error {
 	var result error

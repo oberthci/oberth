@@ -47,7 +47,8 @@ type HoldStore interface {
 }
 
 type HoldResumption struct {
-	BeforeResume func(context.Context) (string, error)
+	BeforeResume   func(context.Context) (string, error)
+	BeforeDispatch func(context.Context) error
 }
 
 type HoldInspection struct {

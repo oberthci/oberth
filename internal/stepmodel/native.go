@@ -14,14 +14,15 @@ const (
 // NativeDiagnostic carries typed observations, never authority to disclose the
 // native message. The service rebuilds public detail from this finite catalogue.
 type NativeDiagnostic struct {
-	Cause         string     `json:"cause,omitempty"`
-	Source        string     `json:"source"`
-	ResourceName  string     `json:"resource_name,omitempty"`
-	ResourceLimit string     `json:"resource_limit,omitempty"`
-	Constraints   []string   `json:"constraints,omitempty"`
-	WorkflowUID   string     `json:"workflow_uid,omitempty"`
-	NativeUID     string     `json:"native_uid,omitempty"`
-	TransitionAt  *time.Time `json:"transition_at,omitempty"`
+	HoldReportUnavailable bool       `json:"hold_report_unavailable,omitempty"`
+	Cause                 string     `json:"cause,omitempty"`
+	Source                string     `json:"source"`
+	ResourceName          string     `json:"resource_name,omitempty"`
+	ResourceLimit         string     `json:"resource_limit,omitempty"`
+	Constraints           []string   `json:"constraints,omitempty"`
+	WorkflowUID           string     `json:"workflow_uid,omitempty"`
+	NativeUID             string     `json:"native_uid,omitempty"`
+	TransitionAt          *time.Time `json:"transition_at,omitempty"`
 }
 
 func (d *NativeDiagnostic) Clone() *NativeDiagnostic {

@@ -24,6 +24,7 @@ func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"pickup_purge":        checkPickupPurge,
 		"higher_generation":   checkCycleHigherGeneration,
 		"refused_preflight":   checkCycleRefusedPreflight,
+		"resume_reservation":  checkResumeReservation,
 		"unchanged_observe":   checkCycleUnchangedObserve,
 		"bounded_history":     checkCycleBoundedHistory,
 		"history_read_path":   checkCycleHistoryReadPath,

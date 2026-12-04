@@ -53,8 +53,12 @@ before committing. Make ONE fix commit; push with -o oberth.run=1 for fresh unas
 run with assist available but unused promotes directly. Sealed patches survive restart until
 collection/native loss. run_get freezes assistance_exclusion cause and step; assisted runs are never
 evidence. assist_count counts attempted interventions, including no-exec resume and unknown
-dispatch; refusals after acceptance still count. Readers without control skip pickup; pickup/release counts
-zero. Revert the binary change before release. Never print secrets, credential files or the environment during assistance.
+dispatch; refusals without rerun dispatch count zero, including after acceptance. Audit history records
+refused after accept, no dispatch; patch blocks retain their cause. Receipt writes
+back off 1, 2, 4, then at most 8 seconds; after 15 seconds native finalization continues with a
+run_get detail warning. Hold-report errors never skip evidence settling or patch cleanup. Readers
+without control skip pickup; pickup/release counts zero. Revert the binary change before release.
+Never print secrets, credential files or the environment during assistance.
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`
 stops work. To purge retained logs: `oberth run purge --id <run> --what logs --reason <reason>`.
 Read state after a lost mutation reply.

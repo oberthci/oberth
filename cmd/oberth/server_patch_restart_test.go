@@ -44,7 +44,7 @@ func TestSealedPatchDeliveryAfterServerRestart(t *testing.T) {
 		}
 		err = f.o.c.store.Assist(ctx, stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: r.ID, Revision: current.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: binding.Workflow.UID, Generation: h.Generation}})
 		return "resume-op", err
-	}})
+	}, BeforeDispatch: func(context.Context) error { return nil }})
 	if err != nil || *dispatches != 1 {
 		t.Fatal("sealed resume failed", *dispatches, err)
 	}

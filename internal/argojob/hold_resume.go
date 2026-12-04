@@ -12,11 +12,13 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// HoldResumeRequest accepts the cycle before the one explicit native dispatch.
+// HoldResumeRequest reserves a receipt ID before preparing one explicit dispatch.
+// BeforeDispatch records the intervention after all refusable preflight checks.
 type HoldResumeRequest struct {
-	Binding      nativebinding.RunBinding
-	Hold         model.LiveHold
-	BeforeResume func(context.Context) (string, error)
+	Binding        nativebinding.RunBinding
+	Hold           model.LiveHold
+	BeforeResume   func(context.Context) (string, error)
+	BeforeDispatch func(context.Context) error
 }
 
 func holdOperation(h model.LiveHold, op, id string) []string {
@@ -85,6 +87,9 @@ func (e *Executor) holdDispatchReady(ctx context.Context, q HoldResumeRequest) e
 func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id string) error {
 	if _, err := e.actionableHold(ctx, q.Binding, &q.Hold); err != nil {
 		return holdActionError(err)
+	}
+	if err := q.BeforeDispatch(ctx); err != nil {
+		return err
 	}
 	h := q.Hold
 	output := &boundedOutput{limit: 64 << 10}
