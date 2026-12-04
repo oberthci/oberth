@@ -670,6 +670,41 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "labels",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "add_labels",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "remove_labels",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "milestone",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "due",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "kind",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "repo",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "body",
         "Sensitive": false,
         "Position": 2
@@ -767,6 +802,16 @@
     "Command": "issue list",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "milestone",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "label",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "active_stale_after",
         "Sensitive": false,
@@ -871,6 +916,31 @@
     "Command": "issue update",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "labels",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "add_labels",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "remove_labels",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "milestone",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "due",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "body",
         "Sensitive": false,

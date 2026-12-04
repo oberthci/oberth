@@ -342,3 +342,14 @@ native Workflow collection or lookup failure. Failed live reads contribute no ac
 without frozen reasons the lookup error remains an error. TestUnarmedHoldListSurvivesCollectedWorkflow
 and TestUnarmedHoldListSurvivesNativeLookupFailure check the production adapter.
 TestUnarmedReasonsOnRunGetHoldListAndWait and TestUnarmedTaskReasonsSurviveDrain guard this.
+
+### Issue labels and milestones
+
+Existing issue tools create manual issues or milestones and edit labels, milestone
+links and milestone-only due dates. Labels are set, added, then removed; empty sets
+clear labels, zero clears a milestone and an empty date clears due. Revision checks
+cover the whole edit. Labels normalize to a sorted set of at most six 20-character
+ASCII labels using letters, digits, spaces, dots, hyphens and colons. Milestones
+span one upstream's repositories; global milestones require an unscoped administrator.
+List filters include a parent's child milestones and scope every row and count.
+Manual issue creation accepts a repository; milestone creation has no repository.

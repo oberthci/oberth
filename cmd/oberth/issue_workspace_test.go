@@ -1,0 +1,60 @@
+package main
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
+)
+
+func TestIssueWorkspaceCreateFlags(t *testing.T) {
+	b := fake.Bindings()
+	h := &fake.Handler[apicontract.IssueCreateArgs, apicontract.IssueResult]{}
+	b.IssueCreate.Handler = h
+	app, _, diagnostic := fixture(t, b)
+	args := []string{"issue", "create", "release", "description", "--kind", "milestone", "--upstream", "global", "--milestone", "7", "--due", "2026-12-31", "--labels", `["ready"]`, "--add-labels", `["next"]`, "--remove-labels", `["ready"]`}
+	if code := app.run(t.Context(), args); code != 0 {
+		t.Fatal(code, diagnostic.String())
+	}
+	inputs, _, _ := h.Observed()
+	q := inputs[0]
+	if q.Kind != "milestone" || q.Upstream != "global" || q.Milestone == nil || *q.Milestone != 7 || q.Due == nil || *q.Due != "2026-12-31" {
+		t.Fatal(q)
+	}
+	if !slices.Equal(q.Labels, []string{"ready"}) || !slices.Equal(q.AddLabels, []string{"next"}) || !slices.Equal(q.RemoveLabels, []string{"ready"}) {
+		t.Fatal(q)
+	}
+}
+
+func TestIssueWorkspaceUpdateFlags(t *testing.T) {
+	b := fake.Bindings()
+	update := &fake.Handler[apicontract.IssueUpdateArgs, apicontract.IssueResult]{}
+	b.IssueUpdate.Handler = update
+	app, _, diagnostic := fixture(t, b)
+	args := []string{"issue", "update", "8", "--expected-revision", "2", "--labels", "[]", "--add-labels", `["added"]`, "--remove-labels", `["removed"]`, "--milestone", "0", "--due="}
+	if code := app.run(t.Context(), args); code != 0 {
+		t.Fatal(code, diagnostic.String())
+	}
+	updates, _, _ := update.Observed()
+	q := updates[0]
+	if q.ID != 8 || q.ExpectedRevision == nil || *q.ExpectedRevision != 2 || q.Labels == nil || q.Milestone == nil || *q.Milestone != 0 || q.Due == nil || *q.Due != "" {
+		t.Fatal(q)
+	}
+	if !slices.Equal(q.AddLabels, []string{"added"}) || !slices.Equal(q.RemoveLabels, []string{"removed"}) {
+		t.Fatal(q)
+	}
+}
+func TestIssueWorkspaceListFlags(t *testing.T) {
+	b := fake.Bindings()
+	list := &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{}
+	b.IssueList.Handler = list
+	app, _, diagnostic := fixture(t, b)
+	if code := app.run(t.Context(), []string{"issue", "list", "--milestone", "7", "--label", "verified in walk", "--kind", "manual"}); code != 0 {
+		t.Fatal(code, diagnostic.String())
+	}
+	lists, _, _ := list.Observed()
+	if lists[0].Milestone != 7 || lists[0].Label != "verified in walk" {
+		t.Fatal(lists)
+	}
+}

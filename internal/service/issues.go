@@ -144,7 +144,7 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		}
 		q.Repo = r.Canonical
 	}
-	f := model.IssueFilter{Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Stale: q.Stale, Before: q.Before, After: q.After, Limit: q.Limit}
+	f := model.IssueFilter{Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Stale: q.Stale, Before: q.Before, After: q.After, Limit: q.Limit}
 	if f.Limit == 0 {
 		f.Limit = 20
 	}
@@ -209,10 +209,8 @@ func (s *Service) PrepareIssueCreate(ctx context.Context, c apicontract.Caller, 
 	if e != nil {
 		return nil, e
 	}
-	if q.Upstream != "" {
-		if e = issueScope(a, q.Upstream); e != nil {
-			return nil, e
-		}
+	if e = issueCreateScope(a, q); e != nil {
+		return nil, e
 	}
 	if q.Body == nil || strings.TrimSpace(q.Title) == "" {
 		return nil, bad("title/body")
@@ -220,13 +218,17 @@ func (s *Service) PrepareIssueCreate(ctx context.Context, c apicontract.Caller, 
 	if len(*q.Body)+len(q.Title) > issueBytes {
 		return nil, refuse(issueTooLarge)
 	}
-	body := *q.Body
+	issue, err := s.newWorkspaceIssue(ctx, a, q)
+	if err != nil {
+		return nil, err
+	}
 	return bounded(func(ctx context.Context) (apicontract.IssueResult, error) {
-		upstream, err := s.issueUpstream(ctx, a, q.Upstream)
+		upstream, err := s.workspaceUpstream(ctx, a, issue)
 		if err != nil {
 			return apicontract.IssueResult{}, err
 		}
-		v, err := s.c.People.Issues.CreateIssue(ctx, s.peopleAction(a, "issue.created", q.Reason, ""), model.Issue{Kind: model.IssueManual, Title: q.Title, Body: body, Upstream: upstream})
+		issue.Upstream = upstream
+		v, err := s.c.People.Issues.CreateIssue(ctx, s.peopleAction(a, "issue.created", q.Reason, ""), issue)
 		return issueResult(v), err
 	}), nil
 }
@@ -247,25 +249,26 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 	if e != nil {
 		return nil, e
 	}
-	if _, e = s.issue(ctx, a, q.ID); e != nil {
+	issue, e := s.issue(ctx, a, q.ID)
+	if e != nil {
 		return nil, e
 	}
 	if q.Upstream != nil {
 		if !a.Admin || len(a.Scope) > 0 {
 			return nil, refuse(installation)
 		}
-		if e = issueScope(a, *q.Upstream); e != nil {
+		if e = workspaceScope(a, issue.Kind, *q.Upstream); e != nil {
 			return nil, e
 		}
 	}
-	p := model.IssuePatch{ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, Body: q.Body, Upstream: q.Upstream}
+	p := model.IssuePatch{Labels: q.Labels, AddLabels: q.AddLabels, RemoveLabels: q.RemoveLabels, Milestone: q.Milestone, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, Body: q.Body, Upstream: q.Upstream}
 	if q.WorkStatus != nil {
 		v := model.IssueWorkStatus(*q.WorkStatus)
 		p.WorkStatus = &v
 	}
 	p = p.Clone()
 	return bounded(func(ctx context.Context) (apicontract.IssueResult, error) {
-		if p.Upstream != nil {
+		if p.Upstream != nil && *p.Upstream != "global" {
 			if _, err := s.requireUpstreams(ctx, []string{*p.Upstream}); err != nil {
 				return apicontract.IssueResult{}, err
 			}
@@ -384,6 +387,13 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 
 func issueSelectors(f model.IssueFilter) error {
 	var errs []error
+	if f.Milestone < 0 {
+		errs = append(errs, bad("milestone"))
+	}
+	if f.Label != "" {
+		_, err := model.NormalizeIssueLabel(f.Label)
+		errs = append(errs, err)
+	}
 	if f.Kind != "" && !f.Kind.Valid() {
 		errs = append(errs, bad("kind"))
 	}

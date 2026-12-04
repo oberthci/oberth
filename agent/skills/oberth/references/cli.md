@@ -62,3 +62,18 @@ insufficient. Uplink promotion requires uplinks_may_promote: true in default-bra
 Use the printed command; never bypass policy. A pass alone is not delivery; confirm publication.
 Explicit -o oberth.assist=1 keeps the full hold TTL. Never rely on zero assist_count alone as
 evidence proof: with no interventions the run stays evidence; read the promotion verdict.
+
+Group work with `oberth issue create <title> <body> --kind milestone --upstream <name>`.
+Global upstream requires an unscoped admin; milestones span an upstream's repositories.
+Manual issues can use `oberth issue create <title> <body> --repo <repo>`.
+Assign with `oberth issue update <id> --milestone <parent>`; zero clears the link.
+Nest milestones one level; close open children first.
+Milestone dates: `oberth issue update <id> --due YYYY-MM-DD`; an empty string clears due.
+`oberth issue update <id> --labels '["verified in walk"]'` sets labels; an empty array clears.
+Use `oberth issue update <id> --add-labels '["ready"]'` to add labels;
+`oberth issue update <id> --remove-labels '["ready"]'` removes them.
+Create supports these labels too; within one edit, set, then add, then remove.
+Six labels, 20 characters each: letters, digits, spaces, dots, hyphens and colons;
+normalized lower-case and deduplicated.
+List with `oberth issue list --milestone <id> --label <text>`; child milestones are included.
+`oberth issue update <id> --expected-revision <revision>` guards edits; reread after a conflict.
