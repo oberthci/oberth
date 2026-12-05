@@ -1,0 +1,94 @@
+VERDICT: STOP — required durable facts are missing; statistics not implemented.
+HEAD (investigated source): d66c182899e3b019146e16adcf7b8c1ffced0d1d
+Branch: frstats
+Worktree: /Users/workbook/work/oberth/frstats
+Base: CURRENT rogbox-main at worktree creation, d66c182899e3b019146e16adcf7b8c1ffced0d1d
+Push: none.
+
+STOP CONDITION
+FRSTATS.md requires durable records only, and says to report and STOP before
+a needed schema change. Existing schema 16 cannot supply every requested row.
+No product code, schema, statuses, labels, counters, or documentation changed.
+This commit contains this investigation report only.
+
+PROVEN MISSING FACTS
+1. Patches reviewed: PrepareRunPatch in internal/service/patch.go delegates to
+   Holds.Patch under read authorization; cmd/oberth/server_patch.go returns the
+   patch without writing a review receipt. A sealed patch is a capture, not a
+   review. TestAssistPatchReadDoesNotResume explicitly verifies that preview
+   leaves both the stored run and the audit unchanged. A reviewed and an unread
+   preview therefore cannot be distinguished from durable records.
+2. Patches applied: the run_patch contract exports patch bytes; there is no
+   patch-application acknowledgement or durable applied receipt in RunsTools,
+   AssistCycle, or AssistPatch. Applying an exported patch in a caller's local
+   checkout is not observed by this service. Neither sealed patch metadata nor
+   a passing resumed run proves that the patch was applied to that checkout.
+3. Input refusals by existing reason text: internal/service/resume_held.go
+   returns reasons such as "live resume does not accept commit", "hold generation
+   changed", and "hold pod changed" before reserving/auditing a cycle. The
+   inspection preflight fixture also verifies no audit or revision change on
+   refusal. In internal/service/resume_held_dispatch.go, a refusal after reserve
+   records only "refused after accept, no dispatch", discarding the actual
+   error reason. The reason histogram cannot be recovered from these records.
+
+These are information gaps, not merely missing aggregate queries. Returning
+zero would misreport unknown counts as known zeros. Deriving review/application
+from patch_state or refusals from cycle causes would invent facts.
+
+SCHEMA AND QUERY FINDINGS
+The permanent audit and assist_cycles records can already derive exec/resume
+dispatch intents, generation outcomes, and patch capture metadata. Admission
+plan entries retain arming capability and unarmed reasons. Preserve these and
+derive their aggregates; do not introduce independent counters.
+
+The audit schema has no created_at index. The assist_cycles indexes start with
+run_id, and run indexes use sequence rather than a timestamp window. Native
+timing is keyed by (run_id,kind,path). The events table has time indexes, but
+internal/store/event_retention.go can prune those events, including run.held;
+its indexes do not provide permanent history for a complete 7d/30d report.
+An index migration over permanent timestamped facts would be needed for a
+direct durable time-window seek. Existing schema validation compares the
+complete baseline including indexes, so adding an index is a schema change.
+No migration was written or applied.
+
+Before implementation can meet the full request, define durable review and
+successful application acknowledgements and persist actual refusal reasons.
+New facts could use the existing append-only audit payload instead of new
+counter tables or columns; that alone cannot backfill absent historical facts
+or provide the missing timestamp index. Historical coverage must be explicit.
+
+EXACT TIME-SAVED RULE FOR THE REQUESTED IMPLEMENTATION
+Estimate only. For each confirmed resume whose run subsequently passed, take
+the elapsed wall time between that run's recorded start and the start of the
+failed step attempt that led to that particular hold generation:
+  saved_i = held_failed_attempt_started_at_i - run_started_at_i
+Use the held attempt's original start, not the intervention's StartedAt or the
+rerun attempt's start. Sum saved_i and report their median and the number of
+resumes with both valid timestamps. Missing timestamps are unknown, not zero;
+omit them from the estimate and disclose their count. Reject negative intervals.
+For an even sample count, median is the mean of the two middle durations.
+This estimates work a fresh push would repeat; it does not measure CPU time or
+guarantee equivalent performance. Qualifying resumes must be attributable to
+their generation and counted once. No estimate was computed in this stop report.
+
+VALIDATION / SAMPLE OUTPUT FROM EXISTING TEST FIXTURES
+Command (exit 0):
+go test ./internal/service ./internal/argojob -run '^(TestAssistPatchReadDoesNotResume|TestRefusedInspectionDoesNotMarkRun|TestAcceptedResumeRefusalRecordsNoDispatch)$' -v -count=1 -timeout 5m
+
+Observed fixture output (selected lines):
+--- PASS: TestAcceptedResumeRefusalRecordsNoDispatch (0.00s)
+--- PASS: TestRefusedInspectionDoesNotMarkRun (0.00s)
+PASS
+ok  github.com/oberthci/oberth/internal/service  0.846s
+--- PASS: TestAssistPatchReadDoesNotResume (0.03s)
+PASS
+ok  github.com/oberthci/oberth/internal/argojob  0.986s
+
+These existing fixtures verify the information gaps above. There is no sample
+"oberth run hold stats" output: the command was deliberately not added, and
+no output or counters were fabricated.
+
+The full go test ./... -timeout 30m, make guards, golangci-lint, parity and plan
+tests were not run because implementation stopped at the required schema/fact
+gate. No CLI/MCP contract tests or aggregate fixtures were added for an absent
+command. The docs budget is unchanged.
