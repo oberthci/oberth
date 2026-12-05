@@ -32,7 +32,8 @@ func TestIssueLockStopsBlockingEditsAtExpiry(t *testing.T) {
 				ID: issue.ID, ExpectedRevision: &issue.Revision, Title: new("updated"),
 			})
 			if tc.locked {
-				want := "conflict: issue is locked by another actor - Wait for that lock to expire or ask its owner to release it."
+				want := "conflict: issue is locked by another actor - Wait for that lock to expire before claiming the issue.\n" +
+					"Next: issue_get with this issue ID to read its lock expiry; after expiry, call issue_lock before editing."
 				if err == nil || err.Error() != want {
 					t.Fatalf("edit before expiry: %v; want %s", err, want)
 				}

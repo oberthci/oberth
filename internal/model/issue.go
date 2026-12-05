@@ -126,8 +126,8 @@ func (w IssueWindows) Stale(v Issue, now time.Time) bool {
 // open ones, each work status and the stale ones.
 type IssueCounts struct {
 	DeliveryIncomplete bool `json:"-"`
-	Landed             int  `json:"landed"`
-	Released           int  `json:"released"`
+	Landed             int  `json:"landed" nullable:"true"`
+	Released           int  `json:"released" nullable:"true"`
 	Open               int  `json:"open"`
 	Closed             int  `json:"closed"`
 	Todo               int  `json:"todo"`

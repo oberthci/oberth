@@ -32,7 +32,8 @@ func TestIssueDeliveryIncompleteIsExplicit(t *testing.T) {
 	for _, status := range []model.IssueWorkStatus{"landed", "released"} {
 		f.WorkStatus = status
 		_, err = s.ScopedIssues(t.Context(), scope, f)
-		if err == nil || publicerr.Classify(err).Reason() != "delivery evidence incomplete" {
+		problem := publicerr.Classify(err)
+		if err == nil || problem.Reason() != "delivery evidence incomplete" || publicerr.CheckMessage(problem.Reason(), 40) != nil || !strings.Contains(problem.Detail, "Next: issue_list") {
 			t.Fatal(err)
 		}
 	}

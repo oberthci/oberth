@@ -126,7 +126,7 @@ func diagnostics() []diagnostic {
 		{publicerr.InvalidInput, "This tag or release cancellation requires force.", "Set force to confirm that publication may be partial."},
 		{publicerr.Forbidden, "Agent pushes cannot update the default branch.", "Use promote to move the exact tested commit to the default branch."},
 		{publicerr.InvalidTransition, "The repository is archived.", "Ask an administrator to unarchive the repository."},
-		{publicerr.Unavailable, "The upstream receipt does not confirm this publication.", "Read publication_list and retry the exact intent."},
+		{publicerr.Unavailable, "Publication receipt is unconfirmed.", "Read publication_list and retry the exact intent."},
 		{publicerr.Forbidden, "This run cannot provide publication evidence.", "Use an unassisted passing run for the exact commit."},
 		{publicerr.Unavailable, "Publication was interrupted.", "Wait for recovery or run publish_retry on this publication."},
 		{publicerr.InvalidInput, "The fresh default-branch promotion policy is invalid.", "Fix .oberth/promotion.yaml on a branch, pass CI, and ask an administrator to promote that commit."},
@@ -163,6 +163,9 @@ func issueReadAlone(id int64) *publicerr.Error {
 func refuse(p problem) *publicerr.Error {
 	d := diagnostics()[p]
 	err := publicerr.New(d.code, d.reason, d.remedy, nil)
+	if p == publicationReceipt {
+		err.Detail = "Next: publication_list for this repository; confirm the receipt before treating a release as published."
+	}
 	if p == promotionEvidence {
 		err.Detail = "Next: run_list for this repository and exact commit; pass fresh unassisted branch CI before calling promote."
 	}

@@ -43,7 +43,7 @@ func checkPublicationReceiptAction(t *testing.T, name string) {
 		}
 		return
 	}
-	want := "unavailable: The upstream receipt does not confirm this publication. - Read publication_list and retry the exact intent."
+	want := "unavailable: Publication receipt is unconfirmed. - Read publication_list and retry the exact intent.\nNext: publication_list for this repository; confirm the receipt before treating a release as published."
 	if got.Status != model.PublicationPending || got.RetryAt == nil || got.Detail != want {
 		t.Fatal("unconfirmed action did not retain its retry and explanation", got)
 	}

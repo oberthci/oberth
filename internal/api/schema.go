@@ -85,6 +85,9 @@ func fieldSchema(f reflect.StructField) apicontract.Schema {
 		typ = typ.Elem()
 	}
 	property := schemaFor(typ)
+	if f.Tag.Get("nullable") == "true" {
+		property = apicontract.Schema{"anyOf": []apicontract.Schema{property, {"type": "null"}}}
+	}
 	if f.Tag.Get("required") == "true" && f.Type.Kind() == reflect.String {
 		property["minLength"] = 1
 	}

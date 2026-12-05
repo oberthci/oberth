@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -110,4 +111,53 @@ func workspaceValue(typ reflect.Type) reflect.Value {
 		v.SetUint(1)
 	}
 	return v
+}
+
+func TestWorkspaceIncompleteCountsMatchMCPSchema(t *testing.T) {
+	counts := model.IssueCounts{DeliveryIncomplete: true, Open: 1}
+	page := apicontract.IssuePage{DeliveryIncomplete: true, Issues: []model.Issue{}, Counts: counts,
+		Workspace: &model.IssueWorkspace{Counts: counts, Unassigned: counts,
+			Milestones: []model.MilestoneProgress{{Counts: &counts}}}}
+	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
+		b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: page}
+	})
+	r, err := api.Builtin(f.bindings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := rpc(f, "issue_list", map[string]any{"workspace": true})
+	assertSuccess(t, response)
+	var wire struct {
+		Result struct {
+			Content json.RawMessage `json:"structuredContent"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"landed", "released"} {
+		if strings.Count(string(wire.Result.Content), `"`+field+`":null`) != 4 {
+			t.Fatal("unknown counts became numbers", string(wire.Result.Content))
+		}
+	}
+	for _, tool := range listTools(t, r, admin()) {
+		if tool.Name != "issue_list" {
+			continue
+		}
+		raw, err := json.Marshal(tool.OutputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var schema map[string]any
+		var value any
+		if err = json.Unmarshal(raw, &schema); err != nil {
+			t.Fatal(err)
+		}
+		if err = json.Unmarshal(wire.Result.Content, &value); err != nil {
+			t.Fatal(err)
+		}
+		if errs := secondSchemaErrors(schema, value, "$"); len(errs) != 0 {
+			t.Fatal(errs)
+		}
+	}
 }

@@ -97,7 +97,9 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	cancel()
 	page.DeliveryIncomplete = evidenceErr != nil
 	if evidenceErr != nil && (f.WorkStatus == "landed" || f.WorkStatus == "released") {
-		return page, publicerr.New(publicerr.Unavailable, "delivery evidence incomplete", "Retry when delivery evidence is available.", nil)
+		problem := publicerr.New(publicerr.Unavailable, "delivery evidence incomplete", "Retry when delivery evidence is available.", nil)
+		problem.Detail = "Next: issue_list with the same filters when evidence is available; omit work_status to read issues meanwhile."
+		return page, problem
 	}
 	list.delivery = delivery
 	list.set, list.args = issueDeliverySet(scope, f, s.options.Clock(), delivery)
