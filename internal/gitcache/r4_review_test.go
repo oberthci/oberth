@@ -137,7 +137,9 @@ func TestThirdAdmittedPushWaitsForRepositoryGate(t *testing.T) {
 			Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 			Input:     receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/topic", NewSHA: f.Commit}),
 			Output:    io.Discard,
-			Deliver:   func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }})
+			Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+				return gitcache.ReceiveFeedback{}, nil
+			}})
 	}()
 	var unlock func()
 	select {
@@ -194,9 +196,9 @@ func TestThirdMissingHookProgramFailsClosed(t *testing.T) {
 				Repository: gittest.Repository, Actor: "agent", Fingerprint: "key", AlwaysRun: true,
 				Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 				Input:     receiveInput(t, f, f.Commit, next), Output: io.Discard,
-				Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+				Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 					delivered++
-					return nil, nil
+					return gitcache.ReceiveFeedback{}, nil
 				}})
 			head := f.Git(t, f.Store(), "rev-parse", "refs/heads/main")
 			t.Logf("receive: %v; admission called: %v; delivered: %d; default branch moved: %v",

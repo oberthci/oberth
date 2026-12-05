@@ -47,7 +47,10 @@ func TestRejectionWriteFailureStillRestoresRefs(t *testing.T) {
 		}
 	})
 	delivered := 0
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := c.Receive(t.Context(), r)
 	if !errors.Is(err, os.ErrPermission) {
 		t.Fatal("rejection persistence failure was lost", err)
@@ -85,7 +88,10 @@ func TestRollbackFailureShowsWholeFeedbackAndLogsNativeDetail(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := 0
-	retryCompletion(t, r.c, func(context.Context, gitcache.ReceiveEvent) ([]string, error) { calls++; return nil, nil })
+	retryCompletion(t, r.c, func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		calls++
+		return gitcache.ReceiveFeedback{}, nil
+	})
 	if calls != 0 {
 		t.Fatal("rejected event delivered", calls)
 	}

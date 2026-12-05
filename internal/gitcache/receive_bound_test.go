@@ -54,7 +54,10 @@ func checkCleanupDeadline(t *testing.T, damage string, unchanged bool) {
 		}
 	})
 	delivered := 0
-	request.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	request.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := c.Receive(ctx, request)
 	if release == nil || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("cleanup did not reach injected deadline", err)
@@ -98,7 +101,10 @@ func TestReceiveLaterPreparationRefusalRollsBackWholePush(t *testing.T) {
 		}
 	})
 	delivered := 0
-	request.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	request.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	if err := c.Receive(ctx, request); err == nil || release == nil {

@@ -36,7 +36,7 @@ func receivedConditionCase(t *testing.T, name string) {
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: ref, OldSHA: old, NewSHA: next})
 	at := sourcecontract.Revision{Repository: gittest.Repository, Commit: next}
 	id, called := "", false
-	r.Deliver = func(ctx context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(ctx context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		called, id = true, e.ID
 		if name == "wrong receive" {
 			id = "unrelated-receive"
@@ -52,7 +52,7 @@ func receivedConditionCase(t *testing.T, name string) {
 		}
 		head, reachable, err := c.ReceivedDefaultAncestor(ctx, at, id)
 		assertReceivedProof(t, name, next, receivedProof{head, reachable, err})
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	if err := c.Receive(t.Context(), r); err != nil || !called {
 		t.Fatal("receive did not reach delivery", called, err)

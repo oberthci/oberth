@@ -81,7 +81,9 @@ func TestServerStopAfterDeliverySaysTheVersionIsUsed(t *testing.T) {
 	r.AlwaysRun = true
 	r.Output, r.Diagnostics = &output, &output
 	r.Input = receiveBatchInput(t, f, []gitcache.RefUpdate{{Ref: p.tag.Name, NewSHA: p.tag.ObjectSHA}}, nil)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	done := make(chan error, 1)
 	go func() { done <- c.Receive(t.Context(), r) }()
 	<-delivered

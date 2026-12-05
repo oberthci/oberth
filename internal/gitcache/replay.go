@@ -22,7 +22,7 @@ func (
 	c *Cache,
 ) ReplayPending(
 	ctx context.Context,
-	deliver func(context.Context, ReceiveEvent) ([]string, error),
+	deliver func(context.Context, ReceiveEvent) (ReceiveFeedback, error),
 ) error {
 	paths, err := c.repositories()
 	if err != nil {
@@ -40,7 +40,7 @@ func (
 ) replay(
 	ctx context.Context,
 	p string,
-	deliver func(context.Context, ReceiveEvent) ([]string, error),
+	deliver func(context.Context, ReceiveEvent) (ReceiveFeedback, error),
 ) (
 	[]string,
 	error,
@@ -62,7 +62,7 @@ func (
 	}
 	if len(record.Event.Updates) > 0 {
 		delivered, deliveryErr := c.deliver(ctx, record.Event, deliver)
-		lines = append(lines, delivered...)
+		lines = append(lines, delivered.Lines...)
 		var abandoned *AbandonReceiveError
 		if errors.As(deliveryErr, &abandoned) {
 			return []string{abandoned.Error()}, c.abandonReceive(ctx, p, record.Event.Repository, record.Event.ID)
@@ -101,20 +101,17 @@ func (
 ) deliver(
 	ctx context.Context,
 	event ReceiveEvent,
-	deliver func(context.Context, ReceiveEvent) ([]string, error),
-) (
-	[]string,
-	error,
-) {
+	deliver func(context.Context, ReceiveEvent) (ReceiveFeedback, error),
+) (ReceiveFeedback, error) {
 	if deliver == nil {
-		return nil, refuse("receive consumer")
+		return ReceiveFeedback{}, refuse("receive consumer")
 	}
 	// Delivery can repeat after cancellation or a stop; consumers deduplicate by event ID.
-	lines, err := deliver(ctx, event)
+	feedback, err := deliver(ctx, event)
 	if err != nil {
-		return nil, &deliveryPendingError{err}
+		return ReceiveFeedback{}, &deliveryPendingError{err}
 	}
-	return lines, nil
+	return feedback, nil
 }
 
 func (c *Cache) recoverReceive(ctx context.Context, p string) (Reservation, []string, error) {
@@ -171,7 +168,7 @@ func (
 ) RetryReceive(
 	ctx context.Context,
 	repo string,
-	deliver func(context.Context, ReceiveEvent) ([]string, error),
+	deliver func(context.Context, ReceiveEvent) (ReceiveFeedback, error),
 ) error {
 	p, err := c.path(repo)
 	if err != nil {
@@ -190,7 +187,7 @@ func (
 ) replayRepository(
 	ctx context.Context,
 	p string,
-	deliver func(context.Context, ReceiveEvent) ([]string, error),
+	deliver func(context.Context, ReceiveEvent) (ReceiveFeedback, error),
 ) error {
 	slot := c.repositoryGate(p + "/receive")
 	if err := acquireContext(ctx, slot); err != nil {

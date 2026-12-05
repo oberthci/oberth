@@ -28,17 +28,17 @@ func TestPendingDeliveryDoesNotClaimUnreadPushWasSaved(t *testing.T) {
 	input := &unreadPush{t: t}
 	r := gateReceive(f)
 	r.Input = input
-	if err := c.ReplayPending(t.Context(), func(_ context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+	if err := c.ReplayPending(t.Context(), func(_ context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		if e.ID != record.Event.ID {
 			t.Error("another receive was replayed")
 		}
-		return nil, io.ErrClosedPipe
+		return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
 	}); err == nil {
 		t.Fatal("broken delivery was not set aside")
 	}
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("new push retried a set-aside delivery")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	err = c.Receive(t.Context(), r)
 	if err == nil || !strings.Contains(err.Error(), "previous push needs attention") || !strings.Contains(err.Error(), "oberth receive outbox") || strings.Contains(err.Error(), "push saved") {

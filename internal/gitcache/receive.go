@@ -31,6 +31,13 @@ type ReleaseAdmission struct {
 	DefaultBranch string `json:"default_branch"`
 	SHA           string `json:"sha"`
 }
+
+// ReceiveFeedback separates display lines from the refs those lines describe.
+type ReceiveFeedback struct {
+	Lines []string
+	Refs  []string
+}
+
 type ReceiveEvent struct {
 	ID          string           `json:"id"`
 	Actor       string           `json:"actor"`
@@ -63,10 +70,10 @@ type ReceiveRequest struct {
 	Output, Diagnostics io.Writer
 	Begin               func()
 	End                 func()
-	// Deliver's nil error acknowledges durably saved runs. Its lines name each
-	// ref and run or no-run reason. Missing refs receive a lookup command; an
+	// Deliver's nil error acknowledges durably saved runs. Its structured Refs
+	// list names the refs covered by its lines. Missing refs receive a lookup command; an
 	// error retains the replay record and roots.
-	Deliver func(context.Context, ReceiveEvent) ([]string, error)
+	Deliver func(context.Context, ReceiveEvent) (ReceiveFeedback, error)
 }
 
 // BeginReceive serializes repository admission after recovering earlier receives.
@@ -166,37 +173,38 @@ func (c *Cache) abortUndelivered(d *receiveDelivery) {
 }
 func (c *Cache) deliverPush(ctx context.Context, p string, r ReceiveRequest, delivery *receiveDelivery) error {
 	var updates []RefUpdate
+	var named []string
 	deliver := r.Deliver
 	if deliver != nil {
-		deliver = func(ctx context.Context, e ReceiveEvent) ([]string, error) {
+		deliver = func(ctx context.Context, e ReceiveEvent) (ReceiveFeedback, error) {
 			if e.ID == delivery.passed {
 				delivery.reached = true
 			}
 			updates = e.Updates
-			return r.Deliver(ctx, e)
+			feedback, err := r.Deliver(ctx, e)
+			if err == nil {
+				named = feedback.Refs
+			}
+			return feedback, err
 		}
 	}
 	lines, err := c.replay(ctx, p, deliver)
 	if err == nil && len(lines) == 0 && len(updates) == 0 {
 		lines = []string{"no refs changed; nothing ran."}
 	}
-	return errors.Join(err, writeFeedback(r.Diagnostics, completeRunFeedback(lines, updates)))
+	return errors.Join(err, writeFeedback(r.Diagnostics, completeRunFeedback(r.Repository, lines, updates, named)))
 }
 
 // A durable acknowledgement can have no presentation (for example a replay
 // containing only skipped refs). Never let that turn an applied push silent.
-func completeRunFeedback(lines []string, updates []RefUpdate) []string {
-	named := make(map[string]bool, len(updates))
-	for _, line := range lines {
-		for _, whole := range strings.Split(line, "\n") {
-			if end := strings.IndexAny(whole, ": "); end >= 0 {
-				named[whole[:end]] = true
-			}
-		}
+func completeRunFeedback(repo string, lines []string, updates []RefUpdate, refs []string) []string {
+	named := make(map[string]bool, len(refs))
+	for _, ref := range refs {
+		named[ref] = true
 	}
 	for _, u := range updates {
 		if !named[u.Ref] {
-			lines = append(lines, u.Ref+": run result is pending. "+publicerr.RunListCommand(u.Ref))
+			lines = append(lines, u.Ref+": run result is pending. "+publicerr.RunListCommand(repo, u.Ref))
 		}
 	}
 	return lines

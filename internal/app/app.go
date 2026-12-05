@@ -138,5 +138,5 @@ func (s *Submitter) prepareStart(ctx context.Context, q service.StartRequest) (a
 	request.RequestedFile, request.Assist = run.Request.RequestedFile, run.Request.Assist
 	request.AssistDefault = run.Request.AssistDefault
 	run.Request, run.RerunOf, run.PromotionID = request, q.RerunOf, q.PromotionID
-	return acceptance{BatchAcceptance: stateport.BatchAcceptance{ReceiveID: run.Request.ReceiveID, Repository: run.Request.Repo, Actor: run.Request.Actor.Clone(), Runs: []stateport.Acceptance{run}}, Result: PushResult{Outcomes: []Outcome{{Ref: r.Ref.Name, RunID: r.RunID, State: "accepted"}}}}, nil
+	return acceptance{BatchAcceptance: stateport.BatchAcceptance{ReceiveID: run.Request.ReceiveID, Repository: run.Request.Repo, Actor: run.Request.Actor.Clone(), Runs: []stateport.Acceptance{run}}, Result: PushResult{Outcomes: []Outcome{{Repo: r.Repository, Ref: r.Ref.Name, RunID: r.RunID, State: "accepted"}}}}, nil
 }

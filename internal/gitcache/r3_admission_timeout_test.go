@@ -60,7 +60,9 @@ func TestAdmissionTimeoutReleasesReceiveWithoutCallerDeadline(t *testing.T) {
 	request.AlwaysRun = true
 	request.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/feature", NewSHA: f.Commit})
 	request.Output = io.Discard
-	request.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	request.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	var diagnostics bytes.Buffer
 	request.Diagnostics = &diagnostics
 	done := make(chan error, 1)
@@ -96,7 +98,9 @@ func checkTimedOutAdmission(t *testing.T, c *gitcache.Cache, scoped *gitcache.Re
 	request := gateReceive(f)
 	request.AlwaysRun = true
 	request.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/next", NewSHA: f.Commit})
-	request.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	request.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), request); err != nil {
 		t.Fatal("next push was blocked by abandoned callback", err)
 	}

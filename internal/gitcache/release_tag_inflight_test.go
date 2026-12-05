@@ -72,9 +72,9 @@ func releaseTagReceive(t *testing.T, p *releaseTagPush, configure func(*gitcache
 	r.Output, r.Diagnostics = output, output
 	r.AlwaysRun = true
 	r.Input = receiveBatchInput(t, f, []gitcache.RefUpdate{{Ref: p.tag.Name, NewSHA: p.tag.ObjectSHA}}, nil)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		p.delivered++
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	return c, r, output
 }

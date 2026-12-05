@@ -52,9 +52,9 @@ func checkAbandonPreparation(t *testing.T, damage string) {
 	if got := f.Git(t, f.Store(), "for-each-ref", "--format=%(objectname)", "refs/heads/topic"); got != want {
 		t.Fatal("abandon ignored deletion preparation", got, want)
 	}
-	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("abandoned receive delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	})
 	if completionState(t, f) != "absent" {
 		t.Fatal("abandon did not remove record")

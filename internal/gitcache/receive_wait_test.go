@@ -75,13 +75,13 @@ func TestHealthyPendingDeliveryCompletesUnderFourPushes(t *testing.T) {
 	for i := range 4 {
 		r := newBranchRequest(t, f, fmt.Sprintf("next-%d", i))
 		started := make(chan struct{})
-		r.Deliver = func(ctx context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+		r.Deliver = func(ctx context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 			if e.ID == record.Event.ID {
 				pending++
-				return nil, finishTimedDelivery(ctx, clock, started)
+				return gitcache.ReceiveFeedback{}, finishTimedDelivery(ctx, clock, started)
 			}
 			following++
-			return nil, nil
+			return gitcache.ReceiveFeedback{}, nil
 		}
 		done := make(chan error, 1)
 		go func() { done <- c.Receive(t.Context(), r) }()
@@ -108,10 +108,10 @@ func TestWaitingPusherCannotCancelPendingDelivery(t *testing.T) {
 	r.Input = &unreadPush{t: t}
 	started := make(chan struct{})
 	var delivered atomic.Bool
-	r.Deliver = func(ctx context.Context, _ gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(ctx context.Context, _ gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		err := finishTimedDelivery(ctx, clock, started)
 		delivered.Store(err == nil)
-		return nil, err
+		return gitcache.ReceiveFeedback{}, err
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -161,6 +161,8 @@ func newBranchRequest(t *testing.T, f *gittest.Fixture, name string) gitcache.Re
 	r := completionRequest(t, f, f.Commit)
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/" + name, NewSHA: f.Commit})
 	r.Output, r.Diagnostics = io.Discard, io.Discard
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	return r
 }

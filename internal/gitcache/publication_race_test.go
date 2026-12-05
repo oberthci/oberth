@@ -81,8 +81,8 @@ func runPublicationRace(t *testing.T, first string) {
 					gitcache.RefUpdate{Ref: "refs/heads/topic", OldSHA: old, NewSHA: next},
 				),
 				Output: io.Discard,
-				Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
-					return nil, nil
+				Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+					return gitcache.ReceiveFeedback{}, nil
 				},
 			},
 		)

@@ -46,9 +46,9 @@ func checkUnpreparedAbandon(t *testing.T, state string) {
 	if completionState(t, f) != "absent" || f.Git(t, f.Store(), "rev-parse", "refs/heads/topic") != f.Commit {
 		t.Fatal("abandon discarded an unprepared receive without restoring it")
 	}
-	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("abandoned unprepared receive delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	})
 	pushAfterAbandon(t, c, f, f.Commit)
 }
@@ -122,9 +122,9 @@ func TestAbandonUnpreparedAfterNativeStopAndFaultyRestart(t *testing.T) {
 	if completionState(t, f) != "absent" || f.Git(t, f.Store(), "rev-parse", "refs/heads/topic") != f.Commit {
 		t.Fatal("first-operation abandon left the unprepared native update")
 	}
-	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("abandoned native update delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	})
 	pushAfterAbandon(t, c, f, f.Commit)
 }

@@ -57,7 +57,10 @@ func checkCompletionMatrix(t *testing.T, damage, shape string) {
 		request.Output = writer
 	}
 	delivered := 0
-	request.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	request.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := c.Receive(ctx, request)
 	accepted := matrixAccepted(damage, shape)
 	assertMatrixRefs(t, f, before, accepted && shape != "same" && shape != "flush")

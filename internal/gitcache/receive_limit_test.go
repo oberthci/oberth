@@ -34,9 +34,9 @@ func checkReceivePackLimit(t *testing.T, sideband bool) {
 	if sideband {
 		enableReceiveSideband(t, &r)
 	}
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("oversized pack delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	var feedback, protocol bytes.Buffer
 	r.Diagnostics, r.Output = &feedback, &protocol
@@ -82,9 +82,9 @@ func TestReceiveReferenceLimitNamesBound(t *testing.T) {
 	r := fourthAgentPush(t, f, updates, nil)
 	var feedback bytes.Buffer
 	r.Diagnostics = &feedback
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("over-limit refs delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	_ = c.Receive(t.Context(), r)
 	if !strings.Contains(feedback.String(), "push has more than 256 refs") {

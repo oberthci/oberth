@@ -222,7 +222,7 @@ func TestDeliveryWaitExpiresOnlyAfterSavedAcceptance(t *testing.T) {
 	if got.err != nil || got.result.Outcomes[0].State != "accepted" || f.creates.Load() != 0 {
 		t.Fatal(got)
 	}
-	if lines := strings.Join(got.result.Lines(), "\n"); !strings.Contains(lines, "refs/heads/topic r1: run accepted.") || !strings.Contains(lines, "oberth run list --ref 'refs/heads/topic'") {
+	if lines := strings.Join(got.result.Lines(), "\n"); !strings.Contains(lines, "refs/heads/topic r1: run accepted.") || !strings.Contains(lines, "oberth run list --repo 'origin/team/widget' --ref 'refs/heads/topic'") {
 		t.Fatal("feedback timeout lost the run or its lookup command", lines)
 	}
 	releaseOnce.Do(func() { close(release) })

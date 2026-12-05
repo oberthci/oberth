@@ -60,7 +60,9 @@ func blockedReadReceive(t *testing.T, e *reviewEnv) (gitcache.Reservation, strin
 	e.f.Write(t, "reader.txt", []byte("source"))
 	e.f.CommitFile(t, "reader")
 	r := agent(e.f)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, io.ErrClosedPipe }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
+	}
 	if res := e.push(t, r, remote, "HEAD:refs/heads/feature"); res.err == nil {
 		t.Fatal("receive did not stay pending")
 	}

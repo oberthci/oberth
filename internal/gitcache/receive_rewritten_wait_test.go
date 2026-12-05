@@ -37,7 +37,10 @@ func TestDefaultPushWaitsForSlowRewrittenHead(t *testing.T) {
 	r.Input = receiveRefInput(t, x.f, gitcache.RefUpdate{Ref: "refs/heads/main", NewSHA: next})
 	r.Output, r.Diagnostics = io.Discard, &diagnostics
 	delivered := false
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered = true; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered = true
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	start := (clock.RealClock{}).Now()
 	err := x.c.Receive(t.Context(), r)
 	elapsed := (clock.RealClock{}).Since(start)
@@ -84,7 +87,10 @@ func checkDefaultPushRequiresLiveHead(t *testing.T, saved bool) {
 	r.Input = receiveRefInput(t, x.f, gitcache.RefUpdate{Ref: "refs/heads/main", NewSHA: next})
 	r.Output, r.Diagnostics = io.Discard, io.Discard
 	delivered := false
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered = true; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered = true
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := x.c.Receive(t.Context(), r)
 	if err == nil || delivered || !strings.Contains(err.Error(), gitcache.ReasonForgeSilent) {
 		t.Fatalf("cached head replaced the live rewritten-head check: delivered=%t err=%v", delivered, err)

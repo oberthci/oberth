@@ -42,7 +42,10 @@ func checkPreparationFailure(t *testing.T, fault string) {
 		}
 	})
 	delivered := 0
-	request.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	request.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := c.Receive(t.Context(), request)
 	if err == nil || ends.Load() < 1 || strings.Contains(status.String(), "ok refs/heads/topic") {
 		t.Fatal("preparation failure allowed a native commit", err, status.String())

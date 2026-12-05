@@ -92,10 +92,10 @@ func TestReviewSecondReceiveCrash(t *testing.T) {
 			reviewFault(t, f, map[string]any{"args": []string{"receive-pack"}, "needle": "refs/heads/topic", "phase": phase})
 			delivered := 0
 			var saved gitcache.ReceiveEvent
-			deliver := func(_ context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+			deliver := func(_ context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 				delivered++
 				saved = e
-				return nil, nil
+				return gitcache.ReceiveFeedback{}, nil
 			}
 			done := make(chan error, 1)
 			go func() {

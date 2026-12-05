@@ -22,9 +22,9 @@ func checkManualReceiveRepair(t *testing.T, shape string) {
 	t.Helper()
 	f, c, record := manualReceiveRepair(t, shape)
 	_, readErr := c.ResolveRef(t.Context(), gittest.Repository, "refs/heads/main")
-	deliver := func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	deliver := func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("unsettled receive delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	failures := []error{c.RetryReceive(t.Context(), gittest.Repository, deliver), c.AbandonReceive(t.Context(), gittest.Repository, record.Event.ID)}
 	if shape == "outside-writer" {

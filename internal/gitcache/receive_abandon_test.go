@@ -65,9 +65,9 @@ func inspectCorruptReceive(t *testing.T, c *gitcache.Cache, expected string) git
 		t.Fatal("corruption changed a recoverable event identity")
 	}
 	calls := 0
-	err = c.RetryReceive(t.Context(), gittest.Repository, func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	err = c.RetryReceive(t.Context(), gittest.Repository, func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		calls++
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	})
 	var corrupt *gitcache.CorruptReceiveError
 	if !errors.As(err, &corrupt) || calls != 0 {
@@ -82,7 +82,10 @@ func pushAfterAbandon(t *testing.T, c *gitcache.Cache, f *gittest.Fixture, old s
 	next := f.CommitFile(t, "ordinary")
 	r := fourthAgentPush(t, f, []gitcache.RefUpdate{{Ref: "refs/heads/topic", OldSHA: old, NewSHA: next}}, nil)
 	calls := 0
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { calls++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		calls++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), r); err != nil || calls != 1 {
 		t.Fatal("abandoned record blocked an ordinary push", err, calls)
 	}
@@ -103,7 +106,9 @@ func pendingAbandonReceive(t *testing.T, c *gitcache.Cache, f *gittest.Fixture) 
 	f.Write(t, "abandon.txt", []byte("pending source"))
 	next := f.CommitFile(t, "pending")
 	r := completionRequest(t, f, next)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, io.ErrClosedPipe }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
+	}
 	if err := c.Receive(t.Context(), r); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal("receive was not left pending", err)
 	}

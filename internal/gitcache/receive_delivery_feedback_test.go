@@ -52,9 +52,9 @@ func blockedDeliveryReceive(t *testing.T) (*gittest.Fixture, *gitcache.Cache, st
 			}
 		}
 	})
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("blocked restoration reached delivery")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	err := c.Receive(t.Context(), r)
 	var reported interface{ Reported() bool }
@@ -85,9 +85,9 @@ func TestDeliverPushRepairDoesNotDeliverARefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	var events []gitcache.ReceiveEvent
-	retryCompletion(t, c, func(_ context.Context, event gitcache.ReceiveEvent) ([]string, error) {
+	retryCompletion(t, c, func(_ context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		events = append(events, event)
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	})
 	if len(events) != 1 || events[0].ID != record.Event.ID || len(events[0].Updates) != 1 || events[0].Updates[0].Ref != "refs/heads/topic" || events[0].Updates[0].NewSHA != "" {
 		t.Fatal("delivery included an unprepared reference", events)

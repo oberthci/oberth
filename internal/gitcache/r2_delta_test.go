@@ -122,10 +122,8 @@ func TestDeltaKilledKeepPreservesLiveQuarantine(t *testing.T) {
 						NewSHA: next}),
 				Output: io.Discard,
 				Deliver: func(context.Context,
-					gitcache.ReceiveEvent) ([]string,
-					error) {
-					return nil,
-						nil
+					gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+					return gitcache.ReceiveFeedback{}, nil
 				}})
 	}()
 	select {
@@ -349,7 +347,9 @@ func TestDeltaAdmissionHasBoundedNativeWork(t *testing.T) {
 		Repository: gittest.Repository, Actor: "a", Fingerprint: "f", AlwaysRun: true,
 		Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 		Input:     receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/topic", NewSHA: f.Commit}), Output: io.Discard,
-		Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil },
+		Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+			return gitcache.ReceiveFeedback{}, nil
+		},
 	})
 	if err != nil || calls != 1 {
 		t.Fatal("admission did not complete once", calls, err)

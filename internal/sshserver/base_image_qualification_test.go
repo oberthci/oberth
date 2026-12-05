@@ -244,7 +244,9 @@ func (r *baseRuntime) run(ctx context.Context, s Session) error {
 	}
 	return c.Receive(ctx, gitcache.ReceiveRequest{Repository: s.Command.Repository, Actor: s.Identity.Actor, Fingerprint: s.Identity.Fingerprint, AllowDefault: true, AlwaysRun: true,
 		Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: r.environment.f.Commit}, Input: s.Input, Output: s.Output, Diagnostics: s.Diagnostics, Begin: s.Begin, End: s.End,
-		Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }})
+		Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+			return gitcache.ReceiveFeedback{}, nil
+		}})
 }
 
 func baseCommand(r *baseRuntime, directory string, args ...string) *exec.Cmd {

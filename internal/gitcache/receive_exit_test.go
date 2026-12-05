@@ -39,7 +39,7 @@ func completionRequest(t *testing.T, f *gittest.Fixture, next string) gitcache.R
 	}
 }
 
-func retryCompletion(t *testing.T, c *gitcache.Cache, deliver func(context.Context, gitcache.ReceiveEvent) ([]string, error)) {
+func retryCompletion(t *testing.T, c *gitcache.Cache, deliver func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error)) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -134,12 +134,12 @@ func checkTransportUnwinding(t *testing.T, damage, exit string) {
 		}
 	})
 	delivered := 0
-	request.Deliver = func(ctx context.Context, _ gitcache.ReceiveEvent) ([]string, error) {
+	request.Deliver = func(ctx context.Context, _ gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		if ctx.Err() != nil {
 			t.Error("transport cancelled accepted delivery", ctx.Err())
 		}
 		delivered++
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	var err error
 	var panicked any
@@ -182,7 +182,7 @@ type completionExpectation struct {
 	next      string
 	accepted  bool
 	delivered *int
-	deliver   func(context.Context, gitcache.ReceiveEvent) ([]string, error)
+	deliver   func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error)
 }
 
 func assertCompletedPush(t *testing.T, c *gitcache.Cache, f *gittest.Fixture, want completionExpectation) {
@@ -225,7 +225,10 @@ func checkCommittedAcknowledgement(t *testing.T, damage string, gone bool) {
 	var once sync.Once
 	request.Begin = func() { once.Do(func() { disconnectCommittedHook(t, f, damage) }) }
 	delivered := 0
-	request.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	request.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	err := c.Receive(ctx, request)
@@ -273,7 +276,7 @@ func checkAcknowledgementFeedback(t *testing.T, diagnostics ackDiagnostics, logg
 			t.Fatal("closed diagnostics failure was not logged", logged)
 		}
 	}
-	want += "refs/heads/topic: run result is pending. oberth run list --ref 'refs/heads/topic'\n"
+	want += "refs/heads/topic: run result is pending. oberth run list --repo 'origin/team/widget' --ref 'refs/heads/topic'\n"
 	if diagnostics.String() != want || !strings.Contains(strings.Join(logged, "\n"), "broken pipe") {
 		t.Fatal("accepted acknowledgement feedback or native failure lost", diagnostics.String(), logged)
 	}

@@ -24,9 +24,9 @@ func TestUnwrittenRefusalIsLostAcrossRestart(t *testing.T) {
 	// Reopening has only durable evidence; no operation first saves the refusal.
 	c = reviewNew(t, reviewConfig(t, f))
 	var events []gitcache.ReceiveEvent
-	retryCompletion(t, c, func(_ context.Context, event gitcache.ReceiveEvent) ([]string, error) {
+	retryCompletion(t, c, func(_ context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		events = append(events, event)
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	})
 	assertPreparedTransaction(t, f, events)
 	if events[0].ID != record.Event.ID {

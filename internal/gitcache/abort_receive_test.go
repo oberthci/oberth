@@ -50,10 +50,10 @@ func checkAbortedReceive(t *testing.T, mode string) {
 	r := gateReceive(f)
 	r.AlwaysRun = true
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/feature", NewSHA: f.Commit})
-	r.Deliver = func(_ context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(_ context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		delivered++
 		delete(stash, e.ID)
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	var output bytes.Buffer
 	r.Output = &output

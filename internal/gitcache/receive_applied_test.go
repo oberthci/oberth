@@ -55,7 +55,10 @@ func TestReceiveUnchangedCommandHasNoEvent(t *testing.T) {
 	calls := 0
 	push := func(old, new string) {
 		r := fourthAgentPush(t, f, []gitcache.RefUpdate{{Ref: "refs/heads/topic", OldSHA: old, NewSHA: new}}, nil)
-		r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { calls++; return nil, nil }
+		r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+			calls++
+			return gitcache.ReceiveFeedback{}, nil
+		}
 		if err := c.Receive(t.Context(), r); err != nil {
 			t.Fatal(err)
 		}

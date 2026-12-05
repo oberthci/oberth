@@ -28,13 +28,13 @@ func TestReceiveRecordWaitsForSavedRunsAcknowledgement(t *testing.T) {
 	finishSave := make(chan struct{})
 	var once sync.Once
 	release := func() { once.Do(func() { close(finishSave) }) }
-	r.Deliver = func(ctx context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(ctx context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		entered <- e
 		select {
 		case <-finishSave:
-			return nil, io.ErrClosedPipe
+			return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
 		case <-ctx.Done():
-			return nil, context.Cause(ctx)
+			return gitcache.ReceiveFeedback{}, context.Cause(ctx)
 		}
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -53,11 +53,11 @@ func TestReceiveRecordWaitsForSavedRunsAcknowledgement(t *testing.T) {
 	_ = c.Close()
 	restarted := receiveCache(t, f, nil)
 	saved := false
-	if err := restarted.ReplayPending(t.Context(), func(ctx context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+	if err := restarted.ReplayPending(t.Context(), func(ctx context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		assertReadyReceive(ctx, t, restarted, e)
 		assertAttribution(t, e, event)
 		saved = true
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -107,12 +107,12 @@ func TestRetryDeliveryDoesNotRewriteReceiveRecord(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(f.Store(), 0700) })
 	calls := 0
 	for range 3 {
-		err = c.RetryReceive(t.Context(), gittest.Repository, func(_ context.Context, event gitcache.ReceiveEvent) ([]string, error) {
+		err = c.RetryReceive(t.Context(), gittest.Repository, func(_ context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 			calls++
 			if event.ID != record.Event.ID {
 				t.Error("delivery changed identity", event.ID)
 			}
-			return nil, io.ErrClosedPipe
+			return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
 		})
 		if !errors.Is(err, io.ErrClosedPipe) {
 			t.Fatal("retry required a record write before delivery", err)
@@ -125,7 +125,9 @@ func TestRetryDeliveryDoesNotRewriteReceiveRecord(t *testing.T) {
 	if err = os.Chmod(f.Store(), 0700); err != nil {
 		t.Fatal(err)
 	}
-	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil })
+	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	})
 	if completionState(t, f) != "absent" {
 		t.Fatal("acknowledged retry did not settle")
 	}

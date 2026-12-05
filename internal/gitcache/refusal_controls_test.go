@@ -47,7 +47,9 @@ func TestPendingReceiveFencesFetchRemoveAndArchive(t *testing.T) {
 	r := gateReceive(f)
 	r.Admission.SHA = ""
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/topic", OldSHA: f.Commit})
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, io.ErrClosedPipe }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
+	}
 	if err := c.Receive(t.Context(), r); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal(err)
 	}

@@ -69,10 +69,10 @@ func (p *releaseTagPush) gate(t *testing.T, timeout time.Duration, admit func(co
 	r.Output, r.Diagnostics = &p.output, &p.output
 	r.AlwaysRun = true
 	r.Input = receiveBatchInput(t, f, []gitcache.RefUpdate{{Ref: p.tag.Name, NewSHA: p.tag.ObjectSHA}}, nil)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		p.delivered++
 		p.forgeThen = p.forgeTag()
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	return c.Receive(t.Context(), r)
 }

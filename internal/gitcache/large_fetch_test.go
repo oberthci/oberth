@@ -434,7 +434,9 @@ func (x *pushFixture) push(t *testing.T, f *gittest.Fixture, repo, ref string) (
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: ref, NewSHA: f.Commit})
 	r.Output = io.Discard
 	r.Diagnostics = &diagnostics
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := x.c.Receive(t.Context(), r)
 	return diagnostics.String(), err
 }

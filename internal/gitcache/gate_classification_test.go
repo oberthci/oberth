@@ -86,7 +86,9 @@ func checkGateClassification(t *testing.T, code publicerr.Code) {
 	}
 	fail = false
 	r.Input = receiveRefInput(t, f, change)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err = c.Receive(t.Context(), r); err != nil {
 		t.Fatal("retry blocked", err)
 	}

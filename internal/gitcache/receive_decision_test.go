@@ -31,7 +31,10 @@ func TestNativeReceiveExitRejectsCommittedRefs(t *testing.T) {
 	status := &completionStatus{}
 	r.Output = status
 	delivered := 0
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), r); err == nil || !status.seen.Load() {
 		t.Fatal("native exit did not follow committed status", err, status.seen.Load())
 	}

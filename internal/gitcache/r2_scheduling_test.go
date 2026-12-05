@@ -228,7 +228,9 @@ func TestGateDeadlineReleasesReceiveAndRevokesLateSource(t *testing.T) {
 	r.AlwaysRun = true
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/next", NewSHA: f.Commit})
 	r.Output = io.Discard
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), r); err != nil {
 		t.Fatal("receive slot retained by late callback", err)
 	}

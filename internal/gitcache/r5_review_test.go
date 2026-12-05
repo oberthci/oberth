@@ -19,7 +19,9 @@ func fourthAgentPush(
 		Repository: gittest.Repository, Actor: "agent", Fingerprint: "key", AlwaysRun: true,
 		Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 		Input:     receiveBatchInput(t, f, updates, options), Output: io.Discard,
-		Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }}
+		Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+			return gitcache.ReceiveFeedback{}, nil
+		}}
 }
 func fourthCrashFixture(t *testing.T) (*gittest.Fixture, *gitcache.Cache, gitcache.Config, string) {
 	t.Helper()

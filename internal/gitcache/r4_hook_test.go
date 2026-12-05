@@ -79,7 +79,10 @@ func assertUncheckedRefused(t *testing.T, c *gitcache.Cache, f *gittest.Fixture)
 		Repository: gittest.Repository, Actor: "agent", Fingerprint: "key",
 		AlwaysRun: true, Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 		Input: receiveInput(t, f, f.Commit, next), Output: io.Discard,
-		Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }})
+		Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+			delivered++
+			return gitcache.ReceiveFeedback{}, nil
+		}})
 	if err == nil || delivered != 0 {
 		t.Fatal("unchecked receive acknowledged", err, delivered)
 	}

@@ -61,9 +61,9 @@ func TestReleaseAdmissionHonorsReceiveRecoveryFence(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			c, p := unrecoveredReleaseCache(t, kind)
 			const repo = "origin/team/widget"
-			unlock, err := c.BeginReceive(t.Context(), ReceiveRequest{Repository: repo, Deliver: func(context.Context, ReceiveEvent) ([]string, error) {
+			unlock, err := c.BeginReceive(t.Context(), ReceiveRequest{Repository: repo, Deliver: func(context.Context, ReceiveEvent) (ReceiveFeedback, error) {
 				t.Error("unrecoverable receive was delivered")
-				return nil, nil
+				return ReceiveFeedback{}, nil
 			}})
 			if err == nil {
 				unlock()

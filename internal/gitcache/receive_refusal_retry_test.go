@@ -27,9 +27,9 @@ func TestRefusedReceiveSurvivesFailedRejectionAndRollback(t *testing.T) {
 func checkRefusedStorageRecovery(t *testing.T, abandon bool) {
 	t.Helper()
 	f, c, next := refuseWithBrokenStorage(t)
-	deliver := func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	deliver := func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("refused event delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	if err := os.Chmod(f.Store(), 0700); err != nil {
 		t.Fatal(err)
@@ -78,7 +78,10 @@ func refuseWithBrokenStorage(t *testing.T) (*gittest.Fixture, *gitcache.Cache, s
 	var feedback bytes.Buffer
 	r.Diagnostics = &feedback
 	calls := 0
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { calls++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		calls++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := c.Receive(t.Context(), r)
 	if calls != 0 || !errors.Is(err, os.ErrPermission) || !strings.Contains(feedback.String(), "push refused; rollback is blocked.") {
 		t.Fatal("fault did not refuse preparation and rollback", err, feedback.String())
@@ -133,8 +136,8 @@ func TestAbandonFirstUsesRefusalThatCouldNotBeWritten(t *testing.T) {
 		}
 		return c.AbandonReceive(t.Context(), gittest.Repository, record.Event.ID)
 	})
-	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("abandoned refusal was delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	})
 }

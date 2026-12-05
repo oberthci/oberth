@@ -43,9 +43,9 @@ func checkTransactionPreparation(t *testing.T, stopped bool) {
 		{Ref: "refs/heads/new", NewSHA: next},
 	}, nil)
 	var events []gitcache.ReceiveEvent
-	deliver := func(_ context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+	deliver := func(_ context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		events = append(events, e)
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	if stopped {
 		if err := c.Close(); err != nil {
@@ -138,9 +138,9 @@ func TestReceiveEmptyPreparationNamesRestoredReference(t *testing.T) {
 	}
 	var status, feedback bytes.Buffer
 	r.Output, r.Diagnostics = &status, &feedback
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("empty preparation delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	if err := c.Receive(t.Context(), r); err != nil {
 		t.Fatal(err)

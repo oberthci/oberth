@@ -17,8 +17,8 @@ import (
 )
 
 type Outcome struct {
-	Ref, RunID, State, File, WatchURL string
-	Problem                           *Refusal
+	Repo, Ref, RunID, State, File, WatchURL string
+	Problem                                 *Refusal
 }
 type PushResult struct {
 	Outcomes      []Outcome
@@ -103,7 +103,7 @@ func (s *Submitter) preparePush(ctx context.Context, r Receive, replay bool) (ac
 		request.Actor, request.Trigger, request.Release = d.Request.Actor.Clone(), d.Request.Trigger, d.Release
 		request.ReleaseHead = d.ReleaseHead
 		a.Actor = request.Actor.Clone()
-		out := Outcome{Ref: u.Request.Ref.Name, State: d.Action}
+		out := Outcome{Repo: u.Request.Repository, Ref: u.Request.Ref.Name, State: d.Action}
 		if d.Action != "run" {
 			a.skip(d)
 			continue
@@ -210,7 +210,7 @@ func (a *acceptance) skip(d service.Decision) {
 		deletion.Request, deletion.Publication = deletion.Request.Clone(), deletion.Publication.Clone()
 		a.Deletions = append(a.Deletions, deletion)
 	}
-	a.Result.Outcomes = append(a.Result.Outcomes, Outcome{Ref: d.Request.Ref, State: d.Action})
+	a.Result.Outcomes = append(a.Result.Outcomes, Outcome{Repo: d.Request.Repo, Ref: d.Request.Ref, State: d.Action})
 }
 func (a *acceptance) problem(problems *PushRefusal, r Request, e *Refusal, replay bool) error {
 	if !replay {
@@ -229,7 +229,7 @@ func (a *acceptance) problem(problems *PushRefusal, r Request, e *Refusal, repla
 		request.ReceiveID = a.ReceiveID
 		a.Runs = append(a.Runs, stateport.Acceptance{Request: request, Rejected: &stateport.RejectedAdmission{ID: r.RunID, Findings: findings, Failure: stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Retry: stepmodel.RetryHint{Action: stepmodel.RetryRerun}}}})
 	}
-	a.Result.Outcomes = append(a.Result.Outcomes, Outcome{Ref: r.Ref.Name, RunID: r.RunID, State: "failed", File: e.File, Problem: e})
+	a.Result.Outcomes = append(a.Result.Outcomes, Outcome{Repo: r.Repository, Ref: r.Ref.Name, RunID: r.RunID, State: "failed", File: e.File, Problem: e})
 	return nil
 }
 
@@ -365,6 +365,15 @@ func (r PushResult) Lines() []string {
 	return lines
 }
 
+// Refs returns the exact refs represented by the delivery outcomes.
+func (r PushResult) Refs() []string {
+	refs := make([]string, 0, len(r.Outcomes))
+	for _, outcome := range r.Outcomes {
+		refs = append(refs, outcome.Ref)
+	}
+	return refs
+}
+
 func (o Outcome) line() string {
 	problem := o.Problem
 	if problem == nil {
@@ -378,7 +387,7 @@ func (o Outcome) line() string {
 	}
 	line := problem.Error()
 	if o.State == "accepted" {
-		line = join(o.Ref, o.RunID) + ": " + sentence(messages()["accepted"].reason) + " " + publicerr.RunListCommand(o.Ref)
+		line = join(o.Ref, o.RunID) + ": " + sentence(messages()["accepted"].reason) + " " + publicerr.RunListCommand(o.Repo, o.Ref)
 		if o.Problem != nil {
 			line += "\n" + problem.Error()
 		}
@@ -394,7 +403,7 @@ func (o Outcome) line() string {
 func (s *Submitter) feedback(runs []stateport.Run) PushResult {
 	var result PushResult
 	for _, r := range runs {
-		out := Outcome{Ref: r.Ref, RunID: r.ID, State: "accepted", File: r.Admission.SelectedFile, WatchURL: strings.TrimRight(s.d.PublicURL, "/") + "/runs/" + r.ID}
+		out := Outcome{Repo: r.Repo, Ref: r.Ref, RunID: r.ID, State: "accepted", File: r.Admission.SelectedFile, WatchURL: strings.TrimRight(s.d.PublicURL, "/") + "/runs/" + r.ID}
 		if r.Origin.NativeUID() != "" {
 			out.State = "started"
 		}

@@ -60,7 +60,9 @@ func TestStuckAdmissionLogNamesTheRepository(t *testing.T) {
 	r.AlwaysRun = true
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/feature", NewSHA: f.Commit})
 	r.Output, r.Diagnostics = io.Discard, io.Discard
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), r); err == nil {
 		t.Fatal("a stuck admission was admitted")
 	}

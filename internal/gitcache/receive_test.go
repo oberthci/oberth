@@ -181,8 +181,8 @@ func replayReader(
 	c *gitcache.Cache,
 	next string,
 	state *replayState,
-) func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
-	return func(ctx context.Context, event gitcache.ReceiveEvent) ([]string, error) {
+) func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+	return func(ctx context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		*state.attempts++
 		if state.first.ID == "" {
 			*state.first = event
@@ -194,9 +194,9 @@ func replayReader(
 			t.Fatalf("source: %+v %v", file, err)
 		}
 		if *state.attempts == 1 {
-			return nil, io.ErrUnexpectedEOF
+			return gitcache.ReceiveFeedback{}, io.ErrUnexpectedEOF
 		}
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 }
 func assertAttribution(t *testing.T, got, want gitcache.ReceiveEvent) {
@@ -225,9 +225,9 @@ func TestAgentDefaultPushIsRefusedBeforeMutation(t *testing.T) {
 			Admission:   gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 			Input:       receiveInput(t, f, f.Commit, next),
 			Output:      io.Discard,
-			Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+			Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 				delivered = true
-				return nil, nil
+				return gitcache.ReceiveFeedback{}, nil
 			},
 		},
 	)

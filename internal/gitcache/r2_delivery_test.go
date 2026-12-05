@@ -38,7 +38,9 @@ func TestSecondPushReportsWaitingThenContinues(t *testing.T) {
 	reviewFault(t, f, map[string]any{"args": []string{"receive-pack"}, "stop": true})
 	r := gateReceive(f)
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/first", NewSHA: f.Commit})
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	first := make(chan error, 1)
 	go func() { first <- c.Receive(t.Context(), r) }()
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(reviewWait(t, filepath.Join(f.Root, "stopped")))))
@@ -188,7 +190,9 @@ func TestReceiveDefaultFileUsesFreshHeadAndExpires(t *testing.T) {
 	r := gateReceive(f)
 	r.AlwaysRun = true
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/test", NewSHA: f.Commit})
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}

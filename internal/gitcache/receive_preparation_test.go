@@ -105,7 +105,10 @@ func receiveWithReferenceHook(t *testing.T, c *gitcache.Cache, f *gittest.Fixtur
 		Begin: func() {
 			change.Do(func() { changeReferenceHook(t, f, push.test.damage) })
 		},
-		Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil },
+		Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+			delivered++
+			return gitcache.ReceiveFeedback{}, nil
+		},
 	})
 	if push.test.refusal == "" {
 		if err != nil {

@@ -64,7 +64,10 @@ func checkPreparationStop(t *testing.T, damage, boundary string) {
 		assertEmptyPreparationSettlesOnRead(t, c, f)
 	}
 	delivered := 0
-	deliver := func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	deliver := func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	assertCompletedPush(t, c, f, completionExpectation{
 		next: next, accepted: damage == "intact" && boundary == "committed", delivered: &delivered, deliver: deliver,
 	})
@@ -201,7 +204,10 @@ func TestKilledGitAfterPreparationRejectsEmptyCommit(t *testing.T) {
 		})
 	}
 	delivered := 0
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), r); err == nil {
 		t.Fatal("killed native transport returned success")
 	}

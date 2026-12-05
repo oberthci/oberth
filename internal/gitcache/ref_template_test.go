@@ -25,12 +25,12 @@ func TestReceivePreservesLiteralTemplateRef(t *testing.T) {
 	})
 	request := gateReceive(f)
 	request.Input = receiveBatchInput(t, f, []gitcache.RefUpdate{{Ref: ref, NewSHA: next}}, []string{"oberth.run=1"})
-	request.Deliver = func(_ context.Context, event gitcache.ReceiveEvent) ([]string, error) {
+	request.Deliver = func(_ context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		if len(event.Updates) != 1 || event.Updates[0].Ref != ref {
 			t.Error("delivery changed the literal ref", event.Updates)
 		}
 		delivered++
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	if err := cache.Receive(t.Context(), request); err != nil {
 		t.Fatal("ordinary push refused", err)

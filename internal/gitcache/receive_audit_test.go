@@ -57,7 +57,10 @@ func checkReceiveAuditCase(t *testing.T, shape string) {
 	r := gateReceive(f)
 	r.AlwaysRun = true
 	r.Input = receiveBatchInput(t, f, updates, nil)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { counts.delivered++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		counts.delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := c.Receive(ctx, r)
 	checkReceiveAuditResult(t, shape, counts, err)
 	if shape == "audit-failure" && !errors.Is(err, failedAudit) {

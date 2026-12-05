@@ -50,7 +50,9 @@ func TestReviewStalledPushBlocksOtherRepository(t *testing.T) {
 	r := gateReceive(f)
 	r.Repository = other
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/feature", NewSHA: f.Commit})
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	ctxB, cancelB := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancelB()
 	start := (clock.RealClock{}).Now()

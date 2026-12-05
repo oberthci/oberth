@@ -58,7 +58,9 @@ func ownPinDuringPush(t *testing.T, stale, healthy bool) (bool, error) {
 	r.AlwaysRun = true
 	r.Input = receiveRefInput(t, x.f, gitcache.RefUpdate{Ref: "refs/heads/topic", NewSHA: x.f.Commit})
 	r.Output, r.Diagnostics = io.Discard, io.Discard
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := x.c.Receive(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}

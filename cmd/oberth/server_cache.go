@@ -192,25 +192,25 @@ func (o *serverOwners) checkReceiveHead(ctx context.Context, e gitcache.ReceiveE
 	}
 	return nil
 }
-func (o *serverOwners) deliver(ctx context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+func (o *serverOwners) deliver(ctx context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 	if err := o.receiveDeliveryAuthority(ctx, e); err != nil {
-		return nil, err
+		return gitcache.ReceiveFeedback{}, err
 	}
 	if _, err := o.c.store.AcceptedRuns(ctx, e.ID); err == nil {
 		result, err := o.wiring.Deliver(ctx, app.Receive{ID: e.ID})
-		return result.Lines(), err
+		return gitcache.ReceiveFeedback{Lines: result.Lines(), Refs: result.Refs()}, err
 	} else if !missingStore(err) {
-		return nil, err
+		return gitcache.ReceiveFeedback{}, err
 	}
 	r, err := o.receive(ctx, e, cacheSource{o})
 	if err != nil {
-		return nil, err
+		return gitcache.ReceiveFeedback{}, err
 	}
 	r.DefaultAncestor = func(ctx context.Context, at sourcecontract.Revision) (sourcecontract.Ref, bool, error) {
 		return o.cache.ReceivedDefaultAncestor(ctx, at, e.ID)
 	}
 	result, err := o.wiring.Deliver(ctx, r)
-	return result.Lines(), err
+	return gitcache.ReceiveFeedback{Lines: result.Lines(), Refs: result.Refs()}, err
 }
 
 type cacheSource struct{ owner *serverOwners }

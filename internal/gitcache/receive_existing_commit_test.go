@@ -30,9 +30,9 @@ func TestReceiveExistingCommit(t *testing.T) {
 			request := completionRequest(t, f, f.Commit)
 			request.Input = existingCommitInput(t, f, pack, "")
 			request.Output, request.Diagnostics = &wire, &feedback
-			request.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+			request.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 				delivered++
-				return nil, nil
+				return gitcache.ReceiveFeedback{}, nil
 			}
 			err := c.Receive(t.Context(), request)
 			t.Logf("pack=%s admitted=%d delivered=%d err=%v feedback=%q wire=%q", pack, admitted, delivered, err, feedback.String(), wire.String())
@@ -63,7 +63,7 @@ func existingCommitFeedback(pack string) string {
 	if pack == "none" {
 		return "no refs changed; nothing ran.\n"
 	}
-	return "refs/heads/topic: run result is pending. oberth run list --ref 'refs/heads/topic'\n"
+	return "refs/heads/topic: run result is pending. oberth run list --repo 'origin/team/widget' --ref 'refs/heads/topic'\n"
 }
 
 func TestReceiveExistingCommitRefLock(t *testing.T) {
@@ -81,7 +81,10 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 	r := completionRequest(t, f, f.Commit)
 	r.Input = existingCommitInput(t, f, "empty", "")
 	r.Output, r.Diagnostics = &wire, &feedback
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := c.Receive(t.Context(), r)
 	if err != nil {
 		t.Fatal("native refusal changed the transport result", err)
@@ -99,7 +102,7 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 	if err := c.Receive(t.Context(), r); err != nil || !strings.Contains(wire.String(), "ok refs/heads/topic") {
 		t.Fatal("same push after lock release failed", err, admitted, delivered, feedback.String(), wire.String())
 	}
-	if got := [2]int{admitted, delivered}; got != [2]int{2, 1} || feedback.String() != "refs/heads/topic: run result is pending. oberth run list --ref 'refs/heads/topic'\n" {
+	if got := [2]int{admitted, delivered}; got != [2]int{2, 1} || feedback.String() != "refs/heads/topic: run result is pending. oberth run list --repo 'origin/team/widget' --ref 'refs/heads/topic'\n" {
 		t.Fatal("same push after lock release changed counts", got, feedback.String())
 	}
 }
@@ -149,7 +152,10 @@ func checkPublicationGateFeedback(t *testing.T, partial bool) {
 		}, nil)
 	}
 	r.Diagnostics = &feedback
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := c.Receive(t.Context(), r)
 	want := "another push is in progress. Try again after the other push finishes.\n"
 	counts := [2]int{admitted, delivered}
@@ -166,7 +172,7 @@ func checkPublicationGateFeedback(t *testing.T, partial bool) {
 	finish()
 	r.Input = existingCommitInput(t, f, "empty", "")
 	feedback.Reset()
-	if err := c.Receive(t.Context(), r); err != nil || feedback.String() != "refs/heads/topic: run result is pending. oberth run list --ref 'refs/heads/topic'\n" {
+	if err := c.Receive(t.Context(), r); err != nil || feedback.String() != "refs/heads/topic: run result is pending. oberth run list --repo 'origin/team/widget' --ref 'refs/heads/topic'\n" {
 		t.Fatal("same ref-only push after publication failed", err, feedback.String())
 	}
 	if got := [2]int{admitted, delivered}; got != [2]int{2, 1} {
@@ -216,7 +222,10 @@ func TestReceiveUnpreparedFeedbackDoesNotClaimHookAbsent(t *testing.T) {
 	r.Diagnostics = &feedback
 	var once sync.Once
 	r.Begin = func() { once.Do(func() { changeReferenceHook(t, f, "bypassed") }) }
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := c.Receive(t.Context(), r)
 	want := "push refused; refs were not prepared. Try the push again; if it repeats, ask the operator to inspect the server Git log and receive hooks.\n"
 	if err == nil || admitted != 1 || delivered != 0 || feedback.String() != want {

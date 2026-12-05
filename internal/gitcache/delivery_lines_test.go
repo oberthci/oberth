@@ -31,7 +31,10 @@ func TestNativeDeliveryPrintsSavedTerminalLinesInOrder(t *testing.T) {
 			r.AlwaysRun = tc.name != "parked"
 			r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/feature", NewSHA: f.Commit})
 			calls := 0
-			r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { calls++; return tc.lines, nil }
+			r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+				calls++
+				return gitcache.ReceiveFeedback{Lines: tc.lines, Refs: []string{"refs/heads/feature"}}, nil
+			}
 			var diagnostics bytes.Buffer
 			r.Diagnostics = &diagnostics
 			if err := c.Receive(t.Context(), r); err != nil {
@@ -56,23 +59,23 @@ func TestTemporarySaveDoesNotPrintOrAcknowledgeDeliveryLines(t *testing.T) {
 	c := receiveCache(t, f, nil)
 	r := gateReceive(f)
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/feature", NewSHA: f.Commit})
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
-		return []string{"not saved; no watch link"}, io.ErrClosedPipe
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{Lines: []string{"not saved; no watch link"}}, io.ErrClosedPipe
 	}
 	var diagnostics bytes.Buffer
 	r.Diagnostics = &diagnostics
 	if err := c.Receive(t.Context(), r); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal(err)
 	}
-	pending := "refs/heads/feature: run result is pending. oberth run list --ref 'refs/heads/feature'\n"
+	pending := "refs/heads/feature: run result is pending. oberth run list --repo 'origin/team/widget' --ref 'refs/heads/feature'\n"
 	if diagnostics.String() != pending {
 		t.Fatal(diagnostics.String())
 	}
 	if _, err := c.PendingReceive(t.Context(), gittest.Repository); err != nil {
 		t.Fatal("save outage lost reservation", err)
 	}
-	if err := c.ReplayPending(t.Context(), func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
-		return []string{"watch: https://ci.example/runs/r1"}, nil
+	if err := c.ReplayPending(t.Context(), func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{Lines: []string{"watch: https://ci.example/runs/r1"}}, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -89,12 +92,12 @@ func TestSavedFeedbackStillPrintsWhenRetentionCleanupFails(t *testing.T) {
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/feature", NewSHA: f.Commit})
 	line := "refs/heads/feature r1: run accepted. watch: https://ci.example/runs/saved"
 	lock := ""
-	r.Deliver = func(_ context.Context, event gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(_ context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		lock = filepath.Join(f.Store(), "refs", "oberth", "keep", "receive-"+event.ID, f.Commit+".lock")
 		if err := os.WriteFile(lock, []byte("cleanup failure"), 0600); err != nil {
 			t.Error(err)
 		}
-		return []string{line}, nil
+		return gitcache.ReceiveFeedback{Lines: []string{line}, Refs: []string{"refs/heads/feature"}}, nil
 	}
 	var diagnostics bytes.Buffer
 	r.Diagnostics = &diagnostics

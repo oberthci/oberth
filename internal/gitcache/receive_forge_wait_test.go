@@ -144,7 +144,10 @@ func (x *forgeWaitReceive) receive(t *testing.T, old, next string) forgeWaitRece
 		Repository: gittest.Repository, Actor: "operator", Fingerprint: "key", AlwaysRun: true, AllowDefault: true,
 		Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: x.consumer.Commit},
 		Input:     receiveInput(t, x.consumer, old, next), Output: &diagnostics,
-		Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) { result.delivered++; return nil, nil },
+		Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+			result.delivered++
+			return gitcache.ReceiveFeedback{}, nil
+		},
 	})
 	result.elapsed = (clock.RealClock{}).Since(started)
 	result.diagnostics = diagnostics.String()

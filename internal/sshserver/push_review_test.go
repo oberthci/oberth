@@ -148,8 +148,8 @@ func (e *reviewEnv) push(t *testing.T, r gitcache.ReceiveRequest, args ...string
 
 func agent(f *gittest.Fixture) gitcache.ReceiveRequest {
 	return gitcache.ReceiveRequest{Repository: gittest.Repository, Actor: "agent", Fingerprint: "key", Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
-		Deliver: func(_ context.Context, ev gitcache.ReceiveEvent) ([]string, error) {
-			return []string{fmt.Sprintf("delivered %d updates run=%v", len(ev.Updates), ev.Options.Run), "  watch: https://oberth.local/runs/r1"}, nil
+		Deliver: func(_ context.Context, ev gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+			return gitcache.ReceiveFeedback{Lines: []string{fmt.Sprintf("delivered %d updates run=%v", len(ev.Updates), ev.Options.Run), "  watch: https://oberth.local/runs/r1"}}, nil
 		}}
 }
 
@@ -296,13 +296,13 @@ func TestReviewPushMessages(t *testing.T) {
 		e.f.CommitFile(t, "a")
 		r := agent(e.f)
 		ok := r.Deliver
-		r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
-			return nil, errors.New("database is locked")
+		r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+			return gitcache.ReceiveFeedback{}, errors.New("database is locked")
 		}
 		res := e.push(t, r, "-o", "oberth.run=1", remote, "HEAD:refs/heads/feature")
 		show(t, "save fails", res)
 		calls := 0
-		r.Deliver = func(ctx context.Context, event gitcache.ReceiveEvent) ([]string, error) {
+		r.Deliver = func(ctx context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 			calls++
 			return ok(ctx, event)
 		}

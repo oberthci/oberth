@@ -119,7 +119,10 @@ func checkCleanupNextOperation(t *testing.T, c *gitcache.Cache, r gitcache.Recei
 		return
 	}
 	delivered := 0
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), r); err != nil || delivered != 1 {
 		t.Fatal("finished receive blocked next push", err, delivered)
 	}
@@ -160,7 +163,10 @@ func TestReceiveCleanupFailureHasWholeFeedback(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := 0
-	retryCompletion(t, r.c, func(context.Context, gitcache.ReceiveEvent) ([]string, error) { calls++; return nil, nil })
+	retryCompletion(t, r.c, func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		calls++
+		return gitcache.ReceiveFeedback{}, nil
+	})
 	if calls != 0 {
 		t.Fatal("cleanup failure delivered a rejected receive", calls)
 	}
@@ -196,7 +202,10 @@ func TestLiveReceiveCleanupFailureHasWholeFeedback(t *testing.T) {
 		}
 	})
 	calls := 0
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { calls++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		calls++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	err := c.Receive(t.Context(), r)
 	assertReceiveCleanupPendingFeedback(t, err, feedback.String())
 	if strings.Contains(feedback.String(), f.Store()) || !strings.Contains(strings.Join(logs, "\n"), quarantine) {

@@ -69,7 +69,7 @@ func TestSlowMultiRefCreationNamesEveryRunAtFeedbackDeadline(t *testing.T) {
 	result := <-done
 	lines := strings.Join(result.Lines(), "\n")
 	for i, ref := range []string{"refs/heads/topic", "refs/heads/second"} {
-		if !strings.Contains(lines, fmt.Sprintf("%s r%d: run accepted.", ref, i+1)) || !strings.Contains(lines, publicerr.RunListCommand(ref)) {
+		if !strings.Contains(lines, fmt.Sprintf("%s r%d: run accepted.", ref, i+1)) || !strings.Contains(lines, publicerr.RunListCommand("origin/team/widget", ref)) {
 			t.Fatal("feedback deadline lost a created run or its exact lookup command", lines)
 		}
 	}

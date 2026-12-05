@@ -56,7 +56,10 @@ func checkDeletionRefusal(t *testing.T, empty, operator bool, branch string) {
 	}
 	var status, feedback bytes.Buffer
 	r.Output, r.Diagnostics = &status, &feedback
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { deliveries++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		deliveries++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), r); err == nil {
 		t.Fatal("deletion requiring admission returned success")
 	}

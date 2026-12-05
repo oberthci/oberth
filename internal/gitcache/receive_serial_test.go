@@ -54,7 +54,10 @@ func checkReceiveSerialization(t *testing.T, mode string) {
 	waiting := &waitingReceive{ready: make(chan struct{})}
 	second.Diagnostics = waiting
 	var delivered atomic.Int32
-	deliver := func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered.Add(1); return nil, nil }
+	deliver := func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		delivered.Add(1)
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	first.Deliver, second.Deliver = deliver, deliver
 	one, two := make(chan error, 1), make(chan error, 1)
 	go func() { one <- c.Receive(ctx, first) }()

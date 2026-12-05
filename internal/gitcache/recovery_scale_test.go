@@ -55,8 +55,8 @@ func TestReviewSecondConcurrentGit(t *testing.T) {
 					gitcache.RefUpdate{Ref: fmt.Sprintf("refs/heads/topic%d", j), NewSHA: f.Commit},
 				),
 				Output: io.Discard,
-				Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
-					return nil, nil
+				Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+					return gitcache.ReceiveFeedback{}, nil
 				},
 			},
 		)
@@ -113,8 +113,8 @@ func TestReviewSecondLargePublicRefs(t *testing.T) {
 				Admission:   gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 				Input:       receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/" + name, OldSHA: f.Commit}),
 				Output:      io.Discard,
-				Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
-					return nil, nil
+				Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+					return gitcache.ReceiveFeedback{}, nil
 				},
 			},
 		)
@@ -237,9 +237,9 @@ func TestReviewSecondNativeRefRefusals(t *testing.T) {
 					Admission:    gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 					Input:        receiveRefInput(t, f, u),
 					Output:       io.Discard,
-					Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+					Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 						delivered = true
-						return nil, nil
+						return gitcache.ReceiveFeedback{}, nil
 					},
 				},
 			)

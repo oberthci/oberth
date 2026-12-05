@@ -106,7 +106,9 @@ func TestDemandRefreshPreservesPendingReceiveInventory(t *testing.T) {
 	}
 	r := gateReceive(f)
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/pending", NewSHA: f.Commit})
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, io.ErrClosedPipe }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
+	}
 	if err := c.Receive(t.Context(), r); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal(err)
 	}

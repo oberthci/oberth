@@ -304,21 +304,21 @@ type rsDelivery struct {
 
 // rsConsumer is the durable consumer: it saves each event before it
 // acknowledges it. "fail-once" makes it unavailable for exactly one call.
-func rsConsumer(control, phase string, event func(string)) func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
-	return func(_ context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+func rsConsumer(control, phase string, event func(string)) func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+	return func(_ context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		event("deliver-enter")
 		if os.Remove(filepath.Join(control, "fail-once")) == nil {
-			return nil, errors.New("fixture consumer unavailable")
+			return gitcache.ReceiveFeedback{}, errors.New("fixture consumer unavailable")
 		}
 		data, err := json.Marshal(rsDelivery{Phase: phase, ID: e.ID, Updates: e.Updates})
 		if err != nil {
-			return nil, err
+			return gitcache.ReceiveFeedback{}, err
 		}
 		if err = rsAppend(filepath.Join(control, "deliveries"), string(data)+"\n", true); err != nil {
-			return nil, err
+			return gitcache.ReceiveFeedback{}, err
 		}
 		event("deliver-saved")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 }
 

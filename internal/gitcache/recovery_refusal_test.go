@@ -19,7 +19,9 @@ func TestReceiveRecordRejectsDifferentCanonicalRepository(t *testing.T) {
 	c := receiveCache(t, f, nil)
 	r := gateReceive(f)
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/topic", NewSHA: f.Commit})
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, io.ErrClosedPipe }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
+	}
 	if err := c.Receive(t.Context(), r); err == nil {
 		t.Fatal("save did not fail")
 	}
@@ -51,7 +53,9 @@ func TestReceiveRecoveryRejectsUnknownRefMovement(t *testing.T) {
 	c := receiveCache(t, f, nil)
 	r := gateReceive(f)
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/topic", NewSHA: next})
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, io.ErrClosedPipe }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
+	}
 	if err := c.Receive(t.Context(), r); err == nil {
 		t.Fatal("save did not fail")
 	}
@@ -59,9 +63,9 @@ func TestReceiveRecoveryRejectsUnknownRefMovement(t *testing.T) {
 	called := false
 	err := c.ReplayPending(
 		t.Context(),
-		func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+		func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 			called = true
-			return nil, nil
+			return gitcache.ReceiveFeedback{}, nil
 		},
 	)
 	if err == nil || called {

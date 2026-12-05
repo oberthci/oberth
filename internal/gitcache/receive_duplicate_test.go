@@ -36,7 +36,10 @@ func checkRepeatedReference(t *testing.T, shape string) {
 	r := fourthAgentPush(t, f, updates, nil)
 	var status, feedback bytes.Buffer
 	r.Output, r.Diagnostics = &status, &feedback
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { deliveries++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		deliveries++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	_ = c.Receive(t.Context(), r)
 	if admissions != 0 || deliveries != 0 || !strings.Contains(status.String(), "ng refs/heads/stale") {
 		t.Fatal("duplicate command reached admission or delivery", admissions, deliveries, status.String())

@@ -26,12 +26,12 @@ func TestNewPushDoesNotReceivePreviousRestorationNotices(t *testing.T) {
 	var status, feedback bytes.Buffer
 	r.Output, r.Diagnostics = &status, &feedback
 	var delivered []gitcache.ReceiveEvent
-	r.Deliver = func(_ context.Context, event gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(_ context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		delivered = append(delivered, event)
 		if event.ID == previous.Event.ID {
-			return []string{"previous receipt"}, nil
+			return gitcache.ReceiveFeedback{Lines: []string{"previous receipt"}}, nil
 		}
-		return []string{"refs/heads/current: current receipt"}, nil
+		return gitcache.ReceiveFeedback{Lines: []string{"refs/heads/current: current receipt"}, Refs: []string{"refs/heads/current"}}, nil
 	}
 	if err = c.Receive(t.Context(), r); err != nil {
 		t.Fatal(err)

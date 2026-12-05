@@ -216,7 +216,9 @@ func TestPinnedPushIsAdmittedWhileTheForgeDoesNotAnswer(t *testing.T) {
 	r.AlwaysRun = true
 	r.Input = receiveRefInput(t, x.f, gitcache.RefUpdate{Ref: "refs/heads/land/oberth-v030", NewSHA: tip})
 	r.Output, r.Diagnostics = io.Discard, &diagnostics
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := x.c.Receive(t.Context(), r); err != nil {
 		x.mu.Lock()
 		defer x.mu.Unlock()

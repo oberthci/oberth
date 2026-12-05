@@ -26,10 +26,10 @@ func TestReceiveAgentDeletionRetryWithoutRunOption(t *testing.T) {
 		r.AlwaysRun = false
 		var status, feedback bytes.Buffer
 		r.Output, r.Diagnostics = &status, &feedback
-		r.Deliver = func(ctx context.Context, _ gitcache.ReceiveEvent) ([]string, error) {
+		r.Deliver = func(ctx context.Context, _ gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 			deliveries++
 			_, err := c.Publish(ctx, publicationFor(f, ref, "", f.Commit))
-			return nil, err
+			return gitcache.ReceiveFeedback{}, err
 		}
 		err := c.Receive(t.Context(), r)
 		if run {

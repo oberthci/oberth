@@ -29,9 +29,9 @@ func checkRestorePhaseStop(t *testing.T, shape, mode string) {
 	updates := restoreStopUpdates(t, f, shape)
 	before := f.Git(t, f.Store(), "for-each-ref", "--format=%(refname) %(objectname)")
 	r := fourthAgentPush(t, f, updates, nil)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("unprepared update delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
@@ -112,9 +112,9 @@ func assertStoppedRestore(t *testing.T, f *gittest.Fixture) {
 
 func assertResumedRestore(t *testing.T, c *gitcache.Cache, f *gittest.Fixture, before string) {
 	t.Helper()
-	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	retryCompletion(t, c, func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("restarted unprepared update delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	})
 	if got := f.Git(t, f.Store(), "for-each-ref", "--format=%(refname) %(objectname)"); got != before {
 		t.Fatal("restart did not restore the complete ref inventory", got, before)
@@ -125,7 +125,10 @@ func assertResumedRestore(t *testing.T, c *gitcache.Cache, f *gittest.Fixture, b
 	}
 	r := fourthAgentPush(t, f, []gitcache.RefUpdate{{Ref: "refs/heads/after-restore", NewSHA: f.Commit}}, nil)
 	calls := 0
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { calls++; return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		calls++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err = c.Receive(t.Context(), r); err != nil || calls != 1 {
 		t.Fatal("ordinary push failed after restarted restore", err, calls)
 	}

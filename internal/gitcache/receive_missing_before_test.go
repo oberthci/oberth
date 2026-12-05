@@ -17,9 +17,9 @@ func TestMissingReceiveBeforeRefusesWithoutChangingRefs(t *testing.T) {
 			record.State, record.Before, record.Prepared = state, nil, nil
 			writeReceiveEvidence(t, f, record)
 			before := f.Git(t, f.Store(), "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/", "refs/tags/")
-			err := c.RetryReceive(t.Context(), gittest.Repository, func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+			err := c.RetryReceive(t.Context(), gittest.Repository, func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 				t.Error("receive without predecessors was delivered")
-				return nil, nil
+				return gitcache.ReceiveFeedback{}, nil
 			})
 			var corrupt *gitcache.CorruptReceiveError
 			if !errors.As(err, &corrupt) {

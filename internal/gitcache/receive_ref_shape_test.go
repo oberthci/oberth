@@ -38,9 +38,9 @@ func checkUnpreparedRefShape(t *testing.T, reverse bool, mode string) {
 	}
 	f.Git(t, f.Store(), "update-ref", before, f.Commit)
 	r := fourthAgentPush(t, f, []gitcache.RefUpdate{{Ref: before, OldSHA: f.Commit}, {Ref: after, NewSHA: f.Commit}}, nil)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("unprepared shape change delivered")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	if strings.HasSuffix(mode, "stop") {
 		if err := c.Close(); err != nil {
@@ -65,7 +65,10 @@ func checkUnpreparedRefShape(t *testing.T, reverse bool, mode string) {
 	retryCompletion(t, c, r.Deliver)
 	ordinary := fourthAgentPush(t, f, []gitcache.RefUpdate{{Ref: "refs/heads/after-swap", NewSHA: f.Commit}}, nil)
 	calls := 0
-	ordinary.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { calls++; return nil, nil }
+	ordinary.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		calls++
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err = c.Receive(t.Context(), ordinary); err != nil || calls != 1 {
 		t.Fatal("ordinary push failed after rollback", err, calls)
 	}

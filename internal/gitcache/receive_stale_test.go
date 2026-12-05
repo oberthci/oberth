@@ -41,9 +41,9 @@ func checkStaleReceive(t *testing.T, mixed bool) {
 	var status bytes.Buffer
 	request.Output = &status
 	var events []gitcache.ReceiveEvent
-	request.Deliver = func(_ context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+	request.Deliver = func(_ context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		events = append(events, e)
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	if err := c.Receive(t.Context(), request); err != nil {
 		t.Fatal("stale old fenced receive", err)
@@ -73,7 +73,9 @@ func checkStaleReceive(t *testing.T, mixed bool) {
 func checkPushAndAbandonAfterStale(t *testing.T, c *gitcache.Cache, f *gittest.Fixture, next string) {
 	t.Helper()
 	request := fourthAgentPush(t, f, []gitcache.RefUpdate{{Ref: "refs/heads/stale", OldSHA: f.Commit, NewSHA: next}}, nil)
-	request.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, io.ErrClosedPipe }
+	request.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
+	}
 	if err := c.Receive(t.Context(), request); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal("ordinary push blocked", err)
 	}
@@ -101,9 +103,9 @@ func assertStaleReceiveSettled(t *testing.T, c *gitcache.Cache, f *gittest.Fixtu
 	if _, err = c.PendingReceive(t.Context(), gittest.Repository); !os.IsNotExist(err) {
 		t.Fatal("pending view fenced", err)
 	}
-	if err = c.RetryReceive(t.Context(), gittest.Repository, func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	if err = c.RetryReceive(t.Context(), gittest.Repository, func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		t.Error("settled receive replayed")
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}); err != nil {
 		t.Fatal("retry fenced", err)
 	}

@@ -72,7 +72,7 @@ func pushCompletionLines(name string) ([]string, []string) {
 			line = ref + ": branch parked; nothing ran."
 		}
 		if name == "empty receipt" || name == "partial receipt" && i > 0 {
-			line = ref + ": run result is pending. " + publicerr.RunListCommand(ref)
+			line = ref + ": run result is pending. " + publicerr.RunListCommand("origin/team/widget", ref)
 		}
 		want = append(want, line)
 	}
@@ -92,7 +92,7 @@ func servePushCompletion(t *testing.T, e *reviewEnv, name string, want []string)
 		}, Run: func(ctx context.Context, s Session) error {
 			r := agent(e.f)
 			r.Input, r.Output, r.Diagnostics, r.Begin, r.End = s.Input, s.Output, s.Diagnostics, s.Begin, s.End
-			r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+			r.Deliver = func(_ context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 				if name == "unchanged" {
 					t.Error("unchanged push created a receive")
 				}
@@ -100,12 +100,16 @@ func servePushCompletion(t *testing.T, e *reviewEnv, name string, want []string)
 					<-time.After(200 * time.Millisecond)
 				}
 				if name == "empty receipt" {
-					return nil, nil
+					return gitcache.ReceiveFeedback{}, nil
 				}
 				if name == "partial receipt" {
-					return want[:1], nil
+					return gitcache.ReceiveFeedback{Lines: want[:1], Refs: []string{event.Updates[0].Ref}}, nil
 				}
-				return want, nil
+				refs := make([]string, 0, len(event.Updates))
+				for _, update := range event.Updates {
+					refs = append(refs, update.Ref)
+				}
+				return gitcache.ReceiveFeedback{Lines: want, Refs: refs}, nil
 			}
 			return e.c.Receive(ctx, r)
 		}})

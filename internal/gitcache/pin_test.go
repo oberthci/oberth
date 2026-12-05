@@ -98,7 +98,9 @@ func TestReceivePinReadsQuarantineWithoutImportAndExpiresForOtherProducers(t *te
 	r := gateReceive(f)
 	r.AlwaysRun, r.AllowDefault = true, true
 	r.Input = receiveBatchInput(t, f, updates, nil)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}

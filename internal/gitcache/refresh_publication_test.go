@@ -108,7 +108,9 @@ func TestPublicationCacheWaitsForPendingReceive(t *testing.T) {
 	}
 	r := gateReceive(f)
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/pending", NewSHA: f.Commit})
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, io.ErrClosedPipe }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
+	}
 	if err := c.Receive(t.Context(), r); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal(err)
 	}
@@ -123,7 +125,9 @@ func TestPublicationCacheWaitsForPendingReceive(t *testing.T) {
 	if got := f.Git(t, f.Bare, "rev-parse", "refs/heads/main"); got != p.Result.CommitSHA {
 		t.Fatal("fixture did not publish remotely", got)
 	}
-	if err = c.ReplayPending(t.Context(), func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }); err != nil {
+	if err = c.ReplayPending(t.Context(), func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	intent.Attempts = 2

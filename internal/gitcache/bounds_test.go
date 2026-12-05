@@ -154,9 +154,9 @@ func TestReceiveUpdateCountAccepts256Refuses257(t *testing.T) {
 			Admission:    gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 			Input:        io.NopCloser(bytes.NewReader(body.Bytes())),
 			Output:       io.Discard,
-			Deliver: func(_ context.Context, event gitcache.ReceiveEvent) ([]string, error) {
+			Deliver: func(_ context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 				delivered = len(event.Updates)
-				return nil, nil
+				return gitcache.ReceiveFeedback{}, nil
 			},
 		})
 		if n == gitcache.MaxUpdates {
@@ -194,9 +194,9 @@ func TestPublicRefCountAccepts4096Refuses4097(t *testing.T) {
 			Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 			Input:     receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/" + name, NewSHA: f.Commit}),
 			Output:    io.Discard,
-			Deliver: func(_ context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+			Deliver: func(_ context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 				delivered = len(e.Updates)
-				return nil, nil
+				return gitcache.ReceiveFeedback{}, nil
 			}})
 		if name == "last" {
 			if err != nil || delivered != 1 {
@@ -226,8 +226,8 @@ func TestReceiveRefSuffixAccepts255Refuses256(t *testing.T) {
 				Admission:   gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 				Input:       receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/" + suffix, NewSHA: f.Commit}),
 				Output:      io.Discard,
-				Deliver: func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
-					return nil, nil
+				Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+					return gitcache.ReceiveFeedback{}, nil
 				},
 			},
 		)

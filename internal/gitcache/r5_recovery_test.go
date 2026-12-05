@@ -66,9 +66,9 @@ func TestFailedRollbackBlocksReceivesAndSourceUntilRetry(t *testing.T) {
 	assertRollbackBlocked(t, err)
 	called := false
 	err = r.c.RetryReceive(t.Context(), gittest.Repository,
-		func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+		func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 			called = true
-			return nil, nil
+			return gitcache.ReceiveFeedback{}, nil
 		})
 	assertRollbackBlocked(t, err)
 	err = r.c.Receive(t.Context(), fourthAgentPush(t, r.f,
@@ -88,9 +88,9 @@ func TestFailedRollbackBlocksReceivesAndSourceUntilRetry(t *testing.T) {
 	if err != nil || ref.ObjectSHA != r.accepted {
 		t.Fatal("next read did not retry rollback", ref, err)
 	}
-	if err = r.c.ReplayPending(t.Context(), func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	if err = r.c.ReplayPending(t.Context(), func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		called = true
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}); err != nil || called {
 		t.Fatal("rollback replayed as a delivery", err, called)
 	}

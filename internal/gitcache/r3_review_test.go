@@ -281,7 +281,9 @@ func TestPackedReceiveDeletionRetriesAfterKilledReplacement(t *testing.T) {
 			Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: f.Commit},
 			Input:     receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/topic", OldSHA: f.Commit}),
 			Output:    io.Discard,
-			Deliver:   func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }}
+			Deliver: func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+				return gitcache.ReceiveFeedback{}, nil
+			}}
 	}
 	reviewFault(t, f, map[string]any{"args": []string{"receive-pack"}, "needle": "packed-refs", "phase": "before"})
 	done := make(chan error, 1)

@@ -125,16 +125,16 @@ func TestPreReceiveApprovalIsNotRepeatedByDeliveryReplay(t *testing.T) {
 	updates := []gitcache.RefUpdate{{Ref: "refs/heads/feature", NewSHA: next}}
 	r := gateReceive(f)
 	r.Input = receiveBatchInput(t, f, updates, []string{"oberth.run=1"})
-	r.Deliver = func(ctx context.Context, e gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(ctx context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		delivered++
 		assertAttribution(t, e, original)
 		if _, err := c.ReadFile(ctx, gitport.Revision{Repository: gittest.Repository, Commit: next}, "file.txt"); err != nil {
 			t.Error(err)
 		}
 		if delivered == 1 {
-			return nil, io.ErrClosedPipe
+			return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
 		}
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	if err := c.Receive(t.Context(), r); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal(err)
@@ -171,7 +171,9 @@ func TestParkedReceiveBypassesAdmissionAndOperatorCannotPark(t *testing.T) {
 			r := gateReceive(f)
 			r.AlwaysRun = operator
 			r.Input = receiveBatchInput(t, f, updates, []string{"oberth.assist=1", "oberth.run=0"})
-			r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+			r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+				return gitcache.ReceiveFeedback{}, nil
+			}
 			err := c.Receive(t.Context(), r)
 			if operator {
 				if !errors.Is(err, io.ErrClosedPipe) || calls != 1 {
@@ -228,7 +230,10 @@ func TestRefusedPushCanRepeatSameCommitOnceApproved(t *testing.T) {
 		r := gateReceive(f)
 		r.AlwaysRun = true
 		r.Input = receiveBatchInput(t, f, updates, nil)
-		r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { delivered++; return nil, nil }
+		r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+			delivered++
+			return gitcache.ReceiveFeedback{}, nil
+		}
 		err := c.Receive(t.Context(), r)
 		if (err == nil) != approved {
 			t.Fatalf("approved=%v error=%v", approved, err)
@@ -265,7 +270,9 @@ func TestPreReceiveCheckoutIncludesQuarantinedRawTag(t *testing.T) {
 	r := gateReceive(f)
 	r.AlwaysRun = true
 	r.Input = receiveBatchInput(t, f, updates, nil)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +298,9 @@ func TestPreReceivePausesTransportIdleDuringAdmission(t *testing.T) {
 	r.Output = nil
 	r.AlwaysRun = true
 	r.Input = receiveBatchInput(t, f, updates, nil)
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	r.Begin = func() { active.Store(true); begins.Add(1) }
 	r.End = func() { active.Store(false); ends.Add(1) }
 	if err := c.Receive(t.Context(), r); err != nil {
@@ -310,18 +319,18 @@ func TestExplicitReceiveRetryPreservesAcceptedAttribution(t *testing.T) {
 	r := gateReceive(f)
 	r.Input = receiveBatchInput(t, f, updates, nil)
 	var original gitcache.ReceiveEvent
-	r.Deliver = func(_ context.Context, event gitcache.ReceiveEvent) ([]string, error) {
+	r.Deliver = func(_ context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		original = event
-		return nil, io.ErrClosedPipe
+		return gitcache.ReceiveFeedback{}, io.ErrClosedPipe
 	}
 	if err := c.Receive(t.Context(), r); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal(err)
 	}
 	delivered := 0
-	retry := func(_ context.Context, event gitcache.ReceiveEvent) ([]string, error) {
+	retry := func(_ context.Context, event gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		delivered++
 		assertAttribution(t, event, original)
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	}
 	if err := c.RetryReceive(t.Context(), gittest.Repository, retry); err != nil {
 		t.Fatal(err)
@@ -376,9 +385,9 @@ func TestTagRunsCannotBypassAdmission(t *testing.T) {
 			for _, options := range [][]string{nil, {"oberth.run=0"}} {
 				r := gateReceive(f)
 				r.Input = receiveBatchInput(t, f, []gitcache.RefUpdate{{Ref: ref, NewSHA: f.Commit}}, options)
-				r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+				r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 					t.Fatal("refused tag delivered")
-					return nil, nil
+					return gitcache.ReceiveFeedback{}, nil
 				}
 				if err := c.Receive(t.Context(), r); !errors.Is(err, io.ErrClosedPipe) {
 					t.Fatal(err)
@@ -408,7 +417,9 @@ func TestPreReceiveResponseWritesRemainIdleBounded(t *testing.T) {
 	r.Output = receiveIdleWriter{active: &active, admitted: &admitted, written: &written}
 	r.Begin = func() { active.Store(true) }
 	r.End = func() { active.Store(false) }
-	r.Deliver = func(context.Context, gitcache.ReceiveEvent) ([]string, error) { return nil, nil }
+	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
+		return gitcache.ReceiveFeedback{}, nil
+	}
 	if err := c.Receive(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}

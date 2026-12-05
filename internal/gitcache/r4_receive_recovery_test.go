@@ -46,9 +46,9 @@ func checkUncheckedRecovery(t *testing.T, state string) {
 	}
 	c = reviewNew(t, cfg)
 	called := false
-	err = c.ReplayPending(t.Context(), func(context.Context, gitcache.ReceiveEvent) ([]string, error) {
+	err = c.ReplayPending(t.Context(), func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		called = true
-		return nil, nil
+		return gitcache.ReceiveFeedback{}, nil
 	})
 	if err != nil || called {
 		t.Fatal("unchecked receive delivered after recovery", err, called)
