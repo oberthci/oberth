@@ -167,11 +167,11 @@ no service, wiring, native executor, source implementation or concrete Store.
    Run egress opens internet destinations and excludes link-local, RFC1918, CGNAT, IPv6 ULA,
    node/API addresses and discovered or operator-supplied cluster Pod/Service CIDRs.
    Exceptions admit DNS UDP/TCP 53, the API Service and backends on their exact TCP ports,
-   same-run-namespace Pods, server ports derived from Services and the real bundled-store labels.
+   same-run-namespace Pods, server ports derived from Services and the real bundled-store labels. Bundled-store ingress admits only namespace-scoped server, run and labelled backup Pods on TCP 8200, and store peers on TCP 8200/8201; external-store mode emits none. Unseal, restore and maintenance use API port forwarding. One upgrade Review line names the policy; adding it does not roll the store. Backup schedules carry app.kubernetes.io/name=oberth-backup; planning and apply refuse unlabelled schedules or unfinished backup Jobs until the operator reapplies the schedule and finishes older Jobs.
    Extra CIDR/port/TCP-or-UDP exceptions are explicit. Internet access may be narrowed to them.
    The installer binds discovered network facts to review and rechecks before writes.
    Saved egress=true uses these rules; review shows old -> new rules before upgrade confirmation.
-   Install and upgrade both accept --no-egress; no policy remains when it is selected.
+   Install and upgrade both accept --no-egress; no run egress policy remains when it is selected.
    Image pulls use the node network. Enforcement requires a NetworkPolicy-capable plugin;
    install does not claim proof or run a policy probe.
 8. **Delta:** **Bound calls.** Planning and verification have a two-minute total budget.

@@ -50,6 +50,8 @@ spec:
       backoffLimit: 2
       activeDeadlineSeconds: 900
       template:
+        metadata:
+          labels: {app.kubernetes.io/name: oberth-backup}
         spec:
           serviceAccountName: oberth-backup
           automountServiceAccountToken: false

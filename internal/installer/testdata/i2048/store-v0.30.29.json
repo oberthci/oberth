@@ -1,0 +1,275 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "StatefulSet",
+  "metadata": {
+    "labels": {
+      "app.kubernetes.io/instance": "oberth",
+      "app.kubernetes.io/managed-by": "Helm",
+      "app.kubernetes.io/name": "storeNative"
+    },
+    "name": "oberth-store",
+    "namespace": "oberth"
+  },
+  "spec": {
+    "podManagementPolicy": "OrderedReady",
+    "replicas": 1,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/instance": "oberth",
+        "app.kubernetes.io/name": "storeNative",
+        "component": "server"
+      }
+    },
+    "serviceName": "oberth-store-internal",
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/instance": "oberth",
+          "app.kubernetes.io/name": "storeNative",
+          "component": "server",
+          "helm.sh/chart": "storeNative-0.30.7"
+        }
+      },
+      "spec": {
+        "affinity": {
+          "podAntiAffinity": {
+            "requiredDuringSchedulingIgnoredDuringExecution": [
+              {
+                "labelSelector": {
+                  "matchLabels": {
+                    "app.kubernetes.io/instance": "oberth",
+                    "app.kubernetes.io/name": "storeNative",
+                    "component": "server"
+                  }
+                },
+                "topologyKey": "kubernetes.io/hostname"
+              }
+            ]
+          }
+        },
+        "containers": [
+          {
+            "args": [
+              "cp /openbao/config/extraconfig-from-values.hcl /tmp/storageconfig.hcl;\n[ -n \"${HOST_IP}\" ] \u0026\u0026 sed -Ei \"s|HOST_IP|${HOST_IP?}|g\" /tmp/storageconfig.hcl;\n[ -n \"${POD_IP}\" ] \u0026\u0026 sed -Ei \"s|POD_IP|${POD_IP?}|g\" /tmp/storageconfig.hcl;\n[ -n \"${HOSTNAME}\" ] \u0026\u0026 sed -Ei \"s|HOSTNAME|${HOSTNAME?}|g\" /tmp/storageconfig.hcl;\n[ -n \"${API_ADDR}\" ] \u0026\u0026 sed -Ei \"s|API_ADDR|${API_ADDR?}|g\" /tmp/storageconfig.hcl;\n[ -n \"${TRANSIT_ADDR}\" ] \u0026\u0026 sed -Ei \"s|TRANSIT_ADDR|${TRANSIT_ADDR?}|g\" /tmp/storageconfig.hcl;\n[ -n \"${RAFT_ADDR}\" ] \u0026\u0026 sed -Ei \"s|RAFT_ADDR|${RAFT_ADDR?}|g\" /tmp/storageconfig.hcl;\n/usr/local/bin/docker-entrypoint.sh bao server -config=/tmp/storageconfig.hcl \n"
+            ],
+            "command": [
+              "/bin/sh",
+              "-ec"
+            ],
+            "env": [
+              {
+                "name": "HOST_IP",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "status.hostIP"
+                  }
+                }
+              },
+              {
+                "name": "POD_IP",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "status.podIP"
+                  }
+                }
+              },
+              {
+                "name": "BAO_K8S_POD_NAME",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "metadata.name"
+                  }
+                }
+              },
+              {
+                "name": "BAO_K8S_NAMESPACE",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "metadata.namespace"
+                  }
+                }
+              },
+              {
+                "name": "BAO_ADDR",
+                "value": "https://127.0.0.1:8200"
+              },
+              {
+                "name": "BAO_API_ADDR",
+                "value": "https://$(POD_IP):8200"
+              },
+              {
+                "name": "SKIP_CHOWN",
+                "value": "true"
+              },
+              {
+                "name": "SKIP_SETCAP",
+                "value": "true"
+              },
+              {
+                "name": "HOSTNAME",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "metadata.name"
+                  }
+                }
+              },
+              {
+                "name": "BAO_CLUSTER_ADDR",
+                "value": "https://$(HOSTNAME).oberth-store-internal:8201"
+              },
+              {
+                "name": "HOME",
+                "value": "/home/openbao"
+              },
+              {
+                "name": "BAO_CACERT",
+                "value": "/etc/store-tls/ca.crt"
+              }
+            ],
+            "image": "docker.io/openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f",
+            "imagePullPolicy": "IfNotPresent",
+            "lifecycle": {
+              "preStop": {
+                "exec": {
+                  "command": [
+                    "/bin/sh",
+                    "-c",
+                    "sleep 5 \u0026\u0026 kill -SIGTERM $(pidof bao)"
+                  ]
+                }
+              }
+            },
+            "name": "openbao",
+            "ports": [
+              {
+                "containerPort": 8200,
+                "name": "https"
+              },
+              {
+                "containerPort": 8201,
+                "name": "https-internal"
+              },
+              {
+                "containerPort": 8202,
+                "name": "https-rep"
+              }
+            ],
+            "readinessProbe": {
+              "failureThreshold": 2,
+              "httpGet": {
+                "path": "/v1/sys/health?standbyok=true\u0026sealedcode=204\u0026uninitcode=204",
+                "port": 8200,
+                "scheme": "HTTPS"
+              },
+              "initialDelaySeconds": 5,
+              "periodSeconds": 5,
+              "successThreshold": 1,
+              "timeoutSeconds": 3
+            },
+            "resources": {
+              "limits": {
+                "memory": "512Mi"
+              },
+              "requests": {
+                "cpu": "50m",
+                "memory": "128Mi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/openbao/data",
+                "name": "data"
+              },
+              {
+                "mountPath": "/openbao/config",
+                "name": "config"
+              },
+              {
+                "mountPath": "/tmp",
+                "name": "tmp"
+              },
+              {
+                "mountPath": "/etc/store-tls",
+                "name": "tls",
+                "readOnly": true
+              },
+              {
+                "mountPath": "/home/openbao",
+                "name": "home"
+              }
+            ]
+          }
+        ],
+        "hostNetwork": false,
+        "priorityClassName": "oberth-control-oberth",
+        "securityContext": {
+          "fsGroup": 1000,
+          "runAsGroup": 1000,
+          "runAsNonRoot": true,
+          "runAsUser": 100,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "serviceAccountName": "oberth-store",
+        "terminationGracePeriodSeconds": 10,
+        "volumes": [
+          {
+            "configMap": {
+              "name": "oberth-store-config"
+            },
+            "name": "config"
+          },
+          {
+            "emptyDir": {},
+            "name": "tmp"
+          },
+          {
+            "name": "tls",
+            "secret": {
+              "secretName": "oberth-store-tls"
+            }
+          },
+          {
+            "emptyDir": {},
+            "name": "home"
+          }
+        ]
+      }
+    },
+    "updateStrategy": {
+      "type": "RollingUpdate"
+    },
+    "volumeClaimTemplates": [
+      {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": {
+          "name": "data"
+        },
+        "spec": {
+          "accessModes": [
+            "ReadWriteOnce"
+          ],
+          "resources": {
+            "requests": {
+              "storage": "10Gi"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

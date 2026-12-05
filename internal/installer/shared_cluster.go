@@ -7,6 +7,9 @@ import (
 )
 
 func (e *Engine) discoverSharedCluster(ctx context.Context, p *Plan) error {
+	if err := e.checkStoreNetworkClients(ctx, p); err != nil {
+		return err
+	}
 	if _, present := p.release.chart.Values["egressNetwork"]; present {
 		network, err := e.networkSnapshot(ctx, p)
 		if err != nil {
@@ -44,6 +47,9 @@ func (e *Engine) discoverSharedCluster(ctx context.Context, p *Plan) error {
 }
 
 func (e *Engine) recheckSharedCluster(ctx context.Context, p *Plan) (bool, error) {
+	if err := e.checkStoreNetworkClients(ctx, p); err != nil {
+		return false, err
+	}
 	if err := e.recheckNetwork(ctx, p); err != nil {
 		return false, err
 	}

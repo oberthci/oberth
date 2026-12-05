@@ -158,6 +158,7 @@ material. Database-only backups cannot restore store values; keep originals to p
 `oberth backup --directory <dir> --keep 7` prunes signed verified full copies on success (1–1000);
 other names/links/unsigned copies stay. `--database-only` refuses `--keep`. Signed `installation_id`
 is the backup signing public key; foreign archives need `--allow-shared-directory`, keeping others.
+Before upgrade, reapply schedules with this client’s `backup --print-schedule`; finish old Jobs.
 `oberth backup --print-schedule` prints [CronJob and scoped RBAC](backup-schedule.yaml). Edit image,
 PVC/schedule; apply in the Restricted server namespace. No profile/kubeconfig/decryption key is
 mounted. The Job retries 503s six times (1–16s waits), with two Pod retries. `oberth system status`

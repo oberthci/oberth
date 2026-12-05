@@ -212,6 +212,7 @@ func operationProblems() map[string]Problem {
 }
 
 func backupProblems(catalogue map[string]Problem) map[string]Problem {
+	catalogue["backup-network"] = Problem{Reason: "Backup schedule needs store access.", Remedy: "Reapply backup --print-schedule from this client; finish older backup Jobs before upgrading."}
 	for code, entry := range map[string]Problem{
 		"upgrade-source-old":    {Reason: "Upgrade source is older than v0.30.22.", Remedy: "Install fresh with oberth install. Run oberth restore --yes with a full backup; recipe: docs/install.md#back-up."},
 		"restore-proof":         {Reason: "The selected database or archive does not match its recovery proof.", Remedy: "Use the matching authenticated backup, protocol, schema and audit head."},

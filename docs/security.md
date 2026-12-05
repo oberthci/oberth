@@ -1,5 +1,4 @@
 # Security boundary
-
 Oberth admits an exact Workflow and steps; Argo and Kubernetes execute them. This small boundary
 does not make granted pipeline code trustworthy.
 
@@ -20,9 +19,7 @@ does not make granted pipeline code trustworthy.
    server-owned accounts and protected volumes that would cross that boundary.
 6. **Oberth's endpoints.** Git, HTTP and tool requests have bounds and checks against path and
    argument injection. Large or malformed requests are refused with a reason and remedy.
-
 ## What this does not protect
-
 Pipeline code can use every granted permission, disclose its secrets or attack reachable services.
 Branch code can poison a shared cache; use a separate release cache. Source delivery is no sandbox.
 Revocation cannot recover material already read.
@@ -32,8 +29,10 @@ Internet egress is open; link-local, RFC1918, CGNAT, IPv6 ULA, cluster and node 
 Exceptions: DNS UDP/TCP 53, kube API, server Service ports (SSH too), store and run-namespace Pods.
 Use `--egress-allow` for JSON CIDR/port/protocol (`TCP` or `UDP`) exceptions, including LAN mirrors.
 `--egress-internet=false` limits internet to that list; `--cluster-cidrs` adds hidden ranges.
-Install/upgrade review old -> new rules; `--no-egress` removes policy. Re-review network changes.
+Install/upgrade review old -> new rules; `--no-egress` removes run egress. Review network changes.
 A NetworkPolicy-capable plugin must enforce it. Pod defaults use `--no-pod-defaults`.
+Bundled-store ingress allows server/run/labelled backup Pods on TCP 8200; only store peers get 8201.
+External stores have no chart policy. Installer unseal/restore/maintenance use API port forwarding.
 Install, upgrade and `install --verify` require `pod-security.kubernetes.io/enforce=baseline` or
 `restricted` on existing pipeline namespaces. New server namespaces enforce `restricted`.
 Existing namespaces retain their labels, shown in review.

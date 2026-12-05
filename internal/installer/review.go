@@ -72,6 +72,7 @@ func review(p *Plan, release string) []string {
 		lines = append(lines, reviewAssistPermission(p, values))
 	}
 	lines = append(lines, reviewEgress(p, values)...)
+	lines = append(lines, reviewStoreNetwork(p, values)...)
 	lines = append(lines, reviewNativeChoices(p, values)...)
 	lines = append(lines, reviewSourceDelivery(p, values)...)
 	lines = append(lines, reviewLogRetention(values)...)
