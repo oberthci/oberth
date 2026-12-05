@@ -37,15 +37,6 @@ func (p *taskPolls) acquire(id string, now time.Time) (*taskPoll, func()) {
 	}
 	entry := p.entries[id]
 	if entry == nil {
-		// At most 64 host requests can be active. Bound idle metadata too.
-		if len(p.entries) >= 1024 {
-			for key, candidate := range p.entries {
-				if candidate.users == 0 {
-					delete(p.entries, key)
-					break
-				}
-			}
-		}
 		entry = &taskPoll{gate: make(chan struct{}, 1)}
 		p.entries[id] = entry
 	}

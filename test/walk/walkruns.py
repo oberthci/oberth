@@ -185,6 +185,7 @@ def grant(s):
     s.user("sync", env={"BAO_TOKEN": root}, timeout=300)
     (s.private / "upgrade").mkdir()
     s.user("upgrade", env={"BAO_TOKEN": root}, timeout=600)
+    s.store_network()
     return {"grant": {"repository": s.canonical, "file": ".oberth/release.yaml", "step": "publish", "secret": SECRET}}
 
 

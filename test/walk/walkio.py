@@ -216,6 +216,12 @@ class Session:
             ["kubectl", "--kubeconfig", self.config.kube, "--context", self.config.context, *args], **kwargs
         )
 
+    def store_network(self):
+        return self.run(
+            ["bash", str(HERE / "fixture/check-store-network.sh"), "oberth", "oberth-argo", self.data.tools_image],
+            env={"KUBECONFIG": self.config.kube}, timeout=900,
+        )
+
     def d(self, *args, **kwargs):
         require(not self.ux.phase, "Container infrastructure belongs outside the product journey")
         return self.run(["docker", "--context", self.config["docker_context"], *args], **kwargs)

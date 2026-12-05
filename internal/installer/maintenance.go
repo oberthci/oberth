@@ -64,7 +64,9 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		return fail(err)
 	}
 	if complete != nil {
-		return m.reviewWriterUpgrade(ctx, complete)
+		complete.Plan.review = append(complete.Plan.review, m.Engine.reviewBackup(ctx, complete.Plan)...)
+		complete.Plan.rehash()
+		return complete, nil
 	}
 
 	record := Record{AdminKey: p.previous.AdminKey, State: "pending", Operation: p.Digest(), Context: c.Context, ClusterUID: p.uid, Namespace: p.choices.Namespace, Source: p.history.baseline(),
@@ -104,8 +106,9 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		p.review = append(p.review, "Repair: roll back the interrupted change, then apply this release.")
 	}
 	p.review = append(p.review, schemaRecoveryReview(record)...)
+	p.review = append(p.review, m.Engine.reviewBackup(ctx, p)...)
 	p.rehash()
-	return m.reviewWriterUpgrade(ctx, &UpgradePlan{Plan: p, record: record, options: o, repair: repair})
+	return &UpgradePlan{Plan: p, record: record, options: o, repair: repair}, nil
 }
 func (r Record) ID() string {
 	raw, _ := json.Marshal(struct {
