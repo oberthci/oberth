@@ -82,5 +82,4 @@ release. With a matching checkout this takes three Oberth commands: `secret put`
 `release`; omit `secret put` when no secret is needed. Synchronization, grants and retries add
 commands.
 ## What Oberth does not do
-
 See [security](docs/security.md) and [recovery](docs/install.md#back-up) for the limits.
