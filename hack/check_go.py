@@ -1,5 +1,6 @@
 """Run the complete Go suite, with one signed CLI binary and disjoint shards."""
 from collections import Counter
+from contextlib import ExitStack
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -90,35 +91,42 @@ class Runner:
     def run(self, name, args, env, cwd=ROOT, capture=False):
         started = time.monotonic()
         events, output = [], []
-        with self.lock:
-            if self.cancelled:
-                return self.cancelled, [], ""
-            print("+ " + " ".join(map(str, args)), flush=True)
-            child = subprocess.Popen(args, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE,
-                                     stderr=subprocess.STDOUT, start_new_session=True)
-            self.children.add(child)
-        with child:
-            try:
-                with (self.artifacts / (name + ".log")).open("w") as log:
-                    for line in child.stdout:
-                        log.write(line)
-                        if capture:
-                            output.append(line)
-                            continue
-                        try:
-                            event = json.loads(line)
-                        except ValueError:
-                            print(line, end="", flush=True)
-                            continue
-                        events.append(event)
-                        if "Output" in event:
-                            print(event["Output"], end="", flush=True)
-                        if "Test" not in event and event.get("Action") in ("pass", "fail", "skip"):
-                            self.clock("package=" + event["Package"], event.get("Elapsed", 0), event["Action"])
-                status = child.wait()
-            finally:
-                with self.lock:
-                    self.children.discard(child)
+        with ExitStack() as resources:
+            diagnostics = resources.enter_context((self.artifacts / (name + ".stderr.log")).open("w+")) if capture else None
+            with self.lock:
+                if self.cancelled:
+                    return self.cancelled, [], ""
+                print("+ " + " ".join(map(str, args)), flush=True)
+                child = subprocess.Popen(args, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE,
+                                         stderr=diagnostics if capture else subprocess.STDOUT, start_new_session=True)
+                self.children.add(child)
+            with child:
+                try:
+                    with (self.artifacts / (name + ".log")).open("w") as log:
+                        for line in child.stdout:
+                            log.write(line)
+                            if capture:
+                                output.append(line)
+                                continue
+                            try:
+                                event = json.loads(line)
+                            except ValueError:
+                                print(line, end="", flush=True)
+                                continue
+                            events.append(event)
+                            if "Output" in event:
+                                print(event["Output"], end="", flush=True)
+                            if "Test" not in event and event.get("Action") in ("pass", "fail", "skip"):
+                                self.clock("package=" + event["Package"], event.get("Elapsed", 0), event["Action"])
+                        status = child.wait()
+                        if diagnostics:
+                            diagnostics.seek(0)
+                            for line in diagnostics:
+                                log.write(line)
+                                print(line, end="", flush=True)
+                finally:
+                    with self.lock:
+                        self.children.discard(child)
         status = status if status >= 0 else 128 - status
         self.clock("stage=" + name, time.monotonic() - started, status)
         if capture and status:

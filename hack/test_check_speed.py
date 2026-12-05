@@ -3,6 +3,10 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+import tempfile
+
+import check_go
 import unittest
 
 import test_check
@@ -55,3 +59,14 @@ class CheckSpeed(unittest.TestCase):
         self.assertNotEqual(newer_go, lint())
         env["GOLANGCI_LINT_CACHE"] = str(directory / "caller-cache")
         self.assertEqual(Path(env["GOLANGCI_LINT_CACHE"]), lint())
+
+    def test_capture_keeps_build_diagnostics_out_of_structured_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runner = check_go.Runner(root)
+            program = 'import sys, json; print("build warning", file=sys.stderr); print(json.dumps({"binary": "fixture"}))'
+            status, _, raw = runner.run("compile", [sys.executable, "-I", "-c", program], os.environ, capture=True)
+            self.assertEqual(0, status)
+            self.assertEqual({"binary": "fixture"}, json.loads(raw))
+            self.assertIn("build warning", (root / "compile.log").read_text())
+            self.assertEqual("build warning\n", (root / "compile.stderr.log").read_text())

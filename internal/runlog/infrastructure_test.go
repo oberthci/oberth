@@ -70,12 +70,12 @@ func TestAssistManifestRecordSurvivesPinsAndReopen(t *testing.T) {
 
 func TestInfrastructureSuccessSupersedesFailureAcrossReopenAndWriteOrder(t *testing.T) {
 	s := newStore(t, 4096)
-	r := InfrastructureReceipt{RunID: "run", WorkflowUID: "workflow", NodeID: "one", Step: "build", PodUID: "pod", Kind: "secret", StartedAt: time.Unix(100, 0), FinishedAt: time.Unix(101, 0)}
+	r := InfrastructureReceipt{RunID: "run", WorkflowUID: "workflow", NodeID: "one", Step: "build", PodUID: "pod", Kind: "secret", StartedAt: time.Unix(100, 0).UTC(), FinishedAt: time.Unix(101, 0).UTC()}
 	if err := s.RecordInfrastructure(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
 	success := r
-	success.FinishedAt, success.Delivered = time.Unix(102, 0), true
+	success.FinishedAt, success.Delivered = time.Unix(102, 0).UTC(), true
 	if err := s.RecordInfrastructure(t.Context(), success); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestInfrastructureSuccessSupersedesFailureAcrossReopenAndWriteOrder(t *test
 	if got, err := reopened.Deliveries(t.Context(), r.RunID); err != nil || !reflect.DeepEqual(got, []InfrastructureReceipt{success}) {
 		t.Fatal("complete delivery history lost the successful physical Pod", got, err)
 	}
-	r.FinishedAt = time.Unix(103, 0)
+	r.FinishedAt = time.Unix(103, 0).UTC()
 	if err = reopened.RecordInfrastructure(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
