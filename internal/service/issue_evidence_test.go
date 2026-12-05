@@ -18,16 +18,9 @@ import (
 
 type issueEvidenceSpy struct {
 	service.IssueStore
-	deliveryCalls int
-	branches      []stateport.IssueBranch
 	activityCalls []stateport.IssueActivityQuery
 }
 
-func (s *issueEvidenceSpy) IssueDeliveries(ctx context.Context, b []stateport.IssueBranch) (map[stateport.IssueBranch]string, error) {
-	s.deliveryCalls++
-	s.branches = b
-	return s.IssueStore.IssueDeliveries(ctx, b)
-}
 func (s *issueEvidenceSpy) IssueActivity(ctx context.Context, q stateport.IssueActivityQuery) ([]model.IssueActivity, error) {
 	s.activityCalls = append(s.activityCalls, q)
 	return s.IssueStore.IssueActivity(ctx, q)
@@ -56,9 +49,6 @@ func TestIssueEvidenceBatchAndRepositoryAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spy.deliveryCalls != 0 {
-		t.Fatal("list repeated store evidence", spy)
-	}
 	if len(page.Issues) != 3 || page.Issues[0].Delivery != "" || page.Issues[1].Delivery != "none" {
 		t.Fatal(page)
 	}
@@ -70,7 +60,7 @@ func checkIssueEvidenceReads(t *testing.T, p *peopleFixture, spy *issueEvidenceS
 	first, hidden := issues[0], issues[1]
 	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: hidden.ID})
 	got, err := execute(t.Context(), get, err)
-	if err != nil || len(got.Activity) != 0 || len(spy.activityCalls) != 0 || spy.deliveryCalls != 0 {
+	if err != nil || len(got.Activity) != 0 || len(spy.activityCalls) != 0 {
 		t.Fatal("invisible code read", got, err, spy)
 	}
 	get, err = p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: first.ID, Activity: "6h"})
@@ -177,7 +167,7 @@ func TestIssueEvidenceKeepsCompleteBodyReadable(t *testing.T) {
 	}
 }
 
-func TestIssueGetManyBatchesDeliveryAndOmitsActivity(t *testing.T) {
+func TestIssueGetManyIncludesDeliveryAndOmitsActivity(t *testing.T) {
 	p := people(t)
 	spy := &issueEvidenceSpy{IssueStore: p.state}
 	p.f.c.People.Issues = spy
@@ -185,7 +175,7 @@ func TestIssueGetManyBatchesDeliveryAndOmitsActivity(t *testing.T) {
 	a, b := evidenceIssue(t, p, repository), evidenceIssue(t, p, repository)
 	call, err := p.f.s.PrepareIssueGetMany(t.Context(), workerCaller(), apicontract.IssueGetManyArgs{IDs: []int64{b.ID, 9999, a.ID, b.ID}})
 	got, err := execute(t.Context(), call, err)
-	if err != nil || spy.deliveryCalls != 1 || len(spy.branches) != 2 || len(spy.activityCalls) != 0 {
+	if err != nil || len(spy.activityCalls) != 0 {
 		t.Fatal(got, err, spy)
 	}
 	if len(got.Issues) != 4 || got.Issues[1].Error == nil {

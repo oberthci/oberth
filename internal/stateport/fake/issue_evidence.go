@@ -11,22 +11,6 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func (f *Runs) IssueDeliveries(ctx context.Context, branches []stateport.IssueBranch) (map[stateport.IssueBranch]string, error) {
-	if len(branches) > stateport.RunPageLimit {
-		return nil, runProblem(publicerr.InvalidInput)
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if err := f.before(ctx, "IssueDeliveries", false); err != nil {
-		return nil, err
-	}
-	out := map[stateport.IssueBranch]string{}
-	for _, b := range branches {
-		out[b] = f.data.issueDelivery(b)
-	}
-	return out, nil
-}
-
 func (m *runMemory) issueDelivery(b stateport.IssueBranch) string {
 	contained := map[string]bool{}
 	for _, p := range m.promotions {

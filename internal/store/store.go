@@ -51,6 +51,7 @@ type Store struct {
 	usesDone                                                    chan struct{}
 	stopUses                                                    context.CancelFunc
 	issueFacts                                                  issueFacts
+	issueEvidence                                               issueEvidence
 	issueWrites                                                 []int64  // held by the write slot
 	auditSpan                                                   [2]int64 // held by the write slot
 	purgeFault                                                  func(string) error

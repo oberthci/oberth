@@ -3,23 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
-	"strings"
 	"time"
-
-	"github.com/oberthci/oberth/internal/stateport"
 )
-
-func (s *Store) IssueDeliveries(ctx context.Context, branches []stateport.IssueBranch) (map[stateport.IssueBranch]string, error) {
-	if len(branches) > stateport.RunPageLimit {
-		return nil, refuse(invalid, nil)
-	}
-	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	return issueDeliveries(ctx, tx, branches)
-}
 
 type deliveryCommit struct{ repo, sha string }
 type deliveryPromotion struct {
@@ -28,53 +13,20 @@ type deliveryPromotion struct {
 	landed                                      bool
 }
 
-// Read each evidence row once. Walk only recorded promotion edges backwards
-// from delivered releases; previous ref SHAs never establish ancestry.
-func issueDeliveries(ctx context.Context, tx *sql.Tx, branches []stateport.IssueBranch) (map[stateport.IssueBranch]string, error) {
-	out := map[stateport.IssueBranch]string{}
-	if len(branches) == 0 {
-		return out, nil
+func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (map[string]*deliveryPromotion, error) {
+	filter, args := "", []any{encode(repos)}
+	if ids != nil {
+		filter = " AND id IN (SELECT value FROM json_each(?))"
+		args = append(args, encode(ids))
 	}
-	repos := map[string]bool{}
-	for _, b := range branches {
-		repos[b.Repo] = true
-		out[b] = "none"
-	}
-	repoNames := []string{}
-	for repo := range repos {
-		repoNames = append(repoNames, repo)
-	}
-	promotions, err := deliveryPromotions(ctx, tx, repoNames)
-	if err != nil {
-		return nil, err
-	}
-	released, err := deliveryPublications(ctx, tx, repoNames, promotions)
-	if err != nil {
-		return nil, err
-	}
-	newest := deliveryDates(promotions, released)
-	floors, err := deliveryFloors(ctx, tx, branches)
-	if err != nil {
-		return nil, err
-	}
-	for _, b := range branches {
-		d := newest[[2]string{b.Repo, b.Ref}]
-		floor, ok := floors[b.IssueID]
-		if b.IssueID != 0 && !ok {
-			continue
-		}
-		out[b] = d.after(floor, b.IssueID == 0)
-	}
-	return out, nil
-}
-
-func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos []string) (map[string]*deliveryPromotion, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT r.canonical,p.id,json_extract(p.value,'$.source_ref'),json_extract(p.value,'$.target_ref'),json_extract(p.value,'$.result_sha'),json_extract(p.value,'$.base_sha'),json_extract(p.value,'$.source_sha'),
+	rows, err := tx.QueryContext(ctx, `WITH p AS MATERIALIZED (SELECT repo_id,id,jsonb(value) value FROM promotions WHERE status='passed' AND repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter+`) SELECT r.canonical,p.id,json_extract(p.value,'$.source_ref'),json_extract(p.value,'$.target_ref'),json_extract(p.value,'$.result_sha'),json_extract(p.value,'$.base_sha'),json_extract(p.value,'$.source_sha'),
+ CASE WHEN source.repo_id=p.repo_id AND json_extract(source.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha') THEN
  (SELECT julianday(json_extract(first.summary,'$.created_at')) FROM runs first INDEXED BY run_commit
  WHERE first.repo_id=p.repo_id AND json_extract(first.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha')
- AND EXISTS(SELECT 1 FROM runs source WHERE source.id=json_extract(p.value,'$.source_run_id') AND source.repo_id=p.repo_id AND json_extract(source.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha'))
- ORDER BY first.sequence LIMIT 1)
- FROM promotions p JOIN repositories r ON r.id=p.repo_id WHERE p.status='passed' AND r.canonical IN (SELECT value FROM json_each(?))`, encode(repos))
+ ORDER BY first.sequence LIMIT 1) END
+ FROM p JOIN repositories r ON r.id=p.repo_id
+ LEFT JOIN runs source ON source.id=json_extract(p.value,'$.source_run_id')
+`, args...)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -90,59 +42,60 @@ func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos []string) (map[st
 	return out, databaseError(rows.Err())
 }
 
+// Landing needs each exact promotion receipt, while releases use the existing
+// delivered-tag index. Ordinary branch publications cannot prove either fact.
 func deliveryPublications(ctx context.Context, tx *sql.Tx, repos []string, promotions map[string]*deliveryPromotion) (map[deliveryCommit]bool, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT r.canonical,coalesce(json_extract(p.value,'$.promotion_id'),''),coalesce(json_extract(p.value,'$.ref'),''),coalesce(json_extract(p.value,'$.commit_sha'),''),coalesce(json_extract(p.value,'$.object_sha'),''),coalesce(json_extract(p.value,'$.release.commit_sha'),'') FROM publications p NOT INDEXED JOIN repositories r ON r.id=p.repo_id WHERE p.status='delivered' AND r.canonical IN (SELECT value FROM json_each(?))`, encode(repos))
+	ids := make([]string, 0, len(promotions))
+	for id := range promotions {
+		ids = append(ids, id)
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT (SELECT canonical FROM repositories WHERE id=publications.repo_id),json_extract(value,'$.promotion_id'),json_extract(value,'$.ref'),json_extract(value,'$.commit_sha'),json_extract(value,'$.object_sha')
+ FROM publications WHERE status='delivered'
+ AND repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))
+ AND json_extract(value,'$.promotion_id') IN (SELECT value FROM json_each(?))`, encode(repos), encode(ids))
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	for rows.Next() {
+		var repo, id, ref, object string
+		var commit sql.NullString
+		if err = rows.Scan(&repo, &id, &ref, &commit, &object); err != nil {
+			break
+		}
+		if p := promotions[id]; p != nil && p.repo == repo && p.target == ref && p.result == commit.String && p.result == object {
+			p.landed = true
+		}
+	}
+	if err == nil {
+		err = rows.Err()
+	}
+	_ = rows.Close()
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return deliveryReleases(ctx, tx, repos)
+}
+
+func deliveryReleases(ctx context.Context, tx *sql.Tx, repos []string) (map[deliveryCommit]bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT r.canonical,json_extract(d.value,'$.release.commit_sha')
+ FROM publications d INDEXED BY released_tag JOIN repositories r ON r.id=d.repo_id
+ WHERE d.status='delivered' AND json_extract(d.value,'$.release') IS NOT NULL
+ AND r.canonical IN (SELECT value FROM json_each(?))`, encode(repos))
 	if err != nil {
 		return nil, databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
 	released := map[deliveryCommit]bool{}
 	for rows.Next() {
-		var repo, id, ref, commit, object, release string
-		if err = rows.Scan(&repo, &id, &ref, &commit, &object, &release); err != nil {
+		var c deliveryCommit
+		if err = rows.Scan(&c.repo, &c.sha); err != nil {
 			return nil, databaseError(err)
 		}
-		if release != "" {
-			released[deliveryCommit{repo, release}] = true
-		}
-		if p := promotions[id]; p != nil && p.repo == repo && p.target == ref && p.result == commit && p.result == object {
-			p.landed = true
+		if c.sha != "" {
+			released[c] = true
 		}
 	}
 	return released, databaseError(rows.Err())
-}
-
-func deliveryFloors(ctx context.Context, tx *sql.Tx, branches []stateport.IssueBranch) (map[int64]float64, error) {
-	ids := []int64{}
-	for _, b := range branches {
-		if b.IssueID > 0 {
-			ids = append(ids, b.IssueID)
-		}
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,repo,json_extract(value,'$.branch'),max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) FROM issues WHERE id IN (SELECT value FROM json_each(?)) AND json_extract(value,'$.kind')='manual'`, encode(ids))
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	defer func() { _ = rows.Close() }()
-	wanted := map[stateport.IssueBranch]bool{}
-	for _, b := range branches {
-		wanted[b] = true
-	}
-	floors := map[int64]float64{}
-	for rows.Next() {
-		var b stateport.IssueBranch
-		var at sql.NullFloat64
-		if err = rows.Scan(&b.IssueID, &b.Repo, &b.Ref, &at); err != nil {
-			return nil, databaseError(err)
-		}
-		if b.Ref != "" && !strings.HasPrefix(b.Ref, "refs/") {
-			b.Ref = "refs/heads/" + b.Ref
-		}
-		if at.Valid && wanted[b] {
-			floors[b.IssueID] = at.Float64
-		}
-	}
-	return floors, databaseError(rows.Err())
 }
 
 const issueDeliveryBudget = 250 * time.Millisecond

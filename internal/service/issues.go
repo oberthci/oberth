@@ -93,10 +93,6 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			}
 			now := s.c.Now()
 			v = withoutExpiredLock(v, now)
-			rows := []model.Issue{v}
-			// Delivery is optional; a timed-out observation must not hide the issue.
-			_ = s.issueDeliveries(ctx, a, rows)
-			v = rows[0]
 			v.Stale = windows.Stale(v, now)
 			if q.Activity != "" {
 				_ = s.issueActivity(ctx, a, &v, activity)

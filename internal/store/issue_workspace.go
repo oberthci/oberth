@@ -9,7 +9,7 @@ import (
 )
 
 // One grouped read supplies every open milestone bar. The issue view restricts
-// both the grouped read and milestone records to its one milestone.
+// the grouped read to its milestone; its parent supplies the display prefix.
 func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Time, incomplete bool) (*model.IssueWorkspace, error) {
 	groups, err := l.workspaceGroups(ctx, scope, now)
 	if err != nil {
@@ -26,7 +26,7 @@ func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Tim
 	out.Counts.DeliveryIncomplete, out.Unassigned.DeliveryIncomplete = incomplete, incomplete
 	for i := range out.Milestones {
 		m := &out.Milestones[i]
-		if m.State == model.IssueClosed {
+		if m.State == model.IssueClosed || l.filter.WorkspaceMilestone > 0 && m.ID != l.filter.WorkspaceMilestone {
 			continue
 		}
 		c := groups[m.ID]
@@ -97,8 +97,8 @@ func (l issueList) milestones(ctx context.Context, scope issueScope, id int64) (
 	query := `SELECT value FROM issues WHERE ` + scope.sql + ` AND json_extract(value,'$.kind')='milestone'`
 	args := append([]any{}, scope.args...)
 	if id > 0 {
-		query += ` AND id=?`
-		args = append(args, id)
+		query += ` AND (id=? OR id=(SELECT json_extract(value,'$.milestone') FROM issues WHERE id=?))`
+		args = append(args, id, id)
 	}
 	rows, err := l.tx.QueryContext(ctx, query+` ORDER BY id DESC`, args...)
 	if err != nil {

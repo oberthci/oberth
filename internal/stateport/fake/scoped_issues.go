@@ -27,7 +27,7 @@ func (f *Runs) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id i
 	if !ok || !issueInScope(v, scope) {
 		return model.Issue{}, runProblem(publicerr.NotFound)
 	}
-	return v.Clone(), nil
+	return f.data.withIssueDelivery(v.Clone(), scope), nil
 }
 func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q model.IssueFilter) (stateport.IssuePage, error) {
 	f.mu.Lock()
@@ -180,14 +180,15 @@ func (m *runMemory) workspaceMilestones(scope stateport.IssueScope, id int64) []
 			continue
 		}
 		if v.Kind == model.IssueMilestone {
-			if id > 0 && v.ID != id {
+			selected := m.issues[id]
+			if id > 0 && v.ID != id && (selected.Milestone == nil || v.ID != *selected.Milestone) {
 				continue
 			}
 			v = v.Clone()
 			v.Body = ""
 			v.History = nil
 			row := model.MilestoneProgress{Issue: v}
-			if v.State == model.IssueOpen {
+			if v.State == model.IssueOpen && (id == 0 || v.ID == id) {
 				row.Counts = &model.IssueCounts{}
 			}
 			out.Milestones = append(out.Milestones, row)

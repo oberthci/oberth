@@ -35,11 +35,7 @@ func (s *Service) newWorkspaceIssue(ctx context.Context, a actor.Actor, q apicon
 	if kind != model.IssueManual && kind != model.IssueMilestone {
 		return model.Issue{}, bad("kind")
 	}
-	branch, err := issueBranchInput(q.Branch)
-	if err != nil {
-		return model.Issue{}, err
-	}
-	v := model.Issue{Kind: kind, Title: q.Title, Body: *q.Body, Upstream: q.Upstream, Branch: branch}
+	v := model.Issue{Kind: kind, Title: q.Title, Body: *q.Body, Upstream: q.Upstream, Branch: q.Branch}
 	if q.Repo != "" {
 		repo, err := s.resolveRepo(ctx, a, q.Repo)
 		if err != nil {
@@ -52,7 +48,11 @@ func (s *Service) newWorkspaceIssue(ctx context.Context, a actor.Actor, q apicon
 		v.Repo, v.Upstream = repo.Canonical, upstream
 	}
 	p := model.IssuePatch{Labels: q.Labels, Milestone: q.Milestone, Due: q.Due}
-	return p.ApplyWorkspace(v)
+	v, err := p.ApplyWorkspace(v)
+	if err == nil && v.Branch != "" && gitport.ValidateBranch(v.Branch) != nil {
+		err = bad("branch")
+	}
+	return v, err
 }
 
 func (s *Service) workspaceUpstream(ctx context.Context, a actor.Actor, issue model.Issue) (string, error) {
@@ -62,44 +62,43 @@ func (s *Service) workspaceUpstream(ctx context.Context, a actor.Actor, issue mo
 	return s.issueUpstream(ctx, a, issue.Upstream)
 }
 
-func issueBranchInput(branch string) (string, error) {
-	if branch == "" {
-		return "", nil
-	}
-	if !strings.HasPrefix(branch, "refs/") {
-		branch = "refs/heads/" + branch
-	}
-	if gitport.ValidateBranch(branch) != nil {
-		return "", bad("branch")
-	}
-	return branch, nil
-}
-
 func (s *Service) issueCodePatch(ctx context.Context, a actor.Actor, issue model.Issue, q apicontract.IssueUpdateArgs) (apicontract.IssueUpdateArgs, error) {
-	if q.Branch != nil && *q.Branch != "" && q.Repo == nil {
-		q.Repo = new(issue.Repo)
+	// Apply the model's kind rule before resolving any caller-supplied code.
+	v, err := (model.IssuePatch{Repo: q.Repo, Branch: q.Branch}).ApplyWorkspace(issue)
+	if err != nil {
+		return q, err
 	}
-	if q.Repo != nil && *q.Repo != "" {
-		repo, err := s.resolveRepo(ctx, a, *q.Repo)
-		if err != nil {
-			return q, err
-		}
-		q.Repo = new(repo.Canonical)
-		upstream, _, _ := strings.Cut(repo.Canonical, "/")
+	if (q.Repo != nil || q.Branch != nil || q.Upstream != nil) && v.Repo != "" {
 		wanted := issue.Upstream
 		if q.Upstream != nil {
 			wanted = *q.Upstream
 		}
-		if upstream != wanted {
-			return q, bad("upstream")
-		}
-	}
-	if q.Branch != nil {
-		branch, err := issueBranchInput(*q.Branch)
+		repo, err := s.issueCodeRepository(ctx, a, v.Repo, wanted)
 		if err != nil {
 			return q, err
 		}
-		q.Branch = &branch
+		if q.Repo != nil {
+			q.Repo = &repo
+		}
+
+	}
+	if q.Branch != nil {
+		if v.Branch != "" && gitport.ValidateBranch(v.Branch) != nil {
+			return q, bad("branch")
+		}
+		q.Branch = &v.Branch
 	}
 	return q, nil
+}
+
+func (s *Service) issueCodeRepository(ctx context.Context, a actor.Actor, name, wanted string) (string, error) {
+	repo, err := s.resolveRepo(ctx, a, name)
+	if err != nil {
+		return "", err
+	}
+	upstream, _, _ := strings.Cut(repo.Canonical, "/")
+	if upstream != wanted {
+		return "", bad("upstream")
+	}
+	return repo.Canonical, nil
 }

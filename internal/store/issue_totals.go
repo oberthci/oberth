@@ -21,7 +21,7 @@ type issueFact struct {
 	upstream, repo, state       string
 	workStatus, kind            string
 	branch, delivery, updatedAt string
-	updated                     sql.NullFloat64
+	updated, floor              sql.NullFloat64
 	malformed                   bool
 }
 
@@ -33,14 +33,10 @@ type issueFact struct {
 // other processes: every audited write moves the head, and every unaudited
 // issue write adds an ID or a revision.
 type issueFacts struct {
-	mu                        sync.Mutex
-	facts                     []issueFact // immutable once stored; nil when unknown
-	audit                     int64       // the audit head the facts were read at or kept to
-	generation                uint64
-	deliverySource, delivered []issueFact
-	delivery                  map[int64]string
-	deliveryScope             string
-	deliveryHead              int64
+	mu         sync.Mutex
+	facts      []issueFact // immutable once stored; nil when unknown
+	audit      int64       // the audit head the facts were read at or kept to
+	generation uint64
 }
 
 const issueFactColumns = `SELECT id, revision, upstream, repo, state, ok,
@@ -48,7 +44,8 @@ const issueFactColumns = `SELECT id, revision, upstream, repo, state, ok,
  CASE WHEN ok THEN json_extract(value,'$.kind') END,
  CASE WHEN ok THEN julianday(json_extract(value,'$.updated_at')) END,
  CASE WHEN ok THEN json_extract(value,'$.branch') END,
- CASE WHEN ok THEN json_extract(value,'$.updated_at') END
+ CASE WHEN ok THEN json_extract(value,'$.updated_at') END,
+ CASE WHEN ok THEN max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) END
 FROM (SELECT id, revision, upstream, repo, state, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
 
@@ -72,7 +69,7 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 		var f issueFact
 		var ok bool
 		var status, kind, branch, updated any
-		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &ok, &status, &kind, &f.updated, &branch, &updated); err != nil {
+		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor); err != nil {
 			return nil, err
 		}
 		f.malformed = !ok
@@ -286,62 +283,41 @@ func (v *issueFact) stale(cut [2]sql.NullFloat64) bool {
 	return v.state == "open" && v.updated.Valid && window.Valid && v.updated.Float64 <= window.Float64
 }
 
-// deliveryFacts enriches a snapshot once; cached issue revisions stay immutable.
-func deliveryFacts(ctx context.Context, tx *sql.Tx, facts []issueFact, scope issueScope) ([]issueFact, map[int64]string, error) {
-	branches := []stateport.IssueBranch{}
+// snapshotDelivery applies scope and each issue's floor to repository evidence.
+// Evidence is independent of issue edits, caller scopes and list filters.
+func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueFact, scope issueScope) ([]issueFact, map[int64]string, error) {
+	repos := []string{}
 	for _, f := range facts {
-		code := issueFact{repo: f.repo, upstream: strings.SplitN(f.repo, "/", 2)[0]}
-		if scope.in(&f) && scope.in(&code) && f.hasBranch() {
-			ref := f.branch
-			if !strings.HasPrefix(ref, "refs/") {
-				ref = "refs/heads/" + ref
-			}
-			branches = append(branches, stateport.IssueBranch{Repo: f.repo, Ref: ref, IssueID: f.id})
+		if f.visibleBranch(scope) && !slices.Contains(repos, f.repo) {
+			repos = append(repos, f.repo)
 		}
 	}
-	evidence, err := issueDeliveries(ctx, tx, branches)
+	evidence, err := s.snapshotEvidence(ctx, tx, repos)
 	if err != nil {
 		return facts, nil, err
 	}
 	delivery := map[int64]string{}
-	for b, status := range evidence {
-		delivery[b.IssueID] = status
-	}
 	facts = slices.Clone(facts)
 	for i := range facts {
-		facts[i].delivery = delivery[facts[i].id]
-		if status := facts[i].delivery; status == "landed" || status == "released" {
-			facts[i].workStatus = status
+		f := &facts[i]
+		if !f.visibleBranch(scope) {
+			continue
+		}
+		f.delivery = "none"
+		if f.floor.Valid {
+			f.delivery = evidence[f.repo][f.branch].after(f.floor.Float64, false)
+		}
+		delivery[f.id] = f.delivery
+		if f.delivery == "landed" || f.delivery == "released" {
+			f.workStatus = f.delivery
 		}
 	}
 	return facts, delivery, nil
 }
 
-// Reuse evidence only for exactly the same issue facts, scope and audit head.
-// Every production evidence write is audited; another process moves that head.
-// A single immutable entry bounds memory and avoids serving partial evidence.
-func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueFact, scope issueScope) ([]issueFact, map[int64]string, error) {
-	var head int64
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM audit_head WHERE singleton=1`).Scan(&head); err != nil {
-		return facts, nil, err
-	}
-	key := scope.sql + encode(scope.args)
-	c := &s.issueFacts
-	c.mu.Lock()
-	same := len(facts) > 0 && len(facts) == len(c.deliverySource) && &facts[0] == &c.deliverySource[0]
-	if same && c.deliveryHead == head && c.deliveryScope == key {
-		delivered, delivery := c.delivered, c.delivery
-		c.mu.Unlock()
-		return delivered, delivery, nil
-	}
-	c.mu.Unlock()
-	delivered, delivery, err := deliveryFacts(ctx, tx, facts, scope)
-	if err == nil {
-		c.mu.Lock()
-		c.deliverySource, c.delivered, c.delivery, c.deliveryScope, c.deliveryHead = facts, delivered, delivery, key, head
-		c.mu.Unlock()
-	}
-	return delivered, delivery, err
+func (v issueFact) visibleBranch(scope issueScope) bool {
+	code := issueFact{repo: v.repo, upstream: strings.SplitN(v.repo, "/", 2)[0]}
+	return v.hasBranch() && scope.in(&v) && scope.in(&code)
 }
 
 func (v issueFact) finished() bool {

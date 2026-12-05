@@ -35,7 +35,7 @@ func deliverIssueRun(t *testing.T, s *Store, r stateport.Run) {
 
 func assertIssueDelivery(t *testing.T, s *Store, b stateport.IssueBranch, want string) {
 	t.Helper()
-	got, err := s.IssueDeliveries(t.Context(), []stateport.IssueBranch{b})
+	got, err := readDeliveryEvidence(t, s, []stateport.IssueBranch{b})
 	requireOK(t, err)
 	if got[b] != want {
 		t.Fatalf("delivery = %q; want %q", got[b], want)
@@ -82,7 +82,7 @@ func TestIssueDeliveryManualCreationAndReopenFloors(t *testing.T) {
 	requireOK(t, err)
 	second := b
 	second.IssueID = newer.ID
-	got, err := s.IssueDeliveries(t.Context(), []stateport.IssueBranch{b, second})
+	got, err := readDeliveryEvidence(t, s, []stateport.IssueBranch{b, second})
 	requireOK(t, err)
 	if got[b] != "released" || got[second] != "none" {
 		t.Fatal(got)

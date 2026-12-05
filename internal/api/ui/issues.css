@@ -130,7 +130,7 @@
  .issue-activity .result .state { padding: 0; border: 0; background: none; gap: 0; }
  .issue-activity .head .result { visibility: hidden; }
 }
-@media (max-width: 619px) {
+@media (max-width: 679px) {
  .issues { display: block; font-size: 11.5px; }
  .issues .row { display: flex; gap: 4px; padding-inline: 4px; }
  .issues .head, .issues .labels, .issues .agent.none, .issues .touched:not(.stale) { display: none; }

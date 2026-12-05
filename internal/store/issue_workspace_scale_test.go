@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"github.com/oberthci/oberth/internal/actor"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,19 +21,57 @@ func BenchmarkIssueWorkspaceReviewScale(b *testing.B) {
 		if web {
 			name = "web_list"
 		}
-		b.Run(name, func(b *testing.B) {
-			f := model.IssueFilter{State: "open", Limit: 20, Workspace: web}
-			for b.Loop() {
-				page, e := s.ScopedIssues(b.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, f)
-				if e != nil || page.DeliveryIncomplete || page.Total != 2000 || page.Counts.Released != 2000 || len(page.Issues) != 20 || web && len(page.Workspace.Milestones) != 40 {
-					b.Fatalf("page: %+v; %v", page, e)
-				}
-			}
-		})
+		for _, mode := range []string{"warm", "after_audit", "after_promotion/cold", "after_promotion/warm"} {
+			b.Run(name+"/"+mode, func(b *testing.B) {
+				benchmarkReviewReads(b, s, model.IssueFilter{State: "open", Limit: 20, Workspace: web}, mode)
+			})
+		}
+	}
+}
+func benchmarkReviewReads(b *testing.B, s *Store, f model.IssueFilter, mode string) {
+	readReviewPage(b, s, f)
+	for b.Loop() {
+		b.StopTimer()
+		reviewWrite(b, s, mode)
+		if mode == "after_promotion/warm" {
+			readReviewPage(b, s, f)
+		}
+		b.StartTimer()
+		readReviewPage(b, s, f)
+	}
+}
+func readReviewPage(b *testing.B, s *Store, f model.IssueFilter) {
+	b.Helper()
+	page, e := s.ScopedIssues(b.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, f)
+	if e != nil || page.DeliveryIncomplete || page.Total != 2000 || page.Counts.Released != 2000 || len(page.Issues) != 20 || f.Workspace && len(page.Workspace.Milestones) != 40 {
+		b.Fatalf("page: %+v; %v", page, e)
+	}
+}
+func reviewWrite(b *testing.B, s *Store, mode string) {
+	b.Helper()
+	a := stateport.Action{Actor: "operator"}
+	if mode == "after_audit" {
+		if _, err := s.UpdateIssue(b.Context(), a, model.IssuePatch{ID: 41, Title: new("review fixture")}); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if !strings.HasPrefix(mode, "after_promotion/") {
+		return
+	}
+	var head int64
+	if err := s.readers.QueryRowContext(b.Context(), `SELECT id FROM audit_head WHERE singleton=1`).Scan(&head); err != nil {
+		b.Fatal(err)
+	}
+	p := model.Promotion{ID: fmt.Sprint("benchmark-", head), Repo: "origin/team/repo", SourceRunID: "run1", SourceSHA: "sha1", SourceRef: "refs/heads/topic1", TargetRef: "refs/heads/main", ResultSHA: "result1", Actor: a.Actor, Caller: actor.Actor{Identity: a.Actor}}
+	if err := s.PreparePromotion(b.Context(), a, p); err != nil {
+		b.Fatal(err)
+	}
+	if err := s.FinishPromotion(b.Context(), a, stateport.PromotionUpdate{ID: p.ID, Revision: 1, Status: model.PromotionPassed}); err != nil {
+		b.Fatal(err)
 	}
 }
 
-func reviewScaleStore(b *testing.B) *Store {
+func reviewScaleStore(b testing.TB) *Store {
 	s, err := Create(b.Context(), filepath.Join(b.TempDir(), "state.sqlite"), testOptions())
 	if err != nil {
 		b.Fatal(err)
@@ -59,6 +98,7 @@ func reviewScaleStore(b *testing.B) *Store {
 	now := s.options.Clock()
 	seedReviewScale(exec, repo, now)
 	exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<100000) INSERT INTO audit(actor,action,resource_type,resource_id,details,created_at,previous,hash) SELECT 'operator','read','run',cast(i AS TEXT),'{}',?,'','' FROM n`, now.Format(time.RFC3339Nano))
+	exec(`UPDATE audit_head SET id=(SELECT max(id) FROM audit),hash=(SELECT hash FROM audit ORDER BY id DESC LIMIT 1) WHERE singleton=1`)
 	if err = tx.Commit(); err != nil {
 		b.Fatal(err)
 	}

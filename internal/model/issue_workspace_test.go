@@ -28,6 +28,10 @@ func TestIssueWorkspaceValidation(t *testing.T) {
 		{"bad date", Issue{Kind: IssueMilestone}, IssuePatch{Due: new("2026-02-29")}, "invalid due date"},
 		{"timestamp", Issue{Kind: IssueMilestone}, IssuePatch{Due: new("2026-12-31T00:00:00Z")}, "invalid due date"},
 		{"leap date", Issue{Kind: IssueMilestone}, IssuePatch{Due: new("2028-02-29")}, ""},
+		{"CI branch", Issue{Kind: IssueCI}, IssuePatch{Branch: new("other")}, "code requires a manual issue"},
+		{"CI clear repo", Issue{Kind: IssueCI}, IssuePatch{Repo: new("")}, "code requires a manual issue"},
+		{"milestone branch", Issue{Kind: IssueMilestone}, IssuePatch{Branch: new("other")}, "code requires a manual issue"},
+		{"milestone clear branch", Issue{Kind: IssueMilestone}, IssuePatch{Branch: new("")}, "code requires a manual issue"},
 		{"repo milestone", Issue{Kind: IssueMilestone, Repo: "origin/team/repo"}, IssuePatch{}, "milestones belong to an upstream"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

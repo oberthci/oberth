@@ -77,6 +77,11 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	if err := v.validateWorkspace(); err != nil {
 		return issue, err
 	}
+	if issue.Kind != IssueManual && (v.Repo != nil || v.Branch != nil) {
+		problem := publicerr.New(publicerr.InvalidInput, "code requires a manual issue", "Change code associations only on manual issues.", nil)
+		problem.Detail = "Use issue_update repo and branch on a manual issue; CI code follows its run and milestones group issues."
+		return issue, problem
+	}
 	if v.Repo != nil {
 		issue.Repo = *v.Repo
 	}

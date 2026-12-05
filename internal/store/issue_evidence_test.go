@@ -17,7 +17,10 @@ func seedIssuePromotion(t *testing.T, s *Store, p model.Promotion) {
 	t.Helper()
 	r, err := s.Repository(t.Context(), p.Repo, nil)
 	requireOK(t, err)
-	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO promotions(id,repo_id,revision,status,caller,value) VALUES(?,?,1,?,'{}',?)`, p.ID, r.ID, p.Status, encode(p))
+	err = s.change(t.Context(), mutation{"operator", "promotion.prepare", "promotion", p.ID, nil}, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO promotions(id,repo_id,revision,status,caller,value) VALUES(?,?,1,?,'{}',?)`, p.ID, r.ID, p.Status, encode(p))
+		return err
+	})
 	requireOK(t, err)
 }
 
@@ -29,7 +32,10 @@ func seedIssuePublication(t *testing.T, s *Store, p model.Publication) {
 	if p.RunID != "" {
 		run = p.RunID
 	}
-	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO publications(id,repo_id,run_id,status,value) VALUES(?,?,?,?,?)`, p.ID, r.ID, run, p.Status, encode(p))
+	err = s.change(t.Context(), mutation{"operator", "publication.settle", "publication", p.ID, nil}, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO publications(id,repo_id,run_id,status,value) VALUES(?,?,?,?,?)`, p.ID, r.ID, run, p.Status, encode(p))
+		return err
+	})
 	requireOK(t, err)
 }
 
@@ -61,7 +67,7 @@ func TestIssueDeliveryDerivation(t *testing.T) {
 			}
 			branches := []stateport.IssueBranch{{Repo: r.Canonical, Ref: p.SourceRef}, {Repo: r.Canonical, Ref: "refs/heads/unrelated"}, {Repo: "else/team/repo", Ref: p.SourceRef}}
 			before := independentHead(t, s.readers)
-			got, err := s.IssueDeliveries(t.Context(), branches)
+			got, err := readDeliveryEvidence(t, s, branches)
 			requireOK(t, err)
 			if got[branches[0]] != tc.want || got[branches[1]] != "none" || got[branches[2]] != "none" {
 				t.Fatal(got)
@@ -83,14 +89,14 @@ func TestIssueDeliveryRequiresRecordedContainment(t *testing.T) {
 	// not ancestry evidence: the update could be a force push.
 	seedIssuePublication(t, s, model.Publication{ID: "release", Repo: p.Repo, Status: model.PublicationDelivered, PreviousSHA: new("first"), Release: &model.ReleaseReceipt{Tag: "v2", CommitSHA: "second"}})
 	b := stateport.IssueBranch{Repo: p.Repo, Ref: p.SourceRef}
-	got, err := s.IssueDeliveries(t.Context(), []stateport.IssueBranch{b})
+	got, err := readDeliveryEvidence(t, s, []stateport.IssueBranch{b})
 	requireOK(t, err)
 	if got[b] != "landed" {
 		t.Fatal(got)
 	}
 	p.ID, p.SourceRef, p.BaseSHA, p.ResultSHA = "next", "refs/heads/another", "first", "second"
 	seedIssuePromotion(t, s, p)
-	got, err = s.IssueDeliveries(t.Context(), []stateport.IssueBranch{b})
+	got, err = readDeliveryEvidence(t, s, []stateport.IssueBranch{b})
 	requireOK(t, err)
 	if got[b] != "released" {
 		t.Fatal(got)
@@ -170,4 +176,32 @@ func TestIssueActivityRunsResumesAndPromotions(t *testing.T) {
 	if len(rows) != 5 || kinds["run"] != 1 || kinds["resume"] != 1 || kinds["promote"] != 2 || kinds["push"] != 1 {
 		t.Fatal(rows)
 	}
+}
+
+// Unfloored graph tests inspect repository facts; issue tests use the public
+// scoped read so creation/reopen floors exercise the same path as issue_get.
+func readDeliveryEvidence(t *testing.T, s *Store, branches []stateport.IssueBranch) (map[stateport.IssueBranch]string, error) {
+	t.Helper()
+	out := map[stateport.IssueBranch]string{}
+	for _, b := range branches {
+		if b.IssueID != 0 {
+			v, err := s.ScopedIssue(t.Context(), stateport.IssueScope{Global: true}, b.IssueID)
+			if err != nil {
+				return nil, err
+			}
+			out[b] = v.Delivery
+			continue
+		}
+		tx, err := s.readers.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			return nil, err
+		}
+		evidence, err := s.snapshotEvidence(t.Context(), tx, []string{b.Repo})
+		_ = tx.Rollback()
+		if err != nil {
+			return nil, err
+		}
+		out[b] = evidence[b.Repo][b.Ref].after(0, true)
+	}
+	return out, nil
 }

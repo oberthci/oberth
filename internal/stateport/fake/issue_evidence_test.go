@@ -18,14 +18,14 @@ func TestIssueEvidenceFakeReadsExistingFacts(t *testing.T) {
 	f.data.promotions[p.ID] = p
 	f.data.publications["land"] = model.Publication{ID: "land", Repo: b.Repo, Ref: p.TargetRef, PromotionID: p.ID, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered}
 	f.data.publications["push"] = model.Publication{ID: "push", Repo: b.Repo, RunID: "run", Ref: b.Ref, CreatedAt: now, Actor: "pusher", Status: model.PublicationDelivered}
-	got, err := f.IssueDeliveries(t.Context(), []stateport.IssueBranch{b})
-	if err != nil || got[b] != "landed" {
-		t.Fatal(got, err)
+	got := f.data.issueDelivery(b)
+	if got != "landed" {
+		t.Fatal(got)
 	}
 	f.data.publications["release"] = model.Publication{Repo: b.Repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{CommitSHA: "result"}}
-	got, err = f.IssueDeliveries(t.Context(), []stateport.IssueBranch{b})
-	if err != nil || got[b] != "released" {
-		t.Fatal(got, err)
+	got = f.data.issueDelivery(b)
+	if got != "released" {
+		t.Fatal(got)
 	}
 	f.SeedEvent(model.AgentEvent{Repo: b.Repo, RunID: "run", Kind: "run.held", At: now.Add(-time.Hour)})
 	f.SeedEvent(model.AgentEvent{Repo: b.Repo, RunID: "run", PromotionID: p.ID, Kind: "promotion.finished", At: now})
@@ -96,8 +96,8 @@ func TestIssueDeliveryFakeOpeningFloors(t *testing.T) {
 
 func assertFakeIssueDelivery(t *testing.T, f *Runs, b stateport.IssueBranch, want string) {
 	t.Helper()
-	got, err := f.IssueDeliveries(t.Context(), []stateport.IssueBranch{b})
-	if err != nil || got[b] != want {
-		t.Fatal(got, err)
+	got := f.data.issueDelivery(b)
+	if got != want {
+		t.Fatal(got)
 	}
 }

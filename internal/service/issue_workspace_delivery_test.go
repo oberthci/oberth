@@ -13,26 +13,22 @@ import (
 )
 
 func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
-	for _, real := range []bool{true} {
-		t.Run(fmt.Sprint(real), func(t *testing.T) {
-			p := issueUpstreamPeople(t, real)
-			p.f.restart(t)
-			root := seedWorkspaceDeliveries(t, p)
-			seedWorkspacePromotion(t, p, "landed", false)
-			seedWorkspacePromotion(t, p, "released", true)
-			page := workspaceRead(t, p, apicontract.IssueListViewArgs{IssueListArgs: apicontract.IssueListArgs{Milestone: root.ID, Limit: 1}})
-			want := model.IssueCounts{Open: 204, Closed: 1, Todo: 68, Landed: 68, Released: 68}
-			if page.Counts != want || page.Total != 204 || page.Finished.Count != 136 || page.Finished.OldestAt == nil {
-				t.Fatal(page)
-			}
-			for _, m := range page.Workspace.Milestones {
-				if m.Counts == nil || *m.Counts != want {
-					t.Fatal("milestone progress differs", m)
-				}
-			}
-			checkWorkspaceDeliveryPages(t, p, root.ID)
-		})
+	p := issueUpstreamPeople(t, true)
+	p.f.restart(t)
+	root := seedWorkspaceDeliveries(t, p)
+	seedWorkspacePromotion(t, p, "landed", false)
+	seedWorkspacePromotion(t, p, "released", true)
+	page := workspaceRead(t, p, apicontract.IssueListViewArgs{IssueListArgs: apicontract.IssueListArgs{Milestone: root.ID, Limit: 1}})
+	want := model.IssueCounts{Open: 204, Closed: 1, Todo: 68, Landed: 68, Released: 68}
+	if page.Counts != want || page.Total != 204 || page.Finished.Count != 136 || page.Finished.OldestAt == nil {
+		t.Fatal(page)
 	}
+	for _, m := range page.Workspace.Milestones {
+		if m.Counts == nil || *m.Counts != want {
+			t.Fatal("milestone progress differs", m)
+		}
+	}
+	checkWorkspaceDeliveryPages(t, p, root.ID)
 }
 
 func checkWorkspaceDeliveryPages(t *testing.T, p *peopleFixture, milestone int64) {

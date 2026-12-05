@@ -25,7 +25,7 @@ func TestIssueDeliveryLargePromotionGraph(t *testing.T) {
 			}
 			seedIssuePublication(t, s, model.Publication{ID: "release", Repo: repo.Canonical, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{CommitSHA: fmt.Sprint("sha", size.chain)}})
 			start := time.Now() //nolint:forbidigo // Measure the real delivery latency regression.
-			got, err := s.IssueDeliveries(t.Context(), wanted)
+			got, err := readDeliveryEvidence(t, s, wanted)
 			elapsed := time.Since(start) //nolint:forbidigo // The performance bound is wall-clock time.
 			requireOK(t, err)
 			for _, b := range wanted {

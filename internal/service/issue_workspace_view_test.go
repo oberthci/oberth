@@ -103,6 +103,11 @@ func TestIssueWorkspaceReadsOneMilestoneAndOmitsClosedProgress(t *testing.T) {
 			if len(page.Workspace.Milestones) != 1 || page.Workspace.Milestones[0].ID != ids[0] || page.Workspace.Milestones[0].Counts.Open != 1 {
 				t.Fatal(page)
 			}
+			child := page.Issues[0].Milestone
+			childPage := workspaceRead(t, p, apicontract.IssueListViewArgs{WorkspaceMilestone: *child, IssueListArgs: apicontract.IssueListArgs{Milestone: *child, Limit: 1}})
+			if len(childPage.Workspace.Milestones) != 2 || childPage.Workspace.Milestones[0].ID != *child || childPage.Workspace.Milestones[1].ID != ids[0] || childPage.Workspace.Milestones[1].Counts != nil {
+				t.Fatal("child milestone lost its parent or invented parent counts", childPage)
+			}
 			closeCall, err := p.f.s.PrepareIssueClose(t.Context(), workerCaller(), apicontract.IssueCloseArgs{ID: ids[0]})
 			if _, err = execute(t.Context(), closeCall, err); err != nil {
 				t.Fatal(err)

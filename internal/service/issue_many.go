@@ -35,12 +35,6 @@ func (s *Service) PrepareIssueGetMany(ctx context.Context, c apicontract.Caller,
 				}
 				out.Issues = append(out.Issues, row)
 			}
-			// Bulk reads omit activity and enrich the visible issues in one batch.
-			if err := s.issueDeliveries(ctx, a, rows); err != nil {
-				for i := range rows {
-					rows[i].Delivery = ""
-				}
-			}
 			return finishIssueMany(out, rows, windows, s.c.Now())
 		})
 	}), nil
