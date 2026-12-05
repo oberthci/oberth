@@ -28,13 +28,18 @@ The command test fixture is compiled once with the existing signing overlay,
 then test names are hashed into disjoint shards. Subtests and fuzz seed corpora
 stay with their parent. Benchmarks retain the ordinary `go test` behavior.
 `tests run: N/N` checks actual starts and completions against that inventory.
+The existing Go lane first builds one fresh product CLI for the check; command
+shards, agent contracts and documentation checks reuse it. Standalone consumers
+build private executables. Tests of release variants keep their explicit builds.
 
-Each check invocation and concurrent lane has private `GOTMPDIR`, `TMPDIR` and
-lint cache directories. The build cache can be shared. Browser artifacts also
-stay private. `TMPDIR` uses a short private `/tmp/oc.*` tree so browser Unix
-socket names fit the platform limit, independently of a long build scratch path.
-Standalone `make lint` retains the caller's lint cache and uses `GOTMPDIR` for
-temporary files; the full check supplies its private lint lane explicitly.
+Each check invocation and concurrent lane has private `GOTMPDIR` and `TMPDIR`.
+The Go build cache can be shared. Browser artifacts stay private. `TMPDIR` uses
+a short private `/tmp/oc.*` tree so browser Unix socket names fit the platform
+limit, independently of a long build scratch path.
+Lint analysis persists outside check scratch under
+`CHECK_CACHE_DIR/lint/<Go version>/<lint version>`; `CHECK_CACHE_DIR` defaults to
+`$(go env GOCACHE)/oberth-check`. Trusted worktrees share this cache. An explicit
+`GOLANGCI_LINT_CACHE` is retained. Temporary lint files still use `GOTMPDIR`.
 `check-clock` prints stage and package wall times at the end;
 command shard times are separate entries for the same package and must not be
 added to estimate elapsed wall time. Logs, shard assignments and before/after

@@ -14,6 +14,8 @@ func TestStaticEntrypointsRunTheSameThreeChecks(t *testing.T) {
 			log := filepath.Join(dir, "static.log")
 			writeFixtureCommand(t, filepath.Join(dir, "bin/git"), "exit 0\n")
 			writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `case "$*" in
+'env GOCACHE') printf '%s\n' "$PWD/.cache/go";;
+'env GOVERSION') printf 'go1.26.10\n';;
 *'version --short') cat hack/lint-version | sed 's/^v//';;
 *'run '*./...) echo lint >> "$STATIC_LOG";;
 *) exit 98;; esac
