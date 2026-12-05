@@ -123,9 +123,11 @@ class DocumentationCommands(unittest.TestCase):
         scratch.mkdir(parents=True, exist_ok=True)
         cls.directory = tempfile.TemporaryDirectory(prefix="oberth-docs-", dir=scratch)
         cls.addClassCleanup(cls.directory.cleanup)
-        binary = Path(cls.directory.name) / "oberth"
-        subprocess.run(["go", "build", "-p=1", "-buildvcs=false", "-o", str(binary), "./cmd/oberth"],
-                       cwd=ROOT, check=True, capture_output=True, timeout=180)
+        shared = os.environ.get("OBERTH_CLI")
+        binary = Path(shared) if shared else Path(cls.directory.name) / "oberth"
+        if not shared:
+            subprocess.run(["go", "build", "-p=1", "-buildvcs=false", "-o", str(binary), "./cmd/oberth"],
+                           cwd=ROOT, check=True, capture_output=True, timeout=180)
         result = subprocess.run([str(binary), "help", "-o", "json"], cwd=ROOT,
                                 check=True, capture_output=True, text=True, timeout=15)
         cls.catalogue = json.loads(result.stdout)["commands"]

@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 export GOTMPDIR=${GOTMPDIR:-$HOME/.cache/go-tmp}
 mkdir -p "$GOTMPDIR"
 source hack/steps.sh
+CHECK_LINT_CACHE=${GOLANGCI_LINT_CACHE:-}
 
 store_check() {
     command -v bao >/dev/null || failure 1 'store-check requires bao on PATH'
@@ -28,6 +29,12 @@ plan_tests() {
     run python3 -I -m unittest discover -s hack/plans -p 'test_*.py'
     run python3 -I -m unittest discover -s hack -p 'test_check*.py'
 }
+build_cli() {
+    # One fresh product belongs to this check; caller handoffs are never reused.
+    mkdir -p "$(dirname "$OBERTH_CLI")"
+    run go build -p=1 -o "$OBERTH_CLI" ./cmd/oberth
+    chmod 0555 "$OBERTH_CLI"
+}
 go_tests() {
     if [[ ${1:-} == store ]]; then lane store store_check; fi
     run python3 -I hack/check_go.py
@@ -46,7 +53,12 @@ lint() {
         printf 'FAIL: require linter %s; install: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@%s\n' "$pin" "$pin" >&2
         exit 1
     fi
-    run "$tool" run --config .golangci.yml ./...
+    local cache=${CHECK_LINT_CACHE:-}
+    if [[ -z $cache ]]; then
+        cache="${CHECK_CACHE_DIR:-$(go env GOCACHE)/oberth-check}/lint/$(go env GOVERSION)/$pin"
+    fi
+    mkdir -p "$cache"
+    run env GOLANGCI_LINT_CACHE="$cache" "$tool" run --config .golangci.yml ./...
 }
 guards() {
     run python3 -I hack/guards/run.py
@@ -61,6 +73,7 @@ init_check() {
     CHECK_ARTIFACTS=$(mktemp -d "${CHECK_ARTIFACTS:-$PWD/.cache/check}/run.XXXXXX")
     export CHECK_ARTIFACTS
     CHECK_PIDS=()
+    export OBERTH_CLI="$CHECK_ROOT/product/oberth"
     # Give each lane a process group, including gates that run sequentially.
     set -m
     trap finish_check EXIT
@@ -142,6 +155,8 @@ lane() {
 }
 tails() {
     local required=$1
+    # Prepare the product in the existing Go lane before its consumers start.
+    lane go build_cli
     export OBERTH_REQUIRE_HOLD_NAMESPACES="$required"
     start_lane go go_tests "${3:-}"
     start_lane python python_tests

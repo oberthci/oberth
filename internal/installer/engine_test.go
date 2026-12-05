@@ -58,7 +58,7 @@ func setup(t *testing.T) fixture {
 			t.Error(err)
 		}
 	})
-	release, err := installer.LocalRelease(chartPath())
+	release, err := installer.LocalRelease(fixtureChartPath(t))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -45,14 +44,7 @@ func buildCommandFixture() {
 	if cliBinary.err != nil {
 		return
 	}
-	cliBinary.path = filepath.Join(cliBinary.directory, "oberth")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	command := exec.CommandContext(ctx, "go", "build", "-p=1", "-o", cliBinary.path, ".")
-	command.WaitDelay = 5 * time.Second
-	if output, err := command.CombinedOutput(); err != nil {
-		cliBinary.err = fmt.Errorf("compile product: %w: %s", err, output)
-		return
-	}
-	cliBinary.err = os.Chmod(cliBinary.path, 0555)
+	cliBinary.path, cliBinary.err = verifytest.Product(ctx, filepath.Join("..", ".."), cliBinary.directory)
 }

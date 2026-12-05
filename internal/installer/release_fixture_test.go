@@ -63,7 +63,7 @@ func releaseFor(t *testing.T, version string, schema int) releaseData {
 
 func buildReleaseFixture(t *testing.T, version string, schema int) releaseData {
 	t.Helper()
-	ch, err := loader.Load(chartPath())
+	ch, err := loader.Load(fixtureChartPath(t))
 	if err != nil {
 		t.Fatal(err)
 	}

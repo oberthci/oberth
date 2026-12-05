@@ -24,5 +24,12 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "production verifier did not refuse incomplete input", err)
 		os.Exit(1)
 	}
-	os.Exit(verifytest.WithKey(m))
+	code := verifytest.WithKey(m)
+	if installerChartFixture.directory != "" {
+		if err := os.RemoveAll(installerChartFixture.directory); err != nil {
+			fmt.Fprintln(os.Stderr, "remove chart fixture:", err)
+			code = 1
+		}
+	}
+	os.Exit(code)
 }

@@ -29,6 +29,13 @@ func rendered(t *testing.T, values map[string]any) []map[string]any {
 }
 func renderedIn(t *testing.T, values map[string]any, namespace string) []map[string]any {
 	t.Helper()
+	if values == nil {
+		return defaultChartObjects(t, namespace)
+	}
+	return renderChartObjects(t, values, namespace)
+}
+func renderChartObjects(t *testing.T, values map[string]any, namespace string) []map[string]any {
+	t.Helper()
 	ch, err := loader.Load(chartPath())
 	if err != nil {
 		t.Fatal(err)

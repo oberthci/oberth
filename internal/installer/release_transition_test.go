@@ -38,7 +38,7 @@ func setInstalledMetadata(t *testing.T, f fixture, kind string, schema int) {
 
 func localVersion(t *testing.T, version string, schema int) installer.Release {
 	t.Helper()
-	ch, err := loader.Load(chartPath())
+	ch, err := loader.Load(fixtureChartPath(t))
 	if err != nil {
 		t.Fatal(err)
 	}

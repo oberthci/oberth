@@ -36,11 +36,18 @@ func runAgentContracts(t *testing.T, modules ...string) {
 	// The relocated contract reruns the fetch suite within its own three-minute bound.
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
 	defer cancel()
-	binary := filepath.Join(t.TempDir(), "oberth")
-	build := exec.CommandContext(ctx, "go", "build", "-p=1", "-o", binary, "./cmd/oberth")
-	build.Dir = ".."
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build real command table: %v\n%s", err, out)
+	binary := os.Getenv("OBERTH_CLI")
+	if binary != "" {
+		if _, err := os.Stat(binary); err != nil {
+			t.Fatalf("shared CLI: %v", err)
+		}
+	} else {
+		binary = filepath.Join(t.TempDir(), "oberth")
+		build := exec.CommandContext(ctx, "go", "build", "-p=1", "-o", binary, "./cmd/oberth")
+		build.Dir = ".."
+		if out, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("build real command table: %v\n%s", err, out)
+		}
 	}
 	args := append([]string{"-m", "unittest", "-v"}, modules...)
 	cmd := exec.CommandContext(ctx, "python3", args...)
@@ -53,6 +60,29 @@ func runAgentContracts(t *testing.T, modules ...string) {
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if summary := lines[len(lines)-1]; strings.Contains(summary, "skipped=") {
 		t.Log(summary)
+	}
+}
+
+func TestAgentRejectsMissingSharedCLI(t *testing.T) {
+	directory := t.TempDir()
+	missing, marker := filepath.Join(directory, "absent-cli"), filepath.Join(directory, "build-called")
+	fakeGo := "#!/bin/sh\n: > \"$AGENT_BUILD_MARKER\"\nexit 97\n"
+	if err := os.WriteFile(filepath.Join(directory, "go"), []byte(fakeGo), 0755); err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := exec.CommandContext(t.Context(), binary, "-test.run=^TestAgentRegistrationContract$")
+	command.Env = append(os.Environ(), "OBERTH_CLI="+missing, "AGENT_BUILD_MARKER="+marker,
+		"PATH="+directory+string(os.PathListSeparator)+os.Getenv("PATH"))
+	output, err := command.CombinedOutput()
+	if err == nil || !strings.Contains(string(output), "shared CLI: stat "+missing) {
+		t.Fatalf("missing shared CLI did not refuse before the consumer: %v\n%s", err, output)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("missing shared CLI triggered a fallback build", err)
 	}
 }
 

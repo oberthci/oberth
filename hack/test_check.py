@@ -140,11 +140,19 @@ args = sys.argv[1:]
 root = pathlib.Path(os.environ["PROBE_ROOT"])
 program = pathlib.Path(sys.argv[0]).name
 if program == "go":
-    stage = "store" if "test" in args else "vet"
+    if args[:2] == ["env", "GOCACHE"]:
+        print(root / "cache")
+        raise SystemExit(0)
+    if args[:2] == ["env", "GOVERSION"]:
+        print(os.environ.get("PROBE_GO_VERSION", "go1.26.10"))
+        raise SystemExit(0)
+    if args[:1] == ["build"]:
+        pathlib.Path(args[args.index("-o") + 1]).write_text("product")
+    stage = "product" if "build" in args else "store" if "test" in args else "vet"
     if stage == "store": print("--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (0.01s)")
 elif program == "linter":
     if args == ["version", "--short"]:
-        print("2.8.0")
+        print(os.environ.get("PROBE_LINT_VERSION", "2.8.0"))
         raise SystemExit(0)
     stage = "lint"
 elif "parity.py" in " ".join(args): stage = "parity"
@@ -155,7 +163,7 @@ elif "hack/check_go.py" in args: stage = "go"
 elif "ui" in args: stage = "ui"
 else: stage = "python"
 record = dict(stage=stage, args=args, pid=os.getpid(), group=os.getpgrp(), **{key:os.environ.get(key) for key in
-              ("GOTMPDIR", "TMPDIR", "GOLANGCI_LINT_CACHE", "GOFLAGS", "OBERTH_UI_ARTIFACTS")})
+              ("GOTMPDIR", "TMPDIR", "GOLANGCI_LINT_CACHE", "GOFLAGS", "OBERTH_UI_ARTIFACTS", "OBERTH_CLI")})
 fd = os.open(root / "events", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
 os.write(fd, (json.dumps(record)+"\\n").encode())
 os.close(fd)
@@ -263,7 +271,7 @@ class CheckFlow(unittest.TestCase):
         (directory / "hack/ui-check.sh").write_text('#!/bin/bash\npython3 ui\n')
         (directory / "block.py").write_text(BLOCK)
         (directory / "runner.py").write_text(RUNNER)
-        for name in ("bash", "dirname", "env", "mkdir", "mktemp", "cat", "find", "ps", "awk", "sleep"):
+        for name in ("bash", "dirname", "env", "mkdir", "mktemp", "cat", "find", "ps", "awk", "sleep", "chmod"):
             (directory / "bin" / name).symlink_to(shutil.which(name))
         for name in ("go", "python3", "linter", "bao", *(["chromium"] if browser else [])):
             path = directory / "bin" / name
@@ -412,7 +420,7 @@ class CheckFlow(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         stages = [event["stage"] for event in events]
         self.assertEqual(["parity", "plans", "check-tests", "vet", "vet", "vet", "vet", "lint", "guards"], stages[:9])
-        self.assertCountEqual(["store", "go", "ui", *(["python"] * 7)], stages[9:])
+        self.assertCountEqual(["product", "store", "go", "ui", *(["python"] * 7)], stages[9:])
         self.assertIn(["-I", "-m", "unittest", "discover", "-s", "hack/train", "-p", "test_*.py"],
                       [event["args"] for event in events])
         self.assertIn("check-clock: total=", result.stdout)
@@ -427,16 +435,16 @@ class CheckFlow(unittest.TestCase):
         self.assertTrue(all("-p=3" in event["GOFLAGS"] for event in events))
 
     def test_any_gate_or_lane_failure_fails_check(self):
-        for stage in ("parity", "plans", "check-tests", "vet", "lint", "guards", "go", "python", "ui"):
+        for stage in ("parity", "plans", "check-tests", "vet", "lint", "guards", "product", "go", "python", "ui"):
             with self.subTest(stage=stage):
                 result, events = self.probe(stage)
                 self.assertEqual(19, result.returncode, result.stdout + result.stderr)
                 stages = [event["stage"] for event in events]
-                if stage in ("parity", "plans", "check-tests", "vet", "lint", "guards"):
+                if stage in ("parity", "plans", "check-tests", "vet", "lint", "guards", "product"):
                     self.assertNotIn("go", stages)
                     self.assertNotIn("python", stages)
                     self.assertNotIn("ui", stages)
-                else:
+                elif stage != "product":
                     self.assertTrue({"go", "python", "ui"}.issubset(stages))
 
     def test_invalid_parallelism_is_refused(self):

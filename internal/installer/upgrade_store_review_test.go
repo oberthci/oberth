@@ -7,11 +7,13 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/secretstore"
 	storefake "github.com/oberthci/oberth/internal/secretstore/fake"
+	"k8s.io/utils/clock"
 )
 
 // An ordinary upgrade whose store the apply would refuse is refused in its
@@ -40,23 +42,31 @@ func TestSealedStoreRefusesOrdinaryUpgradeInReview(t *testing.T) {
 // within its bound and goes on, saying nothing about the store.
 func TestUnreadableStoreLeavesOrdinaryUpgradeToTheApply(t *testing.T) {
 	t.Parallel()
-	f, m := maintenanceFixture(t)
-	f.engine.OpenStore = nil
-	// The caller's deadline is three times the store bound; the review must end first.
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	plan, err := m.PlanUpgrade(ctx, f.release, f.choices, installer.UpgradeOptions{})
-	if ctx.Err() != nil {
-		t.Fatal("review waited for the store until its caller's deadline")
-	}
-	if err != nil {
-		t.Fatal("review refused a store it could not read", err)
-	}
-	text := strings.Join(plan.Plan.Review(), "\n")
-	if !strings.Contains(text, "Full backup: unverified;") && !strings.Contains(text, "Full backup: unavailable;") {
-		t.Fatal("unreadable store was advertised as ready for backup", plan.Plan.Review())
-	}
-	plan.Plan.Close()
+	synctest.Test(t, func(t *testing.T) {
+		f, m := maintenanceFixture(t)
+		f.engine.OpenStore = nil
+		timeline := clock.RealClock{}
+		started := timeline.Now()
+		// The caller's deadline is three times the store bound; the review must end first.
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		plan, err := m.PlanUpgrade(ctx, f.release, f.choices, installer.UpgradeOptions{})
+		if ctx.Err() != nil {
+			t.Fatal("review waited for the store until its caller's deadline")
+		}
+		if err != nil {
+			t.Fatal("review refused a store it could not read", err)
+		}
+		text := strings.Join(plan.Plan.Review(), "\n")
+		if !strings.Contains(text, "Full backup: unverified;") && !strings.Contains(text, "Full backup: unavailable;") {
+			t.Fatal("unreadable store was advertised as ready for backup", plan.Plan.Review())
+		}
+		plan.Plan.Close()
+		// Both review reads retain their production ten-second bounds.
+		if elapsed := timeline.Since(started); elapsed != 20*time.Second {
+			t.Fatal("store review changed its production bounds", elapsed)
+		}
+	})
 }
 
 // Without the bundled store there is no store step, so nothing is checked.
