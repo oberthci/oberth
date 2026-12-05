@@ -18,9 +18,10 @@ type trustedHook struct {
 // Leave room for the unstripped server executable while bounding every read.
 const maxHookBytes int64 = 256 << 20
 
-// The configured hook is trusted at startup. Size and mtime can reject changes
-// cheaply, but matching metadata never proves matching bytes: even ctime and
-// inode can survive an edit. Every accepted check hashes the bounded content.
+// The configured hook is trusted at startup. A changed size rejects cheaply;
+// matching metadata never proves matching bytes (even ctime and inode can
+// survive an edit), and a fresh copy of the same bytes stays trusted, so every
+// accepted check hashes the bounded content.
 func (h *trustedHook) check(path string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -58,7 +59,7 @@ func (h *trustedHook) matchesMetadata(path string, info os.FileInfo) bool {
 	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxHookBytes || unix.Access(path, unix.X_OK) != nil {
 		return false
 	}
-	return h.info == nil || h.info.Size() == info.Size() && h.info.ModTime().Equal(info.ModTime())
+	return h.info == nil || h.info.Size() == info.Size()
 }
 
 func sameHookFile(a, b os.FileInfo) bool {

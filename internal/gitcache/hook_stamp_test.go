@@ -125,8 +125,8 @@ func TestHookIdentityUnchangedContent(t *testing.T) {
 	if err := os.Chtimes(path, stamp, stamp); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.check(path); err == nil {
-		t.Fatal("changed mtime passed the cheap check")
+	if err := h.check(path); err != nil {
+		t.Fatal("same bytes with a new mtime refused", err)
 	}
 }
 
