@@ -19,7 +19,6 @@ func (s *Service) prepareWait(ctx context.Context, a actor.Actor, q runQuery, ti
 	if q.Until != "" && q.Until != "finished" && q.Until != "held" && q.Until != "any" {
 		return nil, bad("until")
 	}
-	q.View = true
 	r, err := s.resolveRun(ctx, a, q)
 	if err != nil {
 		return nil, err
