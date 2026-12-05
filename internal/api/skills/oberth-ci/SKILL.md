@@ -111,6 +111,7 @@ keep `oberth run wait <run>` active in a background shell and `oberth log <run>`
 For holds also use `oberth run wait <run> --until held`, then `oberth run hold list <run>`.
 CLI waits block on observations; do not replace them with repeated run snapshots.
 
+Follow the short issue-to-release loop in [display](references/display.md).
 Use issue_create kind=milestone with upstream, optional due (YYYY-MM-DD) and milestone parent.
 Global upstream requires an unscoped admin; nesting is one level. Close open children first.
 Create/update labels replaces the whole list; an empty list clears it.

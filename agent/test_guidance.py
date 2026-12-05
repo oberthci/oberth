@@ -145,14 +145,15 @@ def check_guidance(skill, instructions, commands=None):
     commands = command_table() if commands is None else commands
     declarations = "\n".join(p.read_text() for p in (ROOT / "internal/apicontract").glob("*.go"))
     tools = set(re.findall(r'tool:"([a-z_]+)"', declarations))
+    fields = set(re.findall(r'json:"([a-z][a-z0-9_]*)', declarations))
     enums = (ROOT / "internal/stepmodel/enums.go").read_text()
     actions = set(re.findall(r'Retry\w+\s+RetryAction\s+=\s+"([a-z_]+)"', enums))
     for text in (skill, instructions):
         check_commands(text, commands)
         check_invocations(text, tools)
         references = set(re.findall(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b", text))
-        if references - tools - FIELD_NAMES - actions:
-            raise ValueError("unknown tool or field: " + str(references - tools - FIELD_NAMES - actions))
+        if references - tools - fields - FIELD_NAMES - actions:
+            raise ValueError("unknown tool or field: " + str(references - tools - fields - FIELD_NAMES - actions))
         # The host's prescribed Task-handle reads replace model timer loops.
         workflow = text
         if re.search(r"\bsleep\b|\bpoll(?:ing)?\b|every\s+(?:\d+\s*s\b|minute\b)|until (?:it passes|green)", workflow, re.I):
