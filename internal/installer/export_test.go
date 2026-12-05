@@ -44,3 +44,8 @@ func UnreadableServerProbeForTest() [3]time.Duration { return unreadableServerPr
 func (m *Maintenance) ShortenUnreadableServerProbeForTest(delays [3]time.Duration) {
 	m.probeDelays = &delays
 }
+
+// DefinitionHasPayloadForTest keeps reduced fixtures outside submitted-kind coverage.
+func DefinitionHasPayloadForTest(kind string) bool {
+	return definitionPayload(nil, kind) == "schema missing"
+}

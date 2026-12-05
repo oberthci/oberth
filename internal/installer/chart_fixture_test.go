@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/installer"
+	"helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -24,9 +26,10 @@ var installerChartFixture struct {
 	err             error
 }
 
-// Keep the full chart, templates and admission schemas. Repeated engine tests
-// need no indentation-heavy schema copies in every native revision.
-// Direct chart tests continue to render the original pinned dependencies.
+// Keep the chart templates and all admission schemas checked by the engine.
+// Native-controller-only kinds need only definition identity in engine/history
+// fixtures. The guard below rejects trimming any kind
+// with a product submission payload. Direct chart tests keep the pinned chart.
 func fixtureChartPath(t *testing.T) string {
 	t.Helper()
 	installerChartFixture.Do(func() {
@@ -48,21 +51,49 @@ func buildInstallerChart(directory string) (string, error) {
 		return "", err
 	}
 	for _, dependency := range ch.Dependencies() {
+		dependency.Files = slices.DeleteFunc(dependency.Files, func(file *chart.File) bool {
+			return strings.HasSuffix(file.Name, ".md") || strings.HasPrefix(file.Name, "tests/")
+		})
 		for _, file := range dependency.Files {
 			if !strings.HasPrefix(file.Name, "files/crds/minimal/") {
 				continue
 			}
-			var object map[string]any
-			if err = yaml.Unmarshal(file.Data, &object); err != nil {
-				return "", err
-			}
-			file.Data, err = compactDefinition(object)
+			file.Data, err = fixtureDefinition(file.Data)
 			if err != nil {
 				return "", err
 			}
 		}
 	}
 	return chartutil.Save(ch, directory)
+}
+
+func nativeFixtureKind(kind string) bool {
+	switch kind {
+	case "WorkflowTaskSet", "WorkflowEventBinding", "WorkflowArtifactGCTask", "WorkflowTemplate", "ClusterWorkflowTemplate":
+		return true
+	default:
+		return false
+	}
+}
+
+func fixtureDefinition(data []byte) ([]byte, error) {
+	var object map[string]any
+	if err := yaml.Unmarshal(data, &object); err != nil {
+		return nil, err
+	}
+	spec := object["spec"].(map[string]any)
+	kind := spec["names"].(map[string]any)["kind"].(string)
+	if nativeFixtureKind(kind) {
+		if installer.DefinitionHasPayloadForTest(kind) {
+			return nil, fmt.Errorf("submitted %s payload requires its full fixture schema", kind)
+		}
+		for _, version := range spec["versions"].([]any) {
+			version.(map[string]any)["schema"] = map[string]any{"openAPIV3Schema": map[string]any{
+				"type": "object", "x-kubernetes-preserve-unknown-fields": true,
+			}}
+		}
+	}
+	return compactDefinition(object)
 }
 
 // Keep YAML metadata for the native template's resource-policy substitution,
@@ -108,19 +139,33 @@ func TestInstallerFixturePreservesRenderedContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := chartObjects(t, files)
-			normalize := func(objects []map[string]any) map[string]map[string]any {
-				result := map[string]map[string]any{}
-				for _, object := range objects {
-					metadata := object["metadata"].(map[string]any)
-					result[fmt.Sprint(object["kind"], "/", metadata["namespace"], "/", metadata["name"])] = object
-				}
-				return result
-			}
-			if len(want) != len(got) || !reflect.DeepEqual(normalize(want), normalize(got)) {
+
+			if len(want) != len(got) || !reflect.DeepEqual(fixtureResources(t, want, false), fixtureResources(t, got, true)) {
 				t.Fatal("compact fixture changed rendered resources")
 			}
 		})
 	}
+}
+
+func fixtureResources(t *testing.T, objects []map[string]any, fixture bool) map[string]map[string]any {
+	t.Helper()
+	result := map[string]map[string]any{}
+	for _, object := range objects {
+		metadata := object["metadata"].(map[string]any)
+		if object["kind"] == "CustomResourceDefinition" && nativeFixtureKind(object["spec"].(map[string]any)["names"].(map[string]any)["kind"].(string)) {
+			for _, version := range object["spec"].(map[string]any)["versions"].([]any) {
+				schema := version.(map[string]any)["schema"].(map[string]any)
+				if fixture && !reflect.DeepEqual(schema["openAPIV3Schema"], map[string]any{
+					"type": "object", "x-kubernetes-preserve-unknown-fields": true,
+				}) {
+					t.Fatal("native-only fixture schema differs from its declared minimum")
+				}
+				delete(schema, "openAPIV3Schema")
+			}
+		}
+		result[fmt.Sprint(object["kind"], "/", metadata["namespace"], "/", metadata["name"])] = object
+	}
+	return result
 }
 
 //nolint:gochecknoglobals // Only private deep copies leave this immutable rendered fixture cache.
