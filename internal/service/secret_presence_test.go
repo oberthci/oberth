@@ -40,7 +40,7 @@ func TestSecretPresenceDefaultRegrantAndPut(t *testing.T) {
 	call, err := p.f.s.PrepareAccessAllow(t.Context(), adminCaller(), apicontract.AccessAllowArgs{Repo: q.Repo, Workflow: q.Workflow, Step: q.Step, Secret: q.Secret, DefaultBranchOnly: true})
 	grant, err := execute(t.Context(), call, err)
 	account := secretAccountFor(t, q, identityname.StepCIDefault)
-	want := []apicontract.Check{{Name: account, State: "absent"}}
+	want := []apicontract.Check{{Name: account, State: "missing"}}
 	if err != nil || grant.Status != "approved" || !reflect.DeepEqual(grant.Presence, want) {
 		t.Fatal("regrant did not report the missing default account", grant, err)
 	}
@@ -116,7 +116,7 @@ func TestSecretPresenceChecksEveryReadableAccount(t *testing.T) {
 			if len(kinds) > 1 {
 				other := secretAccountFor(t, q, kinds[1])
 				seedSecret(t, f, other, q.Secret+"/child")
-				want = append(want, apicontract.Check{Name: other, State: "absent"})
+				want = append(want, apicontract.Check{Name: other, State: "missing"})
 			}
 			if got := listSecretPresence(t, p, q); !reflect.DeepEqual(got.Presence, want) {
 				t.Fatal("presence did not follow readable accounts", got, want)
@@ -177,14 +177,11 @@ func TestSecretPresenceFailureDoesNotInventAbsenceOrUndoApproval(t *testing.T) {
 	q := secretTarget()
 	call, err := p.f.s.PrepareAccessAllow(t.Context(), adminCaller(), apicontract.AccessAllowArgs{Repo: q.Repo, Workflow: q.Workflow, Step: q.Step, Secret: q.Secret})
 	grant, err := execute(t.Context(), call, err)
-	if err != nil || grant.Status != "approved" || len(grant.Presence) != 0 || !strings.Contains(grant.Warning, "Secret presence check failed.") || strings.Contains(grant.Warning, "private-store-response") {
-		t.Fatal("saved approval or presence failure was misreported", grant, err)
-	}
+	checkUnknownApproval(t, grant, err)
 	list, err := p.f.s.PrepareAccessList(t.Context(), adminCaller(), apicontract.AccessListArgs{Repo: q.Repo})
 	page, err := execute(t.Context(), list, err)
-	requireCode(t, err, publicerr.Unavailable)
-	if len(page.Grants) != 0 || strings.Contains(err.Error(), "private-store-response") {
-		t.Fatal("presence failure leaked a partial result or private cause", page, err)
+	if err != nil || len(page.Grants) != 1 || page.Grants[0].Presence[0].State != "unknown" {
+		t.Fatal("presence failure prevented a successful list", page, err)
 	}
 }
 

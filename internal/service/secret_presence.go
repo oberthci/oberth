@@ -11,51 +11,52 @@ import (
 
 const reasonSecretAbsent = "Secret value is absent."
 
-func (s *Service) secretPresence(ctx context.Context, g stateport.GrantChange) ([]apicontract.Check, error) {
+// A failed account check is a fact about that account, never a page failure.
+func (s *Service) secretPresence(ctx context.Context, g stateport.GrantChange) []apicontract.Check {
 	accounts, err := s.secretAccounts(g)
 	if err != nil {
-		return nil, bad("grant")
-	}
-	if s.c.People.SecretWriter == nil {
-		return nil, secretPresenceRefusal()
+		return []apicontract.Check{{State: "unknown", Reason: "Invalid grant account."}}
 	}
 	var checks []apicontract.Check
 	for _, account := range accounts {
-		present, err := s.c.People.SecretWriter.Present(ctx, account, g.Path)
-		if err != nil {
-			return nil, secretPresenceRefusal()
+		check := apicontract.Check{Name: account, State: "unknown", Reason: secretPresenceRefusal().Reason()}
+		if s.c.People.SecretWriter != nil {
+			present, err := s.c.People.SecretWriter.Present(ctx, account, g.Path)
+			if err == nil {
+				check.State, check.Reason = "missing", ""
+				if present {
+					check.State = "present"
+				}
+			}
 		}
-		state := "absent"
-		if present {
-			state = "present"
-		}
-		checks = append(checks, apicontract.Check{Name: account, State: state})
+		checks = append(checks, check)
 	}
-	return checks, nil
+	return checks
 }
 
 func secretPresenceRefusal() *publicerr.Error {
-	return publicerr.New(publicerr.Unavailable, "Secret presence check failed.", "Run oberth secretstore check, then repeat oberth access list.", nil)
+	return publicerr.New(publicerr.Unavailable, "Secret presence check failed.", "Repeat oberth access list; if still unknown, ask the installation administrator to inspect store access.", nil)
 }
 
 // A saved approval stays successful when its follow-up presence check fails.
 func (s *Service) grantPresence(ctx context.Context, g stateport.GrantChange, out *apicontract.Grant) {
-	checks, err := s.secretPresence(ctx, g)
+	checks := s.secretPresence(ctx, g)
+	out.Presence = checks
 	lines := []string{out.Warning}
-	if err != nil {
-		problem := secretPresenceRefusal()
-		lines = append(lines, problem.Reason(), problem.Remedy())
-	} else {
-		out.Presence = checks
-		for _, check := range checks {
-			if check.State == "absent" {
-				lines = append(lines, reasonSecretAbsent, "Account: "+check.Name)
-			}
+	missing := false
+	for _, check := range checks {
+		switch check.State {
+		case "unknown":
+			problem := secretPresenceRefusal()
+			lines = append(lines, check.Reason, "Account: "+check.Name, problem.Remedy())
+		case "missing":
+			missing = true
+			lines = append(lines, reasonSecretAbsent, "Account: "+check.Name)
 		}
-		if len(lines) > 1 {
-			command := publicerr.SecretPutCommand(publicerr.Grant{Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, DefaultBranchOnly: g.DefaultBranchOnly})
-			lines = append(lines, publicerr.AdministratorLine(command))
-		}
+	}
+	if missing {
+		command := publicerr.SecretPutCommand(publicerr.Grant{Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, DefaultBranchOnly: g.DefaultBranchOnly})
+		lines = append(lines, publicerr.AdministratorLine(command))
 	}
 	out.Warning = strings.TrimSpace(strings.Join(lines, "\n"))
 }

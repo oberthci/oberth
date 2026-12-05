@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ import (
 func TestAccessPresenceAndPutGuidanceUseExistingOutput(t *testing.T) {
 	command := publicerr.SecretPutCommand(publicerr.Grant{Repo: "origin/team/widget", File: ".oberth/build.yaml", Step: "build", Path: "registry/key", DefaultBranchOnly: true})
 	grant := apicontract.Grant{Repo: "origin/team/widget", File: ".oberth/build.yaml", Step: "build", Path: "registry/key", Status: "approved", DefaultBranchOnly: true,
-		Presence: []apicontract.Check{{Name: "default-account", State: "absent"}}, Warning: "Secret value is absent.\nAccount: default-account\n" + publicerr.AdministratorLine(command)}
+		Presence: []apicontract.Check{{Name: "default-account", State: "missing"}}, Warning: "Secret value is absent.\nAccount: default-account\n" + publicerr.AdministratorLine(command)}
 	for _, jsonMode := range []bool{false, true} {
 		b := fake.Bindings()
 		b.AccessList.Handler = &fake.Handler[apicontract.AccessListArgs, apicontract.GrantPage]{Value: apicontract.GrantPage{Grants: []apicontract.Grant{grant}}}
@@ -28,7 +29,7 @@ func TestAccessPresenceAndPutGuidanceUseExistingOutput(t *testing.T) {
 				t.Fatal("access output failed", code, diagnostic.String())
 			}
 			text := strings.Join(strings.Fields(out.String()), " ")
-			for _, want := range []string{"absent", "default-account", "--default-branch-only", "registry/key"} {
+			for _, want := range []string{"missing", "default-account", "--default-branch-only", "registry/key"} {
 				if !strings.Contains(text, want) {
 					t.Fatal("presence or put guidance missing", want, text)
 				}
@@ -71,5 +72,41 @@ func TestSecretPutCommandAcceptsLiteralFlagLikePaths(t *testing.T) {
 		if code := app.run(t.Context(), args); code != 0 || !called || diagnostic.Len() != 0 {
 			t.Fatal("literal path command failed", code, diagnostic.String())
 		}
+	}
+}
+
+func TestAccessListUnknownPresenceDetailAndJSON(t *testing.T) {
+	for _, flags := range [][]string{{"--detail"}, {"-o", "json"}} {
+		grant := apicontract.Grant{ID: "store_path:grant", Status: "approved", Path: "registry/key",
+			Presence: []apicontract.Check{{Name: "step-account", State: "unknown", Reason: "Secret presence check failed."}}}
+		b := fake.Bindings()
+		b.AccessList.Handler = &fake.Handler[apicontract.AccessListArgs, apicontract.GrantPage]{Value: apicontract.GrantPage{Grants: []apicontract.Grant{grant}}}
+		app, out, diagnostic := fixture(t, b)
+		if code := app.run(t.Context(), append([]string{"access", "list"}, flags...)); code != 0 || diagnostic.Len() != 0 {
+			t.Fatal("unknown presence failed the CLI", code, diagnostic.String())
+		}
+		for _, want := range []string{"unknown", "step-account", "Secret presence check failed."} {
+			if !strings.Contains(out.String(), want) {
+				t.Fatal("unknown presence detail missing", want, out.String())
+			}
+		}
+		if flags[0] == "-o" {
+			checkUnknownPresenceJSON(t, out.String())
+			var page apicontract.GrantPage
+			if err := json.Unmarshal(out.Bytes(), &page); err != nil || len(page.Grants) != 1 || page.Grants[0].Presence[0] != grant.Presence[0] {
+				t.Fatal("JSON presence shape changed", out.String(), err)
+			}
+		}
+		if strings.Contains(out.String(), "secretstore check") {
+			t.Fatal("list prescribed an installation-only command", out.String())
+		}
+	}
+}
+
+func checkUnknownPresenceJSON(t *testing.T, raw string) {
+	t.Helper()
+	const presence = `"presence":[{"name":"step-account","state":"unknown","reason":"Secret presence check failed."}]`
+	if !strings.Contains(raw, presence) {
+		t.Fatal("JSON omitted the per-account presence shape", raw)
 	}
 }

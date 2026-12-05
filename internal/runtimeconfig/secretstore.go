@@ -61,5 +61,5 @@ func (d SecretDelivery) Valid() bool {
 }
 
 func SecretStoreConfiguration() (string, string) {
-	return "Secret store is not configured.", "An administrator runs oberth secretstore check."
+	return "Secret store is not configured.", "Ask the installation administrator to configure secret-store access."
 }

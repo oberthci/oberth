@@ -54,12 +54,12 @@ an account (`<mount>/steps/+/*`), never list the steps account index or read val
 C9's private delivery listener forwards a verified Pod's own reads without
 widening that identity. The tool requires
 an approved exact grant before writing; the human `secret put` flow grants first.
-Administrator `access list` reports present or absent for each account an approved
+Administrator `access list` reports present, missing or unknown for each account an approved
 stored-secret grant reads, using only key listings. Other callers and installation
-materialization receive no presence facts. Saved approvals name absent accounts and
+materialization receive no presence facts. Saved approvals name missing accounts and
 print the exact `secret put` command with the saved default-branch condition; a failed
-check stays a warning on the saved approval and refuses a list without inventing
-absence. Only the normal error-free empty-list response proves absence; routing
+check stays a warning on the saved approval and marks only its account unknown
+with a complete reason of at most 40 characters; the list succeeds. Only the normal error-free empty-list response proves absence; routing
 errors and malformed listings refuse the check. No values are migrated. Audit `secret.put.requested` before the write, using
 only public selectors. A stored
 value is reported as stored even if revoking the writer session fails.

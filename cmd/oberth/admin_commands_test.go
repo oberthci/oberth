@@ -26,7 +26,6 @@ func TestPrintedCommandsAreExactCommandLines(t *testing.T) {
 		publicerr.RepoAddTrustCommand("ssh://git@forge/team/widget.git", "known_hosts", "origin", false),
 		publicerr.RepoAddTrustCommand("ssh://git@forge/team/widget.git", "known_hosts", "origin", true),
 		publicerr.CheckCommand("origin/team/widget", ".oberth/build.yaml"),
-		publicerr.SecretStoreCheckCommand(),
 		publicerr.AccessAllowCommand("", grant),
 		publicerr.AccessAllowCommand("configmap", grant),
 		publicerr.AccessAllowCommand("identity", identity),

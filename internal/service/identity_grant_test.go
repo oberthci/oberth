@@ -55,3 +55,18 @@ func TestIdentityGrantRejectsMissingOrMisplacedAudience(t *testing.T) {
 		}
 	}
 }
+
+func TestIdentityGrantDoesNotReadSecretPresence(t *testing.T) {
+	p := people(t)
+	f := attachRevokeStore(t, p)
+	q := identityApproval()
+	call, err := p.f.s.PrepareAccessAllow(t.Context(), adminCaller(), q)
+	if _, err = execute(t.Context(), call, err); err != nil {
+		t.Fatal(err)
+	}
+	list, err := p.f.s.PrepareAccessList(t.Context(), adminCaller(), apicontract.AccessListArgs{Repo: q.Repo})
+	page, err := execute(t.Context(), list, err)
+	if err != nil || len(page.Grants) != 1 || len(page.Grants[0].Presence) != 0 || len(f.backend.Calls) != 0 {
+		t.Fatal("identity grant attempted secret presence", page, err, f.backend.Calls)
+	}
+}

@@ -65,7 +65,7 @@ func assertOfflineStoreConfigurationIsUnverified(t *testing.T) {
 		}
 		if f.Code == "store_unverified" {
 			found = true
-			if f.Reason != "Secret store configuration is unverified" || f.Command != "oberth secretstore check" {
+			if f.Reason != "Secret store configuration is unverified" || f.Command != "" || f.Remedy != "Ask the installation administrator to configure secret-store access." {
 				t.Fatal("offline store need lost its uncertainty or remedy", f)
 			}
 		}

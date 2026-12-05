@@ -88,7 +88,7 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 (2 if `active`): `server.runtime.issue_stale_after_seconds`, `issue_active_stale_after_seconds`.
 ## Grants and secrets
 `oberth access list --repo <repo> --kind store_path --json` lists grants and `default_branch_only`;
-admins see each account as `present` or `absent`. `--default-branch-only` on `access allow` or
+admins see `present`, `missing` or `unknown`. `--default-branch-only` on `access allow` or
 `secret put` needs fresh default-ref proof; other runs withhold credentials and say why. Store and
 projected identities use separate default-only principals. Operator pushes must extend the fresh
 forge head; schedule children get fresh proof; release workflows refuse the flag. Plain `secret put`

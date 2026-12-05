@@ -124,7 +124,7 @@ func secretGranted(g stateport.GrantChange, q apicontract.SecretPutArgs) bool {
 }
 
 func secretRefusal(code string) *publicerr.Error {
-	reason, remedy := "Secret store refused the write.", "Run oberth secretstore check, then retry."
+	reason, remedy := "Secret store refused the write.", "Retry; if it still fails, ask the installation administrator to inspect store access."
 	kind := publicerr.Unavailable
 	switch code {
 	case "body":

@@ -103,8 +103,9 @@ type Finding struct {
 	Detail   string `json:"detail,omitempty"`
 }
 type Check struct {
-	Name  string `json:"name"`
-	State string `json:"state"`
+	Name   string `json:"name"`
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
 }
 type RunCheckResult struct {
 	// ReleaseTag is set only after checking this proposed tag's release route and
@@ -126,7 +127,8 @@ type PromotionPage struct {
 	NextCursor string            `json:"next_cursor,omitempty"`
 }
 type Grant struct {
-	// Presence contains only account names and present/absent facts for administrators.
+	// Presence contains account names and present/missing/unknown facts for administrators.
+	// Unknown checks include a public reason of at most 40 characters.
 	Presence          []Check `json:"presence,omitempty"`
 	DefaultBranchOnly bool    `json:"default_branch_only,omitempty"`
 	ID                string  `json:"id"`

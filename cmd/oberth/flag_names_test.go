@@ -184,8 +184,6 @@ func printedCommands() []printedCommand {
 			}, []int{0}},
 		{"check", []string{"origin/team/widget", ".oberth/build.yaml"}, func(a []string) string { return publicerr.CheckCommand(a[0], a[1]) },
 			func(a []string) map[string]string { return map[string]string{"repo": a[0], "local": a[1]} }, nil},
-		{"secretstore check", nil, func([]string) string { return publicerr.SecretStoreCheckCommand() },
-			func([]string) map[string]string { return map[string]string{} }, nil},
 		{"access allow", []string{"origin/team/widget", ".oberth/build.yaml", "build", "registry/key"}, func(a []string) string { return publicerr.AccessAllowCommand("", grant(a)) },
 			selected, nil},
 		{"access allow identity", []string{"origin/team/widget", ".oberth/build.yaml", "build", "sts.example"}, func(a []string) string {

@@ -119,11 +119,6 @@ func CheckCommand(repo, file string) string {
 	return newLine("check").flag("repo", repo).flag("local", file).String()
 }
 
-// SecretStoreCheckCommand checks the configured secret store.
-func SecretStoreCheckCommand() string {
-	return newLine("secretstore check").String()
-}
-
 // Grant names one exact access declaration: the repository, file, step and
 // path, with the projected token audience for an identity grant.
 type Grant struct {

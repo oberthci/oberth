@@ -54,7 +54,7 @@ func assertPublishedValidation(t *testing.T, root, file string) {
 		t.Fatal(out.String(), err)
 	}
 	for _, need := range result.Needs {
-		if !need.Installation || need.Code != "live" && need.Command == "" {
+		if !need.Installation || need.Code != "live" && need.Code != "store_unverified" && need.Command == "" {
 			t.Fatal("requirement lost its command", need)
 		}
 	}

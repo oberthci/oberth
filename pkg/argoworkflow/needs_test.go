@@ -31,7 +31,7 @@ func TestOfflineNeedsUseCheckCommandsForPushTargets(t *testing.T) {
 			}
 			checkCommand := publicerr.CheckCommand(r.Repository, r.SelectedFile)
 			for _, f := range push {
-				if !f.Installation || f.Command == "" || !slices.ContainsFunc(prepared.View().Findings, func(need admissioncontract.Finding) bool {
+				if !f.Installation || f.Command == "" && f.Code != "store_config" || !slices.ContainsFunc(prepared.View().Findings, func(need admissioncontract.Finding) bool {
 					return offlineNeedMatchesPush(need, f, checkCommand)
 				}) {
 					t.Fatal("offline need lost its push target or check command", f, prepared.View().Findings)
@@ -43,6 +43,9 @@ func TestOfflineNeedsUseCheckCommandsForPushTargets(t *testing.T) {
 
 func offlineNeedMatchesPush(need, push admissioncontract.Finding, checkCommand string) bool {
 	if push.Code == "store_config" {
+		if push.Command != "" || need.Command != "" {
+			return false
+		}
 		push.Code = "store_unverified"
 	} else {
 		push.Command = checkCommand
