@@ -473,8 +473,10 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
 
 
 class HoldNamespaceGate(unittest.TestCase):
-    def run_namespace_gate(self, mode, required=None):
+    def run_namespace_gate(self, mode, required=None, *, examples_fail=False):
         root = Path(__file__).resolve().parents[1]
+        examples = ('printf "example-guards: fixture plan validation failed\\n" >&2\nexit 17\n'
+                    if examples_fail else 'printf "example-guards: PASS\\n"\nexit 0\n')
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp)
             for name, body in {
@@ -486,8 +488,12 @@ class HoldNamespaceGate(unittest.TestCase):
                 "go": GO_BUILD_STUB + 'case "$*" in *TestComposedStoreRefusesConditionedPathFromBranchPod*)\n'
                       '  printf "%s\\n" "--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (1.00s)"\n'
                       '  exit 0 ;; esac\n'
+                      'case "$*" in\n'
+                      '  "test -count=1 -timeout=120s ./pkg/argoworkflow -run ^Test(Documentation|ReleaseExample|OwnWorkflowsSubmitAdmission)")\n'
+                      + examples + '  ;; esac\n'
                       'if [ "$1" = test ]; then\n'
-                      '  case " $* " in *" -v "*) ;; *) exit 17 ;; esac\n'
+                      '  case "$*" in "test -v -race -count=1 -timeout=30m ./...") ;;\n'
+                      '    *) printf "unexpected Go test in namespace fixture: %s\\n" "$*" >&2; exit 17 ;; esac\n'
                       '  printf "hold-namespaces: SKIPPED: fixture user namespaces disabled\\n"\n'
                       '  test "${OBERTH_REQUIRE_HOLD_NAMESPACES:-}" != 1\n'
                       'fi\n',
@@ -505,10 +511,21 @@ class HoldNamespaceGate(unittest.TestCase):
 
     def test_check_gate_refuses_an_unavailable_namespace_host(self):
         result = self.run_namespace_gate("check", "0")
-        self.assertNotEqual(0, result.returncode, "test gate accepted skipped namespace tests")
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("example-guards: PASS", result.stdout)
         self.assertIn("FAIL (1): python3 -I hack/check_go.py", result.stderr,
                       "test gate accepted skipped namespace tests")
         self.assertIn("fixture user namespaces disabled", result.stdout)
+        self.assertLess(result.stdout.index("example-guards: PASS"), result.stdout.index("fixture user namespaces disabled"))
+
+    def test_check_gate_refuses_example_failure_before_namespace_tests(self):
+        result = self.run_namespace_gate("check", "0", examples_fail=True)
+        self.assertEqual(17, result.returncode, result.stdout + result.stderr)
+        self.assertIn("example-guards: fixture plan validation failed", result.stderr)
+        self.assertIn("FAIL (17): go test -count=1 -timeout=120s ./pkg/argoworkflow -run", result.stderr)
+        self.assertNotIn("unexpected Go test in namespace fixture", result.stderr)
+        self.assertNotIn("hack/check_go.py", result.stderr)
+        self.assertNotIn("hold-namespaces:", result.stdout)
 
     def test_ci_test_gate_reports_unavailable_namespaces(self):
         result = self.run_namespace_gate("test")
