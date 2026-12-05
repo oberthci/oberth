@@ -14,7 +14,7 @@ type IDArgs struct {
 	ID string `json:"id" required:"true" desc:"Select the exact authorized run ID." sensitive:"false" position:"1"`
 }
 type ContainerArgs struct {
-	Raw        bool    `json:"raw,omitempty" desc:"Read retained bytes only, omitting live previews and their non-cursor bytes." sensitive:"false" position:"0"`
+	Raw        bool    `json:"raw,omitempty" desc:"Retained bytes only; omit live previews." sensitive:"false" position:"0"`
 	ID         string  `json:"id" required:"true" desc:"Select the authorized run ID." sensitive:"false" position:"0"`
 	NodeID     string  `json:"node_id" required:"true" desc:"Select the native node from the container inventory." sensitive:"false" position:"0"`
 	Container  string  `json:"container" required:"true" desc:"Select the native container from the inventory." sensitive:"false" position:"0"`

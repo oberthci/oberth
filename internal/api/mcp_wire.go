@@ -111,14 +111,7 @@ func (resp rpcResponse) MarshalJSON() ([]byte, error) {
 	if _, ok := result["resultType"]; !ok {
 		result["resultType"] = json.RawMessage(`"complete"`)
 	}
-	// Cacheable discovery, catalogues and reads all use immediate rediscovery.
-	// Tool results are not cacheable; these optional fields are harmless there.
-	if _, ok := result["ttlMs"]; !ok {
-		result["ttlMs"] = json.RawMessage(`0`)
-	}
-	if _, ok := result["cacheScope"]; !ok {
-		result["cacheScope"] = json.RawMessage(`"private"`)
-	}
+	cacheDiscoveryHints(result)
 	resp.Result = result
 	return json.Marshal(plain(resp))
 }
@@ -150,4 +143,18 @@ func (s *Server) validateMCP(w http.ResponseWriter, r *http.Request, req rpcRequ
 	}
 	s.writeRPC(w, r, resp)
 	return false
+}
+
+func cacheDiscoveryHints(result map[string]json.RawMessage) {
+	// Discovery can be cached, but a tool result is not cacheable. Do not send
+	// discovery hints on every tool reply; Task ttlMs still means retention.
+	if _, toolResult := result["content"]; toolResult {
+		return
+	}
+	if _, ok := result["ttlMs"]; !ok {
+		result["ttlMs"] = json.RawMessage(`0`)
+	}
+	if _, ok := result["cacheScope"]; !ok {
+		result["cacheScope"] = json.RawMessage(`"private"`)
+	}
 }

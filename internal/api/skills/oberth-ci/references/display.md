@@ -1,7 +1,8 @@
 # Canonical run display
 
-Whenever builds come up, paste the display block that oberth mcp adds after each run result verbatim
-in a code block, without clipping reasons.
+When reporting a new run fact, paste the display block that oberth mcp adds after each run result
+verbatim in a code block, without clipping reasons. Announce the final verdict once per run.
+Do not narrate waiting, Task bookkeeping or unchanged state; reuse evidence already read.
 
 Run reads and waits carry JSON followed by a canonical display block; run_list carries its table.
 Keep whole reasons, Assisted and resumed evidence wording, counts and publication facts. Keep native

@@ -69,20 +69,16 @@ fix/resume, display and promotion.
 Request CI with -o oberth.run=1; add -o oberth.assist=1 only when live fix/resume is intended.
 For "Observation Tasks are required." or protocol/header mismatches, follow the installed
 [CLI procedure](references/cli.md). It covers observation and live holds without a repo checkout.
-Fix in the held step while siblings run, rerun and repeat; read the complete combined patch
-at the last hold before final resume and confirm its sha256 against the final run_get patch_digest.
-Apply and verify at base_commit. Show the complete patch to the person for review before committing.
-Make ONE fix commit; push with -o oberth.run=1 for fresh unassisted RF.
-A green run with assist available but unused promotes directly; -o oberth.assist=0 opts out.
-After holds or fixes, only RF's exact pass promotes; never commit or push between live fixes.
+For live holds, evidence and promotion policy, follow the loaded server skill or the CLI procedure.
+Fix in the held step and repeat; never commit or push between live fixes.
+Read the complete combined patch at the last hold before final resume; preserve the copy.
+Apply and verify at base_commit; confirm its sha256 against the final run_get patch_digest.
+Show the complete patch to the person for review before committing. Make ONE fix commit;
+push with -o oberth.run=1 for fresh unassisted RF.
+A green run with assist available but unused promotes directly.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
-Refusals without rerun dispatch count zero. Native deadlines allow arming; read remaining time.
-For binary changes, revert the binary change before release. Passed before patch means stale.
+Refusals without rerun dispatch count zero. Revert the binary change before release.
 Never print secrets, credential files or the environment during assistance.
-Assisted or resumed runs never promote. Assist opt-in alone with all steps passing and no
-interventions stays ordinary evidence; zero assist_count alone is insufficient. Read the verdict.
-Uplink promotion requires uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
-If refused, ask an administrator to promote the exact commit or enable that policy; never bypass it.
 A resources/read call alone does not activate it. On an upgrade, reconnect and explicitly reload the
 new skill, or start a fresh conversation.
 Unknown old URIs or hash, size or frontmatter mismatches require rediscovery and approval before

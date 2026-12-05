@@ -35,6 +35,7 @@ type bridge struct {
 	backgroundCtx context.Context
 	footer        footer
 	protocol      bridgeProtocol
+	polls         taskPolls
 }
 
 // Bridge speaks newline JSON-RPC until EOF or cancellation, then joins requests.

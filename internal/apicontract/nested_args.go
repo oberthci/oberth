@@ -8,7 +8,7 @@ type RunCheckArgsFilesItem struct {
 type WorkflowCapabilityGrantArgsCapabilityResourceKindsItem struct {
 	Actions    []string `json:"actions,omitempty" desc:"List the native API operations permitted for this resource kind." required:"true" maxItems:"4" minItems:"1" sensitive:"false" position:"0"`
 	ApiVersion string   `json:"api_version,omitempty" desc:"Name the exact native API version, including its group when required." required:"true" sensitive:"false" position:"0"`
-	Kind       string   `json:"kind,omitempty" desc:"Choose the resource category the operation reads or changes." required:"true" sensitive:"false" position:"0"`
+	Kind       string   `json:"kind,omitempty" desc:"Resource category to read or change." required:"true" sensitive:"false" position:"0"`
 }
 
 type WorkflowCapabilityGrantArgsCapability struct {

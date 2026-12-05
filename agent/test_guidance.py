@@ -154,7 +154,7 @@ def check_guidance(skill, instructions, commands=None):
         if references - tools - FIELD_NAMES - actions:
             raise ValueError("unknown tool or field: " + str(references - tools - FIELD_NAMES - actions))
         # The host's prescribed Task-handle reads replace model timer loops.
-        workflow = text.replace("Poll tasks/get on each handle, honoring pollIntervalMs: two seconds initially, ten after one minute.", "")
+        workflow = text
         if re.search(r"\bsleep\b|\bpoll(?:ing)?\b|every\s+(?:\d+\s*s\b|minute\b)|until (?:it passes|green)", workflow, re.I):
             raise ValueError("timer or repeated snapshot guidance")
     if "events_wait" not in instructions or any(action not in instructions for action in actions):

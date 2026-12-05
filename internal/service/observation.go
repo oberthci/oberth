@@ -267,9 +267,16 @@ func encodeObservationResult(value any) (json.RawMessage, bool, error) {
 }
 
 func observationTask(v stateport.ObservationRecord, now time.Time) apicontract.Task {
-	poll := int64(2000)
-	if now.Sub(v.Created) >= time.Minute {
-		poll = 10000
+	poll := int64(1000)
+	switch age := now.Sub(v.Created); {
+	case age >= 23*time.Second:
+		poll = 30000
+	case age >= 8*time.Second:
+		poll = 15000
+	case age >= 3*time.Second:
+		poll = 5000
+	case age >= time.Second:
+		poll = 2000
 	}
 	task := apicontract.Task{TaskID: v.ID, Status: v.Status, StatusMessage: observationPhrase(v.Status), CreatedAt: v.Created, LastUpdatedAt: v.Updated, TTLMS: v.Expires.Sub(v.Created).Milliseconds(), PollIntervalMS: poll}
 	switch v.Status {

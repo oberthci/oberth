@@ -27,6 +27,10 @@ func (b *bridge) handle(ctx context.Context, req rpcRequest) {
 }
 
 func (b *bridge) relay(ctx context.Context, req rpcRequest) {
+	if req.Method == "tasks/get" && req.Version() == apicontract.ProtocolVersion && req.ValidMetadata() && req.SupportsTasks() {
+		b.pollTask(ctx, req)
+		return
+	}
 	data, err := b.direct(ctx, req)
 	data, err = b.checkProtocol(req, data, err)
 	if err != nil {
@@ -117,6 +121,9 @@ func (b *bridge) forwardTool(ctx context.Context, req rpcRequest, tool bridgeToo
 func (b *bridge) sendToolReply(ctx context.Context, req rpcRequest, data []byte, paths map[string]string) {
 	name, _ := req.RoutingName()
 	if kind, _ := apicontract.ResultTypeForID(data, req.ID); kind != "complete" {
+		if kind == "task" {
+			b.paceCreatedTask(ctx, data)
+		}
 		_ = b.emit(ctx, data)
 		return
 	}

@@ -137,13 +137,10 @@ type rpcExchange struct {
 	resp rpcResponse
 }
 
-const agentInstructions = `Oberth provides explicit CI/CD actions and authoritative run evidence.
-Host floor: Claude Code 2.1.331+, interactive terminal main conversation, v2 runtime, direct Anthropic connection and MCP skills enabled; see the agent guide for the complete floor.
-Load and approve the installed server skill %s before CI use; a resource read alone does not activate it. Unsupported hosts must upgrade or use the standalone CLI.
-Promote only exact passed unassisted evidence.
-Resolve uncertain outcomes from durable state before another mutation.
-Forms grant no authority.
-Keep canonical display blocks whole.`
+const agentInstructions = `Load and approve server skill %s before CI; a resource read alone does not activate it.
+Host floor: Claude Code 2.1.331+; see the agent guide. Unsupported hosts use the CLI.
+Promote only exact passed unassisted evidence. Resolve uncertain mutations from durable state.
+Forms grant no authority. Keep canonical display blocks whole.`
 
 func (s *Server) discoveryResult(enrollment bool) any {
 	capabilities := map[string]any{"tools": map[string]any{}}

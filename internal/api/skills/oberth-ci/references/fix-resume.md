@@ -2,17 +2,16 @@
 
 Held-step assistance is enabled for eligible branch runs by default
 under the assist and secret-route guards.
-A notice or inspection never starts a rerun.
-Reuse consent already given for the same concrete action; obtain missing consent before mutations.
 Never print secrets, credential files or the environment during assistance.
+A green run with assist available but unused promotes directly.
+No observer, form, retry advice or successful inspection starts a rerun.
 
 ## Live held-step loop
 
-Start from pushed C. Assist defaults on for eligible branch runs; -o oberth.assist=0 opts out.
-A green run with assist available but unused promotes directly. Read holds with run_hold_list.
+Start from pushed C. Assist defaults on; -o oberth.assist=0 opts out.
 For an unmatched step, list holds; use names exactly as listed, never template names or shorthand.
-Read actionable,
-detail and remedy: a blocked hold can remain visible; wait-until-held requires resume readiness.
+Read actionable, detail and remedy: a blocked hold can remain visible; wait-until-held requires
+resume readiness.
 Held cells can resume while siblings run; follow each current hold's refusal and remedy.
 Read run_logs for that exact held step's original failure before inspection.
 Default offers permit the pusher or an administrator; accept ownership refusals and their remedy.
@@ -26,7 +25,6 @@ The run, tested C, native identity and Pod stay the same. A failed rerun holds a
 generation: inspect, fix, explicitly resume and repeat. Never commit or push between live fixes.
 A commit argument on a live hold refuses. Do not abandon before resuming; abandon ends assistance
 without rerunning.
-No observer, form, retry advice or successful inspection starts a rerun.
 Capture and resume stop every process in the held container, including open exec sessions.
 Capture and resume restore the delivered git index; other .git changes make resume refuse.
 They also remove any stale .git/index.lock.
@@ -38,8 +36,7 @@ Current plans cannot certify commands cheap and side-effect free, so Oberth mark
 stale instead of replaying them. Names such as lint or test prove no replay safety. Empty changes
 and steps with no main-source input add no stale passes; unresolved scopes are conservative.
 Later private checkouts receive the patch. Stale facts survive restarts and later empty fixes.
-Review and verify the patch locally, then obtain the fresh unassisted RF as described below;
-never describe a stale assisted pass as predicting RF. Promotion still requires unassisted evidence.
+Review the patch and obtain fresh unassisted RF below; stale passes cannot predict RF.
 
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch;
 several execs in one generation share a cycle. It does not count successful fixes.
@@ -50,7 +47,7 @@ unknown; neither finalization time nor the reader's clock proves expiry. Persist
 leave a hold-report warning in run_get detail; evidence settling and patch cleanup continue.
 Show the ordered steps, actors, outcomes and fixed causes from cycle history. Assisted and resumed
 runs are never evidence. Assist opt-in alone, with all steps passing and no interventions, stays
-ordinary evidence. A count of zero alone does not authorize promotion. Read run_get's
+ordinary evidence. Never rely on zero assist_count alone as evidence proof. Read run_get's
 assistance_exclusion reason and step for the frozen cause; promotion refusals identify both.
 Schema upgrades freeze recoverable historical causes; absent facts show hold state unknown
 and an (unknown) step, distinct from the root command. A hold notice alone proves no expiry;
@@ -65,15 +62,14 @@ end assistance.
 Native deadlines keep counting; repeated waits, fixes and restarts never renew the TTL or cap.
 Default offers use assist.default_ttl_seconds (shipped as 1200 seconds); explicit -o oberth.assist=1
 uses assist.ttl_seconds (default 1200 seconds). Read run_hold_list for the hold's remaining time
-and expiry. An idle hold occupies its Pod and run capacity; release holds you will not fix with
-run_hold_abandon rather than waiting for expiry. Release never reruns the step.
+and expiry. An idle hold occupies its Pod and run capacity. For holds you will not fix,
+release with run_hold_abandon rather than waiting for expiry. Release never reruns the step.
 Consumed outputs.result, unresolved output paths and unsupported globals prevent arming; literal
 outputs.result text does not. Remaining secret routes refuse assistance. Accept every refusal and
 remedy; never bypass it through exec. Never replay an exec after an uncertain reply. Resolve an
 uncertain resume by its exact generation and operation receipt before another request.
-Inspection uses the step's identity and mounts and can change files and outputs. Secret routes
-are excluded; image contents, fetched values and shared state are not certified secret-free.
-Code inside a held step can interfere with its own hold; assisted runs are never promotion evidence.
+Inspection uses the step's identity and mounts and can change files and outputs or its own hold.
+Secret routes are excluded; other readable content is not certified secret-free.
 Downloaded input artifacts keep their normal mounts in the same Pod across reruns. Each hold
 records their content digests; resume refuses if an input changed during that hold. Never replace
 them during inspection. Output artifacts are produced by the rerun. The source patch covers only
@@ -130,7 +126,4 @@ external effects are not fresh evidence.
 After R2 passes, reuse exact fresh-run consent already given; if unresolved, collect it with
 run_next. Answering never starts RF. Do not request RF without that consent. Then explicitly use
 `run_rerun {"id":"22222222"}` once on R2 for a fresh unassisted RF.
-Only RF's passed exact commit can promote. The live held-step loop above uses no successor or
-pushed checkout handoff.
-Explicit -o oberth.assist=1 keeps the full hold TTL. Never rely on zero assist_count alone as
-evidence proof: with no interventions the run stays evidence; read the promotion verdict.
+Only RF's passed exact commit can promote. Live resume has no successor or pushed checkout handoff.
