@@ -99,10 +99,10 @@ image contents, fetched values or readable shared and previously written state. 
 C4 computes eligibility over authored effective templates before the assist
 transform and freezes it in the sealed plan. Unknown decisions are ineligible;
 Assist applies only to steps the plan lists one to one: leaves beneath groups
-with any retry policy and loop expansions stay unarmed, and every resolved use of a template,
+with a retry policy that can replay work and loop expansions stay unarmed, and every resolved use of a template,
 including uses hidden beneath dynamic or bounded subtree placeholders, must be
-represented by an eligible plan entry before that template is wrapped. Only OnError
-retries remain supported for leaves. A group's OnError can replay failed children after a
+represented by an eligible plan entry before that template is wrapped. Leaves support OnError
+retries and literal zero limits or literal false retry expressions; groups support literal zero limits or literal false retry expressions. A group's OnError can replay failed children after a
 sibling Error; TestHoldRetryAncestorMatchesPinnedController checks this native behavior.
 C5 records actual arming
 on the sealed plan entries. Authored helper paths or environment names remain
@@ -113,7 +113,7 @@ except the product source input, any output artifact or any archive location
 makes a leaf ineligible.
 
 C5 wraps the failed container's command with its paired helper, preserving argv,
-streams, authored retries and deadlines. It adds no Pod deadline. Workflow and effective template activeDeadlineSeconds/timeout allow arming (`TestHoldArmingPreservesNativeDeadlines`). At hold/resume time, the earliest native deadline caps listed remaining time; expiry refuses, and less than one second plus the observed command duration refuses with `native deadline too soon`. Defaults are merged only into an eligible template about to be armed; unarmed Workflows keep main's sealed shape. Workflow secret/token/CSI admission is unchanged. The helper owns a monotonic TTL (default 20 minutes, maximum
+streams, authored retries and deadlines. It adds no Pod deadline. Workflow and effective template activeDeadlineSeconds/timeout allow arming (`TestHoldArmingPreservesNativeDeadlines`). At hold/resume time, the earliest native deadline caps listed remaining time; expiry refuses, and less than one second plus the observed command duration refuses with `native deadline too soon`, with detail naming Workflow spec.activeDeadlineSeconds and template activeDeadlineSeconds/timeout to increase before a new run. Defaults are merged only into an eligible template about to be armed; unarmed Workflows keep main's sealed shape. Workflow secret/token/CSI admission is unchanged. The helper owns a monotonic TTL (default 20 minutes, maximum
 4 hours), paused during sibling waits only until four hours from the first failure. Repeated waits and reruns never reset the cap; native deadlines keep counting. Cooperative release or expiry kills registered inspection process
 groups and returns the saved nonzero code. It publishes the stopped signal before killing groups; racing inspections answer closed, not a fabricated child exit. A release reply is written before owner exit. TTL bounds only a functioning
 helper's wait; collection, native observation and finalization have no bound
@@ -349,8 +349,10 @@ Explicit bash and /usr/bin/env commands use the same hold wrapper, preserving ar
 image. OnError strategies can arm; the helper holds the current
 failed command without waiting for the authored error-retry limit. Native retry strategy,
 limit and backoff remain unchanged. OnTransientError, Always, OnFailure and omitted policy refuse with
-`not armed: retries on failure`, including zero limits and inherited group policies.
-Expression-only retry uses Argo's Always default and also refuses. An explicit error-only
+`not armed: retries on failure` unless a zero limit or false expression proves no replay, including inherited group policies.
+Literal integer/string zero limits and false retry expressions arm under every supported policy at leaves and groups;
+TestAssistZeroRetryLimitArming and TestHoldZeroRetryMatchesPinnedController prove no replay.
+Expression-only retry uses Argo's Always default; a literal false expression proves no replay. An explicit error-only
 policy may narrow retries with an expression without losing eligibility. Unknown policies
 remain ineligible. TestAssistProductionRetryShapes reproduces the confirmed retry shape of
 both runs; TestAssistFailureRetryPoliciesStayUnarmed and
@@ -361,3 +363,5 @@ checks leaf, workflow, defaults, group and overridden policies.
 TestAssistInheritedErrorRetryPolicies checks defaults, workflow, group and explicit override;
 TestErrorRetryWrapperHoldsFirstFailedExit and TestErrorOnlyRetriesDiscoverEveryFailedAttempt
 verify immediate hold and native discovery on every error-retry attempt.
+
+Original command launch errors also enter the same generation-one hold with exit 127; fixing the executable permits the saved command to rerun. TestAssistCommandLaunchFailureArming and TestHoldOriginalLaunchFailureCanBeFixed cover missing executables, permissions, interpreter errors and repeated failures. Cancellation and owner setup failures still terminate normally.

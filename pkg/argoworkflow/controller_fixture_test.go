@@ -18,6 +18,7 @@ var controllerFixture = controllertest.New(map[string]string{
 	"oberth_cancellation_test.go":     "testdata/cancellation_test.go",
 	"oberth_native_ordering_test.go":  "testdata/native_ordering_test.go",
 	"oberth_retry_policy_test.go":     "testdata/retry_policy_test.go",
+	"oberth_zero_retry_test.go":       "testdata/zero_retry_test.go",
 })
 
 func TestMain(m *testing.M) {

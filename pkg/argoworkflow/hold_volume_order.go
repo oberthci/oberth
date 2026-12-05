@@ -110,9 +110,10 @@ func (o *holdVolumeOrdering) visitChildren(i *holdVolumeInvocation) {
 	if retry == nil {
 		retry = o.retry
 	}
+	mayReplay := retry != nil && !holdRetryDisabled(retry)
 	for _, child := range n.calls {
 		// A retrying group can replay S after P has already persisted bytes.
-		o.visit(holdVolumeInvocation{call: child, route: i.route, uncertain: i.uncertain || retry != nil, repeated: i.repeated || retry != nil})
+		o.visit(holdVolumeInvocation{call: child, route: i.route, uncertain: i.uncertain || mayReplay, repeated: i.repeated || mayReplay})
 	}
 }
 

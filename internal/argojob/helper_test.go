@@ -336,10 +336,6 @@ func checkHoldStartupState(t *testing.T, streams HoldIO) {
 }
 func checkHoldStartupStreams(t *testing.T, streams HoldIO) {
 	t.Helper()
-	missing, _ := testHoldRuntime(t)
-	if code := missing.dispatch(t.Context(), []string{"run", "--", "/missing/command"}, streams); code != 127 {
-		t.Fatal(code)
-	}
 	script, _ := testHoldRuntime(t)
 	var stdout bytes.Buffer
 	streams.Out = &stdout

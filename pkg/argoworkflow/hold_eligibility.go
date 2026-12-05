@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/argoproj/argo-workflows/v4/util/intstr"
 	core "k8s.io/api/core/v1"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -143,10 +144,28 @@ func holdRetryRefusal(r *wf.RetryStrategy) string {
 	case wf.RetryPolicyOnError:
 		return ""
 	case wf.RetryPolicyAlways, wf.RetryPolicyOnFailure, wf.RetryPolicyOnTransientError:
+		if holdRetryDisabled(r) {
+			return ""
+		}
 		return holdRetriesFailure
 	default:
 		return holdRetryUnsupported
 	}
+}
+
+func holdRetryDisabled(r *wf.RetryStrategy) bool {
+	if r == nil {
+		return false
+	}
+	// These native literals prove no replay without evaluating authored code.
+	if strings.TrimSpace(r.Expression) == "false" {
+		return true
+	}
+	if r.Limit == nil {
+		return false
+	}
+	limit, err := intstr.Int32(r.Limit)
+	return err == nil && limit != nil && *limit == 0
 }
 
 func holdReadsSecret(t *wf.Template, shared []core.Volume) bool {

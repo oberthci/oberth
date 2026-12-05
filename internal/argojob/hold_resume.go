@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -293,7 +294,7 @@ func heldResumeEligibility(ctx context.Context, in ResumeInput, h model.LiveHold
 		return resumeRefusal("hold expired", "native or hold deadline elapsed")
 	}
 	if tooShort {
-		return resumeRefusal("native deadline too soon", "remaining native time cannot fit a minimal fix and rerun")
+		return resumeRefusal("native deadline too soon", fmt.Sprintf("Only %d ms remain for a fix and rerun. Increase Workflow spec.activeDeadlineSeconds or the held template's activeDeadlineSeconds/timeout before starting a new run; assist TTL does not extend native deadlines.", left))
 	}
 	return nil
 }

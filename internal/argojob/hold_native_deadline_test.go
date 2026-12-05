@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,6 +110,13 @@ func assertDeadlineResumeRefusal(t *testing.T, f *liveResumeFixture, e *argojob.
 		t.Fatal("deadline lost its typed refusal", p)
 	}
 	compositionOK(t, publicerr.CheckMessage(p.Reason(), 40))
+	if reason == "native deadline too soon" {
+		for _, setting := range []string{"spec.activeDeadlineSeconds", "activeDeadlineSeconds/timeout", "assist TTL does not extend native deadlines"} {
+			if !strings.Contains(p.Detail, setting) {
+				t.Fatal("short deadline lacks actionable setting", p.Detail)
+			}
+		}
+	}
 	if f.writes != 0 || f.dispatches != 0 || f.pods.Deletes != 0 {
 		t.Fatal("refused deadline recorded or dispatched a fix", f.writes, f.dispatches, f.pods.Deletes)
 	}

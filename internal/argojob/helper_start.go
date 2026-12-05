@@ -149,20 +149,23 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 	go r.serve(ctx)
 	r.cwd, _ = os.Getwd()
 	r.commandEnv = os.Environ()
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.In, streams.Out, streams.Err
 	started := r.now()
-	if err = cmd.Start(); err != nil {
-		return holdDiagnostic(streams.Err, 127, err)
-	}
-
-	code, canceled := r.waitOriginal(ctx, cmd)
+	code, canceled := r.runOriginal(ctx, argv, streams)
 	r.commandDuration = max(0, r.now().Sub(started))
 	if code == 0 || c.attempt != c.limit || canceled || r.canceled(ctx) {
 		return code
 	}
 	r.command, r.streams = argv, streams
 	return r.hold(ctx, c, code, streams.Err)
+}
+
+func (r holdRuntime) runOriginal(ctx context.Context, argv []string, streams HoldIO) (int, bool) {
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.In, streams.Out, streams.Err
+	if err := cmd.Start(); err != nil {
+		return holdDiagnostic(streams.Err, 127, err), false
+	}
+	return r.waitOriginal(ctx, cmd)
 }
 func routineHoldSignal(s os.Signal) bool {
 	switch s {

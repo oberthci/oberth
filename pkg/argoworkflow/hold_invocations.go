@@ -93,7 +93,7 @@ func (u *holdInvocations) groupRetryRefusal(n *node) string {
 	if strategy == nil {
 		strategy = u.workflowRetry
 	}
-	if reason := holdRetryRefusal(strategy); reason != "" || strategy == nil {
+	if reason := holdRetryRefusal(strategy); reason != "" || strategy == nil || holdRetryDisabled(strategy) {
 		return reason
 	}
 	// An OnError group can replay failed children after a sibling errors.

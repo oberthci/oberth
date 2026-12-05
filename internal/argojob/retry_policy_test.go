@@ -148,7 +148,7 @@ func TestAssistFailureRetryPoliciesStayUnarmed(t *testing.T) {
 	t.Parallel()
 	for _, run := range []string{"helm", "terraform"} {
 		for _, policy := range []wf.RetryPolicy{"", wf.RetryPolicyAlways, wf.RetryPolicyOnFailure, wf.RetryPolicyOnTransientError} {
-			for _, limit := range []int{0, 2} {
+			for _, limit := range []int{2} {
 				t.Run(fmt.Sprintf("%s/%s/%d", run, policy, limit), func(t *testing.T) {
 					w := retryRunWorkflow(t, run)
 					for i := range w.Spec.Templates {

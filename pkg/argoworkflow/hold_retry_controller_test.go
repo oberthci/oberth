@@ -39,3 +39,13 @@ func TestHoldRetryAncestorMatchesPinnedController(t *testing.T) {
 		t.Fatal("arming contradicts the native group retry decision", reason)
 	}
 }
+
+func TestHoldZeroRetryMatchesPinnedController(t *testing.T) {
+	t.Parallel()
+	command := controllerFixture.Command(controllerContext(t), t, "-test.run=^TestOberthZeroRetryLimits$", "-test.v")
+	if raw, err := controllerOutput(command); err != nil {
+		t.Fatalf("pinned zero retry limit: %v\n%s", err, raw)
+	} else {
+		t.Log(string(raw))
+	}
+}
