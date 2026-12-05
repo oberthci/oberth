@@ -50,11 +50,13 @@ func (s *Service) grantPresence(ctx context.Context, g stateport.GrantChange, ou
 		case "unknown":
 			problem := secretPresenceRefusal()
 			remedy := problem.Remedy()
+			label := "Account: "
 			if check.Reason == reasonGrantAccountInvalid {
 				grant := publicerr.Grant{Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, DefaultBranchOnly: g.DefaultBranchOnly}
-				remedy = "Run " + publicerr.AccessRevokeCommand(grant) + "; correct the grant selectors, then run " + publicerr.AccessAllowCommand("", grant) + "."
+				label = "Grant: "
+				remedy = "Run " + publicerr.AccessRevokeIDCommand(g.Repository, grantID(g)) + "; correct the grant selectors, then run " + publicerr.AccessAllowCommand("", grant) + "."
 			}
-			lines = append(lines, check.Reason, "Account: "+check.Name, remedy)
+			lines = append(lines, check.Reason, label+check.Name, remedy)
 		case "missing":
 			missing = true
 			lines = append(lines, reasonSecretAbsent, "Account: "+check.Name)

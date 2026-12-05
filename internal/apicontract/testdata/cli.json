@@ -1188,6 +1188,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "grant_id",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "identity",
         "Sensitive": false,
         "Position": 0

@@ -12,10 +12,15 @@ import (
 
 // A tierless grant may have stored this path under either account across route changes.
 func (s *Service) deleteSecret(ctx context.Context, a actor.Actor, g stateport.GrantChange) error {
+	// An invalid legacy tuple has no derivable account to delete. Revoking the
+	// saved grant still removes its authority and allows publication to recover.
+	key := identityname.Key{Repository: g.Repository, File: g.File, Step: g.Step}
+	if _, err := identityname.Name(key, identityname.StepCI); err != nil {
+		return nil
+	}
 	if s.c.People.SecretWriter == nil {
 		return secretDeleteRefusal("configuration", nil)
 	}
-	key := identityname.Key{Repository: g.Repository, File: g.File, Step: g.Step}
 	q := apicontract.SecretPutArgs{Repo: g.Repository, Workflow: g.File, Step: g.Step, Secret: g.Path}
 	var failure error
 	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {

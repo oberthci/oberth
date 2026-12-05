@@ -54,5 +54,12 @@ func toolGrantProblems(row command, values map[string]json.RawMessage) []string 
 		_ = json.Unmarshal(values[name], &value)
 		return value
 	}
-	return grantArgumentProblems(row.path, text("kind"), func(name string) bool { return text(name) != "" })
+	given := func(name string) bool { return text(name) != "" }
+	if text("grant_id") != "" {
+		if name := apicontract.RevokeIDArgumentProblem(given); name != "" {
+			return []string{"--" + name + " cannot accompany --grant-id", "usage: oberth access revoke --repo <repo> --grant-id <id>"}
+		}
+		return nil
+	}
+	return grantArgumentProblems(row.path, text("kind"), given)
 }

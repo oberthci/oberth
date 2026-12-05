@@ -11,7 +11,6 @@ other_ns=oberth-store-denied-$$
 store_ip=$(kubectl -n "$server_ns" get service oberth-store -o jsonpath='{.spec.clusterIP}')
 [[ -n $store_ip && $store_ip != None ]]
 if [[ $store_ip == *:* ]]; then store_ip="[$store_ip]"; fi
-endpoint="https://$store_ip:8200/v1/sys/health"
 kubectl create namespace "$other_ns"
 cleanup() {
     kubectl -n "$run_ns" delete pod "$probe_name" --ignore-not-found --wait=false >/dev/null
@@ -24,7 +23,8 @@ trap cleanup EXIT
 # second apart, and stops at the first success; a denied client must fail all five.
 # One output stream keeps CURL_EXIT last.
 probe() {
-    local namespace=$1 labels=$2 expected=$3
+    local namespace=$1 labels=$2 expected=$3 port=${4:-8200}
+    local endpoint="https://$store_ip:$port/v1/sys/health"
     local overrides
     overrides=$(python3 - "$probe_image" "$endpoint" <<'PYJSON'
 import json, sys
@@ -49,7 +49,7 @@ PYJSON
     printf '%s: %s\n' "$namespace" "$output"
     if [[ $expected == denied ]]; then
         [[ $output == *CURL_EXIT=7 || $output == *CURL_EXIT=28 ]] || {
-            echo 'Other namespace reached the store.' >&2; return 1;
+            printf 'Denied client reached store (%s port %s).\n' "$namespace" "$port" >&2; return 1;
         }
     else
         [[ $output == *"CURL_EXIT=$expected" ]] || { echo 'Allowed client cannot reach store.' >&2; return 1; }
@@ -59,6 +59,10 @@ PYJSON
 # Positive controls prove the listener and backup/run permissions work.
 probe "$run_ns" '' 0
 probe "$server_ns" 'app.kubernetes.io/name=oberth-backup' 0
+# Sharing the server namespace alone grants no ingress permission.
+probe "$server_ns" '' denied
+# The run namespace can reach the API port only, never the cluster port.
+probe "$run_ns" '' denied 8201
 # A source with no egress policy is denied even with copied server labels.
 # Enforcing CNIs may reject (7) or drop (28) a TCP connection.
 probe "$other_ns" '' denied

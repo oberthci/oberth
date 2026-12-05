@@ -35,6 +35,7 @@ type AccessListArgs struct {
 }
 
 type AccessRevokeArgs struct {
+	GrantID  string `json:"grant_id,omitempty" desc:"Revoke the exact saved grant ID from access list; omit kind and tuple selectors." sensitive:"false" position:"0"`
 	Identity string `json:"identity,omitempty" desc:"Name the uplink receiving this exact repository release delegation." sensitive:"false" position:"0"`
 
 	Producer string `json:"producer,omitempty" desc:"Select the canonical producer repository whose exact commits the consumer may pin." sensitive:"false" position:"0"`

@@ -93,3 +93,22 @@ func TestAccessRevokeSuccessAndDismissalRefusal(t *testing.T) {
 		t.Fatal("dismissal refusal changed", code, out.String(), diagnostic.String())
 	}
 }
+
+func TestAccessRevokeIDCLIAndToolSelectSavedGrant(t *testing.T) {
+	for _, args := range [][]string{
+		{"access", "revoke", "--repo", "origin/team/widget", "--grant-id", "store_path:origin/team/widget:.oberth/build.yaml::registry/key:"},
+		{"tool", "access_revoke", `{"repo":"origin/team/widget","grant_id":"store_path:origin/team/widget:.oberth/build.yaml::registry/key:"}`},
+	} {
+		bindings := fake.Bindings()
+		handler := &fake.Handler[apicontract.AccessRevokeArgs, apicontract.Receipt]{Value: apicontract.Receipt{State: "revoked"}}
+		bindings.AccessRevoke.Handler = handler
+		app, _, diagnostic := fixture(t, bindings)
+		if code := app.run(t.Context(), args); code != 0 {
+			t.Fatal(code, diagnostic.String())
+		}
+		input, _, calls := handler.Observed()
+		if calls != 1 || len(input) != 1 || input[0].GrantID != "store_path:origin/team/widget:.oberth/build.yaml::registry/key:" {
+			t.Fatal(input, calls)
+		}
+	}
+}

@@ -149,7 +149,12 @@ func AccessAllowCommand(kind string, g Grant) string {
 
 // AccessRevokeCommand removes an exact secret store path grant.
 func AccessRevokeCommand(g Grant) string {
-	return newLine("access revoke").selectors([2]string{"repo", g.Repo}, [2]string{"workflow", g.File}, [2]string{"step", g.Step}, [2]string{"secret", g.Path}).String()
+	return newLine("access revoke").flag("repo", g.Repo).flag("workflow", g.File).flag("step", g.Step).flag("secret", g.Path).String()
+}
+
+// AccessRevokeIDCommand selects an existing grant exactly as stored.
+func AccessRevokeIDCommand(repo, id string) string {
+	return newLine("access revoke").flag("repo", repo).flag("grant-id", id).String()
 }
 
 // ClaimAllowCommand approves a persistent volume claim for the CI or release tier.

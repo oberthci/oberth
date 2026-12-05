@@ -254,14 +254,14 @@ func TestSecretPresenceInvalidAccountNamesGrantAndExactRemedy(t *testing.T) {
 		t.Fatal(grant)
 	}
 	for _, command := range []string{
-		"oberth access revoke 'origin/team/widget' '.oberth/build.yaml' '' 'registry/it'\\''s-key'",
+		"oberth access revoke --repo 'origin/team/widget' --grant-id 'store_path:origin/team/widget:.oberth/build.yaml::registry/it'\\''s-key:'",
 		"oberth access allow --default-branch-only 'origin/team/widget' '.oberth/build.yaml' '' 'registry/it'\\''s-key'",
 	} {
 		if !strings.Contains(grant.Warning, command) {
 			t.Fatal("invalid grant remedy omitted exact command", grant.Warning, command)
 		}
 	}
-	if strings.Contains(grant.Warning, "inspect store access") || len(f.backend.Calls) != 0 {
+	if strings.Contains(grant.Warning, "inspect store access") || !strings.Contains(grant.Warning, "Grant: "+grant.ID) || strings.Contains(grant.Warning, "Account:") || len(f.backend.Calls) != 0 {
 		t.Fatal("invalid account queried the store or prescribed a store repair", grant.Warning)
 	}
 }

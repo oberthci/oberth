@@ -30,6 +30,9 @@ type Connection struct {
 	ServerName string
 	CA         []byte
 	Transport  http.RoundTripper
+	// RetryConnect tolerates delayed network policy admission for a fresh Pod.
+	// Only TCP establishment retries; TLS and HTTP requests never do.
+	RetryConnect bool
 	// BeforeProbeCancel closes only the probe's forwarding peer before HTTP
 	// cancellation. The address is its client-side local address; concurrent
 	// requests on the same client must remain open.
@@ -59,7 +62,13 @@ func New(c Connection) (*Client, error) {
 		if c.ServerName == "" || !roots.AppendCertsFromPEM(c.CA) {
 			return nil, refuse("trust", nil)
 		}
-		transport = &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: c.ServerName}}
+		dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+		dial := dialer.DialContext
+		if c.RetryConnect {
+			dialer.Timeout = time.Second
+			dial = retryConnect(dial)
+		}
+		transport = &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: c.ServerName}}
 	}
 	return &Client{address: strings.TrimSuffix(c.URL, "/"), beforeProbeCancel: c.BeforeProbeCancel, http: &http.Client{
 		Transport: transport, Timeout: 30 * time.Second,

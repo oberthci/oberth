@@ -22,5 +22,5 @@ func serverStoreWriter(ctx context.Context, c serverConfig) (secretstore.Writer,
 	if err != nil {
 		return secretstore.Writer{}, runtimeconfig.SecretDelivery{}, serverProblem("config", "secret_store.address: invalid URL", err)
 	}
-	return secretstore.ServerWriter(ctx, secretstore.Connection{URL: c.SecretStore.Address, ServerName: address.Hostname()}, storeConfiguration(c), secretstore.ServerFiles{SecretStoreCA: c.Files.SecretStoreCA, SecretStoreToken: c.Files.SecretStoreToken})
+	return secretstore.ServerWriter(ctx, secretstore.Connection{URL: c.SecretStore.Address, ServerName: address.Hostname(), RetryConnect: true}, storeConfiguration(c), secretstore.ServerFiles{SecretStoreCA: c.Files.SecretStoreCA, SecretStoreToken: c.Files.SecretStoreToken})
 }

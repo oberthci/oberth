@@ -32,7 +32,7 @@ func TestComposedRevokeShowsStillStoredThenRetries(t *testing.T) {
 	if code := app.run(t.Context(), accessRevokeCLIArgs()); code != 1 || out.Len() != 0 {
 		t.Fatal("sealed revoke claimed success", code, out.String())
 	}
-	expected := "Grant revoked; secret still stored.\nFix the store problem in detail, then repeat the revoke.\nSecret store is sealed.\nAn administrator runs oberth unseal, then retry.\n"
+	expected := "Grant revoked; secret still stored.\nFix the store problem in detail, then repeat the revoke.\nAdministrator:\noberth access revoke --repo 'origin/team/widget' --workflow '.oberth/build.yaml' --step 'build' --secret 'registry/key'\nSecret store is sealed.\nAn administrator runs oberth unseal, then retry.\n"
 	if diagnostic.String() != expected {
 		t.Error("store repair missing or repeated", diagnostic.String())
 	}

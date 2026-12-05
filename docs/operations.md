@@ -93,7 +93,7 @@ admins see `present`, `missing` or `unknown`. `--default-branch-only` on `access
 projected identities use separate default-only principals. Operator pushes must extend the fresh
 forge head; schedule children get fresh proof; release workflows refuse the flag. Plain `secret put`
 refuses a condition change. Repeat the flag to rotate; change it by revoke, `access allow`, then the
-put that approval prints. `oberth access revoke` takes no condition flag and deletes copies.
+put that approval prints. Revoke invalid grants: `access revoke --repo <repo> --grant-id <id>`.
 `Grant revoked; secret still stored.` means repair and repeat; copied data cannot be retracted.
 `access dismiss` handles pending requests. Declarations grant nothing; audit records requests.
 A `device` grant hands out a device; see [secret writes](pipelines.md#secrets-and-identity).

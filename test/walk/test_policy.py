@@ -66,7 +66,13 @@ class PolicyTests(unittest.TestCase):
 
     def test_fixture_has_no_artificial_wait(self):
         for path in (HERE / "fixture").glob("*.sh"):
-            self.assertNotIn("sleep ", path.read_text())
+            text = path.read_text()
+            if path.name == "check-store-network.sh":
+                # This is bounded connection backoff while a CNI admits a Pod.
+                self.assertIn("for attempt in 1 2 3 4 5; do curl ", text)
+                self.assertIn('[ "$code" = 0 ] && break; sleep 1; done', text)
+                text = text.replace("sleep 1; done", "done", 1)
+            self.assertNotIn("sleep ", text)
 
     def test_every_step_has_documented_proof_and_explicit_phase(self):
         readme = (HERE / "README.md").read_text()

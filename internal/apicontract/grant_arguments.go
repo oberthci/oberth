@@ -27,6 +27,16 @@ func GrantArguments(kind string) ([]string, bool) {
 	return nil, false
 }
 
+// RevokeIDArgumentProblem names a selector that cannot accompany grant_id.
+func RevokeIDArgumentProblem(given func(string) bool) string {
+	for _, selector := range append([]string{"kind"}, grantSelectors()[1:]...) {
+		if given(selector) {
+			return selector
+		}
+	}
+	return ""
+}
+
 // GrantArgumentProblem names the first selector the kind needs and given
 // lacks (missing true), or the first given selector the kind does not take
 // (missing false). It returns "" when the selectors fit or the kind is unknown.

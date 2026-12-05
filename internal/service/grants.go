@@ -11,6 +11,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/identityname"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
@@ -89,7 +90,8 @@ func (s *Service) changeGrant(ctx context.Context, c apicontract.Caller, g state
 		outcome := grantOutcome{incomplete: publishErr != nil, unsynced: unsynced != nil}
 		if g.Revoke && g.Kind == stateport.GrantStorePath {
 			if err := s.deleteSecret(ctx, c.Actor, g); err != nil {
-				return outcome, err
+				command := publicerr.AccessRevokeCommand(publicerr.Grant{Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path})
+				return outcome, publicerr.Classify(err).WithCommand(command)
 			}
 		}
 		return outcome, nil
@@ -164,6 +166,9 @@ func (s *Service) PrepareAccessAllow(ctx context.Context, c apicontract.Caller, 
 	return s.prepareAccess(ctx, c, q, false)
 }
 func (s *Service) PrepareAccessRevoke(ctx context.Context, c apicontract.Caller, q apicontract.AccessRevokeArgs) (apicontract.Call[apicontract.Receipt], error) {
+	if q.GrantID != "" {
+		return s.prepareRevokeID(ctx, c, q)
+	}
 	args := apicontract.AccessAllowArgs{Identity: q.Identity, Audience: q.Audience, Claim: q.Claim, Producer: q.Producer, Kind: q.Kind, Repo: q.Repo, Secret: q.Secret, Step: q.Step, Tier: q.Tier, Workflow: q.Workflow, Reason: q.Reason}
 	call, e := s.prepareAccess(ctx, c, args, true)
 	if e != nil {

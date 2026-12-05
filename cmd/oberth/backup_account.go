@@ -102,8 +102,12 @@ func accountBackupEngine(client kubernetes.Interface, access *rest.Config, confi
 			return nil, nil, backupAccountProblem()
 		}
 		name := "oberth-store." + cfg.ServerNamespace + ".svc"
-		store, err := secretstore.New(secretstore.Connection{URL: "https://" + name + ":8200", ServerName: name, CA: config.ServerCA})
-		return store, func() {}, err
+		store, err := secretstore.New(secretstore.Connection{URL: "https://" + name + ":8200", ServerName: name, CA: config.ServerCA, RetryConnect: true})
+		return store, func() {
+			if store != nil {
+				store.Close()
+			}
+		}, err
 	}
 	return engine
 }

@@ -21,7 +21,7 @@ func TestCommandsQuoteEveryValueAsOneShellWord(t *testing.T) {
 		{RepoAddTrustCommand("ssh://forge/w.git", "hosts", "origin", true), "oberth repo add 'ssh://forge/w.git' --known-hosts 'hosts' --expected-host-fingerprint VERIFIED_FINGERPRINT --upstream 'origin' --repin"},
 		{CheckCommand("<repo>", ".oberth/build.yaml"), "oberth check --repo '<repo>' --local '.oberth/build.yaml'"},
 		{DelegationRevokeCommand("release-rerun", "origin/team/a", "it's-bot"), `oberth access revoke --kind 'release-rerun' --repo 'origin/team/a' --identity 'it'\''s-bot'`},
-		{AccessRevokeCommand(Grant{Repo: "r", File: "f", Step: "-s", Path: "it's"}), `oberth access revoke --step='-s' 'r' 'f' 'it'\''s'`},
+		{AccessRevokeCommand(Grant{Repo: "r", File: "f", Step: "-s", Path: "it's"}), `oberth access revoke --repo 'r' --workflow 'f' --step='-s' --secret 'it'\''s'`},
 		{AccessAllowCommand("", Grant{Repo: "r", File: "f", Step: "s", Path: "p", DefaultBranchOnly: true}), "oberth access allow --default-branch-only 'r' 'f' 's' 'p'"},
 		{AccessAllowCommand("", Grant{Repo: "r", File: "f", Step: "s", Path: "p"}), "oberth access allow 'r' 'f' 's' 'p'"},
 		{AccessAllowCommand("identity", Grant{Repo: "r", File: "f", Step: "s", Path: "identity", Audience: "a"}), "oberth access allow --kind identity --audience 'a' 'r' 'f' 's' 'identity'"},
