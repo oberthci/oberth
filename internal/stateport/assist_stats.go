@@ -181,6 +181,9 @@ func (a *assistAccumulator) cycles(f AssistStatsRun) {
 		a.resumedCycle(f, c, v, nodes[c.NodeID])
 	}
 	a.counts.HoldToResumeUnknown += len(resumes)
+	if f.Run.Status == stepmodel.RunPassed {
+		a.counts.TimeSavedUnknown += len(resumes)
+	}
 	if resumed {
 		a.resumedRun(f.Run.Status, failedAgain)
 	}
