@@ -62,34 +62,3 @@ insufficient. Uplink promotion requires uplinks_may_promote: true in default-bra
 Use the printed command; never bypass policy. A pass alone is not delivery; confirm publication.
 Explicit -o oberth.assist=1 keeps the full hold TTL. Never rely on zero assist_count alone as
 evidence proof: with no interventions the run stays evidence; read the promotion verdict.
-
-Group work with `oberth issue create <title> <body> --kind milestone --upstream <name>`.
-Global upstream requires an unscoped admin; milestones span an upstream's repositories.
-Manual issues can use `oberth issue create <title> <body> --repo <repo>`.
-Assign with `oberth issue update <id> --milestone <parent>`; zero clears the link.
-Nest milestones one level; close open children first.
-Milestone dates: `oberth issue update <id> --due YYYY-MM-DD`; an empty string clears due.
-`oberth issue update <id> --labels '["verified in walk"]'` sets labels; an empty array clears.
-Create accepts labels too; each edit replaces the whole list.
-Six labels, 20 characters each: letters, digits, spaces, dots, hyphens and colons;
-normalized lower-case and deduplicated.
-List with `oberth issue list --milestone <id> --label <text>`;
-this includes issues in child milestones.
-Use `oberth issue list --kind milestone` to list milestones. Open issues require an open milestone.
-`oberth issue update <id> --expected-revision <revision>` guards edits; reread after a conflict.
-
-For issue work: `oberth issue lock <id>`, then `oberth issue get <id>` for its revision.
-Set branch before pushing:
-`oberth issue update <id> --repo <repo> --branch <branch> --expected-revision <rev>`.
-Push CI; use the fix/resume flow above if needed.
-Promote the exact unassisted pass with `oberth promote <sha> --repo <repo>`; follow its receipt with
-`oberth promote status <id>` and `oberth publication list --repo <repo>` until delivered.
-Read `oberth issue get <id>` for landed, release the tested resulting default commit with
-`oberth release <version>`. Observe run and publication, then read the issue for released.
-Finish with `oberth issue close <id>`. Landed/released are observed, never authored work statuses.
-`oberth issue list --workspace --json` includes milestone progress, unassigned counts and presence;
-`oberth issue list --workspace --workspace-milestone <id>` reads one milestone.
-`oberth issue list --unassigned` selects ungrouped work.
-Unknown delivery and null counts require another read; follow refusal detail's next call.
-Use `oberth issue get <id> --activity 6h` for recent activity. Milestones group work; labels are per
-occasion. Claim identity is supplied locally by CLI/bridge; display fields grant no authority.

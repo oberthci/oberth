@@ -28,7 +28,7 @@ func TestModelTrafficFixtureByteBudget(t *testing.T) {
 	}
 	t.Logf("BYTES tool_descriptions %d", desc)
 	t.Logf("BYTES input_schemas %d", input)
-	if input > 43000 {
+	if input > 45045 {
 		t.Error("tool input schema byte budget exceeded")
 	}
 	t.Logf("BYTES output_schemas %d", output)

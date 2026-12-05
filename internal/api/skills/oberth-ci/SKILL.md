@@ -111,13 +111,5 @@ keep `oberth run wait <run>` active in a background shell and `oberth log <run>`
 For holds also use `oberth run wait <run> --until held`, then `oberth run hold list <run>`.
 CLI waits block on observations; do not replace them with repeated run snapshots.
 
-Follow the short issue-to-release loop in [display](references/display.md).
-Use issue_create kind=milestone with upstream, optional due (YYYY-MM-DD) and milestone parent.
-Global upstream requires an unscoped admin; nesting is one level. Close open children first.
-Create/update labels replaces the whole list; an empty list clears it.
-Use six labels of 20 characters: letters, digits, spaces, dots, hyphens and colons; normalized
-lower-case and deduplicated. Empty labels clears; milestone=0 and due="" clear those fields.
-Use expected_revision on update. issue_list milestone includes issues in child milestones;
-label filters rows and counts within your scope. Only kind=milestone lists milestones.
-Open issues can link to open milestones only, including when reopened.
-Milestones do not change CI or promotion decisions.
+Issue work: issue_lock, issue_get, issue_update repo, branch and expected_revision, push, promote,
+release, issue_close. Delivery is observed, never set; unknown: read again.

@@ -76,7 +76,7 @@ For assistance, also use `oberth run wait <run> --until held`; read state after 
 Paste canonical bridge display blocks verbatim; without tools, paste public CLI run output whole.
 Keep reasons complete, native detail separate, and accepted objects distinct from tested commits.
 Unused assist stays evidence; held, Assisted or resumed runs need a fresh exact-commit pass.
-Follow the [issue-to-release loop](../internal/api/skills/oberth-ci/references/display.md).
+See [promotion](releasing.md#agent-promotion) and [release](releasing.md#release-your-project).
 Milestones group work; labels are per occasion. Resolve lost mutation replies from durable state.
 ## Fix a held step or retry a terminal failure
 Use the [operations procedure](operations.md#wait-retry-and-assist) and versioned
