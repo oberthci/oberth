@@ -134,7 +134,7 @@ func releaseProbeHold(t *testing.T, r holdRuntime, ended <-chan int) {
 		if code != 7 {
 			t.Fatal("saved status changed", code)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(10 * time.Second): // exits in ~40 ms; the bound only catches a hang under gate load
 		t.Fatal("helper did not exit")
 	}
 }
