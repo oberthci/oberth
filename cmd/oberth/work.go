@@ -265,6 +265,11 @@ func (s *flowSession) logStatus(logs apicontract.LogResult, id string, cursor *l
 	var err error
 	var run stepmodel.RunSummary
 	if !s.options.json {
+		if strings.HasPrefix(logs.Meta.Detail, "Earlier failure lines:\n") {
+			if err = s.fact("%s", logs.Meta.Detail); err != nil {
+				return run, err
+			}
+		}
 		if logs.Content != "" {
 			cursor.openLine = !strings.HasSuffix(logs.Content, "\n")
 		}

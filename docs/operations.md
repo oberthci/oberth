@@ -13,12 +13,12 @@ oberth run get <run>
 oberth log <run> <step>
 ```
 Copy push/list IDs; use unique hex prefixes of at least eight characters, or full scheduled IDs.
-Runs show trigger, schedule, rerun source, actor and assist use. Read the reason, then Detail
-for Pod name, full message and exit code. Show text whole: status reasons fit 40 characters; refusal
-reasons fit 80 and remedies 120. Steps follow dependency levels ([pending
-steps](pipelines.md#plans-and-budgets)); web rails and CLI/agent `┌│└` marks enclose parallel groups
-with visible ends. Missing duration is unknown. See step, attempt or container logs; page incomplete
-windows and earlier output. The `secret` tag marks credential intent, not that a value was read.
+Runs list trigger, schedule, rerun source, actor and assist use. Detail: Pod, message, exit code.
+Show full text: status reasons fit 40 characters; refusals 80, remedies 120. Page incomplete logs.
+Steps follow dependency levels ([pending steps](pipelines.md#plans-and-budgets)); web rails and
+CLI/agent `┌│└` marks enclose parallel groups with visible ends. Missing duration is unknown.
+`secret` means credential intent. Failed/held tails add `Earlier failure lines:` to log detail;
+whole markers stay ordered within 40 lines/4 KiB, counting omissions and excluding duplicates.
 Runs may be Argo-queued, waiting for a node, running, passed, failed or cancelled. Holds show live
 eligible containers. Backfill keeps history; failed archives log a reason and back off to an hour.
 Finish removes owned Pods after log handoff. Unfinished Pods are stopped first; unscheduled,

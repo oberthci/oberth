@@ -37,7 +37,7 @@ func defaultLogContainer(steps []stepmodel.RunStep, selector logcontract.Selecto
 }
 
 func runningLogContainer(step stepmodel.RunStep, node string, entries []runlog.ContainerLog) *runlog.ContainerLog {
-	if step.Status != stepmodel.StepRunning {
+	if step.Status != stepmodel.StepRunning && step.Status != stepmodel.StepHeld {
 		return nil
 	}
 	for i := len(entries) - 1; i >= 0; i-- {

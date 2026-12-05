@@ -58,6 +58,7 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 	var containers []apicontract.Container
 	request.Selector, containers = defaultLogContainer(steps, request.Selector, entries)
 	request.OwnOnly = request.Selector.Container == ""
+	request.EarlierFailures = failedStepTail(steps, request)
 	body, meta, err := l.owner.c.logs.Read(ctx, r.ID, request)
 	if liveLogAvailable(request, q.Raw, meta, err) {
 		if preview, liveMeta, liveErr := l.readLiveLog(ctx, r, request); liveErr == nil {

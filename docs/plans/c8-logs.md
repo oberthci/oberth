@@ -52,7 +52,7 @@ those definitions; they do not define rival DTOs.
   `/containerlog/stream`. The last streams plain text, not SSE, with explicit native
   selectors and optional `follow`. `oberth log` exposes container listing and
   node/container selection. Unfiltered MCP `run_logs` and CLI reads default to the last
-  200 lines and explain the window. Explicit pattern/limit/tail/ offset/byte-offset
+  200 lines and explain the window. Failed/held-step tails without pattern/offset/cursor also stream earlier selected spans into detail under `Earlier failure lines:`: whole `--- FAIL:`, `FAIL<TAB>`, `panic:`, `FAILED `, `Error:` and `error:` lines, in order, excluding exact tail duplicates; at most 40 lines/4 KiB including header and `N more failure lines omitted.`. Keep the first fitting lines; count oversized lines without cutting them. Tail bytes, offsets and provenance remain unchanged. The additional pass is linear with bounded memory; its actual reads and selection-sized allowance are included in scanned_bytes/scan_limit_bytes, separately from the ordinary 4 MiB window. Live previews summarize only their existing bounded snapshot. Explicit pattern/limit/tail/ offset/byte-offset
   values suppress that default; null means absent. Direct HTTP and SHA-selected
   logs retain their defaults. C2 maps typed public read states to transport responses
   and supplies purge actor/date. ReadRequest carries Selector, Filter, PlannedSteps

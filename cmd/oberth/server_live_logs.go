@@ -40,6 +40,9 @@ func (l serverLogs) readLiveLog(ctx context.Context, r stateport.Run, q runlog.R
 			return nil, runlog.Meta{}, err
 		}
 		defer func() { _ = source.Close() }()
+		if q.EarlierFailures {
+			return runlog.ReadLiveFailureTail(ctx, source, q.Filter)
+		}
 		return runlog.ReadLive(ctx, source, q.Filter)
 	}
 	return nil, runlog.Meta{}, publicerr.New(publicerr.Unavailable, "Live log is unavailable.", "Read the run status and retry the log.", nil)

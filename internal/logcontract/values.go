@@ -13,11 +13,12 @@ type Selector struct {
 // ReadRequest carries read options and caller facts from the admitted plan and
 // the service purge record. These facts are not written to the log index.
 type ReadRequest struct {
-	Selector     Selector
-	Filter       Filter
-	PlannedSteps []string
-	OwnOnly      bool
-	Purged       bool
+	Selector        Selector
+	Filter          Filter
+	PlannedSteps    []string
+	OwnOnly         bool
+	Purged          bool
+	EarlierFailures bool // Caller selected a failed/held step's tail; enrich detail, not raw bytes.
 }
 
 // Filter selects a window within the bounded scan. Offset skips selected lines

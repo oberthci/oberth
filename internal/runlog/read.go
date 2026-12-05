@@ -123,6 +123,9 @@ func (s *Store) Read(ctx context.Context, id string, request ReadRequest) ([]byt
 	meta.FollowSkipBytes = view.followSkipBytes
 	meta.FollowGeneration = view.followGeneration
 	meta.Truncated = meta.Truncated || view.truncated
+	if err == nil && request.EarlierFailures {
+		err = addEarlierFailures(ctx, failureSource{ReaderAt: source, spans: view.spans}, body, &meta)
+	}
 	if meta.Bytes == 0 && meta.Reason == "" && unfiltered(request) {
 		meta.Reason = noOutputReason
 	}
