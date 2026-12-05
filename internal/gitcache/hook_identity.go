@@ -15,9 +15,12 @@ type trustedHook struct {
 	info   os.FileInfo
 }
 
-// The configured hook is trusted at startup. Device/inode, size, mode, mtime
-// and ctime identify unchanged bytes. A changed identity must hash to the same
-// startup digest before it can become the fast path for later receives.
+// Leave room for the unstripped server executable while bounding every read.
+const maxHookBytes int64 = 256 << 20
+
+// The configured hook is trusted at startup. Size and mtime can reject changes
+// cheaply, but matching metadata never proves matching bytes: even ctime and
+// inode can survive an edit. Every accepted check hashes the bounded content.
 func (h *trustedHook) check(path string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -31,14 +34,12 @@ func (h *trustedHook) check(path string) error {
 	if err != nil {
 		return hookUnavailable(err)
 	}
-	if !info.Mode().IsRegular() || info.Size() == 0 || unix.Access(path, unix.X_OK) != nil {
+	if !h.matchesMetadata(path, info) {
 		return hookUnavailable(nil)
 	}
-	if sameHookFile(h.info, info) {
-		return nil
-	}
 	hash := sha256.New()
-	if _, err = io.Copy(hash, f); err != nil {
+	n, err := io.Copy(hash, io.LimitReader(f, maxHookBytes+1))
+	if err != nil || n != info.Size() {
 		return hookUnavailable(err)
 	}
 	copy(digest[:], hash.Sum(nil))
@@ -51,6 +52,13 @@ func (h *trustedHook) check(path string) error {
 	}
 	h.digest, h.info = digest, after
 	return nil
+}
+
+func (h *trustedHook) matchesMetadata(path string, info os.FileInfo) bool {
+	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxHookBytes || unix.Access(path, unix.X_OK) != nil {
+		return false
+	}
+	return h.info == nil || h.info.Size() == info.Size() && h.info.ModTime().Equal(info.ModTime())
 }
 
 func sameHookFile(a, b os.FileInfo) bool {
