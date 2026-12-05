@@ -49,8 +49,8 @@ func (s *Service) newWorkspaceIssue(ctx context.Context, a actor.Actor, q apicon
 	}
 	p := model.IssuePatch{Labels: q.Labels, Milestone: q.Milestone, Due: q.Due}
 	v, err := p.ApplyWorkspace(v)
-	if err == nil && v.Branch != "" && gitport.ValidateBranch(v.Branch) != nil {
-		err = bad("branch")
+	if err == nil {
+		err = validateIssueBranch(v.Branch)
 	}
 	return v, err
 }
@@ -86,8 +86,8 @@ func (s *Service) issueCodePatch(ctx context.Context, a actor.Actor, issue model
 
 	}
 	if q.Branch != nil {
-		if v.Branch != "" && gitport.ValidateBranch(v.Branch) != nil {
-			return q, bad("branch")
+		if err := validateIssueBranch(v.Branch); err != nil {
+			return q, err
 		}
 		q.Branch = &v.Branch
 	}
@@ -104,4 +104,11 @@ func (s *Service) issueCodeRepository(ctx context.Context, a actor.Actor, name, 
 		return "", bad("upstream")
 	}
 	return repo.Canonical, nil
+}
+
+func validateIssueBranch(branch string) error {
+	if branch != "" && gitport.ValidateBranch(branch) != nil {
+		return bad("branch")
+	}
+	return nil
 }
