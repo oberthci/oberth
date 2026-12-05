@@ -31,10 +31,10 @@ func TestGenerationReadsReuseSQLAcrossCommits(t *testing.T) {
 				t.Fatal("combined caches returned facts preceding the commit", repos, page)
 			}
 		}
-		if got := meter.queries.Load() - queries; got != 6 {
+		if got := meter.queries.Load() - queries; got != 3 {
 			t.Fatal("combined viewers repeated raw SQL", got)
 		}
-		if got := meter.prepares.Load(); got != 6 {
+		if got := meter.prepares.Load(); got != 3 {
 			t.Fatal("new generation prepared warm SQL", got)
 		}
 		page, err := s.Events(t.Context(), stateport.EventFilter{Repositories: []string{"origin/team/repo"}, After: 1, Limit: 200})
