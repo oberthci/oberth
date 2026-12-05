@@ -89,6 +89,9 @@ the words of all three, the web page and C2.
 One nonoverlapping list round reads at session start, every 15 seconds while enabled and on explicit refresh.
 Each automatic round reads at most 32 profiles. Overlaps share the pending read. No panel Tasks, pins, watches or completion toasts remain.
 Session start does not await the first refresh; session end retires the timer and pending presentation.
+After clear/resume, the next prompt, command or prompt render re-arms one timer within a cadence,
+without session.start. Pending commands settle once; old rounds cannot publish or expand across
+that boundary, and resumed reads share any pending round. A real exit stays stopped.
 Runs=0 performs no automatic reads. Profile setup and failed reads retain their whole reasons.
 
 Plugin packaging follows C13's [guard naming policy](c13-own-pipelines.md#check-tooling).

@@ -11,32 +11,48 @@ const FRAME = 4
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Unable to read Oberth runs.'
 // Each refresh is one list read per profile. Pending automatic and explicit reads share a round.
 type Page = Awaited<ReturnType<typeof list>>
-type Loop = { count: number; timer?: Timer; pending?: Promise<Page>; pendingCount?: number; stopped?: boolean }
+type Loop = { count: number; timer?: Timer; pending?: Promise<Page>; pendingCount?: number; generation: number; paused?: boolean; stopped?: boolean }
 
-function poll($: EngineInterface, options: PluginOptions, loop: Loop, count = loop.count): Promise<Page> {
-  if (loop.stopped) return Promise.reject(new Error('Session ended.'))
+function poll($: EngineInterface, options: PluginOptions, loop: Loop, count = loop.count, generation = loop.generation): Promise<Page> {
+  if (loop.stopped || loop.paused || generation !== loop.generation) return Promise.reject(new Error('Session ended.'))
   if (loop.pending) {
     const requested = loop.pendingCount ?? 0
-    return loop.pending.then(page => count <= requested ? page : poll($, options, loop, count))
+    return loop.pending.then(page => count <= requested ? page : poll($, options, loop, count, generation))
   }
   loop.pendingCount = count
-  loop.pending = refresh($, options, loop, count).finally(() => { loop.pending = undefined })
+  loop.pending = refresh($, options, loop, count, generation).finally(() => { loop.pending = undefined })
   return loop.pending
 }
 
-async function refresh($: EngineInterface, options: PluginOptions, loop: Loop, count: number): Promise<Page> {
+async function refresh($: EngineInterface, options: PluginOptions, loop: Loop, count: number, generation: number): Promise<Page> {
   try {
     const page = await list($, options, count)
     const now = await $.clock.now()
-    if (!loop.stopped) await update($, snapshot, () => ({
+    if (!loop.stopped && !loop.paused && generation === loop.generation) await update($, snapshot, state => loop.stopped || loop.paused || generation !== loop.generation ? state : ({
       recent: page.runs, reachable: true, now, clocks: page.clocks,
       unavailable: page.errors.map(error => error.profile),
       singleProfile: page.clocks.length + page.errors.length === 1,
     }))
     return page
   } catch (error) {
-    if (!loop.stopped) await update($, snapshot, state => ({ ...state, recent: [], reachable: false }))
+    if (!loop.stopped && !loop.paused && generation === loop.generation) await update($, snapshot, state => loop.stopped || loop.paused || generation !== loop.generation ? state : ({ ...state, recent: [], reachable: false }))
     throw error
+  }
+}
+
+function arm($: EngineInterface, options: PluginOptions, current: Loop) {
+  if (!current.count || current.stopped || current.paused || current.timer) return
+  current.timer = $.clock.every(REFRESH_MS, () => {
+    if (!current.stopped && !current.paused && !current.pending) void poll($, options, current).catch(() => {})
+  })
+}
+// /clear ends a conversation without starting another one. Keep its in-flight
+// round shared, but never let it publish or expand into the next conversation.
+function resume($: EngineInterface, options: PluginOptions, loop: Loop, automatic = false) {
+  if (loop.paused && !loop.stopped) {
+    loop.paused = false
+    arm($, options, loop)
+    if (automatic && loop.count && !loop.pending) void poll($, options, loop).catch(() => {})
   }
 }
 
@@ -78,36 +94,47 @@ async function setupNotice($: EngineInterface, key: string, message: string, mar
 
 export const register: Register = (on, options) => {
   const count = shown(options.runs)
-  let loop: Loop = { count: count ?? 0 }
+  let loop: Loop = { count: count ?? 0, generation: 0 }
   on('session.start', async ($, e, next) => {
     loop.stopped = true
     loop.timer?.cancel()
-    const current: Loop = { count: count ?? 0 }
+    const current: Loop = { count: count ?? 0, generation: 0 }
     loop = current
     await registerCommands($)
     if (count === undefined) await setupNotice($, 'runs-notice', `${SHOWN_REASON} ${SHOWN_REMEDY}`, String(options.runs))
     const missing = await missingSetup($, options)
-    if (current.stopped) return next(e)
+    if (current.stopped || current.paused) return next(e)
     if (missing) {
       await update($, snapshot, () => empty)
       await setupNotice($, missing.key, missing.text, missing.mark)
     } else {
       if (current.count) void poll($, options, current).catch(() => {})
-      if (current.count) current.timer = $.clock.every(REFRESH_MS, () => {
-        if (!current.stopped && !current.pending) void poll($, options, current).catch(() => {})
-      })
+      arm($, options, current)
     }
     return next(e)
   })
   on('session.end', async ($, e, next) => {
-    loop.stopped = true
+    loop.paused = true
+    loop.generation++
+    // These are conversation transitions. Other reasons end this host session.
+    loop.stopped = loop.stopped || (e.reason !== 'clear' && e.reason !== 'resume')
     loop.timer?.cancel()
+    loop.timer = undefined
     await update($, snapshot, () => empty)
+    return next(e)
+  })
+  on('prompt.submit', ($, e, next) => {
+    resume($, options, loop, true)
+    return next(e)
+  })
+  on('command.run', ($, e, next) => {
+    resume($, options, loop)
     return next(e)
   })
   commands(on, options, () => loop)
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
+    resume($, options, loop, true)
     const state = await read($, snapshot)
     const rows = visible(state, loop.count)
     const columns = e.props.bodyColumns

@@ -92,6 +92,7 @@ function bottom(on: On, resolved?: string, checkout = true, profileEnv?: string,
   on('tool.register', (_, e) => { tools.push(e.name); return { deny: 'MCP server "oberth" is the joined bridge.' } })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.end', () => ({ sessionId: 'ended' }))
+  on('prompt.submit', (_, e) => ({ text: e.text }))
   on('session.root', () => ({ value: '/checkout' }))
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Box } = $.ui.resolve(e)
@@ -626,6 +627,166 @@ test('session end cancels the sole refresh timer and clears the box', { options 
   await ui.unmount()
 })
 
+// The host emits no session.start after /clear. Each activity can wake the same loop.
+for (const activity of ['prompt', 'command', 'render'] as const) {
+  test(`/clear resumes on ${activity} without session.start or duplicate timers`, { options }, async ($, on) => {
+    bottom(on)
+    const clock = mock.clock(on)
+    const calls = cli(on, () => [run()])
+    await startSession($, on)
+    for (let round = 0; round < 4; round++) {
+      await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'clear' })
+      const before = calls.length
+      await clock.advance(REFRESH_MS * 2)
+      expect(calls).toHaveLength(before)
+      if (activity === 'prompt') {
+        await $.prompt.submit({ text: 'continue' })
+      } else if (activity === 'command') {
+        expect((await $.command.run({ ...commandInput, command: 'oberth-runs', args: '' })).text!.split('\n')[1]).toMatch(ROW)
+      } else {
+        await boxLines($)
+      }
+      await clock.advance(0)
+      expect(calls).toHaveLength(before + 1)
+      expect((await boxLines($))[1]).toMatch(ROW)
+      // Further renders must not re-arm or read immediately.
+      await boxLines($)
+      await clock.advance(REFRESH_MS - 1)
+      expect(calls).toHaveLength(before + 1)
+      await clock.advance(1)
+      expect(calls).toHaveLength(before + 2)
+      expect((await $.command.run({ ...commandInput, command: 'oberth-runs', args: '' })).text!.split('\n')[1]).toMatch(ROW)
+    }
+  })
+}
+
+test('real exit remains stopped through later renders and commands', { options }, async ($, on) => {
+  bottom(on)
+  const clock = mock.clock(on)
+  const calls = cli(on, () => [run()])
+  await startSession($, on)
+  await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'prompt_input_exit' })
+  expect(await boxLines($)).toEqual([])
+  expect((await $.command.run({ ...commandInput, command: 'oberth-runs', args: '' })).text).toBe('Session ended.')
+  await clock.advance(REFRESH_MS * 4)
+  expect(calls).toHaveLength(1)
+})
+
+for (const runs of [0, 11]) {
+  test(`/clear keeps the hidden box at runs=${runs} free of automatic reads`, { options: { ...options, runs } }, async ($, on) => {
+    bottom(on)
+    toasts(on)
+    const clock = mock.clock(on)
+    const calls = cli(on, () => [run()])
+    await $.session.start(start)
+    for (let round = 0; round < 3; round++) {
+      await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'clear' })
+      await $.prompt.submit({ text: 'continue' })
+      expect(await boxLines($)).toEqual([])
+      await clock.advance(REFRESH_MS * 2)
+      expect(calls).toHaveLength(round)
+      expect((await $.command.run({ ...commandInput, command: 'oberth-runs', args: '' })).text!.split('\n')[1]).toMatch(ROW)
+      await clock.advance(REFRESH_MS * 2)
+      expect(calls).toHaveLength(round + 1)
+    }
+  })
+}
+
+for (const requested of [3, 10]) {
+  test(`/clear settles a pending explicit limit=${requested} once and shares its round after resume`, { options }, async ($, on) => {
+    bottom(on)
+    const clock = mock.clock(on)
+    let release!: () => void
+    const blocked = new Promise<void>(resolve => { release = resolve })
+    const reads: number[] = []
+    let active = 0
+    let peak = 0
+    on('process.run', async (_, e) => {
+      reads.push(Number(e.argv[e.argv.indexOf('--limit') + 1]))
+      active++
+      peak = Math.max(peak, active)
+      if (reads.length === 1) await blocked
+      active--
+      return { value: { exitCode: 0, stdout: JSON.stringify({ runs: [run()] }), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+    await $.session.start(start)
+    let settled = 0
+    const explicit = $.command.run({ ...commandInput, command: 'oberth-runs', args: `--limit=${requested}` }).then(reply => {
+      settled++
+      return reply
+    })
+    await clock.advance(0)
+    expect(reads).toEqual([3])
+    await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'clear' })
+    await $.prompt.submit({ text: 'continue' })
+    const fresh = $.command.run({ ...commandInput, command: 'oberth-runs', args: '--limit=10' })
+    await clock.advance(REFRESH_MS)
+    expect(reads).toEqual([3])
+    release()
+    const reply = (await explicit).text!
+    if (requested === 3) expect(reply.split('\n')[1]).toMatch(ROW)
+    else expect(reply).toBe('Session ended.')
+    expect((await fresh).text!.split('\n')[1]).toMatch(ROW)
+    expect(settled).toBe(1)
+    expect(reads).toEqual([3, 10])
+    expect(peak).toBe(1)
+    await clock.advance(REFRESH_MS)
+    expect(reads).toEqual([3, 10, 3])
+    expect(settled).toBe(1)
+  })
+}
+
+test('/clear drops the old snapshot even when its read finishes after the next prompt', { options }, async ($, on) => {
+  bottom(on)
+  const clock = mock.clock(on)
+  let release!: () => void
+  const blocked = new Promise<void>(resolve => { release = resolve })
+  let calls = 0
+  let snapshots = 0
+  on('state.set', { plugin: 'oberth', key: 'snapshot' }, (_, e, next) => {
+    snapshots++
+    return next(e)
+  })
+  on('process.run', async () => {
+    const first = ++calls === 1
+    if (first) await blocked
+    return { value: { exitCode: 0, stdout: JSON.stringify({ runs: [run(first ? 'aaaaaaaa000000000000000000000000' : 'bbbbbbbb000000000000000000000000')] }),
+      stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await $.session.start(start)
+  const explicit = $.command.run({ ...commandInput, command: 'oberth-runs', args: '' })
+  await clock.advance(0)
+  await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'clear' })
+  await $.prompt.submit({ text: 'continue' })
+  release()
+  await explicit
+  await clock.advance(0)
+  expect(snapshots).toBe(1) // Only the clear; the old result cannot repopulate it.
+  expect(await boxLines($)).toEqual([])
+  const refreshed = nextSnapshot(on)
+  await clock.advance(REFRESH_MS)
+  await refreshed
+  expect(calls).toBe(2)
+  expect((await boxLines($))[1]).toContain('bbbbbbbb')
+})
+
+test('/clear retains the 32-profile cap and one round per cadence', { options: { ...options, profile: Array.from({ length: 32 }, (_, i) => `p${i}`).join(',') } }, async ($, on) => {
+  bottom(on)
+  const clock = mock.clock(on)
+  const calls = cli(on, () => [run()])
+  await startSession($, on)
+  expect(calls).toHaveLength(32)
+  await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'clear' })
+  await clock.advance(REFRESH_MS * 2)
+  expect(calls).toHaveLength(32)
+  const refreshed = nextSnapshot(on)
+  await $.prompt.submit({ text: 'continue' })
+  await refreshed
+  expect(calls).toHaveLength(64)
+  await clock.advance(REFRESH_MS)
+  expect(calls).toHaveLength(96)
+})
+
 for (const transition of ['live', 'end', 'replace'] as const) {
   test(`RV1 pending larger refresh respects session ${transition}`, { options }, async ($, on) => {
     bottom(on)
@@ -646,7 +807,7 @@ for (const transition of ['live', 'end', 'replace'] as const) {
     await clock.advance(0)
     expect(reads).toEqual([3])
     if (transition === 'end') {
-      await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'clear' })
+      await $.session.end({ sessionId: 'test-session', resume: { id: 'test-session' }, reason: 'prompt_input_exit' })
     } else if (transition === 'replace') {
       await startSession($, on)
     }
