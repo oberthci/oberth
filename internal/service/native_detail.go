@@ -161,7 +161,11 @@ func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) 
 		copy.TransitionAt = new(*diagnostic.TransitionAt)
 		description += "\nReported at " + diagnostic.TransitionAt.UTC().Format(time.RFC3339) + "."
 	}
-	return nativeConstraintDetail(description, copy, diagnostic.Constraints)
+	detail, safe := nativeConstraintDetail(description, copy, diagnostic.Constraints)
+	if safe.Cause == "node" && schedulerResourceMessage(opaque) {
+		detail += "\n" + opaque
+	}
+	return detail, safe
 }
 
 func restrictedNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) (string, *stepmodel.NativeDiagnostic) {
@@ -204,7 +208,7 @@ func safeNativeReason(reason string) string {
 	if strings.HasPrefix(reason, "waiting for sync limit ") || strings.HasPrefix(reason, "waiting for mutex ") {
 		return "waiting for a lock"
 	}
-	if catalogueReason(reason) {
+	if catalogueReason(reason) || stepmodel.ResourceWait(reason) {
 		return reason
 	}
 	if text, found := strings.CutPrefix(reason, "exited with code "); found {

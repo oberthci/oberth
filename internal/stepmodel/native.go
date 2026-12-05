@@ -41,7 +41,7 @@ func NativeWait(reason string) bool {
 	case "waiting for a run slot", "waiting for a lock", "waiting for a node", "waiting for quota", "image pull failed", "starting containers", "held for debugging":
 		return true
 	}
-	return strings.HasPrefix(reason, "waiting for sync limit ") || strings.HasPrefix(reason, "waiting for mutex ")
+	return ResourceWait(reason) || strings.HasPrefix(reason, "waiting for sync limit ") || strings.HasPrefix(reason, "waiting for mutex ")
 }
 
 // HasAuthoredExit reports a recorded command exit, rather than a startup or

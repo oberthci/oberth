@@ -25,7 +25,7 @@ func compactNode(node *core.Node) *core.Node {
 		}
 	}
 	return &core.Node{ObjectMeta: meta.ObjectMeta{Name: node.Name, UID: node.UID},
-		Spec: core.NodeSpec{Taints: boundedTaints(node.Spec.Taints)}, Status: core.NodeStatus{Conditions: conditions}}
+		Spec: core.NodeSpec{Taints: boundedTaints(node.Spec.Taints)}, Status: core.NodeStatus{Conditions: conditions, Allocatable: resourceAllocatable(node.Status.Allocatable)}}
 }
 
 func podNodeIndex(obj any) ([]string, error) {
@@ -54,6 +54,7 @@ func (h *Hub) update(previous, current any) {
 // Node invalidation follows reverse Pod links; an unrelated Node cannot wake
 // the installation's other runs.
 func (h *Hub) nodeChanged(name string) {
+	h.refreshResources()
 	objects, err := h.pods.GetIndexer().ByIndex("node", name)
 	if err != nil {
 		return

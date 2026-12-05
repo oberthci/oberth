@@ -35,6 +35,7 @@ type Config struct {
 	Now       func() time.Time
 }
 type Hub struct {
+	resources              ResourceCapacity
 	workflows, pods, nodes cache.SharedIndexInformer
 	mu                     sync.RWMutex
 	changed                func(string)

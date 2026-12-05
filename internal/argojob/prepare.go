@@ -3,7 +3,9 @@ package argojob
 import (
 	"context"
 	"fmt"
+	"github.com/oberthci/oberth/internal/argowatch"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"time"
 
@@ -17,7 +19,7 @@ import (
 // Hooks serve one admission; its steps share each account's single read.
 func (e *Executor) Hooks(p nativebinding.Preparation) admissioncontract.PrepareHooks {
 	a := admission{Executor: e, accounts: map[string]admissioncontract.AccountEvidence{}}
-	return admissioncontract.PrepareHooks{LoginAudience: e.config.SecretStore.Access.Audience, VerifyIdentities: a.verifyIdentities, TransformNative: func(ctx context.Context, w *wf.Workflow, in admissioncontract.TransformInput) error {
+	return admissioncontract.PrepareHooks{NodeAllocatable: e.nodeAllocatable, LoginAudience: e.config.SecretStore.Access.Audience, VerifyIdentities: a.verifyIdentities, TransformNative: func(ctx context.Context, w *wf.Workflow, in admissioncontract.TransformInput) error {
 		return a.transform(ctx, w, in, p)
 	}}
 }
@@ -220,4 +222,13 @@ func recordHoldArming(plan admissioncontract.Plan, key string, armed bool) {
 			plan.Entries[i].HoldArmed = armed
 		}
 	}
+}
+
+func (e *Executor) nodeAllocatable() core.ResourceList {
+	if capacity, ok := e.config.Cache.(interface {
+		ResourceSnapshot() argowatch.ResourceCapacity
+	}); ok {
+		return capacity.ResourceSnapshot().Largest
+	}
+	return nil
 }

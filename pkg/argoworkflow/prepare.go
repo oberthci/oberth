@@ -75,6 +75,9 @@ func (p Policy) admitRequest(ctx context.Context, wf *wfv1.Workflow, r admission
 	g.offlineValidation = hooks.OfflineValidation
 	g.build()
 	g.admit()
+	if hooks.NodeAllocatable != nil {
+		g.resourceWarnings(hooks.NodeAllocatable())
+	}
 	return g
 }
 func (g *graph) transform(wf *wfv1.Workflow, r admissioncontract.PrepareRequest, identity admissioncontract.IdentityEvidence, hooks admissioncontract.PrepareHooks) error {

@@ -3,6 +3,7 @@ package admissioncontract
 import (
 	"context"
 	"encoding/json"
+	core "k8s.io/api/core/v1"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 
@@ -38,6 +39,8 @@ func ScheduleParent(mode Mode, trigger model.RunTrigger) bool {
 }
 
 type PrepareHooks struct {
+	// NodeAllocatable reads cached maxima, without native I/O. Missing evidence omits resource advisories.
+	NodeAllocatable func() core.ResourceList
 	// OfflineValidation defers installation-dependent checks for the local CLI.
 	OfflineValidation bool
 	// LoginAudience is supplied by native delivery when configured.

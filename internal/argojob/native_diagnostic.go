@@ -71,6 +71,9 @@ func nativeDiagnostic(reason, detail, source string) *stepmodel.NativeDiagnostic
 }
 
 func nativeCause(reason string) string {
+	if stepmodel.ResourceWait(reason) {
+		return "node"
+	}
 	switch reason {
 	case reasonRunSlot:
 		return "slot"

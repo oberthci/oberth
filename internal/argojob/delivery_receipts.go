@@ -7,6 +7,7 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/argowatch"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -77,6 +78,11 @@ func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pod
 		NodesForPods([]*core.Pod) []*core.Node
 	}); ok {
 		in.Nodes = nodes.NodesForPods(pods)
+	}
+	if capacity, ok := e.config.Cache.(interface {
+		ResourceSnapshot() argowatch.ResourceCapacity
+	}); ok {
+		in.Resources = capacity.ResourceSnapshot()
 	}
 	if e.config.Infrastructure != nil {
 		var err error

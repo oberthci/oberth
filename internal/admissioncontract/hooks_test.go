@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	core "k8s.io/api/core/v1"
 	"reflect"
 	"testing"
 
@@ -16,6 +17,7 @@ func TestHookSignatures(t *testing.T) {
 		name      string
 		signature reflect.Type
 	}{
+		{"NodeAllocatable", reflect.TypeFor[func() core.ResourceList]()},
 		{"OfflineValidation", reflect.TypeFor[bool]()},
 		{"LoginAudience", reflect.TypeFor[string]()},
 		{"ReleaseFacts", reflect.TypeFor[func(context.Context) (ReleaseFacts, error)]()},

@@ -73,11 +73,11 @@ separate arguments, then quote shell variables. Never interpolate parameters int
 text. The build example passes the stamped `oberth-trigger` through `env` as `TRIGGER`; it is not a
 branch-name parameter and never becomes shell source.
 ## Ordering, retries and deadlines
-
 Use Argo steps, DAG dependencies, retries and `activeDeadlineSeconds`. Semaphores are refused.
 Use resource requests and affinity for capacity; use repository mutexes for exclusive access.
 Use literal `upstream/org/repo/lock` for your repository, e.g. `forge/team/app/publish`.
 Namespaces must be omitted, including in defaults and shared/inline templates; names stay unchanged.
+Large requests can wait behind smaller steps; lower the request or run fewer at once.
 Oberth adds no ordering or capacity queue. Retries are step attempts; reruns are new runs.
 Memory limits are bounds; check OOM/eviction. `oberth lock status`: holders, waiters, `stale` runs.
 The single run cap is Argo `parallelism`; [CPU sizing](../hack/capacity/README.md#node-tuning).
