@@ -19,7 +19,7 @@ func TestWebURLsSurviveSignedUpgrade(t *testing.T) {
 	f.choices.URL = "https://direct.example:30443"
 	f.choices.WebURLs = []string{"https://web.example", "https://other.example:9443"}
 	apply(t, f, prepare(t, f))
-	f.charts.History.Deployed.Version = "v0.0.9"
+	f.charts.History.Deployed.Version = "v0.30.24"
 	f.charts.History.Latest = f.charts.History.Deployed
 	setInstalledMetadata(t, f, "local", 1)
 	f.release = loadFixture(t, releaseFixture(t))

@@ -169,7 +169,7 @@ func TestCompletionRefusesSourcePinChanges(t *testing.T) {
 
 func upgradeFixtureAfter(t *testing.T, f *fixture) installer.Maintenance {
 	t.Helper()
-	f.charts.History.Deployed.Version = "v0.0.9"
+	f.charts.History.Deployed.Version = "v0.30.24"
 	f.charts.History.Latest = f.charts.History.Deployed
 	setInstalledMetadata(t, *f, "local", 1)
 	f.release = loadFixture(t, releaseFixture(t))

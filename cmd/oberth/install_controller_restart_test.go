@@ -57,9 +57,9 @@ func TestChangeThatRollsTheControllerSaysSoOnce(t *testing.T) {
 		args    []string
 		restart bool
 	}{
-		{upgrade("v0.2.0"), true},
+		{upgrade("v0.30.25"), true},
 		{[]string{"rollback", "--release-dir", f.previous, "--yes"}, true},
-		{upgrade("v0.1.0"), false},
+		{upgrade("v0.30.24"), false},
 	} {
 		app, out, diagnostic := f.rollbackApplication(t)
 		if code := app.run(t.Context(), step.args); code != 0 {

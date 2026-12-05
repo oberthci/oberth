@@ -17,7 +17,7 @@ import (
 func TestCrossSchemaTimeoutCompletesThenUpgrades(t *testing.T) {
 	t.Parallel()
 	f, m, target := interruptedCrossSchemaFixture(t)
-	next := loadFixture(t, releaseFor(t, "v0.2.0", 2))
+	next := loadFixture(t, releaseFor(t, "v0.30.27", 2))
 	assertCrossSchemaRefusalsUnchanged(t, f, m, []installer.Release{target, next})
 	before := directoryBytes(t, f.dir)
 	applies := len(f.charts.Applies)
@@ -119,7 +119,7 @@ func TestCrossSchemaReadyTargetCanAdvanceDirectly(t *testing.T) {
 		}
 		return nil
 	}
-	next := loadFixture(t, releaseFor(t, "v0.2.0", 2))
+	next := loadFixture(t, releaseFor(t, "v0.30.27", 2))
 	m.Source = schemaTwoBackup(t)
 	plan, err := m.PlanUpgrade(t.Context(), next, f.choices, installer.UpgradeOptions{})
 	if err != nil {

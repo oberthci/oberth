@@ -18,7 +18,7 @@ import (
 )
 
 func TestOnlineReleaseAcceptsCompressedAndChunkedOrigins(t *testing.T) {
-	_, dir := signedInstallRelease(t, "v0.2.0")
+	_, dir := signedInstallRelease(t, "v0.30.25")
 	for _, shape := range []string{"length", "gzip", "chunked", "gzip-over-bound", "chunked-over-bound", "tampered", "redirected", "redirected-tampered"} {
 
 		t.Run(shape, func(t *testing.T) { checkOnlineReleaseShape(t, dir, shape) })
@@ -30,12 +30,12 @@ func checkOnlineReleaseShape(t *testing.T, dir, shape string) {
 	origin := standInReleaseOrigin(t, dir, shape)
 	defer origin.Close()
 	address, _ := url.Parse(origin.URL)
-	files := releaseHTTPFiles{ctx: t.Context(), version: "v0.2.0", transport: testTransport(func(r *http.Request) (*http.Response, error) {
+	files := releaseHTTPFiles{ctx: t.Context(), version: "v0.30.25", transport: testTransport(func(r *http.Request) (*http.Response, error) {
 		request := r.Clone(r.Context())
 		request.URL.Scheme, request.URL.Host = address.Scheme, address.Host
 		return origin.Client().Transport.RoundTrip(request)
 	})}
-	release, err := installer.LoadRelease(t.Context(), files, "v0.2.0")
+	release, err := installer.LoadRelease(t.Context(), files, "v0.30.25")
 	switch {
 	case strings.Contains(shape, "over-bound"):
 		if !errors.Is(err, releaseverify.Limit) {
@@ -99,7 +99,7 @@ func sendReleaseBody(w http.ResponseWriter, body []byte, shape string) {
 
 func TestReleaseAdapterIgnoresDeclaredLength(t *testing.T) {
 	for _, size := range []int64{-1, 0, releaseverify.MaxArtifact + 1} {
-		files := releaseHTTPFiles{ctx: t.Context(), version: "v0.2.0", transport: testTransport(func(*http.Request) (*http.Response, error) {
+		files := releaseHTTPFiles{ctx: t.Context(), version: "v0.30.25", transport: testTransport(func(*http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: 200, ContentLength: size, Body: io.NopCloser(strings.NewReader("body"))}, nil
 		})}
 		f, err := files.Open("release.json")

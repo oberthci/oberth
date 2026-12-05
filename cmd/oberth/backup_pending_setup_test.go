@@ -12,7 +12,7 @@ import (
 
 func TestEveryStoreSetupDetectsPendingRootAuthorization(t *testing.T) {
 	for _, mode := range []string{"ordinary", "delegated-backup", "quorum-backup"} {
-		for _, receipt := range []string{"config.json.backup-setup.json", "writer-policy-setup.json"} {
+		for _, receipt := range []string{"config.json.backup-setup.json", "recovery.backup-setup.json"} {
 			t.Run(mode+"/"+receipt, func(t *testing.T) {
 				config := filepath.Join(t.TempDir(), "config.json")
 				if err := os.WriteFile(filepath.Join(filepath.Dir(config), receipt), []byte("public-operation-receipt"), 0600); err != nil {
@@ -35,10 +35,10 @@ func TestEveryStoreSetupDetectsPendingRootAuthorization(t *testing.T) {
 	}
 }
 
-func TestBackupSetupWithSeparateConfigDetectsUpgradeReceiptBesideShare(t *testing.T) {
+func TestBackupSetupWithSeparateConfigDetectsReceiptBesideShare(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.json")
 	custody := t.TempDir()
-	if err := os.WriteFile(filepath.Join(custody, "writer-policy-setup.json"), []byte("public-receipt"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(custody, "recovery.backup-setup.json"), []byte("public-receipt"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
@@ -51,6 +51,6 @@ func TestBackupSetupWithSeparateConfigDetectsUpgradeReceiptBesideShare(t *testin
 	}
 	err := runStoreOperator(t.Context(), r, io.Discard)
 	if err == nil || publicerr.Classify(err).Reason() != "Store root authorization needs cleanup." {
-		t.Fatal("backup setup ignored the upgrade receipt beside the share", err)
+		t.Fatal("backup setup ignored the pending receipt beside the share", err)
 	}
 }

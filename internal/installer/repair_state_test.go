@@ -76,7 +76,7 @@ func recordedRepairRefusal(t *testing.T, kind string) {
 	if kind == "schema" {
 		schema = 2
 	}
-	target := loadFixture(t, releaseFor(t, "v0.1.0", schema))
+	target := loadFixture(t, releaseFor(t, "v0.30.25", schema))
 	plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{NoBackup: true})
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func recordedRepairRefusal(t *testing.T, kind string) {
 		t.Fatal("startup failure missing")
 	}
 	if kind == "version" {
-		target = loadFixture(t, releaseFor(t, "v0.2.0", schema))
+		target = loadFixture(t, releaseFor(t, "v0.30.27", schema))
 	}
 	if kind == "cluster" {
 		f.engine.Cluster.Context = "other"

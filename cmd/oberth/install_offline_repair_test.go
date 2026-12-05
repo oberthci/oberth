@@ -37,17 +37,17 @@ func TestOfflineRecordedRepairLoadsBothSignedVersions(t *testing.T) {
 	f.session.app.config = server.config
 	app, _, diagnostic := f.rollbackApplication(t)
 	root := t.TempDir()
-	for version, directory := range map[string]string{"v0.1.0": f.previous, "v0.2.0": f.target} {
+	for version, directory := range map[string]string{"v0.30.24": f.previous, "v0.30.25": f.target} {
 		if err := os.CopyFS(filepath.Join(root, version), os.DirFS(directory)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	before := len(f.charts.Applies)
-	args := []string{"upgrade", "--version", "v0.2.0", "--release-dir", root, "--no-backup", "--yes"}
+	args := []string{"upgrade", "--version", "v0.30.25", "--release-dir", root, "--no-backup", "--yes"}
 	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal("two-release offline repair failed", code, diagnostic)
 	}
-	if len(f.charts.Applies) != before+2 || f.charts.History.Latest.Version != "v0.2.0" {
+	if len(f.charts.Applies) != before+2 || f.charts.History.Latest.Version != "v0.30.25" {
 		t.Fatal("repair did not revert A then apply B")
 	}
 	if _, _, calls := metadata.Observed(); calls != 0 {

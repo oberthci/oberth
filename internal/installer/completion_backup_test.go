@@ -41,7 +41,7 @@ func TestCompletingARecordTouchesNoBackup(t *testing.T) {
 func pendingWithOlderBackups(t *testing.T) (fixture, installer.Maintenance, installer.Release) {
 	t.Helper()
 	f, m := maintenanceFixture(t)
-	target := loadFixture(t, releaseFor(t, "v0.1.0", 1))
+	target := loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func pendingWithOlderBackups(t *testing.T) (fixture, installer.Maintenance, inst
 		t.Fatal("fixture did not leave a pending record")
 	}
 	for _, stamp := range []string{"20260101T000000.000000000Z", "20260102T000000.000000000Z", "20260103T000000.000000000Z"} {
-		name := "backup-" + stamp + "-" + strings.Repeat("a", 24) + "-v0.0.9.age"
+		name := "backup-" + stamp + "-" + strings.Repeat("a", 24) + "-v0.30.24.age"
 		if err = os.WriteFile(filepath.Join(f.dir, name), []byte("older"), 0600); err != nil {
 			t.Fatal(err)
 		}

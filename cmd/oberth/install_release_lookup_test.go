@@ -14,26 +14,26 @@ import (
 )
 
 func TestOfflineReleaseLookupPrefersVersionDirectoryToSignedFlatRelease(t *testing.T) {
-	_, previous := signedInstallRelease(t, "v0.1.0")
-	_, target := signedInstallRelease(t, "v0.2.0")
+	_, previous := signedInstallRelease(t, "v0.30.24")
+	_, target := signedInstallRelease(t, "v0.30.25")
 	root := t.TempDir()
-	for destination, source := range map[string]string{root: previous, filepath.Join(root, "v0.2.0"): target} {
+	for destination, source := range map[string]string{root: previous, filepath.Join(root, "v0.30.25"): target} {
 		if err := os.CopyFS(destination, os.DirFS(source)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	r := offlineLookupRequest(t, root, "v0.2.0")
+	r := offlineLookupRequest(t, root, "v0.30.25")
 	release, err := installationRelease(t.Context(), r)
-	if err != nil || release.Version() != "v0.2.0" || !release.Verified() {
+	if err != nil || release.Version() != "v0.30.25" || !release.Verified() {
 		t.Fatal("flat source hid requested signed version", err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "v0.2.0", "SHA256SUMS.sigstore.json"), []byte("corrupt"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "v0.30.25", "SHA256SUMS.sigstore.json"), []byte("corrupt"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := installationRelease(t.Context(), r); err == nil {
 		t.Fatal("invalid selected version fell back to flat source")
 	}
-	if _, err := installationRelease(t.Context(), offlineLookupRequest(t, root, "v0.1.0")); err != nil {
+	if _, err := installationRelease(t.Context(), offlineLookupRequest(t, root, "v0.30.24")); err != nil {
 		t.Fatal("absent version subdirectory did not use verified flat release", err)
 	}
 }
@@ -52,15 +52,15 @@ func TestOfflineReleaseLookupMissingVersionNamesBothDirectories(t *testing.T) {
 		t.Run(map[bool]string{false: "absent", true: "incomplete"}[versionDirectory], func(t *testing.T) {
 			root := t.TempDir()
 			if versionDirectory {
-				if err := os.Mkdir(filepath.Join(root, "v0.2.0"), 0700); err != nil {
+				if err := os.Mkdir(filepath.Join(root, "v0.30.25"), 0700); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(root, "release.json"), []byte("must not use flat fallback"), 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			_, err := installationRelease(t.Context(), offlineLookupRequest(t, root, "v0.2.0"))
-			assertOfflineLookupProblem(t, err, root, "v0.2.0")
+			_, err := installationRelease(t.Context(), offlineLookupRequest(t, root, "v0.30.25"))
+			assertOfflineLookupProblem(t, err, root, "v0.30.25")
 		})
 	}
 }
@@ -100,8 +100,8 @@ func TestOfflineRollbackMissingSourceShowsLookupGuidanceWithoutMutation(t *testi
 		t.Fatal("missing source changed the operation record or chart", err)
 	}
 	rendered := strings.ReplaceAll(diagnostic.String(), ":\n", ": ")
-	for _, text := range []string{"Required release files were not found.", "Required release version: v0.1.0",
-		filepath.Join(root, "v0.1.0"), "Searched flat directory: " + root} {
+	for _, text := range []string{"Required release files were not found.", "Required release version: v0.30.24",
+		filepath.Join(root, "v0.30.24"), "Searched flat directory: " + root} {
 		if !strings.Contains(rendered, text) {
 			t.Fatal("rollback wrapper hid offline guidance", text, diagnostic)
 		}
@@ -110,10 +110,10 @@ func TestOfflineRollbackMissingSourceShowsLookupGuidanceWithoutMutation(t *testi
 
 func TestOfflineReleaseLookupReadFailureDoesNotFallBack(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "v0.2.0"), []byte("not a directory"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "v0.30.25"), []byte("not a directory"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := localInstallationReleaseFiles(root, "v0.2.0")
+	_, err := localInstallationReleaseFiles(root, "v0.30.25")
 	var problem *publicerr.Error
 	if !errors.As(err, &problem) || problem.Reason() != "Release directory cannot be read." {
 		t.Fatal("non-directory version hid the storage failure", err)

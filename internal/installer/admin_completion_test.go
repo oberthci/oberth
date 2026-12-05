@@ -34,7 +34,7 @@ func readyCompletionHandoff(t *testing.T, schema int) {
 		helperKey = p.AdminKey
 		return nil, true
 	}
-	target := loadFixture(t, releaseFor(t, "v0.1.0", schema))
+	target := loadFixture(t, releaseFor(t, "v0.30.25", schema))
 	interruptUpgradeAtReadiness(t, m, f, target)
 	staged := savedRotationProfile(t, f)
 	if staged.AdminKey == first.AdminKey || repairs != 0 {

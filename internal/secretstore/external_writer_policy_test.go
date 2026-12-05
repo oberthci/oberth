@@ -10,6 +10,9 @@ import (
 	"github.com/oberthci/oberth/internal/secretstore/fake"
 )
 
+const previousWriterPolicy = `path "oberth/steps/*" { capabilities = ["create", "update", "delete"] }
+path "auth/token/revoke-self" { capabilities = ["update"] }`
+
 func TestExternalWriterPolicyReleaseNoteRepairsPresencePolicy(t *testing.T) {
 	raw, err := os.ReadFile("../../docs/install.md")
 	if err != nil {

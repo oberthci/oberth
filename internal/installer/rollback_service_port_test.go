@@ -45,7 +45,7 @@ func TestRollbackRefusesChosenServicePortOnFixedPortChart(t *testing.T) {
 
 func upgradeWithServicePort(t *testing.T, old releaseData) (fixture, installer.Maintenance) {
 	t.Helper()
-	f := setup(t)
+	f := externalStoreSetup(t)
 	apply(t, f, prepare(t, f))
 	setHistoricalRevision(t, f, old)
 	m := installer.Maintenance{Engine: f.engine, AuthorityGrants: emptyAuthorityGrants, ActiveRuns: func(context.Context, string) (int, error) { return 0, nil }, Options: stateport.Options{Schema: 6, Protocol: stateport.DefaultProtocol()}, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {

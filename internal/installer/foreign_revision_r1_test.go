@@ -66,7 +66,7 @@ func TestForeignHistoryCannotBypassFailedFirstVersionGate(t *testing.T) {
 			if err = store.Update(first); err != nil {
 				t.Fatal(err)
 			}
-			f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+			f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 			before := deltaHistoryBytes(t, store)
 			code := "upgrade-required"
 			if foreign {
@@ -231,15 +231,15 @@ func foreignRemedyCase(t *testing.T, pending bool) {
 	var err error
 	numbers := appendForeignRevisions(t, store)
 	if pending {
-		changeForeignVersion(t, store, numbers, "v0.1.1")
-		f.release = loadFixture(t, releaseFor(t, "v0.1.1", 1))
+		changeForeignVersion(t, store, numbers, "v0.30.26")
+		f.release = loadFixture(t, releaseFor(t, "v0.30.26", 1))
 	}
 	before := directoryBytes(t, f.dir)
 	assertForeignRefusal(t, m.Rollback(t.Context()))
 	if !reflect.DeepEqual(before, directoryBytes(t, f.dir)) {
 		t.Fatal("refusal changed operation record")
 	}
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 1))
 	next, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
 	if err != nil {
 		t.Fatal("advertised remedy left upgrade blocked", err)

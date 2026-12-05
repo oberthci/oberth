@@ -118,13 +118,13 @@ func TestHTTPSServicePortUpgradeReviewAndSavedChoice(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	apply(t, f, prepare(t, f))
-	f.charts.History.Deployed.Version = "v0.1.0"
+	f.charts.History.Deployed.Version = "v0.30.25"
 	f.charts.History.Latest = f.charts.History.Deployed
 	setInstalledMetadata(t, f, "local", 6)
 	m := installer.Maintenance{Engine: f.engine, Options: stateport.Options{Schema: 6, Protocol: stateport.DefaultProtocol()}, ActiveRuns: func(context.Context, string) (int, error) { return 0, nil }, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
 		return releaseFor(t, version, 6).files, ctx.Err()
 	}}
-	target := loadFixture(t, releaseFor(t, "v0.2.0", 6))
+	target := loadFixture(t, releaseFor(t, "v0.30.27", 6))
 	upgrade, err := m.PlanUpgrade(t.Context(), target, installer.Choices{Context: "test", HTTPSServicePort: 443}, installer.UpgradeOptions{NoBackup: true})
 	if err != nil {
 		t.Fatal(err)

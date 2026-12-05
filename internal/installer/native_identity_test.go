@@ -38,7 +38,7 @@ func TestNativeRepairAndRollbackRequireBoundInstallerRevision(t *testing.T) {
 
 func stalePendingBinding(t *testing.T) (*action.Configuration, ChartRequest) {
 	t.Helper()
-	ch := &chart.Chart{Metadata: &chart.Metadata{Name: "oberth", APIVersion: "v2", Version: "1.0.0", AppVersion: "v0.1.0"}, Values: map[string]any{}}
+	ch := &chart.Chart{Metadata: &chart.Metadata{Name: "oberth", APIVersion: "v2", Version: "1.0.0", AppVersion: "v0.30.25"}, Values: map[string]any{}}
 	config := &action.Configuration{Releases: storage.Init(driver.NewMemory()), KubeClient: &kubefake.PrintingKubeClient{Out: io.Discard}, Log: func(string, ...any) {}}
 	for i, status := range []release.Status{release.StatusSuperseded, release.StatusPendingUpgrade} {
 		r := &release.Release{Name: "oberth", Namespace: "oberth", Version: i + 1, Chart: ch, Config: map[string]any{}, Info: &release.Info{Status: status}, Labels: revisionLabels(ChartRequest{Chart: ch})}

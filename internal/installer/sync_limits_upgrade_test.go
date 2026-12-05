@@ -45,7 +45,7 @@ func syncLimitsUpgradeCase(t *testing.T, poisoned bool) {
 	caps := chartutil.DefaultCapabilities.Copy()
 	caps.KubeVersion = chartutil.KubeVersion{Version: "v1.30.0", Major: "1", Minor: "30"}
 	port := installer.ChartForTest(&action.Configuration{Releases: store, KubeClient: kc, Capabilities: caps, Log: func(string, ...any) {}})
-	target := installer.ReleaseChartForTest(loadFixture(t, releaseFor(t, "v0.2.0", 1)))
+	target := installer.ReleaseChartForTest(loadFixture(t, releaseFor(t, "v0.30.27", 1)))
 	request := installer.ChartRequest{Chart: target, Namespace: "oberth", Values: map[string]any{"runs": map[string]any{"parallel": 6}}}
 	bindChartHistory(t, port, &request)
 	err := port.Apply(t.Context(), request)

@@ -51,7 +51,7 @@ func TestCanonicalReleaseArchiveBounds(t *testing.T) {
 func TestCanonicalReleaseRequiresExactRequestedVersion(t *testing.T) {
 	t.Parallel()
 	f := releaseFixture(t)
-	if _, err := installer.LoadRelease(t.Context(), f.files, "v0.0.9"); !errors.Is(err, releaseverify.Version) {
+	if _, err := installer.LoadRelease(t.Context(), f.files, "v0.30.24"); !errors.Is(err, releaseverify.Version) {
 		t.Fatal("wrong requested version accepted", err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -73,7 +73,7 @@ func rollbackReleaseRefusal(t *testing.T, kind string) {
 	if kind == "wrong protocol" {
 		schema = 1
 	}
-	f.release = loadFixture(t, releaseFor(t, "v0.1.0", schema))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.25", schema))
 	plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -82,13 +82,13 @@ func rollbackReleaseRefusal(t *testing.T, kind string) {
 	if _, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); err != nil {
 		t.Fatal(err)
 	}
-	earlier := releaseFor(t, "v0.0.9", 1)
+	earlier := releaseFor(t, "v0.30.24", 1)
 	earlier = refusedEarlier(t, earlier, kind)
 	if kind == "wrong protocol" {
 		changeRollbackRecord(t, f, kind)
 	}
 	m.ReleaseFiles = func(ctx context.Context, version string) (fs.FS, error) {
-		if version != "v0.0.9" {
+		if version != "v0.30.24" {
 			t.Fatal("rollback selected another release", version)
 		}
 		return earlier.files, ctx.Err()
@@ -139,7 +139,7 @@ func refusedEarlier(t *testing.T, earlier releaseData, kind string) releaseData 
 	case "wrong version":
 		return releaseFixture(t)
 	case "wrong schema":
-		return releaseFor(t, "v0.0.9", 2)
+		return releaseFor(t, "v0.30.24", 2)
 	}
 	return earlier
 }
@@ -161,7 +161,7 @@ func assertRollbackUnchanged(t *testing.T, f fixture, before rollbackSnapshot) {
 func TestRollbackRefusesRevisionChangedDuringReleaseFetch(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)
-	f.release = loadFixture(t, releaseFor(t, "v0.1.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +170,7 @@ func TestRollbackRefusesRevisionChangedDuringReleaseFetch(t *testing.T) {
 	if _, err = m.Upgrade(t.Context(), p, p.Plan.Digest(), nil); err != nil {
 		t.Fatal(err)
 	}
-	earlier := releaseFor(t, "v0.0.9", 1)
+	earlier := releaseFor(t, "v0.30.24", 1)
 	before, err := os.ReadFile(f.dir + "/rollback.json")
 	if err != nil {
 		t.Fatal(err)

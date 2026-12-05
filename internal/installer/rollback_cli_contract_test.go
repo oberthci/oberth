@@ -12,7 +12,7 @@ import (
 func TestRollbackWithoutRestoreTransportRefusesSchemaChangeBeforeMutation(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)
-	f.release = loadFixture(t, releaseFor(t, "v0.1.0", 2))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.25", 2))
 	plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +49,7 @@ func TestRollbackWithoutRestoreTransportUsesSameSchema(t *testing.T) {
 	if err = m.Rollback(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if f.charts.History.Latest.Version != "v0.0.9" {
+	if f.charts.History.Latest.Version != "v0.30.24" {
 		t.Fatal("earlier release not applied")
 	}
 }

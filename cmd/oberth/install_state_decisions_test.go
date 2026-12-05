@@ -92,9 +92,9 @@ func lifecycleAuditCase(t *testing.T, rollback bool, state string) {
 	bindings.AdminAuditRecord.Handler = handler
 	app, remote, diagnostic := installationTestRemote(t, bindings)
 	s := installationSession{app: app, name: "chosen"}
-	s.recordLifecycle(t.Context(), remote, installer.UpgradeCompletion{From: "v0.1.0", To: "v0.2.0", Revision: 3}, rollback)
+	s.recordLifecycle(t.Context(), remote, installer.UpgradeCompletion{From: "v0.30.24", To: "v0.30.25", Revision: 3}, rollback)
 	args, _, calls := handler.Observed()
-	details := map[string]string{"from": "v0.1.0", "to": "v0.2.0", "revision": "3"}
+	details := map[string]string{"from": "v0.30.24", "to": "v0.30.25", "revision": "3"}
 	operation, action := "Upgrade", "upgrade.completed"
 	if rollback {
 		operation, action = "Rollback", "rollback.completed"

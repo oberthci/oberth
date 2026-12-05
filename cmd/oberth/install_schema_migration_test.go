@@ -25,7 +25,7 @@ import (
 func TestUpgradeSchema6ThroughVerifiedBackupAndServerOpen(t *testing.T) {
 	t.Parallel()
 	f := restoreClusterFixture(t)
-	previous, directory := signedInstallSchema(t, "v0.30.19", 6)
+	previous, directory := signedInstallSchema(t, "v0.30.24", 6)
 	f.release = previous
 	installRestoreSource(t, f)
 	path := previousUpgradeDatabase(t)
@@ -33,7 +33,7 @@ func TestUpgradeSchema6ThroughVerifiedBackupAndServerOpen(t *testing.T) {
 	source := previousUpgradeSource(t, path, options)
 	m := installer.Maintenance{Engine: f.engine, Source: source, Options: options,
 		ReleaseFiles: func(context.Context, string) (fs.FS, error) { return os.DirFS(directory), nil }}
-	target, _ := signedInstallSchema(t, "v0.30.20", store.Schema)
+	target, _ := signedInstallSchema(t, "v0.30.25", store.Schema)
 	p, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestUpgradeSchema6ThroughVerifiedBackupAndServerOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal("schema-6 upgrade refused before server migration", err)
 	}
-	if opened == 0 || result.BackupPath == "" || result.Upgrade.From != "v0.30.19" || result.Upgrade.To != "v0.30.20" {
+	if opened == 0 || result.BackupPath == "" || result.Upgrade.From != "v0.30.24" || result.Upgrade.To != "v0.30.25" {
 		t.Fatal("upgrade omitted its verified backup or server open")
 	}
 	assertUpgradedDatabase(t, f, path, before)

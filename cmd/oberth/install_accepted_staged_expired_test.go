@@ -45,7 +45,7 @@ func TestRV1AcceptedStagedAuthorityWithExpiredPredecessor(t *testing.T) {
 	}
 	for _, flag := range []string{"--dry-run", "--yes"} {
 		app, _, diagnostic := pendingUpgradeApplication(t, f)
-		if code := app.run(t.Context(), []string{"upgrade", "--version", "v0.30.20", "--release-dir", f.target, flag}); code != 0 {
+		if code := app.run(t.Context(), []string{"upgrade", "--version", "v0.30.25", "--release-dir", f.target, flag}); code != 0 {
 			t.Errorf("accepted staged authority blocked by expired predecessor (%s): exit %d: %s", flag, code, diagnostic.String())
 		}
 	}

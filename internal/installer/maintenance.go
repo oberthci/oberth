@@ -137,9 +137,6 @@ func (m Maintenance) Upgrade(ctx context.Context, p *UpgradePlan, approved strin
 		return result, err
 	}
 	result, err = m.Engine.apply(ctx, p.Plan, approved, progress)
-	if err == nil {
-		err = m.Engine.upgradeWriterPolicy(ctx, p.Plan, record.Source.Version)
-	}
 	if err != nil {
 		if record.Options.Schema != record.TargetSchema {
 			return result, m.schemaRecovery("upgrade-schema-failed", err, record)
@@ -276,6 +273,9 @@ func (m *Maintenance) prepareUpgrade(ctx context.Context, r Release, c Choices, 
 	fail := func(err error) (*Plan, *Record, int, error) { p.Close(); return nil, nil, 0, err }
 	if p.history.Deployed.Number == 0 && p.history.Latest.Status != "superseded" {
 		return fail(problem("upgrade-source", nil))
+	}
+	if err = checkUpgradeSource(p, repair); err != nil {
+		return fail(err)
 	}
 	if err = m.checkGrantDowngrade(ctx, r.Version(), p.history.baseline().Version); err != nil {
 		return fail(err)

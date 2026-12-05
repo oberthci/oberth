@@ -41,7 +41,7 @@ func TestForeignHistorySelectsNewestAppliedInstallerChoices(t *testing.T) {
 
 func TestForeignVersionsRemainNativeFactsWithoutForeignValues(t *testing.T) {
 	t.Parallel()
-	for _, version := range []string{"v0.0.1", "v9.9.9"} {
+	for _, version := range []string{"v0.30.26", "v9.9.9"} {
 		t.Run(version, func(t *testing.T) { foreignVersionCase(t, version) })
 	}
 }

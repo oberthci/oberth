@@ -353,7 +353,7 @@ func TestForeignVersionRequiresReviewedUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last.Chart.Metadata.AppVersion = "v0.2.0"
+	last.Chart.Metadata.AppVersion = "v0.30.27"
 	if err = store.Update(last); err != nil {
 		t.Fatal(err)
 	}

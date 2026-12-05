@@ -57,7 +57,7 @@ func TestUpgradeKeepsLogBudgetUnlessFlagSupplied(t *testing.T) {
 	f := signedMaintenanceFixture(t)
 	m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
 	for i, selected := range []string{"1073741824", "", "2147483648"} {
-		version := fmt.Sprintf("v0.%d.0", i+2)
+		version := fmt.Sprintf("v0.30.%d", i+25)
 		release, _ := signedInstallRelease(t, version)
 		flags := installationFlags("upgrade")
 		if selected != "" {

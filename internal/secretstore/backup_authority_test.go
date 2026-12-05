@@ -76,8 +76,13 @@ func checkQuorumOutcome(t *testing.T, backend *backupQuorum, err error) {
 	if strings.Contains(text, "saved-share-fixture") || strings.Contains(text, backend.authority()) {
 		t.Fatal("quorum setup exposed private material")
 	}
-	if mode == "disabled" && (backend.granted || !strings.Contains(text, "disable_unauthed_generate_root_endpoints = false")) {
-		t.Fatal("disabled root generation did not name the store setting", err)
+	if mode == "disabled" {
+		if backend.granted || !strings.Contains(text, "disable_unauthed_generate_root_endpoints = false") {
+			t.Fatal("disabled root generation did not name the store setting", err)
+		}
+		if !strings.Contains(text, "only briefly: restart and unseal, run setup, set it back to true, then restart and unseal again") {
+			t.Fatal("disabled root generation omitted restoring the listener", err)
+		}
 	}
 }
 

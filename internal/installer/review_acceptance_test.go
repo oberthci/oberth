@@ -34,7 +34,7 @@ func TestReviewSchemaDowngradeRefusesBeforeChanges(t *testing.T) {
 func reviewSchemaDowngrade(t *testing.T, noBackup bool) {
 	t.Helper()
 	f, m := maintenanceFixture(t)
-	f.charts.History.Deployed.Version = "v0.2.0"
+	f.charts.History.Deployed.Version = "v0.30.27"
 	f.charts.History.Deployed.Values["targetSchema"] = 2
 	f.charts.History.Latest = f.charts.History.Deployed
 	m.Options.Schema = 2
@@ -44,7 +44,7 @@ func reviewSchemaDowngrade(t *testing.T, noBackup bool) {
 		t.Fatal(err)
 	}
 	m.Source = source
-	old := loadFixture(t, releaseFor(t, "v0.1.0", 1))
+	old := loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	p, err := m.PlanUpgrade(t.Context(), old, f.choices, installer.UpgradeOptions{NoBackup: noBackup})
 	if err != nil {
 		var refusal *installer.Problem
@@ -71,12 +71,12 @@ func TestReviewLocalChartCannotUpgrade(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	apply(t, f, prepare(t, f))
-	f.charts.History.Deployed.Version = "v0.2.0"
+	f.charts.History.Deployed.Version = "v0.30.27"
 	setInstalledMetadata(t, f, "verified", 2)
 	f.charts.History.Deployed.Kind = "verified"
 	f.charts.History.Verified = true
 	f.charts.History.Latest = f.charts.History.Deployed
-	f.release = localVersion(t, "v0.2.0", 2)
+	f.release = localVersion(t, "v0.30.27", 2)
 	if f.release.Verified() {
 		t.Fatal("fixture is unexpectedly verified")
 	}
@@ -124,7 +124,7 @@ func reviewHistoryTarget(t *testing.T, shape string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old.Chart = installer.ReleaseChartForTest(loadFixture(t, releaseFor(t, "v0.0.9", 1)))
+	old.Chart = installer.ReleaseChartForTest(loadFixture(t, releaseFor(t, "v0.30.24", 1)))
 	old.Labels = installer.RevisionLabelsForTest(installer.ChartRequest{Chart: old.Chart, Revision: old.Version - 1})
 	poisonHistoryTarget(old, shape)
 	if err = store.Update(old); err != nil {
@@ -205,12 +205,12 @@ func reviewReleaseInputShape(t *testing.T, shape string) {
 		if err := json.Unmarshal(f.files["release.json"].Data, &record); err != nil {
 			t.Fatal(err)
 		}
-		record.Version = "v0.2.0"
+		record.Version = "v0.30.27"
 		f.files["release.json"].Data, _ = json.Marshal(record)
 		signRelease(t, f.files)
 		f.version = record.Version
 	case "replayed-version":
-		f.version = "v0.2.0"
+		f.version = "v0.30.27"
 	case "replaced-after-verify":
 		reviewReplacedArtifact(t, f)
 		return

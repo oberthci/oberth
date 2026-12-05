@@ -123,7 +123,7 @@ func delta2AssertCredentialsUnchanged(t *testing.T, f fixture, actions int, befo
 func TestDelta2PendingRollbackDeletionRefusesBeforeRestore(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 	plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)

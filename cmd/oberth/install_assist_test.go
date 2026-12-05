@@ -52,7 +52,7 @@ func TestAssistFlagsInstallUpgradeStatusReview(t *testing.T) {
 func assistRoundTrip(t *testing.T, on bool) {
 	t.Helper()
 	engine, charts := offlineInstallEngine(t, t.TempDir())
-	earlier, previous := signedInstallRelease(t, "v0.1.0")
+	earlier, previous := signedInstallRelease(t, "v0.30.24")
 	choices, err := assistCLIChoices(t, "install", "--context=chosen", "--assist-default="+onOff(on), "--assist-ttl=10m", "--assist-default-ttl=3m", "--egress-internet=false")
 	if err != nil {
 		t.Fatal(err)
@@ -69,9 +69,9 @@ func assistRoundTrip(t *testing.T, on bool) {
 	persistAssistHistory(t, charts)
 	assertAssistStatus(t, charts.Applies[0], assistStatus{on, 600, 180})
 
-	target, _ := signedInstallRelease(t, "v0.2.0")
+	target, _ := signedInstallRelease(t, "v0.30.25")
 	m := installer.Maintenance{Engine: engine, Options: stateport.Options{Schema: store.Schema, Protocol: stateport.DefaultProtocol()}, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
-		if version != "v0.1.0" {
+		if version != "v0.30.24" {
 			t.Fatal("wrong rollback source", version)
 		}
 		return os.DirFS(previous), ctx.Err()
@@ -152,7 +152,7 @@ func TestAssistFlagsUpgradeValidatesSavedBounds(t *testing.T) {
 				t.Fatal(err)
 			}
 			choices.Context = "chosen"
-			target, _ := signedInstallRelease(t, "v0.2.0")
+			target, _ := signedInstallRelease(t, "v0.30.25")
 			m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
 			applies, previews := len(f.charts.Applies), len(f.charts.Previews)
 			plan, err := m.PlanUpgrade(t.Context(), target, choices, installer.UpgradeOptions{NoBackup: true})

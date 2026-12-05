@@ -216,7 +216,7 @@ no service, wiring, native executor, source implementation or concrete Store.
     equivalent units, missing values and invalid quantities. Default is 2 GiB.
 12. **Maintenance and recovery.** Upgrade shows in-flight runs and does not wait
     for idle. Keep recorded installer settings, review a failed revision and write the
-    target-bound rollback record before changes.
+    target-bound rollback record before changes. Bundled-store sources at or below v0.30.21 refuse with “Upgrade source is older than v0.30.22.”; install fresh and restore a full backup with the install guide's existing commands. No writer-policy migration runs. Keep unauthenticated generate-root endpoints disabled; saved-share backup setup enables them only briefly, with restart/unseal before setup and again after restoring the listener flag to true.
     Require a backup or explicit no-backup choice; `--yes` and chart rollback do
     not prove database recoverability. Rollback to a release with the same
     database schema works; rollback across a schema change refuses in plain words

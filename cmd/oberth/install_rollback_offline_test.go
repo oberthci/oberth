@@ -40,7 +40,7 @@ func signedMaintenanceFixture(t *testing.T) signedMaintenance {
 func signedMaintenanceFixtureAt(t *testing.T, base string) signedMaintenance {
 	t.Helper()
 	engine, charts := offlineInstallEngine(t, base)
-	earlier, previous := signedInstallRelease(t, "v0.1.0")
+	earlier, previous := signedInstallRelease(t, "v0.30.24")
 	choices := installer.Choices{Context: "chosen"}
 	plan, err := engine.Prepare(t.Context(), earlier, choices)
 	if err != nil {
@@ -51,7 +51,7 @@ func signedMaintenanceFixtureAt(t *testing.T, base string) signedMaintenance {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, target := signedInstallRelease(t, "v0.2.0")
+	_, target := signedInstallRelease(t, "v0.30.25")
 	options := stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}
 	return signedMaintenance{session: installationSession{engine: engine, app: application{base: base}, choices: choices, profile: installed.Profile, name: "installed", options: options}, charts: charts, previous: previous, target: target}
 }
@@ -82,10 +82,10 @@ func offlineRollbackCase(t *testing.T, wrong bool) {
 	history, applies := f.charts.History, len(f.charts.Applies)
 	code := app.run(t.Context(), []string{"rollback", "--release-dir", directory, "--yes"})
 	if !wrong {
-		if code != 0 || f.charts.History.Latest.Version != "v0.1.0" {
+		if code != 0 || f.charts.History.Latest.Version != "v0.30.24" {
 			t.Fatal("offline rollback failed", code, out, diagnostic)
 		}
-		if want := fmt.Sprintf("Rolled back to v0.1.0, revision %d.\n", f.charts.History.Latest.Number); out.String() != want {
+		if want := fmt.Sprintf("Rolled back to v0.30.24, revision %d.\n", f.charts.History.Latest.Number); out.String() != want {
 			t.Fatal("rollback does not say what it did", out)
 		}
 		return
@@ -109,7 +109,7 @@ func upgradeSignedFixture(t *testing.T, f *signedMaintenance) {
 func planSignedFixture(t *testing.T, f *signedMaintenance) *installer.UpgradePlan {
 	t.Helper()
 	flags := installationFlags("upgrade")
-	if err := flags.Parse([]string{"--version", "v0.2.0", "--release-dir", f.target}); err != nil {
+	if err := flags.Parse([]string{"--version", "v0.30.25", "--release-dir", f.target}); err != nil {
 		t.Fatal(err)
 	}
 	release, err := installationRelease(t.Context(), installationRequest{name: "upgrade", flags: flags})
@@ -149,7 +149,7 @@ func (f signedMaintenance) rollbackApplication(t *testing.T) (application, *byte
 
 func assertRequiredRollbackVersion(t *testing.T, diagnostic string) {
 	t.Helper()
-	for _, text := range []string{"Required rollback version:\nv0.1.0", "Release version differs from the requested version."} {
+	for _, text := range []string{"Required rollback version:\nv0.30.24", "Release version differs from the requested version."} {
 		if !strings.Contains(diagnostic, text) {
 			t.Fatal("canonical refusal or required version missing", diagnostic)
 		}

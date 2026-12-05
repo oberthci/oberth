@@ -28,7 +28,7 @@ func unchangedInstallation(t *testing.T, f fixture, store *storage.Storage, kc *
 
 func TestForeignFailedLatestCannotDowngradeRunningVersion(t *testing.T) {
 	t.Parallel()
-	for _, running := range []string{"v0.1.0", "v0.2.0"} {
+	for _, running := range []string{"v0.30.25", "v0.30.27"} {
 		t.Run(running, func(t *testing.T) {
 			f, store, kc := foreignInstallFixture(t, false)
 			changeRevision(t, store, 1, func(record *release.Release) {
@@ -37,7 +37,7 @@ func TestForeignFailedLatestCannotDowngradeRunningVersion(t *testing.T) {
 			})
 			number := installerAttempt(t, store, release.StatusFailed)
 			changeRevision(t, store, number, func(record *release.Release) {
-				record.Chart.Metadata.AppVersion = "v0.1.0"
+				record.Chart.Metadata.AppVersion = "v0.30.25"
 				record.Labels["oberth.ci/kind-revision"] = "copied"
 			})
 			unchanged := unchangedInstallation(t, f, store, kc)
@@ -45,13 +45,13 @@ func TestForeignFailedLatestCannotDowngradeRunningVersion(t *testing.T) {
 			if plan != nil {
 				defer plan.Close()
 			}
-			if running == "v0.1.0" {
+			if running == "v0.30.25" {
 				if err != nil {
 					t.Fatal("matching running version was refused", err)
 				}
 			} else {
 				var refusal *installer.Problem
-				if !errors.As(err, &refusal) || refusal.Code != "upgrade-required" || !strings.Contains(refusal.Detail, "Revision 1: v0.2.0 (deployed)") {
+				if !errors.As(err, &refusal) || refusal.Code != "upgrade-required" || !strings.Contains(refusal.Detail, "Revision 1: v0.30.27 (deployed)") {
 					t.Fatal("failed outside attempt hid the running version", err)
 				}
 			}
@@ -65,7 +65,7 @@ func TestSupersededRollbackRemedyReturnsEarlierVersion(t *testing.T) {
 	f, m := maintenanceFixture(t)
 	store, kc := delta2Native(t, f, false, false)
 	previous := f.release
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 1))
 	makeForeignUpgradeRecord(t, f, m, false)
 	f.choices.Parallel = new(int)
 	*f.choices.Parallel = 7

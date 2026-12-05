@@ -82,7 +82,7 @@ func TestUpgradeReturnsOnlyOnceTheChangedControllerRolledOut(t *testing.T) {
 			if strings.HasSuffix(shape.name, "unavailable") {
 				unavailable(t, controller)
 			}
-			plan, err := m.PlanUpgrade(t.Context(), loadFixture(t, releaseFor(t, "v0.1.0", 1)), f.choices, installer.UpgradeOptions{NoBackup: true})
+			plan, err := m.PlanUpgrade(t.Context(), loadFixture(t, releaseFor(t, "v0.30.25", 1)), f.choices, installer.UpgradeOptions{NoBackup: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -102,7 +102,7 @@ func TestUpgradeReturnsOnlyOnceTheChangedControllerRolledOut(t *testing.T) {
 func TestRollbackReturnsOnlyOnceTheRestoredControllerRolledOut(t *testing.T) {
 	t.Parallel()
 	f, m, controller := rollingFixture(t, false, 0)
-	plan, err := m.PlanUpgrade(t.Context(), loadFixture(t, releaseFor(t, "v0.1.0", 1)), f.choices, installer.UpgradeOptions{NoBackup: true})
+	plan, err := m.PlanUpgrade(t.Context(), loadFixture(t, releaseFor(t, "v0.30.25", 1)), f.choices, installer.UpgradeOptions{NoBackup: true})
 	if err != nil {
 		t.Fatal(err)
 	}

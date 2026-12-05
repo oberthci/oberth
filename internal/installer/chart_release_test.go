@@ -36,7 +36,7 @@ func TestSignedChartFactsReplaceHistoricalDefaults(t *testing.T) {
 	old["argoNative"] = map[string]any{"controller": map[string]any{"image": map[string]any{"tag": "old"}}}
 	old["storeNative"] = map[string]any{"server": map[string]any{"image": map[string]any{"tag": "old"}}}
 	f.charts.History.Latest = f.charts.History.Deployed
-	f.release = loadFixture(t, releaseFor(t, "v0.1.0", 2))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.25", 2))
 	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)

@@ -17,7 +17,7 @@ import (
 func TestRemovedRepairCanRetryAfterNativeCreateStops(t *testing.T) {
 	t.Parallel()
 	for _, stop := range []string{"api-create", "write-guard"} {
-		for _, route := range []struct{ command, version string }{{"install", "v0.1.0"}, {"upgrade", "v0.1.0"}, {"upgrade", "v0.2.0"}} {
+		for _, route := range []struct{ command, version string }{{"install", "v0.30.25"}, {"upgrade", "v0.30.25"}, {"upgrade", "v0.30.27"}} {
 			t.Run(stop+"/"+route.command+"/"+route.version, func(t *testing.T) {
 				removedRepairStopCase(t, stop, route.command, route.version)
 			})
@@ -30,7 +30,7 @@ func removedRepairStopCase(t *testing.T, stop, command, version string) {
 	f, store, kc, oldApproval := stoppedRemovalFixture(t, stop)
 	unchanged := unchangedInstallation(t, f, store, kc)
 	f.release = loadFixture(t, releaseFor(t, version, 1))
-	if version != "v0.1.0" {
+	if version != "v0.30.25" {
 		assertInstallRefusal(t, f, "upgrade-required")
 		unchanged()
 	}
@@ -99,7 +99,7 @@ func stoppedRemovalRetry(t *testing.T, f fixture, command string) (*installer.Pl
 	if err != nil {
 		t.Fatal("stopped removal has no reviewed upgrade route", err)
 	}
-	if !slices.Contains(p.Plan.Review(), "Release: v0.1.0 -> "+f.release.Version()) {
+	if !slices.Contains(p.Plan.Review(), "Release: v0.30.25 -> "+f.release.Version()) {
 		t.Fatal("upgrade review lost its source version", p.Plan.Review())
 	}
 	return p.Plan, func(approval string) (installer.Result, error) { return m.Upgrade(t.Context(), p, approval, nil) }
@@ -113,7 +113,7 @@ func removedMaintenance(t *testing.T, f fixture) installer.Maintenance {
 
 func assertSupersededUpgradeSource(t *testing.T, f fixture, result installer.Result) {
 	t.Helper()
-	if result.Upgrade.From != "v0.1.0" || result.Upgrade.To != f.release.Version() || result.Upgrade.Revision != 2 {
+	if result.Upgrade.From != "v0.30.25" || result.Upgrade.To != f.release.Version() || result.Upgrade.Revision != 2 {
 		t.Fatal("upgrade completion lost its superseded source", result.Upgrade)
 	}
 	raw, err := os.ReadFile(f.dir + "/rollback.json")
@@ -125,7 +125,7 @@ func assertSupersededUpgradeSource(t *testing.T, f fixture, result installer.Res
 		t.Fatal(err)
 	}
 	runs, _ := record.Source.Values["runs"].(map[string]any)
-	if record.Source.Number != 1 || record.Source.Version != "v0.1.0" || record.Source.Status != "superseded" || !record.Source.Installer() || runs["parallel"] != float64(3) {
+	if record.Source.Number != 1 || record.Source.Version != "v0.30.25" || record.Source.Status != "superseded" || !record.Source.Installer() || runs["parallel"] != float64(3) {
 		t.Fatal("rollback record lost its superseded source", record.Source)
 	}
 }
@@ -184,7 +184,7 @@ func TestSupersededLatestWithDeployedRevisionStillRefuses(t *testing.T) {
 	installerAttempt(t, store, release.StatusSuperseded)
 	unchanged := unchangedInstallation(t, f, store, kc)
 	assertInstallRefusal(t, f, "chart-state")
-	for _, version := range []string{"v0.1.0", "v0.2.0"} {
+	for _, version := range []string{"v0.30.25", "v0.30.27"} {
 		f.release = loadFixture(t, releaseFor(t, version, 1))
 		assertRemovedUpgradeRefusal(t, f, "chart-state")
 	}

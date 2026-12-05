@@ -35,7 +35,7 @@ func TestOfflineRecordedRepairReviewsNeverReadyUpgradeWithoutLiveMetadata(t *tes
 	if _, err := maintenance.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("never-ready upgrade did not time out", err)
 	}
-	if checks != 3 || pauses != 3 || f.charts.History.Latest.Version != "v0.2.0" {
+	if checks != 3 || pauses != 3 || f.charts.History.Latest.Version != "v0.30.25" {
 		t.Fatal("failure did not follow target apply and repeated readiness checks", checks, pauses)
 	}
 	path := filepath.Join(f.session.app.base, "installed", "rollback.json")
@@ -47,7 +47,7 @@ func TestOfflineRecordedRepairReviewsNeverReadyUpgradeWithoutLiveMetadata(t *tes
 	})}
 	app, out, diagnostic := f.rollbackApplication(t)
 	applies := len(f.charts.Applies)
-	args := []string{"upgrade", "--version", "v0.2.0", "--release-dir", f.target, "--no-backup", "--dry-run"}
+	args := []string{"upgrade", "--version", "v0.30.25", "--release-dir", f.target, "--no-backup", "--dry-run"}
 	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal("recorded repair required the never-ready server", code, diagnostic)
 	}
@@ -67,7 +67,7 @@ func neverReadyRepairRecord(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	var record installer.Record
-	if err := json.Unmarshal(raw, &record); err != nil || record.State != "pending" || record.Source.Version != "v0.1.0" || record.TargetVersion != "v0.2.0" {
+	if err := json.Unmarshal(raw, &record); err != nil || record.State != "pending" || record.Source.Version != "v0.30.24" || record.TargetVersion != "v0.30.25" {
 		t.Fatal("missing genuine pending A-to-B record", record, err)
 	}
 	return raw

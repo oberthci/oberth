@@ -65,7 +65,7 @@ func TestRollbackToPreviousReleaseHasNoMissingPriorityClass(t *testing.T) {
 
 func rollbackToReleasedChart(t *testing.T, old releaseData, undeclared []string) {
 	t.Helper()
-	f := setup(t)
+	f := externalStoreSetup(t)
 	apply(t, f, prepare(t, f))
 	setHistoricalRevision(t, f, old)
 	target := loadFixture(t, releaseFor(t, "v0.31.0", 6))

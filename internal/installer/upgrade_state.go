@@ -178,9 +178,6 @@ func (m Maintenance) completeUpgrade(ctx context.Context, p *UpgradePlan) (Resul
 	if err := m.Engine.storeReady(ctx, p.Plan); err != nil {
 		return Result{}, err
 	}
-	if err := m.Engine.upgradeWriterPolicy(ctx, p.Plan, p.complete.Source.Version); err != nil {
-		return Result{}, err
-	}
 	profile, err := m.Engine.readyProfile(ctx, p.Plan.previous, p.Plan.Digest())
 	if err != nil {
 		return Result{}, err

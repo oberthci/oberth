@@ -95,7 +95,7 @@ func newAdminGitFixture(t *testing.T) adminGitFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rerunSignedInstall(t, x.install, "v0.1.0", x.install.previous)
+	rerunSignedInstall(t, x.install, "v0.30.24", x.install.previous)
 	x.app, _, _ = x.install.rollbackApplication(t)
 	x.install.wireGitHelper(&x.app, composeBinary(t))
 	x.app.directory = t.TempDir()

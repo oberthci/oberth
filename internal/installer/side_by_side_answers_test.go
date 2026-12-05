@@ -39,10 +39,10 @@ func TestSecondInstallationAnswersSurviveRerunAndUpgrade(t *testing.T) {
 	rerun := prepare(t, f)
 	apply(t, f, rerun)
 	assertSecondAnswers(t, f.charts.Applies[len(f.charts.Applies)-1])
-	f.charts.History.Deployed.Version = "v0.0.9"
+	f.charts.History.Deployed.Version = "v0.30.24"
 	f.charts.History.Latest = f.charts.History.Deployed
 	setInstalledMetadata(t, f, "local", 1)
-	f.release = loadFixture(t, releaseFor(t, "v0.0.10", 4))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.25", 4))
 	source, options := backupFixture(t)
 	options.Schema = 4
 	m := installer.Maintenance{Engine: f.engine, Source: source, Options: options, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {

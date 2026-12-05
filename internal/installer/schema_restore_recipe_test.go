@@ -43,7 +43,7 @@ func assertRestoreRecipeContains(t *testing.T, text string, facts []string) {
 func TestSchemaRollbackWithoutBackupDoesNotNameAutomaticArchive(t *testing.T) {
 	t.Parallel()
 	f, maintenance := maintenanceFixture(t)
-	target := loadFixture(t, releaseFor(t, "v0.1.0", 2))
+	target := loadFixture(t, releaseFor(t, "v0.30.25", 2))
 	plan, err := maintenance.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{NoBackup: true})
 	if err != nil {
 		t.Fatal(err)

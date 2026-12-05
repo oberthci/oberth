@@ -160,19 +160,19 @@ func TestInterruptedUpgradeOvertakenByFailedOutsideUpgrade(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)
 	target := f.release
-	f.release = loadFixture(t, releaseFor(t, "v0.0.9", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.24", 1))
 	store, kc := delta2Native(t, f, false, false)
 	allowForeignDeletion(kc)
 	f.release = target
 	makeForeignUpgradeRecord(t, f, m, true)
-	failedOutsideUpgrade(t, store, "v0.1.1")
+	failedOutsideUpgrade(t, store, "v0.30.26")
 	unchanged := unchangedInstallation(t, f, store, kc)
 	assertForeignRefusal(t, m.Rollback(t.Context()))
 	assertInstallRefusal(t, f, "upgrade-required")
-	f.release = loadFixture(t, releaseFor(t, "v0.1.1", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.26", 1))
 	assertInstallRefusal(t, f, "upgrade-required")
 	unchanged()
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 1))
 	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
 	if err != nil {
 		t.Fatal("failed outside upgrade left no reviewed recovery route", err)
@@ -182,14 +182,14 @@ func TestInterruptedUpgradeOvertakenByFailedOutsideUpgrade(t *testing.T) {
 		t.Fatal("overtaken transition reused its stale repair record")
 	}
 	result, err := m.Upgrade(t.Context(), p, p.Plan.Digest(), nil)
-	if err != nil || result.Upgrade.From != "v0.1.0" || result.Upgrade.Revision != 4 {
+	if err != nil || result.Upgrade.From != "v0.30.25" || result.Upgrade.Revision != 4 {
 		t.Fatal("new upgrade did not start at the running revision", result.Upgrade, err)
 	}
 	if err = m.Rollback(t.Context()); err != nil {
 		t.Fatal("new transition did not create a usable rollback point", err)
 	}
 	last, err := store.Last("oberth")
-	if err != nil || last.Chart.Metadata.AppVersion != "v0.1.0" {
+	if err != nil || last.Chart.Metadata.AppVersion != "v0.30.25" {
 		t.Fatal("new rollback did not restore the running version", err)
 	}
 }
@@ -208,23 +208,23 @@ func TestOutsideRollbackRemedyWorksWithFailedVersionMismatch(t *testing.T) {
 	f, m := maintenanceFixture(t)
 	store, kc := delta2Native(t, f, false, false)
 	allowForeignDeletion(kc)
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 1))
 	makeForeignUpgradeRecord(t, f, m, false)
-	failedOutsideUpgrade(t, store, "v0.1.0")
+	failedOutsideUpgrade(t, store, "v0.30.25")
 	unchanged := unchangedInstallation(t, f, store, kc)
 	assertForeignRefusal(t, m.Rollback(t.Context()))
 	assertInstallRefusal(t, f, "upgrade-required")
-	f.release = loadFixture(t, releaseFor(t, "v0.1.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	assertInstallRefusal(t, f, "upgrade-required")
 	unchanged()
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 1))
 	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
 	if err != nil {
 		t.Fatal("advertised upgrade remedy was refused", err)
 	}
 	defer p.Plan.Close()
 	result, err := m.Upgrade(t.Context(), p, p.Plan.Digest(), nil)
-	if err != nil || result.Upgrade.From != "v0.2.0" || result.Upgrade.To != "v0.2.0" || result.Upgrade.Revision != 4 {
+	if err != nil || result.Upgrade.From != "v0.30.27" || result.Upgrade.To != "v0.30.27" || result.Upgrade.Revision != 4 {
 		t.Fatal("reviewed remedy failed to create a same-version transition", result.Upgrade, err)
 	}
 	if err = m.Rollback(t.Context()); err != nil {

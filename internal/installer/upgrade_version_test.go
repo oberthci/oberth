@@ -14,7 +14,7 @@ func TestReadyOtherVersionRefusalDoesNotLoop(t *testing.T) {
 	t.Parallel()
 	f, m, target := interruptedCrossSchemaFixture(t)
 	f.engine.CheckEndpoint = func(_ context.Context, profile installer.Profile) error {
-		return installer.NewProblem("ready-version", nil, "Server version: v0.0.9\nReviewed release: "+profile.ServerVersion)
+		return installer.NewProblem("ready-version", nil, "Server version: v0.30.24\nReviewed release: "+profile.ServerVersion)
 	}
 	before := directoryBytes(t, f.dir)
 	applies := len(f.charts.Applies)
@@ -27,7 +27,7 @@ func TestReadyOtherVersionRefusalDoesNotLoop(t *testing.T) {
 	if strings.Contains(refusal.Remedy, "oberth upgrade") || !strings.Contains(refusal.Remedy, "Helm history") {
 		t.Fatal("version mismatch loops instead of naming an inspection", refusal)
 	}
-	for _, fact := range []string{"Server version: v0.0.9", "Reviewed release: " + target.Version(), "Rollback record:", "Backup key:"} {
+	for _, fact := range []string{"Server version: v0.30.24", "Reviewed release: " + target.Version(), "Rollback record:", "Backup key:"} {
 		if !strings.Contains(refusal.Detail, fact) {
 			t.Fatal("version refusal lost its evidence", fact, refusal.Detail)
 		}

@@ -113,7 +113,7 @@ func reviewedReuseValuesRecovery(t *testing.T, f fixture, operation string) (*in
 	}
 	_, options := backupFixture(t)
 	m := installer.Maintenance{Engine: f.engine, Options: options, ActiveRuns: func(context.Context, string) (int, error) { return 0, nil }}
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 1))
 	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
 	if err != nil {
 		t.Fatal(err)

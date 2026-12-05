@@ -144,7 +144,7 @@ func (p *pendingAdministratorServer) serve(w http.ResponseWriter, r *http.Reques
 func (p *pendingAdministratorServer) reply(w http.ResponseWriter, r *http.Request, schema int) {
 	switch r.URL.Path {
 	case "/api/admin/version":
-		_ = json.NewEncoder(w).Encode(apicontract.SystemStatus{SchemaVersion: schema, Protocol: stateport.DefaultProtocol(), Ready: true, Version: "v0.30.20"})
+		_ = json.NewEncoder(w).Encode(apicontract.SystemStatus{SchemaVersion: schema, Protocol: stateport.DefaultProtocol(), Ready: true, Version: "v0.30.25"})
 	case "/api/admin/database-backup":
 		backup, err := store.NewBackup(p.database)
 		var archive bytes.Buffer

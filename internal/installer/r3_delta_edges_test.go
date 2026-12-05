@@ -18,7 +18,7 @@ func TestDeltaFailedFirstInstallLocalEligibility(t *testing.T) {
 		t.Run(boolText(verified), func(t *testing.T) {
 			f := setup(t)
 			if verified {
-				f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+				f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 			}
 			f.engine.Charts = interruptedChart{ChartPort: f.charts, history: &f.charts.History}
 			p := prepare(t, f)
@@ -46,7 +46,7 @@ func TestDeltaFailedFirstInstallLocalEligibility(t *testing.T) {
 func TestDeltaRemovedInstallationAllowsFreshLocal(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 	apply(t, f, prepare(t, f))
 	// Model actual removal in the offline client: no remaining identities or
 	// history, then reuse the namespace with a clean local profile directory.

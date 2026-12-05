@@ -35,7 +35,7 @@ func TestUpgradeCommandResumesPublishedAdministrator(t *testing.T) {
 			history, applies := f.charts.History, len(f.charts.Applies)
 			f.session.engine.Cluster.Client.(*kubefake.Clientset).ClearActions()
 			app, out, diagnostic := pendingUpgradeApplication(t, f)
-			args := []string{"upgrade", "--version", "v0.30.20", "--release-dir", f.target}
+			args := []string{"upgrade", "--version", "v0.30.25", "--release-dir", f.target}
 			if code := app.run(t.Context(), append(args, "--dry-run")); code != 0 {
 				t.Fatal("pending administrator prevented upgrade review", code, out, diagnostic)
 			}
@@ -70,7 +70,7 @@ func TestPendingUpgradeCannotRecoverWithRevokedAuthority(t *testing.T) {
 	for _, flag := range []string{"--dry-run", "--yes"} {
 		f.session.engine.Cluster.Client.(*kubefake.Clientset).ClearActions()
 		app, _, diagnostic := pendingUpgradeApplication(t, f)
-		if code := app.run(t.Context(), []string{"upgrade", "--version", "v0.30.20", "--release-dir", f.target, flag}); code != 1 || !strings.Contains(diagnostic.String(), "Cannot read the live database schema.") {
+		if code := app.run(t.Context(), []string{"upgrade", "--version", "v0.30.25", "--release-dir", f.target, flag}); code != 1 || !strings.Contains(diagnostic.String(), "Cannot read the live database schema.") {
 			t.Fatal("revoked source authority was accepted", code, diagnostic)
 		}
 		assertPendingReviewReadsOnly(t, f)
@@ -96,7 +96,7 @@ func TestOfflineRollbackDoesNotRequirePreviousAdministratorCertificate(t *testin
 		t.Fatal("offline rollback required a source server certificate", code, diagnostic)
 	}
 	profile := pendingInstallationProfile(t, app.base)
-	if profile.BootstrapPending || profile.PreviousAdminKey != "" || f.charts.History.Latest.Version != "v0.30.20" {
+	if profile.BootstrapPending || profile.PreviousAdminKey != "" || f.charts.History.Latest.Version != "v0.30.25" {
 		t.Fatal("rollback did not finish the pending administrator handoff")
 	}
 	if _, err = peer.oldClient.InstallationState(t.Context()); err == nil {
@@ -112,7 +112,7 @@ func pendingAdministratorFixture(t *testing.T, schema int) (signedMaintenance, *
 	now := (client.Config{}).Time()
 	engine.Now = func() time.Time { return now }
 	peer := newPendingAdministratorServer(t, engine, schema)
-	version := map[int]string{6: "v0.30.19", store.Schema: "v0.30.20"}[schema]
+	version := map[int]string{6: "v0.30.24", store.Schema: "v0.30.25"}[schema]
 	earlier, previous := signedInstallSchema(t, version, schema)
 	choices := installer.Choices{Context: "chosen", URL: peer.address()}
 	p, err := engine.Prepare(t.Context(), earlier, choices)
@@ -125,7 +125,7 @@ func pendingAdministratorFixture(t *testing.T, schema int) (signedMaintenance, *
 		t.Fatal(err)
 	}
 	peer.start(t, installed.Profile)
-	_, target := signedInstallSchema(t, "v0.30.20", store.Schema)
+	_, target := signedInstallSchema(t, "v0.30.25", store.Schema)
 	f := signedMaintenance{session: installationSession{engine: engine, app: application{base: base, config: client.Config{Now: engine.Now}}, choices: choices,
 		profile: installed.Profile, name: "installed", options: stateport.Options{Schema: schema, Protocol: stateport.DefaultProtocol()}}, charts: charts, previous: previous, target: target}
 	interruptAdministratorPublication(t, f)
@@ -153,7 +153,7 @@ func interruptAdministratorPublication(t *testing.T, f signedMaintenance) {
 		return false, nil, nil
 	})
 	app, _, _ := pendingUpgradeApplication(t, f)
-	if code := app.run(t.Context(), []string{"upgrade", "--version", "v0.30.20", "--release-dir", f.target, "--yes"}); code != 1 {
+	if code := app.run(t.Context(), []string{"upgrade", "--version", "v0.30.25", "--release-dir", f.target, "--yes"}); code != 1 {
 		t.Fatal("fixture did not interrupt the upgrade", code)
 	}
 	interrupted = false

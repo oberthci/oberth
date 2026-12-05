@@ -30,7 +30,7 @@ func TestForeignRecordedRepairRejectsNewOutsideChanges(t *testing.T) {
 	f, m := maintenanceFixture(t)
 	store, kc := delta2Native(t, f, false, false)
 	allowForeignDeletion(kc)
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 1))
 	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)

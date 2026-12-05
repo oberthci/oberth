@@ -90,7 +90,7 @@ func TestInterruptedPreChartRollbackRefusesUnrelatedRevisions(t *testing.T) {
 			case "other ID":
 				f.charts.History.Latest.RollbackID += "other"
 			case "other version":
-				f.charts.History.Latest.Version = "v0.0.8"
+				f.charts.History.Latest.Version = "v0.30.23"
 			case "before target":
 				f.charts.History.Latest.Number = 0
 			}

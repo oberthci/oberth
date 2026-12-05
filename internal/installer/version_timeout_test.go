@@ -31,7 +31,7 @@ func versionExpiryCase(t *testing.T, boundary string) {
 		if boundary == "probe" {
 			<-waiting.Done()
 		}
-		return installer.NewProblem("ready-version", nil, "Server version: v0.0.9\nReviewed release: "+profile.ServerVersion)
+		return installer.NewProblem("ready-version", nil, "Server version: v0.30.24\nReviewed release: "+profile.ServerVersion)
 	}
 	if boundary == "next iteration" {
 		f.engine.Pause = func(ctx context.Context) error { <-ctx.Done(); return nil }
@@ -44,7 +44,7 @@ func versionExpiryCase(t *testing.T, boundary string) {
 	if refusal.Reason != "Server still serves another version." || len([]rune(refusal.Reason)) > 40 || len([]rune(refusal.Remedy)) > 120 {
 		t.Fatal("version refusal is not short and complete", refusal)
 	}
-	for _, fact := range []string{"Server version: v0.0.9", "Reviewed release: unset", "oberth system status"} {
+	for _, fact := range []string{"Server version: v0.30.24", "Reviewed release: unset", "oberth system status"} {
 		if !strings.Contains(err.Error(), fact) {
 			t.Fatal("version refusal lost its facts or remedy", fact, err)
 		}
@@ -64,7 +64,7 @@ func TestLatestReplyDecidesReadinessDeadlineReason(t *testing.T) {
 				f.engine.CheckEndpoint = func(context.Context, installer.Profile) error {
 					checks++
 					if checks == 1 {
-						return installer.NewProblem("ready-version", nil, "Server version: v0.0.9")
+						return installer.NewProblem("ready-version", nil, "Server version: v0.30.24")
 					}
 					<-waiting.Done()
 					if code == "" {

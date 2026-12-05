@@ -19,9 +19,22 @@ import (
 
 func maintenanceFixture(t *testing.T) (fixture, installer.Maintenance) {
 	t.Helper()
+	return maintenanceFromFixture(t, setup(t))
+}
+
+func externalStoreSetup(t *testing.T) fixture {
+	t.Helper()
 	f := setup(t)
+	bundled := false
+	f.choices.Store = &bundled
+	f.choices.StoreAddress = "https://external.oberth.svc"
+	return f
+}
+
+func maintenanceFromFixture(t *testing.T, f fixture) (fixture, installer.Maintenance) {
+	t.Helper()
 	apply(t, f, prepare(t, f))
-	f.charts.History.Deployed.Version = "v0.0.9"
+	f.charts.History.Deployed.Version = "v0.30.24"
 	f.charts.History.Latest = f.charts.History.Deployed
 	setInstalledMetadata(t, f, "local", 1)
 	f.release = loadFixture(t, releaseFixture(t))
@@ -67,7 +80,7 @@ func TestRollbackLineage(t *testing.T) {
 	if err = m.Rollback(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if f.charts.History.Latest.Version != "v0.0.9" {
+	if f.charts.History.Latest.Version != "v0.30.24" {
 		t.Fatal("historical chart not restored")
 	}
 	if err = m.Rollback(t.Context()); err != nil {
@@ -86,7 +99,7 @@ func (c canceledRevert) Apply(ctx context.Context, r installer.ChartRequest) err
 func TestInterruptedRollbackResumes(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)
-	f.release = loadFixture(t, releaseFor(t, "v0.1.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +139,7 @@ func TestUnsignedUpgradeRefusesBeforeWrites(t *testing.T) {
 func TestFailedUpgradeIsRepairedByNextUpgrade(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)
-	f.release = loadFixture(t, releaseFor(t, "v0.1.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)

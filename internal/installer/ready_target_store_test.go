@@ -46,7 +46,7 @@ func TestSealedStoreKeepsAReadyTargetFromCompleting(t *testing.T) {
 func sealedStoreUpgrade(t *testing.T) (fixture, installer.Maintenance, installer.Release, func(context.Context, secretstore.Config) (*secretstore.Client, func(), error)) {
 	t.Helper()
 	f, m := maintenanceFixture(t)
-	target := loadFixture(t, releaseFor(t, "v0.1.0", 1))
+	target := loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)

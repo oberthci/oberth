@@ -199,8 +199,8 @@ func TestReleaseImageInventoryAndAppVersion(t *testing.T) {
 			case "extra image":
 				record["images"].(map[string]any)["extra"] = "sha256:" + strings.Repeat("d", 64)
 			case "chart version":
-				record["version"] = "v0.2.0"
-				f.version = "v0.2.0"
+				record["version"] = "v0.30.27"
+				f.version = "v0.30.27"
 			case "product digest":
 				record["images"].(map[string]any)["oberth"] = "sha256:" + strings.Repeat("d", 64)
 			}

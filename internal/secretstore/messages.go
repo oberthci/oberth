@@ -30,7 +30,7 @@ func refusalCatalogue() map[string][2]string {
 		"backup-pending":       {"Store root authorization needs cleanup.", "Follow docs/install.md#back-up to revoke root accessors and cancel generation; remove the pending receipt, then retry."},
 		"backup-receipt":       {"Authorization receipt cannot be saved.", "Keep the saved recovery share in a writable persistent directory; its receipt is saved beside it until revocation."},
 		"backup-setup":         {"Store backup authorization did not finish.", "Unseal the bundled store, inspect native authorization progress, then retry this explicit backup setup."},
-		"backup-root-disabled": {"Store root generation is disabled.", "Set disable_unauthed_generate_root_endpoints = false on the store listener, restart, unseal, then retry."},
+		"backup-root-disabled": {"Store root generation is disabled.", "Temporarily enable root generation for setup; follow docs/install.md#back-up, then disable it again."},
 		"token":                {"The projected account token is invalid.", "Use the Pod's readable service-account token file."},
 		"delivery":             {"Secret delivery could not be completed.", "Use a new private directory; no partial secret set is published."},
 		"path":                 {"A secret store path is invalid.", "Use relative path segments containing letters, digits, dots, underscores or hyphens."},

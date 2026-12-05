@@ -30,7 +30,7 @@ func TestUpgradeWaitsForReviewedVersionAfterApply(t *testing.T) {
 		var workers sync.WaitGroup
 		defer workers.Wait()
 		verifier := installer.EndpointVerifier{Now: config.Time, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			version := "v0.0.9"
+			version := "v0.30.24"
 			if timeline.Since(started) >= time.Second {
 				version = f.release.Version()
 			}
@@ -67,7 +67,7 @@ func TestWrongReadyVersionCannotCompleteUpgrade(t *testing.T) {
 		checks := 0
 		f.engine.CheckEndpoint = func(context.Context, installer.Profile) error {
 			checks++
-			return installer.NewProblem("ready-version", nil, "Server version: v0.0.9")
+			return installer.NewProblem("ready-version", nil, "Server version: v0.30.24")
 		}
 		timeline := clock.RealClock{}
 		started := timeline.Now()
@@ -75,7 +75,7 @@ func TestWrongReadyVersionCannotCompleteUpgrade(t *testing.T) {
 		if !errors.Is(err, context.DeadlineExceeded) || timeline.Since(started) != installer.ReadinessTimeout || checks < 2 {
 			t.Fatal("wrong ready version bypassed the wait or its bound", checks, err, timeline.Since(started))
 		}
-		if !strings.Contains(err.Error(), "Server still serves another version.") || !strings.Contains(err.Error(), "Server version: v0.0.9") {
+		if !strings.Contains(err.Error(), "Server still serves another version.") || !strings.Contains(err.Error(), "Server version: v0.30.24") {
 			t.Fatal("upgrade lost the last version mismatch", err)
 		}
 		if readUpgradeRecord(t, f).State != "pending" {

@@ -21,9 +21,9 @@ func TestMaintenanceDeletionRefusesBeforeRecordBackupAndRestore(t *testing.T) {
 func maintenanceDeletionCase(t *testing.T) {
 	t.Helper()
 	f, m := maintenanceFixture(t)
-	f.release = loadFixture(t, releaseFor(t, "v0.0.9", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.24", 1))
 	store, kc := delta2Native(t, f, false, false)
-	next := loadFixture(t, releaseFor(t, "v0.1.0", 1))
+	next := loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	plan, err := m.PlanUpgrade(t.Context(), next, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)

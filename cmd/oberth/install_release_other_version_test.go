@@ -21,7 +21,7 @@ func TestOfflineOtherFlatVersionKeepsLookupGuidanceWithoutMutation(t *testing.T)
 	if err := os.CopyFS(root, os.DirFS(f.target)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := installationRelease(t.Context(), offlineLookupRequest(t, root, "v0.1.0"))
+	_, err := installationRelease(t.Context(), offlineLookupRequest(t, root, "v0.30.24"))
 	if !errors.Is(err, releaseverify.Version) {
 		t.Fatal("other signed version bypassed canonical refusal", err)
 	}
@@ -44,7 +44,7 @@ func TestOfflineOtherFlatVersionKeepsLookupGuidanceWithoutMutation(t *testing.T)
 	history, applies := f.charts.History, len(f.charts.Applies)
 	for _, args := range [][]string{
 		{"rollback", "--release-dir", root, "--yes"},
-		{"upgrade", "--version", "v0.2.0", "--release-dir", root, "--no-backup", "--yes"},
+		{"upgrade", "--version", "v0.30.25", "--release-dir", root, "--no-backup", "--yes"},
 	} {
 		app, _, diagnostic := f.rollbackApplication(t)
 		if code := app.run(t.Context(), args); code != 1 {
@@ -63,8 +63,8 @@ func assertOtherFlatVersionGuidance(t *testing.T, diagnostic, root string) {
 	t.Helper()
 	diagnostic = strings.ReplaceAll(diagnostic, ":\n", ": ")
 	for _, text := range []string{releaseverify.Version.Error(),
-		"Place the signed release in a searched directory, then retry.", "Required release version: v0.1.0",
-		"Searched version directory: " + filepath.Join(root, "v0.1.0"), "Searched flat directory: " + root} {
+		"Place the signed release in a searched directory, then retry.", "Required release version: v0.30.24",
+		"Searched version directory: " + filepath.Join(root, "v0.30.24"), "Searched flat directory: " + root} {
 		if !strings.Contains(diagnostic, text) {
 			t.Fatal("other signed flat version hid whole lookup guidance", text, diagnostic)
 		}

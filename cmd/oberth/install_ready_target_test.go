@@ -31,7 +31,7 @@ func TestReadyTargetAfterExpiredWaitCompletesTheRecordWithoutChanges(t *testing.
 		return nil
 	}
 	history, applies := f.charts.History, len(f.charts.Applies)
-	args := []string{"upgrade", "--version", "v0.2.0", "--release-dir", bothReleases(t, f), "--no-backup"}
+	args := []string{"upgrade", "--version", "v0.30.25", "--release-dir", bothReleases(t, f), "--no-backup"}
 	if code := app.run(t.Context(), append(args, "--dry-run")); code != 0 {
 		t.Fatal("ready target review failed", code, diagnostic)
 	}
@@ -65,14 +65,14 @@ func TestTargetNotReadyAfterExpiredWaitIsStillRepaired(t *testing.T) {
 		return nil
 	}
 	applies := len(f.charts.Applies)
-	args := []string{"upgrade", "--version", "v0.2.0", "--release-dir", bothReleases(t, f), "--no-backup"}
+	args := []string{"upgrade", "--version", "v0.30.25", "--release-dir", bothReleases(t, f), "--no-backup"}
 	if code := app.run(t.Context(), append(args, "--dry-run")); code != 0 || !strings.Contains(out.String(), "Repair: roll back the interrupted change, then apply this release.") {
 		t.Fatal("stopped target is not reviewed for repair", code, out, diagnostic)
 	}
 	if code := app.run(t.Context(), append(args, "--yes")); code != 0 {
 		t.Fatal("repair failed", code, diagnostic)
 	}
-	if len(f.charts.Applies) != applies+2 || f.charts.History.Latest.Version != "v0.2.0" || upgradeRecord(t, app).State != "completed" {
+	if len(f.charts.Applies) != applies+2 || f.charts.History.Latest.Version != "v0.30.25" || upgradeRecord(t, app).State != "completed" {
 		t.Fatal("stopped target was not rolled back and applied again", len(f.charts.Applies)-applies)
 	}
 }
@@ -113,7 +113,7 @@ func expiredReadinessUpgrade(t *testing.T) (signedMaintenance, application, *byt
 	})
 	app, out, diagnostic := f.rollbackApplication(t)
 	latest := f.charts.History.Latest
-	if record := upgradeRecord(t, app); record.State != "pending" || latest.Version != "v0.2.0" || latest.Status != "deployed" || latest.Number != record.TargetRevision {
+	if record := upgradeRecord(t, app); record.State != "pending" || latest.Version != "v0.30.25" || latest.Status != "deployed" || latest.Number != record.TargetRevision {
 		t.Fatal("fixture is not an expired wait on a deployed target", record.State, latest)
 	}
 	return f, app, out, diagnostic
@@ -122,7 +122,7 @@ func expiredReadinessUpgrade(t *testing.T) (signedMaintenance, application, *byt
 func bothReleases(t *testing.T, f signedMaintenance) string {
 	t.Helper()
 	root := t.TempDir()
-	for version, directory := range map[string]string{"v0.1.0": f.previous, "v0.2.0": f.target} {
+	for version, directory := range map[string]string{"v0.30.24": f.previous, "v0.30.25": f.target} {
 		if err := os.CopyFS(filepath.Join(root, version), os.DirFS(directory)); err != nil {
 			t.Fatal(err)
 		}

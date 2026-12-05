@@ -10,7 +10,7 @@ import (
 
 func TestUpgradeMigratesPreviousAdmissionTimeoutDefault(t *testing.T) {
 	t.Parallel()
-	f, m := maintenanceFixture(t)
+	f, m := maintenanceFromFixture(t, externalStoreSetup(t))
 	f.charts.History.Deployed.Version = "v0.30.21"
 	runtime := f.charts.History.Deployed.Values["server"].(map[string]any)["runtime"].(map[string]any)
 	runtime["admission_timeout_seconds"] = 30
@@ -47,7 +47,7 @@ func TestUpgradeMigratesPreviousAdmissionTimeoutDefault(t *testing.T) {
 
 func TestUpgradeRefusesExplicitAdmissionTimeoutBelowMinimum(t *testing.T) {
 	t.Parallel()
-	f, m := maintenanceFixture(t)
+	f, m := maintenanceFromFixture(t, externalStoreSetup(t))
 	f.charts.History.Deployed.Version = "v0.30.21"
 	f.charts.History.Latest = f.charts.History.Deployed
 	target := loadFixture(t, releaseFor(t, "v0.30.22", 1))

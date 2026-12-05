@@ -9,7 +9,7 @@ import (
 func TestExplicitEarlierVerifiedReleaseUsesUpgrade(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)
-	f.charts.History.Deployed.Version = "v0.2.0"
+	f.charts.History.Deployed.Version = "v0.30.27"
 	f.charts.History.Latest = f.charts.History.Deployed
 	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
 	if err != nil {

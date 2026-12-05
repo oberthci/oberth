@@ -20,7 +20,7 @@ func TestMain(m *testing.M) {
 	if _, err := releaseverify.PublicKey(); err == nil {
 		expected = releaseverify.Missing
 	}
-	if _, err := installer.LoadRelease(context.Background(), fstest.MapFS{}, "v0.1.0"); !errors.Is(err, expected) || !strings.Contains(err.Error(), expected.Remedy()) {
+	if _, err := installer.LoadRelease(context.Background(), fstest.MapFS{}, "v0.30.25"); !errors.Is(err, expected) || !strings.Contains(err.Error(), expected.Remedy()) {
 		fmt.Fprintln(os.Stderr, "production verifier did not refuse incomplete input", err)
 		os.Exit(1)
 	}

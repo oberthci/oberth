@@ -130,10 +130,10 @@ func TestDeltaLocalCannotReplaceVerifiedAfterRecordChange(t *testing.T) {
 	for _, shape := range []string{"replayed-local-profile", "edited-kind"} {
 		t.Run(shape, func(t *testing.T) {
 			f := setup(t)
-			f.release = localVersion(t, "v0.2.0", 2)
+			f.release = localVersion(t, "v0.30.27", 2)
 			apply(t, f, prepare(t, f))
 			localProfile := deltaReadProfile(t, f)
-			f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+			f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 			apply(t, f, prepare(t, f))
 			if shape == "replayed-local-profile" {
 				deltaWriteProfile(t, f, localProfile)
@@ -146,7 +146,7 @@ func TestDeltaLocalCannotReplaceVerifiedAfterRecordChange(t *testing.T) {
 				b, _ := json.Marshal(profile)
 				deltaWriteProfile(t, f, b)
 			}
-			f.release = localVersion(t, "v0.2.0", 2)
+			f.release = localVersion(t, "v0.30.27", 2)
 			p, err := f.engine.Prepare(t.Context(), f.release, f.choices)
 			if err != nil {
 				t.Log("refused:", err)
@@ -164,15 +164,15 @@ func TestDeltaLocalCannotReplaceVerifiedAfterRecordChange(t *testing.T) {
 func TestDeltaStaleProfileCannotLowerSchema(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
-	f.release = loadFixture(t, releaseFor(t, "v0.1.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	apply(t, f, prepare(t, f))
 	oldProfile := deltaReadProfile(t, f)
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 	deltaUpgrade(t, f, 1)
 	// An older saved profile survives on another operator workstation, or is
-	// restored from a local backup. Cluster history continues to name v0.2.0.
+	// restored from a local backup. Cluster history continues to name v0.30.27.
 	deltaWriteProfile(t, f, oldProfile)
-	f.release = loadFixture(t, releaseFor(t, "v0.1.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	p, err := f.engine.Prepare(t.Context(), f.release, f.choices)
 	if err != nil {
 		t.Log("refused:", err)
@@ -183,12 +183,12 @@ func TestDeltaStaleProfileCannotLowerSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lower schema reached preview before refusal: %v", err)
 	}
-	t.Fatal("schema 2 -> 1 applied using stale profile despite deployed v0.2.0 history")
+	t.Fatal("schema 2 -> 1 applied using stale profile despite deployed v0.30.27 history")
 }
 func TestDeltaFailedFirstInstallUnknownSchemaRefuses(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 	f.engine.CheckEndpoint = func(context.Context, installer.Profile) error { return fmt.Errorf("interrupted after server start") }
 	p := prepare(t, f)
 	if _, err := f.engine.Apply(t.Context(), p, p.Digest(), nil); err == nil {
@@ -199,7 +199,7 @@ func TestDeltaFailedFirstInstallUnknownSchemaRefuses(t *testing.T) {
 	if err := os.Remove(f.dir + "/installation.json"); err != nil {
 		t.Fatal(err)
 	}
-	f.release = loadFixture(t, releaseFor(t, "v0.1.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	p, err := f.engine.Prepare(t.Context(), f.release, f.choices)
 	if err == nil {
 		p.Close()
@@ -298,10 +298,10 @@ func deltaProfileShapeCase(t *testing.T, shape string) {
 	t.Helper()
 
 	f := setup(t)
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 	apply(t, f, prepare(t, f))
 	deltaChangeProfile(t, f, shape)
-	local := localVersion(t, "v0.2.0", 2)
+	local := localVersion(t, "v0.30.27", 2)
 	before := len(f.charts.Previews)
 	p, err := f.engine.Prepare(t.Context(), local, f.choices)
 	if err == nil {

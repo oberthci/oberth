@@ -80,7 +80,7 @@ func TestRollbackCommandOfflineGrantOverridePrintsRecovery(t *testing.T) {
 	if code := app.run(t.Context(), append(args, "--force-downgrade-without-grant-check")); code != 0 {
 		t.Fatal("offline override failed", code, diagnostic)
 	}
-	if !strings.Contains(out.String(), installer.GrantDowngradeRecovery) || !strings.Contains(out.String(), "Rolled back to v0.1.0") {
+	if !strings.Contains(out.String(), installer.GrantDowngradeRecovery) || !strings.Contains(out.String(), "Rolled back to v0.30.24") {
 		t.Fatal("missing recovery or rollback result", out)
 	}
 }

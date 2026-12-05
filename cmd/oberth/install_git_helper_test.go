@@ -38,7 +38,7 @@ func TestUpgradeRollbackAndInstallRerunKeepTheProfileGitHelperWorking(t *testing
 	}
 	f.wireGitHelper(&app, clients["install"])
 	before = profileKey(t, app)
-	rerunSignedInstall(t, f, "v0.1.0", f.previous)
+	rerunSignedInstall(t, f, "v0.30.24", f.previous)
 	if after := profileKey(t, app); after == before || fileExists(before) {
 		t.Fatal("install rerun failed to rotate the administrator key")
 	}
@@ -76,7 +76,7 @@ func TestUnrepairableGitHelperKeepsItsKeyAndNamesTheRepair(t *testing.T) {
 		t.Fatal("earlier certificate not kept", kept, err)
 	}
 	f.wireGitHelper(&app, clients["bound"])
-	rerunSignedInstall(t, f, "v0.2.0", f.target)
+	rerunSignedInstall(t, f, "v0.30.25", f.target)
 	assertHelperOnProfileKey(t, app, clients["bound"])
 	if kept, err = installer.EarlierCredentials(installedProfile(t, app)); err != nil || len(kept) != 0 {
 		t.Fatal("successful repair left earlier credential files", kept, err)

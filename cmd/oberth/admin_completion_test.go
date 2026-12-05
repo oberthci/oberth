@@ -78,7 +78,7 @@ func TestReadyCompletionHelperFailureNamesRepair(t *testing.T) {
 		t.Fatal("failed helper repair lost the files it still names")
 	}
 	f.wireGitHelper(&app, clients["repaired"])
-	rerunSignedInstall(t, f, "v0.2.0", f.target)
+	rerunSignedInstall(t, f, "v0.30.25", f.target)
 	assertHelperOnProfileKey(t, app, clients["repaired"])
 	if kept, err := installer.EarlierCredentials(installedProfile(t, app)); err != nil || len(kept) != 0 {
 		t.Fatal("successful repair retained earlier files", kept, err)

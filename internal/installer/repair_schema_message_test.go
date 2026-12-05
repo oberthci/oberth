@@ -36,7 +36,7 @@ func TestInterruptedCrossSchemaUpgradeNamesRepairAndManualRecovery(t *testing.T)
 func interruptedCrossSchemaFixture(t *testing.T) (fixture, installer.Maintenance, installer.Release) {
 	t.Helper()
 	f, maintenance := maintenanceFixture(t)
-	target := loadFixture(t, releaseFor(t, "v0.1.0", 2))
+	target := loadFixture(t, releaseFor(t, "v0.30.25", 2))
 	plan, err := maintenance.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)

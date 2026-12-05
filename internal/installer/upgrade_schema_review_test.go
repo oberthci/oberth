@@ -23,7 +23,7 @@ func assertUpgradeSchemaReview(t *testing.T, from, to int, noBackup bool) {
 	t.Helper()
 	f, m := maintenanceFixture(t)
 	m.Options.Schema = from
-	target := loadFixture(t, releaseFor(t, "v0.1.0", to))
+	target := loadFixture(t, releaseFor(t, "v0.30.25", to))
 	p, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{NoBackup: noBackup})
 	if err != nil {
 		t.Fatal(err)

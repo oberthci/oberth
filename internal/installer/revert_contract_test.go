@@ -48,7 +48,7 @@ func verifiedEarlierApply(t *testing.T, port installer.ChartPort) {
 	t.Helper()
 	// Real signed earlier archive, including native dependencies; history itself
 	// is serialized through the Secrets driver in the library case.
-	earlier := loadFixture(t, releaseFor(t, "v0.0.9", 1))
+	earlier := loadFixture(t, releaseFor(t, "v0.30.24", 1))
 	current := loadFixture(t, releaseFixture(t))
 	for _, r := range []installer.Release{earlier, current} {
 		request := installer.ChartRequest{Chart: installer.ReleaseChartForTest(r), Namespace: "oberth", Values: map[string]any{}}
@@ -68,7 +68,7 @@ func verifiedEarlierApply(t *testing.T, port installer.ChartPort) {
 		t.Fatal(err)
 	}
 	h, err := port.Read(t.Context(), "oberth")
-	if err != nil || h.Latest.Version != "v0.0.9" || h.Latest.RollbackID != "owned-operation" {
+	if err != nil || h.Latest.Version != "v0.30.24" || h.Latest.RollbackID != "owned-operation" {
 		t.Fatal(h, err)
 	}
 	if h.Latest.Values["database"].(map[string]any)["file"] != "/var/lib/oberth/restored.db" {

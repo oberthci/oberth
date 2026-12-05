@@ -19,7 +19,7 @@ import (
 func TestOfflineUpgradeReviewsRecordedRepairWithoutContactingStoppedServer(t *testing.T) {
 	base := t.TempDir()
 	engine, charts := offlineInstallEngine(t, base)
-	previous, _ := signedInstallRelease(t, "v0.1.0")
+	previous, _ := signedInstallRelease(t, "v0.30.24")
 	choices := installer.Choices{Context: "chosen"}
 	prepared, err := engine.Prepare(t.Context(), previous, choices)
 	if err != nil {
@@ -30,7 +30,7 @@ func TestOfflineUpgradeReviewsRecordedRepairWithoutContactingStoppedServer(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, dir := signedInstallRelease(t, "v0.2.0")
+	target, dir := signedInstallRelease(t, "v0.30.25")
 	options := stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}
 	maintenance := installer.Maintenance{Engine: engine, Options: options}
 	plan, err := maintenance.PlanUpgrade(t.Context(), target, choices, installer.UpgradeOptions{NoBackup: true})
@@ -43,7 +43,7 @@ func TestOfflineUpgradeReviewsRecordedRepairWithoutContactingStoppedServer(t *te
 		t.Fatal("startup failure not injected")
 	}
 	flags := installationFlags("upgrade")
-	if err = flags.Parse([]string{"--version", "v0.2.0", "--release-dir", dir, "--no-backup", "--dry-run"}); err != nil {
+	if err = flags.Parse([]string{"--version", "v0.30.25", "--release-dir", dir, "--no-backup", "--dry-run"}); err != nil {
 		t.Fatal(err)
 	}
 	requests := 0

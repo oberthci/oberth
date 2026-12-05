@@ -25,7 +25,7 @@ func TestRollbackReviewShowsRecordAndExistingCommandWithoutWrites(t *testing.T) 
 		if (code == 0) != (len(args) > 1) {
 			t.Fatal("review result", code, diagnostic)
 		}
-		for _, text := range []string{record, "Source: v0.1.0; revision 1; schema", "Target: v0.2.0; revision 2; schema", "State: completed"} {
+		for _, text := range []string{record, "Source: v0.30.24; revision 1; schema", "Target: v0.30.25; revision 2; schema", "State: completed"} {
 			if !strings.Contains(out.String(), text) {
 				t.Error("missing record field", text, out)
 			}

@@ -22,7 +22,7 @@ func TestUpgradeBackupsNameVersionTimeKeepThreeAndReportRemoval(t *testing.T) {
 	for i := range 4 {
 		now := time.Date(2026, 11, 20, 12, i, 0, 0, time.UTC)
 		f.engine.Now = func() time.Time { return now }
-		target := loadFixture(t, releaseFor(t, fmt.Sprintf("v0.%d.0", i+1), 1))
+		target := loadFixture(t, releaseFor(t, fmt.Sprintf("v0.30.%d", i+25), 1))
 		plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 		if err != nil {
 			t.Fatal(err)

@@ -25,7 +25,7 @@ type releaseData struct {
 
 func releaseFixture(t *testing.T) releaseData {
 	t.Helper()
-	return releaseFor(t, "v0.1.0", 1)
+	return releaseFor(t, "v0.30.25", 1)
 }
 
 type releaseKey struct {

@@ -20,7 +20,7 @@ import (
 // review, before any change, for the same and for a new version.
 func TestSealedStoreRefusesOrdinaryUpgradeInReview(t *testing.T) {
 	t.Parallel()
-	for _, version := range []string{"", "v0.1.0"} {
+	for _, version := range []string{"", "v0.30.25"} {
 		t.Run("version "+version, func(t *testing.T) {
 			f, m := maintenanceFixture(t)
 			target := f.release
@@ -62,8 +62,8 @@ func TestUnreadableStoreLeavesOrdinaryUpgradeToTheApply(t *testing.T) {
 			t.Fatal("unreadable store was advertised as ready for backup", plan.Plan.Review())
 		}
 		plan.Plan.Close()
-		// Both review reads retain their production ten-second bounds.
-		if elapsed := timeline.Since(started); elapsed != 20*time.Second {
+		// The backup review retains its production ten-second bound.
+		if elapsed := timeline.Since(started); elapsed != 10*time.Second {
 			t.Fatal("store review changed its production bounds", elapsed)
 		}
 	})
@@ -77,7 +77,7 @@ func TestExternalStoreUpgradeReviewOpensNoStore(t *testing.T) {
 	f.choices.Store = &external
 	f.choices.StoreAddress = "https://external.oberth.svc"
 	apply(t, f, prepare(t, f))
-	f.charts.History.Deployed.Version = "v0.0.9"
+	f.charts.History.Deployed.Version = "v0.30.21"
 	f.charts.History.Latest = f.charts.History.Deployed
 	setInstalledMetadata(t, f, "local", 1)
 	source, options := backupFixture(t)

@@ -45,7 +45,7 @@ func composedUpgradeAuditCase(t *testing.T, mode string) {
 	f := newAuditedUpgrade(t, mode)
 	remote := f.server.administratorClient(t)
 	assertUpgradeAudit(t, remote, nil)
-	args := []string{"upgrade", "--version", "v0.2.0", "--release-dir", f.install.target, "--yes"}
+	args := []string{"upgrade", "--version", "v0.30.25", "--release-dir", f.install.target, "--yes"}
 	if mode == "dry run" {
 		args = append(args, "--dry-run")
 	}
@@ -61,7 +61,7 @@ func composedUpgradeAuditCase(t *testing.T, mode string) {
 		t.Fatal("completed upgrade failed", code, f.diagnostic)
 	}
 	if mode == "dry run" {
-		if *f.attempts != 0 || f.install.charts.History.Latest.Version != "v0.1.0" {
+		if *f.attempts != 0 || f.install.charts.History.Latest.Version != "v0.30.24" {
 			t.Fatal("dry run changed installation or audit")
 		}
 		assertUpgradeAudit(t, remote, nil)
@@ -73,7 +73,7 @@ func composedUpgradeAuditCase(t *testing.T, mode string) {
 	}
 	var expected map[string]string
 	if mode != "refused" {
-		expected = map[string]string{"from": "v0.1.0", "to": "v0.2.0", "revision": strconv.Itoa(f.install.charts.History.Latest.Number)}
+		expected = map[string]string{"from": "v0.30.24", "to": "v0.30.25", "revision": strconv.Itoa(f.install.charts.History.Latest.Number)}
 	}
 	assertUpgradeAudit(t, remote, expected)
 	f.assertWarning(t, mode)
@@ -90,7 +90,7 @@ func TestUpgradeAndRollbackAuditWithTheProfileFilesTheyLeave(t *testing.T) {
 	f.install.session.app.config.Transport = native
 	app, _, diagnostic := f.install.rollbackApplication(t)
 	before := f.install.session.profile.AdminCert
-	if code := app.run(t.Context(), []string{"upgrade", "--version", "v0.2.0", "--release-dir", f.install.target, "--yes"}); code != 0 {
+	if code := app.run(t.Context(), []string{"upgrade", "--version", "v0.30.25", "--release-dir", f.install.target, "--yes"}); code != 0 {
 		t.Fatal("upgrade failed", code, diagnostic)
 	}
 	if _, err := os.Stat(before); !os.IsNotExist(err) {
@@ -101,10 +101,10 @@ func TestUpgradeAndRollbackAuditWithTheProfileFilesTheyLeave(t *testing.T) {
 	}
 	remote := f.server.administratorClient(t)
 	revision := strconv.Itoa(f.install.charts.History.Latest.Number)
-	assertUpgradeAudit(t, remote, map[string]string{"from": "v0.1.0", "to": "v0.2.0", "revision": revision})
+	assertUpgradeAudit(t, remote, map[string]string{"from": "v0.30.24", "to": "v0.30.25", "revision": revision})
 	f.install.session.profile = installedProfile(t, app)
 	revision = strconv.Itoa(f.install.charts.History.Latest.Number + 1)
-	for _, line := range []string{"Rolled back to v0.1.0, revision " + revision + ".\n", "Already rolled back to v0.1.0, revision " + revision + ".\n"} {
+	for _, line := range []string{"Rolled back to v0.30.24, revision " + revision + ".\n", "Already rolled back to v0.30.24, revision " + revision + ".\n"} {
 		app, out, diagnostic := f.install.rollbackApplication(t)
 		if code := app.run(t.Context(), []string{"rollback", "--release-dir", f.install.previous, "--yes"}); code != 0 || out.String() != line || diagnostic.Len() != 0 {
 			t.Fatal("rollback did not say what it did", code, out, diagnostic)
@@ -113,13 +113,13 @@ func TestUpgradeAndRollbackAuditWithTheProfileFilesTheyLeave(t *testing.T) {
 		if err := remote.Invoke(t.Context(), "audit_list", apicontract.AuditListArgs{Action: "rollback.completed", Limit: 10}, &page); err != nil || len(page.Records) != 1 {
 			t.Fatal("rollback audit missing or repeated", page.Records, err)
 		}
-		want := map[string]string{"from": "v0.2.0", "to": "v0.1.0", "revision": revision}
+		want := map[string]string{"from": "v0.30.25", "to": "v0.30.24", "revision": revision}
 		var details map[string]string
 		if err := json.Unmarshal([]byte(page.Records[0].Details), &details); err != nil || !reflect.DeepEqual(details, want) {
 			t.Fatal("rollback audit records another change", page.Records[0].Details, err)
 		}
 	}
-	assertUpgradeAudit(t, remote, map[string]string{"from": "v0.1.0", "to": "v0.2.0"})
+	assertUpgradeAudit(t, remote, map[string]string{"from": "v0.30.24", "to": "v0.30.25"})
 }
 
 func newAuditedUpgrade(t *testing.T, mode string) auditedUpgrade {
@@ -182,7 +182,7 @@ func (f auditedUpgrade) assertCompleted(t *testing.T) {
 	if err = json.Unmarshal(raw, &record); err != nil {
 		t.Fatal(err)
 	}
-	if record.State != "completed" || record.Archive == nil || f.install.charts.History.Latest.Version != "v0.2.0" {
+	if record.State != "completed" || record.Archive == nil || f.install.charts.History.Latest.Version != "v0.30.25" {
 		t.Fatal("upgrade completion or backup missing", record.State)
 	}
 	if _, err = os.Stat(record.Archive.Path); err != nil {

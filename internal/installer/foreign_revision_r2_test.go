@@ -31,7 +31,7 @@ func TestFailedLatestCannotHideRunningVersion(t *testing.T) {
 		for _, state := range []release.Status{release.StatusFailed, release.StatusPendingUpgrade} {
 			t.Run(boolText(outside)+"/"+string(state), func(t *testing.T) {
 				f := setup(t)
-				f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+				f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 				apply(t, f, prepare(t, f))
 				store, kc := delta2Native(t, f, false, false)
 				allowForeignDeletion(kc)
@@ -168,7 +168,7 @@ func ordinaryApplyAfterRollbackCase(t *testing.T, interrupted bool) {
 		t.Fatal("ordinary apply kept the superseded rollback point", err)
 	}
 	unchanged()
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 1))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 1))
 	next, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
 	if err != nil {
 		t.Fatal(err)

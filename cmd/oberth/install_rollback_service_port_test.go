@@ -65,7 +65,7 @@ func archivedServicePortMaintenance(t *testing.T) (signedMaintenance, installer.
 	previous, directory := signedInstallArchive(t, "v0.30.17", body)
 	base := t.TempDir()
 	engine, charts := offlineInstallEngine(t, base)
-	choices := installer.Choices{Context: "chosen"}
+	choices := installer.Choices{Context: "chosen", Store: new(false), StoreAddress: "https://external.oberth.svc"}
 	plan, err := engine.Prepare(t.Context(), previous, choices)
 	if err != nil {
 		t.Fatal(err)

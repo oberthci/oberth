@@ -70,12 +70,12 @@ func localVersion(t *testing.T, version string, schema int) installer.Release {
 func TestLocalReleaseTransitions(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
-	f.release = localVersion(t, "v0.2.0", 2)
+	f.release = localVersion(t, "v0.30.27", 2)
 	apply(t, f, prepare(t, f))
 	if f.charts.History.Latest.Kind != "local" {
 		t.Fatal("local version metadata missing")
 	}
-	f.release = localVersion(t, "v0.2.0", 2)
+	f.release = localVersion(t, "v0.30.27", 2)
 	p := prepare(t, f)
 	if !strings.Contains(strings.Join(p.Review(), "\n"), "unverified local chart") {
 		t.Fatal("local warning is not a separate review line")
@@ -95,13 +95,13 @@ func installRerunSchemaCase(t *testing.T, local bool) {
 	t.Helper()
 	f := setup(t)
 	if !local {
-		f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+		f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 	}
 	apply(t, f, prepare(t, f))
 	if local {
 		f.release = localVersion(t, "dev-older", 1)
 	} else {
-		f.release = loadFixture(t, releaseFor(t, "v0.1.0", 1))
+		f.release = loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	}
 	before, err := os.ReadFile(f.dir + "/installation.json")
 	if err != nil {
@@ -143,7 +143,7 @@ func TestInstalledReleaseWithoutSchemaRequiresMaintenance(t *testing.T) {
 	f := setup(t)
 	apply(t, f, prepare(t, f))
 	setInstalledMetadata(t, f, "local", 0)
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 	if p, err := f.engine.Prepare(t.Context(), f.release, f.choices); err == nil {
 		p.Close()
 		t.Fatal("unknown database schema allowed a version change")
@@ -152,12 +152,12 @@ func TestInstalledReleaseWithoutSchemaRequiresMaintenance(t *testing.T) {
 
 func verifyLocalCannotReplaceReleased(t *testing.T, f fixture) {
 	t.Helper()
-	f.release = loadFixture(t, releaseFor(t, "v0.2.0", 2))
+	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 	apply(t, f, prepare(t, f))
 	if f.charts.History.Latest.Kind != "verified" {
 		t.Fatal("verified install lost provenance")
 	}
-	f.release = localVersion(t, "v0.2.0", 2)
+	f.release = localVersion(t, "v0.30.27", 2)
 	before, err := os.ReadFile(f.dir + "/installation.json")
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestLocalChartRequiresKnownMatchingProvenance(t *testing.T) {
 func TestApprovalBindsLocalChartWarning(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
-	fixture := releaseFor(t, "v0.2.0", 2)
+	fixture := releaseFor(t, "v0.30.27", 2)
 	path := f.dir + "/local.tgz"
 	if err := os.WriteFile(path, fixture.files["oberth.tgz"].Data, 0600); err != nil {
 		t.Fatal(err)

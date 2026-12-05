@@ -110,8 +110,9 @@ An orphaned resumed Workflow needs its `oberth.ci/run-record` finalizer removed 
 ### v0.30.22 writer policy
 External stores: use the configured CA, `secret_store.writer_role` and `secret_store.kv_mount`.
 Session needs Check and self-revocation; scope policy writes to `sys/policies/acl/<writer_role>`.
-GET `/v1/sys/policies/acl/<writer_role>`; compare `data.policy` bytes with `writerPolicyV03021`
-in [the pinned policy](../internal/secretstore/writer_upgrade.go), replacing `%s` with `<kv_mount>`.
+Bundled stores before v0.30.22: install fresh and restore a full backup ([recipe](#back-up)).
+GET `/v1/sys/policies/acl/<writer_role>`; compare `data.policy` bytes with `previousWriterPolicy`
+in [the exact old policy](../internal/secretstore/external_writer_policy_test.go); use `<kv_mount>`.
 Current text needs no update; unknown drift needs review, never this overwrite recipe.
 For exact old text only, POST the same URL with JSON field `policy` set to these two lines
 (substitute `<kv_mount>`, join with a newline, no trailing newline):
@@ -162,19 +163,18 @@ PVC/schedule; apply in the Restricted server namespace. No profile/kubeconfig/de
 mounted. The Job retries 503s six times (1–16s waits), with two Pod retries. `oberth system status`
 shows jobs/missed runs/last success. Bootstrap grants snapshot access; legacy stores need a store
 admin (`--token-file`). Rollback keeps `oberth-backup`; schema changes fail Jobs until upgrade.
-For a saved share, set `disable_unauthed_generate_root_endpoints=false`, restart/unseal, run:
+For saved shares, set `disable_unauthed_generate_root_endpoints=false` only briefly: restart/unseal,
+run setup below, restore `true`, then restart/unseal again (OpenBao guidance, native API below):
 `oberth secretstore setup --backup-only --config <config> --ca-file <ca> --unseal-file <share>` OTP
 stays in memory. Public `<share>.backup-setup.json` records store/nonce before root generation. Keep
-the original share at `~/.config/oberth/<profile>/recovery` in its writable persistent directory,
-beside upgrade's `writer-policy-setup.json`; both operations check both receipts. Config/CA may be
-elsewhere; setup also checks `<config>.backup-setup.json` and peers there.
-Rejected or unfinished attempts need cancellation only. Uncertain replies block setup and upgrade.
+the share at `~/.config/oberth/<profile>/recovery` in a writable persistent directory. Setup checks
+backup receipts beside it and `<config>.backup-setup.json`; config/CA may be elsewhere.
+Rejected or unfinished attempts need cancellation only. Uncertain replies block setup.
 Revocation removes the receipt. `DELETE sys/generate-root/attempt` cancels unfinished generation
 only. For uncertain issuance, obtain a separate native quorum session; keep OTP/reply private.
-`LIST auth/token/accessors`; `POST auth/token/lookup-accessor` with each `accessor`. Coordinate with
-root-session owners; `POST auth/token/revoke-accessor` for all other root-policy accessors. Revoke
-cleanup access last (`POST auth/token/revoke-self`), remove the receipt, retry, restore listener
-`true`, restart/unseal. Lost issued replies/accessors cannot be recovered by nonce.
+`LIST auth/token/accessors`; `POST auth/token/lookup-accessor` for each `accessor`; coordinate with
+root owners. `POST auth/token/revoke-accessor` for other root-policy accessors; revoke cleanup last
+(`POST auth/token/revoke-self`); remove receipt/retry. Lost replies/accessors lack nonce recovery.
 [Native API](https://openbao.org/docs/api/system/generate-root/). Or use `--token-file <session>`
 and revoke it afterward. Grant read/create/update only on `sys/policies/acl/oberth-backup` and
 `auth/<auth-mount>/role/oberth-backup`; drift refuses. Restore needs signed matching-schema/protocol

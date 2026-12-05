@@ -29,7 +29,7 @@ func releaseStateCase(t *testing.T, state, action string) {
 		apply(t, f, prepare(t, f))
 		values := f.charts.History.Latest.Values
 		f.charts.History = installer.History{}
-		f.charts.History.Latest = installer.Revision{Number: 1, Status: state, Kind: "verified", Version: "v0.1.0", Values: values}
+		f.charts.History.Latest = installer.Revision{Number: 1, Status: state, Kind: "verified", Version: "v0.30.25", Values: values}
 		f.release = loadFixture(t, releaseFixture(t))
 	}
 	p, err := f.engine.Prepare(t.Context(), f.release, f.choices)
