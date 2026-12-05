@@ -74,10 +74,16 @@ func (m Maintenance) unreadableGrantDowngrade(ctx context.Context, target string
 
 // Require three failed metadata dials across at least 30 seconds. A brief pod
 // restart cannot authorize bypass, nor can a slow or responding HTTP server.
-var unreadableServerProbe = [3]time.Duration{0, 10 * time.Second, 20 * time.Second}
+func unreadableServerProbe() [3]time.Duration {
+	return [3]time.Duration{0, 10 * time.Second, 20 * time.Second}
+}
 
 func (m Maintenance) confirmUnreadableServer(ctx context.Context) error {
-	for _, delay := range unreadableServerProbe {
+	delays := unreadableServerProbe()
+	if m.probeDelays != nil {
+		delays = *m.probeDelays
+	}
+	for _, delay := range delays {
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():

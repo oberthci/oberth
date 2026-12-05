@@ -14,17 +14,16 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func shortUnreadableServerProbe(t *testing.T) {
+func shortUnreadableServerProbe(t *testing.T, m *installer.Maintenance) {
 	t.Helper()
-	production, restore := installer.UnreadableServerProbeForTest([3]time.Duration{0, time.Millisecond, time.Millisecond})
-	t.Cleanup(restore)
+	production := installer.UnreadableServerProbeForTest()
 	if production[1]+production[2] < 30*time.Second || production[0] != 0 {
 		t.Fatal("bypass probe no longer spans 30 seconds", production)
 	}
+	m.ShortenUnreadableServerProbeForTest([3]time.Duration{0, time.Millisecond, time.Millisecond})
 }
 
 func TestRollbackGrantOverrideRequiresUnreadableServer(t *testing.T) {
-	shortUnreadableServerProbe(t)
 	for _, tc := range []struct{ mode, code string }{
 		{"offline", ""}, {"timeout", "authority-read"}, {"readable", "authority-override"}, {"delegations", "authority-override"},
 		{"forbidden", "authority-read"}, {"bad-reply", "authority-read"}, {"no-warning", "wiring"},
@@ -33,6 +32,7 @@ func TestRollbackGrantOverrideRequiresUnreadableServer(t *testing.T) {
 		t.Run(tc.mode, func(t *testing.T) {
 			f, m := grantRollbackFixture(t, "v0.30.28")
 			m.ForceDowngradeWithoutGrantCheck = true
+			shortUnreadableServerProbe(t, &m)
 			reads := 0
 			m.AuthorityGrants = func(context.Context) ([]stateport.GrantChange, error) {
 				reads++
@@ -100,9 +100,9 @@ func TestGrantOverrideRefusesUnnecessaryDowngrade(t *testing.T) {
 }
 
 func TestGrantOverrideRequiresRecoveryOutput(t *testing.T) {
-	shortUnreadableServerProbe(t)
 	_, m := grantRollbackFixture(t, "v0.30.28")
 	m.ForceDowngradeWithoutGrantCheck = true
+	shortUnreadableServerProbe(t, &m)
 	m.AuthorityGrants = func(context.Context) ([]stateport.GrantChange, error) { return nil, offlineGrantServer() }
 	m.LiveState = func(context.Context) (stateport.Options, error) { return stateport.Options{}, offlineGrantServer() }
 	m.DowngradeWarning = func(string) error { return errors.New("output unavailable") }

@@ -37,10 +37,10 @@ func FullArchiveForTest(c BackupConfig) BackupConfig {
 	return c
 }
 
-// UnreadableServerProbeForTest replaces the bypass probe delays and returns the
-// production delays, so tests can keep the 30-second rule without waiting it.
-func UnreadableServerProbeForTest(delays [3]time.Duration) (production [3]time.Duration, restore func()) {
-	previous := unreadableServerProbe
-	unreadableServerProbe = delays
-	return previous, func() { unreadableServerProbe = previous }
+// UnreadableServerProbeForTest returns the production bypass probe delays.
+func UnreadableServerProbeForTest() [3]time.Duration { return unreadableServerProbe() }
+
+// ShortenUnreadableServerProbeForTest replaces the probe delays for one value.
+func (m *Maintenance) ShortenUnreadableServerProbeForTest(delays [3]time.Duration) {
+	m.probeDelays = &delays
 }

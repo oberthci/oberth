@@ -12,6 +12,7 @@ import (
 )
 
 type Maintenance struct {
+	probeDelays     *[3]time.Duration // tests only; nil keeps the 30-second rule
 	Engine          *Engine
 	ReleaseFiles    func(context.Context, string) (fs.FS, error)
 	LiveState       func(context.Context) (stateport.Options, error)
