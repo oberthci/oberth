@@ -126,6 +126,9 @@ func queryValue(value string, schema apicontract.Schema) (any, error) {
 	case "integer":
 		return strconv.ParseInt(value, 10, 64)
 	case "array":
+		if value == "" {
+			return []string{}, nil
+		}
 		return strings.Split(value, ","), nil
 	}
 	return value, nil

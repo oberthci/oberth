@@ -6,9 +6,6 @@ type Empty struct{}
 type UpstreamViewArgs struct {
 	Upstreams *string `json:"upstreams,omitempty" desc:"Select comma-separated upstream names, empty for none, or * for all authorized upstreams." sensitive:"false" position:"0"`
 }
-
-// Issue workspace reads share selectors across MCP, CLI and HTTP.
-type IssueListViewArgs = IssueListArgs
 type IDArgs struct {
 	ID string `json:"id" required:"true" desc:"Select the exact authorized run ID." sensitive:"false" position:"1"`
 }

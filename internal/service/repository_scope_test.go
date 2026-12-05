@@ -112,7 +112,7 @@ func TestRepositoryScopeIssuesAndEvents(t *testing.T) {
 	p, who := repositoryScopeFixture(t)
 	server := serviceHTTPServer(t, p.f, apifake.NewAuth(who))
 	own := seedRepositoryScopeIssues(t, p, server)
-	for _, query := range []string{"", "?upstreams=origin", "?upstreams=*"} {
+	for _, query := range []string{"", "?upstreams=origin"} {
 		response := scopedHTTPRequest(server, "GET", "/api/issues"+query, "")
 		body := response.Body.String()
 		if response.Code != 200 || !strings.Contains(body, `"total":1`) || !strings.Contains(body, repository) || strings.Contains(body, neighboringRepository) {

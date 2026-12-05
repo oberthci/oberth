@@ -36,7 +36,7 @@ for (const selection of [null, ['mirror'], [], ['empty','mirror','origin']]) {
  assert.equal(reads.length,1);
  let url=new URL(reads[0],'https://oberth.invalid');
  assert.equal(url.pathname,'/api/issues');
- assert.equal(url.searchParams.get('upstreams'),selection===null?'*':selection.join(','));
+ assert.equal(url.searchParams.get('upstreams'),selection===null?null:selection.join(','));
  for (const [key,value] of Object.entries(choice)) assert.equal(url.searchParams.get(key),String(value));
  assert.equal(url.searchParams.get('limit'),'50');
  reads.length=0;

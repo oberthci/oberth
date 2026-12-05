@@ -108,12 +108,16 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 	}), nil
 }
 func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
-	return s.prepareIssueListView(ctx, c, q)
-}
-func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListViewArgs, selected []string) (apicontract.Call[apicontract.IssuePage], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_list")
 	if e != nil {
 		return nil, e
+	}
+	// Omitted upstreams select all; a list, even an empty one, only narrows.
+	selected := slices.Clone(q.Upstreams)
+	slices.Sort(selected)
+	selected = slices.Compact(selected)
+	if slices.ContainsFunc(selected, func(name string) bool { return reponame.ValidateUpstreamName(name) != nil }) {
+		return nil, bad("upstreams")
 	}
 	if q.Repo != "" {
 		r, err := s.resolveRepo(ctx, a, q.Repo)
@@ -136,7 +140,6 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		return nil, err
 	}
 	f.Windows = windows
-	selected = slices.Clone(selected)
 	return bounded(func(ctx context.Context) (apicontract.IssuePage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "issue_list"}, func(ctx context.Context, a actor.Actor) (apicontract.IssuePage, error) {
 			scope := selectedIssueScope(a, selected)
@@ -382,7 +385,7 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 func issueSelectors(f model.IssueFilter) error {
 	var errs []error
 	errs = append(errs, issuePagingSelectors(f))
-	if f.WorkspaceMilestone < 0 {
+	if f.WorkspaceMilestone < 0 || f.WorkspaceMilestone > 0 && !f.Workspace {
 		errs = append(errs, bad("workspace_milestone"))
 	}
 	if f.Milestone < 0 {

@@ -29,7 +29,6 @@ func TestHTTPUpstreamIssuePagesIntersectAuthority(t *testing.T) {
 			}
 			for _, test := range []upstreamIssuePageCase{
 				{"all", "", adminCaller(), 126, 50, 126, 77, 0, 77, 0},
-				{"explicit all", "&upstreams=*", adminCaller(), 126, 50, 126, 77, 0, 77, 0},
 				{"origin first", "&upstreams=origin", adminCaller(), 61, 50, 126, 12, 0, 12, 0},
 				{"origin older", "&upstreams=origin&before=12", adminCaller(), 61, 11, 11, 1, 50, 0, 11},
 				{"origin newer", "&upstreams=origin&after=11", adminCaller(), 61, 50, 126, 12, 0, 12, 0},

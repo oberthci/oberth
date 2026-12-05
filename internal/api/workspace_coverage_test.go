@@ -148,7 +148,7 @@ func checkWorkspaceInputs(t *testing.T) {
 			t.Errorf("authored patch field lacks MCP write: %s", name)
 		}
 	}
-	for _, typ := range []reflect.Type{reflect.TypeFor[apicontract.IssueListViewArgs](), reflect.TypeFor[model.IssueFilter]()} {
+	for _, typ := range []reflect.Type{reflect.TypeFor[apicontract.IssueListArgs](), reflect.TypeFor[model.IssueFilter]()} {
 		for _, name := range ownWorkspaceFields(typ) {
 			if schemas["issue_list"][name] == nil {
 				t.Errorf("workspace selector lacks MCP read: %s", name)

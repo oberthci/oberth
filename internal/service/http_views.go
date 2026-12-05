@@ -12,7 +12,7 @@ import (
 // Views supplies the HTTP reads through the same authority and log owners as tools.
 func (s *Service) Views() apicontract.Views {
 	return apicontract.Views{
-		Counts: bindTool(s.prepareCounts), Issues: bindTool(s.prepareIssueListView), Containers: bindTool(s.prepareContainers), ContainerLog: bindTool(s.prepareContainerLog),
+		Counts: bindTool(s.prepareCounts), Issues: bindTool(s.PrepareIssueList), Containers: bindTool(s.prepareContainers), ContainerLog: bindTool(s.prepareContainerLog),
 	}
 }
 func (s *Service) prepareCounts(ctx context.Context, c apicontract.Caller, q apicontract.UpstreamViewArgs) (apicontract.Call[apicontract.RunCounts], error) {
@@ -39,14 +39,6 @@ func (s *Service) prepareCounts(ctx context.Context, c apicontract.Caller, q api
 		scope = within(scope, names)
 	}
 	return bounded(func(ctx context.Context) (apicontract.RunCounts, error) { return s.countRuns(ctx, scope) }), nil
-}
-
-func (s *Service) prepareIssueListView(ctx context.Context, c apicontract.Caller, q apicontract.IssueListViewArgs) (apicontract.Call[apicontract.IssuePage], error) {
-	selected, err := selectedUpstreams(q.Upstreams)
-	if err != nil {
-		return nil, err
-	}
-	return s.prepareIssueList(ctx, c, q, selected)
 }
 
 // nil is All; an allocated empty selection is None. Unknown names can only

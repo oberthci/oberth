@@ -44,23 +44,23 @@ type IssueGetManyArgs struct {
 }
 
 type IssueListArgs struct {
-	WorkspaceMilestone int64   `json:"workspace_milestone,omitempty" desc:"With workspace, read progress only for this milestone." min:"0" sensitive:"false" position:"0"`
-	Workspace          bool    `json:"workspace,omitempty" desc:"Include milestone progress and omit milestone records from the issue rows." sensitive:"false" position:"0"`
-	Unassigned         bool    `json:"unassigned,omitempty" desc:"Show issues without a milestone." sensitive:"false" position:"0"`
-	Upstreams          *string `json:"upstreams,omitempty" desc:"Select comma-separated upstream names, empty for none, or * for all authorized upstreams." sensitive:"false" position:"0"`
-	Milestone          int64   `json:"milestone,omitempty" desc:"Filter by milestone, including issues in its child milestones; zero omits this filter." min:"0" sensitive:"false" position:"0"`
-	Label              string  `json:"label,omitempty" desc:"Filter by one normalized label." sensitive:"false" position:"0"`
-	ActiveStaleAfter   string  `json:"active_stale_after,omitempty" desc:"Active-issue stale window; never changes locks." sensitive:"false" position:"0"`
-	After              int64   `json:"after,omitempty" desc:"Continue a newer page using the newer-page cursor from the preceding reply." min:"0" sensitive:"false" position:"0"`
-	Before             int64   `json:"before,omitempty" desc:"Older-page record-ID cursor from the reply." min:"0" sensitive:"false" position:"0"`
-	Kind               string  `json:"kind,omitempty" desc:"Choose manual, ci or milestone; milestones are excluded unless explicitly requested." sensitive:"false" position:"0"`
-	Limit              int     `json:"limit,omitempty" desc:"Page size; continue with the returned cursor." min:"1" max:"50" sensitive:"false" position:"0"`
-	Query              string  `json:"query,omitempty" desc:"Search the authorized issue metadata before pagination." sensitive:"false" position:"0"`
-	Repo               string  `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
-	Stale              bool    `json:"stale,omitempty" desc:"List only open issues left unchanged for their whole stale window." sensitive:"false" position:"0"`
-	StaleAfter         string  `json:"stale_after,omitempty" desc:"General stale window for issue observations." sensitive:"false" position:"0"`
-	State              string  `json:"state,omitempty" desc:"Choose the state used by this operation; omit it to use the service policy." sensitive:"false" position:"0"`
-	WorkStatus         string  `json:"work_status,omitempty" desc:"Filter by todo, active, waiting, review, landed or released; delivery states are observed." sensitive:"false" position:"0"`
+	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"With workspace, read progress only for this milestone." min:"0" sensitive:"false" position:"0"`
+	Workspace          bool     `json:"workspace,omitempty" desc:"Include milestone progress and omit milestone records from the issue rows." sensitive:"false" position:"0"`
+	Unassigned         bool     `json:"unassigned,omitempty" desc:"Show issues without a milestone." sensitive:"false" position:"0"`
+	Upstreams          []string `json:"upstreams,omitempty" desc:"Select issues under these upstream names; omission includes every authorized upstream and an empty list none." maxItems:"32" sensitive:"false" position:"0"`
+	Milestone          int64    `json:"milestone,omitempty" desc:"Filter by milestone, including issues in its child milestones; zero omits this filter." min:"0" sensitive:"false" position:"0"`
+	Label              string   `json:"label,omitempty" desc:"Filter by one normalized label." sensitive:"false" position:"0"`
+	ActiveStaleAfter   string   `json:"active_stale_after,omitempty" desc:"Active-issue stale window; never changes locks." sensitive:"false" position:"0"`
+	After              int64    `json:"after,omitempty" desc:"Continue a newer page using the newer-page cursor from the preceding reply." min:"0" sensitive:"false" position:"0"`
+	Before             int64    `json:"before,omitempty" desc:"Older-page record-ID cursor from the reply." min:"0" sensitive:"false" position:"0"`
+	Kind               string   `json:"kind,omitempty" desc:"Choose manual, ci or milestone; milestones are excluded unless explicitly requested." sensitive:"false" position:"0"`
+	Limit              int      `json:"limit,omitempty" desc:"Page size; continue with the returned cursor." min:"1" max:"50" sensitive:"false" position:"0"`
+	Query              string   `json:"query,omitempty" desc:"Search the authorized issue metadata before pagination." sensitive:"false" position:"0"`
+	Repo               string   `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	Stale              bool     `json:"stale,omitempty" desc:"List only open issues left unchanged for their whole stale window." sensitive:"false" position:"0"`
+	StaleAfter         string   `json:"stale_after,omitempty" desc:"General stale window for issue observations." sensitive:"false" position:"0"`
+	State              string   `json:"state,omitempty" desc:"Choose the state used by this operation; omit it to use the service policy." sensitive:"false" position:"0"`
+	WorkStatus         string   `json:"work_status,omitempty" desc:"Filter by todo, active, waiting, review, landed or released; delivery states are observed." sensitive:"false" position:"0"`
 }
 
 type IssueLockArgs struct {

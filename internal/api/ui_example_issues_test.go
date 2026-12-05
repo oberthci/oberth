@@ -106,13 +106,13 @@ func exampleCount(c *model.IssueCounts, v model.Issue) {
 	}
 }
 
-func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.IssueListViewArgs, apicontract.IssuePage] {
-	return func(ctx context.Context, who apicontract.Caller, q apicontract.IssueListViewArgs) (apicontract.Call[apicontract.IssuePage], error) {
+func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.IssueListArgs, apicontract.IssuePage] {
+	return func(ctx context.Context, who apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
 		selected := issues
-		if q.Upstreams != nil && *q.Upstreams != "*" {
+		if q.Upstreams != nil {
 			selected = []model.Issue{}
 			for _, issue := range issues {
-				if issue.Upstream == "" || slices.Contains(strings.Split(*q.Upstreams, ","), issue.Upstream) {
+				if issue.Upstream == "" || slices.Contains(q.Upstreams, issue.Upstream) {
 					selected = append(selected, issue)
 				}
 			}

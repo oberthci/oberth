@@ -22,9 +22,9 @@ func TestIssueWorkspaceMCPArguments(t *testing.T) {
 	if !slices.Equal(q.Labels, []string{"ready"}) {
 		t.Fatal(q)
 	}
-	assertSuccess(t, rpc(f, "issue_list", map[string]any{"milestone": 7, "label": "ready", "kind": "manual", "workspace": true, "workspace_milestone": 7, "unassigned": true, "upstreams": "origin"}))
+	assertSuccess(t, rpc(f, "issue_list", map[string]any{"milestone": 7, "label": "ready", "kind": "manual", "workspace": true, "workspace_milestone": 7, "unassigned": true, "upstreams": []string{"origin"}}))
 	listed, _, _ := f.bindings.IssueList.Handler.(*fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]).Observed()
-	want := apicontract.IssueListArgs{Milestone: 7, Label: "ready", Kind: "manual", Workspace: true, WorkspaceMilestone: 7, Unassigned: true, Upstreams: new("origin")}
+	want := apicontract.IssueListArgs{Milestone: 7, Label: "ready", Kind: "manual", Workspace: true, WorkspaceMilestone: 7, Unassigned: true, Upstreams: []string{"origin"}}
 	if !reflect.DeepEqual(listed[0], want) {
 		t.Fatal(listed)
 	}

@@ -47,11 +47,11 @@ func TestIssueWorkspaceListFlags(t *testing.T) {
 	list := &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{}
 	b.IssueList.Handler = list
 	app, _, diagnostic := fixture(t, b)
-	if code := app.run(t.Context(), []string{"issue", "list", "--milestone", "7", "--label", "verified in walk", "--kind", "manual", "--workspace", "--workspace-milestone", "7", "--unassigned", "--upstreams", "origin"}); code != 0 {
+	if code := app.run(t.Context(), []string{"issue", "list", "--milestone", "7", "--label", "verified in walk", "--kind", "manual", "--workspace", "--workspace-milestone", "7", "--unassigned", "--upstreams", `["origin"]`}); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
 	lists, _, _ := list.Observed()
-	if lists[0].Milestone != 7 || lists[0].Label != "verified in walk" || !lists[0].Workspace || !lists[0].Unassigned || lists[0].WorkspaceMilestone != 7 || lists[0].Upstreams == nil || *lists[0].Upstreams != "origin" {
+	if lists[0].Milestone != 7 || lists[0].Label != "verified in walk" || !lists[0].Workspace || !lists[0].Unassigned || lists[0].WorkspaceMilestone != 7 || !slices.Equal(lists[0].Upstreams, []string{"origin"}) {
 		t.Fatal(lists)
 	}
 }

@@ -84,5 +84,7 @@ async function upstreamCounts(signal) {
  return get("/api/runs/counts?" + upstreamParams(), signal);
 }
 async function upstreamIssues(choice, signal) {
- return get("/api/issues?" + upstreamParams({limit: 50, ...choice}), signal);
+ const query = upstreamParams({limit: 50, ...choice});
+ if (upstreamSelection === null) query.delete("upstreams");
+ return get("/api/issues?" + query, signal);
 }
