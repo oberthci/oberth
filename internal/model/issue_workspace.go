@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -77,16 +78,9 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	if err := v.validateWorkspace(); err != nil {
 		return issue, err
 	}
-	if issue.Kind != IssueManual && (v.Repo != nil || v.Branch != nil) {
-		problem := publicerr.New(publicerr.InvalidInput, "code requires a manual issue", "Change code associations only on manual issues.", nil)
-		problem.Detail = "Use issue_update repo and branch on a manual issue; CI code follows its run and milestones group issues."
-		return issue, problem
-	}
-	if v.Repo != nil {
-		issue.Repo = *v.Repo
-	}
-	if v.Branch != nil {
-		issue.Branch = *v.Branch
+	issue, err := v.applyCode(issue)
+	if err != nil {
+		return issue, err
 	}
 	if v.Labels != nil {
 		issue.Labels = v.Labels
@@ -106,17 +100,38 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	return issue.NormalizeWorkspace()
 }
 
-func (v Issue) NormalizeWorkspace() (Issue, error) {
-	var errs []error
-	var err error
-	if v.Branch != "" {
-		if !strings.HasPrefix(v.Branch, "refs/") {
-			v.Branch = "refs/heads/" + v.Branch
-		}
-		if v.Repo == "" || !strings.HasPrefix(v.Branch, "refs/heads/") {
-			errs = append(errs, workspaceInvalid("invalid issue branch", "Choose a branch in the issue repository."))
-		}
+// applyCode changes the repository and branch of a manual issue only, and
+// lets no upstream move leave an issue's repository behind.
+func (v IssuePatch) applyCode(issue Issue) (Issue, error) {
+	if issue.Kind != IssueManual && (v.Repo != nil || v.Branch != nil) {
+		problem := publicerr.New(publicerr.InvalidInput, "code requires a manual issue", "Change code associations only on manual issues.", nil)
+		problem.Detail = "Use issue_update repo and branch on a manual issue; CI code follows its run and milestones group issues."
+		return issue, problem
 	}
+	if v.Upstream != nil {
+		issue.Upstream = *v.Upstream
+	}
+	if v.Repo != nil {
+		issue.Repo = *v.Repo
+	}
+	if v.Branch != nil {
+		issue.Branch = *v.Branch
+	}
+	if v.Upstream != nil && issue.outsideUpstream() {
+		return issue, issue.codeInvalid(repoOutsideUpstream, "Choose a repository in the issue upstream.")
+	}
+	return issue, nil
+}
+
+const repoOutsideUpstream = "repo is outside the issue upstream"
+
+func (v Issue) outsideUpstream() bool {
+	return v.Repo != "" && strings.SplitN(v.Repo, "/", 2)[0] != v.Upstream
+}
+
+func (v Issue) NormalizeWorkspace() (Issue, error) {
+	v, errs := v.normalizeCode()
+	var err error
 	v.Labels, err = NormalizeIssueLabels(v.Labels)
 	errs = append(errs, err, issueDue(v.Due))
 	if v.Milestone != nil && *v.Milestone <= 0 {
@@ -129,6 +144,42 @@ func (v Issue) NormalizeWorkspace() (Issue, error) {
 		errs = append(errs, workspaceInvalid("milestones belong to an upstream", "Omit the repository on a milestone."))
 	}
 	return v, errors.Join(errs...)
+}
+
+// normalizeCode qualifies the branch and requires its repository. A manual
+// issue's repository lies inside its upstream on every write; a CI issue's
+// pair comes from its run and is checked when its upstream moves.
+func (v Issue) normalizeCode() (Issue, []error) {
+	var errs []error
+	if v.Branch != "" {
+		if !strings.HasPrefix(v.Branch, "refs/") {
+			v.Branch = "refs/heads/" + v.Branch
+		}
+		if v.Repo == "" || !strings.HasPrefix(v.Branch, "refs/heads/") {
+			errs = append(errs, v.codeInvalid("invalid issue branch", "Choose a branch in the issue repository."))
+		}
+	}
+	if v.Kind == IssueManual && v.outsideUpstream() {
+		errs = append(errs, v.codeInvalid(repoOutsideUpstream, "Choose a repository in the issue upstream."))
+	}
+	return v, errs
+}
+
+func (v Issue) codeInvalid(reason, remedy string) error {
+	problem := publicerr.New(publicerr.InvalidInput, reason, remedy, nil)
+	problem.Detail = v.CodeNext()
+	return problem
+}
+
+// CodeNext names the call that gives this issue a valid repository and branch.
+func (v Issue) CodeNext() string {
+	switch {
+	case v.ID == 0:
+		return "Next: issue_create with repo and branch; the repository sets the upstream."
+	case v.Kind != IssueManual:
+		return fmt.Sprintf("Next: issue_get {\"id\":%d}; its repository and upstream follow its run.", v.ID)
+	}
+	return fmt.Sprintf("Next: issue_update {\"id\":%d,\"expected_revision\":%d,\"repo\":\"<repository in %s>\",\"branch\":\"<branch>\"}", v.ID, v.Revision, v.Upstream)
 }
 
 // ValidateMilestoneLink checks a candidate against records read in one transaction.

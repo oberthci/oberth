@@ -111,3 +111,28 @@ func TestMilestoneLinkValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestIssueRepositoryStaysInsideUpstream(t *testing.T) {
+	outside := func(err error, next string) bool {
+		problem := publicerr.Classify(err)
+		return err != nil && problem.Reason() == "repo is outside the issue upstream" && strings.Contains(problem.Detail, next)
+	}
+	manual := Issue{ID: 3, Revision: 2, Kind: IssueManual, Upstream: "origin", Repo: "other/team/repo"}
+	if _, err := manual.NormalizeWorkspace(); !outside(err, `issue_update {"id":3,"expected_revision":2,"repo":"<repository in origin>"`) {
+		t.Fatal(err)
+	}
+	if _, err := (Issue{Kind: IssueManual, Upstream: "origin", Repo: "other/team/repo"}).NormalizeWorkspace(); !outside(err, "issue_create") {
+		t.Fatal(err)
+	}
+	// A CI record's pair follows its run: other edits pass, a move is checked.
+	ci := Issue{ID: 4, Kind: IssueCI, Upstream: "moved", Repo: "origin/team/repo"}
+	if _, err := (IssuePatch{Labels: []string{"seen"}}).ApplyWorkspace(ci); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (IssuePatch{Upstream: new("other")}).ApplyWorkspace(ci); !outside(err, `issue_get {"id":4}`) {
+		t.Fatal(err)
+	}
+	if v, err := (IssuePatch{Upstream: new("origin")}).ApplyWorkspace(ci); err != nil || v.Upstream != "origin" {
+		t.Fatal(v, err)
+	}
+}

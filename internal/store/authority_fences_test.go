@@ -92,7 +92,7 @@ func TestUpstreamReferencesAndForeignOrganization(t *testing.T) {
 	} {
 		requireCode(t, operation(), publicerr.NotFound)
 	}
-	_, err = s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "history", Repo: r.Canonical})
+	_, err = s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "history", Upstream: r.Upstream, Repo: r.Canonical})
 	requireOK(t, err)
 	requireCode(t, s.RemoveRepository(t.Context(), a, r.ID), publicerr.Conflict)
 }

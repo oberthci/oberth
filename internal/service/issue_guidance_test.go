@@ -78,7 +78,7 @@ func TestIssueClaimConflictNamesReadBeforeRetry(t *testing.T) {
 func TestIssueIncompleteDeliverySurvivesAllReads(t *testing.T) {
 	p := people(t)
 	visible := evidenceIssue(t, p, repository)
-	hidden := evidenceIssue(t, p, "private/team/repo")
+	hidden := createTask(t, p, "origin", "no code")
 	p.f.c.People.Issues = unavailableDeliveryStore{p.state}
 	p.f.restart(t)
 	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: visible.ID})
@@ -94,7 +94,7 @@ func TestIssueIncompleteDeliverySurvivesAllReads(t *testing.T) {
 	if page.Issues[0].Issue.Delivery != "unknown" || page.Issues[1].Issue.Delivery != "" || page.Issues[2].Error == nil {
 		t.Fatal(page)
 	}
-	// Empty delivery remains distinct from failed observation, including hidden code.
+	// Empty delivery remains distinct from failed observation.
 	if page.Issues[0].Issue.WorkStatus != model.IssueTodo {
 		t.Fatal(page)
 	}

@@ -49,8 +49,13 @@ func TestIssueEvidenceBatchAndRepositoryAuthorization(t *testing.T) {
 	p.f.restart(t)
 	first := evidenceIssue(t, p, repository)
 	evidenceIssue(t, p, repository)
-	// An issue's upstream visibility is not authority for its linked code.
-	hidden := evidenceIssue(t, p, "private/team/repo")
+	// Code outside the issue's upstream is never stored, so a visible issue
+	// cannot carry code its reader may not touch.
+	_, err := p.f.c.People.Issues.CreateIssue(t.Context(), stateport.Action{Actor: "worker"}, model.Issue{Title: "Branch work", Kind: model.IssueManual, Upstream: "origin", Repo: "private/team/repo", Branch: "topic"})
+	if err == nil || !strings.Contains(err.Error(), "repo is outside the issue upstream") {
+		t.Fatal(err)
+	}
+	hidden := createTask(t, p, "origin", "no code")
 	call, err := p.f.s.PrepareIssueList(t.Context(), workerCaller(), apicontract.IssueListArgs{})
 	page, err := execute(t.Context(), call, err)
 	if err != nil {
@@ -68,7 +73,7 @@ func checkIssueEvidenceReads(t *testing.T, p *peopleFixture, spy *issueEvidenceS
 	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: hidden.ID})
 	got, err := execute(t.Context(), get, err)
 	if err != nil || len(got.Activity) != 0 || len(spy.activityCalls) != 0 {
-		t.Fatal("invisible code read", got, err, spy)
+		t.Fatal("issue without code read evidence", got, err, spy)
 	}
 	get, err = p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: first.ID, Activity: "6h"})
 	got, err = execute(t.Context(), get, err)

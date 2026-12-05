@@ -8,6 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func issueCreateScope(a actor.Actor, q apicontract.IssueCreateArgs) error {
@@ -41,16 +42,15 @@ func (s *Service) newWorkspaceIssue(ctx context.Context, a actor.Actor, q apicon
 		if err != nil {
 			return v, err
 		}
-		upstream, _, _ := strings.Cut(repo.Canonical, "/")
-		if q.Upstream != "" && q.Upstream != upstream {
-			return v, bad("upstream")
+		v.Repo = repo.Canonical
+		if v.Upstream == "" {
+			v.Upstream, _, _ = strings.Cut(repo.Canonical, "/")
 		}
-		v.Repo, v.Upstream = repo.Canonical, upstream
 	}
 	p := model.IssuePatch{Labels: q.Labels, Milestone: q.Milestone, Due: q.Due}
 	v, err := p.ApplyWorkspace(v)
 	if err == nil {
-		err = validateIssueBranch(v.Branch)
+		err = validateIssueBranch(v)
 	}
 	return v, err
 }
@@ -68,49 +68,46 @@ func (s *Service) issueCodePatch(ctx context.Context, a actor.Actor, issue model
 		s.observeDelivery(ctx, a, rows)
 		return q, issueDeliveryRefusal(a, rows[0], *q.WorkStatus)
 	}
-	// Apply the model's kind rule before resolving any caller-supplied code.
-	v, err := (model.IssuePatch{Repo: q.Repo, Branch: q.Branch}).ApplyWorkspace(issue)
+	q, err := s.issueCodeRepository(ctx, a, issue, q)
 	if err != nil {
 		return q, err
 	}
-	if (q.Repo != nil || q.Branch != nil || q.Upstream != nil) && v.Repo != "" {
-		wanted := issue.Upstream
-		if q.Upstream != nil {
-			wanted = *q.Upstream
-		}
-		repo, err := s.issueCodeRepository(ctx, a, v.Repo, wanted)
-		if err != nil {
-			return q, err
-		}
-		if q.Repo != nil {
-			q.Repo = &repo
-		}
-
+	v, err := (model.IssuePatch{Repo: q.Repo, Branch: q.Branch, Upstream: q.Upstream}).ApplyWorkspace(issue)
+	if err == nil {
+		err = validateIssueBranch(v)
 	}
 	if q.Branch != nil {
-		if err := validateIssueBranch(v.Branch); err != nil {
-			return q, err
-		}
 		q.Branch = &v.Branch
 	}
-	return q, nil
+	return q, err
 }
 
-func (s *Service) issueCodeRepository(ctx context.Context, a actor.Actor, name, wanted string) (string, error) {
+// issueCodeRepository resolves the repository that a manual issue's code edit
+// names or keeps, so only an authorized canonical name is stored. The model
+// refuses other kinds before any caller-supplied code resolves.
+func (s *Service) issueCodeRepository(ctx context.Context, a actor.Actor, issue model.Issue, q apicontract.IssueUpdateArgs) (apicontract.IssueUpdateArgs, error) {
+	if issue.Kind != model.IssueManual || q.Repo == nil && q.Branch == nil {
+		return q, nil
+	}
+	name := issue.Repo
+	if q.Repo != nil {
+		name = *q.Repo
+	}
+	if name == "" {
+		return q, nil
+	}
 	repo, err := s.resolveRepo(ctx, a, name)
-	if err != nil {
-		return "", err
+	if err == nil && q.Repo != nil {
+		q.Repo = &repo.Canonical
 	}
-	upstream, _, _ := strings.Cut(repo.Canonical, "/")
-	if upstream != wanted {
-		return "", bad("upstream")
-	}
-	return repo.Canonical, nil
+	return q, err
 }
 
-func validateIssueBranch(branch string) error {
-	if branch != "" && gitport.ValidateBranch(branch) != nil {
-		return bad("branch")
+func validateIssueBranch(v model.Issue) error {
+	if v.Branch == "" || gitport.ValidateBranch(v.Branch) == nil {
+		return nil
 	}
-	return nil
+	problem := publicerr.Classify(bad("branch"))
+	problem.Detail = v.CodeNext()
+	return problem
 }
