@@ -259,13 +259,14 @@ func reviewStartHelper(t *testing.T) (*exec.Cmd, string) {
 	}
 	sock := filepath.Join(root, "hold.sock")
 	for i := 0; ; i++ {
-		if c, err := net.Dial("unix", sock); err == nil {
-			_ = c.Close()
+		// Binding precedes the authored command. A closed pre-hold reply is
+		// not readiness to release a hold that has not started yet.
+		if reviewHoldStatus(sock) == "held" {
 			break
 		}
 		if i > 500 {
 			_ = cmd.Process.Kill()
-			t.Fatal("helper never listened")
+			t.Fatal("helper never held")
 		}
 		reviewPause(10 * time.Millisecond)
 	}
