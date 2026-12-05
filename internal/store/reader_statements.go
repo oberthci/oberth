@@ -30,8 +30,9 @@ type sqliteReaderStmt interface {
 }
 
 type readerConnector struct {
-	driver driver.Driver
-	dsn    string
+	driver  driver.Driver
+	dsn     string
+	observe func()
 }
 
 func (c readerConnector) Driver() driver.Driver { return c.driver }
@@ -44,7 +45,7 @@ func (c readerConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &readerConn{sqliteReaderConn: conn.(sqliteReaderConn), statements: make(map[string]*list.Element)}, nil
+	return &readerConn{sqliteReaderConn: conn.(sqliteReaderConn), statements: make(map[string]*list.Element), observe: c.observe}, nil
 }
 
 // database/sql serializes connection and statement methods on its connection lock.
@@ -55,6 +56,7 @@ type readerConn struct {
 	statements map[string]*list.Element
 	idle       list.List
 	closed     bool
+	observe    func()
 }
 
 func (*readerConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
@@ -101,12 +103,18 @@ type readerStmt struct {
 }
 
 func (s *readerStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	if s.conn.observe != nil {
+		s.conn.observe()
+	}
 	rows, err := s.sqliteReaderStmt.QueryContext(ctx, args)
 	s.failed = s.failed || err != nil
 	return rows, err
 }
 
 func (s *readerStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+	if s.conn.observe != nil {
+		s.conn.observe()
+	}
 	result, err := s.sqliteReaderStmt.ExecContext(ctx, args)
 	s.failed = s.failed || err != nil
 	return result, err
@@ -127,4 +135,31 @@ func (s *readerStmt) Close() error {
 	}
 	c.statements[s.query] = c.idle.PushFront(s)
 	return err
+}
+
+// Keep the nil-observer path free of transaction wrappers and allocations.
+func (c *readerConn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, error) {
+	if c.observe != nil {
+		c.observe()
+	}
+	tx, err := c.sqliteReaderConn.BeginTx(ctx, o)
+	if err != nil || c.observe == nil {
+		return tx, err
+	}
+	return observedReaderTx{Tx: tx, observe: c.observe}, nil
+}
+
+type observedReaderTx struct {
+	driver.Tx
+	observe func()
+}
+
+func (tx observedReaderTx) Commit() error   { tx.observe(); return tx.Tx.Commit() }
+func (tx observedReaderTx) Rollback() error { tx.observe(); return tx.Tx.Rollback() }
+
+func (c *readerConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	if c.observe != nil {
+		c.observe()
+	}
+	return c.sqliteReaderConn.ExecContext(ctx, query, args)
 }

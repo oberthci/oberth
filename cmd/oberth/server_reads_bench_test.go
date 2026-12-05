@@ -1,10 +1,12 @@
-package store
+package main
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/oberthci/oberth/internal/store"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,7 +14,6 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	ports "github.com/oberthci/oberth/internal/service/contracttest"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -35,10 +36,8 @@ type serverBenchUnused struct {
 // public projection and JSON encoding. Live hold/log adapters return no holds
 // and local usage; no native cluster, HTTP transport or polling sleep is timed.
 func BenchmarkServerRead(b *testing.B) {
-	s := benchmarkStore(b)
-	id := seedServerReads(b, s)
-	meter := meterServerReaders(b, s)
-	svc := newServerBenchService(b, s)
+	s, db, id, meter := serverReadFixture(b)
+	svc := newServerBenchService(b, s, db)
 	caller := apicontract.Caller{Actor: actor.Actor{Identity: "worker", AuthMethod: "key", Fingerprint: "bench", Scope: []string{"origin"}}}
 	terminalID := "00000000000000000000000000001362" // 4962 passed.
 	cases := []struct {
@@ -75,11 +74,11 @@ func BenchmarkServerRead(b *testing.B) {
 	}
 }
 
-func benchmarkServerJSON(b *testing.B, meter *statementMeter, read func() (any, error)) {
+func benchmarkServerJSON(b *testing.B, meter *atomic.Int64, read func() (any, error)) {
 	if _, e := read(); e != nil {
 		b.Fatal(e)
 	}
-	start := meter.queries.Load() + meter.controls.Load()
+	start := meter.Load()
 	b.ReportAllocs()
 	for b.Loop() {
 		v, e := read()
@@ -90,7 +89,7 @@ func benchmarkServerJSON(b *testing.B, meter *statementMeter, read func() (any, 
 			b.Fatal(e)
 		}
 	}
-	b.ReportMetric(float64(meter.queries.Load()+meter.controls.Load()-start)/float64(b.N), "SQL/op")
+	b.ReportMetric(float64(meter.Load()-start)/float64(b.N), "SQL/op")
 }
 
 func serverBenchCall[T any](ctx context.Context, call apicontract.Call[T], err error) (any, error) {
@@ -100,31 +99,21 @@ func serverBenchCall[T any](ctx context.Context, call apicontract.Call[T], err e
 	return call(ctx)
 }
 
-func newServerBenchService(b testing.TB, s *Store) *service.Service {
-	_, e := s.writer.ExecContext(b.Context(), `INSERT INTO keys(fingerprint,identity,admin,scope,kind,park_on_push) VALUES('bench','worker',0,'["origin"]','agent',1)`)
+func newServerBenchService(b testing.TB, s *store.Store, db *sql.DB) *service.Service {
+	_, e := db.ExecContext(b.Context(), `INSERT INTO keys(fingerprint,identity,admin,scope,kind,park_on_push) VALUES('bench','worker',0,'["origin"]','agent',1)`)
 	if e != nil {
 		b.Fatal(e)
 	}
 	unused := serverBenchUnused{}
-	authority := ports.AuthorityFuncs{CurrentFunc: func(ctx context.Context, a actor.Actor) (actor.Actor, error) {
-		k, e := s.Key(ctx, a.Fingerprint)
-		if e != nil {
-			return actor.Actor{}, e
-		}
-		if k.Revoked || !k.ExpiresAt.IsZero() && !s.options.Clock().Before(k.ExpiresAt) {
-			return actor.Actor{}, publicerr.New(publicerr.Forbidden, "credential revoked", "Use a current credential.", nil)
-		}
-		a.Identity, a.Admin, a.Scope = k.Identity, k.Admin, k.Scope
-		return a, e
-	}}
+	authority := currentAuthority{owner: &serverOwners{c: &composition{store: s}}}
 	c := service.Config{Runs: s, Timing: s, Catalog: s, Events: s, Publications: s, Promotions: s, HoldStore: s,
 		Authority: authority, Starter: unused, Source: unused, Exec: unused, Git: ports.GitFuncs{}, MovingGit: ports.MovingGitFuncs{},
 		Holds: ports.HoldExecFuncs{ListFunc: func(context.Context, stateport.Run) ([]model.LiveHold, error) { return []model.LiveHold{}, nil }},
 		Logs: ports.LogsFuncs{UsageFunc: func(_ context.Context, r stateport.Run) (logcontract.Usage, error) {
 			return logcontract.Usage{PhysicalRunID: r.ID}, nil
 		}},
-		Now: s.options.Clock, AfterFunc: nil, NewID: func() string { return "bench" }, OnError: func(e error) { b.Fatal(e) },
-		People: service.People{Issues: s, Enrollment: s, Grants: s, Admin: s, Backup: s, Publication: unused, Cluster: unused, Administration: unused, Issuer: unused, Schedules: unused, Random: strings.NewReader("bench"), CAPin: "bench", PublicURL: "https://oberth.ci", BackupOptions: stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: Schema}},
+		Now: serverReadClock, AfterFunc: nil, NewID: func() string { return "bench" }, OnError: func(e error) { b.Fatal(e) },
+		People: service.People{Issues: s, Enrollment: s, Grants: s, Admin: s, Backup: s, Publication: unused, Cluster: unused, Administration: unused, Issuer: unused, Schedules: unused, Random: strings.NewReader("bench"), CAPin: "bench", PublicURL: "https://oberth.ci", BackupOptions: stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}},
 	}
 	c.AfterFunc = func(time.Duration, func()) service.Timer { panic("unexpected timer") }
 	svc, e := service.New(b.Context(), c)
@@ -137,29 +126,4 @@ func newServerBenchService(b testing.TB, s *Store) *service.Service {
 		}
 	})
 	return svc
-}
-
-// Instrument every reader pool, including data_version validation, with one
-// counter and the normal connection-local prepared-statement cache.
-func meterServerReaders(b testing.TB, s *Store) *statementMeter {
-	b.Helper()
-	meter := new(statementMeter)
-	for _, pool := range []**sql.DB{&s.readers, &s.authReaders, &s.auditReaders, &s.idle} {
-		old := *pool
-		*pool = sql.OpenDB(readerConnector{driver: meteredReaderDriver{Driver: old.Driver(), meter: meter}, dsn: "file:" + s.path + "?mode=ro&_pragma=query_only(1)"})
-		(*pool).SetMaxOpenConns(1)
-		(*pool).SetMaxIdleConns(1)
-		if e := old.Close(); e != nil {
-			b.Fatal(e)
-		}
-	}
-	if e := s.timing.page.Close(); e != nil {
-		b.Fatal(e)
-	}
-	var e error
-	s.timing.page, e = s.readers.PrepareContext(b.Context(), timingPageQuery)
-	if e != nil {
-		b.Fatal(e)
-	}
-	return meter
 }

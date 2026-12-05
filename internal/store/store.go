@@ -21,6 +21,11 @@ import (
 
 // Options is copied at construction; Clock is required for durable timestamps.
 type Options struct {
+	// ReadStatement observes reader statement calls, including transaction
+	// control. It receives no SQL text or values and must be concurrency-safe.
+	// Nil keeps observation disabled. Profilers can supply a counter.
+	ReadStatement func()
+
 	RetainedObservationsPerIdentity *int
 	Capacity                        *runtimeconfig.Capacity
 	Protocol                        stateport.Protocol
@@ -213,7 +218,7 @@ func pool(path, mode string, o Options, size int) *sql.DB {
 	if mode == "ro" {
 		driver := db.Driver()
 		_ = db.Close()
-		db = sql.OpenDB(readerConnector{driver: driver, dsn: dsn})
+		db = sql.OpenDB(readerConnector{driver: driver, dsn: dsn, observe: o.ReadStatement})
 	}
 	db.SetMaxOpenConns(size)
 	db.SetMaxIdleConns(size)
