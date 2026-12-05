@@ -22,6 +22,7 @@ elif command == "run":
     container = overrides["spec"]["containers"][0]
     assert container["command"][-1] == "https://10.43.1.10:8200/v1/sys/health"
     assert "--noproxy" in container["command"][2]
+    assert "for attempt in 1 2 3 4 5" in container["command"][2] and "exec 2>&1" in container["command"][2]
     assert container["securityContext"]["allowPrivilegeEscalation"] is False
     with Path(os.environ["CALLS"]).open("a") as out:
         out.write(json.dumps({"namespace": namespace, "args": args}) + "\\n")

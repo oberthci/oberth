@@ -19,6 +19,10 @@ cleanup() {
     kubectl delete namespace "$other_ns" --wait=false >/dev/null
 }
 trap cleanup EXIT
+# An enforcing CNI learns a new Pod's address after the Pod starts: kube-router
+# rejects an allowed client for about a second. Each probe tries five times, one
+# second apart, and stops at the first success; a denied client must fail all five.
+# One output stream keeps CURL_EXIT last.
 probe() {
     local namespace=$1 labels=$2 expected=$3
     local overrides
@@ -30,7 +34,7 @@ print(json.dumps({"spec": {
     "securityContext": {"runAsNonRoot": True, "runAsUser": 65534,
                         "seccompProfile": {"type": "RuntimeDefault"}},
     "containers": [{"name": "probe", "image": image,
-                    "command": ["sh", "-c", 'set +e; curl -ksS --noproxy "*" --connect-timeout 5 --max-time 8 -o /dev/null "$1"; code=$?; echo CURL_EXIT=$code; exit 0', "sh", endpoint],
+                    "command": ["sh", "-c", 'set +e; exec 2>&1; for attempt in 1 2 3 4 5; do curl -ksS --noproxy "*" --connect-timeout 5 --max-time 8 -o /dev/null "$1"; code=$?; [ "$code" = 0 ] && break; sleep 1; done; echo CURL_EXIT=$code; exit 0', "sh", endpoint],
                     "securityContext": {"allowPrivilegeEscalation": False,
                                         "readOnlyRootFilesystem": True,
                                         "capabilities": {"drop": ["ALL"]}}}]
