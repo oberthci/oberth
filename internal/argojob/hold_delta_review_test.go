@@ -126,6 +126,19 @@ func assertFailedArmedRunExcluded(t *testing.T) {
 
 func releaseProbeHold(t *testing.T, r holdRuntime, ended <-chan int) {
 	t.Helper()
+	// The socket is bound before the original command exits. A pre-hold
+	// release gets a closed reply without releasing the later hold.
+	ready := time.NewTimer(2 * time.Second)
+	defer ready.Stop()
+	poll := time.NewTicker(time.Millisecond)
+	defer poll.Stop()
+	for reviewHoldStatus(r.socket) != "held" {
+		select {
+		case <-poll.C:
+		case <-ready.C:
+			t.Fatal("helper never held")
+		}
+	}
 	if code := r.client(t.Context(), []string{"release", "--pod-uid", "uid", "--generation", "1"}, HoldIO{Out: io.Discard, Err: io.Discard}); code != 122 {
 		t.Fatal("release failed", code)
 	}
