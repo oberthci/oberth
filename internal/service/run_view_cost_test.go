@@ -43,3 +43,31 @@ func TestRunGetSelectsMetadataWithoutAdmission(t *testing.T) {
 		}
 	}
 }
+
+func TestHoldListSelectsMetadataWithoutAdmission(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	r := f.seed(stepmodel.RunRunning)
+	reads := &viewReads{RunStore: f.store}
+	f.c.Runs = reads
+	f.restart(t)
+	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: r.ID})
+	got, err := execute(t.Context(), call, err)
+	if err != nil || len(got.Holds) != 0 || reads.lookups != 1 {
+		t.Fatal("hold list decoded the complete admission", got, err, reads.lookups)
+	}
+}
+
+func TestWaitSelectsMetadataWithoutAdmission(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	r := f.seed(stepmodel.RunPassed)
+	reads := &viewReads{RunStore: f.store}
+	f.c.Runs = reads
+	f.restart(t)
+	call, err := f.s.PrepareRunWait(t.Context(), workerCaller(), apicontract.RunWaitArgs{ID: r.ID})
+	got, err := execute(t.Context(), call, err)
+	if err != nil || got.Run == nil || got.Run.ID != r.ID || reads.lookups != 1 {
+		t.Fatal("wait decoded the complete admission", got, err, reads.lookups)
+	}
+}

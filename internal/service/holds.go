@@ -140,7 +140,7 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 	if err != nil {
 		return nil, err
 	}
-	r, err := s.resolveRun(ctx, a, runQuery{ID: q.ID})
+	r, err := s.resolveRun(ctx, a, runQuery{ID: q.ID, View: true})
 	if err != nil {
 		return nil, err
 	}

@@ -79,7 +79,7 @@ func benchmarkServerJSON(b *testing.B, meter *statementMeter, read func() (any, 
 	if _, e := read(); e != nil {
 		b.Fatal(e)
 	}
-	start := meter.queries.Load()
+	start := meter.queries.Load() + meter.controls.Load()
 	b.ReportAllocs()
 	for b.Loop() {
 		v, e := read()
@@ -90,7 +90,7 @@ func benchmarkServerJSON(b *testing.B, meter *statementMeter, read func() (any, 
 			b.Fatal(e)
 		}
 	}
-	b.ReportMetric(float64(meter.queries.Load()-start)/float64(b.N), "SQL/op")
+	b.ReportMetric(float64(meter.queries.Load()+meter.controls.Load()-start)/float64(b.N), "SQL/op")
 }
 
 func serverBenchCall[T any](ctx context.Context, call apicontract.Call[T], err error) (any, error) {

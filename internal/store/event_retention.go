@@ -98,10 +98,10 @@ func maintenanceYield(ctx context.Context) error {
 	return waitForWriter(ctx)
 }
 
-func eventGap(ctx context.Context, tx *sql.Tx, filter stateport.EventFilter) (bool, error) {
+func eventGapQuery(filter stateport.EventFilter) (string, []any) {
 	// Zero starts a retained-history read; only a resume cursor can lose continuity.
 	if filter.After == 0 && !filter.InitialHistory {
-		return false, nil
+		return "0", nil
 	}
 	predicate, args := scopePredicate("repo", filter.ScopeKeys())
 	if len(filter.Kinds) > 0 {
@@ -113,8 +113,5 @@ func eventGap(ctx context.Context, tx *sql.Tx, filter stateport.EventFilter) (bo
 		predicate += " AND " + selected
 		args = append(args, values...)
 	}
-	var gap bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM event_pruned WHERE `+predicate+` AND through>?)`, append(args,
-		filter.After)...).Scan(&gap)
-	return gap, databaseError(err)
+	return `EXISTS(SELECT 1 FROM event_pruned WHERE ` + predicate + ` AND through>?)`, append(args, filter.After)
 }

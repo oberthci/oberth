@@ -13,7 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-type statementMeter struct{ prepares, closes, queries atomic.Int64 }
+type statementMeter struct{ prepares, closes, queries, controls atomic.Int64 }
 
 type meteredReaderDriver struct {
 	driver.Driver
@@ -48,6 +48,24 @@ func (c meteredReaderConn) QueryContext(ctx context.Context, query string, args 
 	c.meter.queries.Add(1)
 	return c.sqliteReaderConn.(driver.QueryerContext).QueryContext(ctx, query, args)
 }
+
+// Transaction control is metered separately from data queries for server costs.
+func (c meteredReaderConn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, error) {
+	tx, err := c.sqliteReaderConn.BeginTx(ctx, o)
+	c.meter.controls.Add(1)
+	if err != nil {
+		return nil, err
+	}
+	return meteredReaderTx{Tx: tx, meter: c.meter}, nil
+}
+
+type meteredReaderTx struct {
+	driver.Tx
+	meter *statementMeter
+}
+
+func (tx meteredReaderTx) Commit() error   { tx.meter.controls.Add(1); return tx.Tx.Commit() }
+func (tx meteredReaderTx) Rollback() error { tx.meter.controls.Add(1); return tx.Tx.Rollback() }
 
 type meteredReaderStmt struct {
 	sqliteReaderStmt

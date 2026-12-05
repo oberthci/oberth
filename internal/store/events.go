@@ -53,19 +53,24 @@ func (s *Store) Events(ctx context.Context, filter stateport.EventFilter) (model
 }
 
 func (s *Store) readEvents(ctx context.Context, filter stateport.EventFilter) (model.EventPage, error) {
-	repositories, after := filter.ScopeKeys(), filter.After
+	after := filter.After
 	result := model.EventPage{Events: make([]model.AgentEvent, 0), NextAfterID: after}
 	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return result, databaseError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := eventBounds(ctx, tx, repositories, &result); err != nil {
+	if err := eventSnapshotBounds(ctx, tx, filter, &result); err != nil {
 		return result, err
 	}
 	through := filter.Through
 	if through == 0 {
 		through = result.LatestID
+	}
+	// No event can lie beyond this snapshot's upper bound. Gap detection still
+	// uses the retained watermarks, including an entirely pruned repository.
+	if after >= min(result.LatestID, through) {
+		return result, nil
 	}
 	query, queryArgs := eventQuery(filter, through)
 	rows, err := tx.QueryContext(ctx, query, queryArgs...)
@@ -80,8 +85,7 @@ func (s *Store) readEvents(ctx context.Context, filter stateport.EventFilter) (m
 	if err := rows.Close(); err != nil {
 		return result, databaseError(err)
 	}
-	result.Gap, err = eventGap(ctx, tx, filter)
-	return result, databaseError(err)
+	return result, nil
 }
 
 func readEventRows(rows *sql.Rows, result *model.EventPage, filter stateport.EventFilter) error {
@@ -132,24 +136,17 @@ func validateEvent(input stateport.EventWrite) error {
 	return nil
 }
 
-func eventBounds(ctx context.Context, tx *sql.Tx, repositories []string, result *model.EventPage) error {
-	predicate, args := scopePredicate("repo", repositories)
-	for _, endpoint := range []struct {
-		order string
-		value *int64
-	}{{"ASC", &result.OldestID}, {"DESC", &result.LatestID}} {
-		err := tx.QueryRowContext(ctx, `SELECT id FROM events WHERE `+predicate+` ORDER BY id `+endpoint.order+` LIMIT 1`, args...).Scan(endpoint.value)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return databaseError(err)
-		}
-	}
-	var pruned int64
-	err := tx.QueryRowContext(ctx, `SELECT coalesce(max(through),0) FROM event_pruned WHERE `+predicate, args...).Scan(&pruned)
-	if err != nil {
-		return databaseError(err)
-	}
-	result.LatestID = max(result.LatestID, pruned)
-	return nil
+// Keep indexed endpoint seeks (MIN/MAX over a scoped OR can scan history),
+// but execute the endpoints, pruning watermark and gap in one SQL statement.
+func eventSnapshotBounds(ctx context.Context, tx *sql.Tx, filter stateport.EventFilter, result *model.EventPage) error {
+	predicate, args := scopePredicate("repo", filter.ScopeKeys())
+	gap, gapArgs := eventGapQuery(filter)
+	query := `SELECT
+ coalesce((SELECT id FROM events WHERE ` + predicate + ` ORDER BY id ASC LIMIT 1),0),
+ max(coalesce((SELECT id FROM events WHERE ` + predicate + ` ORDER BY id DESC LIMIT 1),0),
+ (SELECT coalesce(max(through),0) FROM event_pruned WHERE ` + predicate + `)),` + gap
+	values := append(append(append([]any{}, args...), args...), args...)
+	return databaseError(tx.QueryRowContext(ctx, query, append(values, gapArgs...)...).Scan(&result.OldestID, &result.LatestID, &result.Gap))
 }
 
 func eventQuery(f stateport.EventFilter, through int64) (string, []any) {

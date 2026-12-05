@@ -9,6 +9,12 @@ import (
 
 // RunState reads one summary/count/revision projection per waiter wake.
 func (s *Store) RunState(ctx context.Context, id string) (stateport.RunState, error) {
+	value, err := s.runStates.readCommitted(ctx, s, id, func(ctx context.Context) (stateport.RunState, error) { return s.readRunState(ctx, id) })
+	value.RunSummary = value.Clone()
+	return value, err
+}
+
+func (s *Store) readRunState(ctx context.Context, id string) (stateport.RunState, error) {
 	var result stateport.RunState
 	var summary string
 	err := s.readers.QueryRowContext(ctx, `SELECT `+qualifiedRunSummary+`,revision,step_count,steps_planned_exact,

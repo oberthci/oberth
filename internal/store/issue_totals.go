@@ -287,7 +287,8 @@ func (v *issueFact) stale(cut [2]sql.NullFloat64) bool {
 // Evidence is independent of issue edits, caller scopes and list filters.
 func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueFact, scope issueScope) ([]issueFact, map[int64]string, error) {
 	repos := []string{}
-	for _, f := range facts {
+	for i := range facts {
+		f := &facts[i]
 		if f.visibleBranch(scope) && !slices.Contains(repos, f.repo) {
 			repos = append(repos, f.repo)
 		}
@@ -315,9 +316,13 @@ func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueF
 	return facts, delivery, nil
 }
 
-func (v issueFact) visibleBranch(scope issueScope) bool {
-	code := issueFact{repo: v.repo, upstream: strings.SplitN(v.repo, "/", 2)[0]}
-	return v.hasBranch() && scope.in(&v) && scope.in(&code)
+func (v *issueFact) visibleBranch(scope issueScope) bool {
+	if !v.hasBranch() || !scope.in(v) {
+		return false
+	}
+	upstream, _, _ := strings.Cut(v.repo, "/")
+	code := issueFact{repo: v.repo, upstream: upstream}
+	return scope.in(&code)
 }
 
 func (v issueFact) finished() bool {

@@ -14,6 +14,7 @@ type generationReads[T any] struct {
 	mu         sync.Mutex
 	inflight   singleflight.Group
 	generation uint64
+	entryLimit int // zero keeps the event/catalogue working-set limit
 	bytes      int
 	values     map[string]T
 }
@@ -35,7 +36,11 @@ func (c *generationReads[T]) retain(generation uint64, key string, value T, size
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	size += len(key)
-	if generation != c.generation || len(c.values) >= generationReadEntries || size > generationReadBytes-c.bytes {
+	limit := c.entryLimit
+	if limit == 0 {
+		limit = generationReadEntries
+	}
+	if generation != c.generation || len(c.values) >= limit || size > generationReadBytes-c.bytes {
 		return
 	}
 	if _, exists := c.values[key]; !exists {

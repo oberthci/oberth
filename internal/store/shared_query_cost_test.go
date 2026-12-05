@@ -49,7 +49,7 @@ func checkLiveViewerQueries(t *testing.T, kind string) {
 			requireOK(t, <-done)
 		}
 	})
-	want := 5
+	want := 1
 	if kind == "catalogue" {
 		want = 1
 	}

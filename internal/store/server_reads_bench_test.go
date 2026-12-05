@@ -12,7 +12,7 @@ import (
 
 // BenchmarkServerReadStore measures the durable reads beneath the server's
 // handlers. Setup is outside the timed loops; polls have no sleeping interval.
-// SQL/op counts driver query executions (transaction control excluded).
+// SQL/op counts driver queries and transaction control statements.
 // Events deliberately uses readEvents: every iteration represents a fresh wake,
 // rather than a hit in the existing generation cache. Run state likewise reads
 // a fresh projection. The service benchmark covers authority and wire encoding.
@@ -49,14 +49,14 @@ func BenchmarkServerReadStore(b *testing.B) {
 			if _, e := c.read(); e != nil {
 				b.Fatal(e)
 			}
-			start := meter.queries.Load()
+			start := meter.queries.Load() + meter.controls.Load()
 			b.ReportAllocs()
 			for b.Loop() {
 				if _, e := c.read(); e != nil {
 					b.Fatal(e)
 				}
 			}
-			b.ReportMetric(float64(meter.queries.Load()-start)/float64(b.N), "SQL/op")
+			b.ReportMetric(float64(meter.queries.Load()+meter.controls.Load()-start)/float64(b.N), "SQL/op")
 		})
 	}
 }

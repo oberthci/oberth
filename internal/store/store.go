@@ -32,6 +32,9 @@ type Options struct {
 type Store struct {
 	readVersion                                                 readVersion
 	eventPages                                                  generationReads[model.EventPage]
+	runPages                                                    generationReads[[]stateport.Run]
+	runStates                                                   generationReads[stateport.RunState]
+	assistPages                                                 generationReads[model.AssistHistory]
 	repositoryScopes                                            generationReads[[]string]
 	eventGeneration                                             atomic.Uint64
 	refusals                                                    receiveRefusals
@@ -135,7 +138,11 @@ func open(ctx context.Context, path string, options Options, definition schemaDe
 	if err := sweepStaging(filepath.Dir(path)); err != nil {
 		return nil, err
 	}
-	s := &Store{path: path, options: options, writes: make(chan struct{}, 1)}
+	s := &Store{path: path, options: options, writes: make(chan struct{}, 1),
+		runPages:    generationReads[[]stateport.Run]{entryLimit: committedReadEntries},
+		runStates:   generationReads[stateport.RunState]{entryLimit: committedReadEntries},
+		assistPages: generationReads[model.AssistHistory]{entryLimit: committedReadEntries},
+	}
 	s.writer = pool(path, "rw", options, 1)
 	s.readers = pool(path, "ro", options, 8)
 	s.auditReaders = pool(path, "ro", options, 2)

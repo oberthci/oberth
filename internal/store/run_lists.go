@@ -17,6 +17,10 @@ func (s *Store) Runs(ctx context.Context, filter stateport.RunFilter) ([]statepo
 	if err := validateRunFilter(filter); err != nil {
 		return nil, err
 	}
+	return s.sharedRunPage(ctx, filter)
+}
+
+func (s *Store) readRuns(ctx context.Context, filter stateport.RunFilter) ([]stateport.Run, error) {
 	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, databaseError(err)
