@@ -60,6 +60,16 @@ func publicProtocolMismatch(err error) bool {
 }
 
 func (b *bridge) checkProtocol(req rpcRequest, data []byte, err error) ([]byte, error) {
+	// Only discovery and Task exchanges establish the connection's Task protocol.
+	// Legacy probes may fail without saying anything about later Task requests.
+	var reply struct {
+		Result struct{ ProtocolVersion string }
+	}
+	_ = json.Unmarshal(data, &reply)
+	discovery := req.Method == "server/discover" || (req.Method == "initialize" && reply.Result.ProtocolVersion != "")
+	if !discovery && !taskRequest(req) {
+		return data, err
+	}
 	code := mismatchCode(data, req.ID)
 	if code == 0 && (discoveryMismatch(req, data) || publicProtocolMismatch(err) || publicProtocolMismatch(resultError(data))) {
 		code = -32022

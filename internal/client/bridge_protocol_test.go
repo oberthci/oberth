@@ -212,3 +212,50 @@ func TestBridgeLegacyInitializeRefusesTaskWithoutMetadata(t *testing.T) {
 		t.Fatal("legacy host created an incompatible Task", calls.Load())
 	}
 }
+
+func TestBridgeProbeMismatchDoesNotPoisonTasks(t *testing.T) {
+	for _, method := range []string{"ping", "initialize", "tools/list"} {
+		for _, code := range []int{-32020, -32022} {
+			t.Run(method+strconv.Itoa(code), func(t *testing.T) {
+				checkBridgeProbeMismatch(t, method, code)
+			})
+		}
+	}
+}
+
+func checkBridgeProbeMismatch(t *testing.T, method string, code int) {
+	t.Helper()
+	h := server(t, fake.Bindings())
+	var polls atomic.Int32
+	p := newBridgePeer(t, bridgeProfile(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+		req := readBridgeRequest(r)
+		if req.Method == method {
+			return protocolResponse(r, 200, map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": code, "message": "probe mismatch"}}), nil
+		}
+		if req.Method == "tasks/get" {
+			polls.Add(1)
+		}
+		return handlerTransport(h).RoundTrip(r)
+	})))
+	wire := map[string]any{"jsonrpc": "2.0", "id": "probe", "method": method}
+	if method == "initialize" {
+		wire["params"] = map[string]any{"protocolVersion": "2025-06-18"}
+	}
+	if _, err := p.input.Write(append(mustJSON(wire), '\n')); err != nil {
+		t.Fatal(err)
+	}
+	data := p.frame()
+	if !bytes.Contains(data, []byte("probe mismatch")) || !bytes.Contains(data, []byte(strconv.Itoa(code))) {
+		t.Fatal("probe error changed", string(data))
+	}
+	p.tool("create", "run_wait", map[string]any{"id": "run1", "timeout_s": 600}, nil)
+	var created struct{ Result apicontract.Task }
+	if json.Unmarshal(p.frame(), &created) != nil || created.Result.TaskID == "" {
+		t.Fatal("probe poisoned Task creation")
+	}
+	p.send("poll", "tasks/get", map[string]any{"taskId": created.Result.TaskID})
+	var polled struct{ Result apicontract.Task }
+	if json.Unmarshal(p.frame(), &polled) != nil || polled.Result.TaskID != created.Result.TaskID || polls.Load() != 1 {
+		t.Fatal("probe poisoned Task polling")
+	}
+}
