@@ -18,6 +18,12 @@ from tools.gate_vendor import VendorGateTests
 from tools.gate_signal import SignalGateTests
 from tools.gate_store import StoreCheck
 
+# Fake go tools create the CLI that check.sh builds before its consumers start,
+# and answer go env with a private temporary path for the lint cache.
+GO_BUILD_STUB = ('if [ "$1" = build ]; then while [ $# -gt 0 ]; do '
+                 'if [ "$1" = -o ]; then : > "$2"; fi; shift; done; exit 0; fi\n'
+                 'if [ "$1" = env ]; then printf "%s\\n" "${TMPDIR:-/tmp}/oberth-fake-go/$2"; exit 0; fi\n')
+
 
 class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, unittest.TestCase):
 
@@ -361,7 +367,7 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
 
     def test_check_runs_guard_fixtures_and_propagates_failure(self):
         go = self.bin_path / "go"
-        go.write_text("#!/usr/bin/env bash\nexit 0\n")
+        go.write_text("#!/usr/bin/env bash\n" + GO_BUILD_STUB + "exit 0\n")
         go.chmod(0o755)
         python = self.bin_path / "python3"
         python.write_text('#!/usr/bin/env bash\nprintf "%s\\\n" "$*" >> "$CHECK_COMMANDS"\n'
@@ -477,7 +483,7 @@ class HoldNamespaceGate(unittest.TestCase):
                 "bao": "exit 0\n",
                 "chromium": "exit 0\n",
                 "lint": 'printf "%s\\n" "' + (root / "hack/lint-version").read_text().strip().removeprefix("v") + '"\n',
-                "go": 'case "$*" in *TestComposedStoreRefusesConditionedPathFromBranchPod*)\n'
+                "go": GO_BUILD_STUB + 'case "$*" in *TestComposedStoreRefusesConditionedPathFromBranchPod*)\n'
                       '  printf "%s\\n" "--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (1.00s)"\n'
                       '  exit 0 ;; esac\n'
                       'if [ "$1" = test ]; then\n'
