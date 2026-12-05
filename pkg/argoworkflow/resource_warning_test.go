@@ -78,3 +78,28 @@ func checkLargeRequestFindings(t *testing.T, findings []admissioncontract.Findin
 		}
 	}
 }
+
+func TestLargeRequestWarningsHaveStableResourceOrderAndWholePercentages(t *testing.T) {
+	for _, tc := range []struct{ cpu, memory, percent string }{
+		{"1", "1Gi", "100%"}, {"10", "10Gi", "1000%"}, {"12345m", "12345Mi", "1234%"},
+	} {
+		t.Run(tc.cpu, func(t *testing.T) {
+			w := simpleWorkflow()
+			w.Spec.Templates[0].Container.Resources.Requests = core.ResourceList{core.ResourceCPU: resource.MustParse(tc.cpu), core.ResourceMemory: resource.MustParse(tc.memory), core.ResourceEphemeralStorage: resource.MustParse("2Gi")}
+			hooks := identityHooks()
+			hooks.NodeAllocatable = func() core.ResourceList {
+				return core.ResourceList{core.ResourceCPU: resource.MustParse("1"), core.ResourceMemory: resource.MustParse("1Gi"), core.ResourceEphemeralStorage: resource.MustParse("1Gi")}
+			}
+			for range 20 {
+				p, err := prepareFixture(t.Context(), requestFor(t, w), submitPolicy(), hooks)
+				if err != nil {
+					t.Fatal(err)
+				}
+				findings := p.View().Findings
+				if len(findings) != 2 || !strings.Contains(findings[0].Reason, " CPU; "+tc.percent) || !strings.Contains(findings[1].Reason, " memory;") || strings.Contains(findings[1].Reason, "e+") {
+					t.Fatal(findings)
+				}
+			}
+		})
+	}
+}
