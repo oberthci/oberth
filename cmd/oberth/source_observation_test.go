@@ -55,7 +55,7 @@ func TestSourceObservationDetailBound(t *testing.T) {
 	if len(text) > 2048 || !utf8.ValidString(text) || !strings.HasSuffix(text, " truncated=true") {
 		t.Fatal("unbounded or invalid detail", len(text))
 	}
-	for text, limit := range map[string]int{sourcedelivery.CapacityReason: 40, sourcedelivery.CapacityRefusal: 80, sourcedelivery.CapacityRemedy: 120} {
+	for text, limit := range map[string]int{sourcedelivery.CapacityReason: 40, sourcedelivery.WorkflowAuthReason: 40, sourcedelivery.CapacityRefusal: 80, sourcedelivery.CapacityRemedy: 120} {
 		if len(text) > limit {
 			t.Fatal(text)
 		}
@@ -73,4 +73,24 @@ func observationSigner(t *testing.T) ssh.Signer {
 		t.Fatal(err)
 	}
 	return signer
+}
+
+func TestSourceAuthorizationCapLogReasons(t *testing.T) {
+	for _, tc := range []struct{ cause, reason, refusal string }{
+		{"auth-cap", sourcedelivery.CapacityReason, sourcedelivery.CapacityRefusal},
+		{"workflow-auth-cap", "Workflow source auth busy", "Workflow source auth busy."},
+	} {
+		t.Run(tc.cause, func(t *testing.T) {
+			c := &composition{health: &health{}, cacheNotices: make(chan cacheNotice, 1)}
+			o := &serverOwners{c: c}
+			o.sourceObservation(sourcedelivery.Summary{Kind: "load", Code: "unavailable", Reason: tc.cause, Blocked: true, Phase: sourcedelivery.Auth})
+			notice := <-c.cacheNotices
+			if notice.reason != tc.reason || len(notice.reason) > 40 || !strings.HasPrefix(notice.detail, tc.refusal+" ") || !strings.Contains(notice.detail, "reason="+tc.cause+" ") {
+				t.Fatal("authorization cap logged the wrong reason", notice)
+			}
+			if !strings.Contains(c.health.source.metrics(), `oberth_source_causes_total{reason="`+tc.cause+`"} 1`+"\n") {
+				t.Fatal("authorization cap lost from cause counters")
+			}
+		})
+	}
 }

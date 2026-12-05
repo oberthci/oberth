@@ -4,6 +4,7 @@ import (
 	"context"
 	"k8s.io/utils/clock"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -59,4 +60,57 @@ func TestMeasuredDelayUsesSeparateWaitAndService(t *testing.T) {
 	if !s.Blocked || !s.Cancelled || s.Phase != sourcedelivery.Archive || s.Service[sourcedelivery.Archive] != 0 || s.Wait[sourcedelivery.Archive] < actual*95/100 || s.Wait[sourcedelivery.Archive] > actual*105/100 {
 		t.Fatalf("lost measured wait: %+v actual=%s", s, actual)
 	}
+}
+
+func TestAuthorizationCapsHaveDistinctCausesAndIdenticalRetryResponses(t *testing.T) {
+	for _, tc := range []struct {
+		name, reason string
+		auth         int
+	}{{"global", "auth-cap", 2}, {"workflow", "workflow-auth-cap", 3}} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := deliveryRulesConfig()
+			cfg.Budgets.Auth = tc.auth
+			summaries := make(chan sourcedelivery.Summary, 3)
+			cfg.Metric = func(s sourcedelivery.Summary) { summaries <- s }
+			server := holdSourceAuthorizationReads(t, cfg)
+			descriptor := sourcecontract.Descriptor{Version: 1, Kind: sourcecontract.Main}
+			response := requestRulesSource(t, server, descriptor)
+			if response.Code != 503 || response.Header().Get("Retry-After") != "1" || response.Body.String() != "{\"version\":1,\"code\":\"unavailable\"}\n" {
+				t.Fatal("capacity retry contract changed", response)
+			}
+			s := <-summaries
+			if s.Reason != tc.reason || s.Code != "unavailable" || !s.Blocked || s.Phase != sourcedelivery.Auth {
+				t.Fatalf("authorization cap misidentified: %+v", s)
+			}
+		})
+	}
+}
+
+func holdSourceAuthorizationReads(t *testing.T, cfg sourcedelivery.Config) *sourcedelivery.Server {
+	t.Helper()
+	entered, release := make(chan struct{}, 2), make(chan struct{})
+	cfg.Run = func(ctx context.Context, _ string) (sourcedelivery.Run, error) {
+		entered <- struct{}{}
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return sourcedelivery.Run{}, &sourcedelivery.Failure{Code: "forbidden"}
+	}
+	server := sourcedelivery.New(cfg)
+	var workers sync.WaitGroup
+	t.Cleanup(func() { close(release); workers.Wait() })
+	for range 2 {
+		workers.Go(func() {
+			requestRulesSource(t, server, sourcecontract.Descriptor{Version: 1, Kind: sourcecontract.Main})
+		})
+	}
+	for range 2 {
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("authorizations did not reach the blocking run read")
+		}
+	}
+	return server
 }

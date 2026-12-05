@@ -37,6 +37,7 @@ func (p Phase) String() string {
 	return [...]string{"auth", "export", "archive", "transfer", "repository", "recovery", "receive-slot", "receive-gate", "head", "object", "refresh"}[p]
 }
 
+const WorkflowAuthReason = "Workflow source auth busy"
 const CapacityReason = "Source capacity busy"
 const CapacityRefusal = "Source delivery capacity is full."
 const CapacityRemedy = "Inspect source capacity and native workflow load before trying again."

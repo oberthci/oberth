@@ -13,8 +13,8 @@ import (
 func sourceOutcomes() [10]string {
 	return [...]string{"ok", "unavailable", "forbidden", "unauthenticated", "invalid_request", "too_large", "gone", "not_configured", "delivery_failed", "cancelled"}
 }
-func sourceCauses() [8]string {
-	return [...]string{"none", "other", "forge-timeout", "forge-refused", "contention", "auth-cap", "transfer-slot", "export-slot"}
+func sourceCauses() [9]string {
+	return [...]string{"none", "other", "forge-timeout", "forge-refused", "contention", "auth-cap", "transfer-slot", "export-slot", "workflow-auth-cap"}
 }
 func sourceKinds() [3]string { return [...]string{"load", "receive", "job"} }
 func sourceDurationBounds() [7]time.Duration {
@@ -22,7 +22,7 @@ func sourceDurationBounds() [7]time.Duration {
 }
 
 type sourceCounters struct {
-	causes                                 [8]atomic.Uint64
+	causes                                 [9]atomic.Uint64
 	duration                               [3][8]atomic.Uint64
 	total                                  [3]atomic.Uint64
 	permits                                sourcedelivery.Permits
@@ -65,7 +65,12 @@ func (o *serverOwners) sourceObservation(s sourcedelivery.Summary) {
 	detail := s.Detail()
 	if capacitySummary(s) {
 		reason = sourcedelivery.CapacityReason
-		detail = sourcedelivery.CapacityRefusal + " " + sourcedelivery.CapacityRemedy + " " + detail
+		refusal := sourcedelivery.CapacityRefusal
+		if s.Reason == "workflow-auth-cap" {
+			reason = sourcedelivery.WorkflowAuthReason
+			refusal = reason + "."
+		}
+		detail = refusal + " " + sourcedelivery.CapacityRemedy + " " + detail
 	}
 	o.cacheObservation(reason, detail)
 }
@@ -78,7 +83,7 @@ func capacitySummary(s sourcedelivery.Summary) bool {
 		return true
 	}
 	switch s.Reason {
-	case "auth-cap", "export-slot", "transfer-slot":
+	case "auth-cap", "workflow-auth-cap", "export-slot", "transfer-slot":
 		return true
 	}
 	return false

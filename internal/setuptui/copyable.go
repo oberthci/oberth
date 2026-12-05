@@ -6,10 +6,14 @@ import "strings"
 // A nil result leaves prose wrapping to the caller.
 func CopyableLines(text string) []string {
 	label, value, labelled := strings.Cut(text, ": ")
-	if !labelled {
+	if !labelled || containsCommand(label) {
+		labelled = false
 		value = text
 	}
 	if !copyValue(value) {
+		if containsCommand(text) {
+			return []string{text}
+		}
 		return nil
 	}
 	if labelled {
@@ -32,9 +36,27 @@ func copyValue(value string) bool {
 	case "ssh", "ecdsa", "sk":
 		return true
 	}
-	switch word {
-	case "oberth", "git", "kubectl":
-		return len(fields) > 1 && fields[1] != "/"
+	return commandStart(fields) || strings.HasPrefix(word, "SHA256:")
+}
+
+// Commands embedded in remedies must stay whole, including their arguments.
+func containsCommand(text string) bool {
+	fields := strings.Fields(text)
+	for i := range fields {
+		if commandStart(fields[i:]) {
+			return true
+		}
 	}
-	return strings.HasPrefix(word, "SHA256:")
+	return false
+}
+
+func commandStart(fields []string) bool {
+	if len(fields) < 2 || fields[1] == "/" {
+		return false
+	}
+	switch fields[0] {
+	case "oberth", "git", "kubectl", "helm":
+		return true
+	}
+	return false
 }

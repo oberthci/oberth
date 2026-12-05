@@ -17,3 +17,22 @@ func TestCopyValuesShareOneFormatterWithReview(t *testing.T) {
 		t.Fatal("ordinary prose classified as a copy value")
 	}
 }
+
+func TestEmbeddedCommandsStayWholeInEveryCopyView(t *testing.T) {
+	for _, executable := range []string{"oberth", "git", "kubectl", "helm"} {
+		command := executable + " inspect '" + strings.Repeat("long argument ", 12) + "value: with colon'"
+		for _, text := range []string{command, "Run " + command + "; then retry.", "Next: " + command, "Warning: Run " + command + "; then retry."} {
+			if CopyableLines(text) == nil {
+				t.Fatal("embedded command left to prose wrapping", text)
+			}
+			want := text + "\n"
+			if text == "Next: "+command {
+				want = "Next:\n" + command + "\n"
+			}
+			var out bytes.Buffer
+			if err := writeLine(&out, text); err != nil || out.String() != want {
+				t.Fatal("command folded or split at an argument colon", text, out.String(), err)
+			}
+		}
+	}
+}

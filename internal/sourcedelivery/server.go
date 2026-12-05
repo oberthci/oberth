@@ -224,7 +224,7 @@ func (s *Server) authorize(ctx context.Context, header string, request LoadReque
 		return Run{}, empty, 0, &Failure{Code: "unauthenticated"}
 	}
 	if !s.workflow(caller, 1) {
-		return Run{}, empty, 0, &Failure{Code: "unavailable", Reason: "auth-cap"}
+		return Run{}, empty, 0, &Failure{Code: "unavailable", Reason: "workflow-auth-cap"}
 	}
 	defer s.workflow(caller, -1)
 	if err := s.registerDelivery(ctx, caller); err != nil {
@@ -424,7 +424,7 @@ func (s *Server) failure(w http.ResponseWriter, err error) {
 func (s *Server) fail(w http.ResponseWriter, status int, code, reason string) {
 	if code == "unavailable" {
 		switch reason {
-		case "export-slot", "auth-cap", "transfer-slot":
+		case "export-slot", "auth-cap", "workflow-auth-cap", "transfer-slot":
 			w.Header().Set("Retry-After", "1")
 		default:
 			reason = "other"
@@ -437,7 +437,7 @@ func (s *Server) fail(w http.ResponseWriter, status int, code, reason string) {
 	}
 	if result, ok := w.(*outcomeWriter); ok && code == "unavailable" {
 		switch reason {
-		case "auth-cap":
+		case "auth-cap", "workflow-auth-cap":
 			result.block(Auth)
 		case "export-slot":
 			result.block(Export)
