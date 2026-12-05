@@ -2,7 +2,7 @@
 
 Held-step assistance is enabled for eligible branch runs by default
 under assist and secret-route guards; -o oberth.assist=0 opts out.
-Never print secrets, credential files or the environment.
+Never print secrets, credential files or the environment during assistance.
 No observer, form, retry advice or successful inspection starts a rerun.
 
 ## Live repair
@@ -13,11 +13,10 @@ Wait-until-held needs resume readiness; read run_logs for the original failure.
 Use names exactly as listed, not templates. Default offers permit the pusher or administrator.
 Accept every refusal/remedy; never bypass through exec. For pods/exec refusals, ask the operator
 to restore run-namespace access. Failed lookup is not an empty hold list.
-Helper receipts govern visibility despite delayed probes.
 
-Review step, argv and timeout; consent does not bind an earlier Pod UID.
-Pod-only consent needs a current-step decision for a replacement.
-After consent, fix in the held step with run_hold_exec:
+Review step, argv and timeout. Consent does not bind a previously displayed Pod UID.
+If consent names only that Pod, do not dispatch against a replacement; obtain a current-step
+decision first. After consent, fix in the held step with run_hold_exec:
 `run_hold_exec {"id":"11111111","step":"test","argv":["pwd"]}`.
 Source files are read-only: write a sibling temporary file, then mv over the source. Never
 write in place or change mount permissions. Redirect via shell argv.

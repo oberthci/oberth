@@ -18,7 +18,7 @@ func TestScopedChangeWriteInventory(t *testing.T) {
 RecordEvents BindPublication RegisterIdentity ReplaceKey RegisterKey SetKeyScope RevokeKey AddCredential SecretGrant Capability GrantClaim PauseSchedule
 BindWorkflow Finish CreateIssue UpdateIssue ChangeIssueLock CloseIssue ReopenIssue DeleteIssue AcceptBatch
 ChangeGrant InstallAdmin PreparePublication StartPublicationAttempt SettlePublication AbandonPublication RetryPublication SaveProgress AdvanceNative PreparePromotion FinishPromotion Invite Enroll
-AddCertificatePin ReserveInvitation Assist RecordAction UnarchiveRepository FailUnbound PutNodes CompleteEvidence ProjectCI ImportIssues
+AddCertificatePin ReserveInvitation Assist RefuseHold RecordAction UnarchiveRepository FailUnbound PutNodes CompleteEvidence ProjectCI ImportIssues
 BeginEvidence Cancel RotateCredential BeginPurge BeginArchivePurge FinishPurge MarkArchiveUnknown RetainEvents pruneEvents SetRepositorySSHKey`)
 	// Archive generations and handoff identities are internal ownership facts.
 	// MarkArchiveUnknown changes retained-evidence availability and publishes a
