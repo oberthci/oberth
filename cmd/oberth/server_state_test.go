@@ -12,10 +12,23 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+func serverStateTestRoot(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	// Group-access fixtures must inherit the server group, including on macOS.
+	if err := os.Chown(root, os.Geteuid(), os.Getegid()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
 func TestServerIdentitiesSurviveVolumeGroupDirectories(t *testing.T) {
 	for _, mode := range []os.FileMode{0700, 0770, os.ModeSetgid | 0770} {
 		t.Run(mode.String(), func(t *testing.T) {
-			a := serverAdministration{&serverOwners{c: &composition{config: serverConfig{DatabaseFile: filepath.Join(t.TempDir(), "state.db")}}}}
+			a := serverAdministration{&serverOwners{c: &composition{config: serverConfig{DatabaseFile: filepath.Join(serverStateTestRoot(t), "state.db")}}}}
 			for _, name := range []string{"shared", "dedicated"} {
 				checkVolumeIdentity(t, a, name, mode)
 			}
@@ -77,7 +90,7 @@ func assertServerIdentityUsable(t *testing.T, a serverAdministration, name strin
 
 func TestServerStateOwnershipAndPermissionBoundary(t *testing.T) {
 	for _, directory := range []bool{false, true} {
-		path := filepath.Join(t.TempDir(), "state")
+		path := filepath.Join(serverStateTestRoot(t), "state")
 		if directory {
 			if err := os.Mkdir(path, 0700); err != nil {
 				t.Fatal(err)
@@ -129,7 +142,7 @@ func checkStatePermissions(t *testing.T, path string, mode os.FileMode, director
 func TestServerStateRefusesUnsafeTargets(t *testing.T) {
 	for _, kind := range []string{"public", "link", "directory", "large"} {
 		t.Run(kind, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := serverStateTestRoot(t)
 			if err := os.Chmod(dir, 0770); err != nil {
 				t.Fatal(err)
 			}
