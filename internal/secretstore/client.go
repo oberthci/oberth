@@ -62,12 +62,7 @@ func New(c Connection) (*Client, error) {
 		if c.ServerName == "" || !roots.AppendCertsFromPEM(c.CA) {
 			return nil, refuse("trust", nil)
 		}
-		dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
-		dial := dialer.DialContext
-		if c.RetryConnect {
-			dialer.Timeout = time.Second
-			dial = retryConnect(dial)
-		}
+		dial := storeDialer(c.RetryConnect, net.DefaultResolver.LookupIPAddr)
 		transport = &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: c.ServerName}}
 	}
 	return &Client{address: strings.TrimSuffix(c.URL, "/"), beforeProbeCancel: c.BeforeProbeCancel, http: &http.Client{

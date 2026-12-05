@@ -13,6 +13,8 @@ type trustedHook struct {
 	mu     sync.Mutex
 	digest [sha256.Size]byte
 	info   os.FileInfo
+	// hashed observes completed content hashes in receive boundary tests.
+	hashed func()
 }
 
 // The configured hook is trusted at startup. A changed size rejects cheaply;
@@ -41,6 +43,9 @@ func (h *trustedHook) check(path string) error {
 		return hookUnavailable(err)
 	}
 	copy(digest[:], hash.Sum(nil))
+	if h.hashed != nil {
+		h.hashed()
+	}
 	after, err := f.Stat()
 	if err != nil || !sameHookFile(info, after) {
 		return hookUnavailable(err)

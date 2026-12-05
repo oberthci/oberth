@@ -111,9 +111,6 @@ func (c *Cache) Receive(ctx context.Context, r ReceiveRequest) (result error) {
 	if r.Actor == "" || r.Fingerprint == "" || r.Input == nil || !filepath.IsAbs(c.config.HookBinary) {
 		return refuse("receive identity")
 	}
-	if err = c.checkHook(); err != nil {
-		return c.refuseReceive(ctx, r, err)
-	}
 	if err = validateAdmission(r.Admission); err != nil {
 		return c.refuseReceive(ctx, r, err)
 	}

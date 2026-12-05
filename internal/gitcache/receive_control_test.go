@@ -29,6 +29,8 @@ func ReceiveTestDisconnect(ctx context.Context) error {
 
 func SetReceiveCleanupBudget(c *Cache, budget time.Duration) { c.budgets.cleanup = budget }
 
+func ObserveHookHashes(c *Cache, hashed func()) { c.hookIdentity.hashed = hashed }
+
 func HoldReceiveRepository(ctx context.Context, c *Cache, repo string) (func(), error) {
 	store, err := c.path(repo)
 	if err != nil {
