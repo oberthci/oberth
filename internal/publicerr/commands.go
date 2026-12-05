@@ -138,10 +138,18 @@ func AccessAllowCommand(kind string, g Grant) string {
 	if kind != "" {
 		c.word("--kind", kind)
 	}
+	if g.DefaultBranchOnly {
+		c.word("--default-branch-only")
+	}
 	if g.Audience != "" {
 		c.flag("audience", g.Audience)
 	}
 	return c.selectors([2]string{"repo", g.Repo}, [2]string{"workflow", g.File}, [2]string{"step", g.Step}, [2]string{"secret", g.Path}).String()
+}
+
+// AccessRevokeCommand removes an exact secret store path grant.
+func AccessRevokeCommand(g Grant) string {
+	return newLine("access revoke").selectors([2]string{"repo", g.Repo}, [2]string{"workflow", g.File}, [2]string{"step", g.Step}, [2]string{"secret", g.Path}).String()
 }
 
 // ClaimAllowCommand approves a persistent volume claim for the CI or release tier.

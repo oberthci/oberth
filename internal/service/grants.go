@@ -249,7 +249,7 @@ func (s *Service) readGrants(ctx context.Context, q apicontract.AccessListArgs, 
 		}
 		grant := apicontract.Grant{ID: grantID(g), Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, Status: status, DefaultBranchOnly: g.DefaultBranchOnly}
 		if presence && !g.Revoke && g.Kind == stateport.GrantStorePath {
-			grant.Presence = s.secretPresence(ctx, g)
+			s.grantPresence(ctx, g, &grant)
 		}
 		out.Grants = append(out.Grants, grant)
 	}

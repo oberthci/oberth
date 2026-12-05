@@ -10,12 +10,13 @@ import (
 )
 
 const reasonSecretAbsent = "Secret value is absent."
+const reasonGrantAccountInvalid = "Grant account is invalid."
 
 // A failed account check is a fact about that account, never a page failure.
 func (s *Service) secretPresence(ctx context.Context, g stateport.GrantChange) []apicontract.Check {
 	accounts, err := s.secretAccounts(g)
 	if err != nil {
-		return []apicontract.Check{{State: "unknown", Reason: "Invalid grant account."}}
+		return []apicontract.Check{{Name: grantID(g), State: "unknown", Reason: reasonGrantAccountInvalid}}
 	}
 	var checks []apicontract.Check
 	for _, account := range accounts {
@@ -48,7 +49,12 @@ func (s *Service) grantPresence(ctx context.Context, g stateport.GrantChange, ou
 		switch check.State {
 		case "unknown":
 			problem := secretPresenceRefusal()
-			lines = append(lines, check.Reason, "Account: "+check.Name, problem.Remedy())
+			remedy := problem.Remedy()
+			if check.Reason == reasonGrantAccountInvalid {
+				grant := publicerr.Grant{Repo: g.Repository, File: g.File, Step: g.Step, Path: g.Path, DefaultBranchOnly: g.DefaultBranchOnly}
+				remedy = "Run " + publicerr.AccessRevokeCommand(grant) + "; correct the grant selectors, then run " + publicerr.AccessAllowCommand("", grant) + "."
+			}
+			lines = append(lines, check.Reason, "Account: "+check.Name, remedy)
 		case "missing":
 			missing = true
 			lines = append(lines, reasonSecretAbsent, "Account: "+check.Name)

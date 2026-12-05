@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/identityname"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
@@ -226,5 +228,40 @@ func TestSecretPresenceApprovalRechecksLiveAdministrator(t *testing.T) {
 	requireCode(t, err, publicerr.Forbidden)
 	if len(f.backend.Calls) != 0 || len(p.publish.Repositories) != 0 {
 		t.Fatal("demoted caller changed a grant or queried presence")
+	}
+}
+
+// Older persisted grants may lack the exact step required for an account.
+type invalidPresenceGrants struct {
+	service.GrantStore
+	grant stateport.GrantChange
+}
+
+func (g invalidPresenceGrants) Grants(context.Context, []string) (stateport.AuthoritySnapshot, error) {
+	return stateport.AuthoritySnapshot{Grants: []stateport.GrantChange{g.grant}}, nil
+}
+
+func TestSecretPresenceInvalidAccountNamesGrantAndExactRemedy(t *testing.T) {
+	p := people(t)
+	f := attachRevokeStore(t, p)
+	q := secretTarget()
+	g := stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: q.Repo, File: q.Workflow, Path: "registry/it's-key", DefaultBranchOnly: true}
+	p.f.c.People.Grants = invalidPresenceGrants{GrantStore: p.state, grant: g}
+	p.f.restart(t)
+	grant := listSecretPresence(t, p, q)
+	want := apicontract.Check{Name: grant.ID, State: "unknown", Reason: "Grant account is invalid."}
+	if len(grant.Presence) != 1 || grant.Presence[0] != want || publicerr.CheckMessage(want.Reason, 40) != nil {
+		t.Fatal(grant)
+	}
+	for _, command := range []string{
+		"oberth access revoke 'origin/team/widget' '.oberth/build.yaml' '' 'registry/it'\\''s-key'",
+		"oberth access allow --default-branch-only 'origin/team/widget' '.oberth/build.yaml' '' 'registry/it'\\''s-key'",
+	} {
+		if !strings.Contains(grant.Warning, command) {
+			t.Fatal("invalid grant remedy omitted exact command", grant.Warning, command)
+		}
+	}
+	if strings.Contains(grant.Warning, "inspect store access") || len(f.backend.Calls) != 0 {
+		t.Fatal("invalid account queried the store or prescribed a store repair", grant.Warning)
 	}
 }
