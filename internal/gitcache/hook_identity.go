@@ -15,9 +15,6 @@ type trustedHook struct {
 	info   os.FileInfo
 }
 
-// Leave room for the unstripped server executable while bounding every read.
-const maxHookBytes int64 = 256 << 20
-
 // The configured hook is trusted at startup. A changed size rejects cheaply;
 // matching metadata never proves matching bytes (even ctime and inode can
 // survive an edit), and a fresh copy of the same bytes stays trusted, so every
@@ -39,7 +36,7 @@ func (h *trustedHook) check(path string) error {
 		return hookUnavailable(nil)
 	}
 	hash := sha256.New()
-	n, err := io.Copy(hash, io.LimitReader(f, maxHookBytes+1))
+	n, err := io.Copy(hash, io.LimitReader(f, info.Size()+1))
 	if err != nil || n != info.Size() {
 		return hookUnavailable(err)
 	}
@@ -56,7 +53,7 @@ func (h *trustedHook) check(path string) error {
 }
 
 func (h *trustedHook) matchesMetadata(path string, info os.FileInfo) bool {
-	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxHookBytes || unix.Access(path, unix.X_OK) != nil {
+	if !info.Mode().IsRegular() || info.Size() <= 0 || unix.Access(path, unix.X_OK) != nil {
 		return false
 	}
 	return h.info == nil || h.info.Size() == info.Size()
