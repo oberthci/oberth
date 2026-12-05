@@ -56,7 +56,7 @@ func (c *Client) issueLockInput(input json.RawMessage, wire rpcExchange) (json.R
 	}
 	if wire.bridge {
 		// Tool arguments cannot replace the bridge's locally declared identity.
-		args.Account, args.Vendor, args.Host = c.issueAccount, "", ""
+		args.Account, args.Host = c.issueAccount, ""
 	}
 	if args.Account == "" {
 		args.Account = c.issueAccount
@@ -66,11 +66,6 @@ func (c *Client) issueLockInput(input json.RawMessage, wire rpcExchange) (json.R
 		return nil, err
 	}
 	args.Account = mask
-	if args.Vendor == "" {
-		var info struct{ Name string }
-		_ = json.Unmarshal(wire.request.Metadata().Meta[apicontract.ClientInfoMeta], &info)
-		args.Vendor = model.IssueAgentVendor(info.Name)
-	}
 	if args.Host == "" {
 		host, _ := os.Hostname()
 		args.Host = shortIssueHost(host)

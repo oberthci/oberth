@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"slices"
 	"time"
 )
@@ -47,11 +48,9 @@ func (v IssueWorkStatus) ValidFilter() bool {
 // Issue is the public issue record. Stale, Lock, Delivery and Activity are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
-	// CIOpenRunID retains the run that opened the current CI failure episode.
-	// Passing results and edits preserve it; a new failure after closure replaces it.
-	CIOpenRunID string          `json:"ci_open_run_id,omitempty"`
-	Delivery    string          `json:"delivery,omitempty"`
-	Activity    []IssueActivity `json:"activity,omitempty"`
+	ReopenedAt *time.Time      `json:"reopened_at,omitempty"`
+	Delivery   string          `json:"delivery,omitempty"`
+	Activity   []IssueActivity `json:"activity,omitempty"`
 	// Author is the native creator or immutable source attribution on imported issues.
 	// Closer and SourceClosedAt are immutable source attribution.
 	SourceClosedAt *time.Time         `json:"source_closed_at,omitempty"`
@@ -91,6 +90,7 @@ func (v Issue) Clone() Issue {
 	v.Milestone = copyPointer(v.Milestone)
 	v.Lock = copyPointer(v.Lock)
 	v.ClosedAt = copyPointer(v.ClosedAt)
+	v.ReopenedAt = copyPointer(v.ReopenedAt)
 	return v
 }
 
@@ -125,13 +125,27 @@ func (w IssueWindows) Stale(v Issue, now time.Time) bool {
 // IssueCounts are a list's totals: open and closed issues and, among the
 // open ones, each work status and the stale ones.
 type IssueCounts struct {
-	Landed   int `json:"landed"`
-	Released int `json:"released"`
-	Open     int `json:"open"`
-	Closed   int `json:"closed"`
-	Todo     int `json:"todo"`
-	Active   int `json:"active"`
-	Waiting  int `json:"waiting"`
-	Review   int `json:"review"`
-	Stale    int `json:"stale"`
+	DeliveryIncomplete bool `json:"-"`
+	Landed             int  `json:"landed"`
+	Released           int  `json:"released"`
+	Open               int  `json:"open"`
+	Closed             int  `json:"closed"`
+	Todo               int  `json:"todo"`
+	Active             int  `json:"active"`
+	Waiting            int  `json:"waiting"`
+	Review             int  `json:"review"`
+	Stale              int  `json:"stale"`
+}
+
+func (v IssueCounts) MarshalJSON() ([]byte, error) {
+	type counts IssueCounts
+	var landed, released *int
+	if !v.DeliveryIncomplete {
+		landed, released = &v.Landed, &v.Released
+	}
+	return json.Marshal(struct {
+		counts
+		Landed   *int `json:"landed"`
+		Released *int `json:"released"`
+	}{counts(v), landed, released})
 }

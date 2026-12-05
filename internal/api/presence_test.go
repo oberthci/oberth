@@ -98,7 +98,7 @@ func TestAgentPresenceVendorNames(t *testing.T) {
 	}{
 		{"claude-code", "claude", true}, {"codex", "chatgpt", true}, {"gemini-cli", "gemini", true},
 		{"Claude Code 2", "claude", true}, {"OpenAI Codex desktop", "chatgpt", true}, {"Google Gemini CLI", "gemini", true},
-		{"private host label", "", true}, {"oberth", "", false}, {"", "", false}, {"oberth-web", "", false},
+		{"private host label", "other", true}, {"oberth", "", false}, {"", "", false}, {"oberth-web", "", false},
 	} {
 		req := rpcRequest{Params: []byte(fmt.Sprintf(`{"_meta":{"io.modelcontextprotocol/clientInfo":{"name":%q}}}`, tc.name))}
 		vendor, agent := presenceVendor(req)
@@ -158,5 +158,14 @@ func TestAgentPresenceGlobalBound(t *testing.T) {
 	}
 	if p.LastCall(presenceCaller("0", "origin").Actor, "0", "", now) == nil {
 		t.Fatal("global cap evicted another credential")
+	}
+}
+
+func TestPresenceHostMetadataFallsBackToPeer(t *testing.T) {
+	for _, tc := range []struct{ host, want string }{{"laptop", "laptop"}, {"", "192.0.2.1:42"}, {"bad.host", "192.0.2.1:42"}} {
+		raw, _ := json.Marshal(map[string]any{"_meta": map[string]any{apicontract.ClientHostMeta: tc.host}})
+		if got := presenceHost(rpcRequest{Params: raw}, "192.0.2.1:42"); got != tc.want {
+			t.Fatal(got, tc.want)
+		}
 	}
 }

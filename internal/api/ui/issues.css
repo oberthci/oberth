@@ -132,9 +132,9 @@
 }
 @media (max-width: 619px) {
  .issues { display: block; font-size: 11.5px; }
- .issues .row { display: flex; gap: 8px; padding-inline: 8px; }
+ .issues .row { display: flex; gap: 4px; padding-inline: 4px; }
  .issues .head, .issues .labels, .issues .agent.none, .issues .touched:not(.stale) { display: none; }
- .issues .state { order: -1; flex: none; }
+ .issues .state { order: 1; flex: none; }
  .issues .issue-id { flex: none; }
  .issues .issue-title { flex: 1 1 0; }
  .issues .agent, .issues .touched { flex: none; }
@@ -151,7 +151,7 @@
 }
 @media (max-width: 519px) {
  .issues .is-stale .agent { display: none; }
- .issues .row { gap: 6px; }
+ .issues .row { gap: 3px; }
  .issue-stats { font-size: 10px; }
  .workspace-stat { flex-wrap: wrap; }
 }

@@ -1,0 +1,122 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/oberthci/oberth/internal/model"
+)
+
+// One grouped read supplies every open milestone bar. The issue view restricts
+// both the grouped read and milestone records to its one milestone.
+func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Time, incomplete bool) (*model.IssueWorkspace, error) {
+	groups, err := l.workspaceGroups(ctx, scope, now)
+	if err != nil {
+		return nil, err
+	}
+	milestones, err := l.milestones(ctx, scope, l.filter.WorkspaceMilestone)
+	if err != nil {
+		return nil, err
+	}
+	out := &model.IssueWorkspace{Milestones: milestones, Unassigned: groups[0]}
+	for _, c := range groups {
+		out.Counts.Add(c)
+	}
+	out.Counts.DeliveryIncomplete, out.Unassigned.DeliveryIncomplete = incomplete, incomplete
+	for i := range out.Milestones {
+		m := &out.Milestones[i]
+		if m.State == model.IssueClosed {
+			continue
+		}
+		c := groups[m.ID]
+		c.DeliveryIncomplete = incomplete
+		for _, child := range milestones {
+			if child.Milestone != nil && *child.Milestone == m.ID {
+				c.Add(groups[child.ID])
+			}
+		}
+		if l.filter.WorkspaceMilestone > 0 {
+			c = out.Counts
+		}
+		m.Counts = &c
+	}
+	return out, nil
+}
+
+func (l issueList) workspaceGroups(ctx context.Context, scope issueScope, now time.Time) (map[int64]model.IssueCounts, error) {
+	f := model.IssueFilter{Windows: l.filter.Windows, Milestone: l.filter.WorkspaceMilestone}
+	set, args := issueDeliverySet(scope, f, now, l.delivery)
+	rows, err := l.tx.QueryContext(ctx, `SELECT coalesce(json_extract(value,'$.milestone'),0),state,work_status,count(*),sum(stale) FROM (`+set+`) GROUP BY 1,2,3`, args...)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer func() { _ = rows.Close() }()
+	groups := map[int64]model.IssueCounts{}
+	for rows.Next() {
+		var id int64
+		var state string
+		var status any
+		var n, stale int
+		if err = rows.Scan(&id, &state, &status, &n, &stale); err != nil {
+			return nil, databaseError(err)
+		}
+		c := groups[id]
+		value, _ := status.(string)
+		c.Add(issueGroupCounts(state, value, n, stale))
+		groups[id] = c
+	}
+	return groups, databaseError(rows.Err())
+}
+
+func issueGroupCounts(state, status string, n, stale int) model.IssueCounts {
+	c := model.IssueCounts{Stale: stale}
+	if state == "closed" {
+		c.Closed = n
+		return c
+	}
+	c.Open = n
+	switch status {
+	case "todo":
+		c.Todo = n
+	case "active":
+		c.Active = n
+	case "waiting":
+		c.Waiting = n
+	case "review":
+		c.Review = n
+	case "landed":
+		c.Landed = n
+	case "released":
+		c.Released = n
+	}
+	return c
+}
+
+func (l issueList) milestones(ctx context.Context, scope issueScope, id int64) ([]model.MilestoneProgress, error) {
+	query := `SELECT value FROM issues WHERE ` + scope.sql + ` AND json_extract(value,'$.kind')='milestone'`
+	args := append([]any{}, scope.args...)
+	if id > 0 {
+		query += ` AND id=?`
+		args = append(args, id)
+	}
+	rows, err := l.tx.QueryContext(ctx, query+` ORDER BY id DESC`, args...)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []model.MilestoneProgress{}
+	for rows.Next() {
+		var body string
+		var v model.MilestoneProgress
+		if err = rows.Scan(&body); err != nil {
+			return nil, databaseError(err)
+		}
+		if err = json.Unmarshal([]byte(body), &v.Issue); err != nil {
+			return nil, refuse(corrupt, err)
+		}
+		v.Body, v.History = "", nil
+		out = append(out, v)
+	}
+	return out, databaseError(rows.Err())
+}

@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -40,21 +41,33 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 	set := []model.Issue{}
 	for _, v := range f.data.issues {
 		if issueInScope(v, scope) && f.data.issueInSet(v, q) {
-			set = append(set, v.Clone())
+			v = v.Clone()
+			v = f.data.withIssueDelivery(v, scope)
+			set = append(set, v)
 		}
 	}
-	return issuePage(set, q, f.clock()), nil
+	page := issuePage(set, q, f.clock())
+	if q.Workspace {
+		page.Workspace = f.data.issueWorkspace(scope, q, f.clock())
+	}
+	return page, nil
 }
 
 // issuePage pages an issue set as the store does: newest first, one cursor,
 // and totals over the same set observed at now.
 func issuePage(set []model.Issue, q model.IssueFilter, now time.Time) stateport.IssuePage {
 	sort.Slice(set, func(i, j int) bool { return set[i].ID > set[j].ID })
-	page := stateport.IssuePage{Issues: []model.Issue{}}
+	page := stateport.IssuePage{Issues: []model.Issue{}, Finished: &model.IssueFinished{}}
 	selected := []model.Issue{}
 	for _, v := range set {
 		v.Stale = q.Windows.Stale(v, now)
 		countIssue(&page.Counts, v)
+		if v.State == model.IssueOpen && (v.Delivery == "landed" || v.Delivery == "released") {
+			page.Finished.Count++
+			if page.Finished.OldestAt == nil || v.UpdatedAt.Before(*page.Finished.OldestAt) {
+				page.Finished.OldestAt = new(v.UpdatedAt)
+			}
+		}
 		if issueSelected(v, q) {
 			selected = append(selected, v)
 		}
@@ -100,12 +113,85 @@ func countIssue(c *model.IssueCounts, v model.Issue) {
 		return
 	}
 	c.Open++
-	for status, count := range map[model.IssueWorkStatus]*int{model.IssueTodo: &c.Todo, model.IssueActive: &c.Active, model.IssueWaiting: &c.Waiting, model.IssueReview: &c.Review} {
-		if v.WorkStatus == status {
+	for status, count := range map[model.IssueWorkStatus]*int{model.IssueTodo: &c.Todo, model.IssueActive: &c.Active, model.IssueWaiting: &c.Waiting, model.IssueReview: &c.Review, "landed": &c.Landed, "released": &c.Released} {
+		if issueStatus(v) == status {
 			*count++
 		}
 	}
 	if v.Stale {
 		c.Stale++
 	}
+}
+
+func issueStatus(v model.Issue) model.IssueWorkStatus {
+	if v.Delivery == "landed" || v.Delivery == "released" {
+		return model.IssueWorkStatus(v.Delivery)
+	}
+	return v.WorkStatus
+}
+
+func (m *runMemory) issueWorkspace(scope stateport.IssueScope, q model.IssueFilter, now time.Time) *model.IssueWorkspace {
+	out := &model.IssueWorkspace{Milestones: []model.MilestoneProgress{}}
+	out.Milestones = m.workspaceMilestones(scope, q.WorkspaceMilestone)
+	for _, v := range m.issues {
+		if !issueInScope(v, scope) || v.Kind == model.IssueMilestone {
+			continue
+		}
+		if q.WorkspaceMilestone > 0 && !m.inMilestone(v, q.WorkspaceMilestone) {
+			continue
+		}
+		v = m.withIssueDelivery(v, scope)
+		v.Stale = q.Windows.Stale(v, now)
+		countIssue(&out.Counts, v)
+		if v.Milestone == nil {
+			countIssue(&out.Unassigned, v)
+		}
+		for i := range out.Milestones {
+			row := &out.Milestones[i]
+			if row.Counts != nil && m.inMilestone(v, row.ID) {
+				countIssue(row.Counts, v)
+			}
+		}
+	}
+	slices.SortFunc(out.Milestones, func(a, b model.MilestoneProgress) int {
+		if a.ID > b.ID {
+			return -1
+		}
+		if a.ID < b.ID {
+			return 1
+		}
+		return 0
+	})
+	return out
+}
+
+func (m *runMemory) withIssueDelivery(v model.Issue, scope stateport.IssueScope) model.Issue {
+	code := v
+	code.Upstream = strings.SplitN(v.Repo, "/", 2)[0]
+	if v.Kind == model.IssueManual && v.Repo != "" && v.Branch != "" && issueInScope(code, scope) {
+		v.Delivery = m.issueDelivery(stateport.IssueBranch{Repo: v.Repo, Ref: v.Branch, IssueID: v.ID})
+	}
+	return v
+}
+func (m *runMemory) workspaceMilestones(scope stateport.IssueScope, id int64) []model.MilestoneProgress {
+	out := &model.IssueWorkspace{Milestones: []model.MilestoneProgress{}}
+	for _, v := range m.issues {
+		if !issueInScope(v, scope) {
+			continue
+		}
+		if v.Kind == model.IssueMilestone {
+			if id > 0 && v.ID != id {
+				continue
+			}
+			v = v.Clone()
+			v.Body = ""
+			v.History = nil
+			row := model.MilestoneProgress{Issue: v}
+			if v.State == model.IssueOpen {
+				row.Counts = &model.IssueCounts{}
+			}
+			out.Milestones = append(out.Milestones, row)
+		}
+	}
+	return out.Milestones
 }

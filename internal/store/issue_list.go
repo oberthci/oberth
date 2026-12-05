@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -62,10 +63,12 @@ func upstreamIssueScope(scope stateport.IssueScope) issueScope {
 // issueList is one list read: the issue set (scope, repository, kind and
 // query) inside a read-only transaction, and the filter that pages it.
 type issueList struct {
-	tx     *sql.Tx
-	set    string
-	args   []any
-	filter model.IssueFilter
+	delivery map[int64]string
+	tx       *sql.Tx
+	set      string
+	args     []any
+	filter   model.IssueFilter
+	in       func(*issueFact) bool
 }
 
 // issuePage reads the page and its totals in one snapshot, so a page's
@@ -83,21 +86,28 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 		return page, databaseError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	list := issueList{tx: tx, filter: f}
+	list := issueList{tx: tx, filter: f, in: scope.in}
 	list.set, list.args = issueSet(scope.sql, scope.args, f, s.options.Clock())
-	var facts []issueFact
-	var cut [2]sql.NullFloat64
-	cached := scope.in != nil && f.Query == "" && f.Milestone == 0 && f.Label == "" && !f.Unassigned
-	if cached {
-		facts, cut, cached = s.snapshotFacts(ctx, tx, list.args[:2])
+	facts, cut, cached := s.snapshotFacts(ctx, tx, list.args[:2])
+	if !cached {
+		return page, refuse(corrupt, nil)
 	}
-	if page.Issues, err = list.rows(ctx); err != nil {
+	evidenceCtx, cancel := context.WithTimeout(ctx, issueDeliveryBudget)
+	facts, delivery, evidenceErr := s.snapshotDelivery(evidenceCtx, tx, facts, scope)
+	cancel()
+	page.DeliveryIncomplete = evidenceErr != nil
+	if evidenceErr != nil && (f.WorkStatus == "landed" || f.WorkStatus == "released") {
+		return page, publicerr.New(publicerr.Unavailable, "delivery evidence incomplete", "Retry when delivery evidence is available.", nil)
+	}
+	list.delivery = delivery
+	list.set, list.args = issueDeliverySet(scope, f, s.options.Clock(), delivery)
+	if err = list.readPage(ctx, &page, facts, cut); err != nil {
 		return page, err
 	}
-	if cached && list.cachedTotals(&page, facts, cut, scope.in) {
-		return page, nil
+	if f.Workspace {
+		page.Workspace, err = list.workspace(ctx, scope, s.options.Clock(), page.DeliveryIncomplete)
 	}
-	return page, list.totals(ctx, &page)
+	return page, err
 }
 
 // issueSet selects the scope's issues matching the filter's repository, kind
@@ -173,7 +183,7 @@ func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
 		args = append(args, l.filter.After)
 		order = "ASC"
 	}
-	query := `SELECT value, stale FROM (` + l.set + `) WHERE ` + where + ` ORDER BY id ` + order + ` LIMIT ?`
+	query := `SELECT value, stale, work_status FROM (` + l.set + `) WHERE ` + where + ` ORDER BY id ` + order + ` LIMIT ?`
 	rows, err := l.tx.QueryContext(ctx, query, slices.Concat(l.args, args, []any{l.filter.Limit})...)
 	if err != nil {
 		return nil, databaseError(err)
@@ -183,14 +193,16 @@ func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
 	for rows.Next() {
 		var body string
 		var stale bool
+		var status any
 		var v model.Issue
-		if err := rows.Scan(&body, &stale); err != nil {
+		if err := rows.Scan(&body, &stale, &status); err != nil {
 			return nil, databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(body), &v); err != nil {
 			return nil, refuse(corrupt, err)
 		}
 		v.Stale = stale
+		v.Delivery = l.delivery[v.ID]
 		out = append(out, v)
 	}
 	if err := rows.Err(); err != nil {
@@ -211,11 +223,12 @@ func (l issueList) totals(ctx context.Context, page *stateport.IssuePage) error 
 		` SELECT count(*) FILTER (WHERE state='open'), count(*) FILTER (WHERE state='closed'),` +
 		` count(*) FILTER (WHERE state='open' AND work_status='todo'), count(*) FILTER (WHERE state='open' AND work_status='active'),` +
 		` count(*) FILTER (WHERE state='open' AND work_status='waiting'), count(*) FILTER (WHERE state='open' AND work_status='review'),` +
+		` count(*) FILTER (WHERE state='open' AND work_status='landed'), count(*) FILTER (WHERE state='open' AND work_status='released'),` +
 		` count(*) FILTER (WHERE stale), count(*) FILTER (WHERE ` + where + `), count(*) FILTER (WHERE ` + where + ` AND id>?)` +
 		` FROM listed`
 	c := &page.Counts
 	err := l.tx.QueryRowContext(ctx, query, slices.Concat(l.args, args, args, []any{newerThan(page.Issues, l.filter)})...).
-		Scan(&c.Open, &c.Closed, &c.Todo, &c.Active, &c.Waiting, &c.Review, &c.Stale, &page.Total, &page.Offset)
+		Scan(&c.Open, &c.Closed, &c.Todo, &c.Active, &c.Waiting, &c.Review, &c.Landed, &c.Released, &c.Stale, &page.Total, &page.Offset)
 	return databaseError(err)
 }
 
@@ -236,7 +249,7 @@ func validateIssueFilter(filter model.IssueFilter) error {
 	if filter.Limit < 1 || filter.Limit > 200 || !validIssuePaging(filter) {
 		return refuse(invalid, nil)
 	}
-	if filter.WorkStatus != "" && !filter.WorkStatus.Valid() {
+	if filter.WorkStatus != "" && !filter.WorkStatus.ValidFilter() {
 		return refuse(invalid, nil)
 	}
 	if filter.Kind != "" && !filter.Kind.Valid() {
@@ -255,4 +268,54 @@ func validateIssueFilter(filter model.IssueFilter) error {
 // validIssuePaging allows one cursor at a time and no negative cursor or window.
 func validIssuePaging(f model.IssueFilter) bool {
 	return f.Milestone >= 0 && f.Before >= 0 && f.After >= 0 && (f.Before == 0 || f.After == 0) && f.Windows.General >= 0 && f.Windows.Active >= 0
+}
+
+// The status projection feeds the existing counts, cursors and stale rule.
+func issueDeliverySet(scope issueScope, f model.IssueFilter, now time.Time, delivery map[int64]string) (string, []any) {
+	set, args := issueSet(scope.sql, scope.args, f, now)
+	query := `WITH delivery AS MATERIALIZED (SELECT cast(key AS INTEGER) id,value status FROM json_each(?))
+ SELECT id,value,state,work_status,coalesce(state='open' AND julianday(json_extract(value,'$.updated_at'))<=julianday(CASE WHEN work_status IN ('active','landed','released') THEN ? ELSE ? END),0) stale FROM (
+ SELECT i.id,i.value,i.state,coalesce(nullif(d.status,'none'),i.work_status) work_status
+ FROM (` + set + `) i LEFT JOIN delivery d ON d.id=i.id)`
+	return query, append([]any{encode(delivery), staleCutoff(now, f.Windows.Active), staleCutoff(now, f.Windows.General)}, args...)
+}
+
+func (l issueList) readPage(ctx context.Context, page *stateport.IssuePage, facts []issueFact, cut [2]sql.NullFloat64) error {
+	f := l.filter
+	var err error
+	if page.Issues, err = l.rows(ctx); err != nil {
+		return err
+	}
+	cached := f.Query == "" && f.Milestone == 0 && f.Label == "" && !f.Unassigned
+	cached = cached && l.cachedTotals(page, facts, cut, l.in)
+	if !cached {
+		if err = l.totals(ctx, page); err != nil {
+			return err
+		}
+	}
+	page.Counts.DeliveryIncomplete = page.DeliveryIncomplete
+	return l.finishPage(ctx, page, cached)
+}
+
+func (l issueList) finishPage(ctx context.Context, page *stateport.IssuePage, cached bool) error {
+	if !page.DeliveryIncomplete {
+		if page.Finished == nil {
+			page.Finished = &model.IssueFinished{Count: page.Counts.Landed + page.Counts.Released}
+		}
+		if !cached && page.Finished.Count > 0 {
+			var oldest sql.NullString
+			err := l.tx.QueryRowContext(ctx, `SELECT min(json_extract(value,'$.updated_at')) FROM (`+l.set+`) WHERE state='open' AND work_status IN ('landed','released')`, l.args...).Scan(&oldest)
+			if err != nil {
+				return databaseError(err)
+			}
+			if oldest.Valid {
+				at, e := time.Parse(time.RFC3339Nano, oldest.String)
+				if e != nil {
+					return refuse(corrupt, e)
+				}
+				page.Finished.OldestAt = &at
+			}
+		}
+	}
+	return nil
 }

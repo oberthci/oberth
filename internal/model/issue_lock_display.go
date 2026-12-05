@@ -19,7 +19,7 @@ type IssueLockDisplay struct {
 
 func (v IssueLockDisplay) Valid() bool {
 	switch v.Vendor {
-	case "", "openai", "anthropic", "google", "other":
+	case "", "chatgpt", "claude", "gemini", "other":
 	default:
 		return false
 	}
@@ -38,11 +38,11 @@ func ValidIssueAccountMask(mask string) bool {
 func IssueAgentVendor(name string) string {
 	switch name = strings.ToLower(name); {
 	case strings.Contains(name, "claude"), strings.Contains(name, "anthropic"):
-		return "anthropic"
+		return "claude"
 	case strings.Contains(name, "codex"), strings.Contains(name, "chatgpt"), strings.Contains(name, "openai"):
-		return "openai"
+		return "chatgpt"
 	case strings.Contains(name, "gemini"), strings.Contains(name, "google"):
-		return "google"
+		return "gemini"
 	default:
 		return "other"
 	}

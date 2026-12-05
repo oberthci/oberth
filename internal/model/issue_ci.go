@@ -42,7 +42,7 @@ func (v Issue) WithCIOutcome(p CIIssueOutcome) Issue {
 	if title == "" || len(title) > CITextBytes {
 		title = "CI failed"
 	}
-	out := Issue{CIOpenRunID: v.CIOpenRunID, Labels: slices.Clone(v.Labels), Milestone: copyPointer(v.Milestone), ID: v.ID, Revision: v.Revision + 1, Kind: IssueCI, Title: title, Lock: v.Lock,
+	out := Issue{Labels: slices.Clone(v.Labels), Milestone: copyPointer(v.Milestone), ID: v.ID, Revision: v.Revision + 1, Kind: IssueCI, Title: title, Lock: v.Lock,
 		Body: body, State: IssueOpen, WorkStatus: status, Repo: p.Repo, Branch: p.Ref,
 		Upstream: strings.SplitN(p.Repo, "/", 2)[0], Occurrences: v.Occurrences,
 		CIOrigin: "ci", CIWorkID: p.RunID, CreatedAt: created, UpdatedAt: p.At}
@@ -50,9 +50,6 @@ func (v Issue) WithCIOutcome(p CIIssueOutcome) Issue {
 		out.State = IssueClosed
 		out.ClosedAt = &p.At
 	} else {
-		if v.ID == 0 || v.State == IssueClosed {
-			out.CIOpenRunID = p.RunID
-		}
 		out.Occurrences++
 	}
 	return out

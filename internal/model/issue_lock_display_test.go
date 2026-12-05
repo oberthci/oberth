@@ -7,9 +7,9 @@ import (
 
 func TestIssueLockDisplayValidation(t *testing.T) {
 	for _, v := range []IssueLockDisplay{
-		{}, {Vendor: "other"}, {Vendor: "openai", Host: "node-1", Account: "abc*yz@ex*.com"},
-		{Vendor: "anthropic", Host: "Node_2", Account: "di*@sk*.ltd"},
-		{Vendor: "google", Host: strings.Repeat("a", 40), Account: "abc*yz@ex*." + strings.Repeat("a", 10)},
+		{}, {Vendor: "other"}, {Vendor: "chatgpt", Host: "node-1", Account: "abc*yz@ex*.com"},
+		{Vendor: "claude", Host: "Node_2", Account: "di*@sk*.ltd"},
+		{Vendor: "gemini", Host: strings.Repeat("a", 40), Account: "abc*yz@ex*." + strings.Repeat("a", 10)},
 		{Account: "*@*.io"},
 		{Account: "al*e@ex*.com"}, {Account: "._-*.-@--*.technology"},
 	} {

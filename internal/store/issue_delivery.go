@@ -2,101 +2,209 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// IssueDeliveries extracts promotion edges once and walks back from releases
-// once per repository. Only an exact delivered target publication proves landing;
-// a ref update's previous SHA is not ancestry evidence (it may be a force push).
 func (s *Store) IssueDeliveries(ctx context.Context, branches []stateport.IssueBranch) (map[stateport.IssueBranch]string, error) {
+	if len(branches) > stateport.RunPageLimit {
+		return nil, refuse(invalid, nil)
+	}
+	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	return issueDeliveries(ctx, tx, branches)
+}
+
+type deliveryCommit struct{ repo, sha string }
+type deliveryPromotion struct {
+	repo, id, ref, target, result, base, source string
+	created                                     sql.NullFloat64
+	landed                                      bool
+}
+
+// Read each evidence row once. Walk only recorded promotion edges backwards
+// from delivered releases; previous ref SHAs never establish ancestry.
+func issueDeliveries(ctx context.Context, tx *sql.Tx, branches []stateport.IssueBranch) (map[stateport.IssueBranch]string, error) {
 	out := map[stateport.IssueBranch]string{}
 	if len(branches) == 0 {
 		return out, nil
 	}
-	if len(branches) > stateport.RunPageLimit {
-		return nil, refuse(invalid, nil)
+	repos := map[string]bool{}
+	for _, b := range branches {
+		repos[b.Repo] = true
+		out[b] = "none"
 	}
-	values, args := make([]string, len(branches)), make([]any, 0, len(branches)*3)
-	for i, b := range branches {
-		values[i] = "(?,?,?)"
-		args = append(args, b.Repo, b.Ref, b.IssueID)
+	repoNames := []string{}
+	for repo := range repos {
+		repoNames = append(repoNames, repo)
 	}
-	rows, err := s.readers.QueryContext(ctx, `WITH RECURSIVE wanted(repo,ref,issue) AS (VALUES `+strings.Join(values, ",")+`),`+issueDeliveryQuery, args...)
+	promotions, err := deliveryPromotions(ctx, tx, repoNames)
+	if err != nil {
+		return nil, err
+	}
+	released, err := deliveryPublications(ctx, tx, repoNames, promotions)
+	if err != nil {
+		return nil, err
+	}
+	newest := deliveryDates(promotions, released)
+	floors, err := deliveryFloors(ctx, tx, branches)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range branches {
+		d := newest[[2]string{b.Repo, b.Ref}]
+		floor, ok := floors[b.IssueID]
+		if b.IssueID != 0 && !ok {
+			continue
+		}
+		out[b] = d.after(floor, b.IssueID == 0)
+	}
+	return out, nil
+}
+
+func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos []string) (map[string]*deliveryPromotion, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT r.canonical,p.id,json_extract(p.value,'$.source_ref'),json_extract(p.value,'$.target_ref'),json_extract(p.value,'$.result_sha'),json_extract(p.value,'$.base_sha'),json_extract(p.value,'$.source_sha'),
+ (SELECT julianday(json_extract(first.summary,'$.created_at')) FROM runs first INDEXED BY run_commit
+ WHERE first.repo_id=p.repo_id AND json_extract(first.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha')
+ AND EXISTS(SELECT 1 FROM runs source WHERE source.id=json_extract(p.value,'$.source_run_id') AND source.repo_id=p.repo_id AND json_extract(source.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha'))
+ ORDER BY first.sequence LIMIT 1)
+ FROM promotions p JOIN repositories r ON r.id=p.repo_id WHERE p.status='passed' AND r.canonical IN (SELECT value FROM json_each(?))`, encode(repos))
 	if err != nil {
 		return nil, databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
+	out := map[string]*deliveryPromotion{}
 	for rows.Next() {
-		var b stateport.IssueBranch
-		var delivery string
-		if err := rows.Scan(&b.Repo, &b.Ref, &b.IssueID, &delivery); err != nil {
+		p := &deliveryPromotion{}
+		if err = rows.Scan(&p.repo, &p.id, &p.ref, &p.target, &p.result, &p.base, &p.source, &p.created); err != nil {
 			return nil, databaseError(err)
 		}
-		out[b] = delivery
+		out[p.id] = p
 	}
 	return out, databaseError(rows.Err())
 }
 
-// Receipt order identifies the run that opened each CI failure episode, even
-// after a passing run closed it. Manual reopen audit facts advance creation's
-// floor. Source run order/time, not a delayed publication's time, fences old code.
-const issueDeliveryQuery = `
-receipts AS MATERIALIZED (
- SELECT issue_id,sequence,run_id,verdict,
- lag(verdict,1,'passed') OVER (PARTITION BY issue_id ORDER BY sequence) previous
- FROM issue_work_receipts WHERE issue_id IN (SELECT issue FROM wanted)
-), openings AS MATERIALIZED (
- SELECT issue_id,max(sequence) sequence FROM receipts WHERE verdict<>'passed' AND previous='passed' GROUP BY issue_id
-), reopens AS MATERIALIZED (
- SELECT resource_id,max(julianday(created_at)) at FROM audit
- WHERE resource_type='issue' AND action='issue.reopen'
- AND resource_id IN (SELECT CAST(issue AS TEXT) FROM wanted) GROUP BY resource_id,action
-), floors AS MATERIALIZED (
- SELECT w.*,json_extract(i.value,'$.kind') kind,
- max(julianday(json_extract(i.value,'$.created_at')),coalesce((SELECT max(at) FROM reopens WHERE resource_id=CAST(w.issue AS TEXT)),0)) since,
- coalesce(opened.sequence,o.sequence,cr.sequence) sequence, json_extract(fr.summary,'$.commit_sha') sha
- FROM wanted w LEFT JOIN issues i ON i.id=w.issue AND i.repo=w.repo
- LEFT JOIN openings o ON o.issue_id=w.issue
- LEFT JOIN receipts receipt ON receipt.issue_id=w.issue AND receipt.sequence=o.sequence
- LEFT JOIN runs opened ON opened.id=json_extract(i.value,'$.ci_open_run_id')
- LEFT JOIN runs cr ON cr.id=json_extract(i.value,'$.ci_work_id')
- LEFT JOIN runs fr ON fr.id=coalesce(opened.id,receipt.run_id,cr.id)
-), promoted AS MATERIALIZED (
- SELECT r.canonical repo,p.id,json_extract(p.value,'$.source_ref') ref,
- json_extract(p.value,'$.target_ref') target,json_extract(p.value,'$.result_sha') result,
- json_extract(p.value,'$.base_sha') base,json_extract(p.value,'$.source_sha') source,
- first.sequence,julianday(json_extract(first.summary,'$.created_at')) created
- FROM promotions p JOIN repositories r ON r.id=p.repo_id
- LEFT JOIN runs source ON source.id=json_extract(p.value,'$.source_run_id') AND source.repo_id=p.repo_id
- LEFT JOIN runs first ON first.sequence=(SELECT min(sequence) FROM runs
- WHERE repo_id=p.repo_id AND json_extract(summary,'$.commit_sha')=json_extract(p.value,'$.source_sha'))
- AND json_extract(source.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha')
- WHERE p.status='passed' AND r.canonical IN (SELECT repo FROM wanted)
-), delivered AS MATERIALIZED (
- SELECT r.canonical repo,json_extract(p.value,'$.promotion_id') promotion,
- json_extract(p.value,'$.ref') ref,json_extract(p.value,'$.commit_sha') commit_sha,
- json_extract(p.value,'$.object_sha') object_sha,json_extract(p.value,'$.release.commit_sha') release_sha
- FROM publications p JOIN repositories r ON r.id=p.repo_id
- WHERE p.status='delivered' AND r.canonical IN (SELECT repo FROM wanted)
-), edges(repo,result,parent) AS MATERIALIZED (
- SELECT repo,result,base FROM promoted WHERE base<>''
- UNION SELECT repo,result,source FROM promoted WHERE source<>''
-), released(repo,sha) AS (
- SELECT repo,release_sha FROM delivered WHERE release_sha IS NOT NULL AND release_sha<>''
- UNION
- SELECT e.repo,e.parent FROM released r JOIN edges e ON e.repo=r.repo AND e.result=r.sha
-), landed AS MATERIALIZED (
- SELECT p.repo,p.ref,p.result,p.source,p.sequence,p.created FROM promoted p
- JOIN delivered d ON d.repo=p.repo AND d.promotion=p.id AND d.ref=p.target
- AND d.commit_sha=p.result AND d.object_sha=p.result
-), eligible AS MATERIALIZED (
- SELECT f.repo,f.ref,f.issue,l.result FROM floors f JOIN landed l ON l.repo=f.repo AND l.ref=f.ref
- WHERE f.issue=0 OR CASE WHEN f.kind='ci' THEN l.sequence>f.sequence AND l.source IS NOT f.sha
- ELSE l.created>f.since END
-)
-SELECT w.repo,w.ref,w.issue,CASE
- WHEN EXISTS (SELECT 1 FROM eligible e JOIN released r ON r.repo=e.repo AND r.sha=e.result WHERE e.repo=w.repo AND e.ref=w.ref AND e.issue=w.issue) THEN 'released'
- WHEN EXISTS (SELECT 1 FROM eligible e WHERE e.repo=w.repo AND e.ref=w.ref AND e.issue=w.issue) THEN 'landed'
- ELSE 'none' END FROM wanted w`
+func deliveryPublications(ctx context.Context, tx *sql.Tx, repos []string, promotions map[string]*deliveryPromotion) (map[deliveryCommit]bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT r.canonical,coalesce(json_extract(p.value,'$.promotion_id'),''),coalesce(json_extract(p.value,'$.ref'),''),coalesce(json_extract(p.value,'$.commit_sha'),''),coalesce(json_extract(p.value,'$.object_sha'),''),coalesce(json_extract(p.value,'$.release.commit_sha'),'') FROM publications p NOT INDEXED JOIN repositories r ON r.id=p.repo_id WHERE p.status='delivered' AND r.canonical IN (SELECT value FROM json_each(?))`, encode(repos))
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer func() { _ = rows.Close() }()
+	released := map[deliveryCommit]bool{}
+	for rows.Next() {
+		var repo, id, ref, commit, object, release string
+		if err = rows.Scan(&repo, &id, &ref, &commit, &object, &release); err != nil {
+			return nil, databaseError(err)
+		}
+		if release != "" {
+			released[deliveryCommit{repo, release}] = true
+		}
+		if p := promotions[id]; p != nil && p.repo == repo && p.target == ref && p.result == commit && p.result == object {
+			p.landed = true
+		}
+	}
+	return released, databaseError(rows.Err())
+}
+
+func deliveryFloors(ctx context.Context, tx *sql.Tx, branches []stateport.IssueBranch) (map[int64]float64, error) {
+	ids := []int64{}
+	for _, b := range branches {
+		if b.IssueID > 0 {
+			ids = append(ids, b.IssueID)
+		}
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id,repo,json_extract(value,'$.branch'),max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) FROM issues WHERE id IN (SELECT value FROM json_each(?)) AND json_extract(value,'$.kind')='manual'`, encode(ids))
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer func() { _ = rows.Close() }()
+	wanted := map[stateport.IssueBranch]bool{}
+	for _, b := range branches {
+		wanted[b] = true
+	}
+	floors := map[int64]float64{}
+	for rows.Next() {
+		var b stateport.IssueBranch
+		var at sql.NullFloat64
+		if err = rows.Scan(&b.IssueID, &b.Repo, &b.Ref, &at); err != nil {
+			return nil, databaseError(err)
+		}
+		if b.Ref != "" && !strings.HasPrefix(b.Ref, "refs/") {
+			b.Ref = "refs/heads/" + b.Ref
+		}
+		if at.Valid && wanted[b] {
+			floors[b.IssueID] = at.Float64
+		}
+	}
+	return floors, databaseError(rows.Err())
+}
+
+const issueDeliveryBudget = 250 * time.Millisecond
+
+type deliveryDate struct {
+	landed, released       float64
+	anyLanded, anyReleased bool
+}
+
+func deliveryDates(promotions map[string]*deliveryPromotion, released map[deliveryCommit]bool) map[[2]string]deliveryDate {
+	releaseAncestors(promotions, released)
+	// Newest landed/released source times suffice for every issue on a branch.
+	newest := map[[2]string]deliveryDate{}
+	for _, p := range promotions {
+		if !p.landed {
+			continue
+		}
+		key := [2]string{p.repo, p.ref}
+		d := newest[key]
+		d.anyLanded = true
+		d.landed = max(d.landed, p.created.Float64)
+		if released[deliveryCommit{p.repo, p.result}] {
+			d.anyReleased = true
+			d.released = max(d.released, p.created.Float64)
+		}
+		newest[key] = d
+	}
+	return newest
+}
+
+func releaseAncestors(promotions map[string]*deliveryPromotion, released map[deliveryCommit]bool) {
+	edges := map[deliveryCommit][]deliveryCommit{}
+	for _, p := range promotions {
+		key := deliveryCommit{p.repo, p.result}
+		for _, sha := range []string{p.base, p.source} {
+			if sha != "" {
+				edges[key] = append(edges[key], deliveryCommit{p.repo, sha})
+			}
+		}
+	}
+	queue := []deliveryCommit{}
+	for c := range released {
+		queue = append(queue, c)
+	}
+	for len(queue) > 0 {
+		c := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		for _, parent := range edges[c] {
+			if !released[parent] {
+				released[parent] = true
+				queue = append(queue, parent)
+			}
+		}
+	}
+}
+
+func (d deliveryDate) after(floor float64, unfloored bool) string {
+	if unfloored && d.anyReleased || d.released > floor {
+		return "released"
+	}
+	if unfloored && d.anyLanded || d.landed > floor {
+		return "landed"
+	}
+	return "none"
+}

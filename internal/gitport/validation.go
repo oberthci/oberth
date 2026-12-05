@@ -81,11 +81,8 @@ func validateTarget(repository string, ref Ref) error {
 	if err := validateRepository(repository); err != nil {
 		return err
 	}
-	if err := sourcecontract.ValidatePublicRef(ref.Name); err != nil {
-		return refusal("target", "invalid_ref", ref.Name, "an exact branch ref such as refs/heads/main")
-	}
-	if !strings.HasPrefix(ref.Name, "refs/heads/") {
-		return refusal("target", "invalid_ref", ref.Name, "an exact branch ref such as refs/heads/main")
+	if err := ValidateBranch(ref.Name); err != nil {
+		return err
 	}
 	if ref.ObjectSHA == "" && ref.CommitSHA == "" {
 		return nil
@@ -131,4 +128,15 @@ func (p Promotion) Validate() error {
 		return err
 	}
 	return validateObject("result tree", p.Tree)
+}
+
+// ValidateBranch checks an exact public branch name without requiring a commit.
+func ValidateBranch(name string) error {
+	if err := sourcecontract.ValidatePublicRef(name); err != nil {
+		return refusal("target", "invalid_ref", name, "an exact branch ref such as refs/heads/main")
+	}
+	if !strings.HasPrefix(name, "refs/heads/") {
+		return refusal("target", "invalid_ref", name, "an exact branch ref such as refs/heads/main")
+	}
+	return nil
 }

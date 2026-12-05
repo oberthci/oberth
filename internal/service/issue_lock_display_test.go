@@ -21,12 +21,12 @@ func TestIssueLockDisplayRoundTripAndAuthority(t *testing.T) {
 				p.f.restart(t)
 			}
 			v := createTask(t, p, "origin", "body")
-			q := apicontract.IssueLockArgs{ID: v.ID, Vendor: "openai", Host: "node-1", Account: "al*@ex*.com"}
+			q := apicontract.IssueLockArgs{ID: v.ID, Host: "node-1", Account: "al*@ex*.com"}
 			lock := claimWithDisplay(t, p, q)
 			assertIssueDisplayReads(t, p, v, lock)
 			assertIssueDisplayAuthority(t, p, q)
 			p.f.offset.Add(int64(time.Minute))
-			q.Vendor, q.Host, q.Account = "google", "node-2", "abc*yz@ex*.com"
+			q.Host, q.Account = "node-2", "abc*yz@ex*.com"
 			renewed := claimWithDisplay(t, p, q)
 			if !renewed.ExpiresAt.After(lock.ExpiresAt) {
 				t.Fatal("display-only renewal did not extend the lock", renewed)
@@ -38,9 +38,11 @@ func TestIssueLockDisplayRoundTripAndAuthority(t *testing.T) {
 
 func claimWithDisplay(t *testing.T, p *peopleFixture, q apicontract.IssueLockArgs) model.IssueLock {
 	t.Helper()
-	call, err := p.f.s.PrepareIssueLock(t.Context(), workerCaller(), q)
+	caller := workerCaller()
+	caller.AgentVendor = "claude"
+	call, err := p.f.s.PrepareIssueLock(t.Context(), caller, q)
 	lock, err := execute(t.Context(), call, err)
-	if err != nil || lock.Owner != workerCaller().Actor.Identity || lock.Vendor != q.Vendor || lock.Host != q.Host || lock.Account != q.Account || lock.ExpiresAt.Sub(lock.AcquiredAt) != 5*time.Minute {
+	if err != nil || lock.Owner != workerCaller().Actor.Identity || lock.Vendor != "claude" || lock.Host != q.Host || lock.Account != q.Account || lock.ExpiresAt.Sub(lock.AcquiredAt) != 5*time.Minute {
 		t.Fatal("claim display or authority", lock, err)
 	}
 	return lock
@@ -72,7 +74,7 @@ func assertIssueDisplayAuthority(t *testing.T, p *peopleFixture, q apicontract.I
 	// Claiming an administrator-looking host/vendor still grants no scope.
 	registerIssueUpstream(t, p, "private")
 	hidden := createTask(t, p, "private", "private")
-	q.ID, q.Host, q.Vendor = hidden.ID, adminCaller().Actor.Identity, "anthropic"
+	q.ID, q.Host = hidden.ID, adminCaller().Actor.Identity
 	call, err = p.f.s.PrepareIssueLock(t.Context(), workerCaller(), q)
 	_, err = execute(t.Context(), call, err)
 	requireCode(t, err, publicerr.NotFound)

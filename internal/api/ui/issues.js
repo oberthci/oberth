@@ -82,7 +82,8 @@ function issuesScreen(view, id) {
   if (signal.aborted) return;
   const chosen = chosenChip(query), now = Date.now();
   paintWorkspaceStats(stats, page.presence, page.finished);
-  replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, kind: choice.kind, label: choice.label, milestone: choice.milestone, unassigned: choice.unassigned, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, number(page.counts[key])))));
+  if (page.delivery_incomplete) stats.append(h("span", {class:"workspace-stat"}, "Delivery evidence unavailable"));
+  replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, kind: choice.kind, label: choice.label, milestone: choice.milestone, unassigned: choice.unassigned, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, page.counts[key] === null ? "?" : number(page.counts[key])))));
   replace(top, [issuePager(page, choice, "Pages")]); replace(bottom, [issuePager(page, choice, "Pages, again")]);
   paintMilestones(sidebar, picker, page, choice);
   replace(region, page.issues.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["#", "ISSUE", "UPSTREAM/REPO", "STATUS", "AGENT", "ACCOUNT", "UPDATED"].map((text, i) => h("span", {class: ["issue-id", "issue-title", "place", "state-heading", "agent", "account", "touched"][i]}, text))), ...groupIssues(page, names, now)]
@@ -102,7 +103,7 @@ function issueScreen(view, id) {
   if (signal.aborted) return;
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
   let workspace;
-  if (issue.milestone || issue.kind === "milestone") workspace = await readIssuePage({milestone: issue.milestone || issue.id, limit: 1}, signal);
+  if (issue.milestone || issue.kind === "milestone") workspace = await readIssuePage({workspace_milestone: issue.milestone || issue.id, milestone: issue.milestone || issue.id, limit: 1}, signal);
   if (signal.aborted) return;
   const now = Date.now();
   region.replaceChildren(h("section", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title),
@@ -118,7 +119,7 @@ function issueFields(issue, workspace, now) {
  const text = (value, className = "field-main") => h("span", {class: className, title: value}, value);
  const milestone = workspace?.milestones.find(item => item.id === (issue.milestone || issue.id)), agent = issue.assignment, code = issue.code;
  return h("div", {class: "issue-fields"},
-  field("Milestone", milestone ? [h("a", {class: "field-main", href: "/issues?milestone=" + milestone.id, title: milestoneTitle(milestone, workspace.milestones)}, milestoneName(milestone, workspace.milestones)), h("span", {class: "issue-fit"}, h("span", {}, milestoneBar(milestone.counts), " " + milestoneCount(milestone.counts) + " closed"), milestone.due ? text("due " + milestone.due) : null)] : text("No milestone")),
+  field("Milestone", milestone ? [h("a", {class: "field-main", href: "/issues?milestone=" + milestone.id, title: milestoneTitle(milestone, workspace.milestones)}, milestoneName(milestone, workspace.milestones)), h("span", {class: "issue-fit"}, milestone.counts ? h("span", {}, milestoneBar(milestone.counts), " " + milestoneCount(milestone.counts) + " closed") : null, milestone.due ? text("due " + milestone.due) : null)] : text("No milestone")),
   field("Code", text((code.repo || issuePlace(issue)) + (code.branch ? " · branch " + refName(code.branch) : "")), h("span", {class: "issue-fit"}, code.delivery ? text("delivery " + code.delivery) : null)),
   field("Assignee", agent ? [agentCell(agent), text(agent.mask), h("span", {class: "issue-fit"}, issue.lock ? lockLine(issue, now) : null)] : text("Unassigned")),
   field("Labels", h("span", {class: "issue-fit labels"}, issueLabels(issue).length ? issueLabels(issue) : text("-"))));

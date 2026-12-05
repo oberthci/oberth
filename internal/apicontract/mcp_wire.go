@@ -13,6 +13,7 @@ import (
 const (
 	ProtocolVersion        = "2026-07-28"
 	ProtocolVersionMeta    = "io.modelcontextprotocol/protocolVersion"
+	ClientHostMeta         = "io.oberth/clientHost"
 	ClientInfoMeta         = "io.modelcontextprotocol/clientInfo"
 	ClientCapabilitiesMeta = "io.modelcontextprotocol/clientCapabilities"
 	// MCPVersionRemedy keeps CLI and bridge protocol refusals on the same recovery path.

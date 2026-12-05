@@ -61,10 +61,13 @@ type IssueScope struct {
 // filter; Offset those of Total newer than the page's newest issue, or than
 // its cursor when the page is empty.
 type IssuePage struct {
-	Issues []model.Issue
-	Counts model.IssueCounts
-	Total  int
-	Offset int
+	DeliveryIncomplete bool
+	Finished           *model.IssueFinished
+	Workspace          *model.IssueWorkspace
+	Issues             []model.Issue
+	Counts             model.IssueCounts
+	Total              int
+	Offset             int
 }
 
 // CertificateBinding renews the uplink lifetime with its public certificate pin.

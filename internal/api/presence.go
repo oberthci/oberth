@@ -147,14 +147,14 @@ func presenceVendor(req rpcRequest) (string, bool) {
 	if info.Name == "" || strings.EqualFold(info.Name, "oberth-web") || strings.EqualFold(info.Name, "oberth") {
 		return "", false
 	}
-	switch model.IssueAgentVendor(info.Name) {
-	case "anthropic":
-		return "claude", true
-	case "openai":
-		return "chatgpt", true
-	case "google":
-		return "gemini", true
-	default:
-		return "", true
+	return model.IssueAgentVendor(info.Name), true
+}
+
+func presenceHost(req rpcRequest, peer string) string {
+	var host string
+	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientHostMeta], &host)
+	if host != "" && (model.IssueLockDisplay{Host: host}).Valid() {
+		return host
 	}
+	return peer
 }

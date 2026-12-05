@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -16,11 +17,12 @@ import (
 // kind keep only JSON strings; julianday is computed by the database, so the
 // stale rule compares the same doubles as the scan.
 type issueFact struct {
-	id, revision          int64
-	upstream, repo, state string
-	workStatus, kind      string
-	updated               sql.NullFloat64
-	malformed             bool
+	id, revision                int64
+	upstream, repo, state       string
+	workStatus, kind            string
+	branch, delivery, updatedAt string
+	updated                     sql.NullFloat64
+	malformed                   bool
 }
 
 // issueFacts is an in-process cache of every issue's facts, ordered by ID; it
@@ -31,16 +33,22 @@ type issueFact struct {
 // other processes: every audited write moves the head, and every unaudited
 // issue write adds an ID or a revision.
 type issueFacts struct {
-	mu         sync.Mutex
-	facts      []issueFact // immutable once stored; nil when unknown
-	audit      int64       // the audit head the facts were read at or kept to
-	generation uint64
+	mu                        sync.Mutex
+	facts                     []issueFact // immutable once stored; nil when unknown
+	audit                     int64       // the audit head the facts were read at or kept to
+	generation                uint64
+	deliverySource, delivered []issueFact
+	delivery                  map[int64]string
+	deliveryScope             string
+	deliveryHead              int64
 }
 
 const issueFactColumns = `SELECT id, revision, upstream, repo, state, ok,
  CASE WHEN ok THEN json_extract(value,'$.work_status') END,
  CASE WHEN ok THEN json_extract(value,'$.kind') END,
- CASE WHEN ok THEN julianday(json_extract(value,'$.updated_at')) END
+ CASE WHEN ok THEN julianday(json_extract(value,'$.updated_at')) END,
+ CASE WHEN ok THEN json_extract(value,'$.branch') END,
+ CASE WHEN ok THEN json_extract(value,'$.updated_at') END
 FROM (SELECT id, revision, upstream, repo, state, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
 
@@ -63,13 +71,15 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 	for rows.Next() {
 		var f issueFact
 		var ok bool
-		var status, kind any
-		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &ok, &status, &kind, &f.updated); err != nil {
+		var status, kind, branch, updated any
+		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &ok, &status, &kind, &f.updated, &branch, &updated); err != nil {
 			return nil, err
 		}
 		f.malformed = !ok
 		f.workStatus, _ = status.(string)
 		f.kind, _ = kind.(string)
+		f.branch, _ = branch.(string)
+		f.updatedAt, _ = updated.(string)
 		facts = append(facts, f)
 	}
 	return facts, rows.Err()
@@ -141,6 +151,10 @@ func countIssue(c *model.IssueCounts, v *issueFact, stale bool) {
 			c.Waiting++
 		case model.IssueReview:
 			c.Review++
+		case "landed":
+			c.Landed++
+		case "released":
+			c.Released++
 		}
 	case string(model.IssueClosed):
 		c.Closed++
@@ -209,6 +223,8 @@ func sameIssueKeys(ctx context.Context, tx *sql.Tx, facts []issueFact) (bool, er
 func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact, cut [2]sql.NullFloat64, in func(*issueFact) bool) bool {
 	newer := newerThan(page.Issues, l.filter)
 	var c model.IssueCounts
+	var oldest string
+	var oldestDay float64
 	total, offset := 0, 0
 	for i := range facts {
 		v := &facts[i]
@@ -221,6 +237,9 @@ func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact, cu
 		}
 		stale := v.stale(cut)
 		countIssue(&c, v, stale)
+		if v.finished() && (oldest == "" || v.updated.Float64 < oldestDay) {
+			oldest, oldestDay = v.updatedAt, v.updated.Float64
+		}
 		if l.selects(v, stale) {
 			total++
 			if v.id > newer {
@@ -229,6 +248,13 @@ func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact, cu
 		}
 	}
 	page.Counts, page.Total, page.Offset = c, total, offset
+	if oldest != "" {
+		at, err := time.Parse(time.RFC3339Nano, oldest)
+		if err != nil {
+			return false
+		}
+		page.Finished = &model.IssueFinished{Count: c.Landed + c.Released, OldestAt: &at}
+	}
 	return true
 }
 
@@ -254,8 +280,71 @@ func (l issueList) selects(v *issueFact, stale bool) bool {
 // stale is issueSet's stale rule; cut holds the active and general cutoffs.
 func (v *issueFact) stale(cut [2]sql.NullFloat64) bool {
 	window := cut[1]
-	if model.IssueWorkStatus(v.workStatus) == model.IssueActive {
+	if model.IssueWorkStatus(v.workStatus) == model.IssueActive || v.workStatus == "landed" || v.workStatus == "released" {
 		window = cut[0]
 	}
 	return v.state == "open" && v.updated.Valid && window.Valid && v.updated.Float64 <= window.Float64
 }
+
+// deliveryFacts enriches a snapshot once; cached issue revisions stay immutable.
+func deliveryFacts(ctx context.Context, tx *sql.Tx, facts []issueFact, scope issueScope) ([]issueFact, map[int64]string, error) {
+	branches := []stateport.IssueBranch{}
+	for _, f := range facts {
+		code := issueFact{repo: f.repo, upstream: strings.SplitN(f.repo, "/", 2)[0]}
+		if scope.in(&f) && scope.in(&code) && f.hasBranch() {
+			ref := f.branch
+			if !strings.HasPrefix(ref, "refs/") {
+				ref = "refs/heads/" + ref
+			}
+			branches = append(branches, stateport.IssueBranch{Repo: f.repo, Ref: ref, IssueID: f.id})
+		}
+	}
+	evidence, err := issueDeliveries(ctx, tx, branches)
+	if err != nil {
+		return facts, nil, err
+	}
+	delivery := map[int64]string{}
+	for b, status := range evidence {
+		delivery[b.IssueID] = status
+	}
+	facts = slices.Clone(facts)
+	for i := range facts {
+		facts[i].delivery = delivery[facts[i].id]
+		if status := facts[i].delivery; status == "landed" || status == "released" {
+			facts[i].workStatus = status
+		}
+	}
+	return facts, delivery, nil
+}
+
+// Reuse evidence only for exactly the same issue facts, scope and audit head.
+// Every production evidence write is audited; another process moves that head.
+// A single immutable entry bounds memory and avoids serving partial evidence.
+func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueFact, scope issueScope) ([]issueFact, map[int64]string, error) {
+	var head int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM audit_head WHERE singleton=1`).Scan(&head); err != nil {
+		return facts, nil, err
+	}
+	key := scope.sql + encode(scope.args)
+	c := &s.issueFacts
+	c.mu.Lock()
+	same := len(facts) > 0 && len(facts) == len(c.deliverySource) && &facts[0] == &c.deliverySource[0]
+	if same && c.deliveryHead == head && c.deliveryScope == key {
+		delivered, delivery := c.delivered, c.delivery
+		c.mu.Unlock()
+		return delivered, delivery, nil
+	}
+	c.mu.Unlock()
+	delivered, delivery, err := deliveryFacts(ctx, tx, facts, scope)
+	if err == nil {
+		c.mu.Lock()
+		c.deliverySource, c.delivered, c.delivery, c.deliveryScope, c.deliveryHead = facts, delivered, delivery, key, head
+		c.mu.Unlock()
+	}
+	return delivered, delivery, err
+}
+
+func (v issueFact) finished() bool {
+	return v.state == "open" && (v.delivery == "landed" || v.delivery == "released")
+}
+func (v issueFact) hasBranch() bool { return v.kind == "manual" && v.repo != "" && v.branch != "" }

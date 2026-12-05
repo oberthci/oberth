@@ -38,7 +38,7 @@ func exampleIssues() []model.Issue {
 	}
 	out[69].WorkStatus, out[69].UpdatedAt = model.IssueActive, now.Add(-3*time.Hour)
 	out[67].WorkStatus, out[67].UpdatedAt = model.IssueTodo, now.Add(-26*time.Hour)
-	out[70].WorkStatus, out[70].Lock = model.IssueActive, &model.IssueLock{Owner: "agent-b", Vendor: "openai", Host: "builder", Account: "dev*@ex*.com", AcquiredAt: now.Add(-2 * time.Minute), ExpiresAt: now.Add(3 * time.Minute)}
+	out[70].WorkStatus, out[70].Lock = model.IssueActive, &model.IssueLock{Owner: "agent-b", Vendor: "chatgpt", Host: "builder", Account: "dev*@ex*.com", AcquiredAt: now.Add(-2 * time.Minute), ExpiresAt: now.Add(3 * time.Minute)}
 	out[64].Title = "Retry the forge push after a refused ref when the remote rejects the pack because a protected branch rule changed between the fetch and the push"
 	out[41].Title, out[41].WorkStatus, out[41].Lock = "Flaky test in pkg/check", model.IssueActive, &model.IssueLock{Owner: "editor", ExpiresAt: now.Add(5 * time.Minute)}
 	for i := range out {

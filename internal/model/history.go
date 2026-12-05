@@ -106,6 +106,8 @@ func (v Publication) Clone() Publication {
 // Promotion retains one source and the exact tested default-branch result.
 // Caller is private durable attribution for bounded successor preparation.
 type Promotion struct {
+	RequestedAt   *time.Time      `json:"requested_at,omitempty"`
+	FinishedAt    *time.Time      `json:"finished_at,omitempty"`
 	ID            string          `json:"id"`
 	Repo          string          `json:"repo"`
 	SourceRunID   string          `json:"source_run_id"`
@@ -125,7 +127,12 @@ type Promotion struct {
 	Caller        actor.Actor     `json:"-"`
 }
 
-func (p Promotion) Clone() Promotion { p.Caller = p.Caller.Clone(); return p }
+func (p Promotion) Clone() Promotion {
+	p.Caller = p.Caller.Clone()
+	p.RequestedAt = copyPointer(p.RequestedAt)
+	p.FinishedAt = copyPointer(p.FinishedAt)
+	return p
+}
 
 // AuditAction contains only deliberately public targets and details, after the
 // caller's redaction. Credential IDs and material do not belong in this value.

@@ -15,11 +15,11 @@ func TestIssueLockCLIAccount(t *testing.T) {
 	b := fake.Bindings()
 	handler := b.IssueLock.Handler.(*fake.Handler[apicontract.IssueLockArgs, model.IssueLock])
 	a, _, diag := fixture(t, b)
-	if code := a.run(t.Context(), []string{"issue", "lock", "1", "--account", "alice@example.com", "--vendor", "openai", "--host", "node-1"}); code != 0 {
+	if code := a.run(t.Context(), []string{"issue", "lock", "1", "--account", "alice@example.com", "--host", "node-1"}); code != 0 {
 		t.Fatal(code, diag.String())
 	}
 	inputs, _, _ := handler.Observed()
-	if len(inputs) != 1 || inputs[0].Account != "al*@ex*.com" || inputs[0].Vendor != "openai" || inputs[0].Host != "node-1" {
+	if len(inputs) != 1 || inputs[0].Account != "al*@ex*.com" || inputs[0].Host != "node-1" {
 		t.Fatal("CLI did not mask the display identity", inputs)
 	}
 }

@@ -20,16 +20,8 @@ func issueBranch(v model.Issue) stateport.IssueBranch {
 	return stateport.IssueBranch{Repo: v.Repo, Ref: ref, IssueID: v.ID}
 }
 
-// Delivery is optional evidence with a budget shared by the page and sidebar.
-const issueDeliveryBudget = 250 * time.Millisecond
-
-type issueDeliveryDeadline struct{}
-
 func deliveryContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	if deadline, ok := ctx.Value(issueDeliveryDeadline{}).(time.Time); ok {
-		return context.WithDeadline(ctx, deadline)
-	}
-	return context.WithTimeout(ctx, issueDeliveryBudget)
+	return context.WithTimeout(ctx, 250*time.Millisecond)
 }
 
 // Enrich visible branches with a separate floor for each issue.
@@ -38,7 +30,7 @@ func (s *Service) issueDeliveries(ctx context.Context, a actor.Actor, issues []m
 	seen := map[stateport.IssueBranch]bool{}
 	for i, v := range issues {
 		b := issueBranch(v)
-		if b.Ref == "" || !a.CanTouchRepository(b.Repo) {
+		if v.Kind != model.IssueManual || b.Ref == "" || !a.CanTouchRepository(b.Repo) {
 			continue
 		}
 		issues[i].Delivery = ""
@@ -54,6 +46,9 @@ func (s *Service) issueDeliveries(ctx context.Context, a actor.Actor, issues []m
 	defer cancel()
 	delivery, err := s.c.People.Issues.IssueDeliveries(ctx, branches)
 	if err != nil {
+		for i := range issues {
+			issues[i].Delivery = "unknown"
+		}
 		return err
 	}
 	for i, v := range issues {

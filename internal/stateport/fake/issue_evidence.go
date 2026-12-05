@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -127,9 +126,7 @@ func (m *runMemory) issueEventActivity(b stateport.IssueBranch, branch map[strin
 		if branch[e.RunID] && e.Kind == string(model.EventRunHeld) {
 			out = append(out, model.IssueActivity{Time: e.At, Kind: "hold", Summary: "Waiting for a fix", Status: "held", RunID: e.RunID})
 		}
-		if p, ok := m.issueAttempt(b, branch, e.PromotionID); ok && e.Kind == string(model.EventPromotionFinished) {
-			out = append(out, model.IssueActivity{Time: e.At, Kind: "promote", Summary: "Promotion finished", Status: string(p.Status), Actor: p.Actor, RunID: p.SourceRunID, PromotionID: p.ID})
-		}
+
 	}
 	return out
 }
@@ -140,10 +137,20 @@ func (m *runMemory) issueAuditActivity(b stateport.IssueBranch, branch map[strin
 		if branch[a.ResourceID] && a.Action == "run.assist" && issueResumeAudit(a) {
 			out = append(out, model.IssueActivity{Time: a.CreatedAt, Kind: "resume", Summary: "Resume requested", Status: "requested", Actor: a.Actor, RunID: a.ResourceID})
 		}
-		if p, ok := m.issueAttempt(b, branch, a.ResourceID); ok && a.Action == "promotion.prepare" {
-			out = append(out, model.IssueActivity{Time: a.CreatedAt, Kind: "promote", Summary: "Promotion requested", Status: "pending", Actor: a.Actor, RunID: p.SourceRunID, PromotionID: p.ID})
+
+	}
+	for _, p := range m.promotions {
+		if _, ok := m.issueAttempt(b, branch, p.ID); !ok {
+			continue
+		}
+		if p.RequestedAt != nil {
+			out = append(out, model.IssueActivity{Time: *p.RequestedAt, Kind: "promote", Summary: "Promotion requested", Status: "pending", Actor: p.Actor, RunID: p.SourceRunID, PromotionID: p.ID})
+		}
+		if p.FinishedAt != nil {
+			out = append(out, model.IssueActivity{Time: *p.FinishedAt, Kind: "promote", Summary: "Promotion finished", Status: string(p.Status), Actor: p.Actor, RunID: p.SourceRunID, PromotionID: p.ID})
 		}
 	}
+
 	return out
 }
 
@@ -165,14 +172,6 @@ func issueActivityOrder(a, b model.IssueActivity) int {
 	return strings.Compare(a.PromotionID, b.PromotionID)
 }
 
-// The fake retains the opening facts that the durable store derives from CI
-// receipts and reopen audit rows. Edits and passing outcomes do not move them.
-type issueDeliveryFloor struct {
-	at       time.Time
-	sequence int64
-	sha      *string
-}
-
 func (m *runMemory) issueAfterFloor(b stateport.IssueBranch, p model.Promotion) bool {
 	if b.IssueID == 0 {
 		return true
@@ -186,14 +185,14 @@ func (m *runMemory) issueAfterFloor(b stateport.IssueBranch, p model.Promotion) 
 		return false
 	}
 	source = m.firstIssueSource(source)
-	floor := m.issueFloor(issue)
-	if issue.Kind == model.IssueCI {
-		return floor.beforeCICommit(source)
+	if issue.Kind != model.IssueManual {
+		return false
 	}
-	if floor.at.Before(issue.CreatedAt) {
-		floor.at = issue.CreatedAt
+	floor := issue.CreatedAt
+	if issue.ReopenedAt != nil && issue.ReopenedAt.After(floor) {
+		floor = *issue.ReopenedAt
 	}
-	return source.CreatedAt.After(floor.at)
+	return source.CreatedAt.After(floor)
 }
 
 func (m *runMemory) firstIssueSource(source stateport.Run) stateport.Run {
@@ -204,23 +203,4 @@ func (m *runMemory) firstIssueSource(source stateport.Run) stateport.Run {
 		}
 	}
 	return source
-}
-
-func (m *runMemory) issueFloor(issue model.Issue) issueDeliveryFloor {
-	floor, known := m.issueFloors[issue.ID]
-	if issue.Kind == model.IssueCI {
-		id := issue.CIOpenRunID
-		if id == "" && !known {
-			id = issue.CIWorkID
-		}
-		if id != "" {
-			r := m.runs[id]
-			floor.sequence, floor.sha = r.Sequence, r.CommitSHA
-		}
-	}
-	return floor
-}
-
-func (f issueDeliveryFloor) beforeCICommit(source stateport.Run) bool {
-	return f.sequence > 0 && source.Sequence > f.sequence && (f.sha == nil || *source.CommitSHA != *f.sha)
 }

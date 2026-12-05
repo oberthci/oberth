@@ -51,17 +51,10 @@ func (m *runMemory) inMilestone(v model.Issue, id int64) bool {
 }
 
 func (m *runMemory) milestoneTransition(v model.Issue, action string) error {
-	if action == "ReopenIssue" {
-		v.State = model.IssueOpen
-		return m.checkMilestone(v)
-	}
 	if v.Kind != model.IssueMilestone {
 		return nil
 	}
 	for _, child := range m.issues {
-		if action == "CloseIssue" && child.State == model.IssueOpen && m.inMilestone(child, v.ID) {
-			return publicerr.New(publicerr.Conflict, "milestone has open issues", "Close or move the open issues first.", nil)
-		}
 		if action == "DeleteIssue" && child.Milestone != nil && *child.Milestone == v.ID {
 			return publicerr.New(publicerr.Conflict, "milestone has issues", "Move or unlink its issues first.", nil)
 		}

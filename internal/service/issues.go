@@ -98,8 +98,8 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			_ = s.issueDeliveries(ctx, a, rows)
 			v = rows[0]
 			v.Stale = windows.Stale(v, now)
-			if e = s.issueActivity(ctx, a, &v, activity); e != nil {
-				return model.Issue{}, e
+			if q.Activity != "" {
+				_ = s.issueActivity(ctx, a, &v, activity)
 			}
 			raw, e := json.Marshal(v)
 			if e == nil && len(raw) > issueReadBytes {
@@ -126,6 +126,7 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 	}
 	f := model.IssueFilter{Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Stale: q.Stale, Before: q.Before, After: q.After, Limit: q.Limit}
 	f.Unassigned = q.Unassigned
+	f.Workspace, f.WorkspaceMilestone = q.Workspace, q.WorkspaceMilestone
 	if f.Limit == 0 {
 		f.Limit = 20
 	}
@@ -140,18 +141,11 @@ func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q 
 	selected = slices.Clone(selected)
 	return bounded(func(ctx context.Context) (apicontract.IssuePage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "issue_list"}, func(ctx context.Context, a actor.Actor) (apicontract.IssuePage, error) {
-			evidence, cancel := deliveryContext(ctx)
-			defer cancel()
-			deadline, _ := evidence.Deadline()
-			ctx = context.WithValue(ctx, issueDeliveryDeadline{}, deadline)
 			scope := selectedIssueScope(a, selected)
-			page, err := s.issueDeliveryPage(ctx, a, scope, f)
+			page, err := s.issuePage(ctx, scope, f)
 			if presence := apicontract.Presence(ctx); presence != nil {
 				agents := presence.Online(a, s.c.Now())
 				page.Agents = &agents
-			}
-			if err == nil && q.Workspace {
-				page.Workspace, err = s.issueWorkspace(ctx, a, scope, f.Windows)
 			}
 			return page, err
 		})
@@ -177,7 +171,7 @@ func selectedIssueScope(a actor.Actor, selected []string) stateport.IssueScope {
 // only when issues lie beyond the page in its direction.
 func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f model.IssueFilter) (apicontract.IssuePage, error) {
 	page, err := s.c.People.Issues.ScopedIssues(ctx, scope, f)
-	out := apicontract.IssuePage{Issues: []model.Issue{}, Counts: page.Counts, Total: page.Total, Offset: page.Offset}
+	out := apicontract.IssuePage{Issues: []model.Issue{}, Counts: page.Counts, Total: page.Total, Offset: page.Offset, Finished: page.Finished, Workspace: page.Workspace, DeliveryIncomplete: page.DeliveryIncomplete}
 	if err != nil {
 		return out, err
 	}
@@ -255,7 +249,11 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 			return nil, e
 		}
 	}
-	p := model.IssuePatch{Labels: q.Labels, Milestone: q.Milestone, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, Body: q.Body, Upstream: q.Upstream}
+	q, e = s.issueCodePatch(ctx, a, issue, q)
+	if e != nil {
+		return nil, e
+	}
+	p := model.IssuePatch{Repo: q.Repo, Branch: q.Branch, Labels: q.Labels, Milestone: q.Milestone, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, Body: q.Body, Upstream: q.Upstream}
 	if q.WorkStatus != nil {
 		v := model.IssueWorkStatus(*q.WorkStatus)
 		p.WorkStatus = &v
@@ -363,7 +361,7 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 	if _, e = s.issue(ctx, a, q.ID); e != nil {
 		return nil, e
 	}
-	display := model.IssueLockDisplay{Vendor: q.Vendor, Host: q.Host, Account: q.Account}
+	display := model.IssueLockDisplay{Vendor: c.AgentVendor, Host: q.Host, Account: q.Account}
 	if !display.Valid() {
 		return nil, bad("lock display identity")
 	}

@@ -17,7 +17,7 @@ func TestIssueLockDisplayStoresOnlyMask(t *testing.T) {
 	head := independentHead(t, s.readers)
 	a := stateport.Action{Actor: "operator"}
 	q := stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor,
-		Display: model.IssueLockDisplay{Vendor: "openai", Host: "node-1", Account: "alice@example.com"}}
+		Display: model.IssueLockDisplay{Vendor: "chatgpt", Host: "node-1", Account: "alice@example.com"}}
 	requireCode(t, s.ChangeIssueLock(t.Context(), a, q), publicerr.InvalidInput)
 	if independentHead(t, s.readers) != head {
 		t.Fatal("unmasked refusal entered the audit")

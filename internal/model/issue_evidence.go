@@ -19,3 +19,33 @@ type AgentsOnline struct {
 	Count    int            `json:"count"`
 	ByVendor map[string]int `json:"by_vendor"`
 }
+
+type MilestoneProgress struct {
+	Issue
+	Counts *IssueCounts `json:"counts,omitempty"`
+}
+
+type IssueWorkspace struct {
+	Milestones []MilestoneProgress `json:"milestones"`
+	Counts     IssueCounts         `json:"counts"`
+	Unassigned IssueCounts         `json:"unassigned"`
+}
+
+// IssueFinished counts delivered open issues and their oldest update.
+type IssueFinished struct {
+	Count    int        `json:"count"`
+	OldestAt *time.Time `json:"oldest_at,omitempty"`
+}
+
+func (c *IssueCounts) Add(v IssueCounts) {
+	c.Open += v.Open
+	c.Closed += v.Closed
+	c.Todo += v.Todo
+	c.Active += v.Active
+	c.Waiting += v.Waiting
+	c.Review += v.Review
+	c.Landed += v.Landed
+	c.Released += v.Released
+	c.Stale += v.Stale
+	c.DeliveryIncomplete = c.DeliveryIncomplete || v.DeliveryIncomplete
+}

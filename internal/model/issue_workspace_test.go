@@ -82,7 +82,7 @@ func TestMilestoneLinkValidation(t *testing.T) {
 		children      bool
 		want          string
 	}{
-		{"closed parent", Issue{ID: 2, Kind: IssueManual, State: IssueOpen}, Issue{ID: 1, Kind: IssueMilestone, State: IssueClosed}, false, "milestone is closed"},
+		{"closed parent", Issue{ID: 2, Kind: IssueManual, State: IssueOpen}, Issue{ID: 1, Kind: IssueMilestone, State: IssueClosed}, false, ""},
 		{"ordinary", Issue{ID: 2, Kind: IssueManual, Upstream: "origin"}, root, false, ""},
 		{"child", Issue{ID: 2, Kind: IssueMilestone, Upstream: "origin"}, root, false, ""},
 		{"self", root, root, false, "milestone cannot link to itself"},

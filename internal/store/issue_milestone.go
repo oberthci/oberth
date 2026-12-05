@@ -68,21 +68,6 @@ func checkMilestoneChildren(ctx context.Context, tx *sql.Tx, issue model.Issue) 
 	return hasMilestones, nil
 }
 
-func checkMilestoneClose(ctx context.Context, tx *sql.Tx, issue model.Issue) error {
-	if issue.Kind != model.IssueMilestone {
-		return nil
-	}
-	var open bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM issues WHERE state='open' AND `+milestoneChildren+`)`, issue.ID, issue.ID).Scan(&open)
-	if err != nil {
-		return databaseError(err)
-	}
-	if open {
-		return publicerr.New(publicerr.Conflict, "milestone has open issues", "Close or move the open issues first.", nil)
-	}
-	return nil
-}
-
 func checkMilestoneDelete(ctx context.Context, tx *sql.Tx, issue model.Issue) error {
 	if issue.Kind != model.IssueMilestone {
 		return nil

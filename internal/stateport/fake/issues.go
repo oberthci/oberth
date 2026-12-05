@@ -50,15 +50,11 @@ func (m *runMemory) recordProjection(r stateport.Run, now time.Time) error {
 		m.ciSequences[key] = r.Sequence
 		return nil
 	}
-	opening := issue.ID == 0 || issue.State == model.IssueClosed
 	issue = issue.WithCIOutcome(model.CIIssueOutcome{Repo: r.Repo, Ref: r.Ref, RunID: r.ID,
 		Body: jsonValue(r.Failure), Passed: r.Status == stepmodel.RunPassed, At: now})
 	if issue.ID == 0 {
 		m.issueID++
 		issue.ID = m.issueID
-	}
-	if opening && r.Status != stepmodel.RunPassed {
-		m.issueFloors[issue.ID] = issueDeliveryFloor{sequence: r.Sequence, sha: r.CommitSHA}
 	}
 	if err := m.saveIssue(issue); err != nil {
 		return err
@@ -226,7 +222,7 @@ func (f *Runs) issueState(ctx context.Context, a stateport.Action, q stateport.I
 			if action == "ReopenIssue" {
 				v.State = model.IssueOpen
 				v.ClosedAt = nil
-				m.issueFloors[v.ID] = issueDeliveryFloor{at: f.clock()}
+				v.ReopenedAt = new(f.clock())
 			}
 			v.Revision++
 			v.UpdatedAt = f.clock()
@@ -283,7 +279,7 @@ func issueSelected(v model.Issue, q model.IssueFilter) bool {
 	if q.State != "" && q.State != "all" && q.State != string(v.State) {
 		return false
 	}
-	return (q.WorkStatus == "" || q.WorkStatus == v.WorkStatus) && (!q.Stale || v.Stale)
+	return (q.WorkStatus == "" || q.WorkStatus == issueStatus(v)) && (!q.Stale || v.Stale)
 }
 
 func patchIssue(v model.Issue, p model.IssuePatch) model.Issue {

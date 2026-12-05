@@ -14,7 +14,7 @@ func TestIssueEvidenceFakeReadsExistingFacts(t *testing.T) {
 	f := NewRuns(func() time.Time { return now })
 	b := stateport.IssueBranch{Repo: "origin/team/repo", Ref: "refs/heads/topic"}
 	f.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: "run", Repo: b.Repo, Ref: b.Ref, CreatedAt: now, Status: stepmodel.RunPassed}, Origin: model.RunOrigin{RunCause: model.RunCause{Actor: "pusher"}, ResumedFrom: "old"}})
-	p := model.Promotion{ID: "promotion", Repo: b.Repo, SourceRunID: "run", SourceRef: b.Ref, TargetRef: "refs/heads/main", ResultSHA: "result", Status: model.PromotionPassed, Actor: "promoter"}
+	p := model.Promotion{ID: "promotion", Repo: b.Repo, SourceRunID: "run", SourceRef: b.Ref, TargetRef: "refs/heads/main", ResultSHA: "result", Status: model.PromotionPassed, Actor: "promoter", FinishedAt: &now}
 	f.data.promotions[p.ID] = p
 	f.data.publications["land"] = model.Publication{ID: "land", Repo: b.Repo, Ref: p.TargetRef, PromotionID: p.ID, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered}
 	f.data.publications["push"] = model.Publication{ID: "push", Repo: b.Repo, RunID: "run", Ref: b.Ref, CreatedAt: now, Actor: "pusher", Status: model.PublicationDelivered}
@@ -64,7 +64,7 @@ func TestIssueDeliveryFakeOpeningFloors(t *testing.T) {
 	p := model.Promotion{ID: "p", Repo: b.Repo, SourceRef: b.Ref, SourceRunID: green.ID, SourceSHA: *green.CommitSHA, TargetRef: "refs/heads/main", ResultSHA: "result", Status: model.PromotionPassed}
 	f.data.promotions[p.ID] = p
 	f.data.publications["land"] = model.Publication{Repo: b.Repo, PromotionID: p.ID, Ref: p.TargetRef, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered}
-	assertFakeIssueDelivery(t, f, b, "landed")
+	assertFakeIssueDelivery(t, f, b, "none")
 	reopened := seed("reopened", stepmodel.RunFailed)
 	if err := f.data.recordProjection(reopened, now); err != nil {
 		t.Fatal(err)

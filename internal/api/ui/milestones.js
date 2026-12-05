@@ -1,6 +1,7 @@
 "use strict";
 function milestoneCount(counts = {}) { return number(counts.closed) + "/" + number((counts.open || 0) + (counts.closed || 0)); }
 function milestoneBar(counts = {}) {
+ if (counts.landed === null || counts.released === null) return h("span", {class:"muted", title:"Delivery evidence unavailable"}, "?");
  const segments = [["closed", counts.closed], ["finished", (counts.landed || 0) + (counts.released || 0)], ["active", counts.active], ["todo", (counts.todo || 0) + (counts.waiting || 0) + (counts.review || 0)]];
  const bar = h("span", {class: "milestone-bar", role: "img", "aria-label": milestoneCount(counts) + " closed"});
  for (const [kind, count] of segments) if (count) { const part = h("i", {class: "segment-" + kind}); part.style.flex = String(count); bar.append(part); }
@@ -37,7 +38,7 @@ function paintMilestones(sidebar, picker, page, choice) {
  replace(sidebar, [h("div", {class: "row head"}, "MILESTONES", h("span", {}, "CLOSED")), ...entries.map(item => {
   const chosen = String(item.id) === current, counts = item.counts, title = item.title + (counts ? ": " + number(counts.open) + " open · " + number(counts.closed) + " closed" : "") + (item.due ? " · due " + item.due : "");
   return h("a", {class: "row milestone-row" + (item.milestone ? " child" : ""), href: milestoneURL(choice, item.id), "aria-current": chosen ? "true" : null, title},
-   h("span", {class: "milestone-name", title: item.title}, item.title), h("span", {class: "milestone-count"}, typeof item.id === "number" ? milestoneCount(counts) : item.id === "closed" ? number(page.milestones.filter(item => item.state === "closed").length) : counts ? number(counts.open) + " open" : ""), typeof item.id === "number" ? milestoneBar(counts) : null);
+   h("span", {class: "milestone-name", title: item.title}, item.title), h("span", {class: "milestone-count"}, typeof item.id === "number" && counts ? milestoneCount(counts) : item.id === "closed" ? number(page.milestones.filter(item => item.state === "closed").length) : counts ? number(counts.open) + " open" : ""), typeof item.id === "number" && counts ? milestoneBar(counts) : null);
  }), h("div", {class: "milestone-legend"}, ["closed", "finished", "active", "todo"].map(kind => h("span", {}, h("i", {class: "segment-" + kind}), kind === "finished" ? "landed or released" : kind)))]);
  replace(picker, entries.map(item => h("option", {value: milestoneURL(choice, item.id), selected: String(item.id) === current ? "" : null}, (item.milestone ? "  › " : "") + item.title)));
 }

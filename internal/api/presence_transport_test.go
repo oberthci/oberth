@@ -61,3 +61,36 @@ func TestMCPCallsExposeOnlyMemoryPresence(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPHostSeparatesPresenceAndDerivesVendor(t *testing.T) {
+	f := setup(t, func(config *api.Config, b *apicontract.Bindings) {
+		b.IssueList.Handler = apicontract.HandlerFunc[apicontract.IssueListArgs, apicontract.IssuePage](func(ctx context.Context, c apicontract.Caller, _ apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
+			if c.AgentVendor != "claude" {
+				t.Fatal("vendor not derived from clientInfo", c.AgentVendor)
+			}
+			return func(ctx context.Context) (apicontract.IssuePage, error) {
+				agents := apicontract.Presence(ctx).Online(c.Actor, config.Runtime.Now())
+				return apicontract.IssuePage{Agents: &agents}, nil
+			}, nil
+		})
+	})
+	for i, host := range []string{"laptop", "builder", "laptop"} {
+		meta := apicontract.ClientMetadata()
+		meta[apicontract.ClientInfoMeta] = json.RawMessage(`{"name":"Claude Code","version":"1"}`)
+		meta[apicontract.ClientHostMeta], _ = json.Marshal(host)
+		params, _ := json.Marshal(map[string]any{"name": "issue_list", "arguments": map[string]any{}, "_meta": meta})
+		wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params}
+		raw, _ := json.Marshal(wire)
+		r := httptest.NewRequest("POST", "/mcp", bytes.NewReader(raw))
+		r.Header = wire.Headers()
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer valid")
+		r.RemoteAddr = "192.0.2.1:42"
+		w := httptest.NewRecorder()
+		f.server.Handler().ServeHTTP(w, r)
+		assertSuccess(t, w)
+		if !strings.Contains(w.Body.String(), fmt.Sprintf(`"claude":%d`, min(i+1, 2))) {
+			t.Fatal(w.Body.String())
+		}
+	}
+}

@@ -77,6 +77,12 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	if err := v.validateWorkspace(); err != nil {
 		return issue, err
 	}
+	if v.Repo != nil {
+		issue.Repo = *v.Repo
+	}
+	if v.Branch != nil {
+		issue.Branch = *v.Branch
+	}
 	if v.Labels != nil {
 		issue.Labels = v.Labels
 	}
@@ -98,6 +104,14 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 func (v Issue) NormalizeWorkspace() (Issue, error) {
 	var errs []error
 	var err error
+	if v.Branch != "" {
+		if !strings.HasPrefix(v.Branch, "refs/") {
+			v.Branch = "refs/heads/" + v.Branch
+		}
+		if v.Repo == "" || !strings.HasPrefix(v.Branch, "refs/heads/") {
+			errs = append(errs, workspaceInvalid("invalid issue branch", "Choose a branch in the issue repository."))
+		}
+	}
 	v.Labels, err = NormalizeIssueLabels(v.Labels)
 	errs = append(errs, err, issueDue(v.Due))
 	if v.Milestone != nil && *v.Milestone <= 0 {
@@ -117,8 +131,6 @@ func (v Issue) ValidateMilestoneLink(parent Issue, hasMilestones bool) error {
 	switch {
 	case parent.Kind != IssueMilestone:
 		return workspaceInvalid("target is not a milestone", "Choose an issue of kind milestone.")
-	case v.State == IssueOpen && parent.State == IssueClosed:
-		return workspaceInvalid("milestone is closed", "Reopen the milestone or choose an open one.")
 	case v.ID == parent.ID:
 		return workspaceInvalid("milestone cannot link to itself", "Choose a different milestone.")
 	case parent.Milestone != nil && *parent.Milestone == v.ID:

@@ -25,6 +25,7 @@ func (f *Runs) PreparePromotion(ctx context.Context, a stateport.Action, p model
 		}
 		p.Revision = 1
 		p.Status = model.PromotionPending
+		p.RequestedAt = new(f.clock())
 		m.promotions[p.ID] = p.Clone()
 		m.record(a.Actor, "promotion.prepare", p.ID, a.Reason)
 		return nil
@@ -124,6 +125,11 @@ func (f *Runs) FinishPromotion(ctx context.Context, a stateport.Action, q statep
 		if err := m.finishPromotion(a, q); err != nil {
 			return err
 		}
+		p := m.promotions[q.ID]
+		if q.Status == model.PromotionPassed || q.Status == model.PromotionFailed {
+			p.FinishedAt = new(f.clock())
+		}
+		m.promotions[q.ID] = p
 		if q.Publication != nil {
 			return m.publication(a, q.Publication.Publication, m.runs[q.RunID])
 		}

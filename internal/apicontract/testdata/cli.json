@@ -685,6 +685,11 @@
         "Position": 0
       },
       {
+        "Name": "branch",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "kind",
         "Sensitive": false,
         "Position": 0
@@ -872,11 +877,6 @@
     "CommandFlow": false,
     "Arguments": [
       {
-        "Name": "vendor",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
         "Name": "host",
         "Sensitive": false,
         "Position": 0
@@ -926,6 +926,16 @@
     "Command": "issue update",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "repo",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "branch",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "labels",
         "Sensitive": false,

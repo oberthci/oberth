@@ -12,6 +12,8 @@ import (
 // Upstream pointing to empty or global requests an installation-wide issue;
 // the service checks authority for that move before changing durable state.
 type IssuePatch struct {
+	Repo               *string          `json:"repo,omitempty"`
+	Branch             *string          `json:"branch,omitempty"`
 	Labels             []string         `json:"labels,omitempty"`
 	Milestone          *int64           `json:"milestone,omitempty"`
 	Due                *string          `json:"due,omitempty"`
@@ -26,6 +28,8 @@ type IssuePatch struct {
 
 func (v IssuePatch) Clone() IssuePatch {
 	v.ExpectedRevision = copyPointer(v.ExpectedRevision)
+	v.Repo = copyPointer(v.Repo)
+	v.Branch = copyPointer(v.Branch)
 	v.Title = copyPointer(v.Title)
 	v.Body = copyPointer(v.Body)
 	v.WorkStatus = copyPointer(v.WorkStatus)
@@ -62,17 +66,19 @@ func (v IssuePatch) Validate() error {
 // older issues and After to newer ones, by issue ID. Empty selectors and zero
 // limits take the service defaults.
 type IssueFilter struct {
-	Unassigned bool            `json:"-"`
-	Milestone  int64           `json:"milestone,omitempty"`
-	Label      string          `json:"label,omitempty"`
-	Repo       string          `json:"repo,omitempty"`
-	WorkStatus IssueWorkStatus `json:"work_status,omitempty"`
-	Kind       IssueKind       `json:"kind,omitempty"`
-	State      string          `json:"state,omitempty"`
-	Query      string          `json:"query,omitempty"`
-	Stale      bool            `json:"stale,omitempty"`
-	Before     int64           `json:"before,omitempty"`
-	After      int64           `json:"after,omitempty"`
-	Limit      int             `json:"limit,omitempty"`
-	Windows    IssueWindows    `json:"-"`
+	Workspace          bool            `json:"-"`
+	WorkspaceMilestone int64           `json:"-"`
+	Unassigned         bool            `json:"-"`
+	Milestone          int64           `json:"milestone,omitempty"`
+	Label              string          `json:"label,omitempty"`
+	Repo               string          `json:"repo,omitempty"`
+	WorkStatus         IssueWorkStatus `json:"work_status,omitempty"`
+	Kind               IssueKind       `json:"kind,omitempty"`
+	State              string          `json:"state,omitempty"`
+	Query              string          `json:"query,omitempty"`
+	Stale              bool            `json:"stale,omitempty"`
+	Before             int64           `json:"before,omitempty"`
+	After              int64           `json:"after,omitempty"`
+	Limit              int             `json:"limit,omitempty"`
+	Windows            IssueWindows    `json:"-"`
 }

@@ -179,9 +179,6 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		if issue.State == model.IssueClosed {
 			return unchanged{}
 		}
-		if err := checkMilestoneClose(ctx, tx, issue); err != nil {
-			return err
-		}
 		issue.State = model.IssueClosed
 		issue.ClosedAt = &now
 		issue.UpdatedAt = now
@@ -239,9 +236,7 @@ func (s *Store) ReopenIssue(ctx context.Context, action stateport.Action, reques
 			return refuse(lockHeld, nil)
 		}
 		issue.State = model.IssueOpen
-		if err := checkMilestoneLink(ctx, tx, issue, false); err != nil {
-			return err
-		}
+		issue.ReopenedAt = &now
 		issue.ClosedAt = nil
 		issue.UpdatedAt = now
 		issue.Revision++

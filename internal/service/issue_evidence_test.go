@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -57,8 +56,8 @@ func TestIssueEvidenceBatchAndRepositoryAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spy.deliveryCalls != 1 || len(spy.branches) != 2 || spy.branches[0].Repo != repository || spy.branches[0].Ref != "refs/heads/topic" {
-		t.Fatal("not batched by visible issue", spy)
+	if spy.deliveryCalls != 0 {
+		t.Fatal("list repeated store evidence", spy)
 	}
 	if len(page.Issues) != 3 || page.Issues[0].Delivery != "" || page.Issues[1].Delivery != "none" {
 		t.Fatal(page)
@@ -71,10 +70,10 @@ func checkIssueEvidenceReads(t *testing.T, p *peopleFixture, spy *issueEvidenceS
 	first, hidden := issues[0], issues[1]
 	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: hidden.ID})
 	got, err := execute(t.Context(), get, err)
-	if err != nil || len(got.Activity) != 0 || len(spy.activityCalls) != 0 || spy.deliveryCalls != 1 {
+	if err != nil || len(got.Activity) != 0 || len(spy.activityCalls) != 0 || spy.deliveryCalls != 0 {
 		t.Fatal("invisible code read", got, err, spy)
 	}
-	get, err = p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: first.ID})
+	get, err = p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: first.ID, Activity: "6h"})
 	got, err = execute(t.Context(), get, err)
 	if err != nil || got.Delivery != "none" || len(spy.activityCalls) != 1 || spy.activityCalls[0].Until.Sub(spy.activityCalls[0].Since) != 6*time.Hour {
 		t.Fatal(got, err, spy)
@@ -93,7 +92,7 @@ func TestIssueActivityAuthorizedRunsAndWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := evidenceIssue(t, p, repository)
-	for _, window := range []string{"", "24h"} {
+	for _, window := range []string{"6h", "24h"} {
 		get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: v.ID, Activity: window})
 		got, err := execute(t.Context(), get, err)
 		if err != nil || len(got.Activity) != 1 || got.Activity[0].RunID != runID || got.Activity[0].Actor != "worker" {
@@ -105,7 +104,7 @@ func TestIssueActivityAuthorizedRunsAndWindow(t *testing.T) {
 			t.Fatal("invalid activity accepted", invalid)
 		}
 	}
-	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: v.ID})
+	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: v.ID, Activity: "6h"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +136,7 @@ func TestIssueLockOwnerPresenceJoinsActivityAndList(t *testing.T) {
 	}
 	presence := issuePresenceFixture{row: model.IssueActivity{Time: p.f.c.Now().Add(-time.Second), Kind: "mcp", Summary: "last call 1s ago", Actor: "worker", Status: "online", Calls: 8}}
 	ctx := apicontract.WithAgentPresence(t.Context(), presence)
-	get, err := p.f.s.PrepareIssueGet(ctx, workerCaller(), apicontract.IssueGetArgs{ID: v.ID})
+	get, err := p.f.s.PrepareIssueGet(ctx, workerCaller(), apicontract.IssueGetArgs{ID: v.ID, Activity: "6h"})
 	got, err := execute(ctx, get, err)
 	if err != nil || len(got.Activity) != 1 || got.Activity[0].Calls != 8 {
 		t.Fatal(got, err)
@@ -166,7 +165,7 @@ func TestIssueEvidenceKeepsCompleteBodyReadable(t *testing.T) {
 	if _, err := p.state.AcceptBatch(t.Context(), b); err != nil {
 		t.Fatal(err)
 	}
-	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: v.ID})
+	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: v.ID, Activity: "6h"})
 	got, err := execute(t.Context(), get, err)
 	if err != nil || got.Body != body || len(got.Activity) != 1 || got.Delivery != "none" {
 		t.Fatal("complete body lost", err)
@@ -199,52 +198,29 @@ func TestIssueGetManyBatchesDeliveryAndOmitsActivity(t *testing.T) {
 	}
 }
 
-type unavailableDeliveryStore struct {
+type unavailableActivityStore struct {
 	service.IssueStore
-	calls   int
-	timeout bool
+	calls int
 }
 
-func (s *unavailableDeliveryStore) IssueDeliveries(ctx context.Context, b []stateport.IssueBranch) (map[stateport.IssueBranch]string, error) {
+func (s *unavailableActivityStore) IssueActivity(context.Context, stateport.IssueActivityQuery) ([]model.IssueActivity, error) {
 	s.calls++
-	if s.calls == 1 {
-		out := map[stateport.IssueBranch]string{}
-		for _, v := range b {
-			out[v] = "released"
-		}
-		return out, nil
-	}
-	if s.timeout {
-		<-ctx.Done()
-		return nil, ctx.Err()
-	}
-	return nil, errors.New("delivery unavailable")
+	return nil, errors.New("activity unavailable")
 }
-
-func TestIssueListDeliveryFailureReturnsCompletePage(t *testing.T) {
-	for _, timeout := range []bool{false, true} {
-		t.Run(fmt.Sprint(timeout), func(t *testing.T) {
-			p := people(t)
-			store := &unavailableDeliveryStore{IssueStore: p.state, timeout: timeout}
-			p.f.c.People.Issues = store
-			p.f.restart(t)
-			for range 205 {
-				evidenceIssue(t, p, repository)
-			}
-			start := time.Now() //nolint:forbidigo // Measure the real delivery latency regression.
-			call, err := p.f.s.PrepareIssueList(t.Context(), workerCaller(), apicontract.IssueListArgs{Limit: 20})
-			page, err := execute(t.Context(), call, err)
-			elapsed := time.Since(start) //nolint:forbidigo // The performance bound is wall-clock time.
-			if err != nil || len(page.Issues) != 20 || page.Total != 205 || page.Counts != (model.IssueCounts{Open: 205, Todo: 205}) || page.Finished.Count != 0 {
-				t.Fatal(page, err)
-			}
-			raw, err := json.Marshal(page)
-			if err != nil || strings.Contains(string(raw), `"delivery"`) {
-				t.Fatal("partial or false delivery leaked", string(raw), err)
-			}
-			if elapsed >= 500*time.Millisecond {
-				t.Fatal("optional evidence blocked page", elapsed)
-			}
-		})
+func TestIssueActivityFailureAndOmissionKeepBody(t *testing.T) {
+	p := people(t)
+	v := evidenceIssue(t, p, repository)
+	port := &unavailableActivityStore{IssueStore: p.state}
+	p.f.c.People.Issues = port
+	p.f.restart(t)
+	for _, activity := range []string{"", "6h"} {
+		call, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: v.ID, Activity: activity})
+		got, err := execute(t.Context(), call, err)
+		if err != nil || got.ID != v.ID || got.Body != v.Body || len(got.Activity) != 0 {
+			t.Fatal(got, err)
+		}
+	}
+	if port.calls != 1 {
+		t.Fatal("activity was not opt-in", port.calls)
 	}
 }

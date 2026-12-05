@@ -127,6 +127,7 @@ Review the saved record with `oberth rollback --dry-run`, then run `oberth rollb
 original profile. A different schema, cluster UID or unexpected revision refuses before writes.
 Reruns resume rollback; without its record, inspect the deployed revision. Offline, use signed
 source-version files with `--release-dir <directory>`; other versions refuse.
+An edit by an older binary drops labels, milestone and lock display from that issue.
 Schema 16 cannot roll back to 15. Recover with the signed source release and its pre-upgrade archive
 (`oberth rollback --dry-run` / `rollback.json`) or a data-volume copy. Stop writers; preserve 16.
 Restore an empty volume for the original installation, keeping a copy's database/log layout.

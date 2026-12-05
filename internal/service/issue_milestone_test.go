@@ -129,7 +129,7 @@ func checkWorkspaceClose(t *testing.T, p *peopleFixture, root, one model.Issue) 
 	t.Helper()
 	closeCall, err := p.f.s.PrepareIssueClose(t.Context(), workerCaller(), apicontract.IssueCloseArgs{ID: root.ID})
 	_, err = execute(t.Context(), closeCall, err)
-	if err == nil || publicerr.Classify(err).Reason() != "milestone has open issues" {
+	if err != nil {
 		t.Fatal(err)
 	}
 	update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: one.ID, Labels: []string{}, Milestone: new(int64(0))})

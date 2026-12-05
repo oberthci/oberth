@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -14,6 +15,17 @@ import (
 func (b *bridge) handle(ctx context.Context, req rpcRequest) {
 	if b.refuseTask(ctx, req) {
 		return
+	}
+	var params map[string]json.RawMessage
+	if json.Unmarshal(req.Params, &params) == nil && params != nil {
+		meta := req.Metadata().Meta
+		if meta == nil {
+			meta = map[string]json.RawMessage{}
+		}
+		host, _ := os.Hostname()
+		meta[apicontract.ClientHostMeta], _ = json.Marshal(shortIssueHost(host))
+		params["_meta"], _ = json.Marshal(meta)
+		req.Params, _ = json.Marshal(params)
 	}
 	if req.Method == "tools/call" && len(req.ID) > 0 {
 		b.tool(ctx, req)

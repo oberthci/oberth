@@ -92,3 +92,25 @@ func checkWorkspaceSelections(t *testing.T, p *peopleFixture, ids [3]int64) {
 		}
 	}
 }
+
+func TestIssueWorkspaceReadsOneMilestoneAndOmitsClosedProgress(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			ids := workspaceSeed(t, p)
+			q := apicontract.IssueListViewArgs{WorkspaceMilestone: ids[0], IssueListArgs: apicontract.IssueListArgs{Milestone: ids[0], Limit: 1}}
+			page := workspaceRead(t, p, q)
+			if len(page.Workspace.Milestones) != 1 || page.Workspace.Milestones[0].ID != ids[0] || page.Workspace.Milestones[0].Counts.Open != 1 {
+				t.Fatal(page)
+			}
+			closeCall, err := p.f.s.PrepareIssueClose(t.Context(), workerCaller(), apicontract.IssueCloseArgs{ID: ids[0]})
+			if _, err = execute(t.Context(), closeCall, err); err != nil {
+				t.Fatal(err)
+			}
+			page = workspaceRead(t, p, q)
+			if len(page.Workspace.Milestones) != 1 || page.Workspace.Milestones[0].Counts != nil {
+				t.Fatal("closed milestone has progress", page)
+			}
+		})
+	}
+}

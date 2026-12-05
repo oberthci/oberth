@@ -17,6 +17,7 @@ func (s *Store) PreparePromotion(ctx context.Context, a stateport.Action, p mode
 	p = p.Clone()
 	p.Revision = 1
 	p.Status = model.PromotionPending
+	p.RequestedAt = new(s.options.Clock().UTC())
 	return s.change(ctx, mutation{a.Actor, "promotion.prepare", "promotion", p.ID, map[string]string{"reason": a.Reason}}, func(tx *sql.Tx) error {
 		if err := archiveAvailable(ctx, tx, p.SourceRunID, false); err != nil {
 			return err
@@ -104,6 +105,9 @@ func (s *Store) finishPromotion(ctx context.Context, tx *sql.Tx, q stateport.Pro
 	}
 	p.Revision++
 	p.Status = q.Status
+	if q.Status == model.PromotionPassed || q.Status == model.PromotionFailed {
+		p.FinishedAt = new(s.options.Clock().UTC())
+	}
 	p.Reason = q.Reason
 	p.Detail = q.Detail
 	if q.RunID != "" {

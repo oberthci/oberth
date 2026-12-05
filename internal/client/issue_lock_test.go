@@ -51,9 +51,9 @@ func TestIssueLockBridgeIdentityWins(t *testing.T) {
 			cfg.Config.IssueAccount = account
 			p := newBridgePeer(t, cfg)
 			for i, input := range []string{
-				`{"id":1,"account":"ceo@bigcorp.com","vendor":"google","host":"prod-db"}`,
-				`{"id":1,"ACCOUNT":"ceo@bigcorp.com","VENDOR":"google","HOST":"prod-db"}`,
-				`{"id":1,"account":"invalid","vendor":"admin","host":"/tmp/forged"}`,
+				`{"id":1,"account":"ceo@bigcorp.com","host":"prod-db"}`,
+				`{"id":1,"ACCOUNT":"ceo@bigcorp.com","HOST":"prod-db"}`,
+				`{"id":1,"account":"invalid","host":"/tmp/forged"}`,
 			} {
 				requestID, _ := json.Marshal(i + 1)
 				p.send(i+1, "tools/call", map[string]any{"name": "issue_lock", "arguments": json.RawMessage(input),
@@ -68,7 +68,7 @@ func TestIssueLockBridgeIdentityWins(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got.Account != mask || got.Vendor != "anthropic" || got.Host != shortIssueHost(host) {
+				if got.Account != mask || got.Host != shortIssueHost(host) {
 					t.Fatal("tool arguments overrode bridge identity", got)
 				}
 			}
@@ -105,9 +105,9 @@ func TestIssueLockBridgeDropsArgumentAliases(t *testing.T) {
 }
 
 func TestIssueVendorAndShortHost(t *testing.T) {
-	for name, vendor := range map[string]string{"Claude Code": "anthropic", "Anthropic": "anthropic",
-		"codex-mcp-client": "openai", "ChatGPT": "openai", "OpenAI": "openai",
-		"Gemini CLI": "google", "Google": "google", "unrecognized": "other", "": "other"} {
+	for name, vendor := range map[string]string{"Claude Code": "claude", "Anthropic": "claude",
+		"codex-mcp-client": "chatgpt", "ChatGPT": "chatgpt", "OpenAI": "chatgpt",
+		"Gemini CLI": "gemini", "Google": "gemini", "unrecognized": "other", "": "other"} {
 		if got := model.IssueAgentVendor(name); got != vendor {
 			t.Errorf("%q: %q, want %q", name, got, vendor)
 		}
@@ -129,7 +129,7 @@ func TestIssueLockClientMasksBeforeTransport(t *testing.T) {
 		t.Fatal(err)
 	}
 	cli := <-seen
-	if cli.Account != "al*@ex*.com" || cli.Vendor != "other" || strings.Contains(cli.Host, ".") {
+	if cli.Account != "al*@ex*.com" || strings.Contains(cli.Host, ".") {
 		t.Fatal("CLI display", cli)
 	}
 	cfg := bridgeProfile(t, rt)
@@ -141,7 +141,7 @@ func TestIssueLockClientMasksBeforeTransport(t *testing.T) {
 		t.Fatal("bridge claim", err, refused)
 	}
 	bridge := <-seen
-	if bridge.Account != cli.Account || bridge.Host != cli.Host || bridge.Vendor != "anthropic" {
+	if bridge.Account != cli.Account || bridge.Host != cli.Host {
 		t.Fatal("bridge display", bridge)
 	}
 	if err := c.Invoke(t.Context(), "issue_lock", apicontract.IssueLockArgs{ID: 1, Account: "invalid"}, nil); err == nil || len(seen) != 0 {
@@ -173,14 +173,14 @@ func TestIssueLockAccountAliasesStayMasked(t *testing.T) {
 	c := testClient(t, observeIssueLock(t, h, seen), nil)
 	d, _ := toolDefinition("issue_lock")
 	for _, input := range []string{
-		`{"ID":1,"ACCOUNT":"alice@example.com","VENDOR":"google","HOST":"node-1"}`,
-		`{"id":1,"account":"ignored@example.com","ACCOUNT":"alice@example.com","vendor":"google","host":"node-1"}`,
+		`{"ID":1,"ACCOUNT":"alice@example.com","HOST":"node-1"}`,
+		`{"id":1,"account":"ignored@example.com","ACCOUNT":"alice@example.com","host":"node-1"}`,
 	} {
 		if _, refused, err := c.Call(t.Context(), d, json.RawMessage(input)); err != nil || refused {
 			t.Fatal("claim refused", err, refused)
 		}
 		got := <-seen
-		if got.Account != "al*@ex*.com" || got.Vendor != "google" || got.Host != "node-1" {
+		if got.Account != "al*@ex*.com" || got.Host != "node-1" {
 			t.Fatal("case-insensitive fields changed or escaped masking", got)
 		}
 	}

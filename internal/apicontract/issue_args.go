@@ -16,6 +16,7 @@ type IssueCreateArgs struct {
 	Milestone *int64   `json:"milestone,omitempty" desc:"Assign a milestone or parent milestone; zero clears the link." min:"0" sensitive:"false" position:"0"`
 	Due       *string  `json:"due,omitempty" desc:"Set a milestone due date as YYYY-MM-DD; an empty string clears it." sensitive:"false" position:"0"`
 
+	Branch   string  `json:"branch,omitempty" desc:"Associate a manual issue with a branch in its repository." sensitive:"false" position:"0"`
 	Kind     string  `json:"kind,omitempty" desc:"Create a manual issue by default, or a milestone." sensitive:"false" position:"0"`
 	Repo     string  `json:"repo,omitempty" desc:"Associate a manual issue with a visible repository." format:"repo" sensitive:"false" position:"0"`
 	Body     *string `json:"body,omitempty" desc:"Supply the complete issue body; it is never silently shortened." required:"true" sensitive:"false" position:"2"`
@@ -59,9 +60,8 @@ type IssueListArgs struct {
 }
 
 type IssueLockArgs struct {
-	Vendor  string `json:"vendor,omitempty" schema:"-" desc:"Display-only vendor: openai, anthropic, google or other; never grants access." sensitive:"false" position:"0"`
-	Host    string `json:"host,omitempty" schema:"-" desc:"Display-only short hostname, at most 40 ASCII letters, digits, hyphens or underscores." sensitive:"false" position:"0"`
-	Account string `json:"account,omitempty" schema:"-" desc:"Display-only lowercase account mask, at most 24 characters with a 2–10 letter ending. CLI and bridge mask an address locally; direct server calls must supply a mask." sensitive:"false" position:"0"`
+	Host    string `json:"host,omitempty" schema:"-" desc:"Unverified display-only short hostname, at most 40 ASCII letters, digits, hyphens or underscores." sensitive:"false" position:"0"`
+	Account string `json:"account,omitempty" schema:"-" desc:"Unverified display-only lowercase account mask, at most 24 characters with a 2–10 letter ending. CLI and bridge mask an address locally; direct server calls must supply a mask." sensitive:"false" position:"0"`
 	ID      int64  `json:"id,omitempty" desc:"The returned integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
 	Reason  string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
@@ -72,6 +72,8 @@ type IssueReopenArgs struct {
 }
 
 type IssueUpdateArgs struct {
+	Repo      *string  `json:"repo,omitempty" desc:"Associate the issue with a visible repository; empty clears it." format:"repo" sensitive:"false" position:"0"`
+	Branch    *string  `json:"branch,omitempty" desc:"Set the branch in the issue repository; empty clears it." sensitive:"false" position:"0"`
 	Labels    []string `json:"labels,omitempty" desc:"Replace labels with this set; an empty array clears them. At most six labels of 20 characters." maxItems:"6" sensitive:"false" position:"0"`
 	Milestone *int64   `json:"milestone,omitempty" desc:"Assign a milestone or parent milestone; zero clears the link." min:"0" sensitive:"false" position:"0"`
 	Due       *string  `json:"due,omitempty" desc:"Set a milestone due date as YYYY-MM-DD; an empty string clears it." sensitive:"false" position:"0"`

@@ -144,22 +144,9 @@ type GrantPage struct {
 	Grants []Grant `json:"grants"`
 }
 
-type IssueMilestone struct {
-	model.Issue
-	Counts model.IssueCounts `json:"counts"`
-}
-
-type IssueWorkspace struct {
-	Milestones []IssueMilestone  `json:"milestones"`
-	Counts     model.IssueCounts `json:"counts"`
-	Unassigned model.IssueCounts `json:"unassigned"`
-}
-
-// IssueFinished counts delivered open issues and their oldest update.
-type IssueFinished struct {
-	Count    int        `json:"count"`
-	OldestAt *time.Time `json:"oldest_at,omitempty"`
-}
+type IssueMilestone = model.MilestoneProgress
+type IssueWorkspace = model.IssueWorkspace
+type IssueFinished = model.IssueFinished
 
 // IssuePage is one page of issue metadata, newest first. Counts covers every
 // visible issue matching the repository, kind and query; Total the issues
@@ -167,15 +154,16 @@ type IssueFinished struct {
 // continues to older issues and NextAfter to newer ones, each only when
 // there are some.
 type IssuePage struct {
-	Finished   *IssueFinished      `json:"finished,omitempty"`
-	Agents     *model.AgentsOnline `json:"agents,omitempty"`
-	Workspace  *IssueWorkspace     `json:"workspace,omitempty"`
-	Issues     []model.Issue       `json:"issues"`
-	Counts     model.IssueCounts   `json:"counts"`
-	Total      int                 `json:"total"`
-	Offset     int                 `json:"offset"`
-	NextBefore int64               `json:"next_before,omitempty"`
-	NextAfter  int64               `json:"next_after,omitempty"`
+	DeliveryIncomplete bool                `json:"delivery_incomplete,omitempty"`
+	Finished           *IssueFinished      `json:"finished"`
+	Agents             *model.AgentsOnline `json:"agents,omitempty"`
+	Workspace          *IssueWorkspace     `json:"workspace,omitempty"`
+	Issues             []model.Issue       `json:"issues"`
+	Counts             model.IssueCounts   `json:"counts"`
+	Total              int                 `json:"total"`
+	Offset             int                 `json:"offset"`
+	NextBefore         int64               `json:"next_before,omitempty"`
+	NextAfter          int64               `json:"next_after,omitempty"`
 }
 type IssueResult struct {
 	State         model.IssueState `json:"state,omitempty"`

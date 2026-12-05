@@ -75,7 +75,8 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 		return
 	}
 	if vendor, agent := presenceVendor(req); agent {
-		s.presence.call(c, r.RemoteAddr, vendor, s.config.Runtime.Now())
+		c.AgentVendor = vendor
+		s.presence.call(c, presenceHost(req, r.RemoteAddr), vendor, s.config.Runtime.Now())
 	}
 	s.dispatchRPC(w, r, c, rpcExchange{req, resp})
 }

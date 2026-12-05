@@ -4,7 +4,7 @@
 const vendorName = {claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", other: "Other"};
 function workspaceAgent(value) {
  if (!value) return null;
- const vendor = {anthropic: "claude", openai: "chatgpt", google: "gemini"}[value.vendor] || value.vendor;
+ const vendor = value.vendor;
  return {vendor: vendorName[vendor] ? vendor : "other", host: value.host || value.owner || "-", name: value.owner || "", mask: value.account || "", online: value.online};
 }
 function workspaceIssue(issue) {

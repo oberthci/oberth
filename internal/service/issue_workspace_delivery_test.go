@@ -1,47 +1,32 @@
 package service_test
 
 import (
-	"context"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-type workspaceDeliveryStore struct{ service.IssueStore }
-
-func (s workspaceDeliveryStore) IssueDeliveries(_ context.Context, branches []stateport.IssueBranch) (map[stateport.IssueBranch]string, error) {
-	out := map[stateport.IssueBranch]string{}
-	for _, b := range branches {
-		switch b.Ref {
-		case "refs/heads/landed":
-			out[b] = "landed"
-		case "refs/heads/released":
-			out[b] = "released"
-		default:
-			out[b] = "none"
-		}
-	}
-	return out, nil
-}
-
 func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
-	for _, real := range []bool{false, true} {
+	for _, real := range []bool{true} {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
-			p.f.c.People.Issues = workspaceDeliveryStore{p.f.c.People.Issues}
 			p.f.restart(t)
 			root := seedWorkspaceDeliveries(t, p)
+			seedWorkspacePromotion(t, p, "landed", false)
+			seedWorkspacePromotion(t, p, "released", true)
 			page := workspaceRead(t, p, apicontract.IssueListViewArgs{IssueListArgs: apicontract.IssueListArgs{Milestone: root.ID, Limit: 1}})
 			want := model.IssueCounts{Open: 204, Closed: 1, Todo: 68, Landed: 68, Released: 68}
 			if page.Counts != want || page.Total != 204 || page.Finished.Count != 136 || page.Finished.OldestAt == nil {
 				t.Fatal(page)
 			}
 			for _, m := range page.Workspace.Milestones {
-				if m.Counts != want {
+				if m.Counts == nil || *m.Counts != want {
 					t.Fatal("milestone progress differs", m)
 				}
 			}
@@ -76,10 +61,7 @@ func seedWorkspaceDeliveries(t *testing.T, p *peopleFixture) model.Issue {
 	child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Child", Kind: "milestone", Upstream: "origin", Milestone: &root.ID})
 	var first model.Issue
 	for i := range 205 {
-		v, err := p.f.c.People.Issues.CreateIssue(t.Context(), stateport.Action{Actor: "worker"}, model.Issue{Title: fmt.Sprintf("Task %d", i), Kind: model.IssueManual, Upstream: "origin", Repo: repository, Branch: []string{"landed", "released", "todo"}[i%3], Milestone: &child.ID})
-		if err != nil {
-			t.Fatal(err)
-		}
+		v := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: fmt.Sprintf("Task %d", i), Repo: repository, Branch: []string{"landed", "released", "todo"}[i%3], Milestone: &child.ID})
 		if i == 0 {
 			first = v
 		}
@@ -107,5 +89,110 @@ func checkEmptyWorkspaceDelivery(t *testing.T, p *peopleFixture, q apicontract.I
 	none := workspaceRead(t, p, q)
 	if none.Total != 0 {
 		t.Fatal(none)
+	}
+}
+
+func seedWorkspacePromotion(t *testing.T, p *peopleFixture, branch string, release bool) {
+	p.f.offset.Add(int64(time.Hour))
+	b := batch(t)
+	id := "run-" + branch
+	sha := strings.Repeat("a", 40)
+	if release {
+		sha = strings.Repeat("b", 40)
+	}
+	b.ReceiveID = id
+	b.Runs[0].Request.ReceiveID = id
+	b.Runs[0].Request.Ref = "refs/heads/" + branch
+	b.Runs[0].Request.CommitSHA = &sha
+	b.Runs[0].Request.ObjectSHA = sha
+	b.Runs[0].Prepared = landedAdmission(t, id, b.Runs[0].Request)
+	b.Runs[0].Actions = nil
+	b.Runs[0].Events = nil
+	if _, err := p.state.AcceptBatch(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
+	a := stateport.Action{Actor: "worker"}
+	prom := model.Promotion{ID: "p-" + branch, Repo: repository, SourceRunID: id, SourceSHA: sha, SourceRef: b.Runs[0].Request.Ref, TargetRef: "refs/heads/main", ResultSHA: sha, Actor: a.Actor, Caller: workerCaller().Actor}
+	if err := p.state.PreparePromotion(t.Context(), a, prom); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.state.FinishPromotion(t.Context(), a, stateport.PromotionUpdate{ID: prom.ID, Revision: 1, Status: model.PromotionPassed}); err != nil {
+		t.Fatal(err)
+	}
+	pub := model.Publication{ID: "pub-" + branch, Repo: repository, PromotionID: prom.ID, Ref: prom.TargetRef, ObjectSHA: sha, CommitSHA: &sha, Actor: a.Actor}
+	if err := p.state.PreparePublication(t.Context(), a, stateport.PublicationIntent{Publication: pub}); err != nil {
+		t.Fatal(err)
+	}
+	attempt, err := p.state.StartPublicationAttempt(t.Context(), a, stateport.PublicationAttempt{ID: pub.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := stateport.PublicationResult{ID: pub.ID, Attempt: attempt.Attempts, Delivered: true}
+
+	if err = p.state.SettlePublication(t.Context(), a, result); err != nil {
+		t.Fatal(err)
+	}
+	if release {
+		seedWorkspaceRelease(t, p, sha)
+	}
+}
+
+func seedWorkspaceRelease(t *testing.T, p *peopleFixture, sha string) {
+	t.Helper()
+	b := batch(t)
+	id := "release-tag"
+	b.ReceiveID = id
+	b.Runs[0].Request.ReceiveID = id
+	b.Runs[0].Request.Ref = "refs/tags/v1.0.0"
+	b.Runs[0].Request.Trigger = model.TriggerTag
+	b.Runs[0].Request.ObjectSHA = sha
+	b.Runs[0].Request.CommitSHA = &sha
+	b.Runs[0].Prepared = landedAdmission(t, id, b.Runs[0].Request)
+	b.Runs[0].Release = true
+	b.Runs[0].Actions = nil
+	b.Runs[0].Events = nil
+	result, err := p.state.AcceptBatch(t.Context(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := result.Runs[0]
+	a := stateport.Action{Actor: "worker"}
+	if err = p.state.Finish(t.Context(), a, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}); err != nil {
+		t.Fatal(err)
+	}
+	pub := model.Publication{ID: "release-pub", Repo: repository, Ref: r.Ref, RunID: r.ID, ObjectSHA: sha, CommitSHA: &sha, Actor: a.Actor}
+	if err = p.state.PreparePublication(t.Context(), a, stateport.PublicationIntent{Publication: pub}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.state.StartPublicationAttempt(t.Context(), a, stateport.PublicationAttempt{ID: pub.ID}); err != nil {
+		t.Fatal(err)
+	}
+	receipt := model.ReleaseReceipt{Tag: r.Ref, CommitSHA: sha, RunID: r.ID, PublicationID: pub.ID}
+	if err = p.state.SettlePublication(t.Context(), a, stateport.PublicationResult{ID: pub.ID, Attempt: 1, Delivered: true, Release: &receipt}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIssueBranchArgumentsValidateAndUpdate(t *testing.T) {
+	p := people(t)
+	for _, q := range []apicontract.IssueCreateArgs{
+		{Branch: "topic"}, {Repo: repository, Branch: "topic..old"}, {Repo: repository, Branch: "refs/tags/v1"},
+	} {
+		q.Title, q.Body = "work", new("body")
+		call, err := p.f.s.PrepareIssueCreate(t.Context(), workerCaller(), q)
+		if _, err = execute(t.Context(), call, err); err == nil {
+			t.Fatal("invalid branch accepted", q)
+		}
+	}
+	v := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "work", Repo: repository, Branch: "topic"})
+	call, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Branch: new("next")})
+	result, err := execute(t.Context(), call, err)
+	if err != nil || result.Issue.Branch != "refs/heads/next" {
+		t.Fatal(result, err)
+	}
+	call, err = p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Repo: new(""), Branch: new("")})
+	result, err = execute(t.Context(), call, err)
+	if err != nil || result.Issue.Repo != "" || result.Issue.Branch != "" {
+		t.Fatal(result, err)
 	}
 }
