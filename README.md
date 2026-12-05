@@ -78,8 +78,8 @@ printed watch link and [sign in](docs/operations.md#browser-access) to see steps
 
 Follow the [project release steps](docs/releasing.md#release-your-project): commit the publisher,
 grant secrets as administrator, promote, synchronize the checkout and wait for passing CI, then
-release. With a matching checkout this takes three Oberth commands: `secret put`, `promote` and
-`release`; omit `secret put` when no secret is needed. Synchronization, grants and retries add
-commands.
+release. With a matching checkout this takes three commands: `secret put`, `promote` and `release`;
+omit `secret put` when no secret is needed. Synchronization, grants and retries add commands.
 ## What Oberth does not do
+
 See [security](docs/security.md) and [recovery](docs/install.md#back-up) for the limits.
