@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -15,6 +16,11 @@ func workspaceRead(t *testing.T, p *peopleFixture, q apicontract.IssueListViewAr
 	page, err := execute(t.Context(), call, err)
 	if err != nil {
 		t.Fatal(err)
+	}
+	tool, err := p.f.s.Bindings().IssueList.Handler.Prepare(t.Context(), workerCaller(), q)
+	fromTool, err := execute(t.Context(), tool, err)
+	if err != nil || !reflect.DeepEqual(fromTool, page) {
+		t.Fatal("MCP and web workspace differ", fromTool, page, err)
 	}
 	return page
 }
@@ -42,7 +48,7 @@ func TestIssueWorkspaceProgressFollowsScopeAndDescendants(t *testing.T) {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
 			ids := workspaceSeed(t, p)
-			page := workspaceRead(t, p, apicontract.IssueListViewArgs{IssueListArgs: apicontract.IssueListArgs{Limit: 1}})
+			page := workspaceRead(t, p, apicontract.IssueListViewArgs{Limit: 1})
 			if page.Total != 2 || page.Counts.Open != 2 || page.Counts.Closed != 1 {
 				t.Fatal("issue counts include milestones or hidden issues", page)
 			}
@@ -78,9 +84,9 @@ func checkWorkspaceSelections(t *testing.T, p *peopleFixture, ids [3]int64) {
 		ids  []int64
 		open int
 	}{
-		{apicontract.IssueListViewArgs{IssueListArgs: apicontract.IssueListArgs{Milestone: ids[0]}}, []int64{ids[1]}, 2},
+		{apicontract.IssueListViewArgs{Milestone: ids[0]}, []int64{ids[1]}, 2},
 		{apicontract.IssueListViewArgs{Unassigned: true}, []int64{ids[2]}, 2},
-		{apicontract.IssueListViewArgs{UpstreamViewArgs: apicontract.UpstreamViewArgs{Upstreams: new("")}}, nil, 0},
+		{apicontract.IssueListViewArgs{Upstreams: new("")}, nil, 0},
 	} {
 		page := workspaceRead(t, p, test.q)
 		var got []int64
@@ -98,13 +104,13 @@ func TestIssueWorkspaceReadsOneMilestoneAndOmitsClosedProgress(t *testing.T) {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
 			ids := workspaceSeed(t, p)
-			q := apicontract.IssueListViewArgs{WorkspaceMilestone: ids[0], IssueListArgs: apicontract.IssueListArgs{Milestone: ids[0], Limit: 1}}
+			q := apicontract.IssueListViewArgs{WorkspaceMilestone: ids[0], Milestone: ids[0], Limit: 1}
 			page := workspaceRead(t, p, q)
 			if len(page.Workspace.Milestones) != 1 || page.Workspace.Milestones[0].ID != ids[0] || page.Workspace.Milestones[0].Counts.Open != 1 {
 				t.Fatal(page)
 			}
 			child := page.Issues[0].Milestone
-			childPage := workspaceRead(t, p, apicontract.IssueListViewArgs{WorkspaceMilestone: *child, IssueListArgs: apicontract.IssueListArgs{Milestone: *child, Limit: 1}})
+			childPage := workspaceRead(t, p, apicontract.IssueListViewArgs{WorkspaceMilestone: *child, Milestone: *child, Limit: 1})
 			if len(childPage.Workspace.Milestones) != 2 || childPage.Workspace.Milestones[0].ID != *child || childPage.Workspace.Milestones[1].ID != ids[0] || childPage.Workspace.Milestones[1].Counts != nil {
 				t.Fatal("child milestone lost its parent or invented parent counts", childPage)
 			}

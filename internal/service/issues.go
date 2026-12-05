@@ -106,7 +106,7 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 	}), nil
 }
 func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
-	return s.prepareIssueList(ctx, c, apicontract.IssueListViewArgs{IssueListArgs: q}, nil)
+	return s.prepareIssueListView(ctx, c, q)
 }
 func (s *Service) prepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListViewArgs, selected []string) (apicontract.Call[apicontract.IssuePage], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_list")
@@ -380,6 +380,9 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 func issueSelectors(f model.IssueFilter) error {
 	var errs []error
 	errs = append(errs, issuePagingSelectors(f))
+	if f.WorkspaceMilestone < 0 {
+		errs = append(errs, bad("workspace_milestone"))
+	}
 	if f.Milestone < 0 {
 		errs = append(errs, bad("milestone"))
 	}

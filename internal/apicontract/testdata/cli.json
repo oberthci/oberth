@@ -803,6 +803,26 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "workspace_milestone",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "workspace",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "unassigned",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "upstreams",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "milestone",
         "Sensitive": false,
         "Position": 0

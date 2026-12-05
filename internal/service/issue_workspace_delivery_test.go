@@ -18,7 +18,7 @@ func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
 	root := seedWorkspaceDeliveries(t, p)
 	seedWorkspacePromotion(t, p, "landed", false)
 	seedWorkspacePromotion(t, p, "released", true)
-	page := workspaceRead(t, p, apicontract.IssueListViewArgs{IssueListArgs: apicontract.IssueListArgs{Milestone: root.ID, Limit: 1}})
+	page := workspaceRead(t, p, apicontract.IssueListViewArgs{Milestone: root.ID, Limit: 1})
 	want := model.IssueCounts{Open: 204, Closed: 1, Todo: 68, Landed: 68, Released: 68}
 	if page.Counts != want || page.Total != 204 || page.Finished.Count != 136 || page.Finished.OldestAt == nil {
 		t.Fatal(page)
@@ -33,7 +33,7 @@ func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
 
 func checkWorkspaceDeliveryPages(t *testing.T, p *peopleFixture, milestone int64) {
 	t.Helper()
-	q := apicontract.IssueListViewArgs{IssueListArgs: apicontract.IssueListArgs{Milestone: milestone, WorkStatus: "landed", Limit: 1}}
+	q := apicontract.IssueListViewArgs{Milestone: milestone, WorkStatus: "landed", Limit: 1}
 	first := workspaceRead(t, p, q)
 	if first.Total != 68 || first.Issues[0].Delivery != "landed" || first.NextBefore == 0 {
 		t.Fatal(first)

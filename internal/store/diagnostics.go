@@ -111,7 +111,7 @@ func workDiagnostics() map[refusal]diagnostic {
 		publicationSettled: {publicerr.Conflict, "publication is already settled",
 			"Use the recorded outcome; retry only a failed or deferred publication."},
 		lockHeld: {publicerr.Conflict, "issue is locked by another actor",
-			"Wait for that lock to expire or ask its owner to release it."},
+			"Wait for that lock to expire before claiming the issue."},
 		issueChanged: {publicerr.Conflict, "issue version changed",
 			"Read the issue and submit its current version."},
 		nodeBinding: {publicerr.Conflict, "native observation binding changed",

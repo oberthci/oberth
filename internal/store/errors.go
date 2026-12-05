@@ -79,7 +79,11 @@ const (
 
 func refuse(kind refusal, cause error) error {
 	code, reason, remedy := message(kind)
-	return publicerr.New(code, reason, remedy, cause)
+	problem := publicerr.New(code, reason, remedy, cause)
+	if kind == lockHeld {
+		problem.Detail = "Next: issue_get with this issue ID to read its lock expiry; after expiry, call issue_lock before editing."
+	}
+	return problem
 }
 
 type diagnostic struct {

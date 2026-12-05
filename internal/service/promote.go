@@ -230,22 +230,21 @@ func (s *Service) startPromotionRun(ctx context.Context, p model.Promotion, reas
 }
 
 func promotionRunEvidence(r stateport.Run) error {
-	if r.Origin.HasAssistance() && r.Origin.AssistanceExclusion.Reason != "" {
+	if r.Origin.HasAssistance() {
 		cause := r.Origin.AssistanceExclusion
+		if cause.Reason == "" {
+			cause.Reason = reasonAssistedRun
+			if r.Origin.Resumed() {
+				cause.Reason = reasonResumed
+			}
+		}
 		step := cause.Step
 		if step == "" {
 			step = "root command"
 		}
-		reason := cause.Reason + " at " + step + "."
-		if publicerr.CheckMessage(reason, 80) != nil {
-			reason = cause.Reason + "; affected step in detail."
-		}
-		problem := publicerr.New(publicerr.Forbidden, reason, cause.Reason+"; start an unassisted run: run_rerun "+r.ID, nil)
-		problem.Detail = "Step: " + step
+		problem := publicerr.New(publicerr.Forbidden, "An unassisted pass is required.", "Run fresh unassisted CI for the exact commit before promoting it.", nil)
+		problem.Detail = "Cause: " + cause.Reason + "\nStep: " + step + "\nNext: run_rerun {\"id\":\"" + r.ID + "\"}; then promote the exact passed commit."
 		return problem
-	}
-	if r.Origin.Resumed() && r.Status == stepmodel.RunPassed {
-		return publicerr.New(publicerr.Forbidden, "An unassisted pass is required.", "Start an unassisted run: run_rerun "+r.ID, nil)
 	}
 	return refuse(promotionEvidence)
 }

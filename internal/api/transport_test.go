@@ -48,7 +48,7 @@ func setup(t *testing.T, change func(*api.Config, *apicontract.Bindings)) *fixtu
 	}
 	if c.Views.Issues.Handler == nil {
 		c.Views.Issues.Handler = apicontract.HandlerFunc[apicontract.IssueListViewArgs, apicontract.IssuePage](func(ctx context.Context, who apicontract.Caller, q apicontract.IssueListViewArgs) (apicontract.Call[apicontract.IssuePage], error) {
-			return b.IssueList.Handler.Prepare(ctx, who, q.IssueListArgs)
+			return b.IssueList.Handler.Prepare(ctx, who, q)
 		})
 	}
 	registry, err := api.Builtin(b)

@@ -1,0 +1,23 @@
+Entity	Model	Fields	MCP read	MCP write	CLI read	CLI write	Ownership
+issue	Issue	id revision created_at updated_at closed_at reopened_at	issue_get	-	issue get	-	service timestamps and revision; import can preserve source timestamps
+issue	Issue	kind title body upstream repo work_status	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored; kind is create-only
+milestone	Issue	due	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored milestone date, no scheduling
+nesting	Issue	milestone	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored member/parent link; one level of milestone nesting
+label	Issue	labels	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored complete set, per occasion
+branch	Issue	branch	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored branch association; code arrives through Git push
+issue	Issue	state	issue_get	issue_close,issue_reopen	issue get	issue close,issue reopen	authored through transitions
+issue	Issue	author closer source_closed_at history imported	issue_get	issue_import	issue get	issue import	immutable source attribution; native author from caller
+issue	Issue	occurrences ci_origin ci_work_id stale	issue_get	-	issue get	-	derived CI observations and staleness
+history	IssueHistory	kind at author text state	issue_get	issue_import	issue get	issue import	immutable source history
+import	IssueImportSource	set_sha256 count	issue_get	-	issue get	-	derived from complete import
+claim	IssueLock	owner acquired_at expires_at vendor host account	issue_get	issue_lock	issue get	issue lock	caller and transport identity; CLI/bridge supply masked account and host locally
+activity	IssueActivity	time kind summary status actor run_id promotion_id calls	issue_get	-	issue get	-	observed run/promotion/publication and scoped MCP activity; use --activity 6h
+presence	AgentsOnline	count by_vendor	issue_list	-	issue list	-	scoped transport observations; no authored presence
+workspace	IssuePage	workspace counts issues total offset next_before next_after finished agents delivery_incomplete	issue_list	-	issue list	-	workspace=true includes milestone progress; unknown counts are null
+milestone	IssueWorkspace	milestones counts unassigned	issue_list	-	issue list	-	workspace=true; workspace_milestone selects one milestone; unassigned filters rows
+milestone	MilestoneProgress	counts	issue_list	-	issue list	-	inherited Issue fields above; close/reopen and parent via issue calls
+counts	IssueCounts	landed released open closed todo active waiting review stale	issue_list	-	issue list	-	derived counts; landed/released null when delivery_incomplete
+finished	IssueFinished	count oldest_at	issue_list	-	issue list	-	delivered open work; null when incomplete
+delivery	Issue	delivery	issue_get	-	issue get	-	observed none/landed/released; unknown when incomplete; promote/publication receipts own evidence
+activity	Issue	activity	issue_get	-	issue get	-	observed with activity=6h, no authored activity
+claim	Issue	lock	issue_get	issue_lock	issue get	issue lock	claim is explicit; owner/display/times in IssueLock row

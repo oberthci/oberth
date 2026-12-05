@@ -6,13 +6,9 @@ type Empty struct{}
 type UpstreamViewArgs struct {
 	Upstreams *string `json:"upstreams,omitempty" desc:"Select comma-separated upstream names, empty for none, or * for all authorized upstreams." sensitive:"false" position:"0"`
 }
-type IssueListViewArgs struct {
-	WorkspaceMilestone int64 `json:"workspace_milestone,omitempty" desc:"Read progress only for this milestone." min:"0" sensitive:"false" position:"0"`
-	Workspace          bool  `json:"workspace,omitempty" desc:"Include milestone progress and omit milestone records from the issue rows." sensitive:"false" position:"0"`
-	Unassigned         bool  `json:"unassigned,omitempty" desc:"Show issues without a milestone." sensitive:"false" position:"0"`
-	IssueListArgs
-	UpstreamViewArgs
-}
+
+// Issue workspace reads share selectors across MCP, CLI and HTTP.
+type IssueListViewArgs = IssueListArgs
 type IDArgs struct {
 	ID string `json:"id" required:"true" desc:"Select the exact authorized run ID." sensitive:"false" position:"1"`
 }

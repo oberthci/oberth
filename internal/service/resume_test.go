@@ -97,7 +97,7 @@ func TestResumePromotionRemedyAndFinishedData(t *testing.T) {
 	if err == nil {
 		_, err = call(t.Context())
 	}
-	if err == nil || !strings.Contains(publicerr.Classify(err).Remedy(), "run_rerun "+resumedID) {
+	if err == nil || !strings.Contains(publicerr.Classify(err).Detail, "Next: run_rerun {\"id\":\""+resumedID+"\"}") {
 		t.Fatal("promotion did not explain the full run", err)
 	}
 	page, err := f.store.Events(t.Context(), stateport.EventFilter{Limit: 200})

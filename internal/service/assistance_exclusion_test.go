@@ -62,7 +62,7 @@ func checkAssistancePromotion(t *testing.T, f *fixture, reason string) {
 		return
 	}
 	var refusal *publicerr.Error
-	if !errors.As(err, &refusal) || !strings.Contains(refusal.Remedy(), reason) || !strings.Contains(refusal.Reason(), "build") || publicerr.CheckMessage(refusal.Reason(), 80) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil {
+	if !errors.As(err, &refusal) || !strings.Contains(refusal.Detail, reason) || !strings.Contains(refusal.Detail, "build") || publicerr.CheckMessage(refusal.Reason(), 40) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil {
 		t.Fatal("promotion lost matching cause", err)
 	}
 }
@@ -99,7 +99,7 @@ func TestAssistanceExclusionPromotionUsesBlockingBuild(t *testing.T) {
 	}
 	_, err = f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
 	var refusal *publicerr.Error
-	if !errors.As(err, &refusal) || !strings.Contains(refusal.Remedy(), model.AssistancePodReplaced) {
+	if !errors.As(err, &refusal) || !strings.Contains(refusal.Detail, model.AssistancePodReplaced) {
 		t.Fatal("refusal named selected optional run instead of blocking build", err)
 	}
 }
@@ -133,10 +133,7 @@ func checkPromotionStepBounds(t *testing.T, reason, step string) {
 	if !errors.As(err, &refusal) {
 		t.Fatal("missing promotion refusal", err)
 	}
-	if publicerr.CheckMessage(refusal.Reason(), 80) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil || !strings.Contains(refusal.Remedy(), reason) || refusal.Detail != "Step: "+label {
+	if publicerr.CheckMessage(refusal.Reason(), 40) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil || !strings.Contains(refusal.Detail, reason) || !strings.Contains(refusal.Detail, "Step: "+label) || !strings.Contains(refusal.Detail, "Next: run_rerun") {
 		t.Fatal("promotion lost cause, exact step or message bounds", refusal)
-	}
-	if len([]rune(label)) < 30 && step != "build. test" && !strings.Contains(refusal.Reason(), label) {
-		t.Fatal("promotion omitted short step/root", refusal)
 	}
 }

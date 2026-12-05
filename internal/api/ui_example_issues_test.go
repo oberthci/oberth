@@ -117,6 +117,6 @@ func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 				}
 			}
 		}
-		return exampleIssueList(selected)(ctx, who, q.IssueListArgs)
+		return exampleIssueList(selected)(ctx, who, q)
 	}
 }

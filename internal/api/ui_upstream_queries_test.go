@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/api"
@@ -9,7 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-func TestUIHTTPUpstreamQueriesStayHTTPOnly(t *testing.T) {
+func TestUIHTTPUpstreamQueriesPreserveSelection(t *testing.T) {
 	issues := &fake.Handler[apicontract.IssueListViewArgs, apicontract.IssuePage]{}
 	counts := &fake.Handler[apicontract.UpstreamViewArgs, apicontract.RunCounts]{}
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
@@ -32,9 +31,7 @@ func TestUIHTTPUpstreamQueriesStayHTTPOnly(t *testing.T) {
 			t.Fatal("duplicate selector accepted", got.Code)
 		}
 	}
-	if got := rpc(f, "issue_list", map[string]any{"upstreams": "origin"}); !strings.Contains(got.Body.String(), `"isError":true`) || !strings.Contains(got.Body.String(), "A JSON field is unknown.") {
-		t.Fatal("HTTP selector expanded tool arguments", got.Code, got.Body.String())
-	}
+	assertSuccess(t, rpc(f, "issue_list", map[string]any{"upstreams": "origin"}))
 }
 
 func assertUpstreamQueries(t *testing.T, queries []*string) {
@@ -56,9 +53,6 @@ func TestIssueWorkspaceHTTPSelectorsStayReadOnly(t *testing.T) {
 		t.Fatal("workspace view lost its scoped selectors", inputs)
 	}
 	for _, field := range []string{"workspace", "unassigned"} {
-		got := rpc(f, "issue_list", map[string]any{field: true})
-		if !strings.Contains(got.Body.String(), `"isError":true`) || !strings.Contains(got.Body.String(), "A JSON field is unknown.") {
-			t.Fatal("web-only selector reached the tool", field, got.Body.String())
-		}
+		assertSuccess(t, rpc(f, "issue_list", map[string]any{field: true}))
 	}
 }

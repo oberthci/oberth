@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -21,9 +22,10 @@ func TestIssueWorkspaceMCPArguments(t *testing.T) {
 	if !slices.Equal(q.Labels, []string{"ready"}) {
 		t.Fatal(q)
 	}
-	assertSuccess(t, rpc(f, "issue_list", map[string]any{"milestone": 7, "label": "ready", "kind": "manual"}))
+	assertSuccess(t, rpc(f, "issue_list", map[string]any{"milestone": 7, "label": "ready", "kind": "manual", "workspace": true, "workspace_milestone": 7, "unassigned": true, "upstreams": "origin"}))
 	listed, _, _ := f.bindings.IssueList.Handler.(*fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]).Observed()
-	if listed[0].Milestone != 7 || listed[0].Label != "ready" {
+	want := apicontract.IssueListArgs{Milestone: 7, Label: "ready", Kind: "manual", Workspace: true, WorkspaceMilestone: 7, Unassigned: true, Upstreams: new("origin")}
+	if !reflect.DeepEqual(listed[0], want) {
 		t.Fatal(listed)
 	}
 	assertSuccess(t, request(f, "GET", "/api/issues?milestone=7&label=ready", nil))
@@ -67,6 +69,7 @@ func TestIssueWorkspaceMCPBounds(t *testing.T) {
 	}{
 		{"issue_update", map[string]any{"id": 1, "milestone": -1}},
 		{"issue_list", map[string]any{"milestone": -1}},
+		{"issue_list", map[string]any{"workspace_milestone": -1}},
 		{"issue_create", map[string]any{"title": "task", "body": "body", "labels": []string{"a", "b", "c", "d", "e", "f", "g"}}},
 		{"issue_update", map[string]any{"id": 1, "labels": []string{"a", "b", "c", "d", "e", "f", "g"}}},
 		{"issue_update", map[string]any{"id": 1, "labels": "text"}},
