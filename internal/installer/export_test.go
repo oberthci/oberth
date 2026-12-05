@@ -3,6 +3,7 @@ package installer
 import (
 	"context"
 	"crypto/ed25519"
+	"time"
 )
 
 import "helm.sh/helm/v3/pkg/action"
@@ -34,4 +35,12 @@ func FullArchiveForTest(c BackupConfig) BackupConfig {
 	_, c.signing, _ = ed25519.GenerateKey(nil)
 	c.manifest, c.Installation = &bundleManifest{}, true
 	return c
+}
+
+// UnreadableServerProbeForTest replaces the bypass probe delays and returns the
+// production delays, so tests can keep the 30-second rule without waiting it.
+func UnreadableServerProbeForTest(delays [3]time.Duration) (production [3]time.Duration, restore func()) {
+	previous := unreadableServerProbe
+	unreadableServerProbe = delays
+	return previous, func() { unreadableServerProbe = previous }
 }
