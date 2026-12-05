@@ -2,16 +2,22 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"io"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	artifact "github.com/argoproj/argo-workflows/v4/pkg/apiclient/artifact"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
+	"github.com/oberthci/oberth/internal/sourceplugin"
+	"k8s.io/utils/clock"
 )
 
 func TestAuthorizationCapacityAcceptsNRefusesNPlusOne(t *testing.T) {
@@ -195,4 +201,88 @@ func finishCapacityProbe(t *testing.T, p capacityProbe) {
 	if admitted {
 		<-response
 	}
+}
+
+func TestLoadRetriesSaturatedAuthorizationUntilPoolReleased(t *testing.T) {
+	f := gittest.New(t)
+	cache := f.Cache(t, nil)
+	binding := f.Binding()
+	p := prepared(t, binding)
+	entered, release := make(chan struct{}), make(chan struct{})
+	var failures, authentications atomic.Int32
+	permits := &sourcedelivery.Permits{}
+	outcomes := make(chan string, 3)
+	server := sourcedelivery.New(sourcedelivery.Config{Now: clock.RealClock{}.Now, Permits: permits,
+		Budgets: &sourcedelivery.Budgets{Exports: 1, Archives: 2, Transfers: 2, Auth: 1, WorkflowWaiters: 16},
+		Metric:  func(summary sourcedelivery.Summary) { outcomes <- summary.Code },
+		Authenticate: func(context.Context, string) (sourcedelivery.Caller, error) {
+			if authentications.Add(1) == 1 {
+				close(entered)
+				<-release
+			}
+			return sourcedelivery.Caller{Namespace: "ns", Workflow: "wf", UID: "uid"}, nil
+		},
+		Run: func(context.Context, string) (sourcedelivery.Run, error) {
+			return sourcedelivery.Run{Admission: p.View(), Namespace: "ns", Workflow: "wf", UID: "uid"}, nil
+		}, Stage: cache.Stage,
+		RecordFailure: func(context.Context, sourcedelivery.Caller, time.Time) error { failures.Add(1); return nil },
+	})
+	occupied := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		occupied <- load(t, server, sourcedelivery.LoadRequest{Locator: "run-1", Descriptor: binding.Descriptor}, "Bearer valid")
+	}()
+	<-entered
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
+	cert, ca := testCertificate(t)
+	https := httptest.NewUnstartedServer(server)
+	https.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	https.StartTLS()
+	defer https.Close()
+	cfg := sourceplugin.Config{Endpoint: https.URL, ServerName: "source.test", CAPEM: ca, TokenFile: pluginIdentity(t), Now: clock.RealClock{}.Now}
+	retry := &authorizationRetry{permits: permits, failures: &failures, release: unblock, occupied: occupied}
+	cfg.Jitter = func(delay time.Duration) time.Duration { return delay }
+	cfg.Wait = func(ctx context.Context, delay time.Duration) error { return retry.wait(t, ctx, delay) }
+	client, err := sourceplugin.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	path := filepath.Join(t.TempDir(), "source.tgz")
+	input := &artifact.Artifact{Plugin: &artifact.PluginArtifact{Name: "oberth", Key: "run-1", Configuration: `{"version":1,"kind":"main"}`}}
+	if err := client.Load(ctx, input, path); err != nil {
+		t.Fatal(err)
+	}
+	checkSourceArchive(t, path)
+	first, second, third := <-outcomes, <-outcomes, <-outcomes
+	if retry.waits != 1 || first != "unavailable" || second != "ok" || third != "ok" || failures.Load() != 0 || permits.Active[sourcedelivery.Auth].Load() != 0 {
+		t.Fatalf("Load did not recover from capacity: outcomes=%v waits=%d failures=%d active=%d", []string{first, second, third}, retry.waits, failures.Load(), permits.Active[sourcedelivery.Auth].Load())
+	}
+}
+
+type authorizationRetry struct {
+	permits  *sourcedelivery.Permits
+	failures *atomic.Int32
+	release  func()
+	occupied <-chan *httptest.ResponseRecorder
+	waits    int
+}
+
+func (r *authorizationRetry) wait(t *testing.T, ctx context.Context, delay time.Duration) error {
+	t.Helper()
+	r.waits++
+	if r.waits != 1 || delay != 2*time.Second || r.permits.Active[sourcedelivery.Auth].Load() != 1 || r.failures.Load() != 0 {
+		t.Errorf("unexpected authorization retry: waits=%d delay=%s active=%d failures=%d", r.waits, delay, r.permits.Active[sourcedelivery.Auth].Load(), r.failures.Load())
+	}
+	if _, ok := ctx.Deadline(); !ok || ctx.Err() != nil {
+		t.Errorf("retry lost the step deadline: %v", ctx.Err())
+	}
+	r.release()
+	if reply := <-r.occupied; reply.Code != 200 {
+		t.Errorf("occupied load failed: %d", reply.Code)
+	}
+	return nil
 }

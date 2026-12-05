@@ -231,14 +231,8 @@ func (s *Server) authorize(ctx context.Context, header string, request LoadReque
 		return Run{}, empty, 0, err
 	}
 	id := runID(caller, request.Locator)
-	started := s.config.Now()
-	run, err := s.config.Run(phase, id)
+	run, err := s.lookupRun(ctx, caller, id)
 	if err != nil {
-		// Immediate database errors remain retryable 503s. Only an exhausted
-		// server delivery phase is terminal and may create a receipt.
-		if errors.Is(phase.Err(), context.DeadlineExceeded) {
-			err = &terminalFailure{s.recordFailure(ctx, caller, started, err)}
-		}
 		return run, empty, 0, err
 	}
 	run.caller = caller

@@ -10,6 +10,25 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
+// Lookup gets its own phase after authentication and delivery registration.
+// Only the total delivery deadline is terminal and may create a receipt.
+func (s *Server) lookupRun(ctx context.Context, caller Caller, id string) (Run, error) {
+	phase, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	started := s.config.Now()
+	run, err := s.config.Run(phase, id)
+	if err == nil {
+		return run, nil
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return run, &terminalFailure{s.recordFailure(ctx, caller, started, err)}
+	}
+	if errors.Is(phase.Err(), context.DeadlineExceeded) {
+		return run, &Failure{Code: "unavailable", Reason: "other"}
+	}
+	return run, err
+}
+
 func (s *Server) recordFailure(ctx context.Context, caller Caller, started time.Time, cause error) error {
 	if errors.Is(ctx.Err(), context.Canceled) || s.config.RecordFailure == nil {
 		return cause

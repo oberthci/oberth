@@ -11,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
+	"k8s.io/utils/clock"
 )
 
 func TestSourceRecordsOnlyAuthenticatedServerFailures(t *testing.T) {
@@ -67,18 +68,77 @@ func TestSourceRecordsOnlyAuthenticatedServerFailures(t *testing.T) {
 
 type brokenSource struct{}
 
-func TestSourceDatabaseFailureAfterDeliveryDeadlineIsTerminal(t *testing.T) {
+func TestSourceSlowAuthorizationLeavesLookupItsOwnDeadline(t *testing.T) {
+	for _, phase := range []string{"authenticate", "registration"} {
+		t.Run(phase, func(t *testing.T) {
+			for _, healthy := range []bool{false, true} {
+				synctest.Test(t, func(t *testing.T) { checkSlowSourceAuthorization(t, phase, healthy) })
+			}
+		})
+	}
+}
+
+func checkSlowSourceAuthorization(t *testing.T, phase string, healthy bool) {
+	t.Helper()
+	c := deliveryRulesConfig()
+	calls := 0
+	if phase == "authenticate" {
+		authenticate := c.Authenticate
+		c.Authenticate = func(ctx context.Context, token string) (sourcedelivery.Caller, error) {
+			(clock.RealClock{}).Sleep(11 * time.Second)
+			return authenticate(ctx, token)
+		}
+	} else {
+		c.BeginDelivery = func(ctx context.Context, _ sourcedelivery.Caller) (context.Context, func(), error) {
+			(clock.RealClock{}).Sleep(11 * time.Second)
+			return ctx, func() {}, nil
+		}
+	}
+	run := c.Run
+	c.Run = func(ctx context.Context, id string) (sourcedelivery.Run, error) {
+		deadline, ok := ctx.Deadline()
+		remaining := deadline.Sub((clock.RealClock{}).Now())
+		if !ok || remaining != 10*time.Second || ctx.Err() != nil {
+			t.Errorf("lookup did not receive its own ten seconds: %v, %v", remaining, ctx.Err())
+		}
+		if healthy {
+			return run(ctx, id)
+		}
+		<-ctx.Done()
+		return sourcedelivery.Run{}, ctx.Err()
+	}
+	c.RecordFailure = func(context.Context, sourcedelivery.Caller, time.Time) error { calls++; return nil }
+	reply := requestRulesSource(t, sourcedelivery.New(c), sourcecontract.Descriptor{Version: 1, Kind: sourcecontract.Main})
+	if healthy {
+		if reply.Code != 200 || reply.Header().Get(sourcedelivery.ReceiptTrailer) == "" {
+			t.Fatal("healthy lookup failed after slow authorization", reply.Code, reply.Header())
+		}
+	} else if reply.Code != 503 || reply.Header().Get("Retry-After") != "10" {
+		t.Fatal("lookup phase expiry must be retryable", reply.Code, reply.Header())
+	}
+	if calls != 0 {
+		t.Fatal("slow authorization recorded failure receipts", calls)
+	}
+}
+
+func TestSourceDatabaseFailureAfterTotalDeliveryDeadlineIsTerminal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := deliveryRulesConfig()
 		calls := 0
+		authenticate := c.Authenticate
+		c.Authenticate = func(ctx context.Context, token string) (sourcedelivery.Caller, error) {
+			(clock.RealClock{}).Sleep(10*time.Minute - 5*time.Second)
+			return authenticate(ctx, token)
+		}
 		c.Run = func(ctx context.Context, _ string) (sourcedelivery.Run, error) {
 			<-ctx.Done()
 			return sourcedelivery.Run{}, ctx.Err()
 		}
 		c.RecordFailure = func(context.Context, sourcedelivery.Caller, time.Time) error { calls++; return nil }
+		started := (clock.RealClock{}).Now()
 		reply := requestRulesSource(t, sourcedelivery.New(c), sourcecontract.Descriptor{Version: 1, Kind: sourcecontract.Main})
-		if reply.Code != 502 || calls != 1 || reply.Header().Get("Retry-After") != "" {
-			t.Fatal("exhausted delivery remained retryable", reply.Code, calls)
+		if reply.Code != 502 || calls != 1 || reply.Header().Get("Retry-After") != "" || (clock.RealClock{}).Since(started) != 10*time.Minute {
+			t.Fatal("exhausted total delivery deadline remained retryable", reply.Code, calls, (clock.RealClock{}).Since(started))
 		}
 	})
 }
