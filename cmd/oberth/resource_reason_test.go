@@ -7,7 +7,7 @@ import (
 )
 
 func TestResourceWaitRowsRemainOneLineAndWhole(t *testing.T) {
-	for _, reason := range []string{"needs 3.0 CPU; 1.2 free", "needs 4 GiB memory; 2 GiB free", "not enough CPU on any node", "not enough memory on any node"} {
+	for _, reason := range []string{"not enough CPU on any node", "not enough memory on any node"} {
 		var out bytes.Buffer
 		steps := []any{map[string]any{"name": "build", "status": "queued", "display_reason": reason}}
 		if err := renderSteps(&out, steps, false); err != nil {

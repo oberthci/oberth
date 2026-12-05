@@ -14,7 +14,7 @@ func (h *Hub) refreshResources() {
 	for _, object := range h.nodes.GetStore().List() {
 		nodes = append(nodes, object.(*core.Node))
 	}
-	snapshot := ObserveResources(nodes, nil)
+	snapshot := ObserveResources(nodes)
 	h.mu.Lock()
 	h.resources = snapshot
 	h.mu.Unlock()
@@ -25,7 +25,7 @@ func (h *Hub) ResourceSnapshot() ResourceCapacity {
 	if h.nodes == nil || !h.healthy[2] || !h.nodes.HasSynced() {
 		return ResourceCapacity{}
 	}
-	return ResourceCapacity{Largest: h.resources.Largest.DeepCopy(), Free: h.resources.Free.DeepCopy()}
+	return ResourceCapacity{Largest: h.resources.Largest.DeepCopy()}
 }
 
 // Preserve just the two quantities needed for resource advisories.

@@ -30,7 +30,7 @@ func TestNativeLogMetaUsesNativeDisclosurePolicy(t *testing.T) {
 
 func TestResourceWaitPublicReasonAndWholeSchedulerDetail(t *testing.T) {
 	const scheduler = "0/1 nodes are available: 1 Insufficient cpu. preemption: not eligible due to preemptionPolicy=Never."
-	for _, reason := range []string{"needs 3.0 CPU; 1.2 free", "needs 4 GiB memory; 2 GiB free", "not enough CPU on any node", "not enough memory on any node"} {
+	for _, reason := range []string{"not enough CPU on any node", "not enough memory on any node"} {
 		step := stepmodel.RunStep{DisplayReason: reason, Detail: scheduler, Diagnostic: &stepmodel.NativeDiagnostic{Cause: "node", Source: "pod", Constraints: []string{"cpu"}}}
 		got := service.NativeLogMeta(step, logcontract.Meta{})
 		if got.Reason != reason || !strings.Contains(got.Detail, scheduler) {

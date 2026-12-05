@@ -31,7 +31,7 @@ func TestResourceSnapshotUsesInformerWithoutRequestReads(t *testing.T) {
 		for range 100 {
 			snapshot := h.ResourceSnapshot()
 			cpu := snapshot.Largest[core.ResourceCPU]
-			if cpu.Cmp(resource.MustParse("10500m")) != 0 || snapshot.Free != nil {
+			if cpu.Cmp(resource.MustParse("10500m")) != 0 {
 				t.Fatal("incorrect or incomplete capacity published", snapshot)
 			}
 			snapshot.Largest[core.ResourceCPU] = resource.MustParse("1")
