@@ -125,7 +125,7 @@ hook. Examples and the migration guide show the same setting explicitly.
 enrollment contract; C11 verifies and saves the matching credential before use.
 The bridge and standalone CLI use MCP 2026-07-28 with per-request metadata and matching
 version/method/name headers. The bridge preserves host metadata, requestState and
-inputResponses. Request-scoped progress remains available; session/GET recovery is removed.
+inputResponses. Request-scoped progress remains available; session/GET recovery is removed. An incompatible protocol discovered by server/discover or an older server's initialize reply refuses Task creation before dispatch. The first header or protocol refusal ends Task polling with the existing failed status, retains the refusal until reconnect and emits its diagnostic once. The remedy shares the CLI matching-release fetch command and points the agent to standalone CLI waits; matching Task replies remain unchanged.
 
 ### Repository and identity choices
 

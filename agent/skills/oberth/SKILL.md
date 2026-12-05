@@ -67,7 +67,7 @@ complete oberth-ci manifest.
 Load that versioned server skill and its references before CI work; it owns observation, held-step
 fix/resume, display and promotion.
 Request CI with -o oberth.run=1; add -o oberth.assist=1 only when live fix/resume is intended.
-Without MCP Tasks (including "Observation Tasks are required."), read and follow the installed
+For "Observation Tasks are required." or protocol/header mismatches, follow the installed
 [CLI procedure](references/cli.md). It covers observation and live holds without a repo checkout.
 Fix in the held step while siblings run, rerun and repeat; read the complete combined patch
 at the last hold before final resume and confirm its sha256 against the final run_get patch_digest.

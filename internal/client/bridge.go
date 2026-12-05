@@ -34,6 +34,7 @@ type bridge struct {
 	workers       sync.WaitGroup
 	backgroundCtx context.Context
 	footer        footer
+	protocol      bridgeProtocol
 }
 
 // Bridge speaks newline JSON-RPC until EOF or cancellation, then joins requests.

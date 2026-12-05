@@ -23,6 +23,8 @@ every prompt and hold observer. For assistance-enabled runs attach until held wi
 the finished observer, preserving its saved live holds. Initial hold coverage includes all retained
 notices, even released holds before attachment. A notice grants no inspection permission.
 Poll tasks/get on each handle, honoring pollIntervalMs: two seconds initially, ten after one minute.
+On a protocol or header mismatch, end Task observation and show the update remedy once.
+Use the standalone CLI wait procedure below; reconnect the matching client before more Tasks.
 Hosts retain handles and deliver each result once. Reattach unfinished hold coverage using
 after_task before handling notices. Only the finished observer announces the verdict.
 On snapshot_needed read current run and hold state; do not claim complete history. Partial pages

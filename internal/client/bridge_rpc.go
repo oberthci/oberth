@@ -12,6 +12,9 @@ import (
 )
 
 func (b *bridge) handle(ctx context.Context, req rpcRequest) {
+	if b.refuseTask(ctx, req) {
+		return
+	}
 	if req.Method == "tools/call" && len(req.ID) > 0 {
 		b.tool(ctx, req)
 		return
@@ -25,6 +28,7 @@ func (b *bridge) handle(ctx context.Context, req rpcRequest) {
 
 func (b *bridge) relay(ctx context.Context, req rpcRequest) {
 	data, err := b.direct(ctx, req)
+	data, err = b.checkProtocol(req, data, err)
 	if err != nil {
 		if len(req.ID) > 0 && ctx.Err() == nil {
 			b.rpcError(req.ID, -32000, err)
@@ -81,6 +85,7 @@ func (b *bridge) forwardTool(ctx context.Context, req rpcRequest, tool bridgeToo
 	defer CleanupCredentials(paths)
 	wire := rpcExchange{request: req, progress: b.progress(ctx, tool.token)}
 	data, refused, err := b.client.call(ctx, tool.definition, tool.arguments, wire)
+	data, err = b.checkProtocol(req, data, err)
 	if ctx.Err() != nil {
 		if tool.definition.Mutation {
 			b.rpcError(req.ID, -32000, failure("bridge_lost", ctx.Err()))

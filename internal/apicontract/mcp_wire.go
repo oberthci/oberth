@@ -15,6 +15,8 @@ const (
 	ProtocolVersionMeta    = "io.modelcontextprotocol/protocolVersion"
 	ClientInfoMeta         = "io.modelcontextprotocol/clientInfo"
 	ClientCapabilitiesMeta = "io.modelcontextprotocol/clientCapabilities"
+	// MCPVersionRemedy keeps CLI and bridge protocol refusals on the same recovery path.
+	MCPVersionRemedy = "Run sh <skill-directory>/fetch-oberth --force <version> for the client matching the server release, then reconnect."
 )
 
 type MCPRequest struct {

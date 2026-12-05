@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func wireRequest(method string, params any) *http.Request {
@@ -84,11 +85,25 @@ func checkMCPHeaders(t *testing.T, f *fixture) {
 			w := httptest.NewRecorder()
 			f.server.Handler().ServeHTTP(w, r)
 			assertRPCCode(t, w, 400, -32020)
+			assertProtocolRemedy(t, w)
 		}
 	}
 	h := f.bindings.RunRerun.Handler.(*fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt])
 	if inputs, _, calls := h.Observed(); len(inputs) != 0 || calls != 0 {
 		t.Fatal("bad headers reached preparation")
+	}
+}
+
+func assertProtocolRemedy(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	var reply struct {
+		Error struct {
+			Message string
+			Data    struct{ Reason, Remedy string }
+		}
+	}
+	if json.Unmarshal(w.Body.Bytes(), &reply) != nil || reply.Error.Message != reply.Error.Data.Reason || publicerr.CheckMessage(reply.Error.Message, 40) != nil || reply.Error.Data.Remedy != apicontract.MCPVersionRemedy {
+		t.Fatal("mismatch lost its whole reason or matching-client update remedy", w.Body.String())
 	}
 }
 
@@ -153,6 +168,7 @@ func TestMCPVersionsAndEnrollmentBeforeEffects(t *testing.T) {
 			w := httptest.NewRecorder()
 			f.server.Handler().ServeHTTP(w, r)
 			assertRPCCode(t, w, 400, -32022)
+			assertProtocolRemedy(t, w)
 			if !strings.Contains(w.Body.String(), `"supported":["2026-07-28"]`) {
 				t.Fatal("no version remedy")
 			}

@@ -1,6 +1,9 @@
 package client
 
-import "github.com/oberthci/oberth/internal/publicerr"
+import (
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/publicerr"
+)
 
 func failure(key string, cause error) *publicerr.Error {
 	m := catalogue()[key]
@@ -17,7 +20,7 @@ func catalogue() map[string][2]string {
 		"request_size":     {"The encoded request exceeds 1048576 bytes.", "Use a smaller request and retry."},
 		"client_cert":      {"Server refused this client certificate.", "Run oberth renew if it is still permitted; otherwise ask an administrator for a new invitation."},
 		"renewal":          {"Renewal certificate is invalid.", "Keep the current profile and check the server before retrying oberth renew."},
-		"protocol":         {"MCP protocol request was refused.", "Use an Oberth client and host supporting MCP 2026-07-28, then rediscover the server."},
+		"protocol":         {"MCP protocol request was refused.", apicontract.MCPVersionRemedy},
 		"bridge_profile":   {"No uplink profile selected for the agent bridge.", "Run oberth join <file>, then use its mcp --profile line or the bound checkout."},
 		"bridge_admin":     {"Administrator profiles cannot run the agent bridge.", "Run oberth join <file>, then use its uplink mcp --profile line."},
 		"bridge_input":     {"MCP input is invalid or exceeds the request limit.", "Send one bounded JSON-RPC message per line."},

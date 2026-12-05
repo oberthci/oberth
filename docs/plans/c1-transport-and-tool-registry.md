@@ -28,7 +28,7 @@ C1 owns request-scoped delivery reservations and browser preferences. MCP uses o
 2026-07-28, per-request version and capabilities, optional client identity, and server/discover.
 Validate matching version/method/name headers (including Base64 sentinel encoding) before
 effects. Header errors are HTTP 400/-32020; unsupported revisions are 400/-32022 with
-supported versions; unknown methods are 404/-32601. Required missing capabilities are
+supported versions; unknown methods are 404/-32601. Header and version mismatches carry whole reasons of at most 40 characters and the shared CLI remedy naming the signed matching-release fetch command. Required missing capabilities are
 400/-32021. There are no initialization sessions, GET streams or reconnect cursors.
 MCP accepts only the configured public browser origin; other origins refuse.
 The web client sends modern metadata and headers. Enrollment requires JSON.

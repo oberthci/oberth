@@ -165,6 +165,9 @@ func (c *Client) attempt(ctx context.Context, d apicontract.Definition, input js
 	if err != nil {
 		return nil, false, restartretry.Transient(err), replyFailure(d, err)
 	}
+	if mismatchCode(data, wire.request.ID) != 0 {
+		return data, true, false, nil
+	}
 	if resp.StatusCode != http.StatusOK {
 		return data, true, restartretry.RetryableStatus(resp.StatusCode), nil
 	}

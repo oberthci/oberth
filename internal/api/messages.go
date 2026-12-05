@@ -1,6 +1,9 @@
 package api
 
-import "github.com/oberthci/oberth/internal/publicerr"
+import (
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/publicerr"
+)
 
 type message struct {
 	code           publicerr.Code
@@ -25,8 +28,8 @@ func messages() map[string]message {
 		"mcpMethod":          {publicerr.InvalidInput, "Only POST is supported for MCP.", "Use MCP 2026-07-28 through the pinned stdio bridge or CLI."},
 		"origin":             {publicerr.Forbidden, "MCP browser origin is not allowed.", "Use a configured browser origin or the pinned stdio bridge."},
 		"skill":              {publicerr.InvalidInput, "Skill or embedded file is unavailable.", "Rediscover skills/list, approve the current origin and manifest, then reload the skill."},
-		"headers":            {publicerr.InvalidInput, "MCP 2026-07-28 headers do not match.", "Use MCP 2026-07-28 with matching version, method and name headers."},
-		"version":            {publicerr.InvalidInput, "MCP 2026-07-28 is required.", "Install the client matching the server release, then reconnect with MCP 2026-07-28."},
+		"headers":            {publicerr.InvalidInput, "MCP 2026-07-28 headers do not match.", apicontract.MCPVersionRemedy},
+		"version":            {publicerr.InvalidInput, "MCP 2026-07-28 is required.", apicontract.MCPVersionRemedy},
 		"metadata":           {publicerr.InvalidInput, "MCP request metadata is invalid.", "Send protocolVersion and clientCapabilities in each request metadata object."},
 		"bodySize":           {publicerr.InvalidInput, "Request body exceeds this route's byte limit.", "Send fewer arguments or a smaller input body."},
 		"bodyRead":           {publicerr.InvalidInput, "Request body could not be read completely.", "Reconnect and resend the complete JSON body."},
