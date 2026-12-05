@@ -170,7 +170,7 @@ func writeIdentity(t *testing.T, file, value string) {
 func assertStaticLog(t *testing.T, values map[string]string) {
 	t.Helper()
 	body, err := os.ReadFile(values["STATIC_LOG"])
-	if err != nil || string(body) != "diff\nlint\nguards\nparity\n" {
+	if err != nil || string(body) != "diff\nlint\nguards\ndocs\nexamples\nparity\n" {
 		t.Fatal("static commands differ", err, string(body))
 	}
 }
@@ -208,9 +208,11 @@ exec "$@"
 echo diff >> "$STATIC_LOG"
 `)
 	writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `[ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_SECRETS_DIR:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
+[ -z "${GIT_CONFIG_KEY_1:-}${GIT_CONFIG_VALUE_1:-}${GIT_CONFIG_KEY_2:-}${GIT_CONFIG_VALUE_2:-}" ] || exit 94
 case "$*" in *'version --short') cat hack/lint-version | sed 's/^v//';;
  *'run '*./...) [ "$GOTMPDIR" = "$FIXTURE_ROOT/tmp" ] && [ "$TMPDIR" = "$GOTMPDIR" ] && [ "$GOLANGCI_LINT_CACHE" = "$FIXTURE_ROOT/cache/golangci-lint" ] || exit 93
   echo lint >> "$STATIC_LOG";;
+ 'test -count=1 -timeout=120s ./pkg/argoworkflow -run '*) echo examples >> "$STATIC_LOG";;
  *) exit 98;; esac
 `)
 	git := "'" + fixtureExecutable(t, "git") + "' config "
@@ -225,6 +227,8 @@ case "$*" in
   [ "$GIT_CONFIG_COUNT" = 3 ] && `+git+`--get-all safe.directory | grep -qx /work/src || exit 95
   [ "$(`+git+`user.name) <$(`+git+`user.email)>" = '`+fixtureIdentity+`' ] || exit 94
   echo guards >> "$STATIC_LOG";;
+ '-m unittest discover -s hack -p test_docs.py') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_CLI:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
+  [ -z "${GIT_CONFIG_KEY_1:-}${GIT_CONFIG_VALUE_1:-}${GIT_CONFIG_KEY_2:-}${GIT_CONFIG_VALUE_2:-}" ] || exit 94; echo docs >> "$STATIC_LOG";;
  'hack/plans/parity.py --check') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97; echo parity >> "$STATIC_LOG";;
  *) exit 98;; esac
 `)

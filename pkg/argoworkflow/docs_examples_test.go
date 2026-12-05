@@ -29,6 +29,7 @@ func TestDocumentationExamplesAdmit(t *testing.T) {
 			if err != nil || prepared == nil {
 				t.Fatalf("example not admitted: result=%v error=%v", prepared, err)
 			}
+			assertDocumentationPlan(t, prepared)
 			bad := strings.Replace(string(raw), "mode: 0755", "mode: 0700", 1)
 			if p.Capability == nil {
 				if bad == string(raw) {
@@ -43,6 +44,14 @@ func TestDocumentationExamplesAdmit(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func assertDocumentationPlan(t *testing.T, prepared *admissioncontract.PreparedAdmission) {
+	t.Helper()
+	plan := prepared.View().Plan
+	if !plan.Exact || len(plan.Entries) == 0 {
+		t.Fatal("example has no complete prepared plan")
 	}
 }
 

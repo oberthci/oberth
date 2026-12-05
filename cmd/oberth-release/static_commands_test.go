@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestStaticEntrypointsRunTheSameThreeChecks(t *testing.T) {
+func TestStaticEntrypointsRunTheSameChecks(t *testing.T) {
 	for _, entry := range []string{"make", "script"} {
 		t.Run(entry, func(t *testing.T) {
 			dir := workflowFixture(t)
@@ -18,6 +18,7 @@ func TestStaticEntrypointsRunTheSameThreeChecks(t *testing.T) {
 'env GOVERSION') printf 'go1.26.10\n';;
 *'version --short') cat hack/lint-version | sed 's/^v//';;
 *'run '*./...) echo lint >> "$STATIC_LOG";;
+'test -count=1 -timeout=120s ./pkg/argoworkflow -run '*) echo examples >> "$STATIC_LOG";;
 *) exit 98;; esac
 `)
 			writeFixtureCommand(t, filepath.Join(dir, "bin/python3"), `if [ "${1:-}" = -I ]; then shift; fi
@@ -25,6 +26,7 @@ case "$*" in
 *'hack/tools/go_tool.py lint version --short') cat hack/lint-version | sed 's/^v//';;
 *'hack/tools/go_tool.py lint run --config .golangci.yml ./...') echo lint >> "$STATIC_LOG";;
 'hack/guards/run.py') echo guards >> "$STATIC_LOG";;
+'-m unittest discover -s hack -p test_docs.py') echo docs >> "$STATIC_LOG";;
 'hack/plans/parity.py --check') echo parity >> "$STATIC_LOG";;
 *) exit 98;; esac
 `)
@@ -41,7 +43,7 @@ case "$*" in
 				t.Fatal("static entry point failed", err, string(output))
 			}
 			body, err := os.ReadFile(log)
-			if err != nil || string(body) != "lint\nguards\nparity\n" {
+			if err != nil || string(body) != "lint\nguards\ndocs\nexamples\nparity\n" {
 				t.Fatal("static entry point checks differ", err, string(body))
 			}
 		})

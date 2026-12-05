@@ -4,6 +4,12 @@ Run make guards from the checkout. Make check validates the portable plans,
 runs race tests and tooling fixtures, lint, then the guards. The Python entry
 point validates the closed policy schema before invoking the Go AST backend.
 Unknown keys, effects, roles and component references fail with their key.
+Make guards also runs the current guide command/message and inline flag checks,
+local links and documentation budgets, example admission with complete plans,
+and own build/release submit admission.
+These reuse the production catalogues and preparation path, without a cluster.
+Only the source checker receives the private names policy and delivered Git
+identity. The example checks retain other Git settings, including safe.directory.
 
 The gate checks a detached branch snapshot using main's tooling and complete
 plans bundle. Changes to either are listed; a second detached worktree then

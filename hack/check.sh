@@ -62,6 +62,23 @@ lint() {
 }
 guards() {
     run python3 -I hack/guards/run.py
+    (
+        local -a config=(GIT_CONFIG_COUNT=0)
+        local index key value count=0
+        for ((index=0; index<${GIT_CONFIG_COUNT:-0}; index++)); do
+            key=GIT_CONFIG_KEY_$index value=GIT_CONFIG_VALUE_$index
+            if [[ ${!key} != user.name && ${!key} != user.email ]]; then
+                config+=("GIT_CONFIG_KEY_$count=${!key}" "GIT_CONFIG_VALUE_$count=${!value}")
+                count=$((count+1))
+            fi
+            unset "$key" "$value"
+        done
+        unset OBERTH_GUARDS_NAMES_FILE OBERTH_SECRETS_DIR
+        config[0]="GIT_CONFIG_COUNT=$count"
+        export "${config[@]}"
+        run env OBERTH_CLI= python3 -I -m unittest discover -s hack -p 'test_docs.py'
+        run go test -count=1 -timeout=120s ./pkg/argoworkflow -run '^Test(Documentation|ReleaseExample|OwnWorkflowsSubmitAdmission)'
+    )
 }
 
 # Logs survive scratch cleanup, including failed stages and package timings.

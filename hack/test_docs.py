@@ -102,6 +102,7 @@ def quoted_messages(text):
 
 def document_checks(text, catalogue, binary):
     errors, commands, messages = [], 0, 0
+    flags = {flag for syntax in catalogue.values() for flag in syntax["flags"]}
     for line, example, complete in examples(text):
         words = command_words(example)
         if words:
@@ -109,6 +110,10 @@ def document_checks(text, catalogue, binary):
             error = command_error(words, catalogue, complete)
             if error:
                 errors.append(f"line {line}: {error}")
+        elif not complete and example.startswith("--"):
+            flag = re.split(r"[=\s]", example, maxsplit=1)[0]
+            if flag not in flags:
+                errors.append(f"line {line}: unknown flag {flag}")
     for message in quoted_messages(text):
         messages += 1
         if message.encode() not in binary:
@@ -155,6 +160,14 @@ class DocumentationCommands(unittest.TestCase):
         self.assertEqual(errors, ["quoted message absent from binary: Secret documentation drift must fail."])
         self.assertEqual(list(quoted_messages("For a branch containing `{{`, the reason is `schedule ref contains template syntax`:")),
                          ["schedule ref contains template syntax"])
+
+    def test_inline_flag_symbols_resolve_in_the_current_catalogue(self):
+        for example in ("--documentation-drift", "--documentation-drift=value", "--documentation-drift <value>"):
+            with self.subTest(example=example):
+                errors, _, _ = document_checks(f"Use `{example}`.", self.catalogue, self.binary)
+                self.assertEqual(errors, ["line 1: unknown flag --documentation-drift"])
+        errors, _, _ = document_checks("Use `--timeout-s=30` or `--timeout-s <seconds>`.", self.catalogue, self.binary)
+        self.assertEqual(errors, [])
 
     def test_joined_checkout_section_checks_profile_commands_and_messages(self):
         text = (ROOT / "docs/agents.md").read_text().split("## Connect the tools", 1)[0]
