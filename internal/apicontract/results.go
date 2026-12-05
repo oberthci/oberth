@@ -155,7 +155,7 @@ type IssueFinished = model.IssueFinished
 // there are some.
 type IssuePage struct {
 	DeliveryIncomplete bool                `json:"delivery_incomplete,omitempty"`
-	Finished           *IssueFinished      `json:"finished"`
+	Finished           *IssueFinished      `json:"finished,omitempty"`
 	Agents             *model.AgentsOnline `json:"agents,omitempty"`
 	Workspace          *IssueWorkspace     `json:"workspace,omitempty"`
 	Issues             []model.Issue       `json:"issues"`

@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -126,8 +127,8 @@ func (w IssueWindows) Stale(v Issue, now time.Time) bool {
 // open ones, each work status and the stale ones.
 type IssueCounts struct {
 	DeliveryIncomplete bool `json:"-"`
-	Landed             int  `json:"landed" nullable:"true"`
-	Released           int  `json:"released" nullable:"true"`
+	Landed             int  `json:"landed,omitempty" nullable:"true"`
+	Released           int  `json:"released,omitempty" nullable:"true"`
 	Open               int  `json:"open"`
 	Closed             int  `json:"closed"`
 	Todo               int  `json:"todo"`
@@ -137,15 +138,22 @@ type IssueCounts struct {
 	Stale              int  `json:"stale"`
 }
 
+// MarshalJSON writes the delivery counts as null while delivery is unknown
+// and omits them at zero.
 func (v IssueCounts) MarshalJSON() ([]byte, error) {
 	type counts IssueCounts
-	var landed, released *int
-	if !v.DeliveryIncomplete {
-		landed, released = &v.Landed, &v.Released
+	delivery := func(n int) json.RawMessage {
+		switch {
+		case v.DeliveryIncomplete:
+			return json.RawMessage("null")
+		case n == 0:
+			return nil
+		}
+		return json.RawMessage(strconv.Itoa(n))
 	}
 	return json.Marshal(struct {
 		counts
-		Landed   *int `json:"landed"`
-		Released *int `json:"released"`
-	}{counts(v), landed, released})
+		Landed   json.RawMessage `json:"landed,omitempty"`
+		Released json.RawMessage `json:"released,omitempty"`
+	}{counts(v), delivery(v.Landed), delivery(v.Released)})
 }

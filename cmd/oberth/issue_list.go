@@ -86,8 +86,13 @@ func issueProgress(label string, value any) string {
 		return label
 	}
 	row := label + ": " + pageNumber(counts["open"]) + " open, " + pageNumber(counts["closed"]) + " closed, "
-	if counts["landed"] == nil || counts["released"] == nil {
-		return row + "delivery unknown"
+	// A count is null while delivery is unknown and absent at zero.
+	for _, key := range []string{"landed", "released"} {
+		if n, ok := counts[key]; ok && n == nil {
+			return row + "delivery unknown"
+		} else if !ok {
+			counts[key] = json.Number("0")
+		}
 	}
 	return row + pageNumber(counts["landed"]) + " landed, " + pageNumber(counts["released"]) + " released"
 }

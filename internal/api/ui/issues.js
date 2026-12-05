@@ -83,7 +83,7 @@ function issuesScreen(view, id) {
   const chosen = chosenChip(query), now = Date.now();
   paintWorkspaceStats(stats, page.presence, page.finished);
   if (page.delivery_incomplete) stats.append(h("span", {class:"workspace-stat"}, "Delivery evidence unavailable"));
-  replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, kind: choice.kind, label: choice.label, milestone: choice.milestone, unassigned: choice.unassigned, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, page.counts[key] === null ? "?" : number(page.counts[key])))));
+  replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, kind: choice.kind, label: choice.label, milestone: choice.milestone, unassigned: choice.unassigned, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, page.counts[key] === null ? "?" : number(page.counts[key] || 0)))));
   replace(top, [issuePager(page, choice, "Pages")]); replace(bottom, [issuePager(page, choice, "Pages, again")]);
   paintMilestones(sidebar, picker, page, choice);
   replace(region, page.issues.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["#", "ISSUE", "UPSTREAM/REPO", "STATUS", "AGENT", "ACCOUNT", "UPDATED"].map((text, i) => h("span", {class: ["issue-id", "issue-title", "place", "state-heading", "agent", "account", "touched"][i]}, text))), ...groupIssues(page, names, now)]
