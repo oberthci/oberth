@@ -359,11 +359,24 @@ func TestSiblingWaitDoesNotHideUnsafeHold(t *testing.T) {
 			changeHoldEligibility(t.Context(), t, f, change)
 			before := false
 			_, err := argojob.New(f.config).HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"repair"}, BeforeExec: func(context.Context) error { before = true; return nil }})
-			if err == nil || before || publicerr.Classify(err).Reason() == "resume after 1 active step" {
+			if err == nil || before || publicerr.Classify(err).Reason() != unsafeHoldReason(change) {
 				t.Fatal("sibling masked an unsafe hold", change, err, before)
 			}
 		})
 	}
+}
+
+func unsafeHoldReason(change string) string {
+	return map[string]string{
+		"missing receipt":  "run is still finishing",
+		"changed spec":     "pipeline changed",
+		"secret step":      "secret step after rerun",
+		"result consumed":  "result consumed",
+		"terminal run":     "run cannot resume",
+		"expired hold":     "hold expired",
+		"stale generation": "Hold is no longer available",
+		"replaced Pod":     "Hold is no longer available",
+	}[change]
 }
 
 func TestHoldResumeKeepsStoreErrorRemedy(t *testing.T) {

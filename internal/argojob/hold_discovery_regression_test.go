@@ -3,6 +3,7 @@ package argojob_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -113,9 +114,10 @@ func TestRunningArmedCommandIsNotAnUnknownHold(t *testing.T) {
 	f := liveResume(t)
 	f.pods.Object.Status.ContainerStatuses[0].Ready = false
 	calls := 0
-	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error {
+	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+		_, _ = fmt.Fprintln(q.Err, `oberth-hold: {"t":"closed","reason":"hold owner unavailable","remedy":"Abandon the hold."}`)
 		calls++
-		return kexec.CodeExitError{Err: errors.New("helper socket absent"), Code: 122}
+		return kexec.CodeExitError{Err: errors.New("hold closed before failure"), Code: 122}
 	}
 	rows, err := argojob.New(f.config).Holds(t.Context(), f.request.Binding)
 	if err != nil || len(rows) != 0 || calls != 1 {

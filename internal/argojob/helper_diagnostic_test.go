@@ -55,6 +55,8 @@ func checkBlockedHoldDiagnostic(t *testing.T, phase string) {
 		t.Fatal(err)
 	}
 	defer r.listener.Close()
+	r.server = &holdServer{}
+	go r.serve(ctx)
 	ended := make(chan int, 1)
 	go func() { code := r.hold(ctx, c, 7, w); _ = r.listener.Close(); ended <- code }()
 	timer := <-clock.timers

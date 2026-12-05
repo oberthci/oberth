@@ -73,7 +73,9 @@ func startTestHoldOwner(t *testing.T, r holdRuntime) (*holdOwner, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go o.serve(t.Context(), listener)
+	r.listener, r.server = listener, &holdServer{}
+	r.server.owner.Store(o)
+	go r.serve(t.Context())
 	t.Cleanup(func() { o.close(); _ = listener.Close() })
 	return o, path
 }

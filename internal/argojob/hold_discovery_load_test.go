@@ -3,6 +3,7 @@ package argojob_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,14 +22,15 @@ import (
 )
 
 // Release-gate measurement: pod execs caused by one armed step whose command is
-// still running (helper socket absent, readiness probe not passing).
+// still running (helper answers closed, readiness probe not passing).
 func TestGateRunningArmedStepExecLoad(t *testing.T) {
 	f := liveResume(t)
 	f.pods.Object.Status.ContainerStatuses[0].Ready = false
 	var calls atomic.Int64
-	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error {
+	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+		_, _ = fmt.Fprintln(q.Err, `oberth-hold: {"t":"closed","reason":"hold owner unavailable","remedy":"Abandon the hold."}`)
 		calls.Add(1)
-		return kexec.CodeExitError{Err: errors.New("helper socket absent"), Code: 122}
+		return kexec.CodeExitError{Err: errors.New("hold closed before failure"), Code: 122}
 	}
 	e := argojob.New(f.config)
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
@@ -146,7 +148,7 @@ func checkDiscoveryCounts(t *testing.T, calls map[string]int, pods []*core.Pod, 
 }
 
 func absentHoldSocket() error {
-	return kexec.CodeExitError{Err: errors.New("helper socket absent"), Code: 122}
+	return kexec.CodeExitError{Err: errors.New("hold closed before failure"), Code: 122}
 }
 
 func TestLiveHoldReadsNeverExecOrGetPods(t *testing.T) {

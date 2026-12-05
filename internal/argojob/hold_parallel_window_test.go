@@ -70,7 +70,7 @@ func TestParallelSiblingWaitKeepsSafetyRefusals(t *testing.T) {
 				changeQueuedNativeHold(t, f, change)
 				changeHoldEligibility(t.Context(), t, f, change)
 				err := argojob.New(f.config).HoldResume(t.Context(), f.request)
-				if err == nil || publicerr.Classify(err).Reason() == "resume after 1 active step" || f.writes != 0 || f.dispatches != 0 {
+				if err == nil || publicerr.Classify(err).Reason() != unsafeHoldReason(change) || f.writes != 0 || f.dispatches != 0 {
 					t.Fatal("sibling wait masked a safety refusal", err, f.writes, f.dispatches)
 				}
 			})

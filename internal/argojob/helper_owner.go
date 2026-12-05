@@ -72,7 +72,7 @@ func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnosti
 	timer := r.after(o.timeLeft())
 	defer o.close()
 	defer o.saveResult()
-	go o.serve(ctx, r.listener)
+	r.server.owner.Store(o)
 	diagnostics := newHoldDiagnostics(diagnostic)
 	defer close(diagnostics)
 	holdFailureDiagnostic(code, o.effectiveDeadline(ctx), diagnostics)
@@ -135,15 +135,6 @@ func (o *holdOwner) stopLocked() {
 	}
 	for pid := range o.children {
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
-	}
-}
-func (o *holdOwner) serve(ctx context.Context, listener net.Listener) {
-	for {
-		conn, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		go o.request(ctx, conn)
 	}
 }
 func (o *holdOwner) request(ctx context.Context, conn net.Conn) {

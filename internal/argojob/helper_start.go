@@ -30,6 +30,7 @@ type holdRuntime struct {
 	socket          string
 	listen          func(context.Context, string) (net.Listener, error)
 	listener        net.Listener
+	server          *holdServer
 	sourceRoot      string
 	env             func(string) string
 	now             func() time.Time
@@ -144,6 +145,8 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 		return holdDiagnostic(streams.Err, 125, fmt.Errorf("%w; abandon the hold", err))
 	}
 	defer r.listener.Close()
+	r.server = &holdServer{}
+	go r.serve(ctx)
 	r.cwd, _ = os.Getwd()
 	r.commandEnv = os.Environ()
 	cmd := exec.Command(argv[0], argv[1:]...)
