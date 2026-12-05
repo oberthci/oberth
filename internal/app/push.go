@@ -356,25 +356,40 @@ func (r PushResult) Lines() []string {
 	var lines []string
 	if r.AssistIgnored {
 		lines = append(lines, messages()["assist"].remedy)
-	}
-	if !r.AssistIgnored {
+	} else {
 		lines = append(lines, assistRefusalLines(r.assistNotUsed)...)
 	}
 	for _, o := range r.Outcomes {
-		problem := o.Problem
-		if problem == nil {
-			problem = &Refusal{Code: o.State, Ref: join(o.Ref, o.RunID), File: o.File}
-		}
-		line := problem.Error()
-		if (o.State == "accepted" || o.State == "started") && strings.HasPrefix(o.Ref, "refs/tags/") && !service.IsReleaseTag(o.Ref) {
-			line += "\n  " + service.NonReleaseTagReason
-		}
-		if o.WatchURL != "" {
-			line += "\n  watch: " + o.WatchURL
-		}
-		lines = append(lines, line)
+		lines = append(lines, o.line())
 	}
 	return lines
+}
+
+func (o Outcome) line() string {
+	problem := o.Problem
+	if problem == nil {
+		problem = &Refusal{Code: o.State, Ref: join(o.Ref, o.RunID), File: o.File}
+	} else {
+		// Submission findings may carry only a ref. Keep the durable run identity
+		// on the first line even when detailed findings replace its explanation.
+		copy := *problem
+		copy.Ref = join(o.Ref, o.RunID)
+		problem = &copy
+	}
+	line := problem.Error()
+	if o.State == "accepted" {
+		line = join(o.Ref, o.RunID) + ": " + sentence(messages()["accepted"].reason) + " " + publicerr.RunListCommand(o.Ref)
+		if o.Problem != nil {
+			line += "\n" + problem.Error()
+		}
+	}
+	if (o.State == "accepted" || o.State == "started") && strings.HasPrefix(o.Ref, "refs/tags/") && !service.IsReleaseTag(o.Ref) {
+		line += "\n  " + service.NonReleaseTagReason
+	}
+	if o.WatchURL != "" {
+		line += "\n  watch: " + o.WatchURL
+	}
+	return line
 }
 func (s *Submitter) feedback(runs []stateport.Run) PushResult {
 	var result PushResult

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/gitoid"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/strictjson"
 )
@@ -62,8 +63,9 @@ type ReceiveRequest struct {
 	Output, Diagnostics io.Writer
 	Begin               func()
 	End                 func()
-	// Deliver's nil error acknowledges durably saved runs. Its lines are then
-	// printed to the pusher; an error retains the replay record and roots.
+	// Deliver's nil error acknowledges durably saved runs. Its lines name each
+	// ref and run or no-run reason. Missing refs receive a lookup command; an
+	// error retains the replay record and roots.
 	Deliver func(context.Context, ReceiveEvent) ([]string, error)
 }
 
@@ -163,18 +165,43 @@ func (c *Cache) abortUndelivered(d *receiveDelivery) {
 	}
 }
 func (c *Cache) deliverPush(ctx context.Context, p string, r ReceiveRequest, delivery *receiveDelivery) error {
+	var updates []RefUpdate
 	deliver := r.Deliver
 	if deliver != nil {
 		deliver = func(ctx context.Context, e ReceiveEvent) ([]string, error) {
 			if e.ID == delivery.passed {
 				delivery.reached = true
 			}
+			updates = e.Updates
 			return r.Deliver(ctx, e)
 		}
 	}
 	lines, err := c.replay(ctx, p, deliver)
-	return errors.Join(err, writeFeedback(r.Diagnostics, lines))
+	if err == nil && len(lines) == 0 && len(updates) == 0 {
+		lines = []string{"no refs changed; nothing ran."}
+	}
+	return errors.Join(err, writeFeedback(r.Diagnostics, completeRunFeedback(lines, updates)))
 }
+
+// A durable acknowledgement can have no presentation (for example a replay
+// containing only skipped refs). Never let that turn an applied push silent.
+func completeRunFeedback(lines []string, updates []RefUpdate) []string {
+	named := make(map[string]bool, len(updates))
+	for _, line := range lines {
+		for _, whole := range strings.Split(line, "\n") {
+			if end := strings.IndexAny(whole, ": "); end >= 0 {
+				named[whole[:end]] = true
+			}
+		}
+	}
+	for _, u := range updates {
+		if !named[u.Ref] {
+			lines = append(lines, u.Ref+": run result is pending. "+publicerr.RunListCommand(u.Ref))
+		}
+	}
+	return lines
+}
+
 func (c *Cache) receiveTransport(ctx context.Context, p string, r ReceiveRequest) (err error) {
 	owner, err := c.reserveReceive(ctx, p, r)
 	if err != nil {

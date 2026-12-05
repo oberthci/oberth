@@ -31,7 +31,7 @@ func TestNewPushDoesNotReceivePreviousRestorationNotices(t *testing.T) {
 		if event.ID == previous.Event.ID {
 			return []string{"previous receipt"}, nil
 		}
-		return []string{"current receipt"}, nil
+		return []string{"refs/heads/current: current receipt"}, nil
 	}
 	if err = c.Receive(t.Context(), r); err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestNewPushDoesNotReceivePreviousRestorationNotices(t *testing.T) {
 	if !reflect.DeepEqual([][]gitcache.RefUpdate{delivered[0].Updates, delivered[1].Updates}, want) {
 		t.Fatal("receives were not delivered separately", delivered)
 	}
-	if feedback.String() != "current receipt\n" || !strings.Contains(status.String(), "ok refs/heads/current") {
+	if feedback.String() != "refs/heads/current: current receipt\n" || !strings.Contains(status.String(), "ok refs/heads/current") {
 		t.Fatal("current pusher received another push's notices", feedback.String(), status.String())
 	}
 	if f.Git(t, f.Store(), "rev-parse", "refs/heads/second") != f.Commit || completionState(t, f) != "absent" {

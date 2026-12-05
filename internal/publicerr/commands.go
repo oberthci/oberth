@@ -82,6 +82,11 @@ func WaitCommand(repo, sha string) string {
 	return newLine("wait").flag("repo", repo).flag("sha", sha).String()
 }
 
+// RunListCommand reads the runs created for an exact pushed ref.
+func RunListCommand(ref string) string {
+	return newLine("run list").flag("ref", ref).String()
+}
+
 // IssueDeleteCommand deletes one issue; issue IDs start at 1.
 func IssueDeleteCommand(id int64) string {
 	if id < 1 {

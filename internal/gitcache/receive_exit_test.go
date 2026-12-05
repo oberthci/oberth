@@ -273,6 +273,7 @@ func checkAcknowledgementFeedback(t *testing.T, diagnostics ackDiagnostics, logg
 			t.Fatal("closed diagnostics failure was not logged", logged)
 		}
 	}
+	want += "refs/heads/topic: run result is pending. oberth run list --ref 'refs/heads/topic'\n"
 	if diagnostics.String() != want || !strings.Contains(strings.Join(logged, "\n"), "broken pipe") {
 		t.Fatal("accepted acknowledgement feedback or native failure lost", diagnostics.String(), logged)
 	}

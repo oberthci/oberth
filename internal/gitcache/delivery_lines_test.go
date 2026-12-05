@@ -20,9 +20,9 @@ func TestNativeDeliveryPrintsSavedTerminalLinesInOrder(t *testing.T) {
 		name  string
 		lines []string
 	}{
-		{"started", []string{"run r1 started", "  watch: https://ci.example/prefix/runs/r1"}},
-		{"parked", []string{"feature parked; no run started. To run it: git push -o oberth.run=1"}},
-		{"saved start failure", []string{"run r1 failed to start", "  fix: rerun r1"}},
+		{"started", []string{"refs/heads/feature r1: run started", "  watch: https://ci.example/prefix/runs/r1"}},
+		{"parked", []string{"refs/heads/feature: branch parked; no run started. To run it: git push -o oberth.run=1"}},
+		{"saved start failure", []string{"refs/heads/feature r1: run failed to start", "  fix: rerun r1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := gittest.New(t)
@@ -64,7 +64,8 @@ func TestTemporarySaveDoesNotPrintOrAcknowledgeDeliveryLines(t *testing.T) {
 	if err := c.Receive(t.Context(), r); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal(err)
 	}
-	if diagnostics.Len() != 0 {
+	pending := "refs/heads/feature: run result is pending. oberth run list --ref 'refs/heads/feature'\n"
+	if diagnostics.String() != pending {
 		t.Fatal(diagnostics.String())
 	}
 	if _, err := c.PendingReceive(t.Context(), gittest.Repository); err != nil {
@@ -75,7 +76,7 @@ func TestTemporarySaveDoesNotPrintOrAcknowledgeDeliveryLines(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if diagnostics.Len() != 0 {
+	if diagnostics.String() != pending {
 		t.Fatal("disconnected replay printed presentation")
 	}
 }
@@ -86,7 +87,7 @@ func TestSavedFeedbackStillPrintsWhenRetentionCleanupFails(t *testing.T) {
 	c := receiveCache(t, f, nil)
 	r := gateReceive(f)
 	r.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/feature", NewSHA: f.Commit})
-	line := "watch: https://ci.example/runs/saved"
+	line := "refs/heads/feature r1: run accepted. watch: https://ci.example/runs/saved"
 	lock := ""
 	r.Deliver = func(_ context.Context, event gitcache.ReceiveEvent) ([]string, error) {
 		lock = filepath.Join(f.Store(), "refs", "oberth", "keep", "receive-"+event.ID, f.Commit+".lock")

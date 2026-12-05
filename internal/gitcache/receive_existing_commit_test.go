@@ -36,7 +36,8 @@ func TestReceiveExistingCommit(t *testing.T) {
 			}
 			err := c.Receive(t.Context(), request)
 			t.Logf("pack=%s admitted=%d delivered=%d err=%v feedback=%q wire=%q", pack, admitted, delivered, err, feedback.String(), wire.String())
-			if err != nil || feedback.Len() != 0 {
+			wantFeedback := existingCommitFeedback(pack)
+			if err != nil || feedback.String() != wantFeedback {
 				t.Fatal("existing commit transport refused", err, feedback.String())
 			}
 			want := [2]int{1, 1}
@@ -56,6 +57,13 @@ func TestReceiveExistingCommit(t *testing.T) {
 			}
 		})
 	}
+}
+
+func existingCommitFeedback(pack string) string {
+	if pack == "none" {
+		return "no refs changed; nothing ran.\n"
+	}
+	return "refs/heads/topic: run result is pending. oberth run list --ref 'refs/heads/topic'\n"
 }
 
 func TestReceiveExistingCommitRefLock(t *testing.T) {
@@ -78,7 +86,7 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 	if err != nil {
 		t.Fatal("native refusal changed the transport result", err)
 	}
-	if got := [3]int{admitted, delivered, feedback.Len()}; got != [3]int{1, 0, 0} {
+	if got := [2]int{admitted, delivered}; got != [2]int{1, 0} || feedback.String() != "no refs changed; nothing ran.\n" {
 		t.Fatal("native refusal changed admission, delivery or feedback", got, feedback.String())
 	}
 	assertNativeRefLockRefusal(t, f, wire.String())
@@ -87,10 +95,11 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 	}
 	r.Input = existingCommitInput(t, f, "empty", "")
 	wire.Reset()
+	feedback.Reset()
 	if err := c.Receive(t.Context(), r); err != nil || !strings.Contains(wire.String(), "ok refs/heads/topic") {
 		t.Fatal("same push after lock release failed", err, admitted, delivered, feedback.String(), wire.String())
 	}
-	if got := [3]int{admitted, delivered, feedback.Len()}; got != [3]int{2, 1, 0} {
+	if got := [2]int{admitted, delivered}; got != [2]int{2, 1} || feedback.String() != "refs/heads/topic: run result is pending. oberth run list --ref 'refs/heads/topic'\n" {
 		t.Fatal("same push after lock release changed counts", got, feedback.String())
 	}
 }
@@ -157,7 +166,7 @@ func checkPublicationGateFeedback(t *testing.T, partial bool) {
 	finish()
 	r.Input = existingCommitInput(t, f, "empty", "")
 	feedback.Reset()
-	if err := c.Receive(t.Context(), r); err != nil || feedback.Len() != 0 {
+	if err := c.Receive(t.Context(), r); err != nil || feedback.String() != "refs/heads/topic: run result is pending. oberth run list --ref 'refs/heads/topic'\n" {
 		t.Fatal("same ref-only push after publication failed", err, feedback.String())
 	}
 	if got := [2]int{admitted, delivered}; got != [2]int{2, 1} {

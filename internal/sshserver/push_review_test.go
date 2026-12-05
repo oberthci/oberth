@@ -168,7 +168,7 @@ func show(t *testing.T, name string, r pushResult) {
 			t.Fatalf("refusal printed %d times: %s", n, combined)
 		}
 	}
-	if name == "retry after save failure" && r.ssh != "" {
+	if name == "retry after save failure" && r.ssh != "no refs changed; nothing ran.\n" {
 		t.Fatal("earlier receive feedback reached a new transport", combined)
 	}
 	if name == "save fails" && !strings.Contains(r.ssh, "push saved") {

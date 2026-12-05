@@ -13,6 +13,7 @@ func TestCommandsQuoteEveryValueAsOneShellWord(t *testing.T) {
 		{UnarchiveCommand("origin/team/it's"), `oberth repo unarchive 'origin/team/it'\''s'`},
 		{PromoteCommand("origin/team/widget", "abc12345"), "oberth promote 'abc12345' --repo 'origin/team/widget'"},
 		{WaitCommand("origin/team/it's", "abc12345"), `oberth wait --repo 'origin/team/it'\''s' --sha 'abc12345'`},
+		{RunListCommand("refs/heads/it's"), `oberth run list --ref 'refs/heads/it'\''s'`},
 		{IssueDeleteCommand(42), "oberth issue delete 42"},
 		{ReceiveRetryCommand("origin/team/widget"), "oberth receive outbox retry --repo 'origin/team/widget'"},
 		{RepoAddCommand("ssh://git@forge/team/widget.git", ""), "oberth repo add 'ssh://git@forge/team/widget.git'"},
