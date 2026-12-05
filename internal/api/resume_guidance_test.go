@@ -10,18 +10,10 @@ import (
 
 func TestAssistPatchReviewBeforeCommit(t *testing.T) {
 	f := setup(t, nil)
-	entry := skillManifest(t, f)
-	for _, resource := range entry.Resources {
-		if strings.HasSuffix(resource.URI, "/display.md") {
-			continue
-		}
-		t.Run(resource.URI, func(t *testing.T) {
-			checkPatchReviewGuidance(t, readSkillText(t, f, resource.URI))
-		})
-	}
+	checkPatchReviewGuidance(t, servedSkillText(t, f))
+	// Entry points route to these rules instead of repeating them in every file.
 	for _, path := range []string{
-		"skills/oberth-ci/SKILL.md", "skills/oberth-ci/references/fix-resume.md",
-		"../../agent/skills/oberth/SKILL.md",
+		"../../agent/skills/oberth/references/cli.md",
 		"../../docs/operations.md",
 	} {
 		text, err := os.ReadFile(path)

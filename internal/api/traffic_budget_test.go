@@ -37,8 +37,33 @@ func TestAgentSkillAndToolDescriptionByteBudget(t *testing.T) {
 		descriptions += len(d.Description)
 	}
 	t.Logf("skills=%d descriptions=%d combined=%d bytes", skillBytes, descriptions, skillBytes+descriptions)
-	if skillBytes > 31500 || descriptions > 11000 || skillBytes+descriptions > 42500 {
+	if skillBytes > 26589 || descriptions > 10974 || skillBytes+descriptions > 37563 {
 		t.Fatal("model prose exceeded its byte budget; remove duplication before adding guidance")
+	}
+}
+
+// Keep optional detail from moving back into an eagerly loaded entry point.
+func TestAgentSkillFileByteBudgets(t *testing.T) {
+	limits := map[string]int{
+		"../../agent/skills/oberth/SKILL.md":            788,
+		"../../agent/skills/oberth/references/cli.md":   4998,
+		"../../agent/skills/oberth/references/setup.md": 4412,
+		"skills/oberth-ci/SKILL.md":                     4236,
+		"skills/oberth-ci/references/display.md":        835,
+		"skills/oberth-ci/references/fix-resume.md":     3228,
+		"skills/oberth-ci/references/hold-details.md":   3074,
+		"skills/oberth-ci/references/observe.md":        2158,
+		"skills/oberth-ci/references/patch.md":          1928,
+		"skills/oberth-ci/references/retry.md":          932,
+	}
+	for path, limit := range limits {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(data) > limit {
+			t.Errorf("%s: %d bytes exceeds %d", path, len(data), limit)
+		}
 	}
 }
 

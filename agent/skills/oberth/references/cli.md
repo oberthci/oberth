@@ -1,8 +1,7 @@
 # CI without MCP Tasks
 
-Use the verified absolute CLI and joined uplink profile from the setup skill. No host configuration
-or repository checkout of Oberth is needed. Reuse consent for the same concrete action.
-If the host cannot load the server skill or says "Observation Tasks are required.", use this path.
+Use the verified absolute CLI and joined uplink profile from setup; no Oberth checkout is needed.
+Reuse consent for the same concrete action.
 Keep `oberth run wait <run>` active in a background shell; use `oberth log <run>` for live logs.
 Waits block on observations. Do not replace them with repeated run snapshots. A timeout ends only
 the wait; read the state and wait again if unfinished. Exit 1 includes failed/cancelled runs.
@@ -12,26 +11,25 @@ Request live assistance only when you intend to fix a held failure:
 Without oberth.run the push is parked. Use the exact run ID from the receipt.
 Keep finished observation independent; also use `oberth run wait <run> --until held` for holds.
 Read `oberth run hold list <run>` for actionable, detail and remedy; blocked holds may stay visible.
-Wait-until-held requires resume readiness. Held cells can resume while siblings run; follow each
-current refusal and remedy. Use the step name exactly as listed, never a template.
+Wait-until-held requires resume readiness. Holds can resume while siblings run. Follow current
+refusals and remedies. Use step names exactly as listed, never templates.
 Read the original failure with `oberth log <run> <step> --pattern <pattern>` before inspection.
 Default offers permit the pusher or an administrator; accept ownership refusals and their remedy.
-Review the current step, argv and timeout:
+After consent, fix in the held step; review the current step, argv and timeout:
 `oberth run hold exec --id <run> --step <step> --argv '["pwd"]'`.
-Exec has no stdin; use an explicit shell argv for redirection. Source files are read-only: write a
+Exec has no stdin; use shell argv for redirection. Source files are read-only: write a
 sibling temporary file, then mv it over the source. Never change mount permissions or replay an
-uncertain exec. Commands use the step's identity and mounts and can change downstream outputs.
-Exec exits 0 for confirmed success and 1 otherwise; a lost reply means unknown. Never replay it.
-Never print secrets, credential files or the environment; accept all assistance refusals.
+uncertain exec. Commands use step identity and mounts and can change outputs.
+Never print secrets, credential files or the environment during assistance; accept all refusals.
 Explicitly rerun the saved authored command:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
 Use a fresh hold list after each rerun; take pod_uid and hold_generation from the same listed hold.
 A failure holds again; inspect, fix and explicitly resume in the same run and Pod.
 Never commit or push between live fixes.
-Capture and resume stop every process in the held container, including open exec sessions.
-Capture and resume restore the delivered git index; other .git changes make resume refuse.
-They also remove any stale .git/index.lock.
-Check exit_code: CLI exit 1 means inspection failed/refused. A zero inspection exit never resumes
+Capture/resume stop all held-container processes, including exec sessions, restore the delivered
+git index and remove stale .git/index.lock. Other .git changes refuse resume.
+Check exit_code: CLI exit 1 means inspection failed/refused. A lost exec reply means unknown. A zero
+inspection exit never resumes
 the original command or proves its fix; explicitly resume and observe its result. Missing original
 command exit metadata is unknown. Do not abandon before resuming; release ends assistance.
 Release holds you will not fix with `oberth run hold release <run> --step <step>`; it never reruns.
@@ -48,17 +46,20 @@ end assistance.
 Final native receipts must still settle. Resume explicitly; fixes and restarts never renew
 TTL or the cap. Resolve uncertain resume replies by generation and receipt.
 
-At the last hold before final resume, preserve the complete `oberth run patch <run> --json`.
+At the last hold before final resume, preserve the complete combined patch:
+`oberth run patch <run> --json`.
 Select a hold with `oberth run patch <run> --step <step> --json` if several exist. Continue with
 `oberth run patch <run> --sha256 <digest> --byte-offset <next> --json` using the same step.
 Sealed patches survive restart until collection/native loss. Keep a local copy. Compare its
-sha256 with patch_digest from `oberth run get <run> --json`; apply and verify at base_commit.
-Never mix digests or partial patches; stop on refusal. Review the complete patch before ONE fix
-commit; push fresh CI with assist omitted/false.
-Revert binary changes before release. Assisted or resumed runs never promote. Assist opt-in alone
+sha256 against the final run_get patch_digest from `oberth run get <run> --json`;
+apply and verify at base_commit.
+Never mix digests or partial patches; stop on refusal. Show the complete patch to the person for
+review before committing. Make ONE fix commit; push with -o oberth.run=1 for fresh unassisted RF.
+assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
+Refusals without rerun dispatch count zero. A green run with assist available but unused promotes
+directly. Revert the binary change before release. Assisted or resumed runs never promote. Assist
+opt-in alone
 with all steps passing and no interventions stays ordinary evidence; zero assist_count alone is
 insufficient. Uplink promotion requires uplinks_may_promote: true in default-branch
 .oberth/promotion.yaml. Ask an administrator to promote the refused commit or enable that policy.
 Use the printed command; never bypass policy. A pass alone is not delivery; confirm publication.
-Explicit -o oberth.assist=1 keeps the full hold TTL. Never rely on zero assist_count alone as
-evidence proof: with no interventions the run stays evidence; read the promotion verdict.

@@ -36,7 +36,7 @@ type ciSkill struct {
 func loadCISkill(version string) (ciSkill, error) {
 	root := "skill://oberth/" + url.PathEscape(version) + "/oberth-ci/"
 	out := ciSkill{entry: skillEntry{URI: root + "SKILL.md"}, files: map[string]string{}}
-	for _, file := range []string{"SKILL.md", "references/fix-resume.md", "references/display.md"} {
+	for _, file := range []string{"SKILL.md", "references/fix-resume.md", "references/display.md", "references/observe.md", "references/hold-details.md", "references/patch.md", "references/retry.md"} {
 		raw, err := ciSkillFiles.ReadFile("skills/oberth-ci/" + file)
 		if err != nil {
 			return ciSkill{}, err

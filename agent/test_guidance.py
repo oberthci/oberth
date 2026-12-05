@@ -28,7 +28,7 @@ def command_table():
 
 def server_instructions():
     base = ROOT / "internal/api/skills/oberth-ci"
-    return "\n".join((base / name).read_text() for name in ("SKILL.md", "references/fix-resume.md", "references/display.md")).replace("{{server-version}}", "test-build")
+    return "\n".join(p.read_text() for p in (base / "SKILL.md", *sorted((base / "references").glob("*.md")))).replace("{{server-version}}", "test-build")
 
 
 def installed_instructions():
@@ -173,7 +173,7 @@ class GuidanceContract(unittest.TestCase):
         self.assertIn("Only exact repositories are supported; upstream-scoped delegations are unavailable.", text)
 
     def test_hold_guidance_distinguishes_default_offers_from_explicit_opt_in(self):
-        for path in ("internal/api/skills/oberth-ci/references/fix-resume.md",
+        for path in ("internal/api/skills/oberth-ci/references/hold-details.md",
                      "agent/skills/oberth/references/cli.md"):
             with self.subTest(path=path):
                 text = " ".join((ROOT / path).read_text().split())
@@ -192,12 +192,12 @@ class GuidanceContract(unittest.TestCase):
         self.assertIn("Show timestamps with their UTC offset; convert to the person's local zone when known.", skill)
 
     def test_install_summary_keeps_both_printed_web_signin_lines(self):
-        skill = (ROOT / "agent/skills/oberth/SKILL.md").read_text()
+        skill = (ROOT / "agent/skills/oberth/references/setup.md").read_text()
         self.assertIn("Apply after consent", skill)
         self.assertIn("Show both printed Web view lines verbatim, including the sign-in command.", skill)
 
     def test_registration_requires_a_verified_absolute_executable(self):
-        skill = (ROOT / "agent/skills/oberth/SKILL.md").read_text()
+        skill = (ROOT / "agent/skills/oberth/references/setup.md").read_text()
         check_registration(skill)
         for phrase in REGISTRATION_RULES:
             with self.subTest(missing=phrase), self.assertRaises(ValueError):
@@ -223,8 +223,9 @@ class GuidanceContract(unittest.TestCase):
             self.assertIn(phrase, skill)
 
     def test_resume_refusals_without_dispatch_do_not_count(self):
-        for path in ("agent/skills/oberth/SKILL.md", "internal/api/skills/oberth-ci/SKILL.md",
-                     "docs/operations.md", "internal/api/skills/oberth-ci/references/fix-resume.md"):
+        # Each transport keeps the rule once, in its repair procedure, not its entry point.
+        for path in ("agent/skills/oberth/references/cli.md",
+                     "internal/api/skills/oberth-ci/references/hold-details.md", "docs/operations.md"):
             text = " ".join((ROOT / path).read_text().lower().split())
             with self.subTest(path=path):
                 self.assertRegex(text, r"refusals without rerun dispatch count zero|a refusal after acceptance counts zero when no rerun was dispatched")
@@ -331,6 +332,22 @@ class GuidanceContract(unittest.TestCase):
             for phrase in old:
                 with self.subTest(path=path.relative_to(ROOT), old=phrase):
                     self.assertNotIn(phrase.lower(), text.lower())
+
+    def test_references_are_conditional_and_reused(self):
+        installed = (ROOT / "agent/skills/oberth/SKILL.md").read_text()
+        server = (ROOT / "internal/api/skills/oberth-ci/SKILL.md").read_text()
+        for phrase in ("only to fetch", "only when MCP is unavailable", "do not reload"):
+            self.assertIn(phrase, installed)
+        for phrase in ("once before reporting the first run fact", "only before handling a held notice",
+                       "only for gaps", "no reference needs rereading"):
+            self.assertIn(phrase, server)
+        for entry in (installed, server):
+            self.assertNotIn("complete combined patch", entry)
+            self.assertNotIn("sibling temporary file", entry)
+        # One owner per transport: loading a reference must not repeat its summary.
+        for instructions in (installed_instructions(), server_instructions()):
+            self.assertEqual(instructions.lower().count("complete combined patch"), 1)
+            self.assertEqual(instructions.lower().count("never commit or push between live fixes"), 1)
 
     def test_skill_line_widths(self):
         skills = [*sorted((ROOT / "agent/skills/oberth").rglob("*.md")),

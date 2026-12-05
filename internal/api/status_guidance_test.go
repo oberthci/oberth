@@ -13,7 +13,7 @@ func TestUnreadyStatusDoesNotAuthorizeMaintenance(t *testing.T) {
 	f := setup(t, nil)
 	entry := skillManifest(t, f)
 	guides := map[string]string{"served skill": readSkillText(t, f, entry.URI)}
-	for _, path := range []string{"../../agent/skills/oberth/SKILL.md", "../../docs/operations.md"} {
+	for _, path := range []string{"../../agent/skills/oberth/references/setup.md", "../../docs/operations.md"} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

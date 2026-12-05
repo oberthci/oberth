@@ -70,7 +70,7 @@ func servedSkillText(t *testing.T, f *fixture) string {
 func TestSkillManifest(t *testing.T) {
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Version = "v1.2.3" })
 	entry := skillManifest(t, f)
-	if entry.URI != "skill://oberth/v1.2.3/oberth-ci/SKILL.md" || len(entry.Resources) != 3 {
+	if entry.URI != "skill://oberth/v1.2.3/oberth-ci/SKILL.md" || len(entry.Resources) != 7 {
 		t.Fatal("unversioned/incomplete manifest", entry)
 	}
 	var got manifest
@@ -79,7 +79,7 @@ func TestSkillManifest(t *testing.T) {
 	}
 	listed := skillResult(t, f, "resources/list", nil)
 	var resources []struct{ URI string }
-	if json.Unmarshal(listed["resources"], &resources) != nil || len(resources) != 3 {
+	if json.Unmarshal(listed["resources"], &resources) != nil || len(resources) != 7 {
 		t.Fatal("missing resource catalogue")
 	}
 	checkSkillContent(t, f, entry)
@@ -110,7 +110,7 @@ func checkSkillFrontmatter(t *testing.T, f *fixture, entry manifest, seen map[st
 	if parsed["name"] != "oberth-ci" || parsed["metadata"].(map[string]any)["version"] != "v1.2.3" {
 		t.Fatal("wrong skill identity")
 	}
-	for _, path := range []string{"references/fix-resume.md", "references/display.md"} {
+	for _, path := range []string{"references/fix-resume.md", "references/display.md", "references/observe.md", "references/hold-details.md", "references/patch.md", "references/retry.md"} {
 		if !seen[strings.TrimSuffix(entry.URI, "SKILL.md")+path] || !strings.Contains(text, path) {
 			t.Fatal("reference is outside manifest", path)
 		}
