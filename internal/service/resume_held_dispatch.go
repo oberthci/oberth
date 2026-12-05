@@ -39,16 +39,17 @@ func (a *heldResumeAttempt) result(ctx context.Context, lease holdLease, err err
 		return err
 	}
 	if !a.dispatched {
-		return errors.Join(err, a.service.refuseHeldResume(ctx, a.actor, lease))
+		return errors.Join(err, a.service.refuseHeldResume(ctx, a.actor, lease, err))
 	}
 	return errors.Join(err, a.service.checkpointHold(ctx, a.actor, lease, stateport.AssistCycleChange{Cause: "dispatch_unknown"}))
 }
 
-func (s *Service) refuseHeldResume(ctx context.Context, actor string, lease holdLease) error {
+func (s *Service) refuseHeldResume(ctx context.Context, actor string, lease holdLease, cause error) error {
 	current, err := s.c.Runs.LookupRun(ctx, nil, lease.run.ID)
 	if err != nil {
 		return err
 	}
 	q := holdCycleIntent(current, lease.hold, "resume_refused")
-	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: actor, Reason: "refused after accept, no dispatch"}, q)
+	q.RefusalReason = holdRefusalReason(cause)
+	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: actor, Reason: "refused after accept, no dispatch: " + q.RefusalReason}, q)
 }

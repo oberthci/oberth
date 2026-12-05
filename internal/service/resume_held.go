@@ -18,8 +18,13 @@ func holdCycleIntent(r stateport.Run, h model.LiveHold, op string) stateport.Hol
 func heldResumeRefusal(reason, remedy string) error {
 	return publicerr.New(publicerr.InvalidTransition, reason, remedy, nil)
 }
-func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run, q apicontract.RunResumeArgs) (apicontract.ResumeResult, error) {
-	out := apicontract.ResumeResult{Run: r.ID, Mode: "held"}
+func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run, q apicontract.RunResumeArgs) (out apicontract.ResumeResult, resultErr error) {
+	defer func() {
+		if resultErr != nil && out.Cycle == 0 {
+			resultErr = s.recordHoldRefusal(ctx, stateport.Action{Actor: a.Identity}, stateport.HoldRefusal{RunID: r.ID, Step: q.Step}, resultErr)
+		}
+	}()
+	out = apicontract.ResumeResult{Run: r.ID, Mode: "held"}
 	if q.Commit != "" {
 		return out, heldResumeRefusal("live resume does not accept commit", remedyHoldCommit)
 	}

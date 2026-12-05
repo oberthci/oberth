@@ -90,9 +90,10 @@ func TestRefusedInspectionDoesNotMarkRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, err := f.store.Run(t.Context(), runID)
-	if err != nil || after.Origin.Assisted || after.Revision != before.Revision || len(f.store.native.Audits()) != audits {
+	if err != nil || after.Origin.Assisted || after.Revision != before.Revision || len(f.store.native.Audits()) != audits+1 {
 		t.Fatal("refused inspection marked run", after, err)
 	}
+	assertHoldRefusalAudit(t, f.store.native.Audits()[audits:], refusal.Reason())
 }
 func TestHoldAuditFailureHasNoNativeEffect(t *testing.T) {
 	t.Parallel()

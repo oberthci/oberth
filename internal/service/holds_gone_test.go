@@ -48,9 +48,10 @@ func TestGoneHoldActionsUseStatusRemedy(t *testing.T) {
 				checkGoneHoldRefusal(t, err)
 			}
 			after, err := f.store.Run(t.Context(), runID)
-			if err != nil || after.Revision != r.Revision || after.Origin.Assisted || after.Assistance.Count != 0 || len(f.store.native.Audits()) != audits {
+			if err != nil || after.Revision != r.Revision || after.Origin.Assisted || after.Assistance.Count != 0 {
 				t.Fatal("gone hold recorded assistance", after, err)
 			}
+			assertHoldRefusalWhen(t, f.store.native.Audits()[audits:], "Selected hold is no longer available.", status != stepmodel.RunFailed)
 		})
 	}
 }

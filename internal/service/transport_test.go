@@ -27,7 +27,7 @@ func TestRealTransportBindingsCompile(t *testing.T) {
 		names = append(names, d.Name)
 	}
 	want := strings.Fields(`
-run_next logs run_cancel run_check run_get run_hold_abandon run_hold_exec run_hold_list
+run_next logs run_cancel run_check run_get run_hold_abandon run_hold_exec run_hold_stats run_hold_list
 run_patch run_list run_logs run_purge run_resume run_rerun run_wait status wait
 issue_import issue_append issue_close issue_create issue_delete issue_get issue_get_many
 issue_list issue_lock issue_reopen issue_update

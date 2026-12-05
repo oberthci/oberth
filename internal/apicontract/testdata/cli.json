@@ -238,6 +238,25 @@
     "SensitiveResult": null
   },
   {
+    "Name": "run_hold_stats",
+    "Summary": "Summarize durable fix-resume statistics.",
+    "Command": "run hold stats",
+    "CommandFlow": false,
+    "Arguments": [
+      {
+        "Name": "since",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "repo",
+        "Sensitive": false,
+        "Position": 0
+      }
+    ],
+    "SensitiveResult": null
+  },
+  {
     "Name": "run_hold_list",
     "Summary": "List current held steps and their availability.",
     "Command": "run hold list",

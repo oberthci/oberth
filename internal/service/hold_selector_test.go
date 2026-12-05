@@ -26,9 +26,10 @@ func TestUnknownHoldStepNamesUseSelectorRemedy(t *testing.T) {
 				t.Fatal("unknown step lost selector guidance", err)
 			}
 			after, err := f.store.Run(t.Context(), runID)
-			if err != nil || after.Revision != r.Revision || after.Assistance.Count != 0 || after.Origin.Assisted || len(f.store.native.Audits()) != audits {
+			if err != nil || after.Revision != r.Revision || after.Assistance.Count != 0 || after.Origin.Assisted {
 				t.Fatal("unknown step recorded assistance", after, err)
 			}
+			assertHoldRefusalWhen(t, f.store.native.Audits()[audits:], p.Reason(), action == "resume")
 			f.holds.setLive(runID, []model.LiveHold{})
 			checkGoneHoldRefusal(t, callWithUnknownHoldStep(t, f, action))
 		})

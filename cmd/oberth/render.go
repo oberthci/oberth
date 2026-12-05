@@ -32,6 +32,9 @@ func (a application) render(data json.RawMessage, refused bool, o commonOptions)
 	if refused {
 		return a.renderRefusal(data, o)
 	}
+	if v, ok := value.(map[string]any); ok && v["totals"] != nil && v["row_cap"] != nil {
+		return renderHoldStats(a.out, v, o.detail)
+	}
 	declareEmptyLists(value, o.resultType)
 	return renderFacts(a.out, "", value, o.detail)
 }

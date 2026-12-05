@@ -40,6 +40,8 @@ type MovingGit interface {
 }
 
 type HoldStore interface {
+	AssistStats(context.Context, stateport.AssistStatsFilter) (model.AssistStats, error)
+	RefuseHold(context.Context, stateport.Action, stateport.HoldRefusal) error
 	AssistHistory(context.Context, string, int64, int) (model.AssistHistory, error)
 	AssistCycle(context.Context, stateport.HoldAction) (model.AssistCycle, error)
 	OpenAssistCycle(context.Context, string, string) (model.AssistCycle, error)

@@ -41,9 +41,10 @@ func TestLiveResumeRejectsStalePodAfterNativeRetry(t *testing.T) {
 			_, err = call(t.Context())
 			checkStaleResumeRefusal(t, err, calls)
 			after, _ := f.store.Run(t.Context(), runID)
-			if after.Revision != before.Revision || after.Assistance.Count != before.Assistance.Count || len(f.store.native.Audits()) != audits {
+			if after.Revision != before.Revision || after.Assistance.Count != before.Assistance.Count || len(f.store.native.Audits()) != audits+1 {
 				t.Fatal("stale resume reached replacement or recorded a cycle", err, calls, after.Assistance)
 			}
+			assertHoldRefusalAudit(t, f.store.native.Audits()[audits:], "hold pod changed")
 			// A freshly listed physical identity can resume generation 1 on the new pod.
 			if _, err = resumeLive(t, f, replacement); err != nil || calls != 1 {
 				t.Fatal("fresh retry hold cannot resume", err, calls)

@@ -1,0 +1,63 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+)
+
+func TestHoldStatsCLIContract(t *testing.T) {
+	for _, output := range []string{"text", "json", "detail"} {
+		t.Run(output, func(t *testing.T) { checkHoldStatsCLI(t, output) })
+	}
+}
+
+func checkHoldStatsCLI(t *testing.T, output string) {
+	t.Helper()
+	b := fake.Bindings()
+	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	c := model.AssistStatsCounts{HoldsOffered: 5, Resumes: 3, TimeSavedResumes: 2, TimeSavedSeconds: new(7200.0), MedianTimeSavedSeconds: new(3600.0)}
+	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Since: at.Add(-24 * time.Hour), Until: at, RowCap: 1000, Partial: true, Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}
+	b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: value}
+	app, out, diagnostic := fixture(t, b)
+	args := []string{"run", "hold", "stats", "--since", "7d", "--repo", "origin/team/widget"}
+	if output == "json" {
+		args = append(args, "-o", "json")
+	}
+	if output == "detail" {
+		args = append(args, "--detail")
+	}
+	if code := app.run(t.Context(), args); code != 0 {
+		t.Fatal(code, out.String(), diagnostic.String())
+	}
+	h := b.RunHoldStats.Handler.(*fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats])
+	inputs, _, calls := h.Observed()
+	if calls != 1 || len(inputs) != 1 || inputs[0].Since != "7d" || inputs[0].Repo != "origin/team/widget" {
+		t.Fatal(inputs, calls)
+	}
+	assertHoldStatsOutput(t, output, out.String())
+}
+
+func assertHoldStatsOutput(t *testing.T, output, text string) {
+	t.Helper()
+	if output == "json" {
+		var got apicontract.RunHoldStats
+		if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 {
+			t.Fatal(text, err)
+		}
+		return
+	}
+	for _, want := range []string{"Holds offered: 5", "2h0m0s total; 1h0m0s median (2 resumes", "Time saved is an estimate.", "refusal reasons recorded since unknown", "partial: row cap 1000 reached"} {
+		if !strings.Contains(text, want) {
+			t.Fatal(want, text)
+		}
+	}
+	if strings.Contains(text, "Repository:") != (output == "detail") {
+		t.Fatal("detail disclosure", text)
+	}
+}

@@ -1,0 +1,264 @@
+package stateport
+
+import (
+	"cmp"
+	"slices"
+	"time"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+const AssistStatsRowCap = 1000
+
+type AssistStatsFilter struct {
+	Repositories []string
+	Since, Until time.Time
+}
+
+// AssistStatsRun is permanent evidence; observations and live holds are excluded.
+type AssistStatsRun struct {
+	Run    Run
+	Nodes  []Node
+	Cycles []model.AssistCycle
+	Audits []AssistStatsAudit
+}
+
+type AssistStatsAudit struct {
+	HoldAudit
+	At time.Time
+}
+
+type assistAccumulator struct {
+	counts               model.AssistStatsCounts
+	notOffered, refusals map[string]int
+	waits, saved         []float64
+}
+
+// AggregateAssistStats derives totals and repository breakdowns from the same facts.
+func AggregateAssistStats(runs []AssistStatsRun) (model.AssistStatsCounts, []model.AssistRepoStats) {
+	total := newAssistAccumulator()
+	repos := map[string]*assistAccumulator{}
+	for _, r := range runs {
+		a := repos[r.Run.Repo]
+		if a == nil {
+			a = newAssistAccumulator()
+			repos[r.Run.Repo] = a
+		}
+		total.add(r)
+		a.add(r)
+	}
+	out := []model.AssistRepoStats{}
+	for repo, a := range repos {
+		out = append(out, model.AssistRepoStats{Repo: repo, AssistStatsCounts: a.result()})
+	}
+	slices.SortFunc(out, func(a, b model.AssistRepoStats) int { return cmp.Compare(a.Repo, b.Repo) })
+	return total.result(), out
+}
+
+func newAssistAccumulator() *assistAccumulator {
+	return &assistAccumulator{notOffered: map[string]int{}, refusals: map[string]int{}}
+}
+
+func (a *assistAccumulator) add(f AssistStatsRun) {
+	r := f.Run
+	if !r.Origin.AssistRequested && !r.Origin.HasAssistance() {
+		return
+	}
+	a.failures(f)
+	a.cycles(f)
+}
+
+func (a *assistAccumulator) failures(f AssistStatsRun) {
+	r := f.Run
+	failed := statsFailedSteps(f)
+	if len(failed) > 0 {
+		a.counts.AssistedFailedRuns++
+	}
+	for _, e := range r.Admission.Plan.Entries {
+		if reason := e.UnarmedReason(); reason != "" {
+			a.refusals[reason]++
+			if failed[e.Path] {
+				a.counts.HoldsNotOffered++
+				a.notOffered[reason]++
+				delete(failed, e.Path)
+			}
+		}
+	}
+	for _, c := range f.Cycles {
+		delete(failed, c.Step)
+	}
+	for range failed {
+		a.counts.HoldsNotOffered++
+		a.notOffered["unknown"]++
+	}
+}
+
+func statsFailedSteps(f AssistStatsRun) map[string]bool {
+	r := f.Run
+	failed := map[string]bool{}
+	for _, n := range f.Nodes {
+		if n.Status == stepmodel.StepFailed || n.Status == stepmodel.StepHeld {
+			failed[n.Path] = true
+		}
+	}
+	for _, s := range r.Steps {
+		if s.Status == stepmodel.StepFailed || s.Status == stepmodel.StepHeld {
+			failed[s.Path] = true
+		}
+	}
+	for _, c := range f.Cycles {
+		failed[c.Step] = true
+	}
+	if r.Failure != nil {
+		failed[r.Failure.Step] = true
+	}
+	return failed
+}
+
+type statsCycleKey struct {
+	node, pod, native string
+	generation        int64
+}
+
+func statsKey(c model.AssistCycle) statsCycleKey {
+	return statsCycleKey{c.NodeID, c.PodUID, c.NativeUID, c.Generation}
+}
+
+func (a *assistAccumulator) cycleAudits(f AssistStatsRun) map[statsCycleKey]AssistStatsAudit {
+	resumes := map[statsCycleKey]AssistStatsAudit{}
+	released := map[statsCycleKey]bool{}
+	for _, c := range f.Cycles {
+		if c.Outcome == "abandoned" {
+			released[statsKey(c)] = true
+		}
+	}
+	for _, v := range f.Audits {
+		if v.RefusalReason != "" {
+			a.refusals[v.RefusalReason]++
+		}
+		if v.Cycle == nil {
+			continue
+		}
+		key := statsCycleKey{v.NodeID, v.PodUID, v.Cycle.NativeUID, v.Cycle.Generation}
+		switch v.Cycle.Operation {
+		case "exec":
+			a.counts.ExecSessions++
+		case "abandon":
+			released[key] = true
+		case "resume":
+			if old, ok := resumes[key]; !ok || v.At.Before(old.At) {
+				resumes[key] = v
+			}
+		}
+	}
+	a.counts.ReleasedHolds += len(released)
+	a.counts.Resumes += len(resumes)
+	return resumes
+}
+
+func (a *assistAccumulator) cycles(f AssistStatsRun) {
+	resumes := a.cycleAudits(f)
+	nodes := map[string]Node{}
+	for _, n := range f.Nodes {
+		nodes[n.NodeID] = n
+	}
+	resumed, failedAgain := len(resumes) > 0, false
+	for _, c := range f.Cycles {
+		a.counts.HoldsOffered++
+		if c.Patch.State == "sealed" {
+			a.counts.PatchesCaptured++
+		}
+		if c.Outcome == "expired" {
+			a.counts.ExpiredHolds++
+		}
+		v, ok := resumes[statsKey(c)]
+		if !ok {
+			continue
+		}
+		delete(resumes, statsKey(c))
+		failedAgain = failedAgain || c.Outcome == "failed"
+		a.resumedCycle(f, c, v, nodes[c.NodeID])
+	}
+	a.counts.HoldToResumeUnknown += len(resumes)
+	if resumed {
+		a.resumedRun(f.Run.Status, failedAgain)
+	}
+}
+
+func (a *assistAccumulator) resumedCycle(f AssistStatsRun, c model.AssistCycle, v AssistStatsAudit, n Node) {
+	if !c.StartedAt.IsZero() && !v.At.Before(c.StartedAt) {
+		a.waits = append(a.waits, v.At.Sub(c.StartedAt).Seconds())
+	} else {
+		a.counts.HoldToResumeUnknown++
+	}
+	if f.Run.Status != stepmodel.RunPassed {
+		return
+	}
+	switch c.Outcome {
+	case "passed", "failed":
+		a.addSaved(f, c, n)
+	default:
+		a.counts.TimeSavedUnknown++
+	}
+}
+
+func (a *assistAccumulator) resumedRun(status stepmodel.RunStatus, failedAgain bool) {
+	if status == stepmodel.RunPassed {
+		a.counts.ResumedPassedRuns++
+	}
+	if failedAgain || status == stepmodel.RunFailed {
+		a.counts.ResumedFailedRuns++
+	}
+	if status != stepmodel.RunPassed && status != stepmodel.RunFailed {
+		a.counts.ResumedUnknownRuns++
+	}
+}
+
+func (a *assistAccumulator) addSaved(f AssistStatsRun, c model.AssistCycle, n Node) {
+	if f.Run.StartedAt != nil && savedNodeMatches(c, n) && !n.StartedAt.Before(*f.Run.StartedAt) {
+		a.saved = append(a.saved, n.StartedAt.Sub(*f.Run.StartedAt).Seconds())
+		return
+	}
+	a.counts.TimeSavedUnknown++
+}
+
+func savedNodeMatches(c model.AssistCycle, n Node) bool {
+	return n.NodeID == c.NodeID && n.Path == c.Step && n.PodUID == c.PodUID && !n.PodReplaced && n.StartedAt != nil && !n.StartedAt.After(c.StartedAt)
+}
+
+func (a *assistAccumulator) result() model.AssistStatsCounts {
+	c := a.counts
+	c.NotOfferedReasons, c.Refusals = reasonCounts(a.notOffered), reasonCounts(a.refusals)
+	c.HoldToResumeSamples, c.TimeSavedResumes = len(a.waits), len(a.saved)
+	c.HoldToResumeSeconds, c.MedianTimeSavedSeconds = medianSeconds(a.waits), medianSeconds(a.saved)
+	if len(a.saved) > 0 {
+		sum := 0.0
+		for _, v := range a.saved {
+			sum += v
+		}
+		c.TimeSavedSeconds = &sum
+	}
+	return c
+}
+
+func reasonCounts(m map[string]int) []model.AssistReasonCount {
+	out := []model.AssistReasonCount{}
+	for reason, count := range m {
+		out = append(out, model.AssistReasonCount{Reason: reason, Count: count})
+	}
+	slices.SortFunc(out, func(a, b model.AssistReasonCount) int { return cmp.Compare(a.Reason, b.Reason) })
+	return out
+}
+
+func medianSeconds(v []float64) *float64 {
+	if len(v) == 0 {
+		return nil
+	}
+	slices.Sort(v)
+	m := v[len(v)/2]
+	if len(v)%2 == 0 {
+		m = (m + v[len(v)/2-1]) / 2
+	}
+	return &m
+}

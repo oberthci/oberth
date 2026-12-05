@@ -220,6 +220,9 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 			committed = err == nil
 			return err
 		}})
+		if !committed && err != nil {
+			err = s.recordHoldRefusal(ctx, stateport.Action{Actor: r.actor.Identity}, stateport.HoldRefusal{RunID: r.run.ID, Step: r.step}, err)
+		}
 		if committed {
 			cause := ""
 			exit := new(out.ExitCode)
