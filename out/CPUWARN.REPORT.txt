@@ -1,0 +1,137 @@
+VERDICT: STOPPED_AT_DATA_SOURCE_GATE; CPU warning not implemented.
+HEAD (source audited): d66c182899e3b019146e16adcf7b8c1ffced0d1d
+Branch: cpuwarn
+Worktree: /Users/workbook/work/oberth/cpuwarn
+Base: requested current base branch at task start, d66c1828.
+No push. No production code, permissions, schema or scheduling changes.
+
+DATA-SOURCE DECISION
+No existing measured per-step CPU history was found. Under the requested
+Oberth-owned-container boundary, neither proposed source is available with
+the permissions and mounts declared by the current installation. Stop before
+coding, as CPUWARN.md requires. This is a source/chart audit, not a live-cluster
+permission probe; no claim is made about extra grants on a particular cluster.
+
+Existing evidence:
+- internal/stepmodel/timing.go:38 retains native container/command endpoints,
+  restart counts and inconsistency, not CPU counters. timing_pods.go:93 reads
+  Pod container states, which provide endpoints, not measured CPU consumption.
+- internal/argojob/helper_start.go:152 launches and waits for the command;
+  line 160 records wall-clock commandDuration, not CPU time. The wrapper is
+  inside the user's main container and only armed for eligible assist steps
+  (internal/argojob/assist.go:17); its installer is a separate init container.
+- internal/argojob/hold_result.go:21 exports hold outcomes, not CPU counters.
+  Source and Pod-evidence init containers finish before the workload starts.
+- Argo v4.0.16's util/resource/duration.go:13 builds ResourcesDuration from
+  requests (falling back to limits/defaults) and container lifetime. Its
+  workflow/executor and cmd/argoexec/commands paths do not collect cpu.stat
+  or measured CPU usage for ordinary node outputs. Argo outputs could transport
+  a newly collected counter, but they are not an existing measurement source.
+
+OPTIONS AND REQUIRED ACCESS
+1. Preferred cgroup v2 cpu.stat: usage_usec is cumulative CPU consumed by a
+   cgroup and descendants. A reader must access the workload container's
+   cgroup, not the helper's. An isolated sidecar sees its own cgroup tree;
+   sharing a Pod or PID namespace does not grant the workload's cgroup mount.
+   Reading the helper's cpu.stat would measure the helper and give false advice.
+   Current helper containers have no host cgroup mount and drop ALL capabilities
+   (internal/argojob/secret_helper.go:54). An init container cannot observe a
+   command that has not run yet. Guaranteed sibling access would require a
+   node cgroup hostPath, privileged namespace access, or a separately approved
+   runtime mount arrangement. Those expand the existing isolation boundary;
+   no such access was added. A host-wide cgroup layout on some runtimes is not
+   a portable source contract, nor proof of this installation's configuration.
+2. Direct authenticated kubelet /stats/summary: requires get on nodes/stats
+   under webhook authorization. The current server ClusterRole grants only
+   get/list/watch on nodes (charts/oberth/templates/permissions.yaml:81).
+   nodes permission does not imply nodes/stats. This needs a new cluster grant.
+3. API-server proxy to /api/v1/nodes/<node>/proxy/stats/summary: requires get
+   on nodes/proxy, also absent. It is broader than stats access and should not
+   be introduced for this advisory. Existing namespace-scoped Pod/log/exec
+   permissions do not authorize either kubelet route.
+
+An alternative outside the specified owned-container reader boundary is an
+Oberth binary wrapping the authored command INSIDE the user's container. It
+could read that container's own cpu.stat without RBAC and export an output
+parameter. This is not a sidecar reading the step's cgroup. The existing assist
+wrapper suggests a possible implementation resource, but it does not cover all
+steps or already measure CPU. Extending wrapping to ordinary commands, implicit
+image entrypoints and container sets needs an explicit revised source contract;
+this report does not pretend that every conceivable collector needs RBAC.
+
+MEASUREMENT AND STORAGE IF THE SOURCE GATE IS RESOLVED
+Use measured CPU-time delta divided by its measured wall-time interval;
+usage_usec / elapsed_usec * 1000 gives average millicores. End-only cumulative
+CPU must use a matching lifetime interval, excluding pending and assist hold
+time. Distinguish missing measurements from measured zero and fence samples by
+Pod/attempt identity. Do not substitute resource requests for observed use.
+Typical use remains the median over a fixed last N finished runs of the same
+repository and step name. No N or aggregation policy is implemented here.
+internal/store/timing_schema.go:9 already stores per-step JSON in native_timing;
+compact counters/intervals could fit that existing representation. No migration
+is applied. Any future relational table/index/schema change must use the normal
+versioned migration path, with retention and history-query behavior verified.
+
+SAMPLE OUTPUT (DESIGN EXAMPLE ONLY; NOT OBSERVED PRODUCT OUTPUT)
+warning  check  CPU request exceeds typical use
+detail   check  CPU request 1000m; typical use 80m
+The reason is 31 characters; the numbers belong in separate detail. Each row
+is one line. The final feature must use the existing advisory path for
+admission/plan, run get and the run page; it must never refuse or edit requests.
+Its required crafted-history, <=2x/no-history and CPU-only regressions remain
+unimplemented because collection stopped at the source gate. The existing
+large_request capacity advisory may still mention memory; that is separate
+from the requested CPU-versus-measured-use advisory.
+
+VALIDATION
+PASS: pinned golangci-lint v2.12.2, via make lint; zero issues.
+PASS: python3 -I hack/plans/parity.py --check (9343 rows, 87 ruled changes).
+PASS: plan unittest discovery, 80 tests in 679s, one skipped.
+PASS: all 21 check-tooling tests under Python 3.14. Their first run under
+Python 3.9 failed because unittest.TestCase.enterContext is unavailable.
+FAIL: requested go test ./... -timeout 30m completed with exit 1: 60 packages
+passed and five failed. cmd/oberth, internal/installer and
+internal/releaseverify/verifytest required an absolute GOTMPDIR;
+cmd/oberth-release's observation tests hit Python 3.9's missing enterContext;
+the agent client contract subprocess reached its six-minute deadline.
+FAIL: initial make guards completed with only NAME-POLICY because the external
+names-policy setting was absent. It verified 1275 commits and reported no
+other guard findings (785s). This is not a successful full guard result.
+RETRIES: with Python 3.14 and absolute temporary-directory settings, installer
+and release-verification packages passed (743s and 42s). The agent package
+again failed its client-contract deadline (675s total package time).
+STOPPED: the extra configured guard rerun was terminated after 1604s while
+scanning names. The remaining CLI/release retry was also terminated. Host
+load was above 60; these extra retries have no passing result claimed.
+The original required commands all finished. Logs are retained in the
+worktree's .cache/cpuwarn/*.log. No CPU-warning acceptance tests were created:
+there is no implementation to validate after the explicit source stop gate.
+Only this report is added; product documentation is unchanged and the
+1300-line documentation budget is not increased.
+
+TRIZ
+1. Function: inform YAML authors of excessive CPU reservations using measured
+   history; pkg/argoworkflow/resource_warning.go:12 is the existing advisory seam.
+2. Harm: using Argo request-derived duration or the helper's CPU would invent
+   evidence; expanding cluster access adds cost beyond the informational aim.
+3. Contradiction: observe the workload while preserving isolation. Separate
+   collection authority from advisory presentation; stop at the missing source.
+4. Resources: native_timing JSON and existing advisory findings could carry
+   storage/presentation; the assist binary is a possible in-container reader.
+5. Trimming: omit a node agent, metrics service, autosizer and duplicate status;
+   no production components are added before a valid source is established.
+6. Ideality: report preserves the permission boundary; requested warning value
+   is still unavailable, and this is not a READY/SHIP implementation verdict.
+7. Five questions: function added = source feasibility evidence; contradiction
+   and separation = measurement versus isolation, separated by source gate;
+   copied instead of imported = none; unmeasured claim = live cluster access
+   and feature behavior are not claimed; temporary/compatibility parts = none.
+8. Guard: CPUWARN.md's explicit stop rule bounds this change. Source references
+   and upstream definitions support the decision; baseline checks below cannot
+   prove live runtime mounts or grants. No new code rules need mechanical tests.
+
+UPSTREAM REFERENCES
+https://argo-workflows.readthedocs.io/en/latest/resource-duration/
+https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html
+https://specs.opencontainers.org/runtime-spec/config-linux/
+https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/
