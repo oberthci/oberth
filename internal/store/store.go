@@ -153,6 +153,7 @@ func open(ctx context.Context, path string, options Options, definition schemaDe
 	s.uses = make(chan string, 64)
 	s.usesDone = make(chan struct{})
 	s.stopUses = stop
+	s.issueEvidence.ctx = worker
 	go s.recordUses(worker)
 	return s, nil
 }
@@ -217,6 +218,7 @@ func (s *Store) Close() error {
 	if s.stopUses != nil {
 		s.stopUses()
 		<-s.usesDone
+		s.issueEvidence.stop()
 	}
 	var errs []error
 	for _, db := range []*sql.DB{s.readers, s.auditReaders, s.authReaders, s.readiness, s.idle} {

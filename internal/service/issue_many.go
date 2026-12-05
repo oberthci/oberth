@@ -35,6 +35,7 @@ func (s *Service) PrepareIssueGetMany(ctx context.Context, c apicontract.Caller,
 				}
 				out.Issues = append(out.Issues, row)
 			}
+			s.observeDelivery(ctx, a, rows)
 			return finishIssueMany(out, rows, windows, s.c.Now())
 		})
 	}), nil

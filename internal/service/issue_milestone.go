@@ -63,8 +63,10 @@ func (s *Service) workspaceUpstream(ctx context.Context, a actor.Actor, issue mo
 }
 
 func (s *Service) issueCodePatch(ctx context.Context, a actor.Actor, issue model.Issue, q apicontract.IssueUpdateArgs) (apicontract.IssueUpdateArgs, error) {
-	if err := issueDeliveryRefusal(a, issue, q.WorkStatus); err != nil {
-		return q, err
+	if q.WorkStatus != nil && (*q.WorkStatus == "landed" || *q.WorkStatus == "released") {
+		rows := []model.Issue{issue}
+		s.observeDelivery(ctx, a, rows)
+		return q, issueDeliveryRefusal(a, rows[0], *q.WorkStatus)
 	}
 	// Apply the model's kind rule before resolving any caller-supplied code.
 	v, err := (model.IssuePatch{Repo: q.Repo, Branch: q.Branch}).ApplyWorkspace(issue)

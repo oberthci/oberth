@@ -35,20 +35,33 @@ func (s *Store) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id 
 	if err = json.Unmarshal([]byte(body), &v); err != nil {
 		return v, refuse(corrupt, err)
 	}
+	return v, nil
+}
+
+// IssueDelivery observes the visible branches among ids against one evidence
+// snapshot; an issue without one has no entry, and evidence that cannot be
+// read in time is "unknown".
+func (s *Store) IssueDelivery(ctx context.Context, scope stateport.IssueScope, ids []int64) (map[int64]string, error) {
+	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	facts, err := readIssueFacts(ctx, tx, ids)
+	if err != nil {
+		return nil, databaseError(err)
+	}
 	set := upstreamIssueScope(scope)
-	f := issueFact{id: v.ID, kind: string(v.Kind), repo: v.Repo, upstream: v.Upstream, branch: v.Branch}
-	if f.visibleBranch(set) {
-		evidenceCtx, cancel := context.WithTimeout(ctx, issueDeliveryBudget)
-		defer cancel()
-		facts, err := readIssueFacts(evidenceCtx, tx, []int64{id})
-		if err == nil {
-			_, delivery, e := s.snapshotDelivery(evidenceCtx, tx, facts, set)
-			err = e
-			v.Delivery = delivery[id]
-		}
-		if err != nil {
-			v.Delivery = "unknown"
+	evidenceCtx, cancel := context.WithTimeout(ctx, issueDeliveryBudget)
+	defer cancel()
+	_, delivery, err := s.snapshotDelivery(evidenceCtx, tx, facts, set)
+	if err != nil {
+		delivery = map[int64]string{}
+		for _, f := range facts {
+			if f.visibleBranch(set) {
+				delivery[f.id] = "unknown"
+			}
 		}
 	}
-	return v, nil
+	return delivery, nil
 }

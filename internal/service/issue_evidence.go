@@ -34,11 +34,29 @@ func (s *Service) issueActivity(ctx context.Context, a actor.Actor, v *model.Iss
 	return nil
 }
 
-// Delivery is observed from receipts, never assigned as a work status.
-func issueDeliveryRefusal(a actor.Actor, v model.Issue, wanted *string) error {
-	if wanted == nil || (*wanted != "landed" && *wanted != "released") {
-		return nil
+// observeDelivery reads the delivery of rows in one evidence snapshot, for
+// the replies that carry it.
+func (s *Service) observeDelivery(ctx context.Context, a actor.Actor, rows []model.Issue) {
+	ids := []int64{}
+	for _, v := range rows {
+		if v.Kind == model.IssueManual && v.Repo != "" && v.Branch != "" && a.CanTouchRepository(v.Repo) {
+			ids = append(ids, v.ID)
+		}
 	}
+	if len(ids) == 0 {
+		return
+	}
+	delivery, err := s.c.People.Issues.IssueDelivery(ctx, issueReadScope(a), ids)
+	for i, v := range rows {
+		rows[i].Delivery = delivery[v.ID]
+		if err != nil && slices.Contains(ids, v.ID) {
+			rows[i].Delivery = "unknown"
+		}
+	}
+}
+
+// Delivery is observed from receipts, never assigned as a work status.
+func issueDeliveryRefusal(a actor.Actor, v model.Issue, wanted string) error {
 	reason := "Delivery is read-only."
 	detail := fmt.Sprintf("Next: issue_get {\"id\":%d}; delivery comes from promotion and release receipts.", v.ID)
 	if v.Branch == "" || v.Repo == "" {
@@ -47,7 +65,7 @@ func issueDeliveryRefusal(a actor.Actor, v model.Issue, wanted *string) error {
 	} else if a.CanTouchRepository(v.Repo) {
 		if v.Delivery == "unknown" {
 			reason = "Delivery evidence is incomplete."
-		} else if *wanted == "released" && v.Delivery != "released" {
+		} else if wanted == "released" && v.Delivery != "released" {
 			reason = "Release is not yet published."
 			detail = fmt.Sprintf("Next: publication_list {\"repo\":%q}; confirm the release tag receipt before reading issue_get again.", v.Repo)
 		}

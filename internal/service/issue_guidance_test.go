@@ -15,12 +15,12 @@ import (
 
 type unavailableDeliveryStore struct{ service.IssueStore }
 
-func (s unavailableDeliveryStore) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id int64) (model.Issue, error) {
-	v, err := s.IssueStore.ScopedIssue(ctx, scope, id)
-	if v.Delivery != "" {
-		v.Delivery = "unknown"
+func (s unavailableDeliveryStore) IssueDelivery(ctx context.Context, scope stateport.IssueScope, ids []int64) (map[int64]string, error) {
+	delivery, err := s.IssueStore.IssueDelivery(ctx, scope, ids)
+	for id := range delivery {
+		delivery[id] = "unknown"
 	}
-	return v, err
+	return delivery, err
 }
 
 func TestIssueDeliveryRefusalsNameNextCall(t *testing.T) {

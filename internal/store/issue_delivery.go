@@ -10,9 +10,14 @@ type deliveryCommit struct{ repo, sha string }
 type deliveryPromotion struct {
 	repo, id, ref, target, result, base, source string
 	created                                     sql.NullFloat64
-	landed                                      bool
 }
 
+// deliveryReceipt is one delivered publication that can prove a landing, a
+// release or both: the landing of a promotion of its repository, by the ref
+// and the commit it delivered when that is its object, or a release of repo.
+type deliveryReceipt struct{ promotion, ref, commit, repo, release string }
+
+// deliveryPromotions reads the passed promotions of repos; ids selects by key.
 func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (map[string]*deliveryPromotion, error) {
 	filter, args := "", []any{encode(repos)}
 	if ids != nil {
@@ -42,60 +47,70 @@ func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (m
 	return out, databaseError(rows.Err())
 }
 
-// Landing needs each exact promotion receipt, while releases use the existing
-// delivered-tag index. Ordinary branch publications cannot prove either fact.
-func deliveryPublications(ctx context.Context, tx *sql.Tx, repos []string, promotions map[string]*deliveryPromotion) (map[deliveryCommit]bool, error) {
-	ids := make([]string, 0, len(promotions))
-	for id := range promotions {
-		ids = append(ids, id)
+// deliveryReceipts reads the delivered promotion and release publications of
+// repos; ids selects by key. Ordinary branch publications prove nothing. A
+// publication that names a promotion its repository does not hold yet costs
+// one field: it is returned in pending, by promotion, to be read when that
+// promotion is written.
+func deliveryReceipts(ctx context.Context, tx *sql.Tx, repos, ids []string) (map[string]deliveryReceipt, map[string][]string, error) {
+	filter, index, args := "", " INDEXED BY released_tag", []any{encode(repos)}
+	if ids != nil {
+		filter, index = " AND d.id IN (SELECT value FROM json_each(?))", ""
+		args = append(args, encode(ids))
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT (SELECT canonical FROM repositories WHERE id=publications.repo_id),json_extract(value,'$.promotion_id'),json_extract(value,'$.ref'),json_extract(value,'$.commit_sha'),json_extract(value,'$.object_sha')
- FROM publications WHERE status='delivered'
- AND repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))
- AND json_extract(value,'$.promotion_id') IN (SELECT value FROM json_each(?))`, encode(repos), encode(ids))
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	for rows.Next() {
-		var repo, id, ref, object string
-		var commit sql.NullString
-		if err = rows.Scan(&repo, &id, &ref, &commit, &object); err != nil {
-			break
+	out, pending := map[string]deliveryReceipt{}, map[string][]string{}
+	rows, err := tx.QueryContext(ctx, `SELECT d.id,coalesce(p.id,json_extract(d.value,'$.promotion_id')),p.id IS NOT NULL,
+ CASE WHEN p.id IS NOT NULL THEN coalesce(json_extract(d.value,'$.ref'),'') ELSE '' END,
+ CASE WHEN p.id IS NOT NULL AND json_extract(d.value,'$.commit_sha')=json_extract(d.value,'$.object_sha') THEN json_extract(d.value,'$.commit_sha') ELSE '' END
+ FROM publications d LEFT JOIN promotions p ON p.id=json_extract(d.value,'$.promotion_id') AND p.repo_id=d.repo_id
+ WHERE d.status='delivered' AND d.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter, args...)
+	err = deliveryRows(rows, err, func(rows *sql.Rows) error {
+		var id string
+		var promotion sql.NullString
+		var known bool
+		var v deliveryReceipt
+		if err := rows.Scan(&id, &promotion, &known, &v.ref, &v.commit); err != nil || promotion.String == "" {
+			return err
 		}
-		if p := promotions[id]; p != nil && p.repo == repo && p.target == ref && p.result == commit.String && p.result == object {
-			p.landed = true
+		if v.promotion = promotion.String; known {
+			out[id] = v
+		} else {
+			pending[v.promotion] = append(pending[v.promotion], id)
 		}
-	}
-	if err == nil {
-		err = rows.Err()
-	}
-	_ = rows.Close()
+		return nil
+	})
 	if err != nil {
-		return nil, databaseError(err)
+		return nil, nil, err
 	}
-	return deliveryReleases(ctx, tx, repos)
+	rows, err = tx.QueryContext(ctx, `SELECT d.id,(SELECT canonical FROM repositories WHERE id=d.repo_id),json_extract(d.value,'$.release.commit_sha')
+ FROM publications d`+index+` WHERE d.status='delivered' AND json_extract(d.value,'$.release') IS NOT NULL
+ AND d.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter, args...)
+	err = deliveryRows(rows, err, func(rows *sql.Rows) error {
+		var id, repo string
+		var release sql.NullString
+		if err := rows.Scan(&id, &repo, &release); err != nil || release.String == "" {
+			return err
+		}
+		v := out[id]
+		v.repo, v.release = repo, release.String
+		out[id] = v
+		return nil
+	})
+	return out, pending, err
 }
 
-func deliveryReleases(ctx context.Context, tx *sql.Tx, repos []string) (map[deliveryCommit]bool, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT r.canonical,json_extract(d.value,'$.release.commit_sha')
- FROM publications d INDEXED BY released_tag JOIN repositories r ON r.id=d.repo_id
- WHERE d.status='delivered' AND json_extract(d.value,'$.release') IS NOT NULL
- AND r.canonical IN (SELECT value FROM json_each(?))`, encode(repos))
+// deliveryRows scans and closes the rows of a query.
+func deliveryRows(rows *sql.Rows, err error, scan func(*sql.Rows) error) error {
 	if err != nil {
-		return nil, databaseError(err)
+		return databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
-	released := map[deliveryCommit]bool{}
 	for rows.Next() {
-		var c deliveryCommit
-		if err = rows.Scan(&c.repo, &c.sha); err != nil {
-			return nil, databaseError(err)
-		}
-		if c.sha != "" {
-			released[c] = true
+		if err = scan(rows); err != nil {
+			return databaseError(err)
 		}
 	}
-	return released, databaseError(rows.Err())
+	return databaseError(rows.Err())
 }
 
 const issueDeliveryBudget = 250 * time.Millisecond
@@ -105,23 +120,36 @@ type deliveryDate struct {
 	anyLanded, anyReleased bool
 }
 
-func deliveryDates(promotions map[string]*deliveryPromotion, released map[deliveryCommit]bool) map[[2]string]deliveryDate {
+// deliveryDates keeps the newest landed and released source time of each
+// branch, which suffices for every issue floor on it. Landing needs the exact
+// promotion receipt; a release covers its recorded promotion ancestry.
+func deliveryDates(promotions map[string]*deliveryPromotion, receipts map[string]deliveryReceipt) map[string]map[string]deliveryDate {
+	landed, released := map[string]bool{}, map[deliveryCommit]bool{}
+	for _, v := range receipts {
+		if v.release != "" {
+			released[deliveryCommit{v.repo, v.release}] = true
+		}
+		if p := promotions[v.promotion]; p != nil && v.commit != "" && p.target == v.ref && p.result == v.commit {
+			landed[p.id] = true
+		}
+	}
 	releaseAncestors(promotions, released)
-	// Newest landed/released source times suffice for every issue on a branch.
-	newest := map[[2]string]deliveryDate{}
+	newest := map[string]map[string]deliveryDate{}
 	for _, p := range promotions {
-		if !p.landed {
+		if !landed[p.id] {
 			continue
 		}
-		key := [2]string{p.repo, p.ref}
-		d := newest[key]
+		if newest[p.repo] == nil {
+			newest[p.repo] = map[string]deliveryDate{}
+		}
+		d := newest[p.repo][p.ref]
 		d.anyLanded = true
 		d.landed = max(d.landed, p.created.Float64)
 		if released[deliveryCommit{p.repo, p.result}] {
 			d.anyReleased = true
 			d.released = max(d.released, p.created.Float64)
 		}
-		newest[key] = d
+		newest[p.repo][p.ref] = d
 	}
 	return newest
 }

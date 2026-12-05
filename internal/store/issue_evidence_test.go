@@ -185,11 +185,11 @@ func readDeliveryEvidence(t *testing.T, s *Store, branches []stateport.IssueBran
 	out := map[stateport.IssueBranch]string{}
 	for _, b := range branches {
 		if b.IssueID != 0 {
-			v, err := s.ScopedIssue(t.Context(), stateport.IssueScope{Global: true}, b.IssueID)
+			delivery, err := s.IssueDelivery(t.Context(), stateport.IssueScope{Global: true}, []int64{b.IssueID})
 			if err != nil {
 				return nil, err
 			}
-			out[b] = v.Delivery
+			out[b] = delivery[b.IssueID]
 			continue
 		}
 		tx, err := s.readers.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})

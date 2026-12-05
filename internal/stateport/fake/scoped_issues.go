@@ -27,7 +27,24 @@ func (f *Runs) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id i
 	if !ok || !issueInScope(v, scope) {
 		return model.Issue{}, runProblem(publicerr.NotFound)
 	}
-	return f.data.withIssueDelivery(v.Clone(), scope), nil
+	return v.Clone(), nil
+}
+
+func (f *Runs) IssueDelivery(ctx context.Context, scope stateport.IssueScope, ids []int64) (map[int64]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.before(ctx, "IssueDelivery", false); err != nil {
+		return nil, err
+	}
+	out := map[int64]string{}
+	for _, id := range ids {
+		if v, ok := f.data.issues[id]; ok && issueInScope(v, scope) {
+			if d := f.data.withIssueDelivery(v, scope).Delivery; d != "" {
+				out[id] = d
+			}
+		}
+	}
+	return out, nil
 }
 func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q model.IssueFilter) (stateport.IssuePage, error) {
 	f.mu.Lock()

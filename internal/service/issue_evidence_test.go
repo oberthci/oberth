@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,12 @@ import (
 type issueEvidenceSpy struct {
 	service.IssueStore
 	activityCalls []stateport.IssueActivityQuery
+	deliveryCalls [][]int64
+}
+
+func (s *issueEvidenceSpy) IssueDelivery(ctx context.Context, scope stateport.IssueScope, ids []int64) (map[int64]string, error) {
+	s.deliveryCalls = append(s.deliveryCalls, ids)
+	return s.IssueStore.IssueDelivery(ctx, scope, ids)
 }
 
 func (s *issueEvidenceSpy) IssueActivity(ctx context.Context, q stateport.IssueActivityQuery) ([]model.IssueActivity, error) {
@@ -185,6 +192,26 @@ func TestIssueGetManyIncludesDeliveryAndOmitsActivity(t *testing.T) {
 		if got.Issues[i].Issue == nil || got.Issues[i].Issue.Delivery != "none" || len(got.Issues[i].Issue.Activity) != 0 {
 			t.Fatal(got)
 		}
+	}
+	// One evidence read serves the whole call.
+	if len(spy.deliveryCalls) != 1 || !slices.Equal(spy.deliveryCalls[0], []int64{b.ID, a.ID, b.ID}) {
+		t.Fatal(spy.deliveryCalls)
+	}
+}
+
+func TestIssueDeliveryIsReadOnlyWhereTheReplyCarriesIt(t *testing.T) {
+	p := people(t)
+	spy := &issueEvidenceSpy{IssueStore: p.state}
+	p.f.c.People.Issues = spy
+	p.f.restart(t)
+	v := evidenceIssue(t, p, repository)
+	update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Title: new("renamed")})
+	if _, err = execute(t.Context(), update, err); err != nil || len(spy.deliveryCalls) != 0 {
+		t.Fatal("an edit observed delivery", err, spy.deliveryCalls)
+	}
+	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: v.ID})
+	if one, err := execute(t.Context(), get, err); err != nil || one.Delivery != "none" || len(spy.deliveryCalls) != 1 {
+		t.Fatal("issue_get did not observe delivery once", err, spy.deliveryCalls)
 	}
 }
 
