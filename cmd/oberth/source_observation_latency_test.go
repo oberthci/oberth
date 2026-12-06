@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -14,10 +14,14 @@ import (
 	"k8s.io/utils/clock"
 )
 
-// This compares a fixed ten-millisecond authentication service, with and
-// without the production summary callback, while the log consumer is stalled.
-// It establishes instrumentation cost on this fixture, not fleet capacity.
+// A stalled log consumer must add no wait to the HTTP handler. Virtual time
+// measures blocking independently of host load; CPU cost belongs in benchmarks.
 func TestSourceObservationHandlerLatency(t *testing.T) {
+	synctest.Test(t, checkSourceObservationHandlerWait)
+}
+
+func checkSourceObservationHandlerWait(t *testing.T) {
+	t.Helper()
 	c := &composition{health: &health{}, cacheNotices: make(chan cacheNotice, 128)}
 	o := &serverOwners{c: c}
 	for range cap(c.cacheNotices) {
@@ -33,7 +37,6 @@ func TestSourceObservationHandlerLatency(t *testing.T) {
 	servers := [2]*sourcedelivery.Server{sourcedelivery.New(cfg), nil}
 	cfg.Metric = o.sourceObservation
 	servers[1] = sourcedelivery.New(cfg)
-	var samples [2][]time.Duration
 	for i := range 100 {
 		for offset := range 2 {
 			arm := (i + offset) % 2
@@ -42,19 +45,13 @@ func TestSourceObservationHandlerLatency(t *testing.T) {
 			w := httptest.NewRecorder()
 			start := (clock.RealClock{}).Now()
 			servers[arm].ServeHTTP(w, r)
-			samples[arm] = append(samples[arm], (clock.RealClock{}).Since(start))
+			if waited := (clock.RealClock{}).Since(start); waited != 10*time.Millisecond {
+				t.Fatal("handler waited beyond authentication with a stalled log consumer", arm, waited)
+			}
 			if w.Code != http.StatusForbidden {
 				t.Fatal("unexpected response", w.Code)
 			}
 		}
-	}
-	for arm := range 2 {
-		slices.Sort(samples[arm])
-	}
-	base, observed := samples[0][94], samples[1][94]
-	t.Logf("callback disabled p95=%s enabled p95=%s ratio=%.4f", base, observed, float64(observed)/float64(base))
-	if observed > base*105/100 {
-		t.Fatal("summary callback exceeded five-percent p95 overhead")
 	}
 	if c.health.source.outcomes[0][2].Load() != 100 || c.health.cacheNoticeDrops.Load() != 100 {
 		t.Fatal("latency cohort lost outcomes")
