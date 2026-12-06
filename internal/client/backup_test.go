@@ -92,7 +92,7 @@ func TestDatabaseBackupLimitDoesNotRelabelOtherRefusals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = DatabaseBackupRefusal(body, http.StatusBadRequest, tc.limit)
+		err = DatabaseBackupRefusal(body, http.StatusBadRequest, tc.limit, false)
 		checkOldBackupLimitRefusal(t, err, false)
 		got, want := publicerr.Classify(err), publicerr.Classify(tc.err)
 		if got.Code() != want.Code() || got.Reason() != want.Reason() || got.Detail != want.Detail || got.Remedy() != want.Remedy() {
@@ -111,4 +111,65 @@ func checkOldBackupLimitRefusal(t *testing.T, err error, compatibility bool) {
 	if compatibility && (len(refusal.Reason()) > 40 || refusal.Detail != "copy the stopped database volume, then upgrade with --no-backup" || refusal.Remedy() != refusal.Detail || refusal.ID != "backup-limit-unsupported") {
 		t.Fatal("missing recovery detail", err)
 	}
+}
+
+func TestDatabaseBackupExplainsUnsupportedHistory(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		generic, history bool
+		status           int
+	}{
+		{"unknown-field", false, true, http.StatusBadRequest},
+		{"generic-input", true, true, http.StatusBadRequest},
+		{"other-status", false, true, http.StatusServiceUnavailable},
+		{"generic-other-status", true, true, http.StatusServiceUnavailable},
+		{"no-history", false, false, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			c := testClient(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+				calls++
+				body := oldHistoryBackupReply(t, r, tc.history, tc.generic)
+				return &http.Response{StatusCode: tc.status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(string(body)))}, nil
+			}), nil)
+			stream, err := c.DatabaseBackup(t.Context(), 1024, tc.history)
+			if stream != nil || err == nil || calls != 1 {
+				t.Fatal("old server response was retried or accepted", calls, err)
+			}
+			refusal := publicerr.Classify(err)
+			want := tc.history && tc.status == http.StatusBadRequest
+			if (refusal.Reason() == "Server does not know --with-history.") != want {
+				t.Fatal("wrong history compatibility diagnosis", err)
+			}
+			if want && (len(refusal.Reason()) > 40 || refusal.Detail == "" || refusal.Detail != refusal.Remedy()) {
+				t.Fatal("missing separate recovery detail", err)
+			}
+		})
+	}
+}
+
+func oldHistoryBackupReply(t *testing.T, r *http.Request, history, generic bool) []byte {
+	t.Helper()
+	// The previous server supports limits but not with_history.
+	var args struct {
+		MaxDatabaseBytes int64 `json:"max_database_bytes,omitempty"`
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = strictjson.DecodeStrictObject(body, &args, 4096)
+	if (err != nil) != history || !history && args.MaxDatabaseBytes != 1024 {
+		t.Fatal("old server scope decoding changed", args, err)
+	}
+	if err == nil {
+		err = publicerr.New(publicerr.InvalidInput, "Unsupported request media type.", "Use application/json.", nil)
+	} else if generic {
+		err = publicerr.New(publicerr.InvalidInput, "Invalid request arguments.", "Check the request.", nil)
+	}
+	body, err = json.Marshal(publicerr.Classify(err))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
 }

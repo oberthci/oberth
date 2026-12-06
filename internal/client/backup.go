@@ -37,20 +37,26 @@ func (c *Client) DatabaseBackup(ctx context.Context, maxBytes int64, withHistory
 	if response.StatusCode >= 400 && media == "application/json" {
 		body, readErr := io.ReadAll(io.LimitReader(response.Body, apicontract.AdminBytes+1))
 		if readErr == nil && len(body) <= apicontract.AdminBytes {
-			return nil, DatabaseBackupRefusal(body, response.StatusCode, maxBytes)
+			return nil, DatabaseBackupRefusal(body, response.StatusCode, maxBytes, withHistory)
 		}
 	}
 	return nil, failure("reply", nil)
 }
 
 // DatabaseBackupRefusal decodes the same public refusal on both backup routes.
-func DatabaseBackupRefusal(body []byte, status int, maxBytes int64) error {
-	// The old strict endpoint accepts only an empty object. Only diagnose the
-	// compatibility case when this request actually included a producer limit.
+func DatabaseBackupRefusal(body []byte, status int, maxBytes int64, withHistory bool) error {
+	// Diagnose strict older endpoints only for fields this request included.
 	var wire struct{ Code, Reason, Detail string }
-	if status == http.StatusBadRequest && maxBytes != 0 && json.Unmarshal(body, &wire) == nil &&
-		wire.Code == string(publicerr.InvalidInput) &&
-		(wire.Reason == "Invalid request arguments." || wire.Reason == "A JSON field is unknown." && strings.HasPrefix(wire.Detail, `Unknown field "max_database_bytes";`)) {
+	if status != http.StatusBadRequest || json.Unmarshal(body, &wire) != nil || wire.Code != string(publicerr.InvalidInput) {
+		return resultError(body)
+	}
+	if withHistory && backupFieldUnsupported(wire.Reason, wire.Detail, "with_history") {
+		const recovery = "Copy the stopped database volume, then upgrade with --no-backup before requesting history backups."
+		refusal := publicerr.New(publicerr.InvalidInput, "Server does not know --with-history.", recovery, nil)
+		refusal.Detail = recovery
+		return refusal
+	}
+	if maxBytes != 0 && backupFieldUnsupported(wire.Reason, wire.Detail, "max_database_bytes") {
 		const recovery = "copy the stopped database volume, then upgrade with --no-backup"
 		refusal := publicerr.New(publicerr.InvalidInput, "server too old for backup limit", recovery, nil)
 		refusal.ID = "backup-limit-unsupported"
@@ -58,4 +64,9 @@ func DatabaseBackupRefusal(body []byte, status int, maxBytes int64) error {
 		return refusal
 	}
 	return resultError(body)
+}
+
+func backupFieldUnsupported(reason, detail, field string) bool {
+	return reason == "Invalid request arguments." ||
+		reason == "A JSON field is unknown." && strings.HasPrefix(detail, `Unknown field "`+field+`";`)
 }

@@ -211,7 +211,7 @@ func TestOldServerBackupLimitRefusalRendersWithoutDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := client.DatabaseBackupRefusal(body, 400, 2<<30)
+	source := client.DatabaseBackupRefusal(body, 400, 2<<30, false)
 	_, options := restoreDatabaseFixture(t)
 	identity, err := age.GenerateX25519Identity()
 	if err != nil {

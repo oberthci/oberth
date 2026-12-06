@@ -298,11 +298,8 @@ func (s installationSession) reviewRollback(out io.Writer) error {
 }
 
 // A full response from an older server is safe, but must be named accurately.
-// Missing requested history is a refusal before the encrypted file is published.
+// Content can be essential even when a lossless history backup was requested.
 func checkBackupScope(report stateport.BackupReport, options stateport.Options, notes io.Writer) error {
-	if options.WithHistory && report.Essential {
-		return installationProblem("Server backup omitted run history.", "Use a server that supports --with-history, then retry the backup.")
-	}
 	if !options.WithHistory && !report.Essential && notes != nil {
 		_, err := fmt.Fprintln(notes, "server made a full backup; it does not know backup scopes")
 		return err

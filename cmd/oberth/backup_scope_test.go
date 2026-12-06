@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -43,7 +44,7 @@ func TestBackupVerifyAndRestoreShowScope(t *testing.T) {
 	for _, name := range []string{"backup verify", "restore"} {
 		var out bytes.Buffer
 		request := installationRequest{name: name, flags: installationFlags(name)}
-		if err := printRestoreReview(&out, request, review); err != nil || !strings.Contains(out.String(), "Backup scope: essential\n") {
+		if err := printRestoreReview(&out, request, review); err != nil || !strings.Contains(out.String(), "Backup scope: essential\n") || !strings.Contains(out.String(), "Essential restore: run history starts empty.\n") {
 			t.Fatal("scope was hidden", name, out.String(), err)
 		}
 	}
@@ -80,12 +81,17 @@ func backupScopeRemote(t *testing.T, history bool) (*client.Client, *store.Backu
 func backupScopeRemoteResponse(t *testing.T, history, produced bool) (*client.Client, *store.Backup) {
 	t.Helper()
 	backup, sourceOptions := restoreDatabaseFixture(t)
+	sourceOptions.WithHistory = produced
+	return backupScopeClient(t, backup, sourceOptions, history), backup
+}
+
+func backupScopeClient(t *testing.T, backup *store.Backup, sourceOptions stateport.Options, history bool) *client.Client {
+	t.Helper()
 	remote, err := client.New(client.Config{Options: client.Options{URL: "https://server.test"}, Transport: testTransport(func(r *http.Request) (*http.Response, error) {
 		var args apicontract.DatabaseBackupArgs
 		if err := json.NewDecoder(r.Body).Decode(&args); err != nil || args.WithHistory != history {
 			t.Fatal("producer scope was lost", args, err)
 		}
-		sourceOptions.WithHistory = produced
 		var archive bytes.Buffer
 		if _, err := backup.Snapshot(r.Context(), sourceOptions, &archive); err != nil {
 			t.Fatal(err)
@@ -95,12 +101,12 @@ func backupScopeRemoteResponse(t *testing.T, history, produced bool) (*client.Cl
 	if err != nil {
 		t.Fatal(err)
 	}
-	return remote, backup
+	return remote
 }
 
-func TestBackupScopeMismatchAtRemoteBoundary(t *testing.T) {
+func TestBackupScopeContentAtRemoteBoundary(t *testing.T) {
 	for _, requested := range []bool{false, true} {
-		t.Run(map[bool]string{false: "old-server-full", true: "missing-history"}[requested], func(t *testing.T) {
+		t.Run(map[bool]string{false: "old-server-full", true: "empty-history"}[requested], func(t *testing.T) {
 			// The transport behaves like a server that ignores the requested scope.
 			remote, backup := backupScopeRemoteResponse(t, requested, !requested)
 			defer remote.Close()
@@ -109,8 +115,8 @@ func TestBackupScopeMismatchAtRemoteBoundary(t *testing.T) {
 			options := backupScopeOptions(t, "backup", requested)
 			report, err := source.Snapshot(t.Context(), options, io.Discard)
 			if requested {
-				if err == nil || !strings.Contains(err.Error(), "Server backup omitted run history.") {
-					t.Fatal("missing requested history was accepted", report, err)
+				if err != nil || !report.Essential || notes.Len() != 0 {
+					t.Fatal("essential content refused for history request", report, notes.String(), err)
 				}
 			} else {
 				if err != nil || report.Essential || notes.String() != "server made a full backup; it does not know backup scopes\n" {
@@ -121,21 +127,37 @@ func TestBackupScopeMismatchAtRemoteBoundary(t *testing.T) {
 	}
 }
 
-func TestMissingHistoryRefusesPublication(t *testing.T) {
-	remote, backup := backupScopeRemoteResponse(t, true, false)
+// A lossless page copy still has essential content immediately after an
+// essential restore. Publish it successfully without any intervening activity.
+func TestHistoryBackupAfterEssentialRestoreWithoutActivity(t *testing.T) {
+	backup, options := restoreDatabaseFixture(t)
+	var archive bytes.Buffer
+	if _, err := backup.Snapshot(t.Context(), options, &archive); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "restored.sqlite")
+	if _, err := backup.Restore(t.Context(), stateport.RestoreRequest{Options: options, Destination: path}, &archive); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := store.NewBackup(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options.WithHistory = true
+	remote := backupScopeClient(t, restored, options, true)
 	defer remote.Close()
-	source := &installationSnapshot{remote: remote, inspector: backup}
-	// Use the full backup writer so a refusal cannot publish a misleading file.
+	var notes bytes.Buffer
+	source := &installationSnapshot{remote: remote, inspector: restored, holdNotes: &notes}
 	key, err := age.GenerateX25519Identity()
 	if err != nil {
 		t.Fatal(err)
 	}
-	config := installer.BackupConfig{Source: source, Options: backupScopeOptions(t, "backup", true), Recipient: key.Recipient().String(), Path: t.TempDir() + "/wrong.age"}
-	_, err = installer.Backup(t.Context(), config)
-	if err == nil || !strings.Contains(err.Error(), "Server backup omitted run history.") {
-		t.Fatal("missing history was published", err)
+	config := installer.BackupConfig{Source: source, Options: backupScopeOptions(t, "backup", true), Recipient: key.Recipient().String(), Path: filepath.Join(t.TempDir(), "history.age")}
+	result, err := installer.Backup(t.Context(), config)
+	if err != nil || !result.Report.Essential || notes.Len() != 0 {
+		t.Fatal("lossless history backup after essential restore failed", result, notes.String(), err)
 	}
-	if _, err := os.Stat(config.Path); !os.IsNotExist(err) {
-		t.Fatal("wrong archive path exists", err)
+	if info, err := os.Stat(config.Path); err != nil || info.Size() == 0 {
+		t.Fatal("history archive was not published", err)
 	}
 }

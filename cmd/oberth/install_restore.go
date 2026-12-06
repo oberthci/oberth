@@ -67,9 +67,14 @@ func printRestoreReview(out io.Writer, r installationRequest, review installer.R
 	if r.text("output") == "json" {
 		return json.NewEncoder(out).Encode(review)
 	}
-	for _, line := range []string{"Backup: " + safeDisplay(review.Path), "SHA256: " + review.SHA256,
+	lines := []string{"Backup: " + safeDisplay(review.Path), "SHA256: " + review.SHA256,
 		"Source cluster: " + safeDisplay(review.ClusterUID), "Namespace: " + safeDisplay(review.Namespace),
-		"Backup scope: " + review.Database.BackupScope(), fmt.Sprintf("Database schema: %d; installation Secrets: %d; store snapshot: %t", review.Database.Schema, review.Secrets, review.StoreIncluded), review.LogHint, review.Remedy} {
+		"Backup scope: " + review.Database.BackupScope()}
+	if review.Database.Essential {
+		lines = append(lines, "Essential restore: run history starts empty.")
+	}
+	lines = append(lines, fmt.Sprintf("Database schema: %d; installation Secrets: %d; store snapshot: %t", review.Database.Schema, review.Secrets, review.StoreIncluded), review.LogHint, review.Remedy)
+	for _, line := range lines {
 		if err := writeWrapped(out, line); err != nil {
 			return err
 		}
