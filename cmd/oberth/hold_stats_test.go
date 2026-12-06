@@ -46,21 +46,29 @@ func checkHoldStatsCLI(t *testing.T, output string) {
 func assertHoldStatsOutput(t *testing.T, output, text string) {
 	t.Helper()
 	if output == "json" {
-		var got apicontract.RunHoldStats
-		if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 || got.Totals.FailedStepsWithoutRecordedHold != 2 || got.CoveredThrough == nil || len(got.Totals.UnrecordedHoldReasons) != 1 || got.Totals.UnrecordedHoldReasons[0] != (model.AssistReasonCount{Reason: "armed hold not recorded", Count: 2}) {
-			t.Fatal(text, err)
-		}
+		assertHoldStatsJSON(t, text)
 		return
 	}
-	for _, want := range []string{"Holds offered: 5", "Failed steps without a recorded hold (offer unknown): 2", "armed hold not recorded: 2", "Median pickup to resume: unknown", "covered through 2026-11-16T11:00:00Z", "2h0m0s total; 1h0m0s median (2 resumes", "Time saved is an estimate.", "refusal reasons recorded since unknown", "partial: row cap 1000 reached"} {
+	for _, want := range []string{"Holds offered: 5", "Failed steps without a recorded hold (offer unknown): 2", "Median pickup to resume: unknown", "covered through 2026-11-16T11:00:00Z", "2h0m0s total; 1h0m0s median (2 resumes", "Time saved is an estimate.", "refusal reasons recorded since unknown", "partial: row cap 1000 reached"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, text)
 		}
+	}
+	if strings.Contains(text, "armed hold not recorded: 2") != (output == "detail") {
+		t.Fatal("unrecorded breakdown requires detail", text)
 	}
 	if strings.Contains(text, "Repository:") != (output == "detail") {
 		t.Fatal("detail disclosure", text)
 	}
 	if strings.Contains(text, "Repeats within 60 s per run, actor, reason and step count once.") != (output == "detail") {
 		t.Fatal("refusal folding detail", text)
+	}
+}
+
+func assertHoldStatsJSON(t *testing.T, text string) {
+	t.Helper()
+	var got apicontract.RunHoldStats
+	if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 || got.Totals.FailedStepsWithoutRecordedHold != 2 || got.CoveredThrough == nil || len(got.Totals.UnrecordedHoldReasons) != 1 || got.Totals.UnrecordedHoldReasons[0] != (model.AssistReasonCount{Reason: "armed hold not recorded", Count: 2}) {
+		t.Fatal(text, err)
 	}
 }

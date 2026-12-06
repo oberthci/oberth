@@ -20,7 +20,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 	}
 	var text string
 	text += fmt.Sprintf("Fix-resume stats: %s to %s\n", stats.Since.Format(time.RFC3339), stats.Until.Format(time.RFC3339))
-	text += holdStatsRows(stats.Totals)
+	text += holdStatsRows(stats.Totals, detail)
 	text += "Time saved is an estimate.\n"
 	if stats.CoveredThrough != nil {
 		text += "covered through " + stats.CoveredThrough.Format(time.RFC3339Nano) + "\n"
@@ -46,21 +46,23 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 		text += "Time saved: for each confirmed resume in a run that later passed, held failed attempt start minus run start.\n"
 		text += "Missing, replaced or inconsistent timestamps are unknown and excluded; median averages the middle pair.\n"
 		for _, repo := range stats.Repositories {
-			text += "\nRepository: " + safeDisplay(repo.Repo) + "\n" + holdStatsRows(repo.AssistStatsCounts)
+			text += "\nRepository: " + safeDisplay(repo.Repo) + "\n" + holdStatsRows(repo.AssistStatsCounts, true)
 		}
 	}
 	_, err = io.WriteString(out, text)
 	return err
 }
 
-func holdStatsRows(c model.AssistStatsCounts) string {
+func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	s := fmt.Sprintf("Assisted runs with a failed step: %d\nHolds offered: %d\nHolds not offered: %d\n", c.AssistedFailedRuns, c.HoldsOffered, c.HoldsNotOffered)
 	for _, r := range c.NotOfferedReasons {
 		s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
 	}
 	s += fmt.Sprintf("Failed steps without a recorded hold (offer unknown): %d\n", c.FailedStepsWithoutRecordedHold)
-	for _, r := range c.UnrecordedHoldReasons {
-		s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
+	if detail {
+		for _, r := range c.UnrecordedHoldReasons {
+			s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
+		}
 	}
 	s += fmt.Sprintf("Exec sessions: %d\nResumes: %d\nResumed runs that passed: %d\nResumed runs that failed again: %d\nResumed runs with unknown outcome: %d\n", c.ExecSessions, c.Resumes, c.ResumedPassedRuns, c.ResumedFailedRuns, c.ResumedUnknownRuns)
 	s += fmt.Sprintf("Patches captured: %d\nReleased or abandoned holds: %d\nExpired holds: %d\n", c.PatchesCaptured, c.ReleasedHolds, c.ExpiredHolds)
