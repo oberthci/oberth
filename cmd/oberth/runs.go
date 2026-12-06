@@ -93,7 +93,7 @@ func renderRunFindings(out io.Writer, run map[string]any) error {
 			continue
 		}
 		for _, line := range []string{"Warning " + publicText(finding["path"]) + ": " + publicText(finding["reason"]), publicText(finding["remedy"])} {
-			if err := writeWrapped(out, line); err != nil {
+			if err := writeWrapped(out, strings.ReplaceAll(safeDisplay(line), "\n", " ")); err != nil {
 				return err
 			}
 		}
