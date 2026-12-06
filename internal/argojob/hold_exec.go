@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -35,6 +36,7 @@ type HoldExecRequest struct {
 }
 type ExecResult struct {
 	Stdout, Stderr string
+	Remedy         string
 	ExitCode       int
 	Truncated      bool
 }
@@ -124,6 +126,9 @@ func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, command []st
 	}
 	if f.Type == "exit" && command[1] == "exec" || f.Type == "closed" && command[1] == "release" {
 		result.ExitCode = holdFrameCode(f)
+		if command[1] == "exec" {
+			result.Remedy = execOutputRemedy(result)
+		}
 		return result, nil
 	}
 	if f.Type == "timeout" {
@@ -135,6 +140,17 @@ func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, command []st
 		return result, execFailure(result, publicerr.InvalidInput, err)
 	}
 	return result, notHeld(err)
+}
+
+func execOutputRemedy(result ExecResult) string {
+	if result.ExitCode <= 0 {
+		return ""
+	}
+	diagnostic := strings.ToLower(result.Stderr + "\n" + result.Stdout)
+	if strings.Contains(diagnostic, "permission denied") || strings.Contains(diagnostic, "read-only file system") {
+		return "For /work/src outputs: cat f > f.tmp && mv f.tmp f; then rerun the generator in this hold."
+	}
+	return ""
 }
 
 func completeHoldReply(f holdFrame, h model.LiveHold, command []string, err error) bool {

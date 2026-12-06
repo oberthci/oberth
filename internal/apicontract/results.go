@@ -92,6 +92,7 @@ type HoldPage struct {
 type ExecResult struct {
 	Stdout    string `json:"stdout"`
 	Stderr    string `json:"stderr"`
+	Remedy    string `json:"remedy,omitempty"`
 	ExitCode  int    `json:"exit_code"`
 	Truncated bool   `json:"truncated"`
 }

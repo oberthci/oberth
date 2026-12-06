@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/argojob"
@@ -13,6 +15,53 @@ import (
 func TestExecRequiresItsOwnCompleteReply(t *testing.T) {
 	for _, mode := range []string{"missing", "lost", "malformed", "transport", "operation", "generation", "wrong-exit"} {
 		t.Run(mode, func(t *testing.T) { checkIncompleteExecReply(t, mode) })
+	}
+}
+
+func TestExecPermissionRemedyNeedsConfirmedFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		code       int
+		stdout     bool
+		lost       bool
+		want       bool
+	}{
+		{"python absolute", "PermissionError: [Errno 13] Permission denied: '/work/src/index.json'", 1, false, false, true},
+		{"python relative", "PermissionError: [Errno 13] Permission denied: 'index.json'", 1, false, false, true},
+		{"shell", "sh: /work/src/index.json: permission denied", 2, false, false, true},
+		{"read-only", "/work/src/index.json: Read-only file system", 1, false, false, true},
+		{"stdout", "Permission denied: /work/src/index.json", 1, true, false, true},
+		{"success", "Permission denied: /work/src/index.json", 0, false, false, false},
+		{"uncertain", "Permission denied: /work/src/index.json", 1, false, true, false},
+		{"unrelated", "ValueError: /work/src/index.json", 1, false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, p, b := inspectFixture(t)
+			e := argojob.New(c)
+			holds, err := e.Holds(t.Context(), b)
+			compositionOK(t, err)
+			prior := p.ExecFunc
+			p.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+				if q.Command[1] == "status" {
+					return prior(ctx, q)
+				}
+				output := q.Err
+				if tc.stdout {
+					output = q.Out
+				}
+				_, _ = io.WriteString(output, tc.text+"\n")
+				if tc.lost {
+					return errors.New("reply lost")
+				}
+				generation, id := frameIdentity(q.Command)
+				_, _ = fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"exit\",\"code\":%d,\"generation\":%d,\"operation_id\":%q}\n", tc.code, generation, id)
+				return nil
+			}
+			out, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: b, Hold: holds[0], Command: []string{"python3", "generate.py"}, BeforeExec: func(context.Context) error { return nil }})
+			if (err != nil) != tc.lost || (out.Remedy != "") != tc.want || !strings.Contains(out.Stdout+out.Stderr, tc.text) {
+				t.Fatal("wrong permission remedy or lost output", out, err)
+			}
+		})
 	}
 }
 

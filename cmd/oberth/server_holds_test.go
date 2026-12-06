@@ -35,7 +35,7 @@ func newHoldProbe(t *testing.T) *holdNativeProbe {
 		run:     stateport.Run{RunSummary: stepmodel.RunSummary{ID: "admitted-run"}},
 		binding: nativebinding.RunBinding{Workflow: nativebinding.Object{Namespace: "runs", Name: "native-workflow", UID: "workflow-uid"}, RepositoryID: 7, RunID: "admitted-run", Revision: sourcecontract.Revision{Repository: "team/widget", Commit: "exact-commit"}, Ref: "refs/heads/topic", Trigger: "branch", Identity: "sealed-identity", SpecSHA256: "sealed-spec"},
 		hold:    model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, RunID: "admitted-run", Step: "build", NodeID: "selected-node", PodUID: "selected-pod-uid", HeldSince: time.Date(2026, 11, 18, 1, 0, 0, 0, time.UTC), TTLSeconds: 300}, PodName: "selected-pod", RemainingMS: 1500, AvailabilityUnknown: true},
-		result:  argojob.ExecResult{Stdout: "out", Stderr: "detail", ExitCode: 23, Truncated: true},
+		result:  argojob.ExecResult{Stdout: "out", Stderr: "detail", Remedy: "For /work/src outputs: cat f > f.tmp && mv f.tmp f; then rerun the generator in this hold.", ExitCode: 23, Truncated: true},
 	}
 }
 func (p *holdNativeProbe) Find(_ context.Context, r stateport.Run) (nativebinding.RunBinding, bool, error) {
@@ -82,7 +82,7 @@ func TestHoldNativeAdapterPreservesSelectionAndResult(t *testing.T) {
 		}
 		q := apicontract.RunHoldExecArgs{ID: p.run.ID, Step: "different-selector", Argv: []string{"printf", "value with spaces"}, TimeoutS: 37}
 		result, got := h.Exec(t.Context(), p.run, p.hold, service.HoldInspection{Args: q, BeforeExec: func(context.Context) error { return fault }})
-		want := apicontract.ExecResult{Stdout: p.result.Stdout, Stderr: p.result.Stderr, ExitCode: 23, Truncated: true}
+		want := apicontract.ExecResult{Stdout: p.result.Stdout, Stderr: p.result.Stderr, Remedy: p.result.Remedy, ExitCode: 23, Truncated: true}
 		if !errors.Is(got, err) || result != want {
 			t.Fatal("native result changed", result, got)
 		}

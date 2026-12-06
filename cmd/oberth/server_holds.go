@@ -52,7 +52,7 @@ func (h heldRuns) Exec(ctx context.Context, r stateport.Run, hold model.LiveHold
 		return apicontract.ExecResult{}, err
 	}
 	out, err := h.native.HoldExec(ctx, argojob.HoldExecRequest{Binding: b, Hold: hold, Command: q.Args.Argv, Timeout: time.Duration(q.Args.TimeoutS) * time.Second, BeforeExec: q.BeforeExec})
-	return apicontract.ExecResult{Stdout: out.Stdout, Stderr: out.Stderr, ExitCode: out.ExitCode, Truncated: out.Truncated}, err
+	return apicontract.ExecResult{Stdout: out.Stdout, Stderr: out.Stderr, Remedy: out.Remedy, ExitCode: out.ExitCode, Truncated: out.Truncated}, err
 }
 
 func (h heldRuns) Resume(ctx context.Context, r stateport.Run, hold model.LiveHold, q service.HoldResumption) error {

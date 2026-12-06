@@ -66,6 +66,9 @@ func checkHoldExecExit(t *testing.T, code int, format string) {
 
 	b := fake.Bindings()
 	result := apicontract.ExecResult{Stdout: "inspection output", Stderr: "inspection diagnostic", ExitCode: code}
+	if code != 0 {
+		result.Remedy = "For /work/src outputs: cat f > f.tmp && mv f.tmp f; then rerun the generator in this hold."
+	}
 	b.RunHoldExec.Handler = &fake.Handler[apicontract.RunHoldExecArgs, apicontract.ExecResult]{Value: result}
 	app, out, diagnostic := fixture(t, b)
 	args := []string{"run", "hold", "exec", "--id", "deadbeef", "--argv", `["pwd"]`, "--reason", "inspect failure"}
@@ -78,6 +81,9 @@ func checkHoldExecExit(t *testing.T, code int, format string) {
 	}
 	if got := app.run(t.Context(), args); got != want {
 		t.Fatalf("exit=%d want=%d out=%s diagnostic=%s", got, want, out, diagnostic)
+	}
+	if format == "text" && result.Remedy != "" && !strings.Contains(strings.Join(strings.Fields(out.String()), " "), result.Remedy) {
+		t.Fatal("exec remedy missing", out)
 	}
 	if format == "json" {
 		raw, _ := json.Marshal(result)
