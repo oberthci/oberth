@@ -74,6 +74,11 @@ func (r *holdReads) Run(ctx context.Context, id string) (stateport.Run, error) {
 	return r.RunStore.Run(ctx, id)
 }
 
+func (r *holdReads) ResolveRun(ctx context.Context, scope []string, id string) (stateport.Run, error) {
+	r.full++
+	return r.RunStore.ResolveRun(ctx, scope, id)
+}
+
 func TestLiveHoldListSuppliesAdmissionWithoutFallbackRead(t *testing.T) {
 	t.Parallel()
 	f := heldFixture(t)

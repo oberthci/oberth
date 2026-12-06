@@ -147,7 +147,7 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 	// Active assisted runs need the sealed admission for live hold discovery.
 	// Supplying it here avoids native candidate decompression and a fallback read.
 	if r.Origin.AssistRequested && !terminal(r.Status) {
-		r, err = s.c.Runs.Run(ctx, r.ID)
+		r, err = s.c.Runs.ResolveRun(ctx, []string{r.Repo}, r.ID)
 		if err != nil {
 			return nil, err
 		}
