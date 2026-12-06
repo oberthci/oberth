@@ -16,8 +16,8 @@ func TestDocumentationCatalogue(t *testing.T) {
 		t.Skip("documentation catalogue export is opt-in")
 	}
 	r := &Registry{entries: map[string]Tool{}}
-	for _, definition := range apicontract.Definitions(apicontract.Bindings{}) {
-		r.entries[definition.Name] = bindDefinition(definition)
+	for _, entry := range builtinTools(apicontract.Bindings{}) {
+		r.entries[entry.meta.Name] = entry
 	}
 	r.cacheListings()
 	if _, err := fmt.Printf("%s\n", r.listWire(apicontract.Caller{Actor: actor.Actor{Admin: true}})); err != nil {

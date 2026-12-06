@@ -4,15 +4,18 @@ import "github.com/oberthci/oberth/internal/apicontract"
 
 // Builtin binds the pure declaration table to its typed service handlers.
 func Builtin(b apicontract.Bindings) (*Registry, error) {
-	definitions := apicontract.Definitions(b)
-	entries := make([]Tool, 0, len(definitions))
-	for _, d := range definitions {
-		entries = append(entries, bindDefinition(d))
-	}
-	r, err := NewRegistry(entries)
+	r, err := NewRegistry(builtinTools(b))
 	if err != nil {
 		return nil, err
 	}
 	r.events = b.EventsWait.Handler
 	return r, nil
+}
+
+func builtinTools(b apicontract.Bindings) []Tool {
+	entries := []Tool{}
+	for _, d := range apicontract.Definitions(b) {
+		entries = append(entries, bindDefinition(d))
+	}
+	return entries
 }
