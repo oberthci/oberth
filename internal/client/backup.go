@@ -47,9 +47,10 @@ func (c *Client) DatabaseBackup(ctx context.Context, maxBytes int64) (io.ReadClo
 func DatabaseBackupRefusal(body []byte, status int, maxBytes int64) error {
 	// The old strict endpoint accepts only an empty object. Only diagnose the
 	// compatibility case when this request actually included a producer limit.
-	var wire struct{ Code, ID, Reason string }
+	var wire struct{ Code, Reason, Detail string }
 	if status == http.StatusBadRequest && maxBytes != 0 && json.Unmarshal(body, &wire) == nil &&
-		(wire.Code == "input" || wire.Code == string(publicerr.InvalidInput) && (wire.ID == "input" || wire.Reason == "Invalid request arguments.")) {
+		wire.Code == string(publicerr.InvalidInput) &&
+		(wire.Reason == "Invalid request arguments." || wire.Reason == "A JSON field is unknown." && strings.HasPrefix(wire.Detail, `Unknown field "max_database_bytes";`)) {
 		const recovery = "copy the stopped database volume, then upgrade with --no-backup"
 		refusal := publicerr.New(publicerr.InvalidInput, "server too old for backup limit", recovery, nil)
 		refusal.ID = "backup-limit-unsupported"

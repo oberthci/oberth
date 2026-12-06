@@ -167,7 +167,7 @@ func inspectArchive(ctx context.Context, options stateport.Options, in io.Reader
 		return stateport.BackupReport{}, nil, databaseError(err)
 	}
 	defer func() { resultErr = errors.Join(resultErr, file.Close()) }()
-	target := archiveInspection{database: file, pins: &pins, verify: func(ctx context.Context, options stateport.Options) (stateport.BackupReport, error) {
+	target := archiveInspection{database: file, space: spaceGuard{parent: stage, path: file.Name(), free: freeBytes}, pins: &pins, verify: func(ctx context.Context, options stateport.Options) (stateport.BackupReport, error) {
 		return verifyDatabase(ctx, filepath.Join(stage, "oberth.sqlite"), options)
 	}}
 	report, err = inspectArchiveTo(ctx, options, in, target)
@@ -176,6 +176,7 @@ func inspectArchive(ctx context.Context, options stateport.Options, in io.Reader
 
 type archiveInspection struct {
 	database io.Writer
+	space    spaceGuard
 	pins     *[]byte
 	verify   func(context.Context, stateport.Options) (stateport.BackupReport, error)
 	recorded bool
@@ -185,7 +186,7 @@ func inspectArchiveTo(ctx context.Context, options stateport.Options, in io.Read
 	limit, _ := options.Limit()
 	counter := contextReader{ctx, io.LimitReader(in, limit+hostPinsLimit+(64<<10)+1)}
 	reader := tar.NewReader(counter)
-	item, err := extractDatabase(ctx, reader, target.database, limit)
+	item, err := extractDatabase(ctx, reader, target, limit)
 	if err != nil {
 		return stateport.BackupReport{}, err
 	}
@@ -230,7 +231,7 @@ func recordedArchiveOptions(options stateport.Options, m manifest) (stateport.Op
 	return options, nil
 }
 
-func extractDatabase(ctx context.Context, reader *tar.Reader, out io.Writer, limit int64) (member, error) {
+func extractDatabase(ctx context.Context, reader *tar.Reader, target archiveInspection, limit int64) (member, error) {
 	header, err := reader.Next()
 	if err != nil {
 		return member{}, refuse(damagedArchive, err)
@@ -241,8 +242,13 @@ func extractDatabase(ctx context.Context, reader *tar.Reader, out io.Writer, lim
 	if header.Size > limit {
 		return member{}, sizeError(header.Size, limit)
 	}
+	guard := target.space
+	guard.size = header.Size
+	if err := guard.check(); err != nil {
+		return member{}, err
+	}
 	hash := sha256.New()
-	n, err := io.CopyN(io.MultiWriter(out, hash), contextReader{ctx, reader}, header.Size)
+	n, err := io.CopyN(io.MultiWriter(target.database, hash), contextReader{ctx, reader}, header.Size)
 	if err != nil {
 		return member{}, archiveError(err)
 	}

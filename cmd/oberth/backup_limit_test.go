@@ -18,6 +18,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/strictjson"
 	"helm.sh/helm/v3/pkg/chart/loader"
 )
 
@@ -201,7 +202,16 @@ func TestRestoreDatabaseUsesHardDatabaseCeiling(t *testing.T) {
 func TestOldServerBackupLimitRefusalRendersWithoutDetail(t *testing.T) {
 	const reason = "server too old for backup limit"
 	const recovery = "copy the stopped database volume, then upgrade with --no-backup"
-	source := client.DatabaseBackupRefusal([]byte(`{"code":"invalid_input","reason":"Invalid request arguments.","remedy":"Use the declared fields and limits for this operation."}`), 400, 2<<30)
+	var args struct{}
+	decodeErr := strictjson.DecodeStrictObject([]byte(`{"max_database_bytes":2147483648}`), &args, apicontract.AdminBytes)
+	if decodeErr == nil {
+		t.Fatal("old admin route accepted a limit")
+	}
+	body, err := json.Marshal(publicerr.Classify(decodeErr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := client.DatabaseBackupRefusal(body, 400, 2<<30)
 	_, options := restoreDatabaseFixture(t)
 	identity, err := age.GenerateX25519Identity()
 	if err != nil {

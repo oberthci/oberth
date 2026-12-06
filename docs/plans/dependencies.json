@@ -1762,7 +1762,8 @@
       "internal/actor",
       "internal/api",
       "internal/api/fake",
-      "internal/apicontract"
+      "internal/apicontract",
+      "internal/strictjson"
     ],
     "cmd/oberth-release": [
       "internal/admissioncontract",

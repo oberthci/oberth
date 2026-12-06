@@ -89,12 +89,12 @@ func (b *Backup) inspect(ctx context.Context, options stateport.Options, in io.R
 	if err := backupInput(ctx, options, in != nil); err != nil {
 		return report, err
 	}
-	file, cleanup, err := anonymousInspection(filepath.Dir(b.path), options)
+	file, guard, cleanup, err := anonymousInspection(filepath.Dir(b.path), options)
 	if err != nil {
 		return report, err
 	}
 	defer func() { resultErr = errors.Join(resultErr, cleanup()) }()
-	return inspectArchiveTo(ctx, options, in, archiveInspection{database: file, recorded: recorded, verify: func(ctx context.Context, options stateport.Options) (stateport.BackupReport, error) {
+	return inspectArchiveTo(ctx, options, in, archiveInspection{database: file, space: guard, recorded: recorded, verify: func(ctx context.Context, options stateport.Options) (stateport.BackupReport, error) {
 		return verifyInspection(ctx, file, options)
 	}})
 }
