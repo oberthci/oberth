@@ -71,6 +71,7 @@ func (a *assistAccumulator) add(f AssistStatsRun) {
 
 func (a *assistAccumulator) failures(f AssistStatsRun) {
 	r := f.Run
+	r.Assistance.Cycles = f.Cycles
 	failed := statsFailedSteps(f)
 	if len(failed) > 0 {
 		a.counts.AssistedFailedRuns++

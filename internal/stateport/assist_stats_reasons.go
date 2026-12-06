@@ -1,12 +1,18 @@
 package stateport
 
 import (
+	"slices"
+
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // HoldNotOfferedReason explains a native failure only without prior hold evidence.
 func HoldNotOfferedReason(r Run, s stepmodel.RunStep) string {
+	// Steps covers recorded cycles beyond the bounded history page.
+	if slices.Contains(r.Assistance.Steps, s.Path) || slices.ContainsFunc(r.Assistance.Cycles, func(c model.AssistCycle) bool { return c.Step == s.Path }) {
+		return ""
+	}
 	if s.Status == stepmodel.StepFailed && s.FailureClass == stepmodel.FailureDeadline && observedHoldReason(r, s.Path) == "" {
 		return "step timed out"
 	}

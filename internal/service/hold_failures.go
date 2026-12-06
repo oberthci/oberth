@@ -6,6 +6,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func (s *Service) failedHoldRows(ctx context.Context, r stateport.Run, rows []model.LiveHold) ([]model.LiveHold, error) {
@@ -13,6 +14,13 @@ func (s *Service) failedHoldRows(ctx context.Context, r stateport.Run, rows []mo
 		return rows, nil
 	}
 	steps, err := s.c.Runs.Steps(ctx, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(steps, func(step stepmodel.RunStep) bool { return stateport.HoldNotOfferedReason(r, step) != "" }) {
+		return rows, nil
+	}
+	r.Assistance, err = s.c.HoldStore.AssistHistory(ctx, r.ID, 0, 1)
 	if err != nil {
 		return nil, err
 	}

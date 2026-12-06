@@ -21,10 +21,7 @@ func TestHoldListDeadlineFailureRealStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding := nativebinding.RunBinding{RunID: r.ID, RepositoryID: r.RepositoryID, Revision: sourcecontract.Revision{Repository: r.Repo, Commit: *r.CommitSHA}, Ref: r.Ref, Trigger: string(r.Origin.Trigger), Identity: r.Admission.Digest, SpecSHA256: r.Admission.SpecDigest, Workflow: nativebinding.Object{Namespace: "runs", Name: "workflow", UID: "uid"}}
-	if err = db.BindWorkflow(t.Context(), stateport.Action{Actor: caller().Identity}, binding); err != nil {
-		t.Fatal(err)
-	}
+	bindDeadlineRun(t, db, r)
 	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
 	if err != nil {
 		t.Fatal(err)
@@ -70,5 +67,13 @@ func assertDeadlineListStats(t *testing.T, db *store.Store, r stateport.Run) {
 	stats, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour), Repositories: []string{r.Repo}})
 	if err != nil || stats.Totals.HoldsNotOffered != 1 || !reflect.DeepEqual(stats.Totals.NotOfferedReasons, []model.AssistReasonCount{{Reason: "step timed out", Count: 1}}) {
 		t.Fatal("hold list and stats disagree", stats, err)
+	}
+}
+
+func bindDeadlineRun(t *testing.T, db *store.Store, r stateport.Run) {
+	t.Helper()
+	binding := nativebinding.RunBinding{RunID: r.ID, RepositoryID: r.RepositoryID, Revision: sourcecontract.Revision{Repository: r.Repo, Commit: *r.CommitSHA}, Ref: r.Ref, Trigger: string(r.Origin.Trigger), Identity: r.Admission.Digest, SpecSHA256: r.Admission.SpecDigest, Workflow: nativebinding.Object{Namespace: "runs", Name: "workflow", UID: "uid"}}
+	if err := db.BindWorkflow(t.Context(), stateport.Action{Actor: caller().Identity}, binding); err != nil {
+		t.Fatal(err)
 	}
 }

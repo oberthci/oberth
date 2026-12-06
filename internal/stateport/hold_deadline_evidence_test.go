@@ -33,3 +33,20 @@ func TestHoldDeadlineEvidencePrecedence(t *testing.T) {
 		}
 	}
 }
+
+func TestHoldDeadlineCycleEvidence(t *testing.T) {
+	for _, history := range []model.AssistHistory{
+		{Cycles: []model.AssistCycle{{Step: "build"}}},
+		{Steps: []string{"build"}},
+	} {
+		r := Run{Assistance: history}
+		step := stepmodel.RunStep{Path: "build", Status: stepmodel.StepFailed, FailureClass: stepmodel.FailureDeadline}
+		if HoldNotOfferedReason(r, step) != "" {
+			t.Fatal("recorded cycle lost precedence", history)
+		}
+		step.Path = "sibling"
+		if HoldNotOfferedReason(r, step) != "step timed out" {
+			t.Fatal("sibling cycle suppressed deadline", history)
+		}
+	}
+}
