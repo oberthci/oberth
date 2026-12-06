@@ -32,7 +32,7 @@ Use the printed path for accounts/releases; [bind](agents.md#install-invite-and-
 Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes sources and agent waits.
 Chart: `sourceDelivery.concurrentRuns`; upgrades keep choices; 4 resets. Review shows size changes;
 admission is independent. Older charts accept omitted/default sizes; other sizes need support.
-Install/upgrade: `--logs-budget-bytes N` saves `logs.retention_budget_bytes` (default 2GiB).
+Install/upgrade: `--logs-budget-bytes N` sets chart `logs.retention_budget_bytes` (default 2GiB).
 All bodies count; readiness/handoff/hourly trim eligible bodies. Protected logs may exceed budget.
 A*544MiB + budget + 2GiB state/evidence + 2GiB spools/mirrors/scratch must fit `storage.size`.
 A=3*ceil(N/16). Add index disk; expand PVCs or lower budget/N. Status warns at 80% retained bytes.
@@ -145,8 +145,8 @@ schedules with the restored release before resuming them.
 Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator public login keys.
 The writer checks members while encrypting to the public age recipient in `oberth-backup-signing`.
 It signs `<archive>.manifest.json` (name/hashes/digest); ConfigMap mismatches refuse. Profile keeps
-`backup_public_key`. Copy both off-machine unrenamed; save SHA256 apart. Local hard links, no
-overwrite; 1 GiB limit. `--dry-run` previews; `--database-only`/pre-upgrade omit store data/Secrets.
+`installation.json.backup_public_key`. Copy both off-machine unrenamed; save SHA256 apart.
+`--dry-run` previews. Hard links, no overwrite; 1 GiB. Database-only/pre-upgrade omit store/Secrets.
 `oberth restore --from <archive> --identity-file <private-age-file> --dry-run` reviews offline.
 `oberth backup verify` uses these inputs: `--backup-profile <name>` or `--sha256 <saved-digest>`.
 Restore with the same or a newer release. v0.30.17 cannot read archives with forge host pins;
@@ -157,8 +157,8 @@ material. Database-only backups cannot restore store values; keep originals to p
 `--output json` warnings exit 0: optional `warning` has `code`, `reason`, `remedy`, optional `id`,
 `context`, `detail`; also on standard error; clean and dry-run results omit `warning`.
 `oberth backup --directory <dir> --keep 7` prunes signed verified full copies on success (1–1000);
-other names/links/unsigned copies stay. `--database-only` refuses `--keep`. Signed `installation_id`
-is the backup signing public key; foreign archives need `--allow-shared-directory`, keeping others.
+`--database-only` refuses `--keep`. Signed `manifest.installation_id` is the signing public key.
+Foreign copies need `--allow-shared-directory`; other names/links/unsigned copies stay.
 Before upgrade, reapply schedules with this client’s `backup --print-schedule`; finish old Jobs.
 `oberth backup --print-schedule` prints [CronJob and scoped RBAC](backup-schedule.yaml). Edit image,
 PVC/schedule; apply in the Restricted server namespace. No profile/kubeconfig/decryption key is
@@ -245,7 +245,7 @@ kubectl --context "$context" -n "$namespace" delete configmap oberth-backup
 ```
 ### Retained pipeline namespace
 A pre-existing pipeline namespace keeps step ServiceAccounts and run objects after Helm removal. Set
-`pipeline_namespace` to the reviewed name; remove only by these labels, never by name patterns:
+`$pipeline_namespace` to the reviewed name; remove only by these labels, never by name patterns:
 ```sh
 instance="workflows.argoproj.io/controller-instanceid=$namespace"
 kubectl --context "$context" -n "$pipeline_namespace" delete cronworkflows.argoproj.io \

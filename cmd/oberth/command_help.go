@@ -4,6 +4,8 @@ import (
 	"flag"
 	"slices"
 	"strings"
+
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func (a application) bespokeHelp(words []string) (int, bool) {
@@ -24,6 +26,11 @@ func (a application) bespokeHelp(words []string) (int, bool) {
 	}
 	if row, ok := installationCommandFor(words); ok {
 		return a.nativeHelp(nativeHelpRequest{installationSynopsis(row.name), row.summary, installationFlags(row.name), false}), true
+	}
+	if helpPrefix(words, "restore-database") {
+		var destination string
+		flags := restoreDatabaseFlags(&destination, &stateport.Options{})
+		return a.nativeHelp(nativeHelpRequest{flags.Name() + " [flags]", commandCatalogue()[flags.Name()].Summary, flags, false}), true
 	}
 	if helpPrefix(words, "version") {
 		name := "version"

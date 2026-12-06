@@ -54,7 +54,7 @@ release, before the run; that uses the version: rerun a failed run or release th
 Only an administrator may rerun a release run; agents can release the next version.
 
 Edit [resources](../.oberth/pipeline-resources.yaml): storage and HTTPS origin; apply in the
-pipeline namespace. Set both release.yaml mutexes to `upstream/org/repo/release-publish`.
+pipeline namespace. Set both .oberth/release.yaml mutexes to `upstream/org/repo/release-publish`.
 Semaphores are refused. Caches need uid/gid 65534 access. Then grant:
 ```sh
 oberth access allow --kind pvc --tier ci '<repo>' 'build-cache'
@@ -90,7 +90,8 @@ Only the push step mounts a read-only 3600-second identity. `oberth-release regi
 exchanges it with STS, impersonates the writer for one hour and writes a private login in memory.
 Exchange failure stops the push; no stored registry login is used. The release needs two secrets:
 
-- `oberth/data/release/signing` (step `release-files-signed`): the pinned private `release.key`.
+- `oberth/data/release/signing` (step `release-files-signed`): the pinned private
+  `$RELEASE_WORK/release.key`.
 - `oberth/data/release/github-token` (steps `release-published-immutable` and
   `latest-advanced-monotonic`): a token with read/write contents on this repository only.
 

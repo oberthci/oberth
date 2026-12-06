@@ -54,9 +54,7 @@ history/provenance. Escaping can enlarge requests. Oberth never truncates. The s
 4096 bytes for lifecycle metadata and shortens to 126976 projected bytes: retain body first, then
 newest history, dropping oldest entries first without reordering survivors. End the body with a
 sentence saying it was shortened at export and full text remains in the previous installation
-under the same number. [losses.jsonl](examples/losses.jsonl) shows the separate shortening record:
-`id`, `original_bytes`, `kept_bytes`, `entries_dropped`, `original_body_bytes`, `kept_body_bytes`,
-`full_text_location`. This is not import input. Record kind changes even without shortening.
+under the same number. [Loss records](examples/losses.jsonl) aren't input; record kind changes too.
 
 Blank lines, null records, arrays, unknown fields, invalid UTF-8 and trailing JSON refuse. One
 final newline is optional. Field names are case-insensitive; last duplicate fields win; null acts

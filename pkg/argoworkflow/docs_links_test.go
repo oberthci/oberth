@@ -2,10 +2,12 @@ package argoworkflow
 
 import (
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -21,9 +23,38 @@ func documentationPages(t *testing.T) []string {
 	return append([]string{"../../README.md"}, pages...)
 }
 
+func documentationReferences(t *testing.T) []string {
+	t.Helper()
+	pages := documentationPages(t)
+	for _, root := range []string{"../../docs/examples", "../../internal/api/skills", "../../agent/skills"} {
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !entry.IsDir() && filepath.Ext(path) == ".md" {
+				pages = append(pages, path)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return pages
+}
+
+func TestDocumentationReferenceCorpus(t *testing.T) {
+	pages := documentationReferences(t)
+	for _, file := range []string{"../../internal/api/skills/oberth-ci/SKILL.md", "../../internal/api/skills/oberth-ci/references/patch.md", "../../agent/skills/oberth/references/cli.md"} {
+		if !slices.Contains(pages, file) {
+			t.Errorf("documentation corpus omitted %s", file)
+		}
+	}
+}
+
 func TestDocumentationRelativeLinks(t *testing.T) {
 	t.Parallel()
-	for _, file := range documentationPages(t) {
+	for _, file := range documentationReferences(t) {
 		body, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)

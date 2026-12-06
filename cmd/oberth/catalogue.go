@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/stateport"
 	"reflect"
 	"slices"
 	"strings"
@@ -38,6 +39,9 @@ func commandCatalogue() map[string]commandSyntax {
 	}
 	rows["version"] = commandSyntax{Summary: "Print the build identity or database schema.", Flags: helpSyntax(map[string]int{versionFlags()[0]: 0})}
 	rows["mcp"] = commandSyntax{Summary: "Bridge agent tools over stdio with a pinned uplink profile.", Flags: helpSyntax(flagSyntax(mcpFlags()))}
+	var destination string
+	restoreFlags := restoreDatabaseFlags(&destination, &stateport.Options{})
+	rows[restoreFlags.Name()] = commandSyntax{Summary: "Restore a verified database stream to an absent path.", Flags: helpSyntax(flagSyntax(restoreFlags))}
 	rows["serve"] = commandSyntax{Summary: "Start the configured server.", Flags: helpSyntax(map[string]int{"--config": 1})}
 	rows["tool"] = commandSyntax{Summary: "Invoke a raw tool for agents or scripts.", Args: [2]int{1, 2}, Flags: transportSyntax(map[string]int{})}
 	rows["tool list"] = commandSyntax{Summary: "List raw tool names.", Flags: helpSyntax(map[string]int{})}
@@ -128,7 +132,7 @@ func commandGroup(name string) string {
 		}
 	}
 	switch strings.Fields(name)[0] {
-	case "admin", "access", "backup", "secret", "secretstore", "serve", "unseal", "upgrade", "rollback", "invite", "uplink", "repo":
+	case "admin", "access", "backup", "restore-database", "secret", "secretstore", "serve", "unseal", "upgrade", "rollback", "invite", "uplink", "repo":
 		return "Administration"
 	}
 	return "Daily use"

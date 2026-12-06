@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -59,4 +60,29 @@ func checkExistingDatabaseRestore(t *testing.T, destination string, replay func(
 			t.Fatal("database stream overwrote existing bytes", err)
 		}
 	}
+}
+
+func TestRestoreDatabaseHelpCatalogueUsesParser(t *testing.T) {
+	var destination string
+	flags := restoreDatabaseFlags(&destination, &stateport.Options{})
+	row, ok := commandCatalogue()[flags.Name()]
+	if !ok {
+		t.Fatal("documented database restore missing from help catalogue")
+	}
+	want := []string{"--destination", "--schema-identity", "--audit-domain", "--max-database-bytes"}
+	for name, arity := range row.Flags {
+		if name == "--help" || name == "-h" {
+			if arity != 0 {
+				t.Fatal("help consumes an argument")
+			}
+			continue
+		}
+		if !slices.Contains(want, name) || arity != 1 || flags.Lookup(name[2:]) == nil {
+			t.Fatalf("unexpected restore syntax: %s %d", name, arity)
+		}
+	}
+	if len(row.Flags) != len(want)+2 {
+		t.Fatal("restore flags missing from catalogue", row.Flags)
+	}
+	assertHumanHelp(t, flags.Name(), row)
 }

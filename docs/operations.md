@@ -86,7 +86,8 @@ oberth uplink revoke browser-reader --reason 'End browser access'
 ```
 Revocation cannot retract copied data. Issue bodies are plain text. An administrator closes a CI
 issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale after 24 hours unchanged
-(2 if `active`): `server.runtime.issue_stale_after_seconds`, `issue_active_stale_after_seconds`.
+(2 if `active`): `server.runtime.issue_stale_after_seconds`,
+`server.runtime.issue_active_stale_after_seconds`.
 ## Grants and secrets
 `oberth access list --repo <repo> --kind store_path --json` lists grants and `default_branch_only`;
 admins see `present`, `missing` or `unknown`. `--default-branch-only` on `access allow` or
@@ -99,8 +100,8 @@ put that approval prints. Revoke invalid grants: `access revoke --repo <repo> --
 `access dismiss` handles pending requests. Declarations grant nothing; audit records requests.
 A `device` grant hands out a device; see [secret writes](pipelines.md#secrets-and-identity).
 Approve resource grants with the [recipe](pipelines.md#kubernetes-resources-and-virtual-machines).
-Admins delegate: `oberth access allow --kind release-rerun|release-identity --repo <repo> --identity
-<uplink>`; list/revoke same tuple (live scope). Only exact repositories are supported;
+Admins delegate `release-rerun`/`release-identity`: `oberth access allow --kind <kind> --repo <repo>
+--identity <uplink>`; list/revoke same tuple (live scope). Only exact repositories are supported;
 upstream-scoped delegations are unavailable. Latest failed release only; non-infra failures get one
 delegated rerun per tag (admin ones don't count). Exact plans and complete receipts (all retries)
 must prove no run of its ref reached publish/credentials. Unknown proof refuses.

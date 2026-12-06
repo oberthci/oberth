@@ -2,6 +2,7 @@
 import copy
 import json
 import functools
+import importlib.util
 import os
 import subprocess
 import tempfile
@@ -12,7 +13,9 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parent.parent
-FIELD_NAMES = set("after_id next_after_id timeout_s failed_step latest_id object_sha commit_sha timed_out retry_hint resumed_from after_task snapshot_needed holds_drained held_notices next_byte_offset pod_uid hold_generation assist_count patch_digest base_commit sha256 byte_offset max_bytes uplinks_may_promote default_ttl_seconds ttl_seconds assistance_exclusion exit_code expected_revision".split())
+spec = importlib.util.spec_from_file_location("docs_guard", ROOT / "hack/test_docs.py")
+docs_guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(docs_guard)
 
 
 @functools.lru_cache(maxsize=1)
@@ -143,17 +146,16 @@ def check_invocations(text, tools):
 def check_guidance(skill, instructions, commands=None):
     check_registration(skill)
     commands = command_table() if commands is None else commands
-    declarations = "\n".join(p.read_text() for p in (ROOT / "internal/apicontract").glob("*.go"))
-    tools = set(re.findall(r'tool:"([a-z_]+)"', declarations))
-    fields = set(re.findall(r'json:"([a-z][a-z0-9_]*)', declarations))
-    enums = (ROOT / "internal/stepmodel/enums.go").read_text()
-    actions = set(re.findall(r'Retry\w+\s+RetryAction\s+=\s+"([a-z_]+)"', enums))
+    tools, _ = docs_guard.api_catalogues()
+    events, enums = docs_guard.enum_catalogues()
+    declarations = (ROOT / "internal/stepmodel/enums.go").read_text()
+    actions = set(re.findall(r'Retry\w+\s+RetryAction\s+=\s+"([a-z_]+)"', declarations))
     for text in (skill, instructions):
         check_commands(text, commands)
         check_invocations(text, tools)
-        references = set(re.findall(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b", text))
-        if references - tools - fields - FIELD_NAMES - actions:
-            raise ValueError("unknown tool or field: " + str(references - tools - fields - FIELD_NAMES - actions))
+        errors = docs_guard.corpus_checks(text, commands, tools, events, enums)
+        if errors:
+            raise ValueError("; ".join(errors))
         # The host's prescribed Task-handle reads replace model timer loops.
         workflow = text
         if re.search(r"\bsleep\b|\bpoll(?:ing)?\b|every\s+(?:\d+\s*s\b|minute\b)|until (?:it passes|green)", workflow, re.I):
