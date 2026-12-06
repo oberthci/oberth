@@ -52,21 +52,13 @@ func checkPinWaitsForRefresh(t *testing.T) {
 		_, _, err := c.Pin(t.Context(), at)
 		pin <- err
 	}()
-	select {
-	case <-head:
-	case err := <-pin:
-		t.Fatal("pin ended before its live head reached the object barrier", err)
-	}
+	<-head
 	// The head read has answered. Start its missing object's real refresh,
 	// and hold only the import, after native Git and its pipe readers finish.
 	x.slow.release(t)
 	fetch := make(chan error, 1)
 	go func() { fetch <- c.Fetch(t.Context(), gittest.Repository) }()
-	select {
-	case <-snapshot:
-	case err := <-fetch:
-		t.Fatal("refresh ended before reaching its import barrier", err)
-	}
+	<-snapshot
 	synctest.Wait()
 	if !gitcache.FetchWaiterReady(c, gittest.Repository) {
 		t.Fatal("refresh did not consume pack progress before the pin's wait")
