@@ -9396,10 +9396,10 @@
     "docs/plans/c12-agent-client.md": "23aa2ee811e41ccb6da2f67f2847bd5905aac736be2d4460e7f727f53348be97",
     "docs/plans/c13-own-pipelines.md": "52630d466f5b25bef4ef01b57f6ef3fd83e197b9b5a9c7e3b19859a992e7a010",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "ce4d2524a680175f83a72502f54f18e9caec3d1408459865e7061632b80cd1a0",
+    "docs/plans/c2-service-actions-and-history.md": "87e687cdec02d1a1e6095d68bc2cbb131e177bcb4518b88d0390064bb9aef224",
     "docs/plans/c3-wiring-and-submission.md": "2004eb1e84c8cc075a065cd9af936a326518f4c8b99f1fe3dec135fc899e1a8b",
     "docs/plans/c4-admission-rules-and-plan.md": "56097528521c40df9a9577dd88cccb78a5a95ee2976d13d6c81d034128310ceb",
-    "docs/plans/c5-native-execution.md": "291d5f23d3fe238cb75e09cd6192faa899c3cbbeda4589e1cdd6ca9ba3189cbf",
+    "docs/plans/c5-native-execution.md": "af92a060fef70ff5666f7b0803caf821b784989a911fa3493b9d83ef5574a05b",
     "docs/plans/c6-source-delivery.md": "489b885e3f1cf74fc3cd2902d1175ecf95113d6da4b90d52fdd789f85595c31c",
     "docs/plans/c7-durable-state.md": "a86f92f9715f3cf45852df84a3bc2c5e41bdb1f6fb3692a72a924e432ec4296c",
     "docs/plans/c8-logs.md": "2c5881a78fc8ebf088f06476229acea32833fe64c677842e246e58a6448d9188",
@@ -11134,7 +11134,7 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. A scheduling deadline formats the retained Pod wait as a human duration and names its effective limiting request (including the Argo sidecar), preserves only allowlisted scheduler constraints, and advises lowering the CPU or memory request to typical use; placement constraints receive constraint guidance. Without scheduling evidence a native deadline says `step timed out` with `Scheduling state unavailable` (`TestSchedulingDeadlineDetailReachesRunAndLogs`). Public Detail and native timing use allowlisted typed facts bound to the recorded Workflow UID; only the selected step page reads receipts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work.",
+      "basis": "**Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. A scheduling deadline formats the retained Pod wait as a human duration and names its effective limiting request (including the Argo sidecar), preserves only allowlisted scheduler constraints, and advises lowering the CPU or memory request to typical use (both when both are short); placement constraints receive constraint guidance. Without scheduling evidence, host assignment or a prior Running/terminal observation, a native deadline says `step timed out` with `Scheduling state unavailable` (`TestSchedulingDeadlineDetailReachesRunAndLogs`). Public Detail and native timing use allowlisted typed facts bound to the recorded Workflow UID; only the selected step page reads receipts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with empty arrays. object_sha is accepted pushed identity; commit_sha is tested checkout identity. No alternate verdict or SHA aliases. Publication has its own pending/delivered/failed/abandoned state. Lost action replies never imply no work.",
       "rows": [
         {
           "category": "MCP tools",

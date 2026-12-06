@@ -310,6 +310,15 @@ func checkSchedulingDeadlineWithoutState(t *testing.T, mode string) {
 	in.Workflow.Status.Nodes[n.ID] = n
 	in.Previous, in.PreviousNodes, in.Pods = previous.Steps, previous.Nodes, nil
 	got := project(t, in).Steps[0]
+	if mode == "started" {
+		requireCollectedExecutionFailure(t, got)
+		return
+	}
+	requireDeadlineWithoutSchedulingState(t, got)
+}
+
+func requireDeadlineWithoutSchedulingState(t *testing.T, got stepmodel.RunStep) {
+	t.Helper()
 	if got.DisplayReason != "step timed out" || got.FailureClass != stepmodel.FailureDeadline || got.Diagnostic.Cause != "deadline" || got.Diagnostic.Source != "node" || got.Diagnostic.ResourceWait != nil {
 		t.Fatal("deadline without scheduling proof was mislabelled", got)
 	}

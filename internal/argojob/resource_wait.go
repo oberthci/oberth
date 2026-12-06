@@ -38,7 +38,7 @@ func schedulingDeadlineDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatu
 	}
 	fact, message := schedulingFact(in, n, pod)
 	if fact == nil {
-		if pod == nil {
+		if pod == nil && n.HostNodeName == "" && !previouslyRan(in, n) {
 			d.reason, d.class = reasonDeadline, stepmodel.FailureDeadline
 			d.fact = nativeDiagnostic(reasonDeadline, "", "node")
 		}
@@ -58,6 +58,18 @@ func schedulingDeadlineDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatu
 	d.fact = fact
 	d.detail = message
 	return d
+}
+
+// Native start time includes scheduling; prior Running or terminal evidence
+// excludes the fallback for an unobserved scheduling state.
+func previouslyRan(in projectionInput, n wf.NodeStatus) bool {
+	for _, old := range in.previous {
+		if old.Path == in.paths[n.ID].name && latestNode(old.Attempts) == n.ID &&
+			(old.Status == stepmodel.StepRunning || terminalStep(old.Status)) {
+			return true
+		}
+	}
+	return false
 }
 
 func unschedulableCondition(pod *core.Pod) *core.PodCondition {

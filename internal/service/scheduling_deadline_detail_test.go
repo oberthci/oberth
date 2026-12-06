@@ -156,3 +156,11 @@ func TestSchedulingDeadlineHumanDurationUsesFrozenEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestSchedulingDeadlineDetailNamesBothResourceShortages(t *testing.T) {
+	d := &stepmodel.NativeDiagnostic{Cause: "node_deadline", Source: "pod", ResourceWait: &stepmodel.ResourceWaitFact{Since: at().Add(-time.Hour), Resource: "cpu", Request: 3020}, Constraints: []string{"cpu", "memory"}}
+	got := service.NativeLogMeta(stepmodel.RunStep{DisplayReason: "Timed out waiting for CPU", Diagnostic: d, FinishedAt: new(at())}, logcontract.Meta{})
+	if !strings.Contains(got.Detail, "Lower the CPU and memory requests in YAML to typical use if appropriate.") || !strings.Contains(got.Detail, "Pod requested 3.02 CPU (including the Argo sidecar).") {
+		t.Fatal("combined shortages lost guidance or changed the retained request", got)
+	}
+}
