@@ -74,24 +74,43 @@ func assertHoldStatsJSON(t *testing.T, text string) {
 }
 
 func TestHoldStatsUnknownSavingsDetail(t *testing.T) {
-	for _, detail := range []bool{false, true} {
-		b := fake.Bindings()
-		c := model.AssistStatsCounts{TimeSavedUnknown: 1, TimeSavedUnknownReasons: []model.AssistReasonCount{{Reason: "hold outcome lost", Count: 1}}}
-		b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: apicontract.RunHoldStats{AssistStats: model.AssistStats{Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}}
-		app, out, diagnostic := fixture(t, b)
-		args := []string{"run", "hold", "stats"}
-		if detail {
-			args = append(args, "--detail")
+	for _, mode := range []string{"summary", "detail"} {
+		t.Run(mode, func(t *testing.T) { checkHoldStatsBreakdowns(t, mode == "detail") })
+	}
+}
+
+func checkHoldStatsBreakdowns(t *testing.T, detail bool) {
+	t.Helper()
+	b := fake.Bindings()
+	c := model.AssistStatsCounts{HoldsNotOffered: 2, NotOfferedReasons: []model.AssistReasonCount{{Reason: "not armed", Count: 2}}, Refusals: []model.AssistReasonCount{{Reason: "not held", Count: 3}}, TimeSavedUnknown: 1, TimeSavedUnknownReasons: []model.AssistReasonCount{{Reason: "hold outcome lost", Count: 1}}}
+	b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: apicontract.RunHoldStats{AssistStats: model.AssistStats{Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}}
+	app, out, diagnostic := fixture(t, b)
+	args := []string{"run", "hold", "stats"}
+	if detail {
+		args = append(args, "--detail")
+	}
+	if code := app.run(t.Context(), args); code != 0 {
+		t.Fatal(code, diagnostic.String())
+	}
+	want := 0
+	if detail {
+		want = 2 // Totals and the repository each explain the unknown sample.
+	}
+	for _, row := range []string{
+		"Holds not offered: 2\n  not armed: 2\n",
+		"Arming/input refusals (recorded): 3\nRefusal not held: 3\n",
+		"Estimated time saved: unknown total; unknown median (0 resumes; 1 unknown)\n  hold outcome lost: 1\n",
+	} {
+		if got := strings.Count(out.String(), row); got != want {
+			t.Fatal("breakdown must follow its summary only in detail", row, out.String())
 		}
-		if code := app.run(t.Context(), args); code != 0 {
-			t.Fatal(code, diagnostic.String())
+	}
+	for _, reason := range []string{"not armed", "not held", "hold outcome lost"} {
+		if got := strings.Count(out.String(), reason); got != want {
+			t.Fatal("breakdown disclosure", reason, out.String())
 		}
-		want := 0
-		if detail {
-			want = 2 // Totals and the repository each explain the unknown sample.
-		}
-		if got := strings.Count(out.String(), "Unknown time saved reasons:\n  hold outcome lost: 1\n"); got != want {
-			t.Fatal("unknown savings reason detail", out.String())
-		}
+	}
+	if !strings.Contains(out.String(), "Arming/input refusals (recorded): 3\n") {
+		t.Fatal("refusal summary missing", out.String())
 	}
 }

@@ -37,7 +37,6 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 		text += fmt.Sprintf("partial: row cap %d reached; counts and estimates cover fully loaded runs only\n", stats.RowCap)
 	}
 	if detail {
-		text += holdStatsUnknownReasons(stats.Totals)
 		text += "Window: run start in [since, until); creation time for never-started runs.\n"
 		text += "Execs and resumes count audited dispatch intents, including uncertain dispatch.\n"
 		text += "Holds offered count recorded cycles; unrecorded offers are unknown.\n"
@@ -48,29 +47,19 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 		text += "Cycles require passed or failed helper outcomes; other outcomes are unknown.\n"
 		text += "Missing, replaced or inconsistent timestamps are unknown and excluded; median averages the middle pair.\n"
 		for _, repo := range stats.Repositories {
-			text += "\nRepository: " + safeDisplay(repo.Repo) + "\n" + holdStatsRows(repo.AssistStatsCounts, true)
-			text += holdStatsUnknownReasons(repo.AssistStatsCounts)
+			text += "\nRepository: " + safeDisplay(repo.Repo) + "\n" + holdStatsRows(repo.AssistStatsCounts, detail)
 		}
 	}
 	_, err = io.WriteString(out, text)
 	return err
 }
 
-func holdStatsUnknownReasons(c model.AssistStatsCounts) string {
-	var text string
-	if len(c.TimeSavedUnknownReasons) > 0 {
-		text = "Unknown time saved reasons:\n"
-	}
-	for _, r := range c.TimeSavedUnknownReasons {
-		text += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
-	}
-	return text
-}
-
 func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	s := fmt.Sprintf("Assisted runs with a failed step: %d\nHolds offered: %d\nHolds not offered: %d\n", c.AssistedFailedRuns, c.HoldsOffered, c.HoldsNotOffered)
-	for _, r := range c.NotOfferedReasons {
-		s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
+	if detail {
+		for _, r := range c.NotOfferedReasons {
+			s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
+		}
 	}
 	s += fmt.Sprintf("Failed steps without a recorded hold (offer unknown): %d\n", c.FailedStepsWithoutRecordedHold)
 	if detail {
@@ -80,14 +69,27 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	}
 	s += fmt.Sprintf("Exec sessions: %d\nResumes: %d\nResumed runs that passed: %d\nResumed runs that failed again: %d\nResumed runs with unknown outcome: %d\n", c.ExecSessions, c.Resumes, c.ResumedPassedRuns, c.ResumedFailedRuns, c.ResumedUnknownRuns)
 	s += fmt.Sprintf("Patches captured: %d\nReleased or abandoned holds: %d\nExpired holds: %d\n", c.PatchesCaptured, c.ReleasedHolds, c.ExpiredHolds)
-	if len(c.Refusals) == 0 {
-		s += "Arming/input refusals (recorded): none\n"
-	}
+	refusals := 0
 	for _, r := range c.Refusals {
-		s += fmt.Sprintf("Refusal %s: %d\n", safeDisplay(r.Reason), r.Count)
+		refusals += r.Count
+	}
+	if refusals == 0 {
+		s += "Arming/input refusals (recorded): none\n"
+	} else {
+		s += fmt.Sprintf("Arming/input refusals (recorded): %d\n", refusals)
+	}
+	if detail {
+		for _, r := range c.Refusals {
+			s += fmt.Sprintf("Refusal %s: %d\n", safeDisplay(r.Reason), r.Count)
+		}
 	}
 	s += fmt.Sprintf("Median pickup to resume: %s (%d resumes; %d unknown)\n", statsDuration(c.HoldToResumeSeconds), c.HoldToResumeSamples, c.HoldToResumeUnknown)
 	s += fmt.Sprintf("Estimated time saved: %s total; %s median (%d resumes; %d unknown)\n", statsDuration(c.TimeSavedSeconds), statsDuration(c.MedianTimeSavedSeconds), c.TimeSavedResumes, c.TimeSavedUnknown)
+	if detail {
+		for _, r := range c.TimeSavedUnknownReasons {
+			s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
+		}
+	}
 	return s
 }
 
