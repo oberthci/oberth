@@ -67,7 +67,7 @@ func checkHoldExecExit(t *testing.T, code int, format string) {
 	b := fake.Bindings()
 	result := apicontract.ExecResult{Stdout: "inspection output", Stderr: "inspection diagnostic", ExitCode: code}
 	if code != 0 {
-		result.Remedy = "For /work/src outputs: cat f > f.tmp && mv f.tmp f; then rerun the generator in this hold."
+		result.Remedy = "Repair the generated output."
 	}
 	b.RunHoldExec.Handler = &fake.Handler[apicontract.RunHoldExecArgs, apicontract.ExecResult]{Value: result}
 	app, out, diagnostic := fixture(t, b)

@@ -13,8 +13,6 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 )
 
-const generatorRemedy = "For /work/src outputs: cat f > f.tmp && mv f.tmp f; then rerun the generator in this hold."
-
 func TestHeldGeneratorPermissionRemedyAndRepair(t *testing.T) {
 	f, h, root := heldGeneratorFixture(t)
 	command := append(holdOperation(h, "exec", "generator-failure"), "--", "python3", "generate.py")
@@ -38,9 +36,6 @@ func TestHeldGeneratorPermissionRemedyAndRepair(t *testing.T) {
 
 func heldGeneratorFixture(t *testing.T) (*patchFixture, model.LiveHold, string) {
 	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("requires an unprivileged user to exercise file write permissions")
-	}
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Fatal("generator fixture requires python3", err)
 	}
@@ -59,8 +54,18 @@ func heldGeneratorFixture(t *testing.T) (*patchFixture, model.LiveHold, string) 
 	if err != nil || info.Mode().Perm() != 0444 {
 		t.Fatal("fixture did not preserve read-only source mode", info, err)
 	}
+	if os.Geteuid() == 0 {
+		// Drop only the command child after entering the source directory, so
+		// private test-directory ancestors need no permission changes.
+		if err := os.Chown(root, 1, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
 	owner := f.pods.owners["a"]
 	owner.runtime.start = func(argv []string) (*inspection, error) {
+		if os.Geteuid() == 0 {
+			argv = append([]string{"python3", "-c", "import os, sys; os.setgroups([]); os.setgid(1); os.setuid(1); os.execvp(sys.argv[1], sys.argv[1:])"}, argv...)
+		}
 		// Match the Pod's source working directory without changing the test process.
 		return startInspection(append([]string{"sh", "-c", `umask 022 && cd "$1" && shift && exec "$@"`, "sh", root}, argv...))
 	}

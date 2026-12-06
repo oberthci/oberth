@@ -35,7 +35,7 @@ func newHoldProbe(t *testing.T) *holdNativeProbe {
 		run:     stateport.Run{RunSummary: stepmodel.RunSummary{ID: "admitted-run"}},
 		binding: nativebinding.RunBinding{Workflow: nativebinding.Object{Namespace: "runs", Name: "native-workflow", UID: "workflow-uid"}, RepositoryID: 7, RunID: "admitted-run", Revision: sourcecontract.Revision{Repository: "team/widget", Commit: "exact-commit"}, Ref: "refs/heads/topic", Trigger: "branch", Identity: "sealed-identity", SpecSHA256: "sealed-spec"},
 		hold:    model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, RunID: "admitted-run", Step: "build", NodeID: "selected-node", PodUID: "selected-pod-uid", HeldSince: time.Date(2026, 11, 18, 1, 0, 0, 0, time.UTC), TTLSeconds: 300}, PodName: "selected-pod", RemainingMS: 1500, AvailabilityUnknown: true},
-		result:  argojob.ExecResult{Stdout: "out", Stderr: "detail", Remedy: "For /work/src outputs: cat f > f.tmp && mv f.tmp f; then rerun the generator in this hold.", ExitCode: 23, Truncated: true},
+		result:  argojob.ExecResult{Stdout: "out", Stderr: "detail", Remedy: "Repair the generated output.", ExitCode: 23, Truncated: true},
 	}
 }
 func (p *holdNativeProbe) Find(_ context.Context, r stateport.Run) (nativebinding.RunBinding, bool, error) {

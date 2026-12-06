@@ -24,6 +24,7 @@ const (
 	MaxExecTimeout     = 15 * time.Minute
 	DefaultExecOutput  = 64 << 10
 	MaxExecOutput      = 4 << 20
+	generatorRemedy    = "For /work/src outputs: cat f > f.tmp && mv f.tmp f; then rerun the generator in this hold."
 )
 
 type HoldExecRequest struct {
@@ -148,7 +149,7 @@ func execOutputRemedy(result ExecResult) string {
 	}
 	diagnostic := strings.ToLower(result.Stderr + "\n" + result.Stdout)
 	if strings.Contains(diagnostic, "permission denied") || strings.Contains(diagnostic, "read-only file system") {
-		return "For /work/src outputs: cat f > f.tmp && mv f.tmp f; then rerun the generator in this hold."
+		return generatorRemedy
 	}
 	return ""
 }
