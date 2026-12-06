@@ -23,6 +23,10 @@ func (r *viewReads) LookupRun(ctx context.Context, scope []string, id string) (s
 	return r.RunStore.LookupRun(ctx, scope, id)
 }
 
+func (*viewReads) Run(context.Context, string) (stateport.Run, error) {
+	return stateport.Run{}, errors.New("view requested the complete admission")
+}
+
 func (*viewReads) ResolveRun(context.Context, []string, string) (stateport.Run, error) {
 	return stateport.Run{}, errors.New("view requested the complete admission")
 }
