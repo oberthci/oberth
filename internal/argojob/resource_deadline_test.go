@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
-	"strconv"
 	"testing"
 	"time"
 
@@ -37,20 +36,11 @@ func TestSchedulingDeadlineResourceDiagnosis(t *testing.T) {
 		{"0/1 nodes are available: 1 Insufficient cpu.", "Timed out waiting for CPU"},
 		{"0/1 nodes are available: 1 Insufficient memory.", "Timed out waiting for memory"},
 		{"0/1 nodes are available: 1 Insufficient cpu, 1 Insufficient memory.", "Timed out waiting for CPU"},
-		{"0/1 nodes are available: 1 node(s) had untolerated taint {private: value}.", "Timed out waiting for node"},
+		{"0/1 nodes are available: 1 node(s) had untolerated taint {private: value}.", "Timed out waiting for a node"},
 	} {
-		for _, podDeadline := range []bool{false, true} {
-			t.Run(tc.reason+strconv.FormatBool(podDeadline), func(t *testing.T) {
-				in := schedulingDeadlineInput(tc.message)
-				if podDeadline {
-					in.Pods[0].Status.Phase, in.Pods[0].Status.Reason = core.PodFailed, "DeadlineExceeded"
-					n := in.Workflow.Status.Nodes["one"]
-					n.Message = "Pod was active on the node longer than the specified deadline"
-					in.Workflow.Status.Nodes[n.ID] = n
-				}
-				checkSchedulingDeadlineResource(t, in, tc.reason)
-			})
-		}
+		t.Run(tc.reason, func(t *testing.T) {
+			checkSchedulingDeadlineResource(t, schedulingDeadlineInput(tc.message), tc.reason)
+		})
 	}
 }
 
@@ -84,7 +74,7 @@ func checkSchedulingDeadlineOutcome(t *testing.T, out argojob.Observation, reaso
 
 func checkSchedulingDeadlineFacts(t *testing.T, step stepmodel.RunStep, message string) {
 	t.Helper()
-	if step.Detail != message || step.Diagnostic.Cause != "node_deadline" || *step.Diagnostic.WaitSeconds != 600 || step.Diagnostic.CPURequest != "3020m" || step.Diagnostic.MemoryRequest != "576Mi" {
+	if step.Detail != message || step.Diagnostic.Cause != "node_deadline" || step.Diagnostic.ResourceWait == nil || !step.Diagnostic.ResourceWait.Since.Equal(time.Unix(100, 0)) {
 		t.Fatal("wait facts lost", step)
 	}
 }
@@ -96,6 +86,10 @@ func TestSchedulingDeadlineRequiresNeverStartedUnschedulablePod(t *testing.T) {
 		change func(*core.Pod)
 	}{
 		{"running", func(p *core.Pod) { p.Status.Phase = core.PodRunning }},
+		{"assigned", func(p *core.Pod) { p.Spec.NodeName = "node" }},
+		{"last condition scheduled", func(p *core.Pod) {
+			p.Status.Conditions = append(p.Status.Conditions, core.PodCondition{Type: core.PodScheduled, Status: core.ConditionTrue})
+		}},
 		{"container running", func(p *core.Pod) {
 			p.Status.ContainerStatuses = []core.ContainerStatus{{State: core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: started}}}}
 		}},
@@ -122,7 +116,7 @@ func TestSchedulingDeadlineRequiresNeverStartedUnschedulablePod(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			in := schedulingDeadlineInput("0/1 nodes are available: 1 Insufficient cpu.")
 			p := in.Pods[0]
-			p.Status.Phase, p.Status.Reason = core.PodFailed, "DeadlineExceeded"
+			p.Status.Phase, p.Status.Reason = core.PodPending, "DeadlineExceeded"
 			tc.change(p)
 			out := project(t, in)
 			if out.Steps[0].DisplayReason != "step timed out" || out.Steps[0].FailureClass != stepmodel.FailureDeadline {
@@ -154,12 +148,12 @@ func TestSchedulingDeadlineUsesEffectivePodRequests(t *testing.T) {
 	p.Spec.InitContainers = []core.Container{{Name: "init", Resources: core.ResourceRequirements{Requests: core.ResourceList{core.ResourceCPU: resource.MustParse("4"), core.ResourceMemory: resource.MustParse("1Gi")}}}}
 	p.Spec.Overhead = core.ResourceList{core.ResourceCPU: resource.MustParse("10m"), core.ResourceMemory: resource.MustParse("16Mi")}
 	out := project(t, in)
-	if d := out.Steps[0].Diagnostic; d.CPURequest != "4010m" || d.MemoryRequest != "1040Mi" {
+	if d := out.Steps[0].Diagnostic; d.ResourceWait.Request != 4010 {
 		t.Fatal("requests ignored init maximum/Pod overhead", d)
 	}
 	p.CreationTimestamp = meta.Time{}
 	out = project(t, in)
-	if out.Steps[0].Diagnostic.WaitSeconds != nil {
+	if !out.Steps[0].Diagnostic.ResourceWait.Since.IsZero() {
 		t.Fatal("unknown wait became zero", out)
 	}
 }
@@ -183,7 +177,7 @@ func TestSchedulingDeadlineRecordedPodEvents(t *testing.T) {
 	in.Pods[0].Status = *fixture.Pod.Status.DeepCopy()
 	out := project(t, in)
 	step := out.Steps[0]
-	if step.DisplayReason != "Timed out waiting for node" || *step.Diagnostic.WaitSeconds != 600 || step.Detail != fixture.Events[0].Message {
+	if step.DisplayReason != "Timed out waiting for a node" || !step.Diagnostic.ResourceWait.Since.Equal(time.Unix(100, 0)) || step.Detail != fixture.Events[0].Message {
 		t.Fatal("recorded scheduler evidence lost", step)
 	}
 }
@@ -202,5 +196,134 @@ func TestSchedulingDeadlineTemplateTimeoutAndStop(t *testing.T) {
 	in.Pods[0].Status.Reason = "DeadlineExceeded"
 	if got := project(t, in).Steps[0]; got.DisplayReason != "stopped" || got.FailureClass != stepmodel.FailureCancelled {
 		t.Fatal("scheduling diagnosis overrode shutdown", got)
+	}
+}
+
+type schedulingDeadlineCase struct {
+	message, pending, ended, resource string
+	request                           int64
+}
+
+func TestSchedulingDeadlineAfterPendingPodDeletion(t *testing.T) {
+	for _, tc := range []schedulingDeadlineCase{
+		{"Insufficient cpu", "not enough CPU on any node", "Timed out waiting for CPU", "cpu", 3020},
+		{"Insufficient memory", "not enough memory on any node", "Timed out waiting for memory", "memory", 576 << 20},
+		{"node(s) had untolerated taint {private: value}", "waiting for a node", "Timed out waiting for a node", "node", 0},
+	} {
+		t.Run(tc.resource, func(t *testing.T) { checkSchedulingDeadlineAfterDeletion(t, tc) })
+	}
+}
+
+func TestSchedulingDeadlineWithoutRetainedSchedulingState(t *testing.T) {
+	for _, mode := range []string{"missing", "different-node", "started", "different-source", "different-cause", "different-workflow"} {
+		t.Run(mode, func(t *testing.T) {
+			checkSchedulingDeadlineWithoutState(t, mode)
+		})
+	}
+}
+
+func checkSchedulingDeadlineAfterDeletion(t *testing.T, tc schedulingDeadlineCase) {
+	t.Helper()
+	in := schedulingDeadlineInput(tc.message)
+	n := in.Workflow.Status.Nodes["one"]
+	n.Phase, n.Message, n.FinishedAt = wf.NodePending, "", meta.Time{}
+	in.Workflow.Status.Phase, in.Workflow.Status.Nodes[n.ID] = wf.WorkflowRunning, n
+	pending := project(t, in)
+	if pending.Steps[0].DisplayReason != tc.pending || pending.Steps[0].Diagnostic.ResourceWait == nil {
+		t.Fatal("Pending scheduling observation missing", pending)
+	}
+	fact := pending.Steps[0].Diagnostic.ResourceWait
+	if fact.Resource != tc.resource || fact.Request != tc.request {
+		t.Fatal("effective Pod request lost", fact)
+	}
+	body, err := json.Marshal(pending.Steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(body, &in.Previous); err != nil {
+		t.Fatal(err)
+	}
+	in.PreviousNodes, in.Pods = pending.Nodes, nil
+	vanished := project(t, in)
+	if !reflect.DeepEqual(vanished.Steps[0].Diagnostic, pending.Steps[0].Diagnostic) {
+		t.Fatal("Pod deletion before Workflow update erased the Pending fact", vanished.Steps)
+	}
+	in.Previous, in.PreviousNodes = vanished.Steps, vanished.Nodes
+	n.Phase, n.Message, n.FinishedAt = wf.NodeFailed, "Step exceeded its deadline", meta.NewTime(time.Unix(700, 0))
+	in.Workflow.Status.Phase, in.Workflow.Status.Nodes[n.ID] = wf.WorkflowFailed, n
+	ended := project(t, in)
+	checkSchedulingDeadlineOutcome(t, ended, tc.ended)
+	requireSchedulingFactRetained(t, ended.Steps[0], pending.Steps[0], n)
+	in.Previous, in.PreviousNodes = ended.Steps, ended.Nodes
+	if again := project(t, in); !reflect.DeepEqual(ended.Steps, again.Steps) {
+		t.Fatal("terminal re-observation changed facts", again.Steps)
+	}
+}
+
+func requireSchedulingFactRetained(t *testing.T, ended, pending stepmodel.RunStep, n wf.NodeStatus) {
+	t.Helper()
+	d := ended.Diagnostic
+	if d.Source != "pod" || d.Cause != "node_deadline" || !reflect.DeepEqual(d.ResourceWait, pending.Diagnostic.ResourceWait) {
+		t.Fatal("deleted Pending Pod lost or changed its durable facts", d)
+	}
+	if !reflect.DeepEqual(d.TransitionAt, &n.FinishedAt.Time) || d.NativeUID != pending.Diagnostic.NativeUID {
+		t.Fatal("terminal native identity/time lost", d)
+	}
+}
+
+func TestSchedulingDeadlinePodReasonAloneKeepsExecutionWording(t *testing.T) {
+	in := schedulingDeadlineInput("Insufficient cpu")
+	in.Pods[0].Status.Phase, in.Pods[0].Status.Reason = core.PodFailed, "DeadlineExceeded"
+	n := in.Workflow.Status.Nodes["one"]
+	n.Message = "Pod was active on the node longer than the specified deadline"
+	in.Workflow.Status.Nodes[n.ID] = n
+	got := project(t, in).Steps[0]
+	if got.DisplayReason != "step timed out" || got.FailureClass != stepmodel.FailureDeadline || got.Diagnostic.Cause != "deadline" {
+		t.Fatal("kubelet deadline became an unassigned scheduling timeout", got)
+	}
+}
+
+func checkSchedulingDeadlineWithoutState(t *testing.T, mode string) {
+	t.Helper()
+	in := schedulingDeadlineInput("Insufficient cpu")
+	n := in.Workflow.Status.Nodes["one"]
+	n.Phase, n.Message, n.FinishedAt = wf.NodePending, "", meta.Time{}
+	in.Workflow.Status.Nodes[n.ID] = n
+	previous := project(t, in)
+	switch mode {
+	case "missing":
+		previous.Steps = nil
+	case "different-node":
+		previous.Steps[0].Attempts[0].NodeID = "other"
+		previous.Nodes[0].NodeID = "other"
+		n.StartedAt = meta.NewTime(time.Unix(200, 0))
+	case "started":
+		previous.Steps[0].Status = stepmodel.StepRunning
+	case "different-source":
+		previous.Steps[0].Diagnostic.Source = "node"
+	case "different-cause":
+		previous.Steps[0].Diagnostic.Cause = "startup"
+	case "different-workflow":
+		previous.Steps[0].Diagnostic.WorkflowUID = "other-workflow"
+	}
+	n.Phase, n.Message, n.FinishedAt = wf.NodeFailed, "Step exceeded its deadline", meta.NewTime(time.Unix(700, 0))
+	in.Workflow.Status.Nodes[n.ID] = n
+	in.Previous, in.PreviousNodes, in.Pods = previous.Steps, previous.Nodes, nil
+	got := project(t, in).Steps[0]
+	if got.DisplayReason != "step timed out" || got.FailureClass != stepmodel.FailureDeadline || got.Diagnostic.Cause != "deadline" || got.Diagnostic.Source != "node" || got.Diagnostic.ResourceWait != nil {
+		t.Fatal("deadline without scheduling proof was mislabelled", got)
+	}
+}
+
+func TestSchedulingDeadlinePreservesLiveContainerFailure(t *testing.T) {
+	in := schedulingDeadlineInput("Insufficient cpu")
+	pod := in.Pods[0]
+	pod.Status.Phase, pod.Status.Reason = core.PodFailed, ""
+	pod.Spec.NodeName = "node"
+	pod.Status.Conditions = []core.PodCondition{{Type: core.PodScheduled, Status: core.ConditionTrue}}
+	pod.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{StartedAt: meta.NewTime(time.Unix(101, 0)), ExitCode: 137, Reason: "OOMKilled"}}}}
+	out := project(t, in)
+	if step := out.Steps[0]; step.DisplayReason != "out of memory" || step.FailureClass != stepmodel.FailureAuthor || step.Diagnostic.Cause != "oom" {
+		t.Fatal("workflow deadline erased live container failure evidence", step)
 	}
 }

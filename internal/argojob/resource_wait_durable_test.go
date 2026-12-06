@@ -10,6 +10,7 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/argowatch"
@@ -97,6 +98,7 @@ func checkResourceWaitReopen(t *testing.T, kind core.ResourceName) {
 	if !reflect.DeepEqual(run.Diagnostic.ResourceWait, want) || !reflect.DeepEqual(steps[0].Diagnostic.ResourceWait, want) {
 		t.Fatal("native cache/store lost Pod wait facts", run.Diagnostic, steps[0].Diagnostic)
 	}
+	checkSchedulingDeadlineFromReopenedWait(t, reopened, p.View(), w)
 }
 
 func TestResourceWaitCapacityReadsCacheWithoutNativeRequests(t *testing.T) {
@@ -117,5 +119,29 @@ func TestResourceWaitCapacityReadsCacheWithoutNativeRequests(t *testing.T) {
 	}
 	if cpu, memory := argojob.New(argojob.Config{Cache: &fake.Cache{}}).ResourceAllocatable(); cpu != 0 || memory != 0 {
 		t.Fatal("invented unknown capacity", cpu, memory)
+	}
+}
+
+func checkSchedulingDeadlineFromReopenedWait(t *testing.T, s *store.Store, prepared admissioncontract.PreparedView, w *wf.Workflow) {
+	t.Helper()
+	steps, err := s.Steps(t.Context(), prepared.RunID)
+	compositionOK(t, err)
+	nodes, err := s.Nodes(t.Context(), prepared.RunID)
+	compositionOK(t, err)
+	terminal := w.DeepCopy()
+	for id, n := range terminal.Status.Nodes {
+		n.Phase, n.Message, n.FinishedAt = wf.NodeFailed, "Step exceeded its deadline", meta.NewTime(compositionClock())
+		terminal.Status.Nodes[id] = n
+	}
+	terminal.Status.Phase = wf.WorkflowFailed
+	out, err := argojob.Project(t.Context(), argojob.Projection{Plan: prepared.Plan, Workflow: terminal, Previous: steps, PreviousNodes: nodes})
+	compositionOK(t, err)
+	want := "Timed out waiting for CPU"
+	if steps[0].Diagnostic.ResourceWait.Resource == "memory" {
+		want = "Timed out waiting for memory"
+	}
+	got := out.Steps[0]
+	if got.DisplayReason != want || got.FailureClass != stepmodel.FailureDeadline || !reflect.DeepEqual(got.Diagnostic.ResourceWait, steps[0].Diagnostic.ResourceWait) {
+		t.Fatal("reopened Pending observation did not diagnose the deleted Pod deadline", got)
 	}
 }

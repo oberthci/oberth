@@ -106,7 +106,7 @@ func TestResourceWaitUsesEffectiveSchedulingRequest(t *testing.T) {
 		t.Fatal("request ignored Pod-level resources", got)
 	}
 	p.CreationTimestamp = meta.Time{}
-	if got := project(t, in).Diagnostic.ResourceWait; got != nil {
-		t.Fatal("missing creation time became a long wait", got)
+	if got := project(t, in).Diagnostic.ResourceWait; got != nil && !got.Since.IsZero() {
+		t.Fatal("missing creation time became a known wait", got)
 	}
 }

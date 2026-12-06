@@ -37,7 +37,9 @@ func projectedDiagnostic(in projectionInput, pod *core.Pod, diagnosis diagnosis,
 	}
 	if d != nil {
 		d.WorkflowUID = retainedUID(string(in.w.UID))
-		d.ResourceWait = resourceWaitFact(pod, reason)
+		if diagnosis.fact == nil {
+			d.ResourceWait = resourceWaitFact(pod, reason)
+		}
 		if pod != nil && d.NativeUID == "" {
 			d.NativeUID = retainedUID(string(pod.UID))
 		}

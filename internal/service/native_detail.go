@@ -19,7 +19,7 @@ const holdReportWarning = "Hold result reporting unavailable; assistance outcome
 // public log metadata. Capture metadata and authorized command bytes are separate.
 func NativeLogMeta(step stepmodel.RunStep, meta logcontract.Meta) logcontract.Meta {
 	meta.Reason = safeNativeReason(step.DisplayReason)
-	meta.Detail, _ = projectNativeDetail(step.Detail, step.Diagnostic)
+	meta.Detail, _ = projectNativeDetail(step.Detail, step.Diagnostic, step.FinishedAt)
 	meta.Follow = false
 	return meta
 }
@@ -81,7 +81,7 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 	if v.Status == stepmodel.RunPassed && stepmodel.NativeWait(v.DisplayReason) {
 		v.DisplayReason, v.Diagnostic = "", nil
 	}
-	v.Detail, v.Diagnostic = projectRunNativeDetail(v.Detail, v.Diagnostic)
+	v.Detail, v.Diagnostic = projectRunNativeDetail(v.Detail, v.Diagnostic, v.FinishedAt)
 	v.Detail = credentialDetail(v.DisplayReason, v.Detail)
 	for i := range v.Steps {
 		step := &v.Steps[i]
@@ -94,7 +94,7 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 		if step.Status == stepmodel.StepPassed && stepmodel.NativeWait(step.DisplayReason) {
 			step.DisplayReason, step.Diagnostic = "", nil
 		}
-		step.Detail, step.Diagnostic = projectNativeDetail(step.Detail, step.Diagnostic)
+		step.Detail, step.Diagnostic = projectNativeDetail(step.Detail, step.Diagnostic, step.FinishedAt)
 		step.Detail = credentialDetail(step.DisplayReason, step.Detail)
 		if step.Diagnostic == nil {
 			step.Logs = nil
@@ -112,8 +112,8 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 	}
 }
 
-func projectRunNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) (string, *stepmodel.NativeDiagnostic) {
-	detail, safe := projectNativeDetail(opaque, diagnostic)
+func projectRunNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, finishedAt *time.Time) (string, *stepmodel.NativeDiagnostic) {
+	detail, safe := projectNativeDetail(opaque, diagnostic, finishedAt)
 	if diagnostic != nil && diagnostic.HoldReportUnavailable {
 		detail = holdReportDetail(detail, diagnostic)
 		if safe == nil {
@@ -138,7 +138,7 @@ func credentialDetail(reason, detail string) string {
 	return detail
 }
 
-func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) (string, *stepmodel.NativeDiagnostic) {
+func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, finishedAt *time.Time) (string, *stepmodel.NativeDiagnostic) {
 	if diagnostic == nil || !slices.Contains([]string{"workflow", "node", "pod"}, diagnostic.Source) {
 		return restrictedNativeDetail(opaque, diagnostic)
 	}
@@ -152,13 +152,13 @@ func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) 
 	if detail, copy, ok := evictionDetail(diagnostic); ok {
 		return detail, copy
 	}
-	if diagnostic.Cause == "node_deadline" {
-		detail, copy := schedulingDeadlineDetail(diagnostic)
-		if schedulerResourceMessage(opaque) {
-			detail += "\n" + opaque
-		}
-		return detail, copy
+	if diagnostic.Cause == "node" || diagnostic.Cause == "node_deadline" {
+		return schedulingNodeDetail(opaque, diagnostic, finishedAt)
 	}
+	if diagnostic.Cause == "deadline" && diagnostic.Source == "node" {
+		return "Scheduling state unavailable", &stepmodel.NativeDiagnostic{Cause: diagnostic.Cause, Source: diagnostic.Source}
+	}
+
 	description := schedulingDescription(diagnostic.Cause)
 	if description == "" {
 		return restrictedNativeDetail(opaque, diagnostic)
@@ -168,12 +168,7 @@ func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) 
 		copy.TransitionAt = new(*diagnostic.TransitionAt)
 		description += "\nReported at " + diagnostic.TransitionAt.UTC().Format(time.RFC3339) + "."
 	}
-	detail, safe := nativeConstraintDetail(description, copy, diagnostic.Constraints)
-	safe.ResourceWait = publicResourceWait(diagnostic, safe.Constraints)
-	if safe.Cause == "node" && schedulerResourceMessage(opaque) {
-		detail += "\n" + opaque
-	}
-	return detail, safe
+	return description, copy
 }
 
 func restrictedNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) (string, *stepmodel.NativeDiagnostic) {

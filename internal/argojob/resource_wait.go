@@ -16,12 +16,7 @@ func resourceDiagnosis(d diagnosis, pod *core.Pod) diagnosis {
 	if pod == nil || pod.Status.Phase != core.PodPending || d.reason != reasonNode {
 		return d
 	}
-	switch schedulingResource(d.detail) {
-	case "CPU":
-		d.reason = "not enough CPU on any node"
-	case "memory":
-		d.reason = "not enough memory on any node"
-	}
+	d.reason = resourceWaitReason(schedulingResource(d.detail))
 	return d
 }
 
@@ -29,7 +24,7 @@ func schedulingResource(message string) string {
 	message = strings.ToLower(message)
 	switch {
 	case strings.Contains(message, "insufficient cpu"):
-		return "CPU"
+		return "cpu"
 	case strings.Contains(message, "insufficient memory"):
 		return "memory"
 	default:
@@ -37,22 +32,31 @@ func schedulingResource(message string) string {
 	}
 }
 
-func schedulingDeadlineDiagnosis(d diagnosis, n wf.NodeStatus, pod *core.Pod, stopped bool) diagnosis {
-	if stopped || !terminalNode(n) || pod == nil || podStarted(pod) {
+func schedulingDeadlineDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatus, pod *core.Pod) diagnosis {
+	if stoppedNode(in, n) || !terminalNode(n) || (n.Message != "Step exceeded its deadline" && n.Message != "timeout") {
 		return d
 	}
-	// Argo's workflow deadline can end an unscheduled Pod before kubelet has
-	// a StartTime from which to enforce the Pod activeDeadlineSeconds.
-	if pod.Status.Reason != "DeadlineExceeded" && n.Message != "Step exceeded its deadline" && n.Message != "timeout" {
+	fact, message := schedulingFact(in, n, pod)
+	if fact == nil {
+		if pod == nil {
+			d.reason, d.class = reasonDeadline, stepmodel.FailureDeadline
+			d.fact = nativeDiagnostic(reasonDeadline, "", "node")
+		}
 		return d
 	}
-	scheduled := unschedulableCondition(pod)
-	if scheduled == nil {
-		return d
+	name := fact.ResourceWait.Resource
+	switch name {
+	case "cpu":
+		name = "CPU"
+	case "node":
+		name = "a node"
 	}
-	d.reason = "Timed out waiting for " + schedulingResource(scheduled.Message)
-	d.class, d.detail, d.exit = stepmodel.FailureDeadline, scheduled.Message, nil
-	d.fact = schedulingWaitFacts(n, pod, scheduled.Message)
+
+	d.reason, d.class, d.exit = "Timed out waiting for "+name, stepmodel.FailureDeadline, nil
+	fact.Cause = "node_deadline"
+	fact.TransitionAt = timePointer(n.FinishedAt.Time)
+	d.fact = fact
+	d.detail = message
 	return d
 }
 
@@ -67,22 +71,6 @@ func unschedulableCondition(pod *core.Pod) *core.PodCondition {
 		return nil
 	}
 	return scheduled
-}
-
-func schedulingWaitFacts(n wf.NodeStatus, pod *core.Pod, message string) *stepmodel.NativeDiagnostic {
-	fact := nativeDiagnostic(reasonNode, message, "pod")
-	fact.Cause = "node_deadline"
-	if !pod.CreationTimestamp.IsZero() && !n.FinishedAt.IsZero() && !n.FinishedAt.Before(&pod.CreationTimestamp) {
-		fact.WaitSeconds = new(int64(n.FinishedAt.Sub(pod.CreationTimestamp.Time).Seconds()))
-	}
-	requests := resources.PodRequests(pod, resources.PodResourcesOptions{})
-	if cpu, ok := requests[core.ResourceCPU]; ok {
-		fact.CPURequest = cpu.String()
-	}
-	if memory, ok := requests[core.ResourceMemory]; ok {
-		fact.MemoryRequest = memory.String()
-	}
-	return fact
 }
 
 func podStarted(pod *core.Pod) bool {
@@ -104,19 +92,13 @@ func containerStarted(state core.ContainerState) bool {
 }
 
 func resourceWaitFact(pod *core.Pod, reason string) *stepmodel.ResourceWaitFact {
-	if pod == nil || pod.Status.Phase != core.PodPending || pod.CreationTimestamp.IsZero() || !stepmodel.ResourceWait(reason) {
+	if pod == nil || pod.Status.Phase != core.PodPending || pod.Spec.NodeName != "" || podStarted(pod) ||
+		unschedulableCondition(pod) == nil || (reason != reasonNode && !stepmodel.ResourceWait(reason)) {
 		return nil
 	}
-	name := core.ResourceCPU
-	if reason == "not enough memory on any node" {
-		name = core.ResourceMemory
-	}
+	name := core.ResourceName(schedulingResource(unschedulableCondition(pod).Message))
 	requests := resources.PodRequests(pod, resources.PodResourcesOptions{})
-	fact := &stepmodel.ResourceWaitFact{Since: pod.CreationTimestamp.UTC(), Resource: string(name), Request: resourceWaitValue(requests[name], name)}
-	if fact.Request <= 0 {
-		return nil
-	}
-	return fact
+	return &stepmodel.ResourceWaitFact{Since: pod.CreationTimestamp.UTC(), Resource: string(name), Request: resourceWaitValue(requests[name], name)}
 }
 
 // ResourceAllocatable reads per-resource maxima from the existing node cache.
@@ -131,4 +113,51 @@ func resourceWaitValue(quantity resource.Quantity, name core.ResourceName) int64
 		return quantity.MilliValue()
 	}
 	return quantity.Value()
+}
+
+func schedulingFact(in projectionInput, n wf.NodeStatus, pod *core.Pod) (*stepmodel.NativeDiagnostic, string) {
+	if pod != nil {
+		wait := resourceWaitFact(pod, reasonNode)
+		if wait == nil {
+			return nil, ""
+		}
+		fact := nativeDiagnostic(reasonNode, unschedulableCondition(pod).Message, "pod")
+		fact.ResourceWait = wait
+		return fact, unschedulableCondition(pod).Message
+	}
+	for _, old := range in.previous {
+		if old.Path == in.paths[n.ID].name && latestNode(old.Attempts) == n.ID && retainedSchedulingFact(old) && old.Diagnostic.WorkflowUID == retainedUID(string(in.w.UID)) {
+			return old.Diagnostic.Clone(), old.Detail
+		}
+	}
+	return nil, ""
+}
+
+func retainedSchedulingFact(old stepmodel.RunStep) bool {
+	d := old.Diagnostic
+	return d != nil && d.Source == "pod" && d.ResourceWait != nil &&
+		(old.Status == stepmodel.StepQueued && d.Cause == "node" || stepmodel.ResourceDeadline(old.DisplayReason) && d.Cause == "node_deadline")
+}
+
+func resourceWaitReason(resource string) string {
+	switch resource {
+	case "cpu":
+		return "not enough CPU on any node"
+	case "memory":
+		return "not enough memory on any node"
+	default:
+		return reasonNode
+	}
+}
+
+// A Pod deletion can precede the terminal Workflow update in the informer cache.
+func retainedPendingScheduling(d diagnosis, in projectionInput, n wf.NodeStatus, pod *core.Pod) diagnosis {
+	if pod != nil || n.Phase != wf.NodePending || stoppedNode(in, n) {
+		return d
+	}
+	fact, message := schedulingFact(in, n, nil)
+	if fact != nil && fact.Cause == "node" {
+		d.fact, d.detail, d.reason = fact, message, resourceWaitReason(fact.ResourceWait.Resource)
+	}
+	return d
 }

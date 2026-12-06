@@ -46,7 +46,8 @@ func TestResourceWaitCapacityChangesDoNotWriteProgress(t *testing.T) {
 		t.Run(string(tc.kind), func(t *testing.T) {
 			progress := &waitWriteCounter{}
 			cache := waitNodeCapacity{capacity: core.ResourceList{}}
-			e := New(Config{Progress: progress, Cache: cache, Now: func() time.Time { return time.Unix(100, 0) }})
+			now := time.Unix(100, 0)
+			e := New(Config{Progress: progress, Cache: cache, Now: func() time.Time { return now }})
 			t.Cleanup(e.queue.ShutDown)
 			tr := &tracking{plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}}
 			w := &wf.Workflow{
@@ -71,6 +72,7 @@ func TestResourceWaitCapacityChangesDoNotWriteProgress(t *testing.T) {
 				}}},
 			}
 			for i, quantity := range tc.quantities {
+				now = now.Add(time.Hour)
 				cache.capacity[tc.kind] = resource.MustParse(quantity)
 				o, err := e.project(t.Context(), tr, w, []*core.Pod{pod})
 				if err != nil || o.Diagnostic == nil || o.Diagnostic.ResourceWait == nil {

@@ -4,6 +4,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestResourceWaitAcceptsOnlyWholeBoundedReasons(t *testing.T) {
@@ -20,7 +21,7 @@ func TestResourceWaitAcceptsOnlyWholeBoundedReasons(t *testing.T) {
 }
 
 func TestResourceDeadlineIsBoundedAndTerminal(t *testing.T) {
-	for _, reason := range []string{"Timed out waiting for CPU", "Timed out waiting for memory", "Timed out waiting for node"} {
+	for _, reason := range []string{"Timed out waiting for CPU", "Timed out waiting for memory", "Timed out waiting for a node"} {
 		if !stepmodel.ResourceDeadline(reason) || stepmodel.NativeWait(reason) || len(reason) > 40 {
 			t.Fatal("deadline treated as current wait", reason)
 		}
@@ -28,10 +29,10 @@ func TestResourceDeadlineIsBoundedAndTerminal(t *testing.T) {
 			t.Fatal("unbounded deadline reason accepted")
 		}
 	}
-	d := &stepmodel.NativeDiagnostic{Cause: "node_deadline", Source: "pod", WaitSeconds: new(int64(600)), CPURequest: "3020m", MemoryRequest: "576Mi"}
+	d := &stepmodel.NativeDiagnostic{Cause: "node_deadline", Source: "pod", ResourceWait: &stepmodel.ResourceWaitFact{Since: time.Unix(100, 0), Resource: "cpu", Request: 3020}}
 	copy := d.Clone()
-	*copy.WaitSeconds = 1
-	if *d.WaitSeconds != 600 || copy.CPURequest != d.CPURequest || copy.MemoryRequest != d.MemoryRequest {
+	copy.ResourceWait.Request = 1
+	if d.ResourceWait.Request != 3020 || !copy.ResourceWait.Since.Equal(d.ResourceWait.Since) {
 		t.Fatal("clone aliased or erased deadline facts", d, copy)
 	}
 }

@@ -2,7 +2,8 @@ package stepmodel
 
 import "time"
 
-// ResourceWaitFact retains the Pod's creation time and effective spec request.
+// ResourceWaitFact retains a never-started, unschedulable Pod's creation time
+// and effective request for the limiting resource (or node placement).
 // CPU quantities are millicores; memory quantities are bytes.
 type ResourceWaitFact struct {
 	Since    time.Time `json:"since"`
@@ -17,5 +18,5 @@ func ResourceWait(reason string) bool {
 
 // ResourceDeadline describes a deadline reached before Pod scheduling.
 func ResourceDeadline(reason string) bool {
-	return reason == "Timed out waiting for CPU" || reason == "Timed out waiting for memory" || reason == "Timed out waiting for node"
+	return reason == "Timed out waiting for CPU" || reason == "Timed out waiting for memory" || reason == "Timed out waiting for a node"
 }

@@ -5,6 +5,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestSavedNativeProjectionSurvivesReopen(t *testing.T) {
@@ -33,7 +34,7 @@ func TestSavedSchedulingDeadlineSurvivesReopen(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
 	r, _ := accepted(t, s, "scheduling-deadline-reopen")
-	d := &stepmodel.NativeDiagnostic{Cause: "node_deadline", Source: "pod", WaitSeconds: new(int64(600)), CPURequest: "3020m", MemoryRequest: "576Mi", Constraints: []string{"cpu"}, WorkflowUID: "workflow-uid", NativeUID: "pod-uid"}
+	d := &stepmodel.NativeDiagnostic{Cause: "node_deadline", Source: "pod", ResourceWait: &stepmodel.ResourceWaitFact{Since: time.Unix(100, 0).UTC(), Resource: "cpu", Request: 3020}, Constraints: []string{"cpu"}, WorkflowUID: "workflow-uid", NativeUID: "pod-uid"}
 	steps := []stepmodel.RunStep{{Path: "build", Name: "Compile", Status: stepmodel.StepFailed, FailureClass: stepmodel.FailureDeadline, DisplayReason: "Timed out waiting for CPU", Diagnostic: d, AttemptCount: 1, Attempts: []stepmodel.StepAttempt{{NodeID: "node", PodName: "pod", Status: stepmodel.StepFailed}}}}
 	requireOK(t, s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: steps}))
 	requireOK(t, s.Close())

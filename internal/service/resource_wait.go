@@ -12,8 +12,13 @@ import (
 
 func publicResourceWait(d *stepmodel.NativeDiagnostic, constraints []string) *stepmodel.ResourceWaitFact {
 	w := d.ResourceWait
-	if d.Cause != "node" || d.Source != "pod" || w == nil || w.Since.IsZero() || w.Request <= 0 ||
-		(w.Resource != "cpu" && w.Resource != "memory") || !slices.Contains(constraints, w.Resource) {
+	if !slices.Contains([]string{"node", "node_deadline"}, d.Cause) || d.Source != "pod" || w == nil || w.Request < 0 {
+		return nil
+	}
+	if w.Resource != "node" && ((w.Resource != "cpu" && w.Resource != "memory") || !slices.Contains(constraints, w.Resource)) {
+		return nil
+	}
+	if d.Cause == "node" && (w.Since.IsZero() || w.Request <= 0) {
 		return nil
 	}
 	copy := *w

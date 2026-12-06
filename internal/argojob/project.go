@@ -171,6 +171,8 @@ func projectAttempt(row *projected, in projectionInput, n wf.NodeStatus) {
 	d = receiptDiagnosis(d, in, n, p)
 	d = pressureDiagnosis(d, n, p, in.nodes)
 	d = resourceDiagnosis(d, p)
+	d = retainedPendingScheduling(d, in, n, p)
+	d = schedulingDeadlineDiagnosis(d, in, n, p)
 	row.step.Status, row.step.DisplayReason, row.step.Detail, row.step.FailureClass = nodeStatus(n.Phase), d.reason, d.detail, d.class
 	if lock := waitingLock(n); lock != "" {
 		row.step.DisplayReason = lockReason(lock)
