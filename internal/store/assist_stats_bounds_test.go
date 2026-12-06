@@ -15,8 +15,8 @@ func TestAssistStatsCapsCyclesWithoutHistoryPageLimit(t *testing.T) {
 	requireOK(t, err)
 	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)})
 	requireOK(t, err)
-	if !got.Partial || got.Totals.HoldsOffered != stateport.AssistStatsRowCap || got.Totals.ExpiredHolds != stateport.AssistStatsRowCap {
-		t.Fatal("cycle cap lost or silently used 200-cycle history page", got)
+	if !got.Partial || got.Totals.HoldsOffered != 0 || got.Totals.ExpiredHolds != 0 || got.CoveredThrough != nil || len(got.Repositories) != 0 {
+		t.Fatal("partly loaded run contributed counts or coverage", got)
 	}
 }
 

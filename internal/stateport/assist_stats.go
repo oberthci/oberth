@@ -264,7 +264,7 @@ func medianSeconds(v []float64) *float64 {
 }
 
 // AssistStatsCoverage describes only loaded cohort evidence, never a global
-// refusal-history boundary. Facts must be ordered newest run start first.
+// refusal-history boundary. Facts must be fully loaded and ordered newest run start first.
 func AssistStatsCoverage(facts []AssistStatsRun) (covered, refusals *time.Time) {
 	for _, f := range facts {
 		at := f.Run.CreatedAt

@@ -60,4 +60,7 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 	if strings.Contains(text, "Repository:") != (output == "detail") {
 		t.Fatal("detail disclosure", text)
 	}
+	if strings.Contains(text, "Repeats within 60 s per run, actor, reason and step count once.") != (output == "detail") {
+		t.Fatal("refusal folding detail", text)
+	}
 }

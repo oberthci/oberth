@@ -11,7 +11,7 @@ import (
 )
 
 // AssistStats uses a single read snapshot and bounds runs, cycles, nodes and
-// audit rows independently. Reaching any cap makes the entire result partial.
+// audit rows independently. Only fully loaded runs contribute to a partial result.
 func (s *Store) AssistStats(ctx context.Context, f stateport.AssistStatsFilter) (model.AssistStats, error) {
 	out := model.AssistStats{Since: f.Since, Until: f.Until, RowCap: stateport.AssistStatsRowCap}
 	if f.Since.IsZero() || !f.Until.After(f.Since) {
@@ -27,7 +27,7 @@ func (s *Store) AssistStats(ctx context.Context, f stateport.AssistStatsFilter) 
 		return out, err
 	}
 	out.Partial = capped
-	partial, err := statsChildren(ctx, tx, facts)
+	facts, partial, err := statsChildren(ctx, tx, facts)
 	if err != nil {
 		return out, err
 	}
@@ -37,21 +37,27 @@ func (s *Store) AssistStats(ctx context.Context, f stateport.AssistStatsFilter) 
 	return out, nil
 }
 
-func statsChildren(ctx context.Context, tx *sql.Tx, facts []stateport.AssistStatsRun) (bool, error) {
+func statsChildren(ctx context.Context, tx *sql.Tx, facts []stateport.AssistStatsRun) ([]stateport.AssistStatsRun, bool, error) {
 	cycles, nodes, audits := statsBudget{}, statsBudget{}, statsBudget{}
 	for i := range facts {
 		v := &facts[i]
 		if err := statsCycles(ctx, tx, v, &cycles); err != nil {
-			return false, err
+			return nil, false, err
 		}
 		if err := statsNodes(ctx, tx, v, &nodes); err != nil {
-			return false, err
+			return nil, false, err
 		}
 		if err := statsAudits(ctx, tx, v, &audits); err != nil {
-			return false, err
+			return nil, false, err
+		}
+		// A full budget cannot prove this run was loaded completely, even
+		// when its last query returned exactly the remaining number of rows.
+		// Stop here so no older run is included with missing children.
+		if cycles.full() || nodes.full() || audits.full() {
+			return facts[:i], true, nil
 		}
 	}
-	return cycles.full() || nodes.full() || audits.full(), nil
+	return facts, false, nil
 }
 
 type statsBudget struct{ count int }

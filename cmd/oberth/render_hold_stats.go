@@ -34,12 +34,13 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 	}
 	text += "Earlier input refusal history: unknown; refusal timing covers loaded cohort audits.\n"
 	if stats.Partial {
-		text += fmt.Sprintf("partial: row cap %d reached; counts and estimates cover scanned rows only\n", stats.RowCap)
+		text += fmt.Sprintf("partial: row cap %d reached; counts and estimates cover fully loaded runs only\n", stats.RowCap)
 	}
 	if detail {
 		text += "Window: run start in [since, until); creation time for never-started runs.\n"
 		text += "Execs and resumes count audited dispatch intents, including uncertain dispatch.\n"
 		text += "Holds offered count recorded cycles; unrecorded offers are unknown.\n"
+		text += "Repeats within 60 s per run, actor, reason and step count once.\n"
 		text += "Pickup-to-resume measures recorded cycle opening to resume intent.\n"
 		text += "Time saved: for each confirmed resume in a run that later passed, held failed attempt start minus run start.\n"
 		text += "Missing, replaced or inconsistent timestamps are unknown and excluded; median averages the middle pair.\n"
