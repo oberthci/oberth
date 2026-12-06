@@ -89,6 +89,9 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 (2 if `active`): `server.runtime.issue_stale_after_seconds`,
 `server.runtime.issue_active_stale_after_seconds`.
 ## Grants and secrets
+When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
+and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.
+DNS uses the caller's deadline; each TCP connect has a 1 s timeout within a 10 s retry window.
 `oberth access list --repo <repo> --kind store_path --json` lists grants and `default_branch_only`;
 admins see `present`, `missing` or `unknown`. `--default-branch-only` on `access allow` or
 `secret put` needs fresh default-ref proof; other runs withhold credentials and say why. Store and
@@ -120,10 +123,9 @@ oberth secretstore check --config <server-config> \
 oberth secretstore setup --config <server-config> \
   --ca-file <store-ca-file> --token-file <operator-token-file>
 ```
-Supply `--config` (reachable server store address/audience), `--ca-file` (CA), and `--token-file`
-(private OpenBao operator token). The administrator profile lacks them; a projected Kubernetes login
-token is not an operator token. Follow [operator inputs](install.md#unseal-after-restart).
-`check` reads rules; `setup` writes static roles/policies, only for reviewed repair.
+`--config`: store address/audience; `--ca-file`: CA; `--token-file`: private OpenBao operator token.
+The administrator profile lacks them; a projected Kubernetes login token is not an operator token.
+`check` reads rules; `setup` writes static roles/policies only for reviewed repair.
 ## Schedules and the one run cap
 `.oberth/schedule.yaml` on the default branch contains a `schedules` list. Each entry has a unique
 `name`, numeric five-field `cron`, optional `branch` and `timezone`, and Argo `concurrencyPolicy`.
@@ -143,10 +145,9 @@ oberth schedule pause --repo <repo> --entry <entry>
 oberth schedule resume --repo <repo> --entry <entry>
 oberth schedule trigger --repo <repo> --entry <entry>
 ```
-Pause stops future admission, not accepted work. `oberth schedule list` shows each entry's
-repository, pause state and any refusal. The list does not predict the next occurrence.
-Argo fires and handles overlap; Oberth adds no timer. `oberth lock status` shows lock holders.
-Set `activeDeadlineSeconds` on scheduled pipelines: a run Oberth never records waits till then.
+`oberth schedule list`: repository, pause state and any refusal. Pause stops future admission;
+accepted work stays. The list does not predict the next occurrence. Argo owns firing/overlap.
+`oberth lock status`: holders. Set `activeDeadlineSeconds`: unrecorded runs wait until expiry.
 ## Events and cursors
 `oberth events wait --after-id <cursor>` observes authorized durable events; `oberth audit` gives
 administrator action receipts. Progress observations are not audit records. `--repos`, `--run-ids`,
@@ -166,7 +167,6 @@ first. This changes no terminal, hold or publication retention. Retention and ti
 work. Logs default to 64 MiB per run. Purged, cut, running and empty output differ: read reason and
 detail. A stream ending does not prove completion. `oberth log <run>` follows output and reports the
 observed result; permission refusals keep their remedy. Recheck state after reconnects or removal.
-`oberth publication list --repo <repo>` shows deliveries. Pending or failed rows are the publication
-outbox, separate from push recovery. `oberth publication retry` requests delivery;
-`oberth publication abandon` abandons it. Their help names the required identifier and reason. A
-release is published after its admitted tag is delivered with the tested commit and receipt.
+`oberth publication list --repo <repo>` shows deliveries. Pending/failed rows form the outbox apart
+from push recovery. `oberth publication retry` retries; `oberth publication abandon` abandons;
+help names ID/reason. Publication follows delivery of the admitted tag, tested commit and receipt.

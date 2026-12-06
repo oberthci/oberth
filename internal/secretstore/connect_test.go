@@ -58,6 +58,27 @@ func TestConnectRefusedForWholeWindow(t *testing.T) {
 	})
 }
 
+func TestConnectRefusalObeysStoreCheckDeadlines(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, budget := range []time.Duration{5 * time.Second, 10 * time.Second} {
+			ctx, cancel := context.WithTimeout(t.Context(), budget)
+			attempts := 0
+			dial := resolveConnect(func(context.Context, string, string) (net.Conn, error) {
+				attempts++
+				return nil, syscall.ECONNREFUSED
+			}, func(context.Context, string) ([]net.IPAddr, error) {
+				return []net.IPAddr{{IP: net.IPv4(127, 0, 0, 1)}}, nil
+			})
+			started := time.Now() //nolint:forbidigo // synctest owns the clock.
+			_, err := dial(ctx, "tcp", "store.test:8200")
+			cancel()
+			if !errors.Is(err, context.DeadlineExceeded) || connectElapsed(started) != budget || attempts < 2 {
+				t.Fatal("store check did not use its caller's retry window", budget, err, connectElapsed(started), attempts)
+			}
+		}
+	})
+}
+
 func TestConnectTimeoutAndCancellationAreBounded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for _, budget := range []time.Duration{time.Second, 10 * time.Second} {
