@@ -122,6 +122,10 @@ func (e *runDecodeError) Error() string { return e.cause.Error() }
 func (e *runDecodeError) Unwrap() error { return e.cause }
 
 func scanRun(ctx context.Context, tx *sql.Tx, row *sql.Row) (stateport.Run, error) {
+	return scanRunWith(ctx, tx, row, resolvePayloadJSON)
+}
+
+func scanRunWith(ctx context.Context, tx *sql.Tx, row *sql.Row, resolve payloadResolver) (stateport.Run, error) {
 	var r stateport.Run
 	var summary, origin, findings string
 	var admission []byte
@@ -130,7 +134,7 @@ func scanRun(ctx context.Context, tx *sql.Tx, row *sql.Row) (stateport.Run, erro
 	if err != nil {
 		return r, databaseError(err)
 	}
-	admission, err = resolvePayloadJSON(ctx, tx, admission, "admission")
+	admission, err = resolve(ctx, tx, admission, "admission")
 	if err != nil {
 		return r, err
 	}

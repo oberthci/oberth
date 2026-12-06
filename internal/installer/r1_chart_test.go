@@ -117,8 +117,8 @@ func TestServerContainerSecurityAndMountIsolation(t *testing.T) {
 			}
 		}
 	}
-	if c.LivenessProbe.InitialDelaySeconds != 0 || c.ReadinessProbe.InitialDelaySeconds != 0 || c.StartupProbe != nil {
-		t.Fatal("liveness not immediate")
+	if c.LivenessProbe.InitialDelaySeconds != 0 || c.ReadinessProbe.InitialDelaySeconds != 0 || c.StartupProbe == nil {
+		t.Fatal("probes must have no added delay and protect startup")
 	}
 }
 func TestControllerScopeAndNoTestHooks(t *testing.T) {

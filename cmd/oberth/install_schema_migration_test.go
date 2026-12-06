@@ -15,6 +15,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/admissioncontract"
 
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/installer"
@@ -175,6 +178,7 @@ func upgradeDatabaseRows(ctx context.Context, t *testing.T, path string) []strin
 		t.Fatal(err)
 	}
 	defer db.Close()
+	resolver := upgradeRowResolver(t, ctx, db, path)
 	var result []string
 	for _, query := range []string{
 		`SELECT CAST(schema_number AS TEXT) FROM protocol`,
@@ -200,6 +204,7 @@ steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown
 			if err = rows.Scan(pointers...); err != nil {
 				t.Fatal(err)
 			}
+			resolver.resolve(ctx, t, columns, values)
 			result = append(result, fmt.Sprint(values...))
 		}
 		if err = rows.Err(); err != nil {
@@ -223,4 +228,97 @@ func assertSchemaRollbackUnchanged(t *testing.T, m installer.Maintenance, f rest
 	if len(f.client.Actions()) != 0 || len(f.charts.Applies) != applies || !reflect.DeepEqual(history, f.charts.History) || !reflect.DeepEqual(before, upgradeDatabaseRows(t.Context(), t, path)) {
 		t.Fatal("refused schema rollback changed the installation")
 	}
+}
+
+type upgradePayloadRows struct {
+	current *store.Store
+	audit   map[int64]string
+}
+
+func upgradeRowResolver(t *testing.T, ctx context.Context, db *sql.DB, path string) upgradePayloadRows {
+	t.Helper()
+	var number int
+	if err := db.QueryRowContext(ctx, `SELECT schema_number FROM protocol`).Scan(&number); err != nil {
+		t.Fatal(err)
+	}
+	resolver := upgradePayloadRows{audit: make(map[int64]string)}
+	if number < 18 {
+		return resolver
+	}
+	var err error
+	resolver.current, err = store.Open(ctx, path, store.DefaultOptions(func() time.Time { return time.Unix(0, 0) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := resolver.current.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	var after int64
+	for {
+		actions, _, err := resolver.current.Audit(ctx, after, 200)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, action := range actions {
+			resolver.audit[action.ID], after = action.Details, action.ID
+		}
+		if len(actions) < 200 {
+			return resolver
+		}
+	}
+}
+
+// Keep every stored column. Payload fields compare public values; audit details
+// remain exact bytes and all other fields (including hashes) compare as stored.
+func (r upgradePayloadRows) resolve(ctx context.Context, t *testing.T, columns []string, values []any) {
+	t.Helper()
+	var id any
+	for i, column := range columns {
+		if column == "id" {
+			id = values[i]
+		}
+	}
+	for i, column := range columns {
+		switch column {
+		case "admission":
+			if values[i] != nil {
+				values[i] = r.admission(ctx, t, id.(string), values[i])
+			}
+		case "details":
+			if r.current != nil {
+				details, ok := r.audit[id.(int64)]
+				if !ok {
+					t.Fatal("store omitted an audit row", id)
+				}
+				values[i] = details
+			}
+		}
+	}
+}
+
+func (r upgradePayloadRows) admission(ctx context.Context, t *testing.T, id string, value any) []byte {
+	t.Helper()
+	var admission admissioncontract.PreparedView
+	if r.current != nil {
+		run, err := r.current.Run(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		admission = run.Admission
+	} else {
+		body, ok := value.([]byte)
+		if !ok {
+			body = []byte(value.(string))
+		}
+		if err := json.Unmarshal(body, &admission); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body, err := json.Marshal(admission)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
 }

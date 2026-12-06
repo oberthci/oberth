@@ -27,7 +27,7 @@ func TestSchema8To9AssistPreservesHistory(t *testing.T) {
 	if version != 9 {
 		t.Fatal("assist migration did not advance to schema 9", version)
 	}
-	r, err := s.Run(t.Context(), fixture.Run.ID)
+	r, err := migrationRunForTest(t.Context(), s, fixture.Run.ID)
 	requireOK(t, err)
 	var count, columns int
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM assist_cycles`).Scan(&count))

@@ -83,10 +83,13 @@ func (d schemaDefinition) checkMigrations(number int) error {
 
 // Small schema steps remain atomic; schema 18 converts large payloads in batches.
 func migrate(ctx context.Context, db *sql.DB, protocol stateport.Protocol, target schemaDefinition) error {
-	if target.number == 18 {
+	if target.number >= 18 {
 		number, err := readBoundProtocol(ctx, db, protocol)
 		if err != nil {
 			return err
+		}
+		if number >= 18 {
+			return migrateAtomic(ctx, db, protocol, target)
 		}
 		if number < 17 {
 			previous := target
@@ -95,7 +98,15 @@ func migrate(ctx context.Context, db *sql.DB, protocol stateport.Protocol, targe
 				return err
 			}
 		}
-		return migratePayloads(ctx, db, protocol, target)
+		payloadTarget := target
+		payloadTarget.number = 18
+		if target.number > 18 {
+			payloadTarget.baseline = target.migrations[18].baseline
+		}
+		if err := migratePayloads(ctx, db, protocol, payloadTarget); err != nil {
+			return err
+		}
+		return migrateAtomic(ctx, db, protocol, target)
 	}
 
 	return migrateAtomic(ctx, db, protocol, target)
@@ -129,7 +140,11 @@ func migrateAtomic(ctx context.Context, db *sql.DB, protocol stateport.Protocol,
 	if err := checkProtocol(ctx, tx, stateport.Options{Protocol: protocol, Schema: target.number}); err != nil {
 		return err
 	}
-	if _, err := verifyAudit(ctx, tx, protocol.AuditDomain); err != nil {
+	verify := verifyAudit
+	if target.number < 18 {
+		verify = verifyMigrationAudit
+	}
+	if _, err := verify(ctx, tx, protocol.AuditDomain); err != nil {
 		return err
 	}
 	return databaseError(tx.Commit())

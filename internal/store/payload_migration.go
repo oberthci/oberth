@@ -9,6 +9,18 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+// resolveMigrationPayloadJSON is used only while verifying/converting historical
+// layouts (including unmodified old archives). Current-schema readers are strict.
+func resolveMigrationPayloadJSON(ctx context.Context, tx *sql.Tx, body []byte, kind string) ([]byte, error) {
+	return (payloadCodec{ctx: ctx, tx: tx, inline: func(body []byte, _ string) ([]byte, error) {
+		return body, nil
+	}}).json(body, kind)
+}
+
+func verifyMigrationAudit(ctx context.Context, tx *sql.Tx, domain string) (stateport.AuditHead, error) {
+	return verifyAuditWith(ctx, tx, domain, resolveMigrationPayloadJSON)
+}
+
 // Schema 18 is an offline, resumable migration. Until the last transaction the
 // protocol remains 17. Committed rows are self-describing and rewriting them is
 // idempotent, so interruption simply restarts the bounded scan. No second layout
@@ -66,7 +78,7 @@ func installPayloads(ctx context.Context, db *sql.DB, protocol stateport.Protoco
 	if err := checkLayout(ctx, tx, layout); err != nil {
 		return false, err
 	}
-	if _, err := verifyAudit(ctx, tx, protocol.AuditDomain); err != nil {
+	if _, err := verifyMigrationAudit(ctx, tx, protocol.AuditDomain); err != nil {
 		return false, err
 	}
 	if !installed {
@@ -178,20 +190,55 @@ func rewritePayloadBatch(ctx context.Context, tx *sql.Tx, column payloadColumn, 
 		}
 	}
 	for _, r := range records {
-		body, err := storePayloadJSON(ctx, tx, r.body, column.kind)
-		if err != nil {
+		if err := rewritePayloadRow(ctx, tx, column, r); err != nil {
 			return err
-		}
-		if !bytes.Equal(body, r.body) {
-			if _, err := tx.ExecContext(ctx, `UPDATE `+column.table+` SET `+column.column+`=? WHERE rowid=?`, body, r.id); err != nil {
-				return databaseError(err)
-			}
 		}
 	}
 	if trigger != "" {
 		if _, err := tx.ExecContext(ctx, trigger); err != nil {
 			return databaseError(err)
 		}
+	}
+	return nil
+}
+
+func rewritePayloadRow(ctx context.Context, tx *sql.Tx, column payloadColumn, r payloadRecord) error {
+	original := r.body
+	if column.table == "audit" {
+		var err error
+		original, err = resolveMigrationPayloadJSON(ctx, tx, r.body, column.kind)
+		if err != nil {
+			return err
+		}
+	}
+	body, err := storePayloadJSON(ctx, tx, r.body, column.kind)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(body, r.body) {
+		if _, err := tx.ExecContext(ctx, `UPDATE `+column.table+` SET `+column.column+`=? WHERE rowid=?`, body, r.id); err != nil {
+			return databaseError(err)
+		}
+	}
+	if column.table == "audit" {
+		return checkAuditPayloadRewrite(ctx, tx, payloadRecord{id: r.id, body: original})
+	}
+	return nil
+}
+
+func checkAuditPayloadRewrite(ctx context.Context, tx *sql.Tx, original payloadRecord) error {
+	// Read back the persisted row so even an unexpected trigger rewrite cannot
+	// commit bytes that break the audit chain.
+	var stored []byte
+	if err := tx.QueryRowContext(ctx, `SELECT details FROM audit WHERE rowid=?`, original.id).Scan(&stored); err != nil {
+		return databaseError(err)
+	}
+	resolved, err := resolvePayloadJSON(ctx, tx, stored, "audit")
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(resolved, original.body) {
+		return measuredRefusal(corrupt, "Audit payload rewrite changed the original bytes.")
 	}
 	return nil
 }

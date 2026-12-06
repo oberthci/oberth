@@ -64,7 +64,7 @@ func TestPreviousServerArchiveInspection(t *testing.T) {
 	db := pool(path, "ro", testOptions(), 1)
 	tx, err := db.BeginTx(t.Context(), nil)
 	requireOK(t, err)
-	head, err := verifyAudit(t.Context(), tx, options.Protocol.AuditDomain)
+	head, err := verifyMigrationAudit(t.Context(), tx, options.Protocol.AuditDomain)
 	requireOK(t, err)
 	requireOK(t, tx.Rollback())
 	requireOK(t, db.Close())

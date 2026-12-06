@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	corev1 "k8s.io/api/core/v1"
 	"strings"
 	"testing"
 
@@ -127,15 +128,13 @@ func TestCompositionConfigFileByteLimit(t *testing.T) {
 	}
 }
 
-func TestCompositionProbesStartImmediately(t *testing.T) {
+func TestCompositionProbesProtectStartupMigrations(t *testing.T) {
 	t.Parallel()
 	pod := serverDeployment(t, rendered(t, nil)).Spec.Template.Spec
 	server := pod.Containers[0]
-	if server.StartupProbe != nil {
-		t.Fatal("startup probe suppresses early liveness")
-	}
+	assertMigrationStartupProbe(t, server.StartupProbe)
 	if server.LivenessProbe == nil || server.LivenessProbe.InitialDelaySeconds != 0 {
-		t.Fatal("liveness does not start at bind")
+		t.Fatal("liveness must run without an added delay after startup")
 	}
 	if server.ReadinessProbe == nil || server.ReadinessProbe.InitialDelaySeconds != 0 {
 		t.Fatal("readiness must observe startup 503 responses")
@@ -240,5 +239,18 @@ func TestCompositionRequiresCACertificateSigningUsage(t *testing.T) {
 	if plan, err := f.engine.Prepare(t.Context(), f.release, f.choices); err == nil {
 		plan.Close()
 		t.Fatal("CA without certificate-signing usage accepted")
+	}
+}
+
+func assertMigrationStartupProbe(t *testing.T, probe *corev1.Probe) {
+	t.Helper()
+	if probe == nil || probe.HTTPGet == nil {
+		t.Fatal("startup probe missing")
+	}
+	if probe.HTTPGet.Path != "/readyz" || probe.HTTPGet.Port.IntVal != 8081 {
+		t.Fatal("startup probe must wait for database readiness")
+	}
+	if probe.PeriodSeconds != 10 || probe.FailureThreshold != 180 || probe.TimeoutSeconds != 2 {
+		t.Fatal("startup must allow 30 minutes for offline migrations before enabling liveness")
 	}
 }

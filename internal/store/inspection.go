@@ -46,7 +46,11 @@ func verifyOpenDatabase(ctx context.Context, db *sql.DB, options stateport.Optio
 	if err != nil || found {
 		return report, refuse(corrupt, err)
 	}
-	head, err := verifyAudit(ctx, tx, options.Protocol.AuditDomain)
+	verify := verifyAudit
+	if options.Schema < 18 {
+		verify = verifyMigrationAudit
+	}
+	head, err := verify(ctx, tx, options.Protocol.AuditDomain)
 	if err != nil {
 		return report, err
 	}

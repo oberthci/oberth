@@ -20,7 +20,7 @@ func migrateAssistanceExclusions(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 		for _, id := range ids {
-			r, err := readRun(ctx, tx, id, true)
+			r, err := scanRunWith(ctx, tx, tx.QueryRowContext(ctx, runReadPrefix+"admission"+runReadSuffix, id), resolveMigrationPayloadJSON)
 			var decode *runDecodeError
 			if errors.As(err, &decode) {
 				// Selection already proves assistance; unreadable history cannot

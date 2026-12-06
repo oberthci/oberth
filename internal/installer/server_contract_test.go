@@ -98,9 +98,10 @@ func TestAdoptedServerProcessContract(t *testing.T) {
 		t.Fatal("unexpected server process")
 	}
 	server := pod.Containers[0]
-	if !reflect.DeepEqual(server.Command, []string{"/usr/local/bin/oberth"}) || !reflect.DeepEqual(server.Args, []string{"serve", "--config", "/etc/oberth/config/server.json"}) || len(server.Env)+len(server.EnvFrom) != 0 {
+	if !reflect.DeepEqual(server.Command, []string{"/usr/local/bin/oberth"}) || !reflect.DeepEqual(server.Args, []string{"serve", "--config", "/etc/oberth/config/server.json"}) {
 		t.Fatal("server must consume exactly one configuration flag")
 	}
+	assertServerMigrationEnvironment(t, server)
 }
 
 func TestAdoptedServerListeners(t *testing.T) {
@@ -311,5 +312,12 @@ func TestInstallSuppliesEveryMountedSecretFile(t *testing.T) {
 				t.Fatal("mounted identity file is missing", volume.Name, item.Key)
 			}
 		}
+	}
+}
+
+func assertServerMigrationEnvironment(t *testing.T, server corev1.Container) {
+	t.Helper()
+	if !reflect.DeepEqual(server.Env, []corev1.EnvVar{{Name: "SQLITE_TMPDIR", Value: "/var/lib/oberth"}}) || len(server.EnvFrom) != 0 {
+		t.Fatal("server environment must only route SQLite temporary files to the data volume")
 	}
 }

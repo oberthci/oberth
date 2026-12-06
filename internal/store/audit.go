@@ -159,13 +159,19 @@ BY id LIMIT ?`, after, limit)
 }
 
 func scanAudit(ctx context.Context, tx *sql.Tx, rows *sql.Rows) (model.AuditAction, string, string, error) {
+	return scanAuditWith(ctx, tx, rows, resolvePayloadJSON)
+}
+
+type payloadResolver func(context.Context, *sql.Tx, []byte, string) ([]byte, error)
+
+func scanAuditWith(ctx context.Context, tx *sql.Tx, rows *sql.Rows, resolve payloadResolver) (model.AuditAction, string, string, error) {
 	var action model.AuditAction
 	var timestamp, previous, hash string
 	err := rows.Scan(&action.ID, &action.Actor, &action.Action, &action.ResourceType, &action.ResourceID, &action.Details, &timestamp, &previous, &hash)
 	if err != nil {
 		return action, previous, hash, databaseError(err)
 	}
-	details, err := resolvePayloadJSON(ctx, tx, []byte(action.Details), "audit")
+	details, err := resolve(ctx, tx, []byte(action.Details), "audit")
 	if err != nil {
 		return action, previous, hash, err
 	}
@@ -178,6 +184,10 @@ func scanAudit(ctx context.Context, tx *sql.Tx, rows *sql.Rows) (model.AuditActi
 }
 
 func verifyAudit(ctx context.Context, tx *sql.Tx, domain string) (stateport.AuditHead, error) {
+	return verifyAuditWith(ctx, tx, domain, resolvePayloadJSON)
+}
+
+func verifyAuditWith(ctx context.Context, tx *sql.Tx, domain string, resolve payloadResolver) (stateport.AuditHead, error) {
 	head := stateport.AuditHead{SHA256: genesis()}
 	rows, err := tx.QueryContext(ctx, `SELECT id,actor,action,resource_type,resource_id,details,created_at,previous,hash FROM audit ORDER BY id`)
 	if err != nil {
@@ -185,7 +195,7 @@ func verifyAudit(ctx context.Context, tx *sql.Tx, domain string) (stateport.Audi
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		action, previous, hash, err := scanAudit(ctx, tx, rows)
+		action, previous, hash, err := scanAuditWith(ctx, tx, rows, resolve)
 		if err != nil {
 			return head, refuse(corrupt, err)
 		}

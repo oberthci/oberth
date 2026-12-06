@@ -70,6 +70,13 @@ spec:
             - {name: ssh, containerPort: 2222}
             - {name: source, containerPort: 8445}
             - {name: health, containerPort: 8081}
+          env:
+            - {name: SQLITE_TMPDIR, value: /var/lib/oberth}
+          startupProbe:
+            httpGet: {path: /readyz, port: 8081, scheme: HTTP}
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 180
           readinessProbe:
             initialDelaySeconds: 0
             httpGet: {path: /readyz, port: 8081, scheme: HTTP}

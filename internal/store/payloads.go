@@ -45,6 +45,7 @@ type payloadCodec struct {
 	tx     *sql.Tx
 	store  bool
 	values map[string][]byte
+	inline func([]byte, string) ([]byte, error)
 }
 
 func (c payloadCodec) value(body []byte, path string) ([]byte, error) {
@@ -86,8 +87,14 @@ func (c payloadCodec) payload(body []byte, path string) ([]byte, error) {
 		}
 		return c.resolve(ref.Digest)
 	}
-	if !c.store || bytes.Equal(body, []byte("null")) {
+	if bytes.Equal(body, []byte("null")) {
 		return body, nil
+	}
+	if !c.store {
+		if c.inline != nil {
+			return c.inline(body, path)
+		}
+		return nil, measuredRefusal(corrupt, "Inline payload at "+path+"; a digest reference is required.")
 	}
 	// PreparedAdmission sorts keys; audit uses the Export wire encoder. Both
 	// share one blob. Only audit needs to preserve the original lexical encoding.

@@ -229,3 +229,36 @@ func assertScratchQuantity(t *testing.T, quantity string) {
 	}
 	t.Fatal("scratch volume missing")
 }
+
+func TestMigrationTemporaryFilesUseDataVolume(t *testing.T) {
+	t.Parallel()
+	pod := serverDeployment(t, rendered(t, nil)).Spec.Template.Spec
+	server := pod.Containers[0]
+	directory := ""
+	for _, env := range server.Env {
+		if env.Name == "SQLITE_TMPDIR" {
+			directory = env.Value
+		}
+	}
+	if directory != "/var/lib/oberth" {
+		t.Fatal("SQLite migration temporary directory is not the data volume", directory)
+	}
+	volumeName := ""
+	for _, mount := range server.VolumeMounts {
+		if mount.MountPath == directory && !mount.ReadOnly {
+			volumeName = mount.Name
+		}
+	}
+	if volumeName == "" {
+		t.Fatal("SQLite temporary directory has no writable mount")
+	}
+	for _, volume := range pod.Volumes {
+		if volume.Name == volumeName {
+			if volume.PersistentVolumeClaim == nil {
+				t.Fatal("SQLite VACUUM temporary files share the limited emptyDir")
+			}
+			return
+		}
+	}
+	t.Fatal("SQLite temporary mount has no volume")
+}

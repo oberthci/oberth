@@ -93,3 +93,22 @@ for 24 hours and at most 10,000 progress events after maintenance. Native timing
 expires 30 days after terminal completion; active timing stays. Per-run limits
 are 2,048 step keys, 2 KiB per timing receipt, 16 KiB per detail and a 256 KiB detail
 dictionary. Native step projections retain one latest value per historical run.
+
+Current-schema readers reject inline exports and Workflow snapshots with the
+field path in the error. Only historical migration/archive verification accepts
+the old inline layout. Upgrades to later targets still cross the bounded 17-to-18
+conversion first. Each rewritten audit row is read back and resolved in its batch;
+its original bytes must match before commit, including when resuming references.
+
+The server chart sets SQLITE_TMPDIR=/var/lib/oberth before SQLite initializes,
+putting VACUUM's compact copy on the writable data PVC rather than the limited
+/tmp emptyDir. A /readyz startup probe allows 180 attempts at 10-second intervals
+(30 minutes) before enabling liveness. During store.Open, the sampler has not run:
+/livez only checks the initial health timestamp and turns 503 after five minutes;
+/readyz stays 503. The startup probe therefore shields the offline migration from
+that five-minute liveness window. Normal sampler health checks resume after startup.
+
+schema17_api.golden records the exact Run, AcceptedRuns, Audit, audit head and
+AdministrativeAudit JSON from the pinned schema-17 fixture, captured by commit
+42a33fe5's public store readers before making them strict. It supplements the
+independent prior-code fixture oracle and preserves the pre-migration API comparison.

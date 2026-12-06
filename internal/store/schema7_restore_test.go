@@ -35,7 +35,7 @@ func TestTimingSchema11RequiresPreUpgradeSchema6Restore(t *testing.T) {
 	s, err = open(t.Context(), destination, testOptions(), old)
 	requireOK(t, err)
 	defer func() { requireOK(t, s.Close()) }()
-	r, err := s.Run(t.Context(), "schema-six-run")
+	r, err := migrationRunForTest(t.Context(), s, "schema-six-run")
 	requireOK(t, err)
 	if !r.HasAdmission || r.Repo != "origin/team/repo" {
 		t.Fatal("pre-upgrade storage copy lost accepted history")

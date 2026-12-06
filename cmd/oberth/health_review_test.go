@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -175,5 +177,40 @@ func healthReasonCase(t *testing.T, kind string) {
 	var public *publicerr.Error
 	if !errors.As(err, &public) || publicerr.CheckMessage(public.Reason(), 40) != nil || public.Reason() == "Server is not ready." {
 		t.Fatalf("unhelpful health reason: %v", err)
+	}
+}
+
+func TestMigrationStartupProbeWaitsForFirstSample(t *testing.T) {
+	clock := fake.NewClock()
+	samples := 0
+	h := &health{clock: serverClock{clock.Now, clock.Ticker}, completed: clock.Now(), validLeaf: func() bool { return true }, sample: func(context.Context) error { samples++; return nil }}
+	// store.Open is synchronous. Until it returns the sampler has not run;
+	// probes only inspect health timestamps, never the migrating database.
+	for _, elapsed := range []time.Duration{time.Minute, 2 * time.Minute, 3 * time.Minute} {
+		clock.Advance(elapsed)
+		for _, path := range []string{"/readyz", "/livez"} {
+			response := httptest.NewRecorder()
+			h.probe(response, httptest.NewRequest("GET", path, nil))
+			want := http.StatusServiceUnavailable
+			if path == "/livez" && clock.Now().Sub(h.completed) < 5*time.Minute {
+				want = http.StatusOK
+			}
+			if response.Code != want {
+				t.Fatal("migration probe result", path, response.Code, want)
+			}
+		}
+	}
+	if samples != 0 {
+		t.Fatal("startup probe sampled the migrating database")
+	}
+	// The chart's startup probe checks /readyz, so it remains pending even past
+	// the five-minute liveness window. Sampling and startup must both finish.
+	h.sampleOnce(t.Context())
+	if h.ready(t.Context()) == nil {
+		t.Fatal("first sample alone completed startup")
+	}
+	h.setStarted(true)
+	if h.ready(t.Context()) != nil || h.live(t.Context()) != nil || samples != 1 {
+		t.Fatal("completed startup did not enable the normal probes")
 	}
 }

@@ -111,7 +111,7 @@ func TestSchema13BackfillRollback(t *testing.T) {
 	defer s.Close()
 	assertMigrationRecords(t, s, fixture)
 	for _, old := range historicalExclusionFixture(t) {
-		got, err := s.Run(t.Context(), old.ID)
+		got, err := migrationRunForTest(t.Context(), s, old.ID)
 		requireOK(t, err)
 		if encode(got) != encode(old) {
 			t.Fatal("failed backfill leaked a cause or changed history", old.ID)
@@ -160,7 +160,7 @@ func seedSchema12Run(t *testing.T, s *Store, id string) stateport.Run {
  SELECT ?,repo_id,ref,'queued',0,'{"actor":"operator","trigger":"branch"}',
  json_set(summary,'$.id',?,'$.status','queued','$.finished_at',null),admission,step_count,steps_planned_exact,steps_pending FROM runs WHERE id='migration-run'`, id, id)
 	requireOK(t, err)
-	r, err := s.Run(t.Context(), id)
+	r, err := migrationRunForTest(t.Context(), s, id)
 	requireOK(t, err)
 	return r
 }

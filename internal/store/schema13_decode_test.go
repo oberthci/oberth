@@ -78,7 +78,7 @@ func backfillRunBytes(t *testing.T, s *Store, id string) string {
 	defer func() { _ = tx.Rollback() }()
 	var admission []byte
 	requireOK(t, tx.QueryRowContext(t.Context(), `SELECT admission FROM runs WHERE id=?`, id).Scan(&admission))
-	admission, err = resolvePayloadJSON(t.Context(), tx, admission, "admission")
+	admission, err = resolveMigrationPayloadJSON(t.Context(), tx, admission, "admission")
 	requireOK(t, err)
 	return body + string(admission)
 }
@@ -105,7 +105,7 @@ func TestSchema13BackfillReadFailureRollsBack(t *testing.T) {
 		t.Fatal("read failure advanced schema", number)
 	}
 	for _, old := range historicalExclusionFixture(t) {
-		got, err := s.Run(t.Context(), old.ID)
+		got, err := migrationRunForTest(t.Context(), s, old.ID)
 		requireOK(t, err)
 		if encode(got) != encode(old) {
 			t.Fatal("read failure leaked a historical exclusion", old.ID)

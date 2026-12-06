@@ -25,7 +25,7 @@ func TestSchema9To10RootCyclesPreserveHistory(t *testing.T) {
 	row := []any{fixture.Run.ID, 3, "", "root-fixer", "workflow-fixture", "node-root", "pod-root", 1, "2026-11-16T12:00:00Z", nil, "open", nil, "", "", "", "", 0, `[]`, "none"}
 	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO assist_cycles VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, row...)
 	requireOK(t, err)
-	run, err := s.Run(t.Context(), fixture.Run.ID)
+	run, err := migrationRunForTest(t.Context(), s, fixture.Run.ID)
 	requireOK(t, err)
 	if run.Assistance.Count != 3 {
 		t.Fatal("upgraded root cycle was not counted", run.Assistance)

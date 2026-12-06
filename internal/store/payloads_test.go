@@ -70,6 +70,13 @@ func TestPayloadWritesShareCopiesAndStaySmall(t *testing.T) {
 		}
 	}
 	view := input.Prepared.View()
+	schedule := view.Clone()
+	schedule.RunID, schedule.Trigger, schedule.ScheduleEntry = "", model.TriggerSchedule, "nightly"
+	prepared := sealView(t, schedule)
+	requireOK(t, s.RetainSchedule(t.Context(), prepared))
+	repo, err := s.Repository(t.Context(), schedule.Repository, nil)
+	requireOK(t, err)
+
 	export, err := json.Marshal(view.SourceBindings[0].Export)
 	requireOK(t, err)
 	workflow, err := sourcecontract.CanonicalJSON(view.Workflow)
@@ -87,18 +94,11 @@ func TestPayloadWritesShareCopiesAndStaySmall(t *testing.T) {
 	if total != 3 {
 		t.Fatalf("want one seed Workflow, one shared Workflow and one shared export; got %d payloads", total)
 	}
-	// Check every hot column independently; any inline-write regression fails even
-	// if the other two writers still deduplicate correctly.
-	for _, query := range []string{
-		`SELECT max(length(admission)) FROM runs`,
-		`SELECT max(length(binding)) FROM receives`,
-		`SELECT max(length(details)) FROM audit`,
-	} {
-		var size int
-		requireOK(t, s.readers.QueryRowContext(t.Context(), query).Scan(&size))
-		if size > 64<<10 {
-			t.Fatalf("inline payload returned: %s = %d bytes (limit 65536)", query, size)
-		}
+	assertPayloadColumnsSmall(t, s)
+	gotSchedule, err := s.ScheduleAdmission(t.Context(), repo.ID, schedule.ScheduleEntry, prepared.View().Digest)
+	requireOK(t, err)
+	if encode(gotSchedule) != encode(prepared.View()) {
+		t.Fatal("writer changed public schedule admission")
 	}
 	actions, _, err := s.Audit(t.Context(), 0, 100)
 	requireOK(t, err)
@@ -113,7 +113,9 @@ func TestPayloadMigrationGoldenAndPreMigrationRestore(t *testing.T) {
 	path, fixture := migrationFixturePath(t, 17)
 	old, err := open(t.Context(), path, testOptions(), frozenSchema17())
 	requireOK(t, err)
-	before := payloadAPIGolden(t, old, fixture)
+	golden, err := os.ReadFile("testdata/migrations/schema17_api.golden")
+	requireOK(t, err)
+	before := strings.TrimSpace(string(golden))
 	options := stateport.Options{Protocol: testOptions().Protocol, Schema: 17}
 	var archive bytes.Buffer
 	report, err := old.Snapshot(t.Context(), options, &archive)
@@ -271,5 +273,23 @@ func TestPayloadResolverRejectsMissingOrChangedContent(t *testing.T) {
 	_, err = resolvePayloadJSON(t.Context(), tx, []byte(`{"workflow":{"$payload":"missing"}}`), "admission")
 	if err == nil {
 		t.Fatal("missing content resolved")
+	}
+}
+
+func assertPayloadColumnsSmall(t *testing.T, s *Store) {
+	t.Helper()
+	// Check every hot column independently; any inline-write regression fails even
+	// if the other writers still deduplicate correctly.
+	for _, query := range []string{
+		`SELECT max(length(admission)) FROM runs`,
+		`SELECT max(length(binding)) FROM receives`,
+		`SELECT max(length(details)) FROM audit`,
+		`SELECT max(length(value)) FROM schedule_admissions`,
+	} {
+		var size int
+		requireOK(t, s.readers.QueryRowContext(t.Context(), query).Scan(&size))
+		if size > 64<<10 {
+			t.Fatalf("inline payload returned: %s = %d bytes (limit 65536)", query, size)
+		}
 	}
 }

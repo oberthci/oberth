@@ -2,7 +2,9 @@ package store
 
 import (
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -140,7 +142,8 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 			want.Run.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: "held", Step: want.Assistance.Cycles[0].Step}
 		}
 	}
-	run, err := s.Run(t.Context(), want.Run.ID)
+	runRead, auditRead := migrationRecordReaders(s, number)
+	run, err := runRead(t.Context(), want.Run.ID)
 	requireOK(t, err)
 	repository, err := s.Repository(t.Context(), want.Repository.Canonical, nil)
 	requireOK(t, err)
@@ -148,7 +151,7 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	requireOK(t, err)
 	grants, err := s.Grants(t.Context(), nil)
 	requireOK(t, err)
-	audit, _, err := s.Audit(t.Context(), 0, 100)
+	audit, _, err := auditRead(t.Context(), 0, 100)
 	requireOK(t, err)
 	got := want
 	got.Run, got.Repository, got.Issues, got.Grants, got.Audit = run, repository, issues, grants, audit
@@ -170,14 +173,18 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 		}
 		tx, err := s.readers.BeginTx(t.Context(), nil)
 		requireOK(t, err)
-		got.ReceiveBinding, err = resolvePayloadJSON(t.Context(), tx, got.ReceiveBinding, "receive")
+		resolve := resolvePayloadJSON
+		if number < 18 {
+			resolve = resolveMigrationPayloadJSON
+		}
+		got.ReceiveBinding, err = resolve(t.Context(), tx, got.ReceiveBinding, "receive")
 		requireOK(t, err)
 		requireOK(t, tx.Rollback())
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal("migration changed retained records or observations", encode(got), encode(want))
 	}
-	_, err = s.Run(t.Context(), "missing-migration-run")
+	_, err = runRead(t.Context(), "missing-migration-run")
 	requireCode(t, err, publicerr.NotFound)
 	_, err = s.Repository(t.Context(), "origin/team/missing", nil)
 	requireCode(t, err, publicerr.NotFound)
@@ -228,4 +235,58 @@ func (f *migrationFixture) projectAssistStepCounts() error {
 		f.Assistance.StepOutcomes[cycle.Step] = cycle.Outcome
 	}
 	return nil
+}
+
+// Frozen layouts are exercised through the migration decoder. Product readers
+// intentionally support only digest references, even if a test opens an old layout.
+func migrationRunForTest(ctx context.Context, s *Store, id string) (stateport.Run, error) {
+	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return stateport.Run{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	r, err := scanRunWith(ctx, tx, tx.QueryRowContext(ctx, runReadPrefix+"admission"+runReadSuffix, id), resolveMigrationPayloadJSON)
+	if err == nil {
+		err = readAssistHistory(ctx, tx, &r)
+	}
+	if err == nil && r.Origin.RerunOf != "" {
+		err = readRerunAuthority(ctx, tx, &r)
+	}
+	return r, err
+}
+
+func migrationAuditForTest(ctx context.Context, s *Store, after int64, limit int) ([]model.AuditAction, stateport.AuditHead, error) {
+	tx, err := s.auditReaders.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, stateport.AuditHead{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	head, err := verifyMigrationAudit(ctx, tx, s.options.Protocol.AuditDomain)
+	if err != nil {
+		return nil, head, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id,actor,action,resource_type,resource_id,details,created_at,previous,hash FROM audit WHERE id>? ORDER BY id LIMIT ?`, after, limit)
+	if err != nil {
+		return nil, head, err
+	}
+	defer rows.Close()
+	actions := make([]model.AuditAction, 0)
+	for rows.Next() {
+		a, _, _, err := scanAuditWith(ctx, tx, rows, resolveMigrationPayloadJSON)
+		if err != nil {
+			return nil, head, err
+		}
+		actions = append(actions, a)
+	}
+	return actions, head, rows.Err()
+}
+
+func migrationRecordReaders(s *Store, number int) (func(context.Context, string) (stateport.Run, error), func(context.Context, int64, int) ([]model.AuditAction, stateport.AuditHead, error)) {
+	if number >= 18 {
+		return s.Run, s.Audit
+	}
+	return func(ctx context.Context, id string) (stateport.Run, error) { return migrationRunForTest(ctx, s, id) },
+		func(ctx context.Context, after int64, limit int) ([]model.AuditAction, stateport.AuditHead, error) {
+			return migrationAuditForTest(ctx, s, after, limit)
+		}
 }
