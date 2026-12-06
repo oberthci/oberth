@@ -88,6 +88,13 @@ func (a *assistAccumulator) failures(f AssistStatsRun) {
 	for _, c := range f.Cycles {
 		delete(failed, c.Step)
 	}
+	for _, s := range r.Steps {
+		if reason := HoldNotOfferedReason(s); failed[s.Path] && reason != "" {
+			a.counts.HoldsNotOffered++
+			a.notOffered[reason]++
+			delete(failed, s.Path)
+		}
+	}
 	a.counts.FailedStepsWithoutRecordedHold += len(failed)
 	for path := range failed {
 		a.unrecorded[unrecordedHoldReason(r, path)]++

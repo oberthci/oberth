@@ -5,6 +5,15 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
+// HoldNotOfferedReason uses a native verdict, independently of command timing.
+// A native deadline kill cannot enter a new debugging hold.
+func HoldNotOfferedReason(s stepmodel.RunStep) string {
+	if s.Status == stepmodel.StepFailed && s.FailureClass == stepmodel.FailureDeadline {
+		return "step timed out"
+	}
+	return ""
+}
+
 // Missing cycles prove neither a refused offer nor expiry. Explain only the
 // durable evidence; a missing receipt must stay distinguishable from a cause.
 func unrecordedHoldReason(r Run, path string) string {
