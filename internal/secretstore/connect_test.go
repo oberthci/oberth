@@ -60,7 +60,9 @@ func TestConnectRefusedForWholeWindow(t *testing.T) {
 
 func TestConnectRefusalObeysStoreCheckDeadlines(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		for _, budget := range []time.Duration{5 * time.Second, 10 * time.Second} {
+		// Budgets stay below the ten-second retry window: at exactly ten seconds
+		// both deadlines fire at the same instant and either error may win.
+		for _, budget := range []time.Duration{5 * time.Second, 9 * time.Second} {
 			ctx, cancel := context.WithTimeout(t.Context(), budget)
 			attempts := 0
 			dial := resolveConnect(func(context.Context, string, string) (net.Conn, error) {
