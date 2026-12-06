@@ -158,3 +158,29 @@ func assertUnsupportedArchiveRefused(t *testing.T, backup *Backup, output archiv
 		t.Fatal("refused restore published a database", err)
 	}
 }
+
+func TestFullBackupOmitsScopeFields(t *testing.T) {
+	s := essentialFixture(t)
+	options := backupOptions(s)
+	var archive bytes.Buffer
+	_, err := s.Snapshot(t.Context(), options, &archive)
+	requireOK(t, err)
+	_ = alteredArchive(t, archive.Bytes(), func(h *tar.Header, body []byte) []byte {
+		if h.Name == "manifest.json" {
+			var fields map[string]any
+			requireOK(t, json.Unmarshal(body, &fields))
+			for _, name := range []string{"essential", "previous_audit"} {
+				if _, ok := fields[name]; ok {
+					t.Fatal("full archive adds scope field", name)
+				}
+			}
+		}
+		return body
+	})
+	options.WithHistory = false
+	body, err := json.Marshal(options)
+	requireOK(t, err)
+	if bytes.Contains(body, []byte("with_history")) {
+		t.Fatal("default signed options add a scope field", string(body))
+	}
+}

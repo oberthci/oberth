@@ -258,6 +258,7 @@ func (m Maintenance) RollbackReview() ([]string, error) {
 		fmt.Sprintf("Target: %s; revision %d; schema %d", r.TargetVersion, r.TargetRevision, r.TargetSchema),
 		"State: " + r.State,
 		"Backup: " + r.BackupPath,
+		r.backupScopeReview(),
 	}
 	if recovery := schemaRecoveryReview(r); len(recovery) > 0 {
 		return append(lines, recovery...), nil

@@ -60,6 +60,7 @@ func upgradeBackupName(name string) bool {
 }
 
 func (m Maintenance) finishUpgradeBackups(result *Result, r Record) {
+	result.BackupScope = r.backupScope()
 	if r.BackupPath == "" {
 		return
 	}
@@ -71,4 +72,26 @@ func (m Maintenance) finishUpgradeBackups(result *Result, r Record) {
 	if err != nil {
 		result.BackupReminder += "\nOlder pre-upgrade backups remain; check profile storage and remove older copies by hand."
 	}
+}
+
+func (r Record) backupScope() string {
+	if r.BackupPath == "" {
+		return "none"
+	}
+	if r.Archive != nil {
+		return r.Archive.Report.BackupScope()
+	}
+	return r.Options.BackupScope()
+}
+
+func (r Record) backupScopeReview() string { return "Backup scope: " + r.backupScope() }
+
+func (r Record) backupHistoryReview() string {
+	if r.backupScope() == "essential" {
+		return "Essential pre-backup holds no run history; use --with-history to keep it."
+	}
+	if r.backupScope() == "history" {
+		return "History pre-backup: recovery loses all history after the backup, including runs and receipts."
+	}
+	return "No pre-backup: recovery needs a pre-upgrade storage copy."
 }

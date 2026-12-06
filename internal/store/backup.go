@@ -60,11 +60,10 @@ func (b *Backup) Snapshot(ctx context.Context, options stateport.Options, out io
 		config.limit = limit
 	}
 	config.progress = b.Progress
-	var end stateport.AuditEnd
 	if options.WithHistory {
 		err = snapshotWith(ctx, b.path, path, config)
 	} else {
-		end, err = (essentialSnapshot{source: b.path, path: path, options: options, config: config}).write(ctx)
+		err = (essentialSnapshot{source: b.path, path: path, options: options, config: config}).write(ctx)
 	}
 	if err != nil {
 		return report, err
@@ -73,7 +72,6 @@ func (b *Backup) Snapshot(ctx context.Context, options stateport.Options, out io
 	if err != nil {
 		return report, err
 	}
-	report.PreviousAudit = end
 	pins, err := readHostPins(b.path)
 	if err != nil {
 		return report, err

@@ -16,7 +16,8 @@ func schemaRecoveryReview(r Record) []string {
 		fmt.Sprintf("Pre-upgrade schema-%d database-only archive: %s", r.Options.Schema, archive),
 		"A pre-upgrade data-volume copy is another recovery source for that same release.",
 		"Recovery destination: a separate empty data volume for the original installation; stop all writers first.",
-		"Preserve the schema-upgraded volume. Recovery loses all history after the backup, including runs and receipts.",
+		"Preserve the schema-upgraded volume.",
+		r.backupHistoryReview(),
 		"The database-only archive excludes installation Secrets, store data and logs; it cannot perform a fresh-installation restore.",
 	}
 }

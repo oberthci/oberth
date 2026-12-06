@@ -207,15 +207,10 @@ func inspectArchiveTo(ctx context.Context, options stateport.Options, in io.Read
 			return stateport.BackupReport{}, err
 		}
 	}
-	options, err = scopedArchiveOptions(options, m)
-	if err != nil {
-		return stateport.BackupReport{}, err
-	}
 	report, err := target.verify(ctx, options)
 	if err != nil {
 		return report, err
 	}
-	report.PreviousAudit = m.PreviousAudit
 	if report != m.BackupReport {
 		return report, refuse(damagedArchive, nil)
 	}
@@ -333,16 +328,4 @@ func archiveError(err error) error {
 		return databaseError(err)
 	}
 	return refuse(damagedArchive, err)
-}
-
-func scopedArchiveOptions(options stateport.Options, m manifest) (stateport.Options, error) {
-	options.WithHistory = !m.Essential
-	if options.WithHistory {
-		if m.PreviousAudit != (stateport.AuditEnd{}) {
-			return options, refuse(damagedArchive, nil)
-		}
-	} else if !validAuditEnd(m.PreviousAudit) {
-		return options, refuse(damagedArchive, nil)
-	}
-	return options, nil
 }

@@ -113,6 +113,7 @@ func (m Maintenance) schemaRecovery(code string, cause error, r Record) *Problem
 	if review := schemaRecoveryReview(r); len(review) > 0 {
 		detail += "\n" + strings.Join(review, "\n")
 	}
+	detail += "\n" + r.backupScopeReview()
 	detail += "\nBackup key: " + m.Engine.Credentials.pathFor("backup.agekey")
 	detail += "\nRollback record: " + m.Engine.Credentials.pathFor("rollback.json")
 	if cause != nil {
@@ -188,7 +189,7 @@ func (m Maintenance) completeUpgrade(ctx context.Context, p *UpgradePlan) (Resul
 		return Result{}, err
 	}
 	// Completion changes no chart or database, so it writes, names and prunes no backup.
-	return Result{Profile: profile, Upgrade: UpgradeCompletion{From: record.Source.Version, To: record.TargetVersion, Revision: record.TargetRevision}, Next: "Upgrade completed; the recorded release is ready."}, nil
+	return Result{Profile: profile, BackupScope: record.backupScope(), Upgrade: UpgradeCompletion{From: record.Source.Version, To: record.TargetVersion, Revision: record.TargetRevision}, Next: "Upgrade completed; the recorded release is ready."}, nil
 }
 
 func (m *Maintenance) selectCompletedUpgrade(ctx context.Context, target Release, r Record) (*Record, error) {

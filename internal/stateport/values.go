@@ -50,21 +50,14 @@ type AuditHead struct {
 	SHA256 string `json:"sha256"`
 }
 
-// AuditEnd records the endpoint of the chain omitted from an essential archive.
-type AuditEnd struct {
-	Head AuditHead `json:"head"`
-	Time string    `json:"time"`
-}
-
 // BackupReport contains local verification facts, never database rows or
 // rollback authorization; C9 binds the selected backup and configured continuity.
 type BackupReport struct {
-	Essential     bool      `json:"essential"`
-	PreviousAudit AuditEnd  `json:"previous_audit"`
-	Schema        int       `json:"schema"`
-	AuditHead     AuditHead `json:"audit_head"`
-	Integrity     bool      `json:"integrity"`
-	ForeignKeys   bool      `json:"foreign_keys"`
+	Essential   bool      `json:"essential,omitzero"`
+	Schema      int       `json:"schema"`
+	AuditHead   AuditHead `json:"audit_head"`
+	Integrity   bool      `json:"integrity"`
+	ForeignKeys bool      `json:"foreign_keys"`
 }
 
 // Validate accepts only positive schema and complete successful verification.
@@ -80,7 +73,7 @@ type Options struct {
 	Protocol    Protocol `json:"protocol"`
 	Schema      int      `json:"schema"`
 	MaxBytes    int64    `json:"max_bytes"`
-	WithHistory bool     `json:"with_history"`
+	WithHistory bool     `json:"with_history,omitzero"`
 }
 
 // Validate refuses missing identity/schema and unsupported byte limits.

@@ -28,6 +28,7 @@ type accountDatabase struct {
 	config    installer.BackupJobConfig
 	http      *http.Client
 	inspector stateport.Backup
+	notes     io.Writer
 }
 
 func (s accountDatabase) Snapshot(ctx context.Context, options stateport.Options, out io.Writer) (stateport.BackupReport, error) {
@@ -51,7 +52,11 @@ func (s accountDatabase) Snapshot(ctx context.Context, options stateport.Options
 		}
 		return stateport.BackupReport{}, backupAccountProblem()
 	}
-	return s.inspector.Inspect(ctx, options, io.TeeReader(response.Body, out))
+	report, err := s.inspector.Inspect(ctx, options, io.TeeReader(response.Body, out))
+	if err == nil {
+		err = checkBackupScope(report, options, s.notes)
+	}
+	return report, err
 }
 
 func (a application) backupInCluster(ctx context.Context, r installationRequest, out io.Writer) error {
@@ -94,7 +99,7 @@ func (a application) backupInCluster(ctx context.Context, r installationRequest,
 	defer httpClient.CloseIdleConnections()
 	engine := accountBackupEngine(client, access, config)
 	keep, _ := strconv.Atoi(r.text("keep"))
-	archive, err := engine.BackupAccount(ctx, config, installer.BackupConfig{Source: accountDatabase{client: client, config: config, http: httpClient, inspector: inspector},
+	archive, err := engine.BackupAccount(ctx, config, installer.BackupConfig{Source: accountDatabase{client: client, config: config, http: httpClient, inspector: inspector, notes: a.diagnostic},
 		Path: r.text("out"), Directory: r.text("directory"), Keep: keep, Now: a.config.Time(), AllowSharedDirectory: r.enabled("allow-shared-directory")})
 	return (installationSession{app: a, request: r}).backupResult(out, archive, err)
 }

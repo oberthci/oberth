@@ -155,15 +155,26 @@ func checkRestoredDatabase(t *testing.T, f *restoreFixture) {
 	}
 	defer restored.Close()
 	rows, err := restored.AdministrativeAudit(t.Context(), nil, stateport.AdministrativeFilter{Limit: 10})
-	if err != nil || len(rows) != 1 || rows[0].Action != "backup.restore" || rows[0].PreviousSHA256 != f.archive.Report.PreviousAudit.Head.SHA256 {
+	if err != nil || len(rows) != 1 || rows[0].Action != "backup.restore" || rows[0].SHA256 != f.archive.Report.AuditHead.SHA256 {
 		t.Fatal("essential restore lost the recorded audit endpoint", err)
 	}
+	checkRestoredSeam(t, rows[0].Details, rows[0].PreviousSHA256)
+}
+
+func checkRestoredSeam(t *testing.T, details, previous string) {
+	t.Helper()
 	var seam struct {
-		OldChain      stateport.AuditEnd `json:"old_chain"`
-		ArchiveSHA256 string             `json:"archive_sha256"`
+		OldChain struct {
+			Head stateport.AuditHead `json:"head"`
+			Time string              `json:"time"`
+		} `json:"old_chain"`
 	}
-	if err := json.Unmarshal([]byte(rows[0].Details), &seam); err != nil || seam.OldChain != f.archive.Report.PreviousAudit || len(seam.ArchiveSHA256) != 64 {
+	if err := json.Unmarshal([]byte(details), &seam); err != nil || seam.OldChain.Head.ID != 1 || seam.OldChain.Head.SHA256 != previous {
 		t.Fatal("essential restore lost the source chain receipt", err, seam)
+	}
+	at, err := time.Parse(time.RFC3339Nano, seam.OldChain.Time)
+	if err != nil || !at.Equal(setupClock()) {
+		t.Fatal("essential restore lost the source endpoint time", seam.OldChain.Time, err)
 	}
 }
 

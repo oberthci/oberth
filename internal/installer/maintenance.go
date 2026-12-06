@@ -103,8 +103,8 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		"Rollback and uninstall release archive finalizers first; preserve needed logs before either.",
 		fmt.Sprintf("Backup: %t; rollback record is saved before changes.", !o.NoBackup),
 		"Automatic upgrade backups are database-only; take a full backup separately.")
+	p.review = append(p.review, record.backupScopeReview())
 	if record.BackupPath != "" {
-		p.review = append(p.review, "Backup scope: "+record.Options.BackupScope())
 		// The file is named when the apply starts it; the review can only name its directory.
 		p.review = append(p.review, "Pre-upgrade backup will be written to "+m.Engine.Credentials.path+"/")
 	}
@@ -150,7 +150,7 @@ func (m Maintenance) Upgrade(ctx context.Context, p *UpgradePlan, approved strin
 		if record.Options.Schema != record.TargetSchema {
 			return result, m.schemaRecovery("upgrade-schema-failed", err, record)
 		}
-		return result, described("upgrade-failed", err, "Rollback record: "+m.Engine.Credentials.pathFor("rollback.json")+"\n"+upgradeCause(err))
+		return result, described("upgrade-failed", err, record.backupScopeReview()+"\nRollback record: "+m.Engine.Credentials.pathFor("rollback.json")+"\n"+upgradeCause(err))
 	}
 	record.State = "completed"
 	if err = m.saveRecord(record); err != nil {

@@ -145,8 +145,8 @@ schedules with the restored release before resuming them.
 Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator public login keys.
 `oberth-backup-signing`: age recipient; signs `<archive>.manifest.json`; checks data; SHA256 apart.
 Keep `installation.json.backup_public_key`; ConfigMap drift refuses. Copy both off-host unrenamed.
-Backup/upgrade default: essential issues/server state; `--with-history` adds run history.
-Essential restore starts empty run history with one audit-chain seam. Verify/restore show scope.
+Backup/upgrade/offline/Jobs default: essentials; `--with-history` adds run history. Scope is shown.
+Essential: issues/server state, audit seam; no runs/publications/in-flight work. Forge guards tags.
 `--dry-run` previews. Hard links, no overwrite. Database-only/pre-upgrade omit store/Secrets.
 Install/upgrade `--max-database-bytes N` saves 1 GiB default/4 GiB max; zero keeps it.
 `oberth system status`: bound; backup overrides once; `--detail`: Helm revision; upgrade reapplies.

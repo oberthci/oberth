@@ -14,7 +14,7 @@ import (
 
 // Every database table has one backup classification. Essential state survives
 // without run history; shared payloads follow their essential schedule owners.
-// sqlite_sequence is SQLite's counter state, filtered by its owning table.
+// sqlite_sequence preserves all identities, including omitted history owners.
 func backupTables() map[string]bool {
 	return map[string]bool{
 		"protocol":            true,  // Essential: server schema and identity.
@@ -64,50 +64,53 @@ type essentialSnapshot struct {
 }
 
 // Copy retained tables from a pinned read transaction, without history pages.
-func (b essentialSnapshot) write(ctx context.Context) (end stateport.AuditEnd, resultErr error) {
+func (b essentialSnapshot) write(ctx context.Context) (resultErr error) {
 	info, err := os.Lstat(b.source)
 	if err != nil {
-		return end, databaseError(err)
+		return databaseError(err)
 	}
 	if !info.Mode().IsRegular() {
-		return end, refuse(invalid, nil)
+		return refuse(invalid, nil)
 	}
 	src := pool(b.source, "ro", Options{}, 1)
 	defer func() { resultErr = errors.Join(resultErr, src.Close()) }()
 	tx, err := src.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return end, databaseError(err)
+		return databaseError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	end, err = essentialAuditEnd(ctx, tx, b.options)
+	end, err := essentialAuditEnd(ctx, tx, b.options)
 	if err != nil {
-		return end, err
+		return err
 	}
 	dst, err := createBackupTarget(b.path)
 	if err != nil {
-		return end, err
+		return err
 	}
 	defer func() { resultErr = errors.Join(resultErr, dst.Close()) }()
 	target, err := dst.BeginTx(ctx, nil)
 	if err != nil {
-		return end, databaseError(err)
+		return databaseError(err)
 	}
 	defer func() { _ = target.Rollback() }()
-	copy := tableBackup{source: tx, target: target, path: b.path, config: b.config, tables: backupTables()}
-	if err := copy.write(ctx, b.options.Schema); err != nil {
-		return end, err
+	tables := tableBackup{source: tx, target: target, path: b.path, config: b.config, tables: backupTables()}
+	if err := tables.write(ctx, b.options.Schema); err != nil {
+		return err
+	}
+	if err := snapshotAuditSeam(ctx, target, b.options.Protocol, end); err != nil {
+		return err
 	}
 	if err := target.Commit(); err != nil {
-		return end, databaseError(err)
+		return databaseError(err)
 	}
 	if b.config.progress != nil {
 		b.config.progress()
 	}
-	return end, nil
+	return nil
 }
 
-func essentialAuditEnd(ctx context.Context, tx *sql.Tx, options stateport.Options) (stateport.AuditEnd, error) {
-	var end stateport.AuditEnd
+func essentialAuditEnd(ctx context.Context, tx *sql.Tx, options stateport.Options) (auditEnd, error) {
+	var end auditEnd
 	if err := checkProtocol(ctx, tx, options); err != nil {
 		return end, err
 	}
@@ -214,10 +217,10 @@ func (b tableBackup) copy(ctx context.Context, name string) error {
 		return databaseError(err)
 	}
 	defer func() { _ = statement.Close() }()
-	return b.rows(ctx, rows, statement, name)
+	return b.rows(ctx, rows, statement)
 }
 
-func (b tableBackup) rows(ctx context.Context, rows *sql.Rows, statement *sql.Stmt, name string) error {
+func (b tableBackup) rows(ctx context.Context, rows *sql.Rows, statement *sql.Stmt) error {
 	columns, err := rows.Columns()
 	if err != nil {
 		return databaseError(err)
@@ -231,9 +234,6 @@ func (b tableBackup) rows(ctx context.Context, rows *sql.Rows, statement *sql.St
 	for rows.Next() {
 		if err := rows.Scan(pointers...); err != nil {
 			return databaseError(err)
-		}
-		if name == "sqlite_sequence" && !b.tables[values[0].(string)] {
-			continue
 		}
 		if _, err := statement.ExecContext(ctx, values...); err != nil {
 			return databaseError(err)
@@ -264,33 +264,36 @@ func (b tableBackup) progress(ctx context.Context) error {
 }
 
 // Scope is a checked archive fact, not an unchecked manifest label.
-func verifyEssentialSnapshot(ctx context.Context, tx *sql.Tx) error {
+func verifyEssentialSnapshot(ctx context.Context, tx *sql.Tx) (bool, error) {
 	names, err := backupTableNames(ctx, tx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	tables := backupTables()
 	for _, name := range names {
 		essential, ok := tables[name]
 		if !ok {
-			return refuse(schema, nil)
+			return false, refuse(schema, nil)
 		}
-		if essential {
+		if essential || name == "audit" {
 			continue
 		}
 		var present bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM "`+name+`")`).Scan(&present); err != nil || present {
-			return refuse(corrupt, err)
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM "`+name+`")`).Scan(&present); err != nil {
+			return false, databaseError(err)
+		}
+		if present {
+			return false, nil
 		}
 	}
 	if slices.Contains(names, "payloads") {
 		return verifyEssentialPayloads(ctx, tx)
 	}
-	return nil
+	return true, nil
 }
 
 func backupTableNames(ctx context.Context, tx *sql.Tx) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`)
+	rows, err := tx.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name='sqlite_sequence', name`)
 	if err != nil {
 		return nil, databaseError(err)
 	}

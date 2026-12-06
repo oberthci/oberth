@@ -36,24 +36,24 @@ func (b tableBackup) payloads(ctx context.Context) error {
 	})
 }
 
-func verifyEssentialPayloads(ctx context.Context, tx *sql.Tx) error {
+func verifyEssentialPayloads(ctx context.Context, tx *sql.Tx) (bool, error) {
 	retained := map[string]bool{}
 	if err := visitSchedulePayloads(ctx, tx, func(digest string, _ []byte) error { retained[digest] = true; return nil }); err != nil {
-		return err
+		return false, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT digest FROM payloads`)
 	if err != nil {
-		return databaseError(err)
+		return false, databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var digest string
 		if err := rows.Scan(&digest); err != nil {
-			return databaseError(err)
+			return false, databaseError(err)
 		}
 		if !retained[digest] {
-			return refuse(corrupt, nil)
+			return false, nil
 		}
 	}
-	return databaseError(rows.Err())
+	return true, databaseError(rows.Err())
 }

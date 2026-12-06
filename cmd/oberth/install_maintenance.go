@@ -45,7 +45,11 @@ func (s *installationSnapshot) Snapshot(ctx context.Context, options stateport.O
 		return stateport.BackupReport{}, err
 	}
 	defer stream.Close()
-	return s.inspector.Inspect(ctx, options, io.TeeReader(stream, out))
+	report, err := s.inspector.Inspect(ctx, options, io.TeeReader(stream, out))
+	if err == nil {
+		err = checkBackupScope(report, options, s.holdNotes)
+	}
+	return report, err
 }
 
 func (s *installationSnapshot) liveState(ctx context.Context) (stateport.Options, error) {
@@ -100,7 +104,7 @@ func (s installationSession) snapshotSource() (*installationSnapshot, error) {
 		remote.Close()
 		return nil, err
 	}
-	return &installationSnapshot{remote: remote, inspector: inspector, requestMaxBytes: &s.requestMaxBytes}, nil
+	return &installationSnapshot{remote: remote, inspector: inspector, requestMaxBytes: &s.requestMaxBytes, holdNotes: s.app.diagnostic}, nil
 }
 
 func (s installationSession) maintenance(source *installationSnapshot) installer.Maintenance {
@@ -291,4 +295,17 @@ func (s installationSession) reviewRollback(out io.Writer) error {
 		return nil
 	}
 	return installationProblem("Rollback requires explicit approval.", "Run oberth rollback --dry-run to review the record, then oberth rollback --yes to apply it.")
+}
+
+// A full response from an older server is safe, but must be named accurately.
+// Missing requested history is a refusal before the encrypted file is published.
+func checkBackupScope(report stateport.BackupReport, options stateport.Options, notes io.Writer) error {
+	if options.WithHistory && report.Essential {
+		return installationProblem("Server backup omitted run history.", "Use a server that supports --with-history, then retry the backup.")
+	}
+	if !options.WithHistory && !report.Essential && notes != nil {
+		_, err := fmt.Fprintln(notes, "server made a full backup; it does not know backup scopes")
+		return err
+	}
+	return nil
 }

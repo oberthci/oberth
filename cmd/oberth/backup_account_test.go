@@ -33,7 +33,9 @@ func TestBackupAccountNeedsNoAdministratorProfileOrDecryptionKey(t *testing.T) {
 	store := configureRestoreSnapshot(t, source)
 	database, options := restoreDatabaseFixture(t)
 	var canonical bytes.Buffer
-	expected, err := database.Snapshot(t.Context(), options, &canonical)
+	produced := options
+	produced.WithHistory = true // An older server ignores the essential request.
+	expected, err := database.Snapshot(t.Context(), produced, &canonical)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,13 +47,17 @@ func TestBackupAccountNeedsNoAdministratorProfileOrDecryptionKey(t *testing.T) {
 	audience := job.Installation.Values["secretStore"].(map[string]any)["audience"].(string)
 	limitToBackupRole(t, source, installed.Profile.Namespace, audience)
 	httpClient := snapshotEndpointFixture(t, canonical.Bytes())
+	var notes bytes.Buffer
 	engine := accountBackupEngine(source.client, nil, job)
 	engine.OpenStore = source.engine.OpenStore
 	archive, err := engine.BackupAccount(t.Context(), job, installer.BackupConfig{
-		Source:    accountDatabase{client: source.client, config: job, http: httpClient, inspector: database},
+		Source:    accountDatabase{client: source.client, config: job, http: httpClient, inspector: database, notes: &notes},
 		Directory: t.TempDir(), Keep: 1, Now: source.engine.Now()})
 	if err != nil || archive.SHA256 == "" || archive.Report != expected {
 		t.Fatal("backup-only account needed operator credentials", err)
+	}
+	if notes.String() != "server made a full backup; it does not know backup scopes\n" {
+		t.Fatal("backup Job hid the older server scope", notes.String())
 	}
 	assertSingleStoreTransfer(t, store.Calls)
 	review, err := installer.ReviewRestore(t.Context(), installer.RestoreReviewConfig{Path: archive.Path, IdentityPath: identity,

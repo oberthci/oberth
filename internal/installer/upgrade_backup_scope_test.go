@@ -2,6 +2,7 @@ package installer_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -23,7 +24,9 @@ func TestUpgradeBackupScopeDefaultsAndHistoryOption(t *testing.T) {
 				if o.WithHistory != history {
 					t.Fatal("wrong pre-upgrade scope", o)
 				}
-				return source.Snapshot(ctx, o, out)
+				report, err := source.Snapshot(ctx, o, out)
+				report.Essential = !history
+				return report, err
 			})
 			plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{WithHistory: history})
 			if err != nil {
@@ -34,12 +37,72 @@ func TestUpgradeBackupScopeDefaultsAndHistoryOption(t *testing.T) {
 			if !strings.Contains(strings.Join(plan.Plan.Review(), "\n"), "Backup scope: "+scope) {
 				t.Fatal("review hid scope")
 			}
-			if _, err := m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); err != nil {
-				t.Fatal(err)
+			result, err := m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil)
+			if err != nil || result.BackupScope != scope {
+				t.Fatal("apply hid backup scope", result.BackupScope, err)
 			}
 			if calls != 1 {
 				t.Fatal("pre-upgrade snapshot count", calls)
 			}
 		})
+	}
+}
+
+func TestUpgradeFailureNamesActualBackupScope(t *testing.T) {
+	for _, schema := range []int{1, 2} {
+		for _, essential := range []bool{false, true} {
+			checkUpgradeFailureScope(t, schema, essential)
+		}
+	}
+}
+
+func checkUpgradeFailureScope(t *testing.T, schema int, essential bool) {
+	t.Helper()
+	f, m := maintenanceFixture(t)
+	source := m.Source
+	m.Source = snapshotFunc(func(ctx context.Context, o stateport.Options, out io.Writer) (stateport.BackupReport, error) {
+		report, err := source.Snapshot(ctx, o, out)
+		report.Essential = essential
+		return report, err
+	})
+	target := loadFixture(t, releaseFor(t, "v0.30.25", schema))
+	plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), func(phase installer.Phase) error {
+		if phase == installer.Checking {
+			return errors.New("startup refused")
+		}
+		return nil
+	})
+	plan.Plan.Close()
+	var refusal *installer.Problem
+	scope := (stateport.BackupReport{Essential: essential}).BackupScope()
+	if !errors.As(err, &refusal) || !strings.Contains(refusal.Detail, "Backup scope: "+scope+"\n") {
+		t.Fatal("failure hid actual scope", scope, err)
+	}
+	if schema == 2 {
+		want := "loses all history after the backup"
+		if essential {
+			want = "Essential pre-backup holds no run history; use --with-history"
+		}
+		if !strings.Contains(refusal.Detail, want) || (essential && strings.Contains(refusal.Detail, "loses all history after the backup")) {
+			t.Fatal("wrong recovery loss description", refusal.Detail)
+		}
+	}
+}
+
+func TestUpgradeResultNamesOlderServerFullScope(t *testing.T) {
+	f, m := maintenanceFixture(t)
+	// This source returns full regardless of the essential default request.
+	plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.Plan.Close()
+	result, err := m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil)
+	if err != nil || result.BackupScope != "history" {
+		t.Fatal("apply mislabeled older server archive", result.BackupScope, err)
 	}
 }

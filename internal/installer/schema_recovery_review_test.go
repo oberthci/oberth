@@ -14,6 +14,7 @@ func TestSchema11RollbackReviewRequiresSchema10Recovery(t *testing.T) {
 	f, m := maintenanceFixture(t)
 	r := installer.Record{Source: installer.Revision{Version: "v0.30.23-rc3", Number: 1}, TargetVersion: "v0.30.23", TargetSchema: 11, TargetRevision: 2, Options: m.Options, State: "completed", BackupPath: filepath.Join(f.dir, "pre-upgrade-schema10.age")}
 	r.Options.Schema = 10
+	r.Options.WithHistory = false
 	raw, err := json.Marshal(r)
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +30,7 @@ func TestSchema11RollbackReviewRequiresSchema10Recovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.Join(lines, "\n")
-	for _, want := range []string{"cannot apply this schema transition", "v0.30.23-rc3 cannot open schema 11", "matching signed schema-10 release", "schema-10 database-only archive: " + r.BackupPath, "separate empty data volume", "loses all history after the backup", "excludes installation Secrets, store data and logs"} {
+	for _, want := range []string{"cannot apply this schema transition", "v0.30.23-rc3 cannot open schema 11", "matching signed schema-10 release", "schema-10 database-only archive: " + r.BackupPath, "separate empty data volume", "Essential pre-backup holds no run history; use --with-history", "excludes installation Secrets, store data and logs"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("recovery review omits %q: %s", want, text)
 		}
@@ -64,7 +65,7 @@ func TestSchema11UpgradeReviewNamesSchema10Recovery(t *testing.T) {
 	}
 	defer plan.Plan.Close()
 	text := strings.Join(plan.Plan.Review(), "\n")
-	for _, want := range []string{"v0.30.23-rc3 cannot open schema 11", "schema-10 database-only archive: " + f.dir + "/backup-", "matching signed schema-10 release", "separate empty data volume", "loses all history after the backup"} {
+	for _, want := range []string{"v0.30.23-rc3 cannot open schema 11", "schema-10 database-only archive: " + f.dir + "/backup-", "matching signed schema-10 release", "separate empty data volume", "Essential pre-backup holds no run history; use --with-history"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("upgrade recovery review omits %q: %s", want, text)
 		}

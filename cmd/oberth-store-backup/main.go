@@ -52,6 +52,7 @@ func parse(args []string) (config, error) {
 	f.StringVar(&c.options.Protocol.SchemaIdentity, "schema-identity", "", "exact schema identity")
 	f.StringVar(&c.options.Protocol.AuditDomain, "audit-domain", "", "exact audit domain")
 	f.IntVar(&c.options.Schema, "expect-schema", 0, "exact supported schema")
+	f.BoolVar(&c.options.WithHistory, "with-history", false, "include run history in the backup")
 	f.Int64Var(&c.options.MaxBytes, "max-database-bytes", 0, "logical database limit")
 	if err := f.Parse(args); err != nil {
 		return c, recoveryError(argumentsInvalid, err)

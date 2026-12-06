@@ -2,9 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -13,20 +13,24 @@ import (
 
 const restoreSeamAction = "backup.restore"
 
-type auditSeam struct {
-	End           stateport.AuditEnd `json:"old_chain"`
-	ArchiveSHA256 string             `json:"archive_sha256"`
+type auditEnd struct {
+	Head stateport.AuditHead `json:"head"`
+	Time string              `json:"time"`
 }
 
-func validAuditEnd(end stateport.AuditEnd) bool {
+type auditSeam struct {
+	End auditEnd `json:"old_chain"`
+}
+
+func validAuditEnd(end auditEnd) bool {
 	if end.Head.ID == 0 {
 		return end.Head.SHA256 == genesis() && end.Time == ""
 	}
 	_, err := time.Parse(time.RFC3339Nano, end.Time)
-	return end.Head.ID > 0 && validArchiveDigest(end.Head.SHA256) && err == nil
+	return end.Head.ID > 0 && validAuditDigest(end.Head.SHA256) && err == nil
 }
 
-func validArchiveDigest(digest string) bool {
+func validAuditDigest(digest string) bool {
 	bytes, err := hex.DecodeString(digest)
 	return err == nil && len(bytes) == 32
 }
@@ -41,7 +45,7 @@ func validAuditLink(domain string, head stateport.AuditHead, record stateport.Au
 	if action.Action == restoreSeamAction {
 		var seam auditSeam
 		if head.ID != 0 || head.SHA256 != genesis() || action.Actor != "restore" || action.ResourceType != "installation" ||
-			json.Unmarshal([]byte(action.Details), &seam) != nil || !validAuditEnd(seam.End) || !validArchiveDigest(seam.ArchiveSHA256) || previous != seam.End.Head.SHA256 {
+			json.Unmarshal([]byte(action.Details), &seam) != nil || !validAuditEnd(seam.End) || previous != seam.End.Head.SHA256 {
 			return false
 		}
 	} else if previous != head.SHA256 {
@@ -50,17 +54,9 @@ func validAuditLink(domain string, head stateport.AuditHead, record stateport.Au
 	return hash == stateport.AuditDigest(domain, previous, action)
 }
 
-// The digest identifies the complete canonical database.tar stream. It lives in
-// the restored database only, avoiding a self-referential archive digest.
-func restoreAuditSeam(ctx context.Context, path string, protocol stateport.Protocol, seam auditSeam) (resultErr error) {
-	db := pool(path, "rw", Options{}, 1)
-	defer func() { resultErr = errors.Join(resultErr, db.Close()) }()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return databaseError(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	end := seam.End
+// The essential snapshot carries its own chain boundary. Restore copies it
+// unchanged; the member digest binds the seam together with the retained rows.
+func snapshotAuditSeam(ctx context.Context, tx *sql.Tx, protocol stateport.Protocol, end auditEnd) error {
 	head, err := auditHead(ctx, tx)
 	if err != nil {
 		return err
@@ -68,12 +64,19 @@ func restoreAuditSeam(ctx context.Context, path string, protocol stateport.Proto
 	if head.ID != 0 || head.SHA256 != genesis() {
 		return refuse(corrupt, nil)
 	}
-	details, err := json.Marshal(seam)
+	details, err := json.Marshal(auditSeam{End: end})
 	if err != nil {
 		return err
 	}
-	// The offline restore has no live store clock; date its one durable receipt.
-	action := model.AuditAction{ID: 1, Actor: "restore", Action: restoreSeamAction, ResourceType: "installation", Details: string(details), CreatedAt: time.Now().UTC()} //nolint:forbidigo // Offline restore records wall-clock time.
+	// Date the boundary at the omitted chain's endpoint, using no live clock.
+	var at time.Time
+	if end.Time != "" {
+		at, err = time.Parse(time.RFC3339Nano, end.Time)
+		if err != nil {
+			return refuse(corrupt, err)
+		}
+	}
+	action := model.AuditAction{ID: 1, Actor: "restore", Action: restoreSeamAction, ResourceType: "installation", Details: string(details), CreatedAt: at}
 	hash := stateport.AuditDigest(protocol.AuditDomain, end.Head.SHA256, action)
 	if !validAuditLink(protocol.AuditDomain, head, stateport.AuditRecord{AuditAction: action, PreviousSHA256: end.Head.SHA256, SHA256: hash}) {
 		return refuse(corrupt, nil)
@@ -84,5 +87,5 @@ func restoreAuditSeam(ctx context.Context, path string, protocol stateport.Proto
 	if _, err := tx.ExecContext(ctx, `UPDATE audit_head SET id=?,hash=? WHERE singleton=1`, action.ID, hash); err != nil {
 		return databaseError(err)
 	}
-	return databaseError(tx.Commit())
+	return nil
 }

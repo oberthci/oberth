@@ -139,3 +139,32 @@ func TestStreamAndReceiptFailuresPreserveCauses(t *testing.T) {
 type failedWriter struct{ cause error }
 
 func (w failedWriter) Write([]byte) (int, error) { return 0, w.cause }
+
+func TestOfflineBackupWithHistory(t *testing.T) {
+	for _, history := range []bool{false, true} {
+		c := cryptoFixture(t)
+		args := configArgs(c)
+		if history {
+			args = append(args, "--with-history")
+		}
+		var out, diagnostic bytes.Buffer
+		if runCommand(t.Context(), args, &out, &diagnostic) != 0 {
+			t.Fatal("offline scope flag refused", diagnostic.String())
+		}
+		var saved receipt
+		must(t, json.Unmarshal(out.Bytes(), &saved))
+		if saved.Essential == history {
+			t.Fatal("offline scope flag lost", history, saved)
+		}
+		c = recoveryConfig(c)
+		must(t, decrypt(t.Context(), c, io.Discard))
+		state, err := store.Open(t.Context(), c.output, store.DefaultOptions(func() time.Time { return time.Time{} }))
+		must(t, err)
+		rows, _, err := state.Audit(t.Context(), 0, 100)
+		must(t, err)
+		must(t, state.Close())
+		if len(rows) != 1 || (rows[0].Action == "backup.restore") == history {
+			t.Fatal("offline history was not retained", history, rows)
+		}
+	}
+}

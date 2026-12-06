@@ -50,7 +50,11 @@ func verifyOpenDatabase(ctx context.Context, db *sql.DB, options stateport.Optio
 	if err != nil {
 		return report, err
 	}
-	return stateport.BackupReport{Essential: !options.WithHistory, Schema: options.Schema, AuditHead: head, Integrity: true, ForeignKeys: true}, ctx.Err()
+	essential, err := snapshotIsEssential(ctx, tx, head)
+	if err != nil {
+		return report, err
+	}
+	return stateport.BackupReport{Essential: essential, Schema: options.Schema, AuditHead: head, Integrity: true, ForeignKeys: true}, ctx.Err()
 }
 
 func checkSchema(ctx context.Context, db *sql.DB, number int) error {
@@ -112,12 +116,21 @@ func verifySnapshotAudit(ctx context.Context, tx *sql.Tx, options stateport.Opti
 	if options.Schema < 18 {
 		verify = verifyMigrationAudit
 	}
-	head, err := verify(ctx, tx, options.Protocol.AuditDomain)
-	if err != nil {
-		return head, err
+	return verify(ctx, tx, options.Protocol.AuditDomain)
+}
+
+// A one-entry seam is the essential export's boundary. Once new audit actions
+// follow it, a history snapshot carries that chain as ordinary retained history.
+func snapshotIsEssential(ctx context.Context, tx *sql.Tx, head stateport.AuditHead) (bool, error) {
+	if head.ID != 1 {
+		return false, nil
 	}
-	if !options.WithHistory {
-		err = verifyEssentialSnapshot(ctx, tx)
+	var action string
+	if err := tx.QueryRowContext(ctx, `SELECT action FROM audit WHERE id=1`).Scan(&action); err != nil {
+		return false, databaseError(err)
 	}
-	return head, err
+	if action != restoreSeamAction {
+		return false, nil
+	}
+	return verifyEssentialSnapshot(ctx, tx)
 }
