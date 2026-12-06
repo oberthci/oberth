@@ -1,11 +1,14 @@
 package argojob
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -169,6 +172,58 @@ func TestCPUReceiptRequiresWrapperAndPodIdentity(t *testing.T) {
 			if (attempt.Containers[0].CPU != nil) != (kind == "valid") {
 				t.Fatal("receipt fence failed", attempt)
 			}
+		})
+	}
+}
+
+type cpuCommandReady struct {
+	ready chan struct{}
+	once  sync.Once
+}
+
+func (w *cpuCommandReady) Write(p []byte) (int, error) {
+	w.once.Do(func() { close(w.ready) })
+	return len(p), nil
+}
+
+func TestCPUWrapperCancellationHasNoSample(t *testing.T) {
+	for _, mode := range []string{"context", "SIGTERM"} {
+		t.Run(mode, func(t *testing.T) {
+			r, clock := testHoldRuntime(t)
+			r.cpuStatPath = filepath.Join(r.root, "cpu.stat")
+			if err := os.WriteFile(r.cpuStatPath, []byte("usage_usec 100\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			r.now = func() time.Time { now := clock.Now(); clock.advance(time.Second); return now }
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			signals := make(chan os.Signal, 1)
+			r.signals = signals
+			ready := &cpuCommandReady{ready: make(chan struct{})}
+			done := make(chan int, 1)
+			go func() {
+				// Publish readiness only after the measured command updates its counter.
+				done <- r.run(ctx, []string{"sh", "-c", "printf 'usage_usec 800100\\n' > \"$1\"; printf ready; exec sleep 30", "sh", r.cpuStatPath}, HoldIO{Out: ready, Err: io.Discard})
+			}()
+			select {
+			case <-ready.ready:
+				if usage, known := readCPUStat(r.cpuStatPath); !known || usage != 800100 {
+					t.Fatal("command did not update its CPU counter", usage, known)
+				}
+			case code := <-done:
+				t.Fatal("command ended before cancellation", code)
+			case <-ctx.Done():
+				t.Fatal("command never became ready")
+			}
+			if mode == "context" {
+				cancel()
+			} else {
+				signals <- syscall.SIGTERM
+			}
+			if code := <-done; code != 143 {
+				t.Fatal("cancellation lost command exit", code)
+			}
+			checkWrapperCPUResult(t, r.root, cpuWrapperCase{known: false})
 		})
 	}
 }

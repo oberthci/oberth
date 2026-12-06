@@ -7,9 +7,12 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-const cpuHistorySamples = 5
+const (
+	cpuHistorySamples = 5
+	cpuHistoryWindow  = 64
+)
 
-// Reuse the repository history index and bounded timing JSON, keeping one
+// Bound JSON reads to the most recent finished runs, keeping one
 // original-command sample per run/name (first path, latest native attempt).
 func (s *Store) TypicalCPU(ctx context.Context, repo int64, names []string) (map[string]float64, error) {
 	out := map[string]float64{}
@@ -21,16 +24,16 @@ func (s *Store) TypicalCPU(ctx context.Context, repo int64, names []string) (map
  json_extract(c.value,'$.cpu.cpu_seconds') AS cpu,
  json_extract(c.value,'$.cpu.wall_seconds') AS wall,
  row_number() OVER (PARTITION BY r.id,json_extract(step.value,'$.name') ORDER BY t.path,a.key DESC,c.key DESC) AS sample_rank
- FROM runs r JOIN native_steps n ON n.run_id=r.id JOIN json_each(n.value) step
+ FROM (SELECT id,sequence FROM runs WHERE repo_id=? AND status IN ('passed','failed','cancelled') ORDER BY sequence DESC LIMIT ?) r JOIN native_steps n ON n.run_id=r.id JOIN json_each(n.value) step
  JOIN native_timing t ON t.run_id=r.id AND t.kind='step' AND t.path=json_extract(step.value,'$.plan_path')
  JOIN json_each(t.value,'$.attempts') a JOIN json_each(a.value,'$.containers') c
- WHERE r.repo_id=? AND r.status IN ('passed','failed','cancelled')
+ WHERE json_extract(step.value,'$.status')='passed'
  AND json_extract(step.value,'$.name') IN (SELECT value FROM json_each(?))
  AND json_extract(c.value,'$.name')='main'
  AND json_extract(c.value,'$.cpu.cpu_seconds')>=0 AND json_extract(c.value,'$.cpu.wall_seconds')>0
  ), recent AS (
  SELECT *,row_number() OVER (PARTITION BY name ORDER BY sequence DESC) AS history_rank FROM measured WHERE sample_rank=1
- ) SELECT name,cpu,wall FROM recent WHERE history_rank<=?`, repo, encode(names), cpuHistorySamples)
+ ) SELECT name,cpu,wall FROM recent WHERE history_rank<=?`, repo, cpuHistoryWindow, encode(names), cpuHistorySamples)
 	if err != nil {
 		return nil, databaseError(err)
 	}

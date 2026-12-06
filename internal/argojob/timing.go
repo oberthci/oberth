@@ -17,6 +17,7 @@ import (
 
 // TimingStore is independent of native evidence generations and control writes.
 type TimingStore interface {
+	TypicalCPU(context.Context, int64, []string) (map[string]float64, error)
 	SaveNativeTiming(context.Context, stateport.NativeTimingBatch) error
 	SaveNativeTimings(context.Context, []stateport.NativeTimingBatch) error
 	WorkflowTiming(context.Context, string) (stepmodel.NativeTiming, error)

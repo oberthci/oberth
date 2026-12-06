@@ -55,9 +55,7 @@ type waitCLIResource struct{ reason, advisory string }
 func checkResourceWaitCLI(t *testing.T, resource waitCLIResource, options waitCLIOptions) {
 	t.Helper()
 	advisory := ""
-	expected := 0
 	if options.advised {
-		expected = 1
 		advisory = resource.advisory
 	}
 	reason := resource.reason
@@ -75,18 +73,34 @@ func checkResourceWaitCLI(t *testing.T, resource waitCLIResource, options waitCL
 	if err := app.render(data, false, commonOptions{detail: options.detail}); err != nil {
 		t.Fatal(err)
 	}
-	if count := strings.Count(out.String(), "Lower the "); count != expected {
-		t.Fatalf("advice missing or duplicated: %s", out.String())
+	checkResourceWaitAdvice(t, out.String(), advisory, options)
+	if options.list && !options.detail {
+		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+		if len(lines) != 2 || !strings.Contains(lines[1], reason) || len(reason) > 40 {
+			t.Fatalf("list row wrapped or lost its short reason: %q", out.String())
+		}
 	}
-	for _, line := range strings.Split(out.String(), "\n") {
+
+}
+
+func checkResourceWaitAdvice(t *testing.T, out, advisory string, options waitCLIOptions) {
+	t.Helper()
+	expected := 0
+	if options.advised && (!options.list || options.detail) {
+		expected = 1
+	}
+	if count := strings.Count(out, "Lower the "); count != expected {
+		t.Fatalf("advice missing or duplicated: %s", out)
+	}
+	for _, line := range strings.Split(out, "\n") {
 		if strings.Contains(line, "in YAML") && len(line) > 80 {
 			t.Fatal("advisory exceeds one line", line)
 		}
 	}
-	if options.advised && !strings.Contains(strings.Join(strings.Fields(out.String()), " "), advisory) {
-		t.Fatal("advisory changed", out.String())
+	if expected == 1 && !strings.Contains(out, advisory) {
+		t.Fatal("advisory wrapped", out)
 	}
-	if strings.Contains(out.String(), "Waiting 2 h 41 min") != options.detail {
-		t.Fatal("detail visibility changed", out.String())
+	if strings.Contains(out, "Waiting 2 h 41 min") != options.detail {
+		t.Fatal("detail visibility changed", out)
 	}
 }

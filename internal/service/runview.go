@@ -112,7 +112,17 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run) (a
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
-	return apicontract.RunRecord{RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: slices.Clone(r.Findings)}, nil
+	return apicontract.RunRecord{RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: advisoryFindings(r.Findings)}, nil
+}
+
+func advisoryFindings(findings []admissioncontract.Finding) []apicontract.Finding {
+	var out []apicontract.Finding
+	for _, f := range findings {
+		if f.Advisory {
+			out = append(out, apicontract.Finding{Advisory: true, Path: f.Path, Code: f.Code, Reason: f.Reason, Remedy: f.Remedy, Command: f.Command})
+		}
+	}
+	return out
 }
 
 func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (stateport.RunFilter, error) {

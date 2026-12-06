@@ -23,6 +23,10 @@ type receiptMemory struct {
 	failure     error
 }
 
+func (*receiptMemory) TypicalCPU(context.Context, int64, []string) (map[string]float64, error) {
+	return nil, nil
+}
+
 func (*receiptMemory) NativeTimingPaths(context.Context, string) ([]string, error) { return nil, nil }
 
 func (m *receiptMemory) SaveNativeTiming(_ context.Context, b stateport.NativeTimingBatch) error {

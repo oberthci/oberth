@@ -15,14 +15,11 @@ import (
 )
 
 func (e *Executor) typicalCPU(repo int64) func(context.Context, []string) map[string]float64 {
-	history, ok := e.config.Timing.(interface {
-		TypicalCPU(context.Context, int64, []string) (map[string]float64, error)
-	})
-	if !ok {
+	if e.config.Timing == nil {
 		return nil
 	}
 	return func(ctx context.Context, names []string) map[string]float64 {
-		values, err := history.TypicalCPU(ctx, repo, names)
+		values, err := e.config.Timing.TypicalCPU(ctx, repo, names)
 		if err != nil {
 			e.config.Logger.WarnContext(ctx, "CPU history unavailable", "error", err)
 			return nil

@@ -145,3 +145,73 @@ func TestCPUHistoryCountsDistinctRuns(t *testing.T) {
 		t.Fatal("one fanout run counted as five history samples", history)
 	}
 }
+
+func TestCPUHistoryRecentRunWindow(t *testing.T) {
+	s := testStore(t)
+	var repo int64
+	for i := range 5 {
+		r := cpuSampleRun(t, s, fmt.Sprintf("window-sample-%d", i))
+		repo = r.RepositoryID
+		cpuHistoryRun(t, s, r, cpuHistorySample{"build", &stepmodel.CPUUsage{CPUSeconds: .08, WallSeconds: 1}, true})
+	}
+	// Runs without matching samples still consume the 64-finished-run window.
+	for i := range 59 {
+		r := cpuSampleRun(t, s, fmt.Sprintf("window-empty-%d", i))
+		cpuHistoryRun(t, s, r, cpuHistorySample{"other", nil, true})
+	}
+	got, err := s.TypicalCPU(t.Context(), repo, []string{"build"})
+	requireOK(t, err)
+	if got["build"] != .08 {
+		t.Fatal("oldest run inside the window was lost", got)
+	}
+	r := cpuSampleRun(t, s, "window-boundary")
+	cpuHistoryRun(t, s, r, cpuHistorySample{"other", nil, true})
+	got, err = s.TypicalCPU(t.Context(), repo, []string{"build"})
+	requireOK(t, err)
+	if len(got) != 0 {
+		t.Fatal("sample outside the 64-run window was read", got)
+	}
+}
+
+func TestCPUHistoryLatestAttemptWins(t *testing.T) {
+	s := testStore(t)
+	var repo int64
+	for i := range 5 {
+		r := cpuSampleRun(t, s, fmt.Sprintf("attempt-%d", i))
+		repo = r.RepositoryID
+		cpuHistoryRun(t, s, r, cpuHistorySample{"build", &stepmodel.CPUUsage{CPUSeconds: .01, WallSeconds: 1}, true})
+		// Preserve the first attempt and append a successful retry with different use.
+		_, err := s.writer.ExecContext(t.Context(), `UPDATE native_timing SET value=json_set(value,'$.attempts[#]',json_set(json_extract(value,'$.attempts[0]'),'$.pod_uid','retry','$.containers[0].cpu.cpu_seconds',0.08)) WHERE run_id=? AND kind='step'`, r.ID)
+		requireOK(t, err)
+	}
+	got, err := s.TypicalCPU(t.Context(), repo, []string{"build"})
+	requireOK(t, err)
+	if got["build"] != .08 {
+		t.Fatal("latest attempt did not supply the sample", got)
+	}
+}
+
+func TestCPUHistoryOnlyPassedSteps(t *testing.T) {
+	s := testStore(t)
+	var repo int64
+	for i := range 10 {
+		r := cpuSampleRun(t, s, fmt.Sprintf("passed-step-%d", i))
+		repo = r.RepositoryID
+		rate := .08
+		if i >= 5 {
+			rate = .001 // An early failure must not look like typical command use.
+		}
+		cpuHistoryRun(t, s, r, cpuHistorySample{"build", &stepmodel.CPUUsage{CPUSeconds: rate, WallSeconds: 1}, true})
+		_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET status='failed' WHERE id=?`, r.ID)
+		requireOK(t, err)
+		if i >= 5 {
+			_, err = s.writer.ExecContext(t.Context(), `UPDATE native_steps SET value=json_set(value,'$[0].status','failed') WHERE run_id=?`, r.ID)
+			requireOK(t, err)
+		}
+	}
+	got, err := s.TypicalCPU(t.Context(), repo, []string{"build"})
+	requireOK(t, err)
+	if got["build"] != .08 {
+		t.Fatal("failed step counted or passed step in failed run lost", got)
+	}
+}
