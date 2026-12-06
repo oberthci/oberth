@@ -193,14 +193,10 @@ func (s *Service) PrepareAuditList(ctx context.Context, c apicontract.Caller, q 
 	}
 	return bounded(func(ctx context.Context) (apicontract.AuditPage, error) {
 		rows, err := s.c.People.Admin.AdministrativeAudit(ctx, scope, stateport.AdministrativeFilter{Action: q.Action, Actor: q.Actor, Before: q.Before, Limit: q.Limit, Since: q.Since, Until: q.Until})
-		page := apicontract.AuditPage{Records: []apicontract.AuditRecord{}}
-		for _, row := range rows {
-			page.Records = append(page.Records, apicontract.AuditRecord{AuditAction: row.AuditAction, SHA256: row.SHA256, PreviousSHA256: row.PreviousSHA256})
+		if err != nil {
+			return apicontract.AuditPage{}, err
 		}
-		if len(rows) == q.Limit {
-			page.NextCursor = strconv.FormatInt(rows[len(rows)-1].ID, 10)
-		}
-		return page, err
+		return auditPage(rows, q.Limit)
 	}), nil
 }
 func upstreamResult(v stateport.Upstream) apicontract.Upstream {

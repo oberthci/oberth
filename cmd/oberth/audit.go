@@ -35,7 +35,7 @@ func (s *flowSession) drainAudit(high int64) (int64, error) {
 	var collected []apicontract.AuditRecord
 	for {
 		var page apicontract.AuditPage
-		if err := s.invoke("audit_list", apicontract.AuditListArgs{Before: before, Limit: 200}, &page); err != nil {
+		if err := s.invoke("audit_list", apicontract.AuditListArgs{Before: before}, &page); err != nil {
 			return high, err
 		}
 		additions, stop := auditAfter(page.Records, high)
