@@ -130,7 +130,7 @@ func sizeError(size, limit int64) error {
 	cause := &SizeLimitError{Size: size, Limit: limit}
 	code, reason, remedy := message(tooLarge)
 	err := publicerr.New(code, reason, remedy, cause)
-	err.Detail = cause.Error()
+	err.Context = []string{fmt.Sprintf("database %d bytes, limit %d; raise with --max-database-bytes or backup.max_database_bytes", size, limit)}
 	return err
 }
 

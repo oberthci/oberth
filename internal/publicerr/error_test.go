@@ -9,7 +9,7 @@ import (
 )
 
 func TestTaxonomyAndPrivateCause(t *testing.T) {
-	codes := []Code{NotFound, InvalidInput, InvalidTransition, Ambiguous, Conflict, Forbidden, Unavailable, SchemaRefused, Invariant}
+	codes := []Code{NotFound, InvalidInput, InvalidTransition, Ambiguous, Conflict, Forbidden, Unavailable, SchemaRefused, DatabaseTooLarge, Invariant}
 	for _, code := range codes {
 		t.Run(string(code), func(t *testing.T) {
 			if !code.Valid() {
@@ -30,7 +30,7 @@ func TestTaxonomyAndPrivateCause(t *testing.T) {
 			}
 		})
 	}
-	if len(codes) != 9 || Code("").Valid() || Code("other").Valid() {
+	if len(codes) != 10 || Code("").Valid() || Code("other").Valid() {
 		t.Fatal("taxonomy expanded")
 	}
 }

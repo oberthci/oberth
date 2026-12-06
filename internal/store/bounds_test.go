@@ -129,7 +129,7 @@ func TestProtocolAndSnapshotLimits(t *testing.T) {
 	requireOK(t, err)
 	options.MaxBytes = infoSize - 1
 	_, err = s.Snapshot(t.Context(), options, &bytes.Buffer{})
-	requireCode(t, err, publicerr.InvalidInput)
+	requireCode(t, err, publicerr.DatabaseTooLarge)
 	options.MaxBytes = stateport.HardMaxBytes
 	_, err = s.Snapshot(t.Context(), options, &bytes.Buffer{})
 	requireOK(t, err)

@@ -22,13 +22,13 @@ type Authenticator interface {
 type Streams interface {
 	OpenLog(context.Context, apicontract.Caller, apicontract.ContainerArgs) (io.ReadCloser, error)
 	CheckLog(context.Context, apicontract.Caller, apicontract.ContainerArgs) (int64, error)
-	Backup(context.Context, apicontract.Caller, apicontract.Empty) (io.ReadCloser, error)
+	Backup(context.Context, apicontract.Caller, apicontract.DatabaseBackupArgs) (io.ReadCloser, error)
 }
 
 // AccountSnapshot authenticates a projected account token for this one stream.
 // It cannot grant administrator or ordinary repository access.
 type AccountSnapshot interface {
-	Snapshot(ctx context.Context, remote, token string) (io.ReadCloser, error)
+	Snapshot(ctx context.Context, remote, token string, maxBytes ...int64) (io.ReadCloser, error)
 }
 
 // Runtime injects time, tick delivery and nonces; Stop must release ticker work.

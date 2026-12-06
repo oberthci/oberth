@@ -52,7 +52,7 @@ func httpStatus(e *publicerr.Error) int {
 		return 404
 	case publicerr.Forbidden:
 		return 403
-	case publicerr.InvalidInput, publicerr.SchemaRefused:
+	case publicerr.InvalidInput, publicerr.SchemaRefused, publicerr.DatabaseTooLarge:
 		return 400
 	case publicerr.Conflict, publicerr.InvalidTransition, publicerr.Ambiguous:
 		return 409

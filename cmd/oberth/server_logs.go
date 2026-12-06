@@ -209,13 +209,13 @@ func (s serverStreams) OpenLog(ctx context.Context, c apicontract.Caller, q apic
 	}
 	return s.owner.c.logs.OpenStream(ctx, r.ID, runlog.ReadRequest{Selector: runlog.Selector{NodeID: q.NodeID, Container: q.Container}})
 }
-func (s serverStreams) Backup(ctx context.Context, c apicontract.Caller, _ apicontract.Empty) (io.ReadCloser, error) {
+func (s serverStreams) Backup(ctx context.Context, c apicontract.Caller, q apicontract.DatabaseBackupArgs) (io.ReadCloser, error) {
 	// Authorize before publishing an asynchronous reader.
 	if _, err := s.owner.service.PrepareAdminVersion(ctx, c, apicontract.AdminVersionArgs{}); err != nil {
 		return nil, err
 	}
 	return backupStream(ctx, func(ctx context.Context, out io.WriteCloser) error {
-		_, err := s.owner.service.Backup(ctx, c.Actor, out)
+		_, err := s.owner.service.Backup(ctx, c.Actor, out, q.MaxDatabaseBytes)
 		return err
 	}), nil
 }

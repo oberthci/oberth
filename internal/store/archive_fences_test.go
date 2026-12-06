@@ -71,7 +71,7 @@ func TestArchiveDatabaseSizeAtLimitAndOneByteBelow(t *testing.T) {
 	requireOK(t, err)
 	options.MaxBytes--
 	_, err = backupForTest(t, s).Inspect(t.Context(), options, bytes.NewReader(original.Bytes()))
-	requireCode(t, err, publicerr.InvalidInput)
+	requireCode(t, err, publicerr.DatabaseTooLarge)
 }
 
 func archiveAlteration(t *testing.T, mode string) func(*tar.Header, []byte) []byte {
@@ -118,5 +118,5 @@ func TestArchiveByteLimitIncludesPartialSQLitePages(t *testing.T) {
 	requireOK(t, emitArchive(t.Context(), archiveOutput{path, options, report, &archive, nil}))
 	options.MaxBytes = info.Size()
 	_, err = backupForTest(t, s).Inspect(t.Context(), options, bytes.NewReader(archive.Bytes()))
-	requireCode(t, err, publicerr.InvalidInput)
+	requireCode(t, err, publicerr.DatabaseTooLarge)
 }

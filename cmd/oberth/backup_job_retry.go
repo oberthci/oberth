@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
-	"strings"
 	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
 )
 
 // Only the in-cluster Job retries capacity refusals. Its six attempts wait
@@ -12,8 +15,9 @@ import (
 const backupJobAttempts = 6
 
 func (s accountDatabase) databaseResponse(ctx context.Context, jwt []byte) (*http.Response, error) {
+	body, _ := json.Marshal(apicontract.DatabaseBackupArgs{MaxDatabaseBytes: s.config.Options.MaxBytes})
 	for attempt := range backupJobAttempts {
-		request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.config.SnapshotURL, strings.NewReader("{}"))
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.config.SnapshotURL, bytes.NewReader(body))
 		if err != nil {
 			return nil, backupAccountProblem()
 		}

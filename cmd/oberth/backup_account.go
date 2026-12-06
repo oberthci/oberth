@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/kubeconfig"
 	"github.com/oberthci/oberth/internal/secretstore"
@@ -42,6 +43,12 @@ func (s accountDatabase) Snapshot(ctx context.Context, options stateport.Options
 	defer response.Body.Close()
 	media, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
 	if err != nil || media != "application/octet-stream" || response.StatusCode != http.StatusOK {
+		if err == nil && media == "application/json" && response.StatusCode >= 400 {
+			body, readErr := io.ReadAll(io.LimitReader(response.Body, apicontract.AdminBytes+1))
+			if readErr == nil && len(body) <= apicontract.AdminBytes {
+				return stateport.BackupReport{}, client.DatabaseBackupRefusal(body)
+			}
+		}
 		return stateport.BackupReport{}, backupAccountProblem()
 	}
 	return s.inspector.Inspect(ctx, options, io.TeeReader(response.Body, out))
@@ -65,6 +72,11 @@ func (a application) backupInCluster(ctx context.Context, r installationRequest,
 	if err != nil {
 		return err
 	}
+	limit, err := installationRequestedLimit(r)
+	if err != nil {
+		return err
+	}
+	config.Options.MaxBytes = limit
 	dir, err := os.MkdirTemp("", "oberth-backup-check-*")
 	if err != nil {
 		return backupAccountProblem()

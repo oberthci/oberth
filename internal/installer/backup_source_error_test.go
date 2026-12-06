@@ -60,7 +60,7 @@ func TestBundleInspectionRejectsInvalidCompleteSource(t *testing.T) {
 
 func TestBackupFailurePreservesForbiddenRefusal(t *testing.T) {
 	t.Parallel()
-	for _, code := range []publicerr.Code{publicerr.Forbidden, publicerr.InvalidInput, publicerr.Unavailable} {
+	for _, code := range []publicerr.Code{publicerr.Forbidden, publicerr.InvalidInput, publicerr.Unavailable, publicerr.DatabaseTooLarge} {
 		t.Run(string(code), func(t *testing.T) {
 			cause := publicerr.New(code, "Source refused.", "Check source access; retry.", nil)
 			source := fmt.Errorf("source: %w", cause)
@@ -68,7 +68,7 @@ func TestBackupFailurePreservesForbiddenRefusal(t *testing.T) {
 			if !errors.Is(err, cause) {
 				t.Fatal("backup lost source cause", err)
 			}
-			if code == publicerr.Forbidden {
+			if code == publicerr.Forbidden || code == publicerr.DatabaseTooLarge {
 				if err.Error() != source.Error() {
 					t.Fatal("access refusal was wrapped as generic backup failure", err)
 				}

@@ -54,7 +54,7 @@ func TestSecondBackupDrain(t *testing.T) {
 		reader, writer := io.Pipe()
 		defer func() { _ = writer.Close() }()
 		f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
-			c.Streams = &fake.Streams{Archive: func(context.Context, apicontract.Caller, apicontract.Empty) (io.ReadCloser, error) {
+			c.Streams = &fake.Streams{Archive: func(context.Context, apicontract.Caller, apicontract.DatabaseBackupArgs) (io.ReadCloser, error) {
 				close(opened)
 				return reader, nil
 			}}

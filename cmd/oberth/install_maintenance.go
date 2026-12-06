@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,16 +24,22 @@ type installationSnapshot struct {
 	previous        *client.Client
 	connectPrevious func() (*client.Client, error)
 	holdNotes       io.Writer
+	// The producer enforces this bound; local inspection can accept its full hard limit.
+	requestMaxBytes *int64
 }
 
 func (s *installationSnapshot) Snapshot(ctx context.Context, options stateport.Options, out io.Writer) (stateport.BackupReport, error) {
-	stream, err := s.remote.DatabaseBackup(ctx)
+	limit := options.MaxBytes
+	if s.requestMaxBytes != nil {
+		limit = *s.requestMaxBytes
+	}
+	stream, err := s.remote.DatabaseBackup(ctx, limit)
 	if s.connectPrevious != nil && err != nil && publicerr.Classify(err).Code() == publicerr.Forbidden {
 		previous, previousErr := s.previousClient()
 		if previousErr != nil {
 			return stateport.BackupReport{}, previousErr
 		}
-		stream, err = previous.DatabaseBackup(ctx)
+		stream, err = previous.DatabaseBackup(ctx, limit)
 	}
 	if err != nil {
 		return stateport.BackupReport{}, err
@@ -92,7 +100,12 @@ func (s installationSession) snapshotSource() (*installationSnapshot, error) {
 		remote.Close()
 		return nil, err
 	}
-	return &installationSnapshot{remote: remote, inspector: inspector}, nil
+	limit, err := installationRequestedLimit(s.request)
+	if err != nil {
+		remote.Close()
+		return nil, err
+	}
+	return &installationSnapshot{remote: remote, inspector: inspector, requestMaxBytes: &limit}, nil
 }
 
 func (s installationSession) maintenance(source *installationSnapshot) installer.Maintenance {
@@ -112,7 +125,35 @@ func installationStateOptions(r installationRequest) (stateport.Options, error) 
 		}
 		options.Protocol = cfg.Protocol
 	}
+	limit, err := installationRequestedLimit(r)
+	if err != nil {
+		return options, err
+	}
+	options.MaxBytes = limit
+	// A zero backup request delegates to the server's configured producer bound.
+	// Verification must accept that bound without raising the producer's default.
+	if limit == 0 && (r.name == "backup" || r.name == "upgrade") {
+		options.MaxBytes = stateport.HardMaxBytes
+	}
 	return options, options.Validate()
+}
+
+func installationRequestedLimit(r installationRequest) (int64, error) {
+	var limit int64
+	if path := r.text("config"); path != "" {
+		cfg, err := readConfig(path)
+		if err != nil {
+			return 0, err
+		}
+		limit = cfg.Backup.MaxDatabaseBytes
+	}
+	r.flags.Visit(func(f *flag.Flag) {
+		if f.Name == "max-database-bytes" {
+			limit, _ = strconv.ParseInt(f.Value.String(), 10, 64)
+		}
+	})
+	_, err := (stateport.Options{MaxBytes: limit}).Limit()
+	return limit, err
 }
 
 func (s installationSession) changeInstallation(ctx context.Context, in io.Reader, out io.Writer) error {
@@ -142,9 +183,14 @@ func (s installationSession) changeInstallation(ctx context.Context, in io.Reade
 		if err != nil {
 			return options, installationProblem("Cannot read the live database schema.", "Run oberth rollback --yes for a recorded same-schema rollback; otherwise recover service, then retry.")
 		}
+		options.MaxBytes = s.options.MaxBytes
 		return options, nil
 	}
-	plan, err := maintenance.PlanUpgrade(ctx, release, s.choices, installer.UpgradeOptions{NoBackup: s.request.enabled("no-backup")})
+	limit, err := installationRequestedLimit(s.request)
+	if err != nil {
+		return err
+	}
+	plan, err := maintenance.PlanUpgrade(ctx, release, s.choices, installer.UpgradeOptions{NoBackup: s.request.enabled("no-backup"), MaxDatabaseBytes: &limit})
 	if err != nil {
 		return err
 	}

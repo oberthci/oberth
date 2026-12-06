@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bufio"
 	"context"
 	"mime"
 	"net/http"
@@ -38,8 +39,14 @@ func (s *Server) accountBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, err := readBody(w, r, apicontract.AdminBytes)
-	var empty apicontract.Empty
-	if err != nil || decode(raw, &empty, apicontract.AdminBytes) != nil {
+	var args apicontract.DatabaseBackupArgs
+	if err == nil {
+		err = decode(raw, &args, apicontract.AdminBytes)
+	}
+	if err == nil {
+		err = validateInput(args)
+	}
+	if err != nil {
 		s.writeError(w, r, refusal("input"), 400)
 		return
 	}
@@ -47,7 +54,7 @@ func (s *Server) accountBackup(w http.ResponseWriter, r *http.Request) {
 	defer stop()
 	ctx, cancel := context.WithTimeout(observing, 10*time.Minute)
 	defer cancel()
-	source, err := s.config.AccountBackup.Snapshot(ctx, r.RemoteAddr, token)
+	source, err := s.config.AccountBackup.Snapshot(ctx, r.RemoteAddr, token, args.MaxDatabaseBytes)
 	if err != nil {
 		s.writeError(w, r, err, 0)
 		return
@@ -55,7 +62,12 @@ func (s *Server) accountBackup(w http.ResponseWriter, r *http.Request) {
 	joined := make(chan struct{})
 	go func() { defer close(joined); <-ctx.Done(); _ = source.Close() }()
 	defer func() { cancel(); <-joined }()
+	buffer := bufio.NewReader(source)
+	if _, err := buffer.Peek(1); err != nil {
+		s.writeError(w, r, err, 0)
+		return
+	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="oberth-database-backup.tar"`)
-	_ = s.copyStream(w, source)
+	_ = s.copyStream(w, buffer)
 }

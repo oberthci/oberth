@@ -146,7 +146,17 @@ Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator pub
 The writer checks members while encrypting to the public age recipient in `oberth-backup-signing`.
 It signs `<archive>.manifest.json` (name/hashes/digest); ConfigMap mismatches refuse. Profile keeps
 `installation.json.backup_public_key`. Copy both off-machine unrenamed; save SHA256 apart.
-`--dry-run` previews. Hard links, no overwrite; 1 GiB. Database-only/pre-upgrade omit store/Secrets.
+`--dry-run` previews. Hard links, no overwrite. Database-only/pre-upgrade omit store/Secrets.
+The database bound defaults to 1 GiB (1073741824 bytes). Set chart YAML
+`backup.max_database_bytes` (emitted in `server.json` under the same key), or pass
+`--max-database-bytes N` to `oberth backup` or `oberth upgrade` for its own pre-backup.
+The flag overrides the server setting for that backup only; zero uses the server setting.
+The maximum is 4 GiB (4294967296 bytes). For example, `oberth backup --out backup.age
+--max-database-bytes 2147483648` allows a 2 GiB database. Restore or verify that archive with
+`oberth restore`, `oberth restore-database` or `oberth backup verify` and the matching
+`--max-database-bytes 2147483648`. Restore/verify default to 1 GiB.
+An oversized database refuses with `database_too_large`, a short reason, and measured
+bytes plus the selected limit; it does not indicate archive damage.
 `oberth restore --from <archive> --identity-file <private-age-file> --dry-run` reviews offline.
 `oberth backup verify` uses these inputs: `--backup-profile <name>` or `--sha256 <saved-digest>`.
 Restore with the same or a newer release. v0.30.17 cannot read archives with forge host pins;

@@ -228,3 +228,40 @@ func TestRollbackRefusesRecreatedCluster(t *testing.T) {
 		t.Fatal("rollback crossed cluster identity")
 	}
 }
+
+func TestUpgradeBackupBoundOverridesRecordedRepair(t *testing.T) {
+	f, m := maintenanceFixture(t)
+	// A failed backup leaves a pending record. Its old bound must not defeat a
+	// raised bound on the retry, before any installation changes are applied.
+	stop := errors.New("stop first backup")
+	original := m.Source
+	m.Source = snapshotFunc(func(context.Context, stateport.Options, io.Writer) (stateport.BackupReport, error) {
+		return stateport.BackupReport{}, stop
+	})
+	low := int64(1)
+	plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{MaxDatabaseBytes: &low})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
+	plan.Plan.Close()
+	raised := int64(2 << 20)
+	calls := 0
+	m.Source = snapshotFunc(func(ctx context.Context, options stateport.Options, out io.Writer) (stateport.BackupReport, error) {
+		calls++
+		if options.MaxBytes != raised {
+			t.Fatalf("retry retained old backup bound: %d", options.MaxBytes)
+		}
+		return original.Snapshot(ctx, options, out)
+	})
+	plan, err = m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{MaxDatabaseBytes: &raised})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.Plan.Close()
+	if _, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); err != nil || calls != 1 {
+		t.Fatal("raised retry failed", calls, err)
+	}
+}

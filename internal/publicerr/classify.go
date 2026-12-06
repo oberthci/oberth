@@ -62,7 +62,7 @@ func Permanent(err error) bool {
 	tree.visit(err, 0, false)
 	for _, refusal := range tree.refusals {
 		switch refusal.err.Code() {
-		case InvalidInput, NotFound, Forbidden:
+		case InvalidInput, NotFound, Forbidden, DatabaseTooLarge:
 		default:
 			return false
 		}

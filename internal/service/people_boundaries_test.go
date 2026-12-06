@@ -16,6 +16,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -256,5 +257,21 @@ func TestIssueMutationBodyBoundaries(t *testing.T) {
 		if (e != nil) != (extra > 0) {
 			t.Fatal("append complete issue N/N+1", extra, e)
 		}
+	}
+}
+
+func TestBackupConfiguredBoundAndRequestOverride(t *testing.T) {
+	p := people(t)
+	p.f.c.People.BackupOptions.MaxBytes = 1
+	p.f.restart(t)
+	if _, err := p.f.s.Backup(t.Context(), admin(), closeWriter{WriteFunc: io.Discard.Write}); publicerr.Classify(err).Code() != publicerr.DatabaseTooLarge {
+		t.Fatal("configured bound was ignored", err)
+	}
+	var output bytes.Buffer
+	if _, err := p.f.s.Backup(t.Context(), admin(), closeWriter{WriteFunc: output.Write}, 2<<20); err != nil {
+		t.Fatal("request override did not reach snapshot", err)
+	}
+	if _, err := p.f.s.Backup(t.Context(), admin(), closeWriter{WriteFunc: io.Discard.Write}, stateport.HardMaxBytes+1); publicerr.Classify(err).Code() != publicerr.InvalidInput {
+		t.Fatal("hard maximum was ignored", err)
 	}
 }

@@ -58,6 +58,9 @@ type serverConfig struct {
 		AuthMount  string `json:"auth_mount"`
 		WriterRole string `json:"writer_role"`
 	} `json:"secret_store"`
+	Backup struct {
+		MaxDatabaseBytes int64 `json:"max_database_bytes"`
+	} `json:"backup,omitempty"`
 	Logs struct {
 		RunLimitBytes        int64 `json:"run_limit_bytes"`
 		RetentionBudgetBytes int64 `json:"retention_budget_bytes"`
@@ -217,6 +220,7 @@ func (c serverConfig) problems() []string {
 		"secret_store.audience": strings.TrimSpace(c.SecretStore.Audience) != "" && strings.TrimSpace(c.SecretStore.Audience) == c.SecretStore.Audience,
 		"secret_store.kv_mount": c.SecretStore.KVMount != "", "secret_store.auth_mount": c.SecretStore.AuthMount != "", "secret_store.writer_role": c.SecretStore.WriterRole != "",
 		"logs.retention_budget_bytes": c.Logs.RetentionBudgetBytes > 0,
+		"backup.max_database_bytes":   c.Backup.MaxDatabaseBytes >= 0 && c.Backup.MaxDatabaseBytes <= stateport.HardMaxBytes,
 		"logs.run_limit_bytes":        c.Logs.RunLimitBytes > 0,
 		"schedules.max_entries":       c.Schedules.MaxEntries >= 0 && c.Schedules.MaxEntries <= 256,
 		"assist.default_ttl_seconds":  c.Assist.DefaultTTLSeconds >= 60 && c.Assist.DefaultTTLSeconds <= c.Assist.TTLSeconds,

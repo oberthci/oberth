@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/oberthci/oberth/internal/secretstore"
+	"github.com/oberthci/oberth/internal/stateport"
 	authv1 "k8s.io/api/authentication/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -54,6 +55,10 @@ func (e *Engine) BackupAccount(ctx context.Context, config BackupJobConfig, c Ba
 		return Archive{}, backupRecipientProblem()
 	}
 	c.signing, c.Options, c.Recipient, c.Installation = signing, config.Options, recipient, true
+	// The server enforces its configured producer bound when no override is sent.
+	if c.Options.MaxBytes == 0 {
+		c.Options.MaxBytes = stateport.HardMaxBytes
+	}
 	c.manifest = &bundleManifest{}
 	source := installationBackupSource{database: c.Source, engine: e, info: config.Installation, manifest: c.manifest}
 	source.info.StoreIncluded = source.info.BundledStore

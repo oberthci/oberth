@@ -25,7 +25,7 @@ func invalidOptions(t *testing.T, create factory) {
 		{"changed_schema", func(o *stateport.Options) { o.Schema++ }, publicerr.SchemaRefused},
 		{"changed_domain", func(o *stateport.Options) { o.Protocol.AuditDomain += "-other" }, publicerr.SchemaRefused},
 		{"changed_identity", func(o *stateport.Options) { o.Protocol.SchemaIdentity += "-other" }, publicerr.SchemaRefused},
-		{"measured_size_limit", func(o *stateport.Options) { o.MaxBytes = 1 }, publicerr.InvalidInput},
+		{"measured_size_limit", func(o *stateport.Options) { o.MaxBytes = 1 }, publicerr.DatabaseTooLarge},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, operation := range []string{"snapshot", "inspect", "restore"} {

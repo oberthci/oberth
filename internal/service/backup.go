@@ -11,12 +11,12 @@ import (
 
 // Backup holds the single slot through the sink's close. The configured main
 // Snapshotter owns the archive format; the service does not invent encryption.
-func (s *Service) Backup(ctx context.Context, a actor.Actor, out io.WriteCloser) (report stateport.BackupReport, err error) {
+func (s *Service) Backup(ctx context.Context, a actor.Actor, out io.WriteCloser, maxBytes ...int64) (report stateport.BackupReport, err error) {
 	a, err = s.peopleAllow(ctx, a, "backup")
 	if err != nil {
 		return report, err
 	}
-	return s.backupSnapshot(ctx, a, out)
+	return s.backupSnapshot(ctx, a, out, maxBytes...)
 }
 
 // CheckBackupAccount accepts only the live Kubernetes identity authenticated by
@@ -31,14 +31,14 @@ func (s *Service) CheckBackupAccount(ctx context.Context, a actor.Actor) error {
 	return nil
 }
 
-func (s *Service) BackupAccount(ctx context.Context, a actor.Actor, out io.WriteCloser) (stateport.BackupReport, error) {
+func (s *Service) BackupAccount(ctx context.Context, a actor.Actor, out io.WriteCloser, maxBytes ...int64) (stateport.BackupReport, error) {
 	if err := s.CheckBackupAccount(ctx, a); err != nil {
 		return stateport.BackupReport{}, err
 	}
-	return s.backupSnapshot(ctx, a, out)
+	return s.backupSnapshot(ctx, a, out, maxBytes...)
 }
 
-func (s *Service) backupSnapshot(ctx context.Context, a actor.Actor, out io.WriteCloser) (report stateport.BackupReport, err error) {
+func (s *Service) backupSnapshot(ctx context.Context, a actor.Actor, out io.WriteCloser, maxBytes ...int64) (report stateport.BackupReport, err error) {
 	if out == nil {
 		return report, bad("backup_sink")
 	}
@@ -52,13 +52,17 @@ func (s *Service) backupSnapshot(ctx context.Context, a actor.Actor, out io.Writ
 			err = errors.Join(err, out.Close())
 		}
 	}()
-	if err = s.c.People.BackupOptions.Validate(); err != nil {
+	options := s.c.People.BackupOptions
+	if len(maxBytes) > 0 && maxBytes[0] != 0 {
+		options.MaxBytes = maxBytes[0]
+	}
+	if err = options.Validate(); err != nil {
 		return report, err
 	}
 	if err = s.c.People.Admin.RecordAdministration(ctx, s.peopleAction(a, "administration", "", ""), model.AuditAction{Actor: a.Identity, Action: "backup.started", ResourceType: "installation"}); err != nil {
 		return report, err
 	}
-	report, err = s.c.People.Backup.Snapshot(ctx, s.c.People.BackupOptions, out)
+	report, err = s.c.People.Backup.Snapshot(ctx, options, out)
 	if err != nil {
 		return report, err
 	}

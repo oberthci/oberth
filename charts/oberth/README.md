@@ -42,7 +42,8 @@ mounted at `/etc/oberth/config/server.json`. The sole configuration flag is:
 `/usr/local/bin/oberth serve --config /etc/oberth/config/server.json`.
 The chart writes explicit server, pipeline and Argo namespaces, six `files.*`
 paths, public endpoints, fixed listeners, protocol, database and store settings,
-and the log/schedule/assist sections. `runs.parallel` appears only in the
+and the backup/log/schedule/assist sections. `backup.max_database_bytes` bounds logical
+database snapshots: default 1073741824 (1 GiB), maximum 4294967296 (4 GiB); zero selects 1 GiB. `runs.parallel` appears only in the
 controller ConfigMap, so changing it leaves the server Pod template unchanged. Each file path names a rendered Secret item.
 
 The runtime object contains the Git path, source/admission durations, source

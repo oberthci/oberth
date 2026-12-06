@@ -17,12 +17,13 @@ const (
 	Forbidden         Code = "forbidden"
 	Unavailable       Code = "unavailable"
 	SchemaRefused     Code = "schema_refused"
+	DatabaseTooLarge  Code = "database_too_large"
 	Invariant         Code = "invariant"
 )
 
 func (c Code) Valid() bool {
 	switch c {
-	case NotFound, InvalidInput, InvalidTransition, Ambiguous, Conflict, Forbidden, Unavailable, SchemaRefused, Invariant:
+	case NotFound, InvalidInput, InvalidTransition, Ambiguous, Conflict, Forbidden, Unavailable, SchemaRefused, DatabaseTooLarge, Invariant:
 		return true
 	}
 	return false

@@ -13,20 +13,20 @@ func backupFailure(code string, err error, path string) error {
 	if err == nil {
 		return nil
 	}
-	if refusal := backupSourceRefusal(err); refusal != nil && refusal.Code() == publicerr.Forbidden {
+	if refusal := backupSourceRefusal(err); refusal != nil && (refusal.Code() == publicerr.Forbidden || refusal.Code() == publicerr.DatabaseTooLarge) {
 		return err
 	}
 	return described(code, err, path+"\n"+backupCause(err, err.Error()))
 }
 
 // backupSourceRefusal recognizes source failures whose truncated input cannot
-// supply an independent inspection diagnosis. Access refusals also stay top-level.
+// supply an independent inspection diagnosis. Access and size refusals also stay top-level.
 func backupSourceRefusal(err error) *publicerr.Error {
 	var refusal *publicerr.Error
 	if !errors.As(err, &refusal) {
 		return nil
 	}
-	if refusal.Code() == publicerr.Forbidden {
+	if refusal.Code() == publicerr.Forbidden || refusal.Code() == publicerr.DatabaseTooLarge {
 		return refusal
 	}
 	switch refusal.ID {

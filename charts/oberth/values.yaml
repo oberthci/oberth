@@ -49,6 +49,8 @@ secretStore:
   writer_role: oberth-writer
   audience: oberth-store
   caSecret: oberth-store-tls
+backup:
+  max_database_bytes: 1073741824
 logs:
   run_limit_bytes: 67108864
   retention_budget_bytes: 2147483648

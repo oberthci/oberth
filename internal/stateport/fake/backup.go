@@ -52,7 +52,9 @@ func (b *Backup) check(ctx context.Context, options stateport.Options) error {
 		return err
 	}
 	if int64(len(b.database)) > limit {
-		return publicerr.New(publicerr.InvalidInput, fmt.Sprintf("database is %d bytes; limit is %d bytes", len(b.database), limit), "Raise the database limit within 4 GiB or use a smaller backup.", nil)
+		refusal := publicerr.New(publicerr.DatabaseTooLarge, "database over backup limit", "Raise --max-database-bytes or backup.max_database_bytes, up to 4 GiB.", nil)
+		refusal.Context = []string{fmt.Sprintf("database %d bytes, limit %d; raise with --max-database-bytes or backup.max_database_bytes", len(b.database), limit)}
+		return refusal
 	}
 	return nil
 }
