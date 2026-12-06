@@ -58,7 +58,7 @@ func (r *failureRecord) append(fragment []byte) {
 
 // Failure markers are text hints only; they never classify a step or its status.
 func failureMarker(line []byte) bool {
-	for _, marker := range []string{"--- FAIL:", "FAIL\t", "panic:", "FAILED ", "Error:", "error:"} {
+	for _, marker := range []string{"--- FAIL:", "FAIL\t", "panic:", "FAILED", "Error:", "error:"} {
 		if bytes.Contains(line, []byte(marker)) {
 			return true
 		}

@@ -46,6 +46,26 @@ func TestEarlierFailureLinesKeepGoTestNamesAndTail(t *testing.T) {
 	}
 }
 
+// Pytest's verbose output puts the test name before FAILED, which can be
+// followed immediately by an ANSI reset, a tab, or the end of the record.
+func TestEarlierFailureLinesKeepPytestVerboseNames(t *testing.T) {
+	for _, suffix := range []string{"", "\t[100%]", "\x1b[0m [100%]"} {
+		t.Run(fmt.Sprintf("suffix=%q", suffix), func(t *testing.T) {
+			failure := "tests/test_build.py::test_build FAILED" + suffix + "\n"
+			s := newStore(t, 64<<10)
+			capture(t, s, native("one"), failure+strings.Repeat("later output\n", 2600))
+			body, meta, err := s.Read(t.Context(), "run", ReadRequest{
+				Selector:        Selector{Step: "build", StepSet: true},
+				Filter:          Filter{Tail: true, Limit: 200},
+				EarlierFailures: true,
+			})
+			if err != nil || meta.Detail != strings.TrimSuffix(failureLinesHeader+failure, "\n") || string(body) != strings.Repeat("later output\n", 200) {
+				t.Fatalf("pytest failure detail = %q; tail bytes = %d; error = %v", meta.Detail, len(body), err)
+			}
+		})
+	}
+}
+
 func TestEarlierFailureLinesBudgets(t *testing.T) {
 	t.Run("lines", func(t *testing.T) {
 		var lines strings.Builder
@@ -150,7 +170,7 @@ func (s *generatedFailureSource) ReadAt(p []byte, offset int64) (int, error) {
 }
 
 func TestEarlierFailureLinesWholeLongRecordsAndMarkers(t *testing.T) {
-	for _, marker := range []string{"--- FAIL:", "FAIL\t", "panic:", "FAILED ", "Error:", "error:"} {
+	for _, marker := range []string{"--- FAIL:", "FAIL\t", "panic:", "FAILED", "Error:", "error:"} {
 		t.Run(marker, func(t *testing.T) {
 			line := "prefix " + marker + " failure\r\n"
 			if got := failureSummary(t, line, "last\n"); got != failureLinesHeader+line {
