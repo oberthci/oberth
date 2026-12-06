@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -33,10 +32,7 @@ func (s *Store) AssistStats(ctx context.Context, f stateport.AssistStatsFilter) 
 		return out, err
 	}
 	out.Partial = out.Partial || partial
-	out.RefusalsSince, err = statsRefusalsSince(ctx, tx, f.Repositories)
-	if err != nil {
-		return out, err
-	}
+	out.CoveredThrough, out.RefusalsSince = stateport.AssistStatsCoverage(facts)
 	out.Totals, out.Repositories = stateport.AggregateAssistStats(facts)
 	return out, nil
 }
@@ -45,9 +41,6 @@ func statsChildren(ctx context.Context, tx *sql.Tx, facts []stateport.AssistStat
 	cycles, nodes, audits := statsBudget{}, statsBudget{}, statsBudget{}
 	for i := range facts {
 		v := &facts[i]
-		if !v.Run.Origin.AssistRequested && !v.Run.Origin.HasAssistance() {
-			continue
-		}
 		if err := statsCycles(ctx, tx, v, &cycles); err != nil {
 			return false, err
 		}
@@ -68,10 +61,13 @@ func (b *statsBudget) left() int  { return stateport.AssistStatsRowCap - b.count
 
 func statsRuns(ctx context.Context, tx *sql.Tx, f stateport.AssistStatsFilter) ([]stateport.AssistStatsRun, bool, error) {
 	scope, args := scopePredicate("repositories.canonical", f.Repositories)
-	query := `SELECT runs.summary,runs.origin,coalesce(json_extract(runs.admission,'$.plan'),'{}')
+	query := `SELECT runs.summary,runs.origin,coalesce(json_extract(runs.admission,'$.plan'),'{}'),coalesce(native_steps.value,json_extract(runs.summary,'$.steps'),'[]')
  FROM runs INDEXED BY assist_stats_window JOIN repositories ON repositories.id=runs.repo_id
+ LEFT JOIN native_steps ON native_steps.run_id=runs.id
  WHERE ` + assistStatsTime + `>=julianday(?) AND ` + assistStatsTime + `<julianday(?) AND ` + scope + `
- ORDER BY ` + assistStatsTime + `,runs.sequence LIMIT ?`
+ AND (json_extract(runs.origin,'$.assist_requested')=1 OR json_extract(runs.origin,'$.assisted')=1
+ OR json_extract(runs.origin,'$.hold_excluded')=1 OR coalesce(json_extract(runs.origin,'$.resumed_from'),'')<>'')
+ ORDER BY ` + assistStatsTime + ` DESC,runs.sequence DESC LIMIT ?`
 	// SQLite dates have millisecond precision. Widen the index bounds, then
 	// apply exact RFC3339Nano comparisons before including a run in the cohort.
 	args = append([]any{f.Since.Add(-time.Second).Format(timestampFormat), f.Until.Add(time.Second).Format(timestampFormat)}, args...)
@@ -84,15 +80,15 @@ func statsRuns(ctx context.Context, tx *sql.Tx, f stateport.AssistStatsFilter) (
 	count := 0
 	for rows.Next() {
 		count++
-		var summary, origin, plan string
+		var summary, origin, plan, steps string
 		var v stateport.AssistStatsRun
-		if err = rows.Scan(&summary, &origin, &plan); err != nil {
+		if err = rows.Scan(&summary, &origin, &plan, &steps); err != nil {
 			return nil, false, databaseError(err)
 		}
 		for _, item := range []struct {
 			body   string
 			target any
-		}{{summary, &v.Run.RunSummary}, {origin, &v.Run.Origin}, {plan, &v.Run.Admission.Plan}} {
+		}{{summary, &v.Run.RunSummary}, {origin, &v.Run.Origin}, {plan, &v.Run.Admission.Plan}, {steps, &v.Run.Steps}} {
 			if err = json.Unmarshal([]byte(item.body), item.target); err != nil {
 				return nil, false, refuse(corrupt, err)
 			}
@@ -129,10 +125,14 @@ func statsCycles(ctx context.Context, tx *sql.Tx, f *stateport.AssistStatsRun, b
 }
 
 func statsNodes(ctx context.Context, tx *sql.Tx, f *stateport.AssistStatsRun, b *statsBudget) error {
-	if b.full() {
+	if b.full() || len(f.Cycles) == 0 {
 		return nil
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT value FROM nodes WHERE run_id=? ORDER BY node_id LIMIT ?`, f.Run.ID, b.left())
+	ids := make([]string, 0, len(f.Cycles))
+	for _, c := range f.Cycles {
+		ids = append(ids, c.NodeID)
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT value FROM nodes WHERE run_id=? AND node_id IN (SELECT value FROM json_each(?)) ORDER BY node_id LIMIT ?`, f.Run.ID, encode(ids), b.left())
 	if err != nil {
 		return databaseError(err)
 	}
@@ -180,24 +180,4 @@ func statsAudits(ctx context.Context, tx *sql.Tx, f *stateport.AssistStatsRun, b
 		b.count++
 	}
 	return databaseError(rows.Err())
-}
-
-func statsRefusalsSince(ctx context.Context, tx *sql.Tx, repos []string) (*time.Time, error) {
-	scope, args := scopePredicate("repositories.canonical", repos)
-	var at string
-	err := tx.QueryRowContext(ctx, `SELECT audit.created_at FROM audit INDEXED BY assist_refusal_time
- JOIN runs ON runs.id=audit.resource_id JOIN repositories ON repositories.id=runs.repo_id
- WHERE resource_type='run' AND action='run.assist' AND json_extract(details,'$.RefusalReason') IS NOT NULL AND `+scope+`
- ORDER BY audit.created_at LIMIT 1`, args...).Scan(&at)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	v, err := time.Parse(time.RFC3339Nano, at)
-	if err != nil {
-		return nil, refuse(corrupt, err)
-	}
-	return &v, nil
 }

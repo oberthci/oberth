@@ -111,6 +111,8 @@ func statsFixture(t *testing.T) (*Store, stateport.Run) {
 		_, err = s.writer.ExecContext(t.Context(), `INSERT INTO nodes VALUES(?,?,?,?,?,?)`, r.ID, n.NodeID, n.Path, false, encode(n), 1)
 		requireOK(t, err)
 	}
+	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO native_steps VALUES(?,?)`, r.ID, encode([]stepmodel.RunStep{{Path: "secret", Status: stepmodel.StepFailed}}))
+	requireOK(t, err)
 	statsAudit(t, s, r, stateport.AssistStatsAudit{HoldAudit: stateport.HoldAudit{RefusalReason: "hold generation changed"}, At: now.Add(-10 * time.Minute)})
 	return s, r
 }

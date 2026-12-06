@@ -6,6 +6,7 @@ release delegations; a dead server needs `--force-downgrade-without-grant-check`
 results never authorize an upgrade, rollback or restart. Inspect the reported component and remedy;
 keep observing runs in flight. Maintenance needs explicit authorization for its target and changes
 after reviewing active runs. k3s >=1.32: [recipe](../hack/capacity/README.md#s1a-host-profile).
+Schema 17 → 16: restore the pre-upgrade backup before starting the older server.
 ## Read a failure
 ```sh
 oberth run list

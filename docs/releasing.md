@@ -1,5 +1,4 @@
 # Release a tested commit
-
 ## Release your project
 
 Put your publisher in `.oberth/release.yaml`; provision [grants](pipelines.md#secrets-and-identity).

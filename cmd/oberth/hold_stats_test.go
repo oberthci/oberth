@@ -21,8 +21,8 @@ func checkHoldStatsCLI(t *testing.T, output string) {
 	t.Helper()
 	b := fake.Bindings()
 	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
-	c := model.AssistStatsCounts{HoldsOffered: 5, Resumes: 3, TimeSavedResumes: 2, TimeSavedSeconds: new(7200.0), MedianTimeSavedSeconds: new(3600.0)}
-	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Since: at.Add(-24 * time.Hour), Until: at, RowCap: 1000, Partial: true, Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}
+	c := model.AssistStatsCounts{HoldsOffered: 5, FailedStepsWithoutRecordedHold: 2, Resumes: 3, TimeSavedResumes: 2, TimeSavedSeconds: new(7200.0), MedianTimeSavedSeconds: new(3600.0)}
+	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Since: at.Add(-24 * time.Hour), Until: at, RowCap: 1000, Partial: true, CoveredThrough: new(at.Add(-time.Hour)), Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}
 	b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: value}
 	app, out, diagnostic := fixture(t, b)
 	args := []string{"run", "hold", "stats", "--since", "7d", "--repo", "origin/team/widget"}
@@ -47,12 +47,12 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 	t.Helper()
 	if output == "json" {
 		var got apicontract.RunHoldStats
-		if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 {
+		if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 || got.Totals.FailedStepsWithoutRecordedHold != 2 || got.CoveredThrough == nil {
 			t.Fatal(text, err)
 		}
 		return
 	}
-	for _, want := range []string{"Holds offered: 5", "2h0m0s total; 1h0m0s median (2 resumes", "Time saved is an estimate.", "refusal reasons recorded since unknown", "partial: row cap 1000 reached"} {
+	for _, want := range []string{"Holds offered: 5", "Failed steps without a recorded hold (offer unknown): 2", "Median pickup to resume: unknown", "covered through 2026-11-16T11:00:00Z", "2h0m0s total; 1h0m0s median (2 resumes", "Time saved is an estimate.", "refusal reasons recorded since unknown", "partial: row cap 1000 reached"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, text)
 		}

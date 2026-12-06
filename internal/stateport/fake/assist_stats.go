@@ -1,11 +1,9 @@
 package fake
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
-	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -20,11 +18,11 @@ func (f *Runs) AssistStats(ctx context.Context, q stateport.AssistStatsFilter) (
 	}
 	facts, capped := f.statsFacts(q)
 	out.Partial = capped
-	since, err := f.statsAudits(q, facts)
+	err := f.statsAudits(q, facts)
 	if err != nil {
 		return out, err
 	}
-	out.RefusalsSince = since
+	out.CoveredThrough, out.RefusalsSince = stateport.AssistStatsCoverage(facts)
 	out.Totals, out.Repositories = stateport.AggregateAssistStats(facts)
 	return out, nil
 }
@@ -37,12 +35,12 @@ func (f *Runs) statsFacts(q stateport.AssistStatsFilter) ([]stateport.AssistStat
 		if r.StartedAt != nil {
 			at = *r.StartedAt
 		}
-		if !visibleRun(q.Repositories, r.Repo) || at.Before(q.Since) || !at.Before(q.Until) {
+		if (!r.Origin.AssistRequested && !r.Origin.HasAssistance()) || !visibleRun(q.Repositories, r.Repo) || at.Before(q.Since) || !at.Before(q.Until) {
 			continue
 		}
-		facts = append(facts, stateport.AssistStatsRun{Run: r.Clone(), Cycles: r.Assistance.Clone().Cycles, Nodes: slices.Clone(f.data.native[r.ID].Stored)})
+		facts = append(facts, stateport.AssistStatsRun{Run: r.Clone(), Cycles: r.Assistance.Clone().Cycles, Nodes: statsCycleNodes(f.data.native[r.ID].Stored, r.Assistance.Cycles)})
 	}
-	slices.SortFunc(facts, func(a, b stateport.AssistStatsRun) int { return cmp.Compare(a.Run.Sequence, b.Run.Sequence) })
+	slices.SortFunc(facts, newestStatsRun)
 	if len(facts) >= stateport.AssistStatsRowCap {
 		capped = true
 		facts = facts[:stateport.AssistStatsRowCap]
@@ -50,27 +48,57 @@ func (f *Runs) statsFacts(q stateport.AssistStatsFilter) ([]stateport.AssistStat
 	return facts, capped
 }
 
-func (f *Runs) statsAudits(q stateport.AssistStatsFilter, facts []stateport.AssistStatsRun) (*time.Time, error) {
+func (f *Runs) statsAudits(q stateport.AssistStatsFilter, facts []stateport.AssistStatsRun) error {
 	ids := map[string]int{}
 	for i, v := range facts {
 		ids[v.Run.ID] = i
 	}
-	var since *time.Time
 	for _, row := range f.data.audits {
-		if row.Action != "run.assist" || !f.auditVisible(row, q.Repositories) {
+		if _, ok := ids[row.ResourceID]; !ok || row.Action != "run.assist" || !f.auditVisible(row, q.Repositories) {
 			continue
 		}
 		var a stateport.AssistStatsAudit
 		if err := json.Unmarshal([]byte(row.Details), &a.HoldAudit); err != nil {
-			return nil, err
+			return err
 		}
 		a.At = row.CreatedAt
-		if a.RefusalReason != "" && (since == nil || a.At.Before(*since)) {
-			since = new(a.At)
-		}
 		if i, ok := ids[row.ResourceID]; ok {
 			facts[i].Audits = append(facts[i].Audits, a)
 		}
 	}
-	return since, nil
+	return nil
+}
+
+func newestStatsRun(a, b stateport.AssistStatsRun) int {
+	at, bt := a.Run.StartedAt, b.Run.StartedAt
+	if at == nil {
+		at = &a.Run.CreatedAt
+	}
+	if bt == nil {
+		bt = &b.Run.CreatedAt
+	}
+	if order := bt.Compare(*at); order != 0 {
+		return order
+	}
+	if a.Run.Sequence > b.Run.Sequence {
+		return -1
+	}
+	if a.Run.Sequence < b.Run.Sequence {
+		return 1
+	}
+	return 0
+}
+
+func statsCycleNodes(nodes []stateport.Node, cycles []model.AssistCycle) []stateport.Node {
+	ids := map[string]bool{}
+	for _, c := range cycles {
+		ids[c.NodeID] = true
+	}
+	out := []stateport.Node{}
+	for _, n := range nodes {
+		if ids[n.NodeID] {
+			out = append(out, n)
+		}
+	}
+	return out
 }

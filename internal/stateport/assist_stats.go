@@ -88,10 +88,7 @@ func (a *assistAccumulator) failures(f AssistStatsRun) {
 	for _, c := range f.Cycles {
 		delete(failed, c.Step)
 	}
-	for range failed {
-		a.counts.HoldsNotOffered++
-		a.notOffered["unknown"]++
-	}
+	a.counts.FailedStepsWithoutRecordedHold += len(failed)
 }
 
 func statsFailedSteps(f AssistStatsRun) map[string]bool {
@@ -264,4 +261,22 @@ func medianSeconds(v []float64) *float64 {
 		m = (m + v[len(v)/2-1]) / 2
 	}
 	return &m
+}
+
+// AssistStatsCoverage describes only loaded cohort evidence, never a global
+// refusal-history boundary. Facts must be ordered newest run start first.
+func AssistStatsCoverage(facts []AssistStatsRun) (covered, refusals *time.Time) {
+	for _, f := range facts {
+		at := f.Run.CreatedAt
+		if f.Run.StartedAt != nil {
+			at = *f.Run.StartedAt
+		}
+		covered = new(at)
+		for _, a := range f.Audits {
+			if a.RefusalReason != "" && (refusals == nil || a.At.Before(*refusals)) {
+				refusals = new(a.At)
+			}
+		}
+	}
+	return covered, refusals
 }

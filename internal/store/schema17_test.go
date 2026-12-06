@@ -41,7 +41,7 @@ func TestSchema16To17StatisticsIndexesAndRollback(t *testing.T) {
 	defer func() { requireOK(t, s.Close()) }()
 	assertMigrationRecords(t, s, fixture)
 	requireOK(t, checkLayout(t.Context(), s.readers, baseline))
-	rows, err := s.readers.QueryContext(t.Context(), `EXPLAIN QUERY PLAN SELECT id FROM runs INDEXED BY assist_stats_window WHERE `+assistStatsTime+`>=julianday(?) AND `+assistStatsTime+`<julianday(?) ORDER BY `+assistStatsTime+`,sequence LIMIT 1000`, "2026-11-15", "2026-11-17")
+	rows, err := s.readers.QueryContext(t.Context(), `EXPLAIN QUERY PLAN SELECT id FROM runs INDEXED BY assist_stats_window WHERE `+assistStatsTime+`>=julianday(?) AND `+assistStatsTime+`<julianday(?) ORDER BY `+assistStatsTime+` DESC,sequence DESC LIMIT 1000`, "2026-11-15", "2026-11-17")
 	requireOK(t, err)
 	defer rows.Close()
 	plan := ""
