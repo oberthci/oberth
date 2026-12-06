@@ -256,8 +256,8 @@ workspace or overlay. Changed pipeline or grant inputs require that full pushed 
 run-secret matching on patch reads is defence in depth under C2's existing exec authority,
 not a second admission layer or a guarantee about encoded/undeclared secrets. The single release gate enables assistance for eligible branch runs by default.
 
-Assistance retry eligibility permits leaves without retries or with OnError. A literal zero
-retry limit or a literal false retry expression also permits leaves and groups: the pinned controller cannot replay them. Other
+Assistance retry eligibility permits leaves without retries or with OnError. A canonical zero
+retry limit (integer 0 or exactly string "0") or a trimmed literal false retry expression also permits leaves and groups: the pinned controller cannot replay them. Other
 group retries stay unarmed: even OnError can replay a failed child after a sibling errors.
 Leaf OnTransientError, Always, OnFailure and omitted policies without a disabled-retry proof stay unarmed with
 `not armed: retries on failure`. Expression-only retry inherits
@@ -267,6 +267,6 @@ check leaf policy. TestAssistErrorRetryAncestorsStayUnarmed checks effective DAG
 TestHoldRetryAncestorMatchesPinnedController proves failed exit 7 plus a sibling Error retries
 the OnError DAG. TestHoldRetryPolicyMatchesPinnedController checks transient failure messages.
 
-TestAssistZeroRetryLimitArming and TestHoldZeroRetryMatchesPinnedController cover integer/string zero limits, effective ancestry and native no-replay decisions. TestHoldSharedVolumeZeroRetryOrdering preserves secret storage ordering.
+TestAssistZeroRetryLimitArming and TestHoldZeroRetryMatchesPinnedController cover canonical zero limits, effective ancestry and native no-replay decisions with backoff. TestHoldZeroRetryLimitNeedsCanonicalProof refuses noncanonical and overflowing strings. TestHoldSharedVolumeZeroRetryOrdering preserves secret storage ordering.
 
 TestAssistFalseRetryExpressionArming and TestHoldFalseRetryExpressionNeedsNativeProof cover the same disabled-retry path without interpreting other authored expressions.

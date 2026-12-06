@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/argoproj/argo-workflows/v4/util/intstr"
 	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 )
@@ -144,7 +144,7 @@ func holdRetryRefusal(r *wf.RetryStrategy) string {
 	case wf.RetryPolicyOnError:
 		return ""
 	case wf.RetryPolicyAlways, wf.RetryPolicyOnFailure, wf.RetryPolicyOnTransientError:
-		if holdRetryDisabled(r) {
+		if !holdMayReplay(r) {
 			return ""
 		}
 		return holdRetriesFailure
@@ -153,19 +153,16 @@ func holdRetryRefusal(r *wf.RetryStrategy) string {
 	}
 }
 
-func holdRetryDisabled(r *wf.RetryStrategy) bool {
-	if r == nil {
+func holdMayReplay(r *wf.RetryStrategy) bool {
+	if r == nil || strings.TrimSpace(r.Expression) == "false" {
 		return false
-	}
-	// These native literals prove no replay without evaluating authored code.
-	if strings.TrimSpace(r.Expression) == "false" {
-		return true
 	}
 	if r.Limit == nil {
-		return false
+		return true
 	}
-	limit, err := intstr.Int32(r.Limit)
-	return err == nil && limit != nil && *limit == 0
+	// Only canonical zero proves no replay; numeric parsing can overflow to zero.
+	return (r.Limit.Type != intstr.Int || r.Limit.IntVal != 0) &&
+		(r.Limit.Type != intstr.String || r.Limit.StrVal != "0")
 }
 
 func holdReadsSecret(t *wf.Template, shared []core.Volume) bool {

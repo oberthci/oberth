@@ -7,16 +7,25 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
-func TestHoldZeroRetryLimitNeedsNativeProof(t *testing.T) {
-	for _, value := range []string{"0", "00", "+0", "-0", "1", "-1", "", "{{inputs.parameters.limit}}", "{{=0}}", "invalid"} {
-		r := &wf.RetryStrategy{Limit: new(intstr.FromString(value)), RetryPolicy: wf.RetryPolicyAlways}
-		zero := value == "0" || value == "00" || value == "+0" || value == "-0"
-		if got := holdRetryRefusal(r); (got == "") != zero {
-			t.Fatal("retry limit was not proved by the native parser", value, got)
+func TestHoldZeroRetryLimitNeedsCanonicalProof(t *testing.T) {
+	limits := []intstr.IntOrString{intstr.FromInt(0), intstr.FromInt(1), intstr.FromInt(-1)}
+	for _, value := range []string{"0", "00", "+0", "-0", " 0 ", "4294967296", "-4294967296", "8589934592", "1", "-1", "", "{{inputs.parameters.limit}}", "{{=0}}", "invalid"} {
+		limits = append(limits, intstr.FromString(value))
+	}
+	for _, limit := range limits {
+		r := &wf.RetryStrategy{Limit: &limit, RetryPolicy: wf.RetryPolicyAlways}
+		zero := limit == intstr.FromInt(0) || limit == intstr.FromString("0")
+		if got := holdRetryRefusal(r); (got == "") != zero || holdMayReplay(r) == zero {
+			t.Fatal("retry limit lacks a canonical no-replay proof", limit, got)
+		}
+		u := holdInvocations{}
+		n := &node{template: &wf.Template{RetryStrategy: r, DAG: &wf.DAGTemplate{}}}
+		if got := u.groupRetryRefusal(n); (got == "") != zero {
+			t.Fatal("group retry limit lacks a canonical no-replay proof", limit, got)
 		}
 	}
-	if holdRetryDisabled(nil) || holdRetryDisabled(&wf.RetryStrategy{}) {
-		t.Fatal("absent limit proves no retry bound")
+	if holdMayReplay(nil) || !holdMayReplay(&wf.RetryStrategy{}) {
+		t.Fatal("only an absent strategy proves no retry bound")
 	}
 	unknown := &wf.RetryStrategy{Limit: new(intstr.FromInt(0)), RetryPolicy: "unrecognized"}
 	if holdRetryRefusal(unknown) != holdRetryUnsupported {
@@ -27,7 +36,8 @@ func TestHoldZeroRetryLimitNeedsNativeProof(t *testing.T) {
 func TestHoldFalseRetryExpressionNeedsNativeProof(t *testing.T) {
 	for _, expression := range []string{"false", " false ", "true", "1 == 2", "inputs.parameters.retry == 'false'", "invalid"} {
 		r := &wf.RetryStrategy{Expression: expression, RetryPolicy: wf.RetryPolicyAlways}
-		if got := holdRetryRefusal(r); (got == "") != (expression == "false" || expression == " false ") {
+		literalFalse := expression == "false" || expression == " false "
+		if got := holdRetryRefusal(r); (got == "") != literalFalse || holdMayReplay(r) == literalFalse {
 			t.Fatal("retry expression lacks a literal no-replay proof", expression, got)
 		}
 	}

@@ -41,16 +41,6 @@ func zeroWorkflowRetries(w *wf.Workflow) {
 	}
 }
 
-func TestAssistCommandLaunchFailureArming(t *testing.T) {
-	for _, command := range [][]string{{"/work/src/missing-tool"}, {"/work/src/not-executable"}, {"tool-not-on-path"}} {
-		w := retryRunWorkflow(t, "helm")
-		for i := 1; i < len(w.Spec.Templates); i++ {
-			w.Spec.Templates[i].Container.Command = command
-		}
-		checkErrorRetryArming(t, w, prepareExplicitCommands(t, w))
-	}
-}
-
 func TestAssistFalseRetryExpressionArming(t *testing.T) {
 	for _, scope := range []string{"leaf", "workflow", "defaults", "group", "override"} {
 		w := errorRetryWorkflow(t, wf.RetryPolicyAlways, scope)

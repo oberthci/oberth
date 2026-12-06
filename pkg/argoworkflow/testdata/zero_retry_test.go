@@ -3,6 +3,7 @@ package controller
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/argoproj/argo-workflows/v4/util/logging"
@@ -16,9 +17,10 @@ func TestOberthZeroRetryLimits(t *testing.T) {
 				for _, strategy := range []wf.RetryStrategy{
 					{Limit: new(intstr.FromInt(0)), Expression: "true"},
 					{Limit: new(intstr.FromString("0")), Expression: "true"},
-					{Limit: new(intstr.FromString("00")), Expression: "true"},
 					{Expression: "false"},
 					{Limit: new(intstr.FromInt(2)), Expression: " false "},
+					{Limit: new(intstr.FromInt(0)), Backoff: &wf.Backoff{Duration: "1s"}},
+					{Limit: new(intstr.FromInt(2)), Expression: "false", Backoff: &wf.Backoff{Duration: "1s"}},
 				} {
 					t.Run(fmt.Sprintf("%s/%s/%s/%v/%s", policy, kind, phase, strategy.Limit, strategy.Expression), func(t *testing.T) {
 						ctx := logging.TestContext(t.Context())
@@ -33,7 +35,16 @@ func TestOberthZeroRetryLimits(t *testing.T) {
 						updated := woc.wf.Status.Nodes[parent.ID]
 						retry := strategy
 						retry.RetryPolicy = policy
-						got, _, err := woc.processNodeRetries(ctx, &updated, retry, &executeTemplateOpts{})
+						got, ready, err := woc.processNodeRetries(ctx, &updated, retry, &executeTemplateOpts{})
+						if strategy.Backoff != nil && strategy.Limit.IntValue() > 0 {
+							if err != nil || ready || got.Phase != wf.NodeRunning || len(got.Children) != 1 {
+								t.Fatal("pending backoff must not authorize replay", got, ready, err)
+							}
+							// Advance the fixture past backoff without a wall-clock wait.
+							child.FinishedAt.Time = child.FinishedAt.Add(-2 * time.Second)
+							woc.wf.Status.Nodes[child.ID] = *child
+							got, _, err = woc.processNodeRetries(ctx, got, retry, &executeTemplateOpts{})
+						}
 						if err != nil || got.Phase != phase || len(got.Children) != 1 {
 							t.Fatal("disabled strategy must prevent native replay", got, err)
 						}
