@@ -14,6 +14,7 @@ import (
 // RunRecord is one run as run_get and run_list return it: the run projection
 // and the recorded cause of the run, both visible only inside the caller's scope.
 type RunRecord struct {
+	Advisory            string                    `json:"advisory,omitempty"`
 	UnarmedSteps        []model.UnarmedStep       `json:"unarmed_steps,omitempty"`
 	AssistanceExclusion model.AssistanceExclusion `json:"assistance_exclusion,omitzero"`
 	AssistCycles        []AssistCycle             `json:"assist_cycles,omitzero"`

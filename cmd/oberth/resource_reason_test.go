@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func TestResourceWaitRowsRemainOneLineAndWhole(t *testing.T) {
@@ -31,7 +34,11 @@ func TestResourceWaitRowsRemainOneLineAndWhole(t *testing.T) {
 }
 
 func TestResourceWaitAdviceThroughCLIDecoder(t *testing.T) {
-	for _, resource := range []string{"CPU", "memory"} {
+	for _, resource := range []waitCLIResource{
+		{"not enough CPU on any node", "Consider a lower CPU request in YAML."},
+		{"not enough memory on any node", "Consider a lower memory request in YAML."},
+		{"not enough CPU on any node", "Lower the CPU and memory requests in YAML."},
+	} {
 		for _, detail := range []bool{false, true} {
 			for _, list := range []bool{false, true} {
 				for _, advised := range []bool{false, true} {
@@ -43,19 +50,21 @@ func TestResourceWaitAdviceThroughCLIDecoder(t *testing.T) {
 }
 
 type waitCLIOptions struct{ detail, list, advised bool }
+type waitCLIResource struct{ reason, advisory string }
 
-func checkResourceWaitCLI(t *testing.T, resource string, options waitCLIOptions) {
+func checkResourceWaitCLI(t *testing.T, resource waitCLIResource, options waitCLIOptions) {
 	t.Helper()
 	advisory := ""
 	expected := 0
 	if options.advised {
 		expected = 1
-		advisory = "Consider a lower " + resource + " request in YAML."
+		advisory = resource.advisory
 	}
-	run := map[string]any{"id": "abcdef01000000000000000000000001", "status": "queued", "ref": "main", "display_reason": "not enough " + resource + " on any node", "detail": "Waiting 2 h 41 min for 3.9 CPU.", "advisory": advisory, "steps": []any{map[string]any{"name": "build", "status": "queued", "display_reason": "not enough " + resource + " on any node"}}}
+	reason := resource.reason
+	run := apicontract.RunRecord{Advisory: advisory, RunSummary: stepmodel.RunSummary{ID: "abcdef01000000000000000000000001", Status: stepmodel.RunQueued, Ref: "main", DisplayReason: reason, Detail: "Waiting 2 h 41 min for 3.9 CPU.", Steps: []stepmodel.RunStep{{Name: "build", Status: stepmodel.StepQueued, DisplayReason: reason}}}}
 	var value any = run
 	if options.list {
-		value = map[string]any{"runs": []any{run}}
+		value = apicontract.RunPage{Runs: []apicontract.RunRecord{run}}
 	}
 	data, err := json.Marshal(value)
 	if err != nil {
@@ -66,8 +75,13 @@ func checkResourceWaitCLI(t *testing.T, resource string, options waitCLIOptions)
 	if err := app.render(data, false, commonOptions{detail: options.detail}); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(out.String(), "Consider a lower ") != expected {
+	if count := strings.Count(out.String(), "Consider a lower ") + strings.Count(out.String(), "Lower the CPU and memory requests"); count != expected {
 		t.Fatalf("advice missing or duplicated: %s", out.String())
+	}
+	for _, line := range strings.Split(out.String(), "\n") {
+		if strings.Contains(line, "in YAML.") && len(line) > 80 {
+			t.Fatal("advisory exceeds one line", line)
+		}
 	}
 	if options.advised && !strings.Contains(out.String(), advisory) {
 		t.Fatal("advisory wrapped", out.String())

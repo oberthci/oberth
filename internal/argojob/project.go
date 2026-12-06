@@ -42,7 +42,6 @@ type Projection struct {
 	Workflow                    *wf.Workflow
 	Pods                        []*core.Pod
 	Nodes                       []*core.Node
-	Allocatable                 core.ResourceList
 	Previous                    []stepmodel.RunStep
 	PreviousNodes               []stateport.Node
 }
@@ -70,7 +69,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 		if err := ctx.Err(); err != nil {
 			return Observation{}, err
 		}
-		rows = appendPlan(rows, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, w: w, pods: pods, nodes: in.Nodes, allocatable: in.Allocatable, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
+		rows = appendPlan(rows, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, w: w, pods: pods, nodes: in.Nodes, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
 	}
 	seen := 0
 	for _, nodes := range groups {
@@ -101,7 +100,6 @@ type projectionInput struct {
 	w                           *wf.Workflow
 	pods                        []*core.Pod
 	nodes                       []*core.Node
-	allocatable                 core.ResourceList
 	groups                      map[string][]wf.NodeStatus
 	out                         *Observation
 	paths                       nativePaths

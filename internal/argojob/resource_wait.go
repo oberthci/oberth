@@ -24,7 +24,7 @@ func resourceDiagnosis(d diagnosis, pod *core.Pod) diagnosis {
 	return d
 }
 
-func resourceWaitFact(pod *core.Pod, reason string, allocatable core.ResourceList) *stepmodel.ResourceWaitFact {
+func resourceWaitFact(pod *core.Pod, reason string) *stepmodel.ResourceWaitFact {
 	if pod == nil || pod.Status.Phase != core.PodPending || pod.CreationTimestamp.IsZero() || !stepmodel.ResourceWait(reason) {
 		return nil
 	}
@@ -37,8 +37,14 @@ func resourceWaitFact(pod *core.Pod, reason string, allocatable core.ResourceLis
 	if fact.Request <= 0 {
 		return nil
 	}
-	fact.Allocatable = resourceWaitValue(allocatable[name], name)
 	return fact
+}
+
+// ResourceAllocatable reads per-resource maxima from the existing node cache.
+// These quantities do not describe spare capacity or one node's combined fit.
+func (e *Executor) ResourceAllocatable() (cpuMillis, memoryBytes int64) {
+	allocatable := e.nodeAllocatable()
+	return resourceWaitValue(allocatable[core.ResourceCPU], core.ResourceCPU), resourceWaitValue(allocatable[core.ResourceMemory], core.ResourceMemory)
 }
 
 func resourceWaitValue(quantity resource.Quantity, name core.ResourceName) int64 {

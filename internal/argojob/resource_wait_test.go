@@ -48,7 +48,7 @@ func TestFailedSchedulingResourceReasonAndDetail(t *testing.T) {
 	}
 }
 
-func TestResourceWaitCapturesPodSpecAndOptionalCapacity(t *testing.T) {
+func TestResourceWaitCapturesPodSpec(t *testing.T) {
 	for _, kind := range []core.ResourceName{core.ResourceCPU, core.ResourceMemory} {
 		t.Run(string(kind), func(t *testing.T) {
 			w := nativeWorkflow()
@@ -62,17 +62,15 @@ func TestResourceWaitCapturesPodSpecAndOptionalCapacity(t *testing.T) {
 			before := p.DeepCopy()
 			out := project(t, in)
 			fact := out.Steps[0].Diagnostic.ResourceWait
-			wantRequest, wantCapacity := int64(3900), int64(10500)
+			wantRequest := int64(3900)
 			if kind == core.ResourceMemory {
-				wantRequest, wantCapacity = 4<<30, 16<<30
+				wantRequest = 4 << 30
 			}
 			if !reflect.DeepEqual(fact, &stepmodel.ResourceWaitFact{Since: p.CreationTimestamp.Time, Resource: string(kind), Request: wantRequest}) {
 				t.Fatalf("Pod wait facts missing: %+v", fact)
 			}
-			in.Allocatable = core.ResourceList{core.ResourceCPU: resource.MustParse("10.5"), core.ResourceMemory: resource.MustParse("16Gi")}
-			out = project(t, in)
-			if out.Diagnostic.ResourceWait.Allocatable != wantCapacity || !reflect.DeepEqual(before, p) {
-				t.Fatal("capacity missing or Pod changed", out.Diagnostic.ResourceWait)
+			if !reflect.DeepEqual(before, p) {
+				t.Fatal("Pod changed", p)
 			}
 			out.Diagnostic.ResourceWait.Request = 1
 			if out.Steps[0].Diagnostic.ResourceWait.Request != wantRequest {

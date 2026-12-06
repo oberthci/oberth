@@ -3,13 +3,11 @@ package stepmodel
 import "time"
 
 // ResourceWaitFact retains the Pod's creation time and effective spec request.
-// CPU quantities are millicores; memory quantities are bytes. Allocatable is
-// optional and describes an already observed node, never its free capacity.
+// CPU quantities are millicores; memory quantities are bytes.
 type ResourceWaitFact struct {
-	Since       time.Time `json:"since"`
-	Resource    string    `json:"resource"`
-	Request     int64     `json:"request"`
-	Allocatable int64     `json:"allocatable,omitempty"`
+	Since    time.Time `json:"since"`
+	Resource string    `json:"resource"`
+	Request  int64     `json:"request"`
 }
 
 // ResourceWait accepts only the two literal resource summaries.

@@ -2,8 +2,10 @@ package argojob_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,7 +69,8 @@ func checkResourceWaitReopen(t *testing.T, kind core.ResourceName) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	c := argojob.Config{Workflows: native, Runs: s, Progress: waitProgress{Store: s, cancel: cancel}, Cache: cache, Now: compositionClock}
-	if err := argojob.New(c).Run(ctx); !errors.Is(err, context.Canceled) {
+	executor := argojob.New(c)
+	if err := executor.Run(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal("observer did not persist its wait", err)
 	}
 	compositionOK(t, s.Close())
@@ -78,15 +81,41 @@ func checkResourceWaitReopen(t *testing.T, kind core.ResourceName) {
 	compositionOK(t, err)
 	steps, err := reopened.Steps(t.Context(), run.ID)
 	compositionOK(t, err)
-	wantRequest, wantCapacity := int64(3900), int64(10500)
+	wantRequest := int64(3900)
 	if kind == core.ResourceMemory {
-		wantRequest, wantCapacity = 4<<30, 16<<30
+		wantRequest = 4 << 30
 	}
 	if run.Diagnostic == nil || len(steps) != 1 || steps[0].Diagnostic == nil {
 		t.Fatal("retained wait diagnosis missing", run, steps)
 	}
-	want := &stepmodel.ResourceWaitFact{Since: pod.CreationTimestamp.Time, Resource: string(kind), Request: wantRequest, Allocatable: wantCapacity}
+	body, err := json.Marshal(run)
+	compositionOK(t, err)
+	if strings.Contains(string(body), `"allocatable"`) || strings.Contains(string(body), `"advisory"`) {
+		t.Fatal("view data persisted", string(body))
+	}
+	want := &stepmodel.ResourceWaitFact{Since: pod.CreationTimestamp.Time, Resource: string(kind), Request: wantRequest}
 	if !reflect.DeepEqual(run.Diagnostic.ResourceWait, want) || !reflect.DeepEqual(steps[0].Diagnostic.ResourceWait, want) {
 		t.Fatal("native cache/store lost Pod wait facts", run.Diagnostic, steps[0].Diagnostic)
+	}
+}
+
+func TestResourceWaitCapacityReadsCacheWithoutNativeRequests(t *testing.T) {
+	cache := waitCapacityCache{Cache: &fake.Cache{}, capacity: core.ResourceList{}}
+	executor := argojob.New(argojob.Config{Cache: cache})
+	for _, tc := range []struct {
+		cpu, memory         string
+		wantCPU, wantMemory int64
+	}{
+		{"10.5", "16Gi", 10500, 16 << 30}, {"8", "8Gi", 8000, 8 << 30},
+	} {
+		cache.capacity[core.ResourceCPU] = resource.MustParse(tc.cpu)
+		cache.capacity[core.ResourceMemory] = resource.MustParse(tc.memory)
+		cpu, memory := executor.ResourceAllocatable()
+		if cpu != tc.wantCPU || memory != tc.wantMemory {
+			t.Fatal("stale capacity", cpu, memory)
+		}
+	}
+	if cpu, memory := argojob.New(argojob.Config{Cache: &fake.Cache{}}).ResourceAllocatable(); cpu != 0 || memory != 0 {
+		t.Fatal("invented unknown capacity", cpu, memory)
 	}
 }

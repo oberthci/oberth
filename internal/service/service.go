@@ -38,6 +38,8 @@ type Config struct {
 	Starter      Starter
 	Logs         Logs
 	Now          func() time.Time
+	// ResourceAllocatable reads only the existing native observation cache.
+	ResourceAllocatable func() (cpuMillis, memoryBytes int64)
 }
 type Service struct {
 	sourcePolicy   workflowpolicy.SourcePolicy

@@ -17,46 +17,66 @@ func publicResourceWait(d *stepmodel.NativeDiagnostic, constraints []string) *st
 		return nil
 	}
 	copy := *w
-	copy.Allocatable = max(0, copy.Allocatable)
 	return &copy
 }
 
 // Age waits at read time; elapsed display text never causes observation writes.
-func projectResourceWait(v *stepmodel.RunSummary, now time.Time) {
-	v.Advisory = ""
-	if !terminal(v.Status) && stepmodel.ResourceWait(v.DisplayReason) {
-		line, advisory := resourceWaitDetail(v.Diagnostic, now)
+func (s *Service) projectResourceWait(v *stepmodel.RunSummary, now time.Time) {
+	if terminal(v.Status) {
+		return
+	}
+	var cpu, memory int64
+	if s.c.ResourceAllocatable != nil && (stepmodel.ResourceWait(v.DisplayReason) || slices.ContainsFunc(v.Steps, queuedResourceWait)) {
+		cpu, memory = s.c.ResourceAllocatable()
+	}
+	if stepmodel.ResourceWait(v.DisplayReason) {
+		line := resourceWaitDetail(v.Diagnostic, now, cpu, memory)
 		v.Detail = strings.TrimSpace(v.Detail + "\n" + line)
-		v.Advisory = advisory
 	}
 	for i := range v.Steps {
 		step := &v.Steps[i]
-		if step.Status == stepmodel.StepQueued && stepmodel.ResourceWait(step.DisplayReason) {
-			line, _ := resourceWaitDetail(step.Diagnostic, now)
+		if queuedResourceWait(*step) {
+			line := resourceWaitDetail(step.Diagnostic, now, cpu, memory)
 			step.Detail = strings.TrimSpace(step.Detail + "\n" + line)
 		}
 	}
 }
 
-func resourceWaitDetail(d *stepmodel.NativeDiagnostic, now time.Time) (string, string) {
+func queuedResourceWait(step stepmodel.RunStep) bool {
+	return step.Status == stepmodel.StepQueued && stepmodel.ResourceWait(step.DisplayReason)
+}
+
+func resourceWaitDetail(d *stepmodel.NativeDiagnostic, now time.Time, cpu, memory int64) string {
 	if d == nil || d.ResourceWait == nil {
-		return "", ""
+		return ""
 	}
 	w := d.ResourceWait
 	age := max(time.Duration(0), now.Sub(w.Since))
 	name := "memory"
+	allocatable := memory
 	if w.Resource == "cpu" {
 		name = "CPU"
+		allocatable = cpu
 	}
 	line := "Waiting " + waitDuration(age) + " for " + waitQuantity(w.Request, w.Resource) + " " + name
-	if w.Allocatable > 0 {
-		line += "; an observed node has " + waitQuantity(w.Allocatable, w.Resource) + " allocatable"
+	if allocatable > 0 {
+		line += "; an observed node has " + waitQuantity(allocatable, w.Resource) + " allocatable"
 	}
-	advisory := ""
-	if age > 30*time.Minute {
-		advisory = "Consider a lower " + name + " request in YAML."
+	return line + "."
+}
+
+func resourceWaitAdvisory(v stepmodel.RunSummary, now time.Time) string {
+	if terminal(v.Status) || !stepmodel.ResourceWait(v.DisplayReason) || v.Diagnostic == nil || v.Diagnostic.ResourceWait == nil || now.Sub(v.Diagnostic.ResourceWait.Since) <= 30*time.Minute {
+		return ""
 	}
-	return line + ".", advisory
+	if slices.Contains(v.Diagnostic.Constraints, "cpu") && slices.Contains(v.Diagnostic.Constraints, "memory") {
+		return "Lower the CPU and memory requests in YAML."
+	}
+	name := "memory"
+	if v.Diagnostic.ResourceWait.Resource == "cpu" {
+		name = "CPU"
+	}
+	return "Consider a lower " + name + " request in YAML."
 }
 
 func waitDuration(age time.Duration) string {
@@ -77,13 +97,8 @@ func waitQuantity(value int64, resource string) string {
 	if resource == "cpu" {
 		return strconv.FormatFloat(float64(value)/1000, 'f', -1, 64)
 	}
-	for _, unit := range []struct {
-		bytes int64
-		name  string
-	}{{1 << 60, "EiB"}, {1 << 50, "PiB"}, {1 << 40, "TiB"}, {1 << 30, "GiB"}, {1 << 20, "MiB"}, {1 << 10, "KiB"}} {
-		if value >= unit.bytes && value%unit.bytes == 0 {
-			return strconv.FormatInt(value/unit.bytes, 10) + " " + unit.name
-		}
+	if value >= 1<<30 {
+		return fmt.Sprintf("%.1f GiB", float64(value)/(1<<30))
 	}
-	return strconv.FormatInt(value, 10) + " bytes"
+	return fmt.Sprintf("%.1f MiB", float64(value)/(1<<20))
 }
