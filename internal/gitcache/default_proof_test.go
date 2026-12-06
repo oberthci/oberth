@@ -61,7 +61,9 @@ func checkDefaultProofHeadJob(t *testing.T, state string) {
 	}
 	close(proceed)
 	if state == "in flight" {
-		waitHeadCaller(t, c, gittest.Repository)
+		if err := waitHeadCaller(c, gittest.Repository, result); err != nil {
+			t.Fatal(err)
+		}
 		forge.release()
 	}
 	if err := <-result; err != nil {
@@ -72,17 +74,19 @@ func checkDefaultProofHeadJob(t *testing.T, state string) {
 	}
 }
 
-func waitHeadCaller(t *testing.T, c *gitcache.Cache, repo string) {
-	t.Helper()
+func waitHeadCaller(c *gitcache.Cache, repo string, result <-chan error) error {
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
 	watchdog := time.NewTimer(5 * time.Second)
 	defer watchdog.Stop()
 	for gitcache.HeadWaiters(c, repo) != 1 {
 		select {
+		case err := <-result:
+			return fmt.Errorf("caller ended before joining the held head read: %v", err)
 		case <-tick.C:
 		case <-watchdog.C:
-			t.Fatal("caller did not join the held head read")
+			return fmt.Errorf("caller did not join the held head read")
 		}
 	}
+	return nil
 }

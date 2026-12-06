@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
@@ -19,11 +20,16 @@ func TestDefaultPushWaitsForSlowRewrittenHead(t *testing.T) {
 	x.cfg.PreReceive = func(ctx context.Context, e gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
 		checked := make(chan error, 1)
 		go func() { checked <- s.CheckDefaultPush(ctx, e.Updates[0]) }()
-		waitHeadCaller(t, x.c, e.Repository)
+		if err := waitHeadCaller(x.c, e.Repository, checked); err != nil {
+			x.forge.releaseOne()
+			return err
+		}
 		x.forge.releaseOne()
 		return <-checked
 	}
 	x.start(t)
+	// Any wait bounded by the head wait has expired before the forge answers.
+	gitcache.SetHeadWait(x.c, time.Nanosecond)
 	x.forge.holdOnly(t, "ls-remote")
 	x.f.Write(t, "next", []byte("extends the cached head"))
 	next := x.f.CommitFile(t, "extend cached head")

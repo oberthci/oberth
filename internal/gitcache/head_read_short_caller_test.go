@@ -28,15 +28,17 @@ func TestShortCallerDoesNotMarkTheHeadReadUnanswered(t *testing.T) {
 	x.forge.holdOnly(t, "refs/heads/main^{}")
 	gitcache.SetHeadWait(x.c, 2*time.Second)
 	at := sourcecontract.Revision{Repository: pinnedPipeline, Commit: removed}
-	short, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	short, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
 	first := make(chan pinResult, 1)
 	go func() {
 		id, reachable, err := x.c.Pin(short, at)
 		first <- pinResult{id: id, reachable: reachable, err: err}
 	}()
 	waitHeadPin(t, x, first)
-	cancel()
+	// The short caller's own deadline ends it, so its wait reports
+	// DeadlineExceeded while its context is no longer live.
+	cancel(context.DeadlineExceeded)
 	<-first
 	second := asyncPin(t, x, removed)
 	waitHeadPin(t, x, second)

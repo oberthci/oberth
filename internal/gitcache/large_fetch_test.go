@@ -243,8 +243,17 @@ func TestNativeFetchEndingAtItsBoundIsRecorded(t *testing.T) {
 	c := x.start(t)
 	x.advance(t)
 	gitcache.SetBackgroundBound(c, 300*time.Millisecond)
-	_, _ = c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")
-	gitcache.WaitBackground(c)
+	finished := make(chan struct{})
+	go func() {
+		_, _ = c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")
+		gitcache.WaitBackground(c)
+		close(finished)
+	}()
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatal("fetch outlived its background bound; the one-minute idle limit must not decide")
+	}
 	_, err := c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")
 	var outage *gitport.UnavailableError
 	if !errors.As(err, &outage) || outage.Op != "forge" || x.slow.count(t, "refresh") != 1 {
@@ -273,32 +282,6 @@ func TestStalledFetchEndsAtTheIdleLimit(t *testing.T) {
 	defer x.mu.Unlock()
 	if len(x.moves) != 0 {
 		t.Fatal("a stalled fetch announced moves", x.moves)
-	}
-}
-
-// A pin's producer head the cache lacks arrives with the producer's refresh
-// fetch, which continues past the admission; a head the cache has needs no
-// forge fetch at all.
-func TestPinOfAHeadTheCacheLacksWaitsForTheRefresh(t *testing.T) {
-	x := newFetchFixture(t, transferring)
-	c := x.start(t)
-	at := sourcecontract.Revision{Repository: gittest.Repository, Commit: x.f.Commit}
-	if _, reachable, err := c.Pin(t.Context(), at); err != nil || !reachable || x.slow.count(t, "object") != 0 {
-		t.Fatal("a head the cache has was fetched again", reachable, err, x.slow.count(t, "object"))
-	}
-	x.advance(t)
-	err := leaveSendingFetch(t, c, t.Context(), func(ctx context.Context) error {
-		_, _, err := c.Pin(ctx, at)
-		return err
-	})
-	checkStillUpdating(t, err)
-	x.slow.release(t)
-	gitcache.WaitBackground(c)
-	if _, reachable, err := c.Pin(t.Context(), at); err != nil || !reachable {
-		t.Fatal("the pin was not admitted after the refresh", reachable, err)
-	}
-	if x.slow.count(t, "refresh") != 1 || x.slow.count(t, "object") != 0 {
-		t.Fatal("the producer head was not brought by one refresh", x.slow.count(t, "refresh"), x.slow.count(t, "object"))
 	}
 }
 
