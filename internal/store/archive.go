@@ -167,7 +167,7 @@ func inspectArchive(ctx context.Context, options stateport.Options, in io.Reader
 		return stateport.BackupReport{}, nil, databaseError(err)
 	}
 	defer func() { resultErr = errors.Join(resultErr, file.Close()) }()
-	target := archiveInspection{database: file, space: spaceGuard{parent: stage, path: file.Name(), free: freeBytes}, pins: &pins, verify: func(ctx context.Context, options stateport.Options) (stateport.BackupReport, error) {
+	target := archiveInspection{database: file, space: spaceGuard{parent: stage, path: file.Name(), free: freeBytes}, pins: &pins, recorded: options.Schema == Schema, verify: func(ctx context.Context, options stateport.Options) (stateport.BackupReport, error) {
 		return verifyDatabase(ctx, filepath.Join(stage, "oberth.sqlite"), options)
 	}}
 	report, err = inspectArchiveTo(ctx, options, in, target)

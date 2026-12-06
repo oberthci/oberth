@@ -50,8 +50,24 @@ func foreignArchives(t *testing.T, create factory) {
 			base, foreign := prepare(t, create, 0), prepare(t, create, index+1)
 			checkForeignFixture(t, base, foreign, index+1)
 			valid, _ := base.snapshot(t)
-			incoming, _ := foreign.snapshot(t)
-			assertBadBackup(t, base, incoming, valid)
+			incoming, incomingReport := foreign.snapshot(t)
+			if index == 1 && incomingReport.Schema < base.Options.Schema {
+				// Inspection remains exact; current-schema restore accepts and migrates a
+				// supported older archive with the same installation protocol.
+				_, err := base.Port.Inspect(t.Context(), base.Options, bytes.NewReader(incoming))
+				assertCode(t, err, publicerr.SchemaRefused)
+				request := base.restoreRequest(t)
+				restored, err := base.Port.Restore(t.Context(), request, bytes.NewReader(incoming))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if restored != incomingReport {
+					t.Fatal("restore changed original archive report")
+				}
+				base.assertDestination(t, request.Destination, true)
+			} else {
+				assertBadBackup(t, base, incoming, valid)
+			}
 		})
 	}
 }

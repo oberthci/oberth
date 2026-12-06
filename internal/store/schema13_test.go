@@ -125,7 +125,7 @@ func TestSchema13BackfillPagesAndPreservesKnownFacts(t *testing.T) {
 	s, err := open(t.Context(), path, testOptions(), frozenSchema12())
 	requireOK(t, err)
 	for i := range 130 {
-		r, _ := accepted(t, s, fmt.Sprintf("page-%03d", i))
+		r := seedSchema12Run(t, s, fmt.Sprintf("page-%03d", i))
 		_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET origin=json_set(origin,'$.assisted',json('true')) WHERE id=?`, r.ID)
 		requireOK(t, err)
 	}
@@ -150,4 +150,17 @@ func TestSchema13BackfillPagesAndPreservesKnownFacts(t *testing.T) {
 			t.Fatal("backfill stopped at a page or changed revision", r.ID, r.Origin, r.Revision)
 		}
 	}
+}
+
+// Seed historical inline rows directly: the current writer only writes the
+// current schema. These tests exercise the schema-12 backfill, not acceptance.
+func seedSchema12Run(t *testing.T, s *Store, id string) stateport.Run {
+	t.Helper()
+	_, err := s.writer.ExecContext(t.Context(), `INSERT INTO runs(id,repo_id,ref,status,release,origin,summary,admission,step_count,steps_planned_exact,steps_pending)
+ SELECT ?,repo_id,ref,'queued',0,'{"actor":"operator","trigger":"branch"}',
+ json_set(summary,'$.id',?,'$.status','queued','$.finished_at',null),admission,step_count,steps_planned_exact,steps_pending FROM runs WHERE id='migration-run'`, id, id)
+	requireOK(t, err)
+	r, err := s.Run(t.Context(), id)
+	requireOK(t, err)
+	return r
 }

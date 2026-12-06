@@ -168,6 +168,11 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 		if err := s.readers.QueryRowContext(t.Context(), `SELECT binding FROM receives WHERE id=?`, want.ReceiveID).Scan(&got.ReceiveBinding); err != nil {
 			t.Fatal("migration lost receive receipt", err)
 		}
+		tx, err := s.readers.BeginTx(t.Context(), nil)
+		requireOK(t, err)
+		got.ReceiveBinding, err = resolvePayloadJSON(t.Context(), tx, got.ReceiveBinding, "receive")
+		requireOK(t, err)
+		requireOK(t, tx.Rollback())
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal("migration changed retained records or observations", encode(got), encode(want))

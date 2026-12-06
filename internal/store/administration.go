@@ -72,7 +72,7 @@ func (s *Store) AdministrativeAudit(ctx context.Context, scope []string, f state
 	defer func() { _ = rows.Close() }()
 	out := []stateport.AuditRecord{}
 	for rows.Next() {
-		a, previous, hash, err := scanAudit(rows)
+		a, previous, hash, err := scanAudit(ctx, tx, rows)
 		if err != nil {
 			return nil, err
 		}

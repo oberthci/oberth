@@ -71,3 +71,25 @@ Schema 15-to-16 adds a partial index for recorded resume failures, bounding bann
 lookup work even after many checkpoints or resumes without exits. The schema-15
 fixture pins main's SSH-fingerprint layout and preserves its key receipt and
 historical failure; upgrade and rollback tests preserve records.
+
+Schema 17-to-18 moves Workflow snapshots and source-binding exports into the one
+immutable, SHA-256-addressed payloads table. The store resolves references before
+returning public values and verifying audit hashes; source identities, commits
+and decisions stay inline. Schedule snapshots use the same codec. The schema-17
+fixture pins previous code with real-shaped bindings and exact audit/receive data.
+
+Stop the old server for upgrade. Each batch commits at most 16 rows or 4 MiB of
+input plus one oversized row, then checkpoints the WAL. Committed references are
+idempotent: interruption restarts the scan without duplicating payloads. Version
+17 remains recorded until final verification and VACUUM, which needs spare disk
+for the compact copy. Current-schema restore verifies the archived layout, then
+migrates the staged copy before publication; explicit old-schema recovery stays exact.
+
+Runs retain product history; receives retain replay/ref-head decisions; audit
+retains its hash chain and authorization history. These have no count/age cap,
+and their shared payloads are retained too. No scheduler or pruning is added.
+Existing event maintenance retains ordinary events for 30 days, progress events
+for 24 hours and at most 10,000 progress events after maintenance. Native timing
+expires 30 days after terminal completion; active timing stays. Per-run limits
+are 2,048 step keys, 2 KiB per timing receipt, 16 KiB per detail and a 256 KiB detail
+dictionary. Native step projections retain one latest value per historical run.

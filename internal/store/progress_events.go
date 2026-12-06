@@ -8,13 +8,16 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+// Progress projection only consumes the plan, never the Workflow or sources.
+const progressAdmission = `json_object('plan',json_extract(admission,'$.plan'))`
+
 type progressSnapshot struct {
 	run   stateport.Run
 	steps string
 }
 
 func (s *Store) readProgress(ctx context.Context, tx *sql.Tx, id string) (progressSnapshot, error) {
-	run, err := scanRun(s.progressRow(ctx, tx, runReadPrefix+"admission"+runReadSuffix, id))
+	run, err := scanRun(ctx, tx, s.progressRow(ctx, tx, runReadPrefix+progressAdmission+runReadSuffix, id))
 	if err != nil {
 		return progressSnapshot{}, err
 	}

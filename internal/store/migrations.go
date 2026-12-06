@@ -34,6 +34,9 @@ func currentSchema() schemaDefinition {
 	}}, 16: {baseline: baseline16, apply: func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, assistStatsIndexes)
 		return err
+	}}, 17: {baseline: baseline17, apply: func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, payloadSchema)
+		return err
 	}}}}
 }
 
@@ -78,9 +81,28 @@ func (d schemaDefinition) checkMigrations(number int) error {
 	return nil
 }
 
-// One immediate transaction covers all steps, version changes and final validation.
-// All steps share the transaction that owns the version change.
+// Small schema steps remain atomic; schema 18 converts large payloads in batches.
 func migrate(ctx context.Context, db *sql.DB, protocol stateport.Protocol, target schemaDefinition) error {
+	if target.number == 18 {
+		number, err := readBoundProtocol(ctx, db, protocol)
+		if err != nil {
+			return err
+		}
+		if number < 17 {
+			previous := target
+			previous.number, previous.baseline = 17, baseline17
+			if err := migrate(ctx, db, protocol, previous); err != nil {
+				return err
+			}
+		}
+		return migratePayloads(ctx, db, protocol, target)
+	}
+
+	return migrateAtomic(ctx, db, protocol, target)
+}
+
+// One immediate transaction covers the small steps and their final validation.
+func migrateAtomic(ctx context.Context, db *sql.DB, protocol stateport.Protocol, target schemaDefinition) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return databaseError(err)

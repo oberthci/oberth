@@ -30,7 +30,11 @@ func (s *Store) RetainSchedule(ctx context.Context, p *admissioncontract.Prepare
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO schedule_admissions(repo_id,entry,digest,value) VALUES(?,?,?,?) ON CONFLICT(digest) DO NOTHING`, id, v.ScheduleEntry, v.Digest, body)
+		stored, err := storePayloadJSON(ctx, tx, body, "admission")
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO schedule_admissions(repo_id,entry,digest,value) VALUES(?,?,?,?) ON CONFLICT(digest) DO NOTHING`, id, v.ScheduleEntry, v.Digest, stored)
 		return databaseError(err)
 	})
 }
@@ -86,6 +90,10 @@ func (s *Store) ScheduleAdmission(ctx context.Context, id int64, entry, digest s
 	}
 	if err != nil {
 		return v, databaseError(err)
+	}
+	body, err = resolvePayloadJSON(ctx, tx, body, "admission")
+	if err != nil {
+		return v, err
 	}
 	if err := json.Unmarshal(body, &v); err != nil || v.Digest != digest || v.Repository != repository || v.ScheduleEntry != storedEntry {
 		return v, refuse(corrupt, err)

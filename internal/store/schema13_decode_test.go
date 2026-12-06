@@ -23,8 +23,8 @@ func TestSchema13BackfillUndecodableRuns(t *testing.T) {
 			path, _ := migrationFixturePath(t, 12)
 			s, err := open(t.Context(), path, testOptions(), frozenSchema12())
 			requireOK(t, err)
-			bad, _ := accepted(t, s, "unreadable")
-			later, _ := accepted(t, s, "later")
+			bad := seedSchema12Run(t, s, "unreadable")
+			later := seedSchema12Run(t, s, "later")
 			flag := "true"
 			if tc.flag == "resumed_from" {
 				flag = `"missing-predecessor"`
@@ -70,17 +70,24 @@ func TestSchema13BackfillUndecodableRuns(t *testing.T) {
 func backfillRunBytes(t *testing.T, s *Store, id string) string {
 	t.Helper()
 	var columns string
-	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT group_concat(CASE name WHEN 'origin' THEN 'json_remove(origin,''$.assistance_exclusion'')' WHEN 'admission' THEN 'hex(admission)' ELSE name END,',') FROM pragma_table_info('runs')`).Scan(&columns))
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT group_concat(CASE name WHEN 'origin' THEN 'json_remove(origin,''$.assistance_exclusion'')' WHEN 'admission' THEN 'hex(admission)' ELSE name END,',') FROM pragma_table_info('runs') WHERE name<>'admission'`).Scan(&columns))
 	var body string
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT json_array(`+columns+`) FROM runs WHERE id=?`, id).Scan(&body))
-	return body
+	tx, err := s.readers.BeginTx(t.Context(), nil)
+	requireOK(t, err)
+	defer func() { _ = tx.Rollback() }()
+	var admission []byte
+	requireOK(t, tx.QueryRowContext(t.Context(), `SELECT admission FROM runs WHERE id=?`, id).Scan(&admission))
+	admission, err = resolvePayloadJSON(t.Context(), tx, admission, "admission")
+	requireOK(t, err)
+	return body + string(admission)
 }
 
 func TestSchema13BackfillReadFailureRollsBack(t *testing.T) {
 	path, _ := migrationFixturePath(t, 12)
 	s, err := open(t.Context(), path, testOptions(), frozenSchema12())
 	requireOK(t, err)
-	r, _ := accepted(t, s, "unreadable-count")
+	r := seedSchema12Run(t, s, "unreadable-count")
 	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET origin=json_set(origin,'$.assisted',json('true')),step_count='unreadable' WHERE id=?`, r.ID)
 	requireOK(t, err)
 	requireOK(t, s.Close())

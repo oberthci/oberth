@@ -75,8 +75,12 @@ func (s *Store) appendAudit(ctx context.Context, tx *sql.Tx, m mutation) error {
 		CreatedAt:    s.options.Clock().UTC(),
 	}
 	hash := stateport.AuditDigest(s.options.Protocol.AuditDomain, head.SHA256, action)
+	stored, err := storePayloadJSON(ctx, tx, details, "audit")
+	if err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO audit VALUES(?,?,?,?,?,?,?,?,?)`, action.ID, action.Actor, action.Action,
-		action.ResourceType, action.ResourceID, action.Details, action.CreatedAt.Format(timestampFormat), head.SHA256, hash)
+		action.ResourceType, action.ResourceID, string(stored), action.CreatedAt.Format(timestampFormat), head.SHA256, hash)
 	if err != nil {
 		return databaseError(err)
 	}
@@ -141,7 +145,7 @@ BY id LIMIT ?`, after, limit)
 	defer func() { _ = rows.Close() }()
 	actions := make([]model.AuditAction, 0)
 	for rows.Next() {
-		action, link, hash, err := scanAudit(rows)
+		action, link, hash, err := scanAudit(ctx, tx, rows)
 		if err != nil {
 			return nil, previous, err
 		}
@@ -154,13 +158,18 @@ BY id LIMIT ?`, after, limit)
 	return actions, previous, databaseError(rows.Err())
 }
 
-func scanAudit(rows *sql.Rows) (model.AuditAction, string, string, error) {
+func scanAudit(ctx context.Context, tx *sql.Tx, rows *sql.Rows) (model.AuditAction, string, string, error) {
 	var action model.AuditAction
 	var timestamp, previous, hash string
 	err := rows.Scan(&action.ID, &action.Actor, &action.Action, &action.ResourceType, &action.ResourceID, &action.Details, &timestamp, &previous, &hash)
 	if err != nil {
 		return action, previous, hash, databaseError(err)
 	}
+	details, err := resolvePayloadJSON(ctx, tx, []byte(action.Details), "audit")
+	if err != nil {
+		return action, previous, hash, err
+	}
+	action.Details = string(details)
 	action.CreatedAt, err = time.Parse(time.RFC3339Nano, timestamp)
 	if err != nil {
 		return action, previous, hash, refuse(corrupt, err)
@@ -176,7 +185,7 @@ func verifyAudit(ctx context.Context, tx *sql.Tx, domain string) (stateport.Audi
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		action, previous, hash, err := scanAudit(rows)
+		action, previous, hash, err := scanAudit(ctx, tx, rows)
 		if err != nil {
 			return head, refuse(corrupt, err)
 		}

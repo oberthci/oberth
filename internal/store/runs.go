@@ -72,13 +72,9 @@ func (s *Store) insertRun(ctx context.Context, tx *sql.Tx, input stateport.Accep
 		result.Origin.ResumePlan, result.Origin.Assisted = origin.ResumePlan, true
 		result.Origin.AssistanceExclusion = origin.AssistanceExclusion
 	}
-	var admission any
-	if input.Prepared != nil {
-		body, err := json.Marshal(input.Prepared)
-		if err != nil {
-			return stateport.Run{}, refuse(invalid, err)
-		}
-		admission = body
+	admission, err := storeAdmission(ctx, tx, input.Prepared)
+	if err != nil {
+		return stateport.Run{}, err
 	}
 	inserted, err := tx.ExecContext(ctx, `INSERT INTO runs(id,repo_id,ref,status,release,origin,summary,admission,step_count,steps_planned_exact,
 steps_pending,findings)
@@ -116,7 +112,7 @@ THEN json_object('plan',json_extract(admission,'$.plan')) END`
 	if admissionBody {
 		column = "admission"
 	}
-	return scanRun(tx.QueryRowContext(ctx, runReadPrefix+column+runReadSuffix, id))
+	return scanRun(ctx, tx, tx.QueryRowContext(ctx, runReadPrefix+column+runReadSuffix, id))
 }
 
 // runDecodeError distinguishes unreadable run JSON from storage failures.
@@ -125,7 +121,7 @@ type runDecodeError struct{ cause error }
 func (e *runDecodeError) Error() string { return e.cause.Error() }
 func (e *runDecodeError) Unwrap() error { return e.cause }
 
-func scanRun(row *sql.Row) (stateport.Run, error) {
+func scanRun(ctx context.Context, tx *sql.Tx, row *sql.Row) (stateport.Run, error) {
 	var r stateport.Run
 	var summary, origin, findings string
 	var admission []byte
@@ -133,6 +129,10 @@ func scanRun(row *sql.Row) (stateport.Run, error) {
 		&r.Release, &r.Total, &r.Exact, &r.Pending, &r.Queued, &r.Running, &r.Passed, &r.Failed, &r.Skipped, &r.Unknown, &findings)
 	if err != nil {
 		return r, databaseError(err)
+	}
+	admission, err = resolvePayloadJSON(ctx, tx, admission, "admission")
+	if err != nil {
+		return r, err
 	}
 	counts := r.LogicalStepCounts
 	if len(admission) == 0 {
@@ -227,4 +227,15 @@ func (s *Store) admittedRun(input stateport.Acceptance, repoID int64) stateport.
 		result.Origin.WorkflowUID = input.Child.Run.Workflow.UID
 	}
 	return result
+}
+
+func storeAdmission(ctx context.Context, tx *sql.Tx, prepared *admissioncontract.PreparedAdmission) (any, error) {
+	if prepared == nil {
+		return nil, nil
+	}
+	body, err := json.Marshal(prepared)
+	if err != nil {
+		return nil, refuse(invalid, err)
+	}
+	return storePayloadJSON(ctx, tx, body, "admission")
 }

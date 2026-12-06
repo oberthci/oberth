@@ -89,6 +89,10 @@ func (s *Store) acceptBatch(ctx context.Context, tx *sql.Tx, batch preparedBatch
 	var stored []byte
 	err := tx.QueryRowContext(ctx, `SELECT binding FROM receives WHERE id=?`, batch.ReceiveID).Scan(&stored)
 	if err == nil {
+		stored, err = resolvePayloadJSON(ctx, tx, stored, "receive")
+		if err != nil {
+			return stateport.AcceptanceResult{}, err
+		}
 		request, err := receivedRequest(stored)
 		if err != nil {
 			return stateport.AcceptanceResult{}, err
@@ -114,7 +118,7 @@ func (s *Store) writeBatch(ctx context.Context, tx *sql.Tx, batch preparedBatch)
 	if err != nil {
 		return nil, err
 	}
-	body, err := captureReceivedHeads(ctx, tx, repoID, batch)
+	body, err := storeReceive(ctx, tx, repoID, batch)
 	if err != nil {
 		return nil, err
 	}
@@ -271,4 +275,12 @@ func prepareAdmissions(batch *preparedBatch, receipt *receiveBinding) error {
 		batch.events = append(batch.events, item.Events...)
 	}
 	return nil
+}
+
+func storeReceive(ctx context.Context, tx *sql.Tx, repoID int64, batch preparedBatch) ([]byte, error) {
+	body, err := captureReceivedHeads(ctx, tx, repoID, batch)
+	if err != nil {
+		return nil, err
+	}
+	return storePayloadJSON(ctx, tx, body, "receive")
 }
