@@ -221,7 +221,7 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 			return err
 		}})
 		if !committed && err != nil {
-			err = s.recordHoldRefusal(ctx, stateport.Action{Actor: r.actor.Identity}, stateport.HoldRefusal{RunID: r.run.ID, Step: r.step}, err)
+			err = s.recordHoldRefusal(ctx, stateport.Action{Actor: r.actor.Identity}, stateport.HoldRefusal{RunID: r.run.ID, Step: lease.hold.Step}, err)
 		}
 		if committed {
 			cause := ""

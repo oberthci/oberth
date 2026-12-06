@@ -32,6 +32,11 @@ func (s *Store) applyHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 	if err = requirePlanPath(r.Admission.Plan, stateport.Node{Path: q.Step}); err != nil {
 		return err
 	}
+	if q.RefusalReason != "" {
+		if err := s.recentHoldRefusal(ctx, tx, w.actor, stateport.HoldRefusal{RunID: q.RunID, Step: q.Step, Reason: q.RefusalReason}); err != nil {
+			return err
+		}
+	}
 	w.run = r
 	return s.assistCycle(ctx, tx, w)
 }

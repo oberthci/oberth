@@ -29,6 +29,9 @@ func (m *runMemory) assist(a stateport.Action, q stateport.HoldAction) error {
 	if !stateport.NativePlanPath(r.Admission.Plan, q.Step) {
 		return runProblem(publicerr.InvalidInput)
 	}
+	if q.RefusalReason != "" && m.recentHoldRefusal(a.Actor, stateport.HoldRefusal{RunID: q.RunID, Step: q.Step, Reason: q.RefusalReason}) {
+		return noRunChange{}
+	}
 	r = r.Clone()
 	if err := applyAssistCycle(&r, a.Actor, q, m.now); err != nil {
 		return err

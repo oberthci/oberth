@@ -45,11 +45,15 @@ func (a *heldResumeAttempt) result(ctx context.Context, lease holdLease, err err
 }
 
 func (s *Service) refuseHeldResume(ctx context.Context, actor string, lease holdLease, cause error) error {
+	reason := holdRefusalReason(cause)
+	if reason == "" || errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
+		return nil
+	}
 	current, err := s.c.Runs.LookupRun(ctx, nil, lease.run.ID)
 	if err != nil {
 		return err
 	}
 	q := holdCycleIntent(current, lease.hold, "resume_refused")
-	q.RefusalReason = holdRefusalReason(cause)
+	q.RefusalReason = reason
 	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: actor, Reason: "refused after accept, no dispatch: " + q.RefusalReason}, q)
 }

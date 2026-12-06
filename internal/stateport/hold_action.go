@@ -4,11 +4,24 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 // HoldRefusal is an audit-only observation, without a run mutation.
 type HoldRefusal struct{ RunID, Step, Reason string }
+
+func (q HoldRefusal) Valid() bool {
+	return q.RunID != "" && ValidHoldRefusalReason(q.Reason) && utf8.ValidString(q.Step) && utf8.RuneCountInString(q.Step) <= 200 && strings.IndexFunc(q.Step, unicode.IsControl) < 0
+}
+
+// ValidHoldRefusalReason bounds the public reason retained in durable audits.
+func ValidHoldRefusalReason(reason string) bool {
+	return strings.TrimSpace(reason) != "" && publicerr.CheckMessage(reason, 40) == nil && strings.IndexFunc(reason, unicode.IsControl) < 0
+}
 
 // HoldAction is an audited intention tied to the selected native attempt.
 // It is not a hold state or a receipt that a command started or a release finished.
@@ -34,7 +47,7 @@ func (q HoldAction) validRefusal() bool {
 	if q.RefusalReason == "" {
 		return true
 	}
-	return q.Cycle != nil && q.Cycle.Operation == "resume_refused" && publicerr.CheckMessage(q.RefusalReason, 80) == nil
+	return q.Cycle != nil && q.Cycle.Operation == "resume_refused" && ValidHoldRefusalReason(q.RefusalReason)
 }
 
 func (q HoldAction) validResumeLog() bool {

@@ -6,6 +6,6 @@ const assistStatsTime = `julianday(coalesce(json_extract(summary,'$.started_at')
 
 const assistStatsIndexes = `
 CREATE INDEX assist_stats_window ON runs(` + assistStatsTime + `,sequence);
-CREATE INDEX assist_refusal_time ON audit(created_at,resource_id)
+CREATE INDEX assist_refusal_time ON audit(resource_id,created_at)
  WHERE resource_type='run' AND action='run.assist' AND json_extract(details,'$.RefusalReason') IS NOT NULL;
 `

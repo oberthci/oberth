@@ -30,6 +30,9 @@ func TestAcceptedResumeRefusalRecordsNoDispatch(t *testing.T) {
 		t.Fatal("refused after accept, no dispatch was not recorded", r.Assistance, err)
 	}
 	checkResumeRefusalAudit(t, f.store.native.Audits())
+	if f.store.Calls()["RefuseHold"] != 0 {
+		t.Fatal("accepted refusal was recorded twice", f.store.Calls())
+	}
 }
 
 func checkResumeRefusalAudit(t *testing.T, rows []model.AuditAction) {

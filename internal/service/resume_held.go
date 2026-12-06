@@ -19,9 +19,10 @@ func heldResumeRefusal(reason, remedy string) error {
 	return publicerr.New(publicerr.InvalidTransition, reason, remedy, nil)
 }
 func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run, q apicontract.RunResumeArgs) (out apicontract.ResumeResult, resultErr error) {
+	step := ""
 	defer func() {
 		if resultErr != nil && out.Cycle == 0 {
-			resultErr = s.recordHoldRefusal(ctx, stateport.Action{Actor: a.Identity}, stateport.HoldRefusal{RunID: r.ID, Step: q.Step}, resultErr)
+			resultErr = s.recordHoldRefusal(ctx, stateport.Action{Actor: a.Identity}, stateport.HoldRefusal{RunID: r.ID, Step: step}, resultErr)
 		}
 	}()
 	out = apicontract.ResumeResult{Run: r.ID, Mode: "held"}
@@ -36,6 +37,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	if err != nil {
 		return out, err
 	}
+	step = h.Step
 	if h.Generation != q.HoldGeneration {
 		return out, heldResumeRefusal("hold generation changed", model.HoldRetryRemedy)
 	}
