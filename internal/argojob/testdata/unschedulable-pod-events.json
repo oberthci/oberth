@@ -1,0 +1,29 @@
+{
+  "source": "Captured Kubernetes PodScheduled condition and FailedScheduling event, 2026-12-02 runtime scheduling evidence. Names omitted; deadline and resource-request cases are supplied separately by tests.",
+  "pod": {
+    "apiVersion": "v1",
+    "kind": "Pod",
+    "status": {
+      "phase": "Pending",
+      "conditions": [
+        {
+          "lastProbeTime": null,
+          "lastTransitionTime": "2026-12-02T15:57:51Z",
+          "message": "0/1025 nodes are available: 1 Insufficient ephemeral-storage, 1022 node(s) were unschedulable, 2 node(s) didn't match Pod's node affinity/selector. no new claims to deallocate, preemption: not eligible due to preemptionPolicy=Never.",
+          "observedGeneration": 1,
+          "reason": "Unschedulable",
+          "status": "False",
+          "type": "PodScheduled"
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "apiVersion": "v1",
+      "kind": "Event",
+      "reason": "FailedScheduling",
+      "message": "0/1025 nodes are available: 1 Insufficient ephemeral-storage, 1022 node(s) were unschedulable, 2 node(s) didn't match Pod's node affinity/selector. no new claims to deallocate, preemption: not eligible due to preemptionPolicy=Never."
+    }
+  ]
+}

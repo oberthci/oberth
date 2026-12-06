@@ -117,7 +117,7 @@ stay pending; dynamic placeholders expand in place and terminal remainder is
 unknown. Counts cover the full projection independently of paging.
 
 **Delta:** Run status is queued/running/passed/failed/cancelled; native phase remains
-separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor.
+separate evidence. display_reason is empty without a specific cause, otherwise at most 40 characters; C2 projects diagnostics for the current actor. A scheduling deadline explains the retained wait duration and effective Pod CPU/memory requests, preserves only allowlisted scheduler constraints, and advises lowering the CPU request in YAML to typical use (`TestSchedulingDeadlineDetailReachesRunAndLogs`).
 Public Detail and native timing use allowlisted typed facts bound to the recorded Workflow UID; only the selected step page reads receipts; opaque native text is withheld as native detail restricted, including events, retained detail and fallback log metadata. Own step output stays plain. Public records use snake_case and collection envelopes with
 empty arrays. object_sha is accepted pushed identity; commit_sha is tested
 checkout identity. No alternate verdict or SHA aliases. Publication has its own

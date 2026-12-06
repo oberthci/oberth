@@ -18,3 +18,20 @@ func TestResourceWaitAcceptsOnlyWholeBoundedReasons(t *testing.T) {
 		}
 	}
 }
+
+func TestResourceDeadlineIsBoundedAndTerminal(t *testing.T) {
+	for _, reason := range []string{"Timed out waiting for CPU", "Timed out waiting for memory", "Timed out waiting for node"} {
+		if !stepmodel.ResourceDeadline(reason) || stepmodel.NativeWait(reason) || len(reason) > 40 {
+			t.Fatal("deadline treated as current wait", reason)
+		}
+		if stepmodel.ResourceDeadline(reason + "\nprivate") {
+			t.Fatal("unbounded deadline reason accepted")
+		}
+	}
+	d := &stepmodel.NativeDiagnostic{Cause: "node_deadline", Source: "pod", WaitSeconds: new(int64(600)), CPURequest: "3020m", MemoryRequest: "576Mi"}
+	copy := d.Clone()
+	*copy.WaitSeconds = 1
+	if *d.WaitSeconds != 600 || copy.CPURequest != d.CPURequest || copy.MemoryRequest != d.MemoryRequest {
+		t.Fatal("clone aliased or erased deadline facts", d, copy)
+	}
+}

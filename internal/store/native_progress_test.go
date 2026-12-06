@@ -28,3 +28,21 @@ func TestSavedNativeProjectionSurvivesReopen(t *testing.T) {
 		t.Fatal("projection counts or revision differ", run)
 	}
 }
+
+func TestSavedSchedulingDeadlineSurvivesReopen(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	r, _ := accepted(t, s, "scheduling-deadline-reopen")
+	d := &stepmodel.NativeDiagnostic{Cause: "node_deadline", Source: "pod", WaitSeconds: new(int64(600)), CPURequest: "3020m", MemoryRequest: "576Mi", Constraints: []string{"cpu"}, WorkflowUID: "workflow-uid", NativeUID: "pod-uid"}
+	steps := []stepmodel.RunStep{{Path: "build", Name: "Compile", Status: stepmodel.StepFailed, FailureClass: stepmodel.FailureDeadline, DisplayReason: "Timed out waiting for CPU", Diagnostic: d, AttemptCount: 1, Attempts: []stepmodel.StepAttempt{{NodeID: "node", PodName: "pod", Status: stepmodel.StepFailed}}}}
+	requireOK(t, s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: steps}))
+	requireOK(t, s.Close())
+	reopened, err := Open(t.Context(), s.path, s.options)
+	requireOK(t, err)
+	defer func() { requireOK(t, reopened.Close()) }()
+	got, err := reopened.Steps(t.Context(), r.ID)
+	requireOK(t, err)
+	if !reflect.DeepEqual(got, steps) {
+		t.Fatal("persisted scheduling deadline lost native facts", got)
+	}
+}

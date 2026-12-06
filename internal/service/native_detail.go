@@ -152,6 +152,13 @@ func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) 
 	if detail, copy, ok := evictionDetail(diagnostic); ok {
 		return detail, copy
 	}
+	if diagnostic.Cause == "node_deadline" {
+		detail, copy := schedulingDeadlineDetail(diagnostic)
+		if schedulerResourceMessage(opaque) {
+			detail += "\n" + opaque
+		}
+		return detail, copy
+	}
 	description := schedulingDescription(diagnostic.Cause)
 	if description == "" {
 		return restrictedNativeDetail(opaque, diagnostic)
@@ -177,7 +184,7 @@ func restrictedNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnosti
 }
 
 func nativeConstraintDetail(detail string, copy *stepmodel.NativeDiagnostic, constraints []string) (string, *stepmodel.NativeDiagnostic) {
-	if copy.Cause != "node" {
+	if copy.Cause != "node" && copy.Cause != "node_deadline" {
 		return detail, copy
 	}
 	for _, constraint := range constraints {
@@ -209,7 +216,7 @@ func safeNativeReason(reason string) string {
 	if strings.HasPrefix(reason, "waiting for sync limit ") || strings.HasPrefix(reason, "waiting for mutex ") {
 		return "waiting for a lock"
 	}
-	if catalogueReason(reason) || stepmodel.ResourceWait(reason) {
+	if catalogueReason(reason) || stepmodel.ResourceWait(reason) || stepmodel.ResourceDeadline(reason) {
 		return reason
 	}
 	if text, found := strings.CutPrefix(reason, "exited with code "); found {

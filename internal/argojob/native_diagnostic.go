@@ -72,6 +72,9 @@ func nativeDiagnostic(reason, detail, source string) *stepmodel.NativeDiagnostic
 }
 
 func nativeCause(reason string) string {
+	if stepmodel.ResourceDeadline(reason) {
+		return "node_deadline"
+	}
 	if stepmodel.ResourceWait(reason) {
 		return "node"
 	}

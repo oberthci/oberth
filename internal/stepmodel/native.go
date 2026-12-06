@@ -24,6 +24,9 @@ type NativeDiagnostic struct {
 	WorkflowUID           string            `json:"workflow_uid,omitempty"`
 	NativeUID             string            `json:"native_uid,omitempty"`
 	TransitionAt          *time.Time        `json:"transition_at,omitempty"`
+	WaitSeconds           *int64            `json:"wait_seconds,omitempty"`
+	CPURequest            string            `json:"cpu_request,omitempty"`
+	MemoryRequest         string            `json:"memory_request,omitempty"`
 }
 
 func (d *NativeDiagnostic) Clone() *NativeDiagnostic {
@@ -34,6 +37,7 @@ func (d *NativeDiagnostic) Clone() *NativeDiagnostic {
 	copy.Constraints = append([]string(nil), d.Constraints...)
 	copy.TransitionAt = clonePointer(d.TransitionAt)
 	copy.ResourceWait = clonePointer(d.ResourceWait)
+	copy.WaitSeconds = clonePointer(d.WaitSeconds)
 	return &copy
 }
 

@@ -14,3 +14,8 @@ type ResourceWaitFact struct {
 func ResourceWait(reason string) bool {
 	return reason == "not enough CPU on any node" || reason == "not enough memory on any node"
 }
+
+// ResourceDeadline describes a deadline reached before Pod scheduling.
+func ResourceDeadline(reason string) bool {
+	return reason == "Timed out waiting for CPU" || reason == "Timed out waiting for memory" || reason == "Timed out waiting for node"
+}

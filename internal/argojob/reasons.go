@@ -66,6 +66,7 @@ type diagnosis struct {
 
 func diagnose(n wf.NodeStatus, p *core.Pod, stop bool, template *wf.Template) (d diagnosis) {
 	defer func() {
+		d = schedulingDeadlineDiagnosis(d, n, p, stop)
 		d = currentPhaseDiagnosis(d, n, p)
 		// Only a node ended by shutdown loses its author-failure diagnosis.
 		if stop {
