@@ -41,29 +41,49 @@ func TestUpgradeSchema6ThroughVerifiedBackupAndServerOpen(t *testing.T) {
 	defer p.Plan.Close()
 	before := upgradeDatabaseRows(t.Context(), t, path)
 	opened := 0
-	f.engine.CheckEndpoint = func(ctx context.Context, _ installer.Profile) error {
+	// Server startup owns migration; a client's readiness probe only observes it.
+	f.engine.Charts = schemaMigrationChart{ChartPort: f.charts, start: func() error {
 		if len(f.charts.Applies) != 2 {
 			t.Fatal("server started before the upgrade chart apply")
 		}
-		if opened == 0 && upgradeDatabaseRows(ctx, t, path)[0] != "6" {
+		if upgradeDatabaseRows(t.Context(), t, path)[0] != "6" {
 			t.Fatal("backup migrated the live database")
 		}
 		opened++
-		s, err := store.Open(ctx, path, store.DefaultOptions(f.engine.Now))
+		s, err := store.Open(t.Context(), path, store.DefaultOptions(f.engine.Now))
 		if err != nil {
 			return err
 		}
 		return s.Close()
+	}}
+	f.engine.CheckEndpoint = func(ctx context.Context, _ installer.Profile) error {
+		if opened != 1 {
+			t.Fatal("readiness checked before server migration completed")
+		}
+		return ctx.Err()
 	}
 	result, err := m.Upgrade(t.Context(), p, p.Plan.Digest(), nil)
 	if err != nil {
 		t.Fatal("schema-6 upgrade refused before server migration", err)
 	}
-	if opened == 0 || result.BackupPath == "" || result.Upgrade.From != "v0.30.24" || result.Upgrade.To != "v0.30.25" {
+	if opened != 1 || result.BackupPath == "" || result.Upgrade.From != "v0.30.24" || result.Upgrade.To != "v0.30.25" {
 		t.Fatal("upgrade omitted its verified backup or server open")
 	}
 	assertUpgradedDatabase(t, f, path, before)
 	assertSchemaRollbackUnchanged(t, m, f, path)
+}
+
+// schemaMigrationChart finishes fake server startup before readiness is probed.
+type schemaMigrationChart struct {
+	installer.ChartPort
+	start func() error
+}
+
+func (c schemaMigrationChart) Apply(ctx context.Context, r installer.ChartRequest) error {
+	if err := c.ChartPort.Apply(ctx, r); err != nil {
+		return err
+	}
+	return c.start()
 }
 
 func assertUpgradedDatabase(t *testing.T, f restoreCluster, path string, before []string) {
