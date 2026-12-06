@@ -30,7 +30,7 @@ func TestSchema11RollbackReviewRequiresSchema10Recovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.Join(lines, "\n")
-	for _, want := range []string{"cannot apply this schema transition", "v0.30.23-rc3 cannot open schema 11", "matching signed schema-10 release", "schema-10 database-only archive: " + r.BackupPath, "separate empty data volume", "Essential pre-backup holds no run history; use --with-history", "excludes installation Secrets, store data and logs"} {
+	for _, want := range []string{"cannot apply this schema transition", "v0.30.23-rc3 cannot open schema 11", "matching signed schema-10 release", "schema-10 database-only archive: " + r.BackupPath, "separate empty data volume", "Essential pre-backup: no run history; later changes lost.", "excludes installation Secrets, store data and logs"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("recovery review omits %q: %s", want, text)
 		}
@@ -65,7 +65,7 @@ func TestSchema11UpgradeReviewNamesSchema10Recovery(t *testing.T) {
 	}
 	defer plan.Plan.Close()
 	text := strings.Join(plan.Plan.Review(), "\n")
-	for _, want := range []string{"v0.30.23-rc3 cannot open schema 11", "schema-10 database-only archive: " + f.dir + "/backup-", "matching signed schema-10 release", "separate empty data volume", "Essential pre-backup holds no run history; use --with-history"} {
+	for _, want := range []string{"v0.30.23-rc3 cannot open schema 11", "schema-10 database-only archive: " + f.dir + "/backup-", "matching signed schema-10 release", "separate empty data volume", "Essential pre-backup: no run history; later changes lost."} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("upgrade recovery review omits %q: %s", want, text)
 		}

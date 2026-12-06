@@ -88,7 +88,7 @@ func (r Record) backupScopeReview() string { return "Backup scope: " + r.backupS
 
 func (r Record) backupHistoryReview() string {
 	if r.backupScope() == "essential" {
-		return "Essential pre-backup holds no run history; use --with-history to keep it."
+		return "Essential pre-backup: no run history; later changes lost."
 	}
 	if r.backupScope() == "history" {
 		return "History pre-backup: recovery loses all history after the backup, including runs and receipts."

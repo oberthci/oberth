@@ -79,15 +79,23 @@ func checkUpgradeFailureScope(t *testing.T, schema int, essential bool) {
 	plan.Plan.Close()
 	var refusal *installer.Problem
 	scope := (stateport.BackupReport{Essential: essential}).BackupScope()
-	if !errors.As(err, &refusal) || !strings.Contains(refusal.Detail, "Backup scope: "+scope+"\n") {
+	if !errors.As(err, &refusal) {
 		t.Fatal("failure hid actual scope", scope, err)
 	}
+	if schema == 1 && strings.Count(refusal.Detail, "Backup scope: "+scope+"\n") != 1 {
+		t.Fatal("failure hid actual scope", scope, refusal.Detail)
+	}
 	if schema == 2 {
-		want := "loses all history after the backup"
-		if essential {
-			want = "Essential pre-backup holds no run history; use --with-history"
+		if strings.Contains(refusal.Detail, "Backup scope:") {
+			t.Fatal("recovery repeats the scope description", refusal.Detail)
 		}
-		if !strings.Contains(refusal.Detail, want) || (essential && strings.Contains(refusal.Detail, "loses all history after the backup")) {
+		want := "loses all history after the backup"
+		unwanted := "Essential pre-backup:"
+		if essential {
+			want = "Essential pre-backup: no run history; later changes lost."
+			unwanted = "loses all history after the backup"
+		}
+		if !strings.Contains(refusal.Detail, want) || strings.Contains(refusal.Detail, unwanted) {
 			t.Fatal("wrong recovery loss description", refusal.Detail)
 		}
 	}
