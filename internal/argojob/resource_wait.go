@@ -36,9 +36,9 @@ func schedulingDeadlineDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatu
 	if stoppedNode(in, n) || !terminalNode(n) || (n.Message != "Step exceeded its deadline" && n.Message != "timeout") {
 		return d
 	}
-	fact, message := schedulingFact(in, n, pod)
+	fact, message, previouslyRan := schedulingFact(in, n, pod)
 	if fact == nil {
-		if pod == nil && n.HostNodeName == "" && !previouslyRan(in, n) {
+		if pod == nil && n.HostNodeName == "" && !previouslyRan {
 			d.reason, d.class = reasonDeadline, stepmodel.FailureDeadline
 			d.fact = nativeDiagnostic(reasonDeadline, "", "node")
 		}
@@ -58,18 +58,6 @@ func schedulingDeadlineDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatu
 	d.fact = fact
 	d.detail = message
 	return d
-}
-
-// Native start time includes scheduling; prior Running or terminal evidence
-// excludes the fallback for an unobserved scheduling state.
-func previouslyRan(in projectionInput, n wf.NodeStatus) bool {
-	for _, old := range in.previous {
-		if old.Path == in.paths[n.ID].name && latestNode(old.Attempts) == n.ID &&
-			(old.Status == stepmodel.StepRunning || terminalStep(old.Status)) {
-			return true
-		}
-	}
-	return false
 }
 
 func unschedulableCondition(pod *core.Pod) *core.PodCondition {
@@ -127,22 +115,27 @@ func resourceWaitValue(quantity resource.Quantity, name core.ResourceName) int64
 	return quantity.Value()
 }
 
-func schedulingFact(in projectionInput, n wf.NodeStatus, pod *core.Pod) (*stepmodel.NativeDiagnostic, string) {
+func schedulingFact(in projectionInput, n wf.NodeStatus, pod *core.Pod) (*stepmodel.NativeDiagnostic, string, bool) {
 	if pod != nil {
 		wait := resourceWaitFact(pod, reasonNode)
 		if wait == nil {
-			return nil, ""
+			return nil, "", false
 		}
 		fact := nativeDiagnostic(reasonNode, unschedulableCondition(pod).Message, "pod")
 		fact.ResourceWait = wait
-		return fact, unschedulableCondition(pod).Message
+		return fact, unschedulableCondition(pod).Message, false
 	}
+	// Prior Running or terminal evidence excludes the unobserved scheduling fallback.
+	previouslyRan := false
 	for _, old := range in.previous {
-		if old.Path == in.paths[n.ID].name && latestNode(old.Attempts) == n.ID && retainedSchedulingFact(old) && old.Diagnostic.WorkflowUID == retainedUID(string(in.w.UID)) {
-			return old.Diagnostic.Clone(), old.Detail
+		if old.Path == in.paths[n.ID].name && latestNode(old.Attempts) == n.ID {
+			previouslyRan = previouslyRan || old.Status == stepmodel.StepRunning || terminalStep(old.Status)
+			if retainedSchedulingFact(old) && old.Diagnostic.WorkflowUID == retainedUID(string(in.w.UID)) {
+				return old.Diagnostic.Clone(), old.Detail, previouslyRan
+			}
 		}
 	}
-	return nil, ""
+	return nil, "", previouslyRan
 }
 
 func retainedSchedulingFact(old stepmodel.RunStep) bool {
@@ -167,7 +160,7 @@ func retainedPendingScheduling(d diagnosis, in projectionInput, n wf.NodeStatus,
 	if pod != nil || n.Phase != wf.NodePending || stoppedNode(in, n) {
 		return d
 	}
-	fact, message := schedulingFact(in, n, nil)
+	fact, message, _ := schedulingFact(in, n, nil)
 	if fact != nil && fact.Cause == "node" {
 		d.fact, d.detail, d.reason = fact, message, resourceWaitReason(fact.ResourceWait.Resource)
 	}
