@@ -222,7 +222,7 @@ func inspectArchiveTo(ctx context.Context, options stateport.Options, in io.Read
 
 func recordedArchiveOptions(options stateport.Options, m manifest) (stateport.Options, error) {
 	if m.Protocol != options.Protocol {
-		return options, refuse(schema, nil)
+		return options, refuse(foreignProtocol, &ProtocolMismatchError{})
 	}
 	if m.Schema > options.Schema {
 		return options, refuse(newerSchema, nil)

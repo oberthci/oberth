@@ -2,11 +2,67 @@ package store
 
 import (
 	"bytes"
+	"errors"
+	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
+
+func TestRecordedArchiveForeignInstallationKeepsCause(t *testing.T) {
+	for _, number := range []int{6, Schema} {
+		t.Run(strconv.Itoa(number), func(t *testing.T) {
+			source := number
+			if source == Schema {
+				source = 17
+			}
+			path, _ := migrationFixturePath(t, source)
+			if number == Schema {
+				s, err := Open(t.Context(), path, testOptions())
+				requireOK(t, err)
+				requireOK(t, s.Close())
+			}
+			db := pool(path, "ro", testOptions(), 1)
+			head := independentHead(t, db)
+			requireOK(t, db.Close())
+			options := stateport.Options{Schema: number, Protocol: testOptions().Protocol}
+			var archive bytes.Buffer
+			requireOK(t, emitArchive(t.Context(), archiveOutput{path: path, options: options, out: &archive,
+				report: stateport.BackupReport{Schema: number, AuditHead: head, Integrity: true, ForeignKeys: true}}))
+			backup, err := NewBackup(path)
+			requireOK(t, err)
+			for _, field := range []string{"identity", "domain"} {
+				t.Run(field, func(t *testing.T) {
+					foreign := options
+					foreign.Schema = Schema
+					if field == "identity" {
+						foreign.Protocol.SchemaIdentity += "-foreign"
+					} else {
+						foreign.Protocol.AuditDomain += "-foreign"
+					}
+					_, err := backup.Restore(t.Context(), stateport.RestoreRequest{Options: foreign,
+						Destination: filepath.Join(t.TempDir(), "restored.sqlite")}, bytes.NewReader(archive.Bytes()))
+					requireProtocolMismatch(t, err)
+					// Foreign binding takes priority even over a newer archived schema.
+					foreign.Schema = 6
+					_, err = backup.InspectRecorded(t.Context(), foreign, bytes.NewReader(archive.Bytes()))
+					requireProtocolMismatch(t, err)
+				})
+			}
+		})
+	}
+}
+
+func requireProtocolMismatch(t *testing.T, err error) {
+	t.Helper()
+	requireCode(t, err, publicerr.SchemaRefused)
+	var mismatch *ProtocolMismatchError
+	if !errors.As(err, &mismatch) || publicerr.Classify(err).Reason() != "Database belongs to another installation." {
+		t.Fatal("foreign archive lost installation refusal or recovery cause", err)
+	}
+}
 
 func TestRecordedArchiveInspectionHonorsSchemaBound(t *testing.T) {
 	t.Parallel()
