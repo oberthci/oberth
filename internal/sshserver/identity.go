@@ -65,32 +65,23 @@ func (s *Server) lookup(ctx context.Context, key ssh.PublicKey) (Identity, error
 	return value, nil
 }
 
-// refusalLogLimit bounds memory even when every attempt offers a different key.
+// refusalLogLimit caps unregistered entries; registered keys may exceed it.
 const refusalLogLimit = 1024
 
 // logRefusal is shared by authentication and repository-scope refusals. Entries
-// expire lazily; a full table suppresses new keys rather than evicting live ones
-// and allowing a fingerprint to log again inside its one-minute window.
+// expire lazily; log writers run without holding the rate-limit mutex.
 func (s *Server) logRefusal(ctx context.Context, caller peer, reason, repository string) {
 	fingerprint := ssh.FingerprintSHA256(caller.key)
-	s.refusalMu.Lock()
-	defer s.refusalMu.Unlock()
-	now := s.config.Now()
-	for key, until := range s.refusals {
-		if !now.Before(until) {
-			delete(s.refusals, key)
-		}
-	}
-	if _, exists := s.refusals[fingerprint]; exists || len(s.refusals) >= refusalLogLimit {
-		return
-	}
-	if s.refusals == nil {
-		s.refusals = make(map[string]time.Time)
-	}
-	s.refusals[fingerprint] = now.Add(time.Minute)
+	allowed, suppressed := s.takeRefusalLog(fingerprint, reason)
 	logger := s.config.Logger
 	if logger == nil {
 		logger = slog.Default()
+	}
+	if suppressed > 0 {
+		logger.WarnContext(ctx, "SSH refusal logs suppressed", "reason", "unregistered table full", "count", suppressed)
+	}
+	if !allowed {
+		return
 	}
 	logger = logger.With("reason", reason, "fingerprint", fingerprint,
 		"key_type", caller.key.Type(), "remote", caller.remote.String())
@@ -98,4 +89,38 @@ func (s *Server) logRefusal(ctx context.Context, caller peer, reason, repository
 		logger = logger.With("repository", repository)
 	}
 	logger.WarnContext(ctx, "SSH public key refused")
+}
+
+// takeRefusalLog reserves a line or counts a capacity-suppressed attempt. The
+// first suppression emits a summary; subsequent summaries include all attempts
+// since the preceding summary and wait at least a minute for another refusal.
+func (s *Server) takeRefusalLog(fingerprint, reason string) (bool, uint64) {
+	s.refusalMu.Lock()
+	defer s.refusalMu.Unlock()
+	now := s.config.Now()
+	if len(s.refusals) >= refusalLogLimit {
+		for key, until := range s.refusals {
+			if !now.Before(until) {
+				delete(s.refusals, key)
+			}
+		}
+	}
+	if until, exists := s.refusals[fingerprint]; exists && now.Before(until) {
+		return false, 0
+	}
+	if len(s.refusals) >= refusalLogLimit && reason == "unregistered" {
+		s.refusalSuppressed++
+		if now.Before(s.refusalSummaryAfter) {
+			return false, 0
+		}
+		count := s.refusalSuppressed
+		s.refusalSuppressed = 0
+		s.refusalSummaryAfter = now.Add(time.Minute)
+		return false, count
+	}
+	if s.refusals == nil {
+		s.refusals = make(map[string]time.Time)
+	}
+	s.refusals[fingerprint] = now.Add(time.Minute)
+	return true, 0
 }

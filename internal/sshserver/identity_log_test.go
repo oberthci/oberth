@@ -103,25 +103,151 @@ func TestRefusalLogTableBoundAndLazyExpiry(t *testing.T) {
 	first := signer(t).PublicKey()
 	_, _ = config.PublicKeyCallback(nil, first)
 	for i := 0; i < refusalLogLimit+10; i++ {
-		data := make(ed25519.PublicKey, ed25519.PublicKeySize)
-		data[0], data[1] = byte(i), byte(i>>8)
-		key, err := ssh.NewPublicKey(data)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = config.PublicKeyCallback(nil, key)
+		_, _ = config.PublicKeyCallback(nil, refusalKey(t, i))
 		if len(server.refusals) > refusalLogLimit {
 			t.Fatalf("table grew to %d", len(server.refusals))
 		}
 	}
 	_, _ = config.PublicKeyCallback(nil, first)
-	if len(server.refusals) != refusalLogLimit || len(refusalLines(t, logs)) != refusalLogLimit {
+	if len(server.refusals) != refusalLogLimit || len(refusalLines(t, logs)) != refusalLogLimit+1 {
 		t.Fatal("full table evicted live entries or logged untracked keys")
 	}
 	now = now.Add(time.Minute)
 	_, _ = config.PublicKeyCallback(nil, first)
-	if len(server.refusals) != 1 || len(refusalLines(t, logs)) != refusalLogLimit+1 {
+	if len(server.refusals) != 1 || len(refusalLines(t, logs)) != refusalLogLimit+2 {
 		t.Fatal("expired entries were not reclaimed on the next refusal")
+	}
+}
+
+func refusalKey(t *testing.T, index int) ssh.PublicKey {
+	t.Helper()
+	data := make(ed25519.PublicKey, ed25519.PublicKeySize)
+	data[0], data[1] = byte(index), byte(index>>8)
+	key, err := ssh.NewPublicKey(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func TestRefusalLogRegisteredKeysSurviveSaturation(t *testing.T) {
+	server, logs, config := refusalFixture(t, func() time.Time { return time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC) })
+	for i := range refusalLogLimit {
+		_, _ = config.PublicKeyCallback(nil, refusalKey(t, i))
+	}
+	logs.Reset()
+	server.config.Lookup = func(context.Context, ssh.PublicKey) (Identity, error) {
+		return Identity{}, &UnregisteredError{Revoked: true}
+	}
+	revoked := signer(t).PublicKey()
+	for range 2 {
+		_, _ = config.PublicKeyCallback(nil, revoked)
+	}
+	server.config.Lookup = func(context.Context, ssh.PublicKey) (Identity, error) {
+		return Identity{Actor: "actor", CanAccess: func(string) bool { return false }}, nil
+	}
+	scoped := signer(t)
+	scopeRefusalAttempts(t, server, scoped)
+	lines := refusalLines(t, logs)
+	if len(lines) != 2 || lines[0]["reason"] != "revoked" || lines[0]["fingerprint"] != ssh.FingerprintSHA256(revoked) ||
+		lines[1]["reason"] != "out of scope" || lines[1]["fingerprint"] != ssh.FingerprintSHA256(scoped.PublicKey()) {
+		t.Fatalf("registered refusal logs at saturation: %v", lines)
+	}
+	if len(server.refusals) != refusalLogLimit+2 {
+		t.Fatalf("registered keys were not tracked: %d entries", len(server.refusals))
+	}
+}
+
+func TestRefusalLogSuppressionSummary(t *testing.T) {
+	now := time.Unix(100, 0)
+	_, logs, config := refusalFixture(t, func() time.Time { return now })
+	fill := func() {
+		for i := range refusalLogLimit {
+			_, _ = config.PublicKeyCallback(nil, refusalKey(t, i))
+		}
+	}
+	fill()
+	logs.Reset()
+	unknown := refusalKey(t, refusalLogLimit)
+	_, _ = config.PublicKeyCallback(nil, unknown) // First summary includes this attempt.
+	for range 3 {
+		_, _ = config.PublicKeyCallback(nil, unknown)
+	}
+	now = now.Add(time.Minute - time.Nanosecond)
+	_, _ = config.PublicKeyCallback(nil, unknown)
+	checkRefusalSummary(t, logs, 1)
+	now = now.Add(time.Nanosecond)
+	fill() // Expire and refill the table before the next suppressed attempt.
+	logs.Reset()
+	_, _ = config.PublicKeyCallback(nil, unknown)
+	for range 2 {
+		_, _ = config.PublicKeyCallback(nil, unknown)
+	}
+	checkRefusalSummary(t, logs, 5)
+	now = now.Add(time.Minute)
+	fill()
+	logs.Reset()
+	_, _ = config.PublicKeyCallback(nil, unknown)
+	checkRefusalSummary(t, logs, 3)
+}
+
+func checkRefusalSummary(t *testing.T, logs *bytes.Buffer, count float64) {
+	t.Helper()
+	lines := refusalLines(t, logs)
+	if len(lines) != 1 {
+		t.Fatalf("got %d summary lines, want 1", len(lines))
+	}
+	want := map[string]any{"reason": "unregistered table full", "count": count,
+		"msg": "SSH refusal logs suppressed", "level": "WARN"}
+	delete(lines[0], "time")
+	if len(lines[0]) != len(want) {
+		t.Fatalf("unexpected summary fields: %v", lines[0])
+	}
+	for field, value := range want {
+		if lines[0][field] != value {
+			t.Errorf("summary %s = %v, want %v", field, lines[0][field], value)
+		}
+	}
+}
+
+func TestRefusalLogDefersSweepUntilFull(t *testing.T) {
+	now := time.Unix(100, 0)
+	server, logs, config := refusalFixture(t, func() time.Time { return now })
+	first := refusalKey(t, 0)
+	_, _ = config.PublicKeyCallback(nil, first)
+	now = now.Add(time.Minute)
+	_, _ = config.PublicKeyCallback(nil, refusalKey(t, 1))
+	if len(server.refusals) != 2 {
+		t.Fatal("swept expired entries below capacity")
+	}
+	_, _ = config.PublicKeyCallback(nil, first)
+	if len(server.refusals) != 2 || len(refusalLines(t, logs)) != 3 {
+		t.Fatal("expired fingerprint was not refreshed below capacity")
+	}
+}
+
+type blockingRefusalWriter struct{ started, release chan struct{} }
+
+func (w blockingRefusalWriter) Write(data []byte) (int, error) {
+	close(w.started)
+	<-w.release
+	return len(data), nil
+}
+
+func TestRefusalLogWriterDoesNotHoldMutex(t *testing.T) {
+	server, _, config := refusalFixture(t, func() time.Time { return time.Unix(100, 0) })
+	writer := blockingRefusalWriter{make(chan struct{}), make(chan struct{})}
+	server.config.Logger = slog.New(slog.NewJSONHandler(writer, nil))
+	key := signer(t).PublicKey()
+	first, second := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(writer.release); <-first; <-second })
+	go func() { _, _ = config.PublicKeyCallback(nil, key); close(first) }()
+	<-writer.started
+	go func() { _, _ = config.PublicKeyCallback(nil, key); close(second) }()
+	select {
+	case <-second:
+	case <-time.After(5 * time.Second):
+		t.Fatal("slow log writer blocked another handshake's rate-limit check")
 	}
 }
 

@@ -36,12 +36,14 @@ type Config struct {
 	UnauthenticatedPerPeer int
 }
 type Server struct {
-	config          Config
-	slots           chan struct{}
-	peerMu          sync.Mutex
-	unauthenticated map[string]int
-	refusalMu       sync.Mutex
-	refusals        map[string]time.Time
+	config              Config
+	slots               chan struct{}
+	peerMu              sync.Mutex
+	unauthenticated     map[string]int
+	refusalMu           sync.Mutex
+	refusals            map[string]time.Time
+	refusalSuppressed   uint64
+	refusalSummaryAfter time.Time
 }
 
 func New(c Config) (*Server, error) {
