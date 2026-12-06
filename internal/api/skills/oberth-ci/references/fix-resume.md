@@ -8,9 +8,9 @@ No observer, form, retry advice or successful inspection starts a rerun.
 ## Live repair
 
 On each notice read run_hold_list for current availability: `run_hold_list {"id":"11111111"}`.
-Ended holds are history; blocked holds may stay visible. Read actionable, detail, remedy.
+Ended holds are history; blocked holds may show. Read actionable, detail, remedy.
 Wait-until-held needs resume readiness; read run_logs for the original failure.
-Use listed names, not templates. Default offers permit the pusher or administrator.
+Use names exactly as listed, not templates. Default offers permit pusher or administrator.
 Accept every refusal/remedy; never bypass through exec. For pods/exec refusals, ask the operator
 to restore run-namespace access. Failed lookup is not an empty hold list.
 
@@ -50,5 +50,5 @@ Do not replace downloaded input artifacts during inspection.
 `oberth run hold stats --since 7d --repo origin/team/widget --detail`
 Totals, repos, estimate rules: `run_hold_stats {"since":"7d"}`.
 Captures: sealed patches; missing times/earlier refusals are unknown.
-Partial means a row cap hit.
+Partial: a row cap hit.
 Repeats within 60 s per run, actor, reason and step count once.
