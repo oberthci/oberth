@@ -156,7 +156,8 @@ C3 calls C4 preparation, which invokes C5 transformation hooks before final
 native schema validation, planning and sealing. Only C4 calls
 `admissioncontract.Seal`. Prepared fields remain private; constructors and
 accessors make deep copies, including maps, native objects and raw snapshots.
-PrepareHooks includes PrepareSources and BindSource: C4 discovers descriptors, prepares
+PrepareHooks also accepts optional TypicalCPU evidence by logical step name.
+With PrepareSources and BindSource, C4 discovers descriptors, prepares
 them together, then binds each and records coordinates before sealing. The pipeline account is the
 executor account; identity evidence records it once. Argo mounts a Pod-bound
 projected token. Create receives the sealed spec unchanged. C10 copies it into a schedule parent;
@@ -177,6 +178,9 @@ a terminal dynamic remainder resolves to unknown.
 <a id="public-run-and-step-dtos"></a>
 
 ### Public run and step values
+
+Run records expose their recorded advisory findings with separate bounded
+reasons and details, without changing run or step status.
 
 C4 owns step values with C5 and C2 review. C5 supplies native evidence and typed
 failures; C2 projects those facts without inferring a different cause. C1 renders
@@ -199,7 +203,7 @@ Status reasons are complete phrases of at most 40 characters, most important
 word first. Refusal/error reasons are one sentence of at most 80 characters;
 remedies are one sentence of at most 120. Native `detail` is rebuilt from typed
 `native_diagnostic` facts for every actor; opaque text is restricted. Optional
-`native_timing` keeps provenance and gaps; container lifetime never proves command execution. Views never truncate or add ellipses. Each component tests the entire
+`native_timing` keeps provenance and gaps, including optional original-command CPU/wall seconds; container lifetime never proves command execution. Views never truncate or add ellipses. Each component tests the entire
 catalog, using `internal/stepmodel/steptest` for status reasons and publicerr
 construction tests for errors. C2 owns run/step projection, C5 native mapping,
 C1 UI/tool output and C12 agent presentation. Raw native evidence remains internal.

@@ -55,9 +55,5 @@ func schedulingDeadlineLines(d *stepmodel.NativeDiagnostic, finishedAt *time.Tim
 	} else {
 		detail += "\nPod resource requests unavailable."
 	}
-	requests := name + " request"
-	if bothResourceShortages(d.Constraints) {
-		requests = "CPU and memory requests"
-	}
-	return detail + "\nLower the " + requests + " in YAML to typical use if appropriate."
+	return detail + "\n" + resourceWaitRequestAdvice(d)
 }

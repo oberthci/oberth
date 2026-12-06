@@ -64,6 +64,7 @@ type RunCase struct {
 // RunSuite runs unchanged against each real or in-memory consumer store.
 func RunSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 	for name, check := range map[string]func(*testing.T, RunFixture){
+		"cpu_advisory":         checkCPUAdvisory,
 		"lookup_record":        checkLookupRecord,
 		"plan_step_shape":      checkPlanStepShape,
 		"native_step_shape":    checkNativeStepShape,
@@ -166,4 +167,28 @@ func changedSignal(t *testing.T, ch <-chan struct{}) {
 }
 func runEvent(r stateport.Run, key string) stateport.EventWrite {
 	return stateport.EventWrite{Event: model.AgentEvent{Repo: r.Repo, RunID: r.ID, Kind: string(model.EventRunUpdated), At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Summary: key}, Dedupe: key}
+}
+
+func checkCPUAdvisory(t *testing.T, f RunFixture) {
+	b := batchFor(t, f, RunCase{ID: strings.Repeat("c", 32)})
+	view := b.Runs[0].Prepared.View()
+	finding := admissioncontract.Finding{Advisory: true, Code: "cpu_request", Path: "build", Reason: "CPU request exceeds typical use", Remedy: "CPU request 1000m; typical use 80m"}
+	view.Findings = []admissioncontract.Finding{finding}
+	var err error
+	b.Runs[0].Prepared, err = admissioncontract.Seal(view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.Port.AcceptBatch(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.Port.LookupRun(t.Context(), []string{b.Repository}, view.RunID)
+	if err != nil || len(got.Findings) != 1 || got.Findings[0] != finding {
+		t.Fatal("accepted advisory missing", got, err)
+	}
+	got.Findings[0].Reason = "caller mutation"
+	again, err := f.Port.LookupRun(t.Context(), []string{b.Repository}, view.RunID)
+	if err != nil || len(again.Findings) != 1 || again.Findings[0] != finding {
+		t.Fatal("caller changed accepted advisory", again, err)
+	}
 }

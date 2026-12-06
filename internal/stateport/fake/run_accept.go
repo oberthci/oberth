@@ -2,6 +2,7 @@ package fake
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -127,6 +128,7 @@ func applyFakeAdmission(r *stateport.Run, a stateport.Acceptance) error {
 		}
 		r.ID = v.RunID
 		r.Admission = v
+		r.Findings = slices.Clone(v.Findings)
 		r.HasAdmission = true
 		r.Total = len(v.Plan.Entries)
 		r.Exact = v.Plan.Exact

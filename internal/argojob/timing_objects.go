@@ -225,6 +225,12 @@ func (t *timingOwner) workflowNode(event argowatch.NativeObservation, w *wf.Work
 		}
 	}
 	value = bindPendingPods(value, index, pending)
+	receipt := wrapperCPUResult(w, node)
+	for i := range value.Attempts {
+		if value.Attempts[i].NodeID == node.ID {
+			recordCPUUsage(receipt, &value.Attempts[i])
+		}
+	}
 	d := diagnose(node, nil, false, nodeTemplate(w, node, admissioncontract.MaxNestingDepth))
 	t.cause(&value, event, timingCause{node: node.ID, cause: nativeCause(d.reason), message: node.Message})
 	t.commitRow(path, before, value, event)

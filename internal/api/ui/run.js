@@ -55,6 +55,7 @@ function runHeader(run, actions, open) {
  return [row,
   run.selected_file ? summaryLine("Workflow: " + run.selected_file, "run-file") : null,
   runReason(run),
+  ...(run.findings || []).filter(f => f.advisory).map((f, index) => summaryLine("Warning · " + f.path + " · " + f.reason + " · " + f.remedy, "run-warning-" + index)),
   run.assistance_exclusion ? summaryLine(run.assistance_exclusion.reason + " · " + assistStep(run.assistance_exclusion.step), "run-exclusion") : null,
   h("div", {class: "run-meta muted"}, h("div", {class: "run-metadata"}, h("span", {class: "run-ref", title: run.repo + " · " + refName(run.ref)}, run.repo + " · " + refName(run.ref)), runIdentity(run), origin ? h("span", {class: "meta-extra", "aria-label": "Started by"}, " · " + origin) : null,
    h("span", {class: "meta-extra"}, " · ", run.started_at ? "Started " : "Created ", h("time", {datetime: run.started_at || run.created_at, title: fullTimes(run)}, time(run.started_at || run.created_at)))), runDetail(run, open, origin))].filter(Boolean);

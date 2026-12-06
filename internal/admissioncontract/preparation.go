@@ -39,6 +39,8 @@ func ScheduleParent(mode Mode, trigger model.RunTrigger) bool {
 }
 
 type PrepareHooks struct {
+	// TypicalCPU supplies median observed cores by step name; absence omits advice.
+	TypicalCPU func(context.Context, []string) map[string]float64
 	// NodeAllocatable reads cached maxima, without native I/O. Missing evidence omits resource advisories.
 	NodeAllocatable func() core.ResourceList
 	// OfflineValidation defers installation-dependent checks for the local CLI.

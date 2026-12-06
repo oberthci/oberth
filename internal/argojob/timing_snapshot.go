@@ -26,4 +26,7 @@ func (e *Executor) timingSnapshot(tracking *tracking, workflow *wf.Workflow, pod
 		event.Object = pod
 		owner.object(event)
 	}
+	// An output can arrive before its independently watched Pod identity.
+	event.Source = "workflow"
+	owner.snapshotCPU(workflow, event)
 }

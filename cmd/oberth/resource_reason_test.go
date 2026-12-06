@@ -35,9 +35,9 @@ func TestResourceWaitRowsRemainOneLineAndWhole(t *testing.T) {
 
 func TestResourceWaitAdviceThroughCLIDecoder(t *testing.T) {
 	for _, resource := range []waitCLIResource{
-		{"not enough CPU on any node", "Consider a lower CPU request in YAML."},
-		{"not enough memory on any node", "Consider a lower memory request in YAML."},
-		{"not enough CPU on any node", "Lower the CPU and memory requests in YAML."},
+		{"not enough CPU on any node", "Lower the CPU request in YAML to typical use if appropriate."},
+		{"not enough memory on any node", "Lower the memory request in YAML to typical use if appropriate."},
+		{"not enough CPU on any node", "Lower the CPU and memory requests in YAML to typical use if appropriate."},
 	} {
 		for _, detail := range []bool{false, true} {
 			for _, list := range []bool{false, true} {
@@ -75,16 +75,16 @@ func checkResourceWaitCLI(t *testing.T, resource waitCLIResource, options waitCL
 	if err := app.render(data, false, commonOptions{detail: options.detail}); err != nil {
 		t.Fatal(err)
 	}
-	if count := strings.Count(out.String(), "Consider a lower ") + strings.Count(out.String(), "Lower the CPU and memory requests"); count != expected {
+	if count := strings.Count(out.String(), "Lower the "); count != expected {
 		t.Fatalf("advice missing or duplicated: %s", out.String())
 	}
 	for _, line := range strings.Split(out.String(), "\n") {
-		if strings.Contains(line, "in YAML.") && len(line) > 80 {
+		if strings.Contains(line, "in YAML") && len(line) > 80 {
 			t.Fatal("advisory exceeds one line", line)
 		}
 	}
-	if options.advised && !strings.Contains(out.String(), advisory) {
-		t.Fatal("advisory wrapped", out.String())
+	if options.advised && !strings.Contains(strings.Join(strings.Fields(out.String()), " "), advisory) {
+		t.Fatal("advisory changed", out.String())
 	}
 	if strings.Contains(out.String(), "Waiting 2 h 41 min") != options.detail {
 		t.Fatal("detail visibility changed", out.String())

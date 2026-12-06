@@ -78,6 +78,9 @@ func boundTimingIdentities(t *stepmodel.NativeTiming) {
 			t.Omitted.Identities++
 		}
 		for j := range a.Containers {
+			if cpu := a.Containers[j].CPU; cpu != nil && !cpu.Valid() {
+				a.Containers[j].CPU = nil
+			}
 			if len(a.Containers[j].Name) > 63 {
 				a.Containers[j] = stepmodel.NativeContainerTiming{}
 				t.Omitted.Containers++

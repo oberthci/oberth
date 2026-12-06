@@ -74,14 +74,12 @@ func resourceWaitAdvisory(v stepmodel.RunSummary, now time.Time) string {
 	if terminal(v.Status) || !stepmodel.ResourceWait(v.DisplayReason) || v.Diagnostic == nil || v.Diagnostic.ResourceWait == nil || now.Sub(v.Diagnostic.ResourceWait.Since) <= 30*time.Minute {
 		return ""
 	}
-	if bothResourceShortages(v.Diagnostic.Constraints) {
-		return "Lower the CPU and memory requests in YAML."
-	}
-	name := "memory"
-	if v.Diagnostic.ResourceWait.Resource == "cpu" {
-		name = "CPU"
-	}
-	return "Consider a lower " + name + " request in YAML."
+	return resourceWaitRequestAdvice(v.Diagnostic)
+}
+
+func resourceWaitRequestAdvice(d *stepmodel.NativeDiagnostic) string {
+	both := bothResourceShortages(d.Constraints)
+	return stepmodel.ResourceRequestAdvice(both || d.ResourceWait.Resource == "cpu", both || d.ResourceWait.Resource == "memory")
 }
 
 func bothResourceShortages(constraints []string) bool {

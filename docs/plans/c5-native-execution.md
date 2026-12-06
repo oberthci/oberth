@@ -365,3 +365,15 @@ TestErrorRetryWrapperHoldsFirstFailedExit and TestErrorOnlyRetriesDiscoverEveryF
 verify immediate hold and native discovery on every error-retry attempt.
 
 Original command launch errors also enter the same generation-one hold with exit 127; fixing the executable permits the saved command to rerun. TestAssistCommandLaunchFailureArming and TestHoldOriginalLaunchFailureCanBeFixed cover missing executables, permissions, interpreter errors and repeated failures. Cancellation and owner setup failures still terminate normally.
+
+### Original-command CPU receipt
+
+The existing assist wrapper reads its own cgroup v2 cpu.stat usage_usec before
+and after the original authored command, with no collector process, sidecar,
+mount, capability or RBAC addition. It exports CPU seconds and command wall
+seconds through the existing hold output on success and failure, preserving
+them across a later hold result. Missing, unreadable, invalid or v1 counters
+produce no sample. Failed command launches still hold for repair and supply no CPU sample.
+Holds and assisted reruns do not enter that interval. Native
+timing accepts only a declared wrapper output matched to its observed Pod UID.
+TestCPUWrapperReadsFakeStatAroundCommand and TestCPUReceiptRequiresWrapperAndPodIdentity guard collection.

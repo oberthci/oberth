@@ -75,6 +75,7 @@ func (p Policy) admitRequest(ctx context.Context, wf *wfv1.Workflow, r admission
 	g.offlineValidation = hooks.OfflineValidation
 	g.build()
 	g.admit()
+	g.cpuWarnings(hooks.TypicalCPU)
 	if hooks.NodeAllocatable != nil {
 		g.resourceWarnings(hooks.NodeAllocatable())
 	}

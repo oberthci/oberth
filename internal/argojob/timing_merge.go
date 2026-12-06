@@ -48,6 +48,9 @@ func mergeTimingContainers(old, current []stepmodel.NativeContainerTiming) []ste
 			continue
 		}
 		c := &old[index]
+		if next.CPU != nil {
+			c.CPU = new(*next.CPU)
+		}
 		c.Started = retainedTimingEndpoint(c.Started, next.Started)
 		c.Finished = retainedTimingEndpoint(c.Finished, next.Finished)
 		c.CommandStarted = retainedTimingEndpoint(c.CommandStarted, next.CommandStarted)

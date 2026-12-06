@@ -85,7 +85,7 @@ func checkResourceWaitRead(t *testing.T, resource waitReadResource, tc waitReadA
 	want := fmt.Sprintf("Waiting %s for %s %s; an observed node has %s allocatable.", tc.duration, resource.quantity, resource.name, resource.allocatable)
 	advisory := ""
 	if tc.advisory {
-		advisory = "Consider a lower " + resource.name + " request in YAML."
+		advisory = "Lower the " + resource.name + " request in YAML to typical use if appropriate."
 	}
 	for _, v := range []apicontract.RunRecord{list.Runs[0], get} {
 		requireResourceWaitRead(t, v, want, advisory)
@@ -218,7 +218,7 @@ func TestResourceWaitAdvisoryNamesBothConstraints(t *testing.T) {
 			}
 			want := ""
 			if age > 30*time.Minute {
-				want = "Lower the CPU and memory requests in YAML."
+				want = "Lower the CPU and memory requests in YAML to typical use if appropriate."
 			}
 			for _, v := range []apicontract.RunRecord{list.Runs[0], get} {
 				if v.Advisory != want {

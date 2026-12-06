@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"k8s.io/utils/clock"
 )
 
@@ -42,6 +43,8 @@ type holdRuntime struct {
 	cwd             string
 	commandEnv      []string
 	commandDuration time.Duration
+	cpu             *stepmodel.CPUUsage
+	cpuStatPath     string
 }
 type holdConfig struct {
 	attempt, limit int64
@@ -149,9 +152,11 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 	go r.serve(ctx)
 	r.cwd, _ = os.Getwd()
 	r.commandEnv = os.Environ()
+	cpuStart, cpuKnown := readCPUStat(r.cpuStatPath)
 	started := r.now()
-	code, canceled := r.runOriginal(ctx, argv, streams)
+	code, canceled, launched := r.runOriginal(ctx, argv, streams)
 	r.commandDuration = max(0, r.now().Sub(started))
+	r.finishCPUUsage(cpuStart, cpuKnown && launched, canceled, c.uid)
 	if code == 0 || c.attempt != c.limit || canceled || r.canceled(ctx) {
 		return code
 	}
@@ -159,13 +164,14 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 	return r.hold(ctx, c, code, streams.Err)
 }
 
-func (r holdRuntime) runOriginal(ctx context.Context, argv []string, streams HoldIO) (int, bool) {
+func (r holdRuntime) runOriginal(ctx context.Context, argv []string, streams HoldIO) (int, bool, bool) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.In, streams.Out, streams.Err
 	if err := cmd.Start(); err != nil {
-		return holdDiagnostic(streams.Err, 127, err), false
+		return holdDiagnostic(streams.Err, 127, err), false, false
 	}
-	return r.waitOriginal(ctx, cmd)
+	code, canceled := r.waitOriginal(ctx, cmd)
+	return code, canceled, true
 }
 func routineHoldSignal(s os.Signal) bool {
 	switch s {

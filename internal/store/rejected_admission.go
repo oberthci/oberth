@@ -38,6 +38,7 @@ func applyAdmission(run *stateport.Run, input stateport.Acceptance) {
 	if input.Prepared != nil {
 		run.HasAdmission = true
 		run.Admission = input.Prepared.View()
+		run.Findings = append([]admissioncontract.Finding(nil), run.Admission.Findings...)
 		run.ID = run.Admission.RunID
 		run.LogicalStepCounts = stepmodel.LogicalStepCounts{Total: len(run.Admission.Plan.Entries), Exact: run.Admission.Plan.Exact,
 			Pending: len(run.Admission.Plan.Entries)}

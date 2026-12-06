@@ -63,6 +63,9 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	if err := writeWrapped(out, "Run "+publicText(run["id"])+"  "+publicText(run["status"])); err != nil {
 		return err
 	}
+	if err := renderRunFindings(out, run); err != nil {
+		return err
+	}
 	if err := renderRunFacts(out, run, detail); err != nil {
 		return err
 	}
@@ -88,6 +91,22 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	}
 
 	return writeWrapped(out, "Logs: oberth log "+publicText(run["id"]))
+}
+
+func renderRunFindings(out io.Writer, run map[string]any) error {
+	findings, _ := run["findings"].([]any)
+	for _, value := range findings {
+		finding, _ := value.(map[string]any)
+		if finding["advisory"] != true {
+			continue
+		}
+		for _, line := range []string{"Warning " + publicText(finding["path"]) + ": " + publicText(finding["reason"]), publicText(finding["remedy"])} {
+			if _, err := fmt.Fprintln(out, strings.ReplaceAll(safeDisplay(line), "\n", " ")); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // renderRunFacts shows where the run came from beside what it ran; assistance

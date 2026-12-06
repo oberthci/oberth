@@ -315,3 +315,14 @@ in the transaction. Graph edits check children with EXISTS; other edits do not
 scan children. Closing refuses open descendants; deletion refuses linked children.
 Scoped list rows and counts share JSON descendant and label predicates, excluding
 milestones unless explicitly requested. Backups preserve the workspace fields.
+
+### CPU sample history
+
+Optional CPU seconds and wall seconds live in native_timing JSON and follow its
+existing bounds, backup and 30-day retention; no schema migration is required.
+History uses five valid samples from distinct finished runs scoped by repository
+and projected step name. If a name repeats in a run, select its first path and
+latest measured native attempt. Missing samples never become zero. Accepted
+advisory findings also persist in the existing runs.findings column so scoped
+metadata reads need no workflow body. TestCPUHistoryUsesFiveFinishedRepositoryStepSamples
+and TestCPUAdvisoryPersistsWithoutLoadingAdmission guard those reads and writes.

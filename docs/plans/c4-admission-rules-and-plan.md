@@ -138,7 +138,7 @@ containers keep separate log selectors within native attempt evidence.
   priority, retries and optional deadlines. Workflow podPriorityClassName aliases oberth-run-release/promotion/qualification/lint resolve to the installation class before sealing. Native Workflow/Pod priority mismatches and unmanaged class references produce bounded advisories after defaults merge; other native fields and intentional serialization remain authored. Installed run classes use Never preemption; custom classes remain the operator's responsibility. Mutex names must be literal
   `<upstream>/<organization>/<repository>/<lock>` for the run's repository; mutex namespaces must be omitted. Offline validation without a repository checks only the mutex shape, with nonempty literal parts.
   Mutexes on a Steps/DAG template or the workflow produce a non-blocking advisory naming the declaration and suggesting leaf locks; admission preserves the authored lock.
-  Semaphores are refused in every workflow and template carrier; capacity uses requests and affinity, exclusivity uses repository mutexes. No CPU math, capacity queue, numeric resource grant,
+  Semaphores are refused in every workflow and template carrier; capacity uses requests and affinity, exclusivity uses repository mutexes. No scheduling CPU math, capacity queue, numeric resource grant,
   release lock or C4 run cap; the sole run cap belongs to Argo globally.
 - Validate exact grant audiences and main-only read-only token mounts. Projections
   expire in 600–3600 seconds; the store login token is mounted under the reserved
@@ -270,3 +270,12 @@ the OnError DAG. TestHoldRetryPolicyMatchesPinnedController checks transient fai
 TestAssistZeroRetryLimitArming and TestHoldZeroRetryMatchesPinnedController cover canonical zero limits, effective ancestry and native no-replay decisions with backoff. TestHoldZeroRetryLimitNeedsCanonicalProof refuses noncanonical and overflowing strings. TestHoldSharedVolumeZeroRetryOrdering preserves secret storage ordering.
 
 TestAssistFalseRetryExpressionArming and TestHoldFalseRetryExpressionNeedsNativeProof cover the same disabled-retry path without interpreting other authored expressions.
+
+### Observed CPU request advice
+
+Admission may warn when the wrapped command container requests more than 250m CPU and more than twice
+the median CPU/wall ratio of its latest five finished samples from distinct
+runs in the same repository with the same step name. Missing history omits
+the advisory. It never refuses admission, changes requests or warns on memory.
+The bounded reason and numeric detail use the existing advisory finding path.
+CPU advice and scheduling waits share one YAML request remedy formatter.

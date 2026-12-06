@@ -17,6 +17,7 @@ func TestHookSignatures(t *testing.T) {
 		name      string
 		signature reflect.Type
 	}{
+		{"TypicalCPU", reflect.TypeFor[func(context.Context, []string) map[string]float64]()},
 		{"NodeAllocatable", reflect.TypeFor[func() core.ResourceList]()},
 		{"OfflineValidation", reflect.TypeFor[bool]()},
 		{"LoginAudience", reflect.TypeFor[string]()},

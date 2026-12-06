@@ -254,7 +254,7 @@ wiring.
   Required native configuration and plugin registration fail closed. Argo is required.
 - [C9 invariant 7](c9-install-and-upgrade.md#invariants) owns the policy floor,
   egress and review defaults. C11 passes explicit choices through.
-  There is no CPU math, disk gate or application run cap; Argo owns the global cap.
+  There is no scheduling CPU math, disk gate or application run cap; Argo owns the global cap.
 - Local audit always runs. Local chain checks run on reads and backup.
   Mutations atomically save their audit record without chain verification.
 - Operation deadlines include child I/O, reads and waits. Mounted identities
@@ -373,3 +373,9 @@ the last hold, confirms its final digest and shows it to the person before one f
 Push that commit with oberth.run=1; only the ordinary exact-commit
 pass can promote. Never print secrets, credential files or the environment during assistance.
 Keep messages complete within 40/80/120; the single C5 release gate enables branch assist by default.
+
+### Run request advisories
+
+Admission/plan output, run get and the run page show recorded request advisories
+as separate warning rows, preserving the run and step statuses. Reasons and
+numeric CPU detail remain separate; no scheduler or request editor is added.

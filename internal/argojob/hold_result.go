@@ -9,6 +9,7 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 )
 
@@ -17,10 +18,11 @@ const holdResultPath = holdState + "/result.json"
 // A native output preserves the final receipt after the helper socket closes,
 // without replacing the authored command's termination message or outputs.
 type holdTerminalResult struct {
-	PodUID     string            `json:"pod_uid"`
-	Generation int64             `json:"generation"`
-	Outcome    string            `json:"outcome"`
-	Result     *model.HoldResult `json:"result,omitempty"`
+	CPU        *stepmodel.CPUUsage `json:"cpu,omitempty"`
+	PodUID     string              `json:"pod_uid"`
+	Generation int64               `json:"generation"`
+	Outcome    string              `json:"outcome"`
+	Result     *model.HoldResult   `json:"result,omitempty"`
 }
 
 func addHoldResultOutput(t *wf.Template) {
@@ -33,7 +35,7 @@ func addHoldResultOutput(t *wf.Template) {
 
 func (o *holdOwner) saveResult() {
 	o.mu.Lock()
-	result := holdTerminalResult{PodUID: o.config.uid, Generation: o.generation, Outcome: o.outcome}
+	result := holdTerminalResult{PodUID: o.config.uid, Generation: o.generation, Outcome: o.outcome, CPU: o.runtime.cpu}
 	if receipt, ok := o.results[o.generation]; ok {
 		result.Result = &receipt
 		if receipt.Outcome == "passed" {
@@ -43,11 +45,15 @@ func (o *holdOwner) saveResult() {
 		result.Result = &receipt
 	}
 	o.mu.Unlock()
+	saveTerminalResult(o.runtime.root, result)
+}
+
+func saveTerminalResult(root string, result holdTerminalResult) {
 	body, err := json.Marshal(result)
 	if err != nil {
 		return
 	}
-	file, err := os.CreateTemp(o.runtime.root, ".result-")
+	file, err := os.CreateTemp(root, ".result-")
 	if err != nil {
 		return
 	}
@@ -59,7 +65,7 @@ func (o *holdOwner) saveResult() {
 	}
 	closed := file.Close()
 	if err == nil && closed == nil {
-		_ = os.Rename(file.Name(), filepath.Join(o.runtime.root, "result.json"))
+		_ = os.Rename(file.Name(), filepath.Join(root, "result.json"))
 	}
 }
 

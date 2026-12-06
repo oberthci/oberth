@@ -1,0 +1,174 @@
+package argojob
+
+import (
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+	"time"
+
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/stepmodel"
+	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+type cpuWrapperCase struct {
+	name, before, after string
+	code                int
+	known               bool
+	seconds             float64
+}
+
+func TestCPUWrapperReadsFakeStatAroundCommand(t *testing.T) {
+	for _, tc := range []cpuWrapperCase{
+		{"measured", "usage_usec 100\n", "usage_usec 1600100\n", 0, true, 1.6},
+		{"failed command", "usage_usec 100\n", "usage_usec 800100\n", 7, true, .8},
+		{"authored exit 127", "usage_usec 100\n", "usage_usec 800100\n", 127, true, .8},
+		{"idle", "usage_usec 100\n", "usage_usec 100\n", 0, true, 0},
+		{"v1", "nr_periods 1\n", "nr_periods 2\n", 0, false, 0},
+		{"malformed", "usage_usec invalid\n", "usage_usec 2\n", 0, false, 0},
+		{"decreased", "usage_usec 100\n", "usage_usec 2\n", 0, false, 0},
+		{"missing end", "usage_usec 100\n", "", 0, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkCPUWrapper(t, tc)
+		})
+	}
+	if _, known := readCPUStat(filepath.Join(t.TempDir(), "unreadable")); known {
+		t.Fatal("missing stat became zero")
+	}
+}
+
+func checkCPUWrapper(t *testing.T, tc cpuWrapperCase) {
+	t.Helper()
+
+	r, clock := testHoldRuntime(t)
+	r.cpuStatPath = filepath.Join(r.root, "cpu.stat")
+	if err := os.WriteFile(r.cpuStatPath, []byte(tc.before), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.now = func() time.Time { now := clock.Now(); clock.advance(10 * time.Second); return now }
+	env := r.env
+	r.env = func(key string) string {
+		if key == "OBERTH_HOLD_ATTEMPT" {
+			return "1"
+		}
+		return env(key)
+	}
+	command := []string{"sh", "-c", "printf '%s' \"$2\" > \"$1\"; exit \"$3\"", "sh", r.cpuStatPath, tc.after, strconv.Itoa(tc.code)}
+	if code := r.run(t.Context(), command, HoldIO{Out: io.Discard, Err: io.Discard}); code != tc.code {
+		t.Fatal("authored exit changed", code)
+	}
+	checkWrapperCPUResult(t, r.root, tc)
+}
+
+func TestCPULaunchFailureHasNoSample(t *testing.T) {
+	for _, kind := range []string{"missing", "permission", "interpreter"} {
+		t.Run(kind, func(t *testing.T) {
+			r, clock := testHoldRuntime(t)
+			r.cpuStatPath = filepath.Join(r.root, "cpu.stat")
+			if err := os.WriteFile(r.cpuStatPath, []byte("usage_usec 100\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			r.now = func() time.Time { now := clock.Now(); clock.advance(time.Second); return now }
+			env := r.env
+			r.env = func(key string) string {
+				if key == "OBERTH_HOLD_ATTEMPT" {
+					return "1"
+				}
+				return env(key)
+			}
+			if code := r.run(t.Context(), []string{brokenLaunchCommand(t, kind)}, HoldIO{Err: io.Discard}); code != 127 {
+				t.Fatal("launch failure lost exit", code)
+			}
+			checkWrapperCPUResult(t, r.root, cpuWrapperCase{known: false})
+		})
+	}
+}
+
+func checkWrapperCPUResult(t *testing.T, root string, tc cpuWrapperCase) {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(root, "result.json"))
+	if !tc.known {
+		if !os.IsNotExist(err) {
+			t.Fatal("missing counter was reported", string(body), err)
+		}
+		return
+	}
+	var result holdTerminalResult
+	if err != nil || json.Unmarshal(body, &result) != nil || result.CPU == nil || result.CPU.CPUSeconds != tc.seconds || result.CPU.WallSeconds != 10 || result.PodUID != "uid" {
+		t.Fatal(string(body), err)
+	}
+}
+
+func TestCPUTimingSnapshotJoinsOutputBeforePod(t *testing.T) {
+	e, tr, m, w := timingFixture(t)
+	w.Spec.Templates[0].Container.Command = []string{"true"}
+	if err := wrapHold(&w.Spec.Templates[0], nativebinding.Preparation{HelperImage: "helper", HoldTTL: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	node := w.Status.Nodes["n"]
+	body, err := json.Marshal(holdTerminalResult{PodUID: "pod-one", CPU: &stepmodel.CPUUsage{CPUSeconds: .8, WallSeconds: 10}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	node.Outputs = &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(string(body))}}}
+	w.Status.Nodes["n"] = node
+	e.timingSnapshot(tr, w, nil)
+	p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: "pod", Namespace: "ci", UID: "pod-one", Annotations: map[string]string{"workflows.argoproj.io/node-id": "n", "workflows.argoproj.io/node-name": "workflow.build"}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}, Status: core.PodStatus{ContainerStatuses: []core.ContainerStatus{{Name: "main"}}}}
+	e.timingSnapshot(tr, w, []*core.Pod{p})
+	if err := e.flushTiming(t.Context(), tr, true); err != nil {
+		t.Fatal(err)
+	}
+	value := m.writes[len(m.writes)-1].Steps["build"]
+	if len(value.Attempts) != 1 || len(value.Attempts[0].Containers) != 1 || value.Attempts[0].Containers[0].CPU == nil || value.Attempts[0].Containers[0].CPU.CPUSeconds != .8 {
+		t.Fatal("output/Pod reordering lost CPU sample", value)
+	}
+	copy := value.Clone()
+	copy.Attempts[0].Containers[0].CPU.CPUSeconds = 100
+	if value.Attempts[0].Containers[0].CPU.CPUSeconds != .8 {
+		t.Fatal("clone shared sample")
+	}
+}
+
+func TestCPUReceiptRequiresWrapperAndPodIdentity(t *testing.T) {
+	for _, kind := range []string{"valid", "wrong pod", "unwrapped", "bad wall", "bad cpu", "replacement", "restart"} {
+		t.Run(kind, func(t *testing.T) {
+			w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{Command: []string{"true"}}}}}}
+			if err := wrapHold(&w.Spec.Templates[0], nativebinding.Preparation{HelperImage: "helper", HoldTTL: time.Minute}); err != nil {
+				t.Fatal(err)
+			}
+			result := holdTerminalResult{PodUID: "pod", CPU: &stepmodel.CPUUsage{CPUSeconds: .8, WallSeconds: 10}}
+			node := wf.NodeStatus{ID: "n", TemplateName: "build", Type: wf.NodeTypePod}
+			attempt := stepmodel.NativeAttemptTiming{PodUID: "pod", Containers: []stepmodel.NativeContainerTiming{{Name: "main"}}}
+			switch kind {
+			case "wrong pod":
+				result.PodUID = "other"
+			case "unwrapped":
+				w.Spec.Templates[0].Container.Command = []string{"true"}
+			case "bad wall":
+				result.CPU.WallSeconds = 0
+			case "bad cpu":
+				result.CPU.CPUSeconds = -1
+			case "replacement":
+				node.FailedPodRestarts = 1
+			case "restart":
+				attempt.Containers[0].Restart = 1
+			}
+			body, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			node.Outputs = &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(string(body))}}}
+			w.Status.Nodes = wf.Nodes{"n": node}
+			recordCPUUsage(wrapperCPUResult(w, node), &attempt)
+			if (attempt.Containers[0].CPU != nil) != (kind == "valid") {
+				t.Fatal("receipt fence failed", attempt)
+			}
+		})
+	}
+}

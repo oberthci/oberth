@@ -31,6 +31,7 @@ func (a NativeAttemptTiming) clone() NativeAttemptTiming {
 	a.Containers = slices.Clone(a.Containers)
 	for i := range a.Containers {
 		c := &a.Containers[i]
+		c.CPU = clonePointer(c.CPU)
 		c.Started, c.Finished = clonePointer(c.Started), clonePointer(c.Finished)
 		c.CommandStarted, c.CommandFinished = clonePointer(c.CommandStarted), clonePointer(c.CommandFinished)
 	}
