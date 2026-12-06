@@ -10,6 +10,9 @@ import (
 type schemaMigration struct {
 	baseline string
 	apply    func(context.Context, *sql.Tx) error
+	// batch runs after installation commits, before the version advances.
+	// It must be bounded and restartable with either source or installed layout.
+	batch func(context.Context, *sql.DB) error
 }
 
 type schemaDefinition struct {
@@ -34,7 +37,7 @@ func currentSchema() schemaDefinition {
 	}}, 16: {baseline: baseline16, apply: func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, assistStatsIndexes)
 		return err
-	}}, 17: {baseline: baseline17, apply: func(ctx context.Context, tx *sql.Tx) error {
+	}}, 17: {baseline: baseline17, batch: migratePayloads, apply: func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, payloadSchema)
 		return err
 	}}}}
@@ -81,39 +84,110 @@ func (d schemaDefinition) checkMigrations(number int) error {
 	return nil
 }
 
-// Small schema steps remain atomic; schema 18 converts large payloads in batches.
+// Consecutive small steps share a transaction; catalogued batch steps commit
+// their installation first and leave the source version until data work finishes.
+// Only the final transaction verifies the complete audit chain.
 func migrate(ctx context.Context, db *sql.DB, protocol stateport.Protocol, target schemaDefinition) error {
-	if target.number >= 18 {
-		number, err := readBoundProtocol(ctx, db, protocol)
+	number, err := readBoundProtocol(ctx, db, protocol)
+	if err != nil {
+		return err
+	}
+	if number > target.number {
+		return refuse(newerSchema, nil)
+	}
+	if err := target.checkMigrations(number); err != nil {
+		return err
+	}
+	for number < target.number {
+		segment, err := target.migrationSegment(number)
 		if err != nil {
 			return err
 		}
-		if number >= 18 {
-			return migrateAtomic(ctx, db, protocol, target)
+		final := segment.number == target.number
+		if target.migrations[number].batch != nil {
+			err = segment.migrateBatched(ctx, db, protocol, final)
+		} else {
+			err = segment.migrateAtomic(ctx, db, protocol, final)
 		}
-		if number < 17 {
-			previous := target
-			previous.number, previous.baseline = 17, baseline17
-			if err := migrate(ctx, db, protocol, previous); err != nil {
-				return err
-			}
-		}
-		payloadTarget := target
-		payloadTarget.number = 18
-		if target.number > 18 {
-			payloadTarget.baseline = target.migrations[18].baseline
-		}
-		if err := migratePayloads(ctx, db, protocol, payloadTarget); err != nil {
+		if err != nil {
 			return err
 		}
-		return migrateAtomic(ctx, db, protocol, target)
+		number = segment.number
 	}
+	return nil
+}
 
-	return migrateAtomic(ctx, db, protocol, target)
+func (d schemaDefinition) migrationSegment(number int) (schemaDefinition, error) {
+	end := number + 1
+	if d.migrations[number].batch == nil {
+		for end < d.number && d.migrations[end].batch == nil {
+			end++
+		}
+	}
+	layout, err := d.layout(end)
+	if err != nil {
+		return d, err
+	}
+	d.number, d.baseline = end, layout
+	return d, nil
+}
+
+// A batch's installed layout is its restart marker; the protocol records completion.
+func (d schemaDefinition) installBatch(ctx context.Context, db *sql.DB, protocol stateport.Protocol) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return databaseError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	number, err := readBoundProtocol(ctx, tx, protocol)
+	if err != nil {
+		return err
+	}
+	if number != d.number-1 {
+		return refuse(schema, nil)
+	}
+	step := d.migrations[number]
+	if err := checkLayout(ctx, tx, d.baseline); err != nil {
+		if err := checkLayout(ctx, tx, step.baseline); err != nil {
+			return err
+		}
+		if err := step.apply(ctx, tx); err != nil {
+			return databaseError(err)
+		}
+	}
+	return databaseError(tx.Commit())
+}
+
+func (d schemaDefinition) migrateBatched(ctx context.Context, db *sql.DB, protocol stateport.Protocol, final bool) error {
+	if err := d.installBatch(ctx, db, protocol); err != nil {
+		return err
+	}
+	if err := d.migrations[d.number-1].batch(ctx, db); err != nil {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return databaseError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	number, err := readBoundProtocol(ctx, tx, protocol)
+	if err != nil {
+		return err
+	}
+	if number != d.number-1 {
+		return refuse(schema, nil)
+	}
+	if err := advanceSchema(ctx, tx, d.number); err != nil {
+		return err
+	}
+	if err := d.validateMigration(ctx, tx, protocol, final); err != nil {
+		return err
+	}
+	return databaseError(tx.Commit())
 }
 
 // One immediate transaction covers the small steps and their final validation.
-func migrateAtomic(ctx context.Context, db *sql.DB, protocol stateport.Protocol, target schemaDefinition) error {
+func (target schemaDefinition) migrateAtomic(ctx context.Context, db *sql.DB, protocol stateport.Protocol, final bool) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return databaseError(err)
@@ -134,20 +208,28 @@ func migrateAtomic(ctx context.Context, db *sql.DB, protocol stateport.Protocol,
 			return err
 		}
 	}
+	if err := target.validateMigration(ctx, tx, protocol, final); err != nil {
+		return err
+	}
+	return databaseError(tx.Commit())
+}
+
+func (target schemaDefinition) validateMigration(ctx context.Context, tx *sql.Tx, protocol stateport.Protocol, final bool) error {
 	if err := checkLayout(ctx, tx, target.baseline); err != nil {
 		return err
 	}
 	if err := checkProtocol(ctx, tx, stateport.Options{Protocol: protocol, Schema: target.number}); err != nil {
 		return err
 	}
+	if !final {
+		return nil
+	}
 	verify := verifyAudit
 	if target.number < 18 {
 		verify = verifyMigrationAudit
 	}
-	if _, err := verify(ctx, tx, protocol.AuditDomain); err != nil {
-		return err
-	}
-	return databaseError(tx.Commit())
+	_, err := verify(ctx, tx, protocol.AuditDomain)
+	return err
 }
 
 func applyMigration(ctx context.Context, tx *sql.Tx, number int, step schemaMigration) error {
@@ -157,6 +239,10 @@ func applyMigration(ctx context.Context, tx *sql.Tx, number int, step schemaMigr
 	if err := step.apply(ctx, tx); err != nil {
 		return databaseError(err)
 	}
+	return advanceSchema(ctx, tx, number+1)
+}
+
+func advanceSchema(ctx context.Context, tx *sql.Tx, number int) error {
 	// The ordinary write fence is removed and restored within the same transaction.
 	var trigger string
 	if err := tx.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE name='protocol_immutable'`).Scan(&trigger); err != nil {
@@ -165,7 +251,7 @@ func applyMigration(ctx context.Context, tx *sql.Tx, number int, step schemaMigr
 	if _, err := tx.ExecContext(ctx, `DROP TRIGGER protocol_immutable`); err != nil {
 		return databaseError(err)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE protocol SET schema_number=? WHERE singleton=1`, number+1); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE protocol SET schema_number=? WHERE singleton=1`, number); err != nil {
 		return databaseError(err)
 	}
 	_, err := tx.ExecContext(ctx, trigger)

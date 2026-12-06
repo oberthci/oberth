@@ -1,11 +1,13 @@
 package store
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,12 +102,30 @@ func TestPayloadWritesShareCopiesAndStaySmall(t *testing.T) {
 	if encode(gotSchedule) != encode(prepared.View()) {
 		t.Fatal("writer changed public schedule admission")
 	}
+	// Removing a schedule does not own its shared blobs; run and audit readers
+	// must still resolve them, and retention keeps the same payload catalog.
+	requireOK(t, s.ForgetSchedule(t.Context(), repo.ID, schedule.ScheduleEntry))
+	assertRetainedPayloads(t, s, view, total)
 	actions, _, err := s.Audit(t.Context(), 0, 100)
 	requireOK(t, err)
 	for _, a := range actions {
 		if a.Action == "ci.argo.submit.binding" && a.ResourceID == "second" && a.Details != input.Actions[0].Details {
 			t.Fatal("writer changed audit details")
 		}
+	}
+}
+
+func assertRetainedPayloads(t *testing.T, s *Store, view admissioncontract.PreparedView, total int) {
+	t.Helper()
+	retainedRun, err := s.Run(t.Context(), view.RunID)
+	requireOK(t, err)
+	if encode(retainedRun.Admission) != encode(view) {
+		t.Fatal("schedule removal damaged a shared run payload")
+	}
+	var retained int
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM payloads`).Scan(&retained))
+	if retained != total {
+		t.Fatal("schedule removal deleted retained payloads", retained, total)
 	}
 }
 
@@ -139,9 +159,25 @@ func TestPayloadMigrationGoldenAndPreMigrationRestore(t *testing.T) {
 	if restored != report {
 		t.Fatal("restore changed archive report")
 	}
-	// Check before Open: Restore itself must migrate the staged archive.
+	archived := tar.NewReader(bytes.NewReader(archive.Bytes()))
+	header, err := archived.Next()
+	requireOK(t, err)
+	if header.Name != "oberth.sqlite" {
+		t.Fatal("archive fixture has no database first")
+	}
+	sourceBytes, err := io.ReadAll(archived)
+	requireOK(t, err)
+	restoredBytes, err := os.ReadFile(destination)
+	requireOK(t, err)
+	if !bytes.Equal(sourceBytes, restoredBytes) {
+		t.Fatal("restore rewrote archived database bytes")
+	}
+	// Restore keeps the source layout; only server Open migrates it.
 	db := pool(destination, "ro", testOptions(), 1)
-	requireOK(t, checkProtocol(t.Context(), db, options))
+	sourceOptions := options
+	sourceOptions.Schema = report.Schema
+	requireOK(t, checkProtocol(t.Context(), db, sourceOptions))
+	requireOK(t, checkLayout(t.Context(), db, baseline17))
 	requireOK(t, db.Close())
 	s, err := Open(t.Context(), destination, testOptions())
 	requireOK(t, err)

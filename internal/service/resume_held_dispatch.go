@@ -46,8 +46,12 @@ func (a *heldResumeAttempt) result(ctx context.Context, lease holdLease, err err
 
 func (s *Service) refuseHeldResume(ctx context.Context, actor string, lease holdLease, cause error) error {
 	reason := holdRefusalReason(cause)
-	if reason == "" || errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
+	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
 		return nil
+	}
+	if reason == "" {
+		// Internal failures still count, without retaining private error text.
+		reason = "resume unavailable"
 	}
 	current, err := s.c.Runs.LookupRun(ctx, nil, lease.run.ID)
 	if err != nil {

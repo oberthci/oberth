@@ -17,7 +17,6 @@ For an existing Oberth cluster, follow the
    ```sh
    oberth install --context <context> --url <https-url>
    ```
-
    With `--context` supplied, install uses defaults for omitted connection settings;
    it does not ask for an address. Supply `--ssh-port <port>` too if the default is unreachable.
    Add the printed public deploy key to your forge with write access.

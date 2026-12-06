@@ -56,3 +56,40 @@ func acceptHeldDispatch(ctx context.Context, q service.HoldResumption) (string, 
 	}
 	return id, q.BeforeDispatch(ctx)
 }
+
+func TestAcceptedResumeInternalFailureRecordsNoDispatch(t *testing.T) {
+	f := heldFixture(t)
+	failure := errors.New("private native transport error with credentials")
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		if _, err := q.BeforeResume(ctx); err != nil {
+			return err
+		}
+		return failure
+	}
+	if _, err := resumeLive(t, f, fixtureHold(runID)); !errors.Is(err, failure) {
+		t.Fatal(err)
+	}
+	refusals := internalResumeRefusalAudits(t, f.store.native.Audits(), failure.Error())
+	r, err := f.store.Run(t.Context(), runID)
+	if err != nil || refusals != 1 || r.Assistance.Count != 0 || len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].Cause == "dispatch_unknown" {
+		t.Fatal("internal refusal did not retain no-dispatch evidence", refusals, r.Assistance, err)
+	}
+}
+
+func internalResumeRefusalAudits(t *testing.T, rows []model.AuditAction, private string) int {
+	t.Helper()
+	refusals := 0
+	for _, row := range rows {
+		if strings.Contains(row.Details, private) {
+			t.Fatal("private failure leaked into audit")
+		}
+		var audit stateport.HoldAudit
+		if json.Unmarshal([]byte(row.Details), &audit) == nil && audit.Cycle != nil && audit.Cycle.Operation == "resume_refused" {
+			refusals++
+			if audit.RefusalReason != "resume unavailable" {
+				t.Fatal(audit)
+			}
+		}
+	}
+	return refusals
+}

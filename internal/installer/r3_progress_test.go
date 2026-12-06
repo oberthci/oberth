@@ -74,7 +74,16 @@ func TestDefaultReadinessWaitEndsAsSoonAsReady(t *testing.T) {
 	if checks != 3 || pauses != 2 {
 		t.Fatal("ready endpoint did not stop the wait", checks, pauses)
 	}
-	if installer.ReadinessTimeout != 10*time.Minute {
-		t.Fatal("readiness default is not ten minutes")
+	if installer.ReadinessTimeout != 30*time.Minute {
+		t.Fatal("readiness default is not thirty minutes")
+	}
+}
+
+func TestReadinessWaitCoversMigrationStartupProbe(t *testing.T) {
+	t.Parallel()
+	probe := serverDeployment(t, rendered(t, nil)).Spec.Template.Spec.Containers[0].StartupProbe
+	allowance := time.Duration(probe.PeriodSeconds) * time.Duration(probe.FailureThreshold) * time.Second
+	if installer.ReadinessTimeout != allowance {
+		t.Fatalf("CLI readiness wait %s differs from startup probe %s", installer.ReadinessTimeout, allowance)
 	}
 }

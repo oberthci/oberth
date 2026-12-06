@@ -5,6 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -25,11 +28,7 @@ func verifyMigrationAudit(ctx context.Context, tx *sql.Tx, domain string) (state
 // protocol remains 17. Committed rows are self-describing and rewriting them is
 // idempotent, so interruption simply restarts the bounded scan. No second layout
 // or reader survives after migration. VACUUM reclaims the freed overflow pages.
-func migratePayloads(ctx context.Context, db *sql.DB, protocol stateport.Protocol, target schemaDefinition) error {
-	needed, err := installPayloads(ctx, db, protocol, target)
-	if err != nil || !needed {
-		return err
-	}
+func migratePayloads(ctx context.Context, db *sql.DB) error {
 	for _, column := range []payloadColumn{
 		{"runs", "admission", "admission"},
 		{"receives", "binding", "receive"},
@@ -48,76 +47,46 @@ func migratePayloads(ctx context.Context, db *sql.DB, protocol stateport.Protoco
 			after = last
 		}
 	}
-	return finishPayloadMigration(ctx, db, protocol, target)
+	return vacuumPayloads(ctx, db, freeBytes)
 }
 
-func installPayloads(ctx context.Context, db *sql.DB, protocol stateport.Protocol, target schemaDefinition) (bool, error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return false, databaseError(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	number, err := readBoundProtocol(ctx, tx, protocol)
-	if err != nil {
-		return false, err
-	}
-	if number == target.number {
-		return false, checkLayout(ctx, tx, target.baseline)
-	}
-	if number != 17 {
-		return false, refuse(schema, nil)
-	}
-	var installed bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='payloads')`).Scan(&installed); err != nil {
-		return false, databaseError(err)
-	}
-	layout := baseline17
-	if installed {
-		layout = target.baseline
-	}
-	if err := checkLayout(ctx, tx, layout); err != nil {
-		return false, err
-	}
-	if _, err := verifyMigrationAudit(ctx, tx, protocol.AuditDomain); err != nil {
-		return false, err
-	}
-	if !installed {
-		if err := target.migrations[17].apply(ctx, tx); err != nil {
-			return false, databaseError(err)
+// VACUUM may hold a temporary database and a rebuilt database/WAL at once.
+// Estimate the compacted size from live pages, not the pre-dedup file size.
+func vacuumPayloads(ctx context.Context, db *sql.DB, free func(string) (int64, error)) error {
+	var pages, unused, pageSize int64
+	for _, query := range []struct {
+		sql   string
+		value *int64
+	}{
+		{"PRAGMA page_count", &pages}, {"PRAGMA freelist_count", &unused}, {"PRAGMA page_size", &pageSize},
+	} {
+		if err := db.QueryRowContext(ctx, query.sql).Scan(query.value); err != nil {
+			return databaseError(err)
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return false, databaseError(err)
+	var seq int
+	var name, path string
+	if err := db.QueryRowContext(ctx, "PRAGMA database_list").Scan(&seq, &name, &path); err != nil {
+		return databaseError(err)
 	}
-	return true, nil
-}
-
-func finishPayloadMigration(ctx context.Context, db *sql.DB, protocol stateport.Protocol, target schemaDefinition) error {
-	// Checkpoint between batches keeps the WAL bounded; VACUUM needs spare disk
-	// for one compact database, not memory proportional to the historical rows.
+	needed := 2 * (pages - unused) * pageSize
+	temporary := os.Getenv("SQLITE_TMPDIR")
+	if temporary == "" {
+		temporary = os.TempDir()
+	}
+	for _, directory := range []string{filepath.Dir(path), temporary} {
+		available, err := free(directory)
+		if err != nil {
+			return databaseError(err)
+		}
+		if available < needed {
+			return measuredRefusal(migrationSpace, fmt.Sprintf("VACUUM in %s: available %d bytes; required %d bytes.", directory, available, needed))
+		}
+	}
 	if _, err := db.ExecContext(ctx, `VACUUM`); err != nil {
 		return databaseError(err)
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return databaseError(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := checkLayout(ctx, tx, target.baseline); err != nil {
-		return err
-	}
-	if _, err := verifyAudit(ctx, tx, protocol.AuditDomain); err != nil {
-		return err
-	}
-	var trigger string
-	if err := tx.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE name='protocol_immutable'`).Scan(&trigger); err != nil {
-		return databaseError(err)
-	}
-	if _, err := tx.ExecContext(ctx, `DROP TRIGGER protocol_immutable;
-UPDATE protocol SET schema_number=18 WHERE singleton=1;`+trigger); err != nil {
-		return databaseError(err)
-	}
-	return databaseError(tx.Commit())
+	return nil
 }
 
 type payloadColumn struct{ table, column, kind string }

@@ -101,7 +101,7 @@ Workflows first (not adopted). Controller-restart step failures need `oberth run
 Profile backups use version/UTC time; copy off-machine. Success keeps three, failure keeps recovery.
 `--no-backup` opts out. Records bind cluster UID/revisions/versions and backup digest; completion/
 rollback audit versions/revision. Missing receipts leave success;
-use the printed audit command. If sealed, run `oberth unseal`, repeat upgrade. Wait up to 10 min;
+use the printed audit command. If sealed, run `oberth unseal`, repeat upgrade. Wait up to 30 min;
 on timeout check `oberth system status`; once ready `oberth upgrade` completes the record unchanged.
 For 18→19 use v0.30.19's verified CLI. Save the automatic database-only archive, `backup.agekey`
 and `rollback.json` under `~/.config/oberth/<profile>/`; copy all off-machine. See recovery below.

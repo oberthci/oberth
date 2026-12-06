@@ -29,11 +29,11 @@ func TestUpgradeBudgetStartsAfterApproval(t *testing.T) {
 	stop := errors.New("stop at approved revalidation")
 	charts := &upgradeBudgetChart{ChartPort: f.charts, t: t, out: &out, stop: stop}
 	f.session.engine.Charts = charts
-	f.session.engine.Timeout = 30 * time.Minute
+	f.session.engine.Timeout = installer.ReadinessTimeout + 20*time.Minute
 	applies := len(f.charts.Applies)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	reference, stopReference := context.WithTimeout(ctx, 20*time.Minute)
+	reference, stopReference := context.WithTimeout(ctx, installer.ReadinessTimeout+10*time.Minute)
 	defer stopReference()
 	charts.earliest, _ = reference.Deadline()
 	err := f.session.changeInstallation(ctx, strings.NewReader(""), &out)
@@ -72,7 +72,7 @@ func (c *upgradeBudgetChart) Read(ctx context.Context, namespace string) (instal
 		c.approved = true
 		shift := deadline.Sub(c.earliest)
 		if !bounded || shift < 0 || shift > time.Minute {
-			c.t.Error("approved upgrade lacks its full twenty-minute budget", bounded, shift)
+			c.t.Error("approved upgrade lacks its full post-approval budget", bounded, shift)
 		}
 		return installer.History{}, c.stop
 	}

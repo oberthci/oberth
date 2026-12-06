@@ -408,6 +408,17 @@ def enum_catalogues():
     return events, enums
 
 
+class PayloadRetentionDocumentation(unittest.TestCase):
+    def test_schedule_pruning_explains_payload_lifetime_and_cost(self):
+        text = " ".join((ROOT / "docs/operations.md").read_text().split())
+        for phrase in ("Shared payloads remain for the database lifetime",
+                       "including after schedule pruning",
+                       "runs, receipts and immutable audit details share digests",
+                       "unreferenced blobs keep consuming disk without reference accounting"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+
 class DocumentationCommands(unittest.TestCase):
     maxDiff = None
 

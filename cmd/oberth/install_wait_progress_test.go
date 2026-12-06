@@ -20,7 +20,7 @@ func TestUpgradeAnnouncesWaitingBeforeProbingOnce(t *testing.T) {
 	var out bytes.Buffer
 	checks := 0
 	f.session.engine.CheckEndpoint = func(context.Context, installer.Profile) error {
-		if strings.Count(out.String(), "waiting for server (up to 600 s)\n") != 1 {
+		if strings.Count(out.String(), "waiting for server (up to 1800 s)\n") != 1 {
 			t.Fatal("waiting was not printed exactly once before probing", out.String())
 		}
 		checks++

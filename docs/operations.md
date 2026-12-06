@@ -7,6 +7,9 @@ results never authorize an upgrade, rollback or restart. Inspect the reported co
 keep observing runs in flight. Maintenance needs explicit authorization for its target and changes
 after reviewing active runs. k3s >=1.32: [recipe](../hack/capacity/README.md#s1a-host-profile).
 Schema 17 → 16: restore the pre-upgrade backup before starting the older server.
+Shared payloads remain for the database lifetime, including after schedule pruning:
+schedules, runs, receipts and immutable audit details share digests. Pruning one owner
+cannot prove a blob unused; unreferenced blobs keep consuming disk without reference accounting.
 ## Read a failure
 ```sh
 oberth run list

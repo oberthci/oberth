@@ -122,13 +122,7 @@ func (b *Backup) Restore(ctx context.Context, request stateport.RestoreRequest, 
 		return report, err
 	}
 	path := filepath.Join(stage, "oberth.sqlite")
-	// A current-version restore verifies the archived schema before upgrading the
-	// private staged database. Explicit old-schema recovery remains exact.
-	if request.Options.Schema == Schema && report.Schema < Schema {
-		if err := migrateRestored(ctx, path, request.Options.Protocol); err != nil {
-			return report, err
-		}
-	}
+	// Publish the verified archive unchanged; server startup owns migration.
 	// Pins go first: the database link is the restore's commit point, and a
 	// retry after a failure here may replace them.
 	if err = restoreHostPins(destination, pins); err != nil {
@@ -216,11 +210,4 @@ func (b *Backup) publishRestore(ctx context.Context, path, destination string) e
 		parentSync = b.syncParent
 	}
 	return errors.Join(parentSync(filepath.Dir(destination)), ctx.Err())
-}
-
-// Upgrade only the staged database; no live store workers or clock are needed.
-func migrateRestored(ctx context.Context, path string, protocol stateport.Protocol) error {
-	db := pool(path, "rw", Options{}, 1)
-	err := migrate(ctx, db, protocol, currentSchema())
-	return errors.Join(err, db.Close())
 }

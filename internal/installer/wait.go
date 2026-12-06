@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// ReadinessTimeout allows an image pull and database migration on a loaded node.
-const ReadinessTimeout = 10 * time.Minute
+// ReadinessTimeout matches the server startup probe allowance for migration.
+const ReadinessTimeout = 30 * time.Minute
 
 func (e *Engine) waitReady(ctx context.Context, p Profile, previousURL string) error {
 	var last error
