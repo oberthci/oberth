@@ -242,7 +242,9 @@ func TestNativeFetchEndingAtItsBoundIsRecorded(t *testing.T) {
 	x := newFetchFixture(t, transferring)
 	c := x.start(t)
 	x.advance(t)
-	gitcache.SetBackgroundBound(c, 300*time.Millisecond)
+	// Native process startup needs a real I/O budget. The virtual-clock test
+	// checks the exact 300ms expiry independently of process scheduling.
+	gitcache.SetBackgroundBound(c, 5*time.Second)
 	finished := make(chan struct{})
 	go func() {
 		_, _ = c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")
@@ -251,7 +253,7 @@ func TestNativeFetchEndingAtItsBoundIsRecorded(t *testing.T) {
 	}()
 	select {
 	case <-finished:
-	case <-time.After(5 * time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("fetch outlived its background bound; the one-minute idle limit must not decide")
 	}
 	_, err := c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")
