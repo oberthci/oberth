@@ -74,7 +74,7 @@ func resourceWaitAdvisory(v stepmodel.RunSummary, now time.Time) string {
 	if terminal(v.Status) || !stepmodel.ResourceWait(v.DisplayReason) || v.Diagnostic == nil || v.Diagnostic.ResourceWait == nil || now.Sub(v.Diagnostic.ResourceWait.Since) <= 30*time.Minute {
 		return ""
 	}
-	if slices.Contains(v.Diagnostic.Constraints, "cpu") && slices.Contains(v.Diagnostic.Constraints, "memory") {
+	if bothResourceShortages(v.Diagnostic.Constraints) {
 		return "Lower the CPU and memory requests in YAML."
 	}
 	name := "memory"
@@ -82,6 +82,10 @@ func resourceWaitAdvisory(v stepmodel.RunSummary, now time.Time) string {
 		name = "CPU"
 	}
 	return "Consider a lower " + name + " request in YAML."
+}
+
+func bothResourceShortages(constraints []string) bool {
+	return slices.Contains(constraints, "cpu") && slices.Contains(constraints, "memory")
 }
 
 func waitDuration(age time.Duration) string {

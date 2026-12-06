@@ -1,7 +1,6 @@
 package service
 
 import (
-	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -57,7 +56,7 @@ func schedulingDeadlineLines(d *stepmodel.NativeDiagnostic, finishedAt *time.Tim
 		detail += "\nPod resource requests unavailable."
 	}
 	requests := name + " request"
-	if slices.Contains(d.Constraints, "cpu") && slices.Contains(d.Constraints, "memory") {
+	if bothResourceShortages(d.Constraints) {
 		requests = "CPU and memory requests"
 	}
 	return detail + "\nLower the " + requests + " in YAML to typical use if appropriate."
