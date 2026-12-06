@@ -25,6 +25,15 @@ func renderRuns(out io.Writer, runs []any, page map[string]any, detail bool) err
 				return err
 			}
 		}
+	} else {
+		for _, row := range runs {
+			run := row.(map[string]any)
+			if advisory := publicText(run["advisory"]); advisory != "" {
+				if err := writeWrapped(out, "Run "+publicText(run["id"])+": "+advisory); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	if cursor := publicText(page["next_cursor"]); cursor != "" {
 		return writeWrapped(out, "Next page: oberth run list --before "+cursor)
@@ -56,6 +65,11 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	}
 	if err := renderRunFacts(out, run, detail); err != nil {
 		return err
+	}
+	if advisory := publicText(run["advisory"]); advisory != "" {
+		if err := writeWrapped(out, advisory); err != nil {
+			return err
+		}
 	}
 	if detail {
 		if err := renderFacts(out, "detail", run["detail"], true); err != nil {

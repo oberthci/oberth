@@ -1,7 +1,10 @@
 package argojob
 
 import (
+	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	podresource "k8s.io/component-helpers/resource"
 	"strings"
 )
 
@@ -19,4 +22,28 @@ func resourceDiagnosis(d diagnosis, pod *core.Pod) diagnosis {
 		d.reason = "not enough memory on any node"
 	}
 	return d
+}
+
+func resourceWaitFact(pod *core.Pod, reason string, allocatable core.ResourceList) *stepmodel.ResourceWaitFact {
+	if pod == nil || pod.Status.Phase != core.PodPending || pod.CreationTimestamp.IsZero() || !stepmodel.ResourceWait(reason) {
+		return nil
+	}
+	name := core.ResourceCPU
+	if reason == "not enough memory on any node" {
+		name = core.ResourceMemory
+	}
+	requests := podresource.PodRequests(pod, podresource.PodResourcesOptions{})
+	fact := &stepmodel.ResourceWaitFact{Since: pod.CreationTimestamp.UTC(), Resource: string(name), Request: resourceWaitValue(requests[name], name)}
+	if fact.Request <= 0 {
+		return nil
+	}
+	fact.Allocatable = resourceWaitValue(allocatable[name], name)
+	return fact
+}
+
+func resourceWaitValue(quantity resource.Quantity, name core.ResourceName) int64 {
+	if name == core.ResourceCPU {
+		return quantity.MilliValue()
+	}
+	return quantity.Value()
 }

@@ -239,6 +239,7 @@ func (s *Service) viewWithHolds(ctx context.Context, a actor.Actor, r stateport.
 	r = r.Clone()
 	bindNativeReferences(&r)
 	v := summary(r.RunSummary)
+	projectResourceWait(&v, s.c.Now())
 	if r.Status == stepmodel.RunRunning && stepmodel.NativeWait(v.DisplayReason) {
 		v.Detail = strings.TrimSpace(v.Detail + "\n" + nativeWaitingDetail(r))
 	}

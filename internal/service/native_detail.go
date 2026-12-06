@@ -162,6 +162,7 @@ func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) 
 		description += "\nReported at " + diagnostic.TransitionAt.UTC().Format(time.RFC3339) + "."
 	}
 	detail, safe := nativeConstraintDetail(description, copy, diagnostic.Constraints)
+	safe.ResourceWait = publicResourceWait(diagnostic, safe.Constraints)
 	if safe.Cause == "node" && schedulerResourceMessage(opaque) {
 		detail += "\n" + opaque
 	}

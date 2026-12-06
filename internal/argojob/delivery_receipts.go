@@ -73,6 +73,7 @@ func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pod
 		return Observation{}, err
 	}
 	in := Projection{CancellationAccepted: accepted, RunID: t.binding.RunID, Plan: t.plan, Workflow: w, Pods: pods, Previous: t.previous, PreviousNodes: t.previousNodes}
+	in.Allocatable = e.nodeAllocatable()
 	if nodes, ok := e.config.Cache.(interface {
 		NodesForPods([]*core.Pod) []*core.Node
 	}); ok {

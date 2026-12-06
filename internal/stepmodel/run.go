@@ -104,6 +104,7 @@ type RunSummary struct {
 	CommitSHA     *string           `json:"commit_sha"`
 	Status        RunStatus         `json:"status"` // queued|running|passed|failed|cancelled
 	DisplayReason string            `json:"display_reason"`
+	Advisory      string            `json:"advisory,omitempty"`
 	Detail        string            `json:"detail,omitempty"`
 	Timing        *NativeTiming     `json:"native_timing,omitempty"`
 	Diagnostic    *NativeDiagnostic `json:"native_diagnostic,omitempty"`

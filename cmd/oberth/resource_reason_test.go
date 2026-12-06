@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -26,5 +27,52 @@ func TestResourceWaitRowsRemainOneLineAndWhole(t *testing.T) {
 		if len(lines) != 2 || !strings.Contains(lines[1], reason) {
 			t.Fatalf("wrapped or truncated run reason: %q", out.String())
 		}
+	}
+}
+
+func TestResourceWaitAdviceThroughCLIDecoder(t *testing.T) {
+	for _, resource := range []string{"CPU", "memory"} {
+		for _, detail := range []bool{false, true} {
+			for _, list := range []bool{false, true} {
+				for _, advised := range []bool{false, true} {
+					checkResourceWaitCLI(t, resource, waitCLIOptions{detail: detail, list: list, advised: advised})
+				}
+			}
+		}
+	}
+}
+
+type waitCLIOptions struct{ detail, list, advised bool }
+
+func checkResourceWaitCLI(t *testing.T, resource string, options waitCLIOptions) {
+	t.Helper()
+	advisory := ""
+	expected := 0
+	if options.advised {
+		expected = 1
+		advisory = "Consider a lower " + resource + " request in YAML."
+	}
+	run := map[string]any{"id": "abcdef01000000000000000000000001", "status": "queued", "ref": "main", "display_reason": "not enough " + resource + " on any node", "detail": "Waiting 2 h 41 min for 3.9 CPU.", "advisory": advisory, "steps": []any{map[string]any{"name": "build", "status": "queued", "display_reason": "not enough " + resource + " on any node"}}}
+	var value any = run
+	if options.list {
+		value = map[string]any{"runs": []any{run}}
+	}
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	app := application{out: &out}
+	if err := app.render(data, false, commonOptions{detail: options.detail}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(out.String(), "Consider a lower ") != expected {
+		t.Fatalf("advice missing or duplicated: %s", out.String())
+	}
+	if options.advised && !strings.Contains(out.String(), advisory) {
+		t.Fatal("advisory wrapped", out.String())
+	}
+	if strings.Contains(out.String(), "Waiting 2 h 41 min") != options.detail {
+		t.Fatal("detail visibility changed", out.String())
 	}
 }

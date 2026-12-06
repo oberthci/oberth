@@ -203,6 +203,11 @@ remedies are one sentence of at most 120. Native `detail` is rebuilt from typed
 catalog, using `internal/stepmodel/steptest` for status reasons and publicerr
 construction tests for errors. C2 owns run/step projection, C5 native mapping,
 C1 UI/tool output and C12 agent presentation. Raw native evidence remains internal.
+For CPU or memory scheduling waits, optional `native_diagnostic.resource_wait`
+retains Pod creation time (`since`), `resource`, effective spec `request` and
+already observed `allocatable` (CPU millicores or memory bytes). C2 ages detail
+at read time; strictly after 30 minutes, run list/get carry one optional `advisory`
+suggesting a lower request in YAML. C1 shows it without requiring `--detail`.
 
 ### Source and Git ports
 
