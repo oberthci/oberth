@@ -93,14 +93,7 @@ func TestLiveHoldListSuppliesAdmissionWithoutFallbackRead(t *testing.T) {
 	f.c.Runs = reads
 	listed := 0
 	f.holds.Listing = func(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
-		// Model the native reader's fallback: a light projection needs another Run.
-		if r.Admission.RunID == "" {
-			var err error
-			r, err = reads.Run(ctx, r.ID)
-			if err != nil {
-				return nil, err
-			}
-		}
+		// Native discovery needs this admission to avoid its Runs.Run fallback.
 		listed++
 		if r.Admission.RunID == "" || r.Admission.Workflow == nil {
 			t.Fatal("live hold did not receive its sealed admission")
