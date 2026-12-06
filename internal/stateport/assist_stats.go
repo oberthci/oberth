@@ -30,9 +30,9 @@ type AssistStatsAudit struct {
 }
 
 type assistAccumulator struct {
-	counts               model.AssistStatsCounts
-	notOffered, refusals map[string]int
-	waits, saved         []float64
+	counts                           model.AssistStatsCounts
+	notOffered, unrecorded, refusals map[string]int
+	waits, saved                     []float64
 }
 
 // AggregateAssistStats derives totals and repository breakdowns from the same facts.
@@ -57,7 +57,7 @@ func AggregateAssistStats(runs []AssistStatsRun) (model.AssistStatsCounts, []mod
 }
 
 func newAssistAccumulator() *assistAccumulator {
-	return &assistAccumulator{notOffered: map[string]int{}, refusals: map[string]int{}}
+	return &assistAccumulator{notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}}
 }
 
 func (a *assistAccumulator) add(f AssistStatsRun) {
@@ -89,6 +89,9 @@ func (a *assistAccumulator) failures(f AssistStatsRun) {
 		delete(failed, c.Step)
 	}
 	a.counts.FailedStepsWithoutRecordedHold += len(failed)
+	for path := range failed {
+		a.unrecorded[unrecordedHoldReason(r, path)]++
+	}
 }
 
 func statsFailedSteps(f AssistStatsRun) map[string]bool {
@@ -230,6 +233,7 @@ func savedNodeMatches(c model.AssistCycle, n Node) bool {
 func (a *assistAccumulator) result() model.AssistStatsCounts {
 	c := a.counts
 	c.NotOfferedReasons, c.Refusals = reasonCounts(a.notOffered), reasonCounts(a.refusals)
+	c.UnrecordedHoldReasons = reasonCounts(a.unrecorded)
 	c.HoldToResumeSamples, c.TimeSavedResumes = len(a.waits), len(a.saved)
 	c.HoldToResumeSeconds, c.MedianTimeSavedSeconds = medianSeconds(a.waits), medianSeconds(a.saved)
 	if len(a.saved) > 0 {

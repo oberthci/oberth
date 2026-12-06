@@ -40,6 +40,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 		text += "Window: run start in [since, until); creation time for never-started runs.\n"
 		text += "Execs and resumes count audited dispatch intents, including uncertain dispatch.\n"
 		text += "Holds offered count recorded cycles; unrecorded offers are unknown.\n"
+		text += "Unrecorded hold reasons describe saved evidence; missing records do not prove a refused offer.\n"
 		text += "Repeats within 60 s per run, actor, reason and step count once.\n"
 		text += "Pickup-to-resume measures recorded cycle opening to resume intent.\n"
 		text += "Time saved: for each confirmed resume in a run that later passed, held failed attempt start minus run start.\n"
@@ -58,6 +59,9 @@ func holdStatsRows(c model.AssistStatsCounts) string {
 		s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
 	}
 	s += fmt.Sprintf("Failed steps without a recorded hold (offer unknown): %d\n", c.FailedStepsWithoutRecordedHold)
+	for _, r := range c.UnrecordedHoldReasons {
+		s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
+	}
 	s += fmt.Sprintf("Exec sessions: %d\nResumes: %d\nResumed runs that passed: %d\nResumed runs that failed again: %d\nResumed runs with unknown outcome: %d\n", c.ExecSessions, c.Resumes, c.ResumedPassedRuns, c.ResumedFailedRuns, c.ResumedUnknownRuns)
 	s += fmt.Sprintf("Patches captured: %d\nReleased or abandoned holds: %d\nExpired holds: %d\n", c.PatchesCaptured, c.ReleasedHolds, c.ExpiredHolds)
 	if len(c.Refusals) == 0 {

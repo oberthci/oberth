@@ -5,9 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func TestHoldStatsAuthorizesRunScopeAndRechecks(t *testing.T) {
@@ -17,6 +19,8 @@ func TestHoldStatsAuthorizesRunScopeAndRechecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.CreatedAt = at().Add(-time.Hour)
+	r.Steps = []stepmodel.RunStep{{Path: "missed", Status: stepmodel.StepFailed}}
+	r.Admission.Plan.Entries = append(r.Admission.Plan.Entries, admissioncontract.PlanEntry{Path: "missed", HoldArmed: true})
 	r.Assistance.Cycles = []model.AssistCycle{{RunID: r.ID, Step: "build", Sequence: 1, Outcome: "expired"}}
 	f.store.native.SeedRun(r)
 	hidden := r.Clone()
@@ -31,6 +35,7 @@ func TestHoldStatsAuthorizesRunScopeAndRechecks(t *testing.T) {
 	if err != nil || got.Totals.HoldsOffered != 1 || len(got.Repositories) != 1 || got.Repositories[0].Repo != repository {
 		t.Fatal(got, err)
 	}
+	assertHoldStatsReason(t, got)
 	if _, err = f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{Repo: hidden.Repo}); err == nil {
 		t.Fatal("hidden repo accepted")
 	}
@@ -96,5 +101,12 @@ func assertHoldRefusalWhen(t *testing.T, rows []model.AuditAction, reason string
 	}
 	if len(rows) != 0 {
 		t.Fatal("unexpected refusal audit", rows)
+	}
+}
+
+func assertHoldStatsReason(t *testing.T, got apicontract.RunHoldStats) {
+	t.Helper()
+	if got.Totals.FailedStepsWithoutRecordedHold != 1 || len(got.Totals.UnrecordedHoldReasons) != 1 || got.Totals.UnrecordedHoldReasons[0] != (model.AssistReasonCount{Reason: "armed hold not recorded", Count: 1}) {
+		t.Fatal("service lost unrecorded hold explanation", got)
 	}
 }

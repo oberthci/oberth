@@ -25,10 +25,13 @@ type AssistReasonCount struct {
 }
 
 // Nil durations mean unknown; zero is reserved for a measured zero duration.
+// UnrecordedHoldReasons partitions FailedStepsWithoutRecordedHold using saved
+// evidence, without claiming an offer was refused.
 type AssistStatsCounts struct {
 	AssistedFailedRuns             int                 `json:"assisted_failed_runs"`
 	HoldsOffered                   int                 `json:"holds_offered"`
 	FailedStepsWithoutRecordedHold int                 `json:"failed_steps_without_recorded_hold"`
+	UnrecordedHoldReasons          []AssistReasonCount `json:"unrecorded_hold_reasons"`
 	HoldsNotOffered                int                 `json:"holds_not_offered"`
 	NotOfferedReasons              []AssistReasonCount `json:"not_offered_reasons"`
 	ExecSessions                   int                 `json:"exec_sessions"`
