@@ -20,6 +20,12 @@ import (
 func TestHoldReportFailureDoesNotBlockNativeProgress(t *testing.T) {
 	f := liveResume(t)
 	second := nativeHeldSiblings(t, f)
+	// Only terminal native nodes can establish loss from missing Pod evidence.
+	w := f.config.Workflows.(*fake.Workflows).Object
+	for id, n := range w.Status.Nodes {
+		n.Phase = wf.NodeFailed
+		w.Status.Nodes[id] = n
+	}
 	f.config.Cache.(*fake.Cache).PodObjects = nil
 	writes := 0
 	owner := f.config.Runs.(*statefake.Runs)
@@ -100,6 +106,10 @@ func checkHoldReportCompletion(t *testing.T, loss bool) {
 
 func TestHoldReportRetryBackoffIgnoresInformerBursts(t *testing.T) {
 	f := liveResume(t)
+	w := f.config.Workflows.(*fake.Workflows).Object
+	n := w.Status.Nodes[f.request.Hold.NodeID]
+	n.Phase = wf.NodeFailed
+	w.Status.Nodes[n.ID] = n
 	f.config.Cache.(*fake.Cache).PodObjects = nil
 	now := compositionClock()
 	f.config.Now = func() time.Time { return now }

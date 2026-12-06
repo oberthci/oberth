@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
@@ -229,6 +230,10 @@ func TestAssistGenerationNoticesNative(t *testing.T) {
 }
 func TestAssistNativePodLossClosesObservation(t *testing.T) {
 	f := liveResume(t)
+	w := f.config.Workflows.(*fake.Workflows).Object
+	n := w.Status.Nodes[f.request.Hold.NodeID]
+	n.Phase = wf.NodeFailed
+	w.Status.Nodes[n.ID] = n
 	f.config.Cache.(*fake.Cache).PodObjects = nil
 	reporter := f.config.Reporter.(*reportSpy)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
