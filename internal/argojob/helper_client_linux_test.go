@@ -60,6 +60,10 @@ func TestHoldClientNotDumpable(t *testing.T) {
 
 func TestHoldClientRefusesTracer(t *testing.T) {
 	cmd := holdClientProcess(t, "traced")
+	// A seized tracee stops on every signal until its tracer continues it,
+	// and this test never continues it. Go's async preemption sends SIGURG,
+	// which would stop the child for good on a loaded host.
+	cmd.Env = append(cmd.Env, "GODEBUG=asyncpreemptoff=1")
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
