@@ -20,6 +20,21 @@ import (
 	kyaml "k8s.io/apimachinery/pkg/util/yaml"
 )
 
+func TestChartDoesNotOwnSyncLimits(t *testing.T) {
+	t.Parallel()
+	for _, values := range []map[string]any{
+		nil,
+		{"pipeline": map[string]any{"namespace": "jobs"}, "runs": map[string]any{"parallel": 0}},
+		{"runs": map[string]any{"parallel": 6}},
+	} {
+		for _, object := range rendered(t, values) {
+			if object["kind"] == "ConfigMap" && object["metadata"].(map[string]any)["name"] == "oberth-sync-limits" {
+				t.Fatal("chart owns shared lock sizes", values)
+			}
+		}
+	}
+}
+
 func TestUpgradePreservesExternalSyncLimits(t *testing.T) {
 	t.Parallel()
 	for _, poisoned := range []bool{false, true} {
