@@ -7,11 +7,9 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
-	"k8s.io/utils/clock"
 )
 
 // A fresh cached head cannot replace the live head when checking a rewritten
@@ -19,9 +17,11 @@ import (
 func TestDefaultPushWaitsForSlowRewrittenHead(t *testing.T) {
 	x := newPinFixture(t)
 	x.cfg.PreReceive = func(ctx context.Context, e gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
-		answer := time.AfterFunc(1200*time.Millisecond, x.forge.releaseOne)
-		defer answer.Stop()
-		return s.CheckDefaultPush(ctx, e.Updates[0])
+		checked := make(chan error, 1)
+		go func() { checked <- s.CheckDefaultPush(ctx, e.Updates[0]) }()
+		waitHeadCaller(t, x.c, e.Repository)
+		x.forge.releaseOne()
+		return <-checked
 	}
 	x.start(t)
 	x.forge.holdOnly(t, "ls-remote")
@@ -41,11 +41,9 @@ func TestDefaultPushWaitsForSlowRewrittenHead(t *testing.T) {
 		delivered = true
 		return gitcache.ReceiveFeedback{}, nil
 	}
-	start := (clock.RealClock{}).Now()
 	err := x.c.Receive(t.Context(), r)
-	elapsed := (clock.RealClock{}).Since(start)
-	if err == nil || delivered || elapsed < 1200*time.Millisecond || !strings.Contains(err.Error(), "push is not a fast-forward") {
-		t.Fatalf("slow rewritten head did not decide: elapsed=%s delivered=%t err=%v\n%s", elapsed, delivered, err, diagnostics.String())
+	if err == nil || delivered || !strings.Contains(err.Error(), "push is not a fast-forward") {
+		t.Fatalf("held rewritten head did not decide: delivered=%t err=%v\n%s", delivered, err, diagnostics.String())
 	}
 	if got := x.f.Git(t, x.f.Store(), "rev-parse", "refs/heads/main"); got != x.f.Commit {
 		t.Fatal("rewritten-head refusal moved the received ref", got)
@@ -53,7 +51,6 @@ func TestDefaultPushWaitsForSlowRewrittenHead(t *testing.T) {
 	if got := x.forge.asked(t, "consumer"); got != 1 {
 		t.Fatal("rewritten-head check did not reuse one exchange", got)
 	}
-	t.Logf("slow rewritten head refused in %s: %v", elapsed, err)
 }
 
 func TestDefaultPushRequiresLiveHeadDespiteRecentCache(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -142,9 +143,15 @@ func btoi(b bool) int {
 }
 
 func TestCollectionReadRateIsMeasured(t *testing.T) {
-	wall := clock.RealClock{}
-	e := New(Config{Now: wall.Now})
+	e := New(Config{Now: clock.RealClock{}.Now})
 	defer e.queue.ShutDown()
+	defer e.collector.queue.ShutDown()
+	synctest.Test(t, func(t *testing.T) { checkCollectionReadRate(t, e) })
+}
+
+func checkCollectionReadRate(t *testing.T, e *Executor) {
+	t.Helper()
+	wall := clock.RealClock{}
 	start := wall.Now()
 	for range 8 {
 		if err := e.collectionRead(t.Context()); err != nil {

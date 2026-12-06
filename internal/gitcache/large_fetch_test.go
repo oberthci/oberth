@@ -91,13 +91,6 @@ func (s *slowFetch) count(t *testing.T, kind string) int {
 	return strings.Count(string(data), kind+"\n")
 }
 
-func shortContext(t *testing.T) context.Context {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	t.Cleanup(cancel)
-	return ctx
-}
-
 func checkStillUpdating(t *testing.T, err error) {
 	t.Helper()
 	var updating *gitport.FetchUnfinishedError
@@ -174,7 +167,7 @@ func TestLargeFetchFinishesAfterItsCallersLeave(t *testing.T) {
 	c := x.start(t)
 	next := x.advance(t)
 	for range 2 {
-		_, err := c.RemoteRef(shortContext(t), gittest.Repository, "refs/heads/main")
+		err := leaveRemoteFetch(t, c)
 		checkStillUpdating(t, err)
 	}
 	x.slow.release(t)
@@ -200,6 +193,7 @@ func TestReadDuringLargeFetchServesTheCacheAndSaysWhy(t *testing.T) {
 	x := newFetchFixture(t, transferring)
 	c := x.start(t)
 	x.advance(t)
+	checkStillUpdating(t, leaveRemoteFetch(t, c))
 	gitcache.SetRefreshWait(c, 50*time.Millisecond)
 	var notice strings.Builder
 	if err := c.RefreshRead(t.Context(), gittest.Repository, &notice); err != nil {
@@ -229,7 +223,9 @@ func TestStalledForgeIsReportedAsNotAnswering(t *testing.T) {
 			if !strings.HasPrefix(notice.String(), gitport.ForgeCacheNotice) {
 				t.Fatal("a stalled forge was reported as updating", notice.String())
 			}
-			_, err := c.RemoteRef(shortContext(t), gittest.Repository, "refs/heads/main")
+			ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+			defer cancel()
+			_, err := c.RemoteRef(ctx, gittest.Repository, "refs/heads/main")
 			var outage *gitport.UnavailableError
 			if !errors.As(err, &outage) || outage.Op != "forge" {
 				t.Fatal("a stalled forge was not reported as not answering", err)
@@ -240,19 +236,16 @@ func TestStalledForgeIsReportedAsNotAnswering(t *testing.T) {
 	}
 }
 
-// A fetch that keeps sending past the background bound ends there and its
-// failure is recorded, so the next readers are told the forge could not be
-// reached instead of "still updating" again, and no new transfer starts
-// within the interval.
-func TestFetchEndingAtItsBoundIsRecorded(t *testing.T) {
+// Native transport coverage complements the virtual-clock ordering test:
+// a held fetch ends at its background bound and records its own failure.
+func TestNativeFetchEndingAtItsBoundIsRecorded(t *testing.T) {
 	x := newFetchFixture(t, transferring)
 	c := x.start(t)
 	x.advance(t)
 	gitcache.SetBackgroundBound(c, 300*time.Millisecond)
-	_, err := c.RemoteRef(shortContext(t), gittest.Repository, "refs/heads/main")
-	checkStillUpdating(t, err)
+	_, _ = c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")
 	gitcache.WaitBackground(c)
-	_, err = c.RemoteRef(shortContext(t), gittest.Repository, "refs/heads/main")
+	_, err := c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")
 	var outage *gitport.UnavailableError
 	if !errors.As(err, &outage) || outage.Op != "forge" || x.slow.count(t, "refresh") != 1 {
 		t.Fatal("a fetch ended at its bound was not recorded as a forge failure", err, x.slow.count(t, "refresh"))
@@ -266,10 +259,9 @@ func TestStalledFetchEndsAtTheIdleLimit(t *testing.T) {
 	c := x.start(t)
 	x.advance(t)
 	gitcache.DeltaSetNativeIdle(c, 200*time.Millisecond)
-	_, err := c.RemoteRef(shortContext(t), gittest.Repository, "refs/heads/main")
-	checkStillUpdating(t, err)
+	_, _ = c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")
 	gitcache.WaitBackground(c)
-	_, err = c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")
+	_, err := c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")
 	var outage *gitport.UnavailableError
 	if !errors.As(err, &outage) || outage.Op != "forge" {
 		t.Fatal("a stalled fetch did not end as a recorded forge failure", err)
@@ -295,8 +287,10 @@ func TestPinOfAHeadTheCacheLacksWaitsForTheRefresh(t *testing.T) {
 		t.Fatal("a head the cache has was fetched again", reachable, err, x.slow.count(t, "object"))
 	}
 	x.advance(t)
-	gitcache.SetHeadWait(c, 50*time.Millisecond)
-	_, _, err := c.Pin(t.Context(), at)
+	err := leaveSendingFetch(t, c, t.Context(), func(ctx context.Context) error {
+		_, _, err := c.Pin(ctx, at)
+		return err
+	})
 	checkStillUpdating(t, err)
 	x.slow.release(t)
 	gitcache.WaitBackground(c)
@@ -343,7 +337,7 @@ func TestFetchOfAMovedUpstreamImportsNothing(t *testing.T) {
 	}
 	c := x.start(t)
 	x.advance(t)
-	_, err := c.RemoteRef(shortContext(t), gittest.Repository, "refs/heads/main")
+	err := leaveRemoteFetch(t, c)
 	checkStillUpdating(t, err)
 	mu.Lock()
 	url = moved.Bare
@@ -370,12 +364,14 @@ func TestFetchOfAMovedUpstreamImportsNothing(t *testing.T) {
 // push, whose quarantine is gone by then, and still lands.
 func TestFetchStartedInAPushOutlivesItsQuarantine(t *testing.T) {
 	x := newFetchFixture(t, transferring)
+	var c *gitcache.Cache
 	x.cfg.PreReceive = func(ctx context.Context, e gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
-		_, err := s.Checkout(ctx, e.Repository, sourcecontract.Ref{})
-		return err
+		return leaveSendingFetch(t, c, ctx, func(wait context.Context) error {
+			_, err := s.Checkout(wait, e.Repository, sourcecontract.Ref{})
+			return err
+		})
 	}
-	c := x.start(t)
-	gitcache.SetRefreshWait(c, 100*time.Millisecond)
+	c = x.start(t)
 	next := x.advance(t)
 	var diagnostics strings.Builder
 	r := gateReceive(x.f)
@@ -448,6 +444,7 @@ func (x *pushFixture) push(t *testing.T, f *gittest.Fixture, repo, ref string) (
 func TestPushDuringLargeFetchIsToldToRetryAndTheNextIsAdmitted(t *testing.T) {
 	x := newPushFixture(t)
 	x.advance(t)
+	checkStillUpdating(t, leaveRemoteFetch(t, x.c))
 	for _, ref := range []string{"refs/heads/first", "refs/heads/second"} {
 		diagnostics, err := x.push(t, x.f, gittest.Repository, ref)
 		if err == nil || !strings.Contains(diagnostics, gitport.FetchUnfinishedReason) || strings.Contains(diagnostics, "push admission is unavailable") {

@@ -28,12 +28,37 @@ func TestShortCallerDoesNotMarkTheHeadReadUnanswered(t *testing.T) {
 	x.forge.holdOnly(t, "refs/heads/main^{}")
 	gitcache.SetHeadWait(x.c, 2*time.Second)
 	at := sourcecontract.Revision{Repository: pinnedPipeline, Commit: removed}
-	short, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	short, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	_, _, _ = x.c.Pin(short, at)
-	answer := time.AfterFunc(300*time.Millisecond, x.forge.releaseOne)
-	defer answer.Stop()
-	if _, reachable, err := x.c.Pin(t.Context(), at); reachable {
-		t.Fatal("a commit the forge's answered head excludes was decided from the cache after a short caller left", err)
+	first := make(chan pinResult, 1)
+	go func() {
+		id, reachable, err := x.c.Pin(short, at)
+		first <- pinResult{id: id, reachable: reachable, err: err}
+	}()
+	waitHeadPin(t, x, first)
+	cancel()
+	<-first
+	second := asyncPin(t, x, removed)
+	waitHeadPin(t, x, second)
+	x.forge.releaseOne()
+	if got := <-second; got.reachable {
+		t.Fatal("a commit the forge's answered head excludes was decided from the cache after a short caller left", got.err)
+	}
+}
+
+func waitHeadPin(t *testing.T, x *pinFixture, result <-chan pinResult) {
+	t.Helper()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	watchdog := time.NewTimer(5 * time.Second)
+	defer watchdog.Stop()
+	for gitcache.HeadWaiters(x.c, pinnedPipeline) != 1 {
+		select {
+		case got := <-result:
+			t.Fatal("pin decided before joining the held head read", got)
+		case <-tick.C:
+		case <-watchdog.C:
+			t.Fatal("pin did not join the held head read")
+		}
 	}
 }

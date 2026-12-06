@@ -1,6 +1,9 @@
 package gitcache
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // SetBackgroundBound replaces backgroundBound for one cache.
 func SetBackgroundBound(c *Cache, d time.Duration) { c.budgets.background = d }
@@ -34,3 +37,30 @@ const (
 // including what each does after it ends, without ending the cache's
 // lifetime.
 func WaitBackground(c *Cache) { c.transfers.wait.Wait() }
+
+// FetchWaiterReady observes a joined caller after the native pipe reader
+// consumed pack progress. Progress alone may precede a later caller joining.
+func FetchWaiterReady(c *Cache, repo string) bool {
+	p, err := c.path(repo)
+	if err != nil {
+		return false
+	}
+	c.transfers.mu.Lock()
+	defer c.transfers.mu.Unlock()
+	fetch := c.transfers.running[p+"/fetch"]
+	return fetch != nil && fetch.waiting > 0 && fetch.sending.Load()
+}
+
+// HeadWaiters counts callers still awaiting an admission head exchange.
+func HeadWaiters(c *Cache, repo string) int {
+	p, _ := c.path(repo)
+	c.transfers.mu.Lock()
+	defer c.transfers.mu.Unlock()
+	waiting := 0
+	for key, job := range c.transfers.running {
+		if strings.HasPrefix(key, p+"/admission-head\x00") {
+			waiting += job.waiting
+		}
+	}
+	return waiting
+}

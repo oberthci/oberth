@@ -58,14 +58,31 @@ func checkDefaultProofHeadJob(t *testing.T, state string) {
 	if state == "answered during proof" {
 		forge.release()
 		gitcache.WaitBackground(c)
-	} else {
-		time.AfterFunc(100*time.Millisecond, forge.release)
 	}
 	close(proceed)
+	if state == "in flight" {
+		waitHeadCaller(t, c, gittest.Repository)
+		forge.release()
+	}
 	if err := <-result; err != nil {
 		t.Fatal("live admission head did not prove the default branch", err)
 	}
 	if got := forge.asked(t, "origin"); got != 1 {
 		t.Fatal("proof started a second head exchange", got)
+	}
+}
+
+func waitHeadCaller(t *testing.T, c *gitcache.Cache, repo string) {
+	t.Helper()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	watchdog := time.NewTimer(5 * time.Second)
+	defer watchdog.Stop()
+	for gitcache.HeadWaiters(c, repo) != 1 {
+		select {
+		case <-tick.C:
+		case <-watchdog.C:
+			t.Fatal("caller did not join the held head read")
+		}
 	}
 }

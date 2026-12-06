@@ -3,7 +3,6 @@ package argojob
 import (
 	"context"
 	"testing"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/runlog"
@@ -30,10 +29,15 @@ func TestCollectionExpiryOverlapsCaptureFailure(t *testing.T) {
 	tr := primeCollectionDeadline(t, f, "store-begin-refusal")
 	tr.capturing = 1
 	done := make(chan struct{})
-	f.executor.config.Workflows = captureAtCleanup{f.executor.config.Workflows, f.executor, tr, done, func() { <-time.After(10 * time.Millisecond) }}
+	// The native response stays held until the concurrent capture failure has
+	// completed. A sleep only hoped the capture worker ran before Patch returned.
+	f.executor.config.Workflows = captureAtCleanup{f.executor.config.Workflows, f.executor, tr, done, func() { <-done }}
 	f.clock.SetTime(tr.collectionUntil)
 	f.executor.process(t.Context(), f.name)
 	<-done
+	if tr.capturing != 0 {
+		t.Fatal("cleanup returned before capture failure was accounted for", tr.capturing)
+	}
 }
 
 func TestCollectionExpiryCaptureFailureCannotDelayRelease(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -204,21 +205,25 @@ func TestScheduleListHandsTheMoveToTheNoticeQueue(t *testing.T) {
 		t.Fatal("fixture entry is not waiting", reason)
 	}
 	release := make(chan struct{})
+	var released, entered sync.Once
+	open := func() { released.Do(func() { close(release) }) }
+	defer open()
+	creating := make(chan struct{})
 	f.argo.PrependReactor("create", "cronworkflows", func(ktest.Action) (bool, runtime.Object, error) {
-		select {
-		case <-release:
-		case <-time.After(9 * time.Second):
-		}
+		entered.Do(func() { close(creating) })
+		<-release
 		return false, nil, nil
 	})
 	f.git.Git(t, f.git.Work, "push", f.git.Bare, "HEAD:refs/heads/weekly")
 	gittest.ExpireRefresh(t, f.cacheStore())
-	started := time.Now() //nolint:forbidigo // The list's wait is wall time.
-	reason := f.scheduleReason(t, "weekly")
-	took := time.Since(started) //nolint:forbidigo // As above.
-	close(release)
-	if took > 3*time.Second || reason != "schedule branch not found" {
-		t.Fatal("the list waited for the reconciliation or printed more than it found", took, reason)
+	listed := make(chan string, 1)
+	go func() { listed <- f.scheduleReason(t, "weekly") }()
+	<-creating
+	// The native create cannot finish until after the list answers.
+	reason := <-listed
+	open()
+	if reason != "schedule branch not found" {
+		t.Fatal("the list printed more than it found", reason)
 	}
 	if !f.awaitScheduleAdmitted(t, "weekly") || f.scheduleReason(t, "weekly") != "" {
 		t.Fatal("the queued reconciliation did not admit the entry", f.trace.String())

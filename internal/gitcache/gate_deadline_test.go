@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -59,6 +60,10 @@ func TestAdmissionNeverWaitsForACallbackThatHasNotAnswered(t *testing.T) {
 // ends is waited for, also when the delivery is recorded only after the
 // deadline, and its approval is the answer.
 func TestAdmissionWaitsForADeliveryUnderWay(t *testing.T) {
+	synctest.Test(t, checkAdmissionWaitsForDelivery)
+}
+
+func checkAdmissionWaitsForDelivery(t *testing.T) {
 	c := &Cache{ctx: t.Context()}
 	source := &ReceiveSource{}
 	source.delivering.Store(true)
@@ -74,10 +79,11 @@ func TestAdmissionWaitsForADeliveryUnderWay(t *testing.T) {
 		answered, err := c.admissionAnswer(expired, "receive", source, done)
 		returned <- answer{answered, err}
 	}()
+	synctest.Wait()
 	select {
 	case a := <-returned:
 		t.Fatal("the deadline did not wait for a delivery under way", a)
-	case <-time.After(200 * time.Millisecond):
+	default:
 	}
 	source.delivered.Store(true)
 	done <- nil
