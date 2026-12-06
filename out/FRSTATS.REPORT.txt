@@ -1,51 +1,64 @@
-FRSTATS round 3
+FRSTATS round 4
 VERDICT: PASS
-HEAD (validated implementation): 119c793afe9de778c93ee7a28be67a53fbdee55b
+HEAD (validated implementation): 10a197236bb1c9a4309399a7521b366602761f53
 Branch: frstats
 Worktree: /Users/workbook/work/oberth/frstats
-Previous round HEAD: b51f75ef3a1137c6fd1f0fe81c3ffe872f481a67
-No push. Commits authored by dima <yellowmegaman@gmail.com>.
+Previous round HEAD: 1a4172228a55dd841130f1f32b93075c17ae7ad5
+No push.
 
-ROUND 3 FIXES
-1. Refusal audits retain the resolved hold step only. Unresolved selectors,
-   including a 1 MiB selector with control characters, leave the step empty.
-   Audit-only steps are limited to 200 Unicode characters; refusal reasons are
-   limited to 40. Invalid UTF-8 and unicode.IsControl characters are rejected.
-   Invalid selectors, invalid transitions, gone holds and stale/conflicting
-   holds retain the deliberate public reason. Internal, unavailable, cancelled
-   and timed-out operations do not become refusal audits. Post-accept refusals
-   retain the existing no-dispatch prefix and actual reason, with no second
-   audit-only observation from the deferred handler.
-2. Duplicate refusal observations for (run, actor, reason, step) under 60 seconds
-   are folded transactionally. Exactly 60 seconds starts a new observation.
-   Both audit-only and accepted/no-dispatch refusals use this rule. Tests cover
-   concurrent repeats, every tuple component and the boundary, and verify that
-   folded repeats change neither the audit head nor the run revision.
-3. Holds not offered counts only failed steps with an unarmed admitted entry.
-   Armed failures without a recorded cycle have the separate row:
-   Failed steps without a recorded hold (offer unknown): N
-   Their absence proves neither a known offer nor expiry. Durable native_steps
-   evidence preserves these failures while node loading is restricted to cycles.
-4. The SQL cohort filters assistance before LIMIT, orders newest run starts
-   first, and keeps the independent 1000-row budgets. Only node IDs referenced
-   by loaded cycles consume the node budget. The CLI prints covered through
-   <oldest selected run start>; empty cohorts print unknown. JSON exposes
-   covered_through and failed_steps_without_recorded_hold.
-5. The first refusal time comes from already loaded cohort audits. There is no
-   global refusal-history scan. The existing schema-17 partial refusal index is
-   reordered to (resource_id, created_at), for bounded repeat suppression within
-   one run's last minute. Schema 17 remains indexes only: no table, column or
-   stored counter added. The schema-16 layout remains frozen; schema-17 layout
-   pin, forward migration, interrupted migration rollback and indexed newest
-   window traversal are tested.
-6. The CLI label is Median pickup to resume. A held helper keeps the native
-   attempt running; native attempt completion is not the original command's
-   failure boundary. The helper's held_since lives in notices rather than the
-   permanent node/cycle facts used here. The measure remains cycle opening to
-   audited resume intent. Existing JSON hold_to_resume_* names remain compatible.
-7. Upgrade/operations docs explicitly require a pre-upgrade backup restore for
-   schema 17 -> 16 before starting the older server. The documentation remains
-   at 1300 lines, with every line at most 100 characters.
+ROUND 4 FIXES
+1. Child row budgets still bound cycles, cycle nodes and audits independently.
+   Reaching any budget drops the current run and every older run from the
+   aggregate cohort, including when a query returns exactly its remaining
+   allowance. The partial flag remains true. Totals, repository counts, refusal
+   timing and covered-through all use only the retained, fully loaded runs.
+   If the first run fills a budget, coverage is unknown and the counts are empty.
+   The CLI partial line now states that counts cover fully loaded runs only.
+2. The store regression creates 50 newer assisted runs, each with a cycle and
+   either 20 or 30 audits, ahead of the original fixture. It asserts exact
+   retained counts and coverage one second newer than the dropped run, and
+   compares totals, repositories and refusal timing against an independently
+   queried complete window. The fixture's cycles, resumes and refusal do not
+   leak into the shortened cohort. The cycle-cap test also checks that a
+   partly loaded first run contributes neither counts nor coverage.
+   With 30 audits/run, 33 complete runs and 990 audits contribute; run 34 and
+   older runs are dropped. With 20 audits/run, 49 runs and 980 audits contribute;
+   run 50 is conservatively dropped even though the query exactly fills the cap.
+3. CLI --detail and the fix-resume skill reference both explain refusal folding:
+   Repeats within 60 s per run, actor, reason and step count once.
+   The CLI contract verifies this sentence appears only in detail text. Existing
+   skill prose was tightened while retaining the pinned availability guidance.
+   The reference is 3227 bytes against its unchanged 3228-byte ceiling. The
+   existing documentation line/length and combined skill byte budgets pass.
+
+VALIDATION
+- Targeted store, stateport, service, API/MCP, CLI, skill and documentation tests:
+  PASS; command:
+  go test ./internal/store ./internal/stateport/... ./internal/service \
+    ./internal/api/... ./internal/apicontract ./cmd/oberth ./pkg/argoworkflow \
+    -run 'Test.*(AssistStats|HoldStats|Skill|Documentation)' -count=1
+- Complete internal/api/... suite: PASS (10.939 seconds), including existing
+  live-repair guidance contracts and skill byte ceilings.
+- Regression mutation: replacing the shortened cohort with the untrimmed facts
+  fails TestAssistStatsAuditBudgetCutsCohortAtIncompleteRun. Mutation restored.
+- golangci-lint v2.12.2: PASS, 0 issues; command:
+  bash hack/lint-tool.sh run --config .golangci.yml ./...
+- python3 -I hack/plans/parity.py --check: PASS.
+- make guards: PASS; 1284 commits verified, 155 seconds.
+  The initial run identified the previous report's author-attribution sentence
+  under the names policy. That redundant prose was removed; commit identity
+  remains as requested.
+- Fresh read-only fixture JSON captured from
+  TestAssistStatsEveryRowAndDurableRead; reproduced below.
+
+Round 4 logs: .cache/frstats-r4-*.log (not committed).
+Invocation environment:
+PATH=/Users/workbook/.local/go/bin:/opt/homebrew/opt/python@3.14/libexec/bin:/opt/homebrew/bin:$PATH
+GOTMPDIR=/Users/workbook/.cache/go-tmp GOMAXPROCS=8 GOFLAGS=-p=2
+Guards additionally use OBERTH_GUARDS_NAMES_FILE from local configuration.
+The full go test ./... and plan unittest suite passed in round 2. Round 4 uses
+its requested targeted tests, guards, lint and parity. Earlier round reports
+and their mutation evidence remain in commit history.
 
 TIME-SAVED RULE (UNCHANGED)
 Only a run that eventually passed is eligible. For each audited resume matched
@@ -63,44 +76,6 @@ count and unknown count. This estimates repeated wall time, not CPU time or
 fresh unassisted green evidence. The CLI calls it an estimate and --detail
 prints the rule.
 
-MUTATION CHECKS
-Each requested mutation was applied independently, built successfully, failed
-its intended test, then restored:
-- Remove passed-run savings gate -> TestAssistStatsSavingsRequirePassedRun.
-- count == cap -> count > cap -> TestAssistStatsRunCapIncludesOnlyNewestAssistedRuns.
-- Drop !n.PodReplaced -> TestAssistStatsReplacedPodHasUnknownSavings.
-- Remove && out.Cycle == 0 -> TestAcceptedResumeRefusalRecordsNoDispatch.
-- Remove cancellation/deadline skip ->
-  TestResumeInfrastructureAndInterruptedErrorsDoNotAuditRefusals.
-The interrupted-error cases wrap context.Canceled and DeadlineExceeded in real
-InvalidTransition refusals, so classification cannot conceal a missing skip.
-The accepted-resume test asserts no RefuseHold call, even when folding would
-otherwise conceal the duplicate write.
-
-VALIDATION
-- Complete internal/stateport/... (including fake), internal/store and
-  internal/service package tests: PASS (final package outputs: 0.289s,
-  0.987s, 112.217s and 58.014s respectively).
-- Complete internal/api/... and internal/apicontract packages: PASS; the final
-  API rerun confirms the original pinned maintenance wording is preserved.
-- CLI hold-stats text/JSON/detail, schema, registry and documentation tests:
-  PASS; go test ./cmd/oberth ./pkg/argoworkflow with
-  -run 'Test.*(HoldStats|Schema|Documentation|Tool|Registry)' -count=1.
-- Final documentation-source/links checks: PASS; 1300 lines, max 100 characters.
-- All five independent mutation probes: KILLED by their intended tests.
-- golangci-lint v2.12.2: PASS, 0 issues; command:
-  bash hack/lint-tool.sh run --config .golangci.yml ./...
-- python3 -I hack/plans/parity.py --check: PASS.
-- make guards: PASS; 1282 commits verified, 396 seconds.
-
-The full go test ./... and plan unittest suite passed in round 2. Round 3 runs
-all changed stateport/store/service/API packages and the relevant CLI, migration,
-registry and documentation contracts, plus guards, lint and plan parity.
-Final invocation environment:
-PATH=/Users/workbook/.local/go/bin:/opt/homebrew/opt/python@3.14/libexec/bin:$PATH
-GOTMPDIR=/Users/workbook/.cache/go-tmp GOMAXPROCS=8 GOFLAGS=-p=2
-Go 1.26.10, Python 3.14.10; pinned golangci-lint v2.12.2.
-Round 3 logs: .cache/frstats-r3-*.log (not committed).
 
 SAMPLE JSON FROM TestAssistStatsEveryRowAndDurableRead
 {
