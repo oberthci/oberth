@@ -1,4 +1,5 @@
 // Package testwait supplies bounded waits for test fixtures, not product work.
+// Spec: docs/plans/c13-own-pipelines.md#check-tooling
 package testwait
 
 import (

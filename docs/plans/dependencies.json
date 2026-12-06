@@ -1012,6 +1012,12 @@
         "C13"
       ]
     },
+    "internal/testwait": {
+      "owner": "C13",
+      "kind": "test_only",
+      "contents": "Bounded fixture waits and inherited test-launcher deadlines; exact test_allow grants only",
+      "consumers": []
+    },
     "internal/testdb": {
       "owner": "C7",
       "kind": "test_only",
@@ -1674,7 +1680,14 @@
     "cmd/oberth": [
       "internal/assistpatch",
       "internal/sourceplugin",
+      "internal/testwait",
       "pkg/argoworkflow/argoworkflowtest"
+    ],
+    "internal/argowatch": [
+      "internal/testwait"
+    ],
+    "internal/releaseverify/verifytest": [
+      "internal/testwait"
     ],
     "internal/storetest": [
       "internal/store",
@@ -1717,6 +1730,7 @@
       "internal/argojob/fake"
     ],
     "internal/argojob": [
+      "internal/testwait",
       "internal/app",
       "internal/service",
       "internal/gitcache/gittest",
