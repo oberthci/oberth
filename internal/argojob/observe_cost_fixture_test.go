@@ -5,6 +5,7 @@ package argojob_test
 import (
 	"context"
 	"fmt"
+	"github.com/oberthci/oberth/internal/testwait"
 	"log/slog"
 	"reflect"
 	"sync"
@@ -227,12 +228,13 @@ func (f *nativeCostFixture) seed(t *testing.T, index int) {
 
 func costUntil(t *testing.T, ready func() bool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := testwait.Context(t)
 	defer cancel()
+	started := costNow()
 	for !ready() {
 		select {
 		case <-ctx.Done():
-			t.Fatal("native cost replay did not settle")
+			t.Fatalf("native cost replay did not settle after %s: %v", costNow().Sub(started), ctx.Err())
 		case <-time.After(time.Millisecond):
 		}
 	}

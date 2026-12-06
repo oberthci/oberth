@@ -6,12 +6,18 @@ import (
 	"time"
 )
 
-// Startup shares the test's deadline; loaded race builds can take much longer
-// than a fixed fixture budget. Unbounded test runs still need a hang watchdog.
-func serverStartupContext(t *testing.T) (context.Context, context.CancelFunc) {
+// waitReady keeps the event, early-exit, timeout and diagnostic rules together.
+//
+//nolint:revive // Passing the two channels and their trace directly keeps fixture call sites readable.
+func waitReady[T any](t *testing.T, ctx context.Context, ready <-chan struct{}, done <-chan T, trace *serverTrace) time.Duration {
 	t.Helper()
-	if deadline, ok := t.Deadline(); ok {
-		return context.WithDeadline(t.Context(), deadline)
+	started := time.Now() //nolint:forbidigo // Measure the fixture wait independently of injected product clocks.
+	select {
+	case <-ready:
+	case result := <-done:
+		t.Fatalf("server stopped before ready after %s: %v; trace: %s", time.Since(started), result, trace.String()) //nolint:forbidigo // Timeout diagnostics report elapsed test time.
+	case <-ctx.Done():
+		t.Fatalf("not ready after %s: %v; trace: %s", time.Since(started), ctx.Err(), trace.String()) //nolint:forbidigo // Timeout diagnostics report elapsed test time.
 	}
-	return context.WithTimeout(t.Context(), 2*time.Minute)
+	return time.Since(started) //nolint:forbidigo // Preserve elapsed time for subsequent readiness assertions.
 }

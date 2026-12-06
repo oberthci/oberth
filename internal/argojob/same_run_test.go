@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"fmt"
+	"github.com/oberthci/oberth/internal/testwait"
 	"io"
 	"net"
 	"os"
@@ -47,10 +48,13 @@ func fixLoopFixture(t *testing.T) *fixLoop {
 			t.Error("held command did not stop")
 		}
 	})
+	wait, stopWait := testwait.Context(t)
+	defer stopWait()
+	started := time.Now() //nolint:forbidigo // Measure fixture readiness under real CPU load.
 	select {
 	case <-diagnostic.ready:
-	case <-time.After(3 * time.Second):
-		t.Fatal("initial command did not hold")
+	case <-wait.Done():
+		t.Fatalf("initial command did not hold after %s: %v; %s", time.Since(started), wait.Err(), holdDiagnosticText(diagnostic)) //nolint:forbidigo // Include elapsed fixture time.
 	}
 	return f
 }
@@ -313,10 +317,13 @@ func TestAssistAuthoredContextPreserved(t *testing.T) {
 	done := make(chan int, 1)
 	argv := []string{"sh", "-c", `printf '%s|%s|%s\n' "$PWD" "$OBERTH_FR3_CONTEXT" "$2"; printf 'authored:%s\n' "$2" >&2; test -f "$1"`, "sh", fixed, "value with spaces"}
 	go func() { done <- r.run(ctx, argv, HoldIO{In: strings.NewReader(""), Out: output, Err: diagnostic}) }()
+	wait, stopWait := testwait.Context(t)
+	defer stopWait()
+	started := time.Now() //nolint:forbidigo // Measure fixture readiness under real CPU load.
 	select {
 	case <-diagnostic.ready:
-	case <-time.After(3 * time.Second):
-		t.Fatal("authored command did not hold")
+	case <-wait.Done():
+		t.Fatalf("authored command did not hold after %s: %v; %s", time.Since(started), wait.Err(), holdDiagnosticText(diagnostic)) //nolint:forbidigo // Include elapsed fixture time.
 	}
 	if err = os.WriteFile(fixed, []byte("fix"), 0600); err != nil {
 		t.Fatal(err)

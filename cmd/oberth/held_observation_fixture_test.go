@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/testwait"
 	"testing"
 	"time"
 
@@ -29,14 +30,18 @@ func (n heldStatusNative) LiveHolds(ctx context.Context, r stateport.Run) ([]mod
 
 func (f *heldStatusFixture) observe(t *testing.T) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := testwait.Context(t)
 	defer cancel()
+	started := time.Now() //nolint:forbidigo // This is the observer fixture watchdog, not the native hold TTL.
 	c := f.config
 	c.Runs = heldObservationRuns{heldObservationRunStore: c.Runs, id: f.run.ID}
 	c.Reporter = heldStatusReporter{stop: cancel}
 	e := argojob.New(c)
 	if err := e.Run(ctx); !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("observe native hold fixture", err)
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		t.Fatalf("native hold observer not ready after %s: %v; fixture errors: %s", time.Since(started), ctx.Err(), f.errors.String()) //nolint:forbidigo // Diagnose incomplete observation instead of publishing it.
 	}
 	f.observed = e
 }

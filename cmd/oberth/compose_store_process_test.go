@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/testwait"
 	"net"
 	"net/http"
 	"os"
@@ -26,7 +27,7 @@ func startConditionStore(t *testing.T) string {
 	}
 	address := listener.Addr().String()
 	_ = listener.Close()
-	ctx, cancel := serverStartupContext(t)
+	ctx, cancel := testwait.Context(t)
 	t.Cleanup(cancel)
 	command := exec.CommandContext(ctx, "bao", "server", "-dev", "-dev-no-store-token", "-dev-listen-address="+address, "-dev-root-token-id=condition-fixture-root")
 	command.Dir = t.TempDir()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -105,8 +106,10 @@ func brokenStartupTarget(t *testing.T, shape string) string {
 }
 func assertStartupRefusalBeforeStorage(t *testing.T, f *serverFixture, field string) {
 	t.Helper()
-	ctx, cancel := serverStartupContext(t)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	wait, stopWait := testwait.Context(t)
+	defer stopWait()
 	started := time.Now() //nolint:forbidigo // Startup diagnostics measure the test's wall-clock wait.
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, f.config, f.deps, f.trace) }()
@@ -119,10 +122,10 @@ func assertStartupRefusalBeforeStorage(t *testing.T, f *serverFixture, field str
 		cancel()
 		<-done
 		t.Error("broken startup input announced ready", field)
-	case <-ctx.Done():
+	case <-wait.Done():
 		cancel()
 		<-done
-		t.Fatalf("startup did not finish after %s: %v; %s", time.Since(started), ctx.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
+		t.Fatalf("startup not ready after %s: %v; %s", time.Since(started), wait.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	if len(f.trace.snapshot()) != 0 {
 		t.Error("startup bound listener before validating", field, f.trace.snapshot())

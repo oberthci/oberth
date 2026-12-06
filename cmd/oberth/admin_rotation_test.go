@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,16 +53,9 @@ func rotationAuthority(t *testing.T, f signedMaintenance) *rotationAuth {
 			t.Error("rotation server did not join")
 		}
 	})
-	startup, stopStartup := serverStartupContext(t)
+	startup, stopStartup := testwait.Context(t)
 	defer stopStartup()
-	started := time.Now() //nolint:forbidigo // Readiness diagnostics measure the test's wall-clock wait.
-	select {
-	case <-server.trace.ready:
-	case err := <-done:
-		t.Fatalf("rotation server failed after %s: %v; %s", time.Since(started), err, server.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
-	case <-startup.Done():
-		t.Fatalf("rotation server not ready after %s: %v; %s", time.Since(started), startup.Err(), server.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
-	}
+	waitReady(t, startup, server.trace.ready, done, server.trace)
 	auth := &rotationAuth{storeAuth: storeAuth{db: server.owners.c.store}}
 	raw, err := os.ReadFile(f.session.profile.CAFile)
 	if err != nil {

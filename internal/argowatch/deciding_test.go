@@ -2,6 +2,7 @@ package argowatch_test
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/testwait"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -54,7 +55,7 @@ func newWatchCalls() watchCalls {
 }
 func startWatchHub(t *testing.T, config argowatch.Config) (*argowatch.Hub, context.Context, <-chan string) {
 	t.Helper()
-	ctx, cancel := watchStartupContext(t)
+	ctx, cancel := testwait.Context(t)
 	return runWatchHub(t, config, ctx, cancel)
 }
 

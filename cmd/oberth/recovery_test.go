@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/testwait"
 	"net/http"
 	"slices"
 	"strings"
@@ -26,15 +27,9 @@ func TestWiringRecoveryPrecedesPushReplayAndServing(t *testing.T) {
 	awaitRecoveryStep(t, run, replay, nil)
 	assertRecoveryGatesWork(t, f)
 	close(replay.release)
-	timer := time.NewTimer(2 * time.Second)
-	defer timer.Stop()
-	select {
-	case <-f.trace.ready:
-	case <-run.done:
-		t.Fatalf("startup failed: %v", run.err)
-	case <-timer.C:
-		t.Fatal("recovered server never became ready")
-	}
+	wait, stopWait := testwait.Context(t)
+	defer stopWait()
+	waitReady(t, wait, f.trace.ready, run.exited, f.trace)
 	<-f.sshContext
 	if status := readStatus(t, f.client(f.config.Listen.Source), "/work"); status != 204 {
 		t.Fatalf("recovered source did not serve: %d", status)
@@ -132,40 +127,44 @@ func (s *recoveryStep) run(ctx context.Context) error {
 }
 
 type recoveryServer struct {
-	done chan struct{}
-	err  error
+	done   chan struct{}
+	exited chan error
+	trace  *serverTrace
+	err    error
 }
 
 func startRecoveryServer(t *testing.T, f *serverFixture) *recoveryServer {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	run := &recoveryServer{done: make(chan struct{})}
-	go func() { run.err = serve(ctx, f.config, f.deps, f.trace); close(run.done) }()
+	run := &recoveryServer{done: make(chan struct{}), exited: make(chan error, 1), trace: f.trace}
+	go func() { run.err = serve(ctx, f.config, f.deps, f.trace); run.exited <- run.err; close(run.done) }()
 	t.Cleanup(func() { cancel(); <-run.done })
 	return run
 }
 func awaitRecoveryStep(t *testing.T, run *recoveryServer, step *recoveryStep, premature <-chan struct{}) {
 	t.Helper()
-	timer := time.NewTimer(2 * time.Second)
-	defer timer.Stop()
+	wait, stopWait := testwait.Context(t)
+	defer stopWait()
+	started := time.Now() //nolint:forbidigo // Recovery diagnostics measure elapsed test time.
 	select {
 	case <-step.entered:
 	case <-premature:
 		t.Fatalf("pending pushes replayed before %s", step.name)
 	case <-run.done:
 		t.Fatalf("server stopped before %s: %v", step.name, run.err)
-	case <-timer.C:
-		t.Fatalf("server never reached %s", step.name)
+	case <-wait.Done():
+		t.Fatalf("server never reached %s after %s: %v; %s", step.name, time.Since(started), wait.Err(), step.trace.String()) //nolint:forbidigo // Report elapsed fixture time.
 	}
 }
 func awaitRecoveryFailure(t *testing.T, run *recoveryServer) {
 	t.Helper()
-	timer := time.NewTimer(2 * time.Second)
-	defer timer.Stop()
+	wait, stopWait := testwait.Context(t)
+	defer stopWait()
+	started := time.Now() //nolint:forbidigo // Recovery diagnostics measure elapsed test time.
 	select {
 	case <-run.done:
-	case <-timer.C:
-		t.Fatal("server did not refuse incomplete or failed recovery")
+	case <-wait.Done():
+		t.Fatalf("server did not refuse incomplete or failed recovery after %s: %v; %s", time.Since(started), wait.Err(), run.trace.String()) //nolint:forbidigo // Report elapsed fixture time.
 	}
 }
 func assertRecoveryGatesWork(t *testing.T, f *serverFixture) {

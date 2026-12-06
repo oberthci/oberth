@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/oberthci/oberth/internal/testwait"
 	"io"
 	"net"
 	"net/http"
@@ -24,18 +25,11 @@ func TestServeBindsBeforeConstructionAndRunsFromConfig(t *testing.T) {
 	app := application{server: &f.deps, diagnostic: f.trace}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	startup, stopStartup := serverStartupContext(t)
+	startup, stopStartup := testwait.Context(t)
 	defer stopStartup()
-	started := time.Now() //nolint:forbidigo // Readiness diagnostics measure the test's wall-clock wait.
 	done := make(chan int, 1)
 	go func() { done <- app.serve(ctx, []string{"--config=" + path}) }()
-	select {
-	case <-f.trace.ready:
-	case code := <-done:
-		t.Fatalf("serve never became ready after %s: %d; %s", time.Since(started), code, f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
-	case <-startup.Done():
-		t.Fatalf("serve not ready after %s: %v; %s", time.Since(started), startup.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
-	}
+	waitReady(t, startup, f.trace.ready, done, f.trace)
 	if readStatus(t, f.client(f.config.Listen.HTTPS), "/readyz") != 200 {
 		t.Fatal("server never marked started")
 	}

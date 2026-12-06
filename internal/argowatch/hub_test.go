@@ -1,6 +1,7 @@
 package argowatch_test
 
 import (
+	"github.com/oberthci/oberth/internal/testwait"
 	"testing"
 	"time"
 
@@ -44,7 +45,7 @@ func TestInformerSelectorsCopiesEventsAndCancellation(t *testing.T) {
 	}
 	changes := make(chan string, 32)
 	h.OnChange(func(name string) { changes <- name })
-	ctx, cancel := watchStartupContext(t)
+	ctx, cancel := testwait.Context(t)
 	defer cancel()
 	started := time.Now() //nolint:forbidigo // Watch startup diagnostics measure the test's wall-clock wait.
 	ready, done := make(chan struct{}), make(chan error, 1)
@@ -133,7 +134,7 @@ func TestPodAtNamesTheNewestUnfinishedPod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := watchStartupContext(t)
+	ctx, cancel := testwait.Context(t)
 	defer cancel()
 	started := time.Now() //nolint:forbidigo // Watch startup diagnostics measure the test's wall-clock wait.
 	ready, done := make(chan struct{}), make(chan error, 1)

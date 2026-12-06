@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func runFixture(ctx context.Context, key []byte) error {
@@ -29,7 +31,7 @@ func runFixture(ctx context.Context, key []byte) error {
 		return err
 	}
 	command := fixtureCommand(ctx, binary, os.Args[1:])
-	command.Env = append(os.Environ(), "GOFLAGS="+flags)
+	command.Env = append(os.Environ(), "GOFLAGS="+flags, testwait.Environment(ctx))
 	return command.Run()
 }
 

@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"github.com/oberthci/oberth/internal/testwait"
 	"io"
 	"net"
 	"net/http"
@@ -297,9 +298,8 @@ func (f *serverFixture) publicHostname() string {
 
 func (f *serverFixture) start(ctx context.Context) <-chan error {
 	f.t.Helper()
-	startup, stopStartup := serverStartupContext(f.t)
+	startup, stopStartup := testwait.Context(f.t)
 	defer stopStartup()
-	started := time.Now() //nolint:forbidigo // Readiness diagnostics measure the test's wall-clock wait.
 	ctx, cancel := context.WithCancel(ctx)
 	finished := make(chan struct{})
 	f.t.Cleanup(func() {
@@ -312,16 +312,9 @@ func (f *serverFixture) start(ctx context.Context) <-chan error {
 	})
 	done := make(chan error, 1)
 	go func() { defer close(finished); done <- serve(ctx, f.config, f.deps, f.trace) }()
-	select {
-	case <-f.trace.ready:
-		if err := f.c.health.ready(ctx); err != nil {
-			f.t.Fatalf("server announced ready before startup completed after %s: %v; %s", time.Since(started), err, f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
-		}
-		return done
-	case err := <-done:
-		f.t.Fatalf("serve failed before ready after %s: %v; %s", time.Since(started), err, f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
-	case <-startup.Done():
-		f.t.Fatalf("server not ready after %s: %v; %s", time.Since(started), startup.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
+	elapsed := waitReady(f.t, startup, f.trace.ready, done, f.trace) //nolint:contextcheck // The watchdog is independent of the caller's server lifetime.
+	if err := f.c.health.ready(ctx); err != nil {
+		f.t.Fatalf("server announced ready before startup completed after %s: %v; %s", elapsed, err, f.trace.String())
 	}
 	return done
 }

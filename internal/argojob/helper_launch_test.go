@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/testwait"
 	"io"
 	"os"
 	"path/filepath"
@@ -46,10 +47,13 @@ func launchFailureLoop(t *testing.T, command string) *fixLoop {
 		close(f.done)
 	}()
 	t.Cleanup(func() { cancel(); <-f.done })
+	wait, stopWait := testwait.Context(t)
+	defer stopWait()
+	started := time.Now() //nolint:forbidigo // Measure native launch readiness.
 	select {
 	case <-f.diagnostic.ready:
-	case <-time.After(3 * time.Second):
-		t.Fatal("command launch failure did not hold")
+	case <-wait.Done():
+		t.Fatalf("command launch failure did not hold after %s: %v; %s", time.Since(started), wait.Err(), holdDiagnosticText(f.diagnostic)) //nolint:forbidigo // Include elapsed fixture time.
 	}
 	return f
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/internal/testwait"
 	"net"
 	"net/http"
 	"strings"
@@ -166,22 +167,18 @@ func TestHTTPFailureInterruptsBlockedStartup(t *testing.T) {
 		}
 	})
 	go func() { defer close(finished); done <- serve(ctx, f.config, f.deps, f.trace) }()
-	startup, stopStartup := serverStartupContext(t)
+	startup, stopStartup := testwait.Context(t)
 	defer stopStartup()
 	started := time.Now() //nolint:forbidigo // Startup diagnostics measure the test's wall-clock wait.
-	select {
-	case <-entered:
-	case <-startup.Done():
-		t.Fatalf("startup not reached after %s: %v; %s", time.Since(started), startup.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
-	}
+	waitReady(t, startup, entered, done, f.trace)
 	_ = f.listener(f.config.Listen.HTTPS).Close()
 	select {
 	case err := <-done:
 		if !errors.Is(err, net.ErrClosed) {
 			t.Fatalf("listener failure not preserved: %v", err)
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("HTTP failure left startup blocked")
+	case <-startup.Done():
+		t.Fatalf("HTTP failure left startup blocked after %s: %v; %s", time.Since(started), startup.Err(), f.trace.String()) //nolint:forbidigo // Report elapsed fixture time.
 	}
 }
 

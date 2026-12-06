@@ -7,6 +7,7 @@ package main
 import (
 	"database/sql"
 	"github.com/oberthci/oberth/internal/gitcache"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,13 +53,16 @@ func TestComposedRestartRecoversRunsPublicationsReplayAndRetention(t *testing.T)
 	}
 	f.startPendingPublication(t, commit)
 	cancel()
+	stop, stopWait := testwait.Context(t)
+	defer stopWait()
+	started := time.Now() //nolint:forbidigo // Measure the server-stop watchdog.
 	select {
 	case err := <-done:
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(15 * time.Second):
-		t.Fatal("first server did not stop")
+	case <-stop.Done():
+		t.Fatalf("first server did not stop after %s: %v; %s", time.Since(started), stop.Err(), f.trace.String()) //nolint:forbidigo // Report elapsed fixture time.
 	}
 	f.restartChannels(t)
 	_, restarted := f.run(t)

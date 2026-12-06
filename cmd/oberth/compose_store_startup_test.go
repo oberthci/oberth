@@ -3,7 +3,7 @@
 package main
 
 import (
-	"context"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -78,9 +78,11 @@ func conditionStoreFailure(t *testing.T, script string) []byte {
 			t.Fatal(err)
 		}
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := testwait.Context(t)
 	defer cancel()
-	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestConditionStoreStartupChild$", "-test.timeout=15s")
+	deadline, _ := ctx.Deadline()
+	remaining := time.Until(deadline) //nolint:forbidigo // Bound the child by this fixture watchdog.
+	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestConditionStoreStartupChild$", "-test.timeout="+remaining.String())
 	command.Env = append(os.Environ(), "OBERTH_STORE_STARTUP_CHILD=1", "HOME=/dev/null", "OBERTH_STORE_PARENT_HOME=/dev/null", "PATH="+searchPath)
 	out, err := command.CombinedOutput()
 	if err == nil || ctx.Err() != nil {

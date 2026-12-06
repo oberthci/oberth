@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/testwait"
 	"io"
 	"net"
 	"reflect"
@@ -36,13 +37,16 @@ func preHoldSocket(t *testing.T) (holdRuntime, string, func()) {
 	t.Cleanup(func() { _ = in.Close(); _ = cmd.Process.Kill(); <-done })
 	started := make(chan error, 1)
 	go func() { _, err := io.ReadFull(out, make([]byte, len("ready"))); started <- err }()
+	wait, stopWait := testwait.Context(t)
+	defer stopWait()
+	began := time.Now() //nolint:forbidigo // Measure native command startup.
 	select {
 	case err := <-started:
 		if err != nil {
 			t.Fatal("authored command did not start", err, holdDiagnosticText(ready))
 		}
-	case <-time.After(time.Second):
-		t.Fatal("authored command did not start")
+	case <-wait.Done():
+		t.Fatalf("authored command did not start after %s: %v; %s", time.Since(began), wait.Err(), holdDiagnosticText(ready)) //nolint:forbidigo // Include elapsed fixture time.
 	}
 	r := holdRuntime{env: func(string) string { return uid }, now: clock.RealClock{}.Now}
 	return r, uid, func() {
@@ -50,10 +54,13 @@ func preHoldSocket(t *testing.T) (holdRuntime, string, func()) {
 		if _, err := io.WriteString(in, "finish\n"); err != nil {
 			t.Fatal(err)
 		}
+		wait, stopWait := testwait.Context(t)
+		defer stopWait()
+		began := time.Now() //nolint:forbidigo // Measure entry into the native hold.
 		select {
 		case <-ready.ready:
-		case <-time.After(time.Second):
-			t.Fatal("command failure did not start a hold", holdDiagnosticText(ready))
+		case <-wait.Done():
+			t.Fatalf("command failure did not start a hold after %s: %v; %s", time.Since(began), wait.Err(), holdDiagnosticText(ready)) //nolint:forbidigo // Include elapsed fixture time.
 		}
 	}
 }

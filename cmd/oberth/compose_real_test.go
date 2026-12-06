@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/testwait"
 	"net"
 	"net/http"
 	"os"
@@ -218,16 +219,9 @@ func (f *composedFixture) endNative(t *testing.T, r stateport.Run, exit int32) {
 
 func (f *composedFixture) checkStarting(t *testing.T, done <-chan error) {
 	t.Helper()
-	ctx, cancel := serverStartupContext(t)
+	ctx, cancel := testwait.Context(t)
 	defer cancel()
-	started := time.Now() //nolint:forbidigo // Readiness diagnostics measure the test's wall-clock wait.
-	select {
-	case <-f.listed:
-	case err := <-done:
-		t.Fatalf("server before watch after %s: %v; %s", time.Since(started), err, f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
-	case <-ctx.Done():
-		t.Fatalf("native watch not reached after %s: %v; %s; %v", time.Since(started), ctx.Err(), f.trace.String(), f.trace.snapshot()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
-	}
+	waitReady(t, ctx, f.listed, done, f.trace)
 	response, err := f.client(f.config.Listen.HTTPS).Get("https://oberth.local/readyz")
 	if err != nil {
 		t.Fatal(err)

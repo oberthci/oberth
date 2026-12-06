@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"github.com/oberthci/oberth/internal/testwait"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -148,16 +149,10 @@ func (f *composedFixture) bindClient(t *testing.T) {
 // composed tests start from a quiescent server.
 func (f *composedFixture) waitStarted(t *testing.T, done <-chan error) {
 	t.Helper()
-	ctx, cancel := serverStartupContext(t)
+	ctx, cancel := testwait.Context(t)
 	defer cancel()
 	started := time.Now() //nolint:forbidigo // Readiness diagnostics measure the test's wall-clock wait.
-	select {
-	case <-f.trace.ready:
-	case err := <-done:
-		t.Fatalf("server failed after %s: %v; %s", time.Since(started), err, f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
-	case <-ctx.Done():
-		t.Fatalf("server not ready after %s: %v; %s", time.Since(started), ctx.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
-	}
+	waitReady(t, ctx, f.trace.ready, done, f.trace)
 	poll := time.NewTicker(10 * time.Millisecond)
 	defer poll.Stop()
 	for !strings.Contains(f.owners.c.health.metrics(ctx), "oberth_schedules_synced 1\n") {

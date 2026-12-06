@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"reflect"
 	"runtime"
@@ -34,11 +35,7 @@ func nativeCostReplay(t *testing.T, total, matching int) {
 	f := newNativeCostFixture(t, total, matching)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	deadline, ok := t.Deadline()
-	if !ok {
-		deadline = costNow().Add(2 * time.Minute)
-	}
-	startup, stopStartup := context.WithDeadline(ctx, deadline)
+	startup, stopStartup := testwait.Context(t)
 	defer stopStartup()
 	started := costNow()
 	ready, watchDone, nativeDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
