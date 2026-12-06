@@ -1,6 +1,7 @@
 package stateport
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -57,5 +58,42 @@ func TestAssistStatsUnrecordedOffersAreNotUnarmed(t *testing.T) {
 	c, _ := AggregateAssistStats([]AssistStatsRun{f})
 	if c.HoldsNotOffered != 1 || c.FailedStepsWithoutRecordedHold != 1 || c.HoldsOffered != 0 || c.ExpiredHolds != 0 || len(c.NotOfferedReasons) != 1 || c.NotOfferedReasons[0].Reason != "not armed: reads a secret" {
 		t.Fatal("unknown offer claimed unarmed or expired", c)
+	}
+}
+
+func TestAssistStatsUnknownSavingsReasons(t *testing.T) {
+	for _, tc := range []struct {
+		reason string
+		change func(*AssistStatsRun)
+	}{
+		{"hold cycle identity unmatched", func(f *AssistStatsRun) { f.Audits[0].Cycle.Generation++ }},
+		{"hold cycle identity unmatched", func(f *AssistStatsRun) { f.Audits[0].Cycle.NativeUID = "other-workflow" }},
+		{"hold cycle identity unmatched", func(f *AssistStatsRun) { f.Audits[0].PodUID = "other-pod" }},
+		{"hold outcome lost", func(f *AssistStatsRun) { f.Cycles[0].Outcome = "lost" }},
+		{"hold outcome unknown", func(f *AssistStatsRun) { f.Cycles[0].Outcome = "unknown" }},
+		{"hold generation advanced", func(f *AssistStatsRun) {
+			f.Cycles[0].Outcome, f.Cycles[0].Cause = "unknown", "generation_advanced"
+		}},
+		{"run start missing", func(f *AssistStatsRun) { f.Run.StartedAt = nil }},
+		{"held attempt missing", func(f *AssistStatsRun) { f.Nodes = nil }},
+		{"held attempt identity changed", func(f *AssistStatsRun) { f.Nodes[0].PodUID = "other-pod" }},
+		{"held attempt identity changed", func(f *AssistStatsRun) { f.Nodes[0].Path = "other-step" }},
+		{"held Pod replaced", func(f *AssistStatsRun) { f.Nodes[0].PodReplaced = true }},
+		{"held attempt start missing", func(f *AssistStatsRun) { f.Nodes[0].StartedAt = nil }},
+		{"held attempt started before run", func(f *AssistStatsRun) { f.Nodes[0].StartedAt = new(f.Run.StartedAt.Add(-time.Second)) }},
+		{"held attempt started after hold", func(f *AssistStatsRun) { f.Nodes[0].StartedAt = new(f.Cycles[0].StartedAt.Add(time.Second)) }},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			f := savedStatsEvidence()
+			tc.change(&f)
+			got, repos := AggregateAssistStats([]AssistStatsRun{f})
+			want := []model.AssistReasonCount{{Reason: tc.reason, Count: 1}}
+			if got.TimeSavedUnknown != 1 || got.TimeSavedResumes != 0 || got.TimeSavedSeconds != nil || !reflect.DeepEqual(got.TimeSavedUnknownReasons, want) || !reflect.DeepEqual(repos[0].TimeSavedUnknownReasons, want) {
+				t.Fatal("unknown savings lost their cause", got, repos)
+			}
+			if len("  "+tc.reason+": 1000") > 40 {
+				t.Fatal("reason line exceeds 40 characters", tc.reason)
+			}
+		})
 	}
 }

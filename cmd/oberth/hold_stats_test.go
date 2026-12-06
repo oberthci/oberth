@@ -21,7 +21,7 @@ func checkHoldStatsCLI(t *testing.T, output string) {
 	t.Helper()
 	b := fake.Bindings()
 	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
-	c := model.AssistStatsCounts{HoldsOffered: 5, FailedStepsWithoutRecordedHold: 2, UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: "armed hold not recorded", Count: 2}}, Resumes: 3, TimeSavedResumes: 2, TimeSavedSeconds: new(7200.0), MedianTimeSavedSeconds: new(3600.0)}
+	c := model.AssistStatsCounts{HoldsOffered: 5, FailedStepsWithoutRecordedHold: 2, UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: "armed hold not recorded", Count: 2}}, Resumes: 3, TimeSavedResumes: 2, TimeSavedUnknown: 1, TimeSavedUnknownReasons: []model.AssistReasonCount{{Reason: "hold outcome lost", Count: 1}}, TimeSavedSeconds: new(7200.0), MedianTimeSavedSeconds: new(3600.0)}
 	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Since: at.Add(-24 * time.Hour), Until: at, RowCap: 1000, Partial: true, CoveredThrough: new(at.Add(-time.Hour)), Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}
 	b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: value}
 	app, out, diagnostic := fixture(t, b)
@@ -68,7 +68,30 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 func assertHoldStatsJSON(t *testing.T, text string) {
 	t.Helper()
 	var got apicontract.RunHoldStats
-	if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 || got.Totals.FailedStepsWithoutRecordedHold != 2 || got.CoveredThrough == nil || len(got.Totals.UnrecordedHoldReasons) != 1 || got.Totals.UnrecordedHoldReasons[0] != (model.AssistReasonCount{Reason: "armed hold not recorded", Count: 2}) {
+	if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 || got.Totals.FailedStepsWithoutRecordedHold != 2 || got.CoveredThrough == nil || len(got.Totals.TimeSavedUnknownReasons) != 1 || got.Totals.TimeSavedUnknownReasons[0] != (model.AssistReasonCount{Reason: "hold outcome lost", Count: 1}) || len(got.Totals.UnrecordedHoldReasons) != 1 || got.Totals.UnrecordedHoldReasons[0] != (model.AssistReasonCount{Reason: "armed hold not recorded", Count: 2}) {
 		t.Fatal(text, err)
+	}
+}
+
+func TestHoldStatsUnknownSavingsDetail(t *testing.T) {
+	for _, detail := range []bool{false, true} {
+		b := fake.Bindings()
+		c := model.AssistStatsCounts{TimeSavedUnknown: 1, TimeSavedUnknownReasons: []model.AssistReasonCount{{Reason: "hold outcome lost", Count: 1}}}
+		b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: apicontract.RunHoldStats{AssistStats: model.AssistStats{Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}}
+		app, out, diagnostic := fixture(t, b)
+		args := []string{"run", "hold", "stats"}
+		if detail {
+			args = append(args, "--detail")
+		}
+		if code := app.run(t.Context(), args); code != 0 {
+			t.Fatal(code, diagnostic.String())
+		}
+		want := 0
+		if detail {
+			want = 2 // Totals and the repository each explain the unknown sample.
+		}
+		if got := strings.Count(out.String(), "Unknown time saved reasons:\n  hold outcome lost: 1\n"); got != want {
+			t.Fatal("unknown savings reason detail", out.String())
+		}
 	}
 }

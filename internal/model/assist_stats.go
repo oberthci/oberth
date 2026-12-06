@@ -50,4 +50,5 @@ type AssistStatsCounts struct {
 	MedianTimeSavedSeconds         *float64            `json:"median_time_saved_seconds"`
 	TimeSavedResumes               int                 `json:"time_saved_resumes"`
 	TimeSavedUnknown               int                 `json:"time_saved_unknown"`
+	TimeSavedUnknownReasons        []AssistReasonCount `json:"time_saved_unknown_reasons"`
 }

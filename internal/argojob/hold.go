@@ -307,7 +307,8 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) error {
 	var result error
 	for _, n := range w.Status.Nodes {
-		if n.Type != wf.NodeTypePod || n.Phase == wf.NodePending || !holdArmed(w, n) {
+		// A missing informer Pod is not a terminal receipt for a running node.
+		if n.Type != wf.NodeTypePod || !n.Fulfilled() || !holdArmed(w, n) {
 			continue
 		}
 		p := boundPod(w, n, pods)
@@ -315,9 +316,6 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 		if p == nil {
 			h.State = "lost"
 			result = errors.Join(result, e.config.Reporter.HoldResult(ctx, h))
-			continue
-		}
-		if !n.Fulfilled() {
 			continue
 		}
 		h.PodUID, h.PodName = string(p.UID), p.Name
