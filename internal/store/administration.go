@@ -91,7 +91,7 @@ func (s *Store) checkAuditLink(ctx context.Context, tx *sql.Tx, v stateport.Audi
 			return refuse(corrupt, err)
 		}
 	}
-	if previous != v.PreviousSHA256 || v.SHA256 != stateport.AuditDigest(s.options.Protocol.AuditDomain, previous, v.AuditAction) {
+	if !validAuditLink(s.options.Protocol.AuditDomain, stateport.AuditHead{ID: v.ID - 1, SHA256: previous}, v) {
 		return refuse(corrupt, nil)
 	}
 	return nil

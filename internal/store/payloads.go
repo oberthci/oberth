@@ -45,11 +45,12 @@ func (c payloadCodec) json(body []byte, kind string) ([]byte, error) {
 }
 
 type payloadCodec struct {
-	ctx    context.Context
-	tx     *sql.Tx
-	store  bool
-	values map[string][]byte
-	inline func([]byte, string) ([]byte, error)
+	ctx       context.Context
+	tx        *sql.Tx
+	store     bool
+	values    map[string][]byte
+	inline    func([]byte, string) ([]byte, error)
+	reference func(string, []byte) error
 }
 
 func (c payloadCodec) value(body []byte, path string) ([]byte, error) {
@@ -86,10 +87,7 @@ func (c payloadCodec) payload(body []byte, path string) ([]byte, error) {
 		return nil, refuse(corrupt, err)
 	}
 	if ref.Digest != "" {
-		if c.store {
-			return body, nil
-		}
-		return c.resolve(ref.Digest)
+		return c.referencedPayload(body, ref.Digest)
 	}
 	if bytes.Equal(body, []byte("null")) {
 		return body, nil
@@ -195,4 +193,18 @@ func payloadBranch(path string) bool {
 func compoundJSON(body []byte) bool {
 	body = bytes.TrimSpace(body)
 	return len(body) > 0 && (body[0] == '{' || body[0] == '[')
+}
+
+func (c payloadCodec) referencedPayload(body []byte, digest string) ([]byte, error) {
+	if c.store {
+		return body, nil
+	}
+	value, err := c.resolve(digest)
+	if err != nil {
+		return nil, err
+	}
+	if c.reference != nil {
+		return body, c.reference(digest, value)
+	}
+	return value, nil
 }

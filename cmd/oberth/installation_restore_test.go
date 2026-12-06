@@ -155,8 +155,15 @@ func checkRestoredDatabase(t *testing.T, f *restoreFixture) {
 	}
 	defer restored.Close()
 	rows, err := restored.AdministrativeAudit(t.Context(), nil, stateport.AdministrativeFilter{Limit: 10})
-	if err != nil || len(rows) != 1 || rows[0].Action != "restore.fixture" || rows[0].SHA256 != f.archive.Report.AuditHead.SHA256 {
-		t.Fatal("restore lost schema 6 database content or its audit head", err)
+	if err != nil || len(rows) != 1 || rows[0].Action != "backup.restore" || rows[0].PreviousSHA256 != f.archive.Report.PreviousAudit.Head.SHA256 {
+		t.Fatal("essential restore lost the recorded audit endpoint", err)
+	}
+	var seam struct {
+		OldChain      stateport.AuditEnd `json:"old_chain"`
+		ArchiveSHA256 string             `json:"archive_sha256"`
+	}
+	if err := json.Unmarshal([]byte(rows[0].Details), &seam); err != nil || seam.OldChain != f.archive.Report.PreviousAudit || len(seam.ArchiveSHA256) != 64 {
+		t.Fatal("essential restore lost the source chain receipt", err, seam)
 	}
 }
 

@@ -215,7 +215,7 @@ func (s serverStreams) Backup(ctx context.Context, c apicontract.Caller, q apico
 		return nil, err
 	}
 	return backupStream(ctx, func(ctx context.Context, out io.WriteCloser) error {
-		_, err := s.owner.service.Backup(ctx, c.Actor, out, q.MaxDatabaseBytes)
+		_, err := s.owner.service.Backup(ctx, c.Actor, out, q)
 		return err
 	}), nil
 }

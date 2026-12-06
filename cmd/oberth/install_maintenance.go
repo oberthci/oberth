@@ -33,13 +33,13 @@ func (s *installationSnapshot) Snapshot(ctx context.Context, options stateport.O
 	if s.requestMaxBytes != nil {
 		limit = *s.requestMaxBytes
 	}
-	stream, err := s.remote.DatabaseBackup(ctx, limit)
+	stream, err := s.remote.DatabaseBackup(ctx, limit, options.WithHistory)
 	if s.connectPrevious != nil && err != nil && publicerr.Classify(err).Code() == publicerr.Forbidden {
 		previous, previousErr := s.previousClient()
 		if previousErr != nil {
 			return stateport.BackupReport{}, previousErr
 		}
-		stream, err = previous.DatabaseBackup(ctx, limit)
+		stream, err = previous.DatabaseBackup(ctx, limit, options.WithHistory)
 	}
 	if err != nil {
 		return stateport.BackupReport{}, err
@@ -127,6 +127,7 @@ func installationStateOptions(r installationRequest) (stateport.Options, int64, 
 			limit, _ = strconv.ParseInt(f.Value.String(), 10, 64)
 		}
 	})
+	options.WithHistory = r.enabled("with-history")
 	options.MaxBytes = limit
 	// Consumers accept every archive the producer can make. A zero producer
 	// request keeps the server setting while local inspection uses the ceiling.
@@ -171,7 +172,7 @@ func (s installationSession) changeInstallation(ctx context.Context, in io.Reade
 		options.MaxBytes = s.options.MaxBytes
 		return options, nil
 	}
-	plan, err := maintenance.PlanUpgrade(ctx, release, s.choices, installer.UpgradeOptions{NoBackup: s.request.enabled("no-backup"), MaxDatabaseBytes: &s.requestMaxBytes})
+	plan, err := maintenance.PlanUpgrade(ctx, release, s.choices, installer.UpgradeOptions{NoBackup: s.request.enabled("no-backup"), MaxDatabaseBytes: &s.requestMaxBytes, WithHistory: s.request.enabled("with-history")})
 	if err != nil {
 		return err
 	}

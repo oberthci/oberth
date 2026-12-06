@@ -141,15 +141,15 @@ For same-schema v0.30.19 → v0.30.18 rollback, pause schedules and finish/cance
 verify collection before removing YAML declarations. Verify CronWorkflows are gone; recreate
 schedules with the restored release before resuming them.
 ## Back up
-`oberth backup --out <new-archive-file>` encrypts database, bundled store data and five installation
+`oberth backup --out <new-archive-file>` encrypts state, bundled store data and five installation
 Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator public login keys.
-The writer checks members while encrypting to the public age recipient in `oberth-backup-signing`.
-It signs `<archive>.manifest.json` (name/hashes/digest); ConfigMap mismatches refuse. Profile keeps
-`installation.json.backup_public_key`. Copy both off-machine unrenamed; save SHA256 apart.
+`oberth-backup-signing`: age recipient; signs `<archive>.manifest.json`; checks data; SHA256 apart.
+Keep `installation.json.backup_public_key`; ConfigMap drift refuses. Copy both off-host unrenamed.
+Backup/upgrade default: essential issues/server state; `--with-history` adds run history.
+Essential restore starts empty run history with one audit-chain seam. Verify/restore show scope.
 `--dry-run` previews. Hard links, no overwrite. Database-only/pre-upgrade omit store/Secrets.
-Install/upgrade `--max-database-bytes N` saves the bound (1 GiB default, 4 GiB max); zero keeps it.
-`oberth system status` shows it; `oberth backup --max-database-bytes N` overrides only that backup.
-After Helm edits/rollback, backup `--detail` names the revision; `oberth upgrade` re-applies.
+Install/upgrade `--max-database-bytes N` saves 1 GiB default/4 GiB max; zero keeps it.
+`oberth system status`: bound; backup overrides once; `--detail`: Helm revision; upgrade reapplies.
 `oberth restore --from <archive> --identity-file <private-age-file> --dry-run` reviews offline.
 `oberth backup verify` uses these inputs: `--backup-profile <name>` or `--sha256 <saved-digest>`.
 Restore with the same or a newer release. v0.30.17 cannot read archives with forge host pins;

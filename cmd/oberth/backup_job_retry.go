@@ -15,7 +15,7 @@ import (
 const backupJobAttempts = 6
 
 func (s accountDatabase) databaseResponse(ctx context.Context, jwt []byte) (*http.Response, error) {
-	body, _ := json.Marshal(apicontract.DatabaseBackupArgs{MaxDatabaseBytes: s.config.Options.MaxBytes})
+	body, _ := json.Marshal(apicontract.DatabaseBackupArgs{MaxDatabaseBytes: s.config.Options.MaxBytes, WithHistory: s.config.Options.WithHistory})
 	for attempt := range backupJobAttempts {
 		request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.config.SnapshotURL, bytes.NewReader(body))
 		if err != nil {

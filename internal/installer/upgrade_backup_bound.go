@@ -11,6 +11,7 @@ func (o UpgradeOptions) validateBackupLimit() error {
 }
 
 func (o UpgradeOptions) backupOptions(options stateport.Options) stateport.Options {
+	options.WithHistory = o.WithHistory
 	if o.MaxDatabaseBytes != nil {
 		options.MaxBytes = *o.MaxDatabaseBytes
 		// An unspecified producer bound belongs to the server. Verification accepts

@@ -65,7 +65,7 @@ func (e *Engine) applyRestore(ctx context.Context, p *Plan, files *restoreFiles,
 	if err = e.restoreDatabase(ctx, p, files, files.report); err != nil {
 		return Result{}, err
 	}
-	return e.finishRestore(ctx, p, profile)
+	return e.finishRestore(ctx, p, profile, files.report.BackupScope())
 }
 
 func (e *Engine) restoreDatabase(ctx context.Context, p *Plan, files *restoreFiles, expected stateport.BackupReport) error {
@@ -84,7 +84,7 @@ func (e *Engine) restoreDatabase(ctx context.Context, p *Plan, files *restoreFil
 	return nil
 }
 
-func (e *Engine) finishRestore(ctx context.Context, p *Plan, profile Profile) (Result, error) {
+func (e *Engine) finishRestore(ctx context.Context, p *Plan, profile Profile, scope string) (Result, error) {
 	history, err := e.ownedHistory(ctx, profile.Namespace)
 	if err != nil {
 		return Result{}, err
@@ -106,6 +106,7 @@ func (e *Engine) finishRestore(ctx context.Context, p *Plan, profile Profile) (R
 		DeployPublicKey:   string(p.identities.Forge.Data["public"]),
 		Next:              "Installation restored. Check repository access and workflow schedules before resuming work.",
 		LogHint:           BackupLogHint,
+		BackupScope:       scope,
 		StoreSnapshotHint: "Restored the database, installation Secrets, values and included store data."}, nil
 }
 

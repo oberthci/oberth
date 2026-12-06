@@ -77,6 +77,7 @@ func (a application) backupInCluster(ctx context.Context, r installationRequest,
 		return err
 	}
 	config.Options.MaxBytes = limit
+	config.Options.WithHistory = r.enabled("with-history")
 	dir, err := os.MkdirTemp("", "oberth-backup-check-*")
 	if err != nil {
 		return backupAccountProblem()

@@ -54,6 +54,9 @@ func (s *Store) change(ctx context.Context, m mutation, apply func(*sql.Tx) erro
 func genesis() string { return stateport.AuditGenesis() }
 
 func (s *Store) appendAudit(ctx context.Context, tx *sql.Tx, m mutation) error {
+	if m.action == restoreSeamAction {
+		return refuse(invalid, nil)
+	}
 	if err := s.mutationChange(ctx, tx, m); err != nil {
 		return err
 	}
@@ -149,7 +152,7 @@ BY id LIMIT ?`, after, limit)
 		if err != nil {
 			return nil, previous, err
 		}
-		if link != previous.SHA256 || hash != stateport.AuditDigest(s.options.Protocol.AuditDomain, link, action) {
+		if !validAuditLink(s.options.Protocol.AuditDomain, previous, stateport.AuditRecord{AuditAction: action, PreviousSHA256: link, SHA256: hash}) {
 			return nil, previous, refuse(corrupt, nil)
 		}
 		previous = stateport.AuditHead{ID: action.ID, SHA256: hash}
@@ -199,7 +202,7 @@ func verifyAuditWith(ctx context.Context, tx *sql.Tx, domain string, resolve pay
 		if err != nil {
 			return head, refuse(corrupt, err)
 		}
-		if previous != head.SHA256 || hash != stateport.AuditDigest(domain, previous, action) {
+		if !validAuditLink(domain, head, stateport.AuditRecord{AuditAction: action, PreviousSHA256: previous, SHA256: hash}) {
 			return head, refuse(corrupt, nil)
 		}
 		head = stateport.AuditHead{ID: action.ID, SHA256: hash}

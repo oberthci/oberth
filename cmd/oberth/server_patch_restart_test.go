@@ -90,7 +90,7 @@ func assertCheckpointOutsideDatabase(t *testing.T, f deliveryFixture) {
 		assertCheckpointBytesAbsent(t, raw)
 	}
 	var archive bytes.Buffer
-	_, err := f.o.c.store.Snapshot(t.Context(), stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}, &archive)
+	_, err := f.o.c.store.Snapshot(t.Context(), stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema, WithHistory: true}, &archive)
 	if err != nil {
 		t.Fatal(err)
 	}

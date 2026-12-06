@@ -39,7 +39,7 @@ func testStore(t *testing.T) *Store {
 }
 
 func backupOptions(s *Store) stateport.Options {
-	return stateport.Options{Protocol: s.options.Protocol, Schema: Schema}
+	return stateport.Options{Protocol: s.options.Protocol, Schema: Schema, WithHistory: true}
 }
 
 func TestBackupPortContract(t *testing.T) {

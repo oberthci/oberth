@@ -154,7 +154,7 @@ func assertTransferredRead(t *testing.T, logs *runlog.Store, id string) {
 
 func assertTransferRestore(t *testing.T, f deliveryFixture, want logcontract.ArchiveSnapshot) {
 	t.Helper()
-	options := stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}
+	options := stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema, WithHistory: true}
 	var image bytes.Buffer
 	_, err := f.o.c.store.Snapshot(t.Context(), options, &image)
 	archiveTestOK(t, err)

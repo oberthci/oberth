@@ -94,6 +94,9 @@ func installationFlags(name string) *flag.FlagSet {
 }
 
 func addArchiveFlags(f *flag.FlagSet, name string) {
+	if name == "backup" || name == "upgrade" {
+		f.Bool("with-history", false, "Include run history in the backup.")
+	}
 	switch name {
 	case "install", "upgrade":
 		f.Int64("max-database-bytes", 0, "Save the logical database backup limit, up to 4294967296; zero keeps the saved value (default 1073741824).")

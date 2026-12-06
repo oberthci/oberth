@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"io"
@@ -11,12 +12,12 @@ import (
 
 // Backup holds the single slot through the sink's close. The configured main
 // Snapshotter owns the archive format; the service does not invent encryption.
-func (s *Service) Backup(ctx context.Context, a actor.Actor, out io.WriteCloser, maxBytes int64) (report stateport.BackupReport, err error) {
+func (s *Service) Backup(ctx context.Context, a actor.Actor, out io.WriteCloser, request apicontract.DatabaseBackupArgs) (report stateport.BackupReport, err error) {
 	a, err = s.peopleAllow(ctx, a, "backup")
 	if err != nil {
 		return report, err
 	}
-	return s.backupSnapshot(ctx, a, out, maxBytes)
+	return s.backupSnapshot(ctx, a, out, request)
 }
 
 // CheckBackupAccount accepts only the live Kubernetes identity authenticated by
@@ -31,14 +32,14 @@ func (s *Service) CheckBackupAccount(ctx context.Context, a actor.Actor) error {
 	return nil
 }
 
-func (s *Service) BackupAccount(ctx context.Context, a actor.Actor, out io.WriteCloser, maxBytes int64) (stateport.BackupReport, error) {
+func (s *Service) BackupAccount(ctx context.Context, a actor.Actor, out io.WriteCloser, request apicontract.DatabaseBackupArgs) (stateport.BackupReport, error) {
 	if err := s.CheckBackupAccount(ctx, a); err != nil {
 		return stateport.BackupReport{}, err
 	}
-	return s.backupSnapshot(ctx, a, out, maxBytes)
+	return s.backupSnapshot(ctx, a, out, request)
 }
 
-func (s *Service) backupSnapshot(ctx context.Context, a actor.Actor, out io.WriteCloser, maxBytes int64) (report stateport.BackupReport, err error) {
+func (s *Service) backupSnapshot(ctx context.Context, a actor.Actor, out io.WriteCloser, request apicontract.DatabaseBackupArgs) (report stateport.BackupReport, err error) {
 	if out == nil {
 		return report, bad("backup_sink")
 	}
@@ -53,8 +54,9 @@ func (s *Service) backupSnapshot(ctx context.Context, a actor.Actor, out io.Writ
 		}
 	}()
 	options := s.c.People.BackupOptions
-	if maxBytes != 0 {
-		options.MaxBytes = maxBytes
+	options.WithHistory = request.WithHistory
+	if request.MaxDatabaseBytes != 0 {
+		options.MaxBytes = request.MaxDatabaseBytes
 	}
 	if err = options.Validate(); err != nil {
 		return report, err

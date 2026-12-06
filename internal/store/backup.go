@@ -13,7 +13,7 @@ import (
 
 // Backup implements the archive port for one database path. C9 owns encryption.
 type Backup struct {
-	// Progress observes completed snapshot page batches; configure it before use.
+	// Progress observes completed page or row batches; configure it before use.
 	// The offline helper uses it to reset its idle watchdog while copying pages.
 	Progress   func()
 	path       string
@@ -60,13 +60,20 @@ func (b *Backup) Snapshot(ctx context.Context, options stateport.Options, out io
 		config.limit = limit
 	}
 	config.progress = b.Progress
-	if err := snapshotWith(ctx, b.path, path, config); err != nil {
+	var end stateport.AuditEnd
+	if options.WithHistory {
+		err = snapshotWith(ctx, b.path, path, config)
+	} else {
+		end, err = (essentialSnapshot{source: b.path, path: path, options: options, config: config}).write(ctx)
+	}
+	if err != nil {
 		return report, err
 	}
 	report, err = verifyDatabase(ctx, path, options)
 	if err != nil {
 		return report, err
 	}
+	report.PreviousAudit = end
 	pins, err := readHostPins(b.path)
 	if err != nil {
 		return report, err

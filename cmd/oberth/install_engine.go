@@ -329,12 +329,16 @@ func installationFacts(result installer.Result) []string {
 	if result.BackupPath != "" {
 		backup = "Pre-upgrade backup: " + result.BackupPath
 	}
+	scope := ""
+	if result.BackupScope != "" {
+		scope = "Backup scope: " + result.BackupScope
+	}
 	profile := result.Profile
 	return []string{"Server: " + profile.ServerURL, "Profile: " + filepath.Join(filepath.Dir(profile.AdminCert), "installation.json"),
 		"Administrator certificate: " + profile.AdminCert, "Administrator key: " + profile.AdminKey,
 		"Server CA: " + profile.CAFile, "SSH trust: " + profile.KnownHosts,
 		"SSH host fingerprint: " + result.SSHHostFingerprint, "Deploy public key: " + result.DeployPublicKey,
-		result.Next, installWebView(), result.StoreSnapshotHint, result.LogHint, backup, result.BackupReminder}
+		result.Next, installWebView(), result.StoreSnapshotHint, result.LogHint, scope, backup, result.BackupReminder}
 }
 
 func installationOutput(r installationRequest) error {

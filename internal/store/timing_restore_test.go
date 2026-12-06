@@ -21,7 +21,7 @@ func TestTimingSchema14RequiresSchema13Recovery(t *testing.T) {
 	path, fixture := migrationFixturePath(t, 13)
 	old, err := open(t.Context(), path, testOptions(), frozenSchema13())
 	requireOK(t, err)
-	options := stateport.Options{Protocol: testOptions().Protocol, Schema: 13}
+	options := stateport.Options{WithHistory: true, Protocol: testOptions().Protocol, Schema: 13}
 	var archive bytes.Buffer
 	report, err := old.Snapshot(t.Context(), options, &archive)
 	requireOK(t, err)

@@ -47,13 +47,13 @@ func TestBackupSizeRefusalAndRaisedBoundRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer remote.Close()
-	stream, err := remote.DatabaseBackup(t.Context(), 0)
+	stream, err := remote.DatabaseBackup(t.Context(), 0, false)
 	if stream != nil || err == nil {
 		t.Fatal("default bound did not refuse before streaming", err)
 	}
 	checkBackupSizeRefusal(t, err)
 	const raised = 2 << 20
-	stream, err = remote.DatabaseBackup(t.Context(), raised)
+	stream, err = remote.DatabaseBackup(t.Context(), raised, false)
 	if err != nil {
 		t.Fatal("raised backup bound failed", err)
 	}
@@ -73,7 +73,7 @@ func TestBackupSizeRefusalAndRaisedBoundRoundTrip(t *testing.T) {
 	}
 	// An omitted request override also accepts a raised installation configuration.
 	configured = raised
-	stream, err = remote.DatabaseBackup(t.Context(), 0)
+	stream, err = remote.DatabaseBackup(t.Context(), 0, false)
 	if err != nil {
 		t.Fatal("configured raised bound failed", err)
 	}

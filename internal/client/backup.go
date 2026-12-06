@@ -15,8 +15,8 @@ import (
 
 // DatabaseBackup opens the independently authorized canonical database stream.
 // The caller supplies its deadline, verifies the archive and closes the body.
-func (c *Client) DatabaseBackup(ctx context.Context, maxBytes int64) (io.ReadCloser, error) {
-	args := apicontract.DatabaseBackupArgs{MaxDatabaseBytes: maxBytes}
+func (c *Client) DatabaseBackup(ctx context.Context, maxBytes int64, withHistory bool) (io.ReadCloser, error) {
+	args := apicontract.DatabaseBackupArgs{MaxDatabaseBytes: maxBytes, WithHistory: withHistory}
 	body, _ := json.Marshal(args)
 	address := strings.TrimSuffix(c.endpoint, "/mcp") + "/api/admin/database-backup"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(body))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"io"
 	"net/http"
 	"strings"
@@ -85,7 +86,7 @@ func junkBackupFlood(snapshot serverBackupSnapshot, addresses int) *backupFlood 
 	for n := range addresses {
 		junk.Go(func() {
 			for ctx.Err() == nil {
-				_, err := snapshot.Snapshot(ctx, fmt.Sprintf("10.2.%d.%d:4000", n/256, n%256), "junk", 0)
+				_, err := snapshot.Snapshot(ctx, fmt.Sprintf("10.2.%d.%d:4000", n/256, n%256), "junk", apicontract.DatabaseBackupArgs{})
 				if e := publicerr.Classify(err); e.Code() == publicerr.Unavailable && e.Reason() == "Backup authorization is busy." {
 					f.busy.Add(1)
 				} else {

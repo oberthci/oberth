@@ -46,15 +46,11 @@ func verifyOpenDatabase(ctx context.Context, db *sql.DB, options stateport.Optio
 	if err != nil || found {
 		return report, refuse(corrupt, err)
 	}
-	verify := verifyAudit
-	if options.Schema < 18 {
-		verify = verifyMigrationAudit
-	}
-	head, err := verify(ctx, tx, options.Protocol.AuditDomain)
+	head, err := verifySnapshotAudit(ctx, tx, options)
 	if err != nil {
 		return report, err
 	}
-	return stateport.BackupReport{Schema: options.Schema, AuditHead: head, Integrity: true, ForeignKeys: true}, ctx.Err()
+	return stateport.BackupReport{Essential: !options.WithHistory, Schema: options.Schema, AuditHead: head, Integrity: true, ForeignKeys: true}, ctx.Err()
 }
 
 func checkSchema(ctx context.Context, db *sql.DB, number int) error {
@@ -109,4 +105,19 @@ name`)
 		result += encode([]string{kind, name, table, statement}) + "\n"
 	}
 	return result, databaseError(rows.Err())
+}
+
+func verifySnapshotAudit(ctx context.Context, tx *sql.Tx, options stateport.Options) (stateport.AuditHead, error) {
+	verify := verifyAudit
+	if options.Schema < 18 {
+		verify = verifyMigrationAudit
+	}
+	head, err := verify(ctx, tx, options.Protocol.AuditDomain)
+	if err != nil {
+		return head, err
+	}
+	if !options.WithHistory {
+		err = verifyEssentialSnapshot(ctx, tx)
+	}
+	return head, err
 }

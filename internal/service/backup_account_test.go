@@ -27,7 +27,7 @@ func TestBackupAccountGrantsOnlyItsNamedSnapshotOperation(t *testing.T) {
 	p.f.restart(t)
 	valid := actor.Actor{Identity: account, Fingerprint: "account-uid", AuthMethod: "service-account"}
 	out := &accountBackupBuffer{}
-	report, err := p.f.s.BackupAccount(t.Context(), valid, out, 0)
+	report, err := p.f.s.BackupAccount(t.Context(), valid, out, apicontract.DatabaseBackupArgs{MaxDatabaseBytes: 0})
 	if err != nil || snapshots != 1 || out.Len() == 0 || !report.Integrity {
 		t.Fatal("backup account could not read its canonical snapshot", err)
 	}
@@ -40,7 +40,7 @@ func TestBackupAccountGrantsOnlyItsNamedSnapshotOperation(t *testing.T) {
 		{Identity: account, AuthMethod: "cert"},
 		{Identity: account, AuthMethod: "service-account", Admin: true},
 	} {
-		if _, err = p.f.s.BackupAccount(t.Context(), wrong, &accountBackupBuffer{}, 0); err == nil {
+		if _, err = p.f.s.BackupAccount(t.Context(), wrong, &accountBackupBuffer{}, apicontract.DatabaseBackupArgs{MaxDatabaseBytes: 0}); err == nil {
 			t.Fatal("another identity received the backup capability")
 		}
 	}

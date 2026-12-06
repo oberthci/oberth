@@ -37,7 +37,7 @@ func backupAccountName(namespace string) string {
 	return "system:serviceaccount:" + namespace + ":" + secretstore.BackupRole
 }
 
-func (s serverBackupSnapshot) Snapshot(ctx context.Context, remote, token string, maxBytes int64) (io.ReadCloser, error) {
+func (s serverBackupSnapshot) Snapshot(ctx context.Context, remote, token string, request apicontract.DatabaseBackupArgs) (io.ReadCloser, error) {
 	a, err := s.boundedAccount(ctx, addressHost(remote), token)
 	if err != nil {
 		return nil, err
@@ -46,7 +46,7 @@ func (s serverBackupSnapshot) Snapshot(ctx context.Context, remote, token string
 		return nil, err
 	}
 	return backupStream(ctx, func(ctx context.Context, out io.WriteCloser) error {
-		_, err := s.owner.service.BackupAccount(ctx, a, out, maxBytes)
+		_, err := s.owner.service.BackupAccount(ctx, a, out, request)
 		return err
 	}), nil
 }

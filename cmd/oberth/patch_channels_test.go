@@ -195,7 +195,7 @@ func assertPatchViews(t *testing.T, f *patchChannelFixture) {
 func assertPatchBackup(t *testing.T, f *patchChannelFixture) {
 	t.Helper()
 	var archive bytes.Buffer
-	_, err := f.o.c.store.Snapshot(t.Context(), stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}, &archive)
+	_, err := f.o.c.store.Snapshot(t.Context(), stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema, WithHistory: true}, &archive)
 	if err != nil {
 		t.Fatal(err)
 	}

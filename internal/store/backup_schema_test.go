@@ -1,7 +1,9 @@
 package store
 
 import (
+	"archive/tar"
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"testing"
@@ -22,7 +24,7 @@ func TestPreviousSchemaBackupRoundTripNeverMigrates(t *testing.T) {
 			}
 			layout, err := currentSchema().layout(number)
 			requireOK(t, err)
-			options := stateport.Options{Schema: number, Protocol: testOptions().Protocol}
+			options := stateport.Options{WithHistory: true, Schema: number, Protocol: testOptions().Protocol}
 			backup, err := NewBackup(path)
 			requireOK(t, err)
 			var archive bytes.Buffer
@@ -31,7 +33,7 @@ func TestPreviousSchemaBackupRoundTripNeverMigrates(t *testing.T) {
 			inspected, err := backup.Inspect(t.Context(), options, bytes.NewReader(archive.Bytes()))
 			requireOK(t, err)
 			destination := path + ".restored"
-			recorded, err := backup.InspectRecorded(t.Context(), stateport.Options{Schema: Schema, Protocol: testOptions().Protocol}, bytes.NewReader(archive.Bytes()))
+			recorded, err := backup.InspectRecorded(t.Context(), stateport.Options{WithHistory: true, Schema: Schema, Protocol: testOptions().Protocol}, bytes.NewReader(archive.Bytes()))
 			requireOK(t, err)
 			if recorded != report {
 				t.Fatal("recorded archive inspection changed schema or audit identity", recorded, report)
@@ -60,7 +62,7 @@ func TestPreviousSchemaBackupRoundTripNeverMigrates(t *testing.T) {
 func TestPreviousServerArchiveInspection(t *testing.T) {
 	t.Parallel()
 	path, _ := migrationFixturePath(t, 6)
-	options := stateport.Options{Schema: 6, Protocol: testOptions().Protocol}
+	options := stateport.Options{WithHistory: true, Schema: 6, Protocol: testOptions().Protocol}
 	db := pool(path, "ro", testOptions(), 1)
 	tx, err := db.BeginTx(t.Context(), nil)
 	requireOK(t, err)
@@ -73,7 +75,19 @@ func TestPreviousServerArchiveInspection(t *testing.T) {
 	requireOK(t, emitArchive(t.Context(), archiveOutput{path: path, options: options, report: report, out: &archive}))
 	backup, err := NewBackup(path)
 	requireOK(t, err)
-	got, err := backup.Inspect(t.Context(), options, bytes.NewReader(archive.Bytes()))
+	legacy := alteredArchive(t, archive.Bytes(), func(h *tar.Header, body []byte) []byte {
+		if h.Name != "manifest.json" {
+			return body
+		}
+		var fields map[string]any
+		requireOK(t, json.Unmarshal(body, &fields))
+		delete(fields, "essential")
+		delete(fields, "previous_audit")
+		body, err := json.Marshal(fields)
+		requireOK(t, err)
+		return body
+	})
+	got, err := backup.Inspect(t.Context(), options, bytes.NewReader(legacy))
 	requireOK(t, err)
 	if got != report {
 		t.Fatal("inspection changed previous-server evidence", got)
@@ -85,7 +99,7 @@ func TestBackupRefusesUnsupportedNumberAndLayout(t *testing.T) {
 	for _, change := range []string{"unknown", "newer", "extra", "missing", "wrong-version", "foreign", "audit"} {
 		t.Run(change, func(t *testing.T) {
 			path, _ := migrationFixturePath(t, 6)
-			options := stateport.Options{Schema: 6, Protocol: testOptions().Protocol}
+			options := stateport.Options{WithHistory: true, Schema: 6, Protocol: testOptions().Protocol}
 			db := pool(path, "rw", testOptions(), 1)
 			head := independentHead(t, db)
 			switch change {

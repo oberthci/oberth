@@ -50,13 +50,21 @@ type AuditHead struct {
 	SHA256 string `json:"sha256"`
 }
 
+// AuditEnd records the endpoint of the chain omitted from an essential archive.
+type AuditEnd struct {
+	Head AuditHead `json:"head"`
+	Time string    `json:"time"`
+}
+
 // BackupReport contains local verification facts, never database rows or
 // rollback authorization; C9 binds the selected backup and configured continuity.
 type BackupReport struct {
-	Schema      int       `json:"schema"`
-	AuditHead   AuditHead `json:"audit_head"`
-	Integrity   bool      `json:"integrity"`
-	ForeignKeys bool      `json:"foreign_keys"`
+	Essential     bool      `json:"essential"`
+	PreviousAudit AuditEnd  `json:"previous_audit"`
+	Schema        int       `json:"schema"`
+	AuditHead     AuditHead `json:"audit_head"`
+	Integrity     bool      `json:"integrity"`
+	ForeignKeys   bool      `json:"foreign_keys"`
 }
 
 // Validate accepts only positive schema and complete successful verification.
@@ -69,9 +77,10 @@ func (r BackupReport) Validate() error {
 
 // Options binds an operation to the expected protocol, schema and byte limit.
 type Options struct {
-	Protocol Protocol `json:"protocol"`
-	Schema   int      `json:"schema"`
-	MaxBytes int64    `json:"max_bytes"`
+	Protocol    Protocol `json:"protocol"`
+	Schema      int      `json:"schema"`
+	MaxBytes    int64    `json:"max_bytes"`
+	WithHistory bool     `json:"with_history"`
 }
 
 // Validate refuses missing identity/schema and unsupported byte limits.
@@ -101,4 +110,17 @@ func (o Options) Limit() (int64, error) {
 func digest(value string) bool {
 	body, err := hex.DecodeString(value)
 	return err == nil && len(body) == 32 && strings.ToLower(value) == value
+}
+
+// BackupScope names the selected database contents.
+func (o Options) BackupScope() string {
+	if o.WithHistory {
+		return "history"
+	}
+	return "essential"
+}
+
+// BackupScope names the archive's recorded scope. A full archive is the zero value.
+func (r BackupReport) BackupScope() string {
+	return (Options{WithHistory: !r.Essential}).BackupScope()
 }

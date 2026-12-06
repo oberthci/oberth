@@ -69,7 +69,7 @@ func printRestoreReview(out io.Writer, r installationRequest, review installer.R
 	}
 	for _, line := range []string{"Backup: " + safeDisplay(review.Path), "SHA256: " + review.SHA256,
 		"Source cluster: " + safeDisplay(review.ClusterUID), "Namespace: " + safeDisplay(review.Namespace),
-		fmt.Sprintf("Database schema: %d; installation Secrets: %d; store snapshot: %t", review.Database.Schema, review.Secrets, review.StoreIncluded), review.LogHint, review.Remedy} {
+		"Backup scope: " + review.Database.BackupScope(), fmt.Sprintf("Database schema: %d; installation Secrets: %d; store snapshot: %t", review.Database.Schema, review.Secrets, review.StoreIncluded), review.LogHint, review.Remedy} {
 		if err := writeWrapped(out, line); err != nil {
 			return err
 		}

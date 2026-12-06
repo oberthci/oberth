@@ -136,7 +136,7 @@ func TestPayloadMigrationGoldenAndPreMigrationRestore(t *testing.T) {
 	golden, err := os.ReadFile("testdata/migrations/schema17_api.golden")
 	requireOK(t, err)
 	before := strings.TrimSpace(string(golden))
-	options := stateport.Options{Protocol: testOptions().Protocol, Schema: 17}
+	options := stateport.Options{WithHistory: true, Protocol: testOptions().Protocol, Schema: 17}
 	var archive bytes.Buffer
 	report, err := old.Snapshot(t.Context(), options, &archive)
 	requireOK(t, err)

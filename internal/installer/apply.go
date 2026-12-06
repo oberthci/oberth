@@ -22,6 +22,7 @@ type Result struct {
 	Next               string            `json:"next"`
 	StoreSnapshotHint  string            `json:"store_snapshot_hint"`
 	LogHint            string            `json:"log_hint,omitempty"`
+	BackupScope        string            `json:"backup_scope,omitempty"`
 	BackupPath         string            `json:"backup_path,omitempty"`
 	BackupReminder     string            `json:"backup_reminder"`
 	// Updated reports that an earlier apply of this profile reached a ready

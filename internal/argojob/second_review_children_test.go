@@ -233,7 +233,7 @@ func TestSecondReviewBackupRestoresAdmissionsAndCustody(t *testing.T) {
 	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
 	advanceChildSchedule(t, f, "b", "schedules: [{name: nightly, cron: '0 3 * * *'}]")
 	current := f.prepared.View().Digest
-	options := stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}
+	options := stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema, WithHistory: true}
 	var archive bytes.Buffer
 	_, err := f.s.Snapshot(t.Context(), options, &archive)
 	compositionOK(t, err)

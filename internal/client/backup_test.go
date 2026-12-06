@@ -21,7 +21,7 @@ func TestDatabaseBackupUsesIndependentRouteAndDoesNotRetry(t *testing.T) {
 			}
 			return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/octet-stream"}}, Body: io.NopCloser(strings.NewReader("canonical archive"))}, nil
 		}), nil)
-		stream, err := c.DatabaseBackup(t.Context(), 0)
+		stream, err := c.DatabaseBackup(t.Context(), 0, false)
 		if calls != 1 || (err == nil) != (status == 200) {
 			t.Fatal("backup response or retry", status, calls, err)
 		}
@@ -44,7 +44,7 @@ func TestDatabaseBackupExplainsOldStrictServer(t *testing.T) {
 				body := oldStrictBackupReply(t, r, limit)
 				return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(string(body)))}, nil
 			}), nil)
-			stream, err := c.DatabaseBackup(t.Context(), limit)
+			stream, err := c.DatabaseBackup(t.Context(), limit, false)
 			if stream != nil || err == nil || calls != 1 {
 				t.Fatal("old server response was retried or accepted", calls, err)
 			}

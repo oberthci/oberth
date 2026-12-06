@@ -56,7 +56,7 @@ func TestBackupRealPortAndCloseFailure(t *testing.T) {
 	p := people(t)
 	var output bytes.Buffer
 	writer := closeWriter{WriteFunc: output.Write}
-	report, e := p.f.s.Backup(t.Context(), admin(), writer, 0)
+	report, e := p.f.s.Backup(t.Context(), admin(), writer, apicontract.DatabaseBackupArgs{MaxDatabaseBytes: 0})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -80,7 +80,7 @@ func TestBackupRealPortAndCloseFailure(t *testing.T) {
 		return stateport.BackupReport{}, nil
 	})
 	p.f.restart(t)
-	if _, e = p.f.s.Backup(t.Context(), admin(), closeWriter{CloseFunc: func() error { return failure }}, 0); !errors.Is(e, failure) {
+	if _, e = p.f.s.Backup(t.Context(), admin(), closeWriter{CloseFunc: func() error { return failure }}, apicontract.DatabaseBackupArgs{MaxDatabaseBytes: 0}); !errors.Is(e, failure) {
 		t.Fatal("close failure reported success", e)
 	}
 	afterCompleted, e := p.state.AdministrativeAudit(t.Context(), nil, stateport.AdministrativeFilter{Action: "backup.completed", Limit: 200})
@@ -264,14 +264,14 @@ func TestBackupConfiguredBoundAndRequestOverride(t *testing.T) {
 	p := people(t)
 	p.f.c.People.BackupOptions.MaxBytes = 1
 	p.f.restart(t)
-	if _, err := p.f.s.Backup(t.Context(), admin(), closeWriter{WriteFunc: io.Discard.Write}, 0); publicerr.Classify(err).Code() != publicerr.DatabaseTooLarge {
+	if _, err := p.f.s.Backup(t.Context(), admin(), closeWriter{WriteFunc: io.Discard.Write}, apicontract.DatabaseBackupArgs{MaxDatabaseBytes: 0}); publicerr.Classify(err).Code() != publicerr.DatabaseTooLarge {
 		t.Fatal("configured bound was ignored", err)
 	}
 	var output bytes.Buffer
-	if _, err := p.f.s.Backup(t.Context(), admin(), closeWriter{WriteFunc: output.Write}, 2<<20); err != nil {
+	if _, err := p.f.s.Backup(t.Context(), admin(), closeWriter{WriteFunc: output.Write}, apicontract.DatabaseBackupArgs{MaxDatabaseBytes: 2 << 20}); err != nil {
 		t.Fatal("request override did not reach snapshot", err)
 	}
-	if _, err := p.f.s.Backup(t.Context(), admin(), closeWriter{WriteFunc: io.Discard.Write}, stateport.HardMaxBytes+1); publicerr.Classify(err).Code() != publicerr.InvalidInput {
+	if _, err := p.f.s.Backup(t.Context(), admin(), closeWriter{WriteFunc: io.Discard.Write}, apicontract.DatabaseBackupArgs{MaxDatabaseBytes: stateport.HardMaxBytes + 1}); publicerr.Classify(err).Code() != publicerr.InvalidInput {
 		t.Fatal("hard maximum was ignored", err)
 	}
 }

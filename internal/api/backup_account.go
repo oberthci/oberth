@@ -54,7 +54,7 @@ func (s *Server) accountBackup(w http.ResponseWriter, r *http.Request) {
 	defer stop()
 	ctx, cancel := context.WithTimeout(observing, 10*time.Minute)
 	defer cancel()
-	source, err := s.config.AccountBackup.Snapshot(ctx, r.RemoteAddr, token, args.MaxDatabaseBytes)
+	source, err := s.config.AccountBackup.Snapshot(ctx, r.RemoteAddr, token, args)
 	if err != nil {
 		s.writeError(w, r, err, 0)
 		return
