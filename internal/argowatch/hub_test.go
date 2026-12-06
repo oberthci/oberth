@@ -1,7 +1,6 @@
 package argowatch_test
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -45,14 +44,15 @@ func TestInformerSelectorsCopiesEventsAndCancellation(t *testing.T) {
 	}
 	changes := make(chan string, 32)
 	h.OnChange(func(name string) { changes <- name })
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := watchStartupContext(t)
 	defer cancel()
+	started := time.Now() //nolint:forbidigo // Watch startup diagnostics measure the test's wall-clock wait.
 	ready, done := make(chan struct{}), make(chan error, 1)
 	go func() { done <- h.Run(ctx, func() { close(ready) }) }()
 	select {
 	case <-ready:
 	case <-ctx.Done():
-		t.Fatalf("informer not ready: workflow=%v pods=%d argo=%v kube=%v", func() bool { _, ok := h.Workflow("run"); return ok }(), len(h.Pods("run")), argo.Actions(), kube.Actions())
+		t.Fatalf("informer not ready after %s: %v; workflow=%v pods=%d argo=%v kube=%v", time.Since(started), ctx.Err(), func() bool { _, ok := h.Workflow("run"); return ok }(), len(h.Pods("run")), argo.Actions(), kube.Actions()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	assertCache(t, h)
 	var got *wf.Workflow
@@ -133,14 +133,15 @@ func TestPodAtNamesTheNewestUnfinishedPod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := watchStartupContext(t)
 	defer cancel()
+	started := time.Now() //nolint:forbidigo // Watch startup diagnostics measure the test's wall-clock wait.
 	ready, done := make(chan struct{}), make(chan error, 1)
 	go func() { done <- h.Run(ctx, func() { close(ready) }) }()
 	select {
 	case <-ready:
 	case <-ctx.Done():
-		t.Fatal("informer not ready")
+		t.Fatalf("informer not ready after %s: %v; argo=%v kube=%v", time.Since(started), ctx.Err(), argo.Actions(), kube.Actions()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	for ip, want := range map[string]string{"10.0.0.5": "successor", "10.0.0.6": "dual", "fd00::6": "dual", "10.0.0.7": "", "10.0.0.8": ""} {
 		if got := h.PodAt(ip); got != want {

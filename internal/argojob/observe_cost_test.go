@@ -33,12 +33,20 @@ func TestObserveNativeDatabaseCost(t *testing.T) {
 func nativeCostReplay(t *testing.T, total, matching int) {
 	f := newNativeCostFixture(t, total, matching)
 	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	deadline, ok := t.Deadline()
+	if !ok {
+		deadline = costNow().Add(2 * time.Minute)
+	}
+	startup, stopStartup := context.WithDeadline(ctx, deadline)
+	defer stopStartup()
+	started := costNow()
 	ready, watchDone, nativeDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	go func() { defer close(watchDone); _ = f.hub.Run(ctx, func() { close(ready) }) }()
 	select {
 	case <-ready:
-	case <-time.After(20 * time.Second):
-		t.Fatal("shared native watches did not synchronize")
+	case <-startup.Done():
+		t.Fatalf("shared native watches did not synchronize after %s: %v; reads=%v", costNow().Sub(started), startup.Err(), f.hub.readCounts())
 	}
 	startupReads := f.hub.readCounts()
 	go func() { defer close(nativeDone); _ = f.executor.Run(ctx) }()

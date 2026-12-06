@@ -52,12 +52,15 @@ func rotationAuthority(t *testing.T, f signedMaintenance) *rotationAuth {
 			t.Error("rotation server did not join")
 		}
 	})
+	startup, stopStartup := serverStartupContext(t)
+	defer stopStartup()
+	started := time.Now() //nolint:forbidigo // Readiness diagnostics measure the test's wall-clock wait.
 	select {
 	case <-server.trace.ready:
 	case err := <-done:
-		t.Fatal("rotation server failed", err)
-	case <-time.After(30 * time.Second):
-		t.Fatal("rotation server did not become ready", server.trace.String())
+		t.Fatalf("rotation server failed after %s: %v; %s", time.Since(started), err, server.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
+	case <-startup.Done():
+		t.Fatalf("rotation server not ready after %s: %v; %s", time.Since(started), startup.Err(), server.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	auth := &rotationAuth{storeAuth: storeAuth{db: server.owners.c.store}}
 	raw, err := os.ReadFile(f.session.profile.CAFile)

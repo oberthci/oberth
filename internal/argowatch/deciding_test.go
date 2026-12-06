@@ -54,11 +54,26 @@ func newWatchCalls() watchCalls {
 }
 func startWatchHub(t *testing.T, config argowatch.Config) (*argowatch.Hub, context.Context, <-chan string) {
 	t.Helper()
+	ctx, cancel := watchStartupContext(t)
+	return runWatchHub(t, config, ctx, cancel)
+}
+
+func startVirtualWatchHub(t *testing.T, config argowatch.Config) (*argowatch.Hub, context.Context, <-chan string) {
+	t.Helper()
+	// This guard advances in virtual time, independently of host load.
+	// testing.T.Deadline deliberately panics inside a synctest bubble.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	return runWatchHub(t, config, ctx, cancel)
+}
+
+func runWatchHub(t *testing.T, config argowatch.Config, ctx context.Context, cancel context.CancelFunc) (*argowatch.Hub, context.Context, <-chan string) {
+	t.Helper()
 	h, err := argowatch.New(config)
 	if err != nil {
+		cancel()
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	started := time.Now() //nolint:forbidigo // Watch startup diagnostics measure elapsed test time.
 	ready, done := make(chan struct{}), make(chan error, 1)
 	changes := make(chan string, 32)
 	h.OnChange(func(name string) { changes <- name })
@@ -67,7 +82,7 @@ func startWatchHub(t *testing.T, config argowatch.Config) (*argowatch.Hub, conte
 	select {
 	case <-ready:
 	case <-ctx.Done():
-		t.Fatal("informer did not synchronize", ctx.Err())
+		t.Fatalf("informer did not synchronize after %s: %v; healthy=%t resources=%+v", time.Since(started), ctx.Err(), h.Healthy(), h.ResourceSnapshot()) //nolint:forbidigo // Report elapsed test time, including virtual-clock tests.
 	}
 	return h, ctx, changes
 }

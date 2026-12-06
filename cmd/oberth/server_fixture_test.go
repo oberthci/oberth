@@ -297,6 +297,9 @@ func (f *serverFixture) publicHostname() string {
 
 func (f *serverFixture) start(ctx context.Context) <-chan error {
 	f.t.Helper()
+	startup, stopStartup := serverStartupContext(f.t)
+	defer stopStartup()
+	started := time.Now() //nolint:forbidigo // Readiness diagnostics measure the test's wall-clock wait.
 	ctx, cancel := context.WithCancel(ctx)
 	finished := make(chan struct{})
 	f.t.Cleanup(func() {
@@ -312,13 +315,13 @@ func (f *serverFixture) start(ctx context.Context) <-chan error {
 	select {
 	case <-f.trace.ready:
 		if err := f.c.health.ready(ctx); err != nil {
-			f.t.Fatalf("server announced ready before startup completed: %v", err)
+			f.t.Fatalf("server announced ready before startup completed after %s: %v; %s", time.Since(started), err, f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 		}
 		return done
 	case err := <-done:
-		f.t.Fatalf("serve failed before ready: %v", err)
-	case <-time.After(10 * time.Second):
-		f.t.Fatal("server did not become ready within fixture budget")
+		f.t.Fatalf("serve failed before ready after %s: %v; %s", time.Since(started), err, f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
+	case <-startup.Done():
+		f.t.Fatalf("server not ready after %s: %v; %s", time.Since(started), startup.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	return done
 }

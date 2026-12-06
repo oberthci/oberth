@@ -105,8 +105,9 @@ func brokenStartupTarget(t *testing.T, shape string) string {
 }
 func assertStartupRefusalBeforeStorage(t *testing.T, f *serverFixture, field string) {
 	t.Helper()
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := serverStartupContext(t)
 	defer cancel()
+	started := time.Now() //nolint:forbidigo // Startup diagnostics measure the test's wall-clock wait.
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, f.config, f.deps, f.trace) }()
 	select {
@@ -118,10 +119,10 @@ func assertStartupRefusalBeforeStorage(t *testing.T, f *serverFixture, field str
 		cancel()
 		<-done
 		t.Error("broken startup input announced ready", field)
-	case <-time.After(5 * time.Second):
+	case <-ctx.Done():
 		cancel()
 		<-done
-		t.Fatal("startup did not finish")
+		t.Fatalf("startup did not finish after %s: %v; %s", time.Since(started), ctx.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	if len(f.trace.snapshot()) != 0 {
 		t.Error("startup bound listener before validating", field, f.trace.snapshot())

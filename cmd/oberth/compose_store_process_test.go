@@ -19,13 +19,14 @@ import (
 
 func startConditionStore(t *testing.T) string {
 	t.Helper()
+	started := time.Now() //nolint:forbidigo // Startup diagnostics measure the test's wall-clock wait.
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	address := listener.Addr().String()
 	_ = listener.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	ctx, cancel := serverStartupContext(t)
 	t.Cleanup(cancel)
 	command := exec.CommandContext(ctx, "bao", "server", "-dev", "-dev-no-store-token", "-dev-listen-address="+address, "-dev-root-token-id=condition-fixture-root")
 	command.Dir = t.TempDir()
@@ -36,7 +37,7 @@ func startConditionStore(t *testing.T) string {
 	var output conditionStoreOutput
 	command.Stdout, command.Stderr = &output, &output
 	if err := command.Start(); err != nil {
-		t.Fatalf("local store did not start: %v\n%s", err, output.String())
+		t.Fatalf("local store did not start after %s: %v\n%s", time.Since(started), err, output.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	requests, stopRequests := context.WithCancel(ctx)
 	defer stopRequests()
@@ -51,7 +52,7 @@ func startConditionStore(t *testing.T) string {
 	if err := waitConditionStore(requests, done, address); err != nil {
 		cancel()
 		<-done
-		t.Fatalf("local store startup failed: %v; %s (%v)\n%s", err, command.ProcessState, waitErr, output.String())
+		t.Fatalf("local store startup failed after %s: %v; %s (%v)\n%s", time.Since(started), err, command.ProcessState, waitErr, output.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	return address
 }

@@ -112,8 +112,9 @@ func TestStartupPassThatCannotReadTheCatalogueStopsTheServer(t *testing.T) {
 	}
 	// serve directly: the server stops right after it reports ready, which
 	// the fixture's own start would take for a readiness failure.
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := serverStartupContext(t)
 	defer cancel()
+	started := time.Now() //nolint:forbidigo // Startup diagnostics measure the test's wall-clock wait.
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, f.config, f.deps, f.trace) }()
 	select {
@@ -124,8 +125,8 @@ func TestStartupPassThatCannotReadTheCatalogueStopsTheServer(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error()+compositionRefusalDetail(err), "schedules") {
 			t.Fatal("the server stopped without naming the failed part", err)
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("an unstarted startup pass left the server running", f.trace.String())
+	case <-ctx.Done():
+		t.Fatalf("an unstarted startup pass left the server running after %s: %v; %s", time.Since(started), ctx.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 }
 
@@ -143,6 +144,9 @@ func TestServerIsReadyBeforeItsStartupSchedulePass(t *testing.T) {
 	}
 	t.Cleanup(func() { repos.once.Do(func() { close(repos.release) }) })
 	repos.wire(t, f)
+	startup, stopStartup := serverStartupContext(t)
+	defer stopStartup()
+	started := time.Now() //nolint:forbidigo // Startup diagnostics measure the test's wall-clock wait.
 	done := f.start(t.Context())
 	if !strings.Contains(f.c.health.metrics(t.Context()), "oberth_schedules_synced 0\n") {
 		t.Fatal("the metric reported a synced pass while a repository's read still hangs")
@@ -150,8 +154,8 @@ func TestServerIsReadyBeforeItsStartupSchedulePass(t *testing.T) {
 	repos.once.Do(func() { close(repos.release) })
 	select {
 	case <-repos.pruned:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the healthy repository was not reconciled after the server was ready", f.trace.String())
+	case <-startup.Done():
+		t.Fatalf("the healthy repository was not reconciled after %s: %v; %s", time.Since(started), startup.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	status, err := f.c.schedules.Status(t.Context(), repos.fail, "nightly")
 	if err != nil || status.Error != "schedule Git is unavailable" {

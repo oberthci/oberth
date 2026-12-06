@@ -142,28 +142,31 @@ func (f *composedFixture) bindClient(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 // waitStarted waits until the server reports ready and its startup schedule
 // pass, which runs after that, has ended (oberth_schedules_synced 1):
 // composed tests start from a quiescent server.
 func (f *composedFixture) waitStarted(t *testing.T, done <-chan error) {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	ctx, cancel := serverStartupContext(t)
+	defer cancel()
+	started := time.Now() //nolint:forbidigo // Readiness diagnostics measure the test's wall-clock wait.
 	select {
 	case <-f.trace.ready:
 	case err := <-done:
-		t.Fatalf("server failed: %v; %s", err, f.trace.String())
-	case <-deadline:
-		t.Fatalf("server not ready: %s", f.trace.String())
+		t.Fatalf("server failed after %s: %v; %s", time.Since(started), err, f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
+	case <-ctx.Done():
+		t.Fatalf("server not ready after %s: %v; %s", time.Since(started), ctx.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	poll := time.NewTicker(10 * time.Millisecond)
 	defer poll.Stop()
-	for !strings.Contains(f.owners.c.health.metrics(t.Context()), "oberth_schedules_synced 1\n") {
+	for !strings.Contains(f.owners.c.health.metrics(ctx), "oberth_schedules_synced 1\n") {
 		select {
 		case <-poll.C:
 		case err := <-done:
-			t.Fatalf("server failed: %v; %s", err, f.trace.String())
-		case <-deadline:
-			t.Fatalf("startup schedule pass did not end: %s", f.trace.String())
+			t.Fatalf("server failed after %s: %v; %s", time.Since(started), err, f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
+		case <-ctx.Done():
+			t.Fatalf("startup schedule pass did not end after %s: %v; %s", time.Since(started), ctx.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 		}
 	}
 }

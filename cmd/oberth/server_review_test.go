@@ -24,14 +24,17 @@ func TestServeBindsBeforeConstructionAndRunsFromConfig(t *testing.T) {
 	app := application{server: &f.deps, diagnostic: f.trace}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	startup, stopStartup := serverStartupContext(t)
+	defer stopStartup()
+	started := time.Now() //nolint:forbidigo // Readiness diagnostics measure the test's wall-clock wait.
 	done := make(chan int, 1)
 	go func() { done <- app.serve(ctx, []string{"--config=" + path}) }()
 	select {
 	case <-f.trace.ready:
 	case code := <-done:
-		t.Fatalf("serve never became ready: %d %s", code, f.trace.String())
-	case <-time.After(10 * time.Second):
-		t.Fatal("serve did not become ready within fixture budget")
+		t.Fatalf("serve never became ready after %s: %d; %s", time.Since(started), code, f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
+	case <-startup.Done():
+		t.Fatalf("serve not ready after %s: %v; %s", time.Since(started), startup.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	if readStatus(t, f.client(f.config.Listen.HTTPS), "/readyz") != 200 {
 		t.Fatal("server never marked started")

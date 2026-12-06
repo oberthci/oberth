@@ -98,7 +98,7 @@ func TestReviewShortEmptyWatchInvalidatesHealth(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := &reviewStreamingClient{streams: make(chan *watch.RaceFreeFakeWatcher, 4)}
 		pods := podLists{watchCalls: newWatchCalls()}
-		h, ctx, _ := startWatchHub(t, argowatch.Config{Now: func() time.Time { return time.Unix(1800000000, 0) }, Namespace: "ci", Workflows: c, Pods: pods})
+		h, ctx, _ := startVirtualWatchHub(t, argowatch.Config{Now: func() time.Time { return time.Unix(1800000000, 0) }, Namespace: "ci", Workflows: c, Pods: pods})
 		first := <-c.streams
 		first.Stop()
 		select {
@@ -131,7 +131,7 @@ func TestShortEmptyWatchInvalidatesHealthBeforeRelist(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := &reviewListingClient{reconnectClient: reconnectClient{streams: make(chan *watch.RaceFreeFakeWatcher, 4), options: make(chan meta.ListOptions, 4)}, listing: make(chan struct{})}
 		pods := podLists{watchCalls: newWatchCalls()}
-		h, ctx, _ := startWatchHub(t, argowatch.Config{Now: func() time.Time { return time.Unix(1800000000, 0) }, Namespace: "ci", Workflows: c, Pods: pods})
+		h, ctx, _ := startVirtualWatchHub(t, argowatch.Config{Now: func() time.Time { return time.Unix(1800000000, 0) }, Namespace: "ci", Workflows: c, Pods: pods})
 		first := <-c.streams
 		first.Stop()
 		select {
@@ -149,7 +149,7 @@ func TestReviewRetriableErrorRecoversAfterRotation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := &reconnectClient{streams: make(chan *watch.RaceFreeFakeWatcher, 4), options: make(chan meta.ListOptions, 4)}
 		pods := podLists{watchCalls: newWatchCalls()}
-		h, ctx, changes := startWatchHub(t, argowatch.Config{Now: func() time.Time { return time.Unix(1800000000, 0) }, Namespace: "ci", Workflows: c, Pods: pods})
+		h, ctx, changes := startVirtualWatchHub(t, argowatch.Config{Now: func() time.Time { return time.Unix(1800000000, 0) }, Namespace: "ci", Workflows: c, Pods: pods})
 		next := func() *watch.RaceFreeFakeWatcher {
 			t.Helper()
 			select {

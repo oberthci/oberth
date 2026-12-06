@@ -166,10 +166,13 @@ func TestHTTPFailureInterruptsBlockedStartup(t *testing.T) {
 		}
 	})
 	go func() { defer close(finished); done <- serve(ctx, f.config, f.deps, f.trace) }()
+	startup, stopStartup := serverStartupContext(t)
+	defer stopStartup()
+	started := time.Now() //nolint:forbidigo // Startup diagnostics measure the test's wall-clock wait.
 	select {
 	case <-entered:
-	case <-time.After(time.Second):
-		t.Fatal("startup not reached")
+	case <-startup.Done():
+		t.Fatalf("startup not reached after %s: %v; %s", time.Since(started), startup.Err(), f.trace.String()) //nolint:forbidigo // Elapsed wall time diagnoses loaded hosts.
 	}
 	_ = f.listener(f.config.Listen.HTTPS).Close()
 	select {
