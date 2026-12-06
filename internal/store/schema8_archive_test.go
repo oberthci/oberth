@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 
@@ -64,6 +65,14 @@ func assertMigratedReceiveReplay(t *testing.T, s *Store, fixture migrationFixtur
 	if fixture.ReceiveID == "" {
 		return
 	}
+	// Replay is a current-reader contract. Keep the frozen schema-8 database
+	// untouched for its layout/refusal checks, and upgrade a faithful private copy.
+	path := filepath.Join(t.TempDir(), "replay.sqlite")
+	_, err := s.writer.ExecContext(t.Context(), `VACUUM INTO ?`, path)
+	requireOK(t, err)
+	s, err = Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	defer func() { requireOK(t, s.Close()) }()
 	var binding receiveBinding
 	requireOK(t, json.Unmarshal(fixture.ReceiveBinding, &binding))
 	request := binding.Runs[0].Request

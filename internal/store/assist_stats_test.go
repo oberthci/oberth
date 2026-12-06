@@ -80,7 +80,7 @@ func statsFixture(t *testing.T) (*Store, stateport.Run) {
 	now := testOptions().Clock()
 	r.CreatedAt, r.StartedAt, r.Status = now.Add(-2*time.Hour), new(now.Add(-2*time.Hour)), stepmodel.RunPassed
 	r.Admission.Plan.Entries = []admissioncontract.PlanEntry{{Path: "build", HoldArmed: true}, {Path: "deploy", HoldArmed: true}, {Path: "test", HoldArmed: true}, {Path: "lint", HoldArmed: true}, {Path: "secret", HoldRefusal: "reads a secret"}}
-	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET summary=?,status=?,admission=? WHERE id=?`, encode(r.RunSummary), r.Status, encode(r.Admission), r.ID)
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET summary=?,status=?,admission=json_set(admission,'$.plan',json(?)) WHERE id=?`, encode(r.RunSummary), r.Status, encode(r.Admission.Plan), r.ID)
 	requireOK(t, err)
 	for i, v := range []struct {
 		step, outcome string
