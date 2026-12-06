@@ -4,6 +4,7 @@ package gitcache_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"testing"
@@ -82,7 +83,7 @@ func waitHeadCaller(c *gitcache.Cache, repo string, result <-chan error) error {
 	for gitcache.HeadWaiters(c, repo) != 1 {
 		select {
 		case err := <-result:
-			return fmt.Errorf("caller ended before joining the held head read: %v", err)
+			return errors.Join(errors.New("caller ended before joining the held head read"), err)
 		case <-tick.C:
 		case <-watchdog.C:
 			return fmt.Errorf("caller did not join the held head read")
