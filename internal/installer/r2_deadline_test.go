@@ -49,8 +49,8 @@ func TestChartAndServerHaveIndependentLimits(t *testing.T) {
 	}
 	f.engine.Pause = func(ctx context.Context) error {
 		deadline, ok := ctx.Deadline()
-		if !ok || deadline.Sub(chartDeadline) < 4*time.Minute || deadline.Sub(chartDeadline) > 6*time.Minute {
-			t.Fatal("expected independent 5m chart and 10m server limits")
+		if !ok || deadline.Sub(chartDeadline) < installer.ReadinessTimeout-6*time.Minute || deadline.Sub(chartDeadline) > installer.ReadinessTimeout-4*time.Minute {
+			t.Fatal("expected independent chart and configured server limits")
 		}
 		f.engine.CheckEndpoint = func(context.Context, installer.Profile) error { return nil }
 		return nil

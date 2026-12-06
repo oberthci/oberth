@@ -5,9 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -48,45 +45,6 @@ func migratePayloads(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	return vacuumPayloads(ctx, db, freeBytes)
-}
-
-// VACUUM may hold a temporary database and a rebuilt database/WAL at once.
-// Estimate the compacted size from live pages, not the pre-dedup file size.
-func vacuumPayloads(ctx context.Context, db *sql.DB, free func(string) (int64, error)) error {
-	var pages, unused, pageSize int64
-	for _, query := range []struct {
-		sql   string
-		value *int64
-	}{
-		{"PRAGMA page_count", &pages}, {"PRAGMA freelist_count", &unused}, {"PRAGMA page_size", &pageSize},
-	} {
-		if err := db.QueryRowContext(ctx, query.sql).Scan(query.value); err != nil {
-			return databaseError(err)
-		}
-	}
-	var seq int
-	var name, path string
-	if err := db.QueryRowContext(ctx, "PRAGMA database_list").Scan(&seq, &name, &path); err != nil {
-		return databaseError(err)
-	}
-	needed := 2 * (pages - unused) * pageSize
-	temporary := os.Getenv("SQLITE_TMPDIR")
-	if temporary == "" {
-		temporary = os.TempDir()
-	}
-	for _, directory := range []string{filepath.Dir(path), temporary} {
-		available, err := free(directory)
-		if err != nil {
-			return databaseError(err)
-		}
-		if available < needed {
-			return measuredRefusal(migrationSpace, fmt.Sprintf("VACUUM in %s: available %d bytes; required %d bytes.", directory, available, needed))
-		}
-	}
-	if _, err := db.ExecContext(ctx, `VACUUM`); err != nil {
-		return databaseError(err)
-	}
-	return nil
 }
 
 type payloadColumn struct{ table, column, kind string }

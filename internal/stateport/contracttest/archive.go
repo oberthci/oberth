@@ -52,8 +52,8 @@ func foreignArchives(t *testing.T, create factory) {
 			valid, _ := base.snapshot(t)
 			incoming, incomingReport := foreign.snapshot(t)
 			if index == 1 && incomingReport.Schema < base.Options.Schema {
-				// Inspection remains exact; current-schema restore accepts and migrates a
-				// supported older archive with the same installation protocol.
+				// Inspection remains exact; current-schema restore accepts an exact
+				// supported older archive; server startup owns migration.
 				_, err := base.Port.Inspect(t.Context(), base.Options, bytes.NewReader(incoming))
 				assertCode(t, err, publicerr.SchemaRefused)
 				request := base.restoreRequest(t)

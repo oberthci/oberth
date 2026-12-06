@@ -31,7 +31,7 @@ func testPayloadVacuumSpaceGuard(t *testing.T, location string) {
 	requireOK(t, db.QueryRow(`PRAGMA page_count`).Scan(&pages))
 	requireOK(t, db.QueryRow(`PRAGMA freelist_count`).Scan(&unused))
 	requireOK(t, db.QueryRow(`PRAGMA page_size`).Scan(&size))
-	needed := 2 * (pages - unused) * size
+	needed := 2*(pages-unused)*size + (1 << 20)
 	if unused == 0 {
 		t.Fatal("fixture has no free pages")
 	}
@@ -156,7 +156,7 @@ func (c auditScanConn) QueryContext(ctx context.Context, query string, args []dr
 	return c.sqliteReaderConn.(driver.QueryerContext).QueryContext(ctx, query, args)
 }
 
-func TestMigrationVerifiesFullAuditOnceAtEnd(t *testing.T) {
+func TestMigrationVerifiesSourceAndFinalAudit(t *testing.T) {
 	for _, number := range []int{6, 17} {
 		t.Run(fmt.Sprint(number), func(t *testing.T) {
 			path, _ := migrationFixturePath(t, number)
@@ -170,8 +170,8 @@ func TestMigrationVerifiesFullAuditOnceAtEnd(t *testing.T) {
 			target.number = 19
 			target.baseline += migrationTable
 			requireOK(t, migrate(t.Context(), measured, testOptions().Protocol, target))
-			if scans != 1 {
-				t.Fatalf("full audit scans = %d, want 1", scans)
+			if scans != 2 {
+				t.Fatalf("full audit scans = %d, want 2", scans)
 			}
 			requireOK(t, checkProtocol(t.Context(), db, stateport.Options{Schema: 19, Protocol: testOptions().Protocol}))
 		})

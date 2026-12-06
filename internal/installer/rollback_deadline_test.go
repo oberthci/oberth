@@ -58,7 +58,7 @@ func assertRollbackDeadlines(t *testing.T, chart, waiting context.Context) {
 	}
 	cd, cok := chart.Deadline()
 	wd, wok := waiting.Deadline()
-	if !cok || !wok || wd.Sub(cd) < 4*time.Minute || wd.Sub(cd) > 6*time.Minute {
-		t.Fatal("rollback did not use separate 5m chart and 10m readiness limits")
+	if !cok || !wok || wd.Sub(cd) < installer.ReadinessTimeout-6*time.Minute || wd.Sub(cd) > installer.ReadinessTimeout-4*time.Minute {
+		t.Fatal("rollback did not use separate chart and configured readiness limits")
 	}
 }

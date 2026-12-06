@@ -86,7 +86,7 @@ func (d schemaDefinition) checkMigrations(number int) error {
 
 // Consecutive small steps share a transaction; catalogued batch steps commit
 // their installation first and leave the source version until data work finishes.
-// Only the final transaction verifies the complete audit chain.
+// Verify the source before the first commit and the result in the final transaction.
 func migrate(ctx context.Context, db *sql.DB, protocol stateport.Protocol, target schemaDefinition) error {
 	number, err := readBoundProtocol(ctx, db, protocol)
 	if err != nil {
@@ -98,23 +98,36 @@ func migrate(ctx context.Context, db *sql.DB, protocol stateport.Protocol, targe
 	if err := target.checkMigrations(number); err != nil {
 		return err
 	}
+	checks := migrationChecks{source: true}
 	for number < target.number {
 		segment, err := target.migrationSegment(number)
 		if err != nil {
 			return err
 		}
-		final := segment.number == target.number
+		checks.final = segment.number == target.number
 		if target.migrations[number].batch != nil {
-			err = segment.migrateBatched(ctx, db, protocol, final)
+			err = segment.migrateBatched(ctx, db, protocol, checks)
 		} else {
-			err = segment.migrateAtomic(ctx, db, protocol, final)
+			err = segment.migrateAtomic(ctx, db, protocol, checks)
 		}
 		if err != nil {
 			return err
 		}
 		number = segment.number
+		checks.source = false
 	}
 	return nil
+}
+
+type migrationChecks struct{ source, final bool }
+
+func (c migrationChecks) verifySource(ctx context.Context, tx *sql.Tx, protocol stateport.Protocol) error {
+	if !c.source {
+		return nil
+	}
+	// Historical and interrupted batches may contain both inline and referenced payloads.
+	_, err := verifyMigrationAudit(ctx, tx, protocol.AuditDomain)
+	return err
 }
 
 func (d schemaDefinition) migrationSegment(number int) (schemaDefinition, error) {
@@ -133,7 +146,7 @@ func (d schemaDefinition) migrationSegment(number int) (schemaDefinition, error)
 }
 
 // A batch's installed layout is its restart marker; the protocol records completion.
-func (d schemaDefinition) installBatch(ctx context.Context, db *sql.DB, protocol stateport.Protocol) error {
+func (d schemaDefinition) installBatch(ctx context.Context, db *sql.DB, protocol stateport.Protocol, checks migrationChecks) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return databaseError(err)
@@ -145,6 +158,9 @@ func (d schemaDefinition) installBatch(ctx context.Context, db *sql.DB, protocol
 	}
 	if number != d.number-1 {
 		return refuse(schema, nil)
+	}
+	if err := checks.verifySource(ctx, tx, protocol); err != nil {
+		return err
 	}
 	step := d.migrations[number]
 	if err := checkLayout(ctx, tx, d.baseline); err != nil {
@@ -158,8 +174,8 @@ func (d schemaDefinition) installBatch(ctx context.Context, db *sql.DB, protocol
 	return databaseError(tx.Commit())
 }
 
-func (d schemaDefinition) migrateBatched(ctx context.Context, db *sql.DB, protocol stateport.Protocol, final bool) error {
-	if err := d.installBatch(ctx, db, protocol); err != nil {
+func (d schemaDefinition) migrateBatched(ctx context.Context, db *sql.DB, protocol stateport.Protocol, checks migrationChecks) error {
+	if err := d.installBatch(ctx, db, protocol, checks); err != nil {
 		return err
 	}
 	if err := d.migrations[d.number-1].batch(ctx, db); err != nil {
@@ -180,14 +196,14 @@ func (d schemaDefinition) migrateBatched(ctx context.Context, db *sql.DB, protoc
 	if err := advanceSchema(ctx, tx, d.number); err != nil {
 		return err
 	}
-	if err := d.validateMigration(ctx, tx, protocol, final); err != nil {
+	if err := d.validateMigration(ctx, tx, protocol, checks.final); err != nil {
 		return err
 	}
 	return databaseError(tx.Commit())
 }
 
 // One immediate transaction covers the small steps and their final validation.
-func (target schemaDefinition) migrateAtomic(ctx context.Context, db *sql.DB, protocol stateport.Protocol, final bool) error {
+func (target schemaDefinition) migrateAtomic(ctx context.Context, db *sql.DB, protocol stateport.Protocol, checks migrationChecks) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return databaseError(err)
@@ -203,12 +219,15 @@ func (target schemaDefinition) migrateAtomic(ctx context.Context, db *sql.DB, pr
 	if err := target.checkMigrations(number); err != nil {
 		return err
 	}
+	if err := checks.verifySource(ctx, tx, protocol); err != nil {
+		return err
+	}
 	for ; number < target.number; number++ {
 		if err := applyMigration(ctx, tx, number, target.migrations[number]); err != nil {
 			return err
 		}
 	}
-	if err := target.validateMigration(ctx, tx, protocol, final); err != nil {
+	if err := target.validateMigration(ctx, tx, protocol, checks.final); err != nil {
 		return err
 	}
 	return databaseError(tx.Commit())

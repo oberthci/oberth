@@ -11,7 +11,7 @@ import (
 )
 
 // Payloads are retained for the database lifetime, even after schedule pruning.
-// Digests are shared by schedules, runs, receives and immutable audit details;
+// Digests are shared by schedules, runs, receipts and immutable audit details;
 // deleting a schedule proves no ownership of its blobs. Unreferenced blobs cost
 // disk until a future schema supplies complete reference accounting.
 const payloadSchema = `
