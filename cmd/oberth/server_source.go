@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -27,7 +28,7 @@ func (o *serverOwners) sourcePart(ctx context.Context) (Part, error) {
 	if err != nil {
 		return Part{}, err
 	}
-	server, err := sshserver.New(sshserver.Config{Signer: o.c.hostKey, Lookup: o.sshIdentity, Run: o.gitSession, Refused: o.refusedSession, Now: o.c.clock.Now})
+	server, err := sshserver.New(sshserver.Config{Signer: o.c.hostKey, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil)), Lookup: o.sshIdentity, Run: o.gitSession, Refused: o.refusedSession, Now: o.c.clock.Now})
 	if err != nil {
 		return Part{}, err
 	}
@@ -59,7 +60,7 @@ func (o *serverOwners) sshIdentity(ctx context.Context, key ssh.PublicKey) (sshs
 	if err != nil {
 		problem := publicerr.Classify(err)
 		if problem.Code() == publicerr.NotFound || problem.Code() == publicerr.Forbidden {
-			return sshserver.Identity{}, &sshserver.UnregisteredError{}
+			return sshserver.Identity{}, &sshserver.UnregisteredError{Revoked: problem.ID == identityRevokedID}
 		}
 		return sshserver.Identity{}, err
 	}

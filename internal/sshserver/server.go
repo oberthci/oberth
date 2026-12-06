@@ -3,6 +3,7 @@ package sshserver
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net"
 	"sync"
 	"time"
@@ -23,6 +24,8 @@ type Session struct {
 }
 type Config struct {
 	Signer ssh.Signer
+	// Logger receives bounded public-key refusal diagnostics; nil uses slog.Default.
+	Logger *slog.Logger
 	Lookup func(context.Context, ssh.PublicKey) (Identity, error)
 	Run    func(context.Context, Session) error
 	// Refused records authenticated scope denials before Run can own the request.
@@ -37,6 +40,8 @@ type Server struct {
 	slots           chan struct{}
 	peerMu          sync.Mutex
 	unauthenticated map[string]int
+	refusalMu       sync.Mutex
+	refusals        map[string]time.Time
 }
 
 func New(c Config) (*Server, error) {
@@ -107,8 +112,8 @@ func (s *Server) handle(ctx context.Context, conn net.Conn, release func()) erro
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
-	var identity Identity
-	native := s.handshakeConfig(ctx, conn, &identity)
+	caller := peer{remote: conn.RemoteAddr(), abort: func() { _ = conn.Close() }}
+	native := s.handshakeConfig(ctx, conn, &caller)
 	if err := conn.SetDeadline(s.config.Now().Add(s.config.Handshake)); err != nil {
 		return err
 	}
@@ -140,13 +145,15 @@ func (s *Server) handle(ctx context.Context, conn net.Conn, release func()) erro
 		if err != nil {
 			return err
 		}
-		s.session(ctx, peer{identity: identity, abort: func() { _ = conn.Close() }}, stream, reqs)
+		s.session(ctx, caller, stream, reqs)
 		waiting.Reset(s.config.Idle)
 	}
 	return nil
 }
 
 type peer struct {
+	key      ssh.PublicKey
+	remote   net.Addr
 	identity Identity
 	abort    func()
 }
@@ -179,6 +186,7 @@ func (s *Server) session(ctx context.Context, caller peer, ch ssh.Channel, reque
 				return
 			}
 			if !caller.identity.CanAccess(cmd.Repository) {
+				s.logRefusal(ctx, caller, "out of scope", cmd.Repository)
 				_, _ = io.WriteString(ch.Stderr(), gitFailure(s.refuseScope(ctx, caller.identity, cmd))+"\n")
 				_ = request.Reply(false, nil)
 				return

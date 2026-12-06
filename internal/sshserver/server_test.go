@@ -115,8 +115,8 @@ func TestIdentityOutageSendsTemporaryBannerBeforeClosing(t *testing.T) {
 	}
 	conn := &closeRecorder{}
 	preauth := &bannerRecorder{}
-	identity := Identity{}
-	config := server.handshakeConfig(t.Context(), conn, &identity)
+	caller := peer{}
+	config := server.handshakeConfig(t.Context(), conn, &caller)
 	config.PreAuthConnCallback(preauth)
 	if _, err = config.PublicKeyCallback(nil, signer(t).PublicKey()); err == nil {
 		t.Fatal("lookup outage accepted")

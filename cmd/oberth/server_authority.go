@@ -10,6 +10,8 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+const identityRevokedID = "identity-revoked"
+
 type currentAuthority struct{ owner *serverOwners }
 
 func (a currentAuthority) byFingerprint(ctx context.Context, fingerprint, method string) (actor.Actor, error) {
@@ -22,7 +24,9 @@ func (a currentAuthority) byFingerprint(ctx context.Context, fingerprint, method
 		return actor.Actor{}, err
 	}
 	if k.Revoked {
-		return actor.Actor{}, publicerr.New(publicerr.Forbidden, "Identity is revoked.", "Use an active identity.", nil)
+		problem := publicerr.New(publicerr.Forbidden, "Identity is revoked.", "Use an active identity.", nil)
+		problem.ID = identityRevokedID
+		return actor.Actor{}, problem
 	}
 	return actor.Actor{Identity: k.Identity, Fingerprint: k.Fingerprint, AuthMethod: method, Admin: k.Admin, Scope: slices.Clone(k.Scope)}, nil
 }
@@ -37,6 +41,7 @@ func (a currentAuthority) KeyPolicy(ctx context.Context, who actor.Actor) (servi
 	k, err := a.owner.c.store.Key(ctx, who.Fingerprint)
 	return service.KeyPolicy{Agent: k.Kind == "agent" || k.ParkOnPush}, err
 }
+
 type authorityPublication struct{ owner *serverOwners }
 
 func (p authorityPublication) Publish(ctx context.Context, repository string, apply func(context.Context) (stateport.AuthoritySnapshot, error)) (unsynced, err error) {
