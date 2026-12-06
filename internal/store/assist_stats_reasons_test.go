@@ -56,6 +56,7 @@ func assertUnrecordedStats(t *testing.T, s *Store, r stateport.Run, reason strin
 		AssistedFailedRuns: 1, FailedStepsWithoutRecordedHold: 1,
 		UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: reason, Count: 1}},
 		NotOfferedReasons:     []model.AssistReasonCount{}, Refusals: []model.AssistReasonCount{},
+		TimeSavedUnknownReasons: []model.AssistReasonCount{},
 	}
 	if !reflect.DeepEqual(c, want) {
 		t.Fatalf("unrecorded failure lost its reason or invented an offer: %s", raw)

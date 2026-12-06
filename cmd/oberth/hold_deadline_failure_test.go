@@ -17,7 +17,7 @@ func TestHoldDeadlineFailureCLIRealStore(t *testing.T) {
 	if err := f.owner.c.store.SaveProgress(t.Context(), f.run.ID, stateport.Progress{Steps: []stepmodel.RunStep{step}}); err != nil {
 		t.Fatal(err)
 	}
-	for _, command := range [][]string{{"run", "hold", "list", f.run.ID}, {"run", "hold", "stats", "--since", "7d"}} {
+	for _, command := range [][]string{{"run", "hold", "list", f.run.ID}, {"run", "hold", "stats", "--since", "7d", "--detail"}} {
 		for _, asJSON := range []bool{false, true} {
 			args := append([]string(nil), command...)
 			if asJSON {

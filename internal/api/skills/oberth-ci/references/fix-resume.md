@@ -47,9 +47,8 @@ Do not replace downloaded input artifacts during inspection.
 
 ## Statistics
 
-`oberth run hold stats --since 7d --repo origin/team/widget --detail`
-`run_hold_stats {"since":"7d"}`: totals, repos, estimates, rules.
-`unrecorded_hold_reasons`: gaps; offers stay unknown.
-Unknown savings: `--detail` names each recorded cause and its count.
-Captures: sealed patches; missing times/earlier refusals: unknown.
-Partial: row cap. Repeats: once/60s/run/actor/reason/step.
+`oberth run hold stats --since 7d --repo origin/a/b --detail`
+`run_hold_stats`:totals/repos/estimate rules.
+`--detail`:gap/unknown savings causes/counts; offers unknown.
+Captures:sealed patches. Absent times/old refusals:unknown.
+Partial:row cap. Repeats:once/60s/run/actor/reason/step.
