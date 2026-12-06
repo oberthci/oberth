@@ -10,11 +10,11 @@ import (
 // Validate against SQLite on every call, including commits by other handles and
 // processes. Only immutable durable projections are shared; current authority,
 // live holds and public response encoding remain with each service request.
-// Keys include the full selection and generation. Each working set has the
-// 128-entry / 4 MiB bound, and results are detached before delivery.
+// Keys include the full selection and generation. The run-page working set has
+// a 128-entry / 4 MiB accounting bound; delivered results are detached.
 const committedReadEntries = 128 // Three visible runs for each of 32 panel profiles.
 
-func (cache *generationReads[T]) readCommitted(ctx context.Context, s *Store, selection string, read func(context.Context) (T, error)) (T, error) {
+func (cache *generationReads[T]) readCommitted(ctx context.Context, s *Store, selection string, read func(context.Context) (T, int, error)) (T, error) {
 	var zero T
 	if err := s.refreshReadGeneration(ctx); err != nil {
 		return zero, err
@@ -24,18 +24,12 @@ func (cache *generationReads[T]) readCommitted(ctx context.Context, s *Store, se
 		Selection  string
 		Generation uint64
 	}{selection, generation})
-	return cache.read(ctx, generation, key, func(ctx context.Context) (T, int, error) {
-		value, err := read(ctx)
-		// Account for decoded storage as well as payload bytes. This encoding occurs
-		// only on a miss, never on a repeated panel read or unchanged waiter poll.
-		size := 4 * len(encode(value))
-		return value, size, err
-	})
+	return cache.read(ctx, generation, key, read)
 }
 
 func (s *Store) sharedRunPage(ctx context.Context, filter stateport.RunFilter) ([]stateport.Run, error) {
 	filter.Repositories = slices.Clone(filter.Repositories)
-	rows, err := s.runPages.readCommitted(ctx, s, encode(filter), func(ctx context.Context) ([]stateport.Run, error) { return s.readRuns(ctx, filter) })
+	rows, err := s.runPages.readCommitted(ctx, s, encode(filter), func(ctx context.Context) ([]stateport.Run, int, error) { return s.readRunPage(ctx, filter) })
 	if err != nil {
 		return nil, err
 	}

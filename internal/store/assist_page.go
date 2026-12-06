@@ -11,15 +11,7 @@ func (s *Store) AssistHistory(ctx context.Context, id string, after int64, limit
 	if after < 0 || limit < 1 || limit > 200 {
 		return model.AssistHistory{}, refuse(invalid, nil)
 	}
-	value, err := s.assistPages.readCommitted(ctx, s, encode(struct {
-		ID    string
-		After int64
-		Limit int
-	}{id, after, limit}), func(ctx context.Context) (model.AssistHistory, error) { return s.readAssistPage(ctx, id, after, limit) })
-	return value.Clone(), err
-}
 
-func (s *Store) readAssistPage(ctx context.Context, id string, after int64, limit int) (model.AssistHistory, error) {
 	var r stateport.Run
 	r.ID = id
 	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})

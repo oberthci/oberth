@@ -26,28 +26,10 @@ func TestCommittedRunReadsReuseFactsAndStayFresh(t *testing.T) {
 		if encode(page) != encode(raw) {
 			t.Fatal("cached run page changed durable answers")
 		}
-		state, e := s.RunState(t.Context(), r.ID)
-		requireOK(t, e)
-		rawState, e := s.readRunState(t.Context(), r.ID)
-		requireOK(t, e)
-		if encode(state) != encode(rawState) {
-			t.Fatal("cached run state changed durable answers")
-		}
-		history, e := s.AssistHistory(t.Context(), r.ID, 0, 50)
-		requireOK(t, e)
-		rawHistory, e := s.readAssistPage(t.Context(), r.ID, 0, 50)
-		requireOK(t, e)
-		if encode(history) != encode(rawHistory) {
-			t.Fatal("cached assistance changed durable answers")
-		}
 	}
 	read()
 	p.take()
 	_, e := s.Runs(t.Context(), filter)
-	requireOK(t, e)
-	_, e = s.RunState(t.Context(), r.ID)
-	requireOK(t, e)
-	_, e = s.AssistHistory(t.Context(), r.ID, 0, 50)
 	requireOK(t, e)
 	if queries := p.take(); len(queries) != 0 {
 		t.Fatal("unchanged durable facts were queried again", queries)
@@ -62,27 +44,16 @@ func TestCommittedRunReadsReuseFactsAndStayFresh(t *testing.T) {
 	defer func() { requireOK(t, db.Close()) }()
 	_, e = db.ExecContext(t.Context(), `UPDATE runs SET summary=json_set(summary,'$.detail','external detail') WHERE id=?`, r.ID)
 	requireOK(t, e)
-	_, e = db.ExecContext(t.Context(), `UPDATE assist_cycles SET actor='other' WHERE run_id=?`, r.ID)
-	requireOK(t, e)
+
 	read()
 	// Mutable result fields cannot corrupt subsequent readers.
 	page, e := s.Runs(t.Context(), filter)
 	requireOK(t, e)
 	*page[0].CommitSHA = "mutated"
 	page[0].Detail = "mutated"
-	state, e := s.RunState(t.Context(), r.ID)
-	requireOK(t, e)
-	*state.CommitSHA = "mutated"
-	history, e := s.AssistHistory(t.Context(), r.ID, 0, 50)
-	requireOK(t, e)
-	history.Steps[0] = "mutated"
-	history.StepCounts["build"] = 999
-	history.Cycles[0].Actor = "mutated"
 	read()
-	// Replacing the version-check connection must invalidate even equal versions.
-	s.idle.SetMaxIdleConns(0)
-	s.idle.SetMaxIdleConns(1)
-	read()
+	// Equal-version connection replacement is covered by the deciding
+	// TestReadGenerationConnectionReplacement external-commit test.
 }
 
 func TestCommittedRunReadsBindSelectionAndFailure(t *testing.T) {
@@ -110,14 +81,11 @@ func TestCommittedRunReadsBindSelectionAndFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, e := s.RunState(ctx, r.ID); !errors.Is(e, context.Canceled) {
-		t.Fatal("cached state ignored cancellation", e)
+		t.Fatal("state read ignored cancellation", e)
 	}
 	requireOK(t, s.idle.Close())
 	if _, e := s.Runs(t.Context(), stateport.RunFilter{Limit: 3}); e == nil {
 		t.Fatal("failed version check served cached page")
-	}
-	if _, e := s.AssistHistory(t.Context(), r.ID, 0, 50); e == nil {
-		t.Fatal("failed version check served cached assistance")
 	}
 }
 
@@ -131,7 +99,7 @@ func TestCommittedRunWorkingSetsAreBounded(t *testing.T) {
 			payload = strings.Repeat("x", generationReadBytes)
 		}
 		for i := 0; i < committedReadEntries+3; i++ {
-			_, e := cache.readCommitted(t.Context(), s, fmt.Sprint(i), func(context.Context) (string, error) { calls++; return payload, nil })
+			_, e := cache.readCommitted(t.Context(), s, fmt.Sprint(i), func(context.Context) (string, int, error) { calls++; return payload, len(payload), nil })
 			requireOK(t, e)
 		}
 		if len(cache.values) > committedReadEntries || cache.bytes > generationReadBytes {
@@ -143,5 +111,49 @@ func TestCommittedRunWorkingSetsAreBounded(t *testing.T) {
 		if calls != committedReadEntries+3 {
 			t.Fatal("different selections were conflated")
 		}
+	}
+}
+
+func TestPaginationBypassesCommittedRunWorkingSet(t *testing.T) {
+	s, r := assistFixture(t)
+	filter := stateport.RunFilter{Limit: 3}
+	_, err := s.Runs(t.Context(), filter)
+	requireOK(t, err)
+	entries, bytes := len(s.runPages.values), s.runPages.bytes
+	for _, page := range []stateport.RunFilter{{Limit: 3, Before: r.Sequence}, {Limit: 3, Cursor: r.ID}} {
+		for range 2 {
+			_, err := s.Runs(t.Context(), page)
+			requireOK(t, err)
+		}
+	}
+	if len(s.runPages.values) != entries || s.runPages.bytes != bytes {
+		t.Fatal("one-off pagination filled the panel working set")
+	}
+	// An uncached page must also work if the cache's version connection is gone.
+	requireOK(t, s.idle.Close())
+	_, err = s.Runs(t.Context(), stateport.RunFilter{Limit: 3, Before: r.Sequence})
+	requireOK(t, err)
+}
+
+func TestWaitAndAssistanceReadsHaveNoCommittedWorkingSet(t *testing.T) {
+	s, r := assistFixture(t)
+	// The removed caches must neither validate data_version nor retain projections.
+	requireOK(t, s.idle.Close())
+	for range 2 {
+		_, err := s.RunState(t.Context(), r.ID)
+		requireOK(t, err)
+		_, err = s.AssistHistory(t.Context(), r.ID, 0, 50)
+		requireOK(t, err)
+	}
+}
+
+func TestCommittedRunPageEstimateRejectsOversizedPayload(t *testing.T) {
+	s, r := assistFixture(t)
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET summary=json_set(summary,'$.detail',?) WHERE id=?`, strings.Repeat("x", generationReadBytes), r.ID)
+	requireOK(t, err)
+	rows, err := s.Runs(t.Context(), stateport.RunFilter{Limit: 3})
+	requireOK(t, err)
+	if len(rows) == 0 || len(s.runPages.values) != 0 {
+		t.Fatal("oversized run page was retained")
 	}
 }

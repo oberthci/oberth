@@ -64,6 +64,10 @@ func BenchmarkServerRead(b *testing.B) {
 			c, e := svc.PrepareRunHoldList(b.Context(), caller, apicontract.RunHoldListArgs{ID: id})
 			return serverBenchCall(b.Context(), c, e)
 		}},
+		{"hold_list_terminal", func() (any, error) {
+			c, e := svc.PrepareRunHoldList(b.Context(), caller, apicontract.RunHoldListArgs{ID: terminalID})
+			return serverBenchCall(b.Context(), c, e)
+		}},
 		{"issue_list", func() (any, error) {
 			c, e := svc.PrepareIssueList(b.Context(), caller, apicontract.IssueListArgs{Limit: 20})
 			return serverBenchCall(b.Context(), c, e)
@@ -99,7 +103,7 @@ func serverBenchCall[T any](ctx context.Context, call apicontract.Call[T], err e
 	return call(ctx)
 }
 
-func newServerBenchService(b testing.TB, s *store.Store, db *sql.DB) *service.Service {
+func newServerBenchService(b testing.TB, s *store.Store, db *sql.DB, holdLists ...func(context.Context, stateport.Run) ([]model.LiveHold, error)) *service.Service {
 	_, e := db.ExecContext(b.Context(), `INSERT INTO keys(fingerprint,identity,admin,scope,kind,park_on_push) VALUES('bench','worker',0,'["origin"]','agent',1)`)
 	if e != nil {
 		b.Fatal(e)
@@ -114,6 +118,9 @@ func newServerBenchService(b testing.TB, s *store.Store, db *sql.DB) *service.Se
 		}},
 		Now: serverReadClock, AfterFunc: nil, NewID: func() string { return "bench" }, OnError: func(e error) { b.Fatal(e) },
 		People: service.People{Issues: s, Enrollment: s, Grants: s, Admin: s, Backup: s, Publication: unused, Cluster: unused, Administration: unused, Issuer: unused, Schedules: unused, Random: strings.NewReader("bench"), CAPin: "bench", PublicURL: "https://oberth.ci", BackupOptions: stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}},
+	}
+	if len(holdLists) != 0 {
+		c.Holds = ports.HoldExecFuncs{ListFunc: holdLists[0]}
 	}
 	c.AfterFunc = func(time.Duration, func()) service.Timer { panic("unexpected timer") }
 	svc, e := service.New(b.Context(), c)

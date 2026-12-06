@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"reflect"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -17,20 +18,28 @@ func (s *Store) Runs(ctx context.Context, filter stateport.RunFilter) ([]statepo
 	if err := validateRunFilter(filter); err != nil {
 		return nil, err
 	}
+	if filter.Cursor != "" || filter.Before != 0 {
+		return s.readRuns(ctx, filter)
+	}
 	return s.sharedRunPage(ctx, filter)
 }
 
 func (s *Store) readRuns(ctx context.Context, filter stateport.RunFilter) ([]stateport.Run, error) {
+	rows, _, err := s.readRunPage(ctx, filter)
+	return rows, err
+}
+
+func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]stateport.Run, int, error) {
 	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return nil, databaseError(err)
+		return nil, 0, databaseError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	before := filter.Before
 	if filter.Cursor != "" {
 		sequence, err := runCursor(ctx, tx, filter)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if before == 0 || sequence < before {
 			before = sequence
@@ -39,18 +48,20 @@ func (s *Store) readRuns(ctx context.Context, filter stateport.RunFilter) ([]sta
 	query, args := runListQuery(filter, before)
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, databaseError(err)
+		return nil, 0, databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
 	result := make([]stateport.Run, 0)
+	size := 128
 	for rows.Next() {
-		r, err := scanHistory(rows)
+		r, bytes, err := scanHistory(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		result = append(result, r)
+		size += bytes
 	}
-	return result, databaseError(rows.Err())
+	return result, size + cap(result)*int(reflect.TypeFor[stateport.Run]().Size()), databaseError(rows.Err())
 }
 
 func runCursor(ctx context.Context, tx *sql.Tx, filter stateport.RunFilter) (int64, error) {
@@ -130,20 +141,22 @@ func runPredicate(f stateport.RunFilter) (string, []any) {
 	return predicate, args
 }
 
-func scanHistory(rows *sql.Rows) (stateport.Run, error) {
+func scanHistory(rows *sql.Rows) (stateport.Run, int, error) {
 	var r stateport.Run
 	var summary, origin string
 	err := rows.Scan(&r.RepositoryID, &r.Sequence, &r.Revision, &summary, &origin, &r.Release, &r.Total, &r.Exact, &r.Pending,
 		&r.Queued, &r.Running, &r.Passed, &r.Failed, &r.Skipped, &r.Unknown, &r.HasAdmission)
 	if err != nil {
-		return r, databaseError(err)
+		return r, 0, databaseError(err)
 	}
 	counts := r.LogicalStepCounts
 	if json.Unmarshal([]byte(summary), &r.RunSummary) != nil || json.Unmarshal([]byte(origin), &r.Origin) != nil {
-		return r, refuse(corrupt, nil)
+		return r, 0, refuse(corrupt, nil)
 	}
 	r.LogicalStepCounts = counts
-	return r, nil
+	// Charge decoded strings, pointers and slices from their input lengths.
+	// No second JSON encoding is needed to size a cache miss.
+	return r, 4 * (len(summary) + len(origin)), nil
 }
 
 func validateRunFilter(f stateport.RunFilter) error {
