@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -75,8 +76,16 @@ func checkResourceWaitCLI(t *testing.T, resource waitCLIResource, options waitCL
 	}
 	checkResourceWaitAdvice(t, out.String(), advisory, options)
 	if options.list && !options.detail {
-		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-		if len(lines) != 2 || !strings.Contains(lines[1], reason) || len(reason) > 40 {
+		lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+		if len(lines) != 2 {
+			t.Fatalf("list row wrapped: %q", out.String())
+		}
+		reasonColumn := strings.Index(lines[0], "REASON")
+		if reasonColumn < 0 || len(lines[1]) <= reasonColumn {
+			t.Fatalf("list row lost its reason column: %q", out.String())
+		}
+		printedReason := strings.TrimSpace(lines[1][reasonColumn:])
+		if !strings.Contains(printedReason, reason) || utf8.RuneCountInString(printedReason) > 40 {
 			t.Fatalf("list row wrapped or lost its short reason: %q", out.String())
 		}
 	}
