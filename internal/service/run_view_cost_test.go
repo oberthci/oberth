@@ -66,7 +66,7 @@ func TestHoldListSelectsMetadataWithoutAdmission(t *testing.T) {
 
 type holdReads struct {
 	service.RunStore
-	full int
+	full, resolutions int
 }
 
 func (r *holdReads) Run(ctx context.Context, id string) (stateport.Run, error) {
@@ -75,7 +75,7 @@ func (r *holdReads) Run(ctx context.Context, id string) (stateport.Run, error) {
 }
 
 func (r *holdReads) ResolveRun(ctx context.Context, scope []string, id string) (stateport.Run, error) {
-	r.full++
+	r.resolutions++
 	return r.RunStore.ResolveRun(ctx, scope, id)
 }
 
@@ -112,11 +112,11 @@ func TestLiveHoldListSuppliesAdmissionWithoutFallbackRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reads.full != 1 {
-		t.Fatal("active assisted preparation skipped full admission", reads.full)
+	if reads.resolutions != 1 || reads.full != 0 {
+		t.Fatal("active assisted preparation skipped scoped admission", reads.resolutions, reads.full)
 	}
 	got, err := call(t.Context())
-	if err != nil || len(got.Holds) != 1 || listed != 1 || reads.full != 1 {
+	if err != nil || len(got.Holds) != 1 || listed != 1 || reads.full != 0 {
 		t.Fatal("live hold required a second full read", got, err, listed, reads.full)
 	}
 }
