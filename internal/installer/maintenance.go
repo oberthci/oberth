@@ -103,7 +103,6 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		fmt.Sprintf("Backup: %t; rollback record is saved before changes.", !o.NoBackup),
 		"Automatic upgrade backups are database-only; take a full backup separately.")
 	if record.BackupPath != "" {
-		p.review = append(p.review, o.backupLimitReview()...)
 		// The file is named when the apply starts it; the review can only name its directory.
 		p.review = append(p.review, "Pre-upgrade backup will be written to "+m.Engine.Credentials.path+"/")
 	}

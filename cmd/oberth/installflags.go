@@ -95,8 +95,10 @@ func installationFlags(name string) *flag.FlagSet {
 
 func addArchiveFlags(f *flag.FlagSet, name string) {
 	switch name {
-	case "backup", "upgrade":
-		f.Int64("max-database-bytes", 0, "Logical database byte limit, up to 4294967296; zero uses server configuration.")
+	case "install", "upgrade":
+		f.Int64("max-database-bytes", 0, "Save the logical database backup limit, up to 4294967296; zero keeps the saved value (default 1073741824).")
+	case "backup":
+		f.Int64("max-database-bytes", 0, "Logical database byte limit for this backup, up to 4294967296; zero uses server configuration.")
 	}
 	switch name {
 	case "backup":

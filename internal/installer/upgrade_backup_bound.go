@@ -1,9 +1,6 @@
 package installer
 
-import (
-	"fmt"
-	"github.com/oberthci/oberth/internal/stateport"
-)
+import "github.com/oberthci/oberth/internal/stateport"
 
 func (o UpgradeOptions) validateBackupLimit() error {
 	if o.MaxDatabaseBytes == nil {
@@ -23,15 +20,4 @@ func (o UpgradeOptions) backupOptions(options stateport.Options) stateport.Optio
 		}
 	}
 	return options
-}
-
-func (o UpgradeOptions) backupLimitReview() []string {
-	if o.MaxDatabaseBytes == nil {
-		return nil
-	}
-	bound := "server configuration"
-	if *o.MaxDatabaseBytes != 0 {
-		bound = fmt.Sprintf("%d bytes", *o.MaxDatabaseBytes)
-	}
-	return []string{"Backup database limit: " + bound}
 }

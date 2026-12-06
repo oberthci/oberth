@@ -1,17 +1,14 @@
 # Oberth
-
 Oberth is a thin CI/CD front door over Kubernetes and Argo Workflows. You push a commit; Oberth
 checks your repository's workflow YAML and runs it. It never schedules, queues, orders or
 rate-limits runs; Argo runs them. CI builds and tests each change; CD delivers the tested commit.
 Oberth runs on your cluster, for you and your agents.
 ## First green build
-
 Start with a Kubernetes context you control, a trusted Oberth CLI, Git, and a checkout with
 `.oberth/build.yaml` committed. A forge is the server that stores your upstream Git repository. The
 checked-in fetcher verifies signed releases using its pinned public key; see
 [installation](docs/install.md#obtain-the-cli). Build with [pipelines](docs/pipelines.md);
 `oberth init` supplies a starter. Replace angle-bracket placeholders before running.
-
 For an existing Oberth cluster, follow the
 [second-installation procedure](docs/install.md#a-second-installation-in-the-same-cluster).
 

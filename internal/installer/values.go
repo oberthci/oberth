@@ -241,7 +241,8 @@ func explicitValueSettings(c Choices) []string {
 		"log retention budget bytes":     {"logs", "retention_budget_bytes"}, apicontract.SettingLogBytes: {"logs", "run_limit_bytes"}, apicontract.SettingScheduleEntries: {"schedules", "max_entries"}, apicontract.SettingAssistTTL: {"assist", "ttl_seconds"}, apicontract.SettingAssistDefault: {"assist", "default_on"},
 		apicontract.SettingAssistDefaultTTL: {"assist", "default_ttl_seconds"},
 		apicontract.SettingStoreMode:        {"secretStore", "bundled"}, apicontract.SettingDatabaseFile: {"database", "file"},
-		apicontract.SettingDataSize: {"storage", "size"}, apicontract.SettingTmpSize: {"storage", "tmp"},
+		apicontract.SettingBackupMaxBytes: {"backup", "max_database_bytes"},
+		apicontract.SettingDataSize:       {"storage", "size"}, apicontract.SettingTmpSize: {"storage", "tmp"},
 	} {
 		if object, ok := c.Values[path[0]].(map[string]any); ok {
 			if _, selected := object[path[1]]; selected {

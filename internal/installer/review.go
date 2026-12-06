@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 const foreignReview = "Helm revision %d: changed outside Oberth; use reviewed values."
@@ -76,6 +77,7 @@ func review(p *Plan, release string) []string {
 	lines = append(lines, reviewNativeChoices(p, values)...)
 	lines = append(lines, reviewSourceDelivery(p, values)...)
 	lines = append(lines, reviewLogRetention(values)...)
+	lines = append(lines, reviewBackupLimit(p)...)
 	lines = append(lines, reviewSourcePins(p.history.Choices.Values, values, p.history.Deployed.Number > 0)...)
 	lines = append(lines, "Profile: "+p.directory,
 		"Files: installation.json, admin key/cert, CA, known_hosts, age/unseal keys",
@@ -240,4 +242,23 @@ func reviewAssistPermission(p *Plan, values map[string]any) string {
 		line += "; default: off"
 	}
 	return line
+}
+
+func reviewBackupLimit(p *Plan) []string {
+	values := p.request.Values
+	if p.choices.statusOrigins[apicontract.SettingBackupMaxBytes] != "chosen" || values["backup"] == nil {
+		return nil
+	}
+	var backup struct {
+		MaxBytes int64 `json:"max_database_bytes"`
+	}
+	raw, _ := json.Marshal(values["backup"])
+	if json.Unmarshal(raw, &backup) != nil {
+		return nil
+	}
+	limit, err := (stateport.Options{MaxBytes: backup.MaxBytes}).Limit()
+	if err != nil {
+		return nil
+	}
+	return []string{fmt.Sprintf("Backup database limit: %d bytes (saved; --max-database-bytes)", limit)}
 }

@@ -23,7 +23,7 @@ import (
 )
 
 func TestBackupLimitFlags(t *testing.T) {
-	for _, name := range []string{"backup", "upgrade"} {
+	for _, name := range []string{"install", "backup", "upgrade"} {
 		for _, value := range []int64{0, 2 << 30, stateport.HardMaxBytes, -1, stateport.HardMaxBytes + 1} {
 			flags := installationFlags(name)
 			if err := flags.Parse([]string{"--max-database-bytes", fmt.Sprint(value)}); err != nil {

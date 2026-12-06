@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 // installationSettings contains only public scalar chart facts. Never add raw
@@ -80,6 +81,8 @@ func (s *settingsRows) server(c serverConfig, r serverRuntime) {
 	s.add("build date", date)
 	s.add("Git binary", r.GitBinary)
 	s.add(apicontract.SettingDatabaseFile, c.DatabaseFile)
+	limit, _ := (stateport.Options{MaxBytes: c.Backup.MaxDatabaseBytes}).Limit()
+	s.add(apicontract.SettingBackupMaxBytes, limit)
 	s.add(apicontract.SettingNamespace, c.Namespace)
 	s.add(apicontract.SettingPipelineNamespace, c.PipelineNamespace)
 	s.add("controller namespace", c.ArgoNamespace)

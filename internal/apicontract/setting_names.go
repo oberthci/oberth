@@ -21,6 +21,7 @@ const (
 	SettingDataSize               = "data volume size"
 	SettingTmpSize                = "temporary volume size"
 	SettingDatabaseFile           = "database file"
+	SettingBackupMaxBytes         = "backup database limit bytes"
 	SettingRegisteredUpstreams    = "registered upstreams"
 	SettingRegisteredRepositories = "registered repositories"
 )
@@ -47,5 +48,6 @@ func InstallationChoiceNames() []string {
 		SettingDataSize,
 		SettingTmpSize,
 		SettingDatabaseFile,
+		SettingBackupMaxBytes,
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -87,9 +88,13 @@ func (e *Engine) installationBackupSource(ctx context.Context, database Snapshot
 	if err != nil {
 		return installationBackupSource{}, err
 	}
-	values := history.Deployed.Values
-	if history.Deployed.Number == 0 || len(values) == 0 {
-		return installationBackupSource{}, recoveryProblem()
+	deployed := history.Deployed
+	if deployed.Number > 0 && !deployed.Installer() {
+		return installationBackupSource{}, described("backup-release", nil, fmt.Sprintf("Release %s/oberth revision %d was not applied by Oberth.", profile.Namespace, deployed.Number))
+	}
+	values := deployed.Values
+	if deployed.Number == 0 || len(values) == 0 {
+		return installationBackupSource{}, described("backup-release", nil, fmt.Sprintf("Release %s/oberth has no deployed Oberth settings (latest revision %d, status %s).", profile.Namespace, history.Latest.Number, history.Latest.Status))
 	}
 	bundled := settingText(values, "secretStore", "bundled") == "on"
 	source := installationBackupSource{database: database, engine: e, info: installationBackupInfo{

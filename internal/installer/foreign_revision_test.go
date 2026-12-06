@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -372,5 +373,22 @@ func assertInstallRefusal(t *testing.T, f fixture, code string) {
 	var refusal *installer.Problem
 	if !errors.As(err, &refusal) || refusal.Code != code {
 		t.Fatalf("want %s, got %v", code, err)
+	}
+}
+
+func TestForeignDeployedRevisionBackupNamesCause(t *testing.T) {
+	f := setup(t)
+	installed := apply(t, f, prepare(t, f))
+	storage, _ := delta2Native(t, f, false, false)
+	revisions := appendForeignRevisions(t, storage)
+	database, options := backupFixture(t)
+	_, err := f.engine.BackupInstallation(t.Context(), installer.BackupConfig{
+		Source: database, Options: options, Recipient: installed.Profile.BackupRecipient,
+		Path: filepath.Join(t.TempDir(), "refused.age"),
+	})
+	var refusal *installer.Problem
+	want := fmt.Sprintf("Release oberth/oberth revision %d was not applied by Oberth.", revisions[len(revisions)-1])
+	if !errors.As(err, &refusal) || refusal.Detail != want || !strings.Contains(refusal.Remedy, "oberth upgrade") {
+		t.Fatal("native Helm drift lost its backup cause or remedy", err)
 	}
 }

@@ -146,7 +146,10 @@ Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator pub
 The writer checks members while encrypting to the public age recipient in `oberth-backup-signing`.
 It signs `<archive>.manifest.json` (name/hashes/digest); ConfigMap mismatches refuse. Profile keeps
 `installation.json.backup_public_key`. Copy both off-machine unrenamed; save SHA256 apart.
-`--dry-run` previews. Hard links, no overwrite; 1 GiB. Database-only/pre-upgrade omit store/Secrets.
+`--dry-run` previews. Hard links, no overwrite. Database-only/pre-upgrade omit store/Secrets.
+Install/upgrade `--max-database-bytes N` saves the bound (1 GiB default, 4 GiB max); zero keeps it.
+`oberth system status` shows it; `oberth backup --max-database-bytes N` overrides only that backup.
+After Helm edits/rollback, backup `--detail` names the revision; `oberth upgrade` re-applies.
 `oberth restore --from <archive> --identity-file <private-age-file> --dry-run` reviews offline.
 `oberth backup verify` uses these inputs: `--backup-profile <name>` or `--sha256 <saved-digest>`.
 Restore with the same or a newer release. v0.30.17 cannot read archives with forge host pins;
