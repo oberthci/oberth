@@ -62,7 +62,9 @@ func TestPinDeclarationsShareOneWaitForAnUnansweredHeadRead(t *testing.T) {
 			waited += duration
 		}
 	}
-	if waited < gitport.CachedHeadWait || waited > gitport.CachedHeadWait+5*time.Second {
+	// The wait's deadline is set before its stopwatch starts, so the logged
+	// wait can fall just short of CachedHeadWait on a loaded host.
+	if waited < gitport.CachedHeadWait-500*time.Millisecond || waited > gitport.CachedHeadWait+5*time.Second {
 		t.Fatalf("eligible cached pins consumed the live forge wait: %s", waited)
 	}
 }
