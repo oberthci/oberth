@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -252,6 +253,69 @@ func TestAssistNativePodLossClosesObservation(t *testing.T) {
 	}
 	if !observed {
 		t.Fatal("missing held Pod did not produce a loss observation")
+	}
+}
+
+func TestAssistRunningPodGapClosesOnlyAfterVerdict(t *testing.T) {
+	p := defaultEvidenceAdmission(t)
+	s := compositionStore(t)
+	registerCompositionRepository(t, s, p.View().Repository)
+	request := requestForProgress()
+	request.Assist = new(true)
+	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
+	compositionOK(t, err)
+	native := &fake.Workflows{}
+	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
+	_, err = argojob.New(c).Create(t.Context(), p)
+	compositionOK(t, err)
+	w := native.Object
+	n := nativeNode(w.Name, "", wf.NodeRunning, 1)
+	n.Name = w.Name
+	w.Status.Phase, w.Status.Nodes = wf.WorkflowRunning, wf.Nodes{n.ID: n}
+	pod := nativePod(w, n, 0)
+	h := model.HeldNotice{RunID: p.View().RunID, NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: compositionClock(), TTLSeconds: 1200}
+	svc := conditionalService(t, s, s)
+	compositionOK(t, svc.Held(t.Context(), h))
+	r, err := s.Run(t.Context(), h.RunID)
+	compositionOK(t, err)
+	compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: r.ID, Revision: r.Revision, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "pickup", NativeUID: r.Origin.NativeUID(), Generation: h.Generation}}))
+	c.Cache = &fake.Cache{WorkflowObject: w} // The Running node has no cached Pod.
+	results, verdicts := 0, 0
+	c.Reporter = &reportSpy{HoldResultFunc: func(ctx context.Context, hold model.LiveHold) error {
+		results++
+		return svc.ReconcileHold(ctx, hold)
+	}, FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
+		verdicts++
+		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
+	}}
+	e := argojob.New(c)
+	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+	e.ProcessForTest(t.Context(), w.Name)
+	r, err = s.Run(t.Context(), h.RunID)
+	compositionOK(t, err)
+	if results != 0 || verdicts != 0 {
+		t.Fatal("Running Pod gap reported a result or closed the cycle", results, verdicts, r.Assistance.Cycles)
+	}
+	assertPodGapCycle(t, r, "open")
+	// A Workflow verdict can arrive without a terminal receipt for this node.
+	w.Status.Phase = wf.WorkflowFailed
+	e.ProcessForTest(t.Context(), w.Name)
+	r, err = s.Run(t.Context(), h.RunID)
+	compositionOK(t, err)
+	if results != 0 || verdicts != 1 || r.Status != stepmodel.RunFailed {
+		t.Fatal("run verdict did not close the unreported cycle", results, verdicts, r.Status, r.Assistance.Cycles)
+	}
+	assertPodGapCycle(t, r, "unknown")
+}
+
+func assertPodGapCycle(t *testing.T, r stateport.Run, outcome string) {
+	t.Helper()
+	if len(r.Assistance.Cycles) != 1 {
+		t.Fatal("Pod gap cycle missing", r.Assistance.Cycles)
+	}
+	c := r.Assistance.Cycles[0]
+	if c.Outcome != outcome || (c.FinishedAt == nil) != (outcome == "open") {
+		t.Fatal("Pod gap cycle closure", outcome, c)
 	}
 }
 
