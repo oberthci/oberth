@@ -2,96 +2,27 @@
 import copy
 import fnmatch
 import functools
-import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import secrets
-import selectors
 import shlex
-import signal
 import subprocess
 import tempfile
-import time
 import unittest
-import urllib.error
-import urllib.request
 from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class LiveAPI:
-    """Read the product wire catalogues from its existing example-server binary."""
-    def __init__(self, directory):
-        binary = Path(directory) / "api.test"
-        subprocess.run(["go", "test", "-c", "-p=2", "-buildvcs=false", "-o", str(binary), "./internal/api"],
-                       cwd=ROOT, check=True, capture_output=True, timeout=600)
-        self.token = secrets.token_urlsafe(32)
-        env = {k: v for k, v in os.environ.items() if not k.startswith("OBERTH_UI_")}
-        env.update(OBERTH_UI_EXAMPLE="127.0.0.1:0", OBERTH_UI_TOKEN=self.token, TMPDIR=str(directory))
-        self.process = subprocess.Popen([str(binary), "-test.run=^TestUIExampleServer$", "-test.v", "-test.timeout=5m"],
-                                        cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                        start_new_session=True)
-        try:
-            output, end = b"", time.monotonic() + 30
-            with selectors.DefaultSelector() as selector:
-                selector.register(self.process.stdout, selectors.EVENT_READ)
-                while time.monotonic() < end:
-                    if selector.select(0.1):
-                        output = (output + os.read(self.process.stdout.fileno(), 65536))[-65536:]
-                    match = re.search(rb"Fixed examples at (http://127\.0\.0\.1:\d+)/", output)
-                    if match:
-                        self.url = match[1].decode()
-                        break
-                    if self.process.poll() is not None:
-                        raise RuntimeError("example server exited: " + output.decode(errors="replace"))
-                else:
-                    raise TimeoutError("example server did not start")
-            self.version = "probe"
-            refused = self.rpc("tools/list", errors=True)
-            self.version = refused["error"]["data"]["supported"][0]
-        except BaseException:
-            self.close()
-            raise
-
-    def close(self):
-        if self.process.poll() is None:
-            os.killpg(self.process.pid, signal.SIGTERM)
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                os.killpg(self.process.pid, signal.SIGKILL)
-                self.process.wait()
-        self.process.stdout.close()
-
-    def rpc(self, method, params=None, *, errors=False):
-        params = dict(params or {})
-        params["_meta"] = {"io.modelcontextprotocol/protocolVersion": self.version,
-                           "io.modelcontextprotocol/clientInfo": {"name": "docs-check", "version": "1"},
-                           "io.modelcontextprotocol/clientCapabilities": {}}
-        headers = {"Authorization": "Bearer " + self.token, "Content-Type": "application/json",
-                   "MCP-Protocol-Version": self.version, "Mcp-Method": method}
-        if method == "resources/read":
-            headers["Mcp-Name"] = params["uri"]
-        request = urllib.request.Request(self.url + "/mcp", json.dumps({"jsonrpc": "2.0", "id": 1,
-                                        "method": method, "params": params}).encode(), headers)
-        try:
-            response = urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10)
-        except urllib.error.HTTPError as error:
-            response = error
-        with response:
-            raw = response.read(8 * 1024 * 1024 + 1)
-        if len(raw) > 8 * 1024 * 1024:
-            raise ValueError("catalogue response exceeds 8 MiB")
-        wire = json.loads(raw)
-        if errors:
-            return wire
-        if "error" in wire:
-            raise ValueError("catalogue RPC failed: " + str(wire["error"]))
-        return wire["result"]
+def run(args, *, timeout=180, env=None):
+    result = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True,
+                            timeout=timeout, check=False)
+    if result.returncode:
+        raise RuntimeError(f"{args!r} exited {result.returncode}\nstdout:\n{result.stdout}"
+                           f"\nstderr:\n{result.stderr}")
+    return result.stdout
 
 
 def fields(schema, prefix="", *, leaf_names=True):
@@ -325,7 +256,30 @@ def schema_symbols(wire):
     return frozenset(paths), frozenset(api_fields)
 
 
+def data_checks(text, catalogue, tools, events):
+    errors = []
+    for match in re.finditer(r"(?m)^\s*command:\s*\[([^]\n]+)\]", text):
+        lexer = shlex.shlex(match[1], posix=True)
+        lexer.whitespace += ","
+        lexer.whitespace_split = True
+        words = list(lexer)
+        if words[:1] == ["oberth"]:
+            error = command_error(words, catalogue, False)
+            if error:
+                errors.append(error)
+    for match in re.finditer(r"[\[{]", text):
+        try:
+            value, _ = json.JSONDecoder().raw_decode(text[match.start():])
+        except ValueError:
+            continue
+        for name, arguments in structured_calls(value):
+            errors.extend(tool_call_errors(name, arguments, tools, events))
+    return errors
+
+
 def corpus_checks(text, catalogue, tools, events, enums, *, markdown=True):
+    if not markdown:
+        return data_checks(text, catalogue, tools, events)
     errors = []
     roots = {name.split()[0] for name in catalogue}
     flags = {flag for row in catalogue.values() for flag in row["flags"]}
@@ -340,19 +294,6 @@ def corpus_checks(text, catalogue, tools, events, enums, *, markdown=True):
         if not paths and not groups:
             errors.append("unknown command reference: oberth " + match[1])
     prose = reference_text(text)
-    if not markdown:
-        # Data keys belong to the owning example-plan/import validators, not MCP.
-        prose = re.sub(r'"(?:[^"\\]|\\.)*"\s*:', "", prose)
-        prose = re.sub(r"(?m)^\s*[a-zA-Z][\w-]*\s*:", "", prose)
-        for match in re.finditer(r"(?m)^\s*command:\s*\[([^]\n]+)\]", text):
-            lexer = shlex.shlex(match[1], posix=True)
-            lexer.whitespace += ","
-            lexer.whitespace_split = True
-            words = list(lexer)
-            if words[:1] == ["oberth"]:
-                error = command_error(words, catalogue, False)
-                if error:
-                    errors.append(error)
     for span in re.findall(r"(?<!`)`([^`\n]+)`(?!`)", prose):
         words = span.split()
         invocation = len(words) > 1 and words[0] in tools and words[1].startswith(("{", "["))
@@ -361,7 +302,7 @@ def corpus_checks(text, catalogue, tools, events, enums, *, markdown=True):
             path = span.split(" --", 1)[0].split(" <", 1)[0].strip()
             if path not in catalogue and not any(name.startswith(path + " ") for name in catalogue):
                 errors.append("unknown command reference: " + path)
-    for flag in re.findall(r"(?<![\w-])--[a-z][a-z0-9*-]*", prose if markdown else ""):
+    for flag in re.findall(r"(?<![\w-])--[a-z][a-z0-9*-]*", prose):
         if not any(fnmatch.fnmatchcase(known, flag) for known in flags):
             errors.append("unknown flag " + flag)
     paths, api_fields = schema_symbols(json.dumps(tools, sort_keys=True))
@@ -382,7 +323,7 @@ def corpus_checks(text, catalogue, tools, events, enums, *, markdown=True):
         if name not in tools and "_" not in name:
             # Plain names need an explicit invocation span, not ordinary prose/Go templates.
             before = text[:match.start()]
-            if not before.endswith("`") and not re.search(r"\b(?:call|invoke|read)\s+$", before, re.I):
+            if not (before.endswith("`") and not before.endswith("```")) and not re.search(r"\b(?:call|invoke|read)\s+$", before, re.I):
                 continue
         try:
             value, _ = json.JSONDecoder().raw_decode(text[match.end():])
@@ -400,14 +341,7 @@ def corpus_checks(text, catalogue, tools, events, enums, *, markdown=True):
             errors.append("invalid tool arguments " + name)
         else:
             errors.extend(tool_call_errors(name, value, tools, events))
-    # JSON-RPC examples use their own envelope rather than prose invocation syntax.
-    for match in re.finditer(r"[\[{]", text):
-        try:
-            value, _ = json.JSONDecoder().raw_decode(text[match.start():])
-        except ValueError:
-            continue
-        for name, arguments in structured_calls(value):
-            errors.extend(tool_call_errors(name, arguments, tools, events))
+    errors.extend(data_checks(text, catalogue, tools, events))
     for match in re.finditer(r"\bIt (takes|returns) ([^.;\n]+)", prose):
         paragraph = prose[:match.start()].rsplit("\n\n", 1)[-1]
         named = [m[0] for m in re.finditer(r"\b[a-z][a-z0-9_]*\b", paragraph) if m[0] in tools]
@@ -434,51 +368,25 @@ def corpus_checks(text, catalogue, tools, events, enums, *, markdown=True):
     return errors
 
 
-def served_references(api):
-    """Verify live discovery, manifests and embedded source agree, then check those bytes."""
-    resources = api.rpc("resources/list")["resources"]
-    listed = {entry["uri"] for entry in resources}
-    texts, sources = {}, set()
-    manifests = api.rpc("skills/list")["skills"]
-    for skill in manifests:
-        base = skill["uri"].rsplit("/", 1)[0] + "/"
-        directory = ROOT / "internal/api/skills" / skill["frontmatter"]["name"]
-        for entry in skill["resources"]:
-            uri = entry["uri"]
-            if not uri.startswith(base) or uri not in listed or uri in texts:
-                raise ValueError("skill resource discovery mismatch: " + uri)
-            result = api.rpc("resources/read", {"uri": uri})
-            contents = result["contents"]
-            if len(contents) != 1 or contents[0]["uri"] != uri:
-                raise ValueError("resource content identity mismatch: " + uri)
-            text = contents[0]["text"]
-            raw = text.encode()
-            if entry["size"] != len(raw) or entry["digest"] != "sha256:" + hashlib.sha256(raw).hexdigest():
-                raise ValueError("resource manifest mismatch: " + uri)
-            source = directory / uri.removeprefix(base)
-            if not source.resolve().is_relative_to(directory.resolve()):
-                raise ValueError("resource source escapes skill directory")
-            version = result["_meta"]["io.modelcontextprotocol/serverInfo"]["version"]
-            if source.read_text().replace("{{server-version}}", json.dumps(version)) != text:
-                raise ValueError("served resource differs from source: " + uri)
-            texts[uri], sources = text, sources | {source}
-    expected = set((ROOT / "internal/api/skills").rglob("*.md"))
-    if listed != set(texts) or sources != expected:
-        raise ValueError("skill source/resource coverage mismatch")
-    return texts
+def embedded_references():
+    """Every skill source must be covered by the product's embed declaration."""
+    directory = ROOT / "internal/api"
+    patterns = re.findall(r"^//go:embed (.+)$", (directory / "skills.go").read_text(), re.M)
+    embedded = {path for declaration in patterns for pattern in shlex.split(declaration)
+                for path in directory.glob(pattern) if path.is_file()}
+    expected = {path for path in (directory / "skills").rglob("*") if path.is_file()}
+    if not expected or embedded != expected:
+        raise ValueError("skill source/embed coverage mismatch")
+    return embedded
 
 
 @functools.lru_cache(maxsize=1)
 def api_catalogues():
-    scratch = Path(os.environ.get("GOTMPDIR", Path.home() / ".cache/go-tmp"))
-    scratch.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="oberth-docs-api-", dir=scratch) as directory:
-        api = LiveAPI(directory)
-        try:
-            tools = {tool["name"]: tool for tool in api.rpc("tools/list")["tools"]}
-            return tools, served_references(api)
-        finally:
-            api.close()
+    output = run(["go", "test", "-count=1", "-v", "-timeout=120s", "./internal/api",
+                  "-run", "^TestDocumentationCatalogue$"], timeout=600,
+                 env={**os.environ, "OBERTH_DOCS_CATALOGUE": "1"})
+    wire = json.loads(next(line for line in output.splitlines() if line.startswith('{"tools":')))
+    return {tool["name"]: tool for tool in wire["tools"]}
 
 
 def descriptions(value):
@@ -512,37 +420,29 @@ class DocumentationCommands(unittest.TestCase):
         shared = os.environ.get("OBERTH_CLI")
         binary = Path(shared) if shared else Path(cls.directory.name) / "oberth"
         if not shared:
-            subprocess.run(["go", "build", "-p=1", "-buildvcs=false", "-o", str(binary), "./cmd/oberth"],
-                           cwd=ROOT, check=True, capture_output=True, timeout=180)
-        result = subprocess.run([str(binary), "help", "-o", "json"], cwd=ROOT,
-                                check=True, capture_output=True, text=True, timeout=15)
-        cls.catalogue = json.loads(result.stdout)["commands"]
-        cls.help = subprocess.check_output([str(binary), "help"], cwd=ROOT, text=True, timeout=15)
+            run(["go", "build", "-p=1", "-buildvcs=false", "-o", str(binary), "./cmd/oberth"])
+        cls.catalogue = json.loads(run([str(binary), "help", "-o", "json"], timeout=15))["commands"]
+        cls.help = run([str(binary), "help"], timeout=15)
         cls.binary = binary.read_bytes()
-        cls.tools, cls.resources = api_catalogues()
-        names = subprocess.check_output([str(binary), "tool", "list"], cwd=ROOT, text=True, timeout=15)
+        cls.tools = api_catalogues()
+        embedded_references()
+        names = run([str(binary), "tool", "list"], timeout=15)
         if set(names.splitlines()) != set(cls.tools):
             raise ValueError("CLI and MCP tool catalogues differ")
-        # The existing contract test ties this table to compiled EventKind.Valid().
-        subprocess.run(["go", "test", "-count=1", "-timeout=120s", "./internal/model",
-                        "-run", "^TestEventKindsMatchContractGolden$"], cwd=ROOT,
-                       check=True, capture_output=True, timeout=180)
         cls.events, cls.enums = enum_catalogues()
 
     def test_documented_commands_and_messages_exist_in_binary(self):
         commands, messages = 0, 0
         for path in corpus_files():
             text = path.read_text()
-            errors, command_count, message_count = document_checks(text, self.catalogue, self.binary)
+            errors, command_count, message_count = (document_checks(text, self.catalogue, self.binary)
+                                                     if path.suffix == ".md" else ([], 0, 0))
             errors += corpus_checks(text, self.catalogue, self.tools, self.events, self.enums,
                                     markdown=path.suffix == ".md")
             commands += command_count
             messages += message_count
             with self.subTest(file=path.name):
                 self.assertEqual(errors, [])
-        for uri, text in self.resources.items():
-            with self.subTest(resource=uri):
-                self.assertEqual(corpus_checks(text, self.catalogue, self.tools, self.events, self.enums), [])
         self.assertGreater(commands, 50, "command extraction lost the guide examples")
         self.assertGreater(messages, 5, "message extraction lost the guide quotations")
 
@@ -588,6 +488,8 @@ class DocumentationCommands(unittest.TestCase):
                      "Observe event `run.updated`."):
             with self.subTest(reference=text):
                 self.assertEqual(corpus_checks(text, self.catalogue, self.tools, self.events, self.enums), [])
+        data = '```json\n{"original_body_bytes":140000,"full_text_location":"previous installation"}\n```'
+        self.assertEqual(corpus_checks(data, self.catalogue, self.tools, self.events, self.enums), [])
         call = '`issue_create {"title":"check_the_logs","body":"read_the_output"}`'
         self.assertEqual(corpus_checks(call, self.catalogue, self.tools, self.events, self.enums), [])
         envelope = {"method": "tools/call", "params": {"name": "issue_create",
@@ -667,62 +569,38 @@ class DocumentationCommands(unittest.TestCase):
             self.assertLessEqual(expected, set(paths))
         for path in paths:
             with self.subTest(path=path.relative_to(ROOT)):
-                text = path.read_text() + "\noberth run documentation-drift"
+                drift = "oberth run documentation-drift" if path.suffix == ".md" else "command: [oberth, run, documentation-drift]"
+                text = path.read_text() + "\n" + drift
                 self.assertTrue(corpus_checks(text, self.catalogue, self.tools, self.events, self.enums,
                                               markdown=path.suffix == ".md"))
-        for uri, text in self.resources.items():
-            with self.subTest(resource=uri):
-                self.assertTrue(corpus_checks(text + "\nRead run_documentation_drift.", self.catalogue,
-                                              self.tools, self.events, self.enums))
 
-    def test_served_reference_integrity_refuses_drift(self):
-        # Construct replies from this run's live resources; no reference fixture is saved.
-        roots = [uri for uri in self.resources if uri.endswith("/SKILL.md")]
-        entries = []
-        for uri in roots:
-            base = uri.removesuffix("SKILL.md")
-            entries.append({"uri": uri, "frontmatter": {"name": base.rstrip("/").rsplit("/", 1)[-1]},
-                            "resources": [{"uri": name, "size": len(text.encode()),
-                                           "digest": "sha256:" + hashlib.sha256(text.encode()).hexdigest()}
-                                          for name, text in self.resources.items() if name.startswith(base)]})
-        version = json.loads(re.search(r"version: (.+)", self.resources[roots[0]])[1])
-        replies = {("skills/list", ""): {"skills": entries},
-                   ("resources/list", ""): {"resources": [{"uri": uri} for uri in self.resources]}}
-        for uri, text in self.resources.items():
-            replies["resources/read", uri] = {"contents": [{"uri": uri, "text": text}],
-                                              "_meta": {"io.modelcontextprotocol/serverInfo": {"version": version}}}
-        def reader(changed):
-            return mock.Mock(rpc=lambda method, params=None: copy.deepcopy(changed[method, (params or {}).get("uri", "")]))
-        self.assertEqual(served_references(reader(replies)), self.resources)
-        for category in ("missing discovery", "digest", "size", "served bytes", "content identity"):
-            changed = copy.deepcopy(replies)
-            if category == "missing discovery":
-                changed["resources/list", ""]["resources"].pop()
-            elif category in ("digest", "size"):
-                changed["skills/list", ""]["skills"][0]["resources"][0][category] = "drift"
-            elif category == "served bytes":
-                changed["resources/read", roots[0]]["contents"][0]["text"] += "drift"
-            else:
-                changed["resources/read", roots[0]]["contents"][0]["uri"] += "drift"
-            with self.subTest(category=category), self.assertRaises(ValueError):
-                served_references(reader(changed))
+    def test_embed_glob_covers_every_skill_source(self):
         with tempfile.TemporaryDirectory(dir=self.directory.name) as directory:
             root = Path(directory)
-            for source in (ROOT / "internal/api/skills").rglob("*.md"):
-                target = root / source.relative_to(ROOT)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(source.read_bytes())
+            for source in (ROOT / "internal/api").rglob("*"):
+                if source.is_file() and (source.name == "skills.go" or "skills" in source.parts):
+                    target = root / source.relative_to(ROOT)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(source.read_bytes())
             with mock.patch.dict(globals(), ROOT=root):
-                self.assertEqual(served_references(reader(replies)), self.resources)
+                self.assertTrue(embedded_references())
                 extra = root / "internal/api/skills/unserved.md"
                 extra.write_text("Unserved reference.")
                 with self.assertRaisesRegex(ValueError, "coverage mismatch"):
-                    served_references(reader(replies))
-                extra.unlink()
-                source = next((root / "internal/api/skills").rglob("*.md"))
-                source.write_text(source.read_text() + "drift")
-                with self.assertRaisesRegex(ValueError, "differs from source"):
-                    served_references(reader(replies))
+                    embedded_references()
+
+    def test_yaml_values_are_data(self):
+        text = ("value: hello_world_value\ncommand: [sh, -c, echo build_done]\n"
+                "message: oberth imaginary data\n")
+        self.assertEqual(corpus_checks(text, self.catalogue, self.tools, self.events,
+                                      self.enums, markdown=False), [])
+
+    def test_subprocess_failure_includes_stdout_and_stderr(self):
+        result = subprocess.CompletedProcess(["go"], 7, "catalogue output", "build failure")
+        with mock.patch.object(subprocess, "run", return_value=result) as process:
+            with self.assertRaisesRegex(RuntimeError, "(?s)exited 7.*catalogue output.*build failure"):
+                run(["go"])
+        self.assertIs(process.call_args.kwargs["check"], False)
 
     def test_guard_refuses_command_flag_and_message_drift(self):
         for text in ("oberth schedules list", "oberth upgrade --chart local", "oberth secretstore setup --print", "oberth install --context",

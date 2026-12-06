@@ -22,11 +22,11 @@ spec.loader.exec_module(docs_guard)
 def command_table():
     executable = os.environ.get("OBERTH_CLI")
     if executable:
-        return json.loads(subprocess.check_output([executable, "help", "-o", "json"], text=True))["commands"]
+        return json.loads(docs_guard.run([executable, "help", "-o", "json"]))["commands"]
     with tempfile.TemporaryDirectory(prefix="oberth-guidance-") as directory:
         executable = str(Path(directory) / "oberth")
-        subprocess.run(["go", "build", "-p=1", "-o", executable, "./cmd/oberth"], cwd=ROOT, check=True)
-        return json.loads(subprocess.check_output([executable, "help", "-o", "json"], text=True))["commands"]
+        docs_guard.run(["go", "build", "-p=1", "-o", executable, "./cmd/oberth"])
+        return json.loads(docs_guard.run([executable, "help", "-o", "json"]))["commands"]
 
 
 def server_instructions():
@@ -107,11 +107,11 @@ def check_git_push(command):
                   "commit", "--quiet", "--allow-empty", "-m", "Skill push fixture"],
                  ["-C", str(source), "remote", "add", "oberth", str(remote)])
         for args in setup:
-            subprocess.run(["git", *args], env=env, check=True, capture_output=True, timeout=10)
+            docs_guard.run(["git", *args], env=env, timeout=10)
         result = subprocess.run(["git", "-C", str(source), *words[1:], "--dry-run"],
                                 env=env, capture_output=True, text=True, timeout=10)
         if result.returncode:
-            raise ValueError("invalid Git push: " + result.stderr)
+            raise ValueError("invalid Git push:\nstdout:\n" + result.stdout + "\nstderr:\n" + result.stderr)
 
 
 REGISTRATION_RULES = (
@@ -146,7 +146,7 @@ def check_invocations(text, tools):
 def check_guidance(skill, instructions, commands=None):
     check_registration(skill)
     commands = command_table() if commands is None else commands
-    tools, _ = docs_guard.api_catalogues()
+    tools = docs_guard.api_catalogues()
     events, enums = docs_guard.enum_catalogues()
     declarations = (ROOT / "internal/stepmodel/enums.go").read_text()
     actions = set(re.findall(r'Retry\w+\s+RetryAction\s+=\s+"([a-z_]+)"', declarations))

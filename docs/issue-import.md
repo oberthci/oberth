@@ -1,16 +1,14 @@
 # Issue import
 
-Ask the migration supplier for converted UTF-8 JSON Lines files and a separate `losses.jsonl`.
-Oberth ships no issue-export command or exporter. The supplier converts the previous
-installation's records to this format, lists every conversion/shortening in the loss file, and
-retains that installation for full text. Never pass the loss file to `issue import`.
+Oberth has no issue exporter. Ask the migration supplier for UTF-8 JSON Lines and `losses.jsonl`.
+The supplier converts prior records, lists every conversion/shortening in the loss file, and retains
+the previous installation for full text. Never pass the loss file to `issue import`.
 ## Import order
 
-Partition records into nonoverlapping descending number ranges: `issues-001.jsonl` has the highest
-range, `issues-002.jsonl` the next lower, and so on. For example: 001 contains 301–450, 002
-151–300, and 003 1–150. Source gaps are fine. Regroup overlapping chunks; renaming is not enough.
-Use an empty installation before its first CI-enabled push. Import in ascending filename order; an
-installation-wide administrator dry-runs and imports each file before starting the next:
+Partition into nonoverlapping descending ranges: e.g. `issues-001.jsonl` has 301–450,
+`issues-002.jsonl` has 151–300, 003 has 1–150. Gaps are OK. Regroup overlaps; renaming won't help.
+Use an empty installation before its first CI-enabled push. An installation-wide administrator
+dry-runs and imports each file in ascending filename order before starting the next:
 
 ```sh
 oberth issue import issues-001.jsonl --dry-run
@@ -27,11 +25,10 @@ number refuses the whole file unless it is an exact complete semantic replay: "a
 preserves local edits. Record order and JSON whitespace do not matter; history array order does.
 After a lost reply, repeat the same file to discover its result.
 ## Copyable record
-[issues-001.jsonl](examples/issues-001.jsonl) includes a count header and one closed issue with
-body, upstream, author, closer and ordered comment/state history. Copy it as a format example,
-then replace all values with source records. Each record, including its history, occupies one
-line. The authoritative format is [IssueImportRecord](../internal/model/issue_import.go),
-alongside IssueImportHeader and IssueHistory; the server uses its ordinary strict JSON decoder.
+[issues-001.jsonl](examples/issues-001.jsonl) has a count header and a closed issue with body,
+upstream, author, closer and ordered comment/state history. Replace its values with source records.
+Each record with its history uses one line. [IssueImportRecord](../internal/model/issue_import.go),
+IssueImportHeader and IssueHistory define the format; the server uses its strict JSON decoder.
 
 The header declares the exact positive count. Each issue needs a unique integer `id` in
 1–9223372036854775806, nonblank `title`, `state` (`open` or `closed`), and nonzero RFC3339
@@ -46,17 +43,20 @@ Supplied timestamps/offsets survive; history is never sorted by time. History en
 (`comment`, `append`, `state`), nonzero `at`, author, optional `text`, and `state` (`open`,
 `closed`) only for state entries. Missing attribution/text stays empty.
 ## Conversions, loss and limits
-Only manual issues import. Convert CI issues to manual, starting the body with provenance naming
-the original repository/ref. Record the kind change and original selectors once per issue in the
-loss file. Later native failed CI creates a separate issue. Limits are **1048576 bytes per file
-and encoded request**, **131072 per line**, and **131072 per complete projected issue**, including
-history/provenance. Escaping can enlarge requests. Oberth never truncates. The supplier reserves
-4096 bytes for lifecycle metadata and shortens to 126976 projected bytes: retain body first, then
-newest history, dropping oldest entries first without reordering survivors. End the body with a
-sentence saying it was shortened at export and full text remains in the previous installation
-under the same number. [Loss records](examples/losses.jsonl) aren't input; record kind changes too.
+Only manual issues import. Convert CI issues to manual, starting the body with the original
+repository/ref. Record kind changes and original selectors once per issue in the loss file. Later
+native failed CI creates a separate issue. Limits: **1048576 bytes per file and encoded request**,
+**131072 per line** and **131072 per projected issue**, including history/provenance. Escaping can
+enlarge requests. Oberth never truncates. Reserve 4096 bytes for lifecycle metadata; shorten to
+126976 projected bytes, retaining body first, then newest history. Drop oldest entries without
+reordering survivors. End the body by saying it was shortened at export and full text remains
+in the previous installation under the same number. [Losses](examples/losses.jsonl) aren't input:
+```json
+{"id":17,"original_bytes":150000,"kept_bytes":126976,"entries_dropped":2,
+ "original_body_bytes":140000,"kept_body_bytes":120000,
+ "full_text_location":"previous installation, issue 17"}
+```
 
-Blank lines, null records, arrays, unknown fields, invalid UTF-8 and trailing JSON refuse. One
-final newline is optional. Field names are case-insensitive; last duplicate fields win; null acts
-as omission. Duplicate issue numbers refuse. A refusal names the line and known issue number;
-known refusals say "No issues imported." Replay after an uncertain reply is safe.
+Blank lines, null, arrays, extra fields, invalid UTF-8, trailing JSON and duplicate numbers refuse.
+Final newline is optional; field names ignore case; last duplicates win; null acts as omission.
+Refusals name the line and known number; known refusals say "No issues imported." Replay is safe.
