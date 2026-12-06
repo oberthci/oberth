@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/oberthci/oberth/internal/testwait"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -36,6 +37,11 @@ func (f *heldStatusFixture) observe(t *testing.T) {
 	c := f.config
 	c.Runs = heldObservationRuns{heldObservationRunStore: c.Runs, id: f.run.ID}
 	c.Reporter = heldStatusReporter{stop: cancel}
+	logger := c.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	c.Logger = slog.New(heldObservationHandler{Handler: logger.Handler(), stop: cancel})
 	e := argojob.New(c)
 	if err := e.Run(ctx); !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("observe native hold fixture", err)
@@ -44,6 +50,36 @@ func (f *heldStatusFixture) observe(t *testing.T) {
 		t.Fatalf("native hold observer not ready after %s: %v; fixture errors: %s", time.Since(started), ctx.Err(), f.errors.String()) //nolint:forbidigo // Diagnose incomplete observation instead of publishing it.
 	}
 	f.observed = e
+}
+
+// Negative fixtures have no successful hold receipt. A native observation error
+// is their acknowledgement; waiting for a wall-clock timeout loses that ordering.
+type heldObservationHandler struct {
+	slog.Handler
+	stop context.CancelFunc
+}
+
+func (h heldObservationHandler) Enabled(ctx context.Context, level slog.Level) bool {
+	return level >= slog.LevelError || h.Handler.Enabled(ctx, level)
+}
+
+func (h heldObservationHandler) Handle(ctx context.Context, record slog.Record) error {
+	var err error
+	if h.Handler.Enabled(ctx, record.Level) {
+		err = h.Handler.Handle(ctx, record)
+	}
+	if record.Message == "native observation failed" {
+		h.stop()
+	}
+	return err
+}
+
+func (h heldObservationHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return heldObservationHandler{Handler: h.Handler.WithAttrs(attrs), stop: h.stop}
+}
+
+func (h heldObservationHandler) WithGroup(name string) slog.Handler {
+	return heldObservationHandler{Handler: h.Handler.WithGroup(name), stop: h.stop}
 }
 
 type heldStatusReporter struct{ stop context.CancelFunc }
