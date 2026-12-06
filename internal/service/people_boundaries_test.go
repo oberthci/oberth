@@ -56,7 +56,7 @@ func TestBackupRealPortAndCloseFailure(t *testing.T) {
 	p := people(t)
 	var output bytes.Buffer
 	writer := closeWriter{WriteFunc: output.Write}
-	report, e := p.f.s.Backup(t.Context(), admin(), writer)
+	report, e := p.f.s.Backup(t.Context(), admin(), writer, 0)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -80,7 +80,7 @@ func TestBackupRealPortAndCloseFailure(t *testing.T) {
 		return stateport.BackupReport{}, nil
 	})
 	p.f.restart(t)
-	if _, e = p.f.s.Backup(t.Context(), admin(), closeWriter{CloseFunc: func() error { return failure }}); !errors.Is(e, failure) {
+	if _, e = p.f.s.Backup(t.Context(), admin(), closeWriter{CloseFunc: func() error { return failure }}, 0); !errors.Is(e, failure) {
 		t.Fatal("close failure reported success", e)
 	}
 	afterCompleted, e := p.state.AdministrativeAudit(t.Context(), nil, stateport.AdministrativeFilter{Action: "backup.completed", Limit: 200})
@@ -264,7 +264,7 @@ func TestBackupConfiguredBoundAndRequestOverride(t *testing.T) {
 	p := people(t)
 	p.f.c.People.BackupOptions.MaxBytes = 1
 	p.f.restart(t)
-	if _, err := p.f.s.Backup(t.Context(), admin(), closeWriter{WriteFunc: io.Discard.Write}); publicerr.Classify(err).Code() != publicerr.DatabaseTooLarge {
+	if _, err := p.f.s.Backup(t.Context(), admin(), closeWriter{WriteFunc: io.Discard.Write}, 0); publicerr.Classify(err).Code() != publicerr.DatabaseTooLarge {
 		t.Fatal("configured bound was ignored", err)
 	}
 	var output bytes.Buffer

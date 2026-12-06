@@ -88,7 +88,7 @@ func TestAuditedAdministrativeEffectsContract(t *testing.T) {
 		return stateport.BackupReport{}, nil
 	})
 	p.f.restart(t)
-	if _, e = p.f.s.Backup(ctx, admin(), closeWriter{}); !errors.Is(e, failure) || effects != 0 {
+	if _, e = p.f.s.Backup(ctx, admin(), closeWriter{}, 0); !errors.Is(e, failure) || effects != 0 {
 		t.Fatal("snapshot preceded audit", e, effects)
 	}
 	assertBackupSlot(t, p)
@@ -267,9 +267,9 @@ func assertBackupSlot(t *testing.T, p *peopleFixture) {
 	t.Cleanup(unblock)
 	done := make(chan error, 1)
 	writer := closeWriter{CloseFunc: func() error { close(closed); <-release; return nil }}
-	go func() { _, err := p.f.s.Backup(ctx, admin(), writer); done <- err }()
+	go func() { _, err := p.f.s.Backup(ctx, admin(), writer, 0); done <- err }()
 	receive(t, closed)
-	if _, e = p.f.s.Backup(ctx, admin(), closeWriter{}); e == nil || !strings.Contains(e.Error(), "backup already running") {
+	if _, e = p.f.s.Backup(ctx, admin(), closeWriter{}, 0); e == nil || !strings.Contains(e.Error(), "backup already running") {
 		t.Fatal("backup slot released before stream close", e)
 	}
 	unblock()

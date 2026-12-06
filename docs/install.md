@@ -152,9 +152,11 @@ The database bound defaults to 1 GiB (1073741824 bytes). Set chart YAML
 `--max-database-bytes N` to `oberth backup` or `oberth upgrade` for its own pre-backup.
 The flag overrides the server setting for that backup only; zero uses the server setting.
 The maximum is 4 GiB (4294967296 bytes). For example, `oberth backup --out backup.age
---max-database-bytes 2147483648` allows a 2 GiB database. Restore or verify that archive with
-`oberth restore`, `oberth restore-database` or `oberth backup verify` and the matching
-`--max-database-bytes 2147483648`. Restore/verify default to 1 GiB.
+--max-database-bytes 2147483648` allows a 2 GiB database.
+`oberth restore`, `oberth restore-database` and `oberth backup verify` always accept
+databases up to the 4 GiB ceiling; they have no database byte-limit flag.
+If an older server rejects the backup limit, copy the stopped database volume,
+then upgrade with `--no-backup`.
 An oversized database refuses with `database_too_large`, a short reason, and measured
 bytes plus the selected limit; it does not indicate archive damage.
 `oberth restore --from <archive> --identity-file <private-age-file> --dry-run` reviews offline.

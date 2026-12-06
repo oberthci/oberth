@@ -100,12 +100,7 @@ func (s installationSession) snapshotSource() (*installationSnapshot, error) {
 		remote.Close()
 		return nil, err
 	}
-	limit, err := installationRequestedLimit(s.request)
-	if err != nil {
-		remote.Close()
-		return nil, err
-	}
-	return &installationSnapshot{remote: remote, inspector: inspector, requestMaxBytes: &limit}, nil
+	return &installationSnapshot{remote: remote, inspector: inspector, requestMaxBytes: &s.requestMaxBytes}, nil
 }
 
 func (s installationSession) maintenance(source *installationSnapshot) installer.Maintenance {
@@ -116,35 +111,15 @@ func (s installationSession) maintenance(source *installationSnapshot) installer
 		}}
 }
 
-func installationStateOptions(r installationRequest) (stateport.Options, error) {
+func installationStateOptions(r installationRequest) (stateport.Options, int64, error) {
 	options := stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}
-	if path := r.text("config"); path != "" {
-		cfg, err := readConfig(path)
-		if err != nil {
-			return options, err
-		}
-		options.Protocol = cfg.Protocol
-	}
-	limit, err := installationRequestedLimit(r)
-	if err != nil {
-		return options, err
-	}
-	options.MaxBytes = limit
-	// A zero backup request delegates to the server's configured producer bound.
-	// Verification must accept that bound without raising the producer's default.
-	if limit == 0 && (r.name == "backup" || r.name == "upgrade") {
-		options.MaxBytes = stateport.HardMaxBytes
-	}
-	return options, options.Validate()
-}
-
-func installationRequestedLimit(r installationRequest) (int64, error) {
 	var limit int64
 	if path := r.text("config"); path != "" {
 		cfg, err := readConfig(path)
 		if err != nil {
-			return 0, err
+			return options, 0, err
 		}
+		options.Protocol = cfg.Protocol
 		limit = cfg.Backup.MaxDatabaseBytes
 	}
 	r.flags.Visit(func(f *flag.Flag) {
@@ -152,7 +127,17 @@ func installationRequestedLimit(r installationRequest) (int64, error) {
 			limit, _ = strconv.ParseInt(f.Value.String(), 10, 64)
 		}
 	})
-	_, err := (stateport.Options{MaxBytes: limit}).Limit()
+	options.MaxBytes = limit
+	// Consumers accept every archive the producer can make. A zero producer
+	// request keeps the server setting while local inspection uses the ceiling.
+	if r.name == "restore" || r.name == "backup verify" || limit == 0 && (r.name == "backup" || r.name == "upgrade") {
+		options.MaxBytes = stateport.HardMaxBytes
+	}
+	return options, limit, options.Validate()
+}
+
+func installationRequestedLimit(r installationRequest) (int64, error) {
+	_, limit, err := installationStateOptions(r)
 	return limit, err
 }
 
@@ -186,11 +171,7 @@ func (s installationSession) changeInstallation(ctx context.Context, in io.Reade
 		options.MaxBytes = s.options.MaxBytes
 		return options, nil
 	}
-	limit, err := installationRequestedLimit(s.request)
-	if err != nil {
-		return err
-	}
-	plan, err := maintenance.PlanUpgrade(ctx, release, s.choices, installer.UpgradeOptions{NoBackup: s.request.enabled("no-backup"), MaxDatabaseBytes: &limit})
+	plan, err := maintenance.PlanUpgrade(ctx, release, s.choices, installer.UpgradeOptions{NoBackup: s.request.enabled("no-backup"), MaxDatabaseBytes: &s.requestMaxBytes})
 	if err != nil {
 		return err
 	}

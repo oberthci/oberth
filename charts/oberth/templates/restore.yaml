@@ -24,8 +24,6 @@ spec:
         - {{ .Values.server.protocol.schema_identity | quote }}
         - --audit-domain
         - {{ .Values.server.protocol.audit_domain | quote }}
-        - --max-database-bytes
-        - {{ .Values.restoreMaxBytes | int64 | quote }}
       stdin: true
       stdinOnce: true
       securityContext:

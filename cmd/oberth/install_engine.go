@@ -29,6 +29,7 @@ type installationSession struct {
 	profile           installer.Profile
 	name              string
 	options           stateport.Options
+	requestMaxBytes   int64
 	input             *bufio.Scanner
 	interactivePrompt bool
 }
@@ -120,7 +121,7 @@ func (a application) openInstallation(r installationRequest) (installationSessio
 	if err = s.nativeChoices(); err != nil {
 		return s, err
 	}
-	s.options, err = installationStateOptions(r)
+	s.options, s.requestMaxBytes, err = installationStateOptions(r)
 	if err != nil {
 		return s, err
 	}

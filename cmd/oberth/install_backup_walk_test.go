@@ -121,7 +121,7 @@ func checkComposedBackupArchive(t *testing.T, archive installer.Archive, key *ag
 	if err != nil {
 		t.Fatal(err)
 	}
-	options, err := installationStateOptions(installationRequest{flags: installationFlags("backup")})
+	options, _, err := installationStateOptions(installationRequest{flags: installationFlags("backup")})
 	if err != nil {
 		t.Fatal(err)
 	}

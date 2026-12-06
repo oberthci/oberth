@@ -69,7 +69,7 @@ func TestRestoreDatabaseHelpCatalogueUsesParser(t *testing.T) {
 	if !ok {
 		t.Fatal("documented database restore missing from help catalogue")
 	}
-	want := []string{"--destination", "--schema-identity", "--audit-domain", "--max-database-bytes"}
+	want := []string{"--destination", "--schema-identity", "--audit-domain"}
 	for name, arity := range row.Flags {
 		if name == "--help" || name == "-h" {
 			if arity != 0 {

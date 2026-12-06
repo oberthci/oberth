@@ -61,6 +61,9 @@ type chartServerConfig struct {
 		RunLimitBytes        int64 `json:"run_limit_bytes"`
 		RetentionBudgetBytes int64 `json:"retention_budget_bytes"`
 	} `json:"logs"`
+	Backup struct {
+		MaxDatabaseBytes int64 `json:"max_database_bytes"`
+	} `json:"backup"`
 	Schedules struct {
 		MaxEntries int `json:"max_entries"`
 	} `json:"schedules"`

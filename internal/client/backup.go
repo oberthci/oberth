@@ -10,15 +10,13 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 // DatabaseBackup opens the independently authorized canonical database stream.
 // The caller supplies its deadline, verifies the archive and closes the body.
-func (c *Client) DatabaseBackup(ctx context.Context, maxBytes ...int64) (io.ReadCloser, error) {
-	var args apicontract.DatabaseBackupArgs
-	if len(maxBytes) > 0 {
-		args.MaxDatabaseBytes = maxBytes[0]
-	}
+func (c *Client) DatabaseBackup(ctx context.Context, maxBytes int64) (io.ReadCloser, error) {
+	args := apicontract.DatabaseBackupArgs{MaxDatabaseBytes: maxBytes}
 	body, _ := json.Marshal(args)
 	address := strings.TrimSuffix(c.endpoint, "/mcp") + "/api/admin/database-backup"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(body))
@@ -39,11 +37,24 @@ func (c *Client) DatabaseBackup(ctx context.Context, maxBytes ...int64) (io.Read
 	if response.StatusCode >= 400 && media == "application/json" {
 		body, readErr := io.ReadAll(io.LimitReader(response.Body, apicontract.AdminBytes+1))
 		if readErr == nil && len(body) <= apicontract.AdminBytes {
-			return nil, DatabaseBackupRefusal(body)
+			return nil, DatabaseBackupRefusal(body, response.StatusCode, maxBytes)
 		}
 	}
 	return nil, failure("reply", nil)
 }
 
 // DatabaseBackupRefusal decodes the same public refusal on both backup routes.
-func DatabaseBackupRefusal(body []byte) error { return resultError(body) }
+func DatabaseBackupRefusal(body []byte, status int, maxBytes int64) error {
+	// The old strict endpoint accepts only an empty object. Only diagnose the
+	// compatibility case when this request actually included a producer limit.
+	var wire struct{ Code, ID, Reason string }
+	if status == http.StatusBadRequest && maxBytes != 0 && json.Unmarshal(body, &wire) == nil &&
+		(wire.Code == "input" || wire.Code == string(publicerr.InvalidInput) && (wire.ID == "input" || wire.Reason == "Invalid request arguments.")) {
+		const recovery = "copy the stopped database volume, then upgrade with --no-backup"
+		refusal := publicerr.New(publicerr.InvalidInput, "server too old for backup limit", recovery, nil)
+		refusal.ID = "backup-limit-unsupported"
+		refusal.Detail = recovery
+		return refusal
+	}
+	return resultError(body)
+}

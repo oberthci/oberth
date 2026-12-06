@@ -31,7 +31,7 @@ func (a application) reviewRestore(ctx context.Context, r installationRequest, o
 	if err != nil {
 		return err
 	}
-	options, err := installationStateOptions(r)
+	options, _, err := installationStateOptions(r)
 	if err != nil {
 		return err
 	}

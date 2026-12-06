@@ -46,7 +46,7 @@ func (s accountDatabase) Snapshot(ctx context.Context, options stateport.Options
 		if err == nil && media == "application/json" && response.StatusCode >= 400 {
 			body, readErr := io.ReadAll(io.LimitReader(response.Body, apicontract.AdminBytes+1))
 			if readErr == nil && len(body) <= apicontract.AdminBytes {
-				return stateport.BackupReport{}, client.DatabaseBackupRefusal(body)
+				return stateport.BackupReport{}, client.DatabaseBackupRefusal(body, response.StatusCode, s.config.Options.MaxBytes)
 			}
 		}
 		return stateport.BackupReport{}, backupAccountProblem()

@@ -11,7 +11,6 @@ sourcePluginImageRepository: europe-west4-docker.pkg.dev/skipopsmain/oberth/ober
 sourcePluginImageDigest: unset
 targetSchema: 17
 restorePending: false
-restoreMaxBytes: 0
 runs:
   parallel: null
   effectiveParallel: 4

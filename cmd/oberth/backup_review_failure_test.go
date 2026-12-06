@@ -32,11 +32,11 @@ func TestBackupReviewDistinguishesInvalidBearerFromAPIFailure(t *testing.T) {
 			now := time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC)
 			owner := &serverOwners{c: &composition{config: serverConfig{Namespace: "oberth"}, clock: serverClock{Now: func() time.Time { return now }}}, cluster: clusterClients{backupReview: kube}}
 			snapshot := newServerBackupSnapshot(owner)
-			_, err := snapshot.Snapshot(t.Context(), "10.0.0.1:1234", "junk")
+			_, err := snapshot.Snapshot(t.Context(), "10.0.0.1:1234", "junk", 0)
 			if e := publicerr.Classify(err); err == nil || e.Code() != row.code {
 				t.Fatal("wrong first refusal", err)
 			}
-			_, err = snapshot.Snapshot(t.Context(), "10.0.0.1:5678", "junk")
+			_, err = snapshot.Snapshot(t.Context(), "10.0.0.1:5678", "junk", 0)
 			if e := publicerr.Classify(err); err == nil || e.Code() != publicerr.Unavailable {
 				t.Fatal("wrong second refusal", err)
 			}
@@ -44,7 +44,7 @@ func TestBackupReviewDistinguishesInvalidBearerFromAPIFailure(t *testing.T) {
 				t.Fatal("cooldown did not distinguish an invalid bearer from an API outage", calls)
 			}
 			now = now.Add(deliveryCooldown)
-			_, _ = snapshot.Snapshot(t.Context(), "10.0.0.1:9012", "junk")
+			_, _ = snapshot.Snapshot(t.Context(), "10.0.0.1:9012", "junk", 0)
 			if calls != row.calls+1 {
 				t.Fatal("cooldown did not expire", calls)
 			}

@@ -39,6 +39,6 @@ func restoreDatabaseFlags(destination *string, options *stateport.Options) *flag
 	f.StringVar(destination, "destination", "", "Absent database path.")
 	f.StringVar(&options.Protocol.SchemaIdentity, "schema-identity", "", "Schema identity.")
 	f.StringVar(&options.Protocol.AuditDomain, "audit-domain", "", "Audit domain.")
-	f.Int64Var(&options.MaxBytes, "max-database-bytes", 0, "Logical database byte limit.")
+	options.MaxBytes = stateport.HardMaxBytes
 	return f
 }

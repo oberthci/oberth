@@ -17,7 +17,7 @@ import (
 
 type accountSnapshotFunc func(context.Context, string) (io.ReadCloser, error)
 
-func (f accountSnapshotFunc) Snapshot(ctx context.Context, _, token string, _ ...int64) (io.ReadCloser, error) {
+func (f accountSnapshotFunc) Snapshot(ctx context.Context, _, token string, _ int64) (io.ReadCloser, error) {
 	return f(ctx, token)
 }
 

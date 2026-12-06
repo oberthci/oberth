@@ -13,7 +13,7 @@ func backupFailure(code string, err error, path string) error {
 	if err == nil {
 		return nil
 	}
-	if refusal := backupSourceRefusal(err); refusal != nil && (refusal.Code() == publicerr.Forbidden || refusal.Code() == publicerr.DatabaseTooLarge) {
+	if refusal := backupSourceRefusal(err); refusal != nil && (refusal.Code() == publicerr.Forbidden || refusal.Code() == publicerr.DatabaseTooLarge || refusal.ID == "backup-limit-unsupported") {
 		return err
 	}
 	return described(code, err, path+"\n"+backupCause(err, err.Error()))
@@ -26,7 +26,7 @@ func backupSourceRefusal(err error) *publicerr.Error {
 	if !errors.As(err, &refusal) {
 		return nil
 	}
-	if refusal.Code() == publicerr.Forbidden || refusal.Code() == publicerr.DatabaseTooLarge {
+	if refusal.Code() == publicerr.Forbidden || refusal.Code() == publicerr.DatabaseTooLarge || refusal.ID == "backup-limit-unsupported" {
 		return refusal
 	}
 	switch refusal.ID {

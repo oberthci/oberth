@@ -55,6 +55,7 @@ func TestAdoptedServerJSONContract(t *testing.T) {
 			"public":        map[string]any{"url": "https://oberth.ci:34443", "ssh_port": 34022},
 			"listen":        map[string]any{"https": ":8443", "ssh": ":2222", "source": ":8445", "health": ":8081"},
 			"database_file": "/var/lib/oberth/restored.db",
+			"backup":        map[string]any{"max_database_bytes": stateport.DefaultMaxBytes},
 			"protocol":      map[string]any{"schema_identity": protocol.SchemaIdentity, "audit_domain": protocol.AuditDomain},
 			"secret_store":  map[string]any{"address": "https://store.oberth.ci", "kv_mount": "values", "auth_mount": "cluster", "writer_role": "writer", "audience": "oberth-store"},
 			"logs":          map[string]any{"run_limit_bytes": 1024, "retention_budget_bytes": logcontract.DefaultRetentionBudgetBytes}, "schedules": values["schedules"],

@@ -38,7 +38,6 @@ func (e *Engine) prepareRestore(ctx context.Context, c RestoreConfig, f *restore
 		return nil, err
 	}
 	p.request.Values = merge(p.request.Values, map[string]any{"restorePending": true,
-		"restoreMaxBytes":      c.Archive.Options.MaxBytes,
 		"server":               map[string]any{"runtime": map[string]any{"source": map[string]any{"ca_pem": string(p.identities.CA.Data["tls.crt"])}}},
 		"adminPublicKeySHA256": publicDigest(p.admin.public)})
 	if err = e.Charts.Preview(ctx, p.request); err != nil {

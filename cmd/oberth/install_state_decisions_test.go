@@ -57,7 +57,7 @@ func TestUpgradeRefusesIncompleteLiveMetadata(t *testing.T) {
 func TestBackupUsesConfiguredProtocol(t *testing.T) {
 	flags := installationFlags("backup")
 	request := installationRequest{name: "backup", flags: flags}
-	options, err := installationStateOptions(request)
+	options, _, err := installationStateOptions(request)
 	if err != nil || options.Protocol != stateport.DefaultProtocol() || options.Schema != store.Schema {
 		t.Fatal("fresh-install protocol default changed", options, err)
 	}
@@ -70,7 +70,7 @@ func TestBackupUsesConfiguredProtocol(t *testing.T) {
 	if err := flags.Set("config", path); err != nil {
 		t.Fatal(err)
 	}
-	options, err = installationStateOptions(request)
+	options, _, err = installationStateOptions(request)
 	want := stateport.Protocol{SchemaIdentity: "custom-schema", AuditDomain: "custom-audit"}
 	if err != nil || options.Protocol != want || options.Schema != store.Schema {
 		t.Fatal("backup used a compiled protocol instead of its configuration", options, err)
