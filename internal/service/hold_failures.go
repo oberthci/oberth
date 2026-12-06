@@ -17,7 +17,7 @@ func (s *Service) failedHoldRows(ctx context.Context, r stateport.Run, rows []mo
 		return nil, err
 	}
 	for _, step := range steps {
-		reason := stateport.HoldNotOfferedReason(step)
+		reason := stateport.HoldNotOfferedReason(r, step)
 		if reason == "" || slices.ContainsFunc(rows, func(h model.LiveHold) bool { return h.Step == step.Path }) {
 			continue
 		}

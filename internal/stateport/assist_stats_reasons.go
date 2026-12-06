@@ -5,18 +5,15 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-// HoldNotOfferedReason uses a native verdict, independently of command timing.
-// A native deadline kill cannot enter a new debugging hold.
-func HoldNotOfferedReason(s stepmodel.RunStep) string {
-	if s.Status == stepmodel.StepFailed && s.FailureClass == stepmodel.FailureDeadline {
+// HoldNotOfferedReason explains a native failure only without prior hold evidence.
+func HoldNotOfferedReason(r Run, s stepmodel.RunStep) string {
+	if s.Status == stepmodel.StepFailed && s.FailureClass == stepmodel.FailureDeadline && observedHoldReason(r, s.Path) == "" {
 		return "step timed out"
 	}
 	return ""
 }
 
-// Missing cycles prove neither a refused offer nor expiry. Explain only the
-// durable evidence; a missing receipt must stay distinguishable from a cause.
-func unrecordedHoldReason(r Run, path string) string {
+func observedHoldReason(r Run, path string) string {
 	e := r.Origin.AssistanceExclusion
 	if e.Step == path {
 		switch e.Reason {
@@ -25,6 +22,15 @@ func unrecordedHoldReason(r Run, path string) string {
 		case model.AssistancePodReplaced:
 			return "pod replaced; hold not recorded"
 		}
+	}
+	return ""
+}
+
+// Missing cycles prove neither a refused offer nor expiry. Explain only the
+// durable evidence; a missing receipt must stay distinguishable from a cause.
+func unrecordedHoldReason(r Run, path string) string {
+	if reason := observedHoldReason(r, path); reason != "" {
+		return reason
 	}
 	for _, s := range r.Steps {
 		if s.Path != path {
