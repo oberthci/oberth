@@ -49,8 +49,5 @@ Do not replace downloaded input artifacts during inspection.
 `oberth run hold stats --since 7d --repo origin/a/b --detail`
 Totals, repos, estimates: `run_hold_stats {"since":"7d"}`.
 Captures: sealed patches; missing times/old refusals: unknown. Partial: row cap hit.
-JSON `covered_through`: oldest fully loaded run start (created time if queued),
-or null for an empty cohort. It is not a collection watermark; `partial=false`
-means the requested cohort was fully loaded even when no run starts at `since`.
 Detail lists causes of unrecorded holds and unknown savings.
 Repeats within 60 s per run/actor/reason/step count once.
