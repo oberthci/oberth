@@ -76,16 +76,13 @@ func (e *Executor) holdDispatchReady(ctx context.Context, q HoldResumeRequest) e
 		return err
 	}
 	if terminalChild(current) {
-		return notHeld(nil)
+		return resumeRefusal("run cannot resume", "run ended")
 	}
 	cycle, err := e.config.Runs.AssistCycle(ctx, stateport.HoldAction{RunID: current.ID, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Cycle: &stateport.AssistCycleChange{Generation: q.Hold.Generation}})
 	if err != nil {
 		return err
 	}
-	if cycle.Outcome != "open" {
-		return notHeld(nil)
-	}
-	return nil
+	return stateport.CheckAssistCycleOpen(cycle)
 }
 func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id string) error {
 	if _, err := e.actionableHold(ctx, q.Binding, &q.Hold); err != nil {

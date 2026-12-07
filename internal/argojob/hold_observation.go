@@ -264,6 +264,7 @@ func (e *Executor) deferHoldProbe(probe holdProbe, memo holdObservation, attempt
 	if memo.workflow == "" {
 		memo.workflow, memo.hold = candidate.workflow, candidate.hold
 		memo.hold.AvailabilityUnknown = true
+		memo.probeError = unavailable(nil)
 		holdAvailability(&memo.hold, unavailable(nil))
 	}
 	if attempted {

@@ -245,8 +245,8 @@ func holdBindingMatches(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h model.Li
 }
 
 func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
-	if err := e.currentHold(ctx, b, &h); err != nil {
-		return holdActionError(err)
+	if err := e.verifyHold(ctx, b, h); err != nil {
+		return err
 	}
 	result, err := e.relayHold(ctx, h, holdOperation(h, "release", "abandon"), DefaultExecOutput)
 	if err != nil {

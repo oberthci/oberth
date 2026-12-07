@@ -145,7 +145,11 @@ func TestHoldActionRefreshesUnknownStatus(t *testing.T) {
 
 func TestHoldActionsNameChangedState(t *testing.T) {
 	for _, change := range []string{"generation", "pod", "missing pod", "rerunning", "closed"} {
-		for _, action := range []string{"exec", "resume", "abandon"} {
+		actions := []string{"exec", "resume"}
+		if change == "pod" || change == "missing pod" {
+			actions = append(actions, "abandon")
+		}
+		for _, action := range actions {
 			t.Run(change+"/"+action, func(t *testing.T) { checkHoldChangedState(t, change, action) })
 		}
 	}
@@ -199,7 +203,7 @@ func changeAgreementHold(t *testing.T, f *liveResumeFixture, change string) {
 }
 
 func TestHoldAbandonKeepsReleaseScope(t *testing.T) {
-	for _, state := range []string{"held", "starting", "expired hold", "changed spec", "secret step", "result consumed", "missing receipt", "terminal run"} {
+	for _, state := range []string{"held", "rerunning", "unknown", "starting", "expired hold", "changed spec", "secret step", "result consumed", "missing receipt", "terminal run"} {
 		t.Run(state, func(t *testing.T) {
 			f := liveResume(t)
 			f.pods.ExecFunc = actionableTransport(f, 1)
@@ -217,6 +221,9 @@ func TestHoldAbandonKeepsReleaseScope(t *testing.T) {
 				if q.Command[1] == "release" {
 					releases++
 					return actionableTransport(f, 1)(ctx, q)
+				}
+				if state == "rerunning" || state == "unknown" {
+					return holdAgreementHelperReply(q, f.request.Hold, state)
 				}
 				return transport(ctx, q)
 			}
