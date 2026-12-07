@@ -26,7 +26,6 @@ func checkHoldInvocationContext(t *testing.T, shape, route string) {
 	switch route {
 	case "own retry":
 		w.Spec.Templates[0].RetryStrategy = retry
-		want = holdRetriesFailure
 	case "parent retry":
 		group.RetryStrategy = retry
 		want = holdRetriesFailure

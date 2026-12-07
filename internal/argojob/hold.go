@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/pkg/argoworkflow"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -104,7 +105,8 @@ func holdArmed(w *wf.Workflow, n wf.NodeStatus) bool {
 	if values == nil {
 		return false
 	}
-	return values["OBERTH_HOLD_ATTEMPT"].Value == "0" && values["OBERTH_HOLD_LIMIT"].Value == "0"
+	attempt, limit, reason := argoworkflow.HoldRetryControl(t.RetryStrategy)
+	return reason == "" && values["OBERTH_HOLD_ATTEMPT"].Value == attempt && values["OBERTH_HOLD_LIMIT"].Value == limit
 }
 func armedEnvironment(main *core.Container) map[string]core.EnvVar {
 	values := map[string]core.EnvVar{}
@@ -116,6 +118,9 @@ func armedEnvironment(main *core.Container) map[string]core.EnvVar {
 			return nil
 		}
 		values[v.Name] = v
+	}
+	if values["OBERTH_HOLD_ATTEMPT"].ValueFrom != nil || values["OBERTH_HOLD_LIMIT"].ValueFrom != nil {
+		return nil
 	}
 	uid := values["OBERTH_HOLD_POD_UID"].ValueFrom
 	if uid == nil || uid.FieldRef == nil || uid.FieldRef.FieldPath != "metadata.uid" || values["OBERTH_HOLD_PROTOCOL"].Value != "3" {

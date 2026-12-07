@@ -52,7 +52,7 @@ func TestHoldRetryPolicyDecisionIgnoresErrorRetryBudget(t *testing.T) {
 			}
 		}
 	}
-	if reason := holdRetryRefusal(&wf.RetryStrategy{Expression: "true"}); reason != "retries on failure" {
+	if reason := holdRetryRefusal(&wf.RetryStrategy{Expression: "true"}); reason != "has unresolved retry limit" {
 		t.Fatal("expression-only policy must use Argo's Always default", reason)
 	}
 	w := holdInvocationWorkflow("dag")

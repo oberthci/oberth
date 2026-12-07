@@ -3,6 +3,7 @@ package argoworkflow
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -137,20 +138,53 @@ func holdProbeRefusal(main *core.Container) string {
 	return ""
 }
 func holdRetryRefusal(r *wf.RetryStrategy) string {
+	_, _, reason := HoldRetryControl(r)
+	return reason
+}
+
+// HoldRetryControl declares the helper's native attempt and final failure limit.
+// OnError never replays a failed main command, regardless of its error budget.
+func HoldRetryControl(r *wf.RetryStrategy) (attempt, limit, refusal string) {
 	if r == nil {
-		return ""
+		return "0", "0", ""
 	}
 	switch r.RetryPolicyActual() {
 	case wf.RetryPolicyOnError:
-		return ""
+		return "0", "0", ""
 	case wf.RetryPolicyAlways, wf.RetryPolicyOnFailure, wf.RetryPolicyOnTransientError:
-		if !holdMayReplay(r) {
-			return ""
-		}
-		return holdRetriesFailure
 	default:
-		return holdRetryUnsupported
+		return "", "", holdRetryUnsupported
 	}
+	if !holdMayReplay(r) {
+		return "0", "0", ""
+	}
+	if r.RetryPolicyActual() == wf.RetryPolicyOnTransientError {
+		return "", "", holdRetriesFailure
+	}
+	if r.Expression != "" && strings.TrimSpace(r.Expression) != "true" {
+		return "", "", "has retry expression"
+	}
+	if r.Backoff != nil && r.Backoff.MaxDuration != "" {
+		return "", "", "has retry max duration"
+	}
+	value := holdRetryLimit(r.Limit)
+	if value == "" {
+		return "", "", "has unresolved retry limit"
+	}
+	return "{{retries}}", value, ""
+}
+
+func holdRetryLimit(limit *intstr.IntOrString) string {
+	if limit == nil || (limit.Type != intstr.Int && limit.Type != intstr.String) {
+		return ""
+	}
+	value := limit.String()
+	count, err := strconv.ParseInt(value, 10, 32)
+	// The native controller compares int32(child count) to the limit.
+	if err != nil || count < 0 || count == 1<<31-1 || strconv.FormatInt(count, 10) != value {
+		return ""
+	}
+	return value
 }
 
 func holdMayReplay(r *wf.RetryStrategy) bool {

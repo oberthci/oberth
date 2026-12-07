@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -140,14 +141,14 @@ func checkErrorRetryArming(t *testing.T, w *wf.Workflow, view admissioncontract.
 		if original.RetryStrategy != nil && !reflect.DeepEqual(leaf.RetryStrategy, original.RetryStrategy) {
 			t.Fatal("authored retry/backoff changed", leaf.RetryStrategy, original.RetryStrategy)
 		}
-		checkFirstFailureHoldGate(t, leaf)
+		checkRetryHoldGate(t, leaf)
 	}
 }
 
-func TestAssistFailureRetryPoliciesStayUnarmed(t *testing.T) {
+func TestAssistFailureRetryPoliciesArmFinalAttempt(t *testing.T) {
 	t.Parallel()
 	for _, run := range []string{"helm", "terraform"} {
-		for _, policy := range []wf.RetryPolicy{"", wf.RetryPolicyAlways, wf.RetryPolicyOnFailure, wf.RetryPolicyOnTransientError} {
+		for _, policy := range []wf.RetryPolicy{"", wf.RetryPolicyAlways, wf.RetryPolicyOnFailure} {
 			for _, limit := range []int{2} {
 				t.Run(fmt.Sprintf("%s/%s/%d", run, policy, limit), func(t *testing.T) {
 					w := retryRunWorkflow(t, run)
@@ -157,26 +158,9 @@ func TestAssistFailureRetryPoliciesStayUnarmed(t *testing.T) {
 							retry.Limit = new(intstr.FromInt(limit))
 						}
 					}
-					checkFailureRetryArming(t, w, prepareExplicitCommands(t, w))
+					checkErrorRetryArming(t, w, prepareExplicitCommands(t, w))
 				})
 			}
-		}
-	}
-}
-
-func checkFailureRetryArming(t *testing.T, w *wf.Workflow, view admissioncontract.PreparedView) {
-	t.Helper()
-	for _, entry := range view.Plan.Entries {
-		original := w.GetTemplateByName(entry.Template)
-		armed := view.Workflow.GetTemplateByName(entry.Template).Container.Command[0] == "/oberth-hold/bin/oberth-hold"
-		if original.RetryStrategy == nil {
-			if !armed || !entry.HoldArmed {
-				t.Fatal("ordinary leaf unarmed", entry)
-			}
-			continue
-		}
-		if armed || entry.HoldArmed || entry.HoldEligible || entry.UnarmedReason() != "not armed: retries on failure" {
-			t.Fatal(entry)
 		}
 	}
 }
@@ -238,14 +222,18 @@ func TestAssistFailureRetryAncestorRefusesErrorOnlyLeaf(t *testing.T) {
 	}
 }
 
-func checkFirstFailureHoldGate(t *testing.T, leaf *wf.Template) {
+func checkRetryHoldGate(t *testing.T, leaf *wf.Template) {
 	t.Helper()
 	values := map[string]string{}
 	for _, env := range leaf.Container.Env {
 		values[env.Name] = env.Value
 	}
-	if values["OBERTH_HOLD_ATTEMPT"] != "0" || values["OBERTH_HOLD_LIMIT"] != "0" {
-		t.Fatal("failed exit would wait for error retries", values)
+	attempt, limit := "0", "0"
+	if r := leaf.RetryStrategy; r != nil && r.RetryPolicyActual() != wf.RetryPolicyOnError && r.Limit != nil && r.Limit.IntValue() > 0 && strings.TrimSpace(r.Expression) != "false" {
+		attempt, limit = "{{retries}}", r.Limit.String()
+	}
+	if values["OBERTH_HOLD_ATTEMPT"] != attempt || values["OBERTH_HOLD_LIMIT"] != limit {
+		t.Fatal("failed exit has the wrong native retry gate", values, attempt, limit)
 	}
 }
 

@@ -15,7 +15,8 @@ func TestHoldZeroRetryLimitNeedsCanonicalProof(t *testing.T) {
 	for _, limit := range limits {
 		r := &wf.RetryStrategy{Limit: &limit, RetryPolicy: wf.RetryPolicyAlways}
 		zero := limit == intstr.FromInt(0) || limit == intstr.FromString("0")
-		if got := holdRetryRefusal(r); (got == "") != zero || holdMayReplay(r) == zero {
+		bounded := zero || limit == intstr.FromInt(1) || limit == intstr.FromString("1")
+		if got := holdRetryRefusal(r); (got == "") != bounded || holdMayReplay(r) == zero {
 			t.Fatal("retry limit lacks a canonical no-replay proof", limit, got)
 		}
 		u := holdInvocations{}
