@@ -312,6 +312,16 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 			continue
 		}
 		p := boundPod(w, n, pods)
+		// Cache absence is not Pod absence. Keep the final helper receipt usable
+		// when the observer first sees this attempt after a restart/cache gap.
+		if p == nil && e.config.Pods != nil {
+			var err error
+			p, err = e.lookupBoundPod(ctx, w, n)
+			if err != nil {
+				result = errors.Join(result, err)
+				continue
+			}
+		}
 		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: t.binding.RunID, Step: nodePath(w, n), NodeID: n.ID}, State: "unknown"}
 		if p == nil {
 			h.State = "lost"

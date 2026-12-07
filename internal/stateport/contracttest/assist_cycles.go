@@ -21,6 +21,7 @@ func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"banner_failure":      checkCycleBannerFailure,
 		"count_and_actors":    checkCycleCountAndActors,
 		"pickup_actor":        checkPickupActor,
+		"native_offers":       checkNativeOffers,
 		"pickup_without_fix":  checkPickupWithoutFix,
 		"pickup_purge":        checkPickupPurge,
 		"higher_generation":   checkCycleHigherGeneration,

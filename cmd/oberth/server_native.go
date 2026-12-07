@@ -95,5 +95,5 @@ func (r nativeReporter) Held(ctx context.Context, h model.HeldNotice) error {
 }
 
 func (r nativeReporter) HoldResult(ctx context.Context, h model.LiveHold) error {
-	return r.owner.service.ReconcileHold(ctx, h)
+	return r.owner.service.ObserveHold(ctx, h)
 }

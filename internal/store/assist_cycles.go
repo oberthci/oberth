@@ -16,7 +16,7 @@ type cycleWrite struct {
 
 func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 	q, c := w.q, *w.q.Cycle
-	if terminal(w.run.Status) || w.run.Origin.NativeUID() != c.NativeUID {
+	if terminal(w.run.Status) && c.Operation != "offer" || w.run.Origin.NativeUID() != c.NativeUID {
 		return refuse(conflict, nil)
 	}
 	if c.Operation == "finish" || c.Operation == "observe" {
@@ -30,13 +30,8 @@ func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 		_, err = tx.ExecContext(ctx, `UPDATE runs SET revision=revision+1 WHERE id=?`, q.RunID)
 		return databaseError(err)
 	}
-	if outcome := c.HoldOutcome(); outcome != "" {
-		finish := c
-		finish.Operation, finish.Outcome = "finish", outcome
-		w.q.Cycle = &finish
-		if err = s.closeAssistCycles(ctx, tx, w); err != nil {
-			return err
-		}
+	if err = s.releaseAssistCycle(ctx, tx, w); err != nil {
+		return err
 	}
 	if c.Patch != nil {
 		if err = saveAssistPatch(ctx, tx, &w, cycle); err != nil {
@@ -49,6 +44,17 @@ func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 	w.run.Origin.Assisted = true
 	_, err = tx.ExecContext(ctx, `UPDATE runs SET origin=?,revision=revision+1 WHERE id=?`, encode(w.run.Origin), q.RunID)
 	return databaseError(err)
+}
+
+func (s *Store) releaseAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
+	c := *w.q.Cycle
+	outcome := c.HoldOutcome(w.run.Status)
+	if outcome == "" {
+		return nil
+	}
+	c.Operation, c.Outcome = "finish", outcome
+	w.q.Cycle = &c
+	return s.closeAssistCycles(ctx, tx, w)
 }
 
 func (s *Store) joinAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) (model.AssistCycle, error) {
@@ -66,7 +72,7 @@ func (s *Store) joinAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) (
 		return cycle, err
 	}
 	c := w.q.Cycle
-	if c.Operation == "pickup" {
+	if c.LeavesCycle(cycle) {
 		return cycle, unchanged{}
 	}
 	err = advanceAssistCycle(ctx, tx, w, &cycle)

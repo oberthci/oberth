@@ -6,10 +6,11 @@ import (
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // AssistCycleChange is a generation-bound internal write, not a native command.
-// Pickup and reserve open uncounted cycles; exec and resume claim interventions.
+// Offer, pickup and reserve open uncounted cycles; exec and resume claim interventions.
 type AssistCycleChange struct {
 	Operation, NativeUID, Outcome string
 	Generation                    int64
@@ -35,8 +36,32 @@ func (q AssistCycleChange) Valid() bool {
 		return q.emptyDetails()
 	case "checkpoint":
 		return q.Outcome == "" && (q.Patch != nil || q.Cause != "" || q.Exit != nil)
-	case "finish":
+	case "offer", "finish":
+		return q.validTerminalDetails()
+	}
+	return false
+}
+
+func (q AssistCycleChange) validTerminalDetails() bool {
+	if q.Operation == "finish" {
 		return q.validOutcome()
+	}
+	switch q.Outcome {
+	case "", "expired", "unknown":
+		q.Outcome = ""
+		return q.emptyDetails()
+	}
+	return false
+}
+
+// LeavesCycle makes native polling and repeated pickup idempotent, including
+// receipt replay after the generation has already finished.
+func (q AssistCycleChange) LeavesCycle(c model.AssistCycle) bool {
+	switch q.Operation {
+	case "pickup":
+		return true
+	case "offer":
+		return c.FinishedAt != nil || q.Outcome == ""
 	}
 	return false
 }
@@ -132,15 +157,25 @@ func validAssistCause(cause string) bool {
 // OpensCycle identifies the facts that can first record a held generation.
 func (q AssistCycleChange) OpensCycle() bool {
 	switch q.Operation {
-	case "pickup", "reserve", "exec", "resume":
+	case "offer", "pickup", "reserve", "exec", "resume":
 		return true
 	}
 	return false
 }
 
-// HoldOutcome records an explicit release without a rerun.
-func (q AssistCycleChange) HoldOutcome() string {
+// HoldOutcome records a release or a late offer without reopening a terminal run.
+func (q AssistCycleChange) HoldOutcome(status stepmodel.RunStatus) string {
 	switch q.Operation {
+	case "offer":
+		if q.Outcome == "" {
+			switch status {
+			case stepmodel.RunCancelled:
+				return "canceled"
+			case stepmodel.RunPassed, stepmodel.RunFailed:
+				return "unknown"
+			}
+		}
+		return q.Outcome
 	case "abandon":
 		return "abandoned"
 	}

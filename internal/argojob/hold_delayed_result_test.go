@@ -56,7 +56,7 @@ func TestReviewHoldReceiptArrivesAfterFailedPhase(t *testing.T) {
 		}
 		c.Cache = &nativefake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{pod}}
 		c.Reporter = &reportSpy{HoldResultFunc: func(ctx context.Context, hold model.LiveHold) error {
-			return svc.ReconcileHold(ctx, hold)
+			return svc.ObserveHold(ctx, hold)
 		}, FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 			defer cancel()
 			return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})

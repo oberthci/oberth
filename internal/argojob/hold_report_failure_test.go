@@ -27,6 +27,7 @@ func TestHoldReportFailureDoesNotBlockNativeProgress(t *testing.T) {
 		w.Status.Nodes[id] = n
 	}
 	f.config.Cache.(*fake.Cache).PodObjects = nil
+	f.pods.Object = nil // The authoritative API, as well as the informer, has no Pods.
 	writes := 0
 	owner := f.config.Runs.(*statefake.Runs)
 	f.config.Progress = &progressProbe{Runs: owner, save: func(ctx context.Context, id string, p stateport.Progress) error {

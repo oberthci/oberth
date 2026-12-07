@@ -283,7 +283,7 @@ func TestAssistRunningPodGapClosesOnlyAfterVerdict(t *testing.T) {
 	results, verdicts := 0, 0
 	c.Reporter = &reportSpy{HoldResultFunc: func(ctx context.Context, hold model.LiveHold) error {
 		results++
-		return svc.ReconcileHold(ctx, hold)
+		return svc.ObserveHold(ctx, hold)
 	}, FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		verdicts++
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})

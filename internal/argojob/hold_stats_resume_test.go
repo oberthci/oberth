@@ -68,7 +68,7 @@ func checkHoldStatsResume(t *testing.T, gap bool) {
 	}
 	cache := &nativefake.Cache{WorkflowObject: w} // Pod informer briefly has no row.
 	c.Cache = cache
-	c.Reporter = &reportSpy{HoldResultFunc: svc.ReconcileHold, FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
+	c.Reporter = &reportSpy{HoldResultFunc: svc.ObserveHold, FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}
 	e := argojob.New(c)

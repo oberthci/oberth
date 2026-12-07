@@ -189,6 +189,10 @@ func (e *Executor) collectionPod(ctx context.Context, w *wf.Workflow, n wf.NodeS
 	if err := e.collectionRead(ctx); err != nil {
 		return nil, err
 	}
+	return e.lookupBoundPod(ctx, w, n)
+}
+
+func (e *Executor) lookupBoundPod(ctx context.Context, w *wf.Workflow, n wf.NodeStatus) (*core.Pod, error) {
 	name := argoutil.GeneratePodName(w.Name, n.Name, argoutil.GetTemplateFromNode(n), n.ID, argoutil.GetWorkflowPodNameVersion(w))
 	p, err := e.config.Pods.Get(ctx, name, meta.GetOptions{})
 	if apierrors.IsNotFound(err) {

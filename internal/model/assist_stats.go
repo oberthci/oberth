@@ -3,6 +3,7 @@ package model
 import "time"
 
 // AssistStats describes a bounded cohort of runs, selected by recorded start.
+// CoveredThrough is its oldest fully loaded run start, not a collection watermark.
 type AssistStats struct {
 	Since          time.Time         `json:"since"`
 	Until          time.Time         `json:"until"`

@@ -62,7 +62,7 @@ func checkHoldTerminalFinish(t *testing.T, outcome string) {
 		if failTerminalHoldWrite(outcome, &attempts) {
 			return errors.New("receipt write unavailable")
 		}
-		return svc.ReconcileHold(ctx, hold)
+		return svc.ObserveHold(ctx, hold)
 	}, FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		defer cancel()
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure, Diagnostic: o.Diagnostic})
@@ -76,8 +76,23 @@ func checkHoldTerminalFinish(t *testing.T, outcome string) {
 	if outcome == "persistent write failure" && (r.Diagnostic == nil || !r.Diagnostic.HoldReportUnavailable) {
 		t.Fatal("persistent hold error missing from durable run", r.Diagnostic)
 	}
-	if len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].Outcome != want || r.Assistance.Count != 1 || !r.Origin.HasAssistance() {
+	assertTerminalHoldCycles(t, r, want, outcome)
+}
+
+func assertTerminalHoldCycles(t *testing.T, r stateport.Run, want, outcome string) {
+	t.Helper()
+	wantCycles := 1
+	if outcome == "wrong generation" {
+		wantCycles = 2
+	}
+	if len(r.Assistance.Cycles) != wantCycles || r.Assistance.Cycles[0].Outcome != want || r.Assistance.Count != 1 || !r.Origin.HasAssistance() {
 		t.Fatal("terminal outcome lost before durable finish", outcome, r.Assistance)
+	}
+	if wantCycles == 2 {
+		c := r.Assistance.Cycles[1]
+		if c.Generation != 2 || c.Outcome != "expired" || c.Actor != "" {
+			t.Fatal("newer receipt was attributed to the old cycle or lost its offer", c)
+		}
 	}
 }
 
