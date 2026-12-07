@@ -1,6 +1,6 @@
 # CI without MCP Tasks
 
-MCP and CLI disagree? Compare `oberth status` with the MCP server identity.
+MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
 Use the verified absolute CLI and joined uplink profile from setup; no checkout is needed.
 Reuse consent for the same concrete action.

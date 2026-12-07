@@ -1,6 +1,6 @@
-# Observation recovery
+# Recovery
 
-MCP and CLI disagree? Compare `oberth status` with the MCP server identity.
+MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
 On snapshot_needed read current run and hold state; do not claim complete history. Partial pages
 are never drained. At terminal drain notice pages until holds_drained or incomplete history.

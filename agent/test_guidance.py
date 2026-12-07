@@ -366,7 +366,7 @@ class GuidanceContract(unittest.TestCase):
             self.assertEqual(instructions.lower().count("never commit or push between live fixes"), 1)
 
     def test_not_found_troubleshooting_names_both_connections(self):
-        phrase = "MCP and CLI disagree? Compare `oberth status` with the MCP server identity."
+        phrase = "MCP and CLI disagree? Compare `oberth system status` with the MCP server identity."
         for text in (installed_instructions(), server_instructions()):
             self.assertIn(phrase, text)
 
