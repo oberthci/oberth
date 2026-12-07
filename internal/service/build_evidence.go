@@ -57,7 +57,7 @@ func (s *Service) promotionBuild(ctx context.Context, row stateport.Run, newest 
 		return nil, nil
 	}
 	row, err := s.buildEvidenceRun(ctx, row)
-	if err != nil || optionalWorkflow(row) {
+	if err != nil || row.Admission.SelectedFile != "" && optionalWorkflow(row) {
 		return nil, err
 	}
 	if newest != nil && !sameBuildInputs(*newest, row) {
@@ -72,7 +72,7 @@ func (s *Service) promotionBuild(ctx context.Context, row stateport.Run, newest 
 }
 
 func buildInputsKnown(r stateport.Run) bool {
-	return r.HasAdmission && r.Admission.Workflow != nil && r.Admission.FileBlob != ""
+	return r.HasAdmission && r.Admission.SelectedFile == workflowpolicy.BuildFile && r.Admission.Workflow != nil && r.Admission.FileBlob != ""
 }
 
 // FileBlob pins the authored pipeline at this commit. Defaults and template

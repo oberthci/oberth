@@ -19,7 +19,7 @@ import (
 func TestPromoteCancelledBuildRetainsBlockingFailure(t *testing.T) {
 	t.Parallel()
 	for _, allow := range []bool{false, true} {
-		for _, evidence := range []string{"exit-7", "retained-class", "failed-attempt", "run-failure", "missing-admission", "missing-workflow", "missing-steps", "unknown-step", "unfinished-step", "inexact-steps", "cancelled-failed-step"} {
+		for _, evidence := range []string{"exit-7", "retained-class", "failed-attempt", "run-failure", "missing-admission", "missing-selector", "missing-workflow", "missing-steps", "unknown-step", "unfinished-step", "inexact-steps", "cancelled-failed-step"} {
 			t.Run(fmt.Sprintf("%t/%s", allow, evidence), func(t *testing.T) {
 				f := setup(t)
 				passed := promotionAdmission(f.seed(stepmodel.RunPassed))
@@ -149,18 +149,19 @@ func cancelledBuildEvidence(cancelled stateport.Run, evidence string) (stateport
 		cancelled.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Step: "build"}
 	case "missing-admission":
 		cancelled.HasAdmission = false
+	case "missing-selector":
+		cancelled.Admission.SelectedFile = ""
 	case "missing-workflow":
 		cancelled.Admission.Workflow = nil
 	case "missing-steps":
 		steps = nil
-	case "unknown-step":
-		steps[0].Status = stepmodel.StepUnknown
-	case "unfinished-step":
-		steps[0].Status = stepmodel.StepRunning
 	case "inexact-steps":
 		cancelled.Admission.Plan.Exact = false
 	case "cancelled-failed-step":
 		steps[0].Status, steps[0].FailureClass = stepmodel.StepFailed, stepmodel.FailureCancelled
+	}
+	if status := map[string]stepmodel.StepStatus{"unknown-step": stepmodel.StepUnknown, "unfinished-step": stepmodel.StepRunning}[evidence]; status != "" {
+		steps[0].Status = status
 	}
 	return cancelled, steps
 }
