@@ -46,7 +46,7 @@ func TestAgentSkillAndToolDescriptionByteBudget(t *testing.T) {
 func TestAgentSkillFileByteBudgets(t *testing.T) {
 	limits := map[string]int{
 		"../../agent/skills/oberth/SKILL.md":            788,
-		"../../agent/skills/oberth/references/cli.md":   4998,
+		"../../agent/skills/oberth/references/cli.md":   5033,
 		"../../agent/skills/oberth/references/setup.md": 4412,
 		"skills/oberth-ci/SKILL.md":                     4236,
 		"skills/oberth-ci/references/display.md":        835,

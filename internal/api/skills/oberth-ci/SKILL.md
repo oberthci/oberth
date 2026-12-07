@@ -40,9 +40,10 @@ Never use a global event-ID set or cursor loop for CI.
 
 After a completed finished observation, read run_get; if cancelled, show who cancelled and stop
 without fixing code or rerunning. Read `run_get {"id":"11111111"}` once and reuse it; do not call
-status or run_get after each wait or hold notice. Assisted or resumed runs require fresh RF;
-use terminal retry for failed runs, patch review for a live fix.
-A green run with assist available but unused promotes directly.
+status or run_get after each wait or hold notice.
+An assisted run is never promotion evidence.
+Terminal failures: terminal retry; live fixes: patch review.
+Assist opt-in with all steps passing and no interventions stays ordinary evidence.
 Otherwise read failure.retry_hint.action:
 rerun: run_rerun once per code change, after consent: `run_rerun {"id":"11111111"}`.
 If it again asks for rerun, show the reason, then stop and tell the person.
@@ -58,7 +59,7 @@ After exact-SHA/destination consent use
 Uplink promotion requires uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
 On refusal, ask an administrator to promote that exact commit with the printed command or enable
 the policy on the default branch. Never bypass it through a direct default-branch push.
-Only RF's passed exact commit can promote after assistance. Observe the exact receipt with
+Use a passed unassisted run for the exact commit. Observe the receipt:
 `promote_status {"id":"11111111"}` through its existing successor and publication outcome;
 keep run observers independent. Confirm delivery with publication_list;
 a passed test alone is not delivery. object_sha is accepted; commit_sha is tested.

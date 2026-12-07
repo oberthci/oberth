@@ -19,9 +19,9 @@ class PortabilityContract(unittest.TestCase):
             checkout, home, scratch = (root / name for name in ("checkout space", "empty home", "scratch space"))
             home.mkdir()
             scratch.mkdir()
-            for name in ("agent", "internal", "pkg", "docs"):
+            for name in ("agent", "internal", "pkg", "docs", "hack/train"):
                 shutil.copytree(source / name, checkout / name, ignore=shutil.ignore_patterns("__pycache__"))
-            for name in ("README.md", "charts/oberth/values.yaml", "hack/test_docs.py",
+            for name in ("AGENTS.md", "README.md", "charts/oberth/values.yaml", "hack/test_docs.py",
                          "hack/release-origin.py", "go.mod", "go.sum"):
                 destination = checkout / name
                 destination.parent.mkdir(parents=True, exist_ok=True)

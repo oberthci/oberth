@@ -49,19 +49,20 @@ file; mv. Release: `oberth run hold release <run> --step <step> --category outsi
 Idle holds use Pod/run capacity until TTL. Pauses cap at 4h from first failure. Reruns obey native
 deadlines; failures after TTL end assistance. Native time caps TTL. Deadlines allow arming; refusal:
 `native deadline too soon`. Outside templates, use sealed `{{workflow.parameters.x}}`. With consent,
-fix in the held step with `run hold exec`; run_resume reruns current hold_generation; repeat in the
-same run and Pod while siblings run. Never commit or push between live fixes. At the last hold
-before final resume, save the complete combined patch with run_patch. Check sha256 against the final
-run_get patch_digest; apply and verify at base_commit C. Show the complete patch to the person for
-review before committing. Make ONE fix commit; push with -o oberth.run=1 for fresh unassisted RF. A
-green run with assist available but unused promotes directly. Sealed patches survive restart until
-collection/native loss. run_get freezes assistance_exclusion cause and step; assisted runs are never
-evidence. assist_count counts attempted interventions, including no-exec resume and unknown
-dispatch; refusals without rerun dispatch count zero. Revert the binary change before release. Never
-print secrets, credential files or the environment during assistance. Passed before patch is stale.
+use `run hold exec`; run_resume reruns current hold_generation; repeat in the same run and Pod while
+siblings run. Never commit or push between live fixes. Fix live in the held step; resume to learn
+whether the fix works; then commit the fix and push unassisted. At the last hold before final
+resume, save the complete combined patch with run_patch. Check sha256 against the final run_get
+patch_digest; apply and verify at base_commit C. Show the complete patch to the person for review
+before committing. Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing
+and no interventions stays ordinary evidence. Sealed patches last until collection/native loss.
+run_get freezes assistance_exclusion cause and step. An assisted run is never promotion evidence.
+assist_count counts attempted interventions, including no-exec resume and unknown dispatch; refusals
+without rerun dispatch count zero. Revert the binary change before release. Never print secrets,
+credential files or the environment during assistance. Passed before patch is stale.
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`
 stops work. Purge: `oberth run purge --id <run> --what logs --reason <reason>`; reread after lost
-replies. Changed artifact inputs refuse resume; stale assisted passes don't predict clean checks.
+replies. Changed artifact inputs refuse resume.
 ## Browser access
 Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
 proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)

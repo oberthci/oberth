@@ -143,7 +143,7 @@ type rpcExchange struct {
 
 const agentInstructions = `Load and approve server skill %s before CI; a resource read alone does not activate it.
 Host floor: Claude Code 2.1.331+; see the agent guide. Unsupported hosts use the CLI.
-Promote only exact passed unassisted evidence. Resolve uncertain mutations from durable state.
+Use a passed unassisted run for the exact commit. Resolve uncertain mutations from durable state.
 Forms grant no authority. Keep canonical display blocks whole.`
 
 func (s *Server) discoveryResult(enrollment bool) any {

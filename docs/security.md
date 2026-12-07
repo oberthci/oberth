@@ -8,7 +8,7 @@ does not make granted pipeline code trustworthy.
    approved repositories. A public page shell does not make its data public.
 2. **What moves the default branch and releases.** An agent promotes an exact tested commit;
    it cannot push the default branch directly. The administrator may move it themselves.
-   Releases use the release pipeline from default-branch history. Assisted runs are not evidence.
+   Releases use the default-branch release pipeline. An assisted run is never promotion evidence.
 3. **Who gets credentials.** A step receives a stored secret or release credential through an
    administrator-approved grant for the exact repository, file and step; branch CI cannot reach
    release credentials. Declarations grant nothing, and a step's declared path names are on its Pod.

@@ -75,7 +75,7 @@ For assistance, also use `oberth run wait <run> --until held`; read state after 
 ## Evidence, promotion and release
 Paste canonical bridge display blocks verbatim; without tools, paste public CLI run output whole.
 Keep reasons complete, native detail separate, and accepted objects distinct from tested commits.
-Unused assist stays evidence; held, Assisted or resumed runs need a fresh exact-commit pass.
+Use a passed unassisted run for the exact commit. An assisted run is never promotion evidence.
 See [promotion](releasing.md#agent-promotion) and [release](releasing.md#release-your-project).
 Milestones group work; labels are per occasion. Resolve lost mutation replies from durable state.
 ## Fix a held step or retry a terminal failure

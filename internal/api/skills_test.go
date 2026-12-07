@@ -185,7 +185,7 @@ func TestSkillExamplesUseRegisteredToolsAndArguments(t *testing.T) {
 	if count < 10 {
 		t.Fatal("tool examples disappeared")
 	}
-	for _, phrase := range []string{`mode:"retry"`, "terminal-failure retry", "fresh unassisted RF", "Held-step assistance is enabled for eligible branch runs by default", "Do not request RF without that consent", "never evidence"} {
+	for _, phrase := range []string{`mode:"retry"`, "terminal-failure retry", "fresh unassisted RF", "Held-step assistance is enabled for eligible branch runs by default", "Do not request RF without that consent", "An assisted run is never promotion evidence."} {
 		if !strings.Contains(strings.Join(strings.Fields(text), " "), phrase) {
 			t.Fatal("retry-mode flow drifted", phrase)
 		}

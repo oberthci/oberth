@@ -1,4 +1,4 @@
-"""Check first-run commands and the server's single loop authority for drift."""
+"""Check first-run commands, server loop authority and evidence wording for drift."""
 import copy
 import json
 import functools
@@ -22,11 +22,18 @@ spec.loader.exec_module(docs_guard)
 def command_table():
     executable = os.environ.get("OBERTH_CLI")
     if executable:
-        return json.loads(docs_guard.run([executable, "help", "-o", "json"]))["commands"]
+        return read_command_table(executable)
     with tempfile.TemporaryDirectory(prefix="oberth-guidance-") as directory:
         executable = str(Path(directory) / "oberth")
         docs_guard.run(["go", "build", "-p=1", "-o", executable, "./cmd/oberth"])
-        return json.loads(docs_guard.run([executable, "help", "-o", "json"]))["commands"]
+        return read_command_table(executable)
+
+
+def read_command_table(executable):
+    rows = json.loads(docs_guard.run([executable, "help", "-o", "json"]))["commands"]
+    for name in ("promote", "run hold exec", "run resume"):
+        rows[name]["help"] = docs_guard.run([executable, "help", *name.split()])
+    return rows
 
 
 def server_instructions():
@@ -151,6 +158,7 @@ def check_guidance(skill, instructions, commands=None):
     declarations = (ROOT / "internal/stepmodel/enums.go").read_text()
     actions = set(re.findall(r'Retry\w+\s+RetryAction\s+=\s+"([a-z_]+)"', declarations))
     for text in (skill, instructions):
+        check_evidence_copy(text, [])
         check_commands(text, commands)
         check_invocations(text, tools)
         errors = docs_guard.corpus_checks(text, commands, tools, events, enums)
@@ -167,8 +175,84 @@ def check_guidance(skill, instructions, commands=None):
     if any(tool in skill for tool in ("events_wait", "run_rerun", "run_hold_list")):
         raise ValueError("duplicated server loop")
 
+# Canonical evidence wording, checked on each surface by this existing guard.
+EVIDENCE_RULES = (
+    "Use a passed unassisted run for the exact commit.",
+    "An assisted run is never promotion evidence.",
+    "Fix live in the held step; resume to learn whether the fix works; then commit the fix and push unassisted.",
+    "Exec may fix eligible held branch runs under current authority and secret-route guards.",
+    "Assist opt-in with all steps passing and no interventions stays ordinary evidence.",
+)
+
+
+def check_evidence_copy(text, rules):
+    text = " ".join(text.split())
+    if any(rule not in text for rule in rules):
+        raise ValueError("evidence wording differs from canonical rules")
+    contradictions = (
+        r"(?:assisted run[^.;]*\b(?:must|should|needs? to)[^.;]*\b(?:stay|remain|keep)[^.;]*\bclean\b|\bkeep\s+(?:the\s+|an?\s+)?assisted\s+runs?\s+clean\b)",
+        r"(?:never|do not|must not|cannot|can't|forbid\w*)\s+(?:use\s+)?(?:exec|run_hold_exec)\b[^.;]*\bheld\b[^.;]*\bbranch\b",
+        r"held branch run[^.;]*\b(?:exec|run_hold_exec)[^.;]*\b(?:forbidden|prohibited|not allowed)\b",
+        r"(?:exec|run_hold_exec)[^.;]*\b(?:forbidden|prohibited|not allowed)\b[^.;]*\bheld\b[^.;]*\bbranch\b",
+    )
+    if any(re.search(pattern, text, re.I) for pattern in contradictions):
+        raise ValueError("contradictory evidence guidance")
+
 
 class GuidanceContract(unittest.TestCase):
+
+    def test_evidence_wording_copies(self):
+        rules = EVIDENCE_RULES
+        copies = {
+            "docs/agents.md": (0, 1),
+            "internal/api/skills/oberth-ci/SKILL.md": (0, 1, 4),
+            "internal/api/skills/oberth-ci/references/fix-resume.md": (1, 2, 3),
+            "agent/skills/oberth/references/cli.md": (0, 1, 2, 3, 4),
+            "internal/api/skills/oberth-ci/references/hold-details.md": (4,),
+            "internal/api/skills/oberth-ci/references/retry.md": (1,),
+            "docs/operations.md": (1, 2, 4),
+            "docs/security.md": (1,),
+            "docs/releasing.md": (0,),
+            "internal/api/rpc.go": (0,),
+            "internal/store/diagnostics.go": (0,),
+            "internal/service/reasons.go": (0,),
+        }
+        for path, indexes in copies.items():
+            with self.subTest(path=path):
+                check_evidence_copy((ROOT / path).read_text(), [rules[i] for i in indexes])
+        for tool, command, indexes in (("promote", "promote", (0,)),
+                                        ("run_hold_exec", "run hold exec", (1, 3)),
+                                        ("run_resume", "run resume", (1, 2))):
+            for surface, text in (("MCP", docs_guard.api_catalogues()[tool]["description"]),
+                                  ("CLI", command_table()[command]["help"])):
+                with self.subTest(surface=surface, tool=tool):
+                    check_evidence_copy(text, [rules[i] for i in indexes])
+
+    def test_evidence_corpus_has_no_contradictions(self):
+        paths = {ROOT / "AGENTS.md", ROOT / "README.md", ROOT / "internal/api/rpc.go",
+                 ROOT / "internal/store/diagnostics.go", ROOT / "internal/service/reasons.go"}
+        for directory in ("agent/skills", "internal/api/skills", "docs", "hack/train"):
+            paths.update((ROOT / directory).rglob("*.md"))
+        for path in sorted(paths):
+            with self.subTest(path=path.relative_to(ROOT)):
+                check_evidence_copy(path.read_text(), [])
+        for name, tool in docs_guard.api_catalogues().items():
+            with self.subTest(tool=name):
+                check_evidence_copy(tool["description"], [])
+
+    def test_evidence_contradictions_are_rejected(self):
+        rules = EVIDENCE_RULES
+        for rule in rules:
+            with self.subTest(missing=rule), self.assertRaises(ValueError):
+                check_evidence_copy(" ".join(other for other in rules if other != rule), rules)
+        for contradiction in ("Keep the assisted run clean.", "An assisted run must stay clean.",
+                              "An assisted run should remain clean for promotion.",
+                              "Never exec on a held branch run.",
+                              "Do not use run_hold_exec on a held branch run.",
+                              "On a held branch run, exec is forbidden.",
+                              "Exec is forbidden on held branch runs."):
+            with self.subTest(contradiction=contradiction), self.assertRaises(ValueError):
+                check_evidence_copy(" ".join(rules) + " " + contradiction, rules)
 
     def test_release_delegation_documents_exact_repository_scope(self):
         text = " ".join((ROOT / "docs/operations.md").read_text().split())
@@ -264,9 +348,7 @@ class GuidanceContract(unittest.TestCase):
 
     def test_live_repair_before_unassisted_promotion(self):
         text = " ".join((ROOT / "internal/api/skills/oberth-ci/references/fix-resume.md").read_text().split())
-        for phrase in ("An assisted run is never promotion evidence", "fix live in the held step",
-                       "resume to learn whether the fix works", "commit the fix and push unassisted",
-                       "Abandon only when the fix needs a change outside the container",
+        for phrase in ("Abandon only when the fix needs a change outside the container",
                        '"category":"outside-container"'):
             self.assertIn(phrase, text)
 
@@ -274,6 +356,8 @@ class GuidanceContract(unittest.TestCase):
         skill = installed_instructions()
         instructions = server_instructions()
         drifts = {
+            "assisted keep clean": (skill + "\nKeep the assisted run clean.", instructions),
+            "held exec forbidden": (skill, instructions + "\nNever exec on a held branch run."),
             "extra subcommand": (skill + "\n`oberth run watch <run>`", instructions),
             "wrong prose flag": (skill + "\nPass `--yes` to repo add.", instructions),
             "retired subscription": (skill + "\nevents_subscribe", instructions),

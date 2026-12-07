@@ -10,8 +10,9 @@ assist_count counts attempted interventions, including no-exec resume and unknow
 execs share a generation cycle, not a successful-fix count. Competing resume adds none. A
 refusal after acceptance counts zero when no rerun was dispatched: refused after accept, no
 dispatch. Unknown dispatch counts; read the receipt first. Show history: ordered steps, actors,
-outcomes and fixed causes. Assist opt-in with all steps passing and no interventions stays
-ordinary evidence; never rely on zero assist_count alone. Read run_get assistance_exclusion's
+outcomes and fixed causes.
+Assist opt-in with all steps passing and no interventions stays ordinary evidence.
+Never rely on zero assist_count alone. Read run_get assistance_exclusion's
 frozen reason and step; promotion refusals identify both. Schema upgrades freeze recoverable
 historical causes; absent facts show hold state unknown and (unknown) step, distinct from root.
 Generation-bound native receipts determine outcomes; missing receipts stay unknown. Neither

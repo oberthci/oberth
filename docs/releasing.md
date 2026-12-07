@@ -13,10 +13,9 @@ oberth release v0.1.0
 Release checks grants and eligibility before tagging; refusals create none. Follow grant remedies.
 Tags need the same commit; confirm the run and [receipt](operations.md#retention-and-publication).
 `check --local` selects no release run or release-tier grants; `release` tags without a dry run.
-
 ## Agent promotion
-Uplinks require `uplinks_may_promote: true` in `.oberth/promotion.yaml` and an exact unassisted
-pass; `allow_without_branch_ci: true` permits fresh CI when branch evidence is absent.
+Use a passed unassisted run for the exact commit. Uplinks need `uplinks_may_promote: true` in
+`.oberth/promotion.yaml`; `allow_without_branch_ci: true` permits fresh CI without branch evidence.
 Only cancellations with no failed steps or adverse retained evidence may be skipped, within the
 newest admission's build-file, shared-template and defaults versions. Missing/unknown evidence,
 newer failures and active builds block. Scan limit: 400. Direct default-branch pushes refuse.

@@ -3,7 +3,8 @@
 For a terminal failed run, fix, commit and after consent push parked without oberth.run. Then
 explicitly use
 `run_resume {"id":"11111111","commit":"2222222222222222222222222222222222222222"}`.
-This mode:"retry" retains passed work and carried state in an Assisted successor R2, never evidence.
+This mode:"retry" carries work/state in Assisted R2.
+An assisted run is never promotion evidence.
 Observe R2's exact receipt independently. If R2 fails, fix and explicitly retry again. Changed
 pipelines or grants require a full pushed run. Carried caches and effects are not fresh evidence.
 After R2 passes, reuse exact fresh-run consent; only unresolved consent needs

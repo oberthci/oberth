@@ -52,6 +52,10 @@ type nativeHelpRequest struct {
 
 func (a application) nativeHelp(h nativeHelpRequest) int {
 	lines := []string{"oberth " + h.synopsis, h.summary}
+	if h.flags.Name() == "promote" {
+		row, _, _ := findCommand(commands(), []string{"promote"})
+		lines = append(lines, cliWords(row.definition.Description))
+	}
 	h.flags.VisitAll(func(f *flag.Flag) {
 		kind, usage := flag.UnquoteUsage(f)
 		if kind == "" {

@@ -40,12 +40,12 @@ func checkPatchReviewGuidance(t *testing.T, text string) {
 	t.Helper()
 	text = strings.ToLower(strings.Join(strings.Fields(text), " "))
 	for _, phrase := range []string{
-		"fix in the held step", "repeat", "never commit or push between live fixes",
+		"fix live in the held step", "repeat", "never commit or push between live fixes",
 		"complete combined patch", "last hold before final resume", "base_commit",
 		"sha256 against the final run_get patch_digest",
 		"show the complete patch to the person for review before committing",
 		"make one fix commit", "-o oberth.run=1",
-		"fresh unassisted rf", "a green run with assist available but unused promotes directly",
+		"commit the fix and push unassisted", "assist opt-in with all steps passing and no interventions stays ordinary evidence",
 		"attempted interventions, including no-exec resume and unknown dispatch",
 		"revert the binary change before release",
 		"never print secrets, credential files or the environment during assistance",
@@ -76,7 +76,7 @@ func TestSamePodGuidanceRetainsEnablementAndEvidence(t *testing.T) {
 	for _, phrase := range []string{
 		`mode:"retry"`, "assist and secret-route guards",
 		"Native deadlines keep counting", "outputs.result", "No observer, form, retry advice",
-		"never evidence", "Do not request RF without that consent",
+		"An assisted run is never promotion evidence.", "Do not request RF without that consent",
 		`run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`,
 		"Patch reads require the same current authority as run_hold_exec",
 		"including headers and page boundaries", "never mix snapshots or use a partial patch",

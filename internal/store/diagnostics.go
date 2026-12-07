@@ -136,7 +136,7 @@ func identityDiagnostics() map[refusal]diagnostic {
 		assistNotRequested: {publicerr.Forbidden, "assistance was not requested for this run",
 			"Start a run with assistance explicitly enabled."},
 		assistedEvidence: {publicerr.Forbidden, "assisted work cannot provide green evidence",
-			"Use a passed run that did not receive assistance."},
+			"Use a passed unassisted run for the exact commit."},
 		repositoryBound: {publicerr.Conflict, "repository still owns durable history or storage",
 			"Retain the repository until its history and storage ownership are resolved."},
 		upstreamBound: {publicerr.Conflict, "upstream still owns repositories",

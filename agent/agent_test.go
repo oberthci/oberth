@@ -94,7 +94,7 @@ func trackInputs(t *testing.T) {
 	// Child-process file reads must also invalidate the test cache. The CLI
 	// and the documentation catalogue draw on many internal packages, so the
 	// whole tree is read (about 19 MB) rather than a list that drifts.
-	for _, root := range []string{".", "../cmd/oberth", "../internal", "../hack/test_docs.py", "../hack/release-origin.py"} {
+	for _, root := range []string{".", "../cmd/oberth", "../internal", "../docs", "../README.md", "../AGENTS.md", "../hack/train", "../hack/test_docs.py", "../hack/release-origin.py"} {
 		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 			if err != nil {
 				return err

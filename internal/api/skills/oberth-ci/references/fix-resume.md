@@ -16,7 +16,8 @@ run-namespace pods/exec access. Failed lookup is not an empty list.
 
 Review step, argv, timeout. Consent does not bind a previously displayed Pod UID.
 For Pod-only consent, do not dispatch against a replacement; obtain a current-step decision first.
-With consent, fix in the held step with run_hold_exec:
+Exec may fix eligible held branch runs under current authority and secret-route guards.
+With consent, use run_hold_exec:
 `run_hold_exec {"id":"11111111","step":"test","argv":["pwd"]}`.
 Read-only source: write a sibling temporary file, then mv over it. Never change mount permissions.
 Generators: first run cat f > f.tmp && mv f.tmp f.
@@ -40,11 +41,11 @@ Release never reruns.
 Capture/resume stop held-container processes, including exec, restore the delivered
 git index and remove stale .git/index.lock; other .git changes refuse resume.
 
-Assisted and resumed runs are never evidence. An assisted run is never promotion evidence:
-fix live in the held step; resume to learn whether the fix works,
-even on land/* or if a sibling passed.
-Before the last hold's final resume, open [patch review](patch.md); then
-commit the fix and push unassisted for promotion. Return to SKILL.md for RF.
+An assisted run is never promotion evidence.
+Fix live in the held step; resume to learn whether the fix works; then
+commit the fix and push unassisted.
+Even on land/* or if a sibling passed.
+Before final resume, open [patch review](patch.md). Return to SKILL.md for RF.
 Never replace downloaded input artifacts.
 
 ## Statistics
