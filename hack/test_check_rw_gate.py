@@ -273,6 +273,15 @@ class CoderGate(unittest.TestCase):
         self.assertIn("FAIL tree-clean", result.stdout)
         self.assertIn("RESULT: FAIL", result.stdout)
 
+    def test_empty_commit_range_reports_attribution_note(self):
+        env, _ = self.fake_environment()
+        self.base = self.git("rev-parse", "HEAD").strip()
+        result = self.gate(env=env)
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("no commits over base", result.stdout)
+        self.assertIn("PASS attribution", result.stdout)
+        self.assertTrue(result.stdout.endswith("RESULT: PASS\n"))
+
     def test_success_and_attribution_failure(self):
         env, _ = self.fake_environment()
         fixture_base = self.git("rev-parse", "HEAD").strip()
@@ -346,6 +355,10 @@ class Reports(unittest.TestCase):
     def test_markdown_sections(self):
         result = self.check_report(self.VALID.replace("COMMITS\n", "## COMMITS:\n")
                                    .replace("BLAST RADIUS\n", "## BLAST RADIUS:\n"))
+        self.assertEqual(0, result.returncode, result.stdout)
+
+    def test_markdown_heading_normalization_is_shared(self):
+        result = self.check_report(self.VALID.replace("COMMITS\n", "## Commits:\n"))
         self.assertEqual(0, result.returncode, result.stdout)
 
     def test_each_missing_requirement(self):

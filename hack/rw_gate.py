@@ -59,6 +59,9 @@ def packages(root, base):
 
 
 def attribution(root, base):
+    if git(root, "rev-list", "--count", base + "..HEAD").strip() == b"0":
+        print("no commits over base")
+        return 0
     messages = git(root, "log", "--format=%B", base + "..HEAD").decode(errors="replace")
     bad = [line for line in messages.splitlines()
            if re.search(r"Co-Authored-By|Generated with|Claude|Anthropic", line, re.IGNORECASE)]
