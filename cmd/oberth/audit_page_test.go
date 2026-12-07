@@ -28,7 +28,7 @@ func TestAuditReadsCompleteByteLimitedHistory(t *testing.T) {
 		t.Fatal("fixture did not retain the complete audit chain", len(want), err)
 	}
 	slices.Reverse(want)
-	svc := repositoryListService(t, a)
+	svc := repositoryListService(t, a, nil)
 	app, out, diagnostic := fixture(t, svc.Bindings())
 	if code := app.run(t.Context(), []string{"tool", "audit_list", `{"limit":200}`, "--json"}); code != 0 {
 		t.Fatal("bounded raw page failed", code, diagnostic.String())
@@ -97,7 +97,7 @@ func TestAuditNamesOversizedRecordAndOfflineRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := repositoryListService(t, a)
+	svc := repositoryListService(t, a, nil)
 	for _, detail := range []bool{false, true} {
 		app, _, diagnostic := fixture(t, svc.Bindings())
 		args := []string{"audit"}

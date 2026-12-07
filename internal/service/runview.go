@@ -371,7 +371,7 @@ func (s *Service) branchCount(ctx context.Context, v *apicontract.Repository) {
 	}
 	n := 0
 	for _, r := range refs {
-		if strings.HasPrefix(r.Name, "refs/heads/") && r.Name != v.DefaultBranch {
+		if strings.HasPrefix(r.Name, "refs/heads/") {
 			n++
 		}
 	}

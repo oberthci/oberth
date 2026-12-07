@@ -159,7 +159,7 @@ func checkLegacyRepositoryKeyRead(t *testing.T, a serverAdministration, r statep
 	}
 	switch first {
 	case "list":
-		checkRepositoryIdentityList(t, repositoryListService(t, a), r.Canonical, want.Fingerprint)
+		checkRepositoryIdentityList(t, repositoryListService(t, a, nil), r.Canonical, want.Fingerprint)
 	case "transport":
 		remote, err := a.owner.upstream(t.Context(), r.Canonical)
 		if err != nil || remote.IdentityFingerprint != want.Fingerprint {

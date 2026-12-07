@@ -243,7 +243,7 @@ func TestRepositoryDefaultAndCountUseSource(t *testing.T) {
 	f.source.Default = func(context.Context, string) (string, error) { return "refs/heads/trunk", nil }
 	f.git.Refs = []gitport.Ref{{Name: "refs/heads/trunk"}, {Name: "refs/heads/main"}, {Name: "refs/heads/topic"}}
 	rows, err := f.s.Repos(t.Context(), caller())
-	if err != nil || rows[0].DefaultBranch != "refs/heads/trunk" || rows[0].BranchCount == nil || *rows[0].BranchCount != 2 {
+	if err != nil || rows[0].DefaultBranch != "refs/heads/trunk" || rows[0].BranchCount == nil || *rows[0].BranchCount != 3 {
 		t.Fatalf("source metadata %+v %v", rows, err)
 	}
 }

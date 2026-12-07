@@ -1,0 +1,34 @@
+package api_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"testing"
+)
+
+func TestRepositoryBranchCountCell(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	source, err := os.ReadFile("ui/lists.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(string(source))
+	program := fmt.Sprintf(`const vm=require('node:vm');
+function h(tag,attrs={},...children){return {tag,attrs,children:children.flat().filter(x=>x!=null),get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join('')}}}
+const box={h,params:()=>'',refName:x=>x,time:x=>x,state:()=>h('span'),notEvidence:()=>false};vm.createContext(box);vm.runInContext(%s,box);
+for(const count of [0,1,3,null]){
+ const row=box.repoRow({repo:'origin/team/widget',branch_count:count}),cell=row.children[4];
+ if(row.children.length!==5||cell.textContent!==(count===null?'unknown':String(count)))throw Error('branch count cell lost its count or layout');
+ if(count===0){
+  if(cell.attrs.class!=='running'||cell.attrs.title!=='no branches synced'||cell.attrs.title.length>40)throw Error('zero branch count lacks warning or short reason');
+ }else if(cell.attrs.class||cell.attrs.title)throw Error('healthy or unknown branch count has zero warning');
+}`, encoded)
+	if out, err := exec.CommandContext(t.Context(), node, "-e", program).CombinedOutput(); err != nil {
+		t.Fatalf("branch count cell: %v %s", err, out)
+	}
+}

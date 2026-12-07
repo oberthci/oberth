@@ -81,7 +81,7 @@ func checkLegacyRepositoryKeyUnauditedRead(t *testing.T, a serverAdministration,
 	t.Helper()
 	switch first {
 	case "list":
-		checkRepositoryIdentityList(t, repositoryListService(t, a), r.Canonical, "")
+		checkRepositoryIdentityList(t, repositoryListService(t, a, nil), r.Canonical, "")
 	case "show":
 		if _, err := a.RepositoryIdentity(t.Context(), r, "show"); err == nil {
 			t.Error("show accepted a key without its audit")

@@ -209,13 +209,13 @@ func TestStepsKeepAuthoredContainersAndUnknownEvidence(t *testing.T) {
 		t.Fatal("helpers", v, err)
 	}
 }
-func TestReposDefaultExcludedAndLatestRun(t *testing.T) {
+func TestReposIncludeDefaultAndLatestRun(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	f.seed(stepmodel.RunRunning)
 	f.git.Refs = []gitport.Ref{{Name: "refs/heads/main"}, {Name: "refs/heads/topic"}, {Name: "refs/tags/v1.0.0"}}
 	rows, err := f.s.Repos(t.Context(), caller())
-	if err != nil || len(rows) != 1 || rows[0].BranchCount == nil || *rows[0].BranchCount != 1 || rows[0].LatestRun == nil || rows[0].LatestRun.ID != runID {
+	if err != nil || len(rows) != 1 || rows[0].BranchCount == nil || *rows[0].BranchCount != 2 || rows[0].LatestRun == nil || rows[0].LatestRun.ID != runID {
 		t.Fatalf("repos %+v %v", rows, err)
 	}
 }
