@@ -26,7 +26,7 @@ func TestParallelSiblingWaitClockPolicy(t *testing.T) {
 func checkParallelSiblingClock(t *testing.T, state string, defaultOffer bool) {
 	t.Helper()
 	f := liveResume(t)
-	parallelSiblingState(t, f, state)
+	sibling := parallelSiblingState(t, f, state)
 	owner := f.config.Runs.(*statefake.Runs)
 	r, err := owner.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
@@ -45,8 +45,11 @@ func checkParallelSiblingClock(t *testing.T, state string, defaultOffer bool) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	observations := 0
+	terminalReceipts := 0
 	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
 		if h.NodeID != f.request.Hold.NodeID {
+			checkParallelSiblingReceipt(t, h, state, string(sibling.UID))
+			terminalReceipts++
 			return nil
 		}
 		observations++
@@ -62,6 +65,16 @@ func checkParallelSiblingClock(t *testing.T, state string, defaultOffer bool) {
 	err = argojob.New(f.config).Run(ctx)
 	if !errors.Is(err, context.Canceled) || observations != 2 || f.dispatches != 0 || f.writes != 0 || siblingReads != 0 {
 		t.Fatal("observer queried a non-live sibling or dispatched work", err, observations, f.dispatches, f.writes, siblingReads)
+	}
+	if state == "terminating finished" && terminalReceipts == 0 {
+		t.Fatal("terminal API Pod did not produce a sibling receipt")
+	}
+}
+
+func checkParallelSiblingReceipt(t *testing.T, h model.LiveHold, state, uid string) {
+	t.Helper()
+	if state != "terminating finished" || h.NodeID != "other" || h.PodUID != uid || h.State != "unknown" {
+		t.Error("non-live sibling receipt did not match the terminal API Pod", h)
 	}
 }
 

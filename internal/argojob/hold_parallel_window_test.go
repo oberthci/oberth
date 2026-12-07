@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
@@ -18,6 +19,8 @@ func parallelSiblingState(t *testing.T, f *liveResumeFixture, state string) *cor
 	p := f.config.Pods.(heldSiblings).second
 	w := f.config.Workflows.(*fake.Workflows).Object
 	n := w.Status.Nodes["other"]
+	// Terminal cache misses use the controller's Pod name for the API read.
+	p.Name = argoutil.GeneratePodName(w.Name, n.Name, argoutil.GetTemplateFromNode(n), n.ID, argoutil.GetWorkflowPodNameVersion(w))
 	switch state {
 	case "pending", "pending without Pod":
 		p.Status.Phase, n.Phase = core.PodPending, wf.NodePending

@@ -236,6 +236,8 @@ func TestAssistNativePodLossClosesObservation(t *testing.T) {
 	n.Phase = wf.NodeFailed
 	w.Status.Nodes[n.ID] = n
 	f.config.Cache.(*fake.Cache).PodObjects = nil
+	// Loss requires absence from the API as well as the informer cache.
+	f.pods.Object = nil
 	reporter := f.config.Reporter.(*reportSpy)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
