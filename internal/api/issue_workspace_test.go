@@ -97,3 +97,25 @@ func TestIssueLabelsRejectIncrementalArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestMilestoneMCPGuidance(t *testing.T) {
+	for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
+		if d.Name == "issue_create" || d.Name == "issue_update" {
+			for _, field := range []string{"milestone", "due"} {
+				if !strings.Contains(d.Description, field) {
+					t.Errorf("%s description omits %s", d.Name, field)
+				}
+			}
+		}
+	}
+	text := servedSkillText(t, setup(t, nil))
+	for _, phrase := range []string{
+		`issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`,
+		`issue_update {"id":2,"milestone":1}`,
+		"zero clears", "due empty clears", "kind is create-only",
+	} {
+		if !strings.Contains(text, phrase) {
+			t.Errorf("milestone guidance omits %s", phrase)
+		}
+	}
+}
