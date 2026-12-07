@@ -53,13 +53,19 @@ func TestUnassistedRunningLogTailCLI(t *testing.T) {
 	waits := 0
 	app.config.Wait = func(ctx context.Context, _ time.Duration) error {
 		waits++
-		if waits > 1 {
+		if waits > 3 {
 			return context.DeadlineExceeded
 		}
-		return captureUnassistedLog(ctx, reader, run.ID, entry)
+		if waits == 1 {
+			return captureUnassistedLog(ctx, reader, run.ID, entry)
+		}
+		if waits == 3 {
+			return reader.owner.c.store.SaveProgress(ctx, run.ID, stateport.Progress{Steps: []stepmodel.RunStep{unassistedLogStep(entry, stepmodel.StepPassed)}})
+		}
+		return nil
 	}
 	code := app.run(t.Context(), []string{"log", run.ID, "build", "--tail"})
-	if code != 0 || waits != 1 || !strings.Contains(out.String(), "unassisted final output") {
+	if code != 0 || waits != 3 || strings.Count(out.String(), "unassisted final output\n") != 1 || strings.Count(out.String(), "second captured line\n") != 1 {
 		t.Fatal("tail did not follow unassisted step to capture", code, waits, out.String(), diagnostic.String())
 	}
 }
@@ -69,8 +75,8 @@ func captureUnassistedLog(ctx context.Context, reader serverLogs, id string, ent
 	if err != nil {
 		return err
 	}
-	if err := reservation.Capture(ctx, runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("unassisted final output\n"))}); err != nil {
+	if err := reservation.Capture(ctx, runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("unassisted final output\nsecond captured line\n"))}); err != nil {
 		return err
 	}
-	return reader.owner.c.store.SaveProgress(ctx, id, stateport.Progress{Steps: []stepmodel.RunStep{unassistedLogStep(entry, stepmodel.StepPassed)}})
+	return nil
 }

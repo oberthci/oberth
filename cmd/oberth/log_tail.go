@@ -38,6 +38,12 @@ func (s *flowSession) tailStepLog(request apicontract.RunLogsArgs, step stepmode
 }
 
 func (s *flowSession) waitTailCapture(logs apicontract.LogResult, run stepmodel.RunSummary, path string, cursor *logCursor) error {
+	// Keep the initial tail window until capture exists; then retain progress.
+	if logs.Meta.Bytes > 0 {
+		if err := advanceLogCursor(logs, cursor); err != nil {
+			return err
+		}
+	}
 	if err := s.announceRunningLog(logs, run, path, cursor); err != nil {
 		return err
 	}
