@@ -277,3 +277,87 @@ func TestMissingFulfilledHoldRetriesReportWithoutLookup(t *testing.T) {
 		t.Fatal("missing Pod was polled or successful lost report repeated", gets, reports)
 	}
 }
+
+func TestMissingFulfilledHoldFinalityBoundary(t *testing.T) {
+	for _, change := range []string{"new StartedAt", "untrack and recover", "retire and recover", "same attempt Pod reappears"} {
+		t.Run(change, func(t *testing.T) {
+			checkMissingFulfilledHoldFinality(t, change)
+		})
+	}
+}
+
+func checkMissingFulfilledHoldFinality(t *testing.T, change string) {
+	t.Helper()
+	f := liveResume(t)
+	w := f.config.Workflows.(*nativefake.Workflows).Object
+	n := w.Status.Nodes[f.request.Hold.NodeID]
+	n.Phase = wf.NodeFailed
+	w.Status.Nodes[n.ID] = n
+	cache := f.config.Cache.(*nativefake.Cache)
+	cache.PodObjects = nil
+	now := f.config.Now()
+	f.config.Now = func() time.Time { return now }
+	gets, reports := 0, 0
+	f.config.Pods = terminalLookupPods{Pods: f.pods, get: func(name string) (*core.Pod, error) {
+		gets++
+		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, name)
+	}}
+	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
+		reports++
+		if h.State != "lost" {
+			t.Fatal("unexpected terminal report", h)
+		}
+		return nil
+	}
+	e := argojob.New(f.config)
+	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+	e.ProcessForTest(t.Context(), w.Name)
+	if gets != 1 || reports != 1 {
+		t.Fatal("fixture did not remember absence", gets, reports)
+	}
+	now = now.Add(3 * time.Second)
+	want := 2
+	switch change {
+	case "new StartedAt":
+		n.StartedAt = meta.NewTime(n.StartedAt.Add(time.Second))
+		w.Status.Nodes[n.ID] = n
+	case "untrack and recover":
+		e.Untrack(w.Name)
+		if e.TrackingForTest(w.Name) {
+			t.Fatal("tracking survived untrack")
+		}
+		compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+	case "retire and recover":
+		retireMissingHold(t, e, w, &now)
+		compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+	case "same attempt Pod reappears":
+		// Lost is final for node ID + StartedAt, even if a same-key Pod
+		// later reaches the cache. It does not promise receipt resurrection.
+		pod := f.pods.Object.DeepCopy()
+		pod.UID = "reappeared"
+		pod.Status.ContainerStatuses = nil
+		cache.PodObjects = []*core.Pod{pod}
+		want = 1
+	}
+	for range 3 {
+		e.ProcessForTest(t.Context(), w.Name)
+		now = now.Add(3 * time.Second)
+	}
+	if gets != want || reports != want {
+		t.Fatal("absence escaped its attempt/tracking lifetime", gets, reports, want)
+	}
+}
+
+func retireMissingHold(t *testing.T, e *argojob.Executor, w *wf.Workflow, now *time.Time) {
+	t.Helper()
+	w.Status.Phase = wf.WorkflowFailed
+	e.ProcessForTest(t.Context(), w.Name)
+	*now = now.Add(2 * time.Minute)
+	e.ProcessForTest(t.Context(), w.Name)
+	if e.TrackingForTest(w.Name) {
+		t.Fatal("completed tracking did not retire")
+	}
+	// The fake reporter leaves the stored run Running, so recovery can bind
+	// the same completed native attempt again with a fresh tracking lifetime.
+	w.Status.Phase = wf.WorkflowRunning
+}
