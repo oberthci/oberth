@@ -75,8 +75,13 @@ func (p *siblingStatusPods) Exec(_ context.Context, q argojob.ExecRequest) error
 
 func newSiblingStatusFixture(t *testing.T) (*heldStatusFixture, *siblingStatusPods, *wf.Workflow) {
 	t.Helper()
+	return siblingStatusFixture(t, sourceFreeSiblingWorkflow)
+}
+
+func siblingStatusFixture(t *testing.T, document string) (*heldStatusFixture, *siblingStatusPods, *wf.Workflow) {
+	t.Helper()
 	delivery := newDeliveryFixture(t)
-	config, w := prepareHoldWorkflow(t, delivery, io.Discard, holdWorkflowFixture{document: sourceFreeSiblingWorkflow, defaultHold: true})
+	config, w := prepareHoldWorkflow(t, delivery, io.Discard, holdWorkflowFixture{document: document, defaultHold: true})
 	configurePatchChannels(t, &config, w, delivery.o.c.clock.Now)
 	for _, template := range w.Spec.Templates {
 		if len(template.Inputs.Artifacts) != 0 {

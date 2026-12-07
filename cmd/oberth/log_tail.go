@@ -34,7 +34,11 @@ func (s *flowSession) tailStepLog(request apicontract.RunLogsArgs, step stepmode
 func tailSnapshot(request apicontract.RunLogsArgs) bool { return request.Tail != nil && *request.Tail }
 
 func logSelectionFinished(run stepmodel.RunSummary, request apicontract.RunLogsArgs) bool {
-	return logRunFinished(run) || request.Step != "" || tailSnapshot(request) && slices.ContainsFunc(run.Steps, func(step stepmodel.RunStep) bool { return step.Status == stepmodel.StepHeld })
+	return logRunFinished(run) || request.Step != "" || heldTailSnapshot(run, request)
+}
+
+func heldTailSnapshot(run stepmodel.RunSummary, request apicontract.RunLogsArgs) bool {
+	return tailSnapshot(request) && slices.ContainsFunc(run.Steps, func(step stepmodel.RunStep) bool { return step.Status == stepmodel.StepHeld })
 }
 
 func advanceLogCursor(logs apicontract.LogResult, cursor *logCursor) error {
