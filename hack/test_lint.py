@@ -13,7 +13,7 @@ class LintRefusals(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory(dir=os.environ["GOTMPDIR"]) as directory:
             fixture = Path(directory)
-            for name in (".golangci.yml", "hack/check.sh", "hack/steps.sh", "hack/lint-version"):
+            for name in (".golangci.yml", "hack/check.sh", "hack/steps.sh", "hack/gate-tools.sh", "hack/gate-pins"):
                 target = fixture / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(root / name, target)

@@ -20,7 +20,8 @@ from tools.gate_store import StoreCheck
 
 # Fake go tools create the CLI that check.sh builds before its consumers start,
 # and answer go env with a private temporary path for the lint cache.
-GO_BUILD_STUB = ('if [ "$1" = build ]; then while [ $# -gt 0 ]; do '
+GO_BUILD_STUB = ('if [ "$*" = "env GOVERSION" ]; then echo go1.26.10; exit; fi\n'
+                 'if [ "$1" = build ]; then while [ $# -gt 0 ]; do '
                  'if [ "$1" = -o ]; then : > "$2"; fi; shift; done; exit 0; fi\n'
                  'if [ "$1" = env ]; then printf "%s\\n" "${TMPDIR:-/tmp}/oberth-fake-go/$2"; exit 0; fi\n')
 
@@ -214,7 +215,7 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         self.assertFalse((self.fixture / "commands").exists())
 
     def test_changed_tooling_uses_main_and_requests_selftest(self):
-        files = ("Makefile", ".golangci.yml", "hack/lint-version", "hack/check.sh",
+        files = ("Makefile", ".golangci.yml", "hack/gate-pins", "hack/check.sh",
                  "hack/steps.sh", "hack/history.py", "hack/test_lint.py", "hack/devloop/Dockerfile",
                  "hack/guards/main.go", "hack/guards/run.py")
         self.check_trusted_tools(files, "hack/guards/branch_only.py")
@@ -387,12 +388,16 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         data["rules"][0]["tokens"] = []
         register.write_text(json.dumps(data))
         go = self.bin_path / "go"
-        go.write_text('#!/usr/bin/env bash\nprintf "started\\n" > "$CHECK_GO_STARTED"\nexit 97\n')
+        go.write_text('#!/usr/bin/env bash\nif [ "$*" = "env GOVERSION" ]; then echo go1.26.10; exit; fi\nprintf "started\\n" > "$CHECK_GO_STARTED"\nexit 97\n')
         go.chmod(0o755)
+        linter = self.bin_path / "linter"
+        linter.write_text('#!/bin/sh\n. hack/gate-pins\nprintf "%s\\n" "${LINT_VERSION#v}"\n')
+        linter.chmod(0o755)
         marker = self.fixture / "go-started"
         result = subprocess.run(["make", "check"], cwd=self.fixture,
             env={**os.environ, "PATH": str(self.bin_path) + ":" + os.environ["PATH"],
-                 "GOTMPDIR": str(self.fixture), "CHECK_GO_STARTED": str(marker)},
+                 "GOTMPDIR": str(self.fixture), "CHECK_GO_STARTED": str(marker),
+                 "GOLANGCI_LINT": str(linter)},
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
         self.assertEqual(2, result.returncode, result.stdout)
         self.assertIn("retirement selectors missing", result.stdout)
@@ -484,7 +489,7 @@ class HoldNamespaceGate(unittest.TestCase):
                 "bash": 'case "$*" in *hack/ui-check.sh*) exit 0 ;; esac\nexec /bin/bash "$@"\n',
                 "bao": "exit 0\n",
                 "chromium": "exit 0\n",
-                "lint": 'printf "%s\\n" "' + (root / "hack/lint-version").read_text().strip().removeprefix("v") + '"\n',
+                "lint": 'printf "%s\\n" "' + (root / "hack/gate-pins").read_text().split("LINT_VERSION=", 1)[1].splitlines()[0].strip().removeprefix("v") + '"\n',
                 "go": GO_BUILD_STUB + 'case "$*" in *TestComposedStoreRefusesConditionedPathFromBranchPod*)\n'
                       '  printf "%s\\n" "--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (1.00s)"\n'
                       '  exit 0 ;; esac\n'

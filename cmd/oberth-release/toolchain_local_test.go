@@ -11,11 +11,17 @@ import (
 
 func releaseGoVersion(t *testing.T) string {
 	t.Helper()
-	data, err := os.ReadFile("../../.oberth/pins/go-toolchain")
+	data, err := os.ReadFile("../../hack/gate-pins")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.TrimSpace(string(data))
+	for _, line := range strings.Split(string(data), "\n") {
+		if version, ok := strings.CutPrefix(line, "GO_VERSION="); ok {
+			return "go" + version
+		}
+	}
+	t.Fatal("Go pin is missing")
+	return ""
 }
 
 func nextGoPatch(t *testing.T, version string) string {
@@ -45,7 +51,7 @@ func TestReleaseBuildDoesNotSelectAmbientToolchain(t *testing.T) {
 	}
 	other := nextGoPatch(t, string(version))
 	dir := releaseBuildTree(t)
-	if err = os.WriteFile(filepath.Join(dir, ".oberth/pins/go-toolchain"), []byte(other+"\n"), 0644); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "hack/gate-pins"), []byte("GO_VERSION="+strings.TrimPrefix(other, "go")+"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `if [ "$*" != 'env GOVERSION' ]; then
@@ -57,7 +63,7 @@ exec "$REAL_GO" "$@"
 	output, err := buildScript(t, dir, map[string]string{
 		"REAL_GO": goTool, "GOTOOLCHAIN": other + "+auto", "GOPROXY": "off", "GOSUMDB": "off",
 	})
-	if err == nil || !strings.Contains(string(output), "Go toolchain differs;") || strings.Contains(string(output), "downloading") {
+	if err == nil || string(output) != "use go "+strings.TrimPrefix(other, "go")+"\n" {
 		t.Fatal("release attempted ambient compiler selection", err, string(output))
 	}
 	if _, err = os.Stat(filepath.Join(dir, "build.log")); !os.IsNotExist(err) {
@@ -67,11 +73,11 @@ exec "$REAL_GO" "$@"
 
 func TestReleaseBuildMissingToolchainPinHasOwnRefusal(t *testing.T) {
 	dir := releaseBuildTree(t)
-	if err := os.Remove(filepath.Join(dir, ".oberth/pins/go-toolchain")); err != nil {
+	if err := os.Remove(filepath.Join(dir, "hack/gate-pins")); err != nil {
 		t.Fatal(err)
 	}
 	output, err := buildScript(t, dir, nil)
-	if err == nil || !strings.Contains(string(output), "Go toolchain differs;") || strings.Contains(string(output), "cat:") {
+	if err == nil || string(output) != "Tool pins are missing; use the complete checkout.\n" {
 		t.Fatal("missing pin did not produce the script's refusal", err, string(output))
 	}
 	if _, err = os.Stat(filepath.Join(dir, "build.log")); !os.IsNotExist(err) {

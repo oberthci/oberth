@@ -28,10 +28,12 @@ func releaseBuildTree(t *testing.T) string {
 	copyFile(t, "../../internal/workflowpolicy/release-version.pattern", filepath.Join(dir, "internal/workflowpolicy/release-version.pattern"))
 	copyFile(t, "../../hack/release-bytes.sh", filepath.Join(dir, "hack/release-bytes.sh"))
 	copyFile(t, "../../go.mod", filepath.Join(dir, "go.mod"))
-	copyFile(t, "../../.oberth/pins/go-toolchain", filepath.Join(dir, ".oberth/pins/go-toolchain"))
+	for _, name := range []string{"gate-pins", "gate-tools.sh"} {
+		copyFile(t, "../../hack/"+name, filepath.Join(dir, "hack/"+name))
+	}
 	writeFixtureCommand(t, filepath.Join(dir, "bin/git"), "case \"$*\" in *--format=%cI*) printf '%s\\n' \"${COMMIT_DATE:-2026-11-17T12:34:56Z}\";; *status*) printf '%s' \"${DIRTY:-}\";; *) printf '%040d\\n' 0;; esac\n")
 	source := `case "$*" in
-  'env GOVERSION') printf '%s\n' "${TOOLCHAIN:-$(cat .oberth/pins/go-toolchain)}"; exit;;
+  'env GOVERSION') . hack/gate-pins; printf '%s\n' "${TOOLCHAIN:-go$GO_VERSION}"; exit;;
   'mod verify') exit;;
 esac
 printf '%s\n' "${GOCACHE:-shared}|$*" >> "$BUILD_LOG"
@@ -77,7 +79,7 @@ func TestReleaseBuildUsesTreeToolchainPin(t *testing.T) {
 			dir := releaseBuildTree(t)
 			output, err := buildScript(t, dir, map[string]string{"TOOLCHAIN": tc.version})
 			if tc.refused {
-				if err == nil || !strings.Contains(string(output), "Go toolchain differs;") || !strings.Contains(string(output), "Found Go: "+tc.version) || !strings.Contains(string(output), "Required Go: "+pin) {
+				if err == nil || string(output) != "use go "+strings.TrimPrefix(pin, "go")+"\n" {
 					t.Fatal("different toolchain accepted", err, string(output))
 				}
 				if _, err := os.Stat(filepath.Join(dir, "build.log")); !os.IsNotExist(err) {
@@ -118,7 +120,7 @@ func TestReleaseBuildUsesIndependentCaches(t *testing.T) {
 func TestReleaseBuildRefusesBeforeCompilation(t *testing.T) {
 	for _, tc := range []struct{ name, key, value, reason string }{
 		{"dirty", "DIRTY", " M source", "tree is dirty"},
-		{"toolchain", "TOOLCHAIN", nextGoPatch(t, releaseGoVersion(t)), "toolchain differs"},
+		{"toolchain", "TOOLCHAIN", nextGoPatch(t, releaseGoVersion(t)), "use go "},
 		{"output", "RELEASE_DIR", "base-image", "output exists"},
 		{"version", "VERSION", "v01.2.3", "version is invalid"},
 	} {

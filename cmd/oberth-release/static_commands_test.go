@@ -16,14 +16,14 @@ func TestStaticEntrypointsRunTheSameChecks(t *testing.T) {
 			writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `case "$*" in
 'env GOCACHE') printf '%s\n' "$PWD/.cache/go";;
 'env GOVERSION') printf 'go1.26.10\n';;
-*'version --short') cat hack/lint-version | sed 's/^v//';;
+*'version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}";;
 *'run '*./...) echo lint >> "$STATIC_LOG";;
 'test -count=1 -timeout=120s ./pkg/argoworkflow -run '*) echo examples >> "$STATIC_LOG";;
 *) exit 98;; esac
 `)
 			writeFixtureCommand(t, filepath.Join(dir, "bin/python3"), `if [ "${1:-}" = -I ]; then shift; fi
 case "$*" in
-*'hack/tools/go_tool.py lint version --short') cat hack/lint-version | sed 's/^v//';;
+*'hack/tools/go_tool.py lint version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}";;
 *'hack/tools/go_tool.py lint run --config .golangci.yml ./...') echo lint >> "$STATIC_LOG";;
 'hack/guards/run.py') echo guards >> "$STATIC_LOG";;
 '-m unittest discover -s hack -p test_docs.py') echo docs >> "$STATIC_LOG";;

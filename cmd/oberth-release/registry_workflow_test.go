@@ -145,7 +145,8 @@ done
 mkdir -p "$login_dir"
 printf fixture-login > "$login_dir/config.json"
 `)
-	writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `[ "$1 $2 $3 $4" = 'tool -modfile=hack/tools/crane.mod crane push' ] || exit 2
+	writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `if [ "$*" = 'env GOVERSION' ]; then . hack/gate-pins; printf 'go%s\n' "$GO_VERSION"; exit; fi
+[ "$1 $2 $3 $4" = 'tool -modfile=hack/tools/crane.mod crane push' ] || exit 2
 printf '%s\n' "$DOCKER_CONFIG" >> "$CRANE_CONFIG_LOG"
 [ "$(cat "$DOCKER_CONFIG/config.json")" = fixture-login ] || exit 3
 [ -d "$5" ] || exit 4

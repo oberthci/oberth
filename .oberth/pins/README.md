@@ -18,11 +18,11 @@ their run's work volume and verify it before building bytes; they use no shared
 base cache. Publish and read back a qualified pin before landing it, following
 [the base publication commands](../../hack/base-image/README.md).
 
-`go-toolchain` is the exact Go version required by `make build-bytes` and
-`make release-bytes`, matching the digest-pinned pipeline build image. It is
-checked against `go env GOVERSION`; it does not select a developer's Go toolchain.
-`build-bytes` fails if the Go version fixed by the workflows' build-image digest
-differs from this pin; that check keeps the two aligned.
+`hack/gate-pins` holds the exact Go and linter versions shared by all gates,
+including `make build-bytes` and `make release-bytes`. The shared preflight
+checks local versions and disables automatic Go toolchain selection.
+It also declares the coder gate's minimum Python version; the coder gate pins
+one compatible interpreter for its Python steps and Go-spawned contracts.
 
 The build's `store-check` init container copies the store executable from the
 same digest-pinned image as `storeNative.server.image` in the chart values.

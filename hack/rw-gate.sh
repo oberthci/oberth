@@ -19,11 +19,34 @@ for a in "$@"; do
 done
 [ -n "$WT" ] && [ -n "$BASE" ] || usage
 HELPER=$(dirname "$0")/rw_gate.py
-HELPER=$(python3 -I -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$HELPER")
 WT=$(git -C "$WT" rev-parse --show-toplevel) || { echo 'RESULT: FAIL'; exit 1; }
 BASE=$(git -C "$WT" rev-parse --verify --end-of-options "$BASE^{commit}") || { echo 'FAIL package-selection 0s'; echo 'RESULT: FAIL'; exit 1; }
 HEAD_SHA=$(git -C "$WT" rev-parse HEAD)
-PKGLIST=$(python3 -I "$HELPER" --packages "$WT" "$BASE") || { echo 'FAIL package-selection 0s'; echo 'RESULT: FAIL'; exit 1; }
+export GOTOOLCHAIN=local
+# Inherited test filters must not narrow selection or final package tests.
+export GOFLAGS='-p=2 -buildvcs=false'
+source "$WT/hack/gate-tools.sh"
+gate_tools go || exit 1
+gate_python || exit 1
+if [ "$DRY" = 1 ]; then
+    CACHE="$WT/.cache/rw-gate.DRY-RUN"
+else
+    mkdir -p "$WT/.cache"
+    CACHE=$(mktemp -d "$WT/.cache/rw-gate.XXXXXX")
+fi
+LOGS="$CACHE/logs"
+if [ "$DRY" = 0 ]; then
+    export GOTMPDIR="$CACHE/go" GOLANGCI_LINT_CACHE="$CACHE/lint"
+    mkdir -p "$GOTMPDIR" "$GOLANGCI_LINT_CACHE" "$LOGS" "$CACHE/bin"
+    # Go walk/contract tests and the linter wrapper also exec python3.
+    printf '#!/bin/bash\nexec %q "$@"\n' "$GATE_PYTHON" > "$CACHE/bin/python3"
+    chmod 700 "$CACHE/bin/python3"
+    export PATH="$CACHE/bin:$PATH"
+    trap 'find "$GOTMPDIR" "$GOLANGCI_LINT_CACHE" "$CACHE/bin" -depth -delete' EXIT
+    gate_tools check || exit 1
+fi
+HELPER=$("$GATE_PYTHON" -I -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$HELPER")
+PKGLIST=$("$GATE_PYTHON" -I "$HELPER" --packages "$WT" "$BASE") || { echo 'FAIL package-selection 0s'; echo 'RESULT: FAIL'; exit 1; }
 # Package names come from Git; use an array so paths with spaces stay intact.
 PKGS=()
 while IFS= read -r p; do
@@ -42,12 +65,6 @@ step() { # step <name> <command...>; run every step, preserving failures.
     log="$LOGS/$STEPS-$name.log"
     (cd "$WT" && "$@") >"$log" 2>&1 || rc=$?
     cat "$log"
-    if [ "$name" = lint ] && [ "$rc" != 0 ] &&
-        grep -q 'export data version .* greater than maximum supported version' "$log"; then
-        printf 'The pinned linter %s cannot decode this Go export data. Rerun with the repository Go toolchain:\n' "$(cat "$WT/hack/lint-version")"
-        printf 'RW_GATE_GO_ROOT=$(GOTOOLCHAIN=go%s go env GOROOT)\n' "$(sed -n 's/^go[[:space:]]//p' "$WT/go.mod")"
-        printf 'PATH="$RW_GATE_GO_ROOT/bin:$PATH" bash %q %q %q\n' "$WT/hack/rw-gate.sh" "$WT" "$BASE"
-    fi
     if [ "$rc" = 0 ]; then
         printf 'PASS %s %ss\n' "$name" "$((SECONDS - start))"
     else
@@ -58,24 +75,19 @@ step() { # step <name> <command...>; run every step, preserving failures.
 no_packages() { echo 'no changed Go packages'; }
 
 if [ "$DRY" = 1 ]; then
-    CACHE="$WT/.cache/rw-gate.DRY-RUN"
-else
-    mkdir -p "$WT/.cache"
-    CACHE=$(mktemp -d "$WT/.cache/rw-gate.XXXXXX")
-fi
-export GOTMPDIR="$CACHE/go" GOLANGCI_LINT_CACHE="$CACHE/lint"
-# Inherited -run, -skip or cached counts must not narrow the final package tests.
-export GOFLAGS='-p=2 -buildvcs=false'
-LOGS="$CACHE/logs"
-if [ "$DRY" = 1 ]; then
+    export GOTMPDIR="$CACHE/go" GOLANGCI_LINT_CACHE="$CACHE/lint"
     printf 'cd %q\n' "$WT"
+    printf 'export GOTOOLCHAIN=local\n'
     printf 'export GIT_CONFIG_GLOBAL=%q GIT_CONFIG_NOSYSTEM=%q\n' "$GIT_CONFIG_GLOBAL" "$GIT_CONFIG_NOSYSTEM"
     printf 'export GOTMPDIR=%q GOLANGCI_LINT_CACHE=%q GOFLAGS=%q\n' "$GOTMPDIR" "$GOLANGCI_LINT_CACHE" "$GOFLAGS"
     printf 'mkdir -p "$GOTMPDIR" "$GOLANGCI_LINT_CACHE"\n'
+    printf 'mkdir -p %q\n' "$CACHE/bin"
+    show printf '#!/bin/bash\nexec %q "$@"\n' "$GATE_PYTHON"
+    printf ' > %q\n' "$CACHE/bin/python3"
+    printf 'chmod 700 %q\n' "$CACHE/bin/python3"
+    printf 'export PATH=%q:"$PATH"\n' "$CACHE/bin"
+    printf 'bash hack/gate-tools.sh check\n'
 else
-    mkdir -p "$GOTMPDIR" "$GOLANGCI_LINT_CACHE" "$LOGS"
-    # Keep logs for the report; scratch and lint data belong only to this run.
-    trap 'find "$GOTMPDIR" "$GOLANGCI_LINT_CACHE" -depth -delete' EXIT
     printf 'GATE: head=%s base=%s logs=%s\n' "$HEAD_SHA" "$BASE" "$LOGS"
 fi
 step tree-clean bash -c 'status=$(git status --porcelain); if [ -n "$status" ]; then printf "%s\n" "$status"; exit 1; fi'

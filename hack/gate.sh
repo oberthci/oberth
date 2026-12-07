@@ -74,7 +74,9 @@ tool_paths=(
     hack/devloop/placeholder/main_test.go
     hack/gate.sh
     hack/history.py
-    hack/lint-version
+    hack/gate-pins
+    hack/gate-tools.sh
+    hack/test_check_pins.py
     hack/parity.sh
     hack/plans/parity.py
     hack/plans/policy.py

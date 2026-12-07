@@ -9,6 +9,8 @@ if ! command -v node >/dev/null; then
     printf 'ui-browser: FAIL (node is required when chromium is available)\n' >&2
     exit 1
 fi
+source hack/gate-tools.sh
+gate_tools go || exit 1
 node_major=$(node -p 'process.versions.node.split(".")[0]')
 if ((node_major < 22)); then
     export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--experimental-websocket"

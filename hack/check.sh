@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
+source hack/gate-tools.sh
+gate_tools "${1:-check}" || exit 1
 export GOTMPDIR=${GOTMPDIR:-$HOME/.cache/go-tmp}
 mkdir -p "$GOTMPDIR"
 source hack/steps.sh
@@ -47,12 +49,8 @@ vet() {
 }
 lint() {
     local pin tool
-    pin=$(cat hack/lint-version)
+    pin=$LINT_VERSION
     tool=${GOLANGCI_LINT:-$PWD/hack/lint-tool.sh}
-    if [[ $("$tool" version --short) != "${pin#v}" ]]; then
-        printf 'FAIL: require linter %s; install: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@%s\n' "$pin" "$pin" >&2
-        exit 1
-    fi
     local cache=${CHECK_LINT_CACHE:-}
     if [[ -z $cache ]]; then
         cache="${CHECK_CACHE_DIR:-$(go env GOCACHE)/oberth-check}/lint/$(go env GOVERSION)/$pin"
@@ -187,7 +185,7 @@ case ${1:-check} in
     test) init_check; lane plans plan_tests; lane vet vet; tails "${OBERTH_REQUIRE_HOLD_NAMESPACES:-0}" ;;
     store-check) store_check ;;
     lint) lint ;;
-    lint-selftest) run python3 -I hack/test_lint.py ;;
+    lint-selftest) run env GOLANGCI_LINT="${GOLANGCI_LINT:-$PWD/hack/lint-tool.sh}" python3 -I hack/test_lint.py ;;
     guards) guards ;;
     check)
         init_check

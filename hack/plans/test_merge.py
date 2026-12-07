@@ -28,8 +28,11 @@ class PlanMergeTests(unittest.TestCase):
         shutil.copyfile(ROOT / "hack/tools/go_tool.py", self.root / "hack/tools/go_tool.py")
         for name in ("Makefile", ".gitattributes"):
             shutil.copyfile(ROOT / name, self.root / name)
-        for name in ("check.sh", "steps.sh"):
+        for name in ("check.sh", "steps.sh", "gate-tools.sh", "gate-pins"):
             shutil.copyfile(ROOT / "hack" / name, self.root / "hack" / name)
+        self.linter = self.root / "hack/linter"
+        self.linter.write_text('#!/bin/sh\n. hack/gate-pins\nprintf "%s\\n" "${LINT_VERSION#v}"\n')
+        self.linter.chmod(0o700)
         self.git("init", "-q", "-b", "main")
         for field in ("user.name", "user.email"):
             self.git("config", field, self.root.name)
@@ -237,7 +240,8 @@ class PlanMergeTests(unittest.TestCase):
         self.assertNotEqual(0, check.returncode)
         self.assertIn("POLICY:", check.stderr)
         self.assertIn("stale spec digest", check.stderr)
-        check = self.run_command("make", "check", check=False)
+        with patch.dict(os.environ, {"GOLANGCI_LINT": str(self.linter)}):
+            check = self.run_command("make", "check", check=False)
         self.assertNotEqual(0, check.returncode)
         self.assertIn("stale spec digest", check.stderr)
         self.assertNotIn("go test", check.stdout)

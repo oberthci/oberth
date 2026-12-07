@@ -1,11 +1,17 @@
 # Development loop
 
-Install the pinned linter once:
+Gates read Go and linter versions from `hack/gate-pins` and refuse mismatches before work.
+The coder gate reads `PYTHON_MIN_VERSION` from `hack/gate-pins`, requires Python
+3.10 or newer, and pins one compatible `python3` or versioned Python on PATH for
+the whole invocation, including Go-spawned walk and contract tests. If none is
+available it refuses before tests; dry-run prints the same interpreter binding.
+Use that Go version on PATH. Install the pinned linter once:
 
 ```sh
 export GOTMPDIR="$HOME/.cache/go-tmp"
 mkdir -p "$GOTMPDIR"
-go install -p=2 -buildvcs=false github.com/golangci/golangci-lint/v2/cmd/golangci-lint@"$(cat hack/lint-version)"
+source hack/gate-pins
+go install -p=2 -buildvcs=false github.com/golangci/golangci-lint/v2/cmd/golangci-lint@"$LINT_VERSION"
 ```
 
 `make test` runs race-enabled unit tests; `make lint` checks `.golangci.yml`;

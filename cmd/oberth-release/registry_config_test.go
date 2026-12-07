@@ -60,7 +60,8 @@ func checkMissingRegistryConfig(t *testing.T, wf *wfv1.Workflow, binary, missing
 	if err := os.Symlink(binary, filepath.Join(dir, "shared/oberth-release")); err != nil {
 		t.Fatal(err)
 	}
-	writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `printf push > "$FIXTURE_ROOT/push.log"`)
+	writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `if [ "$*" = 'env GOVERSION' ]; then . hack/gate-pins; printf 'go%s\n' "$GO_VERSION"; exit; fi
+printf push > "$FIXTURE_ROOT/push.log"`)
 	values := workflowValues(dir)
 	values["DOCKER_CONFIG"] = filepath.Join(dir, "registry")
 	values["RELEASE_WIF_PROVIDER"] = "projects/123/locations/global/workloadIdentityPools/pool/providers/provider"

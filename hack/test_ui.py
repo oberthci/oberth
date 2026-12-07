@@ -16,12 +16,14 @@ class BrowserGate(unittest.TestCase):
         # The gate writes ignored output into its checkout; a pipeline step's checkout may be read-only.
         self.checkout = directory / 'checkout'
         (self.checkout / 'hack').mkdir(parents=True)
-        shutil.copyfile(root / 'hack/ui-check.sh', self.checkout / 'hack/ui-check.sh')
+        for name in ('ui-check.sh', 'gate-tools.sh', 'gate-pins'):
+            shutil.copyfile(root / 'hack' / name, self.checkout / 'hack' / name)
+        (directory / 'dirname').symlink_to(shutil.which('dirname'))
         if browser:
             executable = directory / 'chromium'
             executable.write_text('#!/bin/sh\nexit 0\n')
             executable.chmod(0o755)
-        for name, source in (commands or {}).items():
+        for name, source in {'go': '#!/bin/sh\necho go1.26.10\n', **(commands or {})}.items():
             executable = directory / name
             executable.write_text(source)
             executable.chmod(0o755)
@@ -40,6 +42,18 @@ class BrowserGate(unittest.TestCase):
         result = self.run_gate(True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn('node is required', result.stderr)
+
+    def test_browser_gate_refuses_unpinned_go_before_compilation(self):
+        result = self.run_gate(True, {
+            'node': '#!/bin/sh\necho 22\n',
+            'go': '#!/bin/sh\necho go1.27.3\n',
+            'mkdir': '#!/bin/sh\nexec /bin/mkdir "$@"\n',
+            'cat': '#!/bin/sh\nexec /bin/cat "$@"\n',
+            'timeout': '#!/bin/sh\necho unexpected work\n',
+        })
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertEqual('use go 1.26.10\n', result.stderr)
+        self.assertNotIn('unexpected work', result.stdout)
 
     def test_hard_limit_reports_the_stalled_step_and_uses_ignored_output(self):
         result = self.run_gate(True, {

@@ -8,7 +8,6 @@ refuse_source() {
 commit=$(git rev-parse --verify HEAD 2>/dev/null) || refuse_source
 source_date=$(git -c log.showSignature=false show -s --format=%cI "$commit" 2>/dev/null) || refuse_source
 source_status=$(git status --porcelain 2>/dev/null) || refuse_source
-export GOTOOLCHAIN=local
 export GOTMPDIR=${GOTMPDIR:-$HOME/.cache/go-tmp}
 export TMPDIR=$GOTMPDIR
 mkdir -p "$GOTMPDIR"
@@ -21,13 +20,8 @@ version_pattern=$(cat internal/workflowpolicy/release-version.pattern) || { echo
 [[ $version =~ $version_pattern ]] || { echo 'Release version is invalid; use vX.Y.Z, vX.Y.Z-rN or vX.Y.Z-rc.N (N >= 1).' >&2; exit 1; }
 [[ ! -e $output ]] || { echo 'Release output exists; choose an empty output path.' >&2; exit 1; }
 [[ -z $source_status ]] || { echo 'Release tree is dirty; commit or remove local changes first.' >&2; exit 1; }
-pinned=$(cat .oberth/pins/go-toolchain 2>/dev/null || true)
-found=$(go env GOVERSION 2>/dev/null) || found=unavailable
-if [[ -z $pinned || $found != "$pinned" ]]; then
-    printf '%s\n' 'Go toolchain differs; use the version in .oberth/pins/go-toolchain.' >&2
-    printf 'Found Go: %s\nRequired Go: %s\n' "${found:-unavailable}" "${pinned:-missing .oberth/pins/go-toolchain}" >&2
-    exit 1
-fi
+source hack/gate-tools.sh
+gate_tools go || exit 1
 if [[ $mode = reproduce && ( -z ${RELEASE_CACHE_A:-} || -z ${RELEASE_CACHE_B:-} ) ]]; then
     echo 'Release caches are missing; set RELEASE_CACHE_A and RELEASE_CACHE_B.' >&2
     exit 1

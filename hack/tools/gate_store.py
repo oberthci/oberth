@@ -10,13 +10,16 @@ import unittest
 class StoreCheck(unittest.TestCase):
     def run_gate(self, *, bao=True, result="pass", target="store-check"):
         root = Path(__file__).resolve().parents[2]
+        pins = dict(line.split("=", 1) for line in (root / "hack/gate-pins").read_text().splitlines())
         with tempfile.TemporaryDirectory(dir=os.environ.get("GOTMPDIR")) as tmp:
             binary = Path(tmp)
             for name in ("bash", "dirname", "env", "mkdir", "mktemp", "cat", "find"):
                 (binary / name).symlink_to(shutil.which(name))
             bodies = {
                 "python3": "exit 0\n",
-                "go": 'printf "GOFLAGS=%s\\n" "$GOFLAGS"\n'
+                "linter": 'echo ' + pins["LINT_VERSION"].removeprefix("v") + '\n',
+                "go": 'if [ "$*" = "env GOVERSION" ]; then echo go' + pins["GO_VERSION"] + '; exit; fi\n'
+                      'printf "GOFLAGS=%s\\n" "$GOFLAGS"\n'
                       'case "$*" in *TestComposedStoreRefusesConditionedPathFromBranchPod*) ;; *) exit 23 ;; esac\n',
             }
             if bao:
@@ -32,7 +35,8 @@ class StoreCheck(unittest.TestCase):
                 path.write_text("#!/bin/sh\n" + body)
                 path.chmod(0o700)
             return subprocess.run([shutil.which("make"), target], cwd=root,
-                                  env=dict(os.environ, PATH=str(binary), GOTMPDIR=tmp),
+                                  env=dict(os.environ, PATH=str(binary), GOTMPDIR=tmp,
+                                           GOLANGCI_LINT=str(binary / "linter")),
                                   text=True, capture_output=True, timeout=30)
 
     def test_store_check_passes_tag_through_fixture_rebuild(self):

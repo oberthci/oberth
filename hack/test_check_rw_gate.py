@@ -38,6 +38,8 @@ class CoderGate(unittest.TestCase):
         self.tmp = temporary.name
         self.repo = Path(self.tmp) / "work tree"
         self.repo.mkdir()
+        for name in ("hack/gate-tools.sh", "hack/gate-pins"):
+            self.write(name, (ROOT / name).read_text())
         self.git("init", "-q")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.test")
@@ -200,9 +202,9 @@ class CoderGate(unittest.TestCase):
         self.assertIn("RESULT: FAIL", result.stdout)
 
     def fake_environment(self, fail="", lint_version=None, probe_git=False):
-        pin = (ROOT / "hack/lint-version").read_text().strip().removeprefix("v")
+        pin = (ROOT / "hack/gate-pins").read_text().split("LINT_VERSION=", 1)[1].splitlines()[0].strip().removeprefix("v")
         lint_version = pin if lint_version is None else lint_version
-        for name in ("Makefile", "hack/check.sh", "hack/steps.sh", "hack/lint-version", "go.mod"):
+        for name in ("Makefile", "hack/check.sh", "hack/steps.sh", "hack/gate-tools.sh", "hack/gate-pins", "go.mod"):
             self.write(name, (ROOT / name).read_text())
         self.commit("Gate command fixtures")
         binary = Path(self.tmp) / "bin"
@@ -217,8 +219,14 @@ class CoderGate(unittest.TestCase):
                  " print('host git configuration leaked or local configuration lost', file=sys.stderr); sys.exit(17)\n"
                  ) if probe_git else ""
         body = (f"#!{sys.executable}\nimport json, os, pathlib, subprocess, sys\n"
+                "if pathlib.Path(sys.argv[0]).name.startswith('python3') and len(sys.argv) == 5 and sys.argv[1:3] == ['-I', '-c'] and 'sys.version_info' in sys.argv[3]:\n"
+                " print(os.path.abspath(sys.argv[0])); sys.exit(0)\n"
                 "if any('rw_gate.py' in a for a in sys.argv) or '-c' in sys.argv:\n"
                 f" os.execv({sys.executable!r}, [{sys.executable!r}, *sys.argv[1:]])\n"
+                "if pathlib.Path(sys.argv[0]).name == 'go' and sys.argv[1:] == ['env', 'GOVERSION']:\n"
+                " print('go1.26.10'); sys.exit(0)\n"
+                "if pathlib.Path(sys.argv[0]).name == 'golangci-lint' and sys.argv[1:] == ['version', '--short']:\n"
+                f" print({lint_version!r}); sys.exit(0)\n"
                 f"{probe}"
                 f"with open({str(log)!r}, 'a') as log:\n"
                 " log.write(json.dumps([pathlib.Path(sys.argv[0]).name, sys.argv[1:], "
@@ -251,7 +259,7 @@ class CoderGate(unittest.TestCase):
         result = self.gate(env=env)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         probes = [json.loads(line) for line in (Path(self.tmp) / "git-probes.jsonl").read_text().splitlines()]
-        self.assertEqual(9, len(probes))
+        self.assertEqual(8, len(probes))
         for tool, args, observed, global_path, no_system in probes:
             with self.subTest(tool=tool, args=args):
                 self.assertEqual([1, 1, 0], observed)
@@ -271,9 +279,9 @@ class CoderGate(unittest.TestCase):
         self.assertIn("PASS attribution", result.stdout)
         self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
         calls = [json.loads(line) for line in log.read_text().splitlines()]
-        self.assertEqual(9, len(calls))
+        self.assertEqual(8, len(calls))
         self.assertEqual(["test", "-race", "-count=1", "./p"], calls[0][1])
-        self.assertEqual([["version", "--short"], ["run", "--config", ".golangci.yml", "./..."]],
+        self.assertEqual([["run", "--config", ".golangci.yml", "./..."]],
                          [args for tool, args, *_ in calls if tool == "golangci-lint"])
         for _, _, scratch, lint, flags in calls:
             self.assertTrue(flags.startswith("-p=2 -buildvcs=false"), flags)
@@ -286,28 +294,19 @@ class CoderGate(unittest.TestCase):
     def test_lint_override_must_match_existing_version_contract(self):
         env, log = self.fake_environment(lint_version="2.8.0")
         result = self.gate(env=env)
-        pin = (ROOT / "hack/lint-version").read_text().strip()
+        pin = (ROOT / "hack/gate-pins").read_text().split("LINT_VERSION=", 1)[1].splitlines()[0].strip()
         self.assertEqual(1, result.returncode, result.stdout)
-        self.assertIn(f"require linter {pin}", result.stdout)
-        self.assertIn("FAIL lint", result.stdout)
-        self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
-        calls = [json.loads(line) for line in log.read_text().splitlines()]
-        self.assertFalse(any(tool == "golangci-lint" and "run" in args for tool, args, *_ in calls))
+        self.assertEqual(f"install golangci-lint {pin}\n", result.stderr)
+        self.assertFalse(log.exists())
         control = subprocess.run(["make", "lint"], cwd=self.repo, env=make_env(env),
                                  text=True, capture_output=True, timeout=30)
         self.assertNotEqual(0, control.returncode)
-        self.assertIn(f"require linter {pin}", control.stderr)
+        self.assertIn(f"install golangci-lint {pin}", control.stderr)
 
-    def test_lint_export_data_failure_names_compatible_toolchain(self):
+    def test_lint_analysis_failure_still_continues_other_steps(self):
         env, _ = self.fake_environment(fail="export-data")
         result = self.gate(env=env)
         self.assertEqual(1, result.returncode, result.stdout)
-        pin = (ROOT / "hack/lint-version").read_text().strip()
-        version = next(line.split()[1] for line in (ROOT / "go.mod").read_text().splitlines()
-                       if line.startswith("go "))
-        self.assertIn(f"pinned linter {pin}", result.stdout)
-        self.assertIn(f"RW_GATE_GO_ROOT=$(GOTOOLCHAIN=go{version} go env GOROOT)", result.stdout)
-        self.assertIn('PATH="$RW_GATE_GO_ROOT/bin:$PATH" bash ', result.stdout)
         self.assertIn("FAIL lint", result.stdout)
         self.assertIn("PASS attribution", result.stdout)
 
@@ -394,10 +393,13 @@ class MakeTargets(unittest.TestCase):
                               "sys.exit(7 if '-s' in sys.argv and sys.argv[sys.argv.index('-s') + 1] == 'hack' else 0)\n")
             python.chmod(0o755)
             go = binary / "go"
-            go.write_text("#!/bin/sh\nexit 99\n")
+            go.write_text('#!/bin/sh\nif [ "$*" = "env GOVERSION" ]; then echo go1.26.10; exit; fi\nexit 99\n')
             go.chmod(0o755)
             env = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH'],
-                       GOTMPDIR=directory, CHECK_ARTIFACTS=str(binary / 'artifacts'))
+                       GOTMPDIR=directory, CHECK_ARTIFACTS=str(binary / 'artifacts'),
+                       GOLANGCI_LINT=str(binary / "lint"))
+            (binary / "lint").write_text("#!/bin/sh\necho 2.12.2\n")
+            (binary / "lint").chmod(0o755)
             for target in ("test", "check"):
                 log.write_text("")
                 result = subprocess.run(["make", target], cwd=ROOT, env=make_env(env),

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
-export GOTOOLCHAIN=local
+source hack/gate-tools.sh
+gate_tools go || exit 1
 export GOTMPDIR=${GOTMPDIR:-$HOME/.cache/go-tmp}
 export TMPDIR=$GOTMPDIR
 mkdir -p "$GOTMPDIR"

@@ -207,9 +207,10 @@ exec "$@"
 	writeFixtureCommand(t, filepath.Join(dir, "bin/git"), `[ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_SECRETS_DIR:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
 echo diff >> "$STATIC_LOG"
 `)
-	writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `[ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_SECRETS_DIR:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
+	writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `if [ "$*" = 'env GOVERSION' ]; then . hack/gate-pins; printf 'go%s\n' "$GO_VERSION"; exit; fi
+[ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_SECRETS_DIR:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
 [ -z "${GIT_CONFIG_KEY_1:-}${GIT_CONFIG_VALUE_1:-}${GIT_CONFIG_KEY_2:-}${GIT_CONFIG_VALUE_2:-}" ] || exit 94
-case "$*" in *'version --short') cat hack/lint-version | sed 's/^v//';;
+case "$*" in *'version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}";;
  *'run '*./...) [ "$GOTMPDIR" = "$FIXTURE_ROOT/tmp" ] && [ "$TMPDIR" = "$GOTMPDIR" ] && [ "$GOLANGCI_LINT_CACHE" = "$FIXTURE_ROOT/cache/golangci-lint" ] || exit 93
   echo lint >> "$STATIC_LOG";;
  'test -count=1 -timeout=120s ./pkg/argoworkflow -run '*) echo examples >> "$STATIC_LOG";;
@@ -220,7 +221,7 @@ case "$*" in *'version --short') cat hack/lint-version | sed 's/^v//';;
 if [ "${1:-}" = -I ]; then shift; fi
 case "$*" in
  *'hack/tools/go_tool.py lint version --short') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
-  cat hack/lint-version | sed 's/^v//';;
+  . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}";;
  *'hack/tools/go_tool.py lint run --config .golangci.yml ./...') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
   [ "$GOTMPDIR" = "$FIXTURE_ROOT/tmp" ] && [ "$TMPDIR" = "$GOTMPDIR" ] && [ "$GOLANGCI_LINT_CACHE" = "$FIXTURE_ROOT/cache/golangci-lint" ] || exit 93; echo lint >> "$STATIC_LOG";;
  'hack/guards/run.py') [ "${OBERTH_GUARDS_NAMES_FILE:-}" = "$EXPECTED_NAMES" ] && [ -s "$OBERTH_GUARDS_NAMES_FILE" ] || exit 97

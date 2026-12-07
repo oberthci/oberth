@@ -266,9 +266,9 @@ class CheckFlow(unittest.TestCase):
         directory.mkdir()
         (directory / "hack").mkdir()
         (directory / "bin").mkdir()
-        for name in ("check.sh", "steps.sh", "check_go.py"):
+        for name in ("check.sh", "steps.sh", "check_go.py", "gate-tools.sh"):
             shutil.copyfile(ROOT / "hack" / name, directory / "hack" / name)
-        (directory / "hack/lint-version").write_text("v2.8.0\n")
+        (directory / "hack/gate-pins").write_text("GO_VERSION=1.26.10\nLINT_VERSION=v2.8.0\n")
         (directory / "hack/ui-check.sh").write_text('#!/bin/bash\npython3 ui\n')
         (directory / "block.py").write_text(BLOCK)
         (directory / "runner.py").write_text(RUNNER)
@@ -513,10 +513,11 @@ class CheckSpeed(unittest.TestCase):
         self.assertEqual(first, lint(), "trusted worktrees did not share the analysis cache")
         self.assertTrue(marker.exists())
         env["PROBE_GO_VERSION"] = "go1.27.0"
+        (directory / "hack/gate-pins").write_text("GO_VERSION=1.27.0\nLINT_VERSION=v2.8.0\n")
         newer_go = lint()
         self.assertNotEqual(first, newer_go)
         env["PROBE_LINT_VERSION"] = "2.9.0"
-        (directory / "hack/lint-version").write_text("v2.9.0\n")
+        (directory / "hack/gate-pins").write_text("GO_VERSION=1.27.0\nLINT_VERSION=v2.9.0\n")
         self.assertNotEqual(newer_go, lint())
         env["GOLANGCI_LINT_CACHE"] = str(directory / "caller-cache")
         self.assertEqual(Path(env["GOLANGCI_LINT_CACHE"]), lint())

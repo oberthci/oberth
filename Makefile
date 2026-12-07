@@ -18,7 +18,7 @@ dev:
 	@bash hack/dev.sh
 
 deadcode:
-	@source hack/steps.sh; python3 -I hack/guards/run.py deadcode
+	@source hack/gate-tools.sh; gate_tools go || exit 1; source hack/steps.sh; python3 -I hack/guards/run.py deadcode
 
 release-bytes:
 	@bash hack/release-bytes.sh reproduce

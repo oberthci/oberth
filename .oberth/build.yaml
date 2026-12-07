@@ -63,6 +63,8 @@ spec:
         command: [bash, -ec]
         args:
           - |
+            source hack/gate-tools.sh
+            gate_tools go
             mkdir -p "$GOTMPDIR"
             candidate=$(git rev-parse HEAD | python3 -c 'import sys; print("v0.0." + str(int(sys.stdin.read().strip()[:15], 16)))')
             if [ "$TARGET" = test ]; then
@@ -96,6 +98,8 @@ spec:
         command: [bash, -ec]
         args:
           - |
+            source hack/gate-tools.sh
+            gate_tools go
             mkdir -p "$GOTMPDIR"
             bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$RELEASE_SHARED/store-git"
             export OBERTH_TEST_GIT="$RELEASE_SHARED/store-git/git"

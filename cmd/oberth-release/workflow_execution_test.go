@@ -27,7 +27,7 @@ func workflowFixture(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"Makefile", "hack/check.sh", "hack/steps.sh", "hack/lint-tool.sh", "hack/lint-version", "hack/release.sh", "hack/static.sh"} {
+	for _, name := range []string{"Makefile", "hack/check.sh", "hack/steps.sh", "hack/gate-tools.sh", "hack/lint-tool.sh", "hack/gate-pins", "hack/release.sh", "hack/static.sh"} {
 		copyFile(t, "../../"+name, filepath.Join(dir, name))
 	}
 	writeFixtureCommand(t, filepath.Join(dir, "bin/python3"), `if [ "$1" = -c ]; then exec "`+fixtureExecutable(t, "python3")+`" "$@"; fi
@@ -55,7 +55,7 @@ exit 1
 	}
 	body = []byte(strings.Replace(string(body), "case \"$*\" in", `case "$*" in
   'list ./...'|'run -race ../../hack/checkfixture/main.go '*|'tool test2json '*|'test -json '*|'-C test/ordering test -json '*) exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" "$@";;
-  *'version --short') cat hack/lint-version | sed 's/^v//'; exit;;
+  *'version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}"; exit;;
   'env GOARCH') echo amd64; exit;;
   'test '*) printf '%s' "${OBERTH_TEST_GIT:-}" > "$FIXTURE_ROOT/test-git"; exit;;
   '-C test/ordering test -race -count=1 -timeout=10m ./...') printf '%s' "${OBERTH_TEST_GIT:-}" > "$FIXTURE_ROOT/ordering-test-git"; exit;;
