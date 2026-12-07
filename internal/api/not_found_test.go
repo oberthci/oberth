@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -131,5 +132,82 @@ func checkLookupTransports(t *testing.T, f *fixture, problem *publicerr.Error) {
 			}
 			assertLookupRefusal(t, body, problem, want)
 		}
+	}
+}
+
+type issueRowWire struct {
+	ID    int64
+	Error *struct {
+		Code                   publicerr.Code
+		Reason, Remedy, Detail string
+	}
+	Issue *model.Issue
+}
+
+func TestNotFoundIssueManyRowsPreserveOtherResults(t *testing.T) {
+	missing := publicerr.New(publicerr.NotFound, "Issue not found.", "Select a visible issue.", nil)
+	missing.Detail = "Existing detail."
+	conflict := publicerr.New(publicerr.Conflict, "Issue changed.", "Read it again.", nil)
+	conflict.Detail = "Conflict detail."
+	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
+		b.IssueGetMany.Handler = &fake.Handler[apicontract.IssueGetManyArgs, apicontract.IssueManyResult]{Value: apicontract.IssueManyResult{Issues: []apicontract.IssueResult{
+			{ID: 1, Error: missing}, {ID: 2, Error: conflict}, {ID: 3, Issue: &model.Issue{ID: 3, Title: "Visible issue"}},
+		}}}
+	})
+	for range 2 {
+		w := rpc(f, "issue_get_many", map[string]any{"ids": []int64{1, 2, 3}})
+		var wire struct {
+			Result struct {
+				Content           []struct{ Text string }
+				StructuredContent json.RawMessage
+				IsError           bool
+			}
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &wire); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != 200 || wire.Result.IsError || len(wire.Result.Content) != 1 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		if wire.Result.Content[0].Text != string(wire.Result.StructuredContent) {
+			t.Fatal("text and structured batch results differ")
+		}
+		var batch struct{ Issues []issueRowWire }
+		if err := json.Unmarshal(wire.Result.StructuredContent, &batch); err != nil {
+			t.Fatal(err)
+		}
+		assertBatchOtherRows(t, batch.Issues, conflict)
+		assertBatchMissingRow(t, batch.Issues[0], missing)
+	}
+	if missing.Detail != "Existing detail." || conflict.Detail != "Conflict detail." {
+		t.Fatal("shared batch errors mutated")
+	}
+}
+
+func assertBatchMissingRow(t *testing.T, row issueRowWire, missing *publicerr.Error) {
+	t.Helper()
+	if row.ID != 1 || row.Error == nil {
+		t.Fatal("missing refused row", row)
+	}
+	e := row.Error
+	if e.Code != publicerr.NotFound || e.Reason != missing.Reason() || e.Remedy != missing.Remedy() || e.Detail != "Existing detail.\nServer: \"http://example.com\"\nIdentity: \"operator\"" {
+		t.Fatalf("missing batch lookup diagnostics: %+v", e)
+	}
+}
+
+func assertBatchOtherRows(t *testing.T, rows []issueRowWire, conflict *publicerr.Error) {
+	t.Helper()
+	if len(rows) != 3 {
+		t.Fatal("batch row count changed", len(rows))
+	}
+	second, third := rows[1], rows[2]
+	if second.ID != 2 || second.Error == nil {
+		t.Fatal("missing conflict row", second)
+	}
+	if second.Error.Detail != conflict.Detail || second.Error.Code != publicerr.Conflict {
+		t.Fatal("conflict row changed", second)
+	}
+	if third.ID != 3 || third.Error != nil || third.Issue == nil || third.Issue.Title != "Visible issue" {
+		t.Fatal("visible row changed", third)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 )
@@ -99,6 +100,15 @@ func (s *Server) toolResponse(ctx context.Context, reply toolReply, traces ...*D
 	traceOutcome(traces, Complete)
 	if reply.err != nil {
 		return s.toolFailure(ctx, reply.err, traces...)
+	}
+	if batch, ok := reply.value.(apicontract.IssueManyResult); ok {
+		batch.Issues = slices.Clone(batch.Issues)
+		for i := range batch.Issues {
+			if batch.Issues[i].Error != nil {
+				batch.Issues[i].Error = lookupDetail(ctx, batch.Issues[i].Error)
+			}
+		}
+		reply.value = batch
 	}
 	data, err := encodeBounded(reply.value, reply.limit)
 	if err != nil {

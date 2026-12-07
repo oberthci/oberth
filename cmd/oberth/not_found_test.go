@@ -30,3 +30,21 @@ func TestNotFoundCLIDetailNamesServerAndIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestNotFoundCLIBatchDetailNamesServerAndIdentity(t *testing.T) {
+	missing := publicerr.New(publicerr.NotFound, "The requested issue was not found.", "Select a visible issue.", nil)
+	b := fake.Bindings()
+	b.IssueGetMany.Handler = &fake.Handler[apicontract.IssueGetManyArgs, apicontract.IssueManyResult]{Value: apicontract.IssueManyResult{Issues: []apicontract.IssueResult{{ID: 1, Error: missing}}}}
+	app, out, diag := fixture(t, b)
+	if code := app.run(t.Context(), []string{"issue", "get", "many", "[1]", "--detail"}); code != 0 || diag.Len() != 0 {
+		t.Fatal(code, out.String(), diag.String())
+	}
+	for _, want := range []string{missing.Reason(), `Server: "https://127.0.0.1"`, `Identity: "operator"`} {
+		if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), want) {
+			t.Fatalf("missing %q: %s", want, out.String())
+		}
+	}
+	if missing.Detail != "" {
+		t.Fatal("shared batch error mutated", missing.Detail)
+	}
+}

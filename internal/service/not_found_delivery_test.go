@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/api"
 	apifake "github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -30,13 +31,14 @@ func TestNotFoundDeliveryDoesNotRevealExistence(t *testing.T) {
 				{"run_logs", `{"id":"` + id + `"}`, "/api/runs/" + id + "/logs"},
 				{"run_wait", `{"id":"` + id + `","until":"finished"}`, ""},
 				{"issue_get", `{"id":1}`, "/api/issues/1"},
+				{"issue_get_many", `{"ids":[1]}`, ""},
 				{"issue_append", `{"id":1,"text":"edit"}`, ""},
 				{"issue_update", `{"id":1}`, ""},
 				{"issue_lock", `{"id":1}`, ""},
 				{"issue_close", `{"id":1}`, ""},
 				{"issue_delete", `{"id":1}`, ""},
 			} {
-				bodies := map[string]string{"MCP": scopeMCPBody(t, scopedMCPRequest(server, query.tool, query.args))}
+				bodies := map[string]string{"MCP": notFoundMCPBody(t, server, query.tool, query.args)}
 				if query.path != "" {
 					response := scopedHTTPRequest(server, "GET", query.path, "")
 					if response.Code != 404 {
@@ -100,4 +102,25 @@ func seedNotFoundLocation(t *testing.T, p *peopleFixture, location, id string) {
 			t.Fatal(issue.ID, err)
 		}
 	}
+}
+
+func notFoundMCPBody(t *testing.T, server *api.Server, tool, args string) string {
+	t.Helper()
+	body := scopeMCPBody(t, scopedMCPRequest(server, tool, args))
+	if tool != "issue_get_many" {
+		return body
+	}
+	var batch struct {
+		Issues []struct {
+			ID    int64
+			Error json.RawMessage
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &batch); err != nil {
+		t.Fatal(err)
+	}
+	if len(batch.Issues) != 1 || batch.Issues[0].ID != 1 || len(batch.Issues[0].Error) == 0 {
+		t.Fatal(body)
+	}
+	return string(batch.Issues[0].Error)
 }
