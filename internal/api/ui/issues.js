@@ -80,8 +80,8 @@ function issuesScreen(view, id) {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
   let [page] = await Promise.all([readIssuePage(choice, signal), view.discovery]);
   if (signal.aborted) return;
-  const milestone = page.milestones.find(item => String(item.id) === choice.milestone);
-  if (milestone?.counts.open === 0 && milestone.counts.closed > 0 && choice.state !== "closed") {
+  const milestone = page.milestones.find(item => String(item.id) === choice.milestone), counts = milestone?.counts || page.counts;
+  if (milestone && counts.open === 0 && counts.closed > 0 && choice.state !== "closed") {
    query.set("state", "closed");
    for (const key of ["work_status", "stale", "before", "after"]) query.delete(key);
    Object.assign(choice, issueChoice(query));

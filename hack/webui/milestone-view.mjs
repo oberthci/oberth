@@ -30,6 +30,17 @@ export async function milestoneView(client) {
   const selectedCapture = await client.cdp('Page.captureScreenshot', {format:'png'});
   await writeFile(client.artifacts + '/MSVIEW-selected.png', Buffer.from(selectedCapture.data, 'base64'));
 
+  await deadline('select closed milestone without progress', () => client.evaluate(`new Promise(resolve=>{
+   const old=document.querySelector('.milestones').firstChild;
+   const observer=new MutationObserver(()=>{if(document.querySelector('.milestones').firstChild!==old){observer.disconnect();resolve();}});
+   observer.observe(document.querySelector('main'),{subtree:true,childList:true});
+   workspaceData.milestones[0].state='closed';delete workspaceData.milestones[0].counts;
+   history.replaceState(null,'','/issues?milestone=7');
+   [...document.querySelectorAll('button')].find(button=>button.textContent==='Reload').click();
+  })`));
+  const withoutProgress = await metrics();
+  check(withoutProgress.chip === 'closed 2' && withoutProgress.issues.length === 2, 'closed milestone without progress did not select closed issues');
+
   step('2 milestone page title');
   await load('/issues?milestone=7&state=closed');
   check((await metrics()).title === 'Release <ready>', 'milestone title missing');
@@ -64,7 +75,7 @@ export async function milestoneView(client) {
     })()`);
     check(layout.names.slice(0,3).join('|') === 'All open issues|No milestone|Closed milestones' && layout.picker.slice(0,3).join('|') === layout.names.slice(0,3).join('|'), 'special filters are not pinned');
     check(layout.filters.every(style=>style.color !== layout.named.color && style.background !== layout.named.background) && layout.named.border === '1px', 'special filters lack quieter style or divider');
-    check(!layout.overflow && (!layout.sidebar || layout.heights.every(height=>height <= 38)), 'milestone rows wrap or overflow');
+    check(!layout.overflow && (!layout.sidebar || layout.heights.every(height=>height === 37)), 'milestone rows wrap or overflow');
     results.push({point:5,width,palette});
    }
   }
@@ -79,6 +90,7 @@ export async function milestoneView(client) {
    const observer=new MutationObserver(()=>{if(document.querySelector('.milestones').firstChild!==old){observer.disconnect();resolve();}});
    observer.observe(document.querySelector('main'),{subtree:true,childList:true});
    workspaceData.milestones[0].state='closed';
+   delete workspaceData.milestones[0].counts;
    [...document.querySelectorAll('button')].find(button=>button.textContent==='Reload').click();
   })`));
   check(await client.evaluate(`!document.querySelector('.milestone-row[href*="milestone=7"]') && ![...document.querySelector('.milestone-picker').options].some(option=>new URL(option.value,location.href).searchParams.get('milestone')==='7')`), 'closed milestone remains among named choices');

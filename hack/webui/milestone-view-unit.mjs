@@ -13,7 +13,7 @@ function element(tag, attrs = {}) {
 const find = (node, predicate) => [node, ...(node.children || []).filter(child => typeof child === 'object').flatMap(child => find(child, predicate))].filter(predicate);
 const hasClass = name => node => (node.attrs?.class || '').split(' ').includes(name);
 async function screen(search = '', {open = 0, closed = 2, state = 'open'} = {}) {
- const milestone = {id: 7, title: 'Release <ready>', state, counts: {open, closed}},
+ const milestone = {id: 7, title: 'Release <ready>', state, ...(state === 'open' ? {counts: {open, closed}} : {})},
   child = {id: 8, title: 'Child', state: 'open', milestone: 7, counts: {open: 1, closed: 0}};
  const reads = [], box = {URLSearchParams, main: element('main'), document: {createElement: element},
   location: {search}, upstreamURL: path => path, fullTime: value => value, get: async () => ({}),
@@ -35,8 +35,8 @@ async function screen(search = '', {open = 0, closed = 2, state = 'open'} = {}) 
 }
 
 test('1 finished milestone selects closed issues and clears incompatible chips/cursors', async () => {
- for (const search of ['?milestone=7', '?milestone=7&work_status=active&stale=true&before=30&query=Delivered&label=ready&repo=origin/team/api&upstreams=origin']) {
-  const {box, reads, nodes} = await screen(search);
+ for (const [search, state] of [['?milestone=7', 'open'], ['?milestone=7', 'closed'], ['?milestone=7&work_status=active&stale=true&before=30&query=Delivered&label=ready&repo=origin/team/api&upstreams=origin', 'open']]) {
+  const {box, reads, nodes} = await screen(search, {state});
   assert.equal(nodes(hasClass('chip')).find(node => node.attrs['aria-current'] === 'true').textContent, 'closed 2');
   assert.equal(nodes(node => node.tag === 'a' && node.attrs['data-key']).length, 2);
   const query = new URLSearchParams(box.location.search);

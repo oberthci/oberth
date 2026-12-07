@@ -56,7 +56,7 @@
 .milestones .row, .issue-fields .row, .issue-activity .row { padding-block: 7px; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .milestone-row { color: var(--fg); }
 .milestone-filter { color: var(--muted); background: var(--panel2); }
-.milestone-filter + .milestone-row:not(.milestone-filter) { border-top: 1px solid var(--edge); }
+.milestone-filter + .milestone-row:not(.milestone-filter) { border-top: 1px solid var(--edge); padding-top: 6px; }
 .milestone-row.child .milestone-name { padding-left: 16px; }
 .milestone-row[aria-current="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .milestone-count { color: var(--muted); text-align: right; }
