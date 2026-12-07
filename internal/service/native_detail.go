@@ -72,16 +72,16 @@ func infrastructureDescription(cause string) string {
 	return ""
 }
 
-// Public run detail uses typed facts and the bounded, redacted failure capture.
+// Scoped run detail uses typed facts; only admins receive captured prose.
 // Neither an unscoped actor nor an opaque retained string permits raw disclosure.
-func projectNativeSummary(v *stepmodel.RunSummary) {
+func projectNativeSummary(v *stepmodel.RunSummary, admin bool, workflowUID string) {
 	v.Timing = nil
 	reason := safeNativeReason(v.DisplayReason)
 	v.DisplayReason = reason
 	if v.Status == stepmodel.RunPassed && stepmodel.NativeWait(v.DisplayReason) {
 		v.DisplayReason, v.Diagnostic = "", nil
 	}
-	v.Detail, v.Diagnostic = projectRunNativeDetail(v.Detail, v.Diagnostic, v.FinishedAt)
+	v.Detail, v.Diagnostic = projectRunNativeDetail(v.Detail, v.Diagnostic, v.FinishedAt, failureEvidenceAccess{admin, workflowUID})
 	v.Detail = credentialDetail(v.DisplayReason, v.Detail)
 	for i := range v.Steps {
 		step := &v.Steps[i]
@@ -94,7 +94,7 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 		if step.Status == stepmodel.StepPassed && stepmodel.NativeWait(step.DisplayReason) {
 			step.DisplayReason, step.Diagnostic = "", nil
 		}
-		step.Detail, step.Diagnostic = projectFailureDetail(step.Detail, step.Diagnostic, step.FinishedAt)
+		step.Detail, step.Diagnostic = projectFailureDetail(step.Detail, step.Diagnostic, step.FinishedAt, failureEvidenceAccess{admin, workflowUID})
 		step.Detail = credentialDetail(step.DisplayReason, step.Detail)
 		if step.Diagnostic == nil {
 			step.Logs = nil
@@ -112,8 +112,13 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 	}
 }
 
-func projectRunNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, finishedAt *time.Time) (string, *stepmodel.NativeDiagnostic) {
-	detail, safe := projectFailureDetail(opaque, diagnostic, finishedAt)
+type failureEvidenceAccess struct {
+	admin       bool
+	workflowUID string
+}
+
+func projectRunNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, finishedAt *time.Time, access failureEvidenceAccess) (string, *stepmodel.NativeDiagnostic) {
+	detail, safe := projectFailureDetail(opaque, diagnostic, finishedAt, access)
 	if diagnostic != nil && diagnostic.HoldReportUnavailable {
 		detail = holdReportDetail(detail, diagnostic)
 		if safe == nil {
@@ -138,15 +143,57 @@ func credentialDetail(reason, detail string) string {
 	return detail
 }
 
-func projectFailureDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, finishedAt *time.Time) (string, *stepmodel.NativeDiagnostic) {
+func projectFailureDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, finishedAt *time.Time, access failureEvidenceAccess) (string, *stepmodel.NativeDiagnostic) {
 	detail, safe := projectNativeDetail(opaque, diagnostic, finishedAt)
-	if diagnostic != nil && diagnostic.Evidence != "" {
-		detail = strings.TrimSpace(detail + "\nFailure evidence:\n" + diagnostic.Evidence)
+	if diagnostic == nil || diagnostic.Evidence == "" && len(diagnostic.FailureFacts) == 0 {
+		return detail, safe
 	}
-	if safe != nil {
-		safe.Evidence = ""
+	evidence := "detail withheld: admin only\nask the operator for the raw evidence"
+	if access.admin {
+		evidence = diagnostic.Evidence
+	} else if access.workflowUID != "" && diagnostic.WorkflowUID == access.workflowUID {
+		facts := scopedFailureFacts(diagnostic.FailureFacts)
+		if len(facts) != 0 {
+			if safe == nil {
+				safe = &stepmodel.NativeDiagnostic{}
+			}
+			safe.FailureFacts = facts
+			evidence += failureFactsDetail(facts)
+		}
 	}
-	return detail, safe
+	return strings.TrimSpace(detail + "\nFailure evidence:\n" + evidence), safe
+}
+
+func failureFactsDetail(facts []stepmodel.FailureFact) string {
+	var detail strings.Builder
+	for _, fact := range facts {
+		detail.WriteString("\n" + fact.Kind)
+		if fact.Reason != "" {
+			detail.WriteString(" " + fact.Reason)
+		}
+		if fact.ExitCode != nil {
+			detail.WriteString(" exit " + strconv.FormatInt(int64(*fact.ExitCode), 10))
+		}
+	}
+	return detail.String()
+}
+
+// Native event reason strings are extensible prose. Only catalogue codes cross
+// this boundary; unknown codes are omitted, never normalized or interpolated.
+func scopedFailureFacts(captured []stepmodel.FailureFact) []stepmodel.FailureFact {
+	var facts []stepmodel.FailureFact
+	for _, fact := range captured[:min(64, len(captured))] {
+		if fact.Kind != "Pod" && fact.Kind != "Workflow" {
+			continue
+		}
+		switch fact.Reason {
+		case "FailedCreate", "Failed", "FailedScheduling", "FailedMount", "FailedAttachVolume", "FailedBinding", "FailedSync", "FailedKillPod", "BackOff", "ErrImagePull", "ImagePullBackOff", "CrashLoopBackOff", "OOMKilled", "OOMKilling", "Evicted", "Error", "DeadlineExceeded", "PodInitializing", "ContainerCreating", "Unhealthy", "Killing":
+		default:
+			fact.Reason = ""
+		}
+		facts = append(facts, fact)
+	}
+	return facts
 }
 
 func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, finishedAt *time.Time) (string, *stepmodel.NativeDiagnostic) {

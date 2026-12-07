@@ -8,6 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -15,6 +16,7 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 )
 
@@ -103,7 +105,7 @@ func TestFailureEvidenceHidesCompoundSecretsFromRunReader(t *testing.T) {
 	}
 }
 
-func assertCapturedFailureSafeForReader(t *testing.T, w *wf.Workflow, events []core.Event, hidden string) {
+func assertCapturedFailureSafeForReader(t *testing.T, w *wf.Workflow, events []core.Event, hidden string) apicontract.RunRecord {
 	t.Helper()
 	reader, run := realServerLogReaderFor(t, starterWorkflow(), "21622162216221622162216221622162")
 	db := reader.owner.c.store
@@ -125,7 +127,43 @@ func assertCapturedFailureSafeForReader(t *testing.T, w *wf.Workflow, events []c
 	svc := failedMainLogService(t, reader)
 	upstream, _, _ := strings.Cut(run.Repo, "/")
 	caller := apicontract.Caller{Actor: actor.Actor{Identity: "reader", AuthMethod: "cert", Scope: []string{upstream}}}
-	read, err := svc.PrepareRunGet(t.Context(), caller, apicontract.RunGetArgs{ID: run.ID})
+	get := readCapturedFailure(t, svc, caller, run.ID)
+	body, err := json.Marshal(get)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), hidden) || !strings.Contains(get.Detail, "detail withheld: admin only") || !strings.Contains(get.Detail, "ask the operator for the raw evidence") {
+		t.Fatalf("unsafe or missing authorized detail: %s", body)
+	}
+	caller.Actor.Admin = true
+	raw := readCapturedFailure(t, svc, caller, run.ID)
+	if !strings.Contains(raw.Detail, out.Diagnostic.Evidence) || strings.Contains(raw.Detail, "detail withheld: admin only") {
+		t.Fatalf("admin lost raw evidence: %+v", raw)
+	}
+
+	return get
+
+}
+
+func TestFailureEvidenceStructuredForRunReader(t *testing.T) {
+	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: "password=SECRET_SENTINEL"}}
+	stamp := meta.NewTime(time.Unix(100, 0).UTC())
+	own := core.Event{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", Name: "same-name", UID: w.UID}, Reason: "FailedCreate", Count: 3, FirstTimestamp: stamp, LastTimestamp: stamp, Message: "policy other-tenant-SENTINEL"}
+	foreign := own
+	foreign.InvolvedObject.UID, foreign.Reason, foreign.Message = "foreign-workflow", "OOMKilled", "FOREIGN_SENTINEL"
+	get := assertCapturedFailureSafeForReader(t, w, []core.Event{own, foreign}, "SENTINEL")
+	if get.Diagnostic == nil || len(get.Diagnostic.FailureFacts) != 1 {
+		t.Fatalf("missing own structured evidence: %+v", get.Diagnostic)
+	}
+	fact := get.Diagnostic.FailureFacts[0]
+	if fact.Kind != "Workflow" || fact.UID != "own-workflow" || fact.Reason != "FailedCreate" || fact.Count != 3 || !fact.FirstAt.Equal(stamp.Time) || !fact.LastAt.Equal(stamp.Time) || !strings.Contains(get.Detail, "Workflow FailedCreate") {
+		t.Fatalf("wrong safe facts: %+v", get)
+	}
+}
+
+func readCapturedFailure(t *testing.T, svc *service.Service, caller apicontract.Caller, id string) apicontract.RunRecord {
+	t.Helper()
+	read, err := svc.PrepareRunGet(t.Context(), caller, apicontract.RunGetArgs{ID: id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,11 +171,5 @@ func assertCapturedFailureSafeForReader(t *testing.T, w *wf.Workflow, events []c
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := json.Marshal(get)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(body), hidden) || !strings.Contains(get.Detail, "Failure evidence:") {
-		t.Fatalf("unsafe or missing authorized detail: %s", body)
-	}
+	return get
 }

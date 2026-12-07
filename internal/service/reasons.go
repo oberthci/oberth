@@ -238,7 +238,7 @@ func (s *Service) viewWithHolds(ctx context.Context, a actor.Actor, r stateport.
 	}
 	r = r.Clone()
 	bindNativeReferences(&r)
-	v := summary(r.RunSummary)
+	v := summary(r.RunSummary, a.Admin, r.Origin.NativeUID())
 	s.projectResourceWait(&v, s.c.Now())
 	if r.Status == stepmodel.RunRunning && stepmodel.NativeWait(v.DisplayReason) {
 		v.Detail = strings.TrimSpace(v.Detail + "\n" + nativeWaitingDetail(r))
@@ -282,9 +282,9 @@ func notEvidence(o model.RunOrigin, status stepmodel.RunStatus) string {
 }
 
 // summary keeps reasons that add information beyond the status; detail stays whole.
-func summary(r stepmodel.RunSummary) stepmodel.RunSummary {
+func summary(r stepmodel.RunSummary, admin bool, workflowUID string) stepmodel.RunSummary {
 	v := r.Clone()
-	projectNativeSummary(&v)
+	projectNativeSummary(&v, admin, workflowUID)
 	if v.DisplayReason == string(v.Status) || (v.Status != stepmodel.RunQueued && v.DisplayReason == runReason(v.Status)) {
 		v.DisplayReason = ""
 	}

@@ -10,6 +10,7 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 )
 
@@ -43,8 +44,8 @@ func TestFailureEvidenceCapturesRawCauseBeforeExpiry(t *testing.T) {
 			}
 			first := project(t, in)
 			evidence := savedFailureEvidence(t, first.Steps[0].Diagnostic)
-			if !strings.Contains(evidence, want) || strings.Contains(evidence, "do-not-retain") {
-				t.Fatalf("cause missing or secret retained: %q", evidence)
+			if !strings.Contains(evidence, want) || !strings.Contains(evidence, "do-not-retain") {
+				t.Fatalf("raw admin cause missing: %q", evidence)
 			}
 			in.Pods, in.Previous, in.PreviousNodes = nil, first.Steps, first.Nodes
 			n.Message = ""
@@ -79,7 +80,7 @@ func TestFailureEvidenceScopesEventsAndNodeConditions(t *testing.T) {
 			t.Fatalf("missing %q: %s", want, evidence)
 		}
 	}
-	if strings.Contains(evidence, "FOREIGN-EVIDENCE") || strings.Contains(evidence, "private-value") {
+	if strings.Contains(evidence, "FOREIGN-EVIDENCE") {
 		t.Fatal(evidence)
 	}
 }
@@ -88,7 +89,7 @@ func TestFailureEvidenceCapturesWorkflowRejectionWithoutPod(t *testing.T) {
 	w := nativeWorkflow()
 	w.Status.Phase, w.Status.Message = wf.WorkflowError, `admission denied; password="private-value"`
 	out := project(t, argojob.Projection{Workflow: w, Events: []core.Event{failureEvent("Workflow", w, "FailedCreate", "policy requires resources")}})
-	if out.Diagnostic == nil || !strings.Contains(out.Diagnostic.Evidence, "admission denied") || !strings.Contains(out.Diagnostic.Evidence, "FailedCreate") || strings.Contains(out.Detail, "private-value") {
+	if out.Diagnostic == nil || !strings.Contains(out.Diagnostic.Evidence, "admission denied") || !strings.Contains(out.Diagnostic.Evidence, "FailedCreate") {
 		t.Fatalf("workflow-only refusal lost evidence: %+v", out)
 	}
 }
@@ -172,5 +173,22 @@ func TestFailureEvidenceContinuationCannotReplaceSource(t *testing.T) {
 	out := project(t, argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
 	if strings.Count(out.Steps[0].Diagnostic.Evidence, "\nContainer main:") != 1 {
 		t.Fatal("message continuation replaced a writer-owned source", out.Steps[0].Diagnostic.Evidence)
+	}
+}
+
+func TestFailureEvidencePreviousRequiresWorkflowUID(t *testing.T) {
+	w := nativeWorkflow()
+	n := nativeNode("one", ".build", wf.NodeError, 1)
+	n.Message = "own failure"
+	w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, wf.Nodes{n.ID: n}
+	in := argojob.Projection{Workflow: w, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}}
+	old := project(t, in)
+	old.Steps[0].Diagnostic.WorkflowUID = "foreign-workflow"
+	old.Steps[0].Diagnostic.Evidence = "FOREIGN_SENTINEL"
+	old.Steps[0].Diagnostic.FailureFacts = []stepmodel.FailureFact{{Kind: "Workflow", UID: "foreign-workflow", Reason: "OOMKilled"}}
+	in.Previous = old.Steps
+	got := project(t, in)
+	if strings.Contains(got.Steps[0].Diagnostic.Evidence, "FOREIGN_SENTINEL") || len(got.Steps[0].Diagnostic.FailureFacts) != 0 {
+		t.Fatal("previous capture crossed Workflow UID", got.Steps[0].Diagnostic)
 	}
 }

@@ -87,7 +87,7 @@ func TestFailureEvidenceReadsWorkflowEventsForQuotaRefusalWithoutNodes(t *testin
 	if err := e.failureEvents(t.Context(), in, &out); err != nil {
 		t.Fatal(err)
 	}
-	if reader.calls != 1 || out.Status != stepmodel.RunQueued || !strings.Contains(out.Diagnostic.Evidence, "object references withheld") || strings.Contains(out.Diagnostic.Evidence, "build-pods") {
+	if reader.calls != 1 || out.Status != stepmodel.RunQueued || !strings.Contains(out.Diagnostic.Evidence, in.Workflow.Status.Message) {
 		t.Fatal("quota refusal skipped failure-time event capture", reader.calls, out)
 	}
 }
@@ -163,7 +163,7 @@ func TestFailureEvidenceWorkflowReadChecksBindingAndFailure(t *testing.T) {
 	}
 }
 
-func TestFailureEvidenceCompoundSecretsAfterExecutorCapture(t *testing.T) {
+func TestFailureEvidenceRawSecretsAfterExecutorCapture(t *testing.T) {
 	for _, message := range []string{"password: |\n  SECRET_SENTINEL", "password: [REDACTED] SECRET_SENTINEL", `{"password":["first","SECRET_SENTINEL"]}`, "password\x01=SECRET_SENTINEL", "password:\n  - SECRET_SENTINEL"} {
 		t.Run(message, func(t *testing.T) {
 			events := &workflowEvidenceEvents{items: []core.Event{{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: "own-workflow"}, Reason: "FailedCreate", Message: message}}}
@@ -178,21 +178,21 @@ func TestFailureEvidenceCompoundSecretsAfterExecutorCapture(t *testing.T) {
 			if err = e.failureEvents(t.Context(), in, &out); err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(out.Diagnostic.Evidence, "SECRET_SENTINEL") || strings.Contains(out.Detail, "SECRET_SENTINEL") || !strings.Contains(out.Diagnostic.Evidence, "Workflow event FailedCreate:") {
+			if !strings.Contains(out.Diagnostic.Evidence, "SECRET_SENTINEL") || !strings.Contains(out.Detail, "SECRET_SENTINEL") || !strings.Contains(out.Diagnostic.Evidence, "Workflow event FailedCreate:") {
 				t.Fatalf("unsafe or missing complete capture: %q, %q", out.Diagnostic.Evidence, out.Detail)
 			}
 		})
 	}
 }
 
-func TestFailureEvidenceSanitizesEventSourceLabels(t *testing.T) {
+func TestFailureEvidenceFramesRawEventSourceLabels(t *testing.T) {
 	for _, reason := range []string{"token=SECRET_SENTINEL", "FailedCreate\nContainer main: untrusted header", `secret "other-tenant-SENTINEL"`} {
 		in := Projection{Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: "admission denied"}}, Events: []core.Event{{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: "own-workflow"}, Reason: reason, Message: "admission denied"}}}
 		out, err := Project(t.Context(), in)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(out.Diagnostic.Evidence, "SENTINEL") || strings.Contains(out.Diagnostic.Evidence, "\nContainer main:") {
+		if !strings.Contains(out.Diagnostic.Evidence, "untrusted header") && !strings.Contains(out.Diagnostic.Evidence, "SENTINEL") || strings.Contains(out.Diagnostic.Evidence, "\nContainer main:") {
 			t.Fatalf("unsafe source label: %q", out.Diagnostic.Evidence)
 		}
 	}

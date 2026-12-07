@@ -1,9 +1,14 @@
 package service_test
 
 import (
+	"context"
+	"encoding/json"
+	"github.com/oberthci/oberth/internal/apicontract"
+	ports "github.com/oberthci/oberth/internal/service/contracttest"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/logcontract"
@@ -27,7 +32,7 @@ func TestFailureEvidenceReachesAuthorizedRunReaders(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, detail := range []string{get.Detail, get.Steps[0].Detail} {
-			if !strings.Contains(detail, "Failure evidence:\n"+d.Evidence) {
+			if reader.Admin && !strings.Contains(detail, "Failure evidence:\n"+d.Evidence) || !reader.Admin && (strings.Contains(detail, d.Evidence) || !strings.Contains(detail, "detail withheld: admin only") || !strings.Contains(detail, "ask the operator for the raw evidence")) {
 				t.Fatal("run detail lost captured evidence", detail)
 			}
 		}
@@ -59,5 +64,109 @@ func TestFailureEvidenceLeavesLogMetadataUnchanged(t *testing.T) {
 	after := service.NativeLogMeta(step, logcontract.Meta{})
 	if !reflect.DeepEqual(before, after) || strings.Contains(before.Detail, "captured failure evidence") {
 		t.Fatal("run evidence changed log metadata", before, after)
+	}
+}
+
+func TestFailureEvidenceFactsRequireBindingAndCatalogue(t *testing.T) {
+	for _, bound := range []bool{false, true} {
+		f := setup(t)
+		r := f.seed(stepmodel.RunFailed)
+		r.Origin.WorkflowUID = "own-workflow"
+		d := &stepmodel.NativeDiagnostic{Source: "workflow", WorkflowUID: "foreign-workflow", Evidence: "RAW_SENTINEL", FailureFacts: []stepmodel.FailureFact{
+			{Kind: "Workflow", UID: "own-workflow", Reason: "FailedCreate", Count: 2},
+			{Kind: "Pod", UID: "own-pod", Reason: "OOMKilled", ExitCode: new(int32(137))},
+			{Kind: "Workflow", Reason: "password=SECRET_SENTINEL"},
+			{Kind: "Node-SENTINEL", Reason: "FailedCreate"},
+		}}
+		if bound {
+			d.WorkflowUID = "own-workflow"
+		}
+		r.Diagnostic = d
+		f.store.native.SeedRun(r)
+		get, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := json.Marshal(get)
+		if strings.Contains(string(body), "SENTINEL") {
+			t.Fatal("captured text disclosed", string(body))
+		}
+		if bound {
+			if get.Diagnostic == nil || len(get.Diagnostic.FailureFacts) != 3 || !strings.Contains(get.Detail, "Workflow FailedCreate") || !strings.Contains(get.Detail, "Pod OOMKilled exit 137") {
+				t.Fatal("safe structured facts missing", get)
+			}
+		} else if get.Diagnostic != nil && len(get.Diagnostic.FailureFacts) != 0 {
+			t.Fatal("foreign binding disclosed", get)
+		}
+	}
+}
+
+func TestFailureEvidenceDisclosureAcrossReadViews(t *testing.T) {
+	for _, reader := range []actor.Actor{caller(), admin()} {
+		f := setup(t)
+		r := f.seed(stepmodel.RunFailed)
+		r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "workflow", Evidence: "RAW_SENTINEL"}
+		f.store.native.SeedRun(r)
+		get, err := f.s.RunGet(t.Context(), reader, viewQuery{ID: r.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := f.s.RunList(t.Context(), reader, viewQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait, err := f.s.RunWait(t.Context(), reader, viewQuery{ID: r.ID}, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		events, err := f.s.EventsSince(t.Context(), reader, eventsInput{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reader.Admin {
+			for _, value := range []any{get, list, wait, events} {
+				assertNativeDisclosure(t, value)
+			}
+		}
+
+		if reader.Admin && !strings.Contains(get.Detail, "RAW_SENTINEL") {
+			t.Fatal("admin lost raw text", get)
+		}
+	}
+}
+
+func TestFailureEvidenceAdminRevokedBeforeDelivery(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "workflow", Evidence: "RAW_SENTINEL"}
+	f.store.native.SeedRun(r)
+	f.c.Logs = ports.LogsFuncs{UsageFunc: func(_ context.Context, _ stateport.Run) (logcontract.Usage, error) {
+		f.store.mu.Lock()
+		demoted := admin()
+		demoted.Admin = false
+		f.store.Actors[demoted.Fingerprint] = demoted
+		f.store.mu.Unlock()
+		return logcontract.Usage{}, nil
+	}}
+	f.restart(t)
+	read, err := f.s.PrepareRunGet(t.Context(), apicontract.Caller{Actor: admin()}, apicontract.RunGetArgs{ID: r.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	get, err := read(t.Context())
+	if err == nil || get.ID != "" {
+		t.Fatalf("demoted reader received prepared raw evidence: %+v %v", get, err)
+	}
+}
+
+func TestFailureEvidenceFactsWithoutMessage(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	r.Origin.WorkflowUID = "own-workflow"
+	r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "workflow", WorkflowUID: "own-workflow", FailureFacts: []stepmodel.FailureFact{{Kind: "Workflow", UID: "own-workflow", Reason: "FailedCreate", Count: 1}}}
+	f.store.native.SeedRun(r)
+	get, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil || get.Diagnostic == nil || len(get.Diagnostic.FailureFacts) != 1 || !strings.Contains(get.Detail, "Workflow FailedCreate") {
+		t.Fatal("message absence hid typed facts", get, err)
 	}
 }

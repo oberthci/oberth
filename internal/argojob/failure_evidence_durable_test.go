@@ -3,6 +3,8 @@ package argojob_test
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/stepmodel"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -113,6 +115,9 @@ func failureEvidenceDurable(t *testing.T, oom bool) {
 	compositionOK(t, err)
 	requireSavedFailureEvidence(t, steps[0].Diagnostic.Evidence, want, oom)
 	requireSavedFailureEvidence(t, run.Diagnostic.Evidence, want, oom)
+	requireSavedFailureFacts(t, steps[0].Diagnostic, string(w.UID), oom)
+	requireSavedFailureFacts(t, run.Diagnostic, string(w.UID), oom)
+
 	n.Message = ""
 	w.Status.Nodes[n.ID] = n
 	restored := project(t, argojob.Projection{Workflow: w, Previous: steps, Plan: p.View().Plan})
@@ -123,7 +128,21 @@ func failureEvidenceDurable(t *testing.T, oom bool) {
 
 func requireSavedFailureEvidence(t *testing.T, evidence, want string, oom bool) {
 	t.Helper()
-	if !strings.Contains(evidence, want) || !strings.Contains(evidence, "Workflow event FailedCreate:") || oom && !strings.Contains(evidence, "Pod event OOMKilling:") || strings.Contains(evidence, "private-value") || strings.Contains(evidence, "FOREIGN-EVIDENCE") || strings.Contains(evidence, "other-tenant-") || strings.Contains(evidence, "SECRET_SENTINEL") || len(evidence) > 8192 {
+	if !strings.Contains(evidence, want) || !strings.Contains(evidence, "Workflow event FailedCreate:") || oom && !strings.Contains(evidence, "Pod event OOMKilling:") || !strings.Contains(evidence, "private-value") || strings.Contains(evidence, "FOREIGN-EVIDENCE") || !strings.Contains(evidence, "other-tenant-") || !strings.Contains(evidence, "SECRET_SENTINEL") || len(evidence) > 8192 {
 		t.Fatalf("durable cause missing/unsafe: %q", evidence)
+	}
+}
+
+func requireSavedFailureFacts(t *testing.T, d *stepmodel.NativeDiagnostic, uid string, oom bool) {
+	t.Helper()
+	if !slices.ContainsFunc(d.FailureFacts, func(f stepmodel.FailureFact) bool {
+		return f.Kind == "Workflow" && f.UID == uid && f.Reason == "FailedCreate"
+	}) {
+		t.Fatal("reopen lost structured refusal facts", d)
+	}
+	if oom && !slices.ContainsFunc(d.FailureFacts, func(f stepmodel.FailureFact) bool {
+		return f.Kind == "Pod" && f.Reason == "OOMKilled" && f.ExitCode != nil && *f.ExitCode == 137
+	}) {
+		t.Fatal("reopen lost structured OOM facts", d)
 	}
 }

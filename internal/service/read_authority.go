@@ -28,7 +28,7 @@ func authorizedRead[T any](ctx context.Context, s *Service, authority readAuthor
 	if err != nil {
 		return zero, err
 	}
-	if !slices.Equal(current.Scope, a.Scope) {
+	if current.Admin != a.Admin || !slices.Equal(current.Scope, a.Scope) {
 		return zero, refuse(forbidden)
 	}
 	return value, nil

@@ -12,9 +12,10 @@ const (
 )
 
 // NativeDiagnostic carries typed observations, never authority to disclose the
-// native message. Evidence is captured, redacted failure text, capped at 8 KiB.
-// The service rebuilds public detail from the catalogue and this captured evidence.
+// native message. Evidence is admin-only raw failure text, capped at 8 KiB.
+// The service rebuilds scoped detail from the catalogue and typed failure facts.
 type NativeDiagnostic struct {
+	FailureFacts          []FailureFact     `json:"failure_facts,omitempty"`
 	Evidence              string            `json:"failure_evidence,omitempty"`
 	HoldReportUnavailable bool              `json:"hold_report_unavailable,omitempty"`
 	Cause                 string            `json:"cause,omitempty"`
@@ -28,11 +29,27 @@ type NativeDiagnostic struct {
 	TransitionAt          *time.Time        `json:"transition_at,omitempty"`
 }
 
+// FailureFact contains no message or object name. Capture admits only objects
+// related by UID to the run; the service allowlists kind and reason at disclosure.
+type FailureFact struct {
+	Kind     string    `json:"kind"`
+	UID      string    `json:"uid,omitempty"`
+	Reason   string    `json:"reason,omitempty"`
+	Count    int32     `json:"count,omitempty"`
+	FirstAt  time.Time `json:"first_at,omitzero"`
+	LastAt   time.Time `json:"last_at,omitzero"`
+	ExitCode *int32    `json:"exit_code,omitempty"`
+}
+
 func (d *NativeDiagnostic) Clone() *NativeDiagnostic {
 	if d == nil {
 		return nil
 	}
 	copy := *d
+	copy.FailureFacts = append([]FailureFact(nil), d.FailureFacts...)
+	for i := range copy.FailureFacts {
+		copy.FailureFacts[i].ExitCode = clonePointer(copy.FailureFacts[i].ExitCode)
+	}
 	copy.Constraints = append([]string(nil), d.Constraints...)
 	copy.TransitionAt = clonePointer(d.TransitionAt)
 	copy.ResourceWait = clonePointer(d.ResourceWait)
