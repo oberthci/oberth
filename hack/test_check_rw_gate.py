@@ -79,6 +79,20 @@ class CoderGate(unittest.TestCase):
         self.commit("Change message")
         self.assertEqual(["./observer", "./source"], packages(self.repo, base))
 
+    def test_empty_literals_are_ignored_without_crashing(self):
+        for literal in ('""', '``'):
+            with self.subTest(literal=literal):
+                self.git("reset", "--hard", self.base)
+                self.write("source/a.go", f"package source\nconst Message = {literal}\n")
+                self.write("observer/a_test.go", "package observer\n")
+                self.commit("Empty message")
+                base = self.git("rev-parse", "HEAD").strip()
+                self.write("source/a.go", 'package source\nconst Message = "ready"\n')
+                self.commit("Set message")
+                self.assertEqual(["./source"], packages(self.repo, base))
+                result = self.gate("--dry-run")
+                self.assertEqual(0, result.returncode, result.stderr)
+
     def test_raw_escaped_and_non_go_literals(self):
         self.write("messages.txt", '"say \\"hello\\""\n`raw value`\n`multi\nline`\n')
         self.write("p/a_test.go", '// say \\"hello\\"\n// raw value\n')

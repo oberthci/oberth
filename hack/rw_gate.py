@@ -30,7 +30,7 @@ def packages(root, base):
             removed = []
     if removed:
         chunks.append("\n".join(removed))
-    literals = {match[1] or match[2] for chunk in chunks for match in LITERALS.finditer(chunk)} - {""}
+    literals = {match[1] if match[1] is not None else match[2] for chunk in chunks for match in LITERALS.finditer(chunk)} - {""}
     # Literal substring search, deliberately without regex interpretation.
     for name in git(root, "ls-files", "-z", "--", "*_test.go").decode().split("\0")[:-1]:
         path = root / name
