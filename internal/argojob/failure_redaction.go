@@ -73,3 +73,7 @@ func redactFailureMessage(text string) string {
 	text = evidenceQuoted.ReplaceAllString(text, "[REDACTED OBJECT]")
 	return evidenceQualified.ReplaceAllString(text, "[REDACTED OBJECT]")
 }
+
+func redactFailureSource(source string) string {
+	return strings.ReplaceAll(redactFailureMessage(source), "\n", " ")
+}

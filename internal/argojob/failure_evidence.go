@@ -93,7 +93,7 @@ func (e *failureEvidence) pod(n wf.NodeStatus, p *core.Pod, in Projection) {
 	e.containers(p.Status.ContainerStatuses)
 	for _, c := range p.Status.Conditions {
 		if c.Status == core.ConditionFalse || c.Type == core.DisruptionTarget {
-			e.add("Pod condition "+string(c.Type), string(c.Status), c.Reason, c.Message)
+			e.add("Pod condition "+redactFailureSource(string(c.Type)), string(c.Status), c.Reason, c.Message)
 		}
 	}
 	if assignedEvictedPod(p) {
@@ -104,10 +104,10 @@ func (e *failureEvidence) pod(n wf.NodeStatus, p *core.Pod, in Projection) {
 func (e *failureEvidence) containers(statuses []core.ContainerStatus) {
 	for _, c := range statuses {
 		if state := c.State.Terminated; state != nil && (state.ExitCode != 0 || state.Reason == "OOMKilled") {
-			e.add("Container "+c.Name, state.Reason, fmt.Sprintf("exit %d", state.ExitCode), state.Message)
+			e.add("Container "+redactFailureSource(c.Name), state.Reason, fmt.Sprintf("exit %d", state.ExitCode), state.Message)
 		}
 		if state := c.State.Waiting; state != nil {
-			e.add("Container waiting "+c.Name, state.Reason, state.Message)
+			e.add("Container waiting "+redactFailureSource(c.Name), state.Reason, state.Message)
 		}
 	}
 }
@@ -118,7 +118,7 @@ func (e *failureEvidence) node(n wf.NodeStatus, name string, nodes []*core.Node)
 		}
 		for _, c := range node.Status.Conditions {
 			if c.Type == core.NodeReady && c.Status != core.ConditionTrue || pressureAtFailure(n, c) {
-				e.add("Node condition "+string(c.Type), string(c.Status), c.Reason, c.Message)
+				e.add("Node condition "+redactFailureSource(string(c.Type)), string(c.Status), c.Reason, c.Message)
 			}
 		}
 	}
@@ -144,7 +144,7 @@ func (e *failureEvidence) events(events []core.Event, kind, namespace string, ui
 		return cmp.Or(a.LastTimestamp.Compare(b.LastTimestamp.Time), strings.Compare(string(a.UID), string(b.UID)), strings.Compare(a.Reason, b.Reason), strings.Compare(a.Message, b.Message))
 	})
 	for _, event := range related {
-		e.add(kind+" event "+event.Reason, event.Message)
+		e.add(kind+" event "+redactFailureSource(event.Reason), event.Message)
 	}
 }
 

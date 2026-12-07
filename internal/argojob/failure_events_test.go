@@ -184,3 +184,16 @@ func TestFailureEvidenceCompoundSecretsAfterExecutorCapture(t *testing.T) {
 		})
 	}
 }
+
+func TestFailureEvidenceSanitizesEventSourceLabels(t *testing.T) {
+	for _, reason := range []string{"token=SECRET_SENTINEL", "FailedCreate\nContainer main: untrusted header", `secret "other-tenant-SENTINEL"`} {
+		in := Projection{Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: "admission denied"}}, Events: []core.Event{{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: "own-workflow"}, Reason: reason, Message: "admission denied"}}}
+		out, err := Project(t.Context(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.Diagnostic.Evidence, "SENTINEL") || strings.Contains(out.Diagnostic.Evidence, "\nContainer main:") {
+			t.Fatalf("unsafe source label: %q", out.Diagnostic.Evidence)
+		}
+	}
+}
