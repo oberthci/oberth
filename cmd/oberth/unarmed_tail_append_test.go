@@ -35,6 +35,30 @@ func TestUnarmedLogFollowsAppendedCaptureExactlyOnce(t *testing.T) {
 	}
 }
 
+func TestRetainedTailEndTracksRunCompletion(t *testing.T) {
+	for _, ending := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
+		t.Run(string(ending), func(t *testing.T) {
+			reader, run, entry, _ := unassistedLogFixture(t)
+			if err := captureUnassistedLog(t.Context(), reader, run.ID, entry); err != nil {
+				t.Fatal(err)
+			}
+			request := apicontract.RunLogsArgs{ID: run.ID, Step: "build", Tail: new(true), Raw: true}
+			page, err := reader.Read(t.Context(), run, request)
+			if err != nil || page.Meta.EndByteOffset != 45 || page.Meta.Follow || page.Meta.Copying {
+				t.Fatal("active run lost its completed capture end", page, err)
+			}
+			run.Status = ending
+			if err := finishUnarmedTail(t.Context(), reader, run, unassistedLogStep(entry, stepmodel.StepRunning)); err != nil {
+				t.Fatal(err)
+			}
+			page, err = reader.Read(t.Context(), run, request)
+			if err != nil || page.Meta.EndByteOffset != 0 || !strings.Contains(page.Content, "unassisted final output\n") {
+				t.Fatal("finished tail changed content or continuation metadata", page, err)
+			}
+		})
+	}
+}
+
 func unarmedTailAppend(t *testing.T, ending stepmodel.RunStatus, tail bool) string {
 	t.Helper()
 	reader, run, entry, svc := unassistedLogFixture(t)

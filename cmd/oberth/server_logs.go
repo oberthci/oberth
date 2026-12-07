@@ -59,6 +59,7 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 	request.Selector, containers = defaultLogContainer(steps, request.Selector, entries)
 	request.OwnOnly = request.Selector.Container == ""
 	request.EarlierFailures = failedStepTail(steps, request)
+	request.RunActive = !logRunFinished(stepmodel.RunSummary{Status: r.Status})
 	body, meta, err := l.owner.c.logs.Read(ctx, r.ID, request)
 	if liveLogAvailable(request, heldLogSource(r, request.Selector, entries, q.Raw), meta, err) {
 		held := l.heldTailSource(ctx, r, request, entries)

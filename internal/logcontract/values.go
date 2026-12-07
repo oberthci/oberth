@@ -18,6 +18,7 @@ type ReadRequest struct {
 	PlannedSteps    []string
 	OwnOnly         bool
 	Purged          bool
+	RunActive       bool // Caller run can still produce output after a completed capture.
 	EarlierFailures bool // Caller selected a failed/held step's tail; enrich detail, not raw bytes.
 }
 
@@ -63,5 +64,5 @@ type Meta struct {
 	HasMore          bool    `json:"has_more"`               // The cursor has not reached the selection boundary.
 	NextByteOffset   int64   `json:"next_byte_offset"`       // Absolute continuation cursor in the requested direction.
 
-	EndByteOffset int64 `json:"end_byte_offset,omitempty"` // Retained tail snapshot end; forward reads resume here after backward pages.
+	EndByteOffset int64 `json:"end_byte_offset,omitempty"` // Active run/capture tail end for forward handoff; omitted after output completes.
 }
