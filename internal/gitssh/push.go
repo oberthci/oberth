@@ -51,5 +51,9 @@ func PushDiagnostic(err error) error {
 	// This replaces the transport wording at the client boundary. Keeping its
 	// public error as a child would merge two remedies during classification.
 	// Forge readers still receive Run's original error tree.
-	return publicerr.New(publicerr.Unavailable, refusal, remedy, nil)
+	p := publicerr.New(publicerr.Unavailable, refusal, remedy, nil)
+	if !boundary.submitted {
+		p = p.WithOwner(publicerr.OwnerOperator)
+	}
+	return p
 }

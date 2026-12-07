@@ -97,8 +97,10 @@ func (e *Failure) Error() string {
 		return reasonUnconfigured
 	case "invalid_request":
 		return reasonRequest
+	case "unavailable":
+		return reasonUnavailable
 	}
-	return reasonUnavailable
+	return "source delivery failed unexpectedly"
 }
 func (e *Failure) Remedy() string {
 	switch e.Code {
@@ -106,9 +108,16 @@ func (e *Failure) Remedy() string {
 		return remedyTooLarge
 	case "gone":
 		return remedyGone
-	default:
+	case "unavailable":
 		return remedyRequest
+	case "invalid_request":
+		return "Use a valid run locator and source descriptor."
+	case "forbidden", "unauthenticated":
+		return "Use this Pod's authorized identity and source binding."
+	case "not_configured":
+		return "Ask the operator to configure source delivery before starting a new run."
 	}
+	return "Report this source delivery failure with the run and server diagnostics."
 }
 
 func New(config Config) *Server {
@@ -394,13 +403,15 @@ func (s *Server) failure(w http.ResponseWriter, err error) {
 	outcome(w, "unavailable")
 	var terminal *terminalFailure
 	if errors.As(err, &terminal) {
+		// A terminal response means this delivery is over, regardless of the
+		// wrapped diagnosis. Its receipt protocol is consumed with the helper.
 		outcome(w, "unavailable")
 		s.fail(w, 502, "delivery_failed", "")
 		return
 	}
 	var f *Failure
 	if !errors.As(err, &f) {
-		s.fail(w, 503, "unavailable", "other")
+		s.classifiedFailure(w, err)
 		return
 	}
 	switch f.Code {
@@ -417,8 +428,14 @@ func (s *Server) failure(w http.ResponseWriter, err error) {
 		s.fail(w, 403, f.Code, "")
 	case "unauthenticated":
 		s.fail(w, 401, f.Code, "")
-	default:
+	case "not_configured":
+		s.fail(w, 503, "configuration", "")
+	case "invalid_request":
+		s.fail(w, 400, f.Code, "")
+	case "unavailable":
 		s.fail(w, 503, "unavailable", f.Reason)
+	default:
+		s.fail(w, 500, "internal", "")
 	}
 }
 func (s *Server) fail(w http.ResponseWriter, status int, code, reason string) {

@@ -14,7 +14,7 @@ func TestEnumerationsAreClosedAndZeroIsInvalid(t *testing.T) {
 		valid  func(string) bool
 	}{
 		{[]string{"pending", "queued", "running", "passed", "failed", "skipped", "unknown"}, func(s string) bool { return StepStatus(s).Valid() }},
-		{[]string{"unknown", "author", "infrastructure", "deadline", "cancelled", "invariant"}, func(s string) bool { return FailureClass(s).Valid() }},
+		{[]string{"unknown", "author", "operator", "infrastructure", "deadline", "cancelled", "invariant"}, func(s string) bool { return FailureClass(s).Valid() }},
 		{[]string{"none", "rerun", "retry_publication", "wait"}, func(s string) bool { return RetryAction(s).Valid() }},
 		{[]string{"queued", "running", "passed", "failed", "cancelled"}, func(s string) bool { return RunStatus(s).Valid() }},
 		{[]string{"Pending", "Running", "Succeeded", "Failed", "Error", "Unknown"}, func(s string) bool { return NativePhase(s).Valid() }},

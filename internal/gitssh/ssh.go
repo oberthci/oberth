@@ -161,9 +161,9 @@ func interrupted(ctx context.Context, command string, stage int) error {
 	case unanswered:
 		return publicerr.New(publicerr.Unavailable, ReasonUnanswered, again, nil)
 	case ended:
-		return publicerr.New(publicerr.Unavailable, ReasonEnded, verb+" again in a moment; if it repeats, ask the administrator to check this identity.", nil)
+		return publicerr.New(publicerr.Forbidden, ReasonEnded, "Inspect the forge identity and server state before repeating the operation.", nil)
 	case refused:
-		return publicerr.New(publicerr.Unavailable, ReasonRefused, verb+" again in a moment; if it repeats, ask the administrator to check this identity.", nil)
+		return publicerr.New(publicerr.Forbidden, ReasonRefused, "Ask the operator to repair forge permissions for the Git command.", nil)
 	}
 	return publicerr.New(publicerr.Unavailable, ReasonLost, again, nil)
 }

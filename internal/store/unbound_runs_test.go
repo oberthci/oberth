@@ -87,7 +87,7 @@ func TestUnboundRunsBoundsAndOutage(t *testing.T) {
 	}
 	requireOK(t, s.Close())
 	_, err = s.UnboundRuns(t.Context(), 0, 1)
-	requireCode(t, err, publicerr.Unavailable)
+	requireCode(t, err, publicerr.Invariant)
 }
 
 func TestUnboundRunsUsesSequenceIndex(t *testing.T) {

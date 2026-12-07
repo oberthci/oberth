@@ -34,7 +34,7 @@ func statusProbeClient(t *testing.T, status int) *Client {
 		if r.Method != "GET" || r.URL.Path != "/v1/sys/health" || r.URL.Query().Get("standbyok") != "true" || r.URL.Query().Get("perfstandbyok") != "true" || r.Header.Get("X-Vault-Token") != "" {
 			t.Fatal("unsafe or incomplete readiness probe")
 		}
-		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("PRIVATE-BODY"))}, nil
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(`{"sealed":true,"private":"PRIVATE-BODY"}`))}, nil
 	})})
 	if err != nil {
 		t.Fatal(err)

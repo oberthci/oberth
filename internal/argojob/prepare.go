@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/oberthci/oberth/internal/argowatch"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/publicerr"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"time"
@@ -103,7 +104,9 @@ func (e admission) transformLeaf(ctx context.Context, leaf nativeLeaf, in admiss
 	}
 	if in.Mode == admissioncontract.ModeSubmit {
 		if _, err := e.verifyAccount(ctx, account); err != nil {
-			return accountProblem(!p.Release, fmt.Errorf("step %s: %w", t.Name, err))
+			p := publicerr.Classify(accountProblem(!p.Release, err))
+			p.Detail += fmt.Sprintf("\nStep: %q; ServiceAccount: %q", t.Name, account)
+			return p
 		}
 	}
 	t.ServiceAccountName, t.Executor = account, &wf.ExecutorConfig{ServiceAccountName: in.Identity.Pipeline.Name}

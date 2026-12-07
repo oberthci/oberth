@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -20,7 +21,7 @@ func missingPodObject(message string) (diagnosis, bool) {
 	if !ok {
 		return diagnosis{}, false
 	}
-	fact := &stepmodel.NativeDiagnostic{Source: "node"}
+	fact := &stepmodel.NativeDiagnostic{Source: "node", Owner: publicerr.OwnerOperator}
 	if match := missingPriorityForm.FindStringSubmatch(body); match != nil {
 		fact.Cause, fact.ResourceName = "missing_priority_class", match[1]
 	} else {
@@ -45,5 +46,5 @@ func missingPodObject(message string) (diagnosis, bool) {
 		}
 	}
 	reason, detail, ok := stepmodel.MissingObject(fact)
-	return diagnosis{reason: reason, detail: detail, container: "main", class: stepmodel.FailureAuthor, fact: fact}, ok
+	return diagnosis{reason: reason, detail: detail, container: "main", class: stepmodel.FailureOperator, fact: fact}, ok
 }

@@ -1,5 +1,7 @@
 package sourceplugin
 
+import "github.com/oberthci/oberth/internal/publicerr"
+
 const (
 	remedyTooManyFiles = "Reduce the number of pinned source files and push again."
 	reasonTagMoved     = "tag moved since admission"
@@ -7,6 +9,7 @@ const (
 	reasonConfig   = "source plugin configuration unavailable"
 	reasonInput    = "invalid source artifact"
 	reasonIdentity = "executor identity unavailable"
+	reasonInternal = "Oberth source delivery failed"
 	reasonTransfer = "source transfer unavailable"
 	reasonDenied   = "source access is forbidden"
 	reasonReceipt  = "source receipt is invalid"
@@ -19,7 +22,7 @@ const (
 	remedyInput    = "Use an Oberth input descriptor and the admitted run locator."
 	remedyIdentity = "Check the projected Pod token file at the reported path."
 	remedyRetry    = "Retry the step; if source is gone, push again."
-	remedyDenied   = "Use a live Pod of the recorded Workflow, or push again for a new run."
+	remedyDenied   = "Inspect the source grant and Pod identity; repair access before starting a new run."
 	remedyFile     = "Provide writable helper scratch and an absolute artifact path."
 	remedyOutput   = "Declare source only as an input artifact."
 	remedySocket   = "Pass one absolute Unix socket path."
@@ -30,6 +33,8 @@ type failureError struct{ reason string }
 func (e *failureError) Reason() string { return e.reason }
 func (e *failureError) Remedy() string {
 	switch e.reason {
+	case reasonInternal:
+		return "Report the run and server diagnostics as an Oberth bug before starting a new run."
 	case reasonConfig, reasonDisabled:
 		return remedyConfig
 	case reasonInput:
@@ -49,3 +54,16 @@ func (e *failureError) Remedy() string {
 }
 func (e *failureError) Error() string { return e.Reason() + ". " + e.Remedy() }
 func failure(reason string) error     { return &failureError{reason: reason} }
+
+func (e *failureError) Unwrap() error {
+	code, owner := publicerr.Forbidden, publicerr.OwnerOperator
+	switch e.reason {
+	case reasonInternal:
+		code, owner = publicerr.Invariant, publicerr.OwnerInvariant
+	case reasonInput, reasonOutput:
+		code, owner = publicerr.InvalidInput, publicerr.OwnerAuthor
+	case reasonTransfer, reasonWaiting:
+		code, owner = publicerr.Unavailable, publicerr.OwnerInfrastructure
+	}
+	return publicerr.New(code, e.reason, e.Remedy(), nil).WithOwner(owner)
+}

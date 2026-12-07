@@ -34,10 +34,10 @@ func TestInterruptedConnectionsSayToTryAgain(t *testing.T) {
 		{"host key of another type", "git-receive-pack 'r.git'", HostKeyMismatchReason, mismatch, serveThenDrop(typed, true), nil},
 		{"host key revoked in the pins", "git-receive-pack 'r.git'", HostKeyMismatchReason, mismatch, serveThenDrop(other, true), other.PublicKey()},
 		{"server did not answer", "git-receive-pack 'r.git'", "The Git server did not answer.", "Push again in a moment; the server may be restarting.", nil, nil},
-		{"handshake ended", "git-upload-pack 'r.git'", "The Git server ended the connection before Git began.", "Fetch again in a moment; if it repeats, ask the administrator to check this identity.", func(c net.Conn) { _ = c.Close() }, nil},
+		{"handshake ended", "git-upload-pack 'r.git'", "The Git server ended the connection before Git began.", "Inspect the forge identity and server state before repeating the operation.", func(c net.Conn) { _ = c.Close() }, nil},
 		{"went away mid-transfer", "git-receive-pack 'r.git'", "The Git server went away during the transfer.", "Push again in a moment; the server may be restarting.", serveThenDrop(pinned, true), nil},
-		{"session refused", "git-upload-pack 'r.git'", ReasonRefused, "Fetch again in a moment; if it repeats, ask the administrator to check this identity.", serveRefusing(pinned, true), nil},
-		{"command refused", "git-upload-pack 'r.git'", ReasonRefused, "Fetch again in a moment; if it repeats, ask the administrator to check this identity.", serveRefusing(pinned, false), nil},
+		{"session refused", "git-upload-pack 'r.git'", ReasonRefused, "Ask the operator to repair forge permissions for the Git command.", serveRefusing(pinned, true), nil},
+		{"command refused", "git-upload-pack 'r.git'", ReasonRefused, "Ask the operator to repair forge permissions for the Git command.", serveRefusing(pinned, false), nil},
 		{"host key differs", "git-receive-pack 'r.git'", HostKeyMismatchReason, "Verify the server fingerprint and correct the pinned host key.", serveThenDrop(other, true), nil},
 		{"identity refused", "git-receive-pack 'r.git'", "Git SSH identity was refused.", "Use an active identity; ask the administrator to check revocation and access.", serveThenDrop(pinned, false), nil},
 	} {

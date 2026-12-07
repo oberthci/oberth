@@ -3,7 +3,6 @@ package installer
 import (
 	"errors"
 	"os"
-	"strings"
 	"syscall"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -14,9 +13,9 @@ func backupFailure(code string, err error, path string) error {
 		return nil
 	}
 	if refusal := backupSourceRefusal(err); refusal != nil && (refusal.Code() == publicerr.Forbidden || refusal.Code() == publicerr.DatabaseTooLarge || refusal.ID == "backup-limit-unsupported") {
-		return err
+		return publicerr.Classify(err)
 	}
-	return described(code, err, path+"\n"+backupCause(err, err.Error()))
+	return described(code, err, path+"\n"+problemDetail(err, ""))
 }
 
 // backupSourceRefusal recognizes source failures whose truncated input cannot
@@ -34,26 +33,6 @@ func backupSourceRefusal(err error) *publicerr.Error {
 		return refusal
 	}
 	return nil
-}
-
-func backupCause(err error, text string) string {
-	var file *os.PathError
-	if errors.As(err, &file) {
-		text = strings.ReplaceAll(text, file.Error(), file.Op+": "+file.Err.Error())
-	}
-	var link *os.LinkError
-	if errors.As(err, &link) {
-		text = strings.ReplaceAll(text, link.Error(), link.Op+": "+link.Err.Error())
-	}
-
-	if joined, ok := err.(interface{ Unwrap() []error }); ok {
-		for _, child := range joined.Unwrap() {
-			text = backupCause(child, text)
-		}
-	} else if child := errors.Unwrap(err); child != nil {
-		text = backupCause(child, text)
-	}
-	return text
 }
 
 func backupLinkFailure(err error, path string) error {

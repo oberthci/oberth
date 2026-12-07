@@ -31,8 +31,8 @@ func TestCreateDefinitiveClusterRefusalsArePermanent(t *testing.T) {
 		{"invalid Content-Type", apierrors.NewGenericServerResponse(415, "create", resource, "run", "unsupported Content-Type header", 0, false), publicerr.InvalidInput},
 		{"too large", apierrors.NewRequestEntityTooLargeError("object exceeds the request limit"), publicerr.InvalidInput},
 		{"bad request", apierrors.NewBadRequest("invalid request"), publicerr.InvalidInput},
-		{"missing namespace", apierrors.NewNotFound(schema.GroupResource{Resource: "namespaces"}, "ci"), publicerr.InvalidInput},
-		{"unsupported method", apierrors.NewMethodNotSupported(resource, "create"), publicerr.InvalidInput},
+		{"missing namespace", apierrors.NewNotFound(schema.GroupResource{Resource: "namespaces"}, "ci"), publicerr.NotFound},
+		{"unsupported method", apierrors.NewMethodNotSupported(resource, "create"), publicerr.Forbidden},
 	}
 	for _, row := range rows {
 		for _, wrapped := range []bool{false, true} {

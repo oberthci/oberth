@@ -16,18 +16,20 @@ const reasonGrantAccountInvalid = "Grant account is invalid."
 func (s *Service) secretPresence(ctx context.Context, g stateport.GrantChange) []apicontract.Check {
 	accounts, err := s.secretAccounts(g)
 	if err != nil {
-		return []apicontract.Check{{Name: grantID(g), State: "unknown", Reason: reasonGrantAccountInvalid}}
+		return []apicontract.Check{{Name: grantID(g), State: "unknown", Reason: reasonGrantAccountInvalid, Owner: publicerr.OwnerOperator}}
 	}
 	var checks []apicontract.Check
 	for _, account := range accounts {
-		check := apicontract.Check{Name: account, State: "unknown", Reason: secretPresenceRefusal().Reason()}
+		check := apicontract.Check{Name: account, State: "unknown", Reason: secretPresenceRefusal(publicerr.OwnerOperator).Reason(), Owner: publicerr.OwnerOperator}
 		if s.c.People.SecretWriter != nil {
 			present, err := s.c.People.SecretWriter.Present(ctx, account, g.Path)
 			if err == nil {
-				check.State, check.Reason = "missing", ""
+				check.State, check.Reason, check.Owner = "missing", "", ""
 				if present {
 					check.State = "present"
 				}
+			} else {
+				check.Owner = publicerr.Dependency("Secret presence", err).Owner()
 			}
 		}
 		checks = append(checks, check)
@@ -35,8 +37,8 @@ func (s *Service) secretPresence(ctx context.Context, g stateport.GrantChange) [
 	return checks
 }
 
-func secretPresenceRefusal() *publicerr.Error {
-	return publicerr.New(publicerr.Unavailable, "Secret presence check failed.", "Repeat oberth access list; if still unknown, ask the installation administrator to inspect store access.", nil)
+func secretPresenceRefusal(owner publicerr.Owner) *publicerr.Error {
+	return publicerr.New(publicerr.Unavailable, "Secret presence check failed.", publicerr.OwnerRemedy(owner), nil).WithOwner(owner)
 }
 
 // A saved approval stays successful when its follow-up presence check fails.
@@ -48,7 +50,7 @@ func (s *Service) grantPresence(ctx context.Context, g stateport.GrantChange, ou
 	for _, check := range checks {
 		switch check.State {
 		case "unknown":
-			problem := secretPresenceRefusal()
+			problem := secretPresenceRefusal(check.Owner)
 			remedy := problem.Remedy()
 			label := "Account: "
 			if check.Reason == reasonGrantAccountInvalid {

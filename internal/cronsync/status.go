@@ -26,6 +26,7 @@ type Status struct {
 	UserPaused        bool
 	SyncSuspended     bool
 	Error             string
+	Owner             publicerr.Owner
 	Remedy            string
 	Detail            string
 	Conditions        wfv1.Conditions
@@ -79,7 +80,7 @@ func (c *Syncer) nextTime(result *Status, object *wfv1.CronWorkflow) {
 	}
 	next, err := (schedule.Entry{Cron: object.Spec.Schedules[0], Timezone: object.Spec.Timezone}).Next(c.config.Now())
 	if err != nil {
-		statusError(result, nativeFailure, err.Error())
+		statusError(result, nativeFailure, publicerr.Classify(err).Error())
 		return
 	}
 	result.Next = next.UTC()
@@ -137,9 +138,17 @@ func (c *Syncer) projectNative(ctx context.Context, repo Repository, result *Sta
 	}
 	result.LastScheduledTime = object.Status.LastScheduledTime.DeepCopy()
 	result.Conditions = slices.Clone(object.Status.Conditions)
+	for i := range result.Conditions {
+		result.Conditions[i].Message = "Native condition details withheld; inspect the owned CronWorkflow with cluster access."
+	}
 	for _, condition := range result.Conditions {
 		if condition.Status == metav1.ConditionTrue && (condition.Type == wfv1.ConditionTypeSpecError || condition.Type == "SubmissionError") {
-			statusError(result, nativeFailure, string(condition.Type)+": "+condition.Message)
+			statusError(result, nativeFailure, string(condition.Type)+": inspect the schedule file and owned CronWorkflow before trying again.")
+			result.Owner = publicerr.OwnerOperator
+			if condition.Type == wfv1.ConditionTypeSpecError {
+				result.Owner = publicerr.OwnerAuthor
+			}
+			result.Remedy = "Inspect the schedule file and owned CronWorkflow; correct its configuration before trying again."
 		}
 	}
 	return nil
@@ -147,6 +156,7 @@ func (c *Syncer) projectNative(ctx context.Context, repo Repository, result *Sta
 
 func statusError(status *Status, id diagnostic, detail string) {
 	status.Error = messages()[id].reason
+	status.Owner = problem(id, nil).Owner()
 	status.Remedy = messages()[id].remedy
 	if status.Detail != "" {
 		status.Detail += "\n"
@@ -157,6 +167,10 @@ func statusError(status *Status, id diagnostic, detail string) {
 func refusalStatus(status *Status, refusal *refusal) {
 	statusError(status, refusal.status, displayError(refusal.err))
 	status.Remedy = refusal.err.Remedy()
+	status.Owner = refusal.err.Owner()
+	if messages()[refusal.status].code == publicerr.Unavailable && len(refusal.err.Reason()) <= 40 && (refusal.status != gitUnavailable || !refusal.err.Retryable() || refusal.err.Detail != "") {
+		status.Error = refusal.err.Reason()
+	}
 }
 
 // BranchMissing reports an entry refused because its branch was not found:
@@ -172,5 +186,8 @@ func NotAdmitted(status Status) *publicerr.Error {
 	}
 	failure := publicerr.New(publicerr.Conflict, "Schedule not admitted: "+reason+".", remedy, nil)
 	failure.Detail = status.Detail
+	if status.Owner.Valid() {
+		failure = failure.WithOwner(status.Owner)
+	}
 	return failure
 }

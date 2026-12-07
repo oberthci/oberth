@@ -17,11 +17,11 @@ func TestClusterPodRefusalKeepsNativeDetail(t *testing.T) {
 		class                 stepmodel.FailureClass
 		retry                 stepmodel.RetryAction
 	}{
-		{"missing_priority", `pods "" is forbidden: no PriorityClass with name fast was found`, `PriorityClass "fast" not found`, stepmodel.FailureAuthor, stepmodel.RetryNone},
-		{"rbac", `pods "" is forbidden: User "controller" cannot create resource "pods"`, "Pod refused by the cluster", stepmodel.FailureInfrastructure, stepmodel.RetryRerun},
-		{"pod_security", `pods "step" is forbidden: violates PodSecurity "baseline:latest": privileged`, "Pod refused by the cluster", stepmodel.FailureAuthor, stepmodel.RetryNone},
-		{"missing_account", `pods "step" is forbidden: error looking up service account runs/missing: serviceaccount "missing" not found`, `ServiceAccount "missing" not found`, stepmodel.FailureAuthor, stepmodel.RetryNone},
-		{"quota", `pods "step" is forbidden: exceeded quota: runs, requested: pods=1, used: pods=10, limited: pods=10`, "quota exceeded", stepmodel.FailureInfrastructure, stepmodel.RetryRerun},
+		{"missing_priority", `pods "" is forbidden: no PriorityClass with name fast was found`, `PriorityClass "fast" not found`, stepmodel.FailureOperator, stepmodel.RetryNone},
+		{"rbac", `pods "" is forbidden: User "controller" cannot create resource "pods"`, "Pod create permission denied", stepmodel.FailureOperator, stepmodel.RetryNone},
+		{"pod_security", `pods "step" is forbidden: violates PodSecurity "baseline:latest": privileged`, `PodSecurity "baseline:latest" refused`, stepmodel.FailureAuthor, stepmodel.RetryNone},
+		{"missing_account", `pods "step" is forbidden: error looking up service account runs/missing: serviceaccount "missing" not found`, `ServiceAccount "missing" not found`, stepmodel.FailureOperator, stepmodel.RetryNone},
+		{"quota", `pods "step" is forbidden: exceeded quota: runs, requested: pods=1, used: pods=10, limited: pods=10`, `ResourceQuota "runs" exceeded`, stepmodel.FailureInfrastructure, stepmodel.RetryRerun},
 	} {
 		for _, phase := range []wf.NodePhase{wf.NodeFailed, wf.NodeError} {
 			t.Run(tc.name+"/"+string(phase), func(t *testing.T) {
@@ -33,7 +33,7 @@ func TestClusterPodRefusalKeepsNativeDetail(t *testing.T) {
 				out := project(t, argojob.Projection{Workflow: w, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
 				step := out.Steps[0]
 				wantReason := tc.reason
-				if step.Status != stepmodel.StepFailed || step.DisplayReason != wantReason || (!strings.HasPrefix(tc.name, "missing_") && step.Detail != tc.message) || out.Failure == nil {
+				if step.Status != stepmodel.StepFailed || step.DisplayReason != wantReason || step.Detail == "" || out.Failure == nil {
 					t.Fatal(out)
 				}
 				if strings.HasPrefix(tc.name, "missing_") {

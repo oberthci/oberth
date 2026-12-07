@@ -30,7 +30,7 @@ func TestHistoryReadFailureUsesClusterGuidance(t *testing.T) {
 				_, err = f.engine.Apply(t.Context(), plan, plan.Digest(), nil)
 			}
 			var p *installer.Problem
-			if !errors.As(err, &p) || p.Code != "cluster" || !errors.Is(err, cause) || !strings.Contains(p.Detail, cause.Error()) {
+			if !errors.As(err, &p) || p.Code != "cluster" || !errors.Is(err, cause) || strings.Contains(p.Detail, cause.Error()) || p.Detail == "" {
 				t.Fatal("history read lost cluster guidance or its cause", err)
 			}
 			deltaAssertOnlyClusterReads(t, f, actions)

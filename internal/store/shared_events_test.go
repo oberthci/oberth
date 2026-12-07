@@ -235,7 +235,7 @@ func TestSharedStoreReadPanicReturnsErrorToAllJoiners(t *testing.T) {
 		for range 100 {
 			err := <-done
 			var public *publicerr.Error
-			if !errors.As(err, &public) || public.Code() != publicerr.Unavailable || strings.Contains(err.Error(), "private catalogue fault") {
+			if !errors.As(err, &public) || public.Code() != publicerr.Invariant || public.Owner() != publicerr.OwnerInvariant || public.Retryable() || strings.Contains(err.Error(), "private catalogue fault") {
 				t.Fatal("panic did not become a safe reader error", err)
 			}
 		}
@@ -256,7 +256,7 @@ func TestCatalogueReaderPanicReturnsError(t *testing.T) {
 	s.readers = nil
 	value, err := s.RepositoryScope(t.Context(), []string{"origin"})
 	var public *publicerr.Error
-	if value != nil || !errors.As(err, &public) || public.Code() != publicerr.Unavailable {
+	if value != nil || !errors.As(err, &public) || public.Code() != publicerr.Invariant || public.Owner() != publicerr.OwnerInvariant || public.Retryable() {
 		t.Fatal("catalogue reader panic escaped its flight", value, err)
 	}
 }

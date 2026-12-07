@@ -46,6 +46,8 @@ func (s *Server) recordFailure(ctx context.Context, caller Caller, started time.
 
 type terminalFailure struct{ error }
 
+func (e *terminalFailure) Unwrap() error { return e.error }
+
 type failureReader struct {
 	io.ReadCloser
 	fail func(error) error

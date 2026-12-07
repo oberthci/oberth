@@ -16,8 +16,8 @@ import (
 func TestForgeKeyDeniedDiffersFromUnreachable(t *testing.T) {
 	for _, tc := range []struct{ diagnostic, reason string }{
 		{gitssh.ReasonIdentityRefused, gitport.ForgeDeniedReason},
-		{gitssh.ReasonUnanswered, gitport.ForgeReason},
-		{gitssh.HostKeyMismatchReason, gitport.ForgeReason},
+		{gitssh.ReasonUnanswered, gitssh.ReasonTransport},
+		{gitssh.HostKeyMismatchReason, gitssh.HostKeyMismatchReason},
 	} {
 		t.Run(tc.diagnostic, func(t *testing.T) {
 			checkForgeKeyError(t, tc.diagnostic, tc.reason)

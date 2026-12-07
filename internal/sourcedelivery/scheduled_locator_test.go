@@ -3,7 +3,7 @@ package sourcedelivery_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -24,7 +24,9 @@ func TestScheduledLocatorSelectsOnlyTheCallersOwnRun(t *testing.T) {
 		want   int
 	}{
 		{"own-child", func(*sourcedelivery.Run) error { return nil }, http.StatusOK},
-		{"not-recorded-yet", func(*sourcedelivery.Run) error { return errors.New("run not found") }, http.StatusServiceUnavailable},
+		{"not-recorded-yet", func(*sourcedelivery.Run) error {
+			return publicerr.New(publicerr.Unavailable, "Scheduled child is not saved yet", "Read the run after its admission is recorded.", nil)
+		}, http.StatusServiceUnavailable},
 		{"another-workflow-uid", func(r *sourcedelivery.Run) error { r.UID = "replacement-uid"; return nil }, http.StatusForbidden},
 		{"run-id-is-not-the-workflow", func(r *sourcedelivery.Run) error { r.Admission.RunID = "run"; return nil }, http.StatusForbidden},
 		{"terminal", func(r *sourcedelivery.Run) error { r.Terminal = true; return nil }, http.StatusForbidden},

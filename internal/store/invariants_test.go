@@ -220,7 +220,7 @@ func TestExactSchemaAndMissingAdminDatabase(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "absent.sqlite")
 	_, err := Open(t.Context(), path, testOptions())
-	requireCode(t, err, publicerr.Unavailable)
+	requireCode(t, err, publicerr.Forbidden)
 	s, err := Create(t.Context(), path, testOptions())
 	requireOK(t, err)
 	requireOK(t, s.Close())

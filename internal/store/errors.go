@@ -82,6 +82,9 @@ const (
 func refuse(kind refusal, cause error) error {
 	code, reason, remedy := message(kind)
 	problem := publicerr.New(code, reason, remedy, cause)
+	if kind == diskFull || kind == migrationSpace || kind == space {
+		problem = problem.WithOwner(publicerr.OwnerOperator)
+	}
 	if kind == lockHeld {
 		problem.Detail = "Next: issue_get with this issue ID to read its lock expiry; after expiry, call issue_lock before editing."
 	}
@@ -118,8 +121,12 @@ func databaseError(err error) error {
 	var database *sqlite.Error
 	if errors.As(err, &database) {
 		switch database.Code() & 255 {
-		case 5:
+		case 5, 6:
 			return refuse(locked, err)
+		case 8, 23:
+			p := publicerr.New(publicerr.Forbidden, "Database access denied", "Ask the operator to restore database permissions and writable storage.", err)
+			p.ID = "dependency-configuration"
+			return p
 		case 13:
 			return refuse(diskFull, err)
 		case 19:
@@ -128,7 +135,7 @@ func databaseError(err error) error {
 			return refuse(corrupt, err)
 		}
 	}
-	return refuse(unavailable, err)
+	return publicerr.Dependency("Database", err)
 }
 
 func measuredRefusal(kind refusal, detail string) error {

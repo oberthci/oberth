@@ -7,6 +7,7 @@ import (
 	"github.com/argoproj/argo-workflows/v4/util/instanceid"
 	"github.com/argoproj/argo-workflows/v4/workflow/packer"
 	core "k8s.io/api/core/v1"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -46,11 +47,11 @@ func (e *Executor) Create(ctx context.Context, p *admissioncontract.PreparedAdmi
 	created, err := e.config.Workflows.Create(ctx, w, meta.CreateOptions{})
 	if err != nil {
 		if !apierrors.IsAlreadyExists(err) && !uncertain(err) {
-			return nativebinding.RunBinding{}, createRefusal(err)
+			return nativebinding.RunBinding{}, createRefusal(err, name, w.Namespace)
 		}
 		created, err = e.config.Workflows.Get(ctx, name, meta.GetOptions{})
 		if err != nil {
-			return nativebinding.RunBinding{}, unavailable(err)
+			return nativebinding.RunBinding{}, unverifiedCreate(err, name, w.Namespace)
 		}
 	}
 	b := runBinding(v, r.RepositoryID, nativebinding.Object{Namespace: w.Namespace, Name: name, UID: string(created.UID)})
@@ -72,7 +73,7 @@ func (e *Executor) Find(ctx context.Context, r stateport.Run) (nativebinding.Run
 		return nativebinding.RunBinding{}, false, nil
 	}
 	if err != nil {
-		return nativebinding.RunBinding{}, false, unavailable(err)
+		return nativebinding.RunBinding{}, false, nativeFailure(err)
 	}
 	b := runBinding(r.Admission, r.RepositoryID, nativebinding.Object{Namespace: r.Admission.Identity.Namespace, Name: name, UID: string(w.UID)})
 	if err = verifyWorkflow(b, w); err != nil {
@@ -109,14 +110,25 @@ func authorizationRefusal(err error) bool {
 	return strings.Contains(message, "cannot create resource") || strings.Contains(message, "ValidatingAdmissionPolicy ") || strings.HasPrefix(message, "admission webhook ") && strings.Contains(message, " denied the request")
 }
 
-func createRefusal(cause error) error {
-	code := publicerr.InvalidInput
-	if authorizationRefusal(cause) {
-		code = publicerr.Forbidden
+func createRefusal(cause error, visible ...string) error {
+	diagnosed := publicerr.Kubernetes(cause, func(_, name string) bool { return slices.Contains(visible, name) })
+	if diagnosed != nil {
+		return diagnosed
 	}
-	err := publicerr.New(code, "Workflow creation was refused", "Correct the Workflow or restore cluster access, then submit again.", cause)
-	err.Detail = cause.Error()
-	return err
+	return publicerr.Dependency("Workflow creation", cause)
+}
+
+// A failed read cannot settle an earlier ambiguous POST. Preserve its diagnosis
+// and owner without declaring creation permanently refused or suggesting a rerun.
+func unverifiedCreate(cause error, visible ...string) error {
+	p := publicerr.Classify(createRefusal(cause, visible...))
+	code := publicerr.Unavailable
+	if p.Owner() == publicerr.OwnerInvariant {
+		code = publicerr.Invariant
+	}
+	e := publicerr.New(code, p.Reason(), "Read this run and its named Workflow before deciding whether to repeat the operation.", cause).WithOwner(p.Owner())
+	e.Detail = p.Detail
+	return e
 }
 
 // Adopt uses matching cached ownership; only live reads establish a mismatch
@@ -135,7 +147,7 @@ func (e *Executor) Adopt(ctx context.Context, b nativebinding.RunBinding) (*wf.W
 		return nil, absent(err)
 	}
 	if err != nil {
-		return nil, unavailable(err)
+		return nil, nativeFailure(err)
 	}
 	return w, e.verifyObserved(ctx, b, w)
 }
@@ -170,7 +182,7 @@ func (e *Executor) cancel(ctx context.Context, b nativebinding.RunBinding, mode 
 		return e.cancelWorkflow(ctx, b, mode)
 	})
 	if apierrors.IsConflict(err) {
-		return unavailable(err)
+		return nativeFailure(err)
 	}
 	return err
 }
@@ -178,7 +190,7 @@ func (e *Executor) cancel(ctx context.Context, b nativebinding.RunBinding, mode 
 func (e *Executor) cancelWorkflow(ctx context.Context, b nativebinding.RunBinding, mode wf.ShutdownStrategy) error {
 	w, err := e.config.Workflows.Get(ctx, b.Workflow.Name, meta.GetOptions{})
 	if err != nil {
-		return unavailable(err)
+		return nativeFailure(err)
 	}
 	if err = e.verifyObserved(ctx, b, w); err != nil {
 		return err

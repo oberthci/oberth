@@ -97,6 +97,9 @@ func forgeRefusal(reason, remedy, repo string, cause error) error {
 	var updating *gitport.FetchUnfinishedError
 	if errors.As(cause, &updating) {
 		reason, remedy = gitport.FetchUnfinishedReason, gitport.FetchUnfinishedRemedy
+	} else if diagnosed := publicerr.Classify(cause); diagnosed != nil && !diagnosed.Retryable() {
+		diagnosed.Detail = "Forge of " + repo + ". " + diagnosed.Detail
+		return diagnosed
 	}
 	refusal := publicerr.New(publicerr.Unavailable, reason, remedy, cause)
 	refusal.Detail = "Forge of " + repo + "."

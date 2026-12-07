@@ -73,7 +73,7 @@ func TestUnknownChartErrorRetainsGenericGuidance(t *testing.T) {
 	f.engine.Charts = refusingChart{f.charts, "preview", cause}
 	_, err := f.engine.Prepare(t.Context(), f.release, f.choices)
 	var p *installer.Problem
-	if !errors.As(err, &p) || p.Code != "chart" || !errors.Is(err, cause) || !strings.Contains(p.Detail, cause.Error()) {
+	if !errors.As(err, &p) || p.Code != "chart" || !errors.Is(err, cause) || strings.Contains(p.Detail, cause.Error()) || p.Detail == "" {
 		t.Fatal("unknown native error lost its guidance or diagnostic", err)
 	}
 }

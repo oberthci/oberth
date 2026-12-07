@@ -65,12 +65,19 @@ func resultRefusal(data []byte) (*publicerr.Error, bool) {
 		ID                     string
 		Context                []string
 		Code                   publicerr.Code
+		Owner                  publicerr.Owner
 		Reason, Remedy, Detail string
 	}
 	if json.Unmarshal(data, &wire) != nil || !wire.Code.Valid() || publicerr.CheckMessage(wire.Reason, 80) != nil || publicerr.CheckMessage(wire.Remedy, 120) != nil || wire.Reason == "" || wire.Remedy == "" {
 		return nil, false
 	}
 	err := publicerr.New(wire.Code, wire.Reason, wire.Remedy, nil)
+	if wire.Owner != "" {
+		if !wire.Owner.Valid() {
+			return nil, false
+		}
+		err = err.WithOwner(wire.Owner)
+	}
 	err.ID = wire.ID
 	err.Context = wire.Context
 	err.Detail = wire.Detail

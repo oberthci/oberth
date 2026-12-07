@@ -30,7 +30,7 @@ func TestMissingPodObjectsHaveBoundedReasonAndRemedy(t *testing.T) {
 			if nativeCause(d.reason) != "" {
 				t.Fatal("missing reference introduced a scheduling timing cause", d)
 			}
-			if d.reason != tc.reason || len(d.reason) > 40 || d.class != stepmodel.FailureAuthor || !strings.Contains(d.detail, "Correct the workflow reference") || !strings.Contains(d.detail, "not found") {
+			if d.reason != tc.reason || len(d.reason) > 40 || d.class != stepmodel.FailureOperator || !strings.Contains(d.detail, "Correct the workflow reference") || !strings.Contains(d.detail, "not found") {
 				t.Fatalf("missing object not diagnosed: %+v", d)
 			}
 		})
@@ -48,7 +48,7 @@ func TestMissingPodObjectParserDoesNotInterpretPolicyOrValues(t *testing.T) {
 		`secret "private..name" not found`,
 	} {
 		d := diagnose(wf.NodeStatus{Type: wf.NodeTypePod, Phase: wf.NodeError, Message: `pods "" is forbidden: ` + body}, nil, false, nil)
-		if d.reason != reasonPodRefused || d.fact != nil {
+		if _, _, missing := stepmodel.MissingObject(d.fact); missing || strings.Contains(d.reason, "private") {
 			t.Fatal("non-object refusal reinterpreted", d)
 		}
 	}

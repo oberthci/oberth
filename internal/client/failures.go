@@ -75,7 +75,7 @@ func failureClass(err error) string {
 		key = "cancelled"
 	case errors.Is(err, context.DeadlineExceeded):
 		key = "deadline"
-	case refusedClientCertificate(err):
+	case publicerr.RemoteTLSRefusal(err):
 		key = "client_cert"
 	case errors.As(err, &authority):
 		key = "authority"
@@ -87,18 +87,6 @@ func failureClass(err error) string {
 		key = "deadline"
 	}
 	return key
-}
-
-func refusedClientCertificate(err error) bool {
-	var operation *net.OpError
-	if !errors.As(err, &operation) || operation.Op != "remote error" {
-		return false
-	}
-	switch operation.Err.Error() {
-	case "tls: bad certificate", "tls: expired certificate", "tls: certificate expired", "tls: unknown certificate authority", "tls: certificate required", "tls: access denied", "tls: unknown certificate":
-		return true
-	}
-	return false
 }
 
 // A response proves arrival even when following its redirect is refused.

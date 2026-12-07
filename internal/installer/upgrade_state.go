@@ -124,7 +124,7 @@ func (m Maintenance) schemaRecovery(code string, cause error, r Record) *Problem
 func upgradeCause(err error) string {
 	var refusal *Problem
 	if !errors.As(err, &refusal) {
-		return err.Error()
+		return problemDetail(err, "")
 	}
 	// A store refusal needs an operator action, such as oberth unseal, that the upgrade remedy does not name.
 	if strings.HasPrefix(refusal.Code, "store-") {

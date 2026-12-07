@@ -25,7 +25,7 @@ func (s *Server) publicError(ctx context.Context, err error, traces ...*Diagnost
 		return refusal("cancelled")
 	}
 	e := s.config.Classify(err)
-	if e == nil || e.Code() == publicerr.Invariant {
+	if e == nil || e.Owner() == publicerr.OwnerInvariant {
 		e = refusal("internal")
 		reference := s.failureReference(traces)
 		e.Detail = "Reference: " + reference
@@ -66,7 +66,7 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error, s
 	if status == 0 {
 		status = httpStatus(e)
 	}
-	if status == 503 {
+	if status == 503 && e.Retryable() && e.ID != "action-outcome-unknown" {
 		w.Header().Set("Retry-After", "1")
 	}
 	s.writeJSON(w, r, jsonReply{status, e, apicontract.ResponseBytes})

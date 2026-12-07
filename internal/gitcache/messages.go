@@ -27,7 +27,6 @@ const (
 	remedyPushBusy         = "This push was not read; ask an administrator to retry or abandon it with oberth receive outbox."
 	reasonPushWaiting      = "waiting for another push"
 	remedyPushWaiting      = "This push waits briefly for the earlier push to finish."
-	reasonPublishRefused   = "upstream refused push"
 	remedyPublishRefused   = "Correct the upstream refusal and try the push again."
 	reasonAdmissionStuck   = "admission still running at its deadline"
 	reasonAdmissionEnded   = "admission ended at its deadline"

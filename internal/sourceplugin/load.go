@@ -150,6 +150,8 @@ func responseStatus(statusCode int) error {
 		return failure(reasonDenied)
 	case 400:
 		return failure(reasonInput)
+	case 500:
+		return failure(reasonInternal)
 	case 501:
 		return failure(reasonDisabled)
 	}
@@ -174,7 +176,16 @@ func responseFailure(response *http.Response) error {
 		}
 		return failure(reasonReceipt)
 	}
+	if response.StatusCode == 503 && configurationResponse(response.Body) {
+		return failure(reasonConfig)
+	}
 	return responseStatus(response.StatusCode)
+}
+
+func configurationResponse(body io.Reader) bool {
+	var wire sourcedelivery.ErrorResponse
+	data, err := io.ReadAll(io.LimitReader(body, sourcedelivery.MaxLoadRequestBytes+1))
+	return err == nil && strictjson.DecodeStrictObject(data, &wire, sourcedelivery.MaxLoadRequestBytes) == nil && wire.Code == "configuration"
 }
 
 type loadRefusal struct {

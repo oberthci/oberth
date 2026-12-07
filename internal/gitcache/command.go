@@ -16,6 +16,7 @@ import (
 	"github.com/oberthci/oberth/internal/boundedio"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/gitssh"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 type command struct {
@@ -129,6 +130,9 @@ func (c *Cache) commandFailure(s command, detail *nativeDetail, err error) error
 		out := &gitport.UnavailableError{Op: "forge", Cause: err}
 		if strings.Contains(detail.String(), gitssh.ReasonIdentityRefused) {
 			out.DeniedKey = s.remote.IdentityFingerprint
+		}
+		if refusal := gitssh.DiagnosticRefusal(detail.String()); refusal != nil && out.DeniedKey == "" {
+			out.Cause = publicerr.New(refusal.Code(), refusal.Reason(), refusal.Remedy(), err).WithOwner(refusal.Owner())
 		}
 		return out
 	}

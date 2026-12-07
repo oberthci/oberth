@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"strings"
 	"testing"
@@ -95,7 +96,7 @@ func TestDeletionUsesPublicationFailureEventAndStableDedupe(t *testing.T) {
 	}
 	assertDeletionPublicationFact(t, page.Events[0], d.Publication)
 	stored, err := f.store.Publication(t.Context(), d.Publication.ID)
-	if err != nil || stored.Detail != failure {
+	if err != nil || stored.Detail != "Failure owner: invariant\n"+publicerr.Classify(errors.New(failure)).Error() {
 		t.Fatal("publication failure detail lost", stored, err)
 	}
 }

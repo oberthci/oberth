@@ -249,7 +249,7 @@ func TestSecretPresenceInvalidAccountNamesGrantAndExactRemedy(t *testing.T) {
 	p.f.c.People.Grants = invalidPresenceGrants{GrantStore: p.state, grant: g}
 	p.f.restart(t)
 	grant := listSecretPresence(t, p, q)
-	want := apicontract.Check{Name: grant.ID, State: "unknown", Reason: "Grant account is invalid."}
+	want := apicontract.Check{Name: grant.ID, State: "unknown", Reason: "Grant account is invalid.", Owner: publicerr.OwnerOperator}
 	if len(grant.Presence) != 1 || grant.Presence[0] != want || publicerr.CheckMessage(want.Reason, 40) != nil {
 		t.Fatal(grant)
 	}

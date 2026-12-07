@@ -119,7 +119,7 @@ func decodeResponse(resp *http.Response, out any, request Request) (int, error) 
 	if resp.StatusCode == request.Accept {
 		return resp.StatusCode, decodeAcceptedResponse(request.Method, raw)
 	}
-	if resp.StatusCode == http.StatusServiceUnavailable {
+	if resp.StatusCode == http.StatusServiceUnavailable && sealedOutcome(request.Path, raw) {
 		return resp.StatusCode, refuse("sealed", nil)
 	}
 	if resp.StatusCode >= 500 {
@@ -160,12 +160,33 @@ func ctxCause(ctx context.Context, err error) error {
 }
 func (c *Client) Close() { c.http.CloseIdleConnections() }
 func refuse(code string, cause error) *publicerr.Error {
-	reason, remedy := refusal(code)
-	kind := publicerr.InvalidInput
-	if code == "sealed" || code == "configuration" || code == "connect" || code == "broker" || code == "response" || code == "snapshot-lost" || code == "snapshot-deadline" {
-		kind = publicerr.Unavailable
+	if code == "connect" && cause != nil && !publicerr.Temporary(cause) {
+		return publicerr.Dependency("Secret store", cause)
 	}
-	return publicerr.New(kind, reason, remedy, cause)
+	message, known := refusalCatalogue()[code]
+	if !known {
+		return publicerr.New(publicerr.Invariant, "Secret store failure is unknown.", "Report the operation and server diagnostics as an Oberth bug.", cause)
+	}
+	reason, remedy := message[0], message[1]
+	e := publicerr.New(refusalKind(code), reason, remedy, cause)
+	switch code {
+	case "sealed", "configuration", "response", "request", "drift", "address", "trust", "token", "input", "limit", "delivery", "backup-unfinished", "backup-pending", "backup-receipt", "backup-setup", "backup-root-disabled":
+		e = e.WithOwner(publicerr.OwnerOperator)
+	}
+	return e
+}
+
+func refusalKind(code string) publicerr.Code {
+	switch code {
+	case "sealed", "configuration", "connect", "broker", "response", "snapshot-lost", "snapshot-deadline":
+		return publicerr.Unavailable
+	default:
+		return publicerr.InvalidInput
+	}
+}
+
+func sealedOutcome(path string, raw []byte) bool {
+	return path == brokerPath || sealedResponse(raw)
 }
 
 func validRequestPath(path string) bool {
@@ -178,4 +199,23 @@ func validRequestPath(path string) bool {
 		}
 	}
 	return true
+}
+
+func sealedResponse(raw []byte) bool {
+	var response struct {
+		Errors []string
+		Sealed bool
+	}
+	if json.Unmarshal(raw, &response) != nil {
+		return false
+	}
+	if response.Sealed {
+		return true
+	}
+	for _, message := range response.Errors {
+		if message == "Vault is sealed" || message == "OpenBao is sealed" {
+			return true
+		}
+	}
+	return false
 }

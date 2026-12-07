@@ -78,52 +78,10 @@ type UnavailableError struct {
 	DeniedKey string
 }
 
-func (e *UnavailableError) Reason() string {
-	if e.DeniedKey != "" {
-		return ForgeDeniedReason
-	}
-	if e.Op == "forge" {
-		return ForgeReason
-	}
-	return "The Git operation could not finish."
-}
-
-func (e *UnavailableError) Remedy() string {
-	if e.DeniedKey != "" {
-		return ForgeDeniedRemedy
-	}
-	if e.Op == "forge" {
-		return ForgeRemedy
-	}
-	return "Check repository access and retry when the server is available."
-}
-func (e *UnavailableError) Error() string {
-	text := e.Reason() + " " + e.Remedy()
-	if e.Op == "forge" {
-		if e.DeniedKey != "" {
-			text += " Fingerprint: " + e.DeniedKey
-		}
-		return text
-	}
-	if e.Op != "" {
-		text += fmt.Sprintf(" Operation: %q.", e.Op)
-	}
-	if e.Cause != nil {
-		return fmt.Sprintf("%s: %v", text, e.Cause)
-	}
-	return text
-}
-func (e *UnavailableError) Unwrap() error {
-	if e.Op == "forge" {
-		problem := publicerr.New(publicerr.Unavailable, e.Reason(), e.Remedy(), e.Cause)
-		if e.DeniedKey != "" {
-			problem = publicerr.New(publicerr.Forbidden, e.Reason(), e.Remedy(), e.Cause)
-			problem.Context = []string{"Public key fingerprint: " + e.DeniedKey}
-		}
-		return problem
-	}
-	return e.Cause
-}
+func (e *UnavailableError) Reason() string { return e.publicFailure().Reason() }
+func (e *UnavailableError) Remedy() string { return e.publicFailure().Remedy() }
+func (e *UnavailableError) Error() string  { return e.publicFailure().Error() }
+func (e *UnavailableError) Unwrap() error  { return e.publicFailure() }
 
 func (e *AbsentError) Unwrap() error {
 	return publicerr.New(publicerr.NotFound, e.Reason(), e.Remedy(), nil)

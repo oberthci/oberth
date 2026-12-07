@@ -227,6 +227,11 @@ func confirms(r gitport.PublicationReceipt, p model.Publication) bool {
 	return v.Name == p.Ref && v.ObjectSHA == p.ObjectSHA && (p.CommitSHA == nil || v.CommitSHA == *p.CommitSHA)
 }
 func transient(err error) bool {
-	var unavailable *gitport.UnavailableError
-	return errors.As(err, &unavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || publicerr.Classify(err).Code() == publicerr.Unavailable
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	return publicerr.Classify(err).Retryable()
 }

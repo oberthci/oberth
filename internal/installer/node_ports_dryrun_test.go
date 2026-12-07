@@ -37,7 +37,7 @@ func TestNodePortAPIRevalidationRefusesBeforeWrites(t *testing.T) {
 		return true, nil, errors.New("port allocation changed")
 	})
 	_, err := f.engine.Apply(t.Context(), p, p.Digest(), nil)
-	if err == nil || !strings.Contains(err.Error(), "port allocation changed") {
+	if err == nil || strings.Contains(err.Error(), "port allocation changed") || !strings.Contains(err.Error(), "cluster request failed") {
 		t.Fatal(err)
 	}
 	assertNoInstallWrites(t, f)
@@ -102,7 +102,7 @@ func nodePortValidationCase(t *testing.T, tc nodePortAPICase, existing bool) {
 	f.client.ClearActions()
 	p, err := f.engine.Prepare(t.Context(), f.release, f.choices)
 	if tc.detail != "" {
-		if err == nil || !strings.Contains(err.Error(), tc.detail) {
+		if err == nil || strings.Contains(err.Error(), tc.detail) || !strings.Contains(err.Error(), "cluster request failed") {
 			t.Fatal("API refusal lost", err)
 		}
 	} else {
@@ -162,7 +162,7 @@ func TestServiceDryRunRefusalExplainsCause(t *testing.T) {
 					_, err = f.engine.Prepare(t.Context(), f.release, f.choices)
 				}
 				var problem *installer.Problem
-				if !errors.As(err, &problem) || problem.Code != tc.code || !strings.Contains(problem.Detail, tc.cause.Error()) {
+				if !errors.As(err, &problem) || problem.Code != tc.code || !errors.Is(err, tc.cause) || problem.Detail == "" {
 					t.Fatal(err)
 				}
 				assertNoInstallWrites(t, f)

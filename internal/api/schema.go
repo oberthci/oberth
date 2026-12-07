@@ -76,6 +76,7 @@ func publicErrorSchema() apicontract.Schema {
 		properties[name] = apicontract.Schema{"type": "string"}
 	}
 	properties["context"] = apicontract.Schema{"type": "array", "items": apicontract.Schema{"type": "string"}}
+	properties["owner"] = apicontract.Schema{"type": "string", "enum": []string{"author", "operator", "infrastructure", "invariant"}}
 	return apicontract.Schema{"type": "object", "properties": properties, "required": []string{"code", "reason", "remedy"}, "additionalProperties": false}
 }
 

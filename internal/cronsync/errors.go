@@ -58,6 +58,12 @@ func messages() []message {
 }
 func problem(id diagnostic, cause error) *publicerr.Error {
 	m := messages()[id]
+	if cause != nil && m.code == publicerr.Unavailable {
+		if diagnosed := publicerr.Kubernetes(cause, nil); diagnosed != nil {
+			return diagnosed
+		}
+		return publicerr.Dependency("Schedule dependency", cause)
+	}
 	return publicerr.New(m.code, m.reason, m.remedy, cause)
 }
 

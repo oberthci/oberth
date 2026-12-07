@@ -2,6 +2,7 @@ package sourcedelivery
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"slices"
 	"strings"
 
@@ -21,7 +22,7 @@ type KubernetesAuth struct {
 
 func (k KubernetesAuth) Authenticate(ctx context.Context, token string) (Caller, error) {
 	if k.Review == nil || k.Pod == nil {
-		return Caller{}, &Failure{Code: "unavailable", Reason: "other"}
+		return Caller{}, &Failure{Code: "not_configured"}
 	}
 	// Both the projection and TokenReview use the API server audience by default.
 	// Kubernetes verifies audience, expiry and Pod binding before returning a user.
@@ -31,7 +32,7 @@ func (k KubernetesAuth) Authenticate(ctx context.Context, token string) (Caller,
 	}
 	review, err := k.Review(ctx, &authv1.TokenReview{Spec: spec})
 	if err != nil {
-		return Caller{}, &Failure{Code: "unavailable", Reason: "other"}
+		return Caller{}, reviewFailure(err)
 	}
 	if review == nil || !review.Status.Authenticated || review.Status.Error != "" {
 		return Caller{}, &Failure{Code: "unauthenticated"}
@@ -56,9 +57,17 @@ func (k KubernetesAuth) boundPod(ctx context.Context, user authv1.UserInfo) (Cal
 	}
 	pod, err := k.Pod(ctx, parts[2], names[0])
 	if err != nil {
-		return Caller{}, &Failure{Code: "unavailable", Reason: "other"}
+		return Caller{}, reviewFailure(err)
 	}
 	return podOwner(pod, parts, uids[0])
+}
+
+func reviewFailure(cause error) *publicerr.Error {
+	p := sourceFailure(cause)
+	if p.Owner() == publicerr.OwnerAuthor {
+		p = p.WithOwner(publicerr.OwnerOperator)
+	}
+	return p
 }
 func podOwner(pod *corev1.Pod, parts []string, uid string) (Caller, error) {
 	if pod == nil {

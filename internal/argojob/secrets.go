@@ -18,7 +18,7 @@ func (e *Executor) appendSecrets(t *wf.Template, grants []admissioncontract.Gran
 	cfg := e.config.SecretStore
 	if !e.storeConfigured {
 		reason, remedy := runtimeconfig.SecretStoreConfiguration()
-		return publicerr.New(publicerr.Unavailable, reason, remedy, nil)
+		return publicerr.New(publicerr.Unavailable, reason, remedy, nil).WithOwner(publicerr.OwnerOperator)
 	}
 	paths := make([]string, 0, len(grants))
 	for _, g := range grants {

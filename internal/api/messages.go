@@ -40,6 +40,7 @@ func messages() map[string]message {
 		"input":              {publicerr.InvalidInput, "Invalid request arguments.", "Use the declared fields and limits for this operation."},
 		"registry":           {publicerr.Invariant, "Tool registry is incomplete or inconsistent.", "Bind every declared tool once with its typed handler and classification."},
 		"auth":               {publicerr.Forbidden, "Caller credentials are invalid.", "Reconnect with a current bearer or verified client certificate."},
+		"authconfig":         {publicerr.Unavailable, "Authentication needs operator repair.", "Ask the operator to repair server authentication and store access before trying again."},
 		"authbusy":           {publicerr.Unavailable, "Authentication is temporarily unavailable.", "Retry in one second."},
 		"forbidden":          {publicerr.Forbidden, "This operation requires more authority.", "Use an identity authorized for this operation."},
 		"unknown":            {publicerr.NotFound, "Tool or route is unknown.", "List the available tools or use a documented route."},
@@ -56,4 +57,13 @@ func messages() map[string]message {
 	}
 }
 
-func refusal(key string) *publicerr.Error { return messages()[key].err() }
+func refusal(key string) *publicerr.Error {
+	e := messages()[key].err()
+	if key == "output" {
+		e = e.WithOwner(publicerr.OwnerAuthor)
+	}
+	if key == "actionTimeout" {
+		e.ID = "action-outcome-unknown"
+	}
+	return e
+}

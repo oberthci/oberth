@@ -15,7 +15,7 @@ func TestErrorDiagnosticsRetainFactsAndCause(t *testing.T) {
 	}
 	cause := errors.New("permission denied")
 	unavailable := &UnavailableError{Op: "fetch", Cause: cause}
-	if !strings.Contains(unavailable.Error(), "fetch") || !strings.Contains(unavailable.Error(), cause.Error()) || !errors.Is(unavailable, cause) {
+	if strings.Contains(unavailable.Error(), cause.Error()) || !errors.Is(unavailable, cause) {
 		t.Fatal("operation or cause was lost")
 	}
 	if strings.Contains(unavailable.Reason(), cause.Error()) {

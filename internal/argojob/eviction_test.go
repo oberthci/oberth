@@ -57,7 +57,9 @@ func TestEvictionMessageClasses(t *testing.T) {
 				t.Fatal("wrong or raw eviction reason", step)
 			}
 			wantClass := stepmodel.FailureAuthor
-			if strings.HasSuffix(tc.cause, "_pressure") || tc.cause == "platform_volume_limit" {
+			if tc.cause == "platform_volume_limit" {
+				wantClass = stepmodel.FailureOperator
+			} else if strings.HasSuffix(tc.cause, "_pressure") {
 				wantClass = stepmodel.FailureInfrastructure
 			}
 			if step.FailureClass != wantClass {

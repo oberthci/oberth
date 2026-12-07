@@ -23,7 +23,7 @@ type LogicalStepCounts struct {
 	Unknown int  `json:"unknown"`
 }
 
-// FailureClass is unknown, author, infrastructure, deadline, cancelled or invariant.
+// FailureClass is unknown, author, operator, infrastructure, deadline, cancelled or invariant.
 type FailureClass string
 
 type RetryHint struct {

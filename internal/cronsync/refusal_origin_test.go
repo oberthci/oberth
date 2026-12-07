@@ -46,7 +46,7 @@ func TestJoinedAdmissionRefusalDetailsAreNotClassifiedAgain(t *testing.T) {
 	f.admitErr = errors.Join(first, second)
 	f.sync()
 	statuses, err := f.c.Snapshot(t.Context(), f.repo)
-	want := "Several problems blocked this operation. - Review the detailed problems and retry.\n" + first.Detail + "\n" + second.Detail
+	want := "Several problems blocked this operation. - Resolve the detailed problems before repeating this operation.\n" + first.Detail + "\n" + second.Detail
 	if err != nil || len(statuses) != 1 || statuses[0].Error != "schedule cannot be prepared" || statuses[0].Detail != want {
 		t.Fatal(statuses, err)
 	}
@@ -71,14 +71,14 @@ func TestUnclassifiedFailuresHaveCompletePublicMessages(t *testing.T) {
 				t.Fatal("transient failure did not remain pending", err)
 			}
 			status, err := f.c.Status(t.Context(), f.repo, "nightly")
-			reason := "schedule admission is unavailable"
-			remedy := "Restore Git, policy and store access, then retry the schedule update."
+			reason := "Schedule dependency failed unexpectedly"
+			remedy := "Report this Oberth failure with the operation and server diagnostics."
 			if port == "git" {
-				reason = "schedule Git is unavailable"
-				remedy = "Restore repository access and retry the schedule update."
+				reason = "schedule file is invalid"
+				remedy = "Report this Oberth failure with the operation and server diagnostics."
 			}
-			want := reason + " - " + remedy
-			if err != nil || status.Error != reason || status.Detail != want || status.SyncSuspended {
+			want := "Schedule dependency failed unexpectedly - " + remedy
+			if err != nil || status.Error != reason || status.Owner != publicerr.OwnerInvariant || status.Detail != want || status.SyncSuspended {
 				t.Fatal(status, err)
 			}
 		})

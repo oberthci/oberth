@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -48,7 +49,7 @@ func (f *revokeStore) RoundTrip(r *http.Request) (*http.Response, error) {
 		f.beforeWrite()
 	}
 	if f.unreachable {
-		return nil, errors.New("private-store-response")
+		return nil, &net.OpError{Op: "dial", Err: errors.New("private-store-response")}
 	}
 	if r.Method == "DELETE" && f.before != nil {
 		f.before()

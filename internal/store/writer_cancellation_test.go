@@ -56,15 +56,7 @@ func TestWriterCancellationDuringBeginPreservesCauseAndReleasesGate(t *testing.T
 			if tx != nil || done != nil || !errors.Is(err, failure) || errors.Is(err, context.Canceled) != canceled {
 				t.Fatal("writer cancellation cause lost", err)
 			}
-			kind := unavailable
-			if canceled {
-				kind = locked
-			}
-			_, reason, remedy := message(kind)
-			public := publicerr.Classify(err)
-			if public.Code() != publicerr.Unavailable || public.Reason() != reason || public.Remedy() != remedy {
-				t.Fatal("writer cancellation classification lost", err)
-			}
+			assertWriterFailure(t, canceled, err)
 			select {
 			case s.writes <- struct{}{}:
 				<-s.writes
@@ -72,5 +64,18 @@ func TestWriterCancellationDuringBeginPreservesCauseAndReleasesGate(t *testing.T
 				t.Fatal("failed begin kept the writer gate")
 			}
 		})
+	}
+}
+
+func assertWriterFailure(t *testing.T, canceled bool, err error) {
+	t.Helper()
+	public := publicerr.Classify(err)
+	if canceled {
+		_, reason, remedy := message(locked)
+		if public.Code() != publicerr.Unavailable || public.Reason() != reason || public.Remedy() != remedy || !public.Retryable() {
+			t.Fatal("writer cancellation classification lost", err)
+		}
+	} else if public.Code() != publicerr.Invariant || public.Owner() != publicerr.OwnerInvariant || public.Retryable() {
+		t.Fatal("opaque driver failure became retry advice", err)
 	}
 }

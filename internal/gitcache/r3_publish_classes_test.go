@@ -238,7 +238,7 @@ func publicationTagCases() []publicationCase {
 func publicationFailureCases() []publicationCase {
 	return []publicationCase{
 		{name: "upstream hook policy", class: "refused",
-			contains: "upstream refused push", change: func(t *testing.T, p *publishFixture) {
+			contains: `Ref "refs/heads/topic" refused`, change: func(t *testing.T, p *publishFixture) {
 				hook := filepath.Join(p.f.Bare, "hooks", "pre-receive")
 				if err := os.WriteFile(hook, []byte("#!/bin/sh\necho protected by policy >&2\nexit 1\n"), 0700); err != nil {
 					t.Fatal(err)

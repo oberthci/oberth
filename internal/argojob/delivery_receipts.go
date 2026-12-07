@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"slices"
 	"time"
 
@@ -30,7 +31,7 @@ func DeliveryIdentity(w *wf.Workflow, p *core.Pod) (runlog.InfrastructureReceipt
 	n, ok := w.Status.Nodes[node]
 	id := deliveryRunID(w)
 	if !ok && nodePending(w, p, node, id) {
-		return runlog.InfrastructureReceipt{}, unavailable(ErrDeliveryNodePending)
+		return runlog.InfrastructureReceipt{}, publicerr.New(publicerr.Unavailable, "Delivery node is not saved yet", "Read this run again after its native node is recorded.", ErrDeliveryNodePending)
 	}
 	if !ok || n.Type != wf.NodeTypePod || !podOwned(w, n, p) || id == "" {
 		return runlog.InfrastructureReceipt{}, ownership(nil)

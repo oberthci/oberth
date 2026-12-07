@@ -45,7 +45,7 @@ func (s *Service) promotionPolicy(ctx context.Context, repo string) (gitport.Ref
 	if err != nil && !missing {
 		var outage *gitport.UnavailableError
 		if errors.As(err, &outage) {
-			err = publicerr.New(publicerr.Unavailable, outage.Reason(), outage.Remedy(), err)
+			err = publicerr.Classify(err)
 		}
 		return head, promotionPolicy{}, false, err
 	}

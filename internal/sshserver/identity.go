@@ -3,6 +3,7 @@ package sshserver
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"log/slog"
 	"net"
 	"time"
@@ -35,7 +36,12 @@ func (s *Server) handshakeConfig(ctx context.Context, conn net.Conn, caller *pee
 		}
 		if err != nil && !errors.As(err, &missing) {
 			if preauth != nil {
-				_ = preauth.SendAuthBanner(reasonTemporary + ". " + remedyRetry + "\n")
+				p := publicerr.Dependency("Git identity lookup", err)
+				message := p.Reason() + ". " + p.Remedy()
+				if p.Retryable() {
+					message = reasonTemporary + ". " + remedyRetry
+				}
+				_ = preauth.SendAuthBanner(message + "\n")
 			}
 			_ = conn.Close()
 		}

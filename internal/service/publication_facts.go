@@ -47,7 +47,11 @@ func (s *Service) settle(ctx context.Context, p model.Publication, failure error
 func (s *Service) failedAttempt(result *stateport.PublicationResult, action *stateport.Action, p model.Publication, failure error) {
 	result.Retryable = transient(failure)
 	result.Reason = reasonPubFailed
-	result.Detail = failure.Error()
+	diagnosed := publicerr.Classify(failure)
+	result.Detail = "Failure owner: " + string(diagnosed.Owner()) + "\n" + diagnosed.Error()
+	if !result.Retryable && len(diagnosed.Reason()) <= 40 {
+		result.Reason = diagnosed.Reason()
+	}
 	final := !result.Retryable || p.Attempts >= pushretry.MaxAttempts
 	if !final {
 		result.Reason = reasonPubRetry
