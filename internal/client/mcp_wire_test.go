@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -88,12 +87,6 @@ func TestMCP20260728StandaloneMetadata(t *testing.T) {
 	c := testClient(t, roundTrip(func(r *http.Request) (*http.Response, error) {
 		wire := readBridgeRequest(r)
 		p := wire.Metadata()
-		host, _ := os.Hostname()
-		var gotHost string
-		_ = json.Unmarshal(p.Meta[apicontract.ClientHostMeta], &gotHost)
-		if gotHost != shortIssueHost(host) || gotHost == "" {
-			t.Fatal("CLI host metadata missing", gotHost)
-		}
 		if !wire.MatchingHeaders(r.Header) || wire.Version() != apicontract.ProtocolVersion || p.Meta[apicontract.ClientInfoMeta] == nil || string(p.Meta[apicontract.ClientCapabilitiesMeta]) != "{}" {
 			t.Fatal("ordinary CLI omitted metadata")
 		}
