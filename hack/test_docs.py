@@ -180,7 +180,8 @@ SYMBOL = r"(?<![\w/.$<>-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w/-]|\.[a-zA-Z0-9_])
 
 
 def corpus_files():
-    return sorted({ROOT / "README.md", *(ROOT / "docs").glob("*.md"),
+    return sorted({ROOT / "README.md", ROOT / "AGENTS.md", *(ROOT / "docs").glob("*.md"),
+                   *(ROOT / "docs/dev").rglob("*.md"),
                    *(p for p in (ROOT / "docs/examples").rglob("*") if p.is_file()),
                    *(ROOT / "internal/api/skills").rglob("*.md"),
                    *(ROOT / "agent/skills").rglob("*.md")})
@@ -408,6 +409,23 @@ def enum_catalogues():
     return events, enums
 
 
+class DevelopmentDocumentation(unittest.TestCase):
+    def test_budgets_and_home_paths(self):
+        for name in ("AGENTS.md", "docs/dev/FIX.md", "docs/dev/REVIEW.md"):
+            self.assertTrue((ROOT / name).is_file(), name + " is required")
+        paths = [ROOT / "AGENTS.md", *(p for p in (ROOT / "docs/dev").rglob("*") if p.is_file())]
+        for path in paths:
+            with self.subTest(path=path.relative_to(ROOT)):
+                body = path.read_bytes()
+                for home in (b"~/", b"/home/", b"/Users/"):
+                    self.assertNotIn(home, body, "home path in public development guidance")
+                if path.suffix == ".md":
+                    limit = 40 if path == ROOT / "AGENTS.md" else 60
+                    self.assertLessEqual(len(body.splitlines()), limit, "line budget exceeded")
+                    if path != ROOT / "AGENTS.md":
+                        self.assertLessEqual(len(body), 4500, "byte budget exceeded")
+
+
 class PayloadRetentionDocumentation(unittest.TestCase):
     def test_schedule_pruning_explains_payload_lifetime_and_cost(self):
         text = " ".join((ROOT / "docs/operations.md").read_text().split())
@@ -574,7 +592,8 @@ class DocumentationCommands(unittest.TestCase):
 
     def test_every_corpus_location_is_checked(self):
         paths = corpus_files()
-        for directory in ("docs/examples", "internal/api/skills", "agent/skills"):
+        self.assertIn(ROOT / "AGENTS.md", paths)
+        for directory in ("docs/dev", "docs/examples", "internal/api/skills", "agent/skills"):
             expected = {p for p in (ROOT / directory).rglob("*") if p.is_file() and (directory == "docs/examples" or p.suffix == ".md")}
             self.assertTrue(expected)
             self.assertLessEqual(expected, set(paths))

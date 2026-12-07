@@ -26,7 +26,8 @@ func documentationPages(t *testing.T) []string {
 func documentationReferences(t *testing.T) []string {
 	t.Helper()
 	pages := documentationPages(t)
-	for _, root := range []string{"../../docs/examples", "../../internal/api/skills", "../../agent/skills"} {
+	pages = append(pages, "../../AGENTS.md")
+	for _, root := range []string{"../../docs/dev", "../../docs/examples", "../../internal/api/skills", "../../agent/skills"} {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -45,7 +46,14 @@ func documentationReferences(t *testing.T) []string {
 
 func TestDocumentationReferenceCorpus(t *testing.T) {
 	pages := documentationReferences(t)
-	for _, file := range []string{"../../internal/api/skills/oberth-ci/SKILL.md", "../../internal/api/skills/oberth-ci/references/patch.md", "../../agent/skills/oberth/references/cli.md"} {
+	for _, file := range []string{
+		"../../AGENTS.md",
+		"../../docs/dev/FIX.md",
+		"../../docs/dev/REVIEW.md",
+		"../../internal/api/skills/oberth-ci/SKILL.md",
+		"../../internal/api/skills/oberth-ci/references/patch.md",
+		"../../agent/skills/oberth/references/cli.md",
+	} {
 		if !slices.Contains(pages, file) {
 			t.Errorf("documentation corpus omitted %s", file)
 		}
