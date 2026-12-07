@@ -33,7 +33,7 @@ func (s *Server) publicError(ctx context.Context, err error, traces ...*Diagnost
 	} else if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		s.logStopped(e, err)
 	}
-	return e
+	return lookupDetail(ctx, e)
 }
 
 func requestCancelled(ctx context.Context) bool {

@@ -1,39 +1,40 @@
 # CI without MCP Tasks
 
-Use the verified absolute CLI and joined uplink profile from setup; no Oberth checkout is needed.
+MCP and CLI disagree? Compare `oberth status` with the MCP server identity.
+
+Use the verified absolute CLI and joined uplink profile from setup; no checkout is needed.
 Reuse consent for the same concrete action.
 Keep `oberth run wait <run>` active in a background shell; use `oberth log <run>` for live logs.
 Waits block on observations. Do not replace them with repeated run snapshots. A timeout ends only
 the wait; read the state and wait again if unfinished. Exit 1 includes failed/cancelled runs.
 
-Request live assistance only when you intend to fix a held failure:
+Request live assistance only to fix a held failure:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 -o oberth.assist=1`.
-Without oberth.run the push is parked. Use the exact run ID from the receipt.
+Without oberth.run the push is parked. Use the receipt's exact run ID.
 Keep finished observation independent; also use `oberth run wait <run> --until held` for holds.
 Read `oberth run hold list <run>` for actionable, detail and remedy; blocked holds may stay visible.
 Wait-until-held requires resume readiness. Holds can resume while siblings run. Follow current
 refusals and remedies. Use step names exactly as listed, never templates.
 Read the original failure with `oberth log <run> <step> --tail --pattern <pattern>` first.
 Default offers permit the pusher or an administrator; accept ownership refusals and remedies.
-After consent, fix in the held step; review the current step, argv and timeout:
+After consent, fix in the held step; review step, argv and timeout:
 `oberth run hold exec --id <run> --step <step> --argv '["pwd"]'`.
 Exec has no stdin; use shell argv for redirection. Source files are read-only: write a
 sibling temporary file, then mv it over the source. Never change mount permissions or replay an
-uncertain exec. Commands use step identity and mounts and can change outputs.
+uncertain exec. Commands use step identity and mounts; they can change outputs.
 Never print secrets, credential files or the environment during assistance; accept all refusals.
 Explicitly rerun the saved authored command:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
-Use a fresh hold list after each rerun; take pod_uid and hold_generation from the same listed hold.
+Read a fresh hold list after each rerun; take pod_uid and hold_generation from that hold.
 A failure holds again; inspect, fix and explicitly resume in the same run and Pod.
 Never commit or push between live fixes.
 Capture/resume stop all held-container processes, including exec sessions, restore the delivered
 git index and remove stale .git/index.lock. Other .git changes refuse resume.
-Check exit_code: CLI exit 1 means inspection failed/refused. A lost exec reply means unknown. A zero
-inspection exit never resumes
-the original command or proves its fix; explicitly resume and observe its result. Missing original
-command exit metadata is unknown. Do not abandon before resuming; release ends assistance.
-Release with `oberth run hold release <run> --step <step> --category outside-container`;
-it never reruns.
+Check exit_code: CLI exit 1 means inspection failed/refused; a lost exec reply is unknown.
+A zero inspection exit never resumes the original command or proves its fix; resume and observe.
+Missing original command exit metadata is unknown. Do not abandon before resuming.
+Release ends assistance and never reruns:
+`oberth run hold release <run> --step <step> --category outside-container`.
 Idle holds occupy their Pod and run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1200 seconds); default offers use
 assist.default_ttl_seconds (shipped as 1200 seconds). Read the hold list for remaining time

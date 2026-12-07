@@ -187,7 +187,7 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request, c apicontract.Cal
 	}
 	for name, t := range s.config.Registry.entries {
 		if t.meta.AdminAction == action {
-			s.action(name)(w, r, c)
+			s.action(name)(w, r.WithContext(withLookupTool(r.Context(), name)), c) //nolint:contextcheck // The action derives its budget and drain context from this request.
 			return
 		}
 	}

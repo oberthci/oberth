@@ -16,6 +16,7 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		s.writeRPC(w, r, resp)
 		return
 	}
+	lookupCtx := withLookupTool(r.Context(), params.Name)
 	if string(params.Arguments) == "null" {
 		params.Arguments = nil
 	}
@@ -26,24 +27,24 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		return
 	}
 	if observationTool(req, params.Name) {
-		s.createTask(w, r, c, observationCall{x, params, t})
+		s.createTask(w, r.WithContext(lookupCtx), c, observationCall{x, params, t})
 		return
 	}
 	if params.Name == "run_next" {
-		s.runDecision(w, r, c, decisionCall{x, params})
+		s.runDecision(w, r.WithContext(lookupCtx), c, decisionCall{x, params})
 		return
 	}
 	trace := s.toolTrace(t.meta, r.Header)
 	defer s.finishTrace(trace)
 	release, err := s.reserveCall(c, t.meta)
 	if err != nil {
-		resp.Result = s.toolFailure(r.Context(), err, trace)
+		resp.Result = s.toolFailure(lookupCtx, err, trace)
 		s.writeRPC(w, r, resp)
 		return
 	}
 	defer release()
 	budget := s.rpcBudget(w, r, x.resp)
-	ctx := context.WithValue(r.Context(), budgetKey{}, budget)
+	ctx := context.WithValue(lookupCtx, budgetKey{}, budget)
 	if !t.meta.Mutation {
 		var cancel context.CancelFunc
 		ctx, cancel = s.observationContext(ctx)
@@ -54,7 +55,7 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		return
 	}
 	if err != nil {
-		resp.Result = s.toolFailure(r.Context(), err, trace)
+		resp.Result = s.toolFailure(lookupCtx, err, trace)
 		s.writeRPC(w, r, resp)
 		return
 	}
@@ -63,7 +64,7 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		if budget.expired {
 			return
 		}
-		resp.Result = s.toolResponse(r.Context(), toolReply{value, err, p.meta.OutputBytes}, trace)
+		resp.Result = s.toolResponse(lookupCtx, toolReply{value, err, p.meta.OutputBytes}, trace)
 		s.writeRPC(w, r, resp)
 		return
 	}

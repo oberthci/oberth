@@ -32,10 +32,11 @@ func (s *Server) resource(w http.ResponseWriter, r *http.Request, c apicontract.
 		s.writeRPC(w, r, resp)
 		return
 	}
+	ctx := withLookupTool(r.Context(), "run_get")
 	arguments, _ := json.Marshal(apicontract.RunGetArgs{ID: run})
-	value, err := s.config.Registry.Invoke(r.Context(), c, "run_get", arguments)
+	value, err := s.config.Registry.Invoke(ctx, c, "run_get", arguments)
 	if err != nil {
-		e := s.publicError(r.Context(), err)
+		e := s.publicError(ctx, err)
 		resp.Error = &rpcError{-32000, e.Reason(), e}
 		s.writeRPC(w, r, resp)
 		return

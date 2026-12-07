@@ -365,6 +365,11 @@ class GuidanceContract(unittest.TestCase):
             self.assertEqual(instructions.lower().count("complete combined patch"), 1)
             self.assertEqual(instructions.lower().count("never commit or push between live fixes"), 1)
 
+    def test_not_found_troubleshooting_names_both_connections(self):
+        phrase = "MCP and CLI disagree? Compare `oberth status` with the MCP server identity."
+        for text in (installed_instructions(), server_instructions()):
+            self.assertIn(phrase, text)
+
     def test_skill_line_widths(self):
         skills = [*sorted((ROOT / "agent/skills/oberth").rglob("*.md")),
                   *sorted((ROOT / "internal/api/skills/oberth-ci").rglob("*.md"))]

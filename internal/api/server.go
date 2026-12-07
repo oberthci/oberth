@@ -132,7 +132,7 @@ func (s *Server) private(fn endpoint) http.HandlerFunc {
 			s.writeError(w, r, err, status)
 			return
 		}
-		ctx := apicontract.WithNativeLogReservation(apicontract.WithAgentPresence(r.Context(), &s.presence), func() (func(), error) {
+		ctx := apicontract.WithNativeLogReservation(apicontract.WithAgentPresence(s.lookupContext(r.Context(), r, c), &s.presence), func() (func(), error) {
 			return s.reserveStream("native", c.Actor.Identity)
 		})
 		fn(w, r.WithContext(ctx), c)
