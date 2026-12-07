@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -50,4 +53,21 @@ func (l serverLogs) readLiveLog(ctx context.Context, r stateport.Run, q runlog.R
 
 func liveLogEntry(entry runlog.ContainerLog, selector runlog.Selector) bool {
 	return entry.State == runlog.Following && entry.Main && entry.NodeID == selector.NodeID && entry.Container == selector.Container
+}
+
+// A requested snapshot must explain why it could not read the selected log.
+// Keep native transport errors private; they may contain cluster diagnostics.
+func liveLogFailure(cause error) error {
+	reason := "Live log is unavailable."
+	remedy := "Read the run status and retry the log; ask the operator to check Pod log access if it persists."
+	switch {
+	case errors.Is(cause, context.DeadlineExceeded):
+		reason = "Live log read timed out."
+	case errors.Is(cause, context.Canceled):
+		reason = "Live log read was interrupted."
+	case apierrors.IsForbidden(cause), apierrors.IsUnauthorized(cause):
+		reason = "Live log access denied."
+		remedy = "Ask the operator to restore pods/log access in the run namespace, then retry the log."
+	}
+	return publicerr.New(publicerr.Unavailable, reason, remedy, cause)
 }

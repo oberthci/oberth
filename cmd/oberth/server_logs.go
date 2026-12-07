@@ -63,6 +63,8 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 	if liveLogAvailable(request, q.Raw, meta, err) {
 		if preview, liveMeta, liveErr := l.readLiveLog(ctx, r, request); liveErr == nil {
 			body, meta, err = preview, liveMeta, nil
+		} else if request.Filter.Tail {
+			return apicontract.LogResult{}, liveLogFailure(liveErr)
 		}
 	}
 	if err != nil && q.Container == "" && defaultLogUnavailable(err, r, containers) {

@@ -51,14 +51,11 @@ func (e *Executor) OpenLog(ctx context.Context, b nativebinding.RunBinding, entr
 }
 
 // OpenLogPreview requires a ready container in addition to the live binding.
-// Hold discovery tolerates probe lag; an optional preview can wait for readiness.
+// Log access depends on source ownership, independently of pods/exec access.
 func (e *Executor) OpenLogPreview(ctx context.Context, b nativebinding.RunBinding, entry runlog.ContainerLog) (io.ReadCloser, error) {
 	// Verify only the selected source; sibling holds cannot authorize its log.
 	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: b.RunID, Step: entry.Step, NodeID: entry.NodeID, PodUID: entry.PodUID}, PodName: entry.PodName}
-	probe, cancel := context.WithTimeout(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout))
-	err := e.currentHold(probe, b, &h)
-	cancel()
-	if err != nil {
+	if err := e.verifyHold(ctx, b, h); err != nil {
 		return nil, err
 	}
 	return e.openLog(ctx, b, entry, logReadOptions{preview: true})

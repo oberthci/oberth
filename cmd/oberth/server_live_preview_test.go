@@ -68,7 +68,7 @@ func assertCapturedCursor(t *testing.T, reader serverLogs, run stateport.Run, po
 }
 
 func TestLivePreviewFailurePreservesRetainedReply(t *testing.T) {
-	for _, change := range []string{"running", "running after open", "unknown", "rerunning", "source", "replaced pod", "reservation", "missing reservation"} {
+	for _, change := range []string{"running", "running after open", "source", "replaced pod", "reservation", "missing reservation"} {
 		t.Run(change, func(t *testing.T) {
 			reader, run, pods, _ := liveServerLogReader(t)
 			ctx := liveLogContext(t)
@@ -113,20 +113,19 @@ func TestLivePreviewReservationReleasedOnSuccessAndFailure(t *testing.T) {
 	}
 }
 
-func TestLivePreviewChecksSelectedHoldOnce(t *testing.T) {
+func TestLivePreviewChecksSelectedBindingWithoutExec(t *testing.T) {
 	reader, run, pods, _ := liveServerLogReader(t)
-	transport := pods.ExecFunc
 	calls := 0
 	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
 		calls++
 		if q.Pod != pods.Object.Name {
 			t.Fatal("live preview probed another Pod", q.Pod)
 		}
-		return transport(ctx, q)
+		return io.ErrUnexpectedEOF
 	}
 	got, err := reader.Read(liveLogContext(t), run, apicontract.RunLogsArgs{ID: run.ID, Step: "build"})
-	if err != nil || got.Content != pods.text || !got.Meta.LivePreview || calls != 1 {
-		t.Fatal("preview repeated hold discovery", got, err, calls)
+	if err != nil || got.Content != pods.text || !got.Meta.LivePreview || calls != 0 {
+		t.Fatal("log read depended on hold execution", got, err, calls)
 	}
 }
 
@@ -136,13 +135,6 @@ func changeLivePreview(ctx context.Context, pods *liveLogPods, change string) co
 		pods.Object.Status.ContainerStatuses[0].Ready = false
 	case "running after open":
 		pods.OnLogs = func() { pods.Object.Status.ContainerStatuses[0].Ready = false }
-	case "unknown":
-		pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return io.ErrUnexpectedEOF }
-	case "rerunning":
-		pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
-			_, err := io.WriteString(q.Err, "oberth-hold: {\"t\":\"rerunning\",\"generation\":1}\n")
-			return err
-		}
 	case "source":
 		pods.OnLogs = func() { pods.Object.UID = "replacement" }
 	case "replaced pod":

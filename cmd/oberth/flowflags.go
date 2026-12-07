@@ -35,7 +35,7 @@ func flowFlags(name string) *flag.FlagSet {
 		f.String("repo", "", "Bound repository.")
 	case "log":
 		f.String("pattern", "", "Line filter.")
-		f.Bool("tail", false, "Read the end of the retained window.")
+		f.Bool("tail", false, "Read one snapshot from the end.")
 	}
 	return f
 }
