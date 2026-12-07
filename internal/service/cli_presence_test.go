@@ -31,6 +31,29 @@ func TestCLIAndMCPAgentsShareIssuePresenceAndExpiry(t *testing.T) {
 	p.f.c.Now = func() time.Time { return now }
 	p.f.restart(t)
 	first, second := evidenceIssue(t, p, repository), evidenceIssue(t, p, repository)
+	read := startIssuePresence(t, p, first, second)
+	checkIssueAgents(t, read, first.ID, second.ID)
+	var page apicontract.IssuePage
+	now = now.Add(2 * time.Minute)
+	read("/api/issues", &page)
+	if page.Agents.Count != 0 {
+		t.Fatal("expired agents online", page.Agents)
+	}
+	var issue model.Issue
+	read("/api/issues/"+strconv.FormatInt(first.ID, 10)+"?activity=24h", &issue)
+	if len(issue.Activity) != 1 || issue.Activity[0].Status != "offline" || issue.Activity[0].Calls != 2 {
+		t.Fatalf("expired CLI: %+v", issue.Activity)
+	}
+	now = now.Add(24*time.Hour - 2*time.Minute)
+	issue = model.Issue{}
+	read("/api/issues/"+strconv.FormatInt(first.ID, 10)+"?activity=24h", &issue)
+	if len(issue.Activity) != 0 {
+		t.Fatal("retained expired presence", issue.Activity)
+	}
+}
+
+func startIssuePresence(t *testing.T, p *peopleFixture, first, second model.Issue) func(string, any) {
+	t.Helper()
 	cli := workerCaller()
 	cli.Actor.Kind = "agent"
 	cli.CredentialID = "cli-credential"
@@ -86,7 +109,7 @@ func TestCLIAndMCPAgentsShareIssuePresenceAndExpiry(t *testing.T) {
 	if w.Code != 200 || strings.Contains(w.Body.String(), `"isError":true`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	read := func(path string, out any) {
+	return func(path string, out any) {
 		t.Helper()
 		owner := adminCaller()
 		owner.CredentialID = "owner-credential"
@@ -102,41 +125,42 @@ func TestCLIAndMCPAgentsShareIssuePresenceAndExpiry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func checkIssueAgents(t *testing.T, read func(string, any), first, second int64) {
+	t.Helper()
 	var page apicontract.IssuePage
 	read("/api/issues", &page)
 	if page.Agents == nil || page.Agents.Count != 2 || page.Agents.ByVendor["other"] != 1 || page.Agents.ByVendor["claude"] != 1 {
 		t.Fatalf("agents: %+v", page.Agents)
 	}
+	listed := map[int64]*model.IssueLock{}
+	for _, issue := range page.Issues {
+		listed[issue.ID] = issue.Lock
+	}
 	host, _ := os.Hostname()
 	host, _, _ = strings.Cut(host, ".")
 	host = host[:min(len(host), 40)]
 	for _, want := range []struct {
-		id                  int64
-		owner, host, vendor string
-	}{{first.ID, cli.Actor.Identity, host, "other"}, {second.ID, mcp.Actor.Identity, "builder", "claude"}} {
+		id   int64
+		lock model.IssueLock
+	}{
+		{first, model.IssueLock{Owner: "worker", Host: host, Vendor: "other"}},
+		{second, model.IssueLock{Owner: "second-worker", Host: "builder", Vendor: "claude"}},
+	} {
+		checkPresenceLock(t, listed[want.id], want.lock)
 		var issue model.Issue
 		read("/api/issues/"+strconv.FormatInt(want.id, 10)+"?activity=24h", &issue)
-		if issue.Lock == nil || issue.Lock.Owner != want.owner || issue.Lock.Host != want.host || issue.Lock.Vendor != want.vendor {
-			t.Fatalf("AGENT display: %+v", issue.Lock)
-		}
-		if len(issue.Activity) != 1 || issue.Activity[0].Actor != want.owner || issue.Activity[0].Status != "online" || issue.Activity[0].Kind != "mcp" {
+		checkPresenceLock(t, issue.Lock, want.lock)
+		if len(issue.Activity) != 1 || issue.Activity[0].Actor != want.lock.Owner || issue.Activity[0].Status != "online" || issue.Activity[0].Kind != "mcp" {
 			t.Fatalf("activity: %+v", issue.Activity)
 		}
 	}
-	now = now.Add(2 * time.Minute)
-	read("/api/issues", &page)
-	if page.Agents.Count != 0 {
-		t.Fatal("expired agents online", page.Agents)
-	}
-	var issue model.Issue
-	read("/api/issues/"+strconv.FormatInt(first.ID, 10)+"?activity=24h", &issue)
-	if len(issue.Activity) != 1 || issue.Activity[0].Status != "offline" || issue.Activity[0].Calls != 2 {
-		t.Fatalf("expired CLI: %+v", issue.Activity)
-	}
-	now = now.Add(24*time.Hour - 2*time.Minute)
-	issue = model.Issue{}
-	read("/api/issues/"+strconv.FormatInt(first.ID, 10)+"?activity=24h", &issue)
-	if len(issue.Activity) != 0 {
-		t.Fatal("retained expired presence", issue.Activity)
+}
+
+func checkPresenceLock(t *testing.T, got *model.IssueLock, want model.IssueLock) {
+	t.Helper()
+	if got == nil || got.Owner != want.Owner || got.Host != want.Host || got.Vendor != want.Vendor {
+		t.Fatalf("AGENT display: %+v, want %+v", got, want)
 	}
 }
