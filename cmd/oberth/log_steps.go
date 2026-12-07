@@ -45,7 +45,7 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 	}
 	for {
 		step, found := nextLogStep(run.Steps, request.Step, shown)
-		if !found && (logRunFinished(run) || request.Step != "") {
+		if !found && logSelectionFinished(run, request) {
 			return s.fact("run: %s\nresult: %s\nnext: oberth run get %s", run.ID, run.Status, run.ID)
 		}
 		if found {

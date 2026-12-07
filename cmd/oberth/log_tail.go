@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"slices"
 	"strings"
 )
 
@@ -31,6 +32,10 @@ func (s *flowSession) tailStepLog(request apicontract.RunLogsArgs, step stepmode
 }
 
 func tailSnapshot(request apicontract.RunLogsArgs) bool { return request.Tail != nil && *request.Tail }
+
+func logSelectionFinished(run stepmodel.RunSummary, request apicontract.RunLogsArgs) bool {
+	return logRunFinished(run) || request.Step != "" || tailSnapshot(request) && slices.ContainsFunc(run.Steps, func(step stepmodel.RunStep) bool { return step.Status == stepmodel.StepHeld })
+}
 
 func advanceLogCursor(logs apicontract.LogResult, cursor *logCursor) error {
 	if logs.Meta.HasMore && cursor.offset != nil && *cursor.offset == logs.Meta.NextByteOffset {

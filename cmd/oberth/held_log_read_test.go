@@ -149,3 +149,18 @@ func checkHeldLogServiceFailure(t *testing.T, f *heldStatusFixture, caller apico
 		t.Fatal("run_logs hid failed native read", err)
 	}
 }
+
+func TestHeldLogTailWholeRunIsFinite(t *testing.T) {
+	f, pods, caller := heldLogReader(t)
+	execs := 0
+	pods.ExecFunc = func(context.Context, argojob.ExecRequest) error {
+		execs++
+		return errors.New("exec unavailable")
+	}
+	app, out, diagnostic := fixtureCaller(t, f.svc.Bindings(), caller)
+	waits := 0
+	app.config.Wait = func(context.Context, time.Duration) error { waits++; return context.DeadlineExceeded }
+	if code := app.run(t.Context(), []string{"log", f.run.ID, "--tail"}); code != 0 || waits != 0 || execs != 0 || pods.Opens != 1 || !pods.closed || strings.Count(out.String(), "held failure tail\n") != 1 {
+		t.Fatal("whole-run held tail did not remain a finite no-exec snapshot", code, waits, execs, pods.Opens, out.String(), diagnostic.String())
+	}
+}
