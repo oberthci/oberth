@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"io"
 	"log/slog"
 	"strings"
@@ -66,5 +67,21 @@ func TestFailureEvidenceReadsAssignedNodeOnlyForEviction(t *testing.T) {
 	condition := capture.projection.Nodes[0].Status.Conditions[0]
 	if condition.Reason != "KubeletHasInsufficientMemory" || condition.Message != "available memory below threshold" {
 		t.Fatal("raw node condition lost", condition)
+	}
+}
+
+func TestFailureEvidenceReadsWorkflowEventsForQuotaRefusalWithoutNodes(t *testing.T) {
+	reader := &failedEventRead{}
+	e := New(Config{Events: reader, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	t.Cleanup(e.queue.ShutDown)
+	t.Cleanup(e.collector.queue.ShutDown)
+	in := Projection{Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowPending, Message: "pods is forbidden: exceeded quota: build-pods"}}}
+	out, err := Project(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.failureEvents(t.Context(), in, &out)
+	if reader.calls != 1 || out.Status != stepmodel.RunQueued || !strings.Contains(out.Diagnostic.Evidence, "exceeded quota: build-pods") {
+		t.Fatal("quota refusal skipped failure-time event capture", reader.calls, out)
 	}
 }

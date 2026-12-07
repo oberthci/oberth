@@ -32,7 +32,7 @@ type failureEventCapture struct {
 }
 
 func (e *Executor) failureEvents(ctx context.Context, in Projection, out *Observation) {
-	if out.Status != stepmodel.RunFailed && !slices.ContainsFunc(out.Steps, func(s stepmodel.RunStep) bool { return s.Diagnostic != nil && s.Diagnostic.Evidence != "" }) {
+	if !hasFailureEvidence(*out) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -88,4 +88,8 @@ func (c *failureEventCapture) node(ctx context.Context, p *core.Pod) {
 		// Only the evidence copy receives raw condition text; classification used the cache.
 		c.projection.Nodes = append(c.projection.Nodes, node)
 	}
+}
+
+func hasFailureEvidence(out Observation) bool {
+	return out.Status == stepmodel.RunFailed || out.Diagnostic != nil && out.Diagnostic.Evidence != "" || slices.ContainsFunc(out.Steps, func(s stepmodel.RunStep) bool { return s.Diagnostic != nil && s.Diagnostic.Evidence != "" })
 }
