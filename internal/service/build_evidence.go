@@ -41,13 +41,22 @@ func (s *Service) latestBuild(ctx context.Context, repo, commit string) ([]state
 				}
 				continue
 			}
-			return []stateport.Run{*candidate}, nil
+			return decisiveBuildEvidence(*candidate), nil
 		}
 		if len(rows) < filter.Limit {
 			return nil, nil
 		}
 	}
 	return nil, publicerr.New(publicerr.Unavailable, "Build evidence scan limit reached.", "Run build.yaml again for this commit, then retry promotion.", nil)
+}
+
+func decisiveBuildEvidence(r stateport.Run) []stateport.Run {
+	// Unknown workflow identity stops reuse, including older passes.
+	// The policy may instead require fresh promotion CI.
+	if r.HasAdmission && r.Admission.SelectedFile == "" {
+		return nil
+	}
+	return []stateport.Run{r}
 }
 
 // A resumed or optional run is no build evidence. Inspect cancellation only
