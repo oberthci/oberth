@@ -1,4 +1,4 @@
-# Observation recovery and explicit browsing
+# Observation recovery
 
 MCP and CLI disagree? Compare `oberth status` with the MCP server identity.
 
@@ -7,13 +7,13 @@ are never drained. At terminal drain notice pages until holds_drained or incompl
 At the default 24-hour deadline read state and reattach unfinished phases; explicit deadlines end
 only the requested observation. Cancellation ends only that observer.
 After restart use the saved handle with the same server name and connection settings. Otherwise
-rediscover records and reattach. After lost mutation replies, read durable state before repeating.
+rediscover records and reattach. After a lost reply, read durable state before repeating an action.
 
 Resource reads alone do not activate this skill. Approval belongs to the originating server and
-this complete manifest. For a changed manifest, unknown old URI, hash or size mismatch, stop,
-rediscover and obtain approval. The same applies to a frontmatter mismatch. Reconnect and
-reload the new skill or start a fresh conversation before CI after an upgrade. A cached event-loop
-skill can still name
+this complete manifest. For a changed manifest, unknown old URI, hash or size mismatch, stop using
+it, rediscover and obtain approval. Do the same for a frontmatter mismatch. Reconnect and
+explicitly reload the new skill or start a fresh conversation before CI after an upgrade. A cached
+event-loop skill can still name
 valid tools; valid calls cannot detect its stale workflow.
 Zero discovery TTL does not remove already-loaded prose from context.
 Keep the server origin attached to every reference.
