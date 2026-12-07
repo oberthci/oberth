@@ -3,9 +3,11 @@ package main
 import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"time"
 )
 
-// A tail is a finite snapshot. Live previews never enter retained cursor space.
+// Held tails are finite snapshots. Ordinary running steps wait for capture.
+// Live previews never enter retained cursor space.
 func (s *flowSession) tailStepLog(request apicontract.RunLogsArgs, step stepmodel.RunStep) (stepmodel.RunSummary, error) {
 	var cursor logCursor
 	for {
@@ -20,6 +22,12 @@ func (s *flowSession) tailStepLog(request apicontract.RunLogsArgs, step stepmode
 		if err != nil {
 			return run, err
 		}
+		if !logs.Meta.LivePreview && !logs.Meta.HasMore && !logOutputFinished(run, step.Path, logs.Meta) {
+			if err := s.waitTailCapture(*logs, run, step.Path, &cursor); err != nil {
+				return run, err
+			}
+			continue
+		}
 		if logs.Meta.LivePreview || !logs.Meta.HasMore {
 			return run, s.finishLogStep(*logs, &cursor, run, step.Path)
 		}
@@ -27,6 +35,13 @@ func (s *flowSession) tailStepLog(request apicontract.RunLogsArgs, step stepmode
 			return run, err
 		}
 	}
+}
+
+func (s *flowSession) waitTailCapture(logs apicontract.LogResult, run stepmodel.RunSummary, path string, cursor *logCursor) error {
+	if err := s.announceRunningLog(logs, run, path, cursor); err != nil {
+		return err
+	}
+	return s.app.config.WaitFor(s.ctx, time.Second)
 }
 
 func tailSnapshot(request apicontract.RunLogsArgs) bool { return request.Tail != nil && *request.Tail }

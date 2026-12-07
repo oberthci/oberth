@@ -6,15 +6,35 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func liveLogAvailable(q runlog.ReadRequest, raw bool, meta runlog.Meta, err error) bool {
+func liveLogAvailable(q runlog.ReadRequest, preview bool, meta runlog.Meta, err error) bool {
 	selector := q.Selector
-	return !raw && q.Filter.ByteOffset == nil && meta.Follow && selector.NodeID != "" && selector.Container != "" && err != nil && publicerr.Classify(err).Code() == publicerr.InvalidTransition
+	return preview && q.Filter.ByteOffset == nil && meta.Follow && selector.NodeID != "" && selector.Container != "" && err != nil && publicerr.Classify(err).Code() == publicerr.InvalidTransition
+}
+
+// Only armed sources use native previews. Ordinary running steps retain the
+// pending metadata that lets CLI readers wait for their archived output.
+func heldLogSource(r stateport.Run, selector runlog.Selector, entries []runlog.ContainerLog, raw bool) bool {
+	if raw {
+		return false
+	}
+	for _, source := range entries {
+		if !liveLogEntry(source, selector) {
+			continue
+		}
+		for _, entry := range r.Admission.Plan.Entries {
+			if entry.HoldArmed && stateport.NativePlanPath(admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{entry}}, source.Step) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (l serverLogs) readLiveLog(ctx context.Context, r stateport.Run, q runlog.ReadRequest) ([]byte, runlog.Meta, error) {
