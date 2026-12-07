@@ -37,6 +37,24 @@ func heldLogSource(r stateport.Run, selector runlog.Selector, entries []runlog.C
 	return false
 }
 
+func (l serverLogs) heldTailSource(ctx context.Context, r stateport.Run, request runlog.ReadRequest, entries []runlog.ContainerLog) bool {
+	if !request.Filter.Tail {
+		return false
+	}
+	holds, _ := l.owner.native.LiveHolds(ctx, r)
+	for _, source := range entries {
+		if !liveLogEntry(source, request.Selector) {
+			continue
+		}
+		for _, hold := range holds {
+			if hold.State == "held" && hold.NodeID == source.NodeID && hold.PodUID == source.PodUID && hold.Step == source.Step {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (l serverLogs) readLiveLog(ctx context.Context, r stateport.Run, q runlog.ReadRequest) ([]byte, runlog.Meta, error) {
 	release, err := apicontract.ReserveNativeLog(ctx)
 	if err != nil {

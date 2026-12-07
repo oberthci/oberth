@@ -54,6 +54,7 @@ func heldLogReader(t *testing.T) (*heldStatusFixture, *heldReadPods, apicontract
 	f.config.Pods = pods
 	f.owner.native = argojob.New(f.config)
 	f.observe(t)
+	f.owner.native = f.observed
 	p := pods.Object
 	entry := runlog.ContainerLog{NodeID: "node", Step: f.run.Admission.Plan.Entries[0].Path, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: "main", Main: true, State: runlog.Following}
 	if err := f.owner.c.logs.Track(t.Context(), f.run.ID, []runlog.ContainerLog{entry}); err != nil {

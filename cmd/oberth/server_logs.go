@@ -61,9 +61,10 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 	request.EarlierFailures = failedStepTail(steps, request)
 	body, meta, err := l.owner.c.logs.Read(ctx, r.ID, request)
 	if liveLogAvailable(request, heldLogSource(r, request.Selector, entries, q.Raw), meta, err) {
+		held := l.heldTailSource(ctx, r, request, entries)
 		if preview, liveMeta, liveErr := l.readLiveLog(ctx, r, request); liveErr == nil {
 			body, meta, err = preview, liveMeta, nil
-		} else if request.Filter.Tail {
+		} else if held {
 			return apicontract.LogResult{}, liveLogFailure(liveErr)
 		}
 	}
