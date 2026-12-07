@@ -256,8 +256,16 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 	if !slices.ContainsFunc(t.plan.Entries, func(entry admissioncontract.PlanEntry) bool { return entry.HoldArmed }) {
 		return true, nil
 	}
+	// Retain the initial backlog across receipt cooldown and failed hydration,
+	// even when offloading removes the graph from the next observation.
+	t.terminalHoldsPending = t.terminalHoldsPending || !e.terminalHoldsChecked(t, w, pods)
+	ready, err := e.reportHoldReceipts(ctx, t, w, pods)
+	return ready && !t.terminalHoldsPending, err
+}
+
+func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (bool, error) {
 	// Hold discovery must not make terminal evidence depend on a node reader.
-	if w.Status.OffloadNodeStatusVersion != "" && slices.ContainsFunc(pods, heldPod) {
+	if w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending && len(w.Status.Nodes) == 0) {
 		w = w.DeepCopy()
 		if err := e.hydrateHoldNodes(ctx, w); err != nil {
 			if e.config.Now().Before(t.holdReportRetryAt) {
@@ -279,11 +287,12 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 	}
 	liveErr := e.reportLiveHolds(ctx, t, holds)
 	pending, endedErr := e.reportEndedHolds(ctx, t, w, pods)
+	t.terminalHoldsPending = pending
 	err := errors.Join(liveErr, endedErr)
 	if err != nil {
 		e.logError(ctx, t.binding.RunID, err)
 	}
-	return e.holdReportRetry(t, err) && !pending, err
+	return e.holdReportRetry(t, err), err
 }
 func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) error {
 	var result error
@@ -312,7 +321,7 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 	pass := terminalHoldScan{tracking: t, workflow: w, remaining: terminalHoldLookupAllowance}
 	for _, n := range terminalHoldNodes(t, w) {
 		if err := ctx.Err(); err != nil {
-			return pending, errors.Join(result, err)
+			return !e.terminalHoldsChecked(t, w, pods), errors.Join(result, err)
 		}
 		p := boundPod(w, n, pods)
 		var deferred bool
@@ -340,5 +349,5 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 	}
 	// Deferred refreshes retain their prior result; only unchecked identities
 	// must delay the first terminal publication.
-	return pass.unchecked, result
+	return !e.terminalHoldsChecked(t, w, pods), result
 }

@@ -45,8 +45,12 @@ func AggregateAssistStats(runs []AssistStatsRun) (model.AssistStatsCounts, []mod
 			a = newAssistAccumulator()
 			repos[r.Run.Repo] = a
 		}
-		total.add(r)
-		a.add(r)
+		if !r.Run.Origin.AssistRequested && !r.Run.Origin.HasAssistance() {
+			continue
+		}
+		holds := r.recordedHolds()
+		total.add(r, holds)
+		a.add(r, holds)
 	}
 	out := []model.AssistRepoStats{}
 	for repo, a := range repos {
@@ -60,19 +64,15 @@ func newAssistAccumulator() *assistAccumulator {
 	return &assistAccumulator{notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, savedUnknown: map[string]int{}}
 }
 
-func (a *assistAccumulator) add(f AssistStatsRun) {
-	r := f.Run
-	if !r.Origin.AssistRequested && !r.Origin.HasAssistance() {
-		return
-	}
-	a.failures(f)
-	a.cycles(f)
+func (a *assistAccumulator) add(f AssistStatsRun, holds []model.AssistCycle) {
+	a.failures(f, holds)
+	a.cycles(f, holds)
 }
 
-func (a *assistAccumulator) failures(f AssistStatsRun) {
+func (a *assistAccumulator) failures(f AssistStatsRun, holds []model.AssistCycle) {
 	r := f.Run
-	r.Assistance.Cycles = f.recordedHolds()
-	failed := statsFailedSteps(f)
+	r.Assistance.Cycles = holds
+	failed := statsFailedSteps(f, holds)
 	if len(failed) > 0 {
 		a.counts.AssistedFailedRuns++
 	}
@@ -102,7 +102,7 @@ func (a *assistAccumulator) failures(f AssistStatsRun) {
 	}
 }
 
-func statsFailedSteps(f AssistStatsRun) map[string]bool {
+func statsFailedSteps(f AssistStatsRun, holds []model.AssistCycle) map[string]bool {
 	r := f.Run
 	failed := map[string]bool{}
 	for _, n := range f.Nodes {
@@ -115,7 +115,7 @@ func statsFailedSteps(f AssistStatsRun) map[string]bool {
 			failed[s.Path] = true
 		}
 	}
-	for _, c := range f.recordedHolds() {
+	for _, c := range holds {
 		failed[c.Step] = true
 	}
 	if r.Failure != nil {
@@ -165,9 +165,9 @@ func (a *assistAccumulator) cycleAudits(f AssistStatsRun) map[statsCycleKey]Assi
 	return resumes
 }
 
-func (a *assistAccumulator) cycles(f AssistStatsRun) {
+func (a *assistAccumulator) cycles(f AssistStatsRun, holds []model.AssistCycle) {
 	resumes := a.cycleAudits(f)
-	for _, c := range f.recordedHolds() {
+	for _, c := range holds {
 		a.counts.HoldsOffered++
 		if c.Outcome == "expired" {
 			a.counts.ExpiredHolds++

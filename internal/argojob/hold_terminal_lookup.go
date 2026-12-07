@@ -18,7 +18,6 @@ type terminalHoldScan struct {
 	tracking  *tracking
 	workflow  *wf.Workflow
 	remaining int
-	unchecked bool
 }
 
 type terminalHoldCheck struct {
@@ -31,6 +30,21 @@ type terminalHoldCheck struct {
 // StartedAt also distinguishes replacement attempt data under a reused node ID.
 func terminalHoldIdentity(n wf.NodeStatus) string {
 	return n.ID + "/" + n.StartedAt.UTC().Format(time.RFC3339Nano)
+}
+
+func (e *Executor) terminalHoldsChecked(t *tracking, w *wf.Workflow, pods []*core.Pod) bool {
+	if e.config.Pods == nil {
+		return true
+	}
+	for _, n := range w.Status.Nodes {
+		if n.Type != wf.NodeTypePod || !n.Fulfilled() || !holdArmed(w, n) || boundPod(w, n, pods) != nil {
+			continue
+		}
+		if _, checked := t.terminalHoldChecks[terminalHoldIdentity(n)]; !checked {
+			return false
+		}
+	}
+	return true
 }
 
 func terminalHoldNodes(t *tracking, w *wf.Workflow) []wf.NodeStatus {
@@ -60,7 +74,6 @@ func (e *Executor) terminalHoldPod(ctx context.Context, pass *terminalHoldScan, 
 		return previous.pod, false, previous.err
 	}
 	if pass.remaining == 0 {
-		pass.unchecked = pass.unchecked || !checked
 		return nil, true, previous.err
 	}
 	pass.remaining--
