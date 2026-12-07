@@ -1,0 +1,284 @@
+"""Exercise the local coder gate against disposable Git repositories."""
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from rw_gate import packages
+
+
+ROOT = Path(__file__).resolve().parents[1]
+GATE = ROOT / "hack/rw-gate.sh"
+CHECK = ROOT / "hack/report-check.sh"
+
+
+class CoderGate(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.tmp = temporary.name
+        self.repo = Path(self.tmp) / "work tree"
+        self.repo.mkdir()
+        self.git("init", "-q")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.test")
+        self.write("seed", "seed\n")
+        self.write(".gitignore", ".cache/\n")
+        self.commit("Base")
+        self.base = self.git("rev-parse", "HEAD").strip()
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.repo, text=True)
+
+    def write(self, name, text):
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def commit(self, message):
+        self.git("add", ".")
+        self.git("commit", "-qm", message)
+
+    def gate(self, *args, env=None):
+        return subprocess.run(["bash", str(GATE), str(self.repo), self.base, *args],
+                              env=env, text=True, capture_output=True, timeout=30)
+
+    def test_changed_go_files_select_packages_once(self):
+        self.write("p/a.go", "package p\n")
+        self.write("p/b_test.go", "package p\n")
+        self.write("root.go", "package root\n")
+        self.write("docs/example.md", '"irrelevant"\n')
+        self.commit("Add Go files")
+        self.assertEqual([".", "./p"], packages(self.repo, self.base))
+
+    def test_any_hold_file_adds_all_four_packages(self):
+        for changed in ("argojob", "service", "store", "api"):
+            with self.subTest(changed=changed):
+                self.git("reset", "--hard", self.base)
+                for name in ("argojob", "service", "store", "api"):
+                    self.write(f"internal/{name}/a.go", f"package {name}\n")
+                self.commit("Hold packages")
+                base = self.git("rev-parse", "HEAD").strip()
+                self.write(f"internal/{changed}/data/input.txt", "changed\n")
+                self.commit("Change hold fixture")
+                self.assertEqual(["./internal/api", "./internal/argojob", "./internal/service", "./internal/store"],
+                                 packages(self.repo, base))
+
+    def test_removed_literals_select_tests_as_fixed_substrings(self):
+        self.write("source/a.go", 'package source\nvar msg = "old [a].* message"\n')
+        self.write("observer/a_test.go", 'package observer\n// "old [a].* message"\n')
+        self.write("other/a_test.go", 'package other\n// "old aZZ message"\n')
+        self.commit("String fixtures")
+        base = self.git("rev-parse", "HEAD").strip()
+        self.write("source/a.go", 'package source\nvar msg = "new message"\n')
+        self.commit("Change message")
+        self.assertEqual(["./observer", "./source"], packages(self.repo, base))
+
+    def test_raw_escaped_and_non_go_literals(self):
+        self.write("messages.txt", '"say \\"hello\\""\n`raw value`\n`multi\nline`\n')
+        self.write("p/a_test.go", '// say \\"hello\\"\n// raw value\n')
+        self.write("q/a_test.go", '// multi\nline\n')
+        self.commit("Messages")
+        base = self.git("rev-parse", "HEAD").strip()
+        self.write("messages.txt", "changed\n")
+        self.commit("Remove messages")
+        self.assertEqual(["./p", "./q"], packages(self.repo, base))
+
+    def test_deleted_files_and_renames(self):
+        for name in ("gone/a.go", "kept/a.go", "kept/b.go"):
+            self.write(name, "package p\n")
+        self.commit("Packages")
+        base = self.git("rev-parse", "HEAD").strip()
+        self.git("rm", "gone/a.go", "kept/a.go")
+        (self.repo / "moved").mkdir()
+        self.git("mv", "kept/b.go", "moved/b.go")
+        self.commit("Move and delete")
+        self.assertEqual(["./moved"], packages(self.repo, base))
+
+    def test_nested_modules_and_fixture_directories_are_excluded(self):
+        for name in ("p/a.go", "p/testdata/a.go", "vendor/a.go", "component/a.go"):
+            self.write(name, "package p\n")
+        self.write("component/go.mod", "module example.test/component\n")
+        self.commit("Module fixtures")
+        self.assertEqual(["./p"], packages(self.repo, self.base))
+
+    def test_selection_uses_merge_base_diff(self):
+        original = self.git("rev-parse", "HEAD").strip()
+        self.git("checkout", "-qb", "other")
+        self.write("other/a.go", "package other\n")
+        self.commit("Other branch")
+        base = self.git("rev-parse", "HEAD").strip()
+        self.git("checkout", "-q", "--detach", original)
+        self.write("p/a.go", "package p\n")
+        self.commit("This branch")
+        self.assertEqual(["./p"], packages(self.repo, base))
+
+    def test_dry_run_prints_required_commands_without_writes(self):
+        self.write("p/a.go", "package p\n")
+        self.commit("Package")
+        result = self.gate("--dry-run")
+        self.assertEqual(0, result.returncode, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertIn(["go", "test", "-race", "-count=1", "./p"], [shlex.split(line) for line in lines])
+        for fragment in ("run --config .golangci.yml ./...", "go test ./internal/api -run Budget",
+                         "-s agent -p test_guidance.py", "-s hack -p test_docs.py",
+                         "hack/plans/parity.py --check", "--attribution", "GOTMPDIR=", "GOLANGCI_LINT_CACHE="):
+            self.assertIn(fragment, result.stdout)
+        self.assertNotIn("RESULT:", result.stdout)
+        self.assertFalse((self.repo / ".cache").exists())
+
+    def test_empty_selection_does_not_run_an_implicit_root_test(self):
+        result = self.gate("--dry-run")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertTrue(any("no changed Go packages" in " ".join(shlex.split(line)) for line in result.stdout.splitlines()))
+        self.assertNotIn("go test -race", result.stdout)
+
+    def test_invalid_base_fails(self):
+        self.base = "does-not-exist"
+        result = self.gate()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("FAIL package-selection", result.stdout)
+        self.assertIn("RESULT: FAIL", result.stdout)
+
+    def fake_environment(self, fail=""):
+        binary = Path(self.tmp) / "bin"
+        binary.mkdir()
+        log = Path(self.tmp) / "commands.jsonl"
+        body = (f"#!{sys.executable}\nimport json, os, pathlib, sys\n"
+                "if any('rw_gate.py' in a for a in sys.argv) or '-c' in sys.argv:\n"
+                f" os.execv({sys.executable!r}, [{sys.executable!r}, *sys.argv[1:]])\n"
+                f"with open({str(log)!r}, 'a') as log:\n"
+                " log.write(json.dumps([pathlib.Path(sys.argv[0]).name, sys.argv[1:], "
+                "os.environ['GOTMPDIR'], os.environ['GOLANGCI_LINT_CACHE'], os.environ.get('GOFLAGS', '')]) + '\\n')\n"
+                f"sys.exit(7 if {fail!r} and {fail!r} in sys.argv else 0)\n")
+        for tool in ("go", "python3", "golangci-lint"):
+            (binary / tool).write_text(body)
+            (binary / tool).chmod(0o755)
+        return dict(os.environ, PATH=str(binary) + os.pathsep + os.environ["PATH"],
+                    GOLANGCI_LINT=str(binary / "golangci-lint")), log
+
+    def test_steps_use_private_caches_and_continue_after_failure(self):
+        self.write("p/a.go", "package p\n")
+        self.commit("Package")
+        env, log = self.fake_environment("Budget")
+        result = subprocess.run(["bash", str(GATE), str(self.repo), self.base], env=env, text=True, capture_output=True, timeout=30)
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertRegex(result.stdout, r"FAIL byte-budget \d+s")
+        self.assertIn("PASS attribution", result.stdout)
+        self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
+        calls = [json.loads(line) for line in log.read_text().splitlines()]
+        self.assertEqual(6, len(calls))
+        self.assertEqual(["test", "-race", "-count=1", "./p"], calls[0][1])
+        for _, _, scratch, lint, flags in calls:
+            self.assertEqual("-p=2 -buildvcs=false", flags)
+            self.assertTrue(Path(scratch).is_relative_to(self.repo.resolve() / ".cache"))
+            self.assertEqual(Path(scratch).parent, Path(lint).parent)
+            self.assertFalse(Path(scratch).exists())
+
+    def test_dirty_worktree_fails(self):
+        env, _ = self.fake_environment()
+        self.write("seed", "uncommitted\n")
+        result = self.gate(env=env)
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("FAIL tree-clean", result.stdout)
+        self.assertIn("RESULT: FAIL", result.stdout)
+
+    def test_success_and_attribution_failure(self):
+        env, _ = self.fake_environment()
+        for message, status in (("Ordinary change", 0), ("Co-Authored-By: fixture", 1),
+                                ("Generated with fixture", 1), ("Claude fixture", 1), ("Anthropic fixture", 1)):
+            with self.subTest(message=message):
+                self.git("reset", "--hard", self.base)
+                self.git("commit", "--allow-empty", "-qm", message)
+                result = subprocess.run(["bash", str(GATE), str(self.repo), self.base], env=env, text=True, capture_output=True, timeout=30)
+                self.assertEqual(status, result.returncode, result.stderr)
+                self.assertIn("RESULT: " + ("FAIL" if status else "PASS"), result.stdout)
+
+
+class MakeTargets(unittest.TestCase):
+    def test_existing_targets_include_coder_gate_tests(self):
+        for target in ("test", "check", "lint-selftest"):
+            result = subprocess.run(["make", "-n", target], cwd=ROOT, text=True, capture_output=True, timeout=10)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn("unittest discover -s hack -p test_rw_gate.py", result.stdout)
+            self.assertIn("bash hack/check.sh " + target, result.stdout)
+
+    def test_script_targets_forward_arguments(self):
+        for target, argument, expected in (
+                ("rw-gate", "BASE=abc123", 'hack/rw-gate.sh'),
+                ("report-check", "REPORT=report.txt", 'hack/report-check.sh "report.txt"')):
+            result = subprocess.run(["make", "-n", target, argument], cwd=ROOT, text=True, capture_output=True, timeout=10)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn(expected, result.stdout)
+
+
+class Reports(unittest.TestCase):
+    VALID = ("VERDICT: READY\nHEAD: " + "a" * 40 + " gatescript\nCOMMITS\nabcdef0 Example\n"
+             "BLAST RADIUS\n- hack tooling\nCONTROLS\n- removal failed\nTRIZ\n- five questions\n"
+             "GATES\nGATE: head=" + "a" * 40 + " base=" + "b" * 40 + " logs=local\n"
+             "PASS race 1s\nRESULT: PASS\n")
+
+    def check_report(self, text):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "report.txt"
+            report.write_text(text)
+            return subprocess.run(["bash", str(CHECK), str(report)], text=True, capture_output=True, timeout=10)
+
+    def test_valid_report(self):
+        result = self.check_report(self.VALID)
+        self.assertEqual(0, result.returncode, result.stdout)
+
+    def test_markdown_sections(self):
+        result = self.check_report(self.VALID.replace("COMMITS\n", "## COMMITS:\n")
+                                   .replace("BLAST RADIUS\n", "## BLAST RADIUS:\n"))
+        self.assertEqual(0, result.returncode, result.stdout)
+
+    def test_each_missing_requirement(self):
+        for old, new, missing in (("VERDICT: READY\n", "", "VERDICT:"),
+                                  ("COMMITS\n", "CHANGES\n", "COMMITS"),
+                                  ("BLAST RADIUS\n", "SCOPE\n", "BLAST RADIUS"),
+                                  ("- hack tooling\n", "", "BLAST RADIUS"),
+                                  ("RESULT: PASS", "RESULT: FAIL", "RESULT: PASS")):
+            with self.subTest(missing=missing):
+                result = self.check_report(self.VALID.replace(old, new))
+                self.assertEqual(1, result.returncode)
+                self.assertIn("MISSING:", result.stdout)
+                self.assertIn(missing, result.stdout)
+
+    def test_empty_blast_radius_before_result_is_rejected(self):
+        result = self.check_report("VERDICT: READY\nCOMMITS\na\nBLAST RADIUS\nRESULT: PASS\n")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("BLAST RADIUS", result.stdout)
+
+    def test_all_missing_are_reported(self):
+        result = self.check_report("")
+        self.assertEqual(1, result.returncode)
+        self.assertGreaterEqual(result.stdout.count("MISSING:"), 4)
+
+    def test_fix_sections_and_gate_evidence_are_required(self):
+        for old, new in (("HEAD: " + "a" * 40 + " gatescript\n", ""),
+                         ("abcdef0 Example\n", "no commit hash\n"),
+                         ("CONTROLS\n- removal failed\n", ""),
+                         ("TRIZ\n- five questions\n", ""),
+                         ("PASS race 1s\n", ""),
+                         ("GATE: head=" + "a" * 40, "GATE: head=" + "c" * 40),
+                         ("RESULT: PASS", "RESULT: DRY-RUN"),
+                         ("RESULT: PASS", "RESULT: PASS\nRESULT: FAIL"),
+                         ("PASS race 1s", "FAIL race 1s"),
+                         ("COMMITS\nabcdef0 Example", "COMMITS\n\nCHANGES\nabcdef0 Example")):
+            with self.subTest(old=old):
+                result = self.check_report(self.VALID.replace(old, new))
+                self.assertEqual(1, result.returncode, result.stdout)
+                self.assertIn("MISSING:", result.stdout)
+
+    def test_unreadable_report(self):
+        result = subprocess.run(["bash", str(CHECK), "/no/such/report"], text=True, capture_output=True, timeout=10)
+        self.assertNotEqual(0, result.returncode)
+
+
+if __name__ == "__main__":
+    unittest.main()
