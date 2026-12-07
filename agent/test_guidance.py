@@ -189,6 +189,12 @@ class GuidanceContract(unittest.TestCase):
         self.assertIn("  default_ttl_seconds: 1200\n", values)
         self.assertIn("  ttl_seconds: 1200\n", values)
 
+    def test_process_refusal_stats_keep_distinct_remedies(self):
+        path = ROOT / "internal/api/skills/oberth-ci/references/hold-details.md"
+        text = " ".join(path.read_text().split())
+        self.assertIn('"hold processes remain" means a complete nonempty scan; retry after exit or abandon.', text)
+        self.assertIn('"hold process scan unavailable" means an incomplete scan; retry, then check procfs if persistent.', text)
+
     def test_reported_times_keep_their_timezone(self):
         skill = (ROOT / "internal/api/skills/oberth-ci/references/display.md").read_text()
         self.assertIn("Show timestamps with their UTC offset; convert to the person's local zone when known.", skill)

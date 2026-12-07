@@ -1,6 +1,11 @@
 package argojob
 
-import "github.com/oberthci/oberth/internal/publicerr"
+import (
+	"context"
+	"time"
+
+	"github.com/oberthci/oberth/internal/publicerr"
+)
 
 // Process failures carry only numeric identities and kernel state, never argv.
 func holdProcessFailure(reason, detail string) *publicerr.Error {
@@ -22,4 +27,29 @@ func holdProcessReply(frame holdFrame) error {
 		return holdProcessFailure(frame.Reason, frame.Detail)
 	}
 	return holdProcessFailure("hold processes remain", frame.Detail)
+}
+
+func sweepHoldProcesses(ctx context.Context, scan func(context.Context) (string, error)) error {
+	remaining := ""
+	for ctx.Err() == nil {
+		observation, err := scan(ctx)
+		remaining = observation
+		if err != nil {
+			return holdProcessFailure("hold process scan unavailable", err.Error())
+		}
+		// Even an empty result cannot grant dispatch after its scan budget ended.
+		if ctx.Err() != nil {
+			return holdProcessFailure("hold process scan unavailable", "Cleanup ended before a complete empty sweep. Last observation: "+remaining)
+		}
+		if remaining == "" {
+			return nil
+		}
+		timer := time.NewTimer(10 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+		case <-timer.C:
+		}
+	}
+	return holdProcessFailure("hold processes remain", remaining)
 }

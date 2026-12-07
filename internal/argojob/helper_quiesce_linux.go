@@ -30,31 +30,6 @@ func quiesceHoldProcesses(ctx context.Context) error {
 	})
 }
 
-func sweepHoldProcesses(ctx context.Context, scan func(context.Context) (string, error)) error {
-	remaining := ""
-	for ctx.Err() == nil {
-		observation, err := scan(ctx)
-		remaining = observation
-		if err != nil {
-			return holdProcessFailure("hold process scan unavailable", err.Error())
-		}
-		// Even an empty result cannot grant dispatch after its scan budget ended.
-		if ctx.Err() != nil {
-			break
-		}
-		if remaining == "" {
-			return nil
-		}
-		timer := time.NewTimer(10 * time.Millisecond)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-		case <-timer.C:
-		}
-	}
-	return holdProcessFailure("hold process scan unavailable", "Cleanup ended before a complete empty sweep. Last observation: "+remaining)
-}
-
 func holdProcessTable() (*os.File, error) {
 	proc, err := os.OpenFile("/proc", os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if err != nil {

@@ -4,8 +4,11 @@ package argojob
 
 import (
 	"context"
+	"errors"
 )
 
-func quiesceHoldProcesses(context.Context) error {
-	return holdProcessFailure("hold process scan unavailable", "Container process inspection requires Linux procfs.")
+func quiesceHoldProcesses(ctx context.Context) error {
+	return sweepHoldProcesses(ctx, func(context.Context) (string, error) {
+		return "", errors.New("container process inspection requires Linux procfs")
+	})
 }
