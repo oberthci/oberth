@@ -25,14 +25,22 @@ func quiesceHoldProcesses(ctx context.Context) error {
 		return err
 	}
 	defer proc.Close()
+	return sweepHoldProcesses(ctx, func(ctx context.Context) (string, error) {
+		return killHoldProcesses(ctx, proc)
+	})
+}
+
+func sweepHoldProcesses(ctx context.Context, scan func(context.Context) (string, error)) error {
 	remaining := ""
-	for {
-		if ctx.Err() != nil {
-			return holdProcessFailure("hold processes remain", remaining)
-		}
-		remaining, err = killHoldProcesses(ctx, proc)
+	for ctx.Err() == nil {
+		observation, err := scan(ctx)
+		remaining = observation
 		if err != nil {
 			return holdProcessFailure("hold process scan unavailable", err.Error())
+		}
+		// Even an empty result cannot grant dispatch after its scan budget ended.
+		if ctx.Err() != nil {
+			break
 		}
 		if remaining == "" {
 			return nil
@@ -41,10 +49,10 @@ func quiesceHoldProcesses(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return holdProcessFailure("hold processes remain", remaining)
 		case <-timer.C:
 		}
 	}
+	return holdProcessFailure("hold process scan unavailable", "Cleanup ended before a complete empty sweep. Last observation: "+remaining)
 }
 
 func holdProcessTable() (*os.File, error) {
@@ -122,8 +130,15 @@ func killHoldProcess(ctx context.Context, proc *os.File, name string, protected 
 	if err != nil || state == "" {
 		return "", err
 	}
-	err = syscall.Kill(pid, syscall.SIGKILL)
-	if err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, syscall.EPERM) {
+	return signalHoldProcess(pid, state)
+}
+
+func signalHoldProcess(pid int, state string) (string, error) {
+	err := syscall.Kill(pid, syscall.SIGKILL)
+	if errors.Is(err, syscall.ESRCH) {
+		return "", nil
+	}
+	if err != nil && !errors.Is(err, syscall.EPERM) {
 		return "", err
 	}
 	signal := "sent"
@@ -216,8 +231,15 @@ func holdProcessRecord(proc *os.File, path string, pid int) (string, int, error)
 	if syscall.Fstatfs(fd, &filesystem) != nil || filesystem.Type != procFilesystem {
 		return "", 0, errors.New("invalid process filesystem")
 	}
+	return readHoldProcessRecord(f, pid)
+}
+
+func readHoldProcessRecord(f io.Reader, pid int) (string, int, error) {
 	body, err := io.ReadAll(io.LimitReader(f, 4096))
-	if err != nil || !strings.HasPrefix(string(body), strconv.Itoa(pid)+" (") {
+	if err != nil {
+		return "", 0, err
+	}
+	if !strings.HasPrefix(string(body), strconv.Itoa(pid)+" (") {
 		return "", 0, errors.New("invalid process stat")
 	}
 	end := strings.LastIndexByte(string(body), ')')

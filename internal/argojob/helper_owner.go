@@ -99,7 +99,6 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 				continue
 			}
 			_, _ = fmt.Fprintln(diagnostics, "oberth-hold: hold expired")
-			o.outcome = "expired"
 			return o.end(syscall.SIGTERM, "hold expired")
 		case <-ctx.Done():
 			_, _ = fmt.Fprintf(diagnostics, "oberth-hold: hold ended: %s\n", ctx.Err())

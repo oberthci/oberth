@@ -104,9 +104,10 @@ func (o *holdOwner) expiryTimer() <-chan time.Time {
 func (o *holdOwner) expire() bool {
 	o.mu.Lock()
 	defer o.unlock()
-	if o.rerun != nil || o.remainingLocked() > 0 {
+	if o.closed || o.rerun != nil || o.remainingLocked() > 0 {
 		return false
 	}
+	o.endReason, o.outcome = "hold expired", "expired"
 	o.closeLocked()
 	return true
 }

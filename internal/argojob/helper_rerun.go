@@ -120,6 +120,9 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 	o.active, o.rerun = nil, nil
 	o.originalExit = result.code
 	o.commandDuration = result.duration
+	if result.code != 0 && !o.closed && o.remainingLocked() <= 0 {
+		o.endReason, o.outcome = "hold expired", "expired"
+	}
 	if result.code == 0 || o.closed || o.remainingLocked() <= 0 {
 		o.closeLocked()
 		return true
@@ -133,7 +136,9 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 }
 func (o *holdOwner) end(signal os.Signal, reason string) int {
 	o.mu.Lock()
-	o.endReason = reason
+	if o.endReason == "" {
+		o.endReason = reason
+	}
 	o.closeLocked()
 	active, code := o.active, o.originalExit
 	abandoned := o.abandonedLocked()
@@ -156,6 +161,9 @@ func (o *holdOwner) releaseLocked(r holdRequest) holdFrame {
 	}
 	if o.rerun != nil {
 		o.results[o.rerun.Generation] = model.HoldResult{Generation: o.rerun.Generation, OperationID: o.rerun.OperationID, Outcome: "abandoned"}
+	}
+	if o.endReason == "" {
+		o.endReason = "hold released"
 	}
 	o.closed = true
 	o.stopLocked()
