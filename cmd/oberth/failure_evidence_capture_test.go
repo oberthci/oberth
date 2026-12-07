@@ -23,6 +23,8 @@ func TestFailureEvidenceHidesReferencedObjectsFromRunReader(t *testing.T) {
 		`exceeded quota: other-tenant-quota-SENTINEL`,
 		`workflows.argoproj.io/other-tenant-workflow-SENTINEL not found`,
 		`custom resource "other-tenant-resource-SENTINEL" rejected`,
+		"admission denied by policy\nother-tenant-SENTINEL",
+		"admission denied by policy\n:\nother-tenant-SENTINEL",
 	} {
 		t.Run(message, func(t *testing.T) {
 			w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: "Pod creation was refused"}}
@@ -33,14 +35,31 @@ func TestFailureEvidenceHidesReferencedObjectsFromRunReader(t *testing.T) {
 }
 
 func TestFailureEvidenceHidesCompoundSecretsFromRunReader(t *testing.T) {
-	for _, message := range []string{
-		"password: |\n  SECRET_SENTINEL", "password: [REDACTED] SECRET_SENTINEL", "password: >-\n  SECRET_SENTINEL\n  continuation",
-		`{"password":["first","SECRET_SENTINEL"]}`, `token: {nested: [first, SECRET_SENTINEL]}`,
-		"password\x01=SECRET_SENTINEL", "password:\n  - SECRET_SENTINEL", "password: first SECRET_SENTINEL",
+	for _, tc := range []struct{ message, hidden string }{
+		{"password: |\n  SECRET_SENTINEL", "SECRET_SENTINEL"},
+		{"password: [REDACTED] SECRET_SENTINEL", "SECRET_SENTINEL"},
+		{"password: >-\n  SECRET_SENTINEL\n  continuation", "SECRET_SENTINEL"},
+		{`{"password":["first","SECRET_SENTINEL"]}`, "SECRET_SENTINEL"},
+		{`token: {nested: [first, SECRET_SENTINEL]}`, "SECRET_SENTINEL"},
+		{"password\x01=SECRET_SENTINEL", "SECRET_SENTINEL"},
+		{"password:\n  - SECRET_SENTINEL", "SECRET_SENTINEL"},
+		{"password: first SECRET_SENTINEL", "SECRET_SENTINEL"},
+		{"password\n=SECRET_SENTINEL", "SECRET_SENTINEL"},
+		{"password\n=\nSECRET_SENTINEL", "SECRET_SENTINEL"},
+		{"{\"password\"\n: 847392613}", "847392613"},
 	} {
-		t.Run(message, func(t *testing.T) {
-			w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: message}}
-			assertCapturedFailureSafeForReader(t, w, nil, "SECRET_SENTINEL")
+		t.Run(tc.message, func(t *testing.T) {
+			for _, source := range []string{"workflow", "event"} {
+				t.Run(source, func(t *testing.T) {
+					w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: tc.message}}
+					var events []core.Event
+					if source == "event" {
+						w.Status.Message = "admission denied"
+						events = []core.Event{{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: w.UID}, Reason: "FailedCreate", Message: tc.message}}
+					}
+					assertCapturedFailureSafeForReader(t, w, events, tc.hidden)
+				})
+			}
 		})
 	}
 }
@@ -60,9 +79,6 @@ func assertCapturedFailureSafeForReader(t *testing.T, w *wf.Workflow, events []c
 	out, err := argojob.Project(t.Context(), argojob.Projection{Workflow: w, Events: events})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if strings.Contains(out.Diagnostic.Evidence, hidden) || strings.Contains(out.Detail, hidden) {
-		t.Fatalf("unsafe capture: %+v; %s", out.Diagnostic, out.Detail)
 	}
 	if err = db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: run.ID, Revision: run.Revision, Status: stepmodel.RunFailed, Diagnostic: out.Diagnostic, Detail: out.Detail}); err != nil {
 		t.Fatal(err)

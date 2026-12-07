@@ -13,7 +13,7 @@ const failureEvidenceClipped = "\n[evidence truncated]"
 // These patterns apply only at capture. Readers never re-interpret retained text.
 var (
 	evidencePrivateKey = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`)
-	evidenceAssignment = regexp.MustCompile(`(?i)["']?[a-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|credential|authorization|access[_-]?key|private[_-]?key|signature)[a-z0-9_.-]*["']?[ \t]*[:=][ \t]*`)
+	evidenceAssignment = regexp.MustCompile(`(?i)["']?[a-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|credential|authorization|access[_-]?key|private[_-]?key|signature)[a-z0-9_.-]*["']?\s*[:=]\s*`)
 	evidenceBearer     = regexp.MustCompile(`(?i)\b(?:Bearer|Basic)\s+[a-z0-9_+/=.\-]+`)
 	evidenceURL        = regexp.MustCompile(`(https?://)[^\s/@]+@`)
 	evidenceToken      = regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|glpat-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b`)
@@ -62,7 +62,7 @@ func limitFailureEvidence(text string) string {
 var (
 	evidenceQuoted    = regexp.MustCompile(`"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)`)
 	evidenceQualified = regexp.MustCompile(`\b[a-zA-Z0-9_.-]+/[a-zA-Z0-9_./-]+`)
-	evidenceObject    = regexp.MustCompile(`(?i)\b(?:pods?|workflows?|secrets?|configmaps?|nodes?|namespaces?|polic(?:y|ies)|webhooks?|resourcequotas?|quota|serviceaccounts?|persistentvolumes?|persistentvolumeclaims?|services?|deployments?|replicasets?|jobs?|volumes?|claims?|resources?)(?:\.[a-z0-9_.-]+)?[ \t]*(?:[:/][ \t]*|[ \t]+)([^\s;,]+)`)
+	evidenceObject    = regexp.MustCompile(`(?i)\b(?:pods?|workflows?|secrets?|configmaps?|nodes?|namespaces?|polic(?:y|ies)|webhooks?|resourcequotas?|quota|serviceaccounts?|persistentvolumes?|persistentvolumeclaims?|services?|deployments?|replicasets?|jobs?|volumes?|claims?|resources?)(?:\.[a-z0-9_.-]+)?\s*(?:[:/]\s*|\s+)([^\s;,]+)`)
 )
 
 func redactFailureMessage(text string) string {
