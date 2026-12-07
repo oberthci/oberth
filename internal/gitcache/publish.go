@@ -36,7 +36,7 @@ func (c *Cache) Publish(ctx context.Context, r model.Publication) (gitport.Publi
 	}
 	c.unlock(p)
 	if busy {
-		return gitport.PublicationReceipt{}, unavailable("publish", errors.New(reasonPublishing))
+		return gitport.PublicationReceipt{}, unavailable("publish", publicerr.New(publicerr.Unavailable, reasonPublishing, remedyPublishing, nil))
 	}
 	defer c.setPublication(p+"\x00"+r.Ref, false)
 	err = c.publishCached(ctx, p, remote, &r)

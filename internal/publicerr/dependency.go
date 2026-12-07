@@ -18,15 +18,30 @@ func Dependency(subject string, cause error) *Error {
 		return Classify(cause)
 	}
 	reason, remedy := systemFailure(cause)
-	if reason != "" {
-		e := New(Forbidden, subject+" "+reason, remedy, cause).WithOwner(OwnerOperator)
+	code := Forbidden
+	if reason == "" {
+		code, reason, remedy = Invariant, "failed unexpectedly", "Report this Oberth failure with the operation and server diagnostics."
+		if Temporary(cause) {
+			code, reason, remedy = Unavailable, "is unavailable", "Read the operation's state before retrying when the service recovers."
+		}
+	}
+	reason, detail := dependencyReason(subject, reason)
+	e := New(code, reason, remedy, cause)
+	e.Detail = detail
+	if code == Forbidden {
+		e = e.WithOwner(OwnerOperator)
 		e.ID = "dependency-configuration"
-		return e
 	}
-	if Temporary(cause) {
-		return New(Unavailable, subject+" is unavailable", "Read the operation's state before retrying when the service recovers.", cause)
+	return e
+}
+
+// dependencyReason keeps the complete cause in the row; long operation context stays in Detail.
+func dependencyReason(subject, diagnosis string) (string, string) {
+	full := subject + " " + diagnosis
+	if len(full) > 40 {
+		return "Dependency " + diagnosis, full
 	}
-	return New(Invariant, subject+" failed unexpectedly", "Report this Oberth failure with the operation and server diagnostics.", cause)
+	return full, ""
 }
 
 // Temporary recognizes actual transport interruption, never arbitrary error text.

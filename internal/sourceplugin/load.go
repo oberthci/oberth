@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/strictjson"
 	"io"
@@ -154,8 +155,10 @@ func responseStatus(statusCode int) error {
 		return failure(reasonInternal)
 	case 501:
 		return failure(reasonDisabled)
+	case 408, 429, 502, 503, 504:
+		return failure(reasonTransfer)
 	}
-	return failure(reasonTransfer)
+	return publicerr.New(publicerr.Forbidden, fmt.Sprintf("Source HTTP %d refused", statusCode), "Inspect the HTTP status; repair the source endpoint or request before starting a new run.", nil)
 }
 
 func responseFailure(response *http.Response) error {

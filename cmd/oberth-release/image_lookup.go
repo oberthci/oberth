@@ -123,7 +123,13 @@ func (e imageLookupError) Detail() string {
 	}
 	return "Image: " + e.target + "\nNative registry diagnostic withheld; inspect the configured registry and trust."
 }
-func (e imageLookupError) Unwrap() error {
+func (e imageLookupError) Unwrap() error  { return e.publicFailure() }
+func (e imageLookupError) Remedy() string { return e.publicFailure().Remedy() }
+func (e imageLookupError) publicFailure() *publicerr.Error {
+	var response *transport.Error
+	if errors.As(e.cause, &response) && (response.StatusCode == 429 || response.StatusCode >= 500 && response.StatusCode <= 599) {
+		return publicerr.New(publicerr.Unavailable, fmt.Sprintf("Registry HTTP %d unavailable", response.StatusCode), "Retry verification after registry recovery; inspect the published image before repeating publication.", e.cause)
+	}
 	code, owner := releaseFailureOwner(e.refusal)
 	return publicerr.New(code, e.refusal.Error(), e.refusal.Remedy(), e.cause).WithOwner(owner)
 }

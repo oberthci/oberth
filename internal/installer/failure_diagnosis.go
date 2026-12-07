@@ -28,7 +28,10 @@ func installationDiagnosis(code string, cause error) *publicerr.Error {
 	// This client uses the operator's own cluster authority, not a server's
 	// broader identity. Only names returned for that operator's request are kept.
 	if e := publicerr.Kubernetes(cause, func(string, string) bool { return true }); e != nil {
-		return e.WithOwner(publicerr.OwnerOperator)
+		if !e.Retryable() {
+			e = e.WithOwner(publicerr.OwnerOperator)
+		}
+		return e
 	}
 	if genericProblem(code) {
 		e := publicerr.Dependency("Installation", cause)

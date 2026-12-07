@@ -230,8 +230,5 @@ func transient(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return true
-	}
-	return publicerr.Classify(err).Retryable()
+	return publicerr.Dependency("Publication", err).Retryable()
 }

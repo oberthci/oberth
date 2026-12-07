@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func TestUncreatedOrPrivateRepositoryExplainsBothRemedies(t *testing.T) {
@@ -31,7 +33,7 @@ func TestUncreatedOrPrivateRepositoryExplainsBothRemedies(t *testing.T) {
 }
 
 func TestRegistryResponseRetainsCauseWithoutInvitingAnotherPush(t *testing.T) {
-	for _, code := range []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusOK} {
+	for _, code := range []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout, http.StatusBadRequest, http.StatusOK} {
 		t.Run(fmt.Sprint(code), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/v2/" {
@@ -48,10 +50,23 @@ func TestRegistryResponseRetainsCauseWithoutInvitingAnotherPush(t *testing.T) {
 				t.Fatal("registry response became a network fault", err)
 			}
 			refusal := unpublishedImage{error: err, image: reference, command: "must not appear"}
+			checkRegistryFailureOwner(t, code, releaseDiagnostic(refusal))
 			if !strings.Contains(refusal.Detail(), lookup.Detail()) || strings.Contains(refusal.Detail(), "Push:") || !strings.Contains(refusal.Detail(), reference) {
 				t.Fatal("wrapper hid the registry response or suggested a push", refusal.Detail())
 			}
 		})
+	}
+}
+
+func checkRegistryFailureOwner(t *testing.T, status int, diagnosed *publicerr.Error) {
+	t.Helper()
+	temporary := status == 429 || status >= 500
+	owner := publicerr.OwnerOperator
+	if temporary {
+		owner = publicerr.OwnerInfrastructure
+	}
+	if diagnosed.Owner() != owner || diagnosed.Retryable() != temporary || len(diagnosed.Reason()) > 40 || diagnosed.Remedy() == "" || len(diagnosed.Remedy()) > 120 || strings.Contains(strings.ToLower(diagnosed.Remedy()), "push") {
+		t.Fatalf("HTTP %d lost registry ownership or remedy: %v owner=%s retryable=%v", status, diagnosed, diagnosed.Owner(), diagnosed.Retryable())
 	}
 }
 
