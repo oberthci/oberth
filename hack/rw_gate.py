@@ -31,6 +31,14 @@ def packages(root, base):
     if removed:
         chunks.append("\n".join(removed))
     literals = {match[1] if match[1] is not None else match[2] for chunk in chunks for match in LITERALS.finditer(chunk)} - {""}
+    # A zero-context hunk can omit both delimiters of an edited raw literal.
+    # Conservatively include complete old raw literals from each changed file.
+    preimage = git(root, "merge-base", base, "HEAD").decode().strip()
+    old_files = set(git(root, "ls-tree", "-r", "--name-only", "-z", preimage).decode().split("\0"))
+    for name in changed:
+        if name in old_files:
+            old = git(root, "show", preimage + ":" + name).decode(errors="replace")
+            literals.update(value for value in re.findall(r"`([^`]*)`", old) if value)
     # Literal substring search, deliberately without regex interpretation.
     for name in git(root, "ls-files", "-z", "--", "*_test.go").decode().split("\0")[:-1]:
         path = root / name

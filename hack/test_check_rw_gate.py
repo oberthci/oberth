@@ -103,6 +103,22 @@ class CoderGate(unittest.TestCase):
         self.commit("Remove messages")
         self.assertEqual(["./p", "./q"], packages(self.repo, base))
 
+    def test_partial_raw_literal_edit_selects_observer_from_merge_base(self):
+        self.write("source/a.go", 'package source\nconst Message = `start\nold message\nend`\n')
+        self.write("observer/a_test.go", 'package observer\n// `start\nold message\nend`\n')
+        self.commit("Raw message")
+        original = self.git("rev-parse", "HEAD").strip()
+        self.git("checkout", "-qb", "other")
+        self.write("source/a.go", 'package source\nconst Message = `different message`\n')
+        self.commit("Other branch message")
+        divergent = self.git("rev-parse", "HEAD").strip()
+        self.git("checkout", "-q", "--detach", original)
+        self.write("source/a.go", 'package source\nconst Message = `start\nnew message\nend`\n')
+        self.commit("Edit middle of raw message")
+        for base in (original, divergent):
+            with self.subTest(base=base):
+                self.assertEqual(["./observer", "./source"], packages(self.repo, base))
+
     def test_deleted_files_and_renames(self):
         for name in ("gone/a.go", "kept/a.go", "kept/b.go"):
             self.write(name, "package p\n")
