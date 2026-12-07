@@ -16,6 +16,18 @@ from rw_gate import packages
 
 ROOT = Path(__file__).resolve().parents[1]
 GATE = ROOT / "hack/rw-gate.sh"
+
+
+def make_env(env=None):
+    """Return an environment for a nested make call that ignores an outer make.
+
+    The gate runs these tests from inside `make check`, and the outer make's
+    MAKEFLAGS and MAKELEVEL would make the inner make print directory lines.
+    """
+    clean = dict(os.environ if env is None else env)
+    for name in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES"):
+        clean.pop(name, None)
+    return clean
 CHECK = ROOT / "hack/report-check.sh"
 
 
@@ -281,7 +293,7 @@ class CoderGate(unittest.TestCase):
         self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
         calls = [json.loads(line) for line in log.read_text().splitlines()]
         self.assertFalse(any(tool == "golangci-lint" and "run" in args for tool, args, *_ in calls))
-        control = subprocess.run(["make", "lint"], cwd=self.repo, env=env,
+        control = subprocess.run(["make", "lint"], cwd=self.repo, env=make_env(env),
                                  text=True, capture_output=True, timeout=30)
         self.assertNotEqual(0, control.returncode)
         self.assertIn(f"require linter {pin}", control.stderr)
@@ -367,7 +379,7 @@ class MakeTargets(unittest.TestCase):
 
     def test_existing_targets_keep_dispatch(self):
         for target in ("test", "check", "lint-selftest", "lint", "guards", "store-check"):
-            result = subprocess.run(["make", "-n", target], cwd=ROOT, text=True, capture_output=True, timeout=10)
+            result = subprocess.run(["make", "-n", target], cwd=ROOT, env=make_env(), text=True, capture_output=True, timeout=10)
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertEqual("@bash hack/check.sh " + target, "@" + result.stdout.strip())
 
@@ -388,7 +400,7 @@ class MakeTargets(unittest.TestCase):
                        GOTMPDIR=directory, CHECK_ARTIFACTS=str(binary / 'artifacts'))
             for target in ("test", "check"):
                 log.write_text("")
-                result = subprocess.run(["make", target], cwd=ROOT, env=env,
+                result = subprocess.run(["make", target], cwd=ROOT, env=make_env(env),
                                         text=True, capture_output=True, timeout=30)
                 self.assertNotEqual(0, result.returncode, result.stdout)
                 calls = [json.loads(line) for line in log.read_text().splitlines()]
@@ -400,7 +412,7 @@ class MakeTargets(unittest.TestCase):
         for target, argument, expected in (
                 ("rw-gate", "BASE=abc123", 'hack/rw-gate.sh'),
                 ("report-check", "REPORT=report.txt", 'hack/report-check.sh "report.txt"')):
-            result = subprocess.run(["make", "-n", target, argument], cwd=ROOT, text=True, capture_output=True, timeout=10)
+            result = subprocess.run(["make", "-n", target, argument], cwd=ROOT, env=make_env(), text=True, capture_output=True, timeout=10)
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertIn(expected, result.stdout)
 
