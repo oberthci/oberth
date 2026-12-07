@@ -87,7 +87,7 @@ func TestFailureEvidenceReadsWorkflowEventsForQuotaRefusalWithoutNodes(t *testin
 	if err := e.failureEvents(t.Context(), in, &out); err != nil {
 		t.Fatal(err)
 	}
-	if reader.calls != 1 || out.Status != stepmodel.RunQueued || !strings.Contains(out.Diagnostic.Evidence, "exceeded quota: build-pods") {
+	if reader.calls != 1 || out.Status != stepmodel.RunQueued || !strings.Contains(out.Diagnostic.Evidence, "object references withheld") || strings.Contains(out.Diagnostic.Evidence, "build-pods") {
 		t.Fatal("quota refusal skipped failure-time event capture", reader.calls, out)
 	}
 }
@@ -117,7 +117,7 @@ func TestFailureEvidenceWorkflowOnlySurvivesExpiryAndRestart(t *testing.T) {
 func workflowOnlyEvidence(t *testing.T, planned bool) {
 	t.Helper()
 	runs := &workflowEvidenceRuns{}
-	events := &workflowEvidenceEvents{items: []core.Event{{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: "own-workflow"}, Reason: "FailedCreate", Message: "admission denied by quota policy"}}}
+	events := &workflowEvidenceEvents{items: []core.Event{{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: "own-workflow"}, Reason: "FailedCreate", Message: "admission denied: limit reached"}}}
 	config := Config{Runs: runs, Events: events, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	in := Projection{RunID: "run", Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowPending, Message: "pods is forbidden: exceeded quota: build-pods"}}}
 	if planned {
@@ -134,7 +134,7 @@ func workflowOnlyEvidence(t *testing.T, planned bool) {
 		if err := e.failureEvents(t.Context(), in, &out); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(out.Diagnostic.Evidence, "admission denied by quota policy") {
+		if !strings.Contains(out.Diagnostic.Evidence, "admission denied: limit reached") {
 			t.Fatalf("pass %d lost captured Workflow event after expiry/restart: %q", pass, out.Diagnostic.Evidence)
 		}
 		runs.diagnostic = out.Diagnostic.Clone()
@@ -160,5 +160,27 @@ func TestFailureEvidenceWorkflowReadChecksBindingAndFailure(t *testing.T) {
 		if !errors.Is(err, runs.err) || strings.Contains(out.Diagnostic.Evidence, "FOREIGN-EVIDENCE") {
 			t.Fatal("saved Workflow evidence crossed its binding or a failed read was ignored", out.Diagnostic, err)
 		}
+	}
+}
+
+func TestFailureEvidenceCompoundSecretsAfterExecutorCapture(t *testing.T) {
+	for _, message := range []string{"password: |\n  SECRET_SENTINEL", "password: [REDACTED] SECRET_SENTINEL", `{"password":["first","SECRET_SENTINEL"]}`, "password\x01=SECRET_SENTINEL", "password:\n  - SECRET_SENTINEL"} {
+		t.Run(message, func(t *testing.T) {
+			events := &workflowEvidenceEvents{items: []core.Event{{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: "own-workflow"}, Reason: "FailedCreate", Message: message}}}
+			e := New(Config{Events: events})
+			t.Cleanup(e.queue.ShutDown)
+			t.Cleanup(e.collector.queue.ShutDown)
+			in := Projection{Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: message}}}
+			out, err := Project(t.Context(), in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = e.failureEvents(t.Context(), in, &out); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(out.Diagnostic.Evidence, "SECRET_SENTINEL") || strings.Contains(out.Detail, "SECRET_SENTINEL") || !strings.Contains(out.Diagnostic.Evidence, "Workflow event FailedCreate:") {
+				t.Fatalf("unsafe or missing complete capture: %q, %q", out.Diagnostic.Evidence, out.Detail)
+			}
+		})
 	}
 }

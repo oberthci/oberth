@@ -57,14 +57,16 @@ func failureEvidenceDurable(t *testing.T, oom bool) {
 	w := native.Object
 	n := nativeNode("failed", "", wf.NodeError, 1)
 	n.Name = w.Name
-	n.Message = `pods "build" is forbidden: policy requires limits; token=private-value`
+	n.Message = `admission rejected: limits required; token=private-value`
 	w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, wf.Nodes{n.ID: n}
 	cache := &fake.Cache{WorkflowObject: w}
 	reader := &failureEventReader{items: []core.Event{
 		failureEvent("Workflow", w, "FailedCreate", "admission denied by limits-policy; secret=private-value"),
+		failureEvent("Workflow", w, "FailedAdmission", `admission webhook "other-tenant-policy-SENTINEL" rejected secret "other-tenant-secret-SENTINEL"`),
+		failureEvent("Workflow", w, "FailedSecret", "password: |\n  SECRET_SENTINEL"),
 		failureEvent("Workflow", &meta.ObjectMeta{Namespace: w.Namespace, UID: "foreign-workflow"}, "ForeignEvent", "FOREIGN-EVIDENCE"),
 	}}
-	want := "policy requires limits"
+	want := "admission rejected: limits required"
 	if oom {
 		n.Phase, n.Message = wf.NodeFailed, "main failed"
 		w.Status.Nodes[n.ID] = n
@@ -121,7 +123,7 @@ func failureEvidenceDurable(t *testing.T, oom bool) {
 
 func requireSavedFailureEvidence(t *testing.T, evidence, want string, oom bool) {
 	t.Helper()
-	if !strings.Contains(evidence, want) || !strings.Contains(evidence, "Workflow event FailedCreate:") || oom && !strings.Contains(evidence, "Pod event OOMKilling:") || strings.Contains(evidence, "private-value") || strings.Contains(evidence, "FOREIGN-EVIDENCE") || len(evidence) > 8192 {
+	if !strings.Contains(evidence, want) || !strings.Contains(evidence, "Workflow event FailedCreate:") || oom && !strings.Contains(evidence, "Pod event OOMKilling:") || strings.Contains(evidence, "private-value") || strings.Contains(evidence, "FOREIGN-EVIDENCE") || strings.Contains(evidence, "other-tenant-") || strings.Contains(evidence, "SECRET_SENTINEL") || len(evidence) > 8192 {
 		t.Fatalf("durable cause missing/unsafe: %q", evidence)
 	}
 }

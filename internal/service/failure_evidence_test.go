@@ -1,6 +1,11 @@
 package service_test
 
 import (
+	"encoding/json"
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/argojob"
+	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"reflect"
 	"strings"
 	"testing"
@@ -59,5 +64,70 @@ func TestFailureEvidenceLeavesLogMetadataUnchanged(t *testing.T) {
 	after := service.NativeLogMeta(step, logcontract.Meta{})
 	if !reflect.DeepEqual(before, after) || strings.Contains(before.Detail, "captured failure evidence") {
 		t.Fatal("run evidence changed log metadata", before, after)
+	}
+}
+
+func TestFailureEvidenceHidesReferencedObjectsFromRunReader(t *testing.T) {
+	for _, message := range []string{
+		`admission webhook "other-tenant-policy-SENTINEL" denied the request: secret "other-tenant-release-SENTINEL" is unavailable`,
+		`policy other-tenant-policy-SENTINEL rejected node other-tenant-node-SENTINEL`,
+		`exceeded quota: other-tenant-quota-SENTINEL`,
+		`workflows.argoproj.io/other-tenant-workflow-SENTINEL not found`,
+		`custom resource "other-tenant-resource-SENTINEL" rejected`,
+	} {
+		t.Run(message, func(t *testing.T) {
+			w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: "Pod creation was refused"}}
+			event := core.Event{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: w.UID}, Reason: "FailedCreate", Message: message}
+			assertCapturedFailureSafeForReader(t, w, []core.Event{event}, "other-tenant-")
+		})
+	}
+}
+
+func TestFailureEvidenceHidesCompoundSecretsFromRunReader(t *testing.T) {
+	for _, message := range []string{
+		"password: |\n  SECRET_SENTINEL", "password: [REDACTED] SECRET_SENTINEL", "password: >-\n  SECRET_SENTINEL\n  continuation",
+		`{"password":["first","SECRET_SENTINEL"]}`, `token: {nested: [first, SECRET_SENTINEL]}`,
+		"password\x01=SECRET_SENTINEL", "password:\n  - SECRET_SENTINEL", "password: first SECRET_SENTINEL",
+	} {
+		t.Run(message, func(t *testing.T) {
+			w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: message}}
+			assertCapturedFailureSafeForReader(t, w, nil, "SECRET_SENTINEL")
+		})
+	}
+}
+
+func assertCapturedFailureSafeForReader(t *testing.T, w *wf.Workflow, events []core.Event, hidden string) {
+	t.Helper()
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	r.Origin.WorkflowUID = string(w.UID)
+	out, err := argojob.Project(t.Context(), argojob.Projection{Workflow: w, Events: events})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Round-trip the actual captured diagnostic through its persisted representation.
+	body, err := json.Marshal(out.Diagnostic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved stepmodel.NativeDiagnostic
+	if err = json.Unmarshal(body, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), hidden) || strings.Contains(out.Detail, hidden) {
+		t.Fatalf("unsafe capture: %s; %s", body, out.Detail)
+	}
+	r.Diagnostic, r.Detail = &saved, out.Detail
+	f.store.native.SeedRun(r)
+	get, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err = json.Marshal(get)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), hidden) || !strings.Contains(get.Detail, "Failure evidence:") {
+		t.Fatalf("unsafe or missing authorized detail: %s", body)
 	}
 }

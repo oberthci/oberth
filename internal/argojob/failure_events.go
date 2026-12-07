@@ -83,7 +83,7 @@ func (c *failureEventCapture) events(ctx context.Context, uid types.UID) {
 }
 
 func (c *failureEventCapture) node(ctx context.Context, p *core.Pod) {
-	if !needsNodeFailureEvidence(p) || c.nodes[p.Spec.NodeName] || c.executor.config.NodeConditions == nil {
+	if !assignedEvictedPod(p) || c.nodes[p.Spec.NodeName] || c.executor.config.NodeConditions == nil {
 		return
 	}
 	c.nodes[p.Spec.NodeName] = true

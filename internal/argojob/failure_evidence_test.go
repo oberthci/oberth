@@ -28,10 +28,10 @@ func TestFailureEvidenceCapturesRawCauseBeforeExpiry(t *testing.T) {
 		t.Run(map[bool]string{false: "refused", true: "oom"}[oom], func(t *testing.T) {
 			w := nativeWorkflow()
 			n := nativeNode("one", ".build", wf.NodeError, 1)
-			n.Message = `pods "build" is forbidden: admission policy requires resource limits; token=do-not-retain`
+			n.Message = `admission rejected: limits required; token=do-not-retain`
 			w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, wf.Nodes{n.ID: n}
 			in := argojob.Projection{Workflow: w, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}}
-			want := "admission policy requires resource limits"
+			want := "admission rejected: limits required"
 			if oom {
 				n.Phase, n.Message = wf.NodeFailed, "command failed"
 				w.Status.Nodes[n.ID] = n
@@ -86,7 +86,7 @@ func TestFailureEvidenceScopesEventsAndNodeConditions(t *testing.T) {
 
 func TestFailureEvidenceCapturesWorkflowRejectionWithoutPod(t *testing.T) {
 	w := nativeWorkflow()
-	w.Status.Phase, w.Status.Message = wf.WorkflowError, `pods cannot be created: admission denied; password="private-value"`
+	w.Status.Phase, w.Status.Message = wf.WorkflowError, `admission denied; password="private-value"`
 	out := project(t, argojob.Projection{Workflow: w, Events: []core.Event{failureEvent("Workflow", w, "FailedCreate", "policy requires resources")}})
 	if out.Diagnostic == nil || !strings.Contains(out.Diagnostic.Evidence, "admission denied") || !strings.Contains(out.Diagnostic.Evidence, "FailedCreate") || strings.Contains(out.Detail, "private-value") {
 		t.Fatalf("workflow-only refusal lost evidence: %+v", out)
@@ -96,7 +96,7 @@ func TestFailureEvidenceCapturesWorkflowRejectionWithoutPod(t *testing.T) {
 func TestFailureEvidenceFreezesSourcesWithinOneAttempt(t *testing.T) {
 	w := nativeWorkflow()
 	n := nativeNode("one", ".build", wf.NodeError, 1)
-	n.Message = "initial policy rejection"
+	n.Message = "initial admission rejection"
 	w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, wf.Nodes{n.ID: n}
 	in := argojob.Projection{Workflow: w, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}}
 	first := project(t, in)
@@ -111,7 +111,7 @@ func TestFailureEvidenceFreezesSourcesWithinOneAttempt(t *testing.T) {
 	n.StartedAt, n.FinishedAt = meta.NewTime(time.Unix(3, 0)), meta.NewTime(time.Unix(4, 0))
 	w.Status.Nodes = wf.Nodes{n.ID: n}
 	retry := project(t, in)
-	if strings.Contains(retry.Steps[0].Diagnostic.Evidence, "initial policy rejection") || !strings.Contains(retry.Steps[0].Diagnostic.Evidence, "changed native text") {
+	if strings.Contains(retry.Steps[0].Diagnostic.Evidence, "initial admission rejection") || !strings.Contains(retry.Steps[0].Diagnostic.Evidence, "changed native text") {
 		t.Fatal("new attempt inherited another attempt's cause", retry.Steps[0].Diagnostic)
 	}
 }
@@ -134,5 +134,43 @@ func TestFailureEvidenceCapturesLateOOMAfterFailedNode(t *testing.T) {
 	last := project(t, in)
 	if !strings.Contains(last.Steps[0].Diagnostic.Evidence, "OOMKilled") {
 		t.Fatal("late OOM cause lost after Pod/event expiry")
+	}
+}
+
+func TestFailureEvidenceMultilineCannotSuppressLateOOM(t *testing.T) {
+	w := nativeWorkflow()
+	n := nativeNode("one", ".build", wf.NodeFailed, 1)
+	n.Message = "native error\nContainer main: untrusted earlier text"
+	w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, wf.Nodes{n.ID: n}
+	in := argojob.Projection{Workflow: w, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}}
+	first := project(t, in)
+	p := nativePod(w, n, 137)
+	p.Status.ContainerStatuses[0].State.Terminated.Reason = "OOMKilled"
+	p.Status.ContainerStatuses[0].State.Terminated.Message = "actual memory failure"
+	in.Pods, in.Previous, in.PreviousNodes = []*core.Pod{p}, first.Steps, first.Nodes
+	second := project(t, in)
+	for _, diagnostic := range []string{second.Steps[0].Diagnostic.Evidence, second.Diagnostic.Evidence} {
+		if !strings.Contains(diagnostic, "OOMKilled exit 137 actual memory failure") {
+			t.Fatal("native prose suppressed actual OOM cause", diagnostic)
+		}
+	}
+	in.Pods, in.Previous, in.PreviousNodes = nil, second.Steps, second.Nodes
+	last := project(t, in)
+	if !strings.Contains(last.Steps[0].Diagnostic.Evidence, "OOMKilled exit 137 actual memory failure") {
+		t.Fatal("expiry erased real OOM cause")
+	}
+}
+
+func TestFailureEvidenceContinuationCannotReplaceSource(t *testing.T) {
+	w := nativeWorkflow()
+	n := nativeNode("one", ".build", wf.NodeFailed, 1)
+	n.Message = "native error\nContainer main: OOMKilled exit 137 actual memory failure"
+	w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, wf.Nodes{n.ID: n}
+	p := nativePod(w, n, 137)
+	p.Status.ContainerStatuses[0].State.Terminated.Reason = "OOMKilled"
+	p.Status.ContainerStatuses[0].State.Terminated.Message = "actual memory failure"
+	out := project(t, argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
+	if strings.Count(out.Steps[0].Diagnostic.Evidence, "\nContainer main:") != 1 {
+		t.Fatal("message continuation replaced a writer-owned source", out.Steps[0].Diagnostic.Evidence)
 	}
 }

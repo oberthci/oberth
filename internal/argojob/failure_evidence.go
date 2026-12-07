@@ -69,7 +69,7 @@ func captureRunFailureEvidence(out *Observation, in Projection) {
 	w := out.workflow
 	evidence := failureEvidence{}
 	if out.Status == stepmodel.RunFailed || quotaRefusal(w.Status.Message) {
-		evidence.body = redactFailureEvidence(out.Diagnostic.Evidence)
+		evidence.body = limitFailureEvidence(out.Diagnostic.Evidence)
 		evidence.add("Workflow", w.Status.Message)
 		evidence.events(in.Events, "Workflow", w.Namespace, w.UID)
 	}
@@ -96,7 +96,7 @@ func (e *failureEvidence) pod(n wf.NodeStatus, p *core.Pod, in Projection) {
 			e.add("Pod condition "+string(c.Type), string(c.Status), c.Reason, c.Message)
 		}
 	}
-	if needsNodeFailureEvidence(p) {
+	if assignedEvictedPod(p) {
 		e.node(n, p.Spec.NodeName, in.Nodes)
 	}
 	e.events(in.Events, "Pod", p.Namespace, p.UID)
@@ -125,7 +125,9 @@ func (e *failureEvidence) node(n wf.NodeStatus, name string, nodes []*core.Node)
 }
 
 func (e *failureEvidence) add(source string, parts ...string) {
-	text := strings.TrimSpace(strings.Join(parts, " "))
+	text := strings.TrimSpace(redactFailureMessage(strings.Join(parts, " ")))
+	// Message continuations cannot impersonate source headers after reload.
+	text = strings.ReplaceAll(text, "\n", "\n  ")
 	if text != "" && !strings.Contains("\n"+e.body, "\n"+source+":") {
 		e.body = joinFailureEvidence(e.body, source+": "+text)
 	}
@@ -147,16 +149,12 @@ func (e *failureEvidence) events(events []core.Event, kind, namespace string, ui
 }
 
 func joinFailureEvidence(old, next string) string {
-	old, next = redactFailureEvidence(old), redactFailureEvidence(next)
-	if next == "" || strings.Contains(old, next) {
+	old, next = limitFailureEvidence(old), limitFailureEvidence(next)
+	if next == "" || strings.Contains("\n"+old+"\n", "\n"+next+"\n") {
 		return old
 	}
 	if old == "" {
 		return next
 	}
-	return redactFailureEvidence(old + "\n" + next)
-}
-
-func needsNodeFailureEvidence(p *core.Pod) bool {
-	return p.Spec.NodeName != "" && p.Status.Reason == "Evicted"
+	return limitFailureEvidence(old + "\n" + next)
 }
