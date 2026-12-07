@@ -32,7 +32,7 @@ def git(root, *args, **kwargs):
 
 
 def remote_identity(root, remote):
-    addresses = [git(root, "remote", "get-url", *options, "--all", remote)
+    addresses = [command("git", "-C", str(root), "remote", "get-url", *options, "--all", remote).stdout
                  for options in ([], ["--push"])]
     return hashlib.sha256(json.dumps(addresses).encode()).hexdigest()
 

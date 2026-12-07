@@ -573,6 +573,13 @@ class TrainTests(unittest.TestCase):
         self.assertEqual(1, len(self.pushes()))
         self.assertFalse(self.calls(["promote"]))
 
+    def test_remote_identity_preserves_exact_addresses(self):
+        with patch.dict(os.environ, self.env, clear=True):
+            before = API["remote_identity"](self.root, "oberth")
+            self.git("remote", "set-url", "oberth", str(self.remote) + " ")
+            self.assertNotEqual(before, API["remote_identity"](self.root, "oberth"),
+                                "distinct repository paths shared an evidence key")
+
     def test_changed_remote_creates_new_state(self):
         head = self.head("good-a")
         self.train(head)
