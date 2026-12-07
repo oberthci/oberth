@@ -103,6 +103,15 @@ class CoderGate(unittest.TestCase):
         self.commit("Remove messages")
         self.assertEqual(["./p", "./q"], packages(self.repo, base))
 
+    def test_unchanged_markdown_backticks_do_not_expand_raw_selection(self):
+        self.write("docs/note.md", "Keep `stable text`.\nOld prose.\n")
+        self.write("observer/a_test.go", '// stable text\n')
+        self.commit("Documentation fixture")
+        base = self.git("rev-parse", "HEAD").strip()
+        self.write("docs/note.md", "Keep `stable text`.\nNew prose.\n")
+        self.commit("Edit prose only")
+        self.assertEqual([], packages(self.repo, base))
+
     def test_partial_raw_literal_edit_selects_observer_from_merge_base(self):
         self.write("source/a.go", 'package source\nconst Message = `start\nold message\nend`\n')
         self.write("observer/a_test.go", 'package observer\n// `start\nold message\nend`\n')
