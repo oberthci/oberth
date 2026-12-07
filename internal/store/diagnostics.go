@@ -39,6 +39,8 @@ func coreDiagnostics() map[refusal]diagnostic {
 			"Check the database path and permissions, then retry."},
 		schema: {publicerr.SchemaRefused, "Database layout is unsupported.",
 			"Preserve this database; use its release or restore a verified backup."},
+		unknownBackupTable: {publicerr.SchemaRefused, "Unknown table; review database layout",
+			"Export the extra table with SQLite tools, then remove it from this database before retrying backup."},
 		migrationGap: {publicerr.SchemaRefused, "No upgrade: schema %d.",
 			"Use a release that upgrades schema %d, or restore a verified backup."},
 		olderSchema: {publicerr.SchemaRefused, "Cannot read schema %d.",

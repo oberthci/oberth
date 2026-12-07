@@ -17,6 +17,7 @@ const (
 	conflict
 	unavailable
 	schema
+	unknownBackupTable
 	migrationGap
 	olderSchema
 	foreignProtocol
