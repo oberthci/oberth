@@ -115,3 +115,24 @@ func TestFailureEvidenceFreezesSourcesWithinOneAttempt(t *testing.T) {
 		t.Fatal("new attempt inherited another attempt's cause", retry.Steps[0].Diagnostic)
 	}
 }
+
+func TestFailureEvidenceCapturesLateOOMAfterFailedNode(t *testing.T) {
+	w := nativeWorkflow()
+	n := nativeNode("one", ".build", wf.NodeFailed, 1)
+	w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, wf.Nodes{n.ID: n}
+	p := nativePod(w, n, 137)
+	p.Status.ContainerStatuses[0].State = core.ContainerState{Waiting: &core.ContainerStateWaiting{Reason: "PodInitializing"}}
+	in := argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}}
+	first := project(t, in)
+	in.Previous, in.PreviousNodes = first.Steps, first.Nodes
+	p.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 137, Reason: "OOMKilled", Message: "memory cgroup exceeded"}}
+	second := project(t, in)
+	if !strings.Contains(second.Steps[0].Diagnostic.Evidence, "OOMKilled") {
+		t.Fatal("startup snapshot suppressed the late failure cause", second.Steps[0].Diagnostic.Evidence)
+	}
+	in.Pods, in.Previous, in.PreviousNodes = nil, second.Steps, second.Nodes
+	last := project(t, in)
+	if !strings.Contains(last.Steps[0].Diagnostic.Evidence, "OOMKilled") {
+		t.Fatal("late OOM cause lost after Pod/event expiry")
+	}
+}

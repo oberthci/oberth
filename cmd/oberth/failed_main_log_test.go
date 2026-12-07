@@ -95,8 +95,8 @@ func checkFailedMainRunGet(t *testing.T, svc *service.Service, caller apicontrac
 		t.Fatal(err)
 	}
 	record, err := get(t.Context())
-	if err != nil || len(record.Steps) != 1 || record.Steps[0].Detail != "native detail restricted" {
-		t.Fatal("opaque native text restriction lost", record, err)
+	if err != nil || len(record.Steps) != 1 || !strings.HasPrefix(record.Steps[0].Detail, "native detail restricted\nFailure evidence:\n") || !strings.Contains(record.Steps[0].Detail, "Container main: exit 123 opaque-native-SENTINEL") {
+		t.Fatal("captured exit evidence or native text restriction lost", record, err)
 	}
 	if record.Steps[0].DisplayReason != "exited with code 123" || !record.Steps[0].HasAuthoredExit() {
 		t.Fatal("run get lost observed command exit", record.Steps[0])

@@ -107,7 +107,7 @@ func (e *failureEvidence) containers(statuses []core.ContainerStatus) {
 			e.add("Container "+c.Name, state.Reason, fmt.Sprintf("exit %d", state.ExitCode), state.Message)
 		}
 		if state := c.State.Waiting; state != nil {
-			e.add("Container "+c.Name, state.Reason, state.Message)
+			e.add("Container waiting "+c.Name, state.Reason, state.Message)
 		}
 	}
 }
