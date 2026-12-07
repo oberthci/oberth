@@ -14,19 +14,9 @@ func (f *Runs) AssistBanner(ctx context.Context, q stateport.HoldAction) (model.
 		return c, "", err
 	}
 	var audits []stateport.HoldAudit
-	var failure *stateport.HoldAudit
 	for _, row := range f.Audits() {
 		if a, ok := bannerAudit(row, q); ok {
 			audits = append(audits, a)
-			if (a.Cycle.Operation == "resume" || a.Cycle.Operation == "reserve") && a.FailedExit != nil {
-				failure = &a
-			}
-		}
-	}
-	if len(audits) > stateport.MaxAssistLogAudits+1 {
-		audits = audits[len(audits)-stateport.MaxAssistLogAudits-1:]
-		if failure != nil && failure.ID < audits[0].ID {
-			audits = append([]stateport.HoldAudit{*failure}, audits...)
 		}
 	}
 	return c, stateport.AssistBanner(c, audits), nil
