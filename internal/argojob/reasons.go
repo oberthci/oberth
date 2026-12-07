@@ -95,6 +95,9 @@ func diagnose(n wf.NodeStatus, p *core.Pod, stop bool, template *wf.Template) (d
 		return nativeDiagnosis(d, n)
 	}
 	if nodePodRefused(n, p) {
+		if missing, ok := missingPodObject(n.Message); ok {
+			return missing
+		}
 		d.reason, d.class = reasonPodRefused, stepmodel.FailureInfrastructure
 		if strings.Contains(n.Message, "violates PodSecurity") {
 			d.class = stepmodel.FailureAuthor

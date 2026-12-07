@@ -18,7 +18,7 @@ const holdReportWarning = "Hold result reporting unavailable; assistance outcome
 // NativeLogMeta projects a failed step's native diagnosis before it becomes
 // public log metadata. Capture metadata and authorized command bytes are separate.
 func NativeLogMeta(step stepmodel.RunStep, meta logcontract.Meta) logcontract.Meta {
-	meta.Reason = safeNativeReason(step.DisplayReason)
+	meta.Reason = diagnosticReason(step.DisplayReason, step.Diagnostic)
 	meta.Detail, _ = projectNativeDetail(step.Detail, step.Diagnostic, step.FinishedAt)
 	meta.Follow = false
 	return meta
@@ -76,7 +76,7 @@ func infrastructureDescription(cause string) string {
 // Neither an unscoped actor nor an opaque retained string permits raw disclosure.
 func projectNativeSummary(v *stepmodel.RunSummary, admin bool, workflowUID string) {
 	v.Timing = nil
-	reason := safeNativeReason(v.DisplayReason)
+	reason := diagnosticReason(v.DisplayReason, v.Diagnostic)
 	v.DisplayReason = reason
 	if v.Status == stepmodel.RunPassed && stepmodel.NativeWait(v.DisplayReason) {
 		v.DisplayReason, v.Diagnostic = "", nil
@@ -86,7 +86,7 @@ func projectNativeSummary(v *stepmodel.RunSummary, admin bool, workflowUID strin
 	for i := range v.Steps {
 		step := &v.Steps[i]
 		step.Timing = nil
-		reason := safeNativeReason(step.DisplayReason)
+		reason := diagnosticReason(step.DisplayReason, step.Diagnostic)
 		step.DisplayReason = reason
 		if step.Status == stepmodel.StepUnknown && step.DisplayReason == "" {
 			step.DisplayReason = reasonUnknown
@@ -216,7 +216,7 @@ func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, 
 		}
 		return detail, &stepmodel.NativeDiagnostic{Source: diagnostic.Source}
 	}
-	if detail, copy, ok := evictionDetail(diagnostic); ok {
+	if detail, copy, ok := nativeResourceDetail(diagnostic); ok {
 		return detail, copy
 	}
 	if diagnostic.Cause == "node" || diagnostic.Cause == "node_deadline" {

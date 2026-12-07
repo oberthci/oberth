@@ -29,10 +29,7 @@ func primaryFailure(rows []projected) *stepmodel.FailureRecord {
 		class, retry = stepmodel.FailureInfrastructure, stepmodel.RetryRerun
 	}
 	id := latestNode(first.step.Attempts)
-	hint := stepmodel.RetryHint{Action: retry}
-	if class == stepmodel.FailureAuthor {
-		hint.Detail = "Oberth cannot tell whether rerunning unchanged is safe. Inspect the failure and logs; workflow YAML governs retries."
-	}
+	hint := stepmodel.RetryHint{Action: retry, Detail: failureRetryDetail(class, first.step.Diagnostic)}
 	return &stepmodel.FailureRecord{Class: class, Step: first.step.Path, Name: first.step.Name, NodeID: id, Retry: hint}
 }
 func failedProjection(r projected) bool {
@@ -51,4 +48,14 @@ func terminalStep(s stepmodel.StepStatus) bool {
 
 func finishedEarlier(a *projected, b projected) bool {
 	return a.step.FinishedAt != nil && (b.step.FinishedAt == nil || a.step.FinishedAt.Before(*b.step.FinishedAt))
+}
+
+func failureRetryDetail(class stepmodel.FailureClass, diagnostic *stepmodel.NativeDiagnostic) string {
+	if _, _, ok := stepmodel.MissingObject(diagnostic); ok {
+		return stepmodel.MissingObjectRemedy
+	}
+	if class == stepmodel.FailureAuthor {
+		return "Oberth cannot tell whether rerunning unchanged is safe. Inspect the failure and logs; workflow YAML governs retries."
+	}
+	return ""
 }
