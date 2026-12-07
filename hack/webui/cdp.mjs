@@ -51,6 +51,11 @@ export async function launch(options = {}) {
    const value=JSON.parse(event.data);
    if(value.id){const item=pending.get(value.id);pending.delete(value.id);if(item)value.error?item.reject(value.error):item.resolve(value.result);return;}
    events.push(value);
+   if(value.method==='Page.javascriptDialogOpening'){
+    // An unanswered dialog blocks the page and later hangs Browser.close; fail now and name it.
+    ws.send(JSON.stringify({id:++serial,method:'Page.handleJavaScriptDialog',params:{accept:false},...(value.sessionId?{sessionId:value.sessionId}:{})}));
+    fail(new assert.AssertionError({message:'unexpected '+value.params.type+' dialog: '+value.params.message}));
+   }
    if(value.method==='Network.requestWillBeSent'){
     const request=value.params.request,url=new URL(request.url);
     const leaked=url.href.includes(token)||[...url.searchParams.keys()].some(key=>/token|authorization/i.test(key));

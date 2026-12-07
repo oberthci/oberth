@@ -92,8 +92,8 @@ async function idleAndRecovery(client){
 async function actions(client,label,path,tool){
  await client.loaded(path,'.steps a.row');await pause(20);
  await client.evaluate(`(()=>{
-  const original=fetch,confirm=window.confirm;window.uiAction={original,confirm,calls:0,waiting:0,label:${JSON.stringify(label)}};
-  window.confirm=()=>true;const read=screen.read;screen.read=async()=>{await read();await new Promise(resolve=>uiAction.finishRead=resolve);};
+  const original=fetch,confirm=window.confirm,prompt=window.prompt;window.uiAction={original,confirm,prompt,calls:0,waiting:0,label:${JSON.stringify(label)}};
+  window.confirm=()=>true;window.prompt=()=>'ui check';const read=screen.read;screen.read=async()=>{await read();await new Promise(resolve=>uiAction.finishRead=resolve);};
   window.fetch=(path,options)=>{
    if(path==='/mcp'&&JSON.parse(options.body).params.name===${JSON.stringify(tool)})uiAction.calls++;
    if(path.startsWith('/api/runs/')&&path.includes('view=dashboard')&&uiAction.calls){uiAction.waiting++;return new Promise(resolve=>uiAction.release=()=>resolve(original(path,options)));}
@@ -111,7 +111,7 @@ async function actions(client,label,path,tool){
  const rebuilt=await client.evaluate(`(()=>{const button=Array.from(document.querySelectorAll('main button')).find(node=>node.textContent===uiAction.label);button.click();return {different:button!==uiAction.button,disabled:button.disabled,reading:Boolean(screen.reading),calls:uiAction.calls,atEnd:Boolean(uiAction.finishRead)};})()`);
  check(rebuilt.atEnd&&rebuilt.different&&rebuilt.reading&&rebuilt.disabled&&rebuilt.calls===1,tool+' rebuilt an enabled button before its reread finished');
  await client.evaluate(`uiAction.finishRead()`);await pause(150);
- const refreshed=await client.evaluate(`(()=>{const result={calls:uiAction.calls,oldDisabled:uiAction.button.disabled,newDisabled:Array.from(document.querySelectorAll('main button')).find(node=>node.textContent===uiAction.label).disabled};window.fetch=uiAction.original;window.confirm=uiAction.confirm;return result;})()`);
+ const refreshed=await client.evaluate(`(()=>{const result={calls:uiAction.calls,oldDisabled:uiAction.button.disabled,newDisabled:Array.from(document.querySelectorAll('main button')).find(node=>node.textContent===uiAction.label).disabled};window.fetch=uiAction.original;window.confirm=uiAction.confirm;window.prompt=uiAction.prompt;return result;})()`);
  check(refreshed.calls===1&&refreshed.oldDisabled&&!refreshed.newDisabled,tool+' did not release only the fresh toolbar');
  return {second,blocked,rebuilt,refreshed};
 }
