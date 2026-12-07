@@ -5,8 +5,17 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
+
+// CheckAssistCycleOpen shares action readiness with live hold readers.
+func CheckAssistCycleOpen(c model.AssistCycle) error {
+	if c.FinishedAt != nil || c.Outcome != "open" {
+		return publicerr.New(publicerr.Conflict, "hold cycle closed", model.HoldGoneRemedy, nil)
+	}
+	return nil
+}
 
 // AssistCycleChange is a generation-bound internal write, not a native command.
 // Pickup and reserve open uncounted cycles; exec and resume claim interventions.

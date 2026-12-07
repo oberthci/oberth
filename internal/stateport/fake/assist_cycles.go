@@ -137,8 +137,8 @@ func summarizeMemoryAssist(r *stateport.Run) {
 
 func updateAssistCycle(cycle *model.AssistCycle, c stateport.AssistCycleChange, actor string) error {
 	cycle.Actor = c.Operator(cycle.Actor, actor)
-	if cycle.Outcome != "open" {
-		return runProblem(publicerr.Conflict)
+	if err := stateport.CheckAssistCycleOpen(*cycle); err != nil {
+		return err
 	}
 	if c.BeforeDigest != "" && cycle.BeforeDigest != "" && c.BeforeDigest != cycle.BeforeDigest {
 		return runProblem(publicerr.Conflict)

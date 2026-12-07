@@ -101,8 +101,8 @@ func (s *Store) openAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) (
 
 func advanceAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite, cycle *model.AssistCycle) error {
 	c := *w.q.Cycle
-	if cycle.FinishedAt != nil {
-		return refuse(conflict, nil)
+	if err := stateport.CheckAssistCycleOpen(*cycle); err != nil {
+		return err
 	}
 	if c.BeforeDigest != "" && cycle.BeforeDigest != "" && cycle.BeforeDigest != c.BeforeDigest {
 		return refuse(conflict, nil)

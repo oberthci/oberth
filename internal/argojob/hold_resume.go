@@ -224,6 +224,9 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 	if terminalChild(r) {
 		return nil, resumeRefusal("run cannot resume", "run ended")
 	}
+	if err := e.holdCycleReadiness(ctx, b, *h); err != nil {
+		return nil, err
+	}
 	w, err := e.unpackedHold(ctx, b)
 	if err != nil {
 		return nil, err
@@ -244,6 +247,20 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 		return w, err
 	}
 	return w, nil
+}
+
+func (e *Executor) holdCycleReadiness(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
+	cycle, err := e.config.Runs.AssistCycle(ctx, stateport.HoldAction{RunID: b.RunID, NodeID: h.NodeID, PodUID: h.PodUID, Cycle: &stateport.AssistCycleChange{Generation: h.Generation}})
+	if err != nil {
+		if publicerr.Classify(err).Code() == publicerr.NotFound {
+			return nil
+		}
+		return err
+	}
+	if err := stateport.CheckAssistCycleOpen(cycle); err != nil {
+		return changedHold(publicerr.Classify(err).Reason(), err)
+	}
+	return nil
 }
 
 func (e *Executor) currentHold(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold) error {

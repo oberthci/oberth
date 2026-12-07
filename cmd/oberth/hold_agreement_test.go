@@ -11,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 type agreementPods struct {
@@ -132,6 +133,45 @@ func checkPublicAgreementActions(t *testing.T, f *heldStatusFixture, h model.Liv
 		out, diagnostic, code := runAgreementCLI(t, f, words)
 		if (code == 0) != h.Actionable || !h.Actionable && !strings.Contains(diagnostic, h.Reason) {
 			t.Fatal("CLI action disagrees with read", words, h.Actionable, code, out, diagnostic)
+		}
+	}
+}
+
+func TestPublicClosedHoldCycleReadActionAgreement(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	f.pickUp(t)
+	server := liveLogAPI(t, f.svc.Bindings())
+	raw := heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
+	var page apicontract.HoldPage
+	if err := json.Unmarshal(raw, &page); err != nil || len(page.Holds) != 1 {
+		t.Fatal(page, err)
+	}
+	h := page.Holds[0]
+	current, err := f.owner.c.store.Run(t.Context(), f.run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := stateport.HoldAction{RunID: current.ID, Revision: current.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "abandon", NativeUID: current.Origin.NativeUID(), Generation: h.Generation}}
+	if err := f.owner.c.store.Assist(t.Context(), stateport.Action{Actor: "operator"}, q); err != nil {
+		t.Fatal(err)
+	}
+	// The helper has not received a release; its unchanged held reply must not
+	// override the durable closed cycle in any public read or action.
+	f.observe(t)
+	raw = heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
+	h = publicAgreementHold(t, raw, h.PodUID)
+	if h.Actionable || h.Reason != "hold cycle closed" {
+		t.Fatal("closed cycle advertised as actionable", h)
+	}
+	checkAgreementRunView(t, heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID}), "hold cycle closed")
+	for _, words := range [][]string{
+		{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`},
+		{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1"},
+		{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other"},
+	} {
+		out, diagnostic, code := runAgreementCLI(t, f, words)
+		if code != 1 || !strings.Contains(diagnostic, "hold cycle closed") {
+			t.Fatal("closed cycle refusal lost its cause", words, code, out, diagnostic)
 		}
 	}
 }

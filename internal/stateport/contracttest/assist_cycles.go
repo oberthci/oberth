@@ -31,6 +31,7 @@ func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"unchanged_observe":   checkCycleUnchangedObserve,
 		"bounded_history":     checkCycleBoundedHistory,
 		"history_read_path":   checkCycleHistoryReadPath,
+		"closed_readiness":    checkClosedCycleReadiness,
 	} {
 		t.Run(name, func(t *testing.T) { check(t, factory(t)) })
 	}
