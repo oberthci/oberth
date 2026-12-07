@@ -44,7 +44,7 @@ func TestLivePreviewNeverEntersRetainedCursorSpace(t *testing.T) {
 
 func assertLivePreview(t *testing.T, meta runlog.Meta) {
 	t.Helper()
-	if !meta.LivePreview || meta.HasMore || meta.NextByteOffset != 0 || len(meta.LineOffsets) != 0 {
+	if !meta.LivePreview || meta.HasMore || meta.NextByteOffset != 0 || meta.EndByteOffset != 0 || len(meta.LineOffsets) != 0 {
 		t.Fatal("preview exposed a retained cursor", meta)
 	}
 }

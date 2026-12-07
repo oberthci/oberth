@@ -23,12 +23,25 @@ func (s *flowSession) tailStepLog(request apicontract.RunLogsArgs, step stepmode
 			return run, err
 		}
 		if logs.Meta.LivePreview || !logs.Meta.HasMore {
-			return run, s.finishLogStep(*logs, &cursor, run, step.Path)
+			if err := s.finishLogStep(*logs, &cursor, run, step.Path); err != nil {
+				return run, err
+			}
+			if step.Status == stepmodel.StepRunning && (logs.Content != "" || logReason(*logs) != "step is running") {
+				return run, s.fact("step is running")
+			}
+			return run, nil
 		}
 		if err := advanceLogCursor(*logs, &cursor); err != nil {
 			return run, err
 		}
 	}
+}
+
+func logReason(logs apicontract.LogResult) string {
+	if logs.DisplayReason != "" {
+		return logs.DisplayReason
+	}
+	return logs.Meta.Reason
 }
 
 func tailSnapshot(request apicontract.RunLogsArgs) bool { return request.Tail != nil && *request.Tail }

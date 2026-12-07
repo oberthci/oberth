@@ -440,10 +440,7 @@ func (s *flowSession) finishLogStep(logs apicontract.LogResult, cursor *logCurso
 			return s.fact("%s", reason)
 		}
 	}
-	reason := logs.DisplayReason
-	if reason == "" {
-		reason = logs.Meta.Reason
-	}
+	reason := logReason(logs)
 	if logs.Content == "" && reason != "" {
 		return s.fact("%s", reason)
 	}

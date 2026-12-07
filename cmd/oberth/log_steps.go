@@ -28,14 +28,19 @@ func (s *flowSession) logRunInfo(id string) (stepmodel.RunSummary, error) {
 	}
 }
 
+type logSelection struct {
+	shown    map[string]bool
+	snapshot bool
+}
+
 func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 	run, err := s.logRunInfo(request.ID)
 	if err != nil {
 		return err
 	}
-	shown := map[string]bool{}
+	selection := logSelection{shown: map[string]bool{}, snapshot: request.Step == "" && heldTailSnapshot(run, request)}
 	if request.Step != "" {
-		if _, found := nextLogStep(run.Steps, request.Step, shown); !found {
+		if _, found := nextLogStep(run.Steps, request.Step, selection.shown); !found {
 			var logs apicontract.LogResult
 			if err := s.invokeLog("run_logs", request, &logs); err != nil {
 				return err
@@ -44,12 +49,12 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 		}
 	}
 	for {
-		step, found := nextLogStep(run.Steps, request.Step, shown)
-		if !found && logSelectionFinished(run, request) {
+		step, found := nextLogStep(run.Steps, request.Step, selection.shown)
+		if !found && (selection.snapshot || logSelectionFinished(run, request)) {
 			return s.fact("run: %s\nresult: %s\nnext: oberth run get %s", run.ID, run.Status, run.ID)
 		}
 		if found {
-			run, err = s.printLogStep(request, step, run, shown)
+			run, err = s.printLogStep(request, step, run, &selection)
 		} else {
 			run, err = s.waitLogRun(request.ID)
 		}
@@ -59,10 +64,10 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 	}
 }
 
-func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, shown map[string]bool) (stepmodel.RunSummary, error) {
+func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {
 	read, available := stepLogRequest(request, step)
-	if request.Step == "" && heldTailSnapshot(run, request) && (step.Status == stepmodel.StepPending || !available) {
-		shown[step.Path] = true
+	if selection.snapshot && (step.Status == stepmodel.StepPending || !available) {
+		selection.shown[step.Path] = true
 		return run, s.fact("== %s ==\nstep not started\nRead the run status and retry the log after the step starts.", step.Name)
 	}
 	if !available && !logStepFinished(run, step.Path) {
@@ -73,7 +78,7 @@ func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmod
 	}
 	if available {
 		var err error
-		if tailSnapshot(read) && step.Status == stepmodel.StepHeld {
+		if selection.snapshot || tailSnapshot(read) && step.Status == stepmodel.StepHeld {
 			run, err = s.tailStepLog(read, step)
 		} else {
 			run, err = s.followStepLog(read, step)
@@ -82,7 +87,7 @@ func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmod
 			return run, err
 		}
 	}
-	shown[step.Path] = true
+	selection.shown[step.Path] = true
 	return run, nil
 }
 

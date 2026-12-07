@@ -39,7 +39,7 @@ func (p *reviewSiblingLogPods) Exec(context.Context, argojob.ExecRequest) error 
 func TestReview3HeldWholeRunWithPendingSiblingIsFinite(t *testing.T) {
 	for _, pendingFirst := range []bool{false, true} {
 		t.Run(map[bool]string{false: "held-first", true: "pending-first"}[pendingFirst], func(t *testing.T) {
-			f, pods := reviewHeldPendingTail(t, pendingFirst)
+			f, pods := reviewHeldSiblingTail(t, stepmodel.StepPending, pendingFirst)
 			app, out, diagnostic := fixture(t, f.svc.Bindings())
 			waits := 0
 			app.config.Wait = func(context.Context, time.Duration) error { waits++; return context.DeadlineExceeded }
@@ -61,17 +61,19 @@ func TestReview3HeldWholeRunWithPendingSiblingIsFinite(t *testing.T) {
 	}
 }
 
-func reviewHeldPendingTail(t *testing.T, pendingFirst bool) (*heldStatusFixture, *reviewSiblingLogPods) {
+func reviewHeldSiblingTail(t *testing.T, status stepmodel.StepStatus, siblingFirst bool) (*heldStatusFixture, *reviewSiblingLogPods) {
 	t.Helper()
 	document := sourceFreeSiblingWorkflow
-	if pendingFirst {
+	if siblingFirst {
 		document = strings.Replace(document, "- {name: build, template: build}\n          - {name: other, template: build}", "- {name: other, template: build}\n          - {name: build, template: build}", 1)
 	}
 	f, siblings, w := siblingStatusFixture(t, document)
 	other := w.Status.Nodes["other"]
-	other.Phase = wf.NodePending
+	if status == stepmodel.StepPending {
+		other.Phase = wf.NodePending
+		siblings.other.Status.Phase = core.PodPending
+	}
 	w.Status.Nodes[other.ID] = other
-	siblings.other.Status.Phase = core.PodPending
 	siblings.Object.Spec.Containers = []core.Container{{Name: "main"}}
 	steps, err := f.owner.c.store.Steps(t.Context(), f.run.ID)
 	if err != nil {
@@ -79,7 +81,7 @@ func reviewHeldPendingTail(t *testing.T, pendingFirst bool) (*heldStatusFixture,
 	}
 	// heldStatusFor seeds the first plan entry; this fixture holds build in either order.
 	steps[0].Path, steps[0].Name = "build", "build"
-	steps = append(steps, stepmodel.RunStep{Path: "other", Name: "other", Status: stepmodel.StepPending})
+	steps = append(steps, stepmodel.RunStep{Path: "other", Name: "other", Status: status})
 	if err := f.owner.c.store.SaveProgress(t.Context(), f.run.ID, stateport.Progress{Steps: steps}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,11 +94,17 @@ func reviewHeldPendingTail(t *testing.T, pendingFirst bool) (*heldStatusFixture,
 	if err := f.owner.c.logs.Track(t.Context(), f.run.ID, []runlog.ContainerLog{entry}); err != nil {
 		t.Fatal(err)
 	}
-	assertReviewHeldPendingSteps(t, f, pendingFirst)
+	if status == stepmodel.StepRunning {
+		entry.NodeID, entry.Step, entry.PodUID, entry.PodName = "other", "other", string(siblings.other.UID), siblings.other.Name
+		if err := f.owner.c.logs.Track(t.Context(), f.run.ID, []runlog.ContainerLog{entry}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertReviewHeldSiblingSteps(t, f, status, siblingFirst)
 	return f, pods
 }
 
-func assertReviewHeldPendingSteps(t *testing.T, f *heldStatusFixture, pendingFirst bool) {
+func assertReviewHeldSiblingSteps(t *testing.T, f *heldStatusFixture, status stepmodel.StepStatus, siblingFirst bool) {
 	t.Helper()
 	call, err := f.svc.PrepareRunGet(t.Context(), f.caller(), apicontract.RunGetArgs{ID: f.run.ID})
 	if err != nil {
@@ -104,10 +112,10 @@ func assertReviewHeldPendingSteps(t *testing.T, f *heldStatusFixture, pendingFir
 	}
 	record, err := call(t.Context())
 	held, pending := 0, 1
-	if pendingFirst {
+	if siblingFirst {
 		held, pending = pending, held
 	}
-	if err != nil || len(record.Steps) != 2 || record.Steps[held].Path != "build" || record.Steps[held].Status != stepmodel.StepHeld || record.Steps[pending].Path != "other" || record.Steps[pending].Status != stepmodel.StepPending {
+	if err != nil || len(record.Steps) != 2 || record.Steps[held].Path != "build" || record.Steps[held].Status != stepmodel.StepHeld || record.Steps[pending].Path != "other" || record.Steps[pending].Status != status {
 		t.Fatalf("invalid fixture: steps=%+v err=%v", record.Steps, err)
 	}
 }
