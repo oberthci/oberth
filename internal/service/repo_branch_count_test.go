@@ -12,20 +12,23 @@ import (
 	"github.com/oberthci/oberth/internal/service/contracttest"
 )
 
+// A linked repository rests at 1. Agent branches grow the count; promotion and
+// pruning finish the SDLC at 1 again. An empty mirror is a fault.
 func TestRepoListCountsEveryBranchRESTAndMCP(t *testing.T) {
+	f := setup(t)
+	server := serviceHTTPServer(t, f, apifake.NewAuth(apicontract.Caller{Actor: caller(), CredentialID: "credential"}))
 	for _, tc := range []struct {
 		name string
 		refs []gitport.Ref
 		want int
 	}{
-		{"main only", []gitport.Ref{{Name: "refs/heads/main"}}, 1},
-		{"main plus two open", []gitport.Ref{{Name: "refs/heads/main"}, {Name: "refs/heads/one"}, {Name: "refs/heads/two"}, {Name: "refs/tags/v1"}, {Name: "refs/oberth/retained"}}, 3},
-		{"empty mirror", nil, 0},
+		{"linked resting state", []gitport.Ref{{Name: "refs/heads/main"}}, 1},
+		{"agents push two work branches", []gitport.Ref{{Name: "refs/heads/main"}, {Name: "refs/heads/one"}, {Name: "refs/heads/two"}, {Name: "refs/tags/v1"}, {Name: "refs/oberth/retained"}}, 3},
+		{"finished SDLC promoted and pruned", []gitport.Ref{{Name: "refs/heads/main"}, {Name: "refs/tags/v1"}}, 1},
+		{"empty mirror is a fault", nil, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := setup(t)
 			f.git.Refs = tc.refs
-			server := serviceHTTPServer(t, f, apifake.NewAuth(apicontract.Caller{Actor: caller(), CredentialID: "credential"}))
 			rest := scopedHTTPRequest(server, "GET", "/api/repos", "")
 			mcp := scopedMCPRequest(server, "repo_list", `{}`)
 			if rest.Code != 200 || mcp.Code != 200 {

@@ -28,7 +28,7 @@ export async function repositories(client){
    const letters=spelled[row.key],count=counts[row.key];
    check(row.count.text===String(count),'repository branch count cell wrong '+JSON.stringify(row));
    check(count===0?row.count.kind==='running'&&row.count.colour===row.warningColour:row.count.kind==='','zero branch count lacks existing warning style '+JSON.stringify(row));
-   check(row.count.title===(count===0?'no branches synced':''),'zero branch count lacks short hover reason '+JSON.stringify(row));
+   check(row.count.title===(count===0?'fault: no branches synced':''),'zero branch count lacks short hover reason '+JSON.stringify(row));
    check(JSON.stringify(row.bars.map(bar=>bar.colour))===JSON.stringify([...letters].map(letter=>colour[letter])),'bars out of order or miscoloured '+JSON.stringify(row));
    check(row.bars.every((bar,index)=>bar.href==='/runs/'+(0x7700+index).toString(16).padStart(32,'0')+'?upstreams=*'&&bar.label===null&&bar.title.split(' · ')[1]==='topic-'+index&&bar.tab===-1&&(width<1280||bar.width===5&&bar.height===16)&&(width<1280||!index||bar.left>row.bars[index-1].left)),'bar link, title or shape wrong '+JSON.stringify(row.bars));
    // The bars live inside the row's link: the strip is hidden from the accessibility tree, so the
@@ -49,6 +49,7 @@ export async function repositories(client){
   await writeFile(`${client.artifacts}/repositories-strip-${width}-light.png`,Buffer.from(capture.data,'base64'));
   results.push({width,...page});
  }
+ results.push({lifecycle:await repositoryBranchLifecycle(client)});
  // The four colours are drawn: one bar of each kind has its own visible fill.
  const light=await barLooks(client,'light');
  check(new Set(light.map(bar=>bar.fill)).size===4&&light.every(bar=>bar.fill!=='rgba(0, 0, 0, 0)'),'bar colours not four visible fills '+JSON.stringify(light));
@@ -90,4 +91,40 @@ async function barLooks(client,theme){
  return client.evaluate(`(()=>{document.documentElement.dataset.theme=${JSON.stringify(theme)};
   const looks=['passed','failed','running','other'].map(kind=>{const style=getComputedStyle(document.querySelector('.repos .bar.'+kind));return {kind,fill:style.backgroundColor,edge:style.borderTopStyle+' '+style.borderTopColor};});
   document.documentElement.dataset.theme='light';return looks;})()`);
+}
+
+// One repo rests at 1 after linking, grows during agent work and returns to 1
+// after promotion/pruning; 0 is a fault. Feed successive counts through
+// the served screen, keeping its columns, links and one-line row.
+async function repositoryBranchLifecycle(client){
+ const results=[];
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+ try {
+  for(const [phase,count] of [['linked resting state',1],['agents push work branches',3],['finished SDLC promoted and pruned',1],['empty mirror fault',0]]){
+   const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const branchFetch=window.fetch;
+    window.fetch=async(path,options)=>{
+     const response=await branchFetch(path,options);
+     if(new URL(path,location.href).pathname!=='/api/repos'||!response.ok)return response;
+     const page=await response.json();
+     page.repositories.find(repo=>repo.repo==='origin/team/api').branch_count=${count};
+     return new Response(JSON.stringify(page),{status:response.status,headers:response.headers});
+    };`});
+   try {
+    await client.loaded('/repos','.repos a.row');
+    const row=await client.evaluate(`(()=>{
+     const row=document.querySelector('.repos a.row[data-key="origin/team/api"]'),cell=row.children[4];
+     return {count:cell.textContent,title:cell.title,kind:cell.className,visible:cell.checkVisibility(),height:row.getBoundingClientRect().height,cells:[...row.children].map(cell=>cell.getBoundingClientRect().height)};
+    })()`);
+    check(row.count===String(count)&&row.visible,'repository lifecycle count wrong '+JSON.stringify({phase,row}));
+    check(row.kind===(count===0?'running':'')&&row.title===(count===0?'fault: no branches synced':''),'repository lifecycle fault warning wrong '+JSON.stringify({phase,row}));
+    check(row.cells.length===5&&row.cells.every(height=>height<=24)&&row.height<=44,'repository lifecycle row is not one line '+JSON.stringify({phase,row}));
+    results.push({phase,...row});
+   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+  }
+ } finally {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:360,height:900,deviceScaleFactor:1,mobile:false});
+  await client.loaded('/repos','.repos .bar');
+ }
+ return results;
 }

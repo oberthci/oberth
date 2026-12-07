@@ -10,20 +10,27 @@ import (
 	"github.com/oberthci/oberth/internal/gitport"
 )
 
+// Keep the same service and CLI session through the owner's 1 -> 3 -> 1 model;
+// dropping the last branch is a fault.
 func TestRepoListCountsEveryBranchCLI(t *testing.T) {
+	a, _, _ := repositoryKeyFixture(t)
+	var refs []gitport.Ref
+	svc := repositoryListService(t, a, &refs)
+	app, out, diagnostic := fixture(t, svc.Bindings())
 	for _, tc := range []struct {
 		name string
 		refs []gitport.Ref
 		want int
 	}{
-		{"main only", []gitport.Ref{{Name: "refs/heads/main"}}, 1},
-		{"main plus two open", []gitport.Ref{{Name: "refs/heads/main"}, {Name: "refs/heads/one"}, {Name: "refs/heads/two"}, {Name: "refs/tags/v1"}}, 3},
-		{"empty mirror", nil, 0},
+		{"linked resting state", []gitport.Ref{{Name: "refs/heads/main"}}, 1},
+		{"agents push two work branches", []gitport.Ref{{Name: "refs/heads/main"}, {Name: "refs/heads/one"}, {Name: "refs/heads/two"}, {Name: "refs/tags/v1"}}, 3},
+		{"finished SDLC promoted and pruned", []gitport.Ref{{Name: "refs/heads/main"}, {Name: "refs/tags/v1"}}, 1},
+		{"empty mirror is a fault", nil, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a, _, _ := repositoryKeyFixture(t)
-			svc := repositoryListService(t, a, tc.refs)
-			app, out, diagnostic := fixture(t, svc.Bindings())
+			refs = tc.refs
+			out.Reset()
+			diagnostic.Reset()
 			if code := app.run(t.Context(), []string{"repo", "list", "--json"}); code != 0 {
 				t.Fatal(code, diagnostic.String())
 			}

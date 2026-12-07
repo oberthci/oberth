@@ -87,7 +87,7 @@ function repoRow(repo) {
   h("span", {class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
   h("span", {class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? [state(repo.latest_run.status, repo.latest_run.display_reason),
    h("span", {class: "latest-ref", title: repo.latest_run.ref}, " · " + refName(repo.latest_run.ref)), h("span", {class: "latest-time"}, " · " + time(repo.latest_run.created_at))] : "no runs"),
-  h("span", {class: repo.branch_count === 0 ? "running" : null, title: repo.branch_count === 0 ? "no branches synced" : null}, repo.branch_count === null ? "unknown" : String(repo.branch_count))];
+  h("span", {class: repo.branch_count === 0 ? "running" : null, title: repo.branch_count === 0 ? "fault: no branches synced" : null}, repo.branch_count === null ? "unknown" : String(repo.branch_count))];
  return h("a", {class: "row", href: "/runs?" + params({repo: repo.repo}), "data-key": repo.repo, "aria-label": cells.map(cell => cell.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ") + (key ? " " + key : "")},
   cells.slice(0, 3), recentRuns(repo.recent_runs || []), cells[3]);
 }

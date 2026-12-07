@@ -108,14 +108,19 @@ func damageRepositoryIdentity(t *testing.T, path, fault string) {
 	}
 }
 
-func repositoryListService(t *testing.T, a serverAdministration, refs []gitport.Ref) *service.Service {
+func repositoryListService(t *testing.T, a serverAdministration, refs *[]gitport.Ref) *service.Service {
 	t.Helper()
 	db, o, absent := a.owner.c.store, a.owner, collectedNativePorts{}
 	people := service.People{Issues: db, Enrollment: db, Grants: db, Publication: authorityPublication{o}, Cluster: clusterPolicy{o}, Administration: a, Admin: serverPeopleStore{db, o}, Issuer: &issuer.Authority{}, Backup: db, Random: rand.Reader, Schedules: serverSchedules{o}, CAPin: "unused", PublicURL: "https://ci.oberth.ci", BackupOptions: stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}}
 	svc, err := service.New(t.Context(), service.Config{
 		People: people, Publications: db, Promotions: db, MovingGit: absent, HoldStore: db, Holds: absent,
 		Runs: db, Catalog: db, Events: db, Authority: retainedReadAuthority{},
-		Git:    contracttest.GitFuncs{ListRefsFunc: func(context.Context, string) ([]gitport.Ref, error) { return refs, nil }},
+		Git: contracttest.GitFuncs{ListRefsFunc: func(context.Context, string) ([]gitport.Ref, error) {
+			if refs == nil {
+				return nil, nil
+			}
+			return *refs, nil
+		}},
 		Source: serviceSource{defaultBranch: "refs/heads/main"}, Exec: contracttest.ExecFuncs{}, Starter: absent, Logs: contracttest.LogsFuncs{},
 		Now: func() time.Time { return time.Unix(2000000000, 0) }, NewID: func() string { return "unused" },
 		OnError: func(err error) { t.Error(err) }, AfterFunc: func(d time.Duration, f func()) service.Timer { return time.AfterFunc(d, f) },
