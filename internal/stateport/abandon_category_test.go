@@ -21,7 +21,7 @@ func TestAssistStatsAbandonCategoryCountsHoldsOnce(t *testing.T) {
 	// Repeated intents and the terminal cycle describe the same held generation.
 	f.Audits = []AssistStatsAudit{later, first, later}
 	f.Cycles = append(f.Cycles, model.AssistCycle{NodeID: "old", PodUID: "old", NativeUID: "native", Generation: 1, Outcome: "abandoned"})
-	got, repos := AggregateAssistStats([]AssistStatsRun{f})
+	got, repos := aggregateStats(t, []AssistStatsRun{f})
 	for _, counts := range []model.AssistStatsCounts{got, repos[0].AssistStatsCounts} {
 		want := []model.AssistReasonCount{{Reason: "logs", Count: 1}, {Reason: "unknown", Count: 1}}
 		if counts.ReleasedHolds != 2 || !reflect.DeepEqual(counts.AbandonReasons, want) {

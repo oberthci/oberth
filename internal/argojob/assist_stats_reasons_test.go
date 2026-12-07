@@ -16,7 +16,11 @@ func TestAssistStatsBeforeHoldNativeReasons(t *testing.T) {
 			r := stateport.Run{}
 			r.Origin.AssistRequested = true
 			r.Steps = []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepFailed, DisplayReason: reason}}
-			got, _ := stateport.AggregateAssistStats([]stateport.AssistStatsRun{{Run: r}})
+			var aggregate stateport.AssistStatsAccumulator
+			if _, err := aggregate.Add(t.Context(), []stateport.AssistStatsRun{{Run: r}}); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := aggregate.Result()
 			want := "before hold: " + reason
 			steptest.AssertReasons(t, want)
 			if got.HoldsNotOffered != 0 || got.HoldsOffered != 0 || got.FailedStepsWithoutRecordedHold != 1 || len(got.UnrecordedHoldReasons) != 1 || got.UnrecordedHoldReasons[0].Reason != want || got.UnrecordedHoldReasons[0].Count != 1 {

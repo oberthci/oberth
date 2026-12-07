@@ -89,11 +89,3 @@ func (a *AssistStatsAccumulator) Result() (model.AssistStatsCounts, []model.Assi
 	slices.SortFunc(out, func(a, b model.AssistRepoStats) int { return cmp.Compare(a.Repo, b.Repo) })
 	return a.total.result(), out
 }
-
-// AggregateAssistStats derives totals and repository breakdowns from in-memory facts.
-// Request readers use Add with their request context.
-func AggregateAssistStats(runs []AssistStatsRun) (model.AssistStatsCounts, []model.AssistRepoStats) {
-	var a AssistStatsAccumulator
-	_, _ = a.Add(context.Background(), runs)
-	return a.Result()
-}

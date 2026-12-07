@@ -60,7 +60,7 @@ func TestFinalRetryRefusalStats(t *testing.T) {
 	f := stateport.AssistStatsRun{Run: stateport.Run{RunSummary: stepmodel.RunSummary{ID: "retry", Status: stepmodel.RunFailed}, Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}}}}
 	f.Run.Admission.Plan.Entries = view.Plan.Entries[:1]
 	f.Run.Steps = []stepmodel.RunStep{{Path: entry.Path, Status: stepmodel.StepFailed}}
-	counts, _ := stateport.AggregateAssistStats([]stateport.AssistStatsRun{f})
+	counts := assistStatsCounts(t, f)
 	want := []model.AssistReasonCount{{Reason: "not armed: retries on failure", Count: 1}}
 	if counts.HoldsNotOffered != 1 || !reflect.DeepEqual(counts.NotOfferedReasons, want) || !reflect.DeepEqual(counts.Refusals, want) || counts.HoldsOffered != 0 {
 		t.Fatal("production refusal bucket changed", counts)
@@ -71,9 +71,20 @@ func TestFinalRetryHistoricalStatsBucket(t *testing.T) {
 	f := stateport.AssistStatsRun{Run: stateport.Run{RunSummary: stepmodel.RunSummary{ID: "historical", Status: stepmodel.RunFailed}, Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}}}}
 	f.Run.Admission.Plan.Entries = []admissioncontract.PlanEntry{{Path: "build", HoldRefusal: "has unsupported retry policy"}}
 	f.Run.Steps = []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepFailed}}
-	counts, _ := stateport.AggregateAssistStats([]stateport.AssistStatsRun{f})
+	counts := assistStatsCounts(t, f)
 	want := []model.AssistReasonCount{{Reason: "not armed: has unsupported retry policy", Count: 1}}
 	if counts.HoldsNotOffered != 1 || !reflect.DeepEqual(counts.NotOfferedReasons, want) || !reflect.DeepEqual(counts.Refusals, want) {
 		t.Fatal("historical production reason bucket changed", counts)
 	}
+}
+
+// assistStatsCounts aggregates complete in-memory runs with the request accumulator.
+func assistStatsCounts(t *testing.T, runs ...stateport.AssistStatsRun) model.AssistStatsCounts {
+	t.Helper()
+	var aggregate stateport.AssistStatsAccumulator
+	if _, err := aggregate.Add(t.Context(), runs); err != nil {
+		t.Fatal(err)
+	}
+	counts, _ := aggregate.Result()
+	return counts
 }

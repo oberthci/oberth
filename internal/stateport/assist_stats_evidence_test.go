@@ -26,7 +26,7 @@ func TestAssistStatsSavingsRequirePassedRun(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			f := savedStatsEvidence()
 			f.Run.Status = status
-			c, _ := AggregateAssistStats([]AssistStatsRun{f})
+			c, _ := aggregateStats(t, []AssistStatsRun{f})
 			if c.Resumes != 1 || c.HoldToResumeSamples != 1 {
 				t.Fatal("invalid fixture", c)
 			}
@@ -45,7 +45,7 @@ func TestAssistStatsSavingsRequirePassedRun(t *testing.T) {
 func TestAssistStatsReplacedPodHasUnknownSavings(t *testing.T) {
 	f := savedStatsEvidence()
 	f.Nodes[0].PodReplaced = true
-	c, _ := AggregateAssistStats([]AssistStatsRun{f})
+	c, _ := aggregateStats(t, []AssistStatsRun{f})
 	if c.Resumes != 1 || c.TimeSavedUnknown != 1 || c.TimeSavedResumes != 0 || c.TimeSavedSeconds != nil || c.MedianTimeSavedSeconds != nil {
 		t.Fatal("replacement credited savings", c)
 	}
@@ -56,7 +56,7 @@ func TestAssistStatsUnrecordedOffersAreNotUnarmed(t *testing.T) {
 	f.Cycles, f.Nodes, f.Audits = nil, nil, nil
 	f.Run.Admission.Plan.Entries = []admissioncontract.PlanEntry{{Path: "armed", HoldArmed: true}, {Path: "unarmed", HoldRefusal: "reads a secret"}}
 	f.Run.Steps = []stepmodel.RunStep{{Path: "armed", Status: stepmodel.StepFailed}, {Path: "unarmed", Status: stepmodel.StepFailed}}
-	c, _ := AggregateAssistStats([]AssistStatsRun{f})
+	c, _ := aggregateStats(t, []AssistStatsRun{f})
 	if c.HoldsNotOffered != 1 || c.FailedStepsWithoutRecordedHold != 1 || c.HoldsOffered != 0 || c.ExpiredHolds != 0 || len(c.NotOfferedReasons) != 1 || c.NotOfferedReasons[0].Reason != "not armed: reads a secret" {
 		t.Fatal("unknown offer claimed unarmed or expired", c)
 	}
@@ -87,7 +87,7 @@ func TestAssistStatsUnknownSavingsReasons(t *testing.T) {
 		t.Run(tc.reason, func(t *testing.T) {
 			f := savedStatsEvidence()
 			tc.change(&f)
-			got, repos := AggregateAssistStats([]AssistStatsRun{f})
+			got, repos := aggregateStats(t, []AssistStatsRun{f})
 			want := []model.AssistReasonCount{{Reason: tc.reason, Count: 1}}
 			if got.TimeSavedUnknown != 1 || got.TimeSavedResumes != 0 || got.TimeSavedSeconds != nil || !reflect.DeepEqual(got.TimeSavedUnknownReasons, want) || !reflect.DeepEqual(repos[0].TimeSavedUnknownReasons, want) {
 				t.Fatal("unknown savings lost their cause", got, repos)
@@ -104,7 +104,7 @@ func TestAssistStatsPassedRunWithoutHelperOutcome(t *testing.T) {
 		t.Run(outcome, func(t *testing.T) {
 			f := savedStatsEvidence()
 			f.Cycles[0].Outcome = outcome
-			got, repos := AggregateAssistStats([]AssistStatsRun{f})
+			got, repos := aggregateStats(t, []AssistStatsRun{f})
 			if got.TimeSavedResumes != 1 || got.TimeSavedUnknown != 0 || got.TimeSavedSeconds == nil || *got.TimeSavedSeconds != 1800 || len(repos) != 1 || !reflect.DeepEqual(got, repos[0].AssistStatsCounts) {
 				t.Fatal("passed run without helper outcome lost estimate", got, repos)
 			}
@@ -133,7 +133,7 @@ func TestAssistStatsIncrementalMedians(t *testing.T) {
 		}
 	}
 	got, repos := paged.Result()
-	want, wantRepos := AggregateAssistStats(facts)
+	want, wantRepos := aggregateStats(t, facts)
 	if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(repos, wantRepos) || got.MedianTimeSavedSeconds == nil || *got.MedianTimeSavedSeconds != 1050.5 || got.HoldToResumeSeconds == nil || *got.HoldToResumeSeconds != 60 {
 		t.Fatal("pages averaged medians or lost samples", got, repos)
 	}

@@ -22,7 +22,7 @@ func TestAssistStatsOfferUnion(t *testing.T) {
 		for _, outcome := range []string{"expired", "", "expired"} {
 			f.Audits = append(f.Audits, AssistStatsAudit{HoldAudit: HoldAudit{Kind: "offer", Step: c.Step, NodeID: c.NodeID, PodUID: c.PodUID, Cycle: &AssistCycleChange{Operation: "offer", NativeUID: c.NativeUID, Generation: c.Generation, Outcome: outcome}}})
 		}
-		counts, _ := AggregateAssistStats([]AssistStatsRun{f})
+		counts, _ := aggregateStats(t, []AssistStatsRun{f})
 		if counts.HoldsOffered != 1 || counts.ExpiredHolds != 1 || counts.FailedStepsWithoutRecordedHold != 0 || counts.ExecSessions != 0 || counts.Resumes != 0 || counts.PatchesCaptured != 0 || counts.TimeSavedSeconds != nil || counts.HoldToResumeSamples != 0 {
 			t.Fatal("receipt/cycle union double counted or fabricated agent work", withCycle, counts)
 		}
@@ -46,7 +46,7 @@ func assertDistinctOfferIdentities(t *testing.T, f AssistStatsRun) {
 		change(&a)
 		other := f
 		other.Audits = append(append([]AssistStatsAudit{}, f.Audits...), a)
-		got, _ := AggregateAssistStats([]AssistStatsRun{other})
+		got, _ := aggregateStats(t, []AssistStatsRun{other})
 		if got.HoldsOffered != 2 || got.ExpiredHolds != 2 {
 			t.Fatal("distinct offer identity collapsed", got)
 		}

@@ -50,7 +50,11 @@ func TestHoldProcessIncompleteSweepRefusalStats(t *testing.T) {
 func assertProcessRefusalStats(t *testing.T, reason string) {
 	t.Helper()
 	r := stateport.Run{Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}}}
-	counts, _ := stateport.AggregateAssistStats([]stateport.AssistStatsRun{{Run: r, Audits: []stateport.AssistStatsAudit{{HoldAudit: stateport.HoldAudit{RefusalReason: reason}}}}})
+	var aggregate stateport.AssistStatsAccumulator
+	if _, err := aggregate.Add(t.Context(), []stateport.AssistStatsRun{{Run: r, Audits: []stateport.AssistStatsAudit{{HoldAudit: stateport.HoldAudit{RefusalReason: reason}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	counts, _ := aggregate.Result()
 	if len(counts.Refusals) != 1 || counts.Refusals[0].Reason != reason || counts.Refusals[0].Count != 1 || counts.Resumes != 0 {
 		t.Fatal("process refusal changed statistics meaning", reason, counts)
 	}

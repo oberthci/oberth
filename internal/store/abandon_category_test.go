@@ -66,7 +66,11 @@ func TestAbandonStatsLoadAuditIdentity(t *testing.T) {
 	}
 	// Aggregation must use durable order even if a reader delivers rows in reverse.
 	slices.Reverse(facts[0].Audits)
-	got, _ := stateport.AggregateAssistStats(facts)
+	var aggregate stateport.AssistStatsAccumulator
+	if _, err := aggregate.Add(t.Context(), facts); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := aggregate.Result()
 	want := []model.AssistReasonCount{{Reason: "logs", Count: 1}}
 	if !reflect.DeepEqual(got.AbandonReasons, want) {
 		t.Fatal("first audit identity was not loaded", got)

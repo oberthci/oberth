@@ -79,7 +79,7 @@ func assertStatsCanceledPrefix(t *testing.T, facts []AssistStatsRun, at, wantN i
 		t.Fatal("aggregation ignored cancellation", n, err, ctx.checks, at)
 	}
 	got, repos := a.Result()
-	want, wantRepos := AggregateAssistStats(facts[:n])
+	want, wantRepos := aggregateStats(t, facts[:n])
 	if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(repos, wantRepos) {
 		t.Fatal("incomplete run leaked into aggregate", n, got, repos)
 	}
@@ -100,7 +100,7 @@ func TestAssistStatsAggregationInterruptsNativeEvidence(t *testing.T) {
 		t.Fatal("native evidence ran past cancellation", n, err, ctx.checks)
 	}
 	got, repos := a.Result()
-	want, wantRepos := AggregateAssistStats(nil)
+	want, wantRepos := aggregateStats(t, nil)
 	if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(repos, wantRepos) {
 		t.Fatal("cancelled run entered totals or repository list", got, repos)
 	}
@@ -109,7 +109,7 @@ func TestAssistStatsAggregationInterruptsNativeEvidence(t *testing.T) {
 func TestAssistStatsIndexedReasonsPreservePrecedence(t *testing.T) {
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunFailed, stepmodel.RunCancelled} {
 		f := indexedReasonFixture(status)
-		got, repos := AggregateAssistStats([]AssistStatsRun{f})
+		got, repos := aggregateStats(t, []AssistStatsRun{f})
 		reasons := map[string]int{"hold observed without cycle": 2}
 		if status == stepmodel.RunCancelled {
 			reasons["cancelled; hold not recorded"] = 3

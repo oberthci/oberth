@@ -15,7 +15,7 @@ func TestHoldDeadlineEvidencePrecedence(t *testing.T) {
 			r.Origin.AssistanceExclusion = model.AssistanceExclusion{Step: path, Reason: reason}
 			step := stepmodel.RunStep{Path: path, Status: stepmodel.StepFailed, FailureClass: stepmodel.FailureDeadline}
 			r.Steps = []stepmodel.RunStep{step}
-			got, _ := AggregateAssistStats([]AssistStatsRun{{Run: r}})
+			got, _ := aggregateStats(t, []AssistStatsRun{{Run: r}})
 			if got.HoldsNotOffered != 0 || got.FailedStepsWithoutRecordedHold != 1 {
 				t.Fatal("hold evidence lost to deadline", path, reason, got)
 			}
