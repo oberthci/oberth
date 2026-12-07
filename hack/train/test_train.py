@@ -587,8 +587,8 @@ class TrainTests(unittest.TestCase):
     def test_remote_identity_preserves_exact_addresses(self):
         seen = set()
         with patch.dict(os.environ, self.env, clear=True):
-            for separator in ("", " ", "\r", "\n", "\r\n"):
-                self.git("remote", "set-url", "oberth", str(self.directory / ("remote" + separator + ".git")))
+            for name in ("remote.git", "remote .git", "remote.git ", "remote\r.git", "remote\n.git", "remote\r\n.git"):
+                self.git("remote", "set-url", "oberth", str(self.directory / name))
                 identity = API["remote_identity"](self.root, "oberth")
                 self.assertNotIn(identity, seen, "distinct address bytes shared an evidence key")
                 self.assertEqual(identity, API["remote_identity"](self.root, "oberth"))
