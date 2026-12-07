@@ -397,7 +397,7 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 		if err := s.announceRunningLog(*logs, run, step.Path, &cursor); err != nil {
 			return run, err
 		}
-		if err := advanceFollowCursor(&request, *logs, &cursor, logStepHeld(run, step.Path)); err != nil {
+		if err := advanceFollowCursor(&request, *logs, &cursor); err != nil {
 			return run, err
 		}
 		if logs.Meta.HasMore {

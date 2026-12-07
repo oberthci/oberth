@@ -14,19 +14,23 @@ import (
 )
 
 func TestFollowingTailReadsAppendedHeldCaptures(t *testing.T) {
-	for _, test := range []struct{ name, initial string }{
-		{"pending", ""},
-		{"one-page", "marker initial\n"},
-		{"backward-pages", "marker earlier\nmarker initial\n"},
-		{"no-initial-match", "unmatched initial\n"},
+	for _, test := range []struct {
+		name, initial string
+		resume        bool
+	}{
+		{"pending", "", false},
+		{"one-page", "marker initial\n", false},
+		{"backward-pages", "marker earlier\nmarker initial\n", false},
+		{"no-initial-match", "unmatched initial\n", false},
+		{"resume-during-backward-pages", "marker earlier\nmarker initial\n", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			checkFollowingHeldCaptures(t, test.initial)
+			checkFollowingHeldCaptures(t, test.initial, test.resume)
 		})
 	}
 }
 
-func checkFollowingHeldCaptures(t *testing.T, initial string) {
+func checkFollowingHeldCaptures(t *testing.T, initial string, resume bool) {
 	t.Helper()
 	reader, run, pods, entry := liveServerLogReader(t)
 	// The selected source's absolute end differs from its byte count.
@@ -61,7 +65,7 @@ func checkFollowingHeldCaptures(t *testing.T, initial string) {
 		}, nil
 	})
 	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Run: func(context.Context) (apicontract.RunRecord, error) {
-		return heldCaptureRecord(run.ID, entry, reads, waits), nil
+		return heldCaptureRecord(run.ID, entry, heldCaptureStatus(reads, resume), waits), nil
 	}}
 	app, out, diagnostic := fixture(t, b)
 	app.config.Wait = func(context.Context, time.Duration) error {
@@ -81,9 +85,13 @@ func checkFollowingHeldCaptures(t *testing.T, initial string) {
 	assertCapturedTailOutput(t, initial, out.String())
 }
 
-func heldCaptureRecord(id string, entry runlog.ContainerLog, reads, waits int) apicontract.RunRecord {
+func heldCaptureStatus(reads int, resume bool) bool {
+	return reads > 0 && (!resume || reads == 1)
+}
+
+func heldCaptureRecord(id string, entry runlog.ContainerLog, held bool, waits int) apicontract.RunRecord {
 	status, step := stepmodel.RunRunning, stepmodel.StepRunning
-	if reads > 0 {
+	if held {
 		step = stepmodel.StepHeld
 	}
 	if waits >= 2 {

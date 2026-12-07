@@ -13,14 +13,12 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-// A retained tail cursor points toward older bytes. This preserves the
-// v0.30.32 limitation: later captures are outside that backward traversal.
-func TestUnarmedTailBackwardCursorDoesNotFollowAppend(t *testing.T) {
+func TestUnarmedTailFollowsAppendedCaptureExactlyOnce(t *testing.T) {
 	for _, ending := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
 		t.Run(string(ending), func(t *testing.T) {
 			output := unarmedTailAppend(t, ending, true)
-			if strings.Contains(output, "finished attempt\n") {
-				t.Fatal("backward tail unexpectedly followed appended bytes", output)
+			if strings.Count(output, "finished attempt\n") != 1 {
+				t.Fatal("tail omitted or replayed appended capture", output)
 			}
 		})
 	}
@@ -71,6 +69,7 @@ func unarmedTailAppend(t *testing.T, ending stepmodel.RunStatus, tail bool) stri
 		if waits == 1 {
 			return pending.Capture(ctx, runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("finished attempt\n"))})
 		}
+		assertFirstCaptureRead(t, waits, out.String())
 		if waits == 3 {
 			run.Status = ending
 			return finishUnarmedTail(ctx, reader, run, step)
@@ -86,6 +85,13 @@ func unarmedTailAppend(t *testing.T, ending stepmodel.RunStatus, tail bool) stri
 		t.Fatal("tail lost or replayed appended capture", code, waits, out.String(), diagnostic.String())
 	}
 	return out.String()
+}
+
+func assertFirstCaptureRead(t *testing.T, waits int, output string) {
+	t.Helper()
+	if waits == 2 && strings.Count(output, "finished attempt\n") != 1 {
+		t.Error("the first read after capture lost or replayed output", output)
+	}
 }
 
 func finishUnarmedTail(ctx context.Context, reader serverLogs, run stateport.Run, step stepmodel.RunStep) error {
