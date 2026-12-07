@@ -84,6 +84,7 @@ step lint make lint
 step byte-budget go test ./internal/api -run Budget
 step guidance python3 -I -m unittest discover -s agent -p test_guidance.py
 step docs python3 -I -m unittest discover -s hack -p test_docs.py
+step docs-go go test -count=1 -timeout=120s ./pkg/argoworkflow -run '^Test(Documentation|ReleaseExample|OwnWorkflowsSubmitAdmission)'
 step parity python3 -I hack/plans/parity.py --check
 step attribution python3 -I "$HELPER" --attribution "$BASE"
 if [ "$DRY" = 1 ]; then exit 0; fi

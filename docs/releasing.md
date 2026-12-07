@@ -1,6 +1,5 @@
 # Release a tested commit
 ## Release your project
-
 Put your publisher in `.oberth/release.yaml`; provision [grants](pipelines.md#secrets-and-identity).
 As administrator, promote a full commit ID from any directory with `--repo`.
 Save local work: promotion may leave local `HEAD` behind. Fetch and check out its printed commit:
@@ -11,13 +10,11 @@ git switch --detach <resulting-commit-sha>
 # Wait for passing, unassisted CI; if default moved, inspect its head and evidence first.
 oberth release v0.1.0
 ```
-
 Release checks grants and eligibility before tagging; refusals create none. Follow grant remedies.
 Tags need the same commit; confirm the run and [receipt](operations.md#retention-and-publication).
 `check --local` selects no release run or release-tier grants; `release` tags without a dry run.
 
 ## Agent promotion
-
 Uplinks require `uplinks_may_promote: true` in `.oberth/promotion.yaml` and an exact unassisted
 pass; `allow_without_branch_ci: true` permits fresh CI when branch evidence is absent.
 Only cancellations with no failed steps or adverse retained evidence may be skipped, within the
@@ -26,7 +23,6 @@ newer failures and active builds block. Scan limit: 400. Direct default-branch p
 Blocked cancellations name run/status; assistance refusals retain their cause.
 
 ## Maintainer release preparation
-
 `vX.Y.Z`, packaging `-rN` and prerelease `-rc.N` release (N ≥ 1; no leading zeros or suffix mixes):
 
 - `version`: never reused, above passed/in-flight releases in MAJOR.MINOR; rc.1 < rc.2 < base < r1.
@@ -43,7 +39,6 @@ after upgrade; no release was published. [Tag routing](pipelines.md#build-tags-a
 Signatures are checked only against the committed pinned key; no public log is used.
 
 ## Release Oberth through Oberth
-
 Push green CI, promote, wait for the promotion to deliver, then release strictly above `latest`.
 The release pipeline prepares the base and signer, builds, signs, pushes both images to the
 registry, publishes the tag's GitHub release (`-rc.N` is a prerelease, never latest), verifies
@@ -76,7 +71,6 @@ oberth secret put --repo '<repo>' --file .oberth/build.yaml --step lint-and-guar
 oberth secret put --repo '<repo>' --file .oberth/build.yaml --step lint-and-guards-pass \
   oberth/policy/identity < <identity-file>
 ```
-
 Both stay outside Git; pushers can read them. The identity is the commits' one `Name <email>` line.
 Registry pushes use workload identity federation:
 [setup](https://cloud.google.com/iam/docs/workload-identity-federation-with-kubernetes).
@@ -103,7 +97,6 @@ oberth secret put --repo '<repo>' --file .oberth/release.yaml --step release-pub
 oberth secret put --repo '<repo>' --file .oberth/release.yaml --step latest-advanced-monotonic \
   oberth/data/release/github-token < <github-token-file>
 ```
-
 Missing grants print remedies; creating objects grants none. `secretstore exec` delivers granted
 files below `OBERTH_SECRETS_DIR` without exporting values. Check local YAML against live grants with
 [check](pipelines.md#start-with-a-complete-file). The VM install walk,
@@ -111,7 +104,6 @@ files below `OBERTH_SECRETS_DIR` without exporting values. Check local YAML agai
 [walk setup](../.oberth/resources/walk-vm.yaml), with its VM capability and SSH exception.
 
 ## First release by hand
-
 Use Linux amd64, Go **go1.26.10**, Python 3, curl, Git, make, grep and `sha256sum` in a clean tree.
 Keep work private. Allow 12 GiB and eight minutes (more cold), plus 0.7 GiB in `$TMPDIR`.
 Have registry write access and a repository release-write token. Choose a release tag as above
@@ -170,7 +162,6 @@ chmod 600 "$OBERTH_SECRETS_DIR/oberth/data/release/signing"
 bash hack/release.sh sign
 "$RELEASE_TOOL" verify --dir "$RELEASE_DIR" --version "$VERSION"
 ```
-
 Signing prints “Release signature verified.”; local verification prints “Release verified.” Log in
 as `oauth2accesstoken` with a short-lived access token. Only where the cloud has no federation,
 a service-account JSON key may use `_json_key`. For a workflow fallback, replace the identity
@@ -192,7 +183,6 @@ bash hack/release.sh verify
 "$RELEASE_TOOL" finalize --dir "$RELEASE_DIR" --version "$VERSION" --origin "$RELEASE_ORIGIN" \
   --token-file "<github-token-file>" --receipt "$RELEASE_SHARED/verified.json"
 ```
-
 Compare each printed push digest with the record's images. Push the tag to GitHub first, at the
 signed commit. Publish checks it, public image reads and existing assets before uploading a draft.
 It confirms and publishes without making it latest; it prints version, file count and destination.
@@ -207,16 +197,13 @@ After confirming encrypted offline key custody, delete both plaintext copies:
 python3 -c 'import pathlib,sys; [pathlib.Path(p).unlink() for p in sys.argv[1:]]' \
   "$RELEASE_WORK/release.key" "$OBERTH_SECRETS_DIR/oberth/data/release/signing"
 ```
-
 ## Release accounts
-
 Exact repo/file/step grants select deterministic release accounts for admitted release tags.
 Branches and ordinary tags use CI accounts; YAML cannot choose release authority. Renames need new
 grants. See [grant operations](operations.md#grants-and-secrets) and the
 [release account-name rule](../internal/identityname/name.go).
 
 ## Verify downloaded bytes
-
 Release files are the assets of `https://github.com/oberthci/oberth/releases/tag/<version>`.
 `oberth-release <operation> --help` lists flags. Build from the trusted committed pin. Put the
 checksum list, bundle, record and release files in a clean directory, then run:

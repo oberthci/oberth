@@ -211,7 +211,7 @@ class CoderGate(unittest.TestCase):
         self.assertIn("PASS attribution", result.stdout)
         self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
         calls = [json.loads(line) for line in log.read_text().splitlines()]
-        self.assertEqual(7, len(calls))
+        self.assertEqual(8, len(calls))
         self.assertEqual(["test", "-race", "-count=1", "./p"], calls[0][1])
         self.assertEqual([["version", "--short"], ["run", "--config", ".golangci.yml", "./..."]],
                          [args for tool, args, *_ in calls if tool == "golangci-lint"])
@@ -250,6 +250,20 @@ class CoderGate(unittest.TestCase):
         self.assertIn('PATH="$RW_GATE_GO_ROOT/bin:$PATH" bash ', result.stdout)
         self.assertIn("FAIL lint", result.stdout)
         self.assertIn("PASS attribution", result.stdout)
+
+    def test_docs_go_guards_are_included_and_propagate_failure(self):
+        pattern = "^Test(Documentation|ReleaseExample|OwnWorkflowsSubmitAdmission)"
+        env, log = self.fake_environment(fail=pattern)
+        preview = self.gate("--dry-run")
+        command = ["go", "test", "-count=1", "-timeout=120s", "./pkg/argoworkflow", "-run", pattern]
+        self.assertIn(command, [shlex.split(line) for line in preview.stdout.splitlines()])
+        result = self.gate(env=env)
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("FAIL docs-go", result.stdout)
+        self.assertIn("PASS parity", result.stdout)
+        self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
+        calls = [json.loads(line) for line in log.read_text().splitlines()]
+        self.assertIn(command[1:], [args for tool, args, *_ in calls if tool == "go"])
 
     def test_dirty_worktree_fails(self):
         env, _ = self.fake_environment()
