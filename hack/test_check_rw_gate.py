@@ -1,5 +1,6 @@
 """Exercise the local coder gate against disposable Git repositories."""
 import fnmatch
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from rw_gate import packages
 
@@ -220,7 +222,7 @@ class CoderGate(unittest.TestCase):
         self.assertIn("PASS attribution", result.stdout)
         self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
         calls = [json.loads(line) for line in log.read_text().splitlines()]
-        self.assertEqual(8, len(calls))
+        self.assertEqual(9, len(calls))
         self.assertEqual(["test", "-race", "-count=1", "./p"], calls[0][1])
         self.assertEqual([["version", "--short"], ["run", "--config", ".golangci.yml", "./..."]],
                          [args for tool, args, *_ in calls if tool == "golangci-lint"])
@@ -274,6 +276,17 @@ class CoderGate(unittest.TestCase):
         calls = [json.loads(line) for line in log.read_text().splitlines()]
         self.assertIn(command[1:], [args for tool, args, *_ in calls if tool == "go"])
 
+    def test_remedy_guard_failure_fails_gate(self):
+        env, log = self.fake_environment(fail="^TestRemediesThatWork$")
+        result = self.gate(env=env)
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("FAIL remedies", result.stdout)
+        self.assertIn("PASS attribution", result.stdout)
+        self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
+        calls = [json.loads(line) for line in log.read_text().splitlines()]
+        self.assertIn(["test", "-count=1", "-timeout=120s", "./cmd/oberth", "-run", "^TestRemediesThatWork$"],
+                      [args for tool, args, *_ in calls if tool == "go"])
+
     def test_dirty_worktree_fails(self):
         env, _ = self.fake_environment()
         self.write("seed", "uncommitted\n")
@@ -305,6 +318,16 @@ class CoderGate(unittest.TestCase):
 
 
 class MakeTargets(unittest.TestCase):
+    def test_gate_shell_messages_pass_existing_remedy_parser(self):
+        path = ROOT / "cmd/oberth/testdata/remedies/check.py"
+        spec = importlib.util.spec_from_file_location("gate_remedies", path)
+        checker = importlib.util.module_from_spec(spec)
+        with patch.object(sys, "argv", [str(path), str(ROOT)]):
+            spec.loader.exec_module(checker)
+        errors = [error for row in checker.quoted_texts(GATE)
+                  for error in checker.inspect(row, {})[0]]
+        self.assertEqual([], errors)
+
     def test_existing_targets_keep_dispatch(self):
         for target in ("test", "check", "lint-selftest", "lint", "guards", "store-check"):
             result = subprocess.run(["make", "-n", target], cwd=ROOT, text=True, capture_output=True, timeout=10)

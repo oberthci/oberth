@@ -42,7 +42,7 @@ step() { # step <name> <command...>; run every step, preserving failures.
     if [ "$name" = lint ] && [ "$rc" != 0 ] &&
         grep -q 'export data version .* greater than maximum supported version' "$log"; then
         printf 'The pinned linter %s cannot decode this Go export data. Rerun with the repository Go toolchain:\n' "$(cat "$WT/hack/lint-version")"
-        printf 'RW_GATE_GO_ROOT=$(GOTOOLCHAIN=go%s go env GOROOT)\n' "$(awk '$1 == "go" {print $2; exit}' "$WT/go.mod")"
+        printf 'RW_GATE_GO_ROOT=$(GOTOOLCHAIN=go%s go env GOROOT)\n' "$(sed -n 's/^go[[:space:]]//p' "$WT/go.mod")"
         printf 'PATH="$RW_GATE_GO_ROOT/bin:$PATH" bash %q %q %q\n' "$WT/hack/rw-gate.sh" "$WT" "$BASE"
     fi
     if [ "$rc" = 0 ]; then
@@ -85,6 +85,7 @@ step byte-budget go test ./internal/api -run Budget
 step guidance python3 -I -m unittest discover -s agent -p test_guidance.py
 step docs python3 -I -m unittest discover -s hack -p test_docs.py
 step docs-go go test -count=1 -timeout=120s ./pkg/argoworkflow -run '^Test(Documentation|ReleaseExample|OwnWorkflowsSubmitAdmission)'
+step remedies go test -count=1 -timeout=120s ./cmd/oberth -run '^TestRemediesThatWork$'
 step parity python3 -I hack/plans/parity.py --check
 step attribution python3 -I "$HELPER" --attribution "$BASE"
 if [ "$DRY" = 1 ]; then exit 0; fi
