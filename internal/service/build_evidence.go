@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 
@@ -14,15 +15,29 @@ import (
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
+// BuildEvidenceRuns supplies immutable admissions and retained step evidence.
+type BuildEvidenceRuns interface {
+	Runs(context.Context, stateport.RunFilter) ([]stateport.Run, error)
+	Run(context.Context, string) (stateport.Run, error)
+	Steps(context.Context, string) ([]stepmodel.RunStep, error)
+}
+
+// ErrBuildEvidenceLimit identifies a bounded history scan without a decision.
+var ErrBuildEvidenceLimit = errors.New("build evidence scan limit reached")
+
+type buildEvidence struct{ runs BuildEvidenceRuns }
+
+// LatestBuild selects the decisive branch build for promotion and release.
 // Only neutral cancellations with compatible admissions may be skipped.
 // A newer failure blocks an older pass; unfinished builds still refuse.
 // A rejected build admission remains a failed build, without a sealed file.
 // Read at most two pages (400 runs); older evidence requires a fresh build.
-func (s *Service) latestBuild(ctx context.Context, repo, commit string) ([]stateport.Run, error) {
+func LatestBuild(ctx context.Context, runs BuildEvidenceRuns, repo, commit string) ([]stateport.Run, error) {
+	s := buildEvidence{runs: runs}
 	filter := stateport.RunFilter{Repositories: []string{repo}, CommitSHA: commit, Trigger: model.TriggerBranch, Limit: stateport.RunPageLimit}
 	var newest *stateport.Run
 	for range 2 {
-		rows, err := s.c.Runs.Runs(ctx, filter)
+		rows, err := s.runs.Runs(ctx, filter)
 		if err != nil {
 			return nil, err
 		}
@@ -47,7 +62,7 @@ func (s *Service) latestBuild(ctx context.Context, repo, commit string) ([]state
 			return nil, nil
 		}
 	}
-	return nil, publicerr.New(publicerr.Unavailable, "Build evidence scan limit reached.", "Run build.yaml again for this commit, then retry promotion.", nil)
+	return nil, publicerr.New(publicerr.Unavailable, "Build evidence scan limit reached.", "Run build.yaml again for this commit, then retry promotion.", ErrBuildEvidenceLimit)
 }
 
 func decisiveBuildEvidence(r stateport.Run) []stateport.Run {
@@ -61,7 +76,7 @@ func decisiveBuildEvidence(r stateport.Run) []stateport.Run {
 
 // A resumed or optional run is no build evidence. Inspect cancellation only
 // after loading its admission; it may retain failures or a new pipeline version.
-func (s *Service) promotionBuild(ctx context.Context, row stateport.Run, newest *stateport.Run) (*stateport.Run, error) {
+func (s buildEvidence) promotionBuild(ctx context.Context, row stateport.Run, newest *stateport.Run) (*stateport.Run, error) {
 	if row.Origin.Resumed() || row.Origin.RequestedFile != "" && row.Origin.RequestedFile != workflowpolicy.BuildFile {
 		return nil, nil
 	}
@@ -106,14 +121,14 @@ func sameBuildInputs(a, b stateport.Run) bool {
 	return errA == nil && errB == nil && reflect.DeepEqual(x, y)
 }
 
-func (s *Service) neutralCancellation(ctx context.Context, r stateport.Run) error {
+func (s buildEvidence) neutralCancellation(ctx context.Context, r stateport.Run) error {
 	incomplete := func() error {
 		return buildEvidenceRefusal(r, "Cancelled build evidence incomplete.", "A neutral cancellation could not be established.")
 	}
 	if !buildInputsKnown(r) || !r.Admission.Plan.Exact || !r.Exact {
 		return incomplete()
 	}
-	steps, err := s.c.Runs.Steps(ctx, r.ID)
+	steps, err := s.runs.Steps(ctx, r.ID)
 	if err != nil {
 		return err
 	}
@@ -162,9 +177,9 @@ func buildEvidenceRefusal(r stateport.Run, reason, detail string) error {
 	return problem
 }
 
-func (s *Service) buildEvidenceRun(ctx context.Context, row stateport.Run) (stateport.Run, error) {
+func (s buildEvidence) buildEvidenceRun(ctx context.Context, row stateport.Run) (stateport.Run, error) {
 	if row.HasAdmission {
-		return s.c.Runs.Run(ctx, row.ID)
+		return s.runs.Run(ctx, row.ID)
 	}
 	return row, nil
 }

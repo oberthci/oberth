@@ -129,7 +129,7 @@ func (s *Service) promotionSource(ctx context.Context, repo, sha string, allowUn
 	if selected.CommitSHA == nil {
 		return selected, promotionRunEvidence(selected)
 	}
-	rows, err := s.latestBuild(ctx, repo, *selected.CommitSHA)
+	rows, err := LatestBuild(ctx, s.c.Runs, repo, *selected.CommitSHA)
 	if err != nil {
 		return selected, err
 	}

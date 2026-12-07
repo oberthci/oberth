@@ -19,6 +19,10 @@ import (
 
 type releaseHistory []stateport.Run
 
+func (h releaseHistory) Steps(ctx context.Context, _ string) ([]stepmodel.RunStep, error) {
+	return nil, ctx.Err()
+}
+
 func (h releaseHistory) Run(ctx context.Context, id string) (stateport.Run, error) {
 	for _, r := range h {
 		if r.ID == id {
@@ -52,7 +56,7 @@ func releaseRequest() app.Request {
 }
 func buildHistory() releaseHistory {
 	r := releaseRequest()
-	return releaseHistory{{RunSummary: stepmodel.RunSummary{ID: "build", Repo: r.Repository, Ref: "refs/heads/main", CommitSHA: &r.Ref.CommitSHA, Status: stepmodel.RunPassed}, Sequence: 1, HasAdmission: true, Admission: admissioncontract.PreparedView{SelectedFile: workflowpolicy.BuildFile}}}
+	return releaseHistory{{RunSummary: stepmodel.RunSummary{ID: "build", Repo: r.Repository, Ref: "refs/heads/main", CommitSHA: &r.Ref.CommitSHA, Status: stepmodel.RunPassed}, Origin: model.RunOrigin{RunCause: model.RunCause{Trigger: model.TriggerBranch}}, Sequence: 1, HasAdmission: true, Admission: admissioncontract.PreparedView{SelectedFile: workflowpolicy.BuildFile}}}
 }
 func TestReleaseFactsComeFromVerifiedTagHeadAndBuild(t *testing.T) {
 	r := releaseRequest()

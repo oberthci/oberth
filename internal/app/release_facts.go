@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
@@ -16,8 +18,7 @@ import (
 
 // ReleaseRuns reads the server's existing run history and immutable admissions.
 type ReleaseRuns interface {
-	Runs(context.Context, stateport.RunFilter) ([]stateport.Run, error)
-	Run(context.Context, string) (stateport.Run, error)
+	service.BuildEvidenceRuns
 }
 
 // VerifiedReleaseFacts uses the ancestry decision's exact head and stored build
@@ -93,24 +94,20 @@ func newerRelease(ctx context.Context, v releaseVersion, runs ReleaseRuns) error
 }
 
 func passedBuild(ctx context.Context, r Request, runs ReleaseRuns) error {
-	filter := stateport.RunFilter{Repositories: []string{r.Repository}, CommitSHA: r.Ref.CommitSHA, Limit: stateport.RunPageLimit}
-	for range 2 {
-		rows, err := runs.Runs(ctx, filter)
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
-			filter.Before = row.Sequence
-			found, err := buildResult(ctx, row, runs)
-			if found || err != nil {
-				return err
-			}
-		}
-		if len(rows) < filter.Limit {
-			return refusal("release_build", nil)
-		}
+	rows, err := service.LatestBuild(ctx, runs, r.Repository, r.Ref.CommitSHA)
+	if errors.Is(err, service.ErrBuildEvidenceLimit) {
+		return refusal("release_limit", err)
 	}
-	return refusal("release_limit", nil)
+	if err != nil {
+		if publicerr.Classify(err).Code() == publicerr.Forbidden {
+			return refusal("release_build", err)
+		}
+		return err
+	}
+	if len(rows) == 0 || !rows[0].HasAdmission || rows[0].Admission.SelectedFile != workflowpolicy.BuildFile || rows[0].Status != stepmodel.RunPassed || rows[0].Origin.HasAssistance() {
+		return refusal("release_build", nil)
+	}
+	return nil
 }
 
 func retainedReleaseFacts(ctx context.Context, r Request, file string, runs ReleaseRuns) (admissioncontract.ReleaseFacts, error) {
@@ -153,30 +150,6 @@ func latestDelegatedRelease(ctx context.Context, r Request, runs ReleaseRuns) er
 		return refusal("release_rerun", nil)
 	}
 	return nil
-}
-
-func buildResult(ctx context.Context, row stateport.Run, runs ReleaseRuns) (bool, error) {
-	// A resumed run is no build of its commit: it neither passes nor blocks.
-	if row.Release || row.Origin.Resumed() || row.Origin.RequestedFile != "" && row.Origin.RequestedFile != workflowpolicy.BuildFile {
-		return false, nil
-	}
-	if !row.HasAdmission {
-		if row.Origin.Trigger != model.TriggerBranch {
-			return false, nil
-		}
-		return true, refusal("release_build", nil)
-	}
-	full, err := runs.Run(ctx, row.ID)
-	if err != nil {
-		return false, err
-	}
-	if full.Admission.SelectedFile != workflowpolicy.BuildFile {
-		return false, nil
-	}
-	if full.Status != stepmodel.RunPassed || full.Origin.HasAssistance() {
-		return true, refusal("release_build", nil)
-	}
-	return true, nil
 }
 
 func sameReleaseRun(old stateport.Run, r Request, file string) bool {
