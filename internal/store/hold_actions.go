@@ -16,6 +16,10 @@ func (s *Store) Assist(ctx context.Context, a stateport.Action, q stateport.Hold
 		if a.Actor != "" || a.Reason != "" || len(a.Events) != 0 {
 			return refuse(invalid, nil)
 		}
+		recorded, err := holdOfferRecorded(ctx, s.readers, q)
+		if err != nil || recorded {
+			return err
+		}
 		return s.observe(ctx, func(tx *sql.Tx) error {
 			if err := s.applyHold(ctx, tx, cycleWrite{q: q}); err != nil {
 				return err
