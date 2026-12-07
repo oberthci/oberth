@@ -31,7 +31,7 @@ func checkAssistanceExclusionMCPAndWebWire(t *testing.T, reason string) {
 		run.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: reason, Step: "build"}
 	}
 	memory.SeedRun(run)
-	service := exampleRunService(t, memory)
+	service := exampleRunService(t, memory, nil)
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) { b.RunGet.Handler = service.Bindings().RunGet.Handler })
 	mcp := httptest.NewRecorder()
 	f.server.Handler().ServeHTTP(mcp, wireRequest("tools/call", map[string]any{"name": "run_get", "arguments": map[string]string{"id": id}}))

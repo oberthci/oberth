@@ -34,10 +34,10 @@ func exampleSummaryRuns(t *testing.T, base apicontract.RunRecord) apicontract.Ha
 			store.SeedSteps(run.ID, base.Steps)
 		}
 	}
-	return exampleRunService(t, store).Bindings().RunGet.Handler
+	return exampleRunService(t, store, nil).Bindings().RunGet.Handler
 }
 
-func exampleRunService(t *testing.T, store *statefake.MovingRuns) *service.Service {
+func exampleRunService(t *testing.T, store *statefake.MovingRuns, change func(*service.Config)) *service.Service {
 	t.Helper()
 	logs := contracttest.LogsFuncs{UsageFunc: func(_ context.Context, r stateport.Run) (logcontract.Usage, error) {
 		return logcontract.Usage{PhysicalRunID: r.ID, SampledAt: testNow(), CaptureLimitBytes: 64 << 20, ProtectionReason: "archive eligibility unknown"}, nil
@@ -47,6 +47,9 @@ func exampleRunService(t *testing.T, store *statefake.MovingRuns) *service.Servi
 		Git:       contracttest.GitFuncs{}, MovingGit: contracttest.MovingGitFuncs{}, Exec: contracttest.ExecFuncs{}, Logs: logs, Holds: contracttest.HoldExecFuncs{},
 		Source: struct{ service.Source }{}, Starter: struct{ service.Starter }{}, Now: testNow,
 		AfterFunc: func(d time.Duration, f func()) service.Timer { return time.AfterFunc(d, f) }, NewID: func() string { return strings.Repeat("f", 32) }, OnError: func(err error) { t.Error(err) }}
+	if change != nil {
+		change(&c)
+	}
 	s, err := service.New(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)

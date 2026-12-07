@@ -1,0 +1,45 @@
+import {check,deadline,launch} from './cdp.mjs';
+
+export async function holdRelease() {
+ const results=[];
+ for(const [width,external] of [[1024,false],[360,true]]) {
+  const client=await launch({env:{OBERTH_UI_HOLD_RELEASE:'1'},artifacts:process.env.OBERTH_UI_ARTIFACTS+'/hold-release-'+width});
+  try {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await client.loaded('/runs/'+ 'e'.repeat(32),'.steps a.row');
+   const before=await client.evaluate(`(async()=>{
+    await screen.reading;
+    window.holdSnapshot=()=>({reason:document.querySelector('.run-reason .summary-text')?.textContent||'',
+     step:document.querySelector('.steps a.row .state').textContent.trim(),log:document.querySelector('h2').textContent,
+     rows:[...document.querySelectorAll('.steps a.row')].map(row=>({height:row.getBoundingClientRect().height,cells:[...row.children].map(node=>node.getBoundingClientRect().height)})),
+     overflow:document.documentElement.scrollWidth>innerWidth});
+    window.holdRefreshes=[];window.holdReads=0;window.holdPrompts=[];
+    const original=fetch;
+    window.fetch=(path,options)=>{if(new URL(path,location.href).pathname==='/api/runs/'+ 'e'.repeat(32))holdReads++;return original(path,options);};
+    window.prompt=question=>{holdPrompts.push(question);return 'other';};
+    window.holdObserver=new MutationObserver(()=>holdRefreshes.push(holdSnapshot()));
+    holdObserver.observe(main,{subtree:true,childList:true,characterData:true});
+    return holdSnapshot();
+   })()`);
+   check(before.reason.endsWith('held for debugging')&&before.step==='held'&&before.log==='release-cli · held','initial hold not visible '+JSON.stringify(before));
+   const mark=client.requests.length;
+   const after=await deadline('release hold and inspect first refresh',()=>client.evaluate(`(async()=>{
+    ${external?`await call('run_hold_abandon',{id:'e'.repeat(32),step:'[0].release-cli',category:'other',reason:'external release'});await refresh(screen);`:
+     `Array.from(document.querySelectorAll('main button')).find(node=>node.textContent==='Release').click();
+      await new Promise(resolve=>{const test=()=>{if(document.querySelector('.steps a.row .state').textContent.trim()!=='held'){observer.disconnect();resolve();}};const observer=new MutationObserver(test);observer.observe(main,{subtree:true,childList:true});test();});
+      await screen.reading;`}
+    await Promise.resolve();holdObserver.disconnect();
+    return {...holdSnapshot(),reads:holdReads,prompts:holdPrompts,refreshes:holdRefreshes};
+   })()`));
+   check(after.reads===1,'release needed more than one refresh '+JSON.stringify(after));
+   check(!after.reason.includes('held')&&after.step==='failed'&&after.log==='release-cli · failed','header and step did not drop held together '+JSON.stringify(after));
+   check(after.refreshes.every(value=>value.step==='held'?value.reason.endsWith('held for debugging'):!value.reason.includes('held')),'refresh exposed conflicting hold states '+JSON.stringify(after));
+   check(external?after.prompts.length===0:after.prompts.length===1&&after.prompts[0].startsWith('Category:'),'release category prompt not stubbed '+JSON.stringify(after.prompts));
+   const requests=client.requests.slice(mark).filter(request=>request.path==='/mcp').map(request=>JSON.parse(request.body).params).filter(params=>params.name==='run_hold_abandon');
+   check(requests.length===1&&requests[0].arguments.category==='other'&&requests[0].arguments.step==='[0].release-cli','release did not send category and exact step');
+   for(const snapshot of [before,after])check(!snapshot.overflow&&snapshot.rows.every(row=>row.height===37&&row.cells.every(height=>height<=22)),'release wrapped a step row '+JSON.stringify({width,snapshot}));
+   client.checkFatal();results.push({width,external,before,after});
+  } finally {await client.close();}
+ }
+ return results;
+}

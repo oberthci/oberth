@@ -13,7 +13,7 @@ type holdSnapshot struct {
 }
 
 func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, live holdSnapshot) {
-	unknown, verified, blocked := summarizeHoldSnapshot(view.ID, live)
+	unknown, verified, blocked := summarizeHoldSnapshot(view.ID, steps, live)
 	if unknown {
 		projectUnknownHoldSummary(view, steps, live)
 	}
@@ -27,14 +27,21 @@ func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, l
 	}
 }
 
-func summarizeHoldSnapshot(run string, live holdSnapshot) (bool, bool, *model.LiveHold) {
+func summarizeHoldSnapshot(run string, steps []stepmodel.RunStep, live holdSnapshot) (bool, bool, *model.LiveHold) {
 	unknown, verified := live.err != nil, false
 	var blocked *model.LiveHold
 	for _, h := range live.holds {
 		if h.RunID == run {
 			unknown = unknown || h.AvailabilityUnknown
-			verified = verified || heldStepBinding(run, h) && h.Actionable
-			if heldStepBinding(run, h) && !h.Actionable && blocked == nil {
+			bound := heldStepBinding(run, h)
+			for _, step := range steps {
+				if step.Path == h.Step {
+					bound = heldCurrentAttempt(run, step, h)
+					break
+				}
+			}
+			verified = verified || bound && h.Actionable
+			if bound && !h.Actionable && blocked == nil {
 				copy := h
 				blocked = &copy
 			}
@@ -74,12 +81,8 @@ func holdMatchesStep(run string, step stepmodel.RunStep, h model.LiveHold) bool 
 // A hold is live observation, independent of whether an assist cycle has begun.
 func projectHeldSteps(view *stepmodel.RunSummary, steps []stepmodel.RunStep, holds []model.LiveHold) {
 	for i, step := range steps {
-		if step.Status != stepmodel.StepRunning || len(step.Attempts) == 0 {
-			continue
-		}
-		attempt := step.Attempts[len(step.Attempts)-1]
 		for _, hold := range holds {
-			if !heldStepBinding(view.ID, hold) || hold.Step != step.Path || hold.NodeID != attempt.NodeID || hold.PodName != attempt.PodName {
+			if !heldCurrentAttempt(view.ID, step, hold) {
 				continue
 			}
 			view.Steps[i].Status = stepmodel.StepHeld
@@ -91,6 +94,10 @@ func projectHeldSteps(view *stepmodel.RunSummary, steps []stepmodel.RunStep, hol
 			view.Steps[i].Attempts[len(step.Attempts)-1].Status = stepmodel.StepHeld
 		}
 	}
+}
+
+func heldCurrentAttempt(run string, step stepmodel.RunStep, hold model.LiveHold) bool {
+	return step.Status == stepmodel.StepRunning && heldStepBinding(run, hold) && holdMatchesStep(run, step, hold)
 }
 
 func heldStepBinding(run string, hold model.LiveHold) bool {

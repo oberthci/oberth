@@ -25,6 +25,60 @@ func TestRunGetShowsVerifiedHeldStepBeforeAnyExec(t *testing.T) {
 	}
 }
 
+func TestRunGetHoldHeaderFollowsCurrentAttempt(t *testing.T) {
+	for _, change := range []string{"released", "old node", "other pod"} {
+		t.Run(change, func(t *testing.T) {
+			f := heldFixture(t)
+			h := fixtureHold(runID)
+			before, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+			if err != nil || before.DisplayReason != "held for debugging" || before.Steps[0].Status != stepmodel.StepHeld {
+				t.Fatal("initial hold missing", before, err)
+			}
+			steps, err := f.store.native.Steps(t.Context(), runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if change == "released" {
+				steps[0].Status, steps[0].Attempts[0].Status = stepmodel.StepFailed, stepmodel.StepFailed
+			} else {
+				changeViewHold(&h, &steps[0], change)
+			}
+			f.store.native.SeedSteps(runID, steps)
+			f.holds.setLive(runID, []model.LiveHold{h})
+			after, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+			if err != nil || after.DisplayReason == "held for debugging" || after.Steps[0].Status == stepmodel.StepHeld {
+				t.Fatal("header retained a hold absent from the current attempt", after, err)
+			}
+		})
+	}
+}
+
+func TestRunGetHoldHeaderOutsideStepPage(t *testing.T) {
+	f := heldFixture(t)
+	out, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Offset: 1, Limit: 1})
+	if err != nil || out.DisplayReason != "held for debugging" || len(out.Steps) != 1 || out.Steps[0].Path != "test" || out.Steps[0].Status != stepmodel.StepPending {
+		t.Fatal("paging hid a hold on another step", out, err)
+	}
+}
+
+func TestHoldSummaryOnlyReadsKeepLiveObservation(t *testing.T) {
+	f := heldFixture(t)
+	requireRunListed(t, f, runRead{status: stepmodel.RunRunning, reason: "held for debugging"})
+	status, err := f.s.Status(t.Context(), caller(), viewQuery{Repo: repository, Ref: "refs/heads/topic"})
+	if err != nil || status.DisplayReason != "held for debugging" {
+		t.Fatal("status lost its live hold", status, err)
+	}
+	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Held: true})
+	if err != nil || len(page.Runs) != 1 || page.Runs[0].DisplayReason != "held for debugging" {
+		t.Fatal("held list lost its live hold", page, err)
+	}
+	call, err := f.s.PrepareRepoList(t.Context(), workerCaller(), apicontract.RepoListArgs{})
+	repos, err := execute(t.Context(), call, err)
+	if err != nil || len(repos.Repositories) != 1 || repos.Repositories[0].LatestRun == nil || repos.Repositories[0].LatestRun.DisplayReason != "held for debugging" {
+		t.Fatal("repository summary lost its live hold", repos, err)
+	}
+}
+
 func TestRunGetDoesNotProjectUnverifiedOrOldHolds(t *testing.T) {
 	for _, change := range []string{"unknown", "rerunning", "old node", "other pod", "other step", "other run", "no generation", "no UID", "terminal"} {
 		t.Run(change, func(t *testing.T) {
