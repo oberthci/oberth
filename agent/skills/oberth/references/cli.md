@@ -13,12 +13,8 @@ Keep finished observation independent; also use `oberth run wait <run> --until h
 Read `oberth run hold list <run>` for actionable, detail and remedy; blocked holds may stay visible.
 Wait-until-held requires resume readiness. Holds can resume while siblings run. Follow current
 refusals and remedies. Use step names exactly as listed, never templates.
-Read the original failure before inspection:
-`oberth log <run> <step> --tail --pattern <pattern>`.
-Tails drain retained snapshot pages without waiting. Live tails cover the last 10,000 native lines
-within 4 MiB; a cut prefix shows its reason and stream remedy. For "step not started", read the run
-status and retry after the step starts.
-Default offers permit the pusher or an administrator; accept ownership refusals and their remedy.
+Read the original failure with `oberth log <run> <step> --tail --pattern <pattern>` first.
+Default offers permit the pusher or an administrator; accept ownership refusals and remedies.
 After consent, fix in the held step; review the current step, argv and timeout:
 `oberth run hold exec --id <run> --step <step> --argv '["pwd"]'`.
 Exec has no stdin; use shell argv for redirection. Source files are read-only: write a
