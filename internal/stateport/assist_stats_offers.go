@@ -1,12 +1,18 @@
 package stateport
 
-import "github.com/oberthci/oberth/internal/model"
+import (
+	"context"
+	"github.com/oberthci/oberth/internal/model"
+)
 
 // recordedHolds is the union for offer accounting only. Receipts confer no
 // pickup, intervention, patch, timing or retention semantics on a run.
-func (f AssistStatsRun) recordedHolds() []model.AssistCycle {
+func (f AssistStatsRun) recordedHolds(ctx context.Context) ([]model.AssistCycle, error) {
 	holds := map[statsCycleKey]model.AssistCycle{}
 	for _, a := range f.Audits {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if a.Kind != "offer" || a.Cycle == nil {
 			continue
 		}
@@ -18,11 +24,17 @@ func (f AssistStatsRun) recordedHolds() []model.AssistCycle {
 	}
 	// An actual cycle supplies action outcomes when both describe the same hold.
 	for _, c := range f.Cycles {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		holds[statsKey(c)] = c
 	}
 	out := make([]model.AssistCycle, 0, len(holds))
 	for _, c := range holds {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		out = append(out, c)
 	}
-	return out
+	return out, nil
 }

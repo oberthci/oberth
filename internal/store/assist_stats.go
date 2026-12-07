@@ -22,8 +22,9 @@ func (s *Store) AssistStats(ctx context.Context, f stateport.AssistStatsFilter) 
 	if err != nil {
 		if ctx.Err() == nil && read.Err() != nil {
 			out.Partial, out.PartialReason = true, "time budget reached"
-			out.Totals, out.Repositories = stateport.AggregateAssistStats(nil)
-			return out, nil
+			var empty stateport.AssistStatsAccumulator
+			out.Totals, out.Repositories = empty.Result()
+			return out, ctx.Err()
 		}
 		return out, databaseError(err)
 	}
@@ -46,12 +47,17 @@ func (r *statsRead) collect(parent, ctx context.Context, f stateport.AssistStats
 		if err == nil {
 			var complete []stateport.AssistStatsRun
 			complete, err = r.children(ctx, page.facts)
-			r.add(complete)
+			if addErr := r.add(ctx, complete); addErr != nil {
+				err = addErr
+			}
+		}
+		if err == nil {
+			err = ctx.Err()
+		}
+		if parent.Err() != nil {
+			return r.out, parent.Err()
 		}
 		if err != nil {
-			if parent.Err() != nil {
-				return r.out, parent.Err()
-			}
 			switch {
 			case ctx.Err() != nil:
 				r.out.PartialReason = "time budget reached"
@@ -69,13 +75,20 @@ func (r *statsRead) collect(parent, ctx context.Context, f stateport.AssistStats
 		cursor = page.cursor
 	}
 	r.out.Totals, r.out.Repositories = r.aggregate.Result()
+	if parent.Err() != nil {
+		return r.out, parent.Err()
+	}
+	if ctx.Err() != nil {
+		r.out.Partial, r.out.PartialReason = true, "time budget reached"
+	}
 	return r.out, nil
 }
 
-func (r *statsRead) add(facts []stateport.AssistStatsRun) {
-	r.aggregate.Add(facts)
+func (r *statsRead) add(ctx context.Context, facts []stateport.AssistStatsRun) error {
+	n, err := r.aggregate.Add(ctx, facts)
+	facts = facts[:n]
 	if len(facts) == 0 {
-		return
+		return err
 	}
 	covered, refusals := stateport.AssistStatsCoverage(facts)
 	r.out.CoveredThrough = covered
@@ -83,6 +96,7 @@ func (r *statsRead) add(facts []stateport.AssistStatsRun) {
 	if refusals != nil && (r.out.RefusalsSince == nil || refusals.Before(*r.out.RefusalsSince)) {
 		r.out.RefusalsSince = refusals
 	}
+	return err
 }
 
 func (r *statsRead) children(ctx context.Context, facts []stateport.AssistStatsRun) ([]stateport.AssistStatsRun, error) {

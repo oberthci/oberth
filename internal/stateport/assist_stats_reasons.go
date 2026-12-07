@@ -13,6 +13,10 @@ func HoldNotOfferedReason(r Run, s stepmodel.RunStep) string {
 	if slices.Contains(r.Assistance.Steps, s.Path) || slices.ContainsFunc(r.Assistance.Cycles, func(c model.AssistCycle) bool { return c.Step == s.Path }) {
 		return ""
 	}
+	return nativeHoldNotOfferedReason(r, s)
+}
+
+func nativeHoldNotOfferedReason(r Run, s stepmodel.RunStep) string {
 	if s.Status == stepmodel.StepFailed && s.FailureClass == stepmodel.FailureDeadline && observedHoldReason(r, s.Path) == "" {
 		return "step timed out"
 	}
@@ -34,25 +38,18 @@ func observedHoldReason(r Run, path string) string {
 
 // Missing cycles prove neither a refused offer nor expiry. Explain only the
 // durable evidence; a missing receipt must stay distinguishable from a cause.
-func unrecordedHoldReason(r Run, path string) string {
+func unrecordedHoldReason(r Run, path, stepReason string, armed bool) string {
 	if reason := observedHoldReason(r, path); reason != "" {
 		return reason
 	}
-	for _, s := range r.Steps {
-		if s.Path != path {
-			continue
-		}
-		if reason := unrecordedStepHoldReason(s); reason != "" {
-			return reason
-		}
+	if stepReason != "" {
+		return stepReason
 	}
 	if r.Status == stepmodel.RunCancelled {
 		return "cancelled; hold not recorded"
 	}
-	for _, e := range r.Admission.Plan.Entries {
-		if e.Path == path && e.HoldArmed {
-			return "armed hold not recorded"
-		}
+	if armed {
+		return "armed hold not recorded"
 	}
 	return "hold decision not recorded"
 }

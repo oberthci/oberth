@@ -66,7 +66,7 @@ func TestAssistStatsResourceStopKeepsCompletePrefix(t *testing.T) {
 			defer func() { _ = tx.Rollback() }()
 			read := statsRead{tx: tx, out: model.AssistStats{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()}}
 			// A previous page is complete; the next page cannot be loaded.
-			read.add([]stateport.AssistStatsRun{{Run: r}})
+			requireOK(t, read.add(t.Context(), []stateport.AssistStatsRun{{Run: r}}))
 			if kind == "rows" {
 				read.budget.rows = statsMaxRows
 			} else {

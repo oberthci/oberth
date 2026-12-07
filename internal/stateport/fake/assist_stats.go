@@ -25,8 +25,12 @@ func (f *Runs) AssistStats(ctx context.Context, q stateport.AssistStatsFilter) (
 	if len(facts) > 0 {
 		out.CoveredSequence = facts[len(facts)-1].Run.Sequence
 	}
-	out.Totals, out.Repositories = stateport.AggregateAssistStats(facts)
-	return out, nil
+	var aggregate stateport.AssistStatsAccumulator
+	if _, err := aggregate.Add(ctx, facts); err != nil {
+		return out, err
+	}
+	out.Totals, out.Repositories = aggregate.Result()
+	return out, ctx.Err()
 }
 
 func (f *Runs) statsFacts(q stateport.AssistStatsFilter) []stateport.AssistStatsRun {

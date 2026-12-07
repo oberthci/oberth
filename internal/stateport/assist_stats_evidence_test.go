@@ -128,7 +128,9 @@ func TestAssistStatsIncrementalMedians(t *testing.T) {
 	var paged AssistStatsAccumulator
 	for start := 0; start < len(facts); start += 128 {
 		end := min(start+128, len(facts))
-		paged.Add(facts[start:end])
+		if _, err := paged.Add(t.Context(), facts[start:end]); err != nil {
+			t.Fatal(err)
+		}
 	}
 	got, repos := paged.Result()
 	want, wantRepos := AggregateAssistStats(facts)
