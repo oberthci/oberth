@@ -3,6 +3,7 @@ package store
 import (
 	"reflect"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -17,7 +18,7 @@ func TestAssistStatsAuditBudgetAcrossRuns(t *testing.T) {
  INSERT INTO audit(actor,action,resource_type,resource_id,details,created_at,previous,hash)
  SELECT 'operator','run.assist','run',id,'{"RefusalReason":"newer refusal"}',?,'','' FROM runs,n WHERE id LIKE 'clone-50-%'`, at.Format(timestampFormat))
 	requireOK(t, err)
-	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()})
+	got, err := frozenAssistStats(t, s, stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()})
 	requireOK(t, err)
 	if got.Partial || got.Totals.HoldsOffered != 5 || !reflect.DeepEqual(got.Totals.Refusals, []model.AssistReasonCount{{Reason: "hold generation changed", Count: 1}, {Reason: "newer refusal", Count: 1500}, {Reason: "not armed: reads a secret", Count: 51}}) {
 		t.Fatal("audits in complete runs consumed another run's budget", got)
@@ -32,13 +33,13 @@ func TestAssistStatsPageIncludesOnlyAssistedRuns(t *testing.T) {
 	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET origin='{}' WHERE id LIKE 'clone-1001-%'`)
 	requireOK(t, err)
 	q := stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: now.Add(time.Hour)}
-	got, err := s.AssistStats(t.Context(), q)
+	got, err := frozenAssistStats(t, s, q)
 	requireOK(t, err)
 	if got.Partial || got.Totals.HoldsOffered != 5 || got.CoveredThrough == nil || !got.CoveredThrough.Equal(*r.StartedAt) {
 		t.Fatal("assisted SQL filter or full-window coverage lost", got)
 	}
 	cloneStatsRuns(t, s, r.ID, statsCloneBatch{1, now.Add(-time.Minute)})
-	got, err = s.AssistStats(t.Context(), q)
+	got, err = frozenAssistStats(t, s, q)
 	requireOK(t, err)
 	if got.Partial || got.Totals.HoldsOffered != 5 || got.CoveredSequence != r.Sequence || got.RefusalsSince == nil {
 		t.Fatal("page boundary lost oldest run", got)
@@ -95,7 +96,7 @@ func TestAssistStatsFailedArmedStepBeforePickupIsUnknown(t *testing.T) {
 	requireOK(t, err)
 	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO native_steps VALUES(?,?)`, r.ID, `[{"plan_path":"build","status":"failed"}]`)
 	requireOK(t, err)
-	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)})
+	got, err := frozenAssistStats(t, s, stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)})
 	requireOK(t, err)
 	if got.Totals.AssistedFailedRuns != 1 || got.Totals.FailedStepsWithoutRecordedHold != 1 || got.Totals.HoldsNotOffered != 0 || got.Totals.ExpiredHolds != 0 {
 		t.Fatal("durable pre-pickup failure misclassified", got)
@@ -109,7 +110,8 @@ func TestAssistStatsWholeWindowAcrossPages(t *testing.T) {
 	_, err := s.writer.ExecContext(t.Context(), `INSERT INTO assist_cycles(run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome)
  SELECT id,1,'build','operator',json_extract(origin,'$.workflow_uid'),'build','pod-build',1,?,?,'expired' FROM runs WHERE id LIKE 'clone-2101-%'`, now.Add(-time.Minute).Format(timestampFormat), now.Format(timestampFormat))
 	requireOK(t, err)
-	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: now})
+
+	got, err := frozenAssistStats(t, s, stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: now})
 	requireOK(t, err)
 	if got.Partial || got.Totals.HoldsOffered != 2106 || got.Totals.ExpiredHolds != 2102 || len(got.Repositories) != 1 || got.Repositories[0].HoldsOffered != 2106 {
 		t.Fatal("whole window lost runs or children across pages", got)
@@ -130,9 +132,19 @@ func TestAssistStatsPartialPrefixAcrossPagesWithTiedStarts(t *testing.T) {
 	requireOK(t, err)
 	var sequence int64
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT sequence FROM runs WHERE id='clone-130-3'`).Scan(&sequence))
-	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()})
+	got, err := frozenAssistStats(t, s, stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()})
 	requireOK(t, err)
 	if !got.Partial || got.PartialReason != "run evidence rows: budget reached" || got.CoveredSequence != sequence || got.CoveredThrough == nil || !got.CoveredThrough.Equal(at) || got.Totals.HoldsOffered != 128 || got.Totals.ExpiredHolds != 128 || got.Totals.Resumes != 0 || got.RefusalsSince != nil {
 		t.Fatal("partial result includes incomplete/older runs or loses tie boundary", got)
 	}
+}
+
+// Cohort correctness must not depend on host speed; deadline behavior has its
+// own fake-time test. Keep the production API and its timer in these reads.
+func frozenAssistStats(t *testing.T, s *Store, f stateport.AssistStatsFilter) (model.AssistStats, error) {
+	t.Helper()
+	var out model.AssistStats
+	var err error
+	synctest.Test(t, func(t *testing.T) { out, err = s.AssistStats(t.Context(), f) })
+	return out, err
 }
