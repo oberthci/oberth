@@ -17,7 +17,6 @@ const (
 	conflict
 	unavailable
 	schema
-	unknownBackupTable
 	migrationGap
 	olderSchema
 	foreignProtocol
@@ -77,6 +76,7 @@ const (
 	scheduleAdmissionExpired
 	observationIdentity
 	observationRetention
+	unknownBackupTable
 )
 
 func refuse(kind refusal, cause error) error {

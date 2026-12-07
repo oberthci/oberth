@@ -56,6 +56,9 @@ func TestEssentialBackupNamesUnknownTable(t *testing.T) {
 			if problem.Reason() != "Unknown table; review database layout" {
 				t.Fatal("unknown table lacks scope remedy", problem)
 			}
+			if problem.Remedy() != "Preserve this database and report the table name; Oberth does not create it." {
+				t.Fatal("unknown table lacks preservation advice", problem)
+			}
 			requireOK(t, publicerr.CheckMessage(problem.Reason(), 40))
 			if !strings.Contains(problem.Detail, name) || archive.Len() != 0 {
 				t.Fatal("unknown table lacks detail or emitted archive", problem, archive.Len())
