@@ -1,0 +1,113 @@
+package main
+
+import (
+	"context"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/runlog"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+// A retained tail cursor points toward older bytes. This preserves the
+// v0.30.32 limitation: later captures are outside that backward traversal.
+func TestUnarmedTailBackwardCursorDoesNotFollowAppend(t *testing.T) {
+	for _, ending := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
+		t.Run(string(ending), func(t *testing.T) {
+			output := unarmedTailAppend(t, ending, true)
+			if strings.Contains(output, "finished attempt\n") {
+				t.Fatal("backward tail unexpectedly followed appended bytes", output)
+			}
+		})
+	}
+}
+
+func TestUnarmedLogFollowsAppendedCaptureExactlyOnce(t *testing.T) {
+	for _, ending := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
+		t.Run(string(ending), func(t *testing.T) {
+			output := unarmedTailAppend(t, ending, false)
+			if strings.Count(output, "finished attempt\n") != 1 {
+				t.Fatal("forward log omitted appended capture", output)
+			}
+		})
+	}
+}
+
+func unarmedTailAppend(t *testing.T, ending stepmodel.RunStatus, tail bool) string {
+	t.Helper()
+	reader, run, entry, svc := unassistedLogFixture(t)
+	if entry.Step == "" {
+		t.Fatal("fixture needs an aggregate logical-step selector")
+	}
+	old, err := reader.owner.c.logs.Reserve(t.Context(), run.ID, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Capture(t.Context(), runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("earlier attempt\n"))}); err != nil {
+		t.Fatal(err)
+	}
+	next := entry
+	next.NodeID, next.PodUID, next.PodName = "next-node", "next-uid", "next-pod"
+	pending, err := reader.owner.c.logs.Reserve(t.Context(), run.ID, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := unassistedLogStep(next, stepmodel.StepRunning)
+	step.AttemptCount = 2
+	step.Attempts = append([]stepmodel.StepAttempt{{NodeID: entry.NodeID, PodName: entry.PodName, Status: stepmodel.StepFailed}}, step.Attempts...)
+	saveReaderStep(t, reader, run, step)
+	assertUnarmedCopyingTail(t, reader, run)
+	app, out, diagnostic := fixture(t, svc.Bindings())
+	waits := 0
+	app.config.Wait = func(ctx context.Context, _ time.Duration) error {
+		waits++
+		if waits > 3 {
+			return context.DeadlineExceeded
+		}
+		if waits == 1 {
+			return pending.Capture(ctx, runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("finished attempt\n"))})
+		}
+		if waits == 3 {
+			run.Status = ending
+			return finishUnarmedTail(ctx, reader, run, step)
+		}
+		return nil
+	}
+	args := []string{"log", run.ID, "build"}
+	if tail {
+		args = append(args, "--tail")
+	}
+	code := app.run(t.Context(), args)
+	if code != 0 || waits != 3 || strings.Count(out.String(), "earlier attempt\n") != 1 {
+		t.Fatal("tail lost or replayed appended capture", code, waits, out.String(), diagnostic.String())
+	}
+	return out.String()
+}
+
+func finishUnarmedTail(ctx context.Context, reader serverLogs, run stateport.Run, step stepmodel.RunStep) error {
+	step.Status = stepmodel.StepPassed
+	if run.Status != stepmodel.RunPassed {
+		step.Status = stepmodel.StepFailed
+	}
+	step.Attempts[len(step.Attempts)-1].Status = step.Status
+	if err := reader.owner.c.store.SaveProgress(ctx, run.ID, stateport.Progress{Steps: []stepmodel.RunStep{step}}); err != nil {
+		return err
+	}
+	latest, err := reader.owner.c.store.Run(ctx, run.ID)
+	if err != nil {
+		return err
+	}
+	return reader.owner.c.store.Finish(ctx, stateport.Action{}, stateport.RunUpdate{ID: run.ID, Revision: latest.Revision, Status: run.Status})
+}
+
+func assertUnarmedCopyingTail(t *testing.T, reader serverLogs, run stateport.Run) {
+	t.Helper()
+	page, err := reader.Read(t.Context(), run, apicontract.RunLogsArgs{ID: run.ID, Step: "build", Tail: new(true), Raw: true})
+	if err != nil || page.Content != "earlier attempt\n" || page.Meta.Bytes != 16 || page.Meta.NextByteOffset != 0 || !page.Meta.Copying || page.Meta.Follow || page.Meta.HasMore || len(page.Containers) != 0 {
+		t.Fatal("fixture did not retain an aggregate tail beside an active copy", page, err)
+	}
+}

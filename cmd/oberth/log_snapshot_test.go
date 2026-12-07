@@ -38,6 +38,9 @@ func TestReviewFinishedTailKeepsRetainedPages(t *testing.T) {
 	b.RunLogs.Handler = apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
 		return func(ctx context.Context) (apicontract.LogResult, error) {
 			reads++
+			if !q.Raw {
+				t.Error("unarmed tail left the retained follow path")
+			}
 			data, meta, err := store.Read(ctx, id, logRequest(q))
 			t.Logf("page=%d bytes=%d more=%v next=%d", reads, len(data), meta.HasMore, meta.NextByteOffset)
 			return apicontract.LogResult{ID: id, Content: string(data), Meta: meta}, err
@@ -54,7 +57,7 @@ func TestReviewFinishedTailKeepsRetainedPages(t *testing.T) {
 		t.Error("finished tail lost retained pages")
 	}
 }
-func TestReviewPendingRootTailIsFinite(t *testing.T) {
+func TestUnarmedPendingTailWaitsForStep(t *testing.T) {
 	for _, path := range []string{"", "planned-root"} {
 		for _, named := range []bool{false, true} {
 			t.Run(fmt.Sprintf("path=%s/named=%t", path, named), func(t *testing.T) {
@@ -71,8 +74,12 @@ func TestReviewPendingRootTailIsFinite(t *testing.T) {
 				}
 				code := app.run(t.Context(), append(args, "--tail"))
 				_, _, reads := logs.Observed()
-				if waits != 0 || reads != 0 || code != 0 || !strings.Contains(out.String(), "step not started\n") || !strings.Contains(out.String(), "retry the log") {
-					t.Error("snapshot waited or hid the pending step", code, waits, reads, out.String(), diagnostic.String())
+				wantReads := 0
+				if path != "" {
+					wantReads = 1
+				}
+				if waits != 1 || reads != wantReads || code != 1 || strings.Contains(out.String(), "step not started") {
+					t.Error("unarmed tail did not wait for the pending step", code, waits, reads, out.String(), diagnostic.String())
 				}
 			})
 		}

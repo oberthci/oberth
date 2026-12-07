@@ -19,7 +19,9 @@ import (
 
 func unassistedLogFixture(t *testing.T) (serverLogs, stateport.Run, runlog.ContainerLog, *service.Service) {
 	t.Helper()
-	reader, run := realServerLogReaderFor(t, starterWorkflow(), strings.Repeat("a", 32))
+	document := strings.Replace(starterWorkflow(), "entrypoint: build", "entrypoint: pipeline", 1)
+	document = strings.Replace(document, "  templates:\n", "  templates:\n    - name: pipeline\n      dag:\n        tasks: [{name: build, template: build}]\n", 1)
+	reader, run := realServerLogReaderFor(t, document, strings.Repeat("a", 32))
 	if run.Origin.AssistRequested || run.Admission.Plan.Entries[0].HoldArmed {
 		t.Fatal("fixture is assisted")
 	}
@@ -48,15 +50,29 @@ func TestUnassistedRunningLogTailMCP(t *testing.T) {
 }
 
 func TestUnassistedRunningLogTailCLI(t *testing.T) {
+	checkUnassistedRunningLog(t, true)
+}
+
+func TestUnassistedRunningLogCLI(t *testing.T) {
+	checkUnassistedRunningLog(t, false)
+}
+
+func checkUnassistedRunningLog(t *testing.T, tail bool) {
+	t.Helper()
 	reader, run, entry, svc := unassistedLogFixture(t)
 	app, out, diagnostic := fixture(t, svc.Bindings())
+	if tail {
+		if err := captureUnassistedLog(t.Context(), reader, run.ID, entry); err != nil {
+			t.Fatal(err)
+		}
+	}
 	waits := 0
 	app.config.Wait = func(ctx context.Context, _ time.Duration) error {
 		waits++
 		if waits > 3 {
 			return context.DeadlineExceeded
 		}
-		if waits == 1 {
+		if waits == 1 && !tail {
 			return captureUnassistedLog(ctx, reader, run.ID, entry)
 		}
 		if waits == 3 {
@@ -64,7 +80,11 @@ func TestUnassistedRunningLogTailCLI(t *testing.T) {
 		}
 		return nil
 	}
-	code := app.run(t.Context(), []string{"log", run.ID, "build", "--tail"})
+	args := []string{"log", run.ID, "build"}
+	if tail {
+		args = append(args, "--tail")
+	}
+	code := app.run(t.Context(), args)
 	if code != 0 || waits != 3 || strings.Count(out.String(), "unassisted final output\n") != 1 || strings.Count(out.String(), "second captured line\n") != 1 {
 		t.Fatal("tail did not follow unassisted step to capture", code, waits, out.String(), diagnostic.String())
 	}

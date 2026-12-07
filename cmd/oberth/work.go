@@ -392,9 +392,11 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 		if err := s.announceRunningLog(*logs, run, step.Path, &cursor); err != nil {
 			return run, err
 		}
-		if err := advanceLogCursor(*logs, &cursor); err != nil {
-			return run, err
+		if logs.Meta.HasMore && cursor.offset != nil && *cursor.offset == logs.Meta.NextByteOffset {
+			return run, flowError("log_cursor", nil)
 		}
+		next := logs.Meta.NextByteOffset
+		cursor.offset = &next
 		if logs.Meta.HasMore {
 			continue
 		}

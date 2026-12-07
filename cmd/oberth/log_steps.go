@@ -45,7 +45,7 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 	}
 	for {
 		step, found := nextLogStep(run.Steps, request.Step, shown)
-		if !found && logSelectionFinished(run, request) {
+		if !found && (logRunFinished(run) || request.Step != "") {
 			return s.fact("run: %s\nresult: %s\nnext: oberth run get %s", run.ID, run.Status, run.ID)
 		}
 		if found {
@@ -61,10 +61,6 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 
 func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, shown map[string]bool) (stepmodel.RunSummary, error) {
 	read, available := stepLogRequest(request, step)
-	if tailSnapshot(request) && (step.Status == stepmodel.StepPending || !available) {
-		shown[step.Path] = true
-		return run, s.fact("== %s ==\nstep not started\nRead the run status and retry the log after the step starts.", step.Name)
-	}
 	if !available && !logStepFinished(run, step.Path) {
 		return s.waitLogRun(request.ID)
 	}
@@ -73,7 +69,7 @@ func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmod
 	}
 	if available {
 		var err error
-		if tailSnapshot(read) {
+		if tailSnapshot(read) && step.Status == stepmodel.StepHeld {
 			run, err = s.tailStepLog(read, step)
 		} else {
 			run, err = s.followStepLog(read, step)
