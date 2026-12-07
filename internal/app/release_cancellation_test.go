@@ -7,6 +7,7 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/app"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
@@ -33,9 +34,10 @@ func TestReleaseBuildUsesPromotionCancellationSelection(t *testing.T) {
 			passed.LogicalStepCounts = stepmodel.LogicalStepCounts{Total: 1, Exact: true, Skipped: 1}
 			cancelled := passed.Clone()
 			cancelled.ID, cancelled.Sequence, cancelled.Status = "cancelled", 2, stepmodel.RunCancelled
+			cancelled.Origin.Trigger = model.TriggerPromotion
 			h := releaseCancellationHistory{releaseHistory: releaseHistory{cancelled, passed}, steps: []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepSkipped}}}
 			changeReleaseCancellation(change, &h)
-			rows, selectionErr := service.LatestBuild(t.Context(), h, r.Repository, r.Ref.CommitSHA)
+			rows, selectionErr := service.LatestReleaseBuild(t.Context(), h, r.Repository, r.Ref.CommitSHA)
 			facts, err := app.VerifiedReleaseFacts(t.Context(), r, workflowpolicy.ReleaseFile, h)
 			if change == "neutral" {
 				if selectionErr != nil || len(rows) != 1 || rows[0].ID != passed.ID || err != nil || facts.BuildStatus != "passed" {

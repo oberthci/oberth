@@ -27,14 +27,23 @@ var ErrBuildEvidenceLimit = errors.New("build evidence scan limit reached")
 
 type buildEvidence struct{ runs BuildEvidenceRuns }
 
-// LatestBuild selects the decisive branch build for promotion and release.
+// LatestBuild selects the decisive branch build for promotion.
+func LatestBuild(ctx context.Context, runs BuildEvidenceRuns, repo, commit string) ([]stateport.Run, error) {
+	return (buildEvidence{runs: runs}).latestBuild(ctx, repo, commit, model.TriggerBranch)
+}
+
+// LatestReleaseBuild considers all triggers, including promotion result builds.
+func LatestReleaseBuild(ctx context.Context, runs BuildEvidenceRuns, repo, commit string) ([]stateport.Run, error) {
+	return (buildEvidence{runs: runs}).latestBuild(ctx, repo, commit, "")
+}
+
+// Select build evidence within the caller's eligible history.
 // Only neutral cancellations with compatible admissions may be skipped.
 // A newer failure blocks an older pass; unfinished builds still refuse.
 // A rejected build admission remains a failed build, without a sealed file.
 // Read at most two pages (400 runs); older evidence requires a fresh build.
-func LatestBuild(ctx context.Context, runs BuildEvidenceRuns, repo, commit string) ([]stateport.Run, error) {
-	s := buildEvidence{runs: runs}
-	filter := stateport.RunFilter{Repositories: []string{repo}, CommitSHA: commit, Trigger: model.TriggerBranch, Limit: stateport.RunPageLimit}
+func (s buildEvidence) latestBuild(ctx context.Context, repo, commit string, trigger model.RunTrigger) ([]stateport.Run, error) {
+	filter := stateport.RunFilter{Repositories: []string{repo}, CommitSHA: commit, Trigger: trigger, Limit: stateport.RunPageLimit}
 	var newest *stateport.Run
 	for range 2 {
 		rows, err := s.runs.Runs(ctx, filter)
@@ -43,7 +52,7 @@ func LatestBuild(ctx context.Context, runs BuildEvidenceRuns, repo, commit strin
 		}
 		for _, row := range rows {
 			filter.Before = row.Sequence
-			candidate, err := s.promotionBuild(ctx, row, newest)
+			candidate, err := s.eligibleBuild(ctx, row, newest)
 			if err != nil {
 				return nil, err
 			}
@@ -76,8 +85,8 @@ func decisiveBuildEvidence(r stateport.Run) []stateport.Run {
 
 // A resumed or optional run is no build evidence. Inspect cancellation only
 // after loading its admission; it may retain failures or a new pipeline version.
-func (s buildEvidence) promotionBuild(ctx context.Context, row stateport.Run, newest *stateport.Run) (*stateport.Run, error) {
-	if row.Origin.Resumed() || row.Origin.RequestedFile != "" && row.Origin.RequestedFile != workflowpolicy.BuildFile {
+func (s buildEvidence) eligibleBuild(ctx context.Context, row stateport.Run, newest *stateport.Run) (*stateport.Run, error) {
+	if irrelevantBuild(row) {
 		return nil, nil
 	}
 	row, err := s.buildEvidenceRun(ctx, row)
@@ -93,6 +102,14 @@ func (s buildEvidence) promotionBuild(ctx context.Context, row stateport.Run, ne
 		}
 	}
 	return &row, nil
+}
+
+// Release and resumed runs never supply or block build evidence. A rejected
+// non-branch admission does not establish that build.yaml was selected.
+func irrelevantBuild(row stateport.Run) bool {
+	return row.Release || row.Origin.Resumed() ||
+		!row.HasAdmission && row.Origin.Trigger != model.TriggerBranch ||
+		row.Origin.RequestedFile != "" && row.Origin.RequestedFile != workflowpolicy.BuildFile
 }
 
 func buildInputsKnown(r stateport.Run) bool {

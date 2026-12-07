@@ -94,7 +94,7 @@ func newerRelease(ctx context.Context, v releaseVersion, runs ReleaseRuns) error
 }
 
 func passedBuild(ctx context.Context, r Request, runs ReleaseRuns) error {
-	rows, err := service.LatestBuild(ctx, runs, r.Repository, r.Ref.CommitSHA)
+	rows, err := service.LatestReleaseBuild(ctx, runs, r.Repository, r.Ref.CommitSHA)
 	if errors.Is(err, service.ErrBuildEvidenceLimit) {
 		return refusal("release_limit", err)
 	}

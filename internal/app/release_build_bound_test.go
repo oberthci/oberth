@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/app"
-	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
@@ -55,7 +54,7 @@ func checkReleaseBuildScan(t *testing.T, count int) {
 	}
 	for _, filter := range h.filters[1:] {
 		filter.Before = 0
-		want := stateport.RunFilter{Repositories: []string{r.Repository}, CommitSHA: r.Ref.CommitSHA, Trigger: model.TriggerBranch, Limit: stateport.RunPageLimit}
+		want := stateport.RunFilter{Repositories: []string{r.Repository}, CommitSHA: r.Ref.CommitSHA, Limit: stateport.RunPageLimit}
 		if !reflect.DeepEqual(filter, want) {
 			t.Fatal("build scan lost its indexed exact commit scope or page limit", filter)
 		}
