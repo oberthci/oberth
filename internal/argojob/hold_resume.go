@@ -117,7 +117,7 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 			return refusal
 		}
 	}
-	return publicerr.New(publicerr.Unavailable, "fix dispatch unknown", "Read the current hold before explicitly requesting another fix.", errors.Join(err, statusErr))
+	return e.recordedHoldDispatch(ctx, q, id, errors.Join(err, statusErr))
 }
 
 func (e *Executor) recoverHoldDispatch(ctx context.Context, h model.LiveHold, id string) (holdFrame, error) {
