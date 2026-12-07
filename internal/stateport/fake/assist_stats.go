@@ -16,19 +16,20 @@ func (f *Runs) AssistStats(ctx context.Context, q stateport.AssistStatsFilter) (
 	if err := f.before(ctx, "AssistStats", false); err != nil {
 		return out, err
 	}
-	facts, capped := f.statsFacts(q)
-	out.Partial = capped
+	facts := f.statsFacts(q)
 	err := f.statsAudits(q, facts)
 	if err != nil {
 		return out, err
 	}
 	out.CoveredThrough, out.RefusalsSince = stateport.AssistStatsCoverage(facts)
+	if len(facts) > 0 {
+		out.CoveredSequence = facts[len(facts)-1].Run.Sequence
+	}
 	out.Totals, out.Repositories = stateport.AggregateAssistStats(facts)
 	return out, nil
 }
 
-func (f *Runs) statsFacts(q stateport.AssistStatsFilter) ([]stateport.AssistStatsRun, bool) {
-	capped := false
+func (f *Runs) statsFacts(q stateport.AssistStatsFilter) []stateport.AssistStatsRun {
 	facts := []stateport.AssistStatsRun{}
 	for _, r := range f.data.runs {
 		at := r.CreatedAt
@@ -41,11 +42,7 @@ func (f *Runs) statsFacts(q stateport.AssistStatsFilter) ([]stateport.AssistStat
 		facts = append(facts, stateport.AssistStatsRun{Run: r.Clone(), Cycles: r.Assistance.Clone().Cycles, Nodes: statsCycleNodes(f.data.native[r.ID].Stored, r.Assistance.Cycles)})
 	}
 	slices.SortFunc(facts, newestStatsRun)
-	if len(facts) >= stateport.AssistStatsRowCap {
-		capped = true
-		facts = facts[:stateport.AssistStatsRowCap]
-	}
-	return facts, capped
+	return facts
 }
 
 func (f *Runs) statsAudits(q stateport.AssistStatsFilter, facts []stateport.AssistStatsRun) error {

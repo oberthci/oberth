@@ -34,17 +34,24 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 	}
 	text += "Earlier input refusal history: unknown; refusal timing covers loaded cohort audits.\n"
 	if stats.Partial {
-		text += fmt.Sprintf("partial: row cap %d reached; counts and estimates cover fully loaded runs only\n", stats.RowCap)
+		text += "partial: " + safeDisplay(stats.PartialReason) + "\n"
+		if stats.CoveredThrough == nil {
+			text += "Coverage: no fully loaded runs.\n"
+		} else {
+			text += fmt.Sprintf("Coverage: newest matching runs through sequence %d inclusive; ordered by SQLite run-start milliseconds, then sequence descending.\n", stats.CoveredSequence)
+		}
 	}
 	if detail {
 		text += "Window: run start in [since, until); creation time for never-started runs.\n"
+		text += fmt.Sprintf("Per-run evidence cap: %d rows per kind.\n", stats.RowCap)
 		text += "Execs and resumes count audited dispatch intents, including uncertain dispatch.\n"
 		text += "Holds offered count recorded cycles; unrecorded offers are unknown.\n"
 		text += "Unrecorded hold reasons describe saved evidence; missing records do not prove a refused offer.\n"
 		text += "Repeats within 60 s per run, actor, reason and step count once.\n"
 		text += "Pickup-to-resume measures recorded cycle opening to resume intent.\n"
-		text += "Time saved: for each confirmed resume in a run that later passed, held failed attempt start minus run start.\n"
-		text += "Cycles require passed or failed helper outcomes; other outcomes are unknown.\n"
+		text += "Time saved: for each matched resume intent in a run that later passed, held failed attempt start minus run start.\n"
+		text += "Methods: helper outcome (passed/failed), or run verdict when helper outcome is missing (open/unknown/lost).\n"
+		text += "Run-verdict estimates require a matched resume and unchanged held attempt; generation-advanced, expired, abandoned and canceled cycles stay unknown.\n"
 		text += "Missing, replaced or inconsistent timestamps are unknown and excluded; median averages the middle pair.\n"
 		for _, repo := range stats.Repositories {
 			text += "\nRepository: " + safeDisplay(repo.Repo) + "\n" + holdStatsRows(repo.AssistStatsCounts, detail)
@@ -79,19 +86,21 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 		s += fmt.Sprintf("Arming/input refusals (recorded): %d\n", refusals)
 	}
 	if detail {
-		for _, r := range c.Refusals {
-			s += fmt.Sprintf("Refusal %s: %d\n", safeDisplay(r.Reason), r.Count)
-		}
-		for _, r := range c.AbandonReasons {
-			s += fmt.Sprintf("Abandon %s: %d\n", safeDisplay(r.Reason), r.Count)
-		}
+		s += statsReasonRows("Refusal %s: %d\n", c.Refusals) + statsReasonRows("Abandon %s: %d\n", c.AbandonReasons)
 	}
 	s += fmt.Sprintf("Median pickup to resume: %s (%d resumes; %d unknown)\n", statsDuration(c.HoldToResumeSeconds), c.HoldToResumeSamples, c.HoldToResumeUnknown)
 	s += fmt.Sprintf("Estimated time saved: %s total; %s median (%d resumes; %d unknown)\n", statsDuration(c.TimeSavedSeconds), statsDuration(c.MedianTimeSavedSeconds), c.TimeSavedResumes, c.TimeSavedUnknown)
 	if detail {
-		for _, r := range c.TimeSavedUnknownReasons {
-			s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
-		}
+		s += statsReasonRows("  %s: %d resumes\n", c.TimeSavedMethods) + statsReasonRows("  %s: %d\n", c.TimeSavedUnknownReasons)
+	}
+	return s
+}
+
+// statsReasonRows renders one detail row per reason count with a display-safe reason.
+func statsReasonRows(format string, reasons []model.AssistReasonCount) string {
+	s := ""
+	for _, r := range reasons {
+		s += fmt.Sprintf(format, safeDisplay(r.Reason), r.Count)
 	}
 	return s
 }

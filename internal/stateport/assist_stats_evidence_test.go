@@ -34,6 +34,7 @@ func TestAssistStatsSavingsRequirePassedRun(t *testing.T) {
 				if c.TimeSavedResumes != 1 || c.TimeSavedSeconds == nil || *c.TimeSavedSeconds != 1800 {
 					t.Fatal(c)
 				}
+				assertSingleSavedMethod(t, c, "helper outcome")
 			} else if c.TimeSavedResumes != 0 || c.TimeSavedSeconds != nil || c.MedianTimeSavedSeconds != nil || c.TimeSavedUnknown != 0 {
 				t.Fatal("non-passing run credited savings", c)
 			}
@@ -69,8 +70,8 @@ func TestAssistStatsUnknownSavingsReasons(t *testing.T) {
 		{"hold cycle identity unmatched", func(f *AssistStatsRun) { f.Audits[0].Cycle.Generation++ }},
 		{"hold cycle identity unmatched", func(f *AssistStatsRun) { f.Audits[0].Cycle.NativeUID = "other-workflow" }},
 		{"hold cycle identity unmatched", func(f *AssistStatsRun) { f.Audits[0].PodUID = "other-pod" }},
-		{"hold outcome lost", func(f *AssistStatsRun) { f.Cycles[0].Outcome = "lost" }},
-		{"hold outcome unknown", func(f *AssistStatsRun) { f.Cycles[0].Outcome = "unknown" }},
+		{"hold outcome expired", func(f *AssistStatsRun) { f.Cycles[0].Outcome = "expired" }},
+		{"hold outcome abandoned", func(f *AssistStatsRun) { f.Cycles[0].Outcome = "abandoned" }},
 		{"hold generation advanced", func(f *AssistStatsRun) {
 			f.Cycles[0].Outcome, f.Cycles[0].Cause = "unknown", "generation_advanced"
 		}},
@@ -95,5 +96,50 @@ func TestAssistStatsUnknownSavingsReasons(t *testing.T) {
 				t.Fatal("reason line exceeds 40 characters", tc.reason)
 			}
 		})
+	}
+}
+
+func TestAssistStatsPassedRunWithoutHelperOutcome(t *testing.T) {
+	for _, outcome := range []string{"", "open", "unknown", "lost"} {
+		t.Run(outcome, func(t *testing.T) {
+			f := savedStatsEvidence()
+			f.Cycles[0].Outcome = outcome
+			got, repos := AggregateAssistStats([]AssistStatsRun{f})
+			if got.TimeSavedResumes != 1 || got.TimeSavedUnknown != 0 || got.TimeSavedSeconds == nil || *got.TimeSavedSeconds != 1800 || len(repos) != 1 || !reflect.DeepEqual(got, repos[0].AssistStatsCounts) {
+				t.Fatal("passed run without helper outcome lost estimate", got, repos)
+			}
+			if !reflect.DeepEqual(got.TimeSavedMethods, []model.AssistReasonCount{{Reason: "run verdict", Count: 1}}) {
+				t.Fatal("fallback method missing", got)
+			}
+		})
+	}
+}
+
+func TestAssistStatsIncrementalMedians(t *testing.T) {
+	var facts []AssistStatsRun
+	for i := range 2102 {
+		f := savedStatsEvidence()
+		f.Run.Repo = []string{"origin/team/a", "origin/team/b"}[i%2]
+		f.Nodes[0].StartedAt = new(f.Run.StartedAt.Add(time.Duration(i) * time.Second))
+		f.Cycles[0].StartedAt = f.Nodes[0].StartedAt.Add(time.Minute)
+		f.Audits[0].At = f.Cycles[0].StartedAt.Add(time.Minute)
+		facts = append(facts, f)
+	}
+	var paged AssistStatsAccumulator
+	for start := 0; start < len(facts); start += 128 {
+		end := min(start+128, len(facts))
+		paged.Add(facts[start:end])
+	}
+	got, repos := paged.Result()
+	want, wantRepos := AggregateAssistStats(facts)
+	if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(repos, wantRepos) || got.MedianTimeSavedSeconds == nil || *got.MedianTimeSavedSeconds != 1050.5 || got.HoldToResumeSeconds == nil || *got.HoldToResumeSeconds != 60 {
+		t.Fatal("pages averaged medians or lost samples", got, repos)
+	}
+}
+
+func assertSingleSavedMethod(t *testing.T, c model.AssistStatsCounts, method string) {
+	t.Helper()
+	if !reflect.DeepEqual(c.TimeSavedMethods, []model.AssistReasonCount{{Reason: method, Count: 1}}) {
+		t.Fatal("time saved method lost", c)
 	}
 }

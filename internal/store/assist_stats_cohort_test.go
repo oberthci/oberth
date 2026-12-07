@@ -1,7 +1,6 @@
 package store
 
 import (
-	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -10,65 +9,39 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func TestAssistStatsAuditBudgetCutsCohortAtIncompleteRun(t *testing.T) {
-	for _, perRun := range []int{20, 30} {
-		t.Run(fmt.Sprint(perRun), func(t *testing.T) {
-			s, r := statsFixture(t)
-			at := testOptions().Clock().Add(-time.Minute)
-			cloneStatsRuns(t, s, r.ID, statsCloneBatch{50, at})
-			_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET summary=json_set(summary,'$.started_at',
- strftime('%Y-%m-%dT%H:%M:%SZ',?,printf('-%d seconds',CAST(substr(id,10) AS INTEGER)))) WHERE id LIKE 'clone-50-%'`, at.Format(timestampFormat))
-			requireOK(t, err)
-			_, err = s.writer.ExecContext(t.Context(), `INSERT INTO assist_cycles(run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome)
- SELECT id,1,'build','operator',json_extract(origin,'$.workflow_uid'),'build','pod-build',1,?,?,'expired' FROM runs WHERE id LIKE 'clone-50-%'`, at.Format(timestampFormat), at.Format(timestampFormat))
-			requireOK(t, err)
-			_, err = s.writer.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+func TestAssistStatsAuditBudgetAcrossRuns(t *testing.T) {
+	s, r := statsFixture(t)
+	at := testOptions().Clock().Add(-time.Minute)
+	cloneStatsRuns(t, s, r.ID, statsCloneBatch{50, at})
+	_, err := s.writer.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<30)
  INSERT INTO audit(actor,action,resource_type,resource_id,details,created_at,previous,hash)
- SELECT 'operator','run.assist','run',id,'{"RefusalReason":"newer refusal"}',?,'','' FROM runs,n WHERE id LIKE 'clone-50-%'`, perRun, at.Format(timestampFormat))
-			requireOK(t, err)
-
-			q := stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()}
-			got, err := s.AssistStats(t.Context(), q)
-			requireOK(t, err)
-			// Exactly filling a budget cannot prove the last run complete.
-			kept := (stateport.AssistStatsRowCap - 1) / perRun
-			droppedStart := at.Add(-time.Duration(kept+1) * time.Second)
-			covered := droppedStart.Add(time.Second)
-			if !got.Partial || !reflect.DeepEqual(got.CoveredThrough, &covered) {
-				t.Fatal("incomplete or older run included in coverage", got)
-			}
-			if got.Totals.HoldsOffered != kept || got.Totals.ExpiredHolds != kept || got.Totals.Resumes != 0 || !reflect.DeepEqual(got.Totals.Refusals, []model.AssistReasonCount{{Reason: "newer refusal", Count: kept * perRun}, {Reason: "not armed: reads a secret", Count: kept}}) {
-				t.Fatal("counts mix complete and incomplete runs", got)
-			}
-			q.Since = droppedStart.Add(time.Millisecond)
-			want, err := s.AssistStats(t.Context(), q)
-			requireOK(t, err)
-			if want.Partial || !reflect.DeepEqual(got.Totals, want.Totals) || !reflect.DeepEqual(got.Repositories, want.Repositories) || !reflect.DeepEqual(got.RefusalsSince, want.RefusalsSince) {
-				t.Fatal("partial result differs from the fully loaded cohort", got, want)
-			}
-		})
+ SELECT 'operator','run.assist','run',id,'{"RefusalReason":"newer refusal"}',?,'','' FROM runs,n WHERE id LIKE 'clone-50-%'`, at.Format(timestampFormat))
+	requireOK(t, err)
+	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()})
+	requireOK(t, err)
+	if got.Partial || got.Totals.HoldsOffered != 5 || !reflect.DeepEqual(got.Totals.Refusals, []model.AssistReasonCount{{Reason: "hold generation changed", Count: 1}, {Reason: "newer refusal", Count: 1500}, {Reason: "not armed: reads a secret", Count: 51}}) {
+		t.Fatal("audits in complete runs consumed another run's budget", got)
 	}
 }
 
-func TestAssistStatsRunCapIncludesOnlyNewestAssistedRuns(t *testing.T) {
+func TestAssistStatsPageIncludesOnlyAssistedRuns(t *testing.T) {
 	s, r := statsFixture(t)
 	now := testOptions().Clock()
 	cloneStatsRuns(t, s, r.ID, statsCloneBatch{999, now.Add(-time.Minute)})
 	cloneStatsRuns(t, s, r.ID, statsCloneBatch{1001, now})
-	// The second batch is unassisted and newer than every assisted run.
 	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET origin='{}' WHERE id LIKE 'clone-1001-%'`)
 	requireOK(t, err)
 	q := stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: now.Add(time.Hour)}
 	got, err := s.AssistStats(t.Context(), q)
 	requireOK(t, err)
-	if !got.Partial || got.Totals.HoldsOffered != 5 || got.CoveredThrough == nil || !got.CoveredThrough.Equal(*r.StartedAt) {
-		t.Fatal("exact run cap, assisted SQL filter or coverage lost", got)
+	if got.Partial || got.Totals.HoldsOffered != 5 || got.CoveredThrough == nil || !got.CoveredThrough.Equal(*r.StartedAt) {
+		t.Fatal("assisted SQL filter or full-window coverage lost", got)
 	}
 	cloneStatsRuns(t, s, r.ID, statsCloneBatch{1, now.Add(-time.Minute)})
 	got, err = s.AssistStats(t.Context(), q)
 	requireOK(t, err)
-	if !got.Partial || got.Totals.HoldsOffered != 0 || got.CoveredThrough == nil || !got.CoveredThrough.Equal(now.Add(-time.Minute)) || got.RefusalsSince != nil {
-		t.Fatal("oldest run retained or out-of-cohort refusal scanned", got)
+	if got.Partial || got.Totals.HoldsOffered != 5 || got.CoveredSequence != r.Sequence || got.RefusalsSince == nil {
+		t.Fatal("page boundary lost oldest run", got)
 	}
 }
 
@@ -102,16 +75,17 @@ func TestAssistStatsNodeBudgetOnlyLoadsCycleNodes(t *testing.T) {
 	tx, err := s.readers.BeginTx(t.Context(), nil)
 	requireOK(t, err)
 	defer func() { requireOK(t, tx.Rollback()) }()
-	facts, capped, err := statsRuns(t.Context(), tx, stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()})
+	read := statsRead{tx: tx}
+	page, capped, err := read.runs(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()}, statsCursor{})
 	requireOK(t, err)
-	facts, partial, err := statsChildren(t.Context(), tx, facts)
+	facts, err := read.children(t.Context(), page.facts)
 	requireOK(t, err)
 	nodes := 0
 	for _, f := range facts {
 		nodes += len(f.Nodes)
 	}
-	if capped || partial || nodes != 32 {
-		t.Fatal("unrelated nodes consumed bounded cohort", capped, partial, nodes)
+	if capped || nodes != 32 {
+		t.Fatal("unrelated nodes consumed bounded cohort", capped, nodes)
 	}
 }
 
@@ -125,5 +99,40 @@ func TestAssistStatsFailedArmedStepBeforePickupIsUnknown(t *testing.T) {
 	requireOK(t, err)
 	if got.Totals.AssistedFailedRuns != 1 || got.Totals.FailedStepsWithoutRecordedHold != 1 || got.Totals.HoldsNotOffered != 0 || got.Totals.ExpiredHolds != 0 {
 		t.Fatal("durable pre-pickup failure misclassified", got)
+	}
+}
+
+func TestAssistStatsWholeWindowAcrossPages(t *testing.T) {
+	s, r := statsFixture(t)
+	now := testOptions().Clock()
+	cloneStatsRuns(t, s, r.ID, statsCloneBatch{2101, now.Add(-time.Minute)})
+	_, err := s.writer.ExecContext(t.Context(), `INSERT INTO assist_cycles(run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome)
+ SELECT id,1,'build','operator',json_extract(origin,'$.workflow_uid'),'build','pod-build',1,?,?,'expired' FROM runs WHERE id LIKE 'clone-2101-%'`, now.Add(-time.Minute).Format(timestampFormat), now.Format(timestampFormat))
+	requireOK(t, err)
+	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: now})
+	requireOK(t, err)
+	if got.Partial || got.Totals.HoldsOffered != 2106 || got.Totals.ExpiredHolds != 2102 || len(got.Repositories) != 1 || got.Repositories[0].HoldsOffered != 2106 {
+		t.Fatal("whole window lost runs or children across pages", got)
+	}
+	assertStatsFixtureDurations(t, got.Totals)
+}
+
+func TestAssistStatsPartialPrefixAcrossPagesWithTiedStarts(t *testing.T) {
+	s, r := statsFixture(t)
+	at := testOptions().Clock().Add(-time.Minute)
+	cloneStatsRuns(t, s, r.ID, statsCloneBatch{130, at})
+	_, err := s.writer.ExecContext(t.Context(), `INSERT INTO assist_cycles(run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome)
+ SELECT id,1,'build','operator',json_extract(origin,'$.workflow_uid'),'build','pod-build',1,?,?,'expired' FROM runs WHERE id LIKE 'clone-130-%'`, at.Format(timestampFormat), at.Format(timestampFormat))
+	requireOK(t, err)
+	_, err = s.writer.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1001)
+ INSERT INTO audit(actor,action,resource_type,resource_id,details,created_at,previous,hash)
+ SELECT 'operator','run.assist','run','clone-130-2','{}',?,'','' FROM n`, at.Format(timestampFormat))
+	requireOK(t, err)
+	var sequence int64
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT sequence FROM runs WHERE id='clone-130-3'`).Scan(&sequence))
+	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()})
+	requireOK(t, err)
+	if !got.Partial || got.PartialReason != "run evidence rows: budget reached" || got.CoveredSequence != sequence || got.CoveredThrough == nil || !got.CoveredThrough.Equal(at) || got.Totals.HoldsOffered != 128 || got.Totals.ExpiredHolds != 128 || got.Totals.Resumes != 0 || got.RefusalsSince != nil {
+		t.Fatal("partial result includes incomplete/older runs or loses tie boundary", got)
 	}
 }

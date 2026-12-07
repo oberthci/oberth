@@ -30,39 +30,62 @@ type AssistStatsAudit struct {
 }
 
 type assistAccumulator struct {
-	counts                                         model.AssistStatsCounts
-	notOffered, unrecorded, refusals, savedUnknown map[string]int
-	waits, saved                                   []float64
-	abandonReasons                                 map[string]int
+	counts                                                       model.AssistStatsCounts
+	notOffered, unrecorded, refusals, savedUnknown, savedMethods map[string]int
+	waits, saved                                                 []float64
+	abandonReasons                                               map[string]int
 }
 
-// AggregateAssistStats derives totals and repository breakdowns from the same facts.
-func AggregateAssistStats(runs []AssistStatsRun) (model.AssistStatsCounts, []model.AssistRepoStats) {
-	total := newAssistAccumulator()
-	repos := map[string]*assistAccumulator{}
+// AssistStatsAccumulator accepts fully loaded pages without retaining run evidence.
+// Exact medians retain only duration samples; callers bound their input workload.
+type AssistStatsAccumulator struct {
+	total *assistAccumulator
+	repos map[string]*assistAccumulator
+}
+
+// Add includes a complete page in totals and repository breakdowns.
+func (a *AssistStatsAccumulator) Add(runs []AssistStatsRun) {
+	if a.total == nil {
+		a.total = newAssistAccumulator()
+		a.repos = map[string]*assistAccumulator{}
+	}
 	for _, r := range runs {
-		a := repos[r.Run.Repo]
-		if a == nil {
-			a = newAssistAccumulator()
-			repos[r.Run.Repo] = a
+		repo := a.repos[r.Run.Repo]
+		if repo == nil {
+			repo = newAssistAccumulator()
+			a.repos[r.Run.Repo] = repo
 		}
 		if !r.Run.Origin.AssistRequested && !r.Run.Origin.HasAssistance() {
 			continue
 		}
 		holds := r.recordedHolds()
-		total.add(r, holds)
-		a.add(r, holds)
+		a.total.add(r, holds)
+		repo.add(r, holds)
+	}
+}
+
+// Result returns the same exact medians as aggregating all pages together.
+func (a *AssistStatsAccumulator) Result() (model.AssistStatsCounts, []model.AssistRepoStats) {
+	if a.total == nil {
+		a.Add(nil)
 	}
 	out := []model.AssistRepoStats{}
-	for repo, a := range repos {
-		out = append(out, model.AssistRepoStats{Repo: repo, AssistStatsCounts: a.result()})
+	for repo, v := range a.repos {
+		out = append(out, model.AssistRepoStats{Repo: repo, AssistStatsCounts: v.result()})
 	}
 	slices.SortFunc(out, func(a, b model.AssistRepoStats) int { return cmp.Compare(a.Repo, b.Repo) })
-	return total.result(), out
+	return a.total.result(), out
+}
+
+// AggregateAssistStats derives totals and repository breakdowns from the same facts.
+func AggregateAssistStats(runs []AssistStatsRun) (model.AssistStatsCounts, []model.AssistRepoStats) {
+	var a AssistStatsAccumulator
+	a.Add(runs)
+	return a.Result()
 }
 
 func newAssistAccumulator() *assistAccumulator {
-	return &assistAccumulator{notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, savedUnknown: map[string]int{}, abandonReasons: map[string]int{}}
+	return &assistAccumulator{notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, savedUnknown: map[string]int{}, savedMethods: map[string]int{}, abandonReasons: map[string]int{}}
 }
 
 func (a *assistAccumulator) add(f AssistStatsRun, holds []model.AssistCycle) {
@@ -229,7 +252,13 @@ func (a *assistAccumulator) resumedCycle(f AssistStatsRun, c model.AssistCycle, 
 	}
 	switch c.Outcome {
 	case "passed", "failed":
-		a.addSaved(f, c, n)
+		a.addSaved(f, c, n, "helper outcome")
+	case "", "open", "unknown", "lost":
+		if c.Cause != "generation_advanced" {
+			a.addSaved(f, c, n, "run verdict")
+			return
+		}
+		a.unknownSaved("hold generation advanced")
 	default:
 		reason := "hold outcome " + c.Outcome
 		if c.Cause == "generation_advanced" {
@@ -251,12 +280,13 @@ func (a *assistAccumulator) resumedRun(status stepmodel.RunStatus, failedAgain b
 	}
 }
 
-func (a *assistAccumulator) addSaved(f AssistStatsRun, c model.AssistCycle, n Node) {
+func (a *assistAccumulator) addSaved(f AssistStatsRun, c model.AssistCycle, n Node, method string) {
 	if reason := savedUnknownReason(f.Run, c, n); reason != "" {
 		a.unknownSaved(reason)
 		return
 	}
 	a.saved = append(a.saved, n.StartedAt.Sub(*f.Run.StartedAt).Seconds())
+	a.savedMethods[method]++
 }
 
 func (a *assistAccumulator) unknownSaved(reason string) {
@@ -290,6 +320,9 @@ func (a *assistAccumulator) result() model.AssistStatsCounts {
 	c.UnrecordedHoldReasons = reasonCounts(a.unrecorded)
 	c.TimeSavedUnknownReasons = reasonCounts(a.savedUnknown)
 	c.AbandonReasons = reasonCounts(a.abandonReasons)
+	if len(a.savedMethods) > 0 {
+		c.TimeSavedMethods = reasonCounts(a.savedMethods)
+	}
 	c.HoldToResumeSamples, c.TimeSavedResumes = len(a.waits), len(a.saved)
 	c.HoldToResumeSeconds, c.MedianTimeSavedSeconds = medianSeconds(a.waits), medianSeconds(a.saved)
 	if len(a.saved) > 0 {
@@ -324,7 +357,7 @@ func medianSeconds(v []float64) *float64 {
 }
 
 // AssistStatsCoverage describes only loaded cohort evidence, never a global
-// refusal-history boundary. Facts must be fully loaded and ordered newest run start first.
+// refusal-history boundary. Facts must be complete and in the reader's start/sequence order.
 func AssistStatsCoverage(facts []AssistStatsRun) (covered, refusals *time.Time) {
 	for _, f := range facts {
 		at := f.Run.CreatedAt

@@ -57,9 +57,11 @@ func TestAbandonStatsLoadAuditIdentity(t *testing.T) {
 	tx, err := s.readers.BeginTx(t.Context(), nil)
 	requireOK(t, err)
 	defer func() { _ = tx.Rollback() }()
-	facts, partial, err := statsChildren(t.Context(), tx, []stateport.AssistStatsRun{{Run: r}})
+	// A partial child load returns a budget error and a shorter fact slice.
+	read := statsRead{tx: tx}
+	facts, err := read.children(t.Context(), []stateport.AssistStatsRun{{Run: r}})
 	requireOK(t, err)
-	if partial {
+	if len(facts) != 1 {
 		t.Fatal("fixture unexpectedly partial")
 	}
 	// Aggregation must use durable order even if a reader delivers rows in reverse.

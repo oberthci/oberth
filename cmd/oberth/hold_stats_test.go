@@ -21,8 +21,8 @@ func checkHoldStatsCLI(t *testing.T, output string) {
 	t.Helper()
 	b := fake.Bindings()
 	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
-	c := model.AssistStatsCounts{HoldsOffered: 5, FailedStepsWithoutRecordedHold: 2, UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: "armed hold not recorded", Count: 2}}, Resumes: 3, TimeSavedResumes: 2, TimeSavedUnknown: 1, TimeSavedUnknownReasons: []model.AssistReasonCount{{Reason: "hold outcome lost", Count: 1}}, TimeSavedSeconds: new(7200.0), MedianTimeSavedSeconds: new(3600.0)}
-	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Since: at.Add(-24 * time.Hour), Until: at, RowCap: 1000, Partial: true, CoveredThrough: new(at.Add(-time.Hour)), Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}
+	c := model.AssistStatsCounts{HoldsOffered: 5, FailedStepsWithoutRecordedHold: 2, UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: "armed hold not recorded", Count: 2}}, Resumes: 3, TimeSavedResumes: 2, TimeSavedMethods: []model.AssistReasonCount{{Reason: "helper outcome", Count: 1}, {Reason: "run verdict", Count: 1}}, TimeSavedUnknown: 1, TimeSavedUnknownReasons: []model.AssistReasonCount{{Reason: "held attempt missing", Count: 1}}, TimeSavedSeconds: new(7200.0), MedianTimeSavedSeconds: new(3600.0)}
+	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Since: at.Add(-24 * time.Hour), Until: at, RowCap: 1000, Partial: true, PartialReason: "request rows: budget reached", CoveredSequence: 42, CoveredThrough: new(at.Add(-time.Hour)), Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}
 	b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: value}
 	app, out, diagnostic := fixture(t, b)
 	args := []string{"run", "hold", "stats", "--since", "7d", "--repo", "origin/team/widget"}
@@ -41,6 +41,13 @@ func checkHoldStatsCLI(t *testing.T, output string) {
 		t.Fatal(inputs, calls)
 	}
 	assertHoldStatsOutput(t, output, out.String())
+	if output == "detail" {
+		for _, want := range []string{"helper outcome: 1 resumes", "run verdict: 1 resumes", "Methods: helper outcome", "generation-advanced, expired, abandoned and canceled cycles stay unknown.", "Per-run evidence cap: 1000 rows per kind."} {
+			if !strings.Contains(out.String(), want) {
+				t.Fatal("stats method or bound missing", want, out.String())
+			}
+		}
+	}
 }
 
 func assertHoldStatsOutput(t *testing.T, output, text string) {
@@ -49,7 +56,7 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 		assertHoldStatsJSON(t, text)
 		return
 	}
-	for _, want := range []string{"Holds offered: 5", "Failed steps without a recorded hold (offer unknown): 2", "Median pickup to resume: unknown", "covered through 2026-11-16T11:00:00Z", "2h0m0s total; 1h0m0s median (2 resumes", "Time saved is an estimate.", "refusal reasons recorded since unknown", "partial: row cap 1000 reached"} {
+	for _, want := range []string{"Holds offered: 5", "Failed steps without a recorded hold (offer unknown): 2", "Median pickup to resume: unknown", "covered through 2026-11-16T11:00:00Z", "2h0m0s total; 1h0m0s median (2 resumes", "Time saved is an estimate.", "refusal reasons recorded since unknown", "partial: request rows: budget reached", "through sequence 42 inclusive"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, text)
 		}
@@ -68,9 +75,10 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 func assertHoldStatsJSON(t *testing.T, text string) {
 	t.Helper()
 	var got apicontract.RunHoldStats
-	if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 || got.Totals.FailedStepsWithoutRecordedHold != 2 || got.CoveredThrough == nil || len(got.Totals.TimeSavedUnknownReasons) != 1 || got.Totals.TimeSavedUnknownReasons[0] != (model.AssistReasonCount{Reason: "hold outcome lost", Count: 1}) || len(got.Totals.UnrecordedHoldReasons) != 1 || got.Totals.UnrecordedHoldReasons[0] != (model.AssistReasonCount{Reason: "armed hold not recorded", Count: 2}) {
+	if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 || got.Totals.FailedStepsWithoutRecordedHold != 2 || got.CoveredThrough == nil || len(got.Totals.TimeSavedUnknownReasons) != 1 || got.Totals.TimeSavedUnknownReasons[0] != (model.AssistReasonCount{Reason: "held attempt missing", Count: 1}) || len(got.Totals.UnrecordedHoldReasons) != 1 || got.Totals.UnrecordedHoldReasons[0] != (model.AssistReasonCount{Reason: "armed hold not recorded", Count: 2}) {
 		t.Fatal(text, err)
 	}
+	assertHoldStatsMetadata(t, got)
 }
 
 func TestHoldStatsUnknownSavingsDetail(t *testing.T) {
@@ -82,7 +90,7 @@ func TestHoldStatsUnknownSavingsDetail(t *testing.T) {
 func checkHoldStatsBreakdowns(t *testing.T, detail bool) {
 	t.Helper()
 	b := fake.Bindings()
-	c := model.AssistStatsCounts{HoldsNotOffered: 2, NotOfferedReasons: []model.AssistReasonCount{{Reason: "not armed", Count: 2}}, Refusals: []model.AssistReasonCount{{Reason: "not held", Count: 3}}, TimeSavedUnknown: 1, TimeSavedUnknownReasons: []model.AssistReasonCount{{Reason: "hold outcome lost", Count: 1}}}
+	c := model.AssistStatsCounts{HoldsNotOffered: 2, NotOfferedReasons: []model.AssistReasonCount{{Reason: "not armed", Count: 2}}, Refusals: []model.AssistReasonCount{{Reason: "not held", Count: 3}}, TimeSavedUnknown: 1, TimeSavedUnknownReasons: []model.AssistReasonCount{{Reason: "held attempt missing", Count: 1}}}
 	b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: apicontract.RunHoldStats{AssistStats: model.AssistStats{Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}}
 	app, out, diagnostic := fixture(t, b)
 	args := []string{"run", "hold", "stats"}
@@ -99,18 +107,25 @@ func checkHoldStatsBreakdowns(t *testing.T, detail bool) {
 	for _, row := range []string{
 		"Holds not offered: 2\n  not armed: 2\n",
 		"Arming/input refusals (recorded): 3\nRefusal not held: 3\n",
-		"Estimated time saved: unknown total; unknown median (0 resumes; 1 unknown)\n  hold outcome lost: 1\n",
+		"Estimated time saved: unknown total; unknown median (0 resumes; 1 unknown)\n  held attempt missing: 1\n",
 	} {
 		if got := strings.Count(out.String(), row); got != want {
 			t.Fatal("breakdown must follow its summary only in detail", row, out.String())
 		}
 	}
-	for _, reason := range []string{"not armed", "not held", "hold outcome lost"} {
+	for _, reason := range []string{"not armed", "not held", "held attempt missing"} {
 		if got := strings.Count(out.String(), reason); got != want {
 			t.Fatal("breakdown disclosure", reason, out.String())
 		}
 	}
 	if !strings.Contains(out.String(), "Arming/input refusals (recorded): 3\n") {
 		t.Fatal("refusal summary missing", out.String())
+	}
+}
+
+func assertHoldStatsMetadata(t *testing.T, got apicontract.RunHoldStats) {
+	t.Helper()
+	if len(got.Totals.TimeSavedMethods) != 2 || got.Totals.TimeSavedMethods[1].Reason != "run verdict" || got.CoveredSequence != 42 || got.PartialReason != "request rows: budget reached" {
+		t.Fatal("method or coverage metadata missing", got)
 	}
 }

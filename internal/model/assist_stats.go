@@ -3,16 +3,19 @@ package model
 import "time"
 
 // AssistStats describes a bounded cohort of runs, selected by recorded start.
-// CoveredThrough is its oldest fully loaded run start, not a collection watermark.
+// CoveredThrough and CoveredSequence identify the last fully loaded run in
+// SQLite millisecond start/sequence descending order, not a collection watermark.
 type AssistStats struct {
-	Since          time.Time         `json:"since"`
-	Until          time.Time         `json:"until"`
-	RowCap         int               `json:"row_cap"`
-	Partial        bool              `json:"partial"`
-	CoveredThrough *time.Time        `json:"covered_through"`
-	RefusalsSince  *time.Time        `json:"refusals_since"`
-	Totals         AssistStatsCounts `json:"totals"`
-	Repositories   []AssistRepoStats `json:"repositories"`
+	Since           time.Time         `json:"since"`
+	Until           time.Time         `json:"until"`
+	RowCap          int               `json:"row_cap"`
+	PartialReason   string            `json:"partial_reason"`
+	CoveredSequence int64             `json:"covered_sequence"`
+	Partial         bool              `json:"partial"`
+	CoveredThrough  *time.Time        `json:"covered_through"`
+	RefusalsSince   *time.Time        `json:"refusals_since"`
+	Totals          AssistStatsCounts `json:"totals"`
+	Repositories    []AssistRepoStats `json:"repositories"`
 }
 
 type AssistRepoStats struct {
@@ -52,5 +55,6 @@ type AssistStatsCounts struct {
 	MedianTimeSavedSeconds         *float64            `json:"median_time_saved_seconds"`
 	TimeSavedResumes               int                 `json:"time_saved_resumes"`
 	TimeSavedUnknown               int                 `json:"time_saved_unknown"`
+	TimeSavedMethods               []AssistReasonCount `json:"time_saved_methods,omitempty"`
 	TimeSavedUnknownReasons        []AssistReasonCount `json:"time_saved_unknown_reasons"`
 }

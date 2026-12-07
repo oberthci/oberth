@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -108,5 +109,27 @@ func assertHoldStatsReason(t *testing.T, got apicontract.RunHoldStats) {
 	t.Helper()
 	if got.Totals.FailedStepsWithoutRecordedHold != 1 || len(got.Totals.UnrecordedHoldReasons) != 1 || got.Totals.UnrecordedHoldReasons[0] != (model.AssistReasonCount{Reason: "armed hold not recorded", Count: 1}) {
 		t.Fatal("service lost unrecorded hold explanation", got)
+	}
+}
+
+func TestHoldStatsFakeWholeCohort(t *testing.T) {
+	f := heldFixture(t)
+	r, err := f.store.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.CreatedAt = at().Add(-time.Hour)
+	r.Assistance.Cycles = []model.AssistCycle{{RunID: r.ID, Step: "build", Sequence: 1, Outcome: "expired"}}
+	for i := range 1100 {
+		r.ID = fmt.Sprintf("%032x", i+1)
+		f.store.native.SeedRun(r)
+	}
+	call, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := call(t.Context())
+	if err != nil || got.Partial || got.Totals.HoldsOffered != 1100 {
+		t.Fatal("fake retained request-wide page cap", got, err)
 	}
 }
