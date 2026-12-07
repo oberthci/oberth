@@ -18,7 +18,7 @@ func TestPromoteSkipsCancelledBuilds(t *testing.T) {
 	for _, count := range []int{1, 201, 400} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
 			f := setup(t)
-			passed := f.seed(stepmodel.RunPassed)
+			passed := promotionAdmission(f.seed(stepmodel.RunPassed))
 			passed.Origin.AssistRequested = true
 			f.store.native.SeedRun(passed)
 			for i := range count {
@@ -28,6 +28,7 @@ func TestPromoteSkipsCancelledBuilds(t *testing.T) {
 				cancelled.Status = stepmodel.RunCancelled
 				cancelled.Origin.Assisted = true
 				f.store.native.SeedRun(cancelled)
+				f.store.native.SeedSteps(cancelled.ID, neutralPromotionSteps())
 			}
 			if count == 400 {
 				_, err := f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
@@ -51,13 +52,15 @@ func TestPromoteNewestFailedBuildBlocksOlderPass(t *testing.T) {
 	for _, allowUntested := range []bool{false, true} {
 		t.Run(fmt.Sprint(allowUntested), func(t *testing.T) {
 			f := setup(t)
-			passed := f.seed(stepmodel.RunPassed)
+			passed := promotionAdmission(f.seed(stepmodel.RunPassed))
+			f.store.native.SeedRun(passed)
 			failed := passed.Clone()
 			failed.ID, failed.Sequence, failed.Status = strings.Repeat("d", 32), 0, stepmodel.RunFailed
 			f.store.native.SeedRun(failed)
 			cancelled := failed.Clone()
 			cancelled.ID, cancelled.Sequence, cancelled.Status = strings.Repeat("e", 32), 0, stepmodel.RunCancelled
 			f.store.native.SeedRun(cancelled)
+			f.store.native.SeedSteps(cancelled.ID, neutralPromotionSteps())
 			f.source.File = func(context.Context, string, string) (gitport.Ref, gitport.File, error) {
 				base := strings.Repeat("b", 40)
 				body := fmt.Sprintf("uplinks_may_promote: true\nallow_without_branch_ci: %t\n", allowUntested)
@@ -83,7 +86,7 @@ func TestPromoteNonPassingRunDiagnostic(t *testing.T) {
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunCancelled, stepmodel.RunQueued, stepmodel.RunRunning} {
 		t.Run(string(status), func(t *testing.T) {
 			f := setup(t)
-			r := f.seed(stepmodel.RunPassed)
+			r := promotionAdmission(f.seed(stepmodel.RunPassed))
 			if status != stepmodel.RunCancelled {
 				r.ID, r.Sequence = strings.Repeat("d", 32), 0
 			}
@@ -91,7 +94,11 @@ func TestPromoteNonPassingRunDiagnostic(t *testing.T) {
 			f.store.native.SeedRun(r)
 			call, err := f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
 			var refusal *publicerr.Error
-			if call != nil || !errors.As(err, &refusal) || refusal.Code() != publicerr.Forbidden || refusal.Reason() != "Newest run "+string(status)+"." || publicerr.CheckMessage(refusal.Reason(), 40) != nil {
+			want := "Newest run " + string(status) + "."
+			if status == stepmodel.RunCancelled {
+				want = "Cancelled build evidence incomplete."
+			}
+			if call != nil || !errors.As(err, &refusal) || refusal.Code() != publicerr.Forbidden || refusal.Reason() != want || publicerr.CheckMessage(refusal.Reason(), 40) != nil {
 				t.Fatal("non-passing evidence lost specific refusal", err)
 			}
 			if !strings.Contains(refusal.Detail, "Run: "+r.ID) || !strings.Contains(refusal.Detail, "Status: "+string(status)) {

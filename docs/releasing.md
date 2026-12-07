@@ -18,10 +18,12 @@ Tags need the same commit; confirm the run and [receipt](operations.md#retention
 
 ## Agent promotion
 
-Uplink promotion requires `uplinks_may_promote: true` in `.oberth/promotion.yaml` and an exact
-unassisted pass. Cancelled builds are skipped; a newer failed build blocks an older pass even
-with `allow_without_branch_ci: true`. Queued/running builds refuse; the scan stops at 400 runs.
-Direct default-branch pushes remain refused. Refusals name the judged run or assistance cause.
+Uplinks require `uplinks_may_promote: true` in `.oberth/promotion.yaml` and an exact unassisted
+pass; `allow_without_branch_ci: true` permits fresh CI when branch evidence is absent.
+Only cancellations with no failed steps or adverse retained evidence may be skipped, within the
+newest admission's build-file, shared-template and defaults versions. Missing/unknown evidence,
+newer failures and active builds block. Scan limit: 400. Direct default-branch pushes refuse.
+Blocked cancellations name run/status; assistance refusals retain their cause.
 
 ## Maintainer release preparation
 
@@ -32,14 +34,12 @@ Direct default-branch pushes remain refused. Refusals name the judged run or ass
 - `release-default-commit`: the exact default head used by the server's Git ancestry check.
 - `release-build-status`: `passed` from the latest admitted `.oberth/build.yaml` run on that commit.
 
-Missing, running, failed or assisted builds refuse: run the build, then push again. Releases and
-administrator reruns need fresh forge ancestry; retry once the forge answers. Reruns keep facts,
-check the floor and refuse identity/assistance changes. For CI-only suffix tags after upgrade,
-`oberth run rerun <run-id>` by an admin enters release with fresh facts; no release was published.
-See [tag routing](pipelines.md#build-tags-and-release-tags) for selection and ambiguity refusal.
-Release files are assets of the tag's GitHub release. Set `release-config.origin` to
-`https://github.com/oberthci/oberth/releases/download`, the
-[canonical address](../internal/releaseverify/origin.go); scripts refuse other addresses.
+Missing, active, failed or assisted builds refuse; rebuild before pushing. Releases and admin reruns
+need fresh forge ancestry. Reruns retain facts, check floors and refuse identity/assistance changes.
+`oberth run rerun <run-id>` by an admin enters release with fresh facts for CI-only suffix tags
+after upgrade; no release was published. [Tag routing](pipelines.md#build-tags-and-release-tags).
+`release-config.origin`: `https://github.com/oberthci/oberth/releases/download`; tag assets only.
+[Canonical address](../internal/releaseverify/origin.go); scripts refuse other addresses.
 Signatures are checked only against the committed pinned key; no public log is used.
 
 ## Release Oberth through Oberth
