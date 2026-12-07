@@ -86,11 +86,8 @@ func TestHoldReportHydrationFailureKeepsCompletionBookkeeping(t *testing.T) {
 			if finished != 1 || !e.TrackingForTest(w.Name) {
 				t.Fatal("offloaded hold skipped finish or its evidence window", finished, e.TrackingForTest(w.Name))
 			}
-			if runningPod && (reads == 0 || r.Diagnostic == nil || !r.Diagnostic.HoldReportUnavailable) {
+			if reads == 0 || r.Diagnostic == nil || !r.Diagnostic.HoldReportUnavailable {
 				t.Fatal("hold hydration error was hidden", reads, r.Diagnostic)
-			}
-			if !runningPod && reads != 0 {
-				t.Fatal("terminal evidence unnecessarily hydrated hold nodes", reads)
 			}
 		})
 	}

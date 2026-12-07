@@ -149,13 +149,23 @@ func checkPendingHydrationFailure(t *testing.T, beforeScan bool) {
 		gets++
 		return lookup(name)
 	}}
+	nodes, failing := w.Status.Nodes, true
 	f.config.OffloadedNodes = offloadedHoldNodes(func(context.Context, string, string) (wf.Nodes, error) {
 		reads++
+		if !failing {
+			return nodes, nil
+		}
 		return nil, fmt.Errorf("offload storage unavailable")
 	})
 	spy := f.config.Reporter.(*reportSpy)
 	spy.HoldResultFunc = func(context.Context, model.LiveHold) error { return nil }
-	spy.FinishedFunc = func(context.Context, string, argojob.Observation) error { finished++; return nil }
+	spy.FinishedFunc = func(context.Context, string, argojob.Observation) error {
+		finished++
+		if len(checked) != count {
+			t.Fatal("hydrated graph finalized before initial scan", len(checked), count)
+		}
+		return nil
+	}
 	e := argojob.New(f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	if !beforeScan {
@@ -164,11 +174,10 @@ func checkPendingHydrationFailure(t *testing.T, beforeScan bool) {
 	w.Status.OffloadNodeStatusVersion = "unavailable"
 	f.config.Cache.(*nativefake.Cache).PodObjects = []*core.Pod{f.pods.Object}
 	e.ProcessForTest(t.Context(), w.Name)
-	nodes := w.Status.Nodes
 	// A later offloaded observation has no graph from which to rebuild pending work.
 	w.Status.Nodes = nil
 	f.config.Cache.(*nativefake.Cache).PodObjects = nil
-	for _, at := range []time.Duration{15 * time.Second, 15*time.Second + time.Millisecond} {
+	for _, at := range []time.Duration{14 * time.Second, 14*time.Second + time.Millisecond} {
 		now = start.Add(at)
 		e.ProcessForTest(t.Context(), w.Name)
 		if finished != 0 || !e.TrackingForTest(w.Name) {
@@ -178,9 +187,9 @@ func checkPendingHydrationFailure(t *testing.T, beforeScan bool) {
 	if reads < 3 {
 		t.Fatal("hydration failure shortcuts were not exercised", reads)
 	}
-	w.Status.Nodes, w.Status.OffloadNodeStatusVersion = nodes, ""
+	failing = false
 	f.config.Cache.(*nativefake.Cache).PodObjects = nil
-	for _, at := range []time.Duration{24 * time.Second, 32 * time.Second} {
+	for _, at := range []time.Duration{16 * time.Second, 24 * time.Second} {
 		now = start.Add(at)
 		before := gets
 		e.ProcessForTest(t.Context(), w.Name)
@@ -190,6 +199,14 @@ func checkPendingHydrationFailure(t *testing.T, beforeScan bool) {
 	}
 	if len(checked) != count || finished != 1 {
 		t.Fatal("attempted lookups did not retain bounded error completion", len(checked), finished)
+	}
+	checkOffloadSnapshot(t, w, "unavailable")
+}
+
+func checkOffloadSnapshot(t *testing.T, w *wf.Workflow, version string) {
+	t.Helper()
+	if len(w.Status.Nodes) != 0 || w.Status.OffloadNodeStatusVersion != version {
+		t.Fatal("hold hydration mutated the observed Workflow", w.Status)
 	}
 }
 

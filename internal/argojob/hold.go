@@ -259,14 +259,19 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 	// Retain the initial backlog across receipt cooldown and failed hydration,
 	// even when offloading removes the graph from the next observation.
 	t.terminalHoldsPending = t.terminalHoldsPending || !e.terminalHoldsChecked(t, w, pods)
+	if w.Status.OffloadNodeStatusVersion != "" {
+		w = w.DeepCopy()
+	}
 	ready, err := e.reportHoldReceipts(ctx, t, w, pods)
-	return ready && !t.terminalHoldsPending, err
+	// Unchecked work blocks completion while its graph is readable. An unreadable
+	// offloaded graph instead shares the bounded reporting-error grace.
+	pending := t.terminalHoldsPending && w.Status.OffloadNodeStatusVersion == ""
+	return ready && !pending, err
 }
 
 func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (bool, error) {
 	// Hold discovery must not make terminal evidence depend on a node reader.
-	if w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending && len(w.Status.Nodes) == 0) {
-		w = w.DeepCopy()
+	if w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending) {
 		if err := e.hydrateHoldNodes(ctx, w); err != nil {
 			if e.config.Now().Before(t.holdReportRetryAt) {
 				return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
@@ -275,6 +280,7 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 			return e.holdReportRetry(t, err), err
 		}
 	}
+	t.terminalHoldsPending = t.terminalHoldsPending || !e.terminalHoldsChecked(t, w, pods)
 	// Receipt backoff must not delay discovery or the observer's read memo.
 	holds := e.discoverHolds(ctx, t, w, pods)
 	if e.config.Now().Before(t.holdReportRetryAt) {
