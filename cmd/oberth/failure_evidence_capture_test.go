@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -14,7 +15,45 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"strings"
 	"testing"
+	"unicode"
 )
+
+func TestFailureEvidenceUnicodeWhitespaceFromRunReader(t *testing.T) {
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if !unicode.IsSpace(r) && !unicode.Is(unicode.Z, r) {
+			continue
+		}
+		t.Run(fmt.Sprintf("U+%04X", r), func(t *testing.T) {
+			space := string(r)
+			for _, tc := range []struct{ name, message, hidden string }{
+				{"reference-bare", "admission denied by policy" + space + "other-tenant-SENTINEL", "other-tenant-"},
+				{"reference-colon", "admission denied by policy" + space + ":" + space + "other-tenant-SENTINEL", "other-tenant-"},
+				{"assignment-before", "password" + space + "=SECRET_SENTINEL", "SECRET_SENTINEL"},
+				{"assignment-both", "password" + space + "=" + space + "SECRET_SENTINEL", "SECRET_SENTINEL"},
+				{"assignment-after", "password=" + space + "SECRET_SENTINEL", "SECRET_SENTINEL"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					event := core.Event{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: "own-workflow"}, Reason: "FailedCreate", Message: tc.message}
+					reasonEvent := event
+					reasonEvent.Reason, reasonEvent.Message = tc.message, "admission denied"
+					for _, source := range []struct {
+						name, message string
+						events        []core.Event
+					}{
+						{"workflow", tc.message, nil},
+						{"event", "admission denied", []core.Event{event}},
+						{"event-reason", "admission denied", []core.Event{reasonEvent}},
+					} {
+						t.Run(source.name, func(t *testing.T) {
+							w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: source.message}}
+							assertCapturedFailureSafeForReader(t, w, source.events, tc.hidden)
+						})
+					}
+				})
+			}
+		})
+	}
+}
 
 func TestFailureEvidenceHidesReferencedObjectsFromRunReader(t *testing.T) {
 	for _, message := range []string{

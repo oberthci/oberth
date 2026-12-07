@@ -25,9 +25,13 @@ func redactFailureEvidence(text string) string {
 		text = text[:64<<10] + failureEvidenceClipped
 	}
 	text = strings.ToValidUTF8(text, "")
-	// Normalize before matching so removed controls cannot reconstitute a secret key.
+	// Preserve whitespace boundaries before matching; remove other controls so
+	// they cannot split a secret key.
 	text = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+		if unicode.IsSpace(r) || unicode.Is(unicode.Z, r) {
+			return ' '
+		}
+		if unicode.IsControl(r) {
 			return -1
 		}
 		return r
