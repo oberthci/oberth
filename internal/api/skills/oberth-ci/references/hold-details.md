@@ -31,8 +31,8 @@ run capacity. Refusal stats: "hold processes remain" means a complete nonempty s
 exit or abandon. "hold process scan unavailable" means an incomplete scan; retry, then check
 procfs if persistent. Consumed outputs.result, unresolved output paths and unsupported globals
 prevent arming; literal outputs.result text does not. Remaining secret routes refuse assistance.
-Input artifacts keep mounts and content digests in the same Pod; changed inputs refuse resume.
-Reruns produce output artifacts. Patches cover /work/src except declared output paths; input
-copies elsewhere in source can be captured. Optional inputs, overlapping source/output/volume
-paths, writable mirrors, remount capabilities, credential routes and unresolved origins refuse
-by input.
+Inputs keep Pod copies and digests; edits refuse resume. Private mirrors can arm.
+For "shared mirror", mount shared storage readOnly: true or copy it to a per-Pod emptyDir.
+Outputs upload after main exits; fixes then refuse. Patches cover /work/src except declared outputs;
+input copies in source can be captured. Optional, overlapping, remountable, secret or unknown inputs
+refuse.

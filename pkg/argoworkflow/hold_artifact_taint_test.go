@@ -100,7 +100,7 @@ func TestHoldArtifactInitContainerCannotWriteDuringHold(t *testing.T) {
 	}
 }
 
-func TestHoldArtifactRestartableInitRemainsWritable(t *testing.T) {
+func TestHoldArtifactRestartableInitIsolation(t *testing.T) {
 	for _, access := range []string{"mirror", "mount", "remount"} {
 		w := sourceWorkflow()
 		leaf := &w.Spec.Templates[0]
@@ -115,8 +115,8 @@ func TestHoldArtifactRestartableInitRemainsWritable(t *testing.T) {
 			sidecar.SecurityContext = &core.SecurityContext{Capabilities: &core.Capabilities{Add: []core.Capability{"SYS_ADMIN"}}}
 		}
 		leaf.InitContainers = []wf.UserContainer{sidecar}
-		if holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0].HoldEligible {
-			t.Fatal("restartable init sidecar can write a held input", access)
+		if holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0].HoldEligible != (access == "mirror") {
+			t.Fatal("restartable init needs a private artifact mount", access)
 		}
 	}
 }

@@ -52,7 +52,11 @@ func TestHoldArtifactUnsafeLayouts(t *testing.T) {
 		{"volume", "mutable volume", func(t *wf.Template) {
 			t.Container.VolumeMounts = []core.VolumeMount{{Name: "work", MountPath: "/inputs"}}
 		}},
-		{"mirror", "writable mirror", func(t *wf.Template) { t.Sidecars = []wf.UserContainer{{MirrorVolumeMounts: new(true)}} }},
+		{"mirror", "shared mirror", func(t *wf.Template) {
+			t.Volumes = []core.Volume{{Name: "cache", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "cache"}}}}
+			t.Container.VolumeMounts = []core.VolumeMount{{Name: "cache", MountPath: "/cache"}}
+			t.Sidecars = []wf.UserContainer{{MirrorVolumeMounts: new(true)}}
+		}},
 		{"input", "input overlap", func(t *wf.Template) {
 			t.Inputs.Artifacts = append(t.Inputs.Artifacts, wf.Artifact{Name: "nested", Path: "/inputs/data/nested"})
 		}},

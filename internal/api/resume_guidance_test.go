@@ -8,6 +8,18 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 )
 
+func TestHoldDetailsSharedMirrorRemedy(t *testing.T) {
+	raw, err := os.ReadFile("skills/oberth-ci/references/hold-details.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(string(raw)), " ")
+	remedy := "mount shared storage readOnly: true or copy it to a per-Pod emptyDir."
+	if !strings.Contains(text, `For "shared mirror", `+remedy) || len(remedy) > 120 {
+		t.Fatal("shared mirror refusal lacks a bounded author remedy")
+	}
+}
+
 func TestAssistPatchReviewBeforeCommit(t *testing.T) {
 	f := setup(t, nil)
 	checkPatchReviewGuidance(t, servedSkillText(t, f))
