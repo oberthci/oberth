@@ -118,6 +118,17 @@ os.execv(REAL_GIT, [REAL_GIT, *args])
 
 
 class StateTests(unittest.TestCase):
+    def test_command_preserves_binary_output_and_sanitizes_errors(self):
+        code = "import sys; sys.stdout.buffer.write(bytes([13, 10, 255]))"
+        reply = API["command"](API["sys"].executable, "-c", code, text=False)
+        self.assertEqual(bytes([13, 10, 255]), reply.stdout)
+        self.assertEqual("\n\udcff", API["command"](API["sys"].executable, "-c", code).stdout)
+        with self.assertRaises(API["TrainError"]) as refused:
+            API["command"](API["sys"].executable, "-c",
+                           "import sys; print('synthetic-private-address'); sys.exit(17)", text=False)
+        self.assertIn("exit 17", str(refused.exception))
+        self.assertNotIn("synthetic-private-address", str(refused.exception))
+
     def test_interrupted_replace_preserves_previous_state(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -574,11 +585,65 @@ class TrainTests(unittest.TestCase):
         self.assertFalse(self.calls(["promote"]))
 
     def test_remote_identity_preserves_exact_addresses(self):
+        seen = set()
         with patch.dict(os.environ, self.env, clear=True):
-            before = API["remote_identity"](self.root, "oberth")
-            self.git("remote", "set-url", "oberth", str(self.remote) + " ")
-            self.assertNotEqual(before, API["remote_identity"](self.root, "oberth"),
-                                "distinct repository paths shared an evidence key")
+            for separator in ("", " ", "\r", "\n", "\r\n"):
+                self.git("remote", "set-url", "oberth", str(self.directory / ("remote" + separator + ".git")))
+                identity = API["remote_identity"](self.root, "oberth")
+                self.assertNotIn(identity, seen, "distinct address bytes shared an evidence key")
+                self.assertEqual(identity, API["remote_identity"](self.root, "oberth"))
+                seen.add(identity)
+
+    def test_remote_newline_change_refuses_saved_evidence(self):
+        first = self.directory / "remote\r.git"
+        second = self.directory / "remote\n.git"
+        self.remote.rename(first)
+        self.git("init", "-q", "--bare", str(second))
+        self.git("remote", "set-url", "oberth", str(first))
+        self.train(self.head("good-a"))
+        self.git("remote", "set-url", "oberth", str(second))
+        result = self.train("--resume", "1", "--promote", code=2)
+        self.assertIn("Train remote changed", result.stderr)
+        self.assertEqual(1, len(self.pushes()))
+        self.assertFalse(self.calls(["promote"]))
+
+    def test_old_state_has_clear_refusal_and_preserves_evidence(self):
+        head = self.head("good-a")
+        self.train(head)
+        path = self.root / ".train/1.json"
+        state = self.state()
+        del state["remote_identity"]
+        original = json.dumps(state)
+        path.write_text(original)
+        for args in (("--resume", "1", "--promote"), (head,)):
+            result = self.train(*args, code=2)
+            self.assertIn("Train state unsupported.", result.stderr)
+            self.assertIn("Make an empty commit; submit its SHA. Keep this state.", result.stderr)
+            self.assertNotIn("'remote_identity'", result.stderr)
+        self.assertEqual(original, path.read_text())
+        self.assertEqual(state["nodes"]["1"]["tip"], self.git("rev-parse", "refs/heads/train/1"))
+        self.assertEqual(1, len(self.pushes()))
+        self.assertFalse(self.calls(["promote"]))
+
+    def test_old_state_does_not_block_different_heads(self):
+        original_head = self.head("good-a")
+        self.train(original_head)
+        path = self.root / ".train/1.json"
+        state = self.state()
+        del state["remote_identity"]
+        original = json.dumps(state)
+        path.write_text(original)
+        self.git("checkout", "-q", "good-a")
+        self.git("commit", "--allow-empty", "-qm", "Fresh train binding")
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.git("rev-parse", original_head + "^{tree}"), self.git("rev-parse", head + "^{tree}"))
+        self.git("checkout", "-q", "main")
+        self.train(head)
+        self.assertEqual(original, path.read_text())
+        self.assertEqual([head], [item["sha"] for item in self.state(2)["heads"]])
+        self.assertEqual(state["nodes"]["1"]["tip"], self.git("rev-parse", "refs/heads/train/1"))
+        self.assertEqual(2, len(self.pushes()))
+        self.assertFalse(self.calls(["promote"]))
 
     def test_changed_remote_creates_new_state(self):
         head = self.head("good-a")

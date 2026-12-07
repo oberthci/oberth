@@ -49,6 +49,7 @@ only run IDs and Git exit codes; raw diagnostics and old push logs are discarded
 Recovery uses those IDs or exact ref/commit matches from `oberth run list`.
 Failed or unknown push exits and ambiguous receipts require inspection.
 Resume never retries a submission; cached verdicts require complete evidence and unchanged fetch/push addresses.
+State without a supported target binding refuses: keep its evidence, make an empty commit, and submit the new SHA. Different heads start a new numbered train without reusing old evidence.
 One client runs per checkout. Keep `.train` until coordination is complete.
 No daemon, server scheduler, retry policy or server change is involved.
 

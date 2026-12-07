@@ -18,8 +18,9 @@ class TrainError(Exception):
     pass
 
 
-def command(*args, cwd=None, check=True):
-    result = subprocess.run(args, cwd=cwd, text=True, errors="surrogateescape", capture_output=True)
+def command(*args, cwd=None, check=True, text=True):
+    result = subprocess.run(args, cwd=cwd, text=text, errors="surrogateescape" if text else None,
+                            capture_output=True)
     if check and result.returncode:
         # Native diagnostics can contain credentials from Git's configured URL.
         raise TrainError(f"{Path(args[0]).name} command failed (exit {result.returncode}). "
@@ -32,9 +33,17 @@ def git(root, *args, **kwargs):
 
 
 def remote_identity(root, remote):
-    addresses = [command("git", "-C", str(root), "remote", "get-url", *options, "--all", remote).stdout
+    addresses = [command("git", "-C", str(root), "remote", "get-url",
+                         *options, "--all", remote, text=False).stdout.hex()
                  for options in ([], ["--push"])]
     return hashlib.sha256(json.dumps(addresses).encode()).hexdigest()
+
+
+def saved_remote_identity(state):
+    binding = state.get("remote_identity")
+    if not isinstance(binding, str) or not re.fullmatch(r"[0-9a-f]{64}", binding):
+        raise TrainError("Train state unsupported. Make an empty commit; submit its SHA. Keep this state.")
+    return binding
 
 
 def serial(path):
@@ -213,7 +222,7 @@ class Train:
         self.save()
 
     def check_remote(self):
-        if self.state["remote_identity"] != remote_identity(self.root, self.state["remote"]):
+        if saved_remote_identity(self.state) != remote_identity(self.root, self.state["remote"]):
             raise TrainError("Train remote changed. Start a new train for this remote.")
 
     def identity(self, node, run):
@@ -372,8 +381,8 @@ def start(root, directory, args, parser):
     for path in paths:
         state = json.loads(path.read_text())
         if (state["base"] == base and state["remote"] == args.remote and state["repo"] == args.repo
-                and state["remote_identity"] == binding
-                and [head["sha"] for head in state["heads"]] == [head["sha"] for head in heads]):
+                and [head["sha"] for head in state["heads"]] == [head["sha"] for head in heads]
+                and saved_remote_identity(state) == binding):
             return path, state
     number = str(1 + (int(paths[0].stem) if paths else 0))
     return directory / (number + ".json"), {
@@ -410,6 +419,7 @@ def main():
                 parser.error("--resume takes a train number and no heads")
             path = directory / (args.resume + ".json")
             state = json.loads(path.read_text())
+            saved_remote_identity(state)
         else:
             path, state = start(root, directory, args, parser)
         train = Train(root, directory, state, path)
