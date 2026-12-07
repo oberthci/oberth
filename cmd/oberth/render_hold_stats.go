@@ -82,6 +82,9 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 		for _, r := range c.Refusals {
 			s += fmt.Sprintf("Refusal %s: %d\n", safeDisplay(r.Reason), r.Count)
 		}
+		for _, r := range c.AbandonReasons {
+			s += fmt.Sprintf("Abandon %s: %d\n", safeDisplay(r.Reason), r.Count)
+		}
 	}
 	s += fmt.Sprintf("Median pickup to resume: %s (%d resumes; %d unknown)\n", statsDuration(c.HoldToResumeSeconds), c.HoldToResumeSamples, c.HoldToResumeUnknown)
 	s += fmt.Sprintf("Estimated time saved: %s total; %s median (%d resumes; %d unknown)\n", statsDuration(c.TimeSavedSeconds), statsDuration(c.MedianTimeSavedSeconds), c.TimeSavedResumes, c.TimeSavedUnknown)

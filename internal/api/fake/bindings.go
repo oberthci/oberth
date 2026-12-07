@@ -41,7 +41,7 @@ func bindAction(b *apicontract.Bindings) {
 	b.RunCancel.Handler = &Handler[apicontract.RunCancelArgs, apicontract.Receipt]{Value: apicontract.Receipt{}}
 	b.RunHoldAbandon.Handler = &Handler[apicontract.RunHoldAbandonArgs, apicontract.Receipt]{Value: apicontract.Receipt{}}
 	b.RunHoldExec.Handler = &Handler[apicontract.RunHoldExecArgs, apicontract.ExecResult]{Value: apicontract.ExecResult{}}
-	b.RunHoldStats.Handler = &Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: apicontract.RunHoldStats{AssistStats: model.AssistStats{Totals: model.AssistStatsCounts{NotOfferedReasons: []model.AssistReasonCount{}, UnrecordedHoldReasons: []model.AssistReasonCount{}, Refusals: []model.AssistReasonCount{}, TimeSavedUnknownReasons: []model.AssistReasonCount{}}, Repositories: []model.AssistRepoStats{}}}}
+	b.RunHoldStats.Handler = &Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: apicontract.RunHoldStats{AssistStats: model.AssistStats{Totals: model.AssistStatsCounts{NotOfferedReasons: []model.AssistReasonCount{}, UnrecordedHoldReasons: []model.AssistReasonCount{}, AbandonReasons: []model.AssistReasonCount{}, Refusals: []model.AssistReasonCount{}, TimeSavedUnknownReasons: []model.AssistReasonCount{}}, Repositories: []model.AssistRepoStats{}}}}
 	b.RunHoldList.Handler = &Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: []model.LiveHold{}}}
 	b.RunPurge.Handler = &Handler[apicontract.RunPurgeArgs, apicontract.Receipt]{Value: apicontract.Receipt{}}
 	b.RunResume.Handler = &Handler[apicontract.RunResumeArgs, apicontract.ResumeResult]{Value: apicontract.ResumeResult{}}

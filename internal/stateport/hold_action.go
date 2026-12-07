@@ -29,6 +29,7 @@ type HoldAction struct {
 	RunID, Step, Kind, NodeID, PodUID string
 	RefusalReason                     string
 	Note                              string
+	Category                          string
 	FailedExit                        *int
 	Revision                          int64
 	Argv                              []string
@@ -98,6 +99,7 @@ type HoldAudit struct {
 	Kind, Step, Reason, NodeID, PodUID string
 	RefusalReason                      string `json:",omitempty"`
 	Note                               string `json:",omitempty"`
+	Category                           string `json:",omitempty"`
 	FailedExit                         *int   `json:",omitempty"`
 	Argc                               int
 	ArgvSHA256                         string
@@ -106,5 +108,5 @@ type HoldAudit struct {
 
 func (q HoldAction) Audit(reason string) HoldAudit {
 	raw, _ := json.Marshal(q.Argv)
-	return HoldAudit{Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
+	return HoldAudit{Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
 }

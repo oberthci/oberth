@@ -119,7 +119,7 @@ func checkAssistEnding(t *testing.T, ending string, pickup bool) {
 	}
 	switch ending {
 	case "abandon":
-		call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Reason: "cannot fix live"})
+		call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID, Reason: "cannot fix live"})
 		if _, err = execute(t.Context(), call, err); err != nil {
 			t.Fatal(err)
 		}

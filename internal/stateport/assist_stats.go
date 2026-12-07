@@ -33,6 +33,7 @@ type assistAccumulator struct {
 	counts                                         model.AssistStatsCounts
 	notOffered, unrecorded, refusals, savedUnknown map[string]int
 	waits, saved                                   []float64
+	abandonReasons                                 map[string]int
 }
 
 // AggregateAssistStats derives totals and repository breakdowns from the same facts.
@@ -61,7 +62,7 @@ func AggregateAssistStats(runs []AssistStatsRun) (model.AssistStatsCounts, []mod
 }
 
 func newAssistAccumulator() *assistAccumulator {
-	return &assistAccumulator{notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, savedUnknown: map[string]int{}}
+	return &assistAccumulator{notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, savedUnknown: map[string]int{}, abandonReasons: map[string]int{}}
 }
 
 func (a *assistAccumulator) add(f AssistStatsRun, holds []model.AssistCycle) {
@@ -135,12 +136,7 @@ func statsKey(c model.AssistCycle) statsCycleKey {
 
 func (a *assistAccumulator) cycleAudits(f AssistStatsRun) map[statsCycleKey]AssistStatsAudit {
 	resumes := map[statsCycleKey]AssistStatsAudit{}
-	released := map[statsCycleKey]bool{}
-	for _, c := range f.Cycles {
-		if c.Outcome == "abandoned" {
-			released[statsKey(c)] = true
-		}
-	}
+	released := map[statsCycleKey]AssistStatsAudit{}
 	for _, v := range f.Audits {
 		if v.RefusalReason != "" {
 			a.refusals[v.RefusalReason]++
@@ -153,16 +149,37 @@ func (a *assistAccumulator) cycleAudits(f AssistStatsRun) map[statsCycleKey]Assi
 		case "exec":
 			a.counts.ExecSessions++
 		case "abandon":
-			released[key] = true
+			// The first audit owns the reason even when a release intent is repeated.
+			if old, ok := released[key]; !ok || v.ID < old.ID {
+				released[key] = v
+			}
 		case "resume":
 			if old, ok := resumes[key]; !ok || v.At.Before(old.At) {
 				resumes[key] = v
 			}
 		}
 	}
-	a.counts.ReleasedHolds += len(released)
+	a.abandonedHolds(f.Cycles, released)
 	a.counts.Resumes += len(resumes)
 	return resumes
+}
+
+func (a *assistAccumulator) abandonedHolds(cycles []model.AssistCycle, released map[statsCycleKey]AssistStatsAudit) {
+	for _, c := range cycles {
+		if c.Outcome == "abandoned" {
+			if key := statsKey(c); released[key].Cycle == nil {
+				released[key] = AssistStatsAudit{}
+			}
+		}
+	}
+	a.counts.ReleasedHolds += len(released)
+	for _, v := range released {
+		category := v.Category
+		if category == "" {
+			category = "unknown"
+		}
+		a.abandonReasons[category]++
+	}
 }
 
 func (a *assistAccumulator) cycles(f AssistStatsRun, holds []model.AssistCycle) {
@@ -272,6 +289,7 @@ func (a *assistAccumulator) result() model.AssistStatsCounts {
 	c.NotOfferedReasons, c.Refusals = reasonCounts(a.notOffered), reasonCounts(a.refusals)
 	c.UnrecordedHoldReasons = reasonCounts(a.unrecorded)
 	c.TimeSavedUnknownReasons = reasonCounts(a.savedUnknown)
+	c.AbandonReasons = reasonCounts(a.abandonReasons)
 	c.HoldToResumeSamples, c.TimeSavedResumes = len(a.waits), len(a.saved)
 	c.HoldToResumeSeconds, c.MedianTimeSavedSeconds = medianSeconds(a.waits), medianSeconds(a.saved)
 	if len(a.saved) > 0 {

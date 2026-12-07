@@ -42,6 +42,7 @@ type AssistStatsCounts struct {
 	ResumedUnknownRuns             int                 `json:"resumed_unknown_runs"`
 	PatchesCaptured                int                 `json:"patches_captured"`
 	ReleasedHolds                  int                 `json:"released_holds"`
+	AbandonReasons                 []AssistReasonCount `json:"abandon_reasons"`
 	ExpiredHolds                   int                 `json:"expired_holds"`
 	Refusals                       []AssistReasonCount `json:"refusals"`
 	HoldToResumeSeconds            *float64            `json:"hold_to_resume_seconds"`

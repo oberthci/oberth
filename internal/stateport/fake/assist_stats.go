@@ -61,7 +61,7 @@ func (f *Runs) statsAudits(q stateport.AssistStatsFilter, facts []stateport.Assi
 		if err := json.Unmarshal([]byte(row.Details), &a.HoldAudit); err != nil {
 			return err
 		}
-		a.At = row.CreatedAt
+		a.ID, a.At = row.ID, row.CreatedAt
 		if i, ok := ids[row.ResourceID]; ok {
 			facts[i].Audits = append(facts[i].Audits, a)
 		}

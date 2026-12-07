@@ -5,7 +5,7 @@ const copy = {
  emptyRepos: ["No repositories yet.", "An operator adds one with oberth repo add."],
  emptyIssues: ["No open issues."], filteredIssues: ["No issues match this filter."],
  pastIssues: ["No issues on this page.", "Choose a filter to start from the newest issues."],
- accepted: ["Request accepted."], cancel: ["Cancel this run?"], abandon: ["Release this held step?"],
+ accepted: ["Request accepted."], cancel: ["Cancel this run?"], abandon: ["Category: outside-container, logs, refused, deadline, guidance, infra or other."],
  emptySteps: ["This run has no planned steps."], emptyLog: ["This step wrote no output."],
  clearRepo: ["Select it again to show all repositories."],
  protocol: ["Server protocol request was refused.", "Reload this page and try again."],
@@ -308,11 +308,16 @@ function releaseActions(view) {
 }
 function action(label, task, view, options = {}) {
  const node = button(label, async () => {
-  if (node.disabled || view.actionPending || (options.question && !confirm(options.question))) return;
+  if (node.disabled || view.actionPending) return;
+  let answer;
+  if (options.input) {
+   answer = prompt(options.question);
+   if (!answer) return;
+  } else if (options.question && !confirm(options.question)) return;
   node.disabled = true; view.actionPending = true;
   for (const other of view.actionButtons || []) if (other !== node) other.disabled = true;
   try {
-   const receipt = await task();
+   const receipt = await task(answer);
    if (view.controller.signal.aborted) return;
    if (options.rerun && receipt.id) navigate("/runs/" + encodeURIComponent(receipt.id));
    else { notice.replaceChildren(empty(copy.accepted), h("p", {}, receipt.warning || "")); view.actionAccepted = true; await refresh(view); }

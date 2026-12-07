@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -20,6 +21,7 @@ type holdRequest struct {
 	actor              actor.Actor
 	run                stateport.Run
 	step, reason, kind string
+	category           string
 	argv               []string
 	timeoutS           int
 	execID             string
@@ -128,6 +130,7 @@ func (s *Service) auditHoldAction(ctx context.Context, q holdRequest, lease hold
 	intent := stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: q.kind, Revision: r.Revision, Argv: q.argv, TimeoutS: q.timeoutS}
 	if q.kind == "abandon" {
 		intent = holdCycleIntent(r, h, "abandon")
+		intent.Category = q.category
 	}
 	if q.kind == "exec" {
 		intent.Kind = "cycle"
@@ -192,7 +195,16 @@ func (s *Service) PrepareRunHoldAbandon(ctx context.Context, c apicontract.Calle
 	if err != nil {
 		return nil, err
 	}
+	switch q.Category {
+	case "outside-container", "logs", "refused", "deadline", "guidance", "infra", "other":
+	default:
+		return nil, bad("category")
+	}
+	if publicerr.CheckMessage(q.Reason, 40) != nil {
+		return nil, bad("reason")
+	}
 	r.step, r.reason, r.kind = q.Step, q.Reason, "abandon"
+	r.category = q.Category
 	return bounded(func(ctx context.Context) (apicontract.Receipt, error) {
 		lease, err := s.holdAction(ctx, r)
 		if err != nil {

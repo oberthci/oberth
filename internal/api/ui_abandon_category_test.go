@@ -1,0 +1,89 @@
+package api_test
+
+import (
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+func runUIActionContract(t *testing.T, scenario string) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("browser script runtime unavailable")
+	}
+	f := setup(t, nil)
+	app := uiRequest(f, "/assets/app.js").Body.String()
+	copy, _, ok := strings.Cut(app, "\nconst main =")
+	if !ok {
+		t.Fatal("copy catalogue missing")
+	}
+	_, action, ok := strings.Cut(app, "function action(")
+	if !ok {
+		t.Fatal("action function missing")
+	}
+	action, _, ok = strings.Cut(action, "function statusScreen(")
+	if !ok {
+		t.Fatal("action boundary missing")
+	}
+	run := uiRequest(f, "/assets/run.js").Body.String()
+	harness := `
+let calls=[], prompts=[], confirms=[], refreshed=0, navigated=[], errors=[], answer=null, approved=true;
+const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(),append(...nodes){this.children.push(...nodes)}});
+const button=(label,click)=>({label,click,disabled:false});
+const time=()=>'',refName=s=>s.replace('refs/heads/',''),empty=()=>null;
+const prompt=question=>{prompts.push(question);return answer},confirm=question=>{confirms.push(question);return approved};
+const call=async(name,args,signal)=>{calls.push({name,args,signal});return {id:'receipt'}};
+const notice={replaceChildren(){}},refresh=async()=>{refreshed++},navigate=path=>navigated.push(path),showError=error=>errors.push(String(error));
+function reset(){calls=[];prompts=[];confirms=[];refreshed=0;navigated=[];errors=[];answer=null;approved=true;return {controller:{signal:{aborted:false}}}}
+const run={id:'12345678',repo:'origin/team/widget',status:'running',ref:'refs/heads/topic'};
+function assert(value,message){if(!value)throw Error(message)}
+`
+	program := copy + harness + "function action(" + action + run + "\n(async()=>{" + scenario + "})().catch(error=>{console.error(error);process.exitCode=1});"
+	if raw, err := exec.CommandContext(t.Context(), node, "-e", program).CombinedOutput(); err != nil {
+		t.Fatal(string(raw), err)
+	}
+}
+
+func TestUIHoldReleaseCategoryFlow(t *testing.T) {
+	runUIActionContract(t, `
+for(const category of [null,'','outside-container','logs','refused','deadline','guidance','infra','other']){
+ const view=reset();answer=category;
+ const region=runActions(view,run,[],[{step:'build',remaining_ms:1000}]);
+ const release=region.children.find(node=>node.label==='Release');
+ await release.click();
+ assert(prompts.length===1&&confirms.length===0,'release must ask for a category in its existing confirmation step');
+ assert(['outside-container','logs','refused','deadline','guidance','infra','other'].every(value=>prompts[0].includes(value)),'category choices missing');
+ if(!category){assert(calls.length===0&&!view.actionPending&&view.actionButtons.every(node=>!node.disabled),'cancelled category dispatched or locked actions');continue}
+ assert(calls.length===1&&calls[0].name==='run_hold_abandon','release must make one request');
+ assert(JSON.stringify(calls[0].args)===JSON.stringify({id:run.id,reason:'web UI',step:'build',category}),'release category or identity lost');
+ assert(calls[0].signal===view.controller.signal&&refreshed===1&&view.actionAccepted,'accepted release lost observation');
+ assert(errors.length===0,'release raised an error');
+}`)
+}
+
+func TestUIActionConfirmationScopes(t *testing.T) {
+	runUIActionContract(t, `
+for(const allow of [false,true]){
+ const view=reset();approved=allow;
+ const region=runActions(view,run,[],[]);await region.children.find(node=>node.label==='Cancel').click();
+ assert(confirms.length===1&&prompts.length===0,'cancel confirmation changed');
+ assert(calls.length===Number(allow),'cancel dispatch changed');
+ if(allow){assert(calls[0].name==='run_cancel'&&JSON.stringify(calls[0].args)===JSON.stringify({id:run.id,reason:'web UI'}),'cancel request changed');assert(refreshed===1&&view.actionAccepted,'cancel observation changed')}
+ else assert(!view.actionPending&&view.actionButtons.every(node=>!node.disabled),'cancelled confirmation locked actions');
+}
+for(const label of ['Rerun','Promote']){
+ const view=reset(),sha='a'.repeat(40);
+ const region=runActions(view,{...run,status:'passed',commit_sha:sha},[{repo:run.repo,default_branch:'refs/heads/main'}],[]);
+ await region.children.find(node=>node.label===label).click();
+ assert(prompts.length===0&&confirms.length===0&&calls.length===1,'ordinary action acquired a prompt or duplicate request');
+ if(label==='Rerun'){
+  assert(calls[0].name==='run_rerun'&&JSON.stringify(calls[0].args)===JSON.stringify({id:run.id,reason:'web UI'}),'rerun request changed');
+  assert(JSON.stringify(navigated)===JSON.stringify(['/runs/receipt'])&&refreshed===0,'rerun successor navigation changed');
+ }else{
+  assert(calls[0].name==='promote'&&JSON.stringify(calls[0].args)===JSON.stringify({repo:run.repo,sha,reason:'web UI'}),'promotion request changed');
+  assert(refreshed===1&&view.actionAccepted&&navigated.length===0,'promotion observation changed');
+ }
+ assert(errors.length===0,'ordinary action raised an error');
+}`)
+}

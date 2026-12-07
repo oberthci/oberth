@@ -20,6 +20,7 @@ func TestUIActionsMakeOneTypedRequest(t *testing.T) {
 			args = map[string]any{"repo": "origin/team/widget", "sha": strings.Repeat("a", 40), "reason": "web UI"}
 		case "run_hold_abandon":
 			args["step"] = "build"
+			args["category"] = "outside-container"
 		}
 		assertSuccess(t, rpc(f, name, args))
 		assertBindingReached(t, f.bindings, name)

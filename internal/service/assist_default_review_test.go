@@ -95,7 +95,7 @@ func controlDefaultHold(t *testing.T, f *fixture, a actor.Actor, action string) 
 		_, err = execute(t.Context(), call, err)
 		return err
 	default:
-		call, err := f.s.PrepareRunHoldAbandon(t.Context(), c, apicontract.RunHoldAbandonArgs{ID: runID})
+		call, err := f.s.PrepareRunHoldAbandon(t.Context(), c, apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID})
 		_, err = execute(t.Context(), call, err)
 		return err
 	}

@@ -186,6 +186,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "category",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "id",
         "Sensitive": false,
         "Position": 1

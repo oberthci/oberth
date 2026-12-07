@@ -68,7 +68,7 @@ func callWithUnknownHoldStep(t *testing.T, f *fixture, action string) error {
 		_, err = execute(t.Context(), call, err)
 		return err
 	default:
-		call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "wrong-template-name"})
+		call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID, Step: "wrong-template-name"})
 		_, err = execute(t.Context(), call, err)
 		return err
 	}

@@ -256,6 +256,14 @@ class GuidanceContract(unittest.TestCase):
                 self.assertIn("blocked", text)
                 self.assertIn("do not abandon", text.lower())
 
+    def test_live_repair_before_unassisted_promotion(self):
+        text = " ".join((ROOT / "internal/api/skills/oberth-ci/references/fix-resume.md").read_text().split())
+        for phrase in ("An assisted run is never promotion evidence", "fix live in the held step",
+                       "resume to learn whether the fix works", "commit the fix and push unassisted",
+                       "Abandon only when the fix needs a change outside the container",
+                       '"category":"outside-container"'):
+            self.assertIn(phrase, text)
+
     def test_reviewer_drifts_are_rejected(self):
         skill = installed_instructions()
         instructions = server_instructions()

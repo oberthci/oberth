@@ -129,7 +129,7 @@ func TestHoldReleaseAuditsExactIdentity(t *testing.T) {
 		}
 		return nil
 	}
-	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Reason: "cannot repair"})
+	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID, Reason: "cannot repair"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestHoldTimingHintsDoNotAuthorizeOrExpire(t *testing.T) {
 	f.offset.Store(int64(48 * time.Hour))
 	called := false
 	f.holds.Stop = func(context.Context, stateport.Run, model.LiveHold) error { called = true; return nil }
-	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID})
+	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestReleaseDoesNotWaitForInspection(t *testing.T) {
 		}
 		go func() { _, err := inspect(t.Context()); done <- err }()
 		<-entered
-		release, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID})
+		release, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -266,7 +266,7 @@ func TestListedNonActionableHoldCanBeAbandoned(t *testing.T) {
 				released++
 				return nil
 			}
-			abandon, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: h.Step, Reason: "cannot resume"})
+			abandon, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID, Step: h.Step, Reason: "cannot resume"})
 			if err != nil {
 				t.Fatal(err)
 			}

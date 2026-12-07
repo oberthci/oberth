@@ -32,7 +32,8 @@ Check exit_code: CLI exit 1 means inspection failed/refused. A lost exec reply m
 inspection exit never resumes
 the original command or proves its fix; explicitly resume and observe its result. Missing original
 command exit metadata is unknown. Do not abandon before resuming; release ends assistance.
-Release holds you will not fix with `oberth run hold release <run> --step <step>`; it never reruns.
+Release with `oberth run hold release <run> --step <step> --category outside-container`;
+it never reruns.
 Idle holds occupy their Pod and run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1200 seconds); default offers use
 assist.default_ttl_seconds (shipped as 1200 seconds). Read the hold list for remaining time

@@ -305,7 +305,7 @@ func TestAssistAbandonInFlightCycleIsImmutable(t *testing.T) {
 		if _, err := acceptHeldDispatch(ctx, q); err != nil {
 			return err
 		}
-		call, err := f.s.PrepareRunHoldAbandon(ctx, apicontract.Caller{Actor: caller()}, apicontract.RunHoldAbandonArgs{ID: runID, Step: h.Step})
+		call, err := f.s.PrepareRunHoldAbandon(ctx, apicontract.Caller{Actor: caller()}, apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID, Step: h.Step})
 		if err != nil {
 			return err
 		}

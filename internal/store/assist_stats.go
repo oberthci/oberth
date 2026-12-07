@@ -164,7 +164,7 @@ func statsAudits(ctx context.Context, tx *sql.Tx, f *stateport.AssistStatsRun, b
 	}
 	// This prefix of assist_audit_cycle seeks to one run. Its natural index
 	// order needs no unbounded sort; aggregation is independent of audit order.
-	rows, err := tx.QueryContext(ctx, `SELECT details,created_at FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? LIMIT ?`, f.Run.ID, b.left())
+	rows, err := tx.QueryContext(ctx, `SELECT id,details,created_at FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? LIMIT ?`, f.Run.ID, b.left())
 	if err != nil {
 		return databaseError(err)
 	}
@@ -172,7 +172,7 @@ func statsAudits(ctx context.Context, tx *sql.Tx, f *stateport.AssistStatsRun, b
 	for rows.Next() {
 		var raw, at string
 		var v stateport.AssistStatsAudit
-		if err = rows.Scan(&raw, &at); err != nil {
+		if err = rows.Scan(&v.ID, &raw, &at); err != nil {
 			return databaseError(err)
 		}
 		if err = json.Unmarshal([]byte(raw), &v.HoldAudit); err != nil {
