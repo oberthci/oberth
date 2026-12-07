@@ -31,6 +31,7 @@ func TestHoldFinalRetryControl(t *testing.T) {
 		{"on failure", &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: wf.RetryPolicyOnFailure}, "{{retries}}", "2", ""},
 		{"always", &wf.RetryStrategy{Limit: new(intstr.FromString("2")), RetryPolicy: wf.RetryPolicyAlways, Expression: " true "}, "{{retries}}", "2", ""},
 		{"default", &wf.RetryStrategy{Limit: new(intstr.FromInt(2))}, "{{retries}}", "2", ""},
+		{"expression default", &wf.RetryStrategy{Limit: new(intstr.FromInt(1)), Expression: "true"}, "{{retries}}", "1", ""},
 		{"on error", &wf.RetryStrategy{RetryPolicy: wf.RetryPolicyOnError, Expression: "lastRetry.exitCode == '7'"}, "0", "0", ""},
 		{"zero", &wf.RetryStrategy{Limit: new(intstr.FromInt(0)), Expression: "lastRetry.exitCode == '7'"}, "0", "0", ""},
 		{"false", &wf.RetryStrategy{Expression: " false ", RetryPolicy: wf.RetryPolicyAlways}, "0", "0", ""},

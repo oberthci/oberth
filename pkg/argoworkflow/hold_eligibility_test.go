@@ -146,10 +146,10 @@ func TestBEligibilityShapeAndRetryClauses(t *testing.T) {
 		}},
 		{"inherited unbounded", func(w *wf.Workflow) { w.Spec.RetryStrategy = &wf.RetryStrategy{} }},
 		{"expression", func(w *wf.Workflow) {
-			w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(1)), Expression: "true"}
+			w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(1)), Expression: "lastRetry.exitCode == '7'"}
 		}},
-		{"Always", func(w *wf.Workflow) {
-			w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: wf.RetryPolicyAlways}
+		{"unknown policy", func(w *wf.Workflow) {
+			w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: "Unrecognized"}
 		}},
 		{"container set", func(w *wf.Workflow) {
 			w.Spec.Templates[0].Container = nil
