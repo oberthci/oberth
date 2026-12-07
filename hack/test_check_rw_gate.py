@@ -1,4 +1,5 @@
 """Exercise the local coder gate against disposable Git repositories."""
+import fnmatch
 import json
 import os
 from pathlib import Path
@@ -200,12 +201,36 @@ class CoderGate(unittest.TestCase):
 
 
 class MakeTargets(unittest.TestCase):
-    def test_existing_targets_include_coder_gate_tests(self):
-        for target in ("test", "check", "lint-selftest"):
+    def test_existing_targets_keep_dispatch(self):
+        for target in ("test", "check", "lint-selftest", "lint", "guards", "store-check"):
             result = subprocess.run(["make", "-n", target], cwd=ROOT, text=True, capture_output=True, timeout=10)
             self.assertEqual(0, result.returncode, result.stderr)
-            self.assertIn("unittest discover -s hack -p test_rw_gate.py", result.stdout)
-            self.assertIn("bash hack/check.sh " + target, result.stdout)
+            self.assertEqual("@bash hack/check.sh " + target, "@" + result.stdout.strip())
+
+    def test_plan_lane_discovers_new_gate_tests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory)
+            log = binary / "calls.jsonl"
+            python = binary / "python3"
+            python.write_text(f"#!{sys.executable}\nimport json, sys\n"
+                              f"with open({str(log)!r}, 'a') as log:\n"
+                              " log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                              "sys.exit(7 if '-s' in sys.argv and sys.argv[sys.argv.index('-s') + 1] == 'hack' else 0)\n")
+            python.chmod(0o755)
+            go = binary / "go"
+            go.write_text("#!/bin/sh\nexit 99\n")
+            go.chmod(0o755)
+            env = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH'],
+                       GOTMPDIR=directory, CHECK_ARTIFACTS=str(binary / 'artifacts'))
+            for target in ("test", "check"):
+                log.write_text("")
+                result = subprocess.run(["make", target], cwd=ROOT, env=env,
+                                        text=True, capture_output=True, timeout=30)
+                self.assertNotEqual(0, result.returncode, result.stdout)
+                calls = [json.loads(line) for line in log.read_text().splitlines()]
+                command = next(args for args in calls if '-s' in args and args[args.index('-s') + 1] == 'hack')
+                self.assertTrue(fnmatch.fnmatch(Path(__file__).name, command[command.index('-p') + 1]))
+                self.assertIn('FAIL (7)', result.stderr)
 
     def test_script_targets_forward_arguments(self):
         for target, argument, expected in (

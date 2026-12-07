@@ -12,7 +12,6 @@ setup:
 	@git config merge.plan-witness.recursive binary
 
 test store-check lint lint-selftest guards check:
-	@case "$@" in test|check|lint-selftest) python3 -I -m unittest discover -s hack -p test_rw_gate.py ;; esac
 	@bash hack/check.sh $@
 
 dev:
