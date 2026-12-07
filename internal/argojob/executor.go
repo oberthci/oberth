@@ -79,6 +79,8 @@ type NativeClients struct {
 }
 
 type Config struct {
+	Events             Events
+	NodeConditions     NodeConditions
 	PatchStore         *assistpatch.Checkpoints
 	OffloadedNodes     OffloadedNodes
 	PatchSecrets       func(context.Context, stateport.Run) ([][]byte, error)

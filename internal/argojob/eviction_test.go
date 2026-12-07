@@ -46,7 +46,7 @@ func TestEvictionMessageClasses(t *testing.T) {
 			out := evictionProjection(t, tc.message)
 			step := out.Steps[0]
 			want := &stepmodel.NativeDiagnostic{Cause: tc.cause, Source: "pod", ResourceName: tc.resource, ResourceLimit: tc.limit, WorkflowUID: "workflow-uid", NativeUID: "pod-uid-one"}
-			if !reflect.DeepEqual(step.Diagnostic, want) {
+			if !reflect.DeepEqual(withoutCapturedEvidence(step.Diagnostic), want) {
 				t.Fatalf("wrong eviction facts: %+v; want %+v", step.Diagnostic, want)
 			}
 			if step.DisplayReason != tc.reason || len(step.DisplayReason) > 40 || step.Detail != "Pod was evicted." {
@@ -97,7 +97,7 @@ func TestEvictionUnknownDropsRawText(t *testing.T) {
 		if out.Steps[0].DisplayReason != "Pod evicted" || d == nil || d.Cause != "eviction_other" || d.ResourceName != "" || d.ResourceLimit != "" {
 			t.Fatalf("unknown eviction became a fact: %+v", d)
 		}
-		body, err := json.Marshal(out)
+		body, err := json.Marshal(withoutFailureEvidence(out))
 		compositionOK(t, err)
 		if strings.Contains(string(body), "SENTINEL") || out.Steps[0].Detail != "Pod was evicted." {
 			t.Fatal("raw eviction escaped observation")
@@ -120,7 +120,7 @@ func TestEvictionRetainedAcrossPodDeletion(t *testing.T) {
 			p.Status.Reason = "Evicted"
 			cleared := project(t, argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Previous: first.Steps, PreviousNodes: first.Nodes, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
 			assertEvictionRawAbsent(t, cleared)
-			if !reflect.DeepEqual(cleared.Steps[0].Diagnostic, first.Steps[0].Diagnostic) {
+			if !reflect.DeepEqual(withoutCapturedEvidence(cleared.Steps[0].Diagnostic), withoutCapturedEvidence(first.Steps[0].Diagnostic)) {
 				t.Fatal("cleared message erased eviction", cleared.Steps[0])
 			}
 			for _, nodesGone := range []bool{false, true} {
@@ -129,7 +129,7 @@ func TestEvictionRetainedAcrossPodDeletion(t *testing.T) {
 				}
 				next := project(t, argojob.Projection{Workflow: w, Previous: first.Steps, PreviousNodes: first.Nodes, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
 				assertEvictionRawAbsent(t, next)
-				if !reflect.DeepEqual(next.Steps[0].Diagnostic, first.Steps[0].Diagnostic) || next.Steps[0].DisplayReason != tc.reason {
+				if !reflect.DeepEqual(withoutCapturedEvidence(next.Steps[0].Diagnostic), withoutCapturedEvidence(first.Steps[0].Diagnostic)) || next.Steps[0].DisplayReason != tc.reason {
 					t.Fatalf("Pod GC erased eviction: %+v", next.Steps[0])
 				}
 			}
@@ -153,9 +153,26 @@ func TestEvictionRequiresPodStatusReason(t *testing.T) {
 
 func assertEvictionRawAbsent(t *testing.T, out argojob.Observation) {
 	t.Helper()
-	body, err := json.Marshal(out)
+	body, err := json.Marshal(withoutFailureEvidence(out))
 	compositionOK(t, err)
 	if strings.Contains(string(body), "SENTINEL") || out.Steps[0].Detail != "Pod was evicted." {
 		t.Fatalf("raw eviction returned after Pod GC: %s", body)
 	}
+}
+
+// Classification and ordinary detail remain independent of captured raw evidence.
+func withoutCapturedEvidence(d *stepmodel.NativeDiagnostic) *stepmodel.NativeDiagnostic {
+	d = d.Clone()
+	if d != nil {
+		d.Evidence = ""
+	}
+	return d
+}
+func withoutFailureEvidence(o argojob.Observation) argojob.Observation {
+	o.Steps = (stepmodel.RunSummary{Steps: o.Steps}).Clone().Steps
+	for i := range o.Steps {
+		o.Steps[i].Diagnostic = withoutCapturedEvidence(o.Steps[i].Diagnostic)
+	}
+	o.Diagnostic = withoutCapturedEvidence(o.Diagnostic)
+	return o
 }

@@ -12,8 +12,10 @@ const (
 )
 
 // NativeDiagnostic carries typed observations, never authority to disclose the
-// native message. The service rebuilds public detail from this finite catalogue.
+// native message. Evidence is captured, redacted failure text, capped at 8 KiB.
+// The service rebuilds public detail from the catalogue and this captured evidence.
 type NativeDiagnostic struct {
+	Evidence              string            `json:"failure_evidence,omitempty"`
 	HoldReportUnavailable bool              `json:"hold_report_unavailable,omitempty"`
 	Cause                 string            `json:"cause,omitempty"`
 	Source                string            `json:"source"`

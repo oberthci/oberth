@@ -76,7 +76,7 @@ func evictionDurable(t *testing.T, tc evictionCase) {
 	}
 	after := project(t, argojob.Projection{Workflow: w, Pods: cache.Pods(w.Name), Previous: saved, Plan: p.View().Plan})
 	assertEvictionRawAbsent(t, after)
-	if after.Steps[0].DisplayReason != tc.reason || !reflect.DeepEqual(after.Steps[0].Diagnostic, before[0].Diagnostic) {
+	if after.Steps[0].DisplayReason != tc.reason || !reflect.DeepEqual(withoutCapturedEvidence(after.Steps[0].Diagnostic), withoutCapturedEvidence(before[0].Diagnostic)) {
 		t.Fatalf("expiry or GC erased eviction: %+v", after.Steps[0])
 	}
 }

@@ -72,7 +72,7 @@ func infrastructureDescription(cause string) string {
 	return ""
 }
 
-// Public detail is rebuilt from typed, allowlisted facts for every caller.
+// Public run detail uses typed facts and the bounded, redacted failure capture.
 // Neither an unscoped actor nor an opaque retained string permits raw disclosure.
 func projectNativeSummary(v *stepmodel.RunSummary) {
 	v.Timing = nil
@@ -94,7 +94,7 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 		if step.Status == stepmodel.StepPassed && stepmodel.NativeWait(step.DisplayReason) {
 			step.DisplayReason, step.Diagnostic = "", nil
 		}
-		step.Detail, step.Diagnostic = projectNativeDetail(step.Detail, step.Diagnostic, step.FinishedAt)
+		step.Detail, step.Diagnostic = projectFailureDetail(step.Detail, step.Diagnostic, step.FinishedAt)
 		step.Detail = credentialDetail(step.DisplayReason, step.Detail)
 		if step.Diagnostic == nil {
 			step.Logs = nil
@@ -113,7 +113,7 @@ func projectNativeSummary(v *stepmodel.RunSummary) {
 }
 
 func projectRunNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, finishedAt *time.Time) (string, *stepmodel.NativeDiagnostic) {
-	detail, safe := projectNativeDetail(opaque, diagnostic, finishedAt)
+	detail, safe := projectFailureDetail(opaque, diagnostic, finishedAt)
 	if diagnostic != nil && diagnostic.HoldReportUnavailable {
 		detail = holdReportDetail(detail, diagnostic)
 		if safe == nil {
@@ -136,6 +136,17 @@ func credentialDetail(reason, detail string) string {
 		return strings.TrimSpace(detail + "\n" + admissioncontract.CredentialUnverifiedRemedy)
 	}
 	return detail
+}
+
+func projectFailureDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, finishedAt *time.Time) (string, *stepmodel.NativeDiagnostic) {
+	detail, safe := projectNativeDetail(opaque, diagnostic, finishedAt)
+	if diagnostic != nil && diagnostic.Evidence != "" {
+		detail = strings.TrimSpace(detail + "\nFailure evidence:\n" + diagnostic.Evidence)
+	}
+	if safe != nil {
+		safe.Evidence = ""
+	}
+	return detail, safe
 }
 
 func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, finishedAt *time.Time) (string, *stepmodel.NativeDiagnostic) {

@@ -41,6 +41,7 @@ type Projection struct {
 	Plan                        admissioncontract.Plan
 	Workflow                    *wf.Workflow
 	Pods                        []*core.Pod
+	Events                      []core.Event
 	Nodes                       []*core.Node
 	Previous                    []stepmodel.RunStep
 	PreviousNodes               []stateport.Node
@@ -88,6 +89,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 	out.Steps = stateport.PlanSteps(plan, out.Steps)
 	finishProjection(&out, w, rows, in.CancellationAccepted)
 	out.Diagnostic = observationDiagnostic(out, w)
+	captureFailureEvidence(&out, in)
 	return out, nil
 }
 

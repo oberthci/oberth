@@ -98,7 +98,11 @@ func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pod
 			}
 		}
 	}
-	return Project(ctx, in)
+	out, err := Project(ctx, in)
+	if err == nil {
+		e.failureEvents(ctx, in, &out)
+	}
+	return out, err
 }
 
 func (e *Executor) cancellationAccepted(ctx context.Context, t *tracking, w *wf.Workflow) (bool, error) {

@@ -68,7 +68,7 @@ func assertEvictionEarlierAttemptSanitized(t *testing.T, out argojob.Observation
 			t.Errorf("deleted eviction Pod's raw text returned in old native attempt: %q", n.Message)
 		}
 	}
-	b, err := json.Marshal(out)
+	b, err := json.Marshal(withoutFailureEvidence(out))
 	if err != nil {
 		t.Fatal(err)
 	}

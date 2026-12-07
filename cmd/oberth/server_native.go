@@ -37,7 +37,7 @@ func (o *serverOwners) nativePart(ctx context.Context) (Part, error) {
 	prepareChild := func(ctx context.Context, v admissioncontract.PreparedView, id int64) (*admissioncontract.PreparedAdmission, error) {
 		return o.wiring.PrepareScheduledChild(ctx, v, id)
 	}
-	o.native = argojob.New(argojob.Config{PatchStore: assistpatch.NewCheckpoints(filepath.Join(filepath.Dir(o.c.config.DatabaseFile), "assist-patches")), AssistSource: func(ctx context.Context, b sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
+	o.native = argojob.New(argojob.Config{Events: o.cluster.Kube.CoreV1().Events(ns), NodeConditions: o.cluster.Kube.CoreV1().Nodes(), PatchStore: assistpatch.NewCheckpoints(filepath.Join(filepath.Dir(o.c.config.DatabaseFile), "assist-patches")), AssistSource: func(ctx context.Context, b sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
 		tree, err := o.cache.SourceTree(ctx, b.Revision)
 		if err != nil {
 			return nil, nil, err
