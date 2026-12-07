@@ -522,6 +522,19 @@ class CheckSpeed(unittest.TestCase):
         env["GOLANGCI_LINT_CACHE"] = str(directory / "caller-cache")
         self.assertEqual(Path(env["GOLANGCI_LINT_CACHE"]), lint())
 
+    def test_warm_lint_cache_still_checks_changed_pipeline(self):
+        directory, env = self.fixture()
+        for changed in (False, True):
+            if changed:
+                (directory / "hack/check.sh").write_text(
+                    (directory / "hack/check.sh").read_text() + "\n# changed pipeline\n")
+            result = subprocess.run(["bash", "hack/check.sh", "lint"], cwd=directory,
+                                    env=env, text=True, capture_output=True, timeout=30)
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        events = [json.loads(line) for line in (directory / "events").read_text().splitlines()]
+        lint = [event for event in events if event["stage"] == "lint"]
+        self.assertEqual(2, len(lint), "warm analysis cache skipped a changed pipeline")
+
     def test_capture_keeps_build_diagnostics_out_of_structured_output(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

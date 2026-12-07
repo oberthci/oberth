@@ -60,6 +60,7 @@ func TestCommittedRunReadsBindSelectionAndFailure(t *testing.T) {
 	s, r := assistFixture(t)
 	for _, filter := range []stateport.RunFilter{
 		{Limit: 3}, {Limit: 1}, {Repositories: []string{}, Limit: 3},
+		{CommitSHA: *r.CommitSHA, Limit: 3}, {CommitSHA: "ffffffffffffffffffffffffffffffffffffffff", Limit: 3},
 		{Repositories: []string{"hidden/team/repo"}, Limit: 3}, {Status: "passed", Limit: 3},
 		{Before: r.Sequence, Limit: 3}, {Cursor: r.ID, Limit: 3}, {Ref: "refs/heads/other", Limit: 3},
 		{Latest: true, Limit: 3}, {LatestRepository: true, Limit: 3},

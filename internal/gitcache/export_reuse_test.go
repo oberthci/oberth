@@ -57,3 +57,45 @@ func closeExportCache(t *testing.T, c *gitcache.Cache) {
 		t.Fatal(err)
 	}
 }
+
+func TestArchiveReuseInvalidatesChangedCommitTreeAndPipeline(t *testing.T) {
+	t.Parallel()
+	f := gittest.New(t)
+	c := f.Cache(t, nil)
+	original := f.Commit
+	f.Git(t, f.Work, "commit", "--allow-empty", "-m", "same tree, new commit")
+	sameTree := f.Git(t, f.Work, "rev-parse", "HEAD")
+	if f.Git(t, f.Work, "rev-parse", original+"^{tree}") != f.Git(t, f.Work, "rev-parse", sameTree+"^{tree}") {
+		t.Fatal("fixture changed the tree")
+	}
+	f.Write(t, "file.txt", []byte("changed source\n"))
+	changedTree := f.CommitFile(t, "changed tree")
+	f.Write(t, ".oberth/build.yaml", []byte("changed pipeline\n"))
+	changedPipeline := f.CommitFile(t, "changed pipeline")
+	f.Git(t, f.Store(), "fetch", f.Work, changedPipeline)
+	paths := map[string]bool{}
+	for _, binding := range f.Bindings(original, sameTree, changedTree, changedPipeline) {
+		stage, err := c.Stage(t.Context(), binding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := stage.Body.(interface{ Name() string }).Name()
+		if paths[path] {
+			t.Fatal("changed input reused an archive", binding.Revision.Commit)
+		}
+		paths[path] = true
+		if err := stage.Body.Close(); err != nil {
+			t.Fatal(err)
+		}
+		again, err := c.Stage(t.Context(), binding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again.Body.(interface{ Name() string }).Name() != path {
+			t.Fatal("identical binding missed the archive")
+		}
+		if err := again.Body.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
