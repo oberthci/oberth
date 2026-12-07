@@ -90,7 +90,7 @@ func (o *holdOwner) waitLocked(paused bool) {
 func (o *holdOwner) expiryTimer() <-chan time.Time {
 	o.mu.Lock()
 	defer o.unlock()
-	if o.rerun != nil {
+	if o.closed || o.rerun != nil {
 		return nil
 	}
 	remaining := o.remainingLocked()

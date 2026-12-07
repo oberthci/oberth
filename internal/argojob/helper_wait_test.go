@@ -280,3 +280,31 @@ func TestHoldPauseBudgetCannotBeRenewed(t *testing.T) {
 		t.Fatal("repeated clock transitions renewed the pause cap")
 	}
 }
+
+func TestClosedHoldDoesNotRearmExpiry(t *testing.T) {
+	o, _, clock := testHoldOwner(t)
+	clock.advance(20 * time.Minute)
+	_, frame, _, release := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "release", Generation: 1})
+	if frame.Type != "closed" || !release {
+		t.Fatal("hold did not enter release", frame)
+	}
+	select {
+	case <-o.done:
+		t.Fatal("release already completed; missing the close/done window")
+	default:
+	}
+	if o.expire() {
+		t.Fatal("released hold changed to expired")
+	}
+	if timer := o.expiryTimer(); timer != nil {
+		t.Fatal("released hold rearmed an elapsed timer")
+	}
+	if timer := o.resumeExpiryTimer(nil); timer != nil {
+		t.Fatal("completion rearmed a released hold")
+	}
+	select {
+	case <-clock.timers:
+		t.Fatal("released hold allocated an expiry timer")
+	default:
+	}
+}
