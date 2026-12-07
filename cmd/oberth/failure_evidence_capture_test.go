@@ -1,0 +1,88 @@
+package main
+
+import (
+	"encoding/json"
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"strings"
+	"testing"
+)
+
+func TestFailureEvidenceHidesReferencedObjectsFromRunReader(t *testing.T) {
+	for _, message := range []string{
+		`admission webhook "other-tenant-policy-SENTINEL" denied the request: secret "other-tenant-release-SENTINEL" is unavailable`,
+		`policy other-tenant-policy-SENTINEL rejected node other-tenant-node-SENTINEL`,
+		`exceeded quota: other-tenant-quota-SENTINEL`,
+		`workflows.argoproj.io/other-tenant-workflow-SENTINEL not found`,
+		`custom resource "other-tenant-resource-SENTINEL" rejected`,
+	} {
+		t.Run(message, func(t *testing.T) {
+			w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: "Pod creation was refused"}}
+			event := core.Event{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: w.UID}, Reason: "FailedCreate", Message: message}
+			assertCapturedFailureSafeForReader(t, w, []core.Event{event}, "other-tenant-")
+		})
+	}
+}
+
+func TestFailureEvidenceHidesCompoundSecretsFromRunReader(t *testing.T) {
+	for _, message := range []string{
+		"password: |\n  SECRET_SENTINEL", "password: [REDACTED] SECRET_SENTINEL", "password: >-\n  SECRET_SENTINEL\n  continuation",
+		`{"password":["first","SECRET_SENTINEL"]}`, `token: {nested: [first, SECRET_SENTINEL]}`,
+		"password\x01=SECRET_SENTINEL", "password:\n  - SECRET_SENTINEL", "password: first SECRET_SENTINEL",
+	} {
+		t.Run(message, func(t *testing.T) {
+			w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: message}}
+			assertCapturedFailureSafeForReader(t, w, nil, "SECRET_SENTINEL")
+		})
+	}
+}
+
+func assertCapturedFailureSafeForReader(t *testing.T, w *wf.Workflow, events []core.Event, hidden string) {
+	t.Helper()
+	reader, run := realServerLogReaderFor(t, starterWorkflow(), "21622162216221622162216221622162")
+	db := reader.owner.c.store
+	binding := nativebinding.RunBinding{Workflow: nativebinding.Object{Namespace: w.Namespace, Name: w.Name, UID: string(w.UID)}, RepositoryID: run.RepositoryID, RunID: run.ID, Revision: sourcecontract.Revision{Repository: run.Repo, Commit: *run.CommitSHA}, Ref: run.Ref, Trigger: string(run.Origin.Trigger), Identity: run.Admission.Digest, SpecSHA256: run.Admission.SpecDigest}
+	if err := db.BindWorkflow(t.Context(), stateport.Action{Actor: run.Origin.Actor}, binding); err != nil {
+		t.Fatal(err)
+	}
+	run, err := db.Run(t.Context(), run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := argojob.Project(t.Context(), argojob.Projection{Workflow: w, Events: events})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.Diagnostic.Evidence, hidden) || strings.Contains(out.Detail, hidden) {
+		t.Fatalf("unsafe capture: %+v; %s", out.Diagnostic, out.Detail)
+	}
+	if err = db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: run.ID, Revision: run.Revision, Status: stepmodel.RunFailed, Diagnostic: out.Diagnostic, Detail: out.Detail}); err != nil {
+		t.Fatal(err)
+	}
+	svc := failedMainLogService(t, reader)
+	upstream, _, _ := strings.Cut(run.Repo, "/")
+	caller := apicontract.Caller{Actor: actor.Actor{Identity: "reader", AuthMethod: "cert", Scope: []string{upstream}}}
+	read, err := svc.PrepareRunGet(t.Context(), caller, apicontract.RunGetArgs{ID: run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	get, err := read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(get)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), hidden) || !strings.Contains(get.Detail, "Failure evidence:") {
+		t.Fatalf("unsafe or missing authorized detail: %s", body)
+	}
+}
