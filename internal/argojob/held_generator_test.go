@@ -2,7 +2,6 @@ package argojob
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -99,16 +98,10 @@ func documentedGeneratorArgv(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for line := range strings.SplitSeq(string(data), "\n") {
-		if !strings.HasPrefix(line, "`run_hold_exec ") || !strings.Contains(line, "generate.py") {
-			continue
-		}
-		var q struct{ Argv []string }
-		if err := json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(line, "`run_hold_exec "), "`.")), &q); err != nil {
-			t.Fatal("invalid documented generator call", err)
-		}
-		return q.Argv
+	const pattern = "cat f > f.tmp && mv f.tmp f"
+	if !strings.Contains(string(data), pattern) {
+		t.Fatal("missing documented in-place generator step")
 	}
-	t.Fatal("missing worked regeneration example")
-	return nil
+	step := strings.NewReplacer("f.tmp", "index.json.tmp", "f", "index.json").Replace(pattern)
+	return []string{"sh", "-c", step + " && python3 generate.py"}
 }
