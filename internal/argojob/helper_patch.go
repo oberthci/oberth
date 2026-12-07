@@ -121,7 +121,8 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 		o.captureReply = &holdCaptureReply{generation: r.Generation, id: r.OperationID, digest: r.ManifestDigest, value: value, err: err}
 	}
 	if err != nil {
-		_ = stream.send(holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Reason: publicerr.Classify(err).Reason()})
+		e := publicerr.Classify(err)
+		_ = stream.send(holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Reason: e.Reason(), Detail: e.Detail, Remedy: e.Remedy()})
 		return
 	}
 	sendPatchValue(stream, value, holdFrame{Type: "exit", Generation: o.generation, OperationID: r.OperationID})
@@ -198,7 +199,8 @@ func (o *holdOwner) sendCaptureReply(r holdRequest, stream *holdStream) {
 		return
 	}
 	if reply.err != nil {
-		frame.Type, frame.Reason = "refused", publicerr.Classify(reply.err).Reason()
+		e := publicerr.Classify(reply.err)
+		frame.Type, frame.Reason, frame.Detail, frame.Remedy = "refused", e.Reason(), e.Detail, e.Remedy()
 		_ = stream.send(frame)
 		return
 	}

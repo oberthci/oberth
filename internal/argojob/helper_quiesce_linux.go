@@ -10,8 +10,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"github.com/oberthci/oberth/internal/assistpatch"
 )
 
 // The wrapper runs in main itself, with main's PID namespace and credentials.
@@ -27,25 +25,23 @@ func quiesceHoldProcesses(ctx context.Context) error {
 		return err
 	}
 	defer proc.Close()
+	remaining := ""
 	for {
 		if ctx.Err() != nil {
-			return assistpatch.Refuse("hold processes remain")
+			return holdProcessFailure("hold processes remain", remaining)
 		}
-		remaining, err := killHoldProcesses(ctx, proc)
+		remaining, err = killHoldProcesses(ctx, proc)
 		if err != nil {
-			if ctx.Err() != nil {
-				return assistpatch.Refuse("hold processes remain")
-			}
-			return assistpatch.Refuse("hold process scan unavailable")
+			return holdProcessFailure("hold process scan unavailable", err.Error())
 		}
-		if !remaining {
+		if remaining == "" {
 			return nil
 		}
 		timer := time.NewTimer(10 * time.Millisecond)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return assistpatch.Refuse("hold processes remain")
+			return holdProcessFailure("hold processes remain", remaining)
 		case <-timer.C:
 		}
 	}
@@ -54,7 +50,7 @@ func quiesceHoldProcesses(ctx context.Context) error {
 func holdProcessTable() (*os.File, error) {
 	proc, err := os.OpenFile("/proc", os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return nil, assistpatch.Refuse("hold process scan unavailable")
+		return nil, holdProcessFailure("hold process scan unavailable", "Container procfs or process ancestry could not be verified.")
 	}
 	var filesystem syscall.Statfs_t
 	valid := syscall.Fstatfs(int(proc.Fd()), &filesystem) == nil && filesystem.Type == procFilesystem
@@ -62,7 +58,7 @@ func holdProcessTable() (*os.File, error) {
 	_, parent, err := holdProcessRecord(proc, "self/stat", os.Getpid())
 	if !valid || err != nil || parent != os.Getppid() {
 		_ = proc.Close()
-		return nil, assistpatch.Refuse("hold process scan unavailable")
+		return nil, holdProcessFailure("hold process scan unavailable", "Container procfs or process ancestry could not be verified.")
 	}
 	return proc, nil
 }
@@ -83,69 +79,77 @@ func holdProtectedProcesses(proc *os.File) (map[int]bool, error) {
 	return protected, nil
 }
 
-func killHoldProcesses(ctx context.Context, proc *os.File) (bool, error) {
+func killHoldProcesses(ctx context.Context, proc *os.File) (string, error) {
 	protected, err := holdProtectedProcesses(proc)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if _, err := proc.Seek(0, 0); err != nil {
-		return false, err
+		return "", err
 	}
-	remaining := false
+	remaining, count := "", 0
 	for {
-		if err := ctx.Err(); err != nil {
-			return false, err
-		}
 		names, err := proc.Readdirnames(128)
 		if errors.Is(err, io.EOF) {
-			return remaining, nil
+			return strings.TrimSuffix(remaining, "; "), nil
 		}
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		for _, name := range names {
 			if err := ctx.Err(); err != nil {
-				return false, err
+				return "", err
 			}
 			live, err := killHoldProcess(ctx, proc, name, protected)
 			if err != nil {
-				return false, err
+				return "", err
 			}
-			remaining = remaining || live
+			if live == "" || count == 8 {
+				continue
+			}
+			remaining += live + "; "
+			count++
 		}
 	}
 }
 
-func killHoldProcess(ctx context.Context, proc *os.File, name string, protected map[int]bool) (bool, error) {
+func killHoldProcess(ctx context.Context, proc *os.File, name string, protected map[int]bool) (string, error) {
 	pid, err := strconv.Atoi(name)
 	if err != nil || pid <= 0 || protected[pid] {
-		return false, nil
+		return "", nil
 	}
-	live, err := holdProcessAlive(ctx, proc, pid)
-	if err != nil || !live {
-		return false, err
+	state, err := holdProcessAlive(ctx, proc, pid)
+	if err != nil || state == "" {
+		return "", err
 	}
 	err = syscall.Kill(pid, syscall.SIGKILL)
 	if err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, syscall.EPERM) {
-		return false, err
+		return "", err
 	}
-	return true, nil
+	signal := "sent"
+	if err != nil {
+		signal = err.Error()
+	}
+	return fmt.Sprintf("pid=%d state=%s signal=%s", pid, state, signal), nil
 }
 
-func holdProcessAlive(ctx context.Context, proc *os.File, pid int) (bool, error) {
+func holdProcessAlive(ctx context.Context, proc *os.File, pid int) (string, error) {
 	state, _, err := holdProcessStat(proc, pid)
 	if holdProcessGone(err) {
-		return false, nil
+		return "", nil
 	}
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	// An exited leader may still have live worker threads. Only skip a TGID
 	// after every task is dead; reaping here would race exec.Cmd.Wait.
 	if state == "Z" || state == "X" {
-		return holdLiveTasks(ctx, proc, pid)
+		live, err := holdLiveTasks(ctx, proc, pid)
+		if err != nil || !live {
+			return "", err
+		}
 	}
-	return true, nil
+	return state, nil
 }
 
 func holdLiveTasks(ctx context.Context, proc *os.File, pid int) (bool, error) {

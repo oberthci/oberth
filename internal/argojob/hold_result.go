@@ -22,6 +22,7 @@ type holdTerminalResult struct {
 	PodUID     string              `json:"pod_uid"`
 	Generation int64               `json:"generation"`
 	Outcome    string              `json:"outcome"`
+	Reason     string              `json:"reason,omitempty"`
 	Result     *model.HoldResult   `json:"result,omitempty"`
 }
 
@@ -35,7 +36,7 @@ func addHoldResultOutput(t *wf.Template) {
 
 func (o *holdOwner) saveResult() {
 	o.mu.Lock()
-	result := holdTerminalResult{PodUID: o.config.uid, Generation: o.generation, Outcome: o.outcome, CPU: o.runtime.cpu}
+	result := holdTerminalResult{PodUID: o.config.uid, Generation: o.generation, Outcome: o.outcome, Reason: o.endReason, CPU: o.runtime.cpu}
 	if receipt, ok := o.results[o.generation]; ok {
 		result.Result = &receipt
 		if receipt.Outcome == "passed" {
@@ -103,7 +104,7 @@ func holdResultValue(t *wf.Template, outputs *wf.Outputs) string {
 }
 
 func (r holdTerminalResult) valid(uid string) bool {
-	if r.PodUID != uid || r.Generation < 1 {
+	if r.PodUID != uid || r.Generation < 1 || len(r.Reason) > 40 {
 		return false
 	}
 	if r.Result != nil && !validHoldResult(*r.Result, r.Generation) {

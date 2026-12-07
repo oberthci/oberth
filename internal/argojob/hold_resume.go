@@ -174,7 +174,7 @@ func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
 	case "hold_source_changed":
 		reason = "captured source changed"
 	case "hold_processes_remain":
-		reason = "hold processes remain"
+		return holdProcessReply(frame)
 	default:
 		return nil
 	}

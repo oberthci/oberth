@@ -35,6 +35,7 @@ type holdFrame struct {
 	Data              []byte             `json:"d,omitempty"`
 	Code              int                `json:"code,omitempty"`
 	Reason            string             `json:"reason,omitempty"`
+	Detail            string             `json:"detail,omitempty"`
 	Refusal           string             `json:"refusal,omitempty"`
 	Checking          bool               `json:"checking,omitempty"`
 	Remedy            string             `json:"remedy,omitempty"`

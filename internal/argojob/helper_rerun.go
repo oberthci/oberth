@@ -131,8 +131,9 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 	o.stopped = make(chan struct{})
 	return false
 }
-func (o *holdOwner) end(signal os.Signal) int {
+func (o *holdOwner) end(signal os.Signal, reason string) int {
 	o.mu.Lock()
+	o.endReason = reason
 	o.closeLocked()
 	active, code := o.active, o.originalExit
 	abandoned := o.abandonedLocked()

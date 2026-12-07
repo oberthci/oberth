@@ -4,10 +4,8 @@ package argojob
 
 import (
 	"context"
-
-	"github.com/oberthci/oberth/internal/assistpatch"
 )
 
 func quiesceHoldProcesses(context.Context) error {
-	return assistpatch.Refuse("hold process scan unavailable")
+	return holdProcessFailure("hold process scan unavailable", "Container process inspection requires Linux procfs.")
 }

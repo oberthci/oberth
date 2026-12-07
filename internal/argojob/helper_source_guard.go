@@ -20,7 +20,8 @@ func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 	ctx, cancel := context.WithTimeout(ctx, min(o.remainingLocked(), 30*time.Second))
 	defer cancel()
 	if err := o.quiesce(ctx); err != nil {
-		return &holdFrame{Type: "refused", Refusal: "hold_processes_remain", Reason: "hold processes remain"}
+		e := publicerr.Classify(err)
+		return &holdFrame{Type: "refused", Refusal: "hold_processes_remain", Reason: e.Reason(), Detail: e.Detail, Remedy: e.Remedy()}
 	}
 	if refusal := o.checkInputs(ctx); refusal != nil {
 		return refusal

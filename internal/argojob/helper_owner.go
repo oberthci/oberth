@@ -43,6 +43,7 @@ type holdOwner struct {
 	activeDone      chan struct{}
 	originalExit    int
 	outcome         string
+	endReason       string
 	children        map[int]*inspection
 	runtime         holdRuntime
 	config          holdConfig
@@ -99,15 +100,18 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 			}
 			_, _ = fmt.Fprintln(diagnostics, "oberth-hold: hold expired")
 			o.outcome = "expired"
-			return o.end(syscall.SIGTERM)
+			return o.end(syscall.SIGTERM, "hold expired")
 		case <-ctx.Done():
-			return o.end(syscall.SIGTERM)
+			_, _ = fmt.Fprintf(diagnostics, "oberth-hold: hold ended: %s\n", ctx.Err())
+			return o.end(syscall.SIGTERM, ctx.Err().Error())
 		case s := <-o.runtime.signals:
 			if !routineHoldSignal(s) {
-				return o.end(s)
+				_, _ = fmt.Fprintf(diagnostics, "oberth-hold: hold ended by signal: %s\n", s)
+				return o.end(s, fmt.Sprintf("signal: %s", s))
 			}
 		case <-o.done:
-			return o.end(syscall.SIGTERM)
+			_, _ = fmt.Fprintln(diagnostics, "oberth-hold: hold released")
+			return o.end(syscall.SIGTERM, "hold released")
 		}
 	}
 }

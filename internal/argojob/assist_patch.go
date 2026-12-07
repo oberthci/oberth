@@ -83,7 +83,9 @@ func patchRPCFailure(f holdFrame, ok bool) error {
 			return retryHoldRefusal(f.Reason, f.Reason)
 		case assistpatch.CaptureReason:
 			return assistpatch.CaptureUnavailable()
-		case "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved", "hold processes remain", "hold process scan unavailable":
+		case "hold processes remain", "hold process scan unavailable":
+			return holdProcessReply(f)
+		case "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved":
 			return assistpatch.Refuse(f.Reason)
 		}
 	}
