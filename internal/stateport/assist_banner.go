@@ -26,9 +26,10 @@ func assistLine(value string, limit int) string {
 
 // AssistBanner renders recorded metadata using audit IDs for command references.
 func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
+	audits = cycleAudits(c, audits)
 	omitted := len(audits) > MaxAssistLogAudits
 	note, failed := "", "unknown (exit code not recorded)"
-	for _, a := range cycleAudits(c, audits) {
+	for _, a := range audits {
 		if a.Cycle.Operation == "resume" || a.Cycle.Operation == "reserve" {
 			if c.Actor == "" {
 				c.Actor = a.Actor
@@ -41,7 +42,7 @@ func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "##### Oberth assist cycle %d (operator %s) #####\n- failed: exit %s\n", c.Sequence, assistLine(c.Actor, 120), failed)
-	matched := cycleAudits(c, audits[max(0, len(audits)-MaxAssistLogAudits):])
+	matched := audits[max(0, len(audits)-MaxAssistLogAudits):]
 	count := assistExecLines(&b, matched, omitted)
 	if omitted || count > 16 {
 		b.WriteString("- exec: additional audit entries omitted\n")
@@ -57,7 +58,7 @@ func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
 func cycleAudits(c model.AssistCycle, audits []HoldAudit) []HoldAudit {
 	var matched []HoldAudit
 	for _, a := range audits {
-		if a.NodeID == c.NodeID && a.PodUID == c.PodUID && a.Cycle != nil && a.Cycle.Generation == c.Generation && a.Cycle.NativeUID == c.NativeUID {
+		if a.Kind != "offer" && a.NodeID == c.NodeID && a.PodUID == c.PodUID && a.Cycle != nil && a.Cycle.Generation == c.Generation && a.Cycle.NativeUID == c.NativeUID {
 			matched = append(matched, a)
 		}
 	}

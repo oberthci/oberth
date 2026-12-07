@@ -158,3 +158,31 @@ func assistExecAuditID(t *testing.T, s *Store, q stateport.HoldAction) int64 {
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT id FROM audit WHERE resource_id=? AND action='run.assist' AND json_extract(details,'$.ArgvSHA256')=? AND json_extract(details,'$.Cycle.Operation')='exec' ORDER BY id LIMIT 1`, q.RunID, q.Audit("").ArgvSHA256).Scan(&id))
 	return id
 }
+
+func TestAssistBannerOfferRowsDoNotConsumeWindow(t *testing.T) {
+	for _, count := range []int{63, 64, 65, 66} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			s, r := assistFixture(t)
+			q := cycleIntent(r, "build", 1)
+			cycleWriteForTest(t, s, "operator", q)
+			offer := offerIntent(r)
+			cycleWriteForTest(t, s, "", offer)
+			receipt := q
+			receipt.Argv, receipt.TimeoutS = nil, 0
+			receipt.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Cycle.NativeUID, Generation: 1, Exit: new(0), ExecSHA256: q.Audit("").ArgvSHA256}
+			for i := 1; i < count; i++ {
+				cycleWriteForTest(t, s, "operator", receipt)
+			}
+			offer.Cycle.Outcome = "expired"
+			cycleWriteForTest(t, s, "", offer)
+			_, banner, err := s.AssistBanner(t.Context(), q)
+			requireOK(t, err)
+			if strings.Contains(banner, "additional audit entries omitted") != (count > stateport.MaxAssistLogAudits) {
+				t.Fatal("offer rows changed the audit truncation claim", count, banner)
+			}
+			if count <= stateport.MaxAssistLogAudits && !strings.Contains(banner, "-> exit 0") {
+				t.Fatal("offer rows displaced the command or its receipt", count, banner)
+			}
+		})
+	}
+}

@@ -42,7 +42,7 @@ func (s *Store) AssistBanner(ctx context.Context, q stateport.HoldAction) (model
 }
 
 const assistBannerIdentitySQL = `SELECT id,details,actor FROM audit WHERE resource_type='run' AND resource_id=?1
- AND action='run.assist' AND json_extract(details,'$.NodeID')=?2 AND json_extract(details,'$.PodUID')=?3
+ AND action='run.assist' AND coalesce(json_extract(details,'$.Kind'),'')!='offer' AND json_extract(details,'$.NodeID')=?2 AND json_extract(details,'$.PodUID')=?3
  AND json_extract(details,'$.Cycle.Generation')=?4 AND json_extract(details,'$.Cycle.NativeUID')=?5`
 
 const assistBannerSQL = `SELECT id,details,actor FROM (` + assistBannerIdentitySQL + ` ORDER BY id DESC LIMIT ?6)

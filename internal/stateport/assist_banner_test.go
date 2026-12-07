@@ -91,3 +91,18 @@ func TestTruncatedBannerDoesNotGuessLegacyExecReceipt(t *testing.T) {
 		}
 	}
 }
+
+func TestAssistBannerIgnoresOfferRowsBeforeLimiting(t *testing.T) {
+	c := model.AssistCycle{NodeID: "build", PodUID: "pod", NativeUID: "native", Generation: 1}
+	var audits []stateport.HoldAudit
+	for range stateport.MaxAssistLogAudits {
+		audits = append(audits, stateport.HoldAudit{NodeID: c.NodeID, PodUID: c.PodUID, Cycle: &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: c.NativeUID, Generation: c.Generation}})
+	}
+	before := stateport.AssistBanner(c, audits)
+	for _, outcome := range []string{"", "expired"} {
+		audits = append(audits, stateport.HoldAudit{Kind: "offer", NodeID: c.NodeID, PodUID: c.PodUID, Cycle: &stateport.AssistCycleChange{Operation: "offer", NativeUID: c.NativeUID, Generation: c.Generation, Outcome: outcome}})
+	}
+	if got := stateport.AssistBanner(c, audits); got != before {
+		t.Fatal("offer receipts changed the displayed audit window", got, before)
+	}
+}
