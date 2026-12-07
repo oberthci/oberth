@@ -42,13 +42,13 @@ deterministic failures: green halves of a red parent are reported as an
 unresolved interaction, never as individual culprits or a clean combination.
 
 `.train/N.json` stores tips, run IDs, verdicts and the bisect graph atomically.
-Repeating the same base, ordered SHAs, remote and repository reuses its state.
+Repeating the same base, ordered SHAs, remote addresses and repository reuses its state.
 Use `--resume N` after interruptions or wait timeouts; it reuses saved verdicts
 and observes existing runs. Private (0600) `.train/*.push.json` receipts store
 only run IDs and Git exit codes; raw diagnostics and old push logs are discarded.
 Recovery uses those IDs or exact ref/commit matches from `oberth run list`.
 Failed or unknown push exits and ambiguous receipts require inspection.
-Resume never retries a submission; cached verdicts require complete evidence.
+Resume never retries a submission; cached verdicts require complete evidence and unchanged fetch/push addresses.
 One client runs per checkout. Keep `.train` until coordination is complete.
 No daemon, server scheduler, retry policy or server change is involved.
 

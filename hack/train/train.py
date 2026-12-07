@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,12 @@ def command(*args, cwd=None, check=True):
 
 def git(root, *args, **kwargs):
     return command("git", "-C", str(root), *args, **kwargs).stdout.strip()
+
+
+def remote_identity(root, remote):
+    addresses = [git(root, "remote", "get-url", *options, "--all", remote)
+                 for options in ([], ["--push"])]
+    return hashlib.sha256(json.dumps(addresses).encode()).hexdigest()
 
 
 def serial(path):
@@ -205,7 +212,12 @@ class Train:
         node["run"] = runs.pop()
         self.save()
 
+    def check_remote(self):
+        if self.state["remote_identity"] != remote_identity(self.root, self.state["remote"]):
+            raise TrainError("Train remote changed. Start a new train for this remote.")
+
     def identity(self, node, run):
+        self.check_remote()
         if (not isinstance(run, dict) or run.get("id") != node["run"] or run.get("commit_sha") != node["tip"]
                 or run.get("ref") != "refs/heads/train/" + node["name"]
                 or type(run.get("assist_count")) is not int or run["assist_count"] != 0):
@@ -245,6 +257,7 @@ class Train:
                 "failed_steps": failures, "reason": run.get("display_reason", "")}
 
     def run_nodes(self, nodes):
+        self.check_remote()
         for node in nodes:
             self.build(node)
         pending = [node for node in nodes if not node.get("pushing")]
@@ -353,16 +366,19 @@ def start(root, directory, args, parser):
     for head in args.heads:
         git(root, "cat-file", "-e", head + "^{commit}")
     heads = ordered(root, base, args.heads)
+    binding = remote_identity(root, args.remote)
     paths = sorted((path for path in directory.glob("*.json") if path.stem.isdigit()),
                    key=lambda path: int(path.stem), reverse=True)
     for path in paths:
         state = json.loads(path.read_text())
         if (state["base"] == base and state["remote"] == args.remote and state["repo"] == args.repo
+                and state["remote_identity"] == binding
                 and [head["sha"] for head in state["heads"]] == [head["sha"] for head in heads]):
             return path, state
     number = str(1 + (int(paths[0].stem) if paths else 0))
     return directory / (number + ".json"), {
         "number": number, "base": base, "remote": args.remote, "repo": args.repo,
+        "remote_identity": binding,
         "heads": heads, "nodes": {}, "roots": []}
 
 

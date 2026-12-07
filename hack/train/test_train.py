@@ -564,6 +564,40 @@ class TrainTests(unittest.TestCase):
         self.assertEqual(1, len(self.calls(["run", "wait"])))
         self.assertFalse((self.root / ".train/2.json").exists())
 
+    def test_changed_remote_invalidates_saved_evidence(self):
+        head = self.head("good-a")
+        self.train(head)
+        self.git("remote", "set-url", "--push", "oberth", str(self.directory / "elsewhere.git"))
+        result = self.train("--resume", "1", "--promote", code=2)
+        self.assertIn("Train remote changed", result.stderr)
+        self.assertEqual(1, len(self.pushes()))
+        self.assertFalse(self.calls(["promote"]))
+
+    def test_changed_remote_creates_new_state(self):
+        head = self.head("good-a")
+        self.train(head)
+        self.git("remote", "set-url", "oberth", str(self.directory / "elsewhere.git"))
+        # A fresh submission selects a fresh state through the existing start key.
+        with patch.dict(os.environ, self.env, clear=True):
+            args = API["argparse"].Namespace(heads=[head], remote="oberth", repo="", main="main")
+            path, _ = API["start"](self.root, self.root / ".train", args, API["argparse"].ArgumentParser())
+        self.assertEqual("2.json", path.name)
+
+    def test_changed_commit_and_pipeline_invalidate_saved_verdict(self):
+        head = self.head("good-a")
+        self.train(head)
+        self.git("checkout", "-q", "good-a")
+        self.git("commit", "--allow-empty", "-qm", "Same tree, different commit")
+        same_tree = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.git("rev-parse", head + "^{tree}"),
+                         self.git("rev-parse", same_tree + "^{tree}"))
+        self.git("checkout", "-q", "main")
+        self.train(same_tree)
+        pipeline = self.head("pipeline", ".oberth/build.yaml", "new pipeline\n")
+        self.train(pipeline)
+        self.assertEqual(3, len(self.pushes()))
+        self.assertEqual(3, len(self.calls(["run", "wait"])))
+
     def test_red_never_promotes_even_with_approval(self):
         bad = self.head("bad-1")
         self.train("--promote", "--bisect", bad, code=1)
