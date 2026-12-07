@@ -57,8 +57,12 @@ func TestAssistResumeRetainsBeforeDispatch(t *testing.T) {
 		return transport(ctx, q)
 	}
 	compositionOK(t, argojob.New(f.config).HoldResume(t.Context(), f.request))
-	if runs.cycleReads != 2 || runs.bannerReads != 1 {
-		t.Fatal("cycle was reread for retained banner", runs.cycleReads, runs.bannerReads)
+	// Each live readiness fence now reads the exact durable cycle as well.
+	if runs.cycleReads != 4 {
+		t.Fatal("cycle readiness or ownership fence was skipped", runs.cycleReads)
+	}
+	if runs.bannerReads != 1 {
+		t.Fatal("retained banner was reread", runs.bannerReads)
 	}
 	h := f.request.Hold
 	entry := runlog.ContainerLog{NodeID: h.NodeID, Step: h.Step, PodUID: h.PodUID, PodName: h.PodName, Namespace: f.request.Binding.Workflow.Namespace, Container: "main", Main: true, FinalExit: new(0)}
