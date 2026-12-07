@@ -14,10 +14,16 @@ f=$1
 errs=0
 miss() { echo "MISSING: $1"; errs=$((errs + 1)); }
 
+# Share heading recognition between section counts, commit entries and gate runs.
+HEADINGS='
+    function heading(s) {
+        if (s !~ /^#+[ \t]/ && s !~ /^[A-Z][A-Z0-9 \/-]*:?[ \t]*$/) return ""
+        sub(/^#+[ \t]*/, "", s); sub(/:[ \t]*$/, "", s); sub(/[ \t]*$/, "", s)
+        return tolower(s)
+    }'
 section_lines() { # non-blank lines under the first exact heading named by $1
-    awk -v want="$1" '
-        function heading(s) { return s ~ /^#+[ \t]/ || s ~ /^[A-Z][A-Z0-9 \/-]*:?[ \t]*$/ }
-        heading($0) { h = tolower($0); sub(/^#+[ \t]*/, "", h); sub(/:[ \t]*$/, "", h); sub(/[ \t]*$/, "", h); on = (!seen && h == want); if (on) seen = 1; next }
+    awk -v want="$1" "$HEADINGS"'
+        heading($0) != "" { on = (!seen && heading($0) == want); if (on) seen = 1; next }
         /^[A-Z][A-Z0-9 \/-]*:/ { next }
         on && NF { n++ }
         END { print n + 0 }' "$f"
@@ -30,29 +36,38 @@ head_sha=$(grep -m1 -E '^HEAD: [0-9a-f]{7,40}( |$)' "$f" | awk '{print $2}' || t
 for s in "commits" "blast radius" "controls" "triz" "gates"; do
     [ "$(section_lines "$s")" -gt 0 ] || miss "non-empty section '$(echo "$s" | tr '[:lower:]' '[:upper:]')'"
 done
-awk '
-    /^#+[ \t]/ || /^[A-Z][A-Z0-9 \/-]*(:|$)/ {
-        h=$0; sub(/^#+[ \t]*/, "", h); sub(/:[ \t]*$/, "", h); sub(/[ \t]*$/, "", h)
-        on=(h == "COMMITS"); next
-    }
+awk "$HEADINGS"'
+    heading($0) != "" { on=(heading($0) == "commits"); next }
     on && /^[-* ]*[0-9a-f]+[ :]/ {
         s=$0; sub(/^[-* ]*/, "", s); sub(/[ :].*$/, "", s)
         if (length(s) >= 7 && length(s) <= 40) found=1
     }
     END { exit !found }' "$f" || miss "a commit line '<sha> <subject>' in COMMITS"
-grep -qE '^(PASS|FAIL) [a-z-]+ [0-9]+([.][0-9]+)?s$' "$f" || miss "rw-gate.sh step lines (PASS/FAIL step seconds)"
-result=$(grep -E '^RESULT: (PASS|FAIL)$' "$f" | tail -n 1 || true)
-[ -n "$result" ] || miss "rw-gate.sh 'RESULT: PASS|FAIL' line (a DRY-RUN result does not count)"
-
-if [ -n "$result" ]; then
-    case $result in "RESULT: PASS") ;; *) miss "report needs 'RESULT: PASS' (last gate: $result)" ;; esac
-    if grep -qE '^FAIL [a-z-]+ ' "$f"; then miss "report contains a failed gate step"; fi
-    gate_head=$(sed -nE 's/^GATE: head=([0-9a-f]{40}) .*/\1/p' "$f" | tail -n 1)
-    [ -n "$gate_head" ] || miss "rw-gate.sh GATE: head=<sha> metadata"
-    if [ -n "$head_sha" ]; then
-        case $gate_head in "$head_sha"*) ;; *) miss "gate RESULT head $gate_head is not the reported HEAD $head_sha" ;; esac
-    fi
-fi
+# A result belongs only to steps after its own GATE header, inside GATES.
+# Starting another run invalidates the previous result until that run completes.
+gate_errors=$(awk -v report_head="$head_sha" "$HEADINGS"'
+    heading($0) != "" { in_gates=(heading($0) == "gates"); next }
+    !in_gates { next }
+    /^GATE:/ {
+        runs++; gate_head=""; steps=0; failed=0; result=""
+        if ($2 ~ /^head=[0-9a-f]+$/ && length($2) == 45) gate_head=substr($2, 6)
+        next
+    }
+    /^(PASS|FAIL) [a-z-]+ [0-9]+([.][0-9]+)?s$/ {
+        if (runs) { steps++; if ($1 == "FAIL" || result != "") failed=1 }
+        next
+    }
+    /^RESULT: (PASS|FAIL)$/ { if (runs) result=$2; next }
+    END {
+        if (!runs || gate_head == "") print "MISSING: rw-gate.sh GATE: head=<sha> metadata"
+        if (!steps) print "MISSING: rw-gate.sh step lines (PASS/FAIL step seconds) in last run"
+        if (result == "") print "MISSING: completed last gate run with RESULT: PASS|FAIL (a DRY-RUN result does not count)"
+        else if (result != "PASS") print "MISSING: report needs RESULT: PASS (last gate: " result ")"
+        if (failed) print "MISSING: report contains a failed gate step in last run"
+        if (report_head != "" && index(gate_head, report_head) != 1)
+            print "MISSING: gate RESULT head " gate_head " is not the reported HEAD " report_head
+    }' "$f")
+if [ -n "$gate_errors" ]; then printf '%s\n' "$gate_errors"; errs=$((errs + 1)); fi
 
 if [ "$errs" -gt 0 ]; then echo "REPORT-CHECK: FAIL ($errs) $f"; exit 1; fi
 echo "REPORT-CHECK: PASS $f"

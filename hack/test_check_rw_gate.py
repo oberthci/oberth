@@ -300,6 +300,20 @@ class Reports(unittest.TestCase):
                 self.assertEqual(1, result.returncode, result.stdout)
                 self.assertIn("MISSING:", result.stdout)
 
+    def test_gate_result_belongs_to_completed_last_run(self):
+        current = "c" * 40
+        header = f"GATE: head={current} base={'b' * 40} logs=local\n"
+        report = self.VALID.replace("HEAD: " + "a" * 40, "HEAD: " + current)
+        for tail in (header + "PASS tree-clean 0s\n",
+                     header + "RESULT: PASS\n",
+                     header + "FAIL race 1s\nRESULT: PASS\n",
+                     "GATE: head=" + "d" * 40 + " base=local logs=local\nPASS race 1s\nRESULT: PASS\n"):
+            with self.subTest(tail=tail):
+                result = self.check_report(report + tail)
+                self.assertEqual(1, result.returncode, result.stdout)
+        result = self.check_report(report + header + "PASS race 1s\nRESULT: PASS\n")
+        self.assertEqual(0, result.returncode, result.stdout)
+
     def test_unreadable_report(self):
         result = subprocess.run(["bash", str(CHECK), "/no/such/report"], text=True, capture_output=True, timeout=10)
         self.assertNotEqual(0, result.returncode)
