@@ -326,6 +326,10 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 	pending := false
 	pass := terminalHoldScan{tracking: t, workflow: w, remaining: terminalHoldLookupAllowance}
 	for _, n := range terminalHoldNodes(t, w) {
+		key := terminalHoldIdentity(n)
+		if t.terminalHoldChecks[key].lostReported {
+			continue
+		}
 		if err := ctx.Err(); err != nil {
 			return !e.terminalHoldsChecked(t, w, pods), errors.Join(result, err)
 		}
@@ -343,7 +347,7 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: t.binding.RunID, Step: nodePath(w, n), NodeID: n.ID}, State: "unknown"}
 		if p == nil {
 			h.State = "lost"
-			result = errors.Join(result, e.config.Reporter.HoldResult(ctx, h))
+			result = errors.Join(result, e.reportLostHold(ctx, t, key, h))
 			continue
 		}
 		h.PodUID, h.PodName = string(p.UID), p.Name
@@ -356,4 +360,18 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 	// Deferred refreshes retain their prior result; only unchecked identities
 	// must delay the first terminal publication.
 	return !e.terminalHoldsChecked(t, w, pods), result
+}
+
+// A failed publication retries without another Pod GET; success is final.
+func (e *Executor) reportLostHold(ctx context.Context, t *tracking, key string, h model.LiveHold) error {
+	if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
+		return err
+	}
+	check := t.terminalHoldChecks[key]
+	check.lostReported = true
+	if t.terminalHoldChecks == nil {
+		t.terminalHoldChecks = map[string]terminalHoldCheck{}
+	}
+	t.terminalHoldChecks[key] = check
+	return nil
 }

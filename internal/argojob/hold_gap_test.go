@@ -123,13 +123,15 @@ func checkTerminalFallbackBound(t *testing.T, count int) {
 	f.config.Cache.(*nativefake.Cache).PodObjects = nil
 	checked := map[string]int{}
 	gets := 0
+	reports := map[string]int{}
 	f.config.Pods = terminalLookupPods{Pods: f.pods, get: func(name string) (*core.Pod, error) {
 		gets++
 		checked[names[name]]++
 		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, name)
 	}}
 	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
-		if checked[h.NodeID] == 0 {
+		reports[h.NodeID]++
+		if h.State != "lost" || checked[h.NodeID] == 0 {
 			t.Fatal("allowance exhaustion reported unchecked identity lost", h.NodeID)
 		}
 		return nil
@@ -150,14 +152,20 @@ func checkTerminalFallbackBound(t *testing.T, count int) {
 	if len(checked) != count || gets != count {
 		t.Fatal("terminal lookups starved nodes or repeated before retry interval", len(checked), gets, count)
 	}
-	// Once the interval elapses, every identity must remain eligible, fairly.
+	// Fulfilled attempts with an authoritative NotFound are final, even
+	// after several retry intervals while sibling steps keep the run active.
 	for range (count + 7) / 8 {
 		now = now.Add(2 * time.Second)
 		e.ProcessForTest(t.Context(), w.Name)
 	}
+	assertMissingHoldCounts(t, checked, reports)
+}
+
+func assertMissingHoldCounts(t *testing.T, checked, reports map[string]int) {
+	t.Helper()
 	for id, n := range checked {
-		if n != 2 {
-			t.Fatal("retry starved or repeated terminal identity", id, n)
+		if n != 1 || reports[id] != 1 {
+			t.Fatal("missing terminal identity was looked up or reported again", id, n, reports[id])
 		}
 	}
 }
@@ -174,9 +182,6 @@ func TestTerminalFallbackRetriesLateReceipt(t *testing.T) {
 	gets, expired := 0, false
 	f.config.Pods = terminalLookupPods{Pods: f.pods, get: func(name string) (*core.Pod, error) {
 		gets++
-		if gets == 1 {
-			return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, name)
-		}
 		return f.pods.Object.DeepCopy(), nil
 	}}
 	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
@@ -235,5 +240,40 @@ func TestTerminalFallbackExhaustionDefersFinish(t *testing.T) {
 	e.ProcessForTest(t.Context(), w.Name)
 	if gets != 16 || finished != 1 {
 		t.Fatal("checked terminal identities did not finish", gets, finished)
+	}
+}
+
+func TestMissingFulfilledHoldRetriesReportWithoutLookup(t *testing.T) {
+	f := liveResume(t)
+	w := f.config.Workflows.(*nativefake.Workflows).Object
+	n := w.Status.Nodes[f.request.Hold.NodeID]
+	n.Phase = wf.NodeFailed
+	w.Status.Nodes[n.ID] = n
+	f.config.Cache.(*nativefake.Cache).PodObjects = nil
+	now := f.config.Now()
+	f.config.Now = func() time.Time { return now }
+	gets, reports := 0, 0
+	f.config.Pods = terminalLookupPods{Pods: f.pods, get: func(name string) (*core.Pod, error) {
+		gets++
+		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, name)
+	}}
+	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
+		reports++
+		if h.State != "lost" {
+			t.Fatal("missing fulfilled hold not reported lost", h)
+		}
+		if reports == 1 {
+			return fmt.Errorf("report temporarily unavailable")
+		}
+		return nil
+	}
+	e := argojob.New(f.config)
+	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+	for range 6 {
+		e.ProcessForTest(t.Context(), w.Name)
+		now = now.Add(3 * time.Second)
+	}
+	if gets != 1 || reports != 2 {
+		t.Fatal("missing Pod was polled or successful lost report repeated", gets, reports)
 	}
 }

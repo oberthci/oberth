@@ -21,9 +21,10 @@ type terminalHoldScan struct {
 }
 
 type terminalHoldCheck struct {
-	at  time.Time
-	pod *core.Pod
-	err error
+	at           time.Time
+	pod          *core.Pod
+	err          error
+	lostReported bool
 }
 
 // A node ID identifies the physical native attempt within this bound Workflow.
@@ -70,7 +71,8 @@ func (e *Executor) terminalHoldPod(ctx context.Context, pass *terminalHoldScan, 
 	}
 	key, now := terminalHoldIdentity(n), e.config.Now()
 	previous, checked := pass.tracking.terminalHoldChecks[key]
-	if checked && now.Before(previous.at.Add(terminalHoldRetryInterval)) {
+	// An authoritative absence is final only for these fulfilled attempts.
+	if checked && (previous.pod == nil && previous.err == nil || now.Before(previous.at.Add(terminalHoldRetryInterval))) {
 		return previous.pod, false, previous.err
 	}
 	if pass.remaining == 0 {
