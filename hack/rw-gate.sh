@@ -5,6 +5,9 @@
 # Portable to macOS bash 3.2 and Linux.
 set -euo pipefail
 
+# Keep host Git configuration out of setup and every step descendant.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
 usage() { echo "usage: $0 <worktree> <base-sha> [--dry-run]" >&2; exit 2; }
 DRY=0 WT="" BASE=""
 for a in "$@"; do
@@ -66,6 +69,7 @@ export GOFLAGS='-p=2 -buildvcs=false'
 LOGS="$CACHE/logs"
 if [ "$DRY" = 1 ]; then
     printf 'cd %q\n' "$WT"
+    printf 'export GIT_CONFIG_GLOBAL=%q GIT_CONFIG_NOSYSTEM=%q\n' "$GIT_CONFIG_GLOBAL" "$GIT_CONFIG_NOSYSTEM"
     printf 'export GOTMPDIR=%q GOLANGCI_LINT_CACHE=%q GOFLAGS=%q\n' "$GOTMPDIR" "$GOLANGCI_LINT_CACHE" "$GOFLAGS"
     printf 'mkdir -p "$GOTMPDIR" "$GOLANGCI_LINT_CACHE"\n'
 else

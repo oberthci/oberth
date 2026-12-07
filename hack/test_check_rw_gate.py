@@ -168,7 +168,8 @@ class CoderGate(unittest.TestCase):
         self.assertIn(["go", "test", "-race", "-count=1", "./p"], [shlex.split(line) for line in lines])
         for fragment in ("make lint", "go test ./internal/api -run Budget",
                          "-s agent -p test_guidance.py", "-s hack -p test_docs.py",
-                         "hack/plans/parity.py --check", "--attribution", "GOTMPDIR=", "GOLANGCI_LINT_CACHE="):
+                         "hack/plans/parity.py --check", "--attribution", "GOTMPDIR=", "GOLANGCI_LINT_CACHE=",
+                         "export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1"):
             self.assertIn(fragment, result.stdout)
         self.assertNotIn("RESULT:", result.stdout)
         self.assertFalse((self.repo / ".cache").exists())
@@ -186,7 +187,7 @@ class CoderGate(unittest.TestCase):
         self.assertIn("FAIL package-selection", result.stdout)
         self.assertIn("RESULT: FAIL", result.stdout)
 
-    def fake_environment(self, fail="", lint_version=None):
+    def fake_environment(self, fail="", lint_version=None, probe_git=False):
         pin = (ROOT / "hack/lint-version").read_text().strip().removeprefix("v")
         lint_version = pin if lint_version is None else lint_version
         for name in ("Makefile", "hack/check.sh", "hack/steps.sh", "hack/lint-version", "go.mod"):
@@ -195,9 +196,18 @@ class CoderGate(unittest.TestCase):
         binary = Path(self.tmp) / "bin"
         binary.mkdir()
         log = Path(self.tmp) / "commands.jsonl"
-        body = (f"#!{sys.executable}\nimport json, os, pathlib, sys\n"
+        probe = ("observed = [subprocess.run(['git', 'config', '--get', key], capture_output=True).returncode\n"
+                 "            for key in ('rwgate.host-global', 'rwgate.host-system', 'rwgate.local')]\n"
+                 f"with open({str(Path(self.tmp) / 'git-probes.jsonl')!r}, 'a') as probe_log:\n"
+                 " probe_log.write(json.dumps([pathlib.Path(sys.argv[0]).name, sys.argv[1:], observed,\n"
+                 "                  os.environ.get('GIT_CONFIG_GLOBAL'), os.environ.get('GIT_CONFIG_NOSYSTEM')]) + '\\n')\n"
+                 "if observed != [1, 1, 0]:\n"
+                 " print('host git configuration leaked or local configuration lost', file=sys.stderr); sys.exit(17)\n"
+                 ) if probe_git else ""
+        body = (f"#!{sys.executable}\nimport json, os, pathlib, subprocess, sys\n"
                 "if any('rw_gate.py' in a for a in sys.argv) or '-c' in sys.argv:\n"
                 f" os.execv({sys.executable!r}, [{sys.executable!r}, *sys.argv[1:]])\n"
+                f"{probe}"
                 f"with open({str(log)!r}, 'a') as log:\n"
                 " log.write(json.dumps([pathlib.Path(sys.argv[0]).name, sys.argv[1:], "
                 "os.environ['GOTMPDIR'], os.environ['GOLANGCI_LINT_CACHE'], os.environ.get('GOFLAGS', '')]) + '\\n')\n"
@@ -211,6 +221,33 @@ class CoderGate(unittest.TestCase):
             (binary / tool).chmod(0o755)
         return dict(os.environ, PATH=str(binary) + os.pathsep + os.environ["PATH"],
                     GOLANGCI_LINT=str(binary / "golangci-lint")), log
+
+    def test_every_step_ignores_host_git_config_and_keeps_local_config(self):
+        self.write("p/a.go", "package p\n")
+        self.commit("Package")
+        env, _ = self.fake_environment(probe_git=True)
+        planted = Path(self.tmp) / "global.gitconfig"
+        system = Path(self.tmp) / "system.gitconfig"
+        for path, key in ((planted, "rwgate.host-global"), (system, "rwgate.host-system")):
+            subprocess.run(["git", "config", "--file", str(path), key, "planted"], check=True)
+        self.git("config", "--local", "rwgate.local", "retained")
+        env.update(GIT_CONFIG_GLOBAL=str(planted), GIT_CONFIG_SYSTEM=str(system), GIT_CONFIG_NOSYSTEM="0")
+        for key in ("rwgate.host-global", "rwgate.host-system"):
+            control = subprocess.run(["git", "config", "--get", key], cwd=self.repo, env=env,
+                                     text=True, capture_output=True, timeout=10)
+            self.assertEqual("planted", control.stdout.strip(), control.stderr)
+        result = self.gate(env=env)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        probes = [json.loads(line) for line in (Path(self.tmp) / "git-probes.jsonl").read_text().splitlines()]
+        self.assertEqual(9, len(probes))
+        for tool, args, observed, global_path, no_system in probes:
+            with self.subTest(tool=tool, args=args):
+                self.assertEqual([1, 1, 0], observed)
+                self.assertEqual("/dev/null", global_path)
+                self.assertEqual("1", no_system)
+        for path in (planted, system):
+            value = subprocess.check_output(["git", "config", "--file", str(path), "--get-regexp", "^rwgate\\."], text=True)
+            self.assertIn("planted", value)
 
     def test_steps_use_private_caches_and_continue_after_failure(self):
         self.write("p/a.go", "package p\n")
