@@ -2,6 +2,7 @@ package client
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -33,6 +34,15 @@ func (w rpcExchange) toolRequest(name string, input json.RawMessage) ([]byte, er
 		if strings.EqualFold(key, "name") || strings.EqualFold(key, "arguments") {
 			delete(params, key)
 		}
+	}
+	if !w.bridge {
+		meta := w.request.Metadata().Meta
+		if meta == nil {
+			meta = apicontract.ClientMetadata()
+		}
+		host, _ := os.Hostname()
+		meta[apicontract.ClientHostMeta], _ = json.Marshal(shortIssueHost(host))
+		params["_meta"], _ = json.Marshal(meta)
 	}
 	params["name"], _ = json.Marshal(name)
 	params["arguments"] = input

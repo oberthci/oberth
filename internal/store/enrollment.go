@@ -132,6 +132,7 @@ k.fingerprint=p.fingerprint WHERE p.spki=? AND k.revoked=0 AND (k.expires_at IS 
 		return actor.Actor{}, refuse(forbidden, err)
 	}
 	return actor.Actor{
+		Kind:        k.Kind,
 		AuthMethod:  "cert",
 		Identity:    k.Identity,
 		Fingerprint: k.Fingerprint,

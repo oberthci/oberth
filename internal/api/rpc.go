@@ -74,7 +74,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 		w.WriteHeader(202)
 		return
 	}
-	if vendor, agent := presenceVendor(req); agent {
+	if vendor, agent := presenceVendor(req, c); agent {
 		c.AgentVendor = vendor
 		s.presence.call(c, presenceHost(req, r.RemoteAddr), vendor, s.config.Runtime.Now())
 	}

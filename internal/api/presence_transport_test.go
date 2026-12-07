@@ -12,6 +12,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 )
 
 func TestMCPCallsExposeOnlyMemoryPresence(t *testing.T) {
@@ -92,5 +93,23 @@ func TestMCPHostSeparatesPresenceAndDerivesVendor(t *testing.T) {
 		if !strings.Contains(w.Body.String(), fmt.Sprintf(`"claude":%d`, min(i+1, 2))) {
 			t.Fatal(w.Body.String())
 		}
+	}
+}
+
+func TestCLIAgentCredentialRecordsPresence(t *testing.T) {
+	var online int
+	f := setup(t, func(config *api.Config, b *apicontract.Bindings) {
+		b.IssueLock.Handler = apicontract.HandlerFunc[apicontract.IssueLockArgs, model.IssueLock](func(ctx context.Context, c apicontract.Caller, _ apicontract.IssueLockArgs) (apicontract.Call[model.IssueLock], error) {
+			online = apicontract.Presence(ctx).Online(c.Actor, config.Runtime.Now()).Count
+			return func(context.Context) (model.IssueLock, error) { return model.IssueLock{}, nil }, nil
+		})
+	})
+	c := admin()
+	c.Actor.Admin = false
+	c.Actor.Kind = "agent"
+	f.auth.Set(c, nil)
+	assertSuccess(t, rpc(f, "issue_lock", map[string]any{"id": 1}))
+	if online != 1 {
+		t.Fatalf("CLI agent online = %d, want 1", online)
 	}
 }

@@ -208,6 +208,7 @@ c JOIN keys k ON k.fingerprint=c.fingerprint WHERE c.digest=? AND c.revoked=0 AN
 		}
 	}
 	return actor.Actor{
+		Kind:        k.Kind,
 		AuthMethod:  "bearer",
 		Identity:    k.Identity,
 		Fingerprint: k.Fingerprint,

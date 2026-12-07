@@ -6,6 +6,8 @@ import (
 )
 
 type Actor struct {
+	// Kind is authenticated key metadata used only for transport presence.
+	Kind        string   `json:"-"`
 	AuthMethod  string   `json:"auth_method"`
 	Identity    string   `json:"identity"`
 	Fingerprint string   `json:"fingerprint"`

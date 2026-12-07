@@ -101,7 +101,7 @@ func TestAgentPresenceVendorNames(t *testing.T) {
 		{"private host label", "other", true}, {"oberth", "", false}, {"", "", false}, {"oberth-web", "", false},
 	} {
 		req := rpcRequest{Params: []byte(fmt.Sprintf(`{"_meta":{"io.modelcontextprotocol/clientInfo":{"name":%q}}}`, tc.name))}
-		vendor, agent := presenceVendor(req)
+		vendor, agent := presenceVendor(req, apicontract.Caller{})
 		if vendor != tc.vendor || agent != tc.agent {
 			t.Fatal(tc, vendor, agent)
 		}
@@ -166,6 +166,23 @@ func TestPresenceHostMetadataFallsBackToPeer(t *testing.T) {
 		raw, _ := json.Marshal(map[string]any{"_meta": map[string]any{apicontract.ClientHostMeta: tc.host}})
 		if got := presenceHost(rpcRequest{Params: raw}, "192.0.2.1:42"); got != tc.want {
 			t.Fatal(got, tc.want)
+		}
+	}
+}
+
+func TestPresenceCredentialAndClientClassification(t *testing.T) {
+	for _, kind := range []string{"agent", "operator", "installer", ""} {
+		for _, admin := range []bool{false, true} {
+			c := presenceCaller("worker", "origin")
+			c.Actor.Kind, c.Actor.Admin = kind, admin
+			for _, name := range []string{"oberth", "OBERTH", "oberth-web", "", "Claude Code", "private label"} {
+				raw, _ := json.Marshal(map[string]any{"_meta": map[string]any{apicontract.ClientInfoMeta: map[string]string{"name": name}}})
+				vendor, agent := presenceVendor(rpcRequest{Params: raw}, c)
+				want := name == "Claude Code" || name == "private label" || strings.EqualFold(name, "oberth") && kind == "agent" && !admin
+				if agent != want || !want && vendor != "" {
+					t.Fatalf("kind=%s admin=%t client=%s: %s %t", kind, admin, name, vendor, agent)
+				}
+			}
 		}
 	}
 }
