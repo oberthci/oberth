@@ -39,6 +39,12 @@ step() { # step <name> <command...>; run every step, preserving failures.
     log="$LOGS/$STEPS-$name.log"
     (cd "$WT" && "$@") >"$log" 2>&1 || rc=$?
     cat "$log"
+    if [ "$name" = lint ] && [ "$rc" != 0 ] &&
+        grep -q 'export data version .* greater than maximum supported version' "$log"; then
+        printf 'The pinned linter %s cannot decode this Go export data. Rerun with the repository Go toolchain:\n' "$(cat "$WT/hack/lint-version")"
+        printf 'RW_GATE_GO_ROOT=$(GOTOOLCHAIN=go%s go env GOROOT)\n' "$(awk '$1 == "go" {print $2; exit}' "$WT/go.mod")"
+        printf 'PATH="$RW_GATE_GO_ROOT/bin:$PATH" bash %q %q %q\n' "$WT/hack/rw-gate.sh" "$WT" "$BASE"
+    fi
     if [ "$rc" = 0 ]; then
         printf 'PASS %s %ss\n' "$name" "$((SECONDS - start))"
     else
@@ -74,7 +80,7 @@ if [ ${#PKGS[@]} -gt 0 ]; then
 else
     if [ "$DRY" = 1 ]; then step race bash -c ": 'no changed Go packages'"; else step race no_packages; fi
 fi
-step lint "${GOLANGCI_LINT:-$WT/hack/lint-tool.sh}" run --config .golangci.yml ./...
+step lint make lint
 step byte-budget go test ./internal/api -run Budget
 step guidance python3 -I -m unittest discover -s agent -p test_guidance.py
 step docs python3 -I -m unittest discover -s hack -p test_docs.py

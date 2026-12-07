@@ -155,7 +155,7 @@ class CoderGate(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         lines = result.stdout.splitlines()
         self.assertIn(["go", "test", "-race", "-count=1", "./p"], [shlex.split(line) for line in lines])
-        for fragment in ("run --config .golangci.yml ./...", "go test ./internal/api -run Budget",
+        for fragment in ("make lint", "go test ./internal/api -run Budget",
                          "-s agent -p test_guidance.py", "-s hack -p test_docs.py",
                          "hack/plans/parity.py --check", "--attribution", "GOTMPDIR=", "GOLANGCI_LINT_CACHE="):
             self.assertIn(fragment, result.stdout)
@@ -175,7 +175,12 @@ class CoderGate(unittest.TestCase):
         self.assertIn("FAIL package-selection", result.stdout)
         self.assertIn("RESULT: FAIL", result.stdout)
 
-    def fake_environment(self, fail=""):
+    def fake_environment(self, fail="", lint_version=None):
+        pin = (ROOT / "hack/lint-version").read_text().strip().removeprefix("v")
+        lint_version = pin if lint_version is None else lint_version
+        for name in ("Makefile", "hack/check.sh", "hack/steps.sh", "hack/lint-version", "go.mod"):
+            self.write(name, (ROOT / name).read_text())
+        self.commit("Gate command fixtures")
         binary = Path(self.tmp) / "bin"
         binary.mkdir()
         log = Path(self.tmp) / "commands.jsonl"
@@ -185,6 +190,10 @@ class CoderGate(unittest.TestCase):
                 f"with open({str(log)!r}, 'a') as log:\n"
                 " log.write(json.dumps([pathlib.Path(sys.argv[0]).name, sys.argv[1:], "
                 "os.environ['GOTMPDIR'], os.environ['GOLANGCI_LINT_CACHE'], os.environ.get('GOFLAGS', '')]) + '\\n')\n"
+                "if pathlib.Path(sys.argv[0]).name == 'golangci-lint':\n"
+                f" if sys.argv[1:] == ['version', '--short']: print({lint_version!r}); sys.exit(0)\n"
+                f" if {fail!r} == 'export-data':\n"
+                "  print('export data version 5 is greater than maximum supported version 4', file=sys.stderr); sys.exit(7)\n"
                 f"sys.exit(7 if {fail!r} and {fail!r} in sys.argv else 0)\n")
         for tool in ("go", "python3", "golangci-lint"):
             (binary / tool).write_text(body)
@@ -202,13 +211,45 @@ class CoderGate(unittest.TestCase):
         self.assertIn("PASS attribution", result.stdout)
         self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
         calls = [json.loads(line) for line in log.read_text().splitlines()]
-        self.assertEqual(6, len(calls))
+        self.assertEqual(7, len(calls))
         self.assertEqual(["test", "-race", "-count=1", "./p"], calls[0][1])
+        self.assertEqual([["version", "--short"], ["run", "--config", ".golangci.yml", "./..."]],
+                         [args for tool, args, *_ in calls if tool == "golangci-lint"])
         for _, _, scratch, lint, flags in calls:
-            self.assertEqual("-p=2 -buildvcs=false", flags)
+            self.assertTrue(flags.startswith("-p=2 -buildvcs=false"), flags)
+            self.assertNotIn("-run", flags)
+            self.assertNotIn("-skip", flags)
             self.assertTrue(Path(scratch).is_relative_to(self.repo.resolve() / ".cache"))
             self.assertEqual(Path(scratch).parent, Path(lint).parent)
             self.assertFalse(Path(scratch).exists())
+
+    def test_lint_override_must_match_existing_version_contract(self):
+        env, log = self.fake_environment(lint_version="2.8.0")
+        result = self.gate(env=env)
+        pin = (ROOT / "hack/lint-version").read_text().strip()
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn(f"require linter {pin}", result.stdout)
+        self.assertIn("FAIL lint", result.stdout)
+        self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
+        calls = [json.loads(line) for line in log.read_text().splitlines()]
+        self.assertFalse(any(tool == "golangci-lint" and "run" in args for tool, args, *_ in calls))
+        control = subprocess.run(["make", "lint"], cwd=self.repo, env=env,
+                                 text=True, capture_output=True, timeout=30)
+        self.assertNotEqual(0, control.returncode)
+        self.assertIn(f"require linter {pin}", control.stderr)
+
+    def test_lint_export_data_failure_names_compatible_toolchain(self):
+        env, _ = self.fake_environment(fail="export-data")
+        result = self.gate(env=env)
+        self.assertEqual(1, result.returncode, result.stdout)
+        pin = (ROOT / "hack/lint-version").read_text().strip()
+        version = next(line.split()[1] for line in (ROOT / "go.mod").read_text().splitlines()
+                       if line.startswith("go "))
+        self.assertIn(f"pinned linter {pin}", result.stdout)
+        self.assertIn(f"RW_GATE_GO_ROOT=$(GOTOOLCHAIN=go{version} go env GOROOT)", result.stdout)
+        self.assertIn('PATH="$RW_GATE_GO_ROOT/bin:$PATH" bash ', result.stdout)
+        self.assertIn("FAIL lint", result.stdout)
+        self.assertIn("PASS attribution", result.stdout)
 
     def test_dirty_worktree_fails(self):
         env, _ = self.fake_environment()
@@ -220,10 +261,11 @@ class CoderGate(unittest.TestCase):
 
     def test_success_and_attribution_failure(self):
         env, _ = self.fake_environment()
+        fixture_base = self.git("rev-parse", "HEAD").strip()
         for message, status in (("Ordinary change", 0), ("Co-Authored-By: fixture", 1),
                                 ("Generated with fixture", 1), ("Claude fixture", 1), ("Anthropic fixture", 1)):
             with self.subTest(message=message):
-                self.git("reset", "--hard", self.base)
+                self.git("reset", "--hard", fixture_base)
                 self.git("commit", "--allow-empty", "-qm", message)
                 result = subprocess.run(["bash", str(GATE), str(self.repo), self.base], env=env, text=True, capture_output=True, timeout=30)
                 self.assertEqual(status, result.returncode, result.stderr)
