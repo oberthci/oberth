@@ -134,6 +134,54 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         self.assertIn("VERDICT: PASS\nBRANCH: w0/probe", result.stdout)
         self.assertIn("GATE FILES CHANGED: none", result.stdout)
 
+    def test_report_keys_tested_and_tooling_commits(self):
+        tooling = self.git("rev-parse", "main").decode().strip()
+        first = self.run_gate()
+        self.assertIn("HEAD: " + tooling + "\n", first.stdout)
+        self.assertIn("TOOLING HEAD: " + tooling + "\n", first.stdout)
+        path = self.fixture / "hack/check.sh"
+        path.write_text(path.read_text() + "\n# different pipeline\n")
+        self.git("add", "hack/check.sh")
+        self.git("commit", "-qm", "Change pipeline")
+        tested = self.git("rev-parse", "HEAD").decode().strip()
+        second = self.run_gate()
+        self.assertIn("HEAD: " + tested + "\n", second.stdout)
+        self.assertIn("TOOLING HEAD: " + tooling + "\n", second.stdout)
+        self.git("update-ref", "refs/heads/main", tested)
+        third = self.run_gate()
+        self.assertIn("TOOLING HEAD: " + tested + "\n", third.stdout)
+
+    def test_tooling_ref_move_during_gate_keeps_frozen_inputs(self):
+        tooling = self.git("rev-parse", "main").decode().strip()
+        path = self.fixture / "hack/check.sh"
+        path.write_text(path.read_text() + "\n# next tooling\n")
+        self.git("add", "hack/check.sh")
+        self.git("commit", "-qm", "Next tooling")
+        # Move main after its first successful ancestry check, with no sleeps.
+        real_git = shutil.which("git")
+        wrapper = self.bin_path / "git"
+        wrapper.write_text("#!/usr/bin/env python3\n"
+            "import os, subprocess, sys\n"
+            f"git = {real_git!r}\n"
+            "args = sys.argv[1:]\n"
+            "if args[:2] == ['merge-base', '--is-ancestor']:\n"
+            "    result = subprocess.call([git, *args])\n"
+            "    subprocess.check_call([git, 'update-ref', 'refs/heads/main', 'HEAD'])\n"
+            "    sys.exit(result)\n"
+            "os.execv(git, [git, *args])\n")
+        wrapper.chmod(0o755)
+        result = self.run_gate()
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("TOOLING HEAD: " + tooling + "\n", result.stdout)
+        with tarfile.open(self.fixture / "trusted.tar") as archive:
+            self.assertEqual(self.git("show", tooling + ":hack/check.sh"),
+                             archive.extractfile("hack/check.sh").read())
+        result, vm = self.run_vm_script()
+        self.assertEqual(0, result.returncode, result.stdout)
+        frozen = subprocess.check_output([real_git, "--git-dir=" + str(vm / "repo.git"),
+                                          "rev-parse", "main"], text=True).strip()
+        self.assertEqual(tooling, frozen)
+
     def test_nested_command_failure_keeps_branch_and_status(self):
         result = self.run_gate(status=7)
         self.assertEqual(result.returncode, 7, result.stdout)
@@ -255,7 +303,7 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
                  "hack/guards/main.go", "hack/guards/run.py")
         self.check_trusted_tools(files, "hack/guards/branch_only.py")
         command = (self.fixture / "commands").read_text()
-        self.assertEqual(command.splitlines()[-2:], [self.fixture.name, self.fixture.name])
+        self.assertEqual(command.splitlines()[-3:-1], [self.fixture.name, self.fixture.name])
         self.assertIn('git config user.name "$3"\n        git config user.email "$4"', command)
         self.assertLess(command.index("tar -xf /tooling.tar"), command.index("make -f Makefile check"))
         self.assertIn('if [[ -n $2 ]]; then timed lint-selftest env OBERTH_TOOLS_MODFILE=/trusted.mod make -f Makefile lint-selftest; fi', command)

@@ -110,7 +110,7 @@ esac
                  "/trusted.mod": vm / "trusted.mod", "/trusted.sum": vm / "trusted.sum"}
         script = re.sub("|".join(map(re.escape, paths)), lambda match: shlex.quote(str(paths[match[0]])), script)
         result = subprocess.run(["bash", "-ec", script, "gate", self.git("rev-parse", "HEAD").decode().strip(),
-                                 command.splitlines()[-3], self.fixture.name, self.fixture.name],
+                                 command.splitlines()[-4], self.fixture.name, self.fixture.name, command.splitlines()[-1]],
             cwd=self.fixture, env={**nested_environment(), "PATH": f"{self.bin_path}:{os.environ['PATH']}",
                 "GATE_CHECKS": str(vm / "checks"), "GATE_MAKE_STATUS": str(status), "OBERTH_PARITY_TARGET_FILE": ""},
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False, timeout=timeout)
@@ -139,7 +139,7 @@ esac
                 self.assertIn(addition, changed.split())
                 self.assertNotIn(addition, archive.getnames())
         command = (self.fixture / "commands").read_text()
-        self.assertEqual(command.splitlines()[-3], changed)
+        self.assertEqual(command.splitlines()[-4], changed)
         result, vm = self.run_vm_script()
         self.assertEqual(0, result.returncode, result.stdout)
         for name in files:

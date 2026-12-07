@@ -90,7 +90,7 @@ bash hack/gate.sh main
 commit identities/messages against repository Git configuration. It runs main's
 complete plans bundle and
 Makefile, shell/Python tooling, tool modules, lint configuration and version pin in a detached
-VM worktree capped at six CPUs and 7681 MiB. It lists tooling changes on one
+VM worktree capped at six CPUs and 7681 MiB. The verdict records both the tested HEAD and frozen TOOLING HEAD. It lists tooling changes on one
 verdict line for review, and runs `make lint-selftest` only when tooling changed.
 When tooling or plans change, a second detached worktree also runs the branch's
 own check and parity. The external names policy is required, existing parity

@@ -6,6 +6,7 @@ source hack/steps.sh
 [[ $# == 1 ]] || { printf 'usage: %s <branch>\n' "$0" >&2; exit 2; }
 branch=$1
 head=unresolved
+tooling=unresolved
 container=
 scratch=
 changed=
@@ -30,14 +31,15 @@ cleanup() {
     fi
     printf 'gate: phase=cleanup seconds=%s\ngate: total=%ss\n' "$((SECONDS-phase_started))" "$((SECONDS-started))"
     [[ $status != 0 ]] || verdict=PASS
-    printf '\nVERDICT: %s\nBRANCH: %s\nHEAD: %s\nGATE FILES CHANGED: %s\nPHASE: %s\nSTATUS: %s\n' \
-        "$verdict" "$branch" "$head" "${changed:-none}" "$final_phase" "$status"
+    printf '\nVERDICT: %s\nBRANCH: %s\nHEAD: %s\nTOOLING HEAD: %s\nGATE FILES CHANGED: %s\nPHASE: %s\nSTATUS: %s\n' \
+        "$verdict" "$branch" "$head" "$tooling" "${changed:-none}" "$final_phase" "$status"
     exit "$status"
 }
 trap cleanup EXIT
 run git check-ref-format --branch "$branch"
 head=$(git rev-parse --verify "refs/heads/$branch^{commit}")
-if ! git merge-base --is-ancestor main "$head"; then
+tooling=$(git rev-parse --verify "refs/heads/main^{commit}")
+if ! git merge-base --is-ancestor "$tooling" "$head"; then
     printf 'FAIL: branch does not contain current main; merge or rebase onto main and rerun\n' >&2
     exit 1
 fi
@@ -102,24 +104,24 @@ tool_paths=(
     hack/guards/test_run.py
 )
 changed=$({
-    git diff --name-only main "$head" -- "${tool_paths[@]}" docs/plans hack/guards hack/plans hack/devloop hack/base-image go.mod go.sum go.work go.work.sum vendor ':(top,glob)**/vendor/modules.txt' ':(top,glob)**/.gitattributes'
-    git diff --no-renames --diff-filter=A --name-only main "$head" -- hack ':(top,glob)**/*.py' ':(top,glob)**/*.pth'
+    git diff --name-only "$tooling" "$head" -- "${tool_paths[@]}" docs/plans hack/guards hack/plans hack/devloop hack/base-image go.mod go.sum go.work go.work.sum vendor ':(top,glob)**/vendor/modules.txt' ':(top,glob)**/.gitattributes'
+    git diff --no-renames --diff-filter=A --name-only "$tooling" "$head" -- hack ':(top,glob)**/*.py' ':(top,glob)**/*.pth'
 } | LC_ALL=C sort -u | paste -sd ' ' -)
 for file in "${tool_paths[@]}"; do
-    git cat-file -e "main:$file" 2>/dev/null || { printf 'FAIL: main lacks %s; review and bootstrap main tooling first\n' "$file" >&2; exit 1; }
+    git cat-file -e "$tooling:$file" 2>/dev/null || { printf 'FAIL: main lacks %s; review and bootstrap main tooling first\n' "$file" >&2; exit 1; }
 done
 scratch=$(mktemp -d "$GOTMPDIR/gate.XXXXXX")
-run git archive --output="$scratch/tooling.tar" main -- "${tool_paths[@]}" docs/plans hack/guards hack/plans
+run git archive --output="$scratch/tooling.tar" "$tooling" -- "${tool_paths[@]}" docs/plans hack/guards hack/plans
 run tar -xf "$scratch/tooling.tar" -C "$scratch"
-git show main:go.mod > "$scratch/go.mod"
-git show main:go.sum > "$scratch/go.sum"
+git show "$tooling:go.mod" > "$scratch/go.mod"
+git show "$tooling:go.sum" > "$scratch/go.sum"
 source "$scratch/hack/gate-tools.sh"
 gate_tools go || exit 1
 next_phase history
 run python3 -I "$scratch/hack/history.py" "$head"
 next_phase names
 [[ -n ${OBERTH_GUARDS_NAMES_FILE:-} ]] || { printf 'FAIL: external names policy is required; set OBERTH_GUARDS_NAMES_FILE\n' >&2; exit 1; }
-if git cat-file -e main:test/parity 2>/dev/null && ! git cat-file -e "$head:test/parity" 2>/dev/null; then
+if git cat-file -e "$tooling:test/parity" 2>/dev/null && ! git cat-file -e "$head:test/parity" 2>/dev/null; then
     printf 'FAIL: parity harness was removed; restore test/parity\n' >&2; exit 1
 fi
 run env OBERTH_TOOLS_MODFILE="$scratch/go.mod" python3 -I "$scratch/hack/guards/run.py" names "$head"
@@ -132,11 +134,11 @@ cache_prefix=${GATE_CACHE_PREFIX:-oberth-dev}
 run "${docker[@]}" image inspect "$image" --format '{{.Id}}'
 architecture=$("${docker[@]}" image inspect "$image" --format '{{.Architecture}}')
 run python3 -I -c 'import hashlib, json, subprocess, sys
-record = json.loads(subprocess.check_output(["git", "show", "main:internal/staticgit/qualified-artifacts.json"]))
+record = json.loads(subprocess.check_output(["git", "show", sys.argv[3] + ":internal/staticgit/qualified-artifacts.json"]))
 observed = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
 if observed != record[sys.argv[2]]["git_sha256"]:
     raise SystemExit("FAIL: packaged Git differs from main\nSet OBERTH_TEST_GIT to the reviewed binary and rerun.")
-' "$test_git" "$architecture"
+' "$test_git" "$architecture" "$tooling"
 run git bundle create "$scratch/source.bundle" "$head" refs/heads/main
 # Container limits and the measured source gate are recorded in hack/README.md.
 # The positional arguments are expanded by the shell inside the VM.
@@ -150,6 +152,7 @@ container=$("${docker[@]}" create --cpus 6 --memory 7681m --pids-limit 512 --cap
     bash -ec 'mkdir -p /go/tmp
         chown "$(id -u):$(id -g)" /guard-names.txt /trusted.mod /trusted.sum
         git -c init.defaultBranch=main clone -q --bare /source.bundle /repo.git
+        git --git-dir=/repo.git update-ref refs/heads/main "$5"
         git --git-dir=/repo.git worktree add -q --detach /src "$1"
         cd /src
         git diff --no-renames --diff-filter=A --name-only -z main "$1" -- hack > /repo.git/added-hack-files
@@ -184,7 +187,7 @@ container=$("${docker[@]}" create --cpus 6 --memory 7681m --pids-limit 512 --cap
             timed branch-parity bash hack/parity.sh
         fi
         printf "install: not run; requires a live environment\nwalk: not run; requires a live environment\n"' \
-    gate "$head" "$changed" "$(git config user.name)" "$(git config user.email)")
+    gate "$head" "$changed" "$(git config user.name)" "$(git config user.email)" "$tooling")
 run "${docker[@]}" cp "$scratch/source.bundle" "$container:/source.bundle"
 run "${docker[@]}" cp "$scratch/tooling.tar" "$container:/tooling.tar"
 run "${docker[@]}" cp "$scratch/go.mod" "$container:/trusted.mod"
