@@ -12,7 +12,7 @@ func TestWireTags(t *testing.T) {
 		value  any
 		fields string
 	}{
-		{Actor{}, "AuthMethod:auth_method Identity:identity Fingerprint:fingerprint Admin:admin Scope:scope"},
+		{Actor{}, "Kind:- AuthMethod:auth_method Identity:identity Fingerprint:fingerprint Admin:admin Scope:scope"},
 	}
 	for _, tc := range cases {
 		typ := reflect.TypeOf(tc.value)

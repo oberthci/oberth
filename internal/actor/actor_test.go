@@ -37,8 +37,11 @@ func TestRepositoryAuthority(t *testing.T) {
 }
 func TestCloneOwnsScopeAndPreservesAbsence(t *testing.T) {
 	for _, scope := range [][]string{nil, {}, {"origin"}} {
-		original := Actor{AuthMethod: "cert", Identity: "reader", Scope: scope}
+		original := Actor{Kind: "agent", AuthMethod: "cert", Identity: "reader", Scope: scope}
 		clone := original.Clone()
+		if clone.Kind != original.Kind {
+			t.Fatal("private kind lost")
+		}
 		if (clone.Scope == nil) != (scope == nil) {
 			t.Fatal("scope absence changed")
 		}
