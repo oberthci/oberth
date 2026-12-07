@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	ports "github.com/oberthci/oberth/internal/service/contracttest"
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
@@ -168,5 +170,49 @@ func TestFailureEvidenceFactsWithoutMessage(t *testing.T) {
 	get, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
 	if err != nil || get.Diagnostic == nil || len(get.Diagnostic.FailureFacts) != 1 || !strings.Contains(get.Detail, "Workflow FailedCreate") {
 		t.Fatal("message absence hid typed facts", get, err)
+	}
+}
+
+func TestFailureEvidenceWaitAdminRevokedBeforeDelivery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setup(t)
+		r := f.seed(stepmodel.RunRunning)
+		r.Origin.AssistRequested = true
+		r.Origin.WorkflowName, r.Origin.WorkflowUID = "workflow", "workflow-uid"
+		r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "workflow", Evidence: "RAW_SENTINEL"}
+		f.store.native.SeedRun(r)
+		holds, deliveries := f.c.Holds, 0
+		f.c.Holds = ports.HoldExecFuncs{AbandonFunc: holds.Abandon, ExecFunc: holds.Exec, ListFunc: func(ctx context.Context, run stateport.Run) ([]model.LiveHold, error) {
+			deliveries++
+			if deliveries == 2 {
+				f.store.mu.Lock()
+				demoted := admin()
+				demoted.Admin = false
+				f.store.Actors[demoted.Fingerprint] = demoted
+				f.store.mu.Unlock()
+			}
+			return holds.List(ctx, run)
+		}}
+		f.restart(t)
+		result, err := f.s.RunWait(t.Context(), admin(), viewQuery{ID: r.ID}, time.Second)
+		if deliveries != 2 || err == nil || result.Run != nil {
+			t.Fatalf("demoted wait reader received raw snapshot: %+v %v deliveries=%d", result.Run, err, deliveries)
+		}
+	})
+}
+
+func TestFailureEvidenceTaskRoleBoundaryUnchanged(t *testing.T) {
+	f, _, _, _ := realNoticeFixture(t)
+	task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID})
+	if _, err := f.s.ReadTask(t.Context(), workerCaller(), task.TaskID, true); err != nil {
+		t.Fatal(err)
+	}
+	f.store.mu.Lock()
+	changed := f.store.Actors[caller().Fingerprint]
+	changed.Admin = true
+	f.store.Actors[changed.Fingerprint] = changed
+	f.store.mu.Unlock()
+	if _, err := f.s.ReadTask(t.Context(), workerCaller(), task.TaskID, false); err == nil {
+		t.Fatal("role change exposed cached task result")
 	}
 }

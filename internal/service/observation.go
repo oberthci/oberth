@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
@@ -133,7 +132,7 @@ func (s *Service) authorizeObservation(ctx context.Context, a actor.Actor, v sta
 	if a.Identity != v.Owner {
 		return refuse(forbidden)
 	}
-	if !slices.Equal(a.Scope, state.Scope) || a.Admin != state.Admin {
+	if !sameReadAuthority(a, actor.Actor{Scope: state.Scope, Admin: state.Admin}) {
 		return refuse(forbidden)
 	}
 	if v.Tool == "events_wait" {

@@ -7,7 +7,6 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"reflect"
-	"slices"
 	"time"
 )
 
@@ -139,11 +138,11 @@ func (s *Service) authorizeWait(ctx context.Context, o *waitOptions) error {
 	return err
 }
 func (s *Service) authorizeWaitDelivery(ctx context.Context, o *waitOptions) error {
-	scope := o.actor.Scope
+	before := o.actor
 	if err := s.authorizeWait(ctx, o); err != nil {
 		return err
 	}
-	if !slices.Equal(scope, o.actor.Scope) {
+	if !sameReadAuthority(before, o.actor) {
 		return refuse(forbidden)
 	}
 	return nil
