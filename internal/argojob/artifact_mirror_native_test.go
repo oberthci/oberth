@@ -111,10 +111,7 @@ func artifactMirrorStorage(w *wf.Workflow, main *core.Container, mirror *wf.User
 	if shape == "readonly mirror" || shape == "readonly claim mirror" {
 		return ""
 	}
-	if shape == "source shared mirror" {
-		return "input source: shared mirror"
-	}
-	return "input cli: shared mirror"
+	return "shared mirror"
 }
 
 func artifactMirrorSecret(leaf *wf.Template, mirror *wf.UserContainer, shape string) {

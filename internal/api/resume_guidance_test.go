@@ -15,8 +15,8 @@ func TestHoldDetailsSharedMirrorRemedy(t *testing.T) {
 	}
 	text := strings.Join(strings.Fields(string(raw)), " ")
 	remedy := "mount shared storage readOnly: true or copy it to a per-Pod emptyDir."
-	if !strings.Contains(text, `For "shared mirror", `+remedy) || len(remedy) > 120 {
-		t.Fatal("shared mirror refusal lacks a bounded author remedy")
+	if !strings.Contains(text, `For "shared mirror", `+remedy) {
+		t.Fatal("shared mirror refusal lacks an author remedy")
 	}
 }
 

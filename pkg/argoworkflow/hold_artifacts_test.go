@@ -68,7 +68,11 @@ func TestHoldArtifactUnsafeLayouts(t *testing.T) {
 			leaf.Inputs.Artifacts = append(leaf.Inputs.Artifacts, wf.Artifact{Name: "data", Path: "/inputs/data", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "unchanged"}}})
 			tc.change(leaf)
 			entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-			if entry.HoldEligible || entry.UnarmedReason() != "not armed: input data: "+tc.reason {
+			want := "not armed: input data: " + tc.reason
+			if tc.name == "mirror" {
+				want = "not armed: shared mirror"
+			}
+			if entry.HoldEligible || entry.UnarmedReason() != want {
 				t.Fatal(entry)
 			}
 		})

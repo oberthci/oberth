@@ -2,12 +2,57 @@ package argoworkflow
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+func TestHoldSourceWithoutMirror(t *testing.T) {
+	for _, shape := range []string{"SYS_ADMIN", "workspace emptyDir", "node_modules emptyDir", "workspace PVC", "per-run claim"} {
+		t.Run(shape, func(t *testing.T) {
+			w := sourceWorkflow()
+			main := w.Spec.Templates[0].Container
+			if shape == "SYS_ADMIN" {
+				main.SecurityContext = &core.SecurityContext{Capabilities: &core.Capabilities{Add: []core.Capability{"SYS_ADMIN"}}}
+			} else {
+				mount := core.VolumeMount{Name: "work", MountPath: "/work"}
+				volume := core.Volume{Name: "work", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}}
+				switch shape {
+				case "node_modules emptyDir":
+					mount.MountPath = "/work/src/node_modules"
+				case "workspace PVC":
+					volume.VolumeSource = core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "workspace"}}
+				case "per-run claim":
+					w.Spec.VolumeClaimTemplates = []core.PersistentVolumeClaim{{ObjectMeta: meta.ObjectMeta{Name: "work"}}}
+				}
+				if shape != "per-run claim" {
+					w.Spec.Volumes = []core.Volume{volume}
+				}
+				main.VolumeMounts = []core.VolumeMount{mount}
+			}
+			entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
+			if !entry.HoldEligible || entry.HoldRefusal != "" {
+				t.Fatal("source-only eligibility changed without a mirror", entry)
+			}
+		})
+	}
+}
+
+func TestHoldSharedMirrorReason(t *testing.T) {
+	for _, name := range []string{"cli", "wire", strings.Repeat("a", 20), strings.Repeat("b", 100)} {
+		t.Run(name, func(t *testing.T) {
+			w := privateMirrorWorkflow(false, false, "writable PVC")
+			w.Spec.Templates[0].Inputs.Artifacts[1].Name = name
+			entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
+			if entry.HoldEligible || entry.HoldRefusal != "shared mirror" || entry.UnarmedReason() != "not armed: shared mirror" {
+				t.Fatal("template-wide refusal depends on input name", entry)
+			}
+		})
+	}
+}
 
 func TestHoldPrivateArtifactMirrors(t *testing.T) {
 	for _, sourceOnly := range []bool{false, true} {
@@ -17,7 +62,7 @@ func TestHoldPrivateArtifactMirrors(t *testing.T) {
 					w := privateMirrorWorkflow(sourceOnly, init, storage)
 					entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
 					unsafe := storage == "writable PVC" || storage == "claim template" || storage == "sidecar writer"
-					if entry.HoldEligible == unsafe || unsafe && entry.HoldRefusal != "input source: shared mirror" && entry.HoldRefusal != "input data: shared mirror" {
+					if entry.HoldEligible == unsafe || unsafe && entry.HoldRefusal != "shared mirror" {
 						t.Fatal("mirror isolation decision", entry)
 					}
 				})

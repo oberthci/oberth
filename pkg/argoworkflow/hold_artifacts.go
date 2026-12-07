@@ -9,7 +9,6 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	core "k8s.io/api/core/v1"
-	"k8s.io/utils/ptr"
 )
 
 // Storage locations are not replayed: Argo finishes downloading inputs before
@@ -17,7 +16,12 @@ import (
 // tree may be edited during a hold; other inputs need isolated native mounts
 // and their contents are checked against the start of each hold generation.
 func (g *graph) holdArtifactRefusal(n *node) admissioncontract.HoldRefusal {
-	var source *wf.Artifact
+	// Ordinary init containers have exited before main can hold. Keep only
+	// restartable init containers in both artifact and mirror mount checks.
+	duringHold := *n.template
+	duringHold.InitContainers = slices.DeleteFunc(slices.Clone(n.template.InitContainers), func(c wf.UserContainer) bool {
+		return c.RestartPolicy == nil || *c.RestartPolicy != core.ContainerRestartPolicyAlways
+	})
 	for _, a := range n.template.Inputs.Artifacts {
 		origins := g.inventory.all[slot{n, a.Name}]
 		reason := ""
@@ -30,21 +34,15 @@ func (g *graph) holdArtifactRefusal(n *node) admissioncontract.HoldRefusal {
 		case len(origins) == 0:
 			reason = "origin unknown"
 		case a.Path == "/work/src" && allSourceOrigins(origins):
-			source = &a
 			continue
 		default:
-			reason = g.holdInputRefusal(n.template, a)
+			reason = holdInputRefusal(&duringHold, a)
 		}
 		if reason != "" {
 			return holdArtifactInputReason(a.Name, reason)
 		}
 	}
-	if source != nil {
-		if reason := g.holdInputMountRefusal(n.template, *source); reason != "" {
-			return holdArtifactInputReason(source.Name, reason)
-		}
-	}
-	return ""
+	return g.holdMirrorRefusal(&duringHold)
 }
 
 func holdArtifactInputReason(name, reason string) admissioncontract.HoldRefusal {
@@ -67,7 +65,7 @@ func allSourceOrigins(origins map[sourcecontract.Descriptor]bool) bool {
 	return len(origins) > 0
 }
 
-func (g *graph) holdInputRefusal(t *wf.Template, a wf.Artifact) string {
+func holdInputRefusal(t *wf.Template, a wf.Artifact) string {
 	switch {
 	case a.Optional:
 		// Digest checks require a materialized input at every declared path.
@@ -79,7 +77,7 @@ func (g *graph) holdInputRefusal(t *wf.Template, a wf.Artifact) string {
 	case overlaps(a.Path, "/oberth-hold"):
 		return "helper overlap"
 	}
-	if reason := g.holdInputMountRefusal(t, a); reason != "" {
+	if reason := holdInputMountRefusal(t, a); reason != "" {
 		return reason
 	}
 	for _, output := range holdOutputPaths(t) {
@@ -91,19 +89,13 @@ func (g *graph) holdInputRefusal(t *wf.Template, a wf.Artifact) string {
 	return ""
 }
 
-func (g *graph) holdInputMountRefusal(t *wf.Template, a wf.Artifact) string {
+func holdInputMountRefusal(t *wf.Template, a wf.Artifact) string {
 	for _, other := range t.Inputs.Artifacts {
 		if other.Name != a.Name && overlaps(a.Path, other.Path) {
 			return "input overlap"
 		}
 	}
-	// Ordinary init containers exit before main can hold and cannot write after
-	// the digest. Restartable init containers are sidecars and can still write.
-	duringHold := *t
-	duringHold.InitContainers = slices.DeleteFunc(slices.Clone(t.InitContainers), func(c wf.UserContainer) bool {
-		return ptr.Deref(c.RestartPolicy, "") != core.ContainerRestartPolicyAlways
-	})
-	for _, c := range containers(&duringHold) {
+	for _, c := range containers(t) {
 		if holdCanRemount(c.container.SecurityContext) {
 			return "can remount"
 		}
@@ -113,16 +105,21 @@ func (g *graph) holdInputMountRefusal(t *wf.Template, a wf.Artifact) string {
 			}
 		}
 	}
-	if slices.ContainsFunc(slices.Concat(duringHold.InitContainers, duringHold.Sidecars), func(c wf.UserContainer) bool {
+	return ""
+}
+
+func (g *graph) holdMirrorRefusal(t *wf.Template) admissioncontract.HoldRefusal {
+	if len(t.Inputs.Artifacts) == 0 || !slices.ContainsFunc(slices.Concat(t.InitContainers, t.Sidecars), func(c wf.UserContainer) bool {
 		return c.MirrorVolumeMounts != nil && *c.MirrorVolumeMounts
 	}) {
-		// Argo mirrors the main artifact's Pod-private emptyDir. A mirror
-		// must not also expose writable storage shared with other Pods, even
-		// at another path: it can relay edits to that shared storage.
-		for _, writable := range g.holdSharedMounts(&duringHold) {
-			if writable {
-				return "shared mirror"
-			}
+		return ""
+	}
+	// Argo mirrors the main artifact's Pod-private emptyDir. A mirror must
+	// not also expose writable storage shared with other Pods, even at
+	// another path: it can relay edits to that shared storage.
+	for _, writable := range g.holdSharedMounts(t) {
+		if writable {
+			return "shared mirror"
 		}
 	}
 	return ""
