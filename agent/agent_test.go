@@ -14,7 +14,7 @@ import (
 
 // Covers: REQ-C12-001
 func TestAgentRegistrationContract(t *testing.T) {
-	runAgentContracts(t, "test_guidance")
+	runAgentContracts(t, "test_guidance", "test_evidence_guard")
 }
 
 // Covers: REQ-C12-003

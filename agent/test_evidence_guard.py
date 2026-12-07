@@ -1,0 +1,82 @@
+"""Mutation controls for formatted guidance and each live evidence remedy."""
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+import test_guidance as guidance
+
+
+class EvidenceGuardContract(unittest.TestCase):
+    def assert_mutation_rejected(self, path, old, new, checks):
+        target = guidance.ROOT / path
+        read = Path.read_text
+        source = read(target)
+        self.assertIn(old, source)
+        changed = source.replace(old, new, 1)
+
+        def read_changed(current, *args, **kwargs):
+            return changed if current == target else read(current, *args, **kwargs)
+
+        rules = " ".join(guidance.EVIDENCE_RULES)
+        tools = {name: {"description": rules} for name in ("promote", "run_hold_exec", "run_resume")}
+        commands = {name: {"help": rules} for name in ("promote", "run hold exec", "run resume")}
+        with patch.object(Path, "read_text", read_changed), patch.object(guidance.docs_guard, "api_catalogues", return_value=tools), patch.object(guidance, "command_table", return_value=commands):
+            for check in checks:
+                with self.subTest(check=check.__name__), self.assertRaises(ValueError):
+                    check(guidance.GuidanceContract())
+
+    def test_formatted_contradictions_reach_both_guards(self):
+        for path in ("AGENTS.md", "docs/dev/FIX.md", "agent/skills/oberth/references/cli.md",
+                     "internal/api/skills/oberth-ci/references/fix-resume.md"):
+            for claim in ("Do not use `run_hold_exec` on a held branch run.",
+                          "Never use oberth run hold exec on a held branch run.",
+                          "Keep the assisted run **clean**."):
+                checks = [guidance.GuidanceContract.test_evidence_corpus_has_no_contradictions]
+                if path.endswith(("cli.md", "fix-resume.md")):
+                    checks.append(guidance.GuidanceContract.test_evidence_wording_copies)
+                with self.subTest(path=path, claim=claim):
+                    self.assert_mutation_rejected(path, "\n", "\n" + claim + "\n", checks)
+
+    def test_each_live_evidence_remedy_is_scanned(self):
+        full_run = "Push the fix with -o oberth.run=1 for a full unassisted run."
+        entries = {
+            "cmd/oberth/decision.go": "Request a fresh full unassisted run?",
+            "internal/api/decision.go": "Request a fresh full unassisted run after resumed run",
+            "internal/service/promote.go": "Run fresh unassisted CI for the exact commit before promoting it.",
+            "internal/service/build_evidence.go": "Run fresh unassisted build.yaml for this commit, then retry promotion.",
+            "internal/service/resume.go": full_run,
+            "internal/service/patch_invalidation.go": "Request a fresh unassisted run.",
+            "internal/app/resume.go": full_run,
+            "internal/store/resume.go": full_run,
+            "internal/store/resume_inspection.go": full_run,
+            "internal/store/diagnostics.go": "Start a new unassisted run before promoting or resuming.",
+            "internal/argojob/resume.go": full_run,
+            "internal/argojob/hold_resume_eligibility.go": "Abandon the hold and push for a full unassisted run.",
+            "internal/service/reasons.go": "pass fresh unassisted branch CI before calling promote.",
+        }
+        for path, remedy in entries.items():
+            with self.subTest(path=path):
+                self.assert_mutation_rejected(path, remedy, "Keep the assisted run clean.",
+                                             [guidance.GuidanceContract.test_evidence_corpus_has_no_contradictions])
+
+    def test_scoped_exec_permission_remains_valid(self):
+        for command in ("Exec", "`run_hold_exec`", "`oberth run hold exec`"):
+            guidance.check_evidence_copy(command + " may fix eligible held branch runs under current authority and secret-route guards.", [])
+        for emphasis in ("*clean*", "_clean_", "__clean__"):
+            with self.subTest(emphasis=emphasis), self.assertRaises(ValueError):
+                guidance.check_evidence_copy("Keep the assisted run " + emphasis + ".", [])
+
+    def test_canonical_remedies_are_checked_individually(self):
+        for path, prefix in (("service/reasons.go", "This run cannot provide publication evidence."),
+                             ("service/reasons.go", "Exact unassisted evidence is missing."),
+                             ("store/diagnostics.go", "assisted work cannot provide green evidence")):
+            gap = '\", "' if path.startswith("service") else '\",\n\t\t\t"'
+            old = prefix + gap + guidance.EVIDENCE_RULES[0]
+            for replacement in ("Use a passed assisted run for the exact commit.", "Select a run."):
+                with self.subTest(path=path, entry=prefix, replacement=replacement):
+                    self.assert_mutation_rejected("internal/" + path, old, prefix + gap + replacement,
+                                                 [guidance.GuidanceContract.test_evidence_wording_copies])
+
+
+if __name__ == "__main__":
+    unittest.main()

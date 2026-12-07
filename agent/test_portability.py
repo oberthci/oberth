@@ -19,7 +19,7 @@ class PortabilityContract(unittest.TestCase):
             checkout, home, scratch = (root / name for name in ("checkout space", "empty home", "scratch space"))
             home.mkdir()
             scratch.mkdir()
-            for name in ("agent", "internal", "pkg", "docs", "hack/train"):
+            for name in ("agent", "internal", "pkg", "docs", "hack/train", "cmd/oberth"):
                 shutil.copytree(source / name, checkout / name, ignore=shutil.ignore_patterns("__pycache__"))
             for name in ("AGENTS.md", "README.md", "charts/oberth/values.yaml", "hack/test_docs.py",
                          "hack/release-origin.py", "go.mod", "go.sum"):
@@ -34,7 +34,7 @@ class PortabilityContract(unittest.TestCase):
                 executable = str(scratch / "oberth")
                 docs_guard.run(["go", "build", "-p=1", "-o", executable, "./cmd/oberth"])
                 env["OBERTH_CLI"] = executable
-            result = subprocess.run([sys.executable, "-m", "unittest", "test_fetch", "test_fetch_install", "test_guidance"], cwd=checkout / "agent", env=env, capture_output=True, timeout=180, check=False)
+            result = subprocess.run([sys.executable, "-m", "unittest", "test_fetch", "test_fetch_install", "test_guidance", "test_evidence_guard"], cwd=checkout / "agent", env=env, capture_output=True, timeout=180, check=False)
             self.assertEqual(result.returncode, 0, result.stdout.decode() + result.stderr.decode())
             self.assertFalse((home / "work").exists())
 

@@ -28,18 +28,15 @@ def command_table():
         docs_guard.run(["go", "build", "-p=1", "-o", executable, "./cmd/oberth"])
         return read_command_table(executable)
 
-
 def read_command_table(executable):
     rows = json.loads(docs_guard.run([executable, "help", "-o", "json"]))["commands"]
     for name in ("promote", "run hold exec", "run resume"):
         rows[name]["help"] = docs_guard.run([executable, "help", *name.split()])
     return rows
 
-
 def server_instructions():
     base = ROOT / "internal/api/skills/oberth-ci"
     return "\n".join(p.read_text() for p in (base / "SKILL.md", *sorted((base / "references").glob("*.md")))).replace("{{server-version}}", "test-build")
-
 
 def installed_instructions():
     base = ROOT / "agent/skills/oberth"
@@ -184,11 +181,13 @@ EVIDENCE_RULES = (
     "Assist opt-in with all steps passing and no interventions stays ordinary evidence.",
 )
 
-
 def check_evidence_copy(text, rules):
     text = " ".join(text.split())
     if any(rule not in text for rule in rules):
         raise ValueError("evidence wording differs from canonical rules")
+    text = text.replace("`", "")
+    text = re.sub(r"(?<!\w)(\*{1,2}|_{1,2})(\S(?:.*?\S)?)\1(?!\w)", r"\2", text)
+    text = re.sub(r"\boberth run hold exec\b", "run_hold_exec", text, flags=re.I)
     contradictions = (
         r"(?:assisted run[^.;]*\b(?:must|should|needs? to)[^.;]*\b(?:stay|remain|keep)[^.;]*\bclean\b|\bkeep\s+(?:the\s+|an?\s+)?assisted\s+runs?\s+clean\b)",
         r"(?:never|do not|must not|cannot|can't|forbid\w*)\s+(?:use\s+)?(?:exec|run_hold_exec)\b[^.;]*\bheld\b[^.;]*\bbranch\b",
@@ -198,28 +197,29 @@ def check_evidence_copy(text, rules):
     if any(re.search(pattern, text, re.I) for pattern in contradictions):
         raise ValueError("contradictory evidence guidance")
 
-
 class GuidanceContract(unittest.TestCase):
-
     def test_evidence_wording_copies(self):
         rules = EVIDENCE_RULES
         copies = {
-            "docs/agents.md": (0, 1),
             "internal/api/skills/oberth-ci/SKILL.md": (0, 1, 4),
             "internal/api/skills/oberth-ci/references/fix-resume.md": (1, 2, 3),
             "agent/skills/oberth/references/cli.md": (0, 1, 2, 3, 4),
             "internal/api/skills/oberth-ci/references/hold-details.md": (4,),
             "internal/api/skills/oberth-ci/references/retry.md": (1,),
-            "docs/operations.md": (1, 2, 4),
-            "docs/security.md": (1,),
-            "docs/releasing.md": (0,),
+            "docs/agents.md": (0, 1), "docs/operations.md": (1, 2, 4),
+            "docs/security.md": (1,), "docs/releasing.md": (0,),
             "internal/api/rpc.go": (0,),
-            "internal/store/diagnostics.go": (0,),
-            "internal/service/reasons.go": (0,),
         }
         for path, indexes in copies.items():
             with self.subTest(path=path):
                 check_evidence_copy((ROOT / path).read_text(), [rules[i] for i in indexes])
+        # Each diagnostic entry must carry its own canonical remedy.
+        for path, entry in (("service/reasons.go", r'\{publicerr\.Forbidden, "This run cannot provide publication evidence\.", "([^"]*)"\}'),
+                            ("service/reasons.go", r'\{publicerr\.Forbidden, "Exact unassisted evidence is missing\.", "([^"]*)"\}'),
+                            ("store/diagnostics.go", r'assistedEvidence: \{[^,]+, "[^"]*",\s*"([^"]*)"\}')):
+            with self.subTest(path=path, entry=entry):
+                match = re.search(entry, (ROOT / "internal" / path).read_text())
+                check_evidence_copy(match[1] if match else "", [rules[0]])
         for tool, command, indexes in (("promote", "promote", (0,)),
                                         ("run_hold_exec", "run hold exec", (1, 3)),
                                         ("run_resume", "run resume", (1, 2))):
@@ -229,8 +229,10 @@ class GuidanceContract(unittest.TestCase):
                     check_evidence_copy(text, [rules[i] for i in indexes])
 
     def test_evidence_corpus_has_no_contradictions(self):
-        paths = {ROOT / "AGENTS.md", ROOT / "README.md", ROOT / "internal/api/rpc.go",
-                 ROOT / "internal/store/diagnostics.go", ROOT / "internal/service/reasons.go"}
+        paths = {ROOT / "AGENTS.md", ROOT / "README.md"}
+        # Include scoped runtime remedies outside the central catalogues.
+        paths.update(p for directory in ("internal", "cmd/oberth")
+                     for p in (ROOT / directory).rglob("*.go") if not p.name.endswith("_test.go"))
         for directory in ("agent/skills", "internal/api/skills", "docs", "hack/train"):
             paths.update((ROOT / directory).rglob("*.md"))
         for path in sorted(paths):
@@ -247,10 +249,8 @@ class GuidanceContract(unittest.TestCase):
                 check_evidence_copy(" ".join(other for other in rules if other != rule), rules)
         for contradiction in ("Keep the assisted run clean.", "An assisted run must stay clean.",
                               "An assisted run should remain clean for promotion.",
-                              "Never exec on a held branch run.",
-                              "Do not use run_hold_exec on a held branch run.",
-                              "On a held branch run, exec is forbidden.",
-                              "Exec is forbidden on held branch runs."):
+                              "Never exec on a held branch run.", "Do not use run_hold_exec on a held branch run.",
+                              "On a held branch run, exec is forbidden.", "Exec is forbidden on held branch runs."):
             with self.subTest(contradiction=contradiction), self.assertRaises(ValueError):
                 check_evidence_copy(" ".join(rules) + " " + contradiction, rules)
 
