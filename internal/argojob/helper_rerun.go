@@ -120,10 +120,11 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 	o.active, o.rerun = nil, nil
 	o.originalExit = result.code
 	o.commandDuration = result.duration
-	if result.code != 0 && !o.closed && o.remainingLocked() <= 0 {
+	expired := result.code != 0 && !o.closed && o.remainingLocked() <= 0
+	if expired {
 		o.endReason, o.outcome = "hold expired", "expired"
 	}
-	if result.code == 0 || o.closed || o.remainingLocked() <= 0 {
+	if result.code == 0 || o.closed || expired {
 		o.closeLocked()
 		return true
 	}

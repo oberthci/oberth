@@ -11,8 +11,45 @@ import (
 )
 
 func TestHoldClosingTransitionKeepsTerminalReason(t *testing.T) {
+	t.Run("clock crosses deadline", checkHoldCompletionClockBoundary)
 	for _, cause := range []string{"release", "failed after budget", "idle expiry"} {
 		t.Run(cause, func(t *testing.T) { checkHoldClosingTransition(t, cause) })
+	}
+}
+
+func checkHoldCompletionClockBoundary(t *testing.T) {
+	for _, offset := range []time.Duration{-time.Nanosecond, 0} {
+		t.Run(offset.String(), func(t *testing.T) {
+			o, _, _ := testHoldOwner(t)
+			request := fixRequest(1, "boundary")
+			o.runtime.command = []string{"sh", "-c", "exit 1"}
+			o.rerun = &request
+			o.startAuthored(request)
+			t.Cleanup(o.awaitAuthored)
+			completion := <-o.completed
+			// Install only after Wait has finished reading the runtime clock.
+			// The first read is before/at expiry; every later read is after it.
+			first := true
+			o.runtime.now = func() time.Time {
+				if first {
+					first = false
+					return o.deadline.Add(offset)
+				}
+				return o.deadline.Add(time.Nanosecond)
+			}
+			closed := o.finishAuthored(t.Context(), completion)
+			if closed {
+				// Read the actual saved JSON before a later expiry can repair it.
+				assertHoldTransitionReceipt(t, o, "failed after budget", "hold expired")
+			}
+			if closed != (offset == 0) {
+				t.Fatal("completion used inconsistent expiry decisions", closed, offset)
+			}
+			if !closed && !o.expire() {
+				t.Fatal("hold did not expire after the completion boundary")
+			}
+			assertHoldTransitionReceipt(t, o, "failed after budget", "hold expired")
+		})
 	}
 }
 

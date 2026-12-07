@@ -3,9 +3,13 @@ package argojob
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -103,21 +107,111 @@ func sourceProcessRefusal(t *testing.T, role string) {
 	if role == "hidden" {
 		spoofProc(t)
 	} else {
-		child := exec.Command("sleep", "60")
-		child.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 1, Gid: 1, NoSetGroups: true}}
-		if err := child.Start(); err != nil {
-			t.Fatal(err)
-		}
-		// PID 1's exit tears down this private namespace, including the child.
-		if err := syscall.Setuid(2); err != nil {
-			t.Fatal(err)
-		}
+		checkRealProcessSummaries(t)
 	}
 	timer := clock.RealClock{}
 	started := timer.Now()
 	err := quiesceHoldProcesses(t.Context())
 	if err == nil || len(publicerr.Classify(err).Reason()) > 40 || timer.Since(started) > 4*time.Second {
 		t.Fatal("unsafe process view did not fail within bound", err)
+	}
+}
+
+const (
+	summaryArgMarker = "private-summary-argv"
+	summaryEnvMarker = "private-summary-environment"
+	summaryOutMarker = "private-summary-output"
+)
+
+func summaryChildren(t *testing.T, uid uint32) []*exec.Cmd {
+	t.Helper()
+	children := make([]*exec.Cmd, 12)
+	for i := range children {
+		child := exec.Command("sh", "-c", `printf '%s\n' "$2"; read value`, summaryArgMarker, summaryArgMarker, summaryOutMarker)
+		child.Env = append(os.Environ(), "OBERTH_SUMMARY_PRIVATE="+summaryEnvMarker)
+		child.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: uid, NoSetGroups: true}}
+		input, err := child.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = input.Close() })
+		output, err := child.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = child.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || line != summaryOutMarker+"\n" {
+			t.Fatal("summary child did not publish its output marker", line, err)
+		}
+		children[i] = child
+	}
+	return children
+}
+
+func checkRealProcessSummaries(t *testing.T) {
+	t.Helper()
+	// With twelve live children, at least four must be cleaned after the
+	// eight-entry diagnostic fills, regardless of procfs enumeration order.
+	children := summaryChildren(t, 2)
+	assertRealProcessSummary(t, children, "sent")
+	for _, child := range children {
+		wait := make(chan error, 1)
+		go func() { wait <- child.Wait() }()
+		select {
+		case err := <-wait:
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+				t.Fatal("summary child did not receive cleanup signal", err)
+			}
+		case <-clock.RealClock{}.After(2 * time.Second):
+			t.Fatal("process beyond summary cap survived cleanup")
+		}
+	}
+	children = summaryChildren(t, 1)
+	// PID 1's exit tears down this private namespace, including denied children.
+	if err := syscall.Setuid(2); err != nil {
+		t.Fatal(err)
+	}
+	assertRealProcessSummary(t, children, syscall.EPERM.Error())
+}
+
+func assertRealProcessSummary(t *testing.T, children []*exec.Cmd, signal string) {
+	t.Helper()
+	proc, err := holdProcessTable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proc.Close()
+	summary, err := killHoldProcesses(t.Context(), proc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, marker := range []string{summaryArgMarker, summaryEnvMarker, summaryOutMarker} {
+		if strings.Contains(summary, marker) {
+			t.Fatal("real process summary exposed private data", summary)
+		}
+	}
+	entries := strings.Split(summary, "; ")
+	if len(entries) != 8 {
+		t.Fatal("real process summary exceeded or lost its eight-entry bound", summary)
+	}
+	pids := map[int]bool{}
+	for _, child := range children {
+		pids[child.Process.Pid] = true
+	}
+	pattern := regexp.MustCompile(fmt.Sprintf(`^pid=([0-9]+) state=[A-Z] signal=%s$`, regexp.QuoteMeta(signal)))
+	for _, entry := range entries {
+		match := pattern.FindStringSubmatch(entry)
+		if match == nil {
+			t.Fatal("real process summary lost bounded PID/state/signal fields", entry)
+		}
+		pid, err := strconv.Atoi(match[1])
+		if err != nil || !pids[pid] {
+			t.Fatal("real process summary repeated or invented a PID", entry)
+		}
+		delete(pids, pid)
 	}
 }
 
