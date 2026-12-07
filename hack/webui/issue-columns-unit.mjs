@@ -1,0 +1,52 @@
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+
+// Run the production element helper and issue renderers, including empty cells.
+function element(tag, attrs = {}) {
+ return {tag, attrs, children: [], setAttribute(key, value) {this.attrs[key] = value;},
+  addEventListener() {}, append(...nodes) {this.children.push(...nodes);},
+  replaceChildren(...nodes) {this.children = nodes;},
+  get textContent() {return this.children.map(node => typeof node === 'object' ? node.textContent : String(node)).join('');}};
+}
+const glyph = {cloneNode: () => ({...element('svg'), querySelector: () => ({setAttribute() {}})})};
+const box = {URLSearchParams, upstreamURL: path => path, document: {createElement: element,
+ querySelector: () => ({content: {firstElementChild: glyph}})}, main: element('main'),
+ fullTime: value => value, location: {search: ''}, params: () => '', get: async () => ({}),
+ replace: (node, children) => node.replaceChildren(...children), paintMilestones() {}};
+vm.createContext(box);
+const source = name => readFile(new URL('../../internal/api/ui/' + name, import.meta.url), 'utf8');
+const app = await source('app.js');
+vm.runInContext(app.slice(app.indexOf('function h('), app.indexOf('\nfunction detail(')), box);
+for (const name of ['issue-data.js', 'issues.js', 'milestones.js']) vm.runInContext(await source(name), box);
+box.paintMilestones = () => {};
+const issues = [];
+for (const repo of ['', 'github/team/widget']) for (const assigned of [false, true]) for (const account of ['', 'dev*@ex*.com']) {
+ const issue = box.workspaceIssue({id: issues.length + 1, title: 'Task', repo, upstream: 'github',
+  state: 'open', work_status: 'todo', updated_at: '2026-11-16T20:20:00Z',
+  ...(assigned ? {lock: {host: 'builder', vendor: 'chatgpt', account}} : {})});
+ const row = box.issueRow(issue, '', Date.parse('2026-11-16T20:22:00Z'));
+ assert.equal(row.children.length, 7, 'one cell per column');
+ assert.deepEqual(row.children.map(cell => cell.textContent), ['#' + issue.id, 'Task', repo ? 'widget' : '—', 'todo', assigned ? 'builder' : '—', assigned && account ? account : '—', '2m ago']);
+ assert.equal(row.children[2].attrs.title, repo || '—');
+ assert.equal(row.children[2].children.length, 1, 'repo has no upstream prefix or new tags');
+ assert.equal(row.children[5].attrs.class, 'account');
+ assert.equal(row.children[5].attrs.title, assigned && account ? account : '—');
+ issues.push(issue);
+}
+box.readIssuePage = async () => ({issues, counts: {}, milestones: [], total: issues.length, offset: 0});
+const view = {controller: {signal: {aborted: false}}};
+box.issuesScreen(view); await view.read();
+const find = (node, name) => node.attrs?.class === name ? node : node.children?.map(child => typeof child === 'object' ? find(child, name) : null).find(Boolean);
+const table = find(box.main, 'issues'), header = table.children[0];
+assert.deepEqual(header.children.map(cell => cell.textContent), ['#', 'ISSUE', 'REPO', 'STATUS', 'AGENT', 'ACCOUNT', 'UPDATED']);
+assert.ok(header.children.every(cell => cell.attrs.class.split(' ')[0] === 'column-heading'), 'uniform header class');
+for (const row of table.children.filter(node => node.tag === 'a')) assert.equal(row.children.length, header.children.length);
+// Shared helpers retain the detail/activity behavior and upstream fallback.
+assert.equal(box.agentCell(null).textContent, '-');
+assert.equal(box.agentCell({host: 'builder', vendor: 'chatgpt', mask: 'dev*'}).textContent, 'builder');
+for (const [repo, upstream, expected] of [['', 'github', 'github'], ['', '', 'global'], ['github/team/widget', 'github', 'github/team/widget']]) {
+ const issue = box.workspaceIssue({repo, upstream});
+ assert.equal(box.issueFields(issue, null, 0).children[1].children[1].textContent, expected);
+}
+console.log('Issue column assertions passed: eight repo/agent/account combinations, seven cells, uniform headers, detail fallback.');

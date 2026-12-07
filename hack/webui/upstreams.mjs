@@ -18,6 +18,7 @@ export async function upstreams(client) {
  });
  await test('global',async()=>{
   const selected=async expected=>{
+   await settled(`document.querySelectorAll('#upstream-options input').length===3`);
    const state=await evaluate(`({pickers:document.querySelectorAll('#upstream-picker').length,query:new URLSearchParams(location.search).get('upstreams'),saved:localStorage.getItem('oberth.upstreams'),checked:Array.from(document.querySelectorAll('#upstream-options input:checked')).map(input=>input.dataset.key)})`);
    check(state.pickers===1&&state.query===expected&&state.saved===expected&&state.checked.join(',')===expected,'global upstream choice differs between URL, storage and header '+JSON.stringify(state));
   };
@@ -25,7 +26,7 @@ export async function upstreams(client) {
    await evaluate(`document.querySelector('nav a[href^="${path}"]').click()`);
    await settled(`!!document.querySelector(${JSON.stringify(selector)})`);
   };
-  const issuesMatch=async upstream=>check(await evaluate(`(()=>{const places=Array.from(document.querySelectorAll('.issues a.row .place')).map(node=>node.title);return places.some(place=>place.startsWith('${upstream}/'))&&places.every(place=>place==='global'||place==='${upstream}'||place.startsWith('${upstream}/'));})()`),'issues did not use the global upstream choice');
+  const issuesMatch=async upstream=>check(await evaluate(`(()=>{const places=Array.from(document.querySelectorAll('.issues a.row .place')).map(node=>node.title);const ids=Array.from(document.querySelectorAll('.issues a.row')).map(row=>Number(row.dataset.key)),expected=Array.from({length:72},(_,i)=>i+1).filter(id=>id%9!==3&&(id%5===4||('${upstream}'==='mirror'?id%5===2:id%5!==2))).reverse().slice(0,50);return JSON.stringify(ids)===JSON.stringify(expected)&&places.some(place=>place.startsWith('${upstream}/'))&&places.every(place=>place==='—'||place.startsWith('${upstream}/'));})()`),'issues did not use the global upstream choice');
   await ready('/runs?upstreams=*','.runs a.row');
   await evaluate(`document.querySelector('#upstream-toggle').click();Array.from(document.querySelectorAll('#upstream-options button')).find(button=>button.textContent==='None').click()`);
   await settled(`!!document.querySelector('.runs .empty')`);
@@ -264,7 +265,7 @@ export async function upstreams(client) {
   await ready('/repos?upstreams=','.repos .empty');
   check(await evaluate(`!document.querySelector('.repos a.row')`),'empty selection showed repositories');
   await ready('/issues?upstreams=','.issues a.row');
-  check(await evaluate(`Array.from(document.querySelectorAll('.issues a.row .place')).every(node=>node.title==='global')`),'empty selection showed upstream issues');
+  check(await evaluate(`(()=>{const rows=Array.from(document.querySelectorAll('.issues a.row'));return rows.length>0&&rows.every(row=>Number(row.dataset.key)%5===4&&row.querySelector('.place').textContent==='—'&&row.querySelector('.place').title==='—');})()`),'empty selection showed upstream issues');
   await ready('/status?upstreams=','.cards .card-value');
   check(await evaluate(`Array.from(document.querySelectorAll('.card-value')).slice(1).every(node=>node.textContent==='0')`),'empty selection showed run totals');
  });

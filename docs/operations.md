@@ -87,8 +87,11 @@ suitable state and server authority. The bearer expires in an hour. To end acces
 ```sh
 oberth uplink revoke browser-reader --reason 'End browser access'
 ```
-Revocation cannot retract copied data. Issue bodies are plain text. An administrator closes a CI
-issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale after 24 hours unchanged
+Revocation cannot retract copied data. Issue bodies are plain text. The Issues list shows repository
+names in REPO; missing repositories, agents and accounts show an em dash. Issue details keep the
+upstream when no repository is set. List rows stay on one line; narrow screens hide columns.
+An administrator closes a CI issue with `oberth issue close <id> --reason '<why>'`. Open issues go
+stale after 24 hours unchanged
 (2 if `active`): `server.runtime.issue_stale_after_seconds`,
 `server.runtime.issue_active_stale_after_seconds`.
 ## Grants and secrets

@@ -291,7 +291,7 @@ async function issueSearchAndStale(client){
  check(JSON.stringify(stale.map(row=>[row.id,row.touched]))===JSON.stringify([['70','stale 3h'],['68','stale 26h'],['42','stale 10h'],['1','stale 24h']])&&stale.every(row=>row.stale),'stale rows lack their reason line '+JSON.stringify(stale));
  const running=await client.evaluate(`(()=>{const probe=h('span',{class:'running'});document.body.append(probe);const colour=getComputedStyle(probe).color;probe.remove();return colour;})()`);
  check(stale.every(row=>row.colour===running),'stale text is not in the warning token '+JSON.stringify({running,stale}));
- check(stale.every(row=>row.lock===null)&&JSON.stringify(stale.map(row=>row.place))==='[["origin/api","origin/team/api"],["origin","origin"],["mirror/cli","mirror/tools/cli"],["origin/web","origin/team/web"]]','lock line or place wrong '+JSON.stringify(stale));
+ check(stale.every(row=>row.lock===null)&&JSON.stringify(stale.map(row=>row.place))==='[["api","origin/team/api"],["—","—"],["cli","mirror/tools/cli"],["web","origin/team/web"]]','lock line or place wrong '+JSON.stringify(stale));
  await client.loaded('/issues','.issues a.row');
  const locked=await client.evaluate(`document.querySelector('.issues a.row[data-key="71"] .agent').title`);
  check(locked.includes('ChatGPT')&&locked.includes('builder')&&locked.includes('dev*@ex*.com'),'agent display identity missing '+locked);

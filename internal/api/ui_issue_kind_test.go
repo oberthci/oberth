@@ -29,7 +29,7 @@ vm.createContext(box);vm.runInContext(%s,box);
 (async()=>{
  for(const [kind,label] of [['manual','manual'],['ci','CI'],['milestone','milestone']]){
   const issue=box.workspaceIssue({id:1,kind,title:'Release',state:'open',work_status:'todo',occurrences:1});
-  const row=box.issueRow(issue,new Map(),'',0);
+  const row=box.issueRow(issue,'',0);
   if(row.children[0].textContent!=='#1'||box.issueLabels(issue).length!==(kind==='ci'?1:0))throw Error('wrong row kind: '+kind);
   box.readWorkspaceIssue=async()=>issue;box.readIssuePage=async()=>({milestones:[]});
   const view={controller:{signal:{aborted:false}}};box.main.children=[];
@@ -41,5 +41,15 @@ vm.createContext(box);vm.runInContext(%s,box);
 })().catch(error=>{console.error(error);process.exitCode=1});`, encoded)
 	if out, err := exec.CommandContext(t.Context(), node, "-e", program).CombinedOutput(); err != nil {
 		t.Fatalf("issue kind: %v %s", err, out)
+	}
+}
+
+func TestUIIssueColumns(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	out, err := exec.CommandContext(t.Context(), "node", "../../hack/webui/issue-columns-unit.mjs").CombinedOutput()
+	if err != nil {
+		t.Fatalf("issue columns: %v\n%s", err, out)
 	}
 }

@@ -27,8 +27,8 @@ function vendorGlyph(vendor) {
  path.setAttribute("d", {claude: "M8 1v14M1 8h14M3 3l10 10M3 13 13 3M5 1l6 14M1 5l14 6", chatgpt: "M8 1l6 3.5v7L8 15l-6-3.5v-7zM11 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0", gemini: "M8 1Q9 7 15 8Q9 9 8 15Q7 9 1 8Q7 7 8 1Z", other: "M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0"}[vendor] || "");
  return svg;
 }
-function agentCell(agent) {
- if (!agent) return h("span", {class: "agent none"}, "-");
+function agentCell(agent, missing = "-") {
+ if (!agent) return h("span", {class: "agent none"}, missing);
  const title = [vendorName[agent.vendor], agent.host, agent.name, agent.mask, agent.online === undefined ? "" : agent.online ? "online" : "offline"].filter(Boolean).join(" · ");
  return h("span", {class: "agent" + (agent.online === false ? " offline" : ""), title}, vendorGlyph(agent.vendor), h("span", {class: "host", title: agent.host}, agent.host));
 }
@@ -36,14 +36,13 @@ function issueLabels(issue) {
  return [issue.kind === "ci" ? h("span", {class: "issue-label system"}, "CI") : null,
   ...(issue.labels || []).map(label => h("span", {class: "issue-label", title: label}, label))].filter(Boolean);
 }
-function issueRow(issue, names, back, now) {
- const place = issuePlace(issue), prefix = issue.repo ? upstreamOf(issue.repo) + "/" : "";
- const shortened = names.get(place) || (issue.repo ? place.split("/").at(-1) : place), name = prefix && shortened.startsWith(prefix) ? shortened.slice(prefix.length) : shortened;
+function issueRow(issue, back, now) {
+ const repo = issue.repo ? issue.repo.split("/").at(-1) : "—";
  return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id)},
   h("span", {class: "issue-id"}, "#" + issue.id),
   h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title), h("span", {class: "issue-fit labels"}, issueLabels(issue))),
-  h("span", {class: "place", title: place}, h("span", {class: "up"}, prefix), name), workChip(issue.state === "closed" ? "closed" : issue.status),
-  agentCell(issue.assignment), h("span", {class: "account", title: issue.assignment?.mask}, issue.assignment?.mask || ""), touched(issue, now, true));
+  h("span", {class: "place", title: issue.repo || "—"}, repo), workChip(issue.state === "closed" ? "closed" : issue.status),
+  agentCell(issue.assignment, "—"), h("span", {class: "account", title: issue.assignment?.mask || "—"}, issue.assignment?.mask || "—"), touched(issue, now, true));
 }
 function issuePager(page, choice, label) {
  const link = (text, cursor, direction, key) => cursor ? h("a", {href: "/issues?" + params({...choice, before: null, after: null, [direction]: cursor}), "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);
@@ -75,10 +74,11 @@ function issuesScreen(view, id) {
  const search = h("input", {type: "search", class: "issue-search", "aria-label": "Search issues", placeholder: "Search titles and bodies", value: new URLSearchParams(location.search).get("query") || "", oninput: () => searchIssues(view, search.value)});
  main.append(h("div", {class: "workspace-top"}, h("h1", {}, "Issues"), stats), h("div", {class: "filters issue-filters"}, chips, picker, search, button("Reload", () => refresh(view))),
   h("div", {class: "workspace"}, h("div", {class: "issue-list"}, top, region, bottom), sidebar));
- view.names = get("/api/repos?names_only=true", signal).then(page => shortNames(page.repositories.filter(item => visibleRepo(item.repo)).map(item => item.repo)), () => new Map());
+ // Finish upstream discovery before paging can cancel and repeat its read.
+ view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
-  const [page, names] = await Promise.all([readIssuePage(choice, signal), view.names]);
+  const [page] = await Promise.all([readIssuePage(choice, signal), view.discovery]);
   if (signal.aborted) return;
   const chosen = chosenChip(query), now = Date.now();
   paintWorkspaceStats(stats, page.presence, page.finished);
@@ -86,7 +86,7 @@ function issuesScreen(view, id) {
   replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, kind: choice.kind, label: choice.label, milestone: choice.milestone, unassigned: choice.unassigned, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, page.counts[key] === null ? "?" : number(page.counts[key] || 0)))));
   replace(top, [issuePager(page, choice, "Pages")]); replace(bottom, [issuePager(page, choice, "Pages, again")]);
   paintMilestones(sidebar, picker, page, choice);
-  replace(region, page.issues.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["#", "ISSUE", "UPSTREAM/REPO", "STATUS", "AGENT", "ACCOUNT", "UPDATED"].map((text, i) => h("span", {class: ["issue-id", "issue-title", "place", "state-heading", "agent", "account", "touched"][i]}, text))), ...groupIssues(page, names, now)]
+  replace(region, page.issues.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["#", "ISSUE", "REPO", "STATUS", "AGENT", "ACCOUNT", "UPDATED"].map((text, i) => h("span", {class: "column-heading " + ["issue-id", "issue-title", "place", "state-heading", "agent", "account", "touched"][i]}, text))), ...groupIssues(page, now)]
    : [empty(choice.before || choice.after ? copy.pastIssues : hasViewFilters(query) ? copy.filteredIssues : copy.emptyIssues)]);
  };
 }

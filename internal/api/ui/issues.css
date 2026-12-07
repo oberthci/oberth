@@ -22,6 +22,8 @@
 .issues { display: grid; grid-template-columns: max-content minmax(0, 1fr) repeat(5, max-content); column-gap: 10px; }
 .issues .row { column-gap: 10px; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 7px; line-height: 22px; }
 .issues .row > *, .issue-fields .row > *, .issue-activity .row > * { min-width: 0; white-space: nowrap; }
+.issues .row > * { text-align: left; }
+.issues .head > .column-heading { color: inherit; font: inherit; letter-spacing: inherit; }
 .issue-id, .issues .place, .account, .touched { color: var(--muted); }
 .issue-id { font-weight: 700; }
 .issue-title { display: flex; align-items: center; min-width: 0; }
@@ -111,7 +113,7 @@
  .issue-head h1 { flex-basis: 100%; }
 }
 @media (max-width: 919px) {
- .issues .place .up, .milestone-parent { display: none; }
+ .milestone-parent { display: none; }
  .issues .place { max-width: 9ch; }
  .issue-activity { grid-template-columns: max-content max-content minmax(0, 1fr) max-content; }
  .issue-activity .by { display: none; }

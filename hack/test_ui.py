@@ -77,3 +77,13 @@ exit 137
                 }, {'NODE_OPTIONS': '--no-warnings', 'EXPECTED_NODE_OPTIONS': expected})
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn('ui-browser: PASS', result.stdout)
+
+
+class IssueColumns(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'node is not installed')
+    def test_repo_agent_account_cells_and_uniform_header(self):
+        root = Path(__file__).resolve().parents[1]
+        result = subprocess.run(['node', 'hack/webui/issue-columns-unit.mjs'], cwd=root,
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Issue column assertions passed', result.stdout)

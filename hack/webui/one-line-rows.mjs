@@ -1,12 +1,14 @@
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+import {issueColumns} from './issue-columns.mjs';
 
 // Include every breakpoint used by the existing row/capture suites, both sides
 // of the workspace breakpoints, and desktop/phone delivery sizes.
 const widths=[320,339,340,359,360,383,384,400,410,411,430,499,500,519,520,599,600,619,620,679,680,759,760,768,780,798,800,819,820,839,840,860,899,900,919,920,960,1024,1099,1100,1101,1199,1200,1201,1279,1280,1339,1340,1440,1579,1580,1600,1920];
 const themes=['light','dark','mono','color'];
 export async function oneLineRows(client) {
+ const columns=await issueColumns(client);
  step('workspace one-line rows');
  const results=[];
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(workspaceFixture(true))});
@@ -77,5 +79,5 @@ export async function oneLineRows(client) {
  check(await client.evaluate(`!document.querySelector('#notice').textContent&&!document.querySelector('.issues a.row')`),'absent delivery fields broke the empty landed filter');
  await client.loaded('/issues/42','.issue h1');
  check(await client.evaluate(`!document.querySelector('.issue-activity')&&document.querySelector('.issue-body')`),'absent activity hid the issue body or invented activity');
- return results;
+ return {columns,rows:results};
 }

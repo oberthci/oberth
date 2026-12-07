@@ -42,7 +42,7 @@ function paintMilestones(sidebar, picker, page, choice) {
  }), h("div", {class: "milestone-legend"}, ["closed", "finished", "active", "todo"].map(kind => h("span", {}, h("i", {class: "segment-" + kind}), kind === "finished" ? "landed or released" : kind)))]);
  replace(picker, entries.map(item => h("option", {value: milestoneURL(choice, item.id), selected: String(item.id) === current ? "" : null}, (item.milestone ? "  › " : "") + item.title)));
 }
-function groupIssues(page, names, now) {
+function groupIssues(page, now) {
  const groups = new Map(), milestones = page.milestones;
  for (const issue of page.issues) { const id = issue.milestone || 0; if (!groups.has(id)) groups.set(id, []); groups.get(id).push(issue); }
  const order = [...orderedMilestones(milestones).map(item => item.id), ...groups.keys()].filter((id, i, all) => all.indexOf(id) === i && groups.has(id));
@@ -52,6 +52,6 @@ function groupIssues(page, names, now) {
   const milestone = milestones.find(item => item.id === id), counts = milestone?.counts || (id === 0 ? page.unassigned : null), title = milestone?.title || (id ? "Milestone #" + id : "No milestone");
   return [h("div", {class: "row issue-group"}, h("span", {class: "group-name", title: milestone ? milestoneTitle(milestone, milestones) : title}, milestone ? milestoneName(milestone, milestones) : title),
    counts ? h("span", {class: "group-count"}, number(counts.open) + " open", h("span", {class: "closed-count"}, " · " + number(counts.closed) + " closed")) : null),
-   ...groups.get(id).map(issue => issueRow(issue, names, location.search, now))];
+   ...groups.get(id).map(issue => issueRow(issue, location.search, now))];
  });
 }
