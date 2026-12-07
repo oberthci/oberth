@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -98,5 +99,24 @@ func TestRecordedAssistProtectsArchiveWithoutCachedFlag(t *testing.T) {
 	checkLogSnapshot(t, s, r.ID, "seed")
 	if err = s.BeginPurge(t.Context(), stateport.Action{Actor: "operator"}, r.ID, "cycle"); err == nil {
 		t.Fatal("cycle evidence was purgeable")
+	}
+}
+
+func TestReviewUntouchedOfferDoesNotProtectLogs(t *testing.T) {
+	for _, offer := range []bool{false, true} {
+		t.Run(fmt.Sprint("offer=", offer), func(t *testing.T) {
+			s, r := assistFixture(t)
+			if offer {
+				q := cycleIntent(r, "build", 1)
+				q.Kind, q.Argv, q.TimeoutS, q.Cycle.Operation, q.Cycle.Outcome = "offer", nil, 0, "offer", "expired"
+				r = cycleWriteForTest(t, s, "", q)
+			}
+			requireOK(t, s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
+			reason, err := s.LogProtection(t.Context(), r.ID)
+			requireOK(t, err)
+			if reason == "inspection protects logs" {
+				t.Fatalf("untouched offer acquired permanent log protection: %q", reason)
+			}
+		})
 	}
 }

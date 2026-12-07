@@ -277,11 +277,13 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 		}
 		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
 	}
-	err := errors.Join(e.reportLiveHolds(ctx, t, holds), e.reportEndedHolds(ctx, t, w, pods))
+	liveErr := e.reportLiveHolds(ctx, t, holds)
+	pending, endedErr := e.reportEndedHolds(ctx, t, w, pods)
+	err := errors.Join(liveErr, endedErr)
 	if err != nil {
 		e.logError(ctx, t.binding.RunID, err)
 	}
-	return e.holdReportRetry(t, err), err
+	return e.holdReportRetry(t, err) && !pending, err
 }
 func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) error {
 	var result error
@@ -304,23 +306,24 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 	}
 	return result
 }
-func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) error {
+func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (bool, error) {
 	var result error
-	for _, n := range w.Status.Nodes {
-		// A missing informer Pod is not a terminal receipt for a running node.
-		if n.Type != wf.NodeTypePod || !n.Fulfilled() || !holdArmed(w, n) {
-			continue
+	pending := false
+	pass := terminalHoldScan{tracking: t, workflow: w, remaining: terminalHoldLookupAllowance}
+	for _, n := range terminalHoldNodes(t, w) {
+		if err := ctx.Err(); err != nil {
+			return pending, errors.Join(result, err)
 		}
 		p := boundPod(w, n, pods)
-		// Cache absence is not Pod absence. Keep the final helper receipt usable
-		// when the observer first sees this attempt after a restart/cache gap.
-		if p == nil && e.config.Pods != nil {
-			var err error
-			p, err = e.lookupBoundPod(ctx, w, n)
-			if err != nil {
-				result = errors.Join(result, err)
-				continue
-			}
+		var deferred bool
+		var err error
+		if p == nil {
+			p, deferred, err = e.terminalHoldPod(ctx, &pass, n)
+		}
+		pending = pending || deferred
+		result = errors.Join(result, err)
+		if deferred || err != nil {
+			continue
 		}
 		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: t.binding.RunID, Step: nodePath(w, n), NodeID: n.ID}, State: "unknown"}
 		if p == nil {
@@ -332,5 +335,10 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 		readHoldResult(w, n, p, &h)
 		result = errors.Join(result, e.config.Reporter.HoldResult(ctx, h))
 	}
-	return result
+	if pending {
+		e.queue.AddAfter(w.Name, terminalHoldPassInterval)
+	}
+	// Deferred refreshes retain their prior result; only unchecked identities
+	// must delay the first terminal publication.
+	return pass.unchecked, result
 }

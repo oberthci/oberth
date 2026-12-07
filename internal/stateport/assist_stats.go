@@ -16,7 +16,7 @@ type AssistStatsFilter struct {
 	Since, Until time.Time
 }
 
-// AssistStatsRun is permanent evidence; observations and live holds are excluded.
+// AssistStatsRun contains durable cycles, offer receipts and native evidence.
 type AssistStatsRun struct {
 	Run    Run
 	Nodes  []Node
@@ -71,7 +71,7 @@ func (a *assistAccumulator) add(f AssistStatsRun) {
 
 func (a *assistAccumulator) failures(f AssistStatsRun) {
 	r := f.Run
-	r.Assistance.Cycles = f.Cycles
+	r.Assistance.Cycles = f.recordedHolds()
 	failed := statsFailedSteps(f)
 	if len(failed) > 0 {
 		a.counts.AssistedFailedRuns++
@@ -86,7 +86,7 @@ func (a *assistAccumulator) failures(f AssistStatsRun) {
 			}
 		}
 	}
-	for _, c := range f.Cycles {
+	for _, c := range r.Assistance.Cycles {
 		delete(failed, c.Step)
 	}
 	for _, s := range r.Steps {
@@ -115,7 +115,7 @@ func statsFailedSteps(f AssistStatsRun) map[string]bool {
 			failed[s.Path] = true
 		}
 	}
-	for _, c := range f.Cycles {
+	for _, c := range f.recordedHolds() {
 		failed[c.Step] = true
 	}
 	if r.Failure != nil {
@@ -167,18 +167,20 @@ func (a *assistAccumulator) cycleAudits(f AssistStatsRun) map[statsCycleKey]Assi
 
 func (a *assistAccumulator) cycles(f AssistStatsRun) {
 	resumes := a.cycleAudits(f)
+	for _, c := range f.recordedHolds() {
+		a.counts.HoldsOffered++
+		if c.Outcome == "expired" {
+			a.counts.ExpiredHolds++
+		}
+	}
 	nodes := map[string]Node{}
 	for _, n := range f.Nodes {
 		nodes[n.NodeID] = n
 	}
 	resumed, failedAgain := len(resumes) > 0, false
 	for _, c := range f.Cycles {
-		a.counts.HoldsOffered++
 		if c.Patch.State == "sealed" {
 			a.counts.PatchesCaptured++
-		}
-		if c.Outcome == "expired" {
-			a.counts.ExpiredHolds++
 		}
 		v, ok := resumes[statsKey(c)]
 		if !ok {

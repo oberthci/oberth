@@ -3,10 +3,13 @@ package argojob_test
 import (
 	"context"
 	"fmt"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"testing"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
 	"github.com/oberthci/oberth/internal/argojob"
 	nativefake "github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
@@ -68,12 +71,8 @@ func checkHoldGapWithoutPickup(t *testing.T, mode string) {
 	e.ProcessForTest(t.Context(), w.Name)
 	r, err := db.Run(t.Context(), h.RunID)
 	compositionOK(t, err)
-	want := "expired"
-	if mode == "observed" {
-		want = "open"
-	}
-	if len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].Outcome != want || r.Assistance.Cycles[0].Actor != "" || r.Assistance.Count != 0 {
-		t.Fatal("hold did not open a native offer cycle", r.Assistance)
+	if len(r.Assistance.Cycles) != 0 || r.Assistance.Count != 0 || r.Origin.Assisted {
+		t.Fatal("passive offer changed assistance state", r.Assistance, r.Origin)
 	}
 	stats, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: compositionClock().Add(time.Hour)})
 	compositionOK(t, err)
@@ -87,5 +86,154 @@ func assertHoldGapCounts(t *testing.T, r stateport.Run, counts model.AssistStats
 	}
 	if mode != "observed" && (r.Status != stepmodel.RunFailed || counts.ExpiredHolds != 1) {
 		t.Fatal("terminal first observation lost expiry or native result", r.Status, counts)
+	}
+}
+
+type terminalLookupPods struct {
+	*nativefake.Pods
+	get func(string) (*core.Pod, error)
+}
+
+func (p terminalLookupPods) Get(_ context.Context, name string, _ meta.GetOptions) (*core.Pod, error) {
+	return p.get(name)
+}
+
+func TestReviewTerminalFallbackRequestScaling(t *testing.T) {
+	for _, count := range []int{32, 256} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) { checkTerminalFallbackBound(t, count) })
+	}
+}
+
+func checkTerminalFallbackBound(t *testing.T, count int) {
+	t.Helper()
+	f := liveResume(t)
+	for i := 1; i < count; i++ {
+		nativeHeldSibling(t, f, fmt.Sprintf("review-%d", i))
+	}
+	w := f.config.Workflows.(*nativefake.Workflows).Object
+	names := map[string]string{}
+	for id, n := range w.Status.Nodes {
+		if n.Type != wf.NodeTypePod {
+			continue
+		}
+		n.Phase = wf.NodeFailed
+		w.Status.Nodes[id] = n
+		names[argoutil.GeneratePodName(w.Name, n.Name, argoutil.GetTemplateFromNode(n), n.ID, argoutil.GetWorkflowPodNameVersion(w))] = n.ID
+	}
+	f.config.Cache.(*nativefake.Cache).PodObjects = nil
+	checked := map[string]int{}
+	gets := 0
+	f.config.Pods = terminalLookupPods{Pods: f.pods, get: func(name string) (*core.Pod, error) {
+		gets++
+		checked[names[name]]++
+		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, name)
+	}}
+	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
+		if checked[h.NodeID] == 0 {
+			t.Fatal("allowance exhaustion reported unchecked identity lost", h.NodeID)
+		}
+		return nil
+	}
+	now := f.config.Now()
+	f.config.Now = func() time.Time { return now }
+	e := argojob.New(f.config)
+	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+	// A fixed clock makes all checked identities ineligible for another lookup.
+	for pass := 0; pass < (count+7)/8+3; pass++ {
+		before := gets
+		e.ProcessForTest(t.Context(), w.Name)
+		t.Logf("nodes=%d pass=%d Pod API Gets=%d", count, pass+1, gets-before)
+		if gets-before > 8 {
+			t.Fatalf("per-pass bound exceeded: %d > 8", gets-before)
+		}
+	}
+	if len(checked) != count || gets != count {
+		t.Fatal("terminal lookups starved nodes or repeated before retry interval", len(checked), gets, count)
+	}
+	// Once the interval elapses, every identity must remain eligible, fairly.
+	for range (count + 7) / 8 {
+		now = now.Add(2 * time.Second)
+		e.ProcessForTest(t.Context(), w.Name)
+	}
+	for id, n := range checked {
+		if n != 2 {
+			t.Fatal("retry starved or repeated terminal identity", id, n)
+		}
+	}
+}
+
+func TestTerminalFallbackRetriesLateReceipt(t *testing.T) {
+	f := liveResume(t)
+	w := f.config.Workflows.(*nativefake.Workflows).Object
+	n := w.Status.Nodes[f.request.Hold.NodeID]
+	n.Phase = wf.NodeFailed
+	w.Status.Nodes[n.ID] = n
+	f.config.Cache.(*nativefake.Cache).PodObjects = nil
+	now := f.config.Now()
+	f.config.Now = func() time.Time { return now }
+	gets, expired := 0, false
+	f.config.Pods = terminalLookupPods{Pods: f.pods, get: func(name string) (*core.Pod, error) {
+		gets++
+		if gets == 1 {
+			return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, name)
+		}
+		return f.pods.Object.DeepCopy(), nil
+	}}
+	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
+		expired = expired || h.Generation == 1 && h.State == "expired"
+		return nil
+	}
+	e := argojob.New(f.config)
+	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+	e.ProcessForTest(t.Context(), w.Name)
+	for range 3 {
+		e.ProcessForTest(t.Context(), w.Name)
+	}
+	if gets != 1 || expired {
+		t.Fatal("fallback retried before interval or invented expiry", gets, expired)
+	}
+	seedTerminalReceipt(t, &n, f.request.Hold, "expired")
+	w.Status.Nodes[n.ID] = n
+	now = now.Add(2 * time.Second)
+	e.ProcessForTest(t.Context(), w.Name)
+	if gets != 2 || !expired {
+		t.Fatal("late Pod/receipt was never retried", gets, expired)
+	}
+}
+
+func TestTerminalFallbackExhaustionDefersFinish(t *testing.T) {
+	f := liveResume(t)
+	now := f.config.Now()
+	f.config.Now = func() time.Time { return now }
+	for i := 1; i < 16; i++ {
+		nativeHeldSibling(t, f, fmt.Sprintf("pending-%d", i))
+	}
+	w := f.config.Workflows.(*nativefake.Workflows).Object
+	for id, n := range w.Status.Nodes {
+		if n.Type == wf.NodeTypePod {
+			n.Phase = wf.NodeFailed
+			w.Status.Nodes[id] = n
+		}
+	}
+	w.Status.Phase = wf.WorkflowFailed
+	f.config.Cache.(*nativefake.Cache).PodObjects = nil
+	gets, finished := 0, 0
+	f.config.Pods = terminalLookupPods{Pods: f.pods, get: func(name string) (*core.Pod, error) {
+		gets++
+		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, name)
+	}}
+	spy := f.config.Reporter.(*reportSpy)
+	spy.HoldResultFunc = func(context.Context, model.LiveHold) error { return nil }
+	spy.FinishedFunc = func(context.Context, string, argojob.Observation) error { finished++; return nil }
+	e := argojob.New(f.config)
+	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+	e.ProcessForTest(t.Context(), w.Name)
+	if gets != 8 || finished != 0 {
+		t.Fatal("pending terminal identities allowed finalization", gets, finished)
+	}
+	now = now.Add(2 * time.Second)
+	e.ProcessForTest(t.Context(), w.Name)
+	if gets != 16 || finished != 1 {
+		t.Fatal("checked terminal identities did not finish", gets, finished)
 	}
 }

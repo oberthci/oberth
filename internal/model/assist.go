@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// AssistCycle records an offer or intervention in one native hold generation.
+// AssistCycle attributes one intervention in one native hold generation.
 // Actor is the first exec/resume operator; pickup actor/time live in audit.
 // Several inspection commands can belong to the same cycle.
 type AssistCycle struct {
@@ -28,7 +28,7 @@ type AssistPatch struct {
 }
 
 // AssistHistory counts generations with exec/resume dispatch intent, including unknown dispatch.
-// Cycles includes uncounted offers/pickups/reservations; LastSequence bounds paging independently of Count.
+// Cycles includes uncounted pickups/reservations; LastSequence bounds paging independently of Count.
 type AssistHistory struct {
 	Count        int64
 	LastSequence int64 `json:"-"`

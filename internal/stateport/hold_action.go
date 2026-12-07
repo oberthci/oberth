@@ -23,8 +23,8 @@ func ValidHoldRefusalReason(reason string) bool {
 	return strings.TrimSpace(reason) != "" && publicerr.CheckMessage(reason, 40) == nil && strings.IndexFunc(reason, unicode.IsControl) < 0
 }
 
-// HoldAction is an audited intention tied to the selected native attempt.
-// It is not a hold state or a receipt that a command started or a release finished.
+// HoldAction carries a generation-bound action or metadata-only native offer.
+// Action intent does not prove a command started or a release finished.
 type HoldAction struct {
 	RunID, Step, Kind, NodeID, PodUID string
 	RefusalReason                     string
@@ -40,7 +40,24 @@ func (q HoldAction) Valid() bool {
 	if q.RunID == "" || q.NodeID == "" || q.PodUID == "" || !q.validResumeLog() || !q.validRefusal() {
 		return false
 	}
+	if q.Kind == "offer" {
+		return q.validOffer()
+	}
 	return q.Kind == "cycle" && q.validCycleAction()
+}
+
+// Offers reuse the indexed native identity in audits, without a cycle mutation.
+func (q HoldAction) validOffer() bool {
+	if q.Cycle == nil || q.Cycle.Operation != "offer" || len(q.Argv) != 0 || q.TimeoutS != 0 || q.RefusalReason != "" {
+		return false
+	}
+	c := *q.Cycle
+	switch c.Outcome {
+	case "", "expired", "unknown":
+		c.Operation, c.Outcome = "pickup", ""
+		return c.Valid()
+	}
+	return false
 }
 
 func (q HoldAction) validRefusal() bool {

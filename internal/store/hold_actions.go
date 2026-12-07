@@ -7,10 +7,21 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// Assist records the selected inspection intent before any native dispatch.
+// Assist records native offer receipts or action intent before native dispatch.
 func (s *Store) Assist(ctx context.Context, a stateport.Action, q stateport.HoldAction) error {
 	if !q.Valid() {
 		return refuse(invalid, nil)
+	}
+	if q.Kind == "offer" {
+		if a.Actor != "" || a.Reason != "" || len(a.Events) != 0 {
+			return refuse(invalid, nil)
+		}
+		return s.observe(ctx, func(tx *sql.Tx) error {
+			if err := s.applyHold(ctx, tx, cycleWrite{q: q}); err != nil {
+				return err
+			}
+			return s.appendAudit(ctx, tx, mutation{"", "run.assist", "run", q.RunID, q.Audit("")})
+		})
 	}
 	return s.change(ctx, mutation{a.Actor, "run.assist", "run", q.RunID, q.Audit(a.Reason)}, func(tx *sql.Tx) error {
 		return s.applyHold(ctx, tx, cycleWrite{actor: a.Actor, q: q})
@@ -38,5 +49,8 @@ func (s *Store) applyHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 		}
 	}
 	w.run = r
+	if q.Kind == "offer" {
+		return s.holdOffer(ctx, tx, w)
+	}
 	return s.assistCycle(ctx, tx, w)
 }

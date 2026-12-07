@@ -10,11 +10,11 @@ import (
 
 func applyAssistCycle(r *stateport.Run, actor string, q stateport.HoldAction, at time.Time) error {
 	c := q.Cycle
-	if r.Origin.NativeUID() != c.NativeUID || runTerminal(*r) && c.Operation != "offer" {
+	if r.Origin.NativeUID() != c.NativeUID || runTerminal(*r) {
 		return runProblem(publicerr.Conflict)
 	}
 	index := memoryHoldCycle(r, q)
-	if index >= 0 && c.LeavesCycle(r.Assistance.Cycles[index]) {
+	if c.Operation == "pickup" && index >= 0 {
 		return noRunChange{}
 	}
 	if c.Operation == "abandon" && index < 0 {
@@ -45,7 +45,7 @@ func joinMemoryAssistCycle(r *stateport.Run, actor string, q stateport.HoldActio
 	if err = updateAssistCycle(&r.Assistance.Cycles[index], *c, actor); err != nil {
 		return err
 	}
-	if outcome := c.HoldOutcome(r.Status); outcome != "" {
+	if outcome := c.HoldOutcome(); outcome != "" {
 		cycle := &r.Assistance.Cycles[index]
 		cycle.Outcome, cycle.FinishedAt = outcome, new(at)
 	}

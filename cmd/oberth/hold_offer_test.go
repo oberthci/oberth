@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+	"time"
 )
 
 func TestNativeReporterRecordsOfferWithoutReader(t *testing.T) {
@@ -16,7 +18,11 @@ func TestNativeReporterRecordsOfferWithoutReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, err := f.config.Runs.Run(t.Context(), f.run.ID)
-	if err != nil || len(after.Assistance.Cycles) != 1 || after.Assistance.Count != 0 || after.Assistance.Cycles[0].Actor != "" {
+	if err != nil || len(after.Assistance.Cycles) != 0 || after.Assistance.Count != 0 || after.Origin.Assisted {
 		t.Fatal("native reporter still depends on agent pickup", after.Assistance, err)
+	}
+	stats, err := f.owner.c.store.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: after.CreatedAt.Add(-time.Hour), Until: after.CreatedAt.Add(time.Hour)})
+	if err != nil || stats.Totals.HoldsOffered != 1 {
+		t.Fatal("native receipt missing", stats, err)
 	}
 }

@@ -9,7 +9,7 @@ import (
 )
 
 func (f *Runs) Assist(ctx context.Context, a stateport.Action, q stateport.HoldAction) error {
-	if !q.Valid() || a.Actor == "" {
+	if !q.Valid() || (q.Kind != "offer" && a.Actor == "") || (q.Kind == "offer" && (a.Actor != "" || a.Reason != "" || len(a.Events) != 0)) {
 		return runProblem(publicerr.InvalidInput)
 	}
 	return f.movingChange(ctx, "Assist", a.Events, func(m *runMemory) error { return m.assist(a, q) })
@@ -28,6 +28,9 @@ func (m *runMemory) assist(a stateport.Action, q stateport.HoldAction) error {
 	}
 	if !stateport.NativePlanPath(r.Admission.Plan, q.Step) {
 		return runProblem(publicerr.InvalidInput)
+	}
+	if q.Kind == "offer" {
+		return m.holdOffer(r, q)
 	}
 	if q.RefusalReason != "" && m.recentHoldRefusal(a.Actor, stateport.HoldRefusal{RunID: q.RunID, Step: q.Step, Reason: q.RefusalReason}) {
 		return noRunChange{}

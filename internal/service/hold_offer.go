@@ -31,18 +31,12 @@ func (s *Service) recordHoldOffer(ctx context.Context, h model.LiveHold) error {
 		return err
 	}
 	q := holdCycleIntent(r, h, "offer")
+	q.Kind = "offer"
 	if h.State != "held" {
 		q.Cycle.Outcome = "unknown"
 		if h.State == "expired" {
 			q.Cycle.Outcome = "expired"
 		}
 	}
-	if cycle, err := s.c.HoldStore.AssistCycle(ctx, q); err == nil {
-		if cycle.NativeUID == r.Origin.NativeUID() && q.Cycle.LeavesCycle(cycle) {
-			return nil
-		}
-	} else if !isMissing(err) {
-		return err
-	}
-	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: "native"}, q)
+	return s.c.HoldStore.Assist(ctx, stateport.Action{}, q)
 }

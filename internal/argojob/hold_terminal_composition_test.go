@@ -81,19 +81,10 @@ func checkHoldTerminalFinish(t *testing.T, outcome string) {
 
 func assertTerminalHoldCycles(t *testing.T, r stateport.Run, want, outcome string) {
 	t.Helper()
-	wantCycles := 1
-	if outcome == "wrong generation" {
-		wantCycles = 2
-	}
-	if len(r.Assistance.Cycles) != wantCycles || r.Assistance.Cycles[0].Outcome != want || r.Assistance.Count != 1 || !r.Origin.HasAssistance() {
+	if len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].Outcome != want || r.Assistance.Count != 1 || !r.Origin.HasAssistance() {
 		t.Fatal("terminal outcome lost before durable finish", outcome, r.Assistance)
 	}
-	if wantCycles == 2 {
-		c := r.Assistance.Cycles[1]
-		if c.Generation != 2 || c.Outcome != "expired" || c.Actor != "" {
-			t.Fatal("newer receipt was attributed to the old cycle or lost its offer", c)
-		}
-	}
+
 }
 
 func failTerminalHoldWrite(outcome string, attempts *int) bool {
