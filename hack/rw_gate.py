@@ -1,11 +1,13 @@
 """Local coder gate; no containers, VMs, or filtered package test runs."""
 from pathlib import Path, PurePosixPath
+from collections import defaultdict
+import json
 import re
 import subprocess
 import sys
 
 
-HOLD = ("internal/argojob", "internal/service", "internal/store", "internal/api")
+HIGH_RISK = ("internal/argojob", "internal/service", "internal/app", "internal/store", "internal/api")
 LITERALS = re.compile(r'"((?:\\.|[^"\\\n])*)"|`([^`]*)`')
 
 
@@ -13,13 +15,45 @@ def git(root, *args):
     return subprocess.check_output(["git", *args], cwd=root)
 
 
+def reverse_dependencies(root, selected):
+    # -e retains import edges to deleted packages; the whole-package test then
+    # reports broken imports instead of silently omitting their consumers.
+    raw = subprocess.check_output(["go", "list", "-e", "-json", "./..."], cwd=root).decode()
+    decoder, rows = json.JSONDecoder(), []
+    while raw.strip():
+        row, end = decoder.raw_decode(raw.lstrip())
+        rows.append(row)
+        raw = raw.lstrip()[end:]
+    directories, reverse, modules = {}, defaultdict(set), set()
+    for row in rows:
+        directories[row["ImportPath"]] = str(Path(row["Dir"]).resolve().relative_to(root.resolve()))
+        if row.get("Module", {}).get("Main"):
+            modules.add(row["Module"]["Path"])
+        for field in ("Imports", "TestImports", "XTestImports"):
+            for dependency in row.get(field, []):
+                reverse[dependency].add(row["ImportPath"])
+    pending = [module + ("/" + name if name != "." else "") for module in modules for name in selected]
+    seen = set(pending)
+    while pending:
+        for importer in reverse[pending.pop()]:
+            if importer not in seen:
+                seen.add(importer)
+                pending.append(importer)
+    return {directories[name] for name in seen if name in directories}
+
+
 def packages(root, base):
     # Disable renames so both sides of moves (including deletions) are considered.
     changed = git(root, "diff", "--no-renames", "--name-only", "-z", base + "...HEAD").decode().split("\0")[:-1]
     selected = {str(PurePosixPath(name).parent) for name in changed if name.endswith(".go")}
-    if any(name.startswith(package + "/") for name in changed for package in HOLD):
-        selected.update(HOLD)
-    patch = git(root, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--unified=0", base + "...HEAD").decode(errors="replace")
+    selected.update(reverse_dependencies(root, selected))
+    selected.update(HIGH_RISK)
+    # Hold and promotion ports include their shared contract tests and fake.
+    selected.update(str(path.parent.relative_to(root)) for path in (root / "internal/stateport").rglob("*.go"))
+    # Assertion edits already select their whole package and its importers.
+    # Supplemental message matching reads production/data edits, not test code.
+    patch = git(root, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--unified=0", base + "...HEAD",
+                "--", ".", ":(glob,exclude)**/*_test.go", ":(glob,exclude)**/test_*.py").decode(errors="replace")
     # Collect each removed hunk separately, including multiline raw strings.
     chunks, removed = [], []
     for line in patch.splitlines():
@@ -36,9 +70,11 @@ def packages(root, base):
     preimage = git(root, "merge-base", base, "HEAD").decode().strip()
     old_files = set(git(root, "ls-tree", "-r", "--name-only", "-z", preimage).decode().split("\0"))
     for name in changed:
-        if name.endswith(".go") and name in old_files:
+        if name.endswith(".go") and not name.endswith("_test.go") and name in old_files:
             old = git(root, "show", preimage + ":" + name).decode(errors="replace")
             literals.update(value for value in re.findall(r"`([^`]*)`", old) if value)
+    # Punctuation alone also matches Go syntax; import edges cover those messages.
+    literals = {value for value in literals if any(character.isalnum() for character in value)}
     # Literal substring search, deliberately without regex interpretation.
     for name in git(root, "ls-files", "-z", "--", "*_test.go").decode().split("\0")[:-1]:
         path = root / name
@@ -71,14 +107,32 @@ def attribution(root, base):
     return 0
 
 
+def cache_root(root):
+    branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").decode().strip()
+    if branch == "HEAD":
+        branch = "detached-" + git(root, "rev-parse", "HEAD").decode().strip()
+    cache = Path.home() / ".cache/rwg" / branch
+    worktree = root.resolve()
+    if any(path.resolve().is_relative_to(worktree) for path in (cache, cache / "tmp", cache / "logs")):
+        raise ValueError("gate cache and temporary paths must resolve outside the checkout")
+    return cache.resolve()
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--cache-root":
+        try:
+            print(cache_root(Path(sys.argv[2])))
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 1
+        return 0
     if len(sys.argv) == 3 and sys.argv[1] == "--attribution":
         return attribution(Path.cwd(), sys.argv[2])
     if len(sys.argv) == 4 and sys.argv[1] == "--packages":
         for package in packages(Path(sys.argv[2]), sys.argv[3]):
             print(package)
         return 0
-    print("usage: rw_gate.py --packages <worktree> <base> | --attribution <base>", file=sys.stderr)
+    print("usage: rw_gate.py --packages <worktree> <base> | --attribution <base> | --cache-root <worktree>", file=sys.stderr)
     return 2
 
 

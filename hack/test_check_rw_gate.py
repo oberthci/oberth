@@ -36,6 +36,8 @@ class CoderGate(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.tmp = temporary.name
+        self.home = Path(self.tmp) / "home"
+        self.home.mkdir()
         self.repo = Path(self.tmp) / "work tree"
         self.repo.mkdir()
         for name in ("hack/gate-tools.sh", "hack/gate-pins"):
@@ -45,6 +47,7 @@ class CoderGate(unittest.TestCase):
         self.git("config", "user.email", "fixture@example.test")
         self.write("seed", "seed\n")
         self.write(".gitignore", ".cache/\n")
+        self.write("go.mod", "module example.test/gate\n\ngo 1.26.10\n")
         self.commit("Base")
         self.base = self.git("rev-parse", "HEAD").strip()
 
@@ -61,6 +64,8 @@ class CoderGate(unittest.TestCase):
         self.git("commit", "-qm", message)
 
     def gate(self, *args, env=None):
+        if env is None:
+            env = dict(os.environ, HOME=str(self.home))
         return subprocess.run(["bash", str(GATE), str(self.repo), self.base, *args],
                               env=env, text=True, capture_output=True, timeout=30)
 
@@ -223,6 +228,8 @@ class CoderGate(unittest.TestCase):
                 " print(os.path.abspath(sys.argv[0])); sys.exit(0)\n"
                 "if any('rw_gate.py' in a for a in sys.argv) or '-c' in sys.argv:\n"
                 f" os.execv({sys.executable!r}, [{sys.executable!r}, *sys.argv[1:]])\n"
+                "if pathlib.Path(sys.argv[0]).name == 'go' and sys.argv[1:2] == ['list']:\n"
+                " sys.exit(0)\n"
                 "if pathlib.Path(sys.argv[0]).name == 'go' and sys.argv[1:] == ['env', 'GOVERSION']:\n"
                 " print('go1.26.10'); sys.exit(0)\n"
                 "if pathlib.Path(sys.argv[0]).name == 'golangci-lint' and sys.argv[1:] == ['version', '--short']:\n"
@@ -240,6 +247,7 @@ class CoderGate(unittest.TestCase):
             (binary / tool).write_text(body)
             (binary / tool).chmod(0o755)
         return dict(os.environ, PATH=str(binary) + os.pathsep + os.environ["PATH"],
+                    HOME=str(self.home),
                     GOLANGCI_LINT=str(binary / "golangci-lint")), log
 
     def test_every_step_ignores_host_git_config_and_keeps_local_config(self):
@@ -287,7 +295,9 @@ class CoderGate(unittest.TestCase):
             self.assertTrue(flags.startswith("-p=2 -buildvcs=false"), flags)
             self.assertNotIn("-run", flags)
             self.assertNotIn("-skip", flags)
-            self.assertTrue(Path(scratch).is_relative_to(self.repo.resolve() / ".cache"))
+            branch = self.git("branch", "--show-current").strip()
+            self.assertTrue(Path(scratch).resolve().is_relative_to(self.home.resolve() / ".cache/rwg" / branch / "tmp"))
+            self.assertFalse(Path(scratch).resolve().is_relative_to(self.repo.resolve()))
             self.assertEqual(Path(scratch).parent, Path(lint).parent)
             self.assertFalse(Path(scratch).exists())
 
@@ -302,6 +312,40 @@ class CoderGate(unittest.TestCase):
                                  text=True, capture_output=True, timeout=30)
         self.assertNotEqual(0, control.returncode)
         self.assertIn(f"install golangci-lint {pin}", control.stderr)
+
+    def check_platform_policy(self, platform, inherited, required):
+        self.write("internal/argojob/a.go", "package argojob\n")
+        self.write("p/a.go", "package p\n")
+        self.commit("Portable and native-helper packages")
+        env, log = self.fake_environment()
+        binary = Path(env["GOLANGCI_LINT"]).parent
+        (binary / "uname").write_text(f"#!/bin/sh\necho {platform}\n")
+        (binary / "uname").chmod(0o755)
+        probe = Path(self.tmp) / "namespace-policy"
+        go = binary / "go"
+        original = go.read_text()
+        go.write_text(f"#!{sys.executable}\nimport os, pathlib, sys\n"
+                      f"if '-race' in sys.argv: pathlib.Path({str(probe)!r}).write_text(os.environ.get('OBERTH_REQUIRE_HOLD_NAMESPACES', 'unset'))\n"
+                      f"exec({original!r})\n")
+        env["OBERTH_REQUIRE_HOLD_NAMESPACES"] = inherited
+        result = self.gate(env=env)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(required, probe.read_text())
+        calls = [json.loads(line) for line in log.read_text().splitlines()]
+        race = next(args for tool, args, *_ in calls if tool == "go" and "-race" in args)
+        self.assertEqual(["test", "-race", "-count=1", "./internal/argojob", "./p"], race)
+        note = "NOTE: macOS skips Linux-only native-helper and *_linux tests; required on Linux."
+        self.assertEqual(1 if platform == "Darwin" else 0, result.stdout.count(note))
+        preview = self.gate("--dry-run", env=env)
+        self.assertEqual(0, preview.returncode, preview.stdout + preview.stderr)
+        self.assertIn(f"export OBERTH_REQUIRE_HOLD_NAMESPACES={required}\n", preview.stdout)
+        self.assertEqual(1 if platform == "Darwin" else 0, preview.stdout.count(note))
+
+    def test_macos_skips_native_helpers_with_one_note(self):
+        self.check_platform_policy("Darwin", "1", "0")
+
+    def test_linux_keeps_native_helpers_mandatory(self):
+        self.check_platform_policy("Linux", "0", "1")
 
     def test_lint_analysis_failure_still_continues_other_steps(self):
         env, _ = self.fake_environment(fail="export-data")

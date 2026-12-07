@@ -89,12 +89,15 @@ class PythonGate(unittest.TestCase):
         launcher, version = json.loads(probe.read_text())
         self.assertEqual(["exec", str(selected.absolute()), "$@"], shlex.split(launcher.splitlines()[1]))
         self.assertGreaterEqual(tuple(version), (3, 10))
-        self.assertFalse(any(case.repo.glob(".cache/rw-gate.*/bin")))
+        branch = case.git("branch", "--show-current").strip()
+        scratch = case.home / ".cache/rwg" / branch / "tmp"
+        self.assertEqual([], list(scratch.iterdir()))
         preview = case.gate("--dry-run", env=env)
         self.assertEqual(0, preview.returncode, preview.stdout + preview.stderr)
         self.assertIn("printf", preview.stdout)
         self.assertIn("export PATH=", preview.stdout)
         self.assertFalse((case.repo / ".cache/rw-gate.DRY-RUN").exists())
+        self.assertEqual([], list(scratch.iterdir()))
 
     def test_versioned_python_pins_go_child_walk_contract(self):
         self.check_supported_python(True)

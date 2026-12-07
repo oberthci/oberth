@@ -28,24 +28,30 @@ export GOFLAGS='-p=2 -buildvcs=false'
 source "$WT/hack/gate-tools.sh"
 gate_tools go || exit 1
 gate_python || exit 1
-if [ "$DRY" = 1 ]; then
-    CACHE="$WT/.cache/rw-gate.DRY-RUN"
-else
-    mkdir -p "$WT/.cache"
-    CACHE=$(mktemp -d "$WT/.cache/rw-gate.XXXXXX")
-fi
-LOGS="$CACHE/logs"
+HELPER=$("$GATE_PYTHON" -I -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$HELPER")
+CACHE_ROOT=$("$GATE_PYTHON" -I "$HELPER" --cache-root "$WT") || exit 1
+mkdir -p "$CACHE_ROOT/tmp"
+CACHE=$(mktemp -d "$CACHE_ROOT/tmp/rw-gate.XXXXXX")
+trap 'find "$CACHE" -depth -delete' EXIT
+LOGS="$CACHE_ROOT/logs/${CACHE##*/}"
+export GOTMPDIR="$CACHE/go" TMPDIR="$CACHE/os" TMP="$CACHE/os" TEMP="$CACHE/os" GOLANGCI_LINT_CACHE="$CACHE/lint"
+mkdir -p "$GOTMPDIR" "$TMPDIR" "$GOLANGCI_LINT_CACHE" "$CACHE/bin"
 if [ "$DRY" = 0 ]; then
-    export GOTMPDIR="$CACHE/go" GOLANGCI_LINT_CACHE="$CACHE/lint"
-    mkdir -p "$GOTMPDIR" "$GOLANGCI_LINT_CACHE" "$LOGS" "$CACHE/bin"
+    mkdir -p "$LOGS"
     # Go walk/contract tests and the linter wrapper also exec python3.
     printf '#!/bin/bash\nexec %q "$@"\n' "$GATE_PYTHON" > "$CACHE/bin/python3"
     chmod 700 "$CACHE/bin/python3"
     export PATH="$CACHE/bin:$PATH"
-    trap 'find "$GOTMPDIR" "$GOLANGCI_LINT_CACHE" "$CACHE/bin" -depth -delete' EXIT
     gate_tools check || exit 1
 fi
-HELPER=$("$GATE_PYTHON" -I -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$HELPER")
+# Go's platform file constraints retain the Linux suite without narrowing packages.
+case $(uname -s) in
+    Darwin)
+        export OBERTH_REQUIRE_HOLD_NAMESPACES=0
+        echo 'NOTE: macOS skips Linux-only native-helper and *_linux tests; required on Linux.'
+        ;;
+    Linux) export OBERTH_REQUIRE_HOLD_NAMESPACES=1 ;;
+esac
 PKGLIST=$("$GATE_PYTHON" -I "$HELPER" --packages "$WT" "$BASE") || { echo 'FAIL package-selection 0s'; echo 'RESULT: FAIL'; exit 1; }
 # Package names come from Git; use an array so paths with spaces stay intact.
 PKGS=()
@@ -75,18 +81,22 @@ step() { # step <name> <command...>; run every step, preserving failures.
 no_packages() { echo 'no changed Go packages'; }
 
 if [ "$DRY" = 1 ]; then
-    export GOTMPDIR="$CACHE/go" GOLANGCI_LINT_CACHE="$CACHE/lint"
     printf 'cd %q\n' "$WT"
     printf 'export GOTOOLCHAIN=local\n'
+    if [ -n "${OBERTH_REQUIRE_HOLD_NAMESPACES:-}" ]; then
+        printf 'export OBERTH_REQUIRE_HOLD_NAMESPACES=%q\n' "$OBERTH_REQUIRE_HOLD_NAMESPACES"
+    fi
     printf 'export GIT_CONFIG_GLOBAL=%q GIT_CONFIG_NOSYSTEM=%q\n' "$GIT_CONFIG_GLOBAL" "$GIT_CONFIG_NOSYSTEM"
     printf 'export GOTMPDIR=%q GOLANGCI_LINT_CACHE=%q GOFLAGS=%q\n' "$GOTMPDIR" "$GOLANGCI_LINT_CACHE" "$GOFLAGS"
-    printf 'mkdir -p "$GOTMPDIR" "$GOLANGCI_LINT_CACHE"\n'
+    printf 'export TMPDIR=%q TMP=%q TEMP=%q\n' "$TMPDIR" "$TMP" "$TEMP"
+    printf 'mkdir -p "$GOTMPDIR" "$TMPDIR" "$GOLANGCI_LINT_CACHE"\n'
     printf 'mkdir -p %q\n' "$CACHE/bin"
     show printf '#!/bin/bash\nexec %q "$@"\n' "$GATE_PYTHON"
     printf ' > %q\n' "$CACHE/bin/python3"
     printf 'chmod 700 %q\n' "$CACHE/bin/python3"
     printf 'export PATH=%q:"$PATH"\n' "$CACHE/bin"
     printf 'bash hack/gate-tools.sh check\n'
+    printf 'trap %q EXIT\n' "find $(printf '%q' "$CACHE") -depth -delete"
 else
     printf 'GATE: head=%s base=%s logs=%s\n' "$HEAD_SHA" "$BASE" "$LOGS"
 fi

@@ -24,6 +24,20 @@ check. The required store test runs before the rest of the Go lane.
 Full `make check` requires `bao` and `chromium` on PATH; standalone `ui-check`
 continues to report its explicit browser prerequisite skip.
 
+`make rw-gate BASE=<commit>` tests whole changed Go packages and their in-module
+reverse dependencies, including test imports. Every run also tests hold and
+promotion (`argojob`, `service`, `app`, `stateport` and its children), API and store
+packages. Literal matches can add packages; they never narrow this set.
+On macOS the gate prints one skip note for Linux-only native-helper and
+`*_linux` tests; portable `argojob` tests still run. Linux requires the native
+namespace checks even if the caller supplied an opt-out.
+The coder gate puts every run's temporary files in a private directory under
+`~/.cache/rwg/<branch>/tmp`, including Go, Python, lint and launcher scratch.
+It replaces inherited `GOTMPDIR`, `TMPDIR`, `TMP` and `TEMP`, rejects cache paths
+that resolve into the checkout, and removes scratch on exit. Logs remain under
+`~/.cache/rwg/<branch>/logs`. Dry-run metadata uses the same external scratch
+policy and removes its temporary files without keeping logs.
+
 `CHECK_P` overrides Go package/build parallelism (default: CPU count divided by
 three, at least one, at most eight). `CHECK_PARALLEL` sets `-parallel` for the
 installer and command shards (default 12). `CHECK_SHARDS` sets the number of
