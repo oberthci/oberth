@@ -109,7 +109,7 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 		return model.LiveHold{}, err
 	}
 	_, err = e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: p.binding, hold: &h, observed: true})
-	if err != nil && !holdWaiting(err) {
+	if holdReadiness(err) != nil {
 		return model.LiveHold{}, err
 	}
 	w, err := e.unpackedHold(ctx, p.binding)

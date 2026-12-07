@@ -212,11 +212,7 @@ type holdEligibilityRequest struct {
 
 func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold) (*wf.Workflow, error) {
 	w, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: b, hold: h})
-	// Sibling activity pauses idle TTL, but source invalidation permits a live rerun.
-	if holdWaiting(err) {
-		err = nil
-	}
-	return w, err
+	return w, holdReadiness(err)
 }
 
 func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRequest) (*wf.Workflow, error) {
@@ -256,6 +252,7 @@ func (e *Executor) currentHold(ctx context.Context, b nativebinding.RunBinding, 
 	}
 	generation := h.Generation
 	live := *h
+	live.AvailabilityUnknown = false
 	err := e.queryHold(ctx, &live)
 	*h = live
 	if err != nil {
@@ -264,8 +261,14 @@ func (e *Executor) currentHold(ctx context.Context, b nativebinding.RunBinding, 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if live.AvailabilityUnknown || live.State != "held" || generation > 0 && live.Generation != generation {
-		return notHeld(nil)
+	if live.AvailabilityUnknown {
+		return changedHold("hold status unavailable", nil)
+	}
+	if live.State != "held" {
+		return changedHold("hold is "+live.State, nil)
+	}
+	if generation > 0 && live.Generation != generation {
+		return changedHold("hold generation changed", nil)
 	}
 	return nil
 }

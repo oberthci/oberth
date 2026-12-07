@@ -374,8 +374,8 @@ func unsafeHoldReason(change string) string {
 		"result consumed":  "result consumed",
 		"terminal run":     "run cannot resume",
 		"expired hold":     "hold expired",
-		"stale generation": "Hold is no longer available",
-		"replaced Pod":     "Hold is no longer available",
+		"stale generation": "hold generation changed",
+		"replaced Pod":     "hold pod changed",
 	}[change]
 }
 

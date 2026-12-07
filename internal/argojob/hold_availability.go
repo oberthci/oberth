@@ -9,9 +9,7 @@ import (
 )
 
 func holdAvailability(h *model.LiveHold, err error) {
-	if holdWaiting(err) {
-		err = nil
-	}
+	err = holdReadiness(err)
 	h.Actionable = err == nil
 	h.Reason, h.Detail, h.Remedy = "", "", ""
 	if err != nil {
@@ -21,6 +19,14 @@ func holdAvailability(h *model.LiveHold, err error) {
 			h.Reason = "availability unknown"
 		}
 	}
+}
+
+// Sibling activity pauses idle TTL without blocking an explicit held-cell action.
+func holdReadiness(err error) error {
+	if holdWaiting(err) {
+		return nil
+	}
+	return err
 }
 
 func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *model.LiveHold) {

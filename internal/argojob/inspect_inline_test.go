@@ -107,7 +107,7 @@ func TestReviewAdmittedInlineHold(t *testing.T) {
 				t.Fatal(result)
 			}
 			compositionOK(t, executor.Abandon(t.Context(), b, rows[0]))
-			if !slices.Equal(*calls, []string{"status", "status", "exec", "release"}) {
+			if !slices.Equal(*calls, []string{"status", "status", "exec", "status", "release"}) {
 				t.Fatal("inline action sequence", *calls)
 			}
 		})

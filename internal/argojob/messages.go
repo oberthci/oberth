@@ -93,7 +93,11 @@ func withDetail(e *publicerr.Error) *publicerr.Error {
 	return e
 }
 func notHeld(cause error) error {
-	return &holdRecoveryError{publicerr.New(publicerr.Conflict, holdReason, holdRemedy, cause), holdGone}
+	return changedHold(holdReason, cause)
+}
+
+func changedHold(reason string, cause error) error {
+	return &holdRecoveryError{publicerr.New(publicerr.Conflict, reason, holdRemedy, cause), holdGone}
 }
 
 func holdStatusError(cause error) error {

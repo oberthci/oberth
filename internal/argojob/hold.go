@@ -229,14 +229,14 @@ func (e *Executor) verifyHold(ctx context.Context, b nativebinding.RunBinding, h
 	}
 	p, err := e.config.Pods.Get(ctx, h.PodName, meta.GetOptions{})
 	if apierrors.IsNotFound(err) || err == nil && p == nil {
-		return notHeld(err)
+		return changedHold("hold pod disappeared", err)
 	}
 	if err != nil {
 		return err
 	}
 	n, ok := w.Status.Nodes[h.NodeID]
 	if !ok || h.PodUID == "" || !holdBindingMatches(w, n, p, h) {
-		return notHeld(nil)
+		return changedHold("hold pod changed", nil)
 	}
 	return nil
 }
@@ -245,8 +245,8 @@ func holdBindingMatches(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h model.Li
 }
 
 func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
-	if err := e.verifyHold(ctx, b, h); err != nil {
-		return err
+	if err := e.currentHold(ctx, b, &h); err != nil {
+		return holdActionError(err)
 	}
 	result, err := e.relayHold(ctx, h, holdOperation(h, "release", "abandon"), DefaultExecOutput)
 	if err != nil {

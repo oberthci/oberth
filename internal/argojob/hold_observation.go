@@ -27,15 +27,16 @@ type holdPodKey struct {
 }
 
 type holdObservation struct {
-	workflow  string
-	hold      model.LiveHold
-	published model.LiveHold // Reader snapshot; held receipts require eligibility first.
-	next      time.Time
-	ready     bool
-	active    bool
-	backoff   time.Duration
-	probed    time.Time // Last completed probe; shared cutoffs do not move backoff.
-	attempted time.Time // Includes interrupted attempts, for fair worker ordering.
+	workflow   string
+	hold       model.LiveHold
+	published  model.LiveHold // Reader snapshot; held receipts require eligibility first.
+	probeError error          // Distinguishes transport failure from an unreadable successful reply.
+	next       time.Time
+	ready      bool
+	active     bool
+	backoff    time.Duration
+	probed     time.Time // Last completed probe; shared cutoffs do not move backoff.
+	attempted  time.Time // Includes interrupted attempts, for fair worker ordering.
 }
 
 type holdProbe struct {
@@ -59,10 +60,11 @@ func holdPodIdentity(p *core.Pod) (holdPodKey, bool) {
 }
 
 func (e *Executor) observedHold(p *core.Pod, candidate model.LiveHold) model.LiveHold {
-	return e.cachedHold(p, candidate, true)
+	h, _ := e.cachedHold(p, candidate, true)
+	return h
 }
 
-func (e *Executor) cachedHold(p *core.Pod, candidate model.LiveHold, published bool) model.LiveHold {
+func (e *Executor) cachedHold(p *core.Pod, candidate model.LiveHold, published bool) (model.LiveHold, error) {
 	key, _ := holdPodIdentity(p)
 	e.holdMu.Lock()
 	defer e.holdMu.Unlock()
@@ -73,12 +75,12 @@ func (e *Executor) cachedHold(p *core.Pod, candidate model.LiveHold, published b
 		}
 		if sameHoldCandidate(h, candidate) {
 			h.Results = slices.Clone(h.Results)
-			return h
+			return h, memo.probeError
 		}
 	}
 	candidate.AvailabilityUnknown = true
 	holdAvailability(&candidate, unavailable(nil))
-	return candidate
+	return candidate, unavailable(nil)
 }
 
 func sameHoldCandidate(a, b model.LiveHold) bool {
@@ -174,6 +176,7 @@ func (e *Executor) discoverHold(ctx, batch context.Context, candidate holdObserv
 		// A shared cutoff is scheduling pressure, not evidence of a pod failure.
 		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, true)
 	}
+	candidate.probeError = err
 	if candidate.hold.AvailabilityUnknown {
 		holdAvailability(&candidate.hold, unavailable(err))
 	}

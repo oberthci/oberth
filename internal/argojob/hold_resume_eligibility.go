@@ -199,14 +199,16 @@ func (e *Executor) currentRunHolds(ctx context.Context, in ResumeInput, held mod
 		if p.DeletionTimestamp != nil || p.Status.Phase != core.PodRunning || in.Workflow.Status.Nodes[h.NodeID].Phase != wf.NodeRunning {
 			continue
 		}
+		var err error
 		if in.holdSnapshot {
-			h = e.cachedHold(p, h, false)
+			h, err = e.cachedHold(p, h, false)
 		} else {
-			// An unreadable sibling is unknown, never authority to resume it.
-			// Keep the selected hold inspectable through the normal sibling wait.
-			if err := e.querySiblingHold(ctx, &h); err == nil && h.AvailabilityUnknown {
-				return nil, resumeFinishing("sibling hold status unavailable")
-			}
+			err = e.querySiblingHold(ctx, &h)
+		}
+		// A completed but unreadable reply has the same meaning in an observer
+		// snapshot and a fresh action check. Transport failures remain isolated.
+		if err == nil && h.AvailabilityUnknown {
+			return nil, resumeFinishing("sibling hold status unavailable")
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err

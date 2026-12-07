@@ -325,7 +325,13 @@ func TestAssistReleaseReplyBindsIdentity(t *testing.T) {
 	for _, field := range []string{"generation", "operation"} {
 		t.Run(field, func(t *testing.T) {
 			f := liveResume(t)
-			f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+			transport := f.pods.ExecFunc
+			releases := 0
+			f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+				if q.Command[1] == "status" {
+					return transport(ctx, q)
+				}
+				releases++
 				generation, id := frameIdentity(q.Command)
 				if field == "generation" {
 					generation++
@@ -337,6 +343,9 @@ func TestAssistReleaseReplyBindsIdentity(t *testing.T) {
 			}
 			if err := argojob.New(f.config).Abandon(t.Context(), f.request.Binding, f.request.Hold); err == nil {
 				t.Fatal("release accepted a different generation/operation")
+			}
+			if releases != 1 {
+				t.Fatal("release reply fence was not exercised", releases)
 			}
 		})
 	}
