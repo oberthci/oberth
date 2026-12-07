@@ -180,7 +180,8 @@ func assertStopPromotion(t *testing.T, svc *service.Service, r model.CIRequest, 
 	t.Helper()
 	promote, err := svc.PreparePromote(t.Context(), apicontract.Caller{Actor: r.Actor}, apicontract.PromoteArgs{Repo: r.Repo, SHA: *r.CommitSHA})
 	if tc.phase == wf.NodeFailed && !tc.tolerated {
-		if promote != nil || publicerr.Classify(err).Reason() != "Exact unassisted evidence is missing." || !strings.Contains(publicerr.Classify(err).Detail, "Next: run_list") {
+		pe := publicerr.Classify(err)
+		if promote != nil || pe.Reason() != "Cancelled build has failed steps." || !strings.Contains(pe.Detail, "Next: Run fresh unassisted build.yaml") {
 			t.Fatal("cancelled run accepted as promotion evidence", err)
 		}
 	} else if err != nil || promote == nil {
