@@ -25,8 +25,9 @@ import (
 
 type liveLogPods struct {
 	fake.Pods
-	text   string
-	closed bool
+	text    string
+	closed  bool
+	options core.PodLogOptions
 }
 
 func (p *liveLogPods) Logs(_ context.Context, _ string, options core.PodLogOptions) (io.ReadCloser, error) {
@@ -34,10 +35,23 @@ func (p *liveLogPods) Logs(_ context.Context, _ string, options core.PodLogOptio
 		return nil, io.ErrUnexpectedEOF
 	}
 	p.Opens++
+	p.options = options
 	if p.OnLogs != nil {
 		p.OnLogs()
 	}
-	return &liveLogSource{Reader: strings.NewReader(p.text), closed: &p.closed}, nil
+	text := p.text
+	if options.TailLines != nil {
+		lines := strings.SplitAfter(strings.TrimSuffix(text, "\n"), "\n")
+		start := max(0, len(lines)-int(*options.TailLines))
+		text = strings.Join(lines[start:], "")
+		if strings.HasSuffix(p.text, "\n") {
+			text += "\n"
+		}
+	}
+	if options.LimitBytes != nil && int64(len(text)) > *options.LimitBytes {
+		text = text[:*options.LimitBytes]
+	}
+	return &liveLogSource{Reader: strings.NewReader(text), closed: &p.closed}, nil
 }
 
 type liveLogSource struct {

@@ -49,13 +49,14 @@ func readLive(ctx context.Context, source io.Reader, filter Filter, earlier bool
 	meta.ScannedBytes = int64(size)
 	meta.ScanLimitBytes = MaxScanBytes
 	if bounded {
+		meta.Reason = "native snapshot read limit reached"
 		meta.Bytes, meta.BytesExact, meta.ScanComplete = int64(size), false, false
 		meta.TotalLines, meta.MatchedLines, meta.LineNumbers = 0, 0, nil
 		meta.Truncated = true
 		if meta.Detail != "" {
 			meta.Detail += "\n"
 		}
-		meta.Detail += "Native snapshot reached the 4 MiB read limit; follow the live container stream for later output."
+		meta.Detail += "Native snapshot reached the 4 MiB read limit; this is a prefix and later output may be missing. To read later output, follow the live container stream."
 		if missing := int64(size - len(data)); missing > 0 {
 			meta.WithheldBytes += missing
 			meta.WithheldLines++

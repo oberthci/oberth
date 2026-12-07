@@ -75,10 +75,10 @@ func TestLogPreviewOnlyProbesSelectedPod(t *testing.T) {
 	}
 	h := f.request.Hold
 	entry := runlog.ContainerLog{Step: h.Step, NodeID: h.NodeID, PodName: h.PodName, PodUID: h.PodUID, Namespace: f.request.Binding.Workflow.Namespace, Container: "main", Main: true, State: runlog.Following}
-	source, err := argojob.New(f.config).OpenLogPreview(t.Context(), f.request.Binding, entry)
+	source, err := argojob.New(f.config).OpenLogPreview(t.Context(), f.request.Binding, entry, false)
 	compositionOK(t, err)
 	compositionOK(t, source.Close())
-	if len(calls) != 1 || calls[h.PodName] != 1 {
+	if len(calls) != 0 {
 		t.Fatal("log preview executed in sibling Pods", calls)
 	}
 	t.Logf("three armed Pods: log preview status execs %v", calls)

@@ -265,8 +265,8 @@ func (s *flowSession) logStatus(logs apicontract.LogResult, id string, cursor *l
 	var err error
 	var run stepmodel.RunSummary
 	if !s.options.json {
-		if strings.HasPrefix(logs.Meta.Detail, "Earlier failure lines:\n") {
-			if err = s.fact("%s", logs.Meta.Detail); err != nil {
+		if detail := logPageDetail(logs); detail != "" {
+			if err = s.fact("%s", detail); err != nil {
 				return run, err
 			}
 		}
@@ -350,7 +350,6 @@ type logCursor struct {
 }
 
 func (s *flowSession) currentLogPage(request apicontract.RunLogsArgs, cursor *logCursor) (*apicontract.LogResult, error) {
-	request.Raw = true
 	request.ByteOffset = cursor.offset
 	var logs apicontract.LogResult
 	if err := s.invokeLog("run_logs", request, &logs); err != nil {
@@ -376,6 +375,7 @@ func (s *flowSession) currentLogPage(request apicontract.RunLogsArgs, cursor *lo
 }
 
 func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmodel.RunStep) (stepmodel.RunSummary, error) {
+	request.Raw = true
 	var cursor logCursor
 	for {
 		logs, err := s.currentLogPage(request, &cursor)
@@ -392,11 +392,9 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 		if err := s.announceRunningLog(*logs, run, step.Path, &cursor); err != nil {
 			return run, err
 		}
-		if logs.Meta.HasMore && cursor.offset != nil && *cursor.offset == logs.Meta.NextByteOffset {
-			return run, flowError("log_cursor", nil)
+		if err := advanceLogCursor(*logs, &cursor); err != nil {
+			return run, err
 		}
-		next := logs.Meta.NextByteOffset
-		cursor.offset = &next
 		if logs.Meta.HasMore {
 			continue
 		}

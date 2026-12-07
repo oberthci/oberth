@@ -52,16 +52,26 @@ func (e *Executor) OpenLog(ctx context.Context, b nativebinding.RunBinding, entr
 
 // OpenLogPreview requires a ready container in addition to the live binding.
 // Log access depends on source ownership, independently of pods/exec access.
-func (e *Executor) OpenLogPreview(ctx context.Context, b nativebinding.RunBinding, entry runlog.ContainerLog) (io.ReadCloser, error) {
+func (e *Executor) OpenLogPreview(ctx context.Context, b nativebinding.RunBinding, entry runlog.ContainerLog, tail bool) (io.ReadCloser, error) {
 	// Verify only the selected source; sibling holds cannot authorize its log.
 	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: b.RunID, Step: entry.Step, NodeID: entry.NodeID, PodUID: entry.PodUID}, PodName: entry.PodName}
 	if err := e.verifyHold(ctx, b, h); err != nil {
 		return nil, err
 	}
-	return e.openLog(ctx, b, entry, logReadOptions{preview: true})
+	return e.openLog(ctx, b, entry, logReadOptions{preview: true, tail: tail})
 }
 
-type logReadOptions struct{ follow, collection, preview bool }
+type logReadOptions struct{ follow, collection, preview, tail bool }
+
+func (o logReadOptions) podLogs(container string) core.PodLogOptions {
+	options := core.PodLogOptions{Container: container, Follow: o.follow}
+	if o.tail {
+		// Keep the byte bound in ReadLive: native LimitBytes may return less
+		// than requested, making a truncated prefix indistinguishable from EOF.
+		options.TailLines = new(int64(10000))
+	}
+	return options
+}
 
 func (o logReadOptions) ready(p *core.Pod, container string) bool {
 	return !o.preview || p != nil && slices.ContainsFunc(p.Status.ContainerStatuses, func(c core.ContainerStatus) bool {
@@ -103,7 +113,7 @@ func (e *Executor) openLog(ctx context.Context, b nativebinding.RunBinding, entr
 	if err := e.logReadBudget(ctx, options.collection); err != nil {
 		return nil, err
 	}
-	stream, err := e.config.Pods.Logs(ctx, p.Name, core.PodLogOptions{Container: entry.Container, Follow: options.follow})
+	stream, err := e.config.Pods.Logs(ctx, p.Name, options.podLogs(entry.Container))
 	if err != nil {
 		return nil, err
 	}
