@@ -57,7 +57,7 @@ func checkReviewNoticeLines(t *testing.T, lines []string) {
 	}
 }
 
-func TestFailureRetryPushExplainsNoArmedSteps(t *testing.T) {
+func TestFailureRetryPushArmsFinalAttempt(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	useNativeAssist(t, f, true)
@@ -74,8 +74,31 @@ func TestFailureRetryPushExplainsNoArmedSteps(t *testing.T) {
 			t.Fatal(err)
 		}
 		lines := strings.Join(out.Lines(), "\n")
-		if !strings.Contains(lines, "assist not used: no steps armed") || !strings.Contains(lines, "assist not used: build: retries on failure") {
+		if strings.Contains(lines, "assist not used:") {
 			t.Fatal(lines)
 		}
+	}
+	run, err := f.runs.Run(t.Context(), "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(run.Admission.Plan.Entries) != 1 {
+		t.Fatal(run.Admission.Plan)
+	}
+	entry := run.Admission.Plan.Entries[0]
+	if !entry.HoldArmed || entry.HoldRefusal != "" {
+		t.Fatal("finite OnFailure leaf not armed", entry)
+	}
+	values := map[string]string{}
+	for _, env := range run.Admission.Workflow.GetTemplateByName("build").Container.Env {
+		values[env.Name] = env.Value
+	}
+	for name, want := range map[string]string{"OBERTH_HOLD_ATTEMPT": "{{retries}}", "OBERTH_HOLD_LIMIT": "2"} {
+		if values[name] != want {
+			t.Fatalf("%s = %q, want %q", name, values[name], want)
+		}
+	}
+	if f.creates.Load() != 1 {
+		t.Fatal("delivery replay repeated native creation", f.creates.Load())
 	}
 }
