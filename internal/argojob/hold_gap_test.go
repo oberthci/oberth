@@ -164,8 +164,8 @@ func checkTerminalFallbackBound(t *testing.T, count int) {
 func assertMissingHoldCounts(t *testing.T, checked, reports map[string]int) {
 	t.Helper()
 	for id, n := range checked {
-		if n != 1 || reports[id] != 1 {
-			t.Fatal("missing terminal identity was looked up or reported again", id, n, reports[id])
+		if n != 1 || reports[id] < 2 {
+			t.Fatal("missing terminal identity was looked up again or not reconciled", id, n, reports[id])
 		}
 	}
 }
@@ -273,8 +273,8 @@ func TestMissingFulfilledHoldRetriesReportWithoutLookup(t *testing.T) {
 		e.ProcessForTest(t.Context(), w.Name)
 		now = now.Add(3 * time.Second)
 	}
-	if gets != 1 || reports != 2 {
-		t.Fatal("missing Pod was polled or successful lost report repeated", gets, reports)
+	if gets != 1 || reports != 6 {
+		t.Fatal("missing Pod was polled or loss reconciliation stopped", gets, reports)
 	}
 }
 
@@ -339,11 +339,12 @@ func checkMissingFulfilledHoldFinality(t *testing.T, change string) {
 		cache.PodObjects = []*core.Pod{pod}
 		want = 1
 	}
+	priorReports := reports
 	for range 3 {
 		e.ProcessForTest(t.Context(), w.Name)
 		now = now.Add(3 * time.Second)
 	}
-	if gets != want || reports != want {
+	if gets != want || reports != priorReports+3 {
 		t.Fatal("absence escaped its attempt/tracking lifetime", gets, reports, want)
 	}
 }

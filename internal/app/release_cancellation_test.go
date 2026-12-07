@@ -23,7 +23,7 @@ func (h releaseCancellationHistory) Steps(ctx context.Context, _ string) ([]step
 }
 
 func TestReleaseBuildUsesPromotionCancellationSelection(t *testing.T) {
-	for _, change := range []string{"neutral", "failed step", "failed attempt", "run failure", "missing steps", "inexact", "unknown selector", "changed inputs", "older failure", "older assisted", "older running"} {
+	for _, change := range []string{"neutral", "failed step", "failed attempt", "retained failure class", "unfinished attempt", "run failure", "missing steps", "inexact", "unknown selector", "changed inputs", "older failure", "older assisted", "older running"} {
 		t.Run(change, func(t *testing.T) {
 			r := releaseRequest()
 			passed := buildHistory()[0]
@@ -60,6 +60,8 @@ func changeReleaseCancellation(change string, h *releaseCancellationHistory) {
 	case "failed attempt":
 		h.steps[0].AttemptCount = 1
 		h.steps[0].Attempts = []stepmodel.StepAttempt{{NodeID: "failed", Status: stepmodel.StepFailed}}
+	case "retained failure class", "unfinished attempt":
+		changeReleaseAttempt(change, h)
 	case "run failure":
 		h.releaseHistory[0].Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
 	case "missing steps":
@@ -77,4 +79,13 @@ func changeReleaseCancellation(change string, h *releaseCancellationHistory) {
 	case "older running":
 		h.releaseHistory[1].Status = stepmodel.RunRunning
 	}
+}
+
+func changeReleaseAttempt(change string, h *releaseCancellationHistory) {
+	if change == "retained failure class" {
+		h.steps[0].FailureClass = stepmodel.FailureAuthor
+		return
+	}
+	h.steps[0].AttemptCount = 1
+	h.steps[0].Attempts = []stepmodel.StepAttempt{{NodeID: "unfinished", Status: stepmodel.StepRunning}}
 }

@@ -96,18 +96,30 @@ func newerRelease(ctx context.Context, v releaseVersion, runs ReleaseRuns) error
 func passedBuild(ctx context.Context, r Request, runs ReleaseRuns) error {
 	rows, err := service.LatestReleaseBuild(ctx, runs, r.Repository, r.Ref.CommitSHA)
 	if errors.Is(err, service.ErrBuildEvidenceLimit) {
-		return refusal("release_limit", err)
+		return releaseEvidenceRefusal("release_limit", err)
 	}
 	if err != nil {
 		if publicerr.Classify(err).Code() == publicerr.Forbidden {
-			return refusal("release_build", err)
+			return releaseEvidenceRefusal("release_build", err)
 		}
 		return err
 	}
 	if len(rows) == 0 || !rows[0].HasAdmission || rows[0].Admission.SelectedFile != workflowpolicy.BuildFile || rows[0].Status != stepmodel.RunPassed || rows[0].Origin.HasAssistance() {
-		return refusal("release_build", nil)
+		return releaseEvidenceRefusal("release_build", nil)
 	}
 	return nil
+}
+
+// Evidence selection is shared with promotion; the tag boundary owns guidance.
+func releaseEvidenceRefusal(code string, err error) *Refusal {
+	m := messages()[code]
+	cause := publicerr.New(publicerr.InvalidInput, m.reason, m.remedy, err)
+	if err != nil {
+		evidence := publicerr.Classify(err)
+		detail, _, _ := strings.Cut(evidence.Detail, "\nNext:")
+		cause.Detail = evidence.Reason() + "\n" + detail + "\nNext: " + m.remedy
+	}
+	return refusal(code, cause)
 }
 
 func retainedReleaseFacts(ctx context.Context, r Request, file string, runs ReleaseRuns) (admissioncontract.ReleaseFacts, error) {

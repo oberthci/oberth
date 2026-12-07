@@ -332,7 +332,10 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 	pass := terminalHoldScan{tracking: t, workflow: w, remaining: terminalHoldLookupAllowance}
 	for _, n := range terminalHoldNodes(t, w) {
 		key := terminalHoldIdentity(n)
+		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: t.binding.RunID, Step: nodePath(w, n), NodeID: n.ID}, State: "unknown"}
 		if t.terminalHoldChecks[key].lostReported {
+			h.State = "lost"
+			result = errors.Join(result, e.reportLostHold(ctx, t, key, h))
 			continue
 		}
 		if err := ctx.Err(); err != nil {
@@ -349,7 +352,6 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 		if deferred || err != nil {
 			continue
 		}
-		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: t.binding.RunID, Step: nodePath(w, n), NodeID: n.ID}, State: "unknown"}
 		if p == nil {
 			h.State = "lost"
 			result = errors.Join(result, e.reportLostHold(ctx, t, key, h))
@@ -367,7 +369,8 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 	return !e.terminalHoldsChecked(t, w, pods), result
 }
 
-// A failed publication retries without another Pod GET; success is final.
+// Absence is final without another Pod GET. Replay the receipt so a cycle
+// accepted after an earlier report is also reconciled before the run finishes.
 func (e *Executor) reportLostHold(ctx context.Context, t *tracking, key string, h model.LiveHold) error {
 	if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
 		return err

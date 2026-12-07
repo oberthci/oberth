@@ -161,7 +161,7 @@ func checkComposedReleaseFacts(t *testing.T, kind string) {
 	}
 	if kind == "failed" {
 		output, err := f.pushResult(t, "refs/tags/v1.2.3")
-		if err == nil || !strings.Contains(output, "release build has not passed") || !strings.Contains(output, "wait for it to pass") {
+		if err == nil || !strings.Contains(output, "release tag requires a passed build") || !strings.Contains(output, "wait for it to pass") {
 			t.Fatal(output, err)
 		}
 		native, err := f.argo.ArgoprojV1alpha1().Workflows(f.config.PipelineNamespace).List(t.Context(), meta.ListOptions{})
