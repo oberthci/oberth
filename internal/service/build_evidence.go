@@ -5,10 +5,12 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
-// Optional workflows never replace the newest build's promotion evidence.
+// Cancelled and optional runs never replace the newest build's evidence.
+// A newer failure blocks an older pass; unfinished builds still refuse.
 // A rejected build admission remains a failed build, without a sealed file.
 // Read at most two pages (400 runs); older evidence requires a fresh build.
 func (s *Service) latestBuild(ctx context.Context, repo, commit string) ([]stateport.Run, error) {
@@ -21,7 +23,7 @@ func (s *Service) latestBuild(ctx context.Context, repo, commit string) ([]state
 		for _, row := range rows {
 			filter.Before = row.Sequence
 			// A resumed run is no build of its commit: it never shadows one.
-			if row.Origin.Resumed() || row.Origin.RequestedFile != "" && row.Origin.RequestedFile != workflowpolicy.BuildFile {
+			if row.Status == stepmodel.RunCancelled || row.Origin.Resumed() || row.Origin.RequestedFile != "" && row.Origin.RequestedFile != workflowpolicy.BuildFile {
 				continue
 			}
 			row, err = s.buildEvidenceRun(ctx, row)

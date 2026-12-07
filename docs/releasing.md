@@ -3,8 +3,7 @@
 
 Put your publisher in `.oberth/release.yaml`; provision [grants](pipelines.md#secrets-and-identity).
 As administrator, promote a full commit ID from any directory with `--repo`.
-Promotion can create a different default commit without moving local `HEAD`; save local work first.
-Then fetch and check out the full resulting commit ID printed by promotion:
+Save local work: promotion may leave local `HEAD` behind. Fetch and check out its printed commit:
 ```sh
 oberth promote <tested-commit-sha> --repo <repository>
 git fetch -- oberth refs/heads/<default-branch>
@@ -13,15 +12,16 @@ git switch --detach <resulting-commit-sha>
 oberth release v0.1.0
 ```
 
-Release checks eligibility and grants before creating/pushing a tag; refusals create none. Follow
-printed grant remedies and retry. Existing tags require the same commit. Confirm the run and
-[publication receipt](operations.md#retention-and-publication).
+Release checks grants and eligibility before tagging; refusals create none. Follow grant remedies.
+Tags need the same commit; confirm the run and [receipt](operations.md#retention-and-publication).
 `check --local` selects no release run or release-tier grants; `release` tags without a dry run.
 
 ## Agent promotion
 
-Commit `uplinks_may_promote: true` in `.oberth/promotion.yaml` to permit uplink promotion; passing
-unassisted evidence is still required, and direct default-branch pushes remain refused.
+Uplink promotion requires `uplinks_may_promote: true` in `.oberth/promotion.yaml` and an exact
+unassisted pass. Cancelled builds are skipped; a newer failed build blocks an older pass even
+with `allow_without_branch_ci: true`. Queued/running builds refuse; the scan stops at 400 runs.
+Direct default-branch pushes remain refused. Refusals name the judged run or assistance cause.
 
 ## Maintainer release preparation
 
