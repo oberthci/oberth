@@ -117,6 +117,9 @@ func (s *Store) Read(ctx context.Context, id string, request ReadRequest) ([]byt
 		source = file
 	}
 	body, meta, err := scan(ctx, source, view.spans, request.Filter)
+	if request.Filter.Tail && len(view.spans) > 0 {
+		meta.EndByteOffset = view.spans[len(view.spans)-1].end
+	}
 	meta.AssistLines = assistLines(body, meta, view.banners)
 	meta.Reason, meta.Detail, meta.Follow = view.reason, view.detail, view.follow
 	meta.Copying, meta.Waiting = view.copying, view.waiting

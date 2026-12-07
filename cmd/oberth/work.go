@@ -344,6 +344,7 @@ func (s *flowSession) releaseReceipt(run string) error {
 
 type logCursor struct {
 	offset    *int64
+	tailEnd   int64
 	selection string
 	openLine  bool
 	announced bool
@@ -377,7 +378,11 @@ func (s *flowSession) currentLogPage(request apicontract.RunLogsArgs, cursor *lo
 func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmodel.RunStep) (stepmodel.RunSummary, error) {
 	request.Raw = true
 	var cursor logCursor
+	tail := tailSnapshot(request)
 	for {
+		if cursor.offset == nil {
+			request.Tail = new(tail)
+		}
 		logs, err := s.currentLogPage(request, &cursor)
 		if err != nil {
 			return stepmodel.RunSummary{}, err
@@ -392,11 +397,9 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 		if err := s.announceRunningLog(*logs, run, step.Path, &cursor); err != nil {
 			return run, err
 		}
-		if logs.Meta.HasMore && cursor.offset != nil && *cursor.offset == logs.Meta.NextByteOffset {
-			return run, flowError("log_cursor", nil)
+		if err := advanceFollowCursor(&request, *logs, &cursor, logStepHeld(run, step.Path)); err != nil {
+			return run, err
 		}
-		next := logs.Meta.NextByteOffset
-		cursor.offset = &next
 		if logs.Meta.HasMore {
 			continue
 		}

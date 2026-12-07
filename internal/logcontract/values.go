@@ -62,4 +62,6 @@ type Meta struct {
 	OmittedLongLines int     `json:"omitted_long_lines"`     // Records over 64 KiB in the window.
 	HasMore          bool    `json:"has_more"`               // The cursor has not reached the selection boundary.
 	NextByteOffset   int64   `json:"next_byte_offset"`       // Absolute continuation cursor in the requested direction.
+
+	EndByteOffset int64 `json:"end_byte_offset,omitempty"` // Retained tail snapshot end; forward reads resume here after backward pages.
 }
