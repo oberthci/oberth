@@ -69,24 +69,35 @@ function issuesScreen(view, id) {
  view.filter = null;
  if (id) return issueScreen(view, id);
  const signal = view.controller.signal, chips = h("div", {class: "chips", role: "group", "aria-label": "Issue status"}), top = h("div"), bottom = h("div"), region = h("div", {class: "issues"});
- const stats = h("div", {class: "issue-stats"}), sidebar = h("aside", {class: "milestones", "aria-label": "Milestones"});
+ const heading = h("h1", {}, "Issues"), stats = h("div", {class: "issue-stats"}), sidebar = h("aside", {class: "milestones", "aria-label": "Milestones"});
  const picker = h("select", {class: "milestone-picker", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
  const search = h("input", {type: "search", class: "issue-search", "aria-label": "Search issues", placeholder: "Search titles and bodies", value: new URLSearchParams(location.search).get("query") || "", oninput: () => searchIssues(view, search.value)});
- main.append(h("div", {class: "workspace-top"}, h("h1", {}, "Issues"), stats), h("div", {class: "filters issue-filters"}, chips, picker, search, button("Reload", () => refresh(view))),
+ main.append(h("div", {class: "workspace-top"}, heading, stats), h("div", {class: "filters issue-filters"}, chips, picker, search, button("Reload", () => refresh(view))),
   h("div", {class: "workspace"}, h("div", {class: "issue-list"}, top, region, bottom), sidebar));
  // Finish upstream discovery before paging can cancel and repeat its read.
  view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
-  const [page] = await Promise.all([readIssuePage(choice, signal), view.discovery]);
+  let [page] = await Promise.all([readIssuePage(choice, signal), view.discovery]);
   if (signal.aborted) return;
+  const milestone = page.milestones.find(item => String(item.id) === choice.milestone);
+  if (milestone?.counts.open === 0 && milestone.counts.closed > 0 && choice.state !== "closed") {
+   query.set("state", "closed");
+   for (const key of ["work_status", "stale", "before", "after"]) query.delete(key);
+   Object.assign(choice, issueChoice(query));
+   history.replaceState(null, "", "/issues?" + query);
+   page = await readIssuePage(choice, signal);
+   if (signal.aborted) return;
+  }
+  replace(heading, [milestone?.title || "Issues"]);
+  heading.title = milestone?.title || "Issues";
   const chosen = chosenChip(query), now = Date.now();
   paintWorkspaceStats(stats, page.presence, page.finished);
   if (page.delivery_incomplete) stats.append(h("span", {class:"workspace-stat"}, "Delivery evidence unavailable"));
   replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, kind: choice.kind, label: choice.label, milestone: choice.milestone, unassigned: choice.unassigned, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, page.counts[key] === null ? "?" : number(page.counts[key] || 0)))));
   replace(top, [issuePager(page, choice, "Pages")]); replace(bottom, [issuePager(page, choice, "Pages, again")]);
   paintMilestones(sidebar, picker, page, choice);
-  replace(region, page.issues.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["#", "ISSUE", "REPO", "STATUS", "AGENT", "ACCOUNT", "UPDATED"].map((text, i) => h("span", {class: "column-heading " + ["issue-id", "issue-title", "place", "state-heading", "agent", "account", "touched"][i]}, text))), ...groupIssues(page, now)]
+  replace(region, page.issues.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["#", "ISSUE", "REPO", "STATUS", "AGENT", "ACCOUNT", "UPDATED"].map((text, i) => h("span", {class: "column-heading " + ["issue-id", "issue-title", "place", "state-heading", "agent", "account", "touched"][i]}, text))), ...groupIssues(page, now, choice)]
    : [empty(choice.before || choice.after ? copy.pastIssues : hasViewFilters(query) ? copy.filteredIssues : copy.emptyIssues)]);
  };
 }

@@ -2,7 +2,7 @@
 :root { --landed: light-dark(#06697b, #8be9fd); --dim: light-dark(#526078, #6272a4); }
 :root main:has(.workspace, .issue) { max-width: 1600px; }
 .workspace-top { display: flex; align-items: center; gap: 18px; min-height: 30px; margin-bottom: 12px; }
-.workspace-top h1 { margin: 0; line-height: 30px; }
+.workspace-top h1 { min-width: 0; margin: 0; line-height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .issue-stats { display: flex; flex-wrap: wrap; gap: 18px; margin-left: auto; color: var(--muted); font-size: 12px; }
 .workspace-stat, .vendor-count { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .workspace-stat b { color: var(--fg); }
@@ -54,8 +54,9 @@
 .milestones, .issue-fields, .issue-activity { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
 .milestones { position: sticky; top: 60px; grid-template-columns: minmax(0, 1fr) max-content 60px; column-gap: 10px; font-size: 12px; }
 .milestones .row, .issue-fields .row, .issue-activity .row { padding-block: 7px; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.milestones .head > :last-child { grid-column: 2 / -1; text-align: right; }
 .milestone-row { color: var(--fg); }
+.milestone-filter { color: var(--muted); background: var(--panel2); }
+.milestone-filter + .milestone-row:not(.milestone-filter) { border-top: 1px solid var(--edge); }
 .milestone-row.child .milestone-name { padding-left: 16px; }
 .milestone-row[aria-current="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .milestone-count { color: var(--muted); text-align: right; }

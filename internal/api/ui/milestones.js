@@ -33,16 +33,16 @@ function milestoneURL(choice, id) {
 }
 function paintMilestones(sidebar, picker, page, choice) {
  const current = choice.kind === "milestone" ? "closed" : choice.unassigned === "true" ? "none" : choice.milestone || "";
- const entries = [{id: "", title: "All open issues", counts: page.allCounts}, ...orderedMilestones(page.milestones.filter(item => item.state === "open" || String(item.id) === current)),
-  {id: "none", title: "No milestone", counts: page.unassigned}, {id: "closed", title: "Closed milestones"}];
- replace(sidebar, [h("div", {class: "row head"}, "MILESTONES", h("span", {}, "CLOSED")), ...entries.map(item => {
+ const entries = [{id: "", title: "All open issues", counts: page.allCounts}, {id: "none", title: "No milestone", counts: page.unassigned},
+  {id: "closed", title: "Closed milestones"}, ...orderedMilestones(page.milestones.filter(item => item.state === "open"))];
+ replace(sidebar, [h("div", {class: "row head"}, "MILESTONES"), ...entries.map(item => {
   const chosen = String(item.id) === current, counts = item.counts, title = item.title + (counts ? ": " + number(counts.open) + " open · " + number(counts.closed) + " closed" : "") + (item.due ? " · due " + item.due : "");
-  return h("a", {class: "row milestone-row" + (item.milestone ? " child" : ""), href: milestoneURL(choice, item.id), "aria-current": chosen ? "true" : null, title},
+  return h("a", {class: "row milestone-row" + (typeof item.id === "string" ? " milestone-filter" : "") + (item.milestone ? " child" : ""), href: milestoneURL(choice, item.id), "aria-current": chosen ? "true" : null, title},
    h("span", {class: "milestone-name", title: item.title}, item.title), h("span", {class: "milestone-count"}, typeof item.id === "number" && counts ? milestoneCount(counts) : item.id === "closed" ? number(page.milestones.filter(item => item.state === "closed").length) : counts ? number(counts.open) + " open" : ""), typeof item.id === "number" && counts ? milestoneBar(counts) : null);
  }), h("div", {class: "milestone-legend"}, ["closed", "finished", "active", "todo"].map(kind => h("span", {}, h("i", {class: "segment-" + kind}), kind === "finished" ? "landed or released" : kind)))]);
  replace(picker, entries.map(item => h("option", {value: milestoneURL(choice, item.id), selected: String(item.id) === current ? "" : null}, (item.milestone ? "  › " : "") + item.title)));
 }
-function groupIssues(page, now) {
+function groupIssues(page, now, choice) {
  const groups = new Map(), milestones = page.milestones;
  for (const issue of page.issues) { const id = issue.milestone || 0; if (!groups.has(id)) groups.set(id, []); groups.get(id).push(issue); }
  const order = [...orderedMilestones(milestones).map(item => item.id), ...groups.keys()].filter((id, i, all) => all.indexOf(id) === i && groups.has(id));
@@ -50,8 +50,8 @@ function groupIssues(page, now) {
  if (order.includes(0)) { order.splice(order.indexOf(0), 1); order.push(0); }
  return order.flatMap(id => {
   const milestone = milestones.find(item => item.id === id), counts = milestone?.counts || (id === 0 ? page.unassigned : null), title = milestone?.title || (id ? "Milestone #" + id : "No milestone");
-  return [h("div", {class: "row issue-group"}, h("span", {class: "group-name", title: milestone ? milestoneTitle(milestone, milestones) : title}, milestone ? milestoneName(milestone, milestones) : title),
-   counts ? h("span", {class: "group-count"}, number(counts.open) + " open", h("span", {class: "closed-count"}, " · " + number(counts.closed) + " closed")) : null),
+  return [...(choice.milestone ? [] : [h("div", {class: "row issue-group"}, h("span", {class: "group-name", title: milestone ? milestoneTitle(milestone, milestones) : title}, milestone ? milestoneName(milestone, milestones) : title),
+   counts ? h("span", {class: "group-count"}, number(counts.open) + " open", h("span", {class: "closed-count"}, " · " + number(counts.closed) + " closed")) : null)]),
    ...groups.get(id).map(issue => issueRow(issue, location.search, now))];
  });
 }
