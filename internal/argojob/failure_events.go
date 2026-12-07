@@ -31,12 +31,15 @@ type failureEventCapture struct {
 	unavailable bool
 }
 
-func (e *Executor) failureEvents(ctx context.Context, in Projection, out *Observation) {
+func (e *Executor) failureEvents(ctx context.Context, in Projection, out *Observation) error {
 	if !hasFailureEvidence(*out) {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+	if err := e.retainWorkflowFailure(ctx, in, out); err != nil {
+		return err
+	}
 	capture := failureEventCapture{executor: e, projection: in, seen: map[types.UID]bool{}, nodes: map[string]bool{}}
 	w := out.workflow
 	needed := w.Status.Phase == wf.WorkflowFailed || w.Status.Phase == wf.WorkflowError || quotaRefusal(w.Status.Message)
@@ -61,6 +64,7 @@ func (e *Executor) failureEvents(ctx context.Context, in Projection, out *Observ
 	if capture.unavailable {
 		e.config.Logger.WarnContext(ctx, "Failure event capture unavailable", "workflow", w.Name)
 	}
+	return nil
 }
 
 func (c *failureEventCapture) events(ctx context.Context, uid types.UID) {
@@ -91,5 +95,24 @@ func (c *failureEventCapture) node(ctx context.Context, p *core.Pod) {
 }
 
 func hasFailureEvidence(out Observation) bool {
-	return out.Status == stepmodel.RunFailed || out.Diagnostic != nil && out.Diagnostic.Evidence != "" || slices.ContainsFunc(out.Steps, func(s stepmodel.RunStep) bool { return s.Diagnostic != nil && s.Diagnostic.Evidence != "" })
+	return out.Status == stepmodel.RunFailed || out.Diagnostic != nil && out.Diagnostic.Evidence != "" || hasStepFailureEvidence(out.Steps)
+}
+
+// A node-less refusal has no step snapshot to carry its events through recovery.
+func (e *Executor) retainWorkflowFailure(ctx context.Context, in Projection, out *Observation) error {
+	if hasStepFailureEvidence(out.Steps) || e.config.Runs == nil {
+		return nil
+	}
+	run, err := e.config.Runs.Run(ctx, in.RunID)
+	if err != nil {
+		return err
+	}
+	if run.Diagnostic != nil && run.Diagnostic.WorkflowUID == string(out.workflow.UID) && run.Diagnostic.Evidence != "" {
+		out.Diagnostic.Evidence = run.Diagnostic.Evidence
+	}
+	return nil
+}
+
+func hasStepFailureEvidence(steps []stepmodel.RunStep) bool {
+	return slices.ContainsFunc(steps, func(s stepmodel.RunStep) bool { return s.Diagnostic != nil && s.Diagnostic.Evidence != "" })
 }

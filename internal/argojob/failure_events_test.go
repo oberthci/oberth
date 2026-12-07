@@ -3,6 +3,8 @@ package argojob
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"io"
 	"log/slog"
@@ -33,7 +35,9 @@ func TestFailureEvidenceReadsDoNotAffectHealthyRunsOrVerdicts(t *testing.T) {
 			t.Fatal(err)
 		}
 		status, reason := out.Status, out.Reason
-		e.failureEvents(t.Context(), in, &out)
+		if err := e.failureEvents(t.Context(), in, &out); err != nil {
+			t.Fatal(err)
+		}
 		if out.Status != status || out.Reason != reason {
 			t.Fatal("event outage changed verdict", out)
 		}
@@ -80,8 +84,81 @@ func TestFailureEvidenceReadsWorkflowEventsForQuotaRefusalWithoutNodes(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.failureEvents(t.Context(), in, &out)
+	if err := e.failureEvents(t.Context(), in, &out); err != nil {
+		t.Fatal(err)
+	}
 	if reader.calls != 1 || out.Status != stepmodel.RunQueued || !strings.Contains(out.Diagnostic.Evidence, "exceeded quota: build-pods") {
 		t.Fatal("quota refusal skipped failure-time event capture", reader.calls, out)
+	}
+}
+
+type workflowEvidencePort interface{ Runs }
+type workflowEvidenceRuns struct {
+	workflowEvidencePort
+	diagnostic *stepmodel.NativeDiagnostic
+	err        error
+}
+
+func (r *workflowEvidenceRuns) Run(context.Context, string) (stateport.Run, error) {
+	return stateport.Run{RunSummary: stepmodel.RunSummary{Diagnostic: r.diagnostic.Clone()}}, r.err
+}
+
+type workflowEvidenceEvents struct{ items []core.Event }
+
+func (e *workflowEvidenceEvents) List(context.Context, meta.ListOptions) (*core.EventList, error) {
+	return &core.EventList{Items: e.items}, nil
+}
+
+func TestFailureEvidenceWorkflowOnlySurvivesExpiryAndRestart(t *testing.T) {
+	for _, planned := range []bool{false, true} {
+		t.Run(map[bool]string{false: "empty plan", true: "unstarted planned step"}[planned], func(t *testing.T) { workflowOnlyEvidence(t, planned) })
+	}
+}
+func workflowOnlyEvidence(t *testing.T, planned bool) {
+	t.Helper()
+	runs := &workflowEvidenceRuns{}
+	events := &workflowEvidenceEvents{items: []core.Event{{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: "own-workflow"}, Reason: "FailedCreate", Message: "admission denied by quota policy"}}}
+	config := Config{Runs: runs, Events: events, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	in := Projection{RunID: "run", Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowPending, Message: "pods is forbidden: exceeded quota: build-pods"}}}
+	if planned {
+		in.Plan = admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}
+	}
+	for pass := 0; pass < 2; pass++ {
+		e := New(config)
+		t.Cleanup(e.queue.ShutDown)
+		t.Cleanup(e.collector.queue.ShutDown)
+		out, err := Project(t.Context(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.failureEvents(t.Context(), in, &out); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.Diagnostic.Evidence, "admission denied by quota policy") {
+			t.Fatalf("pass %d lost captured Workflow event after expiry/restart: %q", pass, out.Diagnostic.Evidence)
+		}
+		runs.diagnostic = out.Diagnostic.Clone()
+		events.items = nil
+	}
+}
+
+func TestFailureEvidenceWorkflowReadChecksBindingAndFailure(t *testing.T) {
+	for _, unavailable := range []bool{false, true} {
+		runs := &workflowEvidenceRuns{diagnostic: &stepmodel.NativeDiagnostic{WorkflowUID: "foreign-workflow", Evidence: "FOREIGN-EVIDENCE"}}
+		if unavailable {
+			runs.err = errors.New("saved failure read unavailable")
+		}
+		e := New(Config{Runs: runs})
+		t.Cleanup(e.queue.ShutDown)
+		t.Cleanup(e.collector.queue.ShutDown)
+		in := Projection{RunID: "run", Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: "native rejection"}}}
+		out, err := Project(t.Context(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = e.failureEvents(t.Context(), in, &out)
+		if !errors.Is(err, runs.err) || strings.Contains(out.Diagnostic.Evidence, "FOREIGN-EVIDENCE") {
+			t.Fatal("saved Workflow evidence crossed its binding or a failed read was ignored", out.Diagnostic, err)
+		}
 	}
 }

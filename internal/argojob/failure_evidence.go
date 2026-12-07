@@ -69,6 +69,7 @@ func captureRunFailureEvidence(out *Observation, in Projection) {
 	w := out.workflow
 	evidence := failureEvidence{}
 	if out.Status == stepmodel.RunFailed || quotaRefusal(w.Status.Message) {
+		evidence.body = redactFailureEvidence(out.Diagnostic.Evidence)
 		evidence.add("Workflow", w.Status.Message)
 		evidence.events(in.Events, "Workflow", w.Namespace, w.UID)
 	}

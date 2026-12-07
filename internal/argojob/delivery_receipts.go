@@ -100,7 +100,7 @@ func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pod
 	}
 	out, err := Project(ctx, in)
 	if err == nil {
-		e.failureEvents(ctx, in, &out)
+		err = e.failureEvents(ctx, in, &out)
 	}
 	return out, err
 }
