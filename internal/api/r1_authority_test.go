@@ -64,7 +64,7 @@ func TestAuthenticationRequiresStableCredentialID(t *testing.T) {
 	c := admin()
 	c.CredentialID = ""
 	f.auth.Set(c, nil)
-	if w := request(f, "GET", "/api/status", nil); w.Code != 500 {
+	if w := request(f, "GET", "/api/status", nil); w.Code != 503 {
 		t.Fatal("missing credential ID accepted", w.Body.String())
 	}
 }

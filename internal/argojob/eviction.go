@@ -51,7 +51,7 @@ func evictionDiagnosis(message string) diagnosis {
 				d.fact.ResourceName = match[1]
 			}
 			if form.cause == "emptydir_limit" && strings.HasPrefix(d.fact.ResourceName, "oberth-") {
-				d.reason, d.class, d.fact.Cause = reasonPlatformVolumeLimit, stepmodel.FailureOperator, "platform_volume_limit"
+				d.reason, d.class, d.fact.Cause = reasonPlatformVolumeLimit, stepmodel.FailureInfrastructure, "platform_volume_limit"
 			}
 			return d
 		}

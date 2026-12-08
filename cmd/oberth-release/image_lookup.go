@@ -10,12 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"fmt"
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/releaseverify"
 	"helm.sh/helm/v3/pkg/chart/loader"
 )
@@ -71,9 +69,9 @@ func checkPublishedImage(ctx context.Context, repository, digest string) error {
 				return imageMissing
 			}
 		case errors.As(err, &network):
-			return imageLookupError{refusal: registryUnavailable, cause: err, target: reference.Name()}
+			return imageLookupError{refusal: registryUnavailable, cause: err}
 		}
-		return imageLookupError{refusal: registryResponse, cause: err, target: reference.Name()}
+		return imageLookupError{refusal: registryResponse, cause: err}
 	}
 	if descriptor.Digest.String() != digest {
 		return binariesMismatch
@@ -112,27 +110,11 @@ func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'
 
 type imageLookupError struct {
 	refusal
-	cause  error
-	target string
+	cause error
 }
 
-func (e imageLookupError) Detail() string {
-	var response *transport.Error
-	if errors.As(e.cause, &response) {
-		return fmt.Sprintf("Image: %s\nRegistry HTTP status: %d", e.target, response.StatusCode)
-	}
-	return "Image: " + e.target + "\nNative registry diagnostic withheld; inspect the configured registry and trust."
-}
-func (e imageLookupError) Unwrap() error  { return e.publicFailure() }
-func (e imageLookupError) Remedy() string { return e.publicFailure().Remedy() }
-func (e imageLookupError) publicFailure() *publicerr.Error {
-	var response *transport.Error
-	if errors.As(e.cause, &response) && (response.StatusCode == 429 || response.StatusCode >= 500 && response.StatusCode <= 599) {
-		return publicerr.New(publicerr.Unavailable, fmt.Sprintf("Registry HTTP %d unavailable", response.StatusCode), "Retry verification after registry recovery; inspect the published image before repeating publication.", e.cause)
-	}
-	code, owner := releaseFailureOwner(e.refusal)
-	return publicerr.New(code, e.refusal.Error(), e.refusal.Remedy(), e.cause).WithOwner(owner)
-}
+func (e imageLookupError) Detail() string { return e.cause.Error() }
+func (e imageLookupError) Unwrap() error  { return e.cause }
 
 func imagePushCommand(dir, image, target string) string {
 	if dir == "" {

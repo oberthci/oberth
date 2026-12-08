@@ -142,7 +142,8 @@ func unfinishedBackupAuthorization() *publicerr.Error {
 }
 
 func backupReceiptProblem(path string) error {
-	err := refuse("backup-receipt", nil)
+	reason, remedy := refusal("backup-receipt")
+	err := publicerr.New(publicerr.InvalidInput, reason, remedy, nil)
 	err.Context = []string{"Authorization receipt: " + path}
 	err.Detail = "No root generation was started. Check directory permissions and free space; remove any failed receipt before retrying."
 	return err

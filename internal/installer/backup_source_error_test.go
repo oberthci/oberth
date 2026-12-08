@@ -69,7 +69,7 @@ func TestBackupFailurePreservesForbiddenRefusal(t *testing.T) {
 				t.Fatal("backup lost source cause", err)
 			}
 			if code == publicerr.Forbidden || code == publicerr.DatabaseTooLarge {
-				if err.Error() != publicerr.Classify(cause).Error() {
+				if err.Error() != source.Error() {
 					t.Fatal("access refusal was wrapped as generic backup failure", err)
 				}
 				return

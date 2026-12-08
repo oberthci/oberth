@@ -35,7 +35,7 @@ func (e *Executor) decideChild(ctx context.Context, p *admissioncontract.Prepare
 func (e *Executor) armChild(ctx context.Context, r stateport.Run, child *childObservation) error {
 	w, err := e.config.Workflows.Get(ctx, r.ID, meta.GetOptions{})
 	if err != nil {
-		return nativeFailure(err)
+		return unavailable(err)
 	}
 	if err := child.verify(e.config.Children, w); err != nil {
 		return err

@@ -9,7 +9,6 @@ import (
 	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
@@ -36,7 +35,7 @@ func (c *Cache) Publish(ctx context.Context, r model.Publication) (gitport.Publi
 	}
 	c.unlock(p)
 	if busy {
-		return gitport.PublicationReceipt{}, unavailable("publish", publicerr.New(publicerr.Unavailable, reasonPublishing, remedyPublishing, nil))
+		return gitport.PublicationReceipt{}, unavailable("publish", errors.New(reasonPublishing))
 	}
 	defer c.setPublication(p+"\x00"+r.Ref, false)
 	err = c.publishCached(ctx, p, remote, &r)

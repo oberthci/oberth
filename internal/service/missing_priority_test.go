@@ -11,8 +11,8 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestMissingObjectPublicViewsAndLogs(t *testing.T) {
-	for cause, kind := range map[string]string{"missing_priority_class": "PriorityClass", "missing_service_account": "ServiceAccount", "missing_config_map": "ConfigMap", "missing_secret": "Secret", "missing_pvc": "PVC"} {
+func TestMissingPriorityPublicViewsAndLogs(t *testing.T) {
+	for cause, kind := range map[string]string{"missing_priority_class": "PriorityClass"} {
 		t.Run(cause, func(t *testing.T) { checkMissingObjectPublicViews(t, cause, kind) })
 	}
 }
@@ -60,25 +60,25 @@ func assertMissingObjectDisclosure(t *testing.T, value any) {
 	}
 }
 
-func TestMissingObjectRejectsOpaqueNames(t *testing.T) {
+func TestMissingPriorityRejectsOpaqueNames(t *testing.T) {
 	for _, d := range []*stepmodel.NativeDiagnostic{nil,
-		{Source: "foreign", Cause: "missing_secret", ResourceName: "private"},
-		{Source: "node", Cause: "missing_secret", ResourceName: "private\nvalue=SENTINEL"},
+		{Source: "foreign", Cause: "missing_priority_class", ResourceName: "private"},
+		{Source: "node", Cause: "missing_priority_class", ResourceName: "private\nvalue=SENTINEL"},
 		{Source: "node", Cause: "missing_unknown", ResourceName: "private"},
 	} {
-		meta := service.NativeLogMeta(stepmodel.RunStep{DisplayReason: `Secret "private" not found`, Detail: "value=SENTINEL", Diagnostic: d}, logcontract.Meta{})
+		meta := service.NativeLogMeta(stepmodel.RunStep{DisplayReason: `PriorityClass "private" not found`, Detail: "value=SENTINEL", Diagnostic: d}, logcontract.Meta{})
 		if strings.Contains(meta.Reason+meta.Detail, "private") || strings.Contains(meta.Reason+meta.Detail, "SENTINEL") {
 			t.Fatal("untrusted native reference disclosed", meta)
 		}
 	}
 }
 
-func TestMissingObjectNamesStayInsideVisibleRuns(t *testing.T) {
+func TestMissingPriorityNamesStayInsideVisibleRuns(t *testing.T) {
 	f := setup(t)
 	r := f.seed("failed")
 	r.Repo = "private/team/widget"
-	r.DisplayReason, r.Detail = `Secret "private-name" not found`, "value=SENTINEL"
-	r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "node", Cause: "missing_secret", ResourceName: "private-name"}
+	r.DisplayReason, r.Detail = `PriorityClass "private-name" not found`, "value=SENTINEL"
+	r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "node", Cause: "missing_priority_class", ResourceName: "private-name"}
 	f.store.native.SeedRun(r)
 	get, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
 	if err == nil || get.ID != "" {
@@ -94,17 +94,17 @@ func TestMissingObjectNamesStayInsideVisibleRuns(t *testing.T) {
 	}
 }
 
-func TestMissingObjectFactCannotReplacePassedReason(t *testing.T) {
-	step := stepmodel.RunStep{DisplayReason: "passed", Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", Cause: "missing_secret", ResourceName: "old"}}
+func TestMissingPriorityFactCannotReplacePassedReason(t *testing.T) {
+	step := stepmodel.RunStep{DisplayReason: "passed", Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", Cause: "missing_priority_class", ResourceName: "old"}}
 	if meta := service.NativeLogMeta(step, logcontract.Meta{}); meta.Reason != "passed" {
 		t.Fatal("stale missing-object fact replaced current phase", meta)
 	}
 }
 
-func TestMissingObjectEventCannotDiscloseOpaqueName(t *testing.T) {
+func TestMissingPriorityEventCannotDiscloseOpaqueName(t *testing.T) {
 	f := setup(t)
 	r := f.seed("failed")
-	f.store.native.SeedEvent(model.AgentEvent{Repo: repository, RunID: r.ID, Kind: "run.finished", Summary: `Secret "private-name" not found`, Data: json.RawMessage(`{"secret":"value-SENTINEL"}`)})
+	f.store.native.SeedEvent(model.AgentEvent{Repo: repository, RunID: r.ID, Kind: "run.finished", Summary: `PriorityClass "private-name" not found`, Data: json.RawMessage(`{"secret":"value-SENTINEL"}`)})
 	events, err := f.s.EventsSince(t.Context(), caller(), eventsInput{})
 	if err != nil {
 		t.Fatal(err)

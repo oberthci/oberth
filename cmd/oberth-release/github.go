@@ -14,7 +14,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/releaseverify"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
@@ -150,7 +149,7 @@ func jsonCall(method, address string, value any) (apiCall, error) {
 func (p publication) send(ctx context.Context, call apiCall, into any) (int, error) {
 	request, err := http.NewRequestWithContext(ctx, call.method, call.address, call.body)
 	if err != nil {
-		return 0, publicerr.New(publicerr.InvalidInput, "GitHub API address is invalid", "Correct the configured release API address before trying again.", err).WithOwner(publicerr.OwnerOperator)
+		return 0, err
 	}
 	request.Header.Set("Authorization", "Bearer "+p.token)
 	request.Header.Set("Accept", "application/vnd.github+json")
@@ -161,7 +160,7 @@ func (p publication) send(ctx context.Context, call apiCall, into any) (int, err
 	}
 	response, err := p.client.Do(request)
 	if err != nil {
-		return 0, publicerr.Dependency("GitHub release API", err)
+		return 0, err
 	}
 	defer func() { _ = response.Body.Close() }()
 	if into == nil || response.StatusCode/100 != 2 {
@@ -169,15 +168,17 @@ func (p publication) send(ctx context.Context, call apiCall, into any) (int, err
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, releaseverify.MaxMetadata+1))
 	if err != nil {
-		return 0, publicerr.Dependency("GitHub release response", err)
+		return 0, err
 	}
 	if len(body) > releaseverify.MaxMetadata || json.Unmarshal(body, into) != nil {
-		return 0, invalidReleaseResponse(call)
+		return 0, fmt.Errorf("%w: %s %s answered with invalid JSON", storeFailure, call.method, call.address)
 	}
 	return response.StatusCode, nil
 }
 
-func refused(status int, call apiCall) error { return releaseHTTPRefusal(status, call) }
+func refused(status int, call apiCall) error {
+	return fmt.Errorf("%w: GitHub answered %d to %s %s", storeFailure, status, call.method, call.address)
+}
 
 // expect sends call and refuses any status other than want.
 func (p publication) expect(ctx context.Context, call apiCall, want int, into any) error {
@@ -217,7 +218,7 @@ func (p publication) tagPublished(ctx context.Context, tag, commit string) error
 		}
 	}
 	if ref.Object.Type != "commit" || ref.Object.SHA != commit {
-		return namedReleaseRefusal(tagElsewhere, fmt.Sprintf("Tag: %q; it does not point at the signed commit.", tag))
+		return fmt.Errorf("%w: %s on GitHub is %s %s, the record names %s", tagElsewhere, tag, ref.Object.Type, ref.Object.SHA, commit)
 	}
 	return nil
 }
@@ -290,7 +291,7 @@ func (p publication) latestTag(ctx context.Context) (string, error) {
 	case status != http.StatusOK:
 		return "", refused(status, call)
 	case !workflowpolicy.IsReleaseVersion(release.Tag) || workflowpolicy.IsReleasePrerelease(release.Tag):
-		return "", namedReleaseRefusal(latestInvalid, "The latest release tag does not match vMAJOR.MINOR.PATCH.")
+		return "", fmt.Errorf("%w: latest is %q", latestInvalid, release.Tag)
 	}
 	return release.Tag, nil
 }

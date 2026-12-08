@@ -104,15 +104,11 @@ func TestDatabaseInspectionReadErrorsKeepAccessRefusal(t *testing.T) {
 			if !errors.Is(canceled, context.Canceled) {
 				t.Fatal("read failure lost cancellation", canceled)
 			}
-			for i, err := range []error{canceled, tc.check(t.Context(), closed)} {
+			for _, err := range []error{canceled, tc.check(t.Context(), closed)} {
+				requireCode(t, err, publicerr.Unavailable)
 				refusal := publicerr.Classify(err)
-				code, owner := publicerr.Unavailable, publicerr.OwnerInfrastructure
-				if i == 1 {
-					code, owner = publicerr.Invariant, publicerr.OwnerInvariant
-				}
-				requireCode(t, err, code)
-				if refusal.Owner() != owner || refusal.Retryable() != (i == 0) {
-					t.Fatal("read failure lost cancellation or closed-pool ownership", err)
+				if refusal.Reason() != "database access failed" || refusal.Remedy() != "Check the database path and permissions, then retry." {
+					t.Fatal("read failure offered database replacement", err)
 				}
 			}
 		})

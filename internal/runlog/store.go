@@ -92,21 +92,11 @@ func checkID(id string) error {
 	return nil
 }
 func storage(reason string, cause error) error {
-	if cause != nil {
-		diagnosed := publicerr.Dependency("Run log storage", cause)
-		if !diagnosed.Retryable() {
-			return publicerr.New(diagnosed.Code(), reason, diagnosed.Remedy(), cause).WithOwner(diagnosed.Owner())
-		}
-	}
 	remedy := storageRemedy
 	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
 		remedy = canceledRemedy
 	}
-	e := publicerr.New(publicerr.Unavailable, reason, remedy, cause)
-	if cause == nil {
-		e = e.WithOwner(publicerr.OwnerOperator)
-	}
-	return e
+	return publicerr.New(publicerr.Unavailable, reason, remedy, cause)
 }
 func (s *Store) openBody(id string, flags int) (*os.File, error) {
 	name := id + ".log"

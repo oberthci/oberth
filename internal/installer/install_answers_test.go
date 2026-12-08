@@ -16,7 +16,7 @@ import (
 
 func TestInterruptedFirstInstallRetainsAnswers(t *testing.T) {
 	t.Parallel()
-	for _, stage := range []string{"first mutation", "before revision", "pending revision"} {
+	for _, stage := range []string{"first mutation", "before revision", "revision is pending"} {
 		t.Run(stage, func(t *testing.T) {
 			interruptedAnswersCase(t, stage)
 		})
@@ -59,7 +59,7 @@ func interruptedAnswersCase(t *testing.T, stage string) {
 	if !errors.Is(err, stop) {
 		t.Fatal(err)
 	}
-	if stage == "pending revision" {
+	if stage == "revision is pending" {
 		f.charts.History.Latest = installer.Revision{Number: 1, Kind: "local", Status: "pending-install", Version: "unset", Values: f.charts.Previews[0].Values}
 	}
 	f.choices = installer.Choices{Context: "test"}
@@ -122,7 +122,7 @@ func pendingAnswersCase(t *testing.T, field string) {
 
 func assertPendingAnswerMessage(t *testing.T, err error) {
 	t.Helper()
-	if err == nil || !strings.Contains(err.Error(), "answers differ") || !strings.Contains(err.Error(), "pending revision") || strings.Contains(err.Error(), "after removal") {
+	if err == nil || !strings.Contains(err.Error(), "answers differ") || !strings.Contains(err.Error(), "revision is pending") || strings.Contains(err.Error(), "after removal") {
 		t.Fatal(err)
 	}
 }

@@ -13,7 +13,8 @@ import (
 
 func TestSealedStoreGivesManualUnsealActionWithoutBody(t *testing.T) {
 	client, err := New(Connection{URL: "https://store.oberth.svc", Transport: roundTrip(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 503, Body: io.NopCloser(strings.NewReader(`{"errors":["Vault is sealed"],"private":"reply"}`))}, nil
+		return &http.Response{StatusCode: 503, Body: io.NopCloser(strings.NewReader(`{"errors"
+ "encoding/base64":["private reply"]}`))}, nil
 	})})
 	if err != nil {
 		t.Fatal(err)

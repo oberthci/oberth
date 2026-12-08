@@ -107,10 +107,9 @@ type Finding struct {
 	Detail   string `json:"detail,omitempty"`
 }
 type Check struct {
-	Name   string          `json:"name"`
-	State  string          `json:"state"`
-	Reason string          `json:"reason,omitempty"`
-	Owner  publicerr.Owner `json:"owner,omitempty"`
+	Name   string `json:"name"`
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
 }
 type RunCheckResult struct {
 	// ReleaseTag is set only after checking this proposed tag's release route and

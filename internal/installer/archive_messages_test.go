@@ -42,7 +42,7 @@ func TestBackupRefusalsNameTheRequestedDestination(t *testing.T) {
 			if !errors.As(err, &refusal) || refusal.Code != code || !strings.Contains(refusal.Detail, cfg.Path) {
 				t.Fatal("refusal did not identify its destination and cause", err)
 			}
-			if kind == "source failure" && (!errors.Is(err, sourceError) || strings.Contains(err.Error(), sourceError.Error()) || !strings.Contains(err.Error(), "Native diagnostic withheld")) {
+			if kind == "source failure" && (!errors.Is(err, sourceError) || !strings.Contains(err.Error(), sourceError.Error())) {
 				t.Fatal("source failure lost its displayed cause", err)
 			}
 		})
@@ -56,10 +56,10 @@ func TestBackupFailuresKeepDisplayableCauses(t *testing.T) {
 		cause error
 		text  string
 	}{
-		{"certificate", errors.New("certificate expired"), "Native diagnostic withheld"},
+		{"certificate", errors.New("certificate expired"), "certificate expired"},
 		{"filesystem", &os.PathError{Op: "write", Path: ".oberth-backup-incomplete-gone", Err: syscall.ENOSPC}, "no space left on device"},
 		{"multiple filesystem causes", errors.Join(&os.PathError{Op: "write", Path: ".oberth-backup-incomplete-first", Err: syscall.ENOSPC}, &os.PathError{Op: "sync", Path: ".oberth-backup-incomplete-second", Err: syscall.EIO}), "input/output error"},
-		{"joined", errors.Join(errors.New("certificate expired"), &os.PathError{Op: "write", Path: ".oberth-backup-incomplete-gone", Err: syscall.ENOSPC}), "no space left on device"},
+		{"joined", errors.Join(errors.New("certificate expired"), &os.PathError{Op: "write", Path: ".oberth-backup-incomplete-gone", Err: syscall.ENOSPC}), "certificate expired"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, _ := backupConfig(t)

@@ -51,7 +51,7 @@ func TestCancelNativeConflictsAreBoundedAndUnavailable(t *testing.T) {
 	e, f, b := submitted(t)
 	f.BeforePatch = func() { f.Object.ResourceVersion = strconv.Itoa(f.Patches + 1) }
 	err := e.Stop(t.Context(), b)
-	if err == nil || !apierrors.IsConflict(err) || publicerr.Classify(err).Code() != publicerr.Conflict || f.Patches != retry.DefaultRetry.Steps || f.Object.Spec.Shutdown != "" {
+	if err == nil || !apierrors.IsConflict(err) || publicerr.Classify(err).Code() != publicerr.Unavailable || f.Patches != retry.DefaultRetry.Steps || f.Object.Spec.Shutdown != "" {
 		t.Fatal("native conflict escaped the bound, became invariant or changed the Workflow", err, f.Patches)
 	}
 }

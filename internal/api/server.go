@@ -125,7 +125,7 @@ func (s *Server) private(fn endpoint) http.HandlerFunc {
 
 		c, err := s.authenticate(r)
 		if err != nil {
-			status := httpStatus(s.config.Classify(err))
+			status := 503
 			if s.config.Classify(err).Code() == "forbidden" {
 				status = 401
 			}

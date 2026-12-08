@@ -39,7 +39,7 @@ func gitFailure(err error) string {
 	if errors.As(err, &pending) {
 		return pending.Reason() + ". " + pending.Remedy()
 	}
-	return publicerr.Dependency("Git receive", err).Error()
+	return reasonFailed + "; " + remedyRetry
 }
 
 type failureError struct{ reason string }

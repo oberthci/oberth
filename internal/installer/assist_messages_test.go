@@ -17,7 +17,7 @@ func TestChartErrorKeepsOtherFailures(t *testing.T) {
 	} {
 		cause := errors.New(detail)
 		var got *Problem
-		if !errors.As(chartError("chart", cause), &got) || got.Code != "chart" || !errors.Is(got, cause) || got.Detail != "Native diagnostic withheld; inspect the operation's status and operator logs." {
+		if !errors.As(chartError("chart", cause), &got) || got.Code != "chart" || !errors.Is(got, cause) || got.Detail != detail {
 			t.Fatal("unrelated chart failure was reclassified or lost its cause", got)
 		}
 	}

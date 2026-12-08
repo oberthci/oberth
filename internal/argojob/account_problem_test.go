@@ -1,9 +1,9 @@
 package argojob
 
 import (
-	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -22,9 +22,7 @@ func TestAccountProblemCallsTheAPIBusyOnlyForTransientAnswers(t *testing.T) {
 		cause error
 		busy  bool
 	}{
-		{"no API answer", context.DeadlineExceeded, true},
-		{"client preflight deadline", fmt.Errorf("client rate limiter Wait returned an error: %w", errors.New("rate: Wait(n=1) would exceed context deadline")), true},
-		{"opaque limiter failure", errors.New("client rate limiter Wait returned an error: private-SENTINEL"), false},
+		{"no API answer", errors.New("client rate limiter Wait returned an error"), true},
 		{"too many requests", apierrors.NewTooManyRequests("slow down", 1), true},
 		{"internal error", apierrors.NewInternalError(errors.New("etcd")), true},
 		{"service unavailable", apierrors.NewServiceUnavailable("restarting"), true},
@@ -47,7 +45,7 @@ func TestAccountProblemCallsTheAPIBusyOnlyForTransientAnswers(t *testing.T) {
 			if busy := public.Remedy() == busyRemedy; busy != tc.busy {
 				t.Fatalf("busy %v, want %v: %s %s", busy, tc.busy, public.Reason(), public.Remedy())
 			}
-			if !tc.busy && public.Retryable() {
+			if !tc.busy && !strings.Contains(public.Remedy(), "Install the admitted step account") {
 				t.Fatal("a permanent answer lost the account remedy", public.Remedy())
 			}
 		})

@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -48,53 +49,37 @@ func ownership(cause error) error {
 func unavailable(cause error) error {
 	return publicerr.New(publicerr.Unavailable, unavailableReason, nativeRemedy, cause)
 }
-func nativeFailure(cause error) error {
-	if cause == nil {
-		return publicerr.New(publicerr.Unavailable, unavailableReason, nativeRemedy, nil)
-	}
-	if diagnosed := publicerr.Kubernetes(cause, nil); diagnosed != nil {
-		return diagnosed
-	}
-	return publicerr.Dependency("Native execution", cause)
-}
 func accountMissing(ci bool, cause error) error {
 	reason := accountReason
 	if ci {
 		reason = ciAccountReason
 	}
-	return publicerr.New(publicerr.Forbidden, reason, accountRemedy, cause).WithOwner(publicerr.OwnerOperator)
+	return withDetail(publicerr.New(publicerr.Unavailable, reason, accountRemedy, cause))
 }
 
-// Account reads concern the admitted account, so its returned name is visible.
-// Only an observed temporary failure permits pushing the same commit again.
+// accountProblem calls the cluster API busy, with pushing again as the
+// remedy, only when no API answer came (a rate limit, timeout or outage on
+// the client side) or the answer was 429, 500, 503 or 504. Any other answer
+// (absent, forbidden, unauthorized, a denying webhook) and an account without
+// its UID keep the account remedy: a second push cannot change them.
 func accountProblem(ci bool, cause error) error {
 	var uid *accountUIDError
-	if errors.As(cause, &uid) {
-		p := publicerr.Classify(accountMissing(ci, cause))
-		if publicerr.NativeName(uid.name) {
-			_, p.Detail = publicerr.ObjectReason("ServiceAccount", uid.name, "has no matching UID")
-		}
-		return p
+	if errors.As(cause, &uid) || !apiBusy(cause) {
+		return accountMissing(ci, cause)
 	}
-	if apiBusy(cause) {
-		return publicerr.New(publicerr.Unavailable, busyReason, busyRemedy, cause)
-	}
-	if diagnosed := publicerr.Kubernetes(cause, func(kind, _ string) bool { return kind == "ServiceAccount" }); diagnosed != nil {
-		if diagnosed.Owner() == publicerr.OwnerOperator {
-			p := publicerr.New(diagnosed.Code(), diagnosed.Reason(), accountRemedy, cause).WithOwner(diagnosed.Owner())
-			p.Detail = diagnosed.Detail
-			return p
-		}
-		return diagnosed
-	}
-	return publicerr.Dependency("Step account read", cause)
+	return withDetail(publicerr.New(publicerr.Unavailable, busyReason, busyRemedy, cause))
 }
 
 func apiBusy(err error) bool {
-	if diagnosed := publicerr.Kubernetes(err, nil); diagnosed != nil {
-		return diagnosed.Retryable()
+	var status apierrors.APIStatus
+	if !errors.As(err, &status) {
+		return true
 	}
-	return publicerr.Temporary(err)
+	switch status.Status().Code {
+	case http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return false
 }
 
 type accountUIDError struct{ name string }

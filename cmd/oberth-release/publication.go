@@ -159,7 +159,7 @@ func (p publication) confirmDraft(ctx context.Context, id int64, names []string)
 	}
 	slices.Sort(held)
 	if want := slices.Sorted(slices.Values(names)); !slices.Equal(held, want) {
-		return namedReleaseRefusal(assetsDiffer, fmt.Sprintf("Draft assets: %q", held))
+		return fmt.Errorf("%w: the draft holds %s", assetsDiffer, strings.Join(held, ", "))
 	}
 	for _, asset := range release.Assets {
 		if err := p.sameAsset(ctx, asset); err != nil {
@@ -192,7 +192,7 @@ func (p publication) names() ([]string, error) {
 // the local file: published bytes are never replaced.
 func (p publication) sameAsset(ctx context.Context, asset githubAsset) error {
 	if asset.State != "uploaded" || !strings.HasPrefix(asset.Digest, "sha256:") {
-		return namedReleaseRefusal(assetUnconfirmed, fmt.Sprintf("Asset: %q; upload or digest could not be confirmed.", asset.Name))
+		return fmt.Errorf("%w: asset %s is %s with digest %q", assetUnconfirmed, asset.Name, asset.State, asset.Digest)
 	}
 	path := filepath.Join(p.dir, asset.Name)
 	info, err := os.Stat(path)
@@ -204,7 +204,7 @@ func (p publication) sameAsset(ctx context.Context, asset githubAsset) error {
 		return err
 	}
 	if asset.Size != info.Size() || asset.Digest != "sha256:"+digest {
-		return namedReleaseRefusal(immutable, fmt.Sprintf("Asset: %q", asset.Name))
+		return fmt.Errorf("%w: asset %s", immutable, asset.Name)
 	}
 	return nil
 }

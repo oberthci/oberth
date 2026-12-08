@@ -55,7 +55,6 @@ func (s *Service) deleteSecretAccount(ctx context.Context, a actor.Actor, q secr
 func secretDeleteRefusal(code string, cause error) error {
 	remedy := "Fix the store problem in detail, then repeat the revoke."
 	detail := ""
-	owner := publicerr.OwnerOperator
 	switch code {
 	case "audit":
 		remedy = "Restore audit access, then repeat the revoke to delete the value."
@@ -65,10 +64,9 @@ func secretDeleteRefusal(code string, cause error) error {
 	}
 	if cause != nil {
 		public := publicerr.Classify(cause)
-		owner = public.Owner()
 		detail = public.Reason() + "\n" + public.Remedy()
 	}
-	err := publicerr.New(publicerr.Unavailable, "Grant revoked; secret still stored.", remedy, nil).WithOwner(owner)
+	err := publicerr.New(publicerr.Unavailable, "Grant revoked; secret still stored.", remedy, nil)
 	err.Detail = detail
 	return err
 }

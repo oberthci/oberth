@@ -3,7 +3,6 @@ package cronsync_test
 import (
 	"context"
 	"errors"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +22,7 @@ func TestStatusIsReadOnlyAndNativeConditionsRemainVisible(t *testing.T) {
 	}
 	actions := len(f.native.Actions())
 	status, err := f.c.Status(t.Context(), f.repo, "nightly")
-	if err != nil || status.Error != "schedule could not be updated" || strings.Contains(status.Detail, "native controller detail") || status.Owner != publicerr.OwnerOperator || !strings.Contains(status.Detail, "CronWorkflow") || status.Next.IsZero() {
+	if err != nil || status.Error != "schedule could not be updated" || !strings.Contains(status.Detail, "native controller detail") || status.Next.IsZero() {
 		t.Fatal(status, err)
 	}
 	status.Conditions[0].Message = "changed"

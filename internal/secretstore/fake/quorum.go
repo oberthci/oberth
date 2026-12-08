@@ -9,7 +9,7 @@ import (
 func (s *Store) generation(method, path string, data map[string]any) (int, any) {
 	const token = "temporary-generated-rootxx"
 	if s.Sealed {
-		return 503, map[string]any{"errors": []string{"Vault is sealed"}}
+		return 503, nil
 	}
 	if method == "GET" {
 		return 200, map[string]any{"required": 1, "otp_length": len(token), "started": s.otp != ""}

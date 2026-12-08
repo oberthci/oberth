@@ -11,19 +11,7 @@ func failure(key string, cause error) *publicerr.Error {
 	if key == "request_size" {
 		code = publicerr.InvalidInput
 	}
-	e := publicerr.New(code, m[0], m[1], cause)
-	switch key {
-	case "connect", "join_connect", "deadline", "cancelled", "no_reply":
-		if cause != nil && !publicerr.Temporary(cause) {
-			return publicerr.Dependency("Server connection", cause)
-		}
-	case "bridge_lost", "join_unknown":
-	case "request_size", "bridge_input", "bridge_busy", "size":
-		e = e.WithOwner(publicerr.OwnerAuthor)
-	default:
-		e = e.WithOwner(publicerr.OwnerOperator)
-	}
-	return e
+	return publicerr.New(code, m[0], m[1], cause)
 }
 
 func catalogue() map[string][2]string {

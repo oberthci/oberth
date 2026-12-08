@@ -328,7 +328,6 @@
       "internal/boundedio",
       "internal/containerimage",
       "internal/gitoid",
-      "internal/publicerr",
       "internal/releaseverify",
       "internal/secretstore",
       "internal/staticgit",
@@ -740,8 +739,7 @@
         "C8",
         "C9",
         "C10",
-        "C11",
-        "C13"
+        "C11"
       ]
     },
     "internal/admissioncontract": {
@@ -1399,7 +1397,6 @@
       "internal/boundedio",
       "internal/containerimage",
       "internal/gitoid",
-      "internal/publicerr",
       "internal/staticgit",
       "internal/stepmodel",
       "internal/workflowpolicy"
@@ -1428,7 +1425,6 @@
     "internal/sourceplugin": [
       "internal/assistpatch",
       "internal/gitoid",
-      "internal/publicerr",
       "internal/sourcecontract",
       "internal/sourcedelivery",
       "internal/strictjson"
@@ -1589,7 +1585,6 @@
       "pkg/argoworkflow"
     ],
     "cmd/oberth-release": [
-      "internal/publicerr",
       "internal/releaseverify",
       "internal/staticgit",
       "internal/workflowpolicy"
@@ -1626,9 +1621,7 @@
       "internal/publicerr",
       "internal/identityname"
     ],
-    "internal/stepmodel": [
-      "internal/publicerr"
-    ],
+    "internal/stepmodel": [],
     "internal/gitport": [
       "internal/sourcecontract",
       "internal/publicerr",

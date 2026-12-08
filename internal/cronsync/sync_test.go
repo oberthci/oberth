@@ -91,7 +91,7 @@ func TestCronFailuresRemainPending(t *testing.T) {
 			status, statusErr := f.c.Status(t.Context(), f.repo, "nightly")
 			want := "schedule cannot be prepared"
 			if row.pending {
-				want = publicerr.Dependency("Schedule dependency", row.cause).Reason()
+				want = "schedule admission is unavailable"
 			}
 			if statusErr != nil || status.Error != want || status.SyncSuspended == row.pending {
 				t.Fatal("failure lost its producing stage or suspension state", status, statusErr)

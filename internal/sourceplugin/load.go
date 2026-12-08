@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/oberthci/oberth/internal/assistpatch"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/strictjson"
 	"io"
@@ -151,14 +150,10 @@ func responseStatus(statusCode int) error {
 		return failure(reasonDenied)
 	case 400:
 		return failure(reasonInput)
-	case 500:
-		return failure(reasonInternal)
 	case 501:
 		return failure(reasonDisabled)
-	case 408, 429, 502, 503, 504:
-		return failure(reasonTransfer)
 	}
-	return publicerr.New(publicerr.Forbidden, fmt.Sprintf("Source HTTP %d refused", statusCode), "Inspect the HTTP status; repair the source endpoint or request before starting a new run.", nil)
+	return failure(reasonTransfer)
 }
 
 func responseFailure(response *http.Response) error {
@@ -179,16 +174,7 @@ func responseFailure(response *http.Response) error {
 		}
 		return failure(reasonReceipt)
 	}
-	if response.StatusCode == 503 && configurationResponse(response.Body) {
-		return failure(reasonConfig)
-	}
 	return responseStatus(response.StatusCode)
-}
-
-func configurationResponse(body io.Reader) bool {
-	var wire sourcedelivery.ErrorResponse
-	data, err := io.ReadAll(io.LimitReader(body, sourcedelivery.MaxLoadRequestBytes+1))
-	return err == nil && strictjson.DecodeStrictObject(data, &wire, sourcedelivery.MaxLoadRequestBytes) == nil && wire.Code == "configuration"
 }
 
 type loadRefusal struct {

@@ -45,7 +45,7 @@ func checkSecretGrantMessage(t *testing.T, reason, remedy string) {
 
 func TestSecretPresenceMessagesAreCompleteAndBounded(t *testing.T) {
 	t.Parallel()
-	problem := secretPresenceRefusal(publicerr.OwnerOperator)
+	problem := secretPresenceRefusal()
 	checkSecretGrantMessage(t, problem.Reason(), problem.Remedy())
 	if err := publicerr.CheckMessage(reasonSecretAbsent, 40); err != nil {
 		t.Fatal(err)

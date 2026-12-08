@@ -49,7 +49,7 @@ func checkPublicationReuseCommit(t *testing.T, commit string) {
 		}
 		return
 	}
-	want := "Failure owner: operator\nforbidden: This run cannot provide publication evidence. - Use a passed unassisted run for the exact commit."
+	want := "forbidden: This run cannot provide publication evidence. - Use a passed unassisted run for the exact commit."
 	if got.Status != model.PublicationFailed || got.Detail != want {
 		t.Fatal("conflicting peeled commit was not refused", got)
 	}

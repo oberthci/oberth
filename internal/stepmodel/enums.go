@@ -22,7 +22,6 @@ func (s StepStatus) Valid() bool {
 const (
 	FailureUnknown        FailureClass = "unknown"
 	FailureAuthor         FailureClass = "author"
-	FailureOperator       FailureClass = "operator"
 	FailureInfrastructure FailureClass = "infrastructure"
 	FailureDeadline       FailureClass = "deadline"
 	FailureCancelled      FailureClass = "cancelled"
@@ -31,7 +30,7 @@ const (
 
 func (c FailureClass) Valid() bool {
 	switch c {
-	case FailureUnknown, FailureAuthor, FailureOperator, FailureInfrastructure, FailureDeadline, FailureCancelled, FailureInvariant:
+	case FailureUnknown, FailureAuthor, FailureInfrastructure, FailureDeadline, FailureCancelled, FailureInvariant:
 		return true
 	}
 	return false

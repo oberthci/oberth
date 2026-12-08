@@ -78,13 +78,9 @@ func diagnose(n wf.NodeStatus, p *core.Pod, stop bool, template *wf.Template) (d
 	n.Message = currentMessage(n)
 	d = diagnosis{reason: reasonUnknown, detail: n.Message, container: "main", class: stepmodel.FailureUnknown}
 	if nodeQuotaRefused(n, p) {
-		d = quotaDiagnosis(n.Message)
-		d.reason = reasonQuotaWait
+		d.reason, d.class = reasonQuotaWait, stepmodel.FailureInfrastructure
 		if terminalNode(n) {
 			d.reason = reasonQuota
-			if reason, _, ok := stepmodel.NativeRefusal(d.fact); ok {
-				d.reason = reason
-			}
 		}
 		return d
 	}
@@ -99,9 +95,12 @@ func diagnose(n wf.NodeStatus, p *core.Pod, stop bool, template *wf.Template) (d
 		return nativeDiagnosis(d, n)
 	}
 	if nodePodRefused(n, p) {
-		return podRefusalDiagnosis(n.Message)
+		d.reason, d.class = reasonPodRefused, stepmodel.FailureInfrastructure
+		if strings.Contains(n.Message, "violates PodSecurity") {
+			d.class = stepmodel.FailureAuthor
+		}
+		return nameMissingPriority(d, n.Message)
 	}
-
 	d.reason = observedNodeReason(n, p, template)
 	return d
 }
@@ -190,8 +189,7 @@ func beforeStartDiagnosis(d diagnosis, n wf.NodeStatus, p *core.Pod, template *w
 		if terminalNode(n) && ownContainersWaiting(template, p) {
 			d.reason = reasonBeforeStart
 			if d.class == stepmodel.FailureUnknown {
-				d.class = stepmodel.FailureOperator
-				d.fact = &stepmodel.NativeDiagnostic{Source: "pod", Cause: "startup_refused"}
+				d.class = stepmodel.FailureInfrastructure
 			}
 		}
 	}
@@ -259,15 +257,6 @@ func diagnoseContainer(d *diagnosis, c core.ContainerStatus) bool {
 		switch x.Reason {
 		case "ErrImagePull", "ImagePullBackOff", "InvalidImageName":
 			d.reason = reasonImage
-		case "CreateContainerConfigError", "CreateContainerError", "RunContainerError":
-			if missing, ok := missingPodObject(`pods "" is forbidden: ` + x.Message); ok {
-				missing.container = c.Name
-				missing.fact.Source = "pod"
-				*d = missing
-			} else {
-				d.reason, d.class = reasonBeforeStart, stepmodel.FailureOperator
-				d.fact = &stepmodel.NativeDiagnostic{Source: "pod", Cause: "startup_refused"}
-			}
 		case "ContainerCreating", "PodInitializing":
 			d.reason = reasonStarting
 		default:

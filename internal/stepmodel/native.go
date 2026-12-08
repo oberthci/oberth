@@ -1,7 +1,6 @@
 package stepmodel
 
 import (
-	"github.com/oberthci/oberth/internal/publicerr"
 	"strings"
 	"time"
 )
@@ -19,7 +18,6 @@ type NativeDiagnostic struct {
 	FailureFacts          []FailureFact     `json:"failure_facts,omitempty"`
 	Evidence              string            `json:"failure_evidence,omitempty"`
 	HoldReportUnavailable bool              `json:"hold_report_unavailable,omitempty"`
-	Owner                 publicerr.Owner   `json:"owner,omitempty"`
 	Cause                 string            `json:"cause,omitempty"`
 	Source                string            `json:"source"`
 	ResourceName          string            `json:"resource_name,omitempty"`

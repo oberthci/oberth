@@ -255,7 +255,7 @@ func TestConditionalAndGzipReadsAuthenticateFirst(t *testing.T) {
 }
 func TestAuthenticationTemporaryFailureAndDrain(t *testing.T) {
 	f := setup(t, nil)
-	f.auth.Set(apicontract.Caller{}, publicerr.New(publicerr.Unavailable, "Authentication store is busy", "Retry when its writer finishes.", errors.New("private lookup failure")))
+	f.auth.Set(apicontract.Caller{}, errors.New("private lookup failure"))
 	w := request(f, "GET", "/api/status", nil)
 	if w.Code != 503 || w.Header().Get("Retry-After") != "1" || strings.Contains(w.Body.String(), "private lookup") {
 		t.Fatal(w.Body.String())

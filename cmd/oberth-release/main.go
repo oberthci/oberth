@@ -77,7 +77,7 @@ func (r refusal) Remedy() string {
 		signingKeyMismatch:      "Use the private key for the committed release public key.",
 		keyInvalid:              "Use a PEM-encoded P-256 public key; keep its private key outside the tree.",
 		keyMarkers:              "Restore exactly one public-key block in the fetcher.",
-		failure:                 "Report this Oberth failure with the operation and release diagnostics.",
+		failure:                 "Read the native error detail, fix the reported problem and retry.",
 		usage:                   "Use base, package, key, pin, signature, verify, publish or finalize with required flags.",
 		releaseToken:            "Pass --token-file with a GitHub token that may write this repository's releases.",
 		inputs:                  "Provide the commands, chart, base layout and exact release version.",
@@ -103,11 +103,19 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if err := run(ctx, os.Args[1:]); err != nil {
-		message := releaseDiagnostic(err)
-		fmt.Fprintln(os.Stderr, message.Reason())
+		var message interface {
+			error
+			Remedy() string
+		}
+		if !errors.As(err, &message) {
+			message = failure
+		}
+		fmt.Fprintln(os.Stderr, message.Error())
 		fmt.Fprintln(os.Stderr, message.Remedy())
-		if message.Detail != "" {
-			fmt.Fprintln(os.Stderr, "Detail:", message.Detail)
+		if detail, ok := message.(interface{ Detail() string }); ok {
+			fmt.Fprintln(os.Stderr, "Detail:", detail.Detail())
+		} else if err.Error() != message.Error() {
+			fmt.Fprintln(os.Stderr, "Detail:", err)
 		}
 		os.Exit(1)
 	}

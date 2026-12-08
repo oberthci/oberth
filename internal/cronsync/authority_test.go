@@ -125,7 +125,7 @@ func TestAuthorityRefusesIncompleteListAndFailedSuspension(t *testing.T) {
 			}
 			published := false
 			err := f.authority(t.Context(), f.repo, func(context.Context) error { published = true; return nil })
-			if !errors.Is(err, outage) || published || publicerr.Classify(err).Owner() != publicerr.OwnerInvariant || strings.Contains(err.Error(), "native unavailable") {
+			if !errors.Is(err, outage) || published || !strings.Contains(err.Error(), "some schedules may still run") {
 				t.Fatal("unconfirmed publication", err)
 			}
 		})

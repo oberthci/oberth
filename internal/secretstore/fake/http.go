@@ -70,7 +70,7 @@ func (s *Store) reply(method, path, token string, data map[string]any) (int, any
 	}
 	switch path {
 	case "/sys/health":
-		return s.health(), map[string]any{"initialized": s.Initialized, "sealed": s.Sealed}
+		return s.health(), nil
 	case "/sys/seal-status":
 		return 200, map[string]any{"initialized": s.Initialized, "sealed": s.Sealed}
 	case "/sys/init":
@@ -97,7 +97,7 @@ func (s *Store) reply(method, path, token string, data map[string]any) (int, any
 		return 200, map[string]any{"data": resources}
 	}
 	if s.Sealed {
-		return 503, map[string]any{"errors": []string{"Vault is sealed"}}
+		return 503, nil
 	}
 	return s.resource(method, path, data)
 }

@@ -2,7 +2,7 @@ package sourcedelivery_test
 
 import (
 	"context"
-	"github.com/oberthci/oberth/internal/publicerr"
+	"errors"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -39,7 +39,7 @@ func TestArchiveSourceRegistersBeforeWorkAndJoinsResult(t *testing.T) {
 func TestArchiveSourceRegistrationRefusalDoesNoWork(t *testing.T) {
 	c := deliveryRulesConfig()
 	c.BeginDelivery = func(ctx context.Context, _ sourcedelivery.Caller) (context.Context, func(), error) {
-		return ctx, nil, publicerr.New(publicerr.Unavailable, "Archive is being sealed", "Read the archive after the writer finishes.", nil)
+		return ctx, nil, errors.New("archive sealed")
 	}
 	c.Stage = func(context.Context, sourcecontract.Binding) (sourcedelivery.Staged, error) {
 		t.Fatal("sealed source began work")

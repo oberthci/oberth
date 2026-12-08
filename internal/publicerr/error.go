@@ -2,7 +2,6 @@ package publicerr
 
 import (
 	"encoding/json"
-	"errors"
 	"strings"
 )
 
@@ -39,7 +38,6 @@ type Error struct {
 	ID      string
 	Context []string
 	Detail  string
-	owner   Owner
 	code    Code
 	details []message
 	command string
@@ -52,12 +50,7 @@ func New(code Code, reason, remedy string, cause error) *Error {
 	if !code.Valid() || strings.TrimSpace(reason) == "" || strings.TrimSpace(remedy) == "" || CheckMessage(reason, 80) != nil || CheckMessage(remedy, 120) != nil {
 		panic("publicerr.New requires a valid code and complete bounded reason/remedy")
 	}
-	e := &Error{code: code, details: []message{{reason, remedy}}, cause: cause}
-	var source *Error
-	if errors.As(cause, &source) {
-		e.owner = Classify(cause).Owner()
-	}
-	return e
+	return &Error{code: code, details: []message{{reason, remedy}}, cause: cause}
 }
 func (e *Error) Code() Code {
 	if e == nil || !e.code.Valid() {
@@ -75,7 +68,7 @@ func (e *Error) Reason() string {
 func (e *Error) Remedy() string {
 	items := e.messages()
 	if len(items) > 1 {
-		return "Resolve the detailed problems before repeating this operation."
+		return "Review the detailed problems and retry."
 	}
 	return items[0].remedy
 }
@@ -111,7 +104,7 @@ type message struct{ reason, remedy string }
 
 func (e *Error) messages() []message {
 	if e == nil || len(e.details) == 0 {
-		return []message{{"Operation failed.", "Report this Oberth failure with the operation and server diagnostics."}}
+		return []message{{"Operation failed.", "Check the request and current state, then retry."}}
 	}
 	return e.details
 }
@@ -126,11 +119,10 @@ func (e *Error) MarshalJSON() ([]byte, error) {
 		ID      string   `json:"id,omitempty"`
 		Context []string `json:"context,omitempty"`
 		Code    Code     `json:"code"`
-		Owner   Owner    `json:"owner"`
 		Reason  string   `json:"reason"`
 		Remedy  string   `json:"remedy"`
 		Detail  string   `json:"detail,omitempty"`
-	}{e.ID, e.publicContext(), e.Code(), e.Owner(), e.Reason(), e.Remedy(), e.detailText()})
+	}{e.ID, e.publicContext(), e.Code(), e.Reason(), e.Remedy(), e.detailText()})
 }
 func unknown(cause error) *Error {
 	return &Error{code: Invariant, cause: cause}

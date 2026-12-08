@@ -3,7 +3,6 @@ package installer
 import (
 	"errors"
 	"fmt"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"strings"
 )
 
@@ -30,15 +29,9 @@ func upgradeRunsReview(count int) string {
 type Problem struct {
 	Code, Reason, Remedy, Detail string
 	cause                        error
-	diagnosis                    *publicerr.Error
 }
 
-func (p *Problem) Unwrap() error {
-	if p.diagnosis != nil {
-		return p.diagnosis
-	}
-	return p.cause
-}
+func (p *Problem) Unwrap() error { return p.cause }
 func (p *Problem) Error() string {
 	text := p.Reason + "\n" + p.Remedy
 	if p.Detail != "" {
@@ -47,30 +40,17 @@ func (p *Problem) Error() string {
 	return output(text)
 }
 
-// NewProblem presents an engine refusal to the plain frontend. Detail is
-// deliberately public caller-provided context; cause is private.
+// NewProblem presents an engine refusal to the plain frontend.
 func NewProblem(code string, cause error, detail string) *Problem {
 	p := problems()[code]
-	p.Code, p.cause = code, cause
-	p.diagnosis = installationDiagnosis(code, cause)
-	if p.diagnosis != nil && genericProblem(code) && p.diagnosis.Owner() != publicerr.OwnerInfrastructure {
-		p.Reason, p.Remedy = p.diagnosis.Reason(), p.diagnosis.Remedy()
+	if detail == "" && cause != nil {
+		detail = cause.Error()
 	}
-	p.Detail = detail
-	if detail == "" {
-		p.Detail = problemDetail(cause, "")
-	}
-	if p.diagnosis == nil {
-		errorCode, owner := problemOwnership(code)
-		p.diagnosis = publicerr.New(errorCode, p.Reason, p.Remedy, cause).WithOwner(owner)
-	}
+	p.Code, p.cause, p.Detail = code, cause, detail
 	return &p
 }
-
-func problem(code string, cause error) error { return NewProblem(code, cause, "") }
-func described(code string, cause error, detail string) error {
-	return NewProblem(code, cause, problemDetail(cause, detail))
-}
+func problem(code string, cause error) error                  { return NewProblem(code, cause, "") }
+func described(code string, cause error, detail string) error { return NewProblem(code, cause, detail) }
 
 func chartError(code string, err error) error {
 	if err == nil {
@@ -198,7 +178,7 @@ func operationProblems() map[string]Problem {
 		"installation-owner":         {Reason: "This profile does not own the existing installation.", Remedy: "Update with its profile; otherwise choose another --namespace and unused --https-node-port and --ssh-node-port."},
 		"release-foreign":            {Reason: "The target release belongs to another product.", Remedy: "Choose another --namespace for this installation; keep the existing release."},
 		"release-membership":         {Reason: "A Helm release in the cluster cannot be read.", Remedy: "Repair the release metadata in the named namespace, then review again."},
-		"install-answers":            {Reason: "Installation answers differ from the local record.", Remedy: "Use the recorded answers; roll back any pending revision before changing them."},
+		"install-answers":            {Reason: "Installation answers differ from the local record.", Remedy: "Use the recorded answers. If a revision is pending, roll it back before changing them."},
 		"namespace-installation":     {Reason: "This namespace holds another installation.", Remedy: "Choose another --namespace and unused --https-node-port and --ssh-node-port."},
 		"namespace-owner":            {Reason: "This namespace belongs to another Helm release.", Remedy: "Choose another namespace for this installation."},
 		"pipeline-security":          {Reason: "Pipeline namespace lacks Pod Security enforcement.", Remedy: "Set pod-security.kubernetes.io/enforce=baseline or restricted; or let the installer create the namespace."},
@@ -234,7 +214,7 @@ func operationProblems() map[string]Problem {
 func backupProblems(catalogue map[string]Problem) map[string]Problem {
 	catalogue["backup-network"] = Problem{Reason: "Backup schedule needs store access.", Remedy: "Reapply backup --print-schedule from this client; finish older backup Jobs before upgrading."}
 	for code, entry := range map[string]Problem{
-		"upgrade-source-old":    {Reason: "Upgrade source is older than v0.30.22.", Remedy: "Install fresh with oberth install, then oberth restore --yes with a full backup; recipe: docs/install.md#back-up."},
+		"upgrade-source-old":    {Reason: "Upgrade source is older than v0.30.22.", Remedy: "Install fresh with oberth install. Run oberth restore --yes with a full backup; recipe: docs/install.md#back-up."},
 		"restore-proof":         {Reason: "The selected database or archive does not match its recovery proof.", Remedy: "Use the matching authenticated backup, protocol, schema and audit head."},
 		"backup":                {Reason: "The encrypted database backup could not be completed.", Remedy: "Check the age key, archive, destination and reported cause; retry with complete input."},
 		"backup-destination":    {Reason: "The backup destination directory is missing or cannot be used.", Remedy: "Create its directory or choose a destination in an existing writable directory."},
@@ -248,8 +228,8 @@ func backupProblems(catalogue map[string]Problem) map[string]Problem {
 		"backup-retention":      {Reason: "Backup is published, but older copies could not be removed.", Remedy: "Keep the completed archive; check directory permissions and remove older copies by hand."},
 		"restore-input":         {Reason: "Installation restore input is incomplete or incompatible.", Remedy: "Use --yes, a fresh cluster, URL and profile, a compatible signed release, and the saved private recovery files."},
 		"restore-occupied":      {Reason: "Restore target is already in use.", Remedy: "Use a fresh cluster and new profile; preserve the existing installation and its volume."},
-		"restore-database":      {Reason: "Database restore did not finish.", Remedy: "Keep the server stopped and preserve its volume; inspect storage and retry in a fresh target."},
-		"restore-store":         {Reason: "Bundled-store restore did not finish.", Remedy: "Keep the server stopped, archive and unseal file safe; inspect the store before retrying."},
+		"restore-database":      {Reason: "Database restore did not finish.", Remedy: "The server remains stopped. Preserve its volume; inspect storage and retry in a fresh target."},
+		"restore-store":         {Reason: "Bundled-store restore did not finish.", Remedy: "The server remains stopped. Keep the archive and unseal file; inspect the store before retrying."},
 	} {
 		catalogue[code] = entry
 	}

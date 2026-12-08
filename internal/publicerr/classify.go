@@ -27,11 +27,9 @@ func Classify(err error) *Error {
 		}
 	}
 	id := selected.err.ID
-	owner := selected.err.Owner()
 	var messages []message
 	var details, contexts []string
 	for _, entry := range tree.refusals {
-		owner = mergedOwner(owner, entry.err.Owner())
 		if entry.err.Code() == selected.err.Code() {
 			if entry.err.ID != id {
 				id = ""
@@ -52,7 +50,7 @@ func Classify(err error) *Error {
 	command, contexts := classifiedCommand(tree.refusals, selected.err.Code(), contexts)
 	slices.Sort(details)
 	slices.Sort(contexts)
-	return &Error{ID: id, Context: slices.Compact(contexts), Detail: strings.Join(slices.Compact(details), "\n"), code: selected.err.Code(), owner: owner, details: slices.Compact(messages), command: command, cause: err}
+	return &Error{ID: id, Context: slices.Compact(contexts), Detail: strings.Join(slices.Compact(details), "\n"), code: selected.err.Code(), details: slices.Compact(messages), command: command, cause: err}
 }
 
 // Permanent reports whether every refusal in err's tree is the caller's to fix.

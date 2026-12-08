@@ -2,7 +2,7 @@ package service_test
 
 import (
 	"context"
-	"io"
+	"errors"
 	"slices"
 	"testing"
 
@@ -35,7 +35,7 @@ func checkExplicitLandedRetry(t *testing.T, provider string) {
 		modes = append(modes, attempt.ReadBack)
 		receipt, err := push(ctx, attempt)
 		if err == nil && len(modes) == 1 {
-			return gitport.PublicationReceipt{}, &gitport.UnavailableError{Op: "forge", Cause: io.ErrUnexpectedEOF}
+			return gitport.PublicationReceipt{}, &gitport.UnavailableError{Op: "forge", Cause: errors.New("reply lost after a landed push")}
 		}
 		return receipt, err
 	}

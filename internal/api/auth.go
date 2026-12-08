@@ -19,10 +19,13 @@ func (s *Server) authenticate(r *http.Request) (apicontract.Caller, error) {
 		return apicontract.Caller{}, refusal("authbusy")
 	}
 	if err != nil {
-		return apicontract.Caller{}, s.authenticationFailure(err)
+		if s.config.Classify(err).Code() != publicerr.Forbidden {
+			return apicontract.Caller{}, refusal("authbusy")
+		}
+		return apicontract.Caller{}, refusal("auth")
 	}
 	if c.CredentialID == "" || c.Actor.Identity == "" || c.Actor.AuthMethod == "" {
-		return apicontract.Caller{}, refusal("internal")
+		return apicontract.Caller{}, refusal("authbusy")
 	}
 	c.Actor = c.Actor.Clone()
 	return c, nil
@@ -92,21 +95,4 @@ func bearerToken(r *http.Request, hasCert bool) (string, error) {
 func (s *Server) stillAuthorized(r *http.Request, c apicontract.Caller) bool {
 	current, err := s.authenticate(r)
 	return err == nil && current.CredentialID == c.CredentialID && sameAuthority(c, current)
-}
-
-func (s *Server) authenticationFailure(cause error) *publicerr.Error {
-	diagnosed := s.config.Classify(cause)
-	if diagnosed != nil && diagnosed.Owner() == publicerr.OwnerInvariant {
-		diagnosed = publicerr.Dependency("Authentication", cause)
-	}
-	if diagnosed == nil || diagnosed.Owner() == publicerr.OwnerInvariant {
-		return refusal("internal")
-	}
-	if diagnosed.Code() == publicerr.Forbidden && diagnosed.ID != "dependency-configuration" {
-		return refusal("auth")
-	}
-	if diagnosed.Owner() != publicerr.OwnerInfrastructure {
-		return refusal("authconfig").WithOwner(publicerr.OwnerOperator)
-	}
-	return refusal("authbusy")
 }

@@ -28,7 +28,7 @@ func fileFailure(path, operation string, cause error) error {
 	if !ok {
 		m = fileMessages()["unsafe"]
 	}
-	return &fileError{publicerr.New(publicerr.Unavailable, m[0], m[1], cause).WithOwner(publicerr.OwnerOperator), path}
+	return &fileError{publicerr.New(publicerr.Unavailable, m[0], m[1], cause), path}
 }
 
 func permissionMask(private bool) os.FileMode {

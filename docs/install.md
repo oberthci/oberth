@@ -157,8 +157,8 @@ v0.30.18 cannot verify v0.30.19 signed manifests. Keep a verified v0.30.19+ CLI 
 Keep age, administrator and unseal files apart: the archive has neither age identity nor unseal
 material. Database-only backups cannot restore store values; keep originals to put again.
 `oberth access list --repo <repo> --kind store_path --json` lists paths/steps, never values.
-`--output json` warnings exit 0: optional `warning` has `code`, `owner`, `reason`, `remedy`,
-optional `id`, `context`, `detail`; on standard error; clean and dry-run results omit `warning`.
+`--output json` warnings exit 0: optional `warning` has `code`, `reason`, `remedy`, optional `id`,
+`context`, `detail`; also on standard error; clean and dry-run results omit `warning`.
 `oberth backup --directory <dir> --keep 7` prunes signed verified full copies on success (1–1000);
 `--database-only` refuses `--keep`. Signed `manifest.installation_id` is the signing public key.
 Foreign copies need `--allow-shared-directory`; other names/links/unsigned copies stay.

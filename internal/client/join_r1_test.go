@@ -11,7 +11,6 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptrace"
 	"os"
@@ -34,9 +33,7 @@ func failedJoinCase(t *testing.T, kind string) {
 	switch kind {
 	case "dial":
 		want = "invitation is still valid"
-		f.config.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
-			return nil, &net.OpError{Op: "dial", Err: errors.New("dial refused")}
-		})
+		f.config.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, errors.New("dial refused") })
 	case "pin":
 		want = "does not match the invitation"
 		f.config.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, failure("join_peer", nil) })

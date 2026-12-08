@@ -15,16 +15,13 @@ func TestPodRefusalRequiresAbsentFailedPod(t *testing.T) {
 		pod     *core.Pod
 		message string
 	}{
-		{wf.NodeRunning, wf.NodeTypePod, nil, `pods "" is forbidden: no PriorityClass with name fast was found`},
-		{wf.NodeError, wf.NodeTypeDAG, nil, `pods "" is forbidden: no PriorityClass with name fast was found`},
-		{wf.NodeFailed, wf.NodeTypePod, &core.Pod{}, `pods "" is forbidden: no PriorityClass with name fast was found`},
 		{wf.NodeRunning, wf.NodeTypePod, nil, "is forbidden"},
 		{wf.NodeError, wf.NodeTypeDAG, nil, "is forbidden"},
 		{wf.NodeFailed, wf.NodeTypePod, &core.Pod{}, "is forbidden"},
 		{wf.NodeFailed, wf.NodeTypePod, nil, "command failed"},
 	} {
 		got := diagnose(wf.NodeStatus{Type: tc.kind, Phase: tc.phase, Message: tc.message}, tc.pod, false, nil)
-		if got.reason == reasonPodRefused || got.fact != nil {
+		if got.reason == reasonPodRefused {
 			t.Fatal("non-admission failure classified as Pod refusal", tc)
 		}
 	}

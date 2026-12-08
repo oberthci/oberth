@@ -5,8 +5,6 @@ import (
 	"errors"
 	"path/filepath"
 	"time"
-
-	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 // A pin's lookup is fenced by registration scope versions through its final
@@ -79,7 +77,7 @@ func (c *Cache) currentEvidence(ctx context.Context, p string, r Remote) outcome
 }
 
 func superseded() error {
-	return unavailable("refresh", publicerr.New(publicerr.Unavailable, reasonEvidenceChanged, remedyEvidenceChanged, nil))
+	return unavailable("refresh", errors.New("the forge evidence was superseded"))
 }
 
 func (c *Cache) admissionProof(ctx context.Context, p string, r Remote, limit time.Duration) (outcome, error) {
