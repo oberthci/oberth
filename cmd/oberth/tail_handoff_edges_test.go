@@ -181,21 +181,24 @@ func TestSourceRotationDrainsFragmentBeforeCapturedReplacement(t *testing.T) {
 	read.entry.SourceGeneration, read.entry.State = 1, runlog.Captured
 	text = "replacement\n"
 	read.args.SourceGeneration = new(int64(1))
-	if _, err := session.page(liveLogContext(t), read, open); publicerr.Classify(err).ID != "log_source_changed" {
-		t.Fatal("new-generation request read an old-generation buffer", err)
-	}
+	assertSourceGenerationConflict(t, session, read, open)
 	read.args.SourceGeneration = new(first.Meta.FollowGeneration)
 	old, err := session.page(liveLogContext(t), read, open)
 	if err != nil || old.Content != "old fragment" || !old.Meta.HasMore {
 		t.Fatal("rotation lost final old-source fragment", old, err)
 	}
 	read.args.SourceOffset = new(old.Meta.SourceOffset)
-	if _, err = session.page(liveLogContext(t), read, open); publicerr.Classify(err).ID != "log_source_changed" {
-		t.Fatal("rotation failed to publish new generation", err)
-	}
+	assertSourceGenerationConflict(t, session, read, open)
 	read.args.SourceOffset, read.args.SourceGeneration = new(int64(0)), nil
 	last, err := session.page(liveLogContext(t), read, open)
 	if err != nil || last.Content != text || last.Meta.Follow || last.Meta.HasMore {
 		t.Fatal("captured replacement did not drain from zero", last, err)
+	}
+}
+
+func assertSourceGenerationConflict(t *testing.T, session *sourceSession, read sourceRead, open func(context.Context, bool) (io.ReadCloser, error)) {
+	t.Helper()
+	if _, err := session.page(liveLogContext(t), read, open); err == nil || publicerr.Classify(err).ID != "log_source_changed" {
+		t.Fatal("source generation crossed the owned buffer", err)
 	}
 }
