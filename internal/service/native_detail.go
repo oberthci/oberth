@@ -151,8 +151,14 @@ func projectFailureDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic,
 	evidence := "detail withheld: admin only\nask the operator for the raw evidence"
 	if access.admin {
 		evidence = diagnostic.Evidence
-	} else if access.workflowUID != "" && diagnostic.WorkflowUID == access.workflowUID {
-		facts := scopedFailureFacts(diagnostic.FailureFacts)
+	} else {
+		var facts []stepmodel.FailureFact
+		if access.workflowUID != "" && diagnostic.WorkflowUID == access.workflowUID {
+			facts = scopedFailureFacts(diagnostic.FailureFacts)
+		}
+		if !failureEvidenceAddsDetail(diagnostic.Evidence, facts) {
+			evidence = "read the step log"
+		}
 		if len(facts) != 0 {
 			if safe == nil {
 				safe = &stepmodel.NativeDiagnostic{}

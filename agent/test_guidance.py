@@ -279,6 +279,10 @@ class GuidanceContract(unittest.TestCase):
         self.assertIn('"hold processes remain" means a complete nonempty scan; retry after exit or abandon.', text)
         self.assertIn('"hold process scan unavailable" means an incomplete scan; retry, then check procfs if persistent.', text)
 
+    def test_operator_help_requires_additional_failure_detail(self):
+        skill = (ROOT / "internal/api/skills/oberth-ci/references/display.md").read_text()
+        self.assertIn("Ask the operator when withheld evidence adds context; for reason/exit codes, read the step log.", skill)
+
     def test_reported_times_keep_their_timezone(self):
         skill = (ROOT / "internal/api/skills/oberth-ci/references/display.md").read_text()
         self.assertIn("Show timestamps with their UTC offset; convert to the person's local zone when known.", skill)
