@@ -98,7 +98,11 @@ func checkPrivateArtifactMount(t *testing.T, pod core.Pod, main core.Container, 
 			if !slices.Contains(c.VolumeMounts, mount) {
 				t.Fatal("native mirror lost the private artifact mount", c)
 			}
-			checkMirrorStorage(t, pod, c)
+			// The source tree may be edited during a hold; only other inputs
+			// need a mirror without writable shared storage.
+			if input.Path != "/work/src" {
+				checkMirrorStorage(t, pod, c)
+			}
 		}
 	}
 }

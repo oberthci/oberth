@@ -1,6 +1,7 @@
 package argoworkflow
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -41,6 +42,41 @@ func TestHoldSourceWithoutMirror(t *testing.T) {
 	}
 }
 
+// A source-only step keeps its released decision with a mirroring sidecar or
+// restartable init container, whatever storage the Pod also mounts.
+func TestHoldSourceWithMirror(t *testing.T) {
+	for _, init := range []bool{false, true} {
+		for _, storage := range []string{"writable PVC", "template PVC", "PVC at /work", "claim template", "volume device", "sidecar writer"} {
+			t.Run(storage+"/mirror/init="+strconv.FormatBool(init), func(t *testing.T) {
+				w := sourceMirrorWorkflow(init, storage)
+				entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
+				if !entry.HoldEligible || entry.HoldRefusal != "" {
+					t.Fatal("source-only eligibility changed with a mirror", entry)
+				}
+			})
+		}
+	}
+}
+
+func sourceMirrorWorkflow(init bool, storage string) *wf.Workflow {
+	base := storage
+	if slices.Contains([]string{"template PVC", "PVC at /work", "volume device"}, storage) {
+		base = "writable PVC"
+	}
+	w := privateMirrorWorkflow(true, init, base)
+	leaf := &w.Spec.Templates[0]
+	switch storage {
+	case "template PVC":
+		leaf.Volumes, w.Spec.Volumes = w.Spec.Volumes, nil
+	case "PVC at /work":
+		leaf.Container.VolumeMounts[0].MountPath = "/work"
+	case "volume device":
+		leaf.Container.VolumeMounts = nil
+		leaf.Container.VolumeDevices = []core.VolumeDevice{{Name: "cache", DevicePath: "/dev/cache"}}
+	}
+	return w
+}
+
 func TestHoldSharedMirrorReason(t *testing.T) {
 	for _, name := range []string{"cli", "wire", strings.Repeat("a", 20), strings.Repeat("b", 100)} {
 		t.Run(name, func(t *testing.T) {
@@ -61,7 +97,7 @@ func TestHoldPrivateArtifactMirrors(t *testing.T) {
 				t.Run(storage+"/sourceOnly="+strconv.FormatBool(sourceOnly)+"/init="+strconv.FormatBool(init), func(t *testing.T) {
 					w := privateMirrorWorkflow(sourceOnly, init, storage)
 					entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-					unsafe := storage == "writable PVC" || storage == "claim template" || storage == "sidecar writer"
+					unsafe := !sourceOnly && (storage == "writable PVC" || storage == "claim template" || storage == "sidecar writer")
 					if entry.HoldEligible == unsafe || unsafe && entry.HoldRefusal != "shared mirror" {
 						t.Fatal("mirror isolation decision", entry)
 					}

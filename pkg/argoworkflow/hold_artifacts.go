@@ -22,6 +22,9 @@ func (g *graph) holdArtifactRefusal(n *node) admissioncontract.HoldRefusal {
 	duringHold.InitContainers = slices.DeleteFunc(slices.Clone(n.template.InitContainers), func(c wf.UserContainer) bool {
 		return c.RestartPolicy == nil || *c.RestartPolicy != core.ContainerRestartPolicyAlways
 	})
+	// The source tree may be edited during a hold, so only steps that also
+	// mount another input need an isolated mirror.
+	mounted := false
 	for _, a := range n.template.Inputs.Artifacts {
 		origins := g.inventory.all[slot{n, a.Name}]
 		reason := ""
@@ -36,11 +39,15 @@ func (g *graph) holdArtifactRefusal(n *node) admissioncontract.HoldRefusal {
 		case a.Path == "/work/src" && allSourceOrigins(origins):
 			continue
 		default:
+			mounted = true
 			reason = holdInputRefusal(&duringHold, a)
 		}
 		if reason != "" {
 			return holdArtifactInputReason(a.Name, reason)
 		}
+	}
+	if !mounted {
+		return ""
 	}
 	return g.holdMirrorRefusal(&duringHold)
 }
