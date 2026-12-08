@@ -35,7 +35,7 @@ export async function oneLineRows(client) {
      check(metrics.rows.every(row=>row.height===row.expected&&row.cells.every(height=>height<=22)),'workspace row wrapped '+context);
      check(metrics.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis')),'name lacks full title or ellipsis '+context);
      check(metrics.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis'),'status, reason or label clipped '+context);
-     if(width>=384&&(width<1000||width>=1340))check(metrics.titles.every(title=>title.textWidth<=title.width),'40-character issue title cut '+context);
+     if(width>=384)check(metrics.titles.every(title=>title.textWidth<=title.width),'40-character issue title cut '+context);
      const key=theme+path,prior=previous.get(key)||[];
      check(prior.every(column=>metrics.columns.includes(column)),'columns reappear on narrower screen '+context);
      previous.set(key,metrics.columns);

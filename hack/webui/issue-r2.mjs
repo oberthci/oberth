@@ -1,0 +1,70 @@
+import {writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {launch,check,deadline} from './cdp.mjs';
+import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+
+export async function issueR2(client, only) {
+ const results={};
+ const load=async(path,selector='.issues a.row')=>{await client.loaded(path,selector);await client.evaluate('screen.reading');};
+ const settle=()=>client.evaluate('screen.reading');
+ const type=async text=>client.evaluate(`(()=>{const n=document.querySelector('#header-jump input');n.focus();n.value=${JSON.stringify(text)};n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+ const key=key=>client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key});
+ const shot=async name=>{const s=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/'+name+'.png',Buffer.from(s.data,'base64'));};
+ if(!only||only==='prefix'){
+  await load('/issues?view=all');await type('pr');
+  check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='In progress')`),'F1: short word-prefix pr is missing');results.prefix=true;
+ }
+ if(!only||only==='clear'){
+  await load('/issues?view=all&query=flaky');
+  const before=await client.evaluate(`document.querySelectorAll('.issues a.row').length`);
+  await type('');await key('Enter');await settle();
+  check(await client.evaluate(`!new URLSearchParams(location.search).has('query')&&document.querySelector('#header-jump input').value===''&&document.querySelectorAll('.issues a.row').length>${before}`),'F2: blank search retained applied filter');
+  await load('/issues?view=all&query=flaky&repo=origin%2Fteam%2Fapi&label=ready&before=99999','.lens-tabs');
+  await type('');await settle();
+  check(await client.evaluate(`(()=>{const q=new URLSearchParams(location.search);return !q.has('query')&&!q.has('before')&&!q.has('after')&&q.get('view')==='all'&&q.get('repo')==='origin/team/api'&&q.get('label')==='ready';})()`),'F2: clearing lost scope or retained cursors');
+  await load('/issues?view=all&query=flaky&unassigned=true&after=1','.lens-tabs');await type('');await settle();
+  check(await client.evaluate(`(()=>{const q=new URLSearchParams(location.search);return !q.has('query')&&!q.has('before')&&!q.has('after')&&q.get('view')==='all'&&q.get('unassigned')==='true';})()`),'F2: clearing lost unassigned scope or after cursor');
+  await load('/issues?view=all&query=flaky');await type('temporary');await key('Escape');
+  check(await client.evaluate(`document.querySelector('#header-jump input').value==='flaky'&&new URLSearchParams(location.search).get('query')==='flaky'&&document.querySelector('.jump-list').hidden`),'F2: Escape hides an applied query');results.clear=true;
+ }
+ if(!only||only==='repos'){
+  await load('/issues?view=all');
+  await client.evaluate(`navigate('/runs/22222222')`);await settle();
+  check(await client.evaluate(`screen.repositories.then(p=>p.repositories.length===1)`),'F4: fixture must honor run repository filter');
+  await type('cli');check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='mirror/tools/cli')`),'F4: run facts discarded discovery');
+  await client.evaluate(`navigate('/status')`);await settle();await type('cli');
+  check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='mirror/tools/cli')`),'F4: Status lost discovery after run');
+  await load('/runs/22222222','.steps a.row');
+  await deadline('direct run discovery',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(jumpRepos!==null)resolve();else requestAnimationFrame(test);};test();})`));
+  await type('cli');check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='mirror/tools/cli')`),'F4: direct run lacks global discovery');
+  const reads=client.requests.filter(r=>r.path==='/api/repos'&&new URL(r.url).searchParams.get('names_only')==='true');
+  check(reads.length>0,'F4: no names-only discovery');results.repos=true;
+ }
+ if(!only||['width','visual'].includes(only)){
+  const fixture=workspaceFixture(true);fixture.issues.forEach(i=>{if(i.lock)i.lock.host='work laptop';});
+  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
+  try{
+   results.layout=[];
+   for(const width of (only==='width'?[1100]:[1440,1100,400]))for(const palette of ['dark','light']){
+    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await load('/issues?view=all');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+    const m=await client.evaluate(`(()=>{const css=n=>getComputedStyle(n),rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};const list=document.querySelector('.issues'),panel=document.querySelector('.list-panel'),title=document.querySelector('.issues .title'),nav=document.querySelector('header nav'),jump=document.querySelector('#header-jump');return {width:innerWidth,sidebar:document.querySelector('.milestones').checkVisibility(),fit:title.scrollWidth<=title.clientWidth,innerBorder:css(list).borderTopWidth,radius:css(list).borderRadius,shadow:css(list).boxShadow,fg:css(document.body).color,count:css(document.querySelector('.ltab.todo b')).color,msTitle:css(document.querySelector('.ms-title')).fontSize,msBackground:css(document.querySelector('.ms-title')).backgroundColor,panelBackground:css(panel).backgroundColor,bold:!!document.querySelector('.group-count b'),bar:css(document.querySelector('.done-bar')).borderRadius,keycap:css(document.querySelector('.jump kbd')).borderTopWidth,nav:rect(nav),jump:rect(jump),header:rect(document.querySelector('header')),navFit:[...nav.children].every(n=>n.scrollWidth<=n.clientWidth),overflow:document.documentElement.scrollWidth>innerWidth};})()`);
+    check(m.fit,'F3: 40-character title cut '+JSON.stringify(m));check(m.sidebar===(width>=1340),'F3: sidebar breakpoint '+JSON.stringify(m));
+    if(only!=='width'){
+     check(m.innerBorder==='0px'&&m.radius==='0px'&&m.shadow==='none','P3 frame '+JSON.stringify(m));
+     check(m.count===m.fg&&m.bold&&m.msTitle==='12px'&&m.msBackground!==m.panelBackground&&m.bar==='2px','P3 emphasis '+JSON.stringify(m));
+     check(m.keycap==='1px','P3 slash keycap');check(!m.overflow&&m.navFit,'P3 header overflow or overlapping nav labels '+JSON.stringify(m));
+     check(width===1440?m.nav.x===250:m.nav.y>=m.jump.bottom,'P3 header geometry '+JSON.stringify(m));
+     await type('pr');check(await client.evaluate(`document.querySelector('.jump-label mark')?.textContent.toLowerCase()==='pr'&&getComputedStyle(document.querySelector('.jump-option')).backgroundColor!==getComputedStyle(document.querySelector('.list-panel')).backgroundColor`),'P3 jump highlighting');
+     await shot(`r2-jump-${width}-${palette}`);await key('Escape');
+     await load('/issues?view=moving');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+     if(width>=1100)check(await client.evaluate(`[...document.querySelectorAll('.holder-host')].filter(n=>n.checkVisibility()).every(n=>n.scrollWidth<=n.clientWidth)`),'P3 short host clipped');
+     await shot(`r2-moving-${width}-${palette}`);
+    }
+    results.layout.push({palette,...m});
+   }
+  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ }
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+ return results;
+}
+if(import.meta.url===pathToFileURL(process.argv[1]).href){let client;try{client=await launch();const result=await issueR2(client,process.argv[2]);await writeFile(client.artifacts+'/r2.json',JSON.stringify(result,null,2));console.log('R2 PASS '+(process.argv[2]||'all'));}finally{await client?.close();}}

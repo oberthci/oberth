@@ -68,7 +68,10 @@ const trouble = error => !error.reason || unavailable(error.status);
 function retryAfter(value) { return /^\d+$/.test(value || "") ? Number(value) * 1000 : 5000; }
 async function get(path, signal) {
  const page = await (await exchange(path, {signal})).json();
- if (!signal?.aborted && path.startsWith("/api/repos?")) discoverUpstreams(page);
+ if (!signal?.aborted && path.startsWith("/api/repos?")) {
+  const query = new URLSearchParams(path.split("?")[1]);
+  if (!query.has("repo")) discoverUpstreams(page, query.get("names_only") === "true");
+ }
  return page;
 }
 async function call(name, args, signal) {
@@ -239,7 +242,7 @@ async function route() {
   else if (parts[0] === "status") statusScreen(view);
   if (view.controller.signal.aborted) return;
   await refresh(view);
-  if (!view.controller.signal.aborted && upstreamNames === null) await get("/api/repos?names_only=true", view.controller.signal);
+  if (!view.controller.signal.aborted && (upstreamNames === null || jumpRepos === null)) await get("/api/repos?names_only=true", view.controller.signal);
   if (view.filter) live(view);
  } catch (error) {
   if (view.controller.signal.aborted) return;

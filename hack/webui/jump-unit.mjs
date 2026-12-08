@@ -20,3 +20,11 @@ test('jump links retain explicit view and scope and clear cursors',()=>{
  for(const o of options('G')){const q=new URL(o.href,'http://test').searchParams;assert.equal(q.get('view'),'all');assert.equal(q.has('before'),false);assert.equal(q.get('repo'),'origin/team/api');}
  const last=options('<img onerror=alert(1)>').at(-1);assert.equal(new URL(last.href,'http://test').searchParams.get('query'),'<img onerror=alert(1)>');
 });
+
+test('short word prefixes use whitespace, slash and hyphen boundaries only',()=>{
+ view.jumpData.page.milestones.push({id:4,title:'Before/After-start'});
+ for(const q of ['af','st'])assert.ok(options(q).some(o=>o.label==='Before/After-start'&&o.score===1));
+ for(const q of ['p','pr'])assert.ok(options(q).some(o=>o.label==='In progress'&&o.score===1));
+ assert.equal(options('tu').filter(o=>o.kind==='view').length,0); // the s in Stuck is not a word boundary
+ assert.equal(options('e').filter(o=>o.label==='Closed').length,0); // the s in Closed is not a boundary
+});

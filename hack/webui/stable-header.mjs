@@ -6,8 +6,9 @@ const workflow='Workflow: workflows/'+ 'nested/'.repeat(14)+'checks.yaml';
 const stepReason='credential withheld: default unverified · '+ 'step context '.repeat(16);
 
 async function mouse(client,selector,type='click') {
- await client.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'nearest'})`);
+ await client.evaluate(`(()=>{const node=document.querySelector(${JSON.stringify(selector)});node.scrollIntoView({block:'nearest'});const box=node.getBoundingClientRect(),edge=document.querySelector('header').getBoundingClientRect().bottom;if(box.top<edge)scrollBy(0,box.top-edge-8);})()`);
  const point=await client.evaluate(`(()=>{const box=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2};})()`);
+ check(await client.evaluate(`(()=>{const target=document.querySelector(${JSON.stringify(selector)}),hit=document.elementFromPoint(${point.x},${point.y});return target===hit||target.contains(hit);})()`),'summary mouse target obscured '+selector);
  await client.cdp('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
  if(type==='click')for(const event of ['mousePressed','mouseReleased'])await client.cdp('Input.dispatchMouseEvent',{type:event,...point,button:'left',clickCount:1});
  return point;
@@ -159,7 +160,7 @@ export async function stableHeader(client) {
     if(width===320&&theme==='light') {
      await client.evaluate(`stablePhase=1;screen.read()`);
      await mouse(client,'.run-reason .summary-text');
-     const cleared=await client.evaluate(`(async()=>{try {stablePhase=2;await screen.read();return {height:document.querySelector('.run-reason').getBoundingClientRect().height,empty:!document.querySelector('.run-reason .summary-text')};}catch(error){return {error:error.message};}})()`);
+     const cleared=await client.evaluate(`(async()=>{try {stablePhase=2;await screen.read();return {height:document.querySelector('.run-reason').getBoundingClientRect().height,empty:!document.querySelector('.run-reason .summary-text')};}catch(error){return {error:error.message,path:location.pathname,scroll:scrollY,header:document.querySelector('header').getBoundingClientRect().bottom};}})()`);
      check(cleared.empty&&cleared.height===22,'clearing an open reason broke the run refresh '+JSON.stringify(cleared));
      await client.evaluate(`stablePhase=5;screen.read()`);
      const point=await mouse(client,'.run-reason .summary-text','hover');

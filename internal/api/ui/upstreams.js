@@ -22,8 +22,8 @@ function readUpstreamURL() {
   const url = new URL(link.href); url.searchParams.delete("upstreams"); link.href = upstreamURL(url.pathname + url.search);
  });
 }
-function discoverUpstreams(page) {
- jumpRepos = page.repositories || [];
+function discoverUpstreams(page, namesOnly) {
+ if (namesOnly) jumpRepos = page.repositories || [];
  upstreamNames = [...new Set((page.upstreams || []).map(item => item.name))].sort();
  paintUpstreams();
 }

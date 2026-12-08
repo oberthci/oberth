@@ -88,7 +88,15 @@ func uiExample(t *testing.T) *fixture {
 		}
 		b.RunList.Handler = exampleRunList(runs)
 		b.RunGet.Handler = exampleRunGet(runs, parallel, summaries)
-		b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: exampleRepositories(runs, at), Upstreams: []apicontract.Upstream{{Name: "origin"}, {Name: "mirror"}, {Name: "empty"}}}}
+		b.RepoList.Handler = apicontract.HandlerFunc[apicontract.RepoListArgs, apicontract.RepoPage](func(_ context.Context, _ apicontract.Caller, q apicontract.RepoListArgs) (apicontract.Call[apicontract.RepoPage], error) {
+			return func(context.Context) (apicontract.RepoPage, error) {
+				rows := exampleRepositories(runs, at)
+				if q.Repo != "" {
+					rows = slices.DeleteFunc(rows, func(r apicontract.Repository) bool { return r.Repo != q.Repo })
+				}
+				return apicontract.RepoPage{Repositories: rows, Upstreams: []apicontract.Upstream{{Name: "origin"}, {Name: "mirror"}, {Name: "empty"}}}, nil
+			}, nil
+		})
 		b.RunLogs.Handler = rotationLogExamples(t)
 		b.RunRerun.Handler = &fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt]{Value: apicontract.Receipt{ID: "55555555"}}
 		refused := publicerr.New(publicerr.Conflict, "This run cannot be cancelled.", "Read the current run.", nil)
