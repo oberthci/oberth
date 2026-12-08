@@ -20,7 +20,7 @@ func (m *runMemory) assist(a stateport.Action, q stateport.HoldAction) error {
 	if !ok {
 		return runProblem(publicerr.NotFound)
 	}
-	if r.Revision != q.Revision {
+	if r.Revision != q.Revision && q.Cycle.Operation != "abandon_ack" {
 		return runProblem(publicerr.Conflict)
 	}
 	if !r.Origin.AssistRequested {

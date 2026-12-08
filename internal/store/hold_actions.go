@@ -38,7 +38,7 @@ func (s *Store) applyHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 	if err != nil {
 		return err
 	}
-	if r.Revision != q.Revision {
+	if r.Revision != q.Revision && q.Cycle.Operation != "abandon_ack" {
 		return refuse(staleRevision, nil)
 	}
 	if !r.Origin.AssistRequested {
@@ -56,12 +56,20 @@ func (s *Store) applyHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 	if q.Kind == "offer" {
 		return s.holdOffer(ctx, tx, w)
 	}
-	if terminal(r.Status) || r.Origin.NativeUID() != q.Cycle.NativeUID {
+	return s.applyHoldCycle(ctx, tx, w)
+}
+
+func (s *Store) applyHoldCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
+	q, r := w.q, w.run
+	if r.Origin.NativeUID() != q.Cycle.NativeUID {
 		return refuse(conflict, nil)
 	}
 	switch q.Cycle.Operation {
 	case "abandon", "abandon_ack":
 		return s.releaseHold(ctx, tx, w)
+	}
+	if terminal(r.Status) {
+		return refuse(conflict, nil)
 	}
 	return s.assistCycle(ctx, tx, w)
 }

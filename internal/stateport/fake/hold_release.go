@@ -35,33 +35,31 @@ func (m *runMemory) holdRelease(q stateport.HoldAction) string {
 }
 
 func releaseAudit(row model.AuditAction, q stateport.HoldAction) (stateport.HoldAudit, bool) {
-	var a stateport.HoldAudit
-	if row.ResourceID != q.RunID || row.ResourceType != "run" || row.Action != "run.assist" {
-		return a, false
-	}
-	if json.Unmarshal([]byte(row.Details), &a) != nil || a.Cycle == nil {
+	a, ok := readReleaseAudit(row, q.RunID)
+	if !ok {
 		return a, false
 	}
 	return a, a.NodeID == q.NodeID && a.PodUID == q.PodUID && a.Cycle.NativeUID == q.Cycle.NativeUID && a.Cycle.Generation == q.Cycle.Generation
 }
 
 func (m *runMemory) applyHoldCycle(r *stateport.Run, actor string, q stateport.HoldAction) error {
-	if r.Origin.NativeUID() != q.Cycle.NativeUID || runTerminal(*r) {
+	if r.Origin.NativeUID() != q.Cycle.NativeUID {
 		return runProblem(publicerr.Conflict)
 	}
 	switch q.Cycle.Operation {
-	case "abandon":
-		switch state := m.holdRelease(q); state {
-		case "pending":
-			index := memoryHoldCycle(r, q)
-			if index < 0 || stateport.CheckAssistCycleOpen(r.Assistance.Cycles[index]) != nil {
-				return noRunChange{}
-			}
-		case "released":
-			return stateport.CheckHoldRelease(state)
-		}
-	case "abandon_ack":
-		switch m.holdRelease(q) {
+	case "abandon", "abandon_ack":
+		return m.releaseHoldCycle(r, actor, q)
+	}
+	if runTerminal(*r) {
+		return runProblem(publicerr.Conflict)
+	}
+	return applyAssistCycle(r, actor, q, m.now)
+}
+
+func (m *runMemory) releaseHoldCycle(r *stateport.Run, actor string, q stateport.HoldAction) error {
+	state := m.holdRelease(q)
+	if q.Cycle.Operation == "abandon_ack" {
+		switch state {
 		case "released":
 			return noRunChange{}
 		case "pending":
@@ -70,5 +68,46 @@ func (m *runMemory) applyHoldCycle(r *stateport.Run, actor string, q stateport.H
 			return runProblem(publicerr.Conflict)
 		}
 	}
+	if state == "released" {
+		return stateport.CheckHoldRelease(state)
+	}
+	if runTerminal(*r) {
+		return runProblem(publicerr.Conflict)
+	}
+	if state == "pending" {
+		index := memoryHoldCycle(r, q)
+		if index < 0 || stateport.CheckAssistCycleOpen(r.Assistance.Cycles[index]) != nil {
+			return noRunChange{}
+		}
+	}
 	return applyAssistCycle(r, actor, q, m.now)
+}
+
+func (f *Runs) HoldReleased(ctx context.Context, runID, step, nativeUID string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.before(ctx, "HoldReleased", false); err != nil {
+		return false, err
+	}
+	for _, row := range f.data.audits {
+		a, ok := readReleaseAudit(row, runID)
+		if !ok {
+			continue
+		}
+		if (step == "" || a.Step == step) && a.Cycle.NativeUID == nativeUID && a.Cycle.Operation == "abandon_ack" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func readReleaseAudit(row model.AuditAction, runID string) (stateport.HoldAudit, bool) {
+	var a stateport.HoldAudit
+	if row.ResourceID != runID || row.ResourceType != "run" || row.Action != "run.assist" {
+		return a, false
+	}
+	if json.Unmarshal([]byte(row.Details), &a) != nil || a.Cycle == nil {
+		return a, false
+	}
+	return a, true
 }

@@ -50,6 +50,9 @@ func (s *Store) releaseHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 	if state == "released" {
 		return stateport.CheckHoldRelease(state)
 	}
+	if terminal(w.run.Status) {
+		return refuse(conflict, nil)
+	}
 	if state == "pending" {
 		cycle, err := readAssistCycle(ctx, tx, w.q)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -64,4 +67,16 @@ func (s *Store) releaseHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 	}
 
 	return s.assistCycle(ctx, tx, w)
+}
+
+// HoldReleased reads retained completion for a missing live release selection.
+// It is diagnostic-only; exact native identity still gates every release write.
+func (s *Store) HoldReleased(ctx context.Context, runID, step, nativeUID string) (bool, error) {
+	var released bool
+	err := s.readers.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM audit INDEXED BY assist_audit_cycle
+ WHERE resource_type='run' AND action='run.assist' AND resource_id=?
+ AND (?='' OR json_extract(details,'$.Step')=?)
+ AND json_extract(details,'$.Cycle.NativeUID')=?
+ AND json_extract(details,'$.Cycle.Operation')='abandon_ack')`, runID, step, step, nativeUID).Scan(&released)
+	return released, databaseError(err)
 }

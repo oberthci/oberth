@@ -61,6 +61,10 @@ func (s *Service) selectedHold(ctx context.Context, r stateport.Run, step string
 	if err != nil {
 		return model.LiveHold{}, err
 	}
+	return selectHold(r, rows, step)
+}
+
+func selectHold(r stateport.Run, rows []model.LiveHold, step string) (model.LiveHold, error) {
 	selected := selectedHoldRows(rows, step)
 	if len(selected) == 0 {
 		if step != "" && len(rows) > 0 {
@@ -103,7 +107,7 @@ func (s *Service) holdAction(ctx context.Context, q holdRequest) (holdLease, err
 	if err != nil {
 		return holdLease{}, err
 	}
-	h, err := s.selectedHold(ctx, r, q.step)
+	h, err := s.selectedActionHold(ctx, r, q)
 	if err != nil {
 		return holdLease{}, err
 	}
