@@ -23,6 +23,14 @@ type AssistRepoStats struct {
 	AssistStatsCounts
 }
 
+// AssistRunContribution is one positive contributor to its enclosing total.
+type AssistRunContribution struct {
+	ID           string  `json:"id"`
+	Repo         string  `json:"repo"`
+	Count        int     `json:"count"`
+	SharePercent float64 `json:"share_percent"`
+}
+
 type AssistReasonCount struct {
 	Reason string `json:"reason"`
 	Count  int    `json:"count"`
@@ -32,6 +40,18 @@ type AssistReasonCount struct {
 // UnrecordedHoldReasons partitions FailedStepsWithoutRecordedHold using saved
 // evidence, without claiming an offer was refused.
 type AssistStatsCounts struct {
+	// Activity medians include zero counts for every fully loaded assisted run.
+	RunCount                 int      `json:"run_count"`
+	MedianExecSessionsPerRun *float64 `json:"median_exec_sessions_per_run"`
+	MedianHoldsOfferedPerRun *float64 `json:"median_holds_offered_per_run"`
+	MedianResumesPerRun      *float64 `json:"median_resumes_per_run"`
+	// Top lists contain at most five positive contributors, ordered by count,
+	// then repository and run ID. Shares use this enclosing cohort's totals.
+	TopExecRuns []AssistRunContribution `json:"top_exec_runs"`
+	TopHoldRuns []AssistRunContribution `json:"top_hold_runs"`
+	// SkewNote is nonempty when one run exceeds 25% of execs, holds or resumes.
+	SkewNote string `json:"skew_note"`
+
 	AssistedFailedRuns             int                 `json:"assisted_failed_runs"`
 	HoldsOffered                   int                 `json:"holds_offered"`
 	FailedStepsWithoutRecordedHold int                 `json:"failed_steps_without_recorded_hold"`

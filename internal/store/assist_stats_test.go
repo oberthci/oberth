@@ -22,6 +22,7 @@ func TestAssistStatsEveryRowAndDurableRead(t *testing.T) {
 	got, err := s.AssistStats(t.Context(), q)
 	requireOK(t, err)
 	c := got.Totals
+	assertDurableStatsActivity(t, c, r)
 	if got.Partial {
 		t.Fatal("fixture unexpectedly partial")
 	}
@@ -164,5 +165,19 @@ func TestHoldRefusalOnlyAppendsAudit(t *testing.T) {
 	requireOK(t, err)
 	if !reflect.DeepEqual(r, after) || independentHead(t, s.readers).ID != head.ID+1 {
 		t.Fatal("refusal changed run or lost audit")
+	}
+}
+
+func assertDurableStatsActivity(t *testing.T, c model.AssistStatsCounts, r stateport.Run) {
+	t.Helper()
+	got := []any{c.RunCount, c.MedianExecSessionsPerRun, c.MedianHoldsOfferedPerRun, c.MedianResumesPerRun, c.SkewNote}
+	want := []any{1, new(2.0), new(5.0), new(3.0), "one run exceeds 25% of activity"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatal("durable reader lost activity summaries", c)
+	}
+	for _, top := range [][]model.AssistRunContribution{c.TopExecRuns, c.TopHoldRuns} {
+		if len(top) != 1 || top[0].ID != r.ID || top[0].Repo != r.Repo || top[0].SharePercent != 100 {
+			t.Fatal("durable reader lost contributors", c)
+		}
 	}
 }

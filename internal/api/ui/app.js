@@ -333,6 +333,7 @@ function action(label, task, view, options = {}) {
 function statusScreen(view) {
  main.append(h("h1", {}, "Status"));
  const region = h("section"); main.append(region);
+ main.append(holdStatsPanel(view));
  view.read = async () => {
   const [status, counts] = await Promise.all([get("/api/status", view.controller.signal), upstreamCounts(view.controller.signal)]);
   if (view.controller.signal.aborted) return;

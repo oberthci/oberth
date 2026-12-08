@@ -127,7 +127,7 @@ func TestUINoHTMLSinks(t *testing.T) {
 }
 func TestUICallsDeclaredOperations(t *testing.T) {
 	_, js, _ := uiSources(t)
-	allowed := map[string]bool{"events_wait": true, "run_hold_list": true, "run_hold_abandon": true, "run_cancel": true, "run_rerun": true, "promote": true}
+	allowed := map[string]bool{"events_wait": true, "run_hold_list": true, "run_hold_stats": true, "run_hold_abandon": true, "run_cancel": true, "run_rerun": true, "promote": true}
 	for _, match := range regexp.MustCompile(`call\("([a-z_]+)"`).FindAllStringSubmatch(js, -1) {
 		if !allowed[match[1]] {
 			t.Fatal("undeclared or credential operation", match[1])
@@ -171,7 +171,7 @@ func TestUIFieldsAreContractFields(t *testing.T) {
 	// Optional delivery and presence fields are normalized in issue-data.js
 	// until the evidence slice adds their public Go records.
 	fields := map[string]bool{"oldest_at": true, "by_vendor": true}
-	for _, value := range []any{stepmodel.RunSummary{}, apicontract.RunPage{}, apicontract.RepoPage{}, apicontract.LogResult{}, logcontract.Meta{}, apicontract.IssuePage{}, model.Issue{}, apicontract.SystemStatus{}, apicontract.RunCounts{}, apicontract.HoldPage{}, apicontract.EventResult{}, apicontract.Receipt{}, apicontract.RunLogsArgs{}, apicontract.EventsWaitArgs{}} {
+	for _, value := range []any{apicontract.RunHoldStats{}, stepmodel.RunSummary{}, apicontract.RunPage{}, apicontract.RepoPage{}, apicontract.LogResult{}, logcontract.Meta{}, apicontract.IssuePage{}, model.Issue{}, apicontract.SystemStatus{}, apicontract.RunCounts{}, apicontract.HoldPage{}, apicontract.EventResult{}, apicontract.Receipt{}, apicontract.RunLogsArgs{}, apicontract.EventsWaitArgs{}} {
 		jsonFields(reflect.TypeOf(value), fields)
 	}
 	for _, match := range regexp.MustCompile(`\.([a-z]+_[a-z_]+)\b`).FindAllStringSubmatch(js, -1) {

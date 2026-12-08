@@ -36,6 +36,7 @@ func TestHoldStatsAuthorizesRunScopeAndRechecks(t *testing.T) {
 	if err != nil || got.Totals.HoldsOffered != 1 || len(got.Repositories) != 1 || got.Repositories[0].Repo != repository {
 		t.Fatal(got, err)
 	}
+	assertHoldStatsActivity(t, got, r.ID)
 	assertHoldStatsReason(t, got)
 	if _, err = f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{Repo: hidden.Repo}); err == nil {
 		t.Fatal("hidden repo accepted")
@@ -131,5 +132,12 @@ func TestHoldStatsFakeWholeCohort(t *testing.T) {
 	got, err := call(t.Context())
 	if err != nil || got.Partial || got.Totals.HoldsOffered != 1100 {
 		t.Fatal("fake retained request-wide page cap", got, err)
+	}
+}
+
+func assertHoldStatsActivity(t *testing.T, got apicontract.RunHoldStats, id string) {
+	t.Helper()
+	if got.Totals.RunCount != 1 || got.Totals.MedianHoldsOfferedPerRun == nil || *got.Totals.MedianHoldsOfferedPerRun != 1 || len(got.Totals.TopHoldRuns) != 1 || got.Totals.TopHoldRuns[0].ID != id || got.Totals.TopHoldRuns[0].Repo != repository || got.Totals.SkewNote == "" {
+		t.Fatal("summary leaked hidden runs or lost authorized activity", got)
 	}
 }

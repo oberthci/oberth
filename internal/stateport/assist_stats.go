@@ -31,6 +31,9 @@ type AssistStatsAudit struct {
 }
 
 type assistAccumulator struct {
+	execs, holds, resumes                                        []float64
+	topExec, topHold                                             []model.AssistRunContribution
+	maxResumes                                                   int
 	counts                                                       model.AssistStatsCounts
 	notOffered, unrecorded, refusals, savedUnknown, savedMethods map[string]int
 	waits, saved                                                 []float64
@@ -247,6 +250,7 @@ func savedUnknownReason(r Run, c model.AssistCycle, n Node) string {
 
 func (a *assistAccumulator) result() model.AssistStatsCounts {
 	c := a.counts
+	a.activityResult(&c)
 	c.NotOfferedReasons, c.Refusals = reasonCounts(a.notOffered), reasonCounts(a.refusals)
 	c.UnrecordedHoldReasons = reasonCounts(a.unrecorded)
 	c.TimeSavedUnknownReasons = reasonCounts(a.savedUnknown)
@@ -255,7 +259,7 @@ func (a *assistAccumulator) result() model.AssistStatsCounts {
 		c.TimeSavedMethods = reasonCounts(a.savedMethods)
 	}
 	c.HoldToResumeSamples, c.TimeSavedResumes = len(a.waits), len(a.saved)
-	c.HoldToResumeSeconds, c.MedianTimeSavedSeconds = medianSeconds(a.waits), medianSeconds(a.saved)
+	c.HoldToResumeSeconds, c.MedianTimeSavedSeconds = statsMedian(a.waits), statsMedian(a.saved)
 	if len(a.saved) > 0 {
 		sum := 0.0
 		for _, v := range a.saved {
@@ -285,7 +289,7 @@ func reasonCounts(m map[string]int) []model.AssistReasonCount {
 	return out
 }
 
-func medianSeconds(v []float64) *float64 {
+func statsMedian(v []float64) *float64 {
 	if len(v) == 0 {
 		return nil
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -20,7 +21,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 	}
 	var text string
 	text += fmt.Sprintf("Fix-resume stats: %s to %s\n", stats.Since.Format(time.RFC3339), stats.Until.Format(time.RFC3339))
-	text += holdStatsRows(stats.Totals, detail)
+	text += holdStatsSummary(stats, detail)
 	text += "Time saved is an estimate.\n"
 	if stats.CoveredThrough != nil {
 		text += "covered through " + stats.CoveredThrough.Format(time.RFC3339Nano) + "\n"
@@ -62,7 +63,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 }
 
 func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
-	s := fmt.Sprintf("Assisted runs with a failed step: %d\nHolds offered: %d\nHolds not offered: %d\n", c.AssistedFailedRuns, c.HoldsOffered, c.HoldsNotOffered)
+	s := fmt.Sprintf("Loaded assisted runs: %d\nAssisted runs with a failed step: %d\nHolds offered: %d; %s median/run\nHolds not offered: %d\n", c.RunCount, c.AssistedFailedRuns, c.HoldsOffered, statsNumber(c.MedianHoldsOfferedPerRun), c.HoldsNotOffered)
 	if detail {
 		for _, r := range c.NotOfferedReasons {
 			s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
@@ -74,7 +75,7 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 			s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
 		}
 	}
-	s += fmt.Sprintf("Exec sessions: %d\nResumes: %d\nResumed runs that passed: %d\nResumed runs that failed again: %d\nResumed runs with unknown outcome: %d\n", c.ExecSessions, c.Resumes, c.ResumedPassedRuns, c.ResumedFailedRuns, c.ResumedUnknownRuns)
+	s += fmt.Sprintf("Exec sessions: %d; %s median/run\nResumes: %d; %s median/run\nResumed runs that passed: %d\nResumed runs that failed again: %d\nResumed runs with unknown outcome: %d\n", c.ExecSessions, statsNumber(c.MedianExecSessionsPerRun), c.Resumes, statsNumber(c.MedianResumesPerRun), c.ResumedPassedRuns, c.ResumedFailedRuns, c.ResumedUnknownRuns)
 	s += fmt.Sprintf("Patches captured: %d\nReleased or abandoned holds: %d\nExpired holds: %d\n", c.PatchesCaptured, c.ReleasedHolds, c.ExpiredHolds)
 	refusals := 0
 	for _, r := range c.Refusals {
@@ -110,4 +111,43 @@ func statsDuration(seconds *float64) string {
 		return "unknown"
 	}
 	return (time.Duration(*seconds * float64(time.Second))).Round(time.Millisecond).String()
+}
+
+func statsNumber(value *float64) string {
+	if value == nil {
+		return "unknown"
+	}
+	return fmt.Sprintf("%g", *value)
+}
+
+func statsTopRows(title string, runs []model.AssistRunContribution) string {
+	s := title + "\n"
+	if len(runs) == 0 {
+		return s + "none\n"
+	}
+	for _, r := range runs {
+		s += fmt.Sprintf("%s | %s | %d (%.1f%%)\n", statsLine(r.ID), statsLine(r.Repo), r.Count, r.SharePercent)
+	}
+	return s
+}
+
+func holdStatsSummary(stats model.AssistStats, detail bool) string {
+	text := ""
+	text += "Totals"
+	if stats.Totals.SkewNote != "" {
+		text += ": " + statsLine(stats.Totals.SkewNote)
+	}
+	text += "\n" + holdStatsRows(stats.Totals, detail)
+	text += "Activity medians include every loaded assisted run, including zeros.\n"
+	text += "Skew means one run exceeds 25% of execs, holds or resumes.\n"
+	for _, repo := range stats.Repositories {
+		text += fmt.Sprintf("Repository: %s | %d runs | execs %d (%s median/run) | holds %d (%s median/run) | resumes %d (%s median/run)\n", statsLine(repo.Repo), repo.RunCount, repo.ExecSessions, statsNumber(repo.MedianExecSessionsPerRun), repo.HoldsOffered, statsNumber(repo.MedianHoldsOfferedPerRun), repo.Resumes, statsNumber(repo.MedianResumesPerRun))
+	}
+	text += statsTopRows("Top exec runs (up to 5):", stats.Totals.TopExecRuns)
+	text += statsTopRows("Top hold runs (up to 5):", stats.Totals.TopHoldRuns)
+	return text
+}
+
+func statsLine(text string) string {
+	return strings.ReplaceAll(safeDisplay(text), "\n", " ")
 }

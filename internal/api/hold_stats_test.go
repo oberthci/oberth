@@ -42,6 +42,12 @@ func checkHoldStatsDeclaration(t *testing.T, f *fixture) {
 		if tool.OutputSchema["properties"].(apicontract.Schema)["totals"] == nil {
 			t.Fatal("missing statistics result schema", tool)
 		}
+		totals := tool.OutputSchema["properties"].(apicontract.Schema)["totals"].(apicontract.Schema)["properties"].(apicontract.Schema)
+		for _, name := range []string{"run_count", "median_exec_sessions_per_run", "median_holds_offered_per_run", "median_resumes_per_run", "top_exec_runs", "top_hold_runs", "skew_note"} {
+			if totals[name] == nil {
+				t.Fatal("missing activity result schema", name)
+			}
+		}
 	}
 	if !found {
 		t.Fatal("MCP stats tool missing")

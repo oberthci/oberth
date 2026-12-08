@@ -21,7 +21,7 @@ func checkHoldStatsCLI(t *testing.T, output string) {
 	t.Helper()
 	b := fake.Bindings()
 	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
-	c := model.AssistStatsCounts{HoldsOffered: 5, FailedStepsWithoutRecordedHold: 2, UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: "armed hold not recorded", Count: 2}}, Resumes: 3, TimeSavedResumes: 2, TimeSavedMethods: []model.AssistReasonCount{{Reason: "helper outcome", Count: 1}, {Reason: "run verdict", Count: 1}}, TimeSavedUnknown: 1, TimeSavedUnknownReasons: []model.AssistReasonCount{{Reason: "held attempt missing", Count: 1}}, TimeSavedSeconds: new(7200.0), MedianTimeSavedSeconds: new(3600.0)}
+	c := model.AssistStatsCounts{ExecSessions: 12, RunCount: 4, MedianExecSessionsPerRun: new(1.0), MedianHoldsOfferedPerRun: new(.5), MedianResumesPerRun: new(.5), SkewNote: "one run exceeds 25% of activity", TopExecRuns: []model.AssistRunContribution{{ID: "exec-run", Repo: "origin/team/widget", Count: 10, SharePercent: 83.333}}, TopHoldRuns: []model.AssistRunContribution{{ID: "hold-run", Repo: "origin/team/widget", Count: 4, SharePercent: 80}}, HoldsOffered: 5, FailedStepsWithoutRecordedHold: 2, UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: "armed hold not recorded", Count: 2}}, Resumes: 3, TimeSavedResumes: 2, TimeSavedMethods: []model.AssistReasonCount{{Reason: "helper outcome", Count: 1}, {Reason: "run verdict", Count: 1}}, TimeSavedUnknown: 1, TimeSavedUnknownReasons: []model.AssistReasonCount{{Reason: "held attempt missing", Count: 1}}, TimeSavedSeconds: new(7200.0), MedianTimeSavedSeconds: new(3600.0)}
 	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Since: at.Add(-24 * time.Hour), Until: at, RowCap: 1000, Partial: true, PartialReason: "request rows: budget reached", CoveredSequence: 42, CoveredThrough: new(at.Add(-time.Hour)), Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}
 	b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: value}
 	app, out, diagnostic := fixture(t, b)
@@ -64,7 +64,7 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 	if strings.Contains(text, "armed hold not recorded: 2") != (output == "detail") {
 		t.Fatal("unrecorded breakdown requires detail", text)
 	}
-	if strings.Contains(text, "Repository:") != (output == "detail") {
+	if !strings.Contains(text, "Repository: origin/team/widget |") {
 		t.Fatal("detail disclosure", text)
 	}
 	if strings.Contains(text, "Repeats within 60 s per run, actor, reason and step count once.") != (output == "detail") {
@@ -125,7 +125,7 @@ func checkHoldStatsBreakdowns(t *testing.T, detail bool) {
 
 func assertHoldStatsMetadata(t *testing.T, got apicontract.RunHoldStats) {
 	t.Helper()
-	if len(got.Totals.TimeSavedMethods) != 2 || got.Totals.TimeSavedMethods[1].Reason != "run verdict" || got.CoveredSequence != 42 || got.PartialReason != "request rows: budget reached" {
+	if got.Totals.RunCount != 4 || got.Totals.MedianExecSessionsPerRun == nil || *got.Totals.MedianExecSessionsPerRun != 1 || got.Totals.SkewNote == "" || len(got.Totals.TopExecRuns) != 1 || got.Totals.TopExecRuns[0].ID != "exec-run" || len(got.Totals.TopHoldRuns) != 1 || len(got.Totals.TimeSavedMethods) != 2 || got.Totals.TimeSavedMethods[1].Reason != "run verdict" || got.CoveredSequence != 42 || got.PartialReason != "request rows: budget reached" {
 		t.Fatal("method or coverage metadata missing", got)
 	}
 }

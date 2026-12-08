@@ -37,6 +37,7 @@ func (a *AssistStatsAccumulator) Add(ctx context.Context, runs []AssistStatsRun)
 			if err = delta.cycles(ctx, r, holds); err != nil {
 				return i, err
 			}
+			delta.activity(r.Run)
 		}
 		if err := ctx.Err(); err != nil {
 			return i, err
@@ -72,6 +73,7 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 			pair[0][reason] += count
 		}
 	}
+	a.mergeActivity(v)
 	a.waits = append(a.waits, v.waits...)
 	a.saved = append(a.saved, v.saved...)
 }
