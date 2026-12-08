@@ -20,5 +20,9 @@ func (e *Executor) recordedHoldDispatch(ctx context.Context, q HoldResumeRequest
 			return nil
 		}
 	}
-	return publicerr.New(publicerr.Unavailable, "fix dispatch unknown", "Read the current hold before explicitly requesting another fix.", errors.Join(cause, err))
+	recorded, nativeErr := e.nativeHoldDispatch(ctx, q, id)
+	if recorded {
+		return nil
+	}
+	return publicerr.New(publicerr.Unavailable, "fix dispatch unknown", "Read the current hold before explicitly requesting another fix.", errors.Join(cause, err, nativeErr))
 }
