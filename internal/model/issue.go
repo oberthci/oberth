@@ -76,6 +76,7 @@ type Issue struct {
 	CIOrigin       string             `json:"ci_origin"`
 	CIWorkID       string             `json:"ci_work_id"`
 	Stale          bool               `json:"stale"`
+	LastWorker     *IssueLock         `json:"last_worker,omitempty"`
 	Lock           *IssueLock         `json:"lock"`
 	CreatedAt      time.Time          `json:"created_at"`
 	UpdatedAt      time.Time          `json:"updated_at"`
@@ -89,7 +90,8 @@ func (v Issue) Clone() Issue {
 	v.History = slices.Clone(v.History)
 	v.Labels = slices.Clone(v.Labels)
 	v.Milestone = copyPointer(v.Milestone)
-	v.Lock = copyPointer(v.Lock)
+	v.Lock = v.Lock.Clone()
+	v.LastWorker = v.LastWorker.Clone()
 	v.ClosedAt = copyPointer(v.ClosedAt)
 	v.ReopenedAt = copyPointer(v.ReopenedAt)
 	return v
@@ -97,12 +99,21 @@ func (v Issue) Clone() Issue {
 
 // IssueLock is an explicitly acquired coordination lock.
 type IssueLock struct {
-	Owner      string    `json:"owner"`
-	AcquiredAt time.Time `json:"acquired_at"`
-	ExpiresAt  time.Time `json:"expires_at"`
-	Vendor     string    `json:"vendor,omitempty"`
-	Host       string    `json:"host,omitempty"`
-	Account    string    `json:"account,omitempty"`
+	SessionRef  string     `json:"lease_session,omitempty" schema:"-"`
+	EndedAt     *time.Time `json:"ended_at,omitempty"`
+	Repos       []string   `json:"repos,omitempty"`
+	Branches    []string   `json:"branches,omitempty"`
+	Agent       string     `json:"agent,omitempty"`
+	RunID       string     `json:"run_id,omitempty"`
+	RunState    string     `json:"run_state,omitempty"`
+	RunLive     bool       `json:"run_live,omitempty"`
+	SecondsLeft int64      `json:"seconds_left,omitempty"`
+	Owner       string     `json:"owner"`
+	AcquiredAt  time.Time  `json:"acquired_at"`
+	ExpiresAt   time.Time  `json:"expires_at"`
+	Vendor      string     `json:"vendor,omitempty"`
+	Host        string     `json:"host,omitempty"`
+	Account     string     `json:"account,omitempty"`
 }
 
 // IssueWindows are one read's stale windows: Active for active issues,
@@ -116,6 +127,14 @@ type IssueWindows struct {
 // window at now. It is computed on every read and never stored; the store's
 // list query applies the same rule to count and filter.
 func (w IssueWindows) Stale(v Issue, now time.Time) bool {
+	if v.WorkStatus == IssueActive {
+		if v.Lock != nil {
+			return v.State == IssueOpen && v.Lock.Stale(now)
+		}
+		if v.LastWorker != nil {
+			return v.State == IssueOpen && v.LastWorker.Stale(now)
+		}
+	}
 	window := w.General
 	if v.WorkStatus == IssueActive || v.Delivery == "landed" || v.Delivery == "released" {
 		window = w.Active
@@ -126,17 +145,20 @@ func (w IssueWindows) Stale(v Issue, now time.Time) bool {
 // IssueCounts are a list's totals: open and closed issues and, among the
 // open ones, each work status and the stale ones.
 type IssueCounts struct {
-	DeliveryIncomplete bool `json:"-"`
-	Landed             int  `json:"landed,omitempty" nullable:"true"`
-	Released           int  `json:"released,omitempty" nullable:"true"`
-	Open               int  `json:"open"`
-	Closed             int  `json:"closed"`
-	Todo               int  `json:"todo"`
-	Active             int  `json:"active"`
-	Waiting            int  `json:"waiting"`
-	Review             int  `json:"review"`
-	Stale              int  `json:"stale"`
-	StaleActive        int  `json:"stale_active,omitempty"`
+	Agents             int      `json:"agents,omitempty"`
+	LeaseAgents        []string `json:"-"`
+	Working            int      `json:"working,omitempty"`
+	DeliveryIncomplete bool     `json:"-"`
+	Landed             int      `json:"landed,omitempty" nullable:"true"`
+	Released           int      `json:"released,omitempty" nullable:"true"`
+	Open               int      `json:"open"`
+	Closed             int      `json:"closed"`
+	Todo               int      `json:"todo"`
+	Active             int      `json:"active"`
+	Waiting            int      `json:"waiting"`
+	Review             int      `json:"review"`
+	Stale              int      `json:"stale"`
+	StaleActive int `json:"stale_active,omitempty"`
 }
 
 // MarshalJSON writes the delivery counts as null while delivery is unknown
@@ -157,4 +179,15 @@ func (v IssueCounts) MarshalJSON() ([]byte, error) {
 		Landed   json.RawMessage `json:"landed,omitempty"`
 		Released json.RawMessage `json:"released,omitempty"`
 	}{counts(v), delivery(v.Landed), delivery(v.Released)})
+}
+
+func (l *IssueLock) Clone() *IssueLock {
+	if l == nil {
+		return nil
+	}
+	out := *l
+	out.Repos = slices.Clone(l.Repos)
+	out.Branches = slices.Clone(l.Branches)
+	out.EndedAt = copyPointer(l.EndedAt)
+	return &out
 }

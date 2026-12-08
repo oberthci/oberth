@@ -83,7 +83,7 @@ func (f *Runs) Issues(ctx context.Context, scope []string, q model.IssueFilter) 
 	set := []model.Issue{}
 	for _, v := range f.data.issues {
 		if issueVisible(v, scope) && f.data.issueInSet(v, q) {
-			set = append(set, v.Clone())
+			set = append(set, f.data.withIssueWork(ctx, v, stateport.IssueScope{Upstreams: scope, Global: scope == nil}, f.clock()))
 		}
 	}
 	return issuePage(set, q, f.clock()).Issues, nil
@@ -152,7 +152,8 @@ func (f *Runs) UpdateIssue(ctx context.Context, a stateport.Action, p model.Issu
 		if !ok {
 			return runProblem(publicerr.NotFound)
 		}
-		v, err = m.editIssue(v, p, a, f.clock())
+		v, err = m.editIssue(ctx, v, p, a)
+		out = v.Clone()
 		if err != nil {
 			return err
 		}
@@ -171,20 +172,29 @@ func locked(v model.Issue, owner string, now time.Time) bool {
 }
 func (f *Runs) ChangeIssueLock(ctx context.Context, a stateport.Action, q stateport.IssueLockRequest) error {
 	a.Events = slices.Clone(a.Events)
-	if q.Owner == "" || !q.Display.Valid() {
-		return runProblem(publicerr.InvalidInput)
+	if err := q.Validate(a); err != nil {
+		return err
 	}
 	return f.movingChange(ctx, "ChangeIssueLock", a.Events, func(m *runMemory) error {
 		v, ok := m.issues[q.ID]
 		if !ok {
 			return runProblem(publicerr.NotFound)
 		}
-		if locked(v, q.Owner, f.clock()) {
-			return runProblem(publicerr.Conflict)
+		observed := m.withIssueWork(ctx, v, stateport.IssueScope{Global: true}, f.clock())
+		if err := q.CheckHolder(observed.Lock, f.clock()); err != nil {
+			return err
 		}
 		v = v.Clone()
-		v.Lock = &model.IssueLock{Owner: q.Owner, AcquiredAt: f.clock(), ExpiresAt: f.clock().Add(5 * time.Minute),
-			Vendor: q.Display.Vendor, Host: q.Display.Host, Account: q.Display.Account}
+		if q.Release {
+			if v.Lock == nil {
+				return noRunChange{}
+			}
+			v.Release(f.clock())
+		} else {
+			v.Lock = q.Lock(v.Lock, f.clock())
+			v.LastWorker = nil
+			m.renewIssueLease(q.Session(), f.clock(), q.SessionRef)
+		}
 		a.ObserveIssue(v)
 		if err := m.saveIssue(v); err != nil {
 			return err
@@ -200,8 +210,11 @@ func (f *Runs) issueState(ctx context.Context, a stateport.Action, q stateport.I
 		if !ok {
 			return runProblem(publicerr.NotFound)
 		}
-		if v.Revision != q.Revision || v.CIWorkID != q.WorkID || locked(v, a.Actor, f.clock()) {
+		if v.Revision != q.Revision || v.CIWorkID != q.WorkID {
 			return runProblem(publicerr.Conflict)
+		}
+		if err := m.checkIssueTransition(ctx, v, a, action); err != nil {
+			return err
 		}
 		if action != "CloseIssue" && v.Kind == model.IssueCI {
 			return runProblem(publicerr.InvalidTransition)
@@ -216,18 +229,7 @@ func (f *Runs) issueState(ctx context.Context, a stateport.Action, q stateport.I
 			a.ObserveIssue(v)
 			delete(m.issues, v.ID)
 		} else {
-			v = v.Clone()
-			v.State = model.IssueClosed
-			v.ClosedAt = new(f.clock())
-			if action == "ReopenIssue" {
-				v.State = model.IssueOpen
-				v.ClosedAt = nil
-				v.ReopenedAt = new(f.clock())
-			}
-			v.Revision++
-			v.UpdatedAt = f.clock()
-			a.ObserveIssue(v)
-			if err := m.saveIssue(v); err != nil {
+			if err := m.transitionIssue(v, a, action); err != nil {
 				return err
 			}
 		}
@@ -279,7 +281,7 @@ func issueSelected(v model.Issue, q model.IssueFilter) bool {
 	if q.State != "" && q.State != "all" && q.State != string(v.State) {
 		return false
 	}
-	return (q.WorkStatus == "" || q.WorkStatus == issueStatus(v)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale)
+	return (q.WorkStatus == "" || q.WorkStatus == issueStatus(v)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale) && (!q.Working || v.Lock != nil && (v.Lock.SecondsLeft > 0 || v.Lock.RunLive))
 }
 
 func patchIssue(v model.Issue, p model.IssuePatch) model.Issue {
@@ -304,5 +306,39 @@ func (m *runMemory) saveIssue(v model.Issue) error {
 		return err
 	}
 	m.issues[v.ID] = v.Clone()
+	return nil
+}
+
+func (m *runMemory) checkIssueTransition(ctx context.Context, v model.Issue, a stateport.Action, action string) error {
+	if action == "CloseIssue" && v.State != model.IssueClosed {
+		observed := m.withIssueWork(ctx, v, stateport.IssueScope{Global: true}, m.now)
+		if err := a.CheckWorkHolder(observed.Lock, m.now); err != nil {
+			return err
+		}
+	} else if action != "CloseIssue" && v.State != model.IssueClosed && locked(v, a.Actor, m.now) {
+		return runProblem(publicerr.Conflict)
+	}
+	return nil
+}
+func (m *runMemory) transitionIssue(v model.Issue, a stateport.Action, action string) error {
+	v = v.Clone()
+	if (action == "CloseIssue" || v.State == model.IssueClosed) && v.Release(m.now) {
+		if err := m.appendEvents(a.LeaseEvent(v, model.EventIssueReleased)); err != nil {
+			return err
+		}
+	}
+	v.State = model.IssueClosed
+	v.ClosedAt = new(m.now)
+	if action == "ReopenIssue" {
+		v.State = model.IssueOpen
+		v.ClosedAt = nil
+		v.ReopenedAt = new(m.now)
+	}
+	v.Revision++
+	v.UpdatedAt = m.now
+	a.ObserveIssue(v)
+	if err := m.saveIssue(v); err != nil {
+		return err
+	}
 	return nil
 }

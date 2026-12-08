@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +64,25 @@ func TestCIOutcomePreservesWorkspace(t *testing.T) {
 		*got.Milestone = 8
 		if issue.Labels[0] != "verified" || *issue.Milestone != 7 {
 			t.Fatal("CI outcome aliases workspace")
+		}
+	}
+}
+
+func TestCIOutcomePreservesReleasedWorker(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	issue := Issue{Lock: &IssueLock{Owner: "operator", Agent: "lane", Host: "node", AcquiredAt: at, ExpiresAt: at.Add(IssueLeaseDuration)}}
+	if !issue.Release(at) {
+		t.Fatal("fixture did not release its lease")
+	}
+	for _, passed := range []bool{false, true} {
+		got := issue.WithCIOutcome(CIIssueOutcome{Repo: "origin/team/repo", Passed: passed, At: at})
+		if got.Lock != nil || !reflect.DeepEqual(got.LastWorker, issue.LastWorker) {
+			t.Fatal("CI outcome lost released worker", passed, got.LastWorker)
+		}
+		got.LastWorker.Agent = "changed"
+		*got.LastWorker.EndedAt = at.Add(time.Hour)
+		if issue.LastWorker.Agent != "lane" || !issue.LastWorker.EndedAt.Equal(at) {
+			t.Fatal("CI outcome aliases released worker")
 		}
 	}
 }

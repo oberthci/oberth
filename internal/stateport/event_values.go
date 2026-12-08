@@ -4,6 +4,8 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
 	"slices"
+	"strings"
+	"time"
 )
 
 // EventWrite binds an observation to its durable deduplication key.
@@ -67,7 +69,9 @@ func (f EventFilter) Selects(e model.AgentEvent) bool {
 // Action binds attribution and observation events to one durable fact.
 // Events commit with the fact; callers own their kinds and payloads.
 type Action struct {
-	Actor string
+	Actor        string
+	IssueSession model.IssueSession
+	LeaseSession string
 	// Caller is the authenticated decision snapshot for scoped manual actions.
 	// Internal fact writers omit it; storage never refreshes authority after a seal.
 	Caller actor.Actor
@@ -124,10 +128,58 @@ func EventScope(v model.AgentEvent) string {
 func (a Action) ObserveIssue(v model.Issue) {
 	for i := range a.Events {
 		e := &a.Events[i].Event
-		if e.Kind == string(model.EventIssueUpdated) {
+		if e.Kind == string(model.EventIssueUpdated) || e.Kind == string(model.EventIssueLeased) || e.Kind == string(model.EventIssueReleased) {
 			e.Repo = v.Repo
 			e.Upstream = v.Upstream
 			e.IssueID = v.ID
 		}
 	}
+}
+
+// CheckWorkHolder permits a reasoned administrator intervention in the same audit transaction.
+func (a Action) CheckWorkHolder(lock *model.IssueLock, now time.Time) error {
+	if a.issueLeaseOverride() {
+		return nil
+	}
+	return lock.CheckHolder(a.IssueSession.ForActor(a.Actor), now)
+}
+
+func (a Action) LeaseEvent(v model.Issue, kind model.EventKind) []EventWrite {
+	for _, w := range a.Events {
+		if w.Event.Kind != string(model.EventIssueUpdated) {
+			continue
+		}
+		w.Dedupe += ":" + string(kind)
+		w.Event.Kind, w.Event.Repo, w.Event.Upstream, w.Event.IssueID = string(kind), v.Repo, v.Upstream, v.ID
+		w.Event.Summary = strings.ReplaceAll(string(kind), ".", " ")
+		return []EventWrite{w}
+	}
+	return nil
+}
+func (a Action) LeaseOnly(kind model.EventKind) {
+	for i := range a.Events {
+		if a.Events[i].Event.Kind == string(model.EventIssueUpdated) {
+			a.Events[i].Event.Kind = string(kind)
+			a.Events[i].Event.Summary = strings.ReplaceAll(string(kind), ".", " ")
+		}
+	}
+}
+
+// RenewLease applies the shared holder-only renewal rule, independent of content revisions.
+func (a Action) RenewLease(v *model.Issue, now time.Time) bool {
+	if v.Lock == nil || !v.Lock.HeldBy(a.IssueSession.ForActor(a.Actor)) {
+		return false
+	}
+	expires := now.Add(model.IssueLeaseDuration)
+	ref := v.Lock.SessionRef
+	if a.LeaseSession != "" {
+		ref = a.LeaseSession
+	}
+	changed := !v.Lock.ExpiresAt.Equal(expires) || ref != v.Lock.SessionRef
+	v.Lock.ExpiresAt, v.Lock.SessionRef = expires, ref
+	return changed
+}
+
+func (a Action) issueLeaseOverride() bool {
+	return a.Caller.Admin && strings.TrimSpace(a.Reason) != ""
 }

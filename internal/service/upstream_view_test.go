@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	apifake "github.com/oberthci/oberth/internal/api/fake"
@@ -76,7 +77,7 @@ func readUpstreamIssuePage(t *testing.T, p *peopleFixture, who apicontract.Calle
 
 func assertUpstreamIssuePage(t *testing.T, page apicontract.IssuePage, want upstreamIssuePageCase) {
 	t.Helper()
-	if page.Total != want.total || page.Counts != (model.IssueCounts{Open: want.total, Todo: want.total}) || len(page.Issues) != want.rows {
+	if page.Total != want.total || !reflect.DeepEqual(page.Counts, model.IssueCounts{Open: want.total, Todo: want.total}) || len(page.Issues) != want.rows {
 		t.Fatal("scope must precede counts and paging", page.Total, page.Counts, len(page.Issues))
 	}
 	if want.rows > 0 && (page.Issues[0].ID != want.first || page.Issues[want.rows-1].ID != want.last) {

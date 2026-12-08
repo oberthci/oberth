@@ -27,7 +27,7 @@ func (f *Runs) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id i
 	if !ok || !issueInScope(v, scope) {
 		return model.Issue{}, runProblem(publicerr.NotFound)
 	}
-	return v.Clone(), nil
+	return f.data.withIssueWork(ctx, v, scope, f.clock()), nil
 }
 
 func (f *Runs) IssueDelivery(ctx context.Context, scope stateport.IssueScope, ids []int64) (map[int64]string, error) {
@@ -60,12 +60,14 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 		if issueInScope(v, scope) && f.data.issueInSet(v, q) {
 			v = v.Clone()
 			v = f.data.withIssueDelivery(v, scope)
+			v = f.data.withIssueWork(ctx, v, scope, f.clock())
 			set = append(set, v)
 		}
 	}
 	page := issuePage(set, q, f.clock())
+	page.LeaseAgents = f.data.leaseAgents(ctx, scope, f.clock())
 	if q.Workspace {
-		page.Workspace = f.data.issueWorkspace(scope, q, f.clock())
+		page.Workspace = f.data.issueWorkspace(ctx, scope, q, f.clock())
 	}
 	return page, nil
 }
@@ -125,6 +127,10 @@ func issueWindow(selected []model.Issue, q model.IssueFilter) []model.Issue {
 }
 
 func countIssue(c *model.IssueCounts, v model.Issue) {
+	if v.Lock != nil && (v.Lock.SecondsLeft > 0 || v.Lock.RunLive) {
+		c.Working++
+		c.AddAgent(v.Lock.Session().Key())
+	}
 	if v.State != model.IssueOpen {
 		c.Closed++
 		return
@@ -150,17 +156,17 @@ func issueStatus(v model.Issue) model.IssueWorkStatus {
 	return v.WorkStatus
 }
 
-func (m *runMemory) issueWorkspace(scope stateport.IssueScope, q model.IssueFilter, now time.Time) *model.IssueWorkspace {
+func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueScope, q model.IssueFilter, now time.Time) *model.IssueWorkspace {
 	out := &model.IssueWorkspace{Milestones: []model.MilestoneProgress{}}
 	out.Milestones = m.workspaceMilestones(scope, q.WorkspaceMilestone)
 	for _, v := range m.issues {
-		if !issueInScope(v, scope) || v.Kind == model.IssueMilestone {
+		if !m.workspaceIssue(v, scope, q) {
 			continue
 		}
-		if q.WorkspaceMilestone > 0 && !m.inMilestone(v, q.WorkspaceMilestone) {
+		v = m.withIssueWork(ctx, m.withIssueDelivery(v, scope), scope, now)
+		if q.Working && (v.Lock == nil || !v.Lock.Live(now)) {
 			continue
 		}
-		v = m.withIssueDelivery(v, scope)
 		v.Stale = q.Windows.Stale(v, now)
 		countIssue(&out.Counts, v)
 		if v.Milestone == nil {
@@ -183,6 +189,10 @@ func (m *runMemory) issueWorkspace(scope stateport.IssueScope, q model.IssueFilt
 		return 0
 	})
 	return out
+}
+
+func (m *runMemory) workspaceIssue(v model.Issue, scope stateport.IssueScope, q model.IssueFilter) bool {
+	return issueInScope(v, scope) && v.Kind != model.IssueMilestone && (q.WorkspaceMilestone == 0 || m.inMilestone(v, q.WorkspaceMilestone))
 }
 
 func (m *runMemory) withIssueDelivery(v model.Issue, scope stateport.IssueScope) model.Issue {
@@ -215,4 +225,18 @@ func (m *runMemory) workspaceMilestones(scope stateport.IssueScope, id int64) []
 		}
 	}
 	return out.Milestones
+}
+
+func (m *runMemory) leaseAgents(ctx context.Context, scope stateport.IssueScope, now time.Time) map[string]string {
+	out := map[string]string{}
+	for _, v := range m.issues {
+		if !issueInScope(v, scope) {
+			continue
+		}
+		v = m.withIssueWork(ctx, v, scope, now)
+		if v.Lock != nil && v.Lock.Live(now) {
+			out[v.Lock.Session().Key()] = v.Lock.Vendor
+		}
+	}
+	return out
 }

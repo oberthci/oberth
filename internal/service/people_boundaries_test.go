@@ -203,12 +203,12 @@ func TestIssueLockExpiryBoundary(t *testing.T) {
 	if _, e = execute(ctx, call, e); e != nil {
 		t.Fatal(e)
 	}
-	for _, offset := range []time.Duration{5*time.Minute - time.Nanosecond, 5 * time.Minute} {
+	for _, offset := range []time.Duration{time.Hour - time.Nanosecond, time.Hour} {
 		p.f.offset.Store(int64(offset))
-		call, e := p.f.s.PrepareIssueUpdate(ctx, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Title: new("changed")})
+		call, e := p.f.s.PrepareIssueUpdate(ctx, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("active")})
 		_, e = execute(ctx, call, e)
-		if (e != nil) != (offset < 5*time.Minute) {
-			t.Fatal("five minute lock boundary", offset, e)
+		if (e != nil) != (offset < time.Hour) {
+			t.Fatal("one hour lease boundary", offset, e)
 		}
 	}
 }
@@ -246,7 +246,7 @@ func TestIssueMutationBodyBoundaries(t *testing.T) {
 			t.Fatal("update complete issue N/N+1", extra, e)
 		}
 	}
-	body := strings.Repeat("b", capacity-1)
+	body := strings.Repeat("b", capacity-1-len(`\n\n[worker@]\n`))
 	update, e := p.f.s.PrepareIssueUpdate(ctx, workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Body: &body})
 	if _, e = execute(ctx, update, e); e != nil {
 		t.Fatal(e)

@@ -3,6 +3,7 @@ package service_test
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -70,7 +71,7 @@ func issueScopeReads(t *testing.T, p *peopleFixture) {
 // private upstream's nor the installation-wide one; the administrator all three.
 func assertScopedIssueCounts(t *testing.T, p *peopleFixture, uplink apicontract.IssuePage) {
 	t.Helper()
-	if uplink.Counts != (model.IssueCounts{Open: 1, Todo: 1}) || uplink.Total != 1 || uplink.Offset != 0 {
+	if !reflect.DeepEqual(uplink.Counts, model.IssueCounts{Open: 1, Todo: 1}) || uplink.Total != 1 || uplink.Offset != 0 {
 		t.Fatal("counts reached beyond the caller's scope", uplink.Counts, uplink.Total, uplink.Offset)
 	}
 	call, e := p.f.s.PrepareIssueList(t.Context(), adminCaller(), apicontract.IssueListArgs{Limit: 1})
@@ -88,20 +89,20 @@ func issueCASAndLock(t *testing.T, p *peopleFixture) {
 		t.Fatal(e)
 	}
 	assertIssueReadDoesNotExtend(t, p, v, lock)
-	update, e := p.f.s.PrepareIssueUpdate(ctx, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Title: new("blocked")})
+	update, e := p.f.s.PrepareIssueUpdate(ctx, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("review")})
 	if _, e = execute(ctx, update, e); e == nil {
 		t.Fatal("foreign lock bypassed")
 	}
 	appendCall, e := p.f.s.PrepareIssueAppend(ctx, workerCaller(), apicontract.IssueAppendArgs{ID: v.ID, Text: " + note"})
 	changed, e := execute(ctx, appendCall, e)
-	if e != nil || changed.Issue.Body != "original + note" || changed.AppendedBytes != 7 {
+	if e != nil || changed.Issue.Body != "original\n\n[worker@]\n + note" || changed.AppendedBytes != 7 {
 		t.Fatal(changed, e)
 	}
 	update, e = p.f.s.PrepareIssueUpdate(ctx, workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, ExpectedRevision: &v.Revision, Title: new("stale")})
 	if _, e = execute(ctx, update, e); e == nil {
 		t.Fatal("stale revision accepted")
 	}
-	p.f.offset.Add(int64(6 * time.Minute))
+	p.f.offset.Add(int64(time.Hour + time.Minute))
 	read, e := p.f.s.PrepareIssueGet(ctx, workerCaller(), apicontract.IssueGetArgs{ID: v.ID, StaleAfter: "1m"})
 	got, e := execute(ctx, read, e)
 	if e != nil || got.Lock != nil || !got.Stale {

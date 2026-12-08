@@ -51,7 +51,7 @@ func assertDamagedSourceUnchanged(t *testing.T, number int, interrupted bool) {
 	layout, err := currentSchema().layout(number)
 	requireOK(t, err)
 	if interrupted {
-		layout = baseline
+		layout = baseline18
 	}
 	requireOK(t, checkLayout(t.Context(), db, layout))
 }

@@ -53,6 +53,7 @@ func essentialFixture(t *testing.T) *Store {
 	blob := bytes.Repeat([]byte("history-only"), 4096)
 	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO payloads VALUES(?,?)`, hashBytes(blob), blob)
 	requireOK(t, err)
+	requireOK(t, s.ChangeIssueLock(t.Context(), stateport.Action{Actor: "operator"}, stateport.IssueLockRequest{ID: 90, Owner: "operator"}))
 	return s
 }
 
@@ -115,7 +116,7 @@ func scopeRoundTrip(t *testing.T, s *Store, history bool) (*Store, []byte) {
 
 func assertEssentialTables(t *testing.T, source, restored *Store) {
 	t.Helper()
-	essentials := strings.Fields("protocol upstreams repositories issues keys credentials pins install_admin invitations secret_grants capabilities authority_revision authority_grants schedule_pauses schedule_admissions pvc_owners")
+	essentials := strings.Fields("protocol upstreams repositories issues issue_leases keys credentials pins install_admin invitations secret_grants capabilities authority_revision authority_grants schedule_pauses schedule_admissions pvc_owners")
 	for _, name := range essentials {
 		before := backupRows(t, source.readers, name)
 		if len(before) == 0 {

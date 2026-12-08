@@ -69,7 +69,7 @@ func TestIssueClaimConflictNamesReadBeforeRetry(t *testing.T) {
 	}
 	call, err := p.f.s.Bindings().IssueLock.Handler.Prepare(t.Context(), workerCaller(), apicontract.IssueLockArgs{ID: issue.ID})
 	_, err = execute(t.Context(), call, err)
-	requireIssueNextCall(t, err, "issue is locked by another actor", "issue_get")
+	requireIssueNextCall(t, err, "held by another for 60m", "issue_get")
 	if !strings.Contains(publicerr.Classify(err).Detail, "issue_lock") {
 		t.Fatal(err)
 	}

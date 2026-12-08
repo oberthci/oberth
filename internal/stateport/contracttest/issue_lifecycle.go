@@ -52,7 +52,7 @@ func readLifecycleIssue(t *testing.T, p issueLifecyclePort, id int64) model.Issu
 	t.Helper()
 	v, err := p.ScopedIssue(t.Context(), stateport.IssueScope{Global: true}, id)
 	mustRun(t, err)
-	raw, err := json.Marshal(v)
+	raw, err := json.Marshal(v.Content())
 	if err != nil || len(raw) > model.IssueBytes {
 		t.Fatal("successful operation left an unreadable issue", len(raw), err)
 	}
@@ -68,19 +68,20 @@ func checkFullIssueRefusals(t *testing.T, p issueLifecyclePort, a stateport.Acti
 	_, err = p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Body: new(strings.Repeat("x", model.IssueBytes-len(raw)))})
 	mustRun(t, err)
 	before := readLifecycleIssue(t, p, v.ID)
-	for _, op := range []func() error{
-		func() error {
-			return p.CloseIssue(t.Context(), a, stateport.IssueClose{ID: v.ID, Revision: before.Revision})
-		},
-		func() error {
-			return p.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor})
-		},
-	} {
-		if err := op(); err == nil {
-			t.Fatal("metadata growth past the complete budget succeeded")
-		}
-		if !reflect.DeepEqual(before, readLifecycleIssue(t, p, v.ID)) {
-			t.Fatal("refused lifecycle write changed the issue")
-		}
+	if err := p.CloseIssue(t.Context(), a, stateport.IssueClose{ID: v.ID, Revision: before.Revision}); err == nil {
+		t.Fatal("authored metadata growth past the complete budget succeeded")
+	}
+	if !reflect.DeepEqual(before, readLifecycleIssue(t, p, v.ID)) {
+		t.Fatal("refused lifecycle write changed the issue")
+	}
+	// Operational leases do not consume authored issue capacity.
+	mustRun(t, p.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor}))
+	claimed := readLifecycleIssue(t, p, v.ID)
+	if claimed.Lock == nil || !reflect.DeepEqual(before.Content(), claimed.Content()) {
+		t.Fatal("full issue lease changed authored content")
+	}
+	mustRun(t, p.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor, Release: true}))
+	if !reflect.DeepEqual(before.Content(), readLifecycleIssue(t, p, v.ID).Content()) {
+		t.Fatal("full issue release changed authored content")
 	}
 }

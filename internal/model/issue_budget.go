@@ -6,13 +6,13 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-// IssueBytes bounds the complete issue content, including retained source history.
-// Read-only delivery and activity have a separate service response allowance.
+// IssueBytes bounds authored content, including retained source history.
+// Operational leases and read-only evidence have a separate response allowance.
 const IssueBytes = 128 << 10
 
-// CheckIssueBudget runs on the complete projection before an edit is committed.
+// CheckIssueBudget checks authored content before an edit is committed.
 func CheckIssueBudget(v Issue) error {
-	raw, err := json.Marshal(v)
+	raw, err := json.Marshal(v.Content())
 	if err != nil {
 		return err
 	}
@@ -20,4 +20,10 @@ func CheckIssueBudget(v Issue) error {
 		return publicerr.New(publicerr.InvalidInput, "The complete issue would exceed 131072 bytes.", "Shorten the title or body before retrying; retained source history is never removed.", nil)
 	}
 	return nil
+}
+
+// Content is the authored record; operational leases have their own storage.
+func (v Issue) Content() Issue {
+	v.Lock, v.LastWorker = nil, nil
+	return v
 }

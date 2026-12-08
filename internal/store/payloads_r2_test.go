@@ -27,8 +27,8 @@ func TestPayloadMigrationCrosses18BeforeLaterTarget(t *testing.T) {
 			}
 			target := currentSchema()
 			target.number = 19
-			target.baseline = baseline + `CREATE TABLE after_payloads(value TEXT);`
-			target.migrations[18] = schemaMigration{baseline: baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
+			target.baseline = baseline18 + `CREATE TABLE after_payloads(value TEXT);`
+			target.migrations[18] = schemaMigration{baseline: baseline18, apply: func(ctx context.Context, tx *sql.Tx) error {
 				// The next migration must see fully converted rows, not just the new table.
 				var body []byte
 				if err := tx.QueryRowContext(ctx, `SELECT admission FROM runs WHERE id=?`, fixture.Run.ID).Scan(&body); err != nil {

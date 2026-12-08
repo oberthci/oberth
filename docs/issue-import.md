@@ -4,7 +4,6 @@ Oberth has no issue exporter. Ask the migration supplier for UTF-8 JSON Lines an
 The supplier converts prior records, lists every conversion/shortening in the loss file, and retains
 the previous installation for full text. Never pass the loss file to `issue import`.
 ## Import order
-
 Partition into nonoverlapping descending ranges: e.g. `issues-001.jsonl` has 301–450,
 `issues-002.jsonl` has 151–300, 003 has 1–150. Gaps are OK. Regroup overlaps; renaming won't help.
 Use an empty installation before its first CI-enabled push. An installation-wide administrator
@@ -46,11 +45,12 @@ Supplied timestamps/offsets survive; history is never sorted by time. History en
 Only manual issues import. Convert CI issues to manual, starting the body with the original
 repository/ref. Record kind changes and original selectors once per issue in the loss file. Later
 native failed CI creates a separate issue. Limits: **1048576 bytes per file and encoded request**,
-**131072 per line** and **131072 per projected issue**, including history/provenance. Escaping can
-enlarge requests. Oberth never truncates. Reserve 4096 bytes for lifecycle metadata; shorten to
-126976 projected bytes, retaining body first, then newest history. Drop oldest entries without
-reordering survivors. End the body by saying it was shortened at export and full text remains
-in the previous installation under the same number. [Losses](examples/losses.jsonl) aren't input:
+**131072 per line** and **131072 per authored issue**, including history/provenance. Operational
+leases are stored separately. Escaping can enlarge requests. Oberth never truncates. Reserve
+4096 bytes for lifecycle metadata; shorten to 126976 projected bytes, retaining body first, then
+newest history. Drop oldest entries without reordering survivors. End the body by saying it was
+shortened at export and full text remains in the previous installation under the same number.
+[Losses](examples/losses.jsonl) aren't input:
 ```json
 {"id":17,"original_bytes":150000,"kept_bytes":126976,"entries_dropped":2,
  "original_body_bytes":140000,"kept_body_bytes":120000,

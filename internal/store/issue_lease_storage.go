@@ -1,0 +1,122 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+// migrateIssueLeases copies operational metadata in restartable bounded batches.
+// Authored records and the immutable lease event history are never rewritten.
+func migrateIssueLeases(ctx context.Context, db *sql.DB) error {
+	var after int64
+	for {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		next, n, err := copyIssueLeases(ctx, tx, after)
+		if err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err = tx.Commit(); err != nil {
+			return err
+		}
+		if n == 0 {
+			return nil
+		}
+		after = next
+	}
+}
+func copyIssueLeases(ctx context.Context, tx *sql.Tx, after int64) (int64, int, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id,CASE WHEN json_valid(value) THEN coalesce(json_extract(value,'$.lock'),json_extract(value,'$.last_worker')) END,CASE WHEN json_valid(value) THEN json_type(value,'$.lock')='object' END,state,CASE WHEN json_valid(value) THEN json_extract(value,'$.work_status') END FROM issues WHERE id>? ORDER BY id LIMIT 64`, after)
+	if err != nil {
+		return after, 0, err
+	}
+	type record struct {
+		id     int64
+		raw    sql.NullString
+		active sql.NullBool
+		state  string
+		status sql.NullString
+	}
+	records := []record{}
+	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
+		var r record
+		if e := rows.Scan(&r.id, &r.raw, &r.active, &r.state, &r.status); e != nil {
+			return e
+		}
+		records = append(records, r)
+		return nil
+	})
+	if err != nil {
+		return after, 0, err
+	}
+	for _, r := range records {
+		after = r.id
+		if !r.raw.Valid {
+			continue
+		}
+		var lock model.IssueLock
+		if err = json.Unmarshal([]byte(r.raw.String), &lock); err != nil {
+			return after, 0, err
+		}
+		if lock.Agent == "" {
+			lock.Agent = lock.Owner
+		}
+		_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?)`, r.id, encode(lock), !r.active.Bool, r.state == "open" && (r.active.Bool || r.status.String == "active"))
+		if err != nil {
+			return after, 0, err
+		}
+	}
+	return after, len(records), nil
+}
+
+func readIssueLease(ctx context.Context, tx *sql.Tx, v *model.Issue) error {
+	v.Lock, v.LastWorker = nil, nil
+	var raw string
+	var released bool
+	err := tx.QueryRowContext(ctx, `SELECT value,released FROM issue_leases WHERE issue_id=?`, v.ID).Scan(&raw, &released)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return databaseError(err)
+	}
+	var lock model.IssueLock
+	if err = json.Unmarshal([]byte(raw), &lock); err != nil {
+		return refuse(corrupt, err)
+	}
+	if v.State == model.IssueClosed && lock.EndedAt == nil {
+		end := lock.AcquiredAt
+		lock.EndedAt = &end
+	}
+	if released {
+		v.LastWorker = &lock
+	} else {
+		v.Lock = &lock
+	}
+	return nil
+}
+func (s *Store) saveIssueLease(ctx context.Context, tx *sql.Tx, issue model.Issue) error {
+	lock, released := issue.Lock, false
+	if lock == nil {
+		lock, released = issue.LastWorker, true
+	}
+	var err error
+	if lock == nil {
+		_, err = tx.ExecContext(ctx, `DELETE FROM issue_leases WHERE issue_id=?`, issue.ID)
+	} else {
+		_, err = tx.ExecContext(ctx, `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?) ON CONFLICT(issue_id) DO UPDATE SET value=excluded.value,released=excluded.released,observed=excluded.observed`, issue.ID, encode(lock), released, issue.State == model.IssueOpen && (!released || issue.WorkStatus == model.IssueActive))
+	}
+	if err != nil {
+		return databaseError(err)
+	}
+	s.noteIssueWrite(issue.ID)
+	s.noteChange(stateport.Change{Repository: issue.Repo, Upstream: issue.Upstream})
+	return nil
+}

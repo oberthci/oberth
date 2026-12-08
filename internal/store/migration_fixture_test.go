@@ -147,7 +147,7 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	requireOK(t, err)
 	repository, err := s.Repository(t.Context(), want.Repository.Canonical, nil)
 	requireOK(t, err)
-	issues, err := s.Issues(t.Context(), nil, model.IssueFilter{Limit: 100})
+	issues, err := migrationIssues(t.Context(), s, number)
 	requireOK(t, err)
 	grants, err := s.Grants(t.Context(), nil)
 	requireOK(t, err)
@@ -289,4 +289,33 @@ func migrationRecordReaders(s *Store, number int) (func(context.Context, string)
 		func(ctx context.Context, after int64, limit int) ([]model.AuditAction, stateport.AuditHead, error) {
 			return migrationAuditForTest(ctx, s, after, limit)
 		}
+}
+
+// Historical fixture readers use the frozen issue representation before upgrade.
+func migrationIssues(ctx context.Context, s *Store, number int) ([]model.Issue, error) {
+	var leases int
+	if err := s.readers.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE name='issue_leases' AND type='table'`).Scan(&leases); err != nil {
+		return nil, err
+	}
+	if leases != 0 {
+		return s.Issues(ctx, nil, model.IssueFilter{Limit: 100})
+	}
+	rows, err := s.readers.QueryContext(ctx, `SELECT value FROM issues ORDER BY id DESC LIMIT 100`)
+	if err != nil {
+		return nil, err
+	}
+	out := []model.Issue{}
+	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
+		var raw string
+		var v model.Issue
+		if e := rows.Scan(&raw); e != nil {
+			return e
+		}
+		if e := json.Unmarshal([]byte(raw), &v); e != nil {
+			return e
+		}
+		out = append(out, v)
+		return nil
+	})
+	return out, err
 }

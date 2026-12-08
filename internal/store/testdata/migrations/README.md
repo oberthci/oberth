@@ -112,3 +112,9 @@ schema17_api.golden records the exact Run, AcceptedRuns, Audit, audit head and
 AdministrativeAudit JSON from the pinned schema-17 fixture, captured by commit
 42a33fe5's public store readers before making them strict. It supplements the
 independent prior-code fixture oracle and preserves the pre-migration API comparison.
+
+Schema 18-to-19 assigns existing lock owners as their session labels and adds a guarded
+issue session index. Expiry, revision, timestamps and the audit chain are preserved.
+The schema18 fixture was produced from the public schema-18 tree with its public readers;
+its builder resolves receive payload references before capturing the prior API oracle.
+Upgrade and injected rollback tests pin existing locks without extending them.

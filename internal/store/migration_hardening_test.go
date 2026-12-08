@@ -166,14 +166,14 @@ func TestMigrationVerifiesSourceAndFinalAudit(t *testing.T) {
 			measured.SetMaxOpenConns(1)
 			defer func() { requireOK(t, measured.Close()); requireOK(t, db.Close()) }()
 			target := currentSchema()
-			target.migrations[18] = schemaMigration{baseline: target.baseline, apply: func(ctx context.Context, tx *sql.Tx) error { _, err := tx.ExecContext(ctx, migrationTable); return err }}
-			target.number = 19
+			target.migrations[Schema] = schemaMigration{baseline: target.baseline, apply: func(ctx context.Context, tx *sql.Tx) error { _, err := tx.ExecContext(ctx, migrationTable); return err }}
+			target.number = Schema + 1
 			target.baseline += migrationTable
 			requireOK(t, migrate(t.Context(), measured, testOptions().Protocol, target))
 			if scans != 2 {
 				t.Fatalf("full audit scans = %d, want 2", scans)
 			}
-			requireOK(t, checkProtocol(t.Context(), db, stateport.Options{Schema: 19, Protocol: testOptions().Protocol}))
+			requireOK(t, checkProtocol(t.Context(), db, stateport.Options{Schema: Schema + 1, Protocol: testOptions().Protocol}))
 		})
 	}
 }

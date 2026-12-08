@@ -63,6 +63,7 @@ func upstreamIssueScope(scope stateport.IssueScope) issueScope {
 // issueList is one list read: the issue set (scope, repository, kind and
 // query) inside a read-only transaction, and the filter that pages it.
 type issueList struct {
+	work     map[int64]model.IssueLock
 	delivery map[int64]string
 	tx       *sql.Tx
 	set      string
@@ -101,8 +102,14 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 		problem.Detail = "Next: issue_list with the same filters when evidence is available; omit work_status to read issues meanwhile."
 		return page, problem
 	}
+	list.work, err = issueWork(ctx, tx, scope, s.options.Clock())
+	if err != nil {
+		return page, err
+	}
+	page.LeaseAgents = liveLeaseAgents(list.work, s.options.Clock())
 	list.delivery = delivery
 	list.set, list.args = issueDeliverySet(scope, f, s.options.Clock(), delivery)
+	list.set, list.args = list.workSet(list.set, list.args, s.options.Clock())
 	if err = list.readPage(ctx, &page, facts, cut); err != nil {
 		return page, err
 	}
@@ -117,7 +124,7 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 // model.IssueWindows.Stale, compared at the database's millisecond precision.
 func issueSet(scope string, args []any, f model.IssueFilter, now time.Time) (string, []any) {
 	query := `SELECT id, value, state, json_extract(value,'$.work_status') AS work_status,` +
-		` coalesce(state='open' AND julianday(json_extract(value,'$.updated_at'))<=julianday(CASE json_extract(value,'$.work_status') WHEN 'active' THEN ? ELSE ? END),0) AS stale` +
+		` coalesce(state='open' AND julianday(json_extract(value,'$.updated_at'))<=julianday(CASE json_extract(value,'$.work_status') WHEN 'active' THEN ? ELSE ? END),0) AS stale,0 working` +
 		` FROM issues WHERE ` + scope
 	args = append([]any{staleCutoff(now, f.Windows.Active), staleCutoff(now, f.Windows.General)}, args...)
 	if f.Repo != "" {
@@ -167,6 +174,9 @@ func (l issueList) selection() (string, []any) {
 		where += ` AND work_status=?`
 		args = append(args, string(l.filter.WorkStatus))
 	}
+	if l.filter.Working {
+		where += ` AND working`
+	}
 	if l.filter.Stale {
 		where += ` AND stale`
 	}
@@ -206,6 +216,12 @@ func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
 		if err := json.Unmarshal([]byte(body), &v); err != nil {
 			return nil, refuse(corrupt, err)
 		}
+		if err := readIssueLease(ctx, l.tx, &v); err != nil {
+			return nil, err
+		}
+		if lock, ok := l.work[v.ID]; ok && v.Lock != nil {
+			v.Lock = &lock
+		}
 		v.Stale = stale
 		v.Delivery = l.delivery[v.ID]
 		out = append(out, v)
@@ -224,16 +240,16 @@ func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
 // without bodies, so each issue's record is decoded once.
 func (l issueList) totals(ctx context.Context, page *stateport.IssuePage) error {
 	where, args := l.selection()
-	query := `WITH listed AS MATERIALIZED (SELECT id, state, work_status, stale FROM (` + l.set + `))` +
+	query := `WITH listed AS MATERIALIZED (SELECT id, state, work_status, stale, working FROM (` + l.set + `))` +
 		` SELECT count(*) FILTER (WHERE state='open'), count(*) FILTER (WHERE state='closed'),` +
 		` count(*) FILTER (WHERE state='open' AND work_status='todo'), count(*) FILTER (WHERE state='open' AND work_status='active'),` +
 		` count(*) FILTER (WHERE state='open' AND work_status='waiting'), count(*) FILTER (WHERE state='open' AND work_status='review'),` +
 		` count(*) FILTER (WHERE state='open' AND work_status='landed'), count(*) FILTER (WHERE state='open' AND work_status='released'),` +
-		` count(*) FILTER (WHERE stale), count(*) FILTER (WHERE stale AND work_status='active'), count(*) FILTER (WHERE ` + where + `), count(*) FILTER (WHERE ` + where + ` AND id>?)` +
+		` count(*) FILTER (WHERE working), count(*) FILTER (WHERE stale), count(*) FILTER (WHERE stale AND work_status='active'), count(*) FILTER (WHERE ` + where + `), count(*) FILTER (WHERE ` + where + ` AND id>?)` +
 		` FROM listed`
 	c := &page.Counts
 	err := l.tx.QueryRowContext(ctx, query, slices.Concat(l.args, args, args, []any{newerThan(page.Issues, l.filter)})...).
-		Scan(&c.Open, &c.Closed, &c.Todo, &c.Active, &c.Waiting, &c.Review, &c.Landed, &c.Released, &c.Stale, &c.StaleActive, &page.Total, &page.Offset)
+		Scan(&c.Open, &c.Closed, &c.Todo, &c.Active, &c.Waiting, &c.Review, &c.Landed, &c.Released, &c.Working, &c.Stale, &c.StaleActive, &page.Total, &page.Offset)
 	return databaseError(err)
 }
 
@@ -279,7 +295,7 @@ func validIssuePaging(f model.IssueFilter) bool {
 func issueDeliverySet(scope issueScope, f model.IssueFilter, now time.Time, delivery map[int64]string) (string, []any) {
 	set, args := issueSet(scope.sql, scope.args, f, now)
 	query := `WITH delivery AS MATERIALIZED (SELECT cast(key AS INTEGER) id,value status FROM json_each(?))
- SELECT id,value,state,work_status,coalesce(state='open' AND julianday(json_extract(value,'$.updated_at'))<=julianday(CASE WHEN work_status IN ('active','landed','released') THEN ? ELSE ? END),0) stale FROM (
+ SELECT id,value,state,work_status,coalesce(state='open' AND julianday(json_extract(value,'$.updated_at'))<=julianday(CASE WHEN work_status IN ('active','landed','released') THEN ? ELSE ? END),0) stale,0 working FROM (
  SELECT i.id,i.value,i.state,coalesce(nullif(d.status,'none'),i.work_status) work_status
  FROM (` + set + `) i LEFT JOIN delivery d ON d.id=i.id)`
 	return query, append([]any{encode(delivery), staleCutoff(now, f.Windows.Active), staleCutoff(now, f.Windows.General)}, args...)
@@ -291,7 +307,7 @@ func (l issueList) readPage(ctx context.Context, page *stateport.IssuePage, fact
 	if page.Issues, err = l.rows(ctx); err != nil {
 		return err
 	}
-	cached := f.Query == "" && f.Milestone == 0 && f.Label == "" && !f.Unassigned
+	cached := len(l.work) == 0 && !f.Working && f.Query == "" && f.Milestone == 0 && f.Label == "" && !f.Unassigned
 	cached = cached && l.cachedTotals(page, facts, cut, l.in)
 	if !cached {
 		if err = l.totals(ctx, page); err != nil {
@@ -323,4 +339,14 @@ func (l issueList) finishPage(ctx context.Context, page *stateport.IssuePage, ca
 		}
 	}
 	return nil
+}
+
+func liveLeaseAgents(work map[int64]model.IssueLock, now time.Time) map[string]string {
+	out := map[string]string{}
+	for _, lock := range work {
+		if lock.Live(now) {
+			out[lock.Session().Key()] = lock.Vendor
+		}
+	}
+	return out
 }

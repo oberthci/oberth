@@ -25,7 +25,7 @@ type presenceRoundTrip func(*http.Request) (*http.Response, error)
 
 func (f presenceRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestCLIAndMCPAgentsShareIssuePresenceAndExpiry(t *testing.T) {
+func TestCLIAndMCPLeasesOutliveRecentTraffic(t *testing.T) {
 	p := people(t)
 	now := p.f.c.Now()
 	p.f.c.Now = func() time.Time { return now }
@@ -36,8 +36,8 @@ func TestCLIAndMCPAgentsShareIssuePresenceAndExpiry(t *testing.T) {
 	var page apicontract.IssuePage
 	now = now.Add(2 * time.Minute)
 	read("/api/issues", &page)
-	if page.Agents.Count != 0 {
-		t.Fatal("expired agents online", page.Agents)
+	if page.Agents.Count != 2 {
+		t.Fatal("live leases disappeared with recent traffic", page.Agents)
 	}
 	var issue model.Issue
 	read("/api/issues/"+strconv.FormatInt(first.ID, 10)+"?activity=24h", &issue)

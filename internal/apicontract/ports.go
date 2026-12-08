@@ -7,6 +7,7 @@ import (
 
 // Caller binds a call to live credentials. CredentialID never appears on the wire.
 type Caller struct {
+	LeaseSession string
 	AgentVendor  string
 	Actor        actor.Actor
 	CredentialID string

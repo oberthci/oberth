@@ -9,7 +9,7 @@ imageRepository: europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth
 imageDigest: unset
 sourcePluginImageRepository: europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth-source-plugin
 sourcePluginImageDigest: unset
-targetSchema: 18
+targetSchema: 19
 restorePending: false
 runs:
   parallel: null
@@ -88,7 +88,7 @@ server:
     source_policy: {}
     release_routes: {}
     issue_stale_after_seconds: 86400
-    issue_active_stale_after_seconds: 7200
+    issue_active_stale_after_seconds: 3600
     controller_namespace: oberth
     controller_configmap: oberth-controller-config
     source_configmap: oberth-source

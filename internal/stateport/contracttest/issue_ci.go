@@ -3,6 +3,7 @@ package contracttest
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -28,13 +29,20 @@ func checkCIIssueBudget(t *testing.T, f RunFixture) {
 	issue = readNativeIssue(t, p, red.Repo)
 	issue.Revision++
 	issue.WorkStatus = model.IssueReview
+	if !issue.Release(issue.UpdatedAt) {
+		t.Fatal("fixture did not release its lease")
+	}
 	raw, _ := json.Marshal(issue)
 	_, err := p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, Title: new(strings.Repeat("x", model.IssueBytes-len(raw)+len(issue.Title))), WorkStatus: new(model.IssueReview)})
 	mustRun(t, err)
+	released := readNativeIssue(t, p, red.Repo)
+	if released.Lock != nil || released.LastWorker == nil {
+		t.Fatal("review did not release worker")
+	}
 	green := acceptOneRun(t, f, RunCase{ID: "ci-budget-green"})
 	mustRun(t, f.Port.Finish(t.Context(), a, stateport.RunUpdate{ID: green.ID, Revision: green.Revision, Status: stepmodel.RunPassed, ProjectCI: true}))
 	got := readNativeIssue(t, p, green.Repo)
-	if got.State != model.IssueClosed || got.CIWorkID != green.ID || got.WorkStatus != model.IssueReview || !strings.Contains(got.Body, "run_get "+red.ID) {
+	if got.State != model.IssueClosed || got.CIWorkID != green.ID || got.WorkStatus != model.IssueReview || !strings.Contains(got.Body, "run_get "+red.ID) || !reflect.DeepEqual(got.LastWorker, released.LastWorker) {
 		t.Fatal("native outcome lost its bounded run summary", got.ID)
 	}
 	stored, err := f.Port.Run(t.Context(), red.ID)
@@ -72,7 +80,7 @@ func checkCIRedKeepsHumanInputs(t *testing.T, f RunFixture) {
 	next := acceptOneRun(t, f, RunCase{ID: "ci-human-red-again"})
 	mustRun(t, f.Port.Finish(t.Context(), a, stateport.RunUpdate{ID: next.ID, Revision: next.Revision, Status: stepmodel.RunFailed, ProjectCI: true}))
 	got := readNativeIssue(t, p, next.Repo)
-	if got.Title != title || got.Lock == nil || before.Lock == nil || *got.Lock != *before.Lock {
+	if got.Title != title || got.Lock == nil || before.Lock == nil || !reflect.DeepEqual(got.Lock, before.Lock) {
 		t.Fatal("failing run lost human title or lock", got.Title, got.Lock)
 	}
 	if got.Occurrences != before.Occurrences+1 || got.CIWorkID != next.ID {
@@ -94,8 +102,13 @@ func checkCIPassedKeepsHumanInputs(t *testing.T, f RunFixture, title string) {
 	green := acceptOneRun(t, f, RunCase{ID: "ci-human-passed"})
 	mustRun(t, f.Port.Finish(t.Context(), a, stateport.RunUpdate{ID: green.ID, Revision: green.Revision, Status: stepmodel.RunPassed, ProjectCI: true}))
 	got := readNativeIssue(t, p, green.Repo)
-	if got.Title != title || got.Lock == nil || before.Lock == nil || *got.Lock != *before.Lock {
-		t.Fatal("passing run lost human title or lock", got.Title, got.Lock)
+	if got.Title != title || got.Lock == nil || before.Lock == nil || got.Lock.EndedAt == nil || got.Lock.Live(got.UpdatedAt) || got.Lock.SecondsLeft != 0 {
+		t.Fatal("passing run lost human title or retained a live lease", got.Title, got.Lock)
+	}
+	retained := got.Lock.Clone()
+	retained.EndedAt, retained.SecondsLeft = nil, before.Lock.SecondsLeft
+	if !reflect.DeepEqual(retained, before.Lock) {
+		t.Fatal("passing run changed human lease metadata", retained, before.Lock)
 	}
 	if got.ID != before.ID || got.State != model.IssueClosed || got.CIWorkID != green.ID || got.Occurrences != before.Occurrences {
 		t.Fatal("passing run did not close the existing native CI issue")

@@ -105,6 +105,7 @@ func execute(t *testing.T, db *sql.DB, statement string) {
 func foreignSchemaFixture(t *testing.T, s *Store, index int, expected *stateport.Options) {
 	t.Helper()
 	if index == 2 {
+		execute(t, s.writer, `DROP TABLE issue_leases`)
 		execute(t, s.writer, `DROP TABLE payloads`)
 		execute(t, s.writer, `DROP INDEX assist_stats_window`)
 		execute(t, s.writer, `DROP INDEX assist_refusal_time`)

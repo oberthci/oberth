@@ -35,6 +35,21 @@ func (s *Store) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id 
 	if err = json.Unmarshal([]byte(body), &v); err != nil {
 		return v, refuse(corrupt, err)
 	}
+	if err = readIssueLease(ctx, tx, &v); err != nil {
+		return v, err
+	}
+	if v.Lock != nil {
+		leaseScope := upstreamIssueScope(scope)
+		leaseScope.sql += " AND id=?"
+		leaseScope.args = append(leaseScope.args, id)
+		work, e := issueWork(ctx, tx, leaseScope, s.options.Clock())
+		if e != nil {
+			return v, e
+		}
+		if lock, ok := work[v.ID]; ok {
+			v.Lock = &lock
+		}
+	}
 	return v, nil
 }
 

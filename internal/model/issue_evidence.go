@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // IssueActivity is a read-time observation, never part of a stored issue.
 type IssueActivity struct {
@@ -14,7 +17,7 @@ type IssueActivity struct {
 	Calls       uint64    `json:"calls,omitempty"`
 }
 
-// AgentsOnline counts connections with an MCP call in the last two minutes.
+// AgentsOnline counts distinct live lease labels or explicitly open sessions.
 type AgentsOnline struct {
 	Count    int            `json:"count"`
 	ByVendor map[string]int `json:"by_vendor"`
@@ -38,6 +41,10 @@ type IssueFinished struct {
 }
 
 func (c *IssueCounts) Add(v IssueCounts) {
+	for _, key := range v.LeaseAgents {
+		c.AddAgent(key)
+	}
+	c.Working += v.Working
 	c.Open += v.Open
 	c.Closed += v.Closed
 	c.Todo += v.Todo
@@ -49,4 +56,12 @@ func (c *IssueCounts) Add(v IssueCounts) {
 	c.Stale += v.Stale
 	c.StaleActive += v.StaleActive
 	c.DeliveryIncomplete = c.DeliveryIncomplete || v.DeliveryIncomplete
+}
+
+func (c *IssueCounts) AddAgent(key string) {
+	if slices.Contains(c.LeaseAgents, key) {
+		return
+	}
+	c.LeaseAgents = append(slices.Clone(c.LeaseAgents), key)
+	c.Agents = len(c.LeaseAgents)
 }

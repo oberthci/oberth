@@ -2,6 +2,7 @@ package store
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,13 +30,11 @@ func TestIssueLockStopsBlockingEditsAtExpiry(t *testing.T) {
 			now := before.Lock.ExpiresAt.Add(tc.offset)
 			s.options.Clock = func() time.Time { return now }
 			got, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "other"}, model.IssuePatch{
-				ID: issue.ID, ExpectedRevision: &issue.Revision, Title: new("updated"),
+				ID: issue.ID, ExpectedRevision: &issue.Revision, WorkStatus: new(model.IssueReview), Title: new("updated"),
 			})
 			if tc.locked {
-				want := "conflict: issue is locked by another actor - Wait for that lock to expire before claiming the issue.\n" +
-					"Next: issue_get with this issue ID to read its lock expiry; after expiry, call issue_lock before editing."
-				if err == nil || err.Error() != want {
-					t.Fatalf("edit before expiry: %v; want %s", err, want)
+				if err == nil || !strings.Contains(err.Error(), "held by owner") {
+					t.Fatalf("edit before expiry: %v", err)
 				}
 				got, err = s.Issue(t.Context(), issue.ID)
 				requireOK(t, err)

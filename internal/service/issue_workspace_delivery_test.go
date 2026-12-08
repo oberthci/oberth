@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -20,11 +21,11 @@ func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
 	seedWorkspacePromotion(t, p, "released", true)
 	page := workspaceRead(t, p, apicontract.IssueListArgs{Milestone: root.ID, Limit: 1})
 	want := model.IssueCounts{Open: 204, Closed: 1, Todo: 68, Landed: 68, Released: 68}
-	if page.Counts != want || page.Total != 204 || page.Finished.Count != 136 || page.Finished.OldestAt == nil {
+	if !reflect.DeepEqual(page.Counts, want) || page.Total != 204 || page.Finished.Count != 136 || page.Finished.OldestAt == nil {
 		t.Fatal(page)
 	}
 	for _, m := range page.Workspace.Milestones {
-		if m.Counts == nil || *m.Counts != want {
+		if m.Counts == nil || !reflect.DeepEqual(*m.Counts, want) {
 			t.Fatal("milestone progress differs", m)
 		}
 	}

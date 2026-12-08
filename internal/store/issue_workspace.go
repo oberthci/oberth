@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -24,6 +25,11 @@ func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Tim
 		out.Counts.Add(c)
 	}
 	out.Counts.DeliveryIncomplete, out.Unassigned.DeliveryIncomplete = incomplete, incomplete
+	l.fillMilestoneCounts(out, groups, incomplete)
+	return out, nil
+}
+
+func (l issueList) fillMilestoneCounts(out *model.IssueWorkspace, groups map[int64]model.IssueCounts, incomplete bool) {
 	for i := range out.Milestones {
 		m := &out.Milestones[i]
 		if m.State == model.IssueClosed || l.filter.WorkspaceMilestone > 0 && m.ID != l.filter.WorkspaceMilestone {
@@ -31,7 +37,7 @@ func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Tim
 		}
 		c := groups[m.ID]
 		c.DeliveryIncomplete = incomplete
-		for _, child := range milestones {
+		for _, child := range out.Milestones {
 			if child.Milestone != nil && *child.Milestone == m.ID {
 				c.Add(groups[child.ID])
 			}
@@ -41,13 +47,16 @@ func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Tim
 		}
 		m.Counts = &c
 	}
-	return out, nil
 }
 
 func (l issueList) workspaceGroups(ctx context.Context, scope issueScope, now time.Time) (map[int64]model.IssueCounts, error) {
 	f := model.IssueFilter{Windows: l.filter.Windows, Milestone: l.filter.WorkspaceMilestone}
 	set, args := issueDeliverySet(scope, f, now, l.delivery)
-	rows, err := l.tx.QueryContext(ctx, `SELECT coalesce(json_extract(value,'$.milestone'),0),state,work_status,count(*),sum(stale) FROM (`+set+`) GROUP BY 1,2,3`, args...)
+	set, args = l.workSet(set, args, now)
+	if l.filter.Working {
+		set = `SELECT * FROM (` + set + `) WHERE working`
+	}
+	rows, err := l.tx.QueryContext(ctx, `SELECT coalesce(json_extract(value,'$.milestone'),0),state,work_status,count(*),sum(stale),sum(working),json_group_array(DISTINCT CASE WHEN working THEN lease_agent END) FROM (`+set+`) GROUP BY 1,2,3`, args...)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -57,13 +66,24 @@ func (l issueList) workspaceGroups(ctx context.Context, scope issueScope, now ti
 		var id int64
 		var state string
 		var status any
-		var n, stale int
-		if err = rows.Scan(&id, &state, &status, &n, &stale); err != nil {
+		var n, stale, working int
+		var agents string
+		if err = rows.Scan(&id, &state, &status, &n, &stale, &working, &agents); err != nil {
 			return nil, databaseError(err)
 		}
 		c := groups[id]
 		value, _ := status.(string)
 		c.Add(issueGroupCounts(state, value, n, stale))
+		c.Working += working
+		var keys []*string
+		if err := json.Unmarshal([]byte(agents), &keys); err != nil {
+			return nil, refuse(corrupt, err)
+		}
+		for _, key := range keys {
+			if key != nil {
+				c.AddAgent(*key)
+			}
+		}
 		groups[id] = c
 	}
 	return groups, databaseError(rows.Err())
@@ -115,6 +135,9 @@ func (l issueList) milestones(ctx context.Context, scope issueScope, id int64) (
 		}
 		if err = json.Unmarshal([]byte(body), &v.Issue); err != nil {
 			return nil, refuse(corrupt, err)
+		}
+		if err = readIssueLease(ctx, l.tx, &v.Issue); err != nil {
+			return nil, err
 		}
 		v.Body, v.History = "", nil
 		out = append(out, v)

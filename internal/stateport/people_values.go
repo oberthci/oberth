@@ -1,7 +1,9 @@
 package stateport
 
 import (
+	"context"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"time"
 )
 
@@ -25,9 +27,14 @@ type Enrollment struct {
 }
 
 type IssueLockRequest struct {
-	ID      int64
-	Owner   string
-	Display model.IssueLockDisplay
+	Agent           string
+	Takeover        bool
+	Release         bool
+	SessionRef      string
+	Repos, Branches []string
+	ID              int64
+	Owner           string
+	Display         model.IssueLockDisplay
 }
 
 type IssueClose struct {
@@ -61,6 +68,7 @@ type IssueScope struct {
 // filter; Offset those of Total newer than the page's newest issue, or than
 // its cursor when the page is empty.
 type IssuePage struct {
+	LeaseAgents        map[string]string
 	DeliveryIncomplete bool
 	Finished           *model.IssueFinished
 	Workspace          *model.IssueWorkspace
@@ -74,4 +82,52 @@ type IssuePage struct {
 type CertificateBinding struct {
 	Fingerprint, SPKI string
 	ExpiresAt         time.Time
+}
+
+func (q IssueLockRequest) Session() model.IssueSession {
+	return (model.IssueSession{Agent: q.Agent, Host: q.Display.Host}).ForActor(q.Owner)
+}
+func (q IssueLockRequest) Validate(a Action) error {
+	if q.Owner == "" || !q.Display.Valid() || !(model.IssueSession{Agent: q.Agent, Host: q.Display.Host}).Valid() {
+		return publicerr.New(publicerr.InvalidInput, "Invalid issue session label.", "Use a valid session label, short host and masked account.", nil)
+	}
+	if q.Takeover && !a.issueLeaseOverride() {
+		return publicerr.New(publicerr.Forbidden, "Takeover needs an admin and reason.", "Ask an administrator to claim with takeover and an audit reason.", nil)
+	}
+	return nil
+}
+func (q IssueLockRequest) Lock(previous *model.IssueLock, now time.Time) *model.IssueLock {
+	acquired := now
+	if previous != nil && previous.HeldBy(q.Session()) && previous.SessionRef == q.SessionRef {
+		acquired = previous.AcquiredAt
+	}
+	return &model.IssueLock{SessionRef: q.SessionRef, Repos: q.Repos, Branches: q.Branches, Agent: q.Session().Agent, Owner: q.Owner, Host: q.Display.Host, Vendor: q.Display.Vendor, Account: q.Display.Account, AcquiredAt: acquired, ExpiresAt: now.Add(model.IssueLeaseDuration)}
+}
+func (q IssueLockRequest) CheckHolder(lock *model.IssueLock, now time.Time) error {
+	if q.Takeover {
+		return nil
+	}
+	return lock.CheckHolder(q.Session(), now)
+}
+
+// SessionEnds observes transport-owned lifecycle state; it never changes durable data.
+type SessionEnds interface{ Ended(string) *time.Time }
+type sessionEndsKey struct{}
+
+func WithSessionEnds(ctx context.Context, ends SessionEnds) context.Context {
+	return context.WithValue(ctx, sessionEndsKey{}, ends)
+}
+func ObserveIssueSession(ctx context.Context, lock *model.IssueLock) {
+	if lock == nil || lock.SessionRef == "" {
+		return
+	}
+	if ends, ok := ctx.Value(sessionEndsKey{}).(SessionEnds); ok && lock.EndedAt == nil {
+		lock.EndedAt = ends.Ended(lock.SessionRef)
+	}
+	if lock.EndedAt != nil {
+		lock.RunLive = false
+		lock.RunID = ""
+		lock.RunState = ""
+		lock.SecondsLeft = 0
+	}
 }

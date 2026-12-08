@@ -40,6 +40,9 @@ func currentSchema() schemaDefinition {
 	}}, 17: {baseline: baseline17, batch: migratePayloads, apply: func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, payloadSchema)
 		return err
+	}}, 18: {baseline: baseline18, batch: migrateIssueLeases, apply: func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, issueLeaseSchema)
+		return err
 	}}}}
 }
 

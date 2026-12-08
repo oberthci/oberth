@@ -1,6 +1,6 @@
 package store
 
-const Schema = 18
+const Schema = 19
 
 const archiveMigration = `
 ALTER TABLE runs ADD COLUMN archive_generation INTEGER NOT NULL DEFAULT 0;
@@ -36,4 +36,18 @@ const baseline16 = baseline15 + assistFailureIndex
 
 const baseline17 = baseline16 + assistStatsIndexes
 
-const baseline = baseline17 + payloadSchema
+const baseline18 = baseline17 + payloadSchema
+
+const issueLeaseSchema = `CREATE TABLE issue_leases (
+ issue_id INTEGER PRIMARY KEY REFERENCES issues(id) ON DELETE CASCADE,
+ value TEXT NOT NULL,
+ released INTEGER NOT NULL,
+ observed INTEGER NOT NULL,
+ agent TEXT GENERATED ALWAYS AS (json_extract(value,'$.agent')) VIRTUAL,
+ host TEXT GENERATED ALWAYS AS (coalesce(json_extract(value,'$.host'),'')) VIRTUAL
+);
+CREATE INDEX issue_lease_observation ON issue_leases(issue_id) WHERE observed=1;
+CREATE INDEX issue_lease_session ON issue_leases(agent,host) WHERE released=0 AND observed=1;
+`
+
+const baseline = baseline18 + issueLeaseSchema

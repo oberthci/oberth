@@ -44,6 +44,9 @@ func checkImportEditBudget(t *testing.T, p *peopleFixture, appendText bool) {
 		t.Fatal(err)
 	}
 	room := model.IssueBytes - len(raw)
+	if appendText {
+		room -= len(`\n\n[owner@]\n`)
+	}
 	if room <= 0 {
 		t.Fatal("fixture has no edit room")
 	}

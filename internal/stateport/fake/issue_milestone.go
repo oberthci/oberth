@@ -1,6 +1,7 @@
 package fake
 
 import (
+	"context"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -62,13 +63,15 @@ func (m *runMemory) milestoneTransition(v model.Issue, action string) error {
 	return nil
 }
 
-func (m *runMemory) editIssue(v model.Issue, p model.IssuePatch, a stateport.Action, now time.Time) (model.Issue, error) {
+func (m *runMemory) editIssue(ctx context.Context, v model.Issue, p model.IssuePatch, a stateport.Action) (model.Issue, error) {
+	now := m.now
 	v = v.Clone()
 	if p.ExpectedRevision != nil && *p.ExpectedRevision != v.Revision {
 		return v, runProblem(publicerr.Conflict)
 	}
-	if locked(v, a.Actor, now) {
-		return v, runProblem(publicerr.Conflict)
+	observed := m.withIssueWork(ctx, v, stateport.IssueScope{Global: true}, now)
+	if err := checkIssueWorkEdit(observed, p, a, now); err != nil {
+		return v, err
 	}
 	if err := m.milestoneAccess(a, p.Milestone); err != nil {
 		return v, err
@@ -86,15 +89,46 @@ func (m *runMemory) editIssue(v model.Issue, p model.IssuePatch, a stateport.Act
 	if v.Title == "" {
 		return v, runProblem(publicerr.InvalidInput)
 	}
-	v.Revision++
-	v.UpdatedAt = now
-	if v.Lock != nil && v.Lock.Owner == a.Actor {
-		v.Lock.ExpiresAt = now.Add(5 * time.Minute)
-	}
+	return m.finishIssueEdit(v, p, a)
+}
 
+func (m *runMemory) finishIssueEdit(v model.Issue, p model.IssuePatch, a stateport.Action) (model.Issue, error) {
+	now := m.now
+	if jsonValue(v) == jsonValue(m.issues[v.ID]) {
+		kind := model.EventIssueLeased
+		if p.ReleasesLease() && v.Release(now) {
+			kind = model.EventIssueReleased
+		} else if !a.RenewLease(&v, now) {
+			return v, noRunChange{}
+		}
+		a.LeaseOnly(kind)
+	} else {
+		v.Revision++
+		v.UpdatedAt = now
+		if p.ReleasesLease() && v.Release(now) {
+			if err := m.appendEvents(a.LeaseEvent(v, model.EventIssueReleased)); err != nil {
+				return v, err
+			}
+		} else {
+			a.RenewLease(&v, now)
+		}
+	}
+	if v.Lock != nil && v.Lock.HeldBy(a.IssueSession.ForActor(a.Actor)) {
+		m.renewIssueLease(v.Lock.Session(), now, v.Lock.SessionRef)
+	}
 	return v, nil
 }
 
 func (m *runMemory) inWorkspace(v model.Issue, q model.IssueFilter) bool {
 	return (!q.Unassigned || v.Milestone == nil) && (q.Milestone == 0 || m.inMilestone(v, q.Milestone))
+}
+
+func checkIssueWorkEdit(v model.Issue, p model.IssuePatch, a stateport.Action, now time.Time) error {
+	if p.WorkStatus == nil {
+		return nil
+	}
+	if v.State == model.IssueClosed {
+		return nil
+	}
+	return a.CheckWorkHolder(v.Lock, now)
 }

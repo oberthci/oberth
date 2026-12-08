@@ -21,6 +21,7 @@ func backupTables() map[string]bool {
 		"protocol":            true,  // Essential: server schema and identity.
 		"upstreams":           true,  // Essential: forge registrations.
 		"repositories":        true,  // Essential: repository registrations.
+		"issue_leases":        true,  // Essential: current and last issue workers.
 		"issues":              true,  // Essential: issues, history and comments.
 		"keys":                true,  // Essential: accounts and SSH identities.
 		"credentials":         true,  // Essential: authenticated sessions.
@@ -202,7 +203,12 @@ func (b tableBackup) copy(ctx context.Context, name string) error {
 			return databaseError(err)
 		}
 	}
-	rows, err := b.source.QueryContext(ctx, `SELECT * FROM "`+name+`"`)
+	query := `SELECT * FROM "` + name + `"`
+	if name == "issue_leases" {
+		// Generated session columns are reconstructed from the stored metadata.
+		query = `SELECT issue_id,value,released,observed FROM issue_leases`
+	}
+	rows, err := b.source.QueryContext(ctx, query)
 	if err != nil {
 		return databaseError(err)
 	}

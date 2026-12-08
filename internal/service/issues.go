@@ -25,7 +25,7 @@ func (s *Service) issue(ctx context.Context, a actor.Actor, id int64) (model.Iss
 	if isMissing(err) {
 		return model.Issue{}, refuse(issueMissing)
 	}
-	return v, err
+	return publicIssueLease(v, a), err
 }
 func issueReadScope(a actor.Actor) stateport.IssueScope {
 	scope := a.Scope
@@ -64,7 +64,8 @@ func issueWindow(raw string, fallback time.Duration, field string) (time.Duratio
 
 // withoutExpiredLock observes an expired lock as absent; it never writes.
 func withoutExpiredLock(v model.Issue, now time.Time) model.Issue {
-	if v.Lock != nil && !now.Before(v.Lock.ExpiresAt) {
+	if v.Lock != nil && !v.Lock.Live(now) {
+		v.LastWorker = v.Lock
 		v.Lock = nil
 	}
 	return v
@@ -127,6 +128,7 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		q.Repo = r.Canonical
 	}
 	f := model.IssueFilter{Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Stale: q.Stale, ExcludeStale: q.ExcludeStale, Before: q.Before, After: q.After, Limit: q.Limit}
+	f.Working = q.Working
 	f.Unassigned = q.Unassigned
 	f.Workspace, f.WorkspaceMilestone = q.Workspace, q.WorkspaceMilestone
 	if f.Limit == 0 {
@@ -143,11 +145,7 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 	return bounded(func(ctx context.Context) (apicontract.IssuePage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "issue_list"}, func(ctx context.Context, a actor.Actor) (apicontract.IssuePage, error) {
 			scope := selectedIssueScope(a, selected)
-			page, err := s.issuePage(ctx, scope, f)
-			if presence := apicontract.Presence(ctx); presence != nil {
-				agents := presence.Online(a, s.c.Now())
-				page.Agents = &agents
-			}
+			page, err := s.issuePage(ctx, scope, f, a)
 			return page, err
 		})
 	}), nil
@@ -170,17 +168,38 @@ func selectedIssueScope(a actor.Actor, selected []string) stateport.IssueScope {
 
 // issuePage returns metadata rows with their totals; each cursor is offered
 // only when issues lie beyond the page in its direction.
-func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f model.IssueFilter) (apicontract.IssuePage, error) {
+func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f model.IssueFilter, a actor.Actor) (apicontract.IssuePage, error) {
 	page, err := s.c.People.Issues.ScopedIssues(ctx, scope, f)
 	out := apicontract.IssuePage{Issues: []model.Issue{}, Counts: page.Counts, Total: page.Total, Offset: page.Offset, Finished: page.Finished, Workspace: page.Workspace, DeliveryIncomplete: page.DeliveryIncomplete}
 	if err != nil {
 		return out, err
 	}
 	now := s.c.Now()
+	agents := page.LeaseAgents
+	if agents == nil {
+		agents = map[string]string{}
+	}
+	presence := apicontract.Presence(ctx)
+	if sessions, ok := presence.(interface {
+		LiveAgents(actor.Actor, time.Time) map[string]string
+	}); ok {
+		for key, vendor := range sessions.LiveAgents(a, now) {
+			agents[key] = vendor
+		}
+	}
+	online := model.AgentsOnline{ByVendor: map[string]int{}}
+	for _, vendor := range agents {
+		online.Count++
+		if vendor == "" {
+			vendor = "other"
+		}
+		online.ByVendor[vendor]++
+	}
+	out.Agents = &online
 	for _, v := range page.Issues {
 		v.Body = ""
 		v.History = nil
-		out.Issues = append(out.Issues, withoutExpiredLock(v, now))
+		out.Issues = append(out.Issues, withoutExpiredLock(publicIssueLease(v, a), now))
 	}
 	if n := len(out.Issues); n > 0 {
 		if page.Offset > 0 {
@@ -218,7 +237,7 @@ func (s *Service) PrepareIssueCreate(ctx context.Context, c apicontract.Caller, 
 		}
 		issue.Upstream = upstream
 		v, err := s.c.People.Issues.CreateIssue(ctx, s.peopleAction(a, "issue.created", q.Reason, ""), issue)
-		return issueResult(v), err
+		return issueResult(v, a), err
 	}), nil
 }
 func issueScope(a actor.Actor, upstream string) error {
@@ -230,11 +249,13 @@ func issueScope(a actor.Actor, upstream string) error {
 	}
 	return nil
 }
-func issueResult(v model.Issue) apicontract.IssueResult {
+func issueResult(v model.Issue, a actor.Actor) apicontract.IssueResult {
+	v = publicIssueLease(v, a)
 	return apicontract.IssueResult{ID: v.ID, State: v.State, UpdatedAt: &v.UpdatedAt, Occurrences: v.Occurrences, Issue: &v}
 }
 func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, q apicontract.IssueUpdateArgs) (apicontract.Call[apicontract.IssueResult], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_update")
+	e = errors.Join(e, issueSessionError(q.Agent, q.Host))
 	if e != nil {
 		return nil, e
 	}
@@ -266,12 +287,15 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 				return apicontract.IssueResult{}, err
 			}
 		}
-		v, err := s.c.People.Issues.UpdateIssue(ctx, s.peopleAction(a, "issue.updated", q.Reason, ""), p)
-		return issueResult(v), err
+		fact := s.issueSessionAction(a, model.IssueSession{Agent: q.Agent, Host: q.Host}, q.Reason, "")
+		fact.LeaseSession = c.LeaseSession
+		v, err := s.c.People.Issues.UpdateIssue(ctx, fact, p)
+		return issueResult(v, a), err
 	}), nil
 }
 func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, q apicontract.IssueAppendArgs) (apicontract.Call[apicontract.IssueResult], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_append")
+	e = errors.Join(e, issueSessionError(q.Agent, q.Host))
 	if e != nil {
 		return nil, e
 	}
@@ -280,9 +304,12 @@ func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, 
 		if err != nil {
 			return apicontract.IssueResult{}, err
 		}
-		body := v.Body + q.Text
-		v, err = s.c.People.Issues.UpdateIssue(ctx, s.peopleAction(a, "issue.updated", q.Reason, v.Repo), model.IssuePatch{ID: q.ID, ExpectedRevision: &v.Revision, Body: &body})
-		out := issueResult(v)
+		session := (model.IssueSession{Agent: q.Agent, Host: q.Host}).ForActor(a.Identity)
+		body := v.Body + "\n\n[" + session.Agent + "@" + session.Host + "]\n" + q.Text
+		fact := s.issueSessionAction(a, model.IssueSession{Agent: q.Agent, Host: q.Host}, q.Reason, v.Repo)
+		fact.LeaseSession = c.LeaseSession
+		v, err = s.c.People.Issues.UpdateIssue(ctx, fact, model.IssuePatch{ID: q.ID, ExpectedRevision: &v.Revision, Body: &body})
+		out := issueResult(v, a)
 		out.AppendedBytes = len(q.Text)
 		return out, err
 	}), nil
@@ -291,6 +318,7 @@ func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, 
 type issueAction struct {
 	ID             int64
 	Action, Reason string
+	Session        model.IssueSession
 }
 
 // ciIssueClose admits the one change a person makes to a CI issue: an
@@ -309,6 +337,7 @@ func ciIssueClose(a actor.Actor, q issueAction) error {
 
 func (s *Service) issueTransition(ctx context.Context, c apicontract.Caller, q issueAction) (apicontract.Call[apicontract.IssueResult], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, q.Action)
+	e = errors.Join(e, issueSessionError(q.Session.Agent, q.Session.Host))
 	if e != nil {
 		return nil, e
 	}
@@ -326,7 +355,7 @@ func (s *Service) issueTransition(ctx context.Context, c apicontract.Caller, q i
 			}
 		}
 		request := stateport.IssueClose{ID: q.ID, Revision: v.Revision, WorkID: v.CIWorkID}
-		fact := s.peopleAction(a, "issue.updated", q.Reason, v.Repo)
+		fact := s.issueSessionAction(a, q.Session, q.Reason, v.Repo)
 		switch q.Action {
 		case "issue_close":
 			err = s.c.People.Issues.CloseIssue(ctx, fact, request)
@@ -342,24 +371,29 @@ func (s *Service) issueTransition(ctx context.Context, c apicontract.Caller, q i
 			return apicontract.IssueResult{ID: q.ID, Deleted: true}, nil
 		}
 		v, err = s.issue(ctx, a, q.ID)
-		return issueResult(v), err
+		return issueResult(v, a), err
 	}), nil
 }
 func (s *Service) PrepareIssueClose(ctx context.Context, c apicontract.Caller, q apicontract.IssueCloseArgs) (apicontract.Call[apicontract.IssueResult], error) {
-	return s.issueTransition(ctx, c, issueAction{q.ID, "issue_close", q.Reason})
+	return s.issueTransition(ctx, c, issueAction{ID: q.ID, Action: "issue_close", Reason: q.Reason, Session: model.IssueSession{Agent: q.Agent, Host: q.Host}})
 }
 func (s *Service) PrepareIssueReopen(ctx context.Context, c apicontract.Caller, q apicontract.IssueReopenArgs) (apicontract.Call[apicontract.IssueResult], error) {
-	return s.issueTransition(ctx, c, issueAction{q.ID, "issue_reopen", q.Reason})
+	return s.issueTransition(ctx, c, issueAction{ID: q.ID, Action: "issue_reopen", Reason: q.Reason})
 }
 func (s *Service) PrepareIssueDelete(ctx context.Context, c apicontract.Caller, q apicontract.IssueDeleteArgs) (apicontract.Call[apicontract.IssueResult], error) {
-	return s.issueTransition(ctx, c, issueAction{q.ID, "issue_delete", q.Reason})
+	return s.issueTransition(ctx, c, issueAction{ID: q.ID, Action: "issue_delete", Reason: q.Reason})
 }
 func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q apicontract.IssueLockArgs) (apicontract.Call[model.IssueLock], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_lock")
+	e = errors.Join(e, issueSessionError(q.Agent, q.Host))
 	if e != nil {
 		return nil, e
 	}
 	if _, e = s.issue(ctx, a, q.ID); e != nil {
+		return nil, e
+	}
+	q, e = s.issueLeaseMappings(ctx, a, q)
+	if e != nil {
 		return nil, e
 	}
 	display := model.IssueLockDisplay{Vendor: c.AgentVendor, Host: q.Host, Account: q.Account}
@@ -367,13 +401,20 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 		return nil, bad("lock display identity")
 	}
 	return bounded(func(ctx context.Context) (model.IssueLock, error) {
-		err := s.c.People.Issues.ChangeIssueLock(ctx, s.peopleAction(a, "issue.updated", q.Reason, ""), stateport.IssueLockRequest{ID: q.ID, Owner: a.Identity, Display: display})
+		kind := string(model.EventIssueLeased)
+		if q.Release {
+			kind = string(model.EventIssueReleased)
+		}
+		err := s.c.People.Issues.ChangeIssueLock(ctx, s.peopleAction(a, kind, q.Reason, ""), stateport.IssueLockRequest{ID: q.ID, Owner: a.Identity, Agent: q.Agent, Takeover: q.Takeover, Release: q.Release, SessionRef: c.LeaseSession, Repos: q.Repos, Branches: q.Branches, Display: display})
 		if err != nil {
 			return model.IssueLock{}, err
 		}
 		v, err := s.issue(ctx, a, q.ID)
 		if err != nil {
 			return model.IssueLock{}, err
+		}
+		if q.Release {
+			return model.IssueLock{}, nil
 		}
 		if v.Lock == nil {
 			return model.IssueLock{}, refuse(unavailable)

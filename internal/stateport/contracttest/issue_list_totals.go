@@ -1,6 +1,7 @@
 package contracttest
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -97,7 +98,7 @@ func checkIssueListCounts(t *testing.T, f AdministrationFixture) {
 		{"query", "origin", model.IssueFilter{Query: "NEEDLE"}, model.IssueCounts{Open: 1, Active: 1, Stale: 1, StaleActive: 1}},
 		{"state, status and stale choices do not narrow counts", "origin", model.IssueFilter{State: "closed", WorkStatus: model.IssueReview, Stale: true}, all},
 	} {
-		if got := listIssues(t, f, test.upstream, test.filter).Counts; got != test.counts {
+		if got := listIssues(t, f, test.upstream, test.filter).Counts; !reflect.DeepEqual(got, test.counts) {
 			t.Errorf("%s: counts %+v, want %+v", test.name, got, test.counts)
 		}
 	}

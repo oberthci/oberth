@@ -28,6 +28,7 @@ func (s *Store) CreateIssue(ctx context.Context, action stateport.Action, issue 
 	issue.ID = 0
 	issue.Revision = 1
 	issue.Lock = nil
+	issue.LastWorker = nil
 	issue.State = model.IssueOpen
 	issue.WorkStatus = model.IssueTodo
 	issue.Occurrences = 1
@@ -59,7 +60,8 @@ func readIssue(ctx context.Context, tx *sql.Tx, id int64) (model.Issue, error) {
 	if err := json.Unmarshal([]byte(body), &issue); err != nil {
 		return issue, refuse(corrupt, err)
 	}
-	return issue, nil
+	err := readIssueLease(ctx, tx, &issue)
+	return issue, err
 }
 
 func (s *Store) saveIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, insert bool) error {
@@ -72,7 +74,7 @@ func (s *Store) saveIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, i
 		return err
 	}
 	query := `UPDATE issues SET revision=?,upstream=?,repo=?,state=?,value=? WHERE id=?`
-	args := []any{issue.Revision, issue.Upstream, issue.Repo, issue.State, encode(*issue), issue.ID}
+	args := []any{issue.Revision, issue.Upstream, issue.Repo, issue.State, encode(issue.Content()), issue.ID}
 	if insert {
 		query = `INSERT INTO issues(revision,upstream,repo,state,value,id) VALUES(?,?,?,?,?,?)`
 	}
@@ -81,7 +83,7 @@ func (s *Store) saveIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, i
 	}
 	s.noteIssueWrite(issue.ID)
 	s.noteChange(stateport.Change{Repository: issue.Repo, Upstream: issue.Upstream})
-	return nil
+	return s.saveIssueLease(ctx, tx, *issue)
 }
 
 func (s *Store) Issue(ctx context.Context, id int64) (model.Issue, error) {
@@ -102,63 +104,116 @@ func (s *Store) UpdateIssue(ctx context.Context, action stateport.Action, patch 
 		return model.Issue{}, err
 	}
 	var issue model.Issue
-	err := s.change(ctx, mutation{action.Actor, "issue.update", "issue", formatID(patch.ID), nil}, func(tx *sql.Tx) error {
+	err := s.change(ctx, mutation{action.Actor, "issue.update", "issue", formatID(patch.ID), map[string]string{"reason": action.Reason}}, func(tx *sql.Tx) error {
 		var err error
-		issue, err = readIssue(ctx, tx, patch.ID)
-		if err != nil {
-			return err
-		}
-		now := s.options.Clock().UTC()
-		if err := requireIssueEdit(issue, patch, action.Actor, now); err != nil {
-			return err
-		}
-		before := encode(issue)
-		graphChanged := patch.ChangesMilestone(issue)
-		if err := requireMilestoneAccess(ctx, tx, action, patch.Milestone); err != nil {
-			return err
-		}
-		issue, err = patch.ApplyWorkspace(applyIssuePatch(issue, patch))
-		if err != nil {
-			return err
-		}
-		if graphChanged {
-			if err := checkIssueMilestone(ctx, tx, issue); err != nil {
-				return err
-			}
-		}
-		if encode(issue) == before {
-			return unchanged{}
-		}
-		issue, err = finishIssueEdit(issue, action.Actor, now)
-		if err != nil {
-			return err
-		}
-		action.ObserveIssue(issue)
-		return s.saveIssue(ctx, tx, &issue, false)
+		issue, err = s.updateIssue(ctx, tx, issueEdit{action, patch})
+		return err
 	}, action.Events...)
 	return issue, err
 }
 
-// stateport.IssueLockRequest acquires or renews a lock; locks expire after five minutes.
+func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (model.Issue, error) {
+	var issue model.Issue
+	action, patch := edit.action, edit.patch
+	var err error
+	issue, err = readIssue(ctx, tx, patch.ID)
+	if err != nil {
+		return issue, err
+	}
+	now := s.options.Clock().UTC()
+	if err := s.checkIssueEdit(ctx, tx, issue, issueEdit{action, patch}); err != nil {
+		return issue, err
+	}
+	before := encode(issue)
+	graphChanged := patch.ChangesMilestone(issue)
+	if err := requireMilestoneAccess(ctx, tx, action, patch.Milestone); err != nil {
+		return issue, err
+	}
+	issue, err = patch.ApplyWorkspace(applyIssuePatch(issue, patch))
+	if err != nil {
+		return issue, err
+	}
+	if graphChanged {
+		if err := checkIssueMilestone(ctx, tx, issue); err != nil {
+			return issue, err
+		}
+	}
+	if encode(issue) == before {
+		return s.saveUnchangedIssue(ctx, tx, issue, edit)
+	}
+	issue, err = finishIssueEdit(issue, now)
+	if err != nil {
+		return issue, err
+	}
+	action.RenewLease(&issue, now)
+	if patch.ReleasesLease() {
+		if err := s.releaseIssueLease(ctx, tx, &issue, action); err != nil {
+			return issue, err
+		}
+	}
+	if err := s.renewEditedIssue(ctx, tx, issue, action.IssueSession.ForActor(action.Actor)); err != nil {
+		return issue, err
+	}
+	action.ObserveIssue(issue)
+	return issue, s.saveIssue(ctx, tx, &issue, false)
+}
 
+func (s *Store) saveUnchangedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) (model.Issue, error) {
+	action := edit.action
+	kind := model.EventIssueLeased
+	if edit.patch.ReleasesLease() && issue.Release(s.options.Clock()) {
+		kind = model.EventIssueReleased
+	} else {
+		if !action.RenewLease(&issue, s.options.Clock()) {
+			return issue, unchanged{}
+		}
+		if err := s.renewIssueLease(ctx, tx, issue); err != nil {
+			return issue, err
+		}
+	}
+	action.LeaseOnly(kind)
+	action.ObserveIssue(issue)
+	return issue, s.saveIssueLease(ctx, tx, issue)
+}
+
+// ChangeIssueLock explicitly acquires or renews the session's issue set.
 func (s *Store) ChangeIssueLock(ctx context.Context, action stateport.Action, request stateport.IssueLockRequest) error {
 	action.Events = slices.Clone(action.Events)
-	if request.Owner == "" || !request.Display.Valid() {
-		return refuse(invalid, nil)
+	if err := request.Validate(action); err != nil {
+		return err
 	}
-	return s.change(ctx, mutation{action.Actor, "issue.lock", "issue", formatID(request.ID), request}, func(tx *sql.Tx) error {
+	details := map[string]any{"request": request, "reason": action.Reason}
+	return s.change(ctx, mutation{action.Actor, "issue.lock", "issue", formatID(request.ID), details}, func(tx *sql.Tx) error {
 		issue, err := readIssue(ctx, tx, request.ID)
 		if err != nil {
 			return err
 		}
 		now := s.options.Clock().UTC()
-		if issue.Lock != nil && issue.Lock.Owner != request.Owner && issue.Lock.ExpiresAt.After(now) {
-			return refuse(lockHeld, nil)
+		work, err := issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
+		if err != nil {
+			return err
 		}
-		issue.Lock = &model.IssueLock{Owner: request.Owner, AcquiredAt: now, ExpiresAt: now.Add(5 * time.Minute),
-			Vendor: request.Display.Vendor, Host: request.Display.Host, Account: request.Display.Account}
+		lock := work[issue.ID]
+		if err := request.CheckHolder(&lock, now); err != nil {
+			return err
+		}
+		if request.Takeover {
+			details["previous"] = issue.Lock
+		}
+		if request.Release {
+			if issue.Lock == nil {
+				return unchanged{}
+			}
+			issue.Release(now)
+		} else {
+			issue.Lock = request.Lock(issue.Lock, now)
+			issue.LastWorker = nil
+			if err = s.renewIssueLease(ctx, tx, issue); err != nil {
+				return err
+			}
+		}
 		action.ObserveIssue(issue)
-		return s.saveIssue(ctx, tx, &issue, false)
+		return s.saveIssueLease(ctx, tx, issue)
 	}, action.Events...)
 }
 
@@ -173,11 +228,21 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 			return refuse(issueChanged, nil)
 		}
 		now := s.options.Clock().UTC()
-		if issue.Lock != nil && issue.Lock.ExpiresAt.After(now) && issue.Lock.Owner != action.Actor {
-			return refuse(lockHeld, nil)
+		if issue.State != model.IssueClosed {
+			work, err := issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
+			if err != nil {
+				return err
+			}
+			lock := work[issue.ID]
+			if err := action.CheckWorkHolder(&lock, now); err != nil {
+				return err
+			}
 		}
 		if issue.State == model.IssueClosed {
 			return unchanged{}
+		}
+		if err := s.releaseIssueLease(ctx, tx, &issue, action); err != nil {
+			return err
 		}
 		issue.State = model.IssueClosed
 		issue.ClosedAt = &now
@@ -188,14 +253,33 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 	}, action.Events...)
 }
 
-func requireIssueEdit(issue model.Issue, patch model.IssuePatch, actor string, now time.Time) error {
-	if issue.Lock != nil && issue.Lock.ExpiresAt.After(now) && issue.Lock.Owner != actor {
-		return refuse(lockHeld, nil)
-	}
-	if patch.ExpectedRevision != nil && *patch.ExpectedRevision != issue.Revision {
+type issueEdit struct {
+	action stateport.Action
+	patch  model.IssuePatch
+}
+
+func (s *Store) checkIssueEdit(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) error {
+	if edit.patch.ExpectedRevision != nil && *edit.patch.ExpectedRevision != issue.Revision {
 		return refuse(issueChanged, nil)
 	}
-	return nil
+	if edit.patch.WorkStatus == nil {
+		return nil
+	}
+	work, err := issueWork(ctx, tx, issueLeaseScope(issue.ID), s.options.Clock())
+	if err != nil {
+		return err
+	}
+	lock := work[issue.ID]
+	if issue.State == model.IssueClosed {
+		return nil
+	}
+	return edit.action.CheckWorkHolder(&lock, s.options.Clock())
+}
+func (s *Store) renewEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, session model.IssueSession) error {
+	if issue.Lock == nil || !issue.Lock.HeldBy(session) {
+		return nil
+	}
+	return s.renewIssueLease(ctx, tx, issue)
 }
 
 func applyIssuePatch(issue model.Issue, patch model.IssuePatch) model.Issue {
@@ -232,8 +316,8 @@ func (s *Store) ReopenIssue(ctx context.Context, action stateport.Action, reques
 			return unchanged{}
 		}
 		now := s.options.Clock().UTC()
-		if issue.Lock != nil && issue.Lock.Owner != action.Actor && issue.Lock.ExpiresAt.After(now) {
-			return refuse(lockHeld, nil)
+		if err := s.releaseIssueLease(ctx, tx, &issue, action); err != nil {
+			return err
 		}
 		issue.State = model.IssueOpen
 		issue.ReopenedAt = &now
@@ -262,7 +346,7 @@ func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, reques
 		if issue.Revision != request.Revision {
 			return refuse(issueChanged, nil)
 		}
-		if issue.Lock != nil && issue.Lock.Owner != action.Actor && issue.Lock.ExpiresAt.After(s.options.Clock()) {
+		if issue.State != model.IssueClosed && issue.Lock != nil && issue.Lock.Owner != action.Actor && issue.Lock.ExpiresAt.After(s.options.Clock()) {
 			return refuse(lockHeld, nil)
 		}
 		if err := checkMilestoneDelete(ctx, tx, issue); err != nil {
@@ -277,14 +361,18 @@ func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, reques
 	}, action.Events...)
 }
 
-func finishIssueEdit(issue model.Issue, actor string, now time.Time) (model.Issue, error) {
+func finishIssueEdit(issue model.Issue, now time.Time) (model.Issue, error) {
 	if issue.Title == "" {
 		return issue, refuse(invalid, nil)
 	}
 	issue.Revision++
 	issue.UpdatedAt = now
-	if issue.Lock != nil && issue.Lock.Owner == actor {
-		issue.Lock.ExpiresAt = now.Add(5 * time.Minute)
-	}
 	return issue, nil
+}
+
+func (s *Store) releaseIssueLease(ctx context.Context, tx *sql.Tx, issue *model.Issue, action stateport.Action) error {
+	if !issue.Release(s.options.Clock().UTC()) {
+		return nil
+	}
+	return s.writeEvents(ctx, tx, action.LeaseEvent(*issue, model.EventIssueReleased))
 }

@@ -86,7 +86,7 @@ func TestVocabulariesGrantNothingAtZero(t *testing.T) {
 	vocabulary(t, []RunTrigger{TriggerBranch, TriggerPromotion, TriggerSchedule, TriggerTag})
 	vocabulary(t, []PublicationStatus{PublicationPending, PublicationDelivered, PublicationFailed, PublicationAbandoned})
 	vocabulary(t, []PromotionStatus{PromotionPending, PromotionPassed, PromotionFailed, PromotionInterrupted})
-	vocabulary(t, []EventKind{EventIssueUpdated, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventPublicationFailed, EventRunUpdated})
+	vocabulary(t, []EventKind{EventIssueLeased, EventIssueReleased, EventIssueUpdated, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventPublicationFailed, EventRunUpdated})
 	vocabulary(t, []IssueKind{IssueManual, IssueCI})
 	vocabulary(t, []IssueState{IssueOpen, IssueClosed})
 	vocabulary(t, []IssueWorkStatus{IssueTodo, IssueActive, IssueWaiting, IssueReview})
