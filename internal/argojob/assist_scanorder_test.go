@@ -173,3 +173,38 @@ func (p *scanOrderPods) value(ctx context.Context, q ExecRequest) (any, error) {
 		return nil, fmt.Errorf("unexpected operation %s", op)
 	}
 }
+
+func TestAssistConflictPreflightAfterRevertedPatch(t *testing.T) {
+	f, transport, b := scanOrderHolds(t, true)
+	// The accepted fix was subsequently reverted, but this sibling received it
+	// before holding. Its next edit must conflict with the now-original tree.
+	previous := assistpatch.File{Data: []byte("a fix\n")}.Stamp()
+	capture := transport.captures[b.PodName]
+	change := capture.Changes["a"]
+	change.Before = previous
+	capture.Changes["a"] = change
+	capture.Delivered = map[string]assistpatch.Stamp{"a": previous}
+	transport.captures[b.PodName] = capture
+	reverted, err := assistpatch.Empty().Fold(2, assistpatch.Capture{}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = f.e.patches.With(t.Context(), b.RunID, func(s *assistpatch.State, _ bool) error { *s = reverted; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := f.runs.Run(t.Context(), b.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Assistance.Patch = reverted.Metadata
+	f.runs.SeedRun(r)
+	transport.ops = nil
+	transport.quiesce = func(context.Context) error {
+		return holdProcessFailure("hold process scan unavailable", "forced procfs read failure")
+	}
+	err = f.fold(t, b)
+	if err == nil || publicerr.Classify(err).Reason() != "patch conflicts with earlier fix" || !reflect.DeepEqual(transport.ops, []string{"preview"}) {
+		t.Fatal("empty overlay hid a stale-preimage conflict", err, transport.ops)
+	}
+}

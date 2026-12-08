@@ -262,7 +262,7 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 // leaves that existing check in charge.
 func (e *Executor) patchCaptureCycle(ctx context.Context, q HoldResumeRequest, r stateport.Run, s assistpatch.State) (model.AssistCycle, error) {
 	cycle, err := e.config.Runs.AssistCycle(ctx, patchCycleQuery(q))
-	if err != nil || cycle.Patch.State == "sealed" || len(s.Overlay) == 0 {
+	if err != nil || cycle.Patch.State == "sealed" || s.Metadata.Version == 0 {
 		return cycle, err
 	}
 	var capture assistpatch.Capture
