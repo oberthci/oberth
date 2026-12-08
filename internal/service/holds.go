@@ -96,6 +96,13 @@ func selectHold(r stateport.Run, rows []model.LiveHold, step string) (model.Live
 	selected := selectedHoldRows(rows, step)
 	if len(selected) == 0 {
 		if step != "" && len(rows) > 0 {
+			history, err := s.c.HoldStore.AssistHistory(ctx, r.ID, 0, 1)
+			if err != nil {
+				return model.LiveHold{}, err
+			}
+			if outcome := history.StepOutcomes[step]; outcome != "" && outcome != "open" {
+				return model.LiveHold{}, refuse(holdInactive)
+			}
 			return model.LiveHold{}, refuse(holdStepMissing)
 		}
 		return model.LiveHold{}, refuse(holdInactive)

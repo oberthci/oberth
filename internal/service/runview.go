@@ -70,7 +70,7 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	}
 	start := min(q.Offset, len(steps))
 	end := start + min(pageLimit(q.Limit, 100), len(steps)-start)
-	r.Steps = steps[start:end]
+	r.Steps = steps
 	if end < len(steps) {
 		r.NextStepOffset = &end
 	}
@@ -81,6 +81,8 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if err = s.cyclePage(ctx, r, q, &record); err != nil {
 		return apicontract.RunRecord{}, err
 	}
+	// Project the full current hold before restricting the visible step page.
+	record.Steps = record.Steps[start:end]
 	usage, err := s.c.Logs.Usage(ctx, r)
 	if err != nil {
 		return record, err
