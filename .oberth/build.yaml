@@ -71,8 +71,7 @@ spec:
           - {name: release-bytes-build, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: build-bytes}]}}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
           - {name: auxiliary, template: auxiliary, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded'}
-          - {name: ui-compile, template: ui-compile, depends: prepare-base.Succeeded}
-          - {name: ui, template: ui, depends: 'ui-compile.Succeeded && lint-and-guards-pass.Succeeded'}
+          - {name: ui, template: ui, depends: lint-and-guards-pass.Succeeded}
           - {name: test-coverage, template: test-coverage, depends: 'cmd-0 && cmd-1 && cmd-2 && cmd-3 && installer-0 && installer-1 && gitcache && store-0 && store-1 && api && runtime && service && release-tests && rest'}
     - name: go
       inputs:
@@ -148,10 +147,10 @@ spec:
           - {name: GOLANGCI_LINT_CACHE, value: /cache/golangci-lint}
           - {name: GOTMPDIR, value: /tmp}
           - {name: TMPDIR, value: /tmp}
-          - {name: GOMEMLIMIT, value: 3GiB}
+          - {name: GOMEMLIMIT, value: 4GiB}
           - {name: GOGC, value: '50'}
           - {name: GOMAXPROCS, value: '4'}
-        resources: {requests: {cpu: '2', memory: 5Gi}, limits: {cpu: '4', memory: 5Gi}}
+        resources: {requests: {cpu: '2', memory: 5600Mi}, limits: {cpu: '4', memory: 5600Mi}}
     - name: prepare-base
       inputs:
         artifacts: *source-artifacts
@@ -175,7 +174,6 @@ spec:
           - |
             mkdir -p "$GOTMPDIR"
             bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$RELEASE_SHARED/git"
-            python3 -I .oberth/gate.py prepare
     - name: shard
       inputs:
         parameters: [{name: shard}]
@@ -191,20 +189,22 @@ spec:
       container:
         resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
         command: [bash, .oberth/auxiliary.sh]
-        env: [{name: OBERTH_CLI, value: /work/shared/test-cli}]
-    - name: ui-compile
-      inputs:
-        artifacts: *source-artifacts
-      container:
-        resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
-        command: [bash, -ec]
-        args: ['mkdir -p "$GOTMPDIR" "$RELEASE_SHARED/ui"; CGO_ENABLED=0 go test -c -o "$RELEASE_SHARED/ui/api.test" ./internal/api']
     - name: ui
       inputs:
         artifacts: *source-artifacts
+      volumes:
+        - {name: go-toolchain, emptyDir: {sizeLimit: 1Gi}}
+      initContainers:
+        - name: go-toolchain
+          image: golang@sha256:7202554ed358a37f41c44e4910ae29bbc5ef0715f289ac637218adbb0ca132dd
+          command: [bash, -ec, 'cp -R /usr/local/go/. /toolchain/']
+          volumeMounts: [{name: go-toolchain, mountPath: /toolchain}]
+          resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {cpu: '1', memory: 512Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
       container:
         image: mcr.microsoft.com/playwright@sha256:3bed4b1a12f2338642f3d8cba28e291deef3c66bd4a964bbeb3e57bbff511dbd
         resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
+        volumeMounts: [{name: go-toolchain, mountPath: /usr/local/go, readOnly: true}]
         command: [bash, -ec]
         args:
           - |
@@ -213,7 +213,8 @@ spec:
             test -x "$CHROMIUM_BIN"
             node -e 'if (typeof WebSocket !== "function") process.exit(1)'
             export TMPDIR="$OBERTH_UI_ARTIFACTS/tmp"
-            mkdir -p "$OBERTH_UI_ARTIFACTS" "$TMPDIR"
+            mkdir -p "$OBERTH_UI_ARTIFACTS" "$TMPDIR" "$GOTMPDIR"
+            CGO_ENABLED=0 timeout --signal=KILL 600s go test -c -o "$OBERTH_UI_BINARY" ./internal/api
             if timeout --signal=KILL 300s node hack/webui/check.mjs; then
               exit 0
             fi
@@ -221,6 +222,8 @@ spec:
             timeout 5s env OBERTH_UI_EXAMPLE=127.0.0.1:0 OBERTH_UI_TOKEN=fixture "$OBERTH_UI_BINARY" -test.run=^TestUIExampleServer$ -test.v || true
             exit 1
         env:
+          - {name: PATH, value: '/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'}
+          - {name: GOTOOLCHAIN, value: local}
           - {name: OBERTH_UI_BINARY, value: /work/shared/ui/api.test}
           - {name: OBERTH_UI_ARTIFACTS, value: /work/shared/ui}
     - name: test-coverage

@@ -7,6 +7,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
+	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 func TestOwnPipelinesUseRequestsForCapacity(t *testing.T) {
@@ -68,4 +69,22 @@ func TestReleasePublicationUsesRepositoryMutex(t *testing.T) {
 	if _, err := argoworkflow.Prepare(t.Context(), r, p, ownHooks(t, r)); err != nil {
 		t.Fatal("publication mutex refused for its repository", err)
 	}
+}
+
+func TestStaticAnalysisHasWholeProgramHeadroom(t *testing.T) {
+	workflow, err := argoworkflow.Decode(ownWorkflow(t, "build"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := workflow.GetTemplateByName("lint-and-guards-pass")
+	minimum := resource.MustParse("5600Mi")
+	if step.Container.Resources.Limits.Memory().Cmp(minimum) < 0 {
+		t.Fatal("whole-program analysis lacks measured resident-memory headroom")
+	}
+	for _, variable := range step.Container.Env {
+		if variable.Name == "GOMEMLIMIT" && variable.Value == "4GiB" {
+			return
+		}
+	}
+	t.Fatal("whole-program analysis needs a 4GiB soft memory target")
 }

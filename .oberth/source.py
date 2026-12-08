@@ -8,7 +8,10 @@ import tempfile
 
 
 def writable(path):
-    info = path.lstat()
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
     if not stat.S_ISREG(info.st_mode) or info.st_mode & stat.S_IWUSR:
         return
     descriptor, temporary = tempfile.mkstemp(prefix=".checkout-", dir=path.parent)

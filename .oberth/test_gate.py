@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location("gate", Path(__file__).with_name("gate.py"))
 gate = importlib.util.module_from_spec(spec)
@@ -14,6 +15,37 @@ source_spec.loader.exec_module(source)
 
 
 class LandingGateTests(unittest.TestCase):
+    def test_command_resume_compiles_current_source(self):
+        name = next("TestFresh" + str(i) for i in range(100) if gate.check.shard_plan(["TestFresh" + str(i)], 4)[0])
+        package = gate.MODULE + "cmd/oberth"
+        events = [dict(Package=package, Test=name, Action=a) for a in ("run", "pass")]
+        events.append(dict(Package=package, Action="pass"))
+        runner = Mock()
+        runner.run.return_value = (0, events, "")
+        with tempfile.TemporaryDirectory() as directory:
+            shared = Path(directory)
+            fixture = shared / "cli-fixture"
+            fixture.mkdir()
+            (fixture / "fixture.json").write_text('{"binary":"old-binary","GOFLAGS":""}')
+            (fixture / "names.json").write_text('["' + name + '"]')
+            builds = [({"binary": binary, "GOFLAGS": ""}, [name]) for binary in ("first-build", "repaired-build")]
+            with patch.object(gate, "SHARED", shared), patch.object(gate.check, "Runner", return_value=runner), \
+                    patch.object(gate, "output", side_effect=lambda *args: package if args[0] == "go" else "a" * 40), \
+                    patch.object(gate.subprocess, "run"), patch.dict(os.environ, GOTMPDIR=directory, OBERTH_CLI="stale-product"), \
+                    patch.object(gate, "cli_fixture", side_effect=builds, create=True) as compile_current:
+                self.assertEqual(0, gate.run("cmd-0"))
+                self.assertEqual(0, gate.run("cmd-0"))
+                self.assertEqual(2, compile_current.call_count)
+            self.assertIn("first-build", runner.run.call_args_list[0].args[1])
+            self.assertIn("repaired-build", runner.run.call_args_list[1].args[1])
+            self.assertNotIn("OBERTH_CLI", runner.run.call_args_list[1].args[2])
+
+    def test_deleted_source_is_not_recreated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "deleted"
+            source.writable(missing)
+            self.assertFalse(missing.exists())
+
     def test_writable_checkout_keeps_snapshot_inode_unchanged(self):
         with tempfile.TemporaryDirectory() as directory:
             snapshot, checkout = (Path(directory) / name for name in ("snapshot", "checkout"))

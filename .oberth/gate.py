@@ -43,15 +43,11 @@ def selected_for(shard, inventory):
     return check.shard_plan(inventory, count)[index]
 
 
-def prepare():
-    directory = SHARED / "cli-fixture"
-    directory.mkdir()
+def cli_fixture(directory):
+    directory.mkdir(parents=True, exist_ok=True)
     fixture = json.loads(output("go", "run", "-race", "../../hack/checkfixture/main.go", str(directory), cwd=ROOT / "cmd/oberth"))
-    (directory / "fixture.json").write_text(json.dumps(fixture))
     names = output(fixture["binary"], "-test.list=.", cwd=ROOT / "cmd/oberth").splitlines()
-    (directory / "names.json").write_text(json.dumps([n for n in names if n.startswith(("Test", "Fuzz", "Example"))]))
-    subprocess.run(["go", "build", "-o", str(SHARED / "test-cli"), "./cmd/oberth"], cwd=ROOT, check=True)
-    (SHARED / "test-cli").chmod(0o555)
+    return fixture, [n for n in names if n.startswith(("Test", "Fuzz", "Example"))]
 
 
 def run(shard):
@@ -64,11 +60,10 @@ def run(shard):
     env = dict(os.environ)
     env["OBERTH_TEST_GIT"] = str(SHARED / "git/git")
     env["OBERTH_REQUIRE_HOLD_NAMESPACES"] = "1"
-    env["OBERTH_CLI"] = str(SHARED / "test-cli")
+    env.pop("OBERTH_CLI", None)
     if shard.startswith("cmd-"):
-        fixture = json.loads((SHARED / "cli-fixture/fixture.json").read_text())
+        fixture, names = cli_fixture(Path(env["GOTMPDIR"]) / "cli-fixture")
         env["GOFLAGS"] = fixture["GOFLAGS"]
-        names = json.loads((SHARED / "cli-fixture/names.json").read_text())
         selected = selected_for(shard, names)
         status, events, _ = runner.run("tests", ["go", "tool", "test2json", "-t", "-p", packages[0], fixture["binary"],
             "-test.v=test2json", "-test.count=1", "-test.timeout=30m", "-test.parallel=4", "-test.run=" + check.run_pattern(selected)], env, ROOT / "cmd/oberth")
@@ -137,9 +132,7 @@ def audit():
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "prepare":
-        prepare()
-    elif sys.argv[1] == "audit":
+    if sys.argv[1] == "audit":
         audit()
     else:
         sys.exit(run(sys.argv[1]))
