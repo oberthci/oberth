@@ -252,7 +252,7 @@ export async function upstreams(client) {
     check(status.counts===1&&status.runs===0&&status.total===allStatusRequests,'filtered Status scanned run pages instead of its aggregate');
     await ready('/issues?view=moving&upstreams='+encodeURIComponent(selection),'.pages .position');
     const moving=await evaluate(`({...window.budgetReads,rows:document.querySelectorAll('.issues a.row').length,position:document.querySelector('.pages .position').textContent})`);
-    check(moving.issues===2&&moving.rows===(selection===''?0:50),'In progress must use at most two bounded issue reads '+JSON.stringify(moving));
+    check(moving.issues>=1&&moving.issues<=2&&moving.rows===(selection===''?0:50),'In progress must use at most two bounded issue reads '+JSON.stringify(moving));
     measurements.push({selection,issuePage:counts,nextPage:next,status,moving});
    }
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
@@ -328,7 +328,8 @@ export async function upstreams(client) {
   for(const width of [320,360,760,1024,1280]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    check(await evaluate(`document.documentElement.scrollWidth<=${width}&&document.querySelector('#upstream-options').getBoundingClientRect().right<=${width}&&document.querySelector('#upstream-options').getBoundingClientRect().left>=0`),'upstream menu overflowed at '+width);
-   check(await evaluate(`getComputedStyle(document.querySelector('#upstream-options')).position===${JSON.stringify(width<760?'fixed':'absolute')}&&Array.from(document.querySelectorAll('#upstream-options label')).every(label=>label.getBoundingClientRect().height===document.querySelector('#upstream-options label').getBoundingClientRect().height)`),'dropdown lost its position or uniform rows at '+width);
+   check(await evaluate(`getComputedStyle(document.querySelector('#upstream-options')).position==='absolute'&&Array.from(document.querySelectorAll('#upstream-options label')).every(label=>label.getBoundingClientRect().height===document.querySelector('#upstream-options label').getBoundingClientRect().height)`),'dropdown lost its button-relative position or uniform rows at '+width);
+   check(await evaluate(`Math.abs(document.querySelector('#upstream-options').getBoundingClientRect().top-document.querySelector('#upstream-toggle').getBoundingClientRect().bottom-6)<1`),'upstream menu detached from button at '+width);
    if(width===360||width===1280){const capture=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/upstreams-${width}.png`,Buffer.from(capture.data,'base64'));}
   }
   await client.cdp('Emulation.clearDeviceMetricsOverride');

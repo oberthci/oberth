@@ -25,6 +25,8 @@ export function workspaceInjection(fixture) {
   let rows=q.get('kind')==='milestone'?data.milestones:data.issues;
   if(q.has('milestone'))rows=rows.filter(issue=>inMilestone(issue,Number(q.get('milestone'))));
   if(q.get('unassigned')==='true')rows=rows.filter(issue=>!issue.milestone);
+  if(q.get('repo'))rows=rows.filter(issue=>issue.repo===q.get('repo'));
+  if(q.get('label'))rows=rows.filter(issue=>(issue.labels||[]).includes(q.get('label')));
   if(q.get('query'))rows=rows.filter(issue=>(issue.title+' '+issue.body).toLowerCase().includes(q.get('query').toLowerCase()));
   const counts=rows.reduce((c,issue)=>{if(issue.state==='closed')c.closed++;else{c.open++;c[['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status]++;if(issue.stale)c.stale++;}return c;},{open:0,closed:0,todo:0,active:0,landed:0,released:0,stale:0,waiting:0,review:0});
   rows=rows.filter(issue=>issue.state===(q.get('state')||'open')&&(!q.get('work_status')||(['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(q.get('stale')!=='true'||issue.stale));

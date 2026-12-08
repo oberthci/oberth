@@ -422,10 +422,11 @@ header nav a:hover { background: var(--panel2); }
 @media (max-width: 760px) {
  header nav { flex: 1 1 100%; }
  header nav a { height: 30px; }
+ #upstream-options { left: 0; right: auto; }
  #header-jump { flex: 1 1 100%; min-width: 0; }
  .jump-list { min-width: 0; }
 }
 @media (max-width: 759px) { .server .reload { font-size: 0; } }
 
-.view-hint { font-size: 11px; }
-.issue-filter { font-size: 11px; overflow-wrap: anywhere; }
+.view-summary { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 6px 10px; font-size: 11px; border-bottom: 1px solid var(--line); }
+.issue-filter { overflow-wrap: anywhere; }
