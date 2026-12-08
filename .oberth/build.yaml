@@ -114,7 +114,7 @@ spec:
         - {name: lint-tmp, emptyDir: {sizeLimit: 1792Mi}}
       container:
         command: [/work/shared/oberth, secretstore, exec]
-        args: [--, bash, hack/static.sh]
+        args: [--, python3, -I, hack/tools/go_tool.py, deadcode, -json, '-test=true', -filter, '^github.com/oberthci/oberth(/|$)', ./cmd/oberth]
         # A credential-bearing Pod must never write the public build cache, even after its users.
         # Keep a separate warm claim; the /cache mount overrides the same path in templateDefaults.
         volumeMounts:
