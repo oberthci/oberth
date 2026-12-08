@@ -52,9 +52,8 @@ func (p *Problem) Error() string {
 func NewProblem(code string, cause error, detail string) *Problem {
 	p := problems()[code]
 	p.Code, p.cause = code, cause
-	diagnosis, kubernetes := installationDiagnosis(code, cause)
-	p.diagnosis = diagnosis
-	if diagnosis != nil && genericProblem(code) && (kubernetes || diagnosis.Owner() != publicerr.OwnerInfrastructure) {
+	p.diagnosis = installationDiagnosis(code, cause)
+	if p.diagnosis != nil && genericProblem(code) && p.diagnosis.Owner() != publicerr.OwnerInfrastructure {
 		p.Reason, p.Remedy = p.diagnosis.Reason(), p.diagnosis.Remedy()
 	}
 	p.Detail = detail

@@ -12,21 +12,24 @@ import (
 )
 
 func TestInstallerTemporaryKubernetesPresentation(t *testing.T) {
-	for _, code := range []string{"cluster", "chart", "backup", "upgrade-failed", "upgrade-schema-failed"} {
+	for code, released := range releasedOperationGuidance() {
+		if !genericProblem(code) {
+			continue
+		}
 		for _, tc := range []struct {
-			name, reason, remedy string
-			cause                error
+			name  string
+			cause error
 		}{
-			{"503", "Cluster temporarily unavailable", "Read the operation's current state before retrying after cluster recovery.", apierrors.NewServiceUnavailable("private-SENTINEL")},
-			{"429", "Cluster object temporarily unavailable", "Read the operation's current state before retrying after cluster recovery.", apierrors.NewTooManyRequests("private-SENTINEL", 1)},
-			{"timeout", "Cluster object temporarily unavailable", "Read the operation's current state before retrying after cluster recovery.", apierrors.NewTimeoutError("private-SENTINEL", 1)},
-			{"wrapped", "Cluster temporarily unavailable", "Read the operation's current state before retrying after cluster recovery.", fmt.Errorf("private-SENTINEL: %w", apierrors.NewServiceUnavailable("private"))},
-			{"preflight", "Cluster API is busy", "Read the operation's state before retrying after API capacity recovers.", errors.New("client rate limiter Wait returned an error: rate: Wait(n=1) would exceed context deadline")},
+			{"503", apierrors.NewServiceUnavailable("private-SENTINEL")},
+			{"429", apierrors.NewTooManyRequests("private-SENTINEL", 1)},
+			{"timeout", apierrors.NewTimeoutError("private-SENTINEL", 1)},
+			{"wrapped", fmt.Errorf("private-SENTINEL: %w", apierrors.NewServiceUnavailable("private"))},
+			{"preflight", errors.New("client rate limiter Wait returned an error: rate: Wait(n=1) would exceed context deadline")},
 		} {
 			t.Run(code+"/"+tc.name, func(t *testing.T) {
 				for _, detail := range []string{"", "Rollback record: own-profile/rollback.json"} {
 					p := NewProblem(code, tc.cause, detail)
-					want := Problem{Reason: tc.reason, Remedy: tc.remedy, Detail: detail}
+					want := Problem{Reason: released.Reason, Remedy: released.Remedy, Detail: detail}
 					checkInstallerTemporaryPresentation(t, p, want, tc.cause)
 				}
 			})
@@ -36,8 +39,8 @@ func TestInstallerTemporaryKubernetesPresentation(t *testing.T) {
 
 func checkInstallerTemporaryPresentation(t *testing.T, p *Problem, want Problem, cause error) {
 	t.Helper()
-	if p.Reason != want.Reason || p.Remedy != want.Remedy || len(p.Reason) > 40 || len(p.Remedy) > 120 {
-		t.Errorf("temporary diagnosis hidden: reason=%q remedy=%q", p.Reason, p.Remedy)
+	if p.Reason != want.Reason || p.Remedy != want.Remedy || len(p.Remedy) > 120 {
+		t.Errorf("released temporary guidance changed: reason=%q remedy=%q", p.Reason, p.Remedy)
 	}
 	if !strings.HasPrefix(p.Error(), want.Reason+"\n"+want.Remedy) || strings.Contains(p.Error(), "SENTINEL") || !errors.Is(p, cause) {
 		t.Errorf("display or private cause changed: %s", p)
@@ -81,8 +84,8 @@ func TestInstallerTemporaryKubernetesFrontends(t *testing.T) {
 			cause := apierrors.NewServiceUnavailable("private-SENTINEL")
 			err := frontend.call("cluster", cause)
 			var p *Problem
-			if !errors.As(err, &p) || p.Reason != "Cluster temporarily unavailable" || p.Remedy != "Read the operation's current state before retrying after cluster recovery." || !errors.Is(err, cause) || strings.Contains(err.Error(), "SENTINEL") {
-				t.Fatal("frontend hid diagnosis or disclosed cause", err)
+			if !errors.As(err, &p) || p.Reason != releasedOperationGuidance()["cluster"].Reason || p.Remedy != releasedOperationGuidance()["cluster"].Remedy || !errors.Is(err, cause) || strings.Contains(err.Error(), "SENTINEL") {
+				t.Fatal("frontend changed released guidance or disclosed cause", err)
 			}
 			if frontend.name == "described" && !strings.Contains(p.Detail, "Rollback record: own-profile/rollback.json") {
 				t.Fatal("frontend lost recovery context", p)
@@ -92,17 +95,20 @@ func TestInstallerTemporaryKubernetesFrontends(t *testing.T) {
 }
 
 func TestInstallerNestedTemporaryKubernetesPresentation(t *testing.T) {
-	for _, code := range []string{"cluster", "chart", "backup", "upgrade-failed", "upgrade-schema-failed"} {
+	for code, released := range releasedOperationGuidance() {
+		if !genericProblem(code) {
+			continue
+		}
 		for _, tc := range []struct {
-			name, reason, remedy string
-			cause                error
+			name  string
+			cause error
 		}{
-			{"503", "Cluster temporarily unavailable", "Read the operation's current state before retrying after cluster recovery.", apierrors.NewServiceUnavailable("private-SENTINEL")},
-			{"preflight", "Cluster API is busy", "Read the operation's state before retrying after API capacity recovers.", errors.New("client rate limiter Wait returned an error: rate: Wait(n=1) would exceed context deadline")},
+			{"503", apierrors.NewServiceUnavailable("private-SENTINEL")},
+			{"preflight", errors.New("client rate limiter Wait returned an error: rate: Wait(n=1) would exceed context deadline")},
 		} {
 			t.Run(code+"/"+tc.name, func(t *testing.T) {
 				inner := chartError("chart", tc.cause)
-				want := Problem{Reason: tc.reason, Remedy: tc.remedy, Detail: "Rollback record: own-profile/rollback.json"}
+				want := Problem{Reason: released.Reason, Remedy: released.Remedy, Detail: "Rollback record: own-profile/rollback.json"}
 				p := NewProblem(code, inner, want.Detail)
 				checkInstallerTemporaryPresentation(t, p, want, tc.cause)
 			})
