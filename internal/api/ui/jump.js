@@ -1,0 +1,41 @@
+"use strict";
+let jumpRepos = [];
+function jumpSuggestions(text, view, pageName) {
+ const q = text.trim().toLowerCase().replace(/^#/, "");
+ if (!q) return [];
+ const choice = view.jumpData?.choice || issueChoice(new URLSearchParams(location.search)), page = view.jumpData?.page;
+ const rank = label => { const name = label.toLowerCase(); return name.startsWith(q) ? 0 : name.split(/[\\s/-]+/).some(word => word.startsWith(q)) ? 1 : q.length >= 3 && name.includes(q) ? 2 : 9; };
+ const result = [], add = (label, kind, href, order) => { const score = rank(label); if (score < 9) result.push({label, kind, href, score, order}); };
+ if (pageName === "issues") {
+  for (const [key, title] of issueViews) add(title, "view", issueViewURL(choice, {view: key, state: null, work_status: null, stale: null}), 0);
+  for (const milestone of page?.milestones || []) add(milestone.title, "milestone", issueViewURL(choice, {milestone: milestone.id, unassigned: null}), 1);
+  for (const label of new Set((page?.issues || []).flatMap(issue => issue.labels || []))) add(label, "label", issueViewURL(choice, {label}), 3);
+  if (/^\d+$/.test(q)) for (const issue of (page?.issues || []).filter(issue => String(issue.id).startsWith(q)).slice(0, 4)) result.push({label: "#" + issue.id + " " + issue.title, kind: "issue", href: "/issues/" + issue.id + location.search, score: 0, order: 4});
+ }
+ for (const repo of jumpRepos.filter(item => visibleRepo(item.repo))) add(repo.repo, "repo", pageName === "issues" ? issueViewURL(choice, {repo: repo.repo}) : "/runs?" + params({repo: repo.repo}), 2);
+ result.sort((a, b) => a.score - b.score || a.order - b.order || a.label.localeCompare(b.label, "en", {numeric: true}));
+ const search = pageName === "issues" ? {label: "Search titles and bodies for \"" + text.trim() + "\"", kind: "search", href: issueViewURL(choice, {query: text.trim()})} : null;
+ return [...result.slice(0, 7), ...(search ? [search] : [])];
+}
+function mountHeaderJump(view, pageName) {
+ const region = document.querySelector("#header-jump"), list = h("div", {class: "jump-list", id: "jump-list", role: "listbox", hidden: ""});
+ let options = [], selected = 0;
+ const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
+ const paint = () => {
+  options = jumpSuggestions(input.value, view, pageName); selected = Math.min(selected, Math.max(0, options.length - 1));
+  list.replaceChildren(...options.map((option, index) => h("div", {class: "jump-option", id: "jump-option-" + index, role: "option", "aria-selected": String(index === selected),
+   onmousedown: event => { event.preventDefault(); close(); navigate(option.href); }}, h("span", {class: "jump-label", title: option.label}, option.label), h("span", {class: "muted"}, option.kind))));
+  list.hidden = !options.length; input.setAttribute("aria-expanded", String(!!options.length));
+  if (options.length) input.setAttribute("aria-activedescendant", "jump-option-" + selected); else input.removeAttribute("aria-activedescendant");
+ };
+ const input = h("input", {type: "search", role: "combobox", "aria-label": "Jump to a view, milestone, repo, label or issue", "aria-controls": "jump-list", "aria-autocomplete": "list", "aria-expanded": "false",
+  placeholder: {issues: "Jump to a milestone, repo, label or #issue", runs: "Jump to a repository", repos: "Jump to a repository", status: "Jump to a repository"}[pageName] || "Jump to a repository",
+  value: pageName === "issues" ? new URLSearchParams(location.search).get("query") || "" : "",
+  oninput: () => { selected = 0; paint(); }, onfocus: paint, onblur: close,
+  onkeydown: event => {
+   if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); selected = Math.max(0, Math.min(options.length - 1, selected + (event.key === "ArrowDown" ? 1 : -1))); paint(); }
+   else if (event.key === "Enter" && options[selected]) { event.preventDefault(); close(); navigate(options[selected].href); }
+   else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); input.value = ""; close(); input.blur(); }
+  }});
+ region.replaceChildren(input, h("kbd", {}, "/"), list);
+}

@@ -255,70 +255,43 @@ async function importedIssue(client){
  return {...result,open,unknown};
 }
 
-// The issue workspace: chips with counts, paging both ways, search, stale rows and the way back.
-const issueState=`({search:${listSearch},chips:Array.from(document.querySelectorAll('.chips a')).map(link=>[link.textContent,link.getAttribute('aria-current')]),positions:Array.from(document.querySelectorAll('.pages .position')).map(node=>node.textContent),newer:Array.from(document.querySelectorAll('.pages')).map(pages=>pages.children[1].tagName),older:Array.from(document.querySelectorAll('.pages')).map(pages=>pages.children[2].tagName),rows:Array.from(document.querySelectorAll('.issues a.row')).map(row=>row.dataset.key)})`;
+// The issue workspace: explicit view tabs, ID cursors, jump search and detail backlinks.
+const issueState=`({search:${listSearch},tabs:[...document.querySelectorAll('.ltab')].map(t=>[t.textContent,t.getAttribute('aria-current')]),position:document.querySelector('.pages .position').textContent,rows:[...document.querySelectorAll('.issues a.row')].map(r=>r.dataset.key)})`;
 const issueRead=(client,mark)=>client.requests.slice(mark).filter(request=>request.path==='/api/issues').map(request=>Object.fromEntries(new URL(request.url).searchParams));
-
 async function issueChipsAndPaging(client){
- await client.loaded('/issues','.issues a.row');
+ await client.loaded('/issues?view=all','.issues a.row');
  const first=await client.evaluate(issueState);
- check(JSON.stringify(first.chips)===JSON.stringify([['all open 64','true'],['todo 40',null],['active 3',null],['landed 0',null],['released 0',null],['stale 4',null],['closed 8',null]]),'chips lack their counts or the current mark '+JSON.stringify(first.chips));
- check(JSON.stringify(first.positions)==='["1-50 of 64","1-50 of 64"]'&&first.rows.length===50&&first.newer.join()==='SPAN,SPAN'&&first.older.join()==='A,A','first page position or pager wrong '+JSON.stringify(first));
+ check(first.tabs.length===7&&first.tabs.find(t=>t[1])[0]==='All open64'&&first.position==='1-50 of 64'&&first.rows.length===50,'view tabs or first page wrong '+JSON.stringify(first));
  let mark=client.requests.length;
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
- await settle(client,`new URLSearchParams(${listSearch}).has('before')&&document.querySelector('.pages .position')?.textContent==='51-64 of 64'`,'older page');
- const older=await client.evaluate(issueState);
- check(older.rows.length===14&&older.newer.join()==='A,A'&&older.older.join()==='SPAN,SPAN'&&!older.rows.some(id=>first.rows.includes(id)),'older page overlaps or offers no way back '+JSON.stringify(older));
- check(issueRead(client,mark).some(query=>query.before===first.rows.at(-1)&&query.limit==='50'),'older page did not use the before cursor');
- mark=client.requests.length;
- await client.evaluate(`Array.from(document.querySelectorAll('.pages'))[1].querySelector('a').click()`);
- await settle(client,`new URLSearchParams(${listSearch}).has('after')&&document.querySelector('.pages .position')?.textContent==='1-50 of 64'`,'newer page');
- const newer=await client.evaluate(issueState);
- check(JSON.stringify(newer.rows)===JSON.stringify(first.rows)&&newer.newer.join()==='SPAN,SPAN','newer page did not return to the first page '+JSON.stringify(newer));
- check(issueRead(client,mark).some(query=>query.after===older.rows[0]),'newer page did not use the after cursor');
- mark=client.requests.length;
- await client.evaluate(`Array.from(document.querySelectorAll('.chips a')).find(link=>link.textContent.startsWith('active')).click()`);
- await settle(client,`${listSearch}==='?work_status=active'&&document.querySelectorAll('.issues a.row').length===3`,'active chip');
- const active=await client.evaluate(issueState);
- check(JSON.stringify(active.chips.filter(chip=>chip[1]))==='[["active 3","true"]]'&&active.positions[0]==='1-3 of 3'&&JSON.stringify(active.rows)==='["71","70","42"]','active chip did not filter '+JSON.stringify(active));
- check(issueRead(client,mark).some(query=>query.work_status==='active'&&!query.before&&!query.after),'active chip did not reach issue_list');
+ await settle(client,`document.querySelector('.pages .position')?.textContent==='51-64 of 64'`,'older page');
+ const older=await client.evaluate(issueState);check(older.rows.length===14&&!older.rows.some(id=>first.rows.includes(id)),'older page overlaps');
+ check(issueRead(client,mark).some(q=>q.before===first.rows.at(-1)),'older cursor not sent');
+ await client.evaluate(`document.querySelector('.pages a').click()`);
+ await settle(client,`document.querySelector('.pages .position')?.textContent==='1-50 of 64'`,'newer page');
+ const newer=await client.evaluate(issueState);check(JSON.stringify(newer.rows)===JSON.stringify(first.rows),'newer page differs');
+ await client.evaluate(`document.querySelector('.ltab.moving').click()`);await settle(client,`document.querySelector('.ltab.moving[aria-current="page"]')&&document.querySelectorAll('.issues a.row').length===1`,'in progress');
+ const active=await client.evaluate(issueState);check(active.position==='1-1 of 1'&&active.rows.join()==='71','stale active issues leaked');
  return {first,older,newer,active};
 }
-
 async function issueSearchAndStale(client){
- await client.loaded('/issues?stale=true','.issues a.row');
- const stale=await client.evaluate(`Array.from(document.querySelectorAll('.issues a.row')).map(row=>({id:row.dataset.key,touched:row.querySelector('.touched').textContent,stale:row.querySelector('.touched').classList.contains('stale'),colour:getComputedStyle(row.querySelector('.touched')).color,lock:row.querySelector('.lock')?.textContent||null,place:[row.querySelector('.place').textContent,row.querySelector('.place').title]}))`);
- check(JSON.stringify(stale.map(row=>[row.id,row.touched]))===JSON.stringify([['70','stale 3h'],['68','stale 26h'],['42','stale 10h'],['1','stale 24h']])&&stale.every(row=>row.stale),'stale rows lack their reason line '+JSON.stringify(stale));
- const running=await client.evaluate(`(()=>{const probe=h('span',{class:'running'});document.body.append(probe);const colour=getComputedStyle(probe).color;probe.remove();return colour;})()`);
- check(stale.every(row=>row.colour===running),'stale text is not in the warning token '+JSON.stringify({running,stale}));
- check(stale.every(row=>row.lock===null)&&JSON.stringify(stale.map(row=>row.place))==='[["api","origin/team/api"],["—","—"],["cli","mirror/tools/cli"],["web","origin/team/web"]]','lock line or place wrong '+JSON.stringify(stale));
- await client.loaded('/issues','.issues a.row');
- const locked=await client.evaluate(`document.querySelector('.issues a.row[data-key="71"] .agent').title`);
- check(locked.includes('ChatGPT')&&locked.includes('builder')&&locked.includes('dev*@ex*.com'),'agent display identity missing '+locked);
- const mark=client.requests.length;
- await client.evaluate(`(()=>{const input=document.querySelector('.issue-search');input.focus();input.value='fla';input.dispatchEvent(new Event('input'));input.value='flaky';input.dispatchEvent(new Event('input'));})()`);
- await settle(client,`${listSearch}==='?query=flaky'&&document.querySelectorAll('.issues a.row').length===9`,'search');
- const searched=await client.evaluate(`({focused:document.activeElement===document.querySelector('.issue-search'),value:document.querySelector('.issue-search').value,chips:Array.from(document.querySelectorAll('.chips a')).map(link=>[link.textContent,(url=>{url.searchParams.delete('upstreams');return url.search;})(new URL(link.href))]),titles:Array.from(document.querySelectorAll('.issues .title')).every(node=>/flaky/i.test(node.textContent))})`);
- const reads=issueRead(client,mark);
- check(searched.focused&&searched.value==='flaky'&&searched.titles,'search lost focus or matched other titles '+JSON.stringify(searched));
- check(reads.length===1&&reads[0].query==='flaky','search was not debounced to one read '+JSON.stringify(reads));
- check(JSON.stringify(searched.chips.slice(0,3))===JSON.stringify([['all open 9','?query=flaky'],['todo 8','?query=flaky&work_status=todo'],['active 1','?query=flaky&work_status=active']]),'chips do not count or keep the search '+JSON.stringify(searched.chips));
- return {stale,searched};
+ await client.loaded('/issues?view=stuck','.issues a.row');
+ const stale=await client.evaluate(`[...document.querySelectorAll('.issues a.row')].map(r=>({id:r.dataset.key,quiet:r.querySelector('.quiet-age').textContent,color:getComputedStyle(r.querySelector('.quiet-age')).color,place:r.querySelector('.place').title}))`);
+ check(JSON.stringify(stale.map(r=>[r.id,r.quiet]))===JSON.stringify([['70','quiet 3h'],['68','quiet 26h'],['42','quiet 10h'],['1','quiet 24h']]),'quiet times wrong '+JSON.stringify(stale));
+ await client.loaded('/issues?view=moving','.issues a.row');check(await client.evaluate(`document.querySelector('.holder').textContent==='agent-bon builder'`),'lock holder not rendered');
+ await client.loaded('/issues?view=all','.issues a.row');
+ await client.evaluate(`const input=document.querySelector('#header-jump input');input.focus();input.value='flaky';input.dispatchEvent(new Event('input'));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));`);
+ await settle(client,`new URLSearchParams(location.search).get('query')==='flaky'&&document.querySelectorAll('.issues a.row').length===9`,'full-text search');
+ const searched=await client.evaluate(`({titles:[...document.querySelectorAll('.issues .title')].every(n=>/flaky/i.test(n.textContent)),tabs:[...document.querySelectorAll('.ltab')].map(t=>t.textContent),query:new URLSearchParams(location.search).get('query')})`);
+ check(searched.titles&&searched.tabs.includes('All open9'),'search counts wrong');return {stale,searched};
 }
-
 async function issueBackLink(client){
- await client.loaded('/issues?work_status=active','.issues a.row');
- await client.evaluate(`document.querySelector('.issues a.row[data-key="70"]').click()`);
- await settle(client,`location.pathname==='/issues/70'&&Boolean(document.querySelector('.issue h1'))`,'issue page');
- const detail=await client.evaluate(`({search:${listSearch},back:document.querySelector('main > a.back').getAttribute('href'),title:document.querySelector('.issue h1').textContent,states:Array.from(document.querySelectorAll('.issue-states .state')).map(node=>node.textContent),touched:document.querySelector('.issue-states .touched').textContent,body:document.querySelector('.issue-body').textContent})`);
- check(detail.search==='?work_status=active'&&detail.back==='/issues?work_status=active&upstreams=*'&&detail.title.startsWith('#70 ')&&JSON.stringify(detail.states)==='["open","active"]'&&detail.touched==='stale · 3h untouched'&&detail.body.includes('failing command'),'issue page lost the list or its states '+JSON.stringify(detail));
- await client.evaluate(`document.querySelector('main > a.back').click()`);
- await settle(client,`${listSearch}==='?work_status=active'&&document.querySelectorAll('.issues a.row').length===3`,'back link');
- await client.evaluate(`document.querySelector('.issues a.row[data-key="42"]').click()`);
- await settle(client,`location.pathname==='/issues/42'&&Boolean(document.querySelector('.issue h1'))`,'second issue');
+ await client.loaded('/issues?view=stuck','.issues a.row');await client.evaluate(`document.querySelector('.issues a.row[data-key="70"]').click()`);
+ await settle(client,`location.pathname==='/issues/70'&&!!document.querySelector('.issue h1')`,'issue detail');
+ const detail=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),back:document.querySelector('main > a.back').getAttribute('href'),states:[...document.querySelectorAll('.issue-states .state')].map(n=>n.textContent),touched:document.querySelector('.issue-states .touched').textContent,body:document.querySelector('.issue-body').textContent})`);
+ check(detail.view==='stuck'&&detail.back.includes('view=stuck')&&JSON.stringify(detail.states)==='["open","active"]'&&detail.touched==='stale · 3h untouched'&&detail.body.includes('failing command'),'issue detail changed '+JSON.stringify(detail));
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
- await settle(client,`location.pathname==='/issues'&&${listSearch}==='?work_status=active'&&document.querySelector('.chips a[aria-current="true"]')?.textContent==='active 3'`,'escape back to the list');
- return detail;
+ await settle(client,`location.pathname==='/issues'&&!!document.querySelector('.ltab.stuck[aria-current="page"]')`,'escape backlink');return detail;
 }
 
 async function settle(client,test,label){

@@ -40,7 +40,7 @@ async function runsScreen(view) {
  const link = (key, value) => "/runs?" + params({...Object.fromEntries(query), before: null, [key]: value});
  const repo = query.get("repo") || "", status = query.get("status") || "";
  const names = repos.repositories.filter(item => visibleRepo(item.repo)).map(item => item.repo).sort(), labels = shortNames(names), groups = [...Map.groupBy(names, groupOf)];
- main.append(h("h1", {}, "Runs"),
+ main.append(
   h("aside", {class: "repo-side", "aria-label": "Repositories"},
    h("a", {class: "repo-group", href: link("repo", ""), "aria-current": repo ? null : "true"}, h("span", {class: "chevron", "aria-hidden": "true"}), h("span", {class: "repo-group-name"}, "All repos")), groups.flatMap((group, index) => repoGroup(group, index, labels, repo, link))),
   h("div", {class: "filters"},
@@ -66,7 +66,7 @@ function runMessageCell(run) {
 }
 function reposScreen(view) {
  const query = new URLSearchParams(location.search), region = h("div", {class: "repos"});
- main.append(h("h1", {}, "Repositories"), h("label", {class: "toolbar"}, h("input", {type: "checkbox", checked: query.get("archived") === "include" ? "" : null, onchange: event => navigate("/repos" + (event.target.checked ? "?archived=include" : ""))}), "Show archived"), region);
+ main.append(h("label", {class: "toolbar"}, h("input", {type: "checkbox", checked: query.get("archived") === "include" ? "" : null, onchange: event => navigate("/repos" + (event.target.checked ? "?archived=include" : ""))}), "Show archived"), region);
  view.read = async () => {
   const page = await get("/api/repos?" + params({archived: query.get("archived"), recent_runs: true}), view.controller.signal);
   if (view.controller.signal.aborted) return;

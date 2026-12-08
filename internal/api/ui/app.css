@@ -38,17 +38,17 @@ header { position: sticky; top: 0; z-index: 10; display: flex; align-items: cent
 .brand:hover { text-decoration: none; }
 .logo { display: inline-flex; align-items: center; color: var(--accent); }
 .logo svg { width: 9px; height: 9px; margin: 0 2px; fill: currentColor; }
-nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
-nav a { display: inline-flex; align-items: center; justify-content: center; height: 30px; min-width: 96px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 1; }
+nav { display: flex; gap: 0; flex: none; flex-wrap: nowrap; }
+nav a { display: inline-flex; align-items: center; justify-content: center; height: 48px; min-width: 0; padding: 0 12px; border: 0; border-radius: 0; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 1; }
 nav a:hover { border-color: var(--edge); color: var(--fg); text-decoration: none; }
-nav a[aria-current="page"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--fg); }
+nav a[aria-current="page"] { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--fg); font-weight: 700; box-shadow: inset 0 -3px var(--accent); }
 
 /* controls */
 button, input, select { font: inherit; color: var(--fg); max-width: 100%; }
 button { height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 600; line-height: 1; cursor: pointer; }
 button:hover { border-color: var(--edge); color: var(--fg); }
 button:disabled { cursor: wait; opacity: .48; }
-header button { height: 32px; }
+header button { height: 32px; white-space: nowrap; flex: none; }
 input, select { height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); min-width: 0; }
 input[type="checkbox"] { height: auto; accent-color: var(--accent); }
 
@@ -314,14 +314,13 @@ a.repo-group .chevron { visibility: hidden; }
  main { max-width: 1440px; }
  main:has(> .run-layout) { max-width: none; position: relative; }
  main:has(> .runs) > h1 { position: absolute; width: 1px; height: 1px; margin: 0; clip-path: inset(50%); white-space: nowrap; }
- nav a { min-width: 72px; text-transform: lowercase; }
+ nav a { text-transform: lowercase; }
  .runs .state, .repos .state, .issues .state { height: 22px; }
  .run-head { border-width: 0 0 1px; border-radius: 0; }
  @media (min-width: 760px) {
   .run-layout { gap: 0; margin-top: 0; }
   .steps { border-width: 0 1px 0 0; border-radius: 0 0 8px 8px; }
   .log { padding: 12px 18px 0; }
-  .brand { flex: 0 0 214px; margin-right: 0; }
  }
  @media (max-width: 759px) {
   main { padding-inline: 8px; }
@@ -373,9 +372,8 @@ a.repo-group .chevron { visibility: hidden; }
  .repo-group { font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
  h1, h2, h3, .brand, .repos a.row > span:first-child, .issues .title, .issue-id b { font-weight: 400; }
  /* tabs: a word and one hairline */
- nav { align-self: stretch; gap: 4px 22px; }
- nav a { height: auto; min-height: 30px; min-width: 0; padding: 0; border-width: 0 0 1px; border-color: transparent; background: none; }
- nav a[aria-current="page"] { border-color: var(--accent); }
+ nav { align-self: stretch; gap: 0; }
+ nav a { min-width: 0; padding: 0; }
  /* status: a mark and the word; active and failed states light the word */
  .state { padding: 0; border: 0; background: none; font-weight: 600; }
  .state:not(.failed, .running, .held) { color: var(--muted); }
@@ -407,3 +405,39 @@ a.repo-group .chevron { visibility: hidden; }
 
 .assist-banner { color: var(--muted); }
 .assist-log-mark { margin-right: .4em; }
+/* The jump box stays between navigation and server controls on every screen. */
+.jump { position: relative; flex: 0 1 360px; min-width: 100px; margin-left: auto; }
+.jump input { width: 100%; padding-right: 28px; font-size: 11px; }
+.jump kbd { position: absolute; right: 10px; top: 5px; color: var(--dim); pointer-events: none; }
+.jump:focus-within kbd { display: none; }
+.jump-list { position: absolute; top: calc(100% + 6px); left: 0; min-width: 360px; width: 100%; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); z-index: 20; }
+.jump-option { display: flex; align-items: center; gap: 12px; padding: 7px 10px; cursor: pointer; font-size: 12px; white-space: nowrap; }
+.jump-option[aria-selected="true"] { background: var(--panel2); }
+.jump-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1199px) {
+ header { gap: 8px; padding-inline: 12px; }
+ .brand { margin-right: 4px; }
+ header nav a { padding-inline: 8px; }
+}
+@media (max-width: 760px) {
+ header { flex-wrap: wrap; gap: 6px; padding-bottom: 8px; }
+ header nav { flex: 1; }
+ header nav a { flex: 1; padding-inline: 6px; min-width: 0; }
+ header .brand { margin-right: 0; }
+ #header-jump { order: 2; flex: 1 1 100%; min-width: 0; }
+ .jump-list { min-width: 0; }
+ header .server { margin-left: 0; }
+ header button { font-size: 10px; padding-inline: 6px; }
+}
+header nav { order: 0; flex-basis: auto; }
+header nav a { border: 0; border-radius: 0; height: 48px; }
+:root header nav a[aria-current="page"] { border: 0; font-weight: 700; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 -3px var(--accent); }
+@media (min-width: 761px) { header { flex-wrap: nowrap; padding-block: 0; } }
+@media (max-width: 760px) { header .brand { flex: none; } header nav { order: 0; flex: 1 1 auto; } }
+header .brand { flex: none; }
+@media (max-width: 759px) { .server .reload { font-size: 0; } }
+@media (min-width: 761px) and (max-width: 999px) {
+ header { flex-wrap: wrap; padding-block: 8px; }
+ header nav { flex: 1; }
+ #header-jump { order: 2; flex: 1 1 100%; min-width: 0; }
+}

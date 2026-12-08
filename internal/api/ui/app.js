@@ -229,6 +229,7 @@ async function route() {
  main.replaceChildren(); notice.replaceChildren();
  readUpstreamURL();
  const parts = location.pathname.split("/").filter(Boolean);
+ mountHeaderJump(view, parts[0]);
  document.querySelectorAll("nav a").forEach(link => { if (link.pathname === "/" + parts[0]) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
  try {
   if (parts[0] === "runs" && parts[1]) runScreen(view, parts[1]);
@@ -331,7 +332,6 @@ function action(label, task, view, options = {}) {
  return node;
 }
 function statusScreen(view) {
- main.append(h("h1", {}, "Status"));
  const region = h("section"); main.append(region);
  main.append(holdStatsPanel(view));
  view.read = async () => {
@@ -368,7 +368,8 @@ document.addEventListener("keydown", event => {
  if (event.target.closest(".summary-popup")) return;
  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.target.closest("input,textarea,select,[contenteditable]")) return;
  const paths = ["/runs", "/repos", "/issues", "/status"];
- if (/^[1-4]$/.test(event.key)) { event.preventDefault(); navigate(paths[Number(event.key) - 1]); }
+ if (event.key === "/") { event.preventDefault(); document.querySelector("#header-jump input").focus(); }
+ else if (/^[1-4]$/.test(event.key)) { event.preventDefault(); navigate(paths[Number(event.key) - 1]); }
  else if (event.key === "Escape") { event.preventDefault(); navigate(escapeTarget()); }
  else if (["ArrowLeft", "ArrowRight"].includes(event.key) && main.querySelector(`.pages a[aria-keyshortcuts="${event.key}"]`)) { event.preventDefault(); main.querySelector(`.pages a[aria-keyshortcuts="${event.key}"]`).click(); }
  else if (["j", "k", "ArrowDown", "ArrowUp"].includes(event.key)) {

@@ -27,7 +27,7 @@ func uiRequest(f *fixture, path string) *httptest.ResponseRecorder {
 
 // uiScripts are the page's scripts, app.js first so its copy catalogue leads the sources.
 func uiScripts() []string {
-	return []string{"app.js", "log.js", "issues.js", "issue-data.js", "milestones.js", "run.js", "status.js", "upstreams.js", "lists.js"}
+	return []string{"app.js", "log.js", "issues.js", "issue-views.js", "jump.js", "issue-data.js", "milestones.js", "run.js", "status.js", "upstreams.js", "lists.js"}
 }
 
 // Each script and the stylesheet stay under the 500-line file budget.
@@ -206,7 +206,7 @@ func TestUITruncationKeepsDisclosure(t *testing.T) {
 // Names and run prefixes retain their title; summary buttons disclose the full text on hover and
 // activation. Only their scrollable disclosures may have a bounded height.
 func clippingOutsideDisclosures(css string) string {
-	names := map[string]bool{".runs .row > .repo": true, ".runs .row > .ref": true, ".message-prefix": true, ".repo-filter": true, ".repo-group-name": true, ".issues .row > .title": true, ".steps .step-name": true, ".summary-text": true, ".repos .repo-name": true, ".repos .branch": true, ".repos .latest-ref": true, ".issues .place": true, ".issues .lock-owner": true}
+	names := map[string]bool{".jump-label": true, ".runs .row > .repo": true, ".runs .row > .ref": true, ".message-prefix": true, ".repo-filter": true, ".repo-group-name": true, ".issues .row > .title": true, ".steps .step-name": true, ".summary-text": true, ".repos .repo-name": true, ".repos .branch": true, ".repos .latest-ref": true, ".issues .place": true, ".issues .lock-owner": true}
 	rules := regexp.MustCompile(`/\*[\s\S]*?\*/`).ReplaceAllString(css, "")
 	clips := regexp.MustCompile(`(?i)text-overflow|overflow(?:-[xy])?\s*:\s*(?:clip|hidden)\b`)
 	bounded := regexp.MustCompile(`(?i)max-height\s*:`)

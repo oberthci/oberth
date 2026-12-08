@@ -26,7 +26,7 @@ export async function upstreams(client) {
    await evaluate(`document.querySelector('nav a[href^="${path}"]').click()`);
    await settled(`!!document.querySelector(${JSON.stringify(selector)})`);
   };
-  const issuesMatch=async upstream=>check(await evaluate(`(()=>{const places=Array.from(document.querySelectorAll('.issues a.row .place')).map(node=>node.title);const ids=Array.from(document.querySelectorAll('.issues a.row')).map(row=>Number(row.dataset.key)),expected=Array.from({length:72},(_,i)=>i+1).filter(id=>id%9!==3&&(id%5===4||('${upstream}'==='mirror'?id%5===2:id%5!==2))).reverse().slice(0,50);return JSON.stringify(ids)===JSON.stringify(expected)&&places.some(place=>place.startsWith('${upstream}/'))&&places.every(place=>place==='—'||place.startsWith('${upstream}/'));})()`),'issues did not use the global upstream choice');
+  const issuesMatch=async upstream=>{await evaluate(`document.querySelector('.ltab.all').click()`);await settled(`!!document.querySelector('.ltab.all[aria-current="page"]')&&!!document.querySelector('.issues a.row')`);check(await evaluate(`(()=>{const places=Array.from(document.querySelectorAll('.issues a.row .place')).map(node=>node.title);const ids=Array.from(document.querySelectorAll('.issues a.row')).map(row=>Number(row.dataset.key)),expected=Array.from({length:72},(_,i)=>i+1).filter(id=>id%9!==3&&(id%5===4||('${upstream}'==='mirror'?id%5===2:id%5!==2))).reverse().slice(0,50);return JSON.stringify(ids)===JSON.stringify(expected)&&places.some(place=>place.startsWith('${upstream}/'))&&places.every(place=>place==='—'||place.startsWith('${upstream}/'));})()`),'issues did not use the global upstream choice');};
   await ready('/runs?upstreams=*','.runs a.row');
   await evaluate(`document.querySelector('#upstream-toggle').click();Array.from(document.querySelectorAll('#upstream-options button')).find(button=>button.textContent==='None').click()`);
   await settled(`!!document.querySelector('.runs .empty')`);
@@ -91,12 +91,12 @@ export async function upstreams(client) {
   await client.loaded('/repos?upstreams=origin','.repos a.row');await audit();
   await evaluate(`document.querySelector('main input[type=checkbox]').click()`);
   await settled(`new URLSearchParams(location.search).get('archived')==='include'&&!!document.querySelector('.repos a.row')`);await audit();
-  await client.loaded('/issues?upstreams=origin','.issues a.row');await audit();
-  await evaluate(`Array.from(document.querySelectorAll('.chips a')).find(node=>node.textContent.startsWith('active')).click()`);
-  await settled(`new URLSearchParams(location.search).get('work_status')==='active'&&!!document.querySelector('.issues a.row')`);await audit();
-  await evaluate(`document.querySelector('.chips a').click()`);
-  await settled(`!new URLSearchParams(location.search).has('work_status')&&!!document.querySelector('.issues a.row')`);
-  await evaluate(`const search=document.querySelector('.issue-search');search.value='cache';search.dispatchEvent(new Event('input',{bubbles:true}))`);
+  await client.loaded('/issues?view=all&upstreams=origin','.issues a.row');await audit();
+  await evaluate(`document.querySelector('.ltab.moving').click()`);
+  await settled(`new URLSearchParams(location.search).get('view')==='moving'&&!!document.querySelector('.issues a.row')`);await audit();
+  await evaluate(`document.querySelector('.ltab.all').click()`);
+  await settled(`new URLSearchParams(location.search).get('view')==='all'&&!!document.querySelector('.issues a.row')`);
+  await evaluate(`const search=document.querySelector('#header-jump input');search.focus();search.value='cache';search.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
   await settled(`new URLSearchParams(location.search).get('query')==='cache'&&!!document.querySelector('.issues a.row')&&Array.from(document.querySelectorAll('.issues .title')).every(node=>node.textContent.toLowerCase().includes('cache'))`);await audit();
   await client.loaded('/status?upstreams=origin','.cards .card-value');await audit();
   await client.loaded('/runs/33333333?upstreams=origin','.terminal pre');await audit();
@@ -138,18 +138,18 @@ export async function upstreams(client) {
   check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='mirror'&&new URLSearchParams(location.search).get('archived')==='include'`),'archived toggle lost upstream choice');
  });
  await test('issues',async()=>{
-  await ready('/issues?upstreams=origin','.issues a.row');
-  const data=await evaluate(`({rows:Array.from(document.querySelectorAll('.issues a.row')).map(row=>({id:Number(row.dataset.key),place:row.querySelector('.place').title})),counts:Array.from(document.querySelectorAll('.chips .count')).map(node=>Number(node.textContent)),position:document.querySelector('.pages .position').textContent})`);
+  await ready('/issues?view=all&upstreams=origin','.issues a.row');
+  const data=await evaluate(`({rows:Array.from(document.querySelectorAll('.issues a.row')).map(row=>({id:Number(row.dataset.key),place:row.querySelector('.place').title})),counts:Array.from(document.querySelectorAll('.ltab b')).map(node=>Number(node.textContent)),position:document.querySelector('.pages .position').textContent})`);
   // The fixture uses origin for id%5 0,1,3; global is 4. Every ninth id at
   // remainder 3 is closed. Independent arithmetic checks all list totals.
   const visible=id=>id%5!==2,open=id=>id%9!==3;
   const ids=Array.from({length:72},(_,i)=>i+1).filter(id=>visible(id)&&open(id)).reverse();
   check(JSON.stringify(data.rows.map(row=>row.id))===JSON.stringify(ids.slice(0,50))&&data.rows.every(row=>!row.place.startsWith('mirror')),'issue metadata escaped upstream selection '+JSON.stringify(data));
-  check(data.counts[0]===ids.length&&data.counts[6]===Array.from({length:72},(_,i)=>i+1).filter(id=>visible(id)&&!open(id)).length&&data.position===`1-50 of ${ids.length}`,'issue counts or pager included hidden upstreams '+JSON.stringify(data));
+  check(data.counts[5]===ids.length&&data.counts[6]===Array.from({length:72},(_,i)=>i+1).filter(id=>visible(id)&&!open(id)).length&&data.position===`1-50 of ${ids.length}`,'issue counts or pager included hidden upstreams '+JSON.stringify(data));
   await evaluate(`document.querySelector('.pages a').click()`);await settled(`document.querySelector('.pages .position')?.textContent.startsWith('51-')`);
   check(await evaluate(`Array.from(document.querySelectorAll('.issues a.row')).every(row=>!row.querySelector('.place').title.startsWith('mirror'))&&new URLSearchParams(location.search).get('upstreams')==='origin'`),'issue paging lost upstream filter');
   await evaluate(`document.querySelector('.pages a').click()`);await settled(`document.querySelector('.pages .position')?.textContent.startsWith('1-50')`);
-  await evaluate(`document.querySelector('.chips a:last-child').click()`);await settled(`document.querySelector('.chips a:last-child')?.getAttribute('aria-current')==='true'&&!!document.querySelector('.issues a.row')`);
+  await evaluate(`document.querySelector('.ltab.closed').click()`);await settled(`document.querySelector('.ltab.closed')?.getAttribute('aria-current')==='page'&&!!document.querySelector('.issues a.row')`);
   check(await evaluate(`Array.from(document.querySelectorAll('.issues a.row')).every(row=>row.querySelector('.state').textContent==='closed')&&new URLSearchParams(location.search).get('upstreams')==='origin'`),'closed issue chip lost upstream filter');
  });
  await test('details',async()=>{

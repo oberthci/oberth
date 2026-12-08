@@ -63,3 +63,12 @@ func TestUIMilestoneView(t *testing.T) {
 		t.Fatalf("milestone view: %v\n%s", err, out)
 	}
 }
+
+func TestUIIssueViews(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	if out, err := exec.CommandContext(t.Context(), "node", "--test", "../../hack/webui/issue-views-unit.mjs", "../../hack/webui/jump-unit.mjs").CombinedOutput(); err != nil {
+		t.Fatalf("issue views: %v\n%s", err, out)
+	}
+}

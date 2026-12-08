@@ -10,7 +10,7 @@ export function workspaceFixture(long = false) {
  issues[0].activity=[['mcp','last call 40s ago','online'],['run','Branch run','running'],['push','Branch publication','delivered'],['promote','Promotion finished','failed'],['hold','Waiting for a fix','held'],['resume','Resume requested','requested']].map(([kind,what,result],i)=>({time:at,kind,summary:long?'W'.repeat(40):what,status:long?'R'.repeat(40):result,actor:i===0?'worker-0':'worker-'+i,calls:i===0?8:undefined,run_id:i===1||i===3?'22222222':undefined,promotion_id:i===3?'promotion-1':undefined}));
  if(long) for(const item of issues) { item.repo='origin/team/'+'repository-'.repeat(12); if(item.lock)item.lock={...item.lock,host:'host-'.repeat(8),account:'abc*de@ex*.technology'}; }
  const inMilestone=(issue,id)=>issue.milestone===id||milestones.find(m=>m.id===issue.milestone)?.milestone===id;
- const counts=rows=>rows.reduce((c,issue)=>{if(issue.state==='closed')c.closed++;else{c.open++;c[['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status]++;if(issue.stale)c.stale++;}return c;},{open:0,closed:0,todo:0,active:0,landed:0,released:0,stale:0});
+ const counts=rows=>rows.reduce((c,issue)=>{if(issue.state==='closed')c.closed++;else{c.open++;c[['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status]++;if(issue.stale)c.stale++;}return c;},{open:0,closed:0,todo:0,active:0,landed:0,released:0,stale:0,waiting:0,review:0});
  for(const milestone of milestones)milestone.counts=counts(issues.filter(issue=>inMilestone(issue,milestone.id)));
  return {issues,milestones,counts:counts(issues),unassigned:counts(issues.filter(issue=>!issue.milestone)),agents:{count:3,by_vendor:{chatgpt:1,claude:1,gemini:1}}};
 }
@@ -26,8 +26,14 @@ export function workspaceInjection(fixture) {
   if(q.has('milestone'))rows=rows.filter(issue=>inMilestone(issue,Number(q.get('milestone'))));
   if(q.get('unassigned')==='true')rows=rows.filter(issue=>!issue.milestone);
   if(q.get('query'))rows=rows.filter(issue=>(issue.title+' '+issue.body).toLowerCase().includes(q.get('query').toLowerCase()));
-  const counts=rows.reduce((c,issue)=>{if(issue.state==='closed')c.closed++;else{c.open++;c[['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status]++;if(issue.stale)c.stale++;}return c;},{open:0,closed:0,todo:0,active:0,landed:0,released:0,stale:0});
-  rows=rows.filter(issue=>issue.state===(q.get('state')||'open')&&(!q.get('work_status')||(['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(!q.get('stale')||issue.stale));
-  return new Response(JSON.stringify({issues:rows,counts,agents:data.agents,total:rows.length,offset:0,workspace:{milestones:data.milestones,counts:data.counts,unassigned:data.unassigned},finished:{count:3,oldest_at:'2026-11-16T18:00:00Z'}}));
+  const counts=rows.reduce((c,issue)=>{if(issue.state==='closed')c.closed++;else{c.open++;c[['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status]++;if(issue.stale)c.stale++;}return c;},{open:0,closed:0,todo:0,active:0,landed:0,released:0,stale:0,waiting:0,review:0});
+  rows=rows.filter(issue=>issue.state===(q.get('state')||'open')&&(!q.get('work_status')||(['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(q.get('stale')!=='true'||issue.stale));
+  const total=rows.length,selected=rows;
+  if(q.has('before'))rows=rows.filter(issue=>issue.id<Number(q.get('before')));
+  if(q.has('after'))rows=rows.filter(issue=>issue.id>Number(q.get('after')));
+  rows.sort((a,b)=>b.id-a.id);rows=q.has('after')?rows.slice(-Number(q.get('limit')||50)):rows.slice(0,Number(q.get('limit')||50));
+  const boundary=rows[0]?.id||Number(q.get('after')||q.get('before')||0);
+  const offset=selected.filter(issue=>issue.id>boundary).length;
+  return new Response(JSON.stringify({issues:rows,counts,agents:data.agents,total,offset,next_after:rows.length&&offset?rows[0].id:0,next_before:rows.length&&offset+rows.length<total?rows.at(-1).id:0,workspace:{milestones:data.milestones,counts:data.counts,unassigned:data.unassigned},finished:{count:3,oldest_at:'2026-11-16T18:00:00Z'}}));
  };`;
 }

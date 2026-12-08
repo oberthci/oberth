@@ -9,7 +9,7 @@ const results=[];
   await cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   for(const theme of ['light','dark','mono','color']){
    await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:theme==='light'?'light':'dark'},{name:'prefers-reduced-motion',value:'reduce'}]});
-   for(const [page,path,selector] of [['runs','/runs','.runs a.row'],['run','/runs/22222222','.steps a.row'],['issues','/issues','.issues a.row'],['issue','/issues/42','.issue h1']]){
+   for(const [page,path,selector] of [['runs','/runs','.runs a.row'],['run','/runs/22222222','.steps a.row'],['issues','/issues?view=all','.issues a.row'],['issue','/issues/42','.issue h1']]){
     await loaded(path,selector);
     await evaluate(`document.getAnimations().forEach(animation=>animation.cancel());document.documentElement.dataset.theme=${JSON.stringify(theme)};`);
     const metrics=await evaluate(`({width:innerWidth,scroll:document.documentElement.scrollWidth,errors:document.querySelector('#notice').textContent,rows:document.querySelectorAll(${JSON.stringify(selector)}).length,secret:document.querySelectorAll('.secret').length,steps:Array.from(document.querySelectorAll('.steps .row')).map(node=>node.dataset.key),reason:Array.from(document.querySelectorAll('.message')).find(node=>node.textContent.length===40)?(()=>{const node=Array.from(document.querySelectorAll('.message')).find(node=>node.textContent.length===40);const range=document.createRange();range.selectNodeContents(node);return {length:node.textContent.length,height:range.getBoundingClientRect().height,lineHeight:getComputedStyle(node).lineHeight,width:range.getBoundingClientRect().width}})():null})`);
@@ -59,8 +59,8 @@ const results=[];
     // cut, and it keeps its whole text as its title.
     if(page==='runs')runRowHeight=metrics.rowHeights[0].height;
     if(page==='issues'){
-     metrics.issues=await evaluate(`({chips:document.querySelectorAll('.chips a .count').length,pages:Array.from(document.querySelectorAll('.pages .position')).map(node=>node.textContent),search:Boolean(document.querySelector('input.issue-search')),rows:Array.from(document.querySelectorAll('.issues a.row')).map(row=>{const style=getComputedStyle(row),title=row.querySelector('.title');return {key:row.dataset.key,height:row.getBoundingClientRect().height,lines:(row.getBoundingClientRect().height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-parseFloat(style.borderBottomWidth))/parseFloat(style.lineHeight),cut:title.scrollWidth>title.clientWidth,whole:title.title===title.textContent};})})`);
-     check(metrics.issues.chips===7&&JSON.stringify(metrics.issues.pages)==='["1-50 of 64","1-50 of 64"]'&&metrics.issues.search,'issue workspace pieces missing '+JSON.stringify(metrics.issues));
+     metrics.issues=await evaluate(`({chips:document.querySelectorAll('.ltab b').length,pages:Array.from(document.querySelectorAll('.pages .position')).map(node=>node.textContent),search:Boolean(document.querySelector('#header-jump input')),rows:Array.from(document.querySelectorAll('.issues a.row')).map(row=>{const style=getComputedStyle(row),title=row.querySelector('.title');return {key:row.dataset.key,height:row.getBoundingClientRect().height,lines:(row.getBoundingClientRect().height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-parseFloat(style.borderBottomWidth))/parseFloat(style.lineHeight),cut:title.scrollWidth>title.clientWidth,whole:title.title===title.textContent};})})`);
+     check(metrics.issues.chips===7&&JSON.stringify(metrics.issues.pages)==='["1-50 of 64"]'&&metrics.issues.search,'issue workspace pieces missing '+JSON.stringify(metrics.issues));
      const wrong=metrics.issues.rows.filter(row=>!row.whole||(Math.abs(row.height-runRowHeight)>=0.5||row.lines>1.02));
      check(!wrong.length,'issue rows are not the run list rows '+JSON.stringify({width,runRowHeight,wrong}));
      if(width===1280)check(JSON.stringify(metrics.issues.rows.filter(row=>row.cut).map(row=>row.key))==='["65"]','only the long title is cut '+JSON.stringify(metrics.issues.rows.filter(row=>row.cut)));
@@ -95,7 +95,7 @@ const results=[];
  }
  await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'},{name:'prefers-reduced-motion',value:'reduce'}]});
- for(const [page,path,selector]of [['repositories','/repos','.repos a.row'],['issues','/issues','.issues a.row'],['issue','/issues/42','.issue h1'],['status','/status','main section p']]){
+ for(const [page,path,selector]of [['repositories','/repos','.repos a.row'],['issues','/issues?view=all','.issues a.row'],['issue','/issues/42','.issue h1'],['status','/status','main section p']]){
   await loaded(path,selector);await evaluate(`document.documentElement.dataset.theme='light';document.getAnimations().forEach(animation=>animation.cancel());`);
   const clip=await evaluate(`({x:0,y:0,width:innerWidth,height:Math.max(innerHeight,document.documentElement.scrollHeight),scale:1})`);
     const capture=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip});

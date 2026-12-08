@@ -12,13 +12,13 @@ function element(tag, attrs = {}) {
 const glyph = {cloneNode: () => ({...element('svg'), querySelector: () => ({setAttribute() {}})})};
 const box = {URLSearchParams, upstreamURL: path => path, document: {createElement: element,
  querySelector: () => ({content: {firstElementChild: glyph}})}, main: element('main'),
- fullTime: value => value, location: {search: ''}, params: () => '', get: async () => ({}),
+ fullTime: value => value, location: {search: '?view=all'}, history:{replaceState() {}}, params: () => '', get: async () => ({}),
  replace: (node, children) => node.replaceChildren(...children), paintMilestones() {}};
 vm.createContext(box);
 const source = name => readFile(new URL('../../internal/api/ui/' + name, import.meta.url), 'utf8');
 const app = await source('app.js');
 vm.runInContext(app.slice(app.indexOf('function h('), app.indexOf('\nfunction detail(')), box);
-for (const name of ['issue-data.js', 'issues.js', 'milestones.js']) vm.runInContext(await source(name), box);
+for (const name of ['issue-data.js', 'issue-views.js', 'issues.js', 'milestones.js']) vm.runInContext(await source(name), box);
 box.paintMilestones = () => {};
 const issues = [];
 for (const repo of ['', 'github/team/widget']) for (const assigned of [false, true]) for (const account of ['', 'dev*@ex*.com']) {
@@ -34,12 +34,12 @@ for (const repo of ['', 'github/team/widget']) for (const assigned of [false, tr
  assert.equal(row.children[5].attrs.title, assigned && account ? account : '—');
  issues.push(issue);
 }
-box.readIssuePage = async () => ({issues, counts: {}, milestones: [], total: issues.length, offset: 0});
+box.readIssuePage = async q => ({issues: q.stale ? [] : issues, counts: {}, milestones: [], total: q.stale ? 0 : issues.length, offset: 0});
 const view = {controller: {signal: {aborted: false}}};
 box.issuesScreen(view); await view.read();
 const find = (node, name) => node.attrs?.class === name ? node : node.children?.map(child => typeof child === 'object' ? find(child, name) : null).find(Boolean);
 const table = find(box.main, 'issues'), header = table.children[0];
-assert.deepEqual(header.children.map(cell => cell.textContent), ['#', 'ISSUE', 'REPO', 'STATUS', 'AGENT', 'ACCOUNT', 'UPDATED']);
+assert.deepEqual(header.children.map(cell => cell.textContent), ['#', 'Issue', 'Repo', 'Status', 'Agent', 'Account', 'Updated']);
 assert.ok(header.children.every(cell => cell.attrs.class.split(' ')[0] === 'column-heading'), 'uniform header class');
 for (const row of table.children.filter(node => node.tag === 'a')) assert.equal(row.children.length, header.children.length);
 // Shared helpers retain the detail/activity behavior and upstream fallback.

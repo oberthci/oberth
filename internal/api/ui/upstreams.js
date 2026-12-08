@@ -23,6 +23,7 @@ function readUpstreamURL() {
  });
 }
 function discoverUpstreams(page) {
+ jumpRepos = page.repositories || [];
  upstreamNames = [...new Set((page.upstreams || []).map(item => item.name))].sort();
  paintUpstreams();
 }

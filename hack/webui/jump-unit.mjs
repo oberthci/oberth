@@ -1,0 +1,22 @@
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+const box={URLSearchParams,location:{search:'?view=all&upstreams=origin'},visibleRepo:r=>r.startsWith('origin/'),params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString()};vm.createContext(box);
+for(const name of ['issue-views.js','jump.js'])vm.runInContext(await readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8'),box);
+const view={jumpData:{choice:{view:'all',milestone:5,repo:'origin/team/api',label:'ready',before:9},page:{milestones:[{id:2,title:'G11'},{id:1,title:'G2'},{id:3,title:'G1'}],issues:Array.from({length:10},(_,i)=>({id:120+i,title:'An issue',labels:['G1','review']}))}}};
+vm.runInContext(`jumpRepos=[{repo:'origin/team/api'},{repo:'hidden/team/api'}]`,box);
+const options=q=>JSON.parse(JSON.stringify(box.jumpSuggestions(q,view,'issues')));
+test('jump ranks prefixes, words and substrings, kind ties then natural titles',()=>{
+ assert.deepEqual(options('G').slice(0,4).map(o=>[o.kind,o.label]),[['milestone','G1'],['milestone','G2'],['milestone','G11'],['label','G1']]);
+ assert.ok(options('progress').some(o=>o.kind==='view'));assert.equal(options('rog').filter(o=>o.kind==='view').length,1);assert.equal(options('ro').filter(o=>o.kind==='view').length,0);
+ assert.equal(options('api').filter(o=>o.kind==='repo').length,1);
+});
+test('numeric jump uses four page issues; search remains the last of at most eight rows',()=>{
+ const o=options('#12');assert.equal(o.filter(o=>o.kind==='issue').length,4);assert.ok(o.length<=8);assert.equal(o.at(-1).kind,'search');assert.ok(o[0].href.startsWith('/issues/120?'));
+ assert.equal(options('').length,0);
+});
+test('jump links retain explicit view and scope and clear cursors',()=>{
+ for(const o of options('G')){const q=new URL(o.href,'http://test').searchParams;assert.equal(q.get('view'),'all');assert.equal(q.has('before'),false);assert.equal(q.get('repo'),'origin/team/api');}
+ const last=options('<img onerror=alert(1)>').at(-1);assert.equal(new URL(last.href,'http://test').searchParams.get('query'),'<img onerror=alert(1)>');
+});

@@ -1,5 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {launch,step,check} from './cdp.mjs';
+import {issueViews} from './issue-views.mjs';
 import {behavior} from './behavior.mjs';
 import {parallel} from './parallel.mjs';
 import {captures} from './captures.mjs';
@@ -37,8 +38,9 @@ try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['milestone-picker','milestone-view','hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check(['issue-views','milestone-picker','milestone-view','hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='issue-views')result.issueViews=await issueViews(client);
  if(!only||only==='milestone-picker')result.milestonePicker=await milestonePicker(client);
  if(!only||only==='milestone-view')result.milestoneView=await milestoneView(client);
  if(!only||only==='hold-stats')result.holdStats=await holdStats(client);

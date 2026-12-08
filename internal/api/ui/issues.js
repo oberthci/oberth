@@ -1,9 +1,6 @@
 "use strict";
 // Read-only issue screens. Filters, search and paging live in the address.
-const issueChips = [["all open", "open", {}], ["todo", "todo", {work_status: "todo"}], ["active", "active", {work_status: "active"}], ["landed", "landed", {work_status: "landed"}],
- ["released", "released", {work_status: "released"}], ["stale", "stale", {stale: "true"}], ["closed", "closed", {state: "closed"}]];
-const issueChoice = query => Object.fromEntries(["state", "work_status", "stale", "query", "before", "after", "milestone", "unassigned", "kind", "label", "repo"].map(key => [key, query.get(key)]));
-const chosenChip = query => query.get("state") === "closed" ? "closed" : query.get("stale") === "true" ? "stale" : query.get("work_status") || "all open";
+const issueChoice = query => Object.fromEntries(["view", "state", "work_status", "stale", "query", "before", "after", "milestone", "unassigned", "kind", "label", "repo"].map(key => [key, query.get(key)]));
 const number = value => (value || 0).toLocaleString("en-US");
 function span(milliseconds, up) {
  const round = up ? Math.ceil : Math.floor, seconds = round(Math.max(0, milliseconds) / 1000);
@@ -50,55 +47,42 @@ function issuePager(page, choice, label) {
  return h("div", {class: "pages", role: "group", "aria-label": label}, h("span", {class: "position"}, shown + " of " + number(page.total)),
   link("< Newer", page.next_after, "after", "ArrowLeft"), link("Older >", page.next_before, "before", "ArrowRight"));
 }
-// Search waits for a pause in typing, then rewrites the address and rereads the list in place.
-function searchIssues(view, text) {
- view.typing?.abort();
- const typing = view.typing = new AbortController(), stop = () => typing.abort();
- view.controller.signal.addEventListener("abort", stop, {once: true});
- waitRetry(300, typing.signal).then(() => {
-  view.controller.signal.removeEventListener("abort", stop);
-  if (typing.signal.aborted) return;
-  const query = new URLSearchParams(location.search);
-  query.delete("before"); query.delete("after");
-  if (text.trim()) query.set("query", text.trim()); else query.delete("query");
-  history.replaceState(null, "", "/issues" + (query.size ? "?" + query : ""));
-  refresh(view);
- });
-}
 function issuesScreen(view, id) {
  view.filter = null;
  if (id) return issueScreen(view, id);
- const signal = view.controller.signal, chips = h("div", {class: "chips", role: "group", "aria-label": "Issue status"}), top = h("div"), bottom = h("div"), region = h("div", {class: "issues"});
- const heading = h("h1", {}, "Issues"), stats = h("div", {class: "issue-stats"}), sidebar = h("aside", {class: "milestones", "aria-label": "Milestones"});
+ const signal = view.controller.signal, tabs = h("div"), bottom = h("div"), region = h("div", {class: "issues"});
+ const sidebar = h("aside", {class: "milestones", "aria-label": "Milestones"});
  const picker = h("select", {class: "milestone-picker", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
- const search = h("input", {type: "search", class: "issue-search", "aria-label": "Search issues", placeholder: "Search titles and bodies", value: new URLSearchParams(location.search).get("query") || "", oninput: () => searchIssues(view, search.value)});
- main.append(h("div", {class: "workspace-top"}, heading, stats), h("div", {class: "filters issue-filters"}, chips, picker, search, button("Reload", () => refresh(view))),
-  h("div", {class: "workspace"}, h("div", {class: "issue-list"}, top, region, bottom), sidebar));
- // Finish upstream discovery before paging can cancel and repeat its read.
+ const stats = h("div", {class: "issue-stats"});
+ main.append(h("div", {class: "workspace"}, h("div", {class: "issue-list list-panel"}, tabs, picker, region, bottom), sidebar), stats);
  view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
-  let [page] = await Promise.all([readIssuePage(choice, signal), view.discovery]);
+  const [initial] = await Promise.all([readIssuePage({...choice, view: null, before: null, after: null, limit: 1}, signal), view.discovery]);
   if (signal.aborted) return;
-  const milestone = page.milestones.find(item => String(item.id) === choice.milestone), counts = milestone?.counts || page.counts;
-  if (milestone && counts.open === 0 && counts.closed > 0 && choice.state !== "closed") {
-   query.set("state", "closed");
-   for (const key of ["work_status", "stale", "before", "after"]) query.delete(key);
-   Object.assign(choice, issueChoice(query));
-   history.replaceState(null, "", "/issues?" + query);
-   page = await readIssuePage(choice, signal);
-   if (signal.aborted) return;
-  }
-  replace(heading, [milestone?.title || "Issues"]);
-  heading.title = milestone?.title || "Issues";
-  const chosen = chosenChip(query), now = Date.now();
+  const staleCounts = await staleActiveCounts(initial.milestones, signal);
+  const stalePage = await readIssuePage({...choice, view: null, before: null, after: null, state: "open", work_status: "active", stale: "true", limit: 1}, signal);
+  if (signal.aborted) return;
+  const milestone = initial.milestones.find(item => String(item.id) === choice.milestone), scopedCounts = milestone?.counts || initial.counts;
+  // Explicit views win. Existing filter links also remain explicit in the address.
+  const filteredView = choice.state === "closed" ? "closed" : choice.stale === "true" ? "stuck" : {active: "moving", todo: "todo", landed: "close", released: "close", review: "waiting", waiting: "waiting"}[choice.work_status];
+  choice.view = issueViews.some(([key]) => key === choice.view) ? choice.view : filteredView || (milestone && scopedCounts.open === 0 && scopedCounts.closed > 0 ? "closed" : defaultIssueView(initial.counts, stalePage.total));
+  for (const key of ["state", "work_status", "stale"]) { choice[key] = null; query.delete(key); }
+  query.set("view", choice.view);
+  history.replaceState(null, "", "/issues?" + query);
+  const page = await readIssueView(choice, choice.view, signal);
+  if (signal.aborted) return;
+  const now = Date.now();
+  view.jumpData = {page, choice};
   paintWorkspaceStats(stats, page.presence, page.finished);
-  if (page.delivery_incomplete) stats.append(h("span", {class:"workspace-stat"}, "Delivery evidence unavailable"));
-  replace(chips, issueChips.map(([label, key, filter]) => h("a", {class: "chip", href: "/issues?" + params({query: choice.query, kind: choice.kind, label: choice.label, milestone: choice.milestone, unassigned: choice.unassigned, ...filter}), "aria-current": label === chosen ? "true" : null}, label + " ", h("b", {class: "count"}, page.counts[key] === null ? "?" : number(page.counts[key] || 0)))));
-  replace(top, [issuePager(page, choice, "Pages")]); replace(bottom, [issuePager(page, choice, "Pages, again")]);
-  paintMilestones(sidebar, picker, page, choice);
-  replace(region, page.issues.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["#", "ISSUE", "REPO", "STATUS", "AGENT", "ACCOUNT", "UPDATED"].map((text, i) => h("span", {class: "column-heading " + ["issue-id", "issue-title", "place", "state-heading", "agent", "account", "touched"][i]}, text))), ...groupIssues(page, now, choice)]
-   : [empty(choice.before || choice.after ? copy.pastIssues : hasViewFilters(query) ? copy.filteredIssues : copy.emptyIssues)]);
+  if (page.delivery_incomplete) stats.append(h("span", {class: "workspace-stat"}, "Delivery evidence unavailable"));
+  replace(tabs, [issueViewTabs(page, choice, stalePage.total)]);
+  replace(bottom, [issuePager(page, choice, "Pages")]);
+  paintMilestones(sidebar, picker, page, choice, staleCounts);
+  region.className = "issues lens-" + choice.view;
+  replace(region, [h("div", {class: "row head", "aria-hidden": "true"}, issueViewColumns(choice.view).map(([text, name]) => h("span", {class: "column-heading " + name}, text))),
+   ...groupIssues(page, now, choice, staleCounts),
+   ...(!page.issues.length ? [empty(choice.view === "moving" ? ["Nothing is in progress here. Agents show up as soon as they take an issue."] : ["No issues here."])] : [])]);
  };
 }
 function paintWorkspaceStats(region, agents, finished) {
@@ -117,6 +101,7 @@ function issueScreen(view, id) {
   if (issue.milestone || issue.kind === "milestone") workspace = await readIssuePage({workspace_milestone: issue.milestone || issue.id, milestone: issue.milestone || issue.id, limit: 1}, signal);
   if (signal.aborted) return;
   const now = Date.now();
+  view.jumpData = {choice: issueChoice(new URLSearchParams(location.search)), page: {issues: [issue], milestones: workspace?.milestones || []}};
   region.replaceChildren(h("section", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title),
    h("div", {class: "issue-states"}, workChip(issue.state), issue.state === "open" ? workChip(issue.status) : null,
     h("span", {class: "issue-fit"}, touched(issue, now), issue.lock ? lockLine(issue, now) : null))),

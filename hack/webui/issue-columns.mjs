@@ -13,7 +13,7 @@ export async function issueColumns(client) {
  try {
   for (const width of [1920,1600,1580,1579,1340,1339,920,919,820,819,680,679,520,519,411,410,430,360,320]) {
    await client.cdp('Emulation.setDeviceMetricsOverride', {width,height:1000,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/issues', '.issues a.row');
+   await client.loaded('/issues?view=all', '.issues a.row');
    for (const theme of ['light','dark','mono','color']) {
     const metrics = await client.evaluate(`(() => {
      theme(${JSON.stringify(theme)});
@@ -25,7 +25,7 @@ export async function issueColumns(client) {
      return {header:cells(document.querySelector('.issues .head')), rows:[...document.querySelectorAll('.issues a.row')].map(row => ({cells:cells(row),height:row.getBoundingClientRect().height})),overflow:document.documentElement.scrollWidth>innerWidth};
     })()`);
     const context = JSON.stringify({width,theme,...metrics});
-    check(metrics.header.map(cell => cell.text).join('|') === '#|ISSUE|REPO|STATUS|AGENT|ACCOUNT|UPDATED', 'issue headers wrong ' + context);
+    check(metrics.header.map(cell => cell.text).join('|') === '#|Issue|Repo|Status|Agent|Account|Updated', 'issue headers wrong ' + context);
     check(metrics.header.every(cell => cell.classes.split(' ')[0] === 'column-heading' && cell.color === metrics.header[0].color && cell.font === metrics.header[0].font && cell.spacing === metrics.header[0].spacing), 'issue header styles differ ' + context);
     check(metrics.rows.length === 8 && metrics.rows.every(row => row.cells.length === metrics.header.length), 'issue cells shifted ' + context);
     check(metrics.rows.every(row => row.height === 37 && row.cells.every(cell => cell.space === 'nowrap')), 'issue rows wrapped ' + context);

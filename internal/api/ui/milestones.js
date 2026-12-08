@@ -15,44 +15,38 @@ function milestoneName(milestone, milestones) {
  const parent = milestones.find(item => item.id === milestone.milestone);
  return [parent ? h("span", {class: "milestone-parent"}, parent.title + " › ") : null, h("span", {class: "milestone-name", title: milestone.title}, milestone.title)];
 }
-function orderedMilestones(milestones) {
- const sorted = [...milestones].sort((a, b) => a.title.localeCompare(b.title)), out = [];
- for (const item of sorted.filter(item => !sorted.some(parent => parent.id === item.milestone))) {
-  out.push(item, ...sorted.filter(child => child.milestone === item.id));
- }
- return out;
+function viewMilestones(page, choice, staleCounts) {
+ return page.milestones.filter(item => item.state === "open").sort((a, b) =>
+  (issueViewCount(b.counts, choice.view, staleCounts.get(b.id)) || 0) - (issueViewCount(a.counts, choice.view, staleCounts.get(a.id)) || 0) || a.title.localeCompare(b.title, "en", {numeric: true}));
 }
-function milestoneURL(choice, id) {
- const query = {...choice, before: null, after: null, milestone: null, unassigned: null, kind: null};
- if (!id) Object.assign(query, {state: null, work_status: null, stale: null});
- if (choice.kind === "milestone" && id !== "closed") query.state = null;
- if (id === "closed") Object.assign(query, {kind: "milestone", state: "closed", work_status: null, stale: null});
- else if (id === "none") query.unassigned = "true";
- else if (id) query.milestone = id;
- return "/issues?" + params(query);
+function paintMilestones(sidebar, picker, page, choice, staleCounts = new Map()) {
+ const current = choice.unassigned === "true" ? "none" : choice.milestone || "";
+ const milestones = viewMilestones(page, choice, staleCounts), entries = [...milestones, {id: "none", title: "No milestone", counts: page.unassigned}];
+ const url = id => issueViewURL(choice, {milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null});
+ replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones"),
+  h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-count"}, issueViewTitle(choice.view)), h("span", {class: "ms-done"}, "Closed")),
+  ...entries.map(item => {
+   const chosen = String(item.id) === current, counts = item.counts || {}, hits = issueViewCount(counts, choice.view, staleCounts.get(item.id === "none" ? 0 : item.id));
+   const total = (counts.open || 0) + (counts.closed || 0), closed = counts.closed || 0;
+   const bar = h("span", {class: "done-bar", "aria-hidden": "true"}, h("i")); bar.firstChild.style.width = (total ? 100 * closed / total : 0) + "%";
+   return h("a", {class: "row ms-row" + (hits === 0 ? " quiet" : ""), href: url(chosen ? null : item.id), "aria-current": chosen ? "true" : null, title: item.title + ": " + closed + " of " + total + " closed"},
+    h("span", {class: "ms-name", title: item.title}, item.title), h("span", {class: "ms-count " + choice.view}, hits === null ? "?" : hits ? number(hits) : "-"),
+    h("span", {class: "ms-done"}, bar, h("span", {}, closed + "/" + total)));
+  })]);
+ const selectedClosed = page.milestones.find(item => item.state === "closed" && String(item.id) === current);
+ replace(picker, [{id: "", title: "All milestones"}, ...entries, ...(selectedClosed ? [selectedClosed] : [])].map(item => h("option", {value: url(item.id), selected: String(item.id) === current ? "" : null}, item.title)));
 }
-function paintMilestones(sidebar, picker, page, choice) {
- const current = choice.kind === "milestone" ? "closed" : choice.unassigned === "true" ? "none" : choice.milestone || "";
- const milestones = page.milestones.filter(item => item.state === "open" || String(item.id) === current);
- const entries = items => [{id: "", title: "All open issues", counts: page.allCounts}, {id: "none", title: "No milestone", counts: page.unassigned},
-  {id: "closed", title: "Closed milestones"}, ...orderedMilestones(items)];
- replace(sidebar, [h("div", {class: "row head"}, "MILESTONES"), ...entries(milestones.filter(item => item.state !== "closed")).map(item => {
-  const chosen = String(item.id) === current, counts = item.counts, title = item.title + (counts ? ": " + number(counts.open) + " open · " + number(counts.closed) + " closed" : "") + (item.due ? " · due " + item.due : "");
-  return h("a", {class: "row milestone-row" + (typeof item.id === "string" ? " milestone-filter" : "") + (item.milestone ? " child" : ""), href: milestoneURL(choice, item.id), "aria-current": chosen ? "true" : null, title},
-   h("span", {class: "milestone-name", title: item.title}, item.title), h("span", {class: "milestone-count"}, typeof item.id === "number" && counts ? milestoneCount(counts) : item.id === "closed" ? number(page.milestones.filter(item => item.state === "closed").length) : counts ? number(counts.open) + " open" : ""), typeof item.id === "number" && counts ? milestoneBar(counts) : null);
- }), h("div", {class: "milestone-legend"}, ["closed", "finished", "active", "todo"].map(kind => h("span", {}, h("i", {class: "segment-" + kind}), kind === "finished" ? "landed or released" : kind)))]);
- replace(picker, entries(milestones).map(item => h("option", {value: milestoneURL(choice, item.id), selected: String(item.id) === current ? "" : null}, (item.milestone ? "  › " : "") + item.title)));
-}
-function groupIssues(page, now, choice) {
- const groups = new Map(), milestones = page.milestones;
+function groupIssues(page, now, choice, staleCounts = new Map()) {
+ const groups = new Map();
  for (const issue of page.issues) { const id = issue.milestone || 0; if (!groups.has(id)) groups.set(id, []); groups.get(id).push(issue); }
- const order = [...orderedMilestones(milestones).map(item => item.id), ...groups.keys()].filter((id, i, all) => all.indexOf(id) === i && groups.has(id));
- // The unassigned group always ends the page; cursor order within each group stays intact.
- if (order.includes(0)) { order.splice(order.indexOf(0), 1); order.push(0); }
- return order.flatMap(id => {
-  const milestone = milestones.find(item => item.id === id), counts = milestone?.counts || (id === 0 ? page.unassigned : null), title = milestone?.title || (id ? "Milestone #" + id : "No milestone");
-  return [...(choice.milestone ? [] : [h("div", {class: "row issue-group"}, h("span", {class: "group-name", title: milestone ? milestoneTitle(milestone, milestones) : title}, milestone ? milestoneName(milestone, milestones) : title),
-   counts ? h("span", {class: "group-count"}, number(counts.open) + " open", h("span", {class: "closed-count"}, " · " + number(counts.closed) + " closed")) : null)]),
-   ...groups.get(id).map(issue => issueRow(issue, location.search, now))];
- });
+ const sorted = viewMilestones(page, choice, staleCounts), unknown = [...groups.keys()].filter(id => id && !sorted.some(m => m.id === id));
+ const order = [...sorted.map(m => m.id), ...unknown, 0].filter(id => groups.has(id));
+ const scope = choice.milestone || choice.unassigned === "true";
+ const heading = id => {
+  const milestone = page.milestones.find(item => item.id === id), rows = scope ? page.issues : groups.get(id) || [], agents = new Set(rows.filter(i => i.lock).map(i => i.lock.owner)).size;
+  return h("div", {class: "row issue-group" + (scope ? " scoped" : "")}, h("span", {class: "group-name", title: milestone?.title}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
+   h("span", {class: "group-count"}, number(rows.length) + " " + issueViewTitle(choice.view).toLowerCase(), choice.view === "moving" ? ", " + number(agents) + (agents === 1 ? " agent" : " agents") : null,
+    scope ? h("a", {class: "unscope", href: issueViewURL(choice, {milestone: null, unassigned: null})}, "Show all milestones") : null));
+ };
+ return [...(scope ? [heading(Number(choice.milestone) || 0)] : []), ...order.flatMap(id => [...(scope ? [] : [heading(id)]), ...groups.get(id).map(issue => issueViewRow(issue, location.search, now, choice.view))])];
 }
