@@ -70,11 +70,11 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	}
 	start := min(q.Offset, len(steps))
 	end := start + min(pageLimit(q.Limit, 100), len(steps)-start)
-	r.Steps = steps
+	r.Steps = steps[start:end]
 	if end < len(steps) {
 		r.NextStepOffset = &end
 	}
-	record, err := s.recordWithTiming(ctx, a, &r)
+	record, err := s.recordWithTiming(ctx, a, &r, steps)
 	if err != nil {
 		return record, err
 	}
@@ -92,12 +92,14 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	return record, nil
 }
 
-func (s *Service) recordWithTiming(ctx context.Context, a actor.Actor, r *stateport.Run) (apicontract.RunRecord, error) {
+func (s *Service) recordWithTiming(ctx context.Context, a actor.Actor, r *stateport.Run, steps []stepmodel.RunStep) (apicontract.RunRecord, error) {
 	value, err := s.readTiming(ctx, r)
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
-	record, err := s.record(ctx, a, *r)
+	full := *r
+	full.Steps = steps
+	record, err := s.record(ctx, a, full)
 	if err != nil {
 		return record, err
 	}
