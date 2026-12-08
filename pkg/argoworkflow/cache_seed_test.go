@@ -94,7 +94,7 @@ func TestOwnCacheSeedCommands(t *testing.T) {
 func cacheSeedFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, leaf := range []string{"cache/build", "seed", "lint", "bin"} {
+	for _, leaf := range []string{"cache/build", "seed/build", "lint", "bin"} {
 		if err := os.MkdirAll(filepath.Join(dir, leaf), 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -103,12 +103,19 @@ func cacheSeedFixture(t *testing.T) string {
 		t.Fatal(err)
 	}
 
+	if err := os.WriteFile(filepath.Join(dir, "seed/build/existing"), []byte("existing warm cache"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	return dir
 }
 
 func assertSeedRoundTrip(t *testing.T, w *wf.Workflow, dir string) {
 	t.Helper()
 	runCacheSeedCommand(t, w, "cache-warm", dir)
+	existing, err := os.ReadFile(filepath.Join(dir, "cache/build/existing"))
+	if err != nil || string(existing) != "existing warm cache" {
+		t.Fatal("first run discarded the existing warm cache", err)
+	}
 	public := filepath.Join(dir, "cache/build/public")
 	if err := os.WriteFile(public, []byte("compiled public source"), 0644); err != nil {
 		t.Fatal(err)
@@ -184,12 +191,13 @@ func cacheSeedMount(t *testing.T, container *core.Container, name string) core.V
 
 func assertSeedModuleDirectory(t *testing.T, container *core.Container) {
 	t.Helper()
+	env := map[string]string{}
 	for _, variable := range container.Env {
-		if variable.Name == "GOMODCACHE" && variable.Value == "/cache-seed/modules" {
-			return
-		}
+		env[variable.Name] = variable.Value
 	}
-	t.Fatal("Go must read the prepared module seed")
+	if env["GOMODCACHE"] != "/cache-seed/modules" || !strings.Contains(env["GOFLAGS"], "-mod=readonly") || strings.Contains(env["GOFLAGS"], "-mod=mod") {
+		t.Fatal("Go must read the prepared module seed without changing module policy", env["GOMODCACHE"], env["GOFLAGS"])
+	}
 }
 
 func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) {
@@ -208,5 +216,41 @@ func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) {
 	command.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "DOWNLOAD_LOG="+filepath.Join(dir, "downloads"))
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("%s: %v\n%s", name, err, output)
+	}
+}
+
+func TestCacheSeedKeepsCompleteEntriesOnCopyFailure(t *testing.T) {
+	dir := t.TempDir()
+	for _, leaf := range []string{"source", "destination"} {
+		if err := os.Mkdir(filepath.Join(dir, leaf), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, leaf, "entry"), []byte("complete"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	temporary := filepath.Join(dir, "run.tmp")
+	code := `import runpy, shutil, sys
+from pathlib import Path
+def partial(source, target):
+    Path(target).write_text('partial')
+    raise OSError('copy failed')
+shutil.copyfile = partial
+sys.argv = sys.argv[1:]
+try:
+    runpy.run_path(sys.argv[0], run_name='__main__')
+except OSError:
+    pass
+`
+	command := exec.CommandContext(t.Context(), "python3", "-I", "-c", code, "../../hack/cache-seed.py", filepath.Join(dir, "source"), filepath.Join(dir, "destination"), temporary)
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatal(err, string(output))
+	}
+	body, err := os.ReadFile(filepath.Join(dir, "destination/entry"))
+	if err != nil || string(body) != "complete" {
+		t.Fatal("failed copy replaced a complete seed entry", string(body), err)
+	}
+	if _, err := os.Stat(temporary); !os.IsNotExist(err) {
+		t.Fatal("failed copy left temporary state", err)
 	}
 }

@@ -86,25 +86,19 @@ spec:
         command: [bash, -ec]
         args:
           - |
-            mkdir -p /cache/build /cache/tmp /cache-seed/modules
-            if [ -f /cache-seed/build.tar ]; then
-              tar -xf /cache-seed/build.tar -C /cache
-            fi
+            mkdir -p /cache/build /cache/tmp /cache-seed/modules /cache-seed/build
+            cp -R /cache-seed/build/. /cache/build/
             go mod download
             go mod download -modfile=hack/tools/crane.mod
         volumeMounts:
           - {name: seed, mountPath: /cache-seed}
         resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
     - name: cache-save
+      inputs:
+        artifacts: *source-artifacts
       container:
-        workingDir: /cache
-        command: [bash, -ec]
-        args:
-          - |
-            archive=/cache-seed/{{workflow.name}}.tar
-            trap 'rm -f "$archive"' EXIT
-            tar -cf "$archive" -C /cache build
-            mv -f "$archive" /cache-seed/build.tar
+        command: [python3, -I, hack/cache-seed.py]
+        args: [/cache/build, /cache-seed/build, '/cache-seed/{{workflow.name}}.tmp']
         volumeMounts:
           - {name: cache, mountPath: /cache, readOnly: true}
           - {name: seed, mountPath: /cache-seed}
