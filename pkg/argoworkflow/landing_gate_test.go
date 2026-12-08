@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
+	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 )
 
@@ -28,15 +29,21 @@ func TestLandingGateFitsEightBoundedShards(t *testing.T) {
 		if step.RetryStrategy != nil || step.Container == nil {
 			t.Fatal("landing checks must run without authored retries", task.Name)
 		}
-		budget := step.Container.Resources
-		if budget.Requests.Cpu().IsZero() || budget.Requests.Memory().IsZero() || budget.Limits.Cpu().IsZero() || budget.Limits.Memory().IsZero() {
-			t.Fatal("shard needs explicit requests and limits", task.Name)
-		}
-		if budget.Limits.Memory().Cmp(resource.MustParse("6G")) >= 0 {
-			t.Fatal("shard reaches six GB", task.Name)
-		}
+		assertLandingResources(t, task.Name, step.Container.Resources)
 	}
 	if w.GetTemplateByName("build").DAG.FailFast == nil || *w.GetTemplateByName("build").DAG.FailFast {
 		t.Fatal("independent checks must finish after a failure")
+	}
+}
+
+func assertLandingResources(t *testing.T, name string, budget core.ResourceRequirements) {
+	t.Helper()
+	for _, amount := range []*resource.Quantity{budget.Requests.Cpu(), budget.Requests.Memory(), budget.Limits.Cpu(), budget.Limits.Memory()} {
+		if amount.IsZero() {
+			t.Fatal("shard needs explicit requests and limits", name)
+		}
+	}
+	if budget.Limits.Memory().Cmp(resource.MustParse("6G")) >= 0 {
+		t.Fatal("shard reaches six GB", name)
 	}
 }

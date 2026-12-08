@@ -65,7 +65,7 @@ spec:
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
           - {name: auxiliary, template: auxiliary, depends: prepare-base.Succeeded}
           - {name: ui-compile, template: ui-compile, depends: prepare-base.Succeeded}
-          - {name: ui, template: ui, depends: ui-compile.Succeeded}
+          - {name: ui, template: ui, depends: 'ui-compile.Succeeded && lint-and-guards-pass.Succeeded'}
           - {name: test-coverage, template: test-coverage, depends: 'cmd-0 && cmd-1 && cmd-2 && cmd-3 && installer-0 && installer-1 && gitcache && store && rest'}
     - name: go
       inputs:
@@ -204,8 +204,14 @@ spec:
             CHROMIUM_BIN=$(find /ms-playwright -path '*/chrome-linux*/chrome' -type f -print -quit)
             test -x "$CHROMIUM_BIN"
             node -e 'if (typeof WebSocket !== "function") process.exit(1)'
-            mkdir -p "$OBERTH_UI_ARTIFACTS"
-            timeout --signal=KILL 300s node hack/webui/check.mjs
+            export TMPDIR="$OBERTH_UI_ARTIFACTS/tmp"
+            mkdir -p "$OBERTH_UI_ARTIFACTS" "$TMPDIR"
+            if timeout --signal=KILL 300s node hack/webui/check.mjs; then
+              exit 0
+            fi
+            # The browser harness reports stderr; expose test fixture failures on stdout too.
+            timeout 5s env OBERTH_UI_EXAMPLE=127.0.0.1:0 OBERTH_UI_TOKEN=fixture "$OBERTH_UI_BINARY" -test.run=^TestUIExampleServer$ -test.v || true
+            exit 1
         env:
           - {name: OBERTH_UI_BINARY, value: /work/shared/ui/api.test}
           - {name: OBERTH_UI_ARTIFACTS, value: /work/shared/ui}

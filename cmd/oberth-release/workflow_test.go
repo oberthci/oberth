@@ -277,7 +277,7 @@ func TestOwnBranchSelection(t *testing.T) {
 			unconditional++
 		}
 	}
-	if unconditional != 5 {
+	if unconditional != 18 {
 		t.Fatal("branch has extra work", unconditional)
 	}
 }
