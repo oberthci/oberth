@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -138,12 +139,14 @@ func TestAcknowledgedObservationUsesOnlyRemainingWindow(t *testing.T) {
 	tr.evidenceUntil = now.Add(20 * time.Millisecond)
 	progress := &deadlineProgress{reviewR2Progress: &reviewR2Progress{}, bad: tr.binding.RunID}
 	e.config.Progress = progress
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	e.process(ctx, tr.binding.Workflow.Name)
-	if !errors.Is(progress.err, context.DeadlineExceeded) || ctx.Err() != nil {
-		t.Fatal("observation exceeded evidence deadline", ctx.Err(), progress.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		e.process(ctx, tr.binding.Workflow.Name)
+		if !errors.Is(progress.err, context.DeadlineExceeded) || ctx.Err() != nil {
+			t.Fatal("observation exceeded evidence deadline", ctx.Err(), progress.err)
+		}
+	})
 }
 
 func (*boundedCapture) Track(context.Context, string, []runlog.ContainerLog) error { return nil }

@@ -22,7 +22,7 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
    AGENTS.md is an index of at most 40 lines; each docs/dev Markdown file is at most 60 lines and
    4500 bytes. Keep all development guidance free of private paths, hosts, accounts and identities.
 9. A new package includes its OWNER, package Spec comment and dependencies.json guard declarations.
-10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load.
+10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load. Real I/O deadlines use advancing wall time.
 11. Put each new process lesson in one numbered rule in the playbook where the miss happened.
     If a script can enforce it, put enforcement in tooling and name the script in the playbook.
     Merge or remove an old rule to keep the size cap; do not duplicate rules in briefs or indexes.

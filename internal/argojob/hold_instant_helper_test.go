@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	kclock "k8s.io/utils/clock"
 	"net"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 )
@@ -21,8 +23,10 @@ func InstantHoldTransportForTest(t *testing.T, h model.LiveHold, code int) (func
 	t.Helper()
 	root := holdTempDir(t)
 	clock := newHoldTestClock()
+	// A controlled logical clock must not supply absolute real socket deadlines.
+	clock.advance(-time.Hour)
 	values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "1200", "OBERTH_HOLD_POD_UID": h.PodUID, "OBERTH_HOLD_PROTOCOL": "3"}
-	r := holdRuntime{root: root, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, start: startInspection, env: func(key string) string { return values[key] }, now: clock.Now, after: clock.After, signals: make(chan os.Signal, 8), rerunPeer: func(net.Conn) bool { return true }}
+	r := holdRuntime{root: root, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, start: startInspection, env: func(key string) string { return values[key] }, now: kclock.RealClock{}.Now, after: clock.After, signals: make(chan os.Signal, 8), rerunPeer: func(net.Conn) bool { return true }}
 	marker := filepath.Join(root, "fixed")
 	command := []string{"sh", "-c", fmt.Sprintf(`test -f "$1" && exit %d; exit 7`, code), "sh", marker}
 	ctx, cancel := context.WithCancel(t.Context())
