@@ -206,6 +206,10 @@ func holdTaskAlive(tasks *os.File, name string) (bool, error) {
 	return state != "Z" && state != "X", nil
 }
 
+func holdProcessGone(err error) bool {
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH)
+}
+
 func holdProcessStat(proc *os.File, pid int) (string, int, error) {
 	return holdProcessRecord(proc, fmt.Sprintf("%d/stat", pid), pid)
 }
