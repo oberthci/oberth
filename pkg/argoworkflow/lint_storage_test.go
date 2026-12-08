@@ -51,6 +51,7 @@ func assertLintMounts(t *testing.T, container *core.Container) {
 		mounts[mount.MountPath] = mount
 	}
 	want := map[string]core.VolumeMount{
+		"/cache-seed":  {Name: "seed", MountPath: "/cache-seed", ReadOnly: true},
 		"/cache":       {Name: "lint-cache", MountPath: "/cache"},
 		"/tmp":         {Name: "lint-tmp", MountPath: "/tmp"},
 		"/work/shared": {Name: "work", MountPath: "/work/shared", ReadOnly: true},
@@ -68,7 +69,7 @@ func assertLintDirectories(t *testing.T, container *core.Container) {
 	}
 	for name, path := range map[string]string{
 		"GOTMPDIR": "/tmp", "TMPDIR": "/tmp", "GOCACHE": "/cache/build",
-		"GOMODCACHE": "/cache/modules", "GOLANGCI_LINT_CACHE": "/cache/golangci-lint",
+		"GOMODCACHE": "/cache-seed/modules", "GOLANGCI_LINT_CACHE": "/cache/golangci-lint",
 	} {
 		if env[name] != path {
 			t.Fatal("lint temporary files and persistent caches overlap", name, env[name])

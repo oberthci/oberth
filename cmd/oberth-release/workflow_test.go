@@ -133,9 +133,9 @@ func TestOwnPlanStaysSmall(t *testing.T) {
 		name string
 		want []string
 	}{
-		{"build", []string{"prepare-base", "go-tests-pass-with-race", "store-check", "release-bytes-build", "lint-and-guards-pass"}},
-		{"walk", []string{"prepare-base", "walk-vm-key-generated", "guest-disk-pin-read", "guest-disk-claimed", "release-bytes-build", "guest-disk-verified",
-			"walk-vm-boots", "first-run-walk-passes", "walk-vm-deleted", "guest-disk-job-deleted", "guest-disk-claim-deleted"}},
+		{"build", []string{"cache-warm", "prepare-base", "go-tests-pass-with-race", "store-check", "release-bytes-build", "lint-and-guards-pass", "cache-save"}},
+		{"walk", []string{"cache-warm", "walk-vm-key-generated", "guest-disk-pin-read", "guest-disk-claimed", "prepare-base", "guest-disk-verified", "release-bytes-build",
+			"walk-vm-boots", "first-run-walk-passes", "cache-save", "walk-vm-deleted", "guest-disk-job-deleted", "guest-disk-claim-deleted"}},
 	} {
 		p, err := prepareOwn(t, tc.name, model.TriggerPromotion)
 		if err != nil {
@@ -277,7 +277,7 @@ func TestOwnBranchSelection(t *testing.T) {
 			unconditional++
 		}
 	}
-	if unconditional != 5 {
+	if unconditional != 7 {
 		t.Fatal("branch has extra work", unconditional)
 	}
 }

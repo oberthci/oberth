@@ -11,11 +11,13 @@ spec:
       spec:
         accessModes: [ReadWriteOnce]
         resources: {requests: {storage: 6Gi}}
-    # Prepare and build reuse Go's writable cache only within this run.
+    # Prepare and build share writable results only within this run.
     - metadata: {name: cache}
       spec:
         accessModes: [ReadWriteOnce]
         resources: {requests: {storage: 20Gi}}
+  volumes:
+    - {name: seed, persistentVolumeClaim: {claimName: walk-cache}}
   templateDefaults:
     container:
       image: golang@sha256:7202554ed358a37f41c44e4910ae29bbc5ef0715f289ac637218adbb0ca132dd
@@ -24,7 +26,7 @@ spec:
         - {name: GOMAXPROCS, value: '6'}
         - {name: GOFLAGS, value: '-mod=readonly -buildvcs=false -p=2'}
         - {name: GOCACHE, value: /cache/build}
-        - {name: GOMODCACHE, value: /cache/modules}
+        - {name: GOMODCACHE, value: /cache-seed/modules}
         - {name: GOTMPDIR, value: /cache/tmp}
         - {name: RELEASE_BASE, value: /work/shared/base-image}
         - {name: RELEASE_DIR, value: /work/shared/dist}
@@ -41,7 +43,8 @@ spec:
     - name: vm-walk
       dag:
         tasks:
-          - {name: prepare-base, template: prepare-base}
+          - {name: cache-warm, template: cache-warm}
+          - {name: prepare-base, template: prepare-base, depends: cache-warm.Succeeded}
           - {name: release-bytes-build, template: release-bytes-build, depends: prepare-base}
           - {name: walk-vm-key-generated, template: key}
           - {name: guest-disk-pin-read, template: guest-pin}
@@ -49,6 +52,7 @@ spec:
           - {name: guest-disk-verified, template: guest-disk, depends: 'guest-disk-pin-read && guest-disk-claimed', arguments: {parameters: [{name: pin, value: '{{tasks.guest-disk-pin-read.outputs.parameters.pin}}'}, {name: prepare, value: '{{tasks.guest-disk-pin-read.outputs.parameters.prepare}}'}]}}
           - {name: walk-vm-boots, template: vm, depends: 'walk-vm-key-generated && guest-disk-verified', arguments: {parameters: [{name: cloud-init, value: '{{tasks.walk-vm-key-generated.outputs.parameters.cloud-init}}'}]}}
           - {name: first-run-walk-passes, template: walk, depends: 'walk-vm-boots && release-bytes-build', arguments: {parameters: [{name: address, value: '{{tasks.walk-vm-boots.outputs.parameters.address}}'}]}}
+          - {name: cache-save, template: cache-save, depends: "release-bytes-build.Succeeded"}
     - name: prepare-base
       inputs:
         artifacts: &source-artifacts
@@ -57,12 +61,16 @@ spec:
             mode: 0755
             plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}', configuration: '{"version":1,"kind":"main"}'}
       container:
+        volumeMounts:
+          - {name: seed, mountPath: /cache-seed, readOnly: true}
         command: [bash, hack/prepare-base.sh]
         resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
     - name: release-bytes-build
       inputs:
         artifacts: *source-artifacts
       container:
+        volumeMounts:
+          - {name: seed, mountPath: /cache-seed, readOnly: true}
         resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
         command: [bash, -ec]
         args:
@@ -70,6 +78,37 @@ spec:
             mkdir -p "$GOTMPDIR"
             candidate=$(git rev-parse HEAD | python3 -c 'import sys; print("v0.0." + str(int(sys.stdin.read().strip()[:15], 16)))')
             make build-bytes VERSION="$candidate"
+    # Only these two unarmed Pods write the shared, nonsecret seed.
+    - name: cache-warm
+      inputs:
+        artifacts: *source-artifacts
+      container:
+        command: [bash, -ec]
+        args:
+          - |
+            mkdir -p /cache/build /cache/tmp /cache-seed/modules
+            if [ -f /cache-seed/build.tar ]; then
+              tar -xf /cache-seed/build.tar -C /cache
+            fi
+            go mod download
+            go mod download -modfile=hack/tools/crane.mod
+        volumeMounts:
+          - {name: seed, mountPath: /cache-seed}
+        resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
+    - name: cache-save
+      container:
+        workingDir: /cache
+        command: [bash, -ec]
+        args:
+          - |
+            archive=/cache-seed/{{workflow.name}}.tar
+            trap 'rm -f "$archive"' EXIT
+            tar -cf "$archive" -C /cache build
+            mv -f "$archive" /cache-seed/build.tar
+        volumeMounts:
+          - {name: cache, mountPath: /cache, readOnly: true}
+          - {name: seed, mountPath: /cache-seed}
+        resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: '1', memory: 128Mi}}
     # The pin and script come from this admitted commit; the disk Job verifies
     # both archive digests before it publishes disk.img for the VMI to boot.
     - name: guest-pin
@@ -81,7 +120,7 @@ spec:
           - {name: prepare, valueFrom: {path: /work/src/hack/vm-image/prepare.py}}
       container:
         command: ['true']
-        volumeMounts: [{name: cache, mountPath: /cache, readOnly: true}]
+        volumeMounts: [{name: seed, mountPath: /cache-seed, readOnly: true}, {name: cache, mountPath: /cache, readOnly: true}]
         resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: '1', memory: 64Mi}}
     - name: guest-claim
       resource:
@@ -144,6 +183,7 @@ spec:
             ssh-keygen -q -t ed25519 -N "" -f id_ed25519
             python3 /work/src/hack/vm-image/cloud_init.py --public id_ed25519.pub > cloud-init
         volumeMounts:
+          - {name: seed, mountPath: /cache-seed, readOnly: true}
           - {name: work, mountPath: /work/shared}
           - {name: cache, mountPath: /cache, readOnly: true}
         resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {cpu: '1', memory: 128Mi}}
@@ -184,6 +224,7 @@ spec:
       container:
         command: [bash, hack/walk-vm.sh]
         volumeMounts:
+          - {name: seed, mountPath: /cache-seed, readOnly: true}
           - {name: work, mountPath: /work/shared}
           - {name: cache, mountPath: /cache, readOnly: true}
         resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {cpu: '1', memory: 512Mi}}

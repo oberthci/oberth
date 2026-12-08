@@ -49,10 +49,10 @@ Only an administrator may rerun a release run; agents can release the next versi
 
 Edit [resources](../.oberth/pipeline-resources.yaml): storage and HTTPS origin; apply in the
 pipeline namespace. Set both .oberth/release.yaml mutexes to `upstream/org/repo/release-publish`.
-Semaphores are refused. Caches need uid/gid 65534 access. Then grant:
+Semaphores are refused. Caches need uid/gid 65534 access. Build/walk caches are public seeds;
+only unarmed warm/save steps write them. Lint writes its own run claim. Then grant:
 ```sh
 oberth access allow --kind pvc --tier ci '<repo>' 'build-cache'
-oberth access allow --kind pvc --tier ci '<repo>' 'build-lint-cache'
 oberth access allow --kind pvc --tier ci '<repo>' 'walk-cache'
 oberth access allow --kind pvc --tier release '<repo>' 'release-cache'
 oberth access allow --kind identity --audience 'oberth-release-registry' \

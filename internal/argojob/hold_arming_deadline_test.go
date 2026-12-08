@@ -64,6 +64,13 @@ func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
 	}
 	for i := range w.Spec.Templates {
 		leaf := &w.Spec.Templates[i]
+		if leaf.Container != nil {
+			for j := range leaf.Container.VolumeMounts {
+				if leaf.Container.VolumeMounts[j].Name == "seed" {
+					leaf.Container.VolumeMounts[j].ReadOnly = true
+				}
+			}
+		}
 		if leaf.Name == "lint-and-guards-pass" {
 			delete(leaf.Metadata.Annotations, argoworkflow.SecretPathsAnnotation)
 			leaf.Container.Command = []string{"bash", "hack/static.sh"}
@@ -71,7 +78,7 @@ func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
 		}
 	}
 	view := prepareDeadlineHold(t, w).View()
-	checkArmingFloor(t, view.Plan, 5, 5)
+	checkArmingFloor(t, view.Plan, 7, 7)
 	checkArmedWrappers(t, view)
 }
 
@@ -79,15 +86,17 @@ func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document).View()
-	checkArmingFloor(t, view.Plan, 4, 5)
-	if len(view.SourceBindings) != 4 {
+	checkArmingFloor(t, view.Plan, 4, 7)
+	if len(view.SourceBindings) != 5 {
 		t.Fatal("named template reuse changed source binding count", len(view.SourceBindings))
 	}
 	for _, entry := range view.Plan.Entries {
+		if entry.Name == "cache-warm" || entry.Name == "cache-save" {
+			checkSeedWriterUnarmed(t, entry)
+			continue
+		}
 		if entry.Name != "lint-and-guards-pass" {
-			if !entry.HoldArmed || !entry.HoldEligible || entry.SecretRoute || entry.HoldRefusal != "" {
-				t.Fatal("repository build per-run cache prevented arming", entry)
-			}
+			checkPublicBuildArmed(t, entry)
 			continue
 		}
 		if !entry.SecretRoute || entry.HoldEligible || entry.HoldRefusal != "reads a secret" {
@@ -95,6 +104,20 @@ func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 		}
 	}
 	checkArmedWrappers(t, view)
+}
+
+func checkPublicBuildArmed(t *testing.T, entry admissioncontract.PlanEntry) {
+	t.Helper()
+	if !entry.HoldArmed || !entry.HoldEligible || entry.SecretRoute || entry.HoldRefusal != "" {
+		t.Fatal("repository build per-run cache prevented arming", entry)
+	}
+}
+
+func checkSeedWriterUnarmed(t *testing.T, entry admissioncontract.PlanEntry) {
+	t.Helper()
+	if entry.HoldArmed || entry.HoldEligible || entry.HoldRefusal != "shared storage" {
+		t.Fatal("shared seed writer must stay outside holds", entry)
+	}
 }
 
 func deadlineHoldWorkflow(kind string, seconds int) *wf.Workflow {

@@ -1,0 +1,212 @@
+package argoworkflow
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
+	core "k8s.io/api/core/v1"
+)
+
+func TestOwnCacheSeedsSeparateReadersAndWriters(t *testing.T) {
+	for _, file := range []string{"build", "walk-vm"} {
+		t.Run(file, func(t *testing.T) {
+			w := cacheSeedWorkflow(t, file)
+			assertSeedReaders(t, w)
+			assertSeedOrdering(t, w, file)
+			assertPublicSeedSource(t, w)
+		})
+	}
+}
+
+func assertSeedReaders(t *testing.T, w *wf.Workflow) {
+	t.Helper()
+	for _, template := range w.Spec.Templates {
+		if template.Container == nil {
+			continue
+		}
+		effective, err := defaults.Template(w.Spec.TemplateDefaults, &template)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantReadonly := template.Name != "cache-warm" && template.Name != "cache-save"
+		mount := cacheSeedMount(t, effective.Container, "seed")
+		if mount.MountPath != "/cache-seed" || mount.ReadOnly != wantReadonly {
+			t.Fatal("shared seed writers must finish outside holds", template.Name, mount)
+		}
+		if wantReadonly {
+			assertSeedModuleDirectory(t, effective.Container)
+		}
+	}
+}
+
+func assertSeedOrdering(t *testing.T, w *wf.Workflow, file string) {
+	t.Helper()
+	tasks := w.GetTemplateByName(w.Spec.Entrypoint).DAG.Tasks
+	for _, task := range tasks {
+		if task.Name == "prepare-base" && task.Depends != "cache-warm.Succeeded" {
+			t.Fatal("Go writers must wait for module and build seeds", task)
+		}
+		if task.Name == "cache-save" {
+			want := "release-bytes-build.Succeeded"
+			if file == "build" {
+				want += " && go-tests-pass-with-race.Succeeded && store-check.Succeeded"
+			}
+			if task.Depends != want {
+				t.Fatal("save must wait for all public cache writers", task)
+			}
+		}
+	}
+}
+
+func assertPublicSeedSource(t *testing.T, w *wf.Workflow) {
+	t.Helper()
+	save, err := defaults.Template(w.Spec.TemplateDefaults, w.GetTemplateByName("cache-save"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cacheSeedMount(t, save.Container, "cache").ReadOnly {
+		t.Fatal("save must only read the run cache")
+	}
+	for _, mount := range save.Container.VolumeMounts {
+		if mount.Name == "lint-cache" {
+			t.Fatal("secret-bearing cache must never be published")
+		}
+	}
+}
+
+func TestOwnCacheSeedCommands(t *testing.T) {
+	for _, file := range []string{"build", "walk-vm"} {
+		t.Run(file, func(t *testing.T) {
+			w := cacheSeedWorkflow(t, file)
+			dir := cacheSeedFixture(t)
+			assertSeedRoundTrip(t, w, dir)
+			assertPrivateLintSeed(t, file, dir)
+			assertSeedDownloads(t, dir)
+		})
+	}
+}
+
+func cacheSeedFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, leaf := range []string{"cache/build", "seed", "lint", "bin"} {
+		if err := os.MkdirAll(filepath.Join(dir, leaf), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "bin/go"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$DOWNLOAD_LOG\"\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	return dir
+}
+
+func assertSeedRoundTrip(t *testing.T, w *wf.Workflow, dir string) {
+	t.Helper()
+	runCacheSeedCommand(t, w, "cache-warm", dir)
+	public := filepath.Join(dir, "cache/build/public")
+	if err := os.WriteFile(public, []byte("compiled public source"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lint/private"), []byte("private lint cache"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runCacheSeedCommand(t, w, "cache-save", dir)
+	if err := os.Remove(public); err != nil {
+		t.Fatal(err)
+	}
+	runCacheSeedCommand(t, w, "cache-warm", dir)
+	body, err := os.ReadFile(public)
+	if err != nil || string(body) != "compiled public source" {
+		t.Fatal("run did not recover public build seed", string(body), err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cache/private")); !os.IsNotExist(err) {
+		t.Fatal("private lint state entered public cache", err)
+	}
+}
+
+func assertPrivateLintSeed(t *testing.T, file, dir string) {
+	t.Helper()
+	if file == "build" {
+		body, err := os.ReadFile(filepath.Join(dir, "lint/build/public"))
+		if err != nil || string(body) != "compiled public source" {
+			t.Fatal("lint did not receive independent public seed", err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "cache/build/public"), []byte("run changed"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		body, err = os.ReadFile(filepath.Join(dir, "lint/build/public"))
+		if err != nil || string(body) != "compiled public source" {
+			t.Fatal("lint and public caches share writable files", err)
+		}
+	}
+}
+
+func assertSeedDownloads(t *testing.T, dir string) {
+	t.Helper()
+	log, err := os.ReadFile(filepath.Join(dir, "downloads"))
+	if err != nil || !strings.Contains(string(log), "mod download") || strings.Contains(string(log), "-mod=mod") {
+		t.Fatal("module preparation missing or changes readonly policy", string(log), err)
+	}
+}
+
+func cacheSeedWorkflow(t *testing.T, name string) *wf.Workflow {
+	t.Helper()
+	body, err := os.ReadFile("../../.oberth/" + name + ".yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := Decode(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.GetTemplateByName("cache-warm") == nil || w.GetTemplateByName("cache-save") == nil {
+		t.Fatal("public cache needs an unarmed warm/save lifecycle")
+	}
+	return w
+}
+
+func cacheSeedMount(t *testing.T, container *core.Container, name string) core.VolumeMount {
+	t.Helper()
+	for _, mount := range container.VolumeMounts {
+		if mount.Name == name {
+			return mount
+		}
+	}
+	t.Fatal("missing cache mount", name)
+	return core.VolumeMount{}
+}
+
+func assertSeedModuleDirectory(t *testing.T, container *core.Container) {
+	t.Helper()
+	for _, variable := range container.Env {
+		if variable.Name == "GOMODCACHE" && variable.Value == "/cache-seed/modules" {
+			return
+		}
+	}
+	t.Fatal("Go must read the prepared module seed")
+}
+
+func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) {
+	t.Helper()
+	step := w.GetTemplateByName(name)
+	if step == nil {
+		t.Fatal("missing seed lifecycle", name)
+	}
+	replace := strings.NewReplacer("/cache-seed", filepath.Join(dir, "seed"), "/lint-cache", filepath.Join(dir, "lint"), "/cache", filepath.Join(dir, "cache"), "{{workflow.name}}", "test-run")
+	args := append([]string{}, step.Container.Command[1:]...)
+	for _, arg := range step.Container.Args {
+		args = append(args, replace.Replace(arg))
+	}
+	command := exec.CommandContext(t.Context(), step.Container.Command[0], args...)
+	command.Dir = "../.."
+	command.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "DOWNLOAD_LOG="+filepath.Join(dir, "downloads"))
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v\n%s", name, err, output)
+	}
+}

@@ -12,7 +12,7 @@ spec:
       spec:
         accessModes: [ReadWriteOnce]
         resources: {requests: {storage: 6Gi}}
-    # Go writes modules, build results and scratch; share them only within this run.
+    # Build results and scratch are writable only within this run.
     - metadata: {name: cache}
       spec:
         accessModes: [ReadWriteOnce]
@@ -21,6 +21,8 @@ spec:
       spec:
         accessModes: [ReadWriteOnce]
         resources: {requests: {storage: 10Gi}}
+  volumes:
+    - {name: seed, persistentVolumeClaim: {claimName: build-cache}}
   templateDefaults:
     container:
       image: golang@sha256:7202554ed358a37f41c44e4910ae29bbc5ef0715f289ac637218adbb0ca132dd
@@ -29,7 +31,7 @@ spec:
         - {name: GOMAXPROCS, value: '6'}
         - {name: GOFLAGS, value: '-mod=readonly -buildvcs=false -p=2'}
         - {name: GOCACHE, value: /cache/build}
-        - {name: GOMODCACHE, value: /cache/modules}
+        - {name: GOMODCACHE, value: /cache-seed/modules}
         - {name: GOTMPDIR, value: /cache/tmp}
         - {name: RELEASE_BASE, value: /work/shared/base-image}
         - {name: RELEASE_DIR, value: /work/shared/dist}
@@ -51,9 +53,11 @@ spec:
           # gets no test result. Resource requests govern concurrent Go steps.
           - {name: go-tests-pass-with-race, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: test}]}}
           - {name: store-check, template: store-check, depends: prepare-base.Succeeded}
-          - {name: prepare-base, template: prepare-base}
+          - {name: cache-warm, template: cache-warm}
+          - {name: prepare-base, template: prepare-base, depends: cache-warm.Succeeded}
           - {name: release-bytes-build, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: build-bytes}]}}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
+          - {name: cache-save, template: cache-save, depends: "release-bytes-build.Succeeded && go-tests-pass-with-race.Succeeded && store-check.Succeeded"}
     - name: go
       inputs:
         parameters: [{name: target}]
@@ -63,6 +67,8 @@ spec:
             mode: 0755
             plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}', configuration: '{"version":1,"kind":"main"}'}
       container:
+        volumeMounts:
+          - {name: seed, mountPath: /cache-seed, readOnly: true}
         resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
         command: [bash, -ec]
         args:
@@ -98,6 +104,8 @@ spec:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
       container:
+        volumeMounts:
+          - {name: seed, mountPath: /cache-seed, readOnly: true}
         resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
         command: [bash, -ec]
         args:
@@ -122,6 +130,7 @@ spec:
         # A credential-bearing Pod must never write the public build cache, even after its users.
         # Keep a separate per-run claim; /cache overrides the path in templateDefaults.
         volumeMounts:
+          - {name: seed, mountPath: /cache-seed, readOnly: true}
           - {name: lint-cache, mountPath: /cache}
           - {name: lint-tmp, mountPath: /tmp}
           # Guards read the built executable here; temporary writes stay in the Pod's emptyDir.
@@ -141,5 +150,44 @@ spec:
       inputs:
         artifacts: *source-artifacts
       container:
+        volumeMounts:
+          - {name: seed, mountPath: /cache-seed, readOnly: true}
         command: [bash, hack/prepare-base.sh]
         resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
+    # Only these two unarmed Pods write the shared, nonsecret seed.
+    - name: cache-warm
+      inputs:
+        artifacts: *source-artifacts
+      container:
+        command: [bash, -ec]
+        args:
+          - |
+            mkdir -p /cache/build /cache/tmp /cache-seed/modules
+            if [ -f /cache-seed/build.tar ]; then
+              tar -xf /cache-seed/build.tar -C /cache
+              mkdir -p /lint-cache
+              tar -xf /cache-seed/build.tar -C /lint-cache
+            fi
+            go mod download
+            go -C test/ordering mod download
+            for modfile in hack/tools/go.mod hack/tools/crane.mod hack/tools/deadcode.mod; do
+              go mod download -modfile="$modfile"
+            done
+        volumeMounts:
+          - {name: seed, mountPath: /cache-seed}
+          - {name: lint-cache, mountPath: /lint-cache}
+        resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
+    - name: cache-save
+      container:
+        workingDir: /cache
+        command: [bash, -ec]
+        args:
+          - |
+            archive=/cache-seed/{{workflow.name}}.tar
+            trap 'rm -f "$archive"' EXIT
+            tar -cf "$archive" -C /cache build
+            mv -f "$archive" /cache-seed/build.tar
+        volumeMounts:
+          - {name: cache, mountPath: /cache, readOnly: true}
+          - {name: seed, mountPath: /cache-seed}
+        resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: '1', memory: 128Mi}}
