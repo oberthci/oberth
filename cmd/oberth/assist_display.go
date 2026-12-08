@@ -36,8 +36,9 @@ func renderPatch(out io.Writer, value map[string]any) error {
 }
 
 func renderAssistFacts(out io.Writer, run map[string]any, detail bool) error {
-	if cause, ok := run["assistance_exclusion"].(map[string]any); ok {
-		if err := writeWrapped(out, assistHeader(run, cause)); err != nil {
+	cause, _ := run["assistance_exclusion"].(map[string]any)
+	if header := assistHeader(run, cause); header != "" {
+		if err := writeWrapped(out, header); err != nil {
 			return err
 		}
 	}
@@ -101,6 +102,9 @@ func assistHeader(run, cause map[string]any) string {
 				return "held · " + assistStep(hold["step"])
 			}
 		}
+	}
+	if cause == nil {
+		return ""
 	}
 	return publicText(cause["reason"]) + " · " + assistStep(cause["step"])
 }

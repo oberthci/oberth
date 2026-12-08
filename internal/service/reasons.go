@@ -226,14 +226,22 @@ func isMissing(err error) bool {
 // view is a run's public summary. A resumed run says so in every state, and
 // an assisted run is never shown as plainly passed.
 func (s *Service) view(ctx context.Context, a actor.Actor, r stateport.Run) (stepmodel.RunSummary, error) {
+	live, err := s.viewHolds(ctx, a, r)
+	if err != nil {
+		return stepmodel.RunSummary{}, err
+	}
+	return s.viewWithHolds(ctx, a, r, live)
+}
+
+func (s *Service) viewHolds(ctx context.Context, a actor.Actor, r stateport.Run) (holdSnapshot, error) {
 	if !a.CanTouchRepository(r.Repo) {
-		return stepmodel.RunSummary{}, refuse(forbidden)
+		return holdSnapshot{}, refuse(forbidden)
 	}
 	var live holdSnapshot
 	if !terminal(r.Status) {
 		live.holds, live.err = s.liveHolds(ctx, r)
 	}
-	return s.viewWithHolds(ctx, a, r, live)
+	return live, nil
 }
 
 func (s *Service) viewWithHolds(ctx context.Context, a actor.Actor, r stateport.Run, live holdSnapshot) (stepmodel.RunSummary, error) {

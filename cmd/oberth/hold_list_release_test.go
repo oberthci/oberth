@@ -89,10 +89,7 @@ func TestPublicTwoHoldsOneReleased(t *testing.T) {
 				observeReleaseSiblings(t, f)
 			}
 			checkReleasedSiblingReads(t, f, live)
-			_, diagnostic, code := runAgreementCLI(t, f, []string{"run", "hold", "exec", "--id", f.run.ID, "--argv", `["true"]`})
-			if code != 0 {
-				t.Error("implicit exec did not select live sibling", code, diagnostic)
-			}
+			checkImplicitSiblingExec(t, f)
 		})
 	}
 	for _, h := range []model.LiveHold{released, live} {
@@ -186,5 +183,13 @@ func checkHoldListReason(t *testing.T, reason string) {
 	t.Helper()
 	if len(reason) > 40 || strings.ContainsAny(reason, "\r\n") {
 		t.Error("invalid reason", reason)
+	}
+}
+
+func checkImplicitSiblingExec(t *testing.T, f *heldStatusFixture) {
+	t.Helper()
+	_, diagnostic, code := runAgreementCLI(t, f, []string{"run", "hold", "exec", "--id", f.run.ID, "--argv", `["true"]`})
+	if code != 0 {
+		t.Error("implicit exec did not select live sibling", code, diagnostic)
 	}
 }
