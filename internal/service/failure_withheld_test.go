@@ -20,6 +20,13 @@ func TestFailureEvidenceWithheldOnlyForAdditionalDetail(t *testing.T) {
 	for _, tc := range []failureWithheldCase{
 		{"exit1", "Error", "", "Workflow node: Error (exit code 1)\nPod: Failed\nContainer main: Error exit 1", 1, false},
 		{"argo-exit1", "Error", "", "Workflow node: main: Error (exit code 1)\nPod: Failed\nContainer main: Error exit 1", 1, false},
+		{"pod-failed-conditions", "Error", "", "Container main: Error exit 1\nPod condition Ready: False PodFailed\nPod condition ContainersReady: False PodFailed", 1, false},
+		{"pod-completed-conditions", "Error", "", "Container main: Error exit 1\nPod condition Ready: False PodCompleted\nPod condition ContainersReady: False PodCompleted", 1, false},
+		{"condition-message", "Error", "", "Container main: Error exit 1\nPod condition Ready: False PodFailed additional RAW_SENTINEL", 1, true},
+		{"unknown-condition-reason", "Error", "", "Container main: Error exit 1\nPod condition Ready: False CustomReason", 1, true},
+		{"nonterminal-condition", "Error", "", "Container main: Error exit 1\nPod condition Ready: False ContainersNotReady", 1, true},
+		{"unknown-condition-type", "Error", "", "Container main: Error exit 1\nPod condition CustomReady: False PodFailed", 1, true},
+		{"disruption", "Error", "", "Container main: Error exit 1\nPod condition DisruptionTarget: True TerminationByKubelet RAW_SENTINEL", 1, true},
 		{"unknown-prefix", "Error", "", "Workflow node: unrelated: Error (exit code 1)\nContainer main: Error exit 1", 1, true},
 		{"bare-exit1", "Error", "", "Error (exit code 1)", 1, false},
 		{"exit1-no-message", "Error", "", "Container main: Error exit 1", 1, false},
@@ -106,7 +113,7 @@ func TestFailureEvidenceRedundancyRequiresBoundFacts(t *testing.T) {
 		f := setup(t)
 		r := f.seed(stepmodel.RunFailed)
 		r.Origin.WorkflowUID = "own-workflow"
-		r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "pod", WorkflowUID: uid, Evidence: "Container main: Error exit 1",
+		r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "pod", WorkflowUID: uid, Evidence: "Pod condition Ready: False PodFailed\nPod condition ContainersReady: False PodCompleted",
 			FailureFacts: []stepmodel.FailureFact{{Kind: "Pod", Reason: "Error", ExitCode: new(int32(1))}}}
 		f.store.native.SeedRun(r)
 		get, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})

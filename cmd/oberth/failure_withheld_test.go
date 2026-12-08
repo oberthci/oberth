@@ -17,6 +17,10 @@ func TestCapturedExitOnlyPointsToStepLog(t *testing.T) {
 	n.Phase, n.Message = wf.NodeFailed, "main: Error (exit code 1)"
 	w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, wf.Nodes{n.ID: n}
 	p.Status.Phase = core.PodFailed
+	p.Status.Conditions = []core.PodCondition{
+		{Type: core.PodReady, Status: core.ConditionFalse, Reason: "PodCompleted"},
+		{Type: core.ContainersReady, Status: core.ConditionFalse, Reason: "PodCompleted"},
+	}
 	p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{Reason: "Error", ExitCode: 1}}}}
 	out, err := argojob.Project(t.Context(), argojob.Projection{Plan: run.Admission.Plan, Workflow: w, Pods: []*core.Pod{p}})
 	if err != nil {

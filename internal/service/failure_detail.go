@@ -57,5 +57,11 @@ func redundantFailureText(facts []stepmodel.FailureFact) map[string]bool {
 			redundant[strings.TrimSpace(fact.Reason+" (exit code "+code+")")] = true
 		}
 	}
+	if len(redundant) != 0 {
+		for _, condition := range []string{"Ready", "ContainersReady"} {
+			redundant["Pod condition "+condition+": False PodFailed"] = true
+			redundant["Pod condition "+condition+": False PodCompleted"] = true
+		}
+	}
 	return redundant
 }
