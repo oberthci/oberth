@@ -20,6 +20,26 @@
     "CommandFlow": true,
     "Arguments": [
       {
+        "Name": "source_close",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "source_uid",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "source_generation",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "source_offset",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "byte_offset",
         "Sensitive": false,
         "Position": 0
@@ -386,6 +406,26 @@
     "Command": "log",
     "CommandFlow": true,
     "Arguments": [
+      {
+        "Name": "source_close",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "source_uid",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "source_generation",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "source_offset",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "byte_offset",
         "Sensitive": false,

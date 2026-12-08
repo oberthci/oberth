@@ -18,7 +18,7 @@ func (s *Service) PrepareRunLogs(ctx context.Context, c apicontract.Caller, q ap
 	return s.prepareLogs(ctx, c, logRead{runQuery{ID: q.ID}, q, "run_logs"})
 }
 func (s *Service) PrepareLogs(ctx context.Context, c apicontract.Caller, q apicontract.LogsArgs) (apicontract.Call[apicontract.LogResult], error) {
-	input := apicontract.RunLogsArgs{ByteOffset: q.ByteOffset, Container: q.Container, Containers: q.Containers, Context: q.Context, Limit: q.Limit, NodeID: q.NodeID, Offset: q.Offset, Pattern: q.Pattern, Raw: q.Raw, Step: q.Step, Tail: q.Tail}
+	input := apicontract.RunLogsArgs{SourceClose: q.SourceClose, SourceUID: q.SourceUID, SourceGeneration: q.SourceGeneration, SourceOffset: q.SourceOffset, ByteOffset: q.ByteOffset, Container: q.Container, Containers: q.Containers, Context: q.Context, Limit: q.Limit, NodeID: q.NodeID, Offset: q.Offset, Pattern: q.Pattern, Raw: q.Raw, Step: q.Step, Tail: q.Tail}
 	return s.prepareLogs(ctx, c, logRead{runQuery{SHA: q.SHA, Repo: q.Repo}, input, "logs"})
 }
 func (s *Service) prepareLogs(ctx context.Context, c apicontract.Caller, input logRead) (apicontract.Call[apicontract.LogResult], error) {
@@ -48,7 +48,7 @@ func (s *Service) prepareLogs(ctx context.Context, c apicontract.Caller, input l
 			reader = current
 			return s.readLogs(ctx, r, q)
 		})
-		if err == nil && !q.Containers {
+		if err == nil && !q.Containers && !q.SourceClose {
 			s.pickupError(s.pickUpLogHolds(ctx, reader, r, out.Selection))
 		}
 		return out, err
@@ -64,8 +64,20 @@ func (s *Service) readLogs(ctx context.Context, r stateport.Run, q apicontract.R
 		usage, err := s.c.Logs.Usage(ctx, r)
 		return apicontract.LogResult{ID: r.ID, DisplayReason: reasonPurged, Usage: &usage}, err
 	}
+	reason := ""
+	if q.SourceOffset != nil {
+		var err error
+		reason, err = s.prepareSourceRead(ctx, r, &q)
+		if err != nil {
+			return apicontract.LogResult{}, err
+		}
+	}
 	out, err := s.c.Logs.Read(ctx, r, q)
 	out.ID = r.ID
+	if err == nil && reason != "" {
+		out.Meta.Follow, out.Meta.Reason = false, reason
+	}
+
 	return out, err
 }
 

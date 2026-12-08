@@ -50,6 +50,7 @@ func (s *stalledHeldLog) Close() error             { *s.closed = true; return ni
 func heldLogReader(t *testing.T) (*heldStatusFixture, *heldReadPods, apicontract.Caller) {
 	t.Helper()
 	f := newHeldStatusFixture(t)
+	t.Cleanup(func() { f.owner.sources.closeRun("") })
 	pods := &heldReadPods{liveLogPods: &liveLogPods{Pods: *f.config.Pods.(*argofake.Pods), text: "assertion failed\nheld failure tail\n"}}
 	pods.Object.Spec.Containers = []core.Container{{Name: "main"}}
 	f.config.Pods = pods

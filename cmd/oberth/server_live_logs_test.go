@@ -24,6 +24,7 @@ import (
 )
 
 type liveLogPods struct {
+	readBytes int64
 	fake.Pods
 	text    string
 	closed  bool
@@ -31,13 +32,16 @@ type liveLogPods struct {
 }
 
 func (p *liveLogPods) Logs(_ context.Context, _ string, options core.PodLogOptions) (io.ReadCloser, error) {
-	if options.Follow || options.Container != "main" {
+	if options.Container != "main" {
 		return nil, io.ErrUnexpectedEOF
 	}
 	p.Opens++
 	p.options = options
 	if p.OnLogs != nil {
 		p.OnLogs()
+	}
+	if options.Follow {
+		return &followingLogSource{pods: p}, nil
 	}
 	text := p.text
 	if options.TailLines != nil {
@@ -78,6 +82,7 @@ func liveServerLogReader(t *testing.T) (serverLogs, stateport.Run, *liveLogPods,
 	config.Pods = pods
 	f.o.native = argojob.New(config)
 	reader := serverLogs{f.o}
+	t.Cleanup(func() { f.o.sources.closeRun("") })
 	run, err := reader.owner.c.store.Run(t.Context(), "abcdef1234567890abcdef1234567890")
 	if err != nil {
 		t.Fatal(err)
@@ -158,3 +163,31 @@ func liveLogContext(t *testing.T) context.Context {
 	t.Helper()
 	return apicontract.WithNativeLogReservation(t.Context(), func() (func(), error) { return func() {}, nil })
 }
+
+// A source stream keeps its connection while its available bytes grow. ReaderAt
+// makes explicit observation polls deterministic without wall-clock windows.
+type followingLogSource struct {
+	pods   *liveLogPods
+	seen   string
+	offset int64
+}
+
+func (s *followingLogSource) ReadAt(p []byte, offset int64) (int, error) {
+	text := s.pods.text
+	if offset > int64(len(text)) || offset > 0 && len(s.seen) >= int(offset) && text[:offset] != s.seen[:offset] {
+		return 0, io.ErrUnexpectedEOF
+	}
+	s.seen = text
+	if offset == int64(len(text)) {
+		return 0, io.ErrNoProgress
+	}
+	n := copy(p, text[offset:])
+	s.pods.readBytes += int64(n)
+	return n, nil
+}
+func (s *followingLogSource) Read(p []byte) (int, error) {
+	n, err := s.ReadAt(p, s.offset)
+	s.offset += int64(n)
+	return n, err
+}
+func (s *followingLogSource) Close() error { s.pods.closed = true; return nil }

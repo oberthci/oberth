@@ -1,0 +1,347 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"hash"
+	"io"
+	"sync"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/runlog"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+const sourceReadBytes = 32 << 10
+const sourceBufferBytes = int(runlog.MaxScanBytes / 8)
+
+type sourceSessions struct {
+	mu      sync.Mutex
+	entries map[string]*sourceSession
+	closed  bool
+}
+
+type sourceRead struct {
+	run   stateport.Run
+	entry runlog.ContainerLog
+	args  apicontract.RunLogsArgs
+}
+
+type sourceChunk struct {
+	body []byte
+	err  error
+}
+
+type sourceSession struct {
+	mu                             sync.Mutex
+	run, node, pod, container, uid string
+	generation                     int64
+	source                         io.ReadCloser
+	cancel                         context.CancelFunc
+	timeout                        context.CancelFunc
+	life                           context.Context
+	release                        func()
+	pending                        chan sourceChunk
+	readOffset                     int64
+	prefix                         hash.Hash
+	hashOffset                     int64
+	expectedPrefix                 []byte
+	prefixChanged                  bool
+	buffer                         []byte
+	offset, skip                   int64
+	eof, reset, final, closed      bool
+	native                         bool
+	archiveBytes                   int64
+	archiveState                   runlog.CaptureState
+	dropPartial                    bool
+	timer                          *time.Timer
+	lastOffset                     int64
+	last                           apicontract.LogResult
+}
+
+func sourceChanged(identity bool) *publicerr.Error {
+	p := publicerr.New(publicerr.Conflict, "Log source changed.", "Read the run log again with a fresh source cursor.", nil)
+	p.ID = "log_source_changed"
+	if identity {
+		p.ID = "log_source_identity"
+	}
+	return p
+}
+
+func (c *sourceSessions) session(ctx context.Context, read sourceRead, open func(context.Context, bool) (io.ReadCloser, error)) (*sourceSession, error) {
+	c.mu.Lock()
+	s, err := c.lookup(read)
+	c.mu.Unlock()
+	if err != nil || read.args.SourceUID != "" {
+		return s, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, liveLogFailure(context.Canceled)
+	}
+	if err := s.open(ctx, open, read.final(), read.native()); err != nil {
+		c.mu.Lock()
+		delete(c.entries, s.uid)
+		c.mu.Unlock()
+		return nil, err
+	}
+	s.timer = time.AfterFunc(time.Minute, func() { c.remove(s.uid) })
+	return s, nil
+}
+
+// lookup reserves an entry while holding only the cursor map's mutex. Native
+// opening never blocks reads or cleanup of another source.
+func (c *sourceSessions) lookup(read sourceRead) (*sourceSession, error) {
+	if c.closed {
+		return nil, liveLogFailure(context.Canceled)
+	}
+	if read.args.SourceUID != "" {
+		s := c.entries[read.args.SourceUID]
+		if s == nil {
+			return nil, publicerr.New(publicerr.Conflict, "Log source cursor expired.", "Read the run log again with a fresh source cursor.", nil)
+		}
+		if !s.owns(read) {
+			return nil, sourceChanged(true)
+		}
+		return s, nil
+	}
+	if len(c.entries) >= 64 {
+		return nil, publicerr.New(publicerr.Unavailable, "Log source cursor limit reached.", "Close unused source cursors and retry the log.", nil)
+	}
+	token := make([]byte, 16)
+	if _, err := rand.Read(token); err != nil {
+		return nil, liveLogFailure(err)
+	}
+	s := &sourceSession{run: read.run.ID, node: read.entry.NodeID, pod: read.entry.PodUID, container: read.entry.Container, generation: read.entry.SourceGeneration, offset: *read.args.SourceOffset, skip: *read.args.SourceOffset, lastOffset: -1, prefix: sha256.New()}
+	if s.offset > 0 && s.offset == read.entry.SourceBytes && read.entry.SourceSHA256 != "" {
+		expected, err := hex.DecodeString(read.entry.SourceSHA256)
+		if err != nil {
+			return nil, liveLogFailure(err)
+		}
+		s.expectedPrefix = expected
+	}
+	s.uid = read.entry.PodUID + "~" + hex.EncodeToString(token)
+	s.archiveBytes, s.archiveState = read.entry.SourceBytes, read.entry.State
+	if c.entries == nil {
+		c.entries = make(map[string]*sourceSession)
+	}
+	c.entries[s.uid] = s
+	return s, nil
+}
+
+func (c *sourceSessions) closeOwned(id string, q apicontract.RunLogsArgs) error {
+	c.mu.Lock()
+	s := c.entries[q.SourceUID]
+	if s != nil && (s.run != id || s.node != q.NodeID || s.container != q.Container) {
+		c.mu.Unlock()
+		return sourceChanged(true)
+	}
+	delete(c.entries, q.SourceUID)
+	c.mu.Unlock()
+	if s != nil {
+		s.close()
+	}
+	return nil
+}
+
+func (s *sourceSession) open(ctx context.Context, open func(context.Context, bool) (io.ReadCloser, error), final, native bool) error {
+	release := func() {}
+	if native {
+		var err error
+		release, err = apicontract.ReserveNativeLog(ctx)
+		if err != nil {
+			return err
+		}
+	}
+	life, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, func() { cancel(context.Cause(ctx)) })
+	source, err := open(life, !final)
+	stop()
+	if ctx.Err() != nil && err == nil {
+		_ = source.Close()
+		err = ctx.Err()
+	}
+	if err != nil {
+		cancel(err)
+		release()
+		return liveLogFailure(err)
+	}
+	if _, retained := source.(retainedSource); retained {
+		native = false
+		release()
+		release = func() {}
+	}
+	closeSource := sync.OnceFunc(func() { _ = source.Close() })
+	stopClose := context.AfterFunc(life, closeSource)
+	s.source, s.release, s.final, s.native, s.life = source, release, final, native, life
+	s.cancel = func() { stopClose(); cancel(context.Canceled); closeSource() }
+	s.timeout = func() { cancel(context.DeadlineExceeded) }
+	s.readOffset = 0
+	return nil
+}
+
+func (c *sourceSessions) remove(uid string) {
+	c.mu.Lock()
+	s := c.entries[uid]
+	delete(c.entries, uid)
+	c.mu.Unlock()
+	if s != nil {
+		s.close()
+	}
+}
+
+func (c *sourceSessions) closeRun(id string) {
+	c.mu.Lock()
+	var closing []*sourceSession
+	for uid, s := range c.entries {
+		if id == "" || s.run == id {
+			closing = append(closing, s)
+			delete(c.entries, uid)
+		}
+	}
+	if id == "" {
+		c.closed = true
+	}
+	c.mu.Unlock()
+	for _, s := range closing {
+		s.close()
+	}
+}
+
+func (s *sourceSession) closeInput() {
+	if s.source == nil {
+		return
+	}
+	s.cancel()
+	if s.pending != nil {
+		chunk := <-s.pending
+		s.appendChunk(chunk)
+		s.pending = nil
+	}
+	s.release()
+	s.source, s.cancel, s.release, s.life, s.timeout = nil, nil, nil, nil, nil
+}
+
+func (s *sourceSession) close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closed = true
+	if s.timer != nil {
+		s.timer.Stop()
+	}
+	s.closeInput()
+	s.buffer = nil
+}
+
+func (s *sourceSession) next() {
+	if s.pending != nil || s.eof {
+		return
+	}
+	pending := make(chan sourceChunk, 1)
+	source := s.source
+	s.pending = pending
+	var timeout func()
+	if s.final && s.native {
+		timeout = s.timeout
+	}
+	if at, ok := source.(io.ReaderAt); ok {
+		pending <- readSourceChunk(func(p []byte) (int, error) {
+			n, err := at.ReadAt(p, s.readOffset)
+			s.readOffset += int64(n)
+			return n, err
+		}, timeout)
+		return
+	}
+	go func() { pending <- readSourceChunk(source.Read, timeout) }()
+}
+
+func (s *sourceSession) fill(ctx context.Context) error {
+	timer := time.NewTimer(100 * time.Millisecond)
+	defer timer.Stop()
+	read := 0
+	for len(s.buffer) < sourceBufferBytes && read < sourceBufferBytes && !s.eof {
+		s.next()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timer.C:
+			return nil
+		case chunk := <-s.pending:
+			s.pending = nil
+			read += len(chunk.body)
+			s.appendChunk(chunk)
+			if s.prefixChanged {
+				return io.ErrUnexpectedEOF
+			}
+			switch {
+			case errors.Is(chunk.err, io.ErrNoProgress):
+				return nil
+			case errors.Is(chunk.err, io.EOF):
+				s.eof = true
+			case chunk.err != nil:
+				return chunk.err
+			case len(chunk.body) == 0:
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
+func (s *sourceSession) appendChunk(chunk sourceChunk) {
+	skip := min(s.skip, int64(len(chunk.body)))
+	s.skip -= skip
+	if skip > 0 {
+		_, _ = s.prefix.Write(chunk.body[:skip])
+		s.hashOffset += skip
+	}
+	if s.skip == 0 && s.expectedPrefix != nil {
+		s.prefixChanged = !bytes.Equal(s.prefix.Sum(nil), s.expectedPrefix)
+		s.expectedPrefix = nil
+	}
+	s.buffer = append(s.buffer, chunk.body[skip:]...)
+}
+
+func (s *sourceSession) hashBuffer(end int64) {
+	if end > s.hashOffset {
+		_, _ = s.prefix.Write(s.buffer[s.hashOffset-s.offset : end-s.offset])
+		s.hashOffset = end
+	}
+}
+
+func (s *sourceSession) reopen(ctx context.Context, open func(context.Context, bool) (io.ReadCloser, error), final bool) error {
+	s.closeInput()
+	end := s.offset + int64(len(s.buffer))
+	if s.hashOffset >= s.offset {
+		s.hashBuffer(end)
+		s.expectedPrefix = s.prefix.Sum(nil)
+	}
+	s.skip, s.hashOffset, s.prefix, s.prefixChanged, s.eof = end, 0, sha256.New(), false, false
+	return s.open(ctx, open, final, s.native)
+}
+
+func (s *sourceSession) owns(read sourceRead) bool {
+	return s.run == read.run.ID && s.node == read.entry.NodeID && s.pod == read.entry.PodUID && s.container == read.entry.Container
+}
+
+func (read sourceRead) native() bool { return read.entry.State == runlog.Following }
+func (read sourceRead) final() bool {
+	return read.entry.State == runlog.Captured || read.native() && read.args.SourceStopped
+}
+
+func readSourceChunk(read func([]byte) (int, error), timeout func()) sourceChunk {
+	if timeout != nil {
+		timer := time.AfterFunc(5*time.Second, timeout)
+		defer timer.Stop()
+	}
+	body := make([]byte, sourceReadBytes)
+	n, err := read(body)
+	return sourceChunk{body[:n], err}
+}

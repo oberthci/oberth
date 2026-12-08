@@ -219,3 +219,34 @@ func TestGlobalScanBoundAndCancelableThird(t *testing.T) {
 		}
 	})
 }
+
+func TestSourceCursorPreservedByBothLogTools(t *testing.T) {
+	f := setup(t)
+	f.seed(stepmodel.RunRunning)
+	count := 0
+	f.logs.ReadFunc = func(_ context.Context, _ stateport.Run, q apicontract.RunLogsArgs) (apicontract.LogResult, error) {
+		count++
+		if q.SourceOffset == nil || *q.SourceOffset != 23 || q.SourceUID != "physical-pod" || q.SourceGeneration == nil || *q.SourceGeneration != 2 {
+			t.Fatal("source cursor lost", q)
+		}
+		return apicontract.LogResult{Meta: logcontract.Meta{SourceOffset: 31, SourceUID: "physical-pod", FollowGeneration: 2}}, nil
+	}
+	c := apicontract.Caller{Actor: caller(), CredentialID: "reader"}
+	first, err := f.s.PrepareRunLogs(t.Context(), c, apicontract.RunLogsArgs{ID: runID, SourceOffset: new(int64(23)), SourceUID: "physical-pod", SourceGeneration: new(int64(2))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.s.Service.PrepareLogs(t.Context(), c, apicontract.LogsArgs{SHA: head, SourceOffset: new(int64(23)), SourceUID: "physical-pod", SourceGeneration: new(int64(2))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatal("both log tools must share the source reader", count)
+	}
+}

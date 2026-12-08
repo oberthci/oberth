@@ -39,14 +39,8 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 		return err
 	}
 	selection := logSelection{shown: map[string]bool{}, snapshot: request.Step == "" && heldTailSnapshot(run, request)}
-	if request.Step != "" {
-		if _, found := nextLogStep(run.Steps, request.Step, selection.shown); !found {
-			var logs apicontract.LogResult
-			if err := s.invokeLog("run_logs", request, &logs); err != nil {
-				return err
-			}
-			return flowError("contract", nil)
-		}
+	if err := s.checkLogStep(request, run); err != nil {
+		return err
 	}
 	for {
 		step, found := nextLogStep(run.Steps, request.Step, selection.shown)
@@ -60,6 +54,9 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 		}
 		if err != nil {
 			return err
+		}
+		if !selection.snapshot && heldTailSnapshot(run, request) {
+			return s.fact("run: %s\nresult: %s\nnext: oberth run get %s", run.ID, run.Status, run.ID)
 		}
 	}
 }
@@ -81,7 +78,7 @@ func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmod
 		if selection.snapshot || tailSnapshot(read) && step.Status == stepmodel.StepHeld {
 			run, err = s.tailStepLog(read, step)
 		} else {
-			run, err = s.followStepLog(read, step)
+			run, err = s.followStepLog(read, step, !logRunFinished(run))
 		}
 		if err != nil {
 			return run, err
@@ -147,7 +144,7 @@ func logContainerKey(logs apicontract.LogResult) string {
 }
 
 func logOutputFinished(run stepmodel.RunSummary, path string, meta logcontract.Meta) bool {
-	return logStepFinished(run, path) && !meta.Copying && (!meta.Follow || logRunFinished(run))
+	return logStepFinished(run, path) && !meta.Copying && (!meta.Follow || logRunFinished(run) && meta.SourceUID == "")
 }
 
 func (s *flowSession) announceRunningLog(logs apicontract.LogResult, run stepmodel.RunSummary, path string, cursor *logCursor) error {
@@ -164,4 +161,18 @@ func (s *flowSession) announceRunningLog(logs apicontract.LogResult, run stepmod
 		}
 	}
 	return nil
+}
+
+func (s *flowSession) checkLogStep(request apicontract.RunLogsArgs, run stepmodel.RunSummary) error {
+	if request.Step == "" {
+		return nil
+	}
+	if _, found := nextLogStep(run.Steps, request.Step, map[string]bool{}); found {
+		return nil
+	}
+	var logs apicontract.LogResult
+	if err := s.invokeLog("run_logs", request, &logs); err != nil {
+		return err
+	}
+	return flowError("contract", nil)
 }

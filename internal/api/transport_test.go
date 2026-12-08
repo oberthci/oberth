@@ -370,7 +370,7 @@ func TestNonAdminRegistryVisibility(t *testing.T) {
 	}
 }
 func TestRunLogsDefaultsRespectEachExplicitField(t *testing.T) {
-	for key, value := range map[string]any{"pattern": "", "context": 0, "offset": 0, "byte_offset": 0, "limit": 0, "tail": false} {
+	for key, value := range map[string]any{"pattern": "", "context": 0, "offset": 0, "byte_offset": 0, "source_offset": 0, "limit": 0, "tail": false} {
 		f := setup(t, nil)
 		args := map[string]any{"id": "12345678", key: value}
 		assertSuccess(t, rpc(f, "run_logs", args))

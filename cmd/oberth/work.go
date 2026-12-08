@@ -343,28 +343,29 @@ func (s *flowSession) releaseReceipt(run string) error {
 }
 
 type logCursor struct {
-	offset    *int64
-	tailEnd   int64
-	selection string
-	openLine  bool
-	announced bool
+	offset     *int64
+	tailEnd    int64
+	selection  string
+	openLine   bool
+	announced  bool
+	followTail bool
 }
 
 func (s *flowSession) currentLogPage(request apicontract.RunLogsArgs, cursor *logCursor) (*apicontract.LogResult, error) {
-	request.ByteOffset = cursor.offset
+	if request.SourceOffset == nil {
+		request.ByteOffset = cursor.offset
+	}
 	var logs apicontract.LogResult
 	if err := s.invokeLog("run_logs", request, &logs); err != nil {
 		return nil, err
 	}
 	chosen := logContainerKey(logs)
-	if chosen != cursor.selection {
+	if chosen != "" && chosen != cursor.selection {
 		if err := s.endLogLine(cursor); err != nil {
 			return nil, err
 		}
-		if chosen != "" {
-			if err := s.fact("container: %s", logs.Containers[0].Container); err != nil {
-				return nil, err
-			}
+		if err := s.fact("container: %s", logs.Containers[0].Container); err != nil {
+			return nil, err
 		}
 		cursor.selection = chosen
 		if cursor.offset != nil {
@@ -375,33 +376,33 @@ func (s *flowSession) currentLogPage(request apicontract.RunLogsArgs, cursor *lo
 	return &logs, nil
 }
 
-func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmodel.RunStep) (stepmodel.RunSummary, error) {
+func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmodel.RunStep, runActive bool) (stepmodel.RunSummary, error) {
 	request.Raw = true
-	var cursor logCursor
-	tail := tailSnapshot(request)
+	defer func() { s.closeLogSource(request) }()
+	cursor := logCursor{followTail: tailSnapshot(request)}
 	for {
 		if cursor.offset == nil {
-			request.Tail = new(tail)
+			request.Tail = new(cursor.followTail)
 		}
-		logs, err := s.currentLogPage(request, &cursor)
+		logs, err := s.currentFollowPage(&request, &cursor)
 		if err != nil {
 			return stepmodel.RunSummary{}, err
 		}
 		if logs == nil {
 			continue
 		}
-		run, err := s.logStatus(*logs, request.ID, &cursor)
+		run, err := s.followLogStatus(&request, *logs, &cursor, step.Path)
 		if err != nil {
 			return run, err
 		}
-		if err := s.announceRunningLog(*logs, run, step.Path, &cursor); err != nil {
-			return run, err
-		}
-		if err := advanceFollowCursor(&request, *logs, &cursor); err != nil {
-			return run, err
-		}
-		if logs.Meta.HasMore {
+		if s.continueLogPages(&request, *logs, &cursor, run) {
 			continue
+		}
+		if beginSourceFollow(&request, *logs, step, runActive) {
+			continue
+		}
+		if followingHeld(step, run, *logs) {
+			return run, s.finishHeldFollow(*logs, &cursor, run, step.Path)
 		}
 		if logOutputFinished(run, step.Path, logs.Meta) {
 			return run, s.finishLogStep(*logs, &cursor, run, step.Path)

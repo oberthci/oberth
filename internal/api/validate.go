@@ -90,7 +90,10 @@ func argumentError(field string) error {
 }
 
 func logDefaults(v reflect.Value) {
-	for _, name := range []string{"Pattern", "Context", "Offset", "ByteOffset", "Limit", "Tail"} {
+	if v.FieldByName("SourceClose").Bool() {
+		return
+	}
+	for _, name := range []string{"Pattern", "Context", "Offset", "ByteOffset", "SourceOffset", "Limit", "Tail"} {
 		if !v.FieldByName(name).IsNil() {
 			return
 		}

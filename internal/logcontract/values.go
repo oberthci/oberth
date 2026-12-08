@@ -13,6 +13,7 @@ type Selector struct {
 // ReadRequest carries read options and caller facts from the admitted plan and
 // the service purge record. These facts are not written to the log index.
 type ReadRequest struct {
+	SourcePodUID    string // Exact physical source for native-cursor archive continuation.
 	Selector        Selector
 	Filter          Filter
 	PlannedSteps    []string
@@ -36,6 +37,8 @@ type Filter struct {
 
 // Meta carries a complete reason of at most 40 characters and separate detail.
 type Meta struct {
+	SourceUID        string  `json:"source_uid,omitempty"`        // Opaque continuation binding for source_offset.
+	SourceOffset     int64   `json:"source_offset,omitempty"`     // Forward native-source cursor; distinct from retained byte offsets.
 	LivePreview      bool    `json:"live_preview,omitempty"`      // Native snapshot only; no retained cursor. Cursor readers request raw bytes.
 	RecordSizes      []int   `json:"-"`                           // Returned physical records, before adjacent fragments join.
 	FollowSkipBytes  int64   `json:"follow_skip_bytes,omitempty"` // Native prefix retained through follow or completion.

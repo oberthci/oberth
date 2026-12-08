@@ -158,6 +158,9 @@ func unfiltered(request ReadRequest) bool {
 }
 
 func matchesRequest(entry ContainerLog, request ReadRequest) bool {
+	if request.SourcePodUID != "" && request.SourcePodUID != entry.PodUID {
+		return false
+	}
 	if request.OwnOnly && !entry.Main {
 		return false
 	}

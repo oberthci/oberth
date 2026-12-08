@@ -26,7 +26,13 @@ func (l serverLogs) Read(ctx context.Context, r stateport.Run, q apicontract.Run
 		out.ID = r.ID
 		return out, err
 	}
-	out, err := l.readOwnedLogs(ctx, r, q)
+	var out apicontract.LogResult
+	var err error
+	if q.SourceOffset != nil || q.SourceClose {
+		out, err = l.readSourceLogs(ctx, r, q)
+	} else {
+		out, err = l.readOwnedLogs(ctx, r, q)
+	}
 	usage, usageErr := l.Usage(ctx, r)
 	if usageErr == nil {
 		out.Usage = &usage
@@ -142,6 +148,7 @@ func logRequest(q apicontract.RunLogsArgs) runlog.ReadRequest {
 	return request
 }
 func (l serverLogs) Purge(ctx context.Context, r stateport.Run) error {
+	l.owner.sources.closeRun(r.ID)
 	state, err := l.owner.c.store.ArchiveState(ctx, r.ID)
 	if err != nil {
 		return err

@@ -165,6 +165,7 @@ type serverPlatform struct {
 }
 
 type serverOwners struct {
+	sources   sourceSessions
 	repoKeyMu sync.Mutex
 	pinsMu    sync.Mutex
 	keyMu     sync.Mutex
