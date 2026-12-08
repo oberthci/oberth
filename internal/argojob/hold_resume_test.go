@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -113,29 +114,32 @@ func TestAssistRestartUnknownNativeDispatch(t *testing.T) {
 	f := liveResume(t)
 	f.unknown = true
 	transport := f.pods.ExecFunc
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	observed := false
-	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
-		if q.Command[1] == "status" && f.accepted {
-			if len(q.Command) > 4 {
-				return errors.New("receipt temporarily unavailable")
+	e := argojob.New(f.config)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		observed := false
+		f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+			if q.Command[1] == "status" && f.accepted {
+				if len(q.Command) > 4 {
+					return errors.New("receipt temporarily unavailable")
+				}
+				observed = true
+				cancel()
 			}
-			observed = true
-			cancel()
+			return transport(ctx, q)
 		}
-		return transport(ctx, q)
-	}
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
-		t.Fatal("unknown receipt was reported as acknowledged")
-	}
-	before := f.config.Workflows.(*fake.Workflows).Posts
-	if err := argojob.New(f.config).Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-	if !observed || f.dispatches != 1 || f.config.Workflows.(*fake.Workflows).Posts != before {
-		t.Fatal("restart replayed or skipped observation", observed, f.dispatches)
-	}
+		if err := e.HoldResume(ctx, f.request); err == nil {
+			t.Fatal("unknown receipt was reported as acknowledged")
+		}
+		before := f.config.Workflows.(*fake.Workflows).Posts
+		if err := argojob.New(f.config).Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+		if !observed || f.dispatches != 1 || f.config.Workflows.(*fake.Workflows).Posts != before {
+			t.Fatal("restart replayed or skipped observation", observed, f.dispatches)
+		}
+	})
 }
 
 func (f *liveResumeFixture) acceptCycle(ctx context.Context) (string, error) {

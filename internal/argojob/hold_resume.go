@@ -107,6 +107,9 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 	if refusal := holdInputRefusal(frame, h, id); refusal != nil {
 		return refusal
 	}
+	// Helper and controller receipt reads share one recovery budget.
+	ctx, cancel := context.WithTimeout(ctx, holdRecoveryTimeout)
+	defer cancel()
 	// Query the exact receipt after a lost reply. Never replay within recovery.
 	status, statusErr := e.recoverHoldDispatch(ctx, h, id)
 	if statusErr == nil && holdReplyMatches(status, h, id) {
@@ -121,7 +124,7 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 }
 
 func (e *Executor) recoverHoldDispatch(ctx context.Context, h model.LiveHold, id string) (holdFrame, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, holdRecoveryTimeout)
 	defer cancel()
 	retry, cancelRetry := context.WithTimeout(ctx, holdRecoveryGrace)
 	defer cancelRetry()
@@ -142,7 +145,10 @@ func (e *Executor) recoverHoldDispatch(ctx context.Context, h model.LiveHold, id
 
 // Cover the two-second sweep without turning an unavailable helper into a
 // full scan timeout. A confirmed in-progress scan keeps its own longer bound.
-const holdRecoveryGrace = 2500 * time.Millisecond
+const (
+	holdRecoveryTimeout = 30 * time.Second
+	holdRecoveryGrace   = 2500 * time.Millisecond
+)
 
 func waitHoldRecovery(ctx context.Context) bool {
 	timer := time.NewTimer(50 * time.Millisecond)
