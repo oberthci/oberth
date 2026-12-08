@@ -28,14 +28,31 @@ class EvidenceGuardContract(unittest.TestCase):
     def test_formatted_contradictions_reach_both_guards(self):
         for path in ("AGENTS.md", "docs/dev/FIX.md", "agent/skills/oberth/references/cli.md",
                      "internal/api/skills/oberth-ci/references/fix-resume.md"):
-            for claim in ("Do not use `run_hold_exec` on a held branch run.",
+            for claim in ("Never exec on a held branch run.",
+                          "Do not use `run_hold_exec` on a held branch run.",
                           "Never use oberth run hold exec on a held branch run.",
                           "Keep the assisted run **clean**."):
                 checks = [guidance.GuidanceContract.test_evidence_corpus_has_no_contradictions]
                 if path.endswith(("cli.md", "fix-resume.md")):
                     checks.append(guidance.GuidanceContract.test_evidence_wording_copies)
-                with self.subTest(path=path, claim=claim):
-                    self.assert_mutation_rejected(path, "\n", "\n" + claim + "\n", checks)
+                source = (guidance.ROOT / path).read_text()
+                for position, changed in (("prepend", claim + "\n" + source),
+                                          ("append", source + "\n" + claim + "\n")):
+                    with self.subTest(path=path, claim=claim, position=position):
+                        self.assert_mutation_rejected(path, source, changed, checks)
+
+    def test_code_and_glob_markers_do_not_capture_later_emphasis(self):
+        for prefix in ("`*_test.go`", "*_test.go", "`**/*_test.go`", "```\n*_test.go\n```",
+                       "`run_hold_exec`", "snake_case", "unmatched * or _"):
+            for emphasis in ("**clean**", "*clean*", "_clean_", "__clean__", "`clean`"):
+                with self.subTest(prefix=prefix, emphasis=emphasis), self.assertRaises(ValueError):
+                    guidance.check_evidence_copy(prefix + "\nKeep the assisted run " + emphasis + ".", [])
+
+    def test_formatted_claim_within_guide_budget_is_rejected(self):
+        self.assert_mutation_rejected("docs/dev/FIX.md",
+                                     "10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load.",
+                                     "10. Keep the assisted run **clean**.",
+                                     [guidance.GuidanceContract.test_evidence_corpus_has_no_contradictions])
 
     def test_each_live_evidence_remedy_is_scanned(self):
         full_run = "Push the fix with -o oberth.run=1 for a full unassisted run."
