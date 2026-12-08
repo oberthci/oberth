@@ -150,7 +150,8 @@ spec:
           - {name: TMPDIR, value: /tmp}
           - {name: GOMEMLIMIT, value: 3GiB}
           - {name: GOGC, value: '50'}
-        resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
+          - {name: GOMAXPROCS, value: '4'}
+        resources: {requests: {cpu: '2', memory: 5Gi}, limits: {cpu: '4', memory: 5Gi}}
     - name: prepare-base
       inputs:
         artifacts: *source-artifacts
