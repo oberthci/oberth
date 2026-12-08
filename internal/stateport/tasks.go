@@ -11,7 +11,9 @@ type ObservationRecord struct {
 	ID, Owner, Tool, Repo, Target, Status string
 	Revision                              int64
 	Created, Updated, Deadline, Expires   time.Time
-	State, Result, Error                  json.RawMessage
+	State                                 json.RawMessage
+	Result                                json.RawMessage `json:",omitempty"`
+	Error                                 json.RawMessage
 }
 
 type ObservationStore interface {

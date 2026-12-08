@@ -26,6 +26,7 @@ type observationState struct {
 	IncompleteReported bool
 	Events             apicontract.EventsWaitArgs
 	EventSnapshot      *apicontract.EventResult
+	RunResult          *apicontract.WaitResult
 }
 
 func (s *Service) observationStore() (stateport.ObservationStore, error) {
@@ -132,7 +133,12 @@ func (s *Service) authorizeObservation(ctx context.Context, a actor.Actor, v sta
 	if a.Identity != v.Owner {
 		return refuse(forbidden)
 	}
-	if !sameReadAuthority(a, actor.Actor{Scope: state.Scope, Admin: state.Admin}) {
+	expected := actor.Actor{Scope: state.Scope, Admin: state.Admin}
+	// A completed run observation stores no disclosure projection to bind to a role.
+	if v.Status == "completed" && state.RunResult != nil {
+		expected.Admin = a.Admin
+	}
+	if !sameReadAuthority(a, expected) {
 		return refuse(forbidden)
 	}
 	if v.Tool == "events_wait" {
@@ -152,7 +158,7 @@ func (s *Service) ReadTask(ctx context.Context, c apicontract.Caller, id string,
 			return apicontract.Task{}, err
 		}
 		if v.Status != "working" {
-			return observationTask(v, s.c.Now()), nil
+			return s.deliverObservation(ctx, c, v, state)
 		}
 		// loadObservation verified these saved privileges against current authority.
 		a := c.Actor
@@ -174,10 +180,36 @@ func (s *Service) ReadTask(ctx context.Context, c apicontract.Caller, id string,
 			if diagnostic != nil {
 				s.c.OnError(observationDiagnostic(v.ID, diagnostic))
 			}
-			return observationTask(v, s.c.Now()), nil
+			return s.deliverObservation(ctx, c, v, state)
 		}
 	}
 	return apicontract.Task{}, refuse(unavailable)
+}
+
+func (s *Service) deliverObservation(ctx context.Context, c apicontract.Caller, v stateport.ObservationRecord, state observationState) (apicontract.Task, error) {
+	if v.Status != "completed" || state.RunResult == nil {
+		return observationTask(v, s.c.Now()), nil
+	}
+	return authorizedRead(ctx, s, readAuthority{c.Actor, v.Tool}, func(ctx context.Context, a actor.Actor) (apicontract.Task, error) {
+		if err := s.authorizeObservation(ctx, a, v, state); err != nil {
+			return apicontract.Task{}, err
+		}
+		r, err := s.c.Runs.Run(ctx, v.Target)
+		if err != nil {
+			return apicontract.Task{}, err
+		}
+		view, err := s.view(ctx, a, r)
+		if err != nil {
+			return apicontract.Task{}, err
+		}
+		out := *state.RunResult
+		out.Run = &view
+		v.Result, _, err = encodeObservationResult(out)
+		if err != nil {
+			return apicontract.Task{}, err
+		}
+		return observationTask(v, s.c.Now()), nil
+	})
 }
 
 func observationDiagnostic(id string, err error) error {
@@ -205,7 +237,11 @@ func (s *Service) saveObservation(ctx context.Context, c apicontract.Caller, v *
 	if err != nil {
 		return false, err
 	}
-	if err := s.authorizeObservation(ctx, c.Actor, *v, state); err != nil {
+	// SaveObservation can only transition a working record. Keep its original
+	// authority check even when this evaluation has just completed it.
+	working := *v
+	working.Status = "working"
+	if err := s.authorizeObservation(ctx, c.Actor, working, state); err != nil {
 		return false, err
 	}
 	return store.SaveObservation(ctx, *v, revision)
@@ -252,6 +288,13 @@ func freezeObservationResult(v *stateport.ObservationRecord, state *observationS
 	// The frozen result now owns an immediate event snapshot's bytes.
 	state.EventSnapshot = nil
 	v.Status = "completed"
+	if out, ok := value.(apicontract.WaitResult); ok && !overflow {
+		// The run record owns raw evidence and structured facts. Only completion
+		// metadata belongs here; render the referenced run for each delivery.
+		out.Run = nil
+		state.RunResult = &out
+		v.Result = nil
+	}
 	return nil
 }
 
