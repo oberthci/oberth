@@ -183,7 +183,7 @@ func refusalKind(code string) publicerr.Code {
 }
 
 func sealedOutcome(path string, raw []byte) bool {
-	return path == brokerPath || sealedResponse(raw)
+	return path != "/sys/health" || sealedResponse(raw)
 }
 
 func validRequestPath(path string) bool {

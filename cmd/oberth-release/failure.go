@@ -70,7 +70,12 @@ func releaseDiagnostic(cause error) *publicerr.Error {
 	var known refusal
 	if errors.As(cause, &known) {
 		code, owner := releaseFailureOwner(known)
-		e := publicerr.New(code, known.Error(), known.Remedy(), cause).WithOwner(owner)
+		var message interface {
+			error
+			Remedy() string
+		}
+		errors.As(cause, &message)
+		e := publicerr.New(code, message.Error(), message.Remedy(), cause).WithOwner(owner)
 		var detail unpublishedImage
 		if errors.As(cause, &detail) {
 			e.Detail = detail.Detail()
