@@ -10,11 +10,11 @@ function jumpSuggestions(text, view, pageName) {
   for (const [key, title] of issueViews) add(title, "view", issueViewURL(choice, {view: key, state: null, work_status: null, stale: null}), 0);
   for (const milestone of page?.milestones || []) add(milestone.title, "milestone", issueViewURL(choice, {milestone: milestone.id, unassigned: null}), 1);
   for (const label of new Set((page?.issues || []).flatMap(issue => issue.labels || []))) add(label, "label", issueViewURL(choice, {label}), 3);
-  if (/^\d+$/.test(q)) for (const issue of (page?.issues || []).filter(issue => String(issue.id).startsWith(q)).slice(0, 4)) result.push({label: "#" + issue.id + " " + issue.title, kind: "issue", href: "/issues/" + issue.id + location.search, score: 0, order: 4});
+  if (/^\d+$/.test(q)) result.push({label: "#" + q + " open issue", kind: "issue", href: "/issues/" + q + location.search, score: 0, order: 4});
  }
  for (const repo of (jumpRepos || []).filter(item => visibleRepo(item.repo))) add(repo.repo, "repo", pageName === "issues" ? issueViewURL(choice, {repo: repo.repo}) : "/runs?" + params({repo: repo.repo}), 2);
  result.sort((a, b) => a.score - b.score || a.order - b.order || a.label.localeCompare(b.label, "en", {numeric: true}));
- const search = pageName === "issues" ? {label: "Search titles and bodies for \"" + text.trim() + "\"", kind: "search", href: issueViewURL(choice, {query: text.trim()})} : null;
+ const search = pageName === "issues" ? {label: "Search titles and bodies for \"" + text.trim() + "\"", kind: "search", href: issueViewURL(choice, {view: "all", state: null, work_status: null, stale: null, query: text.trim(), returnView: choice.query ? choice.returnView : choice.view})} : null;
  return [...result.slice(0, 7), ...(search ? [search] : [])];
 }
 function mountHeaderJump(view, pageName) {
@@ -30,10 +30,10 @@ function mountHeaderJump(view, pageName) {
   if (options.length) input.setAttribute("aria-activedescendant", "jump-option-" + selected); else input.removeAttribute("aria-activedescendant");
  };
  const input = h("input", {type: "search", role: "combobox", "aria-label": "Jump to a view, milestone, repo, label or issue", "aria-controls": "jump-list", "aria-autocomplete": "list", "aria-expanded": "false",
-  placeholder: {issues: "Jump to a milestone, repo, label or #issue", runs: "Jump to a repository", repos: "Jump to a repository", status: "Jump to a repository"}[pageName] || "Jump to a repository",
+  placeholder: {issues: "Jump or search", runs: "Jump to a repository", repos: "Jump to a repository", status: "Jump to a repository"}[pageName] || "Jump to a repository",
   value: appliedQuery,
   oninput: () => {
-   if (appliedQuery && !input.value.trim()) { close(); navigate(issueViewURL(issueChoice(new URLSearchParams(location.search)), {query: null})); document.querySelector("#header-jump input").focus(); return; }
+   if (location.pathname === "/issues" && appliedQuery && !input.value.trim()) { close(); const choice = issueChoice(new URLSearchParams(location.search)); navigate(issueViewURL(choice, {query: null, view: choice.returnView || choice.view, returnView: null})); document.querySelector("#header-jump input").focus(); return; }
    selected = 0; paint();
   }, onfocus: paint, onblur: close,
   onkeydown: event => {

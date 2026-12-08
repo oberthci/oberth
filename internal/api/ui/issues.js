@@ -1,6 +1,6 @@
 "use strict";
 // Read-only issue screens. Filters, search and paging live in the address.
-const issueChoice = query => Object.fromEntries(["view", "state", "work_status", "stale", "query", "before", "after", "milestone", "unassigned", "kind", "label", "repo"].map(key => [key, query.get(key)]));
+const issueChoice = query => Object.fromEntries(["view", "returnView", "state", "work_status", "stale", "query", "before", "after", "milestone", "unassigned", "kind", "label", "repo"].map(key => [key, query.get(key)]));
 const number = value => (value || 0).toLocaleString("en-US");
 function span(milliseconds, up) {
  const round = up ? Math.ceil : Math.floor, seconds = round(Math.max(0, milliseconds) / 1000);
@@ -58,11 +58,13 @@ function issuesScreen(view, id) {
  view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
-  const filteredView = choice.state === "closed" ? "closed" : choice.stale === "true" ? "stuck" : {active: "moving", todo: "todo", landed: "close", released: "close", review: "waiting", waiting: "waiting"}[choice.work_status];
+  const filteredView = legacyIssueView(choice);
   const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : filteredView, initialState = requested === "closed" ? "closed" : "open";
-  const [initial] = await Promise.all([readIssuePage({...choice, view: null, state: initialState, work_status: null, stale: null, limit: 50}, signal), view.discovery]);
+  const [initial] = await Promise.all([readIssuePage({...choice, view: null, state: initialState, work_status: null, stale: null, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, signal), view.discovery]);
   if (signal.aborted) return;
-  const staleTotal = initial.counts.active && initial.counts.stale ? (await readIssuePage({...choice, view: null, before: null, after: null, state: "open", work_status: "active", stale: "true", limit: 1}, signal)).total : 0;
+  const complete = initialState === "open" && !choice.before && !choice.after && initial.offset === 0 && initial.issues.length === initial.total;
+  const staleRows = complete ? initial.issues.filter(issue => issue.status === "active" && issue.stale) : [];
+  const staleTotal = complete ? staleRows.length : initial.counts.active && initial.counts.stale ? (await readIssuePage({...choice, view: null, before: null, after: null, state: "open", work_status: "active", stale: "true", limit: 1, workspace: false}, signal)).total : 0;
   if (signal.aborted) return;
   const milestone = initial.milestones.find(item => String(item.id) === choice.milestone), scopedCounts = milestone?.counts || initial.counts;
   // Explicit views win. Counts choose a default only for an unqualified view.
@@ -70,8 +72,18 @@ function issuesScreen(view, id) {
   for (const key of ["state", "work_status", "stale"]) { choice[key] = null; query.delete(key); }
   query.set("view", choice.view);
   history.replaceState(null, "", "/issues?" + query);
-  const staleCounts = choice.view === "moving" && initial.allCounts?.active && initial.allCounts?.stale ? await staleActiveCounts(initial.milestones, signal) : new Map();
-  const page = (choice.view === "all" && initialState === "open" || choice.view === "closed" && initialState === "closed") ? initial : await readIssueView(choice, choice.view, signal, staleTotal);
+  const completeWorkspace = complete && !["milestone", "unassigned", "kind", "label", "repo", "query"].some(key => choice[key]);
+  let staleCounts = new Map();
+  if (choice.view === "moving" && initial.allCounts?.active && initial.allCounts?.stale) {
+   if (completeWorkspace) {
+    staleCounts = new Map([[0, 0], ...initial.milestones.map(m => [m.id, 0])]);
+    for (const issue of staleRows) countStaleActive(staleCounts, initial.milestones, issue);
+   } else staleCounts = await staleActiveCounts(initial.milestones, signal);
+  }
+  let page;
+  if (complete && choice.view === "moving") page = issuePageCursors({...initial, issues: initial.issues.filter(issue => issue.status === "active" && !issue.stale), total: issueViewCount(initial.counts, "moving", staleTotal)});
+  else if (choice.view === "all" && initialState === "open" || choice.view === "closed" && initialState === "closed") page = initial;
+  else page = await readIssueView(choice, choice.view, signal, staleTotal);
   if (signal.aborted) return;
   const now = Date.now();
   view.jumpData = {page, choice};
@@ -98,8 +110,7 @@ function issueScreen(view, id) {
   const issue = await readWorkspaceIssue(id, signal);
   if (signal.aborted) return;
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
-  let workspace;
-  if (issue.milestone || issue.kind === "milestone") workspace = await readIssuePage({workspace_milestone: issue.milestone || issue.id, milestone: issue.milestone || issue.id, limit: 1}, signal);
+  const workspace = await readIssuePage({limit: 1}, signal);
   if (signal.aborted) return;
   const now = Date.now();
   view.jumpData = {choice: issueChoice(new URLSearchParams(location.search)), page: {issues: [issue], milestones: workspace?.milestones || []}};

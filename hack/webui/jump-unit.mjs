@@ -12,8 +12,8 @@ test('jump ranks prefixes, words and substrings, kind ties then natural titles',
  assert.ok(options('progress').some(o=>o.kind==='view'));assert.equal(options('rog').filter(o=>o.kind==='view').length,1);assert.equal(options('ro').filter(o=>o.kind==='view').length,0);
  assert.equal(options('api').filter(o=>o.kind==='repo').length,1);
 });
-test('numeric jump uses four page issues; search remains the last of at most eight rows',()=>{
- const o=options('#12');assert.equal(o.filter(o=>o.kind==='issue').length,4);assert.ok(o.length<=8);assert.equal(o.at(-1).kind,'search');assert.ok(o[0].href.startsWith('/issues/120?'));
+test('numeric jump always opens the exact issue even outside the current page',()=>{
+ for(const q of ['#12','999999']){const o=options(q);assert.ok(o.length<=8);assert.equal(o.at(-1).kind,'search');assert.equal(o.find(o=>o.kind==='issue').href,'/issues/'+q.replace('#','')+box.location.search);}
  assert.equal(options('').length,0);
 });
 test('jump links retain explicit view and scope and clear cursors',()=>{
@@ -27,4 +27,15 @@ test('short word prefixes use whitespace, slash and hyphen boundaries only',()=>
  for(const q of ['p','pr'])assert.ok(options(q).some(o=>o.label==='In progress'&&o.score===1));
  assert.equal(options('tu').filter(o=>o.kind==='view').length,0); // the s in Stuck is not a word boundary
  assert.equal(options('e').filter(o=>o.label==='Closed').length,0); // the s in Closed is not a boundary
+});
+
+test('search switches to all open and remembers the prior view across edits',()=>{
+ view.jumpData.choice.view='moving';
+ for(const prior of [null,'waiting']) {
+  view.jumpData.choice.query=prior?'old':null;view.jumpData.choice.returnView=prior;
+  const q=new URL(options('flaky').at(-1).href,'http://test').searchParams;
+  assert.equal(q.get('view'),'all');assert.equal(q.get('returnView'),prior||'moving');
+  assert.equal(q.has('state'),false);assert.equal(q.has('before'),false);assert.equal(q.get('repo'),'origin/team/api');
+ }
+ view.jumpData.choice.view='all';
 });

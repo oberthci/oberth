@@ -55,7 +55,9 @@ test('zero view counts are disabled text and positive tabs keep explicit view li
  box.number=value=>String(value||0);
  box.params=values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString();
  const tabs=box.issueViewTabs({counts:{open:2,waiting:1}},{view:'moving'},0).children;
- assert.equal(tabs.length,7);
+ assert.equal(tabs.at(-1).children[0],'Stuck also appears under its status');
+ assert.equal(tabs.at(-1).attrs.class,'muted view-hint');
+ tabs.pop();assert.equal(tabs.length,7);
  for(const tab of tabs){
   const zero=tab.children[1].children[0]==='0';
   assert.equal(tab.tag,zero?'span':'a');
@@ -63,4 +65,42 @@ test('zero view counts are disabled text and positive tabs keep explicit view li
   else assert.ok(new URL(tab.attrs.href,'http://test').searchParams.has('view'));
  }
  assert.equal(tabs[0].attrs['aria-current'],'page');
+});
+
+test('first moving page avoids newer-row probes; probes and stale streams omit workspace',async()=>{
+ const calls=[],read=reader([{id:4,state:'open',status:'active',stale:false}]);
+ box.readIssuePage=async q=>{calls.push(q);return read(q);};
+ const page=await box.readIssueView({},'moving',undefined,0);
+ assert.equal(page.offset,0);assert.equal(calls.length,1);
+ await box.readIssueView({before:4},'moving');
+ assert.ok(calls.filter(q=>q.limit===1).every(q=>q.workspace===false));
+ calls.length=0;await box.staleActiveCounts([],{aborted:false});
+ assert.ok(calls.every(q=>q.workspace===false));
+});
+test('legacy statuses use the same definitions as view reads and counts',async()=>{
+ for(const [status,view] of [['active','moving'],['todo','todo'],['landed','close'],['released','close'],['review','waiting'],['waiting','waiting']]){
+  assert.equal(box.legacyIssueView({work_status:status}),view);
+  assert.equal(box.issueViewCount({[status]:2},view),2);
+  const calls=[];box.readIssuePage=async q=>{calls.push(q);return {issues:[],total:0,offset:0,counts:{}};};
+  await box.readIssueView({},view,undefined,0);assert.ok(calls.some(q=>q.work_status===status));
+ }
+ assert.equal(box.legacyIssueView({state:'closed',stale:'true'}),'closed');
+ assert.equal(box.legacyIssueView({stale:'true',work_status:'active'}),'stuck');
+});
+
+test('workspace adapter lets count-only reads avoid the workspace payload',async()=>{
+ const calls=[],adapter={upstreamIssues:async choice=>{calls.push(choice);return {issues:[],counts:{open:3}};}};vm.createContext(adapter);
+ vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),adapter);
+ await adapter.readIssuePage({limit:1,returnView:"moving"});await adapter.readIssuePage({limit:1,workspace:false});
+ assert.equal(Object.hasOwn(calls[0],"returnView"),false);
+ assert.equal(calls[0].workspace,true);assert.equal(calls[1].workspace,false);
+});
+test('one changed view definition updates counts, reads and legacy links together',async()=>{
+ vm.runInContext('issueViewDefinitions.waiting.statuses=["review"]',box);
+ try{
+  assert.equal(box.issueViewCount({waiting:7,review:3},'waiting'),3);
+  assert.equal(box.legacyIssueView({work_status:'waiting'}),undefined);
+  const calls=[];box.readIssuePage=async q=>{calls.push(q);return {issues:[],total:0,offset:0,counts:{}};};
+  await box.readIssueView({},'waiting');assert.equal(calls.length,1);assert.equal(calls[0].work_status,'review');
+ }finally{vm.runInContext('issueViewDefinitions.waiting.statuses=["waiting","review"]',box);}
 });

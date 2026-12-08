@@ -45,7 +45,7 @@ function groupIssues(page, now, choice, staleCounts = new Map()) {
  const heading = id => {
   const milestone = page.milestones.find(item => item.id === id), rows = scope ? page.issues : groups.get(id) || [], agents = new Set(rows.filter(i => i.lock).map(i => i.lock.owner)).size;
   return h("div", {class: "row issue-group" + (scope ? " scoped" : "")}, h("span", {class: "group-name", title: milestone?.title}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
-   h("span", {class: "group-count"}, h("b", {}, number(rows.length) + " " + issueViewTitle(choice.view).toLowerCase()), choice.view === "moving" ? ", " + number(agents) + (agents === 1 ? " agent" : " agents") : null,
+   h("span", {class: "group-count"}, h("b", {}, number(scope ? page.total : rows.length) + " " + issueViewTitle(choice.view).toLowerCase()), choice.view === "moving" ? ", " + number(agents) + (agents === 1 ? " agent" : " agents") : null,
     scope ? h("a", {class: "unscope", href: issueViewURL(choice, {milestone: null, unassigned: null})}, "Show all milestones") : null));
  };
  return [...(scope ? [heading(Number(choice.milestone) || 0)] : []), ...order.flatMap(id => [...(scope ? [] : [heading(id)]), ...groups.get(id).map(issue => issueViewRow(issue, location.search, now, choice.view))])];

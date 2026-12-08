@@ -239,7 +239,6 @@ a.repo-group .chevron { visibility: hidden; }
 
 .chip .count { margin-left: 4px; color: var(--fg); font-weight: 700; }
 .chip[aria-current="true"] .count { color: inherit; }
-.filters > .issue-search { flex: 1 1 24ch; }
 .pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 10px 0; font-size: 12px; }
 .pages .position { margin-right: auto; color: var(--muted); }
 .pages > a, .pages > [aria-disabled] { display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); }
@@ -283,7 +282,6 @@ a.repo-group .chevron { visibility: hidden; }
  .log { margin-top: 14px; }
  .terminal { min-height: 200px; }
  .repos .head { display: none; }
- .filters > .issue-search { flex: 1 1 0; }
 }
 /* Narrow lists shed columns while keeping every visible row on one line. */
 @media (max-width: 1279px) {
@@ -399,7 +397,7 @@ a.repo-group .chevron { visibility: hidden; }
 #upstream-options input { flex: none; }
 .upstream-actions { display: flex; gap: 6px; padding: 2px 8px 6px; }
 @media (min-width: 760px) and (max-width: 1199px) { header { flex-wrap: wrap; padding-block: 8px; } nav { order: 3; flex-basis: 100%; } }
-@media (max-width: 759px) { #upstream-options { position: fixed; right: 12px; top: 46px; } #upstream-toggle { padding-inline: 6px; font-size: 11px; } header { gap: 6px; } header > button { padding-inline: 6px; } }
+@media (max-width: 759px) { #upstream-toggle { padding-inline: 6px; font-size: 11px; } header { gap: 6px; } header > button { padding-inline: 6px; } }
 
 .assist-banner { color: var(--muted); }
 .assist-log-mark { margin-right: .4em; }
@@ -423,7 +421,11 @@ header nav a:hover { background: var(--panel2); }
 }
 @media (max-width: 760px) {
  header nav { flex: 1 1 100%; }
+ header nav a { height: 30px; }
  #header-jump { flex: 1 1 100%; min-width: 0; }
  .jump-list { min-width: 0; }
 }
 @media (max-width: 759px) { .server .reload { font-size: 0; } }
+
+.view-hint { font-size: 11px; }
+.issue-filter { font-size: 11px; overflow-wrap: anywhere; }

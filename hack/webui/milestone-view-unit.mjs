@@ -6,13 +6,13 @@ function element(tag,attrs={}) {return {tag,attrs,style:{},children:[],setAttrib
 const find=(node,p)=>[node,...(node.children||[]).filter(n=>typeof n==='object').flatMap(n=>find(n,p))].filter(p);
 const cls=c=>n=>(n.attrs?.class||'').split(' ').includes(c);
 const source=n=>readFile(new URL('../../internal/api/ui/'+n,import.meta.url),'utf8');
-async function screen(search='',{open=0,closed=2,state='open'}={}) {
+async function screen(search='',{open=0,closed=2,state='open',total}={}) {
  const milestones=[{id:7,title:'G11 <ready>',state,...(state==='open'?{counts:{open,closed}}:{})},{id:8,title:'G2',state:'open',counts:{open:1,closed:0}},{id:9,title:'G1',state:'open',counts:{open:1,closed:0}}];
  const box={URLSearchParams,main:element('main'),document:{createElement:element},location:{search},upstreamURL:p=>p,fullTime:v=>v,get:async()=>({}),replace:(n,c)=>n.replaceChildren(...c),empty:words=>{const el=element('div');el.append(...words);return el;},
   params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),history:{replaceState(_s,_t,url){box.location.search=new URL(url,'http://example.test').search;}}};
  vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
  for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);
- const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));return {issues,milestones,counts:{open,closed},allCounts:{open:3,closed},unassigned:{},total:issues.length,offset:0};};
+ const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));return {issues,milestones,counts:{open,closed},allCounts:{open:3,closed},unassigned:{},total:total??issues.length,offset:0};};
  const view={controller:new AbortController()};box.issuesScreen(view);await view.read();return {box,reads,nodes:p=>find(box.main,p)};
 }
 test('finished milestone defaults to closed; explicit view wins and unrelated scope survives',async()=>{
@@ -51,4 +51,22 @@ test('all-open pages retain one bounded metadata read when active and stale do n
   const {reads}=await screen(search,{open:2});assert.equal(reads.length,1);
   const q=new URLSearchParams(search);assert.equal(reads[0].before,q.get('before'));assert.equal(reads[0].after,q.get('after'));assert.equal(reads[0].limit,50);
  }
+});
+
+test('scoped group count uses full total across pages and unassigned scope',async()=>{
+ for(const scope of ['milestone=7','unassigned=true']){
+  const {nodes}=await screen('?view=all&before=99&'+scope,{open:2,total:247});
+  assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('247 all open'));
+ }
+ const {nodes}=await screen('?view=all',{open:2,total:247});
+ assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 all open'));
+});
+test('explicit filtered views start with one row of workspace metadata',async()=>{
+ for(const view of ['moving','stuck','close','waiting','todo']){
+  const {reads}=await screen('?view='+view,{open:2});assert.equal(reads[0].limit,1);
+ }
+});
+test('unused search rules and empty copy are removed',async()=>{
+ assert.doesNotMatch(await source('app.css'),/\.issue-search/);
+ assert.doesNotMatch(await source('app.js'),/emptyIssues:|pastIssues:/);
 });

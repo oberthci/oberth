@@ -1,0 +1,58 @@
+import {writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {launch,check} from './cdp.mjs';
+import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+export async function issuesFollowup(client,only) {
+ const fixture=workspaceFixture(),results={};
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`
+ const followupFetch=fetch;window.issueReads=[];window.fetch=async(path,options)=>{const u=new URL(path,location.href);if(u.pathname==='/api/issues')issueReads.push(Object.fromEntries(u.searchParams));const reply=await followupFetch(path,options);if(!u.searchParams.has('workspace_milestone'))return reply;const page=await reply.json(),id=Number(u.searchParams.get('workspace_milestone')),parent=workspaceData.milestones.find(m=>m.id===id)?.milestone;page.workspace.milestones=page.workspace.milestones.filter(m=>m.id===id||m.id===parent);return new Response(JSON.stringify(page));};`});
+ const load=async path=>{await client.loaded(path,path.startsWith('/issues/')?'.issue h1':'.lens-tabs');await client.evaluate('screen.reading');};
+ const type=text=>client.evaluate(`(()=>{const n=document.querySelector('#header-jump input');n.focus();n.value=${JSON.stringify(text)};n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+ const settle=()=>client.evaluate('screen.reading');
+ const choose=kind=>client.evaluate(`[...document.querySelectorAll('.jump-option')].find(n=>n.lastChild.textContent===${JSON.stringify(kind)}).dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
+ try{
+  if(!only||only==='search'){
+   await load('/issues?view=moving');await type('flaky');await choose('search');await settle();
+   check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&document.querySelectorAll('.issues a.row').length===1`),'search must show matches across all open issues');
+   await type('');await settle();
+   check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='moving'&&!new URLSearchParams(location.search).has('returnView')&&document.activeElement===document.querySelector('#header-jump input')`),'clear must restore view and focus');results.search=true;
+  }
+  if(!only||only==='scope'){
+   for(const [kind,text,key] of [['label','security','label'],['repo','api','repo']]){
+    await load('/issues?view=all&milestone=102');await type(text);await choose(kind);await settle();
+    check(await client.evaluate(`(()=>{const q=new URLSearchParams(location.search),n=document.querySelector('.issue-filter[data-filter="${key}"]');return n&&n.textContent.includes(q.get('${key}'))&&n.querySelector('a').textContent==='Show all';})()`),'jump filter must be named and removable '+kind);
+    await client.evaluate(`document.querySelector('.issue-filter[data-filter="${key}"] a').click()`);await settle();
+    check(await client.evaluate(`!new URLSearchParams(location.search).has('${key}')&&new URLSearchParams(location.search).get('milestone')==='102'`),'clearing filter lost milestone');
+   }results.scope=true;
+  }
+  if(!only||only==='detail'){
+   await load('/issues/12154?view=all&query=flaky');await type('');
+   check(await client.evaluate(`location.pathname==='/issues/12154'&&!!document.querySelector('.issue h1')`),'empty detail jump navigated away');
+   await type('Upgrade');
+   check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='Upgrade without downtime')`),'detail jump must discover unrelated milestones');
+   check(await client.evaluate(`issueReads.length===1&&!issueReads[0].workspace_milestone`),'detail must use one global workspace read');results.detail=true;
+  }
+  if(!only||only==='budget'){
+   await load('/issues');
+   const reads=await client.evaluate('issueReads');
+   check(reads.length<=2,'landing must reuse complete first snapshot '+JSON.stringify(reads));results.reads=reads;
+  }
+  if(!only||only==='header'){
+   results.header=[];
+   for(const width of [1440,1100,760,400])for(const path of ['/issues?view=moving','/runs','/repos','/status']){
+    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+    await client.loaded(path,path.startsWith('/issues')?'.lens-tabs':path==='/status'?'.cards':path==='\/repos'?'.repos a.row':'.runs a.row');await settle();
+    await client.evaluate(`document.querySelector('#upstream-toggle').click()`);
+    const m=await client.evaluate(`(()=>{const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};const input=document.querySelector('#header-jump input');return {nav:[...document.querySelectorAll('header nav a')].map(rect),toggle:rect(document.querySelector('#upstream-toggle')),menu:rect(document.querySelector('#upstream-options')),placeholder:input.placeholder,placeholderFits:input.clientWidth-46>=input.placeholder.length*7,overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
+    check(m.nav.every(r=>r.height>=30),'phone navigation touch height '+JSON.stringify({width,path,...m}));
+    check(Math.abs(m.menu.y-m.toggle.bottom-6)<1&&m.menu.right<=width,'upstream menu must follow button '+JSON.stringify({width,path,...m}));
+    if(path.startsWith('/issues'))check(m.placeholder==='Jump or search'&&m.placeholderFits,'jump placeholder must fit');
+    check(!m.overflow&&m.rows.every(h=>h===37),'rows/header overflow');
+    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/followup-${path.split('?')[0].slice(1)}-${width}.png`,Buffer.from(shot.data,'base64'));
+    await client.evaluate('closeUpstreams()');results.header.push({width,path,...m});
+   }
+  }
+ }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
+ return results;
+}
+if(import.meta.url===pathToFileURL(process.argv[1]).href){let client;try{client=await launch();const result=await issuesFollowup(client,process.argv[2]);await writeFile(client.artifacts+'/followup.json',JSON.stringify(result,null,2));console.log('Followup PASS '+(process.argv[2]||'all'));}finally{await client?.close();}}

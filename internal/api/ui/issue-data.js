@@ -34,5 +34,9 @@ function workspaceAgents(agents) {
  if (unknown > 0) vendors.other = (vendors.other || 0) + unknown;
  return {online: agents.count, vendors};
 }
-async function readIssuePage(choice, signal) { return workspacePage(await upstreamIssues({...choice, workspace: true}, signal)); }
+async function readIssuePage(choice, signal) {
+ const query = {workspace: true, ...choice};
+ delete query.returnView;
+ return workspacePage(await upstreamIssues(query, signal));
+}
 async function readWorkspaceIssue(id, signal) { return workspaceIssue(await get("/api/issues/" + encodeURIComponent(id) + "?activity=6h", signal)); }
