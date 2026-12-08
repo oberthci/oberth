@@ -49,18 +49,18 @@ func openHoldProcessTable(path string) (*os.File, error) {
 func verifyHoldProcessTable(proc *os.File) error {
 	var filesystem syscall.Statfs_t
 	if err := syscall.Fstatfs(int(proc.Fd()), &filesystem); err != nil {
-		return fmt.Errorf("Stat container procfs: %w", err)
+		return fmt.Errorf("stat container procfs: %w", err)
 	}
 	if filesystem.Type != procFilesystem {
-		return errors.New("Container /proc is not procfs.")
+		return errors.New("container /proc is not procfs")
 	}
 	// A foreign PID namespace's procfs must not supply our signal targets.
 	_, parent, err := holdProcessRecord(proc, "self/stat", os.Getpid())
 	if err != nil {
-		return fmt.Errorf("Read container process identity: %w", err)
+		return fmt.Errorf("read container process identity: %w", err)
 	}
 	if expected := os.Getppid(); parent != expected {
-		return fmt.Errorf("Container process parent mismatch: procfs=%d current=%d", parent, expected)
+		return fmt.Errorf("container process parent mismatch: procfs=%d current=%d", parent, expected)
 	}
 	return nil
 }

@@ -214,15 +214,12 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 	if err = e.restorePatch(ctx, q.Binding, r, s); err != nil {
 		return err
 	}
-	cycle, err := e.config.Runs.AssistCycle(ctx, patchCycleQuery(q))
+	cycle, err := e.patchCaptureCycle(ctx, q, r, *s)
 	if err != nil {
 		return err
 	}
 	if cycle.Patch.State == "sealed" {
 		return e.ensureSealedCapture(ctx, q, r, cycle)
-	}
-	if err = e.checkHeldPatchConflict(ctx, q, r, *s); err != nil {
-		return err
 	}
 	var capture assistpatch.Capture
 	prepared := false
@@ -263,19 +260,20 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 // Preview can refuse a known conflict without running destructive cleanup.
 // Only capture after quiescence can authorize sealing; an unavailable preview
 // leaves that existing check in charge.
-func (e *Executor) checkHeldPatchConflict(ctx context.Context, q HoldResumeRequest, r stateport.Run, s assistpatch.State) error {
-	if len(s.Overlay) == 0 {
-		return nil
+func (e *Executor) patchCaptureCycle(ctx context.Context, q HoldResumeRequest, r stateport.Run, s assistpatch.State) (model.AssistCycle, error) {
+	cycle, err := e.config.Runs.AssistCycle(ctx, patchCycleQuery(q))
+	if err != nil || cycle.Patch.State == "sealed" || len(s.Overlay) == 0 {
+		return cycle, err
 	}
 	var capture assistpatch.Capture
 	if err := e.patchRPC(ctx, q.Hold, "preview", &capture); err != nil {
-		return nil
+		return cycle, nil
 	}
-	_, err := e.composeHeldPatch(ctx, r, s, heldCapture{sequence: s.Metadata.Version, capture: capture})
+	_, err = e.composeHeldPatch(ctx, r, s, heldCapture{sequence: cycle.Sequence, capture: capture})
 	if err != nil && publicerr.Classify(err).Reason() == "patch conflicts with earlier fix" {
-		return err
+		return cycle, err
 	}
-	return nil
+	return cycle, nil
 }
 
 type heldPatchFold struct {

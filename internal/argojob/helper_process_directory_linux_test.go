@@ -21,7 +21,7 @@ func TestHoldTaskDirectoryReapedBeforeRead(t *testing.T) {
 	if err = child.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = input.Close(); _ = child.Process.Kill() })
+	t.Cleanup(func() { _ = input.Close(); _ = child.Process.Kill(); _ = child.Wait() })
 	tasks, err := os.Open(fmt.Sprintf("/proc/%d/task", child.Process.Pid))
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestHoldTaskDirectoryReapedBeforeRead(t *testing.T) {
 func TestHoldProcessTableFailureCause(t *testing.T) {
 	for _, tc := range []struct{ name, path, detail string }{
 		{"missing", t.TempDir() + "/missing", "Open container procfs:"},
-		{"foreign filesystem", t.TempDir(), "Container /proc is not procfs."},
+		{"foreign filesystem", t.TempDir(), "container /proc is not procfs"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			proc, err := openHoldProcessTable(tc.path)

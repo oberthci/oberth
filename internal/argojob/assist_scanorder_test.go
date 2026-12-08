@@ -15,12 +15,7 @@ import (
 )
 
 func TestAssistParallelConflictPrecedesProcessScan(t *testing.T) {
-	for _, tc := range []struct {
-		name                                                      string
-		conflict, previewUnavailable, changedAtCapture, scanFails bool
-		want                                                      string
-		wantScans                                                 int
-	}{
+	for _, tc := range []scanOrderCase{
 		{name: "conflicting edit", conflict: true, scanFails: true, want: "patch conflicts with earlier fix"},
 		{name: "independent scan failure", scanFails: true, want: "hold process scan unavailable", wantScans: 1},
 		{name: "unavailable preview", conflict: true, previewUnavailable: true, scanFails: true, want: "hold process scan unavailable", wantScans: 1},
@@ -49,26 +44,12 @@ func TestAssistParallelConflictPrecedesProcessScan(t *testing.T) {
 				})
 			}
 			err = f.fold(t, b) // The first resume, with no retry.
-			reason := ""
-			if err != nil {
-				reason = publicerr.Classify(err).Reason()
-			}
-			if reason != tc.want || scans != tc.wantScans {
-				t.Fatal("incorrect first answer or scan order", reason, scans, err)
-			}
-			if tc.scanFails && tc.wantScans > 0 && publicerr.Classify(err).Detail != io.ErrUnexpectedEOF.Error() {
-				t.Fatal("real scan failure lost its cause", err)
-			}
+			checkScanOrderAnswer(t, tc, err, scans)
 			after, err := f.runs.Run(t.Context(), b.RunID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.want != "" && !reflect.DeepEqual(before.Assistance.Patch, after.Assistance.Patch) {
-				t.Fatal("refusal changed accepted patch")
-			}
-			if tc.want == "" && after.Assistance.Patch.Version != 2 {
-				t.Fatal("successful capture was not sealed", after.Assistance.Patch)
-			}
+			checkScanOrderPatch(t, before.Assistance.Patch, after.Assistance.Patch, tc.want != "")
 			if tc.wantScans == 0 && !reflect.DeepEqual(transport.ops, []string{"preview"}) {
 				t.Fatal("conflict performed a capture or dispatch", transport.ops)
 			}
@@ -90,26 +71,14 @@ func (p *scanOrderPods) Exec(ctx context.Context, q ExecRequest) error {
 	op := q.Command[1]
 	p.ops = append(p.ops, op)
 	frame := holdFrame{Type: "exit", Generation: 1, OperationID: "patch-" + op}
-	var failure error
-	if op == "capture" && p.quiesce != nil {
-		failure = p.quiesce(ctx)
-	}
-	if op == "preview" && p.previewUnavailable {
-		failure = assistpatch.CaptureUnavailable()
-	}
+	value, failure := p.value(ctx, q)
 	if failure != nil {
 		err := publicerr.Classify(failure)
 		frame.Type, frame.Reason, frame.Detail = "refused", err.Reason(), err.Detail
-	} else if op == "capture" || op == "preview" {
-		capture := p.captures[q.Pod]
-		if op == "capture" && p.captureOverride.Changes != nil {
-			capture = p.captureOverride
-		}
-		if err := json.NewEncoder(q.Out).Encode(capture); err != nil {
+	} else if value != nil {
+		if err := json.NewEncoder(q.Out).Encode(value); err != nil {
 			return err
 		}
-	} else if op != "unseal" {
-		return fmt.Errorf("unexpected operation %s", op)
 	}
 
 	if _, err := fmt.Fprint(q.Err, "oberth-hold: "); err != nil {
@@ -149,4 +118,58 @@ func scanOrderHolds(t *testing.T, conflict bool) (*patchFixture, *scanOrderPods,
 	}
 
 	return f, transport, b
+}
+
+type scanOrderCase struct {
+	name                                                      string
+	conflict, previewUnavailable, changedAtCapture, scanFails bool
+	want                                                      string
+	wantScans                                                 int
+}
+
+func checkScanOrderAnswer(t *testing.T, tc scanOrderCase, err error, scans int) {
+	t.Helper()
+	reason := ""
+	if err != nil {
+		reason = publicerr.Classify(err).Reason()
+	}
+	if reason != tc.want || scans != tc.wantScans {
+		t.Fatal("incorrect first answer or scan order", reason, scans, err)
+	}
+	if tc.scanFails && tc.wantScans > 0 && publicerr.Classify(err).Detail != io.ErrUnexpectedEOF.Error() {
+		t.Fatal("real scan failure lost its cause", err)
+	}
+}
+func checkScanOrderPatch(t *testing.T, before, after model.AssistPatch, refused bool) {
+	t.Helper()
+	if refused && !reflect.DeepEqual(before, after) {
+		t.Fatal("refusal changed accepted patch")
+	}
+	if !refused && after.Version != 2 {
+		t.Fatal("successful capture was not sealed", after)
+	}
+}
+
+func (p *scanOrderPods) value(ctx context.Context, q ExecRequest) (any, error) {
+	switch op := q.Command[1]; op {
+	case "capture":
+		if p.quiesce != nil {
+			if err := p.quiesce(ctx); err != nil {
+				return nil, err
+			}
+		}
+		if p.captureOverride.Changes != nil {
+			return p.captureOverride, nil
+		}
+		return p.captures[q.Pod], nil
+	case "preview":
+		if p.previewUnavailable {
+			return nil, assistpatch.CaptureUnavailable()
+		}
+		return p.captures[q.Pod], nil
+	case "unseal":
+		return nil, nil
+	default:
+		return nil, fmt.Errorf("unexpected operation %s", op)
+	}
 }
