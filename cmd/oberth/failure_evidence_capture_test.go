@@ -107,6 +107,7 @@ func TestFailureEvidenceHidesCompoundSecretsFromRunReader(t *testing.T) {
 
 func assertCapturedFailureSafeForReader(t *testing.T, w *wf.Workflow, events []core.Event, hidden string) apicontract.RunRecord {
 	t.Helper()
+	t.Parallel()
 	reader, run := realServerLogReaderFor(t, starterWorkflow(), "21622162216221622162216221622162")
 	db := reader.owner.c.store
 	binding := nativebinding.RunBinding{Workflow: nativebinding.Object{Namespace: w.Namespace, Name: w.Name, UID: string(w.UID)}, RepositoryID: run.RepositoryID, RunID: run.ID, Revision: sourcecontract.Revision{Repository: run.Repo, Commit: *run.CommitSHA}, Ref: run.Ref, Trigger: string(run.Origin.Trigger), Identity: run.Admission.Digest, SpecSHA256: run.Admission.SpecDigest}

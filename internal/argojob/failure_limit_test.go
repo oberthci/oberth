@@ -35,7 +35,10 @@ func TestFailureEvidenceFactsBoundAndDeduplicate(t *testing.T) {
 	if len(e.facts) != 64 {
 		t.Fatalf("unbounded or duplicated facts: %d", len(e.facts))
 	}
-	for _, fact := range e.facts {
+	for i, fact := range e.facts {
+		if fact.UID != strconv.Itoa(i) {
+			t.Fatalf("duplicate or reordered object facts at %d: %s", i, fact.UID)
+		}
 		if len(fact.Reason) > 128 {
 			t.Fatal("unbounded reason", len(fact.Reason))
 		}
