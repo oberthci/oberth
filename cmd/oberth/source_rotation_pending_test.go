@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 )
@@ -134,6 +135,37 @@ func TestRecordedRotationBoundsPendingOldRead(t *testing.T) {
 		}
 		if err == nil || publicerr.Classify(err).Reason() != "Live log read timed out." {
 			t.Fatal("old generation read had no bounded lifetime", err)
+		}
+	})
+}
+
+func TestRecordedRotationKeepsAvailableChunkForSlowConsumer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var sessions sourceSessions
+		defer sessions.closeRun("")
+		read := testSourceRead()
+		source, writer := io.Pipe()
+		defer writer.Close()
+		open := func(context.Context, bool) (io.ReadCloser, error) { return source, nil }
+		session, err := sessions.session(liveLogContext(t), read, open)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err := session.page(liveLogContext(t), read, open)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read.args.SourceUID, read.args.SourceOffset, read.args.SourceGeneration = first.Meta.SourceUID, new(first.Meta.SourceOffset), new(first.Meta.FollowGeneration)
+		read.entry.SourceGeneration = 1
+		if _, err := session.page(liveLogContext(t), read, open); err != nil {
+			t.Fatal(err)
+		}
+		go func() { _, _ = io.WriteString(writer, "old\n"); _ = writer.Close() }()
+		synctest.Wait()
+		<-time.After(6 * time.Second)
+		page, err := session.page(liveLogContext(t), read, open)
+		if err != nil || page.Content != "old\n" || page.Meta.Follow || !page.Meta.HasMore || page.Meta.FollowGeneration != first.Meta.FollowGeneration {
+			t.Fatal("completed old read expired before its available chunk was consumed", page, err)
 		}
 	})
 }

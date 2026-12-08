@@ -70,10 +70,7 @@ func (s *sourceSession) refreshInput(ctx context.Context, read sourceRead, open 
 	if read.args.SourceStopped && !s.final {
 		return s.reopen(ctx, open, true)
 	}
-	if s.eof && !s.final && bytes.IndexByte(s.buffer, '\n') < 0 {
-		if read.entry.SourceBytes <= s.archiveBytes {
-			return liveLogFailure(io.EOF)
-		}
+	if s.liveEOF() && read.entry.SourceBytes > s.archiveBytes && bytes.IndexByte(s.buffer, '\n') < 0 {
 		s.archiveBytes = read.entry.SourceBytes
 		return s.reopen(ctx, open, false)
 	}
@@ -97,6 +94,9 @@ func (s *sourceSession) page(ctx context.Context, read sourceRead, open func(con
 		return apicontract.LogResult{}, err
 	}
 	out, err := s.window(ctx, read)
+	if err == nil && s.liveEOF() && out.Meta.SourceOffset == offset {
+		return apicontract.LogResult{}, liveLogFailure(io.EOF)
+	}
 	s.lastOffset, s.last = offset, out
 	if s.final && s.eof && !out.Meta.HasMore {
 		s.closeInput()
@@ -197,6 +197,8 @@ func (s *sourceSession) replyMeta(read sourceRead, meta runlog.Meta) runlog.Meta
 	meta.Truncated = meta.Truncated || meta.HasMore
 	return meta
 }
+
+func (s *sourceSession) liveEOF() bool { return s.native && s.eof && !s.final }
 
 func (s *sourceSession) lifeCause() error {
 	return context.Cause(s.life)

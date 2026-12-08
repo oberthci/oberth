@@ -129,3 +129,21 @@ func TestSourceEOFWithoutCheckpointReportsLiveReadFailure(t *testing.T) {
 		t.Fatal("EOF failure repeated native I/O or retained its cursor")
 	}
 }
+
+func TestSourceFirstEOFWithoutProgressReportsLiveReadFailure(t *testing.T) {
+	for _, test := range []struct{ name, body string }{{"empty", ""}, {"fragment", "unfinished"}} {
+		t.Run(test.name, func(t *testing.T) {
+			f, pods, _ := heldLogReader(t)
+			pods.Object.Status.ContainerStatuses[0].Ready = false
+			pods.text = test.body
+			transport := &eofLogPods{heldReadPods: pods}
+			f.config.Pods = transport
+			f.owner.native = argojob.New(f.config)
+			q := apicontract.RunLogsArgs{ID: f.run.ID, NodeID: "node", Container: "main", SourceOffset: new(int64(0))}
+			page, err := (serverLogs{f.owner}).Read(liveLogContext(t), f.run, q)
+			if err == nil || publicerr.Classify(err).Code() != publicerr.Unavailable || page.Meta.Follow || len(f.owner.sources.entries) != 0 {
+				t.Fatal("first ended transport advertised an inert following cursor", page, err)
+			}
+		})
+	}
+}
