@@ -46,6 +46,10 @@ func TestEvictionMessageClasses(t *testing.T) {
 			out := evictionProjection(t, tc.message)
 			step := out.Steps[0]
 			want := &stepmodel.NativeDiagnostic{Cause: tc.cause, Source: "pod", ResourceName: tc.resource, ResourceLimit: tc.limit, WorkflowUID: "workflow-uid", NativeUID: "pod-uid-one"}
+			captured := []stepmodel.FailureFact{{Kind: "Pod", UID: want.NativeUID, ExitCode: new(int32(137))}}
+			if !reflect.DeepEqual(step.Diagnostic.FailureFacts, captured) {
+				t.Fatalf("wrong captured Pod exit facts: %+v", step.Diagnostic.FailureFacts)
+			}
 			if !reflect.DeepEqual(withoutCapturedEvidence(step.Diagnostic), want) {
 				t.Fatalf("wrong eviction facts: %+v; want %+v", step.Diagnostic, want)
 			}
@@ -165,6 +169,7 @@ func withoutCapturedEvidence(d *stepmodel.NativeDiagnostic) *stepmodel.NativeDia
 	d = d.Clone()
 	if d != nil {
 		d.Evidence = ""
+		d.FailureFacts = nil
 	}
 	return d
 }
