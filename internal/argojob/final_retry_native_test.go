@@ -17,6 +17,16 @@ import (
 )
 
 func TestFinalRetryNative(t *testing.T) {
+	for _, clockMode := range []string{"current", "stale"} {
+		t.Run(clockMode, func(t *testing.T) {
+			t.Setenv("OBERTH_FINAL_RETRY_CLOCK", clockMode)
+			checkFinalRetryNative(t)
+		})
+	}
+}
+
+func checkFinalRetryNative(t *testing.T) {
+	t.Helper()
 	directory := t.TempDir()
 	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnFailure, wf.RetryPolicyAlways} {
 		w := retryRunWorkflow(t, "helm")

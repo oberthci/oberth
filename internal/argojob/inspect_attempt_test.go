@@ -13,7 +13,7 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	"k8s.io/utils/clock"
+	kclock "k8s.io/utils/clock"
 	"net"
 	"os"
 	"path/filepath"
@@ -205,12 +205,12 @@ func TestFinalRetryProcessEntry(t *testing.T) {
 	if os.Getenv("OBERTH_FINAL_RETRY_PROCESS") != "1" {
 		return
 	}
-	wallNow := clock.RealClock{}.Now
 	clock := newHoldTestClock()
-	// Keep the injected expiry clock distinct from OS socket time.
-	clock.advance(-time.Hour)
+	if os.Getenv("OBERTH_FINAL_RETRY_CLOCK") == "stale" {
+		clock.advance(-time.Hour)
+	}
 	root := os.Getenv("OBERTH_FINAL_RETRY_ROOT")
-	r := holdRuntime{root: root, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, start: startInspection, env: os.Getenv, now: wallNow, after: clock.After, signals: make(chan os.Signal, 8), rerunPeer: func(net.Conn) bool { return true }}
+	r := holdRuntime{root: root, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, start: startInspection, env: os.Getenv, now: kclock.RealClock{}.Now, after: clock.After, signals: make(chan os.Signal, 8), rerunPeer: func(net.Conn) bool { return true }}
 	if os.Getenv("OBERTH_FINAL_RETRY_EARLY") == "1" {
 		r.now = clock.Now
 		r.after = func(d time.Duration) <-chan time.Time {
