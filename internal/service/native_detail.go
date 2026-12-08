@@ -174,7 +174,7 @@ func failureFactsDetail(facts []stepmodel.FailureFact) string {
 	var detail strings.Builder
 	for _, fact := range facts {
 		detail.WriteString("\n" + fact.Kind)
-		if fact.Reason != "" {
+		if fact.Reason != "" && (fact.Reason != "Error" || fact.ExitCode == nil) {
 			detail.WriteString(" " + fact.Reason)
 		}
 		if fact.ExitCode != nil {
@@ -196,6 +196,9 @@ func scopedFailureFacts(captured []stepmodel.FailureFact) []stepmodel.FailureFac
 		case "FailedCreate", "Failed", "FailedScheduling", "FailedMount", "FailedAttachVolume", "FailedBinding", "FailedSync", "FailedKillPod", "BackOff", "ErrImagePull", "ImagePullBackOff", "CrashLoopBackOff", "OOMKilled", "OOMKilling", "Evicted", "Error", "DeadlineExceeded", "PodInitializing", "ContainerCreating", "Unhealthy", "Killing":
 		default:
 			fact.Reason = ""
+		}
+		if fact.Reason == "" && fact.ExitCode == nil {
+			continue
 		}
 		facts = append(facts, fact)
 	}

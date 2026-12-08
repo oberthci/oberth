@@ -33,7 +33,7 @@ func TestCapturedExitOnlyPointsToStepLog(t *testing.T) {
 	caller := apicontract.Caller{Actor: actor.Actor{Identity: "reader", AuthMethod: "cert", Scope: []string{upstream}}}
 	scoped := readCapturedFailure(t, svc, caller, run.ID)
 	for _, detail := range []string{scoped.Detail, scoped.Steps[0].Detail} {
-		if strings.Contains(detail, "detail withheld") || strings.Contains(detail, "Container main:") || !strings.Contains(detail, "read the step log") || !strings.Contains(detail, "Pod Error exit 1") {
+		if strings.Contains(detail, "detail withheld") || strings.Contains(detail, "Container main:") || !strings.Contains(detail, "read the step log") || !strings.Contains(detail, "Pod exit 1") {
 			t.Fatal("routine captured failure misdirected scoped reader", detail)
 		}
 	}

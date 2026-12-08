@@ -94,7 +94,7 @@ func TestFailureEvidenceFactsRequireBindingAndCatalogue(t *testing.T) {
 			t.Fatal("captured text disclosed", string(body))
 		}
 		if bound {
-			if get.Diagnostic == nil || len(get.Diagnostic.FailureFacts) != 3 || !strings.Contains(get.Detail, "Workflow FailedCreate") || !strings.Contains(get.Detail, "Pod OOMKilled exit 137") {
+			if get.Diagnostic == nil || len(get.Diagnostic.FailureFacts) != 2 || !strings.Contains(get.Detail, "Workflow FailedCreate") || !strings.Contains(get.Detail, "Pod OOMKilled exit 137") {
 				t.Fatal("safe structured facts missing", get)
 			}
 		} else if get.Diagnostic != nil && len(get.Diagnostic.FailureFacts) != 0 {

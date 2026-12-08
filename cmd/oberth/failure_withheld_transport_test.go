@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/service"
 	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type capturedFailureCase struct {
@@ -28,6 +29,7 @@ func TestCapturedFailureGuidanceAcrossTransports(t *testing.T) {
 		{"exit-only", "Error", "", 1, "", false},
 		{"terminal-conditions", "Error", "", 1, "PodFailed", false},
 		{"completed-conditions", "Error", "", 1, "PodCompleted", false},
+		{"walk-events", "Error", "", 1, "PodCompleted", true},
 		{"oom", "OOMKilled", "memory cgroup exceeded RAW_SENTINEL", 137, "PodCompleted", true},
 		{"evicted", "Error", "", 137, "PodCompleted", true},
 	} {
@@ -57,9 +59,21 @@ func (tc capturedFailureCase) check(t *testing.T) {
 	if tc.name == "evicted" {
 		p.Status.Reason, p.Status.Message = "Evicted", "node memory below threshold RAW_SENTINEL"
 	}
-	out, err := argojob.Project(t.Context(), argojob.Projection{Plan: run.Admission.Plan, Workflow: w, Pods: []*core.Pod{p}})
+	var events []core.Event
+	if tc.name == "walk-events" {
+		for _, reason := range []string{"WorkflowRunning", "WorkflowNodeRunning", "WorkflowNodeFailed", "WorkflowFailed"} {
+			events = append(events, core.Event{ObjectMeta: meta.ObjectMeta{Namespace: w.Namespace}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: w.Namespace, UID: w.UID}, Reason: reason, Message: "native event RAW_SENTINEL"})
+		}
+		for _, reason := range []string{"Scheduled", "Pulled", "Created", "Started"} {
+			events = append(events, core.Event{ObjectMeta: meta.ObjectMeta{Namespace: p.Namespace}, InvolvedObject: core.ObjectReference{Kind: "Pod", Namespace: p.Namespace, UID: p.UID}, Reason: reason, Message: "native event RAW_SENTINEL"})
+		}
+	}
+	out, err := argojob.Project(t.Context(), argojob.Projection{Plan: run.Admission.Plan, Workflow: w, Pods: []*core.Pod{p}, Events: events})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if tc.name == "walk-events" && len(out.Diagnostic.FailureFacts) != 9 {
+		t.Fatal("fixture did not capture eight event facts and an exit", out.Diagnostic)
 	}
 	saveReaderStep(t, reader, run, out.Steps[0])
 	reader.finishCapturedPod(t, run, w, out)
@@ -100,33 +114,11 @@ func (tc capturedFailureCase) checkTransports(t *testing.T, svc *service.Service
 		}
 		check(t, string(data))
 	})
-	t.Run("MCP", func(t *testing.T) {
-		params, _ := json.Marshal(map[string]any{"name": "run_get", "arguments": map[string]any{"id": id}})
-		params, err := apicontract.WithClientMetadata(params)
-		if err != nil {
-			t.Fatal(err)
-		}
-		wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`"review"`), Method: "tools/call", Params: params}
-		data, _ := json.Marshal(wire)
-		req := httptest.NewRequest("POST", "https://127.0.0.1/mcp", bytes.NewReader(data))
-		req.Header = wire.Headers()
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer valid")
-		res, err := app.config.Transport.RoundTrip(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		body, err := io.ReadAll(res.Body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		payload, refused, _, err := apicontract.ToolPayloadForID(body, wire.ID)
-		if err != nil || refused {
-			t.Fatal(err, refused, string(body))
-		}
-		check(t, string(payload))
-	})
+	for _, tool := range []string{"run_get", "run_wait"} {
+		t.Run("MCP-"+tool, func(t *testing.T) {
+			check(t, capturedFailureMCP(t, app, id, tool))
+		})
+	}
 }
 
 func (tc capturedFailureCase) checkGuidance(t *testing.T, data string) {
@@ -134,7 +126,54 @@ func (tc capturedFailureCase) checkGuidance(t *testing.T, data string) {
 	if strings.Contains(data, "detail withheld: admin only") != tc.withheld || strings.Contains(data, "read the step log") == tc.withheld {
 		t.Errorf("wrong guidance: want withheld=%v; got withheld=%v, step-log=%v", tc.withheld, strings.Contains(data, "detail withheld: admin only"), strings.Contains(data, "read the step log"))
 	}
+	if tc.name == "walk-events" {
+		checkScopedFactLines(t, data)
+	}
 	if strings.Contains(data, "RAW_SENTINEL") || strings.Contains(data, "Container main:") || strings.Contains(data, "Pod condition") {
 		t.Errorf("raw text reached scoped reader")
 	}
+}
+
+func checkScopedFactLines(t *testing.T, data string) {
+	t.Helper()
+	for _, line := range strings.Split(strings.ReplaceAll(data, `\n`, "\n"), "\n") {
+		if text := strings.TrimSpace(line); text == "Workflow" || text == "Pod" {
+			t.Errorf("empty fact line: %s", text)
+		}
+	}
+	if strings.Contains(data, "Pod Error exit 1") {
+		t.Error("redundant Error in exit line")
+	}
+	if !strings.Contains(data, "Pod exit 1") {
+		t.Error("exit fact missing")
+	}
+}
+
+func capturedFailureMCP(t *testing.T, app application, id, tool string) string {
+	t.Helper()
+	params, _ := json.Marshal(map[string]any{"name": tool, "arguments": map[string]any{"id": id}})
+	params, err := apicontract.WithClientMetadata(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`"review"`), Method: "tools/call", Params: params}
+	data, _ := json.Marshal(wire)
+	req := httptest.NewRequest("POST", "https://127.0.0.1/mcp", bytes.NewReader(data))
+	req.Header = wire.Headers()
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer valid")
+	res, err := app.config.Transport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, refused, _, err := apicontract.ToolPayloadForID(body, wire.ID)
+	if err != nil || refused {
+		t.Fatal(err, refused, string(body))
+	}
+	return string(payload)
 }
