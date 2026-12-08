@@ -88,7 +88,7 @@ spec:
         args:
           - |
             mkdir -p /cache/build /cache/tmp /cache-seed/modules /cache-seed/build
-            cp -R /cache-seed/build/. /cache/build/
+            python3 -I hack/cache-seed.py /cache-seed/build /cache/build
             go mod download
             go mod download -modfile=hack/tools/crane.mod
         volumeMounts:

@@ -165,9 +165,9 @@ spec:
         args:
           - |
             mkdir -p /cache/build /cache/tmp /cache-seed/modules /cache-seed/build
-            cp -R /cache-seed/build/. /cache/build/
+            python3 -I hack/cache-seed.py /cache-seed/build /cache/build
             mkdir -p /lint-cache/build
-            cp -R /cache-seed/build/. /lint-cache/build/
+            python3 -I hack/cache-seed.py /cache-seed/build /lint-cache/build
             go mod download
             go -C test/ordering mod download
             go -C test/walk/fixture mod download

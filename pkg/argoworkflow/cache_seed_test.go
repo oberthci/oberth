@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
@@ -93,6 +94,125 @@ func TestOwnCacheSeedCommands(t *testing.T) {
 			assertPrivateLintSeed(t, file, dir)
 			assertSeedDownloads(t, file, dir)
 		})
+	}
+}
+
+func TestCacheSeedPreservesToolExecutability(t *testing.T) {
+	realGo, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := cacheSeedWorkflow(t, "walk-vm")
+	dir := cacheSeedFixture(t)
+	cache := filepath.Join(dir, "cache/build")
+	runTool := func() []byte {
+		command := exec.CommandContext(t.Context(), realGo, "tool", "-modfile=hack/tools/crane.mod", "crane", "version")
+		command.Dir = "../.."
+		command.Env = append(os.Environ(), "GOCACHE="+cache, "GOPROXY=off", "GOTOOLCHAIN=local")
+		output, err := command.CombinedOutput()
+		if err != nil {
+			t.Fatalf("cached tool: %v\n%s", err, output)
+		}
+		return output
+	}
+	before := runTool()
+	runCacheSeedCommand(t, w, "cache-save", dir)
+	if err := os.Rename(cache, filepath.Join(dir, "previous-build")); err != nil {
+		t.Fatal(err)
+	}
+	runCacheSeedCommand(t, w, "cache-warm", dir)
+	if after := runTool(); string(after) != string(before) {
+		t.Fatalf("restored tool changed: before %q, after %q", before, after)
+	}
+}
+
+func TestCacheSeedPreservesEntryAge(t *testing.T) {
+	for _, file := range []string{"build", "walk-vm"} {
+		t.Run(file, func(t *testing.T) {
+			w := cacheSeedWorkflow(t, file)
+			dir := cacheSeedFixture(t)
+			old, leaves := cacheSeedAgedEntries(t, dir)
+			for range 2 {
+				runCacheSeedCommand(t, w, "cache-warm", dir)
+				roots := []string{"cache/build"}
+				if file == "build" {
+					roots = append(roots, "lint/build")
+				}
+				runCacheSeedCommand(t, w, "cache-save", dir)
+				roots = append(roots, "seed/build")
+				for _, root := range roots {
+					assertCacheSeedEntryAge(t, filepath.Join(dir, root), leaves, old)
+				}
+			}
+		})
+	}
+}
+
+func cacheSeedAgedEntries(t *testing.T, dir string) (time.Time, []string) {
+	t.Helper()
+	old := time.Unix(1_600_000_000, 0)
+	// Go expires executable entries by directory mtime, other entries by file mtime.
+	for _, leaf := range []string{"00/unused-a", "00/tool-d/tool"} {
+		path := filepath.Join(dir, "seed/build", leaf)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("unused entry"), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	leaves := []string{"00/unused-a", "00/tool-d/tool", "00/tool-d"}
+	for _, leaf := range leaves {
+		if err := os.Chtimes(filepath.Join(dir, "seed/build", leaf), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return old, leaves
+}
+
+func assertCacheSeedEntryAge(t *testing.T, root string, leaves []string, old time.Time) {
+	t.Helper()
+	for _, leaf := range leaves {
+		info, err := os.Stat(filepath.Join(root, leaf))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !info.ModTime().Equal(old) {
+			t.Errorf("%s/%s: unused entry age reset to %s", root, leaf, info.ModTime())
+		}
+	}
+}
+
+func TestCacheSeedDoesNotResurrectEvictedEntries(t *testing.T) {
+	for _, file := range []string{"build", "walk-vm"} {
+		t.Run(file, func(t *testing.T) {
+			w := cacheSeedWorkflow(t, file)
+			dir := cacheSeedFixture(t)
+			_, leaves := cacheSeedAgedEntries(t, dir)
+			runCacheSeedCommand(t, w, "cache-warm", dir)
+			for range 2 {
+				// Model Go trimming an unused entry from the run's native cache.
+				for _, leaf := range leaves {
+					if err := os.RemoveAll(filepath.Join(dir, "cache/build", leaf)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				runCacheSeedCommand(t, w, "cache-save", dir)
+				runCacheSeedCommand(t, w, "cache-warm", dir)
+				assertEvictedSeedEntries(t, dir, leaves)
+			}
+		})
+	}
+}
+
+func assertEvictedSeedEntries(t *testing.T, dir string, leaves []string) {
+	t.Helper()
+	for _, root := range []string{"seed/build", "cache/build"} {
+		for _, leaf := range leaves {
+			if _, err := os.Stat(filepath.Join(dir, root, leaf)); !os.IsNotExist(err) {
+				t.Errorf("%s/%s resurrected evicted entry: %v", root, leaf, err)
+			}
+		}
 	}
 }
 
@@ -219,7 +339,7 @@ func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) {
 	if step == nil {
 		t.Fatal("missing seed lifecycle", name)
 	}
-	replace := strings.NewReplacer("/cache-seed", filepath.Join(dir, "seed"), "/lint-cache", filepath.Join(dir, "lint"), "/cache", filepath.Join(dir, "cache"), "{{workflow.name}}", "test-run")
+	replace := strings.NewReplacer("/cache-seed/", filepath.Join(dir, "seed")+"/", "/lint-cache/", filepath.Join(dir, "lint")+"/", "/cache/", filepath.Join(dir, "cache")+"/", "{{workflow.name}}", "test-run")
 	args := append([]string{}, step.Container.Command[1:]...)
 	for _, arg := range step.Container.Args {
 		args = append(args, replace.Replace(arg))
@@ -242,9 +362,20 @@ func TestCacheSeedKeepsCompleteEntriesOnCopyFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	code := `import runpy, shutil, sys
+	code := `import runpy, shutil, subprocess, sys
 from pathlib import Path
-def partial(source, target):
+probe = '''import fcntl, os, sys
+for path in sys.argv[1:]:
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        pass
+    else:
+        raise AssertionError('cache copy is not locked: ' + path)
+'''
+def partial(source, target, **kwargs):
+    subprocess.run([sys.executable, '-I', '-c', probe, *sys.argv[1:]], check=True)
     Path(target).write_text('partial')
     raise OSError('copy failed')
 shutil.copyfile = partial
