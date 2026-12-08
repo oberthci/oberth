@@ -17,6 +17,10 @@ import (
 	"github.com/argoproj/argo-workflows/v4/workflow/templateresolution"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/watch"
+	"k8s.io/client-go/kubernetes/fake"
+	ktesting "k8s.io/client-go/testing"
 	"k8s.io/client-go/tools/record"
 )
 
@@ -53,13 +57,7 @@ func compareControllerPlan(t *testing.T, directory, name string) {
 	readCase(t, filepath.Join(directory, "shared-object.json"), &shared)
 	shared.Namespace = "default"
 	ctx := logging.TestContext(t.Context())
-	cancel, controller := newController(ctx, &wf, defaultServiceAccount, &shared, func(c *WorkflowController) {
-		configureControllerSource(c)
-		c.eventRecorderManager = &testEventRecorderManager{eventRecorder: record.NewFakeRecorder(10000)}
-		for _, image := range []string{"image", "example.test/default:1", "example.test/default:2"} {
-			c.Config.Images[image] = config.Image{Entrypoint: []string{"true"}}
-		}
-	})
+	cancel, controller := newController(ctx, &wf, defaultServiceAccount, &shared, configurePlanController)
 	defer cancel()
 	woc := newWorkflowOperationCtx(ctx, &wf, controller)
 	var mounts []string
@@ -101,6 +99,64 @@ func compareControllerPlan(t *testing.T, directory, name string) {
 		t.Fatal(err)
 	}
 	writeControllerMounts(t, directory, name, mounts)
+}
+
+func configurePlanController(c *WorkflowController) {
+	configureControllerSource(c)
+	// The API server initializes Pending before a creation watch event is sent.
+	c.kubeclientset.(*fake.Clientset).PrependReactor("create", "pods", func(action ktesting.Action) (bool, runtime.Object, error) {
+		action.(ktesting.CreateAction).GetObject().(*corev1.Pod).Status.Phase = corev1.PodPending
+		return false, nil, nil
+	})
+	c.eventRecorderManager = &testEventRecorderManager{eventRecorder: record.NewFakeRecorder(10000)}
+	for _, image := range []string{"image", "example.test/default:1", "example.test/default:2"} {
+		c.Config.Images[image] = config.Image{Entrypoint: []string{"true"}}
+	}
+}
+
+func TestOberthControllerCreatedPodPhase(t *testing.T) {
+	t.Setenv("INFORMER_WRITE_BACK", "true")
+	directory := os.Getenv("OBERTH_CONTROLLER_CASES")
+	var wf wfv1.Workflow
+	var shared wfv1.WorkflowTemplate
+	readCase(t, filepath.Join(directory, "shared-consumer-defaults.json"), &wf)
+	readCase(t, filepath.Join(directory, "shared-object.json"), &shared)
+	wf.Name, wf.Namespace, shared.Namespace = "creation-order", "default", "default"
+	wf.Spec.Executor = &wfv1.ExecutorConfig{ServiceAccountName: "default"}
+	ctx := logging.TestContext(t.Context())
+	controlled := watch.NewRaceFreeFake()
+	defer controlled.Stop()
+	cancel, controller := newController(ctx, &wf, defaultServiceAccount, &shared, configurePlanController, func(c *WorkflowController) {
+		c.kubeclientset.(*fake.Clientset).PrependWatchReactor("pods", func(ktesting.Action) (bool, watch.Interface, error) {
+			return true, controlled, nil
+		})
+	})
+	defer cancel()
+	woc := newWorkflowOperationCtx(ctx, &wf, controller)
+	woc.operate(ctx)
+	pods, err := controller.kubeclientset.CoreV1().Pods(wf.Namespace).List(ctx, metav1.ListOptions{})
+	if err != nil || len(pods.Items) != 1 {
+		t.Fatal("created pod", pods, err)
+	}
+	created := pods.Items[0].DeepCopy()
+	makePodsPhase(ctx, woc, corev1.PodSucceeded)
+	// Deliver the earlier creation event after the completion event.
+	cache := controller.PodController.TestingPodInformer().GetStore()
+	if err := cache.Update(created); err != nil {
+		t.Fatal(err)
+	}
+	woc.operate(ctx)
+	pods, err = controller.kubeclientset.CoreV1().Pods(wf.Namespace).List(ctx, metav1.ListOptions{})
+	if err != nil || len(pods.Items) != 1 {
+		t.Fatal("completed pod", pods, err)
+	}
+	if err := cache.Update(&pods.Items[0]); err != nil {
+		t.Fatal(err)
+	}
+	woc.operate(ctx)
+	if woc.wf.Status.Phase != wfv1.WorkflowSucceeded {
+		t.Fatalf("reordered creation event: phase %s, nodes %+v", woc.wf.Status.Phase, woc.wf.Status.Nodes)
+	}
 }
 
 // Step containers share their mount namespace with the authored process. Native

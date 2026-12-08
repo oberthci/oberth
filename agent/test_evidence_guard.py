@@ -48,6 +48,24 @@ class EvidenceGuardContract(unittest.TestCase):
                 with self.subTest(prefix=prefix, emphasis=emphasis), self.assertRaises(ValueError):
                     guidance.check_evidence_copy(prefix + "\nKeep the assisted run " + emphasis + ".", [])
 
+    def test_partial_command_emphasis_preserves_identifier_underscores(self):
+        for command in ("**run**_hold_exec", "run_**hold**_exec", "run_hold_**exec**"):
+            claim = "Never use " + command + " on a held branch run."
+            for path in ("AGENTS.md", "docs/dev/FIX.md", "agent/skills/oberth/references/cli.md",
+                         "internal/api/skills/oberth-ci/references/fix-resume.md"):
+                checks = [guidance.GuidanceContract.test_evidence_corpus_has_no_contradictions]
+                if path.endswith(("cli.md", "fix-resume.md")):
+                    checks.append(guidance.GuidanceContract.test_evidence_wording_copies)
+                old = ("10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load."
+                       if path == "docs/dev/FIX.md" else "\n")
+                new = claim if path == "docs/dev/FIX.md" else "\n" + claim + "\n"
+                if path == "docs/dev/FIX.md":
+                    changed = (guidance.ROOT / path).read_text().replace(old, new, 1)
+                    self.assertLessEqual(len(changed.splitlines()), 60)
+                    self.assertLessEqual(len(changed.encode()), 4500)
+                with self.subTest(path=path, command=command):
+                    self.assert_mutation_rejected(path, old, new, checks)
+
     def test_formatted_claim_within_guide_budget_is_rejected(self):
         self.assert_mutation_rejected("docs/dev/FIX.md",
                                      "10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load.",
