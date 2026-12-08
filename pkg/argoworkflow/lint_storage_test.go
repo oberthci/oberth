@@ -30,10 +30,14 @@ func TestBuildLintStorageIsIsolated(t *testing.T) {
 	for _, volume := range append(wf.Spec.Volumes, step.Volumes...) {
 		volumes[volume.Name] = volume
 	}
-	cache, scratch := volumes["lint-cache"], volumes["lint-tmp"]
-	if cache.PersistentVolumeClaim == nil || cache.PersistentVolumeClaim.ClaimName != "build-lint-cache" {
-		t.Fatal("lint must use a separate persistent cache claim", cache)
+	var privateCache bool
+	for _, claim := range wf.Spec.VolumeClaimTemplates {
+		privateCache = privateCache || claim.Name == "lint-cache"
 	}
+	if !privateCache || volumes["lint-cache"].PersistentVolumeClaim != nil {
+		t.Fatal("lint must use a separate per-run cache claim")
+	}
+	scratch := volumes["lint-tmp"]
 	if scratch.EmptyDir == nil {
 		t.Fatal("lint scratch must disappear with its Pod", scratch)
 	}

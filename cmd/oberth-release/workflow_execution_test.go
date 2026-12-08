@@ -435,7 +435,7 @@ esac
 
 func assertRunKeyMounts(t *testing.T, wf *wfv1.Workflow) {
 	t.Helper()
-	if len(wf.Spec.VolumeClaimTemplates) != 1 || wf.Spec.VolumeClaimTemplates[0].Name != "work" {
+	if len(wf.Spec.VolumeClaimTemplates) != 2 || wf.Spec.VolumeClaimTemplates[0].Name != "work" || wf.Spec.VolumeClaimTemplates[1].Name != "cache" {
 		t.Fatal("key must use the run's own claim")
 	}
 	if wf.GetTemplateByName("key").Container.WorkingDir != "/work/shared" {

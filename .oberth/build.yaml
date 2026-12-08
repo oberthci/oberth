@@ -12,11 +12,15 @@ spec:
       spec:
         accessModes: [ReadWriteOnce]
         resources: {requests: {storage: 6Gi}}
-  volumes:
-    - name: cache
-      persistentVolumeClaim: {claimName: build-cache}
-    - name: lint-cache
-      persistentVolumeClaim: {claimName: build-lint-cache}
+    # Go writes modules, build results and scratch; share them only within this run.
+    - metadata: {name: cache}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 20Gi}}
+    - metadata: {name: lint-cache}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 10Gi}}
   templateDefaults:
     container:
       image: golang@sha256:7202554ed358a37f41c44e4910ae29bbc5ef0715f289ac637218adbb0ca132dd
@@ -116,7 +120,7 @@ spec:
         command: [/work/shared/oberth, secretstore, exec]
         args: [--, bash, hack/static.sh]
         # A credential-bearing Pod must never write the public build cache, even after its users.
-        # Keep a separate warm claim; the /cache mount overrides the same path in templateDefaults.
+        # Keep a separate per-run claim; /cache overrides the path in templateDefaults.
         volumeMounts:
           - {name: lint-cache, mountPath: /cache}
           - {name: lint-tmp, mountPath: /tmp}

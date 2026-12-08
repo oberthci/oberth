@@ -79,14 +79,14 @@ func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document).View()
-	checkArmingFloor(t, view.Plan, 0, 5)
+	checkArmingFloor(t, view.Plan, 4, 5)
 	if len(view.SourceBindings) != 4 {
 		t.Fatal("named template reuse changed source binding count", len(view.SourceBindings))
 	}
 	for _, entry := range view.Plan.Entries {
 		if entry.Name != "lint-and-guards-pass" {
-			if entry.HoldArmed || entry.HoldEligible || entry.SecretRoute || entry.HoldRefusal != "shared storage" {
-				t.Fatal("repository build shared cache escaped refusal", entry)
+			if !entry.HoldArmed || !entry.HoldEligible || entry.SecretRoute || entry.HoldRefusal != "" {
+				t.Fatal("repository build per-run cache prevented arming", entry)
 			}
 			continue
 		}
