@@ -94,3 +94,18 @@ func checkHoldReleaseIdentityIsolation(t *testing.T, s *Store, q stateport.HoldA
 		}
 	}
 }
+
+func TestHoldReleaseRetryClosesPickupAfterIntent(t *testing.T) {
+	s, r := assistFixture(t)
+	q := cycleIntent(r, "build", 1)
+	q.Cycle.Operation, q.Argv, q.TimeoutS = "abandon", nil, 0
+	q.Category = "infra"
+	r = cycleWriteForTest(t, s, "operator", q)
+	q.Revision, q.Cycle.Operation = r.Revision, "pickup"
+	r = cycleWriteForTest(t, s, "reader", q)
+	q.Revision, q.Cycle.Operation = r.Revision, "abandon"
+	r = cycleWriteForTest(t, s, "operator", q)
+	if len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].Outcome != "abandoned" {
+		t.Fatal("release retry left the pickup cycle open", r.Assistance)
+	}
+}

@@ -51,7 +51,17 @@ func (s *Store) releaseHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 		return stateport.CheckHoldRelease(state)
 	}
 	if state == "pending" {
-		return unchanged{}
+		cycle, err := readAssistCycle(ctx, tx, w.q)
+		if errors.Is(err, sql.ErrNoRows) {
+			return unchanged{}
+		}
+		if err != nil {
+			return err
+		}
+		if stateport.CheckAssistCycleOpen(cycle) != nil {
+			return unchanged{}
+		}
 	}
+
 	return s.assistCycle(ctx, tx, w)
 }

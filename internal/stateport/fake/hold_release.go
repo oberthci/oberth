@@ -53,7 +53,10 @@ func (m *runMemory) applyHoldCycle(r *stateport.Run, actor string, q stateport.H
 	case "abandon":
 		switch state := m.holdRelease(q); state {
 		case "pending":
-			return noRunChange{}
+			index := memoryHoldCycle(r, q)
+			if index < 0 || stateport.CheckAssistCycleOpen(r.Assistance.Cycles[index]) != nil {
+				return noRunChange{}
+			}
 		case "released":
 			return stateport.CheckHoldRelease(state)
 		}
