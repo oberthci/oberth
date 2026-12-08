@@ -109,7 +109,7 @@ func (s *State) foldPath(p string, change Change, in foldInput) error {
 	}
 	// A stale sibling may repeat an accepted edit, but cannot overwrite it.
 	if change.Before != latest.Stamp() {
-		if change.File.Stamp() == latest.Stamp() {
+		if alreadyAccepted(original, latest, change) {
 			return nil
 		}
 		return Refuse("patch conflicts with earlier fix")
