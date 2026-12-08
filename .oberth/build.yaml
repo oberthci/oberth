@@ -19,6 +19,8 @@ spec:
     - name: lint-cache
       persistentVolumeClaim: {claimName: build-lint-cache}
   templateDefaults:
+    volumes:
+      - {name: scratch, emptyDir: {sizeLimit: 8Gi}}
     container:
       image: golang@sha256:7202554ed358a37f41c44e4910ae29bbc5ef0715f289ac637218adbb0ca132dd
       workingDir: /work/src
@@ -38,6 +40,7 @@ spec:
         - {name: GIT_CONFIG_VALUE_0, value: /work/src}
       volumeMounts:
         - {name: cache, mountPath: /cache}
+        - {name: scratch, mountPath: /tmp}
         - {name: work, mountPath: /work/shared}
         - {name: work, mountPath: /usr/local/bin/node, subPath: tools/node, readOnly: true}
       securityContext:
@@ -50,22 +53,27 @@ spec:
         tasks:
           - {name: prepare-base, template: prepare-base}
           - {name: tests-prepare, template: tests-prepare, depends: prepare-base.Succeeded}
-          - {name: cmd-0, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: cmd-0}]}}
-          - {name: cmd-1, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: cmd-1}]}}
-          - {name: cmd-2, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: cmd-2}]}}
-          - {name: cmd-3, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: cmd-3}]}}
-          - {name: installer-0, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: installer-0}]}}
-          - {name: installer-1, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: installer-1}]}}
-          - {name: gitcache, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: gitcache}]}}
-          - {name: store, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: store}]}}
-          - {name: rest, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: rest}]}}
-          - {name: store-check, template: store-check, depends: prepare-base.Succeeded}
+          - {name: cmd-0, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: cmd-0}]}}
+          - {name: cmd-1, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: cmd-1}]}}
+          - {name: cmd-2, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: cmd-2}]}}
+          - {name: cmd-3, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: cmd-3}]}}
+          - {name: installer-0, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: installer-0}]}}
+          - {name: installer-1, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: installer-1}]}}
+          - {name: gitcache, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: gitcache}]}}
+          - {name: store-0, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: store-0}]}}
+          - {name: store-1, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: store-1}]}}
+          - {name: api, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: api}]}}
+          - {name: runtime, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: runtime}]}}
+          - {name: service, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: service}]}}
+          - {name: release-tests, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: release-tests}]}}
+          - {name: rest, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: rest}]}}
+          - {name: store-check, template: store-check, depends: 'prepare-base.Succeeded && lint-and-guards-pass.Succeeded'}
           - {name: release-bytes-build, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: build-bytes}]}}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
-          - {name: auxiliary, template: auxiliary, depends: tests-prepare.Succeeded}
+          - {name: auxiliary, template: auxiliary, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded'}
           - {name: ui-compile, template: ui-compile, depends: prepare-base.Succeeded}
           - {name: ui, template: ui, depends: 'ui-compile.Succeeded && lint-and-guards-pass.Succeeded'}
-          - {name: test-coverage, template: test-coverage, depends: 'cmd-0 && cmd-1 && cmd-2 && cmd-3 && installer-0 && installer-1 && gitcache && store && rest'}
+          - {name: test-coverage, template: test-coverage, depends: 'cmd-0 && cmd-1 && cmd-2 && cmd-3 && installer-0 && installer-1 && gitcache && store-0 && store-1 && api && runtime && service && release-tests && rest'}
     - name: go
       inputs:
         parameters: [{name: target}]
@@ -75,7 +83,7 @@ spec:
             mode: 0755
             plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}', configuration: '{"version":1,"kind":"main"}'}
       container:
-        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
         command: [bash, -ec]
         args:
           - |
@@ -108,7 +116,7 @@ spec:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
       container:
-        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
         command: [bash, -ec]
         args:
           - |
@@ -142,7 +150,7 @@ spec:
           - {name: TMPDIR, value: /tmp}
           - {name: GOMEMLIMIT, value: 3GiB}
           - {name: GOGC, value: '50'}
-        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
     - name: prepare-base
       inputs:
         artifacts: *source-artifacts
@@ -151,7 +159,7 @@ spec:
           image: docker.io/library/node@sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e
           command: [bash, -ec, 'mkdir -p /work/shared/tools; cp /usr/local/bin/node /work/shared/tools/node']
           volumeMounts: [{name: work, mountPath: /work/shared}]
-          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: '1', memory: 128Mi}}
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {cpu: '1', memory: 256Mi}}
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
       container:
         command: [bash, hack/prepare-base.sh]
@@ -160,7 +168,7 @@ spec:
       inputs:
         artifacts: *source-artifacts
       container:
-        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
         command: [bash, -ec]
         args:
           - |
@@ -172,7 +180,7 @@ spec:
         parameters: [{name: shard}]
         artifacts: *source-artifacts
       container:
-        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
         command: [bash, -ec]
         args: ['mkdir -p "$GOTMPDIR"; python3 -I .oberth/gate.py "$SHARD"']
         env: [{name: SHARD, value: '{{inputs.parameters.shard}}'}]
@@ -180,14 +188,14 @@ spec:
       inputs:
         artifacts: *source-artifacts
       container:
-        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
         command: [bash, .oberth/auxiliary.sh]
         env: [{name: OBERTH_CLI, value: /work/shared/test-cli}]
     - name: ui-compile
       inputs:
         artifacts: *source-artifacts
       container:
-        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
         command: [bash, -ec]
         args: ['mkdir -p "$GOTMPDIR" "$RELEASE_SHARED/ui"; CGO_ENABLED=0 go test -c -o "$RELEASE_SHARED/ui/api.test" ./internal/api']
     - name: ui
@@ -195,7 +203,7 @@ spec:
         artifacts: *source-artifacts
       container:
         image: mcr.microsoft.com/playwright@sha256:3bed4b1a12f2338642f3d8cba28e291deef3c66bd4a964bbeb3e57bbff511dbd
-        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        resources: {requests: {cpu: 750m, memory: 5Gi}, limits: {cpu: '2', memory: 5Gi}}
         command: [bash, -ec]
         args:
           - |

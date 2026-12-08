@@ -13,8 +13,11 @@ check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 MODULE = "github.com/oberthci/oberth/"
 SPLITS = {**{f"cmd-{n}": (MODULE + "cmd/oberth", n, 4) for n in range(4)},
-          **{f"installer-{n}": (MODULE + "internal/installer", n, 2) for n in range(2)}}
-GROUPS = {"gitcache": [MODULE + "internal/gitcache"], "store": [MODULE + "internal/store"]}
+          **{f"installer-{n}": (MODULE + "internal/installer", n, 2) for n in range(2)},
+          **{f"store-{n}": (MODULE + "internal/store", n, 2) for n in range(2)}}
+GROUPS = {"gitcache": [MODULE + "internal/gitcache"], "api": [MODULE + "internal/api"],
+          "runtime": [MODULE + "internal/argojob"], "service": [MODULE + "internal/service", MODULE + "internal/app"],
+          "release-tests": [MODULE + "cmd/oberth-release"]}
 SHARDS = [*SPLITS, *GROUPS, "rest"]
 SHARED = Path(os.environ.get("RELEASE_SHARED", "/work/shared"))
 
@@ -52,6 +55,7 @@ def prepare():
 
 
 def run(shard):
+    subprocess.run([sys.executable, "-I", str(ROOT / ".oberth/source.py")], cwd=ROOT, check=True)
     packages = packages_for(shard, output("go", "list", "./...").splitlines())
     directory = SHARED / "tests" / shard
     # A live fix-resume explicitly repeats this shard; replace only its own receipts.
@@ -94,12 +98,15 @@ def run(shard):
 
 
 def audit_events(events, expected, packages):
-    roots = [e for e in events if e.get("Test") and "/" not in e["Test"]]
-    want = Counter(tuple(test) for test in expected)
-    starts = Counter((e["Package"], e["Test"]) for e in roots if e["Action"] == "run")
-    ends = Counter((e["Package"], e["Test"]) for e in roots if e["Action"] in ("pass", "skip"))
+    if {e.get("Package") for e in events} != set(packages):
+        return False
+    for package in packages:
+        names = [name for owner, name in expected if owner == package]
+        recorded = [event for event in events if event.get("Package") == package]
+        if not check.coverage(names, recorded)[0]:
+            return False
     complete = Counter(e["Package"] for e in events if not e.get("Test") and e["Action"] in ("pass", "skip"))
-    return starts == ends == want and complete == Counter(packages) and not any(e["Action"] == "fail" for e in events)
+    return complete == Counter(packages) and not any(e["Action"] == "fail" for e in events)
 
 
 def audit():

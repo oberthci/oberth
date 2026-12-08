@@ -29,7 +29,7 @@ func storeCheckTemplate(t *testing.T, wf *wfv1.Workflow) *wfv1.Template {
 	found := false
 	for _, task := range wf.GetTemplateByName("build").DAG.Tasks {
 		if task.Name == "store-check" {
-			found = task.Template == "store-check" && task.Depends == "prepare-base.Succeeded" && task.When == ""
+			found = task.Template == "store-check" && task.Depends == "prepare-base.Succeeded && lint-and-guards-pass.Succeeded" && task.When == ""
 		}
 	}
 	step := wf.GetTemplateByName("store-check")

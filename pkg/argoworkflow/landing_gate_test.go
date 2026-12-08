@@ -2,6 +2,7 @@ package argoworkflow
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
@@ -30,9 +31,20 @@ func TestLandingGateFitsEightBoundedShards(t *testing.T) {
 			t.Fatal("landing checks must run without authored retries", task.Name)
 		}
 		assertLandingResources(t, task.Name, step.Container.Resources)
+		assertLandingRepairOrder(t, task.Name, task.Template, task.Depends)
 	}
 	if w.GetTemplateByName("build").DAG.FailFast == nil || *w.GetTemplateByName("build").DAG.FailFast {
 		t.Fatal("independent checks must finish after a failure")
+	}
+}
+
+func assertLandingRepairOrder(t *testing.T, name, template, depends string) {
+	t.Helper()
+	switch template {
+	case "shard", "auxiliary", "store-check", "ui":
+		if !strings.Contains(depends, "lint-and-guards-pass.Succeeded") {
+			t.Fatal("repairable checks must follow the secret step", name)
+		}
 	}
 }
 
