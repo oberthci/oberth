@@ -31,19 +31,38 @@ func quiesceHoldProcesses(ctx context.Context) error {
 }
 
 func holdProcessTable() (*os.File, error) {
-	proc, err := os.OpenFile("/proc", os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	return openHoldProcessTable("/proc")
+}
+
+func openHoldProcessTable(path string) (*os.File, error) {
+	proc, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return nil, holdProcessFailure("hold process scan unavailable", "Container procfs or process ancestry could not be verified.")
+		return nil, holdProcessFailure("hold process scan unavailable", "Open container procfs: "+err.Error())
 	}
-	var filesystem syscall.Statfs_t
-	valid := syscall.Fstatfs(int(proc.Fd()), &filesystem) == nil && filesystem.Type == procFilesystem
-	// A foreign PID namespace's procfs must not supply our signal targets.
-	_, parent, err := holdProcessRecord(proc, "self/stat", os.Getpid())
-	if !valid || err != nil || parent != os.Getppid() {
+	if err = verifyHoldProcessTable(proc); err != nil {
 		_ = proc.Close()
-		return nil, holdProcessFailure("hold process scan unavailable", "Container procfs or process ancestry could not be verified.")
+		return nil, holdProcessFailure("hold process scan unavailable", err.Error())
 	}
 	return proc, nil
+}
+
+func verifyHoldProcessTable(proc *os.File) error {
+	var filesystem syscall.Statfs_t
+	if err := syscall.Fstatfs(int(proc.Fd()), &filesystem); err != nil {
+		return fmt.Errorf("Stat container procfs: %w", err)
+	}
+	if filesystem.Type != procFilesystem {
+		return errors.New("Container /proc is not procfs.")
+	}
+	// A foreign PID namespace's procfs must not supply our signal targets.
+	_, parent, err := holdProcessRecord(proc, "self/stat", os.Getpid())
+	if err != nil {
+		return fmt.Errorf("Read container process identity: %w", err)
+	}
+	if expected := os.Getppid(); parent != expected {
+		return fmt.Errorf("Container process parent mismatch: procfs=%d current=%d", parent, expected)
+	}
+	return nil
 }
 
 func holdProtectedProcesses(proc *os.File) (map[int]bool, error) {
@@ -156,7 +175,7 @@ func holdLiveTasks(ctx context.Context, proc *os.File, pid int) (bool, error) {
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
-		names, err := tasks.Readdirnames(128)
+		names, err := holdTaskNames(tasks.Readdirnames)
 		if errors.Is(err, io.EOF) {
 			return false, nil
 		}
@@ -185,10 +204,6 @@ func holdTaskAlive(tasks *os.File, name string) (bool, error) {
 		return false, err
 	}
 	return state != "Z" && state != "X", nil
-}
-
-func holdProcessGone(err error) bool {
-	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH)
 }
 
 func holdProcessStat(proc *os.File, pid int) (string, int, error) {

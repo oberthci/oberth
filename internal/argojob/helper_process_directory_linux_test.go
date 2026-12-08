@@ -1,0 +1,60 @@
+package argojob
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/publicerr"
+)
+
+func TestHoldTaskDirectoryReapedBeforeRead(t *testing.T) {
+	child := exec.Command("sh", "-c", "read value")
+	input, err := child.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = input.Close(); _ = child.Process.Kill() })
+	tasks, err := os.Open(fmt.Sprintf("/proc/%d/task", child.Process.Pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tasks.Close()
+	if err = child.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = child.Wait() // Force disappearance between opening and enumerating tasks.
+	if _, err = tasks.Readdirnames(128); !holdProcessGone(err) {
+		t.Fatal("fixture did not reproduce a vanished procfs directory", err)
+	}
+	names, err := holdTaskNames(tasks.Readdirnames)
+	if len(names) != 0 || !errors.Is(err, io.EOF) {
+		t.Fatal("reaped process prevented first resume", names, err)
+	}
+}
+
+func TestHoldProcessTableFailureCause(t *testing.T) {
+	for _, tc := range []struct{ name, path, detail string }{
+		{"missing", t.TempDir() + "/missing", "Open container procfs:"},
+		{"foreign filesystem", t.TempDir(), "Container /proc is not procfs."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proc, err := openHoldProcessTable(tc.path)
+			if proc != nil {
+				_ = proc.Close()
+				t.Fatal("untrusted process table accepted")
+			}
+			failure := publicerr.Classify(err)
+			if failure.Reason() != "hold process scan unavailable" || !strings.Contains(failure.Detail, tc.detail) {
+				t.Fatal("scan failure hid its cause", failure)
+			}
+		})
+	}
+}
