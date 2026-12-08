@@ -15,12 +15,19 @@ func (s *Store) HoldRelease(ctx context.Context, q stateport.HoldAction) (string
 }
 
 func holdRelease(ctx context.Context, db protocolReader, q stateport.HoldAction) (string, error) {
+	generation := ""
+	args := []any{q.RunID, q.NodeID, q.PodUID}
+	if q.Cycle.Generation != 0 {
+		generation = ` AND json_extract(details,'$.Cycle.Generation')=?`
+		args = append(args, q.Cycle.Generation)
+	}
+	args = append(args, q.Cycle.NativeUID)
 	var operation string
 	err := db.QueryRowContext(ctx, `SELECT json_extract(details,'$.Cycle.Operation') FROM audit INDEXED BY assist_audit_cycle
  WHERE resource_type='run' AND action='run.assist' AND resource_id=?
- AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=?
- AND (?=0 OR json_extract(details,'$.Cycle.Generation')=?) AND json_extract(details,'$.Cycle.NativeUID')=?
- AND json_extract(details,'$.Cycle.Operation') IN ('abandon','abandon_ack') ORDER BY id DESC LIMIT 1`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.Generation, q.Cycle.NativeUID).Scan(&operation)
+ AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=?`+generation+`
+ AND json_extract(details,'$.Cycle.NativeUID')=?
+ AND json_extract(details,'$.Cycle.Operation') IN ('abandon','abandon_ack') ORDER BY id DESC LIMIT 1`, args...).Scan(&operation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
