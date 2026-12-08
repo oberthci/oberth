@@ -142,7 +142,21 @@ func checkClosedHoldSibling(t *testing.T, offset int) {
 	f.store.native.SeedSteps(runID, steps)
 	f.holds.setLive(runID, []model.LiveHold{fixtureHold(runID), sibling})
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Offset: offset})
-	if err != nil || got.DisplayReason != "held for debugging" || got.AssistanceExclusion.Reason != model.AssistanceHeld || got.Steps[len(got.Steps)-1].Status != stepmodel.StepHeld {
-		t.Fatal("released cycle borrowed its sibling's hold", got, err)
+	if err != nil || got.DisplayReason != "held for debugging" || got.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: "build"}) || len(got.Holds) != 1 || got.Holds[0].Step != sibling.Step || got.Steps[len(got.Steps)-1].Status != stepmodel.StepHeld {
+		t.Fatal("header did not follow live sibling", got, err)
+	}
+	if offset == 0 {
+		checkReleasedSiblingStep(t, got.Steps[0])
+	}
+	stored, err := f.store.Run(t.Context(), runID)
+	if err != nil || stored.Origin.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: "build"}) {
+		t.Fatal("display changed frozen evidence", stored, err)
+	}
+}
+
+func checkReleasedSiblingStep(t *testing.T, step stepmodel.RunStep) {
+	t.Helper()
+	if step.Status != stepmodel.StepRunning || step.Attempts[0].Status != stepmodel.StepRunning {
+		t.Fatal("released step borrowed its sibling's hold", step)
 	}
 }

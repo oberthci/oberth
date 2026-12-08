@@ -133,6 +133,9 @@ func (s *Service) selectHold(ctx context.Context, r stateport.Run, rows []model.
 	return h, nil
 }
 func selectedHoldRows(rows []model.LiveHold, step string) []model.LiveHold {
+	if step == "" {
+		rows = slices.DeleteFunc(slices.Clone(rows), omittedReleasedHold)
+	}
 	var selected []model.LiveHold
 	for _, h := range rows {
 		if step == "" && h.AvailabilityUnknown {
@@ -222,7 +225,7 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 			if err != nil {
 				return apicontract.HoldPage{}, err
 			}
-			rows = slices.DeleteFunc(rows, func(h model.LiveHold) bool { return h.Reason == model.HoldReleasedReason })
+			rows = slices.DeleteFunc(rows, omittedReleasedHold)
 			for _, step := range unarmed {
 				rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: step.Step}, Reason: step.Reason})
 			}
@@ -331,3 +334,5 @@ func defaultHoldPolicy(a actor.Actor, r stateport.Run) error {
 	}
 	return nil
 }
+
+func omittedReleasedHold(h model.LiveHold) bool { return h.Reason == model.HoldReleasedReason }

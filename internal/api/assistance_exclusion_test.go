@@ -107,3 +107,25 @@ func TestAssistanceExclusionWebDetailAndList(t *testing.T) {
 		t.Fatal("ordinary evidence got assistance cause", rows[10])
 	}
 }
+
+func TestLiveHoldHeaderPreservesFrozenWireCause(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("browser script runtime unavailable")
+	}
+	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
+	script := source + `
+ summaryLine=(text,kind)=>({text,kind});
+ const cause={reason:'held',step:'build'};
+ const run={display_reason:'held for debugging',assistance_exclusion:cause,steps:[],holds:[{step:'test',actionable:true}]};
+ const header=holdHeader(run);
+ if(header.text!=='held · test'||JSON.stringify(cause)!=='{"reason":"held","step":"build"}')throw Error(JSON.stringify({header,cause}));
+ run.holds=[{step:'test',actionable:false,availability_unknown:true}];
+ if(holdHeader(run).text!=='held · build')throw Error('unknown hold changed header');
+ run.holds=[{step:'test',actionable:true}];run.display_reason='step failed';
+ if(holdHeader(run).text!=='held · build')throw Error('terminal view changed header');
+ `
+	if raw, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
+		t.Fatal(string(raw), err)
+	}
+}

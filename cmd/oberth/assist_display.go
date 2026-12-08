@@ -37,7 +37,7 @@ func renderPatch(out io.Writer, value map[string]any) error {
 
 func renderAssistFacts(out io.Writer, run map[string]any, detail bool) error {
 	if cause, ok := run["assistance_exclusion"].(map[string]any); ok {
-		if err := writeWrapped(out, publicText(cause["reason"])+" · "+assistStep(cause["step"])); err != nil {
+		if err := writeWrapped(out, assistHeader(run, cause)); err != nil {
 			return err
 		}
 	}
@@ -90,4 +90,17 @@ func renderUnarmedSteps(out io.Writer, value map[string]any) error {
 		rows = append(rows, []string{name, publicText(step["reason"])})
 	}
 	return renderTable(out, rows)
+}
+
+func assistHeader(run, cause map[string]any) string {
+	if publicText(run["display_reason"]) == "held for debugging" {
+		holds, _ := run["holds"].([]any)
+		for _, value := range holds {
+			hold, _ := value.(map[string]any)
+			if hold["actionable"] == true && hold["availability_unknown"] != true {
+				return "held · " + assistStep(hold["step"])
+			}
+		}
+	}
+	return publicText(cause["reason"]) + " · " + assistStep(cause["step"])
 }

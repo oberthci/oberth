@@ -46,6 +46,11 @@ function placeSummary(popup, trigger) {
  popup.style.left = Math.max(8, Math.min(box.left, innerWidth - size.width - 8)) + "px";
  popup.style.top = Math.max(8, Math.min(box.bottom + 4, innerHeight - size.height - 8)) + "px";
 }
+function holdHeader(run) {
+ const live = run.display_reason === "held for debugging" && (run.holds || []).find(hold => hold.actionable && !hold.availability_unknown);
+ const cause = live ? {reason: "held", step: live.step} : run.assistance_exclusion;
+ return cause ? summaryLine(cause.reason + " · " + assistStep(cause.step), "run-exclusion") : null;
+}
 function runHeader(run, actions, open) {
  const counts = [run.passed + "/" + (run.steps_planned_exact ? "" : ">=") + run.step_count + " passed", run.failed && run.failed + " failed", run.pending && run.pending + " pending"].filter(Boolean).map((text, index) => h("span", {}, (index ? " · " : "") + text));
  const origin = runOrigin(run);
@@ -56,7 +61,7 @@ function runHeader(run, actions, open) {
   run.selected_file ? summaryLine("Workflow: " + run.selected_file, "run-file") : null,
   runReason(run),
   ...(run.findings || []).filter(f => f.advisory).map((f, index) => summaryLine("Warning · " + f.path + " · " + f.reason + " · " + f.remedy, "run-warning-" + index)),
-  run.assistance_exclusion ? summaryLine(run.assistance_exclusion.reason + " · " + assistStep(run.assistance_exclusion.step), "run-exclusion") : null,
+  holdHeader(run),
   h("div", {class: "run-meta muted"}, h("div", {class: "run-metadata"}, h("span", {class: "run-ref", title: run.repo + " · " + refName(run.ref)}, run.repo + " · " + refName(run.ref)), runIdentity(run), origin ? h("span", {class: "meta-extra", "aria-label": "Started by"}, " · " + origin) : null,
    h("span", {class: "meta-extra"}, " · ", run.started_at ? "Started " : "Created ", h("time", {datetime: run.started_at || run.created_at, title: fullTimes(run)}, time(run.started_at || run.created_at)))), runDetail(run, open, origin))].filter(Boolean);
 }

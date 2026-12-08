@@ -89,6 +89,10 @@ func TestPublicTwoHoldsOneReleased(t *testing.T) {
 				observeReleaseSiblings(t, f)
 			}
 			checkReleasedSiblingReads(t, f, live)
+			_, diagnostic, code := runAgreementCLI(t, f, []string{"run", "hold", "exec", "--id", f.run.ID, "--argv", `["true"]`})
+			if code != 0 {
+				t.Error("implicit exec did not select live sibling", code, diagnostic)
+			}
 		})
 	}
 	for _, h := range []model.LiveHold{released, live} {
@@ -161,9 +165,16 @@ func checkReleasedSiblingList(t *testing.T, raw []byte, live model.LiveHold) {
 
 func checkReleasedSiblingView(t *testing.T, raw []byte, live model.LiveHold) {
 	t.Helper()
-	var run apicontract.RunRecord
-	if err := json.Unmarshal(raw, &run); err != nil || run.DisplayReason != "held for debugging" || run.AssistanceExclusion.Step != live.Step || run.AssistanceExclusion.Reason != model.AssistanceHeld {
+	var run struct {
+		apicontract.RunRecord
+		Holds []model.LiveHold `json:"holds"`
+	}
+	if err := json.Unmarshal(raw, &run); err != nil || run.DisplayReason != "held for debugging" || run.AssistanceExclusion.Step != "build" || run.AssistanceExclusion.Reason != model.AssistanceHeld || len(run.Holds) != 1 || run.Holds[0].Step != live.Step {
 		t.Error("header does not name the live hold", string(raw), err)
+	}
+	shown, ok := Display("run_get", raw)
+	if !ok || !strings.Contains(shown, "held · "+live.Step) {
+		t.Error("visible header did not name live hold", shown)
 	}
 	checkHoldListReason(t, run.DisplayReason)
 	for _, step := range run.Steps {

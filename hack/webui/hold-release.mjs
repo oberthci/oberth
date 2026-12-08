@@ -48,7 +48,7 @@ export async function holdRelease() {
    if(phase==='sibling') {
     check(after.reason.endsWith('held for debugging')&&after.exclusion==='held · [1].still-held'&&after.reasons.join(',')==='running,held','header did not follow live sibling '+JSON.stringify(after));
     check(after.holds.length===1&&after.holds[0].startsWith('Step [1].still-held:')&&!after.holds[0].includes('unknown'),'released hold remained listed '+JSON.stringify(after));
-   } else check(!after.reason.includes('held')&&after.step===(phase==='step'?'failed':'running')&&after.log==='release-cli · '+(phase==='step'?'failed':'running')&&after.exclusion==='hold cycle closed · [0].release-cli','header and step did not drop held together '+JSON.stringify(after));
+   } else check(!after.reason.includes('held')&&after.step===(phase==='step'?'failed':'running')&&after.log==='release-cli · '+(phase==='step'?'failed':'running')&&after.exclusion==='held · [0].release-cli','header and step did not drop held together '+JSON.stringify(after));
    if(phase!=='sibling')check(after.refreshes.every(value=>value.step==='held'?value.reason.endsWith('held for debugging'):!value.reason.includes('held')),'refresh exposed conflicting hold states '+JSON.stringify(after));
    check(external?after.prompts.length===0:after.prompts.length===1&&after.prompts[0].startsWith('Category:'),'release category prompt not stubbed '+JSON.stringify(after.prompts));
    const requests=client.requests.slice(mark).filter(request=>request.path==='/mcp').map(request=>JSON.parse(request.body).params).filter(params=>params.name==='run_hold_abandon');

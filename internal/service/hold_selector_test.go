@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -71,5 +72,48 @@ func callWithUnknownHoldStep(t *testing.T, f *fixture, action string) error {
 		call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID, Step: "wrong-template-name"})
 		_, err = execute(t.Context(), call, err)
 		return err
+	}
+}
+
+func TestImplicitHoldActionIgnoresReleasedSibling(t *testing.T) {
+	for _, action := range []string{"exec", "resume", "abandon"} {
+		t.Run(action, func(t *testing.T) {
+			f := heldFixture(t)
+			pickUpList(t, f)
+			call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other"})
+			if _, err = execute(t.Context(), call, err); err != nil {
+				t.Fatal(err)
+			}
+			live := fixtureHold(runID)
+			live.Step, live.NodeID, live.PodName, live.PodUID = "test", "sibling", "sibling-pod", "sibling-uid"
+			f.holds.setLive(runID, []model.LiveHold{fixtureHold(runID), live})
+			selected := false
+			f.holds.Execute = func(_ context.Context, _ stateport.Run, h model.LiveHold, _ apicontract.RunHoldExecArgs) (apicontract.ExecResult, error) {
+				selected = h.PodUID == live.PodUID
+				return apicontract.ExecResult{}, nil
+			}
+			f.holds.Stop = func(_ context.Context, _ stateport.Run, h model.LiveHold) error {
+				selected = h.PodUID == live.PodUID
+				return nil
+			}
+			f.holds.ResumeFunc = func(_ context.Context, _ stateport.Run, h model.LiveHold, _ service.HoldResumption) error {
+				selected = h.PodUID == live.PodUID
+				return nil
+			}
+			switch action {
+			case "exec":
+				call, e := f.s.PrepareRunHoldExec(t.Context(), workerCaller(), apicontract.RunHoldExecArgs{ID: runID, Argv: []string{"true"}})
+				_, err = execute(t.Context(), call, e)
+			case "resume":
+				call, e := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: runID, PodUID: live.PodUID, HoldGeneration: live.Generation})
+				_, err = execute(t.Context(), call, e)
+			default:
+				call, e := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Category: "other"})
+				_, err = execute(t.Context(), call, e)
+			}
+			if err != nil || !selected {
+				t.Fatal("implicit action did not select live sibling", selected, err)
+			}
+		})
 	}
 }
