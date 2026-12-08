@@ -16,9 +16,6 @@ type cycleWrite struct {
 
 func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 	q, c := w.q, *w.q.Cycle
-	if terminal(w.run.Status) || w.run.Origin.NativeUID() != c.NativeUID {
-		return refuse(conflict, nil)
-	}
 	if c.Operation == "finish" || c.Operation == "observe" {
 		return s.closeAssistCycles(ctx, tx, w)
 	}

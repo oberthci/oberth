@@ -4,14 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
+	argofake "github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/stateport"
 )
 
 type agreementPods struct {
@@ -137,7 +139,7 @@ func checkPublicAgreementActions(t *testing.T, f *heldStatusFixture, h model.Liv
 	}
 }
 
-func TestPublicClosedHoldCycleReadActionAgreement(t *testing.T) {
+func TestPublicPendingHoldReleaseReadActionAgreement(t *testing.T) {
 	f := newHeldStatusFixture(t)
 	f.pickUp(t)
 	server := liveLogAPI(t, f.svc.Bindings())
@@ -147,31 +149,58 @@ func TestPublicClosedHoldCycleReadActionAgreement(t *testing.T) {
 		t.Fatal(page, err)
 	}
 	h := page.Holds[0]
-	current, err := f.owner.c.store.Run(t.Context(), f.run.ID)
-	if err != nil {
-		t.Fatal(err)
+	pods := f.config.Pods.(*argofake.Pods)
+	original := pods.ExecFunc
+	releases := []string{}
+	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if q.Command[1] != "release" {
+			return original(ctx, q)
+		}
+		releases = append(releases, strings.Join(q.Command, " "))
+		if len(releases) == 1 {
+			return io.ErrUnexpectedEOF
+		}
+		_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"closed","generation":1,"operation_id":"abandon"}`)
+		return err
 	}
-	q := stateport.HoldAction{RunID: current.ID, Revision: current.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "abandon", NativeUID: current.Origin.NativeUID(), Generation: h.Generation}}
-	if err := f.owner.c.store.Assist(t.Context(), stateport.Action{Actor: "operator"}, q); err != nil {
-		t.Fatal(err)
+	release := []string{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other"}
+	if _, diagnostic, code := runAgreementCLI(t, f, release); code != 1 || len(releases) != 1 {
+		t.Fatal("helper failure not exercised", code, releases, diagnostic)
 	}
-	// The helper has not received a release; its unchanged held reply must not
-	// override the durable closed cycle in any public read or action.
+	checkPendingPublicRelease(t, f, server, h)
+	checkPublicReleaseRetry(t, f, release, &releases)
+
+}
+
+func checkPendingPublicRelease(t *testing.T, f *heldStatusFixture, server *api.Server, h model.LiveHold) {
+	t.Helper()
+	// An unacknowledged release stays visible with an explicit retry remedy.
 	f.observe(t)
-	raw = heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
+	raw := heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
 	h = publicAgreementHold(t, raw, h.PodUID)
-	if h.Actionable || h.Reason != "hold cycle closed" {
-		t.Fatal("closed cycle advertised as actionable", h)
+	if h.Actionable || h.Reason != "hold release pending" || h.Remedy != "Retry run_hold_abandon for this step to finish releasing the hold." {
+		t.Fatal("pending release advertised as actionable", h)
 	}
-	checkAgreementRunView(t, heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID}), "hold cycle closed")
+	checkAgreementRunView(t, heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID}), "hold release pending")
 	for _, words := range [][]string{
 		{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`},
 		{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1"},
-		{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other"},
 	} {
 		out, diagnostic, code := runAgreementCLI(t, f, words)
-		if code != 1 || !strings.Contains(diagnostic, "hold cycle closed") {
-			t.Fatal("closed cycle refusal lost its cause", words, code, out, diagnostic)
+		if code != 1 || !strings.Contains(diagnostic, "hold release pending") {
+			t.Fatal("pending release refusal lost its cause", words, code, out, diagnostic)
 		}
 	}
+
+}
+
+func checkPublicReleaseRetry(t *testing.T, f *heldStatusFixture, release []string, releases *[]string) {
+	t.Helper()
+	if out, diagnostic, code := runAgreementCLI(t, f, release); code != 0 || len(*releases) != 2 || (*releases)[0] != (*releases)[1] {
+		t.Fatal("explicit retry did not release the same hold", code, releases, out, diagnostic)
+	}
+	if out, diagnostic, code := runAgreementCLI(t, f, release); code != 1 || len(*releases) != 2 || !strings.Contains(diagnostic, "hold already released") {
+		t.Fatal("duplicate release lost acknowledgement", code, releases, out, diagnostic)
+	}
+
 }

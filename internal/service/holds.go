@@ -211,6 +211,9 @@ func (s *Service) PrepareRunHoldAbandon(ctx context.Context, c apicontract.Calle
 			return apicontract.Receipt{}, err
 		}
 		err = s.c.Holds.Abandon(ctx, lease.run, lease.hold)
+		if err == nil {
+			err = s.acknowledgeHoldRelease(ctx, r, lease)
+		}
 		return apicontract.Receipt{ID: lease.run.ID, State: reasonHoldAbandon}, err
 	}), nil
 }

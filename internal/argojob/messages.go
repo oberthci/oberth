@@ -133,6 +133,8 @@ func holdActionError(err error) error {
 	var recovery *holdRecoveryError
 	if errors.As(err, &recovery) {
 		switch recovery.recovery {
+		case holdRelease:
+			remedy = p.Remedy()
 		case holdSiblingWait:
 			remedy = holdWaitingRemedy
 		case holdGone:
@@ -173,6 +175,7 @@ type holdRecovery uint8
 
 const (
 	holdRetry holdRecovery = iota + 1
+	holdRelease
 	holdGone
 	holdSiblingWait
 )

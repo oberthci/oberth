@@ -36,7 +36,7 @@ func (m *runMemory) assist(a stateport.Action, q stateport.HoldAction) error {
 		return noRunChange{}
 	}
 	r = r.Clone()
-	if err := applyAssistCycle(&r, a.Actor, q, m.now); err != nil {
+	if err := m.applyHoldCycle(&r, a.Actor, q); err != nil {
 		return err
 	}
 	r.Revision++

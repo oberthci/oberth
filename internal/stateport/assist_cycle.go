@@ -40,7 +40,7 @@ func (q AssistCycleChange) Valid() bool {
 		return false
 	}
 	switch q.Operation {
-	case "pickup", "reserve", "resume_refused", "exec", "resume", "observe", "abandon":
+	case "pickup", "reserve", "resume_refused", "exec", "resume", "observe", "abandon", "abandon_ack":
 		return q.emptyDetails()
 	case "checkpoint":
 		return q.Outcome == "" && (q.Patch != nil || q.Cause != "" || q.Exit != nil)

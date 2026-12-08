@@ -1,0 +1,57 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+// HoldRelease reads release intent and acknowledgement for one native hold.
+func (s *Store) HoldRelease(ctx context.Context, q stateport.HoldAction) (string, error) {
+	return holdRelease(ctx, s.readers, q)
+}
+
+func holdRelease(ctx context.Context, db protocolReader, q stateport.HoldAction) (string, error) {
+	var operation string
+	err := db.QueryRowContext(ctx, `SELECT json_extract(details,'$.Cycle.Operation') FROM audit INDEXED BY assist_audit_cycle
+ WHERE resource_type='run' AND action='run.assist' AND resource_id=?
+ AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=?
+ AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=?
+ AND json_extract(details,'$.Cycle.Operation') IN ('abandon','abandon_ack') ORDER BY id DESC LIMIT 1`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID).Scan(&operation)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", databaseError(err)
+	}
+	if operation == "abandon_ack" {
+		return "released", nil
+	}
+	return "pending", nil
+}
+
+func (s *Store) releaseHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
+	state, err := holdRelease(ctx, tx, w.q)
+	if err != nil {
+		return err
+	}
+	if w.q.Cycle.Operation == "abandon_ack" {
+		if state == "released" {
+			return unchanged{}
+		}
+		if state != "pending" {
+			return refuse(conflict, nil)
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE runs SET revision=revision+1 WHERE id=?`, w.run.ID)
+		return databaseError(err)
+	}
+	if state == "released" {
+		return stateport.CheckHoldRelease(state)
+	}
+	if state == "pending" {
+		return unchanged{}
+	}
+	return s.assistCycle(ctx, tx, w)
+}

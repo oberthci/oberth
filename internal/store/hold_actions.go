@@ -56,5 +56,12 @@ func (s *Store) applyHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 	if q.Kind == "offer" {
 		return s.holdOffer(ctx, tx, w)
 	}
+	if terminal(r.Status) || r.Origin.NativeUID() != q.Cycle.NativeUID {
+		return refuse(conflict, nil)
+	}
+	switch q.Cycle.Operation {
+	case "abandon", "abandon_ack":
+		return s.releaseHold(ctx, tx, w)
+	}
 	return s.assistCycle(ctx, tx, w)
 }

@@ -316,3 +316,7 @@ func (b bindingRefusal) AssistPatchHead(ctx context.Context, id string) (model.A
 func (b bindingRefusal) OpenAssistCycle(ctx context.Context, id, node string) (model.AssistCycle, error) {
 	return b.owner.OpenAssistCycle(ctx, id, node)
 }
+
+func (b bindingRefusal) HoldRelease(ctx context.Context, q stateport.HoldAction) (string, error) {
+	return b.owner.HoldRelease(ctx, q)
+}

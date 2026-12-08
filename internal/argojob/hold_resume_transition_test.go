@@ -39,10 +39,7 @@ func TestHoldCycleChangesDuringResume(t *testing.T) {
 			if len(rows) != 1 || rows[0].Actionable || f.writes != 1 || f.dispatches != 0 {
 				t.Fatal("changed reservation reached native dispatch", rows, f.writes, f.dispatches, actionErr)
 			}
-			want := "hold cycle closed"
-			if change == "terminal run" {
-				want = "run cannot resume"
-			}
+			want := map[string]string{"closed cycle": "hold release pending", "terminal run": "run cannot resume", "finished open cycle": "hold cycle closed"}[change]
 			p := publicerr.Classify(actionErr)
 			if actionErr == nil || rows[0].Reason != want || p.Reason() != want || p.Remedy() != rows[0].Remedy {
 				t.Fatalf("read reason=%q remedy=%q; action reason=%q remedy=%q; want reason=%q", rows[0].Reason, rows[0].Remedy, p.Reason(), p.Remedy(), want)

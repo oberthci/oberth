@@ -78,6 +78,9 @@ func (e *Executor) holdDispatchReady(ctx context.Context, q HoldResumeRequest) e
 	if terminalChild(current) {
 		return holdActionError(resumeRefusal("run cannot resume", "run ended"))
 	}
+	if err := e.holdReleaseReadiness(ctx, q.Binding, q.Hold); err != nil {
+		return err
+	}
 	cycle, err := e.config.Runs.AssistCycle(ctx, stateport.HoldAction{RunID: current.ID, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Cycle: &stateport.AssistCycleChange{Generation: q.Hold.Generation}})
 	if err != nil {
 		return err
@@ -247,6 +250,9 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 }
 
 func (e *Executor) holdCycleReadiness(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
+	if err := e.holdReleaseReadiness(ctx, b, h); err != nil {
+		return err
+	}
 	cycle, err := e.config.Runs.AssistCycle(ctx, stateport.HoldAction{RunID: b.RunID, NodeID: h.NodeID, PodUID: h.PodUID, Cycle: &stateport.AssistCycleChange{Generation: h.Generation}})
 	if err != nil {
 		if publicerr.Classify(err).Code() == publicerr.NotFound {
@@ -312,6 +318,17 @@ func heldResumeEligibility(ctx context.Context, in ResumeInput, h model.LiveHold
 	}
 	if tooShort {
 		return resumeRefusal("native deadline too soon", fmt.Sprintf("Only %d ms remain for a fix and rerun. Increase Workflow spec.activeDeadlineSeconds or the held template's activeDeadlineSeconds/timeout before starting a new run; assist TTL does not extend native deadlines.", left))
+	}
+	return nil
+}
+
+func (e *Executor) holdReleaseReadiness(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
+	state, err := e.config.Runs.HoldRelease(ctx, stateport.HoldAction{RunID: b.RunID, NodeID: h.NodeID, PodUID: h.PodUID, Cycle: &stateport.AssistCycleChange{NativeUID: b.Workflow.UID, Generation: h.Generation}})
+	if err != nil {
+		return err
+	}
+	if err := stateport.CheckHoldRelease(state); err != nil {
+		return &holdRecoveryError{err, holdRelease}
 	}
 	return nil
 }

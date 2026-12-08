@@ -10,9 +10,6 @@ import (
 
 func applyAssistCycle(r *stateport.Run, actor string, q stateport.HoldAction, at time.Time) error {
 	c := q.Cycle
-	if r.Origin.NativeUID() != c.NativeUID || runTerminal(*r) {
-		return runProblem(publicerr.Conflict)
-	}
 	index := memoryHoldCycle(r, q)
 	if c.Operation == "pickup" && index >= 0 {
 		return noRunChange{}
