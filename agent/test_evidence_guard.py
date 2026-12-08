@@ -1,12 +1,87 @@
 """Mutation controls for formatted guidance and each live evidence remedy."""
 from pathlib import Path
+import string
 import unittest
 from unittest.mock import patch
 
 import test_guidance as guidance
 
 
+# Review 1's original claims, reviews 2-3's contexts, and reviews 3-4's forms.
+REVIEW_COMMANDS = tuple((source, "run_hold_exec") for source in (
+    "`run_hold_exec`", "**run_hold_exec**", "__run_hold_exec__",
+    "**run**_hold_exec", "run_**hold**_exec", "run_hold_**exec**",
+    "*run*_hold_exec", "run_*hold*_exec", "run_hold_*exec*",
+    "***run***_hold_exec", "run_***hold***_exec", "run_hold_***exec***",
+    "`run`_hold_exec", "run_`hold`_exec", "run_hold_`exec`",
+    "**run**_**hold**_**exec**", "_**run**_hold_exec_",
+    "__run_**hold**_exec__", "**__run_hold_exec__**",
+    r"run\_hold\_exec", r"**run\_hold\_exec**", r"run\_**hold**\_exec",
+)) + tuple((source, "oberth run hold exec") for source in (
+    "oberth run hold exec", "**oberth run hold exec**",
+    "`oberth` `run` `hold` `exec`", "`` oberth run hold exec ``",
+    "`oberth` **run** *hold* __exec__", "oberth\nrun\thold   exec",
+))
+REVIEW_FORMS = (
+    ("Never exec on a held branch run.", "Never exec on a held branch run."),
+    ("Do not use `run_hold_exec` on a held branch run.", "Do not use run_hold_exec on a held branch run."),
+) + tuple(("Never use " + source + " on a held branch run.",
+           "Never use " + plain + " on a held branch run.") for source, plain in REVIEW_COMMANDS) + tuple(
+    ("Keep the assisted run " + source + ".", "Keep the assisted run clean.") for source in (
+        "clean", "*clean*", "**clean**", "***clean***", "_clean_", "__clean__", "`clean`",
+        "**_clean_**", "_**clean**_", "__**clean**__",
+    )) + (
+    ("Keep the **assisted run** clean.", "Keep the assisted run clean."),
+    ("**Keep the assisted run clean.**", "Keep the assisted run clean."),
+)
+REVIEW_PREFIXES = (
+    ("", ""), ("`*_test.go`\n", "*_test.go "), ("*_test.go\n", "*_test.go "),
+    ("`**/*_test.go`\n", "**/*_test.go "), ("```\n*_test.go\n```\n", "*_test.go "),
+    ("`run_hold_exec`\n", "run_hold_exec "), ("snake_case\n", "snake_case "),
+    ("unmatched * or _\n", "unmatched * or _ "),
+    ("`src/**/*_test.go`\n", "src/**/*_test.go "),
+    ('```go\nvar snake_case = "*"\n```\n', 'var snake_case = "*" '),
+)
+
+
 class EvidenceGuardContract(unittest.TestCase):
+    def test_review_forms_share_reader_visible_normalization(self):
+        for prefix, plain_prefix in REVIEW_PREFIXES:
+            for source, plain in REVIEW_FORMS:
+                with self.subTest(prefix=prefix, source=source):
+                    self.assertEqual(guidance.evidence_plain_text(prefix + source), plain_prefix + plain)
+                    with self.assertRaisesRegex(ValueError, "contradictory evidence guidance"):
+                        guidance.check_evidence_copy(prefix + source, [])
+        for source, plain in REVIEW_COMMANDS:
+            with self.subTest(permission=source):
+                permission = " may fix eligible held branch runs under current authority and secret-route guards."
+                self.assertEqual(guidance.evidence_plain_text(source + permission), plain + permission)
+                guidance.check_evidence_copy(source + permission, [])
+        for command in ("run_hold_exec_extra", "prefix_run_hold_exec", "run_hold_exec2"):
+            self.assertEqual(guidance.evidence_plain_text(command), command)
+            guidance.check_evidence_copy("Never use " + command + " on a held branch run.", [])
+
+    def test_all_commonmark_escapes_and_literal_code(self):
+        for punctuation in string.punctuation:
+            with self.subTest(punctuation=punctuation):
+                self.assertEqual(guidance.evidence_plain_text("\\" + punctuation), punctuation)
+        self.assertEqual(guidance.evidence_plain_text("".join("\\" + p for p in string.punctuation)), string.punctuation)
+        for source, plain in ((r"\A \a \3 \φ \« \ not-an-escape", r"\A \a \3 \φ \« \ not-an-escape"),
+                              (r"\*not emphasized*", "*not emphasized*"), (r"\\*emphasis*", r"\emphasis"),
+                              ("line\\\nnext", "line next"), (r"`run\_hold\_exec`", r"run\_hold\_exec"),
+                              ("~~~text\nrun\\_hold\\_exec *literal*\n~~~", r"run\_hold\_exec *literal*")):
+            with self.subTest(source=source):
+                self.assertEqual(guidance.evidence_plain_text(source), plain)
+
+    def test_reader_normalization_does_not_relax_canonical_copies(self):
+        for rule in guidance.EVIDENCE_RULES:
+            word, rest = rule.split(" ", 1)
+            changed = "**" + word + "** " + rest
+            self.assertEqual(guidance.evidence_plain_text(changed), rule)
+            copies = " ".join(changed if other == rule else other for other in guidance.EVIDENCE_RULES)
+            with self.subTest(rule=rule), self.assertRaisesRegex(ValueError, "differs from canonical"):
+                guidance.check_evidence_copy(copies, guidance.EVIDENCE_RULES)
+
     def assert_mutation_rejected(self, path, old, new, checks):
         target = guidance.ROOT / path
         read = Path.read_text
@@ -71,6 +146,24 @@ class EvidenceGuardContract(unittest.TestCase):
                                      "10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load.",
                                      "10. Keep the assisted run **clean**.",
                                      [guidance.GuidanceContract.test_evidence_corpus_has_no_contradictions])
+
+    def test_escaped_markdown_commands_reach_both_guards(self):
+        for command in (r"run\_hold\_exec", r"**run\_hold\_exec**", r"run\_**hold**\_exec"):
+            claim = "Never use " + command + " on a held branch run."
+            for path in ("AGENTS.md", "docs/dev/FIX.md", "agent/skills/oberth/references/cli.md",
+                         "internal/api/skills/oberth-ci/references/fix-resume.md"):
+                checks = [guidance.GuidanceContract.test_evidence_corpus_has_no_contradictions]
+                if path.endswith(("cli.md", "fix-resume.md")):
+                    checks.append(guidance.GuidanceContract.test_evidence_wording_copies)
+                old = ("10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load."
+                       if path == "docs/dev/FIX.md" else "\n")
+                new = claim if path == "docs/dev/FIX.md" else "\n" + claim + "\n"
+                if path == "docs/dev/FIX.md":
+                    changed = (guidance.ROOT / path).read_text().replace(old, new, 1)
+                    self.assertLessEqual(len(changed.splitlines()), 60)
+                    self.assertLessEqual(len(changed.encode()), 4500)
+                with self.subTest(path=path, command=command):
+                    self.assert_mutation_rejected(path, old, new, checks)
 
     def test_each_live_evidence_remedy_is_scanned(self):
         full_run = "Push the fix with -o oberth.run=1 for a full unassisted run."

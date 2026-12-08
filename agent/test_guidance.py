@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shlex
 import unittest
+from evidence_text import evidence_plain_text
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -182,11 +183,10 @@ EVIDENCE_RULES = (
 )
 
 def check_evidence_copy(text, rules):
-    text = " ".join(text.split())
-    if any(rule not in text for rule in rules):
+    canonical = " ".join(text.split())
+    if any(rule not in canonical for rule in rules):
         raise ValueError("evidence wording differs from canonical rules")
-    text = text.replace("`", "").replace("*", "")
-    text = re.sub(r"(?<!\w)_+|_+(?!\w)", "", text)
+    text = evidence_plain_text(text)
     text = re.sub(r"\boberth run hold exec\b", "run_hold_exec", text, flags=re.I)
     contradictions = (
         r"(?:assisted run[^.;]*\b(?:must|should|needs? to)[^.;]*\b(?:stay|remain|keep)[^.;]*\bclean\b|\bkeep\s+(?:the\s+|an?\s+)?assisted\s+runs?\s+clean\b)",
