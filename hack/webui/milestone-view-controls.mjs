@@ -5,7 +5,7 @@ await runControls('milestone-view', [
  {name:'1-closed-milestone',file:'issues.js',from:'milestone?.counts || page.counts',to:'milestone?.counts || {}',failure:'closed milestone without progress did not select closed issues'},
  {name:'2-milestone-title',file:'issues.js',from:'replace(heading, [milestone?.title || "Issues"]);',to:'replace(heading, ["Issues"]);',failure:'milestone title missing'},
  {name:'3-group-header',file:'milestones.js',from:'...(choice.milestone ? [] : [h(',to:'...(false ? [] : [h(',failure:'selected milestone repeats group header'},
- {name:'4-column-header',file:'milestones.js',from:'{class: "row head"}, "MILESTONES")',to:'{class: "row head"}, "MILESTONES", h("span", {}, "CLOSED"))',failure:'redundant CLOSED milestone column'},
+ {name:'4-column-header',file:'milestones.js',from:'{class: "row head"}, "MILESTONES", h("label"',to:'{class: "row head"}, "MILESTONES", h("span", {}, "CLOSED"), h("label"',failure:'redundant CLOSED milestone column'},
  {name:'5-filter-order',changes:[
   {file:'milestones.js',from:'{id: "closed", title: "Closed milestones"}, ...orderedMilestones(items)]',to:'...orderedMilestones(items), {id: "closed", title: "Closed milestones"}]'},
  ],failure:'special filters are not pinned'},

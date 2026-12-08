@@ -37,6 +37,7 @@ function workspaceAgents(agents) {
 async function readIssuePage(choice, signal, workspace = false) {
  const query = {...choice, workspace};
  delete query.returnView;
+ delete query.hideIdle;
  return workspacePage(await upstreamIssues(query, signal));
 }
 async function readWorkspaceIssue(id, signal) { return workspaceIssue(await get("/api/issues/" + encodeURIComponent(id) + "?activity=6h", signal)); }

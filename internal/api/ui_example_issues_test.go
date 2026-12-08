@@ -38,9 +38,9 @@ func exampleIssues() []model.Issue {
 	}
 	out[69].WorkStatus, out[69].UpdatedAt = model.IssueActive, now.Add(-3*time.Hour)
 	out[67].WorkStatus, out[67].UpdatedAt = model.IssueTodo, now.Add(-26*time.Hour)
-	out[70].WorkStatus, out[70].Lock = model.IssueActive, &model.IssueLock{Owner: "agent-b", Vendor: "chatgpt", Host: "builder", Account: "dev*@ex*.com", AcquiredAt: now.Add(-2 * time.Minute), ExpiresAt: now.Add(3 * time.Minute)}
+	out[70].WorkStatus, out[70].Lock = model.IssueActive, &model.IssueLock{Owner: "agent-b", Agent: "agent-b", Vendor: "chatgpt", Host: "builder", Account: "dev*@ex*.com", AcquiredAt: now.Add(-2 * time.Minute), ExpiresAt: now.Add(3 * time.Minute)}
 	out[64].Title = "Retry the forge push after a refused ref when the remote rejects the pack because a protected branch rule changed between the fetch and the push"
-	out[41].Title, out[41].WorkStatus, out[41].Lock = "Flaky test in pkg/check", model.IssueActive, &model.IssueLock{Owner: "editor", ExpiresAt: now.Add(5 * time.Minute)}
+	out[41].Title, out[41].WorkStatus, out[41].Lock = "Flaky test in pkg/check", model.IssueActive, &model.IssueLock{Owner: "editor", Agent: "editor", ExpiresAt: now.Add(5 * time.Minute)}
 	for i := range out {
 		out[i].CreatedAt = out[i].UpdatedAt.Add(-time.Hour)
 		out[i].Stale = windows.Stale(out[i], now)
@@ -60,7 +60,7 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 					continue
 				}
 				exampleCount(&page.Counts, v)
-				if (q.State == "all" || (q.State == "closed") == (v.State == model.IssueClosed)) && (q.WorkStatus == "" || q.WorkStatus == string(v.WorkStatus)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale) {
+				if (q.State == "all" || (q.State == "closed") == (v.State == model.IssueClosed)) && (q.WorkStatus == "" || q.WorkStatus == string(v.WorkStatus)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale) && (!q.Working || v.Lock != nil && v.Lock.Live(browserNow())) {
 					selected = append(selected, v)
 				}
 			}
@@ -103,6 +103,10 @@ func exampleCount(c *model.IssueCounts, v model.Issue) {
 		return
 	}
 	c.Open++
+	if v.Lock != nil && v.Lock.Live(browserNow()) {
+		c.Working++
+		c.AddAgent(v.Lock.Session().Key())
+	}
 	*map[model.IssueWorkStatus]*int{model.IssueTodo: &c.Todo, model.IssueActive: &c.Active, model.IssueWaiting: &c.Waiting, model.IssueReview: &c.Review}[v.WorkStatus]++
 	if v.Stale {
 		c.Stale++

@@ -154,9 +154,9 @@
 .issues.lens-moving { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(100px, max-content); }
 .issues.lens-stuck { grid-template-columns: max-content minmax(0, 1fr) repeat(4, max-content); }
 .lens-moving .title { max-width: 64ch; }
-.holder { display: inline-flex; align-items: center; gap: 6px; max-width: 32ch; }
+.holder { display: inline-flex; align-items: center; gap: 6px; max-width: 56ch; }
 .holder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.holder-host { min-width: 0; max-width: 16ch; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; }
+.holder-host { min-width: 0; max-width: 32ch; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; }
 .quiet-age { font-weight: 700; }
 .issues .issue-group.scoped { color: var(--fg); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .unscope { margin-left: 12px; font-size: 11px; }

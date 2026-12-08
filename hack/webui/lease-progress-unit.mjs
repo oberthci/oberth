@@ -1,0 +1,14 @@
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const reads=[],box={URLSearchParams,Math,readIssuePage:async q=>{reads.push(q);return {issues:[],total:2,offset:0,counts:{working:2,active:0}};}};
+vm.createContext(box);
+vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8'),box);
+const tabs=JSON.parse(vm.runInContext('JSON.stringify(issueViews)',box));
+assert.deepEqual(tabs,[['moving','In progress'],['stuck','Stuck'],['close','Can close'],['waiting','Waiting'],['todo','Not started'],['all','All open'],['closed','Closed']]);
+await box.readIssueView({view:'moving'},'moving',{aborted:false},0);
+assert.equal(reads.length,1,'In progress must use one bounded working read');
+assert.equal(String(reads[0].working),'true','In progress must select live leases');
+assert.equal(reads[0].work_status,null,'working leases need not have active work_status');
+assert.equal(box.issueViewCount({working:2,active:0},'moving',0),2);
+console.log('shipped issue tabs retain lease-backed In progress');

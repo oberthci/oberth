@@ -1,0 +1,25 @@
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+function element(tag,attrs={}) {return {tag,attrs,children:[],style:{},get firstChild(){return this.children[0]},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join('')}};}
+const glyph={cloneNode:()=>({...element('svg'),querySelector:()=>({setAttribute(){}})})};
+const box={URLSearchParams,upstreamURL:path=>path,document:{createElement:element,querySelector:()=>({content:{firstElementChild:glyph}})},main:element('main'),location:{search:'?working=true'},fullTime:x=>x,
+ params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString(),replace:(node,children)=>node.replaceChildren(...children),button:()=>element('button'),get:async()=>({}),empty:()=>element('empty'),hasViewFilters:()=>true,copy:{}};
+vm.createContext(box);
+const source=name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
+const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
+for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);
+const now=Date.now(),lock={agent:'lane-1',host:'node',owner:'shared',expires_at:new Date(now-60000).toISOString(),run_live:true,run_id:'abcdef012345',run_state:'held'};
+const issue=box.workspaceIssue({id:1,title:'Task',state:'open',updated_at:new Date(now).toISOString(),lock});
+const worker=box.issueWorker(issue,now);
+assert(worker.textContent.includes('lane-1')&&worker.textContent.includes('node')&&worker.textContent.includes('abcdef01 held')&&worker.textContent.includes('live run'));
+assert(worker.attrs.title.includes('abcdef012345')&&worker.attrs.title.includes('unverified'));
+assert(box.issueWorker({last_worker:{agent:'previous',expires_at:new Date(now-120000).toISOString()}},now).textContent==='was previous, 2m');
+const prior=box.workspaceIssue({id:2,title:'Prior',state:'open',updated_at:new Date(now).toISOString(),last_worker:{agent:'previous',expires_at:new Date(now-120000).toISOString()}});
+assert.equal(box.issueRow(prior,'',now).children[4].textContent,'was previous, 2m');
+const side=element('aside'),picker=element('select'),page={milestones:[{id:7,title:'Live',state:'open',counts:{working:1,agents:1}},{id:8,title:'Idle',state:'open',counts:{working:0,agents:0}}],unassigned:{working:0,agents:0}};
+box.paintMilestones(side,picker,page,{view:'moving'});
+assert(side.textContent.includes('1 moving · 1 agents')&&!side.textContent.includes('Idle')&&!side.textContent.includes('No milestone'));
+box.paintMilestones(side,picker,page,{view:'moving',hideIdle:'false'});
+assert(side.textContent.includes('Idle')&&side.textContent.includes('No milestone'));
+console.log('Lease worker: label, host, linked run, time and released holder passed.');

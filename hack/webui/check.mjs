@@ -1,6 +1,7 @@
 import {issueAll} from './issue-all.mjs';
 import {issueFollowup} from './issue-followup.mjs';
 import {pagesDesign} from './pages.mjs';
+import {issueLease} from './issue-lease.mjs';
 import {issueRefresh,issueProgress} from './issue-refresh.mjs';
 import {milestoneSegments} from './milestone-segments.mjs';
 import {uiNits} from './ui-nits.mjs';
@@ -61,6 +62,7 @@ try {
   'hold-stats',
   'issue-all',
   'issue-followup',
+  'issue-lease',
   'issue-progress',
   'issue-refresh',
   'issue-views',
@@ -91,6 +93,7 @@ try {
   'waiting-pace',
  ].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='issue-lease')result.issueLease=await checked("issueLease", () => issueLease(client));
  if(!only||only==='issue-all')result.issueAll=await checked("issueAll", () => issueAll(client));
  if(!only||only==='issue-followup')result.issueFollowup=await checked("issueFollowup", () => issueFollowup(client));
  if(!only||only==='pages')result.pages=await checked("pagesDesign", () => pagesDesign(client));

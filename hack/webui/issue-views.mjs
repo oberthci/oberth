@@ -3,12 +3,13 @@ import {check,step,deadline} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 export async function issueViews(client) {
  const fixture=workspaceFixture();fixture.milestones[0].title='G11';fixture.milestones[1].title='G2';fixture.milestones[2].title='G1';
- fixture.issues[0].work_status='active';fixture.issues[0].stale=true;
+ fixture.issues[0].work_status='active';fixture.issues[0].stale=true;fixture.issues[0].lock=null;
  fixture.milestones[0].counts.stale++;fixture.milestones[1].counts.stale++;fixture.milestones[0].counts.stale_active++;fixture.milestones[1].counts.stale_active++;
  fixture.milestones[0].counts.active++;fixture.milestones[0].counts.todo--;fixture.milestones[1].counts.active++;fixture.milestones[1].counts.todo--;
  fixture.counts.active++;fixture.counts.todo--;fixture.counts.stale++;fixture.counts.stale_active++;
  fixture.issues[6].work_status='review';fixture.counts.todo--;fixture.counts.review=1;fixture.milestones[0].counts.todo--;fixture.milestones[0].counts.review=1;fixture.milestones[3].counts.todo--;fixture.milestones[3].counts.review=1;
  fixture.issues[3].work_status='waiting';fixture.milestones[0].counts.todo--;fixture.milestones[2].counts.todo--;fixture.counts.todo--;fixture.counts.waiting=1;fixture.milestones[0].counts.waiting=1;fixture.milestones[2].counts.waiting=1;
+ for(const m of fixture.milestones) m.counts.working=fixture.issues.filter(i=>i.state==='open'&&i.lock&&(i.milestone===m.id||fixture.milestones.find(x=>x.id===i.milestone)?.milestone===m.id)).length;
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
  const load=(path,selector='.lens-tabs [aria-current="page"]')=>client.loaded(path,selector);
  const settle=expression=>deadline('issue view update',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(${expression}){observer.disconnect();resolve();}};const observer=new MutationObserver(test);observer.observe(document,{subtree:true,childList:true});test();})`));
@@ -17,11 +18,11 @@ export async function issueViews(client) {
   for(const key of ['moving','stuck','close','waiting','todo','all','closed']) {
    await load('/issues?view='+key);const state=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),count:document.querySelectorAll('.issues a.row').length,rows:[...document.querySelectorAll('.issues a.row')].map(r=>r.dataset.key),tabs:document.querySelectorAll('.ltab').length,zero:[...document.querySelectorAll('.ltab.none')].every(t=>t.tagName==='SPAN'),head:[...document.querySelectorAll('.column-heading')].map(c=>c.textContent)})`);
    check(state.view===key&&state.tabs===7&&state.zero,'view address or zero links wrong');
-   const expected=fixture.issues.filter(i=>i.state===(key==='closed'?'closed':'open')&&({moving:()=>i.work_status==='active'&&!['landed','released'].includes(i.delivery)&&!i.stale,stuck:()=>i.stale,close:()=>['landed','released'].includes(i.delivery),waiting:()=>['waiting','review'].includes(i.work_status),todo:()=>i.work_status==='todo'&&!['landed','released'].includes(i.delivery),all:()=>true,closed:()=>true}[key])()).map(i=>String(i.id)).sort();
+   const expected=fixture.issues.filter(i=>i.state===(key==='closed'?'closed':'open')&&({moving:()=>!!i.lock&&!i.lock.ended_at,stuck:()=>i.stale,close:()=>['landed','released'].includes(i.delivery),waiting:()=>['waiting','review'].includes(i.work_status),todo:()=>i.work_status==='todo'&&!['landed','released'].includes(i.delivery),all:()=>true,closed:()=>true}[key])()).map(i=>String(i.id)).sort();
    check(JSON.stringify([...state.rows].sort())===JSON.stringify(expected),'view rows wrong '+key+' '+JSON.stringify(state));
    check(!state.head.includes('Run'),'premature run column');results.push(state);
   }
-  await load('/issues?view=moving');check(await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.firstChild.textContent).join('|')==='Upgrade without downtime|G11|GKE walk 2|G1|G2|No milestone'`),'milestone work order wrong');const before=await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.querySelector('.ms-count').textContent)`);
+  await load('/issues?view=moving');check(await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.firstChild.textContent).join('|')==='G11|Upgrade without downtime|G1|GKE walk 2|G2|No milestone'`),'milestone work order wrong');const before=await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.querySelector('.ms-count').textContent)`);
   await load('/issues?view=moving&milestone=102');check(await client.evaluate(`document.querySelectorAll('.issue-group').length===1&&document.querySelector('.issue-group.scoped .unscope')&&document.querySelector('.ms-row[aria-current="true"]')`),'selected milestone scope missing');
   check(JSON.stringify(before)===JSON.stringify(await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.querySelector('.ms-count').textContent)`)),'sidebar counts follow selected milestone');
   await load('/issues?view=all');

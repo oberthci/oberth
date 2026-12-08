@@ -1,6 +1,6 @@
 "use strict";
 // Read-only issue screens. Filters, search and paging live in the address.
-const issueChoice = query => Object.fromEntries(["view", "returnView", "state", "work_status", "stale", "query", "before", "after", "milestone", "unassigned", "kind", "label", "repo"].map(key => [key, query.get(key)]));
+const issueChoice = query => Object.fromEntries(["view", "returnView", "state", "work_status", "stale", "query", "before", "after", "milestone", "unassigned", "kind", "label", "repo", "hideIdle"].map(key => [key, query.get(key)]));
 const number = value => (value || 0).toLocaleString("en-US");
 function span(milliseconds, up) {
  const round = up ? Math.ceil : Math.floor, seconds = round(Math.max(0, milliseconds) / 1000);
@@ -14,10 +14,17 @@ function touched(issue, now, compact = false) {
  return h("span", {class: "touched" + (issue.stale ? " stale" : ""), title: "Updated " + fullTime(issue.updated_at)},
   issue.stale ? compact ? [h("span", {class: "stale-word"}, "stale "), age] : "stale · " + age + " untouched" : age + " ago");
 }
-function lockLine(issue, now) {
- return h("span", {class: "lock", title: "Locked by " + issue.lock.owner + " until " + fullTime(issue.lock.expires_at)},
-  h("span", {class: "lock-owner", title: issue.lock.owner}, issue.lock.owner), " · " + span(Date.parse(issue.lock.expires_at) - now, true) + " left");
+function issueWorker(issue, now) {
+ const lock = issue.lock || issue.last_worker;
+ if (!lock) return h("span", {class: "holder none"}, "-");
+ const label = (lock.agent || lock.owner) + (lock.host ? "@" + lock.host : "");
+ if (!issue.lock || lock.ended_at) return h("span", {class: "holder muted"}, "was " + label + ", " + span(now - Date.parse(lock.ended_at || lock.expires_at)));
+ const run = lock.run_id ? lock.run_id.slice(0, 8) + " " + lock.run_state : "";
+ const left = lock.run_live ? "live run" : span(Date.parse(lock.expires_at) - now, true) + " left";
+ const title = [label, "unverified", lock.run_id, lock.run_state, left].filter(Boolean).join(" · ");
+ return h("span", {class: "holder", title}, vendorGlyph(lock.vendor || "other"), h("span", {class: "holder-name"}, label), h("span", {class: "holder-host muted"}, " · " + [run, left].filter(Boolean).join(" · ")));
 }
+function lockLine(issue, now) { return h("span", {class: "lock"}, issueWorker(issue, now)); }
 const issuePlace = issue => issue.repo || (issue.upstream && issue.upstream !== "global" ? issue.upstream : "global");
 function vendorGlyph(vendor) {
  const svg = document.querySelector("#vendor-glyph").content.firstElementChild.cloneNode(true), path = svg.querySelector("path");
@@ -39,7 +46,7 @@ function issueRow(issue, back, now) {
   h("span", {class: "issue-id"}, "#" + issue.id),
   h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title), h("span", {class: "issue-fit labels"}, issueLabels(issue))),
   h("span", {class: "place", title: issue.repo || "—"}, repo), workChip(issue.state === "closed" ? "closed" : issue.status),
-  agentCell(issue.assignment, "—"), h("span", {class: "account", title: issue.assignment?.mask || "—"}, issue.assignment?.mask || "—"), touched(issue, now, true));
+  (issue.last_worker ? h("span", {class: "agent"}, issueWorker(issue, now)) : agentCell(issue.assignment, "—")), h("span", {class: "account", title: issue.assignment?.mask || "—"}, issue.assignment?.mask || "—"), touched(issue, now, true));
 }
 function issuePager(page, choice, label) {
  const link = (text, cursor, direction, key) => cursor ? h("a", {href: "/issues?" + params({...choice, before: null, after: null, [direction]: cursor}), "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);
