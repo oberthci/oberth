@@ -18,13 +18,8 @@ func (s *sourceSession) prepare(ctx context.Context, read sourceRead, open func(
 	}
 	s.timer.Reset(time.Minute)
 	if read.entry.SourceGeneration > s.generation && (read.args.SourceGeneration == nil || *read.args.SourceGeneration == s.generation) {
-		s.closeInput()
-		if s.prefixChanged {
-			s.generation, s.reset = read.entry.SourceGeneration, true
-			return sourceChanged(false)
-		}
-		s.eof, s.final = true, true
-		if *read.args.SourceOffset < s.offset+int64(len(s.buffer)) {
+		s.finishInput()
+		if !s.eof || *read.args.SourceOffset < s.offset+int64(len(s.buffer)) {
 			return nil
 		}
 		s.generation = read.entry.SourceGeneration
@@ -72,7 +67,10 @@ func (s *sourceSession) refreshInput(ctx context.Context, read sourceRead, open 
 	if read.args.SourceStopped && !s.final {
 		return s.reopen(ctx, open, true)
 	}
-	if s.eof && !s.final && read.entry.SourceBytes > s.archiveBytes && bytes.IndexByte(s.buffer, '\n') < 0 {
+	if s.eof && !s.final && bytes.IndexByte(s.buffer, '\n') < 0 {
+		if read.entry.SourceBytes <= s.archiveBytes {
+			return liveLogFailure(io.EOF)
+		}
 		s.archiveBytes = read.entry.SourceBytes
 		return s.reopen(ctx, open, false)
 	}
@@ -92,7 +90,7 @@ func (s *sourceSession) page(ctx context.Context, read sourceRead, open func(con
 	if err := s.position(ctx, read, open); err != nil {
 		return apicontract.LogResult{}, err
 	}
-	if err := s.readAvailable(ctx); err != nil {
+	if err := s.readAvailable(ctx, read); err != nil {
 		return apicontract.LogResult{}, err
 	}
 	out, err := s.window(ctx, read)
@@ -129,12 +127,17 @@ func (s *sourceSession) window(ctx context.Context, read sourceRead) (apicontrac
 	return sourceResult(read, body, s.replyMeta(read, meta)), err
 }
 
-func (s *sourceSession) readAvailable(ctx context.Context) error {
+func (s *sourceSession) readAvailable(ctx context.Context, read sourceRead) error {
 	if err := s.fill(ctx); err != nil {
-		if s.life != nil && s.life.Err() != nil {
+		if s.life != nil && s.life.Err() != nil && !s.prefixChanged {
 			return liveLogFailure(s.lifeCause())
 		}
 		if errors.Is(err, io.ErrUnexpectedEOF) {
+			if read.entry.SourceGeneration > s.generation && !s.prefixChanged {
+				s.closeInput()
+				s.eof = true
+				return nil
+			}
 			return s.rotated()
 		}
 		return liveLogFailure(err)

@@ -34,6 +34,12 @@ func TestRecordedRotationRejectsUnverifiedPendingBytes(t *testing.T) {
 		read.args.SourceUID, read.args.SourceOffset, read.args.SourceGeneration = first.Meta.SourceUID, new(first.Meta.SourceOffset), new(first.Meta.FollowGeneration)
 		read.entry.SourceGeneration = 1
 		page, err := session.page(liveLogContext(t), read, open)
+		for range 60 {
+			if err != nil {
+				break
+			}
+			page, err = session.page(liveLogContext(t), read, open)
+		}
 		if err == nil || publicerr.Classify(err).ID != "log_source_changed" || page.Content != "" {
 			t.Fatal("rotation emitted an unverified pending prefix", page.Content, err)
 		}
@@ -78,6 +84,36 @@ func TestEOFCheckpointDrainsOwnedLinesBeforeReconnecting(t *testing.T) {
 		third, err := session.page(liveLogContext(t), read, open)
 		if err != nil || third.Content != "third\n" || opens != 2 {
 			t.Fatal("checkpoint lost new output", third, err, opens)
+		}
+	})
+}
+
+func TestRecordedRotationBoundsPendingOldRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var sessions sourceSessions
+		defer sessions.closeRun("")
+		read := testSourceRead()
+		source, writer := io.Pipe()
+		defer writer.Close()
+		open := func(context.Context, bool) (io.ReadCloser, error) { return source, nil }
+		session, err := sessions.session(liveLogContext(t), read, open)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err := session.page(liveLogContext(t), read, open)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read.args.SourceUID, read.args.SourceOffset, read.args.SourceGeneration = first.Meta.SourceUID, new(first.Meta.SourceOffset), new(first.Meta.FollowGeneration)
+		read.entry.SourceGeneration = 1
+		for range 60 {
+			_, err = session.page(liveLogContext(t), read, open)
+			if err != nil {
+				break
+			}
+		}
+		if err == nil || publicerr.Classify(err).Reason() != "Live log read timed out." {
+			t.Fatal("old generation read had no bounded lifetime", err)
 		}
 	})
 }

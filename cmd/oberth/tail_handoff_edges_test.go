@@ -90,8 +90,8 @@ func TestSourceEOFIdlePollKeepsPrefix(t *testing.T) {
 	for poll := 2; poll <= 3; poll++ {
 		beforeOpens, beforeReads := opens, reads
 		page, err = session.page(liveLogContext(t), read, open)
-		if err != nil {
-			t.Fatal(err)
+		if err == nil || publicerr.Classify(err).Code() != publicerr.Unavailable && (poll == 2 || publicerr.Classify(err).Code() != publicerr.Conflict) {
+			t.Fatal("ended live transport did not fail", page, err)
 		}
 		t.Logf("poll=%d new_connections=%d bytes_read=%d output_bytes=%d", poll, opens-beforeOpens, reads-beforeReads, len(page.Content))
 		if opens != beforeOpens || reads != beforeReads {
@@ -119,8 +119,8 @@ func TestSourceNativeEOFIdleCallCounts(t *testing.T) {
 	for poll := 2; poll <= 3; poll++ {
 		beforeGets, beforeOpens, beforeBytes := gets, transport.opens, transport.bytes
 		page, err := reader.Read(liveLogContext(t), f.run, q)
-		if err != nil {
-			t.Fatal(err)
+		if err == nil || publicerr.Classify(err).Code() != publicerr.Unavailable && (poll == 2 || publicerr.Classify(err).Code() != publicerr.Conflict) {
+			t.Fatal("ended live transport did not fail", page, err)
 		}
 		t.Logf("poll=%d pod_gets=%d pod_logs=%d bytes_read=%d output_bytes=%d", poll, gets-beforeGets, transport.opens-beforeOpens, transport.bytes-beforeBytes, len(page.Content))
 		if gets != beforeGets || transport.opens != beforeOpens || transport.bytes != beforeBytes {

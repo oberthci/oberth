@@ -78,9 +78,12 @@ func TestSourceWireEOFIdlePollHasNoNativeIO(t *testing.T) {
 	q["source_uid"], q["source_offset"], q["source_generation"] = first.Meta.SourceUID, first.Meta.SourceOffset, first.Meta.FollowGeneration
 	for range 2 {
 		beforeGets, beforeOpens, beforeBytes := gets, transport.opens, transport.bytes
-		page := sourceWireRead(t, server, q)
-		if page.Content != "" || gets != beforeGets || transport.opens != beforeOpens || transport.bytes != beforeBytes {
-			t.Fatal("EOF polling repeated native I/O", page, gets-beforeGets, transport.opens-beforeOpens, transport.bytes-beforeBytes)
+		payload, refused := heldStatusToolReply(t, server, "run_logs", q)
+		if !refused || !strings.Contains(string(payload), "Live log is unavailable.") && !strings.Contains(string(payload), "Log source cursor expired.") {
+			t.Fatal("ended transport did not surface live-read failure", string(payload))
+		}
+		if gets != beforeGets || transport.opens != beforeOpens || transport.bytes != beforeBytes {
+			t.Fatal("EOF polling repeated native I/O", string(payload), gets-beforeGets, transport.opens-beforeOpens, transport.bytes-beforeBytes)
 		}
 	}
 }

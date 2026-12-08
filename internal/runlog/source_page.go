@@ -56,8 +56,14 @@ func ReadSource(ctx context.Context, source io.Reader, filter Filter, complete b
 	if at, ok := source.(io.ReaderAt); ok {
 		base = max(int64(0), offset-1)
 		wholeStart = 0
-		if retained, ok := source.(*sourceReader); ok && retained.continuesAt(offset) {
-			wholeStart = offset
+		if retained, ok := source.(*sourceReader); ok {
+			continues, err := retained.continuesAt(ctx, offset)
+			if err != nil {
+				return nil, Meta{}, err
+			}
+			if continues {
+				wholeStart = offset
+			}
 		}
 		source = io.NewSectionReader(at, base, maxSourcePageBytes)
 	}
@@ -107,17 +113,19 @@ type sourceReader struct {
 
 func (s *sourceReader) Close() error { return s.close() }
 
-// A retained span starts where a previous capture stopped, even mid-record.
-func (s *sourceReader) continuesAt(offset int64) bool {
+// A span edge continues only a fragment the retained scanner could deliver.
+func (s *sourceReader) continuesAt(ctx context.Context, offset int64) (bool, error) {
 	source, _, _ := s.Outer()
 	start := int64(0)
 	for _, part := range source.(sourceSpans).parts {
-		if start == offset {
-			return true
+		end := start + part.end - part.start
+		if end == offset {
+			body, _, err := scan(ctx, s, []span{{start, end}}, Filter{ByteOffset: new(max(start, end-maxRecordBytes-1))})
+			return len(body) > 0 && body[len(body)-1] != '\n', err
 		}
-		start += part.end - part.start
+		start = end
 	}
-	return false
+	return false, nil
 }
 
 type sourceSpans struct {

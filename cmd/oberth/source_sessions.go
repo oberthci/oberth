@@ -48,6 +48,7 @@ type sourceSession struct {
 	life                           context.Context
 	release                        func()
 	pending                        chan sourceChunk
+	pendingTimeout                 *time.Timer
 	readOffset                     int64
 	prefix                         hash.Hash
 	hashOffset                     int64
@@ -215,6 +216,13 @@ func (c *sourceSessions) closeRun(id string) {
 	}
 }
 
+func (s *sourceSession) finishInput() {
+	if !s.final && s.pending != nil {
+		s.pendingTimeout = time.AfterFunc(5*time.Second, s.timeout)
+	}
+	s.final = true
+}
+
 func (s *sourceSession) closeInput() {
 	if s.source == nil {
 		return
@@ -223,7 +231,6 @@ func (s *sourceSession) closeInput() {
 	if s.pending != nil {
 		chunk := <-s.pending
 		s.appendChunk(chunk)
-		s.pending = nil
 	}
 	s.release()
 	s.source, s.cancel, s.release, s.life, s.timeout = nil, nil, nil, nil, nil
@@ -274,7 +281,6 @@ func (s *sourceSession) fill(ctx context.Context) error {
 		case <-timer.C:
 			return nil
 		case chunk := <-s.pending:
-			s.pending = nil
 			read += len(chunk.body)
 			s.appendChunk(chunk)
 			if s.prefixChanged {
@@ -282,6 +288,7 @@ func (s *sourceSession) fill(ctx context.Context) error {
 			}
 			switch {
 			case errors.Is(chunk.err, io.ErrNoProgress):
+				s.eof = s.final
 				return nil
 			case errors.Is(chunk.err, io.EOF):
 				s.eof = true
@@ -296,6 +303,11 @@ func (s *sourceSession) fill(ctx context.Context) error {
 }
 
 func (s *sourceSession) appendChunk(chunk sourceChunk) {
+	s.pending = nil
+	if s.pendingTimeout != nil {
+		s.pendingTimeout.Stop()
+		s.pendingTimeout = nil
+	}
 	skip := min(s.skip, int64(len(chunk.body)))
 	s.skip -= skip
 	if skip > 0 {

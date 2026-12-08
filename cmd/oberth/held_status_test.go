@@ -218,6 +218,15 @@ func (f *heldStatusFixture) checkCLI(t *testing.T) {
 
 func heldStatusTool(t *testing.T, server *api.Server, name string, args any) json.RawMessage {
 	t.Helper()
+	payload, refused := heldStatusToolReply(t, server, name, args)
+	if refused {
+		t.Fatal("MCP call refused", name, string(payload))
+	}
+	return payload
+}
+
+func heldStatusToolReply(t *testing.T, server *api.Server, name string, args any) (json.RawMessage, bool) {
+	t.Helper()
 	params, err := json.Marshal(map[string]any{"name": name, "arguments": args})
 	if err != nil {
 		t.Fatal(err)
@@ -238,10 +247,10 @@ func heldStatusTool(t *testing.T, server *api.Server, name string, args any) jso
 	reply := httptest.NewRecorder()
 	server.Handler().ServeHTTP(reply, request)
 	payload, refused, _, err := apicontract.ToolPayloadForID(reply.Body.Bytes(), wire.ID)
-	if err != nil || refused {
-		t.Fatal("MCP call refused", name, reply.Body.String(), err)
+	if err != nil {
+		t.Fatal("invalid MCP reply", name, reply.Body.String(), err)
 	}
-	return payload
+	return payload, refused
 }
 
 func TestRealStoreNativeHoldLookupFailureIsUnknown(t *testing.T) {
