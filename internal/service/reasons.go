@@ -106,6 +106,8 @@ const (
 	releaseRerunAdmin
 	defaultHoldOwner
 	holdStepMissing
+	holdNotRequested
+	terminalResumeRequired
 )
 
 type diagnostic struct {
@@ -134,7 +136,7 @@ func diagnostics() []diagnostic {
 		{publicerr.Forbidden, "Exact unassisted evidence is missing.", "Use a passed unassisted run for the exact commit."},
 		{publicerr.Conflict, "The source conflicts with the current default branch.", "Resolve the conflicts on a branch, pass CI and promote its exact commit."},
 		{publicerr.Forbidden, "Sync cannot publish this protected branch or run.", "Use promote for the default branch and release admission for tags."},
-		{publicerr.InvalidTransition, "hold cycle closed", "List holds; if none remain, read the run status."},
+		{publicerr.InvalidTransition, "no active hold", "List holds; if none remain, read the run status."},
 		{publicerr.InvalidInput, "The complete issue exceeds the response budget.", "Read issue_list metadata and request fewer complete issues."},
 		{publicerr.Conflict, "backup already running", "Wait for the current backup stream to close."},
 		{publicerr.Forbidden, "The invitation could not be redeemed.", "Ask the administrator for a new invitation."},
@@ -154,6 +156,8 @@ func diagnostics() []diagnostic {
 		{publicerr.Forbidden, "Release reruns need an administrator.", "Ask an administrator to rerun this release, or release the next version."},
 		{publicerr.Forbidden, "Default holds require the pusher or an administrator.", "Ask the run's pusher or an installation administrator to inspect, resume, release or read its patch."},
 		{publicerr.InvalidInput, "No hold matches the selected step.", "List the run's active holds and use a step name exactly as listed."},
+		{publicerr.InvalidTransition, "assistance not requested", "Start a new run with -o oberth.assist=1 before using hold actions."},
+		{publicerr.InvalidTransition, "failed run needs terminal resume", "Resume with the fix commit and no step, pod UID, hold generation or note."},
 	}
 }
 func issueReadAlone(id int64) *publicerr.Error {

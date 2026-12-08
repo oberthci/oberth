@@ -90,9 +90,6 @@ func checkHistoricalAssistance(t *testing.T, f *fixture, r stateport.Run, want m
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Status != "running" && r.Status != "queued" {
-		want = visibleTerminalExclusion(want)
-	}
 	got, err := call(t.Context())
 	if err != nil {
 		t.Fatal(err)

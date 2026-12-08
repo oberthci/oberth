@@ -57,7 +57,7 @@ func checkAssistanceExclusionMCPAndWebWire(t *testing.T, reason string) {
 			continue
 		}
 		var cause model.AssistanceExclusion
-		if err := json.Unmarshal(raw, &cause); err != nil || cause.Step != "build" || cause.Reason != map[string]string{"held": "hold cycle closed", "hold expired": "hold expired", "pod replaced": "pod replaced", "hold state unknown": "hold state unknown", "resumed": "resumed"}[reason] {
+		if err := json.Unmarshal(raw, &cause); err != nil || cause.Step != "build" || cause.Reason != reason {
 			t.Fatal("wire lost frozen cause", cause, err)
 		}
 	}

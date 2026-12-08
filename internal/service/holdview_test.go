@@ -50,7 +50,7 @@ func checkReleasedHoldView(t *testing.T, phase stepmodel.RunStatus) {
 
 func checkClosedHoldView(t *testing.T, got apicontract.RunRecord) {
 	t.Helper()
-	if got.DisplayReason == "held for debugging" || got.Steps[0].Status == stepmodel.StepHeld || got.Steps[0].Attempts[0].Status == stepmodel.StepHeld || got.AssistanceExclusion.Reason != "hold cycle closed" || got.Steps[0].AssistState != "gave-up" {
+	if got.DisplayReason == "held for debugging" || got.Steps[0].Status == stepmodel.StepHeld || got.Steps[0].Attempts[0].Status == stepmodel.StepHeld || got.AssistanceExclusion.Reason != model.AssistanceHeld || got.Steps[0].AssistState != "gave-up" {
 		t.Fatal("closed cycle still displayed as held", got)
 	}
 }
@@ -107,7 +107,7 @@ func checkSecondHoldAction(t *testing.T, phase stepmodel.RunStatus, cached bool)
 	for i, err := range []error{execErr, resumeErr, abandonErr} {
 		wantReason, wantRemedy := model.HoldReleasedReason, "List holds again before choosing another action."
 		if i == 1 && phase == stepmodel.RunFailed {
-			wantReason, wantRemedy = model.HoldClosedReason, model.HoldGoneRemedy
+			wantReason, wantRemedy = "failed run needs terminal resume", "Resume with the fix commit and no step, pod UID, hold generation or note."
 		}
 		p := publicerr.Classify(err)
 		if err == nil || p.Reason() != wantReason || p.Remedy() != wantRemedy || len(p.Reason()) > 40 {
@@ -142,7 +142,7 @@ func checkClosedHoldSibling(t *testing.T, offset int) {
 	f.store.native.SeedSteps(runID, steps)
 	f.holds.setLive(runID, []model.LiveHold{fixtureHold(runID), sibling})
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Offset: offset})
-	if err != nil || got.DisplayReason != "held for debugging" || got.AssistanceExclusion.Reason != model.HoldClosedReason || got.Steps[len(got.Steps)-1].Status != stepmodel.StepHeld {
+	if err != nil || got.DisplayReason != "held for debugging" || got.AssistanceExclusion.Reason != model.AssistanceHeld || got.Steps[len(got.Steps)-1].Status != stepmodel.StepHeld {
 		t.Fatal("released cycle borrowed its sibling's hold", got, err)
 	}
 }

@@ -44,22 +44,25 @@ func TestGoneHoldActionsUseStatusRemedy(t *testing.T) {
 			audits := len(f.store.native.Audits())
 			_, inspectErr := inspect(t.Context())
 			_, resumeErr := resume(t.Context())
-			for _, err := range []error{inspectErr, resumeErr} {
-				checkGoneHoldRefusal(t, err)
+			checkGoneHoldRefusal(t, inspectErr, "no active hold", model.HoldGoneRemedy)
+			if status == stepmodel.RunFailed {
+				checkGoneHoldRefusal(t, resumeErr, "failed run needs terminal resume", "Resume with the fix commit and no step, pod UID, hold generation or note.")
+			} else {
+				checkGoneHoldRefusal(t, resumeErr, "no active hold", model.HoldGoneRemedy)
 			}
 			after, err := f.store.Run(t.Context(), runID)
 			if err != nil || after.Revision != r.Revision || after.Origin.Assisted || after.Assistance.Count != 0 {
 				t.Fatal("gone hold recorded assistance", after, err)
 			}
-			assertHoldRefusalWhen(t, f.store.native.Audits()[audits:], "hold cycle closed", status != stepmodel.RunFailed)
+			assertHoldRefusalWhen(t, f.store.native.Audits()[audits:], "no active hold", status != stepmodel.RunFailed)
 		})
 	}
 }
 
-func checkGoneHoldRefusal(t *testing.T, err error) {
+func checkGoneHoldRefusal(t *testing.T, err error, reason, remedy string) {
 	t.Helper()
 	p := publicerr.Classify(err)
-	if err == nil || p.Code() != publicerr.InvalidTransition || p.Reason() != "hold cycle closed" || len(p.Reason()) > 40 || p.Remedy() != "List holds; if none remain, read the run status." || len(p.Remedy()) > 120 {
+	if err == nil || p.Code() != publicerr.InvalidTransition || p.Reason() != reason || len(p.Reason()) > 40 || p.Remedy() != remedy || len(p.Remedy()) > 120 {
 		t.Fatal("gone hold lost truthful guidance", err)
 	}
 }

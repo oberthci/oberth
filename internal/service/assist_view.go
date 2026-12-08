@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"slices"
-
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -18,7 +16,6 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 		return bad("assist page")
 	}
 	if !r.Origin.AssistRequested && !r.Origin.Assisted {
-		out.AssistanceExclusion = currentExclusion(out, nil)
 		return nil
 	}
 	limit := pageLimit(q.AssistLimit, 50)
@@ -26,7 +23,6 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 	if err != nil {
 		return err
 	}
-	out.AssistanceExclusion = currentExclusion(out, h.StepOutcomes)
 	out.AssistCount, out.AssistSteps = h.Count, h.Steps
 	stepAssistance(r, h, out.Steps)
 	out.AssistPatch = &stepmodel.AssistPatch{PatchDigest: h.Patch.Digest, Bytes: h.Patch.Size, State: h.Patch.State, Version: h.Patch.Version}
@@ -38,20 +34,6 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 		out.NextAssistAfter = &next
 	}
 	return nil
-}
-
-// Evidence stays frozen in storage; the public header describes the current hold.
-func currentExclusion(view *apicontract.RunRecord, outcomes map[string]string) model.AssistanceExclusion {
-	cause := view.AssistanceExclusion
-	if cause.Reason != model.AssistanceHeld {
-		return cause
-	}
-	live := slices.ContainsFunc(view.Steps, func(step stepmodel.RunStep) bool { return step.Path == cause.Step && step.Status == stepmodel.StepHeld })
-	outcome := outcomes[cause.Step]
-	if terminal(view.Status) || !live && (view.DisplayReason == model.HoldClosedReason || outcome != "" && outcome != "open") {
-		cause.Reason = model.HoldClosedReason
-	}
-	return cause
 }
 
 func (s *Service) assistSummary(ctx context.Context, r stateport.Run, v *stepmodel.RunSummary) error {

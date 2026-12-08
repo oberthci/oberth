@@ -42,7 +42,7 @@ func checkAssistanceExclusionDetailAndPromotion(t *testing.T, reason string) {
 		t.Fatal(err)
 	}
 	var fresh apicontract.RunRecord
-	if err = json.Unmarshal(raw, &fresh); err != nil || fresh.AssistanceExclusion != visibleTerminalExclusion(r.Origin.AssistanceExclusion) {
+	if err = json.Unmarshal(raw, &fresh); err != nil || fresh.AssistanceExclusion != r.Origin.AssistanceExclusion {
 		t.Fatal("detail lost exclusion", fresh, err)
 	}
 	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: repository, Limit: 10})
@@ -136,11 +136,4 @@ func checkPromotionStepBounds(t *testing.T, reason, step string) {
 	if publicerr.CheckMessage(refusal.Reason(), 40) != nil || publicerr.CheckMessage(refusal.Remedy(), 120) != nil || !strings.Contains(refusal.Detail, reason) || !strings.Contains(refusal.Detail, "Step: "+label) || !strings.Contains(refusal.Detail, "Next: run_rerun") {
 		t.Fatal("promotion lost cause, exact step or message bounds", refusal)
 	}
-}
-
-func visibleTerminalExclusion(cause model.AssistanceExclusion) model.AssistanceExclusion {
-	if cause.Reason == model.AssistanceHeld {
-		cause.Reason = model.HoldClosedReason
-	}
-	return cause
 }

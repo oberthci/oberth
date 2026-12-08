@@ -31,7 +31,7 @@ func TestUnknownHoldStepNamesUseSelectorRemedy(t *testing.T) {
 			}
 			assertHoldRefusalWhen(t, f.store.native.Audits()[audits:], p.Reason(), action == "resume")
 			f.holds.setLive(runID, []model.LiveHold{})
-			checkGoneHoldRefusal(t, callWithUnknownHoldStep(t, f, action))
+			checkGoneHoldRefusal(t, callWithUnknownHoldStep(t, f, action), "no active hold", model.HoldGoneRemedy)
 		})
 	}
 }

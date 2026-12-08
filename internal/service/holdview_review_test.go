@@ -32,7 +32,7 @@ func TestNewGenerationExclusionOutsideStepPage(t *testing.T) {
 	}
 	t.Logf("generation=%d full header=%q paged header=%q paged reason=%q", h.Generation, full.AssistanceExclusion.Reason, page.AssistanceExclusion.Reason, page.DisplayReason)
 	if page.AssistanceExclusion != full.AssistanceExclusion {
-		t.Fatal("current hold exclusion changed with step pagination")
+		t.Fatal("frozen hold exclusion changed with step pagination")
 	}
 }
 
@@ -110,7 +110,7 @@ func TestUnrequestedHeldNoticeDiagnostic(t *testing.T) {
 		t.Fatal(readErr)
 	}
 	t.Logf("unrequested notice: code=%q reason=%q remedy=%q events=%d", p.Code(), p.Reason(), p.Remedy(), len(events.Events))
-	if err == nil || p.Code() != publicerr.InvalidTransition || p.Reason() != model.HoldClosedReason || p.Remedy() != model.HoldGoneRemedy || len(events.Events) != len(before.Events) {
+	if err == nil || p.Code() != publicerr.InvalidTransition || p.Reason() != "assistance not requested" || p.Remedy() != "Start a new run with -o oberth.assist=1 before using hold actions." || len(events.Events) != len(before.Events) {
 		t.Fatal("unrequested notice lost refusal contract")
 	}
 }

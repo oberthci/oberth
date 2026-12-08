@@ -21,7 +21,7 @@ func (s *Service) Held(ctx context.Context, h model.HeldNotice) error {
 		return err
 	}
 	if !r.Origin.AssistRequested {
-		return refuse(holdInactive)
+		return refuse(holdNotRequested)
 	}
 	h.HeldSince = h.HeldSince.UTC()
 	payload, err := json.Marshal(h)

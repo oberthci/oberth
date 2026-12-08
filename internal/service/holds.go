@@ -89,6 +89,9 @@ func (s *Service) selectedHold(ctx context.Context, r stateport.Run, step string
 }
 
 func (s *Service) selectHold(ctx context.Context, r stateport.Run, rows []model.LiveHold, step string) (model.LiveHold, error) {
+	if !r.Origin.AssistRequested {
+		return model.LiveHold{}, refuse(holdNotRequested)
+	}
 	selected := selectedHoldRows(rows, step)
 	if len(selected) == 0 {
 		released, err := s.c.HoldStore.HoldReleased(ctx, r.ID, step, r.Origin.NativeUID())
@@ -107,11 +110,11 @@ func (s *Service) selectHold(ctx context.Context, r stateport.Run, rows []model.
 		return model.LiveHold{}, bad("step")
 	}
 	h := selected[0]
-	if h.Reason == model.HoldClosedReason {
-		return model.LiveHold{}, refuse(holdInactive)
-	}
 	if !selectedHoldBinding(r, h) {
-		return model.LiveHold{}, refuse(holdInactive)
+		return model.LiveHold{}, publicerr.New(publicerr.InvalidTransition, "hold does not match run", model.HoldRetryRemedy, nil)
+	}
+	if h.Reason == model.HoldClosedReason {
+		return model.LiveHold{}, publicerr.New(publicerr.InvalidTransition, model.HoldClosedReason, model.HoldGoneRemedy, nil)
 	}
 	return h, nil
 }

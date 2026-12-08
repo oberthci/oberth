@@ -269,19 +269,22 @@ func checkPublicClosedHoldStage(t *testing.T, f *heldStatusFixture, h model.Live
 	if stage == "failed" {
 		checkPublicTerminalHoldView(t, f)
 	}
-	for _, words := range [][]string{
+	for i, words := range [][]string{
 		{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`},
 		{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1"},
 		{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other"},
 	} {
+		reason, remedy := closedStageRefusal(stage, i == 1)
 		out, diagnostic, code := runAgreementCLI(t, f, words)
-		if code != 1 || !strings.Contains(diagnostic, "hold cycle closed") || !strings.Contains(diagnostic, model.HoldGoneRemedy) {
+		if code != 1 || !strings.Contains(diagnostic, reason) || !strings.Contains(diagnostic, remedy) {
 			t.Fatal("closed cycle refusal lost its cause", words, code, out, diagnostic)
 		}
 	}
-	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_hold_exec", apicontract.RunHoldExecArgs{ID: f.run.ID, Step: h.Step, Argv: []string{"true"}}, model.HoldClosedReason, model.HoldGoneRemedy})
-	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_resume", apicontract.RunResumeArgs{ID: f.run.ID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: 1}, model.HoldClosedReason, model.HoldGoneRemedy})
-	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: f.run.ID, Step: h.Step, Category: "other"}, model.HoldClosedReason, model.HoldGoneRemedy})
+	reason, remedy := closedStageRefusal(stage, false)
+	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_hold_exec", apicontract.RunHoldExecArgs{ID: f.run.ID, Step: h.Step, Argv: []string{"true"}}, reason, remedy})
+	resumeReason, resumeRemedy := closedStageRefusal(stage, true)
+	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_resume", apicontract.RunResumeArgs{ID: f.run.ID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: 1}, resumeReason, resumeRemedy})
+	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: f.run.ID, Step: h.Step, Category: "other"}, reason, remedy})
 }
 
 func checkPublicTerminalHoldView(t *testing.T, f *heldStatusFixture) {
@@ -297,12 +300,12 @@ func checkPublicTerminalHoldView(t *testing.T, f *heldStatusFixture) {
 	}
 	raw := heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: r.ID})
 	var shown apicontract.RunRecord
-	if err := json.Unmarshal(raw, &shown); err != nil || shown.AssistanceExclusion.Reason != "hold cycle closed" {
-		t.Fatal("terminal header retained held", string(raw), err)
+	if err := json.Unmarshal(raw, &shown); err != nil || shown.AssistanceExclusion.Reason != model.AssistanceHeld {
+		t.Fatal("terminal header lost frozen cause", string(raw), err)
 	}
 	out, diagnostic, code := runAgreementCLI(t, f, []string{"run", "get", r.ID})
-	if code != 0 || strings.Contains(out, "held ·") || !strings.Contains(out, "hold cycle closed") {
-		t.Fatal("CLI terminal header retained held", code, out, diagnostic)
+	if code != 0 || !strings.Contains(out, "held · root") {
+		t.Fatal("CLI terminal header lost frozen cause", code, out, diagnostic)
 	}
 
 }
@@ -367,4 +370,14 @@ func checkPublicReleasedHoldActions(t *testing.T, f *heldStatusFixture, h model.
 	} {
 		checkHoldRefusalMCP(t, server, q)
 	}
+}
+
+func closedStageRefusal(stage string, resume bool) (string, string) {
+	if stage == "failed" && resume {
+		return "failed run needs terminal resume", "Resume with the fix commit and no step, pod UID, hold generation or note."
+	}
+	if stage != "cached" {
+		return "no active hold", model.HoldGoneRemedy
+	}
+	return model.HoldClosedReason, model.HoldGoneRemedy
 }

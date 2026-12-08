@@ -59,7 +59,7 @@ func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunRe
 		return s.resumeHeld(ctx, a, r, q)
 	}
 	if !terminalResumeArgs(q) {
-		return out, refuse(holdInactive)
+		return out, refuse(terminalResumeRequired)
 	}
 	if err = s.resumeHead(ctx, r, q.Commit); err != nil {
 		return out, err
