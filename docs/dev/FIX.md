@@ -14,6 +14,7 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 5. For a regression, write the pinning test first: it must fail now and pass on the release tag.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
 6. Every behavior change needs a deciding test and a removal control: undo it, show failure, restore.
+   For UI rows, measure browser geometry at desktop and phone widths with `hack/ui-check.sh`.
 7. Changed a message? Find and update tests asserting the old text:
    `git grep -n 'old text' -- '*_test.go'`. Run those whole packages too.
    In docs, show an error code only inside a quoted message.
@@ -40,8 +41,7 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 18. Make the best secure choice within scope and explain it in the report; do not wait for guidance.
 
 ## Report
-Write one report file per round. Answer the five questions in [REVIEW](REVIEW.md#triz) in TRIZ.
-Validate with `hack/report-check.sh <report>` before declaring READY; write the verdict last.
+Write one report per round with the five [REVIEW](REVIEW.md#triz) answers; run `hack/report-check.sh <report>` before READY and write the verdict last.
 ```text
 VERDICT: READY|BLOCKED
 HEAD: <full sha> <branch>

@@ -31,8 +31,8 @@ function holdStatsPanel(view) {
 function holdStatsRows(stats) {
  const number = value => value == null ? "unknown" : String(value);
  const seconds = value => value == null ? "unknown" : value + "s";
- const row = (label, value, extra = "") => h("div", {class: "setting-row"}, h("span", {}, label), h("span", {}, value), h("span", {}, extra));
- const table = rows => h("div", {class: "settings-scroll", tabindex: "0", role: "region", "aria-label": "Fix-resume statistics"}, h("div", {class: "settings-table"}, rows));
+ const row = (label, value, extra = "") => h("div", {class: "setting-row"}, h("span", {}, label), h("span", {}, value, extra ? " | " + extra : null));
+ const table = rows => h("div", {class: "settings-scroll", tabindex: "0", role: "region", "aria-label": "Fix-resume statistics"}, h("div", {class: "settings-table hold-stats-table"}, rows));
  const c = stats.totals;
  const activity = value => "execs " + value.exec_sessions + " (" + number(value.median_exec_sessions_per_run) + " median/run); holds " + value.holds_offered + " (" + number(value.median_holds_offered_per_run) + " median/run); resumes " + value.resumes + " (" + number(value.median_resumes_per_run) + " median/run)";
  const rows = [row("Totals", c.run_count + " loaded assisted runs", c.skew_note),
@@ -42,7 +42,7 @@ function holdStatsRows(stats) {
   ...(stats.repositories || []).map(repo => row(repo.repo, repo.run_count + " runs", activity(repo)))];
  for (const [label, runs] of [["Top exec runs (up to 5)", c.top_exec_runs], ["Top hold runs (up to 5)", c.top_hold_runs]]) {
   if (!runs?.length) rows.push(row(label, "none"));
-  for (const run of runs || []) rows.push(row(label, h("a", {href: "/runs/" + encodeURIComponent(run.id)}, run.id), run.repo + " | " + run.count + " (" + run.share_percent.toFixed(1) + "%)"));
+  for (const run of runs || []) rows.push(row(label, h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.repo + " | " + run.count + " (" + run.share_percent.toFixed(1) + "%)"));
  }
  return [h("p", {}, stats.since + " to " + stats.until), table(rows),
   h("p", {}, "Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),

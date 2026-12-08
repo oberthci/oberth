@@ -6,6 +6,7 @@ import {captures} from './captures.mjs';
 import {runHeader} from './run-header.mjs';
 import {busy} from './busy.mjs';
 import {statusSettings} from './status-settings.mjs';
+import {holdStats} from './hold-stats.mjs';
 import {repositories} from './repositories.mjs';
 import {selectedWorkflow} from './selected-workflow.mjs';
 import {liveness} from './liveness.mjs';
@@ -34,8 +35,9 @@ try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check(['hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='hold-stats')result.holdStats=await holdStats(client);
  if(!only||only==='hold-release')result.holdRelease=await holdRelease();
  if(only==='repositories'){await client.loaded('/runs','#main');result.repositories=await repositories(client);}
  if(!only||only==='one-line-rows')result.oneLineRows=await oneLineRows(client);
