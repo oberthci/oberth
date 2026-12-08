@@ -42,18 +42,32 @@ func (s *Service) liveHolds(ctx context.Context, r stateport.Run) ([]model.LiveH
 	if err != nil {
 		return holds, err
 	}
-	// Reuse the exact generation's recorded release before cycle closure.
-	holds = slices.Clone(holds)
-	for i, h := range holds {
-		if !selectedHoldBinding(r, h) {
-			continue
+	current := make([]model.LiveHold, 0, len(holds))
+	for _, h := range holds {
+		// A released helper can exit before the cached Pod does. Its exact
+		// native binding still identifies the acknowledgement without a reply.
+		if unobservedHoldBinding(r, h) {
+			release, err := s.c.HoldStore.HoldRelease(ctx, holdCycleIntent(r, h, ""))
+			if err != nil {
+				return nil, err
+			}
+			if release == "released" {
+				continue
+			}
 		}
-		holds[i], err = s.currentHoldReadiness(ctx, r, h)
-		if err != nil {
-			return nil, err
+		if selectedHoldBinding(r, h) {
+			h, err = s.currentHoldReadiness(ctx, r, h)
+			if err != nil {
+				return nil, err
+			}
 		}
+		current = append(current, h)
 	}
-	return holds, nil
+	return current, nil
+}
+
+func unobservedHoldBinding(r stateport.Run, h model.LiveHold) bool {
+	return h.AvailabilityUnknown && h.Generation == 0 && h.RunID == r.ID && h.NodeID != "" && h.PodUID != ""
 }
 
 func holdLookupCause(err error) string {
@@ -208,6 +222,7 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 			if err != nil {
 				return apicontract.HoldPage{}, err
 			}
+			rows = slices.DeleteFunc(rows, func(h model.LiveHold) bool { return h.Reason == model.HoldReleasedReason })
 			for _, step := range unarmed {
 				rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: step.Step}, Reason: step.Reason})
 			}

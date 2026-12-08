@@ -64,9 +64,10 @@ func checkHoldReleaseGuidance(t *testing.T, f *fixture, reason, remedy string) {
 	}
 	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
 	page, err := execute(t.Context(), call, err)
-	if err != nil || len(page.Holds) != 1 || page.Holds[0].Actionable || page.Holds[0].Reason != reason || page.Holds[0].Remedy != remedy {
-		t.Fatal("release readiness lost guidance", page, err)
+	if err != nil {
+		t.Fatal(err)
 	}
+	checkReleaseListGuidance(t, page, reason, remedy)
 	view, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Offset: 0, Limit: 1})
 	if err != nil || view.DisplayReason != reason || view.Steps[0].DisplayReason != reason || view.Steps[0].Status != status {
 		t.Fatal("release view lost guidance", view, err)
@@ -100,5 +101,16 @@ func checkReleaseActionRefusals(t *testing.T, f *fixture, state string, actions 
 		if got.Code() != want.Code() || got.Reason() != want.Reason() || got.Remedy() != want.Remedy() {
 			t.Fatal("action lost recorded release guidance", action, got)
 		}
+	}
+}
+
+func checkReleaseListGuidance(t *testing.T, page apicontract.HoldPage, reason, remedy string) {
+	t.Helper()
+	if reason == model.HoldReleasedReason {
+		if len(page.Holds) != 0 {
+			t.Fatal("released hold remained listed", page)
+		}
+	} else if len(page.Holds) != 1 || page.Holds[0].Actionable || page.Holds[0].Reason != reason || page.Holds[0].Remedy != remedy {
+		t.Fatal("release readiness lost guidance", page)
 	}
 }

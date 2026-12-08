@@ -9,6 +9,7 @@ import (
 )
 
 // HoldRelease reads release intent and acknowledgement for one native hold.
+// Generation zero reads the latest release for an unobserved helper generation.
 func (s *Store) HoldRelease(ctx context.Context, q stateport.HoldAction) (string, error) {
 	return holdRelease(ctx, s.readers, q)
 }
@@ -18,8 +19,8 @@ func holdRelease(ctx context.Context, db protocolReader, q stateport.HoldAction)
 	err := db.QueryRowContext(ctx, `SELECT json_extract(details,'$.Cycle.Operation') FROM audit INDEXED BY assist_audit_cycle
  WHERE resource_type='run' AND action='run.assist' AND resource_id=?
  AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=?
- AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=?
- AND json_extract(details,'$.Cycle.Operation') IN ('abandon','abandon_ack') ORDER BY id DESC LIMIT 1`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID).Scan(&operation)
+ AND (?=0 OR json_extract(details,'$.Cycle.Generation')=?) AND json_extract(details,'$.Cycle.NativeUID')=?
+ AND json_extract(details,'$.Cycle.Operation') IN ('abandon','abandon_ack') ORDER BY id DESC LIMIT 1`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.Generation, q.Cycle.NativeUID).Scan(&operation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

@@ -348,10 +348,11 @@ func checkPublicReleasedHoldActions(t *testing.T, f *heldStatusFixture, h model.
 	t.Helper()
 	server := liveLogAPI(t, f.svc.Bindings())
 	raw := heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
-	row := publicAgreementHold(t, raw, h.PodUID)
-	if row.Actionable || row.Reason != model.HoldReleasedReason || row.Remedy != "List holds again before choosing another action." {
-		t.Fatal("cached acknowledgement lost released guidance", row)
+	var page apicontract.HoldPage
+	if err := json.Unmarshal(raw, &page); err != nil || len(page.Holds) != 0 {
+		t.Fatal("released hold remained listed", page, err)
 	}
+	row := model.LiveHold{Reason: model.HoldReleasedReason, Remedy: "List holds again before choosing another action."}
 	checkAgreementRunView(t, heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID}), model.HoldReleasedReason)
 	for _, words := range [][]string{
 		{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`},

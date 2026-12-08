@@ -2,7 +2,7 @@ import {check,deadline,launch} from './cdp.mjs';
 
 export async function holdRelease() {
  const results=[];
- for(const phase of ["step", "linger", "terminal"]) for(const [width,external] of [[1024,false],[360,true]]) {
+ for(const phase of ["step", "linger", "terminal", "sibling"]) for(const [width,external] of [[1024,false],[360,true]]) {
   const client=await launch({env:{OBERTH_UI_HOLD_RELEASE:'1',OBERTH_UI_HOLD_PHASE:phase},artifacts:process.env.OBERTH_UI_ARTIFACTS+'/hold-release-'+phase+'-'+width});
   try {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
@@ -13,6 +13,8 @@ export async function holdRelease() {
     window.holdSnapshot=()=>({reason:document.querySelector('.run-reason .summary-text')?.textContent||'',
      exclusion:document.querySelector('.run-exclusion .summary-text')?.textContent||'',
      step:document.querySelector('.steps a.row .state').textContent.trim(),log:document.querySelector('h2').textContent,
+     holds:[...document.querySelectorAll('main .toolbar span')].map(node=>node.textContent).filter(text=>text.startsWith('Step ')),
+     reasons:[...document.querySelectorAll('.steps a.row .state')].map(node=>node.textContent.trim()),
      rows:[...document.querySelectorAll('.steps a.row')].map(row=>({height:row.getBoundingClientRect().height,cells:[...row.children].map(node=>node.getBoundingClientRect().height)})),
      overflow:document.documentElement.scrollWidth>innerWidth});
     window.holdRefreshes=[];window.holdReads=0;window.holdPrompts=[];
@@ -43,8 +45,11 @@ export async function holdRelease() {
     return {...holdSnapshot(),reads:holdReads,prompts:holdPrompts,refreshes:holdRefreshes};
    })()`));
    check(after.reads===1,'release needed more than one refresh '+JSON.stringify(after));
-   check(!after.reason.includes('held')&&after.step===(phase==='step'?'failed':'running')&&after.log==='release-cli · '+(phase==='step'?'failed':'running')&&after.exclusion==='hold cycle closed · [0].release-cli','header and step did not drop held together '+JSON.stringify(after));
-   check(after.refreshes.every(value=>value.step==='held'?value.reason.endsWith('held for debugging'):!value.reason.includes('held')),'refresh exposed conflicting hold states '+JSON.stringify(after));
+   if(phase==='sibling') {
+    check(after.reason.endsWith('held for debugging')&&after.exclusion==='held · [1].still-held'&&after.reasons.join(',')==='running,held','header did not follow live sibling '+JSON.stringify(after));
+    check(after.holds.length===1&&after.holds[0].startsWith('Step [1].still-held:')&&!after.holds[0].includes('unknown'),'released hold remained listed '+JSON.stringify(after));
+   } else check(!after.reason.includes('held')&&after.step===(phase==='step'?'failed':'running')&&after.log==='release-cli · '+(phase==='step'?'failed':'running')&&after.exclusion==='hold cycle closed · [0].release-cli','header and step did not drop held together '+JSON.stringify(after));
+   if(phase!=='sibling')check(after.refreshes.every(value=>value.step==='held'?value.reason.endsWith('held for debugging'):!value.reason.includes('held')),'refresh exposed conflicting hold states '+JSON.stringify(after));
    check(external?after.prompts.length===0:after.prompts.length===1&&after.prompts[0].startsWith('Category:'),'release category prompt not stubbed '+JSON.stringify(after.prompts));
    const requests=client.requests.slice(mark).filter(request=>request.path==='/mcp').map(request=>JSON.parse(request.body).params).filter(params=>params.name==='run_hold_abandon');
    check(requests.length===1&&requests[0].arguments.category==='other'&&requests[0].arguments.step==='[0].release-cli','release did not send category and exact step');

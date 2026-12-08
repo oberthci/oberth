@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/actor"
@@ -22,6 +23,8 @@ import (
 
 func holdReleaseExample(t *testing.T) http.Handler {
 	id, path := strings.Repeat("e", 32), "[0].release-cli"
+	sibling := os.Getenv("OBERTH_UI_HOLD_PHASE") == "sibling"
+	var released atomic.Bool
 	store := statefake.WithMoving(statefake.NewRuns(testNow))
 	store.SeedRepository(stateport.Repository{ID: 1, Upstream: "origin", Name: "web", Canonical: "origin/team/web"})
 	store.SeedRun(stateport.Run{RepositoryID: 1, HasAdmission: true,
@@ -31,7 +34,14 @@ func holdReleaseExample(t *testing.T) http.Handler {
 	step := stepmodel.RunStep{Path: path, Name: "release-cli", Status: stepmodel.StepRunning,
 		Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: "workflow-uid"},
 		Attempts:   []stepmodel.StepAttempt{{NodeID: "node", PodName: "pod", Status: stepmodel.StepRunning}}}
-	store.SeedSteps(id, []stepmodel.RunStep{step})
+	steps := []stepmodel.RunStep{step}
+	if sibling {
+		other := step.Clone()
+		other.Path, other.Name = "[1].still-held", "still-held"
+		other.Attempts[0].NodeID, other.Attempts[0].PodName = "other", "other-pod"
+		steps = append(steps, other)
+	}
+	store.SeedSteps(id, steps)
 	hold := model.LiveHold{HeldNotice: model.HeldNotice{RunID: id, Step: path, NodeID: "node", PodUID: "pod-uid", Generation: 1, HeldSince: testNow(), TTLSeconds: 1200}, PodName: "pod", State: "held", Actionable: true, RemainingMS: 600000}
 	r, err := store.Run(t.Context(), id)
 	if err != nil {
@@ -46,9 +56,20 @@ func holdReleaseExample(t *testing.T) http.Handler {
 		c.Authority = contracttest.AuthorityFuncs{CurrentFunc: func(_ context.Context, a actor.Actor) (actor.Actor, error) { return a, nil }, KeyPolicyFunc: func(context.Context, actor.Actor) (service.KeyPolicy, error) { return service.KeyPolicy{}, nil }}
 		// Native completion can precede the cached helper observation after release.
 		c.Holds = contracttest.HoldExecFuncs{ListFunc: func(context.Context, stateport.Run) ([]model.LiveHold, error) {
-			return []model.LiveHold{hold}, nil
+			rows := []model.LiveHold{hold}
+			if sibling {
+				other := hold
+				other.Step, other.NodeID, other.PodUID, other.PodName = "[1].still-held", "other", "other-pod-uid", "other-pod"
+				if released.Load() {
+					rows[0].AvailabilityUnknown, rows[0].Generation = true, 0
+				}
+				rows = append(rows, other)
+			}
+			return rows, nil
 		}, AbandonFunc: func(ctx context.Context, r stateport.Run, _ model.LiveHold) error {
 			switch os.Getenv("OBERTH_UI_HOLD_PHASE") {
+			case "sibling":
+				released.Store(true)
 			case "linger": // Cycle closes before the helper exits.
 			case "terminal": // Run completes before the cached step and helper update.
 				current, err := store.Run(ctx, r.ID)

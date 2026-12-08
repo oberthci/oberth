@@ -51,6 +51,7 @@ func checkHoldReleaseCompletion(t *testing.T, f RunFixture) {
 		t.Fatal("duplicate completion wrote again")
 	}
 	checkReleasedHoldScope(t, p, r)
+	checkReleaseReadScope(t, f, r, q)
 	q.Revision, q.Cycle.Operation = r.Revision, "abandon"
 	err = moving(t, f).Assist(t.Context(), stateport.Action{Actor: "operator"}, q)
 	if publicerr.Classify(err).Reason() != "hold already released" {
@@ -89,6 +90,36 @@ func checkReleasedHoldScope(t *testing.T, p holdReleaseReader, r stateport.Run) 
 		mustRun(t, err)
 		if got != (name == "exact" || name == "implicit step") {
 			t.Fatal("completion diagnostic crossed scope", name, got)
+		}
+	}
+}
+
+func checkReleaseReadScope(t *testing.T, f RunFixture, r stateport.Run, q stateport.HoldAction) {
+	p := f.Port.(holdReleaseReader)
+	for _, field := range []string{"unknown generation", "next generation", "workflow", "pod", "node", "run"} {
+		other := q
+		change := *q.Cycle
+		other.Cycle = &change
+		change.Generation = 0
+		switch field {
+		case "next generation":
+			change.Generation = 2
+		case "workflow":
+			change.NativeUID += "-other"
+		case "pod":
+			other.PodUID += "-other"
+		case "node":
+			other.NodeID += "-other"
+		case "run":
+			other.RunID += "-other"
+		}
+		got, err := p.HoldRelease(t.Context(), other)
+		mustRun(t, err)
+		if (got == "released") != (field == "unknown generation") {
+			t.Error("release read crossed native scope", field, got)
+		}
+		if field == "unknown generation" {
+			requireCycleRefusal(t, f, r, other)
 		}
 	}
 }

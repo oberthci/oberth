@@ -39,7 +39,7 @@ func releaseAudit(row model.AuditAction, q stateport.HoldAction) (stateport.Hold
 	if !ok {
 		return a, false
 	}
-	return a, a.NodeID == q.NodeID && a.PodUID == q.PodUID && a.Cycle.NativeUID == q.Cycle.NativeUID && a.Cycle.Generation == q.Cycle.Generation
+	return a, a.NodeID == q.NodeID && a.PodUID == q.PodUID && a.Cycle.NativeUID == q.Cycle.NativeUID && (q.Cycle.Generation == 0 || a.Cycle.Generation == q.Cycle.Generation)
 }
 
 func (m *runMemory) applyHoldCycle(r *stateport.Run, actor string, q stateport.HoldAction) error {
