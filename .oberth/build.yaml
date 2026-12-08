@@ -31,7 +31,7 @@ spec:
         - {name: GOMAXPROCS, value: '6'}
         - {name: GOFLAGS, value: '-mod=readonly -buildvcs=false -p=2'}
         - {name: GOCACHE, value: /cache/build}
-        - {name: GOMODCACHE, value: /cache-seed/modules}
+        - {name: GOMODCACHE, value: /cache/modules}
         - {name: GOTMPDIR, value: /cache/tmp}
         - {name: RELEASE_BASE, value: /work/shared/base-image}
         - {name: RELEASE_DIR, value: /work/shared/dist}
@@ -68,7 +68,7 @@ spec:
             plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}', configuration: '{"version":1,"kind":"main"}'}
       container:
         volumeMounts:
-          - {name: seed, mountPath: /cache-seed, readOnly: true}
+          - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
         resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
         command: [bash, -ec]
         args:
@@ -105,7 +105,7 @@ spec:
             capabilities: {drop: [ALL]}
       container:
         volumeMounts:
-          - {name: seed, mountPath: /cache-seed, readOnly: true}
+          - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
         resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
         command: [bash, -ec]
         args:
@@ -130,7 +130,7 @@ spec:
         # A credential-bearing Pod must never write the public build cache, even after its users.
         # Keep a separate per-run claim; /cache overrides the path in templateDefaults.
         volumeMounts:
-          - {name: seed, mountPath: /cache-seed, readOnly: true}
+          - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
           - {name: lint-cache, mountPath: /cache}
           - {name: lint-tmp, mountPath: /tmp}
           # Guards read the built executable here; temporary writes stay in the Pod's emptyDir.
@@ -151,7 +151,7 @@ spec:
         artifacts: *source-artifacts
       container:
         volumeMounts:
-          - {name: seed, mountPath: /cache-seed, readOnly: true}
+          - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
         command: [bash, hack/prepare-base.sh]
         resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
     # Only these two unarmed Pods write the shared, nonsecret seed.
@@ -159,6 +159,7 @@ spec:
       inputs:
         artifacts: *source-artifacts
       container:
+        env: [{name: GOMODCACHE, value: /cache-seed/modules}]
         command: [bash, -ec]
         args:
           - |
@@ -168,6 +169,11 @@ spec:
             cp -R /cache-seed/build/. /lint-cache/build/
             go mod download
             go -C test/ordering mod download
+            go -C test/walk/fixture mod download
+            native=$(go list -m -json github.com/argoproj/argo-workflows/v4 | python3 -c 'import json,sys; print(json.load(sys.stdin)["Dir"])')
+            cp "$native/go.mod" /cache/tmp/argo.mod
+            cp "$native/go.sum" /cache/tmp/argo.sum
+            go mod download -modfile=/cache/tmp/argo.mod
             for modfile in hack/tools/go.mod hack/tools/crane.mod hack/tools/deadcode.mod; do
               go mod download -modfile="$modfile"
             done

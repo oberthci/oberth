@@ -26,7 +26,7 @@ spec:
         - {name: GOMAXPROCS, value: '6'}
         - {name: GOFLAGS, value: '-mod=readonly -buildvcs=false -p=2'}
         - {name: GOCACHE, value: /cache/build}
-        - {name: GOMODCACHE, value: /cache-seed/modules}
+        - {name: GOMODCACHE, value: /cache/modules}
         - {name: GOTMPDIR, value: /cache/tmp}
         - {name: RELEASE_BASE, value: /work/shared/base-image}
         - {name: RELEASE_DIR, value: /work/shared/dist}
@@ -62,7 +62,7 @@ spec:
             plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}', configuration: '{"version":1,"kind":"main"}'}
       container:
         volumeMounts:
-          - {name: seed, mountPath: /cache-seed, readOnly: true}
+          - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
         command: [bash, hack/prepare-base.sh]
         resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
     - name: release-bytes-build
@@ -70,7 +70,7 @@ spec:
         artifacts: *source-artifacts
       container:
         volumeMounts:
-          - {name: seed, mountPath: /cache-seed, readOnly: true}
+          - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
         resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
         command: [bash, -ec]
         args:
@@ -83,6 +83,7 @@ spec:
       inputs:
         artifacts: *source-artifacts
       container:
+        env: [{name: GOMODCACHE, value: /cache-seed/modules}]
         command: [bash, -ec]
         args:
           - |

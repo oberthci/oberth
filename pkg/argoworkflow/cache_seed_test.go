@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,7 +36,11 @@ func assertSeedReaders(t *testing.T, w *wf.Workflow) {
 		}
 		wantReadonly := template.Name != "cache-warm" && template.Name != "cache-save"
 		mount := cacheSeedMount(t, effective.Container, "seed")
-		if mount.MountPath != "/cache-seed" || mount.ReadOnly != wantReadonly {
+		path, subpath := "/cache-seed", ""
+		if slices.Contains([]string{"go", "store-check", "lint-and-guards-pass", "prepare-base", "release-bytes-build"}, template.Name) {
+			path, subpath = "/cache/modules", "modules"
+		}
+		if mount.MountPath != path || mount.SubPath != subpath || mount.ReadOnly != wantReadonly {
 			t.Fatal("shared seed writers must finish outside holds", template.Name, mount)
 		}
 		if wantReadonly {
@@ -86,7 +91,7 @@ func TestOwnCacheSeedCommands(t *testing.T) {
 			dir := cacheSeedFixture(t)
 			assertSeedRoundTrip(t, w, dir)
 			assertPrivateLintSeed(t, file, dir)
-			assertSeedDownloads(t, dir)
+			assertSeedDownloads(t, file, dir)
 		})
 	}
 }
@@ -94,17 +99,22 @@ func TestOwnCacheSeedCommands(t *testing.T) {
 func cacheSeedFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, leaf := range []string{"cache/build", "seed/build", "lint", "bin"} {
+	for _, leaf := range []string{"cache/build", "seed/build", "lint", "bin", "native"} {
 		if err := os.MkdirAll(filepath.Join(dir, leaf), 0755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "bin/go"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$DOWNLOAD_LOG\"\n"), 0755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "bin/go"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$DOWNLOAD_LOG\"\nif [ \"$*\" = 'list -m -json github.com/argoproj/argo-workflows/v4' ]; then printf '{\"Dir\":\"%s\"}\\n' \"$NATIVE_MODULE\"; fi\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := os.WriteFile(filepath.Join(dir, "seed/build/existing"), []byte("existing warm cache"), 0644); err != nil {
 		t.Fatal(err)
+	}
+	for _, name := range []string{"go.mod", "go.sum"} {
+		if err := os.WriteFile(filepath.Join(dir, "native", name), []byte("pinned native module"), 0644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return dir
 }
@@ -154,11 +164,14 @@ func assertPrivateLintSeed(t *testing.T, file, dir string) {
 	}
 }
 
-func assertSeedDownloads(t *testing.T, dir string) {
+func assertSeedDownloads(t *testing.T, file, dir string) {
 	t.Helper()
 	log, err := os.ReadFile(filepath.Join(dir, "downloads"))
 	if err != nil || !strings.Contains(string(log), "mod download") || strings.Contains(string(log), "-mod=mod") {
 		t.Fatal("module preparation missing or changes readonly policy", string(log), err)
+	}
+	if file == "build" && (!strings.Contains(string(log), "list -m -json github.com/argoproj/argo-workflows/v4") || !strings.Contains(string(log), "/argo.mod") || !strings.Contains(string(log), "-C test/walk/fixture mod download")) {
+		t.Fatal("native controller and nested module closures must be prepared", string(log))
 	}
 }
 
@@ -195,7 +208,7 @@ func assertSeedModuleDirectory(t *testing.T, container *core.Container) {
 	for _, variable := range container.Env {
 		env[variable.Name] = variable.Value
 	}
-	if env["GOMODCACHE"] != "/cache-seed/modules" || !strings.Contains(env["GOFLAGS"], "-mod=readonly") || strings.Contains(env["GOFLAGS"], "-mod=mod") {
+	if env["GOMODCACHE"] != "/cache/modules" || !strings.Contains(env["GOFLAGS"], "-mod=readonly") || strings.Contains(env["GOFLAGS"], "-mod=mod") {
 		t.Fatal("Go must read the prepared module seed without changing module policy", env["GOMODCACHE"], env["GOFLAGS"])
 	}
 }
@@ -213,7 +226,7 @@ func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) {
 	}
 	command := exec.CommandContext(t.Context(), step.Container.Command[0], args...)
 	command.Dir = "../.."
-	command.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "DOWNLOAD_LOG="+filepath.Join(dir, "downloads"))
+	command.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "DOWNLOAD_LOG="+filepath.Join(dir, "downloads"), "NATIVE_MODULE="+filepath.Join(dir, "native"))
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("%s: %v\n%s", name, err, output)
 	}
