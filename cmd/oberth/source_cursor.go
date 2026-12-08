@@ -19,6 +19,10 @@ func (s *sourceSession) prepare(ctx context.Context, read sourceRead, open func(
 	s.timer.Reset(time.Minute)
 	if read.entry.SourceGeneration > s.generation && (read.args.SourceGeneration == nil || *read.args.SourceGeneration == s.generation) {
 		s.closeInput()
+		if s.prefixChanged {
+			s.generation, s.reset = read.entry.SourceGeneration, true
+			return sourceChanged(false)
+		}
 		s.eof, s.final = true, true
 		if *read.args.SourceOffset < s.offset+int64(len(s.buffer)) {
 			return nil
@@ -68,7 +72,7 @@ func (s *sourceSession) refreshInput(ctx context.Context, read sourceRead, open 
 	if read.args.SourceStopped && !s.final {
 		return s.reopen(ctx, open, true)
 	}
-	if s.eof && !s.final && read.entry.SourceBytes > s.archiveBytes {
+	if s.eof && !s.final && read.entry.SourceBytes > s.archiveBytes && bytes.IndexByte(s.buffer, '\n') < 0 {
 		s.archiveBytes = read.entry.SourceBytes
 		return s.reopen(ctx, open, false)
 	}

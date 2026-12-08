@@ -1,0 +1,83 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"strings"
+	"testing"
+	"testing/synctest"
+
+	"github.com/oberthci/oberth/internal/publicerr"
+)
+
+func TestRecordedRotationRejectsUnverifiedPendingBytes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var sessions sourceSessions
+		defer sessions.closeRun("")
+		read := testSourceRead()
+		prefix := "verified\n"
+		read.entry.SourceBytes = int64(len(prefix))
+		read.entry.SourceSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(prefix)))
+		read.args.SourceOffset = new(int64(len(prefix)))
+		source := &closeReleasedSource{closed: make(chan struct{})}
+		open := func(context.Context, bool) (io.ReadCloser, error) { return source, nil }
+		session, err := sessions.session(liveLogContext(t), read, open)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err := session.page(liveLogContext(t), read, open)
+		if err != nil || first.Content != "" {
+			t.Fatal(first, err)
+		}
+		read.args.SourceUID, read.args.SourceOffset, read.args.SourceGeneration = first.Meta.SourceUID, new(first.Meta.SourceOffset), new(first.Meta.FollowGeneration)
+		read.entry.SourceGeneration = 1
+		page, err := session.page(liveLogContext(t), read, open)
+		if err == nil || publicerr.Classify(err).ID != "log_source_changed" || page.Content != "" {
+			t.Fatal("rotation emitted an unverified pending prefix", page.Content, err)
+		}
+	})
+}
+
+type closeReleasedSource struct{ closed chan struct{} }
+
+func (s *closeReleasedSource) Read(p []byte) (int, error) {
+	<-s.closed
+	return copy(p, "changed!\nunverified\n"), io.EOF
+}
+func (s *closeReleasedSource) Close() error { close(s.closed); return nil }
+
+func TestEOFCheckpointDrainsOwnedLinesBeforeReconnecting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var sessions sourceSessions
+		defer sessions.closeRun("")
+		read := testSourceRead()
+		read.args.Limit = new(1)
+		text, opens := "first\nsecond\n", 0
+		open := func(context.Context, bool) (io.ReadCloser, error) {
+			opens++
+			return io.NopCloser(strings.NewReader(text)), nil
+		}
+		session, err := sessions.session(liveLogContext(t), read, open)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err := session.page(liveLogContext(t), read, open)
+		if err != nil || first.Content != "first\n" {
+			t.Fatal(first, err)
+		}
+		read.args.SourceUID, read.args.SourceOffset, read.args.SourceGeneration = first.Meta.SourceUID, new(first.Meta.SourceOffset), new(first.Meta.FollowGeneration)
+		text += "third\n"
+		read.entry.SourceBytes = int64(len(text))
+		second, err := session.page(liveLogContext(t), read, open)
+		if err != nil || second.Content != "second\n" || opens != 1 {
+			t.Fatal("checkpoint reconnected before draining owned line", second, err, opens)
+		}
+		read.args.SourceOffset = new(second.Meta.SourceOffset)
+		third, err := session.page(liveLogContext(t), read, open)
+		if err != nil || third.Content != "third\n" || opens != 2 {
+			t.Fatal("checkpoint lost new output", third, err, opens)
+		}
+	})
+}
