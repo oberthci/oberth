@@ -12,28 +12,37 @@ import (
 func failureEvidenceAddsDetail(evidence string, facts []stepmodel.FailureFact) bool {
 	redundant := redundantFailureText(facts)
 	for _, line := range strings.Split(strings.TrimSpace(evidence), "\n") {
-		if line == "" {
-			continue
-		}
-		source, text, ok := strings.Cut(line, ": ")
-		if !ok {
-			return true
-		}
-		switch source {
-		case "Workflow", "Workflow node", "Pod":
-		default:
-			if !strings.HasPrefix(source, "Container ") {
-				return true
-			}
-		}
-		if source == "Pod" && text == "Failed" && len(facts) != 0 {
-			continue
-		}
-		if !redundant[text] {
+		if failureLineAddsDetail(line, evidence, redundant) {
 			return true
 		}
 	}
 	return false
+}
+
+func failureLineAddsDetail(line, evidence string, redundant map[string]bool) bool {
+	if line == "" {
+		return false
+	}
+	source, text, ok := strings.Cut(line, ": ")
+	if !ok {
+		return true
+	}
+	switch source {
+	case "Pod":
+		if text == "Failed" && len(redundant) != 0 {
+			return false
+		}
+	case "Workflow", "Workflow node":
+		container, message, framed := strings.Cut(text, ": ")
+		if framed && strings.Contains("\n"+evidence, "\nContainer "+container+": ") {
+			text = message
+		}
+	default:
+		if !strings.HasPrefix(source, "Container ") {
+			return true
+		}
+	}
+	return !redundant[text]
 }
 
 func redundantFailureText(facts []stepmodel.FailureFact) map[string]bool {
