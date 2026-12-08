@@ -254,10 +254,17 @@ class CheckFlow(unittest.TestCase):
         directory, env = self.fixture()
         for sibling in ("go", "ui"):
             (directory / sibling).touch()
+        env["OBERTH_CLI"] = "/caller/stale-cli"
         result = subprocess.run(["bash", "hack/check.sh", "auxiliary"], cwd=directory,
                                 env=env, text=True, capture_output=True, timeout=30)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         events = [json.loads(row) for row in (directory / "events").read_text().splitlines()]
+        builds = [event for event in events if event["stage"] == "product"]
+        self.assertEqual(1, len(builds), "auxiliary must rebuild the current product")
+        product = builds[0]["OBERTH_CLI"]
+        self.assertNotEqual(env["OBERTH_CLI"], product)
+        self.assertTrue(all(event["OBERTH_CLI"] == product for event in events))
+        self.assertFalse(Path(product).exists(), "auxiliary product survived cleanup")
         self.assertEqual(4, sum(event["stage"] == "vet" for event in events))
         for suite in ("test_history.py", "test_gate.py", "test_ui.py", "test_docs.py", "test_check*.py"):
             self.assertEqual(1, sum(suite in event["args"] for event in events), suite)

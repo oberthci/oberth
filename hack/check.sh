@@ -189,7 +189,7 @@ case ${1:-check} in
     lint) lint ;;
     lint-selftest) run python3 -I hack/test_lint.py ;;
     guards) guards ;;
-    auxiliary) vet; python_tests; plan_tests ;;
+    auxiliary) init_check; lane go build_cli; lane vet vet; lane python python_tests; lane plans plan_tests ;;
     check)
         init_check
         lane parity run python3 -I hack/plans/parity.py --check
