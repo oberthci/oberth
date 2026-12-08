@@ -19,7 +19,7 @@ import (
 func TestOberthArtifactMirrors(t *testing.T) {
 	t.Setenv("INFORMER_WRITE_BACK", "true")
 	files, err := filepath.Glob(filepath.Join(os.Getenv("OBERTH_ARTIFACT_MIRROR_CASES"), "*.json"))
-	if err != nil || len(files) != 36 {
+	if err != nil || len(files) != 40 {
 		t.Fatal("artifact oracle cases missing", len(files), err)
 	}
 	for _, file := range files {

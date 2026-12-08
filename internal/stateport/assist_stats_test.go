@@ -21,7 +21,7 @@ func TestAssistStatsSharedStorageBuckets(t *testing.T) {
 		{HoldAudit: HoldAudit{RefusalReason: "shared storage"}},
 		{HoldAudit: HoldAudit{RefusalReason: "native deadline too soon"}},
 	}}}
-	c, repos := AggregateAssistStats(facts)
+	c, repos := aggregateStats(t, facts)
 	want := []model.AssistReasonCount{{Reason: "not armed: reads a secret", Count: 1}, {Reason: "not armed: shared storage", Count: 2}}
 	if !reflect.DeepEqual(c.NotOfferedReasons, want) || c.HoldsNotOffered != 3 || c.AssistedFailedRuns != 1 {
 		t.Fatal("not-offered buckets changed counts or split shared storage", c)

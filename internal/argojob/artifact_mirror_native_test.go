@@ -20,7 +20,7 @@ import (
 func TestArtifactMirrorNative(t *testing.T) {
 	directory := t.TempDir()
 	for _, kind := range []string{"container", "script"} {
-		for _, shape := range []string{"artifacts", "private mirror", "private init mirror", "readonly mirror", "readonly claim mirror", "shared mirror", "shared init mirror", "source mirror", "source shared mirror", "claim mirror", "sidecar writer", "optional", "volume", "remount", "unknown", "secret", "output secret", "archive secret"} {
+		for _, shape := range []string{"artifacts", "private mirror", "private init mirror", "readonly mirror", "readonly claim mirror", "shared mirror", "shared init mirror", "source mirror", "source shared mirror", "source mixed shared mirror", "source mixed readonly mirror", "claim mirror", "sidecar writer", "optional", "volume", "remount", "unknown", "secret", "output secret", "archive secret"} {
 			w, refusal := artifactMirrorWorkflow(kind, shape)
 			document, err := json.Marshal(w)
 			compositionOK(t, err)
@@ -59,7 +59,11 @@ func artifactMirrorWorkflow(kind, shape string) (*wf.Workflow, string) {
 	}
 	leaf.Outputs.Artifacts = []wf.Artifact{{Name: "result", Path: "/tmp/result", ArtifactLocation: wf.ArtifactLocation{S3: &wf.S3Artifact{S3Bucket: wf.S3Bucket{Bucket: "results"}, Key: "result"}}}}
 	if strings.HasPrefix(shape, "source ") {
+		inputs := leaf.Inputs.Artifacts
 		leaf.Inputs = fixtureWorkflow("definition-probe").Spec.Templates[0].Inputs
+		if strings.HasPrefix(shape, "source mixed ") {
+			leaf.Inputs.Artifacts = append(leaf.Inputs.Artifacts, inputs...)
+		}
 	}
 	main := leaf.Container
 	if leaf.Script != nil {
@@ -70,7 +74,7 @@ func artifactMirrorWorkflow(kind, shape string) (*wf.Workflow, string) {
 	switch shape {
 	case "artifacts":
 		return w, refusal
-	case "readonly mirror", "readonly claim mirror", "shared mirror", "shared init mirror", "source shared mirror", "claim mirror", "sidecar writer":
+	case "readonly mirror", "readonly claim mirror", "shared mirror", "shared init mirror", "source shared mirror", "source mixed shared mirror", "source mixed readonly mirror", "claim mirror", "sidecar writer":
 		refusal = artifactMirrorStorage(w, main, &mirror, shape)
 	case "optional":
 		leaf.Inputs.Artifacts[1].Optional = true
@@ -100,7 +104,7 @@ func artifactMirrorWorkflow(kind, shape string) (*wf.Workflow, string) {
 
 func artifactMirrorStorage(w *wf.Workflow, main *core.Container, mirror *wf.UserContainer, shape string) string {
 	w.Spec.Volumes = []core.Volume{{Name: "cache", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "build-cache", ReadOnly: shape == "readonly claim mirror"}}}}
-	main.VolumeMounts = []core.VolumeMount{{Name: "cache", MountPath: "/cache", ReadOnly: shape == "readonly mirror" || shape == "sidecar writer"}}
+	main.VolumeMounts = []core.VolumeMount{{Name: "cache", MountPath: "/cache", ReadOnly: shape == "readonly mirror" || shape == "source mixed readonly mirror" || shape == "sidecar writer"}}
 	if shape == "claim mirror" {
 		w.Spec.Volumes = nil
 		w.Spec.VolumeClaimTemplates = []core.PersistentVolumeClaim{{ObjectMeta: meta.ObjectMeta{Name: "cache"}, Spec: core.PersistentVolumeClaimSpec{AccessModes: []core.PersistentVolumeAccessMode{core.ReadWriteOnce}, Resources: core.VolumeResourceRequirements{Requests: core.ResourceList{core.ResourceStorage: resource.MustParse("1Gi")}}}}}
@@ -108,7 +112,7 @@ func artifactMirrorStorage(w *wf.Workflow, main *core.Container, mirror *wf.User
 	if shape == "sidecar writer" {
 		mirror.VolumeMounts = []core.VolumeMount{{Name: "cache", MountPath: "/writer"}}
 	}
-	if shape == "readonly mirror" || shape == "readonly claim mirror" || shape == "claim mirror" {
+	if shape == "readonly mirror" || shape == "source mixed readonly mirror" || shape == "readonly claim mirror" || shape == "claim mirror" {
 		return ""
 	}
 	return "shared storage"
