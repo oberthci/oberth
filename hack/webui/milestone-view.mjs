@@ -5,7 +5,8 @@ import {workspaceFixture, workspaceInjection} from './workspace-fixture.mjs';
 export async function milestoneView(client) {
  const fixture = workspaceFixture(), counts = {open: 0, closed: 2}, updated_at = '2026-11-16T20:20:00Z';
  fixture.milestones = [{id: 7, title: 'Release <ready>', state: 'open', kind: 'milestone', updated_at, counts},
-  {id: 8, title: 'Next release', state: 'open', kind: 'milestone', updated_at, counts: {open: 1, closed: 0}}];
+  {id: 8, title: 'Next release', state: 'open', kind: 'milestone', updated_at, counts: {open: 1, closed: 0}},
+  {id: 9, title: 'Child', milestone: 7, state: 'open', kind: 'milestone', updated_at, counts: {open: 0, closed: 0}}];
  fixture.issues = fixture.issues.slice(0, 3).map((issue, i) => ({...issue, milestone: i < 2 ? 7 : 8, state: i < 2 ? 'closed' : 'open'}));
  fixture.counts = {open: 1, closed: 2}; fixture.unassigned = {open: 0, closed: 0};
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source: `window.alert=()=>{};window.confirm=()=>true;window.prompt=()=>null;` + workspaceInjection(fixture)});
@@ -93,7 +94,8 @@ export async function milestoneView(client) {
    delete workspaceData.milestones[0].counts;
    [...document.querySelectorAll('button')].find(button=>button.textContent==='Reload').click();
   })`));
-  check(await client.evaluate(`!document.querySelector('.milestone-row[href*="milestone=7"]') && ![...document.querySelector('.milestone-picker').options].some(option=>new URL(option.value,location.href).searchParams.get('milestone')==='7')`), 'closed milestone remains among named choices');
+  check(await client.evaluate(`!document.querySelector('.milestone-row[href*="milestone=7"]')`), 'closed milestone remains among named choices');
+  check(await client.evaluate(`JSON.stringify([...document.querySelectorAll('.milestone-row')].slice(3).map(row=>row.firstElementChild.textContent))===JSON.stringify(['Child','Next release'])`), 'closed parent reordered open sidebar milestones');
   // The stub supplies the same existing state to the ordinary closed-milestone list.
   await deadline('select closed milestones', () => client.evaluate(`new Promise(resolve=>{
    const observer=new MutationObserver(()=>{if(document.querySelector('.issues a.row[data-key="7"]')){observer.disconnect();resolve();}});

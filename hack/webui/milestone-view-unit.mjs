@@ -27,7 +27,7 @@ async function screen(search = '', {open = 0, closed = 2, state = 'open'} = {}) 
  box.readIssuePage = async choice => {
   reads.push({...choice});
   const issues = Array.from({length: choice.state === 'closed' ? closed : open}, (_, i) => box.workspaceIssue({id: 20 + i, title: 'Delivered', state: choice.state || 'open', milestone: i ? 8 : 7, updated_at: '2026-11-16T20:20:00Z'}));
-  return {issues, milestones: [milestone, child], counts: {open, closed}, allCounts: {open, closed}, unassigned: {}, total: issues.length, offset: 0};
+  return {issues, milestones: [milestone, child, {id: 9, title: 'Next', state: 'open', counts: {open: 1, closed: 0}}], counts: {open, closed}, allCounts: {open, closed}, unassigned: {}, total: issues.length, offset: 0};
  };
  const view = {controller: new AbortController()};
  box.issuesScreen(view); await view.read();
@@ -81,6 +81,20 @@ test('6 finished milestones leave named choices only after their existing state 
  for (const state of ['open', 'closed']) {
   const {nodes} = await screen('?milestone=7&state=closed', {state});
   assert.equal(nodes(hasClass('milestone-row')).some(row => row.children[0].textContent === 'Release <ready>'), state === 'open');
-  assert.equal(nodes(node => node.tag === 'option').some(row => row.textContent === 'Release <ready>'), state === 'open');
+  assert.equal(nodes(node => node.tag === 'option' && node.attrs.selected === '')[0]?.textContent, 'Release <ready>');
  }
+});
+test('7 picker selection and closed option scope stay accurate in every view', async () => {
+ for (const [search, title] of [['', 'All open issues'], ['?unassigned=true', 'No milestone'], ['?kind=milestone&state=closed', 'Closed milestones'], ['?milestone=8', '  › Child'], ['?milestone=7&state=closed', 'Release <ready>']]) {
+  const {nodes} = await screen(search, {state:'closed',open:1});
+  const options = nodes(node => node.tag === 'option'), selected = options.filter(node => node.attrs.selected === '');
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0].textContent, title);
+  assert.equal(options.some(node => node.textContent === 'Release <ready>'), search.includes('milestone=7'));
+ }
+});
+test('8 closed parent selection preserves open sidebar ordering and released picker ordering', async () => {
+ const {nodes} = await screen('?milestone=7&state=closed', {state:'closed'});
+ assert.deepEqual(nodes(hasClass('milestone-row')).slice(3).map(row => row.children[0].textContent), ['Child', 'Next']);
+ assert.deepEqual(nodes(node => node.tag === 'option').slice(3).map(row => row.textContent), ['Next', 'Release <ready>', '  › Child']);
 });
