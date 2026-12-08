@@ -17,10 +17,11 @@ spec:
       spec:
         accessModes: [ReadWriteOnce]
         resources: {requests: {storage: 20Gi}}
+    # Allow the public seed plus the private linter cache budget.
     - metadata: {name: lint-cache}
       spec:
         accessModes: [ReadWriteOnce]
-        resources: {requests: {storage: 10Gi}}
+        resources: {requests: {storage: 30Gi}}
   volumes:
     - {name: seed, persistentVolumeClaim: {claimName: build-cache}}
   templateDefaults:

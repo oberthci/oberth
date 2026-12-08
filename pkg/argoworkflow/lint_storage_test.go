@@ -37,6 +37,7 @@ func TestBuildLintStorageIsIsolated(t *testing.T) {
 	if !privateCache || volumes["lint-cache"].PersistentVolumeClaim != nil {
 		t.Fatal("lint must use a separate per-run cache claim")
 	}
+	assertLintCacheCapacity(t, wf.Spec.VolumeClaimTemplates)
 	scratch := volumes["lint-tmp"]
 	if scratch.EmptyDir == nil {
 		t.Fatal("lint scratch must disappear with its Pod", scratch)
@@ -74,5 +75,16 @@ func assertLintDirectories(t *testing.T, container *core.Container) {
 		if env[name] != path {
 			t.Fatal("lint temporary files and persistent caches overlap", name, env[name])
 		}
+	}
+}
+
+func assertLintCacheCapacity(t *testing.T, claims []core.PersistentVolumeClaim) {
+	t.Helper()
+	capacity := map[string]int64{}
+	for _, claim := range claims {
+		capacity[claim.Name] = claim.Spec.Resources.Requests.Storage().Value()
+	}
+	if capacity["lint-cache"]-capacity["cache"] < 10<<30 {
+		t.Fatal("lint cache must fit the public seed and its private cache budget", capacity)
 	}
 }
