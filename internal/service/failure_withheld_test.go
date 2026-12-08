@@ -21,6 +21,7 @@ func TestFailureEvidenceWithheldOnlyForAdditionalDetail(t *testing.T) {
 		{"exit1", "Error", "", "Workflow node: Error (exit code 1)\nPod: Failed\nContainer main: Error exit 1", 1, false},
 		{"argo-exit1", "Error", "", "Workflow node: main: Error (exit code 1)\nPod: Failed\nContainer main: Error exit 1", 1, false},
 		{"unknown-prefix", "Error", "", "Workflow node: unrelated: Error (exit code 1)\nContainer main: Error exit 1", 1, true},
+		{"bare-exit1", "Error", "", "Error (exit code 1)", 1, false},
 		{"exit1-no-message", "Error", "", "Container main: Error exit 1", 1, false},
 		{"facts-only", "Error", "", "", 1, false},
 		{"oom", "OOMKilled", "oom", "Container main: OOMKilled exit 137 memory cgroup exceeded RAW_SENTINEL", 137, true},

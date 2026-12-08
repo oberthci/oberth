@@ -12,7 +12,7 @@ import (
 func failureEvidenceAddsDetail(evidence string, facts []stepmodel.FailureFact) bool {
 	redundant := redundantFailureText(facts)
 	for _, line := range strings.Split(strings.TrimSpace(evidence), "\n") {
-		if failureLineAddsDetail(line, evidence, redundant) {
+		if !redundant[line] && failureLineAddsDetail(line, evidence, redundant) {
 			return true
 		}
 	}
