@@ -12,7 +12,7 @@ import (
 func TestForgeRefusalIsShortAndKeepsNativeDetailPrivate(t *testing.T) {
 	native := errors.New("private native output")
 	err := &UnavailableError{Op: "forge", Cause: native}
-	if !errors.Is(err, native) || strings.Contains(err.Error(), "private") || publicerr.Classify(err).Owner() != publicerr.OwnerInvariant {
+	if !errors.Is(err, native) || strings.Contains(err.Error(), "private") || publicerr.Classify(err).Reason() != ForgeReason {
 		t.Fatal(err)
 	}
 	oldest := time.Duration(1<<63 - 1).Round(time.Second).String()

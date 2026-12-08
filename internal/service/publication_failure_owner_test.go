@@ -22,6 +22,8 @@ func TestPublicationFailureUsesOwnerNotUnavailableWrapper(t *testing.T) {
 		{publicerr.New(publicerr.Unavailable, `Store policy "writer" refused`, "Restore the writer policy.", errors.New("secret-SENTINEL")).WithOwner(publicerr.OwnerOperator), false, publicerr.OwnerOperator},
 		{publicerr.New(publicerr.Unavailable, "Forge transport is unavailable", "Read state before retrying.", nil), true, publicerr.OwnerInfrastructure},
 		{errors.New("secret-SENTINEL"), false, publicerr.OwnerInvariant},
+		{&gitport.UnavailableError{Op: "remote"}, true, publicerr.OwnerInfrastructure},
+		{&gitport.UnavailableError{Op: "cache", Cause: errors.New("secret-SENTINEL")}, true, publicerr.OwnerInfrastructure},
 	} {
 		var result stateport.PublicationResult
 		var action stateport.Action

@@ -188,15 +188,10 @@ func (c *Cache) confirmPublication(ctx context.Context, attempt publicationAttem
 		return moved(r, "upstream", actual.ObjectSHA)
 	}
 	if finalRejection(attempt) {
-		return publicationPolicyRefusal(r)
+		detail := rejectedPushLine(attempt.output)
+		return &RefusalError{reason: reasonPublishRefused, remedy: remedyPublishRefused, Detail: detail}
 	}
 	return unavailable("publish confirmation", pushErr)
-}
-
-func publicationPolicyRefusal(r model.Publication) error {
-	reason, _ := publicerr.ObjectReason("Ref", r.Ref, "refused")
-	return &RefusalError{reason: reason, remedy: remedyPublishRefused,
-		Detail: "Forge policy refused " + r.Ref + " in " + r.Repo + ".", owner: publicerr.OwnerOperator}
 }
 func (c *Cache) checkIntent(ctx context.Context, p string, r model.Publication, defaultBranch string) error {
 	if r.ObjectSHA != "" {

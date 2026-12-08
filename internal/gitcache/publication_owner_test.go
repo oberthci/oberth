@@ -9,7 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-func TestPublicationPolicyNamesOwnedRefWithoutNativeValues(t *testing.T) {
+func TestPublicationPolicyKeepsReleasedRefusal(t *testing.T) {
 	p := newPublishFixture(t)
 	hook := filepath.Join(p.f.Bare, "hooks", "pre-receive")
 	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho secret-SENTINEL >&2\nexit 1\n"), 0700); err != nil {
@@ -17,7 +17,7 @@ func TestPublicationPolicyNamesOwnedRefWithoutNativeValues(t *testing.T) {
 	}
 	_, err := p.cache.Publish(t.Context(), p.intent)
 	diagnosed := publicerr.Classify(err)
-	if diagnosed == nil || diagnosed.Owner() != publicerr.OwnerOperator || diagnosed.Retryable() || !strings.Contains(diagnosed.Detail, p.intent.Ref) || strings.Contains(err.Error()+diagnosed.Detail, "SENTINEL") {
-		t.Fatal("publication lost owned ref or policy owner", err, diagnosed)
+	if diagnosed == nil || diagnosed.Code() != publicerr.InvalidInput || diagnosed.Owner() != publicerr.OwnerAuthor || diagnosed.Retryable() || diagnosed.Reason() != "upstream refused push" || diagnosed.Remedy() != "Correct the upstream refusal and try the push again." || !strings.Contains(err.Error(), "upstream refused push") || !strings.Contains(err.Error(), p.intent.Ref) || strings.Contains(err.Error()+diagnosed.Detail, "SENTINEL") {
+		t.Fatal("publication lost released refusal", err, diagnosed)
 	}
 }

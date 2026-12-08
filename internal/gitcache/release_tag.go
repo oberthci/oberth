@@ -108,7 +108,7 @@ func (c *Cache) releaseTagObject(ctx context.Context, p string, r model.Publicat
 	}
 	data, err := c.capture(ctx, command{dir: p, args: []string{"cat-file", "tag", r.ObjectSHA}}, maxReleaseTagBytes)
 	if err != nil {
-		return err
+		return &RefusalError{reason: reasonTagTarget, remedy: remedyTagTarget, Detail: err.Error()}
 	}
 	// Git reads a tag's target from its first two header lines and ignores later ones.
 	lines := strings.SplitN(string(data), "\n", 3)

@@ -230,5 +230,8 @@ func transient(err error) bool {
 	if err == nil {
 		return false
 	}
+	if diagnosed := namedPublicationFailure(err); diagnosed != nil {
+		return diagnosed.Retryable()
+	}
 	return publicerr.Dependency("Publication", err).Retryable()
 }

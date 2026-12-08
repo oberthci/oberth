@@ -160,9 +160,6 @@ func ctxCause(ctx context.Context, err error) error {
 }
 func (c *Client) Close() { c.http.CloseIdleConnections() }
 func refuse(code string, cause error) *publicerr.Error {
-	if code == "connect" && cause != nil && !publicerr.Temporary(cause) {
-		return publicerr.Dependency("Secret store", cause)
-	}
 	message, known := refusalCatalogue()[code]
 	if !known {
 		return publicerr.New(publicerr.Invariant, "Secret store failure is unknown.", "Report the operation and server diagnostics as an Oberth bug.", cause)

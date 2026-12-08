@@ -42,12 +42,12 @@ func TestRefusalConcurrentPublicationIsTemporary(t *testing.T) {
 }
 func TestRefusalSupersededEvidenceKeepsNamedReason(t *testing.T) {
 	e := publicerr.Classify(forgeRefusal(reasonEvidenceChanged, remedyEvidenceChanged, "forge/team/repo", superseded()))
-	if e.Reason() != reasonEvidenceChanged || !e.Retryable() {
+	if e.Code() != publicerr.Unavailable || e.Reason() != reasonEvidenceChanged || !e.Retryable() {
 		t.Fatalf("evidence invalidation lost diagnosis: code=%s owner=%s retryable=%v reason=%q; want=%q", e.Code(), e.Owner(), e.Retryable(), e.Reason(), reasonEvidenceChanged)
 	}
 }
 func TestRefusalUnknownGitFailureRemainsPrivateAndPermanent(t *testing.T) {
-	e := publicerr.Classify(forgeRefusal(reasonForgeFailed, remedyForgeFailed, "forge/team/repo", unavailable("forge", errors.New("private-SENTINEL"))))
+	e := publicerr.Classify(unavailable("git", errors.New("private-SENTINEL")))
 	if e.Owner() != publicerr.OwnerInvariant || e.Retryable() || strings.Contains(e.Error(), "SENTINEL") {
 		t.Fatal(e)
 	}

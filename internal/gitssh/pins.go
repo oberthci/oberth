@@ -98,6 +98,6 @@ func failure(reason string) error {
 	case reasonTransport:
 		return publicerr.New(publicerr.Unavailable, ReasonTransport, "Check the server address, active identity and pinned host key.", nil)
 	default:
-		return publicerr.New(publicerr.InvalidInput, "Git SSH configuration is invalid.", "Check the shim configuration, file permissions, identity and pinned host keys.", nil).WithOwner(publicerr.OwnerOperator)
+		return publicerr.New(publicerr.InvalidInput, "Git SSH configuration is invalid.", "Check the shim configuration, file permissions, identity and pinned host keys.", nil)
 	}
 }

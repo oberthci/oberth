@@ -1,25 +1,21 @@
 package gitcache
 
 import (
-	"strings"
+	"errors"
 	"testing"
 
-	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-func TestForgeRefusalPreservesPolicyDiagnosis(t *testing.T) {
-	cause := publicerr.New(publicerr.Forbidden, `Forge key "build" refused`, "Repair this repository's forge key.", nil)
-	p := publicerr.Classify(forgeRefusal(reasonForgeFailed, remedyForgeFailed, "origin/team/repo", cause))
-	if p.Reason() != cause.Reason() || p.Owner() != publicerr.OwnerOperator || p.Retryable() {
-		t.Fatal("forge wrapper masked policy", p)
-	}
-}
-
-func TestPublicationPolicyCarriesVisibleRefAndOperatorOwner(t *testing.T) {
-	r := model.Publication{Repo: "origin/team/repo", Ref: "refs/heads/build"}
-	p := publicerr.Classify(publicationPolicyRefusal(r))
-	if p.Reason() != `Ref "refs/heads/build" refused` || p.Owner() != publicerr.OwnerOperator || p.Retryable() || !strings.Contains(p.Detail, r.Ref) || !strings.Contains(p.Detail, r.Repo) {
-		t.Fatal("publication lost visible ref or policy owner", p)
+func TestNamedReceiveFailuresKeepReleasedOwnership(t *testing.T) {
+	for _, err := range []error{
+		&receiveRollbackError{errors.New("private native output")},
+		&receiveCleanupPendingError{errors.New("private native output")},
+		&receiveRepairError{errors.New("private native output")},
+	} {
+		p := publicerr.Classify(err)
+		if p.Code() != publicerr.Unavailable || p.Owner() != publicerr.OwnerInfrastructure || !p.Retryable() {
+			t.Fatal("named receive failure was reclassified", p)
+		}
 	}
 }

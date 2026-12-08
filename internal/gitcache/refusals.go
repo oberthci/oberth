@@ -8,7 +8,6 @@ type RefusalError struct {
 	command        string
 	Field          string
 	Detail         string
-	owner          publicerr.Owner
 }
 
 func (e *RefusalError) Reason() string { return e.reason }
@@ -24,12 +23,7 @@ func (e *RefusalError) Error() string {
 	return text
 }
 func (e *RefusalError) Unwrap() error {
-	p := publicerr.New(publicerr.InvalidInput, e.reason, e.remedy, nil).WithCommand(e.command)
-	p.Detail = e.Detail
-	if e.owner.Valid() {
-		p = p.WithOwner(e.owner)
-	}
-	return p
+	return publicerr.New(publicerr.InvalidInput, e.reason, e.remedy, nil).WithCommand(e.command)
 }
 
 // pushBusy refuses a push while the repository's earlier delivery waits for
@@ -84,7 +78,7 @@ type receiveRollbackError struct{ error }
 func (*receiveRollbackError) Reason() string { return reasonRollback }
 func (*receiveRollbackError) Remedy() string { return remedyRollback }
 func (e *receiveRollbackError) Unwrap() error {
-	return publicerr.New(publicerr.Unavailable, e.Reason(), e.Remedy(), e.error).WithOwner(publicerr.OwnerOperator)
+	return publicerr.New(publicerr.Unavailable, e.Reason(), e.Remedy(), e.error)
 }
 func (e *receiveRollbackError) GitFeedback() string { return e.Reason() + ". " + e.Remedy() }
 
@@ -93,7 +87,7 @@ type receiveCleanupPendingError struct{ error }
 func (*receiveCleanupPendingError) Reason() string { return reasonDeliveryPending }
 func (*receiveCleanupPendingError) Remedy() string { return remedyReceiveCleanup }
 func (e *receiveCleanupPendingError) Unwrap() error {
-	return publicerr.New(publicerr.Unavailable, e.Reason(), e.Remedy(), e.error).WithOwner(publicerr.OwnerOperator)
+	return publicerr.New(publicerr.Unavailable, e.Reason(), e.Remedy(), e.error)
 }
 
 type receiveRepairError struct{ error }
@@ -101,6 +95,6 @@ type receiveRepairError struct{ error }
 func (*receiveRepairError) Reason() string { return reasonReceiveRepair }
 func (*receiveRepairError) Remedy() string { return remedyReceiveRepair }
 func (e *receiveRepairError) Unwrap() error {
-	return publicerr.New(publicerr.Unavailable, e.Reason(), e.Remedy(), e.error).WithOwner(publicerr.OwnerOperator)
+	return publicerr.New(publicerr.Unavailable, e.Reason(), e.Remedy(), e.error)
 }
 func (e *receiveRepairError) GitFeedback() string { return e.Reason() + ". " + e.Remedy() }
