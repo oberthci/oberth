@@ -17,31 +17,33 @@ func genericProblem(code string) bool {
 	return false
 }
 
-func installationDiagnosis(code string, cause error) *publicerr.Error {
+// installationDiagnosis reports whether it decoded a Kubernetes diagnosis.
+func installationDiagnosis(code string, cause error) (*publicerr.Error, bool) {
 	if cause == nil {
-		return nil
+		return nil, false
 	}
 	var public *publicerr.Error
-	if errors.As(cause, &public) {
-		return publicerr.Classify(cause)
-	}
 	// This client uses the operator's own cluster authority, not a server's
 	// broader identity. Only names returned for that operator's request are kept.
-	if e := publicerr.Kubernetes(cause, func(string, string) bool { return true }); e != nil {
-		if !e.Retryable() {
-			e = e.WithOwner(publicerr.OwnerOperator)
+	cluster := publicerr.Kubernetes(cause, func(string, string) bool { return true })
+	if errors.As(cause, &public) {
+		return publicerr.Classify(cause), cluster != nil
+	}
+	if cluster != nil {
+		if !cluster.Retryable() {
+			cluster = cluster.WithOwner(publicerr.OwnerOperator)
 		}
-		return e
+		return cluster, true
 	}
 	if genericProblem(code) {
 		e := publicerr.Dependency("Installation", cause)
 		if e.Owner() == publicerr.OwnerInvariant {
 			p := problems()[code]
-			return publicerr.New(publicerr.InvalidInput, p.Reason, p.Remedy, cause).WithOwner(publicerr.OwnerOperator)
+			return publicerr.New(publicerr.InvalidInput, p.Reason, p.Remedy, cause).WithOwner(publicerr.OwnerOperator), false
 		}
-		return e
+		return e, false
 	}
-	return nil
+	return nil, false
 }
 
 func problemDetail(cause error, detail string) string {
