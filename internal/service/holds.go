@@ -42,29 +42,15 @@ func (s *Service) liveHolds(ctx context.Context, r stateport.Run) ([]model.LiveH
 	if err != nil {
 		return holds, err
 	}
-	// The helper observation can lag an explicit release. Fence the exact cycle,
-	// leaving a new generation or a sibling's hold independent of the old one.
+	// Reuse the exact generation's recorded release before cycle closure.
 	holds = slices.Clone(holds)
-	for i := range holds {
-		h := &holds[i]
-		if !selectedHoldBinding(r, *h) {
+	for i, h := range holds {
+		if !selectedHoldBinding(r, h) {
 			continue
 		}
-		cycle, err := s.c.HoldStore.AssistCycle(ctx, holdCycleIntent(r, *h, ""))
-		if isMissing(err) {
-			continue
-		}
+		holds[i], err = s.currentHoldReadiness(ctx, r, h)
 		if err != nil {
 			return nil, err
-		}
-		if cycle.NativeUID != r.Origin.NativeUID() {
-			continue
-		}
-		if err := stateport.CheckAssistCycleOpen(cycle); err != nil {
-			h.Actionable = false
-			p := publicerr.Classify(err)
-			h.Reason, h.Remedy = p.Reason(), p.Remedy()
-			h.Detail = ""
 		}
 	}
 	return holds, nil
@@ -89,20 +75,30 @@ func (s *Service) selectedHold(ctx context.Context, r stateport.Run, step string
 	if err != nil {
 		return model.LiveHold{}, err
 	}
-	return selectHold(r, rows, step)
+	h, err := s.selectHold(ctx, r, rows, step)
+	if err != nil {
+		return h, err
+	}
+	switch h.Reason {
+	case model.HoldReleasePendingReason:
+		return model.LiveHold{}, stateport.CheckHoldRelease("pending")
+	case model.HoldReleasedReason:
+		return model.LiveHold{}, stateport.CheckHoldRelease("released")
+	}
+	return h, nil
 }
 
-func selectHold(r stateport.Run, rows []model.LiveHold, step string) (model.LiveHold, error) {
+func (s *Service) selectHold(ctx context.Context, r stateport.Run, rows []model.LiveHold, step string) (model.LiveHold, error) {
 	selected := selectedHoldRows(rows, step)
 	if len(selected) == 0 {
+		released, err := s.c.HoldStore.HoldReleased(ctx, r.ID, step, r.Origin.NativeUID())
+		if err != nil {
+			return model.LiveHold{}, err
+		}
+		if released {
+			return model.LiveHold{}, stateport.CheckHoldRelease("released")
+		}
 		if step != "" && len(rows) > 0 {
-			history, err := s.c.HoldStore.AssistHistory(ctx, r.ID, 0, 1)
-			if err != nil {
-				return model.LiveHold{}, err
-			}
-			if outcome := history.StepOutcomes[step]; outcome != "" && outcome != "open" {
-				return model.LiveHold{}, refuse(holdInactive)
-			}
 			return model.LiveHold{}, refuse(holdStepMissing)
 		}
 		return model.LiveHold{}, refuse(holdInactive)

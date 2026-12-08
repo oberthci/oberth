@@ -58,7 +58,7 @@ export async function holdRelease() {
     }
     return refusals;
    })()`);
-   check(second.every(value=>value.reason==='hold cycle closed'&&value.remedy==='List holds; if none remain, read the run status.'),'second action lost closed-cycle cause '+JSON.stringify(second));
+   check(second.every((value,index)=>phase==='terminal'&&index===1?value.reason==='hold cycle closed'&&value.remedy==='List holds; if none remain, read the run status.':value.reason==='hold already released'&&value.remedy==='List holds again before choosing another action.'),'second action lost closed-cycle cause '+JSON.stringify(second));
    client.checkFatal();results.push({phase,width,external,before,after,stale,second});
   } finally {await client.close();}
  }

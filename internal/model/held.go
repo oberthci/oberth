@@ -3,10 +3,12 @@ package model
 import "time"
 
 const (
-	HoldClosedReason  = "hold cycle closed"
-	HoldGoneRemedy    = "List holds; if none remain, read the run status."
-	HoldRetryRemedy   = "List holds, then retry with the current pod UID and generation."
-	HoldAbandonRemedy = "Abandon the hold; this run cannot resume in place."
+	HoldReleasePendingReason = "hold release pending"
+	HoldReleasedReason       = "hold already released"
+	HoldClosedReason         = "hold cycle closed"
+	HoldGoneRemedy           = "List holds; if none remain, read the run status."
+	HoldRetryRemedy          = "List holds, then retry with the current pod UID and generation."
+	HoldAbandonRemedy        = "Abandon the hold; this run cannot resume in place."
 )
 
 // HeldNotice describes one observed hold entry. It carries no outcome or live countdown.

@@ -68,7 +68,7 @@ func checkReleasedSiblingRefusal(t *testing.T, action string) {
 	}
 	writes := f.store.Calls()["Assist"]
 	p := publicerr.Classify(repeatReleasedAction(t, f, action))
-	if p.Reason() != model.HoldClosedReason || p.Remedy() != model.HoldGoneRemedy || f.store.Calls()["Assist"] != writes {
+	if p.Code() != publicerr.Conflict || p.Reason() != model.HoldReleasedReason || p.Remedy() != "List holds again before choosing another action." || f.store.Calls()["Assist"] != writes {
 		t.Fatal("second action lost recorded closed-cycle cause or wrote assistance", p)
 	}
 }

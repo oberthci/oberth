@@ -104,9 +104,13 @@ func checkSecondHoldAction(t *testing.T, phase stepmodel.RunStatus, cached bool)
 	_, resumeErr := execute(t.Context(), resume, e)
 	abandon, e := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other"})
 	_, abandonErr := execute(t.Context(), abandon, e)
-	for _, err := range []error{execErr, resumeErr, abandonErr} {
+	for i, err := range []error{execErr, resumeErr, abandonErr} {
+		wantReason, wantRemedy := model.HoldReleasedReason, "List holds again before choosing another action."
+		if i == 1 && phase == stepmodel.RunFailed {
+			wantReason, wantRemedy = model.HoldClosedReason, model.HoldGoneRemedy
+		}
 		p := publicerr.Classify(err)
-		if err == nil || p.Reason() != "hold cycle closed" || p.Remedy() != model.HoldGoneRemedy || len(p.Reason()) > 40 {
+		if err == nil || p.Reason() != wantReason || p.Remedy() != wantRemedy || len(p.Reason()) > 40 {
 			t.Fatal("second action lost closed-cycle cause", err)
 		}
 	}

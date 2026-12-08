@@ -88,7 +88,7 @@ func projectHeldSteps(view *stepmodel.RunSummary, steps []stepmodel.RunStep, hol
 			if !heldCurrentAttempt(view.ID, step, hold) {
 				continue
 			}
-			if hold.Reason == model.HoldClosedReason {
+			if hold.Reason == model.HoldClosedReason || hold.Reason == model.HoldReleasedReason {
 				view.Steps[i].DisplayReason = hold.Reason
 				view.Steps[i].Detail = hold.Remedy
 				continue

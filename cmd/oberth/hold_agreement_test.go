@@ -172,6 +172,7 @@ func TestPublicPendingHoldReleaseReadActionAgreement(t *testing.T) {
 	}
 	checkPendingPublicRelease(t, f, server, h)
 	checkPublicReleaseRetry(t, f, release, &releases)
+	checkPublicReleasedHoldActions(t, f, h)
 
 }
 
@@ -223,12 +224,12 @@ func TestPublicClosedHoldCycleReadActionAgreement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := stateport.HoldAction{RunID: current.ID, Revision: current.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "abandon", NativeUID: current.Origin.NativeUID(), Generation: h.Generation}}
+	q := stateport.HoldAction{RunID: current.ID, Revision: current.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "finish", Outcome: "abandoned", NativeUID: current.Origin.NativeUID(), Generation: h.Generation}}
 	if err := f.owner.c.store.Assist(t.Context(), stateport.Action{Actor: "operator"}, q); err != nil {
 		t.Fatal(err)
 	}
-	// The helper has not received a release; its unchanged held reply must not
-	// override the durable closed cycle in any public read or action.
+	// Native cycle completion without a release intent still fences the cached
+	// held reply with the closed-cycle reason in every public read and action.
 	f.observe(t)
 	raw = heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
 	h = publicAgreementHold(t, raw, h.PodUID)
@@ -337,5 +338,33 @@ func checkHoldRefusalMCP(t *testing.T, server *api.Server, q holdRefusalCase) {
 	var problem struct{ Reason, Remedy string }
 	if err != nil || !refused || json.Unmarshal(payload, &problem) != nil || problem.Reason != q.reason || problem.Remedy != q.remedy || len(problem.Reason) > 40 || len(problem.Remedy) > 120 {
 		t.Fatal("MCP refusal differs", string(payload), err)
+	}
+}
+
+func checkPublicReleasedHoldActions(t *testing.T, f *heldStatusFixture, h model.LiveHold) {
+	t.Helper()
+	server := liveLogAPI(t, f.svc.Bindings())
+	raw := heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
+	row := publicAgreementHold(t, raw, h.PodUID)
+	if row.Actionable || row.Reason != model.HoldReleasedReason || row.Remedy != "List holds again before choosing another action." {
+		t.Fatal("cached acknowledgement lost released guidance", row)
+	}
+	checkAgreementRunView(t, heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID}), model.HoldReleasedReason)
+	for _, words := range [][]string{
+		{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`},
+		{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1"},
+		{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other"},
+	} {
+		_, diagnostic, code := runAgreementCLI(t, f, words)
+		if code != 1 || !strings.Contains(diagnostic, model.HoldReleasedReason) || !strings.Contains(diagnostic, row.Remedy) {
+			t.Fatal("completed release lost CLI guidance", words, code, diagnostic)
+		}
+	}
+	for _, q := range []holdRefusalCase{
+		{"run_hold_exec", apicontract.RunHoldExecArgs{ID: f.run.ID, Step: h.Step, Argv: []string{"true"}}, row.Reason, row.Remedy},
+		{"run_resume", apicontract.RunResumeArgs{ID: f.run.ID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: 1}, row.Reason, row.Remedy},
+		{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: f.run.ID, Step: h.Step, Category: "other"}, row.Reason, row.Remedy},
+	} {
+		checkHoldRefusalMCP(t, server, q)
 	}
 }

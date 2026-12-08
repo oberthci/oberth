@@ -25,14 +25,5 @@ func (s *Service) selectedActionHold(ctx context.Context, r stateport.Run, q hol
 	if err != nil {
 		return model.LiveHold{}, err
 	}
-	if len(selectedHoldRows(rows, q.step)) == 0 {
-		released, err := s.c.HoldStore.HoldReleased(ctx, r.ID, q.step, r.Origin.NativeUID())
-		if err != nil {
-			return model.LiveHold{}, err
-		}
-		if released {
-			return model.LiveHold{}, stateport.CheckHoldRelease("released")
-		}
-	}
-	return selectHold(r, rows, q.step)
+	return s.selectHold(ctx, r, rows, q.step)
 }
