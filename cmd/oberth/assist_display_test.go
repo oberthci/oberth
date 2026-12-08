@@ -137,7 +137,7 @@ func TestUnarmedAssistanceExclusionDecodedCLI(t *testing.T) {
 }
 
 func TestCurrentHoldHeaderWithoutRecordedExclusion(t *testing.T) {
-	raw := []byte(`{"id":"run","status":"running","display_reason":"held for debugging","holds":[{"step":"test","actionable":true}]}`)
+	raw := []byte(`{"id":"run","status":"running","ref":"refs/heads/topic","display_reason":"held for debugging","holds":[{"step":"test","actionable":true}]}`)
 	shown, ok := Display("run_get", raw)
 	if !ok || !strings.Contains(shown, "held · test\n") {
 		t.Fatal("current hold before pickup lacks header", shown)

@@ -141,8 +141,8 @@ func checkClosedHoldSibling(t *testing.T, offset int) {
 	steps[1].Attempts = []stepmodel.StepAttempt{{NodeID: sibling.NodeID, PodName: sibling.PodName, Status: stepmodel.StepRunning}}
 	f.store.native.SeedSteps(runID, steps)
 	f.holds.setLive(runID, []model.LiveHold{fixtureHold(runID), sibling})
-	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Offset: offset})
-	if err != nil || got.DisplayReason != "held for debugging" || got.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: "build"}) || len(got.Holds) != 1 || got.Holds[0].Step != sibling.Step || got.Steps[len(got.Steps)-1].Status != stepmodel.StepHeld {
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Offset: offset, Limit: 1})
+	if err != nil || got.DisplayReason != "held for debugging" || got.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: "build"}) || len(got.Holds) != 1 || got.Holds[0].Step != sibling.Step || got.Steps[0].Status != []stepmodel.StepStatus{stepmodel.StepRunning, stepmodel.StepHeld}[offset] {
 		t.Fatal("header did not follow live sibling", got, err)
 	}
 	if offset == 0 {
@@ -158,5 +158,25 @@ func checkReleasedSiblingStep(t *testing.T, step stepmodel.RunStep) {
 	t.Helper()
 	if step.Status != stepmodel.StepRunning || step.Attempts[0].Status != stepmodel.StepRunning {
 		t.Fatal("released step borrowed its sibling's hold", step)
+	}
+}
+
+func TestCurrentHoldRowsFollowAttemptWithLiveSibling(t *testing.T) {
+	f := heldFixture(t)
+	old, live := fixtureHold(runID), fixtureHold(runID)
+	live.Step, live.NodeID, live.PodName, live.PodUID = "test", "test-node", "test-pod", "test-uid"
+	steps, err := f.store.native.Steps(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps[0].Attempts = append(steps[0].Attempts, stepmodel.StepAttempt{NodeID: "new-node", PodName: "new-pod", Status: stepmodel.StepRunning})
+	steps[1].Status = stepmodel.StepRunning
+	steps[1].Diagnostic = steps[0].Diagnostic
+	steps[1].Attempts = []stepmodel.StepAttempt{{NodeID: live.NodeID, PodName: live.PodName, Status: stepmodel.StepRunning}}
+	f.store.native.SeedSteps(runID, steps)
+	f.holds.setLive(runID, []model.LiveHold{old, live})
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Limit: 1})
+	if err != nil || got.DisplayReason != "held for debugging" || len(got.Holds) != 1 || got.Holds[0].Step != live.Step || got.Steps[0].Status != stepmodel.StepRunning {
+		t.Fatal("header rows retained a previous attempt", got, err)
 	}
 }

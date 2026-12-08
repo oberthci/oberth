@@ -120,7 +120,9 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run) (a
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
-	return apicontract.RunRecord{Holds: slices.DeleteFunc(live.holds, omittedReleasedHold), RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: advisoryFindings(r.Findings)}, nil
+	return apicontract.RunRecord{Holds: slices.DeleteFunc(live.holds, func(h model.LiveHold) bool {
+		return omittedReleasedHold(h) || !holdSummaryBinding(r.ID, r.Steps, h)
+	}), RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: advisoryFindings(r.Findings)}, nil
 }
 
 func advisoryFindings(findings []admissioncontract.Finding) []apicontract.Finding {

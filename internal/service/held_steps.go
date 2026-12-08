@@ -36,13 +36,7 @@ func summarizeHoldSnapshot(run string, steps []stepmodel.RunStep, live holdSnaps
 	for _, h := range live.holds {
 		if h.RunID == run {
 			unknown = unknown || h.AvailabilityUnknown
-			bound := heldStepBinding(run, h)
-			for _, step := range steps {
-				if step.Path == h.Step {
-					bound = heldCurrentAttempt(run, step, h)
-					break
-				}
-			}
+			bound := holdSummaryBinding(run, steps, h)
 			verified = verified || bound && h.Actionable
 			if bound && !h.Actionable && blocked == nil {
 				copy := h
@@ -110,4 +104,13 @@ func heldCurrentAttempt(run string, step stepmodel.RunStep, hold model.LiveHold)
 
 func heldStepBinding(run string, hold model.LiveHold) bool {
 	return hold.RunID == run && hold.State == "held" && !hold.AvailabilityUnknown && hold.Generation > 0 && hold.PodUID != "" && hold.NodeID != "" && hold.PodName != ""
+}
+
+func holdSummaryBinding(run string, steps []stepmodel.RunStep, hold model.LiveHold) bool {
+	for _, step := range steps {
+		if step.Path == hold.Step {
+			return heldCurrentAttempt(run, step, hold)
+		}
+	}
+	return heldStepBinding(run, hold)
 }
