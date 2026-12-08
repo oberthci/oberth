@@ -17,6 +17,9 @@ func (s *sourceSession) prepare(ctx context.Context, read sourceRead, open func(
 		return sourceChanged(true)
 	}
 	s.timer.Reset(time.Minute)
+	if s.reset {
+		s.generation = max(s.generation, read.entry.SourceGeneration)
+	}
 	if read.entry.SourceGeneration > s.generation && (read.args.SourceGeneration == nil || *read.args.SourceGeneration == s.generation) {
 		s.finishInput()
 		if !s.eof || *read.args.SourceOffset < s.offset+int64(len(s.buffer)) {
