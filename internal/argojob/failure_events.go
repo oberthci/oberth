@@ -107,7 +107,7 @@ func (e *Executor) retainWorkflowFailure(ctx context.Context, in Projection, out
 	if err != nil {
 		return err
 	}
-	if run.Diagnostic != nil && run.Diagnostic.WorkflowUID == string(out.workflow.UID) && run.Diagnostic.Evidence != "" {
+	if run.Diagnostic != nil && run.Diagnostic.WorkflowUID == string(out.workflow.UID) && (run.Diagnostic.Evidence != "" || len(run.Diagnostic.FailureFacts) != 0) {
 		out.Diagnostic.Evidence = run.Diagnostic.Evidence
 		out.Diagnostic.FailureFacts = slices.Clone(run.Diagnostic.FailureFacts)
 	}

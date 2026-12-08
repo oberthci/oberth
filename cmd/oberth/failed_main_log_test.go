@@ -114,10 +114,15 @@ func checkFailedMainRunGet(t *testing.T, svc *service.Service, caller apicontrac
 
 func failedMainLogService(t *testing.T, reader serverLogs) *service.Service {
 	t.Helper()
+	return logFixtureService(t, reader, collectedNativePorts{})
+}
+
+func logFixtureService(t *testing.T, reader serverLogs, source service.Source) *service.Service {
+	t.Helper()
 	db, absent := reader.owner.c.store, collectedNativePorts{}
 	svc, err := service.New(t.Context(), service.Config{
 		Publications: db, Promotions: db, MovingGit: absent, HoldStore: db, Holds: absent,
-		Runs: db, Catalog: db, Events: db, Git: absent, Source: absent, Exec: reader.owner, Starter: absent,
+		Runs: db, Catalog: db, Events: db, Git: absent, Source: source, Exec: reader.owner, Starter: absent,
 		Logs: reader, Authority: retainedReadAuthority{}, Now: fake.NewClock().Now, NewID: func() string { return "unused" },
 		OnError: func(err error) { t.Error(err) }, AfterFunc: func(d time.Duration, f func()) service.Timer { return time.AfterFunc(d, f) },
 	})

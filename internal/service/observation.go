@@ -154,10 +154,13 @@ func (s *Service) ReadTask(ctx context.Context, c apicontract.Caller, id string,
 		if v.Status != "working" {
 			return observationTask(v, s.c.Now()), nil
 		}
+		// loadObservation verified these saved privileges against current authority.
+		a := c.Actor
+		a.Scope, a.Admin = state.Scope, state.Admin
 		var diagnostic error
 		if cancel {
 			v.Status = "cancelled"
-		} else if diagnostic = s.materializeObservation(ctx, c.Actor, &v, &state); diagnostic != nil {
+		} else if diagnostic = s.materializeObservation(ctx, a, &v, &state); diagnostic != nil {
 			if publicerr.Classify(diagnostic).Code() == publicerr.Forbidden {
 				return apicontract.Task{}, diagnostic
 			}

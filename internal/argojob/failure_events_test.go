@@ -144,7 +144,7 @@ func workflowOnlyEvidence(t *testing.T, planned bool) {
 
 func TestFailureEvidenceWorkflowReadChecksBindingAndFailure(t *testing.T) {
 	for _, unavailable := range []bool{false, true} {
-		runs := &workflowEvidenceRuns{diagnostic: &stepmodel.NativeDiagnostic{WorkflowUID: "foreign-workflow", Evidence: "FOREIGN-EVIDENCE"}}
+		runs := &workflowEvidenceRuns{diagnostic: &stepmodel.NativeDiagnostic{WorkflowUID: "foreign-workflow", Evidence: "FOREIGN-EVIDENCE", FailureFacts: []stepmodel.FailureFact{{Kind: "Workflow", UID: "foreign-workflow", Reason: "FailedCreate"}}}}
 		if unavailable {
 			runs.err = errors.New("saved failure read unavailable")
 		}
@@ -157,7 +157,7 @@ func TestFailureEvidenceWorkflowReadChecksBindingAndFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 		err = e.failureEvents(t.Context(), in, &out)
-		if !errors.Is(err, runs.err) || strings.Contains(out.Diagnostic.Evidence, "FOREIGN-EVIDENCE") {
+		if !errors.Is(err, runs.err) || strings.Contains(out.Diagnostic.Evidence, "FOREIGN-EVIDENCE") || len(out.Diagnostic.FailureFacts) != 0 {
 			t.Fatal("saved Workflow evidence crossed its binding or a failed read was ignored", out.Diagnostic, err)
 		}
 	}

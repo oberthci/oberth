@@ -28,13 +28,14 @@ func realServerLogReader(t *testing.T) (serverLogs, stateport.Run) {
 
 func realServerLogReaderFor(t *testing.T, document string, ids ...string) (serverLogs, stateport.Run) {
 	t.Helper()
-	reader, run, _ := serverLogFixture(t, document, ids...)
+	reader, run, _, _ := serverLogFixture(t, document, ids...)
 	return reader, run
 }
 
-func serverLogFixture(t *testing.T, document string, ids ...string) (serverLogs, stateport.Run, *admissioncontract.PreparedAdmission) {
+func serverLogFixture(t *testing.T, document string, ids ...string) (serverLogs, stateport.Run, *admissioncontract.PreparedAdmission, string) {
 	t.Helper()
-	db, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(fake.NewClock().Now))
+	path := filepath.Join(t.TempDir(), "state.db")
+	db, err := store.Create(t.Context(), path, store.DefaultOptions(fake.NewClock().Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +64,7 @@ func serverLogFixture(t *testing.T, document string, ids ...string) (serverLogs,
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = logs.Close() })
-	return serverLogs{owner: &serverOwners{c: &composition{store: db, logs: logs, clock: serverClock{Now: fake.NewClock().Now}}}}, accepted.Runs[0], prepared
+	return serverLogs{owner: &serverOwners{c: &composition{store: db, logs: logs, clock: serverClock{Now: fake.NewClock().Now}}}}, accepted.Runs[0], prepared, path
 }
 
 func saveReaderStep(t *testing.T, reader serverLogs, run stateport.Run, step stepmodel.RunStep) {

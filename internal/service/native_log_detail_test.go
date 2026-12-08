@@ -28,13 +28,13 @@ func TestNativeLogMetaUsesNativeDisclosurePolicy(t *testing.T) {
 	}
 }
 
-func TestResourceWaitPublicReasonAndWholeSchedulerDetail(t *testing.T) {
+func TestResourceWaitPublicReasonWithholdsSchedulerText(t *testing.T) {
 	const scheduler = "0/1 nodes are available: 1 Insufficient cpu. preemption: not eligible due to preemptionPolicy=Never."
 	for _, reason := range []string{"not enough CPU on any node", "not enough memory on any node"} {
 		step := stepmodel.RunStep{DisplayReason: reason, Detail: scheduler, Diagnostic: &stepmodel.NativeDiagnostic{Cause: "node", Source: "pod", Constraints: []string{"cpu"}}}
 		got := service.NativeLogMeta(step, logcontract.Meta{})
-		if got.Reason != reason || !strings.Contains(got.Detail, scheduler) {
-			t.Fatalf("resource diagnosis lost: %+v", got)
+		if got.Reason != reason || strings.Contains(got.Detail, scheduler) || !strings.Contains(got.Detail, "The scheduler reports insufficient CPU.") {
+			t.Fatalf("fixed resource diagnosis lost or scheduler text disclosed: %+v", got)
 		}
 		step.Detail += " other-tenant-SENTINEL"
 		got = service.NativeLogMeta(step, logcontract.Meta{})

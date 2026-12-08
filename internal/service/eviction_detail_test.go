@@ -17,10 +17,10 @@ func TestEvictionDetailReachesUplink(t *testing.T) {
 	t.Parallel()
 	for _, reader := range []actor.Actor{caller(), admin()} {
 		for _, tc := range []evictionDetailCase{
-			{"emptydir_limit", "Scratch volume full", "root-scratch", "6553Mi", "Volume root-scratch exceeded sizeLimit 6553Mi.", "Raise its sizeLimit in the pipeline YAML, or write less to it."},
-			{"platform_volume_limit", "Platform volume full", "oberth-hold-state", "1Mi", "Platform volume oberth-hold-state exceeded sizeLimit 1Mi.", "Ask an operator to check the platform volume limit and usage."},
-			{"container_storage_limit", "Container ephemeral storage limit", "compile", "2Gi", "Container compile exceeded ephemeral-storage limit 2Gi.", "Raise its ephemeral-storage limit in the pipeline YAML, or write less to disk."},
-			{"pod_storage_limit", "Pod ephemeral storage limit", "", "3Gi", "Pod exceeded the total container ephemeral-storage limit 3Gi.", "Raise container ephemeral-storage limits in the pipeline YAML, or write less to disk."},
+			{"emptydir_limit", "Scratch volume full", "root-scratch", "6553Mi", "A scratch volume exceeded its sizeLimit.", "Raise its sizeLimit in the pipeline YAML, or write less to it."},
+			{"platform_volume_limit", "Platform volume full", "oberth-hold-state", "1Mi", "A platform volume exceeded its sizeLimit.", "Ask an operator to check the platform volume limit and usage."},
+			{"container_storage_limit", "Container ephemeral storage limit", "compile", "2Gi", "A container exceeded its ephemeral-storage limit.", "Raise its ephemeral-storage limit in the pipeline YAML, or write less to disk."},
+			{"pod_storage_limit", "Pod ephemeral storage limit", "", "3Gi", "Pod exceeded the total container ephemeral-storage limit.", "Raise container ephemeral-storage limits in the pipeline YAML, or write less to disk."},
 			{"memory_pressure", "node memory pressure", "", "", "The Pod was evicted under node memory pressure.", "Ask an operator to free node memory or move the workload."},
 			{"disk_pressure", "node disk pressure", "", "", "The Pod was evicted under node disk pressure.", "Ask an operator to free node disk space or move the workload."},
 			{"pid_pressure", "node process pressure", "", "", "The Pod was evicted under node process pressure.", "Ask an operator to reduce node process use or move the workload."},
@@ -71,8 +71,8 @@ func requireEvictionDetail(t *testing.T, step stepmodel.RunStep, tc evictionDeta
 	if step.DisplayReason != tc.reason || !strings.HasPrefix(step.Detail, tc.detail) || step.Diagnostic == nil {
 		t.Fatalf("uplink lost eviction: %+v", step)
 	}
-	if step.Diagnostic.Cause != tc.cause || step.Diagnostic.ResourceName != tc.name || step.Diagnostic.ResourceLimit != tc.limit {
-		t.Fatal("uplink lost eviction values", step.Diagnostic)
+	if step.Diagnostic.Cause != tc.cause || step.Diagnostic.ResourceName != "" || step.Diagnostic.ResourceLimit != "" {
+		t.Fatal("uplink disclosed parsed eviction values or lost cause", step.Diagnostic)
 	}
 	if !strings.Contains(step.Detail, tc.remedy) {
 		t.Fatal("eviction remedy missing", step.Detail)
@@ -100,7 +100,7 @@ func TestEvictionDetailRejectsGarbledRetainedValues(t *testing.T) {
 		{Cause: "eviction_other", Source: "pod", ResourceName: "SENTINEL", ResourceLimit: "SENTINEL"},
 	} {
 		meta := service.NativeLogMeta(stepmodel.RunStep{Diagnostic: d, Detail: "SENTINEL"}, logcontract.Meta{})
-		if !strings.HasPrefix(meta.Detail, "Pod was evicted.") || strings.Contains(meta.Detail, "SENTINEL") {
+		if strings.Contains(meta.Detail, "SENTINEL") || meta.Detail == "" {
 			t.Fatal("unsafe eviction values disclosed", meta)
 		}
 	}

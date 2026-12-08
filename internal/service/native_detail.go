@@ -211,7 +211,7 @@ func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, 
 		return detail, copy
 	}
 	if diagnostic.Cause == "node" || diagnostic.Cause == "node_deadline" {
-		return schedulingNodeDetail(opaque, diagnostic, finishedAt)
+		return schedulingNodeDetail(diagnostic, finishedAt)
 	}
 	if diagnostic.Cause == "deadline" && diagnostic.Source == "node" {
 		return "Scheduling state unavailable", &stepmodel.NativeDiagnostic{Cause: diagnostic.Cause, Source: diagnostic.Source}

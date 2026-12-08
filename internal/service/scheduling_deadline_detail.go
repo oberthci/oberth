@@ -7,7 +7,7 @@ import (
 )
 
 // Pending and deadline views share the same disclosure boundary and Pod fact.
-func schedulingNodeDetail(opaque string, d *stepmodel.NativeDiagnostic, finishedAt *time.Time) (string, *stepmodel.NativeDiagnostic) {
+func schedulingNodeDetail(d *stepmodel.NativeDiagnostic, finishedAt *time.Time) (string, *stepmodel.NativeDiagnostic) {
 	copy := &stepmodel.NativeDiagnostic{Cause: d.Cause, Source: d.Source}
 	detail := schedulingDescription("node")
 	if d.Cause == "node_deadline" {
@@ -19,9 +19,6 @@ func schedulingNodeDetail(opaque string, d *stepmodel.NativeDiagnostic, finished
 	}
 	detail, copy = nativeConstraintDetail(detail, copy, d.Constraints)
 	copy.ResourceWait = publicResourceWait(d, copy.Constraints)
-	if schedulerResourceMessage(opaque) {
-		detail += "\n" + opaque
-	}
 	if d.Cause == "node_deadline" {
 		if copy.TransitionAt != nil {
 			finishedAt = copy.TransitionAt
