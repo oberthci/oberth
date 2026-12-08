@@ -242,7 +242,6 @@ func TestCacheSeedKeepsCompleteEntriesOnCopyFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	temporary := filepath.Join(dir, "run.tmp")
 	code := `import runpy, shutil, sys
 from pathlib import Path
 def partial(source, target):
@@ -255,7 +254,7 @@ try:
 except OSError:
     pass
 `
-	command := exec.CommandContext(t.Context(), "python3", "-I", "-c", code, "../../hack/cache-seed.py", filepath.Join(dir, "source"), filepath.Join(dir, "destination"), temporary)
+	command := exec.CommandContext(t.Context(), "python3", "-I", "-c", code, "../../hack/cache-seed.py", filepath.Join(dir, "source"), filepath.Join(dir, "destination"))
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatal(err, string(output))
 	}
@@ -263,7 +262,8 @@ except OSError:
 	if err != nil || string(body) != "complete" {
 		t.Fatal("failed copy replaced a complete seed entry", string(body), err)
 	}
-	if _, err := os.Stat(temporary); !os.IsNotExist(err) {
-		t.Fatal("failed copy left temporary state", err)
+	leftovers, err := filepath.Glob(filepath.Join(dir, ".cache-seed-*"))
+	if err != nil || len(leftovers) != 0 {
+		t.Fatal("failed copy left temporary state", leftovers, err)
 	}
 }

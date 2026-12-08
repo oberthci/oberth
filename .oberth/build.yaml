@@ -187,7 +187,7 @@ spec:
         artifacts: *source-artifacts
       container:
         command: [python3, -I, hack/cache-seed.py]
-        args: [/cache/build, /cache-seed/build, '/cache-seed/{{workflow.name}}.tmp']
+        args: [/cache/build, /cache-seed/build]
         volumeMounts:
           - {name: cache, mountPath: /cache, readOnly: true}
           - {name: seed, mountPath: /cache-seed}
