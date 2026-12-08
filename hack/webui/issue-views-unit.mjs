@@ -50,3 +50,17 @@ test('stale active counters stream multiple pages, include child counts and keep
  const counts=await box.staleActiveCounts([{id:1},{id:2,milestone:1},{id:3}],{aborted:false});
  assert.equal(counts.get(1),46);assert.equal(counts.get(2),46);assert.equal(counts.get(3),46);assert.equal(counts.get(0),45);
 });
+test('zero view counts are disabled text and positive tabs keep explicit view links',()=>{
+ box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat()});
+ box.number=value=>String(value||0);
+ box.params=values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString();
+ const tabs=box.issueViewTabs({counts:{open:2,waiting:1}},{view:'moving'},0).children;
+ assert.equal(tabs.length,7);
+ for(const tab of tabs){
+  const zero=tab.children[1].children[0]==='0';
+  assert.equal(tab.tag,zero?'span':'a');
+  if(zero){assert.equal(tab.attrs['aria-disabled'],'true');assert.equal(tab.attrs.href,null);}
+  else assert.ok(new URL(tab.attrs.href,'http://test').searchParams.has('view'));
+ }
+ assert.equal(tabs[0].attrs['aria-current'],'page');
+});

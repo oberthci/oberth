@@ -22,7 +22,7 @@ function issuePageCursors(page) {
  return {...page, next_after: page.issues.length && page.offset > 0 ? page.issues[0].id : 0,
   next_before: page.issues.length && page.offset + page.issues.length < page.total ? page.issues.at(-1).id : 0};
 }
-async function readIssueView(choice, view, signal) {
+async function readIssueView(choice, view, signal, staleActive) {
  const base = {...choice, view: null, state: view === "closed" ? "closed" : "open", work_status: null, stale: null, limit: 50};
  const statuses = {close: ["landed", "released"], waiting: ["waiting", "review"]}[view];
  if (statuses) {
@@ -33,7 +33,7 @@ async function readIssueView(choice, view, signal) {
  }
  if (view !== "moving") return readIssuePage({...base, work_status: view === "todo" ? "todo" : null, stale: view === "stuck" ? "true" : null}, signal);
  const active = {...base, work_status: "active"}, uncursored = {...active, before: null, after: null, limit: 1};
- const stale = await readIssuePage({...uncursored, stale: "true"}, signal);
+ const staleTotal = staleActive ?? (await readIssuePage({...uncursored, stale: "true"}, signal)).total;
  let page = await readIssuePage(active, signal), first = page, issues = page.issues.filter(issue => !issue.stale);
  // Retain at most 99 candidates; stale rows never shorten a page or hide its continuation.
  while (issues.length < 50 && (choice.after ? page.next_after : page.next_before)) {
@@ -41,13 +41,13 @@ async function readIssueView(choice, view, signal) {
   issues = issues.concat(page.issues.filter(issue => !issue.stale));
  }
  issues.sort((a, b) => b.id - a.id); issues = choice.after ? issues.slice(-50) : issues.slice(0, 50);
- let offset = choice.after ? 0 : first.total - stale.total;
+ let offset = choice.after ? 0 : first.total - staleTotal;
  if (issues.length) {
   const newer = {...uncursored, after: issues[0].id};
   const [all, quiet] = await Promise.all([readIssuePage(newer, signal), readIssuePage({...newer, stale: "true"}, signal)]);
   offset = all.offset + all.issues.length - quiet.offset - quiet.issues.length;
  }
- return issuePageCursors({...first, issues, total: first.total - stale.total, offset});
+ return issuePageCursors({...first, issues, total: first.total - staleTotal, offset});
 }
 // Count stale active work against the existing workspace milestone aggregates.
 // Stream metadata in 50-row pages; retain only counters for milestones already in the workspace.

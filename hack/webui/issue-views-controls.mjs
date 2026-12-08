@@ -9,3 +9,6 @@ await runControls('issue-views',[
  {name:'nav-inset',file:'app.css',from:':root header nav a[aria-current="page"] { border: 0; font-weight: 700; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 -3px var(--accent); }',to:':root header nav a[aria-current="page"] { box-shadow: none; }',failure:'selected navigation lost its inset edge'},
  {name:'list-title',file:'app.js',from:'mountHeaderJump(view, parts[0]);',to:'mountHeaderJump(view, parts[0]); main.append(h("h1", {}, "Issues"));',failure:'smart default or active exclusion failed'},
 ]);
+await runControls('upstreams',[
+ {name:'metadata-page-reuse',file:'issues.js',from:'const page = (choice.view === "all" && initialState === "open" || choice.view === "closed" && initialState === "closed") ? initial : await readIssueView(choice, choice.view, signal, staleTotal);',to:'const page = await readIssueView(choice, choice.view, signal, staleTotal);',failure:'10k issues used more requests than All'},
+]);

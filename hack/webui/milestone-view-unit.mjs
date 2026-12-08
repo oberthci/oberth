@@ -45,3 +45,10 @@ test('all-open columns and detail milestone helpers retain their own scope',asyn
  assert.equal(box.milestoneTitle({title:'Child',milestone:7},[{id:7,title:'Parent'}]),'Parent › Child');
  const url=new URL(box.issueViewURL({query:'term',repo:'origin/team/api',before:9},{unassigned:'true'}),'http://test');assert.equal(url.searchParams.get('unassigned'),'true');assert.equal(url.searchParams.get('query'),'term');assert.equal(url.searchParams.has('before'),false);
 });
+
+test('all-open pages retain one bounded metadata read when active and stale do not overlap',async()=>{
+ for(const search of ['?view=all','?view=all&before=42','?view=all&after=12']) {
+  const {reads}=await screen(search,{open:2});assert.equal(reads.length,1);
+  const q=new URLSearchParams(search);assert.equal(reads[0].before,q.get('before'));assert.equal(reads[0].after,q.get('after'));assert.equal(reads[0].limit,50);
+ }
+});

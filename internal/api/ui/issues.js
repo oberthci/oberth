@@ -58,25 +58,26 @@ function issuesScreen(view, id) {
  view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
-  const [initial] = await Promise.all([readIssuePage({...choice, view: null, before: null, after: null, limit: 1}, signal), view.discovery]);
+  const filteredView = choice.state === "closed" ? "closed" : choice.stale === "true" ? "stuck" : {active: "moving", todo: "todo", landed: "close", released: "close", review: "waiting", waiting: "waiting"}[choice.work_status];
+  const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : filteredView, initialState = requested === "closed" ? "closed" : "open";
+  const [initial] = await Promise.all([readIssuePage({...choice, view: null, state: initialState, work_status: null, stale: null, limit: 50}, signal), view.discovery]);
   if (signal.aborted) return;
-  const staleCounts = await staleActiveCounts(initial.milestones, signal);
-  const stalePage = await readIssuePage({...choice, view: null, before: null, after: null, state: "open", work_status: "active", stale: "true", limit: 1}, signal);
+  const staleTotal = initial.counts.active && initial.counts.stale ? (await readIssuePage({...choice, view: null, before: null, after: null, state: "open", work_status: "active", stale: "true", limit: 1}, signal)).total : 0;
   if (signal.aborted) return;
   const milestone = initial.milestones.find(item => String(item.id) === choice.milestone), scopedCounts = milestone?.counts || initial.counts;
-  // Explicit views win. Existing filter links also remain explicit in the address.
-  const filteredView = choice.state === "closed" ? "closed" : choice.stale === "true" ? "stuck" : {active: "moving", todo: "todo", landed: "close", released: "close", review: "waiting", waiting: "waiting"}[choice.work_status];
-  choice.view = issueViews.some(([key]) => key === choice.view) ? choice.view : filteredView || (milestone && scopedCounts.open === 0 && scopedCounts.closed > 0 ? "closed" : defaultIssueView(initial.counts, stalePage.total));
+  // Explicit views win. Counts choose a default only for an unqualified view.
+  choice.view = requested || (milestone && scopedCounts.open === 0 && scopedCounts.closed > 0 ? "closed" : defaultIssueView(initial.counts, staleTotal));
   for (const key of ["state", "work_status", "stale"]) { choice[key] = null; query.delete(key); }
   query.set("view", choice.view);
   history.replaceState(null, "", "/issues?" + query);
-  const page = await readIssueView(choice, choice.view, signal);
+  const staleCounts = choice.view === "moving" && initial.allCounts?.active && initial.allCounts?.stale ? await staleActiveCounts(initial.milestones, signal) : new Map();
+  const page = (choice.view === "all" && initialState === "open" || choice.view === "closed" && initialState === "closed") ? initial : await readIssueView(choice, choice.view, signal, staleTotal);
   if (signal.aborted) return;
   const now = Date.now();
   view.jumpData = {page, choice};
   paintWorkspaceStats(stats, page.presence, page.finished);
   if (page.delivery_incomplete) stats.append(h("span", {class: "workspace-stat"}, "Delivery evidence unavailable"));
-  replace(tabs, [issueViewTabs(page, choice, stalePage.total)]);
+  replace(tabs, [issueViewTabs(page, choice, staleTotal)]);
   replace(bottom, [issuePager(page, choice, "Pages")]);
   paintMilestones(sidebar, picker, page, choice, staleCounts);
   region.className = "issues lens-" + choice.view;

@@ -73,6 +73,9 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 // examplePage cuts the newest-first selection at the request's cursor.
 func examplePage(page *apicontract.IssuePage, selected []model.Issue, q apicontract.IssueListArgs) {
 	start, end := 0, len(selected)
+	if q.After > 0 {
+		end = 0
+	}
 	for i, v := range selected {
 		if q.Before > 0 && v.ID >= q.Before {
 			start = i + 1
