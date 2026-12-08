@@ -283,8 +283,23 @@ async function issueSearchAndStale(client){
  await client.evaluate(`const input=document.querySelector('#header-jump input');input.focus();input.value='flaky';input.dispatchEvent(new Event('input'));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));`);
  await settle(client,`new URLSearchParams(location.search).get('query')==='flaky'&&document.querySelectorAll('.issues a.row').length===9`,'full-text search');
  const searched=await client.evaluate(`({titles:[...document.querySelectorAll('.issues .title')].every(n=>/flaky/i.test(n.textContent)),tabs:[...document.querySelectorAll('.ltab')].map(t=>t.textContent),query:new URLSearchParams(location.search).get('query')})`);
- check(searched.titles&&searched.tabs.includes('All open9'),'search counts wrong');return {stale,searched};
+ check(searched.titles&&searched.tabs.includes('All open9'),'search counts wrong');
+ return {stale,searched,cleared:await issueSearchFocus(client)};
 }
+export async function issueSearchFocus(client){
+ await client.loaded('/issues?view=all&query=flaky','.issues a.row');
+ await client.evaluate(`const input=document.querySelector('#header-jump input, .issue-search');input.focus();input.select();`);
+ await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8});
+ await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8});
+ await settle(client,`!new URLSearchParams(location.search).has('query')&&document.querySelectorAll('.issues a.row').length===50`,'clear search');
+ const focused=await client.evaluate(`document.activeElement===document.querySelector('#header-jump input, .issue-search')`);
+ await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'2',code:'Digit2',windowsVirtualKeyCode:50,text:'2'});
+ await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'2',code:'Digit2',windowsVirtualKeyCode:50});
+ const after=await client.evaluate(`({path:location.pathname,focused:document.activeElement===document.querySelector('#header-jump input, .issue-search'),value:document.querySelector('#header-jump input, .issue-search')?.value})`);
+ check(focused&&after.focused&&after.path==='/issues'&&after.value==='2','search lost focus after Backspace or following 2 opened Repositories '+JSON.stringify({focused,after}));
+ return {focused,after};
+}
+
 async function issueBackLink(client){
  await client.loaded('/issues?view=stuck','.issues a.row');await client.evaluate(`document.querySelector('.issues a.row[data-key="70"]').click()`);
  await settle(client,`location.pathname==='/issues/70'&&!!document.querySelector('.issue h1')`,'issue detail');

@@ -33,7 +33,7 @@ function mountHeaderJump(view, pageName) {
   placeholder: {issues: "Jump to a milestone, repo, label or #issue", runs: "Jump to a repository", repos: "Jump to a repository", status: "Jump to a repository"}[pageName] || "Jump to a repository",
   value: appliedQuery,
   oninput: () => {
-   if (appliedQuery && !input.value.trim()) { close(); navigate(issueViewURL(issueChoice(new URLSearchParams(location.search)), {query: null})); return; }
+   if (appliedQuery && !input.value.trim()) { close(); navigate(issueViewURL(issueChoice(new URLSearchParams(location.search)), {query: null})); document.querySelector("#header-jump input").focus(); return; }
    selected = 0; paint();
   }, onfocus: paint, onblur: close,
   onkeydown: event => {
