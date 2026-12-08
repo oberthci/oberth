@@ -32,7 +32,7 @@ exit or abandon. "hold process scan unavailable" means an incomplete scan; retry
 procfs if persistent. Consumed outputs.result, unresolved output paths and unsupported globals
 prevent arming; literal outputs.result text does not. Remaining secret routes refuse assistance.
 Inputs keep Pod copies and digests; edits refuse resume. Private mirrors can arm.
-For "shared mirror", mount shared storage readOnly: true or copy it to a per-Pod emptyDir.
+For "shared storage", mount it read-only (readOnly: true) or use a per-run claim.
 Outputs upload after main exits; fixes then refuse. Patches cover /work/src except declared outputs;
 input copies in source can be captured. Optional, overlapping, remountable, secret or unknown inputs
 refuse.

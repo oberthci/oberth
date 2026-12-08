@@ -12,7 +12,11 @@ import (
 )
 
 func TestHoldSourceWithoutMirror(t *testing.T) {
-	for _, shape := range []string{"SYS_ADMIN", "workspace emptyDir", "node_modules emptyDir", "workspace PVC", "per-run claim"} {
+	for _, tc := range []struct{ shape, refusal string }{
+		{"SYS_ADMIN", ""}, {"workspace emptyDir", ""}, {"node_modules emptyDir", ""},
+		{"workspace PVC", "shared storage"}, {"per-run claim", ""},
+	} {
+		shape := tc.shape
 		t.Run(shape, func(t *testing.T) {
 			w := sourceWorkflow()
 			main := w.Spec.Templates[0].Container
@@ -35,22 +39,21 @@ func TestHoldSourceWithoutMirror(t *testing.T) {
 				main.VolumeMounts = []core.VolumeMount{mount}
 			}
 			entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-			if !entry.HoldEligible || entry.HoldRefusal != "" {
+			if entry.HoldEligible != (tc.refusal == "") || string(entry.HoldRefusal) != tc.refusal {
 				t.Fatal("source-only eligibility changed without a mirror", entry)
 			}
 		})
 	}
 }
 
-// A source-only step keeps its released decision with a mirroring sidecar or
-// restartable init container, whatever storage the Pod also mounts.
 func TestHoldSourceWithMirror(t *testing.T) {
 	for _, init := range []bool{false, true} {
 		for _, storage := range []string{"writable PVC", "template PVC", "PVC at /work", "claim template", "volume device", "sidecar writer"} {
 			t.Run(storage+"/mirror/init="+strconv.FormatBool(init), func(t *testing.T) {
 				w := sourceMirrorWorkflow(init, storage)
 				entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-				if !entry.HoldEligible || entry.HoldRefusal != "" {
+				unsafe := storage != "claim template"
+				if entry.HoldEligible == unsafe || unsafe && entry.HoldRefusal != "shared storage" {
 					t.Fatal("source-only eligibility changed with a mirror", entry)
 				}
 			})
@@ -77,13 +80,13 @@ func sourceMirrorWorkflow(init bool, storage string) *wf.Workflow {
 	return w
 }
 
-func TestHoldSharedMirrorReason(t *testing.T) {
+func TestHoldSharedStorageReason(t *testing.T) {
 	for _, name := range []string{"cli", "wire", strings.Repeat("a", 20), strings.Repeat("b", 100)} {
 		t.Run(name, func(t *testing.T) {
 			w := privateMirrorWorkflow(false, false, "writable PVC")
 			w.Spec.Templates[0].Inputs.Artifacts[1].Name = name
 			entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-			if entry.HoldEligible || entry.HoldRefusal != "shared mirror" || entry.UnarmedReason() != "not armed: shared mirror" {
+			if entry.HoldEligible || entry.HoldRefusal != "shared storage" || entry.UnarmedReason() != "not armed: shared storage" {
 				t.Fatal("template-wide refusal depends on input name", entry)
 			}
 		})
@@ -97,8 +100,8 @@ func TestHoldPrivateArtifactMirrors(t *testing.T) {
 				t.Run(storage+"/sourceOnly="+strconv.FormatBool(sourceOnly)+"/init="+strconv.FormatBool(init), func(t *testing.T) {
 					w := privateMirrorWorkflow(sourceOnly, init, storage)
 					entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-					unsafe := !sourceOnly && (storage == "writable PVC" || storage == "claim template" || storage == "sidecar writer")
-					if entry.HoldEligible == unsafe || unsafe && entry.HoldRefusal != "shared mirror" {
+					unsafe := storage == "writable PVC" || storage == "sidecar writer"
+					if entry.HoldEligible == unsafe || unsafe && entry.HoldRefusal != "shared storage" {
 						t.Fatal("mirror isolation decision", entry)
 					}
 				})

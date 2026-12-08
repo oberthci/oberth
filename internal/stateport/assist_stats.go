@@ -267,8 +267,18 @@ func (a *assistAccumulator) result() model.AssistStatsCounts {
 }
 
 func reasonCounts(m map[string]int) []model.AssistReasonCount {
-	out := []model.AssistReasonCount{}
+	counts := map[string]int{}
 	for reason, count := range m {
+		switch reason {
+		case "shared mirror":
+			reason = "shared storage"
+		case "not armed: shared mirror":
+			reason = "not armed: shared storage"
+		}
+		counts[reason] += count
+	}
+	out := []model.AssistReasonCount{}
+	for reason, count := range counts {
 		out = append(out, model.AssistReasonCount{Reason: reason, Count: count})
 	}
 	slices.SortFunc(out, func(a, b model.AssistReasonCount) int { return cmp.Compare(a.Reason, b.Reason) })

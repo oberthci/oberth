@@ -9,12 +9,12 @@ import (
 
 func TestHoldVMArmingFloor(t *testing.T) {
 	for _, tc := range []struct {
-		file         string
-		armed, total int
+		file                  string
+		armed, total, storage int
 	}{
-		{"../../.oberth/walk-vm.yaml", 5, 11},
-		{"../../.oberth/build.yaml", 4, 5},
-		{"testdata/hold-arming/vm-matrix.yaml", 2, 4},
+		{"../../.oberth/walk-vm.yaml", 0, 11, 5},
+		{"../../.oberth/build.yaml", 0, 5, 4},
+		{"testdata/hold-arming/vm-matrix.yaml", 2, 4, 0},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			document, err := os.ReadFile(tc.file)
@@ -28,6 +28,15 @@ func TestHoldVMArmingFloor(t *testing.T) {
 				}}}
 			view := prepareArmingDocument(t, document, policy).View()
 			checkArmingFloor(t, view.Plan, tc.armed, tc.total)
+			storage := 0
+			for _, entry := range view.Plan.Entries {
+				if entry.HoldRefusal == "shared storage" {
+					storage++
+				}
+			}
+			if storage != tc.storage {
+				t.Fatal("shared storage refusal count changed", storage, tc.storage)
+			}
 			checkArmedWrappers(t, view)
 		})
 	}

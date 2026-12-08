@@ -1,11 +1,37 @@
 package stateport
 
 import (
+	"reflect"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
+
+func TestAssistStatsSharedStorageBuckets(t *testing.T) {
+	r := Run{RunSummary: stepmodel.RunSummary{ID: "shared", Repo: "origin/team/repo", Status: stepmodel.RunFailed}, Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}}}
+	for _, reason := range []admissioncontract.HoldRefusal{"shared mirror", "shared storage", "reads a secret"} {
+		path := string(reason)
+		r.Admission.Plan.Entries = append(r.Admission.Plan.Entries, admissioncontract.PlanEntry{Path: path, HoldRefusal: reason})
+		r.Steps = append(r.Steps, stepmodel.RunStep{Path: path, Status: stepmodel.StepFailed})
+	}
+	facts := []AssistStatsRun{{Run: r, Audits: []AssistStatsAudit{
+		{HoldAudit: HoldAudit{RefusalReason: "shared mirror"}},
+		{HoldAudit: HoldAudit{RefusalReason: "shared storage"}},
+		{HoldAudit: HoldAudit{RefusalReason: "native deadline too soon"}},
+	}}}
+	c, repos := AggregateAssistStats(facts)
+	want := []model.AssistReasonCount{{Reason: "not armed: reads a secret", Count: 1}, {Reason: "not armed: shared storage", Count: 2}}
+	if !reflect.DeepEqual(c.NotOfferedReasons, want) || c.HoldsNotOffered != 3 || c.AssistedFailedRuns != 1 {
+		t.Fatal("not-offered buckets changed counts or split shared storage", c)
+	}
+	want = append([]model.AssistReasonCount{{Reason: "native deadline too soon", Count: 1}}, want...)
+	want = append(want, model.AssistReasonCount{Reason: "shared storage", Count: 2})
+	if !reflect.DeepEqual(c.Refusals, want) || len(repos) != 1 || !reflect.DeepEqual(repos[0].AssistStatsCounts, c) {
+		t.Fatal("refusal buckets changed counts or split shared storage", c, repos)
+	}
+}
 
 func TestAssistStatsMissingCycleLeavesResumeDurationsUnknown(t *testing.T) {
 	r := Run{RunSummary: stepmodel.RunSummary{ID: "capped", Repo: "origin/team/repo", Status: stepmodel.RunPassed}, Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}}}

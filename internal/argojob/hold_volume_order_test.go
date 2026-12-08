@@ -109,6 +109,10 @@ func setHoldVolumeAncestor(group *wf.Template) {
 func setHoldVolumeMode(w *wf.Workflow, scenario string) {
 	producer, consumer := &w.Spec.Templates[0], &w.Spec.Templates[1]
 	switch scenario {
+	case "named ancestor":
+		// Named claims can retain secrets even for read-only readers that
+		// precede this run's writer. Keep that taint fence observable.
+		consumer.Container.VolumeMounts[0].ReadOnly = true
 	case "readonly producer", "readonly producer with writer":
 		producer.Container.VolumeMounts[0].ReadOnly = true
 		if scenario == "readonly producer with writer" {

@@ -55,8 +55,13 @@ func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
 	compositionOK(t, err)
 	w, err := argoworkflow.Decode(document)
 	compositionOK(t, err)
-	// Remove credential intent in this control so only native deadline and
-	// repeated-template behavior determine whether all five calls can arm.
+	// Remove credential intent and make named caches read-only in this control
+	// so only deadline and repeated-template behavior determine arming.
+	for i := range w.Spec.Volumes {
+		if pvc := w.Spec.Volumes[i].PersistentVolumeClaim; pvc != nil {
+			pvc.ReadOnly = true
+		}
+	}
 	for i := range w.Spec.Templates {
 		leaf := &w.Spec.Templates[i]
 		if leaf.Name == "lint-and-guards-pass" {
@@ -74,22 +79,18 @@ func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document).View()
-	checkArmingFloor(t, view.Plan, 4, 5)
+	checkArmingFloor(t, view.Plan, 0, 5)
 	if len(view.SourceBindings) != 4 {
 		t.Fatal("named template reuse changed source binding count", len(view.SourceBindings))
 	}
 	for _, entry := range view.Plan.Entries {
 		if entry.Name != "lint-and-guards-pass" {
-			if !entry.HoldArmed || !entry.HoldEligible || entry.SecretRoute || entry.HoldRefusal != "" {
-				t.Fatal("repository build public step lost its isolated storage", entry)
+			if entry.HoldArmed || entry.HoldEligible || entry.SecretRoute || entry.HoldRefusal != "shared storage" {
+				t.Fatal("repository build shared cache escaped refusal", entry)
 			}
 			continue
 		}
-		reason := admissioncontract.HoldRefusal("input from a secret step")
-		if entry.Name == "lint-and-guards-pass" {
-			reason = "reads a secret"
-		}
-		if !entry.SecretRoute || entry.HoldEligible || entry.HoldRefusal != reason {
+		if !entry.SecretRoute || entry.HoldEligible || entry.HoldRefusal != "reads a secret" {
 			t.Fatal("repository build shared secret volumes escaped refusal", entry)
 		}
 	}

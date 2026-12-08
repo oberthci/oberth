@@ -52,7 +52,7 @@ func TestHoldArtifactUnsafeLayouts(t *testing.T) {
 		{"volume", "mutable volume", func(t *wf.Template) {
 			t.Container.VolumeMounts = []core.VolumeMount{{Name: "work", MountPath: "/inputs"}}
 		}},
-		{"mirror", "shared mirror", func(t *wf.Template) {
+		{"mirror", "shared storage", func(t *wf.Template) {
 			t.Volumes = []core.Volume{{Name: "cache", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "cache"}}}}
 			t.Container.VolumeMounts = []core.VolumeMount{{Name: "cache", MountPath: "/cache"}}
 			t.Sidecars = []wf.UserContainer{{MirrorVolumeMounts: new(true)}}
@@ -70,7 +70,7 @@ func TestHoldArtifactUnsafeLayouts(t *testing.T) {
 			entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
 			want := "not armed: input data: " + tc.reason
 			if tc.name == "mirror" {
-				want = "not armed: shared mirror"
+				want = "not armed: shared storage"
 			}
 			if entry.HoldEligible || entry.UnarmedReason() != want {
 				t.Fatal(entry)

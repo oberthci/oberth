@@ -108,10 +108,10 @@ func artifactMirrorStorage(w *wf.Workflow, main *core.Container, mirror *wf.User
 	if shape == "sidecar writer" {
 		mirror.VolumeMounts = []core.VolumeMount{{Name: "cache", MountPath: "/writer"}}
 	}
-	if shape == "readonly mirror" || shape == "readonly claim mirror" || shape == "source shared mirror" {
+	if shape == "readonly mirror" || shape == "readonly claim mirror" || shape == "claim mirror" {
 		return ""
 	}
-	return "shared mirror"
+	return "shared storage"
 }
 
 func artifactMirrorSecret(leaf *wf.Template, mirror *wf.UserContainer, shape string) {

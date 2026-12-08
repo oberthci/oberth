@@ -27,6 +27,17 @@ func TestOberthArtifactMirrors(t *testing.T) {
 	}
 }
 
+func TestOberthSharedStorage(t *testing.T) {
+	t.Setenv("INFORMER_WRITE_BACK", "true")
+	files, err := filepath.Glob(filepath.Join(os.Getenv("OBERTH_SHARED_STORAGE_CASES"), "*.json"))
+	if err != nil || len(files) < 8 {
+		t.Fatal("shared storage oracle cases missing", len(files), err)
+	}
+	for _, file := range files {
+		t.Run(filepath.Base(file), func(t *testing.T) { artifactMirrorPod(t, file) })
+	}
+}
+
 func artifactMirrorPod(t *testing.T, file string) {
 	t.Helper()
 	raw, err := os.ReadFile(file)
@@ -71,6 +82,7 @@ func artifactMirrorPod(t *testing.T, file string) {
 	if !armed {
 		return
 	}
+	checkHoldStorage(t, pod, woc.wf)
 	for _, input := range w.Spec.Templates[0].Inputs.Artifacts {
 		checkPrivateArtifactMount(t, pod, main, input)
 	}
@@ -79,7 +91,7 @@ func artifactMirrorPod(t *testing.T, file string) {
 	if !slices.ContainsFunc(pod.Spec.Containers, func(c core.Container) bool { return c.Name == "wait" }) || woc.wf.Status.Nodes[pod.Annotations[common.AnnotationKeyNodeID]].Outputs != nil {
 		t.Fatal("output artifact published before main finished")
 	}
-	t.Log("armed with Pod-private artifact copies and no writable shared mirror")
+	t.Log("armed with Pod-private artifact copies and isolated storage")
 }
 
 func checkPrivateArtifactMount(t *testing.T, pod core.Pod, main core.Container, input wf.Artifact) {
@@ -98,25 +110,45 @@ func checkPrivateArtifactMount(t *testing.T, pod core.Pod, main core.Container, 
 			if !slices.Contains(c.VolumeMounts, mount) {
 				t.Fatal("native mirror lost the private artifact mount", c)
 			}
-			// The source tree may be edited during a hold; only other inputs
-			// need a mirror without writable shared storage.
-			if input.Path != "/work/src" {
-				checkMirrorStorage(t, pod, c)
-			}
 		}
 	}
 }
 
-func checkMirrorStorage(t *testing.T, pod core.Pod, c core.Container) {
+func checkHoldStorage(t *testing.T, pod core.Pod, w *wf.Workflow) {
+	t.Helper()
+	perRun := map[string]bool{}
+	for _, v := range w.Status.PersistentVolumeClaims {
+		perRun[v.PersistentVolumeClaim.ClaimName] = true
+	}
+	active := slices.Clone(pod.Spec.Containers)
+	for _, c := range pod.Spec.InitContainers {
+		if c.RestartPolicy != nil && *c.RestartPolicy == core.ContainerRestartPolicyAlways {
+			active = append(active, c)
+		}
+	}
+	for _, c := range active {
+		// Argo's trusted wait executor mounts main's storage for collection,
+		// resetting mount readOnly. It does not execute authored hold commands.
+		if c.Name == "wait" {
+			continue
+		}
+		if len(c.VolumeDevices) > 0 {
+			t.Fatal("armed container exposes a device", c.Name, c.VolumeDevices)
+		}
+		checkHoldMounts(t, pod, c, perRun)
+	}
+}
+
+func checkHoldMounts(t *testing.T, pod core.Pod, c core.Container, perRun map[string]bool) {
 	t.Helper()
 	for _, m := range c.VolumeMounts {
 		v := slices.IndexFunc(pod.Spec.Volumes, func(v core.Volume) bool { return v.Name == m.Name })
 		if v < 0 {
-			t.Fatal("mirror volume missing", m)
+			t.Fatal("container volume missing", c.Name, m)
 		}
 		volume := pod.Spec.Volumes[v]
-		if !m.ReadOnly && volume.EmptyDir == nil && (volume.PersistentVolumeClaim == nil || !volume.PersistentVolumeClaim.ReadOnly) {
-			t.Fatal("armed mirror exposes writable shared storage", m, volume)
+		if pvc := volume.PersistentVolumeClaim; pvc != nil && !m.ReadOnly && !pvc.ReadOnly && !perRun[pvc.ClaimName] {
+			t.Fatal("armed container exposes writable shared storage", c.Name, m, volume)
 		}
 	}
 }

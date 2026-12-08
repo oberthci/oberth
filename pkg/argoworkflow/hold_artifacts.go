@@ -12,19 +12,16 @@ import (
 )
 
 // Storage locations are not replayed: Argo finishes downloading inputs before
-// main starts, and the helper reruns main in that same Pod. Only the main source
-// tree may be edited during a hold; other inputs need isolated native mounts
-// and their contents are checked against the start of each hold generation.
+// main starts, and the helper reruns main in that same Pod. Source edits enter
+// the patch; other private input copies must match their hold-start digests
+// before resume. Shared storage must be read-only or per-run during the hold.
 func (g *graph) holdArtifactRefusal(n *node) admissioncontract.HoldRefusal {
 	// Ordinary init containers have exited before main can hold. Keep only
-	// restartable init containers in both artifact and mirror mount checks.
+	// restartable init containers in both artifact and shared-storage checks.
 	duringHold := *n.template
 	duringHold.InitContainers = slices.DeleteFunc(slices.Clone(n.template.InitContainers), func(c wf.UserContainer) bool {
 		return c.RestartPolicy == nil || *c.RestartPolicy != core.ContainerRestartPolicyAlways
 	})
-	// The source tree may be edited during a hold, so only steps that also
-	// mount another input need an isolated mirror.
-	mounted := false
 	for _, a := range n.template.Inputs.Artifacts {
 		origins := g.inventory.all[slot{n, a.Name}]
 		reason := ""
@@ -39,17 +36,13 @@ func (g *graph) holdArtifactRefusal(n *node) admissioncontract.HoldRefusal {
 		case a.Path == "/work/src" && allSourceOrigins(origins):
 			continue
 		default:
-			mounted = true
 			reason = holdInputRefusal(&duringHold, a)
 		}
 		if reason != "" {
 			return holdArtifactInputReason(a.Name, reason)
 		}
 	}
-	if !mounted {
-		return ""
-	}
-	return g.holdMirrorRefusal(&duringHold)
+	return g.holdStorageRefusal(&duringHold)
 }
 
 func holdArtifactInputReason(name, reason string) admissioncontract.HoldRefusal {
@@ -115,18 +108,16 @@ func holdInputMountRefusal(t *wf.Template, a wf.Artifact) string {
 	return ""
 }
 
-func (g *graph) holdMirrorRefusal(t *wf.Template) admissioncontract.HoldRefusal {
-	if len(t.Inputs.Artifacts) == 0 || !slices.ContainsFunc(slices.Concat(t.InitContainers, t.Sidecars), func(c wf.UserContainer) bool {
-		return c.MirrorVolumeMounts != nil && *c.MirrorVolumeMounts
-	}) {
-		return ""
+func (g *graph) holdStorageRefusal(t *wf.Template) admissioncontract.HoldRefusal {
+	// Devices have no read-only mount mode, even on a per-run claim.
+	for _, c := range containers(t) {
+		if len(c.container.VolumeDevices) > 0 {
+			return "shared storage"
+		}
 	}
-	// Argo mirrors the main artifact's Pod-private emptyDir. A mirror must
-	// not also expose writable storage shared with other Pods, even at
-	// another path: it can relay edits to that shared storage.
-	for _, writable := range g.holdSharedMounts(t) {
-		if writable {
-			return "shared mirror"
+	for volume, writable := range g.holdSharedMounts(t) {
+		if writable && !volume.perRun {
+			return "shared storage"
 		}
 	}
 	return ""

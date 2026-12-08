@@ -108,14 +108,19 @@ func TestHoldAuthoredServiceAccountDoesNotTaintProvenance(t *testing.T) {
 				consumer.Inputs.Artifacts = []wf.Artifact{{Name: "value", Path: "/input/value"}}
 				w.Spec.Templates[2].DAG.Tasks[1].Arguments.Artifacts = []wf.Artifact{{Name: "value", From: "{{tasks.produce.outputs.artifacts.value}}"}}
 			}
+			refusal := ""
 			if strings.HasSuffix(route, "volume") {
+				refusal = "shared storage"
 				w.Spec.Volumes = []core.Volume{{Name: "shared", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "cache"}}}}
 				p.Container.VolumeMounts = []core.VolumeMount{{Name: "shared", MountPath: "/shared", ReadOnly: route == "readonly volume"}}
 				consumer.Container.VolumeMounts = []core.VolumeMount{{Name: "shared", MountPath: "/shared"}}
 			}
 			plan := holdPlanFor(t, w, requestFor(t, w), Policy{})
-			if plan.Entries[0].SecretRoute || !plan.Entries[1].HoldEligible || plan.Entries[1].SecretRoute {
+			if plan.Entries[0].SecretRoute || plan.Entries[1].SecretRoute {
 				t.Fatal("account output/volume provenance classified incorrectly", plan)
+			}
+			if plan.Entries[1].HoldEligible != (refusal == "") || string(plan.Entries[1].HoldRefusal) != refusal {
+				t.Fatal("wrong consumer storage eligibility", plan)
 			}
 		})
 	}

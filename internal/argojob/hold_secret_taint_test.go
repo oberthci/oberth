@@ -112,34 +112,7 @@ func checkSecretParameterAdmission(t *testing.T, shape, output, sink string) {
 func TestHoldSecretSharedVolumeAdmission(t *testing.T) {
 	for _, volume := range []string{"claim template", "granted pvc", "pvc alias", "readonly consumer", "init mount", "sidecar mount", "emptyDir", "unmounted"} {
 		t.Run(volume, func(t *testing.T) {
-			w := secretTaintWorkflow("tasks")
-			producer, consumer := &w.Spec.Templates[0], &w.Spec.Templates[1]
-			mount := core.VolumeMount{Name: "shared", MountPath: "/shared"}
-			producer.Container.VolumeMounts = []core.VolumeMount{mount}
-			consumer.Container.VolumeMounts = []core.VolumeMount{mount}
-			claim := core.Volume{Name: "shared", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "build-cache"}}}
-			producer.Volumes, consumer.Volumes = []core.Volume{claim}, []core.Volume{claim}
-			switch volume {
-			case "claim template":
-				producer.Volumes, consumer.Volumes = nil, nil
-				w.Spec.VolumeClaimTemplates = []core.PersistentVolumeClaim{{ObjectMeta: meta.ObjectMeta{Name: "shared"}, Spec: core.PersistentVolumeClaimSpec{AccessModes: []core.PersistentVolumeAccessMode{core.ReadWriteOnce}, Resources: core.VolumeResourceRequirements{Requests: core.ResourceList{core.ResourceStorage: resource.MustParse("1Gi")}}}}}
-			case "pvc alias":
-				consumer.Volumes[0].Name = "alias"
-				consumer.Container.VolumeMounts[0].Name = "alias"
-			case "readonly consumer":
-				consumer.Container.VolumeMounts[0].ReadOnly = true
-			case "init mount":
-				producer.InitContainers = []wf.UserContainer{{Container: core.Container{Name: "copy", Image: "example.test/copy:1", Command: []string{"true"}, VolumeMounts: producer.Container.VolumeMounts}}}
-				producer.Container.VolumeMounts = nil
-			case "sidecar mount":
-				producer.Sidecars = []wf.UserContainer{{Container: core.Container{Name: "copy", Image: "example.test/copy:1", Command: []string{"true"}, VolumeMounts: producer.Container.VolumeMounts}}}
-				producer.Container.VolumeMounts = nil
-			case "emptyDir":
-				producer.Volumes, consumer.Volumes = nil, nil
-				w.Spec.Volumes = []core.Volume{{Name: "shared", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}}}
-			case "unmounted":
-				producer.Container.VolumeMounts = nil
-			}
+			w := secretSharedVolumeWorkflow(volume)
 			view := prepareDeadlineHold(t, w).View()
 			if volume == "emptyDir" || volume == "unmounted" {
 				if !view.Plan.Entries[1].HoldArmed {
@@ -150,6 +123,43 @@ func TestHoldSecretSharedVolumeAdmission(t *testing.T) {
 			checkTaintAdmission(t, view, "consumer", "input from a secret step")
 		})
 	}
+}
+
+func secretSharedVolumeWorkflow(volume string) *wf.Workflow {
+	w := secretTaintWorkflow("tasks")
+	producer, consumer := &w.Spec.Templates[0], &w.Spec.Templates[1]
+	mount := core.VolumeMount{Name: "shared", MountPath: "/shared"}
+	producer.Container.VolumeMounts = []core.VolumeMount{mount}
+	consumer.Container.VolumeMounts = []core.VolumeMount{mount}
+	claim := core.Volume{Name: "shared", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "build-cache"}}}
+	producer.Volumes, consumer.Volumes = []core.Volume{claim}, []core.Volume{claim}
+	switch volume {
+	case "claim template":
+		producer.Volumes, consumer.Volumes = nil, nil
+		w.Spec.VolumeClaimTemplates = []core.PersistentVolumeClaim{{ObjectMeta: meta.ObjectMeta{Name: "shared"}, Spec: core.PersistentVolumeClaimSpec{AccessModes: []core.PersistentVolumeAccessMode{core.ReadWriteOnce}, Resources: core.VolumeResourceRequirements{Requests: core.ResourceList{core.ResourceStorage: resource.MustParse("1Gi")}}}}}
+	case "pvc alias":
+		consumer.Volumes[0].Name = "alias"
+		consumer.Container.VolumeMounts[0].Name = "alias"
+	case "readonly consumer":
+		consumer.Container.VolumeMounts[0].ReadOnly = true
+	case "init mount":
+		producer.InitContainers = []wf.UserContainer{{Container: core.Container{Name: "copy", Image: "example.test/copy:1", Command: []string{"true"}, VolumeMounts: producer.Container.VolumeMounts}}}
+		producer.Container.VolumeMounts = nil
+	case "sidecar mount":
+		producer.Sidecars = []wf.UserContainer{{Container: core.Container{Name: "copy", Image: "example.test/copy:1", Command: []string{"true"}, VolumeMounts: producer.Container.VolumeMounts}}}
+		producer.Container.VolumeMounts = nil
+	case "emptyDir":
+		producer.Volumes, consumer.Volumes = nil, nil
+		w.Spec.Volumes = []core.Volume{{Name: "shared", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}}}
+	case "unmounted":
+		producer.Container.VolumeMounts = nil
+	}
+	// A read-only named-claim consumer isolates the taint decision from
+	// the independent writable shared-storage refusal.
+	if volume != "claim template" && volume != "emptyDir" {
+		consumer.Container.VolumeMounts[0].ReadOnly = true
+	}
+	return w
 }
 
 func TestHoldUnlinkedArtifactAdmission(t *testing.T) {
@@ -209,7 +219,9 @@ func TestHoldSecretChannelsComposeAtAdmission(t *testing.T) {
 	producer.Outputs.Parameters = []wf.Parameter{{Name: "data", ValueFrom: &wf.ValueFrom{Path: "/tmp/data"}}}
 	relay.Inputs.Parameters = []wf.Parameter{{Name: "data"}}
 	taintConsumerArguments(w).Parameters = []wf.Parameter{{Name: "data", Value: wf.AnyStringPtr("{{tasks.produce.outputs.parameters.data}}")}}
-	relay.Volumes = []core.Volume{{Name: "shared", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "build-cache"}}}}
+	// Keep the parameter/volume/artifact lineage observable without the
+	// independent cross-run storage refusal masking it.
+	w.Spec.VolumeClaimTemplates = perRunVolumeTaintWorkflow("tasks").Spec.VolumeClaimTemplates
 	relay.Container.VolumeMounts = []core.VolumeMount{{Name: "shared", MountPath: "/shared"}}
 	reader := *relay.DeepCopy()
 	reader.Name, reader.Inputs.Parameters = "reader", nil
