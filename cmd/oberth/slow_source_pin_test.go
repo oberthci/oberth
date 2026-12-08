@@ -12,6 +12,13 @@ import (
 )
 
 func TestFinalSourceDeadlineAllowsContinuingProgress(t *testing.T) {
+	for _, rotated := range []bool{false, true} {
+		t.Run(map[bool]string{false: "final", true: "rotation"}[rotated], func(t *testing.T) { checkFinalSourceProgress(t, rotated) })
+	}
+}
+
+func checkFinalSourceProgress(t *testing.T, rotated bool) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		var sessions sourceSessions
 		defer sessions.closeRun("")
@@ -21,10 +28,18 @@ func TestFinalSourceDeadlineAllowsContinuingProgress(t *testing.T) {
 		go writeSlowSource(writer, stop, done)
 		ctx := apicontract.WithNativeLogReservation(t.Context(), func() (func(), error) { return func() {}, nil })
 		read := testSourceRead()
-		read.args.SourceStopped = true
+		read.args.SourceStopped = !rotated
 		session, err := sessions.session(ctx, read, func(context.Context, bool) (io.ReadCloser, error) { return input, nil })
 		if err != nil {
 			t.Fatal(err)
+		}
+		if rotated {
+			first, err := session.page(ctx, read, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read.args.SourceUID, read.args.SourceOffset = first.Meta.SourceUID, new(first.Meta.SourceOffset)
+			read.entry.SourceGeneration = 1
 		}
 		var output strings.Builder
 		for range 150 {
@@ -35,7 +50,7 @@ func TestFinalSourceDeadlineAllowsContinuingProgress(t *testing.T) {
 			output.WriteString(page.Content)
 			read.args.SourceOffset = new(page.Meta.SourceOffset)
 			read.args.SourceUID = page.Meta.SourceUID
-			if !page.Meta.Follow && !page.Meta.HasMore {
+			if !page.Meta.Follow && (!page.Meta.HasMore || rotated) {
 				break
 			}
 		}
