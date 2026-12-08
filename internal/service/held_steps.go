@@ -13,6 +13,9 @@ type holdSnapshot struct {
 }
 
 func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, live holdSnapshot) {
+	if terminal(view.Status) {
+		return
+	}
 	unknown, verified, blocked := summarizeHoldSnapshot(view.ID, steps, live)
 	if unknown {
 		projectUnknownHoldSummary(view, steps, live)
@@ -83,6 +86,11 @@ func projectHeldSteps(view *stepmodel.RunSummary, steps []stepmodel.RunStep, hol
 	for i, step := range steps {
 		for _, hold := range holds {
 			if !heldCurrentAttempt(view.ID, step, hold) {
+				continue
+			}
+			if hold.Reason == model.HoldClosedReason {
+				view.Steps[i].DisplayReason = hold.Reason
+				view.Steps[i].Detail = hold.Remedy
 				continue
 			}
 			view.Steps[i].Status = stepmodel.StepHeld

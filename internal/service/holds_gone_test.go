@@ -51,7 +51,7 @@ func TestGoneHoldActionsUseStatusRemedy(t *testing.T) {
 			if err != nil || after.Revision != r.Revision || after.Origin.Assisted || after.Assistance.Count != 0 {
 				t.Fatal("gone hold recorded assistance", after, err)
 			}
-			assertHoldRefusalWhen(t, f.store.native.Audits()[audits:], "Selected hold is no longer available.", status != stepmodel.RunFailed)
+			assertHoldRefusalWhen(t, f.store.native.Audits()[audits:], "hold cycle closed", status != stepmodel.RunFailed)
 		})
 	}
 }
@@ -59,7 +59,7 @@ func TestGoneHoldActionsUseStatusRemedy(t *testing.T) {
 func checkGoneHoldRefusal(t *testing.T, err error) {
 	t.Helper()
 	p := publicerr.Classify(err)
-	if err == nil || p.Code() != publicerr.InvalidTransition || p.Reason() != "Selected hold is no longer available." || len(p.Reason()) > 40 || p.Remedy() != "List holds; if none remain, read the run status." || len(p.Remedy()) > 120 {
+	if err == nil || p.Code() != publicerr.InvalidTransition || p.Reason() != "hold cycle closed" || len(p.Reason()) > 40 || p.Remedy() != "List holds; if none remain, read the run status." || len(p.Remedy()) > 120 {
 		t.Fatal("gone hold lost truthful guidance", err)
 	}
 }

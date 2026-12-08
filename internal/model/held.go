@@ -3,6 +3,7 @@ package model
 import "time"
 
 const (
+	HoldClosedReason  = "hold cycle closed"
 	HoldGoneRemedy    = "List holds; if none remain, read the run status."
 	HoldRetryRemedy   = "List holds, then retry with the current pod UID and generation."
 	HoldAbandonRemedy = "Abandon the hold; this run cannot resume in place."

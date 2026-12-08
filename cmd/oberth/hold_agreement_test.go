@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"io"
 	"net/http/httptest"
 	"strings"
@@ -203,4 +206,136 @@ func checkPublicReleaseRetry(t *testing.T, f *heldStatusFixture, release []strin
 		t.Fatal("duplicate release lost acknowledgement", code, releases, out, diagnostic)
 	}
 
+}
+
+func TestPublicClosedHoldCycleReadActionAgreement(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	f.pickUp(t)
+	server := liveLogAPI(t, f.svc.Bindings())
+	raw := heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
+	var page apicontract.HoldPage
+	if err := json.Unmarshal(raw, &page); err != nil || len(page.Holds) != 1 {
+		t.Fatal(page, err)
+	}
+	h := page.Holds[0]
+	checkPublicStaleHoldSelectors(t, f, h)
+	current, err := f.owner.c.store.Run(t.Context(), f.run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := stateport.HoldAction{RunID: current.ID, Revision: current.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "abandon", NativeUID: current.Origin.NativeUID(), Generation: h.Generation}}
+	if err := f.owner.c.store.Assist(t.Context(), stateport.Action{Actor: "operator"}, q); err != nil {
+		t.Fatal(err)
+	}
+	// The helper has not received a release; its unchanged held reply must not
+	// override the durable closed cycle in any public read or action.
+	f.observe(t)
+	raw = heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
+	h = publicAgreementHold(t, raw, h.PodUID)
+	if h.Actionable || h.Reason != "hold cycle closed" {
+		t.Fatal("closed cycle advertised as actionable", h)
+	}
+	checkAgreementRunView(t, heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID}), "hold cycle closed")
+	for _, stage := range []string{"cached", "gone", "failed"} {
+		checkPublicClosedHoldStage(t, f, h, stage)
+	}
+}
+
+func checkPublicStaleHoldSelectors(t *testing.T, f *heldStatusFixture, h model.LiveHold) {
+	t.Helper()
+	server := liveLogAPI(t, f.svc.Bindings())
+	for _, change := range []struct{ uid, generation, want string }{{h.PodUID, "2", "hold generation changed"}, {"old-pod", "1", "hold pod changed"}} {
+		words := []string{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", change.uid, "--hold-generation", change.generation}
+		_, diagnostic, code := runAgreementCLI(t, f, words)
+		if code != 1 || !strings.Contains(diagnostic, change.want) || !strings.Contains(diagnostic, model.HoldRetryRemedy) {
+			t.Fatal("stale selector lost specific guidance", code, diagnostic)
+		}
+		generation := int64(1)
+		if change.generation == "2" {
+			generation = 2
+		}
+		checkHoldRefusalMCP(t, server, holdRefusalCase{"run_resume", apicontract.RunResumeArgs{ID: f.run.ID, Step: h.Step, PodUID: change.uid, HoldGeneration: generation}, change.want, model.HoldRetryRemedy})
+	}
+}
+
+func checkPublicClosedHoldStage(t *testing.T, f *heldStatusFixture, h model.LiveHold, stage string) {
+	t.Helper()
+	server := liveLogAPI(t, f.svc.Bindings())
+
+	if stage == "gone" {
+		f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses = nil
+	}
+	if stage == "failed" {
+		checkPublicTerminalHoldView(t, f)
+	}
+	for _, words := range [][]string{
+		{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`},
+		{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1"},
+		{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other"},
+	} {
+		out, diagnostic, code := runAgreementCLI(t, f, words)
+		if code != 1 || !strings.Contains(diagnostic, "hold cycle closed") || !strings.Contains(diagnostic, model.HoldGoneRemedy) {
+			t.Fatal("closed cycle refusal lost its cause", words, code, out, diagnostic)
+		}
+	}
+	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_hold_exec", apicontract.RunHoldExecArgs{ID: f.run.ID, Step: h.Step, Argv: []string{"true"}}, model.HoldClosedReason, model.HoldGoneRemedy})
+	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_resume", apicontract.RunResumeArgs{ID: f.run.ID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: 1}, model.HoldClosedReason, model.HoldGoneRemedy})
+	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: f.run.ID, Step: h.Step, Category: "other"}, model.HoldClosedReason, model.HoldGoneRemedy})
+}
+
+func checkPublicTerminalHoldView(t *testing.T, f *heldStatusFixture) {
+	t.Helper()
+	server := liveLogAPI(t, f.svc.Bindings())
+
+	r, err := f.owner.c.store.Run(t.Context(), f.run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.owner.c.store.Finish(t.Context(), stateport.Action{Actor: "native"}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}); err != nil {
+		t.Fatal(err)
+	}
+	raw := heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: r.ID})
+	var shown apicontract.RunRecord
+	if err := json.Unmarshal(raw, &shown); err != nil || shown.AssistanceExclusion.Reason != "hold cycle closed" {
+		t.Fatal("terminal header retained held", string(raw), err)
+	}
+	out, diagnostic, code := runAgreementCLI(t, f, []string{"run", "get", r.ID})
+	if code != 0 || strings.Contains(out, "held ·") || !strings.Contains(out, "hold cycle closed") {
+		t.Fatal("CLI terminal header retained held", code, out, diagnostic)
+	}
+
+}
+
+type holdRefusalCase struct {
+	name           string
+	args           any
+	reason, remedy string
+}
+
+func checkHoldRefusalMCP(t *testing.T, server *api.Server, q holdRefusalCase) {
+	t.Helper()
+	params, err := json.Marshal(map[string]any{"name": q.name, "arguments": q.args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err = apicontract.WithClientMetadata(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`"hold-refusal"`), Method: "tools/call", Params: params}
+	body, err := json.Marshal(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest("POST", "/mcp", bytes.NewReader(body))
+	request.Header = wire.Headers()
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer valid")
+	reply := httptest.NewRecorder()
+	server.Handler().ServeHTTP(reply, request)
+	payload, refused, _, err := apicontract.ToolPayloadForID(reply.Body.Bytes(), wire.ID)
+	var problem struct{ Reason, Remedy string }
+	if err != nil || !refused || json.Unmarshal(payload, &problem) != nil || problem.Reason != q.reason || problem.Remedy != q.remedy || len(problem.Reason) > 40 || len(problem.Remedy) > 120 {
+		t.Fatal("MCP refusal differs", string(payload), err)
+	}
 }

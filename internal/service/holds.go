@@ -39,7 +39,35 @@ func (s *Service) liveHolds(ctx context.Context, r stateport.Run) ([]model.LiveH
 	if err != nil {
 		s.c.OnError(fmt.Errorf("look up live holds for run %s: %w (cause: %v)", r.ID, err, holdLookupCause(err)))
 	}
-	return holds, err
+	if err != nil {
+		return holds, err
+	}
+	// The helper observation can lag an explicit release. Fence the exact cycle,
+	// leaving a new generation or a sibling's hold independent of the old one.
+	holds = slices.Clone(holds)
+	for i := range holds {
+		h := &holds[i]
+		if !selectedHoldBinding(r, *h) {
+			continue
+		}
+		cycle, err := s.c.HoldStore.AssistCycle(ctx, holdCycleIntent(r, *h, ""))
+		if isMissing(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if cycle.NativeUID != r.Origin.NativeUID() {
+			continue
+		}
+		if err := stateport.CheckAssistCycleOpen(cycle); err != nil {
+			h.Actionable = false
+			p := publicerr.Classify(err)
+			h.Reason, h.Remedy = p.Reason(), p.Remedy()
+			h.Detail = ""
+		}
+	}
+	return holds, nil
 }
 
 func holdLookupCause(err error) string {
@@ -76,6 +104,9 @@ func selectHold(r stateport.Run, rows []model.LiveHold, step string) (model.Live
 		return model.LiveHold{}, bad("step")
 	}
 	h := selected[0]
+	if h.Reason == model.HoldClosedReason {
+		return model.LiveHold{}, refuse(holdInactive)
+	}
 	if !selectedHoldBinding(r, h) {
 		return model.LiveHold{}, refuse(holdInactive)
 	}

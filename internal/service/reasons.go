@@ -134,7 +134,7 @@ func diagnostics() []diagnostic {
 		{publicerr.Forbidden, "Exact unassisted evidence is missing.", "Use a passed unassisted run for the exact commit."},
 		{publicerr.Conflict, "The source conflicts with the current default branch.", "Resolve the conflicts on a branch, pass CI and promote its exact commit."},
 		{publicerr.Forbidden, "Sync cannot publish this protected branch or run.", "Use promote for the default branch and release admission for tags."},
-		{publicerr.InvalidTransition, "Selected hold is no longer available.", "List holds; if none remain, read the run status."},
+		{publicerr.InvalidTransition, "hold cycle closed", "List holds; if none remain, read the run status."},
 		{publicerr.InvalidInput, "The complete issue exceeds the response budget.", "Read issue_list metadata and request fewer complete issues."},
 		{publicerr.Conflict, "backup already running", "Wait for the current backup stream to close."},
 		{publicerr.Forbidden, "The invitation could not be redeemed.", "Ask the administrator for a new invitation."},

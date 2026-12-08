@@ -12,7 +12,7 @@ import (
 // CheckAssistCycleOpen shares action readiness with live hold readers.
 func CheckAssistCycleOpen(c model.AssistCycle) error {
 	if c.FinishedAt != nil || c.Outcome != "open" {
-		return publicerr.New(publicerr.Conflict, "hold cycle closed", model.HoldGoneRemedy, nil)
+		return publicerr.New(publicerr.Conflict, model.HoldClosedReason, model.HoldGoneRemedy, nil)
 	}
 	return nil
 }
