@@ -3,7 +3,6 @@ package argojob
 import (
 	"context"
 
-	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/argoproj/argo-workflows/v4/workflow/packer"
 	"github.com/oberthci/oberth/internal/model"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -41,7 +40,7 @@ func (e *Executor) nativeHoldResults(ctx context.Context, q HoldResumeRequest) (
 	}
 	h := q.Hold
 	n, ok := w.Status.Nodes[h.NodeID]
-	if !ok || (n.Phase != wf.NodeSucceeded && n.Phase != wf.NodeFailed) {
+	if !ok || !n.Phase.Completed() {
 		return nil, nil
 	}
 	p, err := e.config.Pods.Get(ctx, h.PodName, meta.GetOptions{})

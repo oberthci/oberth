@@ -19,9 +19,14 @@ import (
 
 func TestResumeRealInstantRerunBeforeCycleObservation(t *testing.T) {
 	for _, code := range []int{0, 7} {
-		t.Run(fmt.Sprint(code), func(t *testing.T) {
-			checkRealInstantResume(t, code)
-		})
+		for _, phase := range []wf.NodePhase{wf.NodeSucceeded, wf.NodeError} {
+			if code != 0 && phase == wf.NodeSucceeded {
+				phase = wf.NodeFailed
+			}
+			t.Run(fmt.Sprintf("%s/exit%d", phase, code), func(t *testing.T) {
+				checkRealInstantResume(t, code, phase)
+			})
+		}
 	}
 }
 
@@ -31,12 +36,20 @@ func resumeCycleQuery(f *liveResumeFixture) stateport.HoldAction {
 }
 
 func TestResumeRecoveryRequiresMatchingNativeRecord(t *testing.T) {
-	for _, change := range []string{"missing", "malformed", "wrong workflow", "wrong node", "wrong pod", "wrong receipt pod", "wrong generation", "wrong operation", "no result", "passed nonzero", "failed zero", "abandoned", "running", "node restarted", "container restarted", "workflow read failure", "pod read failure", "stale cache only"} {
-		t.Run(change, func(t *testing.T) { checkNativeDispatchRecord(t, change) })
+	for _, change := range []string{"missing", "malformed", "wrong workflow", "wrong node", "wrong pod", "wrong receipt pod", "wrong generation", "wrong operation", "no result", "passed nonzero", "failed zero", "abandoned", "node restarted", "container restarted", "workflow read failure", "pod read failure", "stale cache only"} {
+		for _, phase := range []wf.NodePhase{wf.NodeSucceeded, wf.NodeError} {
+			t.Run(fmt.Sprintf("%s/%s", phase, change), func(t *testing.T) { checkNativeDispatchRecord(t, change, phase) })
+		}
 	}
 }
 
-func checkNativeDispatchRecord(t *testing.T, change string) {
+func TestResumeRecoveryRequiresCompletedNativeNode(t *testing.T) {
+	for _, phase := range []wf.NodePhase{wf.NodeRunning, wf.NodePending, wf.NodeSkipped, wf.NodeOmitted} {
+		t.Run(string(phase), func(t *testing.T) { checkNativeDispatchRecord(t, "", phase) })
+	}
+}
+
+func checkNativeDispatchRecord(t *testing.T, change string, phase wf.NodePhase) {
 	t.Helper()
 	f := liveResume(t)
 	transport := f.pods.ExecFunc
@@ -50,7 +63,7 @@ func checkNativeDispatchRecord(t *testing.T, change string) {
 		}
 		dispatched = true
 		f.dispatches++
-		mutateNativeDispatch(t, f, change)
+		mutateNativeDispatch(t, f, change, phase)
 		return errors.New("lost exec reply")
 	}
 	e := argojob.New(f.config)
@@ -65,7 +78,7 @@ func checkNativeDispatchRecord(t *testing.T, change string) {
 	}
 }
 
-func checkRealInstantResume(t *testing.T, code int) {
+func checkRealInstantResume(t *testing.T, code int, phase wf.NodePhase) {
 	t.Helper()
 	f := liveResume(t)
 	realExec, receipt := argojob.InstantHoldTransportForTest(t, f.request.Hold, code)
@@ -79,19 +92,19 @@ func checkRealInstantResume(t *testing.T, code int) {
 		f.dispatches++
 		err := realExec(ctx, q)
 		n := native.Object.Status.Nodes[f.request.Hold.NodeID]
-		n.Phase = wf.NodeSucceeded
-		if code != 0 {
-			n.Phase = wf.NodeFailed
-		}
+		n.Phase = phase
 		n.Outputs = &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(string(receipt()))}}}
 		native.Object.Status.Nodes[n.ID] = n
 		f.pods.Object.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: int32(code)}}}}
+		if phase == wf.NodeError {
+			f.pods.Object.Status.ContainerStatuses = append(f.pods.Object.Status.ContainerStatuses, core.ContainerStatus{Name: "wait", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 1}}})
+		}
 		cycle, readErr := f.config.Runs.AssistCycle(ctx, resumeCycleQuery(f))
 		compositionOK(t, readErr)
 		if cycle.Outcome != "open" || cycle.FinishedAt != nil {
 			t.Fatal("fixture closed cycle before recovery", cycle)
 		}
-		t.Logf("real rerun exit=%d, native receipt=%s, durable cycle=%s", code, receipt(), cycle.Outcome)
+		t.Logf("real rerun exit=%d, native phase=%s, receipt=%s, durable cycle=%s", code, phase, receipt(), cycle.Outcome)
 		return err
 	}
 	e := argojob.New(f.config)
@@ -138,15 +151,13 @@ func nativeDispatchReceipt(t *testing.T, h model.LiveHold, change string) *wf.Ou
 	return &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(string(body))}}}
 }
 
-func mutateNativeDispatch(t *testing.T, f *liveResumeFixture, change string) {
+func mutateNativeDispatch(t *testing.T, f *liveResumeFixture, change string, phase wf.NodePhase) {
 	t.Helper()
 	native := f.config.Workflows.(*fake.Workflows)
 	n := native.Object.Status.Nodes[f.request.Hold.NodeID]
-	n.Phase = wf.NodeSucceeded
+	n.Phase = phase
 	n.Outputs = nativeDispatchReceipt(t, f.request.Hold, change)
 	switch change {
-	case "running":
-		n.Phase = wf.NodeRunning
 	case "node restarted":
 		n.FailedPodRestarts = 1
 	case "container restarted":

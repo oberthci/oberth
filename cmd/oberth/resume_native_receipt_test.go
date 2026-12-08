@@ -13,17 +13,23 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 	argofake "github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
+	core "k8s.io/api/core/v1"
 )
+
+type nativeResumeOutcome struct {
+	code  int
+	phase wf.NodePhase
+}
 
 func TestResumeNativeReceiptCLIAndMCP(t *testing.T) {
 	for _, transport := range []string{"CLI", "MCP"} {
-		for _, code := range []int{0, 7} {
-			t.Run(fmt.Sprintf("%s/exit%d", transport, code), func(t *testing.T) { checkNativeResumeTransport(t, transport, code) })
+		for _, outcome := range []nativeResumeOutcome{{0, wf.NodeSucceeded}, {7, wf.NodeFailed}, {0, wf.NodeError}, {7, wf.NodeError}} {
+			t.Run(fmt.Sprintf("%s/%s/exit%d", transport, outcome.phase, outcome.code), func(t *testing.T) { checkNativeResumeTransport(t, transport, outcome) })
 		}
 	}
 }
 
-func checkNativeResumeTransport(t *testing.T, transport string, code int) {
+func checkNativeResumeTransport(t *testing.T, transport string, outcome nativeResumeOutcome) {
 	t.Helper()
 	f := newHeldStatusFixture(t)
 	checkpointTransport(t, &f.config)
@@ -33,7 +39,7 @@ func checkNativeResumeTransport(t *testing.T, transport string, code int) {
 		t.Fatal(holds, err)
 	}
 	h := holds[0]
-	checkDispatch := nativeResumeTransport(t, f, h, code)
+	checkDispatch := nativeResumeTransport(t, f, h, outcome)
 	caller := f.caller()
 	caller.CredentialID = "operator"
 	app, out, diagnostic := fixtureCaller(t, f.svc.Bindings(), caller)
@@ -57,7 +63,7 @@ func checkNativeResumeTransport(t *testing.T, transport string, code int) {
 	assertUnobservedNativeResume(t, f)
 }
 
-func nativeResumeTransport(t *testing.T, f *heldStatusFixture, h model.LiveHold, code int) func() {
+func nativeResumeTransport(t *testing.T, f *heldStatusFixture, h model.LiveHold, result nativeResumeOutcome) func() {
 	t.Helper()
 	pods := f.config.Pods.(*argofake.Pods)
 	transport := pods.ExecFunc
@@ -71,11 +77,11 @@ func nativeResumeTransport(t *testing.T, f *heldStatusFixture, h model.LiveHold,
 		}
 		dispatches++
 		outcome := "passed"
-		if code != 0 {
+		if result.code != 0 {
 			outcome = "failed"
 		}
-		value := map[string]any{"pod_uid": h.PodUID, "generation": h.Generation, "outcome": "", "result": model.HoldResult{Generation: h.Generation, OperationID: "cycle-1", Outcome: outcome, ExitCode: code}}
-		if code == 0 {
+		value := map[string]any{"pod_uid": h.PodUID, "generation": h.Generation, "outcome": "", "result": model.HoldResult{Generation: h.Generation, OperationID: "cycle-1", Outcome: outcome, ExitCode: result.code}}
+		if result.code == 0 {
 			value["outcome"] = "passed"
 		}
 		body, err := json.Marshal(value)
@@ -84,9 +90,9 @@ func nativeResumeTransport(t *testing.T, f *heldStatusFixture, h model.LiveHold,
 		}
 		native := f.config.Workflows.(*patchWorkflows)
 		n := native.Object.Status.Nodes[h.NodeID]
-		n.Phase = wf.NodeSucceeded
-		if code != 0 {
-			n.Phase = wf.NodeFailed
+		n.Phase = result.phase
+		if result.phase == wf.NodeError {
+			pods.Object.Status.ContainerStatuses = append(pods.Object.Status.ContainerStatuses, core.ContainerStatus{Name: "wait", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 1}}})
 		}
 		n.Outputs = &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(string(body))}}}
 		native.Object.Status.Nodes[n.ID] = n
