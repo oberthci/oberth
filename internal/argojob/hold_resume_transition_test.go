@@ -43,8 +43,9 @@ func TestHoldCycleChangesDuringResume(t *testing.T) {
 			if change == "terminal run" {
 				want = "run cannot resume"
 			}
-			if actionErr == nil || rows[0].Reason != want || publicerr.Classify(actionErr).Reason() != want {
-				t.Fatalf("read reason=%q; action error=%v; want=%q", rows[0].Reason, actionErr, want)
+			p := publicerr.Classify(actionErr)
+			if actionErr == nil || rows[0].Reason != want || p.Reason() != want || p.Remedy() != rows[0].Remedy {
+				t.Fatalf("read reason=%q remedy=%q; action reason=%q remedy=%q; want reason=%q", rows[0].Reason, rows[0].Remedy, p.Reason(), p.Remedy(), want)
 			}
 		})
 	}

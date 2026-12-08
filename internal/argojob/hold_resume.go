@@ -76,7 +76,7 @@ func (e *Executor) holdDispatchReady(ctx context.Context, q HoldResumeRequest) e
 		return err
 	}
 	if terminalChild(current) {
-		return resumeRefusal("run cannot resume", "run ended")
+		return holdActionError(resumeRefusal("run cannot resume", "run ended"))
 	}
 	cycle, err := e.config.Runs.AssistCycle(ctx, stateport.HoldAction{RunID: current.ID, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Cycle: &stateport.AssistCycleChange{Generation: q.Hold.Generation}})
 	if err != nil {
