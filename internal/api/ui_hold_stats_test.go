@@ -71,6 +71,8 @@ func TestUIHoldStatsSummaryAndReadScope(t *testing.T) {
  function assert(ok,message){if(!ok)throw Error(message)}
  ` + source + `
  (async()=>{
+ stats.totals.top_exec_runs.push({...stats.totals.top_exec_runs[0],id:'exec-two'});
+ stats.totals.top_hold_runs.push({...stats.totals.top_hold_runs[0],id:'hold-two'});
  const panel=holdStatsPanel(view);
  assert(requests.length===0,'collapsed disclosure read stats');
  panel.open=true;await panel.attrs.ontoggle();
@@ -79,12 +81,16 @@ func TestUIHoldStatsSummaryAndReadScope(t *testing.T) {
  for(const value of ['one run exceeds 25% of activity','12 total; 1 median/run','10 total; 0.5 median/run','4 total; 0.5 median/run','origin/team/a','origin/team/b','exec-run','hold-run','83.3%','90.0%','unknown total; unknown median','All authorized repositories'])assert(words.includes(value),'missing stats row: '+value+' '+words);
  const rows=nodes(panel).filter(n=>n.attrs.class==='setting-row');
  assert(rows.length>=10&&rows.every(n=>!/[\r\n]/.test(text(n))),'stats rows must remain on one line');
+ for(const label of ['Top exec runs (up to 5)','Top hold runs (up to 5)'])assert(rows.filter(n=>text(n.children[0])===label).length===1,'stats heading must appear once: '+label);
  const select=nodes(panel).find(n=>n.tag==='select');select.value='7d';await select.attrs.onchange();
  assert(requests.length===2&&requests[1].args.since==='7d','window change not read');
  await panel.attrs.ontoggle();assert(requests.length===2,'toggle reread loaded stats');
  const reload=nodes(panel).find(n=>n.tag==='button');await reload.attrs.onclick();assert(requests.length===3,'reload must reread');
  stats.partial=true;stats.partial_reason='time budget reached';stats.covered_sequence=42;
  await reload.attrs.onclick();assert(text(panel).includes('partial: time budget reached')&&text(panel).includes('42'),'partial coverage missing');
+ stats.totals.top_exec_runs=[];stats.totals.top_hold_runs=[];await reload.attrs.onclick();
+ const empty=nodes(panel).filter(n=>n.attrs.class==='setting-row');
+ for(const label of ['Top exec runs (up to 5)','Top hold runs (up to 5)'])assert(empty.filter(n=>text(n.children[0])===label&&text(n.children[1])==='none').length===1,'empty stats heading missing: '+label);
  assert(errors.length===0,'unexpected errors');
  const pending=[];call=(name,args,signal)=>new Promise(resolve=>pending.push(resolve));
  const another=holdStatsPanel(view);another.open=true;const older=another.attrs.ontoggle();

@@ -41,8 +41,8 @@ function holdStatsRows(stats) {
   row("Median pickup to resume", seconds(c.hold_to_resume_seconds), c.hold_to_resume_samples + " resumes; " + c.hold_to_resume_unknown + " unknown"),
   ...(stats.repositories || []).map(repo => row(repo.repo, repo.run_count + " runs", activity(repo)))];
  for (const [label, runs] of [["Top exec runs (up to 5)", c.top_exec_runs], ["Top hold runs (up to 5)", c.top_hold_runs]]) {
-  if (!runs?.length) rows.push(row(label, "none"));
-  for (const run of runs || []) rows.push(row(label, h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.repo + " | " + run.count + " (" + run.share_percent.toFixed(1) + "%)"));
+  rows.push(row(label, runs?.length ? "" : "none"));
+  for (const run of runs || []) rows.push(row(h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.repo + " | " + run.count + " (" + run.share_percent.toFixed(1) + "%)"));
  }
  return [h("p", {}, stats.since + " to " + stats.until), table(rows),
   h("p", {}, "Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),

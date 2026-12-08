@@ -9,8 +9,8 @@ export async function holdStats(client) {
    const counts={run_count:4,exec_sessions:12,holds_offered:10,resumes:4,median_exec_sessions_per_run:1,median_holds_offered_per_run:.5,median_resumes_per_run:.5,
     skew_note:'one run exceeds 25% of activity',time_saved_seconds:7200,median_time_saved_seconds:3600,time_saved_resumes:2,time_saved_unknown:1,
     hold_to_resume_seconds:60,hold_to_resume_samples:2,hold_to_resume_unknown:1,
-    top_exec_runs:[{id:'0123456789abcdef0123456789abcdef',repo:'origin/team/widget',count:10,share_percent:83.333}],
-    top_hold_runs:[{id:'abcdef0123456789abcdef0123456789',repo:'origin/team/widget',count:9,share_percent:90}]};
+    top_exec_runs:[{id:'0123456789abcdef0123456789abcdef',repo:'origin/team/widget',count:10,share_percent:83.333},{id:'11111111111111111111111111111111',repo:'origin/team/widget',count:2,share_percent:16.667}],
+    top_hold_runs:[{id:'abcdef0123456789abcdef0123456789',repo:'origin/team/widget',count:9,share_percent:90},{id:'22222222222222222222222222222222',repo:'origin/team/widget',count:1,share_percent:10}]};
    if(window.uiStatsUnknown)for(const key of ['time_saved_seconds','median_time_saved_seconds','hold_to_resume_seconds'])counts[key]=null;
    return Promise.resolve(new Response(JSON.stringify({jsonrpc:'2.0',id:JSON.parse(options.body).id,result:{structuredContent:{totals:counts,repositories:[{...counts,repo:'origin/team/widget'}],
     since:'2026-12-07T12:00:00Z',until:'2026-12-08T12:00:00Z',covered_sequence:42}}})));
@@ -42,7 +42,8 @@ export async function holdStats(client) {
     const edge=region.getBoundingClientRect(),last=region.querySelector('.setting-row:last-child > span:last-child').getBoundingClientRect();
     const scrollReachable=last.right<=edge.right+1;
     region.scrollLeft=0;region.scrollIntoView({block:'center'});
-    return {rows,links,text:region.textContent,pageWidth:document.documentElement.scrollWidth,regionWidth:region.clientWidth,
+    const headings=['Top exec runs (up to 5)','Top hold runs (up to 5)'].map(label=>rows.filter(row=>row.cells[0].text===label).length);
+    return {rows,links,headings,text:region.textContent,pageWidth:document.documentElement.scrollWidth,regionWidth:region.clientWidth,
      scrollReachable,settingsColumns:getComputedStyle(document.querySelector('.effective-settings .settings-table')).gridTemplateColumns.split(' ').length};
    })()`);
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
@@ -52,11 +53,12 @@ export async function holdStats(client) {
   await writeFile(client.artifacts+'/hold-stats-metrics.json',JSON.stringify(results,null,2)+'\n');
   for(const result of results) {
    const context=JSON.stringify(result);
-   check(result.rows.length===9&&result.rows.every(row=>row.nowrap&&row.height<36&&row.cells.every(cell=>cell.whole&&cell.oneLine&&!cell.ellipsis)),'stats rows overlap, wrap or clip '+context);
+   check(result.headings.every(count=>count===1),'stats heading repeated on contribution rows '+context);
+   check(result.rows.length===13&&result.rows.every(row=>row.nowrap&&row.height<36&&row.cells.every(cell=>cell.whole&&cell.oneLine&&!cell.ellipsis)),'stats rows overlap, wrap or clip '+context);
    check(result.pageWidth<=result.width&&result.regionWidth<=result.width&&result.scrollReachable,'stats overflow outside their scroll region '+context);
    check(result.rows.every(row=>row.cells.length===2)&&result.settingsColumns===3,'stats columns changed effective settings '+context);
    check(['one run exceeds 25% of activity','12 total; 1 median/run','origin/team/widget','83.3%','90.0%',result.unknown?'unknown total; unknown median':'7200s total; 3600s median'].every(text=>result.text.includes(text)),'stats values missing '+context);
-   check(result.links.length===2&&result.links.every(link=>link.title.length===32&&link.path==='/runs/'+link.title&&link.text===link.title.slice(0,12)),'short stats IDs lack full hover or link targets '+context);
+   check(result.links.length===4&&result.links.every(link=>link.title.length===32&&link.path==='/runs/'+link.title&&link.text===link.title.slice(0,12)),'short stats IDs lack full hover or link targets '+context);
   }
   return results;
  } finally {

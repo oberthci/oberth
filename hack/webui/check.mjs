@@ -33,18 +33,20 @@ import {stableHeader} from './stable-header.mjs';
 import {holdRelease} from './hold-release.mjs';
 import {milestoneView} from './milestone-view.mjs';
 import {milestonePicker} from './milestone-picker.mjs';
+import {uiNits} from './ui-nits.mjs';
 
 let client;
 try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['issue-views','milestone-picker','milestone-view','hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check(['issue-views','ui-nits','milestone-picker','milestone-view','hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
  const result={};
  if(!only||only==='issue-views'){result.issueR2=await issueR2(client);result.issueViews=await issueViews(client);}
+ if(!only||only==='ui-nits')result.uiNits=await uiNits(client);
  if(!only||only==='milestone-picker')result.milestonePicker=await milestonePicker(client);
  if(!only||only==='milestone-view')result.milestoneView=await milestoneView(client);
- if(!only||only==='hold-stats')result.holdStats=await holdStats(client);
+ if(!only||only==='hold-stats'||only==='ui-nits')result.holdStats=await holdStats(client);
  if(!only||only==='hold-release')result.holdRelease=await holdRelease();
  if(only==='repositories'){await client.loaded('/runs','#main');result.repositories=await repositories(client);}
  if(!only||only==='one-line-rows')result.oneLineRows=await oneLineRows(client);

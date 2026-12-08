@@ -17,7 +17,7 @@ func TestPassedBeforePatchAppearsOnEveryRunSurface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Steps) != 1 || out.Steps[0].DisplayReason != "passed before patch" {
+	if len(out.Steps) != 1 || out.Steps[0].DisplayReason != "" || !strings.Contains(out.Steps[0].Detail, "Passed before patch.") {
 		t.Fatal("step lost stale qualification", out.Steps)
 	}
 	assertPatchPrediction(t, out.RunSummary)
@@ -26,7 +26,7 @@ func TestPassedBeforePatchAppearsOnEveryRunSurface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Steps) != 1 || out.Steps[0].DisplayReason == "passed before patch" {
+	if len(out.Steps) != 1 || strings.Contains(out.Steps[0].Detail, "Passed before patch.") {
 		t.Fatal("later step incorrectly stale", out.Steps)
 	}
 	assertPatchPrediction(t, out.RunSummary)
@@ -74,6 +74,22 @@ func assertPatchPrediction(t *testing.T, r stepmodel.RunSummary) {
 	}
 }
 
+func TestPatchHistorySummaryCallers(t *testing.T) {
+	f := finishedPatchRun(t)
+	status, err := f.s.PrepareStatus(t.Context(), workerCaller(), apicontract.StatusArgs{Repo: repository, Ref: "refs/heads/topic"})
+	summary, err := execute(t.Context(), status, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPatchPrediction(t, summary)
+	list, err := f.s.PrepareRepoList(t.Context(), workerCaller(), apicontract.RepoListArgs{Repo: repository, RecentRuns: true})
+	page, err := execute(t.Context(), list, err)
+	if err != nil || len(page.Repositories) != 1 || page.Repositories[0].LatestRun == nil {
+		t.Fatal(page, err)
+	}
+	assertPatchPrediction(t, *page.Repositories[0].LatestRun)
+}
+
 func TestPassedBeforePatchDoesNotMaskNativeFailure(t *testing.T) {
 	f := heldFixture(t)
 	r, err := f.store.Run(t.Context(), runID)
@@ -86,8 +102,32 @@ func TestPassedBeforePatchDoesNotMaskNativeFailure(t *testing.T) {
 	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "contracts", Status: stepmodel.StepPassed}, {Path: "build", Status: stepmodel.StepFailed, DisplayReason: "exited with code 7"}})
 	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
 	out, err := execute(t.Context(), get, err)
-	if err != nil || out.Status != stepmodel.RunFailed || out.DisplayReason != "exited with code 7" || len(out.Steps) != 2 || out.Steps[1].DisplayReason != "exited with code 7" || out.Steps[0].DisplayReason != "passed before patch" {
+	if err != nil || out.Status != stepmodel.RunFailed || out.DisplayReason != "exited with code 7" || len(out.Steps) != 2 || out.Steps[1].DisplayReason != "exited with code 7" || out.Steps[0].DisplayReason != "" || !strings.Contains(out.Steps[0].Detail, "Passed before patch.") {
 		t.Fatal("stale pass masked native failure", out, err)
+	}
+}
+
+func TestPatchStepHistoryPreservesFinalOutcome(t *testing.T) {
+	for _, status := range []stepmodel.StepStatus{stepmodel.StepPassed, stepmodel.StepFailed, stepmodel.StepRunning, stepmodel.StepSkipped} {
+		t.Run(string(status), func(t *testing.T) {
+			f := heldFixture(t)
+			r, err := f.store.Run(t.Context(), runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Status, r.Origin.Assisted, r.Origin.PassedBeforePatch = stepmodel.RunFailed, true, []string{"contracts"}
+			f.store.native.SeedRun(r)
+			f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "contracts", ParallelGroup: 1, Status: status, DisplayReason: "exited with code 0", Detail: "Native step detail."}, {Path: "build", ParallelGroup: 1, Status: stepmodel.StepPassed}})
+			get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
+			out, err := execute(t.Context(), get, err)
+			if err != nil || len(out.Steps) != 2 {
+				t.Fatal(out, err)
+			}
+			step := out.Steps[0]
+			if step.Status != status || step.DisplayReason != "exited with code 0" || !strings.Contains(step.Detail, "native detail restricted") || strings.Contains(step.Detail, "Passed before patch.") != (status == stepmodel.StepPassed) || out.Steps[1].Detail != "" {
+				t.Fatal("history replaced final outcome or native detail", out.Steps)
+			}
+		})
 	}
 }
 
@@ -153,7 +193,7 @@ func assertInFlightPatchPages(t *testing.T, f *fixture, want bool) {
 	t.Helper()
 	next, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, StepOffset: 1, StepLimit: 1})
 	page, err := execute(t.Context(), next, err)
-	if err != nil || len(page.Steps) != 1 || page.Steps[0].DisplayReason == "passed before patch" || (len(page.PassedBeforePatch) == 1) != want {
+	if err != nil || len(page.Steps) != 1 || strings.Contains(page.Steps[0].Detail, "Passed before patch.") || (len(page.PassedBeforePatch) == 1) != want {
 		t.Fatal("paging lost invalidation or marked a later checkout", page, err)
 	}
 	list, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{})
@@ -180,14 +220,14 @@ func checkInFlightPatchPass(t *testing.T, status stepmodel.StepStatus) {
 		r.Status, r.DisplayReason = stepmodel.RunFailed, "exited with code 7"
 	}
 	f.store.native.SeedRun(r)
-	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "contracts", Status: status, DisplayReason: "native result"}, {Path: "build", Status: stepmodel.StepPassed}})
+	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "contracts", Status: status, DisplayReason: "exited with code 0"}, {Path: "build", Status: stepmodel.StepPassed}})
 	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, StepLimit: 1})
 	out, err := execute(t.Context(), get, err)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := status == stepmodel.StepPassed
-	if len(out.Steps) != 1 || (out.Steps[0].DisplayReason == "passed before patch") != want || (len(out.PassedBeforePatch) == 1) != want {
+	if len(out.Steps) != 1 || out.Steps[0].DisplayReason != "exited with code 0" || strings.Contains(out.Steps[0].Detail, "Passed before patch.") != want || (len(out.PassedBeforePatch) == 1) != want {
 		t.Fatal("in-flight step qualified before passing, or its pass was missed", out)
 	}
 	if status == stepmodel.StepFailed && (out.Status != stepmodel.RunFailed || out.DisplayReason != "exited with code 7") {

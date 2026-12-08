@@ -23,7 +23,7 @@ func qualifyPatchPasses(v *stepmodel.RunSummary, o model.RunOrigin) {
 	for i := range v.Steps {
 		step := &v.Steps[i]
 		if step.Status == stepmodel.StepPassed && slices.Contains(o.PassedBeforePatch, step.Path) {
-			step.DisplayReason = "passed before patch"
+			step.Detail = strings.TrimSpace(step.Detail + "\nPassed before patch. This check did not validate the patched source.")
 		}
 	}
 	var labels []string

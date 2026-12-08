@@ -34,6 +34,11 @@ func exampleSummaryRuns(t *testing.T, base apicontract.RunRecord) apicontract.Ha
 			store.SeedSteps(run.ID, base.Steps)
 		}
 	}
+	patch := stateport.Run{RunSummary: base.Clone(), Origin: model.RunOrigin{RunCause: base.RunCause, Assisted: true, PassedBeforePatch: []string{"p2"}},
+		Assistance: model.AssistHistory{Count: 1, StepCounts: map[string]int64{"p2": 1}, Cycles: []model.AssistCycle{{Sequence: 1, Step: "p2", Outcome: "passed"}}}}
+	patch.ID, patch.Status, patch.DisplayReason = "a0000000000000000000000000000009", stepmodel.RunPassed, ""
+	store.SeedRun(patch)
+	store.SeedSteps(patch.ID, []stepmodel.RunStep{{Path: "p1", Name: "p1", ParallelGroup: 1, Status: stepmodel.StepPassed}, {Path: "p2", Name: "p2", ParallelGroup: 1, Status: stepmodel.StepPassed, Detail: "Native step detail."}})
 	return exampleRunService(t, store, nil).Bindings().RunGet.Handler
 }
 
