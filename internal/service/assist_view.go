@@ -46,7 +46,7 @@ func currentExclusion(view *apicontract.RunRecord, outcomes map[string]string) m
 	if cause.Reason != model.AssistanceHeld {
 		return cause
 	}
-	live := view.DisplayReason == "held for debugging" || slices.ContainsFunc(view.Steps, func(step stepmodel.RunStep) bool { return step.Path == cause.Step && step.Status == stepmodel.StepHeld })
+	live := slices.ContainsFunc(view.Steps, func(step stepmodel.RunStep) bool { return step.Path == cause.Step && step.Status == stepmodel.StepHeld })
 	outcome := outcomes[cause.Step]
 	if terminal(view.Status) || !live && (view.DisplayReason == model.HoldClosedReason || outcome != "" && outcome != "open") {
 		cause.Reason = model.HoldClosedReason

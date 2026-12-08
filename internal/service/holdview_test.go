@@ -111,3 +111,34 @@ func checkSecondHoldAction(t *testing.T, phase stepmodel.RunStatus, cached bool)
 		}
 	}
 }
+
+func TestHoldViewClosedCycleDoesNotBorrowSiblingHold(t *testing.T) {
+	for _, offset := range []int{0, 1} {
+		t.Run(fmt.Sprint("offset=", offset), func(t *testing.T) { checkClosedHoldSibling(t, offset) })
+	}
+}
+
+func checkClosedHoldSibling(t *testing.T, offset int) {
+	t.Helper()
+	f := heldFixture(t)
+	pickUpList(t, f)
+	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other"})
+	if _, err = execute(t.Context(), call, err); err != nil {
+		t.Fatal(err)
+	}
+	sibling := fixtureHold(runID)
+	sibling.Step, sibling.NodeID, sibling.PodName, sibling.PodUID = "test", "test-node", "test-pod", "test-uid"
+	steps, err := f.store.native.Steps(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps[1].Status = stepmodel.StepRunning
+	steps[1].Diagnostic = &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: "workflow-uid"}
+	steps[1].Attempts = []stepmodel.StepAttempt{{NodeID: sibling.NodeID, PodName: sibling.PodName, Status: stepmodel.StepRunning}}
+	f.store.native.SeedSteps(runID, steps)
+	f.holds.setLive(runID, []model.LiveHold{fixtureHold(runID), sibling})
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Offset: offset})
+	if err != nil || got.DisplayReason != "held for debugging" || got.AssistanceExclusion.Reason != model.HoldClosedReason || got.Steps[len(got.Steps)-1].Status != stepmodel.StepHeld {
+		t.Fatal("released cycle borrowed its sibling's hold", got, err)
+	}
+}
