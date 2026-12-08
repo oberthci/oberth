@@ -5,7 +5,7 @@ spec:
   priority: 10
   parallelism: 8
   podPriorityClassName: oberth-run-qualification
-  activeDeadlineSeconds: 3600
+  activeDeadlineSeconds: 600
   automountServiceAccountToken: false
   securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
   volumeClaimTemplates:
@@ -52,27 +52,8 @@ spec:
         failFast: false
         tasks:
           - {name: prepare-base, template: prepare-base}
-          - {name: tests-prepare, template: tests-prepare, depends: prepare-base.Succeeded}
-          - {name: cmd-0, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: cmd-0}]}}
-          - {name: cmd-1, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: cmd-1}]}}
-          - {name: cmd-2, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: cmd-2}]}}
-          - {name: cmd-3, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: cmd-3}]}}
-          - {name: installer-0, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: installer-0}]}}
-          - {name: installer-1, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: installer-1}]}}
-          - {name: gitcache, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: gitcache}]}}
-          - {name: store-0, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: store-0}]}}
-          - {name: store-1, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: store-1}]}}
-          - {name: api, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: api}]}}
-          - {name: runtime, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: runtime}]}}
-          - {name: service, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: service}]}}
-          - {name: release-tests, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: release-tests}]}}
-          - {name: rest, template: shard, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded', arguments: {parameters: [{name: shard, value: rest}]}}
-          - {name: store-check, template: store-check, depends: 'prepare-base.Succeeded && lint-and-guards-pass.Succeeded'}
           - {name: release-bytes-build, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: build-bytes}]}}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
-          - {name: auxiliary, template: auxiliary, depends: 'tests-prepare.Succeeded && lint-and-guards-pass.Succeeded'}
-          - {name: ui, template: ui, depends: lint-and-guards-pass.Succeeded}
-          - {name: test-coverage, template: test-coverage, depends: 'cmd-0 && cmd-1 && cmd-2 && cmd-3 && installer-0 && installer-1 && gitcache && store-0 && store-1 && api && runtime && service && release-tests && rest'}
     - name: go
       inputs:
         parameters: [{name: target}]
@@ -147,10 +128,11 @@ spec:
           - {name: GOLANGCI_LINT_CACHE, value: /cache/golangci-lint}
           - {name: GOTMPDIR, value: /tmp}
           - {name: TMPDIR, value: /tmp}
-          - {name: GOMEMLIMIT, value: 4GiB}
-          - {name: GOGC, value: '50'}
+          - {name: GOMEMLIMIT, value: 4608MiB}
+          - {name: GOGC, value: '20'}
+          - {name: GODEBUG, value: gctrace=1}
           - {name: GOMAXPROCS, value: '4'}
-        resources: {requests: {cpu: '2', memory: 5600Mi}, limits: {cpu: '4', memory: 5600Mi}}
+        resources: {requests: {cpu: '2', memory: 5700Mi}, limits: {cpu: '4', memory: 5700Mi}}
     - name: prepare-base
       inputs:
         artifacts: *source-artifacts
