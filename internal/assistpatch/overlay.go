@@ -107,8 +107,11 @@ func (s *State) foldPath(p string, change Change, in foldInput) error {
 	if f, ok := s.Overlay[p]; ok {
 		latest = f
 	}
-	// A sibling's stale delivered preimage cannot overwrite a newer fold.
+	// A stale sibling may repeat an accepted edit, but cannot overwrite it.
 	if change.Before != latest.Stamp() {
+		if change.File.Stamp() == latest.Stamp() {
+			return nil
+		}
 		return Refuse("patch conflicts with earlier fix")
 	}
 	if change.File.Stamp() == original.Stamp() {
