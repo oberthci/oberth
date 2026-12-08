@@ -34,11 +34,14 @@ export async function issueR2(client, only) {
   await type('cli');check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='mirror/tools/cli')`),'F4: run facts discarded discovery');
   await client.evaluate(`navigate('/status')`);await settle();await type('cli');
   check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='mirror/tools/cli')`),'F4: Status lost discovery after run');
-  await load('/runs/22222222','.steps a.row');
+  const directStart=client.requests.length;await load('/runs/22222222','.steps a.row');
   await deadline('direct run discovery',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(jumpRepos!==null)resolve();else requestAnimationFrame(test);};test();})`));
   await type('cli');check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='mirror/tools/cli')`),'F4: direct run lacks global discovery');
-  const reads=client.requests.filter(r=>r.path==='/api/repos'&&new URL(r.url).searchParams.get('names_only')==='true');
-  check(reads.length>0,'F4: no names-only discovery');results.repos=true;
+  const direct=client.requests.slice(directStart).filter(r=>r.path==='/api/repos');
+  check(direct.filter(r=>new URL(r.url).searchParams.get('names_only')==='true').length===1&&direct.filter(r=>new URL(r.url).searchParams.has('repo')).length===1,'F4: direct run must read scoped facts and global names once');
+  const repoStart=client.requests.length;await load('/repos','.repos a.row');await type('cli');
+  check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='mirror/tools/cli')`),'F4: complete repository list must supply jump names');
+  check(client.requests.slice(repoStart).filter(r=>r.path==='/api/repos').length===1,'F4: complete repository list must reuse discovery');results.repos={directReads:direct.length,repositoryReads:1};
  }
  if(!only||['width','visual'].includes(only)){
   const fixture=workspaceFixture(true);fixture.issues.forEach(i=>{if(i.lock)i.lock.host='work laptop';});
