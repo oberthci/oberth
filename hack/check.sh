@@ -189,6 +189,7 @@ case ${1:-check} in
     lint) lint ;;
     lint-selftest) run python3 -I hack/test_lint.py ;;
     guards) guards ;;
+    auxiliary) vet; python_tests; plan_tests ;;
     check)
         init_check
         lane parity run python3 -I hack/plans/parity.py --check
@@ -200,5 +201,5 @@ case ${1:-check} in
         lane guards guards
         tails 1 ui store
         ;;
-    *) printf 'usage: %s test|store-check|lint|lint-selftest|guards|check\n' "$0" >&2; exit 2 ;;
+    *) printf 'usage: %s test|store-check|lint|lint-selftest|guards|auxiliary|check\n' "$0" >&2; exit 2 ;;
 esac

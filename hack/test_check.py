@@ -250,6 +250,20 @@ sys.exit(check_go.main())
 
 
 class CheckFlow(unittest.TestCase):
+    def test_auxiliary_reuses_complete_static_checks(self):
+        directory, env = self.fixture()
+        for sibling in ("go", "ui"):
+            (directory / sibling).touch()
+        result = subprocess.run(["bash", "hack/check.sh", "auxiliary"], cwd=directory,
+                                env=env, text=True, capture_output=True, timeout=30)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        events = [json.loads(row) for row in (directory / "events").read_text().splitlines()]
+        self.assertEqual(4, sum(event["stage"] == "vet" for event in events))
+        for suite in ("test_history.py", "test_gate.py", "test_ui.py", "test_docs.py", "test_check*.py"):
+            self.assertEqual(1, sum(suite in event["args"] for event in events), suite)
+        for directory in ("hack/guards", "hack/train", "hack/base-image", "hack/plans"):
+            self.assertEqual(1, sum(directory in event["args"] for event in events), directory)
+
     def test_cpu_default_is_bounded_and_can_be_overridden(self):
         with tempfile.TemporaryDirectory() as directory:
             nproc = Path(directory) / "nproc"

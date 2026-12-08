@@ -133,7 +133,7 @@ func TestOwnPlanStaysSmall(t *testing.T) {
 		name string
 		want []string
 	}{
-		{"build", []string{"prepare-base", "tests-prepare", "store-check", "release-bytes-build", "auxiliary", "ui-compile", "cmd-0", "cmd-1", "cmd-2", "cmd-3", "installer-0", "installer-1", "gitcache", "store", "rest", "lint-and-guards-pass", "ui", "test-coverage"}},
+		{"build", []string{"prepare-base", "tests-prepare", "store-check", "release-bytes-build", "ui-compile", "cmd-0", "cmd-1", "cmd-2", "cmd-3", "installer-0", "installer-1", "gitcache", "store", "rest", "lint-and-guards-pass", "auxiliary", "ui", "test-coverage"}},
 		{"walk", []string{"prepare-base", "walk-vm-key-generated", "guest-disk-pin-read", "guest-disk-claimed", "release-bytes-build", "guest-disk-verified",
 			"walk-vm-boots", "first-run-walk-passes", "walk-vm-deleted", "guest-disk-job-deleted", "guest-disk-claim-deleted"}},
 	} {

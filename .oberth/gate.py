@@ -48,6 +48,7 @@ def prepare():
     names = output(fixture["binary"], "-test.list=.", cwd=ROOT / "cmd/oberth").splitlines()
     (directory / "names.json").write_text(json.dumps([n for n in names if n.startswith(("Test", "Fuzz", "Example"))]))
     subprocess.run(["go", "build", "-o", str(SHARED / "test-cli"), "./cmd/oberth"], cwd=ROOT, check=True)
+    (SHARED / "test-cli").chmod(0o555)
 
 
 def run(shard):
@@ -59,6 +60,7 @@ def run(shard):
     env = dict(os.environ)
     env["OBERTH_TEST_GIT"] = str(SHARED / "git/git")
     env["OBERTH_REQUIRE_HOLD_NAMESPACES"] = "1"
+    env["OBERTH_CLI"] = str(SHARED / "test-cli")
     if shard.startswith("cmd-"):
         fixture = json.loads((SHARED / "cli-fixture/fixture.json").read_text())
         env["GOFLAGS"] = fixture["GOFLAGS"]

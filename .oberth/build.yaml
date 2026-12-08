@@ -39,8 +39,7 @@ spec:
       volumeMounts:
         - {name: cache, mountPath: /cache}
         - {name: work, mountPath: /work/shared}
-        - {name: work, mountPath: /usr/local/bin, subPath: python/bin, readOnly: true}
-        - {name: work, mountPath: /usr/local/lib, subPath: python/lib, readOnly: true}
+        - {name: work, mountPath: /usr/local/bin/node, subPath: tools/node, readOnly: true}
       securityContext:
         allowPrivilegeEscalation: false
         capabilities: {drop: [ALL]}
@@ -63,7 +62,7 @@ spec:
           - {name: store-check, template: store-check, depends: prepare-base.Succeeded}
           - {name: release-bytes-build, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: build-bytes}]}}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
-          - {name: auxiliary, template: auxiliary, depends: prepare-base.Succeeded}
+          - {name: auxiliary, template: auxiliary, depends: tests-prepare.Succeeded}
           - {name: ui-compile, template: ui-compile, depends: prepare-base.Succeeded}
           - {name: ui, template: ui, depends: 'ui-compile.Succeeded && lint-and-guards-pass.Succeeded'}
           - {name: test-coverage, template: test-coverage, depends: 'cmd-0 && cmd-1 && cmd-2 && cmd-3 && installer-0 && installer-1 && gitcache && store && rest'}
@@ -148,10 +147,9 @@ spec:
       inputs:
         artifacts: *source-artifacts
       initContainers:
-        - name: python-tools
-          image: docker.io/library/python@sha256:80f8a540be36b8fb1251fea043e42ce01539c45232e5d7b032d79f9b0dcb3efc
-          command: [bash, -ec]
-          args: ['mkdir -p /work/shared/python/bin /work/shared/python/lib; cp -R /usr/local/bin/. /work/shared/python/bin/; cp -R /usr/local/lib/. /work/shared/python/lib/']
+        - name: node-tools
+          image: docker.io/library/node@sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e
+          command: [bash, -ec, 'mkdir -p /work/shared/tools; cp /usr/local/bin/node /work/shared/tools/node']
           volumeMounts: [{name: work, mountPath: /work/shared}]
           resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: '1', memory: 128Mi}}
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
@@ -184,6 +182,7 @@ spec:
       container:
         resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
         command: [bash, .oberth/auxiliary.sh]
+        env: [{name: OBERTH_CLI, value: /work/shared/test-cli}]
     - name: ui-compile
       inputs:
         artifacts: *source-artifacts
