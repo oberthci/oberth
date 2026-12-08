@@ -47,9 +47,11 @@ func assertLintMounts(t *testing.T, container *core.Container) {
 		mounts[mount.MountPath] = mount
 	}
 	want := map[string]core.VolumeMount{
-		"/cache":       {Name: "lint-cache", MountPath: "/cache"},
-		"/tmp":         {Name: "lint-tmp", MountPath: "/tmp"},
-		"/work/shared": {Name: "work", MountPath: "/work/shared", ReadOnly: true},
+		"/cache":         {Name: "lint-cache", MountPath: "/cache"},
+		"/tmp":           {Name: "lint-tmp", MountPath: "/tmp"},
+		"/work/shared":   {Name: "work", MountPath: "/work/shared", ReadOnly: true},
+		"/usr/local/bin": {Name: "work", MountPath: "/usr/local/bin", SubPath: "python/bin", ReadOnly: true},
+		"/usr/local/lib": {Name: "work", MountPath: "/usr/local/lib", SubPath: "python/lib", ReadOnly: true},
 	}
 	if len(container.VolumeMounts) != len(want) || !reflect.DeepEqual(mounts, want) {
 		t.Fatal("lint must write only its private caches and Pod-local scratch", mounts)

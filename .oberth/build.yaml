@@ -3,6 +3,7 @@ kind: Workflow
 spec:
   entrypoint: build
   priority: 10
+  parallelism: 8
   podPriorityClassName: oberth-run-qualification
   activeDeadlineSeconds: 3600
   automountServiceAccountToken: false
@@ -22,11 +23,13 @@ spec:
       image: golang@sha256:7202554ed358a37f41c44e4910ae29bbc5ef0715f289ac637218adbb0ca132dd
       workingDir: /work/src
       env:
-        - {name: GOMAXPROCS, value: '6'}
-        - {name: GOFLAGS, value: '-mod=readonly -buildvcs=false -p=2'}
+        - {name: GOMAXPROCS, value: '2'}
+        - {name: GOFLAGS, value: '-mod=readonly -buildvcs=false -p=1'}
         - {name: GOCACHE, value: /cache/build}
         - {name: GOMODCACHE, value: /cache/modules}
-        - {name: GOTMPDIR, value: /cache/tmp}
+        - {name: GOTMPDIR, value: /tmp/oberth}
+        - {name: GOMEMLIMIT, value: 3GiB}
+        - {name: CHECK_P, value: '1'}
         - {name: RELEASE_BASE, value: /work/shared/base-image}
         - {name: RELEASE_DIR, value: /work/shared/dist}
         - {name: RELEASE_SHARED, value: /work/shared}
@@ -36,20 +39,34 @@ spec:
       volumeMounts:
         - {name: cache, mountPath: /cache}
         - {name: work, mountPath: /work/shared}
+        - {name: work, mountPath: /usr/local/bin, subPath: python/bin, readOnly: true}
+        - {name: work, mountPath: /usr/local/lib, subPath: python/lib, readOnly: true}
       securityContext:
         allowPrivilegeEscalation: false
         capabilities: {drop: [ALL]}
   templates:
     - name: build
       dag:
+        failFast: false
         tasks:
-          # Tests take the shipped Git from the prepared base: if the base pull fails, the push
-          # gets no test result. Resource requests govern concurrent Go steps.
-          - {name: go-tests-pass-with-race, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: test}]}}
-          - {name: store-check, template: store-check, depends: prepare-base.Succeeded}
           - {name: prepare-base, template: prepare-base}
+          - {name: tests-prepare, template: tests-prepare, depends: prepare-base.Succeeded}
+          - {name: cmd-0, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: cmd-0}]}}
+          - {name: cmd-1, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: cmd-1}]}}
+          - {name: cmd-2, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: cmd-2}]}}
+          - {name: cmd-3, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: cmd-3}]}}
+          - {name: installer-0, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: installer-0}]}}
+          - {name: installer-1, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: installer-1}]}}
+          - {name: gitcache, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: gitcache}]}}
+          - {name: store, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: store}]}}
+          - {name: rest, template: shard, depends: tests-prepare.Succeeded, arguments: {parameters: [{name: shard, value: rest}]}}
+          - {name: store-check, template: store-check, depends: prepare-base.Succeeded}
           - {name: release-bytes-build, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: build-bytes}]}}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
+          - {name: auxiliary, template: auxiliary, depends: prepare-base.Succeeded}
+          - {name: ui-compile, template: ui-compile, depends: prepare-base.Succeeded}
+          - {name: ui, template: ui, depends: ui-compile.Succeeded}
+          - {name: test-coverage, template: test-coverage, depends: 'cmd-0 && cmd-1 && cmd-2 && cmd-3 && installer-0 && installer-1 && gitcache && store && rest'}
     - name: go
       inputs:
         parameters: [{name: target}]
@@ -59,7 +76,7 @@ spec:
             mode: 0755
             plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}', configuration: '{"version":1,"kind":"main"}'}
       container:
-        resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
+        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
         command: [bash, -ec]
         args:
           - |
@@ -92,7 +109,7 @@ spec:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
       container:
-        resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
+        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
         command: [bash, -ec]
         args:
           - |
@@ -118,20 +135,83 @@ spec:
           - {name: lint-tmp, mountPath: /tmp}
           # Guards read the built executable here; temporary writes stay in the Pod's emptyDir.
           - {name: work, mountPath: /work/shared, readOnly: true}
-        # Steps have no home directory: the linter's cache lives on the cache volume beside GOCACHE.
-        # Unbounded, the whole step peaked at 7749 MiB of its 8Gi; GOMEMLIMIT is a soft limit per Go
-        # process that keeps the guards' analysis heap near 6 GiB (guards 46 s against 41-43 s).
-        # Pod-local temporary files and linter locks let runs overlap without filling the cache claim.
+        # Bound the analysis heap and compilation concurrency within one shard.
         env:
           - {name: BUILD_DEFAULT_REF, value: refs/heads/main}
           - {name: GOLANGCI_LINT_CACHE, value: /cache/golangci-lint}
           - {name: GOTMPDIR, value: /tmp}
           - {name: TMPDIR, value: /tmp}
-          - {name: GOMEMLIMIT, value: 6GiB}
-        resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
+          - {name: GOMEMLIMIT, value: 3GiB}
+          - {name: GOGC, value: '50'}
+        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
     - name: prepare-base
       inputs:
         artifacts: *source-artifacts
+      initContainers:
+        - name: python-tools
+          image: docker.io/library/python@sha256:80f8a540be36b8fb1251fea043e42ce01539c45232e5d7b032d79f9b0dcb3efc
+          command: [bash, -ec]
+          args: ['mkdir -p /work/shared/python/bin /work/shared/python/lib; cp -R /usr/local/bin/. /work/shared/python/bin/; cp -R /usr/local/lib/. /work/shared/python/lib/']
+          volumeMounts: [{name: work, mountPath: /work/shared}]
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: '1', memory: 128Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
       container:
         command: [bash, hack/prepare-base.sh]
         resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
+    - name: tests-prepare
+      inputs:
+        artifacts: *source-artifacts
+      container:
+        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        command: [bash, -ec]
+        args:
+          - |
+            mkdir -p "$GOTMPDIR"
+            bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$RELEASE_SHARED/git"
+            python3 -I .oberth/gate.py prepare
+    - name: shard
+      inputs:
+        parameters: [{name: shard}]
+        artifacts: *source-artifacts
+      container:
+        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        command: [bash, -ec]
+        args: ['mkdir -p "$GOTMPDIR"; python3 -I .oberth/gate.py "$SHARD"']
+        env: [{name: SHARD, value: '{{inputs.parameters.shard}}'}]
+    - name: auxiliary
+      inputs:
+        artifacts: *source-artifacts
+      container:
+        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        command: [bash, .oberth/auxiliary.sh]
+    - name: ui-compile
+      inputs:
+        artifacts: *source-artifacts
+      container:
+        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        command: [bash, -ec]
+        args: ['mkdir -p "$GOTMPDIR" "$RELEASE_SHARED/ui"; CGO_ENABLED=0 go test -c -o "$RELEASE_SHARED/ui/api.test" ./internal/api']
+    - name: ui
+      inputs:
+        artifacts: *source-artifacts
+      container:
+        image: mcr.microsoft.com/playwright@sha256:3bed4b1a12f2338642f3d8cba28e291deef3c66bd4a964bbeb3e57bbff511dbd
+        resources: {requests: {cpu: 750m, memory: 5500Mi}, limits: {cpu: '2', memory: 5500Mi}}
+        command: [bash, -ec]
+        args:
+          - |
+            export CHROMIUM_BIN
+            CHROMIUM_BIN=$(find /ms-playwright -path '*/chrome-linux*/chrome' -type f -print -quit)
+            test -x "$CHROMIUM_BIN"
+            node -e 'if (typeof WebSocket !== "function") process.exit(1)'
+            mkdir -p "$OBERTH_UI_ARTIFACTS"
+            timeout --signal=KILL 300s node hack/webui/check.mjs
+        env:
+          - {name: OBERTH_UI_BINARY, value: /work/shared/ui/api.test}
+          - {name: OBERTH_UI_ARTIFACTS, value: /work/shared/ui}
+    - name: test-coverage
+      inputs:
+        artifacts: *source-artifacts
+      container:
+        resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {cpu: '1', memory: 512Mi}}
+        command: [python3, -I, .oberth/gate.py, audit]
