@@ -113,6 +113,8 @@ run git archive --output="$scratch/tooling.tar" main -- "${tool_paths[@]}" docs/
 run tar -xf "$scratch/tooling.tar" -C "$scratch"
 git show main:go.mod > "$scratch/go.mod"
 git show main:go.sum > "$scratch/go.sum"
+source "$scratch/hack/gate-tools.sh"
+gate_tools go || exit 1
 next_phase history
 run python3 -I "$scratch/hack/history.py" "$head"
 next_phase names

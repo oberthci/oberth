@@ -28,6 +28,41 @@ GO_BUILD_STUB = ('if [ "$*" = "env GOVERSION" ]; then echo go1.26.10; exit; fi\n
 
 class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, unittest.TestCase):
 
+    def test_host_go_uses_trusted_pin_before_yaml_work(self):
+        document = self.fixture / "agent/probe.yaml"
+        document.parent.mkdir(parents=True, exist_ok=True)
+        document.write_text("name: fixture\n")
+        # Neither the pin nor the preflight may come from the branch under test.
+        (self.fixture / "hack/gate-pins").write_text("GO_VERSION=1.27.3\n")
+        (self.fixture / "hack/gate-tools.sh").write_text("exit 99\n")
+        self.git("add", "agent/probe.yaml", "hack/gate-pins", "hack/gate-tools.sh")
+        self.git("commit", "-qm", "Change branch tool selection and agent metadata")
+        log = self.fixture / "host-go.log"
+        go = self.bin_path / "go"
+        go.write_text('#!/bin/sh\n'
+                      'if [ "$*" = "env GOVERSION" ]; then echo "$PROBE_GO"; exit; fi\n'
+                      'printf "%s %s\\n" "$GOTOOLCHAIN" "$*" >> "$PROBE_WORK"\n'
+                      'printf "{}\\n"\n')
+        go.chmod(0o755)
+        with patch.dict(os.environ, {"PROBE_GO": "go1.27.3", "PROBE_WORK": str(log),
+                                      "GOTOOLCHAIN": "go1.27.3+auto"}):
+            result = self.run_gate()
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertEqual(["use go 1.26.10"],
+                         [line for line in result.stdout.splitlines() if line.startswith("use go ")])
+        self.assertIn("VERDICT: FAIL", result.stdout)
+        self.assertFalse(log.exists(), "gate ran host Go work before checking the pin")
+        self.assertFalse((self.fixture / "commands").exists())
+        with patch.dict(os.environ, {"PROBE_GO": "go1.26.10", "PROBE_WORK": str(log),
+                                      "GOTOOLCHAIN": "go1.27.3+auto"}):
+            result = self.run_gate()
+        self.assertEqual(0, result.returncode, result.stdout)
+        work = log.read_text().splitlines()
+        self.assertEqual(1, len(work), work)
+        self.assertTrue(work[0].startswith("local -C "), work)
+        self.assertIn("run -modfile=", work[0])
+        self.assertTrue(work[0].endswith("./hack/guards --yaml"), work)
+
     def test_nested_checks_ignore_outer_tool_selection(self):
         path = self.fixture / "hack/ui-check.sh"
         path.write_text("# branch tooling\n")
