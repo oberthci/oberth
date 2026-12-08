@@ -25,7 +25,7 @@ func TestAgentPresenceConnectionScopePruningAndBounds(t *testing.T) {
 	p.call(a, "peer-two", "", now)
 	p.call(presenceCaller("hidden", "private"), "peer-three", "gemini", now)
 	got := p.Online(a.Actor, now.Add(2*time.Second))
-	if got.Count != 2 || got.ByVendor["claude"] != 1 || got.ByVendor["other"] != 1 {
+	if got.Count != 0 {
 		t.Fatal(got)
 	}
 	last := p.LastCall(a.Actor, "worker", "origin/team/repo", now.Add(2*time.Second))
@@ -117,13 +117,13 @@ func TestAgentPresencePortsVendorsAndCredentialIsolation(t *testing.T) {
 	for i := range presenceLimit + 10 {
 		p.call(a, fmt.Sprintf("192.0.2.1:%d", 10000+i), "claude", now)
 	}
-	if got := p.Online(a.Actor, now); got.Count != 2 || got.ByVendor["claude"] != 1 {
+	if got := p.Online(a.Actor, now); got.Count != 0 {
 		t.Fatal(got)
 	}
 	p.call(a, "192.0.2.1:50000", "chatgpt", now)
 	p.call(a, "[2001:db8::1]:50000", "claude", now)
 	p.call(a, "[2001:db8::1]:50001", "claude", now)
-	if got := p.Online(a.Actor, now); got.Count != 4 {
+	if got := p.Online(a.Actor, now); got.Count != 0 {
 		t.Fatal(got)
 	}
 	for i := range presenceLimit + 10 {
@@ -142,7 +142,7 @@ func TestAgentPresenceOnlyVendorCountsDisclosed(t *testing.T) {
 	p.call(unscoped, "host", "", now)
 	got := p.Online(presenceCaller("reader", "origin").Actor, now)
 	raw, err := json.Marshal(got)
-	if err != nil || got.Count != 1 || got.ByVendor["other"] != 1 || strings.Contains(string(raw), "by_actor") || strings.Contains(string(raw), unscoped.Actor.Identity) {
+	if err != nil || got.Count != 0 || strings.Contains(string(raw), "by_actor") || strings.Contains(string(raw), unscoped.Actor.Identity) {
 		t.Fatal(string(raw), err)
 	}
 }
@@ -184,5 +184,64 @@ func TestPresenceCredentialAndClientClassification(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestIssueLeaseSessionLifecycleAndScope(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	p := agentPresence{started: now}
+	c := presenceCaller("holder", "origin")
+	c.AgentVendor = "claude"
+	req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"bridge-session-0001","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)}
+	ref := p.session(req, c, now)
+	if ref == "" || p.Ended(ref) != nil || p.Online(c.Actor, now.Add(4*time.Hour)).Count != 1 {
+		t.Fatal("live session needs traffic", ref)
+	}
+	// Same label is one agent, even with multiple live bridge connections.
+	other := req
+	other.Params = json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"bridge-session-0002","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)
+	second := p.session(other, c, now)
+	if second == ref || p.Online(c.Actor, now).Count != 1 {
+		t.Fatal("sessions not deduplicated by label")
+	}
+	private := presenceCaller("reader", "private")
+	if p.Online(private.Actor, now).Count != 0 {
+		t.Fatal("session leaked outside scope")
+	}
+	req.Method = apicontract.SessionEndMethod
+	req.ID = nil
+	p.session(req, private, now.Add(time.Minute))
+	if p.Ended(ref) != nil {
+		t.Fatal("another credential ended the holder's session")
+	}
+	p.session(req, c, now.Add(time.Minute))
+	if ended := p.Ended(ref); ended == nil || !ended.Equal(now.Add(time.Minute)) {
+		t.Fatal("close notice not observed", ended)
+	}
+	other.Method = apicontract.SessionEndMethod
+	other.ID = nil
+	p.session(other, c, now.Add(time.Minute))
+	if p.Online(c.Actor, now).Count != 0 {
+		t.Fatal("ended sessions counted online")
+	}
+	checkEndedSessionDoesNotReopen(t, &p, req, c)
+
+}
+
+func checkEndedSessionDoesNotReopen(t *testing.T, p *agentPresence, req rpcRequest, c apicontract.Caller) {
+	req.Method = "tools/call"
+	req.ID = json.RawMessage(`1`)
+	p.session(req, c, p.started.Add(2*time.Minute))
+	if p.Ended(p.session(req, c, p.started)) == nil {
+		t.Fatal("late RPC reopened ended session")
+	}
+}
+
+func TestIssueLeaseUnknownSessionEndsAfterRestart(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	ref := "previous-bridge"
+	restarted := agentPresence{started: now.Add(time.Hour)}
+	if ended := restarted.Ended(ref); ended == nil || !ended.Equal(restarted.started) {
+		t.Fatal("restart retained phantom session")
 	}
 }

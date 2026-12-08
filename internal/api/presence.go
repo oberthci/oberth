@@ -1,6 +1,9 @@
 package api
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -31,6 +34,8 @@ type agentConnection struct {
 type agentPresence struct {
 	mu          sync.Mutex
 	connections map[presenceConnection]agentConnection
+	sessions    map[string]leaseConnection
+	started     time.Time
 }
 
 func (p *agentPresence) call(c apicontract.Caller, peer, vendor string, now time.Time) {
@@ -79,17 +84,11 @@ func (p *agentPresence) prune(now time.Time) {
 	}
 }
 
+// Online counts lifecycle sessions. Traffic remains a separate activity observation.
 func (p *agentPresence) Online(a actor.Actor, now time.Time) model.AgentsOnline {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.prune(now)
 	out := model.AgentsOnline{ByVendor: map[string]int{}}
-	for _, v := range p.connections {
-		if !now.Before(v.last.Add(presenceOnline)) || !presenceOverlap(a, v.actor) {
-			continue
-		}
+	for _, vendor := range p.LiveAgents(a, now) {
 		out.Count++
-		vendor := v.vendor
 		if vendor == "" {
 			vendor = "other"
 		}
@@ -163,4 +162,119 @@ func presenceHost(req rpcRequest, peer string) string {
 		return host
 	}
 	return peer
+}
+
+type leaseConnection struct {
+	ref        string
+	actor      actor.Actor
+	credential string
+	label      model.IssueSession
+	vendor     string
+	ended      *time.Time
+}
+
+// The optional lifecycle extension is credential bound; its labels confer no authority.
+func (p *agentPresence) session(req rpcRequest, c apicontract.Caller, now time.Time) string {
+	id, label := leaseSessionLabel(req, c.Actor.Identity)
+	if id == "" {
+		return ""
+	}
+	digest := sha256.Sum256([]byte(c.CredentialID + "\x00" + id))
+	key := hex.EncodeToString(digest[:])
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.sessions == nil {
+		p.sessions = map[string]leaseConnection{}
+	}
+	v, ok := p.sessions[key]
+	if !ok {
+		if !p.sessionRoom(c.CredentialID, now) {
+			return ""
+		}
+		v = leaseConnection{ref: key + "." + rand.Text(), credential: c.CredentialID, actor: c.Actor.Clone(), label: label, vendor: c.AgentVendor}
+	}
+	v.actor = c.Actor.Clone()
+	if req.Method == apicontract.SessionEndMethod && len(req.ID) == 0 && v.ended == nil {
+		v.ended = &now
+	}
+	p.sessions[key] = v
+	return v.ref
+}
+
+func (p *agentPresence) Ended(ref string) *time.Time {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	key, _, _ := strings.Cut(ref, ".")
+	if v, ok := p.sessions[key]; ok && v.ref == ref {
+		return v.ended
+	}
+	// A process restart loses session memory, so a previously recorded bridge is ended.
+	at := p.started
+	return &at
+}
+func (p *agentPresence) LiveAgents(a actor.Actor, _ time.Time) map[string]string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := map[string]string{}
+	for _, v := range p.sessions {
+		if v.ended == nil && presenceOverlap(a, v.actor) {
+			out[v.label.Key()] = v.vendor
+		}
+	}
+	return out
+}
+
+func (p *agentPresence) sessionRoom(credential string, now time.Time) bool {
+	for k, old := range p.sessions {
+		if old.ended != nil && !now.Before(old.ended.Add(presenceRetention)) {
+			delete(p.sessions, k)
+		}
+	}
+	n := 0
+	oldestKey := ""
+	var oldest time.Time
+	for key, old := range p.sessions {
+		if old.ended == nil {
+			if old.credential == credential {
+				n++
+			}
+		} else if oldestKey == "" || old.ended.Before(oldest) {
+			oldestKey, oldest = key, *old.ended
+		}
+	}
+	if n >= presenceCredentialLimit {
+		return false
+	}
+	if len(p.sessions) >= presenceLimit {
+		if oldestKey == "" {
+			return false
+		}
+		delete(p.sessions, oldestKey)
+	}
+
+	return n < presenceCredentialLimit
+}
+func leaseSessionLabel(req rpcRequest, identity string) (string, model.IssueSession) {
+	var id, agent, host string
+	_ = json.Unmarshal(req.Metadata().Meta[apicontract.LeaseSessionMeta], &id)
+	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientAgentMeta], &agent)
+	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientHostMeta], &host)
+	label := model.IssueSession{Agent: agent, Host: host}
+	if !validLeaseSessionID(id) || !label.Valid() {
+		return "", label
+	}
+	return id, label.ForActor(identity)
+}
+func validLeaseSessionID(id string) bool {
+	if len(id) < 16 || len(id) > 64 {
+		return false
+	}
+	for _, ch := range id {
+		switch {
+		case ch >= 'a' && ch <= 'z', ch >= 'A' && ch <= 'Z', ch >= '0' && ch <= '9', ch == '_', ch == '-':
+		default:
+			return false
+		}
+	}
+	return true
 }

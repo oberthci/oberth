@@ -11,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 // Config supplies transport dependencies. Source is returned only from the
@@ -83,7 +84,7 @@ func New(c Config) (*Server, error) {
 	registry.maximumWait = c.MaximumWait
 	c.Registry = &registry
 	shutdown, cancelShutdown := context.WithCancel(context.Background())
-	s := &Server{config: c, mux: http.NewServeMux(), drain: make(chan struct{}), observers: shutdown, cancelObservers: cancelShutdown}
+	s := &Server{presence: agentPresence{started: c.Runtime.Now()}, config: c, mux: http.NewServeMux(), drain: make(chan struct{}), observers: shutdown, cancelObservers: cancelShutdown}
 
 	s.ui, err = loadUI()
 	if err != nil {
@@ -135,7 +136,7 @@ func (s *Server) private(fn endpoint) http.HandlerFunc {
 		ctx := apicontract.WithNativeLogReservation(apicontract.WithAgentPresence(s.lookupContext(r.Context(), r, c), &s.presence), func() (func(), error) {
 			return s.reserveStream("native", c.Actor.Identity)
 		})
-		fn(w, r.WithContext(ctx), c)
+		fn(w, r.WithContext(stateport.WithSessionEnds(ctx, &s.presence)), c)
 	}
 }
 func (s *Server) routes() {

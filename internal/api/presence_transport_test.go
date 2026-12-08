@@ -43,7 +43,7 @@ func TestMCPCallsExposeOnlyMemoryPresence(t *testing.T) {
 		}
 	}
 	for i := range 2 {
-		params, _ := json.Marshal(map[string]any{"name": "issue_list", "arguments": map[string]any{}, "_meta": map[string]any{apicontract.ProtocolVersionMeta: apicontract.ProtocolVersion, apicontract.ClientCapabilitiesMeta: map[string]any{}, apicontract.ClientInfoMeta: map[string]string{"name": "Claude Code", "version": "1"}}})
+		params, _ := json.Marshal(map[string]any{"name": "issue_list", "arguments": map[string]any{}, "_meta": map[string]any{apicontract.ProtocolVersionMeta: apicontract.ProtocolVersion, apicontract.ClientCapabilitiesMeta: map[string]any{}, apicontract.LeaseSessionMeta: "bridge-session-0001", apicontract.ClientAgentMeta: "lane", apicontract.ClientInfoMeta: map[string]string{"name": "Claude Code", "version": "1"}}})
 		wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`"bridge"`), Method: "tools/call", Params: params}
 		raw, _ := json.Marshal(wire)
 		r := httptest.NewRequest("POST", "/mcp", bytes.NewReader(raw))
@@ -79,6 +79,8 @@ func TestMCPHostSeparatesPresenceAndDerivesVendor(t *testing.T) {
 		meta := apicontract.ClientMetadata()
 		meta[apicontract.ClientInfoMeta] = json.RawMessage(`{"name":"Claude Code","version":"1"}`)
 		meta[apicontract.ClientHostMeta], _ = json.Marshal(host)
+		meta[apicontract.LeaseSessionMeta], _ = json.Marshal("bridge-session-" + host)
+		meta[apicontract.ClientAgentMeta] = json.RawMessage(`"lane"`)
 		params, _ := json.Marshal(map[string]any{"name": "issue_list", "arguments": map[string]any{}, "_meta": meta})
 		wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params}
 		raw, _ := json.Marshal(wire)
@@ -109,7 +111,7 @@ func TestCLIAgentCredentialRecordsPresence(t *testing.T) {
 	c.Actor.Kind = "agent"
 	f.auth.Set(c, nil)
 	assertSuccess(t, rpc(f, "issue_lock", map[string]any{"id": 1}))
-	if online != 1 {
-		t.Fatalf("CLI agent online = %d, want 1", online)
+	if online != 0 {
+		t.Fatalf("CLI agent online = %d, want 0 without a lease", online)
 	}
 }

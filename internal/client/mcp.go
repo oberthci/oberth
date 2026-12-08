@@ -24,6 +24,7 @@ type Config struct {
 }
 
 type Client struct {
+	leaseSession        string
 	issueAccount        string
 	diagnostic          io.Writer
 	http                *http.Client
@@ -66,6 +67,17 @@ func New(cfg Config) (*Client, error) {
 
 // Close releases idle connections after a command.
 func (c *Client) Close() { c.http.CloseIdleConnections() }
+
+// endLease sends one close notice after the bridge has joined its requests.
+func (c *Client) endLease(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	params, _ := apicontract.WithClientMetadata(nil)
+	raw, _ := json.Marshal(rpcRequest{JSONRPC: "2.0", Method: apicontract.SessionEndMethod, Params: params})
+	if resp, err := c.send(ctx, http.MethodPost, raw, nil); err == nil {
+		_ = resp.Body.Close()
+	}
+}
 
 // Call returns the original tool payload and whether the server refused it.
 // A safe read can reconnect only within this call's original deadline and outage window.
@@ -155,12 +167,9 @@ func remainingInput(d apicontract.Definition, input json.RawMessage, left time.D
 }
 
 func (c *Client) attempt(ctx context.Context, d apicontract.Definition, input json.RawMessage, wire rpcExchange) (json.RawMessage, bool, bool, error) {
-	if d.Name == "issue_lock" {
-		var err error
-		input, err = c.issueLockInput(input, wire)
-		if err != nil {
-			return nil, false, false, err
-		}
+	input, err := c.prepareIssueInput(d.Name, input, wire)
+	if err != nil {
+		return nil, false, false, err
 	}
 	body, err := wire.toolRequest(d.Name, input)
 	if err != nil {

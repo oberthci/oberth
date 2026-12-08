@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"sync"
@@ -49,7 +50,9 @@ func Bridge(ctx context.Context, in io.Reader, out io.Writer, config BridgeConfi
 		return err
 	}
 	if remote != nil {
+		remote.leaseSession = rand.Text()
 		defer remote.Close()
+		defer remote.endLease(ctx)
 	}
 	life, cancel := context.WithCancel(ctx)
 	background, stopBackground := context.WithCancel(life)

@@ -694,6 +694,16 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "agent",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "host",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "id",
         "Sensitive": false,
         "Position": 1,
@@ -718,6 +728,16 @@
     "Command": "issue close",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "agent",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "host",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "id",
         "Sensitive": false,
@@ -877,6 +897,11 @@
         "Position": 0
       },
       {
+        "Name": "working",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "workspace_milestone",
         "Sensitive": false,
         "Position": 0
@@ -971,6 +996,31 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "release",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "repos",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "branches",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "agent",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "takeover",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "host",
         "Sensitive": false,
         "Position": 0
@@ -1020,6 +1070,16 @@
     "Command": "issue update",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "agent",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "host",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "repo",
         "Sensitive": false,

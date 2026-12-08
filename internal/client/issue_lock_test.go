@@ -3,9 +3,11 @@ package client
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/api/fake"
@@ -188,5 +190,83 @@ func TestIssueLockAccountAliasesStayMasked(t *testing.T) {
 		if _, _, err := c.Call(t.Context(), d, json.RawMessage(input)); err == nil || len(seen) != 0 {
 			t.Fatal("invalid claim reached transport", err)
 		}
+	}
+}
+
+func TestIssueSessionEnvironmentOnEveryWrite(t *testing.T) {
+	t.Setenv("OBERTH_AGENT", "lane-1")
+	h := server(t, fake.Bindings())
+	seen := make(chan map[string]any, 4)
+	c := testClient(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+		request := readBridgeRequest(r)
+		var params struct{ Arguments map[string]any }
+		if err := json.Unmarshal(request.Params, &params); err != nil {
+			t.Fatal(err)
+		}
+		seen <- params.Arguments
+		return handlerTransport(h).RoundTrip(r)
+	}), nil)
+	for _, tool := range []string{"issue_lock", "issue_update", "issue_append", "issue_close"} {
+		d, _ := toolDefinition(tool)
+		input := `{"id":1}`
+		if tool == "issue_append" {
+			input = `{"id":1,"text":"note"}`
+		}
+		_, _, err := c.Call(t.Context(), d, json.RawMessage(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args := <-seen
+		if args["agent"] != "lane-1" || args["host"] == "" {
+			t.Fatal("session missing on", tool, args)
+		}
+	}
+	t.Setenv("OBERTH_AGENT", "invalid label")
+	d, _ := toolDefinition("issue_lock")
+	_, _, err := c.Call(t.Context(), d, json.RawMessage(`{"id":1}`))
+	if err == nil || len(seen) != 0 {
+		t.Fatal("invalid session reached transport")
+	}
+}
+
+func TestIssueLeaseBridgeEndsOnceAndCLIStaysIndependent(t *testing.T) {
+	t.Setenv("OBERTH_AGENT", "lane-ct")
+	h := server(t, fake.Bindings())
+	var seen []rpcRequest
+	var mu sync.Mutex
+	cfg := bridgeProfile(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+		wire := readBridgeRequest(r)
+		mu.Lock()
+		seen = append(seen, wire)
+		mu.Unlock()
+		return handlerTransport(h).RoundTrip(r)
+	}))
+	p := newBridgePeer(t, cfg)
+	p.send("ping", "ping", nil)
+	p.frame()
+	_ = p.input.Close()
+	if err := <-p.done; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 2 || seen[1].Method != apicontract.SessionEndMethod || len(seen[1].ID) != 0 {
+		t.Fatal("bridge close notice absent or repeated", seen)
+	}
+	var ref, agent string
+	_ = json.Unmarshal(seen[0].Metadata().Meta[apicontract.LeaseSessionMeta], &ref)
+	_ = json.Unmarshal(seen[0].Metadata().Meta[apicontract.ClientAgentMeta], &agent)
+	if len(ref) < 16 || agent != "lane-ct" || !bytes.Equal(seen[0].Metadata().Meta[apicontract.LeaseSessionMeta], seen[1].Metadata().Meta[apicontract.LeaseSessionMeta]) {
+		t.Fatal("bridge lifecycle lost local identity")
+	}
+	var cliCalls int
+	c, err := New(Config{Options: Options{URL: "https://example.test"}, Transport: roundTrip(func(*http.Request) (*http.Response, error) { cliCalls++; return nil, io.EOF })})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	c.Close()
+	if cliCalls != 0 {
+		t.Fatal("ordinary CLI close ended a bridge lease")
 	}
 }

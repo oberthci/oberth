@@ -70,6 +70,10 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 	if !s.validateMCP(w, r, req) {
 		return
 	}
+	if vendor, agent := presenceVendor(req, c); agent {
+		c.AgentVendor = vendor
+	}
+	c.LeaseSession = s.presence.session(req, c, s.config.Runtime.Now())
 	if len(req.ID) == 0 {
 		w.WriteHeader(202)
 		return

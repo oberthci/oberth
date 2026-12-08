@@ -6,60 +6,52 @@ release delegations; a dead server needs `--force-downgrade-without-grant-check`
 results never authorize an upgrade, rollback or restart. Inspect the reported component and remedy;
 keep observing runs in flight. Maintenance needs explicit authorization for its target and changes
 after reviewing active runs. k3s >=1.32: [recipe](../hack/capacity/README.md#s1a-host-profile).
-Schema 17 → 16: restore the pre-upgrade backup before starting the older server.
-Shared payloads remain for the database lifetime, including after schedule pruning;
-runs, receipts and immutable audit details share digests;
-unreferenced blobs keep consuming disk without reference accounting.
+Schema 17 → 16: restore the pre-upgrade backup before starting the older server. Shared payloads
+remain for the database lifetime, including after schedule pruning; runs, receipts and immutable
+audit details share digests; unreferenced blobs keep consuming disk without reference accounting.
 ## Read a failure
-```sh
-oberth run list
-oberth run get <run>
-oberth log <run> <step>
-```
-Copy push/list IDs; use unique hex prefixes of at least eight characters, or full scheduled IDs.
-Runs list trigger, schedule, rerun source, actor and assist use. Detail: Pod, message, exit code.
-Show full text: status reasons fit 40 characters; refusals 80, remedies 120. Page incomplete logs.
-Steps follow dependency levels ([pending steps](pipelines.md#plans-and-budgets)); web rails and
-CLI/agent `┌│└` marks enclose parallel groups with visible ends. Missing duration is unknown.
-`secret` means credential intent. Failed/held tails add `Earlier failure lines:` to log detail;
-whole markers stay ordered within 40 lines/4 KiB, counting omissions and excluding duplicates.
-Runs may be Argo-queued, waiting for a node, running, passed, failed or cancelled. Holds show live
-eligible containers. Backfill keeps history; failed archives log a reason and back off to an hour.
-Finish removes owned Pods after log handoff. Unfinished Pods are stopped first; unscheduled,
-unstarted Pods get never-ran receipts. Archive guards give up after 24 hours of failed collection.
-Workflow TTL: 300 seconds after success, 24 hours after failure. Eligible finished log bodies
-are evicted above the 2 GiB budget; indexes and trim receipts remain. See [retention settings](
-install.md#review-and-install) and [Workflow TTL settings](../charts/oberth/values.yaml).
-All bodies count; protected ones stay. Timing expires 30 days after finish during daily maintenance.
-Passing and publication are separate; check publication if a tag has not reached the forge.
+Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use push/list IDs:
+unique hex prefixes (8+ characters), or full scheduled IDs. Runs list trigger, schedule, rerun
+source, actor and assist use. Detail: Pod, message, exit code. Show full text: status reasons fit 40
+characters; refusals 80, remedies 120. Page incomplete logs. [Pending
+steps](pipelines.md#plans-and-budgets) follow dependency levels; web rails and CLI/agent `┌│└` marks
+enclose parallel groups with visible ends. Missing duration is unknown. `secret` means credential
+intent. Failed/held tails add `Earlier failure lines:` to log detail; whole markers stay ordered
+within 40 lines/4 KiB, counting omissions and excluding duplicates. Runs may be Argo-queued, waiting
+for a node, running, passed, failed or cancelled. Holds show live eligible containers. Backfill
+keeps history; failed archives log a reason and back off to an hour. Finish removes owned Pods after
+log handoff. Unfinished Pods are stopped first; unscheduled, unstarted Pods get never-ran receipts.
+Archive guards give up after 24 hours of failed collection. Workflow TTL: 300 seconds after success,
+24 hours after failure. Eligible finished log bodies are evicted above the 2 GiB budget; indexes and
+trim receipts remain. See [retention settings]( install.md#review-and-install) and [Workflow TTL
+settings](../charts/oberth/values.yaml). All bodies count; protected ones stay. Timing expires 30
+days after finish during daily maintenance. Passing and publication are separate; check publication
+if a tag has not reached the forge.
 ## Wait, retry and assist
-```sh
-oberth run wait <run>
-oberth run rerun <run>
-```
-`--timeout-s` spans 600s waits; CLI adds 30s for summary. MCP callers call again. Timeout leaves
-work running: exit 0; failed/cancelled/refused: 1. Caller interruption wins. Reruns create runs;
-moved refs may need push. Admins rerun releases. [Retry](agents.md). Exec/patch failure, refusal or
-unavailability: exit 1. Default hold: 1200s; slot frees; pusher/admin. Hold logs: `oberth-hold:
-command exited N`, idle UTC deadline and release guidance. `##### Oberth assist cycle` and `resuming
-step` mark fix summaries. `- failed: exit N`: recorded failed-command code; `unknown (exit code not
-recorded)`: no resume audit record. Opt out: -o oberth.assist=0. `oberth run hold list <run>`: exact
-steps/eligibility. `run wait --until held`: actionable. Sources read-only: write a sibling temporary
-file; mv. Release: `oberth run hold release <run> --step <step> --category outside-container`.
-Idle holds use Pod/run capacity until TTL. Pauses cap at 4h from first failure. Reruns obey native
-deadlines; failures after TTL end assistance. Native time caps TTL. Deadlines allow arming; refusal:
-`native deadline too soon`. Outside templates, use sealed `{{workflow.parameters.x}}`. With consent,
-use `run hold exec`; run_resume reruns current hold_generation; repeat in the same run and Pod while
-siblings run. Never commit or push between live fixes. Fix live in the held step; resume to learn
-whether the fix works; then commit the fix and push unassisted. At the last hold before final
-resume, save the complete combined patch with run_patch. Check sha256 against the final run_get
-patch_digest; apply and verify at base_commit C. Show the complete patch to the person for review
-before committing. Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing
-and no interventions stays ordinary evidence. Sealed patches last until collection/native loss.
-run_get freezes assistance_exclusion cause and step. An assisted run is never promotion evidence.
-assist_count counts attempted interventions, including no-exec resume and unknown dispatch; refusals
-without rerun dispatch count zero. Revert the binary change before release. Never print secrets,
-credential files or the environment during assistance. Passed before patch is stale.
+Wait: `oberth run wait <run>`; rerun: `oberth run rerun <run>`. `--timeout-s` spans 600s waits; CLI
+adds 30s for summary. MCP callers call again. Timeout leaves work running: exit 0;
+failed/cancelled/refused: 1. Caller interruption wins. Reruns create runs; moved refs may need push.
+Admins rerun releases. [Retry](agents.md). Exec/patch failure, refusal or unavailability: exit 1.
+Default hold: 1200s; slot frees; pusher/admin. Hold logs: `oberth-hold: command exited N`, idle UTC
+deadline and release guidance. `##### Oberth assist cycle` and `resuming step` mark fix summaries.
+`- failed: exit N`: recorded failed-command code; `unknown (exit code not recorded)`: no resume
+audit record. Opt out: -o oberth.assist=0. `oberth run hold list <run>`: exact steps/eligibility.
+`run wait --until held`: actionable. Sources read-only: write a sibling temporary file; mv. Release:
+`oberth run hold release <run> --step <step> --category outside-container`. Idle holds use Pod/run
+capacity until TTL. Pauses cap at 4h from first failure. Reruns obey native deadlines; failures
+after TTL end assistance. Native time caps TTL. Deadlines allow arming; refusal: `native deadline
+too soon`. Outside templates, use sealed `{{workflow.parameters.x}}`. With consent, use `run hold
+exec`; run_resume reruns current hold_generation; repeat in the same run and Pod while siblings run.
+Never commit or push between live fixes. Fix live in the held step; resume to learn whether the fix
+works; then commit the fix and push unassisted. At the last hold before final resume, save the
+complete combined patch with run_patch. Check sha256 against the final run_get patch_digest; apply
+and verify at base_commit C. Show the complete patch to the person for review before committing.
+Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no interventions
+stays ordinary evidence. Sealed patches last until collection/native loss. run_get freezes
+assistance_exclusion cause and step. An assisted run is never promotion evidence. assist_count
+counts attempted interventions, including no-exec resume and unknown dispatch; refusals without
+rerun dispatch count zero. Revert the binary change before release. Never print secrets, credential
+files or the environment during assistance. Passed before patch is stale.
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`
 stops work. Purge: `oberth run purge --id <run> --what logs --reason <reason>`; reread after lost
 replies. Changed artifact inputs refuse resume.
@@ -79,19 +71,31 @@ mkdir -m 700 <private-directory>
 oberth uplink add --identity browser-reader --scope '["<upstream>"]' \
   --bearer-file <private-directory>/browser.token --ttl 1h --reason 'Browser access'
 ```
-The command writes a new private bearer file and refuses to overwrite one. Keep it and any private
-key out of Git, reports and chat. Transfer the bearer privately to its intended user; paste it only
-into this installation's Sign in form, never a URL or command argument. The browser retains it for
-this origin and sends it in the authorization header. Sign out afterward; use a trusted browser
-profile on shared machines. The public shell has no run data. Reads obey scope; actions also require
-suitable state and server authority. The bearer expires in an hour. To end access, revoke it:
+The new private bearer file refuses overwrites. Keep bearer/key out of Git, reports and chat.
+Transfer privately; paste only into this installation's Sign in form, never a URL or argument. The
+browser stores and sends it only for this origin, using the authorization header. Sign out; use
+trusted profiles on shared machines. The public shell has no run data. Reads obey scope; actions
+need suitable state and authority. Bearer TTL: 1h; revoke to end access:
 ```sh
 oberth uplink revoke browser-reader --reason 'End browser access'
 ```
 Revocation cannot retract copied data. Issue bodies are plain text. An administrator closes a CI
 issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale after 24 hours unchanged
-(2 if `active`): `server.runtime.issue_stale_after_seconds`,
+(1 if `active`): `server.runtime.issue_stale_after_seconds`,
 `server.runtime.issue_active_stale_after_seconds`.
+## Issue work leases
+`OBERTH_AGENT` sets CLI/bridge label and short host; MCP uses `agent`/`host` (default: caller).
+Unverified labels grant no authority. A 1h issue-set lease renews on holder writes/claims. Only
+holders set live `work_status`, except admins with audited reasons. Appends show author labels.
+Review/waiting/close ends membership; admins break via `oberth issue lock <id> --takeover --release
+--reason '<why>'` (omit `--release` to claim). Holder pushes after acquisition on
+`fix/<n>[-<n>...]-slug` link leading IDs. `--repos`/`--branches`: up to eight scoped mappings;
+branches elsewhere use `repo:branch`. Queued/running/held/lock-waiting runs keep leases live.
+Read-time expiry/session end: no writes, timer or heartbeat. Bridge EOF sends one best-effort close
+notice. `issue.leased`/`issue.released` mean lease changes; `issue.updated` means revised content.
+Active expired work is stale after >2h: `was <agent>, <age>` since lease end. `oberth issue list
+--working` / MCP `issue_list {"working":true}` show agent/host, run ID/state, time left. Header
+agents count live leases/sessions; milestones show `N moving · M agents` with Hide idle.
 ## Grants and secrets
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.
@@ -134,15 +138,13 @@ The administrator profile lacks them; a projected Kubernetes login token is not 
 `.oberth/schedule.yaml` on the default branch contains a `schedules` list. Each entry has a unique
 `name`, numeric five-field `cron`, optional `branch` and `timezone`, and Argo `concurrencyPolicy`.
 UTC is default; named shortcuts and seconds refuse. Each entry selects its branch's build pipeline,
-never a release, with a push's grants and its own source as last admitted. A branch on the forge
-is found too; push others: `git push oberth <branch>`. Put `{{...}}` only in `spec.templates`;
-keep other `spec` fields literal: Pod metadata, arguments, volumes and `templateDefaults`.
-A branch cannot contain `{{`. Pushed runs have neither restriction. Preparation refuses before
-publishing and names the field. Reason: `schedule field must be literal`:
-> Move the expression into a template; schedules need literal spec-level fields.
-
-For a dynamic branch, the reason is `schedule ref contains template syntax`:
-> Rename the branch without '{{'.
+never a release, with a push's grants and its own source as last admitted. A branch on the forge is
+found too; push others: `git push oberth <branch>`. Put `{{...}}` only in `spec.templates`; keep
+other `spec` fields literal: Pod metadata, arguments, volumes and `templateDefaults`. A branch
+cannot contain `{{`. Pushed runs have neither restriction. Preparation refuses before publishing and
+names the field. Literal-field refusal: `"schedule field must be literal"`: "Move the expression
+into a template; schedules need literal spec-level fields." Dynamic-branch refusal: `"schedule ref
+contains template syntax"`: "Rename the branch without '{{'."
 ```sh
 oberth schedule list --repo <repo>
 oberth schedule pause --repo <repo> --entry <entry>
@@ -156,10 +158,8 @@ accepted work stays. The list does not predict the next occurrence. Argo owns fi
 `oberth events wait --after-id <cursor>` observes authorized durable events; `oberth audit` gives
 administrator action receipts. Progress observations are not audit records. `--repos`, `--run-ids`,
 `--refs-glob` and `--kinds` take JSON arrays, even for one item; `--own` is a boolean. Start at 0:
-```sh
-oberth events wait --after-id 0 --repos '["<repo>"]' --kinds '["run.updated"]' \
-  --refs-glob '["refs/heads/*"]' --json
-```
+`oberth events wait --after-id 0 --repos '["<repo>"]' --kinds '["run.updated"]'
+--refs-glob '["refs/heads/*"]' --json`
 Scope applies before output; a glob's star never crosses a slash. Save the JSON `next_after_id` for
 the next `--after-id`, even on an empty page or timeout. Do not derive it from visible events. Drain
 more pages before waiting, skip handled IDs, and resume after the saved cursor on reconnect. After a

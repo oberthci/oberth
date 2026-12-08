@@ -70,6 +70,11 @@ func (c *Client) issueLockInput(input json.RawMessage, wire rpcExchange) (json.R
 		host, _ := os.Hostname()
 		args.Host = shortIssueHost(host)
 	}
+	session, err := localIssueSession(args.Agent, args.Host, wire.bridge)
+	if err != nil {
+		return nil, err
+	}
+	args.Agent, args.Host = session.Agent, session.Host
 	return json.Marshal(args)
 }
 
@@ -80,4 +85,52 @@ func shortIssueHost(host string) string {
 		return ""
 	}
 	return host
+}
+
+func localIssueSession(agent, host string, bridge bool) (model.IssueSession, error) {
+	if bridge {
+		agent, host = "", ""
+	}
+	if agent == "" {
+		agent = os.Getenv("OBERTH_AGENT")
+	}
+	if host == "" {
+		full, _ := os.Hostname()
+		host = shortIssueHost(full)
+	}
+	session := model.IssueSession{Agent: agent, Host: host}
+	if !session.Valid() {
+		return session, publicerr.New(publicerr.InvalidInput, "Invalid issue session label.", "Set OBERTH_AGENT to at most 24 ASCII letters, digits, dots, hyphens or underscores.", nil)
+	}
+	return session, nil
+}
+
+func (c *Client) issueSessionInput(tool string, input json.RawMessage, wire rpcExchange) (json.RawMessage, error) {
+	if tool != "issue_update" && tool != "issue_append" && tool != "issue_close" {
+		return input, nil
+	}
+	var fields map[string]json.RawMessage
+	var declared struct{ Agent, Host string }
+	if json.Unmarshal(input, &fields) != nil || fields == nil || json.Unmarshal(input, &declared) != nil {
+		return input, nil
+	}
+	session, err := localIssueSession(declared.Agent, declared.Host, wire.bridge)
+	if err != nil {
+		return nil, err
+	}
+	for key := range fields {
+		if strings.EqualFold(key, "agent") || strings.EqualFold(key, "host") {
+			delete(fields, key)
+		}
+	}
+	fields["agent"], _ = json.Marshal(session.Agent)
+	fields["host"], _ = json.Marshal(session.Host)
+	return json.Marshal(fields)
+}
+
+func (c *Client) prepareIssueInput(tool string, input json.RawMessage, wire rpcExchange) (json.RawMessage, error) {
+	if tool == "issue_lock" {
+		return c.issueLockInput(input, wire)
+	}
+	return c.issueSessionInput(tool, input, wire)
 }

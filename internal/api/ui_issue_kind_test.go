@@ -76,3 +76,14 @@ func TestUIIssueViews(t *testing.T) {
 		t.Fatalf("issue views: %v\n%s", err, out)
 	}
 }
+
+func TestUIIssueLease(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node unavailable")
+	}
+	out, err := exec.CommandContext(t.Context(), "node", "../../hack/webui/issue-lease-unit.mjs").CombinedOutput()
+	if err != nil {
+		t.Fatalf("issue lease UI: %v\n%s", err, out)
+
+	}
+}

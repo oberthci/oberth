@@ -8,7 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-func TestIssueLockIdentityIsAbsentFromToolSchema(t *testing.T) {
+func TestIssueLockAccountIsAbsentFromToolSchema(t *testing.T) {
 	r, err := api.Builtin(fake.Bindings())
 	if err != nil {
 		t.Fatal(err)
@@ -18,7 +18,7 @@ func TestIssueLockIdentityIsAbsentFromToolSchema(t *testing.T) {
 			continue
 		}
 		properties := tool.InputSchema["properties"].(apicontract.Schema)
-		if len(properties) != 2 || properties["id"] == nil || properties["reason"] == nil {
+		if len(properties) != 8 || properties["agent"] == nil || properties["host"] == nil || properties["takeover"] == nil || properties["account"] != nil || properties["release"] == nil || properties["repos"] == nil || properties["branches"] == nil {
 			t.Fatal("issue lock exposes display identity arguments", properties)
 		}
 		return
