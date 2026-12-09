@@ -1,7 +1,7 @@
 import {runPageReads,runDurationClock} from './run-page-reads.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
-import {strayText,cellOverlap} from './layout-checks.mjs';
+import {strayText,cellOverlap,columnAlignment} from './layout-checks.mjs';
 
 export async function runViews(client) {
  const results=[];
@@ -28,6 +28,7 @@ export async function runViews(client) {
    if(width===1440)check(metrics.side.length>0,'repository membership missing');
    await strayText(client,{width,theme,view});
    await cellOverlap(client,{width,theme,view});
+   await columnAlignment(client,{width,theme,view});
    const shot=await captureView(client);
    await writeFile(`${client.artifacts}/runs-${view}-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));
    results.push({width,theme,view,...metrics});

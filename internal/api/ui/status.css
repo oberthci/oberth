@@ -24,9 +24,14 @@
 .stats-details > summary { padding: 8px 0; }
 .stats-details p { font-size: 11px; color: var(--muted); }
 .stats-details .hold-stats-table { width: max-content; grid-template-columns: minmax(12rem, max-content) minmax(16rem, 1fr); }
-.repository-workspace .repos { overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
-.repository-workspace .repos .row { grid-template-columns: minmax(130px, 1fr) 80px minmax(220px, 1.4fr) 138px 64px; min-width: 760px; font-size: 12px; }
-.repository-workspace .repos.needs-attention .row { grid-template-columns: minmax(130px, 1fr) 80px minmax(220px, 1.4fr) 138px max-content; }
+/* Repositories: the header and every row share one grid (rows are subgrids),
+   so each column starts at the same place on every row and every tab. Branch
+   names do not size their column: the "Default branch" header does, and the
+   names ellipsize inside it. */
+.repository-workspace .repos { display: grid; grid-template-columns: minmax(130px, 1fr) max-content minmax(220px, 1.4fr) max-content max-content; column-gap: 12px; overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
+.repository-workspace .repos > .row { grid-column: 1 / -1; grid-template-columns: subgrid; font-size: 12px; }
+.repository-workspace .repos > .empty { grid-column: 1 / -1; }
+.repository-workspace .repos a.row > .branch { contain: inline-size; }
 .repository-workspace .repos .head { border-radius: 0; }
 .archive-choice { display: flex; align-items: center; gap: 6px; margin: 6px 12px; font-size: 11px; color: var(--muted); }
 .repo-why { white-space: nowrap; }
@@ -38,8 +43,9 @@
 .issue-tab-body .issue-body { border: 0; border-radius: 0; margin: 0; }
 .issue-tab-body .imported-source { padding: 0 12px; }
 .issue-detail-workspace .issue-activity { overflow-x: auto; grid-template-columns: max-content max-content minmax(180px, 1fr) max-content max-content; }
-.issue-runs { overflow-x: auto; font-size: 12px; }
-.issue-runs .row { grid-template-columns: max-content minmax(120px, 1fr) max-content minmax(40ch, 1.4fr); min-width: 720px; }
+.issue-runs { display: grid; grid-template-columns: max-content minmax(120px, 1fr) max-content minmax(40ch, 1.4fr); column-gap: 12px; overflow-x: auto; font-size: 12px; }
+.issue-runs > .row { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.issue-runs > .empty { grid-column: 1 / -1; }
 .issue-runs .ref { overflow: hidden; text-overflow: ellipsis; }
 .issue-runs .run-reason { white-space: nowrap; }
 .issue-runs .state { width: 13ch; justify-content: center; }
@@ -49,7 +55,8 @@
  .pages-workspace .page-side { position: static; }
 }
 @media (max-width: 999px) {
- .repository-workspace .repos .row, .repository-workspace .repos.needs-attention .row { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) max-content max-content; gap: 8px; padding-inline: 8px; font-size: 11px; }
+ .repository-workspace .repos { grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 8px; }
+ .repository-workspace .repos > .row { gap: 8px; padding-inline: 8px; font-size: 11px; }
  .repository-workspace .repos .row > :nth-child(2), .repository-workspace .repos .row > :nth-child(4), .repository-workspace .repos .latest-ref, .repository-workspace .repos .latest-time { display: none; }
  .repository-workspace .repos .row.head { display: none; }
  .repository-workspace .repos .repo-cell { min-width: 0; }
@@ -64,18 +71,17 @@
 .page-side { overflow-x: auto; }
 
 @media (max-width: 999px) {
- .repository-workspace .repos.needs-attention .row { grid-template-columns: minmax(0, 1fr) max-content; }
+ .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr) max-content; }
  .repository-workspace .repos.needs-attention .row > :nth-child(3) { display: none; }
 }
 .page-side .fact-value { display: flex; align-items: center; justify-content: flex-end; height: 22px; }
 .page-side .fact-value > .agent { min-width: 0; max-width: 100%; height: 22px; }
 @media (min-width: 1000px) {
  .repository-workspace .repos .row > :nth-child(4) { display: flex; }
- .repository-workspace .repos .row > :nth-child(5) { grid-column: 5; }
 }
 
 @media (min-width: 1340px) and (max-width: 1439px) {
- .repository-workspace .repos .row, .repository-workspace .repos.needs-attention .row { grid-template-columns: minmax(130px, 1fr) 80px minmax(160px, 1.4fr) 0 max-content; }
+ .repository-workspace .repos { grid-template-columns: minmax(130px, 1fr) max-content minmax(160px, 1.4fr) max-content; }
  .repository-workspace .repos .row > :nth-child(4) { display: none; }
 }
 .server-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); }

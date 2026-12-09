@@ -21,7 +21,7 @@ export async function strayText(client,context) {
 }
 
 // Cells of one row must not draw over each other or out of their own grid
-// cell. A cell's ink is its own box plus every visible descendant box and text
+// cell toward a neighbour. A cell's ink is its own box plus every visible descendant box and text
 // run, clipped where an element inside the cell hides its overflow (an
 // ellipsis is neither an overlap nor a spill).
 export async function cellOverlap(client,context,selector='main .row,main .setting-row') {
@@ -51,8 +51,9 @@ export async function cellOverlap(client,context,selector='main .row,main .setti
   for(const row of document.querySelectorAll(${JSON.stringify(selector)})){
    if(!row.checkVisibility())continue;
    const cells=[...row.children].filter(cell=>cell.checkVisibility()&&cell.getBoundingClientRect().width).map(cell=>({cell,ink:ink(cell),box:cell.getBoundingClientRect()}));
-   for(const {cell,ink,box} of cells){
-    const out=Math.max(box.left-ink.left,ink.right-box.right);
+   // A spill counts toward a neighbour: left of a cell that has one on its left, right of one with a cell on its right.
+   for(const [index,{cell,ink,box}] of cells.entries()){
+    const out=Math.max(index>0?box.left-ink.left:0,index<cells.length-1?ink.right-box.right:0);
     if(out>1)found.push({row:row.className,spills:cell.textContent.slice(0,40),cell:cell.className,by:Math.round(out)});
    }
    for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){
@@ -64,4 +65,24 @@ export async function cellOverlap(client,context,selector='main .row,main .setti
   return found;
  })()`);
  check(overlaps.length===0,'row cells overlap or spill '+JSON.stringify({context,overlaps}));
+}
+
+// A list with a visible header row is one table: the header and every row show
+// the same number of cells, and each column starts at the same x on all rows.
+export async function columnAlignment(client,context) {
+ const ragged=await client.evaluate(`(()=>{
+  const found=[];
+  for(const head of document.querySelectorAll('main .row.head')){
+   if(!head.checkVisibility())continue;
+   const list=head.parentElement,starts=row=>[...row.children].filter(cell=>cell.checkVisibility()&&cell.getBoundingClientRect().width).map(cell=>Math.round(cell.getBoundingClientRect().left));
+   const expected=starts(head);
+   for(const row of list.querySelectorAll(':scope > a.row,:scope > .row:not(.head)')){
+    if(!row.checkVisibility())continue;
+    const actual=starts(row);
+    if(actual.length!==expected.length||actual.some((left,i)=>Math.abs(left-expected[i])>1))found.push({list:list.className,header:expected,row:actual,text:row.textContent.slice(0,40)});
+   }
+  }
+  return found;
+ })()`);
+ check(ragged.length===0,'header and row columns do not line up '+JSON.stringify({context,ragged}));
 }
