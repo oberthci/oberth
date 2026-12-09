@@ -43,9 +43,9 @@ export async function runMessages(client) {
    for(const fixture of fixtures) {
     const row=metrics.rows.find(row=>row.id===fixture.id);
     check(row.text===fixture.message&&row.title===row.text&&row.aria.endsWith(row.text),'run message repeats state or assistance '+context);
-    // Below 600px the assist count gives way (title, row name and Run page keep it); the reason stays whole on screen.
+    // Below 900px the assist count gives way (title, row name and Run page keep it); the reason stays whole on screen.
     check(row.reasonRight<=metrics.listRight+.5,'assisted run reason leaves the screen '+context);
-    check(row.shown===(width<600?fixture.message.replace(/^assisted ×\d+ · /,''):fixture.message),'assisted run message shown wrong at this width '+context);
+    check(row.shown===(width<900?fixture.message.replace(/^assisted ×\d+ · /,''):fixture.message),'assisted run message shown wrong at this width '+context);
     check(row.height===37&&row.whole&&Math.abs(row.textWidth-row.expectedWidth)<1,'run message is clipped or separator spaces collapsed '+context);
     check((row.text.match(/assisted/g)||[]).length===1&&!row.text.includes('before patch'),'run message repeats a word or before-patch state '+context);
     check(row.state==='state '+(fixture.status==='passed'?'other':'failed'),'run message lost evidence or failure state '+context);

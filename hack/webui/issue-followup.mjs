@@ -54,7 +54,8 @@ export async function issueFollowup(client) {
   const runsRead=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`{const inner=window.fetch;window.fetch=async(path,options)=>{
    const url=new URL(path,location.href);if(url.pathname!=='/api/runs'||url.searchParams.get('repo')!=='origin/team/api')return inner(path,options);
    if(sessionStorage.getItem('refuse-issue-runs'))return new Response(JSON.stringify({reason:'issue runs refused',remedy:'Try again.'}),{status:500,headers:{'Content-Type':'application/json'}});
-   return new Response(JSON.stringify({runs:[{id:'4c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f',repo:'origin/team/api',ref:'refs/heads/feat/hybrid-exchange',status:'passed',display_reason:'passed',created_at:'2026-11-16T20:00:00Z',started_at:'2026-11-16T20:00:05Z',finished_at:'2026-11-16T20:01:05Z'}]}),{headers:{'Content-Type':'application/json'}});
+   const wide=sessionStorage.getItem('wide-issue-runs')?[{id:'5d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a',repo:'origin/team/api',ref:'refs/heads/'+'branch-'.repeat(16),status:'failed',display_reason:'R'.repeat(40),created_at:'2026-11-16T20:02:00Z',started_at:'2026-11-16T20:02:05Z',finished_at:'2026-11-16T20:03:05Z'}]:[];
+   return new Response(JSON.stringify({runs:[{id:'4c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f',repo:'origin/team/api',ref:'refs/heads/feat/hybrid-exchange',status:'passed',display_reason:'passed',created_at:'2026-11-16T20:00:00Z',started_at:'2026-11-16T20:00:05Z',finished_at:'2026-11-16T20:01:05Z'},...wide]}),{headers:{'Content-Type':'application/json'}});
   };}`});
   try {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
@@ -70,6 +71,24 @@ export async function issueFollowup(client) {
    const first=await client.evaluate(paint);
    check(first.title===null&&first.body===null&&first.notice.includes('issue runs refused'),'Issue Runs tab half-painted after a refused first read '+JSON.stringify(first));
    results.push({refreshed,first});
+   // With text .12em wider than this browser draws (font metrics differ between browser builds), the Runs tab
+   // keeps a long branch and a 40-character reason inside the tab from 600px up: the branch ellipsizes, the reason stays whole.
+   step('issue Runs tab with wider font metrics');
+   await client.evaluate(`sessionStorage.setItem('wide-issue-runs','1')`);
+   const wider=[];
+   try {
+    for(const width of [1440,1340,1000,760,600])for(const theme of ['light','mono']) {
+     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+     await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
+     await client.loaded('/issues/12154?tab=runs','.issue-runs a.row + a.row');await client.evaluate('screen.reading');
+     const wide=await client.evaluate(`(()=>{const list=document.querySelector('.issue-runs');list.style.letterSpacing='.12em';
+      const reason=[...list.querySelectorAll('.run-reason')].find(node=>node.textContent==='R'.repeat(40)),ref=[...list.querySelectorAll('.ref')].find(node=>node.title.includes('branch-branch'));
+      const result={scroll:list.scrollWidth,client:list.clientWidth,tracks:getComputedStyle(list).gridTemplateColumns,reasonWhole:!!reason&&reason.checkVisibility()&&reason.scrollWidth<=reason.clientWidth+1,refCut:!!ref&&ref.scrollWidth>ref.clientWidth&&getComputedStyle(ref).textOverflow==='ellipsis'};
+      list.style.letterSpacing='';return result;})()`);
+     if(!(wide.scroll<=wide.client&&wide.reasonWhole&&wide.refCut))wider.push({width,theme,...wide});
+    }
+   } finally {await client.evaluate(`sessionStorage.removeItem('wide-issue-runs');localStorage.removeItem('oberth.theme')`);}
+   check(!wider.length,'Issue Runs tab scrolls sideways or cuts its reason with wider font metrics '+JSON.stringify(wider));
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:runsRead.identifier});}
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
  return results;

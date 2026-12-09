@@ -25,6 +25,8 @@ for(const c of [
  assert.equal(result.status,1,c.name+' must fail');assert.ok(output.includes(c.failure),c.name+' deciding assertion: '+output);console.log('Removal control passed: '+c.name);
 }
 await runControls('issue-followup',[
+ {name:'issue-runs-fixed-minimums',file:'status.css',from:'.issue-runs { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(min-content, 1.4fr);',to:'.issue-runs { display: grid; grid-template-columns: max-content minmax(120px, 1fr) max-content minmax(40ch, 1.4fr);',failure:'Issue Runs tab scrolls sideways or cuts its reason with wider font metrics'},
+ {name:'issue-runs-started',file:'status.css',from:' .issue-runs { grid-template-columns: max-content minmax(0, 1fr) minmax(min-content, 1.4fr); }\n .issue-runs .row > :nth-child(3) { display: none; }',to:'',failure:'Issue Runs tab scrolls sideways or cuts its reason with wider font metrics'},
  {name:'review-colour',file:'issues.css',from:'.segment-review { background: var(--review); }',to:'.segment-review { background: var(--running); }',failure:'review segment has its own token colour'},
  {name:'closed-column',changes:[{file:'issues.css',from:'grid-template-columns: minmax(0, 1fr) max-content 84px;',to:'grid-template-columns: minmax(0, 1fr) max-content max-content;'},{file:'issues.css',from:'.ms-progress { display: none; }',to:'.ms-progress { display: inline; }'}],failure:'Closed column must preserve milestone name'},
  {name:'mobile-agents',file:'issues.css',from:'@media (max-width: 1339px) { .tab-agents { display: inline-flex; margin-left: auto; } }',to:'',failure:'online agent count must be visible'},

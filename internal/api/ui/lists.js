@@ -44,7 +44,7 @@ function reposScreen(view) {
   const labels = shortNames(repos.map(repo => repo.repo));
   const rows = selected.map(repo => repoRow(repo, current === "attention" ? reasons.get(repo.repo) : null, labels.get(repo.repo)));
   panel.replaceChildren(tabs, archived, h("div", {class: "repos" + (current === "attention" ? " needs-attention" : "")},
-   h("div", {class: "row head"}, ["Repository", "Default branch", "Latest run", "Last 20", current === "attention" ? "Why" : "Branches"].map(text => h("span", {}, text))),
+   h("div", {class: "row head"}, ["Repository", "Default branch", "Latest run", "Last 20", current === "attention" ? "Why" : "Branches"].map(text => h("span", {title: text}, text))),
    rows.length ? rows : empty(copy.emptyRepos)));
   const upstreams = [...new Set([...(page.upstreams || []).map(up => up.name), ...repos.map(repo => upstreamOf(repo.repo))])].filter(up => visibleRepo(up + "/"));
   sidebar.replaceChildren(pageSide("Upstreams", upstreams.sort().map(up => h("a", {class: "row ms-row", href: url({upstream: up === upstream ? null : up}), "aria-current": up === upstream ? "true" : null},

@@ -11,5 +11,7 @@ const controls=[
  {name:'prefix-ellipsis',file:'app.css',from:'max-width: max-content; overflow: hidden; text-overflow: ellipsis;',to:'max-width: max-content; overflow: hidden;',failure:'selected workflow prefix lacks ellipsis or full title'},
  {name:'refusal-text',file:'lists.js',from:'identity.display_reason || h("span", {title: identity.source}',to:'(identity.display_reason ? "!" : "") || h("span", {title: identity.source}',failure:'SSH refusal reason hidden'},
  {name:'identity-legend',file:'lists.js',from:'h("span", {title: identity.source}',to:'h("span", {}',failure:'identity source mark lacks its legend'},
+ {name:'repository-fixed-minimums',file:'status.css',from:'grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content) minmax(min-content, 1.4fr) minmax(0, max-content) max-content;',to:'grid-template-columns: minmax(130px, 1fr) max-content minmax(220px, 1.4fr) max-content max-content;',failure:'list scrolls sideways or cuts a reason with wider font metrics'},
+ {name:'assist-gives-way',file:'runs.css',from:'@media (max-width: 899px) {\n /* The status and the 40-character reason',to:'@media (max-width: 599px) {\n /* The status and the 40-character reason',failure:'assist count cut or shown on a phone'},
 ];
 await runControls('list-rows',controls);

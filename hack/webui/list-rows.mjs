@@ -66,8 +66,8 @@ export async function listRows(client) {
     check(metrics.rows.every(row=>row.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
     if(path==='/runs'){
      check(metrics.rows.some(row=>row.facts.some(fact=>fact.text===' · '+'R'.repeat(40)))&&metrics.rows.every(row=>row.facts.length===(width<600?1:2)),'40-character reason hidden '+context);
-     // The assist count shows whole from 600px up and gives way to the reason below (REL61b P2-2).
-     check(metrics.rows.some(row=>row.assist)&&metrics.rows.filter(row=>row.assist).every(row=>row.assist.text===' · assisted ×3'&&(width<600?!row.assist.shown:row.assist.shown&&row.assist.whole)),'assist count cut or shown on a phone '+context);
+     // The assist count shows whole from 900px up and gives way to the status and reason below.
+     check(metrics.rows.some(row=>row.assist)&&metrics.rows.filter(row=>row.assist).every(row=>row.assist.text===' · assisted ×3'&&(width<900?!row.assist.shown:row.assist.shown&&row.assist.whole)),'assist count cut or shown on a phone '+context);
      check(metrics.rows.some(row=>row.prefix)&&metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.title==='.oberth/release-pipeline.yaml selected'&&row.prefix.overflow==='ellipsis'),'selected workflow prefix lacks ellipsis or full title '+context);
      check(metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.width>=10),'run prefix has no room for its ellipsis '+context);
     }
@@ -80,6 +80,30 @@ export async function listRows(client) {
     results.push({width,theme,path,heights:metrics.rows.map(row=>row.height)});
    }
   }
+  // Font metrics differ between browser builds: one drew the same 40-character reason 52px (over .1em a
+  // letter) wider and the repository list scrolled sideways. Draw the lists with text .12em wider than this
+  // browser does, at the narrowest width of every layout: from 600px up no list may scroll sideways and every
+  // reason stays whole.
+  const wider=[];
+  for(const width of [1440,1340,1280,1000,900,680,600])for(const theme of ['light','mono']) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
+   for(const [path,selector] of [['/repos','.repos a.row'],['/repos?view=all','.repos a.row'],['/runs?view=all','.runs a.row'],['/status','.setting-row']]) {
+    await client.loaded(path,selector);
+    const wide=await client.evaluate(`(()=>{
+     // CSSOM, not a style element: the page's CSP allows only its own style sheets.
+     const list=document.querySelector('.runs,.repos')||document.querySelector('main');list.style.letterSpacing='.12em';
+     const reasons=[...list.querySelectorAll('.key-reason,.repo-why,.message-reason')].filter(node=>node.checkVisibility()&&node.textContent.trim()).map(node=>({text:node.textContent,cut:node.scrollWidth>node.clientWidth+1||getComputedStyle(node).textOverflow==='ellipsis'}));
+     // The fix-resume statistics are whole sentences in a labelled, keyboard-scrollable region by design (hold-stats).
+     const scrolling=[...list.querySelectorAll('*')].filter(node=>!node.closest('.stats-details')&&['auto','scroll'].includes(getComputedStyle(node).overflowX)&&node.scrollWidth>node.clientWidth+1).map(node=>node.getAttribute('aria-label')||node.className);
+     const result={scroll:list.scrollWidth,client:list.clientWidth,tracks:getComputedStyle(list).gridTemplateColumns,reasons,scrolling,page:document.documentElement.scrollWidth>innerWidth};
+     list.style.letterSpacing='';return result;
+    })()`);
+    if(!(wide.scroll<=wide.client&&!wide.scrolling.length&&!wide.page&&(path==='/status'||wide.reasons.length>0)&&wide.reasons.every(reason=>!reason.cut)))wider.push({width,theme,path,...wide});
+    results.push({width,theme,path,wide:{scroll:wide.scroll,client:wide.client,tracks:wide.tracks}});
+   }
+  }
+  check(!wider.length,'list scrolls sideways or cuts a reason with wider font metrics '+JSON.stringify(wider));
   return results;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});

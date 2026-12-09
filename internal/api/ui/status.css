@@ -31,11 +31,16 @@
 /* Repositories: the header and every row share one grid (rows are subgrids),
    so each column starts at the same place on every row and every tab. Branch
    names do not size their column: the "Default branch" header does, and the
-   names ellipsize inside it. */
-.repository-workspace .repos { display: grid; grid-template-columns: minmax(130px, 1fr) max-content minmax(220px, 1.4fr) max-content max-content; column-gap: 12px; overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
+   names ellipsize inside it. No column has a fixed minimum, so wider font metrics never push the list
+   sideways: names and the latest run shrink to what may never be cut (a key reason, the status chip and
+   time), the branch column and its heading give way only when nothing else can, and the recent-run bars,
+   decoration with a title on each bar, give up their oldest bars first. */
+.repository-workspace .repos { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content) minmax(min-content, 1.4fr) minmax(0, max-content) max-content; column-gap: 12px; overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
 .repository-workspace .repos > .row { grid-column: 1 / -1; grid-template-columns: subgrid; font-size: 12px; }
 .repository-workspace .repos > .empty { grid-column: 1 / -1; }
 .repository-workspace .repos a.row > .branch { contain: inline-size; }
+.repository-workspace .repos .recent { overflow: hidden; }
+.repository-workspace .repos .row.head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .repository-workspace .repos .head { border-radius: 0; }
 .archive-choice { display: flex; align-items: center; gap: 6px; margin: 6px 12px; font-size: 11px; color: var(--muted); }
 .repo-why { white-space: nowrap; }
@@ -47,13 +52,18 @@
 .issue-tab-body .issue-body { border: 0; border-radius: 0; margin: 0; }
 .issue-tab-body .imported-source { padding: 0 12px; }
 .issue-detail-workspace .issue-activity { overflow-x: auto; grid-template-columns: max-content max-content minmax(180px, 1fr) max-content max-content; }
-.issue-runs { display: grid; grid-template-columns: max-content minmax(120px, 1fr) max-content minmax(40ch, 1.4fr); column-gap: 12px; overflow-x: auto; font-size: 12px; }
+.issue-runs { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(min-content, 1.4fr); column-gap: 12px; overflow-x: auto; font-size: 12px; }
 .issue-runs > .row { grid-column: 1 / -1; grid-template-columns: subgrid; }
 .issue-runs > .empty { grid-column: 1 / -1; }
 .issue-runs .ref { overflow: hidden; text-overflow: ellipsis; }
 .issue-runs .run-reason { white-space: nowrap; }
 .issue-runs .state { width: 13ch; justify-content: center; }
 .issue-detail-workspace .pager { margin: 10px 12px; }
+@media (max-width: 759px) {
+ /* The status and the whole reason keep their room; the start time gives way and stays on the Run page. */
+ .issue-runs { grid-template-columns: max-content minmax(0, 1fr) minmax(min-content, 1.4fr); }
+ .issue-runs .row > :nth-child(3) { display: none; }
+}
 @media (max-width: 1339px) {
  .pages-workspace { grid-template-columns: minmax(0, 1fr); }
  .pages-workspace .page-side { position: static; }
@@ -85,7 +95,7 @@
 }
 
 @media (min-width: 1340px) and (max-width: 1439px) {
- .repository-workspace .repos { grid-template-columns: minmax(130px, 1fr) max-content minmax(160px, 1.4fr) max-content; }
+ .repository-workspace .repos { grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content) minmax(min-content, 1.4fr) max-content; }
  .repository-workspace .repos .row > :nth-child(4) { display: none; }
 }
 .server-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
