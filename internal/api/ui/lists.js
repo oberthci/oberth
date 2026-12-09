@@ -36,7 +36,7 @@ function reposScreen(view) {
   const count = repos.filter(repo => reasons.get(repo.repo)).length;
   const current = ["attention", "healthy", "all"].includes(query.get("view")) ? query.get("view") : count ? "attention" : "healthy";
   const upstream = query.get("upstream"), selected = repos.filter(repo => (!upstream || upstreamOf(repo.repo) === upstream) && (current === "all" || Boolean(reasons.get(repo.repo)) === (current === "attention")));
-  const tabs = pageViewTabs([["attention", "Needs attention", count, "stuck"], ["healthy", "Healthy", repos.length - count, "close"], ["all", "All", repos.length]], current, key => url({view: key}), "Repository views");
+  const tabs = viewTabs([["attention", "Needs attention", count, "stuck"], ["healthy", "Healthy", repos.length - count, "close"], ["all", "All", repos.length]], current, key => url({view: key}), "Repository views");
   const archived = h("label", {class: "archive-choice"}, h("input", {type: "checkbox", checked: query.get("archived") === "include" ? "" : null, onchange: event => navigate(url({archived: event.target.checked ? "include" : null}))}), "Show archived");
   const labels = shortNames(repos.map(repo => repo.repo));
   const rows = selected.map(repo => repoRow(repo, current === "attention" ? reasons.get(repo.repo) : null, labels.get(repo.repo)));

@@ -1,10 +1,37 @@
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const box={URLSearchParams};vm.createContext(box);
 vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8')+';globalThis.defaultIssueView=defaultIssueView;',box);
 const plain=v=>JSON.parse(JSON.stringify(v));
+test('viewTabs is the sole owner of tab strip rendering across UI assets',async()=>{
+ const root=new URL('../../internal/api/ui/',import.meta.url),owners=[];
+ for(const name of await readdir(root))if(name.endsWith('.js')){
+  const source=await readFile(new URL(name,root),'utf8');
+  owners.push(...Array.from(source.matchAll(/["']lens-tabs\b/g),()=>name));
+ }
+ assert.deepEqual(owners,['issue-views.js'],'a second tab renderer duplicates navigation, disabled and ARIA decisions');
+ assert.match(box.viewTabs.toString(),/["']lens-tabs\b/);
+});
+test('shared tabs preserve zero, unknown, omitted counts, tones and reachable empty detail',()=>{
+ const tabsBox={h:(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)}),number:String};
+ vm.createContext(tabsBox);vm.runInContext(box.viewTabs.toString(),tabsBox);
+ const defs=[['empty','Empty',0,'stuck'],['known','Known',12,'close'],['unknown','Unknown',null],['description','Description']];
+ for(const disableEmpty of [true,false]){
+  const calls=[],tabs=tabsBox.viewTabs(defs,'empty',key=>{calls.push(key);return '/tabs?view='+key;},'Views',disableEmpty);
+  assert.equal(tabs.attrs.role,'navigation');assert.equal(tabs.attrs['aria-label'],'Views');
+  for(const [index,tab] of tabs.children.entries()){
+   const [key,,count,tone]=defs[index],disabled=disableEmpty&&count===0;
+   assert.equal(tab.tag,disabled?'span':'a');assert.equal(tab.attrs.href,disabled?null:'/tabs?view='+key);
+   assert.equal(tab.attrs['aria-disabled'],disabled?'true':null);assert.equal(tab.attrs['aria-current'],key==='empty'?'page':null);
+   assert.equal(tab.attrs.class,'ltab '+key+(tone?' '+tone:'')+(disabled?' none':''));
+   assert.equal(tab.children.length,count===undefined?1:2);
+   if(count!==undefined)assert.equal(tab.children[1].children[0],count===null?'?':String(count));
+  }
+  assert.deepEqual(calls,disableEmpty?['known','unknown','description']:defs.map(([key])=>key));
+ }
+});
 function reader(rows) {
  return async q=>{
   let selected=rows.filter(i=>(q.state||'open')===i.state&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale));

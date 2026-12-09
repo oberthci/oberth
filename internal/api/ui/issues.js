@@ -133,7 +133,7 @@ function issueScreen(view, id) {
   const now = Date.now(), query = new URLSearchParams(location.search), tab = ["activity", "description", "runs"].includes(query.get("tab")) ? query.get("tab") : "activity";
   view.jumpData = {choice: issueChoice(query), page: {issues: [issue], milestones: workspace?.milestones || []}};
   const milestone = workspace?.milestones.find(item => item.id === issue.milestone);
-  const tabs = pageViewTabs([["activity", "Activity", issue.activityRows.length, "moving"], ["description", "Description"], ["runs", "Runs"]], tab,
+  const tabs = viewTabs([["activity", "Activity", issue.activityRows.length, "moving"], ["description", "Description"], ["runs", "Runs"]], tab,
    key => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: key}), "Issue detail views", false);
   const body = h("div", {class: "issue-tab-body"});
   if (tab === "description") body.append(issueFields(issue, workspace, now), h("pre", {class: "issue-body"}, issue.body), importedSource(issue));

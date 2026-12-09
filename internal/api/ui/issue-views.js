@@ -23,14 +23,6 @@ const issueViewTitle = view => issueViewDefinitions[view].title;
 function issueViewURL(choice, patch = {}) {
  return "/issues?" + params({...choice, before: null, after: null, ...patch});
 }
-// The same tab strip serves list views and detail tabs. Empty detail tabs stay reachable.
-function pageViewTabs(definitions, current, url, label, disableEmpty = true) {
- return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone]) => {
-  const disabled = disableEmpty && count === 0;
-  return h(disabled ? "span" : "a", {class: "ltab " + (tone || key) + (disabled ? " none" : ""), href: disabled ? null : url(key),
-   "aria-current": key === current ? "page" : null, "aria-disabled": disabled ? "true" : null}, title, count == null ? null : h("b", {}, count === "?" ? "?" : number(count)));
- }));
-}
 function pageSide(title, rows, summary = "") {
  return h("aside", {class: "milestones page-side", "aria-label": title},
   h("div", {class: "row ms-title"}, h("span", {}, title), h("span", {class: "muted"}, summary)), rows);
@@ -120,9 +112,11 @@ function issueViewColumns(view) {
   || [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Agent", "agent"], ["Account", "account"], ["Updated", "touched"]];
 }
 
-// Shared tab row: an exact zero is dim text, never an empty destination.
-function viewTabs(definitions, current, url, label) {
- return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone]) =>
-  h(count === 0 ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (count === 0 ? " none" : ""), href: count === 0 ? null : url(key),
-   "aria-current": current === key ? "page" : null, "aria-disabled": count === 0 ? "true" : null}, title, h("b", {}, count === null ? "?" : number(count)))));
+// Exact-zero list tabs are dim text; empty detail tabs stay reachable. Omitted counts have no badge.
+function viewTabs(definitions, current, url, label, disableEmpty = true) {
+ return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone]) => {
+  const disabled = disableEmpty && count === 0;
+  return h(disabled ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (disabled ? " none" : ""), href: disabled ? null : url(key),
+   "aria-current": current === key ? "page" : null, "aria-disabled": disabled ? "true" : null}, title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
+ }));
 }

@@ -30,7 +30,7 @@ func TestPagesDesignDataAndTabs(t *testing.T) {
  const ordered=box.configurationRows(settings);assert.deepEqual(Array.from(ordered,x=>x.from),['set','default','observed']);assert.deepEqual(settings.map(x=>x.name),['o','d','s']);
  const table=box.window.OberthStatus.settings(h,{settings});assert.match(table.textContent,/Configuration in use/);assert.match(table.textContent,/Setting Value From/);
  const defs=[['activity','Activity',0],['description','Description',1],['runs','Runs',0]];
- const tabs=box.pageViewTabs(defs,'activity',key=>'/issues/42?tab='+key,'Issue detail views',false);
+ const tabs=box.viewTabs(defs,'activity',key=>'/issues/42?tab='+key,'Issue detail views',false);
  assert.equal(tabs.attrs['aria-label'],'Issue detail views');assert.equal(tabs.children.length,3);assert.equal(tabs.children[0].attrs['aria-current'],'page');assert.equal(tabs.children[2].tag,'a');
  (async()=>{
  let reads=[],aborted=false;const signal={get aborted(){return aborted}};
