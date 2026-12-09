@@ -74,7 +74,7 @@ const results=[];
     metrics.textCharacters=await evaluate(`Array.from(new Set(Array.from(document.body.textContent).filter(character=>character.codePointAt(0)>127&&!['·','×','—'].includes(character))))`);
     check(!metrics.textCharacters.length,'unlisted page character '+JSON.stringify(metrics.textCharacters));
     metrics.marks=await evaluate(`Array.from(document.querySelectorAll('a.row .mark')).map(mark=>{const style=getComputedStyle(mark),box=mark.getBoundingClientRect();return {text:mark.textContent,width:box.width,height:box.height,radius:style.borderRadius,border:style.borderTopStyle};})`);
-    check(metrics.marks.length===({runs:4,run:4,issues:50,issue:0})[page]&&metrics.marks.every(mark=>!mark.text&&mark.width===7&&mark.height===7&&mark.radius==='50%'&&mark.border==='solid'),'CSS marks missing');
+    check(metrics.marks.length===({runs:4,run:4,issues:50,issue:1})[page]&&metrics.marks.every(mark=>!mark.text&&mark.width===7&&mark.height===7&&mark.radius==='50%'&&mark.border==='solid'),'CSS marks missing');
     if(page==='run'){
      metrics.identifiers=await evaluate(`({text:document.querySelector('.identity').textContent,started:document.querySelector('.run-meta time').textContent,run:document.querySelector('.identity [title="Run ID"]').textContent,commit:document.querySelector('.identity [title="Commit ID"]').textContent,height:document.querySelector('.identity').getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(document.querySelector('.identity')).lineHeight),detail:Array.from(document.querySelectorAll('main>section details pre')).map(node=>node.textContent).join('\\n'),right:document.querySelector('.identity').lastElementChild.getBoundingClientRect().right,container:document.querySelector('.identity').getBoundingClientRect().right})`);
      check(metrics.identifiers.run==='run 22222222'&&metrics.identifiers.commit==='commit 1234567890ab'&&metrics.identifiers.text==='run 22222222 · commit 1234567890ab'&&metrics.identifiers.started==='15:00'&&metrics.identifiers.height<=metrics.identifiers.lineHeight+0.5&&metrics.identifiers.right<=metrics.identifiers.container+0.5,'identifier header wrapped or wrong '+JSON.stringify(metrics.identifiers));
@@ -126,7 +126,7 @@ const results=[];
  check(promotion.length===1&&promotion[0].arguments.sha==='1234567890abcdef1234567890abcdef12345678','promotion did not use the tested commit');
  await loaded('/repos','.repos a.row');check((await evaluate(`document.querySelector('.repos').textContent`)).includes('api'),'repo absent');
  await loaded('/issues','.issues a.row');
- await loaded('/status','main section p');
+ await loaded('/status','.server-facts');
  await loaded('/runs/33333333','.steps a.row');
  check((await evaluate(`document.querySelector('main').textContent`)).includes('Release'),'hold action absent');
  await loaded('/runs?view=all','.runs a.row');

@@ -76,3 +76,50 @@ func TestIssueDetailTabsAndRunScope(t *testing.T) {
 		t.Fatal(string(out), err)
 	}
 }
+
+func TestStatusOverviewPartsAndScope(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node unavailable")
+	}
+	source := ""
+	for _, file := range []string{"issue-views.js", "status.js"} {
+		source += uiRequest(setup(t, nil), "/assets/"+file).Body.String() + "\n"
+	}
+	encoded, _ := json.Marshal(source)
+	script := `const vm=require('node:vm'),assert=require('node:assert/strict');
+ const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(Infinity).filter(x=>x!=null),append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes.flat(Infinity)},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join(' ')}});
+ const calls=[],reads=[],signal={aborted:false},remedy='Ask an administrator to inspect this component.',reason='component unavailable';
+ const box={h,window:{},Date,number:String,main:h('main'),upstreamOf:x=>x.split('/')[0],get:async(path,s)=>{assert.equal(s,signal);reads.push(path);if(path==='/api/status')return {ready:false,version:'1',settings:[],parts:[{name:'database',ready:false,display_reason:reason,remedy}]};if(path.startsWith('/api/repos'))return {repositories:[]};if(path.startsWith('/api/issues'))return {agents:{count:3}};if(path.startsWith('/api/runs?'))return {runs:[]};throw Error(path)},call:async(name,args,s)=>{assert.equal(s,signal);calls.push({name,args});return {totals:{run_count:0,resumes:0,time_saved_seconds:0},repositories:[]}}};
+ vm.createContext(box);vm.runInContext(` + string(encoded) + `,box);
+ const nodes=node=>node&&typeof node==='object'?[node,...node.children.flatMap(nodes)]:[];
+ (async()=>{const view={controller:{signal}};box.statusScreen(view);await view.read();
+ const all=nodes(box.main),side=all.find(node=>node.tag==='aside');assert.equal(side.attrs['aria-label'],'Server parts');assert.equal(side.children.length,2,'one header and one line per component');
+ const status=nodes(side).find(node=>node.attrs.title?.includes(remedy));assert.ok(status);assert.equal(status.textContent,reason);assert.match(box.main.textContent,/Agents online 3/);
+ assert.equal(all.filter(node=>['select','input','button'].includes(node.tag)).length,0);assert.equal(reads.length,4);assert.ok(reads.every(path=>!path.includes('upstream')));
+ assert.equal(calls.length,1);assert.equal(calls[0].name,'run_hold_stats');assert.equal(JSON.stringify(calls[0].args),'{"since":"24h"}');
+ })().catch(error=>{console.error(error);process.exitCode=1});`
+	if out, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
+		t.Fatal(string(out), err)
+	}
+}
+
+// The run API is sequence-ordered. A clock reversal can put today's rows
+// behind a full page of older timestamps; a timestamp is not a paging bound.
+func TestRunsTodaySequenceOrderNeedsDateWindow(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node unavailable")
+	}
+	source := uiRequest(setup(t, nil), "/assets/status.js").Body.String()
+	encoded, _ := json.Marshal(source)
+	script := `const vm=require('node:vm'),assert=require('node:assert/strict');
+ const now=Date.parse('2026-12-09T12:00:00Z'),run=(status,age)=>({status,created_at:new Date(now-age).toISOString()});
+ let reads=0;
+ const box={window:{},Date,get:async()=>++reads===1?{runs:[run('passed',3600000),...Array.from({length:99},()=>run('passed',2*86400000))],next_cursor:'older-sequence'}:{runs:[run('failed',2*3600000)]}};
+ vm.createContext(box);vm.runInContext(` + string(encoded) + `,box);
+ (async()=>{const result=await box.runsToday({aborted:false},now);assert.equal(result.total,2,'today rows may follow older timestamps in sequence order');assert.equal(result.failed,1);})().catch(error=>{console.error(error);process.exitCode=1});`
+	if out, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
+		t.Fatal(string(out), err)
+	}
+}

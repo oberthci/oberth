@@ -47,8 +47,7 @@ function statusScreen(view) {
   region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
    h("div", {class: "server-facts"}, general.map(([name, value]) => pageFact(name, value)))),
    h("p", {class: "server-scope muted"}, "All authorized repositories"), window.OberthStatus.settings(h, status), details),
-   pageSide("Server parts", parts.flatMap(part => [h("div", {class: "row ms-row"}, h("span", {class: "ms-name", title: part.name}, part.name), h("span", {class: part.ready ? "passed" : "failed", title: [part.display_reason, part.remedy].filter(Boolean).join(". ")}, part.ready ? "ready" : part.display_reason || "not ready")),
-    ...(part.remedy ? [h("div", {class: "part-remedy"}, part.remedy)] : [])]), bad.length ? number(bad.length) + " not ready" : "all ready"));
+   pageSide("Server parts", parts.map(part => h("div", {class: "row ms-row"}, h("span", {class: "ms-name", title: part.name}, part.name), h("span", {class: part.ready ? "passed" : "failed", title: [part.display_reason, part.remedy].filter(Boolean).join(". ")}, part.ready ? "ready" : part.display_reason || "not ready"))), bad.length ? number(bad.length) + " not ready" : "all ready"));
  };
 }
 function holdStatsRows(stats) {

@@ -12,7 +12,6 @@
 .page-side .row > * { min-width: 0; white-space: nowrap; }
 .page-side .fact-value { text-align: right; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
 .page-side .fact-value > a { display: block; overflow: hidden; text-overflow: ellipsis; }
-.page-side .part-remedy { grid-column: 1 / -1; padding: 8px 12px; font-size: 11px; }
 .section-heading { display: flex; align-items: center; margin: 0; padding: 0 12px; height: 44px; border-bottom: 1px solid var(--line); background: var(--panel2); font-size: 12px; }
 .server-facts .page-fact { grid-template-columns: max-content minmax(0, 1fr); font-size: 12px; }
 .server-facts .fact-value { white-space: nowrap; }
