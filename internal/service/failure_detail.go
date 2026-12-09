@@ -66,8 +66,8 @@ func workflowFailureText(text, evidence string) string {
 // These lines remain private; they only change whether operator inspection helps.
 func routineFailureLine(source, text string) bool {
 	switch source {
-	case "Pod event Scheduled", "Pod event PodScheduled", "Pod event Pulled", "Pod event Created", "Pod event Started",
-		"Workflow event WorkflowRunning", "Workflow event WorkflowNodeRunning", "Pod event WorkflowNodeRunning":
+	case "Pod event Scheduled", "Pod event PodScheduled", "Pod event Pulling", "Pod event Pulled", "Pod event Created", "Pod event Started",
+		"Workflow event WorkflowRunning", "Workflow event WorkflowNodeRunning", "Workflow event WorkflowNodeSucceeded", "Pod event WorkflowNodeRunning":
 		return true
 	case "Pod condition Ready", "Pod condition ContainersReady":
 		return text == "False" || text == "False ContainersNotReady" || strings.HasPrefix(text, "False ContainersNotReady containers with unready status: [") && strings.HasSuffix(text, "]")

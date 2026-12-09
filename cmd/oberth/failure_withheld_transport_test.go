@@ -31,6 +31,8 @@ func TestCapturedFailureGuidanceAcrossTransports(t *testing.T) {
 		{"terminal-conditions", "Error", "", 1, "PodFailed", false},
 		{"completed-conditions", "Error", "", 1, "PodCompleted", false},
 		{"walk-events", "Error", "", 1, "ContainersNotReady", false},
+		{"cold-image", "Error", "", 1, "ContainersNotReady", false},
+		{"prior-success", "Error", "", 1, "ContainersNotReady", false},
 		{"oom", "OOMKilled", "memory cgroup exceeded RAW_SENTINEL", 137, "PodCompleted", true},
 		{"evicted", "Error", "", 137, "PodCompleted", true},
 	} {
@@ -55,8 +57,8 @@ func (tc capturedFailureCase) check(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tc.name == "walk-events" && len(out.Diagnostic.FailureFacts) != 10 {
-		t.Fatal("fixture did not capture nine event facts and an exit", out.Diagnostic)
+	if want := map[string]int{"walk-events": 10, "cold-image": 11, "prior-success": 11}[tc.name]; want != 0 && len(out.Diagnostic.FailureFacts) != want {
+		t.Fatal("fixture did not capture expected event and exit facts", out.Diagnostic)
 	}
 	saveReaderStep(t, reader, run, out.Steps[0])
 	reader.finishCapturedPod(t, run, w, out)
@@ -119,7 +121,7 @@ func (tc capturedFailureCase) checkGuidance(t *testing.T, data string) {
 	if strings.Contains(data, "detail withheld: admin only") != tc.withheld || strings.Contains(data, "read the step log") == tc.withheld {
 		t.Errorf("wrong guidance: want withheld=%v; got withheld=%v, step-log=%v", tc.withheld, strings.Contains(data, "detail withheld: admin only"), strings.Contains(data, "read the step log"))
 	}
-	if tc.name == "walk-events" {
+	if tc.name == "walk-events" || tc.name == "cold-image" || tc.name == "prior-success" {
 		checkScopedFactLines(t, data)
 	}
 	if strings.Contains(data, "RAW_SENTINEL") || strings.Contains(data, "Container main:") || strings.Contains(data, "Pod condition") {
@@ -199,17 +201,27 @@ func (tc capturedFailureCase) preparePod(p *core.Pod) {
 
 func (tc capturedFailureCase) events(w *wf.Workflow, n wf.NodeStatus, p *core.Pod) []core.Event {
 	var events []core.Event
-	if tc.name == "walk-events" || tc.name == "oom" || tc.name == "evicted" {
-		for reason, message := range map[string]string{"WorkflowRunning": "Workflow Running", "WorkflowNodeRunning": "Running node main", "WorkflowNodeFailed": "Failed node " + n.Name + ": " + n.Message, "WorkflowFailed": n.Message} {
+	switch tc.name {
+	case "walk-events", "cold-image", "prior-success", "oom", "evicted":
+		workflowMessages := map[string]string{"WorkflowRunning": "Workflow Running", "WorkflowNodeRunning": "Running node main", "WorkflowNodeFailed": "Failed node " + n.Name + ": " + n.Message, "WorkflowFailed": n.Message}
+		if tc.name == "prior-success" {
+			workflowMessages["WorkflowNodeSucceeded"] = "Succeeded node build.setup"
+		}
+		for reason, message := range workflowMessages {
 			events = append(events, core.Event{ObjectMeta: meta.ObjectMeta{Namespace: w.Namespace}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: w.Namespace, UID: w.UID}, Reason: reason, Message: message})
 		}
-		for reason, message := range map[string]string{
+		podMessages := map[string]string{
 			"Scheduled": "Successfully assigned ci/build to worker",
 			"Pulled":    `Container image "alpine:3.22" already present on machine`,
 			"Created":   "Created container: main",
 			"Started":   "Started container main",
 			"BackOff":   "Back-off restarting failed container main in pod build_ci(own-pod)",
-		} {
+		}
+		if tc.name == "cold-image" {
+			podMessages["Pulling"] = `Pulling image "alpine:3.22"`
+			podMessages["Pulled"] = `Successfully pulled image "alpine:3.22" in 1s (1s including waiting). Image size: 8388608 bytes.`
+		}
+		for reason, message := range podMessages {
 			eventType := core.EventTypeNormal
 			if reason == "BackOff" {
 				eventType = core.EventTypeWarning
