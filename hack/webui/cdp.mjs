@@ -22,10 +22,10 @@ export async function deadline(label, task, milliseconds=5000) {
 export async function closeBrowser(browser, exited) {
  check(browser.exitCode===null&&browser.signalCode===null,'browser exited before shutdown');
  await deadline('close browser',async()=>{
-  check(browser.kill('SIGTERM'),'browser did not accept termination');
+  check(browser.kill('SIGKILL'),'browser did not accept termination');
   const [code,signal]=await exited;
-  // Shell launchers report the requested SIGTERM as 128 + 15.
-  check((signal===null&&(code===0||code===143))||(code===null&&signal==='SIGTERM'),'browser exited during shutdown: '+(signal||code));
+  // The disposable test browser may ignore graceful shutdown; observe forced exit.
+  check((signal===null&&(code===0||code===137))||(code===null&&signal==='SIGKILL'),'browser exited during shutdown: '+(signal||code));
  });
 }
 
