@@ -38,6 +38,7 @@ export async function pagesDesign(client) {
    if(view==='repos-all')check(metrics.repoKeys.includes('origin/team/api')&&metrics.repoKeys.includes('origin/team/web')&&metrics.repoKeys.includes('mirror/tools/cli'),'All omits repositories');
   } else if(view==='status') {
    check(metrics.statusFilters===0&&metrics.side[0].label==='Server parts','status contains filters or misses parts');
+   check(metrics.text.includes('Runs today4, 1 failed'),'server-window run totals are wrong');
    check(metrics.factStarts.every(left=>Math.abs(left-metrics.factStarts[0])<1),'server fact values do not align');
    for(const text of ['This server','Configuration in use','Version','Health','Repositories','Runs today','Agents online','Fix-resume, last 24h'])check(metrics.text.includes(text),'missing server fact '+text);
    const rank={set:0,default:1,observed:2};check(metrics.from.length>=40&&metrics.from.every((cells,i)=>cells.length===3&&cells[2] in rank&&(!i||rank[cells[2]]>=rank[metrics.from[i-1][2]])),'settings ordering or origins wrong');
