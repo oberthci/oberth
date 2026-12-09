@@ -196,7 +196,9 @@ func TestUITruncationKeepsDisclosure(t *testing.T) {
 	if selector := clippingOutsideDisclosures(css); selector != "" {
 		t.Fatal("CSS clips text without disclosure", selector)
 	}
-	for _, room := range []string{"minmax(calc(40ch", ".runs .row > .message { display: flex; min-height: 1lh; white-space: nowrap; }", ".message-reason { flex: none; }", "pre-wrap", "overflow-wrap: anywhere"} {
+	// The message cell reserves the 40-character reason; its grid track never shrinks below it, and
+	// only the prefix may ellipsize (clippingOutsideDisclosures). The reason keeps its spaces whole.
+	for _, room := range []string{"minmax(calc(40ch", "minmax(min-content, 1.6fr)", ".runs .row > .message { display: flex; min-height: 1lh; min-inline-size: calc(40ch + 25px); white-space: nowrap; }", ".message-reason { flex: none; white-space: pre; }", "pre-wrap", "overflow-wrap: anywhere"} {
 		if !strings.Contains(css, room) {
 			t.Fatal("full reasons/logs lost their space", room)
 		}
