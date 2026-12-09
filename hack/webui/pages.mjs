@@ -24,6 +24,7 @@ export async function pagesDesign(client) {
     tabs:[...main.querySelectorAll('.lens-tabs a,.lens-tabs span.ltab')].map(node=>({text:node.textContent,current:node.getAttribute('aria-current')})),
     side:[...main.querySelectorAll('aside')].map(node=>({label:node.getAttribute('aria-label'),visible:node.checkVisibility()})),
     statusFilters:main.querySelectorAll('select,input[type=search],.lens-tabs').length,
+    factStarts:[...main.querySelectorAll('.server-facts .fact-value')].map(node=>node.getBoundingClientRect().left),
     from:[...main.querySelectorAll('.effective-settings .setting-row:not(.head)')].map(row=>[...row.children].map(cell=>cell.textContent)),
     repoKeys:[...main.querySelectorAll('.repos a.row')].map(row=>row.dataset.key),text:main.textContent};
   })()`);
@@ -37,6 +38,7 @@ export async function pagesDesign(client) {
    if(view==='repos-all')check(metrics.repoKeys.includes('origin/team/api')&&metrics.repoKeys.includes('origin/team/web')&&metrics.repoKeys.includes('mirror/tools/cli'),'All omits repositories');
   } else if(view==='status') {
    check(metrics.statusFilters===0&&metrics.side[0].label==='Server parts','status contains filters or misses parts');
+   check(metrics.factStarts.every(left=>Math.abs(left-metrics.factStarts[0])<1),'server fact values do not align');
    for(const text of ['This server','Configuration in use','Version','Health','Repositories','Runs today','Agents online','Fix-resume, last 24h'])check(metrics.text.includes(text),'missing server fact '+text);
    const rank={set:0,default:1,observed:2};check(metrics.from.length>=40&&metrics.from.every((cells,i)=>cells.length===3&&cells[2] in rank&&(!i||rank[cells[2]]>=rank[metrics.from[i-1][2]])),'settings ordering or origins wrong');
   } else {

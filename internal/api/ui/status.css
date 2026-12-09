@@ -5,7 +5,7 @@
 .setting-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; white-space: nowrap; }
 .setting-row > span { padding: .4rem .7rem; border-bottom: 1px solid var(--line); }
 /* All page panels reuse the Issues workspace, tabs, row and side styles. */
-.pages-workspace { grid-template-columns: minmax(0, 1fr) 320px; }
+.pages-workspace { grid-template-columns: minmax(0, 1fr) 420px; }
 .pages-workspace > * { min-width: 0; }
 .pages-workspace .page-side { display: grid; grid-template-columns: minmax(0, 1fr) max-content; }
 .page-side .ms-title { height: 44px; }
@@ -25,10 +25,9 @@
 .stats-details > summary { padding: 8px 0; }
 .stats-details p { font-size: 11px; color: var(--muted); }
 .stats-details .hold-stats-table { width: max-content; grid-template-columns: minmax(12rem, max-content) minmax(16rem, 1fr); }
-.repository-workspace { grid-template-columns: minmax(0, 1fr) 240px; }
 .repository-workspace .repos { overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
-.repository-workspace .repos .row { grid-template-columns: minmax(150px, 1fr) 100px minmax(220px, 1.4fr) 138px 64px; min-width: 760px; font-size: 12px; }
-.repository-workspace .repos.needs-attention .row { grid-template-columns: minmax(150px, 1fr) 100px minmax(220px, 1.4fr) 138px max-content; }
+.repository-workspace .repos .row { grid-template-columns: minmax(130px, 1fr) 80px minmax(220px, 1.4fr) 138px 64px; min-width: 760px; font-size: 12px; }
+.repository-workspace .repos.needs-attention .row { grid-template-columns: minmax(130px, 1fr) 80px minmax(220px, 1.4fr) 138px max-content; }
 .repository-workspace .repos .head { border-radius: 0; }
 .archive-choice { display: flex; align-items: center; gap: 6px; margin: 6px 12px; font-size: 11px; color: var(--muted); }
 .repo-why { white-space: nowrap; }
@@ -46,7 +45,7 @@
 .issue-runs .run-reason { white-space: nowrap; }
 .issue-runs .state { width: 13ch; justify-content: center; }
 .issue-detail-workspace .pager { margin: 10px 12px; }
-@media (max-width: 1100px) {
+@media (max-width: 1339px) {
  .pages-workspace { grid-template-columns: minmax(0, 1fr); }
  .pages-workspace .page-side { position: static; }
 }
@@ -57,7 +56,6 @@
  .repository-workspace .repos .repo-cell { min-width: 0; }
  .repository-workspace .repos .repo-name { max-width: 100%; }
  .repository-workspace .repos .latest { display: block; }
- .repository-workspace .repos .state { width: auto; inline-size: auto; font-size: 11px; }
  .issue-detail-workspace .issue-activity .by { display: none; }
  .issue-detail-workspace .issue-activity { grid-template-columns: max-content max-content minmax(180px, 1fr) max-content; }
 }
@@ -72,3 +70,14 @@
 }
 .page-side .fact-value { display: flex; align-items: center; justify-content: flex-end; height: 22px; }
 .page-side .fact-value > .agent { min-width: 0; max-width: 100%; height: 22px; }
+@media (min-width: 1000px) {
+ .repository-workspace .repos .row > :nth-child(4) { display: flex; }
+ .repository-workspace .repos .row > :nth-child(5) { grid-column: 5; }
+}
+
+@media (min-width: 1340px) and (max-width: 1439px) {
+ .repository-workspace .repos .row, .repository-workspace .repos.needs-attention .row { grid-template-columns: minmax(130px, 1fr) 80px minmax(160px, 1.4fr) 0 max-content; }
+ .repository-workspace .repos .row > :nth-child(4) { display: none; }
+}
+.server-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+.server-facts .page-fact { grid-column: 1 / -1; grid-template-columns: subgrid; }

@@ -65,7 +65,7 @@ export async function statusPills(client) {
      await writeFile(`${client.artifacts}/status-pills-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));
     }
     const pages=[];
-    for(const [path,selector] of [['/repos','.repos .state'],['/runs/22222222','.run-summary .state']]) {
+    for(const [path,selector] of [['/repos?view=all','.repos .state'],['/runs/22222222','.run-summary .state']]) {
      await client.loaded(path,selector);
      const page=await client.evaluate(`(()=>{
       screen.controller.abort();

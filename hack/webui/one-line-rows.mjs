@@ -78,7 +78,7 @@ export async function oneLineRows(client) {
  }
  await client.loaded('/issues?work_status=landed','.issues .empty');
  check(await client.evaluate(`!document.querySelector('#notice').textContent&&!document.querySelector('.issues a.row')`),'absent delivery fields broke the empty landed filter');
- await client.loaded('/issues/42','.issue h1');
- check(await client.evaluate(`!document.querySelector('.issue-activity')&&document.querySelector('.issue-tab-body').textContent.includes('No activity')`),'absent activity hid the issue body or invented activity');
+ await client.loaded('/issues/70','.issue h1');
+ check(await client.evaluate(`!document.querySelector('.issue-activity')&&document.querySelector('.issue-tab-body').textContent.includes('No activity')`),'absent activity did not show its empty state');
  return {columns,rows:results};
 }
