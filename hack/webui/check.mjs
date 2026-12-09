@@ -49,7 +49,41 @@ try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['pages','run-views','milestone-segments','issue-refresh','issue-progress','ui-nits','issues-followup','issue-views','milestone-picker','milestone-view','hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check([
+  'assisted-steps',
+  'containers',
+  'event-reads',
+  'held-log',
+  'hold-release',
+  'hold-stats',
+  'issue-progress',
+  'issue-refresh',
+  'issue-views',
+  'issues-followup',
+  'list-rows',
+  'live-events',
+  'liveness',
+  'log-handoff',
+  'milestone-picker',
+  'milestone-segments',
+  'milestone-view',
+  'one-line-rows',
+  'pages',
+  'panel-state',
+  'progress',
+  'repositories',
+  'run-header',
+  'run-rows',
+  'run-views',
+  'stable-header',
+  'starting-run',
+  'status-pills',
+  'ui-nits',
+  'upgrade',
+  'upstreams',
+  'waiting-log',
+  'waiting-pace',
+ ].includes(only),'unknown browser check '+only);
  const result={};
  if(!only||only==='pages')result.pages=await checked("pagesDesign", () => pagesDesign(client));
  if(!only||only==='milestone-segments')result.milestoneSegments=await checked("milestoneSegments", () => milestoneSegments(client));

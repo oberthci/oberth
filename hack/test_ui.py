@@ -101,3 +101,12 @@ class IssueColumns(unittest.TestCase):
                                 capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('Issue column assertions passed', result.stdout)
+
+
+class BrowserCheckDispatch(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'node is not installed')
+    def test_browser_check_dispatch_and_independent_additions(self):
+        root = Path(__file__).resolve().parents[1]
+        result = subprocess.run(['node', '--test', 'hack/webui/check-unit.mjs'], cwd=root,
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
