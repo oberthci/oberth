@@ -53,7 +53,7 @@ func invalidServerValues() map[string][]any {
 		"logs.retention_budget_bytes":              {0, -1},
 		"logs.run_limit_bytes":                     {0},
 		"schedules.max_entries":                    {-1, 257},
-		"assist.default_ttl_seconds":               {0, 59, 1201},
+		"assist.default_ttl_seconds":               {0, 59, 1801},
 		"assist.ttl_seconds":                       {0},
 		"runtime.git_binary":                       {"git"},
 		"runtime.source_timeout_seconds":           {0, 3601},

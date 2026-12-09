@@ -282,7 +282,7 @@ func TestAdoptedServerSectionBounds(t *testing.T) {
 		section, field string
 		value          int
 		ok             bool
-	}{{"logs", "run_limit_bytes", 1, true}, {"logs", "run_limit_bytes", 0, false}, {"schedules", "max_entries", 0, true}, {"schedules", "max_entries", -1, false}, {"schedules", "max_entries", 256, true}, {"schedules", "max_entries", 257, false}, {"assist", "ttl_seconds", 1200, true}, {"assist", "ttl_seconds", 1, false}, {"assist", "ttl_seconds", 0, false}} {
+	}{{"logs", "run_limit_bytes", 1, true}, {"logs", "run_limit_bytes", 0, false}, {"schedules", "max_entries", 0, true}, {"schedules", "max_entries", -1, false}, {"schedules", "max_entries", 256, true}, {"schedules", "max_entries", 257, false}, {"assist", "ttl_seconds", 1800, true}, {"assist", "ttl_seconds", 1, false}, {"assist", "ttl_seconds", 0, false}} {
 		chart, err := loader.Load(chartPath())
 		if err != nil {
 			t.Fatal(err)

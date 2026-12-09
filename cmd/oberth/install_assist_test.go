@@ -136,7 +136,7 @@ func TestAssistFlagsUpgradeOverridesSavedChoices(t *testing.T) {
 			if !on {
 				defaultChange = "on -> off"
 			}
-			assertAssistReview(t, plan.Plan, [3]string{defaultChange, "1200 -> 600", "1200 -> 60"})
+			assertAssistReview(t, plan.Plan, [3]string{defaultChange, "1800 -> 600", "1800 -> 60"})
 			m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
 			if _, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); err != nil {
 				t.Fatal(err)
@@ -318,7 +318,7 @@ func assistBoundsCases() []assistBoundsCase {
 		{[]string{"--assist-ttl=4h1s", "--assist-default-ttl=4h1s"}, ttlMax},
 		{[]string{"--assist-ttl=1m"}, order},
 		{[]string{"--assist-ttl=1m", "--assist-default-ttl=2m"}, order},
-		{[]string{"--assist-default-ttl=21m"}, order},
+		{[]string{"--assist-default-ttl=31m"}, order},
 		{[]string{"--assist-default-ttl=59s"}, defaultMin},
 		{[]string{"--assist-default-ttl=0s"}, defaultMin},
 		{[]string{"--assist-default-ttl=-1m"}, defaultMin},

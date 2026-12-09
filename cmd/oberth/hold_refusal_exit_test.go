@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -112,18 +111,16 @@ func checkPatchExit(t *testing.T, available bool, format string) {
 	if got := app.run(t.Context(), args); got != want {
 		t.Fatalf("exit=%d want=%d out=%s diagnostic=%s", got, want, out, diagnostic)
 	}
+	if !strings.Contains(out.String(), result.Patch) {
+		t.Fatal("patch source missing from inline result", out)
+	}
 	if format == "json" {
-		var page struct {
-			Available bool   `json:"available"`
-			Complete  bool   `json:"complete"`
-			PatchFile string `json:"patch_file"`
-		}
+		var page apicontract.RunPatch
 		if err := json.Unmarshal(out.Bytes(), &page); err != nil {
 			t.Fatal(err)
 		}
-		raw, err := os.ReadFile(page.PatchFile)
-		if err != nil || string(raw) != result.Patch || page.Available != available || page.Complete {
-			t.Fatal("patch result changed", out, err)
+		if page.Patch != result.Patch || page.Available != available || page.Complete {
+			t.Fatal("patch result changed", out)
 		}
 	}
 }

@@ -79,7 +79,9 @@ func archivedServicePortMaintenance(t *testing.T) (signedMaintenance, installer.
 	engine, charts := offlineInstallEngine(t, base)
 	engine.Timeout = time.Second
 	engine.Charts = readyArchivedChart{charts}
-	choices := installer.Choices{Context: "chosen", Store: new(false), StoreAddress: "https://external.oberth.svc"}
+	// Use an explicit hold cap while testing archived Service ports.
+	choices := installer.Choices{Context: "chosen", Store: new(false), StoreAddress: "https://external.oberth.svc",
+		Values: map[string]any{"assist": map[string]any{"ttl_seconds": 2400}}}
 	plan, err := engine.Prepare(t.Context(), previous, choices)
 	if err != nil {
 		t.Fatal(err)

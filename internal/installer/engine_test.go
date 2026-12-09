@@ -189,7 +189,7 @@ func TestReviewedUpgradeStateContract(t *testing.T) {
 	f.charts.History.Latest = installer.Revision{Number: 2, Status: "failed", Kind: "local", Version: f.release.Version(), Values: map[string]any{"runs": map[string]any{"parallel": 99}}}
 	p := prepare(t, f)
 	review := strings.Join(p.Review(), "\n") + strings.Join(p.Detail(), "\n")
-	for _, want := range []string{"failed", "failed_revision_values", "99", `"parallel": 0`, `"floor": false`, `"egress": false`, `"ttl_seconds": 1200`} {
+	for _, want := range []string{"failed", "failed_revision_values", "99", `"parallel": 0`, `"floor": false`, `"egress": false`, `"ttl_seconds": 1800`} {
 		if !strings.Contains(review, want) {
 			t.Fatal("review missing", want, review)
 		}
