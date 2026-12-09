@@ -14,7 +14,7 @@ export async function milestoneSegments(client) {
   try {
    for(const width of [1440,1100,400])for(const palette of ['dark','light'])for(const detail of [true,false]) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
-    await client.loaded(detail?'/issues/2000':'/issues?view=all&milestone=102',detail?'.issue-fields':'.issue-group');await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+    await client.loaded(detail?'/issues/2000?tab=description':'/issues?view=all&milestone=102',detail?'.issue-fields':'.issue-group');await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);
     const state=await client.evaluate(`(()=>{const bars=[...document.querySelectorAll('.milestone-bar,.done-bar')].filter(n=>n.checkVisibility()&&n.children.length).map(bar=>{const b=bar.getBoundingClientRect();return {context:bar.closest('.issue-fields')?'detail':bar.closest('.milestones')?'sidebar':'group',width:b.width,segments:[...bar.children].map(n=>{const r=n.getBoundingClientRect();return {name:n.className,width:r.width,visible:Math.max(0,Math.min(r.right,b.right)-Math.max(r.left,b.left))};})};});return {bars,overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issue-fields .row,.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
     results.push({name,width,palette,detail,...state});
     check(state.bars.length===(detail?1:width===1440?2:1),'milestone segment caller coverage '+JSON.stringify(results.at(-1)));

@@ -56,7 +56,7 @@ export async function issueRefresh(client) {
   await load('/issues?view=moving','.ms-row');
   check(await client.evaluate(`document.querySelector('.ms-row').firstChild.textContent==='G1'&&document.querySelector('.ltab.all b').textContent==='86'&&document.querySelector('.ltab.moving b').textContent==='4'`),'refresh lost initial workspace or counts');
   await load('/issues/1000','.issue h1');await client.evaluate('screen.reading');
-  check(await client.evaluate(`issueReads.length===1&&issueReads[0].q.workspace==='true'&&document.querySelector('.issue-fields').textContent.includes('G1')`),'issue detail must retain its workspace read');
+  check(await client.evaluate(`issueReads.length===1&&issueReads[0].q.workspace==='true'&&document.querySelector('.issue-detail-workspace aside').textContent.includes('G1')`),'issue detail must retain its workspace read');
   for(const width of [1440,1100,400])for(const palette of ['dark','light']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await load('/issues?view=all&incomplete=true','.ms-row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
