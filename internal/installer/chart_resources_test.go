@@ -14,7 +14,7 @@ func TestControlPodResourceDefaults(t *testing.T) {
 	for _, tc := range []struct {
 		kind, name, cpu, memory, limit string
 	}{
-		{"Deployment", "oberth", "3", "1Gi", ""},
+		{"Deployment", "oberth", "500m", "1Gi", ""},
 		{"Deployment", "oberth-controller-workflow-controller", "100m", "512Mi", ""},
 		{"StatefulSet", "oberth-store", "50m", "128Mi", "512Mi"},
 	} {
@@ -60,10 +60,13 @@ func TestServerCPURequestLeavesRunConfigurationUnchanged(t *testing.T) {
 	for _, old := range before {
 		metadata := old["metadata"].(map[string]any)
 		kind, name := old["kind"].(string), metadata["name"].(string)
+		next := object(t, after, kind, name)
 		if kind == "Deployment" && name == "oberth" {
-			continue
+			spec := next["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
+			container := spec["containers"].([]any)[0].(map[string]any)
+			container["resources"].(map[string]any)["requests"].(map[string]any)["cpu"] = "250m"
 		}
-		if jsonOf(t, old) != jsonOf(t, object(t, after, kind, name)) {
+		if jsonOf(t, old) != jsonOf(t, next) {
 			t.Fatal("server CPU request changed another resource", kind, name)
 		}
 	}

@@ -73,6 +73,7 @@ func values(r Release, c Choices, stored map[string]any) (map[string]any, error)
 	v = merge(v, map[string]any{"nodePorts": map[string]any{"https": c.HTTPSNodePort, "ssh": c.SSHNodePort}})
 	v["servicePort"] = c.HTTPSServicePort
 	v["statusOrigins"] = statusOrigins(c, stored)
+	v["resourceOrigins"] = resourceChoiceOrigins(c, stored)
 	v, err = sourceDeliveryValues(r.chart, v, c.Namespace)
 	if err == nil {
 		err = reviewControlFloors(r, c, v)
@@ -83,7 +84,7 @@ func values(r Release, c Choices, stored map[string]any) (map[string]any, error)
 // Only operator choices survive across releases; signed chart facts replace old defaults.
 func operatorValues(stored map[string]any) map[string]any {
 	result := map[string]any{}
-	for name, value := range stored {
+	for name, value := range resourceOperatorValues(stored, inheritedResourceOrigins(stored)) {
 		if name == "argoNative" || name == "storeNative" {
 			value = nativeResourceChoices(name, value)
 		}

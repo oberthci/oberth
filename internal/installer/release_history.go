@@ -74,7 +74,12 @@ func readRevision(r *release.Release, namespace string) (Revision, error) {
 		revision.Kind = "foreign"
 		return revision, nil
 	}
-	revision.Values, revision.RollbackID = r.Config, r.Labels["oberth.ci/rollback"]
+	revision.Values, revision.RollbackID = copyValues(r.Config), r.Labels["oberth.ci/rollback"]
+	if revision.Values != nil {
+		if origins := resourceOrigins(r.Config, r.Chart.Values, nil); len(origins) > 0 {
+			revision.Values["resourceOrigins"] = origins
+		}
+	}
 	return revision, nil
 }
 func revisionLabels(r ChartRequest) map[string]string {

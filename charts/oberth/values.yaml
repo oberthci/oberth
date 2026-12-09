@@ -18,7 +18,7 @@ runs:
   priorityClasses: null
 resources:
   requests:
-    cpu: '3' # CPU weight exceeds CI run weights of 51-100 under contention.
+    cpu: 500m # More CPU share than 100m policy runs; leaves run headroom on 2-CPU hosts.
     memory: 1Gi # Reserve memory for API reads and server Git processes.
 runPolicy:
   enabled: false

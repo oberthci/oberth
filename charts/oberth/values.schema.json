@@ -573,6 +573,13 @@
         "restricted"
       ]
     },
+    "resourceOrigins": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "enum": ["default", "chosen"]
+      }
+    },
     "statusOrigins": {
       "type": "object",
       "additionalProperties": {

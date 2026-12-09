@@ -14,7 +14,7 @@ import (
 // inputs resolves owned values before the SDK validates coalesced dependency defaults.
 func inputs(ch *chart.Chart, overrides map[string]any, namespace string) (map[string]any, error) {
 	if ch.Values["pipeline"] == nil || ch.Values["server"] == nil || ch.Values["argoNative"] == nil {
-		return merge(ch.Values, overrides), nil
+		return resourceChartValues(ch, ch.Values, overrides)
 	}
 	defaults := merge(ch.Values, map[string]any{
 		"pipeline": map[string]any{"namespace": ""},
@@ -29,7 +29,10 @@ func inputs(ch *chart.Chart, overrides map[string]any, namespace string) (map[st
 	}
 	priority := slices.ContainsFunc(ch.Templates, func(file *chart.File) bool { return file.Name == "templates/control-priority.yaml" })
 	defaults = namespaceValues(defaults, namespace, priority)
-	values := merge(defaults, overrides)
+	values, err := resourceChartValues(ch, defaults, overrides)
+	if err != nil {
+		return nil, err
+	}
 	defaultRunPriority(values, namespace)
 	values = namespaceValues(values, namespace, priority)
 	if _, declared := ch.Values["assistEnabled"]; declared {
