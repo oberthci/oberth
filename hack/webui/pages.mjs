@@ -26,7 +26,7 @@ export async function pagesDesign(client) {
     statusFilters:main.querySelectorAll('select,input[type=search],.lens-tabs').length,
     factStarts:[...main.querySelectorAll('.server-facts .fact-value')].map(node=>node.getBoundingClientRect().left),
     from:[...main.querySelectorAll('.effective-settings .setting-row:not(.head)')].map(row=>[...row.children].map(cell=>cell.textContent)),
-    repoKeys:[...main.querySelectorAll('.repos a.row')].map(row=>row.dataset.key),text:main.textContent};
+    repoKeys:[...main.querySelectorAll('.repos a.row')].map(row=>row.dataset.key),issueRunLinks:[...main.querySelectorAll('.issue-runs a.row')].map(row=>new URL(row.href).pathname),text:main.textContent};
   })()`);
   check(metrics.pageWidth<=width,'page overflow '+JSON.stringify({view,width,theme,...metrics}));
   check(metrics.rows.every(row=>row.height<=44&&row.cells.every(cell=>cell.oneLine&&cell.height<=44)),'a row wrapped '+JSON.stringify({view,width,theme,rows:metrics.rows}));
@@ -46,6 +46,7 @@ export async function pagesDesign(client) {
    check(metrics.headings[0]==='#42 Flaky test in pkg/check'&&metrics.tabs.length===3&&metrics.side[0].label==='This issue','issue identity/tabs/facts wrong');
    if(view==='issue-activity')check(metrics.tabs[0].current==='page'&&!metrics.text.includes('The check sometimes returns'),'default Activity wrong');
    if(view==='issue-description')check(metrics.text.includes('The check sometimes returns')&&metrics.text.includes('Imported source'),'Description lost source information');
+   if(view==='issue-runs')check(metrics.issueRunLinks.includes('/runs/'+'22222222'.repeat(4)),'Runs tab lost the linked branch run');
   }
   const shot=await client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.max(1000,await client.evaluate('document.documentElement.scrollHeight')),scale:1}});
   await writeFile(`${client.artifacts}/${view}-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));
