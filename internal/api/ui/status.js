@@ -13,29 +13,20 @@ window.OberthStatus = {
      ...configurationRows(status.settings || []).map(setting => h("div", {class: "setting-row"}, h("span", {title: setting.name}, setting.name), h("span", {class: "mono", title: setting.value}, setting.value), h("span", {class: "muted"}, setting.from))))));
  }
 };
-// Count only today's records, keeping counters rather than accumulating history.
-async function runsToday(signal, now) {
- const midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
- let before = "", total = 0, failed = 0;
- while (!signal.aborted) {
-  const page = await get("/api/runs?limit=100" + (before ? "&before=" + encodeURIComponent(before) : ""), signal);
-  let older = false;
-  for (const run of page.runs) {
-   const at = Date.parse(run.created_at);
-   if (at < midnight.getTime()) { older = true; continue; }
-   if (at <= now) { total++; if (run.status === "failed") failed++; }
-  }
-  if (older || !page.next_cursor) break;
-  before = page.next_cursor;
- }
- return {total, failed};
+// The server clock defines the rolling 24-hour creation-time window.
+async function runsToday(signal) {
+ if (signal.aborted) return;
+ const clock = await get("/api/runs/counts?by_repo=true", signal);
+ if (signal.aborted) return;
+ const since = new Date(Date.parse(clock.server_time) - 86400000).toISOString();
+ const counts = await get("/api/runs/counts?since=" + encodeURIComponent(since), signal);
+ return {total: counts.queued + counts.running + counts.passed + counts.failed + counts.cancelled, failed: counts.failed};
 }
 function statusScreen(view) {
  const signal = view.controller.signal, region = h("div", {class: "workspace pages-workspace server-workspace"}); main.append(region);
  view.read = async () => {
-  const now = Date.now();
   const [status, repositories, presence, counts, stats] = await Promise.all([
-   get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal, now), call("run_hold_stats", {since: "24h"}, signal)]);
+   get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal), call("run_hold_stats", {since: "24h"}, signal)]);
   if (signal.aborted) return;
   const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
   const saved = totals.time_saved_seconds == null ? "time saved unknown" : "about " + (totals.time_saved_seconds / 3600).toFixed(1) + " h saved";

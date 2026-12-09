@@ -251,7 +251,7 @@ export async function upstreams(client) {
     await settled(`document.querySelectorAll('#upstream-options input').length===3`);
     const status=await evaluate(`window.budgetReads`);
     if(selection==='*')allStatusRequests=status.total;
-    check(status.counts===0&&status.runs===1&&status.total===allStatusRequests,'server overview did not use one current-day run page in the bounded fixture');
+    check(status.counts===2&&status.runs===0&&status.total===allStatusRequests,'server overview did not use bounded aggregate reads without run history');
     await ready('/issues?view=moving&upstreams='+encodeURIComponent(selection),'.pages .position');
     const moving=await evaluate(`({...window.budgetReads,rows:document.querySelectorAll('.issues a.row').length,position:document.querySelector('.pages .position').textContent})`);
     check(moving.issues>=1&&moving.issues<=2&&moving.rows===(selection===''?0:50),'In progress must use at most two bounded issue reads '+JSON.stringify(moving));
