@@ -26,6 +26,7 @@ case "$*" in
 *'hack/tools/go_tool.py lint version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}";;
 *'hack/tools/go_tool.py lint run --config .golangci.yml ./...') echo lint >> "$STATIC_LOG";;
 'hack/guards/run.py') echo guards >> "$STATIC_LOG";;
+'-m unittest discover -s hack -p test_ui.py') echo units >> "$STATIC_LOG";;
 '-m unittest discover -s hack -p test_docs.py') echo docs >> "$STATIC_LOG";;
 'hack/plans/parity.py --check') echo parity >> "$STATIC_LOG";;
 *) exit 98;; esac
@@ -43,7 +44,7 @@ case "$*" in
 				t.Fatal("static entry point failed", err, string(output))
 			}
 			body, err := os.ReadFile(log)
-			if err != nil || string(body) != "lint\nguards\ndocs\nexamples\nparity\n" {
+			if err != nil || string(body) != "lint\nguards\nunits\ndocs\nexamples\nparity\n" {
 				t.Fatal("static entry point checks differ", err, string(body))
 			}
 		})

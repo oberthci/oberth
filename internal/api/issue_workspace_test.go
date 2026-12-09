@@ -12,7 +12,8 @@ import (
 )
 
 func TestIssueWorkspaceMCPArguments(t *testing.T) {
-	f := setup(t, nil)
+	issues := &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{}
+	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Views.Issues.Handler = issues })
 	assertSuccess(t, rpc(f, "issue_create", map[string]any{"title": "release", "body": "description", "kind": "milestone", "upstream": "global", "milestone": 7, "due": "2026-12-31", "labels": []string{"ready"}}))
 	created, _, _ := f.bindings.IssueCreate.Handler.(*fake.Handler[apicontract.IssueCreateArgs, apicontract.IssueResult]).Observed()
 	q := created[0]
@@ -22,13 +23,17 @@ func TestIssueWorkspaceMCPArguments(t *testing.T) {
 	if !slices.Equal(q.Labels, []string{"ready"}) {
 		t.Fatal(q)
 	}
-	assertSuccess(t, rpc(f, "issue_list", map[string]any{"milestone": 7, "label": "ready", "kind": "manual", "workspace": true, "workspace_milestone": 7, "unassigned": true, "upstreams": []string{"origin"}}))
+	assertSuccess(t, rpc(f, "issue_list", map[string]any{"milestone": 7, "label": "ready", "kind": "manual", "workspace": true, "workspace_milestone": 7, "unassigned": true, "exclude_stale": true, "upstreams": []string{"origin"}}))
 	listed, _, _ := f.bindings.IssueList.Handler.(*fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]).Observed()
-	want := apicontract.IssueListArgs{Milestone: 7, Label: "ready", Kind: "manual", Workspace: true, WorkspaceMilestone: 7, Unassigned: true, Upstreams: []string{"origin"}}
+	want := apicontract.IssueListArgs{Milestone: 7, Label: "ready", Kind: "manual", Workspace: true, WorkspaceMilestone: 7, Unassigned: true, ExcludeStale: true, Upstreams: []string{"origin"}}
 	if !reflect.DeepEqual(listed[0], want) {
 		t.Fatal(listed)
 	}
-	assertSuccess(t, request(f, "GET", "/api/issues?milestone=7&label=ready", nil))
+	assertSuccess(t, request(f, "GET", "/api/issues?milestone=7&label=ready&exclude_stale=true", nil))
+	web, _, _ := issues.Observed()
+	if !web[0].ExcludeStale {
+		t.Fatal("HTTP selector was dropped", web)
+	}
 }
 
 func TestIssueWorkspaceMCPClearAndNull(t *testing.T) {

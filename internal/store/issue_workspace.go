@@ -81,6 +81,7 @@ func issueGroupCounts(state, status string, n, stale int) model.IssueCounts {
 		c.Todo = n
 	case "active":
 		c.Active = n
+		c.StaleActive = stale
 	case "waiting":
 		c.Waiting = n
 	case "review":

@@ -20,7 +20,7 @@ function jumpSuggestions(text, view, pageName) {
    add(run.id, "run", "/runs/" + encodeURIComponent(run.id), 0);
   }
  }
- for (const repo of (jumpRepos || []).filter(item => visibleRepo(item.repo))) add(repo.repo, "repo", pageName === "issues" ? issueViewURL(choice, {repo: repo.repo}) : "/runs?" + params({repo: repo.repo}), 2);
+ for (const repo of (jumpRepos || []).filter(item => visibleRepo(item.repo))) add(repo.repo, "repo", "/runs?" + params({repo: repo.repo}), 2);
  result.sort((a, b) => a.score - b.score || a.order - b.order || a.label.localeCompare(b.label, "en", {numeric: true}));
  const search = pageName === "issues" ? {label: "Search titles and bodies for \"" + text.trim() + "\"", kind: "search", href: issueViewURL(choice, {view: "all", state: null, work_status: null, stale: null, query: text.trim(), returnView: choice.query ? choice.returnView : choice.view})} : null;
  return [...result.slice(0, 7), ...(search ? [search] : [])];
@@ -37,8 +37,8 @@ function mountHeaderJump(view, pageName) {
   list.hidden = !options.length; input.setAttribute("aria-expanded", String(!!options.length));
   if (options.length) input.setAttribute("aria-activedescendant", "jump-option-" + selected); else input.removeAttribute("aria-activedescendant");
  };
- const hint = {issues: "Jump or search", runs: "Jump to a repo, branch or run id", repos: "Jump to a repository", status: "Jump to a repository"}[pageName] || "Jump to a repository";
- const input = h("input", {type: "search", role: "combobox", "aria-label": pageName === "runs" ? hint : "Jump to a view, milestone, repo, label or issue", "aria-controls": "jump-list", "aria-autocomplete": "list", "aria-expanded": "false",
+ const hint = {issues: "Jump or search", runs: "Jump to a repository, branch or run", repos: "Jump to a repository", status: "Jump to a repository"}[pageName] || "Jump to a repository";
+ const input = h("input", {type: "search", role: "combobox", "aria-label": pageName === "issues" ? "Jump to a view, milestone, repository, label or issue" : hint, "aria-controls": "jump-list", "aria-autocomplete": "list", "aria-expanded": "false",
   placeholder: hint,
   value: appliedQuery,
   oninput: () => {

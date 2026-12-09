@@ -47,5 +47,6 @@ func (c *IssueCounts) Add(v IssueCounts) {
 	c.Landed += v.Landed
 	c.Released += v.Released
 	c.Stale += v.Stale
+	c.StaleActive += v.StaleActive
 	c.DeliveryIncomplete = c.DeliveryIncomplete || v.DeliveryIncomplete
 }

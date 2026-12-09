@@ -126,7 +126,7 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		}
 		q.Repo = r.Canonical
 	}
-	f := model.IssueFilter{Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Stale: q.Stale, Before: q.Before, After: q.After, Limit: q.Limit}
+	f := model.IssueFilter{Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Stale: q.Stale, ExcludeStale: q.ExcludeStale, Before: q.Before, After: q.After, Limit: q.Limit}
 	f.Unassigned = q.Unassigned
 	f.Workspace, f.WorkspaceMilestone = q.Workspace, q.WorkspaceMilestone
 	if f.Limit == 0 {

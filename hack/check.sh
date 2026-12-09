@@ -74,6 +74,7 @@ guards() {
         unset OBERTH_GUARDS_NAMES_FILE OBERTH_SECRETS_DIR
         config[0]="GIT_CONFIG_COUNT=$count"
         export "${config[@]}"
+        run env OBERTH_CLI= python3 -I -m unittest discover -s hack -p test_ui.py
         run env OBERTH_CLI= python3 -I -m unittest discover -s hack -p 'test_docs.py'
         run go test -count=1 -timeout=120s ./pkg/argoworkflow -run '^Test(Documentation|ReleaseExample|OwnWorkflowsSubmitAdmission)'
     )

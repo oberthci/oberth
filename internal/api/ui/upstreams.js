@@ -4,7 +4,6 @@ const upstreamToggle = document.querySelector("#upstream-toggle"), upstreamOptio
 const upstreamOf = repo => repo.split("/")[0];
 const visibleRepo = repo => upstreamSelection === null || upstreamSelection.includes(upstreamOf(repo));
 const visibleIssue = issue => issue.repo ? visibleRepo(issue.repo) : !issue.upstream || issue.upstream === "global" || upstreamSelection === null || upstreamSelection.includes(issue.upstream);
-function hasViewFilters(query) { return [...query].some(([key, value]) => key !== "upstreams" || value !== "*"); }
 function parseUpstreams(value) { return value === "*" ? null : [...new Set(value.split(",").filter(Boolean))].sort(); }
 function upstreamURL(path) {
  const url = new URL(path, location.href);
@@ -80,9 +79,6 @@ function upstreamParams(values = {}) {
  const query = new URLSearchParams(params(values));
  query.set("upstreams", upstreamSelection === null ? "*" : upstreamSelection.join(","));
  return query;
-}
-async function upstreamCounts(signal) {
- return get("/api/runs/counts?" + upstreamParams(), signal);
 }
 async function upstreamIssues(choice, signal) {
  const query = upstreamParams({limit: 50, ...choice});

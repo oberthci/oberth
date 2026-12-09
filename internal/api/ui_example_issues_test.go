@@ -60,7 +60,7 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 					continue
 				}
 				exampleCount(&page.Counts, v)
-				if (q.State == "closed") == (v.State == model.IssueClosed) && (q.WorkStatus == "" || q.WorkStatus == string(v.WorkStatus)) && (!q.Stale || v.Stale) {
+				if (q.State == "closed") == (v.State == model.IssueClosed) && (q.WorkStatus == "" || q.WorkStatus == string(v.WorkStatus)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale) {
 					selected = append(selected, v)
 				}
 			}
@@ -106,6 +106,9 @@ func exampleCount(c *model.IssueCounts, v model.Issue) {
 	*map[model.IssueWorkStatus]*int{model.IssueTodo: &c.Todo, model.IssueActive: &c.Active, model.IssueWaiting: &c.Waiting, model.IssueReview: &c.Review}[v.WorkStatus]++
 	if v.Stale {
 		c.Stale++
+		if v.WorkStatus == model.IssueActive {
+			c.StaleActive++
+		}
 	}
 }
 

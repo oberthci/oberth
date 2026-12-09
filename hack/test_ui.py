@@ -110,3 +110,24 @@ class BrowserCheckDispatch(unittest.TestCase):
         result = subprocess.run(['node', '--test', 'hack/webui/check-unit.mjs'], cwd=root,
                                 capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class WebUIUnitGate(unittest.TestCase):
+    def test_every_unit_file_runs(self):
+        root = Path(__file__).resolve().parents[1]
+        result = subprocess.run(['python3', '-I', 'hack/webui/run_units.py'], cwd=root,
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for path in (root / 'hack/webui').glob('*unit.mjs'):
+            self.assertIn('RUN [webui-unit] ' + path.name, result.stdout)
+
+    def test_new_unit_file_cannot_escape_the_gate(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            shutil.copyfile(root / 'hack/webui/run_units.py', path / 'run_units.py')
+            (path / 'new-unit.mjs').write_text("throw Error('new unit must run');\n")
+            result = subprocess.run(['python3', '-I', str(path / 'run_units.py')],
+                                    capture_output=True, text=True, check=False)
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn('new unit must run', result.stdout + result.stderr)

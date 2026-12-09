@@ -83,7 +83,7 @@ func pageIDs(page stateport.IssuePage) []int64 {
 
 func checkIssueListCounts(t *testing.T, f AdministrationFixture) {
 	importListedIssues(t, f)
-	all := model.IssueCounts{Open: 7, Closed: 1, Todo: 3, Active: 2, Waiting: 1, Review: 1, Stale: 4}
+	all := model.IssueCounts{Open: 7, Closed: 1, Todo: 3, Active: 2, Waiting: 1, Review: 1, Stale: 4, StaleActive: 1}
 	for _, test := range []struct {
 		name     string
 		upstream string
@@ -91,9 +91,10 @@ func checkIssueListCounts(t *testing.T, f AdministrationFixture) {
 		counts   model.IssueCounts
 	}{
 		{"scope only", "origin", model.IssueFilter{}, all},
+		{"exclude stale does not narrow counts", "origin", model.IssueFilter{ExcludeStale: true}, all},
 		{"other scope never sees origin", "other", model.IssueFilter{}, model.IssueCounts{Open: 1, Closed: 1, Todo: 1, Stale: 1}},
-		{"repository", "origin", model.IssueFilter{Repo: administrativeRepo}, model.IssueCounts{Open: 4, Todo: 2, Active: 2, Stale: 2}},
-		{"query", "origin", model.IssueFilter{Query: "NEEDLE"}, model.IssueCounts{Open: 1, Active: 1, Stale: 1}},
+		{"repository", "origin", model.IssueFilter{Repo: administrativeRepo}, model.IssueCounts{Open: 4, Todo: 2, Active: 2, Stale: 2, StaleActive: 1}},
+		{"query", "origin", model.IssueFilter{Query: "NEEDLE"}, model.IssueCounts{Open: 1, Active: 1, Stale: 1, StaleActive: 1}},
 		{"state, status and stale choices do not narrow counts", "origin", model.IssueFilter{State: "closed", WorkStatus: model.IssueReview, Stale: true}, all},
 	} {
 		if got := listIssues(t, f, test.upstream, test.filter).Counts; got != test.counts {
@@ -110,6 +111,8 @@ func checkIssueListCounts(t *testing.T, f AdministrationFixture) {
 	if !slices.Equal(stale, []int64{6, 5, 3, 1}) || page.Total != 7 {
 		t.Fatal("row staleness disagrees with the counts", stale, page.Total)
 	}
+	checkIssueListFresh(t, f)
+
 	page = listIssues(t, f, "origin", model.IssueFilter{State: "open", Stale: true, Limit: 10})
 	if !slices.Equal(pageIDs(page), []int64{6, 5, 3, 1}) || page.Total != 4 || page.Offset != 0 {
 		t.Fatal("stale filter", pageIDs(page), page.Total, page.Offset)
@@ -119,6 +122,19 @@ func checkIssueListCounts(t *testing.T, f AdministrationFixture) {
 	if plain.Counts.Stale != 0 || slices.ContainsFunc(plain.Issues, func(v model.Issue) bool { return v.Stale }) {
 		t.Fatal("zero windows marked issues stale", plain.Counts)
 	}
+}
+
+func checkIssueListFresh(t *testing.T, f AdministrationFixture) {
+	t.Helper()
+	fresh := listIssues(t, f, "origin", model.IssueFilter{State: "open", WorkStatus: model.IssueActive, ExcludeStale: true, Limit: 1})
+	if !slices.Equal(pageIDs(fresh), []int64{4}) || fresh.Total != 1 || fresh.Offset != 0 {
+		t.Fatal("fresh selection differs from active minus stale", fresh)
+	}
+	none := listIssues(t, f, "origin", model.IssueFilter{State: "open", ExcludeStale: true, Stale: true, Limit: 1})
+	if none.Total != 0 || len(none.Issues) != 0 {
+		t.Fatal("opposing stale selections kept rows", none)
+	}
+
 }
 
 func checkIssueListPaging(t *testing.T, f AdministrationFixture) {

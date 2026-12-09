@@ -16,7 +16,7 @@ presence	AgentsOnline	count by_vendor	issue_list	-	issue list	-	scoped transport
 workspace	IssuePage	workspace counts issues total offset next_before next_after finished agents delivery_incomplete	issue_list	-	issue list	-	workspace=true includes milestone progress; unknown counts are null
 milestone	IssueWorkspace	milestones counts unassigned	issue_list	-	issue list	-	workspace=true; workspace_milestone selects one milestone; unassigned filters rows
 milestone	MilestoneProgress	counts	issue_list	-	issue list	-	inherited Issue fields above; close/reopen and parent via issue calls
-counts	IssueCounts	landed released open closed todo active waiting review stale	issue_list	-	issue list	-	derived counts; landed/released null when delivery_incomplete
+counts	IssueCounts	landed released open closed todo active waiting review stale stale_active	issue_list	-	issue list	-	derived counts; landed/released null when delivery_incomplete
 finished	IssueFinished	count oldest_at	issue_list	-	issue list	-	delivered open work; null when incomplete
 delivery	Issue	delivery	issue_get	-	issue get	-	observed none/landed/released; unknown when incomplete; promote/publication receipts own evidence
 activity	Issue	activity	issue_get	-	issue get	-	observed with activity=6h, no authored activity

@@ -53,10 +53,10 @@ test('all-open pages retain one bounded metadata read when active and stale do n
  }
 });
 
-test('scoped group count uses full total across pages and unassigned scope',async()=>{
+test('scoped group counts consistently describe the current page',async()=>{
  for(const scope of ['milestone=7','unassigned=true']){
   const {nodes}=await screen('?view=all&before=99&'+scope,{open:2,total:247});
-  assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('247 all open'));
+  assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 all open on this page'));
  }
  const {nodes}=await screen('?view=all',{open:2,total:247});
  assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 all open'));
@@ -76,11 +76,11 @@ test('complete moving snapshot uses the shared status definition for rows and st
  const {box,view,nodes}=await screen();
  vm.runInContext('issueViewDefinitions.moving.statuses=["review"]',box);
  const issues=[['review',false,7],['review',true,7],['active',false,8],['active',true,8]].map(([status,stale,milestone],i)=>({...box.workspaceIssue({id:40-i,title:'Work',state:'open',work_status:status,milestone,updated_at:'2026-11-16T20:20:00Z'}),stale}));
- const counts={open:4,active:2,review:2,stale:2},milestones=[{id:7,title:'Review work',state:'open',counts:{open:2,review:2,stale:1}},{id:8,title:'Active work',state:'open',counts:{open:2,active:2,stale:1}}];
+ const counts={open:4,active:2,review:2,stale:2,stale_active:1},milestones=[{id:7,title:'Review work',state:'open',counts:{open:2,review:2,stale:1,stale_active:1}},{id:8,title:'Active work',state:'open',counts:{open:2,active:2,stale:1,stale_active:1}}];
  const reads=[];
  box.readIssuePage=async q=>{
   reads.push(q);
-  let selected=issues.filter(i=>(!q.work_status||i.status===q.work_status)&&(!q.stale||i.stale));
+  let selected=issues.filter(i=>(!q.work_status||i.status===q.work_status)&&(!q.stale||i.stale)&&(!q.exclude_stale||!i.stale));
   const total=selected.length;
   if(q.before)selected=selected.filter(i=>i.id<Number(q.before));
   selected=selected.slice(0,q.limit||50);

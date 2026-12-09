@@ -170,6 +170,9 @@ func (l issueList) selection() (string, []any) {
 	if l.filter.Stale {
 		where += ` AND stale`
 	}
+	if l.filter.ExcludeStale {
+		where += ` AND NOT stale`
+	}
 	return where, args
 }
 
@@ -226,11 +229,11 @@ func (l issueList) totals(ctx context.Context, page *stateport.IssuePage) error 
 		` count(*) FILTER (WHERE state='open' AND work_status='todo'), count(*) FILTER (WHERE state='open' AND work_status='active'),` +
 		` count(*) FILTER (WHERE state='open' AND work_status='waiting'), count(*) FILTER (WHERE state='open' AND work_status='review'),` +
 		` count(*) FILTER (WHERE state='open' AND work_status='landed'), count(*) FILTER (WHERE state='open' AND work_status='released'),` +
-		` count(*) FILTER (WHERE stale), count(*) FILTER (WHERE ` + where + `), count(*) FILTER (WHERE ` + where + ` AND id>?)` +
+		` count(*) FILTER (WHERE stale), count(*) FILTER (WHERE stale AND work_status='active'), count(*) FILTER (WHERE ` + where + `), count(*) FILTER (WHERE ` + where + ` AND id>?)` +
 		` FROM listed`
 	c := &page.Counts
 	err := l.tx.QueryRowContext(ctx, query, slices.Concat(l.args, args, args, []any{newerThan(page.Issues, l.filter)})...).
-		Scan(&c.Open, &c.Closed, &c.Todo, &c.Active, &c.Waiting, &c.Review, &c.Landed, &c.Released, &c.Stale, &page.Total, &page.Offset)
+		Scan(&c.Open, &c.Closed, &c.Todo, &c.Active, &c.Waiting, &c.Review, &c.Landed, &c.Released, &c.Stale, &c.StaleActive, &page.Total, &page.Offset)
 	return databaseError(err)
 }
 

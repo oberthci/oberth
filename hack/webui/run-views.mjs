@@ -24,7 +24,7 @@ export async function runViews(client) {
    })()`);
    check(!metrics.title&&!metrics.overflow&&metrics.rows.length&&metrics.rows.every(row=>row.height===37&&!row.overflow),'Runs rows/frame invalid '+JSON.stringify({width,theme,view,metrics}));
    check(metrics.tabs.map(tab=>tab.text.replace(/[0-9,]+$/,'')).join('|')==='Running|Held for a fix|Failed today|Passed today|All runs','Runs tabs missing '+JSON.stringify(metrics));
-   check(metrics.tabs.filter(tab=>tab.current==='page').length===1&&metrics.jump==='Jump to a repo, branch or run id','Runs selection/jump missing '+JSON.stringify(metrics));
+   check(metrics.tabs.filter(tab=>tab.current==='page').length===1&&metrics.jump==='Jump to a repository, branch or run','Runs selection/jump missing '+JSON.stringify(metrics));
    if(width===1440)check(metrics.side.length>0,'repository membership missing');
    await strayText(client,{width,theme,view});
    await cellOverlap(client,{width,theme,view});

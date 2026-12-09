@@ -1,5 +1,5 @@
 /* The workspace uses the product palette; cyan means delivered, still open. */
-:root { --landed: light-dark(#06697b, #8be9fd); --dim: light-dark(#526078, #6272a4); }
+:root { --landed: light-dark(#06697b, #8be9fd); --dim: light-dark(#526078, #6272a4); --review: light-dark(#ab2868, #ff92d0); }
 :root main:has(.workspace, .issue) { max-width: 1600px; }
 .workspace-stat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .ms-title .workspace-stat { margin-left: auto; color: var(--muted); font-weight: 400; }
@@ -41,6 +41,7 @@
 .issues .issue-group { display: flex; gap: 12px; background: var(--panel2); color: var(--muted); font-size: 12px; }
 .group-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .group-count { display: inline-flex; align-items: center; margin-left: auto; flex: none; }
+.group-page { margin-left: 4px; }
 .milestone-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .milestone-parent { color: var(--muted); }
 .milestones, .issue-fields, .issue-activity { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
@@ -51,7 +52,7 @@
 .segment-closed { background: var(--passed); }
 .segment-released { background: var(--passed); opacity: .65; }
 .segment-landed { background: var(--landed); }
-.segment-review { background: var(--running); }
+.segment-review { background: var(--review); }
 .segment-active { background: var(--accent); }
 .issue-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; white-space: nowrap; }
 .issue-head h1 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 30px; overflow: hidden; text-overflow: ellipsis; }
@@ -157,7 +158,7 @@
 .quiet-age { font-weight: 700; }
 .issues .issue-group.scoped { color: var(--fg); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .unscope { margin-left: 12px; font-size: 11px; }
-.milestones { grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 12px; }
+.milestones { grid-template-columns: minmax(0, 1fr) max-content 84px; column-gap: 12px; }
 .milestones .ms-title { display: flex; height: 44px; align-items: center; background: var(--panel2); font-size: 12px; font-weight: 700; }
 .milestones .head { letter-spacing: 0; font-size: 11px; }
 .ms-count { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
@@ -165,8 +166,8 @@
 .ms-done { display: flex; align-items: center; justify-content: flex-end; gap: 7px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ms-done > span:not(.done-bar):not(.ms-progress) { min-width: 5ch; text-align: right; }
 .done-bar { border-radius: 2px; overflow: hidden; display: inline-flex; width: 36px; height: 4px; background: var(--line); flex: none; }
-.ms-progress { font-size: 10px; }
-@media (max-width: 1100px) { .ms-progress, .group-progress { display: none; } }
+.ms-progress { display: none; }
+@media (max-width: 1100px) { .group-progress { display: none; } }
 .ms-row { color: var(--fg); white-space: nowrap; }
 .ms-row.quiet, .ms-row.quiet .ms-count { color: var(--dim); }
 .ms-row[aria-current="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
@@ -187,3 +188,6 @@
 @media (max-width: 760px) { .issues:is(.lens-moving, .lens-stuck) .head { display: none; } }
 .ltab.none b { color: var(--dim); }
 .issues .group-count b { color: var(--fg); font-weight: 600; }
+
+.tab-agents { display: none; color: var(--muted); }
+@media (max-width: 1339px) { .tab-agents { display: inline-flex; margin-left: auto; } }

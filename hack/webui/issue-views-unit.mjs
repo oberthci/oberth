@@ -2,7 +2,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-const box={URLSearchParams};vm.createContext(box);
+const box={URLSearchParams,milestoneAgents:()=>null};vm.createContext(box);
 vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8')+';globalThis.defaultIssueView=defaultIssueView;',box);
 const plain=v=>JSON.parse(JSON.stringify(v));
 test('viewTabs is the sole owner of tab strip rendering across UI assets',async()=>{
@@ -34,12 +34,12 @@ test('shared tabs preserve zero, unknown, omitted counts, tones and reachable em
 });
 function reader(rows) {
  return async q=>{
-  let selected=rows.filter(i=>(q.state||'open')===i.state&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale));
+  let selected=rows.filter(i=>(q.state||'open')===i.state&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale)&&(!q.exclude_stale||!i.stale));
   const total=selected.length;
   if(q.before)selected=selected.filter(i=>i.id<Number(q.before));
   if(q.after)selected=selected.filter(i=>i.id>Number(q.after));
   selected=q.after?selected.slice(-(q.limit||50)):selected.slice(0,q.limit||50);
-  const offset=selected.length?rows.filter(i=>(q.state||'open')===i.state&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale)&&i.id>selected[0].id).length:rows.filter(i=>(q.state||'open')===i.state&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale)&&i.id>Number(q.after||q.before||0)).length;
+  const offset=selected.length?rows.filter(i=>(q.state||'open')===i.state&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale)&&(!q.exclude_stale||!i.stale)&&i.id>selected[0].id).length:rows.filter(i=>(q.state||'open')===i.state&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale)&&(!q.exclude_stale||!i.stale)&&i.id>Number(q.after||q.before||0)).length;
   return {issues:selected,total,offset,next_before:selected.length&&offset+selected.length<total?selected.at(-1).id:0,next_after:selected.length&&offset?selected[0].id:0,counts:{},milestones:[]};
  };
 }
@@ -67,17 +67,11 @@ test('in progress excludes arbitrarily long stale stretches and keeps exact pagi
  assert.deepEqual(plain(p.issues),clean.slice(0,50));assert.equal(p.total,clean.length);assert.equal(q.offset,50);assert.deepEqual(plain(r.issues),plain(p.issues));
 });
 test('counts preserve unknown delivery and views choose moving, stuck, all',()=>{
- assert.equal(box.issueViewCount({active:7},'moving',3),4);
+ assert.equal(box.issueViewCount({active:7,stale_active:3},'moving'),4);
  assert.equal(box.issueViewCount({landed:null,released:1},'close'),null);
- for(const [counts,stale,want] of [[{active:2,stale:3},1,'moving'],[{active:2,stale:3},2,'stuck'],[{active:0,stale:0},0,'all']])assert.equal(box.defaultIssueView(counts,stale),want);
+ for(const [counts,stale,want] of [[{active:2,stale:3},1,'moving'],[{active:2,stale:3},2,'stuck'],[{active:0,stale:0},0,'all']])assert.equal(box.defaultIssueView({...counts,stale_active:stale}),want);
 });
 
-test('stale active counters stream multiple pages, include child counts and keep unassigned',async()=>{
- box.readIssuePage=reader(Array.from({length:137},(_,k)=>({id:900-k,state:'open',status:'active',stale:true,milestone:k%3===0?2:k%3===1?3:null})));
- const data=await box.staleActiveCounts({aborted:false});assert.equal(data.total,137);
- const counts=box.milestoneStaleCounts(data.counts,[{id:1},{id:2,milestone:1},{id:3}]);
- assert.equal(counts.get(1),46);assert.equal(counts.get(2),46);assert.equal(counts.get(3),46);assert.equal(counts.get(0),45);
-});
 test('zero view counts are disabled text and positive tabs keep explicit view links',()=>{
  box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat()});
  box.number=value=>String(value||0);
@@ -95,15 +89,10 @@ test('zero view counts are disabled text and positive tabs keep explicit view li
  assert.equal(tabs[0].attrs['aria-current'],'page');
 });
 
-test('first moving page avoids newer-row probes; probes and stale streams omit workspace',async()=>{
+test('moving rows and cursor reads need no count or workspace probes',async()=>{
  const calls=[],read=reader([{id:4,state:'open',status:'active',stale:false}]);
  box.readIssuePage=async q=>{calls.push(q);return read(q);};
- const page=await box.readIssueView({},'moving',undefined,0);
- assert.equal(page.offset,0);assert.equal(calls.length,1);
- await box.readIssueView({before:4},'moving');
- assert.ok(calls.filter(q=>q.limit===1).every(q=>!q.workspace));
- calls.length=0;await box.staleActiveCounts({aborted:false});
- assert.ok(calls.every(q=>!q.workspace));
+ for(const choice of [{},{before:4}]) {calls.length=0;await box.readIssueView(choice,'moving');assert.equal(calls.length,1);assert.equal(calls[0].exclude_stale,true);assert.ok(!calls[0].workspace);}
 });
 test('legacy statuses use the same definitions as view reads and counts',async()=>{
  for(const [status,view] of [['active','moving'],['todo','todo'],['landed','close'],['released','close'],['review','waiting'],['waiting','waiting']]){
@@ -133,19 +122,10 @@ test('one changed view definition updates counts, reads and legacy links togethe
  }finally{vm.runInContext('issueViewDefinitions.waiting.statuses=["waiting","review"]',box);}
 });
 
-test('moving rows start before the independent stale total resolves',async()=>{
- let finish;const total=new Promise(resolve=>{finish=resolve;}),calls=[];
- box.readIssuePage=async q=>{calls.push(q);return {issues:[],total:4,offset:0,counts:{}};};
- const pending=box.readIssueView({},'moving',undefined,total);
- assert.equal(calls.length,1);assert.equal(calls[0].work_status,'active');
- finish(3);assert.equal((await pending).total,1);
-});
-
-test('cursor offset probes start while the independent stale total is pending',async()=>{
- let finish;const total=new Promise(resolve=>{finish=resolve;}),calls=[];
- box.readIssuePage=async q=>{calls.push(q);return {issues:q.limit===1?[]:[{id:4,stale:false}],total:1,offset:0,counts:{}};};
- const pending=box.readIssueView({before:9},'moving',undefined,total);
- await new Promise(setImmediate);
- assert.equal(calls.filter(q=>q.after===4).length,2);
- finish(0);assert.equal((await pending).total,1);
+test('moving rows start without waiting for workspace metadata',async()=>{
+ let finish;const calls=[];
+ box.readIssuePage=q=>{calls.push(q);return new Promise(resolve=>{finish=()=>resolve({issues:[],total:4,offset:0,counts:{}});});};
+ const pending=box.readIssueView({},'moving');
+ assert.equal(calls.length,1);assert.equal(calls[0].work_status,'active');assert.equal(calls[0].exclude_stale,true);
+ finish();assert.equal((await pending).total,4);
 });

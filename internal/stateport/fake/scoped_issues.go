@@ -137,6 +137,9 @@ func countIssue(c *model.IssueCounts, v model.Issue) {
 	}
 	if v.Stale {
 		c.Stale++
+		if issueStatus(v) == model.IssueActive {
+			c.StaleActive++
+		}
 	}
 }
 

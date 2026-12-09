@@ -110,6 +110,7 @@ func TestIssueTotalsTable(t *testing.T) {
 	for _, set := range totalsScopes() {
 		for _, f := range []model.IssueFilter{
 			{Limit: 2, Windows: windows, Before: 7},
+			{Limit: 2, Windows: windows, ExcludeStale: true, Before: 7},
 			{Limit: 2, Windows: windows, Stale: true, State: "open", Before: 7},
 			{Limit: 1, Windows: windows, WorkStatus: model.IssueActive, Before: 5},
 			{Limit: 1, Windows: model.IssueWindows{General: 24 * time.Hour}, After: 1},
@@ -122,7 +123,7 @@ func TestIssueTotalsTable(t *testing.T) {
 	}
 	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Limit: 2, Windows: windows, Before: 7})
 	requireOK(t, err)
-	if want := (model.IssueCounts{Open: 6, Closed: 1, Todo: 1, Active: 2, Stale: 3}); page.Counts != want {
+	if want := (model.IssueCounts{Open: 6, Closed: 1, Todo: 1, Active: 2, Stale: 3, StaleActive: 2}); page.Counts != want {
 		t.Fatal("stale boundary or JSON types counted wrong", page.Counts)
 	}
 }

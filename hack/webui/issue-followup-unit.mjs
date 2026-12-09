@@ -1,0 +1,54 @@
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+const source=async name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
+const node=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null),style:{},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;}});
+async function context(){const box={URLSearchParams,document:{createDocumentFragment:()=>node("fragment")},location:{search:'',pathname:'/issues'},h:node,main:node('main'),number:String,params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),vendorName:{other:'Other'},fullTime:String,time:String,empty:words=>node("p",{},...words),visibleIssue:()=>true};vm.createContext(box);for(const file of ['issue-views.js','milestones.js','issues.js','jump.js'])vm.runInContext(await source(file),box);return box;}
+test('detail paints before milestone context, skips it without a milestone and survives rejection',async()=>{
+ for(const milestone of [undefined,7])for(const fails of [false,true]){
+  const box=await context(),issue={id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',milestone,activityRows:[],occurrences:1};
+  box.readWorkspaceIssue=async()=>issue;let finish,calls=0;
+  box.readIssuePage=()=>{calls++;return new Promise((resolve,reject)=>{finish=()=>fails?reject(Error('aggregate unavailable')):resolve({milestones:[{id:7,title:'Plan'}]});});};
+  const view={controller:new AbortController()};box.issueScreen(view,1);const pending=view.read();await new Promise(setImmediate);
+  assert.match(JSON.stringify(box.main),/Ready issue/,'issue must paint before aggregate settles');
+  assert.equal(calls,milestone?1:0,'only linked issues load milestone context');if(finish)finish();await pending;
+  assert.match(JSON.stringify(box.main),/Ready issue/);if(milestone&&!fails)assert.match(JSON.stringify(box.main),/Plan/);
+ }
+});
+test('workspace stale_active supplies moving counts without a separate argument',async()=>{
+ const box=await context();assert.equal(box.issueViewCount({active:400,stale_active:340},'moving'),60);
+});
+test('moving rows use one server selection for arbitrary stale stretches and cursors',async()=>{
+ const box=await context(),calls=[];box.readIssuePage=async q=>{calls.push(q);return {issues:[{id:1,stale:false}],total:1,offset:50};};
+ for(const choice of [{},{before:10},{after:1}]){calls.length=0;const page=await box.readIssueView(choice,'moving');assert.equal(calls.length,1);assert.equal(calls[0].exclude_stale,true);assert.equal(page.total,1);assert.equal(page.offset,50);}
+});
+test('repository jump opens runs on every page and search return view follows explicit navigation',async()=>{
+ const box=await context();box.visibleRepo=()=>true;vm.runInContext('jumpRepos=[{repo:"origin/team/api"}]',box);
+ for(const page of ['issues','runs','repos','status']){const result=box.jumpSuggestions('api',{jumpData:{choice:{view:'moving'}}},page).find(o=>o.kind==='repo');assert.equal(result.href,'/runs?repo=origin%2Fteam%2Fapi');}
+ let url=new URL(box.issueViewURL({view:'all',query:'test',returnView:'moving'},{view:'waiting'}),'http://test');assert.equal(url.searchParams.get('returnView'),'waiting');
+ url=new URL(box.issueViewURL({view:'waiting',query:null,returnView:'moving'}),'http://test');assert.equal(url.searchParams.has('returnView'),false);
+});
+test('group issue and agent counts consistently describe this page; presence is singular',async()=>{
+ const box=await context();box.issueViewRow=()=>node('row');
+ const group=box.groupIssues({issues:[{id:1,milestone:7,lock:{owner:'one'}}],total:400,milestones:[{id:7,title:'Plan',state:'open',counts:{active:400}}]},0,{milestone:'7',view:'moving'})[0];
+ const text=JSON.stringify(group);assert.match(text,/1 in progress/);assert.match(text,/on this page/);assert.doesNotMatch(text,/400 in progress/);
+ assert.match(JSON.stringify(box.milestoneAgents({online:1,vendors:{other:1}})),/1 agent online/);assert.doesNotMatch(JSON.stringify(box.milestoneAgents({online:1,vendors:{}})),/1 agents/);
+});
+test('unused upstream helper functions have no surviving definitions',async()=>{
+ const text=await source('upstreams.js');assert.doesNotMatch(text,/function (hasViewFilters|upstreamCounts)\(/);
+});
+
+test('unlinked detail preserves released zero-aggregate first paint',async()=>{
+ const box=await context();let reads=0;
+ box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',code:{},activityRows:[],occurrences:1});
+ box.readIssuePage=()=>{reads++;return new Promise(()=>{});};
+ const view={controller:new AbortController()};box.issueScreen(view,1);view.read();await new Promise(setImmediate);
+ assert.equal(reads,0,'unlinked detail must not read workspace');assert.match(JSON.stringify(box.main),/Ready issue/);
+});
+test('late milestone context cannot update an aborted detail',async()=>{
+ const box=await context();box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',milestone:7,activityRows:[],occurrences:1});
+ let finish;box.readIssuePage=()=>new Promise(resolve=>{finish=()=>resolve({milestones:[{id:7,title:'Late plan'}]});});
+ const view={controller:new AbortController()};box.issueScreen(view,1);const pending=view.read();await new Promise(setImmediate);assert.match(JSON.stringify(box.main),/Ready issue/);view.controller.abort();finish();await pending;
+ assert.doesNotMatch(JSON.stringify(box.main),/Late plan/);assert.match(JSON.stringify(box.main),/Ready issue/);
+});

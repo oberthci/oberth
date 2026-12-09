@@ -144,6 +144,9 @@ func countIssue(c *model.IssueCounts, v *issueFact, stale bool) {
 			c.Todo++
 		case model.IssueActive:
 			c.Active++
+			if stale {
+				c.StaleActive++
+			}
 		case model.IssueWaiting:
 			c.Waiting++
 		case model.IssueReview:
@@ -271,7 +274,7 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 func (l issueList) selects(v *issueFact, stale bool) bool {
 	f := l.filter
 	state := f.State == "" || f.State == "all" || v.state == f.State
-	return state && (f.WorkStatus == "" || v.workStatus == string(f.WorkStatus)) && (!f.Stale || stale)
+	return state && (f.WorkStatus == "" || v.workStatus == string(f.WorkStatus)) && (!f.Stale || stale) && (!f.ExcludeStale || !stale)
 }
 
 // stale is issueSet's stale rule; cut holds the active and general cutoffs.

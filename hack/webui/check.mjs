@@ -1,3 +1,4 @@
+import {issueFollowup} from './issue-followup.mjs';
 import {pagesDesign} from './pages.mjs';
 import {issueRefresh,issueProgress} from './issue-refresh.mjs';
 import {milestoneSegments} from './milestone-segments.mjs';
@@ -56,6 +57,7 @@ try {
   'held-log',
   'hold-release',
   'hold-stats',
+  'issue-followup',
   'issue-progress',
   'issue-refresh',
   'issue-views',
@@ -85,6 +87,7 @@ try {
   'waiting-pace',
  ].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='issue-followup')result.issueFollowup=await checked("issueFollowup", () => issueFollowup(client));
  if(!only||only==='pages')result.pages=await checked("pagesDesign", () => pagesDesign(client));
  if(!only||only==='milestone-segments')result.milestoneSegments=await checked("milestoneSegments", () => milestoneSegments(client));
  if(!only||only==='issue-refresh')result.issueRefresh=await checked("issueRefresh", () => issueRefresh(client));

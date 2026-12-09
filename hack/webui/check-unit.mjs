@@ -14,6 +14,7 @@ const selections={
  'held-log':['heldLog'],
  'hold-release':['holdRelease'],
  'hold-stats':['holdStats'],
+ 'issue-followup':['issueFollowup'],
  'issue-progress':['issueProgress'],
  'issue-refresh':['issueRefresh'],
  'issue-views':['issueR2','issueViews'],
@@ -43,6 +44,7 @@ const selections={
  'waiting-pace':['waitingPace'],
 };
 const full=[
+ 'issueFollowup',
  'pagesDesign',
  'milestoneSegments',
  'issueRefresh',

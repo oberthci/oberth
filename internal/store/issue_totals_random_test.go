@@ -14,7 +14,7 @@ import (
 )
 
 func randomTotalsFilter(r *rand.Rand, last int64) model.IssueFilter {
-	f := model.IssueFilter{Limit: 1 + r.IntN(5), State: []string{"", "all", "open", "closed"}[r.IntN(4)], Stale: r.IntN(3) == 0,
+	f := model.IssueFilter{Limit: 1 + r.IntN(5), State: []string{"", "all", "open", "closed"}[r.IntN(4)], Stale: r.IntN(3) == 0, ExcludeStale: r.IntN(3) == 0,
 		Windows: model.IssueWindows{General: totalsWindow(r.IntN(4)), Active: totalsWindow(r.IntN(4))}}
 	if r.IntN(3) == 0 {
 		f.WorkStatus = totalsStatus(r.IntN(4))

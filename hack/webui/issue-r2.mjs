@@ -56,7 +56,7 @@ export async function issueR2(client, only) {
      check(m.innerBorder==='0px'&&m.radius==='0px'&&m.shadow==='none','P3 frame '+JSON.stringify(m));
      check(m.count===m.fg&&m.bold&&m.msTitle==='12px'&&m.msBackground!==m.panelBackground&&m.bar==='2px','P3 emphasis '+JSON.stringify(m));
      check(m.keycap==='1px','P3 slash keycap');check(!m.overflow&&m.navFit,'P3 header overflow or overlapping nav labels '+JSON.stringify(m));
-     check(width===1440?m.nav.x===250:m.nav.y>=m.jump.bottom,'P3 header geometry '+JSON.stringify(m));
+     check(width===1440?m.nav.x===250:width===1100?m.header.height<=49:m.header.height<=101,'P3 header geometry '+JSON.stringify(m));
      await type('pr');check(await client.evaluate(`document.querySelector('.jump-label mark')?.textContent.toLowerCase()==='pr'&&getComputedStyle(document.querySelector('.jump-option')).backgroundColor!==getComputedStyle(document.querySelector('.list-panel')).backgroundColor`),'P3 jump highlighting');
      await shot(`r2-jump-${width}-${palette}`);await key('Escape');
      await load('/issues?view=moving');await client.evaluate(`theme(${JSON.stringify(palette)})`);

@@ -47,14 +47,6 @@ function issuePager(page, choice, label) {
  return h("div", {class: "pages", role: "group", "aria-label": label}, h("span", {class: "position"}, shown + " of " + number(page.total)),
   link("< Newer", page.next_after, "after", "ArrowLeft"), link("Older >", page.next_before, "before", "ArrowRight"));
 }
-function readStaleActiveTotal(choice, signal) {
- return readIssuePage({...choice, view: null, before: null, after: null, state: "open", work_status: "active", stale: "true", limit: 1}, signal).then(page => page.total);
-}
-function readMovingIssues(choice, scoped, signal, initialRead) {
- const stale = initialRead.then(page => page.allCounts.active && page.allCounts.stale ? staleActiveCounts(signal) : {total: 0, counts: new Map()});
- const total = scoped ? initialRead.then(page => page.counts.active && page.counts.stale ? readStaleActiveTotal(choice, signal) : 0) : stale.then(value => value.total);
- return [stale, total, readIssueView(choice, "moving", signal, total)];
-}
 function issuesScreen(view, id) {
  view.filter = null;
  if (id) return issueScreen(view, id);
@@ -67,57 +59,31 @@ function issuesScreen(view, id) {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
   const filteredView = legacyIssueView(choice);
   const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : filteredView, initialState = requested === "closed" ? "closed" : "open";
-  const scoped = ["milestone", "unassigned", "kind", "label", "repo", "query"].some(key => choice[key]);
   const initialRead = readIssuePage({...choice, view: null, state: initialState, work_status: null, stale: null, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, signal, true);
-  // Refreshed view URLs already identify their row streams. Start them with metadata.
-  let staleRead, totalRead, pageRead;
-  if (requested === "moving") [staleRead, totalRead, pageRead] = readMovingIssues(choice, scoped, signal, initialRead);
-  else if (requested && !["all", "closed"].includes(requested)) pageRead = readIssueView(choice, requested, signal);
-  const [initial] = await Promise.all([initialRead, view.discovery, pageRead, staleRead]);
+  const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, signal) : null;
+  const [initial, pendingPage] = await Promise.all([initialRead, pageRead, view.discovery]);
   if (signal.aborted) return;
   const complete = initialState === "open" && !choice.before && !choice.after && initial.offset === 0 && initial.issues.length === initial.total;
-  const moving = issueViewDefinitions.moving;
-  const staleRows = complete ? initial.issues.filter(issue => moving.statuses.includes(issue.status) && issue.stale) : [];
-  if (!totalRead) {
-   if (complete) totalRead = Promise.resolve(staleRows.length);
-   else if (initial.counts.active && initial.counts.stale) {
-    if (!requested) {
-     [staleRead, totalRead, pageRead] = readMovingIssues(choice, scoped, signal, initialRead);
-    } else totalRead = readStaleActiveTotal(choice, signal);
-   } else totalRead = Promise.resolve(0);
-  }
-  const [staleTotal, pendingPage, staleData] = await Promise.all([totalRead, pageRead, staleRead]);
-  if (signal.aborted) return;
   const milestone = initial.milestones.find(item => String(item.id) === choice.milestone), scopedCounts = milestone?.counts || initial.counts;
-  choice.view = requested || (milestone && scopedCounts.open === 0 && scopedCounts.closed > 0 ? "closed" : defaultIssueView(initial.counts, staleTotal));
+  choice.view = requested || (milestone && scopedCounts.open === 0 && scopedCounts.closed > 0 ? "closed" : defaultIssueView(initial.counts));
   for (const key of ["state", "work_status", "stale"]) { choice[key] = null; query.delete(key); }
   query.set("view", choice.view);
+  if (!choice.query) { choice.returnView = null; query.delete("returnView"); }
   history.replaceState(null, "", "/issues?" + query);
-  let staleCounts = new Map();
-  if (choice.view === "moving") {
-   if (complete && !scoped && !staleRead) {
-    const counts = new Map();
-    for (const issue of staleRows) countStaleActive(counts, issue);
-    staleCounts = milestoneStaleCounts(counts, initial.milestones);
-   } else if (staleRead || initial.allCounts?.active && initial.allCounts?.stale) {
-    const data = staleData || await staleActiveCounts(signal);
-    staleCounts = milestoneStaleCounts(data.counts, initial.milestones);
-   }
-  }
   let page;
-  if (complete && choice.view === "moving" && !requested) page = issuePageCursors({...initial, issues: initial.issues.filter(issue => moving.statuses.includes(issue.status) && (!moving.excludeStale || !issue.stale)), total: issueViewCount(initial.counts, "moving", staleTotal)});
+  if (complete && choice.view === "moving" && !requested) page = issuePageCursors({...initial, issues: initial.issues.filter(issue => issueViewDefinitions.moving.statuses.includes(issue.status) && (!issueViewDefinitions.moving.excludeStale || !issue.stale)), total: issueViewCount(initial.counts, "moving")});
   else if (choice.view === "all" && initialState === "open" || choice.view === "closed" && initialState === "closed") page = initial;
-  else page = pendingPage && (requested || choice.view === "moving") ? pendingPage : await readIssueView(choice, choice.view, signal, staleTotal);
+  else page = pendingPage || await readIssueView(choice, choice.view, signal);
   page = {...page, milestones: initial.milestones, counts: initial.counts, allCounts: initial.allCounts, unassigned: initial.unassigned, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
   if (signal.aborted) return;
   const now = Date.now();
   view.jumpData = {page, choice};
-  replace(tabs, [issueViewTabs(page, choice, staleTotal)]);
+  replace(tabs, [issueViewTabs(page, choice)]);
   replace(bottom, [issuePager(page, choice, "Pages")]);
-  paintMilestones(sidebar, picker, page, choice, staleCounts);
+  paintMilestones(sidebar, picker, page, choice);
   region.className = "issues lens-" + choice.view;
   replace(region, [h("div", {class: "row head", "aria-hidden": "true"}, issueViewColumns(choice.view).map(([text, name]) => h("span", {class: "column-heading " + name}, text))),
-   ...groupIssues(page, now, choice, staleCounts),
+   ...groupIssues(page, now, choice),
    ...(!page.issues.length ? [empty(choice.view === "moving" ? ["Nothing is in progress here. Agents show up as soon as they take an issue."] : ["No issues here."])] : [])]);
  };
 }
@@ -128,33 +94,45 @@ function issueScreen(view, id) {
   const issue = await readWorkspaceIssue(id, signal);
   if (signal.aborted) return;
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
-  const workspace = await readIssuePage({limit: 1}, signal, true);
-  if (signal.aborted) return;
   const now = Date.now(), query = new URLSearchParams(location.search), tab = ["activity", "description", "runs"].includes(query.get("tab")) ? query.get("tab") : "activity";
-  view.jumpData = {choice: issueChoice(query), page: {issues: [issue], milestones: workspace?.milestones || []}};
-  const milestone = workspace?.milestones.find(item => item.id === issue.milestone);
+  view.jumpData = {choice: issueChoice(query), page: {issues: [issue], milestones: []}};
+  const milestoneValue = h("span", {}, issue.milestone ? h("a", {href: "/issues?milestone=" + issue.milestone}, "Milestone #" + issue.milestone) : "none");
+  const fields = h("div");
+  const context = workspace => {
+   const milestone = workspace?.milestones.find(item => item.id === issue.milestone);
+   if (milestone) milestoneValue.replaceChildren(h("a", {href: "/issues?milestone=" + milestone.id, title: milestone.title}, milestone.title));
+   if (tab === "description") fields.replaceChildren(issueFields(issue, workspace, now));
+  };
+  context(null);
   const tabs = viewTabs([["activity", "Activity", issue.activityRows.length, "moving"], ["description", "Description"], ["runs", "Runs"]], tab,
    key => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: key}), "Issue detail views", false);
   const body = h("div", {class: "issue-tab-body"});
-  if (tab === "description") body.append(issueFields(issue, workspace, now), h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
+  if (tab === "description") body.append(fields, h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
   else if (tab === "activity") body.append(...(issue.activityRows.length ? issueActivity(issue) : [empty(["No activity in the last 6 hours."])]));
   else if (!issue.repo || !issue.branch) body.append(empty(["No repository branch is linked to this issue."]));
-  else {
+  region.replaceChildren(h("div", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title)),
+   h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
+    pageSide("This issue", [pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
+     pageFact("Milestone", milestoneValue),
+     pageFact("Repository", h("a", {href: "/runs?" + params({repo: issue.repo}), title: issue.repo || issuePlace(issue)}, issue.repo || issuePlace(issue))),
+     pageFact("Holder", issue.lock ? agentCell(workspaceAgent(issue.lock)) : "none"),
+     pageFact("Created", h("time", {datetime: issue.created_at, title: fullTime(issue.created_at)}, time(issue.created_at))), pageFact("Updated", h("time", {datetime: issue.updated_at, title: fullTime(issue.updated_at)}, time(issue.updated_at)))])),
+   h("p", {class: "issue-meta muted"}, (issue.kind === "ci" ? "CI" : issue.kind) + " · " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")));
+  const metadata = issue.milestone ? readIssuePage({limit: 1}, signal, true).then(workspace => {
+   if (signal.aborted) return;
+   view.jumpData.page.milestones = workspace.milestones;
+   context(workspace);
+  }).catch(() => {}) : null;
+  const runs = async () => {
+   if (tab !== "runs" || !issue.repo || !issue.branch) return;
    const page = await get("/api/runs?" + params({repo: issue.repo, ref: issue.branch, limit: 50, before: query.get("run_before")}), signal);
    if (signal.aborted) return;
    body.append(h("div", {class: "issue-runs"}, h("div", {class: "row head"}, ["Status", "Branch", "Started", "Message"].map(word => h("span", {}, word))),
     page.runs.length ? page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id)}, state(run.status, run.display_reason),
      h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), h("span", {class: "run-reason"}, run.display_reason))) : empty(["No runs for this issue's branch."])),
     ...(page.next_cursor ? [h("a", {class: "pager", href: "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: "runs", run_before: page.next_cursor})}, "Older runs")] : []));
-  }
-  region.replaceChildren(h("div", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title)),
-   h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
-    pageSide("This issue", [pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
-     pageFact("Milestone", milestone ? h("a", {href: "/issues?milestone=" + milestone.id, title: milestone.title}, milestone.title) : "none"),
-     pageFact("Repository", h("a", {href: "/runs?" + params({repo: issue.repo}), title: issue.repo || issuePlace(issue)}, issue.repo || issuePlace(issue))),
-     pageFact("Holder", issue.lock ? agentCell(workspaceAgent(issue.lock)) : "none"),
-     pageFact("Created", h("time", {datetime: issue.created_at, title: fullTime(issue.created_at)}, time(issue.created_at))), pageFact("Updated", h("time", {datetime: issue.updated_at, title: fullTime(issue.updated_at)}, time(issue.updated_at)))])),
-   h("p", {class: "issue-meta muted"}, (issue.kind === "ci" ? "CI" : issue.kind) + " · " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")));
+  };
+  await Promise.all([metadata, runs()]);
  };
 }
 

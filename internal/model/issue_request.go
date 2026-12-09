@@ -66,6 +66,7 @@ func (v IssuePatch) Validate() error {
 // older issues and After to newer ones, by issue ID. Empty selectors and zero
 // limits take the service defaults.
 type IssueFilter struct {
+	ExcludeStale       bool            `json:"exclude_stale,omitempty"`
 	Workspace          bool            `json:"-"`
 	WorkspaceMilestone int64           `json:"-"`
 	Unassigned         bool            `json:"-"`

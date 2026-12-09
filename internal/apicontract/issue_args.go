@@ -44,6 +44,7 @@ type IssueGetManyArgs struct {
 }
 
 type IssueListArgs struct {
+	ExcludeStale       bool     `json:"exclude_stale,omitempty" desc:"Exclude rows that are stale." sensitive:"false" position:"0"`
 	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"With workspace: progress of this milestone only." min:"0" sensitive:"false" position:"0"`
 	Workspace          bool     `json:"workspace,omitempty" desc:"Add milestone progress; omit milestone rows." sensitive:"false" position:"0"`
 	Unassigned         bool     `json:"unassigned,omitempty" desc:"Only issues without a milestone." sensitive:"false" position:"0"`
@@ -57,7 +58,7 @@ type IssueListArgs struct {
 	Limit              int      `json:"limit,omitempty" desc:"Page size; continue with the returned cursor." min:"1" max:"50" sensitive:"false" position:"0"`
 	Query              string   `json:"query,omitempty" desc:"Search the authorized issue metadata before pagination." sensitive:"false" position:"0"`
 	Repo               string   `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
-	Stale              bool     `json:"stale,omitempty" desc:"List only open issues left unchanged for their whole stale window." sensitive:"false" position:"0"`
+	Stale              bool     `json:"stale,omitempty" desc:"List open issues unchanged for their full stale window." sensitive:"false" position:"0"`
 	StaleAfter         string   `json:"stale_after,omitempty" desc:"General stale window for issue observations." sensitive:"false" position:"0"`
 	State              string   `json:"state,omitempty" desc:"Choose the state used by this operation; omit it to use the service policy." sensitive:"false" position:"0"`
 	WorkStatus         string   `json:"work_status,omitempty" desc:"todo, active, waiting, review, landed or released; the last two are observed delivery." sensitive:"false" position:"0"`

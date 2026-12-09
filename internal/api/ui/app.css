@@ -396,12 +396,11 @@ a.repo-group .chevron { visibility: hidden; }
 #upstream-options:focus { outline: none; }
 #upstream-options input { flex: none; }
 .upstream-actions { display: flex; gap: 6px; padding: 2px 8px 6px; }
-@media (min-width: 760px) and (max-width: 1199px) { header { flex-wrap: wrap; padding-block: 8px; } nav { order: 3; flex-basis: 100%; } }
 @media (max-width: 759px) { #upstream-toggle { padding-inline: 6px; font-size: 11px; } header { gap: 6px; } header > button { padding-inline: 6px; } }
 
 .assist-banner { color: var(--muted); }
 .assist-log-mark { margin-right: .4em; }
-/* Shared header geometry follows the issue prototype; whole controls wrap below desktop. */
+/* Shared header controls fit one desktop row and two phone rows. */
 header { gap: 18px; }
 header nav { flex: none; align-self: stretch; gap: 2px; }
 header nav a { height: auto; min-width: 0; padding: 0 14px; border: 0; border-radius: 0; font-size: 13px; }
@@ -419,12 +418,32 @@ header nav a:hover { background: var(--panel2); }
 @media (min-width: 760px) {
  :root:not([data-theme="mono"], [data-theme="color"]) .brand { flex: 0 0 214px; margin-right: 0; }
 }
-@media (max-width: 760px) {
- header nav { flex: 1 1 100%; }
- header nav a { height: 30px; }
- #upstream-options { left: 0; right: auto; }
- #header-jump { flex: 1 1 100%; min-width: 0; }
- .jump-list { min-width: 0; }
+@media (min-width: 1000px) and (max-width: 1199px) {
+ header { gap: 8px; padding-inline: 12px; }
+ :root:not([data-theme="mono"], [data-theme="color"]) header .brand { flex: 0 0 auto; }
+ header nav a { padding-inline: 8px; font-size: 12px; }
+ header > button, #upstream-toggle { padding-inline: 6px; }
+ .server-name { display: none; }
+}
+@media (max-width: 999px) {
+ header { display: grid; grid-template-columns: minmax(44px, 1fr) 8px max-content max-content max-content; gap: 4px 3px; padding: 4px 8px 8px; }
+ header .brand { grid-column: 1; grid-row: 1; font-size: 13px; }
+ header .brand .logo { display: none; }
+ header nav { grid-column: 2 / -1; grid-row: 1; order: 0; }
+ header nav a, :root[data-theme] header nav a { flex: 1 0 auto; height: 40px; padding-inline: 5px; font-size: 11px; letter-spacing: 0; }
+ #header-jump { grid-column: 1; grid-row: 2; min-width: 0; margin: 0; }
+ #server { grid-column: 2; grid-row: 2; position: relative; }
+ #server .server-name, #server .ver { display: none; }
+ #server .slot { position: absolute; inset: -12px -8px; }
+ #server .reload { font-size: 0; }
+ #upstream-picker { grid-column: 3; grid-row: 2; }
+ #theme { grid-column: 4; grid-row: 2; }
+ #signout { grid-column: 5; grid-row: 2; }
+ #theme, #signout, #upstream-toggle { padding-inline: 5px; font-size: 10px; letter-spacing: 0; }
+ #upstream-options { left: 0; right: auto; width: 180px; }
+ .jump-list { min-width: min(360px, calc(100vw - 16px)); }
+ .jump input { padding-right: 8px; }
+ .jump kbd { display: none; }
 }
 @media (max-width: 759px) { .server .reload { font-size: 0; } }
 

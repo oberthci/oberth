@@ -4,9 +4,9 @@ import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 export async function issueViews(client) {
  const fixture=workspaceFixture();fixture.milestones[0].title='G11';fixture.milestones[1].title='G2';fixture.milestones[2].title='G1';
  fixture.issues[0].work_status='active';fixture.issues[0].stale=true;
- fixture.milestones[0].counts.stale++;fixture.milestones[1].counts.stale++;
+ fixture.milestones[0].counts.stale++;fixture.milestones[1].counts.stale++;fixture.milestones[0].counts.stale_active++;fixture.milestones[1].counts.stale_active++;
  fixture.milestones[0].counts.active++;fixture.milestones[0].counts.todo--;fixture.milestones[1].counts.active++;fixture.milestones[1].counts.todo--;
- fixture.counts.active++;fixture.counts.todo--;fixture.counts.stale++;
+ fixture.counts.active++;fixture.counts.todo--;fixture.counts.stale++;fixture.counts.stale_active++;
  fixture.issues[6].work_status='review';fixture.counts.todo--;fixture.counts.review=1;fixture.milestones[0].counts.todo--;fixture.milestones[0].counts.review=1;fixture.milestones[3].counts.todo--;fixture.milestones[3].counts.review=1;
  fixture.issues[3].work_status='waiting';fixture.milestones[0].counts.todo--;fixture.milestones[2].counts.todo--;fixture.counts.todo--;fixture.counts.waiting=1;fixture.milestones[0].counts.waiting=1;fixture.milestones[2].counts.waiting=1;
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];

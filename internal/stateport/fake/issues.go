@@ -279,7 +279,7 @@ func issueSelected(v model.Issue, q model.IssueFilter) bool {
 	if q.State != "" && q.State != "all" && q.State != string(v.State) {
 		return false
 	}
-	return (q.WorkStatus == "" || q.WorkStatus == issueStatus(v)) && (!q.Stale || v.Stale)
+	return (q.WorkStatus == "" || q.WorkStatus == issueStatus(v)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale)
 }
 
 func patchIssue(v model.Issue, p model.IssuePatch) model.Issue {
