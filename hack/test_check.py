@@ -159,6 +159,7 @@ elif "parity.py" in " ".join(args): stage = "parity"
 elif "hack/plans" in args: stage = "plans"
 elif "test_check*.py" in args: stage = "check-tests"
 elif "hack/guards/run.py" in args: stage = "guards"
+elif "test_ui.py" in args and not os.environ.get("OBERTH_CLI"): stage = "ui-units"
 elif "test_docs.py" in args and not os.environ.get("OBERTH_CLI"): stage = "docs-symbols"
 elif "hack/check_go.py" in args: stage = "go"
 elif "ui" in args: stage = "ui"
@@ -420,8 +421,8 @@ class CheckFlow(unittest.TestCase):
         result, events = self.probe()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         stages = [event["stage"] for event in events]
-        self.assertEqual(["parity", "plans", "check-tests", "vet", "vet", "vet", "vet", "lint", "guards", "docs-symbols", "examples"], stages[:11])
-        self.assertCountEqual(["product", "store", "go", "ui", *(["python"] * 7)], stages[11:])
+        self.assertEqual(["parity", "plans", "check-tests", "vet", "vet", "vet", "vet", "lint", "guards", "ui-units", "docs-symbols", "examples"], stages[:12])
+        self.assertCountEqual(["product", "store", "go", "ui", *(["python"] * 7)], stages[12:])
         self.assertIn(["-I", "-m", "unittest", "discover", "-s", "hack/train", "-p", "test_*.py"],
                       [event["args"] for event in events])
         self.assertIn("check-clock: total=", result.stdout)
@@ -436,12 +437,12 @@ class CheckFlow(unittest.TestCase):
         self.assertTrue(all("-p=3" in event["GOFLAGS"] for event in events))
 
     def test_any_gate_or_lane_failure_fails_check(self):
-        for stage in ("parity", "plans", "check-tests", "vet", "lint", "guards", "docs-symbols", "examples", "product", "go", "python", "ui"):
+        for stage in ("parity", "plans", "check-tests", "vet", "lint", "guards", "ui-units", "docs-symbols", "examples", "product", "go", "python", "ui"):
             with self.subTest(stage=stage):
                 result, events = self.probe(stage)
                 self.assertEqual(19, result.returncode, result.stdout + result.stderr)
                 stages = [event["stage"] for event in events]
-                if stage in ("parity", "plans", "check-tests", "vet", "lint", "guards", "docs-symbols", "examples", "product"):
+                if stage in ("parity", "plans", "check-tests", "vet", "lint", "guards", "ui-units", "docs-symbols", "examples", "product"):
                     self.assertNotIn("go", stages)
                     self.assertNotIn("python", stages)
                     self.assertNotIn("ui", stages)
@@ -488,8 +489,8 @@ class CheckSpeed(unittest.TestCase):
         for event in events:
             if event["stage"] in ("store", "go", "python"):
                 self.assertEqual(product, event["OBERTH_CLI"])
-            if event["stage"] == "docs-symbols":
-                self.assertEqual("", event["OBERTH_CLI"], "guard docs precede the shared CLI build")
+            if event["stage"] in ("ui-units", "docs-symbols"):
+                self.assertEqual("", event["OBERTH_CLI"], "guard UI units and docs precede the shared CLI build")
         self.assertFalse(Path(product).exists(), "product survived check cleanup")
 
     def test_lint_cache_survives_worktrees_and_tracks_tool_versions(self):
