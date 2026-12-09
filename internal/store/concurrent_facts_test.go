@@ -77,10 +77,9 @@ func TestSecondCASMethodsAcrossHandles(t *testing.T) {
 	requireOK(t, err)
 }
 
-// The review's reader/writer stress case uses fewer iterations here so the
-// deterministic regression remains suitable for the normal race gate.
+// Sixteen workers exercise two handles within the caller's operation budget.
+// Keep the fixture isolated; the workers provide its concurrency.
 func TestSecondParallelReadersWriters(t *testing.T) {
-	t.Parallel()
 	synctest.Test(t, parallelReadersWriters)
 }
 
