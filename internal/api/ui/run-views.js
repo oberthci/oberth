@@ -8,6 +8,8 @@ async function runsScreen(view) {
  const tabs = h("div"), rows = h("div", {class: "runs"}), scope = h("div", {class: "run-scope"});
  const side = h("aside", {class: "milestones run-side", "aria-label": "Repositories"});
  main.append(h("div", {class: "workspace runs-workspace"}, h("section", {class: "list-panel"}, tabs, scope, rows), side));
+ // Discover repository names alongside the first reads, so route() starts the live wait without one more serial read.
+ view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
   const base = {repo: query.get("repo"), ref: query.get("ref"), by_repo: true};
   const all = await get("/api/runs/counts?" + upstreamParams(base), signal);
@@ -15,7 +17,7 @@ async function runsScreen(view) {
   const [today, held, repos] = await Promise.all([
    get("/api/runs/counts?" + upstreamParams({...base, since}), signal),
    get("/api/runs/counts?" + upstreamParams({...base, held: true}), signal),
-   get("/api/repos?archived=include&recent_runs=true", signal)]);
+   get("/api/repos?archived=include&recent_runs=true", signal), view.discovery]);
   if (signal.aborted) return;
   const executing = Math.max(0, runViewCount(all, "running") - runViewCount(held, "running"));
   const key = query.get("view") || (executing ? "running" : held.held ? "held" : "all");

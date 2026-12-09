@@ -76,8 +76,12 @@ export async function runViews(client) {
   }finally{window.fetch=original;}
  })()`);
  check(behavior.held.startsWith('Held for a fix')&&behavior.all.startsWith('All runs')&&behavior.zeroTag==='SPAN'&&behavior.disabled==='true','zero/default rule broken '+JSON.stringify(behavior));
+ // The live wait starts right after the list read, with no serial read in between, so no update is missed during the initial load.
+ await client.loaded('/runs?view=all','.runs a.row');
+ const liveStart=await deadline('runs live wait',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{const paths=uiFetches.map(request=>request.path),at=paths.indexOf('/api/events/wait');if(at<0)return setTimeout(test,5);resolve({before:paths[at-1],paths});};test();})`));
+ check(liveStart.before==='/api/runs','runs live wait starts after a serial read '+JSON.stringify(liveStart));
  const reads=await runPageReads(client),clock=await runDurationClock(client);
- return {results,behavior,reads,clock};
+ return {results,behavior,reads,clock,liveStart};
 }
 
 async function captureView(client) {
