@@ -29,6 +29,7 @@ type LiveHold struct {
 	CommandDurationMS   int64        `json:"-"`
 	OriginalExit        int          `json:"-"`
 	State               string       `json:"-"`
+	ReadinessError      error        `json:"-"`
 	Results             []HoldResult `json:"-"`
 	PodName             string       `json:"pod_name"`
 	RemainingMS         int64        `json:"remaining_ms,omitempty"`

@@ -254,6 +254,9 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 	if err := e.holdCycleReadiness(ctx, b, *h); err != nil {
 		return nil, err
 	}
+	if h.ReadinessError != nil {
+		return nil, h.ReadinessError
+	}
 	w, err := e.unpackedHold(ctx, b)
 	if err != nil {
 		return nil, err

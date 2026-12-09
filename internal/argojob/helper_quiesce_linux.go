@@ -162,14 +162,15 @@ func holdProcessAlive(ctx context.Context, proc *os.File, pid int) (string, erro
 }
 
 func holdLiveTasks(ctx context.Context, proc *os.File, pid int) (bool, error) {
+	path := fmt.Sprintf("%s/%d/task", proc.Name(), pid)
 	fd, err := syscall.Openat(int(proc.Fd()), fmt.Sprintf("%d/task", pid), os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if holdProcessGone(err) {
 		return false, nil
 	}
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("open %s (euid=%d): %w", path, os.Geteuid(), err)
 	}
-	tasks := os.NewFile(uintptr(fd), "process tasks")
+	tasks := os.NewFile(uintptr(fd), path)
 	defer tasks.Close()
 	for {
 		if err := ctx.Err(); err != nil {
@@ -217,9 +218,9 @@ func holdProcessStat(proc *os.File, pid int) (string, int, error) {
 func holdProcessRecord(proc *os.File, path string, pid int) (string, int, error) {
 	fd, err := syscall.Openat(int(proc.Fd()), path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return "", 0, err
+		return "", 0, fmt.Errorf("open %s/%s (euid=%d): %w", proc.Name(), path, os.Geteuid(), err)
 	}
-	f := os.NewFile(uintptr(fd), "process stat")
+	f := os.NewFile(uintptr(fd), proc.Name()+"/"+path)
 	defer f.Close()
 	var filesystem syscall.Statfs_t
 	if syscall.Fstatfs(fd, &filesystem) != nil || filesystem.Type != procFilesystem {

@@ -76,6 +76,10 @@ func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
 		if len(o.results) > 0 {
 			f.Reason = "fix command failed"
 		}
+		if o.closing && o.rerunRefusal != nil {
+			f.Refusal, f.Reason, f.Detail = o.rerunRefusal.Refusal, o.rerunRefusal.Reason, o.rerunRefusal.Detail
+			f.Remedy = model.HoldAbandonRemedy
+		}
 	}
 	return f
 }

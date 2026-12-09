@@ -212,6 +212,8 @@ func (e *Executor) queryHoldStatus(ctx context.Context, h *model.LiveHold) error
 	h.Generation, h.State, h.Results, h.OriginalExit = status.Generation, status.Type, status.Results, status.OriginalExit
 	h.TTLPaused = status.TTLPaused
 	h.CommandDurationMS = min(max(0, status.CommandDurationMS), admissioncontract.MaxHoldTTL.Milliseconds())
+	status.Type = "refused"
+	h.ReadinessError = holdActionError(holdInputRefusal(status, *h, status.OperationID))
 	return nil
 }
 

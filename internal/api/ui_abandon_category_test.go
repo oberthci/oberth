@@ -62,6 +62,17 @@ for(const category of [null,'','outside-container','logs','refused','deadline','
 }`)
 }
 
+func TestUIFrozenHoldShowsRemedy(t *testing.T) {
+	runUIActionContract(t, `
+const view=reset(),hold={step:'build',actionable:false,reason:'hold process scan unavailable',detail:'open /proc/42/stat (euid=1000): permission denied',remedy:'Abandon the hold; this run cannot resume in place.'};
+const region=runActions(view,run,[],[hold]);
+const text=region.children.find(node=>node.tag==='span').children.join('');
+for(const value of [hold.reason,hold.detail,hold.remedy])assert(text.includes(value),'hold state or remedy missing: '+value);
+assert(region.children.filter(node=>node.label==='Release').length===1,'unactionable hold lost abandonment');
+assert(!region.children.some(node=>['Resume','Exec'].includes(node.label)),'unsafe action advertised');
+`)
+}
+
 func TestUIActionConfirmationScopes(t *testing.T) {
 	runUIActionContract(t, `
 for(const allow of [false,true]){

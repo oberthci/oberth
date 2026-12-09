@@ -79,6 +79,38 @@ func TestFinishedExecResumeKeepsCleanupDiagnosis(t *testing.T) {
 	}
 }
 
+func TestFrozenHoldScanFailureStatus(t *testing.T) {
+	clock := newHoldTestClock()
+	r := holdRuntime{now: clock.Now, env: func(string) string { return "" }, quiesce: func(ctx context.Context) error {
+		return sweepHoldProcesses(ctx, func(context.Context) (string, error) { return "", syscall.EACCES })
+	}}
+	o := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute}, 7)
+	defer o.close()
+	o.mu.Lock()
+	o.stopLocked()
+	o.captured = true
+	o.unlock()
+	request := fixRequest(1, "resume")
+	_, refused, _, _ := o.admit(t.Context(), request)
+	if refused.Type != "refused" || refused.Reason != "hold process scan unavailable" || !strings.Contains(refused.Detail, "permission denied") || len(o.dispatch) != 0 {
+		t.Fatal("scan permission failure lost its cause or dispatched", refused)
+	}
+	_, status, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
+	if status.Type != "held" || status.Refusal != refused.Refusal || status.Reason != refused.Reason || status.Detail != refused.Detail || status.Remedy != model.HoldAbandonRemedy || status.Generation != 1 || status.RemainingMS <= 0 {
+		t.Fatal("frozen hold status hid the failed scan", status, refused)
+	}
+	// The exact dispatch receipt must remain available after a lost reply.
+	request.Op = "status"
+	_, receipt, _, _ := o.admit(t.Context(), request)
+	if receipt.Type != refused.Type || receipt.OperationID != refused.OperationID || receipt.Refusal != refused.Refusal || receipt.Detail != refused.Detail {
+		t.Fatal("scan receipt changed", receipt, refused)
+	}
+	_, frame, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "abandon", Op: "release"})
+	if frame.Type != "closed" {
+		t.Fatal("frozen hold could not be abandoned", frame)
+	}
+}
+
 func checkFinishedExecResumeDiagnosis(t *testing.T, reason string) {
 	t.Helper()
 	o, path, _ := testHoldOwner(t)
