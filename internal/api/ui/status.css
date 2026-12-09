@@ -17,6 +17,10 @@
 .server-facts .fact-value { white-space: nowrap; }
 .server-facts { overflow-x: auto; }
 .server-scope { font-size: 11px; margin: 10px 0; }
+.server-workspace .list-panel > details { padding: 8px 12px; font-size: 12px; }
+.server-workspace .list-panel > details > pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.page-side .has-remedy { border-bottom-color: transparent; }
+.page-side .part-remedy { grid-column: 1 / -1; margin: 0; padding: 0 12px 8px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; white-space: normal; }
 .server-workspace .effective-settings { margin-top: 16px; }
 .settings-table { grid-template-columns: minmax(10rem, 1fr) minmax(0, 1.4fr) 5.5rem; width: 100%; font-size: 12px; }
 .setting-row.head { background: var(--panel2); color: var(--muted); font-weight: 600; }

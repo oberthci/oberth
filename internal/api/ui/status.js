@@ -35,11 +35,14 @@ function statusScreen(view) {
    ["Repositories", number(repositories.repositories.length) + " visible, " + number(new Set(repositories.repositories.map(repo => upstreamOf(repo.repo))).size) + " upstreams"],
    ["Runs today", number(counts.total) + ", " + number(counts.failed) + " failed"], ["Agents online", presence.agents ? number(presence.agents.count) : "unknown"],
    ["Fix-resume, last 24h", number(totals.run_count) + " runs, " + number(totals.resumes) + " resumes, " + saved + (stats.partial ? " (partial)" : "")]];
+  view.serverDetail = detail(status.detail, view.serverDetail?.open);
   details.replaceChildren(h("summary", {}, "Fix-resume details · last 24h"), h("p", {}, "All authorized repositories; independent of the upstream picker."), ...holdStatsRows(stats));
   region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
-   h("div", {class: "server-facts"}, general.map(([name, value]) => pageFact(name, value)))),
+   h("div", {class: "server-facts"}, general.map(([name, value]) => pageFact(name, value))), view.serverDetail),
    h("p", {class: "server-scope muted"}, "All authorized repositories"), window.OberthStatus.settings(h, status), details),
-   pageSide("Server parts", parts.map(part => h("div", {class: "row ms-row"}, h("span", {class: "ms-name", title: part.name}, part.name), h("span", {class: part.ready ? "passed" : "failed", title: [part.display_reason, part.remedy].filter(Boolean).join(". ")}, part.ready ? "ready" : part.display_reason || "not ready"))), bad.length ? number(bad.length) + " not ready" : "all ready"));
+   pageSide("Server parts", parts.flatMap(part => [h("div", {class: "row ms-row" + (!part.ready && part.remedy ? " has-remedy" : "")}, h("span", {class: "ms-name", title: part.name}, part.name), h("span", {class: part.ready ? "passed" : "failed"}, part.ready ? "ready" : part.display_reason || "not ready")),
+    // What to do stays on screen under the part's one-line row, not in a hover title.
+    !part.ready && part.remedy ? h("p", {class: "part-remedy"}, part.remedy) : null]), bad.length ? number(bad.length) + " not ready" : "all ready"));
  };
 }
 function holdStatsRows(stats) {

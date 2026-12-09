@@ -60,13 +60,41 @@ export async function pagesDesign(client) {
   await writeFile(`${client.artifacts}/${view}-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));
   results.push({view,width,theme,...metrics});
  }
+ // A part that is not ready shows what to do under its one-line row, and the server detail sits behind a Detail disclosure.
+ const notReady=[];
+ for(const width of [1440,400]) {
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+ await client.loaded('/status','.setting-row');
+ const state=await client.evaluate(`(async()=>{
+  const original=fetch;
+  window.fetch=async(path,options)=>{
+   const response=await original(path,options);if(new URL(path,location.href).pathname!=='/api/status')return response;
+   const status=await response.json();
+   Object.assign(status,{ready:false,display_reason:'1 part not ready',detail:'store probe: dial tcp 10.0.0.9:5432: connection refused'});
+   status.parts=[{name:status.parts?.[0]?.name||'store',ready:false,display_reason:'store unreachable',remedy:'Check the store pod, then reload this page.'},...(status.parts||[]).slice(1)];
+   return new Response(JSON.stringify(status));
+  };
+  const disclosure=()=>[...main.querySelectorAll('details')].find(node=>node.querySelector(':scope > summary')?.textContent==='Detail');
+  // An open Detail stays open across a live refresh.
+  try {await screen.reading;await screen.read();if(disclosure())disclosure().open=true;await screen.read();} finally {window.fetch=original;}
+  const remedy=document.querySelector('[aria-label="Server parts"] .part-remedy'),row=remedy?.previousElementSibling;
+  return {remedy:remedy?.textContent,visible:remedy?.checkVisibility(),row:row?.textContent,rowHeight:row?.getBoundingClientRect().height,detail:disclosure()?.querySelector('pre')?.textContent,detailOpen:disclosure()?.open,pageWidth:document.documentElement.scrollWidth,width:innerWidth};
+ })()`);
+ check(state.remedy==='Check the store pod, then reload this page.'&&state.visible&&state.row?.endsWith('store unreachable')&&state.rowHeight<=44
+  &&state.detail?.includes('connection refused')&&state.detailOpen&&state.pageWidth<=state.width,'not-ready part lost its remedy or the server detail '+JSON.stringify(state));
+ await strayText(client,{view:'status-not-ready',width});
+ await cellOverlap(client,{view:'status-not-ready',width});
+ const shot=await client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.max(1000,await client.evaluate('document.documentElement.scrollHeight')),scale:1}});
+ await writeFile(`${client.artifacts}/status-not-ready-${width}.png`,Buffer.from(shot.data,'base64'));
+ notReady.push(state);
+ }
  // The Status overview must remain independent of the global upstream picker.
  await client.loaded('/status?upstreams=','.setting-row');
  const scope=await client.evaluate(`({repos:[...document.querySelectorAll('.server-facts .row')].find(row=>row.textContent.startsWith('Repositories')).textContent,requests:uiFetches.map(r=>r.path)})`);
  check(scope.repos.includes('3 visible')&&scope.requests.includes('/api/runs/hold-stats')===false,'status scope changed with picker');
- await writeFile(client.artifacts+'/pages-metrics.json',JSON.stringify({results,scope},null,2)+'\n');
+ await writeFile(client.artifacts+'/pages-metrics.json',JSON.stringify({results,notReady,scope},null,2)+'\n');
  await client.loaded('/runs?upstreams=*','#main');
  await client.evaluate(`theme('auto')`);
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
- return {captures:results.length,rows:results.reduce((n,r)=>n+r.rows.length,0),scope};
+ return {captures:results.length,rows:results.reduce((n,r)=>n+r.rows.length,0),notReady,scope};
 }
