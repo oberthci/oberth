@@ -197,31 +197,8 @@ func upstreamOf(repo string) string {
 
 func (s *Store) renewIssueLease(ctx context.Context, tx *sql.Tx, issue model.Issue) error {
 	session := issue.Lock.Session()
-	rows, err := tx.QueryContext(ctx, `SELECT issue_id FROM issue_leases WHERE released=0 AND observed=1 AND agent=? AND host=?`, session.Agent, session.Host)
-	if err != nil {
-		return databaseError(err)
-	}
-	ids := []int64{}
-	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
-		var id int64
-		if e := rows.Scan(&id); e != nil {
-			return e
-		}
-		ids = append(ids, id)
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if id == issue.ID {
-			continue
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE issue_leases SET value=json_set(value,'$.expires_at',?,'$.lease_session',?) WHERE issue_id=?`, issue.Lock.ExpiresAt.UTC().Format(time.RFC3339Nano), issue.Lock.SessionRef, id); err != nil {
-			return databaseError(err)
-		}
-	}
-	return nil
+	_, err := tx.ExecContext(ctx, `UPDATE issue_leases SET value=json_set(value,'$.expires_at',?,'$.lease_session',?) WHERE released=0 AND observed=1 AND agent=? AND host=? AND issue_id!=?`, issue.Lock.ExpiresAt.UTC().Format(time.RFC3339Nano), issue.Lock.SessionRef, session.Agent, session.Host, issue.ID)
+	return databaseError(err)
 }
 
 // The existing selection/totals machinery consumes the same working and stale
