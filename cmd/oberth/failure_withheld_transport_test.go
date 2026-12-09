@@ -7,12 +7,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
-	"github.com/oberthci/oberth/internal/service"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -30,7 +30,7 @@ func TestCapturedFailureGuidanceAcrossTransports(t *testing.T) {
 		{"exit-only", "Error", "", 1, "", false},
 		{"terminal-conditions", "Error", "", 1, "PodFailed", false},
 		{"completed-conditions", "Error", "", 1, "PodCompleted", false},
-		{"walk-events", "Error", "", 1, "PodCompleted", true},
+		{"walk-events", "Error", "", 1, "ContainersNotReady", false},
 		{"oom", "OOMKilled", "memory cgroup exceeded RAW_SENTINEL", 137, "PodCompleted", true},
 		{"evicted", "Error", "", 137, "PodCompleted", true},
 	} {
@@ -49,51 +49,43 @@ func (tc capturedFailureCase) check(t *testing.T) {
 		n.Message = "main: OOMKilled (exit code 137): " + tc.message
 	}
 	w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, wf.Nodes{n.ID: n}
-	p.Status.Phase = core.PodFailed
-	p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{Reason: tc.reason, ExitCode: tc.code, Message: tc.message}}}}
-	if tc.conditionReason != "" {
-		p.Status.Conditions = []core.PodCondition{
-			{Type: core.PodReady, Status: core.ConditionFalse, Reason: tc.conditionReason},
-			{Type: core.ContainersReady, Status: core.ConditionFalse, Reason: tc.conditionReason},
-		}
-	}
-	if tc.name == "evicted" {
-		p.Status.Reason, p.Status.Message = "Evicted", "node memory below threshold RAW_SENTINEL"
-	}
-	var events []core.Event
-	if tc.name == "walk-events" {
-		for _, reason := range []string{"WorkflowRunning", "WorkflowNodeRunning", "WorkflowNodeFailed", "WorkflowFailed"} {
-			events = append(events, core.Event{ObjectMeta: meta.ObjectMeta{Namespace: w.Namespace}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: w.Namespace, UID: w.UID}, Reason: reason, Message: "native event RAW_SENTINEL"})
-		}
-		for _, reason := range []string{"Scheduled", "Pulled", "Created", "Started"} {
-			events = append(events, core.Event{ObjectMeta: meta.ObjectMeta{Namespace: p.Namespace}, InvolvedObject: core.ObjectReference{Kind: "Pod", Namespace: p.Namespace, UID: p.UID}, Reason: reason, Message: "native event RAW_SENTINEL"})
-		}
-	}
-	out, err := argojob.Project(t.Context(), argojob.Projection{Plan: run.Admission.Plan, Workflow: w, Pods: []*core.Pod{p}, Events: events})
+	tc.preparePod(p)
+
+	out, err := argojob.Project(t.Context(), argojob.Projection{Plan: run.Admission.Plan, Workflow: w, Pods: []*core.Pod{p}, Events: tc.events(w, n, p)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tc.name == "walk-events" && len(out.Diagnostic.FailureFacts) != 9 {
-		t.Fatal("fixture did not capture eight event facts and an exit", out.Diagnostic)
+	if tc.name == "walk-events" && len(out.Diagnostic.FailureFacts) != 10 {
+		t.Fatal("fixture did not capture nine event facts and an exit", out.Diagnostic)
 	}
 	saveReaderStep(t, reader, run, out.Steps[0])
 	reader.finishCapturedPod(t, run, w, out)
 	svc := failedMainLogService(t, reader)
 	upstream, _, _ := strings.Cut(run.Repo, "/")
 	caller := apicontract.Caller{Actor: actor.Actor{Identity: "reader", AuthMethod: "bearer", Scope: []string{upstream}}, CredentialID: "credential"}
-	tc.checkTransports(t, svc, caller, run.ID)
+	app, _, _ := fixtureCaller(t, svc.Bindings(), caller)
+	checkFailureTransports(t, app, run.ID, tc.checkGuidance)
 
 	caller.Actor.Admin = true
+	t.Run("admin", func(t *testing.T) {
+		app, _, _ := fixtureCaller(t, svc.Bindings(), caller)
+		checkFailureTransports(t, app, run.ID, func(t *testing.T, data string) {
+			t.Helper()
+			if !strings.Contains(data, "Container main: "+tc.reason+" exit ") || strings.Contains(data, "detail withheld:") || strings.Contains(data, "read the step log") {
+				t.Error("admin evidence or guidance changed")
+			}
+		})
+	})
 	raw := readCapturedFailure(t, svc, caller, run.ID)
-	if !strings.Contains(raw.Steps[0].Detail, out.Steps[0].Diagnostic.Evidence) {
+	if !strings.HasSuffix(raw.Detail, "Failure evidence:\n"+out.Diagnostic.Evidence) || !strings.HasSuffix(raw.Steps[0].Detail, "Failure evidence:\n"+out.Steps[0].Diagnostic.Evidence) || strings.Contains(raw.Detail, "detail withheld:") {
 		t.Error("admin evidence changed")
 	}
 }
 
-func (tc capturedFailureCase) checkTransports(t *testing.T, svc *service.Service, caller apicontract.Caller, id string) {
+func checkFailureTransports(t *testing.T, app application, id string, check func(*testing.T, string)) {
 	t.Helper()
-	app, output, diagnostic := fixtureCaller(t, svc.Bindings(), caller)
-	check := tc.checkGuidance
+	output, diagnostic := &bytes.Buffer{}, &bytes.Buffer{}
+	app.out, app.diagnostic = output, diagnostic
 	t.Run("CLI", func(t *testing.T) {
 		output.Reset()
 		if code := app.run(t.Context(), []string{"run", "get", id, "--detail"}); code != 0 {
@@ -177,4 +169,53 @@ func capturedFailureMCP(t *testing.T, app application, id, tool string) string {
 		t.Fatal(err, refused, string(body))
 	}
 	return string(payload)
+}
+
+func conditionMessage(reason string) string {
+	if reason == "ContainersNotReady" {
+		return "containers with unready status: [main]"
+	}
+	return ""
+}
+
+func (tc capturedFailureCase) preparePod(p *core.Pod) {
+	p.Status.Phase = core.PodFailed
+	p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", Image: "alpine:3.22", ImageID: "sha256:fixture", ContainerID: "containerd://fixture", RestartCount: 1,
+		State: core.ContainerState{Terminated: &core.ContainerStateTerminated{Reason: tc.reason, ExitCode: tc.code, Message: tc.message,
+			StartedAt: meta.NewTime(time.Unix(100, 0)), FinishedAt: meta.NewTime(time.Unix(101, 0))}}}}
+	if tc.conditionReason != "" {
+		p.Status.Conditions = []core.PodCondition{
+			{Type: core.PodReadyToStartContainers, Status: core.ConditionFalse},
+			{Type: core.PodScheduled, Status: core.ConditionTrue},
+			{Type: core.PodInitialized, Status: core.ConditionTrue},
+			{Type: core.PodReady, Status: core.ConditionFalse, Reason: tc.conditionReason, Message: conditionMessage(tc.conditionReason)},
+			{Type: core.ContainersReady, Status: core.ConditionFalse, Reason: tc.conditionReason, Message: conditionMessage(tc.conditionReason)},
+		}
+	}
+	if tc.name == "evicted" {
+		p.Status.Reason, p.Status.Message = "Evicted", "node memory below threshold RAW_SENTINEL"
+	}
+}
+
+func (tc capturedFailureCase) events(w *wf.Workflow, n wf.NodeStatus, p *core.Pod) []core.Event {
+	var events []core.Event
+	if tc.name == "walk-events" || tc.name == "oom" || tc.name == "evicted" {
+		for reason, message := range map[string]string{"WorkflowRunning": "Workflow Running", "WorkflowNodeRunning": "Running node main", "WorkflowNodeFailed": "Failed node " + n.Name + ": " + n.Message, "WorkflowFailed": n.Message} {
+			events = append(events, core.Event{ObjectMeta: meta.ObjectMeta{Namespace: w.Namespace}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: w.Namespace, UID: w.UID}, Reason: reason, Message: message})
+		}
+		for reason, message := range map[string]string{
+			"Scheduled": "Successfully assigned ci/build to worker",
+			"Pulled":    `Container image "alpine:3.22" already present on machine`,
+			"Created":   "Created container: main",
+			"Started":   "Started container main",
+			"BackOff":   "Back-off restarting failed container main in pod build_ci(own-pod)",
+		} {
+			eventType := core.EventTypeNormal
+			if reason == "BackOff" {
+				eventType = core.EventTypeWarning
+			}
+			events = append(events, core.Event{ObjectMeta: meta.ObjectMeta{Namespace: p.Namespace}, InvolvedObject: core.ObjectReference{Kind: "Pod", Namespace: p.Namespace, UID: p.UID}, Reason: reason, Type: eventType, Count: 1, FirstTimestamp: meta.NewTime(time.Unix(100, 0)), LastTimestamp: meta.NewTime(time.Unix(102, 0)), Message: message})
+		}
+	}
+	return events
 }
