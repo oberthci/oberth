@@ -96,9 +96,8 @@ func TestFrozenHoldScanFailureStatus(t *testing.T) {
 		t.Fatal("scan permission failure lost its cause or dispatched", refused)
 	}
 	_, status, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
-	if status.Type != "held" || status.Refusal != refused.Refusal || status.Reason != refused.Reason || status.Detail != refused.Detail || status.Remedy != model.HoldAbandonRemedy || status.Generation != 1 || status.RemainingMS <= 0 {
-		t.Fatal("frozen hold status hid the failed scan", status, refused)
-	}
+	assertFrozenScanStatus(t, status, refused)
+
 	// The exact dispatch receipt must remain available after a lost reply.
 	request.Op = "status"
 	_, receipt, _, _ := o.admit(t.Context(), request)
@@ -108,6 +107,13 @@ func TestFrozenHoldScanFailureStatus(t *testing.T) {
 	_, frame, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "abandon", Op: "release"})
 	if frame.Type != "closed" {
 		t.Fatal("frozen hold could not be abandoned", frame)
+	}
+}
+
+func assertFrozenScanStatus(t *testing.T, status, refused holdFrame) {
+	t.Helper()
+	if status.Type != "held" || status.Refusal != refused.Refusal || status.Reason != refused.Reason || status.Detail != refused.Detail || status.Remedy != model.HoldAbandonRemedy || status.Generation != 1 || status.RemainingMS <= 0 {
+		t.Fatal("frozen hold status hid the failed scan", status, refused)
 	}
 }
 
