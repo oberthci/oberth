@@ -23,13 +23,15 @@ async function runsScreen(view) {
   const key = query.get("view") || (executing ? "running" : held.held ? "held" : "all");
   const current = runViews.some(([name]) => name === key) ? key : "all";
   const counts = {...all, queued: 0, running: executing, failed: today.failed, passed: today.passed, held: held.held};
-  replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? all : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views")]);
-  replace(scope, ["repo", "ref"].filter(name => query.get(name)).map(name => h("span", {}, query.get(name) + " · ", h("a", {href: runViewURL(query, {[name]: null})}, "Show all"))));
   const page = await upstreamRuns({limit: 50, repo: base.repo, ref: base.ref, before: query.get("before"),
    view: ["running", "held"].includes(current) ? current : null,
    status: ["failed", "passed"].includes(current) ? current : null,
    since: ["failed", "passed"].includes(current) ? since : null}, signal);
   if (signal.aborted) return;
+  // Paint only after every read has answered: a failed read keeps the last whole
+  // paint (tabs, rows and side together) and the error shows in the notice.
+  replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? all : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views")]);
+  replace(scope, ["repo", "ref"].filter(name => query.get(name)).map(name => h("span", {}, query.get(name) + " · ", h("a", {href: runViewURL(query, {[name]: null})}, "Show all"))));
   view.jumpData = {runs: page.runs};
   const labels = shortNames(repos.repositories.map(repo => repo.repo));
   replace(rows, page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["STATUS", "REPOSITORY", "BRANCH", "STARTED", "MESSAGE"].map(word => h("span", {}, word))),

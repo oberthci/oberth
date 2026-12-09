@@ -56,6 +56,21 @@ export async function runViews(client) {
  await client.loaded('/runs','.runs a.row');
  const metadata=await client.evaluate(`(async()=>{const original=fetch;window.fetch=async(path,options)=>{const response=await original(path,options);if(!String(path).startsWith('/api/runs?'))return response;const page=await response.json();page.runs=page.runs.slice(0,1);return new Response(JSON.stringify(page));};try{await screen.read();return {rows:document.querySelectorAll('.runs a.row').length,count:document.querySelector('.ltab.running b').textContent,repos:document.querySelectorAll('.run-side > a').length};}finally{window.fetch=original;}})()`);
  check(metadata.rows===1&&metadata.count==='2'&&metadata.repos===2,'whole-view metadata came from one page '+JSON.stringify(metadata));
+ // A refused list read leaves the last whole paint: new counts never go over old rows.
+ await client.loaded('/runs?view=all','.runs a.row');
+ const refused=await client.evaluate(`(async()=>{
+  const original=fetch,paint=()=>({tabs:[...document.querySelectorAll('[aria-label="Run views"] .ltab')].map(tab=>tab.textContent),rows:document.querySelectorAll('.runs a.row').length,side:document.querySelector('.run-side').textContent});
+  await screen.reading;const before=paint();
+  window.fetch=async(path,options)=>{
+   const url=new URL(path,location.href);
+   if(url.pathname==='/api/runs')return new Response(JSON.stringify({reason:'run list refused',remedy:'Try again.'}),{status:409,headers:{'Content-Type':'application/json'}});
+   const response=await original(path,options);if(url.pathname!=='/api/runs/counts')return response;
+   const data=await response.json();data.passed+=7;return new Response(JSON.stringify(data));
+  };
+  try {await refresh(screen);} finally {window.fetch=original;}
+  return {before,after:paint(),notice:document.querySelector('#notice').textContent};
+ })()`);
+ check(JSON.stringify(refused.before)===JSON.stringify(refused.after)&&refused.notice.includes('run list refused'),'Runs half-painted after a refused list read '+JSON.stringify(refused));
  await client.loaded('/runs/22222222','.steps a.row');
  const rerun=await client.evaluate(`(async()=>{const original=fetch,calls=[];window.fetch=(path,options)=>{if(path==='/mcp'&&JSON.parse(options.body).params.name==='run_rerun')calls.push(JSON.parse(options.body).params.arguments);return original(path,options);};try{[...document.querySelectorAll('main button')].find(button=>button.textContent==='Rerun and hold failed step').click();await new Promise(resolve=>{const test=()=>{if(location.pathname.startsWith('/runs/55555555'))resolve();else requestAnimationFrame(test);};test();});return calls;}finally{window.fetch=original;}})()`);
  check(rerun.length===1&&rerun[0].assist===true&&rerun[0].id.startsWith('22222222'),'assisted rerun did not submit one typed request '+JSON.stringify(rerun));
@@ -110,7 +125,7 @@ export async function runViews(client) {
  const liveStart=await deadline('runs live wait',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{const paths=uiFetches.map(request=>request.path),at=paths.indexOf('/api/events/wait');if(at<0)return setTimeout(test,5);resolve({before:paths[at-1],paths});};test();})`));
  check(liveStart.before==='/api/runs','runs live wait starts after a serial read '+JSON.stringify(liveStart));
  const reads=await runPageReads(client),clock=await runDurationClock(client);
- return {results,behavior,watched,reads,clock,liveStart};
+ return {results,behavior,watched,refused,reads,clock,liveStart};
 }
 
 async function captureView(client) {

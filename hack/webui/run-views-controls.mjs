@@ -9,4 +9,6 @@ await runControls('run-views',[
  {name:'step-tab-sticky',file:'run-views.js',from:'(!view.autoView || ended && !view.autoEnded)',to:'!view.autoView',failure:'finished run kept an empty default tab'},
  {name:'step-tab-empty-text',file:'run-views.js',from:'current === "failed" ? copy.noFailedSteps : current === "running" ? copy.noRunningSteps : copy.emptySteps',
   to:'copy.emptySteps',failure:'finished run kept an empty default tab'},
+ {name:'runs-early-paint',file:'run-views.js',failure:'Runs half-painted after a refused list read',
+  from:'  const page = await upstreamRuns({limit: 50,',to:'  replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? all : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views")]);\n  const page = await upstreamRuns({limit: 50,'},
 ]);
