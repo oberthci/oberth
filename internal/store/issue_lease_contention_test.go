@@ -71,10 +71,8 @@ func TestIssueLeaseWritesDoNotRefreshAuthoredFacts(t *testing.T) {
 	for _, release := range []bool{false, true} {
 		q.Release = release
 		requireOK(t, s.ChangeIssueLock(t.Context(), a, q))
-		for _, query := range probe.take() {
-			if strings.Contains(query, "typeof(upstream)") {
-				t.Error("lease write decoded authored facts while holding writer", query)
-			}
+		if queries := probe.take(); authoredFactReadCount(queries) != 0 {
+			t.Error("lease write decoded authored facts while holding writer", queries)
 		}
 		if len(s.issueFacts.facts) != len(facts) || &s.issueFacts.facts[0] != &facts[0] {
 			t.Error("lease write copied authored facts while holding writer")
@@ -82,12 +80,7 @@ func TestIssueLeaseWritesDoNotRefreshAuthoredFacts(t *testing.T) {
 	}
 	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, Body: new("edited")})
 	requireOK(t, err)
-	factReads := 0
-	for _, query := range probe.take() {
-		if strings.Contains(query, "typeof(upstream)") {
-			factReads++
-		}
-	}
+	factReads := authoredFactReadCount(probe.take())
 	if factReads != 1 {
 		t.Fatal("authored edit did not refresh its facts", factReads)
 	}
@@ -96,6 +89,16 @@ func TestIssueLeaseWritesDoNotRefreshAuthoredFacts(t *testing.T) {
 	if page.Total != 1 || page.Counts.Working != 1 || page.Workspace.Counts.Working != 1 || page.Issues[0].Body != "edited" {
 		t.Fatal("lease changes or authored edit left stale facts", page)
 	}
+}
+
+func authoredFactReadCount(queries []string) int {
+	count := 0
+	for _, query := range queries {
+		if strings.Contains(query, "typeof(upstream)") {
+			count++
+		}
+	}
+	return count
 }
 
 func TestIssueLeasePageReadsWithWriterHeld(t *testing.T) {
