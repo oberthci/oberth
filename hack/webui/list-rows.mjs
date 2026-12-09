@@ -1,5 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
+import {widerDraw} from './layout-checks.mjs';
 import {noRowScrollbars,tallerDraw} from './one-line-rows.mjs';
 
 // Exercise the real screens and served styles with names beyond their columns.
@@ -85,26 +86,16 @@ export async function listRows(client) {
   // letter) wider and the repository list scrolled sideways. Draw the lists with text .12em wider than this
   // browser does, at the narrowest width of every layout: from 600px up no list may scroll sideways and every
   // reason stays whole.
-  const wider=[];
   for(const width of [1440,1340,1280,1000,900,680,600])for(const theme of ['light','mono']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
    for(const [path,selector] of [['/repos','.repos a.row'],['/repos?view=all','.repos a.row'],['/runs?view=all','.runs a.row'],['/status','.setting-row']]) {
     await client.loaded(path,selector);
-    const wide=await client.evaluate(`(()=>{
-     // CSSOM, not a style element: the page's CSP allows only its own style sheets.
-     const list=document.querySelector('.runs,.repos')||document.querySelector('main');list.style.letterSpacing='.12em';
-     const reasons=[...list.querySelectorAll('.key-reason,.repo-why,.message-reason')].filter(node=>node.checkVisibility()&&node.textContent.trim()).map(node=>({text:node.textContent,cut:node.scrollWidth>node.clientWidth+1||getComputedStyle(node).textOverflow==='ellipsis'}));
-     // The fix-resume statistics are whole sentences in a labelled, keyboard-scrollable region by design (hold-stats).
-     const scrolling=[...list.querySelectorAll('*')].filter(node=>!node.closest('.stats-details')&&['auto','scroll'].includes(getComputedStyle(node).overflowX)&&node.scrollWidth>node.clientWidth+1).map(node=>node.getAttribute('aria-label')||node.className);
-     const result={scroll:list.scrollWidth,client:list.clientWidth,tracks:getComputedStyle(list).gridTemplateColumns,reasons,scrolling,page:document.documentElement.scrollWidth>innerWidth};
-     list.style.letterSpacing='';return result;
-    })()`);
-    if(!(wide.scroll<=wide.client&&!wide.scrolling.length&&!wide.page&&(path==='/status'||wide.reasons.length>0)&&wide.reasons.every(reason=>!reason.cut)))wider.push({width,theme,path,...wide});
+    const wide=await widerDraw(client,{width,theme,path},path==='/status'?'main':'.runs,.repos');
+    check(path==='/status'||wide.reasons.length>0,'wider draw must exercise reasons '+JSON.stringify({width,theme,path}));
     results.push({width,theme,path,wide:{scroll:wide.scroll,client:wide.client,tracks:wide.tracks}});
    }
   }
-  check(!wider.length,'list scrolls sideways or cuts a reason with wider font metrics '+JSON.stringify(wider));
   return results;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});

@@ -1,7 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
-import {noRowScrollbars} from './one-line-rows.mjs';
-import {strayText,cellOverlap,columnAlignment} from './layout-checks.mjs';
+import {noRowScrollbars,tallerDraw} from './one-line-rows.mjs';
+import {strayText,cellOverlap,columnAlignment,widerDraw} from './layout-checks.mjs';
 
 // Capture every tab in both themes and measure the rendered one-line rows.
 export async function pagesDesign(client) {
@@ -44,6 +44,13 @@ export async function pagesDesign(client) {
    if(view==='repos-healthy')check(metrics.repoKeys.includes('origin/team/web')&&!metrics.repoKeys.includes('origin/team/api'),'healthy split wrong');
    if(view==='repos-all')check(metrics.repoKeys.includes('origin/team/api')&&metrics.repoKeys.includes('origin/team/web')&&metrics.repoKeys.includes('mirror/tools/cli'),'All omits repositories');
   } else if(view==='status') {
+   await widerDraw(client,{view,width,theme},'.server-facts');
+   await tallerDraw(client,{view,width,theme},'.server-facts .row');
+   const facts=await client.evaluate(`(()=>{
+    const region=document.querySelector('.server-facts');
+    return {scroll:region.scrollWidth,client:region.clientWidth,values:[...region.querySelectorAll('.fact-value')].map(node=>({text:node.textContent,title:node.title,cut:node.scrollWidth>node.clientWidth+1,ellipsis:getComputedStyle(node).textOverflow==='ellipsis'}))};
+   })()`);
+   check(facts.scroll<=facts.client&&facts.values.every(value=>!value.cut||(value.ellipsis&&value.title===value.text)),'server facts scroll sideways or cut text without a title '+JSON.stringify({width,theme,...facts}));
    check(metrics.statusFilters===0&&metrics.side[0].label==='Server parts','status contains filters or misses parts');
    check(metrics.text.includes('Runs today4, 1 failed'),'server-window run totals are wrong');
    check(metrics.factStarts.every(left=>Math.abs(left-metrics.factStarts[0])<1),'server fact values do not align');
