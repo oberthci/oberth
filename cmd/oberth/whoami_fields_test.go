@@ -14,6 +14,7 @@ import (
 
 // Every byte comes from the existing generated test fixture, never user credentials.
 func TestWhoamiOutputFieldsNeverContainKeyBytes(t *testing.T) {
+	t.Parallel()
 	for _, mode := range [][]string{nil, {"--json"}, {"--detail"}, {"--json", "--detail"}} {
 		for _, field := range []string{"server_url", "identity", "scope", "profile_name", "repository"} {
 			t.Run(field+strings.Join(mode, " "), func(t *testing.T) {

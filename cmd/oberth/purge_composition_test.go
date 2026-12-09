@@ -122,6 +122,7 @@ func (f purgeComposition) finish(t *testing.T) {
 }
 
 func TestPurgeProtectionOrdering(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"publication", "retry", "promotion", "release", "link", "resume", "carried-resume", "reopen"} {
 		for _, winner := range []string{"protection", "purge"} {
 			t.Run(kind+"/"+winner, func(t *testing.T) {
@@ -234,6 +235,7 @@ func compositionProtection(t *testing.T, f purgeComposition, kind string) func()
 }
 
 func TestPurgeHoldsObligationsAndLateCreators(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"hold", "obligation"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newPurgeComposition(t, kind == "hold", kind == "obligation", false)
@@ -292,6 +294,7 @@ func TestPurgeUnknownPhysicalLineageKeepsBytes(t *testing.T) {
 }
 
 func TestPurgeProtectionConcurrentWinners(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"publication", "retry", "promotion", "release", "link", "resume", "carried-resume"} {
 		for _, winner := range []string{"protection", "purge"} {
 			t.Run(kind+"/"+winner, func(t *testing.T) {
@@ -431,6 +434,7 @@ func carriedResumeProtection(t *testing.T, f purgeComposition) func() error {
 }
 
 func TestPurgeReopenedDescendantProtectsAncestor(t *testing.T) {
+	t.Parallel()
 	for _, winner := range []string{"reopen", "purge"} {
 		t.Run(winner, func(t *testing.T) {
 			f := newPurgeComposition(t, false, false, true)

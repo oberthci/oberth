@@ -25,6 +25,7 @@ import (
 )
 
 func TestAdminGitFetchSurvivesUpgradeRotation(t *testing.T) {
+	t.Parallel()
 	for _, repair := range []bool{true, false} {
 		t.Run(map[bool]string{true: "helper repaired", false: "helper repair unavailable"}[repair], func(t *testing.T) {
 			checkAdminGitFetchRotation(t, repair)

@@ -42,6 +42,7 @@ func (factsOnlyReporter) Held(context.Context, model.HeldNotice) error     { ret
 func (factsOnlyReporter) HoldResult(context.Context, model.LiveHold) error { return nil }
 
 func TestFailureEvidenceFactsOnlyDurableReader(t *testing.T) {
+	t.Parallel()
 	reader, run, prepared, path := serverLogFixture(t, starterWorkflow(), "21622162216221622162216221622162")
 	db := reader.owner.c.store
 	svc := logFixtureService(t, reader, factsOnlySource{})

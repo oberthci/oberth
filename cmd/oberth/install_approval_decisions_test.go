@@ -14,6 +14,7 @@ import (
 )
 
 func TestInstallationAutomaticApprovalObservesCancellation(t *testing.T) {
+	t.Parallel()
 	s, release := addressSession(t, "cluster.oberth.ci")
 	plan, err := s.engine.Prepare(t.Context(), release, s.choices)
 	if err != nil {

@@ -16,6 +16,7 @@ import (
 )
 
 func TestGitSSHExternalKeyReadPermissionFloor(t *testing.T) {
+	t.Parallel()
 	forge := composeForge(t, gittest.New(t))
 	for _, projection := range []bool{false, true} {
 		for _, server := range []bool{false, true} {
@@ -96,6 +97,7 @@ func externalGitKeyCase(t *testing.T, forge composedForge, test externalKeyMode)
 }
 
 func TestPushOmitsTransportAliasWithoutChangingProtocol(t *testing.T) {
+	t.Parallel()
 	forge := composeForge(t, gittest.New(t))
 	files := externalGitKeyFiles(t, forge, externalKeyMode{mode: 0600})
 	for _, server := range []bool{false, true} {

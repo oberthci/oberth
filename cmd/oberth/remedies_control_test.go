@@ -10,6 +10,7 @@ import (
 )
 
 func TestRemedyFlagRemovalControl(t *testing.T) {
+	t.Parallel()
 	source, err := filepath.Abs("installflags.go")
 	if err != nil {
 		t.Fatal(err)

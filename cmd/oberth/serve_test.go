@@ -56,6 +56,7 @@ func testComposition(t *testing.T) *composition {
 }
 
 func TestOpenLandedStorageAndBackup(t *testing.T) {
+	t.Parallel()
 	clock := fake.NewClock()
 	path := t.TempDir() + "/state.db"
 	c := testComposition(t)

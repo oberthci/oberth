@@ -37,10 +37,11 @@ func purgeSQLHarness(t *testing.T) (string, []string) {
 }
 
 func TestPurgeCrashMatrix(t *testing.T) {
+	t.Parallel()
 	binary, points := purgeSQLHarness(t)
 	for _, point := range points {
 		for _, mode := range []string{"io-error", "process-death"} {
-			t.Run(point+"/"+mode, func(t *testing.T) { checkPurgeSQLCrash(t, binary, point, mode) })
+			t.Run(point+"/"+mode, func(t *testing.T) { t.Parallel(); checkPurgeSQLCrash(t, binary, point, mode) })
 		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 const excludedLogCoverage = "Retained log bodies and index are excluded; restore does not recover logs."
 
 func TestBackupAndOfflineRestoreDiscloseExcludedLogs(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	review, err := installer.ReviewRestore(t.Context(), f.config.Archive)
 	if err != nil {

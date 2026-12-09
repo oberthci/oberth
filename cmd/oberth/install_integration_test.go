@@ -22,6 +22,7 @@ func TestLocalDryRunRequiresPreparation(t *testing.T) {
 }
 
 func TestLocalDryRunShowsReviewedPlan(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"text", "json"} {
 		engine, charts := offlineInstallEngine(t, t.TempDir())
 		flags := installationFlags("install")

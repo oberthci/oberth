@@ -63,6 +63,7 @@ func (c *purgeIsolationCase) blockLookup() {
 }
 
 func TestPurgeWriterIsolation(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"handoff", "begin", "reconciliation", "removal", "removal-record", "finish", "startup", "cache"} {
 		t.Run(phase, func(t *testing.T) { checkPurgeWriterIsolation(t, phase) })
 	}

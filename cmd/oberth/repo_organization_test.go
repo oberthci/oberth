@@ -21,6 +21,7 @@ func TestRepoAddOrganizationsDisambiguateHost(t *testing.T) {
 }
 
 func TestRepoAddOutsideOrganizationRefusesBeforeMutation(t *testing.T) {
+	t.Parallel()
 	for _, joined := range []bool{false, true} {
 		t.Run(map[bool]string{false: "administrator", true: "joined"}[joined], func(t *testing.T) {
 			b := fake.Bindings()

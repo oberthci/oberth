@@ -14,6 +14,7 @@ import (
 )
 
 func TestGitShellParserPathsAreQuoted(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"plain", "unicode-é", "with space", "dollar$x", "semi;x", "tilde~x", "eq=x", "pct%x", "hash#x", "quote'x"} {
 		t.Run(name, func(t *testing.T) {
 			checkGitShellParserPath(t, name)

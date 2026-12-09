@@ -12,6 +12,7 @@ import (
 )
 
 func TestValidateEveryPublishedWorkflowOffline(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
@@ -79,6 +80,7 @@ func assertPublishedHumanOutput(t *testing.T, root string, result validationResu
 }
 
 func TestValidateTwentyRunsHaveAllThreeOrderedNativeFaults(t *testing.T) {
+	t.Parallel()
 	body := `apiVersion: argoproj.io/v1alpha1
 kind: Workflow
 spec:

@@ -11,6 +11,7 @@ import (
 )
 
 func TestRepoAddRefusesAnExistingOrganizationBeforeRegistration(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ address, name string }{
 		{"ssh://forge.oberth.ci/team/widget.git", "new-name"},
 		{"ssh://other.oberth.ci/team/widget.git", ""},

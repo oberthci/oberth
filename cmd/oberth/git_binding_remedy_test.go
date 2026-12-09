@@ -9,6 +9,7 @@ import (
 )
 
 func TestBindingRefusalNamesInvokedCommand(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{"repo add", "join"} {
 		for _, tc := range []struct{ mode, remedy string }{
 			{"unavailable", "Unset remote.oberth-binding-preflight.url and remote.oberth-binding-preflight.pushurl, then rerun "},

@@ -10,12 +10,14 @@ import (
 )
 
 func TestBinaryBuildIdentity(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct{ name, flags, want string }{
 		{"development", "", "oberth (devel) commit=unknown date=unknown\n"},
 		{"release recipe", "-buildid= -X main.version=v9.8.7 -X main.commit=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "oberth v9.8.7 commit=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa date=unknown\n"},
 		{"dated release", "-buildid= -X main.version=v1.2.3 -X main.commit=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -X main.date=2026-11-17T12:34:56Z", "oberth v1.2.3 commit=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb date=2026-11-17T12:34:56Z\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			binary := buildIdentityBinary(t, test.flags)
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()

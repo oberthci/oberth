@@ -37,6 +37,7 @@ func (p *reviewSiblingLogPods) Exec(context.Context, argojob.ExecRequest) error 
 }
 
 func TestReview3HeldWholeRunWithPendingSiblingIsFinite(t *testing.T) {
+	t.Parallel()
 	for _, pendingFirst := range []bool{false, true} {
 		t.Run(map[bool]string{false: "held-first", true: "pending-first"}[pendingFirst], func(t *testing.T) {
 			f, pods := reviewHeldSiblingTail(t, stepmodel.StepPending, pendingFirst)

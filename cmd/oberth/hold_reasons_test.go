@@ -17,6 +17,7 @@ import (
 )
 
 func TestPublicFrozenAssistanceExclusion(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []stepmodel.RunStatus{stepmodel.RunRunning, stepmodel.RunFailed, stepmodel.RunPassed} {
 		t.Run(string(phase), func(t *testing.T) {
 			checkPublicFrozenExclusion(t, phase)
@@ -74,6 +75,7 @@ func checkFrozenPublicRun(t *testing.T, raw []byte) {
 }
 
 func TestPublicHoldRefusalReasons(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"never held", "not requested", "wrong run", "wrong closed run", "missing pod", "wrong step", "failed step", "failed pod", "failed generation", "failed note"} {
 		t.Run(scenario, func(t *testing.T) { checkPublicHoldRefusalReason(t, scenario) })
 	}

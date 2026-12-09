@@ -21,11 +21,13 @@ import (
 )
 
 func TestFailureEvidenceUnicodeWhitespaceFromRunReader(t *testing.T) {
+	t.Parallel()
 	for r := rune(0); r <= unicode.MaxRune; r++ {
 		if !unicode.IsSpace(r) && !unicode.Is(unicode.Z, r) {
 			continue
 		}
 		t.Run(fmt.Sprintf("U+%04X", r), func(t *testing.T) {
+			t.Parallel()
 			space := string(r)
 			for _, tc := range []struct{ name, message, hidden string }{
 				{"reference-bare", "admission denied by policy" + space + "other-tenant-SENTINEL", "other-tenant-"},
@@ -35,6 +37,7 @@ func TestFailureEvidenceUnicodeWhitespaceFromRunReader(t *testing.T) {
 				{"assignment-after", "password=" + space + "SECRET_SENTINEL", "SECRET_SENTINEL"},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
 					event := core.Event{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: "own-workflow"}, Reason: "FailedCreate", Message: tc.message}
 					reasonEvent := event
 					reasonEvent.Reason, reasonEvent.Message = tc.message, "admission denied"
@@ -58,6 +61,7 @@ func TestFailureEvidenceUnicodeWhitespaceFromRunReader(t *testing.T) {
 }
 
 func TestFailureEvidenceHidesReferencedObjectsFromRunReader(t *testing.T) {
+	t.Parallel()
 	for _, message := range []string{
 		`admission webhook "other-tenant-policy-SENTINEL" denied the request: secret "other-tenant-release-SENTINEL" is unavailable`,
 		`policy other-tenant-policy-SENTINEL rejected node other-tenant-node-SENTINEL`,
@@ -76,6 +80,7 @@ func TestFailureEvidenceHidesReferencedObjectsFromRunReader(t *testing.T) {
 }
 
 func TestFailureEvidenceHidesCompoundSecretsFromRunReader(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ message, hidden string }{
 		{"password: |\n  SECRET_SENTINEL", "SECRET_SENTINEL"},
 		{"password: [REDACTED] SECRET_SENTINEL", "SECRET_SENTINEL"},
@@ -90,6 +95,7 @@ func TestFailureEvidenceHidesCompoundSecretsFromRunReader(t *testing.T) {
 		{"{\"password\"\n: 847392613}", "847392613"},
 	} {
 		t.Run(tc.message, func(t *testing.T) {
+			t.Parallel()
 			for _, source := range []string{"workflow", "event"} {
 				t.Run(source, func(t *testing.T) {
 					w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: tc.message}}

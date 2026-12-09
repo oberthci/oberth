@@ -17,6 +17,7 @@ import (
 )
 
 func TestStackedKeyProbeKeepsSelectedIdentity(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"repository", "upstream"} {
 		for _, typed := range []bool{false, true} {
 			t.Run(source+"/"+map[bool]string{false: "headline", true: "typed"}[typed], func(t *testing.T) {

@@ -22,6 +22,7 @@ import (
 )
 
 func TestBackupSnapshotAccessRefusalIsOperatorError(t *testing.T) {
+	t.Parallel()
 	for _, caller := range []string{"operator", "account"} {
 		for _, refusal := range []struct {
 			phase  string
@@ -32,6 +33,7 @@ func TestBackupSnapshotAccessRefusalIsOperatorError(t *testing.T) {
 			{"snapshot", http.StatusForbidden}, {"snapshot", http.StatusNotFound},
 		} {
 			t.Run(fmt.Sprintf("%s/%s/%d", caller, refusal.phase, refusal.status), func(t *testing.T) {
+				t.Parallel()
 				f := newAccountBackupFixture(t)
 				if refusal.phase == "projection" {
 					refuseBackupStoreProjection(f.source, refusal.status)
@@ -59,8 +61,10 @@ func TestBackupSnapshotAccessRefusalIsOperatorError(t *testing.T) {
 }
 
 func TestBackupMalformedSnapshotKeepsStoreCause(t *testing.T) {
+	t.Parallel()
 	for _, caller := range []string{"operator", "account"} {
 		t.Run(caller, func(t *testing.T) {
+			t.Parallel()
 			f := newAccountBackupFixture(t)
 			serveMalformedBackupSnapshot(t, f)
 			archive, err := runFixtureBackup(t, f, caller)

@@ -17,6 +17,7 @@ import (
 )
 
 func TestInstallBackupBoundReachesReviewAndServer(t *testing.T) {
+	t.Parallel()
 	for _, selected := range []int64{0, 2 << 30, stateport.HardMaxBytes} {
 		flags := installationFlags("install")
 		archiveTestOK(t, flags.Parse([]string{"--max-database-bytes", fmt.Sprint(selected)}))
@@ -42,6 +43,7 @@ func TestInstallBackupBoundReachesReviewAndServer(t *testing.T) {
 // Apply a chosen bound, upgrade again without a new choice, then take a real
 // SQLite snapshot through the HTTP producer with no per-backup override.
 func TestBackupBoundPersistsThroughUpgradeAndLaterBackup(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
 	for i, selected := range []string{"2097152", "", "0", "4194304"} {
@@ -134,6 +136,7 @@ func TestBackupStatusResolvesZeroToDefault(t *testing.T) {
 }
 
 func TestDriftedBackupReleaseRendersCauseAndRemedy(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	previous := f.charts.History.Deployed
 	foreign := previous

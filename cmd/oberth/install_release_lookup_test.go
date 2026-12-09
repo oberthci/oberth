@@ -14,6 +14,7 @@ import (
 )
 
 func TestOfflineReleaseLookupPrefersVersionDirectoryToSignedFlatRelease(t *testing.T) {
+	t.Parallel()
 	_, previous := signedInstallRelease(t, "v0.30.24")
 	_, target := signedInstallRelease(t, "v0.30.25")
 	root := t.TempDir()
@@ -82,6 +83,7 @@ func assertOfflineLookupProblem(t *testing.T, err error, root, version string) {
 }
 
 func TestOfflineRollbackMissingSourceShowsLookupGuidanceWithoutMutation(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	upgradeSignedFixture(t, &f)
 	app, _, diagnostic := f.rollbackApplication(t)

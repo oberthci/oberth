@@ -34,6 +34,7 @@ func assertRepositoryKeyReceiptAudit(t *testing.T, a serverAdministration, r sta
 }
 
 func TestRepositoryDeployKeyLegacyAuditFailure(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"list", "show", "transport"} {
 		t.Run(first, func(t *testing.T) { checkLegacyRepositoryKeyAuditFailure(t, first) })
 	}

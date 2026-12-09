@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	wffake "github.com/argoproj/argo-workflows/v4/pkg/client/clientset/versioned/fake"
@@ -153,28 +154,31 @@ func deliveryRequest(t *testing.T, handler http.Handler, jwt, body string) *http
 }
 
 func TestSecretRequestStoreOutageWritesDurableInfrastructureReceipt(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"connect", "sealed", "database", "invalid-response"} {
 		t.Run(failure, func(t *testing.T) {
 			f := newDeliveryFixture(t)
 			f.fail(t, failure)
-			reply := deliveryRequest(t, f.handler(t), f.jwt, `{"path":"registry/value"}`)
-			status := 502
-			if failure == "sealed" {
-				status = 503
-			}
-			if reply.Code != status || strings.Contains(reply.Body.String(), "private-fixture") {
-				t.Fatal("outage not refused safely", reply.Code)
-			}
-			reopened, err := runlog.Open(t.Context(), f.logDir, 4096)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = reopened.Close() }()
-			receipts, err := reopened.Infrastructure(t.Context(), f.run.ID)
-			if err != nil || len(receipts) != 1 {
-				t.Fatal("durable receipt missing", receipts, err)
-			}
-			f.assertDiagnosis(t, receipts)
+			synctest.Test(t, func(t *testing.T) {
+				reply := deliveryRequest(t, f.handler(t), f.jwt, `{"path":"registry/value"}`)
+				status := 502
+				if failure == "sealed" {
+					status = 503
+				}
+				if reply.Code != status || strings.Contains(reply.Body.String(), "private-fixture") {
+					t.Fatal("outage not refused safely", reply.Code)
+				}
+				reopened, err := runlog.Open(t.Context(), f.logDir, 4096)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = reopened.Close() }()
+				receipts, err := reopened.Infrastructure(t.Context(), f.run.ID)
+				if err != nil || len(receipts) != 1 {
+					t.Fatal("durable receipt missing", receipts, err)
+				}
+				f.assertDiagnosis(t, receipts)
+			})
 		})
 	}
 }
@@ -315,6 +319,7 @@ func TestUserListenerCannotWriteInfrastructureReceipts(t *testing.T) {
 }
 
 func TestSecretDeliveryRequiresLivePodUIDAndWorkflowOwner(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"replacement", "foreign-workflow", "finished"} {
 		t.Run(change, func(t *testing.T) {
 			f := newDeliveryFixture(t)

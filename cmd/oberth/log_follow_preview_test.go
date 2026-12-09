@@ -13,6 +13,7 @@ import (
 )
 
 func TestFollowHeldLogPrintsCapturedBytesOnce(t *testing.T) {
+	t.Parallel()
 	reader, run, pods, entry := liveServerLogReader(t)
 	if err := reader.owner.c.logs.Append(t.Context(), run.ID, []byte(strings.Repeat("x", 999)+"\n")); err != nil {
 		t.Fatal(err)

@@ -33,6 +33,7 @@ func (p agreementPods) Exec(ctx context.Context, q argojob.ExecRequest) error {
 }
 
 func TestPublicHoldReadActionAgreement(t *testing.T) {
+	t.Parallel()
 	for _, malformed := range []bool{false, true} {
 		t.Run(fmt.Sprint("malformed=", malformed), func(t *testing.T) {
 			seed, pods, _ := newSiblingStatusFixture(t)
@@ -143,6 +144,7 @@ func checkPublicAgreementActions(t *testing.T, f *heldStatusFixture, h model.Liv
 }
 
 func TestPublicPendingHoldReleaseReadActionAgreement(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.pickUp(t)
 	server := liveLogAPI(t, f.svc.Bindings())
@@ -210,6 +212,7 @@ func checkPublicReleaseRetry(t *testing.T, f *heldStatusFixture, release []strin
 }
 
 func TestPublicClosedHoldCycleReadActionAgreement(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.pickUp(t)
 	server := liveLogAPI(t, f.svc.Bindings())

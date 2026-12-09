@@ -25,6 +25,7 @@ type releaseLineCase struct {
 }
 
 func TestStoredReleaseOrderIsScopedToLine(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []releaseLineCase{
 		{"v5.15.221-r2", "v6.12.111-r4", false},
 		{"v5.15.221-rc.2", "v6.12.111-rc.10", false},

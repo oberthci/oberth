@@ -25,6 +25,7 @@ type runWaitLoopCase struct {
 }
 
 func TestRunWaitContinuesToRequestedDeadline(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []runWaitLoopCase{
 		{name: "passed", seconds: 1800, status: stepmodel.RunPassed, calls: 2, elapsed: 900 * time.Second},
 		{name: "failed", seconds: 1800, status: stepmodel.RunFailed, calls: 2, elapsed: 900 * time.Second},

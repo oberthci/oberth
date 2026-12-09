@@ -119,6 +119,7 @@ func observedCalls(v reflect.Value) int {
 }
 
 func TestEveryToolReachable(t *testing.T) {
+	t.Parallel()
 	rows := commands()
 	definitions := apicontract.Definitions(apicontract.Bindings{})
 	if len(rows) != len(definitions) {
@@ -159,6 +160,7 @@ func TestToolArgsUsage(t *testing.T) {
 }
 
 func TestRemoteTransportFlags(t *testing.T) {
+	t.Parallel()
 	for _, row := range commands() {
 		t.Run(row.path, func(t *testing.T) {
 			app, out, diagnostic := fixture(t, fake.Bindings())

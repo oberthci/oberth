@@ -16,6 +16,7 @@ import (
 )
 
 func TestPodEvidenceRegistersOnlyVerifiedActiveArmedPods(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"ordinary", "unarmed", "foreign-pod", "foreign-workflow", "terminal", "unauthenticated", "selectors", "write-failure"} {
 		t.Run(mode, func(t *testing.T) {
 			checkPodEvidenceRegistration(t, mode)

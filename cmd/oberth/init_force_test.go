@@ -12,6 +12,7 @@ import (
 const initRetainedSibling = "retained authored file\n"
 
 func TestInitForceRefusesSelectedLinks(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"build.yaml", "release.yaml"} {
 		for _, kind := range []string{"relative", "absolute", "dangling"} {
 			t.Run(name+"/"+kind, func(t *testing.T) { checkInitForceLink(t, name, kind) })
@@ -54,6 +55,7 @@ func checkInitForceLink(t *testing.T, name, kind string) {
 }
 
 func TestInitForceReplacesOnlySelectedFile(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"build.yaml", "release.yaml"} {
 		for _, kind := range []string{"regular", "absent", "hardlink"} {
 			t.Run(name+"/"+kind, func(t *testing.T) { checkInitForceReplacement(t, name, kind) })

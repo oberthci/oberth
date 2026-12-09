@@ -16,6 +16,7 @@ import (
 )
 
 func TestBackupSnapshotLossHasNoInvalidResponse(t *testing.T) {
+	t.Parallel()
 	for _, caller := range []string{"operator", "account"} {
 		for _, scenario := range []struct {
 			name, reason string
@@ -25,6 +26,7 @@ func TestBackupSnapshotLossHasNoInvalidResponse(t *testing.T) {
 			{"deadline", "Backup deadline expired", context.DeadlineExceeded},
 		} {
 			t.Run(caller+"/"+scenario.name, func(t *testing.T) {
+				t.Parallel()
 				f := newAccountBackupFixture(t)
 				transfers := serveInterruptedBackupSnapshot(t, f, scenario.cause)
 				archive, err := runFixtureBackup(t, f, caller)

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -34,6 +35,17 @@ import (
 	"k8s.io/client-go/rest"
 )
 
+type signedChartKey struct {
+	version string
+	schema  int
+}
+
+//nolint:gochecknoglobals // Only immutable archive bytes are shared; loads and files stay private.
+var signedCharts struct {
+	sync.Mutex
+	archives map[signedChartKey][]byte
+}
+
 func signedInstallRelease(t *testing.T, version string) (installer.Release, string) {
 	t.Helper()
 	return signedInstallSchema(t, version, store.Schema)
@@ -41,6 +53,17 @@ func signedInstallRelease(t *testing.T, version string) (installer.Release, stri
 
 func signedInstallSchema(t *testing.T, version string, schema int) (installer.Release, string) {
 	t.Helper()
+	return signedInstallArchive(t, version, signedChartArchive(t, version, schema))
+}
+
+func signedChartArchive(t *testing.T, version string, schema int) []byte {
+	t.Helper()
+	signedCharts.Lock()
+	defer signedCharts.Unlock()
+	key := signedChartKey{version, schema}
+	if body, ok := signedCharts.archives[key]; ok {
+		return body
+	}
 	chart, err := loader.Load("../../charts/oberth")
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +90,11 @@ func signedInstallSchema(t *testing.T, version string, schema int) (installer.Re
 	if err != nil {
 		t.Fatal(err)
 	}
-	return signedInstallArchive(t, version, body)
+	if signedCharts.archives == nil {
+		signedCharts.archives = make(map[signedChartKey][]byte)
+	}
+	signedCharts.archives[key] = body
+	return body
 }
 
 func signedInstallArchive(t *testing.T, version string, body []byte) (installer.Release, string) {

@@ -219,14 +219,17 @@ func librarySuccessObservation(app *application, mode string) {
 }
 
 func TestLibraryServeReportsEveryRecord(t *testing.T) {
+	t.Parallel()
 	checkLibraryServeRecords(t, "serve-runtime", 2)
 }
 
 func TestLibraryGrpcServeReportsOnce(t *testing.T) {
+	t.Parallel()
 	checkLibraryServeRecords(t, "serve-grpc", 1)
 }
 
 func TestLibraryGrpcServeReportsWarningsOnce(t *testing.T) {
+	t.Parallel()
 	checkLibraryServeRecords(t, "serve-grpc-warning", 1)
 }
 
@@ -254,6 +257,7 @@ func checkLibraryServeRecords(t *testing.T, mode string, want int) {
 }
 
 func TestLibrarySuccessIgnoresWarningsAndResets(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"success-klog-warning", "success-errorstream-reset", "success-concurrent-real-reset"} {
 		out, diagnostic := libraryProcess(t, mode)
 		if diagnostic != "" || !strings.Contains(out, "operation-completed") {

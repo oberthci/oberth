@@ -17,6 +17,7 @@ import (
 )
 
 func TestAgentSignalStopsBridge(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("OBERTH_TEST_AGENT_SIGNAL") == "1" {
 		agentSignalChild(t)
 		return

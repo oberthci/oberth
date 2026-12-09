@@ -13,6 +13,7 @@ import (
 )
 
 func TestOfflineRecordedRepairLoadsBothSignedVersions(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	plan := planSignedFixture(t, &f)
 	f.session.engine.CheckEndpoint = func(context.Context, installer.Profile) error { return errors.New("injected startup failure") }

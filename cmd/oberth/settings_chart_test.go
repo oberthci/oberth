@@ -15,6 +15,7 @@ import (
 )
 
 func TestRenderedDefaultChartAndEveryExplicitOriginAgree(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"default", "chosen"} {
 		origins := map[string]any{}
 		if source == "chosen" {

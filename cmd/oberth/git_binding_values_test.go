@@ -8,6 +8,7 @@ import (
 )
 
 func TestGitBindingUsesSingleNonemptyValues(t *testing.T) {
+	t.Parallel()
 	binary, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)

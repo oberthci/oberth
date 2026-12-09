@@ -9,6 +9,7 @@ import (
 )
 
 func TestWhoamiRefusesKeysAtInstallationPath(t *testing.T) {
+	t.Parallel()
 	for _, mode := range whoamiModes() {
 		for _, kind := range []string{"symlink", "hardlink", "replaced content"} {
 			t.Run(kind+strings.Join(mode, " "), func(t *testing.T) {

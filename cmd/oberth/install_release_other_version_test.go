@@ -16,6 +16,7 @@ import (
 )
 
 func TestOfflineOtherFlatVersionKeepsLookupGuidanceWithoutMutation(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	root := filepath.Join(t.TempDir(), strings.Repeat("offline-release-", 12))
 	if err := os.CopyFS(root, os.DirFS(f.target)); err != nil {

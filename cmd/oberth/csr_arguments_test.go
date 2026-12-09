@@ -99,6 +99,7 @@ func TestCommonFlagPreservesFlagLikeValue(t *testing.T) {
 }
 
 func TestCSRFileRefusesBeforeTransmission(t *testing.T) {
+	t.Parallel()
 	private, csr := renewalKey(t)
 	dir := t.TempDir()
 	publicPath, inputPath := filepath.Join(dir, "public.csr"), filepath.Join(dir, "input")
@@ -190,6 +191,7 @@ func TestReviewCSRFileRejectsSkippedPrefix(t *testing.T) {
 }
 
 func TestReviewCSRFileRejectsFIFO(t *testing.T) {
+	t.Parallel()
 	if path := os.Getenv("OBERTH_REVIEW_CSR_FIFO"); path != "" {
 		if _, err := readCSRFile(path); err == nil {
 			t.Fatal("FIFO accepted")
@@ -214,6 +216,7 @@ func TestReviewCSRFileRejectsFIFO(t *testing.T) {
 }
 
 func TestCSRFileRefusesBufferedFIFO(t *testing.T) {
+	t.Parallel()
 	if path := os.Getenv("OBERTH_TEST_CSR_STREAM"); path != "" {
 		assertCSRFileSourceRefused(t, path)
 		return

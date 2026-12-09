@@ -12,6 +12,7 @@ import (
 )
 
 func TestValidateIgnoresMalformedLocalRepositoryBinding(t *testing.T) {
+	t.Parallel()
 	for _, binding := range []string{"widget", "source/team/widget.git", "/source/team/widget", "global/team/widget"} {
 		for _, format := range []string{"text", "json"} {
 			t.Run(binding+"/"+format, func(t *testing.T) {

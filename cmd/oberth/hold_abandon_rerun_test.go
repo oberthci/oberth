@@ -13,6 +13,7 @@ import (
 )
 
 func TestPublicAbandonRerunReleasesNative(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.pickUp(t)
 	rows, err := f.observed.LiveHolds(t.Context(), f.run)

@@ -10,6 +10,7 @@ import (
 // An access command missing a flag its grant kind needs, or given one it
 // does not take, names that flag with the usage line and sends nothing.
 func TestAccessArgumentErrorsNameTheFlag(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		args          []string
 		problem, line string

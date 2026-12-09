@@ -10,6 +10,7 @@ import (
 )
 
 func TestCompositionR1EveryViewRequiredAtStartup(t *testing.T) {
+	t.Parallel()
 	for _, view := range []string{"Counts", "Issues", "Containers", "ContainerLog"} {
 		t.Run(view, func(t *testing.T) {
 			f := compositionRegressionFixture(t)

@@ -17,6 +17,7 @@ import (
 )
 
 func TestAuditReadsCompleteByteLimitedHistory(t *testing.T) {
+	t.Parallel()
 	a, _, _ := repositoryKeyFixture(t)
 	db := a.owner.c.store
 	// Fifty of these records exceed the real reply budget. The history also
@@ -88,6 +89,7 @@ func checkAuditHistory(t *testing.T, data string, want []stateport.AuditRecord, 
 }
 
 func TestAuditNamesOversizedRecordAndOfflineRead(t *testing.T) {
+	t.Parallel()
 	a, one, two := repositoryKeyFixture(t)
 	db := a.owner.c.store
 	if err := db.RecordAction(t.Context(), model.AuditAction{Actor: "operator", Action: "audit.fixture", ResourceType: "repository", ResourceID: two.Canonical, Details: `{"blob":"` + strings.Repeat("x", apicontract.ResponseBytes) + `"}`}); err != nil {

@@ -13,6 +13,7 @@ import (
 )
 
 func TestPublicHoldReleaseFinishesBeforeAcknowledgement(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.pickUp(t)
 	holds, err := f.observed.LiveHolds(t.Context(), f.run)
@@ -42,6 +43,7 @@ func TestPublicHoldReleaseFinishesBeforeAcknowledgement(t *testing.T) {
 }
 
 func TestPublicHoldReleaseDuplicateAfterHoldDisappears(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.pickUp(t)
 	holds, err := f.observed.LiveHolds(t.Context(), f.run)
@@ -76,6 +78,7 @@ func TestPublicHoldReleaseDuplicateAfterHoldDisappears(t *testing.T) {
 }
 
 func TestPublicHoldReleaseDuplicateAfterTerminalCompletion(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.pickUp(t)
 	holds, err := f.observed.LiveHolds(t.Context(), f.run)

@@ -31,9 +31,11 @@ import (
 // The PVC variant adds the cleanup policy recorded in the kit incident (#1984).
 // Helper replies and later generations are simulated; no cluster is required.
 func TestProductionHoldChain(t *testing.T) {
+	t.Parallel()
 	for _, pvc := range []bool{false, true} {
 		for _, storage := range []string{"inline", "compressed", "offloaded"} {
 			t.Run(fmt.Sprintf("completion-pvc=%t/%s", pvc, storage), func(t *testing.T) {
+				t.Parallel()
 				checkProductionHoldChain(t, pvc, storage)
 			})
 		}

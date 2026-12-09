@@ -13,6 +13,7 @@ import (
 // These eight tail read shapes pin the v0.30.32 replies, including the retained
 // pending reply when an armed container is running rather than held.
 func TestAssistedTailReleaseReadShapes(t *testing.T) {
+	t.Parallel()
 	for _, held := range []bool{false, true} {
 		for _, raw := range []bool{false, true} {
 			for _, named := range []bool{false, true} {

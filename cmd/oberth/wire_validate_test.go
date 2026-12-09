@@ -13,6 +13,7 @@ import (
 )
 
 func TestValidateUsesPushAdmissionOffline(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct{ name, before, after string }{
 		{"pod-patch", "spec:\n", "spec:\n  podSpecPatch: '{}'\n"},
 		{"host-network", "spec:\n", "spec:\n  hostNetwork: true\n"},

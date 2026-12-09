@@ -7,6 +7,7 @@ import (
 )
 
 func TestValidateUnverifiedGrantPrintsCheckCommand(t *testing.T) {
+	t.Parallel()
 	for _, jsonOutput := range []bool{false, true} {
 		t.Run(map[bool]string{false: "text", true: "json"}[jsonOutput], func(t *testing.T) {
 			output := validateBoundRepository(t, jsonOutput, validationGrantDocument(t))

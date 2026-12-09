@@ -14,6 +14,7 @@ import (
 )
 
 func TestFollowingTailReadsAppendedHeldCaptures(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name, initial string
 		resume        bool

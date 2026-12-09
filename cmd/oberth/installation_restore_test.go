@@ -107,6 +107,7 @@ func (f *restoreFixture) databaseTransfer(t *testing.T, database *store.Backup) 
 }
 
 func TestFreshClusterRestorePreservesDatabaseSecretsValuesAndStore(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	result, err := f.target.engine.Restore(t.Context(), f.config)
 	if err != nil {

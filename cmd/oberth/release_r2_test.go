@@ -80,6 +80,7 @@ func assertNoReleaseEffects(t *testing.T, f *releaseFixture) {
 	}
 }
 func TestReleaseGrantRefusalThenSameTagRetry(t *testing.T) {
+	t.Parallel()
 	f := newReleaseFixture(t)
 	command := "oberth access allow 'forge/org/repo' '.oberth/release.yaml' 'publish' '" + strings.Repeat("long-path/", 18) + "key'"
 	f.check.Value = apicontract.RunCheckResult{OK: false, ReleaseTag: "v0.1.0", CommitSHA: &f.sha, Findings: []apicontract.Finding{{Code: "grant", Reason: "Secret access requires approval.", Remedy: "Run the exact approval command.", Command: command}}}
@@ -110,6 +111,7 @@ func TestReleaseGrantRefusalThenSameTagRetry(t *testing.T) {
 	}
 }
 func TestReleaseRefusesWrongHeadOrTestEvidence(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"head", "failed", "untested", "wrong-run", "ordinary-check", "wrong-tag-check", "wrong-check-commit"} {
 		t.Run(kind, func(t *testing.T) { refuseReleaseEvidence(t, kind) })
 	}
@@ -142,6 +144,7 @@ func refuseReleaseEvidence(t *testing.T, kind string) {
 	assertNoReleaseEffects(t, f)
 }
 func TestReleaseNeverMovesTagOnAnotherCommit(t *testing.T) {
+	t.Parallel()
 	f := newReleaseFixture(t)
 	if _, err := runGit(t.Context(), f.app.directory, "commit", "--allow-empty", "-m", "other"); err != nil {
 		t.Fatal(err)

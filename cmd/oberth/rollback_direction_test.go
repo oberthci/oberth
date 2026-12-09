@@ -6,6 +6,7 @@ import (
 )
 
 func TestRollbackDryRunNamesTheReleaseItReturnsTo(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	upgradeSignedFixture(t, &f)
 	app, out, diagnostic := f.rollbackApplication(t)

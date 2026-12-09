@@ -17,6 +17,7 @@ import (
 )
 
 func TestRV1AcceptedStagedAuthorityWithExpiredPredecessor(t *testing.T) {
+	t.Parallel()
 	f, peer := pendingAdministratorFixture(t, store.Schema)
 	pending := pendingInstallationProfile(t, f.session.app.base)
 	f.session.profile = pending

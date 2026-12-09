@@ -11,6 +11,7 @@ import (
 )
 
 func TestValidateInfersWorkflowKindOffline(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name, path string
 		declared   bool

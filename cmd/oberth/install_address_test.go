@@ -33,6 +33,7 @@ func TestInstallationAddressRefusesUnspecifiedWithoutTerminal(t *testing.T) {
 }
 
 func TestInstallationAddressPromptPreservesApproval(t *testing.T) {
+	t.Parallel()
 	s, release := addressSession(t, "[::]")
 	s.input = bufio.NewScanner(strings.NewReader("https://ci.example:34443\n34022\napproval\n"))
 	var out bytes.Buffer
@@ -50,6 +51,7 @@ func TestInstallationAddressPromptPreservesApproval(t *testing.T) {
 }
 
 func TestInstallationAddressReviewKeepsLoopback(t *testing.T) {
+	t.Parallel()
 	for _, host := range []string{"127.0.0.1", "[::1]", "[::1%25lo]", "localhost", "localhost.", "LOCALHOST."} {
 		s, release := addressSession(t, host)
 		s.choices.URL = "https://" + host + ":30443"
@@ -85,6 +87,7 @@ func TestInstallationAddressNoninteractiveModesNeverPrompt(t *testing.T) {
 }
 
 func TestInstallationAddressInteractiveRepairIncludesSSH(t *testing.T) {
+	t.Parallel()
 	s, release := addressSession(t, "0x0")
 	s.interactivePrompt = true
 	s.input = bufio.NewScanner(strings.NewReader("https://ci.example:36443\n36022\ny\n"))
@@ -124,6 +127,7 @@ func TestInstallationAddressSSHPromptDefaultAndRefusals(t *testing.T) {
 }
 
 func TestInstallationAddressBlankSSHFollowsRepairedNodePort(t *testing.T) {
+	t.Parallel()
 	s, release := nodePortSession(t, false)
 	s.engine.Cluster.Config.Host = "https://0.0.0.0:6443"
 	s.input = bufio.NewScanner(strings.NewReader("https://ci.example:31443\n\n31443\n31022\napproval\n"))

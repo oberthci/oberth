@@ -48,6 +48,7 @@ func (s *patchBindingStore) BindWorkflow(ctx context.Context, a stateport.Action
 const patchAdapterID = "1234567890abcdef1234567890abcdef"
 
 func TestAssistPatchAdapterDoesNotRecoverBinding(t *testing.T) {
+	t.Parallel()
 	for _, bound := range []bool{false, true} {
 		t.Run(map[bool]string{false: "unbound", true: "bound"}[bound], func(t *testing.T) { checkPatchReadBinding(t, bound) })
 	}

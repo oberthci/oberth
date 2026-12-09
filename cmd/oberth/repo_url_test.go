@@ -213,6 +213,7 @@ func TestRepoAddExistingUpstreamURLChecksBeforeMutation(t *testing.T) {
 }
 
 func TestRepoAddInvalidUpstreamNameIsHelpfulBeforeCalls(t *testing.T) {
+	t.Parallel()
 	for _, joined := range []bool{false, true} {
 		for _, name := range []string{"Bad Name", "UPPER", "a/b", "..", "release", strings.Repeat("a", 54)} {
 			t.Run(name+strconv.FormatBool(joined), func(t *testing.T) {

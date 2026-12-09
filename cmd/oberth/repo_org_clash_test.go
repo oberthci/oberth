@@ -13,6 +13,7 @@ import (
 // or account with a directory of the same name clashes with the registered
 // one; the refusal says so and what to change, before any registration.
 func TestRepoAddNamesAnOrganizationClashWithAnotherForge(t *testing.T) {
+	t.Parallel()
 	sources := []apicontract.Upstream{{Name: "h", Org: "repos", BaseURL: "ssh://oberth@h.oberth.ci/~/repos"}}
 	for _, joined := range []bool{false, true} {
 		for _, tc := range []struct {
@@ -58,6 +59,7 @@ func TestRepoAddSameAccountOtherNamespaceKeepsTheRegisteredAddressRemedy(t *test
 }
 
 func TestRepoAddOtherSchemeNamesTheRegisteredForgeAddress(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ stored, supplied string }{
 		{"https://h.oberth.ci/team", "git@h.oberth.ci:team/widget.git"},
 		{"ssh://h.oberth.ci/team", "https://h.oberth.ci/team/widget.git"},

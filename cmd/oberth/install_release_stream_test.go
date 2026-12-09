@@ -18,6 +18,7 @@ import (
 )
 
 func TestOnlineReleaseAcceptsCompressedAndChunkedOrigins(t *testing.T) {
+	t.Parallel()
 	_, dir := signedInstallRelease(t, "v0.30.25")
 	for _, shape := range []string{"length", "gzip", "chunked", "gzip-over-bound", "chunked-over-bound", "tampered", "redirected", "redirected-tampered"} {
 

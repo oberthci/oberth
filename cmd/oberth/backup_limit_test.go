@@ -41,6 +41,7 @@ func TestBackupLimitFlags(t *testing.T) {
 }
 
 func TestBackupLimitChart(t *testing.T) {
+	t.Parallel()
 	ch, err := loader.Load("../../charts/oberth")
 	if err != nil {
 		t.Fatal(err)
@@ -81,6 +82,7 @@ func TestBackupLimitStrictConfigAndDefault(t *testing.T) {
 }
 
 func TestBackupAndUpgradeSendRequestedBound(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	backup, _ := restoreDatabaseFixture(t)
 	for _, name := range []string{"backup", "upgrade"} {

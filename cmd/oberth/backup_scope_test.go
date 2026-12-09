@@ -19,6 +19,7 @@ import (
 )
 
 func TestBackupScopeSelectionReachesProducer(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{"backup", "upgrade"} {
 		for _, history := range []bool{false, true} {
 			t.Run(command+map[bool]string{false: "-essential", true: "-history"}[history], func(t *testing.T) {
@@ -36,6 +37,7 @@ func TestBackupScopeSelectionReachesProducer(t *testing.T) {
 }
 
 func TestBackupVerifyAndRestoreShowScope(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	review, err := installer.ReviewRestore(t.Context(), f.config.Archive)
 	if err != nil {
@@ -105,6 +107,7 @@ func backupScopeClient(t *testing.T, backup *store.Backup, sourceOptions statepo
 }
 
 func TestBackupScopeContentAtRemoteBoundary(t *testing.T) {
+	t.Parallel()
 	for _, requested := range []bool{false, true} {
 		t.Run(map[bool]string{false: "old-server-full", true: "empty-history"}[requested], func(t *testing.T) {
 			// The transport behaves like a server that ignores the requested scope.
@@ -130,6 +133,7 @@ func TestBackupScopeContentAtRemoteBoundary(t *testing.T) {
 // A lossless page copy still has essential content immediately after an
 // essential restore. Publish it successfully without any intervening activity.
 func TestHistoryBackupAfterEssentialRestoreWithoutActivity(t *testing.T) {
+	t.Parallel()
 	backup, options := restoreDatabaseFixture(t)
 	var archive bytes.Buffer
 	if _, err := backup.Snapshot(t.Context(), options, &archive); err != nil {

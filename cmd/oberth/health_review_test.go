@@ -115,6 +115,7 @@ func TestRetentionDoesNotArmBeforeReady(t *testing.T) {
 	}
 }
 func TestCacheMaintenanceStartsHourlyAndStops(t *testing.T) {
+	t.Parallel()
 	f := fixtureServer(t)
 	called := make(chan struct{}, 1)
 	original := f.deps.constructors.CacheNew

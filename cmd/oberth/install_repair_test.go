@@ -17,6 +17,7 @@ import (
 )
 
 func TestOfflineUpgradeReviewsRecordedRepairWithoutContactingStoppedServer(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	engine, charts := offlineInstallEngine(t, base)
 	previous, _ := signedInstallRelease(t, "v0.30.24")

@@ -15,6 +15,7 @@ import (
 type revokeOutputCase struct{ name, remedy, detail string }
 
 func TestAccessRevokeShowsPublicPartialOutcome(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []revokeOutputCase{
 		{"sealed", "Fix the store problem in detail, then repeat the revoke.", "Secret store is sealed.\nAn administrator runs oberth unseal, then retry."},
 		{"unreachable", "Fix the store problem in detail, then repeat the revoke.", "Secret store connection failed.\nCheck the store address, certificate and readiness, then retry."},

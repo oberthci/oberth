@@ -10,6 +10,7 @@ import (
 )
 
 func TestJoinRebindingChecksGitBeforeSidecarWrites(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"ordinary", "insteadOf", "pushInsteadOf", "file-policy", "protocol-policy", "allow-protocol", "empty-allow-protocol", "from-user"} {
 		t.Run(mode, func(t *testing.T) { checkJoinBindingPolicy(t, mode) })
 	}

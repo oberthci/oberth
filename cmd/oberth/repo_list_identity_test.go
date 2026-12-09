@@ -19,6 +19,7 @@ import (
 )
 
 func TestRepoListSurvivesUnreadableIdentity(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"corrupt", "permissions", "directory", "missing", "substituted", "symlink"} {
 		for _, broken := range []int{0, 1} {
 			t.Run(fault+string(rune('1'+broken)), func(t *testing.T) {

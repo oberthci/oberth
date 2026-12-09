@@ -61,6 +61,7 @@ func (s recordedSSH) invocation(t *testing.T) []string {
 }
 
 func TestRepoAddPreservesOtherSSHInvocations(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"port-22", "port-2222", "core-command", "environment-command"} {
 		t.Run(name, func(t *testing.T) { checkOtherSSHInvocation(t, name) })
 	}

@@ -18,6 +18,7 @@ import (
 )
 
 func TestComposedRegistrationFencesCachedProducerEvidence(t *testing.T) {
+	t.Parallel()
 	for _, operation := range []string{"repository", "upstream"} {
 		t.Run(operation, func(t *testing.T) { composedEvidenceChange(t, operation) })
 	}

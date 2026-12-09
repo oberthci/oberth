@@ -7,6 +7,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -17,6 +18,7 @@ import (
 )
 
 func TestUpgradeCommandRefusesDelegatedGrantDowngrade(t *testing.T) {
+	t.Parallel()
 	for _, dry := range []bool{false, true} {
 		t.Run(map[bool]string{false: "apply", true: "dry run"}[dry], func(t *testing.T) {
 			f := signedMaintenanceFixture(t)
@@ -57,30 +59,33 @@ func TestUpgradeCommandRefusesDelegatedGrantDowngrade(t *testing.T) {
 }
 
 func TestRollbackCommandOfflineGrantOverridePrintsRecovery(t *testing.T) {
-	f := signedMaintenanceFixture(t)
-	release, _ := signedInstallRelease(t, "v0.30.28")
-	m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
-	plan, err := m.PlanUpgrade(t.Context(), release, f.session.choices, installer.UpgradeOptions{NoBackup: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer plan.Plan.Close()
-	if _, err := m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); err != nil {
-		t.Fatal(err)
-	}
-	f.session.app.config = client.Config{Now: f.session.engine.Now, Transport: testTransport(func(*http.Request) (*http.Response, error) {
-		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
-	})}
-	app, out, diagnostic := f.rollbackApplication(t)
-	args := []string{"rollback", "--release-dir", f.previous, "--yes"}
-	if code := app.run(t.Context(), args); code != 1 || !strings.Contains(diagnostic.String(), "Cannot check live delegated grants.") {
-		t.Fatal("default failed open", code, diagnostic)
-	}
-	diagnostic.Reset()
-	if code := app.run(t.Context(), append(args, "--force-downgrade-without-grant-check")); code != 0 {
-		t.Fatal("offline override failed", code, diagnostic)
-	}
-	if !strings.Contains(out.String(), installer.GrantDowngradeRecovery) || !strings.Contains(out.String(), "Rolled back to v0.30.24") {
-		t.Fatal("missing recovery or rollback result", out)
-	}
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := signedMaintenanceFixture(t)
+		release, _ := signedInstallRelease(t, "v0.30.28")
+		m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
+		plan, err := m.PlanUpgrade(t.Context(), release, f.session.choices, installer.UpgradeOptions{NoBackup: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer plan.Plan.Close()
+		if _, err := m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); err != nil {
+			t.Fatal(err)
+		}
+		f.session.app.config = client.Config{Now: f.session.engine.Now, Transport: testTransport(func(*http.Request) (*http.Response, error) {
+			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+		})}
+		app, out, diagnostic := f.rollbackApplication(t)
+		args := []string{"rollback", "--release-dir", f.previous, "--yes"}
+		if code := app.run(t.Context(), args); code != 1 || !strings.Contains(diagnostic.String(), "Cannot check live delegated grants.") {
+			t.Fatal("default failed open", code, diagnostic)
+		}
+		diagnostic.Reset()
+		if code := app.run(t.Context(), append(args, "--force-downgrade-without-grant-check")); code != 0 {
+			t.Fatal("offline override failed", code, diagnostic)
+		}
+		if !strings.Contains(out.String(), installer.GrantDowngradeRecovery) || !strings.Contains(out.String(), "Rolled back to v0.30.24") {
+			t.Fatal("missing recovery or rollback result", out)
+		}
+	})
 }

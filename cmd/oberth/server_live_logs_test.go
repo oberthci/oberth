@@ -136,6 +136,7 @@ func liveLogAPI(t *testing.T, bindings apicontract.Bindings) *api.Server {
 }
 
 func TestLiveLogReadRejectsReplacedPod(t *testing.T) {
+	t.Parallel()
 	for _, after := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before open", true: "after open"}[after], func(t *testing.T) {
 			reader, run, pods, _ := liveServerLogReader(t)

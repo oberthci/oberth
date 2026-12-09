@@ -46,6 +46,7 @@ func TestRV1ReadyCompletionRepairsRealGitHelper(t *testing.T) {
 }
 
 func TestReadyCompletionHelperFailureNamesRepair(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	app, _, diagnostic := f.rollbackApplication(t)
 	clients := helperClients(t, "bound", "repaired")

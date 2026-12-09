@@ -97,6 +97,7 @@ func TestUpstreamSharedKeyRequiresConfirmationBeforeWrite(t *testing.T) {
 }
 
 func TestUpstreamKeyScopeAndPrivatePersistence(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name              string
 		names             []string
@@ -133,6 +134,7 @@ func TestUpstreamKeyScopeAndPrivatePersistence(t *testing.T) {
 }
 
 func TestUpstreamKeyScopeFlagsCannotBypassSharedGuard(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []apicontract.UpstreamProvideKeyArgs{
 		{Name: "a", DedicatedKey: true}, {Name: "a", Shared: true, DedicatedKey: true}, {Name: "dedicated", Shared: true},
 	} {
@@ -273,6 +275,7 @@ func (h upstreamKeyCLIHandler) Prepare(_ context.Context, _ apicontract.Caller, 
 }
 
 func TestUpstreamKeyCLIReadsSharedFlagAndRendersScope(t *testing.T) {
+	t.Parallel()
 	for _, jsonOutput := range []bool{false, true} {
 		a := upstreamKeyAdministration(t, "a", "b")
 		bindings := fake.Bindings()
@@ -376,6 +379,7 @@ func TestForgeKeyRefusalKeepsLongForgeOutOfBoundedReason(t *testing.T) {
 }
 
 func TestUpstreamSharedKeyImportsSerializeWriteAndProbe(t *testing.T) {
+	t.Parallel()
 	a := upstreamKeyAdministration(t, "a", "b")
 	prepareUpstreamKeyProbes(t, a, []string{"a", "b"})
 	first, _ := replacementUpstreamKey(t)

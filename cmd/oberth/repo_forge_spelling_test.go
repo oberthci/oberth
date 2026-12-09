@@ -12,6 +12,7 @@ import (
 )
 
 func TestRepoAddSameForgeSpellingRefusesWithRegisteredAddress(t *testing.T) {
+	t.Parallel()
 	for _, pair := range [][2]string{
 		{"ssh://forge.oberth.ci", "ssh://FORGE.oberth.ci"},
 		{"ssh://forge.oberth.ci", "ssh://forge.oberth.ci:22"},

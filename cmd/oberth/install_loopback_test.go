@@ -8,6 +8,7 @@ import (
 )
 
 func TestDerivedLoopbackRequiresReachableURL(t *testing.T) {
+	t.Parallel()
 	for _, host := range []string{"127.0.0.1", "[::1]", "[::1%25lo]", "localhost", "LOCALHOST."} {
 		t.Run(host, func(t *testing.T) {
 			s, release := addressSession(t, host)

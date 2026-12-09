@@ -16,6 +16,7 @@ import (
 )
 
 func TestUpgradeRollbackAndInstallRerunKeepTheProfileGitHelperWorking(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	app, _, diagnostic := f.rollbackApplication(t)
 	clients := helperClients(t, "bound", "upgrade", "rollback", "install")
@@ -49,6 +50,7 @@ func TestUpgradeRollbackAndInstallRerunKeepTheProfileGitHelperWorking(t *testing
 }
 
 func TestUnrepairableGitHelperKeepsItsKeyAndNamesTheRepair(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	app, _, diagnostic := f.rollbackApplication(t)
 	clients := helperClients(t, "bound")
@@ -84,6 +86,7 @@ func TestUnrepairableGitHelperKeepsItsKeyAndNamesTheRepair(t *testing.T) {
 }
 
 func TestUnboundProfileGetsNoGitHelper(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	app, _, diagnostic := f.rollbackApplication(t)
 	f.wireGitHelper(&app, helperClients(t, "upgrade")["upgrade"])

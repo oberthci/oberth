@@ -17,6 +17,7 @@ import (
 )
 
 func TestReviewFinishedTailKeepsRetainedPages(t *testing.T) {
+	t.Parallel()
 	const id = "00112233445566778899001122334455"
 	store, err := runlog.Open(t.Context(), t.TempDir(), 16<<20)
 	if err != nil {
@@ -86,6 +87,7 @@ func TestUnarmedPendingTailWaitsForStep(t *testing.T) {
 	}
 }
 func TestReviewLiveTailShowsLateOutput(t *testing.T) {
+	t.Parallel()
 	for _, prefix := range []bool{false, true} {
 		t.Run(fmt.Sprintf("prefix=%t", prefix), func(t *testing.T) { testLiveTailEnd(t, prefix) })
 	}

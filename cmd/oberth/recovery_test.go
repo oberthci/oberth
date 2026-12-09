@@ -12,6 +12,7 @@ import (
 )
 
 func TestWiringRecoveryPrecedesPushReplayAndServing(t *testing.T) {
+	t.Parallel()
 	f := fixtureServer(t)
 	wiring := newRecoveryStep(f.trace, "wiring recovery")
 	replay := newRecoveryStep(f.trace, "pending push replay")
@@ -46,6 +47,7 @@ func TestWiringRecoveryPrecedesPushReplayAndServing(t *testing.T) {
 }
 
 func TestRecoveryFailurePreventsReplayOrServing(t *testing.T) {
+	t.Parallel()
 	for _, stage := range []string{"wiring", "replay"} {
 		t.Run(stage, func(t *testing.T) {
 			f := fixtureServer(t)
@@ -70,6 +72,7 @@ func TestRecoveryFailurePreventsReplayOrServing(t *testing.T) {
 }
 
 func TestRecoveryPortsAreRequired(t *testing.T) {
+	t.Parallel()
 	for _, port := range []string{"app.Recover", "gitcache.ReplayPending"} {
 		t.Run(port, func(t *testing.T) {
 			f := fixtureServer(t)

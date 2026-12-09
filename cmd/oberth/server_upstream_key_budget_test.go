@@ -17,6 +17,7 @@ import (
 )
 
 func TestUpstreamSharedKeyStalledForgeDoesNotStarveOtherProbes(t *testing.T) {
+	t.Parallel()
 	for _, stalled := range [][]string{{"a"}, {"a", "b", "c"}, {"c"}} {
 		t.Run(strings.Join(stalled, ","), func(t *testing.T) {
 			a := upstreamKeyAdministration(t, "a", "b", "c")

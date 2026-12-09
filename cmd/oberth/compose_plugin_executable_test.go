@@ -20,6 +20,7 @@ import (
 )
 
 func TestSourcePluginExecutableRefusesAbsentMountedToken(t *testing.T) {
+	t.Parallel()
 	mounted := sourceplugin.Environment().TokenFile
 	if _, err := os.Stat(mounted); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("executable refusal fixture requires the native mounted token to be absent", err)

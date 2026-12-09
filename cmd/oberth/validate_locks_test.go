@@ -12,6 +12,7 @@ import (
 )
 
 func TestValidateLocksAdmitMutexesAndRefuseSemaphores(t *testing.T) {
+	t.Parallel()
 	for _, lock := range []string{"mutexes: [{name: forge/org/repo/build}]", "semaphores: [{configMapKeyRef: {name: oberth-sync-limits, key: build}}]"} {
 		for _, carrier := range []string{"workflow", "steps"} {
 			for _, format := range []string{"text", "json"} {

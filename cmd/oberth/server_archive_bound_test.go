@@ -16,6 +16,7 @@ import (
 )
 
 func TestArchiveReceiptTransferAtBound(t *testing.T) {
+	t.Parallel()
 	f := newDeliveryFixture(t)
 	f.o.c.logs.BindArchiveOwner(f.o.c.store)
 	archiveTestOK(t, f.o.c.logs.Append(t.Context(), f.run.ID, nil))

@@ -36,6 +36,7 @@ func (o *unavailableTransferLookup) ArchiveState(ctx context.Context, id string)
 }
 
 func TestPurgeCommandRecoversUnavailableTransfer(t *testing.T) {
+	t.Parallel()
 	for _, absent := range []bool{false, true} {
 		for name, failure := range map[string]error{"unavailable": errors.New("SQL unavailable"), "cancelled": context.Canceled, "timeout": context.DeadlineExceeded} {
 			t.Run(name+"/absent="+map[bool]string{false: "false", true: "true"}[absent], func(t *testing.T) {

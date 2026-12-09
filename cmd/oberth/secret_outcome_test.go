@@ -16,6 +16,7 @@ import (
 )
 
 func TestSecretMutationLostRepliesReportUnknownWithoutReplay(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"grant-eof", "grant-generic", "grant-json", "grant-status", "grant-redirect", "store-eof", "store-generic", "store-json", "store-read", "store-status", "store-redirect"} {
 		t.Run(name, func(t *testing.T) { secretOutcomeCase(t, name) })
 	}

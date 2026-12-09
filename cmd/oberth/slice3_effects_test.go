@@ -109,6 +109,7 @@ func promotionRefusalCase(t *testing.T, kind string) {
 	}
 }
 func TestReleaseFailsOnPublicationFailureAndGap(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"failed", "gap"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newReleaseFixture(t)

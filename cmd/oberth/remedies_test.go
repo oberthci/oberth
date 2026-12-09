@@ -24,6 +24,7 @@ type remedyText struct {
 }
 
 func TestRemediesThatWork(t *testing.T) {
+	t.Parallel()
 	root := filepath.Clean("../..")
 	texts := remedyGoTexts(t, root)
 	texts = append(texts, remedyHelpTexts(t)...)

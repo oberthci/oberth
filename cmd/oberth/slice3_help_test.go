@@ -18,6 +18,7 @@ import (
 )
 
 func TestEveryCatalogueCommandHasMatchingHumanHelp(t *testing.T) {
+	t.Parallel()
 	for name, syntax := range commandCatalogue() {
 		t.Run(name, func(t *testing.T) { assertHumanHelp(t, name, syntax) })
 	}

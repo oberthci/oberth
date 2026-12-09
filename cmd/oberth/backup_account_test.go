@@ -27,6 +27,7 @@ import (
 )
 
 func TestBackupAccountNeedsNoAdministratorProfileOrDecryptionKey(t *testing.T) {
+	t.Parallel()
 	source := restoreClusterFixture(t)
 	installed := installRestoreSource(t, source)
 	checkRestrictedNamespace(t, source, installed.Profile.Namespace)
@@ -189,6 +190,7 @@ func (f accountBackupFixture) unchanged(t *testing.T) {
 }
 
 func TestBackupAccountWithRefusedStoreRoleFailsAndKeepsArchives(t *testing.T) {
+	t.Parallel()
 	f := newAccountBackupFixture(t)
 	f.source.client.PrependReactor("create", "serviceaccounts", func(action ktesting.Action) (bool, runtime.Object, error) {
 		request, ok := action.(ktesting.CreateAction).GetObject().(*authv1.TokenRequest)
@@ -205,6 +207,7 @@ func TestBackupAccountWithRefusedStoreRoleFailsAndKeepsArchives(t *testing.T) {
 }
 
 func TestBackupAccountRefusesRecipientOutsideSigningSecret(t *testing.T) {
+	t.Parallel()
 	f := newAccountBackupFixture(t)
 	signing, err := f.source.client.CoreV1().Secrets(f.profile.Namespace).Get(t.Context(), installer.BackupSigningSecret, metav1.GetOptions{})
 	if err != nil || string(signing.Data["recipient"]) != f.profile.BackupRecipient {
@@ -239,6 +242,7 @@ func TestBackupAccountRefusesRecipientOutsideSigningSecret(t *testing.T) {
 
 // The in-cluster job prunes only signed full archives and leaves database-only copies alone.
 func TestBackupAccountRetentionPrunesOnlyFullArchives(t *testing.T) {
+	t.Parallel()
 	f := newAccountBackupFixture(t)
 	full := "oberth-backup-20260101T000000.000000000Z.age"
 	partial := "oberth-backup-20260102T000000.000000000Z.age"

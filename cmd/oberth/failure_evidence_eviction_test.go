@@ -21,6 +21,7 @@ import (
 )
 
 func TestFailureEvidenceEvictionNameCannotGrantDisclosure(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ cause, message string }{
 		{"emptydir_limit", `Usage of EmptyDir volume "other-tenant-sentinel" exceeds the limit "1Gi".`},
 		{"platform_volume_limit", `Usage of EmptyDir volume "oberth-other-tenant-sentinel" exceeds the limit "1Gi".`},

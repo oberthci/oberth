@@ -13,6 +13,7 @@ import (
 )
 
 func TestInstallDeclineReportsNoChange(t *testing.T) {
+	t.Parallel()
 	engine, charts := offlineInstallEngine(t, t.TempDir())
 	flags := installationFlags("install")
 	if err := flags.Parse([]string{"--context=chosen", "--chart=../../charts/oberth"}); err != nil {
@@ -38,6 +39,7 @@ func TestInstallDispatchDoesNotInventAnApply(t *testing.T) {
 }
 
 func TestInstallApplyPrintsAgentHint(t *testing.T) {
+	t.Parallel()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

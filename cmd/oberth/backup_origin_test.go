@@ -21,6 +21,7 @@ import (
 )
 
 func TestRestoreRejectsArchiveWithUnknownSigningKey(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	f.config.Archive.Path = forgedRestoreArchive(t, f)
 	_, err := f.target.engine.Restore(t.Context(), f.config)
@@ -34,6 +35,7 @@ func TestRestoreRejectsArchiveWithUnknownSigningKey(t *testing.T) {
 }
 
 func TestRestorePinnedDigestRejectsReencryptedArchive(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	f.config.Archive.Path = forgedRestoreArchive(t, f)
 	f.config.Archive.ExpectedSHA256 = f.archive.SHA256
@@ -120,6 +122,7 @@ func forgeOriginManifest(t *testing.T, source, target string, digest [32]byte) {
 }
 
 func TestBackupVerifyUsesOperatorKeyAndSavedDigestOffline(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	if err := os.Remove(f.archive.Path + ".manifest.json"); err != nil {
 		t.Fatal(err)
@@ -143,6 +146,7 @@ func TestBackupVerifyUsesOperatorKeyAndSavedDigestOffline(t *testing.T) {
 
 // A genuine older archive renamed with its manifest must not pass as a newer one.
 func TestRestoreRejectsGenuineArchiveUnderAnotherName(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	if _, err := installer.ReviewRestore(t.Context(), f.config.Archive); err != nil {
 		t.Fatal("genuine archive under its signed name was refused", err)

@@ -51,6 +51,7 @@ func checkHoldRefusalExit(t *testing.T, tool, format string) {
 }
 
 func TestHoldCommandsResultExit(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"text", "json"} {
 		for _, code := range []int{0, 1, 23, 120, 126} {
 			t.Run("exec/"+format+"/"+strconv.Itoa(code), func(t *testing.T) { checkHoldExecExit(t, code, format) })

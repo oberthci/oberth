@@ -22,6 +22,7 @@ type cliLogUsageCase struct {
 }
 
 func TestCappedCaptureIsVisibleInCLI(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []cliLogUsageCase{
 		{name: "capped", capped: true},
 		{name: "failed", capped: true, failed: true},

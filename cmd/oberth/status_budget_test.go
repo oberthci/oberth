@@ -14,6 +14,7 @@ import (
 )
 
 func TestSystemStatusBlockedProbesShareRequestBudget(t *testing.T) {
+	t.Parallel()
 	c := testComposition(t)
 	started := make(chan string, 3)
 	transport := testTransport(func(r *http.Request) (*http.Response, error) {

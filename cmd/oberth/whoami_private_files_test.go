@@ -28,6 +28,7 @@ func writeWhoamiProfile(t *testing.T, dir string, profile client.Profile) {
 }
 
 func TestWhoamiPrivateFilesDoNotAffectOutput(t *testing.T) {
+	t.Parallel()
 	for _, mode := range whoamiModes() {
 		for _, selected := range []string{"joined", "operator"} {
 			t.Run(selected+strings.Join(mode, " "), func(t *testing.T) {
@@ -102,6 +103,7 @@ func checkWhoamiPrivateReplacement(t *testing.T, path, want string, output func(
 }
 
 func TestWhoamiAcceptsLongPublicMetadata(t *testing.T) {
+	t.Parallel()
 	for _, mode := range whoamiModes() {
 		for _, field := range []string{"server_path", "identity", "profile_name"} {
 			t.Run(field+strings.Join(mode, " "), func(t *testing.T) {

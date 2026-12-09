@@ -23,6 +23,7 @@ import (
 // A real SQLite snapshot crosses the asynchronous pipe, HTTP error encoder and
 // client decoder. Lower the producer's configured default, not the fixture size.
 func TestBackupSizeRefusalAndRaisedBoundRoundTrip(t *testing.T) {
+	t.Parallel()
 	clock := fake.NewClock()
 	db, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(clock.Now))
 	if err != nil {

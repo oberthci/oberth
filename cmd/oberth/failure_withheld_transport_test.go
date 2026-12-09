@@ -25,6 +25,7 @@ type capturedFailureCase struct {
 }
 
 func TestCapturedFailureGuidanceAcrossTransports(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []capturedFailureCase{
 		{"exit-only", "Error", "", 1, "", false},
 		{"terminal-conditions", "Error", "", 1, "PodFailed", false},

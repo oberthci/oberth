@@ -11,6 +11,7 @@ import (
 )
 
 func TestHoldDeadlineFailureCLIRealStore(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses = nil
 	step := stepmodel.RunStep{Path: f.run.Admission.Plan.Entries[0].Path, Status: stepmodel.StepFailed, DisplayReason: "step timed out", FailureClass: stepmodel.FailureDeadline, StartedAt: new(f.owner.c.clock.Now().Add(-time.Minute))}

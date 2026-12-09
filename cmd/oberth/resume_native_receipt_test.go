@@ -22,6 +22,7 @@ type nativeResumeOutcome struct {
 }
 
 func TestResumeNativeReceiptCLIAndMCP(t *testing.T) {
+	t.Parallel()
 	for _, transport := range []string{"CLI", "MCP"} {
 		for _, outcome := range []nativeResumeOutcome{{0, wf.NodeSucceeded}, {7, wf.NodeFailed}, {0, wf.NodeError}, {7, wf.NodeError}} {
 			t.Run(fmt.Sprintf("%s/%s/exit%d", transport, outcome.phase, outcome.code), func(t *testing.T) { checkNativeResumeTransport(t, transport, outcome) })

@@ -19,6 +19,7 @@ import (
 )
 
 func TestEssentialRestoredServerServesIssuesAndAdmitsRun(t *testing.T) {
+	t.Parallel()
 	source := newDeliveryFixture(t)
 	issue, err := source.o.c.store.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "keep issue", Body: "keep comments", Repo: source.run.Repo, Upstream: "origin"})
 	if err != nil {

@@ -69,6 +69,7 @@ func TestStoreOperatorGuidesMatchRequiredInputs(t *testing.T) {
 }
 
 func TestDocumentedRemovalTargetsOnlySelectedInstallation(t *testing.T) {
+	t.Parallel()
 	section := installDocSection(t, "## Remove an installation")
 	for _, required := range []string{"no uninstall command", "Helm directly", "Shared workflow definitions stay", "local profile", "pipeline namespace", "Pre-existing namespaces stay", "Keep a pre-existing shared namespace", "After preserving its recovery material", "private signing key", "creation mark", "pre-existing pipeline namespace keeps step ServiceAccounts and run objects", "never by name patterns", "Administrator public keys", "Helm never owned the five Secrets"} {
 		if !strings.Contains(strings.Join(strings.Fields(section), " "), required) {
@@ -187,6 +188,7 @@ func TestDocumentedArgoDefinitionOwnerLifecycle(t *testing.T) {
 }
 
 func TestDocumentedRemovalKeepsUnmarkedAndForeignNamespaces(t *testing.T) {
+	t.Parallel()
 	section := installDocSection(t, "## Remove an installation")
 	for _, owner := range []string{"", "/", "other/second", "oberth/first"} {
 		dir := removalCommandFixture(t)
@@ -204,6 +206,7 @@ func TestDocumentedRemovalKeepsUnmarkedAndForeignNamespaces(t *testing.T) {
 }
 
 func TestDocumentedRemovalKeepsNamespaceWithHelmReleasesOrFailedLookup(t *testing.T) {
+	t.Parallel()
 	section := installDocSection(t, "## Remove an installation")
 	for _, test := range []struct{ name, releases, exit string }{
 		{"foreign release", "secret/sh.helm.release.v1.other.v1", "0"},

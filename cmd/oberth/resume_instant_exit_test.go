@@ -16,6 +16,7 @@ import (
 )
 
 func TestResumeInstantExitCLIAndMCP(t *testing.T) {
+	t.Parallel()
 	for _, transport := range []string{"CLI", "MCP"} {
 		for _, code := range []int{0, 7} {
 			t.Run(fmt.Sprintf("%s/exit%d", transport, code), func(t *testing.T) {

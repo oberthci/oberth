@@ -55,6 +55,7 @@ func newStartupShutdownFixture(t *testing.T, phase string, failure error) startu
 	return startupShutdownFixture{s, f, release, returned}
 }
 func TestStartupCallbacksRetainDependenciesAfterDeadline(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"Ready", "Recover"} {
 		t.Run(phase, func(t *testing.T) {
 			f := newStartupShutdownFixture(t, phase, nil)
@@ -81,6 +82,7 @@ func TestStartupCallbacksRetainDependenciesAfterDeadline(t *testing.T) {
 	}
 }
 func TestStartupCallbackFailureJoinsBeforeDependenciesClose(t *testing.T) {
+	t.Parallel()
 	failure := errors.New("startup callback refused")
 	for _, phase := range []string{"Ready", "Recover"} {
 		t.Run(phase, func(t *testing.T) {

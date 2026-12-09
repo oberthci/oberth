@@ -9,6 +9,7 @@ import (
 )
 
 func TestFreshInstallReviewKeepsNamespaceValuesWhole(t *testing.T) {
+	t.Parallel()
 	engine, _ := offlineInstallEngine(t, t.TempDir())
 	release, err := installer.LocalRelease("../../charts/oberth")
 	if err != nil {

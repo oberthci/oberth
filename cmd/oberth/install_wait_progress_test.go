@@ -10,6 +10,7 @@ import (
 )
 
 func TestUpgradeAnnouncesWaitingBeforeProbingOnce(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	plan := planSignedFixture(t, &f)
 	flags := installationFlags("upgrade")

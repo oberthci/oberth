@@ -68,6 +68,7 @@ func assertCapturedCursor(t *testing.T, reader serverLogs, run stateport.Run, po
 }
 
 func TestLivePreviewFailurePreservesRetainedReply(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"running", "running after open", "source", "replaced pod", "reservation", "missing reservation"} {
 		t.Run(change, func(t *testing.T) {
 			reader, run, pods, _ := liveServerLogReader(t)

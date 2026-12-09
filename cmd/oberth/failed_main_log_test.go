@@ -25,6 +25,7 @@ import (
 const failedMainOutput = "clang-format: invalid formatting\nnative detail restricted is ordinary step output\n"
 
 func TestFailedMainLogsAfterSuccessfulInitAcrossViews(t *testing.T) {
+	t.Parallel()
 	checkFailedMainLogsAcrossViews(t, false)
 }
 

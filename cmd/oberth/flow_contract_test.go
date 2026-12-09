@@ -249,6 +249,7 @@ func TestFlowMessageCatalogue(t *testing.T) {
 }
 
 func TestReleaseTagsPushesAndWaits(t *testing.T) {
+	t.Parallel()
 	b := fake.Bindings()
 	b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{{Repo: "project", DefaultBranch: "main"}}}}
 	b.Wait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: stepmodel.RunPassed}}}

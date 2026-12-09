@@ -53,6 +53,7 @@ func TestCLILogUsageShowsTrimmed(t *testing.T) {
 }
 
 func TestStorageOpensWithoutRetention(t *testing.T) {
+	t.Parallel()
 	for _, replaced := range []bool{false, true} {
 		t.Run(fmt.Sprint(replaced), func(t *testing.T) { storageDefersLogBudget(t, replaced) })
 	}

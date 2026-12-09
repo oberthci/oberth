@@ -14,6 +14,7 @@ import (
 )
 
 func TestUnarmedTailFollowsAppendedCaptureExactlyOnce(t *testing.T) {
+	t.Parallel()
 	for _, ending := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
 		t.Run(string(ending), func(t *testing.T) {
 			output := unarmedTailAppend(t, ending, true)
@@ -25,6 +26,7 @@ func TestUnarmedTailFollowsAppendedCaptureExactlyOnce(t *testing.T) {
 }
 
 func TestUnarmedLogFollowsAppendedCaptureExactlyOnce(t *testing.T) {
+	t.Parallel()
 	for _, ending := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
 		t.Run(string(ending), func(t *testing.T) {
 			output := unarmedTailAppend(t, ending, false)
@@ -36,6 +38,7 @@ func TestUnarmedLogFollowsAppendedCaptureExactlyOnce(t *testing.T) {
 }
 
 func TestRetainedTailEndTracksRunCompletion(t *testing.T) {
+	t.Parallel()
 	for _, ending := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
 		t.Run(string(ending), func(t *testing.T) {
 			reader, run, entry, _ := unassistedLogFixture(t)

@@ -17,6 +17,7 @@ import (
 )
 
 func TestSecretDeliveryReceiptWriteFailureDoesNotChangeDelivery(t *testing.T) {
+	t.Parallel()
 	for _, outage := range []bool{false, true} {
 		t.Run(map[bool]string{false: "delivered", true: "sealed"}[outage], func(t *testing.T) {
 			f := newDeliveryFixture(t)

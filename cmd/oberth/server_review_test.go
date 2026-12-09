@@ -19,6 +19,7 @@ import (
 )
 
 func TestServeBindsBeforeConstructionAndRunsFromConfig(t *testing.T) {
+	t.Parallel()
 	f := fixtureServer(t)
 	f.beforeCache = func(c *composition) error { return assertBoundAndLive(t, f, c) }
 	path := writeServerConfig(t, f.config)
@@ -94,6 +95,7 @@ func TestServerShutdownContract(t *testing.T) {
 }
 
 func TestServeReportsStartAndSSHFailures(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		run  func(*testing.T)

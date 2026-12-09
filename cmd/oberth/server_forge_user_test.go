@@ -18,6 +18,7 @@ import (
 // from the namespace the upstream was registered with, absolute or in the
 // user's home.
 func TestServerReachesAPlainSSHForgeAsItsOwnUser(t *testing.T) {
+	t.Parallel()
 	for _, namespace := range []string{"/home/oberth/repos", "/~/repos"} {
 		t.Run(namespace, func(t *testing.T) { checkPlainForgeClone(t, namespace) })
 	}

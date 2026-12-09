@@ -10,6 +10,7 @@ import (
 )
 
 func TestFailureEvidenceReviewAdversarial(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, message, hidden string }{}
 	for _, c := range []struct{ name, mark string }{
 		{"zero-width-space", "\u200b"},
@@ -44,6 +45,7 @@ func TestFailureEvidenceReviewAdversarial(t *testing.T) {
 	}...)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			for _, source := range []string{"workflow", "event", "event-reason"} {
 				t.Run(source, func(t *testing.T) {
 					w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: tc.message}}
@@ -64,6 +66,7 @@ func TestFailureEvidenceReviewAdversarial(t *testing.T) {
 }
 
 func TestFailureEvidenceReviewControlRegression(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, control string }{
 		{"CR", "\r"}, {"VT", "\v"}, {"FF", "\f"}, {"NEL", "\u0085"},
 	} {
@@ -72,6 +75,7 @@ func TestFailureEvidenceReviewControlRegression(t *testing.T) {
 			{"reference-in-kind", "admission denied by poli" + c.control + "cy other-tenant-SENTINEL", "other-tenant-"},
 		} {
 			t.Run(c.name+"/"+form.name, func(t *testing.T) {
+				t.Parallel()
 				for _, source := range []string{"workflow", "event", "event-reason"} {
 					t.Run(source, func(t *testing.T) {
 						w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "own-run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: form.message}}
@@ -93,6 +97,7 @@ func TestFailureEvidenceReviewControlRegression(t *testing.T) {
 }
 
 func TestFailureEvidenceReviewEncodedForms(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, message, hidden string }{
 		{"ansi-key", "pass\x1b[0mword=SECRET_SENTINEL", "SECRET_SENTINEL"},
 		{"json-escaped-key", `{"pass\u0077ord": 847392613}`, "847392613"},

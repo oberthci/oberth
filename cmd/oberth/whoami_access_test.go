@@ -12,6 +12,7 @@ import (
 // Instrument the actual client file-open boundary in a child test binary. This
 // keeps the access spy out of production and catches even ignored read errors.
 func TestWhoamiFileAccessBoundary(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)

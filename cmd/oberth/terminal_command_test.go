@@ -17,6 +17,7 @@ import (
 )
 
 func TestTerminalCommandBoundaries(t *testing.T) {
+	t.Parallel()
 	if len(os.Args) >= 2 && os.Args[len(os.Args)-2] == "terminal-command-child" {
 		runTerminalCommandChild(t, os.Args[len(os.Args)-1])
 		return

@@ -11,6 +11,7 @@ import (
 )
 
 func TestRepoAddQueryAndFragmentRefusedBeforeCheckoutAndDiscovery(t *testing.T) {
+	t.Parallel()
 	for _, joined := range []bool{false, true} {
 		for _, suffix := range []string{"?access_token=private-marker", "#private-marker", "?", "#", "?#"} {
 			t.Run(strconv.FormatBool(joined)+suffix, func(t *testing.T) {

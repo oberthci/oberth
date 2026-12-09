@@ -13,6 +13,7 @@ import (
 )
 
 func TestRepoAddCredentialsRefusedBeforeCheckoutAndCalls(t *testing.T) {
+	t.Parallel()
 	for _, joined := range []bool{false, true} {
 		for _, address := range []string{"https://user:private-value@forge.oberth.ci/team/widget.git", "https://private-value@forge.oberth.ci/team/widget.git", "ssh://git:private-value@forge.oberth.ci/team/widget.git", "git:private-value@forge.oberth.ci:team/widget.git", "http://private-value@forge.oberth.ci/team/widget.git"} {
 			t.Run(strconv.FormatBool(joined)+address, func(t *testing.T) {
@@ -57,6 +58,7 @@ func TestRepositoryURLDiagnosticsRedactPasswords(t *testing.T) {
 // Each address would put an option into ssh or git, a second line into the
 // SSH configuration, or a path outside the namespace an upstream reaches.
 func TestRepoAddRefusesUnsafeForgeUsersAndPathsBeforeCheckoutAndDiscovery(t *testing.T) {
+	t.Parallel()
 	for _, joined := range []bool{false, true} {
 		for address, reason := range map[string]string{
 			"ssh://-oProxyCommand=x@forge.oberth.ci/team/widget.git": "forge SSH user name is invalid",

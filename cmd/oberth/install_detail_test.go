@@ -17,6 +17,7 @@ func detailedInstallationRefusal() error {
 }
 
 func TestEveryInstallationCommandAcceptsRefusalDetail(t *testing.T) {
+	t.Parallel()
 	for _, row := range installationCommands() {
 		t.Run(row.name, func(t *testing.T) {
 			app, _, diagnostic := fixture(t, fake.Bindings())

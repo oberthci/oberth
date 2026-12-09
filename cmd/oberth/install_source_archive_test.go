@@ -11,6 +11,7 @@ import (
 )
 
 func TestArchivedUpgradeAcceptsDefaultSourceSizing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		runs    *int
 		refuses bool

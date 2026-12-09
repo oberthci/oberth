@@ -11,6 +11,7 @@ import (
 )
 
 func TestInstallationOutputModesBeforeDispatch(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{"install", "upgrade", "backup"} {
 		for _, format := range []string{"", "text", "json", "yaml"} {
 			for _, dry := range []bool{false, true} {

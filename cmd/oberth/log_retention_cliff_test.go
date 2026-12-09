@@ -123,6 +123,7 @@ func TestStatusWarnsAtEightyPercentRetainedLogs(t *testing.T) {
 }
 
 func TestRetentionProtectionAfterSnapshotStillContributesPressure(t *testing.T) {
+	t.Parallel()
 	for _, protectAfterSnapshot := range []bool{false, true} {
 		t.Run(fmt.Sprint(protectAfterSnapshot), func(t *testing.T) {
 			f := newPurgeComposition(t, false, false, false)

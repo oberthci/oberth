@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +26,20 @@ func TestChartSchemaMatchesExecutable(t *testing.T) {
 	}
 	if fmt.Sprint(chart.Values["targetSchema"]) != fmt.Sprint(store.Schema) {
 		t.Fatal("chart and executable database schemas differ", chart.Values["targetSchema"], store.Schema)
+	}
+	for _, key := range []signedChartKey{{"v0.30.24", store.Schema}, {"v0.30.24", 6}, {"v0.30.25", store.Schema}} {
+		body := signedChartArchive(t, key.version, key.schema)
+		again := signedChartArchive(t, key.version, key.schema)
+		if &body[0] != &again[0] {
+			t.Fatal("signed chart fixture was rebuilt for the same version and schema")
+		}
+		loaded, err := loader.LoadArchive(bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if loaded.Metadata.AppVersion != key.version || fmt.Sprint(loaded.Values["targetSchema"]) != fmt.Sprint(key.schema) {
+			t.Fatal("shared chart fixture mixed versions or schemas")
+		}
 	}
 }
 

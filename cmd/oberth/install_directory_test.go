@@ -9,6 +9,7 @@ import (
 )
 
 func TestUnappliedInstallationLeavesNoProfileDirectory(t *testing.T) {
+	t.Parallel()
 	for _, operation := range []string{"decline", "refuse", "dry-run"} {
 		base := filepath.Join(t.TempDir(), "new-config")
 		t.Run(operation, func(t *testing.T) {

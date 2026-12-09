@@ -52,6 +52,7 @@ func TestStartupWrappedCancellationAloneStopsNormally(t *testing.T) {
 }
 
 func TestJoinedCallbackFailureSurvivesShutdown(t *testing.T) {
+	t.Parallel()
 	failure := errors.New("submission recovery refused")
 	for _, phase := range []string{"Ready", "Recover"} {
 		t.Run(phase, func(t *testing.T) {

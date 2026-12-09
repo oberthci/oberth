@@ -11,9 +11,11 @@ import (
 )
 
 func TestRepoAddRebindsExistingLocalAddresses(t *testing.T) {
+	t.Parallel()
 	for _, joined := range []bool{false, true} {
 		for _, shape := range []string{"main-ssh", "other-repository", "stale-pushurl", "stale-known-hosts"} {
 			t.Run(shape+strconv.FormatBool(joined), func(t *testing.T) {
+				t.Parallel()
 				command, _ := bindingRepoCommand(t, joined)
 				git := rebindGit(t, &command, shape)
 				if shape == "other-repository" {
@@ -32,8 +34,10 @@ func TestRepoAddRebindsExistingLocalAddresses(t *testing.T) {
 }
 
 func TestJoinRebindsExistingLocalAddresses(t *testing.T) {
+	t.Parallel()
 	for _, shape := range []string{"main-ssh", "other-repository", "stale-pushurl", "stale-known-hosts"} {
 		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
 			command, _ := bindingRepoCommand(t, true)
 			git := rebindGit(t, &command, shape)
 			session := flowSession{app: command.app, ctx: t.Context()}
@@ -82,6 +86,7 @@ func rebindGit(t *testing.T, command *repoAddCommand, shape string) *bindingGit 
 }
 
 func TestRepoAddRefusesInheritedRemoteAddressesBeforeWrites(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []string{"global", "system", "command", "worktree"} {
 		for _, key := range []string{"url", "pushurl"} {
 			t.Run(scope+key, func(t *testing.T) { checkInheritedRemote(t, scope, key) })

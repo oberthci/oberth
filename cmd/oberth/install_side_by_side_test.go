@@ -36,6 +36,7 @@ func TestSecondInstallationFlagsAndProfile(t *testing.T) {
 }
 
 func TestInteractiveNodePortConflictAsksAndPreparesAgain(t *testing.T) {
+	t.Parallel()
 	for _, unattended := range []bool{false, true} {
 		t.Run(strconv.FormatBool(unattended), func(t *testing.T) { nodePortConflictCase(t, unattended) })
 	}

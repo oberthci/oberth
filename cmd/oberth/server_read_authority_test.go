@@ -9,6 +9,7 @@ import (
 )
 
 func TestServerReadCacheRechecksCurrentAuthority(t *testing.T) {
+	t.Parallel()
 	s, db, _, _ := serverReadFixture(t)
 	svc := newServerBenchService(t, s, db)
 	caller := apicontract.Caller{Actor: actor.Actor{Identity: "worker", AuthMethod: "key", Fingerprint: "bench", Scope: []string{"origin"}}}

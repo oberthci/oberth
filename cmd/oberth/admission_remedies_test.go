@@ -18,6 +18,7 @@ import (
 )
 
 func TestAdmissionRemedyCommandsExistAndExecuteInTable(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"secret", "identity", "secret_key", "configmap_key", "pull_secret", "pvc", "pvc-release", "device"} {
 		t.Run(kind, func(t *testing.T) { checkAdmissionRemedies(t, kind) })
 	}

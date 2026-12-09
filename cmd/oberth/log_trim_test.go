@@ -11,6 +11,7 @@ import (
 )
 
 func TestRetentionPreservesLiveDependenciesAfterCandidateSnapshot(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"publication", "promotion", "link", "retry", "resume", "carried-resume", "obligation", "inspection"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newPurgeComposition(t, false, false, kind == "resume" || kind == "carried-resume")

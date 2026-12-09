@@ -17,6 +17,7 @@ import (
 )
 
 func TestWalkInstallReviewsVMSSHAllowance(t *testing.T) {
+	t.Parallel()
 	for _, cidr := range []string{"10.42.0.0/24", "fd00:42::/64"} {
 		for _, format := range []string{"text", "json"} {
 			t.Run(cidr+"/"+format, func(t *testing.T) {

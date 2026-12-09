@@ -12,6 +12,7 @@ import (
 // relative path of an account other than git is relative to its home, an
 // absolute one stays absolute, and git@ keeps the form hosted forges serve.
 func TestSCPAddressesKeepGitsMeaning(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ address, stored, requested string }{
 		{"oberth@192.168.86.247:repos/oberth-smoke.git", "ssh://oberth@192.168.86.247/~/repos/oberth-smoke.git", "git-upload-pack '~/repos/oberth-smoke.git'"},
 		{"oberth@192.168.86.247:~/repos/oberth-smoke.git", "ssh://oberth@192.168.86.247/~/repos/oberth-smoke.git", "git-upload-pack '~/repos/oberth-smoke.git'"},

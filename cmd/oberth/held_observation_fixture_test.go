@@ -112,6 +112,7 @@ func (r heldObservationRuns) Runs(ctx context.Context, q stateport.RunFilter) ([
 }
 
 func TestObservedCLIHoldReadsDoNotExec(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.pickUp(t)
 	pods := f.config.Pods.(*argofake.Pods)

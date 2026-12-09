@@ -18,6 +18,7 @@ import (
 )
 
 func TestConcurrentRunSizingReachesTransportAndObservationStore(t *testing.T) {
+	t.Parallel()
 	c := testComposition(t)
 	c.api.BeginDrain()
 	c.settings.SourceDelivery = &runtimeconfig.Capacity{ConcurrentRuns: 30}

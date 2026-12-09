@@ -32,6 +32,7 @@ import (
 )
 
 func TestRealLogFollowerAcrossInstallerRotation(t *testing.T) {
+	t.Parallel()
 	binary := composeBinary(t)
 	for _, broken := range []bool{false, true} {
 		t.Run(map[bool]string{false: "continues", true: "one clear failure"}[broken], func(t *testing.T) {
@@ -216,6 +217,7 @@ func TestLogReconnectsOnceOnAuthenticationFailure(t *testing.T) {
 }
 
 func TestLogReconnectKeepsOriginalTrust(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	b := fake.Bindings()
 	calls := 0

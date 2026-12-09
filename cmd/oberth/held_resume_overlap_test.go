@@ -58,6 +58,7 @@ func (p *reviewOverlapPods) Exec(ctx context.Context, q argojob.ExecRequest) err
 	return reply()
 }
 func TestReviewRound3CLIOverlappingResumes(t *testing.T) {
+	t.Parallel()
 	for _, afterReply := range []bool{false, true} {
 		name := "before-reply-control"
 		if afterReply {

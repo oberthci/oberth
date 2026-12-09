@@ -9,6 +9,7 @@ import (
 )
 
 func TestNativeReporterRecordsOfferWithoutReader(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	// Exercise production wiring, without the fixture's optional agent pickup.
 	r := nativeReporter{owner: &serverOwners{service: f.svc}}

@@ -15,6 +15,7 @@ import (
 )
 
 func TestCLILiveHoldWithCompletionCleanup(t *testing.T) {
+	t.Parallel()
 	for _, exit := range []int{1, 0} {
 		t.Run(fmt.Sprint(exit), func(t *testing.T) {
 			delivery := newDeliveryFixture(t)

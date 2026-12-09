@@ -13,6 +13,7 @@ import (
 )
 
 func TestRunWaitExitReflectsFailedOrCancelledRun(t *testing.T) {
+	t.Parallel()
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled, stepmodel.RunQueued, stepmodel.RunRunning} {
 		for _, format := range []string{"text", "json"} {
 			t.Run(string(status)+"/"+format, func(t *testing.T) {

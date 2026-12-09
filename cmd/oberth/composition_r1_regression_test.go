@@ -62,6 +62,7 @@ func compositionRegressionFixture(t *testing.T) *serverFixture {
 }
 
 func TestCompositionR1RejectsBrokenStartupTargets(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"files.forge_key", "runtime.git_binary"} {
 		for _, shape := range []string{"missing", "empty", "directory", "dangling", "invalid"} {
 			t.Run(field+"/"+shape, func(t *testing.T) {

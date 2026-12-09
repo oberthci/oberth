@@ -33,6 +33,7 @@ func purgeStateBytes(t *testing.T, s *purgeDatabase) logcontract.StorageBytes {
 }
 
 func TestPurgeTransferBudget(t *testing.T) {
+	t.Parallel()
 	f := newPurgeComposition(t, false, false, false)
 	// Construct the largest accepted serialized infrastructure set through a
 	// valid durable index, then let normal handoff and transfer consume it.

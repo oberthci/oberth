@@ -31,6 +31,7 @@ type missingMainViews struct {
 }
 
 func TestReviewMissingMainRetainsNativeDisclosureBoundary(t *testing.T) {
+	t.Parallel()
 	for _, admin := range []bool{false, true} {
 		t.Run(fmt.Sprint("admin=", admin), func(t *testing.T) {
 			reader, run := realServerLogReaderFor(t, starterWorkflow(), "19131913191319131913191319131914")

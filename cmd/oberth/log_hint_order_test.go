@@ -32,6 +32,7 @@ func TestFailedLogSelectionUsesLatestHintForSelectedAttempt(t *testing.T) {
 }
 
 func TestRetainedAuthoredExitOverridesStartupHintOrder(t *testing.T) {
+	t.Parallel()
 	for _, reason := range []string{"exited with code 123", "out of memory"} {
 		t.Run(reason, func(t *testing.T) {
 			reader, run := realServerLogReader(t)

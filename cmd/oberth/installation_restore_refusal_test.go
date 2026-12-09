@@ -19,8 +19,9 @@ import (
 )
 
 func TestRestoreRefusalsPrecedeClusterWrites(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"approval", "source-cluster", "occupied-namespace", "administrator", "valid-different-administrator", "unseal", "corrupt", "release"} {
-		t.Run(scenario, func(t *testing.T) { restoreRefusalCase(t, scenario) })
+		t.Run(scenario, func(t *testing.T) { t.Parallel(); restoreRefusalCase(t, scenario) })
 	}
 }
 
@@ -111,6 +112,7 @@ func corruptRestoreArchive(t *testing.T, path string) {
 }
 
 func TestRestoreTransferFailureKeepsServerStopped(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	f.target.engine.RestoreDatabase = func(context.Context, string, stateport.Options, io.Reader) (stateport.BackupReport, error) {
 		return stateport.BackupReport{}, errors.New("private-stream-failure")

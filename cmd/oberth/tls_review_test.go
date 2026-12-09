@@ -65,6 +65,7 @@ func clientIdentity(t *testing.T, f *serverFixture, kind string, key *ecdsa.Priv
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
 }
 func TestTLSVerifiesClientsBeforeAuthentication(t *testing.T) {
+	t.Parallel()
 	f := fixtureServer(t)
 	var auth *certificateAuth
 	original := f.deps.constructors.ServiceNew

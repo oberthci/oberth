@@ -110,6 +110,7 @@ func siblingStatusFixture(t *testing.T, document string) (*heldStatusFixture, *s
 }
 
 func TestCLIDefaultSourceFreeHoldBesideRunningSibling(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"running", "pending", "terminating"} {
 		t.Run(state, func(t *testing.T) { checkCLISiblingResumeWindow(t, state) })
 	}

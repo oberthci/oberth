@@ -9,6 +9,7 @@ import (
 )
 
 func TestInstallAndUpgradeLogBudgetFlagReachesReview(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{"install", "upgrade"} {
 		for _, budget := range []int64{0, -1, 1 << 30} {
 			t.Run(fmt.Sprintf("%s/%d", command, budget), func(t *testing.T) {
@@ -54,6 +55,7 @@ func checkLogBudgetReview(t *testing.T, command string, budget int64) {
 }
 
 func TestUpgradeKeepsLogBudgetUnlessFlagSupplied(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
 	for i, selected := range []string{"1073741824", "", "2147483648"} {

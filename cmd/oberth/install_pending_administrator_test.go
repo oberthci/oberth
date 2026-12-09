@@ -28,6 +28,7 @@ func TestUpgradeCommandResumesPublishedAdministrator(t *testing.T) {
 	t.Parallel()
 	for _, schema := range []int{6, store.Schema} {
 		t.Run(map[int]string{6: "schema migration", store.Schema: "same schema"}[schema], func(t *testing.T) {
+			t.Parallel()
 			f, peer := pendingAdministratorFixture(t, schema)
 			pending := pendingInstallationProfile(t, f.session.app.base)
 			f.session.profile = pending

@@ -12,6 +12,7 @@ import (
 )
 
 func TestCompositionR1MountedRefusalsNameFieldAndState(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"files.ssh_host_key", "files.ca_certificate", "files.ca_private_key", "files.admin_public_key", "files.admin_push_key", "files.secret_store_ca", "files.secret_store_token"} {
 		for _, shape := range []string{"missing", "empty", "directory", "dangling"} {
 			t.Run(field+"/"+shape, func(t *testing.T) {

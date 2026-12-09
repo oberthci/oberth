@@ -13,6 +13,7 @@ import (
 )
 
 func TestUnsealPrintsOneClosingOutcome(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"sealed", "already-unsealed", "failed"} {
 		t.Run(name, func(t *testing.T) { checkUnsealOutcome(t, name) })
 	}

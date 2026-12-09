@@ -14,6 +14,7 @@ import (
 )
 
 func TestHeldWholeRunTailWithRunningSiblingIsFinite(t *testing.T) {
+	t.Parallel()
 	for _, siblingFirst := range []bool{false, true} {
 		t.Run(fmt.Sprintf("sibling-first=%t", siblingFirst), func(t *testing.T) {
 			f, pods := reviewHeldSiblingTail(t, stepmodel.StepRunning, siblingFirst)

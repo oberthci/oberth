@@ -19,6 +19,7 @@ import (
 )
 
 func TestEveryHelpFitsEightyColumns(t *testing.T) {
+	t.Parallel()
 	app, out, diagnostic := fixture(t, fake.Bindings())
 	cases := [][]string{{"help"}}
 	for _, row := range commands() {

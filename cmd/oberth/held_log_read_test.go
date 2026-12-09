@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
@@ -77,6 +78,7 @@ func heldLogReader(t *testing.T) (*heldStatusFixture, *heldReadPods, apicontract
 }
 
 func TestHeldLogTailAsPusher(t *testing.T) {
+	t.Parallel()
 	for _, tool := range []bool{false, true} {
 		t.Run(map[bool]string{false: "CLI", true: "run_logs"}[tool], func(t *testing.T) {
 			f, pods, caller := heldLogReader(t)
@@ -100,6 +102,7 @@ func TestHeldLogTailAsPusher(t *testing.T) {
 }
 
 func TestHeldLogTailExplainsReadFailure(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		fault  error
@@ -114,19 +117,21 @@ func TestHeldLogTailExplainsReadFailure(t *testing.T) {
 			f, pods, caller := heldLogReader(t)
 			pods.fault = test.fault
 			pods.stalled = test.name == "stalled stream"
-			app, _, diagnostic := fixtureCaller(t, f.svc.Bindings(), caller)
-			app.config.Wait = func(context.Context, time.Duration) error { return context.DeadlineExceeded }
-			if code := app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail"}); code != 1 {
-				t.Fatal("failed tail succeeded", code)
-			}
-			checkHeldLogDiagnostic(t, diagnostic.String(), test.reason)
-			if pods.stalled {
-				if pods.Opens != 1 || !pods.closed {
-					t.Fatal("timed-out log source was not closed", pods.Opens, pods.closed)
+			synctest.Test(t, func(t *testing.T) {
+				app, _, diagnostic := fixtureCaller(t, f.svc.Bindings(), caller)
+				app.config.Wait = func(context.Context, time.Duration) error { return context.DeadlineExceeded }
+				if code := app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail"}); code != 1 {
+					t.Fatal("failed tail succeeded", code)
 				}
-				return
-			}
-			checkHeldLogServiceFailure(t, f, caller)
+				checkHeldLogDiagnostic(t, diagnostic.String(), test.reason)
+				if pods.stalled {
+					if pods.Opens != 1 || !pods.closed {
+						t.Fatal("timed-out log source was not closed", pods.Opens, pods.closed)
+					}
+					return
+				}
+				checkHeldLogServiceFailure(t, f, caller)
+			})
 		})
 	}
 }
@@ -152,6 +157,7 @@ func checkHeldLogServiceFailure(t *testing.T, f *heldStatusFixture, caller apico
 }
 
 func TestHeldLogTailWholeRunIsFinite(t *testing.T) {
+	t.Parallel()
 	f, pods, caller := heldLogReader(t)
 	execs := 0
 	pods.ExecFunc = func(context.Context, argojob.ExecRequest) error {

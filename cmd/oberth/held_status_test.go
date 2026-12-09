@@ -95,6 +95,7 @@ func (heldStatusAuthority) KeyPolicy(context.Context, actor.Actor) (service.KeyP
 }
 
 func TestRealStoreNativeHeldStatus(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.checkHeld(t)
 	// Removing the live hold must remove the public projection and filter row.
@@ -117,12 +118,14 @@ func TestRealStoreNativeHeldStatus(t *testing.T) {
 }
 
 func TestRealStoreNativeHeldStatusWorkflowCacheMiss(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.config.Cache.(*argofake.Cache).WorkflowObject = nil
 	f.checkHeld(t)
 }
 
 func TestRealStoreNativeHoldSpecDifferenceDetail(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.config.Workflows.(*patchWorkflows).Object.Spec.Entrypoint = "changed"
 	f.observe(t)
@@ -242,6 +245,7 @@ func heldStatusTool(t *testing.T, server *api.Server, name string, args any) jso
 }
 
 func TestRealStoreNativeHoldLookupFailureIsUnknown(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"admission read", "native binding", "helper unavailable"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newHeldStatusFixture(t)
@@ -280,6 +284,7 @@ func (f *heldStatusFixture) checkUnknown(t *testing.T) {
 }
 
 func TestRealStoreNativeHoldNoncandidateSkipsAdmission(t *testing.T) {
+	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.runs.fault = errors.New("noncandidate admission must not be read")
 	f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses = nil

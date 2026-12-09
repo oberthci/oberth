@@ -15,6 +15,7 @@ import (
 )
 
 func TestServerCISuffixRerunRechecksReleaseRouting(t *testing.T) {
+	t.Parallel()
 	for _, version := range []string{"v6.12.111-r4", "v2.0.0-rc.2"} {
 		f := newDeliveryFixture(t)
 		old := acceptCISuffixRun(t, f, version, *f.run.CommitSHA)

@@ -42,8 +42,10 @@ func assistCLIChoices(t *testing.T, command string, args ...string) (installer.C
 }
 
 func TestAssistFlagsInstallUpgradeStatusReview(t *testing.T) {
+	t.Parallel()
 	for _, on := range []bool{false, true} {
 		t.Run(onOff(on), func(t *testing.T) {
+			t.Parallel()
 			assistRoundTrip(t, on)
 		})
 	}
@@ -118,8 +120,10 @@ func persistAssistHistory(t *testing.T, charts *chartfake.Chart) {
 }
 
 func TestAssistFlagsUpgradeOverridesSavedChoices(t *testing.T) {
+	t.Parallel()
 	for _, on := range []bool{false, true} {
 		t.Run(onOff(on), func(t *testing.T) {
+			t.Parallel()
 			f := signedMaintenanceFixture(t)
 			choices, err := assistCLIChoices(t, "upgrade", "--assist-default="+onOff(on), "--assist-ttl=10m", "--assist-default-ttl=1m")
 			if err != nil {
@@ -144,8 +148,10 @@ func TestAssistFlagsUpgradeOverridesSavedChoices(t *testing.T) {
 }
 
 func TestAssistFlagsUpgradeValidatesSavedBounds(t *testing.T) {
+	t.Parallel()
 	for _, test := range assistBoundsCases() {
 		t.Run(strings.Join(test.args, "/"), func(t *testing.T) {
+			t.Parallel()
 			f := signedMaintenanceFixture(t)
 			choices, err := assistCLIChoices(t, "upgrade", test.args...)
 			if err != nil {
@@ -242,6 +248,7 @@ func assistRenderedConfig(t *testing.T, request installer.ChartRequest) serverCo
 }
 
 func TestAssistFlagsRefuseInvalidValues(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{"install", "upgrade"} {
 		for _, args := range [][]string{
 			{"--assist-default=true"}, {"--assist-default="}, {"--assist-default=ON"},

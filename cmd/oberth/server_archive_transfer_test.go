@@ -86,6 +86,7 @@ func prepareArchiveNative(t *testing.T, f deliveryFixture) {
 }
 
 func TestPurgeReceiptTransfer(t *testing.T) {
+	t.Parallel()
 	f, receipts := archiveTransferFixture(t)
 	p, err := f.o.c.logs.PrepareArchive(t.Context(), f.run.ID)
 	archiveTestOK(t, err)
@@ -214,6 +215,7 @@ func assertRetainedArchiveSQL(t *testing.T, f deliveryFixture, restored *store.S
 }
 
 func TestArchiveStartupInstallsReceiptAdmissionBeforeWriters(t *testing.T) {
+	t.Parallel()
 	f, _ := archiveTransferFixture(t)
 	p, err := f.o.c.logs.PrepareArchive(t.Context(), f.run.ID)
 	archiveTestOK(t, err)

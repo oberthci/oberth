@@ -33,6 +33,7 @@ func (g *bindingGit) run(ctx context.Context, args []string) (string, error) {
 }
 
 func TestRepoAddChecksEffectiveGitBindingBeforeWrites(t *testing.T) {
+	t.Parallel()
 	product, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +44,7 @@ func TestRepoAddChecksEffectiveGitBindingBeforeWrites(t *testing.T) {
 		}
 		for _, joined := range []bool{false, true} {
 			for _, mode := range []string{"ordinary", "insteadOf", "pushInsteadOf", "file-policy", "protocol-policy", "allow-protocol", "empty-allow-protocol", "from-user"} {
-				t.Run(binary+mode+strconv.FormatBool(joined), func(t *testing.T) { checkEffectiveBinding(t, bindingPolicyCase{binary, mode, joined}) })
+				t.Run(binary+mode+strconv.FormatBool(joined), func(t *testing.T) { t.Parallel(); checkEffectiveBinding(t, bindingPolicyCase{binary, mode, joined}) })
 			}
 		}
 	}

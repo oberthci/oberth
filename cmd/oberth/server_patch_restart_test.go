@@ -21,6 +21,7 @@ import (
 )
 
 func TestSealedPatchDeliveryAfterServerRestart(t *testing.T) {
+	t.Parallel()
 	f := newDeliveryFixture(t)
 	config, workflow := preparePatchChannel(t, f, io.Discard)
 	configurePatchChannels(t, &config, workflow, f.o.c.clock.Now)

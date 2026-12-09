@@ -27,6 +27,7 @@ import (
 )
 
 func TestFreshAssistPluginDeliveryUnderPatchPressure(t *testing.T) {
+	t.Parallel()
 	for _, earlier := range []bool{false, true} {
 		t.Run(fmt.Sprintf("earlier-assist-%t", earlier), func(t *testing.T) { testFreshAssistPressure(t, earlier) })
 	}

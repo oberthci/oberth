@@ -52,6 +52,7 @@ func (p *holdListReleasePods) Exec(ctx context.Context, q argojob.ExecRequest) e
 }
 
 func TestPublicTwoHoldsOneReleased(t *testing.T) {
+	t.Parallel()
 	seed, siblings, _ := newSiblingStatusFixture(t)
 	pods := &holdListReleasePods{siblingStatusPods: siblings}
 	pods.other.Status.ContainerStatuses[0].Ready = true

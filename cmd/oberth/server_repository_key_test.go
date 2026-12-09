@@ -102,6 +102,7 @@ func TestRepositoryDeployKeyMissingFailsClosed(t *testing.T) {
 }
 
 func TestRepositoryDeployKeyLegacyAdoptedOnce(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"list", "show", "transport"} {
 		t.Run(first, func(t *testing.T) { checkLegacyRepositoryKey(t, first) })
 	}
@@ -174,6 +175,7 @@ func checkLegacyRepositoryKeyRead(t *testing.T, a serverAdministration, r statep
 }
 
 func TestRepositoryDeployKeyLegacyUnsafeRefused(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"corrupt", "permissions", "directory", "symlink"} {
 		t.Run(fault, func(t *testing.T) {
 			a, r := legacyRepositoryKeyFixture(t)

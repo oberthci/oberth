@@ -148,6 +148,7 @@ func TestWhoamiWorksWithoutCertificatesOrPrivateCredentials(t *testing.T) {
 }
 
 func TestWhoamiNeverOutputsKeyBytesOnRefusal(t *testing.T) {
+	t.Parallel()
 	for _, mode := range [][]string{nil, {"--json"}, {"--detail"}, {"--json", "--detail"}} {
 		for _, kind := range []string{"missing metadata", "linked metadata", "unsafe metadata", "missing profile", "bad metadata", "no selection", "transport override", "arguments"} {
 			t.Run(kind+strings.Join(mode, " "), func(t *testing.T) {

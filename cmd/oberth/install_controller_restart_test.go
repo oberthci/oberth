@@ -41,6 +41,7 @@ func (c versionedController) Apply(ctx context.Context, r installer.ChartRequest
 }
 
 func TestChangeThatRollsTheControllerSaysSoOnce(t *testing.T) {
+	t.Parallel()
 	f := signedMaintenanceFixture(t)
 	client := f.session.engine.Cluster.Client
 	controller := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "oberth-controller-workflow-controller", Namespace: "oberth"},
