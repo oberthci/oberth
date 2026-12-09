@@ -13,6 +13,9 @@ func (e *Executor) helperHoldDispatch(ctx context.Context, q HoldResumeRequest, 
 	if e.config.TaskResults == nil {
 		return false, nil
 	}
+	// Optional evidence must leave the recovery budget for helper/native reads.
+	ctx, cancel := context.WithTimeout(ctx, holdRecoveryPoll)
+	defer cancel()
 	result, err := e.config.TaskResults.Get(ctx, q.Hold.NodeID, meta.GetOptions{})
 	if err != nil {
 		return false, err
