@@ -1,5 +1,5 @@
 import {writeFile} from 'node:fs/promises';
-import {check,step} from './cdp.mjs';
+import {check,deadline,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 
 export async function issueFollowup(client) {
@@ -38,6 +38,8 @@ export async function issueFollowup(client) {
    }
    check(geometry.label===(path.startsWith('/issues')?'Jump to a view, milestone, repository, label or issue':path==='/runs'?'Jump to a repository, branch or run':'Jump to a repository'),'jump label matches available destinations');
    // Real keyboard Enter must follow the repository result on every page, including detail.
+   // Detail pages read repository names after the first paint; type only once they are known.
+   await deadline('repository discovery on '+path,()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(jumpRepos!==null)resolve();else requestAnimationFrame(test);};test();})`));
    await client.evaluate(`(()=>{const n=document.querySelector('#header-jump input');n.focus();n.value='origin/team/api';n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
    await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await client.evaluate('screen.reading');
    check(await client.evaluate(`location.pathname==='/runs'&&new URLSearchParams(location.search).get('repo')==='origin/team/api'`),'repository Enter opens runs on '+path);
