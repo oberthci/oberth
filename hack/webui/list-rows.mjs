@@ -53,6 +53,7 @@ export async function listRows(client) {
        cells:[...row.children].filter(visible).map(cell=>({text:cell.textContent,space:getComputedStyle(cell).whiteSpace,height:cell.getBoundingClientRect().height-inset(cell)})),
        names:[...row.querySelectorAll('.repo,.ref,.repo-name,.branch,.latest-ref,.title,.place,.lock-owner')].filter(visible).map(cell=>({text:cell.textContent,title:cell.title,cut:cell.scrollWidth>cell.clientWidth,overflow:getComputedStyle(cell).textOverflow})),
        prefix:row.querySelector('.message-prefix')&&{text:row.querySelector('.message-prefix').textContent,title:row.querySelector('.message-prefix').title,width:row.querySelector('.message-prefix').clientWidth,overflow:getComputedStyle(row.querySelector('.message-prefix')).textOverflow},
+       assist:row.querySelector('.message-assist')&&{text:row.querySelector('.message-assist').textContent,shown:visible(row.querySelector('.message-assist')),whole:whole(row.querySelector('.message-assist'))},
        identity:row.querySelector('.key-source')&&{text:row.querySelector('.key-source').textContent,title:row.querySelector('.key-source').title,legend:row.querySelector('.key-source [title]')?.title},
        facts:[...row.querySelectorAll('.state,.message-reason,.key-reason')].filter(node=>visible(node)&&getComputedStyle(node).fontSize!=='0px').map(cell=>({text:cell.textContent,title:cell.title,whole:whole(cell),overflow:getComputedStyle(cell).textOverflow}))};
      })};
@@ -64,7 +65,9 @@ export async function listRows(client) {
     check(metrics.rows.every(row=>row.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis'))),'list name cut without its full title '+context);
     check(metrics.rows.every(row=>row.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
     if(path==='/runs'){
-     check(metrics.rows.some(row=>row.facts.some(fact=>fact.text===' · assisted ×3 · '+'R'.repeat(40)))&&metrics.rows.every(row=>row.facts.length===(width<600?1:2)),'40-character reason hidden '+context);
+     check(metrics.rows.some(row=>row.facts.some(fact=>fact.text===' · '+'R'.repeat(40)))&&metrics.rows.every(row=>row.facts.length===(width<600?1:2)),'40-character reason hidden '+context);
+     // The assist count shows whole from 600px up and gives way to the reason below (REL61b P2-2).
+     check(metrics.rows.some(row=>row.assist)&&metrics.rows.filter(row=>row.assist).every(row=>row.assist.text===' · assisted ×3'&&(width<600?!row.assist.shown:row.assist.shown&&row.assist.whole)),'assist count cut or shown on a phone '+context);
      check(metrics.rows.some(row=>row.prefix)&&metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.title==='.oberth/release-pipeline.yaml selected'&&row.prefix.overflow==='ellipsis'),'selected workflow prefix lacks ellipsis or full title '+context);
      check(metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.width>=10),'run prefix has no room for its ellipsis '+context);
     }

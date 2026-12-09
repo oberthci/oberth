@@ -40,6 +40,8 @@
  .runs-workspace .runs .row { column-gap: 6px; }
  .runs-workspace .runs .row > .repo { display: block; }
  .runs-workspace .runs .row > .state { font-size: 0; inline-size: 11px; gap: 0; padding: 0; border: 0; background: none; }
+ /* The 40-character reason keeps its room; the assist count stays in the title, the row name and the Run page. */
+ .runs-workspace .message-assist { display: none; }
 }
 @media (max-width: 679px) {
  .run-workspace .steps .parallel-steps .row { padding-left: 2px; }

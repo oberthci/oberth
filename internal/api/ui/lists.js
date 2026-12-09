@@ -10,10 +10,13 @@ function shortNames(repos) {
   return [repo, cut(repo, depth)];
  }));
 }
+// The assist count is its own part so narrow screens can drop it (runs.css); the cell title, the row name
+// and the Run page keep it. Hiding it leaves the separators right: "prefix · reason" or "reason".
 function runMessageCell(run) {
- const prefix = runMessagePrefix(run), reason = runMessageReason(run);
+ const prefix = runMessagePrefix(run), assist = runMessageAssist(run), reason = runMessageCause(run);
  return h("span", {class: "message", title: runMessage(run) || null},
   prefix ? h("span", {class: "message-prefix", title: prefix}, prefix) : null,
+  assist ? h("span", {class: "message-assist"}, prefix ? " · " + assist : assist + (reason ? " · " : "")) : null,
   h("span", {class: "message-reason"}, (prefix && reason ? " · " : "") + reason));
 }
 function repoAttention(repo, now) {

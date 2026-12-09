@@ -100,6 +100,7 @@ a.row:focus-visible { outline-offset: -2px; }
 .runs .row > .message { display: flex; min-height: 1lh; min-inline-size: calc(40ch + 25px); white-space: nowrap; }
 .message-prefix { flex: 1; width: 0; min-width: 10px; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
 .message-reason { flex: none; white-space: pre; }
+.message-assist { flex: none; white-space: pre; }
 .runs .row > .state { justify-self: start; align-self: center; }
 .runs > .pager, .runs > .empty { grid-column: 1 / -1; }
 .when { color: var(--muted); font-size: 12px; }
