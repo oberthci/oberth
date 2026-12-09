@@ -43,7 +43,7 @@ async function runsScreen(view) {
   const quiet = members.filter(repo => !hits.get(repo.repo));
   const repoRow = repo => h("a", {class: "row ms-row", href: runViewURL(query, {view: current, repo: query.get("repo") === repo.repo ? null : repo.repo}), "aria-current": query.get("repo") === repo.repo ? "true" : null, title: repo.repo},
    h("span", {class: "ms-name"}, labels.get(repo.repo)), h("span", {class: "ms-count"}, number(hits.get(repo.repo) || 0)), recentRuns(repo.recent_runs || []));
-  replace(side, [h("div", {class: "row ms-title"}, "Repositories"), ...active.map(repoRow), quiet.length ? h("details", {}, h("summary", {}, number(quiet.length) + " other repositories"), quiet.map(repoRow)) : null]);
+  replace(side, [h("div", {class: "row ms-title"}, "Repositories"), ...active.map(repoRow), ...(quiet.length ? [h("details", {}, h("summary", {}, number(quiet.length) + " other repositories"), quiet.map(repoRow))] : [])]);
  };
 }
 function runFacts(run, actions) {
