@@ -14,6 +14,8 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 )
 
+const defaultHoldTTL = 30 * time.Minute
+
 func armHold(t *wf.Template, w *wf.Workflow, p nativebinding.Preparation, entry admissioncontract.PlanEntry) error {
 	if !p.Assist || !entry.HoldEligible {
 		return nil
@@ -34,7 +36,7 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 		return nil
 	}
 	if p.HoldTTL == 0 {
-		p.HoldTTL = 20 * time.Minute
+		p.HoldTTL = defaultHoldTTL
 	}
 	if !holdConfigured(p) {
 		return limited()

@@ -31,7 +31,7 @@ func TestHoldZeroTTLIsDefaultedBeforeValidation(t *testing.T) {
 		t.Fatal("omitted TTL did not receive the default before validation", err)
 	}
 	for _, env := range leaf.Container.Env {
-		if env.Name == "OBERTH_HOLD_TTL" && env.Value == "1200" {
+		if env.Name == "OBERTH_HOLD_TTL" && env.Value == "1800" {
 			return
 		}
 	}

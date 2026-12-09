@@ -7,7 +7,6 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 
@@ -59,7 +58,7 @@ func (e admission) transform(ctx context.Context, w *wf.Workflow, in admissionco
 		return err
 	}
 	if p.HoldTTL == 0 {
-		p.HoldTTL = 20 * time.Minute
+		p.HoldTTL = defaultHoldTTL
 	}
 	if p.AssistOptional && (!holdConfigured(p) || e.config.Pods == nil) {
 		p.Assist = false

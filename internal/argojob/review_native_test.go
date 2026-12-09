@@ -26,6 +26,15 @@ func TestReviewDefaultsOnlyForArmedTemplate(t *testing.T) {
 			if len(main.Command) < 4 || main.Command[3] != "sh" {
 				t.Fatal("effective command not armed", main)
 			}
+			ttl := ""
+			for _, env := range main.Env {
+				if env.Name == "OBERTH_HOLD_TTL" {
+					ttl = env.Value
+				}
+			}
+			if ttl != "1800" {
+				t.Fatal("prepared default hold is too short", ttl)
+			}
 		} else if len(main.Command) != 0 || len(main.Env) != 0 {
 			t.Fatal("unarmed template defaults rewritten", main)
 		}
