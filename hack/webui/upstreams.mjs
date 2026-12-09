@@ -7,8 +7,9 @@ export async function upstreams(client) {
  const results=[],only=process.argv.find(arg=>arg.startsWith('--upstream-case='))?.split('=')[1];
  const evaluate=client.evaluate;
  await client.loaded('/runs?upstreams=*','header:not([hidden]), #signin:not([hidden])');
- await evaluate(`localStorage.setItem('oberth.token',${JSON.stringify(client.token)});localStorage.removeItem('oberth.upstreams')`);
- const ready=async(path,selector)=>{await evaluate(`localStorage.removeItem('oberth.upstreams')`);await client.loaded(path,selector);};
+ await evaluate(`localStorage.setItem('oberth.token',${JSON.stringify(client.token)});localStorage.removeItem('oberth.upstreams');theme('dark')`);
+ const runURL=path=>{if(!path.startsWith('/runs')||path.startsWith('/runs/'))return path;const url=new URL(path,'http://test');url.searchParams.set('view','all');return url.pathname+url.search;};
+ const ready=async(path,selector)=>{path=runURL(path);await evaluate(`localStorage.removeItem('oberth.upstreams')`);await client.loaded(path,selector);};
  const settled=expression=>deadline('upstream view',()=>evaluate(`new Promise(resolve=>{const test=()=>{if(!(${expression}))return;observer.disconnect();resolve();};const observer=new MutationObserver(test);observer.observe(document.body,{subtree:true,childList:true,attributes:true});test();})`));
  const test=async(name,task)=>{if(only&&only!==name)return;step('upstream '+name);await task();results.push(name);};
  await test('discovery',async()=>{
@@ -25,6 +26,7 @@ export async function upstreams(client) {
   const visit=async(path,selector)=>{
    await evaluate(`document.querySelector('nav a[href^="${path}"]').click()`);
    await settled(`!!document.querySelector(${JSON.stringify(selector)})`);
+   if(path==='/runs'){await evaluate(`document.querySelector('.ltab.all').click()`);await settled(`new URLSearchParams(location.search).get('view')==='all'&&!!document.querySelector('.runs a.row')`);}
   };
   const issuesMatch=async upstream=>{await evaluate(`document.querySelector('.ltab.all').click()`);await settled(`!!document.querySelector('.ltab.all[aria-current="page"]')&&!!document.querySelector('.issues a.row')`);check(await evaluate(`(()=>{const places=Array.from(document.querySelectorAll('.issues a.row .place')).map(node=>node.title);const ids=Array.from(document.querySelectorAll('.issues a.row')).map(row=>Number(row.dataset.key)),expected=Array.from({length:72},(_,i)=>i+1).filter(id=>id%9!==3&&(id%5===4||('${upstream}'==='mirror'?id%5===2:id%5!==2))).reverse().slice(0,50);return JSON.stringify(ids)===JSON.stringify(expected)&&places.some(place=>place.startsWith('${upstream}/'))&&places.every(place=>place==='—'||place.startsWith('${upstream}/'));})()`),'issues did not use the global upstream choice');};
   await ready('/runs?upstreams=*','.runs a.row');
@@ -77,17 +79,17 @@ export async function upstreams(client) {
    check(state.pickers===1&&!state.duplicates.length,'duplicate upstream or forge chooser '+JSON.stringify(state));
    check(state.query==='origin'&&state.saved==='origin','another filter changed the global upstream choice '+JSON.stringify(state));
   };
-  await ready('/runs?upstreams=origin&ref=refs%2Fheads%2Fmain','.runs a.row');await audit();
+  await ready('/runs?upstreams=origin&ref=refs%2Fheads%2Ffix-login','.runs a.row');await audit();
   const before=await evaluate(`document.querySelectorAll('.runs a.row').length`);
-  await evaluate(`document.querySelector('.repo-side button.repo-group').click()`);
+  await evaluate(`document.querySelector('.run-side details summary').click()`);
   check(await evaluate(`document.querySelectorAll('.runs a.row').length===${before}`),'repository disclosure filtered run data');await audit();
-  await evaluate(`Array.from(document.querySelectorAll('.chips a')).find(node=>node.textContent==='failed').click()`);
-  await settled(`new URLSearchParams(location.search).get('status')==='failed'&&!!document.querySelector('.runs a.row')`);
+  await evaluate(`document.querySelector('.ltab.failed').click()`);
+  await settled(`new URLSearchParams(location.search).get('view')==='failed'&&!!document.querySelector('.runs a.row')`);
   await audit();
-  check(await evaluate(`new URLSearchParams(location.search).get('ref')==='refs/heads/main'`),'status filter removed the branch filter');
-  await evaluate(`const repoSelect=document.querySelector('.filters select');repoSelect.value='origin/team/api';repoSelect.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await evaluate(`new URLSearchParams(location.search).get('ref')==='refs/heads/fix-login'`),'status filter removed the branch filter');
+  await evaluate(`document.querySelector('.run-side > a.ms-row').click()`);
   await settled(`new URLSearchParams(location.search).get('repo')==='origin/team/api'&&!!document.querySelector('.runs a.row')`);await audit();
-  check(await evaluate(`new URLSearchParams(location.search).get('ref')==='refs/heads/main'&&new URLSearchParams(location.search).get('status')==='failed'`),'repository filter removed branch or status');
+  check(await evaluate(`new URLSearchParams(location.search).get('ref')==='refs/heads/fix-login'&&new URLSearchParams(location.search).get('view')==='failed'`),'repository filter removed branch or status');
   await client.loaded('/repos?upstreams=origin','.repos a.row');await audit();
   await evaluate(`document.querySelector('main input[type=checkbox]').click()`);
   await settled(`new URLSearchParams(location.search).get('archived')==='include'&&!!document.querySelector('.repos a.row')`);await audit();
@@ -106,8 +108,8 @@ export async function upstreams(client) {
  await test('runs',async()=>{
   const mark=client.requests.length;
   await ready('/runs?upstreams=origin','.runs a.row');
-  const rows=await evaluate(`({runs:Array.from(document.querySelectorAll('.runs a.row .repo')).map(node=>node.title),repos:Array.from(document.querySelectorAll('.repo-side a.repo-filter')).map(node=>node.title),options:Array.from(document.querySelectorAll('.filters option')).map(node=>node.value)})`);
-  check(rows.runs.length===3&&rows.runs.every(repo=>repo.startsWith('origin/'))&&rows.repos.length===2&&rows.options.length===3,'hidden upstream remained in runs or repository filters '+JSON.stringify(rows));
+  const rows=await evaluate(`({runs:Array.from(document.querySelectorAll('.runs a.row .repo')).map(node=>node.title),repos:Array.from(document.querySelectorAll('.run-side a.ms-row')).map(node=>node.title)})`);
+  check(rows.runs.length===3&&rows.runs.every(repo=>repo.startsWith('origin/'))&&rows.repos.length===2,'hidden upstream remained in runs or repository filters '+JSON.stringify(rows));
   check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('upstreams')==='origin'),'run list did not filter on the server');
   await ready('/runs?upstreams=mirror','.runs a.row');
   check(await evaluate(`document.querySelectorAll('.runs a.row').length===1&&document.querySelector('.runs a.row .repo').title==='mirror/tools/cli'`),'reverse upstream selection did not filter runs');
@@ -177,7 +179,7 @@ export async function upstreams(client) {
  });
  await test('url',async()=>{
   await evaluate(`localStorage.setItem('oberth.upstreams','mirror')`);
-  await client.loaded('/runs?upstreams=origin','.runs a.row');
+  await client.loaded('/runs?upstreams=origin&view=all','.runs a.row');
   check(await evaluate(`document.querySelectorAll('.runs a.row').length===3`),'URL did not override browser storage');
   const target=await evaluate(`document.querySelector('nav a[href^="/repos"]').getAttribute('href')`);
   check(target==='/repos?upstreams=origin','navigation link lost URL scope '+target);
@@ -260,7 +262,7 @@ export async function upstreams(client) {
  });
  await test('none',async()=>{
   await ready('/runs?upstreams=','.runs .empty');
-  check(await evaluate(`!document.querySelector('.runs a.row,.repo-filter')&&document.querySelector('.filters select').options.length===1`),'empty selection showed runs');
+  check(await evaluate(`!document.querySelector('.runs a.row,.run-side a.ms-row')`),'empty selection showed runs');
   await evaluate(`document.querySelector('#upstream-toggle').click();Array.from(document.querySelectorAll('#upstream-options button')).find(button=>button.textContent==='All').click()`);await settled(`document.querySelectorAll('.runs a.row').length===4`);
   await evaluate(`Array.from(document.querySelectorAll('#upstream-options button')).find(button=>button.textContent==='None').click()`);await settled(`!!document.querySelector('.runs .empty')`);
   await client.loaded('/repos','.repos .empty');
@@ -324,7 +326,7 @@ export async function upstreams(client) {
   await client.cdp('Accessibility.enable');
   await evaluate(`document.querySelector('#upstream-toggle').click()`);
   const tree=await client.cdp('Accessibility.getFullAXTree');
-  check(tree.nodes.some(node=>node.role?.value==='button'&&node.name?.value==='Select upstreams')&&['empty','mirror','origin'].every(name=>tree.nodes.some(node=>node.role?.value==='checkbox'&&node.name?.value===name)),'selector missing accessible button or checkbox labels');
+  check(tree.nodes.some(node=>node.role?.value==='button'&&node.name?.value==='Select upstreams')&&['empty','mirror','origin'].every(name=>tree.nodes.some(node=>node.role?.value==='checkbox'&&node.name?.value===name)),'selector missing accessible button or checkbox labels '+JSON.stringify(tree.nodes.filter(node=>['button','checkbox'].includes(node.role?.value)).map(node=>({role:node.role.value,name:node.name?.value}))));
   for(const width of [320,360,760,1024,1280]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    check(await evaluate(`document.documentElement.scrollWidth<=${width}&&document.querySelector('#upstream-options').getBoundingClientRect().right<=${width}&&document.querySelector('#upstream-options').getBoundingClientRect().left>=0`),'upstream menu overflowed at '+width);

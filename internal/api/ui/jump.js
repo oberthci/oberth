@@ -12,6 +12,14 @@ function jumpSuggestions(text, view, pageName) {
   for (const label of new Set((page?.issues || []).flatMap(issue => issue.labels || []))) add(label, "label", issueViewURL(choice, {label}), 3);
   if (/^\d+$/.test(q)) result.push({label: "#" + q + " open issue", kind: "issue", href: "/issues/" + q + location.search, score: 0, order: -1});
  }
+ if (pageName === "runs") {
+  if (/^[a-f0-9]{8,}$/i.test(q)) add(q, "run", "/runs/" + encodeURIComponent(q), 0);
+  if (q.length > 1) result.push({label: "Branch " + text.trim(), kind: "branch", href: "/runs?" + params({repo: new URLSearchParams(location.search).get("repo"), ref: text.trim().startsWith("refs/") ? text.trim() : "refs/heads/" + text.trim(), view: "all"}), score: 3, order: 5});
+  for (const run of view.jumpData?.runs || []) {
+   add(refName(run.ref), "branch", "/runs?" + params({repo: run.repo, ref: run.ref, view: "all"}), 1);
+   add(run.id, "run", "/runs/" + encodeURIComponent(run.id), 0);
+  }
+ }
  for (const repo of (jumpRepos || []).filter(item => visibleRepo(item.repo))) add(repo.repo, "repo", pageName === "issues" ? issueViewURL(choice, {repo: repo.repo}) : "/runs?" + params({repo: repo.repo}), 2);
  result.sort((a, b) => a.score - b.score || a.order - b.order || a.label.localeCompare(b.label, "en", {numeric: true}));
  const search = pageName === "issues" ? {label: "Search titles and bodies for \"" + text.trim() + "\"", kind: "search", href: issueViewURL(choice, {view: "all", state: null, work_status: null, stale: null, query: text.trim(), returnView: choice.query ? choice.returnView : choice.view})} : null;
@@ -29,8 +37,9 @@ function mountHeaderJump(view, pageName) {
   list.hidden = !options.length; input.setAttribute("aria-expanded", String(!!options.length));
   if (options.length) input.setAttribute("aria-activedescendant", "jump-option-" + selected); else input.removeAttribute("aria-activedescendant");
  };
- const input = h("input", {type: "search", role: "combobox", "aria-label": "Jump to a view, milestone, repo, label or issue", "aria-controls": "jump-list", "aria-autocomplete": "list", "aria-expanded": "false",
-  placeholder: {issues: "Jump or search", runs: "Jump to a repository", repos: "Jump to a repository", status: "Jump to a repository"}[pageName] || "Jump to a repository",
+ const hint = {issues: "Jump or search", runs: "Jump to a repo, branch or run id", repos: "Jump to a repository", status: "Jump to a repository"}[pageName] || "Jump to a repository";
+ const input = h("input", {type: "search", role: "combobox", "aria-label": pageName === "runs" ? hint : "Jump to a view, milestone, repo, label or issue", "aria-controls": "jump-list", "aria-autocomplete": "list", "aria-expanded": "false",
+  placeholder: hint,
   value: appliedQuery,
   oninput: () => {
    if (location.pathname === "/issues" && appliedQuery && !input.value.trim()) { close(); const choice = issueChoice(new URLSearchParams(location.search)); navigate(issueViewURL(choice, {query: null, view: choice.returnView || choice.view, returnView: null})); document.querySelector("#header-jump input").focus(); return; }

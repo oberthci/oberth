@@ -5,7 +5,7 @@ export async function parallel(client){
  const results=[];
  for(const width of [1024,760,360]){
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-  await client.loaded('/runs/88888888','.steps a.row');
+  await client.loaded('/runs/88888888?view=all','.steps a.row');
   const split=await client.evaluate(`(()=>{
    const probe=h('div',{class:'steps'});
    probe.append(...stepRows({},[1,2,2,0,1].map((parallel_group,index)=>({parallel_group,plan_path:'probe-'+index,name:'Probe '+index,status:'passed'})),'',null));

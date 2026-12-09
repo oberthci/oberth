@@ -42,7 +42,7 @@ func TestAssistDisplayCountStepsActors(t *testing.T) {
 const run={id:'12345678',repo:'repo',ref:'refs/heads/work',assist_count:3,assist_steps:['build','test'],assist_cycles:[{sequence:1,step:'build',actor:'one',outcome:'failed'},{sequence:2,step:'test',actor:'two',outcome:'passed'}],display_reason:'assisted; not evidence'};
 const h=(tag,attrs,...children)=>({tag,attrs,children});
 const params=x=>new URLSearchParams(x).toString();
-const logUsage=()=>null;const fullTimes=()=>'';
+const logUsage=()=>null;const fullTimes=()=>'';const time=()=>'';
 process.stdout.write(JSON.stringify({summary:assistSummary(run),root:assistSummary({...run,assist_steps:['']}),detail:runDetail(run,false,''),zero:assistSummary({...run,assist_count:0}),message:runMessage(run)}));`
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

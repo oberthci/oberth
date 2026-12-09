@@ -19,7 +19,7 @@ func TestCPUAdvisoryRendersOnRunPage(t *testing.T) {
  ` + source + `
  runOrigin=()=>'';runIdentity=()=>null;runDetail=()=>null;runReason=()=>null;
  summaryLine=(text,kind)=>({text,kind});
- const run={id:'run',status:'passed',findings:[{advisory:true,path:'build',code:'cpu_request',reason:'CPU request exceeds typical use',remedy:'CPU request 1000m; typical use 80m'}]};
+ const run={id:'run',repo:'origin/team/api',ref:'main',status:'passed',findings:[{advisory:true,path:'build',code:'cpu_request',reason:'CPU request exceeds typical use',remedy:'CPU request 1000m; typical use 80m'}]};
  run.findings.push({...run.findings[0]});
  process.stdout.write(JSON.stringify(runHeader(run,{},false).filter(x=>x.kind&&x.kind.startsWith('run-warning'))));`
 	body, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput()

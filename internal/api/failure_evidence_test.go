@@ -18,7 +18,7 @@ func TestWebFailureEvidenceUsesExistingDetail(t *testing.T) {
 	}
 	encoded, _ := json.Marshal(string(source))
 	program := fmt.Sprintf(`const vm=require('node:vm');
- const box={h:(tag,attrs,...children)=>({tag,attrs,children}),fullTimes:()=>'',logUsage:()=>null,params:()=>'',detail:text=>({tag:'details',children:[text]})};
+ const box={h:(tag,attrs,...children)=>({tag,attrs,children}),time:()=>'',fullTimes:()=>'',logUsage:()=>null,params:()=>'',detail:text=>({tag:'details',children:[text]})};
  vm.createContext(box);vm.runInContext(%s,box);
  const evidence='Failure evidence:\nWorkflow event: FailedCreate <script>policy requires limits</script>';
  const run=box.runDetail({id:'run',object_sha:'sha',repo:'repo',ref:'main',detail:evidence},false,'');

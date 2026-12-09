@@ -1,0 +1,87 @@
+import {runPageReads,runDurationClock} from './run-page-reads.mjs';
+import {writeFile} from 'node:fs/promises';
+import {check,deadline} from './cdp.mjs';
+
+export async function runViews(client) {
+ const results=[];
+ for(const width of [1440,1100,400])for(const theme of ['dark','light']) {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+  for(const view of ['running','held','failed','passed','all']) {
+   await client.loaded('/runs?view='+view,'.runs a.row');
+   if(view==='held') {
+    const request=client.requests.findLast(request=>request.path==='/api/runs'),query=new URL(request.url).searchParams;
+    check(query.get('view')==='held'&&!query.has('held'),'Held UI used the operational native-hold selector');
+   }
+   await client.evaluate(`theme(${JSON.stringify(theme)})`);
+   const metrics=await client.evaluate(`(()=>{
+    const tabs=[...document.querySelectorAll('[aria-label="Run views"] .ltab')];
+    const rows=[...document.querySelectorAll('.runs a.row')];
+    return {tabs:tabs.map(tab=>({text:tab.textContent,current:tab.getAttribute('aria-current')})), title:document.querySelector('main > h1')?.textContent,
+     rows:rows.map(row=>({height:row.getBoundingClientRect().height,overflow:row.scrollWidth>row.clientWidth})),
+     side:[...document.querySelectorAll('.run-side > a')].map(row=>row.textContent),
+     jump:document.querySelector('#header-jump input').placeholder,overflow:document.documentElement.scrollWidth>innerWidth};
+   })()`);
+   check(!metrics.title&&!metrics.overflow&&metrics.rows.length&&metrics.rows.every(row=>row.height===37&&!row.overflow),'Runs rows/frame invalid '+JSON.stringify({width,theme,view,metrics}));
+   check(metrics.tabs.map(tab=>tab.text.replace(/[0-9,]+$/,'')).join('|')==='Running|Held for a fix|Failed today|Passed today|All runs','Runs tabs missing '+JSON.stringify(metrics));
+   check(metrics.tabs.filter(tab=>tab.current==='page').length===1&&metrics.jump==='Jump to a repo, branch or run id','Runs selection/jump missing '+JSON.stringify(metrics));
+   if(width===1440)check(metrics.side.length>0,'repository membership missing');
+   const shot=await captureView(client);
+   await writeFile(`${client.artifacts}/runs-${view}-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));
+   results.push({width,theme,view,...metrics});
+  }
+  for(const view of ['failed','running','all']) {
+   await client.loaded('/runs/22222222?view='+view,'.run-identity');
+   await client.evaluate(`theme(${JSON.stringify(theme)})`);
+   if(view!=='running')check(await client.evaluate(`!!document.querySelector('.steps a.row + .log')`),'inline log pane missing');
+   if(view!=='running')await deadline('inline log tail',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelector('.terminal pre')?.textContent){observer.disconnect();resolve();}};const observer=new MutationObserver(test);observer.observe(document,{subtree:true,childList:true});test();})`));
+   const metrics=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,identity:document.querySelector('.run-identity').textContent,
+    facts:document.querySelector('[aria-label="This run"]').textContent,steps:[...document.querySelectorAll('.steps a.row')].map(row=>({name:row.dataset.key,height:row.getBoundingClientRect().height})),
+    inline:!!document.querySelector('.steps a.row + .log'),tail:document.querySelector('.terminal pre')?.textContent,
+    requests:uiFetches.filter(request=>request.path.endsWith('/logs')).length})`);
+   check(!metrics.overflow&&metrics.identity.includes('api')&&metrics.identity.includes('fix-login')&&metrics.identity.includes('failed'),'Run identity/frame invalid '+JSON.stringify({width,theme,view,metrics}));
+   check(['This run','Trigger','Commit','Started','Duration','Runner','Rerun','Rerun and hold failed step'].every(word=>metrics.facts.includes(word)),'Run facts/actions missing '+JSON.stringify(metrics));
+   check(metrics.steps.every(row=>row.height===37),'step row wrapped '+JSON.stringify(metrics));
+   if(view==='failed')check(metrics.steps.length===1&&metrics.steps[0].name==='x-test'&&metrics.inline&&metrics.tail,'Failed step/log not inline '+JSON.stringify(metrics));
+   if(view==='all')check(metrics.steps.length===4&&metrics.inline,'All steps lost plan order or log');
+   const shot=await captureView(client);
+   await writeFile(`${client.artifacts}/run-${view}-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));
+   results.push({width,theme,view,...metrics});
+  }
+ }
+ await client.loaded('/runs','.runs a.row');
+ const metadata=await client.evaluate(`(async()=>{const original=fetch;window.fetch=async(path,options)=>{const response=await original(path,options);if(!String(path).startsWith('/api/runs?'))return response;const page=await response.json();page.runs=page.runs.slice(0,1);return new Response(JSON.stringify(page));};try{await screen.read();return {rows:document.querySelectorAll('.runs a.row').length,count:document.querySelector('.ltab.running b').textContent,repos:document.querySelectorAll('.run-side > a').length};}finally{window.fetch=original;}})()`);
+ check(metadata.rows===1&&metadata.count==='2'&&metadata.repos===2,'whole-view metadata came from one page '+JSON.stringify(metadata));
+ await client.loaded('/runs/22222222','.steps a.row');
+ const rerun=await client.evaluate(`(async()=>{const original=fetch,calls=[];window.fetch=(path,options)=>{if(path==='/mcp'&&JSON.parse(options.body).params.name==='run_rerun')calls.push(JSON.parse(options.body).params.arguments);return original(path,options);};try{[...document.querySelectorAll('main button')].find(button=>button.textContent==='Rerun and hold failed step').click();await new Promise(resolve=>{const test=()=>{if(location.pathname.startsWith('/runs/55555555'))resolve();else requestAnimationFrame(test);};test();});return calls;}finally{window.fetch=original;}})()`);
+ check(rerun.length===1&&rerun[0].assist===true&&rerun[0].id.startsWith('22222222'),'assisted rerun did not submit one typed request '+JSON.stringify(rerun));
+ await client.loaded('/runs/22222222','.steps a.row');
+ check(await client.evaluate(`document.querySelector('[aria-label="Step views"] [aria-current="page"]').textContent.startsWith('Failed')`),'Failed is not the default');
+ await client.loaded('/runs','.runs a.row');
+ const behavior=await client.evaluate(`(async()=>{
+  const original=fetch;
+  try {
+   let scene='held';
+   window.fetch=async(path,options)=>{
+    const response=await original(path,options);if(!String(path).startsWith('/api/runs/counts?'))return response;
+    const data=await response.json(),query=new URL(path,location.href).searchParams;
+    data.queued=0;data.running=scene==='held'?1:0;
+    if(query.has('held'))data.held=scene==='held'?2:0;
+    return new Response(JSON.stringify(data));
+   };
+   await screen.read();const held=document.querySelector('[aria-label="Run views"] [aria-current="page"]').textContent;
+   const zero=document.querySelector('[aria-label="Run views"] .running');
+   scene='all';await screen.read();const all=document.querySelector('[aria-label="Run views"] [aria-current="page"]').textContent;
+   const suggestions=jumpSuggestions('fix-login',screen,'runs');
+   return {held,all,zeroTag:zero.tagName,disabled:zero.getAttribute('aria-disabled'),suggestions};
+  }finally{window.fetch=original;}
+ })()`);
+ check(behavior.held.startsWith('Held for a fix')&&behavior.all.startsWith('All runs')&&behavior.zeroTag==='SPAN'&&behavior.disabled==='true','zero/default rule broken '+JSON.stringify(behavior));
+ const reads=await runPageReads(client),clock=await runDurationClock(client);
+ return {results,behavior,reads,clock};
+}
+
+async function captureView(client) {
+ const {cssContentSize}=await client.cdp('Page.getLayoutMetrics');
+ const width=await client.evaluate('innerWidth');
+ return client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.ceil(cssContentSize.height),scale:1}});
+}

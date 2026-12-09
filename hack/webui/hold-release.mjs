@@ -6,7 +6,7 @@ export async function holdRelease() {
   const client=await launch({env:{OBERTH_UI_HOLD_RELEASE:'1',OBERTH_UI_HOLD_PHASE:phase},artifacts:process.env.OBERTH_UI_ARTIFACTS+'/hold-release-'+phase+'-'+width});
   try {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/runs/'+ 'e'.repeat(32),'.steps a.row');
+   await client.loaded('/runs/'+ 'e'.repeat(32)+'?view=all','.steps a.row');
    await deadline('load hold controls',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(![...document.querySelectorAll('main button')].some(node=>node.textContent==='Release'))return;observer.disconnect();resolve();};const observer=new MutationObserver(test);observer.observe(main,{subtree:true,childList:true});test();})`));
    const before=await client.evaluate(`(async()=>{
     await screen.reading;

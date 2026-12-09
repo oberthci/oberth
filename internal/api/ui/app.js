@@ -111,10 +111,9 @@ function when(run) {
  const at = run.started_at || run.created_at;
  return h("span", {class: "when", title: fullTimes(run)}, h("time", {datetime: at, title: fullTime(at)}, time(at)), run.started_at ? " · " : "", clock(run));
 }
-// A run's useful time on one line: when it finished and how long it took, when it
-// started and how long it has run, or when it was queued.
+// The start (creation while queued) and elapsed time share one line.
 function runWhen(run) {
- const at = run.finished_at || run.started_at || run.created_at, word = run.finished_at ? null : run.started_at ? "started " : "queued ";
+ const at = run.started_at || run.created_at, word = run.started_at ? null : "queued ";
  return h("span", {class: "when", title: fullTimes(run)}, word && h("span", {class: "at-word"}, word), h("time", {datetime: at, title: fullTime(at)}, time(at)), run.started_at ? [" · ", clock(run)] : null);
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }
@@ -249,33 +248,6 @@ async function route() {
   await waitRetry(error.retry ?? 5000, view.controller.signal);
   if (!view.controller.signal.aborted) route();
  }
-}
-function runScreen(view, id) {
- const signal = view.controller.signal, path = "/api/runs/" + encodeURIComponent(id);
- view.filter = {run_ids: [id]};
- const header = h("section", {class: "run-head"}), steps = h("div", {class: "steps"}), pane = h("section", {class: "log", id: "log", "aria-label": "Step log"});
- main.append(h("a", {class: "back", href: "/runs"}, "< Runs"), header, h("div", {class: "run-layout"}, steps, pane));
- view.read = async () => {
-  const run = await get(path + "?" + params({view: "dashboard", step_limit: 100, step_offset: view.offset, assist_after: new URLSearchParams(location.search).get("assist_after")}), signal);
-  if (signal.aborted) return;
-  if (!visibleRepo(run.repo)) { view.logs?.abort(); view.actions?.remove(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
-  view.repositories ||= get("/api/repos?" + params({repo: run.repo}), signal).catch(error => { view.repositories = null; throw error; });
-  const repositories = await view.repositories;
-  const holds = await call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}));
-  if (signal.aborted) return;
-  const open = header.querySelector("details")?.open, actions = runActions(view, run, repositories.repositories, holds.holds);
-  replace(header, runHeader(run, actions, open));
-  fitRunHeader(header.firstElementChild);
-  if (holds.unknown) actions.append(h("p", {class: "muted"}, "hold availability unknown"));
-  header.after(actions); view.actions?.remove(); view.actions = actions;
-  replace(steps, (run.steps || []).length ? [h("p", {class: "steps-head"}, "Steps · " + (run.steps_planned_exact ? "" : ">=") + run.step_count), ...stepRows(view, run.steps, path, pane)] : [empty(copy.emptySteps)]);
-  if (run.next_step_offset !== undefined) steps.append(button("Next 100 steps", () => { view.offset = run.next_step_offset; refresh(view); }));
-  if (view.offset) steps.append(button("First steps", () => { view.offset = 0; refresh(view); }));
-  view.runStatus = run.status;
-  const selected = run.steps?.find(step => step.plan_path === view.selected);
-  if (view.selected === undefined && run.steps?.length) chooseStep(view, run.steps.find(step => step.status === "failed") || run.steps[0], path, pane, false);
-  else updateSelectedStep(view, selected);
- };
 }
 function chooseStep(view, step, path, pane, scroll) {
  view.logStep = step;

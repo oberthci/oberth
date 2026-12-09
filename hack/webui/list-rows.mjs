@@ -52,7 +52,7 @@ export async function listRows(client) {
        names:[...row.querySelectorAll('.repo,.ref,.repo-name,.branch,.latest-ref,.title,.place,.lock-owner')].filter(visible).map(cell=>({text:cell.textContent,title:cell.title,cut:cell.scrollWidth>cell.clientWidth,overflow:getComputedStyle(cell).textOverflow})),
        prefix:row.querySelector('.message-prefix')&&{text:row.querySelector('.message-prefix').textContent,title:row.querySelector('.message-prefix').title,width:row.querySelector('.message-prefix').clientWidth,overflow:getComputedStyle(row.querySelector('.message-prefix')).textOverflow},
        identity:row.querySelector('.key-source')&&{text:row.querySelector('.key-source').textContent,title:row.querySelector('.key-source').title,legend:row.querySelector('.key-source [title]')?.title},
-       facts:[...row.querySelectorAll('.state,.message-reason,.key-reason')].filter(visible).map(cell=>({text:cell.textContent,whole:whole(cell),overflow:getComputedStyle(cell).textOverflow}))};
+       facts:[...row.querySelectorAll('.state,.message-reason,.key-reason')].filter(node=>visible(node)&&getComputedStyle(node).fontSize!=='0px').map(cell=>({text:cell.textContent,whole:whole(cell),overflow:getComputedStyle(cell).textOverflow}))};
      })};
     })()`);
     const context=JSON.stringify({width,theme,path,...metrics});
@@ -62,7 +62,7 @@ export async function listRows(client) {
     check(metrics.rows.every(row=>row.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis'))),'list name cut without its full title '+context);
     check(metrics.rows.every(row=>row.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
     if(path==='/runs'){
-     check(metrics.rows.some(row=>row.facts.some(fact=>fact.text==='R'.repeat(40)))&&metrics.rows.every(row=>row.facts.length===2),'40-character reason hidden '+context);
+     check(metrics.rows.some(row=>row.facts.some(fact=>fact.text==='R'.repeat(40)))&&metrics.rows.every(row=>row.facts.length===(width<600?1:2)),'40-character reason hidden '+context);
      check(metrics.rows.some(row=>row.prefix)&&metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.title==='.oberth/release-pipeline.yaml selected · assisted ×3'&&row.prefix.overflow==='ellipsis'),'selected workflow and assist prefix lacks ellipsis or full title '+context);
      check(metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.width>=10),'run prefix has no room for its ellipsis '+context);
     }

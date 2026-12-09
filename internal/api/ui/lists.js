@@ -2,7 +2,6 @@
 // A canonical name is upstream/organization/name. Lists show the name under an
 // upstream/organization header, and more of the prefix only where two names
 // would otherwise read the same.
-const groupOf = repo => repo.split("/").slice(0, 2).join("/");
 function shortNames(repos) {
  const cut = (repo, depth) => repo.split("/").slice(depth).join("/");
  return new Map(repos.map(repo => {
@@ -10,53 +9,6 @@ function shortNames(repos) {
   while (depth > 0 && repos.some(other => other !== repo && cut(other, depth) === cut(repo, depth))) depth--;
   return [repo, cut(repo, depth)];
  }));
-}
-// Collapsed side-list groups are a per-viewer convenience; the list works without storage.
-function collapsedGroups() {
- try { return new Set(JSON.parse(stored("oberth.collapsed") || "[]")); } catch { return new Set(); }
-}
-function saveCollapsed(groups) {
- try { storeValue("oberth.collapsed", JSON.stringify([...groups])); } catch { /* the list still works */ }
-}
-// One disclosure per upstream/organization; collapsing hides its rows, not its runs.
-// The group holding the chosen repository opens whatever was stored.
-function repoGroup([group, members], index, labels, repo, link) {
- const collapsed = collapsedGroups(), open = !collapsed.has(group) || members.includes(repo), id = "repo-group-" + index;
- const rows = h("div", {class: "repo-members", id, role: "group", "aria-label": group, hidden: open ? null : ""},
-  members.map(name => h("a", {class: "repo-filter", href: link("repo", name === repo ? "" : name), title: name === repo ? name + ". " + copy.clearRepo[0] : name, "aria-label": name, "aria-current": name === repo ? "true" : null}, labels.get(name))));
- const toggle = h("button", {type: "button", class: "repo-group", title: group, "aria-expanded": String(open), "aria-controls": id, onclick: () => {
-  const stored = collapsedGroups(), closing = toggle.getAttribute("aria-expanded") === "true";
-  toggle.setAttribute("aria-expanded", String(!closing)); rows.hidden = closing;
-  if (closing) stored.add(group); else stored.delete(group);
-  saveCollapsed(stored);
- }}, h("span", {class: "chevron", "aria-hidden": "true"}), h("span", {class: "repo-group-name"}, group));
- return [toggle, rows];
-}
-async function runsScreen(view) {
- const query = new URLSearchParams(location.search), signal = view.controller.signal;
- const repos = await get("/api/repos?names_only=true", signal);
- if (signal.aborted) return;
- const change = key => event => { query.delete("before"); query.set(key, event.target.value); navigate("/runs?" + query); };
- const link = (key, value) => "/runs?" + params({...Object.fromEntries(query), before: null, [key]: value});
- const repo = query.get("repo") || "", status = query.get("status") || "";
- const names = repos.repositories.filter(item => visibleRepo(item.repo)).map(item => item.repo).sort(), labels = shortNames(names), groups = [...Map.groupBy(names, groupOf)];
- main.append(
-  h("aside", {class: "repo-side", "aria-label": "Repositories"},
-   h("a", {class: "repo-group", href: link("repo", ""), "aria-current": repo ? null : "true"}, h("span", {class: "chevron", "aria-hidden": "true"}), h("span", {class: "repo-group-name"}, "All repos")), groups.flatMap((group, index) => repoGroup(group, index, labels, repo, link))),
-  h("div", {class: "filters"},
-   h("label", {}, "Repository", h("select", {onchange: change("repo")}, h("option", {value: ""}, "all repositories"),
-    groups.map(([group, members]) => h("optgroup", {label: group}, members.map(name => h("option", {value: name, selected: name === repo ? "" : null}, labels.get(name))))))),
-   h("div", {class: "chips", role: "group", "aria-label": "Status"}, ["", "queued", "running", "passed", "failed", "cancelled"].map(value => h("a", {class: "chip", href: link("status", value), "aria-current": value === status ? "true" : null}, value || "all")))));
- const region = h("div", {class: "runs"}); main.append(region, h("p", {class: "runs-foot"}, "Newest first · 50 runs per page"));
- view.read = async () => {
-  const page = await upstreamRuns({limit: 50, repo: query.get("repo"), ref: query.get("ref"), status: query.get("status"), before: query.get("before")}, signal);
-  if (signal.aborted) return;
-  replace(region, page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["STATUS", "REPOSITORY", "REF", "WHEN", "MESSAGE"].map(text => h("span", {}, text))),
-   ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id}, state(run.status, run.display_reason), h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo),
-    h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), runMessageCell(run))),
-   ] : [empty(hasViewFilters(query) ? copy.filteredRuns : copy.emptyRuns)]);
-  if (page.next_cursor) region.append(h("a", {class: "pager", href: "/runs?" + params({...Object.fromEntries(query), before: page.next_cursor})}, "Older runs"));
- };
 }
 function runMessageCell(run) {
  const prefix = runMessagePrefix(run);

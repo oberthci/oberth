@@ -75,7 +75,7 @@ export async function statusPills(client) {
         return {width:box.width,whole:Array.from(range.getClientRects()).filter(rect=>rect.width).every(rect=>rect.left>=box.left-.5&&rect.right<=box.right+.5)};
        })};
      })()`);
-     check(!page.overflow&&page.pills.length&&page.pills.every(pill=>pill.whole&&Math.abs(pill.width-runs.rows[0].pill.width)<.5),'repository or header pills differ or overflow '+JSON.stringify({width,theme,page,runsWidth:runs.rows[0].pill.width}));
+     check(!page.overflow&&page.pills.length&&page.pills.every(pill=>pill.whole&&(width<600||Math.abs(pill.width-runs.rows[0].pill.width)<.5)),'repository or header pills differ or overflow '+JSON.stringify({width,theme,page,runsWidth:runs.rows[0].pill.width}));
      pages.push(page);
     }
     results.push({width,theme,runs,pages});

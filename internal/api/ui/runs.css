@@ -1,0 +1,46 @@
+/* Runs reuse the Issues tab, panel, side-column and one-line row patterns. */
+.runs-workspace .runs { border: 0; border-radius: 0; box-shadow: none; }
+.run-scope { display: flex; gap: 12px; color: var(--muted); font-size: 12px; }
+.run-scope:not(:empty) { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.run-side { grid-template-columns: minmax(0, 1fr) max-content max-content; }
+.run-side .recent { max-width: 100px; }
+.run-side details { grid-column: 1 / -1; min-width: 0; }
+.run-side summary { padding: 10px 14px; color: var(--muted); white-space: nowrap; }
+.run-side details .row { display: grid; grid-template-columns: minmax(0, 1fr) max-content 100px; gap: 12px; }
+.run-fact { display: flex; gap: 12px; justify-content: space-between; white-space: nowrap; }
+.run-fact > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.run-side .toolbar { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: stretch; margin: 0; padding: 12px 14px; }
+.run-side .toolbar > span { font-size: 12px; }
+.run-head { padding: 0; border: 0; margin-bottom: 12px; background: none; }
+.run-identity { display: flex; gap: 12px; align-items: center; white-space: nowrap; min-width: 0; }
+.run-identity .run-repo, .run-identity .run-branch { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.run-identity .state { flex: none; }
+.run-head > details { margin-top: 6px; font-size: 11px; }
+.run-workspace .steps { border: 0; padding: 0; }
+.run-workspace .steps .row { border-bottom-color: var(--line); }
+.run-workspace .steps .row > * { white-space: nowrap; }
+.run-workspace .log { padding: 12px 14px; margin: 0; border-bottom: 1px solid var(--line); background: var(--panel2); }
+.ltab.fail b { color: var(--failed); }
+@media (max-width: 1339px) {
+ .run-workspace .run-side { display: grid; position: static; }
+ .run-workspace { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 679px) {
+ .run-identity { gap: 8px; font-size: 12px; }
+ .run-identity .run-branch { flex: 1; }
+ .run-workspace .steps .row { padding-inline: 8px; gap: 6px; }
+ .run-workspace .log { padding: 8px; }
+}
+.run-head .run-meta { display: block; }
+.run-identity .state { border: 1px solid currentColor; padding-inline: 8px; background: color-mix(in srgb, currentColor 12%, transparent); }
+.run-workspace .log .terminal { min-height: 180px; max-height: 440px; flex: none; overflow-y: auto; }
+@media (max-width: 599px) {
+ .runs-workspace .runs { font-size: 11px; grid-template-columns: 11px minmax(40px, 1fr) minmax(calc(40ch + 25px), max-content); column-gap: 6px; }
+ .runs-workspace .runs .row { column-gap: 6px; font-size: inherit; }
+ .runs-workspace .runs .row > .repo { display: block; }
+ .runs-workspace .runs .row > .state { font-size: 0; inline-size: 11px; gap: 0; padding: 0; border: 0; background: none; }
+ .runs-workspace .message-prefix { min-width: 10px; }
+}
+@media (max-width: 679px) {
+ .run-workspace .steps .parallel-steps .row { padding-left: 2px; }
+}

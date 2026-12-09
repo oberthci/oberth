@@ -24,11 +24,8 @@ function issueViewURL(choice, patch = {}) {
  return "/issues?" + params({...choice, before: null, after: null, ...patch});
 }
 function issueViewTabs(page, choice, staleActive) {
- return h("div", {}, h("div", {class: "lens-tabs", role: "navigation", "aria-label": "Issue views"}, issueViews.map(([view, title]) => {
-  const count = issueViewCount(page.counts, view, staleActive), current = view === choice.view;
-  return h(count === 0 ? "span" : "a", {class: "ltab " + view + (count === 0 ? " none" : ""), href: count === 0 ? null : issueViewURL(choice, {view, state: null, work_status: null, stale: null}),
-   "aria-current": current ? "page" : null, "aria-disabled": count === 0 ? "true" : null}, title, h("b", {}, count === null ? "?" : number(count)));
- })), h("div", {class: "view-summary"}, h("span", {class: "muted view-hint"}, "Stuck also appears under its status"),
+ return h("div", {}, viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, staleActive)]), choice.view,
+  view => issueViewURL(choice, {view, state: null, work_status: null, stale: null}), "Issue views"), h("div", {class: "view-summary"}, h("span", {class: "muted view-hint"}, "Stuck also appears under its status"),
   page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,
   ["label", "repo"].filter(key => choice[key]).map(key => h("span", {class: "issue-filter", "data-filter": key}, key + " " + choice[key] + " · ", h("a", {href: issueViewURL(choice, {[key]: null})}, "Show all")))));
 }
@@ -106,4 +103,11 @@ function issueViewColumns(view) {
  return {moving: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Agent", "holder"]],
   stuck: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Holder", "holder"], ["Quiet", "quiet-age"]]}[view]
   || [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Agent", "agent"], ["Account", "account"], ["Updated", "touched"]];
+}
+
+// Shared tab row: an exact zero is dim text, never an empty destination.
+function viewTabs(definitions, current, url, label) {
+ return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone]) =>
+  h(count === 0 ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (count === 0 ? " none" : ""), href: count === 0 ? null : url(key),
+   "aria-current": current === key ? "page" : null, "aria-disabled": count === 0 ? "true" : null}, title, h("b", {}, count === null ? "?" : number(count)))));
 }

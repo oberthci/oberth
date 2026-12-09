@@ -10,7 +10,7 @@ export async function stepReasons(client) {
    return new Response(JSON.stringify(run));
   };`});
  try {
-  await client.loaded('/runs/11111111','.log h2');
+  await client.loaded('/runs/11111111?view=all','.log h2');
   const results=[];
   for(const [status,reason,specific] of [['pending','',false],['queued','',false],['running','',false],['passed','',false],['failed','',false],['skipped','',false],['unknown','execution evidence unavailable',true],['passed','waiting for a node',true],['passed','step passed with warnings',true]]) {
    if(results.length)await client.evaluate(`uiStepStatus=${JSON.stringify(status)};uiStepReason=${JSON.stringify(reason)};screen.read()`);

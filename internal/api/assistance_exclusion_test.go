@@ -76,12 +76,12 @@ func TestAssistanceExclusionWebDetailAndList(t *testing.T) {
  runOrigin=()=>'';runIdentity=()=>null;runDetail=()=>null;runReason=()=>null;
  summaryLine=(text,kind)=>({text,kind});
  const causes=['held','hold expired','pod replaced','hold state unknown','resumed'];
- const base={id:'run',status:'passed',assist_requested:true,assist_count:0,display_reason:'assisted; not evidence'};
+ const base={id:'run',repo:'origin/team/api',ref:'main',status:'passed',assist_requested:true,assist_count:0,display_reason:'assisted; not evidence'};
  const rows=causes.flatMap(reason=>['build',''].map(step=>{
   const run={...base,assistance_exclusion:{reason,step}};
-  return {line:runHeader(run,{querySelector(){return null}},false).find(x=>x.kind==='run-exclusion'),list:runMessage(run),summary:assistSummary({...run,status:"failed",display_reason:"step failed"})};
+  return {line:runHeader(run,false).find(x=>x.kind==='run-exclusion'),list:runMessage(run),summary:assistSummary({...run,status:"failed",display_reason:"step failed"})};
  }));
- rows.push({line:runHeader({...base,display_reason:''},{},false).find(x=>x.kind==='run-exclusion')||null});
+ rows.push({line:runHeader({...base,display_reason:''},false).find(x=>x.kind==='run-exclusion')||null});
  process.stdout.write(JSON.stringify(rows));`
 	raw, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput()
 	if err != nil {

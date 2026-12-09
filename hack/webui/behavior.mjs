@@ -96,7 +96,7 @@ async function actions(client,label,path,tool){
   window.confirm=()=>true;window.prompt=()=>'ui check';const read=screen.read;screen.read=async()=>{await read();await new Promise(resolve=>uiAction.finishRead=resolve);};
   window.fetch=(path,options)=>{
    if(path==='/mcp'&&JSON.parse(options.body).params.name===${JSON.stringify(tool)})uiAction.calls++;
-   if(path.startsWith('/api/runs/')&&path.includes('view=dashboard')&&uiAction.calls){uiAction.waiting++;return new Promise(resolve=>uiAction.release=()=>resolve(original(path,options)));}
+   if(new URL(path,location.href).pathname==='/api'+location.pathname&&uiAction.calls){uiAction.waiting++;return new Promise(resolve=>uiAction.release=()=>resolve(original(path,options)));}
    return original(path,options);
   };
   uiAction.button=Array.from(document.querySelectorAll('main button')).find(node=>node.textContent===uiAction.label);uiAction.button.click();
@@ -314,84 +314,50 @@ async function settle(client,test,label){
  check(false,label+' did not settle');
 }
 
-const sideLinks=`Array.from(document.querySelectorAll('.repo-side a')).map(link=>[link.getAttribute('aria-label')||link.textContent,link.getAttribute('aria-current')])`;
-const clickRepo=name=>`document.querySelector('.repo-side a[aria-label=${JSON.stringify(name)}]').click()`;
+const sideLinks=`[...document.querySelectorAll('.run-side .ms-row')].map(row=>[row.title,row.getAttribute('aria-current')])`;
+const clickRepo=name=>`document.querySelector('.run-side a[title=${JSON.stringify(name)}]').click()`;
 
 async function repositoryListAndChips(client){
- await client.loaded('/runs','.runs a.row');await pause(20);
+ await client.loaded('/runs?view=all','.runs a.row');
  const mark=client.requests.length;
- await client.evaluate(clickRepo('origin/team/web'));
- await settle(client,`${listSearch}==='?repo=origin%2Fteam%2Fweb'&&Boolean(document.querySelector('.runs a.row'))`,'repository choice');
- const side=await client.evaluate(sideLinks);
- check(JSON.stringify(side)===JSON.stringify([['All repos',null],['mirror/tools/cli',null],['origin/team/api',null],['origin/team/web','true']]),'chosen repository not marked '+JSON.stringify(side));
- check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('repo')==='origin/team/web'),'repository list did not filter the run list');
- const chipMark=client.requests.length;
- await client.evaluate(`Array.from(document.querySelectorAll('.chips a')).find(link=>link.textContent==='failed').click()`);
- await settle(client,`new URLSearchParams(${listSearch}).get('status')==='failed'&&Boolean(document.querySelector('.runs a.row'))`,'status chip');
- const chips=await client.evaluate(`({search:${listSearch},current:Array.from(document.querySelectorAll('.chips a[aria-current="true"]')).map(link=>link.textContent),side:document.querySelector('.repo-side a[aria-current="true"]').getAttribute('aria-label'),title:document.querySelector('.repo-side a[aria-current="true"]').title})`);
- check(chips.search==='?repo=origin%2Fteam%2Fweb&status=failed'&&JSON.stringify(chips.current)==='["failed"]'&&chips.side==='origin/team/web'&&chips.title==='origin/team/web. Select it again to show all repositories.','chip choice lost the address or the repository '+JSON.stringify(chips));
- check(client.requests.slice(chipMark).some(request=>{const query=new URL(request.url).searchParams;return request.path==='/api/runs'&&query.get('status')==='failed'&&query.get('repo')==='origin/team/web';}),'status chip did not filter the run list');
- // Clearing the repository: select it again, press Escape, or choose All repos; the status stays.
- await client.evaluate(clickRepo('origin/team/web'));
- await settle(client,`${listSearch}==='?status=failed'&&document.querySelector('.repo-side a[aria-current="true"]')?.textContent==='All repos'&&Boolean(document.querySelector('.runs a.row'))`,'selecting the chosen repository again');
  await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`${listSearch}==='?status=failed&repo=origin%2Fteam%2Fapi'&&Boolean(document.querySelector('.runs a.row'))`,'second repository');
+ await settle(client,`new URLSearchParams(location.search).get('repo')==='origin/team/api'&&Boolean(document.querySelector('.runs a.row'))`,'repository choice');
+ const side=await client.evaluate(sideLinks);
+ check(side.some(([repo,current])=>repo==='origin/team/api'&&current==='true'),'chosen repository not marked '+JSON.stringify(side));
+ check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('repo')==='origin/team/api'),'repository did not filter the server read');
+ await client.evaluate(`document.querySelector('.ltab.failed').click()`);
+ await settle(client,`new URLSearchParams(location.search).get('view')==='failed'&&document.querySelectorAll('.runs a.row').length===1`,'failed view');
+ const chips=await client.evaluate(`({repo:new URLSearchParams(location.search).get('repo'),view:new URLSearchParams(location.search).get('view'),count:document.querySelector('.ltab.failed b').textContent})`);
+ check(chips.repo==='origin/team/api'&&chips.view==='failed'&&chips.count==='1','view lost scope '+JSON.stringify(chips));
+ await client.evaluate(clickRepo('origin/team/api'));
+ await settle(client,`!new URLSearchParams(location.search).has('repo')&&Boolean(document.querySelector('.runs a.row'))`,'clear repository');
+ await client.evaluate(clickRepo('origin/team/api'));
+ await settle(client,`new URLSearchParams(location.search).has('repo')&&Boolean(document.querySelector('.runs a.row'))`,'second repository');
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
- await settle(client,`${listSearch}==='?status=failed'&&Boolean(document.querySelector('.runs a.row'))`,'Escape');
- await client.evaluate(clickRepo('mirror/tools/cli'));
- await settle(client,`${listSearch}==='?status=failed&repo=mirror%2Ftools%2Fcli'&&Boolean(document.querySelector('.runs a.row'))`,'third repository');
- await client.evaluate(`document.querySelector('.repo-side a.repo-group').click()`);
- await settle(client,`${listSearch}==='?status=failed'&&Boolean(document.querySelector('.runs a.row'))`,'All repos');
- await client.evaluate(`Array.from(document.querySelectorAll('.chips a')).find(link=>link.textContent==='all').click()`);
- await settle(client,`${listSearch}===''`,'all chip');
+ await settle(client,`!new URLSearchParams(location.search).has('repo')&&new URLSearchParams(location.search).get('view')==='failed'`,'Escape preserves view');
  return {side,chips};
 }
 
-// Group headers are disclosures: collapsing hides their rows (not their runs), the choice
-// survives a reload through storage, the chosen repository's group stays open, and the list
-// still works when storage throws.
 async function sideGroups(client){
- const groups=`Array.from(document.querySelectorAll('.repo-side button.repo-group')).map(button=>[button.textContent,button.getAttribute('aria-expanded'),document.getElementById(button.getAttribute('aria-controls')).hidden])`;
- await client.loaded('/runs','.runs a.row');await pause(20);
- await client.evaluate(`localStorage.removeItem('oberth.collapsed')`);
- await client.loaded('/runs','.runs a.row');await pause(20);
+ await client.loaded('/runs?view=running','.runs a.row');
  const mark=client.requests.length;
- await client.evaluate(`document.querySelector('.repo-side button.repo-group').click()`);
- const collapsed=await client.evaluate(`({groups:${groups},search:${listSearch},runs:document.querySelectorAll('.runs a.row').length,stored:localStorage.getItem('oberth.collapsed')})`);
- check(JSON.stringify(collapsed.groups)===JSON.stringify([['mirror/tools','false',true],['origin/team','true',false]])&&collapsed.search===''&&collapsed.runs===4&&collapsed.stored==='["mirror/tools"]','collapsing a group filtered runs or was not stored '+JSON.stringify(collapsed));
- check(!client.requests.slice(mark).some(request=>request.path==='/api/runs'),'collapsing a group read the runs again');
- await client.loaded('/runs','.runs a.row');await pause(20);
- const reloaded=await client.evaluate(groups);
- check(JSON.stringify(reloaded)===JSON.stringify([['mirror/tools','false',true],['origin/team','true',false]]),'collapsed group did not survive a reload '+JSON.stringify(reloaded));
- await client.loaded('/runs?repo=mirror%2Ftools%2Fcli','.runs a.row');await pause(20);
- const chosen=await client.evaluate(groups);
- check(chosen[0][1]==='true'&&!chosen[0][2],'the chosen repository was hidden in a collapsed group '+JSON.stringify(chosen));
- await client.loaded('/runs','.runs a.row');await pause(20);
- await client.evaluate(`document.querySelector('.repo-side button.repo-group').click()`);
- const reopened=await client.evaluate(`({groups:${groups},stored:localStorage.getItem('oberth.collapsed')})`);
- check(reopened.groups[0][1]==='true'&&reopened.stored==='[]','expanding a group was not stored '+JSON.stringify(reopened));
- const broken=await client.evaluate(`(async()=>{
-  const get=Storage.prototype.getItem,set=Storage.prototype.setItem;
-  Storage.prototype.getItem=function(key){if(key==='oberth.collapsed')throw new DOMException('denied','SecurityError');return get.call(this,key);};
-  Storage.prototype.setItem=function(key,value){if(key==='oberth.collapsed')throw new DOMException('denied','SecurityError');return set.call(this,key,value);};
-  try{await route();document.querySelector('.repo-side button.repo-group').click();return {groups:${groups},rows:document.querySelectorAll('.runs a.row').length,notice:notice.textContent};}
-  finally{Storage.prototype.getItem=get;Storage.prototype.setItem=set;screen.controller.abort();}
- })()`);
- check(broken.groups[0][1]==='false'&&broken.groups[1][1]==='true'&&broken.rows===4&&broken.notice==='','the list failed without storage '+JSON.stringify(broken));
- return {collapsed,reloaded,chosen,broken};
+ const result=await client.evaluate(`(()=>{const details=document.querySelector('.run-side details'),before=document.querySelectorAll('.runs a.row').length;const text=details.querySelector('summary').textContent;details.querySelector('summary').click();return {text,open:details.open,before,after:document.querySelectorAll('.runs a.row').length};})()`);
+ check(result.text==='1 other repositories'&&result.open&&result.before===result.after,'folded repositories changed runs '+JSON.stringify(result));
+ check(!client.requests.slice(mark).some(request=>request.path==='/api/runs'),'repository disclosure fetched runs');
+ await client.loaded('/runs?view=running','.runs a.row');
+ check(await client.evaluate(`!document.querySelector('.run-side details').open`),'other repositories did not start folded');
+ return result;
 }
 
 async function shortNameCollisions(client){
- await client.loaded('/runs','.runs a.row');await pause(20);
+ await client.loaded('/runs?view=all','.runs a.row');
  const all=await client.evaluate(`(async()=>{
   const original=fetch,repos=['origin/team/web','origin/team/api','mirror/tools/cli','mirror/tools/api','mirror/team/web'];
   window.fetch=(path,options)=>path.startsWith('/api/repos?')?Promise.resolve(new Response(JSON.stringify({repositories:repos.map(repo=>({repo}))}))):original(path,options);
-  try{await route();
-   return {links:Array.from(document.querySelectorAll('.repo-side a')).map(link=>[link.textContent,link.getAttribute('aria-label')]),groups:Array.from(document.querySelectorAll('.repo-side button.repo-group')).map(node=>node.textContent),options:Array.from(document.querySelectorAll('.filters optgroup')).map(group=>[group.label,Array.from(group.children).map(option=>option.textContent)])};}
+  try{await route();return [...document.querySelectorAll('.run-side .ms-row')].map(row=>[row.title,row.querySelector('.ms-name').textContent]).sort((a,b)=>a[0].localeCompare(b[0]));}
   finally{screen.controller.abort();window.fetch=original;}
  })()`);
- check(JSON.stringify(all.links)===JSON.stringify([['All repos',null],['mirror/team/web','mirror/team/web'],['tools/api','mirror/tools/api'],['cli','mirror/tools/cli'],['team/api','origin/team/api'],['origin/team/web','origin/team/web']])&&JSON.stringify(all.groups)===JSON.stringify(['mirror/team','mirror/tools','origin/team']),'colliding short names were not told apart '+JSON.stringify(all));
- check(JSON.stringify(all.options)===JSON.stringify([['mirror/team',['mirror/team/web']],['mirror/tools',['tools/api','cli']],['origin/team',['team/api','origin/team/web']]]),'repository select differs from the list '+JSON.stringify(all.options));
+ check(JSON.stringify(all)===JSON.stringify([['mirror/team/web','mirror/team/web'],['mirror/tools/api','tools/api'],['mirror/tools/cli','cli'],['origin/team/api','team/api'],['origin/team/web','origin/team/web']]),'colliding names are ambiguous '+JSON.stringify(all));
  return all;
 }
 
@@ -406,7 +372,7 @@ async function runCells(client){
    return Array.from(document.querySelectorAll('.runs a.row')).map(row=>({repo:row.querySelector('.repo').textContent,repoTitle:row.querySelector('.repo').title,ref:row.querySelector('.ref').textContent,refTitle:row.querySelector('.ref').title,cut:['repo','ref'].map(name=>{const cell=row.querySelector('.'+name);return cell.scrollWidth>cell.clientWidth&&getComputedStyle(cell).textOverflow==='ellipsis';}),height:row.getBoundingClientRect().height,when:row.querySelector('.when').textContent}));}
   finally{screen.controller.abort();window.fetch=original;}
  })()`);
- check(result[0].repo==='api'&&result[0].repoTitle==='origin/team/api'&&result[0].ref==='feature/x'&&result[0].refTitle==='refs/heads/feature/x'&&result[1].ref==='tag v1.2'&&result[0].when==='15:04 · 4m 0s','short repository, ref or finish time wrong '+JSON.stringify(result));
+ check(result[0].repo==='api'&&result[0].repoTitle==='origin/team/api'&&result[0].ref==='feature/x'&&result[0].refTitle==='refs/heads/feature/x'&&result[1].ref==='tag v1.2'&&result[0].when==='15:00 · 4m 0s','short repository, ref or start time wrong '+JSON.stringify(result));
  check(result[2].repoTitle.endsWith('name')&&result[2].cut[0]&&result[2].cut[1]&&!result[0].cut[0]&&result.every(row=>row.height===result[0].height),'long names were not cut with an ellipsis on one line '+JSON.stringify(result));
  return result;
 }

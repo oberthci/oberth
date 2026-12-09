@@ -1,5 +1,6 @@
 import {issueRefresh,issueProgress} from './issue-refresh.mjs';
 import {milestoneSegments} from './milestone-segments.mjs';
+import {uiNits} from './ui-nits.mjs';
 import {writeFile} from 'node:fs/promises';
 import {launch,step,check} from './cdp.mjs';
 import {issueR2} from './issue-r2.mjs';
@@ -8,6 +9,7 @@ import {issueViews} from './issue-views.mjs';
 import {behavior} from './behavior.mjs';
 import {parallel} from './parallel.mjs';
 import {captures} from './captures.mjs';
+import {runViews} from './run-views.mjs';
 import {runHeader} from './run-header.mjs';
 import {busy} from './busy.mjs';
 import {statusSettings} from './status-settings.mjs';
@@ -36,53 +38,57 @@ import {stableHeader} from './stable-header.mjs';
 import {holdRelease} from './hold-release.mjs';
 import {milestoneView} from './milestone-view.mjs';
 import {milestonePicker} from './milestone-picker.mjs';
-import {uiNits} from './ui-nits.mjs';
 
+async function checked(name, task) {
+ step(name);
+ try { return await task(); } catch(error) { error.message = name + ": " + error.message; throw error; }
+}
 let client;
 try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['milestone-segments','issue-refresh','issue-progress','issues-followup','issue-views','ui-nits','milestone-picker','milestone-view','hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check(['run-views','milestone-segments','issue-refresh','issue-progress','ui-nits','issues-followup','issue-views','milestone-picker','milestone-view','hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
  const result={};
- if(!only||only==='milestone-segments')result.milestoneSegments=await milestoneSegments(client);
- if(!only||only==='issue-refresh')result.issueRefresh=await issueRefresh(client);
- if(!only||only==='issue-progress')result.issueProgress=await issueProgress(client);
- if(!only||only==='issues-followup')result.issuesFollowup=await issuesFollowup(client);
- if(!only||only==='issue-views'){result.issueR2=await issueR2(client);result.issueViews=await issueViews(client);}
- if(!only||only==='ui-nits')result.uiNits=await uiNits(client);
- if(!only||only==='milestone-picker')result.milestonePicker=await milestonePicker(client);
- if(!only||only==='milestone-view')result.milestoneView=await milestoneView(client);
- if(!only||only==='hold-stats'||only==='ui-nits')result.holdStats=await holdStats(client);
- if(!only||only==='hold-release')result.holdRelease=await holdRelease();
- if(only==='repositories'){await client.loaded('/runs','#main');result.repositories=await repositories(client);}
- if(!only||only==='one-line-rows')result.oneLineRows=await oneLineRows(client);
- if(!only||only==='list-rows')result.listRows=await listRows(client);
- if(!only||only==='held-log')result.heldLog=await heldLog();
- if(!only||only==='log-handoff')result.logHandoff=await logHandoff(client);
- if(only==='upstreams')result.upstreams=await upstreams(client);
- if(!only||only==='assisted-steps')result.assistedSteps=await assistedSteps(client);
- if(!only||only==='status-pills'){step('equal status pills');result.statusPills=await statusPills(client);}
- if(!only||only==='stable-header'){step('stable header and summary disclosures');result.stableHeader=await stableHeader(client);}
- if(!only||only==='upgrade')result.upgrade=await upgrade(client);
- if(!only||only==='event-reads')result.eventReads=await eventReads(client);
- if(!only||only==='live-events')result.liveEvents=await liveEvents(client);
- if(!only||only==='starting-run'){result.startingRun=[];for(const path of ['prepare',''])result.startingRun.push(await startingRun(client,path));}
- if(!only||only==='progress')result.progress=await progress();
- if(!only||only==='panel-state')result.panelState=await panelState();
- if(!only||only==='waiting-log')result.waitingLog=await waitingLog();
- if(!only||only==='waiting-pace')result.waitingPace=await waitingPace();
- if(!only||only==='liveness')result.liveness=await liveness(client);
- if(only==='run-header')result.runHeader=await runHeader(client);
- if(!only||only==='containers')result.containers=await containersFit(client);
- if(!only||only==='run-rows')result.runRows=await runRows(client);
- if(!only)result.behavior=await behavior(client);
- if(!only){step('selected workflow views');result.selectedWorkflow=await selectedWorkflow(client);}
- if(!process.argv.includes('--behavior-only')&&!only){step('effective settings');result.settings=await statusSettings(client);step('compact run header');result.runHeader=await runHeader(client);step('parallel step groups');result.parallel=await parallel(client);step('browser captures and assertions');result.captures=await captures(client);step('repository strips');result.repositories=await repositories(client);}
- if(!only)result.upstreams=await upstreams(client);
+ if(!only||only==='milestone-segments')result.milestoneSegments=await checked("milestoneSegments", () => milestoneSegments(client));
+ if(!only||only==='issue-refresh')result.issueRefresh=await checked("issueRefresh", () => issueRefresh(client));
+ if(!only||only==='issue-progress')result.issueProgress=await checked("issueProgress", () => issueProgress(client));
+ if(!only||only==='ui-nits')result.uiNits=await checked("uiNits", () => uiNits(client));
+ if(!only||only==='run-views')result.runViews=await checked("runViews", () => runViews(client));
+ if(!only||only==='issues-followup')result.issuesFollowup=await checked("issuesFollowup", () => issuesFollowup(client));
+ if(!only||only==='issue-views'){result.issueR2=await checked("issueR2", () => issueR2(client));result.issueViews=await checked("issueViews", () => issueViews(client));}
+ if(!only||only==='milestone-picker')result.milestonePicker=await checked("milestonePicker", () => milestonePicker(client));
+ if(!only||only==='milestone-view')result.milestoneView=await checked("milestoneView", () => milestoneView(client));
+ if(!only||only==='hold-stats'||only==='ui-nits')result.holdStats=await checked("holdStats", () => holdStats(client));
+ if(!only||only==='hold-release')result.holdRelease=await checked("holdRelease", () => holdRelease());
+ if(only==='repositories'){await client.loaded('/runs','#main');result.repositories=await checked("repositories", () => repositories(client));}
+ if(!only||only==='one-line-rows')result.oneLineRows=await checked("oneLineRows", () => oneLineRows(client));
+ if(!only||only==='list-rows')result.listRows=await checked("listRows", () => listRows(client));
+ if(!only||only==='held-log')result.heldLog=await checked("heldLog", () => heldLog());
+ if(!only||only==='log-handoff')result.logHandoff=await checked("logHandoff", () => logHandoff(client));
+ if(only==='upstreams')result.upstreams=await checked("upstreams", () => upstreams(client));
+ if(!only||only==='assisted-steps')result.assistedSteps=await checked("assistedSteps", () => assistedSteps(client));
+ if(!only||only==='status-pills'){step('equal status pills');result.statusPills=await checked("statusPills", () => statusPills(client));}
+ if(!only||only==='stable-header'){step('stable header and summary disclosures');result.stableHeader=await checked("stableHeader", () => stableHeader(client));}
+ if(!only||only==='upgrade')result.upgrade=await checked("upgrade", () => upgrade(client));
+ if(!only||only==='event-reads')result.eventReads=await checked("eventReads", () => eventReads(client));
+ if(!only||only==='live-events')result.liveEvents=await checked("liveEvents", () => liveEvents(client));
+ if(!only||only==='starting-run'){result.startingRun=[];for(const path of ['prepare',''])result.startingRun.push(await checked("startingRun", () => startingRun(client,path)));}
+ if(!only||only==='progress')result.progress=await checked("progress", () => progress());
+ if(!only||only==='panel-state')result.panelState=await checked("panelState", () => panelState());
+ if(!only||only==='waiting-log')result.waitingLog=await checked("waitingLog", () => waitingLog());
+ if(!only||only==='waiting-pace')result.waitingPace=await checked("waitingPace", () => waitingPace());
+ if(!only||only==='liveness')result.liveness=await checked("liveness", () => liveness(client));
+ if(only==='run-header')result.runHeader=await checked("runHeader", () => runHeader(client));
+ if(!only||only==='containers')result.containers=await checked("containersFit", () => containersFit(client));
+ if(!only||only==='run-rows')result.runRows=await checked("runRows", () => runRows(client));
+ if(!only)result.behavior=await checked("behavior", () => behavior(client));
+ if(!only){step('selected workflow views');result.selectedWorkflow=await checked("selectedWorkflow", () => selectedWorkflow(client));}
+ if(!process.argv.includes('--behavior-only')&&!only){step('effective settings');result.settings=await checked("statusSettings", () => statusSettings(client));step('compact run header');result.runHeader=await checked("runHeader", () => runHeader(client));step('parallel step groups');result.parallel=await checked("parallel", () => parallel(client));step('browser captures and assertions');result.captures=await checked("captures", () => captures(client));step('repository strips');result.repositories=await checked("repositories", () => repositories(client));}
+ if(!only)result.upstreams=await checked("upstreams", () => upstreams(client));
  client.checkFatal();
  await client.close();
- if(!process.argv.includes('--behavior-only')&&!only){step('busy server');result.busy=await busy();}
+ if(!process.argv.includes('--behavior-only')&&!only){step('busy server');result.busy=await checked("busy", () => busy());}
  await writeFile(client.artifacts+'/checks.json',JSON.stringify(result,null,2)+'\n');
  console.log('UI browser assertions passed. Artifacts: '+client.artifacts);
 } catch(error){console.error('ui-browser: FAIL ('+error.message+')');process.exitCode=1;}

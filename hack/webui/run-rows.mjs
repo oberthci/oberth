@@ -30,7 +30,7 @@ export async function runRows(client) {
      const rows=Array.from(table.querySelectorAll('a.row')).map(row=>({height:row.getBoundingClientRect().height,message:measure(row.querySelector('.message')),ref:row.querySelector('.ref').textContent,refWidth:row.querySelector('.ref').clientWidth,refTextWidth:row.querySelector('.ref').scrollWidth,when:measure(row.querySelector('.when')),overflow:row.scrollWidth>row.clientWidth}));
      const visible=getComputedStyle(table.querySelector('.head')).display!=='none';
      const headings=visible?Array.from(table.querySelectorAll('.head > *')).filter(node=>node.checkVisibility()).map(measure):[];
-     const label=document.querySelector('.filters label'),range=document.createRange();range.setStart(label.firstChild,0);range.setEnd(label.firstChild,10);
+     const label=table.querySelector('.head > :nth-child(2)'),range=document.createRange();range.selectNodeContents(label);
      return {rows,headings,themeLabelWidth:range.getBoundingClientRect().width,tableWidth:box.width,frameWidth:frame.width-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),inside:box.left>=frame.left+parseFloat(style.paddingLeft)-.5&&box.right<=frame.right-parseFloat(style.paddingRight)+.5,pageOverflow:document.documentElement.scrollWidth>innerWidth};
     })()`);
     const context=JSON.stringify({width,scene,theme,...metrics});

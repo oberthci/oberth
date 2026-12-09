@@ -12,7 +12,7 @@ export async function startingRun(client,planPath='prepare') {
    if(url.pathname==='/api/runs/33333333'){
     const run=await (await startingFetch(path,options)).json(),status=['queued','running','passed'][state.phase];
     state.reads.push(status);
-    return new Response(JSON.stringify({...run,status,display_reason:'',started_at:state.phase?run.created_at:null,finished_at:state.phase===2?run.created_at:null,passed:state.phase===2?1:0,pending:state.phase===0?1:0,step_count:1,
+    return new Response(JSON.stringify({...run,status,display_reason:'',started_at:state.phase?run.created_at:null,finished_at:state.phase===2?run.created_at:null,failed:0,running:state.phase===1?1:0,passed:state.phase===2?1:0,pending:state.phase===0?1:0,step_count:1,
      steps:[{plan_path:${JSON.stringify(planPath)},name:'prepare',status,display_reason:'',attempts:state.phase?[{node_id:'prepare-one'}]:[],logs:state.phase?[{node_id:'prepare-one',container:'main'}]:[]}]}));
    }
    if(url.pathname==='/api/runs/33333333/containers')return new Response(JSON.stringify({containers:[]}));

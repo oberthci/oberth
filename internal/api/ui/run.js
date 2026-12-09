@@ -14,7 +14,7 @@ function runOrigin(run) {
  return parts.join(" · ");
 }
 function runDetail(run, open, origin) {
- return h("details", {open: open ? "" : null}, h("summary", {}, "Detail"), run.detail ? h("pre", {}, run.detail) : null,
+ return h("details", {class: "run-meta", open: open ? "" : null}, h("summary", {}, "Detail"), runIdentity(run), h("time", {datetime: run.started_at || run.created_at}, time(run.started_at || run.created_at)), run.detail ? h("pre", {}, run.detail) : null,
   ...(run.assist_cycles || []).map(c => h("pre", {}, [c.sequence, assistStep(c.step), c.actor, c.outcome, c.cause].filter(v => v !== undefined && v !== "").join(" · "))),
   run.next_assist_after ? h("a", {href: "?" + params({assist_after: run.next_assist_after})}, "More assistance cycles") : null,
   h("pre", {class: "mono"}, ["Run ID: " + run.id, "Object ID: " + run.object_sha, "Commit ID: " + (run.commit_sha || "unknown"), run.repo + " · " + run.ref, origin, fullTimes(run)].filter(Boolean).join("\n")), logUsage(run.log_usage), otherRuns(run));
@@ -51,44 +51,19 @@ function holdHeader(run) {
  const cause = live ? {reason: "held", step: live.step} : run.assistance_exclusion;
  return cause ? summaryLine(cause.reason + " · " + assistStep(cause.step), "run-exclusion") : null;
 }
-function runHeader(run, actions, open) {
- const counts = [run.passed + "/" + (run.steps_planned_exact ? "" : ">=") + run.step_count + " passed", run.failed && run.failed + " failed", run.pending && run.pending + " pending"].filter(Boolean).map((text, index) => h("span", {}, (index ? " · " : "") + text));
- const origin = runOrigin(run);
- const cancel = ["queued", "running"].includes(run.status) ? actions.querySelector("button") : null;
- const row = h("div", {class: "run-summary"}, h("h1", {title: run.repo + " · " + run.ref}, state(run.status, run.display_reason)), run.started_at ? clock(run) : null, h("span", {class: "run-counts"}, counts), cancel);
- new ResizeObserver((_, observer) => { if (row.isConnected) fitRunHeader(row); else observer.disconnect(); }).observe(row);
- return [row,
+function runHeader(run, open) {
+ return [h("div", {class: "run-identity run-summary"}, h("b", {class: "run-repo", title: run.repo}, run.repo.split("/").at(-1)),
+  h("span", {class: "run-branch muted", title: run.ref}, refName(run.ref)), h("h1", {}, state(run.status, run.display_reason))),
   run.selected_file ? summaryLine("Workflow: " + run.selected_file, "run-file") : null,
   runReason(run),
   ...(run.findings || []).filter(f => f.advisory).map((f, index) => summaryLine("Warning · " + f.path + " · " + f.reason + " · " + f.remedy, "run-warning-" + index)),
   holdHeader(run),
-  h("div", {class: "run-meta muted"}, h("div", {class: "run-metadata"}, h("span", {class: "run-ref", title: run.repo + " · " + refName(run.ref)}, run.repo + " · " + refName(run.ref)), runIdentity(run), origin ? h("span", {class: "meta-extra", "aria-label": "Started by"}, " · " + origin) : null,
-   h("span", {class: "meta-extra"}, " · ", run.started_at ? "Started " : "Created ", h("time", {datetime: run.started_at || run.created_at, title: fullTimes(run)}, time(run.started_at || run.created_at)))), runDetail(run, open, origin))].filter(Boolean);
+  runDetail(run, open, runOrigin(run))].filter(Boolean);
 }
 function runReason(run) {
  const reason = [assistSummary(run), run.display_reason].filter(Boolean).join(" · ");
  const failed = reason && run.failure && (run.failure.failed_step_name || run.failure.failed_step);
  return summaryLine([failed, reason].filter(Boolean).join(" · "), "run-reason", failed ? h("b", {class: "failed-step"}, failed) : null, failed ? " · " : null, reason);
-}
-function fitRunHeader(row) {
- const counts = row.querySelector(".run-counts"), style = getComputedStyle(row), gap = parseFloat(style.columnGap), countGap = parseFloat(getComputedStyle(counts).columnGap);
- const items = row.querySelectorAll(":scope > :not(.run-counts), .run-counts > span");
- const width = Array.from(items).reduce((total, node) => total + node.getBoundingClientRect().width, 0) + (style.gridTemplateColumns.split(" ").length - 1) * gap + (counts.children.length - 1) * countGap;
- row.classList.toggle("wrap-counts", width > row.clientWidth);
- fitRunMetadata(row.parentElement.querySelector(".run-metadata"));
-}
-function fitRunMetadata(region) {
- const parts = Array.from(region.children), gap = parseFloat(getComputedStyle(region).columnGap);
- const identity = region.querySelector(".identity"); identity.classList.add("same-line");
- for (const node of parts) node.hidden = false;
- const commit = region.querySelector(".commit"); commit.hidden = false;
- for (const node of [commit, ...region.querySelectorAll(".meta-extra")]) {
-  const visible = parts.filter(part => !part.hidden);
-  const width = visible.reduce((total, part) => total + part.getBoundingClientRect().width, 0) + (visible.length - 1) * gap;
-  if (width <= region.clientWidth) break;
-  node.hidden = true;
- }
- identity.classList.toggle("same-line", identity.getBoundingClientRect().top < parts[0].getBoundingClientRect().bottom - .5);
 }
 function updateSelectedStep(view, selected) {
  if (!selected || JSON.stringify(selected) === JSON.stringify(view.logStep)) return;
@@ -123,7 +98,7 @@ function stepRows(view, steps, path, pane) {
 }
 function stepRow(view, step, path, pane) {
  return h("a", {class: "row", href: "#log", "data-key": step.plan_path, "aria-current": view.selected === step.plan_path ? "step" : null, onclick: event => {
-  event.preventDefault(); chooseStep(view, step, path, pane, true);
+  event.preventDefault(); event.currentTarget.after(pane); chooseStep(view, step, path, pane, true);
  }}, state(step.status, step.display_reason), h("span", {class: "step-assist"}, stepAssistMark(step.assist_state)), h("span", {class: "mono step-name", title: step.name}, step.name), h("span", {class: "step-marks"}, step.credential_intent ? h("span", {class: "secret"}, "secret") : null), clock(step));
 }
 function runActions(view, run, repositories, holds) {
@@ -131,7 +106,10 @@ function runActions(view, run, repositories, holds) {
  const region = h("div", {class: "toolbar"}), signal = view.controller.signal;
  const args = {id: run.id, reason: "web UI"};
  if (["queued", "running"].includes(run.status)) region.append(action("Cancel", () => call("run_cancel", args, signal), view, {question: copy.cancel[0]}));
- if (["passed", "failed", "cancelled"].includes(run.status)) region.append(action("Rerun", () => call("run_rerun", args, signal), view, {rerun: true}));
+ if (["passed", "failed", "cancelled"].includes(run.status)) {
+  region.append(action("Rerun", () => call("run_rerun", args, signal), view, {rerun: true}));
+  if (run.failed && run.failure) region.append(action("Rerun and hold failed step", () => call("run_rerun", {...args, assist: true}, signal), view, {rerun: true}));
+ }
  const repository = repositories.find(repo => repo.repo === run.repo);
  if (run.status === "passed" && run.commit_sha && repository?.default_branch && refName(run.ref) !== refName(repository.default_branch)) region.append(action("Promote", () => call("promote", {repo: run.repo, sha: run.commit_sha, reason: "web UI"}, signal), view));
  for (const hold of holds) region.append(h("span", {}, "Step " + (hold.step || "main") + ": " + (hold.availability_unknown ? "availability unknown" : "held since " + time(hold.held_since) + " · about " + Math.max(0, Math.ceil((hold.remaining_ms || 0) / 1000)) + "s left") + (hold.reason ? " · " + hold.reason : "") + (hold.detail ? " · " + hold.detail : "")),
