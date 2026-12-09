@@ -14,7 +14,7 @@ func TestControlPodResourceDefaults(t *testing.T) {
 	for _, tc := range []struct {
 		kind, name, cpu, memory, limit string
 	}{
-		{"Deployment", "oberth", "250m", "1Gi", ""},
+		{"Deployment", "oberth", "3", "1Gi", ""},
 		{"Deployment", "oberth-controller-workflow-controller", "100m", "512Mi", ""},
 		{"StatefulSet", "oberth-store", "50m", "128Mi", "512Mi"},
 	} {
@@ -47,5 +47,24 @@ func assertControlMemoryLimit(t *testing.T, r corev1.ResourceRequirements, limit
 		}
 	} else if r.Limits.Memory().Cmp(resource.MustParse(limit)) != 0 {
 		t.Fatal("control Pod memory limit differs", r)
+	}
+}
+
+func TestServerCPURequestLeavesRunConfigurationUnchanged(t *testing.T) {
+	t.Parallel()
+	before := rendered(t, map[string]any{"resources": map[string]any{"requests": map[string]any{"cpu": "250m"}}})
+	after := rendered(t, nil)
+	if len(before) != len(after) {
+		t.Fatal("server CPU request changed the resource inventory")
+	}
+	for _, old := range before {
+		metadata := old["metadata"].(map[string]any)
+		kind, name := old["kind"].(string), metadata["name"].(string)
+		if kind == "Deployment" && name == "oberth" {
+			continue
+		}
+		if jsonOf(t, old) != jsonOf(t, object(t, after, kind, name)) {
+			t.Fatal("server CPU request changed another resource", kind, name)
+		}
 	}
 }

@@ -18,7 +18,7 @@ func TestAutomaticSizingSurvivesNativeValueCoalescing(t *testing.T) {
 	}
 	// Helm receives prepared values and coalesces nils before persisting Config.
 	// A derived value must never replace the nullable user override in that record.
-	for _, want := range []int{3, 5, 3} {
+	for _, want := range []int{2, 4, 2} {
 		var prepared map[string]any
 		_, prepared, err = preparedChart(ch, values, "oberth")
 		if err != nil {
@@ -36,7 +36,7 @@ func TestAutomaticSizingSurvivesNativeValueCoalescing(t *testing.T) {
 		runs = values["runs"].(map[string]any)
 		sizing := runs["sizing"].(map[string]any)
 		sizing["allocatableMilliCPU"] = 16500
-		if want == 5 {
+		if want == 4 {
 			sizing["allocatableMilliCPU"] = 10500
 		}
 		runs["effectiveParallel"] = 9999 // Recomputed even from persisted/generated input.
@@ -48,6 +48,9 @@ func TestHistoricalSizingDoesNotInjectNewChartFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// Historical charts retain their original control requests.
+	ch.Values["resources"] = map[string]any{"requests": map[string]any{"cpu": "250m", "memory": "1Gi"}}
 
 	for _, tc := range []struct {
 		sized          bool

@@ -17,7 +17,9 @@ runs:
   sizing: null
   priorityClasses: null
 resources:
-  requests: {cpu: 250m, memory: 1Gi}
+  requests:
+    cpu: '3' # CPU weight exceeds CI run weights of 51-100 under contention.
+    memory: 1Gi # Reserve memory for API reads and server Git processes.
 runPolicy:
   enabled: false
   namespaces: {}

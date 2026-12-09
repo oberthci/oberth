@@ -71,16 +71,16 @@ func TestRunSizingExplicitOverridePersistsAndNullRestoresAutomatic(t *testing.T)
 	parallel := 8
 	f.choices = installer.Choices{Context: "test", Parallel: &parallel}
 	p := prepare(t, f)
-	assertSizingReview(t, p, "Parallel runs: 3 -> 8 (--parallel)")
+	assertSizingReview(t, p, "Parallel runs: 2 -> 8 (--parallel)")
 	apply(t, f, p)
 	f.choices = installer.Choices{Context: "test"}
 	assertSizingReview(t, prepare(t, f), "Parallel runs: 8 (saved choice)")
 	f.choices.Values = map[string]any{"runs": map[string]any{"parallel": nil}}
 	p = prepare(t, f)
-	assertSizingReview(t, p, "Parallel runs: 8 -> 3 (--parallel)")
+	assertSizingReview(t, p, "Parallel runs: 8 -> 2 (--parallel)")
 	apply(t, f, p)
 	f.choices = installer.Choices{Context: "test"}
-	assertSizingReview(t, prepare(t, f), "Parallel runs: 3 (CPU sized)")
+	assertSizingReview(t, prepare(t, f), "Parallel runs: 2 (CPU sized)")
 }
 
 func TestNativeTuningUnchangedValuesStayInDetail(t *testing.T) {

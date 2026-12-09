@@ -64,6 +64,8 @@ func legacySizingFixture(t *testing.T, saved int) fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Freeze the prior chart's server request in its historical values.
+	f.choices.Values["resources"] = map[string]any{"requests": map[string]any{"cpu": "250m"}}
 	apply(t, f, prepare(t, f))
 	// Reproduce values persisted by the prior chart, then decode a fresh record.
 	runs := f.charts.History.Deployed.Values["runs"].(map[string]any)

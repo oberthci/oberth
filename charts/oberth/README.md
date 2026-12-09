@@ -82,11 +82,13 @@ ten years from CA creation. There is no store-leaf renewal loop or Secret
 update permission. The store drops every capability, uses RuntimeDefault
 seccomp and a read-only root; an emptyDir at `/tmp` supports the upstream
 configuration preparation. The controller also uses RuntimeDefault seccomp.
-Default CPU/memory requests are 250m/1Gi for the server, 100m/512Mi for the
+Default CPU/memory requests are 3/1Gi for the server, 100m/512Mi for the
 controller and 50m/128Mi for the store. Only the store has a memory limit, 512Mi.
-The installer refuses smaller control CPU/memory requests and limits below requests.
+The installer requires at least server 250m/1Gi, controller 100m/512Mi and store
+50m/128Mi requests, and refuses limits below requests.
 Frozen `runs.sizing` derives Argo parallelism when `runs.parallel` is null;
-without sizing the fallback is four. `--parallel N` is an exact override (zero: unlimited).
+without sizing the fallback is four. Sizing accounts for the larger server request;
+explicit run caps and run Pod resources are unchanged. `--parallel N` is an exact override (zero: unlimited).
 `--parallel auto` restores automatic sizing.
 The installer regenerates `runs.effectiveParallel`; raw Helm needs an explicit reviewed cap.
 The chart also supplies scratch defaults,
