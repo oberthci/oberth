@@ -24,7 +24,7 @@ func TestCompletionReviewRequiresReviewedImage(t *testing.T) {
 	if readUpgradeRecord(t, f).State != "pending" || !reflect.DeepEqual(before, directoryBytes(t, f.dir)) || len(f.charts.Applies) != applies {
 		t.Fatal("image review changed recovery state")
 	}
-	pod.Status.ContainerStatuses[0].Image = d.Spec.Template.Spec.Containers[0].Image
+	pod.Status.ContainerStatuses[0].ImageID = d.Spec.Template.Spec.Containers[0].Image
 	saveImagePod(t, f, pod)
 	f.release = target
 	completeFailedRolloutWithVerifier(t, f, m)

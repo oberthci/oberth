@@ -144,7 +144,7 @@ func TestUpgradeWaitsForReviewedImageReady(t *testing.T) {
 		setRolloutState(t, f, d)
 		target := pod.Spec.Containers[0].Image
 		pod.Spec.Containers[0].Image = "registry.example/oberth@sha256:" + strings.Repeat("c", 64)
-		pod.Status.ContainerStatuses[0].Image = pod.Spec.Containers[0].Image
+		pod.Status.ContainerStatuses[0].ImageID = pod.Spec.Containers[0].Image
 		saveImagePod(t, f, pod)
 		p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
 		if err != nil {
@@ -180,7 +180,7 @@ func (f fixture) reviewedImageArrival(t *testing.T, d *appsv1.Deployment, pod *c
 		d.Status.Conditions = []appsv1.DeploymentCondition{{Type: appsv1.DeploymentProgressing, Status: corev1.ConditionTrue, Reason: "NewReplicaSetAvailable"}}
 		setRolloutState(t, f, d)
 		pod.Spec.Containers[0].Image = target
-		pod.Status.ContainerStatuses[0].Image = target
+		pod.Status.ContainerStatuses[0].ImageID = target
 		_, err := f.client.CoreV1().Pods("oberth").Update(ctx, pod, metav1.UpdateOptions{})
 		return err
 	}
@@ -248,7 +248,7 @@ func mutatePodEvidence(pod *corev1.Pod, mode string, now time.Time) {
 	case "pod image":
 		pod.Spec.Containers[0].Image = wrong
 	case "running image":
-		pod.Status.ContainerStatuses[0].Image = wrong
+		pod.Status.ContainerStatuses[0].ImageID = wrong
 	case "pod unready":
 		pod.Status.Conditions[0].Status = corev1.ConditionFalse
 	case "container unready":

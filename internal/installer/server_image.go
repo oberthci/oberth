@@ -72,7 +72,7 @@ func serverImageReady(pod corev1.Pod, digest string) bool {
 		}
 		for _, container := range pod.Status.ContainerStatuses {
 			if container.Name == "server" {
-				return container.Ready && container.State.Running != nil && imageAtDigest(container.Image, digest)
+				return container.Ready && container.State.Running != nil && imageAtDigest(container.ImageID, digest)
 			}
 		}
 	}
