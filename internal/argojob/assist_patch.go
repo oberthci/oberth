@@ -38,7 +38,7 @@ func (e *Executor) patchRPC(ctx context.Context, h model.LiveHold, op string, va
 		// The process sweep deliberately kills the requesting main-container
 		// exec. Read the stored result without replaying the capture.
 		for {
-			if !waitHoldRecovery(retry) {
+			if !waitHoldRecovery(retry, 50*time.Millisecond) {
 				return assistpatch.Unavailable()
 			}
 			call.op = "capture-result"

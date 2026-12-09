@@ -17,7 +17,7 @@ func (e *Executor) nativeHoldDispatch(ctx context.Context, q HoldResumeRequest, 
 			return false, err
 		}
 		if pending {
-			if !waitHoldRecovery(ctx) {
+			if !waitHoldRecovery(ctx, holdRecoveryPoll) {
 				return false, ctx.Err()
 			}
 			continue

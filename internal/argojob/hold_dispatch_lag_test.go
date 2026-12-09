@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,7 +18,7 @@ import (
 
 func TestResumeRecoveryWaitsForNativeCompletion(t *testing.T) {
 	for _, code := range []int{0, 7} {
-		for _, read := range []int{1, 3, 200, 0} {
+		for _, read := range []int{1, 3, 80, 0} {
 			t.Run(fmt.Sprintf("exit%d/read%d", code, read), func(t *testing.T) {
 				checkLaggedDispatch(t, code, read, 30*time.Second)
 			})
@@ -26,7 +27,7 @@ func TestResumeRecoveryWaitsForNativeCompletion(t *testing.T) {
 }
 
 func TestResumeRecoveryNativeReadsRespectCallerDeadline(t *testing.T) {
-	checkLaggedDispatch(t, 0, 0, 4*time.Second)
+	checkLaggedDispatch(t, 0, 0, 3*time.Second)
 }
 
 func checkLaggedDispatch(t *testing.T, code, completeOn int, budget time.Duration) {
@@ -37,7 +38,7 @@ func checkLaggedDispatch(t *testing.T, code, completeOn int, budget time.Duratio
 		ctx := t.Context()
 		if budget < 30*time.Second {
 			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, budget)
+			ctx, cancel = context.WithTimeout(ctx, budget+time.Second)
 			defer cancel()
 		}
 		start := clock.RealClock{}.Now()
@@ -65,7 +66,7 @@ func checkLaggedResult(t *testing.T, native *laggedDispatchWorkflow, err error, 
 	if err != nil || native.reads != native.completeOn {
 		t.Fatal("final native outcome was not accepted immediately", err, native.reads)
 	}
-	if native.completeOn > 1 && elapsed < 2500*time.Millisecond+time.Duration(native.completeOn-1)*50*time.Millisecond {
+	if native.completeOn > 1 && elapsed < 2500*time.Millisecond+time.Duration(native.completeOn-1)*250*time.Millisecond {
 		t.Fatal("native recovery reads were not paced", elapsed, native.reads)
 	}
 }
@@ -109,6 +110,7 @@ type laggedDispatchWorkflow struct {
 	node, podUID            string
 	code, completeOn, reads int
 	dispatched              bool
+	onRead                  func()
 }
 
 func (w *laggedDispatchWorkflow) Get(ctx context.Context, name string, opts meta.GetOptions) (*wf.Workflow, error) {
@@ -117,6 +119,9 @@ func (w *laggedDispatchWorkflow) Get(ctx context.Context, name string, opts meta
 		return native, err
 	}
 	w.reads++
+	if w.onRead != nil {
+		w.onRead()
+	}
 	if w.completeOn == 0 || w.reads < w.completeOn {
 		return native, nil
 	}
@@ -134,4 +139,51 @@ func (w *laggedDispatchWorkflow) Get(ctx context.Context, name string, opts meta
 	n.Outputs = &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(receipt)}}}
 	native.Status.Nodes[w.node] = n
 	return native, nil
+}
+
+func TestResumeRecoveryPollRate(t *testing.T) {
+	const parallel = 5
+	fixtures := make([]*liveResumeFixture, parallel)
+	natives := make([]*laggedDispatchWorkflow, parallel)
+	executors := make([]*argojob.Executor, parallel)
+	for i := range fixtures {
+		fixtures[i], natives[i] = laggedDispatch(t, 0, 0)
+		executors[i] = argojob.New(fixtures[i].config)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		start := clock.RealClock{}.Now()
+		buckets := map[time.Duration]int{}
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		for i, f := range fixtures {
+			transport := f.pods.ExecFunc
+			f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+				if natives[i].dispatched {
+					mu.Lock()
+					buckets[clock.RealClock{}.Now().Sub(start)/time.Second]++
+					mu.Unlock()
+				}
+				return transport(ctx, q)
+			}
+			natives[i].onRead = func() {
+				mu.Lock()
+				buckets[clock.RealClock{}.Now().Sub(start)/time.Second]++
+				mu.Unlock()
+			}
+			e := executors[i]
+			wg.Go(func() {
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				if err := e.HoldResume(ctx, f.request); publicerr.Classify(err).Reason() != "fix dispatch unknown" {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		for second, reads := range buckets {
+			if reads > 25 {
+				t.Errorf("five resumes made %d recovery reads in second %d; limit 25", reads, second)
+			}
+		}
+	})
 }

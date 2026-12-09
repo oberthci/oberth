@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"k8s.io/utils/clock"
 )
 
 // HoldResumeRequest reserves a receipt ID before preparing one explicit dispatch.
@@ -108,7 +109,7 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 		return refusal
 	}
 	// Helper and controller receipt reads share one recovery budget.
-	ctx, cancel := context.WithTimeout(ctx, holdRecoveryTimeout)
+	ctx, cancel := holdDispatchRecovery(ctx)
 	defer cancel()
 	// Query the exact receipt after a lost reply. Never replay within recovery.
 	status, statusErr := e.recoverHoldDispatch(ctx, h, id)
@@ -123,6 +124,15 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 	return e.recordedHoldDispatch(ctx, q, id, errors.Join(err, statusErr))
 }
 
+// Leave time for the service to checkpoint and return an unknown dispatch.
+func holdDispatchRecovery(ctx context.Context) (context.Context, context.CancelFunc) {
+	budget := holdRecoveryTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, deadline.Sub((clock.RealClock{}).Now())-time.Second)
+	}
+	return context.WithTimeout(ctx, budget)
+}
+
 func (e *Executor) recoverHoldDispatch(ctx context.Context, h model.LiveHold, id string) (holdFrame, error) {
 	ctx, cancel := context.WithTimeout(ctx, holdRecoveryTimeout)
 	defer cancel()
@@ -130,7 +140,7 @@ func (e *Executor) recoverHoldDispatch(ctx context.Context, h model.LiveHold, id
 	defer cancelRetry()
 	waiting := retry
 	for {
-		if !waitHoldRecovery(waiting) {
+		if !waitHoldRecovery(waiting, holdRecoveryPoll) {
 			return holdFrame{}, waiting.Err()
 		}
 		frame, err := e.holdOperationStatus(ctx, h, id)
@@ -147,11 +157,12 @@ func (e *Executor) recoverHoldDispatch(ctx context.Context, h model.LiveHold, id
 // full scan timeout. A confirmed in-progress scan keeps its own longer bound.
 const (
 	holdRecoveryTimeout = 30 * time.Second
+	holdRecoveryPoll    = 250 * time.Millisecond
 	holdRecoveryGrace   = 2500 * time.Millisecond
 )
 
-func waitHoldRecovery(ctx context.Context) bool {
-	timer := time.NewTimer(50 * time.Millisecond)
+func waitHoldRecovery(ctx context.Context, interval time.Duration) bool {
+	timer := time.NewTimer(interval)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
