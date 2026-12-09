@@ -37,9 +37,7 @@ type waitProgress struct {
 }
 
 func (p waitProgress) SaveProgress(ctx context.Context, id string, value stateport.Progress) error {
-	err := p.Store.SaveProgress(ctx, id, value)
-	p.cancel()
-	return err
+	return stopObserverAfterCommit(p.Store.SaveProgress(ctx, id, value), p.cancel)
 }
 
 func TestResourceWaitObserverRetainsFactsAcrossStoreReopen(t *testing.T) {
@@ -143,5 +141,18 @@ func checkSchedulingDeadlineFromReopenedWait(t *testing.T, s *store.Store, prepa
 	got := out.Steps[0]
 	if got.DisplayReason != want || got.FailureClass != stepmodel.FailureDeadline || !reflect.DeepEqual(got.Diagnostic.ResourceWait, steps[0].Diagnostic.ResourceWait) {
 		t.Fatal("reopened Pending observation did not diagnose the deleted Pod deadline", got)
+	}
+}
+
+func TestWaitProgressKeepsObservationAfterRefusal(t *testing.T) {
+	t.Parallel()
+	parent, stop := context.WithCancel(t.Context())
+	defer stop()
+	attempt, cancel := context.WithCancel(parent)
+	cancel()
+	probe := waitProgress{Store: compositionStore(t), cancel: stop}
+	err := probe.SaveProgress(attempt, "wait-probe", stateport.Progress{})
+	if !errors.Is(err, context.Canceled) || parent.Err() != nil {
+		t.Fatal("failed wait fact commit stopped observation", err, parent.Err())
 	}
 }

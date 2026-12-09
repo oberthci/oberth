@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -93,18 +94,20 @@ func checkAcceptedStopFinish(t *testing.T, tc stopFinishCase) {
 	svc := conditionalService(t, s, s, func(c *service.Config) {
 		c.Authority, c.Source = stopFinishAuthority{}, stopFinishSource{}
 	})
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	c.Progress = cancelAfterStopEvidence{Store: s, cancel: cancel}
-	c.Cache = &fake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{nativePod(w, n, exit)}}
 	calls := 0
-	c.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
-		calls++
-		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
-	}}
-	if err := argojob.New(c).Run(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatal("observer failed to finish", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		c.Progress = cancelAfterStopEvidence{Store: s, cancel: cancel}
+		c.Cache = &fake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{nativePod(w, n, exit)}}
+		c.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
+			calls++
+			return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
+		}}
+		if err := argojob.New(c).Run(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatal("observer failed to finish", err)
+		}
+	})
 	if calls != 1 {
 		t.Fatal("terminal acknowledgement count", calls)
 	}
@@ -136,9 +139,7 @@ type cancelAfterStopEvidence struct {
 }
 
 func (s cancelAfterStopEvidence) CompleteEvidence(ctx context.Context, a stateport.Action, c stateport.EvidenceCompletion) error {
-	err := s.Store.CompleteEvidence(ctx, a, c)
-	s.cancel()
-	return err
+	return stopObserverAfterCommit(s.Store.CompleteEvidence(ctx, a, c), s.cancel)
 }
 
 func assertStopFinish(t *testing.T, s *store.Store, id string, tc stopFinishCase) {
@@ -234,5 +235,18 @@ func TestUnreadableCancellationDoesNotPublishNativeSuccess(t *testing.T) {
 	compositionOK(t, err)
 	if unreadable.reads != 1 || reports != 0 || run.FinishedAt != nil {
 		t.Fatal("unreadable Stop obligation published success", unreadable.reads, reports, run.Status, run.FinishedAt)
+	}
+}
+
+func TestStopEvidenceProbeKeepsObservationAfterRefusal(t *testing.T) {
+	t.Parallel()
+	parent, stop := context.WithCancel(t.Context())
+	defer stop()
+	attempt, cancel := context.WithCancel(parent)
+	cancel()
+	probe := cancelAfterStopEvidence{Store: compositionStore(t), cancel: stop}
+	err := probe.CompleteEvidence(attempt, stateport.Action{}, stateport.EvidenceCompletion{RunID: "stop-probe"})
+	if !errors.Is(err, context.Canceled) || parent.Err() != nil {
+		t.Fatal("failed stop evidence commit stopped observation", err, parent.Err())
 	}
 }
