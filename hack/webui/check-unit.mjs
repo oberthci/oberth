@@ -1,7 +1,7 @@
-import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
+import {readFile,writeFile,mkdtemp,rm,cp,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -130,10 +130,44 @@ test('unknown browser checks are refused without dispatch or artifacts',async()=
   assert.deepEqual(result.events,[['launch'],['close']]);
  }
 });
-test('allowlist stays sorted with one name per line',()=>{
- const list=source.match(/if\(only\)check\(\[([\s\S]*?)\]\.includes\(only\)/)[1];
- assert.deepEqual(list.trim().split('\n').map(line=>line.trim()),Object.keys(selections).map(name=>"'"+name+"',"));
+test('browser check module inventory',async()=>{
+ const root=new URL('.',import.meta.url),reached=new Set();
+ // issue-upstreams.mjs is a standalone entry point of TestIssueUpstreamViewerBrowser.
+ const pending=['check.mjs','issue-upstreams.mjs'].map(name=>new URL(name,root));
+ while(pending.length){
+  const file=pending.pop();if(reached.has(file.href))continue;reached.add(file.href);
+  const text=await readFile(file,'utf8');
+  for(const match of text.matchAll(/^import .+ from ['"]([^'"]+)['"];$/gm)){
+   if(match[1].startsWith('.'))pending.push(new URL(match[1],file));
+  }
+ }
+ const missing=(await readdir(root,{recursive:true})).filter(name=>name.endsWith('.mjs')&&!/-(unit|controls)\.mjs$/.test(name)&&!reached.has(new URL(name,root).href)).sort();
+ assert.deepEqual(missing,[],'unregistered browser check modules: '+missing.join(', '));
+ const dispatched=new Set((await Promise.all([run(),...Object.keys(selections).map(name=>run(['--only='+name]))])).flatMap(result=>result.calls));
+ for(const match of source.matchAll(/^import \{([^}]+)\} from '(\.\/[^']+)';$/gm)){
+  if(match[2]==='./cdp.mjs')continue;
+  for(const name of match[1].split(',').map(name=>name.trim()))assert.ok(dispatched.has(name),'undispatched browser check: '+name);
+ }
 });
+test('inventory guard refuses unregistered and imported but undispatched modules',async()=>{
+ const directory=await mkdtemp(join(tmpdir(),'browser-check-inventory-'));
+ try {
+  await cp(new URL('.',import.meta.url),directory,{recursive:true});
+  await writeFile(join(directory,'unregistered-check.mjs'),'export async function unregisteredCheck(client) { return client; }\n');
+  const env={...process.env};delete env.NODE_TEST_CONTEXT;
+  for(const imported of [false,true]){
+   await writeFile(join(directory,'check.mjs'),(imported?"import {unregisteredCheck} from './unregistered-check.mjs';\n":'')+source);
+   const result=spawnSync(process.execPath,['--test','--test-name-pattern=^browser check module inventory$',join(directory,'check-unit.mjs')],{env,encoding:'utf8'});
+   assert.equal(result.status,1,result.stdout+result.stderr);
+   assert.match(result.stdout+result.stderr,imported?/undispatched browser check: unregisteredCheck/:/unregistered browser check modules: unregistered-check.mjs/);
+  }
+ } finally {await rm(directory,{recursive:true});}
+});
+function assertAllowlist(text,names=Object.keys(selections)) {
+ const list=text.match(/if\(only\)check\(\[([\s\S]*?)\]\.includes\(only\)/)[1];
+ assert.deepEqual(list.trim().split('\n').map(line=>line.trim()),[...names].sort().map(name=>"'"+name+"',"),'allowlist must be sorted with one name per line');
+}
+test('allowlist stays sorted with one name per line',()=>assertAllowlist(source));
 test('two branches adding different checks merge cleanly and both names dispatch',async()=>{
  const directory=await mkdtemp(join(tmpdir(),'browser-check-merge-'));
  const env={...process.env,GIT_AUTHOR_NAME:'dima',GIT_AUTHOR_EMAIL:'yellowmegaman@gmail.com',
@@ -145,7 +179,7 @@ test('two branches adding different checks merge cleanly and both names dispatch
   git('add','.');git('commit','-qm','Base browser checks');const base=git('rev-parse','HEAD');
   const branches=[];
   for(const [anchor,name,fn,importLine] of [
-   ['containers','containers-extra','containersExtra',"import {containersFit} from './containers.mjs';"],
+   ['event-reads','containers-extra','containersExtra',"import {containersFit} from './containers.mjs';"],
    ['waiting-log','waiting-extra','waitingExtra',"import {waitingLog} from './waiting-log.mjs';"],
   ]){
    git('checkout','-q','--detach',base);
@@ -161,6 +195,7 @@ test('two branches adding different checks merge cleanly and both names dispatch
   }
   const tree=git('merge-tree','--write-tree',...branches).split('\n')[0];
   const merged=git('show',tree+':check.mjs');
+  assertAllowlist(merged,[...Object.keys(selections),'containers-extra','waiting-extra']);
   for(const [name,fn] of [['containers-extra','containersExtra'],['waiting-extra','waitingExtra']]){
    assert.match(git('show',tree+':'+name+'.mjs'),new RegExp('export async function '+fn));
    const result=await run(['--only='+name],merged);assert.deepEqual(result.errors,[]);assert.deepEqual(result.calls,[fn]);
