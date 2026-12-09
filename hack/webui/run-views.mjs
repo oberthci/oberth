@@ -61,6 +61,30 @@ export async function runViews(client) {
  check(rerun.length===1&&rerun[0].assist===true&&rerun[0].id.startsWith('22222222'),'assisted rerun did not submit one typed request '+JSON.stringify(rerun));
  await client.loaded('/runs/22222222','.steps a.row');
  check(await client.evaluate(`document.querySelector('[aria-label="Step views"] [aria-current="page"]').textContent.startsWith('Failed')`),'Failed is not the default');
+ // A run watched on its default Running tab ends: the page moves to the tab that shows its steps. A tab the reader chose stays, with its own empty text.
+ const watched=await client.evaluate(`(async()=>{
+  const original=fetch;let scene='running';
+  window.fetch=async(path,options)=>{
+   const response=await original(path,options),url=new URL(path,location.href);
+   if(url.pathname!=='/api/runs/22222222')return response;
+   const run=await response.json(),template=run.steps[0],statuses=['passed','passed','passed',scene==='running'?'running':'passed'];
+   let steps=statuses.map((status,i)=>({...template,plan_path:'watch-'+i,name:'watch '+i,status}));
+   Object.assign(run,{status:scene,failed:0,running:scene==='running'?1:0,passed:statuses.filter(status=>status==='passed').length,step_count:4,steps_planned_exact:true});
+   const view=url.searchParams.get('view'),pick=view==='steps'?(run.running?'running':'all'):view;
+   if(pick==='failed'||pick==='running')steps=steps.filter(step=>step.status===pick);
+   run.steps=steps;delete run.next_step_offset;
+   return new Response(JSON.stringify(run));
+  };
+  const state=()=>({tab:document.querySelector('[aria-label="Step views"] [aria-current="page"]')?.textContent,rows:document.querySelectorAll('.steps a.row').length,empty:document.querySelector('.steps .empty')?.textContent||''});
+  try {
+   history.replaceState(null,'','/runs/22222222');await route();const during=state();
+   scene='passed';await screen.read();const after=state();
+   history.replaceState(null,'','/runs/22222222?view=running');await route();
+   return {during,after,chosen:state()};
+  } finally {window.fetch=original;}
+ })()`);
+ check(watched.during.tab.startsWith('Running')&&watched.during.rows===1&&watched.after.tab.startsWith('All steps')&&watched.after.rows===4&&!watched.after.empty
+  &&watched.chosen.tab.startsWith('Running')&&watched.chosen.rows===0&&watched.chosen.empty==='No step is running.','finished run kept an empty default tab '+JSON.stringify(watched));
  await client.loaded('/runs','.runs a.row');
  const behavior=await client.evaluate(`(async()=>{
   const original=fetch;
@@ -86,7 +110,7 @@ export async function runViews(client) {
  const liveStart=await deadline('runs live wait',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{const paths=uiFetches.map(request=>request.path),at=paths.indexOf('/api/events/wait');if(at<0)return setTimeout(test,5);resolve({before:paths[at-1],paths});};test();})`));
  check(liveStart.before==='/api/runs','runs live wait starts after a serial read '+JSON.stringify(liveStart));
  const reads=await runPageReads(client),clock=await runDurationClock(client);
- return {results,behavior,reads,clock,liveStart};
+ return {results,behavior,watched,reads,clock,liveStart};
 }
 
 async function captureView(client) {

@@ -59,12 +59,26 @@ function runScreen(view, id) {
  const pane = h("section", {class: "log", id: "log", "aria-label": "Step log"}), side = h("aside", {class: "milestones run-side", "aria-label": "This run"});
  main.append(header, h("div", {class: "workspace run-workspace"}, h("section", {class: "list-panel"}, tabs, steps), side));
  view.read = async () => {
-  const requested = view.stepView || query.get("view");
+  // A tab in the URL is the reader's choice and stays. Without one the first
+  // read asks the server's "steps" view (Failed, Running or All, as the run is
+  // then) and the page keeps that tab while the run is active; when the run
+  // ends it chooses again, so a watched run never ends on an empty tab.
+  const requested = query.get("view");
   const readPage = key => get(path + "?" + params({view: ["failed", "running"].includes(key) ? key : key ? "dashboard" : "steps", step_limit: 100, step_offset: view.offset, assist_after: query.get("assist_after")}), signal);
-  const run = await readPage(requested);
+  let run = await readPage(requested || view.autoView);
   if (signal.aborted) return;
   if (!visibleRepo(run.repo)) { view.logs?.abort(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); side.replaceChildren(); return; }
-  const current = view.stepView ||= query.get("view") || (run.failed ? "failed" : run.running ? "running" : "all");
+  const ended = !["queued", "running"].includes(run.status);
+  if (!requested && (!view.autoView || ended && !view.autoEnded)) {
+   const auto = run.failed ? "failed" : run.running ? "running" : "all";
+   if (view.autoView && auto !== view.autoView) {
+    view.offset = 0;
+    run = await readPage(auto);
+    if (signal.aborted) return;
+   }
+   view.autoView = auto; view.autoEnded = ended;
+  }
+  const current = requested || view.autoView;
   view.repositories ||= get("/api/repos?" + params({repo: run.repo}), signal).catch(error => {view.repositories = null; throw error;});
   const [repositories, holds] = await Promise.all([view.repositories, call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}))]);
   if (signal.aborted) return;
@@ -76,7 +90,7 @@ function runScreen(view, id) {
   replace(tabs, [viewTabs(definitions, current, key => "/runs/" + encodeURIComponent(id) + "?" + params({view: key}), "Step views")]);
   const shown = (run.steps || []).filter(step => current === "all" || step.status === current || current === "running" && step.status === "held"), visible = shown;
   const selected = visible.find(step => step.plan_path === view.selected) || visible.find(step => step.status === "failed") || visible[0];
-  const nodes = visible.length ? stepRows(view, visible, path, pane) : [empty(copy.emptySteps)];
+  const nodes = visible.length ? stepRows(view, visible, path, pane) : [empty(current === "failed" ? copy.noFailedSteps : current === "running" ? copy.noRunningSteps : copy.emptySteps)];
   if (selected?.plan_path === view.selected && pane.isConnected) paintStepRows(steps, nodes, pane, selected.plan_path);
   else replace(steps, nodes);
   if (run.next_step_offset !== undefined) steps.append(button("Next 100 steps", () => { view.offset = run.next_step_offset; refresh(view); }));
