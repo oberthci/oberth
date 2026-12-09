@@ -23,6 +23,7 @@ export async function pagesDesign(client) {
    return {pageWidth:document.documentElement.scrollWidth,rows,headings:[...main.querySelectorAll('h1,h2')].map(node=>node.textContent),
     tabs:[...main.querySelectorAll('.lens-tabs a,.lens-tabs span.ltab')].map(node=>({text:node.textContent,current:node.getAttribute('aria-current')})),
     side:[...main.querySelectorAll('aside')].map(node=>({label:node.getAttribute('aria-label'),visible:node.checkVisibility()})),
+    issueLooseText:[...(main.querySelector('.issue-tab-body')?.childNodes||[])].filter(node=>node.nodeType===Node.TEXT_NODE).map(node=>node.textContent.trim()).filter(Boolean),
     statusFilters:main.querySelectorAll('select,input[type=search],.lens-tabs').length,
     factStarts:[...main.querySelectorAll('.server-facts .fact-value')].map(node=>node.getBoundingClientRect().left),
     from:[...main.querySelectorAll('.effective-settings .setting-row:not(.head)')].map(row=>[...row.children].map(cell=>cell.textContent)),
@@ -46,6 +47,7 @@ export async function pagesDesign(client) {
    check(metrics.headings[0]==='#42 Flaky test in pkg/check'&&metrics.tabs.length===3&&metrics.side[0].label==='This issue','issue identity/tabs/facts wrong');
    if(view==='issue-activity')check(metrics.tabs[0].current==='page'&&!metrics.text.includes('The check sometimes returns'),'default Activity wrong');
    if(view==='issue-description')check(metrics.text.includes('The check sometimes returns')&&metrics.text.includes('Imported source'),'Description lost source information');
+   check(!metrics.issueLooseText.length,'Issue tab rendered stray text '+JSON.stringify(metrics.issueLooseText));
    if(view==='issue-runs')check(metrics.issueRunLinks.includes('/runs/'+'22222222'.repeat(4)),'Runs tab lost the linked branch run');
   }
   const shot=await client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.max(1000,await client.evaluate('document.documentElement.scrollHeight')),scale:1}});
