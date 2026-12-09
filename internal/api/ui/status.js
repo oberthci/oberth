@@ -19,11 +19,12 @@ async function runsToday(signal) {
  const clock = await get("/api/runs/counts?by_repo=true", signal);
  if (signal.aborted) return;
  const since = new Date(Date.parse(clock.server_time) - 86400000).toISOString();
- const counts = await get("/api/runs/counts?since=" + encodeURIComponent(since), signal);
+ const counts = await get("/api/runs/counts?since=" + encodeURIComponent(since) + "&until=" + encodeURIComponent(clock.server_time), signal);
  return {total: counts.queued + counts.running + counts.passed + counts.failed + counts.cancelled, failed: counts.failed};
 }
 function statusScreen(view) {
  const signal = view.controller.signal, region = h("div", {class: "workspace pages-workspace server-workspace"}); main.append(region);
+ const details = h("details", {class: "stats-details"});
  view.read = async () => {
   const [status, repositories, presence, counts, stats] = await Promise.all([
    get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal), call("run_hold_stats", {since: "24h"}, signal)]);
@@ -34,7 +35,7 @@ function statusScreen(view) {
    ["Repositories", number(repositories.repositories.length) + " visible, " + number(new Set(repositories.repositories.map(repo => upstreamOf(repo.repo))).size) + " upstreams"],
    ["Runs today", number(counts.total) + ", " + number(counts.failed) + " failed"], ["Agents online", presence.agents ? number(presence.agents.count) : "unknown"],
    ["Fix-resume, last 24h", number(totals.run_count) + " runs, " + number(totals.resumes) + " resumes, " + saved + (stats.partial ? " (partial)" : "")]];
-  const details = h("details", {class: "stats-details"}, h("summary", {}, "Fix-resume details · last 24h"), h("p", {}, "All authorized repositories; independent of the upstream picker."), ...holdStatsRows(stats));
+  details.replaceChildren(h("summary", {}, "Fix-resume details · last 24h"), h("p", {}, "All authorized repositories; independent of the upstream picker."), ...holdStatsRows(stats));
   region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
    h("div", {class: "server-facts"}, general.map(([name, value]) => pageFact(name, value)))),
    h("p", {class: "server-scope muted"}, "All authorized repositories"), window.OberthStatus.settings(h, status), details),

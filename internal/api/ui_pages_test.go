@@ -35,7 +35,7 @@ func TestPagesDesignDataAndTabs(t *testing.T) {
  (async()=>{
  let reads=[],aborted=false;const signal={get aborted(){return aborted}};
  box.get=async(path,gotSignal)=>{assert.equal(gotSignal,signal);reads.push(path);assert.equal(path.split('?')[0],'/api/runs/counts');return {server_time:new Date(now).toISOString(),queued:2,running:3,passed:4,failed:1,cancelled:5}};
- const counts=await box.runsToday(signal);assert.equal(counts.total,15);assert.equal(counts.failed,1);assert.deepEqual(reads,['/api/runs/counts?by_repo=true','/api/runs/counts?since=2026-12-08T12%3A00%3A00.000Z']);
+ const counts=await box.runsToday(signal);assert.equal(counts.total,15);assert.equal(counts.failed,1);assert.deepEqual(reads,['/api/runs/counts?by_repo=true','/api/runs/counts?since=2026-12-08T12%3A00%3A00.000Z&until=2026-12-09T12%3A00%3A00.000Z']);
  reads=[];aborted=true;await box.runsToday(signal);assert.equal(reads.length,0);
  aborted=false;box.get=async path=>{reads.push(path);aborted=true;return {server_time:new Date(now).toISOString()}};await box.runsToday(signal);assert.deepEqual(reads,['/api/runs/counts?by_repo=true']);
  })().catch(error=>{console.error(error);process.exitCode=1});`
@@ -121,16 +121,17 @@ func TestRunsTodaySequenceOrderNeedsDateWindow(t *testing.T) {
  const box={window:{},Date:class extends Date {static now(){return Date.parse('2030-01-01T00:00:00Z')}},get:async(path,gotSignal)=>{
   assert.equal(gotSignal,signal);reads.push(path);const url=new URL(path,'http://example.test');
   if(url.pathname==='/api/runs/counts') {
-   const since=url.searchParams.get('since'),selected=since?runs.filter(r=>Date.parse(r.created_at)>=Date.parse(since)):runs;
+   const since=url.searchParams.get('since'),until=url.searchParams.get('until');
+   const selected=runs.filter(r=>(!since||Date.parse(r.created_at)>=Date.parse(since))&&(!until||Date.parse(r.created_at)<Date.parse(until)));
    return {server_time:new Date(now).toISOString(),...Object.fromEntries(['queued','running','passed','failed','cancelled'].map(status=>[status,selected.filter(r=>r.status===status).length]))};
   }
   return url.searchParams.has('before')?{runs:runs.slice(100)}:{runs:runs.slice(0,100),next_cursor:'older-sequence'};
  }};
  vm.createContext(box);vm.runInContext(` + string(encoded) + `,box);
  (async()=>{const result=await box.runsToday(signal);assert.equal(result.total,2,'today rows may follow older timestamps in sequence order');assert.equal(result.failed,1);
- assert.deepEqual(reads,['/api/runs/counts?by_repo=true','/api/runs/counts?since=2026-12-08T12%3A00%3A00.000Z']);
- reads.length=0;runs.push(run('cancelled',23*3600000),run('queued',24*3600000),run('running',24*3600000+1));
- const day=await box.runsToday(signal);assert.equal(day.total,4,'last 24h uses the inclusive server-clock boundary, independent of the client clock or local midnight');assert.equal(day.failed,1);
+ reads.length=0;runs.push(run('failed',-6*3600000),run('failed',0),run('cancelled',23*3600000),run('queued',24*3600000),run('running',24*3600000+1));
+ const day=await box.runsToday(signal);assert.equal(day.total,4,'last 24h includes since, excludes until and future runs, independent of the client clock or local midnight');assert.equal(day.failed,1);
+ assert.deepEqual(reads,['/api/runs/counts?by_repo=true','/api/runs/counts?since=2026-12-08T12%3A00%3A00.000Z&until=2026-12-09T12%3A00%3A00.000Z']);
  assert.equal(reads.length,2);})().catch(error=>{console.error(error);process.exitCode=1});`
 	if out, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)

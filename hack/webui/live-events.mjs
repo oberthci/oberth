@@ -60,7 +60,26 @@ export async function liveEvents(client) {
    check(gap>=950,'empty or failed event wait busy-looped '+JSON.stringify(result));
    pacing.push({...result,gapMS:gap});
   }
-  client.checkFatal();return {terminal,pacing};
+  await client.loaded('/status','.stats-details');
+  await wait('status live subscription ready','liveEvents.next&&!screen.reading');
+  const disclosure=[];
+  for(const open of [true,false]) {
+   const result=await deadline('status disclosure survives live event',()=>client.evaluate(`(async()=>{
+    const panel=main.querySelector('.stats-details');panel.open=${open};
+    const reads=()=>uiFetches.filter(read=>read.path==='/api/status').length,before=reads();
+    await new Promise(resolve=>{
+     const observer=new MutationObserver(()=>{if(reads()>before){observer.disconnect();resolve();}});
+     observer.observe(main,{subtree:true,childList:true});
+     liveEvents.emit('running','run.updated');
+    });
+    const current=main.querySelector('.stats-details');
+    return {open:current.open,reads:reads()-before};
+   })()`));
+   check(result.reads>0&&result.open===open,'live status refresh changed disclosure state '+JSON.stringify(result));
+   disclosure.push(result);
+   await wait('status live refresh settled','liveEvents.next&&!screen.reading');
+  }
+  client.checkFatal();return {terminal,pacing,disclosure};
  } finally {
   await client.evaluate('screen.controller.abort()');
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
