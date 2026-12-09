@@ -20,11 +20,7 @@ type nativeCompletionProbe struct {
 }
 
 func (p nativeCompletionProbe) CompleteEvidence(ctx context.Context, a stateport.Action, c stateport.EvidenceCompletion) error {
-	err := p.Store.CompleteEvidence(ctx, a, c)
-	if err == nil {
-		p.done()
-	}
-	return err
+	return stopObserverAfterCommit(p.Store.CompleteEvidence(ctx, a, c), p.done)
 }
 func TestFullObserverComposesRealStoreWithoutAlternateProjection(t *testing.T) {
 	t.Parallel()
@@ -79,4 +75,11 @@ func TestNativeCompletionProbeKeepsObservationAfterRefusal(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || parent.Err() != nil {
 		t.Fatal("failed evidence commit stopped observation", err, parent.Err())
 	}
+}
+
+func stopObserverAfterCommit(err error, stop context.CancelFunc) error {
+	if err == nil {
+		stop()
+	}
+	return err
 }

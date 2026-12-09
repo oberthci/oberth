@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -75,27 +76,29 @@ func conditionalFinish(t *testing.T, tc conditionalEvidenceCase) {
 		runs = unreadableConditionalEvidence{s}
 	}
 	svc := conditionalService(t, s, runs)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	if tc.unarmed {
-		c.Progress = cancelAfterRestartEvidence{Store: s, cancel: cancel}
-	}
 	calls := 0
 	var finishErr error
-	c.Cache = &nativefake.Cache{WorkflowObject: native.Object, PodObjects: pods}
-	c.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
-		defer func() {
-			if !tc.unarmed {
-				cancel()
-			}
-		}()
-		calls++
-		finishErr = svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
-		return finishErr
-	}}
-	if err := argojob.New(c).Run(ctx); !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatal(err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		if tc.unarmed {
+			c.Progress = cancelAfterRestartEvidence{Store: s, cancel: cancel}
+		}
+		c.Cache = &nativefake.Cache{WorkflowObject: native.Object, PodObjects: pods}
+		c.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
+			defer func() {
+				if !tc.unarmed {
+					cancel()
+				}
+			}()
+			calls++
+			finishErr = svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
+			return finishErr
+		}}
+		if err := argojob.New(c).Run(ctx); !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+	})
 	if calls != 1 {
 		t.Fatal("native finish was not acknowledged once", calls)
 	}

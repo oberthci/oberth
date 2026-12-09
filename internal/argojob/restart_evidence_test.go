@@ -2,6 +2,7 @@ package argojob_test
 
 import (
 	"context"
+	"errors"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/argojob"
@@ -32,9 +33,7 @@ type cancelAfterRestartEvidence struct {
 }
 
 func (s cancelAfterRestartEvidence) PutNodes(ctx context.Context, a stateport.Action, b stateport.NodeBatch) error {
-	err := s.Store.PutNodes(ctx, a, b)
-	s.cancel()
-	return err
+	return stopObserverAfterCommit(s.Store.PutNodes(ctx, a, b), s.cancel)
 }
 
 func TestRestartSurvivesNativeObservation(t *testing.T) {
@@ -54,5 +53,18 @@ func TestRestartSurvivesNativeObservation(t *testing.T) {
 	final := project(t, argojob.Projection{Plan: plan, Workflow: w, PreviousNodes: first.Nodes})
 	if len(final.Nodes) != 1 || !final.Nodes[0].PodRestarted {
 		t.Fatal("native restart observation was erased", final.Nodes)
+	}
+}
+
+func TestRestartEvidenceProbeKeepsObservationAfterRefusal(t *testing.T) {
+	t.Parallel()
+	parent, stop := context.WithCancel(t.Context())
+	defer stop()
+	attempt, cancel := context.WithCancel(parent)
+	cancel()
+	probe := cancelAfterRestartEvidence{Store: compositionStore(t), cancel: stop}
+	err := probe.PutNodes(attempt, stateport.Action{}, stateport.NodeBatch{RunID: "restart-probe", Nodes: []stateport.Node{{NodeID: "build"}}})
+	if !errors.Is(err, context.Canceled) || parent.Err() != nil {
+		t.Fatal("failed restart evidence commit stopped observation", err, parent.Err())
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -80,6 +81,10 @@ func TestSecondCASMethodsAcrossHandles(t *testing.T) {
 // deterministic regression remains suitable for the normal race gate.
 func TestSecondParallelReadersWriters(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, parallelReadersWriters)
+}
+
+func parallelReadersWriters(t *testing.T) {
 	stores := pairedStores(t)
 	s := stores[0]
 	a := stateport.Action{Actor: "operator"}

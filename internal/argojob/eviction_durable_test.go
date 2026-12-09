@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -30,8 +31,6 @@ func evictionDurable(t *testing.T, tc evictionCase) {
 	request := requestForProgress()
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
 	_, err = argojob.New(c).Create(t.Context(), p)
 	compositionOK(t, err)
@@ -43,11 +42,15 @@ func evictionDurable(t *testing.T, tc evictionCase) {
 	pod.Status.Reason, pod.Status.Message = "Evicted", tc.message
 	cache := &fake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{pod}}
 	c.Cache = cache
-	c.Reporter = &reportSpy{FinishedFunc: func(_ context.Context, _ string, _ argojob.Observation) error { cancel(); return nil }}
-	err = argojob.New(c).Run(ctx)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatal("observer did not stop at its durable report", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		c.Reporter = &reportSpy{FinishedFunc: func(_ context.Context, _ string, _ argojob.Observation) error { cancel(); return nil }}
+		err = argojob.New(c).Run(ctx)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal("observer did not stop at its durable report", err)
+		}
+	})
 	before, err := s.Steps(t.Context(), p.View().RunID)
 	compositionOK(t, err)
 	if len(before) != 1 || before[0].Diagnostic == nil || before[0].Diagnostic.Cause != tc.cause {

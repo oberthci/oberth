@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -70,12 +71,14 @@ func TestNativeCaptureRetriesCommitWithSamePhysicalSource(t *testing.T) {
 	compositionOK(t, os.Mkdir(path, 0700))
 	limiter := &repairingBackoff{TypedRateLimiter: workqueue.NewTypedItemExponentialFailureRateLimiter[string](time.Second, 8*time.Second), repair: func() { compositionOK(t, os.Remove(path)) }}
 	c.RateLimiter = limiter
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	_ = argojob.New(c).Run(ctx)
-	body, _, err := logs.Read(t.Context(), b.RunID, runlog.ReadRequest{})
-	compositionOK(t, err)
-	if limiter.calls != 1 || pods.Opens != 1 || string(body) != "container output\n" {
-		t.Fatal("capture retry reopened or lost its source", limiter.calls, pods.Opens, string(body))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		_ = argojob.New(c).Run(ctx)
+		body, _, err := logs.Read(t.Context(), b.RunID, runlog.ReadRequest{})
+		compositionOK(t, err)
+		if limiter.calls != 1 || pods.Opens != 1 || string(body) != "container output\n" {
+			t.Fatal("capture retry reopened or lost its source", limiter.calls, pods.Opens, string(body))
+		}
+	})
 }
