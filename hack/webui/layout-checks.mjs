@@ -19,3 +19,49 @@ export async function strayText(client,context) {
  })()`);
  check(stray.length===0,'stray value text on the page '+JSON.stringify({context,stray}));
 }
+
+// Cells of one row must not draw over each other or out of their own grid
+// cell. A cell's ink is its own box plus every visible descendant box and text
+// run, clipped where an element inside the cell hides its overflow (an
+// ellipsis is neither an overlap nor a spill).
+export async function cellOverlap(client,context,selector='main .row,main .setting-row') {
+ const overlaps=await client.evaluate(`(()=>{
+  const clipped=(rect,from,cell)=>{
+   const box={left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom};
+   for(let node=from;node&&cell.contains(node);node=node.parentElement){
+    const style=getComputedStyle(node),edge=node.getBoundingClientRect();
+    if(style.overflowX!=='visible'){box.left=Math.max(box.left,edge.left);box.right=Math.min(box.right,edge.right);}
+    if(style.overflowY!=='visible'){box.top=Math.max(box.top,edge.top);box.bottom=Math.min(box.bottom,edge.bottom);}
+   }
+   return box;
+  };
+  const ink=cell=>{
+   const parts=[cell.getBoundingClientRect()].map(rect=>({left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom}));
+   for(const node of cell.querySelectorAll('*'))if(node.checkVisibility())parts.push(clipped(node.getBoundingClientRect(),node.parentElement,cell));
+   const walker=document.createTreeWalker(cell,NodeFilter.SHOW_TEXT),range=document.createRange();
+   for(let text=walker.nextNode();text;text=walker.nextNode()){
+    if(!text.textContent.trim()||!text.parentElement.checkVisibility())continue;
+    range.selectNodeContents(text);
+    for(const rect of range.getClientRects())if(rect.width&&rect.height)parts.push(clipped(rect,text.parentElement,cell));
+   }
+   const real=parts.filter(box=>box.right-box.left>0&&box.bottom-box.top>0);
+   return {left:Math.min(...real.map(box=>box.left)),right:Math.max(...real.map(box=>box.right)),top:Math.min(...real.map(box=>box.top)),bottom:Math.max(...real.map(box=>box.bottom))};
+  };
+  const found=[];
+  for(const row of document.querySelectorAll(${JSON.stringify(selector)})){
+   if(!row.checkVisibility())continue;
+   const cells=[...row.children].filter(cell=>cell.checkVisibility()&&cell.getBoundingClientRect().width).map(cell=>({cell,ink:ink(cell),box:cell.getBoundingClientRect()}));
+   for(const {cell,ink,box} of cells){
+    const out=Math.max(box.left-ink.left,ink.right-box.right);
+    if(out>1)found.push({row:row.className,spills:cell.textContent.slice(0,40),cell:cell.className,by:Math.round(out)});
+   }
+   for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){
+    const a=cells[i].ink,b=cells[j].ink;
+    const x=Math.min(a.right,b.right)-Math.max(a.left,b.left),y=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
+    if(x>.5&&y>.5)found.push({row:row.className,first:cells[i].cell.textContent.slice(0,40),second:cells[j].cell.textContent.slice(0,40),by:Math.round(x)});
+   }
+  }
+  return found;
+ })()`);
+ check(overlaps.length===0,'row cells overlap or spill '+JSON.stringify({context,overlaps}));
+}
