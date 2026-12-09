@@ -12,3 +12,10 @@ await runControls('run-views',[
  {name:'runs-early-paint',file:'run-views.js',failure:'Runs half-painted after a refused list read',
   from:'  const page = await upstreamRuns({limit: 50,',to:'  replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? all : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views")]);\n  const page = await upstreamRuns({limit: 50,'},
 ]);
+
+// The Run page facts keep one 22px line whatever fonts the browser draws; the run-header check decides.
+await runControls('run-header',[
+ {name:'run-fact-metrics',file:'runs.css',failure:'row height depends on font metrics',changes:[
+  {file:'runs.css',from:'justify-content: space-between; block-size: 37px; line-height: 22px; white-space: nowrap; }',to:'justify-content: space-between; white-space: nowrap; }'},
+  {file:'runs.css',from:'.run-fact > * { block-size: 22px; }\n.run-fact > * * { vertical-align: top; }\n',to:''}]},
+]);

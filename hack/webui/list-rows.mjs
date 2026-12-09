@@ -1,6 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
-import {noRowScrollbars} from './one-line-rows.mjs';
+import {noRowScrollbars,tallerDraw} from './one-line-rows.mjs';
 
 // Exercise the real screens and served styles with names beyond their columns.
 // This also catches nested secondary lines: nowrap on the outer row is insufficient.
@@ -37,6 +37,7 @@ export async function listRows(client) {
    for(const [path,selector] of [['/repos','.repos a.row'],['/runs','.runs a.row'],['/issues','.issues a.row'],['/status','.setting-row']]) {
     await client.loaded(path,selector);
     await noRowScrollbars(client,{width,theme,path});
+    await tallerDraw(client,{width,theme,path});
     if(width===1280&&theme==='light'&&['/repos','/runs'].includes(path)) {
      const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
      await writeFile(client.artifacts+(path==='/repos'?'/repositories-long.png':'/runs-workflow-reason.png'),Buffer.from(shot.data,'base64'));

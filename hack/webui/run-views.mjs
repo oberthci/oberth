@@ -2,6 +2,7 @@ import {runPageReads,runDurationClock} from './run-page-reads.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
 import {strayText,cellOverlap,columnAlignment} from './layout-checks.mjs';
+import {tallerDraw} from './one-line-rows.mjs';
 
 export async function runViews(client) {
  const results=[];
@@ -23,6 +24,7 @@ export async function runViews(client) {
      jump:document.querySelector('#header-jump input').placeholder,overflow:document.documentElement.scrollWidth>innerWidth};
    })()`);
    check(!metrics.title&&!metrics.overflow&&metrics.rows.length&&metrics.rows.every(row=>row.height===37&&!row.overflow),'Runs rows/frame invalid '+JSON.stringify({width,theme,view,metrics}));
+   await tallerDraw(client,{width,theme,view});
    check(metrics.tabs.map(tab=>tab.text.replace(/[0-9,]+$/,'')).join('|')==='Running|Held for a fix|Failed today|Passed today|All runs','Runs tabs missing '+JSON.stringify(metrics));
    check(metrics.tabs.filter(tab=>tab.current==='page').length===1&&metrics.jump==='Jump to a repository, branch or run','Runs selection/jump missing '+JSON.stringify(metrics));
    if(width===1440)check(metrics.side.length>0,'repository membership missing');
@@ -45,6 +47,7 @@ export async function runViews(client) {
    check(!metrics.overflow&&metrics.identity.includes('api')&&metrics.identity.includes('fix-login')&&metrics.identity.includes('failed'),'Run identity/frame invalid '+JSON.stringify({width,theme,view,metrics}));
    check(['This run','Trigger','Commit','Started','Duration','Runner','Rerun','Rerun and hold failed step'].every(word=>metrics.facts.includes(word)),'Run facts/actions missing '+JSON.stringify(metrics));
    check(metrics.steps.every(row=>row.height===37),'step row wrapped '+JSON.stringify(metrics));
+   await tallerDraw(client,{width,theme,run:view});
    await strayText(client,{width,theme,run:view});
    await cellOverlap(client,{width,theme,run:view});
    if(view==='failed')check(metrics.steps.length===1&&metrics.steps[0].name==='x-test'&&metrics.inline&&metrics.tail,'Failed step/log not inline '+JSON.stringify(metrics));

@@ -1,4 +1,5 @@
 import {check,deadline,launch} from './cdp.mjs';
+import {tallerDraw} from './one-line-rows.mjs';
 
 export async function holdRelease() {
  const results=[];
@@ -54,6 +55,7 @@ export async function holdRelease() {
    const requests=client.requests.slice(mark).filter(request=>request.path==='/mcp').map(request=>JSON.parse(request.body).params).filter(params=>params.name==='run_hold_abandon');
    check(requests.length===1&&requests[0].arguments.category==='other'&&requests[0].arguments.step==='[0].release-cli','release did not send category and exact step');
    for(const snapshot of [before,after])check(!snapshot.overflow&&snapshot.rows.every(row=>row.height===37&&row.cells.every(height=>height<=22)),'release wrapped a step row '+JSON.stringify({width,snapshot}));
+   await tallerDraw(client,{phase,width,page:'hold-release'});
    const second=await client.evaluate(`(async()=>{
     const refusals=[];
     for(const name of ['run_hold_exec','run_resume','run_hold_abandon']){

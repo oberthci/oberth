@@ -1,5 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
+import {tallerDraw} from './one-line-rows.mjs';
 
 export async function parallel(client){
  const results=[];
@@ -34,6 +35,7 @@ export async function parallel(client){
    check(!metrics.overflow&&metrics.groups===8&&metrics.rows.length===44&&JSON.stringify(metrics.rails.map(rail=>rail.members.length))==='[3,4,10,6,2,3,3,3]'&&metrics.rails[0].members.join(',')==='release-index,tools-dir,deprecations','wrong parallel members '+JSON.stringify({width,theme,metrics}));
    check(metrics.rails.every(rail=>rail.width===1&&rail.bottom>rail.top&&rail.insetTop>=4&&rail.insetBottom>=4)&&metrics.rails.every((rail,index)=>!index||rail.top-metrics.rails[index-1].bottom>=8),'adjacent rails do not have visible ends '+JSON.stringify({width,theme,metrics}));
    check(metrics.rows.every(row=>row.height===37&&row.nowrap==='nowrap'&&row.text.every(text=>text.height<=22&&text.size===row.text[0].size)&&Math.max(...row.text.map(text=>text.bottom))-Math.min(...row.text.map(text=>text.bottom))<1)&&metrics.rows.every(row=>Math.abs(row.nameLeft-metrics.rows[0].nameLeft)<0.5),'step rows wrap or differ in text level '+JSON.stringify({width,theme,metrics}));
+   await tallerDraw(client,{width,theme,page:'parallel'});
    check(metrics.rails.every(rail=>rail.contrast>=3&&rail.colour!==rail.border),'rail contrast below 3:1 '+JSON.stringify({width,theme,rails:metrics.rails}));
    check(metrics.rows.filter(row=>row.group>=0).every(row=>row.corner==='0px'),'group corners round inside the list '+JSON.stringify({width,theme,metrics}));
    check(metrics.rows.slice(0,6).concat(metrics.rows.slice(-4)).every(row=>row.group===-1),'serial chain carries a rail '+JSON.stringify(metrics));

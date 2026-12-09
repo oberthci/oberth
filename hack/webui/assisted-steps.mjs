@@ -1,5 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {check,launch,deadline,pause} from './cdp.mjs';
+import {tallerDraw} from './one-line-rows.mjs';
 
 export async function assistedSteps(client) {
  await client.loaded('/runs/22222222', '.steps .row');
@@ -27,6 +28,7 @@ export async function assistedSteps(client) {
    const values=rows.rows;
    check(values.map(row=>row.key).join('|')==='build||build/child|plain','root or child step lost its identity '+JSON.stringify({width,theme,rows}));
    check(!rows.overflow&&values.every(row=>row.columns===5&&row.height===37&&row.slotWidth===11&&row.secret&&row.nameWidth>0&&row.nameOverflow==='ellipsis'),'wrench columns do not fit '+JSON.stringify({width,theme,rows}));
+   await tallerDraw(client,{width,theme,page:'assisted-steps'});
    check(values.every(row=>Math.abs(row.slotX-values[0].slotX)<.5&&Math.abs(row.nameX-values[0].nameX)<.5),'step columns are misaligned '+JSON.stringify({width,theme,rows}));
    check(values.map(row=>row.label).join('|')==='assist: picked up|assist: fixed|assist: gave up|'&&values.map(row=>row.glyphs).join('|')==='1|1|1|0','wrong four wrench states '+JSON.stringify({width,theme,rows}));
    for(const row of values.filter(row=>row.glyphs))check(row.title===row.label&&row.fill===row.colour&&row.size.every(size=>size===11),'wrench is not tiny and labelled '+JSON.stringify({width,theme,row}));
