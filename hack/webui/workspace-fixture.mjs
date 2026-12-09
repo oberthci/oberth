@@ -29,7 +29,7 @@ export function workspaceInjection(fixture) {
   if(q.get('label'))rows=rows.filter(issue=>(issue.labels||[]).includes(q.get('label')));
   if(q.get('query'))rows=rows.filter(issue=>(issue.title+' '+issue.body).toLowerCase().includes(q.get('query').toLowerCase()));
   const counts=rows.reduce((c,issue)=>{if(issue.state==='closed')c.closed++;else{c.open++;c[['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status]++;if(issue.stale){c.stale++;if(issue.work_status==='active'&&!['landed','released'].includes(issue.delivery))c.stale_active++;}}return c;},{open:0,closed:0,todo:0,active:0,landed:0,released:0,stale:0,stale_active:0,waiting:0,review:0});
-  rows=rows.filter(issue=>issue.state===(q.get('state')||'open')&&(!q.get('work_status')||(['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(q.get('stale')!=='true'||issue.stale)&&(q.get('exclude_stale')!=='true'||!issue.stale));
+  rows=rows.filter(issue=>(q.get('state')==='all'||issue.state===(q.get('state')||'open'))&&(!q.get('work_status')||(['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(q.get('stale')!=='true'||issue.stale)&&(q.get('exclude_stale')!=='true'||!issue.stale));
   const total=rows.length,selected=rows;
   if(q.has('before'))rows=rows.filter(issue=>issue.id<Number(q.get('before')));
   if(q.has('after'))rows=rows.filter(issue=>issue.id>Number(q.get('after')));

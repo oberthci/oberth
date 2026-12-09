@@ -13,7 +13,7 @@ export async function issueViews(client) {
  const load=(path,selector='.lens-tabs [aria-current="page"]')=>client.loaded(path,selector);
  const settle=expression=>deadline('issue view update',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(${expression}){observer.disconnect();resolve();}};const observer=new MutationObserver(test);observer.observe(document,{subtree:true,childList:true});test();})`));
  try {
-  await load('/issues');check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='moving'&&!document.querySelector('.issues .is-stale')&&!document.querySelector('main h1')`),'smart default or active exclusion failed');
+  await load('/issues');check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&!!document.querySelector('.issues .is-stale')&&!document.querySelector('main h1')`),'All default or stale inclusion failed');
   for(const key of ['moving','stuck','close','waiting','todo','all','closed']) {
    await load('/issues?view='+key);const state=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),count:document.querySelectorAll('.issues a.row').length,rows:[...document.querySelectorAll('.issues a.row')].map(r=>r.dataset.key),tabs:document.querySelectorAll('.ltab').length,zero:[...document.querySelectorAll('.ltab.none')].every(t=>t.tagName==='SPAN'),head:[...document.querySelectorAll('.column-heading')].map(c=>c.textContent)})`);
    check(state.view===key&&state.tabs===7&&state.zero,'view address or zero links wrong');
@@ -46,8 +46,8 @@ export async function issueViews(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});await load('/issues?view=moving&milestone=102');
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/issues-scoped.png',Buffer.from(shot.data,'base64'));
   for(const [path,selector] of [['/runs','.runs a.row'],['/repos','.repos a.row'],['/status','.server-facts']]){await client.loaded(path,selector);check(await client.evaluate(`!document.querySelector('main h1')&&!!document.querySelector('#header-jump input')`),'list title or header jump wrong '+path);}
-  // Default falls through to stuck, then all, using the API counts.
-  for(const [stale,expected] of [[2,'stuck'],[0,'all']]){const change=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`workspaceData.issues=workspaceData.issues.filter(i=>i.work_status!=='active');workspaceData.issues.forEach((i,k)=>i.stale=${stale}>0&&k===0);`});try{await load('/issues');check(await client.evaluate(`new URLSearchParams(location.search).get('view')===${JSON.stringify(expected)}`),'smart default fallback '+expected);}finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:change.identifier});}}
+  // All remains the default with or without stale work.
+  for(const [stale,expected] of [[2,'all'],[0,'all']]){const change=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`workspaceData.issues=workspaceData.issues.filter(i=>i.work_status!=='active');workspaceData.issues.forEach((i,k)=>i.stale=${stale}>0&&k===0);`});try{await load('/issues');check(await client.evaluate(`new URLSearchParams(location.search).get('view')===${JSON.stringify(expected)}`),'All default '+expected);}finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:change.identifier});}}
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
  return results;
 }

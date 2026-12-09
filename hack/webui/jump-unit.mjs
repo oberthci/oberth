@@ -29,7 +29,7 @@ test('short word prefixes use whitespace, slash and hyphen boundaries only',()=>
  assert.equal(options('e').filter(o=>o.label==='Closed').length,0); // the s in Closed is not a boundary
 });
 
-test('search switches to all open and remembers the prior view across edits',()=>{
+test('search switches to All and remembers the prior view across edits',()=>{
  view.jumpData.choice.view='moving';
  for(const prior of [null,'waiting']) {
   view.jumpData.choice.query=prior?'old':null;view.jumpData.choice.returnView=prior;
@@ -50,4 +50,11 @@ test('exact numeric jump survives crowded milestones and labels',()=>{
   assert.equal(found.length,8);assert.equal(found.at(-1).kind,'search');
  }
  for(const page of ['runs','repos','status'])assert.equal(box.jumpSuggestions('12',crowded,page).some(o=>o.kind==='issue'),false);
+});
+
+test('jump milestone resets an active view and keeps filters',()=>{
+ view.jumpData.choice.view='moving';
+ const q=new URL(options('G1').find(o=>o.kind==='milestone').href,'http://test').searchParams;
+ assert.equal(q.get('view'),'all');assert.equal(q.get('milestone'),'3');assert.equal(q.has('before'),false);assert.equal(q.get('label'),'ready');
+ view.jumpData.choice.view='all';
 });

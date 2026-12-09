@@ -1,30 +1,36 @@
 "use strict";
 // Views compose today's disjoint status streams, in the API's issue-ID order.
 const issueViewDefinitions = {
+ all: {title: "All", counts: ["open"]},
  moving: {title: "In progress", statuses: ["active"], excludeStale: true},
  stuck: {title: "Stuck", counts: ["stale"], stale: "true"},
  close: {title: "Can close", statuses: ["landed", "released"]},
  waiting: {title: "Waiting", statuses: ["waiting", "review"]},
  todo: {title: "Not started", statuses: ["todo"]},
- all: {title: "All open", counts: ["open"]},
  closed: {title: "Closed", counts: ["closed"], state: "closed"}
 };
 const issueViews = Object.entries(issueViewDefinitions).map(([key, spec]) => [key, spec.title]);
 function legacyIssueView(choice) {
  return choice.state === "closed" ? "closed" : choice.stale === "true" ? "stuck" : issueViews.find(([key]) => issueViewDefinitions[key].statuses?.includes(choice.work_status))?.[0];
 }
-function issueViewCount(counts = {}, view) {
- const spec = issueViewDefinitions[view], keys = spec.statuses || spec.counts;
+function issueViewState(view, choice = {}) {
+ return view === "all" && choice.milestone ? "all" : issueViewDefinitions[view].state || "open";
+}
+function issueViewCount(counts = {}, view, choice = {}) {
+ const spec = issueViewDefinitions[view], keys = issueViewState(view, choice) === "all" ? ["open", "closed"] : spec.statuses || spec.counts;
  const count = keys.some(key => counts[key] === null) ? null : keys.reduce((n, key) => n + (counts[key] || 0), 0);
  return spec.excludeStale ? Math.max(0, count - (counts.stale_active || 0)) : count;
 }
-const defaultIssueView = counts => issueViewCount(counts, "moving") ? "moving" : counts.stale ? "stuck" : "all";
 const issueViewTitle = view => issueViewDefinitions[view].title;
 function issueViewURL(choice, patch = {}) {
  const next = {...choice, before: null, after: null, ...patch};
  if (!next.query) next.returnView = null;
  else if (patch.view && !Object.hasOwn(patch, "query")) next.returnView = patch.view;
  return "/issues?" + params(next);
+}
+function milestoneURL(choice, id) {
+ if (!id) return issueViewURL(choice, {milestone: null, unassigned: null, kind: null});
+ return issueViewURL(choice, {view: "all", milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null, state: null, work_status: null, stale: null});
 }
 function pageSide(title, rows, summary = "") {
  return h("aside", {class: "milestones page-side", "aria-label": title},
@@ -34,7 +40,7 @@ function pageFact(label, value) {
  return h("div", {class: "row ms-row page-fact"}, h("span", {class: "muted"}, label), h("span", {class: "fact-value", title: typeof value === "string" ? value : null}, value));
 }
 function issueViewTabs(page, choice) {
- return h("div", {}, viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view)]), choice.view,
+ return h("div", {}, viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice)]), choice.view,
   view => issueViewURL(choice, {view, state: null, work_status: null, stale: null}), "Issue views"), h("div", {class: "view-summary"}, h("span", {class: "muted view-hint"}, "Stuck also appears under its status"),
   h("span", {class: "tab-agents"}, milestoneAgents(page.presence)),
   page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,
@@ -46,7 +52,7 @@ function issuePageCursors(page) {
 }
 async function readIssueView(choice, view, signal) {
  const spec = issueViewDefinitions[view], statuses = spec.statuses;
- const base = {...choice, view: null, state: spec.state || "open", work_status: null, stale: spec.stale || null, limit: 50};
+ const base = {...choice, view: null, state: issueViewState(view, choice), work_status: null, stale: spec.stale || null, limit: 50};
  if (statuses?.length > 1) {
   const pages = await Promise.all(statuses.map(work_status => readIssuePage({...base, work_status}, signal)));
   const rows = pages.flatMap(page => page.issues).sort((a, b) => b.id - a.id), issues = choice.after ? rows.slice(-50) : rows.slice(0, 50);

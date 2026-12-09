@@ -261,7 +261,7 @@ const issueRead=(client,mark)=>client.requests.slice(mark).filter(request=>reque
 async function issueChipsAndPaging(client){
  await client.loaded('/issues?view=all','.issues a.row');
  const first=await client.evaluate(issueState);
- check(first.tabs.length===7&&first.tabs.find(t=>t[1])[0]==='All open64'&&first.position==='1-50 of 64'&&first.rows.length===50,'view tabs or first page wrong '+JSON.stringify(first));
+ check(first.tabs.length===7&&first.tabs.find(t=>t[1])[0]==='All64'&&first.position==='1-50 of 64'&&first.rows.length===50,'view tabs or first page wrong '+JSON.stringify(first));
  let mark=client.requests.length;
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
  await settle(client,`document.querySelector('.pages .position')?.textContent==='51-64 of 64'`,'older page');
@@ -283,7 +283,7 @@ async function issueSearchAndStale(client){
  await client.evaluate(`const input=document.querySelector('#header-jump input');input.focus();input.value='flaky';input.dispatchEvent(new Event('input'));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));`);
  await settle(client,`new URLSearchParams(location.search).get('query')==='flaky'&&document.querySelectorAll('.issues a.row').length===9`,'full-text search');
  const searched=await client.evaluate(`({titles:[...document.querySelectorAll('.issues .title')].every(n=>/flaky/i.test(n.textContent)),tabs:[...document.querySelectorAll('.ltab')].map(t=>t.textContent),query:new URLSearchParams(location.search).get('query')})`);
- check(searched.titles&&searched.tabs.includes('All open9'),'search counts wrong');
+ check(searched.titles&&searched.tabs.includes('All9'),'search counts wrong');
  return {stale,searched,cleared:await issueSearchFocus(client)};
 }
 export async function issueSearchFocus(client){

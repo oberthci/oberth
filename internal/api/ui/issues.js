@@ -58,22 +58,17 @@ function issuesScreen(view, id) {
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
   const filteredView = legacyIssueView(choice);
-  const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : filteredView, initialState = requested === "closed" ? "closed" : "open";
+  const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : filteredView, initialState = issueViewState(requested || "all", choice);
   const initialRead = readIssuePage({...choice, view: null, state: initialState, work_status: null, stale: null, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, signal, true);
   const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, signal) : null;
   const [initial, pendingPage] = await Promise.all([initialRead, pageRead, view.discovery]);
   if (signal.aborted) return;
-  const complete = initialState === "open" && !choice.before && !choice.after && initial.offset === 0 && initial.issues.length === initial.total;
-  const milestone = initial.milestones.find(item => String(item.id) === choice.milestone), scopedCounts = milestone?.counts || initial.counts;
-  choice.view = requested || (milestone && scopedCounts.open === 0 && scopedCounts.closed > 0 ? "closed" : defaultIssueView(initial.counts));
+  choice.view = requested || "all";
   for (const key of ["state", "work_status", "stale"]) { choice[key] = null; query.delete(key); }
   query.set("view", choice.view);
   if (!choice.query) { choice.returnView = null; query.delete("returnView"); }
   history.replaceState(null, "", "/issues?" + query);
-  let page;
-  if (complete && choice.view === "moving" && !requested) page = issuePageCursors({...initial, issues: initial.issues.filter(issue => issueViewDefinitions.moving.statuses.includes(issue.status) && (!issueViewDefinitions.moving.excludeStale || !issue.stale)), total: issueViewCount(initial.counts, "moving")});
-  else if (choice.view === "all" && initialState === "open" || choice.view === "closed" && initialState === "closed") page = initial;
-  else page = pendingPage || await readIssueView(choice, choice.view, signal);
+  let page = ["all", "closed"].includes(choice.view) ? initial : pendingPage;
   page = {...page, milestones: initial.milestones, counts: initial.counts, allCounts: initial.allCounts, unassigned: initial.unassigned, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
   if (signal.aborted) return;
   const now = Date.now();

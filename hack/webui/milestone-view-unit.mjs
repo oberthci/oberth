@@ -12,14 +12,14 @@ async function screen(search='',{open=0,closed=2,state='open',total}={}) {
   params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),history:{replaceState(_s,_t,url){box.location.search=new URL(url,'http://example.test').search;}}};
  vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
  for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);
- const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));return {issues,milestones,counts:{open,closed},allCounts:{open:3,closed},unassigned:{},total:total??issues.length,offset:0};};
+ const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='all'?open+closed:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state==='all'?(i<open?'open':'closed'):q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));return {issues,milestones,counts:{open,closed},allCounts:{open:3,closed},unassigned:{},total:total??issues.length,offset:0};};
  const view={controller:new AbortController()};box.issuesScreen(view);await view.read();return {box,view,reads,nodes:p=>find(box.main,p)};
 }
-test('finished milestone defaults to closed; explicit view wins and unrelated scope survives',async()=>{
+test('finished milestone defaults to All; explicit view wins and unrelated scope survives',async()=>{
  for(const state of ['open','closed']){
   const {box,nodes}=await screen('?milestone=7&query=Delivered&label=ready&repo=origin/team/api&upstreams=origin',{state});
-  const q=new URLSearchParams(box.location.search);assert.equal(q.get('view'),'closed');assert.equal(q.get('milestone'),'7');assert.equal(q.get('query'),'Delivered');assert.equal(q.get('upstreams'),'origin');
-  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Closed2');assert.equal(nodes(n=>n.attrs?.['data-key']).length,2);
+  const q=new URLSearchParams(box.location.search);assert.equal(q.get('view'),'all');assert.equal(q.get('milestone'),'7');assert.equal(q.get('query'),'Delivered');assert.equal(q.get('upstreams'),'origin');
+  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'All2');assert.equal(nodes(n=>n.attrs?.['data-key']).length,2);
  }
  assert.equal(new URLSearchParams((await screen('?milestone=7&view=all')).box.location.search).get('view'),'all');
 });
@@ -27,10 +27,10 @@ test('list title is absent; selected scope is an accent group with a clear link,
  for(const open of [0,2]){const {nodes}=await screen('?milestone=7&view=all',{open});assert.equal(nodes(n=>n.tag==='h1').length,0);assert.equal(nodes(cls('scoped')).length,1);const clear=nodes(cls('unscope'))[0];assert.equal(clear.textContent,'Show all milestones');assert.equal(new URL(clear.attrs.href,'http://test').searchParams.has('milestone'),false);}
 });
 test('one milestone table sorts counts then naturally, dims zeros and puts unassigned last',async()=>{
- const {nodes}=await screen('?view=all',{open:0});
+ const {nodes}=await screen('?view=all',{open:0,closed:0});
  assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[0].textContent),['G1','G2','G11 <ready>','No milestone']);
- assert.equal(nodes(cls('ms-title'))[0].textContent,'Milestones');assert.equal(find(nodes(cls('milestones'))[0],cls('head'))[0].textContent,'MilestoneAll openClosed');
- const zero=nodes(cls('ms-row'))[2];assert.ok(cls('quiet')(zero));assert.equal(zero.children[1].textContent,'-');assert.equal(zero.children[2].textContent,'2/2');
+ assert.equal(nodes(cls('ms-title'))[0].textContent,'Milestones');assert.equal(find(nodes(cls('milestones'))[0],cls('head'))[0].textContent,'MilestoneAllClosed');
+ const zero=nodes(cls('ms-row'))[2];assert.ok(cls('quiet')(zero));assert.equal(zero.children[1].textContent,'-');assert.equal(zero.children[2].textContent,'0/0');
 });
 test('milestone comparison counts ignore scope, selected row is marked, closed scope stays in picker only',async()=>{
  const a=await screen('?view=all'),b=await screen('?view=all&milestone=7');
@@ -55,11 +55,11 @@ test('all-open pages retain one bounded metadata read when active and stale do n
 
 test('scoped group counts consistently describe the current page',async()=>{
  for(const scope of ['milestone=7','unassigned=true']){
-  const {nodes}=await screen('?view=all&before=99&'+scope,{open:2,total:247});
-  assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 all open on this page'));
+  const {nodes}=await screen('?view=all&before=99&'+scope,{open:2,closed:0,total:247});
+  assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 all on this page'));
  }
- const {nodes}=await screen('?view=all',{open:2,total:247});
- assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 all open'));
+ const {nodes}=await screen('?view=all',{open:2,closed:0,total:247});
+ assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 all'));
 });
 test('explicit filtered views start with one row of workspace metadata',async()=>{
  for(const view of ['moving','stuck','close','waiting','todo']){
@@ -72,7 +72,7 @@ test('unused search rules and empty copy are removed',async()=>{
 });
 
 
-test('complete moving snapshot uses the shared status definition for rows and stale counts',async()=>{
+test('explicit moving read uses the shared status definition for rows and stale counts',async()=>{
  const {box,view,nodes}=await screen();
  vm.runInContext('issueViewDefinitions.moving.statuses=["review"]',box);
  const issues=[['review',false,7],['review',true,7],['active',false,8],['active',true,8]].map(([status,stale,milestone],i)=>({...box.workspaceIssue({id:40-i,title:'Work',state:'open',work_status:status,milestone,updated_at:'2026-11-16T20:20:00Z'}),stale}));
@@ -86,15 +86,15 @@ test('complete moving snapshot uses the shared status definition for rows and st
   selected=selected.slice(0,q.limit||50);
   return {issues:selected,total,offset:0,counts,allCounts:counts,milestones,unassigned:{},next_before:0,next_after:0};
  };
- box.location.search='';await view.read();
+ box.location.search='?view=moving';await view.read();
  assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40],'complete snapshot must select the shared moving status');
- assert.equal(view.jumpData.page.total,1);assert.equal(reads.length,1,'complete snapshot must retain its read saving');
+ assert.equal(view.jumpData.page.total,1);assert.equal(reads.length,2,'explicit moving starts rows and metadata together');
  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'In progress1');
  assert.deepEqual(nodes(cls('ms-row')).slice(0,2).map(n=>n.children[1].textContent),['1','-'],'stale subtraction must use the shared moving status');
  reads.length=0;box.location.search='?view=moving&before=99999';await view.read();
  assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40]);assert.equal(view.jumpData.page.total,1);
  assert.ok(reads.some(q=>q.work_status==='review'),'cursored path must retain the shared reader');
  vm.runInContext('issueViewDefinitions.moving.excludeStale=false',box);
- box.location.search='';await view.read();
+ box.location.search='?view=moving';await view.read();
  assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39]);assert.equal(view.jumpData.page.total,2);
 });

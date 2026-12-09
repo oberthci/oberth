@@ -145,13 +145,13 @@ export async function upstreams(client) {
  });
  await test('issues',async()=>{
   await ready('/issues?view=all&upstreams=origin','.issues a.row');
-  const data=await evaluate(`({rows:Array.from(document.querySelectorAll('.issues a.row')).map(row=>({id:Number(row.dataset.key),place:row.querySelector('.place').title})),counts:Array.from(document.querySelectorAll('.ltab b')).map(node=>Number(node.textContent)),position:document.querySelector('.pages .position').textContent})`);
+  const data=await evaluate(`({rows:Array.from(document.querySelectorAll('.issues a.row')).map(row=>({id:Number(row.dataset.key),place:row.querySelector('.place').title})),counts:{all:Number(document.querySelector('.ltab.all b').textContent),closed:Number(document.querySelector('.ltab.closed b').textContent)},position:document.querySelector('.pages .position').textContent})`);
   // The fixture uses origin for id%5 0,1,3; global is 4. Every ninth id at
   // remainder 3 is closed. Independent arithmetic checks all list totals.
   const visible=id=>id%5!==2,open=id=>id%9!==3;
   const ids=Array.from({length:72},(_,i)=>i+1).filter(id=>visible(id)&&open(id)).reverse();
   check(JSON.stringify(data.rows.map(row=>row.id))===JSON.stringify(ids.slice(0,50))&&data.rows.every(row=>!row.place.startsWith('mirror')),'issue metadata escaped upstream selection '+JSON.stringify(data));
-  check(data.counts[5]===ids.length&&data.counts[6]===Array.from({length:72},(_,i)=>i+1).filter(id=>visible(id)&&!open(id)).length&&data.position===`1-50 of ${ids.length}`,'issue counts or pager included hidden upstreams '+JSON.stringify(data));
+  check(data.counts.all===ids.length&&data.counts.closed===Array.from({length:72},(_,i)=>i+1).filter(id=>visible(id)&&!open(id)).length&&data.position===`1-50 of ${ids.length}`,'issue counts or pager included hidden upstreams '+JSON.stringify(data));
   await evaluate(`document.querySelector('.pages a').click()`);await settled(`document.querySelector('.pages .position')?.textContent.startsWith('51-')`);
   check(await evaluate(`Array.from(document.querySelectorAll('.issues a.row')).every(row=>!row.querySelector('.place').title.startsWith('mirror'))&&new URLSearchParams(location.search).get('upstreams')==='origin'`),'issue paging lost upstream filter');
   await evaluate(`document.querySelector('.pages a').click()`);await settled(`document.querySelector('.pages .position')?.textContent.startsWith('1-50')`);

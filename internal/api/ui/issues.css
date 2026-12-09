@@ -39,6 +39,7 @@
 .issue-label { display: inline-flex; align-items: center; height: 18px; margin: 2px 0 2px 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 10.5px; line-height: 1; }
 .issue-label.system { border-color: var(--edge); color: var(--fg); }
 .issues .issue-group { display: flex; gap: 12px; background: var(--panel2); color: var(--muted); font-size: 12px; }
+.issues .issue-group:has(.group-name[href]) { cursor: pointer; }
 .group-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .group-count { display: inline-flex; align-items: center; margin-left: auto; flex: none; }
 .group-page { margin-left: 4px; }
@@ -143,6 +144,7 @@
 .ltab b { color: var(--fg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .ltab[aria-current="page"] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
 .ltab.all { margin-left: auto; border-left: 1px solid var(--line); }
+.lens-tabs[aria-label="Issue views"] .ltab.all { margin-left: 0; border-left: 0; }
 .ltab.none { color: var(--dim); }
 .ltab.moving b, .ms-count.moving { color: var(--accent); }
 .ltab.stuck b, .ms-count.stuck, .quiet-age { color: var(--running); }

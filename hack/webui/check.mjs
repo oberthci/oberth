@@ -1,3 +1,4 @@
+import {issueAll} from './issue-all.mjs';
 import {issueFollowup} from './issue-followup.mjs';
 import {pagesDesign} from './pages.mjs';
 import {issueRefresh,issueProgress} from './issue-refresh.mjs';
@@ -57,6 +58,7 @@ try {
   'held-log',
   'hold-release',
   'hold-stats',
+  'issue-all',
   'issue-followup',
   'issue-progress',
   'issue-refresh',
@@ -87,6 +89,7 @@ try {
   'waiting-pace',
  ].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='issue-all')result.issueAll=await checked("issueAll", () => issueAll(client));
  if(!only||only==='issue-followup')result.issueFollowup=await checked("issueFollowup", () => issueFollowup(client));
  if(!only||only==='pages')result.pages=await checked("pagesDesign", () => pagesDesign(client));
  if(!only||only==='milestone-segments')result.milestoneSegments=await checked("milestoneSegments", () => milestoneSegments(client));

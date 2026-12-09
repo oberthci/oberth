@@ -56,12 +56,12 @@ export async function oneLineRows(client) {
  try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/issues?view=all','.issues a.row');
-  check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===11&&document.querySelectorAll('.ltab').length===7&&document.querySelector('.issues .issue-group').textContent.includes('Upgrade without downtime')`),'workspace grouping or chips missing');
+  check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===11&&document.querySelectorAll('.ltab').length===7&&[...document.querySelectorAll('.issues .issue-group')].some(n=>n.textContent.includes('Upgrade without downtime'))`),'workspace grouping or chips missing');
   check(await client.evaluate(`document.querySelector('.ms-title .workspace-stat').textContent==='3 agents online'&&document.querySelector('.ms-title .workspace-stat').title.includes('ChatGPT 1')&&!document.querySelector('.issue-stats')&&!document.querySelector('main').textContent.includes('finished, not closed')`),'wire presence misplaced or redundant finished strip returned');
-  for(const [query,count] of [['view=all&milestone=101',6],['view=all&milestone=102',2],['view=all&unassigned=true',2],['kind=milestone&view=closed',1],['view=close',3],['view=all&query=Wrapper',2]]) {
+  for(const [query,count] of [['view=all&milestone=101',7],['view=all&milestone=102',3],['view=all&unassigned=true',2],['kind=milestone&view=closed',1],['view=close',3],['view=all&query=Wrapper',2]]) {
    await client.loaded('/issues?'+query,'.issues a.row');
    check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===${count}`),'workspace filter failed '+query);
-   if(query==='view=all&milestone=101')check(await client.evaluate(`document.querySelector('.issue-group').textContent.includes('6 all open')`),'parent scope header did not count its child issues');
+   if(query==='view=all&milestone=101')check(await client.evaluate(`document.querySelector('.issue-group').textContent.includes('7 all on this page')`),'parent scope header did not count its child issues');
   }
   await client.loaded('/issues/12154','.issue-activity .row');
   check(await client.evaluate(`document.querySelector('.issue-activity').textContent.includes('last call 40s ago')&&document.querySelector('.issue-activity').textContent.includes('8 calls')&&document.querySelector('.issue-activity time').dateTime==='2026-11-16T20:20:00Z'&&document.querySelector('.issue-activity .online')`),'activity wire fields missing');

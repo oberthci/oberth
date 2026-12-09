@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const box={URLSearchParams,milestoneAgents:()=>null};vm.createContext(box);
-vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8')+';globalThis.defaultIssueView=defaultIssueView;',box);
+vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8'),box);
 const plain=v=>JSON.parse(JSON.stringify(v));
 test('viewTabs is the sole owner of tab strip rendering across UI assets',async()=>{
  const root=new URL('../../internal/api/ui/',import.meta.url),owners=[];
@@ -34,12 +34,12 @@ test('shared tabs preserve zero, unknown, omitted counts, tones and reachable em
 });
 function reader(rows) {
  return async q=>{
-  let selected=rows.filter(i=>(q.state||'open')===i.state&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale)&&(!q.exclude_stale||!i.stale));
+  let selected=rows.filter(i=>(q.state==='all'||(q.state||'open')===i.state)&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale)&&(!q.exclude_stale||!i.stale));
   const total=selected.length;
   if(q.before)selected=selected.filter(i=>i.id<Number(q.before));
   if(q.after)selected=selected.filter(i=>i.id>Number(q.after));
   selected=q.after?selected.slice(-(q.limit||50)):selected.slice(0,q.limit||50);
-  const offset=selected.length?rows.filter(i=>(q.state||'open')===i.state&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale)&&(!q.exclude_stale||!i.stale)&&i.id>selected[0].id).length:rows.filter(i=>(q.state||'open')===i.state&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale)&&(!q.exclude_stale||!i.stale)&&i.id>Number(q.after||q.before||0)).length;
+  const offset=selected.length?rows.filter(i=>(q.state==='all'||(q.state||'open')===i.state)&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale)&&(!q.exclude_stale||!i.stale)&&i.id>selected[0].id).length:rows.filter(i=>(q.state==='all'||(q.state||'open')===i.state)&&(!q.work_status||q.work_status===i.status)&&(!(q.stale===true||q.stale==='true')||i.stale)&&(!q.exclude_stale||!i.stale)&&i.id>Number(q.after||q.before||0)).length;
   return {issues:selected,total,offset,next_before:selected.length&&offset+selected.length<total?selected.at(-1).id:0,next_after:selected.length&&offset?selected[0].id:0,counts:{},milestones:[]};
  };
 }
@@ -66,10 +66,17 @@ test('in progress excludes arbitrarily long stale stretches and keeps exact pagi
  const clean=active.filter(i=>!i.stale);
  assert.deepEqual(plain(p.issues),clean.slice(0,50));assert.equal(p.total,clean.length);assert.equal(q.offset,50);assert.deepEqual(plain(r.issues),plain(p.issues));
 });
-test('counts preserve unknown delivery and views choose moving, stuck, all',()=>{
+test('All counts and reads include closed issues only with a milestone',async()=>{
  assert.equal(box.issueViewCount({active:7,stale_active:3},'moving'),4);
  assert.equal(box.issueViewCount({landed:null,released:1},'close'),null);
- for(const [counts,stale,want] of [[{active:2,stale:3},1,'moving'],[{active:2,stale:3},2,'stuck'],[{active:0,stale:0},0,'all']])assert.equal(box.defaultIssueView({...counts,stale_active:stale}),want);
+ for(const choice of [{},{milestone:'7'},{unassigned:'true'}]){
+  const scoped=!!choice.milestone;
+  assert.equal(box.issueViewState('all',choice),scoped?'all':'open');
+  assert.equal(box.issueViewCount({open:24,closed:3},'all',choice),scoped?27:24);
+  assert.equal(box.issueViewCount({open:24,closed:3},'closed',choice),3);
+  const calls=[];box.readIssuePage=async q=>{calls.push(q);return {};};await box.readIssueView(choice,'all');
+  assert.equal(calls.length,1);assert.equal(calls[0].state,scoped?'all':'open');
+ }
 });
 
 test('zero view counts are disabled text and positive tabs keep explicit view links',()=>{
@@ -86,7 +93,7 @@ test('zero view counts are disabled text and positive tabs keep explicit view li
   if(zero){assert.equal(tab.attrs['aria-disabled'],'true');assert.equal(tab.attrs.href,null);}
   else assert.ok(new URL(tab.attrs.href,'http://test').searchParams.has('view'));
  }
- assert.equal(tabs[0].attrs['aria-current'],'page');
+ assert.equal(tabs[0].children[0],'All');assert.equal(tabs[1].attrs['aria-current'],'page');
 });
 
 test('moving rows and cursor reads need no count or workspace probes',async()=>{
@@ -128,4 +135,21 @@ test('moving rows start without waiting for workspace metadata',async()=>{
  const pending=box.readIssueView({},'moving');
  assert.equal(calls.length,1);assert.equal(calls[0].work_status,'active');assert.equal(calls[0].exclude_stale,true);
  finish();assert.equal((await pending).total,4);
+});
+
+test('milestone All pages include both states without gaps in either direction',async()=>{
+ const rows=Array.from({length:137},(_,k)=>({id:900-k,state:k%3?'open':'closed',status:'todo'}));
+ box.readIssuePage=reader(rows);const pages=[];let before;
+ do {const p=await box.readIssueView({milestone:'7',before},'all');pages.push(p);before=p.next_before;}while(before);
+ assert.deepEqual(pages.flatMap(p=>plain(p.issues)),rows);assert.deepEqual(pages.map(p=>p.offset),[0,50,100]);
+ for(let k=pages.length-1;k>0;k--){const p=await box.readIssueView({milestone:'7',after:pages[k].next_after},'all');assert.deepEqual(plain(p.issues),plain(pages[k-1].issues));}
+});
+test('milestone navigation clears status and cursors while retaining visible scope',()=>{
+ const choice={view:'moving',before:9,after:10,state:'closed',work_status:'active',stale:'true',kind:'manual',milestone:8,unassigned:'true',query:'term',returnView:'moving',repo:'origin/team/api',label:'ready'};
+ const q=new URL(box.milestoneURL(choice,7),'http://test').searchParams;
+ assert.equal(q.get('view'),'all');assert.equal(q.get('milestone'),'7');assert.equal(q.get('returnView'),'all');
+ for(const key of ['before','after','state','work_status','stale','kind','unassigned'])assert.equal(q.has(key),false,key);
+ for(const key of ['repo','label','query'])assert.equal(q.get(key),choice[key]);
+ const clear=new URL(box.milestoneURL(choice,''),'http://test').searchParams;
+ assert.equal(clear.get('view'),'moving');assert.equal(clear.has('milestone'),false);assert.equal(clear.has('unassigned'),false);
 });

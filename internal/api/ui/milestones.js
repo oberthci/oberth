@@ -30,19 +30,19 @@ function milestoneName(milestone, milestones) {
 }
 function viewMilestones(page, choice) {
  return page.milestones.filter(item => item.state === "open").sort((a, b) =>
-  (issueViewCount(b.counts, choice.view) || 0) - (issueViewCount(a.counts, choice.view) || 0) || a.title.localeCompare(b.title, "en", {numeric: true}));
+  (issueViewCount(b.counts, choice.view, {milestone: b.id}) || 0) - (issueViewCount(a.counts, choice.view, {milestone: a.id}) || 0) || a.title.localeCompare(b.title, "en", {numeric: true}));
 }
 function paintMilestones(sidebar, picker, page, choice) {
  const current = choice.unassigned === "true" ? "none" : choice.milestone || "";
  const milestones = viewMilestones(page, choice), entries = [...milestones, {id: "none", title: "No milestone", counts: page.unassigned}];
- const url = id => issueViewURL(choice, {milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null});
+ const url = id => milestoneURL(choice, id);
  replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones", milestoneAgents(page.presence)),
   h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-count"}, issueViewTitle(choice.view)), h("span", {class: "ms-done"}, "Closed")),
   ...entries.map(item => {
-   const chosen = String(item.id) === current, counts = item.counts || {}, hits = issueViewCount(counts, choice.view);
+   const chosen = String(item.id) === current, counts = item.counts || {}, hits = issueViewCount(counts, choice.view, {milestone: item.id === "none" ? null : item.id});
    const total = (counts.open || 0) + (counts.closed || 0), closed = counts.closed || 0;
    const bar = milestoneBar(counts, "done-bar");
-   return h("a", {class: "row ms-row" + (hits === 0 ? " quiet" : ""), href: url(chosen ? null : item.id), "aria-current": chosen ? "true" : null, title: item.title + ": " + milestoneBreakdown(counts)},
+   return h("a", {class: "row ms-row" + (hits === 0 ? " quiet" : ""), href: url(item.id), "aria-current": chosen ? "true" : null, title: item.title + ": " + milestoneBreakdown(counts)},
     h("span", {class: "ms-name", title: item.title}, item.title), h("span", {class: "ms-count " + choice.view}, hits === null ? "?" : hits ? number(hits) : "-"),
     h("span", {class: "ms-done"}, bar, h("span", {}, closed + "/" + total), milestoneProgress(counts)));
   })]);
@@ -58,7 +58,9 @@ function groupIssues(page, now, choice) {
  const heading = id => {
   const milestone = page.milestones.find(item => item.id === id), rows = scope ? page.issues : groups.get(id) || [], agents = new Set(rows.filter(i => i.lock).map(i => i.lock.owner)).size;
   const counts = milestone?.counts || (id === 0 ? page.unassigned : null), progress = counts ? milestoneBreakdown(counts) : null;
-  return h("div", {class: "row issue-group" + (scope ? " scoped" : ""), title: progress}, h("span", {class: "group-name", title: milestone?.title}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
+  return h("div", {class: "row issue-group" + (scope ? " scoped" : ""), title: progress, onclick: event => {
+   if (id && !event.target.closest("a") && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) navigate(milestoneURL(choice, id));
+  }}, h(id ? "a" : "span", {class: "group-name", title: milestone?.title, href: id ? milestoneURL(choice, id) : null}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
    counts ? milestoneBar(counts, "done-bar") : null, progress ? h("span", {class: "issue-fit group-progress"}, h("span", {}, progress)) : null,
    h("span", {class: "group-count"}, h("b", {}, number(rows.length) + " " + issueViewTitle(choice.view).toLowerCase()), choice.view === "moving" ? ", " + number(agents) + (agents === 1 ? " agent" : " agents") : null, h("span", {class: "group-page"}, " on this page"),
     scope ? h("a", {class: "unscope", href: issueViewURL(choice, {milestone: null, unassigned: null})}, "Show all milestones") : null));
