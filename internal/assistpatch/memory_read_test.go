@@ -76,7 +76,7 @@ func checkRefusedMemorySerialization(t *testing.T, collect bool) {
 
 func TestDeliveryPolicyCacheRespectsPatchReservations(t *testing.T) {
 	m := NewMemory()
-	m.used = GlobalBytes
+	m.used = MemoryBytes
 	policy := func(s *State, _ bool) error {
 		if s.PolicyChecked || s.PolicyErr != nil {
 			t.Fatal("temporary cache refusal retained policy authority")
@@ -88,7 +88,7 @@ func TestDeliveryPolicyCacheRespectsPatchReservations(t *testing.T) {
 	if err := m.Delivery(t.Context(), "fresh", policy); err != nil {
 		t.Fatal("fresh delivery reserved patch work", err)
 	}
-	if _, exists := m.runs["fresh"]; exists || m.used != GlobalBytes {
+	if _, exists := m.runs["fresh"]; exists || m.used != MemoryBytes {
 		t.Fatal("optional policy exceeded the aggregate patch cap", m.used)
 	}
 	m.used = 0 // The in-flight work releases its reservation.
@@ -124,7 +124,7 @@ func TestFreshDeliveryWithFullRunCache(t *testing.T) {
 
 func TestDeliveryPolicyCacheLeavesOnePatchReservation(t *testing.T) {
 	m := NewMemory()
-	policy := make([]byte, workBytes/2-4096-len(".gitignore")-128)
+	policy := make([]byte, (MemoryBytes-workBytes)/2-4096-len(".gitignore")-128)
 	for _, id := range []string{"first", "second", "overflow"} {
 		if err := m.Delivery(t.Context(), id, func(s *State, _ bool) error {
 			s.PolicyChecked = true
@@ -139,7 +139,7 @@ func TestDeliveryPolicyCacheLeavesOnePatchReservation(t *testing.T) {
 	}); !errors.Is(err, context.Canceled) {
 		t.Fatal("cached fresh policies crowded out patch work", err)
 	}
-	if _, exists := m.runs["overflow"]; m.used != GlobalBytes-workBytes || exists {
+	if _, exists := m.runs["overflow"]; m.used != MemoryBytes-workBytes || exists {
 		t.Fatal("policy overflow lost headroom or retained a temporary refusal", m.used)
 	}
 	m.Drop("first")

@@ -22,7 +22,7 @@ type policyPressureCase struct {
 func TestFreshAssistPolicyRetriesCapacityPressure(t *testing.T) {
 	for name, c := range map[string]policyPressureCase{
 		"one-reservation":         {reservations: 1, reads: 1},
-		"full-work-reservations":  {reservations: 2, reads: 2},
+		"full-work-reservations":  {reservations: assistpatch.MemoryBytes / (32 << 20), reads: 2},
 		"source-capacity-refusal": {reservations: 1, reads: 2, backendCapacity: true},
 	} {
 		t.Run(name, func(t *testing.T) { checkFreshPolicyPressure(t, c) })

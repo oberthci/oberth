@@ -36,6 +36,11 @@ type Workflows interface {
 	Patch(context.Context, PatchRequest) (*wf.Workflow, error)
 }
 
+// TaskResults reads the executor's outputs before controller reconciliation.
+type TaskResults interface {
+	Get(context.Context, string, meta.GetOptions) (*wf.WorkflowTaskResult, error)
+}
+
 // OffloadedNodes reads Argo's immutable node snapshot by Workflow UID and
 // offload version. Argo's OffloadNodeStatusRepo implements this read port.
 type OffloadedNodes interface {
@@ -79,6 +84,7 @@ type NativeClients struct {
 }
 
 type Config struct {
+	TaskResults        TaskResults
 	Events             Events
 	NodeConditions     NodeConditions
 	PatchStore         *assistpatch.Checkpoints

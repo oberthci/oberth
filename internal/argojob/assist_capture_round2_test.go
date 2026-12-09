@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
@@ -26,9 +27,10 @@ func TestAssistQuotaRefusalCanRetryResume(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "a"), []byte("retryable fix\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	release, entered := make(chan struct{}), make(chan struct{}, 2)
-	done := make(chan error, 2)
-	for _, id := range []string{"busy-a", "busy-b"} {
+	release, entered := make(chan struct{}), make(chan struct{}, 7)
+	done := make(chan error, 7)
+	for i := range 7 {
+		id := "busy-" + strconv.Itoa(i)
 		go func() {
 			done <- f.e.patches.With(t.Context(), id, func(*assistpatch.State, bool) error {
 				entered <- struct{}{}
@@ -40,7 +42,7 @@ func TestAssistQuotaRefusalCanRetryResume(t *testing.T) {
 	}
 	err := f.fold(t, h)
 	close(release)
-	for range 2 {
+	for range 7 {
 		<-done
 	}
 	p := publicerr.Classify(err)

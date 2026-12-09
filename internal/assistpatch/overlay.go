@@ -222,7 +222,7 @@ func (m *Memory) with(ctx context.Context, id string, reservation int, fn func(*
 		m.mu.Unlock()
 		return Unavailable()
 	}
-	if reservation > 0 && (s.transient || m.used+reservation > GlobalBytes) {
+	if reservation > 0 && (s.transient || m.used+reservation > MemoryBytes) {
 		m.mu.Unlock()
 		return Refuse(CapacityReason)
 	}
@@ -268,7 +268,7 @@ func (m *Memory) acquire(id string, reservation int) (*slot, error) {
 // reservation. Transient pressure discards this cache attempt, not future ones.
 func (m *Memory) commit(s *slot, current State, reservation int) {
 	charge := current.Size()
-	if reservation == 0 && (m.cached-s.charge+charge+workBytes > GlobalBytes || m.used-s.charge+charge > GlobalBytes) {
+	if reservation == 0 && (m.cached-s.charge+charge+workBytes > MemoryBytes || m.used-s.charge+charge > MemoryBytes) {
 		return
 	}
 	m.cached += charge - s.charge
@@ -311,7 +311,7 @@ func (m *Memory) Pin(s State) (func(), error) {
 	n := s.Size()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.used+n > GlobalBytes {
+	if m.used+n > MemoryBytes {
 		return nil, Refuse(CapacityReason)
 	}
 	m.used += n

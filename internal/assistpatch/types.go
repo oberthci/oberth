@@ -21,7 +21,8 @@ const (
 	MaxInventory   = sourcecontract.MaxTreeEntries
 	MaxManifest    = 64 << 10
 	MaxWire        = 8 << 20
-	GlobalBytes    = 64 << 20
+	GlobalBytes    = 64 << 20  // Disk checkpoint bound.
+	MemoryBytes    = 256 << 20 // Five work reservations plus retained state headroom.
 	ManifestHeader = "Oberth-Assist-Manifest"
 	ManifestFile   = "assist-manifest.json"
 	// HoldDeadlineFile accompanies init-delivered state used by the hold helper.
@@ -89,8 +90,8 @@ func (f File) Stamp() Stamp {
 func EmptyChain() string { return sourcecontract.Digest(nil) }
 
 const (
-	CapacityReason = "assist memory limit reached"
-	CapacityRemedy = "Assist memory is shared; wait and retry, or ask an administrator to check capacity."
+	CapacityReason = "assist memory busy; retry resume"
+	CapacityRemedy = "Wait for other assist operations to finish, then retry resume; ask an administrator if capacity stays busy."
 	CaptureReason  = "assist capture manifest unavailable"
 	CaptureRemedy  = "Revert workspace edits to resume without a patch, or ask an administrator to check source delivery."
 )

@@ -117,7 +117,7 @@ func (e *Executor) resolveHoldDispatch(ctx context.Context, q HoldResumeRequest,
 	recovery, cancel := holdDispatchRecovery(ctx)
 	defer cancel()
 	// Query the exact receipt after a lost reply. Never replay within recovery.
-	status, statusErr := e.recoverHoldDispatch(recovery, h, id)
+	status, statusErr := e.recoverHoldDispatch(recovery, q, id)
 	if statusErr == nil && holdReplyMatches(status, h, id) {
 		return nil
 	}
@@ -125,12 +125,19 @@ func (e *Executor) resolveHoldDispatch(ctx context.Context, q HoldResumeRequest,
 		if refusal := holdInputRefusal(status, h, id); refusal != nil {
 			return refusal
 		}
+		if status.Type == "held" {
+			return unknownHoldDispatch(cause, nil)
+		}
 	}
 	recorded, recordErr := e.recordedHoldDispatch(ctx, recovery, q, id)
 	if recorded {
 		return nil
 	}
-	return publicerr.New(publicerr.Unavailable, "fix dispatch unknown", "Read the current hold before explicitly requesting another fix.", errors.Join(cause, statusErr, recordErr))
+	return unknownHoldDispatch(cause, errors.Join(statusErr, recordErr))
+}
+
+func unknownHoldDispatch(cause, recovery error) error {
+	return publicerr.New(publicerr.Unavailable, "fix dispatch unknown", "Read the current hold before explicitly requesting another fix.", errors.Join(cause, recovery))
 }
 
 // Leave time for the service to checkpoint and return an unknown dispatch.
@@ -142,17 +149,26 @@ func holdDispatchRecovery(ctx context.Context) (context.Context, context.CancelF
 	return context.WithTimeout(ctx, budget)
 }
 
-func (e *Executor) recoverHoldDispatch(ctx context.Context, h model.LiveHold, id string) (holdFrame, error) {
+func (e *Executor) recoverHoldDispatch(ctx context.Context, q HoldResumeRequest, id string) (holdFrame, error) {
 	ctx, cancel := context.WithTimeout(ctx, holdRecoveryTimeout)
 	defer cancel()
 	retry, cancelRetry := context.WithTimeout(ctx, holdRecoveryGrace)
 	defer cancelRetry()
 	waiting := retry
+	receiptTurn := e.config.TaskResults != nil
 	for {
 		if !waitHoldRecovery(waiting, holdRecoveryPoll) {
 			return holdFrame{}, waiting.Err()
 		}
-		frame, err := e.holdOperationStatus(ctx, h, id)
+		if receiptTurn {
+			if recorded, _ := e.helperHoldDispatch(ctx, q, id); recorded {
+				return holdFrame{Type: "result", Generation: q.Hold.Generation, OperationID: id}, nil
+			}
+			receiptTurn = false
+			continue
+		}
+		receiptTurn = e.config.TaskResults != nil
+		frame, err := e.holdOperationStatus(ctx, q.Hold, id)
 		if err == nil && !frame.Checking {
 			return frame, nil
 		}
