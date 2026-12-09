@@ -64,8 +64,8 @@ export async function listRows(client) {
     check(metrics.rows.every(row=>row.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis'))),'list name cut without its full title '+context);
     check(metrics.rows.every(row=>row.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
     if(path==='/runs'){
-     check(metrics.rows.some(row=>row.facts.some(fact=>fact.text==='R'.repeat(40)))&&metrics.rows.every(row=>row.facts.length===(width<600?1:2)),'40-character reason hidden '+context);
-     check(metrics.rows.some(row=>row.prefix)&&metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.title==='.oberth/release-pipeline.yaml selected · assisted ×3'&&row.prefix.overflow==='ellipsis'),'selected workflow and assist prefix lacks ellipsis or full title '+context);
+     check(metrics.rows.some(row=>row.facts.some(fact=>fact.text===' · assisted ×3 · '+'R'.repeat(40)))&&metrics.rows.every(row=>row.facts.length===(width<600?1:2)),'40-character reason hidden '+context);
+     check(metrics.rows.some(row=>row.prefix)&&metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.title==='.oberth/release-pipeline.yaml selected'&&row.prefix.overflow==='ellipsis'),'selected workflow prefix lacks ellipsis or full title '+context);
      check(metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.width>=10),'run prefix has no room for its ellipsis '+context);
     }
     if(path==='/repos'){

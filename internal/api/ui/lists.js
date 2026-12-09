@@ -11,10 +11,10 @@ function shortNames(repos) {
  }));
 }
 function runMessageCell(run) {
- const prefix = runMessagePrefix(run);
+ const prefix = runMessagePrefix(run), reason = runMessageReason(run);
  return h("span", {class: "message", title: runMessage(run) || null},
-  prefix ? h("span", {class: "message-prefix", title: prefix}, prefix + (run.display_reason ? " · " : "")) : null,
-  h("span", {class: "message-reason"}, run.display_reason));
+  prefix ? h("span", {class: "message-prefix", title: prefix}, prefix) : null,
+  h("span", {class: "message-reason"}, (prefix && reason ? " · " : "") + reason));
 }
 function repoAttention(repo, now) {
  if (repo.ssh_identity?.display_reason) return repo.ssh_identity.display_reason;

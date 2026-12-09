@@ -5,10 +5,10 @@ const controls=[
  {name:'repository-title',file:'lists.js',from:'class: "repo-name", title: repo.repo',to:'class: "repo-name"',failure:'list name cut without its full title'},
  {name:'fingerprint-tooltip',file:'lists.js',from:'title: repo.repo}, repo.repo);',to:'title: repo.repo}, repo.repo, key);',failure:'fingerprint still in repository row'},
  {name:'narrow-columns',file:'app.css',from:'.repos .row > :nth-child(n+4) { display: none; }',to:'.repos .row > :nth-child(n+4) { display: block; }',failure:'list row is not one line'},
- {name:'reason-room',file:'runs.css',from:'grid-template-columns: 11px minmax(40px, 1fr) minmax(calc(40ch + 25px), max-content);',to:'grid-template-columns: 11px minmax(40px, 1fr) minmax(0, 1fr);',failure:'status or reason truncated'},
+ {name:'reason-room',file:'runs.css',from:'grid-template-columns: 11px minmax(40px, 1fr) minmax(min-content, max-content);',to:'grid-template-columns: 11px minmax(40px, 1fr) minmax(0, 1fr);',failure:'status or reason truncated'},
  {name:'joined-run-message',file:'run-views.js',from:'runWhen(run), runMessageCell(run)',to:'runWhen(run), h("span", {class: "message", title: runMessage(run)}, runMessage(run))',failure:'list scrolls horizontally above phone widths'},
- {name:'prefix-title',file:'lists.js',from:'class: "message-prefix", title: prefix',to:'class: "message-prefix"',failure:'selected workflow and assist prefix lacks ellipsis or full title'},
- {name:'prefix-ellipsis',file:'app.css',from:'.message-prefix { min-width: 0; overflow: hidden; text-overflow: ellipsis; }',to:'.message-prefix { min-width: 0; overflow: hidden; }',failure:'selected workflow and assist prefix lacks ellipsis or full title'},
+ {name:'prefix-title',file:'lists.js',from:'class: "message-prefix", title: prefix',to:'class: "message-prefix"',failure:'selected workflow prefix lacks ellipsis or full title'},
+ {name:'prefix-ellipsis',file:'app.css',from:'max-width: max-content; overflow: hidden; text-overflow: ellipsis;',to:'max-width: max-content; overflow: hidden;',failure:'selected workflow prefix lacks ellipsis or full title'},
  {name:'refusal-text',file:'lists.js',from:'identity.display_reason || h("span", {title: identity.source}',to:'(identity.display_reason ? "!" : "") || h("span", {title: identity.source}',failure:'SSH refusal reason hidden'},
  {name:'identity-legend',file:'lists.js',from:'h("span", {title: identity.source}',to:'h("span", {}',failure:'identity source mark lacks its legend'},
 ];

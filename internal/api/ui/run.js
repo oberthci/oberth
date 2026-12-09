@@ -4,8 +4,13 @@ function assistSummary(run) {
  if (run.assist_count > 0) return "assisted ×" + run.assist_count;
  return run.assist_requested && !run.assistance_exclusion && !(run.display_reason || "").endsWith("; not evidence") ? "assist available (unused)" : "";
 }
-function runMessagePrefix(run) { return [run.selected_file ? run.selected_file + " selected" : "", run.assist_count > 0 ? assistSummary(run) : ""].filter(Boolean).join(" · "); }
-function runMessage(run) { return [runMessagePrefix(run), run.display_reason].filter(Boolean).join(" · "); }
+function runMessagePrefix(run) { return run.selected_file ? run.selected_file + " selected" : ""; }
+function runMessageReason(run) {
+ let reason = run.display_reason || "";
+ if (["passed before patch", "passed before patch; not predictive"].includes(reason) || (run.assist_count > 0 && reason === "assisted; not evidence")) reason = "not evidence";
+ return [run.assist_count > 0 ? assistSummary(run) : "", reason].filter(Boolean).join(" · ");
+}
+function runMessage(run) { return [runMessagePrefix(run), runMessageReason(run)].filter(Boolean).join(" · "); }
 function runIdentity(run) {
  return h("p", {class: "identity", "aria-label": "Run and commit"}, h("span", {title: "Run ID"}, "run " + run.id.slice(0, 8)), h("span", {class: "commit"}, " · ", h("span", {title: "Commit ID"}, "commit " + (run.commit_sha ? run.commit_sha.slice(0, 12) : "unknown"))));
 }

@@ -26,6 +26,7 @@
  .run-workspace { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 679px) {
+ .runs-workspace .runs, .runs-workspace .runs .row { font-size: 11px; }
  .run-identity { gap: 8px; font-size: 12px; }
  .run-identity .run-branch { flex: 1; }
  .run-workspace .steps .row { padding-inline: 8px; gap: 6px; }
@@ -35,11 +36,10 @@
 .run-identity .state { border: 1px solid currentColor; padding-inline: 8px; background: color-mix(in srgb, currentColor 12%, transparent); }
 .run-workspace .log .terminal { min-height: 180px; max-height: 440px; flex: none; overflow-y: auto; }
 @media (max-width: 599px) {
- .runs-workspace .runs { font-size: 11px; grid-template-columns: 11px minmax(40px, 1fr) minmax(calc(40ch + 25px), max-content); column-gap: 6px; }
- .runs-workspace .runs .row { column-gap: 6px; font-size: inherit; }
+ .runs-workspace .runs { grid-template-columns: 11px minmax(40px, 1fr) minmax(min-content, max-content); column-gap: 6px; }
+ .runs-workspace .runs .row { column-gap: 6px; }
  .runs-workspace .runs .row > .repo { display: block; }
  .runs-workspace .runs .row > .state { font-size: 0; inline-size: 11px; gap: 0; padding: 0; border: 0; background: none; }
- .runs-workspace .message-prefix { min-width: 10px; }
 }
 @media (max-width: 679px) {
  .run-workspace .steps .parallel-steps .row { padding-left: 2px; }

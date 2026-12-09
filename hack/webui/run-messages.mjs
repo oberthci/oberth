@@ -1,0 +1,70 @@
+import {writeFile} from 'node:fs/promises';
+import {check} from './cdp.mjs';
+import {noRowScrollbars} from './one-line-rows.mjs';
+
+export async function runMessages(client) {
+ const fixtures=[
+  {id:'message-pass',status:'passed',assist_count:1,display_reason:'assisted; not evidence',message:'assisted ×1 · not evidence'},
+  {id:'message-fail',status:'failed',assist_count:2,display_reason:'exited with code 1',message:'assisted ×2 · exited with code 1'},
+  {id:'message-before',status:'passed',assist_count:3,display_reason:'passed before patch; not predictive',detail:'Steps passed before patch: build. This check did not validate the patched source.',message:'assisted ×3 · not evidence'},
+ ];
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+  const messageFetch=fetch,messageFixtures=${JSON.stringify(fixtures)};
+  window.fetch=async(path,options)=>{
+   const response=await messageFetch(path,options);
+   if(new URL(path,location.href).pathname!=='/api/runs')return response;
+   const page=await response.json();page.runs=messageFixtures.map(fixture=>({...page.runs[0],...fixture,selected_file:''}));
+   return new Response(JSON.stringify(page),{status:response.status,headers:response.headers});
+  };`});
+ const results=[];
+ try {
+  for(const width of [1440,1100,400])for(const theme of ['light','dark','mono','color']) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+   await client.loaded('/runs?view=all','.runs a.row');
+   const metrics=await client.evaluate(`(()=>{
+    document.documentElement.dataset.theme=${JSON.stringify(theme)};
+    const whole=node=>{const box=node.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(node);return [...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5);};
+    const rows=[...document.querySelectorAll('.runs a.row')].map(row=>{
+     const message=row.querySelector('.message'),range=document.createRange();range.selectNodeContents(message.querySelector(".message-reason"));
+     const text=message.textContent,canvas=document.createElement('canvas'),context=canvas.getContext('2d');context.font=getComputedStyle(message).font;
+     return {id:row.dataset.key,text,title:message.title,aria:row.getAttribute('aria-label'),height:row.getBoundingClientRect().height,whole:whole(message)&&[...message.children].every(whole),
+      textWidth:range.getBoundingClientRect().width,expectedWidth:context.measureText(text).width,state:row.querySelector('.state').className};
+    });
+    const before=screen.jumpData.runs.find(run=>run.id==='message-before'),detail=runDetail(before,true,'');
+    return {rows,detail:detail.textContent,overflow:document.documentElement.scrollWidth>innerWidth};
+   })()`);
+   const context=JSON.stringify({width,theme,...metrics});
+   check(!metrics.overflow&&metrics.rows.length===fixtures.length,'run message fixture or frame invalid '+context);
+   for(const fixture of fixtures) {
+    const row=metrics.rows.find(row=>row.id===fixture.id);
+    check(row.text===fixture.message&&row.title===row.text&&row.aria.endsWith(row.text),'run message repeats state or assistance '+context);
+    check(row.height===37&&row.whole&&Math.abs(row.textWidth-row.expectedWidth)<1,'run message is clipped or separator spaces collapsed '+context);
+    check((row.text.match(/assisted/g)||[]).length===1&&!row.text.includes('before patch'),'run message repeats a word or before-patch state '+context);
+    check(row.state==='state '+(fixture.status==='passed'?'other':'failed'),'run message lost evidence or failure state '+context);
+   }
+   check(metrics.detail.includes('Steps passed before patch: build.'),'before-patch history missing from detail '+context);
+   const unchanged=await client.evaluate(`({plain:runMessage({display_reason:'step failed'}),selected:runMessage({selected_file:'hack/walk-vm.yaml',display_reason:'step failed'}),unused:assistSummary({assist_requested:true}),zero:runMessage({assist_count:0,display_reason:'assisted; not evidence'}),short:runMessage({assist_count:1,display_reason:'passed before patch'})})`);
+   check(unchanged.plain==='step failed'&&unchanged.selected==='hack/walk-vm.yaml selected · step failed'&&unchanged.unused==='assist available (unused)'&&unchanged.zero==='assisted; not evidence'&&unchanged.short==='assisted ×1 · not evidence','unrelated composer changed '+JSON.stringify(unchanged));
+   const selected=await client.evaluate(`(()=>{
+    const run={selected_file:'a.yaml',assist_count:1,display_reason:'assisted; not evidence'},cell=runMessageCell(run);
+    const original=document.querySelector('.runs a.row .message');original.replaceWith(cell);
+    const reason=cell.querySelector('.message-reason'),range=document.createRange();range.selectNodeContents(reason);
+    const canvas=document.createElement('canvas'),context=canvas.getContext('2d');context.font=getComputedStyle(reason).font;
+    const result={text:cell.textContent,title:cell.title,reason:reason.textContent,width:range.getBoundingClientRect().width,room:reason.clientWidth,expectedWidth:context.measureText(reason.textContent).width};
+    cell.replaceWith(original);return result;
+   })()`);
+   check(selected.text==='a.yaml selected · assisted ×1 · not evidence'&&selected.title===selected.text&&selected.reason===' · assisted ×1 · not evidence'&&selected.width<=selected.room+.5&&Math.abs(selected.width-selected.expectedWidth)<1,'workflow separator spaces collapsed '+JSON.stringify({width,theme,selected}));
+   await noRowScrollbars(client,{width,theme,path:'/runs'});
+   if(theme==='light') {
+    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+    await writeFile(`${client.artifacts}/run-messages-${width}.png`,Buffer.from(shot.data,'base64'));
+   }
+   results.push({width,theme,...metrics,selected});
+  }
+  return results;
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
+  await client.evaluate(`theme('auto')`);
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+ }
+}

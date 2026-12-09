@@ -12,6 +12,7 @@ import {issueViews} from './issue-views.mjs';
 import {behavior} from './behavior.mjs';
 import {parallel} from './parallel.mjs';
 import {captures} from './captures.mjs';
+import {runMessages} from './run-messages.mjs';
 import {runViews} from './run-views.mjs';
 import {runHeader} from './run-header.mjs';
 import {busy} from './busy.mjs';
@@ -77,6 +78,7 @@ try {
   'progress',
   'repositories',
   'run-header',
+  'run-messages',
   'run-rows',
   'run-views',
   'stable-header',
@@ -96,6 +98,7 @@ try {
  if(!only||only==='issue-refresh')result.issueRefresh=await checked("issueRefresh", () => issueRefresh(client));
  if(!only||only==='issue-progress')result.issueProgress=await checked("issueProgress", () => issueProgress(client));
  if(!only||only==='ui-nits')result.uiNits=await checked("uiNits", () => uiNits(client));
+ if(!only||only==='run-messages')result.runMessages=await checked("runMessages", () => runMessages(client));
  if(!only||only==='run-views')result.runViews=await checked("runViews", () => runViews(client));
  if(!only||only==='issues-followup')result.issuesFollowup=await checked("issuesFollowup", () => issuesFollowup(client));
  if(!only||only==='issue-views'){result.issueR2=await checked("issueR2", () => issueR2(client));result.issueViews=await checked("issueViews", () => issueViews(client));}
