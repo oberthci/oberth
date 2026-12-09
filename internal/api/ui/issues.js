@@ -63,7 +63,8 @@ function issuesScreen(view, id) {
   const [initial] = await Promise.all([readIssuePage({...choice, view: null, state: initialState, work_status: null, stale: null, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, signal), view.discovery]);
   if (signal.aborted) return;
   const complete = initialState === "open" && !choice.before && !choice.after && initial.offset === 0 && initial.issues.length === initial.total;
-  const staleRows = complete ? initial.issues.filter(issue => issue.status === "active" && issue.stale) : [];
+  const moving = issueViewDefinitions.moving;
+  const staleRows = complete ? initial.issues.filter(issue => moving.statuses.includes(issue.status) && issue.stale) : [];
   const staleTotal = complete ? staleRows.length : initial.counts.active && initial.counts.stale ? (await readIssuePage({...choice, view: null, before: null, after: null, state: "open", work_status: "active", stale: "true", limit: 1, workspace: false}, signal)).total : 0;
   if (signal.aborted) return;
   const milestone = initial.milestones.find(item => String(item.id) === choice.milestone), scopedCounts = milestone?.counts || initial.counts;
@@ -81,7 +82,7 @@ function issuesScreen(view, id) {
    } else staleCounts = await staleActiveCounts(initial.milestones, signal);
   }
   let page;
-  if (complete && choice.view === "moving") page = issuePageCursors({...initial, issues: initial.issues.filter(issue => issue.status === "active" && !issue.stale), total: issueViewCount(initial.counts, "moving", staleTotal)});
+  if (complete && choice.view === "moving") page = issuePageCursors({...initial, issues: initial.issues.filter(issue => moving.statuses.includes(issue.status) && (!moving.excludeStale || !issue.stale)), total: issueViewCount(initial.counts, "moving", staleTotal)});
   else if (choice.view === "all" && initialState === "open" || choice.view === "closed" && initialState === "closed") page = initial;
   else page = await readIssueView(choice, choice.view, signal, staleTotal);
   if (signal.aborted) return;

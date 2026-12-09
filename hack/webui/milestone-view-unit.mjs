@@ -13,7 +13,7 @@ async function screen(search='',{open=0,closed=2,state='open',total}={}) {
  vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
  for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);
  const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));return {issues,milestones,counts:{open,closed},allCounts:{open:3,closed},unassigned:{},total:total??issues.length,offset:0};};
- const view={controller:new AbortController()};box.issuesScreen(view);await view.read();return {box,reads,nodes:p=>find(box.main,p)};
+ const view={controller:new AbortController()};box.issuesScreen(view);await view.read();return {box,view,reads,nodes:p=>find(box.main,p)};
 }
 test('finished milestone defaults to closed; explicit view wins and unrelated scope survives',async()=>{
  for(const state of ['open','closed']){
@@ -69,4 +69,32 @@ test('explicit filtered views start with one row of workspace metadata',async()=
 test('unused search rules and empty copy are removed',async()=>{
  assert.doesNotMatch(await source('app.css'),/\.issue-search/);
  assert.doesNotMatch(await source('app.js'),/emptyIssues:|pastIssues:/);
+});
+
+
+test('complete moving snapshot uses the shared status definition for rows and stale counts',async()=>{
+ const {box,view,nodes}=await screen();
+ vm.runInContext('issueViewDefinitions.moving.statuses=["review"]',box);
+ const issues=[['review',false,7],['review',true,7],['active',false,8],['active',true,8]].map(([status,stale,milestone],i)=>({...box.workspaceIssue({id:40-i,title:'Work',state:'open',work_status:status,milestone,updated_at:'2026-11-16T20:20:00Z'}),stale}));
+ const counts={open:4,active:2,review:2,stale:2},milestones=[{id:7,title:'Review work',state:'open',counts:{open:2,review:2,stale:1}},{id:8,title:'Active work',state:'open',counts:{open:2,active:2,stale:1}}];
+ const reads=[];
+ box.readIssuePage=async q=>{
+  reads.push(q);
+  let selected=issues.filter(i=>(!q.work_status||i.status===q.work_status)&&(!q.stale||i.stale));
+  const total=selected.length;
+  if(q.before)selected=selected.filter(i=>i.id<Number(q.before));
+  selected=selected.slice(0,q.limit||50);
+  return {issues:selected,total,offset:0,counts,allCounts:counts,milestones,unassigned:{},next_before:0,next_after:0};
+ };
+ box.location.search='';await view.read();
+ assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40],'complete snapshot must select the shared moving status');
+ assert.equal(view.jumpData.page.total,1);assert.equal(reads.length,1,'complete snapshot must retain its read saving');
+ assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'In progress1');
+ assert.deepEqual(nodes(cls('ms-row')).slice(0,2).map(n=>n.children[1].textContent),['1','-'],'stale subtraction must use the shared moving status');
+ reads.length=0;box.location.search='?view=moving&before=99999';await view.read();
+ assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40]);assert.equal(view.jumpData.page.total,1);
+ assert.ok(reads.some(q=>q.work_status==='review'),'cursored path must retain the shared reader');
+ vm.runInContext('issueViewDefinitions.moving.excludeStale=false',box);
+ box.location.search='';await view.read();
+ assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39]);assert.equal(view.jumpData.page.total,2);
 });
