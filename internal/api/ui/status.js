@@ -24,10 +24,14 @@ async function runsToday(signal) {
 }
 function statusScreen(view) {
  const signal = view.controller.signal, region = h("div", {class: "workspace pages-workspace server-workspace"}); main.append(region);
- const details = h("details", {class: "stats-details"});
+ // The fix-resume statistics load up to 1,000 assisted runs: read them when the
+ // screen opens and again when the reader opens their disclosure, never on a
+ // live refresh.
+ const details = h("details", {class: "stats-details", ontoggle: () => { if (details.open) { view.stats = null; refresh(view); } }});
  view.read = async () => {
+  view.stats ||= call("run_hold_stats", {since: "24h"}, signal).catch(error => { view.stats = null; throw error; });
   const [status, repositories, presence, counts, stats] = await Promise.all([
-   get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal), call("run_hold_stats", {since: "24h"}, signal)]);
+   get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal), view.stats]);
   if (signal.aborted) return;
   const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
   const saved = totals.time_saved_seconds == null ? "time saved unknown" : "about " + (totals.time_saved_seconds / 3600).toFixed(1) + " h saved";

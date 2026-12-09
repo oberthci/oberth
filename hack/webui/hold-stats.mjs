@@ -6,6 +6,7 @@ export async function holdStats(client) {
   const statsFetch=fetch;
   window.fetch=(path,options)=>{
    if(new URL(path,location.href).pathname!=='/mcp'||JSON.parse(options.body).params?.name!=='run_hold_stats')return statsFetch(path,options);
+   window.uiStatsReads=(window.uiStatsReads||0)+1;
    const counts={run_count:4,exec_sessions:12,holds_offered:10,resumes:4,median_exec_sessions_per_run:1,median_holds_offered_per_run:.5,median_resumes_per_run:.5,
     skew_note:'one run exceeds 25% of activity',time_saved_seconds:7200,median_time_saved_seconds:3600,time_saved_resumes:2,time_saved_unknown:1,
     hold_to_resume_seconds:60,hold_to_resume_samples:2,hold_to_resume_unknown:1,
@@ -20,8 +21,15 @@ export async function holdStats(client) {
   for(const width of [1280,360])for(const unknown of [false,true]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});
    await client.loaded('/status','.setting-row');
-   await client.evaluate(`(async()=>{window.uiStatsUnknown=${unknown};await screen.reading;await screen.read();})()`);
-   await client.evaluate(`[...main.querySelectorAll('details')].find(panel=>panel.querySelector('summary')?.textContent==='Fix-resume details · last 24h').open=true`);
+   // Live refreshes reuse the statistics read when the screen opened; opening the disclosure reads them again.
+   const reads=await client.evaluate(`(async()=>{
+    window.uiStatsUnknown=${unknown};await screen.reading;const opened=window.uiStatsReads;
+    await refresh(screen);await refresh(screen);const live=window.uiStatsReads;
+    const panel=[...main.querySelectorAll('details')].find(panel=>panel.querySelector('summary')?.textContent==='Fix-resume details · last 24h');
+    const toggled=new Promise(resolve=>panel.addEventListener('toggle',resolve,{once:true}));panel.open=true;await toggled;await screen.reading;
+    return {opened,live,disclosure:window.uiStatsReads};
+   })()`);
+   check(reads.opened===1&&reads.live===1&&reads.disclosure===2,'fix-resume statistics read on a live refresh or not on disclosure '+JSON.stringify(reads));
    const metrics=await client.evaluate(`(()=>{
     const region=document.querySelector('[aria-label="Fix-resume statistics"]');
     const rows=[...region.querySelectorAll('.setting-row')].map(row=>{
@@ -44,7 +52,7 @@ export async function holdStats(client) {
    })()`);
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
    await writeFile(client.artifacts+'/hold-stats-'+width+'-'+(unknown?'unknown':'known')+'.png',Buffer.from(shot.data,'base64'));
-   results.push({width,unknown,...metrics});
+   results.push({width,unknown,reads,...metrics});
   }
   await writeFile(client.artifacts+'/hold-stats-metrics.json',JSON.stringify(results,null,2)+'\n');
   for(const result of results) {

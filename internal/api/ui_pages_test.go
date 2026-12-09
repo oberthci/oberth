@@ -101,6 +101,7 @@ func TestStatusOverviewPartsAndScope(t *testing.T) {
  assert.equal(all.find(node=>node.tag==='details'&&node.children[0].textContent==='Detail')?.children[1].textContent,serverDetail);assert.match(box.main.textContent,/Agents online 3/);
  assert.equal(all.filter(node=>['select','input','button'].includes(node.tag)).length,0);assert.equal(reads.length,5);assert.ok(reads.every(path=>!path.includes('upstream')));
  assert.equal(calls.length,1);assert.equal(calls[0].name,'run_hold_stats');assert.equal(JSON.stringify(calls[0].args),'{"since":"24h"}');
+ await view.read();assert.equal(reads.length,10);assert.equal(calls.length,1,'a live refresh reuses the fix-resume statistics');
  })().catch(error=>{console.error(error);process.exitCode=1});`
 	if out, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
