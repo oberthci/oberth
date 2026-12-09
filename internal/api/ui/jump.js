@@ -10,8 +10,8 @@ function jumpSuggestions(text, view, pageName) {
   for (const [key, title] of issueViews) add(title, "view", issueViewURL(choice, {view: key, state: null, work_status: null, stale: null}), 0);
   for (const milestone of page?.milestones || []) add(milestone.title, "milestone", milestoneURL(choice, milestone.id), 1);
   for (const label of new Set((page?.issues || []).flatMap(issue => issue.labels || []))) add(label, "label", issueViewURL(choice, {label}), 3);
-  if (/^\d+$/.test(q)) result.push({label: "#" + q + " open issue", kind: "issue", href: "/issues/" + q + location.search, score: 0, order: -1});
  }
+ if (/^\d+$/.test(q) && (pageName === "issues" || /^#\d+$/.test(text.trim()))) result.push({label: "#" + q + " open issue", kind: "issue", href: "/issues/" + q + location.search, score: 0, order: -1});
  if (pageName === "runs") {
   if (/^[a-f0-9]{8,}$/i.test(q)) add(q, "run", "/runs/" + encodeURIComponent(q), 0);
   if (q.length > 1) result.push({label: "Branch " + text.trim(), kind: "branch", href: "/runs?" + params({repo: new URLSearchParams(location.search).get("repo"), ref: text.trim().startsWith("refs/") ? text.trim() : "refs/heads/" + text.trim(), view: "all"}), score: 3, order: 5});

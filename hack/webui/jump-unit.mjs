@@ -58,3 +58,12 @@ test('jump milestone resets an active view and keeps filters',()=>{
  assert.equal(q.get('view'),'all');assert.equal(q.get('milestone'),'3');assert.equal(q.has('before'),false);assert.equal(q.get('label'),'ready');
  view.jumpData.choice.view='all';
 });
+
+
+test('hash issue jump offers the same exact destination on every page, including detail pages',()=>{
+ for(const page of ['issues','runs','repos','status',undefined]) {
+  const found=JSON.parse(JSON.stringify(box.jumpSuggestions(' #2232 ',view,page)));
+  assert.deepEqual(found[0],{label:'#2232 open issue',kind:'issue',href:'/issues/2232'+box.location.search,score:0,order:-1},'hash issue jump on '+page);
+ }
+ for(const query of ['#','#abc','#12x','##12'])for(const page of ['runs','repos','status'])assert.equal(box.jumpSuggestions(query,view,page).some(o=>o.kind==='issue'),false);
+});
