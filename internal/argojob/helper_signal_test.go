@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -30,8 +31,7 @@ func signalEntryProcess(t *testing.T, routine bool) (*exec.Cmd, io.WriteCloser, 
 	t.Helper()
 	root := holdTempDir(t)
 	marker := filepath.Join(root, "caught")
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	t.Cleanup(cancel)
+	ctx, arm := signalEntryContext(t)
 	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestReviewPublicEntrySignalChild$")
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	mode := "0"
@@ -60,6 +60,7 @@ func signalEntryProcess(t *testing.T, routine bool) (*exec.Cmd, io.WriteCloser, 
 	if _, err = io.ReadFull(stdout, ready); err != nil || string(ready) != "ready" {
 		t.Fatal("child did not start", err, string(ready))
 	}
+	arm()
 	return command, stdin, stderr, root, marker
 }
 func TestReviewPublicEntryForwardsSignals(t *testing.T) {
@@ -127,3 +128,42 @@ func TestPublicNonRoutineSignalSuppressesHold(t *testing.T) {
 		t.Fatal("canceled original held", err)
 	}
 }
+
+func TestSignalEntryPhaseBudgets(t *testing.T) {
+	t.Run("startup", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, _ := signalEntryContext(t)
+			<-time.After(signalEntryTimeout)
+			synctest.Wait()
+			if ctx.Err() == nil {
+				t.Fatal("startup budget did not stop the fixture")
+			}
+		})
+	})
+	t.Run("forwarding", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, arm := signalEntryContext(t)
+			<-time.After(2 * time.Second)
+			arm()
+			<-time.After(2 * time.Second)
+			if ctx.Err() != nil {
+				t.Fatal("startup consumed the signal-forwarding budget", ctx.Err())
+			}
+			<-time.After(time.Second)
+			synctest.Wait()
+			if ctx.Err() == nil {
+				t.Fatal("forwarding budget did not stop the fixture")
+			}
+		})
+	})
+}
+
+// Startup and forwarding after readiness each retain a three-second bound.
+func signalEntryContext(t *testing.T) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(t.Context())
+	timer := time.AfterFunc(signalEntryTimeout, cancel)
+	t.Cleanup(func() { timer.Stop(); cancel() })
+	return ctx, func() { timer.Reset(signalEntryTimeout) }
+}
+
+const signalEntryTimeout = 3 * time.Second
