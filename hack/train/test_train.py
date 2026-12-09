@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
+writable_copytree = runpy.run_path(str(ROOT / "hack/tools/fixtures.py"))["writable_copytree"]
 API = runpy.run_path(str(ROOT / "hack/train/train.py"))
 
 HOOK = r'''#!/usr/bin/env python3
@@ -163,7 +164,7 @@ class TrainTests(unittest.TestCase):
                     "TRAIN_FAKE": str(self.fake), "GIT_CONFIG_NOSYSTEM": "1",
                     "GIT_CONFIG_GLOBAL": os.devnull}
         for folder in ("hack/train", "hack/plans", "docs/plans"):
-            shutil.copytree(ROOT / folder, self.root / folder)
+            writable_copytree(ROOT / folder, self.root / folder)
         (self.root / "hack/tools").mkdir()
         shutil.copyfile(ROOT / "hack/tools/go_tool.py", self.root / "hack/tools/go_tool.py")
         shutil.copyfile(ROOT / ".gitattributes", self.root / ".gitattributes")

@@ -34,6 +34,7 @@ spec:
         - {name: GOCACHE, value: /cache/build}
         - {name: GOMODCACHE, value: /cache/modules}
         - {name: GOTMPDIR, value: /cache/tmp}
+        - {name: CHECK_ARTIFACTS, value: /cache/check}
         - {name: RELEASE_BASE, value: /work/shared/base-image}
         - {name: RELEASE_DIR, value: /work/shared/dist}
         - {name: RELEASE_SHARED, value: /work/shared}

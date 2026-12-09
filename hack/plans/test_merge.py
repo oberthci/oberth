@@ -15,12 +15,15 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 
 
+writable_copytree = runpy.run_path(str(ROOT / "hack/tools/fixtures.py"))["writable_copytree"]
+
+
 class PlanMergeTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        shutil.copytree(ROOT / "docs/plans", self.root / "docs/plans")
+        writable_copytree(ROOT / "docs/plans", self.root / "docs/plans")
         (self.root / "hack/plans").mkdir(parents=True)
         (self.root / "hack/tools").mkdir()
         for name in ("merge.py", "parity.py", "portable.py", "policy.py"):
