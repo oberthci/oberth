@@ -24,9 +24,13 @@ export async function upstreams(client) {
    check(state.pickers===1&&state.query===expected&&state.saved===expected&&state.checked.join(',')===expected,'global upstream choice differs between URL, storage and header '+JSON.stringify(state));
   };
   const visit=async(path,selector)=>{
-   await evaluate(`document.querySelector('nav a[href^="${path}"]').click()`);
+   await evaluate(`document.querySelector('nav a[href^="${path.split('?')[0]}"]').click()`);
    await settled(`!!document.querySelector(${JSON.stringify(selector)})`);
    if(path==='/runs'){await evaluate(`document.querySelector('.ltab.all').click()`);await settled(`new URLSearchParams(location.search).get('view')==='all'&&!!document.querySelector('.runs a.row')`);}
+   if(path==='/repos?view=all') {
+    await evaluate(`document.querySelector('.ltab.all').click()`);
+    await settled(`!!document.querySelector('.ltab.all[aria-current="page"]')&&!!document.querySelector('.repos a.row')`);
+   }
   };
   const issuesMatch=async upstream=>{await evaluate(`document.querySelector('.ltab.all').click()`);await settled(`!!document.querySelector('.ltab.all[aria-current="page"]')&&!!document.querySelector('.issues a.row')`);check(await evaluate(`(()=>{const places=Array.from(document.querySelectorAll('.issues a.row .place')).map(node=>node.title);const ids=Array.from(document.querySelectorAll('.issues a.row')).map(row=>Number(row.dataset.key)),expected=Array.from({length:72},(_,i)=>i+1).filter(id=>id%9!==3&&(id%5===4||('${upstream}'==='mirror'?id%5===2:id%5!==2))).reverse().slice(0,50);return JSON.stringify(ids)===JSON.stringify(expected)&&places.some(place=>place.startsWith('${upstream}/'))&&places.every(place=>place==='—'||place.startsWith('${upstream}/'));})()`),'issues did not use the global upstream choice');};
   await ready('/runs?upstreams=*','.runs a.row');
@@ -182,8 +186,9 @@ export async function upstreams(client) {
   await client.loaded('/runs?upstreams=origin&view=all','.runs a.row');
   check(await evaluate(`document.querySelectorAll('.runs a.row').length===3`),'URL did not override browser storage');
   const target=await evaluate(`document.querySelector('nav a[href^="/repos"]').getAttribute('href')`);
-  check(target==='/repos?view=all&upstreams=origin','navigation link lost URL scope '+target);
-  await evaluate(`document.querySelector('nav a[href^="/repos"]').click()`);await settled(`document.querySelectorAll('.repos a.row').length===2`);
+  check(target==='/repos?upstreams=origin','navigation link lost URL scope '+target);
+  await evaluate(`document.querySelector('nav a[href^="/repos"]').click()`);await settled(`!!document.querySelector('.repos a.row')`);
+  await evaluate(`document.querySelector('.ltab.all').click()`);await settled(`document.querySelectorAll('.repos a.row').length===2`);
   await evaluate(`chooseUpstreams(['mirror'])`);await settled(`document.querySelectorAll('.repos a.row').length===1`);
   await evaluate(`history.back()`);await settled(`document.querySelectorAll('.repos a.row').length===2`);
   check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='origin'`),'back did not restore URL selection');
@@ -206,7 +211,7 @@ export async function upstreams(client) {
   check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='mirror'&&document.querySelectorAll('.repos a.row').length===1`),'unqualified entry did not resolve the saved choice');
   for(const path of [copied.page,...copied.links.filter(path=>/^\/(runs|repos|issues|status)\?/.test(path)),copied.run]) {
    await evaluate(`localStorage.setItem('oberth.upstreams','mirror')`);
-   await client.loaded(path,path.startsWith('/runs/')?'.run-head .run-summary':path.startsWith('/runs?')?'.runs a.row':path.startsWith('/repos?view=all')?'.repos a.row':path.startsWith('/issues')?'.issues a.row':'.server-facts');
+   await client.loaded(path,path.startsWith('/runs/')?'.run-head .run-summary':path.startsWith('/runs?')?'.runs a.row':path.startsWith('/repos?')?'.repos a.row':path.startsWith('/issues')?'.issues a.row':'.server-facts');
    await settled(`document.querySelector('#upstream-toggle').textContent==='Upstreams: all'`);
    check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='*'&&localStorage.getItem('oberth.upstreams')==='*'&&Array.from(document.querySelectorAll('#upstream-options input')).every(input=>input.checked)`),'copied All link replayed a later saved subset '+path);
   }
