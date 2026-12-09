@@ -170,8 +170,8 @@ function assertAllowlist(text,names=Object.keys(selections)) {
 test('allowlist stays sorted with one name per line',()=>assertAllowlist(source));
 test('two branches adding different checks merge cleanly and both names dispatch',async()=>{
  const directory=await mkdtemp(join(tmpdir(),'browser-check-merge-'));
- const env={...process.env,GIT_AUTHOR_NAME:'dima',GIT_AUTHOR_EMAIL:'yellowmegaman@gmail.com',
-  GIT_COMMITTER_NAME:'dima',GIT_COMMITTER_EMAIL:'yellowmegaman@gmail.com'};
+ const env={...process.env,GIT_AUTHOR_NAME:'Browser Check Fixture',GIT_AUTHOR_EMAIL:'fixture@example.invalid',
+  GIT_COMMITTER_NAME:'Browser Check Fixture',GIT_COMMITTER_EMAIL:'fixture@example.invalid'};
  const git=(...args)=>execFileSync('git',['-C',directory,...args],{env,encoding:'utf8'}).trim();
  try {
   git('init','-q');
