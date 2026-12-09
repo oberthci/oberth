@@ -77,18 +77,22 @@ func copyIssueLeases(ctx context.Context, tx *sql.Tx, after int64) (int64, int, 
 }
 
 func readIssueLease(ctx context.Context, tx *sql.Tx, v *model.Issue) error {
-	v.Lock, v.LastWorker = nil, nil
-	var raw string
+	var raw sql.NullString
 	var released bool
 	err := tx.QueryRowContext(ctx, `SELECT value,released FROM issue_leases WHERE issue_id=?`, v.ID).Scan(&raw, &released)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return databaseError(err)
 	}
+	return decodeIssueLease(v, raw, released)
+}
+
+func decodeIssueLease(v *model.Issue, raw sql.NullString, released bool) error {
+	v.Lock, v.LastWorker = nil, nil
+	if !raw.Valid {
+		return nil
+	}
 	var lock model.IssueLock
-	if err = json.Unmarshal([]byte(raw), &lock); err != nil {
+	if err := json.Unmarshal([]byte(raw.String), &lock); err != nil {
 		return refuse(corrupt, err)
 	}
 	if v.State == model.IssueClosed && lock.EndedAt == nil {
@@ -107,16 +111,15 @@ func (s *Store) saveIssueLease(ctx context.Context, tx *sql.Tx, issue model.Issu
 	if lock == nil {
 		lock, released = issue.LastWorker, true
 	}
-	var err error
+	// Release retains LastWorker; issue deletion cascades to the lease record.
 	if lock == nil {
-		_, err = tx.ExecContext(ctx, `DELETE FROM issue_leases WHERE issue_id=?`, issue.ID)
-	} else {
-		_, err = tx.ExecContext(ctx, `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?) ON CONFLICT(issue_id) DO UPDATE SET value=excluded.value,released=excluded.released,observed=excluded.observed`, issue.ID, encode(lock), released, issue.State == model.IssueOpen && (!released || issue.WorkStatus == model.IssueActive))
+		return nil
 	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?) ON CONFLICT(issue_id) DO UPDATE SET value=excluded.value,released=excluded.released,observed=excluded.observed`, issue.ID, encode(lock), released, issue.State == model.IssueOpen && (!released || issue.WorkStatus == model.IssueActive))
 	if err != nil {
 		return databaseError(err)
 	}
-	s.noteIssueWrite(issue.ID)
+	// Lease changes leave authored issue facts intact; only their audit head advances.
 	s.noteChange(stateport.Change{Repository: issue.Repo, Upstream: issue.Upstream})
 	return nil
 }

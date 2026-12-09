@@ -53,14 +53,16 @@ func (s *Store) CreateIssue(ctx context.Context, action stateport.Action, issue 
 
 func readIssue(ctx context.Context, tx *sql.Tx, id int64) (model.Issue, error) {
 	var body string
-	if err := tx.QueryRowContext(ctx, `SELECT value FROM issues WHERE id=?`, id).Scan(&body); err != nil {
+	var lease sql.NullString
+	var released bool
+	if err := tx.QueryRowContext(ctx, `SELECT i.value,l.value,coalesce(l.released,0) FROM issues i LEFT JOIN issue_leases l ON l.issue_id=i.id WHERE i.id=?`, id).Scan(&body, &lease, &released); err != nil {
 		return model.Issue{}, databaseError(err)
 	}
 	var issue model.Issue
 	if err := json.Unmarshal([]byte(body), &issue); err != nil {
 		return issue, refuse(corrupt, err)
 	}
-	err := readIssueLease(ctx, tx, &issue)
+	err := decodeIssueLease(&issue, lease, released)
 	return issue, err
 }
 

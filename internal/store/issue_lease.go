@@ -220,7 +220,6 @@ func (s *Store) renewIssueLease(ctx context.Context, tx *sql.Tx, issue model.Iss
 		if _, err := tx.ExecContext(ctx, `UPDATE issue_leases SET value=json_set(value,'$.expires_at',?,'$.lease_session',?) WHERE issue_id=?`, issue.Lock.ExpiresAt.UTC().Format(time.RFC3339Nano), issue.Lock.SessionRef, id); err != nil {
 			return databaseError(err)
 		}
-		s.noteIssueWrite(id)
 	}
 	return nil
 }

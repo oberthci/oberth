@@ -124,6 +124,9 @@ func (s *Store) commitWrite(ctx context.Context, tx *sql.Tx) error {
 	if audit[1] != 0 {
 		c.audit = audit[1]
 	}
+	if len(ids) == 0 {
+		return nil
+	}
 	touched := map[int64]bool{}
 	for _, id := range ids {
 		touched[id] = true
