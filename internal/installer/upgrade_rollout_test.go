@@ -24,14 +24,15 @@ func rolloutMaintenanceFixture(t *testing.T) (fixture, installer.Maintenance) {
 
 func serverRolloutFixture(t *testing.T, f fixture, seconds int32) *appsv1.Deployment {
 	t.Helper()
-	d, err := f.client.AppsV1().Deployments("oberth").Create(t.Context(), &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: "oberth", Namespace: "oberth", Generation: 2},
-		Spec:       appsv1.DeploymentSpec{ProgressDeadlineSeconds: &seconds},
-		Status:     appsv1.DeploymentStatus{ObservedGeneration: 2, Conditions: []appsv1.DeploymentCondition{{Type: appsv1.DeploymentProgressing, Status: corev1.ConditionTrue, Reason: "ReplicaSetUpdated", LastUpdateTime: metav1.NewTime(f.engine.Now())}}},
-	}, metav1.CreateOptions{})
+	d, err := f.client.AppsV1().Deployments("oberth").Get(t.Context(), "oberth", metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	d.Generation = 2
+	d.Spec.ProgressDeadlineSeconds = &seconds
+	d.Status.ObservedGeneration = 2
+	d.Status.Conditions = []appsv1.DeploymentCondition{{Type: appsv1.DeploymentProgressing, Status: corev1.ConditionTrue, Reason: "ReplicaSetUpdated", LastUpdateTime: metav1.NewTime(f.engine.Now())}}
+	setRolloutState(t, f, d)
 	return d
 }
 
@@ -351,6 +352,8 @@ func delayedRolloutEndpoint(t *testing.T, f fixture, d *appsv1.Deployment, mode 
 			setRolloutState(t, f, d)
 		}
 		if elapsed >= rolloutEndpointDelay(mode) {
+			d.Status.ObservedGeneration = d.Generation
+			setRolloutState(t, f, d)
 			return nil
 		}
 		return installer.NewProblem("tls", ctx.Err(), "transient rollout response")

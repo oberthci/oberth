@@ -19,7 +19,7 @@ func (e *Engine) waitReady(ctx context.Context, p Profile, previousURL string, r
 			return err
 		}
 		probeContext, cancel := rolloutContext(ctx, rollout)
-		err := e.probeReady(probeContext, p)
+		err := e.probeRollout(probeContext, p, rollout)
 		cancel()
 		if err := e.checkRolloutDeadline(ctx, rollout); err != nil {
 			return err
@@ -93,4 +93,14 @@ func pauseReady(ctx context.Context) error {
 	case <-timer.C:
 		return nil
 	}
+}
+
+func (e *Engine) probeRollout(ctx context.Context, p Profile, rollout *serverRollout) error {
+	if err := e.probeReady(ctx, p); err != nil {
+		return err
+	}
+	if rollout == nil {
+		return nil
+	}
+	return e.checkServerImage(ctx, rollout.namespace, rollout.imageDigest)
 }

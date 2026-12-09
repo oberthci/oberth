@@ -192,7 +192,8 @@ func (e *Engine) finish(ctx context.Context, p *Plan, profile Profile, progress 
 	limit := e.waitLimit()
 	var rollout *serverRollout
 	if p.minimumSchema > 0 {
-		rollout = &serverRollout{namespace: p.choices.Namespace, started: e.Now()}
+		digest, _ := p.release.chart.Values["imageDigest"].(string)
+		rollout = &serverRollout{namespace: p.choices.Namespace, imageDigest: digest, started: e.Now()}
 	}
 	reason := Phase(fmt.Sprintf("%s (up to %.0f s)", Waiting, math.Ceil(limit.Seconds())))
 	if rollout != nil {

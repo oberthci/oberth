@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,6 +38,13 @@ func interruptedCrossSchemaFixture(t *testing.T) (fixture, installer.Maintenance
 	t.Helper()
 	f, maintenance := maintenanceFixture(t)
 	target := loadFixture(t, releaseFor(t, "v0.30.25", 2))
+	maintenance.ReleaseFiles = func(ctx context.Context, version string) (fs.FS, error) {
+		schema := 1
+		if version == target.Version() {
+			schema = 2
+		}
+		return releaseFor(t, version, schema).files, ctx.Err()
+	}
 	plan, err := maintenance.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)

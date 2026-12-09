@@ -43,6 +43,7 @@ func setup(t *testing.T) fixture {
 	t.Helper()
 	client := kfake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: "cluster-one"}})
 	fake.Network(client)
+	fake.Server(client, "oberth", "registry.example/oberth@sha256:"+strings.Repeat("b", 64))
 	fake.DryRunServices(client)
 	client.Discovery().(*discoveryfake.FakeDiscovery).FakedServerVersion = &version.Info{GitVersion: "v1.30.0"}
 	dir := t.TempDir()

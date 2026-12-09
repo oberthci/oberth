@@ -13,17 +13,22 @@ import (
 
 // serverRollout follows the Deployment controller's progress deadline during an upgrade.
 type serverRollout struct {
-	namespace string
-	started   time.Time
-	deadline  time.Time
+	namespace   string
+	imageDigest string
+	started     time.Time
+	deadline    time.Time
 }
 
 func (e *Engine) checkServerRollout(ctx context.Context, r *serverRollout) error {
 	if r == nil {
 		return nil
 	}
-	r.deadline = time.Time{}
-	d, err := e.Cluster.Client.AppsV1().Deployments(r.namespace).Get(ctx, "oberth", metav1.GetOptions{})
+	read, cancel := rolloutContext(ctx, r)
+	defer cancel()
+	d, err := e.Cluster.Client.AppsV1().Deployments(r.namespace).Get(read, "oberth", metav1.GetOptions{})
+	if err != nil && ctx.Err() == nil && r.expired(e.Now()) {
+		return serverRolloutDeadline()
+	}
 	if apierrors.IsNotFound(err) {
 		// The chart may not have created the Deployment yet.
 		return nil
@@ -36,12 +41,13 @@ func (e *Engine) checkServerRollout(ctx context.Context, r *serverRollout) error
 		return err
 	}
 	if d.Spec.Paused || d.Spec.ProgressDeadlineSeconds == nil || progress.IsZero() {
+		r.deadline = time.Time{}
 		// Inactive time does not consume the next progress window.
 		r.started = e.Now()
 		return nil
 	}
 	r.deadline = progress.Add(time.Duration(*d.Spec.ProgressDeadlineSeconds) * time.Second)
-	if !e.Now().Before(r.deadline) {
+	if r.expired(e.Now()) {
 		return serverRolloutDeadline()
 	}
 	return nil
@@ -80,8 +86,12 @@ func deploymentProgress(d *appsv1.Deployment, started time.Time) (time.Time, err
 }
 
 func (e *Engine) checkRolloutDeadline(ctx context.Context, r *serverRollout) error {
-	if r == nil || r.deadline.IsZero() || e.Now().Before(r.deadline) {
+	if r == nil || !r.expired(e.Now()) {
 		return nil
 	}
 	return e.checkServerRollout(ctx, r)
+}
+
+func (r *serverRollout) expired(now time.Time) bool {
+	return r != nil && !r.deadline.IsZero() && !now.Before(r.deadline)
 }

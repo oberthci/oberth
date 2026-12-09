@@ -40,8 +40,8 @@ func (m Maintenance) validateRecordedUpgrade(ctx context.Context, r Record) erro
 	return nil
 }
 
-// A successful version-bound readiness check permits completing a timed-out upgrade.
-func (m Maintenance) confirmReadyTarget(ctx context.Context, r Record) (stateport.Options, error) {
+// Verified endpoint and signed image evidence permit completing a timed-out upgrade.
+func (m Maintenance) confirmReadyTarget(ctx context.Context, r Record, target Release) (stateport.Options, error) {
 	if err := m.validateRecordedUpgrade(ctx, r); err != nil {
 		return stateport.Options{}, err
 	}
@@ -57,6 +57,9 @@ func (m Maintenance) confirmReadyTarget(ctx context.Context, r Record) (statepor
 			recovery.Detail += "\n" + refusal.Detail
 			return stateport.Options{}, recovery
 		}
+		return stateport.Options{}, m.completionRefusal("repair-schema", err, r)
+	}
+	if err := m.confirmTargetImage(ctx, r, target); err != nil {
 		return stateport.Options{}, m.completionRefusal("repair-schema", err, r)
 	}
 	options := r.Options
@@ -172,7 +175,7 @@ func (m Maintenance) completeUpgrade(ctx context.Context, p *UpgradePlan) (Resul
 	if _, err := m.Engine.revalidate(ctx, p.Plan); err != nil {
 		return Result{}, err
 	}
-	if _, err := m.confirmReadyTarget(ctx, *p.complete); err != nil {
+	if _, err := m.confirmReadyTarget(ctx, *p.complete, p.Plan.release); err != nil {
 		return Result{}, err
 	}
 	if err := m.Engine.storeReady(ctx, p.Plan); err != nil {
@@ -198,7 +201,7 @@ func (m *Maintenance) selectCompletedUpgrade(ctx context.Context, target Release
 	if target.Version() == r.TargetVersion && target.schema() != r.TargetSchema {
 		return nil, problem("repair-release", nil)
 	}
-	options, err := m.confirmReadyTarget(ctx, r)
+	options, err := m.confirmReadyTarget(ctx, r, target)
 	if err != nil {
 		return nil, err
 	}
