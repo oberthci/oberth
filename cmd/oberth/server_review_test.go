@@ -95,7 +95,6 @@ func TestServerShutdownContract(t *testing.T) {
 }
 
 func TestServeReportsStartAndSSHFailures(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		run  func(*testing.T)

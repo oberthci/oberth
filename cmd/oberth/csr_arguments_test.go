@@ -191,7 +191,6 @@ func TestReviewCSRFileRejectsSkippedPrefix(t *testing.T) {
 }
 
 func TestReviewCSRFileRejectsFIFO(t *testing.T) {
-	t.Parallel()
 	if path := os.Getenv("OBERTH_REVIEW_CSR_FIFO"); path != "" {
 		if _, err := readCSRFile(path); err == nil {
 			t.Fatal("FIFO accepted")
@@ -216,7 +215,6 @@ func TestReviewCSRFileRejectsFIFO(t *testing.T) {
 }
 
 func TestCSRFileRefusesBufferedFIFO(t *testing.T) {
-	t.Parallel()
 	if path := os.Getenv("OBERTH_TEST_CSR_STREAM"); path != "" {
 		assertCSRFileSourceRefused(t, path)
 		return
