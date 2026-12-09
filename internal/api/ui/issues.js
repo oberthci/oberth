@@ -84,14 +84,15 @@ function issuesScreen(view, id) {
 }
 function issueScreen(view, id) {
  const signal = view.controller.signal, region = h("div", {class: "issue"});
+ let painted = false;
  main.append(h("a", {class: "back", href: "/issues" + location.search}, "< Issues"), region);
  view.read = async () => {
   const issue = await readWorkspaceIssue(id, signal);
   if (signal.aborted) return;
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
   const now = Date.now(), query = new URLSearchParams(location.search), tab = ["activity", "description", "runs"].includes(query.get("tab")) ? query.get("tab") : "activity";
-  // The Runs tab rows are content: read them before the paint, so a failed read keeps the previous paint whole.
-  const runsPage = tab === "runs" && issue.repo && issue.branch ? await get("/api/runs?" + params({repo: issue.repo, ref: issue.branch, limit: 50, before: query.get("run_before")}), signal) : null;
+  let runsError;
+  const runsPage = tab === "runs" && issue.repo && issue.branch ? await get("/api/runs?" + params({repo: issue.repo, ref: issue.branch, limit: 50, before: query.get("run_before")}), signal).catch(error => { if (painted) throw error; runsError = error; return null; }) : null;
   if (signal.aborted) return;
   view.jumpData = {choice: issueChoice(query), page: {issues: [issue], milestones: []}};
   const milestoneValue = h("span", {}, issue.milestone ? h("a", {href: "/issues?milestone=" + issue.milestone}, "Milestone #" + issue.milestone) : "none");
@@ -107,6 +108,7 @@ function issueScreen(view, id) {
   const body = h("div", {class: "issue-tab-body"});
   if (tab === "description") body.append(fields, h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
   else if (tab === "activity") body.append(...(issue.activityRows.length ? issueActivity(issue) : [empty(["No activity in the last 6 hours."])]));
+  else if (runsError) { /* Keep the issue facts; redraw shows the failed read in the notice. */ }
   else if (!runsPage) body.append(empty(["No repository branch is linked to this issue."]));
   else body.append(h("div", {class: "issue-runs"}, h("div", {class: "row head"}, ["Status", "Branch", "Started", "Message"].map(word => h("span", {}, word))),
    runsPage.runs.length ? runsPage.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id)}, state(run.status, run.display_reason),
@@ -120,12 +122,14 @@ function issueScreen(view, id) {
      pageFact("Holder", issue.lock ? agentCell(workspaceAgent(issue.lock)) : "none"),
      pageFact("Created", h("time", {datetime: issue.created_at, title: fullTime(issue.created_at)}, time(issue.created_at))), pageFact("Updated", h("time", {datetime: issue.updated_at, title: fullTime(issue.updated_at)}, time(issue.updated_at)))])),
    h("p", {class: "issue-meta muted"}, (issue.kind === "ci" ? "CI" : issue.kind) + " · " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")));
+  painted = true;
   const metadata = issue.milestone ? readIssuePage({limit: 1}, signal, true).then(workspace => {
    if (signal.aborted) return;
    view.jumpData.page.milestones = workspace.milestones;
    context(workspace);
   }).catch(() => {}) : null;
   await metadata;
+  if (runsError) throw runsError;
  };
 }
 

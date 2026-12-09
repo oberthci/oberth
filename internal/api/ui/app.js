@@ -165,7 +165,7 @@ async function redraw(view, spaced) {
   while (view.dirty && !signal.aborted) {
    if (signal.aborted || document.hidden) return false;
    const immediate = view.urgent; view.urgent = false; view.dirty = false;
-   await view.read();
+   await view.read(); view.readSucceeded = true;
    view.readError?.remove(); view.liveError?.remove();
    if (spaced && !immediate && !view.urgent) {
     const pause = view.readPause = new AbortController(), stop = () => pause.abort();
@@ -177,7 +177,7 @@ async function redraw(view, spaced) {
   }
   if (view.actionAccepted && !signal.aborted) releaseActions(view);
   return !signal.aborted;
- } catch (error) { if (!signal.aborted && !trouble(error)) view.readError = showError(error); return false; }
+ } catch (error) { if (!signal.aborted && (!view.readSucceeded || !trouble(error))) view.readError = showError(error); return false; }
 }
 function waitRetry(milliseconds, signal) {
  return new Promise(resolve => {
@@ -197,7 +197,7 @@ async function live(view) {
   while (!signal.aborted) {
    try {
     const page = await call("events_wait", {...view.filter, after_id: view.cursor, timeout_s: 25, limit: 200}, signal);
-    view.cursor = page.next_after_id; view.liveError?.remove(); view.readError?.remove();
+    view.cursor = page.next_after_id; view.liveError?.remove();
     if (page.events.length || page.gap) {
      if (!signal.aborted) refresh(view, !page.gap && !page.events.some(event => event.kind === "run.finished"));
     }

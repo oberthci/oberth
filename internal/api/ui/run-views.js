@@ -4,6 +4,7 @@ const countRuns = counts => ["queued", "running", "failed", "passed", "cancelled
 const runViewCount = (counts, key) => key === "running" ? (counts.queued || 0) + (counts.running || 0) : key === "held" ? counts.held || 0 : key === "all" ? countRuns(counts) : counts[key] || 0;
 function runViewURL(query, patch = {}) { return "/runs?" + params({...Object.fromEntries(query), before: null, ...patch}); }
 async function runsScreen(view) {
+ let painted = false;
  const query = new URLSearchParams(location.search), signal = view.controller.signal;
  const tabs = h("div"), rows = h("div", {class: "runs"}), scope = h("div", {class: "run-scope"});
  const side = h("aside", {class: "milestones run-side", "aria-label": "Repositories"});
@@ -23,21 +24,21 @@ async function runsScreen(view) {
   const key = query.get("view") || (executing ? "running" : held.held ? "held" : "all");
   const current = runViews.some(([name]) => name === key) ? key : "all";
   const counts = {...all, queued: 0, running: executing, failed: today.failed, passed: today.passed, held: held.held};
+  let listError;
   const page = await upstreamRuns({limit: 50, repo: base.repo, ref: base.ref, before: query.get("before"),
    view: ["running", "held"].includes(current) ? current : null,
    status: ["failed", "passed"].includes(current) ? current : null,
-   since: ["failed", "passed"].includes(current) ? since : null}, signal);
+   since: ["failed", "passed"].includes(current) ? since : null}, signal).catch(error => { if (painted) throw error; listError = error; return null; });
   if (signal.aborted) return;
-  // Paint only after every read has answered: a failed read keeps the last whole
-  // paint (tabs, rows and side together) and the error shows in the notice.
+  // After the first paint, a failed read keeps tabs, rows and side together.
   replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? all : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views")]);
   replace(scope, ["repo", "ref"].filter(name => query.get(name)).map(name => h("span", {}, query.get(name) + " · ", h("a", {href: runViewURL(query, {[name]: null})}, "Show all"))));
-  view.jumpData = {runs: page.runs};
+  view.jumpData = {runs: page?.runs || []};
   const labels = shortNames(repos.repositories.map(repo => repo.repo));
-  replace(rows, page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["STATUS", "REPOSITORY", "BRANCH", "STARTED", "MESSAGE"].map(word => h("span", {}, word))),
+  replace(rows, !page ? [] : page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["STATUS", "REPOSITORY", "BRANCH", "STARTED", "MESSAGE"].map(word => h("span", {}, word))),
    ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id, "aria-label": [run.status, run.repo, refName(run.ref), runMessage(run)].filter(Boolean).join(" · ")}, state(run.status, run.display_reason),
     h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo), h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), runMessageCell(run)))] : [empty(copy.filteredRuns)]);
-  if (page.next_cursor) rows.append(h("a", {class: "pager", href: runViewURL(query, {view: current, before: page.next_cursor})}, "Older runs"));
+  if (page?.next_cursor) rows.append(h("a", {class: "pager", href: runViewURL(query, {view: current, before: page.next_cursor})}, "Older runs"));
   const groups = current === "held" ? held.repositories : ["failed", "passed"].includes(current) ? today.repositories : all.repositories;
   const heldByRepo = new Map((held.repositories || []).map(group => [group.repo, group.counts]));
   const hits = new Map((groups || []).map(group => [group.repo, current === "held" ? countRuns(group.counts) : Math.max(0, runViewCount(group.counts, current) - (current === "running" ? runViewCount(heldByRepo.get(group.repo) || {}, "running") : 0))]));
@@ -46,6 +47,8 @@ async function runsScreen(view) {
   const repoRow = repo => h("a", {class: "row ms-row", href: runViewURL(query, {view: current, repo: query.get("repo") === repo.repo ? null : repo.repo}), "aria-current": query.get("repo") === repo.repo ? "true" : null, title: repo.repo},
    h("span", {class: "ms-name"}, labels.get(repo.repo)), h("span", {class: "ms-count"}, number(hits.get(repo.repo) || 0)), recentRuns(repo.recent_runs || []));
   replace(side, [h("div", {class: "row ms-title"}, "Repositories"), ...active.map(repoRow), ...(quiet.length ? [h("details", {}, h("summary", {}, number(quiet.length) + " other repositories"), quiet.map(repoRow))] : [])]);
+  painted = true;
+  if (listError) throw listError;
  };
 }
 function runFacts(run, actions) {
