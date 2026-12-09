@@ -139,10 +139,9 @@ func offlineInstallEngine(t *testing.T, base string) (*installer.Engine, *chartf
 	})
 	kube := kubefake.NewClientset(&core.Namespace{ObjectMeta: meta.ObjectMeta{Name: "kube-system", UID: "install-command-cluster"}})
 	chartfake.Network(kube)
-	chartfake.Server(kube, "oberth", "registry.example/oberth@sha256:"+strings.Repeat("b", 64))
 	chartfake.DryRunServices(kube)
 	kube.Discovery().(*discoveryfake.FakeDiscovery).FakedServerVersion = &kversion.Info{GitVersion: "v1.30.0"}
-	charts := &chartfake.Chart{}
+	charts := &chartfake.Chart{Client: kube}
 	config := &rest.Config{Host: "https://cluster.oberth.ci:6443"}
 	config.WrapTransport = func(http.RoundTripper) http.RoundTripper {
 		return testTransport(func(*http.Request) (*http.Response, error) {

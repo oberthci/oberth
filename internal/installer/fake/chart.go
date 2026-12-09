@@ -8,10 +8,12 @@ import (
 	"errors"
 
 	"github.com/oberthci/oberth/internal/installer"
+	kubefake "k8s.io/client-go/kubernetes/fake"
 )
 
 // Chart records public requests and can inject a lost apply reply.
 type Chart struct {
+	Client            *kubefake.Clientset
 	History           installer.History
 	Previews, Applies []installer.ChartRequest
 	Fail              error
@@ -62,5 +64,8 @@ func (c *Chart) Apply(ctx context.Context, r installer.ChartRequest) error {
 		Values:     r.Values,
 	}}
 	c.History.Latest = c.History.Deployed
+	if err := c.applyServer(ctx, r); err != nil {
+		return err
+	}
 	return c.Fail
 }

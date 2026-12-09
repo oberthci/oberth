@@ -1,8 +1,11 @@
 package fake
 
 import (
+	"context"
+	"github.com/oberthci/oberth/internal/installer"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	kubefake "k8s.io/client-go/kubernetes/fake"
@@ -25,4 +28,19 @@ func Server(client *kubefake.Clientset, namespace, image string) {
 			panic(err)
 		}
 	}
+}
+
+// A verified fake chart apply supplies a ready server only when a test has not
+// already supplied native rollout state. Fresh local-install fixtures stay empty.
+func (c *Chart) applyServer(ctx context.Context, r installer.ChartRequest) error {
+	if c.Client != nil && !r.Local {
+		if _, err := c.Client.AppsV1().Deployments(r.Namespace).Get(ctx, "oberth", metav1.GetOptions{}); apierrors.IsNotFound(err) {
+			repository, _ := r.Chart.Values["imageRepository"].(string)
+			digest, _ := r.Chart.Values["imageDigest"].(string)
+			Server(c.Client, r.Namespace, repository+"@"+digest)
+		} else if err != nil {
+			return err
+		}
+	}
+	return nil
 }

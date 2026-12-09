@@ -43,7 +43,6 @@ func setup(t *testing.T) fixture {
 	t.Helper()
 	client := kfake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: "cluster-one"}})
 	fake.Network(client)
-	fake.Server(client, "oberth", "registry.example/oberth@sha256:"+strings.Repeat("b", 64))
 	fake.DryRunServices(client)
 	client.Discovery().(*discoveryfake.FakeDiscovery).FakedServerVersion = &version.Info{GitVersion: "v1.30.0"}
 	dir := t.TempDir()
@@ -63,7 +62,7 @@ func setup(t *testing.T) fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	charts := &fake.Chart{}
+	charts := &fake.Chart{Client: client}
 	e := &installer.Engine{Definitions: &fake.Definitions{}, Cluster: kubeconfig.Target{Context: "test", Config: &rest.Config{Host: "https://cluster.oberth.ci:6443"}, Client: client}, Charts: charts, Credentials: credentials, Random: rand.Reader, Now: func() time.Time { return time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC) }, CheckEndpoint: func(context.Context, installer.Profile) error { return nil }}
 	backend := &storefake.Store{}
 	e.Finalizers = func(context.Context, installer.FinalizerScope) error { return nil }

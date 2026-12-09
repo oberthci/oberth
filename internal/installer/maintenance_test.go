@@ -38,6 +38,7 @@ func maintenanceFromFixture(t *testing.T, f fixture) (fixture, installer.Mainten
 	f.charts.History.Latest = f.charts.History.Deployed
 	setInstalledMetadata(t, f, "local", 1)
 	f.release = loadFixture(t, releaseFixture(t))
+	fake.Server(f.client, "oberth", "registry.example/oberth@sha256:"+strings.Repeat("b", 64))
 	source, options := backupFixture(t)
 	return f, installer.Maintenance{Engine: f.engine, Source: source, Options: options, AuthorityGrants: emptyAuthorityGrants, ReleaseFiles: func(ctx context.Context, version string) (fs.FS, error) {
 		return releaseFor(t, version, 1).files, ctx.Err()
