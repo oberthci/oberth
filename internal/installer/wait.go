@@ -9,32 +9,47 @@ import (
 // ReadinessTimeout matches the server startup probe allowance for migration.
 const ReadinessTimeout = 30 * time.Minute
 
-func (e *Engine) waitReady(ctx context.Context, p Profile, previousURL string) error {
+func (e *Engine) waitReady(ctx context.Context, p Profile, previousURL string, rollout *serverRollout) error {
 	var last error
 	for {
 		if err := ctx.Err(); err != nil {
 			return readinessFailure(err, last)
 		}
-		err := e.probeReady(ctx, p)
+		if err := e.checkServerRollout(ctx, rollout); err != nil {
+			return err
+		}
+		probeContext, cancel := rolloutContext(ctx, rollout)
+		err := e.probeReady(probeContext, p)
+		cancel()
+		if err := e.checkRolloutDeadline(ctx, rollout); err != nil {
+			return err
+		}
 		last = err
 		// A connection attempt can time out while the rollout still has time.
-		// Only the readiness context owns the command's deadline.
+		// The readiness context and native rollout progress bound the wait.
 		if ctx.Err() != nil {
 			return readinessFailure(ctx.Err(), last)
 		}
 		if err == nil {
 			return nil
 		}
-		if !e.rolloutPending(err, p, previousURL) {
+		if !e.rolloutPending(err, p, previousURL, rollout != nil) {
 			return err
 		}
-		if err = e.pause(ctx); err != nil {
+		pauseContext, cancel := rolloutContext(ctx, rollout)
+		err = e.pause(pauseContext)
+		expired := pauseContext.Err() != nil && ctx.Err() == nil
+		cancel()
+		if expired {
+			continue
+		}
+		if err != nil {
 			return readinessFailure(err, last)
 		}
 	}
 }
 
-func (e *Engine) rolloutPending(err error, p Profile, previousURL string) bool {
+func (e *Engine) rolloutPending(err error, p Profile, previousURL string, upgrading bool) bool {
 	var refusal *Problem
 	if !errors.As(err, &refusal) {
 		return false
@@ -43,7 +58,7 @@ func (e *Engine) rolloutPending(err error, p Profile, previousURL string) bool {
 	case "starting", "connect", "ready-version":
 		return true
 	case "tls":
-		return e.previousServerCertificate(err, p, previousURL)
+		return upgrading || e.previousServerCertificate(err, p, previousURL)
 	}
 	return false
 }

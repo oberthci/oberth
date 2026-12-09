@@ -94,7 +94,7 @@ func (e *Engine) finishRestore(ctx context.Context, p *Plan, profile Profile, sc
 	if err = e.Charts.Apply(ctx, p.request); err != nil {
 		return Result{}, restoreApplyProblem()
 	}
-	if err = e.waitReady(ctx, profile, ""); err != nil {
+	if err = e.waitReady(ctx, profile, "", nil); err != nil {
 		return Result{}, err
 	}
 	profile.Ready, profile.BootstrapPending = true, false

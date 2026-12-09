@@ -21,7 +21,7 @@ func TestUpgradeAnnouncesWaitingBeforeProbingOnce(t *testing.T) {
 	var out bytes.Buffer
 	checks := 0
 	f.session.engine.CheckEndpoint = func(context.Context, installer.Profile) error {
-		if strings.Count(out.String(), "waiting for server (up to 1800 s)\n") != 1 {
+		if strings.Count(out.String(), "waiting for server rollout\n") != 1 {
 			t.Fatal("waiting was not printed exactly once before probing", out.String())
 		}
 		checks++
@@ -30,7 +30,12 @@ func TestUpgradeAnnouncesWaitingBeforeProbingOnce(t *testing.T) {
 		}
 		return installer.NewProblem("tls", nil, "")
 	}
-	f.session.engine.Pause = func(context.Context) error { return nil }
+	f.session.engine.Pause = func(context.Context) error {
+		if checks == 3 {
+			return context.DeadlineExceeded
+		}
+		return nil
+	}
 	err := f.session.applyUpgrade(t.Context(), plan, upgradeApplication{
 		maintenance: installer.Maintenance{Engine: f.session.engine, Options: f.session.options},
 		in:          strings.NewReader(""), out: &out,

@@ -190,13 +190,20 @@ func (e *Engine) finish(ctx context.Context, p *Plan, profile Profile, progress 
 		return err
 	}
 	limit := e.waitLimit()
+	var rollout *serverRollout
+	if p.minimumSchema > 0 {
+		rollout = &serverRollout{namespace: p.choices.Namespace, started: e.Now()}
+	}
 	reason := Phase(fmt.Sprintf("%s (up to %.0f s)", Waiting, math.Ceil(limit.Seconds())))
+	if rollout != nil {
+		reason = Phase("waiting for server rollout")
+	}
 	if err := emit(progress, reason); err != nil {
 		return err
 	}
 	waiting, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	if err := e.waitReady(waiting, profile, p.previous.ServerURL); err != nil {
+	if err := e.waitReady(waiting, profile, p.previous.ServerURL, rollout); err != nil {
 		return err
 	}
 	// A changed controller is ready only when no Pod of the earlier one serves.
