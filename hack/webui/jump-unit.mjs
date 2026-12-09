@@ -39,3 +39,15 @@ test('search switches to all open and remembers the prior view across edits',()=
  }
  view.jumpData.choice.view='all';
 });
+
+
+test('exact numeric jump survives crowded milestones and labels',()=>{
+ const crowded={jumpData:{choice:view.jumpData.choice,page:{milestones:Array.from({length:9},(_,i)=>({id:1000+i,title:'12 phase '+i})),issues:[{id:999,labels:['12 ready']}]}}};
+ for(const q of ['#12','12']){
+  const found=JSON.parse(JSON.stringify(box.jumpSuggestions(q,crowded,'issues')));
+  assert.equal(found[0].kind,'issue','exact numeric jump must precede competing suggestions');
+  assert.equal(found[0].href,'/issues/12'+box.location.search);
+  assert.equal(found.length,8);assert.equal(found.at(-1).kind,'search');
+ }
+ for(const page of ['runs','repos','status'])assert.equal(box.jumpSuggestions('12',crowded,page).some(o=>o.kind==='issue'),false);
+});

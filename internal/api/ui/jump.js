@@ -10,7 +10,7 @@ function jumpSuggestions(text, view, pageName) {
   for (const [key, title] of issueViews) add(title, "view", issueViewURL(choice, {view: key, state: null, work_status: null, stale: null}), 0);
   for (const milestone of page?.milestones || []) add(milestone.title, "milestone", issueViewURL(choice, {milestone: milestone.id, unassigned: null}), 1);
   for (const label of new Set((page?.issues || []).flatMap(issue => issue.labels || []))) add(label, "label", issueViewURL(choice, {label}), 3);
-  if (/^\d+$/.test(q)) result.push({label: "#" + q + " open issue", kind: "issue", href: "/issues/" + q + location.search, score: 0, order: 4});
+  if (/^\d+$/.test(q)) result.push({label: "#" + q + " open issue", kind: "issue", href: "/issues/" + q + location.search, score: 0, order: -1});
  }
  for (const repo of (jumpRepos || []).filter(item => visibleRepo(item.repo))) add(repo.repo, "repo", pageName === "issues" ? issueViewURL(choice, {repo: repo.repo}) : "/runs?" + params({repo: repo.repo}), 2);
  result.sort((a, b) => a.score - b.score || a.order - b.order || a.label.localeCompare(b.label, "en", {numeric: true}));
