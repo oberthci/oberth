@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -23,6 +24,7 @@ import (
 	"github.com/oberthci/oberth/internal/store"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/clock"
 )
 
 func TestScheduledChildRecordedOnceAcrossReplayAndRestart(t *testing.T) {
@@ -229,17 +231,31 @@ func TestScheduledChildBeforeAdmissionCommitRetries(t *testing.T) {
 
 func TestScheduleWalkRecordsOneChildAndAdoptsSameUID(t *testing.T) {
 	t.Parallel()
-	f := newChildFixture(t)
+	// Slow durable work crosses the former test deadline in virtual time.
+	for _, delay := range []time.Duration{0, 6 * time.Second} {
+		t.Run(delay.String(), func(t *testing.T) {
+			f := newChildFixture(t)
+			adopter := f.executor()
+			synctest.Test(t, func(t *testing.T) {
+				checkScheduleWalk(t, f, adopter, delay)
+			})
+		})
+	}
+}
+
+func checkScheduleWalk(t *testing.T, f *childFixture, adopter *argojob.Executor, delay time.Duration) {
+	t.Helper()
 	node := nativeNode("one", ".build", wf.NodeFailed, 1)
 	node.Name = f.child.Name + ".build"
 	f.child.Status.Phase = wf.WorkflowFailed
 	f.child.Status.Nodes = wf.Nodes{node.ID: node}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), delay+5*time.Second)
 	defer cancel()
 	c := f.executorConfig()
 	c.Progress = nativeCompletionProbe{Store: f.s, done: cancel}
 	reports := 0
 	c.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
+		clock.RealClock{}.Sleep(delay)
 		reports++
 		r, err := f.s.Run(ctx, id)
 		if err != nil {
@@ -264,12 +280,12 @@ func TestScheduleWalkRecordsOneChildAndAdoptsSameUID(t *testing.T) {
 	if len(f.child.OwnerReferences) != 0 {
 		t.Fatal("orphan propagation retained its owner")
 	}
-	adopted, err := f.executor().Adopt(t.Context(), proof.Run)
+	adopted, err := adopter.Adopt(t.Context(), proof.Run)
 	compositionOK(t, err)
 	if adopted.UID != f.child.UID {
 		t.Fatal("restart replaced child UID")
 	}
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, adopter.RecordChildForTest(t.Context(), f.child))
 	if c.Workflows.(*nativefake.Workflows).Posts != 0 {
 		t.Fatal("discovery submitted a Workflow")
 	}

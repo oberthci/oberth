@@ -2,6 +2,7 @@ package argojob_test
 
 import (
 	"context"
+	"errors"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
@@ -20,7 +21,9 @@ type nativeCompletionProbe struct {
 
 func (p nativeCompletionProbe) CompleteEvidence(ctx context.Context, a stateport.Action, c stateport.EvidenceCompletion) error {
 	err := p.Store.CompleteEvidence(ctx, a, c)
-	p.done()
+	if err == nil {
+		p.done()
+	}
 	return err
 }
 func TestFullObserverComposesRealStoreWithoutAlternateProjection(t *testing.T) {
@@ -62,5 +65,18 @@ func TestFullObserverComposesRealStoreWithoutAlternateProjection(t *testing.T) {
 	compositionOK(t, err)
 	if reports != 1 || !got.EvidenceComplete || got.Failed != 1 || len(steps) != 1 || steps[0].DisplayReason != "exited with code 7" || len(steps[0].Logs) != 1 || len(nodes) != 1 || nodes[0].Path != "build" {
 		t.Fatalf("real composition differs: context=%v reports=%d complete=%t failed=%d steps=%+v nodes=%+v", ctx.Err(), reports, got.EvidenceComplete, got.Failed, steps, nodes)
+	}
+}
+
+func TestNativeCompletionProbeKeepsObservationAfterRefusal(t *testing.T) {
+	t.Parallel()
+	parent, stop := context.WithCancel(t.Context())
+	defer stop()
+	attempt, cancel := context.WithCancel(parent)
+	cancel()
+	probe := nativeCompletionProbe{Store: compositionStore(t), done: stop}
+	err := probe.CompleteEvidence(attempt, stateport.Action{}, stateport.EvidenceCompletion{RunID: "completion-probe"})
+	if !errors.Is(err, context.Canceled) || parent.Err() != nil {
+		t.Fatal("failed evidence commit stopped observation", err, parent.Err())
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -19,6 +20,7 @@ import (
 	"github.com/oberthci/oberth/internal/store"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/workqueue"
+	"k8s.io/utils/clock"
 )
 
 func TestSecondReviewUnchangedRetryKeepsActualPredecessor(t *testing.T) {
@@ -285,6 +287,7 @@ func TestSecondReviewForeignRepositoryAdmissionRefused(t *testing.T) {
 type secondTransientProof struct {
 	argojob.ChildRuns
 	calls int
+	delay time.Duration
 }
 
 func (s *secondTransientProof) ChildProof(ctx context.Context, id string) (nativebinding.ChildBinding, error) {
@@ -292,21 +295,34 @@ func (s *secondTransientProof) ChildProof(ctx context.Context, id string) (nativ
 	if s.calls == 1 {
 		return nativebinding.ChildBinding{}, publicerr.New(publicerr.Unavailable, "temporary proof read failure", "Retry the read.", nil)
 	}
+	clock.RealClock{}.Sleep(s.delay)
 	return s.ChildRuns.ChildProof(ctx, id)
 }
 
 func TestSecondReviewRecoveryRetriesChildProofWithoutWatchEvent(t *testing.T) {
 	t.Parallel()
-	f := newChildFixture(t)
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	// Slow durable work crosses the former test deadline in virtual time.
+	for _, delay := range []time.Duration{0, 2 * time.Second} {
+		t.Run(delay.String(), func(t *testing.T) {
+			f := newChildFixture(t)
+			compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+			synctest.Test(t, func(t *testing.T) {
+				checkSecondReviewRecovery(t, f, delay)
+			})
+		})
+	}
+}
+
+func checkSecondReviewRecovery(t *testing.T, f *childFixture, delay time.Duration) {
+	t.Helper()
 	c := f.executorConfig()
-	proofs := &secondTransientProof{ChildRuns: f.s}
+	proofs := &secondTransientProof{ChildRuns: f.s, delay: delay}
 	c.ChildRuns = proofs
 	// The child disappeared while the server was down: initial LIST is empty.
 	c.Cache = &nativefake.Cache{}
 	c.Workflows = &nativefake.Workflows{}
 	c.RateLimiter = workqueue.NewTypedItemExponentialFailureRateLimiter[string](time.Nanosecond, time.Nanosecond)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), delay+time.Second)
 	defer cancel()
 	reports := 0
 	c.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
