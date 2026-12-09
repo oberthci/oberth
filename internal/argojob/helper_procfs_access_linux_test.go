@@ -39,6 +39,10 @@ func TestHoldProcfsAccessProcess(t *testing.T) {
 	if role == "" {
 		return
 	}
+	// Linux credentials and seccomp are per-thread; keep every access on the
+	// thread whose capabilities are dropped below.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	// Pin normal reads without any effective or permitted capabilities, including
 	// SYS_PTRACE, even when the landing gate itself runs as root.
 	header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
@@ -109,8 +113,6 @@ func checkDeniedProcfsRecord(t *testing.T, proc *os.File) {
 	t.Helper()
 	// A controlled syscall policy denies openat on the already validated real
 	// procfs fd. This pins EACCES propagation, not the deployment's policy.
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
 	filter := []unix.SockFilter{
 		{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: 0}, // syscall number
 		{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: unix.SYS_OPENAT, Jf: 3},
@@ -150,7 +152,7 @@ func logHoldProcfsFacts(t *testing.T) {
 	if err != nil || dumpable != 0 {
 		t.Fatal("fixture did not retain helper protection", dumpable, err)
 	}
-	for _, path := range []string{"/proc/self/status", "/proc/self/mountinfo"} {
+	for _, path := range []string{"/proc/thread-self/status", "/proc/self/mountinfo"} {
 		body, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
