@@ -25,7 +25,7 @@ func exampleSettingsStatus() apicontract.SystemStatus {
 		{"issue stale seconds", "86400"}, {"active issue stale seconds", "7200"}, {"workflow defaults digest", ""},
 		{"data volume size", "10Gi"}, {"temporary volume size", "2Gi"},
 	}
-	status := apicontract.SystemStatus{Ready: true, Version: "1"}
+	status := apicontract.SystemStatus{Ready: true, Version: "1", Parts: []apicontract.PartStatus{{Name: "database", Ready: true}, {Name: "workflow controller", Ready: true}, {Name: "secret store", Ready: true}}}
 	settings := []apicontract.EffectiveSetting{}
 	for i, pair := range values {
 		source := "default"

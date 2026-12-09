@@ -52,7 +52,7 @@ export async function listRows(client) {
        names:[...row.querySelectorAll('.repo,.ref,.repo-name,.branch,.latest-ref,.title,.place,.lock-owner')].filter(visible).map(cell=>({text:cell.textContent,title:cell.title,cut:cell.scrollWidth>cell.clientWidth,overflow:getComputedStyle(cell).textOverflow})),
        prefix:row.querySelector('.message-prefix')&&{text:row.querySelector('.message-prefix').textContent,title:row.querySelector('.message-prefix').title,width:row.querySelector('.message-prefix').clientWidth,overflow:getComputedStyle(row.querySelector('.message-prefix')).textOverflow},
        identity:row.querySelector('.key-source')&&{text:row.querySelector('.key-source').textContent,title:row.querySelector('.key-source').title,legend:row.querySelector('.key-source [title]')?.title},
-       facts:[...row.querySelectorAll('.state,.message-reason,.key-reason')].filter(node=>visible(node)&&getComputedStyle(node).fontSize!=='0px').map(cell=>({text:cell.textContent,whole:whole(cell),overflow:getComputedStyle(cell).textOverflow}))};
+       facts:[...row.querySelectorAll('.state,.message-reason,.key-reason')].filter(node=>visible(node)&&getComputedStyle(node).fontSize!=='0px').map(cell=>({text:cell.textContent,title:cell.title,whole:whole(cell),overflow:getComputedStyle(cell).textOverflow}))};
      })};
     })()`);
     const context=JSON.stringify({width,theme,path,...metrics});
@@ -67,9 +67,9 @@ export async function listRows(client) {
      check(metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.width>=10),'run prefix has no room for its ellipsis '+context);
     }
     if(path==='/repos'){
-     if(width<900)check(metrics.rows.every(row=>row.cells.length===2&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
+     if(width<1000)check(metrics.rows.every(row=>row.cells.length===2&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
      check(metrics.rows.every(row=>!row.text.includes('SHA256:')),'fingerprint still in repository row '+context);
-     check(['SSH identity refused.','R'.repeat(40)].every(reason=>metrics.rows.some(row=>row.facts.some(fact=>fact.text===reason&&fact.whole)&&row.identity.title.includes('Ask an administrator to inspect the repository key.'))),'SSH refusal reason hidden '+context);
+     check(['SSH identity refused.','R'.repeat(40)].every(reason=>metrics.rows.some(row=>row.facts.some(fact=>fact.text===reason&&fact.whole&&fact.title.includes('Ask an administrator to inspect the repository key.')))),'SSH refusal reason hidden '+context);
      check(metrics.rows.filter(row=>['U','R'].includes(row.identity?.text)).every(row=>row.identity.legend===(row.identity.text==='U'?'upstream':'repository')),'identity source mark lacks its legend '+context);
     }
     results.push({width,theme,path,heights:metrics.rows.map(row=>row.height)});

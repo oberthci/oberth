@@ -4,3 +4,69 @@
 .hold-stats-table { grid-template-columns: minmax(12rem, max-content) minmax(16rem, 1fr); }
 .setting-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; white-space: nowrap; }
 .setting-row > span { padding: .4rem .7rem; border-bottom: 1px solid var(--line); }
+/* All page panels reuse the Issues workspace, tabs, row and side styles. */
+.pages-workspace { grid-template-columns: minmax(0, 1fr) 320px; }
+.pages-workspace > * { min-width: 0; }
+.pages-workspace .page-side { display: grid; grid-template-columns: minmax(0, 1fr) max-content; }
+.page-side .ms-title { height: 44px; }
+.page-side .row > * { min-width: 0; white-space: nowrap; }
+.page-side .fact-value { text-align: right; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
+.page-side .fact-value > a { display: block; overflow: hidden; text-overflow: ellipsis; }
+.page-side .part-remedy { grid-column: 1 / -1; padding: 8px 12px; font-size: 11px; }
+.section-heading { display: flex; align-items: center; margin: 0; padding: 0 12px; height: 44px; border-bottom: 1px solid var(--line); background: var(--panel2); font-size: 12px; }
+.server-facts .page-fact { grid-template-columns: max-content minmax(0, 1fr); font-size: 12px; }
+.server-facts .fact-value { white-space: nowrap; }
+.server-facts { overflow-x: auto; }
+.server-scope { font-size: 11px; margin: 10px 0; }
+.server-workspace .effective-settings { margin-top: 16px; }
+.settings-table { grid-template-columns: minmax(10rem, 1fr) minmax(0, 1.4fr) 5.5rem; width: 100%; font-size: 12px; }
+.setting-row.head { background: var(--panel2); color: var(--muted); font-weight: 600; }
+.stats-details { margin-top: 16px; }
+.stats-details > summary { padding: 8px 0; }
+.stats-details p { font-size: 11px; color: var(--muted); }
+.stats-details .hold-stats-table { width: max-content; grid-template-columns: minmax(12rem, max-content) minmax(16rem, 1fr); }
+.repository-workspace { grid-template-columns: minmax(0, 1fr) 240px; }
+.repository-workspace .repos { overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
+.repository-workspace .repos .row { grid-template-columns: minmax(150px, 1fr) 100px minmax(220px, 1.4fr) 138px 64px; min-width: 760px; font-size: 12px; }
+.repository-workspace .repos.needs-attention .row { grid-template-columns: minmax(150px, 1fr) 100px minmax(220px, 1.4fr) 138px max-content; }
+.repository-workspace .repos .head { border-radius: 0; }
+.archive-choice { display: flex; align-items: center; gap: 6px; margin: 6px 12px; font-size: 11px; color: var(--muted); }
+.repo-why { white-space: nowrap; }
+.issue-detail-workspace .issue-tab-body { min-width: 0; }
+.issue-tab-body > .empty { border: 0; }
+.issue-tab-body .activity-title { margin: 10px 12px; font-size: 11px; color: var(--muted); }
+.issue-tab-body .issue-activity { border: 0; border-radius: 0; box-shadow: none; }
+.issue-tab-body .issue-fields { border: 0; border-radius: 0; box-shadow: none; }
+.issue-tab-body .issue-body { border: 0; border-radius: 0; margin: 0; }
+.issue-tab-body .imported-source { padding: 0 12px; }
+.issue-detail-workspace .issue-activity { overflow-x: auto; grid-template-columns: max-content max-content minmax(180px, 1fr) max-content max-content; }
+.issue-runs { overflow-x: auto; font-size: 12px; }
+.issue-runs .row { grid-template-columns: max-content minmax(120px, 1fr) max-content minmax(40ch, 1.4fr); min-width: 720px; }
+.issue-runs .ref { overflow: hidden; text-overflow: ellipsis; }
+.issue-runs .run-reason { white-space: nowrap; }
+.issue-runs .state { width: 13ch; justify-content: center; }
+.issue-detail-workspace .pager { margin: 10px 12px; }
+@media (max-width: 1100px) {
+ .pages-workspace { grid-template-columns: minmax(0, 1fr); }
+ .pages-workspace .page-side { position: static; }
+}
+@media (max-width: 999px) {
+ .repository-workspace .repos .row, .repository-workspace .repos.needs-attention .row { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) max-content max-content; gap: 8px; padding-inline: 8px; font-size: 11px; }
+ .repository-workspace .repos .row > :nth-child(2), .repository-workspace .repos .row > :nth-child(4), .repository-workspace .repos .latest-ref, .repository-workspace .repos .latest-time { display: none; }
+ .repository-workspace .repos .row.head { display: none; }
+ .repository-workspace .repos .repo-cell { min-width: 0; }
+ .repository-workspace .repos .repo-name { max-width: 100%; }
+ .repository-workspace .repos .latest { display: block; }
+ .repository-workspace .repos .state { width: auto; inline-size: auto; font-size: 11px; }
+ .issue-detail-workspace .issue-activity .by { display: none; }
+ .issue-detail-workspace .issue-activity { grid-template-columns: max-content max-content minmax(180px, 1fr) max-content; }
+}
+
+.effective-settings .setting-row > span { min-width: 0; overflow-x: auto; }
+.repository-workspace .repos .row > :last-child { display: block; }
+.page-side { overflow-x: auto; }
+
+@media (max-width: 999px) {
+ .repository-workspace .repos.needs-attention .row { grid-template-columns: minmax(0, 1fr) max-content; }
+ .repository-workspace .repos.needs-attention .row > :nth-child(3) { display: none; }
+}

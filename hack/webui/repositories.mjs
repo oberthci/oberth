@@ -19,11 +19,11 @@ export async function repositories(client){
  for(const width of [1280,1024,760,360]){
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   const mark=client.requests.length;
-  await client.loaded('/repos','.repos a.row');
+  await client.loaded('/repos?view=all','.repos a.row');
   const page=await client.evaluate(`({scroll:document.documentElement.scrollWidth,head:Array.from(document.querySelectorAll('.repos .head span')).map(node=>node.textContent),rows:Array.from(document.querySelectorAll('.repos a.row')).map(row=>({key:row.dataset.key,height:row.getBoundingClientRect().height,latest:row.children[2].textContent,latestTitle:row.children[2].title,latestKind:row.children[2].querySelector('.state')?.classList[1],hidden:row.children[3].getAttribute('aria-hidden'),branch:row.children[1].textContent,count:{text:row.children[4].textContent,title:row.children[4].title,kind:row.children[4].className,colour:getComputedStyle(row.children[4]).color},warningColour:getComputedStyle(document.querySelector('.bar.running')).color,cells:Array.from(row.children).map(cell=>cell.getBoundingClientRect().height),bars:Array.from(row.querySelectorAll('.bar')).map(bar=>({colour:bar.classList[1],href:bar.getAttribute('href'),title:bar.title,label:bar.getAttribute('aria-label'),tab:bar.tabIndex,left:bar.getBoundingClientRect().left,width:bar.getBoundingClientRect().width,height:bar.getBoundingClientRect().height}))}))})`);
   const reads=client.requests.slice(mark).filter(request=>request.path.startsWith('/api/repos')||request.path.startsWith('/api/runs'));
   check(reads.length===1&&new URL(reads[0].url).searchParams.get('recent_runs')==='true','the page did not read every strip with the repository list in one request '+JSON.stringify(reads));
-  check(page.scroll<=width&&JSON.stringify(page.head)==='["REPOSITORY","DEFAULT BRANCH","LATEST RUN","LAST 20","BRANCHES"]','repositories page overflowed or lost its head '+JSON.stringify(page));
+  check(page.scroll<=width&&JSON.stringify(page.head)==='["Repository","Default branch","Latest run","Last 20","Branches"]','repositories page overflowed or lost its head '+JSON.stringify(page));
   for(const row of page.rows){
    const letters=spelled[row.key],count=counts[row.key];
    check(row.count.text===String(count),'repository branch count cell wrong '+JSON.stringify(row));
@@ -69,13 +69,13 @@ export async function repositories(client){
  // A row link's accessible name is its text cells, as on a page without bars: aria-hidden does not
  // take descendants out of a name, so the row names itself and no bar title may appear in it. An
  // unread default branch leaves no gap in the label (the tree collapses spaces, so the label is read too).
- await client.loaded('/repos','.repos .bar');
+ await client.loaded('/repos?view=all','.repos .bar');
  await client.cdp('Accessibility.enable');
  const {nodes}=await client.cdp('Accessibility.getFullAXTree');
  const names=nodes.filter(node=>node.role?.value==='link'&&!node.ignored).map(node=>node.name?.value||'');
  const rowText=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>Array.from(row.children).filter(cell=>!cell.matches('.recent')).map(cell=>cell.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).join(' '))`);
  const labels=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>row.getAttribute('aria-label'))`);
- check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('mirror/tools/cli main no runs 0')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · topic-')),'row link names are not their text cells '+JSON.stringify({rowText,names:names.filter(name=>name.includes('/'))}));
+ check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('cli main no runs 0')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · topic-')),'row link names are not their text cells '+JSON.stringify({rowText,names:names.filter(name=>name.includes('/'))}));
  results.push({rowNames:rowText});
  // A bar opens its own run, not the row's run list.
  await client.evaluate(`document.querySelector('.repos a.row[data-key="origin/team/web"] .bar:last-child').click()`);
@@ -87,7 +87,7 @@ export async function repositories(client){
 
 // barLooks reads, in one theme, the drawn fill and edge of the first bar of each kind.
 async function barLooks(client,theme){
- await client.loaded('/repos','.repos .bar');
+ await client.loaded('/repos?view=all','.repos .bar');
  return client.evaluate(`(()=>{document.documentElement.dataset.theme=${JSON.stringify(theme)};
   const looks=['passed','failed','running','other'].map(kind=>{const style=getComputedStyle(document.querySelector('.repos .bar.'+kind));return {kind,fill:style.backgroundColor,edge:style.borderTopStyle+' '+style.borderTopColor};});
   document.documentElement.dataset.theme='light';return looks;})()`);
@@ -111,7 +111,7 @@ async function repositoryBranchLifecycle(client){
      return new Response(JSON.stringify(page),{status:response.status,headers:response.headers});
     };`});
    try {
-    await client.loaded('/repos','.repos a.row');
+    await client.loaded('/repos?view=all','.repos a.row');
     const row=await client.evaluate(`(()=>{
      const row=document.querySelector('.repos a.row[data-key="origin/team/api"]'),cell=row.children[4];
      return {count:cell.textContent,title:cell.title,kind:cell.className,visible:cell.checkVisibility(),height:row.getBoundingClientRect().height,cells:[...row.children].map(cell=>cell.getBoundingClientRect().height)};
@@ -124,7 +124,7 @@ async function repositoryBranchLifecycle(client){
   }
  } finally {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:360,height:900,deviceScaleFactor:1,mobile:false});
-  await client.loaded('/repos','.repos .bar');
+  await client.loaded('/repos?view=all','.repos .bar');
  }
  return results;
 }

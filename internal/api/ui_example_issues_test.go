@@ -120,6 +120,14 @@ func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 				}
 			}
 		}
-		return exampleIssueList(selected)(ctx, who, q)
+		read, err := exampleIssueList(selected)(ctx, who, q)
+		if err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context) (apicontract.IssuePage, error) {
+			page, err := read(ctx)
+			page.Agents = &model.AgentsOnline{Count: 2, ByVendor: map[string]int{"chatgpt": 2}}
+			return page, err
+		}, nil
 	}
 }

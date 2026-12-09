@@ -47,7 +47,7 @@ export async function issuesFollowup(client,only) {
    results.header=[];
    for(const width of [1440,1100,760,400])for(const path of ['/issues?view=moving','/runs','/repos','/status']){
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
-    await client.loaded(path,path.startsWith('/issues')?'.lens-tabs':path==='/status'?'.cards':path==='\/repos'?'.repos a.row':'.runs a.row');await settle();
+    await client.loaded(path,path.startsWith('/issues')?'.lens-tabs':path==='/status'?'.server-facts':path==='\/repos'?'.repos a.row':'.runs a.row');await settle();
     await client.evaluate(`document.querySelector('#upstream-toggle').click()`);
     const m=await client.evaluate(`(()=>{const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};const input=document.querySelector('#header-jump input');return {nav:[...document.querySelectorAll('header nav a')].map(rect),toggle:rect(document.querySelector('#upstream-toggle')),menu:rect(document.querySelector('#upstream-options')),placeholder:input.placeholder,placeholderFits:input.clientWidth-46>=input.placeholder.length*7,overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
     check(m.nav.every(r=>r.height>=30),'phone navigation touch height '+JSON.stringify({width,path,...m}));

@@ -1,3 +1,4 @@
+import {pagesDesign} from './pages.mjs';
 import {issueRefresh,issueProgress} from './issue-refresh.mjs';
 import {milestoneSegments} from './milestone-segments.mjs';
 import {uiNits} from './ui-nits.mjs';
@@ -48,8 +49,9 @@ try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['run-views','milestone-segments','issue-refresh','issue-progress','ui-nits','issues-followup','issue-views','milestone-picker','milestone-view','hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check(['pages','run-views','milestone-segments','issue-refresh','issue-progress','ui-nits','issues-followup','issue-views','milestone-picker','milestone-view','hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='pages')result.pages=await checked("pagesDesign", () => pagesDesign(client));
  if(!only||only==='milestone-segments')result.milestoneSegments=await checked("milestoneSegments", () => milestoneSegments(client));
  if(!only||only==='issue-refresh')result.issueRefresh=await checked("issueRefresh", () => issueRefresh(client));
  if(!only||only==='issue-progress')result.issueProgress=await checked("issueProgress", () => issueProgress(client));

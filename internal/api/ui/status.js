@@ -1,32 +1,55 @@
 "use strict";
+function configurationRows(settings) {
+ const from = source => source === "chosen" ? "set" : source === "default" ? "default" : "observed";
+ const rank = {set: 0, default: 1, observed: 2};
+ return settings.map(setting => ({...setting, from: from(setting.source)})).sort((a, b) => rank[a.from] - rank[b.from]);
+}
 window.OberthStatus = {
  settings(h, status) {
-  return h("section", {class: "effective-settings", "aria-label": "Effective settings"},
-   h("h2", {}, "Effective settings"),
-   ...(status.parts || []).filter(part => part.remedy).map(part => h("p", {}, part.display_reason + ". " + part.remedy)),
+  return h("section", {class: "list-panel effective-settings", "aria-label": "Configuration in use"},
+   h("h2", {class: "section-heading"}, "Configuration in use"),
    h("div", {class: "settings-scroll", tabindex: "0", role: "region", "aria-label": "Settings table"},
-    h("div", {class: "settings-table"}, ...(status.settings || []).map(setting =>
-     h("div", {class: "setting-row"}, h("span", {}, setting.name), h("span", {class: "muted"}, setting.source), h("span", {class: "mono"}, setting.value))))));
+    h("div", {class: "settings-table"}, h("div", {class: "setting-row head"}, ["Setting", "Value", "From"].map(word => h("span", {}, word))),
+     ...configurationRows(status.settings || []).map(setting => h("div", {class: "setting-row"}, h("span", {title: setting.name}, setting.name), h("span", {class: "mono", title: setting.value}, setting.value), h("span", {class: "muted"}, setting.from))))));
  }
 };
-
-function holdStatsPanel(view) {
- const signal = view.controller.signal, region = h("section"), errors = h("div");
- let loaded = false, revision = 0;
- const read = async () => {
-  const request = ++revision;
-  try {
-   const stats = await call("run_hold_stats", {since: since.value || "24h"}, signal);
-   if (signal.aborted || request !== revision) return;
-   loaded = true; errors.replaceChildren(); region.replaceChildren(...holdStatsRows(stats));
-  } catch (error) { if (!signal.aborted && request === revision) showError(error, errors); }
+// Count only today's records, keeping counters rather than accumulating history.
+async function runsToday(signal, now) {
+ const midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
+ let before = "", total = 0, failed = 0;
+ while (!signal.aborted) {
+  const page = await get("/api/runs?limit=100" + (before ? "&before=" + encodeURIComponent(before) : ""), signal);
+  let older = false;
+  for (const run of page.runs) {
+   const at = Date.parse(run.created_at);
+   if (at < midnight.getTime()) { older = true; continue; }
+   if (at <= now) { total++; if (run.status === "failed") failed++; }
+  }
+  if (older || !page.next_cursor) break;
+  before = page.next_cursor;
+ }
+ return {total, failed};
+}
+function statusScreen(view) {
+ const signal = view.controller.signal, region = h("div", {class: "workspace pages-workspace server-workspace"}); main.append(region);
+ view.read = async () => {
+  const now = Date.now();
+  const [status, repositories, presence, counts, stats] = await Promise.all([
+   get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal, now), call("run_hold_stats", {since: "24h"}, signal)]);
+  if (signal.aborted) return;
+  const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
+  const saved = totals.time_saved_seconds == null ? "time saved unknown" : "about " + (totals.time_saved_seconds / 3600).toFixed(1) + " h saved";
+  const general = [["Version", status.version], ["Health", status.ready ? "all " + number(parts.length) + " parts ready" : status.display_reason || number(bad.length) + " parts not ready"],
+   ["Repositories", number(repositories.repositories.length) + " visible, " + number(new Set(repositories.repositories.map(repo => upstreamOf(repo.repo))).size) + " upstreams"],
+   ["Runs today", number(counts.total) + ", " + number(counts.failed) + " failed"], ["Agents online", presence.agents ? number(presence.agents.count) : "unknown"],
+   ["Fix-resume, last 24h", number(totals.run_count) + " runs, " + number(totals.resumes) + " resumes, " + saved + (stats.partial ? " (partial)" : "")]];
+  const details = h("details", {class: "stats-details"}, h("summary", {}, "Fix-resume details · last 24h"), h("p", {}, "All authorized repositories; independent of the upstream picker."), ...holdStatsRows(stats));
+  region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
+   h("div", {class: "server-facts"}, general.map(([name, value]) => pageFact(name, value)))),
+   h("p", {class: "server-scope muted"}, "All authorized repositories"), window.OberthStatus.settings(h, status), details),
+   pageSide("Server parts", parts.flatMap(part => [h("div", {class: "row ms-row"}, h("span", {class: "ms-name", title: part.name}, part.name), h("span", {class: part.ready ? "passed" : "failed", title: [part.display_reason, part.remedy].filter(Boolean).join(". ")}, part.ready ? "ready" : part.display_reason || "not ready")),
+    ...(part.remedy ? [h("div", {class: "part-remedy"}, part.remedy)] : [])]), bad.length ? number(bad.length) + " not ready" : "all ready"));
  };
- const since = h("select", {"aria-label": "Stats window", onchange: read},
-  ["24h", "7d", "30d"].map(value => h("option", {value}, value)));
- const panel = h("details", {class: "effective-settings", ontoggle: () => panel.open && !loaded ? read() : undefined},
-  h("summary", {}, "Fix-resume stats"), h("p", {}, "All authorized repositories; independent of the upstream picker."),
-  h("div", {class: "toolbar"}, since, button("Reload stats", read)), errors, region);
- return panel;
 }
 function holdStatsRows(stats) {
  const number = value => value == null ? "unknown" : String(value);

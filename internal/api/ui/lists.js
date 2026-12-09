@@ -16,32 +16,53 @@ function runMessageCell(run) {
   prefix ? h("span", {class: "message-prefix", title: prefix}, prefix + (run.display_reason ? " · " : "")) : null,
   h("span", {class: "message-reason"}, run.display_reason));
 }
+function repoAttention(repo, now) {
+ if (repo.ssh_identity?.display_reason) return repo.ssh_identity.display_reason;
+ if (repo.branch_count === 0) return "no branches synced";
+ if (repo.latest_run?.status === "failed") return "last run failed";
+ if (!repo.latest_run) return "no runs";
+ if (now - Date.parse(repo.latest_run.created_at) >= 7 * 86400000) return "no runs 7d";
+ return "";
+}
 function reposScreen(view) {
- const query = new URLSearchParams(location.search), region = h("div", {class: "repos"});
- main.append(h("label", {class: "toolbar"}, h("input", {type: "checkbox", checked: query.get("archived") === "include" ? "" : null, onchange: event => navigate("/repos" + (event.target.checked ? "?archived=include" : ""))}), "Show archived"), region);
+ const query = new URLSearchParams(location.search), panel = h("div", {class: "issue-list list-panel"}), sidebar = h("div");
+ const url = patch => "/repos?" + params({...Object.fromEntries(query), ...patch});
+ main.append(h("div", {class: "workspace pages-workspace repository-workspace"}, panel, sidebar));
  view.read = async () => {
   const page = await get("/api/repos?" + params({archived: query.get("archived"), recent_runs: true}), view.controller.signal);
   if (view.controller.signal.aborted) return;
-  page.repositories = page.repositories.filter(item => visibleRepo(item.repo));
-  replace(region, page.repositories.length ? [h("div", {class: "row head"}, ["REPOSITORY", "DEFAULT BRANCH", "LATEST RUN", "LAST 20", "BRANCHES"].map(text => h("span", {}, text))),
-   ...page.repositories.map(repoRow)] : [empty(copy.emptyRepos)]);
+  const repos = page.repositories.filter(item => visibleRepo(item.repo)), now = Date.now();
+  const reasons = new Map(repos.map(repo => [repo.repo, repoAttention(repo, now)]));
+  const count = repos.filter(repo => reasons.get(repo.repo)).length;
+  const current = ["attention", "healthy", "all"].includes(query.get("view")) ? query.get("view") : count ? "attention" : "healthy";
+  const upstream = query.get("upstream"), selected = repos.filter(repo => (!upstream || upstreamOf(repo.repo) === upstream) && (current === "all" || Boolean(reasons.get(repo.repo)) === (current === "attention")));
+  const tabs = pageViewTabs([["attention", "Needs attention", count, "stuck"], ["healthy", "Healthy", repos.length - count, "close"], ["all", "All", repos.length]], current, key => url({view: key}), "Repository views");
+  const archived = h("label", {class: "archive-choice"}, h("input", {type: "checkbox", checked: query.get("archived") === "include" ? "" : null, onchange: event => navigate(url({archived: event.target.checked ? "include" : null}))}), "Show archived");
+  const labels = shortNames(repos.map(repo => repo.repo));
+  const rows = selected.map(repo => repoRow(repo, current === "attention" ? reasons.get(repo.repo) : null, labels.get(repo.repo)));
+  panel.replaceChildren(tabs, archived, h("div", {class: "repos" + (current === "attention" ? " needs-attention" : "")},
+   h("div", {class: "row head"}, ["Repository", "Default branch", "Latest run", "Last 20", current === "attention" ? "Why" : "Branches"].map(text => h("span", {}, text))),
+   rows.length ? rows : empty(copy.emptyRepos)));
+  const upstreams = [...new Set([...(page.upstreams || []).map(up => up.name), ...repos.map(repo => upstreamOf(repo.repo))])].filter(up => visibleRepo(up + "/"));
+  sidebar.replaceChildren(pageSide("Upstreams", upstreams.sort().map(up => h("a", {class: "row ms-row", href: url({upstream: up === upstream ? null : up}), "aria-current": up === upstream ? "true" : null},
+   h("span", {class: "ms-name", title: up}, up), h("span", {class: "ms-count"}, number(repos.filter(repo => upstreamOf(repo.repo) === up).length))))));
  };
 }
 // A repository row links to its run list. Its name is its text cells: the bars
 // inside it are links of their own, and a link's name would otherwise take in
 // every bar's title.
-function repoRow(repo) {
+function repoRow(repo, why = null, label = repo.repo) {
  const identity = repo.ssh_identity;
  const key = identity && (identity.display_reason ? identity.display_reason + " " + (identity.remedy || "") : identity.source + " · " + identity.fingerprint);
- const name = h("span", {class: "repo-name", title: repo.repo}, repo.repo);
- const cells = [h("span", {class: "repo-cell mono"}, name, key ? h("span", {class: "key-source muted" + (identity.display_reason ? " key-reason" : ""), title: key, "aria-label": key},
+ const name = h("span", {class: "repo-name", title: repo.repo}, label);
+ const cells = [h("span", {class: "repo-cell mono"}, name, key && why !== identity?.display_reason ? h("span", {class: "key-source muted" + (identity.display_reason ? " key-reason" : ""), title: key, "aria-label": key},
   identity.display_reason || h("span", {title: identity.source}, identity.source === "upstream" ? "U" : "R")) : null),
   h("span", {class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
   h("span", {class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? [state(repo.latest_run.status, repo.latest_run.display_reason),
    h("span", {class: "latest-ref", title: repo.latest_run.ref}, " · " + refName(repo.latest_run.ref)), h("span", {class: "latest-time"}, " · " + time(repo.latest_run.created_at))] : "no runs"),
   h("span", {class: repo.branch_count === 0 ? "running" : null, title: repo.branch_count === 0 ? "fault: no branches synced" : null}, repo.branch_count === null ? "unknown" : String(repo.branch_count))];
- return h("a", {class: "row", href: "/runs?" + params({repo: repo.repo}), "data-key": repo.repo, "aria-label": cells.map(cell => cell.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ") + (key ? " " + key : "")},
-  cells.slice(0, 3), recentRuns(repo.recent_runs || []), cells[3]);
+ return h("a", {class: "row", href: "/runs?" + params({repo: repo.repo}), "data-key": repo.repo, "aria-label": (why === null ? cells : [...cells.slice(0, 3), h("span", {}, why)]).map(cell => cell.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ") + (key ? " " + key : "")},
+  cells.slice(0, 3), recentRuns(repo.recent_runs || []), why === null ? cells[3] : h("span", {class: "repo-why running" + (why === identity?.display_reason ? " key-reason" : ""), title: why === identity?.display_reason ? key : why}, why));
 }
 // A repository's last runs as bars, oldest left: green passed, red failed, yellow
 // queued or running, grey cancelled or a pass that is not evidence (its reason ends

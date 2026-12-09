@@ -13,8 +13,8 @@ export async function statusSettings(client) {
     await client.loaded('/status','.setting-row');
     const result=await client.evaluate(`(async()=>{
      const status=await (await fetch('/api/status',{headers:{Authorization:'Bearer '+localStorage.getItem('oberth.token')}})).json();
-     return {expected:status.settings.map(s=>[s.name,s.source,s.value]), theme:document.documentElement.dataset.theme,
-      rows:Array.from(document.querySelectorAll('.setting-row')).map(row=>({cells:Array.from(row.children).map(cell=>cell.textContent),height:row.getBoundingClientRect().height,markerRight:row.children[1].getBoundingClientRect().right,whiteSpace:getComputedStyle(row).whiteSpace,ellipsis:Array.from(row.children).some(cell=>getComputedStyle(cell).textOverflow==='ellipsis')})),
+     return {expected:configurationRows(status.settings).map(s=>[s.name,s.value,s.from]), theme:document.documentElement.dataset.theme,
+      rows:Array.from(document.querySelectorAll('.effective-settings .setting-row:not(.head)')).map(row=>({cells:Array.from(row.children).map(cell=>cell.textContent),height:row.getBoundingClientRect().height,markerRight:row.children[2].getBoundingClientRect().right,whiteSpace:getComputedStyle(row).whiteSpace,ellipsis:Array.from(row.children).some(cell=>getComputedStyle(cell).textOverflow==='ellipsis')})),
       scroll:document.documentElement.scrollWidth};
     })()`);
     check(result.theme===theme&&result.expected.length>=40,'missing settings or theme');

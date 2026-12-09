@@ -88,6 +88,7 @@ func uiExample(t *testing.T) *fixture {
 			c.Auth = exampleAuth{Authenticator: c.Auth, token: token}
 		}
 		b.RunList.Handler = exampleRunList(runs)
+		b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: apicontract.RunHoldStats{AssistStats: skewWireStats()}}
 		b.RunGet.Handler = exampleRunGet(runs, parallel, summaries)
 		b.RepoList.Handler = apicontract.HandlerFunc[apicontract.RepoListArgs, apicontract.RepoPage](func(_ context.Context, _ apicontract.Caller, q apicontract.RepoListArgs) (apicontract.Call[apicontract.RepoPage], error) {
 			return func(context.Context) (apicontract.RepoPage, error) {
@@ -114,6 +115,7 @@ func uiExample(t *testing.T) *fixture {
 			b.EventsWait.Handler = exampleEventsEverySecond(runs[2].ID)
 		}
 		issue := model.Issue{ID: 42, Title: "Flaky test in pkg/check", Body: "The check sometimes returns a different status.\n\nExpected: status 200.\nObserved: status 500.\n\nReproduce with the authored test command, then inspect its complete output.", State: model.IssueOpen, Kind: model.IssueManual, WorkStatus: model.IssueActive, Upstream: "origin", Repo: runs[0].Repo, Branch: "fix-login", Occurrences: 4, Stale: true, CreatedAt: at, UpdatedAt: end, Lock: &model.IssueLock{Owner: "editor", ExpiresAt: browserNow().Add(5 * time.Minute)}}
+		issue.Activity = []model.IssueActivity{{Time: at, Kind: "run", Summary: "branch CI", Status: "failed", Actor: "worker", RunID: runs[1].ID}, {Time: end, Kind: "mcp", Summary: "last call", Status: "online", Actor: "editor", Calls: 8}}
 		issue.Imported = &model.IssueImportSource{SetSHA256: strings.Repeat("a", 64), Count: 1}
 		issue.Author, issue.Closer = "source author", "source closer"
 		issue.SourceClosedAt = new(at.Add(-time.Hour))

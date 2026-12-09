@@ -37,11 +37,11 @@ export async function upstreams(client) {
   await evaluate(`document.querySelector('#upstream-toggle').click()`);
   await selected('mirror');
   check(await evaluate(`document.querySelectorAll('.runs a.row').length===1&&document.querySelector('.runs .repo').title==='mirror/tools/cli'`),'run list did not use the global choice');
-  await visit('/repos','.repos a.row');await selected('mirror');
+  await visit('/repos?view=all','.repos a.row');await selected('mirror');
   check(await evaluate(`document.querySelectorAll('.repos a.row').length===1&&document.querySelector('.repos a.row').dataset.key==='mirror/tools/cli'`),'repository page lost the global choice');
   await visit('/issues','.issues a.row');await selected('mirror');await issuesMatch('mirror');
-  await visit('/status','.cards .card-value');await selected('mirror');
-  check(await evaluate(`JSON.stringify(Array.from(document.querySelectorAll('.card-value')).slice(1).map(node=>node.textContent))==='["1","0","0","0","0"]'`),'status counts lost the global choice');
+  await visit('/status','.server-facts');await selected('mirror');
+  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 2 upstreams')`),'server overview followed the upstream picker');
   await visit('/issues','.issues a.row');
   await evaluate(`document.querySelector('#upstream-toggle').click();document.querySelector('#upstream-options input[data-key="origin"]').click()`);
   await settled(`!!document.querySelector('.issues a.row')`);
@@ -49,7 +49,7 @@ export async function upstreams(client) {
   await evaluate(`document.querySelector('#upstream-toggle').click()`);
   await visit('/runs','.runs a.row');await selected('mirror,origin');
   check(await evaluate(`document.querySelectorAll('.runs a.row').length===4`),'global union did not include both upstreams in Runs');
-  await visit('/repos','.repos a.row');await selected('mirror,origin');
+  await visit('/repos?view=all','.repos a.row');await selected('mirror,origin');
   check(await evaluate(`document.querySelectorAll('.repos a.row').length===3`),'global union did not include both upstreams in Repositories');
   await visit('/issues','.issues a.row');await selected('mirror,origin');
   await evaluate(`document.querySelector('#upstream-toggle').click()`);
@@ -59,12 +59,12 @@ export async function upstreams(client) {
   await selected('origin');await issuesMatch('origin');
   await visit('/runs','.runs a.row');await selected('origin');
   check(await evaluate(`document.querySelectorAll('.runs a.row').length===3&&Array.from(document.querySelectorAll('.runs .repo')).every(node=>node.title.startsWith('origin/'))`),'choice made on Issues did not filter Runs');
-  await visit('/repos','.repos a.row');await selected('origin');
+  await visit('/repos?view=all','.repos a.row');await selected('origin');
   check(await evaluate(`document.querySelectorAll('.repos a.row').length===2&&Array.from(document.querySelectorAll('.repos a.row')).every(node=>node.dataset.key.startsWith('origin/'))`),'choice made on Issues did not filter Repositories');
-  await visit('/status','.cards .card-value');await selected('origin');
-  check(await evaluate(`JSON.stringify(Array.from(document.querySelectorAll('.card-value')).slice(1).map(node=>node.textContent))==='["0","1","1","1","0"]'`),'choice made on Issues did not filter status counts');
+  await visit('/status','.server-facts');await selected('origin');
+  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 2 upstreams')`),'server overview followed the Issues picker');
   await client.loaded('/issues','.issues a.row');await selected('origin');await issuesMatch('origin');
-  await client.loaded('/repos?upstreams=mirror','.repos a.row');await selected('mirror');
+  await client.loaded('/repos?view=all&upstreams=mirror','.repos a.row');await selected('mirror');
   await visit('/runs','.runs a.row');await selected('mirror');
   check(await evaluate(`document.querySelectorAll('.runs a.row').length===1`),'incoming shared URL did not replace the global choice');
  });
@@ -90,7 +90,7 @@ export async function upstreams(client) {
   await evaluate(`document.querySelector('.run-side > a.ms-row').click()`);
   await settled(`new URLSearchParams(location.search).get('repo')==='origin/team/api'&&!!document.querySelector('.runs a.row')`);await audit();
   check(await evaluate(`new URLSearchParams(location.search).get('ref')==='refs/heads/fix-login'&&new URLSearchParams(location.search).get('view')==='failed'`),'repository filter removed branch or status');
-  await client.loaded('/repos?upstreams=origin','.repos a.row');await audit();
+  await client.loaded('/repos?view=all&upstreams=origin','.repos a.row');await audit();
   await evaluate(`document.querySelector('main input[type=checkbox]').click()`);
   await settled(`new URLSearchParams(location.search).get('archived')==='include'&&!!document.querySelector('.repos a.row')`);await audit();
   await client.loaded('/issues?view=all&upstreams=origin','.issues a.row');await audit();
@@ -100,7 +100,7 @@ export async function upstreams(client) {
   await settled(`new URLSearchParams(location.search).get('view')==='all'&&!!document.querySelector('.issues a.row')`);
   await evaluate(`const search=document.querySelector('#header-jump input');search.focus();search.value='cache';search.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
   await settled(`new URLSearchParams(location.search).get('query')==='cache'&&!!document.querySelector('.issues a.row')&&Array.from(document.querySelectorAll('.issues .title')).every(node=>node.textContent.toLowerCase().includes('cache'))`);await audit();
-  await client.loaded('/status?upstreams=origin','.cards .card-value');await audit();
+  await client.loaded('/status?upstreams=origin','.server-facts');await audit();
   await client.loaded('/runs/33333333?upstreams=origin','.terminal pre');await audit();
   check(await evaluate(`!!document.querySelector('.log select[aria-label="Attempt or container"]')`),'container selector was removed');
   await client.loaded('/issues/41?upstreams=origin','.issue h1');await audit();
@@ -134,7 +134,7 @@ export async function upstreams(client) {
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  });
  await test('repos',async()=>{
-  await ready('/repos?upstreams=mirror','.repos a.row');
+  await ready('/repos?view=all&upstreams=mirror','.repos a.row');
   check(await evaluate(`document.querySelectorAll('.repos a.row').length===1&&document.querySelector('.repos a.row').dataset.key==='mirror/tools/cli'`),'repository page showed another upstream');
   await evaluate(`document.querySelector('main input').click()`);await settled(`document.querySelectorAll('.repos a.row').length===1`);
   check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='mirror'&&new URLSearchParams(location.search).get('archived')==='include'`),'archived toggle lost upstream choice');
@@ -165,16 +165,16 @@ export async function upstreams(client) {
   await ready('/issues/41?upstreams=origin','.issue h1');
  });
  await test('counts',async()=>{
-  await ready('/status?upstreams=mirror','.cards .card-value');
-  const values=await evaluate(`Array.from(document.querySelectorAll('.card-value')).map(node=>node.textContent)`);
-  check(JSON.stringify(values)==='["ready","1","0","0","0","0"]','status counts included hidden upstreams '+JSON.stringify(values));
+  await ready('/status?upstreams=mirror','.server-facts');
+  const values=await evaluate(`Array.from(document.querySelectorAll('.server-facts .row')).map(node=>node.textContent)`);
+  check(values.includes('Repositories3 visible, 2 upstreams'),'server overview omitted authorized repositories '+JSON.stringify(values));
  });
  await test('persistence',async()=>{
   await ready('/runs','.runs a.row');
   await evaluate(`document.querySelector('#upstream-toggle').click();document.querySelector('#upstream-options input[data-key="mirror"]').click()`);
   await settled(`document.querySelectorAll('.runs a.row').length===3`);
   check(await evaluate(`localStorage.getItem('oberth.upstreams')==='empty,origin'`),'checkbox choice was not persisted');
-  await client.loaded('/repos','.repos a.row');
+  await client.loaded('/repos?view=all','.repos a.row');
   check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='empty,origin'&&document.querySelectorAll('.repos a.row').length===2`),'saved choice did not survive reload');
  });
  await test('url',async()=>{
@@ -182,7 +182,7 @@ export async function upstreams(client) {
   await client.loaded('/runs?upstreams=origin&view=all','.runs a.row');
   check(await evaluate(`document.querySelectorAll('.runs a.row').length===3`),'URL did not override browser storage');
   const target=await evaluate(`document.querySelector('nav a[href^="/repos"]').getAttribute('href')`);
-  check(target==='/repos?upstreams=origin','navigation link lost URL scope '+target);
+  check(target==='/repos?view=all&upstreams=origin','navigation link lost URL scope '+target);
   await evaluate(`document.querySelector('nav a[href^="/repos"]').click()`);await settled(`document.querySelectorAll('.repos a.row').length===2`);
   await evaluate(`chooseUpstreams(['mirror'])`);await settled(`document.querySelectorAll('.repos a.row').length===1`);
   await evaluate(`history.back()`);await settled(`document.querySelectorAll('.repos a.row').length===2`);
@@ -193,7 +193,7 @@ export async function upstreams(client) {
   await evaluate(`chooseUpstreams(['mirror'])`);await settled(`document.querySelectorAll('.runs a.row').length===1`);
   await evaluate(`history.back()`);await settled(`document.querySelectorAll('.runs a.row').length===4`);
   check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='*'&&localStorage.getItem('oberth.upstreams')==='*'`),'Back to the default view retained a saved subset');
-  await client.loaded('/repos','.repos a.row');
+  await client.loaded('/repos?view=all','.repos a.row');
   check(await evaluate(`document.querySelectorAll('.repos a.row').length===3`),'reloading the default view restored a subset');
  });
  await test('replay',async()=>{
@@ -202,11 +202,11 @@ export async function upstreams(client) {
   check(new URL(copied.page,'https://oberth.invalid').searchParams.get('upstreams')==='*','fresh All URL was not canonical');
   check([...copied.links,copied.run].every(path=>new URL(path,'https://oberth.invalid').searchParams.get('upstreams')==='*'),'All links omitted the effective selection');
   await evaluate(`chooseUpstreams(['mirror'])`);await settled(`document.querySelectorAll('.runs a.row').length===1`);
-  await client.loaded('/repos','.repos a.row');
+  await client.loaded('/repos?view=all','.repos a.row');
   check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='mirror'&&document.querySelectorAll('.repos a.row').length===1`),'unqualified entry did not resolve the saved choice');
   for(const path of [copied.page,...copied.links.filter(path=>/^\/(runs|repos|issues|status)\?/.test(path)),copied.run]) {
    await evaluate(`localStorage.setItem('oberth.upstreams','mirror')`);
-   await client.loaded(path,path.startsWith('/runs/')?'.run-head .run-summary':path.startsWith('/runs?')?'.runs a.row':path.startsWith('/repos')?'.repos a.row':path.startsWith('/issues')?'.issues a.row':'.cards .card-value');
+   await client.loaded(path,path.startsWith('/runs/')?'.run-head .run-summary':path.startsWith('/runs?')?'.runs a.row':path.startsWith('/repos?view=all')?'.repos a.row':path.startsWith('/issues')?'.issues a.row':'.server-facts');
    await settled(`document.querySelector('#upstream-toggle').textContent==='Upstreams: all'`);
    check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='*'&&localStorage.getItem('oberth.upstreams')==='*'&&Array.from(document.querySelectorAll('#upstream-options input')).every(input=>input.checked)`),'copied All link replayed a later saved subset '+path);
   }
@@ -247,11 +247,11 @@ export async function upstreams(client) {
      if(selection==='*')allNextRequests=next.total-counts.total;
      check(next.issues===2&&next.total-counts.total===allNextRequests,'next filtered issue page fetched history '+JSON.stringify({allRequests,next}));
     }
-    await ready('/status?upstreams='+encodeURIComponent(selection),'.cards .card-value');
+    await ready('/status?upstreams='+encodeURIComponent(selection),'.server-facts');
     await settled(`document.querySelectorAll('#upstream-options input').length===3`);
     const status=await evaluate(`window.budgetReads`);
     if(selection==='*')allStatusRequests=status.total;
-    check(status.counts===1&&status.runs===0&&status.total===allStatusRequests,'filtered Status scanned run pages instead of its aggregate');
+    check(status.counts===0&&status.runs===1&&status.total===allStatusRequests,'server overview did not use one current-day run page in the bounded fixture');
     await ready('/issues?view=moving&upstreams='+encodeURIComponent(selection),'.pages .position');
     const moving=await evaluate(`({...window.budgetReads,rows:document.querySelectorAll('.issues a.row').length,position:document.querySelector('.pages .position').textContent})`);
     check(moving.issues>=1&&moving.issues<=2&&moving.rows===(selection===''?0:50),'In progress must use at most two bounded issue reads '+JSON.stringify(moving));
@@ -265,14 +265,14 @@ export async function upstreams(client) {
   check(await evaluate(`!document.querySelector('.runs a.row,.run-side a.ms-row')`),'empty selection showed runs');
   await evaluate(`document.querySelector('#upstream-toggle').click();Array.from(document.querySelectorAll('#upstream-options button')).find(button=>button.textContent==='All').click()`);await settled(`document.querySelectorAll('.runs a.row').length===4`);
   await evaluate(`Array.from(document.querySelectorAll('#upstream-options button')).find(button=>button.textContent==='None').click()`);await settled(`!!document.querySelector('.runs .empty')`);
-  await client.loaded('/repos','.repos .empty');
+  await client.loaded('/repos?view=all','.repos .empty');
   check(await evaluate(`new URLSearchParams(location.search).has('upstreams')&&new URLSearchParams(location.search).get('upstreams')===''`),'empty selection did not persist across reload');
-  await ready('/repos?upstreams=','.repos .empty');
+  await ready('/repos?view=all&upstreams=','.repos .empty');
   check(await evaluate(`!document.querySelector('.repos a.row')`),'empty selection showed repositories');
   await ready('/issues?upstreams=','.issues a.row');
   check(await evaluate(`(()=>{const rows=Array.from(document.querySelectorAll('.issues a.row'));return rows.length>0&&rows.every(row=>Number(row.dataset.key)%5===4&&row.querySelector('.place').textContent==='—'&&row.querySelector('.place').title==='—');})()`),'empty selection showed upstream issues');
-  await ready('/status?upstreams=','.cards .card-value');
-  check(await evaluate(`Array.from(document.querySelectorAll('.card-value')).slice(1).every(node=>node.textContent==='0')`),'empty selection showed run totals');
+  await ready('/status?upstreams=','.server-facts');
+  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 2 upstreams')`),'empty picker changed the server overview');
  });
  await test('storage',async()=>{
   await ready('/runs','.runs a.row');

@@ -62,8 +62,8 @@ const results=[];
      if(width===1280)check(JSON.stringify(metrics.issues.rows.filter(row=>row.cut).map(row=>row.key))==='["65"]','only the long title is cut '+JSON.stringify(metrics.issues.rows.filter(row=>row.cut)));
     }
     if(page==='issue'){
-     metrics.issue=await evaluate(`({back:document.querySelector('main > a.back')?.getAttribute('href'),states:Array.from(document.querySelectorAll('.issue-states .state')).map(node=>node.textContent),lock:document.querySelector('.issue-states .lock')?.textContent})`);
-     check(metrics.issue.back==='/issues?upstreams=*'&&JSON.stringify(metrics.issue.states)==='["open","active"]'&&metrics.issue.lock==='editor · 5m left','issue page pieces missing '+JSON.stringify(metrics.issue));
+     metrics.issue=await evaluate(`({back:document.querySelector('main > a.back')?.getAttribute('href'),facts:document.querySelector('[aria-label="This issue"]').textContent,tab:document.querySelector('.ltab[aria-current="page"]').textContent})`);
+     check(metrics.issue.back==='/issues?upstreams=*'&&metrics.issue.facts.includes('active')&&metrics.issue.facts.includes('editor')&&metrics.issue.tab.startsWith('Activity'),'issue page pieces missing '+JSON.stringify(metrics.issue));
     }
     metrics.fonts=await evaluate(`({body:getComputedStyle(document.body).fontFamily,log:document.querySelector('.terminal > pre')?getComputedStyle(document.querySelector('.terminal > pre')).fontFamily:null})`);
     if(theme==='light'||theme==='dark'){
@@ -91,7 +91,7 @@ const results=[];
  }
  await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'},{name:'prefers-reduced-motion',value:'reduce'}]});
- for(const [page,path,selector]of [['repositories','/repos','.repos a.row'],['issues','/issues?view=all','.issues a.row'],['issue','/issues/42','.issue h1'],['status','/status','main section p']]){
+ for(const [page,path,selector]of [['repositories','/repos','.repos a.row'],['issues','/issues?view=all','.issues a.row'],['issue','/issues/42','.issue h1'],['status','/status','.server-facts']]){
   await loaded(path,selector);await evaluate(`document.documentElement.dataset.theme='light';document.getAnimations().forEach(animation=>animation.cancel());`);
   const clip=await evaluate(`({x:0,y:0,width:innerWidth,height:Math.max(innerHeight,document.documentElement.scrollHeight),scale:1})`);
     const capture=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip});
@@ -124,7 +124,7 @@ const results=[];
   try{Array.from(document.querySelectorAll('main button')).find(node=>node.textContent==='Promote').click();await changed;return calls;}finally{window.fetch=original;}
  })()`);
  check(promotion.length===1&&promotion[0].arguments.sha==='1234567890abcdef1234567890abcdef12345678','promotion did not use the tested commit');
- await loaded('/repos','.repos a.row');check((await evaluate(`document.querySelector('.repos').textContent`)).includes('origin/team/api'),'repo absent');
+ await loaded('/repos','.repos a.row');check((await evaluate(`document.querySelector('.repos').textContent`)).includes('api'),'repo absent');
  await loaded('/issues','.issues a.row');
  await loaded('/status','main section p');
  await loaded('/runs/33333333','.steps a.row');

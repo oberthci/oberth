@@ -130,16 +130,34 @@ function issueScreen(view, id) {
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
   const workspace = await readIssuePage({limit: 1}, signal, true);
   if (signal.aborted) return;
-  const now = Date.now();
-  view.jumpData = {choice: issueChoice(new URLSearchParams(location.search)), page: {issues: [issue], milestones: workspace?.milestones || []}};
-  region.replaceChildren(h("section", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title),
-   h("div", {class: "issue-states"}, workChip(issue.state), issue.state === "open" ? workChip(issue.status) : null,
-    h("span", {class: "issue-fit"}, touched(issue, now), issue.lock ? lockLine(issue, now) : null))),
-   issueFields(issue, workspace, now), h("pre", {class: "issue-body"}, issue.body),
-   h("p", {class: "issue-meta muted"}, (issue.kind === "ci" ? "CI" : issue.kind) + " · " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
-   ...issueActivity(issue), importedSource(issue));
+  const now = Date.now(), query = new URLSearchParams(location.search), tab = ["activity", "description", "runs"].includes(query.get("tab")) ? query.get("tab") : "activity";
+  view.jumpData = {choice: issueChoice(query), page: {issues: [issue], milestones: workspace?.milestones || []}};
+  const milestone = workspace?.milestones.find(item => item.id === issue.milestone);
+  const tabs = pageViewTabs([["activity", "Activity", issue.activityRows.length, "moving"], ["description", "Description"], ["runs", "Runs"]], tab,
+   key => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: key}), "Issue detail views", false);
+  const body = h("div", {class: "issue-tab-body"});
+  if (tab === "description") body.append(issueFields(issue, workspace, now), h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
+  else if (tab === "activity") body.append(...(issue.activityRows.length ? issueActivity(issue) : [empty(["No activity in the last 6 hours."])]));
+  else if (!issue.repo || !issue.branch) body.append(empty(["No repository branch is linked to this issue."]));
+  else {
+   const page = await get("/api/runs?" + params({repo: issue.repo, ref: issue.branch, limit: 50, before: query.get("run_before")}), signal);
+   if (signal.aborted) return;
+   body.append(h("div", {class: "issue-runs"}, h("div", {class: "row head"}, ["Status", "Branch", "Started", "Message"].map(word => h("span", {}, word))),
+    page.runs.length ? page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id)}, state(run.status, run.display_reason),
+     h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), h("span", {class: "run-reason"}, run.display_reason))) : empty(["No runs for this issue's branch."])),
+    page.next_cursor ? h("a", {class: "pager", href: "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: "runs", run_before: page.next_cursor})}, "Older runs") : null);
+  }
+  region.replaceChildren(h("div", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title)),
+   h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
+    pageSide("This issue", [pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
+     pageFact("Milestone", milestone ? h("a", {href: "/issues?milestone=" + milestone.id, title: milestone.title}, milestone.title) : "none"),
+     pageFact("Repository", h("a", {href: "/runs?" + params({repo: issue.repo}), title: issue.repo || issuePlace(issue)}, issue.repo || issuePlace(issue))),
+     pageFact("Holder", issue.lock ? agentCell(workspaceAgent(issue.lock)) : "none"),
+     pageFact("Created", h("time", {datetime: issue.created_at, title: fullTime(issue.created_at)}, time(issue.created_at))), pageFact("Updated", h("time", {datetime: issue.updated_at, title: fullTime(issue.updated_at)}, time(issue.updated_at)))])),
+   h("p", {class: "issue-meta muted"}, (issue.kind === "ci" ? "CI" : issue.kind) + " · " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")));
  };
 }
+
 function issueFields(issue, workspace, now) {
  const field = (key, ...content) => h("div", {class: "row", title: key}, h("span", {class: "field-key"}, key.toUpperCase()), h("span", {class: "field-value"}, ...content));
  const text = (value, className = "field-main") => h("span", {class: className, title: value}, value);

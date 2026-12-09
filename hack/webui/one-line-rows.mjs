@@ -57,7 +57,7 @@ export async function oneLineRows(client) {
   }
   await client.loaded('/issues/12154','.issue-activity .row');
   check(await client.evaluate(`document.querySelector('.issue-activity').textContent.includes('last call 40s ago')&&document.querySelector('.issue-activity').textContent.includes('8 calls')&&document.querySelector('.issue-activity time').dateTime==='2026-11-16T20:20:00Z'&&document.querySelector('.issue-activity .online')`),'activity wire fields missing');
-  await client.loaded('/issues/12153','.issue h1');
+  await client.loaded('/issues/12153?tab=description','.issue h1');
   check(await client.evaluate(`document.querySelector('.issue-fields').textContent.includes('delivery released')`),'delivery evidence missing from the code field');
   await client.loaded('/issues?view=all&milestone=102','.issues a.row');
   await client.evaluate(`document.querySelector('.issues a.row').click()`);
@@ -69,7 +69,7 @@ export async function oneLineRows(client) {
    const capture=await client.cdp('Page.captureScreenshot',{format:'png'});
    await writeFile(`${client.artifacts}/IWS-INT-${page}-${width}.png`,Buffer.from(capture.data,'base64'));
   }
-  check(await client.evaluate(`document.querySelector('.issue-fields').textContent.includes('dev*@ex*.com')&&document.querySelectorAll('.issue-activity a').length===2&&!document.querySelector('main button')`),'detail evidence, links or read-only behavior wrong');
+  check(await client.evaluate(`document.querySelector('[aria-label="This issue"]').textContent.includes('builder')&&document.querySelectorAll('.issue-activity a').length===2&&!document.querySelector('main button')`),'detail evidence, links or read-only behavior wrong');
   check(!client.requests.some(request=>request.path==='/mcp'&&/issue_(create|update|close|lock)/.test(request.body||'')),'workspace made a mutation');
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:scene.identifier});
@@ -79,6 +79,6 @@ export async function oneLineRows(client) {
  await client.loaded('/issues?work_status=landed','.issues .empty');
  check(await client.evaluate(`!document.querySelector('#notice').textContent&&!document.querySelector('.issues a.row')`),'absent delivery fields broke the empty landed filter');
  await client.loaded('/issues/42','.issue h1');
- check(await client.evaluate(`!document.querySelector('.issue-activity')&&document.querySelector('.issue-body')`),'absent activity hid the issue body or invented activity');
+ check(await client.evaluate(`!document.querySelector('.issue-activity')&&document.querySelector('.issue-tab-body').textContent.includes('No activity')`),'absent activity hid the issue body or invented activity');
  return {columns,rows:results};
 }

@@ -1,5 +1,5 @@
 import {writeFile} from 'node:fs/promises';
-import {check,deadline} from './cdp.mjs';
+import {check} from './cdp.mjs';
 
 export async function holdStats(client) {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
@@ -20,12 +20,8 @@ export async function holdStats(client) {
   for(const width of [1280,360])for(const unknown of [false,true]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});
    await client.loaded('/status','.setting-row');
-   await deadline('open fix-resume stats',()=>client.evaluate(`new Promise(resolve=>{
-    window.uiStatsUnknown=${unknown};
-    const observer=new MutationObserver(()=>{if(document.querySelector('[aria-label="Fix-resume statistics"]')){observer.disconnect();resolve();}});
-    observer.observe(main,{childList:true,subtree:true});
-    [...main.querySelectorAll('details')].find(panel=>panel.querySelector('summary')?.textContent==='Fix-resume stats').open=true;
-   })`));
+   await client.evaluate(`(async()=>{window.uiStatsUnknown=${unknown};await screen.reading;await screen.read();})()`);
+   await client.evaluate(`[...main.querySelectorAll('details')].find(panel=>panel.querySelector('summary')?.textContent==='Fix-resume details · last 24h').open=true`);
    const metrics=await client.evaluate(`(()=>{
     const region=document.querySelector('[aria-label="Fix-resume statistics"]');
     const rows=[...region.querySelectorAll('.setting-row')].map(row=>{

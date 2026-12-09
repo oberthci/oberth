@@ -221,7 +221,7 @@ async function inspectHolds(client){
 async function nativeIssues(client){
  const results=[];
  for(const [id,summary] of [[45,'manual · 1 occurrence'],[46,'manual · 2 occurrences']]){
-  await client.loaded('/issues/'+id,'.issue h1');
+  await client.loaded('/issues/'+id+'?tab=description','.issue h1');
   const result=await client.evaluate(`(()=>{
    const region=document.querySelector('main > .issue');
    return {summary:Array.from(region.querySelectorAll('p')).find(node=>node.textContent.startsWith('manual · '))?.textContent,
@@ -237,7 +237,7 @@ async function nativeIssues(client){
 }
 
 async function importedIssue(client){
- await client.loaded('/issues/42','.imported-source ol li');
+ await client.loaded('/issues/42?tab=description','.imported-source ol li');
  const result=await client.evaluate(`(()=>{
   const source=document.querySelector('.imported-source');
   return {text:source.textContent,entries:Array.from(source.querySelectorAll('ol li')).map(node=>node.textContent),injected:source.querySelectorAll('script').length};
@@ -246,10 +246,10 @@ async function importedIssue(client){
  check(result.text.includes('2026-11-16T14:00:00Z')&&result.text.includes('2026-11-16T13:00:00Z'),'source timestamps missing');
  check(result.entries.length===2&&result.entries[0].includes('first source editor')&&result.entries[0].includes('First continued text <script>plain source</script>')&&result.entries[1].includes('second source editor')&&result.entries[1].includes('Second source entry'),'source history order or text changed');
  check(result.injected===0,'source history was interpreted as markup');
- await client.loaded('/issues/43','.imported-source');
+ await client.loaded('/issues/43?tab=description','.imported-source');
  const open=await client.evaluate(`document.querySelector('.imported-source').textContent`);
  check(open.includes('Opened by source author')&&!open.includes('Original closer:'),'never-closed source acquired a closer');
- await client.loaded('/issues/44','.imported-source');
+ await client.loaded('/issues/44?tab=description','.imported-source');
  const unknown=await client.evaluate(`document.querySelector('.imported-source').textContent`);
  check(unknown.includes('Original closer: unknown'),'closed source lost its unknown-closer attribution');
  return {...result,open,unknown};
@@ -303,8 +303,8 @@ export async function issueSearchFocus(client){
 async function issueBackLink(client){
  await client.loaded('/issues?view=stuck','.issues a.row');await client.evaluate(`document.querySelector('.issues a.row[data-key="70"]').click()`);
  await settle(client,`location.pathname==='/issues/70'&&!!document.querySelector('.issue h1')`,'issue detail');
- const detail=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),back:document.querySelector('main > a.back').getAttribute('href'),states:[...document.querySelectorAll('.issue-states .state')].map(n=>n.textContent),touched:document.querySelector('.issue-states .touched').textContent,body:document.querySelector('.issue-body').textContent})`);
- check(detail.view==='stuck'&&detail.back.includes('view=stuck')&&JSON.stringify(detail.states)==='["open","active"]'&&detail.touched==='stale · 3h untouched'&&detail.body.includes('failing command'),'issue detail changed '+JSON.stringify(detail));
+ const detail=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),back:document.querySelector('main > a.back').getAttribute('href'),status:document.querySelector('[aria-label="This issue"]').textContent,activity:document.querySelector('.ltab[aria-current="page"]').textContent})`);
+ check(detail.view==='stuck'&&detail.back.includes('view=stuck')&&detail.status.includes('active')&&detail.activity.startsWith('Activity'),'issue detail changed '+JSON.stringify(detail));
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
  await settle(client,`location.pathname==='/issues'&&!!document.querySelector('.ltab.stuck[aria-current="page"]')`,'escape backlink');return detail;
 }
