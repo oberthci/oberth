@@ -2,7 +2,7 @@
 // Views compose today's disjoint status streams, in the API's issue-ID order.
 const issueViewDefinitions = {
  all: {title: "All", counts: ["open"]},
- moving: {title: "In progress", counts: ["working"], working: "true"},
+ moving: {title: "In progress", statuses: ["active"], counts: ["working"], working: "true"},
  stuck: {title: "Stuck", counts: ["stale"], stale: "true"},
  close: {title: "Can close", statuses: ["landed", "released"]},
  waiting: {title: "Waiting", statuses: ["waiting", "review"]},
@@ -17,7 +17,7 @@ function issueViewState(view, choice = {}) {
  return view === "all" && choice.milestone ? "all" : issueViewDefinitions[view].state || "open";
 }
 function issueViewCount(counts = {}, view, choice = {}) {
- const spec = issueViewDefinitions[view], keys = issueViewState(view, choice) === "all" ? ["open", "closed"] : spec.statuses || spec.counts;
+ const spec = issueViewDefinitions[view], keys = issueViewState(view, choice) === "all" ? ["open", "closed"] : spec.counts || spec.statuses;
  const count = keys.some(key => counts[key] === null) ? null : keys.reduce((n, key) => n + (counts[key] || 0), 0);
  return count;
 }
@@ -51,7 +51,7 @@ function issuePageCursors(page) {
   next_before: page.issues.length && page.offset + page.issues.length < page.total ? page.issues.at(-1).id : 0};
 }
 async function readIssueView(choice, view, signal) {
- const spec = issueViewDefinitions[view], statuses = spec.statuses;
+ const spec = issueViewDefinitions[view], statuses = spec.working ? null : spec.statuses;
  const base = {...choice, view: null, state: issueViewState(view, choice), work_status: null, stale: spec.stale || null, working: spec.working || null, limit: 50};
  if (statuses?.length > 1) {
   const pages = await Promise.all(statuses.map(work_status => readIssuePage({...base, work_status}, signal)));

@@ -72,29 +72,25 @@ test('unused search rules and empty copy are removed',async()=>{
 });
 
 
-test('explicit moving read uses the shared status definition for rows and stale counts',async()=>{
- const {box,view,nodes}=await screen();
- vm.runInContext('issueViewDefinitions.moving.statuses=["review"]',box);
- const issues=[['review',false,7],['review',true,7],['active',false,8],['active',true,8]].map(([status,stale,milestone],i)=>({...box.workspaceIssue({id:40-i,title:'Work',state:'open',work_status:status,milestone,updated_at:'2026-11-16T20:20:00Z'}),stale}));
- const counts={open:4,active:2,review:2,stale:2,stale_active:1},milestones=[{id:7,title:'Review work',state:'open',counts:{open:2,review:2,stale:1,stale_active:1}},{id:8,title:'Active work',state:'open',counts:{open:2,active:2,stale:1,stale_active:1}}];
+test('explicit and cursored moving snapshots select leases across statuses and retain one metadata read',async()=>{
+ const {box,view,nodes}=await screen();box.vendorGlyph=()=>element('svg');
+ const issues=[['review',false,7,true],['review',true,7,true],['active',false,8,false],['active',true,8,false]].map(([status,stale,milestone,working],i)=>({...box.workspaceIssue({id:40-i,title:'Work',state:'open',work_status:status,milestone,updated_at:'2026-11-16T20:20:00Z',lock:working?{owner:'worker',agent:'lane-'+i,host:'node',expires_at:'2026-11-16T21:20:00Z'}:null}),stale}));
+ const counts={open:4,working:2,active:2,review:2,stale:2},milestones=[{id:7,title:'Review work',state:'open',counts:{open:2,working:2,agents:2,review:2,stale:1}},{id:8,title:'Active work',state:'open',counts:{open:2,active:2,stale:1}}];
  const reads=[];
  box.readIssuePage=async q=>{
   reads.push(q);
-  let selected=issues.filter(i=>(!q.work_status||i.status===q.work_status)&&(!q.stale||i.stale)&&(!q.exclude_stale||!i.stale));
+  let selected=issues.filter(i=>(!q.working||i.lock)&&(!q.work_status||i.status===q.work_status)&&(!q.stale||i.stale));
   const total=selected.length;
   if(q.before)selected=selected.filter(i=>i.id<Number(q.before));
   selected=selected.slice(0,q.limit||50);
   return {issues:selected,total,offset:0,counts,allCounts:counts,milestones,unassigned:{},next_before:0,next_after:0};
  };
  box.location.search='?view=moving';await view.read();
- assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40],'complete snapshot must select the shared moving status');
- assert.equal(view.jumpData.page.total,1);assert.equal(reads.length,2,'explicit moving starts rows and metadata together');
- assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'In progress1');
- assert.deepEqual(nodes(cls('ms-row')).slice(0,2).map(n=>n.children[1].textContent),['1','-'],'stale subtraction must use the shared moving status');
+ assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39],'complete snapshot includes leased review and stale rows, excludes idle active rows');
+ assert.equal(view.jumpData.page.total,2);assert.equal(reads.length,2,'explicit moving starts rows and metadata together');
+ assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'In progress2');
+ assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['2 moving · 2 agents'],'Hide idle uses lease counts');
  reads.length=0;box.location.search='?view=moving&before=99999';await view.read();
- assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40]);assert.equal(view.jumpData.page.total,1);
- assert.ok(reads.some(q=>q.work_status==='review'),'cursored path must retain the shared reader');
- vm.runInContext('issueViewDefinitions.moving.excludeStale=false',box);
- box.location.search='?view=moving';await view.read();
  assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39]);assert.equal(view.jumpData.page.total,2);
+ assert.equal(reads.length,2);assert.ok(reads.some(q=>q.working==='true'&&!q.work_status),'cursored path must retain the working reader');
 });

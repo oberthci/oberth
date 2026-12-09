@@ -12,3 +12,25 @@ assert.equal(String(reads[0].working),'true','In progress must select live lease
 assert.equal(reads[0].work_status,null,'working leases need not have active work_status');
 assert.equal(box.issueViewCount({working:2,active:0},'moving',0),2);
 console.log('shipped issue tabs retain lease-backed In progress');
+
+// Metadata and lease rows start together; row-only replies cannot erase workspace data.
+function element(tag,attrs={}) {return {tag,attrs,children:[],style:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(){},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},get firstChild(){return this.children[0]}};}
+const source=name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
+const screen={URLSearchParams,upstreamURL:path=>path,main:element('main'),document:{createElement:element},location:{search:'?view=moving&hideIdle=false&returnView=all'},history:{replaceState(){}},
+ params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),replace:(n,c)=>n.replaceChildren(...c),get:async()=>({}),empty:()=>element('empty')};
+vm.createContext(screen);
+const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),screen);
+for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),screen);
+const requests=[];let finishMetadata;
+const metadata=new Promise(resolve=>{finishMetadata=resolve});
+screen.upstreamIssues=async q=>{requests.push(q);return q.workspace?metadata:{issues:[],total:0,offset:0,counts:{}}};
+const view={controller:new AbortController()};screen.issuesScreen(view);const pending=view.read();
+assert.equal(requests.length,2,'lease rows must start before workspace metadata resolves');
+assert.equal(requests.filter(q=>q.workspace).length,1,'one workspace aggregate per refresh');
+assert.equal(requests[1].working,'true');assert.equal(requests[1].work_status,null);
+assert(requests.every(q=>!Object.hasOwn(q,'hideIdle')&&!Object.hasOwn(q,'returnView')),'UI-only filters must not reach the API');
+finishMetadata({issues:[],total:0,offset:0,counts:{open:7,working:2},workspace:{milestones:[{id:7,title:'Idle retained',state:'open',counts:{}}]},agents:{count:3,by_vendor:{claude:3}}});
+await pending;
+assert.equal(view.jumpData.page.counts.working,2);assert.equal(view.jumpData.page.milestones[0].id,7);
+assert.equal(view.jumpData.page.presence.online,3);assert.equal(view.jumpData.choice.hideIdle,'false');
+console.log('lease refresh starts rows with metadata and retains workspace counts');
