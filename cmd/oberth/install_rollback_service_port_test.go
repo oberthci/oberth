@@ -10,15 +10,27 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/oberthci/oberth/internal/installer"
+	chartfake "github.com/oberthci/oberth/internal/installer/fake"
 	"github.com/oberthci/oberth/internal/stateport"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 // The published chart stays byte-for-byte intact; only its release envelope
 // uses the test signer. The command dispatches through the real rollback path.
 func TestRollbackCommandServicePortRemedyWithArchivedPreviousChart(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, rollbackArchivedServicePortRemedy)
+}
+
+func rollbackArchivedServicePortRemedy(t *testing.T) {
+	t.Helper()
 	f, previous := archivedServicePortMaintenance(t)
 	m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options, AuthorityGrants: func(ctx context.Context) ([]stateport.GrantChange, error) { return nil, ctx.Err() }}
 	upgradeServicePortFixture(t, m, servicePortUpgrade{f.target, "v0.30.18", 443})
@@ -65,6 +77,8 @@ func archivedServicePortMaintenance(t *testing.T) (signedMaintenance, installer.
 	previous, directory := signedInstallArchive(t, "v0.30.17", body)
 	base := t.TempDir()
 	engine, charts := offlineInstallEngine(t, base)
+	engine.Timeout = time.Second
+	engine.Charts = readyArchivedChart{charts}
 	choices := installer.Choices{Context: "chosen", Store: new(false), StoreAddress: "https://external.oberth.svc"}
 	plan, err := engine.Prepare(t.Context(), previous, choices)
 	if err != nil {
@@ -107,4 +121,29 @@ func upgradeServicePortFixture(t *testing.T, m installer.Maintenance, upgrade se
 	if _, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// These port/sizing fixtures model an immediate successful rollout of each
+// archived or current chart. Other fixtures retain control of native progress.
+type readyArchivedChart struct{ *chartfake.Chart }
+
+func (c readyArchivedChart) Apply(ctx context.Context, r installer.ChartRequest) error {
+	if err := c.Chart.Apply(ctx, r); err != nil {
+		return err
+	}
+	for _, object := range []struct {
+		resource schema.GroupVersionResource
+		name     string
+	}{
+		{appsv1.SchemeGroupVersion.WithResource("deployments"), "oberth"},
+		{corev1.SchemeGroupVersion.WithResource("pods"), "oberth-server"},
+	} {
+		if err := c.Client.Tracker().Delete(object.resource, r.Namespace, object.name); err != nil && !apierrors.IsNotFound(err) {
+			return err
+		}
+	}
+	repository, _ := r.Chart.Values["imageRepository"].(string)
+	digest, _ := r.Chart.Values["imageDigest"].(string)
+	chartfake.Server(c.Client, r.Namespace, repository+"@"+digest)
+	return nil
 }

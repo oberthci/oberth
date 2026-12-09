@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"testing/synctest"
 
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -12,6 +13,11 @@ import (
 
 func TestArchivedUpgradeAcceptsDefaultSourceSizing(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, archivedUpgradeDefaultSourceSizing)
+}
+
+func archivedUpgradeDefaultSourceSizing(t *testing.T) {
+	t.Helper()
 	for _, tc := range []struct {
 		runs    *int
 		refuses bool
