@@ -27,7 +27,7 @@ func TestPublicFrozenHoldScanFailure(t *testing.T) {
 	f.pickUp(t)
 	step := f.run.Admission.Plan.Entries[0].Path
 	resume := []string{"run", "resume", f.run.ID, "--step", step, "--pod-uid", string(pods.Object.UID), "--hold-generation", "1", "--detail"}
-	if _, diagnostic, code := runAgreementCLI(t, f, resume); code != 1 || !strings.Contains(diagnostic, scanFailureReason) || !strings.Contains(diagnostic, scanFailureDetail) || *dispatches != 1 {
+	if _, diagnostic, code := runAgreementCLI(t, f, resume); code != 1 || !strings.Contains(diagnostic, model.HoldAbandonRemedy) || !strings.Contains(diagnostic, scanFailureReason) || !strings.Contains(diagnostic, scanFailureDetail) || *dispatches != 1 {
 		t.Fatal("forced scan failure lost CLI detail", code, diagnostic, *dispatches)
 	}
 	f.observe(t)
@@ -67,6 +67,7 @@ func configureFrozenScanFailure(f *heldStatusFixture) *int {
 		case "rerun":
 			dispatches++
 			failed = true
+			frame["remedy"] = model.HoldAbandonRemedy
 			frame["t"], frame["refusal"], frame["reason"], frame["detail"] = "refused", "hold_processes_remain", scanFailureReason, scanFailureDetail
 		case "release":
 			frame["t"] = "closed"

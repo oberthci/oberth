@@ -227,7 +227,9 @@ func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, hold
 		wasClosing := o.closing
 		o.stopLocked()
 		if refusal := o.checkRerun(ctx); refusal != nil {
-			if !wasClosing {
+			if wasClosing {
+				refusal.Remedy = model.HoldAbandonRemedy
+			} else {
 				o.closing = false
 				o.stopped = make(chan struct{})
 			}

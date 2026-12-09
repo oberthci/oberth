@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -22,11 +23,15 @@ func holdProcessFailure(reason, detail string) *publicerr.Error {
 }
 
 func holdProcessReply(frame holdFrame) error {
-	switch frame.Reason {
-	case "hold processes remain", "hold process scan unavailable":
-		return holdProcessFailure(frame.Reason, frame.Detail)
+	reason := frame.Reason
+	if reason != "hold processes remain" && reason != "hold process scan unavailable" {
+		reason = "hold processes remain"
 	}
-	return holdProcessFailure("hold processes remain", frame.Detail)
+	failure := holdProcessFailure(reason, frame.Detail)
+	if frame.Remedy == model.HoldAbandonRemedy {
+		return holdActionError(failure)
+	}
+	return failure
 }
 
 func sweepHoldProcesses(ctx context.Context, scan func(context.Context) (string, error)) error {

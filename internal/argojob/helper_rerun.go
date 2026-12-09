@@ -78,7 +78,7 @@ func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
 		}
 		if o.closing && o.rerunRefusal != nil {
 			f.Refusal, f.Reason, f.Detail = o.rerunRefusal.Refusal, o.rerunRefusal.Reason, o.rerunRefusal.Detail
-			f.Remedy = model.HoldAbandonRemedy
+			f.Remedy = o.rerunRefusal.Remedy
 		}
 	}
 	return f

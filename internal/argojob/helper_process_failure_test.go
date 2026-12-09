@@ -92,7 +92,7 @@ func TestFrozenHoldScanFailureStatus(t *testing.T) {
 	o.unlock()
 	request := fixRequest(1, "resume")
 	_, refused, _, _ := o.admit(t.Context(), request)
-	if refused.Type != "refused" || refused.Reason != "hold process scan unavailable" || !strings.Contains(refused.Detail, "permission denied") || len(o.dispatch) != 0 {
+	if refused.Remedy != model.HoldAbandonRemedy || refused.Type != "refused" || refused.Reason != "hold process scan unavailable" || !strings.Contains(refused.Detail, "permission denied") || len(o.dispatch) != 0 {
 		t.Fatal("scan permission failure lost its cause or dispatched", refused)
 	}
 	_, status, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
@@ -101,12 +101,50 @@ func TestFrozenHoldScanFailureStatus(t *testing.T) {
 	// The exact dispatch receipt must remain available after a lost reply.
 	request.Op = "status"
 	_, receipt, _, _ := o.admit(t.Context(), request)
-	if receipt.Type != refused.Type || receipt.OperationID != refused.OperationID || receipt.Refusal != refused.Refusal || receipt.Detail != refused.Detail {
-		t.Fatal("scan receipt changed", receipt, refused)
-	}
+	assertFrozenScanReceipt(t, receipt, refused)
 	_, frame, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "abandon", Op: "release"})
 	if frame.Type != "closed" {
 		t.Fatal("frozen hold could not be abandoned", frame)
+	}
+}
+
+func assertFrozenScanReceipt(t *testing.T, receipt, refused holdFrame) {
+	t.Helper()
+	if receipt.Remedy != model.HoldAbandonRemedy || receipt.Type != refused.Type || receipt.OperationID != refused.OperationID || receipt.Refusal != refused.Refusal || receipt.Detail != refused.Detail {
+		t.Fatal("scan receipt changed", receipt, refused)
+	}
+	for _, frame := range []holdFrame{refused, receipt} {
+		err := publicerr.Classify(holdProcessReply(frame))
+		if err.Remedy() != model.HoldAbandonRemedy || err.Detail != refused.Detail {
+			t.Fatal("public decoder lost frozen recovery advice", err)
+		}
+	}
+}
+
+func TestUnfrozenHoldScanFailureRetry(t *testing.T) {
+	clock := newHoldTestClock()
+	r := holdRuntime{now: clock.Now, env: func(string) string { return "" }, quiesce: func(context.Context) error {
+		return holdProcessFailure("hold process scan unavailable", "permission denied")
+	}}
+	o := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute}, 7)
+	defer o.close()
+	request := fixRequest(1, "resume")
+	_, refused, _, _ := o.admit(t.Context(), request)
+	failure := publicerr.Classify(holdProcessReply(refused))
+	if refused.Type != "refused" || !strings.HasPrefix(failure.Remedy(), "Retry resume;") || o.closing {
+		t.Fatal("transient scan failure lost retry advice", refused, failure)
+	}
+	request.Op = "status"
+	_, receipt, _, _ := o.admit(t.Context(), request)
+	if receipt.Remedy != refused.Remedy {
+		t.Fatal("transient receipt changed recovery advice", receipt, refused)
+	}
+	o.mu.Lock()
+	o.runtime.quiesce = nil
+	o.unlock()
+	_, retry, _, _ := o.admit(t.Context(), fixRequest(1, "retry"))
+	if retry.Type != "rerunning" || len(o.dispatch) != 1 {
+		t.Fatal("transient failure prevented explicit retry", retry)
 	}
 }
 
