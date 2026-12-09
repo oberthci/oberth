@@ -47,7 +47,8 @@ test('counts preserve unknown delivery and views choose moving, stuck, all',()=>
 
 test('stale active counters stream multiple pages, include child counts and keep unassigned',async()=>{
  box.readIssuePage=reader(Array.from({length:137},(_,k)=>({id:900-k,state:'open',status:'active',stale:true,milestone:k%3===0?2:k%3===1?3:null})));
- const counts=await box.staleActiveCounts([{id:1},{id:2,milestone:1},{id:3}],{aborted:false});
+ const data=await box.staleActiveCounts({aborted:false});assert.equal(data.total,137);
+ const counts=box.milestoneStaleCounts(data.counts,[{id:1},{id:2,milestone:1},{id:3}]);
  assert.equal(counts.get(1),46);assert.equal(counts.get(2),46);assert.equal(counts.get(3),46);assert.equal(counts.get(0),45);
 });
 test('zero view counts are disabled text and positive tabs keep explicit view links',()=>{
@@ -73,9 +74,9 @@ test('first moving page avoids newer-row probes; probes and stale streams omit w
  const page=await box.readIssueView({},'moving',undefined,0);
  assert.equal(page.offset,0);assert.equal(calls.length,1);
  await box.readIssueView({before:4},'moving');
- assert.ok(calls.filter(q=>q.limit===1).every(q=>q.workspace===false));
- calls.length=0;await box.staleActiveCounts([],{aborted:false});
- assert.ok(calls.every(q=>q.workspace===false));
+ assert.ok(calls.filter(q=>q.limit===1).every(q=>!q.workspace));
+ calls.length=0;await box.staleActiveCounts({aborted:false});
+ assert.ok(calls.every(q=>!q.workspace));
 });
 test('legacy statuses use the same definitions as view reads and counts',async()=>{
  for(const [status,view] of [['active','moving'],['todo','todo'],['landed','close'],['released','close'],['review','waiting'],['waiting','waiting']]){
@@ -91,9 +92,9 @@ test('legacy statuses use the same definitions as view reads and counts',async()
 test('workspace adapter lets count-only reads avoid the workspace payload',async()=>{
  const calls=[],adapter={upstreamIssues:async choice=>{calls.push(choice);return {issues:[],counts:{open:3}};}};vm.createContext(adapter);
  vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),adapter);
- await adapter.readIssuePage({limit:1,returnView:"moving"});await adapter.readIssuePage({limit:1,workspace:false});
+ await adapter.readIssuePage({limit:1,returnView:"moving"});await adapter.readIssuePage({limit:1},undefined,true);
  assert.equal(Object.hasOwn(calls[0],"returnView"),false);
- assert.equal(calls[0].workspace,true);assert.equal(calls[1].workspace,false);
+ assert.equal(calls[0].workspace,false);assert.equal(calls[1].workspace,true);
 });
 test('one changed view definition updates counts, reads and legacy links together',async()=>{
  vm.runInContext('issueViewDefinitions.waiting.statuses=["review"]',box);
@@ -103,4 +104,21 @@ test('one changed view definition updates counts, reads and legacy links togethe
   const calls=[];box.readIssuePage=async q=>{calls.push(q);return {issues:[],total:0,offset:0,counts:{}};};
   await box.readIssueView({},'waiting');assert.equal(calls.length,1);assert.equal(calls[0].work_status,'review');
  }finally{vm.runInContext('issueViewDefinitions.waiting.statuses=["waiting","review"]',box);}
+});
+
+test('moving rows start before the independent stale total resolves',async()=>{
+ let finish;const total=new Promise(resolve=>{finish=resolve;}),calls=[];
+ box.readIssuePage=async q=>{calls.push(q);return {issues:[],total:4,offset:0,counts:{}};};
+ const pending=box.readIssueView({},'moving',undefined,total);
+ assert.equal(calls.length,1);assert.equal(calls[0].work_status,'active');
+ finish(3);assert.equal((await pending).total,1);
+});
+
+test('cursor offset probes start while the independent stale total is pending',async()=>{
+ let finish;const total=new Promise(resolve=>{finish=resolve;}),calls=[];
+ box.readIssuePage=async q=>{calls.push(q);return {issues:q.limit===1?[]:[{id:4,stale:false}],total:1,offset:0,counts:{}};};
+ const pending=box.readIssueView({before:9},'moving',undefined,total);
+ await new Promise(setImmediate);
+ assert.equal(calls.filter(q=>q.after===4).length,2);
+ finish(0);assert.equal((await pending).total,1);
 });

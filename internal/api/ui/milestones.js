@@ -1,11 +1,24 @@
 "use strict";
 function milestoneCount(counts = {}) { return number(counts.closed) + "/" + number((counts.open || 0) + (counts.closed || 0)); }
-function milestoneBar(counts = {}) {
+function milestoneBreakdown(counts = {}) {
+ return ["landed", "released", "closed", "review", "active", "waiting", "todo"].map(key => (counts[key] === null ? "?" : number(counts[key])) + " " + key).join(" · ");
+}
+function milestoneBar(counts = {}, className = "milestone-bar") {
  if (counts.landed === null || counts.released === null) return h("span", {class:"muted", title:"Delivery evidence unavailable"}, "?");
- const segments = [["closed", counts.closed], ["finished", (counts.landed || 0) + (counts.released || 0)], ["active", counts.active], ["todo", (counts.todo || 0) + (counts.waiting || 0) + (counts.review || 0)]];
- const bar = h("span", {class: "milestone-bar", role: "img", "aria-label": milestoneCount(counts) + " closed"});
- for (const [kind, count] of segments) if (count) { const part = h("i", {class: "segment-" + kind}); part.style.flex = String(count); bar.append(part); }
+ const total = (counts.open || 0) + (counts.closed || 0);
+ const bar = h("span", {class: className, role: "img", "aria-label": milestoneBreakdown(counts)});
+ for (const kind of ["closed", "released", "landed", "review", "active"]) if (counts[kind]) {
+  const part = h("i", {class: "segment-" + kind}); part.style.width = (total ? 100 * counts[kind] / total : 0) + "%"; bar.append(part);
+ }
  return bar;
+}
+function milestoneProgress(counts) {
+ if (counts.landed === null || counts.released === null) return null;
+ const progress = ["landed", "released"].filter(key => counts[key]).map(key => number(counts[key]) + " " + key).join(" · ");
+ return progress ? h("span", {class: "ms-progress"}, " · " + progress) : null;
+}
+function milestoneAgents(agents) {
+ return agents ? h("span", {class: "workspace-stat", title: Object.entries(agents.vendors).map(([vendor, count]) => vendorName[vendor] + " " + number(count)).join(" · ")}, number(agents.online) + " agents online") : null;
 }
 function milestoneTitle(milestone, milestones) {
  const parent = milestones.find(item => item.id === milestone.milestone);
@@ -23,15 +36,15 @@ function paintMilestones(sidebar, picker, page, choice, staleCounts = new Map())
  const current = choice.unassigned === "true" ? "none" : choice.milestone || "";
  const milestones = viewMilestones(page, choice, staleCounts), entries = [...milestones, {id: "none", title: "No milestone", counts: page.unassigned}];
  const url = id => issueViewURL(choice, {milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null});
- replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones"),
+ replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones", milestoneAgents(page.presence)),
   h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-count"}, issueViewTitle(choice.view)), h("span", {class: "ms-done"}, "Closed")),
   ...entries.map(item => {
    const chosen = String(item.id) === current, counts = item.counts || {}, hits = issueViewCount(counts, choice.view, staleCounts.get(item.id === "none" ? 0 : item.id));
    const total = (counts.open || 0) + (counts.closed || 0), closed = counts.closed || 0;
-   const bar = h("span", {class: "done-bar", "aria-hidden": "true"}, h("i")); bar.firstChild.style.width = (total ? 100 * closed / total : 0) + "%";
-   return h("a", {class: "row ms-row" + (hits === 0 ? " quiet" : ""), href: url(chosen ? null : item.id), "aria-current": chosen ? "true" : null, title: item.title + ": " + closed + " of " + total + " closed"},
+   const bar = milestoneBar(counts, "done-bar");
+   return h("a", {class: "row ms-row" + (hits === 0 ? " quiet" : ""), href: url(chosen ? null : item.id), "aria-current": chosen ? "true" : null, title: item.title + ": " + milestoneBreakdown(counts)},
     h("span", {class: "ms-name", title: item.title}, item.title), h("span", {class: "ms-count " + choice.view}, hits === null ? "?" : hits ? number(hits) : "-"),
-    h("span", {class: "ms-done"}, bar, h("span", {}, closed + "/" + total)));
+    h("span", {class: "ms-done"}, bar, h("span", {}, closed + "/" + total), milestoneProgress(counts)));
   })]);
  const selectedClosed = page.milestones.find(item => item.state === "closed" && String(item.id) === current);
  replace(picker, [{id: "", title: "All milestones"}, ...entries, ...(selectedClosed ? [selectedClosed] : [])].map(item => h("option", {value: url(item.id), selected: String(item.id) === current ? "" : null}, item.title)));
@@ -44,7 +57,9 @@ function groupIssues(page, now, choice, staleCounts = new Map()) {
  const scope = choice.milestone || choice.unassigned === "true";
  const heading = id => {
   const milestone = page.milestones.find(item => item.id === id), rows = scope ? page.issues : groups.get(id) || [], agents = new Set(rows.filter(i => i.lock).map(i => i.lock.owner)).size;
-  return h("div", {class: "row issue-group" + (scope ? " scoped" : "")}, h("span", {class: "group-name", title: milestone?.title}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
+  const counts = milestone?.counts || (id === 0 ? page.unassigned : null), progress = counts ? milestoneBreakdown(counts) : null;
+  return h("div", {class: "row issue-group" + (scope ? " scoped" : ""), title: progress}, h("span", {class: "group-name", title: milestone?.title}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
+   counts ? milestoneBar(counts, "done-bar") : null, progress ? h("span", {class: "issue-fit group-progress"}, h("span", {}, progress)) : null,
    h("span", {class: "group-count"}, h("b", {}, number(scope ? page.total : rows.length) + " " + issueViewTitle(choice.view).toLowerCase()), choice.view === "moving" ? ", " + number(agents) + (agents === 1 ? " agent" : " agents") : null,
     scope ? h("a", {class: "unscope", href: issueViewURL(choice, {milestone: null, unassigned: null})}, "Show all milestones") : null));
  };

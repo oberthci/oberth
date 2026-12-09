@@ -1,10 +1,8 @@
 /* The workspace uses the product palette; cyan means delivered, still open. */
 :root { --landed: light-dark(#06697b, #8be9fd); --dim: light-dark(#526078, #6272a4); }
 :root main:has(.workspace, .issue) { max-width: 1600px; }
-.issue-stats { display: flex; flex-wrap: wrap; gap: 18px; margin-left: auto; color: var(--muted); font-size: 12px; }
-.workspace-stat, .vendor-count { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.workspace-stat b { color: var(--fg); }
-.vendor-count { margin-left: 6px; }
+.workspace-stat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ms-title .workspace-stat { margin-left: auto; color: var(--muted); font-weight: 400; }
 .vendor-glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .agent { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); }
 .agent.offline .vendor-glyph, .agent.none { color: var(--dim); }
@@ -42,18 +40,19 @@
 .issue-label.system { border-color: var(--edge); color: var(--fg); }
 .issues .issue-group { display: flex; gap: 12px; background: var(--panel2); color: var(--muted); font-size: 12px; }
 .group-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.group-count { margin-left: auto; flex: none; }
+.group-count { display: inline-flex; align-items: center; margin-left: auto; flex: none; }
 .milestone-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .milestone-parent { color: var(--muted); }
 .milestones, .issue-fields, .issue-activity { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
 .milestones { position: sticky; top: 60px; grid-template-columns: minmax(0, 1fr) max-content 60px; column-gap: 10px; font-size: 12px; }
 .milestones .row, .issue-fields .row, .issue-activity .row { padding-block: 7px; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .milestone-bar { display: inline-flex; gap: 1px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--line); }
-.milestone-bar i { display: block; min-width: 2px; height: 100%; }
+.milestone-bar i { display: block; height: 100%; flex: none; }
 .segment-closed { background: var(--passed); }
-.segment-finished { background: var(--landed); }
+.segment-released { background: var(--passed); opacity: .65; }
+.segment-landed { background: var(--landed); }
+.segment-review { background: var(--running); }
 .segment-active { background: var(--accent); }
-.segment-todo { background: var(--line); }
 .issue-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; white-space: nowrap; }
 .issue-head h1 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 30px; overflow: hidden; text-overflow: ellipsis; }
 .issue-states { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
@@ -105,7 +104,6 @@
 @media (max-width: 819px) {
  .issues { grid-template-columns: max-content minmax(0, 1fr) repeat(3, max-content); }
  .issues .place, .issues .agent .host { display: none; }
- .issue-stats { margin-left: 0; flex-wrap: wrap; }
 }
 @media (max-width: 679px) {
  .issues .state { inline-size: auto; padding: 0; border: 0; background: none; gap: 0; }
@@ -131,8 +129,6 @@
 @media (max-width: 519px) {
  .issues .is-stale .agent { display: none; }
  .issues .row { gap: 3px; }
- .issue-stats { font-size: 10px; }
- .workspace-stat { flex-wrap: wrap; }
 }
 @media (max-width: 410px) {
  .issues .agent, .issues .touched { display: none; }
@@ -151,7 +147,6 @@
 .ltab.stuck b, .ms-count.stuck, .quiet-age { color: var(--running); }
 .ltab.close b, .ms-count.close { color: var(--landed); }
 .list-panel .pages { margin: 0; padding: 10px 12px; border-top: 1px solid var(--line); }
-.workspace + .issue-stats { margin-top: 12px; }
 .issues .head { font-size: 11px; letter-spacing: 0; }
 .issues.lens-moving { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(100px, max-content); }
 .issues.lens-stuck { grid-template-columns: max-content minmax(0, 1fr) repeat(4, max-content); }
@@ -163,14 +158,16 @@
 .issues .issue-group.scoped { color: var(--fg); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .unscope { margin-left: 12px; font-size: 11px; }
 .milestones { grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 12px; }
-.milestones .ms-title { height: 44px; align-items: center; background: var(--panel2); font-size: 12px; font-weight: 700; }
+.milestones .ms-title { display: flex; height: 44px; align-items: center; background: var(--panel2); font-size: 12px; font-weight: 700; }
 .milestones .head { letter-spacing: 0; font-size: 11px; }
 .ms-count { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 .ms-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ms-done { display: flex; align-items: center; justify-content: flex-end; gap: 7px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ms-done > span:last-child { min-width: 5ch; text-align: right; }
+.ms-done > span:not(.done-bar):not(.ms-progress) { min-width: 5ch; text-align: right; }
 .done-bar { border-radius: 2px; overflow: hidden; display: inline-flex; width: 36px; height: 4px; background: var(--line); flex: none; }
-.done-bar i { height: 100%; background: var(--passed); }
+.done-bar i { height: 100%; flex: none; }
+.ms-progress { font-size: 10px; }
+@media (max-width: 1100px) { .ms-progress, .group-progress { display: none; } }
 .ms-row { color: var(--fg); white-space: nowrap; }
 .ms-row.quiet, .ms-row.quiet .ms-count { color: var(--dim); }
 .ms-row[aria-current="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }

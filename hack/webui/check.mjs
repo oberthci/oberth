@@ -1,3 +1,4 @@
+import {issueRefresh,issueProgress} from './issue-refresh.mjs';
 import {writeFile} from 'node:fs/promises';
 import {launch,step,check} from './cdp.mjs';
 import {issueR2} from './issue-r2.mjs';
@@ -41,8 +42,10 @@ try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
- if(only)check(['issues-followup','issue-views','ui-nits','milestone-picker','milestone-view','hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
+ if(only)check(['issue-refresh','issue-progress','issues-followup','issue-views','ui-nits','milestone-picker','milestone-view','hold-stats','hold-release','repositories','one-line-rows','list-rows','log-handoff','held-log','upstreams','assisted-steps','status-pills','stable-header','starting-run','liveness','run-header','run-rows','containers','progress','event-reads','live-events','panel-state','waiting-log','waiting-pace','upgrade'].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='issue-refresh')result.issueRefresh=await issueRefresh(client);
+ if(!only||only==='issue-progress')result.issueProgress=await issueProgress(client);
  if(!only||only==='issues-followup')result.issuesFollowup=await issuesFollowup(client);
  if(!only||only==='issue-views'){result.issueR2=await issueR2(client);result.issueViews=await issueViews(client);}
  if(!only||only==='ui-nits')result.uiNits=await uiNits(client);

@@ -34,8 +34,8 @@ function workspaceAgents(agents) {
  if (unknown > 0) vendors.other = (vendors.other || 0) + unknown;
  return {online: agents.count, vendors};
 }
-async function readIssuePage(choice, signal) {
- const query = {workspace: true, ...choice};
+async function readIssuePage(choice, signal, workspace = false) {
+ const query = {...choice, workspace};
  delete query.returnView;
  return workspacePage(await upstreamIssues(query, signal));
 }

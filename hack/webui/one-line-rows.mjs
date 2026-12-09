@@ -49,7 +49,7 @@ export async function oneLineRows(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/issues?view=all','.issues a.row');
   check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===11&&document.querySelectorAll('.ltab').length===7&&document.querySelector('.issues .issue-group').textContent.includes('Upgrade without downtime')`),'workspace grouping or chips missing');
-  check(await client.evaluate(`document.querySelector('.issue-stats').textContent.includes('3 agents online')&&document.querySelector('.issue-stats').textContent.includes('ChatGPT 1')&&document.querySelector('.issue-stats').textContent.includes('3 finished, not closed')`),'wire presence or finished counts missing');
+  check(await client.evaluate(`document.querySelector('.ms-title .workspace-stat').textContent==='3 agents online'&&document.querySelector('.ms-title .workspace-stat').title.includes('ChatGPT 1')&&!document.querySelector('.issue-stats')&&!document.querySelector('main').textContent.includes('finished, not closed')`),'wire presence misplaced or redundant finished strip returned');
   for(const [query,count] of [['view=all&milestone=101',6],['view=all&milestone=102',2],['view=all&unassigned=true',2],['kind=milestone&view=closed',1],['view=close',3],['view=all&query=Wrapper',2]]) {
    await client.loaded('/issues?'+query,'.issues a.row');
    check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===${count}`),'workspace filter failed '+query);

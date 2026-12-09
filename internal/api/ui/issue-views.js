@@ -29,6 +29,7 @@ function issueViewTabs(page, choice, staleActive) {
   return h(count === 0 ? "span" : "a", {class: "ltab " + view + (count === 0 ? " none" : ""), href: count === 0 ? null : issueViewURL(choice, {view, state: null, work_status: null, stale: null}),
    "aria-current": current ? "page" : null, "aria-disabled": count === 0 ? "true" : null}, title, h("b", {}, count === null ? "?" : number(count)));
  })), h("div", {class: "view-summary"}, h("span", {class: "muted view-hint"}, "Stuck also appears under its status"),
+  page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,
   ["label", "repo"].filter(key => choice[key]).map(key => h("span", {class: "issue-filter", "data-filter": key}, key + " " + choice[key] + " · ", h("a", {href: issueViewURL(choice, {[key]: null})}, "Show all")))));
 }
 function issuePageCursors(page) {
@@ -45,8 +46,11 @@ async function readIssueView(choice, view, signal, staleActive) {
   return issuePageCursors({...pages[0], issues, offset, total: pages.reduce((n, page) => n + page.total, 0)});
  }
  if (!spec.excludeStale) return readIssuePage({...base, work_status: statuses?.[0]}, signal);
- const active = {...base, work_status: statuses[0]}, uncursored = {...active, before: null, after: null, limit: 1, workspace: false};
- const staleTotal = staleActive ?? (await readIssuePage({...uncursored, stale: "true"}, signal)).total;
+ const active = {...base, work_status: statuses[0]};
+ const [page, staleTotal] = await Promise.all([readMovingPage(choice, active, signal), staleActive ?? readIssuePage({...active, before: null, after: null, stale: "true", limit: 1}, signal).then(page => page.total)]);
+ return issuePageCursors({...page, total: page.total - staleTotal, offset: page.offset ?? page.total - staleTotal});
+}
+async function readMovingPage(choice, active, signal) {
  let page = await readIssuePage(active, signal), first = page, issues = page.issues.filter(issue => !issue.stale);
  // Retain at most 99 candidates; stale rows never shorten a page or hide its continuation.
  while (issues.length < 50 && (choice.after ? page.next_after : page.next_before)) {
@@ -54,30 +58,36 @@ async function readIssueView(choice, view, signal, staleActive) {
   issues = issues.concat(page.issues.filter(issue => !issue.stale));
  }
  issues.sort((a, b) => b.id - a.id); issues = choice.after ? issues.slice(-50) : issues.slice(0, 50);
- let offset = choice.after ? 0 : choice.before ? first.total - staleTotal : 0;
+ let offset = choice.before ? null : 0;
  if (issues.length && (choice.before || choice.after)) {
-  const newer = {...uncursored, after: issues[0].id};
+  const newer = {...active, before: null, after: issues[0].id, limit: 1};
   const [all, quiet] = await Promise.all([readIssuePage(newer, signal), readIssuePage({...newer, stale: "true"}, signal)]);
   offset = all.offset + all.issues.length - quiet.offset - quiet.issues.length;
  }
- return issuePageCursors({...first, issues, total: first.total - staleTotal, offset});
+ return {...first, issues, offset};
 }
-// Count stale active work against the existing workspace milestone aggregates.
-// Stream metadata in 50-row pages; retain only counters for milestones already in the workspace.
-async function staleActiveCounts(milestones, signal) {
- const counts = new Map([[0, 0], ...milestones.map(m => [m.id, 0])]);
- let before;
+// Read totals and raw milestone counters together; metadata can arrive in parallel.
+async function staleActiveCounts(signal) {
+ const counts = new Map();
+ let before, total = 0;
  do {
-  const page = await readIssuePage({state: "open", work_status: "active", stale: "true", before, limit: 50, workspace: false}, signal);
-  for (const issue of page.issues) countStaleActive(counts, milestones, issue);
+  const page = await readIssuePage({state: "open", work_status: "active", stale: "true", before, limit: 50}, signal);
+  if (!before) total = page.total;
+  for (const issue of page.issues) countStaleActive(counts, issue);
   before = page.next_before;
  } while (before && !signal.aborted);
- return counts;
+ return {total, counts};
 }
-function countStaleActive(counts, milestones, issue) {
- const id = issue.milestone || 0, parent = milestones.find(m => m.id === id)?.milestone;
- if (counts.has(id)) counts.set(id, counts.get(id) + 1);
- if (parent && counts.has(parent)) counts.set(parent, counts.get(parent) + 1);
+function countStaleActive(counts, issue) {
+ const id = issue.milestone || 0;
+ counts.set(id, (counts.get(id) || 0) + 1);
+}
+function milestoneStaleCounts(counts, milestones) {
+ const result = new Map([[0, counts.get(0) || 0], ...milestones.map(m => [m.id, counts.get(m.id) || 0])]);
+ for (const milestone of milestones) if (milestone.milestone && result.has(milestone.milestone)) {
+  result.set(milestone.milestone, result.get(milestone.milestone) + (counts.get(milestone.id) || 0));
+ }
+ return result;
 }
 // #2216 work lease integration point: extend these view columns when linked runs exist.
 function issueViewRow(issue, back, now, view) {
