@@ -18,7 +18,7 @@ func (e *Engine) waitReady(ctx context.Context, p Profile, previousURL string, r
 		if err := e.checkServerRollout(ctx, rollout); err != nil {
 			return err
 		}
-		probeContext, cancel := rolloutContext(ctx, rollout)
+		probeContext, cancel := e.rolloutStepContext(ctx, rollout)
 		err := e.probeRollout(probeContext, p, rollout)
 		cancel()
 		if err := e.checkRolloutDeadline(ctx, rollout); err != nil {
@@ -36,7 +36,7 @@ func (e *Engine) waitReady(ctx context.Context, p Profile, previousURL string, r
 		if !e.rolloutPending(err, p, previousURL, rollout != nil) {
 			return err
 		}
-		pauseContext, cancel := rolloutContext(ctx, rollout)
+		pauseContext, cancel := e.rolloutStepContext(ctx, rollout)
 		err = e.pause(pauseContext)
 		expired := pauseContext.Err() != nil && ctx.Err() == nil
 		cancel()
@@ -102,5 +102,9 @@ func (e *Engine) probeRollout(ctx context.Context, p Profile, rollout *serverRol
 	if rollout == nil {
 		return nil
 	}
-	return e.checkServerImage(ctx, rollout.namespace, rollout.imageDigest)
+	err := e.checkServerImage(ctx, rollout.namespace, rollout.imageDigest)
+	if ctx.Err() == context.DeadlineExceeded && errors.Is(err, context.DeadlineExceeded) {
+		return problem("starting", err)
+	}
+	return err
 }

@@ -64,6 +64,16 @@ func rolloutContext(ctx context.Context, r *serverRollout) (context.Context, con
 	return ctx, func() {}
 }
 
+// Leave half the remaining window for observing native progress before expiry.
+// Native progress reads retain their full deadline, including stalled requests.
+func (e *Engine) rolloutStepContext(ctx context.Context, r *serverRollout) (context.Context, context.CancelFunc) {
+	if r != nil && !r.deadline.IsZero() {
+		remaining := r.deadline.Sub(e.Now())
+		return context.WithDeadline(ctx, r.deadline.Add(-remaining/2))
+	}
+	return ctx, func() {}
+}
+
 func deploymentProgress(d *appsv1.Deployment, started time.Time) (time.Time, error) {
 	if d.Status.ObservedGeneration < d.Generation {
 		return started, nil
@@ -86,10 +96,10 @@ func deploymentProgress(d *appsv1.Deployment, started time.Time) (time.Time, err
 }
 
 func (e *Engine) checkRolloutDeadline(ctx context.Context, r *serverRollout) error {
-	if r == nil || !r.expired(e.Now()) {
+	if r == nil || ctx.Err() != nil || !r.expired(e.Now()) {
 		return nil
 	}
-	return e.checkServerRollout(ctx, r)
+	return serverRolloutDeadline()
 }
 
 func (r *serverRollout) expired(now time.Time) bool {
