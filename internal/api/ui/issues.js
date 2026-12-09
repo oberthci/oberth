@@ -90,6 +90,9 @@ function issueScreen(view, id) {
   if (signal.aborted) return;
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
   const now = Date.now(), query = new URLSearchParams(location.search), tab = ["activity", "description", "runs"].includes(query.get("tab")) ? query.get("tab") : "activity";
+  // The Runs tab rows are content: read them before the paint, so a failed read keeps the previous paint whole.
+  const runsPage = tab === "runs" && issue.repo && issue.branch ? await get("/api/runs?" + params({repo: issue.repo, ref: issue.branch, limit: 50, before: query.get("run_before")}), signal) : null;
+  if (signal.aborted) return;
   view.jumpData = {choice: issueChoice(query), page: {issues: [issue], milestones: []}};
   const milestoneValue = h("span", {}, issue.milestone ? h("a", {href: "/issues?milestone=" + issue.milestone}, "Milestone #" + issue.milestone) : "none");
   const fields = h("div");
@@ -104,7 +107,11 @@ function issueScreen(view, id) {
   const body = h("div", {class: "issue-tab-body"});
   if (tab === "description") body.append(fields, h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
   else if (tab === "activity") body.append(...(issue.activityRows.length ? issueActivity(issue) : [empty(["No activity in the last 6 hours."])]));
-  else if (!issue.repo || !issue.branch) body.append(empty(["No repository branch is linked to this issue."]));
+  else if (!runsPage) body.append(empty(["No repository branch is linked to this issue."]));
+  else body.append(h("div", {class: "issue-runs"}, h("div", {class: "row head"}, ["Status", "Branch", "Started", "Message"].map(word => h("span", {}, word))),
+   runsPage.runs.length ? runsPage.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id)}, state(run.status, run.display_reason),
+    h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), h("span", {class: "run-reason"}, run.display_reason))) : empty(["No runs for this issue's branch."])),
+   ...(runsPage.next_cursor ? [h("a", {class: "pager", href: "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: "runs", run_before: runsPage.next_cursor})}, "Older runs")] : []));
   region.replaceChildren(h("div", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title)),
    h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
     pageSide("This issue", [pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
@@ -118,16 +125,7 @@ function issueScreen(view, id) {
    view.jumpData.page.milestones = workspace.milestones;
    context(workspace);
   }).catch(() => {}) : null;
-  const runs = async () => {
-   if (tab !== "runs" || !issue.repo || !issue.branch) return;
-   const page = await get("/api/runs?" + params({repo: issue.repo, ref: issue.branch, limit: 50, before: query.get("run_before")}), signal);
-   if (signal.aborted) return;
-   body.append(h("div", {class: "issue-runs"}, h("div", {class: "row head"}, ["Status", "Branch", "Started", "Message"].map(word => h("span", {}, word))),
-    page.runs.length ? page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id)}, state(run.status, run.display_reason),
-     h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), h("span", {class: "run-reason"}, run.display_reason))) : empty(["No runs for this issue's branch."])),
-    ...(page.next_cursor ? [h("a", {class: "pager", href: "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: "runs", run_before: page.next_cursor})}, "Older runs")] : []));
-  };
-  await Promise.all([metadata, runs()]);
+  await metadata;
  };
 }
 

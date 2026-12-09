@@ -49,6 +49,28 @@ export async function issueFollowup(client) {
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/followup-layout-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
    }
   }
+  // The Issue page Runs tab paints whole or not at all: a refused runs read never leaves a half page.
+  step('issue Runs tab refused read');
+  const runsRead=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`{const inner=window.fetch;window.fetch=async(path,options)=>{
+   const url=new URL(path,location.href);if(url.pathname!=='/api/runs'||url.searchParams.get('repo')!=='origin/team/api')return inner(path,options);
+   if(sessionStorage.getItem('refuse-issue-runs'))return new Response(JSON.stringify({reason:'issue runs refused',remedy:'Try again.'}),{status:500,headers:{'Content-Type':'application/json'}});
+   return new Response(JSON.stringify({runs:[{id:'4c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f',repo:'origin/team/api',ref:'refs/heads/feat/hybrid-exchange',status:'passed',display_reason:'passed',created_at:'2026-11-16T20:00:00Z',started_at:'2026-11-16T20:00:05Z',finished_at:'2026-11-16T20:01:05Z'}]}),{headers:{'Content-Type':'application/json'}});
+  };}`});
+  try {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+   const paint=`({title:document.querySelector('.issue h1')?.textContent||null,body:document.querySelector('.issue-tab-body')?.textContent??null,rows:document.querySelectorAll('.issue-runs a.row').length,notice:document.querySelector('#notice').textContent})`;
+   await client.loaded('/issues/12154?tab=runs','.issue-runs a.row');await client.evaluate('screen.reading');
+   const refreshed=await client.evaluate(`(async()=>{const before=${paint};sessionStorage.setItem('refuse-issue-runs','1');
+    try {await refresh(screen);} finally {sessionStorage.removeItem('refuse-issue-runs');}
+    return {before,after:${paint}};})()`);
+   check(refreshed.before.rows===1&&refreshed.after.rows===1&&refreshed.before.body===refreshed.after.body&&refreshed.before.title===refreshed.after.title&&refreshed.after.notice.includes('issue runs refused'),
+    'Issue Runs tab lost its rows after a refused refresh '+JSON.stringify(refreshed));
+   await client.evaluate(`sessionStorage.setItem('refuse-issue-runs','1')`);
+   try {await client.loaded('/issues/12154?tab=runs','#notice p');await client.evaluate('screen.reading');} finally {await client.evaluate(`sessionStorage.removeItem('refuse-issue-runs')`);}
+   const first=await client.evaluate(paint);
+   check(first.title===null&&first.body===null&&first.notice.includes('issue runs refused'),'Issue Runs tab half-painted after a refused first read '+JSON.stringify(first));
+   results.push({refreshed,first});
+  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:runsRead.identifier});}
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
  return results;
 }
