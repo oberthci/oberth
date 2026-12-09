@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"k8s.io/utils/clock"
 	"os/exec"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/model"
@@ -185,4 +187,87 @@ func TestResumeLiveReplyDoesNotReadRecoveryRecord(t *testing.T) {
 	if reads.afterDispatch != 0 || f.dispatches != 1 {
 		t.Fatal("acknowledged dispatch consulted recovery", reads.afterDispatch, f.dispatches)
 	}
+}
+
+func TestResumeRecoveryDurableLookupAfterHelperDeadline(t *testing.T) {
+	for _, outcome := range []string{"unknown", "completed", "blocked lookup"} {
+		t.Run(outcome, func(t *testing.T) { checkExpiredHelperRecord(t, outcome) })
+	}
+}
+
+func checkExpiredHelperRecord(t *testing.T, outcome string) {
+	t.Helper()
+	f := liveResume(t)
+	reads := &expiredHelperRecordRuns{dispatchRecordRuns: f.config.Runs, outcome: outcome}
+	f.config.Runs = reads
+	transport := f.pods.ExecFunc
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if reads.dispatched {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		if q.Command[1] != "rerun" {
+			return transport(ctx, q)
+		}
+		f.dispatches++
+		reads.dispatched = true
+		return errors.New("exec reply lost")
+	}
+	e := argojob.New(f.config)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+		defer cancel()
+		start := (clock.RealClock{}).Now()
+		err := e.HoldResume(ctx, f.request)
+		elapsed := (clock.RealClock{}).Now().Sub(start)
+		checkExpiredHelperResult(t, outcome, err)
+		want := 3 * time.Second
+		if outcome == "blocked lookup" {
+			want += 500 * time.Millisecond
+		}
+		if elapsed != want || ctx.Err() != nil || reads.reads != 1 || !reads.live {
+			t.Error("record lookup lost its own bounded live context", elapsed, ctx.Err(), reads.reads, reads.live)
+		}
+	})
+	if f.dispatches != 1 || f.writes != 1 {
+		t.Fatal("dispatch replayed", f.dispatches, f.writes)
+	}
+}
+
+func checkExpiredHelperResult(t *testing.T, outcome string, err error) {
+	t.Helper()
+	if outcome == "completed" {
+		if err != nil {
+			t.Error("durable receipt lost after helper timeout", err)
+		}
+	} else if publicerr.Classify(err).Reason() != "fix dispatch unknown" {
+		t.Error(err)
+	}
+}
+
+type expiredHelperRecordRuns struct {
+	dispatchRecordRuns
+	outcome          string
+	dispatched, live bool
+	reads            int
+}
+
+func (r *expiredHelperRecordRuns) AssistCycle(ctx context.Context, q stateport.HoldAction) (model.AssistCycle, error) {
+	if !r.dispatched {
+		return r.dispatchRecordRuns.AssistCycle(ctx, q)
+	}
+	r.reads++
+	r.live = ctx.Err() == nil
+	if err := ctx.Err(); err != nil {
+		return model.AssistCycle{}, err
+	}
+	if r.outcome == "blocked lookup" {
+		<-ctx.Done()
+		return model.AssistCycle{}, ctx.Err()
+	}
+	cycle, err := r.dispatchRecordRuns.AssistCycle(ctx, q)
+	if r.outcome == "completed" {
+		cycle.Outcome, cycle.Exit, cycle.FinishedAt = "passed", new(0), new(cycle.StartedAt)
+	}
+	return cycle, err
 }

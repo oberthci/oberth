@@ -108,11 +108,16 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 	if refusal := holdInputRefusal(frame, h, id); refusal != nil {
 		return refusal
 	}
-	// Helper and controller receipt reads share one recovery budget.
-	ctx, cancel := holdDispatchRecovery(ctx)
+	return e.resolveHoldDispatch(ctx, q, id, err)
+}
+
+func (e *Executor) resolveHoldDispatch(ctx context.Context, q HoldResumeRequest, id string, cause error) error {
+	h := q.Hold
+	// Helper and controller waits share a budget; durable lookup keeps its reserve.
+	recovery, cancel := holdDispatchRecovery(ctx)
 	defer cancel()
 	// Query the exact receipt after a lost reply. Never replay within recovery.
-	status, statusErr := e.recoverHoldDispatch(ctx, h, id)
+	status, statusErr := e.recoverHoldDispatch(recovery, h, id)
 	if statusErr == nil && holdReplyMatches(status, h, id) {
 		return nil
 	}
@@ -121,14 +126,18 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 			return refusal
 		}
 	}
-	return e.recordedHoldDispatch(ctx, q, id, errors.Join(err, statusErr))
+	recorded, recordErr := e.recordedHoldDispatch(ctx, recovery, q, id)
+	if recorded {
+		return nil
+	}
+	return publicerr.New(publicerr.Unavailable, "fix dispatch unknown", "Read the current hold before explicitly requesting another fix.", errors.Join(cause, statusErr, recordErr))
 }
 
 // Leave time for the service to checkpoint and return an unknown dispatch.
 func holdDispatchRecovery(ctx context.Context) (context.Context, context.CancelFunc) {
 	budget := holdRecoveryTimeout
 	if deadline, ok := ctx.Deadline(); ok {
-		budget = min(budget, deadline.Sub((clock.RealClock{}).Now())-time.Second)
+		budget = min(budget, deadline.Sub((clock.RealClock{}).Now())-holdRecordReserve)
 	}
 	return context.WithTimeout(ctx, budget)
 }
@@ -156,6 +165,7 @@ func (e *Executor) recoverHoldDispatch(ctx context.Context, h model.LiveHold, id
 // Cover the two-second sweep without turning an unavailable helper into a
 // full scan timeout. A confirmed in-progress scan keeps its own longer bound.
 const (
+	holdRecordReserve   = time.Second
 	holdRecoveryTimeout = 30 * time.Second
 	holdRecoveryPoll    = 250 * time.Millisecond
 	holdRecoveryGrace   = 2500 * time.Millisecond

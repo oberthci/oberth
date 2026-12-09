@@ -59,13 +59,19 @@ func newHeldStatusFixture(t *testing.T) *heldStatusFixture {
 
 func heldStatusFor(t *testing.T, o *serverOwners, config argojob.Config, id string) *heldStatusFixture {
 	t.Helper()
-	f := &heldStatusFixture{owner: o, config: config, runs: &countedHoldRuns{heldStatusRunStore: config.Runs}}
+	return heldStatusForStore(t, &heldStatusFixture{owner: o, config: config}, id, o.c.store)
+}
+
+func heldStatusForStore(t *testing.T, f *heldStatusFixture, id string, holds service.HoldStore) *heldStatusFixture {
+	t.Helper()
+	o := f.owner
+	f.runs = &countedHoldRuns{heldStatusRunStore: f.config.Runs}
 	f.config.Runs = f.runs
 	o.native = argojob.New(f.config)
 	db := o.c.store
 	var err error
 	f.svc, err = service.New(t.Context(), service.Config{Publications: db, Promotions: db, MovingGit: o.cache,
-		HoldStore: db, Holds: heldRuns{heldStatusNative{holdNative: o.native, fixture: f}}, Runs: db, Authority: heldStatusAuthority{}, Catalog: db, Events: db,
+		HoldStore: holds, Holds: heldRuns{heldStatusNative{holdNative: o.native, fixture: f}}, Runs: db, Authority: heldStatusAuthority{}, Catalog: db, Events: db,
 		Git: o, Source: serviceSource{o.wiring, "refs/heads/main"}, Exec: o, Starter: o.wiring, Logs: serverLogs{o},
 		Now: o.c.clock.Now, NewID: func() string { return "abcdef1234567890abcdef1234567891" }, AfterFunc: func(d time.Duration, fn func()) service.Timer { return time.AfterFunc(d, fn) }, OnError: func(err error) { fmt.Fprintln(&f.errors, err) }})
 	if err != nil {
@@ -76,7 +82,7 @@ func heldStatusFor(t *testing.T, o *serverOwners, config argojob.Config, id stri
 	if err != nil {
 		t.Fatal("read held status run", err)
 	}
-	pod := config.Cache.Pods(f.run.Origin.WorkflowName)[0]
+	pod := f.config.Cache.Pods(f.run.Origin.WorkflowName)[0]
 	saveReaderStep(t, serverLogs{o}, f.run, stepmodel.RunStep{Path: f.run.Admission.Plan.Entries[0].Path, Name: "build", Status: stepmodel.StepRunning, AttemptCount: 1, Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: f.run.Origin.NativeUID()},
 		Attempts: []stepmodel.StepAttempt{{NodeID: "node", PodName: pod.Name, Status: stepmodel.StepRunning}}})
 	return f
