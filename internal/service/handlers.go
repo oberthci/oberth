@@ -14,17 +14,28 @@ import (
 )
 
 func (s *Service) PrepareRunGet(ctx context.Context, c apicontract.Caller, q apicontract.RunGetArgs) (apicontract.Call[apicontract.RunRecord], error) {
-	if q.View != "" && q.View != "summary" && q.View != "full" && q.View != "dashboard" {
+	if q.View != "" && q.View != "summary" && q.View != "full" && q.View != "dashboard" && q.View != "failed" && q.View != "running" && q.View != "steps" {
 		return nil, bad("view")
 	}
-	call, err := s.prepareRunGet(ctx, c.Actor, runQuery{ID: q.ID, Offset: q.StepOffset, Limit: q.StepLimit, Helpers: q.View == "full", AssistAfter: q.AssistAfter, AssistLimit: q.AssistLimit})
+	stepView := ""
+	if q.View == "failed" || q.View == "running" || q.View == "steps" {
+		stepView = q.View
+	}
+	call, err := s.prepareRunGet(ctx, c.Actor, runQuery{StepView: stepView, ID: q.ID, Offset: q.StepOffset, Limit: q.StepLimit, Helpers: q.View == "full", AssistAfter: q.AssistAfter, AssistLimit: q.AssistLimit})
 	return call, err
 }
 func (s *Service) PrepareRunList(ctx context.Context, c apicontract.Caller, q apicontract.RunListArgs) (apicontract.Call[apicontract.RunPage], error) {
-	if q.View != "" && q.View != "all" && q.View != "history" {
+	if q.View != "" && q.View != "all" && q.View != "history" && q.View != "running" && q.View != "held" {
 		return nil, bad("view")
 	}
-	call, err := s.prepareRunList(ctx, c.Actor, runQuery{Repo: q.Repo, Before: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: stepmodel.RunStatus(q.Status), Latest: q.Latest, Own: q.Own, Held: q.Held, Limit: q.Limit, Upstreams: q.Upstreams})
+	var openHolds *bool
+	switch q.View {
+	case "held":
+		openHolds = new(true)
+	case "running":
+		openHolds = new(false)
+	}
+	call, err := s.prepareRunList(ctx, c.Actor, runQuery{OpenHolds: openHolds, Since: q.Since, Active: q.View == "running", Repo: q.Repo, Before: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: stepmodel.RunStatus(q.Status), Latest: q.Latest, Own: q.Own, Held: q.Held, Limit: q.Limit, Upstreams: q.Upstreams})
 	return call, err
 }
 func (s *Service) PrepareStatus(ctx context.Context, c apicontract.Caller, q apicontract.StatusArgs) (apicontract.Call[stepmodel.RunSummary], error) {

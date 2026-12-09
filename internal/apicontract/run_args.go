@@ -29,21 +29,22 @@ type RunGetArgs struct {
 	ID          string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
 	StepLimit   int    `json:"step_limit,omitempty" desc:"Bound the requested logical-step page; step counts still describe the complete admitted plan." min:"0" max:"100" default:"100" sensitive:"false" position:"0"`
 	StepOffset  int    `json:"step_offset,omitempty" desc:"Continue at next_step_offset from the preceding logical-step page." min:"0" sensitive:"false" position:"0"`
-	View        string `json:"view,omitempty" desc:"Choose summary, full or dashboard detail; summary is the default and step pages remain bounded." default:"summary" sensitive:"false" position:"0"`
+	View        string `json:"view,omitempty" desc:"summary/full/dashboard, steps (auto), failed or running." default:"summary" sensitive:"false" position:"0"`
 }
 
 type RunListArgs struct {
-	Before    string   `json:"before,omitempty" desc:"Older-page record-ID cursor from the reply." sensitive:"false" position:"0"`
-	Held      bool     `json:"held,omitempty" desc:"Select runs with an active assistance hold." sensitive:"false" position:"0"`
-	Latest    bool     `json:"latest,omitempty" desc:"Return the latest visible run for each matching repository and reference." sensitive:"false" position:"0"`
+	Since     string   `json:"since,omitempty" desc:"Runs created since this RFC3339 instant." sensitive:"false" position:"0"`
+	Before    string   `json:"before,omitempty" desc:"Continue at the older-page record-ID cursor." sensitive:"false" position:"0"`
+	Held      bool     `json:"held,omitempty" desc:"Select runs with a live assistance hold." sensitive:"false" position:"0"`
+	Latest    bool     `json:"latest,omitempty" desc:"Latest visible run per matching repository and ref." sensitive:"false" position:"0"`
 	Limit     int      `json:"limit,omitempty" desc:"Page size; continue with the returned cursor." min:"0" max:"100" default:"50" sensitive:"false" position:"0"`
-	Own       bool     `json:"own,omitempty" desc:"Include only observations attributed to the authenticated identity." sensitive:"false" position:"0"`
+	Own       bool     `json:"own,omitempty" desc:"Only observations attributed to this identity." sensitive:"false" position:"0"`
 	Ref       string   `json:"ref,omitempty" desc:"Authorized branch, tag or exact revision." sensitive:"false" position:"0"`
-	RefGlob   string   `json:"ref_glob,omitempty" desc:"Filter run references with a shell-style pattern before pagination." sensitive:"false" position:"0"`
+	RefGlob   string   `json:"ref_glob,omitempty" desc:"Shell-pattern ref filter, applied before pagination." sensitive:"false" position:"0"`
 	Repo      string   `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	Status    string   `json:"status,omitempty" desc:"Public state filter; a run pass does not prove delivery." sensitive:"false" position:"0"`
-	Upstreams []string `json:"upstreams,omitempty" desc:"Select runs of repositories under these upstream names before pagination; omission includes every visible upstream." maxItems:"32" sensitive:"false" position:"0"`
-	View      string   `json:"view,omitempty" desc:"Choose all visible runs or the older history view while preserving the returned cursor." default:"all" sensitive:"false" position:"0"`
+	Upstreams []string `json:"upstreams,omitempty" desc:"Filter visible upstreams before pagination; omitted means all visible." maxItems:"32" sensitive:"false" position:"0"`
+	View      string   `json:"view,omitempty" desc:"all/history, running (active without open cycles), or held (open cycles)." default:"all" sensitive:"false" position:"0"`
 }
 
 type RunLogsArgs struct {

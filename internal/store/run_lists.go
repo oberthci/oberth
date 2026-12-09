@@ -6,9 +6,14 @@ import (
 	"encoding/json"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
 )
+
+// Keep the current-cycle set separate from outer predicates (including an
+// empty repository scope). LIMIT -1 prevents predicate pushdown; it has no cap.
+const openHoldRunIDs = `SELECT DISTINCT run_id FROM assist_cycles INDEXED BY assist_open_node WHERE outcome='open' LIMIT -1`
 
 const historyColumns = `repo_id,sequence,revision,summary,origin,release,step_count,steps_planned_exact,
 steps_pending,steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown,has_admission`
@@ -73,14 +78,21 @@ WHERE `+predicate+` AND runs.id=?`, append(args, filter.Cursor)...).Scan(&sequen
 }
 
 func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
-	if f.Latest || f.LatestRepository {
+	if (f.Latest || f.LatestRepository) && (f.OpenHolds == nil || !*f.OpenHolds) {
 		return latestRunQuery(f, before)
 	}
 	predicate, args := runPredicate(f)
 	query := `WITH filtered AS(SELECT runs.repo_id,runs.sequence,runs.revision,` + qualifiedRunSummary + ` AS summary,runs.origin,runs.release,runs.step_count,
 runs.steps_planned_exact,runs.steps_pending,runs.steps_queued,runs.steps_running,runs.steps_passed,runs.steps_failed,
 runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL AS has_admission
-FROM runs JOIN repositories ON repositories.id=runs.repo_id WHERE ` + predicate + `) SELECT ` + historyColumns + ` FROM filtered WHERE 1`
+FROM ` + runReadSource(f) + ` WHERE ` + predicate + `) SELECT ` + historyColumns + ` FROM filtered WHERE 1`
+	if f.Latest || f.LatestRepository {
+		group := "repo_id"
+		if !f.LatestRepository {
+			group += ",json_extract(summary,'$.ref')"
+		}
+		query += " AND sequence IN (SELECT max(sequence) FROM filtered GROUP BY " + group + ")"
+	}
 	if before > 0 {
 		query += ` AND sequence<?`
 		args = append(args, before)
@@ -131,6 +143,23 @@ func runPredicate(f stateport.RunFilter) (string, []any) {
 			args = append(args, v.value)
 		}
 	}
+	// Acceptance stamps creation in canonical UTC RFC3339Nano. Removing Z
+	// preserves exact ordering between integral and fractional seconds.
+	created := "rtrim(json_extract(runs.summary,'$.created_at'),'Z')"
+	if !f.Since.IsZero() {
+		predicate += " AND " + created + ">=?"
+		args = append(args, strings.TrimSuffix(f.Since.UTC().Format(time.RFC3339Nano), "Z"))
+	}
+	if f.Until != nil {
+		predicate += " AND " + created + "<?"
+		args = append(args, strings.TrimSuffix(f.Until.UTC().Format(time.RFC3339Nano), "Z"))
+	}
+	if f.OpenHolds != nil && !*f.OpenHolds {
+		predicate += " AND runs.id NOT IN (" + openHoldRunIDs + ")"
+	}
+	if f.Active {
+		predicate += ` AND runs.status IN ('queued','running')`
+	}
 	if f.SkipResumed {
 		predicate += ` AND ` + unresumed("runs")
 	}
@@ -178,4 +207,19 @@ func validateRunFilter(f stateport.RunFilter) error {
 // unresumed is the SQL form of a run that resumed no other run.
 func unresumed(table string) string {
 	return "coalesce(json_extract(" + table + ".origin,'$.resumed_from'),'')=''"
+}
+
+// Creation can cross sequence and start-clock order. Scope seeks use the
+// existing repository/history index; creation bounds apply before aggregation.
+func runReadSource(f stateport.RunFilter) string {
+	if f.OpenHolds != nil && *f.OpenHolds {
+		return "(" + openHoldRunIDs + ") AS open_holds CROSS JOIN runs ON runs.id=open_holds.run_id JOIN repositories ON repositories.id=runs.repo_id"
+	}
+	indexed := ""
+	if !f.Since.IsZero() || f.Until != nil {
+		indexed = " INDEXED BY run_history"
+	} else if f.Active {
+		indexed = " INDEXED BY run_status"
+	}
+	return "runs" + indexed + " JOIN repositories ON repositories.id=runs.repo_id"
 }

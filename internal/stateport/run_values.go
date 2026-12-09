@@ -29,6 +29,11 @@ type Run struct {
 
 // RunFilter applies repository scope before history cursors and metadata decoding.
 type RunFilter struct {
+	Since time.Time
+	// OpenHolds selects current open-cycle membership; nil leaves it unchanged.
+	OpenHolds                              *bool
+	Until                                  *time.Time
+	Active                                 bool
 	Repositories                           []string
 	Before                                 int64
 	Cursor, CommitSHA, Ref, RefGlob, Actor string
@@ -153,3 +158,15 @@ func (r Run) Clone() Run {
 type ScheduleAdmissionExpiredError struct{}
 
 func (ScheduleAdmissionExpiredError) Error() string { return "schedule admission expired" }
+
+// RunCountGroup is one status aggregate within the authorized repository filter.
+type RunCountGroup struct {
+	Repo   string
+	Status stepmodel.RunStatus
+	Count  int
+}
+
+// HasOpenHold reports current cycle membership, independent of live inspection.
+func (r Run) HasOpenHold() bool {
+	return slices.ContainsFunc(r.Assistance.Cycles, func(c model.AssistCycle) bool { return c.Outcome == "open" })
+}

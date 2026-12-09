@@ -38,11 +38,13 @@ func progressExample(t *testing.T) http.Handler {
 	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "prepare", Name: "prepare"}, {Path: "test", Name: "test"}}}
 	store.SeedRun(stateport.Run{HasAdmission: true, RepositoryID: 1, RunSummary: stepmodel.RunSummary{ID: p.id, Repo: "origin/team/web", Ref: "refs/heads/progress", Status: stepmodel.RunQueued, CreatedAt: testNow()}, Admission: admissioncontract.PreparedView{Plan: plan}})
 	store.SeedSteps(p.id, []stepmodel.RunStep{{Path: "prepare", Name: "prepare", Status: stepmodel.StepQueued, Detail: "Prepare diagnostics.", Diagnostic: &stepmodel.NativeDiagnostic{Source: "pod", Cause: "init"}}, {Path: "test", Name: "test", Status: stepmodel.StepPending}})
-	bindings := exampleRunService(t, store, nil).Bindings()
+	readService := exampleRunService(t, store, nil)
+	bindings := readService.Bindings()
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		c.Runtime.Now = testNow
 		c.Auth = exampleAuth{Authenticator: c.Auth, token: os.Getenv("OBERTH_UI_TOKEN")}
 		b.RunGet, b.RunList = bindings.RunGet, bindings.RunList
+		c.Views.Counts = readService.Views().Counts
 		b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{{Repo: "origin/team/web"}}}}
 		b.EventsWait.Handler = p.events(bindings.EventsWait.Handler)
 		b.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Run: p.logs}

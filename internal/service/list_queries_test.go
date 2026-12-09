@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitport"
@@ -44,7 +45,7 @@ func TestStoreCountsAllStatusesWithinCallerScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	_, err = db.ExecContext(t.Context(), `UPDATE runs SET status=CASE sequence%5 WHEN 0 THEN 'queued' WHEN 1 THEN 'running' WHEN 2 THEN 'passed' WHEN 3 THEN 'failed' ELSE 'cancelled' END`)
+	_, err = db.ExecContext(t.Context(), `UPDATE runs SET summary=json_set(summary,'$.created_at',?),status=CASE sequence%5 WHEN 0 THEN 'queued' WHEN 1 THEN 'running' WHEN 2 THEN 'passed' WHEN 3 THEN 'failed' ELSE 'cancelled' END`, at().Format(time.RFC3339Nano))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +69,11 @@ func TestStoreCountsAllStatusesWithinCallerScope(t *testing.T) {
 		}
 	}
 	c := workerCaller()
+	c.Actor.Scope = []string{repository}
+	p.f.store.Actors[c.Actor.Fingerprint] = c.Actor
+	groupedCall, groupedErr := p.f.s.Views().Counts.Handler.Prepare(t.Context(), c, apicontract.UpstreamViewArgs{Since: at().Add(-time.Hour).Format(time.RFC3339), ByRepo: true, Upstreams: new("origin,hidden")})
+	grouped, groupedErr := execute(t.Context(), groupedCall, groupedErr)
+	assertRestrictedCounts(t, grouped, groupedErr)
 	c.Actor.Scope = []string{"hidden"}
 	p.f.store.Actors[c.Actor.Fingerprint] = c.Actor
 	call, err = p.f.s.Views().Counts.Handler.Prepare(t.Context(), c, apicontract.UpstreamViewArgs{})
@@ -99,5 +105,12 @@ func TestArchiveFilterPrecedesRepositoryGitReads(t *testing.T) {
 				t.Fatal("Git read hidden repository", got)
 			}
 		}
+	}
+}
+
+func assertRestrictedCounts(t *testing.T, counts apicontract.RunCounts, err error) {
+	t.Helper()
+	if err != nil || counts.Running != 1000 || counts.Repositories == nil || len(*counts.Repositories) != 1 || (*counts.Repositories)[0].Repo != repository || (*counts.Repositories)[0].Counts["running"] != 1000 {
+		t.Fatal("real-store counts counts leaked outside restricted principal", counts, err)
 	}
 }

@@ -50,11 +50,11 @@ func exampleRunGet(runs []apicontract.RunRecord, parallel apicontract.RunRecord,
 		}
 		return func(context.Context) (apicontract.RunRecord, error) {
 			if strings.HasPrefix(parallel.ID, args.ID) {
-				return parallel, nil
+				return exampleStepPage(parallel, args), nil
 			}
 			for _, run := range runs {
 				if strings.HasPrefix(run.ID, args.ID) {
-					return run, nil
+					return exampleStepPage(run, args), nil
 				}
 			}
 			fallback := runs[1]
@@ -64,7 +64,17 @@ func exampleRunGet(runs []apicontract.RunRecord, parallel apicontract.RunRecord,
 				fallback.ID = args.ID
 				fallback.Ref = "feature/pass"
 			}
-			return fallback, nil
+			return exampleStepPage(fallback, args), nil
 		}, nil
 	})
+}
+
+func exampleStepPage(run apicontract.RunRecord, args apicontract.RunGetArgs) apicontract.RunRecord {
+	run.RunSummary = run.Clone()
+	limit := args.StepLimit
+	if limit == 0 {
+		limit = 100
+	}
+	run.PageSteps(args.View, args.StepOffset, limit)
+	return run
 }

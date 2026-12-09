@@ -76,6 +76,7 @@ func uiExample(t *testing.T) *fixture {
 	}
 	for index := range runs {
 		runs[index].ID = strings.Repeat(runs[index].ID, 4)
+		runs[index].Ref = "refs/heads/" + runs[index].Ref
 		runs[index].Steps = steps
 		runs[index].LogicalStepCounts = stepmodel.LogicalStepCounts{Total: 4, Exact: true, Passed: 3, Failed: 1}
 	}
@@ -191,8 +192,7 @@ func exampleRunList(runs []apicontract.RunRecord) apicontract.HandlerFunc[apicon
 		return func(context.Context) (apicontract.RunPage, error) {
 			page := apicontract.RunPage{Runs: []apicontract.RunRecord{}}
 			for _, run := range runs {
-				upstream, _, _ := strings.Cut(run.Repo, "/")
-				if len(q.Upstreams) == 0 || slices.Contains(q.Upstreams, upstream) {
+				if exampleRunMatches(run, q) {
 					page.Runs = append(page.Runs, run)
 				}
 			}

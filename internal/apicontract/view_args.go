@@ -4,6 +4,12 @@ type Empty struct{}
 
 // UpstreamViewArgs narrows an HTTP read without changing tool arguments.
 type UpstreamViewArgs struct {
+	Until     string  `json:"until,omitempty" desc:"Exclude runs created at or after this RFC3339 instant." sensitive:"false" position:"0"`
+	Since     string  `json:"since,omitempty" desc:"Include runs created at or after this RFC3339 instant." sensitive:"false" position:"0"`
+	ByRepo    bool    `json:"by_repo,omitempty" desc:"Include complete authorized counts grouped by repository." sensitive:"false" position:"0"`
+	Held      bool    `json:"held,omitempty" desc:"Count runs with an open hold cycle." sensitive:"false" position:"0"`
+	Repo      string  `json:"repo,omitempty" desc:"Narrow to an authorized repository." format:"repo" sensitive:"false" position:"0"`
+	Ref       string  `json:"ref,omitempty" desc:"Narrow to an exact reference." sensitive:"false" position:"0"`
 	Upstreams *string `json:"upstreams,omitempty" desc:"Select comma-separated upstream names, empty for none, or * for all authorized upstreams." sensitive:"false" position:"0"`
 }
 type IDArgs struct {

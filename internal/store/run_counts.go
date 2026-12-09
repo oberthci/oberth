@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -23,4 +24,26 @@ func (s *Store) RunCounts(ctx context.Context, scope []string) (map[stepmodel.Ru
 		counts[status] = n
 	}
 	return counts, databaseError(rows.Err())
+}
+
+func runCountGroupsQuery(f stateport.RunFilter) (string, []any) {
+	predicate, args := runPredicate(f)
+	return `SELECT repositories.canonical,runs.status,count(*) FROM ` + runReadSource(f) + ` WHERE ` + predicate + ` GROUP BY repositories.canonical,runs.status ORDER BY repositories.canonical,runs.status`, args
+}
+func (s *Store) RunCountGroups(ctx context.Context, f stateport.RunFilter) ([]stateport.RunCountGroup, error) {
+	query, args := runCountGroupsQuery(f)
+	rows, err := s.readers.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer rows.Close()
+	out := []stateport.RunCountGroup{}
+	for rows.Next() {
+		var group stateport.RunCountGroup
+		if err = rows.Scan(&group.Repo, &group.Status, &group.Count); err != nil {
+			return nil, databaseError(err)
+		}
+		out = append(out, group)
+	}
+	return out, databaseError(rows.Err())
 }

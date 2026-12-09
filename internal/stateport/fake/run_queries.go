@@ -217,7 +217,7 @@ func selectedRun(r stateport.Run, q stateport.RunFilter) bool {
 	if !visibleRun(q.Repositories, r.Repo) || q.Status != "" && r.Status != q.Status || q.Ref != "" && r.Ref != q.Ref {
 		return false
 	}
-	if !runMetadata(r, q) || skippedResumed(r, q) {
+	if !runMetadata(r, q) {
 		return false
 	}
 	if q.CommitSHA != "" && (r.CommitSHA == nil || *r.CommitSHA != q.CommitSHA) {
@@ -279,7 +279,10 @@ func fakeRunFilter(q stateport.RunFilter) error {
 }
 
 func runMetadata(r stateport.Run, q stateport.RunFilter) bool {
-	if q.Actor != "" && r.Origin.Actor != q.Actor || q.Trigger != "" && r.Origin.Trigger != q.Trigger {
+	if q.OpenHolds != nil && r.HasOpenHold() != *q.OpenHolds {
+		return false
+	}
+	if q.Actor != "" && r.Origin.Actor != q.Actor || q.Trigger != "" && r.Origin.Trigger != q.Trigger || skippedResumed(r, q) || !runWindow(r, q) {
 		return false
 	}
 	return true
@@ -298,4 +301,8 @@ func (m *runMemory) cursor(q stateport.RunFilter) (int64, error) {
 		cursor = r.Sequence
 	}
 	return cursor, nil
+}
+
+func runWindow(r stateport.Run, q stateport.RunFilter) bool {
+	return (q.Since.IsZero() || !r.CreatedAt.Before(q.Since)) && (q.Until == nil || r.CreatedAt.Before(*q.Until)) && (!q.Active || r.Status == stepmodel.RunQueued || r.Status == stepmodel.RunRunning)
 }

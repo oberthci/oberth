@@ -35,12 +35,21 @@ type RunPage struct {
 	// against the clock that stamped them.
 	ServerTime time.Time `json:"server_time,omitzero"`
 }
+type RunRepositoryCounts struct {
+	Repo   string                      `json:"repo"`
+	Counts map[stepmodel.RunStatus]int `json:"counts"`
+}
 type RunCounts struct {
-	Queued    int `json:"queued"`
-	Running   int `json:"running"`
-	Passed    int `json:"passed"`
-	Failed    int `json:"failed"`
-	Cancelled int `json:"cancelled"`
+	// Total covers the complete authorized selection; legacy counts omit it.
+	Total        *int                   `json:"total,omitempty"`
+	Repositories *[]RunRepositoryCounts `json:"repositories,omitempty"`
+	Held         *int                   `json:"held,omitempty"`
+	ServerTime   time.Time              `json:"server_time,omitzero"`
+	Queued       int                    `json:"queued"`
+	Running      int                    `json:"running"`
+	Passed       int                    `json:"passed"`
+	Failed       int                    `json:"failed"`
+	Cancelled    int                    `json:"cancelled"`
 }
 type WaitResult struct {
 	UnarmedSteps   []model.UnarmedStep   `json:"unarmed_steps,omitempty"`

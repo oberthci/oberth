@@ -2,9 +2,9 @@ package service
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/reponame"
-	"github.com/oberthci/oberth/internal/stepmodel"
 	"slices"
 	"strings"
 )
@@ -20,25 +20,18 @@ func (s *Service) prepareCounts(ctx context.Context, c apicontract.Caller, q api
 	if err != nil {
 		return nil, err
 	}
-	scope, err := s.repositoryScope(ctx, a)
+	scope, err := s.countsScope(ctx, a, q)
 	if err != nil {
 		return nil, err
 	}
-	selected, err := selectedUpstreams(q.Upstreams)
+	f, err := runCountFilter(scope, q)
 	if err != nil {
 		return nil, err
 	}
-	if selected != nil {
-		names := []string{}
-		if len(selected) > 0 {
-			names, err = s.c.Catalog.RepositoryScope(ctx, selected)
-			if err != nil {
-				return nil, err
-			}
-		}
-		scope = within(scope, names)
+	if q.Since == "" && q.Until == "" && !q.ByRepo && !q.Held && q.Repo == "" && q.Ref == "" {
+		return bounded(func(ctx context.Context) (apicontract.RunCounts, error) { return s.countRuns(ctx, scope) }), nil
 	}
-	return bounded(func(ctx context.Context) (apicontract.RunCounts, error) { return s.countRuns(ctx, scope) }), nil
+	return bounded(func(ctx context.Context) (apicontract.RunCounts, error) { return s.groupedRunCounts(ctx, f, q) }), nil
 }
 
 // nil is All; an allocated empty selection is None. Unknown names can only
@@ -61,7 +54,7 @@ func selectedUpstreams(raw *string) ([]string, error) {
 }
 func (s *Service) countRuns(ctx context.Context, scope []string) (apicontract.RunCounts, error) {
 	counts, err := s.c.Runs.RunCounts(ctx, scope)
-	return apicontract.RunCounts{Queued: counts[stepmodel.RunQueued], Running: counts[stepmodel.RunRunning], Passed: counts[stepmodel.RunPassed], Failed: counts[stepmodel.RunFailed], Cancelled: counts[stepmodel.RunCancelled]}, err
+	return runCountValues(counts), err
 }
 
 func (s *Service) prepareContainers(ctx context.Context, c apicontract.Caller, q apicontract.IDArgs) (apicontract.Call[apicontract.ContainerPage], error) {
@@ -80,4 +73,37 @@ func (s *Service) prepareContainers(ctx context.Context, c apicontract.Caller, q
 }
 func (s *Service) prepareContainerLog(ctx context.Context, c apicontract.Caller, q apicontract.ContainerArgs) (apicontract.Call[apicontract.LogResult], error) {
 	return s.PrepareRunLogs(ctx, c, apicontract.RunLogsArgs{ID: q.ID, NodeID: q.NodeID, Container: q.Container, Raw: q.Raw, Pattern: q.Pattern, Context: q.Context, Offset: q.Offset, ByteOffset: q.ByteOffset, Limit: q.Limit, Tail: q.Tail})
+}
+
+func (s *Service) countsScope(ctx context.Context, a actor.Actor, q apicontract.UpstreamViewArgs) ([]string, error) {
+	scope, err := s.repositoryScope(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	selected, err := selectedUpstreams(q.Upstreams)
+	if err != nil {
+		return nil, err
+	}
+	if selected != nil {
+		names := []string{}
+		if len(selected) > 0 {
+			names, err = s.c.Catalog.RepositoryScope(ctx, selected)
+			if err != nil {
+				return nil, err
+			}
+		}
+		scope = within(scope, names)
+	}
+	if q.Repo != "" {
+		repo, err := s.resolveRepo(ctx, a, q.Repo)
+		if err != nil {
+			return nil, err
+		}
+		if scope == nil || slices.Contains(scope, repo.Canonical) {
+			scope = []string{repo.Canonical}
+		} else {
+			scope = []string{}
+		}
+	}
+	return scope, nil
 }

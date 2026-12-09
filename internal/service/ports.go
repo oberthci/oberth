@@ -33,6 +33,7 @@ type TimingStore interface {
 
 type RunStore interface {
 	ReceivedHeads(context.Context, stateport.ReceivedRef) ([]string, error)
+	RunCountGroups(context.Context, stateport.RunFilter) ([]stateport.RunCountGroup, error)
 	RunCounts(context.Context, []string) (map[stepmodel.RunStatus]int, error)
 	AcceptBatch(context.Context, stateport.BatchAcceptance) (stateport.AcceptanceResult, error)
 	Run(context.Context, string) (stateport.Run, error)

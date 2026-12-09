@@ -16,6 +16,10 @@ import (
 )
 
 type runQuery struct {
+	Since                      string
+	StepView                   string
+	OpenHolds                  *bool
+	Active                     bool
 	Repo, ID, SHA, Ref, Action string
 	Offset, Limit              int
 	Helpers                    bool
@@ -57,32 +61,25 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
-	for i := range steps {
-		if steps[i].DisplayReason == string(steps[i].Status) || steps[i].DisplayReason == "step "+string(steps[i].Status) {
-			steps[i].DisplayReason = ""
-		}
-		if steps[i].Status == stepmodel.StepUnknown && steps[i].DisplayReason == "" {
-			steps[i].DisplayReason = reasonUnknown
-		}
-		if !q.Helpers {
-			steps[i].Logs = slices.DeleteFunc(steps[i].Logs, nativeHelper)
-		}
-	}
-	start := min(q.Offset, len(steps))
-	end := start + min(pageLimit(q.Limit, 100), len(steps)-start)
-	r.Steps = steps[start:end]
-	if end < len(steps) {
-		r.NextStepOffset = &end
-	}
-	record, err := s.recordWithTiming(ctx, a, &r, steps)
+	runStepDetails(steps, q.Helpers)
+	// The complete projection determines live hold status and run facts once.
+	r.Steps = steps
+	record, err := s.record(ctx, a, r)
 	if err != nil {
 		return record, err
 	}
 	if err = s.cyclePage(ctx, r, q, &record); err != nil {
 		return apicontract.RunRecord{}, err
 	}
-	// Project the full current hold before restricting the visible step page.
-	record.Steps = record.Steps[start:end]
+	record.PageSteps(q.StepView, q.Offset, pageLimit(q.Limit, 100))
+	r.Steps = record.Steps
+	value, err := s.readTiming(ctx, &r)
+	if err != nil {
+		return record, err
+	}
+	if s.c.Timing != nil {
+		projectTiming(value, r.Origin.NativeUID(), &record.RunSummary)
+	}
 	usage, err := s.c.Logs.Usage(ctx, r)
 	if err != nil {
 		return record, err
@@ -92,21 +89,18 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	return record, nil
 }
 
-func (s *Service) recordWithTiming(ctx context.Context, a actor.Actor, r *stateport.Run, steps []stepmodel.RunStep) (apicontract.RunRecord, error) {
-	value, err := s.readTiming(ctx, r)
-	if err != nil {
-		return apicontract.RunRecord{}, err
+func runStepDetails(steps []stepmodel.RunStep, helpers bool) {
+	for i := range steps {
+		if steps[i].DisplayReason == string(steps[i].Status) || steps[i].DisplayReason == "step "+string(steps[i].Status) {
+			steps[i].DisplayReason = ""
+		}
+		if steps[i].Status == stepmodel.StepUnknown && steps[i].DisplayReason == "" {
+			steps[i].DisplayReason = reasonUnknown
+		}
+		if !helpers {
+			steps[i].Logs = slices.DeleteFunc(steps[i].Logs, nativeHelper)
+		}
 	}
-	full := *r
-	full.Steps = steps
-	record, err := s.record(ctx, a, full)
-	if err != nil {
-		return record, err
-	}
-	if s.c.Timing != nil {
-		projectTiming(value, r.Origin.NativeUID(), &record.RunSummary)
-	}
-	return record, nil
 }
 
 // record shows a resolved run with its recorded cause. Callers pass only runs
@@ -149,7 +143,11 @@ func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (st
 	if err != nil {
 		return stateport.RunFilter{}, err
 	}
-	f := stateport.RunFilter{Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}
+	since, err := runTimeBound(q.Since, "since")
+	if err != nil {
+		return stateport.RunFilter{}, err
+	}
+	f := stateport.RunFilter{Since: since, Active: q.Active, OpenHolds: q.OpenHolds, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}
 	if q.Own {
 		f.Actor = a.Identity
 	}
