@@ -40,7 +40,7 @@ export async function issueRefresh(client) {
   await writeFile(client.artifacts+'/issue-refresh-budget.json',JSON.stringify(results,null,2)+'\n');
   const expected={moving:3,stuck:3,close:4,waiting:4,todo:3,all:2,closed:2};
   for(const result of results){
-   check(result.workspace<=1,'refresh workspace aggregate budget '+JSON.stringify(result));
+   check(result.workspace===1,'refresh workspace aggregate budget '+JSON.stringify(result));
    check(result.rounds<=2,'refresh sequential round-trip budget '+JSON.stringify(result));
    check(result.requests===expected[result.view]+(result.scope&&result.view!=='moving'?-1:0),'refresh fixed request count '+JSON.stringify(result));
    check(result.simulatedMs<=1000,'refresh simulated wall-time budget '+JSON.stringify(result));
