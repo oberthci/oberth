@@ -22,7 +22,7 @@ func runUIActionContract(t *testing.T, scenario string) {
 	if !ok {
 		t.Fatal("action function missing")
 	}
-	action, _, ok = strings.Cut(action, "function statusScreen(")
+	action, _, ok = strings.Cut(action, "const themes =")
 	if !ok {
 		t.Fatal("action boundary missing")
 	}
