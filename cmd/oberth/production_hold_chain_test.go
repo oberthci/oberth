@@ -264,18 +264,14 @@ func (f *productionChain) readPatch(t *testing.T, step string) string {
 
 func (f *productionChain) patchPage(t *testing.T, words []string) (apicontract.RunPatch, []byte) {
 	t.Helper()
-	var page struct {
-		apicontract.RunPatch
-		PatchFile string `json:"patch_file"`
-	}
+	var page apicontract.RunPatch
 	if err := json.Unmarshal(f.run(t, 0, words...), &page); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(page.PatchFile)
-	if err != nil || !page.Available || page.BaseCommit != *f.status.run.CommitSHA {
-		t.Fatal("patch paging lost base commit or bytes", page, err)
+	if !page.Available || page.BaseCommit != *f.status.run.CommitSHA {
+		t.Fatal("patch paging lost base commit or bytes", page)
 	}
-	return page.RunPatch, raw
+	return page, []byte(page.Patch)
 }
 
 func (f *productionChain) checkCheckpoint(t *testing.T, generation int64, digest string) {

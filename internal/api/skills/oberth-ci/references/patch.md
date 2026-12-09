@@ -3,10 +3,10 @@
 At the last hold before final resume, read the complete combined patch with run_patch.
 It takes id, optional step, sha256, byte_offset and max_bytes; select one hold if several exist.
 It returns base_commit, sha256, version, files, bytes, complete, available, patch, next_byte_offset.
+patch is inline source.
 Pages are at most 64 KiB; bind continuations to the first sha256 and next_byte_offset as
-byte_offset;
-never mix snapshots or use a partial patch. Reads never resume or release.
-Preserve the complete local copy before final resume. Confirm its sha256 against the final run_get
+byte_offset; never mix snapshots or partial patches. Reads never resume or release.
+Keep the complete local copy. Confirm its sha256 against the final run_get
 patch_digest; if different, read and review the complete final patch. Stop if the copy is
 unavailable.
 Patch reads require the same current authority as run_hold_exec, rechecked each page; run_get

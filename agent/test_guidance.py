@@ -258,20 +258,28 @@ class GuidanceContract(unittest.TestCase):
         text = " ".join((ROOT / "docs/operations.md").read_text().split())
         self.assertIn("Only exact repositories are supported; upstream-scoped delegations are unavailable.", text)
 
+    def test_patch_guidance_matches_inline_delivery(self):
+        for path, phrase in (("internal/api/skills/oberth-ci/references/patch.md", "patch is inline source"),
+                             ("agent/skills/oberth/references/cli.md", "complete combined patch inline")):
+            with self.subTest(path=path):
+                text = (ROOT / path).read_text()
+                self.assertIn(phrase, text)
+                self.assertNotIn("patch_file", text)
+
     def test_hold_guidance_distinguishes_default_offers_from_explicit_opt_in(self):
         for path in ("internal/api/skills/oberth-ci/references/hold-details.md",
                      "agent/skills/oberth/references/cli.md"):
             with self.subTest(path=path):
                 text = " ".join((ROOT / path).read_text().split())
-                self.assertIn("assist.default_ttl_seconds (shipped as 1200 seconds)", text)
-                self.assertIn("assist.ttl_seconds (default 1200 seconds)", text)
+                self.assertIn("assist.default_ttl_seconds (shipped as 1800 seconds)", text)
+                self.assertIn("assist.ttl_seconds (default 1800 seconds)", text)
                 self.assertIn("-o oberth.assist=1", text)
                 self.assertIn("remaining time", text)
                 self.assertIn("expiry", text)
-                self.assertNotIn("TTL (default 1200 seconds)", text)
+                self.assertNotIn("TTL (default 1800 seconds)", text)
         values = (ROOT / "charts/oberth/values.yaml").read_text()
-        self.assertIn("  default_ttl_seconds: 1200\n", values)
-        self.assertIn("  ttl_seconds: 1200\n", values)
+        self.assertIn("  default_ttl_seconds: 1800\n", values)
+        self.assertIn("  ttl_seconds: 1800\n", values)
 
     def test_process_refusal_stats_keep_distinct_remedies(self):
         path = ROOT / "internal/api/skills/oberth-ci/references/hold-details.md"

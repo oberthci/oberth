@@ -61,8 +61,8 @@ schedules:
 assistEnabled: false
 assist:
   default_on: true
-  ttl_seconds: 1200
-  default_ttl_seconds: 1200
+  ttl_seconds: 1800
+  default_ttl_seconds: 1800
 adminPublicKeySHA256: ''
 server:
   version: 1

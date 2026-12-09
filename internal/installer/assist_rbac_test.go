@@ -171,7 +171,7 @@ func checkAssistDefaultReview(t *testing.T, plan *installer.Plan, on bool) {
 	count := 0
 	want := "; default: off"
 	if on {
-		want = "; default: 1200s hold uses run slot"
+		want = "; default: 1800s hold uses run slot"
 	}
 	for _, line := range plan.Review() {
 		if !strings.HasPrefix(line, "pods/exec create ") {
@@ -203,9 +203,9 @@ func TestDefaultAssistTTLChartBounds(t *testing.T) {
 	}
 }
 
-func TestShippedAssistTTLAllowsTwentyMinuteFix(t *testing.T) {
+func TestShippedAssistTTLAllowsThirtyMinuteFix(t *testing.T) {
 	config := serverJSON(t, rendered(t, nil))["assist"].(map[string]any)
-	if config["default_ttl_seconds"] != float64(1200) {
+	if config["default_ttl_seconds"] != float64(1800) || config["ttl_seconds"] != float64(1800) {
 		t.Fatal("shipped fix window is too short", config)
 	}
 }

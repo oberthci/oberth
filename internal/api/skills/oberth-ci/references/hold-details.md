@@ -26,7 +26,7 @@ deadlines keep counting and allow arming. Holds need one second plus the observe
 duration before the earliest native deadline; short budgets refuse with "native deadline too
 soon". Accepted reruns finish under native deadlines; failures after expiry end assistance.
 Waits, fixes and restarts never renew TTL or cap. Default offers use assist.default_ttl_seconds
-(shipped as 1200 seconds); explicit -o oberth.assist=1 uses assist.ttl_seconds (default 1200
+(shipped as 1800 seconds); explicit -o oberth.assist=1 uses assist.ttl_seconds (default 1800
 seconds). Read run_hold_list for remaining time and expiry. An idle hold occupies its Pod and
 run capacity. Refusal stats: "hold processes remain" means a complete nonempty scan; retry after
 exit or abandon. "hold process scan unavailable" means an incomplete scan; retry, then check

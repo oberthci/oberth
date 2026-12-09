@@ -3,16 +3,28 @@ package argojob
 import (
 	"context"
 	"io"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"sigs.k8s.io/yaml"
 
 	argosync "github.com/argoproj/argo-workflows/v4/workflow/sync"
 )
 
 func TestDefaultAssistHoldExpiresAndFreesRunSlot(t *testing.T) {
+	ttl := shippedDefaultHoldTTL(t)
 	r, clock := testHoldRuntime(t)
+	originalEnv := r.env
+	r.env = func(key string) string {
+		if key == "OBERTH_HOLD_TTL" {
+			return strconv.FormatInt(ttl, 10)
+		}
+		return originalEnv(key)
+	}
 	slots := argosync.NewMultiThrottler(1, 0, func(string) {})
 	slots.Add("runs/held", 0, clock.Now())
 	slots.Add("runs/next", 0, clock.Now())
@@ -29,10 +41,10 @@ func TestDefaultAssistHoldExpiresAndFreesRunSlot(t *testing.T) {
 	timer := <-clock.timers
 	<-diagnostic.ready
 	_, next := sendHold(t, filepath.Join(r.root, "hold.sock"), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
-	if frame := finalHold(t, next); frame.Type != "held" || frame.TTL != 1200 || clock.duration(timer) != 1200*time.Second {
+	if frame := finalHold(t, next); frame.Type != "held" || frame.TTL != ttl || clock.duration(timer) != time.Duration(ttl)*time.Second {
 		t.Fatal("default hold lost its bounded lifetime", frame, clock.duration(timer))
 	}
-	clock.advance(1199 * time.Second)
+	clock.advance(time.Duration(ttl-1) * time.Second)
 	select {
 	case code := <-ended:
 		t.Fatal("default hold expired early", code)
@@ -49,4 +61,21 @@ func TestDefaultAssistHoldExpiresAndFreesRunSlot(t *testing.T) {
 	if !slots.Admit("runs/next") {
 		t.Fatal("expired default hold kept the next workflow from its slot")
 	}
+}
+
+func shippedDefaultHoldTTL(t *testing.T) int64 {
+	t.Helper()
+	raw, err := os.ReadFile("../../charts/oberth/values.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values struct {
+		Assist struct {
+			DefaultTTL int64 `json:"default_ttl_seconds"`
+		} `json:"assist"`
+	}
+	if err := yaml.Unmarshal(raw, &values); err != nil {
+		t.Fatal(err)
+	}
+	return values.Assist.DefaultTTL
 }

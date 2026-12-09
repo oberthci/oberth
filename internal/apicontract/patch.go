@@ -16,6 +16,6 @@ type RunPatch struct {
 	Bytes          int64    `json:"bytes"`
 	Complete       bool     `json:"complete"`
 	Available      bool     `json:"available"`
-	Patch          string   `json:"patch" sensitive:"true"`
+	Patch          string   `json:"patch" sensitive:"false"`
 	NextByteOffset *int64   `json:"next_byte_offset,omitempty"`
 }

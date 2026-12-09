@@ -38,8 +38,8 @@ Do not abandon before resuming.
 Release ends assistance and never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
 Idle holds occupy their Pod and run capacity until TTL expiry. Explicit
--o oberth.assist=1 uses assist.ttl_seconds (default 1200 seconds); default offers use
-assist.default_ttl_seconds (shipped as 1200 seconds). Read the hold list for remaining time
+-o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds); default offers use
+assist.default_ttl_seconds (shipped as 1800 seconds). Read the hold list for remaining time
 and expiry.
 Pending or running siblings permit live resume; pre-patch checkouts are qualified if they pass.
 Both offer types pause idle TTL during sibling activity, capped at four hours from first failure.
@@ -50,11 +50,11 @@ end assistance.
 Final native receipts must still settle. Resume explicitly; fixes and restarts never renew
 TTL or the cap. Resolve uncertain resume replies by generation and receipt.
 
-At the last hold before final resume, preserve the complete combined patch:
+At the last hold before final resume, keep the complete combined patch inline:
 `oberth run patch <run> --json`.
 Select a hold with `oberth run patch <run> --step <step> --json` if several exist. Continue with
 `oberth run patch <run> --sha256 <digest> --byte-offset <next> --json` using the same step.
-Sealed patches survive restart until collection/native loss. Keep a local copy. Compare its
+Sealed patches survive restart until collection/native loss. Keep a copy. Compare its
 sha256 against the final run_get patch_digest from `oberth run get <run> --json`;
 apply and verify at base_commit.
 Never mix digests or partial patches; stop on refusal. Show the complete patch to the person for

@@ -327,9 +327,7 @@
         "Position": 0
       }
     ],
-    "SensitiveResult": [
-      "patch"
-    ]
+    "SensitiveResult": null
   },
   {
     "Name": "run_list",

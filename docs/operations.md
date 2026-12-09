@@ -32,7 +32,7 @@ Wait: `oberth run wait <run>`; rerun: `oberth run rerun <run>`. `--timeout-s` sp
 adds 30s for summary. MCP callers call again. Timeout leaves work running: exit 0;
 failed/cancelled/refused: 1. Caller interruption wins. Reruns create runs; moved refs may need push.
 Admins rerun releases. [Retry](agents.md). Exec/patch failure, refusal or unavailability: exit 1.
-Default hold: 1200s; slot frees; pusher/admin. Hold logs: `oberth-hold: command exited N`, idle UTC
+Default hold: 1800s; slot frees; pusher/admin. Hold logs: `oberth-hold: command exited N`, idle UTC
 deadline and release guidance. `##### Oberth assist cycle` and `resuming step` mark fix summaries.
 `- failed: exit N`: recorded failed-command code; `unknown (exit code not recorded)`: no resume
 audit record. Opt out: -o oberth.assist=0. `oberth run hold list <run>`: exact steps/eligibility.
