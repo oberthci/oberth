@@ -59,7 +59,7 @@
  .issue-detail-workspace .issue-activity { grid-template-columns: max-content max-content minmax(180px, 1fr) max-content; }
 }
 
-.effective-settings .setting-row > span { min-width: 0; overflow-x: auto; }
+.effective-settings .setting-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repository-workspace .repos .row > :last-child { display: block; }
 .page-side { overflow-x: auto; }
 

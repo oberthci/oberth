@@ -10,7 +10,7 @@ window.OberthStatus = {
    h("h2", {class: "section-heading"}, "Configuration in use"),
    h("div", {class: "settings-scroll", tabindex: "0", role: "region", "aria-label": "Settings table"},
     h("div", {class: "settings-table"}, h("div", {class: "setting-row head"}, ["Setting", "Value", "From"].map(word => h("span", {}, word))),
-     ...configurationRows(status.settings || []).map(setting => h("div", {class: "setting-row"}, h("span", {title: setting.name}, setting.name), h("span", {class: "mono", title: setting.value}, setting.value), h("span", {class: "muted"}, setting.from))))));
+     ...configurationRows(status.settings || []).map(setting => h("div", {class: "setting-row"}, h("span", {title: setting.name}, setting.name), h("span", {class: "mono", title: setting.value}, setting.value), h("span", {class: "muted", title: setting.from}, setting.from))))));
  }
 };
 // The server clock defines the rolling 24-hour creation-time window.

@@ -1,5 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
+import {noRowScrollbars} from './one-line-rows.mjs';
 
 // Capture every tab in both themes and measure the rendered one-line rows.
 export async function pagesDesign(client) {
@@ -11,6 +12,7 @@ export async function pagesDesign(client) {
   await client.loaded('/runs','#main');
   await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
   await client.loaded(path,selector);
+  await noRowScrollbars(client,{view,width,theme});
   const metrics=await client.evaluate(`(()=>{
    const rows=[...main.querySelectorAll('.row,.setting-row')].filter(row=>row.checkVisibility()).map(row=>{
     const cells=[...row.children].filter(cell=>cell.checkVisibility());
