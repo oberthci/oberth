@@ -2,37 +2,35 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {closeBrowser} from './cdp.mjs';
 
-const browser=()=>({exitCode:null,signalCode:null});
+const browser=kill=>({exitCode:null,signalCode:null,kill:kill||(()=>true)});
 
-test('clean process exit completes shutdown without a CDP response',async t=>{
+test('owned browser shutdown needs no DevTools acknowledgment',async t=>{
  t.mock.timers.enable({apis:['setTimeout']});
- let exit,command;
- const exited=new Promise(resolve=>{exit=resolve;});
- const closing=closeBrowser(browser(),method=>{command=method;return new Promise(()=>{});},exited);
- exit([0,null]);
- const outcome=closing.then(()=>true,()=>false);
- await new Promise(setImmediate);
- t.mock.timers.tick(5000);
- assert.equal(await outcome,true);
- assert.equal(command,'Browser.close');
+ for(const outcome of [[0,null],[143,null],[null,'SIGTERM']]){
+  const signals=[];let exit;
+  const exited=new Promise(resolve=>{exit=resolve;});
+  const closing=closeBrowser(browser(signal=>{signals.push(signal);exit(outcome);return true;}),exited).then(()=>true,()=>false);
+  await new Promise(setImmediate);t.mock.timers.tick(5000);
+  assert.equal(await closing,true);assert.deepEqual(signals,['SIGTERM']);
+ }
 });
 
-test('shutdown waits for process exit after a CDP response',async t=>{
+test('an ignored termination request keeps the five-second deadline',async t=>{
  t.mock.timers.enable({apis:['setTimeout']});
  let done=false;
- const closing=closeBrowser(browser(),async()=>({}),new Promise(()=>{}));
- const result=closing.then(()=>{done=true;return null;},error=>error);
+ const result=closeBrowser(browser(),new Promise(()=>{})).then(()=>{done=true;return null;},error=>error);
  await new Promise(setImmediate);
  assert.equal(done,false);
  t.mock.timers.tick(5000);
  assert.match((await result)?.message||'',/close browser timed out/);
 });
 
-test('shutdown refuses a crash or a process that already exited',async()=>{
- for(const exit of [[1,null],[null,'SIGSEGV']])await assert.rejects(closeBrowser(browser(),()=>new Promise(()=>{}),Promise.resolve(exit)),/browser exited/);
- await assert.rejects(closeBrowser({exitCode:0,signalCode:null},async()=>({}),Promise.resolve([0,null])),/before shutdown/);
+test('shutdown refuses crashes, failed signals and a process already exited',async()=>{
+ for(const exit of [[1,null],[null,'SIGSEGV'],[null,'SIGKILL']])await assert.rejects(closeBrowser(browser(),Promise.resolve(exit)),/browser exited/);
+ await assert.rejects(closeBrowser(browser(()=>false),new Promise(()=>{})),/did not accept termination/);
+ await assert.rejects(closeBrowser({exitCode:0,signalCode:null},Promise.resolve([0,null])),/before shutdown/);
 });
 
-test('shutdown preserves a protocol error',async()=>{
- await assert.rejects(closeBrowser(browser(),async()=>{throw new Error('protocol refusal');},new Promise(()=>{})),/protocol refusal/);
+test('shutdown preserves a signal error',async()=>{
+ await assert.rejects(closeBrowser(browser(()=>{throw new Error('signal refused');}),new Promise(()=>{})),/signal refused/);
 });

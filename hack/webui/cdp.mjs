@@ -19,12 +19,13 @@ export async function deadline(label, task, milliseconds=5000) {
  finally{clearTimeout(timer);step(previous);}
 }
 
-export async function closeBrowser(browser, send, exited) {
+export async function closeBrowser(browser, exited) {
  check(browser.exitCode===null&&browser.signalCode===null,'browser exited before shutdown');
  await deadline('close browser',async()=>{
-  // Chromium can exit cleanly before replying to Browser.close.
-  const [code,signal]=await Promise.race([exited,send('Browser.close').then(()=>exited)]);
-  check(code===0&&signal===null,'browser exited during shutdown: '+(signal||code));
+  check(browser.kill('SIGTERM'),'browser did not accept termination');
+  const [code,signal]=await exited;
+  // Shell launchers report the requested SIGTERM as 128 + 15.
+  check((signal===null&&(code===0||code===143))||(code===null&&signal==='SIGTERM'),'browser exited during shutdown: '+(signal||code));
  });
 }
 
@@ -99,8 +100,8 @@ export async function launch(options = {}) {
   async function close(){
    if(closing)return;closing=true;
    step('close browser and example server');
-   try{await closeBrowser(browser,send,browserExit);}
-   finally{ws.close();browser.kill('SIGTERM');server.kill('SIGTERM');await deadline('close example server',()=>serverExit);}
+   try{await closeBrowser(browser,browserExit);}
+   finally{ws.close();if(browser.exitCode===null&&browser.signalCode===null)browser.kill('SIGKILL');server.kill('SIGTERM');await deadline('close example server',()=>serverExit);}
   }
   return {artifacts,origin,token,cdp,evaluate,nextEvent,loaded,events,requests,injection,pauseServer:paused=>server.kill(paused?'SIGSTOP':'SIGCONT'),checkFatal:()=>{if(fatalError)throw fatalError;},close};
  }catch(error){closing=true;ws?.close();browser?.kill('SIGTERM');server.kill('SIGTERM');await serverExit;throw error;}
