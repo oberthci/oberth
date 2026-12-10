@@ -14,7 +14,7 @@ func TestControlPodResourceDefaults(t *testing.T) {
 	for _, tc := range []struct {
 		kind, name, cpu, memory, limit string
 	}{
-		{"Deployment", "oberth", "500m", "1Gi", ""},
+		{"Deployment", "oberth", "3", "1Gi", ""},
 		{"Deployment", "oberth-controller-workflow-controller", "100m", "512Mi", ""},
 		{"StatefulSet", "oberth-store", "50m", "128Mi", "512Mi"},
 	} {
@@ -52,7 +52,7 @@ func assertControlMemoryLimit(t *testing.T, r corev1.ResourceRequirements, limit
 
 func TestServerCPURequestLeavesRunConfigurationUnchanged(t *testing.T) {
 	t.Parallel()
-	before := rendered(t, map[string]any{"resources": map[string]any{"requests": map[string]any{"cpu": "250m"}}})
+	before := rendered(t, map[string]any{"resources": map[string]any{"requests": map[string]any{"cpu": "500m"}}})
 	after := rendered(t, nil)
 	if len(before) != len(after) {
 		t.Fatal("server CPU request changed the resource inventory")
@@ -64,10 +64,24 @@ func TestServerCPURequestLeavesRunConfigurationUnchanged(t *testing.T) {
 		if kind == "Deployment" && name == "oberth" {
 			spec := next["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
 			container := spec["containers"].([]any)[0].(map[string]any)
-			container["resources"].(map[string]any)["requests"].(map[string]any)["cpu"] = "250m"
+			container["resources"].(map[string]any)["requests"].(map[string]any)["cpu"] = "500m"
 		}
 		if jsonOf(t, old) != jsonOf(t, next) {
 			t.Fatal("server CPU request changed another resource", kind, name)
 		}
 	}
+}
+
+func TestServerCPUWeightExceedsReportedRuns(t *testing.T) {
+	t.Parallel()
+	server := serverDeployment(t, rendered(t, nil)).Spec.Template.Spec.Containers[0]
+	milliCPU := server.Resources.Requests.Cpu().MilliValue()
+	// Kubelet MilliCPUToShares and runc v1.2.6's linear shares-to-weight mapping,
+	// matching the reported 250m server weight of 10.
+	shares := min(max(milliCPU*1024/1000, 2), 262144)
+	weight := 1 + (shares-2)*9999/262142
+	if weight <= 100 {
+		t.Fatalf("server %dm: cpu.shares=%d cpu.weight=%d, must exceed reported CI weights 51-100", milliCPU, shares, weight)
+	}
+	t.Logf("server %dm: cpu.shares=%d cpu.weight=%d; reported CI weights=51-100", milliCPU, shares, weight)
 }

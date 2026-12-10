@@ -82,11 +82,17 @@ ten years from CA creation. There is no store-leaf renewal loop or Secret
 update permission. The store drops every capability, uses RuntimeDefault
 seccomp and a read-only root; an emptyDir at `/tmp` supports the upstream
 configuration preparation. The controller also uses RuntimeDefault seccomp.
-Default CPU/memory requests are 500m/1Gi for the server, 100m/512Mi for the
+Default CPU/memory requests are 3 CPU/1Gi for the server, 100m/512Mi for the
 controller and 50m/128Mi for the store. Only the store has a memory limit, 512Mi.
-The server request leaves room for controls, services and a run on a 2-CPU host.
-CPU bursts remain uncapped; 500m gives more CPU share than the 100m run-policy
-request, but does not outrank larger explicitly requested run Pods.
+CPU bursts remain uncapped. With the linear OCI shares-to-weight conversion,
+the server gets cgroup v2 weight 118, above the measured CI Pod weights of 51-100;
+Kubernetes priority controls scheduling order, not CPU time. Runs retain positive
+CPU shares and the control class never preempts them.
+Bundled controls request 3150m; leave additional capacity for services and runs.
+Small hosts can retain 500m explicitly with
+`--resources '{"server":{"requests":{"cpu":"500m"}}}'`; this gives less CPU share
+under contention. With 500m of other services and one 500m run, the default needs
+4150m allocatable CPU; the 500m server override needs 1650m.
 Native upgrades adopt changed resource defaults and retain per-field operator choices.
 Charts declaring `resourceOrigins` also retain explicit choices equal to their defaults.
 Older history has no resource-choice origins: fields equal to that stored chart's

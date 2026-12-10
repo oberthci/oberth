@@ -17,21 +17,27 @@ import (
 
 func TestResourceDefaultsUpgradeFromNativeHistory(t *testing.T) {
 	for _, tc := range []struct {
-		name, authored, cpu, memory string
-		historical                  bool
+		name, oldCPU, authored, cpu, memory string
+		historical                          bool
 	}{
-		{"historical default", "", "500m", "1Gi", true},
-		{"historical explicit CPU", `{"server":{"requests":{"cpu":"750m"}}}`, "750m", "1Gi", true},
-		{"historical partial choice", `{"server":{"requests":{"memory":"2Gi"}}}`, "500m", "2Gi", true},
-		{"default", "", "500m", "1Gi", false},
-		{"explicit same as old default", `{"server":{"requests":{"cpu":"250m"}}}`, "250m", "1Gi", false},
+		{"historical default", "250m", "", "3", "1Gi", true},
+		{"historical explicit CPU", "250m", `{"server":{"requests":{"cpu":"750m"}}}`, "750m", "1Gi", true},
+		{"historical partial choice", "250m", `{"server":{"requests":{"memory":"2Gi"}}}`, "3", "2Gi", true},
+		{"default", "250m", "", "3", "1Gi", false},
+		{"explicit same as old default", "250m", `{"server":{"requests":{"cpu":"250m"}}}`, "250m", "1Gi", false},
+		{"released default", "500m", "", "3", "1Gi", false},
+		{"released explicit default", "500m", `{"server":{"requests":{"cpu":"500m"}}}`, "500m", "1Gi", false},
+		{"released partial choice", "500m", `{"server":{"requests":{"memory":"2Gi"}}}`, "3", "2Gi", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			old := resourceDefaultChart(t, "250m")
+			old := resourceDefaultChart(t, tc.oldCPU)
 			port := resourceDefaultPort()
 			request := ChartRequest{Local: true, Chart: old, Namespace: "oberth", Values: resourceChoicesForTest(t, tc.authored)}
 			installResourceHistory(t, port, request, tc.historical)
-			target := resourceDefaultChart(t, "500m")
+			target, err := loader.Load("../../charts/oberth")
+			if err != nil {
+				t.Fatal(err)
+			}
 			for round := 0; round < 2; round++ {
 				next := nativeResourceUpgrade(t, port, target)
 				got, _ := resourceField(next.Values, "resources.requests")

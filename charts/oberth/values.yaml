@@ -18,7 +18,7 @@ runs:
   priorityClasses: null
 resources:
   requests:
-    cpu: 500m # More CPU share than 100m policy runs; leaves run headroom on 2-CPU hosts.
+    cpu: "3" # cgroup v2 weight 118 exceeds the measured CI Pod weights of 51-100.
     memory: 1Gi # Reserve memory for API reads and server Git processes.
 runPolicy:
   enabled: false
