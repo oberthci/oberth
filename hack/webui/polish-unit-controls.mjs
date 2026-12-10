@@ -11,7 +11,7 @@ const controls=[
  ['row-icons','issues.js','h("span", {class: "mark " + word, "aria-hidden": "true"})','statusInfo(word)','status descriptions are short'],
  ['run-row-icons','app.js','}, mark, status + \" \");','}, statusInfo(status) || mark, status + \" \");','status descriptions are short'],
  ['activity-tick','app.js','relativeAge(node.dateTime, now, node.dataset.compact)','relativeAge(node.dateTime, now)','last activity is neutral'],
- ['plain-copy','status-glossary.js','No one is working here; the last worker left over 2h ago.','A stale lease has no work status.','status descriptions are short'],
+ ['plain-copy','status-glossary.js','The last worker left over 2h ago. Someone needs to take over.','A stale lease has no work status.','status descriptions are short'],
  ['digits','issues.js','useGrouping: false','useGrouping: true','all shared counts use plain digits'],
  ['multi-select','milestones.js','selected.length > 1 ? selected.join(",") : null','null','milestone selections toggle independently'],
  ['paging','issue-data.js','all.slice(-limit)','all.slice(0, limit)','multiple disjoint milestone pages'],

@@ -14,7 +14,7 @@ const statusGlossary = {
  backlog: "No one is working on this. Someone needs to take it on.",
  blocked: "Work needs help. Resolve the reason shown to continue.",
  merged: "On main. It will ship in the next release.",
- idle: "No one is working here; the last worker left over 2h ago.",
+ idle: "The last worker left over 2h ago. Someone needs to take over.",
  closed: "Finished issues. Reopen an issue if more work is needed.",
  held: "Paused for a fix. An agent can repair it and resume the run.",
  "held for a fix": "Paused for a fix. An agent can repair it and resume the run.",
