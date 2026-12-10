@@ -107,10 +107,13 @@ func renderRunFacts(out io.Writer, run map[string]any, detail bool) error {
 	if err := renderAssistFacts(out, run, detail); err != nil {
 		return err
 	}
-	for _, key := range []string{"repo", "ref", "selected_file", "commit_sha", "trigger", "schedule_entry", "rerun_of", "actor", "display_reason", "next_step_offset", "log_usage"} {
+	for _, key := range []string{"repo", "ref", "selected_file", "commit_sha", "trigger", "schedule_entry", "rerun_of", "actor", "display_reason", "next_step_offset"} {
 		if err := renderFacts(out, key, run[key], detail); err != nil {
 			return err
 		}
+	}
+	if detail {
+		return renderFacts(out, "log_usage", run["log_usage"], true)
 	}
 	return nil
 }

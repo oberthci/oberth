@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
+	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -47,14 +48,14 @@ func assertToolDisplay(t *testing.T, tool string, run map[string]any) {
 	}
 	data, _ := json.Marshal(value)
 	text, ok := Display(tool, data)
-	if !ok || !strings.Contains(text, strings.Repeat("r", 40)) || !strings.Contains(text, "native diagnostic") {
+	if !ok || !strings.Contains(text, strings.Repeat("r", 40)) || strings.Contains(text, "native diagnostic") {
 		t.Fatalf("incomplete %s display: %s", tool, text)
 	}
-	if !strings.Contains(text, "retry hint / action: none") || !strings.Contains(text, "Command retry safety is unknown.") || !strings.Contains(text, "oberth log run1 test") {
+	if !strings.Contains(text, "retry hint / action: none") || strings.Contains(text, "Command retry safety is unknown.") || !strings.Contains(text, "oberth log run1 test") {
 		t.Fatalf("missing retry/log instruction: %s", text)
 	}
 	var cli bytes.Buffer
-	if err := (application{out: &cli}).render(data, false, commonOptions{detail: true}); err != nil || text != safeDisplay(cli.String()) {
+	if err := (application{out: &cli}).render(data, false, commonOptions{}); err != nil || text != safeDisplay(cli.String()) {
 		t.Fatal("bridge uses a second renderer")
 	}
 }
@@ -82,7 +83,7 @@ func TestDisplayStripsTerminalControls(t *testing.T) {
 		if strings.ContainsAny(value, "\x1b\u202e\a\u009b") || strings.Contains(value, "31m") || strings.Contains(value, "title") {
 			t.Fatalf("terminal control survived: %q", value)
 		}
-		data, _ := json.Marshal(map[string]any{"id": "run1", "status": "failed", "ref": "topic", "detail": text})
+		data, _ := json.Marshal(map[string]any{"id": "run1", "status": "failed", "ref": "topic", "display_reason": text})
 		formatted, ok := Display("run_get", data)
 		if !ok || strings.ContainsAny(formatted, "\x1b\u202e\a\u009b") || strings.Contains(formatted, "31m") || strings.Contains(formatted, "title") {
 			t.Fatal("display bypassed control stripping")
@@ -202,8 +203,8 @@ func mcpPeer(t *testing.T, a application, args []string) (*json.Encoder, *json.D
 // instructions promise.
 func TestMCPRunReadEndsWithDisplayBlock(t *testing.T) {
 	b := fake.Bindings()
-	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{
-		ID: "run1", Repo: "org/app", Ref: "refs/heads/topic", Status: stepmodel.RunFailed, DisplayReason: "step failed"}}}
+	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{LogUsage: &logcontract.Usage{PhysicalRunID: "physical-SENTINEL"}, RunSummary: stepmodel.RunSummary{
+		ID: "run1", Repo: "org/app", Ref: "refs/heads/topic", Status: stepmodel.RunFailed, DisplayReason: "step failed", Detail: "timing-SENTINEL"}}}
 	a, diag := boundMCPApplication(t, b)
 	encoder, decoder := mcpPeer(t, a, []string{"mcp", "--profile", "pinned"})
 	var reply struct {
@@ -232,6 +233,7 @@ func TestMCPRunReadEndsWithDisplayBlock(t *testing.T) {
 	if len(content) != 2 || reply.Result.Other != nil {
 		t.Fatalf("run read hides its display block: %+v", reply.Result)
 	}
+	assertMCPFactsNotRepeated(t, content[0].Text, content[1].Text)
 	block, ok := Display("run_get", json.RawMessage(content[0].Text))
 	if !ok || content[1].Text != "\n"+block || !strings.Contains(block, "step failed") {
 		t.Fatalf("display block differs from the CLI's: %q", content[1].Text)
@@ -320,6 +322,15 @@ func TestBridgeWaitLimitSaysToCallAgain(t *testing.T) {
 		text, ok := Display(tool, []byte(`{"run":{"id":"deadbeef","status":"running"},"timed_out":true}`))
 		if !ok || !strings.Contains(text, "server wait limit reached; call again") || strings.Contains(text, "Wait timed out.") {
 			t.Fatal(tool, text)
+		}
+	}
+}
+
+func assertMCPFactsNotRepeated(t *testing.T, raw, display string) {
+	t.Helper()
+	for _, fact := range []string{"physical-SENTINEL", "timing-SENTINEL"} {
+		if !strings.Contains(raw, fact) || strings.Contains(display, fact) {
+			t.Fatal("raw facts lost or repeated in concise display", fact, raw, display)
 		}
 	}
 }

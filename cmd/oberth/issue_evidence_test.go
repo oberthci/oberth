@@ -32,7 +32,7 @@ func TestIssueDeliveryActivityAndPresenceInCLI(t *testing.T) {
 	if strings.Contains(out.String(), "agents / by actor") {
 		t.Fatal("presence disclosed actor identities", out.String())
 	}
-	for _, want := range []string{"delivery: released", "agents / count: 1", "agents / by vendor / other: 1", "finished / count: 1"} {
+	for _, want := range []string{"released", "agents / count: 1", "agents / by vendor / other: 1", "finished / count: 1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(want, out.String())
 		}

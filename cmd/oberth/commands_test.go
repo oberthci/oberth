@@ -173,13 +173,6 @@ func TestRemoteTransportFlags(t *testing.T) {
 			flags := []string{"--url", "https://localhost:8123", "--token-file", token, "--ca-file", "pin", "--client-cert", "cert", "--client-key", "key"}
 			args := append(flags, "tool", row.definition.Name, "-")
 			code := app.run(context.Background(), args)
-			if row.definition.Name == "run_next" {
-				if code != 2 || got != nil || !strings.Contains(diagnostic.String(), "interactive terminal") {
-					t.Fatal("redirected decision reached the server", code, diagnostic.String())
-				}
-				assertParsedTransport(t, flags)
-				return
-			}
 			if code != 0 || got == nil || got.URL.Host != "localhost:8123" || got.Header.Get("Authorization") != "Bearer valid" {
 				t.Fatalf("transport override failed: %s", diagnostic.String())
 			}
@@ -225,7 +218,7 @@ func TestNoPrivateKeyInArgvOrOutput(t *testing.T) {
 func assertToolReachable(t *testing.T, row command) {
 	t.Helper()
 	if row.definition.Name == "run_next" {
-		TestCLIInteractionRunNextRefusesWithoutTerminal(t)
+		TestCLIInteractionRunNextAnswersWithoutTerminal(t)
 		return
 	}
 	if row.definition.Name == "secret_put" {

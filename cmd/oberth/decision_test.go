@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -8,14 +9,22 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-func TestCLIInteractionRunNextRefusesWithoutTerminal(t *testing.T) {
+func TestCLIInteractionRunNextAnswersWithoutTerminal(t *testing.T) {
 	b := fake.Bindings()
-	app, _, diagnostic := fixture(t, b)
-	if code := app.run(t.Context(), []string{"run", "next", strings.Repeat("a", 32)}); code == 0 || !strings.Contains(diagnostic.String(), "interactive terminal") {
+	app, out, diagnostic := fixture(t, b)
+	app.in = strings.NewReader("do not read stdin")
+	if code := app.run(t.Context(), []string{"run", "next", strings.Repeat("a", 32), "--json"}); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
+	var got apicontract.RunDecision
+	if json.Unmarshal(out.Bytes(), &got) != nil || got.Decision != "fresh_run" || got.NextCommand != "oberth run rerun "+strings.Repeat("a", 32) || diagnostic.Len() != 0 {
+		t.Fatal(out.String(), diagnostic.String())
+	}
 	h := b.RunNext.Handler.(*fake.Handler[apicontract.RunNextArgs, apicontract.RunDecision])
-	if inputs, _, calls := h.Observed(); len(inputs) != 0 || calls != 0 {
-		t.Fatal("nonterminal requested input", inputs, calls)
+	if inputs, _, calls := h.Observed(); len(inputs) != 2 || calls != 2 {
+		t.Fatal(inputs, calls)
+	}
+	if _, _, calls := b.RunRerun.Handler.(*fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt]).Observed(); calls != 0 {
+		t.Fatal("advice submitted CI")
 	}
 }

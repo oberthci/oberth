@@ -24,7 +24,7 @@ func TestIssueListLeadsWithCountsAndContinuesBothWays(t *testing.T) {
 		t.Fatalf("count summary is not first:\n%s", out.String())
 	}
 	// Commands stand on lines of their own, whole and copyable.
-	if strings.Join(lines[len(lines)-4:], "|") != "Older page:|oberth issue list --before 51|Newer page:|oberth issue list --after 51" || !strings.Contains(out.String(), "issues[0] / title: queued work") {
+	if strings.Join(lines[len(lines)-4:], "|") != "Older page:|oberth issue list --before 51|Newer page:|oberth issue list --after 51" || !strings.Contains(out.String(), "queued work") || strings.Contains(out.String(), "issues[0]") {
 		t.Fatalf("page or continuations missing:\n%s", out.String())
 	}
 	inputs, _, _ := list.Observed()

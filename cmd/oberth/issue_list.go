@@ -40,7 +40,11 @@ func renderIssues(out io.Writer, page map[string]any, detail bool) error {
 			return err
 		}
 	}
-	if err := renderFacts(out, "issues", issues, detail); err != nil {
+	if detail {
+		if err := renderFacts(out, "issues", issues, true); err != nil {
+			return err
+		}
+	} else if err := renderIssueTable(out, issues); err != nil {
 		return err
 	}
 	return renderIssueCursors(out, page)
@@ -100,4 +104,52 @@ func issueProgress(label string, value any) string {
 func pageNumber(value any) string {
 	number, _ := value.(json.Number)
 	return number.String()
+}
+
+func renderIssueTable(out io.Writer, issues []any) error {
+	if len(issues) == 0 {
+		return writeWrapped(out, "no issues")
+	}
+	rows := [][]string{{"ID", "VIEW", "HOLDER", "UPDATED", "TITLE"}}
+	for _, value := range issues {
+		issue, ok := value.(map[string]any)
+		if !ok {
+			return fmt.Errorf("invalid issue row")
+		}
+		view := publicText(issue["work_status"])
+		if delivery := publicText(issue["delivery"]); delivery == "landed" || delivery == "released" {
+			view = delivery
+		}
+		if issue["state"] == "closed" {
+			view = "closed"
+		}
+
+		row := []string{pageNumber(issue["id"]), view, issueHolder(issue), publicText(issue["updated_at"]), publicText(issue["title"])}
+		for i := range row {
+			row[i] = strings.Join(strings.Fields(safeDisplay(row[i])), " ")
+		}
+		rows = append(rows, row)
+	}
+	return renderTable(out, rows)
+}
+
+func issueHolder(issue map[string]any) string {
+	lock, current := issue["lock"].(map[string]any)
+	if !current {
+		lock, _ = issue["last_worker"].(map[string]any)
+	}
+	if lock == nil {
+		return "-"
+	}
+	holder := publicText(lock["agent"])
+	if holder == "" {
+		holder = publicText(lock["owner"])
+	}
+	if host := publicText(lock["host"]); host != "" {
+		holder += "@" + host
+	}
+	if !current || lock["ended_at"] != nil {
+		holder = "was " + holder
+	}
+	return holder
 }

@@ -64,7 +64,7 @@ func checkCarriedStorage(t *testing.T, reader serverLogs, child stateport.Run) {
 func TestLogUsageRunRendering(t *testing.T) {
 	var out bytes.Buffer
 	run := map[string]any{"id": "run", "status": "passed", "log_usage": map[string]any{"body": map[string]any{"logical": 123}, "physical_run_id": "physical", "capture_limited": true, "capture_reason": "run output limit reached"}}
-	if err := renderRun(&out, run, false); err != nil {
+	if err := renderRun(&out, run, true); err != nil {
 		t.Fatal(err)
 	}
 	for _, text := range []string{"123", "physical", "capture limited", "run output limit reached"} {

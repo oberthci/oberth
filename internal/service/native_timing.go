@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -62,6 +63,7 @@ func timingSource(source string) bool {
 
 func projectTiming(values stateport.NativeTimingBatch, uid string, v *stepmodel.RunSummary) {
 	v.Timing = publicTiming(values.Workflow, uid)
+	timings := []*stepmodel.NativeTiming{v.Timing}
 	for i := range v.Steps {
 		value, ok := values.Steps[v.Steps[i].Path]
 		if !ok {
@@ -70,6 +72,21 @@ func projectTiming(values stateport.NativeTimingBatch, uid string, v *stepmodel.
 		v.Steps[i].Timing = publicTiming(value, uid)
 		if v.Steps[i].Timing != nil {
 			v.Steps[i].Detail += "\n" + timingDetail(*v.Steps[i].Timing)
+			timings = append(timings, v.Steps[i].Timing)
 		}
+	}
+	var caveats []string
+	for _, timing := range timings {
+		if timing == nil {
+			continue
+		}
+		for _, line := range timingCaveats(*timing) {
+			if !slices.Contains(caveats, line) {
+				caveats = append(caveats, line)
+			}
+		}
+	}
+	if len(caveats) > 0 {
+		v.Detail = strings.TrimSpace(v.Detail + "\n" + strings.Join(caveats, "\n"))
 	}
 }

@@ -16,7 +16,7 @@ import (
 func (a application) decisionAnswer(ctx context.Context, target apicontract.RunDecision) (string, error) {
 	_, ok := a.in.(interface{ Fd() uintptr })
 	if !ok || !installationTerminal(a.in) {
-		return "cancel", fmt.Errorf("run next requires an interactive terminal; use an interactive terminal to decide")
+		return "accept", nil
 	}
 	if _, err := fmt.Fprintf(a.diagnostic, "Run %q passed at fix %q. Request a fresh full unassisted run? [y/n, Enter cancels] ", target.RunID, target.FixSHA); err != nil {
 		return "cancel", err
@@ -71,9 +71,6 @@ func readDecisionLine(ctx context.Context, in io.Reader) (string, error) {
 
 func (a application) callExplicit(ctx context.Context, remote *client.Client, call remoteCall) (json.RawMessage, bool, error) {
 	if call.definition.Name == "run_next" {
-		if !installationTerminal(a.in) {
-			return nil, false, usageProblems{"run next requires an interactive terminal; use an interactive terminal to decide."}
-		}
 		return remote.CallDecision(ctx, call.definition, call.input, a.decisionAnswer)
 	}
 	if call.definition.Name == "run_wait" {
