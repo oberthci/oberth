@@ -34,7 +34,7 @@ func (f *Runs) ImportIssues(ctx context.Context, a stateport.Action, q stateport
 			return noRunChange{}
 		}
 		for i, v := range q.Records {
-			if err := m.saveIssue(v.Issue(source)); err != nil {
+			if err := m.saveAuthoredIssue(v.Issue(source)); err != nil {
 				return stateport.ImportContext(err, q.Line(i), v.ID)
 			}
 			m.issueID = max(m.issueID, v.ID)

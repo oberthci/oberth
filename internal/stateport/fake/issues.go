@@ -56,7 +56,7 @@ func (m *runMemory) recordProjection(r stateport.Run, now time.Time) error {
 		m.issueID++
 		issue.ID = m.issueID
 	}
-	if err := m.saveIssue(issue); err != nil {
+	if err := m.saveAuthoredIssue(issue); err != nil {
 		return err
 	}
 	m.ciSequences[key] = r.Sequence
@@ -129,7 +129,7 @@ func (f *Runs) CreateIssue(ctx context.Context, a stateport.Action, v model.Issu
 		v.CreatedAt = f.clock()
 		v.UpdatedAt = v.CreatedAt
 		a.ObserveIssue(v)
-		if err := m.saveIssue(v); err != nil {
+		if err := m.saveAuthoredIssue(v); err != nil {
 			return err
 		}
 		m.record(a.Actor, "issue.create", v.Repo, a.Reason)
@@ -159,7 +159,7 @@ func (f *Runs) UpdateIssue(ctx context.Context, a stateport.Action, p model.Issu
 			return err
 		}
 		a.ObserveIssueChange(previous, v)
-		if err := m.saveIssue(v); err != nil {
+		if err := m.saveAuthoredIssue(v); err != nil {
 			return err
 		}
 		if p.Repo != nil || p.Branch != nil {
@@ -312,11 +312,15 @@ func patchIssue(v model.Issue, p model.IssuePatch) model.Issue {
 	return v
 }
 
-// saveIssue is the single issue write point on the transaction's private snapshot.
-func (m *runMemory) saveIssue(v model.Issue) error {
+func (m *runMemory) saveAuthoredIssue(v model.Issue) error {
 	if err := model.CheckIssueBudget(v); err != nil {
 		return err
 	}
+	return m.saveIssue(v)
+}
+
+// saveIssue is the single issue write point on the transaction's private snapshot.
+func (m *runMemory) saveIssue(v model.Issue) error {
 	m.issues[v.ID] = v.Clone()
 	return nil
 }
