@@ -11,10 +11,6 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// Keep the current-cycle set separate from outer predicates (including an
-// empty repository scope). LIMIT -1 prevents predicate pushdown; it has no cap.
-const openHoldRunIDs = `SELECT DISTINCT run_id FROM assist_cycles INDEXED BY assist_open_node WHERE outcome='open' LIMIT -1`
-
 const historyColumns = `repo_id,sequence,revision,summary,origin,release,step_count,steps_planned_exact,
 steps_pending,steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown,has_admission`
 
@@ -78,7 +74,7 @@ WHERE `+predicate+` AND runs.id=?`, append(args, filter.Cursor)...).Scan(&sequen
 }
 
 func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
-	if (f.Latest || f.LatestRepository) && (f.OpenHolds == nil || !*f.OpenHolds) {
+	if f.Latest || f.LatestRepository {
 		return latestRunQuery(f, before)
 	}
 	predicate, args := runPredicate(f)
@@ -86,13 +82,6 @@ func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
 runs.steps_planned_exact,runs.steps_pending,runs.steps_queued,runs.steps_running,runs.steps_passed,runs.steps_failed,
 runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL AS has_admission
 FROM ` + runReadSource(f) + ` WHERE ` + predicate + `) SELECT ` + historyColumns + ` FROM filtered WHERE 1`
-	if f.Latest || f.LatestRepository {
-		group := "repo_id"
-		if !f.LatestRepository {
-			group += ",json_extract(summary,'$.ref')"
-		}
-		query += " AND sequence IN (SELECT max(sequence) FROM filtered GROUP BY " + group + ")"
-	}
 	if before > 0 {
 		query += ` AND sequence<?`
 		args = append(args, before)
@@ -158,9 +147,6 @@ func runPredicate(f stateport.RunFilter) (string, []any) {
 		predicate += ` AND (runs.status IN ('queued','running') OR json_extract(runs.summary,'$.finished_at') IS NULL OR rtrim(json_extract(runs.summary,'$.finished_at'),'Z')>=?)`
 		args = append(args, strings.TrimSuffix(f.HoldFinishedSince.UTC().Format(time.RFC3339Nano), "Z"))
 	}
-	if f.OpenHolds != nil && !*f.OpenHolds {
-		predicate += " AND runs.id NOT IN (" + openHoldRunIDs + ")"
-	}
 	if f.Active {
 		predicate += ` AND runs.status IN ('queued','running')`
 	}
@@ -216,9 +202,6 @@ func unresumed(table string) string {
 // Creation can cross sequence and start-clock order. Scope seeks use the
 // existing repository/history index; creation bounds apply before aggregation.
 func runReadSource(f stateport.RunFilter) string {
-	if f.OpenHolds != nil && *f.OpenHolds {
-		return "(" + openHoldRunIDs + ") AS open_holds CROSS JOIN runs ON runs.id=open_holds.run_id JOIN repositories ON repositories.id=runs.repo_id"
-	}
 	indexed := ""
 	if !f.Since.IsZero() || f.Until != nil {
 		indexed = " INDEXED BY run_history"

@@ -19,7 +19,6 @@ type runQuery struct {
 	Repos                      []string
 	Since                      string
 	StepView                   string
-	OpenHolds                  *bool
 	Active                     bool
 	Repo, ID, SHA, Ref, Action string
 	Offset, Limit              int
@@ -180,7 +179,7 @@ func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (st
 	if err != nil {
 		return stateport.RunFilter{}, err
 	}
-	f := stateport.RunFilter{Since: since, Active: q.Active, OpenHolds: q.OpenHolds, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}
+	f := stateport.RunFilter{Since: since, Active: q.Active, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}
 	if q.Own {
 		f.Actor = a.Identity
 	}
@@ -234,8 +233,8 @@ func (s *Service) prepareRunList(ctx context.Context, a actor.Actor, q runQuery)
 			if err != nil {
 				return apicontract.RunPage{}, err
 			}
-			if q.Held {
-				return s.heldRunPage(ctx, a, f)
+			if q.Held || q.Active {
+				return s.liveRunPage(ctx, a, f, q.Held)
 			}
 			rows, err := s.c.Runs.Runs(ctx, f)
 			page := apicontract.RunPage{Runs: []apicontract.RunRecord{}, ServerTime: s.c.Now()}

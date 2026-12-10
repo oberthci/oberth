@@ -14,10 +14,12 @@ import (
 type reviewRunReads struct {
 	service.RunStore
 	calls, rows int
+	filters     []stateport.RunFilter
 }
 
 func (r *reviewRunReads) Runs(ctx context.Context, f stateport.RunFilter) ([]stateport.Run, error) {
 	rows, err := r.RunStore.Runs(ctx, f)
+	r.filters = append(r.filters, f)
 	r.calls++
 	r.rows += len(rows)
 	return rows, err
@@ -58,6 +60,21 @@ func TestReviewHeldCountsHistoryCost(t *testing.T) {
 			t.Errorf("zero-hold count decoded %d unrelated old runs; expected bounded candidate read", reads.rows)
 		}
 	}
+	assertHeldListHistoryCost(t, p, reads)
+
+}
+func assertHeldListHistoryCost(t *testing.T, p *peopleFixture, reads *reviewRunReads) {
+	t.Helper()
+	for _, q := range []apicontract.RunListArgs{{View: "held"}, {Held: true}} {
+		reads.calls, reads.rows = 0, 0
+		call, err := p.f.s.Service.PrepareRunList(t.Context(), adminCaller(), q)
+		page, err := execute(t.Context(), call, err)
+		if err != nil || len(page.Runs) != 0 || reads.calls != 1 || reads.rows != 0 {
+			t.Fatalf("view=%q held=%v empty held list: pages=%d decoded=%d runs=%d err=%v", q.View, q.Held, reads.calls, reads.rows, len(page.Runs), err)
+		}
+		t.Logf("view=%q held=%v history_pages=%d decoded_runs=%d", q.View, q.Held, reads.calls, reads.rows)
+	}
+
 }
 func TestReviewGroupedScopeAndLegacyBytes(t *testing.T) {
 	f := setup(t)

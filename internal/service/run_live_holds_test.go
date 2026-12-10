@@ -19,12 +19,16 @@ func TestUnpickedHoldReadsAgree(t *testing.T) {
 	who := workerCaller()
 	who.CredentialID = "test-credential"
 	server := serviceHTTPServer(t, f, apifake.NewAuth(who))
-	for _, phase := range []string{"notice", "picked up", "released"} {
+	var pickup stateport.HoldAction
+	for _, phase := range []string{"notice", "picked up", "closed live", "ended"} {
 		want := 1
 		if phase == "picked up" {
-			openFixtureCycle(t, f, runID)
+			pickup = openFixtureCycle(t, f, runID)
 		}
-		if phase == "released" {
+		if phase == "closed live" {
+			closeFixtureCycle(t, f, pickup)
+		}
+		if phase == "ended" {
 			f.holds.setLive(runID, nil)
 			want = 0
 		}
@@ -70,6 +74,22 @@ func assertHeldReadsAgree(t *testing.T, f *fixture, handler http.Handler, want i
 	if counts.Total == nil || *counts.Total != want {
 		t.Fatal(counts)
 	}
+	assertRunningReadAgrees(t, handler, counts, 1-want)
+}
+
+func assertRunningReadAgrees(t *testing.T, handler http.Handler, held apicontract.RunCounts, want int) {
+	t.Helper()
+	var all apicontract.RunCounts
+	var running apicontract.RunPage
+	readRunJSON(t, handler, "/api/runs/counts?by_repo=true", &all)
+	readRunJSON(t, handler, "/api/runs?view=running", &running)
+	count := all.Queued + all.Running - held.Queued - held.Running
+	if count != want || len(running.Runs) != want {
+		t.Fatalf("Running count/list=%d/%d want=%d", count, len(running.Runs), want)
+	}
+	if want == 1 && running.Runs[0].ID != runID {
+		t.Fatal(running)
+	}
 }
 
 func TestLiveHoldViewsPreserveFiltersAndPagination(t *testing.T) {
@@ -100,4 +120,72 @@ func TestLiveHoldViewsPreserveFiltersAndPagination(t *testing.T) {
 	if err != nil || counts.Held == nil || *counts.Held != 5 || counts.Repositories == nil || len(*counts.Repositories) != 1 {
 		t.Fatal("count filters/scope", counts, err)
 	}
+}
+
+func TestRunningLiveFilterKeepsSummaryProjection(t *testing.T) {
+	f := heldFixture(t)
+	f.holds.setLive(runID, nil)
+	call, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{View: "running"})
+	page, err := execute(t.Context(), call, err)
+	if err != nil || len(page.Runs) != 1 {
+		t.Fatal(page, err)
+	}
+	if len(page.Runs[0].Steps) != 0 || page.Runs[0].NextStepOffset != nil {
+		t.Fatal("Running list must retain its summary-only projection", page)
+	}
+}
+
+func TestRunningAndHeldFiltersIntersect(t *testing.T) {
+	f := heldFixture(t)
+	call, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{View: "running", Held: true})
+	page, err := execute(t.Context(), call, err)
+	if err != nil || len(page.Runs) != 0 {
+		t.Fatal("a run cannot be both Running and Held", page, err)
+	}
+}
+
+func TestRunningLiveFilterPagesAfterHeldCandidates(t *testing.T) {
+	f := heldFixture(t)
+	seedRunningPageCandidates(t, f)
+	var cursor string
+	for _, id := range []string{fmt.Sprintf("%032x", 2), fmt.Sprintf("%032x", 1), ""} {
+		call, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{View: "running", Ref: "refs/heads/topic", RefGlob: "refs/heads/*", Own: true, Status: "running", Limit: 1, Before: cursor})
+		page, err := execute(t.Context(), call, err)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id == "" {
+			if len(page.Runs) != 0 {
+				t.Fatal(page)
+			}
+			continue
+		}
+		if len(page.Runs) != 1 || page.Runs[0].ID != id {
+			t.Fatal("Running pagination lost its live filter or scope", page, id)
+		}
+		cursor = page.NextCursor
+	}
+}
+
+func seedRunningPageCandidates(t *testing.T, f *fixture) {
+	t.Helper()
+	r, err := f.store.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= stateport.RunPageLimit+3; i++ {
+		row := r.Clone()
+		row.ID = fmt.Sprintf("%032x", i)
+		row.Sequence = int64(i + 10)
+		f.store.native.SeedRun(row)
+		if i > 2 {
+			f.holds.setLive(row.ID, []model.LiveHold{fixtureHold(row.ID)})
+		}
+	}
+	r.ID = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	r.Repo = "private/team/hidden"
+	r.RepositoryID = 2
+	r.Sequence = 1000
+	f.store.native.SeedRepository(stateport.Repository{ID: 2, Upstream: "private", Name: "team/hidden", Canonical: r.Repo})
+	f.store.native.SeedRun(r)
 }

@@ -31,9 +31,7 @@ type Run struct {
 type RunFilter struct {
 	Since time.Time
 	// HoldFinishedSince omits terminal runs finished before the live-hold lookback.
-	HoldFinishedSince *time.Time
-	// OpenHolds selects current open-cycle membership; nil leaves it unchanged.
-	OpenHolds                              *bool
+	HoldFinishedSince                      *time.Time
 	Until                                  *time.Time
 	Active                                 bool
 	Repositories                           []string
@@ -167,11 +165,6 @@ type RunCountGroup struct {
 	Repo   string
 	Status stepmodel.RunStatus
 	Count  int
-}
-
-// HasOpenHold reports current cycle membership, independent of live inspection.
-func (r Run) HasOpenHold() bool {
-	return slices.ContainsFunc(r.Assistance.Cycles, func(c model.AssistCycle) bool { return c.Outcome == "open" })
 }
 
 // WithinHoldWindow retains active and unfinished runs, plus recent terminal runs.

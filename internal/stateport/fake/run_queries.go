@@ -282,9 +282,6 @@ func runMetadata(r stateport.Run, q stateport.RunFilter) bool {
 	if q.HoldFinishedSince != nil && !r.WithinHoldWindow(*q.HoldFinishedSince) {
 		return false
 	}
-	if q.OpenHolds != nil && r.HasOpenHold() != *q.OpenHolds {
-		return false
-	}
 	if q.Actor != "" && r.Origin.Actor != q.Actor || q.Trigger != "" && r.Origin.Trigger != q.Trigger || skippedResumed(r, q) || !runWindow(r, q) {
 		return false
 	}

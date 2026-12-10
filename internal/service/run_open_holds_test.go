@@ -6,16 +6,16 @@ import (
 	"testing"
 )
 
-func TestRunViewsShareLiveHeldMembershipAndKeepRunningCycleFilter(t *testing.T) {
+func TestRunViewsPartitionLiveHoldsAcrossPickupPhases(t *testing.T) {
 	f := heldFixture(t)
-	assertLiveViewMembership(t, f, 1, 1)
+	t.Run("unpicked", func(t *testing.T) { assertLiveViewMembership(t, f, 1, 0) })
 	q := openFixtureCycle(t, f, runID)
-	assertLiveViewMembership(t, f, 1, 0)
+	t.Run("picked", func(t *testing.T) { assertLiveViewMembership(t, f, 1, 0) })
 	closeFixtureCycle(t, f, q)
-	// CLI held reads retain the helper observation, even after its cycle closes.
-	assertLiveViewMembership(t, f, 1, 1)
+	// A closed pickup still belongs to Held while its helper observation remains.
+	t.Run("closed_live", func(t *testing.T) { assertLiveViewMembership(t, f, 1, 0) })
 	f.holds.setLive(runID, nil)
-	assertLiveViewMembership(t, f, 0, 1)
+	t.Run("ended", func(t *testing.T) { assertLiveViewMembership(t, f, 0, 1) })
 }
 
 func assertLiveViewMembership(t *testing.T, f *fixture, held, running int) {
@@ -25,6 +25,13 @@ func assertLiveViewMembership(t *testing.T, f *fixture, held, running int) {
 	if err != nil || counts.Held == nil || *counts.Held != held {
 		t.Fatal("wrong live count", counts, err)
 	}
+	allCall, allErr := f.s.Views().Counts.Handler.Prepare(t.Context(), workerCaller(), apicontract.UpstreamViewArgs{ByRepo: true})
+	all, allErr := execute(t.Context(), allCall, allErr)
+	derivedRunning := all.Queued + all.Running - counts.Queued - counts.Running
+	if allErr != nil || derivedRunning != running {
+		t.Fatal("Running count differs", derivedRunning, running, allErr)
+	}
+	t.Logf("Running count/list=%d/%d Held count/list=%d/%d", derivedRunning, running, *counts.Held, held)
 	for _, v := range []struct {
 		view string
 		want int
