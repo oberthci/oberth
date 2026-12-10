@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 const (
 	HoldReleasePendingReason = "hold release pending"
@@ -40,6 +43,16 @@ type LiveHold struct {
 	Detail              string       `json:"detail,omitempty"`
 	Remedy              string       `json:"remedy,omitempty"`
 	TTLPaused           bool         `json:"ttl_paused,omitempty"`
+}
+
+// MarshalJSON reports the live countdown as ttl_seconds, rounded up to whole
+// seconds. The embedded notice keeps its configured TTL for recorded evidence.
+func (h LiveHold) MarshalJSON() ([]byte, error) {
+	type liveHold LiveHold
+	return json.Marshal(struct {
+		liveHold
+		TTLSeconds int64 `json:"ttl_seconds"`
+	}{liveHold(h), (max(0, h.RemainingMS) + 999) / 1000})
 }
 
 // HoldResult is the helper's receipt for one explicit authored-command rerun.
