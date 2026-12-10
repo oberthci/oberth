@@ -47,13 +47,21 @@ func checkUpstreamDurableObserver(t *testing.T, phase wf.NodePhase) {
 	}
 }
 
+const upstreamObserverDocument = `{"apiVersion":"argoproj.io/v1alpha1","kind":"Workflow","spec":{"entrypoint":"main","templates":[{"name":"main","dag":{"tasks":[{"name":"gen","template":"leaf"},{"name":"build","template":"leaf","dependencies":["gen"]},{"name":"test","template":"leaf","dependencies":["build"]}]}},{"name":"leaf","container":{"image":"example.test/build:1","command":["true"]}}]}}`
+
 func newUpstreamDurableFixture(t *testing.T) (*store.Store, *nativefake.Workflows, string) {
 	t.Helper()
-	s := compositionStore(t)
+	s, native, id, _ := newUpstreamLifecycleFixture(t, false)
+	return s, native, id
+}
+
+func newUpstreamLifecycleFixture(t *testing.T, retried bool) (*store.Store, *nativefake.Workflows, string, string) {
+	t.Helper()
+	s, path := compositionStorePath(t)
 	request := requestForProgress()
 	request.Assist = new(true)
 	registerCompositionRepository(t, s, request.Repo)
-	document := []byte(`{"apiVersion":"argoproj.io/v1alpha1","kind":"Workflow","spec":{"entrypoint":"main","templates":[{"name":"main","dag":{"tasks":[{"name":"gen","template":"leaf"},{"name":"build","template":"leaf","dependencies":["gen"]},{"name":"test","template":"leaf","dependencies":["build"]}]}},{"name":"leaf","container":{"image":"example.test/build:1","command":["true"]}}]}}`)
+	document := []byte(upstreamObserverDocument)
 	p := compositionDocument(t, admissionInput{id: "upstream-observe", request: request, document: document})
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
@@ -62,20 +70,31 @@ func newUpstreamDurableFixture(t *testing.T) (*store.Store, *nativefake.Workflow
 	compositionOK(t, err)
 	w := native.Object
 	pods := seedUpstreamNative(w)
+	if retried {
+		seedUpstreamRetryProducer(w)
+	}
 	before := project(t, argojob.Projection{Plan: p.View().Plan, Workflow: w, Pods: pods})
 	persistOrderObservation(t, s, b.RunID, before)
 	r, err := s.Run(t.Context(), b.RunID)
 	compositionOK(t, err)
 	q := stateport.HoldAction{RunID: r.ID, Revision: r.Revision, Step: "test", NodeID: "test", PodUID: string(pods[2].UID), Kind: "cycle", FromStep: "gen", Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: b.Workflow.UID, Generation: 1}}
 	compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "operator"}, q))
-	compositionOK(t, s.OpenNodeAttempts(t.Context(), r.ID, 1, map[string]int{"gen": 2, "build": 2, "test": 2}))
+	selected := map[string]int{"gen": 2}
+	for _, n := range before.Nodes {
+		selected[n.NodeID] = n.Attempt + 1
+	}
+	compositionOK(t, s.OpenNodeAttempts(t.Context(), r.ID, 1, selected))
 	if err = s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: before.Steps}); err == nil {
 		t.Fatal("stale pre-restart projection restored green rows")
 	}
-	marker, err := json.Marshal(map[string]any{"gen": map[string]int{"Attempt": 2, "Cycle": 1}, "build": map[string]int{"Attempt": 2, "Cycle": 1}, "test": map[string]int{"Attempt": 2, "Cycle": 1}})
+	markers := map[string]map[string]int{}
+	for id, attempt := range selected {
+		markers[id] = map[string]int{"Attempt": attempt, "Cycle": 1}
+	}
+	marker, err := json.Marshal(markers)
 	compositionOK(t, err)
 	w.Annotations["oberth.ci/upstream-attempts"] = string(marker)
-	return s, native, r.ID
+	return s, native, r.ID, path
 }
 
 func seedUpstreamNative(w *wf.Workflow) []*core.Pod {

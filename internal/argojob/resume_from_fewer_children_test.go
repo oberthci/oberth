@@ -10,7 +10,8 @@ import (
 	"time"
 )
 
-func TestReviewUpstreamFewerRetryChildrenCompletesEvidence(t *testing.T) {
+func fewerRetryChildrenStart(t *testing.T) (*wf.Workflow, fromStepInput) {
+	t.Helper()
 	w, plan, h := upstreamGraph()
 	producer := w.Status.Nodes["gen"]
 	producer.Type, producer.Children = wf.NodeTypeRetry, []string{"gen-0", "gen-1"}
@@ -29,11 +30,18 @@ func TestReviewUpstreamFewerRetryChildrenCompletesEvidence(t *testing.T) {
 			w.Status.Nodes[id] = n
 		}
 	}
+	return w, fromStepInput{plan, h, "gen"}
+}
+
+func fewerRetryChildrenProjection(t *testing.T) Projection {
+	t.Helper()
+	w, from := fewerRetryChildrenStart(t)
+	plan := from.plan
 	before, err := Project(t.Context(), Projection{Plan: plan, Workflow: w})
 	if err != nil {
 		t.Fatal(err)
 	}
-	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen"})
+	retry, _, err := planFromStep(t.Context(), w, from)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +61,7 @@ func TestReviewUpstreamFewerRetryChildrenCompletesEvidence(t *testing.T) {
 		t.Fatal("opening rejected")
 	}
 	// The repaired producer passes its first Argo retry child. Argo never creates gen-1.
+	producer := w.Status.Nodes["gen"]
 	producer.Phase, producer.Children = wf.NodeSucceeded, []string{"gen-0"}
 	retry.Status.Nodes["gen"] = producer
 	for _, id := range []string{"gen-0", "build", "test"} {
@@ -71,7 +80,12 @@ func TestReviewUpstreamFewerRetryChildrenCompletesEvidence(t *testing.T) {
 	if !control.Complete {
 		t.Fatal("fixture: native snapshot lacks final evidence")
 	}
-	after, err := Project(t.Context(), Projection{Plan: plan, Workflow: retry, Previous: before.Steps, PreviousNodes: opened.Nodes})
+	return Projection{Plan: plan, Workflow: retry, Previous: before.Steps, PreviousNodes: opened.Nodes}
+}
+
+func TestReviewUpstreamFewerRetryChildrenCompletesEvidence(t *testing.T) {
+	in := fewerRetryChildrenProjection(t)
+	after, err := Project(t.Context(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +98,7 @@ func TestReviewUpstreamFewerRetryChildrenCompletesEvidence(t *testing.T) {
 	if !after.Complete {
 		t.Error("successful upstream retry with fewer children cannot complete evidence")
 	}
-	again, err := Project(t.Context(), Projection{Plan: plan, Workflow: retry, Previous: after.Steps, PreviousNodes: after.Nodes})
+	again, err := Project(t.Context(), Projection{Plan: in.Plan, Workflow: in.Workflow, Previous: after.Steps, PreviousNodes: after.Nodes})
 	if err != nil {
 		t.Fatal(err)
 	}

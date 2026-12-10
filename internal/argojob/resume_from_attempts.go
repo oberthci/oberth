@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -119,23 +120,64 @@ func projectUpstreamAttempts(out *Observation, previous []stateport.Node, attemp
 	for _, n := range out.Nodes {
 		byID[n.NodeID] = n
 	}
+	paths := indexPaths(out.workflow)
 	for _, old := range previous {
 		a := attempts[old.NodeID]
-		if a.Attempt <= old.Attempt {
+		advanced := a.Attempt > old.Attempt
+		if advanced {
+			old = stateport.NextNodeAttempt(old, a.Attempt, a.Cycle)
+		}
+		if n, ok := byID[old.NodeID]; ok {
+			if advanced {
+				n.History, n.RestartCycle = old.History, old.RestartCycle
+				byID[old.NodeID] = n
+			}
 			continue
 		}
-		fresh := stateport.NextNodeAttempt(old, a.Attempt, a.Cycle)
-		if n, ok := byID[old.NodeID]; ok {
-			n.History, n.RestartCycle = fresh.History, fresh.RestartCycle
-			byID[old.NodeID] = n
-		} else {
-			byID[old.NodeID] = fresh
+		if unusedUpstreamRetryChild(out.workflow, old, attempts, paths) {
+			old.Status, old.NeverRunSkip = stepmodel.StepSkipped, true
+			byID[old.NodeID] = old
+		} else if advanced {
+			byID[old.NodeID] = old
+			out.Complete = false
 		}
 	}
 	out.Nodes = nil
 	for n := range maps.Values(byID) {
 		out.Nodes = append(out.Nodes, n)
 	}
+}
+
+// A reset opens every old retry child, but Argo may finish using fewer children.
+// Only the matching completed retry parent proves an empty child never ran.
+// Missing execution receipts and incomplete native snapshots remain incomplete.
+func unusedUpstreamRetryChild(w *wf.Workflow, n stateport.Node, attempts map[string]upstreamAttempt, paths nativePaths) bool {
+	if w.Status.OffloadNodeStatusVersion != "" || !emptyUpstreamRetryChild(n, attempts[n.NodeID]) {
+		return false
+	}
+	// Retain the completed proof when a later cycle replaces the retry parent.
+	if n.Status == stepmodel.StepSkipped && n.NeverRunSkip {
+		return true
+	}
+	for id, parent := range w.Status.Nodes {
+		if completedUpstreamRetryParent(parent, paths[id], n, attempts[id].Cycle) {
+			return true
+		}
+	}
+	return false
+}
+
+func emptyUpstreamRetryChild(n stateport.Node, a upstreamAttempt) bool {
+	opened := n.RestartCycle > 0 && a.Cycle == n.RestartCycle && a.Attempt == n.Attempt && len(n.History) > 0 && len(n.Order) > 0
+	return opened && unexecutedUpstreamReceipt(n) && (n.Status == stepmodel.StepQueued || n.Status == stepmodel.StepSkipped && n.NeverRunSkip)
+}
+
+func unexecutedUpstreamReceipt(n stateport.Node) bool {
+	return n.StartedAt == nil && n.FinishedAt == nil && n.PodName == "" && n.PodUID == "" && n.Exit == nil
+}
+
+func completedUpstreamRetryParent(parent wf.NodeStatus, p nativePath, n stateport.Node, cycle int64) bool {
+	return parent.Type == wf.NodeTypeRetry && parent.Phase.Completed() && cycle == n.RestartCycle && p.name == n.Path && slices.Equal(p.order, n.Order[:len(n.Order)-1]) && !slices.Contains(parent.Children, n.NodeID)
 }
 
 // A new automatic retry child inherits its restarted parent's cycle. Native

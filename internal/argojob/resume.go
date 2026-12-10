@@ -285,6 +285,9 @@ func resumePods(names []string, live []*core.Pod, workflow types.UID) ([]ResumeP
 // relabel moves the routing labels to the successor; UID, name, ref, trigger,
 // repository and spec identity stay the predecessor's.
 func relabel(w *wf.Workflow, runID, commit string) {
+	// Attempts and assistance cycles belong to the predecessor run. Its durable
+	// receipts retain that history; the successor starts its own cycle namespace.
+	delete(w.Annotations, upstreamAttemptsAnnotation)
 	w.Labels[nativebinding.RunLabel] = runID
 	w.Labels[nativebinding.CommitLabel] = commit
 	w.Annotations[nativebinding.RunIDAnnotation] = runID
