@@ -98,3 +98,27 @@ func TestIssueAllActivityKeepsLargeSourceHistoryReadable(t *testing.T) {
 		}
 	}
 }
+
+func TestIssueAllActivityRecordsLeaseHolderChangesOnly(t *testing.T) {
+	p := people(t)
+	v := evidenceIssue(t, p, repository)
+	// Lock, renew, release: the renewal keeps the holder, so it adds no history row.
+	for _, q := range []apicontract.IssueLockArgs{{ID: v.ID}, {ID: v.ID}, {ID: v.ID, Release: true}} {
+		lock, err := p.f.s.PrepareIssueLock(t.Context(), workerCaller(), q)
+		if _, err := execute(t.Context(), lock, err); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: v.ID, Activity: "all"})
+	got, err := execute(t.Context(), get, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var summaries []string
+	for _, row := range got.Activity {
+		summaries = append(summaries, row.Kind+": "+row.Summary)
+	}
+	if strings.Join(summaries, " | ") != "holder: Holder: none | holder: Holder: worker" {
+		t.Fatal("lease history is not exactly the holder changes", summaries)
+	}
+}

@@ -30,7 +30,7 @@ func (s *Store) issueAllActivity(ctx context.Context, q stateport.IssueActivityQ
 		}
 		out = append(out, delivery...)
 	}
-	rows, err := s.readers.QueryContext(ctx, `SELECT value FROM events WHERE repo=? AND kind='issue.updated' AND json_extract(value,'$.issue_id')=? AND coalesce(json_extract(value,'$.repo'),'')=? AND coalesce(json_extract(value,'$.upstream'),'')=? ORDER BY id DESC LIMIT 50`, stateport.EventScope(model.AgentEvent{Repo: v.Repo, Upstream: v.Upstream}), v.ID, v.Repo, v.Upstream)
+	rows, err := s.readers.QueryContext(ctx, `SELECT e.value FROM events e WHERE e.repo=? AND (e.kind='issue.updated' OR (e.kind IN ('issue.leased','issue.released') AND EXISTS (SELECT 1 FROM json_each(e.value,'$.data') AS d WHERE json_extract(d.value,'$.kind')='holder'))) AND json_extract(e.value,'$.issue_id')=? AND coalesce(json_extract(e.value,'$.repo'),'')=? AND coalesce(json_extract(e.value,'$.upstream'),'')=? ORDER BY e.id DESC LIMIT 50`, stateport.EventScope(model.AgentEvent{Repo: v.Repo, Upstream: v.Upstream}), v.ID, v.Repo, v.Upstream)
 	if err != nil {
 		return nil, databaseError(err)
 	}

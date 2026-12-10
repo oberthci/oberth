@@ -151,8 +151,8 @@ function issueFields(issue, workspace, now) {
   field("Labels", h("span", {class: "issue-fit labels"}, issueLabels(issue).length ? issueLabels(issue) : text("-"))));
 }
 function issueActivity(issue) {
- return h("section", {class: "issue-history", "aria-label": "Activity: status changes, notes, runs"},
-  h("h2", {class: "activity-title"}, "Activity: status changes, notes, runs"),
+ return h("section", {class: "issue-history", "aria-label": "Activity: status changes, notes, holders, runs"},
+  h("h2", {class: "activity-title"}, "Activity: status changes, notes, holders, runs"),
   issue.activityRows.length ? h("div", {class: "issue-events"}, ...issue.activityRows.map(row => h(row.href ? "a" : "div", {class: "row issue-event", href: row.href,
    title: [fullTime(row.at), row.kind, row.what, row.agent?.name].filter(Boolean).join(" · ")},
    time(row.at), h("span", {class: "activity-name", title: row.what || row.kind}, (row.what || row.kind) + (row.calls !== null ? " · " + number(row.calls) + " calls" : "")), row.result ? workChip(row.result) : h("span")))) : h("p", {class: "activity-empty"}, "No activity recorded yet"));

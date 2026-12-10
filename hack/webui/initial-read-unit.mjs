@@ -43,7 +43,7 @@ test('issue branch runs failure preserves identity, tabs and facts on first read
   const box=await context(),v=view();box.location.search='?tab=runs';
   box.readWorkspaceIssue=async()=>({id:42,title:'Task identity',repo:'origin/team/api',branch:'fix/42',state:'open',status:'todo',kind:'manual',activityRows:[],occurrences:1});
   let fail=make;box.get=async()=>{if(fail)throw fail();return {runs:[]};};box.issueScreen(v,42);
-  await box.refresh(v);assert.match(box.main.textContent,/Task identity/,'issue must paint when its runs read fails');assert.match(box.main.textContent,/This issue/);assert.match(box.main.textContent,/Description.*Runs.*Activity: status changes, notes, runs/);assert.doesNotMatch(box.main.textContent,/No repository branch/);
+  await box.refresh(v);assert.match(box.main.textContent,/Task identity/,'issue must paint when its runs read fails');assert.match(box.main.textContent,/This issue/);assert.match(box.main.textContent,/Description.*Runs.*Activity: status changes, notes, holders, runs/);assert.doesNotMatch(box.main.textContent,/No repository branch/);
   assert.equal(box.errors.length,errors,'a reachable server shows the read error; an unreachable one shows none');assert.equal(box.reconnects.length,reconnects,'an unreachable server shows only Reconnecting');
   fail=null;await box.refresh(v);assert.match(box.main.textContent,/No runs for this issue's branch/);const prior=box.main.textContent;
   fail=()=>Error('network');await box.refresh(v);assert.equal(box.main.textContent,prior,'refresh must retain the whole issue paint');assert.equal(box.errors.length,errors);assert.equal(box.reconnects.length,reconnects);

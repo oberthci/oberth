@@ -214,7 +214,7 @@ func (m *runMemory) issueHistoryActivity(q stateport.IssueActivityQuery) []model
 	out := []model.IssueActivity{}
 	v := m.issues[q.IssueID]
 	for _, e := range m.events {
-		if e.Kind == string(model.EventIssueUpdated) && e.IssueID == q.IssueID && e.Repo == v.Repo && e.Upstream == v.Upstream {
+		if stateport.IssueHistoryKind(e.Kind) && e.IssueID == q.IssueID && e.Repo == v.Repo && e.Upstream == v.Upstream {
 			out = append(out, stateport.IssueEventActivity(e)...)
 		}
 	}
