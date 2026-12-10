@@ -4,6 +4,7 @@ type Empty struct{}
 
 // UpstreamViewArgs narrows an HTTP read without changing tool arguments.
 type UpstreamViewArgs struct {
+	Latest    bool     `json:"latest,omitempty" desc:"Count only the latest run of each branch still present in receive records." sensitive:"false" position:"0"`
 	Repos     []string `json:"repos,omitempty" desc:"Select authorized repositories; repeat to select a set." maxItems:"32" sensitive:"false" position:"0"`
 	Until     string   `json:"until,omitempty" desc:"Exclude runs created at or after this RFC3339 instant." sensitive:"false" position:"0"`
 	Since     string   `json:"since,omitempty" desc:"Include runs created at or after this RFC3339 instant." sensitive:"false" position:"0"`

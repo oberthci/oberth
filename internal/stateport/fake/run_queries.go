@@ -190,9 +190,13 @@ func (f *Runs) Runs(ctx context.Context, q stateport.RunFilter) ([]stateport.Run
 // discarded histories must not clone admissions or findings.
 func (m *runMemory) selectedRuns(q stateport.RunFilter) []stateport.Run {
 	out := make([]stateport.Run, 0)
+	var current map[string]bool
+	if q.CurrentBranches {
+		current = m.currentBranchIDs()
+	}
 	latest := make(map[string]stateport.Run)
 	for _, r := range m.runs {
-		if !selectedRun(r, q) {
+		if !selectedRun(r, q) || q.CurrentBranches && !current[r.ID] {
 			continue
 		}
 		if !q.Latest && !q.LatestRepository {
@@ -305,4 +309,22 @@ func (m *runMemory) cursor(q stateport.RunFilter) (int64, error) {
 
 func runWindow(r stateport.Run, q stateport.RunFilter) bool {
 	return (q.Since.IsZero() || !r.CreatedAt.Before(q.Since)) && (q.Until == nil || r.CreatedAt.Before(*q.Until)) && (!q.Active || r.Status == stepmodel.RunQueued || r.Status == stepmodel.RunRunning)
+}
+
+func (m *runMemory) currentBranchIDs() map[string]bool {
+	latest := map[string]stateport.Run{}
+	for _, r := range m.runs {
+		key := r.Repo + "\x00" + r.Ref
+		if !strings.HasPrefix(r.Ref, "refs/heads/") || m.deletedBranches[key] {
+			continue
+		}
+		if r.Sequence > latest[key].Sequence {
+			latest[key] = r
+		}
+	}
+	ids := map[string]bool{}
+	for _, r := range latest {
+		ids[r.ID] = true
+	}
+	return ids
 }

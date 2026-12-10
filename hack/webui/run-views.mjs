@@ -14,6 +14,11 @@ export async function runViews(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
   for(const view of ['running','held','failed','passed','all']) {
    await client.loaded('/runs?view='+view,'.runs a.row');
+   if(view==='failed') {
+    const request=client.requests.findLast(request=>request.path==='/api/runs'),query=new URL(request.url).searchParams;
+    check(query.get('latest')==='true'&&query.get('status')==='failed','Failed today must select current failures');
+    check(client.requests.some(request=>request.path==='/api/runs/counts'&&new URL(request.url).searchParams.get('latest')==='true'),'current failure counts missing');
+   }
    if(view==='held') {
     const request=client.requests.findLast(request=>request.path==='/api/runs'),query=new URL(request.url).searchParams;
     check(query.get('view')==='held'&&!query.has('held'),'Held UI used the operational native-hold selector');

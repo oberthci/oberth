@@ -84,6 +84,9 @@ func (m *runMemory) recordReceived(b stateport.BatchAcceptance) (map[string][]st
 			return nil, err
 		}
 		key := r.Repo + "\x00" + r.Ref
+		if r.ObjectSHA != "" {
+			delete(m.deletedBranches, key)
+		}
 		previous := m.receivedHeads[key]
 		heads[r.Ref] = stateport.InheritReceivedHeads(r.PreviousSHA, previous.ObjectSHA, previous.Heads)
 		m.receivedHeads[key] = receivedEvidence{ObjectSHA: r.ObjectSHA, Heads: heads[r.Ref]}

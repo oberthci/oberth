@@ -38,7 +38,7 @@ export async function catalogLive(client) {
   await settled();return snapshot();
  };
  const reads=(result,catalog,runs=1)=>{
-  check(result.calls.length===3+runs+catalog&&result.calls.filter(path=>path.startsWith('/api/repos?')).length===catalog,'unexpected live catalog reads '+JSON.stringify(result));
+  check(result.calls.length===4+runs+catalog&&result.calls.filter(path=>path.startsWith('/api/repos?')).length===catalog,'unexpected live catalog reads '+JSON.stringify(result));
   check(result.calls.filter(path=>path.startsWith('/api/repos?')).every(path=>path==='/api/repos?names_only=true&archived=include'),'catalog refresh fetched repository history '+JSON.stringify(result.calls));
  };
  const results=[];

@@ -28,7 +28,8 @@ func (s *Store) RunCounts(ctx context.Context, scope []string) (map[stepmodel.Ru
 
 func runCountGroupsQuery(f stateport.RunFilter) (string, []any) {
 	predicate, args := runPredicate(f)
-	return `SELECT repositories.canonical,runs.status,count(*) FROM ` + runReadSource(f) + ` WHERE ` + predicate + ` GROUP BY repositories.canonical,runs.status ORDER BY repositories.canonical,runs.status`, args
+	query := `SELECT repositories.canonical,runs.status,count(*) FROM ` + runReadSource(f) + ` WHERE ` + predicate + ` GROUP BY repositories.canonical,runs.status ORDER BY repositories.canonical,runs.status`
+	return currentBranchQuery(query, args, f)
 }
 func (s *Store) RunCountGroups(ctx context.Context, f stateport.RunFilter) ([]stateport.RunCountGroup, error) {
 	query, args := runCountGroupsQuery(f)

@@ -255,7 +255,7 @@ export async function upstreams(client) {
     await settled(`document.querySelectorAll('#upstream-options input').length===3`);
     const status=await evaluate(`window.budgetReads`);
     if(selection==='*')allStatusRequests=status.total;
-    check(status.counts===2&&status.runs===0&&status.total===allStatusRequests,'server overview did not use bounded aggregate reads without run history');
+    check(status.counts===3&&status.runs===0&&status.total===allStatusRequests,'server overview did not use bounded aggregate reads without run history');
     await ready('/issues?view=working&upstreams='+encodeURIComponent(selection),'.pages .position');
     const working=await evaluate(`({...window.budgetReads,rows:document.querySelectorAll('.issues a.row').length,position:document.querySelector('.pages .position').textContent})`);
     check(working.issues>=1&&working.issues<=2&&working.rows===(selection===''?0:50),'In progress must use at most two bounded issue reads '+JSON.stringify(working));

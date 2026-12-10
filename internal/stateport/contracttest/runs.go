@@ -26,6 +26,7 @@ type RunPort interface {
 	ResolveRun(context.Context, []string, string) (stateport.Run, error)
 	RunByCommit(context.Context, []string, string) (stateport.Run, error)
 	RunByRef(context.Context, []string, string) (stateport.Run, error)
+	RunCountGroups(context.Context, stateport.RunFilter) ([]stateport.RunCountGroup, error)
 	Runs(context.Context, stateport.RunFilter) ([]stateport.Run, error)
 	RecentRuns(context.Context, []string) (map[string][]stateport.RunMark, error)
 	Steps(context.Context, string) ([]stepmodel.RunStep, error)
@@ -85,6 +86,7 @@ func RunSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"latest_cursor":        checkLatestCursor,
 		"latest_repository":    checkLatestRepository,
 		"latest_filtered":      checkLatestFiltered,
+		"current_branches":     checkCurrentBranches,
 		"recent_runs":          checkRecentRuns,
 		"commit_prefix":        checkCommitPrefix,
 		"scope_catalog":        checkScopeCatalog,

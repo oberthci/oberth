@@ -34,8 +34,8 @@ func TestPagesDesignDataAndTabs(t *testing.T) {
  assert.equal(tabs.attrs['aria-label'],'Issue detail views');assert.equal(tabs.children.length,3);assert.equal(tabs.children[0].attrs['aria-current'],'page');assert.equal(tabs.children[2].tag,'a');
  (async()=>{
  let reads=[],aborted=false;const signal={get aborted(){return aborted}};
- box.get=async(path,gotSignal)=>{assert.equal(gotSignal,signal);reads.push(path);assert.equal(path.split('?')[0],'/api/runs/counts');return {server_time:new Date(now).toISOString(),queued:2,running:3,passed:4,failed:1,cancelled:5}};
- const counts=await box.runsToday(signal);assert.equal(counts.total,15);assert.equal(counts.failed,1);assert.deepEqual(reads,['/api/runs/counts?by_repo=true','/api/runs/counts?since=2026-12-08T12%3A00%3A00.000Z&until=2026-12-09T12%3A00%3A00.000Z']);
+ box.get=async(path,gotSignal)=>{assert.equal(gotSignal,signal);reads.push(path);assert.equal(path.split('?')[0],'/api/runs/counts');return {server_time:new Date(now).toISOString(),queued:2,running:3,passed:4,failed:path.includes('latest=true')?1:9,cancelled:5}};
+ const counts=await box.runsToday(signal);assert.equal(counts.total,23);assert.equal(counts.failed,1);assert.deepEqual(reads,['/api/runs/counts?by_repo=true','/api/runs/counts?since=2026-12-08T12%3A00%3A00.000Z&until=2026-12-09T12%3A00%3A00.000Z','/api/runs/counts?since=2026-12-08T12%3A00%3A00.000Z&until=2026-12-09T12%3A00%3A00.000Z&latest=true']);
  reads=[];aborted=true;await box.runsToday(signal);assert.equal(reads.length,0);
  aborted=false;box.get=async path=>{reads.push(path);aborted=true;return {server_time:new Date(now).toISOString()}};await box.runsToday(signal);assert.deepEqual(reads,['/api/runs/counts?by_repo=true']);
  })().catch(error=>{console.error(error);process.exitCode=1});`
@@ -99,9 +99,9 @@ func TestStatusOverviewPartsAndScope(t *testing.T) {
  const status=nodes(side).find(node=>node.attrs.class==='failed');assert.equal(status.textContent,reason);assert.ok(!status.attrs.title,'remedy is not hover-only');
  assert.equal(nodes(side).find(node=>node.attrs.class==='part-remedy')?.textContent,remedy);
  assert.equal(all.find(node=>node.tag==='details'&&node.children[0].textContent==='Detail')?.children[1].textContent,serverDetail);assert.match(box.main.textContent,/Agents online 3/);
- assert.equal(all.filter(node=>['select','input','button'].includes(node.tag)).length,0);assert.equal(reads.length,5);assert.ok(reads.every(path=>!path.includes('upstream')));
+ assert.equal(all.filter(node=>['select','input','button'].includes(node.tag)).length,0);assert.equal(reads.length,6);assert.ok(reads.every(path=>!path.includes('upstream')));
  assert.equal(calls.length,1);assert.equal(calls[0].name,'run_hold_stats');assert.equal(JSON.stringify(calls[0].args),'{"since":"24h"}');
- await view.read();assert.equal(reads.length,10);assert.equal(calls.length,1,'a live refresh reuses the fix-resume statistics');
+ await view.read();assert.equal(reads.length,12);assert.equal(calls.length,1,'a live refresh reuses the fix-resume statistics');
  })().catch(error=>{console.error(error);process.exitCode=1});`
 	if out, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
@@ -134,8 +134,8 @@ func TestRunsTodaySequenceOrderNeedsDateWindow(t *testing.T) {
  (async()=>{const result=await box.runsToday(signal);assert.equal(result.total,2,'today rows may follow older timestamps in sequence order');assert.equal(result.failed,1);
  reads.length=0;runs.push(run('failed',-6*3600000),run('failed',0),run('cancelled',23*3600000),run('queued',24*3600000),run('running',24*3600000+1));
  const day=await box.runsToday(signal);assert.equal(day.total,4,'last 24h includes since, excludes until and future runs, independent of the client clock or local midnight');assert.equal(day.failed,1);
- assert.deepEqual(reads,['/api/runs/counts?by_repo=true','/api/runs/counts?since=2026-12-08T12%3A00%3A00.000Z&until=2026-12-09T12%3A00%3A00.000Z']);
- assert.equal(reads.length,2);})().catch(error=>{console.error(error);process.exitCode=1});`
+ assert.deepEqual(reads,['/api/runs/counts?by_repo=true','/api/runs/counts?since=2026-12-08T12%3A00%3A00.000Z&until=2026-12-09T12%3A00%3A00.000Z','/api/runs/counts?since=2026-12-08T12%3A00%3A00.000Z&until=2026-12-09T12%3A00%3A00.000Z&latest=true']);
+ assert.equal(reads.length,3);})().catch(error=>{console.error(error);process.exitCode=1});`
 	if out, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
 	}

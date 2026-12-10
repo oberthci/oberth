@@ -41,7 +41,7 @@ type RunListArgs struct {
 	Since     string   `json:"since,omitempty" desc:"Runs created since this RFC3339 instant." sensitive:"false" position:"0"`
 	Before    string   `json:"before,omitempty" desc:"Page older records with this cursor." sensitive:"false" position:"0"`
 	Held      bool     `json:"held,omitempty" desc:"Select runs with a live assistance hold." sensitive:"false" position:"0"`
-	Latest    bool     `json:"latest,omitempty" desc:"Latest visible run per repo/ref." sensitive:"false" position:"0"`
+	Latest    bool     `json:"latest,omitempty" desc:"Latest; failed on live branches." sensitive:"false" position:"0"`
 	Limit     int      `json:"limit,omitempty" desc:"Page size; continue with the returned cursor." min:"0" max:"100" default:"50" sensitive:"false" position:"0"`
 	Own       bool     `json:"own,omitempty" desc:"Only observations made by this identity." sensitive:"false" position:"0"`
 	Ref       string   `json:"ref,omitempty" desc:"Authorized branch, tag or exact revision." sensitive:"false" position:"0"`

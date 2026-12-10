@@ -28,7 +28,7 @@ func (s *Service) prepareCounts(ctx context.Context, c apicontract.Caller, q api
 	if err != nil {
 		return nil, err
 	}
-	if q.Since == "" && q.Until == "" && !q.ByRepo && !q.Held && q.Repo == "" && q.Ref == "" {
+	if !q.Latest && q.Since == "" && q.Until == "" && !q.ByRepo && !q.Held && q.Repo == "" && q.Ref == "" {
 		return bounded(func(ctx context.Context) (apicontract.RunCounts, error) { return s.countRuns(ctx, scope) }), nil
 	}
 	return bounded(func(ctx context.Context) (apicontract.RunCounts, error) { return s.groupedRunCounts(ctx, f, q) }), nil

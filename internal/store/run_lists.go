@@ -75,7 +75,8 @@ WHERE `+predicate+` AND runs.id=?`, append(args, filter.Cursor)...).Scan(&sequen
 
 func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
 	if f.Latest || f.LatestRepository {
-		return latestRunQuery(f, before)
+		query, args := latestRunQuery(f, before)
+		return currentBranchQuery(query, args, f)
 	}
 	predicate, args := runPredicate(f)
 	query := `WITH filtered AS(SELECT runs.repo_id,runs.sequence,runs.revision,` + qualifiedRunSummary + ` AS summary,runs.origin,runs.release,runs.step_count,
@@ -87,7 +88,7 @@ FROM ` + runReadSource(f) + ` WHERE ` + predicate + `) SELECT ` + historyColumns
 		args = append(args, before)
 	}
 	query += ` ORDER BY sequence DESC LIMIT ?`
-	return query, append(args, f.Limit)
+	return currentBranchQuery(query, append(args, f.Limit), f)
 }
 
 // Seek one matching sequence per repository or ref before loading any payload.
@@ -116,6 +117,9 @@ WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + strings.ReplaceAll(pr
 
 func runPredicate(f stateport.RunFilter) (string, []any) {
 	predicate, args := scopePredicate("repositories.canonical", f.Repositories)
+	if f.CurrentBranches {
+		predicate += currentBranchPredicate
+	}
 	for _, v := range []struct {
 		column  string
 		value   any

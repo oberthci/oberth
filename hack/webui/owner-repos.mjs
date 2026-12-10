@@ -20,9 +20,11 @@ export async function ownerRepos(client) {
   check(two.repos.every(repo=>two.pressed.includes(repo)),'selected list includes another repository');
   const parity=await client.evaluate(`(async()=>{
    const q=new URLSearchParams({by_repo:'true'});for(const repo of ${JSON.stringify(two.pressed)})q.append('repos',repo);
-   const all=await get('/api/runs/counts?'+q),held=await get('/api/runs/counts?'+q+'&held=true'),today=await get('/api/runs/counts?'+q+'&since='+encodeURIComponent(new Date(Date.parse(all.server_time)-86400000).toISOString()));
+   const all=await get('/api/runs/counts?'+q),held=await get('/api/runs/counts?'+q+'&held=true');
+   const window='&since='+encodeURIComponent(new Date(Date.parse(all.server_time)-86400000).toISOString());
+   const today=await get('/api/runs/counts?'+q+window),failures=await get('/api/runs/counts?'+q+window+'&latest=true');
    const tabs=Object.fromEntries([...document.querySelectorAll('[aria-label="Run views"] .ltab')].map(tab=>[tab.classList[1],Number(tab.querySelector('b').textContent)]));
-   return {total:all.total,tabs,expected:{all:all.total,running:(all.queued||0)+(all.running||0)-(held.queued||0)-(held.running||0),held:held.held||0,failed:today.failed||0,passed:today.passed||0}};
+   return {total:all.total,tabs,expected:{all:all.total,running:(all.queued||0)+(all.running||0)-(held.queued||0)-(held.running||0),held:held.held||0,failed:failures.failed||0,passed:today.passed||0}};
   })()`);
   check(parity.total===Number(two.all)&&Object.entries(parity.expected).every(([key,count])=>parity.tabs[key]===count),'selected tab counts differ from the shared CLI/API handler '+JSON.stringify(parity));
   const roundtrip=two.url;await client.loaded(roundtrip,'.runs a.row');let round=await metrics();
@@ -32,7 +34,7 @@ export async function ownerRepos(client) {
   await client.evaluate(`main.querySelector('.repo-reset').click()`);await client.evaluate('screen.reading');let reset=await metrics();
   check(!reset.reset&&reset.dim===0&&reset.pressed.length===initial.order.length&&!new URL(reset.url,client.origin).searchParams.has('repos'),'Reset did not clear selection');
   const reads=await client.evaluate(`(async()=>{await screen.reading;const calls=[],original=fetch;window.fetch=(path,options)=>{calls.push(String(path));return original(path,options);};try{await screen.read();return calls.filter(path=>!path.includes('/events/wait'));}finally{window.fetch=original;}})()`);
-  check(reads.length===4&&!reads.some(path=>path.includes('/api/repos')),'Runs refresh must use four reads without history '+JSON.stringify(reads));
+  check(reads.length===5&&!reads.some(path=>path.includes('/api/repos')),'Runs refresh must use five reads without history '+JSON.stringify(reads));
   await client.loaded('/runs?view=all','.runs a.row');
   const refresh=await client.evaluate(`uiFetches.filter(r=>r.path!='/api/events/wait').length`);
   check(refresh===initial.reads,'refresh read count changed '+JSON.stringify({initial:initial.reads,refresh,reads}));

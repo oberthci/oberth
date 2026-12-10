@@ -19,8 +19,9 @@ async function runsToday(signal) {
  const clock = await get("/api/runs/counts?by_repo=true", signal);
  if (signal.aborted) return;
  const since = new Date(Date.parse(clock.server_time) - 86400000).toISOString();
- const counts = await get("/api/runs/counts?since=" + encodeURIComponent(since) + "&until=" + encodeURIComponent(clock.server_time), signal);
- return {total: counts.queued + counts.running + counts.passed + counts.failed + counts.cancelled, failed: counts.failed};
+ const path = "/api/runs/counts?since=" + encodeURIComponent(since) + "&until=" + encodeURIComponent(clock.server_time);
+ const [counts, failures] = await Promise.all([get(path, signal), get(path + "&latest=true", signal)]);
+ return {total: counts.queued + counts.running + counts.passed + counts.failed + counts.cancelled, failed: failures.failed};
 }
 function statusScreen(view) {
  const signal = view.controller.signal, region = h("div", {class: "workspace pages-workspace server-workspace"}); main.append(region);

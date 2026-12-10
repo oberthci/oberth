@@ -44,6 +44,7 @@ func (m *runMemory) deleteBranch(b stateport.BatchAcceptance, d stateport.Branch
 	if _, exists := m.publications[p.ID]; exists {
 		return runProblem(publicerr.Conflict)
 	}
+	m.deletedBranches[r.Repo+"\x00"+r.Ref] = true
 	m.cancelBranch(r, at)
 	p.Status = model.PublicationPending
 	m.publications[p.ID] = p.Clone()

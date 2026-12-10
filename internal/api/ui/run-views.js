@@ -33,8 +33,9 @@ async function runsScreen(view) {
   const discovery = discover(), base = {ref: query.get("ref"), by_repo: true};
   const all = await get("/api/runs/counts?" + upstreamParams(base), signal);
   const since = new Date(Date.parse(all.server_time) - 86400000).toISOString();
-  const [today, held, [catalog, selected]] = await Promise.all([
+  const [today, failures, held, [catalog, selected]] = await Promise.all([
    get("/api/runs/counts?" + upstreamParams({...base, since}), signal),
+   get("/api/runs/counts?" + upstreamParams({...base, since, latest: true}), signal),
    get("/api/runs/counts?" + upstreamParams({...base, held: true}), signal),
    discovery]);
   if (signal.aborted) return;
@@ -49,15 +50,15 @@ async function runsScreen(view) {
    view.discovery = Promise.resolve([repos, selected]);
   }
   if (signal.aborted) return;
-  const scopedAll = selectedRunCounts(all, selected), scopedToday = selectedRunCounts(today, selected), scopedHeld = selectedRunCounts(held, selected);
+  const scopedAll = selectedRunCounts(all, selected), scopedToday = selectedRunCounts(today, selected), scopedFailures = selectedRunCounts(failures, selected), scopedHeld = selectedRunCounts(held, selected);
   const executing = Math.max(0, runViewCount(scopedAll, "running") - runViewCount(scopedHeld, "running"));
   const key = query.get("view") || (executing ? "running" : scopedHeld.held ? "held" : "all");
   const current = runViews.some(([name]) => name === key) ? key : "all";
-  const counts = {...scopedAll, queued: 0, running: executing, failed: scopedToday.failed, passed: scopedToday.passed, held: scopedHeld.held};
+  const counts = {...scopedAll, queued: 0, running: executing, failed: scopedFailures.failed, passed: scopedToday.passed, held: scopedHeld.held};
   let listError;
   const page = await upstreamRuns({limit: 50, repos: selected, ref: base.ref, before: query.get("before"),
    view: ["running", "held"].includes(current) ? current : null,
-   status: ["failed", "passed"].includes(current) ? current : null,
+   status: ["failed", "passed"].includes(current) ? current : null, latest: current === "failed" ? true : null,
    since: ["failed", "passed"].includes(current) ? since : null}, signal).catch(error => { if (painted) throw error; listError = error; return null; });
   if (signal.aborted) return;
   // After the first paint, a failed read keeps tabs, rows and side together.
