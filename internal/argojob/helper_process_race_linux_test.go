@@ -126,7 +126,7 @@ func TestHoldProcessDeadlineRejectsStaleEvidence(t *testing.T) {
 			_, next := sendHold(t, path, fixRequest(1, "resume"))
 			frame := finalHold(t, next)
 			err := publicerr.Classify(holdProcessReply(frame))
-			if frame.Type != "refused" || err.Reason() != "hold process scan unavailable" || len(o.dispatch) != 0 || scans != 1 {
+			if frame.Type != "refused" || err.Reason() != "hold scan unavailable; retry resume" || len(o.dispatch) != 0 || scans != 1 {
 				t.Fatal("stale or incomplete sweep permitted dispatch or claimed survivors", frame, scans)
 			}
 			if detail != "" && (!strings.Contains(frame.Detail, "Last observation") || !strings.Contains(frame.Detail, detail)) {

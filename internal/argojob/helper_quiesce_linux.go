@@ -37,11 +37,11 @@ func holdProcessTable() (*os.File, error) {
 func openHoldProcessTable(path string) (*os.File, error) {
 	proc, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return nil, holdProcessFailure("hold process scan unavailable", "Open container procfs: "+err.Error())
+		return nil, holdProcessFailure("hold scan unavailable; retry resume", "Open container procfs: "+err.Error())
 	}
 	if err = verifyHoldProcessTable(proc); err != nil {
 		_ = proc.Close()
-		return nil, holdProcessFailure("hold process scan unavailable", err.Error())
+		return nil, holdProcessFailure("hold scan unavailable; retry resume", err.Error())
 	}
 	return proc, nil
 }

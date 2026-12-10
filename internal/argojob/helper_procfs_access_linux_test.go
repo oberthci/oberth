@@ -141,7 +141,7 @@ func checkDeniedProcfsRecord(t *testing.T, proc *os.File) {
 		t.Fatal("real task directory denial lost path, helper identity or errno", taskErr)
 	}
 	failure := publicerr.Classify(sweepHoldProcesses(t.Context(), func(_ context.Context) (string, error) { return "", err }))
-	if failure.Reason() != "hold process scan unavailable" || !strings.Contains(failure.Detail, path) {
+	if failure.Reason() != "hold scan unavailable; retry resume" || !strings.Contains(failure.Detail, path) {
 		t.Fatal("real procfs denial lost public cause", failure)
 	}
 }

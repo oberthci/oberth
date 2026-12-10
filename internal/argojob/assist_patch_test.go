@@ -72,7 +72,7 @@ func TestAssistPatchConcurrentConflictHeld(t *testing.T) {
 	owner.mu.Lock()
 	owner.runtime.quiesce = func(context.Context) error {
 		t.Error("known conflict reached process scan")
-		return holdProcessFailure("hold process scan unavailable", "forced procfs read failure")
+		return holdProcessFailure("hold scan unavailable; retry resume", "forced procfs read failure")
 	}
 	owner.mu.Unlock()
 	if err := f.fold(t, b); err == nil || !strings.Contains(err.Error(), "patch conflicts with earlier fix") {

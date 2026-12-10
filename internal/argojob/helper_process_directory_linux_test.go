@@ -52,7 +52,7 @@ func TestHoldProcessTableFailureCause(t *testing.T) {
 				t.Fatal("untrusted process table accepted")
 			}
 			failure := publicerr.Classify(err)
-			if failure.Reason() != "hold process scan unavailable" || !strings.Contains(failure.Detail, tc.detail) {
+			if failure.Reason() != "hold scan unavailable; retry resume" || !strings.Contains(failure.Detail, tc.detail) {
 				t.Fatal("scan failure hid its cause", failure)
 			}
 		})

@@ -41,7 +41,7 @@ func TestHoldProcessIncompleteSweepRefusalStats(t *testing.T) {
 		return "", io.ErrUnexpectedEOF
 	})
 	failure := publicerr.Classify(err)
-	if failure.Reason() != "hold process scan unavailable" || !strings.Contains(failure.Remedy(), "procfs") {
+	if failure.Reason() != "hold scan unavailable; retry resume" || !strings.Contains(failure.Remedy(), "procfs") {
 		t.Fatal("incomplete scan claimed surviving processes", failure)
 	}
 	assertProcessRefusalStats(t, failure.Reason())
@@ -70,7 +70,7 @@ func TestHoldProcessExpiredScanDoesNotClaimSurvivors(t *testing.T) {
 				return detail, nil
 			})
 			failure := publicerr.Classify(err)
-			if failure.Reason() != "hold process scan unavailable" || !strings.Contains(failure.Detail, "Last observation: "+detail) {
+			if failure.Reason() != "hold scan unavailable; retry resume" || !strings.Contains(failure.Detail, "Last observation: "+detail) {
 				t.Fatal("expired scan asserted fresh liveness evidence", failure)
 			}
 		})

@@ -17,8 +17,8 @@ import (
 func TestAssistParallelConflictPrecedesProcessScan(t *testing.T) {
 	for _, tc := range []scanOrderCase{
 		{name: "conflicting edit", conflict: true, scanFails: true, want: "patch conflicts with earlier fix"},
-		{name: "independent scan failure", scanFails: true, want: "hold process scan unavailable", wantScans: 1},
-		{name: "unavailable preview", conflict: true, previewUnavailable: true, scanFails: true, want: "hold process scan unavailable", wantScans: 1},
+		{name: "independent scan failure", scanFails: true, want: "hold scan unavailable; retry resume", wantScans: 1},
+		{name: "unavailable preview", conflict: true, previewUnavailable: true, scanFails: true, want: "hold scan unavailable; retry resume", wantScans: 1},
 		{name: "edit changes after preview", changedAtCapture: true, want: "patch conflicts with earlier fix", wantScans: 1},
 		{name: "independent accepted edit", wantScans: 1},
 	} {
@@ -201,7 +201,7 @@ func TestAssistConflictPreflightAfterRevertedPatch(t *testing.T) {
 	f.runs.SeedRun(r)
 	transport.ops = nil
 	transport.quiesce = func(context.Context) error {
-		return holdProcessFailure("hold process scan unavailable", "forced procfs read failure")
+		return holdProcessFailure("hold scan unavailable; retry resume", "forced procfs read failure")
 	}
 	err = f.fold(t, b)
 	if err == nil || publicerr.Classify(err).Reason() != "patch conflicts with earlier fix" || !reflect.DeepEqual(transport.ops, []string{"preview"}) {

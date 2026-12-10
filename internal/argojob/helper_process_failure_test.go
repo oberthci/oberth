@@ -72,7 +72,7 @@ func waitHoldProcessExit(t *testing.T, pid int) {
 }
 
 func TestFinishedExecResumeKeepsCleanupDiagnosis(t *testing.T) {
-	for _, reason := range []string{"hold processes remain", "hold process scan unavailable"} {
+	for _, reason := range []string{"hold processes remain", "hold scan unavailable; retry resume"} {
 		t.Run(reason, func(t *testing.T) {
 			checkFinishedExecResumeDiagnosis(t, reason)
 		})
@@ -92,7 +92,7 @@ func TestFrozenHoldScanFailureStatus(t *testing.T) {
 	o.unlock()
 	request := fixRequest(1, "resume")
 	_, refused, _, _ := o.admit(t.Context(), request)
-	if refused.Remedy != model.HoldAbandonRemedy || refused.Type != "refused" || refused.Reason != "hold process scan unavailable" || !strings.Contains(refused.Detail, "permission denied") || len(o.dispatch) != 0 {
+	if refused.Remedy != model.HoldAbandonRemedy || refused.Type != "refused" || refused.Reason != "hold scan unavailable; retry resume" || !strings.Contains(refused.Detail, "permission denied") || len(o.dispatch) != 0 {
 		t.Fatal("scan permission failure lost its cause or dispatched", refused)
 	}
 	_, status, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
@@ -124,7 +124,7 @@ func assertFrozenScanReceipt(t *testing.T, receipt, refused holdFrame) {
 func TestUnfrozenHoldScanFailureRetry(t *testing.T) {
 	clock := newHoldTestClock()
 	r := holdRuntime{now: clock.Now, env: func(string) string { return "" }, quiesce: func(context.Context) error {
-		return holdProcessFailure("hold process scan unavailable", "permission denied")
+		return holdProcessFailure("hold scan unavailable; retry resume", "permission denied")
 	}}
 	o := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute, notice: 20 * time.Minute}, 7)
 	defer o.close()
@@ -163,7 +163,7 @@ func checkFinishedExecResumeDiagnosis(t *testing.T, reason string) {
 		t.Fatal("inspection did not finish", f)
 	}
 	failure := publicerr.New(publicerr.InvalidTransition, reason, "Resume stops held processes; retry after they exit, or abandon the hold if they cannot be stopped.", nil)
-	if reason == "hold process scan unavailable" {
+	if reason == "hold scan unavailable; retry resume" {
 		failure = publicerr.New(publicerr.InvalidTransition, reason, "Retry resume; if process inspection stays unavailable, abandon the hold and check the container's procfs.", nil)
 	}
 	failure.Detail = "pid=42 state=S signal=permission denied"
@@ -283,7 +283,7 @@ func TestProcessCleanupTimeoutNeedsLivenessEvidence(t *testing.T) {
 		if err.Detail == "" || len(err.Reason()) > 40 || !strings.Contains(err.Remedy(), "hold") {
 			t.Fatal("cleanup deadline lost diagnosis", err)
 		}
-		if detail == "" && err.Reason() != "hold process scan unavailable" {
+		if detail == "" && err.Reason() != "hold scan unavailable; retry resume" {
 			t.Fatal("incomplete scan asserted surviving processes", err)
 		}
 		if detail != "" && !strings.Contains(err.Detail, detail) {

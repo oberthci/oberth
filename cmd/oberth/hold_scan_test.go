@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	scanFailureReason = "hold process scan unavailable"
+	scanFailureReason = "hold scan unavailable; retry resume"
 	scanFailureDetail = "open /proc/42/stat (euid=1000): permission denied"
 )
 
