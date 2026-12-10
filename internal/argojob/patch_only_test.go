@@ -79,6 +79,10 @@ func checkPatchOnlySubmission(t *testing.T, o *holdOwner) {
 func TestPatchOnlyPlainRerunAndSourceGuard(t *testing.T) {
 	o := patchOnlyOwner(t)
 	defer o.close()
+	if o.sourceUnsealed() {
+		t.Fatal("empty patch-only hold requires source capture")
+	}
+
 	if _, err := o.patchValue(t.Context(), "capture"); err != nil {
 		t.Fatal(err)
 	}

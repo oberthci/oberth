@@ -36,9 +36,11 @@ func inspectionRefusal(e admissioncontract.PlanEntry) admissioncontract.HoldRefu
 }
 
 func TestPatchOnlyKeepsOtherRefusals(t *testing.T) {
-	for _, shape := range []string{"probe", "source mount", "consumed result"} {
+	for _, shape := range []string{"probe", "source mount", "consumed result", "remount"} {
 		w := sharedStorageVolumeWorkflow("workflow PVC")
 		switch shape {
+		case "remount":
+			w.Spec.Templates[0].Container.SecurityContext = &core.SecurityContext{Capabilities: &core.Capabilities{Add: []core.Capability{"SYS_ADMIN"}}}
 		case "probe":
 			w.Spec.Templates[0].Container.ReadinessProbe = &core.Probe{}
 		case "source mount":

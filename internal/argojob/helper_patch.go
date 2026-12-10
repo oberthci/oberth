@@ -68,6 +68,9 @@ func (o *holdOwner) readManifest() error {
 	return nil
 }
 func (o *holdOwner) sourceUnsealed() bool {
+	if o.patchOnly() && len(o.candidate.Changes) == 0 {
+		return false
+	}
 	return o.runtime.env("OBERTH_HOLD_SOURCE") == "1" && !o.captured
 }
 

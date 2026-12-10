@@ -106,8 +106,10 @@ func (g *graph) holdAccessRefusal(n *node, e admissioncontract.PlanEntry, patchO
 	if !patchOnly {
 		return g.holdRuntimeRefusal(n, e.ResultConsumed)
 	}
-	if e.SourceScope != "none" && holdSourceVolumeOverlap(n.template) {
-		return "source overlaps a volume"
+	if e.SourceScope != "none" {
+		if reason := holdSourcePatchRefusal(n.template); reason != "" {
+			return reason
+		}
 	}
 	if e.ResultConsumed {
 		return "consumes outputs.result"
@@ -119,18 +121,21 @@ func (g *graph) holdAccessRefusal(n *node, e admissioncontract.PlanEntry, patchO
 	return reason
 }
 
-func holdSourceVolumeOverlap(t *wf.Template) bool {
+func holdSourcePatchRefusal(t *wf.Template) admissioncontract.HoldRefusal {
 	for _, c := range containers(t) {
 		if !c.main {
 			continue
 		}
+		if holdCanRemount(c.container.SecurityContext) {
+			return "can remount source"
+		}
 		for _, m := range c.container.VolumeMounts {
 			if overlaps(m.MountPath, "/work/src") {
-				return true
+				return "source overlaps a volume"
 			}
 		}
 	}
-	return false
+	return ""
 }
 
 func holdCanTraceOwner(t *wf.Template) bool {
