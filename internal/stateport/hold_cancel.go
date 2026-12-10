@@ -8,31 +8,6 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 )
 
-// CancelHoldOffers snapshots recorded open holds before cancellation closes cycles.
-// A resume intent ends the held interval even before its native result arrives.
-func CancelHoldOffers(ctx context.Context, f AssistStatsRun) ([]HoldAudit, error) {
-	var snapshot CancelHoldSnapshot
-	for _, a := range f.Audits {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		snapshot.AddOffer(a.HoldAudit)
-	}
-	for _, c := range f.Cycles {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		snapshot.AddCycle(c)
-	}
-	for _, a := range f.Audits {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		snapshot.Close(a.HoldAudit)
-	}
-	return snapshot.Holds(ctx)
-}
-
 // CancelHoldSnapshot retains only the latest generation per native identity.
 // Add all offers and cycles before applying identity-bound closing receipts.
 type CancelHoldSnapshot struct {
@@ -77,6 +52,7 @@ func (s *CancelHoldSnapshot) Close(a HoldAudit) {
 }
 
 // ClosesHeldInterval distinguishes closing receipts from inspection history.
+// A resume intent ends the held interval before its native result arrives.
 func (a HoldAudit) ClosesHeldInterval() bool {
 	return a.Cycle != nil && (a.Cycle.Operation == "resume" || a.Cycle.Operation == "abandon" || a.Kind == "offer" && a.Cycle.Outcome != "")
 }

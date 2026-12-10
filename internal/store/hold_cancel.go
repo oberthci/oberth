@@ -21,22 +21,26 @@ func (s *Store) cancelHoldOffers(ctx context.Context, tx *sql.Tx, a stateport.Ac
 	if err != nil {
 		return 0, err
 	}
-	count := 0
 	for _, h := range holds {
-		closed, err := cancelOfferClosed(ctx, tx, id, h)
+		closure, err := cancelOfferClosure(ctx, tx, id, h)
 		if err != nil {
 			return 0, err
 		}
-		if closed {
-			continue
+		if closure != nil {
+			snapshot.Close(*closure)
 		}
+	}
+	holds, err = snapshot.Holds(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, h := range holds {
 		h.SupersededBy = input.SupersededBy
 		if err := s.appendAudit(ctx, tx, mutation{a.Actor, "run.assist", "run", id, h}); err != nil {
 			return 0, err
 		}
-		count++
 	}
-	return count, nil
+	return len(holds), nil
 }
 
 const cancelOfferAuditsSQL = `SELECT coalesce(json_extract(details,'$.NodeID'),''),
@@ -87,20 +91,20 @@ const cancelOfferClosuresSQL = `SELECT coalesce(json_extract(details,'$.Kind'),'
  AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=?
  AND (json_extract(details,'$.Kind')='offer' OR json_extract(details,'$.Cycle.Operation') IN ('resume','abandon'))`
 
-func cancelOfferClosed(ctx context.Context, tx *sql.Tx, id string, h stateport.HoldAudit) (bool, error) {
+func cancelOfferClosure(ctx context.Context, tx *sql.Tx, id string, h stateport.HoldAudit) (*stateport.HoldAudit, error) {
 	rows, err := tx.QueryContext(ctx, cancelOfferClosuresSQL, id, h.NodeID, h.PodUID, h.Cycle.Generation, h.Cycle.NativeUID)
 	if err != nil {
-		return false, databaseError(err)
+		return nil, databaseError(err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		a := stateport.HoldAudit{Cycle: &stateport.AssistCycleChange{}}
+		a := stateport.HoldAudit{NodeID: h.NodeID, PodUID: h.PodUID, Cycle: &stateport.AssistCycleChange{NativeUID: h.Cycle.NativeUID, Generation: h.Cycle.Generation}}
 		if err := rows.Scan(&a.Kind, &a.Cycle.Operation, &a.Cycle.Outcome); err != nil {
-			return false, databaseError(err)
+			return nil, databaseError(err)
 		}
 		if a.ClosesHeldInterval() {
-			return true, nil
+			return &a, nil
 		}
 	}
-	return false, databaseError(rows.Err())
+	return nil, databaseError(rows.Err())
 }

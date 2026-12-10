@@ -37,12 +37,12 @@ func TestCancelHoldOffersIdentityAndClosure(t *testing.T) {
 				identity.Operation = operation
 				f.Audits = append(f.Audits, AssistStatsAudit{HoldAudit: HoldAudit{Kind: "cycle", NodeID: "node", PodUID: "pod", Cycle: &identity}})
 			}
-			got, err := CancelHoldOffers(t.Context(), f)
+			got, err := cancelSnapshotForTest(f).Holds(t.Context())
 			if err != nil || len(got) != 1 || got[0].Cycle.Generation != 2 || got[0].Cycle.NativeUID != "native" {
 				t.Fatal("other identity or older generation closed latest hold", got, err)
 			}
 			f.Audits = append(f.Audits, AssistStatsAudit{HoldAudit: HoldAudit{Kind: "cycle", NodeID: "node", PodUID: "pod", Cycle: &AssistCycleChange{Operation: operation, NativeUID: "native", Generation: 2}}})
-			got, err = CancelHoldOffers(t.Context(), f)
+			got, err = cancelSnapshotForTest(f).Holds(t.Context())
 			want := 0
 			if operation == "exec" {
 				want = 1
@@ -52,4 +52,18 @@ func TestCancelHoldOffersIdentityAndClosure(t *testing.T) {
 			}
 		})
 	}
+}
+
+func cancelSnapshotForTest(f AssistStatsRun) *CancelHoldSnapshot {
+	var snapshot CancelHoldSnapshot
+	for _, a := range f.Audits {
+		snapshot.AddOffer(a.HoldAudit)
+	}
+	for _, c := range f.Cycles {
+		snapshot.AddCycle(c)
+	}
+	for _, a := range f.Audits {
+		snapshot.Close(a.HoldAudit)
+	}
+	return &snapshot
 }

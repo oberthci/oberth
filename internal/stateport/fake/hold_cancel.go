@@ -20,7 +20,7 @@ func (m *runMemory) cancelHoldOffers(ctx context.Context, a stateport.Action, r 
 		}
 		f.Audits = append(f.Audits, v)
 	}
-	holds, err := stateport.CancelHoldOffers(ctx, f)
+	holds, err := cancelOfferSnapshot(ctx, f)
 	if err != nil {
 		return 0, err
 	}
@@ -29,4 +29,27 @@ func (m *runMemory) cancelHoldOffers(ctx context.Context, a stateport.Action, r 
 		m.appendAudit(model.AuditAction{Actor: a.Actor, Action: "run.assist", ResourceType: "run", ResourceID: r.ID, Details: jsonValue(h)})
 	}
 	return len(holds), nil
+}
+
+func cancelOfferSnapshot(ctx context.Context, f stateport.AssistStatsRun) ([]stateport.HoldAudit, error) {
+	var snapshot stateport.CancelHoldSnapshot
+	for _, a := range f.Audits {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		snapshot.AddOffer(a.HoldAudit)
+	}
+	for _, c := range f.Cycles {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		snapshot.AddCycle(c)
+	}
+	for _, a := range f.Audits {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		snapshot.Close(a.HoldAudit)
+	}
+	return snapshot.Holds(ctx)
 }
