@@ -111,6 +111,7 @@ func (f *Runs) SettlePublication(ctx context.Context, a stateport.Action, q stat
 		p.Status = model.PublicationFailed
 		p.Reason = q.Reason
 		p.Detail = q.Detail
+		p.OperatorDetail = ""
 		p.RetryAt = nil
 		p.UpdatedAt = f.clock()
 		if q.Delivered {

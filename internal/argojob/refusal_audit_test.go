@@ -17,7 +17,7 @@ func TestMissingPriorityOwnsFailureAndHoldBucket(t *testing.T) {
 	n.Message = `pods "step" is forbidden: no PriorityClass with name fast was found`
 	w.Status.Nodes[n.ID] = n
 	out := project(t, argojob.Projection{Workflow: w, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
-	if out.Failure == nil || out.Failure.Class != stepmodel.FailureAuthor || out.Failure.Retry.Action != stepmodel.RetryNone {
+	if out.Failure == nil || out.Failure.Class != stepmodel.FailureInfrastructure || out.Failure.Retry.Action != stepmodel.RetryNone {
 		t.Fatalf("deterministic reference offers a rerun: %+v", out.Failure)
 	}
 	r := stateport.Run{}

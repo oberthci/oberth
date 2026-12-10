@@ -1747,7 +1747,9 @@
       "internal/gitport",
       "internal/schedule",
       "internal/actor",
-      "internal/apicontract"
+      "internal/apicontract",
+      "internal/logcontract",
+      "internal/service/contracttest"
     ],
     "cmd/oberth-source-plugin": [
       "internal/nativebinding",
@@ -1763,7 +1765,8 @@
       "internal/secretstore/fake",
       "internal/sourcecontract",
       "internal/store",
-      "pkg/argoworkflow"
+      "pkg/argoworkflow",
+      "internal/argojob"
     ],
     "internal/client": [
       "internal/actor",

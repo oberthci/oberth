@@ -91,6 +91,8 @@ type Publication struct {
 	// Nil is unknown; an empty string in the set records an absent ref.
 	// It is durable private evidence, independent of the live push lease.
 	ReceivedHeads []string `json:"-"`
+	// OperatorDetail retains native diagnostics outside public encoding.
+	OperatorDetail string `json:"-"`
 }
 
 func (v Publication) Clone() Publication {

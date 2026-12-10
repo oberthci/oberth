@@ -47,7 +47,7 @@ func (s *Service) settle(ctx context.Context, p model.Publication, failure error
 func (s *Service) failedAttempt(result *stateport.PublicationResult, action *stateport.Action, p model.Publication, failure error) {
 	result.Retryable = transient(failure)
 	result.Reason = reasonPubFailed
-	result.Detail = failure.Error()
+	result.Detail = s.publicationFailureDetail(failure)
 	final := !result.Retryable || p.Attempts >= pushretry.MaxAttempts
 	if !final {
 		result.Reason = reasonPubRetry
@@ -61,6 +61,31 @@ func (s *Service) failedAttempt(result *stateport.PublicationResult, action *sta
 		p.RetryAt = nil
 		action.Events = []stateport.EventWrite{s.publicationEvent(p, model.EventPublicationFailed, reasonPubFailed)}
 	}
+}
+
+// Publication records are public to repository readers; native diagnostics
+// belong to the operator callback, never to the durable public detail.
+func (s *Service) publicationFailureDetail(failure error) string {
+	var outage *gitport.UnavailableError
+	if errors.As(failure, &outage) && outage.Op != "forge" {
+		if outage.Cause != nil {
+			s.c.OnError(failure)
+		}
+		return publicerr.New(publicerr.Unavailable, outage.Reason(), outage.Remedy(), failure).Error()
+	}
+	var public *publicerr.Error
+	if errors.As(failure, &public) {
+		return publicerr.Classify(failure).Error()
+	}
+	// Interruption has a fixed public message and keeps its released guidance.
+	if errors.Is(failure, context.Canceled) {
+		return context.Canceled.Error()
+	}
+	if errors.Is(failure, context.DeadlineExceeded) {
+		return context.DeadlineExceeded.Error()
+	}
+	s.c.OnError(failure)
+	return publicerr.Classify(failure).Error()
 }
 
 // delivered completes a delivery's result from its run, read once. A

@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-func TestMissingPriorityNamesCauseAndAuthorOwner(t *testing.T) {
+func TestMissingPriorityNamesCauseAndKeepsInfrastructureOwner(t *testing.T) {
 	for _, body := range []string{`no PriorityClass with name fast was found`, `priorityclasses.scheduling.k8s.io "fast" not found`} {
 		d := diagnose(wf.NodeStatus{Type: wf.NodeTypePod, Phase: wf.NodeError, Message: `pods "step" is forbidden: ` + body}, nil, false, nil)
-		if d.reason != `PriorityClass "fast" not found` || d.class != stepmodel.FailureAuthor || d.fact == nil || d.fact.ResourceName != "fast" {
-			t.Fatalf("missing reference lost cause or author ownership: %+v", d)
+		if d.reason != `PriorityClass "fast" not found` || d.class != stepmodel.FailureInfrastructure || d.fact == nil || d.fact.ResourceName != "fast" {
+			t.Fatalf("missing reference lost cause or infrastructure ownership: %+v", d)
 		}
 		if nativeCause(d.reason) != "" {
 			t.Fatal("missing reference became a timing cause", d)

@@ -201,10 +201,18 @@ func brokerIdentityFailure(err error) error {
 	if errors.As(err, &failure) || errors.As(err, &public) || apierrors.IsNotFound(err) {
 		return err
 	}
-	if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) || apierrors.IsInvalid(err) || apierrors.IsBadRequest(err) || apierrors.IsMethodNotSupported(err) {
-		return publicerr.New(publicerr.Unavailable, secretstore.BrokerIdentityReason, secretstore.BrokerIdentityRemedy, err)
+	if transientIdentityFailure(err) {
+		return &sourcedelivery.Failure{Code: "unavailable", Reason: "other"}
 	}
-	return &sourcedelivery.Failure{Code: "unavailable", Reason: "other"}
+	return publicerr.New(publicerr.Unavailable, secretstore.BrokerIdentityReason, secretstore.BrokerIdentityRemedy, err)
+}
+
+// Only positive API or transport evidence supports retrying a verified read.
+func transientIdentityFailure(err error) bool {
+	var transport net.Error
+	return apierrors.IsTooManyRequests(err) || apierrors.IsTimeout(err) || apierrors.IsServerTimeout(err) ||
+		apierrors.IsServiceUnavailable(err) || apierrors.IsInternalError(err) ||
+		errors.Is(err, context.DeadlineExceeded) || errors.As(err, &transport) && transport.Timeout()
 }
 
 func secretDeliveryRefusal(w http.ResponseWriter, err error) {

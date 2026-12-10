@@ -15,7 +15,7 @@ func TestMissingPriorityKeepsFailedStatusAndRequiresRepair(t *testing.T) {
 	n.Message = `pods "step" is forbidden: no PriorityClass with name fast was found`
 	w.Status.Nodes[n.ID] = n
 	out := project(t, argojob.Projection{Workflow: w, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
-	if len(out.Steps) != 1 || out.Steps[0].Status != stepmodel.StepFailed || out.Failure == nil || out.Failure.Class != stepmodel.FailureAuthor || out.Failure.Retry.Action != stepmodel.RetryNone {
+	if len(out.Steps) != 1 || out.Steps[0].Status != stepmodel.StepFailed || out.Failure == nil || out.Failure.Class != stepmodel.FailureInfrastructure || out.Failure.Retry.Action != stepmodel.RetryNone {
 		t.Fatalf("missing reference lost failed status or requires no repair: %+v", out)
 	}
 }

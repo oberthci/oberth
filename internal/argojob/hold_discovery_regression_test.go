@@ -49,7 +49,7 @@ func TestHoldStatusReturnsTransportFailures(t *testing.T) {
 			checkHoldStatusFailure(t, err, cause)
 			p := publicerr.Classify(err)
 			if apierrors.IsForbidden(cause) || apierrors.IsUnauthorized(cause) {
-				if p.Reason() != "Hold status access denied" || p.Detail != cause.Error() || p.Remedy() != "Ask the operator to restore pods/exec access in the run namespace, then list holds again." {
+				if p.Reason() != "Hold status access denied" || p.Detail != "" || p.Remedy() != "Ask the operator to restore pods/exec access in the run namespace, then list holds again." {
 					t.Fatal("cluster access failure lost operator guidance", p)
 				}
 			}

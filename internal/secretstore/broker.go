@@ -14,7 +14,7 @@ const BrokerPath = "/v1" + brokerPath
 const BrokerOutcomeHeader = "X-Oberth-Secret-Outcome"
 
 const BrokerIdentityReason = "Native identity lookup was refused."
-const BrokerIdentityRemedy = "Ask the operator to repair Workflow read access and the native client before rerunning."
+const BrokerIdentityRemedy = "Ask the operator to repair Workflow read access, API trust and native client configuration before rerunning."
 
 var errBrokerCapacity = errors.New("secret delivery capacity unavailable")
 var errBrokerMissing = errors.New("secret delivery value absent")

@@ -135,7 +135,7 @@ func holdStatusError(cause error) error {
 		return cause
 	}
 	if apierrors.IsForbidden(cause) || apierrors.IsUnauthorized(cause) {
-		return withDetail(publicerr.New(publicerr.Unavailable, "Hold status access denied", "Ask the operator to restore pods/exec access in the run namespace, then list holds again.", cause))
+		return publicerr.New(publicerr.Unavailable, "Hold status access denied", "Ask the operator to restore pods/exec access in the run namespace, then list holds again.", cause)
 	}
 	return unavailable(cause)
 }

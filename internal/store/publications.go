@@ -55,6 +55,7 @@ func (s *Store) writePublication(ctx context.Context, tx *sql.Tx, p model.Public
 	}
 	p.Status = model.PublicationPending
 	p.Attempts = 0
+	p.CIAfter, p.Attempted = 0, false
 	p.RetryAt = nil
 	p.Reason = ""
 	p.CreatedAt = s.options.Clock().UTC()
@@ -63,7 +64,7 @@ func (s *Store) writePublication(ctx context.Context, tx *sql.Tx, p model.Public
 	if p.RunID != "" {
 		runID = p.RunID
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO publications VALUES(?,?,?,?,?)`, p.ID, repoID, runID, p.Status, encode(storedPublication{Publication: p, Attempted: new(false), ReceivedHeads: p.ReceivedHeads})); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO publications VALUES(?,?,?,?,?)`, p.ID, repoID, runID, p.Status, encode(publicationValue(p))); err != nil {
 		return refuse(conflict, err)
 	}
 	return s.appendAudit(ctx, tx, mutation{p.Actor, "publication.prepare", "publication", p.ID, map[string]any{"publication": p, "reason": reason}})
@@ -110,6 +111,7 @@ func (s *Store) SettlePublication(ctx context.Context, action stateport.Action, 
 		}
 		p.Reason = result.Reason
 		p.Detail = result.Detail
+		p.OperatorDetail = ""
 		p.RetryAt = nil
 		p.UpdatedAt = s.options.Clock().UTC()
 		if result.Delivered {
@@ -145,10 +147,11 @@ func (s *Store) AbandonPublication(ctx context.Context, action stateport.Action,
 	}, action.Events...)
 }
 
-// storedPublication keeps private attempt and receive evidence in the existing
-// row JSON, outside the record's public encoding.
+// storedPublication separates deliberately public diagnostics from native
+// operator evidence and keeps private attempt/receive facts in the row JSON.
 type storedPublication struct {
 	model.Publication
+	PublicDetail  *string  `json:"public_detail,omitempty"`
 	CIAfter       int64    `json:"ci_after,omitempty"`
 	Attempted     *bool    `json:"attempted,omitempty"`
 	ReceivedHeads []string `json:"received_heads,omitempty"`
@@ -167,6 +170,16 @@ func readPublication(ctx context.Context, tx *sql.Tx, id string) (model.Publicat
 }
 
 func (stored storedPublication) publication() model.Publication {
+	// The untyped detail in stored rows is operator evidence. Only a deliberate
+	// public projection can enter the public model's Detail field.
+	stored.OperatorDetail = stored.Detail
+	stored.Detail = ""
+	if stored.PublicDetail != nil {
+		stored.Detail = *stored.PublicDetail
+	} else if stored.OperatorDetail != "" {
+		stored.Detail = "Publication diagnostics are private. Ask the operator to inspect this publication before retrying."
+	}
+
 	// Existing schema 6 rows used ci_after as both ordering and attempt evidence.
 	// Decode that private representation once; every new write separates them.
 	attempted := stored.Attempts > 0 || stored.CIAfter != 0
@@ -179,8 +192,16 @@ func (stored storedPublication) publication() model.Publication {
 	return stored.Publication
 }
 
+// Public and operator text occupy separate durable fields; public encoding of
+// model.Publication never includes operator evidence.
+func publicationValue(p model.Publication) storedPublication {
+	detail := p.Detail
+	p.Detail = p.OperatorDetail
+	return storedPublication{Publication: p, PublicDetail: &detail, CIAfter: p.CIAfter, Attempted: new(p.Attempted), ReceivedHeads: p.ReceivedHeads}
+}
+
 func savePublication(ctx context.Context, tx *sql.Tx, p model.Publication) error {
-	value := encode(storedPublication{Publication: p, CIAfter: p.CIAfter, Attempted: new(p.Attempted), ReceivedHeads: p.ReceivedHeads})
+	value := encode(publicationValue(p))
 	_, err := tx.ExecContext(ctx, `UPDATE publications SET status=?,value=? WHERE id=?`, p.Status, value, p.ID)
 	return databaseError(err)
 }
