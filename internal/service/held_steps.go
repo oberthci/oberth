@@ -12,6 +12,9 @@ type holdSnapshot struct {
 	err   error
 }
 
+// present includes an unavailable observation so a hold needing inspection stays visible.
+func (live holdSnapshot) present() bool { return len(live.holds) > 0 || live.err != nil }
+
 func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, live holdSnapshot) {
 	if terminal(view.Status) {
 		return

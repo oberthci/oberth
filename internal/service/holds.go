@@ -78,7 +78,7 @@ func holdLookupCause(err error) string {
 }
 
 func (s *Service) listedHolds(ctx context.Context, r stateport.Run) holdSnapshot {
-	if terminal(r.Status) && r.FinishedAt != nil && s.c.Now().Sub(*r.FinishedAt) > admissioncontract.MaxHoldTTL+time.Minute {
+	if !r.WithinHoldWindow(s.c.Now().Add(-admissioncontract.MaxHoldTTL - time.Minute)) {
 		return holdSnapshot{}
 	}
 	holds, err := s.liveHolds(ctx, r)

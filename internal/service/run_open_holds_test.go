@@ -1,35 +1,29 @@
 package service_test
 
 import (
-	"context"
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"testing"
 )
 
-func TestRunViewsUseOpenCyclesAndPreserveLiveUpgradeRead(t *testing.T) {
+func TestRunViewsShareLiveHeldMembershipAndKeepRunningCycleFilter(t *testing.T) {
 	f := heldFixture(t)
-	assertOpenViewMembership(t, f, 0, 1)
+	assertLiveViewMembership(t, f, 1, 1)
 	q := openFixtureCycle(t, f, runID)
-	assertOpenViewMembership(t, f, 1, 0)
+	assertLiveViewMembership(t, f, 1, 0)
 	closeFixtureCycle(t, f, q)
-	// The native helper still reports held, but the released cycle is not current work.
-	assertOpenViewMembership(t, f, 0, 1)
+	// CLI held reads retain the helper observation, even after its cycle closes.
+	assertLiveViewMembership(t, f, 1, 1)
+	f.holds.setLive(runID, nil)
+	assertLiveViewMembership(t, f, 0, 1)
 }
 
-func assertOpenViewMembership(t *testing.T, f *fixture, held, running int) {
+func assertLiveViewMembership(t *testing.T, f *fixture, held, running int) {
 	t.Helper()
-	oldListing := f.holds.Listing
-	f.holds.Listing = func(context.Context, stateport.Run) ([]model.LiveHold, error) {
-		t.Fatal("UI count consulted native holds")
-		return nil, nil
-	}
 	call, err := f.s.Views().Counts.Handler.Prepare(t.Context(), workerCaller(), apicontract.UpstreamViewArgs{Held: true, ByRepo: true})
 	counts, err := execute(t.Context(), call, err)
-	f.holds.Listing = oldListing
 	if err != nil || counts.Held == nil || *counts.Held != held {
-		t.Fatal("wrong open-cycle count", counts, err)
+		t.Fatal("wrong live count", counts, err)
 	}
 	for _, v := range []struct {
 		view string
@@ -43,8 +37,8 @@ func assertOpenViewMembership(t *testing.T, f *fixture, held, running int) {
 	}
 	callLegacy, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{Held: true})
 	legacy, err := execute(t.Context(), callLegacy, err)
-	if err != nil || len(legacy.Runs) != 1 {
-		t.Fatal("upgrade live-hold read changed", legacy, err)
+	if err != nil || len(legacy.Runs) != held {
+		t.Fatal("live reads disagree", legacy, err)
 	}
 }
 

@@ -3,6 +3,7 @@ package service_test
 import (
 	"fmt"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"testing"
 )
@@ -21,7 +22,9 @@ func TestHeldCountsAreNotCappedAtRunPageLimit(t *testing.T) {
 	}
 	openFixtureCycle(t, f, runID)
 	for i := 1; i < stateport.RunPageLimit+3; i++ {
-		openFixtureCycle(t, f, fmt.Sprintf("%032x", i))
+		id := fmt.Sprintf("%032x", i)
+		// Leave these holds unpicked: live membership must cross storage page boundaries.
+		f.holds.setLive(id, []model.LiveHold{fixtureHold(id)})
 	}
 	call, err := f.s.Views().Counts.Handler.Prepare(t.Context(), workerCaller(), apicontract.UpstreamViewArgs{Held: true, ByRepo: true})
 	got, err := execute(t.Context(), call, err)

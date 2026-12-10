@@ -279,6 +279,9 @@ func fakeRunFilter(q stateport.RunFilter) error {
 }
 
 func runMetadata(r stateport.Run, q stateport.RunFilter) bool {
+	if q.HoldFinishedSince != nil && !r.WithinHoldWindow(*q.HoldFinishedSince) {
+		return false
+	}
 	if q.OpenHolds != nil && r.HasOpenHold() != *q.OpenHolds {
 		return false
 	}

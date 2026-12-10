@@ -1,3 +1,5 @@
+import {issueTabs} from './issue-tabs.mjs';
+import {noticeHold} from './notice-hold.mjs';
 import {issueAll} from './issue-all.mjs';
 import {issueFollowup} from './issue-followup.mjs';
 import {pagesDesign} from './pages.mjs';
@@ -66,6 +68,7 @@ try {
   'issue-lease',
   'issue-progress',
   'issue-refresh',
+  'issue-tabs',
   'issue-views',
   'issues-followup',
   'list-rows',
@@ -75,6 +78,7 @@ try {
   'milestone-picker',
   'milestone-segments',
   'milestone-view',
+  'notice-hold',
   'one-line-rows',
   'pages',
   'panel-state',
@@ -95,6 +99,8 @@ try {
   'waiting-pace',
  ].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='notice-hold')result.noticeHold=await checked('noticeHold',()=>noticeHold());
+ if(!only||only==='issue-tabs')result.issueTabs=await checked('issueTabs',()=>issueTabs(client));
  if(!only||only==='issue-lease')result.issueLease=await checked("issueLease", () => issueLease(client));
  if(!only||only==='relative-times')result.relativeTimes=await checked("relativeTimes", () => relativeTimes(client));
  if(!only||only==='issue-all')result.issueAll=await checked("issueAll", () => issueAll(client));

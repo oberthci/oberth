@@ -211,3 +211,19 @@
 .issues .agent .holder { max-width: 10ch; }
 
 .work.idle { color: var(--running); }
+
+/* Issue navigation fits its panel, including beside the milestone sidebar. */
+.issue-list:has([aria-label="Issue views"]) { container-type: inline-size; }
+.lens-tabs[aria-label="Issue views"] { overflow-x: hidden; }
+@container (max-width: 1000px) {
+ .workspace .list-panel .lens-tabs[aria-label="Issue views"] .tab-agents { display: none; }
+}
+@container (max-width: 750px) {
+ .lens-tabs[aria-label="Issue views"] .ltab { padding-inline: 6px; gap: 4px; font-size: 11px; }
+}
+@container (max-width: 640px) {
+ .lens-tabs[aria-label="Issue views"] .ltab b, .lens-tabs[aria-label="Issue views"] .status-info { display: none; }
+}
+@container (max-width: 360px) {
+ .lens-tabs[aria-label="Issue views"] .ltab { padding-inline: 3px; gap: 0; font-size: 10px; }
+}

@@ -30,7 +30,7 @@ export async function issueFollowup(client) {
    check(geometry.navLinks.every(r=>r.height>=30),'navigation remains tappable');
    check(!geometry.overflow,'header must fit viewport '+JSON.stringify({width,palette,path,...geometry}));
    if(path==='/issues?view=all'){
-    check(!!geometry.agents&&geometry.agents.x>=0&&geometry.agents.right<=width,'online agent count must be visible '+JSON.stringify({width,palette,...geometry}));
+    check((width<1100?!geometry.agents:!!geometry.agents&&geometry.agents.x>=0&&geometry.agents.right<=width),'online agent count placement '+JSON.stringify({width,palette,...geometry}));
     check(!geometry.rowVisible||(geometry.nameFits||geometry.nameOverflow==='ellipsis')&&geometry.closed.right<=width,'Closed column must preserve milestone name '+JSON.stringify({width,palette,...geometry}));
     check(!geometry.figureVisible,'delivery figure hides before squeezing milestone names');
     check(geometry.rows.every(h=>h===37),'issue and milestone rows stay one line');

@@ -43,15 +43,20 @@ func holdReleaseExample(t *testing.T) http.Handler {
 	}
 	store.SeedSteps(id, steps)
 	hold := model.LiveHold{HeldNotice: model.HeldNotice{RunID: id, Step: path, NodeID: "node", PodUID: "pod-uid", Generation: 1, HeldSince: testNow(), TTLSeconds: 1200}, PodName: "pod", State: "held", Actionable: true, RemainingMS: 600000}
+	if os.Getenv("OBERTH_UI_HOLD_PHASE") == "notice" {
+		hold.TTLSeconds, hold.RemainingMS = 0, 300000
+	}
 	r, err := store.Run(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	intent := stateport.HoldAction{RunID: id, Step: path, NodeID: hold.NodeID, PodUID: hold.PodUID, Revision: r.Revision, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "pickup", NativeUID: r.Origin.NativeUID(), Generation: hold.Generation}}
-	if err := store.Assist(t.Context(), stateport.Action{Actor: "reader"}, intent); err != nil {
-		t.Fatal(err)
+	if os.Getenv("OBERTH_UI_HOLD_PHASE") != "notice" {
+		if err := store.Assist(t.Context(), stateport.Action{Actor: "reader"}, intent); err != nil {
+			t.Fatal(err)
+		}
 	}
-	bindings := exampleRunService(t, store, func(c *service.Config) {
+	svc := exampleRunService(t, store, func(c *service.Config) {
 		c.Source = holdReleaseSource{}
 		c.Authority = contracttest.AuthorityFuncs{CurrentFunc: func(_ context.Context, a actor.Actor) (actor.Actor, error) { return a, nil }, KeyPolicyFunc: func(context.Context, actor.Actor) (service.KeyPolicy, error) { return service.KeyPolicy{}, nil }}
 		// Native completion can precede the cached helper observation after release.
@@ -85,11 +90,14 @@ func holdReleaseExample(t *testing.T) http.Handler {
 			}
 			return nil
 		}}
-	}).Bindings()
+	})
+	bindings := svc.Bindings()
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		c.Runtime.Now = testNow
 		c.Auth = exampleAuth{Authenticator: c.Auth, token: os.Getenv("OBERTH_UI_TOKEN")}
 		b.RunGet = bindings.RunGet
+		b.RunList = bindings.RunList
+		c.Views.Counts = svc.Views().Counts
 		b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{{Repo: "origin/team/web"}}}}
 		b.RunHoldList = bindings.RunHoldList
 		b.RunHoldAbandon = bindings.RunHoldAbandon

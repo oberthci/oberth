@@ -19,6 +19,7 @@ const selections={
  'issue-lease':['issueLease'],
  'issue-progress':['issueProgress'],
  'issue-refresh':['issueRefresh'],
+ 'issue-tabs':['issueTabs'],
  'issue-views':['issueR2','issueViews'],
  'issues-followup':['issuesFollowup'],
  'list-rows':['listRows'],
@@ -28,6 +29,7 @@ const selections={
  'milestone-picker':['milestonePicker'],
  'milestone-segments':['milestoneSegments'],
  'milestone-view':['milestoneView'],
+ 'notice-hold':['noticeHold'],
  'one-line-rows':['oneLineRows'],
  'pages':['pagesDesign'],
  'panel-state':['panelState'],
@@ -48,6 +50,8 @@ const selections={
  'waiting-pace':['waitingPace'],
 };
 const full=[
+ 'noticeHold',
+ 'issueTabs',
  'issueLease',
  'relativeTimes',
  'issueAll',
@@ -96,7 +100,7 @@ const full=[
  'busy',
 ];
 const behavior=full.filter(name=>!['statusSettings','runHeader','parallel','captures','repositories','busy'].includes(name));
-const withoutClient=new Set(['holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','busy']);
+const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','busy']);
 
 async function run(args=[],text=source) {
  const calls=[],events=[],errors=[],writes=[];

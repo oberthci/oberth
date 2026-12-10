@@ -38,9 +38,6 @@ func runCountFilter(scope []string, q apicontract.UpstreamViewArgs) (stateport.R
 		return stateport.RunFilter{}, bad("until")
 	}
 	filter := stateport.RunFilter{Repositories: scope, Ref: q.Ref, Since: since, Limit: stateport.RunPageLimit}
-	if q.Held {
-		filter.OpenHolds = new(true)
-	}
 	if q.Until != "" {
 		filter.Until = &until
 	}
@@ -59,7 +56,13 @@ func (s *Service) groupedRunCounts(ctx context.Context, f stateport.RunFilter, q
 		byRepo[repo][status] += n
 		totals[status] += n
 	}
-	groups, err := s.c.Runs.RunCountGroups(ctx, f)
+	var groups []stateport.RunCountGroup
+	var err error
+	if q.Held {
+		groups, err = s.liveHeldCountGroups(ctx, f)
+	} else {
+		groups, err = s.c.Runs.RunCountGroups(ctx, f)
+	}
 	if err != nil {
 		return apicontract.RunCounts{}, err
 	}

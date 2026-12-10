@@ -29,13 +29,10 @@ func (s *Service) PrepareRunList(ctx context.Context, c apicontract.Caller, q ap
 		return nil, bad("view")
 	}
 	var openHolds *bool
-	switch q.View {
-	case "held":
-		openHolds = new(true)
-	case "running":
+	if q.View == "running" {
 		openHolds = new(false)
 	}
-	call, err := s.prepareRunList(ctx, c.Actor, runQuery{OpenHolds: openHolds, Since: q.Since, Active: q.View == "running", Repos: q.Repos, Repo: q.Repo, Before: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: stepmodel.RunStatus(q.Status), Latest: q.Latest, Own: q.Own, Held: q.Held, Limit: q.Limit, Upstreams: q.Upstreams})
+	call, err := s.prepareRunList(ctx, c.Actor, runQuery{OpenHolds: openHolds, Since: q.Since, Active: q.View == "running", Repos: q.Repos, Repo: q.Repo, Before: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: stepmodel.RunStatus(q.Status), Latest: q.Latest, Own: q.Own, Held: q.Held || q.View == "held", Limit: q.Limit, Upstreams: q.Upstreams})
 	return call, err
 }
 func (s *Service) PrepareStatus(ctx context.Context, c apicontract.Caller, q apicontract.StatusArgs) (apicontract.Call[stepmodel.RunSummary], error) {

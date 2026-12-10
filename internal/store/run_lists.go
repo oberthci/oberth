@@ -154,6 +154,10 @@ func runPredicate(f stateport.RunFilter) (string, []any) {
 		predicate += " AND " + created + "<?"
 		args = append(args, strings.TrimSuffix(f.Until.UTC().Format(time.RFC3339Nano), "Z"))
 	}
+	if f.HoldFinishedSince != nil {
+		predicate += ` AND (runs.status IN ('queued','running') OR json_extract(runs.summary,'$.finished_at') IS NULL OR rtrim(json_extract(runs.summary,'$.finished_at'),'Z')>=?)`
+		args = append(args, strings.TrimSuffix(f.HoldFinishedSince.UTC().Format(time.RFC3339Nano), "Z"))
+	}
 	if f.OpenHolds != nil && !*f.OpenHolds {
 		predicate += " AND runs.id NOT IN (" + openHoldRunIDs + ")"
 	}

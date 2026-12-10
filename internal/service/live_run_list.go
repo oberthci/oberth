@@ -19,7 +19,7 @@ func (s *Service) heldRunPage(ctx context.Context, a actor.Actor, f stateport.Ru
 		}
 		for _, r := range rows {
 			live := s.listedHolds(ctx, r)
-			if len(live.holds) == 0 && live.err == nil {
+			if !live.present() {
 				continue
 			}
 			record, err := s.record(ctx, a, r, runRecordOptions{holds: &live})
