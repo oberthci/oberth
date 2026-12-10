@@ -67,7 +67,6 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 	if err != nil {
 		return Observation{}, err
 	}
-	retries := indexRetryPrefixes(w)
 	armed := armedPlan(plan)
 	rows := []projected{}
 	waits := waitingLocks(w, paths)
@@ -75,7 +74,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 		if err := ctx.Err(); err != nil {
 			return Observation{}, err
 		}
-		rows = appendPlan(rows, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, attempts: attempts, retries: retries, w: w, pods: pods, nodes: in.Nodes, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
+		rows = appendPlan(rows, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, attempts: attempts, w: w, pods: pods, nodes: in.Nodes, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
 	}
 	seen := 0
 	for _, nodes := range groups {
@@ -101,7 +100,6 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 
 type projectionInput struct {
 	attempts                    map[string]upstreamAttempt
-	retries                     map[string]retryPrefix
 	assistArmed                 bool
 	deliveryEvidenceUnavailable bool
 	runID                       string
@@ -296,7 +294,7 @@ func finishFailureReason(out *Observation, rows []projected) {
 }
 
 func projectedAttempt(in projectionInput, n wf.NodeStatus) upstreamAttempt {
-	a := nativeAttempt(n, in.paths, in.retries, in.attempts)
+	a := nativeAttempt(n, in.paths, in.attempts)
 
 	if _, marked := in.attempts[n.ID]; !marked && a.Cycle == 0 {
 		for _, old := range in.previousNodes {

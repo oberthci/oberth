@@ -23,7 +23,7 @@ func TestResumeFromStepWarmObserverLoadsOpening(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen", nil})
+	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen"})
 	if err != nil {
 		t.Fatal(err)
 	}

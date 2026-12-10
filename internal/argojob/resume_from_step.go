@@ -14,10 +14,9 @@ import (
 // Plan the retry from native edges and the sealed YAML plan. Argo owns the reset
 // set; Oberth only verifies that this set can safely consume assisted source.
 type fromStepInput struct {
-	plan     admissioncontract.Plan
-	hold     model.LiveHold
-	from     string
-	previous []stateport.Node
+	plan admissioncontract.Plan
+	hold model.LiveHold
+	from string
 }
 
 func planFromStep(ctx context.Context, w *wf.Workflow, in fromStepInput) (*wf.Workflow, []string, error) {
@@ -50,10 +49,13 @@ func planFromStep(ctx context.Context, w *wf.Workflow, in fromStepInput) (*wf.Wo
 		n.StartedAt = w.Status.Nodes[key].StartedAt
 		out.Status.Nodes[key] = n
 	}
+	if err = checkFromRetries(w, out); err != nil {
+		return nil, nil, err
+	}
 	if err = checkFromOutputs(in.plan, w, out); err != nil {
 		return nil, nil, err
 	}
-	if err = markUpstreamAttempts(w, out, in.previous); err != nil {
+	if err = markUpstreamAttempts(w, out); err != nil {
 		return nil, nil, err
 	}
 	return out, pods, nil
@@ -144,7 +146,7 @@ func (e *Executor) resumeFromStep(ctx context.Context, q HoldResumeRequest, w *w
 	if e.config.PatchStore == nil {
 		return resumeRefusal("patch checkpoint unavailable", "a fresh Pod requires durable patch recovery")
 	}
-	if _, _, err = planFromStep(ctx, w, fromStepInput{r.Admission.Plan, q.Hold, q.FromStep, nil}); err != nil {
+	if _, _, err = planFromStep(ctx, w, fromStepInput{r.Admission.Plan, q.Hold, q.FromStep}); err != nil {
 		return err
 	}
 	id, err := q.BeforeResume(ctx)
@@ -173,11 +175,7 @@ func (e *Executor) dispatchFromStep(ctx context.Context, q HoldResumeRequest, id
 	if err != nil {
 		return holdActionError(err)
 	}
-	previous, err := e.upstreamEvidenceNodes(ctx, q.Binding.RunID)
-	if err != nil {
-		return err
-	}
-	out, names, err := planFromStep(ctx, w, fromStepInput{r.Admission.Plan, q.Hold, q.FromStep, previous})
+	out, names, err := planFromStep(ctx, w, fromStepInput{r.Admission.Plan, q.Hold, q.FromStep})
 	if err != nil {
 		return err
 	}

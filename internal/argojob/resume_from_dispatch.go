@@ -181,6 +181,9 @@ func decodeUpstreamRetry(raw string, q HoldResumeRequest) (upstreamRetry, error)
 	if len(raw) > 16<<10 || json.Unmarshal([]byte(raw), &pending) != nil {
 		return pending, ownership(nil)
 	}
+	if q.Patch != "" {
+		return pending, resumeRefusal("paused rerun cannot change patch", "finish the accepted rerun without a patch submission")
+	}
 	h := pending.Hold
 	if pending.FromStep != q.FromStep || h.PodUID != q.Hold.PodUID || h.Generation != q.Hold.Generation || q.Hold.Step != "" && h.Step != q.Hold.Step {
 		return pending, resumeRefusal("upstream retry request changed", "repeat from_step, pod_uid and hold_generation from the accepted request")

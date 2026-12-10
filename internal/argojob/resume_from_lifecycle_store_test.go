@@ -2,7 +2,6 @@ package argojob_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -18,56 +17,8 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-func seedUpstreamRetryProducer(w *wf.Workflow) {
-	parent := w.Status.Nodes["gen"]
-	parent.Type, parent.Children = wf.NodeTypeRetry, []string{"gen-0", "gen-1"}
-	w.Status.Nodes["gen"] = parent
-	for i, phase := range []wf.NodePhase{wf.NodeFailed, wf.NodeSucceeded} {
-		child := parent
-		child.ID, child.Name, child.Type, child.Phase = fmt.Sprintf("gen-%d", i), fmt.Sprintf("%s.gen(%d)", w.Name, i), wf.NodeTypePod, phase
-		child.Children = []string{"build"}
-		code := "0"
-		if i == 0 {
-			code = "7"
-		}
-		child.Outputs = &wf.Outputs{ExitCode: new(code)}
-		w.Status.Nodes[child.ID] = child
-	}
-}
-
-func TestResumeFromStepFewerChildrenDurableCompletion(t *testing.T) {
-	s, native, id, path := newUpstreamLifecycleFixture(t, true)
-	w := native.Object
-	parent := w.Status.Nodes["gen"]
-	parent.Children = []string{"gen-0"}
-	w.Status.Nodes["gen"] = parent
-	delete(w.Status.Nodes, "gen-1")
-	finishUpstreamWorkflow(w, wf.WorkflowSucceeded)
-	for range 2 {
-		observed := projectStoredUpstream(t, s, id, w)
-		if !observed.Complete {
-			t.Fatal("authoritative native completion remains incomplete")
-		}
-		checkUnusedChildReceipt(t, observed.Nodes)
-		seq, err := s.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: id, Nodes: len(observed.Nodes)})
-		compositionOK(t, err)
-		compositionOK(t, s.PutNodes(t.Context(), stateport.Action{}, stateport.NodeBatch{RunID: id, Sequence: seq, Nodes: observed.Nodes}))
-		compositionOK(t, s.SaveProgress(t.Context(), id, stateport.Progress{Steps: observed.Steps}))
-		compositionOK(t, s.CompleteEvidence(t.Context(), stateport.Action{}, stateport.EvidenceCompletion{RunID: id, Sequence: seq}))
-		compositionOK(t, s.Close())
-		s, err = store.Open(t.Context(), path, store.DefaultOptions(compositionClock))
-		compositionOK(t, err)
-		t.Cleanup(func() { compositionOK(t, s.Close()) })
-		r, err := s.Run(t.Context(), id)
-		compositionOK(t, err)
-		if !r.EvidenceComplete {
-			t.Fatal("completion lost on database reopen")
-		}
-	}
-}
-
 func TestResumeFromStepTerminalSuccessorDurableCycle(t *testing.T) {
-	s, native, id, path := newUpstreamLifecycleFixture(t, false)
+	s, native, id, path := newUpstreamLifecycleFixture(t)
 	w := native.Object
 	finishUpstreamWorkflow(w, wf.WorkflowFailed)
 	before := projectStoredUpstream(t, s, id, w)
@@ -151,21 +102,4 @@ func finishUpstreamWorkflow(w *wf.Workflow, phase wf.WorkflowPhase) {
 		n.StartedAt, n.FinishedAt = meta.NewTime(compositionClock().Add(-time.Minute)), meta.NewTime(compositionClock())
 		w.Status.Nodes[id] = n
 	}
-}
-
-func checkUnusedChildReceipt(t *testing.T, nodes []stateport.Node) {
-	t.Helper()
-	for _, n := range nodes {
-		if n.NodeID != "gen-1" {
-			continue
-		}
-		if n.Status != stepmodel.StepSkipped || !n.NeverRunSkip || len(n.History) != 1 {
-			t.Fatal("unused child lost history or closure", n)
-		}
-		if n.Exit != nil || n.StartedAt != nil || n.FinishedAt != nil || n.History[0].Exit == nil {
-			t.Fatal("unused child invented or lost execution evidence", n)
-		}
-		return
-	}
-	t.Fatal("unused child's retained receipt disappeared")
 }

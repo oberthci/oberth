@@ -58,8 +58,8 @@ func resolveNativeName(name string, children map[string]retryPrefix, cache map[s
 	return p
 }
 
-// A retry child may itself contain a DAG or steps subtree. Both path folding
-// and attempt identity follow the same nearest enclosing native retry child.
+// A retry child may itself contain a DAG or steps subtree. Path folding
+// follows the nearest enclosing native retry child.
 func enclosingRetry(name string, children map[string]retryPrefix) (string, retryPrefix, bool) {
 	if c, ok := children[name]; ok {
 		return name, c, true

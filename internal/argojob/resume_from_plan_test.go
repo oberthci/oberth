@@ -14,7 +14,7 @@ import (
 func TestResumeFromStepNativeResetSet(t *testing.T) {
 	w, plan, h := upstreamGraph()
 	before := w.DeepCopy()
-	out, pods, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen", nil})
+	out, pods, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestResumeFromStepRefusals(t *testing.T) {
 			w, plan, h := upstreamGraph()
 			from := mutateUpstreamPlan(scenario, w, &plan)
 
-			out, pods, err := planFromStep(t.Context(), w, fromStepInput{plan, h, from, nil})
+			out, pods, err := planFromStep(t.Context(), w, fromStepInput{plan, h, from})
 			if err == nil || out != nil || len(pods) != 0 {
 				t.Fatal("unsafe retry planned", out, pods, err)
 			}
@@ -93,31 +93,6 @@ func mutateUpstreamEntry(scenario string, plan *admissioncontract.Plan) {
 	}
 }
 
-func TestResumeFromStepNativeRetryProducer(t *testing.T) {
-	w, plan, h := upstreamGraph()
-	producer := w.Status.Nodes["gen"]
-	producer.Type = wf.NodeTypeRetry
-	producer.Children = []string{"gen-0", "gen-1"}
-	w.Status.Nodes["gen"] = producer
-	for i, phase := range []wf.NodePhase{wf.NodeFailed, wf.NodeSucceeded} {
-		id := fmt.Sprintf("gen-%d", i)
-		n := wf.NodeStatus{ID: id, Name: fmt.Sprintf("pipeline.gen(%d)", i), TemplateName: "leaf", Type: wf.NodeTypePod, Phase: phase, BoundaryID: "pipeline", NodeFlag: &wf.NodeFlag{Retried: true}}
-		if i == 1 {
-			n.Children = []string{"build"}
-		}
-		w.Status.Nodes[id] = n
-	}
-	out, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen", nil})
-	if err != nil {
-		t.Fatal("successful retried producer refused", err)
-	}
-	for _, id := range []string{"gen", "gen-0", "gen-1", "build", "test"} {
-		if _, kept := out.Status.Nodes[id]; kept {
-			t.Fatal("native retry kept a producer attempt", id)
-		}
-	}
-}
-
 func TestResumeFromStepNativeStepsTemplate(t *testing.T) {
 	w, plan, h := upstreamGraph()
 	w.Spec.Templates[0].DAG = nil
@@ -150,7 +125,7 @@ func TestResumeFromStepNativeStepsTemplate(t *testing.T) {
 	root.Children = []string{"group-0"}
 	w.Status.Nodes[root.ID] = root
 	h.Step = "[3].test"
-	out, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "[1].gen", nil})
+	out, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "[1].gen"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,5 +136,25 @@ func TestResumeFromStepNativeStepsTemplate(t *testing.T) {
 	}
 	if out.Status.Nodes["setup"].Phase != wf.NodeSucceeded || out.Status.Nodes["other"].Phase != wf.NodeSucceeded {
 		t.Fatal("steps retry reset earlier passes")
+	}
+}
+
+func TestResumeFromStepRetainsUnrelatedRetry(t *testing.T) {
+	w, plan, h := upstreamGraph()
+	other := w.Status.Nodes["other"]
+	child := other
+	child.ID, child.Name = "other-0", other.Name+"(0)"
+	other.Type, other.Children = wf.NodeTypeRetry, []string{child.ID}
+	w.Status.Nodes["other"], w.Status.Nodes[child.ID] = other, child
+	w.Spec.Templates = append(w.Spec.Templates, wf.Template{Name: "unrelated-retry", RetryStrategy: &wf.RetryStrategy{}})
+	other.TemplateName = "unrelated-retry"
+	w.Status.Nodes["other"] = other
+	before := w.DeepCopy()
+	out, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen"})
+	if err != nil {
+		t.Fatal("unrelated retry blocked plain reset", err)
+	}
+	if !reflect.DeepEqual(out.Status.Nodes["other"], other) || !reflect.DeepEqual(out.Status.Nodes["other-0"], child) || !reflect.DeepEqual(w, before) {
+		t.Fatal("unrelated retry or original snapshot changed")
 	}
 }

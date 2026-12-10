@@ -19,6 +19,7 @@ import (
 // HoldResumeRequest reserves a receipt ID before preparing one explicit dispatch.
 // BeforeDispatch records the intervention after all refusable preflight checks.
 type HoldResumeRequest struct {
+	Patch          string
 	FromStep       string
 	Binding        nativebinding.RunBinding
 	Hold           model.LiveHold

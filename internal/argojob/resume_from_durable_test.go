@@ -51,11 +51,11 @@ const upstreamObserverDocument = `{"apiVersion":"argoproj.io/v1alpha1","kind":"W
 
 func newUpstreamDurableFixture(t *testing.T) (*store.Store, *nativefake.Workflows, string) {
 	t.Helper()
-	s, native, id, _ := newUpstreamLifecycleFixture(t, false)
+	s, native, id, _ := newUpstreamLifecycleFixture(t)
 	return s, native, id
 }
 
-func newUpstreamLifecycleFixture(t *testing.T, retried bool) (*store.Store, *nativefake.Workflows, string, string) {
+func newUpstreamLifecycleFixture(t *testing.T) (*store.Store, *nativefake.Workflows, string, string) {
 	t.Helper()
 	s, path := compositionStorePath(t)
 	request := requestForProgress()
@@ -70,9 +70,6 @@ func newUpstreamLifecycleFixture(t *testing.T, retried bool) (*store.Store, *nat
 	compositionOK(t, err)
 	w := native.Object
 	pods := seedUpstreamNative(w)
-	if retried {
-		seedUpstreamRetryProducer(w)
-	}
 	before := project(t, argojob.Projection{Plan: p.View().Plan, Workflow: w, Pods: pods})
 	persistOrderObservation(t, s, b.RunID, before)
 	r, err := s.Run(t.Context(), b.RunID)
