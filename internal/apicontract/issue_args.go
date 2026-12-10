@@ -1,19 +1,19 @@
 package apicontract
 
 type IssueAppendArgs struct {
-	Agent string `json:"agent,omitempty" desc:"Unverified; 24 ASCII max" sensitive:"false" position:"0"`
-	Host  string `json:"host,omitempty" desc:"Unverified; 40 ASCII max" sensitive:"false" position:"0"`
+	Agent string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
+	Host  string `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
 	Text   string `json:"text,omitempty" desc:"Append text with its session label." required:"true" sensitive:"false" position:"0"`
-	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
+	Reason string `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
 }
 
 type IssueCloseArgs struct {
-	Agent  string `json:"agent,omitempty" desc:"Unverified; 24 ASCII max" sensitive:"false" position:"0"`
-	Host   string `json:"host,omitempty" desc:"Unverified; 40 ASCII max" sensitive:"false" position:"0"`
+	Agent  string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
+	Host   string `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
+	Reason string `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
 }
 
 type IssueCreateArgs struct {
@@ -27,14 +27,14 @@ type IssueCreateArgs struct {
 	Body     *string `json:"body,omitempty" desc:"Full issue body; no truncation." required:"true" sensitive:"false" position:"2"`
 	Title    string  `json:"title,omitempty" desc:"Issue title for authorized callers." required:"true" sensitive:"false" position:"1"`
 	Upstream string  `json:"upstream,omitempty" desc:"Upstream owning this issue or repository." sensitive:"false" position:"0"`
-	Reason   string  `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
+	Reason   string  `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
 }
 
 type IssueDeleteArgs struct {
-	Agent  string `json:"agent,omitempty" desc:"Unverified; 24 ASCII max" sensitive:"false" position:"0"`
-	Host   string `json:"host,omitempty" desc:"Unverified; 40 ASCII max" sensitive:"false" position:"0"`
+	Agent  string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
+	Host   string `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
+	Reason string `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
 }
 
 type IssueGetArgs struct {
@@ -76,22 +76,22 @@ type IssueLockArgs struct {
 	Release  bool     `json:"release,omitempty" desc:"Release lease; admin breaks require takeover." sensitive:"false" position:"0"`
 	Repos    []string `json:"repos,omitempty" desc:"Extra repositories whose runs keep this lease." sensitive:"false" position:"0"`
 	Branches []string `json:"branches,omitempty" desc:"Extra branches; qualify as canonical-repository:branch elsewhere." sensitive:"false" position:"0"`
-	Agent    string   `json:"agent,omitempty" desc:"Unverified; 24 ASCII max" sensitive:"false" position:"0"`
+	Agent    string   `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
 	Takeover bool     `json:"takeover,omitempty" desc:"Admin takeover; requires an audit reason." sensitive:"false" position:"0"`
-	Host     string   `json:"host,omitempty" desc:"Unverified; 40 ASCII max" sensitive:"false" position:"0"`
+	Host     string   `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 	Account  string   `json:"account,omitempty" schema:"-" desc:"Display-only lowercase account mask, unverified: at most 24 characters with a 2–10 letter ending. CLI and bridge mask locally; direct calls send a mask." sensitive:"false" position:"0"`
 	ID       int64    `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	Reason   string   `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
+	Reason   string   `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
 }
 
 type IssueReopenArgs struct {
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
+	Reason string `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
 }
 
 type IssueUpdateArgs struct {
-	Agent string `json:"agent,omitempty" desc:"Unverified; 24 ASCII max" sensitive:"false" position:"0"`
-	Host  string `json:"host,omitempty" desc:"Unverified; 40 ASCII max" sensitive:"false" position:"0"`
+	Agent string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
+	Host  string `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 
 	Repo      *string  `json:"repo,omitempty" desc:"Visible repository of the issue; empty clears." format:"repo" sensitive:"false" position:"0"`
 	Branch    *string  `json:"branch,omitempty" desc:"Branch in the issue repository; empty clears." sensitive:"false" position:"0"`
@@ -105,5 +105,5 @@ type IssueUpdateArgs struct {
 	Title            *string `json:"title,omitempty" desc:"Issue title for authorized callers." sensitive:"false" position:"0"`
 	Upstream         *string `json:"upstream,omitempty" desc:"Upstream owning this issue or repository." sensitive:"false" position:"0"`
 	WorkStatus       *string `json:"work_status,omitempty" desc:"Set todo, active, waiting or review." sensitive:"false" position:"0"`
-	Reason           string  `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
+	Reason           string  `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
 }
