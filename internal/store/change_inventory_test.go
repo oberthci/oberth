@@ -19,7 +19,8 @@ RecordEvents BindPublication RegisterIdentity ReplaceKey RegisterKey SetKeyScope
 BindWorkflow Finish CreateIssue UpdateIssue ChangeIssueLock CloseIssue ReopenIssue DeleteIssue AcceptBatch
 ChangeGrant InstallAdmin PreparePublication StartPublicationAttempt SettlePublication AbandonPublication RetryPublication SaveProgress AdvanceNative PreparePromotion FinishPromotion Invite Enroll
 AddCertificatePin ReserveInvitation Assist RefuseHold RecordAction UnarchiveRepository FailUnbound PutNodes CompleteEvidence ProjectCI ImportIssues
-BeginEvidence Cancel RotateCredential BeginPurge BeginArchivePurge FinishPurge MarkArchiveUnknown RetainEvents pruneEvents SetRepositorySSHKey reconcileReleasedIssues`)
+BeginEvidence OpenNodeAttempts Cancel RotateCredential BeginPurge BeginArchivePurge FinishPurge MarkArchiveUnknown RetainEvents pruneEvents SetRepositorySSHKey reconcileReleasedIssues`)
+	// OpenNodeAttempts publishes progress for run_get, UI and native observers.
 	// Archive generations and handoff identities are internal ownership facts.
 	// MarkArchiveUnknown changes retained-evidence availability and publishes a
 	// scoped hint; BeginArchivePurge uses the existing purge audit classifier.

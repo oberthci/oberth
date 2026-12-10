@@ -37,9 +37,16 @@ func checkUpstreamReceipt(t *testing.T, status stepmodel.StepStatus) {
 	q := cycleIntent(r, "test", 1)
 	q.Argv, q.TimeoutS, q.FromStep, q.Cycle.Operation = nil, 0, "build", "resume"
 	r = cycleWriteForTest(t, s, "operator", q)
+	watch := s.Subscribe(stateport.ChangeScope{Runs: []string{r.ID}})
+	defer watch.Close()
+	unrelated := s.Subscribe(stateport.ChangeScope{Runs: []string{"another-run"}})
+	defer unrelated.Close()
 	requireOK(t, s.OpenNodeAttempts(t.Context(), r.ID, 1, map[string]int{"build": 2}))
-	// Crash/replay cannot manufacture attempt 3 or reset an already running 2.
+	assertHint(t, watch, true)
+	assertHint(t, unrelated, false)
+	// Crash/replay cannot manufacture attempt 3, reset a running 2 or wake readers.
 	requireOK(t, s.OpenNodeAttempts(t.Context(), r.ID, 1, map[string]int{"build": 2}))
+	assertHint(t, watch, false)
 	nodes, err := s.Nodes(t.Context(), r.ID)
 	requireOK(t, err)
 	if len(nodes) != 1 || nodes[0].Attempt != 2 || nodes[0].Status != stepmodel.StepQueued || len(nodes[0].History) != 1 || !stateport.SameNodeHistory(nodes[0].History, []stateport.Node{old}) {
