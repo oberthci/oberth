@@ -71,7 +71,7 @@ func colorsAdmission(t *testing.T) (*admissioncontract.PreparedAdmission, *wf.Wo
 		Defaults: defaults, IdentityRequest: admissioncontract.IdentityRequest{Namespace: "oberth-runs", PipelineAccount: pipeline},
 	}
 	r.SourceReceipt = sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: repository, Commit: sha}, ObjectSHA: sha, File: r.SelectedFile, Blob: r.FileBlob, DocumentDigest: sourcecontract.Digest(document)}
-	e := argojob.New(argojob.Config{Accounts: fake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
+	e := argojob.New(argojob.Config{CheckReference: installedFixtureClass, Accounts: fake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
 	hooks := e.Hooks(nativebinding.Preparation{Repository: repository, File: r.SelectedFile, Assist: true, HoldTTL: 1200 * time.Second, HelperImage: live.Spec.Templates[1].InitContainers[0].Image})
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: 32, Revision: r.SourceReceipt.Revision, Export: sourcecontract.Export{Ref: sourcecontract.Ref{Name: r.Ref, ObjectSHA: sha, CommitSHA: sha}, DefaultBranch: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha}}}, nil

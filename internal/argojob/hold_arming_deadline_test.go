@@ -181,7 +181,7 @@ func prepareArmingRequest(t *testing.T, r admissioncontract.PrepareRequest, poli
 		r.IdentityRequest.ResourceAccount = policy.Capability.ServiceAccount
 		accounts[policy.Capability.ServiceAccount] = "resource-uid"
 	}
-	e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: accounts}})
+	e := argojob.New(argojob.Config{CheckReference: installedFixtureClass, SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: accounts}})
 	hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repository, File: r.SelectedFile, Assist: true, HoldTTL: 20 * time.Minute, HelperImage: secretHelperTestImage})
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: r.SourceReceipt.Revision, Export: sourcecontract.Export{Ref: sourcecontract.Ref{Name: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA}, DefaultBranch: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA}}}, nil
