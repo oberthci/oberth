@@ -107,7 +107,7 @@ func checkSecondHoldAction(t *testing.T, phase stepmodel.RunStatus, cached bool)
 	for i, err := range []error{execErr, resumeErr, abandonErr} {
 		wantReason, wantRemedy := model.HoldReleasedReason, "List holds again before choosing another action."
 		if i == 1 && phase == stepmodel.RunFailed {
-			wantReason, wantRemedy = "failed run needs terminal resume", "Resume with the fix commit and no step, pod UID, hold generation or note."
+			wantReason, wantRemedy = "failed run needs terminal resume", "Use the fix commit; omit step, from_step, pod UID, generation and note."
 		}
 		p := publicerr.Classify(err)
 		if err == nil || p.Reason() != wantReason || p.Remedy() != wantRemedy || len(p.Reason()) > 40 {

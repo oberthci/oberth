@@ -46,7 +46,7 @@ func TestGoneHoldActionsUseStatusRemedy(t *testing.T) {
 			_, resumeErr := resume(t.Context())
 			checkGoneHoldRefusal(t, inspectErr, "no active hold", model.HoldGoneRemedy)
 			if status == stepmodel.RunFailed {
-				checkGoneHoldRefusal(t, resumeErr, "failed run needs terminal resume", "Resume with the fix commit and no step, pod UID, hold generation or note.")
+				checkGoneHoldRefusal(t, resumeErr, "failed run needs terminal resume", "Use the fix commit; omit step, from_step, pod UID, generation and note.")
 			} else {
 				checkGoneHoldRefusal(t, resumeErr, "no active hold", model.HoldGoneRemedy)
 			}

@@ -24,6 +24,7 @@ type holdNativeProbe struct {
 	binding            nativebinding.RunBinding
 	hold               model.LiveHold
 	request            argojob.HoldExecRequest
+	resumeRequest      argojob.HoldResumeRequest
 	result             argojob.ExecResult
 	found              bool
 	findErr, nativeErr error
@@ -126,6 +127,7 @@ func TestHoldNativeAdapterRefusesMissingBinding(t *testing.T) {
 }
 
 func (p *holdNativeProbe) HoldResume(_ context.Context, q argojob.HoldResumeRequest) error {
+	p.resumeRequest = q
 	p.check(q.Binding, q.Hold)
 	p.effects++
 	return p.nativeErr

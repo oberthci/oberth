@@ -97,3 +97,15 @@ func TestSamePodGuidanceRetainsEnablementAndEvidence(t *testing.T) {
 		t.Fatal("guidance created implicit work")
 	}
 }
+
+func TestResumeFromStepGuidance(t *testing.T) {
+	raw, err := os.ReadFile("skills/oberth-ci/references/fix-resume.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phrase := range []string{"from_step", "armed upstream plan path", "fresh Pods", "combined patch", "unrelated passes stay", "no retry starts on its own"} {
+		if !strings.Contains(string(raw), phrase) {
+			t.Error("upstream guidance omitted", phrase)
+		}
+	}
+}

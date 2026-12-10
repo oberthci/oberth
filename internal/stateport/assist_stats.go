@@ -3,6 +3,7 @@ package stateport
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"time"
 
@@ -38,11 +39,11 @@ type assistAccumulator struct {
 	notOffered, unrecorded, refusals, savedUnknown, savedMethods map[string]int
 	waits, saved                                                 []float64
 	abandonReasons                                               map[string]int
-	notPickedUp                                                  map[string]int
+	notPickedUp, fromSteps                                       map[string]int
 }
 
 func newAssistAccumulator() *assistAccumulator {
-	return &assistAccumulator{notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, savedUnknown: map[string]int{}, savedMethods: map[string]int{}, abandonReasons: map[string]int{}}
+	return &assistAccumulator{fromSteps: map[string]int{}, notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, savedUnknown: map[string]int{}, savedMethods: map[string]int{}, abandonReasons: map[string]int{}}
 }
 
 type statsCycleKey struct {
@@ -65,6 +66,11 @@ func (a *assistAccumulator) cycleAudits(ctx context.Context, f AssistStatsRun) (
 	}
 	if err := a.abandonedHolds(ctx, f.Cycles, released); err != nil {
 		return nil, err
+	}
+	for _, v := range resumes {
+		if v.FromStep != "" {
+			a.fromSteps[v.FromStep]++
+		}
 	}
 	a.counts.Resumes += len(resumes)
 	return resumes, nil
@@ -251,6 +257,9 @@ func (a *assistAccumulator) result() model.AssistStatsCounts {
 	c.TimeSavedUnknownReasons = reasonCounts(a.savedUnknown)
 	c.AbandonReasons = reasonCounts(a.abandonReasons)
 	c.NotPickedUpReasons = reasonCounts(a.notPickedUp)
+	if len(a.fromSteps) > 0 {
+		c.ResumesByFromStep = maps.Clone(a.fromSteps)
+	}
 	if len(a.savedMethods) > 0 {
 		c.TimeSavedMethods = reasonCounts(a.savedMethods)
 	}

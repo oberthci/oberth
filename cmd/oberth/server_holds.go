@@ -61,7 +61,23 @@ func (h heldRuns) Resume(ctx context.Context, r stateport.Run, hold model.LiveHo
 	if err != nil {
 		return err
 	}
-	return h.native.HoldResume(ctx, argojob.HoldResumeRequest{Binding: b, Hold: hold, BeforeResume: q.BeforeResume, BeforeDispatch: q.BeforeDispatch})
+	return h.native.HoldResume(ctx, argojob.HoldResumeRequest{Binding: b, Hold: hold, FromStep: q.FromStep, BeforeResume: q.BeforeResume, BeforeDispatch: q.BeforeDispatch})
+}
+
+// ContinueResume finishes only the native retry already staged by this exact request.
+func (h heldRuns) ContinueResume(ctx context.Context, r stateport.Run, q apicontract.RunResumeArgs) (apicontract.ResumeResult, bool, error) {
+	native, ok := h.native.(interface {
+		ContinueHoldResume(context.Context, argojob.HoldResumeRequest) (int64, bool, error)
+	})
+	if !ok {
+		return apicontract.ResumeResult{}, false, nil
+	}
+	b, err := h.binding(ctx, r)
+	if err != nil {
+		return apicontract.ResumeResult{}, false, err
+	}
+	cycle, found, err := native.ContinueHoldResume(ctx, argojob.HoldResumeRequest{Binding: b, FromStep: q.FromStep, Hold: model.LiveHold{HeldNotice: model.HeldNotice{Step: q.Step, PodUID: q.PodUID, Generation: q.HoldGeneration}}})
+	return apicontract.ResumeResult{Run: r.ID, Mode: "held", Cycle: cycle}, found, err
 }
 
 func (h heldRuns) Pickup(ctx context.Context, r stateport.Run, hold model.LiveHold) error {

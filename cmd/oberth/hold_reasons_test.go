@@ -148,7 +148,7 @@ func holdReasonScenario(t *testing.T, f *heldStatusFixture, scenario string) ([]
 		if err := f.owner.c.store.Finish(t.Context(), stateport.Action{Actor: "native"}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}); err != nil {
 			t.Fatal(err)
 		}
-		reason, remedy = "failed run needs terminal resume", "Resume with the fix commit and no step, pod UID, hold generation or note."
+		reason, remedy = "failed run needs terminal resume", "Use the fix commit; omit step, from_step, pod UID, generation and note."
 	}
 	return rows, reason, remedy
 }

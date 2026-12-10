@@ -65,6 +65,7 @@ type AssistStatsCounts struct {
 	HoldsNotOffered                int                 `json:"holds_not_offered"`
 	NotOfferedReasons              []AssistReasonCount `json:"not_offered_reasons"`
 	ExecSessions                   int                 `json:"exec_sessions"`
+	ResumesByFromStep              map[string]int      `json:"resumes_by_from_step,omitempty"`
 	Resumes                        int                 `json:"resumes"`
 	ResumedPassedRuns              int                 `json:"resumed_passed_runs"`
 	ResumedFailedRuns              int                 `json:"resumed_failed_runs"`

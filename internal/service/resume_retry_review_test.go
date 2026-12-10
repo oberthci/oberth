@@ -70,5 +70,5 @@ func TestTerminalResumeRefusesLivePodSelector(t *testing.T) {
 	if err == nil {
 		_, err = call(t.Context())
 	}
-	checkGoneHoldRefusal(t, err, "failed run needs terminal resume", "Resume with the fix commit and no step, pod UID, hold generation or note.")
+	checkGoneHoldRefusal(t, err, "failed run needs terminal resume", "Use the fix commit; omit step, from_step, pod UID, generation and note.")
 }

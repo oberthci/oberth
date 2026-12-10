@@ -157,7 +157,7 @@ func diagnostics() []diagnostic {
 		{publicerr.Forbidden, "Default holds require the pusher or an administrator.", "Ask the run's pusher or an installation administrator to inspect, resume, release or read its patch."},
 		{publicerr.InvalidInput, "No hold matches the selected step.", "List the run's active holds and use a step name exactly as listed."},
 		{publicerr.InvalidTransition, "assistance not requested", "Start a new run with -o oberth.assist=1 before using hold actions."},
-		{publicerr.InvalidTransition, "failed run needs terminal resume", "Resume with the fix commit and no step, pod UID, hold generation or note."},
+		{publicerr.InvalidTransition, "failed run needs terminal resume", "Use the fix commit; omit step, from_step, pod UID, generation and note."},
 	}
 }
 func issueReadAlone(id int64) *publicerr.Error {

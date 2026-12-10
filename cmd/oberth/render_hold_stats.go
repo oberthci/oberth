@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,6 +91,9 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 		s += fmt.Sprintf("Arming/input refusals (recorded): %d\n", refusals)
 	}
 	if detail {
+		for _, step := range slices.Sorted(maps.Keys(c.ResumesByFromStep)) {
+			s += fmt.Sprintf("Resume from %s: %d\n", safeDisplay(step), c.ResumesByFromStep[step])
+		}
 		s += statsReasonRows("Refusal %s: %d\n", c.Refusals) + statsReasonRows("Abandon %s: %d\n", c.AbandonReasons)
 	}
 	s += fmt.Sprintf("Median pickup to resume: %s (%d resumes; %d unknown)\n", statsDuration(c.HoldToResumeSeconds), c.HoldToResumeSamples, c.HoldToResumeUnknown)

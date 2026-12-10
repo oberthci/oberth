@@ -29,6 +29,10 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	if q.Commit != "" {
 		return out, heldResumeRefusal("live resume does not accept commit", remedyHoldCommit)
 	}
+	if result, found, err := s.continueHeldResume(ctx, r, q); found || err != nil {
+		return result, err
+	}
+
 	r, err := s.c.Runs.Run(ctx, r.ID)
 	if err != nil {
 		return out, err
@@ -48,7 +52,8 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 		return out, err
 	}
 	attempt := heldResumeAttempt{service: s, actor: a.Identity, intent: heldResumeIntent(r, h, q.Note)}
-	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch})
+	attempt.intent.FromStep = q.FromStep
+	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{FromStep: q.FromStep, BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch})
 	out.Cycle = attempt.sequence
 	return out, attempt.result(ctx, holdLease{run: r, hold: h}, err)
 }
@@ -156,4 +161,17 @@ func runResumeRefusal(r stateport.Run, reason string) error {
 		return publicerr.New(publicerr.InvalidTransition, reason, model.HoldAbandonRemedy, nil)
 	}
 	return resumeRefusal(reason)
+}
+
+func (s *Service) continueHeldResume(ctx context.Context, r stateport.Run, q apicontract.RunResumeArgs) (apicontract.ResumeResult, bool, error) {
+	if q.FromStep == "" {
+		return apicontract.ResumeResult{}, false, nil
+	}
+	pending, ok := s.c.Holds.(interface {
+		ContinueResume(context.Context, stateport.Run, apicontract.RunResumeArgs) (apicontract.ResumeResult, bool, error)
+	})
+	if !ok {
+		return apicontract.ResumeResult{}, false, nil
+	}
+	return pending.ContinueResume(ctx, r, q)
 }

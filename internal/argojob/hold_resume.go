@@ -19,6 +19,7 @@ import (
 // HoldResumeRequest reserves a receipt ID before preparing one explicit dispatch.
 // BeforeDispatch records the intervention after all refusable preflight checks.
 type HoldResumeRequest struct {
+	FromStep       string
 	Binding        nativebinding.RunBinding
 	Hold           model.LiveHold
 	BeforeResume   func(context.Context) (string, error)
@@ -41,6 +42,9 @@ func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) error {
 	w, err := e.actionableHold(ctx, q.Binding, &q.Hold)
 	if err != nil {
 		return holdActionError(err)
+	}
+	if q.FromStep != "" {
+		return e.resumeFromStep(ctx, q, w)
 	}
 	return e.resumeHeld(ctx, q, w)
 }

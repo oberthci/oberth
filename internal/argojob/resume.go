@@ -70,7 +70,7 @@ func PlanResume(ctx context.Context, in ResumeInput) (ResumePlan, error) {
 	if err := sameLiveSpec(in.Sealed.Workflow, w); err != nil {
 		return ResumePlan{}, err
 	}
-	retried, names, err := formulateRetry(ctx, w)
+	retried, names, err := formulateRetry(ctx, w, "")
 	if err != nil {
 		return ResumePlan{}, err
 	}
@@ -167,14 +167,14 @@ func workflowTTL(w *wf.Workflow) (time.Duration, bool) {
 
 // formulateRetry is the product's only native retry call. Argo panics on a
 // decompress failure inside it; the panic refuses instead of ending the server.
-func formulateRetry(ctx context.Context, w *wf.Workflow) (out *wf.Workflow, pods []string, err error) {
+func formulateRetry(ctx context.Context, w *wf.Workflow, selector string) (out *wf.Workflow, pods []string, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			out, pods, err = nil, nil, resumeRefusal(ReasonResumeStart, fmt.Sprint("native retry: ", r))
 		}
 	}()
 	ctx = logging.WithLogger(ctx, retryLogger{})
-	out, pods, err = argoutil.FormulateRetryWorkflow(ctx, w.DeepCopy(), false, "", nil)
+	out, pods, err = argoutil.FormulateRetryWorkflow(ctx, w.DeepCopy(), selector != "", selector, nil)
 	if err != nil {
 		return nil, nil, resumeRefusal(ReasonResumeStart, "native retry: "+err.Error())
 	}

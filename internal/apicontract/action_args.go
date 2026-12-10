@@ -102,12 +102,13 @@ type PublicationListArgs struct {
 }
 
 type RunResumeArgs struct {
-	Note           string `json:"note,omitempty" desc:"Optional operator note for a live resume, labelled and bounded to 200 characters. Appears in the step log for all repository readers." sensitive:"false" position:"0"`
-	ID             string `json:"id,omitempty" required:"true" desc:"Select the failed run to resume." sensitive:"false" position:"1"`
-	Commit         string `json:"commit,omitempty" desc:"For a terminal failed run, select the full pushed fix commit at the branch head." sensitive:"false" position:"2"`
-	Step           string `json:"step,omitempty" desc:"Select the live held step to rerun in place." sensitive:"false" position:"0"`
-	PodUID         string `json:"pod_uid,omitempty" desc:"Use the live pod_uid returned by run_hold_list; omit for terminal retry." sensitive:"false" position:"0"`
-	HoldGeneration int64  `json:"hold_generation,omitempty" desc:"Use the live hold generation returned by run_hold_list; omit for terminal retry." min:"0" sensitive:"false" position:"0"`
+	FromStep       string `json:"from_step,omitempty" desc:"Live hold: armed upstream plan path to retry with dependants." sensitive:"false" position:"0"`
+	Note           string `json:"note,omitempty" desc:"Optional live-resume note, at most 200 characters; shown in the step log for all repository readers." sensitive:"false" position:"0"`
+	ID             string `json:"id,omitempty" required:"true" desc:"Run to resume." sensitive:"false" position:"1"`
+	Commit         string `json:"commit,omitempty" desc:"Terminal retry: full pushed fix commit at branch head." sensitive:"false" position:"2"`
+	Step           string `json:"step,omitempty" desc:"Live held step." sensitive:"false" position:"0"`
+	PodUID         string `json:"pod_uid,omitempty" desc:"Live pod_uid from run_hold_list; omit for terminal retry." sensitive:"false" position:"0"`
+	HoldGeneration int64  `json:"hold_generation,omitempty" desc:"Live generation from run_hold_list; omit for terminal retry." min:"0" sensitive:"false" position:"0"`
 }
 
 type ResumeResult struct {

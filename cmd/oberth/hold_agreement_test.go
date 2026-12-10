@@ -378,7 +378,7 @@ func checkPublicReleasedHoldActions(t *testing.T, f *heldStatusFixture, h model.
 
 func closedStageRefusal(stage string, resume bool) (string, string) {
 	if stage == "failed" && resume {
-		return "failed run needs terminal resume", "Resume with the fix commit and no step, pod UID, hold generation or note."
+		return "failed run needs terminal resume", "Use the fix commit; omit step, from_step, pod UID, generation and note."
 	}
 	if stage != "cached" {
 		return "no active hold", model.HoldGoneRemedy

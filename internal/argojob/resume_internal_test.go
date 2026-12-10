@@ -15,7 +15,7 @@ import (
 func TestNativeRetryPanicRefuses(t *testing.T) {
 	t.Parallel()
 	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run-1"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowFailed, CompressedNodes: "not compressed"}}
-	_, _, err := formulateRetry(t.Context(), w)
+	_, _, err := formulateRetry(t.Context(), w, "")
 	var p *publicerr.Error
 	if !errors.As(err, &p) || p.Reason() != ReasonResumeStart {
 		t.Fatal("panic not refused", err)

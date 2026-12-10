@@ -29,14 +29,15 @@ func (f *testMovingGit) Publish(ctx context.Context, p model.Publication) (gitpo
 }
 
 type testHolds struct {
-	PatchFunc  func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error)
-	ResumeFunc func(context.Context, stateport.Run, model.LiveHold, service.HoldResumption) error
-	mu         sync.Mutex
-	live       map[string][]model.LiveHold
-	Listing    func(context.Context, stateport.Run) ([]model.LiveHold, error)
-	Stop       func(context.Context, stateport.Run, model.LiveHold) error
-	Execute    func(context.Context, stateport.Run, model.LiveHold, apicontract.RunHoldExecArgs) (apicontract.ExecResult, error)
-	Preflight  func() error
+	ContinueFunc func(context.Context, stateport.Run, apicontract.RunResumeArgs) (apicontract.ResumeResult, bool, error)
+	PatchFunc    func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error)
+	ResumeFunc   func(context.Context, stateport.Run, model.LiveHold, service.HoldResumption) error
+	mu           sync.Mutex
+	live         map[string][]model.LiveHold
+	Listing      func(context.Context, stateport.Run) ([]model.LiveHold, error)
+	Stop         func(context.Context, stateport.Run, model.LiveHold) error
+	Execute      func(context.Context, stateport.Run, model.LiveHold, apicontract.RunHoldExecArgs) (apicontract.ExecResult, error)
+	Preflight    func() error
 }
 
 func (f *testHolds) setLive(id string, rows []model.LiveHold) {
@@ -130,4 +131,11 @@ func (f *testHolds) Resume(ctx context.Context, r stateport.Run, h model.LiveHol
 
 func (f *testHolds) Patch(ctx context.Context, r stateport.Run, q apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
 	return f.PatchFunc(ctx, r, q)
+}
+
+func (f *testHolds) ContinueResume(ctx context.Context, r stateport.Run, q apicontract.RunResumeArgs) (apicontract.ResumeResult, bool, error) {
+	if f.ContinueFunc == nil {
+		return apicontract.ResumeResult{}, false, nil
+	}
+	return f.ContinueFunc(ctx, r, q)
 }

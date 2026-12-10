@@ -30,6 +30,7 @@ type HoldAction struct {
 	HeldSince                         time.Time
 	TTLSeconds                        int64
 	RunID, Step, Kind, NodeID, PodUID string
+	FromStep                          string
 	RefusalReason                     string
 	Note                              string
 	Category                          string
@@ -41,13 +42,20 @@ type HoldAction struct {
 }
 
 func (q HoldAction) Valid() bool {
-	if q.RunID == "" || q.NodeID == "" || q.PodUID == "" || !q.validResumeLog() || !q.validRefusal() {
+	if q.RunID == "" || q.NodeID == "" || q.PodUID == "" || !q.validResumeLog() || !q.validFromStep() || !q.validRefusal() {
 		return false
 	}
 	if q.Kind == "offer" {
 		return q.validOffer()
 	}
 	return q.Kind == "cycle" && q.validCycleAction()
+}
+
+func (q HoldAction) validFromStep() bool {
+	if q.FromStep == "" {
+		return true
+	}
+	return q.Cycle != nil && (q.Cycle.Operation == "reserve" || q.Cycle.Operation == "resume") && utf8.ValidString(q.FromStep) && utf8.RuneCountInString(q.FromStep) <= 200 && strings.IndexFunc(q.FromStep, unicode.IsControl) < 0
 }
 
 // Offers reuse the indexed native identity in audits, without a cycle mutation.
@@ -103,6 +111,7 @@ type HoldAudit struct {
 	ID                                 int64     `json:"-"`
 	Actor                              string    `json:"-"`
 	Kind, Step, Reason, NodeID, PodUID string
+	FromStep                           string `json:",omitempty"`
 	RefusalReason                      string `json:",omitempty"`
 	Note                               string `json:",omitempty"`
 	Category                           string `json:",omitempty"`
@@ -114,5 +123,5 @@ type HoldAudit struct {
 
 func (q HoldAction) Audit(reason string) HoldAudit {
 	raw, _ := json.Marshal(q.Argv)
-	return HoldAudit{HeldSince: q.HeldSince, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
+	return HoldAudit{FromStep: q.FromStep, HeldSince: q.HeldSince, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
 }
