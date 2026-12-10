@@ -277,6 +277,8 @@ func TestNativeRechecksTargetAndCredentials(t *testing.T) {
 		p := startSSE(f, "/api/runs/12345678/containerlog/stream?node_id=node&container=main", "GET", "")
 		<-opened
 		<-f.clock.Started
+		// Ticker registration precedes the watcher's authorization baseline.
+		synctest.Wait()
 		c := admin()
 		c.Actor.Admin = false
 		f.auth.Set(c, nil)
