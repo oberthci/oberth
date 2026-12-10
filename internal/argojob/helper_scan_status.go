@@ -8,7 +8,7 @@ import "maps"
 func (o *holdOwner) publishStatusLocked(scanning bool) {
 	o.scanStatus.Store(&holdOwner{
 		runtime: holdRuntime{now: o.runtime.now}, config: o.config, generation: o.generation,
-		since: o.since, deadline: o.deadline, pausedAt: o.pausedAt,
+		since: o.since, deadline: o.deadline, pausedAt: o.pausedAt, pickedUp: o.pickedUp,
 		results: maps.Clone(o.results), originalExit: o.originalExit,
 		commandDuration: o.commandDuration, closed: o.closed,
 		closing: o.closing && !scanning, captured: o.captured, rerun: o.rerun,

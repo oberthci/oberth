@@ -42,6 +42,21 @@ func (o *holdOwner) receiptLocked(r holdRequest) holdFrame {
 }
 func (o *holdOwner) statusFrame(id string) holdFrame {
 	f := holdFrame{Generation: o.generation, OperationID: id, HeldSince: o.since, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.remainingLocked().Milliseconds()), TTLPaused: !o.pausedAt.IsZero(), OriginalExit: o.originalExit, CommandDurationMS: o.commandDuration.Milliseconds()}
+	f.ClockReason = "notice window"
+	if o.pickedUp {
+		f.ClockReason = "assist window"
+	}
+	if !o.pausedAt.IsZero() {
+		f.ClockReason = "sibling wait; 4h cap"
+	}
+	wall := o.runtime.now()
+	idleNow := wall
+	if !o.pausedAt.IsZero() {
+		idleNow = o.pausedAt
+	}
+	if o.remainingAtLocked(wall) < o.deadline.Sub(idleNow) {
+		f.ClockReason = "4h hold cap"
+	}
 	f.Checking = o.pendingRerun != nil && o.pendingRerun.OperationID == id && o.pendingRerun.Generation == o.generation
 	for _, result := range o.results {
 		f.Results = append(f.Results, result)
@@ -66,12 +81,13 @@ func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
 		f.Type, f.Reason = "refused", "hold generation changed"
 		return f
 	}
+	f = o.pickupLocked(r, f)
 	switch r.Op {
 	case "pause", "unpause":
 		o.waitLocked(r.Op == "pause")
 		f = o.statusFrame(r.OperationID)
 		fallthrough
-	case "status":
+	case "status", "pickup":
 		f.Type = "held"
 		if len(o.results) > 0 {
 			f.Reason = "fix command failed"

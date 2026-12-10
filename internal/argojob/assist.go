@@ -15,6 +15,7 @@ import (
 )
 
 const defaultHoldTTL = 30 * time.Minute
+const defaultHoldNoticeTTL = 5 * time.Minute
 
 func armHold(t *wf.Template, w *wf.Workflow, p nativebinding.Preparation, entry admissioncontract.PlanEntry) error {
 	if !p.Assist || !entry.HoldEligible {
@@ -35,9 +36,7 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	if main == nil {
 		return nil
 	}
-	if p.HoldTTL == 0 {
-		p.HoldTTL = defaultHoldTTL
-	}
+	p = holdDefaults(p)
 	if !holdConfigured(p) {
 		return limited()
 	}
@@ -50,6 +49,7 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	values := []core.EnvVar{
 		{Name: "OBERTH_HOLD_ATTEMPT", Value: attempt},
 		{Name: "OBERTH_HOLD_LIMIT", Value: limit},
+		{Name: "OBERTH_HOLD_NOTICE_TTL", Value: strconv.FormatInt(int64(p.HoldNoticeTTL/time.Second), 10)},
 		{Name: "OBERTH_HOLD_TTL", Value: strconv.FormatInt(int64(p.HoldTTL/time.Second), 10)},
 		{Name: "OBERTH_HOLD_POD_UID", ValueFrom: &core.EnvVarSource{FieldRef: &core.ObjectFieldSelector{FieldPath: "metadata.uid"}}},
 		{Name: "OBERTH_HOLD_PROTOCOL", Value: "3"},
@@ -71,8 +71,17 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: core.Container{Name: "oberth-hold-install", Image: p.HelperImage, Command: []string{"oberth", "internal-hold", "install", "--to", "/oberth-hold/bin"}, VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin"}}, SecurityContext: helperSecurityContext()}})
 	return configureHoldInputs(t, main)
 }
+func holdDefaults(p nativebinding.Preparation) nativebinding.Preparation {
+	if p.HoldTTL == 0 {
+		p.HoldTTL = defaultHoldTTL
+	}
+	if p.HoldNoticeTTL == 0 {
+		p.HoldNoticeTTL = defaultHoldNoticeTTL
+	}
+	return p
+}
 func holdConfigured(p nativebinding.Preparation) bool {
-	return p.HelperImage != "" && p.HoldTTL%time.Second == 0 && admissioncontract.ValidHoldTTL(int64(p.HoldTTL/time.Second))
+	return p.HoldNoticeTTL%time.Second == 0 && admissioncontract.ValidHoldTTL(int64(p.HoldNoticeTTL/time.Second)) && p.HelperImage != "" && p.HoldTTL%time.Second == 0 && admissioncontract.ValidHoldTTL(int64(p.HoldTTL/time.Second))
 }
 func canonicalHoldEnv(env []core.EnvVar, value core.EnvVar) []core.EnvVar {
 	out := env[:0]

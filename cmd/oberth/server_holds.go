@@ -15,6 +15,7 @@ import (
 )
 
 type holdNative interface {
+	PickupHold(context.Context, nativebinding.RunBinding, model.LiveHold) error
 	RunPatch(context.Context, nativebinding.RunBinding, assistpatch.ReadRequest) (assistpatch.PageResult, error)
 	HoldResume(context.Context, argojob.HoldResumeRequest) error
 	Find(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error)
@@ -61,4 +62,12 @@ func (h heldRuns) Resume(ctx context.Context, r stateport.Run, hold model.LiveHo
 		return err
 	}
 	return h.native.HoldResume(ctx, argojob.HoldResumeRequest{Binding: b, Hold: hold, BeforeResume: q.BeforeResume, BeforeDispatch: q.BeforeDispatch})
+}
+
+func (h heldRuns) Pickup(ctx context.Context, r stateport.Run, hold model.LiveHold) error {
+	b, err := h.binding(ctx, r)
+	if err != nil {
+		return err
+	}
+	return h.native.PickupHold(ctx, b, hold)
 }

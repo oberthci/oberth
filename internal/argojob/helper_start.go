@@ -48,7 +48,7 @@ type holdRuntime struct {
 }
 type holdConfig struct {
 	attempt, limit int64
-	ttl            time.Duration
+	ttl, notice    time.Duration
 	uid            string
 }
 
@@ -93,13 +93,23 @@ func (r holdRuntime) configuration() (holdConfig, error) {
 	if err != nil || c.limit < 0 {
 		return c, fmt.Errorf("invalid configuration")
 	}
-	ttl, err := strconv.ParseInt(r.env("OBERTH_HOLD_TTL"), 10, 64)
+	c.ttl, err = r.holdTTL("OBERTH_HOLD_TTL")
+	if err != nil {
+		return c, err
+	}
+	c.notice, err = r.holdTTL("OBERTH_HOLD_NOTICE_TTL")
 	c.uid = r.env("OBERTH_HOLD_POD_UID")
-	if err != nil || !admissioncontract.ValidHoldTTL(ttl) || c.uid == "" || r.env("OBERTH_HOLD_PROTOCOL") != "3" {
+	if err != nil || c.uid == "" || r.env("OBERTH_HOLD_PROTOCOL") != "3" {
 		return c, fmt.Errorf("invalid configuration")
 	}
-	c.ttl = time.Duration(ttl) * time.Second
 	return c, nil
+}
+func (r holdRuntime) holdTTL(key string) (time.Duration, error) {
+	seconds, err := strconv.ParseInt(r.env(key), 10, 64)
+	if err != nil || !admissioncontract.ValidHoldTTL(seconds) {
+		return 0, fmt.Errorf("invalid configuration")
+	}
+	return time.Duration(seconds) * time.Second, nil
 }
 func (r holdRuntime) claim() error {
 	info, err := os.Lstat(r.root)

@@ -501,12 +501,19 @@
           "maximum": 14400,
           "minimum": 60,
           "description": "Default-offer hold lifetime, at most ttl_seconds."
+        },
+        "notice_ttl_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14400,
+          "description": "Unpicked hold notice window; first pickup grants the assist TTL."
         }
       },
       "required": [
         "default_on",
         "ttl_seconds",
-        "default_ttl_seconds"
+        "default_ttl_seconds",
+        "notice_ttl_seconds"
       ]
     },
     "adminPublicKeySHA256": {

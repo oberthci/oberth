@@ -42,7 +42,7 @@ func TestAssistSchemaUsesSharedHoldTTLLimit(t *testing.T) {
 	if err := json.Unmarshal(ch.Schema, &schema); err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{"ttl_seconds", "default_ttl_seconds"} {
+	for _, field := range []string{"ttl_seconds", "default_ttl_seconds", "notice_ttl_seconds"} {
 		maximum := schema.Properties["assist"].Properties[field].Maximum
 		if maximum != int64(admissioncontract.MaxHoldTTL/time.Second) {
 			t.Errorf("assist.%s maximum = %d, want shared limit %s", field, maximum, admissioncontract.MaxHoldTTL)

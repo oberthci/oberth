@@ -1,0 +1,66 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/argojob"
+)
+
+func TestNoticeLogPickupAllTransports(t *testing.T) {
+	for _, transport := range []string{"CLI", "MCP", "HTTP"} {
+		t.Run(transport, func(t *testing.T) { checkNoticeLogPickup(t, transport) })
+	}
+}
+
+func checkNoticeLogPickup(t *testing.T, transport string) {
+	t.Helper()
+
+	f, pods, caller := heldLogReader(t)
+	pickups := 0
+	previous := pods.ExecFunc
+	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if len(q.Command) > 1 && q.Command[1] == "pickup" {
+			pickups++
+			_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"held","generation":1,"operation_id":"logs","heldSince":"2026-11-18T01:00:00Z","ttl":1800,"remaining_ms":1800000}`)
+			return err
+		}
+		return previous(ctx, q)
+	}
+	server := liveLogAPI(t, f.svc.Bindings())
+	// Ordinary observation/listing must leave the notice clock alone.
+	heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
+	if pickups != 0 {
+		t.Fatal("listing picked up hold")
+	}
+	switch transport {
+	case "CLI":
+		app, out, diagnostic := fixtureCaller(t, f.svc.Bindings(), caller)
+		app.config.Wait = func(context.Context, time.Duration) error { return context.DeadlineExceeded }
+		if code := app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--json"}); code != 0 {
+			t.Fatal(code, out.String(), diagnostic.String())
+		}
+	case "MCP":
+		raw := heldStatusTool(t, server, "run_logs", apicontract.RunLogsArgs{ID: f.run.ID, Step: "build", Tail: new(true)})
+		var result apicontract.LogResult
+		if err := json.Unmarshal(raw, &result); err != nil {
+			t.Fatal(err)
+		}
+	case "HTTP":
+		req := httptest.NewRequest("GET", "/api/runs/"+f.run.ID+"/logs?step=build&tail=true", nil)
+		req.Header.Set("Authorization", "Bearer valid")
+		reply := httptest.NewRecorder()
+		server.Handler().ServeHTTP(reply, req)
+		if reply.Code != 200 {
+			t.Fatal(reply.Code, reply.Body.String())
+		}
+	}
+	if pickups != 1 {
+		t.Fatalf("%s log pickup sent %d native pickups, want 1; diagnostics=%s", transport, pickups, f.errors.String())
+	}
+}

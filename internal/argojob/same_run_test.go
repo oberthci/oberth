@@ -180,6 +180,7 @@ func TestSameRunTwoHeldSteps(t *testing.T) {
 func TestAssistHoldDeadlineUnchanged(t *testing.T) {
 	f := fixLoopFixture(t)
 	first := loopGeneration(t, f, 1)
+	loopFrame(t, f, holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "pickup", Op: "pickup"})
 	timer := <-f.clock.timers
 	f.clock.advance(5 * time.Minute)
 	writeFix(t, f, 1)

@@ -14,7 +14,7 @@ import (
 )
 
 func validConfig() []byte {
-	return []byte(`{"installation":{"pod_defaults":true,"link_local_filter":true,"pod_security":"baseline","bundled_store":true,"https_node_port":30443,"ssh_node_port":30022,"source_image":"source:dev","controller_image":"controller:v4.0.15","executor_image":"executor:v4.0.15","store_image":"store:2.7.2","data_size":"10Gi","tmp_size":"2Gi","origins":{}},"version":1,"files":{"secret_store_ca":"/etc/oberth/store/ca.crt","secret_store_token":"/var/run/secrets/secretstore/token","ca_certificate":"/etc/oberth/ca/tls.crt","ca_private_key":"/etc/oberth/ca/tls.key","admin_public_key":"/etc/oberth/admin/admin.pub","admin_push_key":"/etc/oberth/admin/push.pub","ssh_host_key":"/etc/oberth/ssh/key","forge_key":"/etc/oberth/forge/key"},"namespace":"oberth","argo_namespace":"argo","pipeline_namespace":"pipelines","public":{"url":"https://oberth.local","ssh_port":2222},"listen":{"https":":8443","ssh":":2222","source":":8445","health":":8081"},"database_file":"/var/lib/oberth/oberth.db","protocol":{"schema_identity":"oberth-schema-v1","audit_domain":"oberth-audit-v2"},"secret_store":{"address":"https://store.local","audience":"installation-store-login","kv_mount":"kv","auth_mount":"kubernetes","writer_role":"writer"},"logs":{"run_limit_bytes":67108864,"retention_budget_bytes":2147483648},"schedules":{"max_entries":8},"assist":{"ttl_seconds":2400,"default_ttl_seconds":180,"default_on":true},"runtime":{}}`)
+	return []byte(`{"installation":{"pod_defaults":true,"link_local_filter":true,"pod_security":"baseline","bundled_store":true,"https_node_port":30443,"ssh_node_port":30022,"source_image":"source:dev","controller_image":"controller:v4.0.15","executor_image":"executor:v4.0.15","store_image":"store:2.7.2","data_size":"10Gi","tmp_size":"2Gi","origins":{}},"version":1,"files":{"secret_store_ca":"/etc/oberth/store/ca.crt","secret_store_token":"/var/run/secrets/secretstore/token","ca_certificate":"/etc/oberth/ca/tls.crt","ca_private_key":"/etc/oberth/ca/tls.key","admin_public_key":"/etc/oberth/admin/admin.pub","admin_push_key":"/etc/oberth/admin/push.pub","ssh_host_key":"/etc/oberth/ssh/key","forge_key":"/etc/oberth/forge/key"},"namespace":"oberth","argo_namespace":"argo","pipeline_namespace":"pipelines","public":{"url":"https://oberth.local","ssh_port":2222},"listen":{"https":":8443","ssh":":2222","source":":8445","health":":8081"},"database_file":"/var/lib/oberth/oberth.db","protocol":{"schema_identity":"oberth-schema-v1","audit_domain":"oberth-audit-v2"},"secret_store":{"address":"https://store.local","audience":"installation-store-login","kv_mount":"kv","auth_mount":"kubernetes","writer_role":"writer"},"logs":{"run_limit_bytes":67108864,"retention_budget_bytes":2147483648},"schedules":{"max_entries":8},"assist":{"notice_ttl_seconds":300,"ttl_seconds":2400,"default_ttl_seconds":180,"default_on":true},"runtime":{}}`)
 }
 
 func TestConfigReportsEveryProblem(t *testing.T) {
@@ -153,5 +153,20 @@ func TestDefaultAssistTTLConfigurationIsBoundedAndWired(t *testing.T) {
 	raw := configCase(t, func(c map[string]any) { delete(c["assist"].(map[string]any), "default_ttl_seconds") })
 	if _, err := decodeConfig(raw); err == nil {
 		t.Fatal("missing default hold TTL accepted")
+	}
+}
+
+func TestNoticeTTLConfigurationIsBoundedAndWired(t *testing.T) {
+	for _, value := range []any{1, 300, 14400, 0, -1, 14401, 1.5, "300"} {
+		raw := configCase(t, func(c map[string]any) { c["assist"].(map[string]any)["notice_ttl_seconds"] = value })
+		cfg, err := decodeConfig(raw)
+		seconds, integer := value.(int)
+		valid := integer && seconds >= 1 && seconds <= 14400
+		if (err == nil) != valid {
+			t.Fatal(value, err)
+		}
+		if valid && (&serverOwners{c: &composition{config: cfg}}).wiringDeps(t.Context()).Preparation.HoldNoticeTTL != timeDuration(seconds) {
+			t.Fatal("notice TTL not wired", value)
+		}
 	}
 }

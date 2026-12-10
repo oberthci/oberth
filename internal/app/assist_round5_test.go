@@ -151,3 +151,38 @@ func checkIneligibleRunNoNote(t *testing.T, kind string) {
 	}
 	assertNoAssistNote(t, run)
 }
+
+func TestNoticeDefaultOfferUsesNativeWindow(t *testing.T) {
+	f := newFixture(t)
+	useNativeAssist(t, f, true)
+	f.d.AssistDefault = true
+	f.d.AssistDefaultTTL = 1800 * time.Second
+	r := receive()
+	r.Source = f.source
+	if r.Updates[0].Request.Assist != nil {
+		t.Fatal("fixture explicitly opted into assistance")
+	}
+	s := f.new(t)
+	if _, err := s.Gate(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Deliver(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	run, err := f.runs.Run(t.Context(), "r1")
+	if err != nil || !run.Origin.AssistDefault {
+		t.Fatal("default offer not native", run.Origin, err)
+	}
+	assertHoldTTL(t, run, "1800")
+	for _, template := range run.Admission.Workflow.Spec.Templates {
+		if template.Container == nil {
+			continue
+		}
+		for _, env := range template.Container.Env {
+			if env.Name == "OBERTH_HOLD_NOTICE_TTL" && env.Value == "300" {
+				return
+			}
+		}
+	}
+	t.Fatal("default-on native hold did not receive short notice window")
+}

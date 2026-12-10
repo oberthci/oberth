@@ -84,7 +84,7 @@ func TestFrozenHoldScanFailureStatus(t *testing.T) {
 	r := holdRuntime{now: clock.Now, env: func(string) string { return "" }, quiesce: func(ctx context.Context) error {
 		return sweepHoldProcesses(ctx, func(context.Context) (string, error) { return "", syscall.EACCES })
 	}}
-	o := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute}, 7)
+	o := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute, notice: 20 * time.Minute}, 7)
 	defer o.close()
 	o.mu.Lock()
 	o.stopLocked()
@@ -126,7 +126,7 @@ func TestUnfrozenHoldScanFailureRetry(t *testing.T) {
 	r := holdRuntime{now: clock.Now, env: func(string) string { return "" }, quiesce: func(context.Context) error {
 		return holdProcessFailure("hold process scan unavailable", "permission denied")
 	}}
-	o := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute}, 7)
+	o := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute, notice: 20 * time.Minute}, 7)
 	defer o.close()
 	request := fixRequest(1, "resume")
 	_, refused, _, _ := o.admit(t.Context(), request)

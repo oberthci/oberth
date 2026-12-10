@@ -119,3 +119,27 @@ func (o *holdOwner) resumeExpiryTimer(timer <-chan time.Time) <-chan time.Time {
 	}
 	return o.expiryTimer()
 }
+
+// The first explicit pickup replaces notice time with the full assist budget.
+// A paused sibling wait preserves that budget; the original absolute cap stays.
+func (o *holdOwner) pickupLocked(r holdRequest, f holdFrame) holdFrame {
+	switch r.Op {
+	case "pickup", "exec", "rerun", "preview", "capture":
+	default:
+		return f
+	}
+	if o.pickedUp {
+		return f
+	}
+	o.pickedUp = true
+	now := o.runtime.now()
+	if !o.pausedAt.IsZero() {
+		now = o.pausedAt
+	}
+	o.deadline = now.Add(o.config.ttl)
+	select {
+	case o.deadlineChanged <- struct{}{}:
+	default:
+	}
+	return o.statusFrame(r.OperationID)
+}

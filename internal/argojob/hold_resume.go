@@ -283,6 +283,9 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 	}
 	in := ResumeInput{Sealed: r.Admission, Workflow: w, Pods: pods, Now: e.config.Now(), holdSnapshot: q.observed}
 	if left, _ := inPodDeadline(w, pods, *h, in.Now); left >= 0 {
+		if left < h.RemainingMS {
+			h.ClockReason = "native deadline"
+		}
 		h.RemainingMS = min(h.RemainingMS, left)
 		h.TTLSeconds = min(h.TTLSeconds, left/1000)
 	}

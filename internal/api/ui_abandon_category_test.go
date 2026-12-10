@@ -98,3 +98,13 @@ for(const label of ['Rerun','Promote']){
  assert(errors.length===0,'ordinary action raised an error');
 }`)
 }
+
+func TestUIHoldCountdownExplainsClock(t *testing.T) {
+	runUIActionContract(t, `
+for(const reason of ['notice window','assist window','sibling wait; 4h cap','4h hold cap','native deadline']){
+ const view=reset(),region=runActions(view,run,[],[{step:'build',remaining_ms:150001,clock_reason:reason}]);
+ const text=region.children.find(node=>node.tag==='span').children.join('');
+ assert(text.includes('151s left')&&text.includes(reason),'countdown lost its clock: '+text);
+ assert(calls.length===0,'listing picked up hold');
+}`)
+}

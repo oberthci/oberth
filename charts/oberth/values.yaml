@@ -61,6 +61,7 @@ schedules:
 assistEnabled: false
 assist:
   default_on: true
+  notice_ttl_seconds: 300
   ttl_seconds: 1800
   default_ttl_seconds: 1800
 adminPublicKeySHA256: ''

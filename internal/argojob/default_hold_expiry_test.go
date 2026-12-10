@@ -17,9 +17,13 @@ import (
 
 func TestDefaultAssistHoldExpiresAndFreesRunSlot(t *testing.T) {
 	ttl := shippedDefaultHoldTTL(t)
+	notice := int64(defaultHoldNoticeTTL / time.Second)
 	r, clock := testHoldRuntime(t)
 	originalEnv := r.env
 	r.env = func(key string) string {
+		if key == "OBERTH_HOLD_NOTICE_TTL" {
+			return strconv.FormatInt(notice, 10)
+		}
 		if key == "OBERTH_HOLD_TTL" {
 			return strconv.FormatInt(ttl, 10)
 		}
@@ -41,10 +45,10 @@ func TestDefaultAssistHoldExpiresAndFreesRunSlot(t *testing.T) {
 	timer := <-clock.timers
 	<-diagnostic.ready
 	_, next := sendHold(t, filepath.Join(r.root, "hold.sock"), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
-	if frame := finalHold(t, next); frame.Type != "held" || frame.TTL != ttl || clock.duration(timer) != time.Duration(ttl)*time.Second {
+	if frame := finalHold(t, next); frame.Type != "held" || frame.TTL != ttl || clock.duration(timer) != time.Duration(notice)*time.Second {
 		t.Fatal("default hold lost its bounded lifetime", frame, clock.duration(timer))
 	}
-	clock.advance(time.Duration(ttl-1) * time.Second)
+	clock.advance(time.Duration(notice-1) * time.Second)
 	select {
 	case code := <-ended:
 		t.Fatal("default hold expired early", code)

@@ -1,8 +1,8 @@
-# Hold qualifications and refusal details
+# Hold qualifications/refusals
 
-Source patches stale earlier and later-passing in-flight main-source checks: show passed before
+Source patches stale earlier/later in-flight main-source checks: show passed before
 patch / passed before patch; not predictive qualification. These checks did not validate the
-fix. Plans and lint/test names cannot certify safe replay. Empty changes and steps without
+fix. Plans/test names cannot certify replay. Empty changes and steps without
 main-source input add no stale passes; unresolved scopes are conservative. Later private
 checkouts get patches. Stale facts survive restarts and empty fixes and cannot predict RF.
 
@@ -25,10 +25,10 @@ offers pause idle TTL during sibling activity, capped at four hours from first f
 deadlines keep counting and allow arming. Holds need one second plus the observed command
 duration before the earliest native deadline; short budgets refuse with "native deadline too
 soon". Accepted reruns finish under native deadlines; failures after expiry end assistance.
-Waits, fixes and restarts never renew TTL or cap. Default offers use assist.default_ttl_seconds
-(shipped as 1800 seconds); explicit -o oberth.assist=1 uses assist.ttl_seconds (default 1800
-seconds). Read run_hold_list for remaining time and expiry. An idle hold occupies its Pod and
-run capacity. Refusal stats: "hold processes remain" means a complete nonempty scan; retry after
+Notice: assist.notice_ttl_seconds (300s), at most TTL. First exec, held-step logs, run_patch
+or resume grants assist.default_ttl_seconds (1800s) for default offers;
+assist.ttl_seconds (1800s) for -o oberth.assist=1. Later pickups/restarts never renew TTL/cap.
+run_hold_list: remaining time/clock reason. Holds use Pod/run capacity. Refusal stats: "hold processes remain" means a complete nonempty scan; retry after
 exit or abandon. "hold process scan unavailable" means an incomplete scan; retry, then check
 procfs if persistent. Consumed outputs.result, unresolved output paths and unsupported globals
 prevent arming; literal outputs.result text does not. Remaining secret routes refuse assistance.

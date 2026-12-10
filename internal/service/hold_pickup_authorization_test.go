@@ -6,8 +6,10 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	ports "github.com/oberthci/oberth/internal/service/contracttest"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func TestPickupRechecksExecAuthorizationBeforeWriting(t *testing.T) {
@@ -21,6 +23,10 @@ func TestPickupRechecksExecAuthorizationBeforeWriting(t *testing.T) {
 func checkPickupExecAuthority(t *testing.T, kind, change string) {
 	t.Helper()
 	f, _ := pickupReadFixture(t)
+	pickups := 0
+	holds := f.c.Holds.(ports.HoldExecFuncs)
+	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold) error { pickups++; return nil }
+	f.c.Holds = holds
 	changed := false
 	f.c.Authority = ports.AuthorityFuncs{CurrentFunc: f.store.Current, KeyPolicyFunc: func(ctx context.Context, a actor.Actor) (service.KeyPolicy, error) {
 		policy, err := f.store.KeyPolicy(ctx, a)
@@ -39,7 +45,7 @@ func checkPickupExecAuthority(t *testing.T, kind, change string) {
 	if !changed {
 		t.Fatal("authorization change was not exercised")
 	}
-	if f.store.Calls()["Assist"] != 0 {
+	if f.store.Calls()["Assist"] != 0 || pickups != 0 {
 		t.Fatal("caller without exec authority recorded pickup", f.store.Calls())
 	}
 	r, err := f.store.Run(t.Context(), runID)

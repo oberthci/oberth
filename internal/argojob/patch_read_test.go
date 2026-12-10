@@ -36,11 +36,11 @@ func TestAssistPatchReadDoesNotResume(t *testing.T) {
 		t.Fatal("preview lost edits", c)
 	}
 	owner.mu.Lock()
-	unchanged := owner.deadline.Equal(deadline) && reflect.DeepEqual(owner.snapshot, snapshot)
+	unchanged := owner.pickedUp && !owner.deadline.Before(deadline) && reflect.DeepEqual(owner.snapshot, snapshot)
 	owner.mu.Unlock()
 	assertPreviewOpen(t, owner)
 	if !unchanged {
-		t.Fatal("read changed hold")
+		t.Fatal("preview lost pickup or changed snapshot")
 	}
 	after, _ := f.runs.Run(t.Context(), h.RunID)
 	if !reflect.DeepEqual(before, after) || !reflect.DeepEqual(audits, f.runs.Audits()) {

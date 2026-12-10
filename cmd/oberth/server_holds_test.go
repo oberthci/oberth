@@ -135,3 +135,8 @@ func (p *holdNativeProbe) RunPatch(_ context.Context, b nativebinding.RunBinding
 	p.check(b, model.LiveHold{})
 	return assistpatch.PageResult{}, nil
 }
+
+func (p *holdNativeProbe) PickupHold(_ context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
+	p.check(b, h)
+	return nil
+}

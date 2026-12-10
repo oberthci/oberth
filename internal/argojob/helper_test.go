@@ -56,7 +56,7 @@ func testHoldRuntime(t *testing.T) (holdRuntime, *holdTestClock) {
 	}
 	clock := newHoldTestClock()
 	root := holdTempDir(t)
-	values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "1200", "OBERTH_HOLD_POD_UID": "uid", "OBERTH_HOLD_PROTOCOL": "3"}
+	values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "1200", "OBERTH_HOLD_NOTICE_TTL": "1200", "OBERTH_HOLD_POD_UID": "uid", "OBERTH_HOLD_PROTOCOL": "3"}
 	return holdRuntime{root: root, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, start: startInspection, env: func(key string) string { return values[key] }, now: clock.Now, after: clock.After, signals: make(chan os.Signal, 8), rerunPeer: func(net.Conn) bool { return true }}, clock
 }
 func testHoldOwner(t *testing.T) (*holdOwner, string, *holdTestClock) {
@@ -303,7 +303,7 @@ func TestBHelperInstallationAndStartup(t *testing.T) {
 }
 func checkHoldStartupConfiguration(t *testing.T, r holdRuntime, streams HoldIO) {
 	t.Helper()
-	for _, key := range []string{"OBERTH_HOLD_ATTEMPT", "OBERTH_HOLD_LIMIT", "OBERTH_HOLD_TTL", "OBERTH_HOLD_POD_UID", "OBERTH_HOLD_PROTOCOL"} {
+	for _, key := range []string{"OBERTH_HOLD_ATTEMPT", "OBERTH_HOLD_LIMIT", "OBERTH_HOLD_TTL", "OBERTH_HOLD_NOTICE_TTL", "OBERTH_HOLD_POD_UID", "OBERTH_HOLD_PROTOCOL"} {
 		broken := r
 		broken.env = func(k string) string {
 			if k == key {

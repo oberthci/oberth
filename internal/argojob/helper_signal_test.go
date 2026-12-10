@@ -38,7 +38,7 @@ func signalEntryProcess(t *testing.T, routine bool) (*exec.Cmd, io.WriteCloser, 
 	if routine {
 		mode = "1"
 	}
-	command.Env = append(os.Environ(), "OBERTH_REVIEW_CHILD=1", "OBERTH_REVIEW_ROUTINE="+mode, "OBERTH_REVIEW_ROOT="+root, "OBERTH_REVIEW_MARKER="+marker, "OBERTH_HOLD_ATTEMPT=0", "OBERTH_HOLD_LIMIT=0", "OBERTH_HOLD_TTL=1200", "OBERTH_HOLD_POD_UID=review-uid", "OBERTH_HOLD_PROTOCOL=3")
+	command.Env = append(os.Environ(), "OBERTH_REVIEW_CHILD=1", "OBERTH_REVIEW_ROUTINE="+mode, "OBERTH_REVIEW_ROOT="+root, "OBERTH_REVIEW_MARKER="+marker, "OBERTH_HOLD_ATTEMPT=0", "OBERTH_HOLD_LIMIT=0", "OBERTH_HOLD_TTL=1200", "OBERTH_HOLD_NOTICE_TTL=1200", "OBERTH_HOLD_POD_UID=review-uid", "OBERTH_HOLD_PROTOCOL=3")
 	stdin, err := command.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

@@ -70,6 +70,7 @@ type serverConfig struct {
 	} `json:"schedules"`
 	Assist struct {
 		TTLSeconds        int  `json:"ttl_seconds"`
+		NoticeTTLSeconds  int  `json:"notice_ttl_seconds"`
 		DefaultTTLSeconds int  `json:"default_ttl_seconds"`
 		DefaultOn         bool `json:"default_on"`
 	} `json:"assist"`
@@ -224,6 +225,7 @@ func (c serverConfig) problems() []string {
 		"logs.run_limit_bytes":        c.Logs.RunLimitBytes > 0,
 		"schedules.max_entries":       c.Schedules.MaxEntries >= 0 && c.Schedules.MaxEntries <= 256,
 		"assist.default_ttl_seconds":  c.Assist.DefaultTTLSeconds >= 60 && c.Assist.DefaultTTLSeconds <= c.Assist.TTLSeconds,
+		"assist.notice_ttl_seconds":   admissioncontract.ValidHoldTTL(int64(c.Assist.NoticeTTLSeconds)),
 		"assist.ttl_seconds":          admissioncontract.ValidHoldTTL(int64(c.Assist.TTLSeconds)), "runtime": len(c.Runtime) > 0 && c.Runtime[0] == '{',
 	} {
 		if !valid {

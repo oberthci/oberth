@@ -56,7 +56,7 @@ func holdSocketProcess(t *testing.T, role, command string) (*exec.Cmd, string, s
 	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHoldSocketLinuxProcess$", "-test.timeout=8s")
 	cmd.Env = append(os.Environ(), "OBERTH_HOLD_SOCKET_ROLE="+role, "OBERTH_HOLD_SOCKET_ROOT="+root, "OBERTH_HOLD_SOCKET_COMMAND="+command,
-		"OBERTH_HOLD_ATTEMPT=0", "OBERTH_HOLD_LIMIT=0", "OBERTH_HOLD_TTL=60", "OBERTH_HOLD_PROTOCOL=3", "OBERTH_HOLD_POD_UID="+uid, "GORACE=atexit_sleep_ms=0")
+		"OBERTH_HOLD_ATTEMPT=0", "OBERTH_HOLD_LIMIT=0", "OBERTH_HOLD_TTL=60", "OBERTH_HOLD_NOTICE_TTL=60", "OBERTH_HOLD_PROTOCOL=3", "OBERTH_HOLD_POD_UID="+uid, "GORACE=atexit_sleep_ms=0")
 	return cmd, uid, root
 }
 

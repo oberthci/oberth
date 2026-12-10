@@ -96,6 +96,7 @@ func (p LogsFuncs) Read(ctx context.Context, r stateport.Run, q apicontract.RunL
 func (p LogsFuncs) Purge(ctx context.Context, r stateport.Run) error { return p.PurgeFunc(ctx, r) }
 
 type HoldExecFuncs struct {
+	PickupFunc  func(context.Context, stateport.Run, model.LiveHold) error
 	PatchFunc   func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error)
 	ResumeFunc  func(context.Context, stateport.Run, model.LiveHold, service.HoldResumption) error
 	ListFunc    func(context.Context, stateport.Run) ([]model.LiveHold, error)
@@ -118,4 +119,11 @@ func (p HoldExecFuncs) Exec(ctx context.Context, r stateport.Run, h model.LiveHo
 
 func (p HoldExecFuncs) Resume(ctx context.Context, r stateport.Run, h model.LiveHold, q service.HoldResumption) error {
 	return p.ResumeFunc(ctx, r, h, q)
+}
+
+func (p HoldExecFuncs) Pickup(ctx context.Context, r stateport.Run, h model.LiveHold) error {
+	if p.PickupFunc != nil {
+		return p.PickupFunc(ctx, r, h)
+	}
+	return nil
 }

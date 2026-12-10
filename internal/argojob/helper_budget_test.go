@@ -26,7 +26,10 @@ func TestBRequestBudgetDurations(t *testing.T) {
 		{"start_exhausts_hold", time.Second, 2 * time.Second, 500, -time.Second},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			o, _, clock := testHoldOwner(t)
+			o, clock := noticeOwner(t, 1200, 300)
+			o.runtime.start = startInspection
+			// These request-budget cases start after the first pickup.
+			o.pickedUp = true
 			o.deadline = clock.Now().Add(test.remaining)
 			start := o.runtime.start
 			o.runtime.start = func(argv []string) (*inspection, error) {

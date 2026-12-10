@@ -145,7 +145,7 @@ func TestHoldNativeDeadlineCapsTTL(t *testing.T) {
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			h := checkListedHold(t, rows, "")
-			if h.RemainingMS != want {
+			if h.RemainingMS != want || kind != "hold" && h.ClockReason != "native deadline" {
 				t.Fatal("TTL exceeded the earliest deadline", h, want)
 			}
 			compositionOK(t, e.HoldResume(t.Context(), f.request))

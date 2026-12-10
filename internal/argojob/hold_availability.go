@@ -68,5 +68,8 @@ func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bo
 		e.config.Logger.Warn("hold clock update failed", "run", h.RunID, "node", h.NodeID, "pod", h.PodName, "error", waitErr, "valid_reply", ok)
 		return
 	}
+	if frame.RemainingMS <= h.RemainingMS {
+		h.ClockReason = frame.ClockReason
+	}
 	h.RemainingMS, h.TTLPaused = min(h.RemainingMS, frame.RemainingMS), frame.TTLPaused
 }

@@ -32,6 +32,7 @@ type LiveHold struct {
 	ReadinessError      error        `json:"-"`
 	Results             []HoldResult `json:"-"`
 	PodName             string       `json:"pod_name"`
+	ClockReason         string       `json:"clock_reason,omitempty"`
 	RemainingMS         int64        `json:"remaining_ms,omitempty"`
 	AvailabilityUnknown bool         `json:"availability_unknown,omitempty"`
 	Actionable          bool         `json:"actionable"`

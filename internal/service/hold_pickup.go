@@ -40,24 +40,47 @@ func (s *Service) pickUpHolds(ctx context.Context, a actor.Actor, r stateport.Ru
 }
 
 func (s *Service) pickUpLogHolds(ctx context.Context, a actor.Actor, r stateport.Run, q logcontract.Selector) error {
-	if q.NodeID == "" && !q.StepSet {
+	if q.NodeID == "" && !q.StepSet || !r.Origin.AssistRequested || terminal(r.Status) {
 		return nil
-	}
-	agent, err := s.agentHoldReader(ctx, a, r)
-	if err != nil || !agent {
-		return err
 	}
 	holds, err := s.liveHolds(ctx, r)
 	if err != nil {
 		return err
 	}
-	selected := []model.LiveHold{}
+	selected := selectedLogHolds(r, holds, q)
+	if len(selected) == 0 {
+		return nil
+	}
+	if err := s.pickUpHolds(ctx, a, r, selected); err != nil {
+		return err
+	}
+	return s.pickupReadHolds(ctx, a, r, selected)
+}
+
+func selectedLogHolds(r stateport.Run, holds []model.LiveHold, q logcontract.Selector) []model.LiveHold {
+	var selected []model.LiveHold
 	for _, h := range holds {
-		if q.NodeID == h.NodeID || q.NodeID == "" && q.StepSet && q.Step == h.Step {
+		if (q.NodeID == h.NodeID || q.NodeID == "" && q.StepSet && q.Step == h.Step) && h.State == "held" && !h.AvailabilityUnknown && selectedHoldBinding(r, h) {
 			selected = append(selected, h)
 		}
 	}
-	return s.recordHoldPickups(ctx, a, r, selected)
+	return selected
+}
+
+func (s *Service) pickupReadHolds(ctx context.Context, a actor.Actor, r stateport.Run, selected []model.LiveHold) error {
+	request, err := s.prepareHold(ctx, apicontract.Caller{Actor: a}, r.ID, "run_hold_exec")
+	if err != nil && publicerr.Classify(err).Code() == publicerr.Forbidden {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, h := range selected {
+		if err := s.c.Holds.Pickup(ctx, request.run, h); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // The native read supplies the generation. Existing cycles need no write gate.

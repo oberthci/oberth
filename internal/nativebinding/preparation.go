@@ -17,5 +17,6 @@ type Preparation struct {
 	// AssistOptional identifies a default offer, which may remain unarmed.
 	AssistOptional bool
 	HoldTTL        time.Duration
+	HoldNoticeTTL  time.Duration
 	HelperImage    string
 }

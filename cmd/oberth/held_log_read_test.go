@@ -54,7 +54,7 @@ func heldLogReader(t *testing.T) (*heldStatusFixture, *heldReadPods, apicontract
 	pods := &heldReadPods{liveLogPods: &liveLogPods{Pods: *f.config.Pods.(*argofake.Pods), text: "assertion failed\nheld failure tail\n"}}
 	pods.Object.Spec.Containers = []core.Container{{Name: "main"}}
 	f.config.Pods = pods
-	f.owner.native = argojob.New(f.config)
+	f = heldStatusFor(t, f.owner, f.config, f.run.ID)
 	f.observe(t)
 	f.owner.native = f.observed
 	p := pods.Object
@@ -95,7 +95,7 @@ func TestHeldLogTailAsPusher(t *testing.T) {
 			if tool {
 				args = []string{"tool", "run_logs", `{"id":"` + f.run.ID + `","step":"build","tail":true}`, "--json"}
 			}
-			if code := app.run(t.Context(), args); code != 0 || !strings.Contains(out.String(), "held failure tail") || execs != 0 || pods.Opens != 1 || !pods.closed {
+			if code := app.run(t.Context(), args); code != 0 || !strings.Contains(out.String(), "held failure tail") || execs != 1 || pods.Opens != 1 || !pods.closed {
 				t.Fatal("pusher could not read live held tail", code, out.String(), diagnostic.String(), execs, pods.Opens)
 			}
 		})
@@ -168,7 +168,7 @@ func TestHeldLogTailWholeRunIsFinite(t *testing.T) {
 	app, out, diagnostic := fixtureCaller(t, f.svc.Bindings(), caller)
 	waits := 0
 	app.config.Wait = func(context.Context, time.Duration) error { waits++; return context.DeadlineExceeded }
-	if code := app.run(t.Context(), []string{"log", f.run.ID, "--tail"}); code != 0 || waits != 0 || execs != 0 || pods.Opens != 1 || !pods.closed || strings.Count(out.String(), "held failure tail\n") != 1 {
-		t.Fatal("whole-run held tail did not remain a finite no-exec snapshot", code, waits, execs, pods.Opens, out.String(), diagnostic.String())
+	if code := app.run(t.Context(), []string{"log", f.run.ID, "--tail"}); code != 0 || waits != 0 || execs != 1 || pods.Opens != 1 || !pods.closed || strings.Count(out.String(), "held failure tail\n") != 1 {
+		t.Fatal("whole-run held tail did not remain a finite log snapshot", code, waits, execs, pods.Opens, out.String(), diagnostic.String())
 	}
 }

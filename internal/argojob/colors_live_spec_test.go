@@ -21,6 +21,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
+	core "k8s.io/api/core/v1"
 )
 
 // These fixtures are the Colors pipeline at 27126f630cec and the spec of
@@ -34,6 +35,21 @@ func colorsAdmission(t *testing.T) (*admissioncontract.PreparedAdmission, *wf.Wo
 	compositionOK(t, err)
 	live := &wf.Workflow{}
 	compositionOK(t, json.Unmarshal(raw, live))
+	// The captured helper spec predates the notice setting; keep its other fields.
+	for i := range live.Spec.Templates {
+		template := &live.Spec.Templates[i]
+		main := template.Container
+		if template.Script != nil {
+			main = &template.Script.Container
+		}
+		if main == nil {
+			continue
+		}
+		index := slices.IndexFunc(main.Env, func(v core.EnvVar) bool { return v.Name == "OBERTH_HOLD_TTL" })
+		if index >= 0 {
+			main.Env = slices.Insert(main.Env, index, core.EnvVar{Name: "OBERTH_HOLD_NOTICE_TTL", Value: "300"})
+		}
+	}
 	// The installed defaults include installer.defaultRunPriority in addition
 	// to the chart retention defaults.
 	defaults := renderedWorkflowDefaults(t)

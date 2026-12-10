@@ -98,7 +98,7 @@ func TestHoldPauseCannotReviveExpiredOwner(t *testing.T) {
 }
 
 func TestHoldWaitRequiresServerAndCurrentAttempt(t *testing.T) {
-	for _, op := range []string{"pause", "unpause"} {
+	for _, op := range []string{"pause", "unpause", "pickup"} {
 		t.Run(op, func(t *testing.T) {
 			for _, change := range []string{"peer", "UID", "generation", "closed"} {
 				t.Run(change, func(t *testing.T) { checkHoldClockFence(t, op, change) })

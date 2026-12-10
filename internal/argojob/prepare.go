@@ -57,9 +57,7 @@ func (e admission) transform(ctx context.Context, w *wf.Workflow, in admissionco
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if p.HoldTTL == 0 {
-		p.HoldTTL = defaultHoldTTL
-	}
+	p = holdDefaults(p)
 	if p.AssistOptional && (!holdConfigured(p) || e.config.Pods == nil) {
 		p.Assist = false
 	}
