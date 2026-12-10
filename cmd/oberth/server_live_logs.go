@@ -78,10 +78,13 @@ func (l serverLogs) heldTailSource(ctx context.Context, r stateport.Run, request
 	if !request.Filter.Tail {
 		return false, false
 	}
-	holds, _ := l.owner.native.LiveHolds(ctx, r)
+	holds, err := l.owner.native.LiveHolds(ctx, r)
 	for _, source := range entries {
 		if !liveLogEntry(source, request.Selector) {
 			continue
+		}
+		if err != nil {
+			return false, true
 		}
 		for _, hold := range holds {
 			if hold.NodeID == source.NodeID && hold.PodUID == source.PodUID && hold.Step == source.Step {

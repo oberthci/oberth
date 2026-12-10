@@ -13,8 +13,10 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
+	argofake "github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
@@ -70,11 +72,63 @@ func unknownHoldLogReader(t *testing.T, stored bool) (*heldStatusFixture, *heldR
 }
 
 func TestUnknownHoldTailTransports(t *testing.T) {
+	checkUnknownHoldTransports(t, false)
+}
+
+func TestUnknownHoldLookupFailureTransports(t *testing.T) {
+	checkUnknownHoldTransports(t, true)
+}
+
+func failUnknownHoldLookup(t *testing.T, f *heldStatusFixture, caller apicontract.Caller) {
+	t.Helper()
+	f.config.Cache.(*argofake.Cache).WorkflowObject = nil
+	f.config.Workflows.(*patchWorkflows).GetError = errors.New("private native API unavailable")
+	holds, lookupErr := f.owner.native.LiveHolds(t.Context(), f.run)
+	if lookupErr == nil || len(holds) != 0 {
+		t.Fatal("fixture must fail hold lookup without rows", holds, lookupErr)
+	}
+	get, err := f.svc.PrepareRunGet(t.Context(), caller, apicontract.RunGetArgs{ID: f.run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err := get(t.Context())
+	if err != nil || len(record.Steps) != 1 || record.Steps[0].Status != stepmodel.StepUnknown || record.Steps[0].DisplayReason != "hold state unknown" {
+		t.Fatal("fixture must expose unknown hold state", record, err)
+	}
+}
+
+func TestUnknownHoldLookupStaysWithSelectedTail(t *testing.T) {
+	f, _, caller := unknownHoldLogReader(t, true)
+	failUnknownHoldLookup(t, f, caller)
+	entries, err := f.owner.c.logs.Containers(t.Context(), f.run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"tail", "head", "other node", "other container"} {
+		request := logRequest(apicontract.RunLogsArgs{NodeID: "node", Container: "main", Tail: new(mode != "head")})
+		if mode == "other node" {
+			request.Selector.NodeID = "other"
+		}
+		if mode == "other container" {
+			request.Selector.Container = "wait"
+		}
+		held, unknown := (serverLogs{f.owner}).heldTailSource(t.Context(), f.run, request, entries)
+		if held || unknown != (mode == "tail") {
+			t.Fatal("hold lookup failure crossed the selected tail", mode, held, unknown)
+		}
+	}
+}
+
+func checkUnknownHoldTransports(t *testing.T, lookupFailure bool) {
+	t.Helper()
 	for _, stored := range []bool{false, true} {
 		name := map[bool]string{false: "empty", true: "stored"}[stored]
 		for _, transport := range []string{"CLI", "CLI whole run", "run_logs", "logs"} {
 			t.Run(name+"/"+transport, func(t *testing.T) {
 				f, _, caller := unknownHoldLogReader(t, stored)
+				if lookupFailure {
+					failUnknownHoldLookup(t, f, caller)
+				}
 				if strings.HasPrefix(transport, "CLI") {
 					f.checkUnknownHoldCLI(t, caller, stored, transport == "CLI whole run")
 					return
@@ -215,18 +269,30 @@ func checkUnknownLogFailure(t *testing.T, test unknownLogFailure) {
 }
 
 func TestUnknownHoldOtherReadsUnchanged(t *testing.T) {
+	checkUnknownHoldOtherReads(t, false)
+}
+
+func TestUnknownHoldLookupOtherReadsUnchanged(t *testing.T) {
+	checkUnknownHoldOtherReads(t, true)
+}
+
+func checkUnknownHoldOtherReads(t *testing.T, lookupFailure bool) {
+	t.Helper()
 	for _, stored := range []bool{false, true} {
 		for _, mode := range []string{"raw tail", "head", "captured cursor"} {
 			t.Run(map[bool]string{false: "empty", true: "stored"}[stored]+"/"+mode, func(t *testing.T) {
-				checkUnknownHoldOtherRead(t, stored, mode)
+				checkUnknownHoldOtherRead(t, stored, mode, lookupFailure)
 			})
 		}
 	}
 }
 
-func checkUnknownHoldOtherRead(t *testing.T, stored bool, mode string) {
+func checkUnknownHoldOtherRead(t *testing.T, stored bool, mode string, lookupFailure bool) {
 	t.Helper()
-	f, _, _ := unknownHoldLogReader(t, stored)
+	f, _, caller := unknownHoldLogReader(t, stored)
+	if lookupFailure {
+		failUnknownHoldLookup(t, f, caller)
+	}
 	q := apicontract.RunLogsArgs{ID: f.run.ID, Step: f.run.Admission.Plan.Entries[0].Path, NodeID: "node", Container: "main", Tail: new(mode != "head"), Raw: mode == "raw tail"}
 	if mode == "captured cursor" {
 		q.ByteOffset = new(int64(0))

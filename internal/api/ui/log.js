@@ -10,6 +10,7 @@ async function loadLog(view, path, args, regions, restart) {
   while (!signal.aborted) {
    if (document.hidden) await visibleLog(signal);
    if (signal.aborted) return;
+   let streaming = false;
    try {
     const step = view.logStep;
     if (args.step !== undefined && step?.status === "queued" && !step.attempts?.length && !step.logs?.length) return;
@@ -55,11 +56,12 @@ async function loadLog(view, path, args, regions, restart) {
     if (result.meta.copying || (result.meta.follow && args.byte_offset === undefined && !target)) { delay = 250; await waitRetry(250, signal); continue; }
     if (waiting) { await waitLogRetry(view, delay, signal); delay = Math.min(5000, delay * 2); continue; }
     if (!result.meta.follow || args.byte_offset !== undefined || !target) return;
+    streaming = true;
     await streamLog(path, target, {regions, signal, snapshot, generation: result.meta.follow_generation || 0});
     await waitRetry(readSpacing, signal);
    } catch (error) {
     if (signal.aborted) return;
-    if (!trouble(error) && !(args.step !== undefined && error.code === "not_found")) showError(error, regions.status);
+    if ((streaming || !trouble(error)) && !(args.step !== undefined && error.code === "not_found")) showError(error, regions.status);
     await waitRetry(error.retry || 5000, signal);
    }
   }

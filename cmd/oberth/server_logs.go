@@ -209,13 +209,19 @@ func (s serverStreams) OpenLog(ctx context.Context, c apicontract.Caller, q apic
 			continue
 		}
 		binding, found, err := s.owner.native.Find(ctx, r)
-		if err != nil {
-			return nil, err
-		}
-		if !found {
+		if err == nil && !found {
 			return s.owner.c.logs.OpenStream(ctx, r.ID, runlog.ReadRequest{Selector: runlog.Selector{NodeID: q.NodeID, Container: q.Container}})
 		}
-		return s.owner.native.OpenLog(ctx, binding, entry, q.Follow)
+		var source io.ReadCloser
+		if err == nil {
+			source, err = s.owner.native.OpenLog(ctx, binding, entry, q.Follow)
+		}
+		if err != nil && heldLogSource(r, runlog.Selector{NodeID: q.NodeID, Container: q.Container}, entries, false) {
+			failure := liveLogFailure(err)
+			// Native public causes must not join the HTTP diagnostic.
+			err = publicerr.New(failure.Code(), failure.Reason(), failure.Remedy(), errors.New(err.Error()))
+		}
+		return source, err
 	}
 	return s.owner.c.logs.OpenStream(ctx, r.ID, runlog.ReadRequest{Selector: runlog.Selector{NodeID: q.NodeID, Container: q.Container}})
 }
