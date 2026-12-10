@@ -396,9 +396,6 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 	defer func() { s.closeLogSource(request) }()
 	cursor := logCursor{followTail: tailSnapshot(request)}
 	for {
-		if cursor.offset == nil {
-			request.Tail = new(cursor.followTail)
-		}
 		logs, err := s.currentFollowPage(&request, &cursor)
 		if err != nil {
 			return stepmodel.RunSummary{}, err
@@ -419,9 +416,10 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 		if followingHeld(step, run, *logs) {
 			return run, s.finishHeldFollow(*logs, &cursor, run, step.Path)
 		}
-		if logOutputFinished(run, step.Path, logs.Meta) {
+		if logOutputFinished(run, step.Path, logs.Meta, runActive) {
 			return run, s.finishLogStep(*logs, &cursor, run, step.Path)
 		}
+		runActive = runActive && !logRunFinished(run)
 		if err := s.app.config.WaitFor(s.ctx, time.Second); err != nil {
 			return run, err
 		}

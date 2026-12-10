@@ -103,6 +103,9 @@ func (s *flowSession) closeLogSource(request apicontract.RunLogsArgs) {
 }
 
 func (s *flowSession) currentFollowPage(request *apicontract.RunLogsArgs, cursor *logCursor) (*apicontract.LogResult, error) {
+	if cursor.offset == nil {
+		request.Tail = new(cursor.followTail)
+	}
 	logs, err := s.currentLogPage(request, cursor)
 	if err == nil || request.SourceOffset == nil {
 		return logs, err

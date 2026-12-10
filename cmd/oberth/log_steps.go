@@ -143,8 +143,10 @@ func logContainerKey(logs apicontract.LogResult) string {
 	return selected.NodeID + "/" + selected.Container
 }
 
-func logOutputFinished(run stepmodel.RunSummary, path string, meta logcontract.Meta) bool {
-	return logStepFinished(run, path) && !meta.Copying && (!meta.Follow || logRunFinished(run) && meta.SourceUID == "")
+func logOutputFinished(run stepmodel.RunSummary, path string, meta logcontract.Meta, runWasActive bool) bool {
+	// A terminal status may override a live hint only after reading a page
+	// with completion already observed; an older page can miss the last append.
+	return logStepFinished(run, path) && !meta.Copying && (!meta.Follow || !runWasActive && logRunFinished(run) && meta.SourceUID == "")
 }
 
 func (s *flowSession) announceRunningLog(logs apicontract.LogResult, run stepmodel.RunSummary, path string, cursor *logCursor) error {
