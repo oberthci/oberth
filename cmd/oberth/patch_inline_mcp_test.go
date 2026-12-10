@@ -96,7 +96,7 @@ func inlinePatchMCP(t *testing.T, f *productionChain) (func(string, any) json.Ra
 	go func() {
 		err := client.Bridge(ctx, input, output, cfg)
 		// An early bridge exit fails the next call at once instead of blocking on an unread pipe.
-		exited := fmt.Errorf("MCP bridge exited: %v", err)
+		exited := fmt.Errorf("MCP bridge exited: %w", err)
 		_ = input.CloseWithError(exited)
 		_ = output.CloseWithError(exited)
 		done <- err
