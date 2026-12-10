@@ -85,7 +85,7 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 `server.runtime.issue_active_stale_after_seconds`.
 ## Issue work leases
 `OBERTH_AGENT` labels CLI/bridges; short host. MCP uses `agent`/`host` (default: caller).
-Owner + agent/host key leases; labels reusable within an owner, not access grants.
+Owner + agent/host key leases; labels reusable within an owner, not access grants. No timer.
 1h set leases renew per generation on holder writes/claims; review/waiting/close ends membership.
 Live leases fence work status/close/delete to holders; admins need reasons. Appends label authors.
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
@@ -93,7 +93,7 @@ Holder pushes after acquisition on `fix/<n>[-<n>...]-slug` link IDs; 8 scoped `-
 maps (`repo:branch` elsewhere). Queued/running/held/lock-waiting runs keep unended leases live.
 Idle bridges end after 1h; EOF/INT/TERM/HUP sends one best-effort close. Bounded generations survive
 restart; work after an end gets a new generation. Ended leases stay ended. Calls persist activity.
-Reads never write expiry; no timer/heartbeat. `issue.leased`/`issue.released`: leases; `issue.updated`:
+Reads never write expiry; no heartbeat. `issue.leased`/`issue.released`: leases; `issue.updated`:
 edits. Active stale >2h since end: `was <agent>, <age>`. `oberth issue list --working` /
 `issue_list {"working":true}`: agent/host, run/state/time left; `N moving · M agents`, Hide idle.
 ## Grants and secrets

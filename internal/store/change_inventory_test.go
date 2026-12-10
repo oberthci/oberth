@@ -23,7 +23,8 @@ BeginEvidence Cancel RotateCredential BeginPurge BeginArchivePurge FinishPurge M
 	// Archive generations and handoff identities are internal ownership facts.
 	// MarkArchiveUnknown changes retained-evidence availability and publishes a
 	// scoped hint; BeginArchivePurge uses the existing purge audit classifier.
-	silent := strings.Fields(`RetainSchedule PublishSchedule ForgetSchedule PruneSchedules InsertObservation SaveObservation ReopenArchive CommitArchive BeginArchiveTrim RecordArchiveRemoval saveArchiveRemoval SaveNativeTiming SaveNativeTimings pruneNativeTiming`)
+	// Session activity has no issue event or scoped wake; API observations read it directly.
+	silent := strings.Fields(`SaveIssueSession RetainSchedule PublishSchedule ForgetSchedule PruneSchedules InsertObservation SaveObservation ReopenArchive CommitArchive BeginArchiveTrim RecordArchiveRemoval saveArchiveRemoval SaveNativeTiming SaveNativeTimings pruneNativeTiming`)
 	known := make(map[string]bool)
 	for _, name := range append(public, silent...) {
 		known[name] = true

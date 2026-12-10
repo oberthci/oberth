@@ -87,7 +87,7 @@ func New(c Config) (*Server, error) {
 	shutdown, cancelShutdown := context.WithCancel(context.Background())
 	s := &Server{presence: agentPresence{started: c.Runtime.Now(), now: c.Runtime.Now}, config: c, mux: http.NewServeMux(), drain: make(chan struct{}), observers: shutdown, cancelObservers: cancelShutdown}
 
-	if c.IssueSessions != nil {
+	if !nilHandler(c.IssueSessions) {
 		s.presence.storage = c.IssueSessions
 		s.presence.sessions, err = c.IssueSessions.LoadIssueSessions(shutdown)
 		if err != nil {

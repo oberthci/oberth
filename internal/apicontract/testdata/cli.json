@@ -826,6 +826,16 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "agent",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "host",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "id",
         "Sensitive": false,
         "Position": 1,

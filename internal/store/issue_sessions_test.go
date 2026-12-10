@@ -105,3 +105,22 @@ func TestIssueSessionsBoundedReplacementIsAtomic(t *testing.T) {
 		t.Fatal("reclamation was not atomic", len(got))
 	}
 }
+
+func TestIssueSessionsDoNotPublishIssueChanges(t *testing.T) {
+	s := testStore(t)
+	watch := s.Subscribe(stateport.ChangeScope{All: true})
+	defer watch.Close()
+	before, err := s.Events(t.Context(), stateport.EventFilter{Limit: 10})
+	requireOK(t, err)
+	var auditBefore, auditAfter int
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit`).Scan(&auditBefore))
+	record := stateport.IssueSessionRecord{Ref: "generation", Credential: "credential", Last: testOptions().Clock()}
+	requireOK(t, s.SaveIssueSession(t.Context(), "bridge", record, nil))
+	assertHint(t, watch, false)
+	after, err := s.Events(t.Context(), stateport.EventFilter{Limit: 10})
+	requireOK(t, err)
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit`).Scan(&auditAfter))
+	if after.LatestID != before.LatestID || auditAfter != auditBefore {
+		t.Fatal("session activity manufactured issue history", before, after, auditBefore, auditAfter)
+	}
+}
