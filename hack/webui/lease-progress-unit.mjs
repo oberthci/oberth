@@ -5,18 +5,18 @@ const reads=[],box={URLSearchParams,Math,readIssuePage:async q=>{reads.push(q);r
 vm.createContext(box);
 vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8'),box);
 const tabs=JSON.parse(vm.runInContext('JSON.stringify(issueViews)',box));
-assert.deepEqual(tabs,[['all','All'],['moving','Working'],['review','Review'],['waiting','Blocked'],['stuck','Idle'],['close','Merged'],['closed','Closed']]);
-await box.readIssueView({view:'moving'},'moving',{aborted:false},0);
+assert.deepEqual(tabs,[['all','All'],['working','Working'],['review','Review'],['blocked','Blocked'],['idle','Idle'],['merged','Merged'],['closed','Closed']]);
+await box.readIssueView({view:'working'},'working',{aborted:false},0);
 assert.equal(reads.length,1,'In progress must use one bounded working read');
 assert.equal(reads[0].view,'working','In progress must select live leases');
 assert.equal(reads[0].work_status,null,'working leases need not have active work_status');
-assert.equal(box.issueViewCount({working:2,views:{working:2},active:0},'moving',0),2);
+assert.equal(box.issueViewCount({working:2,views:{working:2},active:0},'working',0),2);
 console.log('shipped issue tabs retain lease-backed In progress');
 
 // Metadata and lease rows start together; row-only replies cannot erase workspace data.
 function element(tag,attrs={}) {return {tag,attrs,children:[],style:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(){},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},get firstChild(){return this.children[0]}};}
 const source=name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
-const screen={URLSearchParams,upstreamURL:path=>path,main:element('main'),document:{createElement:element},location:{search:'?view=moving&hideIdle=false&returnView=all'},history:{replaceState(){}},
+const screen={URLSearchParams,upstreamURL:path=>path,main:element('main'),document:{createElement:element},location:{search:'?view=working&hideIdle=false&returnView=all'},history:{replaceState(){}},
  params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),replace:(n,c)=>n.replaceChildren(...c),get:async()=>({}),empty:()=>element('empty')};
 screen.statusInfo=()=>null;vm.createContext(screen);
 const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),screen);

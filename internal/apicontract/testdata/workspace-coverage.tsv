@@ -26,6 +26,6 @@ live work	IssueLock	run_id run_state run_live seconds_left	issue_get	-	issue get
 lease mapping	IssueLock	repos branches	issue_get	issue_lock	issue get	issue lock	authored extra run mappings; repository scope applies on writes and public reads
 lease end	IssueLock	ended_at	issue_get	-	issue get	-	explicit release timestamp or observed session end; no read-time writes
 session reference	IssueLock	lease_session	issue_get	-	issue get	-	private persisted correlation used by get liveness; schema omits it and public replies redact it
-view	Issue	view	issue_list	-	issue list	-	read-only workspace view over status, delivery and claims
+view	Issue	view	issue_get	-	issue get	-	read-only workspace view over status, delivery and claims
 blocked	Issue	waiting_reason waiting_detail	issue_get	issue_update	issue get	issue update	authored compact reason and separate detail; reason required when setting waiting
 migration	IssueLock	migrated	issue_get	-	issue get	-	legacy lock history; excluded from Idle until a new explicit claim

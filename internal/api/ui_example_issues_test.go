@@ -57,6 +57,9 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 			page, selected := apicontract.IssuePage{Issues: []model.Issue{}}, []model.Issue{}
 			for i := len(issues) - 1; i >= 0; i-- {
 				v := issues[i]
+				if q.View != "" {
+					v.View = v.WorkspaceView(browserNow())
+				}
 				if !strings.Contains(strings.ToLower(v.Title), strings.ToLower(q.Query)) {
 					continue
 				}

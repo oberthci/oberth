@@ -1,24 +1,23 @@
 "use strict";
 // Views compose today's disjoint status streams, in the API's issue-ID order.
 const issueViewDefinitions = {
- all: {title: "All", selector: "all"},
- moving: {title: "Working", selector: "working", statuses: ["active"]},
- review: {title: "Review", selector: "review", statuses: ["review"]},
- waiting: {title: "Blocked", selector: "blocked", statuses: ["waiting"]},
- stuck: {title: "Idle", selector: "idle"},
- close: {title: "Merged", selector: "merged", statuses: ["landed"]},
- closed: {title: "Closed", selector: "closed", state: "closed"}
+ all: {title: "All"},
+ working: {title: "Working", statuses: ["active"]},
+ review: {title: "Review", statuses: ["review"]},
+ blocked: {title: "Blocked", statuses: ["waiting"]},
+ idle: {title: "Idle"},
+ merged: {title: "Merged", statuses: ["landed"]},
+ closed: {title: "Closed", state: "closed"}
 };
 const issueViews = Object.entries(issueViewDefinitions).map(([key, spec]) => [key, spec.title]);
-function legacyIssueView(choice) {
- return choice.state === "closed" ? "closed" : choice.stale === "true" ? "stuck" : issueViews.find(([key]) => issueViewDefinitions[key].statuses?.includes(choice.work_status))?.[0];
+function issueFilterView(choice) {
+ return choice.state === "closed" ? "closed" : choice.stale === "true" ? "idle" : issueViews.find(([key]) => issueViewDefinitions[key].statuses?.includes(choice.work_status))?.[0];
 }
 function issueViewState(view) { return issueViewDefinitions[view].state || "open"; }
 function issueViewCount(counts = {}, view) {
- const spec = issueViewDefinitions[view];
  if (view === "all" || view === "closed") return counts[view === "all" ? "open" : "closed"] || 0;
- if (view === "close" && counts.landed === null) return null;
- return counts.views?.[spec.selector] || 0;
+ if (view === "merged" && counts.landed === null) return null;
+ return counts.views?.[view] || 0;
 }
 const issueViewTitle = view => issueViewDefinitions[view].title;
 function issueViewURL(choice, patch = {}) {
@@ -45,30 +44,25 @@ function issueViewTabs(page, choice) {
  return tabs;
 }
 
-function issuePageCursors(page) {
- return {...page, next_after: page.issues.length && page.offset > 0 ? page.issues[0].id : 0,
-  next_before: page.issues.length && page.offset + page.issues.length < page.total ? page.issues.at(-1).id : 0};
-}
 async function readIssueView(choice, view, signal) {
- const spec = issueViewDefinitions[view];
- return readIssuePage({...choice, view: spec.selector, state: issueViewState(view), work_status: null, stale: null, working: null, limit: 50}, signal);
+ return readIssuePage({...choice, view, state: issueViewState(view), work_status: null, stale: null, working: null, limit: 50}, signal);
 }
 // #2216 work lease integration point: extend these view columns when linked runs exist.
 function issueViewRow(issue, back, now, view) {
- if (view === "waiting") return h("a", {class:"row",href:"/issues/" + issue.id + back,"data-key":String(issue.id)},
+ if (view === "blocked") return h("a", {class:"row",href:"/issues/" + issue.id + back,"data-key":String(issue.id)},
   h("span",{class:"issue-id"},"#"+issue.id), h("span",{class:"issue-title"},h("span",{class:"title",title:issue.title},issue.title)),
   h("span",{class:"blocked-reason"},issue.waiting_reason || "no reason given"));
- if (!["moving", "stuck"].includes(view)) return issueRow(issue, back, now);
+ if (!["working", "idle"].includes(view)) return issueRow(issue, back, now);
  const who = issueWorker(issue, now);
  return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id)},
   h("span", {class: "issue-id"}, "#" + issue.id), h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title)),
   h("span", {class: "place", title: issue.repo || "-"}, issue.repo?.split("/").at(-1) || "-"),
-  view === "stuck" ? workChip("idle") : null, who,
-  view === "stuck" ? h("span", {class: "quiet-age", title: "Updated " + fullTime(issue.updated_at)}, "quiet ", time(issue.updated_at, {}, now)) : null);
+  view === "idle" ? workChip("idle") : null, who,
+  view === "idle" ? h("span", {class: "quiet-age", title: "Updated " + fullTime(issue.updated_at)}, "quiet ", time(issue.updated_at, {}, now)) : null);
 }
 function issueViewColumns(view) {
- return {waiting: [["#", "issue-id"], ["Issue", "issue-title"], ["Reason", "blocked-reason"]], moving: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Agent", "holder"]],
-  stuck: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Holder", "holder"], ["Quiet", "quiet-age"]]}[view]
+ return {blocked: [["#", "issue-id"], ["Issue", "issue-title"], ["Reason", "blocked-reason"]], working: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Agent", "holder"]],
+  idle: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Holder", "holder"], ["Quiet", "quiet-age"]]}[view]
   || [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Agent", "agent"], ["Account", "account"], ["Updated", "touched"]];
 }
 
@@ -78,7 +72,7 @@ function viewTabs(definitions, current, url, label, disableEmpty = true) {
   const disabled = disableEmpty && count === 0;
   const tab = h(disabled ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (disabled ? " none" : ""), href: disabled ? null : url(key),
    "aria-current": current === key ? "page" : null, "aria-disabled": disabled ? "true" : null}, title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
-  if (key === "stuck") { const info = statusInfo("idle"); if (info) tab.append(info); }
+  if (key === "idle") { const info = statusInfo("idle"); if (info) tab.append(info); }
   return tab;
  }));
 }

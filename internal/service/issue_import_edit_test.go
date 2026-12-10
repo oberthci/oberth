@@ -39,7 +39,7 @@ func checkImportEditBudget(t *testing.T, p *peopleFixture, appendText bool) {
 	projected := before.Clone()
 	projected.Revision++
 	projected.UpdatedAt = p.f.c.Now().UTC()
-	raw, err := json.Marshal(projected)
+	raw, err := json.Marshal(projected.Content())
 	if err != nil {
 		t.Fatal(err)
 	}

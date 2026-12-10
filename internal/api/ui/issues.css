@@ -132,14 +132,14 @@
 .ltab.all { margin-left: auto; border-left: 1px solid var(--line); }
 .lens-tabs[aria-label="Issue views"] .ltab.all { margin-left: 0; border-left: 0; }
 .ltab.none { color: var(--dim); }
-.ltab.moving b, .ms-count.moving { color: var(--accent); }
-.ltab.stuck b, .ms-count.stuck, .quiet-age { color: var(--running); }
-.ltab.close b, .ms-count.close { color: var(--landed); }
+.ltab.working b, .ms-count.working { color: var(--accent); }
+.ltab.idle b, .ms-count.idle, .quiet-age { color: var(--running); }
+.ltab.merged b, .ms-count.merged { color: var(--landed); }
 .list-panel .pages { margin: 0; padding: 10px 12px; border-top: 1px solid var(--line); }
 .issues .head { font-size: 11px; letter-spacing: 0; }
-.issues.lens-moving { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(100px, max-content); }
-.issues.lens-stuck { grid-template-columns: max-content minmax(0, 1fr) repeat(4, max-content); }
-.lens-moving .title { max-width: 64ch; }
+.issues.lens-working { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(100px, max-content); }
+.issues.lens-idle { grid-template-columns: max-content minmax(0, 1fr) repeat(4, max-content); }
+.lens-working .title { max-width: 64ch; }
 .holder { display: inline-flex; align-items: center; gap: 6px; max-width: 56ch; }
 .holder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .holder-host { min-width: 0; max-width: 32ch; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -164,8 +164,8 @@
  .list-panel .milestone-picker { display: block; margin: 8px 12px; max-width: calc(100% - 24px); }
 }
 @media (max-width: 760px) {
- .issues.lens-moving, .issues.lens-stuck { display: block; }
- .issues.lens-moving .row, .issues.lens-stuck .row { display: flex; }
+ .issues.lens-working, .issues.lens-idle { display: block; }
+ .issues.lens-working .row, .issues.lens-idle .row { display: flex; }
  .issues .place, .holder-host, .holder .vendor-glyph { display: none; }
  .holder { max-width: 12ch; font-size: 11px; flex: 0 1 auto; }
  .quiet-age { flex: none; font-size: 11px; }
@@ -173,7 +173,7 @@
  .group-count { font-size: 10px; }
  .unscope { margin-left: 6px; font-size: 10px; }
 }
-@media (max-width: 760px) { .issues:is(.lens-moving, .lens-stuck) .head { display: none; } }
+@media (max-width: 760px) { .issues:is(.lens-working, .lens-idle) .head { display: none; } }
 .ltab.none b { color: var(--dim); }
 .issues .group-count b { color: var(--fg); font-weight: 600; }
 
@@ -185,8 +185,8 @@
  .issues .row { column-gap: 8px; padding-inline: 8px; }
  .issues .row:not(.head) > .place { max-width: 6ch; }
  .issues .host { max-width: 5ch; }
- .issues.lens-moving { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, max-content); }
- /* The 280px sidebar cannot hold the agent count beside "Hide idle"; the moving view shows it in the tabs, as below 1100px. */
+ .issues.lens-working { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, max-content); }
+ /* The 280px sidebar cannot hold the agent count beside "Hide idle"; the working view shows it in the tabs, as below 1100px. */
  .workspace:has(.ms-title label) .ms-title .workspace-stat { display: none; }
  .workspace:has(.ms-title label) .lens-tabs .tab-agents { display: inline-flex; position: sticky; right: 0; z-index: 1; margin-left: auto; padding-inline: 8px; align-items: center; background: var(--panel); border-left: 1px solid var(--line); }
 }
@@ -198,13 +198,13 @@
 .issue-scope:not(:empty) { padding-block: 8px; }
 .issue-filter { display: inline-flex; gap: 4px; white-space: nowrap; }
 
-.issues.lens-waiting { grid-template-columns: max-content minmax(0, 1fr) max-content; }
+.issues.lens-blocked { grid-template-columns: max-content minmax(0, 1fr) max-content; }
 .blocked-reason { white-space: nowrap; font: 10px ui-monospace, monospace; margin-left: 6px; }
 @media (max-width: 760px) {
- .issues.lens-waiting { display: block; }
- .issues.lens-waiting .head { display: none; }
- .issues.lens-waiting .row { display: flex; gap: 4px; padding-inline: 4px; }
- .lens-waiting .issue-title { flex: 1 1 0; }
+ .issues.lens-blocked { display: block; }
+ .issues.lens-blocked .head { display: none; }
+ .issues.lens-blocked .row { display: flex; gap: 4px; padding-inline: 4px; }
+ .lens-blocked .issue-title { flex: 1 1 0; }
  .blocked-reason { flex: none; font-size: clamp(8px, 2.2vw, 10px); }
 }
 

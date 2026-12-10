@@ -11,12 +11,12 @@ export async function issueLease(client) {
  try {
   for(const width of [1920,1600,1280,820,430,360]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/issues?view=moving','.issues a.row');
+   await client.loaded('/issues?view=working','.issues a.row');
    const metrics=await client.evaluate(`(()=>{const row=document.querySelector('.issues a.row'),worker=row.querySelector('.holder');return {width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row')].map(r=>r.getBoundingClientRect().height),text:worker.textContent,title:worker.title,clipped:[...worker.children].filter(n=>n.tagName==='SPAN').some(n=>n.scrollWidth>n.clientWidth),online:document.querySelector('.workspace-stat').getAttribute('href')};})()`);
    check(!metrics.overflow&&metrics.rows.every(h=>h===37),'lease rows wrapped '+JSON.stringify(metrics));
    check(metrics.text.includes('lane-1@builder')&&metrics.title.includes('22222222abcdef')&&metrics.text.includes('held')&&metrics.text.includes('live run'),'lease fields missing '+JSON.stringify(metrics));
    if(width>=1280)check(!metrics.clipped,'desktop lease fields clipped '+JSON.stringify(metrics));
-   check(metrics.online.includes('view=moving'),'online link missing '+JSON.stringify(metrics));
+   check(metrics.online.includes('view=working'),'online link missing '+JSON.stringify(metrics));
    const filtered=await client.evaluate(`({rows:document.querySelectorAll('.issues a.row').length,sidebar:document.querySelector('.milestones').textContent,picker:document.querySelector('.milestone-picker').textContent,tab:document.querySelector('.ltab[aria-current="page"]')?.textContent,tabs:document.querySelectorAll('.ltab').length})`);
    check(filtered.rows===1&&filtered.tab==='Working1'&&filtered.tabs===7&&filtered.sidebar.includes('Live work')&&filtered.sidebar.includes('1 · 1 agents')&&!filtered.sidebar.includes('Idle work')&&!filtered.picker.includes('Idle work'),'working view wrong '+JSON.stringify(filtered));
    if([1600,430].includes(width)){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/lease-'+width+'.png',Buffer.from(shot.data,'base64'));}
@@ -41,7 +41,7 @@ async function leaseMilestoneWidth(client) {
  try {
   for(const width of [1440,1600]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/issues?view=moving','.ms-row');await client.evaluate('screen.reading');
+   await client.loaded('/issues?view=working','.ms-row');await client.evaluate('screen.reading');
    const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.ms-row')].map(row=>{const name=row.querySelector('.ms-name'),count=row.querySelector('.ms-count'),done=row.querySelector('.ms-done');return {name:name.textContent,available:name.clientWidth,needed:name.scrollWidth,height:row.getBoundingClientRect().height,space:getComputedStyle(count).whiteSpace,count:count.textContent,countFits:count.scrollWidth<=count.clientWidth,bar:!!row.querySelector('.done-bar .segment-landed')&&!!row.querySelector('.done-bar .segment-released'),tooltip:row.title,done:done.textContent};})})`);
    results.push({width,...geometry});
    await writeFile(client.artifacts+'/lease-milestone-width.json',JSON.stringify(results,null,2)+'\n');
@@ -49,7 +49,7 @@ async function leaseMilestoneWidth(client) {
    check(!geometry.overflow&&geometry.rows.every(r=>r.height===37&&r.space==='nowrap'&&r.countFits),'combined lease/delivery row must stay one line '+JSON.stringify(geometry));
    check(geometry.rows.filter(r=>/^G\d+$/.test(r.name)).every(r=>r.available>=r.needed),'even two/three-character milestone names must remain readable '+JSON.stringify(geometry));
    check(geometry.rows.every(r=>r.available>=r.needed),'lease column must leave fixture milestone names readable '+JSON.stringify(geometry));
-   check(geometry.rows.some(r=>r.bar&&r.tooltip.includes('landed')&&r.tooltip.includes('released')&&r.tooltip.includes('moving')&&r.tooltip.includes('agents')),'combined lease/delivery counts and segments must survive');
+   check(geometry.rows.some(r=>r.bar&&r.tooltip.includes('landed')&&r.tooltip.includes('released')&&r.tooltip.includes('working')&&r.tooltip.includes('agents')),'combined lease/delivery counts and segments must survive');
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }

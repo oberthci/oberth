@@ -78,7 +78,7 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
   ['run detail', box.runDetail(run), 4], ['repository', box.repoRow({repo: run.repo, latest_run: run, recent_runs: []}), 1],
   ['hold list', box.runActions({controller: {signal: {}}}, run, [], [{step: 'build', held_since: at, remaining_ms: 10000}]), 1],
   ['issue list', box.touched(issue, now), 1], ['stale issue', box.touched({...issue, stale: true}, now), 0],
-  ['stuck issue', box.issueViewRow({...issue, id: 1}, '', now, 'stuck'), 1],
+  ['idle issue', box.issueViewRow({...issue, id: 1}, '', now, 'idle'), 1],
   ['activity', h('div', {}, box.issueActivity(issue)), 1], ['imported source', box.importedSource(issue), 3] ];
  for (const [name, node, count] of scenes) await t.test(name, () => {
   const stamps = timestamps(node);

@@ -248,7 +248,7 @@ func checkShortenedExports(t *testing.T, p *peopleFixture, fixture exportedFixtu
 	}
 	for _, loss := range fixture.Shortened {
 		issue, history := readExportedHistory(t, p, loss.ID)
-		raw, err := json.Marshal(issue)
+		raw, err := json.Marshal(issue.Content())
 		if err != nil || len(raw) != loss.KeptBytes || loss.KeptBytes > model.IssueBytes || loss.OriginalBytes <= model.IssueBytes {
 			t.Fatal("exporter's complete issue measurement differs from product", loss.ID, len(raw), loss, err)
 		}

@@ -134,6 +134,8 @@ func checkBlockedIssue(t *testing.T, real bool) {
 	}
 	p.f.restart(t)
 	issue := createTask(t, p, "origin", "blocked work")
+	leaseStatus(t, p, workerCaller(), apicontract.IssueUpdateArgs{ID: issue.ID, WorkStatus: new("active")})
+	assertIssueReadView(t, p, issue.ID, "backlog")
 	rejectBlockedReasons(t, p, issue.ID)
 	call, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: issue.ID, WorkStatus: new("waiting"), WaitingReason: new("Needs owner input"), WaitingDetail: new("Longer detail belongs on the issue, separately from its row.")})
 	result, err := execute(t.Context(), call, err)
@@ -143,6 +145,7 @@ func checkBlockedIssue(t *testing.T, real bool) {
 	if result.Issue.WaitingReason != "Needs owner input" || result.Issue.WaitingDetail == "" {
 		t.Fatal(result)
 	}
+	assertIssueReadView(t, p, issue.ID, "blocked")
 	page, ids := listIssueIDs(t, p, apicontract.IssueListArgs{View: "blocked"})
 	if len(ids) != 1 || ids[0] != issue.ID || page.Counts.Views["blocked"] != 1 {
 		t.Fatal(page)
@@ -162,5 +165,22 @@ func rejectBlockedReasons(t *testing.T, p *peopleFixture, id int64) {
 		if _, err = execute(t.Context(), call, err); err == nil {
 			t.Fatal("blocked transition accepted missing or invalid reason")
 		}
+	}
+}
+
+func assertIssueReadView(t *testing.T, p *peopleFixture, id int64, want string) {
+	t.Helper()
+	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: id})
+	issue, err := execute(t.Context(), get, err)
+	if err != nil || issue.View != want {
+		t.Fatal("detail view differs", issue.View, want, err)
+	}
+	many, err := p.f.s.PrepareIssueGetMany(t.Context(), workerCaller(), apicontract.IssueGetManyArgs{IDs: []int64{id}})
+	page, err := execute(t.Context(), many, err)
+	if err != nil || len(page.Issues) != 1 {
+		t.Fatal(page, err)
+	}
+	if page.Issues[0].Issue == nil || page.Issues[0].Issue.View != want {
+		t.Fatal("get-many view differs", page)
 	}
 }

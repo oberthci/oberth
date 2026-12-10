@@ -191,6 +191,15 @@ func TestIssueReleaseRollbackAndStartup(t *testing.T) {
 	if independentHead(t, fresh.readers) != before {
 		t.Fatal("reconciliation writes after issues are closed")
 	}
+	now = now.Add(time.Hour)
+	_, err = fresh.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "new work after release", Upstream: "origin", Repo: repo.Canonical, Branch: "topic"})
+	requireOK(t, err)
+	writer, err := fresh.writer.BeginTx(t.Context(), nil)
+	requireOK(t, err)
+	defer func() { _ = writer.Rollback() }()
+	readOnly, err := Open(t.Context(), fresh.path, fresh.options)
+	requireOK(t, err)
+	requireOK(t, readOnly.Close())
 }
 
 func TestIssueReleaseReceiptBeforePromotionCloses(t *testing.T) {
@@ -215,5 +224,40 @@ func TestIssueReleaseReceiptBeforePromotionCloses(t *testing.T) {
 	requireOK(t, err)
 	if after.State != model.IssueClosed {
 		t.Fatal("late promotion did not close released issue")
+	}
+}
+
+func TestIssueExistingMigratedLeaseExcludedFromIdle(t *testing.T) {
+	s := testStore(t)
+	current := s.options.Clock().UTC()
+	now := current.Add(-12 * time.Hour)
+	s.options.Clock = func() time.Time { return now }
+	a := stateport.Action{Actor: "operator"}
+	old, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "migrated before this version", Upstream: "origin"})
+	requireOK(t, err)
+	native, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "native CLI without transport", Upstream: "origin"})
+	requireOK(t, err)
+	// Repeated five-minute renewals could retain an old acquisition for hours.
+	end := current.Add(-3 * time.Hour)
+	history := model.IssueLock{Owner: "old", Agent: "old", AcquiredAt: now, ExpiresAt: end, EndedAt: &end}
+	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,1,1)`, old.ID, encode(history))
+	requireOK(t, err)
+	now = current.Add(-4 * time.Hour)
+	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: native.ID, Owner: a.Actor}))
+	now = end
+	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: native.ID, Owner: a.Actor, Release: true}))
+	now = current
+	fresh, err := Open(t.Context(), s.path, s.options)
+	requireOK(t, err)
+	defer func() { requireOK(t, fresh.Close()) }()
+	migrated, err := fresh.Issue(t.Context(), old.ID)
+	requireOK(t, err)
+	if migrated.LastWorker == nil || !migrated.LastWorker.Migrated || migrated.Revision != old.Revision || !migrated.UpdatedAt.Equal(old.UpdatedAt) {
+		t.Fatal("existing migration was not marked without editing authored state", migrated)
+	}
+	page, err := fresh.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "idle", State: "open", Limit: 50})
+	requireOK(t, err)
+	if page.Total != 1 || page.Issues[0].ID != native.ID || page.Counts.Views["backlog"] != 1 {
+		t.Fatal("migration backfill hid a real CLI claim or counted legacy history", page)
 	}
 }

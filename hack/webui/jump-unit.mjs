@@ -30,11 +30,11 @@ test('short word prefixes use whitespace, slash and hyphen boundaries only',()=>
 });
 
 test('search switches to All and remembers the prior view across edits',()=>{
- view.jumpData.choice.view='moving';
+ view.jumpData.choice.view='working';
  for(const prior of [null,'waiting']) {
   view.jumpData.choice.query=prior?'old':null;view.jumpData.choice.returnView=prior;
   const q=new URL(options('flaky').at(-1).href,'http://test').searchParams;
-  assert.equal(q.get('view'),'all');assert.equal(q.get('returnView'),prior||'moving');
+  assert.equal(q.get('view'),'all');assert.equal(q.get('returnView'),prior||'working');
   assert.equal(q.has('state'),false);assert.equal(q.has('before'),false);assert.equal(q.get('repo'),'origin/team/api');
  }
  view.jumpData.choice.view='all';
@@ -53,7 +53,7 @@ test('exact numeric jump survives crowded milestones and labels',()=>{
 });
 
 test('jump milestone resets an active view and keeps filters',()=>{
- view.jumpData.choice.view='moving';
+ view.jumpData.choice.view='working';
  const q=new URL(options('G1').find(o=>o.kind==='milestone').href,'http://test').searchParams;
  assert.equal(q.get('view'),'all');assert.equal(q.get('milestone'),'3');assert.equal(q.has('before'),false);assert.equal(q.get('label'),'ready');
  view.jumpData.choice.view='all';

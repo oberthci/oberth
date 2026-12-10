@@ -97,8 +97,8 @@ export async function upstreams(client) {
   await evaluate(`document.querySelector('main input[type=checkbox]').click()`);
   await settled(`new URLSearchParams(location.search).get('archived')==='include'&&!!document.querySelector('.repos a.row')`);await audit();
   await client.loaded('/issues?view=all&upstreams=origin','.issues a.row');await audit();
-  await evaluate(`document.querySelector('.ltab.moving').click()`);
-  await settled(`new URLSearchParams(location.search).get('view')==='moving'&&!!document.querySelector('.issues a.row')`);await audit();
+  await evaluate(`document.querySelector('.ltab.working').click()`);
+  await settled(`new URLSearchParams(location.search).get('view')==='working'&&!!document.querySelector('.issues a.row')`);await audit();
   await evaluate(`document.querySelector('.ltab.all').click()`);
   await settled(`new URLSearchParams(location.search).get('view')==='all'&&!!document.querySelector('.issues a.row')`);
   await evaluate(`const search=document.querySelector('#header-jump input');search.focus();search.value='cache';search.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
@@ -229,12 +229,12 @@ export async function upstreams(client) {
     if(url.pathname!=='/api/issues')return originalBudgetFetch(path,options);
     window.budgetReads.issues++;
     const reply=await originalBudgetFetch(path,options),base=(await reply.json()).issues[0];
-    const choice=url.searchParams.get('upstreams'),names=choice===null||choice==='*'?null:choice.split(','),moving=new URLSearchParams(location.search).get('view')==='moving';
-    const all=Array.from({length:10000},(_,i)=>({...base,id:i+1,repo:(i%2?'mirror/tools/cli':'origin/team/api'),upstream:i%2?'mirror':'origin',state:i%3===0?'closed':'open',work_status:moving?'active':'todo',stale:false})).reverse().filter(issue=>names===null||names.includes(issue.upstream));
+    const choice=url.searchParams.get('upstreams'),names=choice===null||choice==='*'?null:choice.split(','),working=new URLSearchParams(location.search).get('view')==='working';
+    const all=Array.from({length:10000},(_,i)=>({...base,id:i+1,repo:(i%2?'mirror/tools/cli':'origin/team/api'),upstream:i%2?'mirror':'origin',state:i%3===0?'closed':'open',work_status:working?'active':'todo',stale:false})).reverse().filter(issue=>names===null||names.includes(issue.upstream));
     const open=all.filter(issue=>issue.state==='open').length,closed=all.length-open;
     const selected=all.filter(issue=>issue.state===(url.searchParams.get('state')||'open')&&(!url.searchParams.get('work_status')||issue.work_status===url.searchParams.get('work_status')));
     const before=Number(url.searchParams.get('before')),offset=before?selected.filter(issue=>issue.id>=before).length:0,issues=selected.slice(offset,offset+Number(url.searchParams.get('limit')||50));
-    return new Response(JSON.stringify({issues,counts:{open,closed,todo:moving?0:open,active:moving?open:0,waiting:0,review:0,stale:0},total:selected.length,offset,next_before:offset+issues.length<selected.length?issues.at(-1).id:0,next_after:offset?issues[0].id:0}));
+    return new Response(JSON.stringify({issues,counts:{open,closed,todo:working?0:open,active:working?open:0,waiting:0,review:0,stale:0},total:selected.length,offset,next_before:offset+issues.length<selected.length?issues.at(-1).id:0,next_after:offset?issues[0].id:0}));
    };`});
   try {
    let allReads,allRequests,allNextRequests,allStatusRequests;
@@ -256,10 +256,10 @@ export async function upstreams(client) {
     const status=await evaluate(`window.budgetReads`);
     if(selection==='*')allStatusRequests=status.total;
     check(status.counts===2&&status.runs===0&&status.total===allStatusRequests,'server overview did not use bounded aggregate reads without run history');
-    await ready('/issues?view=moving&upstreams='+encodeURIComponent(selection),'.pages .position');
-    const moving=await evaluate(`({...window.budgetReads,rows:document.querySelectorAll('.issues a.row').length,position:document.querySelector('.pages .position').textContent})`);
-    check(moving.issues>=1&&moving.issues<=2&&moving.rows===(selection===''?0:50),'In progress must use at most two bounded issue reads '+JSON.stringify(moving));
-    measurements.push({selection,issuePage:counts,nextPage:next,status,moving});
+    await ready('/issues?view=working&upstreams='+encodeURIComponent(selection),'.pages .position');
+    const working=await evaluate(`({...window.budgetReads,rows:document.querySelectorAll('.issues a.row').length,position:document.querySelector('.pages .position').textContent})`);
+    check(working.issues>=1&&working.issues<=2&&working.rows===(selection===''?0:50),'In progress must use at most two bounded issue reads '+JSON.stringify(working));
+    measurements.push({selection,issuePage:counts,nextPage:next,status,working});
    }
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
   await writeFile(client.artifacts+'/upstream-request-budget.json',JSON.stringify({issues:10000,measurements},null,2));

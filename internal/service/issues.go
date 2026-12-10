@@ -100,6 +100,7 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			rows := []model.Issue{withoutExpiredLock(v, now)}
 			s.observeDelivery(ctx, a, rows)
 			v = rows[0]
+			v.View = v.WorkspaceView(now)
 			v.Stale = windows.Stale(v, now)
 			if q.Activity != "" {
 				_ = s.issueActivity(ctx, a, &v, stateport.IssueActivityQuery{All: q.Activity == "all", Since: now.Add(-activity), Until: now})

@@ -1,7 +1,7 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('issue-views',[
- {name:'smart-default',file:'issue-views.js',from:'issueViewCount(counts, "moving", staleActive) ? "moving" : counts.stale ? "stuck" : "all"',to:'"all"',failure:'smart default or active exclusion failed'},
- {name:'merge-review',file:'issue-views.js',from:'const statuses = {close: ["landed", "released"], waiting: ["waiting", "review"]}[view];',to:'const statuses = {close: ["landed", "released"], waiting: ["waiting"]}[view];',failure:'view rows wrong waiting'},
+ {name:'smart-default',file:'issue-views.js',from:'issueViewCount(counts, "working", staleActive) ? "working" : counts.stale ? "idle" : "all"',to:'"all"',failure:'smart default or active exclusion failed'},
+ {name:'merge-review',file:'issue-views.js',from:'const statuses = {merged: ["landed", "released"], waiting: ["waiting", "review"]}[view];',to:'const statuses = {merged: ["landed", "released"], waiting: ["waiting"]}[view];',failure:'view rows wrong waiting'},
  {name:'exclude-stale',file:'issue-views.js',from:'issues = page.issues.filter(issue => !issue.stale);',to:'issues = page.issues;',failure:'smart default or active exclusion failed'},
  {name:'milestone-sort',file:'milestones.js',from:'(issueViewCount(b.counts, choice.view, staleCounts.get(b.id)) || 0) - (issueViewCount(a.counts, choice.view, staleCounts.get(a.id)) || 0)',to:'(issueViewCount(a.counts, choice.view, staleCounts.get(a.id)) || 0) - (issueViewCount(b.counts, choice.view, staleCounts.get(b.id)) || 0)',failure:'milestone work order wrong'},
  {name:'jump-natural-order',file:'jump.js',from:'a.label.localeCompare(b.label, "en", {numeric: true})',to:'a.label.localeCompare(b.label, "en")',failure:'natural jump order'},

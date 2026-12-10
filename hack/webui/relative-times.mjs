@@ -12,7 +12,7 @@ export async function relativeTimes(client) {
    await client.cdp('Emulation.setDeviceMetricsOverride', {width, height: 1000, deviceScaleFactor: 1, mobile: false});
    for (const [page, path, selector] of [['runs', '/runs?view=all', '.runs a.row'],
     ['run', '/runs/22222222', '.run-fact time'], ['issues', '/issues?view=all', '.issues a.row'],
-    ['stuck', '/issues?view=stuck', '.issues a.row'], ['activity', '/issues/12154', '.issue-events time']]) {
+    ['idle', '/issues?view=idle', '.issues a.row'], ['activity', '/issues/12154', '.issue-events time']]) {
     await client.loaded(path, selector);
     for (const theme of ['dark', 'light']) {
      const metrics = await client.evaluate(`(() => {

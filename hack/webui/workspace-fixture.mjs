@@ -30,9 +30,9 @@ export function workspaceInjection(fixture) {
  return `const workspaceData=${JSON.stringify(fixture)}, workspaceFetch=fetch;
  window.fetch=async(path,options)=>{
   const url=new URL(path,location.href),q=url.searchParams;
-  if(url.pathname.startsWith('/api/issues/'))return new Response(JSON.stringify(workspaceData.issues.find(issue=>String(issue.id)===url.pathname.split('/').at(-1))));
-  if(url.pathname!=='/api/issues')return workspaceFetch(path,options);
   const classify=${fixtureIssueView.toString()};
+  if(url.pathname.startsWith('/api/issues/')){const issue=workspaceData.issues.find(issue=>String(issue.id)===url.pathname.split('/').at(-1));return new Response(JSON.stringify(issue?{...issue,view:classify(issue)}:issue));}
+  if(url.pathname!=='/api/issues')return workspaceFetch(path,options);
   const data=workspaceData,inMilestone=(issue,id)=>issue.milestone===id||data.milestones.find(m=>m.id===issue.milestone)?.milestone===id;
   for(const issue of data.issues)issue.view=classify(issue);
   const viewCounts=rows=>rows.reduce((c,i)=>{const key=classify(i);c[key]=(c[key]||0)+1;return c;},{});

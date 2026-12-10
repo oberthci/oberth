@@ -1,6 +1,6 @@
 import {runControls} from './removal-controls.mjs';
 const controls=[
- {name:'default',file:'issues.js',from:'? choice.view : filteredView, initialState',to:'? choice.view : filteredView || "moving", initialState',failure:'default landing must show all open issues'},
+ {name:'default',file:'issues.js',from:'? choice.view : filteredView, initialState',to:'? choice.view : filteredView || "working", initialState',failure:'default landing must show all open issues'},
  {name:'tab-order',file:'issue-views.js',from:'const issueViews = Object.entries(issueViewDefinitions).map(([key, spec]) => [key, spec.title]);',to:'const issueViews = Object.entries(issueViewDefinitions).map(([key, spec]) => [key, spec.title]); issueViews.push(issueViews.shift());',failure:'All must be the first leftmost tab'},
  {name:'tab-position',file:'issues.css',from:'.lens-tabs[aria-label="Issue views"] .ltab.all { margin-left: 0; border-left: 0; }',to:'',failure:'All must be the first leftmost tab'},
  {name:'both-states',file:'issue-views.js',from:'view === "all" && choice.milestone ? "all"',to:'false ? "all"',failure:'milestone All must contain all 27 open and closed issues'},

@@ -34,19 +34,19 @@ export async function issueRefresh(client) {
   await client.evaluate('screen.reading');
  });
  try {
-  for(const view of ['moving','stuck','close','waiting','review','all','closed'])for(const scope of ['', '&milestone=7'])for(let refresh=0;refresh<2;refresh++) {
+  for(const view of ['working','idle','merged','blocked','review','all','closed'])for(const scope of ['', '&milestone=7'])for(let refresh=0;refresh<2;refresh++) {
    const start=performance.now();await load('/issues?view='+view+scope,'.lens-tabs [aria-current="page"]');await client.evaluate('screen.reading');
    results.push({view,scope,refresh,wallMs:Math.round(performance.now()-start),...await client.evaluate(`({requests:issueReads.length,workspace:issueReads.filter(r=>r.q.workspace==='true').length,rounds:issueRound,simulatedMs:issueRound*250,reads:issueReads})`)});
   }
   await writeFile(client.artifacts+'/issue-refresh-budget.json',JSON.stringify(results,null,2)+'\n');
-  const expected={moving:2,stuck:2,close:2,waiting:2,review:2,all:1,closed:1};
+  const expected={working:2,idle:2,merged:2,blocked:2,review:2,all:1,closed:1};
   for(const result of results){
    check(result.workspace===1,'refresh workspace aggregate budget '+JSON.stringify(result));
    check(result.rounds<=1,'refresh sequential round-trip budget '+JSON.stringify(result));
    check(result.requests===expected[result.view],'refresh fixed request count '+JSON.stringify(result));
    check(result.simulatedMs<=1000,'refresh simulated wall-time budget '+JSON.stringify(result));
   }
-  await load('/issues?view=moving','.ms-row');
+  await load('/issues?view=working','.ms-row');
   await client.evaluate('window.plainDone=false;window.plainStart=issueReads.length;window.plainRound=issueRound;refresh(screen).then(()=>window.plainDone=true);void 0');
   while(!await client.evaluate(`(()=>{if(issuePending.length&&issuePending.every(p=>p.deliver)){issueRound++;issuePending.splice(0).forEach(p=>p.deliver());}return plainDone;})()`)){}
   const plain=await client.evaluate(`({reads:issueReads.slice(plainStart),rounds:issueRound-plainRound})`);
@@ -54,14 +54,14 @@ export async function issueRefresh(client) {
   await writeFile(client.artifacts+'/issue-refresh-plain.json',JSON.stringify(plain,null,2)+'\n');
   const cursors=[];
   for(const cursor of ['before=999','after=990'])for(const scope of ['', '&milestone=7']) {
-   await load('/issues?view=moving&'+cursor+scope,'.lens-tabs [aria-current="page"]');await client.evaluate('screen.reading');
+   await load('/issues?view=working&'+cursor+scope,'.lens-tabs [aria-current="page"]');await client.evaluate('screen.reading');
    cursors.push({cursor,scope,...await client.evaluate(`({requests:issueReads.length,workspace:issueReads.filter(r=>r.q.workspace==='true').length,rounds:issueRound,reads:issueReads})`)});
   }
   await writeFile(client.artifacts+'/issue-refresh-cursors.json',JSON.stringify(cursors,null,2)+'\n');
   for(const result of cursors)check(result.workspace===1&&result.requests===2&&result.rounds<=1,'cursor refresh round-trip budget '+JSON.stringify(result));
   // Metadata disappears from row-only replies. Counts, sidebar and jump must retain the first read.
-  await load('/issues?view=moving','.ms-row');
-  check(await client.evaluate(`document.querySelector('.ms-row').firstChild.textContent==='Other work'&&document.querySelector('.ltab.all b').textContent==='425'&&document.querySelector('.ltab.moving b').textContent==='425'`),'refresh lost initial workspace or counts');
+  await load('/issues?view=working','.ms-row');
+  check(await client.evaluate(`document.querySelector('.ms-row').firstChild.textContent==='Other work'&&document.querySelector('.ltab.all b').textContent==='425'&&document.querySelector('.ltab.working b').textContent==='425'`),'refresh lost initial workspace or counts');
   await load('/issues/1000','.issue h1');await client.evaluate('screen.reading');
   check(await client.evaluate(`issueReads.length===1&&issueReads[0].q.workspace==='true'&&document.querySelector('.issue-detail-workspace aside').textContent.includes('G1')`),'issue detail must retain its workspace read');
   for(const width of [1440,1100,400])for(const palette of ['dark','light']) {

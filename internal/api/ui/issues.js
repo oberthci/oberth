@@ -67,7 +67,7 @@ function issuesScreen(view, id) {
  view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
-  const filteredView = legacyIssueView(choice);
+  const filteredView = issueFilterView(choice);
   const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : filteredView, initialState = issueViewState(requested || "all", choice);
   const initialRead = readIssuePage({...choice, view: "all", state: initialState, work_status: null, stale: null, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, signal, true);
   const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, signal) : null;
@@ -91,7 +91,7 @@ function issuesScreen(view, id) {
   region.className = "issues lens-" + choice.view;
   replace(region, [h("div", {class: "row head", "aria-hidden": "true"}, issueViewColumns(choice.view).map(([text, name]) => h("span", {class: "column-heading " + name}, text))),
    ...groupIssues(page, now, choice),
-   ...(!page.issues.length ? [empty(choice.view === "moving" ? ["No issues are working here. Agents show up as soon as they take an issue."] : ["No issues here."])] : [])]);
+   ...(!page.issues.length ? [empty(choice.view === "working" ? ["No issues are working here. Agents show up as soon as they take an issue."] : ["No issues here."])] : [])]);
  };
 }
 function issueScreen(view, id) {

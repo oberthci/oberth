@@ -59,9 +59,9 @@ export async function issueR2(client, only) {
      check(width===1440?m.nav.x===250:width===1100?m.header.height<=49:m.header.height<=101,'P3 header geometry '+JSON.stringify(m));
      await type('wo');check(await client.evaluate(`document.querySelector('.jump-label mark')?.textContent.toLowerCase()==='wo'&&getComputedStyle(document.querySelector('.jump-option')).backgroundColor!==getComputedStyle(document.querySelector('.list-panel')).backgroundColor`),'P3 jump highlighting');
      await shot(`r2-jump-${width}-${palette}`);await key('Escape');
-     await load('/issues?view=moving');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+     await load('/issues?view=working');await client.evaluate(`theme(${JSON.stringify(palette)})`);
      if(width>=1100)check(await client.evaluate(`[...document.querySelectorAll('.holder-host')].filter(n=>n.checkVisibility()).every(n=>n.scrollWidth<=n.clientWidth)`),'P3 short host clipped');
-     await shot(`r2-moving-${width}-${palette}`);
+     await shot(`r2-working-${width}-${palette}`);
     }
     results.layout.push({palette,...m});
    }

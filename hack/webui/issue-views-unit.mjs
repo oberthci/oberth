@@ -17,7 +17,7 @@ test('viewTabs is the sole owner of tab strip rendering across UI assets',async(
 test('shared tabs preserve zero, unknown, omitted counts, tones and reachable empty detail',()=>{
  const tabsBox={h:(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)}),number:String};
  vm.createContext(tabsBox);vm.runInContext(box.viewTabs.toString(),tabsBox);
- const defs=[['empty','Empty',0,'stuck'],['known','Known',12,'close'],['unknown','Unknown',null],['description','Description']];
+ const defs=[['empty','Empty',0,'idle'],['known','Known',12,'merged'],['unknown','Unknown',null],['description','Description']];
  for(const disableEmpty of [true,false]){
   const calls=[],tabs=tabsBox.viewTabs(defs,'empty',key=>{calls.push(key);return '/tabs?view='+key;},'Views',disableEmpty);
   assert.equal(tabs.attrs.role,'navigation');assert.equal(tabs.attrs['aria-label'],'Views');
@@ -42,7 +42,7 @@ function reader(rows) {
  };
 }
 test('each view delegates one stream and preserves paging in both directions',async()=>{
- for(const [key,selector] of [['moving','working'],['review','review'],['waiting','blocked'],['stuck','idle'],['close','merged']]){
+ for(const [key,selector] of [['working','working'],['review','review'],['blocked','blocked'],['idle','idle'],['merged','merged']]){
   const rows=Array.from({length:137},(_,k)=>({id:900-k,state:'open',view:selector}));
   box.readIssuePage=reader(rows);const pages=[];let before;
   do{const p=await box.readIssueView({before},key);pages.push(p);before=p.next_before;}while(before);
@@ -51,8 +51,8 @@ test('each view delegates one stream and preserves paging in both directions',as
  }
 });
 test('All always counts and reads open issues, including in a milestone',async()=>{
- assert.equal(box.issueViewCount({views:{working:4}},'moving'),4);
- assert.equal(box.issueViewCount({landed:null},'close'),null);
+ assert.equal(box.issueViewCount({views:{working:4}},'working'),4);
+ assert.equal(box.issueViewCount({landed:null},'merged'),null);
  for(const choice of [{},{milestone:'7'},{unassigned:'true'}]){
   assert.equal(box.issueViewState('all',choice),'open');
   assert.equal(box.issueViewCount({open:24,closed:3},'all',choice),24);
@@ -66,8 +66,8 @@ test('zero view counts are disabled text and positive tabs keep explicit view li
  box.statusInfo=word=>box.h('button',{},word);
  box.number=value=>String(value||0);
  box.params=values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString();
- const controls=box.issueViewTabs({counts:{open:2,waiting:1}},{view:'moving'},0),tabs=controls.children.filter(n=>n.attrs?.class?.startsWith('ltab'));
- assert.ok(tabs.find(n=>n.attrs.class.includes('stuck')).children.some(n=>n.tag==='button'),'Stuck has its glossary control');
+ const controls=box.issueViewTabs({counts:{open:2,waiting:1}},{view:'working'},0),tabs=controls.children.filter(n=>n.attrs?.class?.startsWith('ltab'));
+ assert.ok(tabs.find(n=>n.attrs.class.includes('idle')).children.some(n=>n.tag==='button'),'Stuck has its glossary control');
  assert.equal(tabs.length,7);
  for(const tab of tabs){
   const zero=tab.children[1].children[0]==='0';
@@ -78,40 +78,40 @@ test('zero view counts are disabled text and positive tabs keep explicit view li
  assert.equal(tabs[0].children[0],'All');assert.equal(tabs[1].attrs['aria-current'],'page');
 });
 
-test('moving reads one working stream without status or stale probes',async()=>{
+test('working reads one working stream without status or stale probes',async()=>{
  const calls=[];box.readIssuePage=async q=>{calls.push(q);return {issues:[],total:0,offset:0,counts:{}};};
- await box.readIssueView({},'moving');await box.readIssueView({before:4},'moving');
+ await box.readIssueView({},'working');await box.readIssueView({before:4},'working');
  assert.equal(calls.length,2);assert.ok(calls.every(q=>q.view==='working'&&!q.work_status&&!q.stale&&!q.workspace));
 });
 test('work status links select the corresponding disjoint view',()=>{
- for(const [status,view] of [['active','moving'],['landed','close'],['review','review'],['waiting','waiting']])assert.equal(box.legacyIssueView({work_status:status}),view);
- assert.equal(box.legacyIssueView({work_status:'todo'}),undefined);
- assert.equal(box.legacyIssueView({work_status:'released'}),undefined);
- assert.equal(box.legacyIssueView({state:'closed',stale:'true'}),'closed');
+ for(const [status,view] of [['active','working'],['landed','merged'],['review','review'],['waiting','blocked']])assert.equal(box.issueFilterView({work_status:status}),view);
+ assert.equal(box.issueFilterView({work_status:'todo'}),undefined);
+ assert.equal(box.issueFilterView({work_status:'released'}),undefined);
+ assert.equal(box.issueFilterView({state:'closed',stale:'true'}),'closed');
 });
 test('workspace adapter lets count-only reads avoid the workspace payload',async()=>{
  const calls=[],adapter={upstreamIssues:async choice=>{calls.push(choice);return {issues:[],counts:{open:3}};}};vm.createContext(adapter);
  vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),adapter);
- await adapter.readIssuePage({limit:1,returnView:"moving"});await adapter.readIssuePage({limit:1},undefined,true);
+ await adapter.readIssuePage({limit:1,returnView:"working"});await adapter.readIssuePage({limit:1},undefined,true);
  assert.equal(Object.hasOwn(calls[0],"returnView"),false);
  assert.equal(calls[0].workspace,false);assert.equal(calls[1].workspace,true);
 });
-test('moving rows start without waiting for workspace metadata',async()=>{
+test('working rows start without waiting for workspace metadata',async()=>{
  let finish;const calls=[];
  box.readIssuePage=q=>{calls.push(q);return new Promise(resolve=>{finish=()=>resolve({issues:[],total:4,offset:0,counts:{}});});};
- const pending=box.readIssueView({},'moving');
+ const pending=box.readIssueView({},'working');
  assert.equal(calls.length,1);assert.equal(calls[0].view,'working');assert.equal(calls[0].work_status,null);
  finish();assert.equal((await pending).total,4);
 });
 
 test('milestone navigation clears status and cursors while retaining visible scope',()=>{
- const choice={view:'moving',before:9,after:10,state:'closed',work_status:'active',stale:'true',kind:'manual',milestone:8,unassigned:'true',query:'term',returnView:'moving',repo:'origin/team/api',label:'ready'};
+ const choice={view:'working',before:9,after:10,state:'closed',work_status:'active',stale:'true',kind:'manual',milestone:8,unassigned:'true',query:'term',returnView:'working',repo:'origin/team/api',label:'ready'};
  const q=new URL(box.milestoneURL(choice,7),'http://test').searchParams;
  assert.equal(q.get('view'),'all');assert.equal(q.get('milestone'),'7');assert.equal(q.get('returnView'),'all');
  for(const key of ['before','after','state','work_status','stale','kind','unassigned'])assert.equal(q.has(key),false,key);
  for(const key of ['repo','label','query'])assert.equal(q.get(key),choice[key]);
  const clear=new URL(box.milestoneURL(choice,''),'http://test').searchParams;
- assert.equal(clear.get('view'),'moving');assert.equal(clear.has('milestone'),false);assert.equal(clear.has('unassigned'),false);
+ assert.equal(clear.get('view'),'working');assert.equal(clear.has('milestone'),false);assert.equal(clear.has('unassigned'),false);
 });
 
 test('workspace counts use plain digits and the glossary uses the owner names',async()=>{
@@ -128,7 +128,7 @@ test('workspace counts use plain digits and the glossary uses the owner names',a
 test('Blocked rows preserve the complete reason and show the legacy fallback',()=>{
  box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});
  for(const reason of [undefined,'W'.repeat(40)]){
-  const row=box.issueViewRow({id:1,title:'Work',waiting_reason:reason},'',0,'waiting');
+  const row=box.issueViewRow({id:1,title:'Work',waiting_reason:reason},'',0,'blocked');
   assert.equal(row.children.at(-1).children[0],reason||'no reason given');
  }
 });

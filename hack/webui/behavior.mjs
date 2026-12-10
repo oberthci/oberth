@@ -270,15 +270,15 @@ async function issueChipsAndPaging(client){
  await client.evaluate(`document.querySelector('.pages a').click()`);
  await settle(client,`document.querySelector('.pages .position')?.textContent==='1-50 of 64'`,'newer page');
  const newer=await client.evaluate(issueState);check(JSON.stringify(newer.rows)===JSON.stringify(first.rows),'newer page differs');
- await client.evaluate(`document.querySelector('.ltab.moving').click()`);await settle(client,`document.querySelector('.ltab.moving[aria-current="page"]')&&document.querySelectorAll('.issues a.row').length===2`,'in progress');
+ await client.evaluate(`document.querySelector('.ltab.working').click()`);await settle(client,`document.querySelector('.ltab.working[aria-current="page"]')&&document.querySelectorAll('.issues a.row').length===2`,'in progress');
  const active=await client.evaluate(issueState);check(active.position==='1-2 of 2'&&active.rows.join()==='71,42','live leases not selected');
  return {first,older,newer,active};
 }
 async function issueSearchAndStale(client){
- await client.loaded('/issues?view=stuck','.issues a.row');
+ await client.loaded('/issues?view=idle','.issues a.row');
  const stale=await client.evaluate(`[...document.querySelectorAll('.issues a.row')].map(r=>({id:r.dataset.key,quiet:r.querySelector('.quiet-age').textContent,color:getComputedStyle(r.querySelector('.quiet-age')).color,place:r.querySelector('.place').title}))`);
  check(JSON.stringify(stale.map(r=>[r.id,r.quiet]))===JSON.stringify([['70','quiet 3h 0m ago']]),'quiet times wrong '+JSON.stringify(stale));
- await client.loaded('/issues?view=moving','.issues a.row');check(await client.evaluate(`document.querySelector('.issues a.row .holder').textContent==='agent-b@builder · 3m left'`),'lock holder not rendered');
+ await client.loaded('/issues?view=working','.issues a.row');check(await client.evaluate(`document.querySelector('.issues a.row .holder').textContent==='agent-b@builder · 3m left'`),'lock holder not rendered');
  await client.loaded('/issues?view=all','.issues a.row');
  await client.evaluate(`const input=document.querySelector('#header-jump input');input.focus();input.value='flaky';input.dispatchEvent(new Event('input'));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));`);
  await settle(client,`new URLSearchParams(location.search).get('query')==='flaky'&&document.querySelectorAll('.issues a.row').length===9`,'full-text search');
@@ -301,12 +301,12 @@ export async function issueSearchFocus(client){
 }
 
 async function issueBackLink(client){
- await client.loaded('/issues?view=stuck','.issues a.row');await client.evaluate(`document.querySelector('.issues a.row[data-key="70"]').click()`);
+ await client.loaded('/issues?view=idle','.issues a.row');await client.evaluate(`document.querySelector('.issues a.row[data-key="70"]').click()`);
  await settle(client,`location.pathname==='/issues/70'&&!!document.querySelector('.issue h1')`,'issue detail');
  const detail=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),back:document.querySelector('main > a.back').getAttribute('href'),status:document.querySelector('[aria-label="This issue"]').textContent,activity:document.querySelector('.ltab[aria-current="page"]').textContent})`);
- check(detail.view==='stuck'&&detail.back.includes('view=stuck')&&detail.status.includes('Working')&&detail.activity.startsWith('Description'),'issue detail changed '+JSON.stringify(detail));
+ check(detail.view==='idle'&&detail.back.includes('view=idle')&&detail.status.includes('Idle')&&detail.activity.startsWith('Description'),'issue detail changed '+JSON.stringify(detail));
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
- await settle(client,`location.pathname==='/issues'&&!!document.querySelector('.ltab.stuck[aria-current="page"]')`,'escape backlink');return detail;
+ await settle(client,`location.pathname==='/issues'&&!!document.querySelector('.ltab.idle[aria-current="page"]')`,'escape backlink');return detail;
 }
 
 async function settle(client,test,label){

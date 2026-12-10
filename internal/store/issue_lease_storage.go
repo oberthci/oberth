@@ -136,3 +136,27 @@ func (s *Store) saveIssueLease(ctx context.Context, tx *sql.Tx, issue model.Issu
 func observeIssueLease(state model.IssueState, status model.IssueWorkStatus, released bool) bool {
 	return state == model.IssueOpen && (!released || status == model.IssueActive)
 }
+
+// Schema-19 migrations predate the explicit history marker. Their lease ended
+// at expiry, without a native claim audit. Native CLI claims may have no
+// transport reference and may be released exactly at expiry; their typed lock
+// request always records Agent (even empty), unlike the old five-minute lock.
+func markMigratedIssueLeases(ctx context.Context, readers, writer *sql.DB) error {
+	set := `WITH native AS MATERIALIZED (
+ SELECT DISTINCT resource_id FROM audit WHERE resource_type='issue' AND action='issue.lock'
+ AND CASE WHEN json_valid(details) THEN json_type(details,'$.request.Agent') END IS NOT NULL
+ ) SELECT issue_id FROM issue_leases
+ WHERE released=1 AND coalesce(json_extract(value,'$.migrated'),0)=0
+ AND coalesce(json_extract(value,'$.lease_session'),'')=''
+ AND json_extract(value,'$.ended_at')=json_extract(value,'$.expires_at')
+ AND cast(issue_id AS TEXT) NOT IN (SELECT resource_id FROM native)`
+	var needed bool
+	if err := readers.QueryRowContext(ctx, `SELECT EXISTS (`+set+`)`).Scan(&needed); err != nil {
+		return databaseError(err)
+	}
+	if !needed {
+		return nil
+	}
+	_, err := writer.ExecContext(ctx, `UPDATE issue_leases SET value=json_set(value,'$.migrated',json('true')) WHERE issue_id IN (`+set+`)`)
+	return databaseError(err)
+}

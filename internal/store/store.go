@@ -115,6 +115,9 @@ func Open(ctx context.Context, path string, options Options) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err = markMigratedIssueLeases(ctx, s.readers, s.writer); err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
 	s.progress, err = prepareProgressStatements(ctx, s.writer)
 	if err != nil {
 		return nil, errors.Join(err, s.Close())

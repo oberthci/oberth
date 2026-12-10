@@ -74,7 +74,7 @@ export async function oneLineRows(client) {
   await client.loaded('/issues?view=all','.issues a.row');
   check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===11&&document.querySelectorAll('.ltab').length===7&&[...document.querySelectorAll('.issues .issue-group')].some(n=>n.textContent.includes('Upgrade without downtime'))`),'workspace grouping or chips missing');
   check(await client.evaluate(`document.querySelector('.ms-title .workspace-stat').textContent==='3 agents online'&&document.querySelector('.ms-title .workspace-stat').title.includes('ChatGPT 1')&&!document.querySelector('.issue-stats')&&!document.querySelector('main').textContent.includes('finished, not closed')`),'wire presence misplaced or redundant finished strip returned');
-  for(const [query,count] of [['view=all&milestone=101',6],['view=all&milestone=102',2],['view=all&unassigned=true',2],['kind=milestone&view=closed',1],['view=close',0],['view=all&query=Wrapper',2]]) {
+  for(const [query,count] of [['view=all&milestone=101',6],['view=all&milestone=102',2],['view=all&unassigned=true',2],['kind=milestone&view=closed',1],['view=merged',0],['view=all&query=Wrapper',2]]) {
    await client.loaded('/issues?'+query,count?'.issues a.row':'.issues .empty');
    check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===${count}`),'workspace filter failed '+query);
    if(query==='view=all&milestone=101')check(await client.evaluate(`document.querySelector('.issue-group').textContent.includes('6 all on this page')`),'parent scope header did not count its child issues');

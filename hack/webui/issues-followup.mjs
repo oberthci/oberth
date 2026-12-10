@@ -12,10 +12,10 @@ export async function issuesFollowup(client,only) {
  const choose=kind=>client.evaluate(`[...document.querySelectorAll('.jump-option')].find(n=>n.lastChild.textContent===${JSON.stringify(kind)}).dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
  try{
   if(!only||only==='search'){
-   await load('/issues?view=moving');await type('flaky');await choose('search');await settle();
+   await load('/issues?view=working');await type('flaky');await choose('search');await settle();
    check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&document.querySelectorAll('.issues a.row').length===1`),'search must show matches across all open issues');
    await type('');await settle();
-   check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='moving'&&!new URLSearchParams(location.search).has('returnView')&&document.activeElement===document.querySelector('#header-jump input')`),'clear must restore view and focus');results.search=true;
+   check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='working'&&!new URLSearchParams(location.search).has('returnView')&&document.activeElement===document.querySelector('#header-jump input')`),'clear must restore view and focus');results.search=true;
   }
   if(!only||only==='scope'){
    for(const [kind,text,key] of [['label','security','label']]){
@@ -45,7 +45,7 @@ export async function issuesFollowup(client,only) {
   }
   if(!only||only==='header'){
    results.header=[];
-   for(const width of [1440,1100,760,400])for(const path of ['/issues?view=moving','/runs','/repos','/status']){
+   for(const width of [1440,1100,760,400])for(const path of ['/issues?view=working','/runs','/repos','/status']){
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
     await client.loaded(path,path.startsWith('/issues')?'.lens-tabs':path==='/status'?'.server-facts':path==='\/repos'?'.repos a.row':'.runs a.row');await settle();
     await client.evaluate(`document.querySelector('#upstream-toggle').click()`);

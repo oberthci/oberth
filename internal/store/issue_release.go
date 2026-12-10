@@ -34,9 +34,26 @@ func (s *Store) closeReleasedIssues(ctx context.Context, tx *sql.Tx, m mutation)
 }
 
 func (s *Store) closeRepoReleasedIssues(ctx context.Context, tx *sql.Tx, repo, actor string) (int, error) {
+	ids, err := releasedIssueIDs(ctx, tx, repo)
+	if err != nil {
+		return 0, err
+	}
+	for i, id := range ids {
+		issue, err := readIssue(ctx, tx, id)
+		if err != nil {
+			return i, err
+		}
+		if err = s.closeReleasedIssue(ctx, tx, issue, actor); err != nil {
+			return i, err
+		}
+	}
+	return len(ids), nil
+}
+
+func releasedIssueIDs(ctx context.Context, tx *sql.Tx, repo string) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM issues WHERE repo=? AND state='open' AND json_extract(value,'$.kind')='manual' AND coalesce(json_extract(value,'$.branch'),'')!=''`, repo)
 	if err != nil {
-		return 0, databaseError(err)
+		return nil, databaseError(err)
 	}
 	ids := []int64{}
 	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
@@ -48,32 +65,25 @@ func (s *Store) closeRepoReleasedIssues(ctx context.Context, tx *sql.Tx, repo, a
 		return nil
 	})
 	if err != nil || len(ids) == 0 {
-		return 0, err
+		return nil, err
 	}
 	facts, err := readIssueFacts(ctx, tx, ids)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	evidence := evidenceState{}
 	if err = evidence.load(ctx, tx, nil, []string{repo}); err != nil {
-		return 0, err
+		return nil, err
 	}
 	dates := deliveryDates(evidence.promotions, evidence.receipts)
-	closed := 0
+
+	out := []int64{}
 	for _, fact := range facts {
-		if !fact.floor.Valid || dates[repo][fact.branch].after(fact.floor.Float64, false) != "released" {
-			continue
+		if fact.floor.Valid && dates[repo][fact.branch].after(fact.floor.Float64, false) == "released" {
+			out = append(out, fact.id)
 		}
-		issue, err := readIssue(ctx, tx, fact.id)
-		if err != nil {
-			return closed, err
-		}
-		if err = s.closeReleasedIssue(ctx, tx, issue, actor); err != nil {
-			return closed, err
-		}
-		closed++
 	}
-	return closed, nil
+	return out, nil
 }
 
 func (s *Store) closeReleasedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, actor string) error {
@@ -113,6 +123,13 @@ func (s *Store) reconcileReleasedIssues(ctx context.Context) error {
 		return err
 	}
 	for _, repo := range repos {
+		needed, err := s.releasedRepoNeedsClose(ctx, repo)
+		if err != nil {
+			return err
+		}
+		if !needed {
+			continue
+		}
 		m := mutation{"system", "issue.release", "repository", repo, nil}
 		err = s.change(ctx, m, func(tx *sql.Tx) error {
 			n, err := s.closeRepoReleasedIssues(ctx, tx, repo, "system")
@@ -126,4 +143,14 @@ func (s *Store) reconcileReleasedIssues(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (s *Store) releasedRepoNeedsClose(ctx context.Context, repo string) (bool, error) {
+	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return false, databaseError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	ids, err := releasedIssueIDs(ctx, tx, repo)
+	return len(ids) > 0, err
 }

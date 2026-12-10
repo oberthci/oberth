@@ -50,6 +50,7 @@ func finishIssueMany(out apicontract.IssueManyResult, rows []model.Issue, window
 		if out.Issues[i].Error != nil {
 			continue
 		}
+		rows[i].View = rows[i].WorkspaceView(now)
 		rows[i].Stale = windows.Stale(rows[i], now)
 		raw, err := json.Marshal(rows[i])
 		if err != nil {

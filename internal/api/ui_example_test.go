@@ -267,6 +267,7 @@ func exampleImportedIssue(issue model.Issue, listed []model.Issue) apicontract.H
 		if q.ID == 43 {
 			v.SourceClosedAt = nil
 		}
+		v.View = v.WorkspaceView(browserNow())
 		return func(context.Context) (model.Issue, error) { return v, nil }, nil
 	}
 }
