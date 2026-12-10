@@ -8,6 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -41,6 +42,13 @@ func (o *serverOwners) Inspect(ctx context.Context, q service.CheckRequest) (api
 		return apicontract.RunCheckResult{}, err
 	}
 	v := prepared.View()
+	for _, file := range q.Files {
+		if file.Path != v.SelectedFile {
+			problem := publicerr.New(publicerr.InvalidInput, "Local file is not selected.", "Run oberth validate <file>; select it on a push with -o oberth.file=<file>.", nil)
+			problem.Context = []string{"Local file: " + file.Path, "Selected file: " + v.SelectedFile}
+			return apicontract.RunCheckResult{}, problem
+		}
+	}
 	findings := make([]apicontract.Finding, 0, len(v.Findings))
 	ok := true
 	for _, f := range v.Findings {
