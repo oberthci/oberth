@@ -49,7 +49,7 @@ test('exact numeric jump survives crowded milestones and labels',()=>{
   assert.equal(found[0].href,'/issues/12'+box.location.search);
   assert.equal(found.length,8);assert.equal(found.at(-1).kind,'search');
  }
- for(const page of ['runs','repos','status'])assert.equal(box.jumpSuggestions('12',crowded,page).some(o=>o.kind==='issue'),false);
+ for(const page of ['runs','repos','status'])assert.equal(box.jumpSuggestions('12',crowded,page)[0].href,'/issues/12'+box.location.search);
 });
 
 test('jump milestone resets an active view and keeps filters',()=>{
@@ -60,10 +60,22 @@ test('jump milestone resets an active view and keeps filters',()=>{
 });
 
 
-test('hash issue jump offers the same exact destination on every page, including detail pages',()=>{
- for(const page of ['issues','runs','repos','status',undefined]) {
-  const found=JSON.parse(JSON.stringify(box.jumpSuggestions(' #2232 ',view,page)));
-  assert.deepEqual(found[0],{label:'#2232 open issue',kind:'issue',href:'/issues/2232'+box.location.search,score:0,order:-1},'hash issue jump on '+page);
+test('numeric issue jump offers the same exact destination on every page, including detail pages',()=>{
+ for(const query of [' #2232 ',' 2232 '])for(const page of ['issues','runs','repos','status',undefined]) {
+  const found=JSON.parse(JSON.stringify(box.jumpSuggestions(query,view,page)));
+  assert.deepEqual(found[0],{label:'#2232 open issue',kind:'issue',href:'/issues/2232'+box.location.search,score:0,order:-1},'numeric issue jump on '+page);
  }
  for(const query of ['#','#abc','#12x','##12'])for(const page of ['runs','repos','status'])assert.equal(box.jumpSuggestions(query,view,page).some(o=>o.kind==='issue'),false);
+});
+
+test('nonnumeric branch and run suggestions keep their scope and destinations',()=>{
+ const runs={jumpData:{choice:{},runs:[{id:'abcdef123456',repo:'origin/team/api',ref:'refs/heads/feature/ready'}]}};
+ box.refName=ref=>ref.replace('refs/heads/','');
+ for(const query of ['feature/ready','refs/heads/feature/ready']) {
+  const found=box.jumpSuggestions(query,runs,'runs');
+  assert.ok(found.some(o=>o.kind==='branch'&&o.href==='/runs?ref=refs%2Fheads%2Ffeature%2Fready&view=all'));
+  assert.equal(found.some(o=>o.kind==='issue'),false);
+ }
+ assert.equal(box.jumpSuggestions('abcdef123456',runs,'runs')[0].href,'/runs/abcdef123456');
+ for(const page of ['issues','repos','status'])assert.equal(box.jumpSuggestions('abcdef123456',runs,page).some(o=>o.kind==='run'||o.kind==='branch'),false);
 });
