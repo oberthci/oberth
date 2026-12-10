@@ -94,7 +94,12 @@ func inlinePatchMCP(t *testing.T, f *productionChain) (func(string, any) json.Ra
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		done <- client.Bridge(ctx, input, output, cfg)
+		err := client.Bridge(ctx, input, output, cfg)
+		// An early bridge exit fails the next call at once instead of blocking on an unread pipe.
+		exited := fmt.Errorf("MCP bridge exited: %v", err)
+		_ = input.CloseWithError(exited)
+		_ = output.CloseWithError(exited)
+		done <- err
 	}()
 	t.Cleanup(func() { cancel(); _ = writer.Close(); _ = reader.Close(); <-done })
 	scanner := bufio.NewScanner(reader)
