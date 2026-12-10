@@ -10,7 +10,7 @@ async function context() {
  const errors=[],box={URLSearchParams,AbortController,Date,document:{hidden:false,addEventListener(){}},location:{search:''},h:node,main:node('main'),number:String,params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null)).toString(),fullTime:String,time:String,visibleIssue:()=>true,visibleRepo:()=>true,empty:words=>node('p',{},words),replace:(region,nodes)=>region.replaceChildren(...nodes),shortNames:repos=>new Map(repos.map(r=>[r,r])),recentRuns:()=>node('span'),copy:{filteredRuns:['No runs match this filter.']},trouble:error=>!error.reason||[502,503,504].includes(error.status),showError:error=>{if(error.name==='AbortError'||error.signin)return;const shown={error,removed:false,remove(){this.removed=true;}};errors.push(shown);return shown;},errors,reconnects:[],connection:{notice:null}};
  // app.js reconnecting(): one Reconnecting notice per outage; the network layer (reached) removes it on the next answer.
  box.reconnecting=()=>{if(box.connection.notice?.isConnected)return;box.connection.notice={isConnected:true,remove(){this.isConnected=false;}};box.reconnects.push(box.connection.notice);};
- vm.createContext(box);
+ box.statusInfo=()=>null;vm.createContext(box);
  const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function refresh('),app.indexOf('function chooseStep(')),box);
  for(const name of ['issue-views.js','issues.js','run-views.js'])vm.runInContext(await source(name),box);
  return box;
@@ -43,7 +43,7 @@ test('issue branch runs failure preserves identity, tabs and facts on first read
   const box=await context(),v=view();box.location.search='?tab=runs';
   box.readWorkspaceIssue=async()=>({id:42,title:'Task identity',repo:'origin/team/api',branch:'fix/42',state:'open',status:'todo',kind:'manual',activityRows:[],occurrences:1});
   let fail=make;box.get=async()=>{if(fail)throw fail();return {runs:[]};};box.issueScreen(v,42);
-  await box.refresh(v);assert.match(box.main.textContent,/Task identity/,'issue must paint when its runs read fails');assert.match(box.main.textContent,/This issue/);assert.match(box.main.textContent,/Activity.*Description.*Runs/);assert.doesNotMatch(box.main.textContent,/No repository branch/);
+  await box.refresh(v);assert.match(box.main.textContent,/Task identity/,'issue must paint when its runs read fails');assert.match(box.main.textContent,/This issue/);assert.match(box.main.textContent,/Description.*Runs.*Activity: status changes, notes, runs/);assert.doesNotMatch(box.main.textContent,/No repository branch/);
   assert.equal(box.errors.length,errors,'a reachable server shows the read error; an unreachable one shows none');assert.equal(box.reconnects.length,reconnects,'an unreachable server shows only Reconnecting');
   fail=null;await box.refresh(v);assert.match(box.main.textContent,/No runs for this issue's branch/);const prior=box.main.textContent;
   fail=()=>Error('network');await box.refresh(v);assert.equal(box.main.textContent,prior,'refresh must retain the whole issue paint');assert.equal(box.errors.length,errors);assert.equal(box.reconnects.length,reconnects);

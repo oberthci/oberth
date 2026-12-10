@@ -57,7 +57,7 @@ test('detail Holder preserves live lease fields and the previous worker on the s
  for(const live of [true,false]){
   const box=await context(),lock={agent:'lane-2',owner:'shared',host:'builder',run_id:'22222222abcdef',run_state:'held',run_live:true,expires_at:'2026-11-16T20:20:00Z'};
   vm.runInContext(await source('issue-data.js'),box);box.vendorGlyph=()=>node('svg');box.span=()=> '2m';
-  box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',activityRows:[],occurrences:1,...(live?{lock}:{last_worker:lock})});
+  box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',code:{},activityRows:[],occurrences:1,...(live?{lock}:{last_worker:lock})});
   const view={controller:new AbortController()};box.issueScreen(view,1);await view.read();
   const text=JSON.stringify(box.main);assert.match(text,/lane-2@builder/);
   if(live){assert.match(text,/22222222abcdef/);assert.match(text,/held/);assert.match(text,/live run/);}else assert.match(text,/was lane-2@builder, 2m/);

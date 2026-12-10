@@ -17,6 +17,7 @@ const h = (tag, attrs = {}, ...children) => ({tag, attrs, children: children.fla
  get dateTime() {return this.attrs.datetime;}, set title(value) {this.attrs.title = value;}});
 const box = {Date: ViewerDate, h, document: {querySelectorAll: selector => nodes.filter(node => selector === 'time[datetime]' ? node.tag === 'time' : selector === '[data-start]' ? node.dataset.start : false)},
  setInterval: (fn, ms) => timers.push({fn, ms})};
+box.statusInfo = () => null;
 vm.createContext(box);
 vm.runInContext(source.slice(source.indexOf('function time('), source.indexOf('function refName(')), box);
 // Load the actual display timer as well; its fake callback never waits on wall time.
@@ -64,6 +65,7 @@ for (const name of ['issues.js', 'issue-views.js', 'run.js', 'run-views.js', 'li
  vm.runInContext(await readFile(new URL('../../internal/api/ui/' + name, import.meta.url), 'utf8'), box);
 }
 box.agentCell = value => h('span', {}, value?.name);
+box.vendorGlyph = () => h('svg', {});
 const timestamps = node => !node || typeof node !== 'object' ? [] :
  [ ...(node.tag === 'time' ? [node] : []), ...(node.children || []).flatMap(timestamps) ];
 test('run, queued, repository, hold, issue and activity renderers share timestamp nodes', async t => {
@@ -77,7 +79,7 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
   ['hold list', box.runActions({controller: {signal: {}}}, run, [], [{step: 'build', held_since: at, remaining_ms: 10000}]), 1],
   ['issue list', box.touched(issue, now), 1], ['stale issue', box.touched({...issue, stale: true}, now), 1],
   ['stuck issue', box.issueViewRow({...issue, id: 1}, '', now, 'stuck'), 1],
-  ['activity', h('div', {}, ...box.issueActivity(issue)), 1], ['imported source', box.importedSource(issue), 3] ];
+  ['activity', h('div', {}, box.issueActivity(issue)), 1], ['imported source', box.importedSource(issue), 3] ];
  for (const [name, node, count] of scenes) await t.test(name, () => {
   const stamps = timestamps(node);
   assert.equal(stamps.length, count, name);
@@ -92,7 +94,8 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
  assert.equal(timestamps(box.runActions({controller: {signal: {}}}, run, [], [{availability_unknown: true}])).length, 0);
  const locked = box.lockLine({lock: {owner: 'worker', expires_at: '2026-11-16T20:25:00Z'}}, now);
  assert.equal(locked.textContent, 'worker · 3m left');
- assert.match(locked.attrs.title, /21:25:00 GMT\+0100/);
+ // The lease holder (v0.30.43) shows the time left, not an instant: its title ends with the same remaining time.
+ assert.match(locked.children[0].attrs.title, /^worker · unverified · 3m left$/);
  assert.equal(box.duration('2026-11-16T20:20:00Z', '2026-11-16T20:20:48Z'), '48s');
 });
 
@@ -132,10 +135,11 @@ test('MCP activity has one browser-computed age after a shared 30s tick', () => 
  const issue = box.workspaceIssue(wire), content = h('div', {}, box.issueActivity(issue));
  const stamps = timestamps(content), activity = descendants(content).filter(node => node.attrs.class === 'activity-name');
  assert.equal(stamps[0].textContent, 'just now');
- assert.equal(activity[0].textContent, 'last call');
+ assert.equal(activity[0].textContent, 'last call · 8 calls');
  assert.equal(activity[0].attrs.title, 'last call');
  assert.equal(activity[1].textContent, 'Waiting for a fix');
- assert.ok(content.textContent.includes('8 callsonlinebuilder'));
+ assert.ok(content.textContent.includes('8 callsonline'));
+ assert.ok(descendants(content).find(node => node.attrs.class === 'row issue-event').attrs.title.endsWith(' · builder'));
  assert.equal(issue.activityRows[1].href, '/runs/run-1');
  assert.equal(issue.assignment.online, true);
  assert.equal(wire.activity[0].summary, 'last call 40s ago', 'wire data stays unchanged');
