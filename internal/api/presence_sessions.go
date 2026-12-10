@@ -95,16 +95,39 @@ func (p *agentPresence) commitSession(write sessionWrite) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, key := range write.forgotten {
+		p.rememberSessionEnd(p.sessions[key])
 		delete(p.sessions, key)
 	}
 	old, ok := p.sessions[write.key]
 	if !ok || old.Ref != write.value.Ref {
+		p.rememberSessionEnd(old)
 		p.references = nil
 	}
 	if old.Ref == write.value.Ref && old.Ended != nil && write.value.Ended == nil {
 		write.value.Ended = old.Ended
 	}
 	p.sessions[write.key] = write.value
+}
+
+// Durable leases retain retired ends in storage. This bounded observation cache
+// also keeps in-flight readers from falling back to startup during replacement.
+func (p *agentPresence) rememberSessionEnd(v leaseConnection) {
+	if v.Ended == nil {
+		return
+	}
+	if p.retired == nil {
+		p.retired = map[string]time.Time{}
+	}
+	if len(p.retired) >= presenceLimit {
+		var oldest string
+		for ref, end := range p.retired {
+			if oldest == "" || end.Before(p.retired[oldest]) {
+				oldest = ref
+			}
+		}
+		delete(p.retired, oldest)
+	}
+	p.retired[v.Ref] = *v.Ended
 }
 
 func (p *agentPresence) Ended(ref string) *time.Time {
@@ -116,6 +139,9 @@ func (p *agentPresence) Ended(ref string) *time.Time {
 		for key, v := range p.sessions {
 			p.references[v.Ref] = key
 		}
+	}
+	if at, ok := p.retired[ref]; ok {
+		return &at
 	}
 	if key, ok := p.references[ref]; ok {
 		if v, exists := p.sessions[key]; exists && v.Ref == ref {

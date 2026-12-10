@@ -36,6 +36,7 @@ type agentPresence struct {
 	connections  map[presenceConnection]agentConnection
 	sessions     map[string]leaseConnection
 	references   map[string]string
+	retired      map[string]time.Time
 	started      time.Time
 	now          func() time.Time
 }
