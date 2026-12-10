@@ -161,6 +161,7 @@
  .issues.lens-working .row:not(.issue-group), .issues.lens-idle .row:not(.issue-group) { display: flex; }
  .issues .place, .holder-host, .holder .vendor-glyph { display: none; }
  .holder { max-width: 12ch; font-size: 11px; flex: 0 1 auto; }
+ .issues.lens-idle .holder { display: none; }
  .issues .issue-group { gap: 6px; }
  .group-count { font-size: 10px; }
  .unscope { margin-left: 6px; font-size: 10px; }

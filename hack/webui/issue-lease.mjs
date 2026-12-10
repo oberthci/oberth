@@ -1,7 +1,9 @@
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+import {cellOverlap} from './layout-checks.mjs';
 export async function issueLease(client) {
+ const stuck = await stuckRowsFit(client);
  await leaseMilestoneWidth(client);
  step('live issue lease and working view');
  const data=workspaceFixture(),live={...data.issues[0],milestone:7,lock:{agent:'lane-1',host:'builder',vendor:'other',owner:'shared',expires_at:'2026-11-16T21:22:00Z',run_live:true,run_id:'22222222abcdef',run_state:'held'}},
@@ -18,7 +20,7 @@ export async function issueLease(client) {
    if(width>=1280)check(!metrics.clipped,'desktop lease fields clipped '+JSON.stringify(metrics));
    check(metrics.online.includes('view=working'),'online link missing '+JSON.stringify(metrics));
    const filtered=await client.evaluate(`({rows:document.querySelectorAll('.issues a.row').length,sidebar:document.querySelector('.milestones').textContent,picker:document.querySelector('.milestone-picker').textContent,tab:document.querySelector('.ltab[aria-current="page"]')?.textContent,tabs:document.querySelectorAll('.ltab').length})`);
-   check(filtered.rows===1&&filtered.tab==='Working1'&&filtered.tabs===7&&filtered.sidebar.includes('Live work')&&filtered.sidebar.includes('Live work1')&&!filtered.sidebar.includes('Idle work')&&!filtered.picker.includes('Idle work'),'working view wrong '+JSON.stringify(filtered));
+   check(filtered.rows===1&&filtered.tab==='Working1'&&filtered.tabs===7&&filtered.sidebar.includes('Live work')&&filtered.sidebar.includes('1 agent')&&!filtered.sidebar.includes('1 · 1 agents')&&!filtered.sidebar.includes('Idle work')&&!filtered.picker.includes('Idle work'),'working view wrong '+JSON.stringify(filtered));
    if([1600,430].includes(width)){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/lease-'+width+'.png',Buffer.from(shot.data,'base64'));}
    if(width>=1280){
     await client.evaluate(`document.querySelector('.milestones input[type=checkbox]').click()`);
@@ -31,7 +33,7 @@ export async function issueLease(client) {
    results.push({...metrics,filtered});
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
- return results;
+ return {stuck,live:results};
 }
 
 async function leaseMilestoneWidth(client) {
@@ -52,4 +54,70 @@ async function leaseMilestoneWidth(client) {
    check(geometry.rows.some(r=>r.bar&&r.tooltip.includes('landed')&&r.tooltip.includes('released')&&r.tooltip.includes('working')&&r.tooltip.includes('agents')),'combined lease/delivery counts and segments must survive');
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+}
+
+// Prior holders are real cells: page overflow alone misses ink drawn over the quiet age.
+async function stuckRowsFit(client) {
+ step('Idle rows and holder facts at 400 px and up');
+ const data=workspaceFixture(),base=data.issues[0],failures=[],results=[];
+ const ended={agent:'worker-01',host:'node-1',expires_at:'2026-11-16T04:22:00Z',ended_at:'2026-11-16T04:22:00Z'};
+ data.issues=[
+  {last_worker:ended},
+  {last_worker:{...ended,agent:'worker-'.repeat(12),host:'host-'.repeat(12)}},
+  {lock:{agent:'lane-1',host:'builder',run_live:true,expires_at:'2026-11-16T21:22:00Z'}},
+  {lock:ended},
+  {work_status:'waiting'},
+ ].map((worker,i)=>({...base,lock:null,last_worker:null,assignment:null,id:2267-i,milestone:7,title:'Holder facts keep this issue on one line',
+  state:'open',work_status:'todo',delivery:'none',stale:true,updated_at:'2026-11-16T04:22:00Z',...worker}));
+ data.milestones=[{id:7,title:'Fit rows',state:'open',counts:{open:5,waiting:5,stale:5,working:1,agents:1}}];
+ data.counts=data.milestones[0].counts;data.unassigned={};
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(data)});
+ const pin=(ok,message,state)=>{if(!ok)failures.push(message+' '+JSON.stringify(state));};
+ try {
+  for(const width of [400,411,430,519,680,1100,1440]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+   for(const view of ['idle','all','blocked','working']) {
+    await client.loaded('/issues?view='+view,'.issues a.row');
+    for(const palette of ['dark','light','mono','color']) {
+     await client.evaluate(`theme(${JSON.stringify(palette)})`);
+     const metrics=await client.evaluate(`({page:document.documentElement.scrollWidth<=innerWidth,rows:[...document.querySelectorAll('.issues a.row')].map(row=>{
+      const box=row.getBoundingClientRect(),state=row.querySelector('.state'),quiet=row.querySelector('.quiet-age'),holder=row.querySelector('.holder');
+      return {id:row.dataset.key,height:box.height,scroll:row.scrollWidth,client:row.clientWidth,
+       oneLine:[...row.children].filter(c=>c.checkVisibility()).every(c=>getComputedStyle(c).whiteSpace==='nowrap'&&c.getBoundingClientRect().height<=22),
+       holder:holder?.checkVisibility()||false,quiet:quiet?.checkVisibility()||false,
+       statusFits:!state||state.getBoundingClientRect().right<=box.right};
+     }),count:document.querySelector('.ms-count.working')?.textContent})`);
+     const context={width,view,palette,...metrics};results.push(context);
+     pin(metrics.page&&metrics.rows.every(r=>r.height===37&&r.oneLine&&r.scroll<=r.client&&r.statusFits),'issue rows must fit one line',context);
+     if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet&&r.holder===(width>760)),'Idle must hide holders at narrow widths and keep quiet ages',context);
+     if(view==='working')pin(metrics.count==='1 agent','milestone must count and pluralise agents once',context);
+     // Record all failures before stopping, so the baseline proves every regression.
+     try {await cellOverlap(client,{width,view,palette},'.issues a.row');} catch(error) {failures.push(error.message);}
+     if(view==='idle') {
+      const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+      await writeFile(`${client.artifacts}/stuck-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
+     }
+    }
+   }
+   for(const id of [2267,2266,2265,2264]) {
+    await client.loaded('/issues/'+id,'.page-fact .holder');
+    for(const palette of ['dark','light','mono','color']) {
+     await client.evaluate(`theme(${JSON.stringify(palette)})`);
+     const fact=await client.evaluate(`(()=>{const holder=document.querySelector('.page-fact .holder'),row=holder.closest('.row');return {text:holder.textContent,title:holder.title,
+      page:document.documentElement.scrollWidth<=innerWidth,height:row.getBoundingClientRect().height,scroll:row.scrollWidth,client:row.clientWidth};})()`);
+     const context={width,palette,id,...fact};results.push(context);
+     pin(fact.page&&fact.height===37&&fact.scroll<=fact.client,'holder fact must stay one line',context);
+     pin(fact.title&&(id===2265?fact.title.includes('lane-1@builder'):fact.title===fact.text),'holder fact must disclose full text on hover',context);
+     await cellOverlap(client,{width,palette,id},'.page-fact');
+    }
+   }
+  }
+  await writeFile(client.artifacts+'/stuck400.json',JSON.stringify({results,failures},null,2)+'\n');
+  check(!failures.length,failures.join('\n'));
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
+  await client.evaluate(`theme('auto')`);
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+ }
+ return results;
 }

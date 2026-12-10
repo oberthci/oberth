@@ -50,12 +50,13 @@ function paintMilestones(sidebar, picker, page, choice) {
   h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-count"}, issueViewTitle(choice.view)), h("span", {class: "ms-done"}, "Done")),
   ...entries.map(item => {
    const id = String(item.id), chosen = selected.includes(id), counts = item.counts || {}, hits = issueViewCount(counts, choice.view, {milestone: item.id === "none" ? null : item.id});
+   const agents = number(counts.agents) + (counts.agents === 1 ? " agent" : " agents");
    const toggle = () => navigate(milestoneSelection(choice, chosen ? selected.filter(value => value !== id) : [...selected, id], page.milestones));
    return h("a", {class: "row ms-row" + (hits === 0 ? " quiet" : "") + (selected.length && !chosen ? " repo-dimmed" : ""), href: url(item.id), "aria-current": chosen ? "true" : null, "aria-pressed": String(!selected.length || chosen), role: "button",
     onclick: event => { if (!event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); event.stopPropagation(); toggle(); } },
     onkeydown: event => { if (event.key === " ") { event.preventDefault(); toggle(); } },
-    title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "") + " · " + number(counts.working) + " working · " + number(counts.agents) + " agents"},
-    h("span", {class: "ms-name", title: item.title}, item.title), h("span", {class: "ms-count " + choice.view}, hits === null ? "?" : number(hits)),
+    title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "") + " · " + number(counts.working) + " working · " + agents},
+    h("span", {class: "ms-name", title: item.title}, item.title), h("span", {class: "ms-count " + choice.view}, hits === null ? "?" : choice.view === "working" ? agents : number(hits)),
     h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, milestoneCount(counts))));
   })]);
  const selectedClosed = page.milestones.find(item => item.state === "closed" && String(item.id) === current);
