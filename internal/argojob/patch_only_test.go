@@ -25,7 +25,7 @@ func patchOnlyOwner(t *testing.T) *holdOwner {
 		}
 		return ""
 	}, now: c.Now, after: c.After, streams: HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard}}
-	return newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute, patchOnly: true}, 7)
+	return newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute, notice: 20 * time.Minute, patchOnly: true}, 7)
 }
 
 func TestPatchOnlyHelperBoundary(t *testing.T) {
@@ -138,7 +138,7 @@ func TestPatchOnlyTemplateAggregation(t *testing.T) {
 }
 
 func TestPatchOnlyConfigurationSurvivesStatusSnapshot(t *testing.T) {
-	values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "1200", "OBERTH_HOLD_POD_UID": "uid", "OBERTH_HOLD_PROTOCOL": "3", "OBERTH_HOLD_PATCH_ONLY": "1"}
+	values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "1200", "OBERTH_HOLD_NOTICE_TTL": "1200", "OBERTH_HOLD_POD_UID": "uid", "OBERTH_HOLD_PROTOCOL": "3", "OBERTH_HOLD_PATCH_ONLY": "1"}
 	r := holdRuntime{env: func(k string) string { return values[k] }}
 	config, err := r.configuration()
 	if err != nil || !config.patchOnly {

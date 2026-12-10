@@ -192,3 +192,37 @@ func TestNoticeClockReasonsAndShortTTL(t *testing.T) {
 		t.Fatal("notice exceeded selected TTL cap", short.timeLeft())
 	}
 }
+
+// A patch-only resume applies before it captures: the first apply grants the
+// assist window at the same boundary as pickup, once, and never revives an
+// expired hold. A refused exec grants nothing.
+func TestNoticePatchOnlyApplyGrantsAssistWindowOnce(t *testing.T) {
+	apply := func(o *holdOwner, id string) holdFrame {
+		o.mu.Lock()
+		defer o.unlock()
+		return o.replyLocked(holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: id, Op: "apply"})
+	}
+	o, clock := noticeOwner(t, 1800, 300)
+	o.config.patchOnly = true
+	clock.advance(280 * time.Second)
+	o.mu.Lock()
+	refused := o.replyLocked(holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "exec", Op: "exec", Argv: []string{"true"}})
+	o.unlock()
+	if refused.Type != "refused" || o.timeLeft() != 20*time.Second {
+		t.Fatal("refused patch-only exec granted the assist window", refused, o.timeLeft())
+	}
+	clock.advance(10 * time.Second)
+	if f := apply(o, "patch-1"); f.Type != "" && f.Type != "held" || o.timeLeft() != 30*time.Minute {
+		t.Fatal("first apply did not grant the assist window", f, o.timeLeft())
+	}
+	clock.advance(100 * time.Second)
+	if f := apply(o, "patch-2"); f.Type != "" && f.Type != "held" || o.timeLeft() != 30*time.Minute-100*time.Second {
+		t.Fatal("repeated apply renewed the window", f, o.timeLeft())
+	}
+	expired, clock := noticeOwner(t, 1800, 300)
+	expired.config.patchOnly = true
+	clock.advance(300 * time.Second)
+	if f := apply(expired, "late"); f.Type != "closed" || expired.timeLeft() > 0 {
+		t.Fatal("apply revived an expired notice window", f, expired.timeLeft())
+	}
+}
