@@ -183,13 +183,19 @@ def run_shards(runner, base, count, parallel, index=None):
 def ci_package_plan(packages):
     weights = json.loads((ROOT / "hack/ci-shards.json").read_text())
     prefix = CLI.removesuffix("cmd/oberth")
-    heavy = {prefix + item["package"] for item in weights.values() if item["package"] != "./..."}
+    declared = [prefix + package for item in weights.values() for package in item["packages"]]
+    if Counter(declared) != Counter(packages) or len(declared) != len(set(declared)):
+        raise ValueError("CI package inventory drift; review hack/ci-shards.json placements: "
+                         + repr({"unplanned": sorted(set(packages) - set(declared)),
+                                 "removed": sorted(set(declared) - set(packages)),
+                                 "duplicates": sorted(p for p, n in Counter(declared).items() if n > 1)}))
     plan = {}
     for name, item in weights.items():
-        selected = sorted(p for p in packages if p not in heavy) if item["package"] == "./..." else [prefix + item["package"]]
-        selected = [p for p in selected if p in packages]
-        for index in range(item["shards"]):
-            plan[f"{name}-{index}"] = selected, item["shards"], index
+        selected, count = sorted(prefix + p for p in item["packages"]), item["test_shards"]
+        if not selected or type(count) is not int or count < 1 or (count > 1 and len(selected) != 1):
+            raise ValueError("CI test subdivisions require one explicit heavyweight package")
+        for index in range(count):
+            plan[f"{name}-{index}"] = selected, count, index
     return plan
 
 

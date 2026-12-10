@@ -46,15 +46,15 @@ func ciShardNames(t *testing.T) map[string]bool {
 		t.Fatal(err)
 	}
 	weights := map[string]struct {
-		Package string
-		Shards  int
+		Packages   []string
+		TestShards int `json:"test_shards"`
 	}{}
 	if err := json.Unmarshal(body, &weights); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]bool{"python": true, "vet": true, "ordering": true}
 	for name, item := range weights {
-		for i := range item.Shards {
+		for i := range item.TestShards {
 			want[name+"-"+strconv.Itoa(i)] = true
 		}
 	}

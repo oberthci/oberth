@@ -1,5 +1,6 @@
 """Own-CI package weights partition the complete suite across bounded Pods."""
 from collections import Counter
+import copy
 import json
 import os
 from pathlib import Path
@@ -12,17 +13,32 @@ import check_go
 
 
 class CIShards(unittest.TestCase):
-    def test_weighted_packages_and_remainder_are_disjoint_and_complete(self):
-        packages = [check_go.CLI, check_go.INSTALLER,
-                    'github.com/oberthci/oberth/internal/store',
-                    'github.com/oberthci/oberth/internal/gitcache', 'probe/new', 'probe/other']
+    def packages(self):
+        weights = json.loads((check_go.ROOT / 'hack/ci-shards.json').read_text())
+        return [check_go.CLI.removesuffix('cmd/oberth') + p for item in weights.values() for p in item['packages']]
+
+    def test_explicit_packages_and_test_subdivisions_are_disjoint_and_complete(self):
+        packages = self.packages()
         plan = check_go.ci_package_plan(packages)
-        owners = Counter(p for selected, _, index in plan.values() for p in selected if index == 0)
-        self.assertEqual(Counter(packages), owners)
-        self.assertEqual(6, plan['cli-0'][1])
-        self.assertEqual(4, plan['installer-0'][1])
-        self.assertEqual(4, plan['store-0'][1])
+        ordinary = [p for selected, count, _ in plan.values() if count == 1 for p in selected]
+        self.assertEqual(len(ordinary), len(set(ordinary)))
+        self.assertEqual(len(packages), len(set(packages)))
+        self.assertEqual(set(packages), {p for selected, _, _ in plan.values() for p in selected})
         self.assertEqual(plan, check_go.ci_package_plan(list(reversed(packages))))
+        for group, count in (('cli', 6), ('installer', 4), ('store', 4)):
+            self.assertEqual(count, plan[group + '-0'][1])
+            names = [plan[group + '-0'][0][0] + ' TestProbe' + str(i) for i in range(80)]
+            subdivisions = check_go.shard_plan(names, count)
+            self.assertEqual(Counter(names), Counter(n for chosen in subdivisions for n in chosen))
+
+    def test_duplicate_package_ownership_is_refused(self):
+        weights = json.loads((check_go.ROOT / 'hack/ci-shards.json').read_text())
+        duplicate = copy.deepcopy(weights)
+        duplicate['support']['packages'].append(duplicate['core']['packages'][0])
+        packages = self.packages()
+        with patch.object(check_go.json, 'loads', return_value=duplicate):
+            with self.assertRaisesRegex(ValueError, 'CI package inventory drift'):
+                check_go.ci_package_plan(packages)
 
     def test_each_pod_runs_only_its_partition_and_requires_completion(self):
         names = [f'TestProbe{i}' for i in range(40)]
@@ -34,7 +50,7 @@ class CIShards(unittest.TestCase):
                     calls.append(args)
                     self.assertIsNot(threading.current_thread(), threading.main_thread())
                     if name == 'go-list':
-                        return 0, [], '\n'.join([check_go.CLI, check_go.INSTALLER, 'probe/new'])
+                        return 0, [], '\n'.join(self.packages())
                     if name == 'ci-list':
                         return (9 if broken == 'list' else 0), [], '\n'.join(json.dumps({'Package': check_go.INSTALLER, 'Output': n}) for n in names)
                     self.assertIn('-parallel=2', args)
@@ -81,4 +97,4 @@ class CIShards(unittest.TestCase):
 
     def test_unknown_shard_is_refused_before_any_test_runs(self):
         with self.assertRaises(ValueError):
-            check_go.ci_shard('cli-99', [])
+            check_go.ci_shard('cli-99', self.packages())

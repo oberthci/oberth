@@ -1,9 +1,128 @@
 {
-  "cli": {"package": "cmd/oberth", "shards": 6},
-  "installer": {"package": "internal/installer", "shards": 4},
-  "store": {"package": "internal/store", "shards": 4},
-  "gitcache": {"package": "internal/gitcache", "shards": 1},
-  "service": {"package": "internal/service", "shards": 1},
-  "workflow": {"package": "pkg/argoworkflow", "shards": 1},
-  "other": {"package": "./...", "shards": 2}
+  "cli": {
+    "packages": [
+      "cmd/oberth"
+    ],
+    "test_shards": 6
+  },
+  "installer": {
+    "packages": [
+      "internal/installer"
+    ],
+    "test_shards": 4
+  },
+  "store": {
+    "packages": [
+      "internal/store"
+    ],
+    "test_shards": 4
+  },
+  "gitcache": {
+    "packages": [
+      "internal/gitcache"
+    ],
+    "test_shards": 1
+  },
+  "service": {
+    "packages": [
+      "internal/service"
+    ],
+    "test_shards": 1
+  },
+  "workflow": {
+    "packages": [
+      "pkg/argoworkflow"
+    ],
+    "test_shards": 1
+  },
+  "core": {
+    "packages": [
+      "agent",
+      "cmd/oberth-source-plugin",
+      "hack/devloop/placeholder",
+      "hack/plans",
+      "internal/admissioncontract",
+      "internal/api/contracttest",
+      "internal/apicontract",
+      "internal/app/contracttest",
+      "internal/argojob",
+      "internal/argojob/fake",
+      "internal/assistpatch",
+      "internal/client",
+      "internal/clientcert/issuer",
+      "internal/containerimage",
+      "internal/cronsync/contracttest",
+      "internal/gitcache/contracttest",
+      "internal/gitcache/gittest",
+      "internal/gitport",
+      "internal/identityname",
+      "internal/installer/fake",
+      "internal/logcontract",
+      "internal/nativebinding",
+      "internal/pushretry",
+      "internal/releaseverify/verifytest",
+      "internal/restartretry",
+      "internal/runtimeconfig",
+      "internal/secretstore",
+      "internal/serverstate",
+      "internal/setuptui",
+      "internal/sourcedelivery",
+      "internal/sshserver",
+      "internal/stateport",
+      "internal/stateport/fake",
+      "internal/stepmodel",
+      "internal/store/storetest",
+      "internal/strictjson",
+      "internal/testwait",
+      "pkg/argoworkflow/argoworkflowtest",
+      "pkg/argoworkflow/defaults",
+      "test/fakes/githubfake"
+    ],
+    "test_shards": 1
+  },
+  "support": {
+    "packages": [
+      "cmd/oberth-release",
+      "cmd/oberth-store-backup",
+      "hack/guards",
+      "internal/actor",
+      "internal/api",
+      "internal/api/fake",
+      "internal/app",
+      "internal/app/fake",
+      "internal/argojob/argojobtest",
+      "internal/argowatch",
+      "internal/boundedio",
+      "internal/clientcert",
+      "internal/clientcert/issuer/issuertest",
+      "internal/cronsync",
+      "internal/cronsync/fake",
+      "internal/gitcache/fake",
+      "internal/gitoid",
+      "internal/gitssh",
+      "internal/installer/contracttest",
+      "internal/kubeconfig",
+      "internal/model",
+      "internal/publicerr",
+      "internal/releaseverify",
+      "internal/reponame",
+      "internal/runlog",
+      "internal/schedule",
+      "internal/secretstore/fake",
+      "internal/service/contracttest",
+      "internal/sourcecontract",
+      "internal/sourceplugin",
+      "internal/sshserver/sshtest",
+      "internal/stateport/contracttest",
+      "internal/staticgit",
+      "internal/stepmodel/steptest",
+      "internal/storetest",
+      "internal/testdb",
+      "internal/workflowpolicy",
+      "pkg/argoworkflow/controllertest",
+      "pkg/argoworkflow/specsize",
+      "test/fakes/githubfake/cmd/githubfake"
+    ],
+    "test_shards": 1
+  }
 }

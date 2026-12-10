@@ -252,8 +252,11 @@ persistent lint cache and read-only shared work mount.
 
 `go-tests-pass-with-race` is a native parallel DAG. `hack/ci-shards.json` assigns
 six Pods to the CLI, four each to installer and store, and separate Pods to
-Git cache, service and workflow tests. Two Pods partition the remaining packages;
-new packages enter that remainder automatically. Python/plan checks, vet and the
+Git cache, service and workflow tests. Core and support Pods own explicit lists
+of the remaining packages; each ordinary package belongs to exactly one Pod.
+The plan suite compares the manifest against `go list ./...` and refuses new,
+removed or multiply owned packages until their placement is reviewed. Heavyweight
+packages have one declared owner with explicit test subdivisions. Python/plan checks, vet and the
 nested ordering module have separate leaves. Every top-level test and fuzz seed
 has one owner, with exact start/completion coverage checked in each Go shard.
 The ordinary local `make test` keeps its existing complete-suite runner.
@@ -278,7 +281,11 @@ Cache publication waits for the entire test DAG, store check and release build.
 
 `TestOwnCIShardsFitProductionAndStayArmed` admits the actual workflow and pins
 partition arguments, resources, deadlines, source and leaf arming.
-`CIShards` checks package ownership, failure propagation and exact-once coverage.
+`CIInventoryTests` rejects package inventory drift; `CIShards` checks unique
+ordinary-package ownership, heavyweight test unions, failures and exact-once coverage.
+`TestWorkflowGoStepsExecuteTheirWrittenScripts` executes the nested shard callers
+and checks shard selection, checked-base Git delivery and refusal before tests
+when the base check fails, while retaining the release-build script proof.
 The original timing assertions retain their budgets; in-process server-failure,
 audit, backup-bound and finalizer-rate tests use `synctest`; leases retain their
 fake clock. Native Git ordering tests retain fake evidence time and wait for

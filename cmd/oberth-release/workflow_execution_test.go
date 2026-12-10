@@ -54,7 +54,7 @@ exit 1
 		t.Fatal(err)
 	}
 	body = []byte(strings.Replace(string(body), "case \"$*\" in", `case "$*" in
-  'list ./...'|'run -race ../../hack/checkfixture/main.go '*|'tool test2json '*|'test -json '*|'-C test/ordering test -json '*) exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" "$@";;
+  'list ./...'|'run -race ../../hack/checkfixture/main.go '*|'tool test2json '*|'test -race '*|'test -json '*|'-C test/ordering test '*) exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" "$@";;
   *'version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}"; exit;;
   'env GOARCH') echo amd64; exit;;
   'test '*) printf '%s' "${OBERTH_TEST_GIT:-}" > "$FIXTURE_ROOT/test-git"; exit;;
@@ -98,20 +98,25 @@ func TestWorkflowGoStepsExecuteTheirWrittenScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tested := false
 	for _, task := range wf.GetTemplateByName("build").DAG.Tasks {
-		if task.Template != "go" || task.When != "" {
+		if task.When != "" {
 			continue
 		}
-		t.Run(task.Name, func(t *testing.T) {
-			dir, target := executeGoStep(t, wf, task)
-			if task.Name == "release-bytes-build" {
+		switch task.Template {
+		case "go-tests":
+			tested = true
+			t.Run(task.Name, func(t *testing.T) { executeCIShardGroup(t, wf, task) })
+		case "go":
+			t.Run(task.Name, func(t *testing.T) {
+				dir := executeGoStep(t, wf, task)
 				assertCompileCaches(t, dir, map[string]int{filepath.Join(dir, "cache", "build"): 6})
 				assertCandidateVersion(t, dir)
-			}
-			if target == "test" {
-				assertTestsUseBaseGit(t, dir)
-			}
-		})
+			})
+		}
+	}
+	if !tested {
+		t.Fatal("written-script integration test no longer exercises any race-test leaf")
 	}
 }
 
@@ -134,7 +139,7 @@ func TestWalkByteBuildExecutesItsWrittenScript(t *testing.T) {
 }
 
 // executeGoStep runs one Go task's written script after its written predecessor.
-func executeGoStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask) (string, string) {
+func executeGoStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask) string {
 	t.Helper()
 	dir := workflowFixture(t)
 	values := workflowValues(dir)
@@ -150,21 +155,28 @@ func executeGoStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask) (string, 
 	if err != nil {
 		t.Fatalf("workflow script failed: %v\n%s", err, output)
 	}
-	return dir, values["TARGET"]
+	return dir
 }
 
 // The pipeline's Git cache tests run the Git the release ships, not the build image's.
-func assertTestsUseBaseGit(t *testing.T, dir string) {
+func assertTestsUseBaseGit(t *testing.T, dir, shard string) {
 	t.Helper()
-	exported := filepath.Join(dir, "shared/git/git")
+	exported := filepath.Join(dir, "tmp/go/git/git")
 	body, err := os.ReadFile(exported)
 	if err != nil || !bytes.Equal(body, fixtureGit(runtime.GOARCH)) {
 		t.Fatal("test step did not export the checked base Git", err)
 	}
-	for _, name := range []string{"test-git", "test-git-installer", "test-git-cli", "ordering-test-git"} {
-		found, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil || strings.TrimSpace(string(found)) != exported {
-			t.Fatal("tests do not name the base Git as their test Git", name, err, string(found))
+	calls, err := os.ReadFile(filepath.Join(dir, "shard-calls.jsonl"))
+	if err != nil || len(calls) == 0 {
+		t.Fatal("shard executed no tests", err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(calls)), "\n") {
+		var call struct{ Shard, Git string }
+		if err := json.Unmarshal([]byte(line), &call); err != nil {
+			t.Fatal(err)
+		}
+		if call.Shard != shard || call.Git != exported {
+			t.Fatal("tests lost selected shard or checked-base Git", call, shard, exported)
 		}
 	}
 }

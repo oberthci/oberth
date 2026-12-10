@@ -82,8 +82,8 @@ spec:
           - {name: gitcache-0, template: go-shard, arguments: {parameters: [{name: shard, value: gitcache-0}]}}
           - {name: service-0, template: go-shard, arguments: {parameters: [{name: shard, value: service-0}]}}
           - {name: workflow-0, template: go-shard, arguments: {parameters: [{name: shard, value: workflow-0}]}}
-          - {name: other-0, template: go-shard, arguments: {parameters: [{name: shard, value: other-0}]}}
-          - {name: other-1, template: go-shard, arguments: {parameters: [{name: shard, value: other-1}]}}
+          - {name: core-0, template: go-shard, arguments: {parameters: [{name: shard, value: core-0}]}}
+          - {name: support-0, template: go-shard, arguments: {parameters: [{name: shard, value: support-0}]}}
           - {name: python, template: go-shard, arguments: {parameters: [{name: shard, value: python}]}}
           - {name: vet, template: go-shard, arguments: {parameters: [{name: shard, value: vet}]}}
           - {name: ordering, template: go-shard, arguments: {parameters: [{name: shard, value: ordering}]}}
@@ -134,10 +134,6 @@ spec:
             gate_tools go
             mkdir -p "$GOTMPDIR"
             candidate=$(git rev-parse HEAD | python3 -c 'import sys; print("v0.0." + str(int(sys.stdin.read().strip()[:15], 16)))')
-            if [ "$TARGET" = test ]; then
-              bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$RELEASE_SHARED/git"
-              export OBERTH_TEST_GIT="$RELEASE_SHARED/git/git"
-            fi
             make "$TARGET" VERSION="$candidate"
             if [ "$TARGET" = build-bytes ]; then
               cp "$RELEASE_DIR/oberth-linux-$(go env GOARCH)" "$RELEASE_SHARED/oberth"
