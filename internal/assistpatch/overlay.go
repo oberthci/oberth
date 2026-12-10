@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"maps"
 	"path"
 	"sync"
 
@@ -14,6 +15,7 @@ import (
 type State struct {
 	Overlay, Base  map[string]File
 	Patch          []byte
+	PatchFormat    PatchFormat
 	Metadata       model.AssistPatch
 	Chain          string
 	Ignores        map[string][]byte
@@ -27,7 +29,7 @@ func Empty() State {
 	return State{Overlay: map[string]File{}, Base: map[string]File{}, Chain: EmptyChain()}
 }
 func (s State) Manifest(run, commit, native, pod string) Manifest {
-	m := Manifest{Run: run, Commit: commit, NativeUID: native, PodUID: pod, Version: s.Metadata.Version, Chain: s.Chain, Patch: s.Metadata.Digest, Files: map[string]Stamp{}, Ignores: s.Ignores, IgnoredTracked: s.IgnoredTracked, Tracked: s.Tracked}
+	m := Manifest{Run: run, Commit: commit, NativeUID: native, PodUID: pod, Version: s.Metadata.Version, Chain: s.Chain, Patch: s.Metadata.Digest, Files: map[string]Stamp{}, Ignores: s.Ignores, IgnoredTracked: s.IgnoredTracked, Tracked: s.Tracked, PatchFormat: s.PatchFormat}
 	for p, f := range s.Overlay {
 		m.Files[p] = f.Stamp()
 	}
@@ -52,8 +54,30 @@ func (s State) Size() int {
 	return n
 }
 func (s State) Fold(seq int64, c Capture, base map[string]File, ignores map[string][]byte) (State, error) {
+	out, err := s.foldFiles(c, Base{Files: base, Ignores: ignores})
+	if err != nil {
+		return State{}, err
+	}
+	format := PatchFormatUnified
+	if s.Metadata.State == "sealed" && s.PatchFormat != format && maps.EqualFunc(s.Overlay, out.Overlay, func(a, b File) bool { return a.Stamp() == b.Stamp() }) {
+		// A no-op preview or repeated fix must retain the already-sealed identity.
+		format = s.PatchFormat
+	}
+	return out.sealPatch(s.Chain, seq, format)
+}
+
+// FoldForFormat verifies a sealed capture using that checkpoint's canonical bytes.
+func (s State) FoldForFormat(seq int64, c Capture, base Base, format PatchFormat) (State, error) {
+	out, err := s.foldFiles(c, base)
+	if err != nil {
+		return State{}, err
+	}
+	return out.sealPatch(s.Chain, seq, format)
+}
+
+func (s State) foldFiles(c Capture, base Base) (State, error) {
 	out := Empty()
-	out.Ignores = ignores
+	out.Ignores = base.Ignores
 	out.IgnoredTracked = s.IgnoredTracked
 	out.Tracked = s.Tracked
 	for p, f := range s.Overlay {
@@ -63,21 +87,25 @@ func (s State) Fold(seq int64, c Capture, base map[string]File, ignores map[stri
 		out.Base[p] = f
 	}
 	for p, change := range c.Changes {
-		if err := out.foldPath(p, change, foldInput{base: base, delivered: c.Delivered}); err != nil {
+		if err := out.foldPath(p, change, foldInput{base: base.Files, delivered: c.Delivered}); err != nil {
 			return State{}, err
 		}
 	}
 	if err := out.checkBounds(); err != nil {
 		return State{}, err
 	}
-	patch, err := Diff(out.Base, out.Overlay)
+	return out, nil
+}
+
+func (s State) sealPatch(before string, seq int64, format PatchFormat) (State, error) {
+	patch, err := DiffForFormat(s.Base, s.Overlay, format)
 	if err != nil {
 		return State{}, err
 	}
-	out.Patch = patch
-	out.Metadata = model.AssistPatch{Version: seq, State: "sealed", Digest: sourcecontract.Digest(patch), Size: int64(len(patch)), Files: Paths(out.Overlay)}
-	out.Chain = foldChain(s.Chain, seq, out.Metadata.Digest)
-	return out, nil
+	s.Patch, s.PatchFormat = patch, format
+	s.Metadata = model.AssistPatch{Version: seq, State: "sealed", Digest: sourcecontract.Digest(patch), Size: int64(len(patch)), Files: Paths(s.Overlay)}
+	s.Chain = foldChain(before, seq, s.Metadata.Digest)
+	return s, nil
 }
 
 type foldInput struct {

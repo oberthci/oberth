@@ -6,8 +6,33 @@ import (
 	"strings"
 )
 
-// Diff emits contextual hunks from exact source bytes, with bounded work and no Git subprocess.
+// PatchFormat identifies the canonical bytes bound by a sealed checkpoint.
+// Zero is the released whole-file encoding. Changed emitter bytes need a new value.
+type PatchFormat uint8
+
+const (
+	PatchFormatWhole PatchFormat = iota
+	PatchFormatUnified
+)
+
+// Diff minimizes inserted/deleted lines within the comparison bounds, without Git.
 func Diff(base, overlay map[string]File) ([]byte, error) {
+	return PatchFormatUnified.diff(base, overlay)
+}
+
+// DiffForFormat reconstructs the exact recorded encoding before checking its digest.
+func DiffForFormat(base, overlay map[string]File, format PatchFormat) ([]byte, error) {
+	switch format {
+	case PatchFormatUnified:
+		return Diff(base, overlay)
+	case PatchFormatWhole:
+		return format.diff(base, overlay)
+	default:
+		return nil, Unavailable()
+	}
+}
+
+func (format PatchFormat) diff(base, overlay map[string]File) ([]byte, error) {
 	var out bytes.Buffer
 	for _, p := range Paths(overlay) {
 		a, ok := base[p]
@@ -21,14 +46,14 @@ func Diff(base, overlay map[string]File) ([]byte, error) {
 		if len(a.Data) > MaxFile || len(b.Data) > MaxFile || !text(a.Data) || !text(b.Data) {
 			return nil, Refuse("patch includes binary files")
 		}
-		diffFile(&out, p, a, b)
+		format.diffFile(&out, p, a, b)
 		if out.Len() > MaxBytes {
 			return nil, Refuse("patch exceeds byte bound")
 		}
 	}
 	return out.Bytes(), nil
 }
-func diffFile(out *bytes.Buffer, p string, a, b File) {
+func (format PatchFormat) diffFile(out *bytes.Buffer, p string, a, b File) {
 	fmt.Fprintf(out, "diff --git %s %s\n", quote("a/"+p), quote("b/"+p))
 	switch {
 	case a.Deleted:
@@ -47,8 +72,25 @@ func diffFile(out *bytes.Buffer, p string, a, b File) {
 			bp = "/dev/null"
 		}
 		fmt.Fprintf(out, "--- %s\n+++ %s\n", ap, bp)
-		diffHunks(out, splitPatchLines(a.Data), splitPatchLines(b.Data))
+		if format == PatchFormatWhole {
+			wholeFileHunks(out, splitPatchLines(a.Data), splitPatchLines(b.Data))
+		} else {
+			diffHunks(out, splitPatchLines(a.Data), splitPatchLines(b.Data))
+		}
 	}
+}
+
+func wholeFileHunks(out *bytes.Buffer, a, b patchLines) {
+	fmt.Fprintf(out, "@@ -%s +%s @@\n", wholeFileRange(a.count()), wholeFileRange(b.count()))
+	lines(out, '-', a.data)
+	lines(out, '+', b.data)
+}
+
+func wholeFileRange(count int) string {
+	if count == 0 {
+		return "0,0"
+	}
+	return fmt.Sprintf("1,%d", count)
 }
 
 func diffHunks(out *bytes.Buffer, a, b patchLines) {

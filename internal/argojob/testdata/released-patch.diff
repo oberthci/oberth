@@ -1,0 +1,6 @@
+diff --git a/a b/a
+--- a/a
++++ b/a
+@@ -1,1 +1,1 @@
+-C a
++durable fix

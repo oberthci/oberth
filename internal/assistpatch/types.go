@@ -79,6 +79,7 @@ type Manifest struct {
 	Ignores                        map[string][]byte
 	IgnoredTracked                 []string
 	Tracked                        []string
+	PatchFormat                    PatchFormat `json:"PatchFormat,omitempty"`
 }
 
 func (f File) Stamp() Stamp {

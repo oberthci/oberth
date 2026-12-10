@@ -12,7 +12,8 @@ import (
 // A committed save can lose its acknowledgment, causing the deferred unseal.
 // Re-establish the helper's freeze only if folding the new capture from the
 // durable preimage reproduces this exact sealed cycle, without advancing it.
-func (e *Executor) ensureSealedCapture(ctx context.Context, q HoldResumeRequest, r stateport.Run, cycle model.AssistCycle) error {
+func (e *Executor) ensureSealedCapture(ctx context.Context, q HoldResumeRequest, r stateport.Run, in sealedCapture) error {
+	cycle := in.cycle
 	if cycle.Cause == "source_unavailable" {
 		return assistpatch.Unavailable()
 	}
@@ -29,7 +30,8 @@ func (e *Executor) ensureSealedCapture(ctx context.Context, q HoldResumeRequest,
 	if err := e.patchRPC(ctx, q.Hold, "capture", &capture); err != nil {
 		return err
 	}
-	if err := e.matchSealedCapture(ctx, q, r, sealedCapture{cycle: cycle, capture: capture}); err != nil {
+	in.capture = capture
+	if err := e.matchSealedCapture(ctx, q, r, in); err != nil {
 		current, readErr := e.config.Runs.Run(ctx, r.ID)
 		if readErr != nil {
 			return readErr
@@ -51,6 +53,7 @@ func (e *Executor) ensureSealedCapture(ctx context.Context, q HoldResumeRequest,
 type sealedCapture struct {
 	cycle   model.AssistCycle
 	capture assistpatch.Capture
+	format  assistpatch.PatchFormat
 }
 
 func (e *Executor) beforeSealedCapture(ctx context.Context, q HoldResumeRequest, r stateport.Run, cycle model.AssistCycle) (assistpatch.State, error) {
@@ -84,7 +87,7 @@ func (e *Executor) matchSealedCapture(ctx context.Context, q HoldResumeRequest, 
 	}
 	before.Base = base.Files
 	before.IgnoredTracked, before.Tracked = base.IgnoredTracked, holdTrackedOutputs(r.Admission.Workflow, base.Tracked)
-	next, err := before.Fold(in.cycle.Sequence, in.capture, base.Files, base.Ignores)
+	next, err := before.FoldForFormat(in.cycle.Sequence, in.capture, base, in.format)
 	if err != nil || next.Chain != in.cycle.AfterDigest || sourcecontract.Digest(next.Patch) != in.cycle.Patch.Digest || int64(len(next.Patch)) != in.cycle.Patch.Size {
 		return assistpatch.Refuse("sealed source changed")
 	}
