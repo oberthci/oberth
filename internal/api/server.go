@@ -84,7 +84,7 @@ func New(c Config) (*Server, error) {
 	registry.maximumWait = c.MaximumWait
 	c.Registry = &registry
 	shutdown, cancelShutdown := context.WithCancel(context.Background())
-	s := &Server{presence: agentPresence{started: c.Runtime.Now()}, config: c, mux: http.NewServeMux(), drain: make(chan struct{}), observers: shutdown, cancelObservers: cancelShutdown}
+	s := &Server{presence: agentPresence{started: c.Runtime.Now(), now: c.Runtime.Now}, config: c, mux: http.NewServeMux(), drain: make(chan struct{}), observers: shutdown, cancelObservers: cancelShutdown}
 
 	s.ui, err = loadUI()
 	if err != nil {

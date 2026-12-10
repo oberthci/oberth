@@ -1,7 +1,6 @@
 package api
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -36,6 +35,7 @@ type agentPresence struct {
 	connections map[presenceConnection]agentConnection
 	sessions    map[string]leaseConnection
 	started     time.Time
+	now         func() time.Time
 }
 
 func (p *agentPresence) call(c apicontract.Caller, peer, vendor string, now time.Time) {
@@ -165,12 +165,12 @@ func presenceHost(req rpcRequest, peer string) string {
 }
 
 type leaseConnection struct {
-	ref        string
 	actor      actor.Actor
 	credential string
 	label      model.IssueSession
 	vendor     string
 	ended      *time.Time
+	last       time.Time
 }
 
 // The optional lifecycle extension is credential bound; its labels confer no authority.
@@ -179,42 +179,44 @@ func (p *agentPresence) session(req rpcRequest, c apicontract.Caller, now time.T
 	if id == "" {
 		return ""
 	}
-	digest := sha256.Sum256([]byte(c.CredentialID + "\x00" + id))
+	digest := sha256.Sum256([]byte(c.CredentialID + "\x00" + label.Key() + "\x00" + id))
 	key := hex.EncodeToString(digest[:])
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.sessions == nil {
 		p.sessions = map[string]leaseConnection{}
 	}
+	p.expireSessions(now)
 	v, ok := p.sessions[key]
 	if !ok {
 		if !p.sessionRoom(c.CredentialID, now) {
 			return ""
 		}
-		v = leaseConnection{ref: key + "." + rand.Text(), credential: c.CredentialID, actor: c.Actor.Clone(), label: label, vendor: c.AgentVendor}
+		v = leaseConnection{credential: c.CredentialID, actor: c.Actor.Clone(), label: label, vendor: c.AgentVendor}
 	}
-	v.actor = c.Actor.Clone()
+	v.actor, v.last = c.Actor.Clone(), now
 	if req.Method == apicontract.SessionEndMethod && len(req.ID) == 0 && v.ended == nil {
 		v.ended = &now
 	}
 	p.sessions[key] = v
-	return v.ref
+	return key
 }
 
 func (p *agentPresence) Ended(ref string) *time.Time {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	key, _, _ := strings.Cut(ref, ".")
-	if v, ok := p.sessions[key]; ok && v.ref == ref {
+	p.expireSessions(p.now())
+	if v, ok := p.sessions[ref]; ok {
 		return v.ended
 	}
-	// A process restart loses session memory, so a previously recorded bridge is ended.
+	// Until a bridge reconnects, an unknown session is observed as ended.
 	at := p.started
 	return &at
 }
-func (p *agentPresence) LiveAgents(a actor.Actor, _ time.Time) map[string]string {
+func (p *agentPresence) LiveAgents(a actor.Actor, now time.Time) map[string]string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.expireSessions(now)
 	out := map[string]string{}
 	for _, v := range p.sessions {
 		if v.ended == nil && presenceOverlap(a, v.actor) {
@@ -224,7 +226,18 @@ func (p *agentPresence) LiveAgents(a actor.Actor, _ time.Time) map[string]string
 	return out
 }
 
+func (p *agentPresence) expireSessions(now time.Time) {
+	for key, v := range p.sessions {
+		end := v.last.Add(model.IssueLeaseDuration)
+		if v.ended == nil && !now.Before(end) {
+			v.ended = &end
+			p.sessions[key] = v
+		}
+	}
+}
+
 func (p *agentPresence) sessionRoom(credential string, now time.Time) bool {
+	p.expireSessions(now)
 	for k, old := range p.sessions {
 		if old.ended != nil && !now.Before(old.ended.Add(presenceRetention)) {
 			delete(p.sessions, k)

@@ -155,7 +155,7 @@ func TestIssueLeaseSessionRenewUsesOneStatement(t *testing.T) {
 	if updates != 1 {
 		t.Fatal("renewal did not update the session in one statement", updates)
 	}
-	rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+renewal, nil, nil, nil, nil, nil)
+	rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+renewal, nil, nil, nil, nil, nil, nil)
 	requireOK(t, err)
 	defer func() { requireOK(t, rows.Close()) }()
 	var plan string

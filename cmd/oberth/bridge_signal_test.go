@@ -2,13 +2,17 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 
@@ -26,7 +30,7 @@ func TestAgentSignalStopsBridge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, signal := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
+	for _, signal := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
 		checkAgentSignal(t, binary, signal)
 	}
 }
@@ -58,7 +62,7 @@ func checkAgentSignal(t *testing.T, binary string, signal os.Signal) {
 		t.Fatal(err)
 	}
 	if !scanner.Scan() || scanner.Text() != "closed" {
-		t.Fatal("signal did not stop bridge", scanner.Text())
+		t.Fatalf("%v did not stop bridge: %s", signal, scanner.Text())
 	}
 	_ = input.Close()
 	if err = command.Wait(); err != nil {
@@ -68,6 +72,20 @@ func checkAgentSignal(t *testing.T, binary string, signal os.Signal) {
 
 func agentSignalChild(t *testing.T) {
 	app, _, _ := fixture(t, fake.Bindings())
+	transport := app.config.Transport
+	var ended atomic.Bool
+	app.config.Transport = testTransport(func(req *http.Request) (*http.Response, error) {
+		raw, err := io.ReadAll(req.Body)
+		if err != nil {
+			return nil, err
+		}
+		req.Body = io.NopCloser(bytes.NewReader(raw))
+		var wire apicontract.MCPRequest
+		if json.Unmarshal(raw, &wire) == nil && wire.Method == apicontract.SessionEndMethod {
+			ended.Store(true)
+		}
+		return transport.RoundTrip(req)
+	})
 	app.base = t.TempDir()
 	dir := filepath.Join(app.base, "agent")
 	if err := os.Chmod(app.base, 0700); err != nil {
@@ -86,5 +104,8 @@ func agentSignalChild(t *testing.T) {
 	// Keep stdout open to report that cancellation joined the bridge.
 	app.in, app.out = os.Stdin, struct{ io.Writer }{os.Stdout}
 	app.runMCP(ctx, "agent")
+	if !ended.Load() {
+		t.Fatal("bridge exited without session close notice")
+	}
 	_, _ = fmt.Fprintln(os.Stdout, "closed")
 }

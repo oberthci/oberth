@@ -10,6 +10,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 )
 
 func presenceCaller(identity, scope string) apicontract.Caller {
@@ -189,13 +190,13 @@ func TestPresenceCredentialAndClientClassification(t *testing.T) {
 
 func TestIssueLeaseSessionLifecycleAndScope(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	p := agentPresence{started: now}
+	p := agentPresence{started: now, now: func() time.Time { return now }}
 	c := presenceCaller("holder", "origin")
 	c.AgentVendor = "claude"
 	req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"bridge-session-0001","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)}
 	ref := p.session(req, c, now)
-	if ref == "" || p.Ended(ref) != nil || p.Online(c.Actor, now.Add(4*time.Hour)).Count != 1 {
-		t.Fatal("live session needs traffic", ref)
+	if ref == "" || p.Ended(ref) != nil || p.Online(c.Actor, now.Add(model.IssueLeaseDuration-time.Nanosecond)).Count != 1 {
+		t.Fatal("live session ended before lease window", ref)
 	}
 	// Same label is one agent, even with multiple live bridge connections.
 	other := req
@@ -240,7 +241,7 @@ func checkEndedSessionDoesNotReopen(t *testing.T, p *agentPresence, req rpcReque
 func TestIssueLeaseUnknownSessionEndsAfterRestart(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	ref := "previous-bridge"
-	restarted := agentPresence{started: now.Add(time.Hour)}
+	restarted := agentPresence{started: now.Add(time.Hour), now: func() time.Time { return now.Add(time.Hour) }}
 	if ended := restarted.Ended(ref); ended == nil || !ended.Equal(restarted.started) {
 		t.Fatal("restart retained phantom session")
 	}

@@ -265,3 +265,43 @@ func TestIssueLeaseMappingsCaptureAuthorizedInput(t *testing.T) {
 		t.Fatal("approved mapping changed after preparation", stored.Lock, err)
 	}
 }
+
+func TestIssueLeaseSameLabelsCannotCrossIdentity(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(map[bool]string{false: "fake", true: "store"}[real], func(t *testing.T) {
+			p := people(t)
+			if !real {
+				p.f.c.People.Issues = p.f.store.native
+				p.f.restart(t)
+			}
+			v := createTask(t, p, "origin", "owner boundary")
+			holder := workerCaller()
+			leaseClaim(t, p, holder, apicontract.IssueLockArgs{ID: v.ID, Agent: "lane", Host: "node"})
+			intruder := holder
+			intruder.Actor.Identity = "intruder"
+			intruder.Actor.Fingerprint = "intruder-key"
+			p.f.store.Actors[intruder.Actor.Fingerprint] = intruder.Actor
+			p.f.store.Policies[intruder.Actor.Fingerprint] = p.f.store.Policies[holder.Actor.Fingerprint]
+			for _, release := range []bool{false, true} {
+				call, err := p.f.s.PrepareIssueLock(t.Context(), intruder, apicontract.IssueLockArgs{ID: v.ID, Agent: "lane", Host: "node", Release: release})
+				_, err = execute(t.Context(), call, err)
+				requireCode(t, err, publicerr.Conflict)
+			}
+			call, err := p.f.s.PrepareIssueUpdate(t.Context(), intruder, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane", Host: "node", WorkStatus: new("active")})
+			_, err = execute(t.Context(), call, err)
+			requireCode(t, err, publicerr.Conflict)
+			before := leaseRead(t, p, holder, v.ID)
+			p.f.offset.Add(int64(time.Minute))
+			note, err := p.f.s.PrepareIssueAppend(t.Context(), intruder, apicontract.IssueAppendArgs{ID: v.ID, Agent: "lane", Host: "node", Text: "review"})
+			_, err = execute(t.Context(), note, err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			after := leaseRead(t, p, holder, v.ID)
+			if !after.Lock.ExpiresAt.Equal(before.Lock.ExpiresAt) || after.Lock.Owner != holder.Actor.Identity {
+				t.Fatal("foreign note renewed or replaced holder", after.Lock)
+			}
+			leaseClaim(t, p, adminCaller(), apicontract.IssueLockArgs{ID: v.ID, Agent: "lane", Host: "node", Takeover: true, Reason: "owner intervention"})
+		})
+	}
+}

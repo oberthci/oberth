@@ -55,7 +55,7 @@ func readLeaseMembers(ctx context.Context, tx *sql.Tx, scope issueScope) ([]mode
 	return queryLeaseMembers(ctx, tx, leaseMembersFrom+`(`+scope.sql+`)`, scope.args)
 }
 
-const relatedLeaseQuery = `json_each(?) k CROSS JOIN issue_leases l INDEXED BY issue_lease_session ON l.agent=json_extract(k.value,'$.agent') AND l.host=json_extract(k.value,'$.host') AND l.released=0 AND l.observed=1 JOIN issues ON issues.id=l.issue_id WHERE issues.state='open'`
+const relatedLeaseQuery = `json_each(?) k CROSS JOIN issue_leases l INDEXED BY issue_lease_session ON l.agent=json_extract(k.value,'$.agent') AND l.host=json_extract(k.value,'$.host') AND l.released=0 AND l.observed=1 JOIN issues ON issues.id=l.issue_id WHERE issues.state='open' AND json_extract(l.value,'$.owner')=json_extract(k.value,'$.owner')`
 
 func relatedLeaseMembers(ctx context.Context, tx *sql.Tx, visible []model.Issue) ([]model.Issue, error) {
 	keys := []map[string]string{}
@@ -68,7 +68,7 @@ func relatedLeaseMembers(ctx context.Context, tx *sql.Tx, visible []model.Issue)
 		}
 		key := v.Lock.Session()
 		if !seen[key] {
-			keys = append(keys, map[string]string{"agent": key.Agent, "host": key.Host})
+			keys = append(keys, map[string]string{"owner": key.Owner, "agent": key.Agent, "host": key.Host})
 			seen[key] = true
 		}
 	}
@@ -197,7 +197,7 @@ func upstreamOf(repo string) string {
 
 func (s *Store) renewIssueLease(ctx context.Context, tx *sql.Tx, issue model.Issue) error {
 	session := issue.Lock.Session()
-	_, err := tx.ExecContext(ctx, `UPDATE issue_leases SET value=json_set(value,'$.expires_at',?,'$.lease_session',?) WHERE released=0 AND observed=1 AND agent=? AND host=? AND issue_id!=?`, issue.Lock.ExpiresAt.UTC().Format(time.RFC3339Nano), issue.Lock.SessionRef, session.Agent, session.Host, issue.ID)
+	_, err := tx.ExecContext(ctx, `UPDATE issue_leases SET value=json_set(value,'$.expires_at',?,'$.lease_session',?) WHERE released=0 AND observed=1 AND agent=? AND host=? AND json_extract(value,'$.owner')=? AND issue_id!=?`, issue.Lock.ExpiresAt.UTC().Format(time.RFC3339Nano), issue.Lock.SessionRef, session.Agent, session.Host, session.Owner, issue.ID)
 	return databaseError(err)
 }
 

@@ -13,8 +13,8 @@ import (
 
 const IssueLeaseDuration = time.Hour
 
-// IssueSession is a caller-declared coordination label, never authentication.
-type IssueSession struct{ Agent, Host string }
+// IssueSession binds caller-declared labels to the authenticated owner.
+type IssueSession struct{ Owner, Agent, Host string }
 
 var issueAgentPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,23}$`)
 
@@ -22,13 +22,16 @@ func (s IssueSession) Valid() bool {
 	return (s.Agent == "" || issueAgentPattern.MatchString(s.Agent)) && (IssueLockDisplay{Host: s.Host}).Valid()
 }
 func (s IssueSession) ForActor(actor string) IssueSession {
+	s.Owner = actor
 	if s.Agent == "" {
 		s.Agent = actor
 	}
 	return s
 }
-func (s IssueSession) Key() string             { return s.Agent + "\x00" + s.Host }
-func (l IssueLock) Session() IssueSession      { return IssueSession{Agent: l.Agent, Host: l.Host} }
+func (s IssueSession) Key() string { return s.Owner + "\x00" + s.Agent + "\x00" + s.Host }
+func (l IssueLock) Session() IssueSession {
+	return IssueSession{Owner: l.Owner, Agent: l.Agent, Host: l.Host}
+}
 func (l IssueLock) HeldBy(s IssueSession) bool { return l.Session() == s }
 func (l IssueLock) Live(now time.Time) bool {
 	return l.EndedAt == nil && (now.Before(l.ExpiresAt) || l.RunLive)

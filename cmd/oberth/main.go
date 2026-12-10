@@ -180,7 +180,7 @@ func (a application) toolList(rows []command, problems []string) int {
 // the launching process gave this process an ignored interrupt disposition.
 func interruptContext(parent context.Context) (context.Context, context.CancelFunc) {
 	signals := make(chan os.Signal, 2)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	ctx, cancel := context.WithCancel(parent)
 	stopped := make(chan struct{})
 	var once sync.Once
@@ -199,8 +199,11 @@ func interruptContext(parent context.Context) (context.Context, context.CancelFu
 		select {
 		case received := <-signals:
 			code := 130
-			if received == syscall.SIGTERM {
+			switch received {
+			case syscall.SIGTERM:
 				code = 143
+			case syscall.SIGHUP:
+				code = 129
 			}
 			os.Exit(code)
 		case <-stopped:

@@ -338,7 +338,7 @@ func (s *Store) ReopenIssue(ctx context.Context, action stateport.Action, reques
 // DeleteIssue removes only an unreferenced manual record under its current lock and revision.
 func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, request stateport.IssueClose) error {
 	action.Events = slices.Clone(action.Events)
-	return s.change(ctx, mutation{action.Actor, "issue.delete", "issue", formatID(request.ID), nil}, func(tx *sql.Tx) error {
+	return s.change(ctx, mutation{action.Actor, "issue.delete", "issue", formatID(request.ID), map[string]string{"reason": action.Reason}}, func(tx *sql.Tx) error {
 		issue, err := readIssue(ctx, tx, request.ID)
 		if err != nil {
 			return err
@@ -352,8 +352,16 @@ func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, reques
 		if issue.Revision != request.Revision {
 			return refuse(issueChanged, nil)
 		}
-		if issue.State != model.IssueClosed && issue.Lock != nil && issue.Lock.Owner != action.Actor && issue.Lock.ExpiresAt.After(s.options.Clock()) {
-			return refuse(lockHeld, nil)
+		if issue.State != model.IssueClosed {
+			now := s.options.Clock()
+			work, err := issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
+			if err != nil {
+				return err
+			}
+			lock := work[issue.ID]
+			if err := action.CheckWorkHolder(&lock, now); err != nil {
+				return err
+			}
 		}
 		if err := checkMilestoneDelete(ctx, tx, issue); err != nil {
 			return err

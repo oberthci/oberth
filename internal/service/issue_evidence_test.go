@@ -119,7 +119,7 @@ func TestIssueActivityAuthorizedRunsAndWindow(t *testing.T) {
 type issuePresenceFixture struct{ row model.IssueActivity }
 
 func (p issuePresenceFixture) LiveAgents(actor.Actor, time.Time) map[string]string {
-	return map[string]string{(model.IssueSession{Agent: "worker"}).Key(): "other"}
+	return map[string]string{(model.IssueSession{Owner: "worker", Agent: "worker"}).Key(): "other"}
 }
 func (p issuePresenceFixture) Online(actor.Actor, time.Time) model.AgentsOnline {
 	return model.AgentsOnline{Count: 1}
