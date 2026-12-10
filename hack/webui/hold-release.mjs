@@ -65,7 +65,7 @@ export async function holdRelease() {
     }
     return refusals;
    })()`);
-   check(second.every((value,index)=>phase==='terminal'&&index===1?value.reason==='failed run needs terminal resume'&&value.remedy==='Resume with the fix commit and no step, pod UID, hold generation or note.':value.reason==='hold already released'&&value.remedy==='List holds again before choosing another action.'),'second action lost closed-cycle cause '+JSON.stringify(second));
+   check(second.every((value,index)=>phase==='terminal'&&index===1?value.reason==='failed run needs terminal resume'&&value.remedy==='Use the fix commit; omit step, from_step, pod UID, generation and note.':value.reason==='hold already released'&&value.remedy==='List holds again before choosing another action.'),'second action lost closed-cycle cause '+JSON.stringify(second));
    client.checkFatal();results.push({phase,width,external,before,after,stale,second});
   } finally {await client.close();}
  }
