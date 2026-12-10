@@ -22,6 +22,7 @@ func TestPublicHoldCountdownWindows(t *testing.T) {
 	}{
 		{"unpicked", "notice window", 300},
 		{"picked-up", "assist window", 1800},
+		{"native-subsecond", "native deadline", 8},
 	} {
 		t.Run(window.name, func(t *testing.T) {
 			checkPublicHoldWindow(t, window.seconds, window.reason)
