@@ -9,10 +9,13 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 )
 
+type UpstreamCycleForTest struct{ RunID, FromStep string }
+
 // PlanOpenUpstreamCycleForTest exercises the production planner and paused
 // durable opening against either progress implementation.
-func PlanOpenUpstreamCycleForTest(t *testing.T, c Config, w *wf.Workflow, id string) *wf.Workflow {
+func PlanOpenUpstreamCycleForTest(t *testing.T, c Config, w *wf.Workflow, selection UpstreamCycleForTest) *wf.Workflow {
 	t.Helper()
+	id := selection.RunID
 	r, err := c.Runs.Run(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +30,7 @@ func PlanOpenUpstreamCycleForTest(t *testing.T, c Config, w *wf.Workflow, id str
 		t.Fatal(err)
 	}
 	h := model.LiveHold{HeldNotice: model.HeldNotice{Step: "test", NodeID: "test"}}
-	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen", nodes})
+	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, selection.FromStep, nodes})
 	if err != nil {
 		t.Fatal(err)
 	}

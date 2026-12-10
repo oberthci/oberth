@@ -86,3 +86,112 @@ func TestUpstreamProjectionIgnoresEarlierCycleMarker(t *testing.T) {
 		t.Fatal("earlier marker advanced a current-cycle receipt", out.Nodes)
 	}
 }
+
+func TestUpstreamResetIncludesRetryAncestors(t *testing.T) {
+	w, plan, hold := upstreamGraph()
+	producer := w.Status.Nodes["gen"]
+	producer.Type, producer.Children = wf.NodeTypeRetry, []string{"outer-0"}
+	w.Status.Nodes["gen"] = producer
+	w.Status.Nodes["outer-0"] = wf.NodeStatus{ID: "outer-0", Name: "pipeline.gen(0)", Type: wf.NodeTypeDAG, Phase: wf.NodeSucceeded, BoundaryID: "pipeline", Children: []string{"compile"}}
+	w.Status.Nodes["compile"] = wf.NodeStatus{ID: "compile", Name: "pipeline.gen(0).compile", Type: wf.NodeTypeRetry, Phase: wf.NodeSucceeded, BoundaryID: "outer-0", Children: []string{"compile-0"}}
+	w.Status.Nodes["compile-0"] = wf.NodeStatus{ID: "compile-0", Name: "pipeline.gen(0).compile(0)", Type: wf.NodeTypePod, TemplateName: "leaf", Phase: wf.NodeSucceeded, BoundaryID: "outer-0", Children: []string{"build"}}
+	for i := range plan.Entries {
+		if plan.Entries[i].Path == "gen" {
+			plan.Entries[i].Path = "gen.compile"
+		}
+	}
+	markers := map[string]upstreamAttempt{"old-compile": {Attempt: 3, Cycle: 1}, "missing-current-compile": {Attempt: 3, Cycle: 1}}
+	if err := saveUpstreamAttempts(w, markers); err != nil {
+		t.Fatal(err)
+	}
+	previous := []stateport.Node{
+		{NodeID: "old-compile", Path: "gen.compile", Order: []int{1, 0}, Attempt: 3, RestartCycle: 1},
+		{NodeID: "missing-current-compile", Path: "gen.compile", Order: []int{0, 1}, Attempt: 3, RestartCycle: 1},
+	}
+	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, hold, "gen.compile", previous})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := retry.Status.Nodes["gen"]; !kept {
+		t.Fatal("fixture: enclosing retry reset")
+	}
+	if err = bindUpstreamAttempts(retry, "cycle-2"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := upstreamAttempts(retry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["old-compile"] != (upstreamAttempt{Attempt: 4, Cycle: 2}) {
+		t.Fatal("reset ancestor may recreate an old outer child", got["old-compile"])
+	}
+	if got["missing-current-compile"] != (upstreamAttempt{Attempt: 4, Cycle: 2}) {
+		t.Fatal("selected retry subtree omitted absent child", got["missing-current-compile"])
+	}
+}
+
+func TestNativeAttemptInheritsEnclosingRetryCycle(t *testing.T) {
+	n := wf.NodeStatus{ID: "inner", Name: "pipeline.gen(1).compile"}
+	paths := nativePaths{"inner": {name: "gen.compile", order: []int{1}}}
+	retries := map[string]retryPrefix{"pipeline.gen(1)": {nodeID: "outer", parent: "pipeline.gen"}}
+	attempts := map[string]upstreamAttempt{"outer": {Attempt: 4, Cycle: 3}, "inner": {Attempt: 3, Cycle: 1}}
+	if got := nativeAttempt(n, paths, retries, attempts); got != (upstreamAttempt{Attempt: 5, Cycle: 3}) {
+		t.Fatal("descendant used old marker instead of enclosing cycle", got)
+	}
+}
+
+func TestUpstreamResetScopesNativeRetryAncestry(t *testing.T) {
+	w, _, _ := upstreamGraph()
+	parent := w.Status.Nodes["gen"]
+	parent.Type, parent.Children = wf.NodeTypeRetry, []string{"outer-0"}
+	w.Status.Nodes["gen"] = parent
+	w.Status.Nodes["outer-0"] = wf.NodeStatus{ID: "outer-0", Name: "pipeline.gen(0)", Type: wf.NodeTypeDAG, Phase: wf.NodeSucceeded}
+	w.Status.Nodes["compile"] = wf.NodeStatus{ID: "compile", Name: "pipeline.gen(0).compile", Type: wf.NodeTypeRetry, Phase: wf.NodeSucceeded}
+	retry := w.DeepCopy()
+	delete(retry.Status.Nodes, "compile")
+	nodes := []stateport.Node{{NodeID: "selected", Path: "gen.compile", Order: []int{0, 1}, Attempt: 3, RestartCycle: 1}, {NodeID: "unrelated", Path: "gen.compile", Order: []int{1, 1}, Attempt: 3, RestartCycle: 1}}
+	if err := markUpstreamAttempts(w, retry, nodes); err != nil {
+		t.Fatal(err)
+	}
+	if err := bindUpstreamAttempts(retry, "cycle-2"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := upstreamAttempts(retry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["selected"] != (upstreamAttempt{Attempt: 4, Cycle: 2}) {
+		t.Fatal("selected absent child not opened", got)
+	}
+	if _, ok := got["unrelated"]; ok {
+		t.Fatal("unchanged retry ancestry was reset", got)
+	}
+}
+
+func TestUpstreamResetIncludesRunningRetryAncestor(t *testing.T) {
+	w, _, _ := upstreamGraph()
+	parent := w.Status.Nodes["gen"]
+	parent.Type, parent.Phase, parent.Children = wf.NodeTypeRetry, wf.NodeRunning, []string{"outer-0"}
+	w.Status.Nodes["gen"] = parent
+	w.Status.Nodes["outer-0"] = wf.NodeStatus{ID: "outer-0", Name: "pipeline.gen(0)", Type: wf.NodeTypeDAG, Phase: wf.NodeRunning}
+	w.Status.Nodes["compile"] = wf.NodeStatus{ID: "compile", Name: "pipeline.gen(0).compile", Type: wf.NodeTypeRetry, Phase: wf.NodeSucceeded}
+	if err := saveUpstreamAttempts(w, map[string]upstreamAttempt{"gen": {Attempt: 2, Cycle: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	retry := w.DeepCopy()
+	delete(retry.Status.Nodes, "compile")
+	nodes := []stateport.Node{{NodeID: "outer-sibling", Path: "gen.compile", Order: []int{1, 1}, Attempt: 3, RestartCycle: 1}}
+	if err := markUpstreamAttempts(w, retry, nodes); err != nil {
+		t.Fatal(err)
+	}
+	if err := bindUpstreamAttempts(retry, "cycle-2"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := upstreamAttempts(retry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["gen"] != (upstreamAttempt{Attempt: 3, Cycle: 2}) || got["outer-sibling"] != (upstreamAttempt{Attempt: 4, Cycle: 2}) {
+		t.Fatal("running ancestor may recreate a retained sibling", got)
+	}
+}

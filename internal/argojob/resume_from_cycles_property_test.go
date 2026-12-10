@@ -100,7 +100,7 @@ func beginGeneratedUpstreamCycle(t *testing.T, s *store.Store, w *wf.Workflow, i
 	r, err := s.Run(t.Context(), id)
 	compositionOK(t, err)
 	compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: id, Revision: r.Revision, Step: "test", NodeID: "test", PodUID: fmt.Sprintf("hold-%d", cycle), Kind: "cycle", FromStep: "gen", Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: r.Origin.NativeUID(), Generation: cycle}}))
-	return argojob.PlanOpenUpstreamCycleForTest(t, argojob.Config{Runs: s, Progress: s}, w, id)
+	return argojob.PlanOpenUpstreamCycleForTest(t, argojob.Config{Runs: s, Progress: s}, w, argojob.UpstreamCycleForTest{RunID: id, FromStep: "gen"})
 }
 
 func completeGeneratedUpstreamCycle(w, original *wf.Workflow, count int, cycle int64) {

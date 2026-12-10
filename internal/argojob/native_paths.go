@@ -46,28 +46,35 @@ func resolveNativeName(name string, children map[string]retryPrefix, cache map[s
 	if p, ok := cache[name]; ok {
 		return p
 	}
-	if c, ok := children[name]; ok {
+	if prefix, c, ok := enclosingRetry(name, children); ok {
 		p := resolveNativeName(c.parent, children, cache)
 		p.order = append(append([]int{}, p.order...), c.position)
+		p.name += name[len(prefix):]
 		cache[name] = p
 		return p
-	}
-	for i := len(name) - 1; i >= 0; i-- {
-		if name[i] != '.' && name[i] != '[' {
-			continue
-		}
-		prefix := name[:i]
-		if _, ok := children[prefix]; ok {
-			p := resolveNativeName(prefix, children, cache)
-			p.name += name[i:]
-			cache[name] = p
-			return p
-		}
 	}
 	p := nativePath{name: name}
 	cache[name] = p
 	return p
 }
+
+// A retry child may itself contain a DAG or steps subtree. Both path folding
+// and attempt identity follow the same nearest enclosing native retry child.
+func enclosingRetry(name string, children map[string]retryPrefix) (string, retryPrefix, bool) {
+	if c, ok := children[name]; ok {
+		return name, c, true
+	}
+	for i := len(name) - 1; i >= 0; i-- {
+		if name[i] != '.' && name[i] != '[' {
+			continue
+		}
+		if c, ok := children[name[:i]]; ok {
+			return name[:i], c, true
+		}
+	}
+	return "", retryPrefix{}, false
+}
+
 func (paths nativePaths) less(a, b wf.NodeStatus) bool {
 	x, y := paths[a.ID].order, paths[b.ID].order
 	if c := slices.Compare(x, y); c != 0 {

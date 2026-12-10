@@ -45,26 +45,46 @@ func markUpstreamAttempts(w, retry *wf.Workflow, nodes []stateport.Node) error {
 	}
 	paths := indexPaths(w)
 	previous := maps.Clone(attempts)
-	resetPaths := map[string]bool{}
+	reset := upstreamResetNodes(w, retry, paths)
 	retries := indexRetryPrefixes(w)
-	for id, n := range w.Status.Nodes {
-		if _, kept := retry.Status.Nodes[id]; kept {
-			continue
-		}
-		resetPaths[paths[id].name] = true
-		a := nativeAttempt(n, paths, retries, previous)
+	for id := range reset {
+		a := nativeAttempt(w.Status.Nodes[id], paths, retries, previous)
 		attempts[id] = upstreamAttempt{Attempt: a.Attempt + 1}
 	}
-	reset := slices.Collect(maps.Keys(resetPaths))
+	resetPaths := slices.Collect(maps.Values(reset))
 	for _, n := range nodes {
 		if _, kept := retry.Status.Nodes[n.NodeID]; kept {
 			continue
 		}
-		if slices.ContainsFunc(reset, func(path string) bool { return underPath(n.Path, path) }) {
+		if slices.ContainsFunc(resetPaths, func(path nativePath) bool { return containsUpstreamReceipt(path, n) }) {
 			attempts[n.NodeID] = upstreamAttempt{Attempt: n.Attempt + 1}
 		}
 	}
 	return saveUpstreamAttempts(retry, attempts)
+}
+
+// Argo deletes reset subtrees and rolls retry ancestors back to Running.
+// Such an ancestor may recreate an old outer child, even if already Running.
+func upstreamResetNodes(w, retry *wf.Workflow, paths nativePaths) nativePaths {
+	reset := nativePaths{}
+	removed := []nativePath{}
+	for id := range w.Status.Nodes {
+		if _, kept := retry.Status.Nodes[id]; !kept {
+			reset[id] = paths[id]
+			removed = append(removed, paths[id])
+		}
+	}
+	for id, n := range retry.Status.Nodes {
+		if n.Type != wf.NodeTypeRetry || n.Phase != wf.NodeRunning {
+			continue
+		}
+		if slices.ContainsFunc(removed, func(child nativePath) bool {
+			return containsUpstreamReceipt(paths[id], stateport.Node{Path: child.name, Order: child.order})
+		}) {
+			reset[id] = paths[id]
+		}
+	}
+	return reset
 }
 
 func saveUpstreamAttempts(w *wf.Workflow, attempts map[string]upstreamAttempt) error {
@@ -170,8 +190,9 @@ func unusedUpstreamRetryChild(w *wf.Workflow, n stateport.Node, attempts map[str
 	if n.Status == stepmodel.StepSkipped && n.NeverRunSkip {
 		return true
 	}
+	retries := indexRetryPrefixes(w)
 	for id, parent := range w.Status.Nodes {
-		if completedUpstreamRetryParent(parent, paths[id], n, attempts[id].Cycle) {
+		if completedUpstreamRetryParent(parent, paths[id], n, nativeAttempt(parent, paths, retries, attempts).Cycle) {
 			return true
 		}
 	}
@@ -188,7 +209,13 @@ func unexecutedUpstreamReceipt(n stateport.Node) bool {
 }
 
 func completedUpstreamRetryParent(parent wf.NodeStatus, p nativePath, n stateport.Node, cycle int64) bool {
-	return parent.Type == wf.NodeTypeRetry && parent.Phase.Completed() && cycle == n.RestartCycle && p.name == n.Path && slices.Equal(p.order, n.Order[:len(n.Order)-1]) && !slices.Contains(parent.Children, n.NodeID)
+	return parent.Type == wf.NodeTypeRetry && parent.Phase.Completed() && cycle == n.RestartCycle && containsUpstreamReceipt(p, n) && len(n.Order) > len(p.order) && n.Order[len(p.order)] >= len(parent.Children) && !slices.Contains(parent.Children, n.NodeID)
+}
+
+// Logical paths can occur in several outer retry branches. Membership and
+// non-execution proof use the same path and native retry ancestry.
+func containsUpstreamReceipt(p nativePath, n stateport.Node) bool {
+	return underPath(n.Path, p.name) && len(n.Order) >= len(p.order) && slices.Equal(p.order, n.Order[:len(p.order)])
 }
 
 // A new automatic retry child inherits its restarted parent's cycle. Native
@@ -205,7 +232,7 @@ func nativeAttempt(n wf.NodeStatus, paths nativePaths, retries map[string]retryP
 	}
 	name := n.Name
 	for range len(retries) + 1 {
-		parent, ok := retries[name]
+		_, parent, ok := enclosingRetry(name, retries)
 		if !ok {
 			break
 		}

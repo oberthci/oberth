@@ -43,6 +43,9 @@ func TestResumeFromStepRetryCompletionRequiresNativeProof(t *testing.T) {
 			f.opened.Status, f.opened.NeverRunSkip = stepmodel.StepSkipped, true
 			f.attempts["gen"], f.attempts["gen-0"] = upstreamAttempt{Attempt: 3, Cycle: 2}, upstreamAttempt{Attempt: 3, Cycle: 2}
 		}, true},
+		{"unused-outer-retry-branch", func(f *retryCompletionFixture) { f.opened.Path, f.opened.Order = "gen.compile", []int{1, 0} }, true},
+		{"outer-branch-still-exists", func(f *retryCompletionFixture) { f.opened.Path, f.opened.Order = "gen.compile", []int{0, 1} }, false},
+		{"missing-child-still-listed", func(f *retryCompletionFixture) { f.parent.Children = []string{"gen-1"} }, false},
 		{"parent-running", func(f *retryCompletionFixture) { f.parent.Phase = wf.NodeRunning }, false},
 		{"parent-missing", func(f *retryCompletionFixture) { f.parent.ID = "" }, false},
 		{"unopened-parent-running", func(f *retryCompletionFixture) { f.opened = f.old; f.parent.Phase = wf.NodeRunning }, false},
