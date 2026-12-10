@@ -33,7 +33,7 @@ export async function runPageReads(client) {
 }
 
 export async function runDurationClock(client) {
- const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`const interval=window.setInterval;window.setInterval=(callback,delay,...args)=>{if(delay===1000)window.runClockTick=()=>callback(...args);return interval(callback,delay,...args);};`});
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`const interval=window.setInterval;window.setInterval=(callback,delay,...args)=>{if(delay===30000)window.runClockTick=()=>callback(...args);return interval(callback,delay,...args);};`});
  try {
   await client.loaded('/runs/33333333?view=all','.run-fact');
   const result=await client.evaluate(`(()=>{screen.controller.abort();const fact=[...document.querySelectorAll('.run-fact')].find(row=>row.firstChild.textContent==='Duration'),before=fact.lastChild.textContent;const now=Date.now();Date.now=()=>now+60000;runClockTick();return {before,after:fact.lastChild.textContent,clock:Boolean(fact.querySelector('[data-start]'))};})()`);

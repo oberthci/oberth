@@ -62,7 +62,7 @@ function repoRow(repo, why = null, label = repo.repo) {
   identity.display_reason || h("span", {title: identity.source}, identity.source === "upstream" ? "U" : "R")) : null),
   h("span", {class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
   h("span", {class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? [state(repo.latest_run.status, repo.latest_run.display_reason),
-   h("span", {class: "latest-ref", title: repo.latest_run.ref}, " · " + refName(repo.latest_run.ref)), h("span", {class: "latest-time"}, " · " + time(repo.latest_run.created_at))] : "no runs"),
+   h("span", {class: "latest-ref", title: repo.latest_run.ref}, " · " + refName(repo.latest_run.ref)), h("span", {class: "latest-time"}, " · ", time(repo.latest_run.created_at))] : "no runs"),
   h("span", {class: repo.branch_count === 0 ? "running" : null, title: repo.branch_count === 0 ? "fault: no branches synced" : null}, repo.branch_count === null ? "unknown" : String(repo.branch_count))];
  return h("a", {class: "row", href: "/runs?" + params({repo: repo.repo}), "data-key": repo.repo, "aria-label": (why === null ? cells : [...cells.slice(0, 3), h("span", {}, why)]).map(cell => cell.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ") + (key ? " " + key : "")},
   cells.slice(0, 3), recentRuns(repo.recent_runs || []), why === null ? cells[3] : h("span", {class: "repo-why running" + (why === identity?.display_reason ? " key-reason" : ""), title: why === identity?.display_reason ? key : why}, why));
@@ -76,7 +76,7 @@ function repoRow(repo, why = null, label = repo.repo) {
 const barColours = {passed: "passed", failed: "failed", queued: "running", running: "running"};
 function recentRuns(runs) {
  return h("span", {class: "recent", "aria-hidden": "true"}, runs.map(run => {
-  const words = run.status + " · " + refName(run.ref) + " · " + time(run.created_at) + (run.display_reason ? " · " + run.display_reason : "");
+  const words = run.status + " · " + refName(run.ref) + " · " + fullTime(run.created_at) + (run.display_reason ? " · " + run.display_reason : "");
   const colour = run.status === "passed" && notEvidence(run.display_reason) ? "other" : barColours[run.status] || "other";
   return h("a", {class: "bar " + colour, href: "/runs/" + encodeURIComponent(run.id), title: words, tabindex: "-1"});
  }));

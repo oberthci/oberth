@@ -103,6 +103,7 @@ a.row:focus-visible { outline-offset: -2px; }
 .message-assist { flex: none; white-space: pre; }
 .runs .row > .state { justify-self: start; align-self: center; }
 .runs > .pager, .runs > .empty { grid-column: 1 / -1; }
+time { font-variant-numeric: tabular-nums; }
 .when { color: var(--muted); font-size: 12px; }
 .runs .when { font-size: inherit; }
 .pager { display: block; margin-top: 10px; font-size: 12px; }
@@ -285,11 +286,13 @@ a.repo-group .chevron { visibility: hidden; }
  .repos .head { display: none; }
 }
 /* Narrow lists shed columns while keeping every visible row on one line. */
+@media (max-width: 1399px) {
+ .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(0, 1fr) minmax(min-content, 1.6fr); }
+ .runs .row > :nth-child(4) { display: none; }
+}
 @media (max-width: 1279px) {
  .repos .row { grid-template-columns: minmax(min-content, 1.4fr) minmax(0, .7fr) minmax(min-content, 2fr); }
  .repos .row > :nth-child(n+4) { display: none; }
- .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(0, 1fr) minmax(min-content, 1.6fr); }
- .runs .row > :nth-child(4) { display: none; }
 }
 @media (max-width: 899px) {
  .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(min-content, 1.6fr); }

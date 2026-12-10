@@ -10,9 +10,8 @@ function span(milliseconds, up) {
 }
 function workChip(word) { return h("span", {class: "state work " + word, title: word}, h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, word)); }
 function touched(issue, now, compact = false) {
- const age = span(now - Date.parse(issue.updated_at));
  return h("span", {class: "touched" + (issue.stale ? " stale" : ""), title: "Updated " + fullTime(issue.updated_at)},
-  issue.stale ? compact ? [h("span", {class: "stale-word"}, "stale "), age] : "stale · " + age + " untouched" : age + " ago");
+  issue.stale ? h("span", {class: "stale-word"}, compact ? "stale " : "stale · ") : null, time(issue.updated_at, {}, now));
 }
 function issueWorker(issue, now) {
  const lock = issue.lock || issue.last_worker;
@@ -127,7 +126,7 @@ function issueScreen(view, id) {
      pageFact("Milestone", milestoneValue),
      pageFact("Repository", h("a", {href: "/runs?" + params({repo: issue.repo}), title: issue.repo || issuePlace(issue)}, issue.repo || issuePlace(issue))),
      pageFact("Holder", issue.lock || issue.last_worker ? issueWorker(issue, now) : "none"),
-     pageFact("Created", h("time", {datetime: issue.created_at, title: fullTime(issue.created_at)}, time(issue.created_at))), pageFact("Updated", h("time", {datetime: issue.updated_at, title: fullTime(issue.updated_at)}, time(issue.updated_at)))])),
+     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])),
    h("p", {class: "issue-meta muted"}, (issue.kind === "ci" ? "CI" : issue.kind) + " · " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")));
   painted = true;
   const metadata = issue.milestone ? readIssuePage({limit: 1}, signal, true).then(workspace => {
@@ -155,16 +154,16 @@ function issueActivity(issue) {
  return [h("h2", {class: "activity-title"}, "Activity · last 6 hours"), h("div", {class: "issue-activity"},
   h("div", {class: "row head", "aria-hidden": "true"}, ["TIME", "ACTIVITY", "WHAT", "RESULT", "BY"].map((text, i) => h("span", {class: ["at", "event", "what", "result", "by"][i]}, text))),
   ...issue.activityRows.map(row => h(row.href ? "a" : "div", {class: "row", href: row.href},
-   h("time", {class: "at", datetime: row.at, title: fullTime(row.at)}, time(row.at)), h("span", {class: "event"}, row.kind),
+   time(row.at, {class: "at"}), h("span", {class: "event"}, row.kind),
    h("span", {class: "what"}, h("span", {class: "activity-name", title: row.what}, row.what), h("span", {class: "issue-fit"}, row.calls !== null ? h("span", {}, number(row.calls) + " calls") : null)),
    h("span", {class: "result"}, row.result ? workChip(row.result) : null), h("span", {class: "by"}, agentCell(row.agent)))))];
 }
 function importedSource(issue) {
  if (!issue.imported) return document.createDocumentFragment();
  return h("section", {class: "imported-source"}, h("h3", {}, "Imported source"),
-  h("p", {}, "Opened by " + (issue.author || "unknown") + " · " + fullTime(issue.created_at)),
-  (issue.closer || issue.source_closed_at) ? h("p", {}, "Original closer: " + (issue.closer || "unknown") + (issue.source_closed_at ? " · " + fullTime(issue.source_closed_at) : "")) : null,
+  h("p", {}, "Opened by " + (issue.author || "unknown") + " · ", time(issue.created_at)),
+  (issue.closer || issue.source_closed_at) ? h("p", {}, "Original closer: " + (issue.closer || "unknown"), issue.source_closed_at ? [" · ", time(issue.source_closed_at)] : null) : null,
   h("h4", {}, "Source history"), h("ol", {}, (issue.history || []).map(entry => h("li", {},
-   h("p", {}, entry.kind + " · " + (entry.author || "unknown") + " · " + fullTime(entry.at)),
+   h("p", {}, entry.kind + " · " + (entry.author || "unknown") + " · ", time(entry.at)),
    entry.state ? h("p", {}, entry.state) : null, entry.text ? h("pre", {}, entry.text) : null))));
 }

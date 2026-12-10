@@ -69,7 +69,7 @@ function issueViewRow(issue, back, now, view) {
   h("span", {class: "issue-id"}, "#" + issue.id), h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title)),
   h("span", {class: "place", title: issue.repo || "-"}, issue.repo?.split("/").at(-1) || "-"),
   view === "stuck" ? workChip(issue.status) : null, who,
-  view === "stuck" ? h("span", {class: "quiet-age", title: "Updated " + fullTime(issue.updated_at)}, "quiet " + span(now - Date.parse(issue.updated_at))) : null);
+  view === "stuck" ? h("span", {class: "quiet-age", title: "Updated " + fullTime(issue.updated_at)}, "quiet ", time(issue.updated_at, {}, now)) : null);
 }
 function issueViewColumns(view) {
  return {moving: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Agent", "holder"]],

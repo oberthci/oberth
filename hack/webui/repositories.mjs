@@ -41,10 +41,10 @@ export async function repositories(client){
   const api=page.rows.find(row=>row.key==='origin/team/api');
   // The example carries stored refs (refs/heads/...) and a latest run from an earlier day; the row
   // prints branch names as the run list does.
-  check(api.latest==='failed  · w5/own-m3 · Nov 15 15:00'&&api.branch==='main','latest run or default branch not shown as a branch name '+JSON.stringify(api));
+  check(api.latest==='failed  · w5/own-m3 · 1d ago'&&api.branch==='main','latest run or default branch not shown as a branch name '+JSON.stringify(api));
   const web=page.rows.find(row=>row.key==='origin/team/web');
   check(web.latest.startsWith('passed  · feature/search · ')&&web.latestTitle==='assisted; not evidence'&&web.latestKind==='other'&&api.latestTitle===''&&web.bars[2].title.endsWith(' · assisted; not evidence')&&!web.bars[1].title.includes('evidence'),'not-evidence pass not named '+JSON.stringify(web));
-  check(api.bars[0].title==='passed · topic-0 · Nov 15 19:00'&&api.bars[19].title==='passed · topic-19 · 14:00'&&api.bars[5].title.startsWith('cancelled · ')&&api.bars[17].title.startsWith('queued · '),'bar titles wrong '+JSON.stringify(api.bars.map(bar=>bar.title)));
+  check(api.bars[0].title.startsWith('passed · topic-0 · Sun Nov 15 2026 19:00:00 GMT+0100')&&api.bars[19].title.startsWith('passed · topic-19 · Mon Nov 16 2026 14:00:00 GMT+0100')&&api.bars[5].title.startsWith('cancelled · ')&&api.bars[17].title.startsWith('queued · '),'bar titles wrong '+JSON.stringify(api.bars.map(bar=>bar.title)));
   const capture=await client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.max(900,await client.evaluate('document.documentElement.scrollHeight')),scale:1}});
   await writeFile(`${client.artifacts}/repositories-strip-${width}-light.png`,Buffer.from(capture.data,'base64'));
   results.push({width,...page});

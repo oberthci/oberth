@@ -32,6 +32,7 @@ const selections={
  'pages':['pagesDesign'],
  'panel-state':['panelState'],
  'progress':['progress'],
+ 'relative-times':['relativeTimes'],
  'repositories':['repositories'],
  'run-header':['runHeader'],
  'run-messages':['runMessages'],
@@ -48,6 +49,7 @@ const selections={
 };
 const full=[
  'issueLease',
+ 'relativeTimes',
  'issueAll',
  'issueFollowup',
  'pagesDesign',

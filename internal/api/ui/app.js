@@ -88,20 +88,25 @@ signin.querySelector("form").addEventListener("submit", event => {
 });
 document.querySelector("#signout").addEventListener("click", () => { storeValue("oberth.token", null); location.reload(); });
 function params(values) { return new URLSearchParams(Object.entries(values).filter(([,v]) => v !== undefined && v !== null && v !== "")).toString(); }
-function time(value, now = Date.now()) {
- if (!value) return "";
- const date = new Date(value), today = new Date(now);
- const clock = date.toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
- return (date.toDateString() === today.toDateString() ? "" : date.toLocaleDateString("en-US", {month: "short", day: "numeric"}) + " ") + clock;
+function time(value, attrs = {}, now = Date.now()) {
+ return value ? h("time", {...attrs, datetime: value, title: fullTime(value)}, relativeAge(value, now)) : null;
 }
-function fullTime(value) { return new Date(value).toString() + " [" + value + "]"; }
+function relativeAge(value, now = Date.now()) {
+ const seconds = Math.max(0, Math.floor((now - Date.parse(value)) / 1000));
+ if (seconds < 60) return "just now";
+ if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
+ if (seconds < 86400) return Math.floor(seconds / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m ago";
+ if (seconds < 30 * 86400) return Math.floor(seconds / 86400) + "d ago";
+ return new Date(value).toLocaleDateString("en-CA");
+}
+function fullTime(value) { return new Date(value).toString(); }
 function fullTimes(value) {
  return [["Created", value.created_at], ["Started", value.started_at], ["Finished", value.finished_at]]
   .filter(([, at]) => at).map(([label, at]) => label + ": " + fullTime(at)).join("\n");
 }
-function duration(start, end) {
+function duration(start, end, now = Date.now()) {
  if (!start) return "";
- const seconds = Math.max(0, Math.floor(((end ? new Date(end).getTime() : Date.now()) - new Date(start).getTime()) / 1000));
+ const seconds = Math.max(0, Math.floor(((end ? new Date(end).getTime() : now) - new Date(start).getTime()) / 1000));
  if (seconds < 60) return seconds + "s";
  if (seconds < 3600) return Math.floor(seconds / 60) + "m " + seconds % 60 + "s";
  return Math.floor(seconds / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m";
@@ -109,12 +114,17 @@ function duration(start, end) {
 function clock(value) { return h("span", {class: "duration", "data-start": value.started_at, "data-end": value.finished_at}, duration(value.started_at, value.finished_at)); }
 function when(run) {
  const at = run.started_at || run.created_at;
- return h("span", {class: "when", title: fullTimes(run)}, h("time", {datetime: at, title: fullTime(at)}, time(at)), run.started_at ? " · " : "", clock(run));
+ return h("span", {class: "when", title: fullTimes(run)}, time(at), run.started_at ? " · " : "", clock(run));
 }
 // The start (creation while queued) and elapsed time share one line.
 function runWhen(run) {
  const at = run.started_at || run.created_at, word = run.started_at ? null : "queued ";
- return h("span", {class: "when", title: fullTimes(run)}, word && h("span", {class: "at-word"}, word), h("time", {datetime: at, title: fullTime(at)}, time(at)), run.started_at ? [" · ", clock(run)] : null);
+ return h("span", {class: "when", title: fullTimes(run)}, word && h("span", {class: "at-word"}, word), time(at), run.started_at ? [" · ", clock(run)] : null);
+}
+function refreshTimes() {
+ const now = Date.now();
+ document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now); node.title = fullTime(node.dateTime); });
+ document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }
 // A qualified pass keeps its word and uses the neutral colour.
@@ -126,7 +136,7 @@ function state(status, reason) {
 // Qualified passes keep their reason and use the neutral colour.
 const notEvidenceReasons = ["resumed; not evidence", "assisted; not evidence", "credential withheld: not default branch", "credential withheld: default unverified", "passed before patch", "passed before patch; not predictive"];
 function notEvidence(reason) { return notEvidenceReasons.includes(reason); }
-setInterval(() => document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end); }), 1000);
+setInterval(refreshTimes, 30000);
 function replace(region, nodes) {
  const key = region.contains(document.activeElement) ? document.activeElement.dataset.key : null;
  const expanded = region.querySelector(".summary-popup:popover-open");

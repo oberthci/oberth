@@ -18,6 +18,7 @@ vm.createContext(box);
 const source = name => readFile(new URL('../../internal/api/ui/' + name, import.meta.url), 'utf8');
 const app = await source('app.js');
 vm.runInContext(app.slice(app.indexOf('function h('), app.indexOf('\nfunction detail(')), box);
+vm.runInContext(app.slice(app.indexOf('function time('), app.indexOf('function fullTimes(')), box);
 for (const name of ['issue-data.js', 'issue-views.js', 'issues.js', 'milestones.js']) vm.runInContext(await source(name), box);
 box.paintMilestones = () => {};
 const issues = [];

@@ -5,6 +5,7 @@ import {issueLease} from './issue-lease.mjs';
 import {issueRefresh,issueProgress} from './issue-refresh.mjs';
 import {milestoneSegments} from './milestone-segments.mjs';
 import {uiNits} from './ui-nits.mjs';
+import {relativeTimes} from './relative-times.mjs';
 import {writeFile} from 'node:fs/promises';
 import {launch,step,check} from './cdp.mjs';
 import {issueR2} from './issue-r2.mjs';
@@ -78,6 +79,7 @@ try {
   'pages',
   'panel-state',
   'progress',
+  'relative-times',
   'repositories',
   'run-header',
   'run-messages',
@@ -94,6 +96,7 @@ try {
  ].includes(only),'unknown browser check '+only);
  const result={};
  if(!only||only==='issue-lease')result.issueLease=await checked("issueLease", () => issueLease(client));
+ if(!only||only==='relative-times')result.relativeTimes=await checked("relativeTimes", () => relativeTimes(client));
  if(!only||only==='issue-all')result.issueAll=await checked("issueAll", () => issueAll(client));
  if(!only||only==='issue-followup')result.issueFollowup=await checked("issueFollowup", () => issueFollowup(client));
  if(!only||only==='pages')result.pages=await checked("pagesDesign", () => pagesDesign(client));

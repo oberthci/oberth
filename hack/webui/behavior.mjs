@@ -240,10 +240,10 @@ async function importedIssue(client){
  await client.loaded('/issues/42?tab=description','.imported-source ol li');
  const result=await client.evaluate(`(()=>{
   const source=document.querySelector('.imported-source');
-  return {text:source.textContent,entries:Array.from(source.querySelectorAll('ol li')).map(node=>node.textContent),injected:source.querySelectorAll('script').length};
+  return {text:source.textContent,times:[...source.querySelectorAll('time')].map(node=>({at:node.dateTime,text:node.textContent,title:node.title})),entries:Array.from(source.querySelectorAll('ol li')).map(node=>node.textContent),injected:source.querySelectorAll('script').length};
  })()`);
  check(result.text.includes('Imported source')&&result.text.includes('Opened by source author')&&result.text.includes('Original closer: source closer'),'source attribution missing');
- check(result.text.includes('2026-11-16T14:00:00Z')&&result.text.includes('2026-11-16T13:00:00Z'),'source timestamps missing');
+ check(result.times.some(t=>t.at==='2026-11-16T14:00:00Z')&&result.times.some(t=>t.at==='2026-11-16T13:00:00Z')&&result.times.every(t=>t.text.endsWith('ago')&&t.title.includes('GMT+0100')),'source timestamps missing');
  check(result.entries.length===2&&result.entries[0].includes('first source editor')&&result.entries[0].includes('First continued text <script>plain source</script>')&&result.entries[1].includes('second source editor')&&result.entries[1].includes('Second source entry'),'source history order or text changed');
  check(result.injected===0,'source history was interpreted as markup');
  await client.loaded('/issues/43?tab=description','.imported-source');
@@ -277,7 +277,7 @@ async function issueChipsAndPaging(client){
 async function issueSearchAndStale(client){
  await client.loaded('/issues?view=stuck','.issues a.row');
  const stale=await client.evaluate(`[...document.querySelectorAll('.issues a.row')].map(r=>({id:r.dataset.key,quiet:r.querySelector('.quiet-age').textContent,color:getComputedStyle(r.querySelector('.quiet-age')).color,place:r.querySelector('.place').title}))`);
- check(JSON.stringify(stale.map(r=>[r.id,r.quiet]))===JSON.stringify([['70','quiet 3h'],['68','quiet 26h'],['1','quiet 24h']]),'quiet times wrong '+JSON.stringify(stale));
+ check(JSON.stringify(stale.map(r=>[r.id,r.quiet]))===JSON.stringify([['70','quiet 3h 0m ago'],['68','quiet 1d ago'],['1','quiet 1d ago']]),'quiet times wrong '+JSON.stringify(stale));
  await client.loaded('/issues?view=moving','.issues a.row');check(await client.evaluate(`document.querySelector('.issues a.row .holder').textContent==='agent-b@builder · 3m left'`),'lock holder not rendered');
  await client.loaded('/issues?view=all','.issues a.row');
  await client.evaluate(`const input=document.querySelector('#header-jump input');input.focus();input.value='flaky';input.dispatchEvent(new Event('input'));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));`);
@@ -372,7 +372,7 @@ async function runCells(client){
    return Array.from(document.querySelectorAll('.runs a.row')).map(row=>({repo:row.querySelector('.repo').textContent,repoTitle:row.querySelector('.repo').title,ref:row.querySelector('.ref').textContent,refTitle:row.querySelector('.ref').title,cut:['repo','ref'].map(name=>{const cell=row.querySelector('.'+name);return cell.scrollWidth>cell.clientWidth&&getComputedStyle(cell).textOverflow==='ellipsis';}),height:row.getBoundingClientRect().height,when:row.querySelector('.when').textContent}));}
   finally{screen.controller.abort();window.fetch=original;}
  })()`);
- check(result[0].repo==='api'&&result[0].repoTitle==='origin/team/api'&&result[0].ref==='feature/x'&&result[0].refTitle==='refs/heads/feature/x'&&result[1].ref==='tag v1.2'&&result[0].when==='15:00 · 4m 0s','short repository, ref or start time wrong '+JSON.stringify(result));
+ check(result[0].repo==='api'&&result[0].repoTitle==='origin/team/api'&&result[0].ref==='feature/x'&&result[0].refTitle==='refs/heads/feature/x'&&result[1].ref==='tag v1.2'&&result[0].when==='6h 22m ago · 4m 0s','short repository, ref or start time wrong '+JSON.stringify(result));
  check(result[2].repoTitle.endsWith('name')&&result[2].cut[0]&&result[2].cut[1]&&!result[0].cut[0]&&result.every(row=>row.height===result[0].height),'long names were not cut with an ellipsis on one line '+JSON.stringify(result));
  return result;
 }

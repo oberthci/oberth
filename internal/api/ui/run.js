@@ -20,10 +20,11 @@ function runOrigin(run) {
  return parts.join(" · ");
 }
 function runDetail(run, open, origin) {
- return h("details", {class: "run-meta", open: open ? "" : null}, h("summary", {}, "Detail"), runIdentity(run), h("time", {datetime: run.started_at || run.created_at}, time(run.started_at || run.created_at)), run.detail ? h("pre", {}, run.detail) : null,
+ return h("details", {class: "run-meta", open: open ? "" : null}, h("summary", {}, "Detail"), runIdentity(run), time(run.started_at || run.created_at), run.detail ? h("pre", {}, run.detail) : null,
   ...(run.assist_cycles || []).map(c => h("pre", {}, [c.sequence, assistStep(c.step), c.actor, c.outcome, c.cause].filter(v => v !== undefined && v !== "").join(" · "))),
   run.next_assist_after ? h("a", {href: "?" + params({assist_after: run.next_assist_after})}, "More assistance cycles") : null,
-  h("pre", {class: "mono"}, ["Run ID: " + run.id, "Object ID: " + run.object_sha, "Commit ID: " + (run.commit_sha || "unknown"), run.repo + " · " + run.ref, origin, fullTimes(run)].filter(Boolean).join("\n")), logUsage(run.log_usage), otherRuns(run));
+  h("pre", {class: "mono"}, ["Run ID: " + run.id, "Object ID: " + run.object_sha, "Commit ID: " + (run.commit_sha || "unknown"), run.repo + " · " + run.ref, origin].filter(Boolean).join("\n"), "\n",
+   [["Created", run.created_at], ["Started", run.started_at], ["Finished", run.finished_at]].filter(([, at]) => at).map(([label, at]) => h("span", {}, label + ": ", time(at), "\n"))), logUsage(run.log_usage), otherRuns(run));
 }
 function otherRuns(run) { return h("a", {href: "/runs?" + params({repo: run.repo, ref: run.ref})}, "Other runs of this ref"); }
 function summaryLine(text, kind, ...content) {
@@ -118,7 +119,7 @@ function runActions(view, run, repositories, holds) {
  }
  const repository = repositories.find(repo => repo.repo === run.repo);
  if (run.status === "passed" && run.commit_sha && repository?.default_branch && refName(run.ref) !== refName(repository.default_branch)) region.append(action("Promote", () => call("promote", {repo: run.repo, sha: run.commit_sha, reason: "web UI"}, signal), view));
- for (const hold of holds) region.append(h("span", {}, "Step " + (hold.step || "main") + ": " + (hold.availability_unknown ? "availability unknown" : "held since " + time(hold.held_since) + " · about " + Math.max(0, Math.ceil((hold.remaining_ms || 0) / 1000)) + "s left") + (hold.reason ? " · " + hold.reason : "") + (hold.detail ? " · " + hold.detail : "") + (hold.remedy ? " · " + hold.remedy : "")),
+ for (const hold of holds) region.append(h("span", {}, "Step " + (hold.step || "main") + ": ", hold.availability_unknown ? "availability unknown" : ["held since ", time(hold.held_since), " · about " + Math.max(0, Math.ceil((hold.remaining_ms || 0) / 1000)) + "s left"], (hold.reason ? " · " + hold.reason : "") + (hold.detail ? " · " + hold.detail : "") + (hold.remedy ? " · " + hold.remedy : "")),
   action("Release", category => call("run_hold_abandon", {...args, step: hold.step, category}, signal), view, {question: copy.abandon[0], input: true}));
  return region;
 }

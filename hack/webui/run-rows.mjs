@@ -14,12 +14,12 @@ export async function runRows(client) {
    return new Response(JSON.stringify(page));
   };`});
  try {
-  for(const width of [320,339,340,359,360,400,499,500,600,759,760,768,780,798,800,839,840,860,899,900,960,1024,1099,1100,1101,1199,1200,1201,1280]) {
+  for(const width of [320,339,340,359,360,400,499,500,600,759,760,768,780,798,800,839,840,860,899,900,960,1024,1099,1100,1101,1199,1200,1201,1280,1340,1399,1400,1440]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs','.runs a.row');
    for(const [scene,day] of [['older',19],['today',16],['yesterday',17],['long-finished',19]])for(const theme of ['light','dark','mono','color']) {
     const metrics=await client.evaluate(`(async()=>{
-     rowScene=${JSON.stringify(scene)};Date.now=()=>Date.parse('2026-11-${day}T20:22:00Z');
+     rowScene=${JSON.stringify(scene)};Date.now=()=>Date.parse(rowScene==='long-finished'?'2026-11-17T04:57:00Z':'2026-11-${day}T20:22:00Z');
      document.documentElement.dataset.theme=${JSON.stringify(theme)};await screen.read();
      const table=document.querySelector('.runs'),main=document.querySelector('main'),frame=main.getBoundingClientRect(),style=getComputedStyle(main),box=table.getBoundingClientRect();
      const measure=node=>{
@@ -43,7 +43,7 @@ export async function runRows(client) {
     if(width>=900)check(metrics.rows.filter(row=>row.ref==='master').every(row=>row.refTextWidth<=row.refWidth),'six-character run ref is cut '+context);
     if(width>=1280)check(metrics.rows.filter(row=>row.ref==='fix-login').every(row=>row.refTextWidth<=row.refWidth),'ordinary run ref lost its space '+context);
     if(width>=1280)check(metrics.rows.every(row=>row.refTextWidth<=row.refWidth),'wide run ref is cut '+context);
-    if(scene==='long-finished')check(metrics.rows[0].when.text.length>=21,'dated fixture lacks a long finished WHEN '+context);
+    if(scene==='long-finished')check(metrics.rows[0].when.text==='23h 59m ago · 10h 2m','fixture lacks the longest relative age and a long finished duration '+context);
     if(scene==='older'&&((width===768&&theme==='light')||([840,900,1100].includes(width)&&['mono','color'].includes(theme)))) {
      const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
      await writeFile(`${client.artifacts}/run-rows-dated-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));
