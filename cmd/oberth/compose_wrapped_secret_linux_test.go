@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,22 +85,45 @@ func (f *composedFixture) composedSecretCommand(t *testing.T, ctx context.Contex
 	return command
 }
 
+func TestComposedSecretRootPreservesSharedExecutable(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "oberth")
+	if err := os.WriteFile(binary, []byte("fixture executable"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := composedSecretRoot(t, binary)
+	for _, path := range []string{"oberth-hold/bin/oberth-hold", "run/oberth/bin/oberth"} {
+		info, err := os.Stat(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if os.SameFile(before, info) {
+			t.Fatal("private helper reused shared executable inode")
+		}
+	}
+	after, err := os.Stat(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Sys().(*syscall.Stat_t).Ctim != after.Sys().(*syscall.Stat_t).Ctim {
+		t.Fatal("private helper changed shared executable metadata")
+	}
+}
+
 func composedSecretRoot(t *testing.T, binary string) string {
 	t.Helper()
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "host"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"oberth-hold/bin/oberth-hold", "run/oberth/bin/oberth"} {
-		target := filepath.Join(root, path)
-		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Link(binary, target); err != nil {
+	for _, dir := range []string{"host", "oberth-hold/bin", "run/oberth/bin", "oberth-hold/state"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(root, "oberth-hold/state"), 0700); err != nil {
+	private := filepath.Join(root, "oberth-hold/bin/oberth-hold")
+	copyComposedExecutable(t, binary, private)
+	if err := os.Link(private, filepath.Join(root, "run/oberth/bin/oberth")); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir("/")
@@ -114,4 +138,22 @@ func composedSecretRoot(t *testing.T, binary string) string {
 		}
 	}
 	return root
+}
+
+func copyComposedExecutable(t *testing.T, source, target string) {
+	t.Helper()
+	in, err := os.Open(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0555)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = io.Copy(out, in)
+	closeErr := out.Close()
+	if err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
 }

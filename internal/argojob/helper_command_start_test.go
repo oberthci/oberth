@@ -5,16 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 )
-
-func TestHoldSkipsCommandLaunchFailure(t *testing.T) {
-	r, _ := testHoldRuntime(t)
-	r.after = func(time.Duration) <-chan time.Time { t.Fatal("launch failure entered a hold"); return nil }
-	if code := r.run(t.Context(), []string{filepath.Join(t.TempDir(), "missing")}, HoldIO{Out: io.Discard, Err: io.Discard}); code != 127 {
-		t.Fatal(code)
-	}
-}
 
 func TestSecretCommandStartControlsOriginalAndRerunHold(t *testing.T) {
 	for _, started := range []bool{false, true} {
