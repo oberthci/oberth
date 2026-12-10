@@ -140,6 +140,7 @@ func TestControllerScopeAndNoTestHooks(t *testing.T) {
 		}
 	}
 	assertNodeObserverScope(t, objects)
+	assertRunClassReader(t, objects, "oberth", []string{"lint", "promotion", "qualification", "release"})
 	binding := object(t, objects, "RoleBinding", "oberth-task-results")
 	if jsonOf(t, binding["subjects"]) != `[{"apiGroup":"rbac.authorization.k8s.io","kind":"Group","name":"system:serviceaccounts:jobs"}]` {
 		t.Fatal(binding)
@@ -152,7 +153,7 @@ func TestControllerScopeAndNoTestHooks(t *testing.T) {
 
 func allowedClusterRoleName(name any) bool {
 	switch name {
-	case "oberth-source-review", "oberth-oberth-store-server-binding", "oberth-node-observer":
+	case "oberth-source-review", "oberth-oberth-store-server-binding", "oberth-node-observer", "oberth-run-class-reader":
 		return true
 	}
 	return false

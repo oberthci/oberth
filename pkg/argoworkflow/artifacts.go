@@ -181,7 +181,58 @@ func (g *graph) sourceArtifact(a wfv1.Artifact, at string) {
 	if !reflect.DeepEqual(remaining, wfv1.ArtifactLocation{}) {
 		g.refuse(at, "artifact")
 	}
-	if _, ok := descriptor(a); !ok {
+	if feature, detail := sourceFeature(a); feature != "" {
+		g.refuse(at+".plugin.configuration."+feature, "feature")
+		if detail != "" {
+			g.details = append(g.details, detail)
+		}
+	} else if _, ok := descriptor(a); !ok {
 		g.refuse(at, "source")
 	}
+}
+
+// A case variant of a released source key remains a malformed declaration.
+func sourceFeature(a wfv1.Artifact) (string, string) {
+	if a.Plugin.Name != "oberth" {
+		return "", ""
+	}
+	raw, err := oneDocument([]byte(a.Plugin.Configuration))
+	if err != nil {
+		return "", ""
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return "", ""
+	}
+	key, exact := sourceFeatureField(fields)
+	if !exact || key != "" {
+		return key, ""
+	}
+	var d sourcecontract.Descriptor
+	if json.Unmarshal(raw, &d) != nil {
+		return "", ""
+	}
+	if d.Version > 1 {
+		return "version", fmt.Sprintf("Oberth source version %d is unsupported", d.Version)
+	}
+	if d.Kind != "" && !d.Kind.Valid() {
+		return "kind", "Oberth source kind " + string(d.Kind) + " is unsupported"
+	}
+	return "", ""
+}
+
+func sourceFeatureField(fields map[string]json.RawMessage) (string, bool) {
+	known := nativeFields(reflect.TypeFor[sourcecontract.Descriptor]())
+	unknown := ""
+	for _, key := range sortedKeys(fields) {
+		if _, exact := known[key]; !exact {
+			if nativeCaseVariant(key, known) {
+				return "", false
+			}
+			if unknown == "" {
+				unknown = key
+			}
+		}
+	}
+	return unknown, true
 }

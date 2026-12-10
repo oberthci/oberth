@@ -38,7 +38,15 @@ func ScheduleParent(mode Mode, trigger model.RunTrigger) bool {
 	return mode == ModeInspect && trigger == model.TriggerSchedule
 }
 
+// ClusterReference names one literal class used by admitted native work.
+// Path identifies the native carrier of the cluster-scoped object.
+type ClusterReference struct {
+	Kind, Name, Path string
+}
+
 type PrepareHooks struct {
+	// CheckReference performs a caller-visible read only; it never creates objects.
+	CheckReference func(context.Context, ClusterReference) error
 	// TypicalCPU supplies median observed cores by step name; absence omits advice.
 	TypicalCPU func(context.Context, []string) map[string]float64
 	// NodeAllocatable reads cached maxima, without native I/O. Missing evidence omits resource advisories.

@@ -165,7 +165,8 @@
       "internal/workflowpolicy",
       "pkg/argoworkflow/defaults",
       "pkg/argoworkflow/specsize",
-      "internal/strictjson"
+      "internal/strictjson",
+      "internal/nativebinding"
     ],
     "C5": [
       "internal/admissioncontract",
@@ -610,7 +611,8 @@
         "C5": [
           "ChildSpecDigest",
           "ScheduleParent",
-          "AssistEnabled"
+          "AssistEnabled",
+          "ClusterReference"
         ],
         "C9": [
           "AssistEnabled"
@@ -618,7 +620,8 @@
         "C11": [
           "ReleaseFacts",
           "CredentialWithheldReason",
-          "CredentialUnverifiedReason"
+          "CredentialUnverifiedReason",
+          "ClusterReference"
         ]
       }
     }
@@ -796,6 +799,7 @@
       "consumers": [
         "C2",
         "C3",
+        "C4",
         "C5",
         "C7",
         "C10",
@@ -1279,6 +1283,7 @@
       "internal/gitoid",
       "internal/identityname",
       "internal/model",
+      "internal/nativebinding",
       "internal/publicerr",
       "internal/reponame",
       "internal/runtimeconfig",
@@ -1550,7 +1555,8 @@
       "internal/workflowpolicy",
       "pkg/argoworkflow/defaults",
       "pkg/argoworkflow/specsize",
-      "internal/strictjson"
+      "internal/strictjson",
+      "internal/nativebinding"
     ],
     "internal/argojob": [
       "internal/admissioncontract",

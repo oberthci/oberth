@@ -31,6 +31,9 @@ func (e admission) verifyAccount(ctx context.Context, name string) (admissioncon
 	}
 	a, err := e.config.Accounts.Get(ctx, name, meta.GetOptions{})
 	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return admissioncontract.AccountEvidence{}, fmt.Errorf("ServiceAccount %s missing: %w", name, err)
+		}
 		return admissioncontract.AccountEvidence{}, fmt.Errorf("account %s: %w", name, err)
 	}
 	if a.Name != name || a.UID == "" {

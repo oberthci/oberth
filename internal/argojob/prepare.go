@@ -18,7 +18,7 @@ import (
 // Hooks serve one admission; its steps share each account's single read.
 func (e *Executor) Hooks(p nativebinding.Preparation) admissioncontract.PrepareHooks {
 	a := admission{Executor: e, accounts: map[string]admissioncontract.AccountEvidence{}}
-	return admissioncontract.PrepareHooks{TypicalCPU: e.typicalCPU(p.RepositoryID), NodeAllocatable: e.nodeAllocatable, LoginAudience: e.config.SecretStore.Access.Audience, VerifyIdentities: a.verifyIdentities, TransformNative: func(ctx context.Context, w *wf.Workflow, in admissioncontract.TransformInput) error {
+	return admissioncontract.PrepareHooks{CheckReference: e.config.CheckReference, TypicalCPU: e.typicalCPU(p.RepositoryID), NodeAllocatable: e.nodeAllocatable, LoginAudience: e.config.SecretStore.Access.Audience, VerifyIdentities: a.verifyIdentities, TransformNative: func(ctx context.Context, w *wf.Workflow, in admissioncontract.TransformInput) error {
 		return a.transform(ctx, w, in, p)
 	}}
 }

@@ -18,7 +18,7 @@ runtime-configuration types. Local descriptions below specify component behavior
 those definitions; they do not define rival DTOs.
 
 - **Documents and policy.** `Decode` accepts exactly one strict `argoproj.io/v1alpha1
-  Workflow`, rejecting unknown fields, duplicate YAML keys, wrong kinds and extra
+  Workflow`, rejecting unknown native fields, duplicate YAML keys, wrong kinds and extra
   documents. `Policy` holds administrator-supplied image prefixes, PVC claims, resource
   capabilities, exact token audiences and a namespace-bound `TemplateGetter`. Empty
   image prefixes admit any image; absent grant authority grants nothing. `Admit` checks
@@ -270,6 +270,13 @@ the OnError DAG. TestHoldRetryPolicyMatchesPinnedController checks transient fai
 TestAssistZeroRetryLimitArming and TestHoldZeroRetryMatchesPinnedController cover canonical zero limits, effective ancestry and native no-replay decisions with backoff. TestHoldZeroRetryLimitNeedsCanonicalProof refuses noncanonical and overflowing strings. TestHoldSharedVolumeZeroRetryOrdering preserves secret storage ordering.
 
 TestAssistFalseRetryExpressionArming and TestHoldFalseRetryExpressionNeedsNativeProof cover the same disabled-retry path without interpreting other authored expressions.
+
+### Cluster references
+
+Admission reads literal PriorityClass and PVC StorageClass names,
+  including defaults, inline and shared carriers, once per name. C5 supplies scoped reads;
+  C11 checks exact caller visibility first. Missing objects are named. Native expressions
+  stay native. Unknown Oberth keys need a newer server; native key case refusals stay exact.
 
 ### Observed CPU request advice
 

@@ -37,6 +37,9 @@ func Prepare(ctx context.Context, request admissioncontract.PrepareRequest, poli
 	if err := g.err(); err != nil {
 		return nil, g.diagnose(wf)
 	}
+	if err := g.checkReferences(hooks); err != nil {
+		return nil, err
+	}
 	identity, err := verifyIdentity(ctx, r, hooks)
 	if err != nil {
 		return nil, err

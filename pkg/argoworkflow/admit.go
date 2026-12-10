@@ -235,7 +235,7 @@ func (g *graph) metadataKeys(where string, entries map[string]string, pod bool) 
 			continue
 		}
 		if reservedKey(key) || pod && len(validation.IsQualifiedName(key)) != 0 {
-			g.refuse(fmt.Sprintf("%s[%q]", where, key), "reserved")
+			g.refuse(fmt.Sprintf("%s[%q]", where, key), reservedMetadataCode(key))
 		}
 	}
 }
@@ -248,7 +248,7 @@ func (g *graph) podMetadata(m *wfv1.Metadata, where string) {
 		at := fmt.Sprintf("%s.annotations[%q]", where, key)
 		switch {
 		case reservedKey(key):
-			g.refuse(at, "reserved")
+			g.refuse(at, reservedMetadataCode(key))
 		case strings.HasPrefix(key, cdiAnnotationPrefix):
 			g.refuse(at, "device_annotation")
 		}

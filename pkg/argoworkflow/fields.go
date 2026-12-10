@@ -50,7 +50,11 @@ func exactNativeObject(raw []byte, typ reflect.Type, path string) []admissioncon
 		at := fieldPath(path, key)
 		field, ok := fields[key]
 		if !ok {
-			findings = append(findings, finding(at, "unknown_field"))
+			code := "unknown_field"
+			if strings.HasPrefix(key, "oberth") && !nativeCaseVariant(key, fields) {
+				code = "feature"
+			}
+			findings = append(findings, finding(at, code))
 			continue
 		}
 		findings = append(findings, exactNativeFields(object[key], field, at)...)
@@ -114,4 +118,13 @@ func nativeScalarType(raw []byte, typ reflect.Type, path string) []admissioncont
 		return []admissioncontract.Finding{finding(path, "field_type")}
 	}
 	return nil
+}
+
+func nativeCaseVariant(key string, fields map[string]reflect.Type) bool {
+	for name := range fields {
+		if strings.EqualFold(name, key) {
+			return true
+		}
+	}
+	return false
 }

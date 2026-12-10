@@ -62,7 +62,7 @@ func requestFor(t *testing.T, wf *wfv1.Workflow) admissioncontract.PrepareReques
 	return admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: revision.Repository, RunID: "run-1", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document, SourceReceipt: sourcecontract.Receipt{Version: 1, Revision: revision, ObjectSHA: sha, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(document)}, IdentityRequest: admissioncontract.IdentityRequest{Mode: admissioncontract.ModeSubmit, Namespace: "ci", PipelineAccount: "ci-step"}}
 }
 func identityHooks() admissioncontract.PrepareHooks {
-	return admissioncontract.PrepareHooks{VerifyIdentities: func(_ context.Context, r admissioncontract.IdentityRequest) (admissioncontract.IdentityEvidence, error) {
+	return admissioncontract.PrepareHooks{CheckReference: func(context.Context, admissioncontract.ClusterReference) error { return nil }, VerifyIdentities: func(_ context.Context, r admissioncontract.IdentityRequest) (admissioncontract.IdentityEvidence, error) {
 		e := admissioncontract.IdentityEvidence{Namespace: r.Namespace, Pipeline: admissioncontract.AccountEvidence{Name: r.PipelineAccount, UID: "step-uid"}, State: admissioncontract.StateVerified}
 
 		if r.ResourceAccount != "" {

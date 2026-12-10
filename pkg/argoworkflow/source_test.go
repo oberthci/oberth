@@ -160,7 +160,7 @@ func TestSourcePathsDescriptorsAndPins(t *testing.T) {
 		change     func(*wfv1.Artifact)
 	}{
 		{"key", "source", func(a *wfv1.Artifact) { a.Plugin.Key = "literal" }},
-		{"descriptor", "source", func(a *wfv1.Artifact) { a.Plugin.Configuration = `{"version":1,"kind":"main","other":1}` }},
+		{"descriptor", "feature", func(a *wfv1.Artifact) { a.Plugin.Configuration = `{"version":1,"kind":"main","other":1}` }},
 		{"duplicate_descriptor", "source", func(a *wfv1.Artifact) { a.Plugin.Configuration = `{"version":1,"kind":"main","kind":"main"}` }},
 		{"path", "source", func(a *wfv1.Artifact) { a.Path = "/other" }},
 		{"mode", "source", func(a *wfv1.Artifact) { a.Mode = ptr.To(int32(0777)) }},

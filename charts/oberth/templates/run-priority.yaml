@@ -25,3 +25,27 @@ globalDefault: false
 preemptionPolicy: Never
 description: Explicit native run ordering; no capacity reservation.
 {{- end }}
+
+{{- if $classes }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "oberth.clusterName" (list . "run-class-reader") }}
+rules:
+  - apiGroups: [scheduling.k8s.io]
+    resources: [priorityclasses]
+    resourceNames:
+    {{- range $name, $_ := $classes }}
+      - oberth-run-{{ $.Release.Namespace }}-{{ $name }}
+    {{- end }}
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "oberth.clusterName" (list . "run-class-reader") }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ include "oberth.clusterName" (list . "run-class-reader") }}}
+subjects:
+  - {kind: ServiceAccount, name: oberth, namespace: {{ .Release.Namespace }}}
+{{- end }}

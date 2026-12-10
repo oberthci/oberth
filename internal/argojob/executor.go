@@ -84,6 +84,7 @@ type NativeClients struct {
 }
 
 type Config struct {
+	CheckReference     func(context.Context, admissioncontract.ClusterReference) error
 	TaskResults        TaskResults
 	Events             Events
 	NodeConditions     NodeConditions
