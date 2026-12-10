@@ -118,6 +118,7 @@ class Shards(unittest.TestCase):
                         events = [{"Test": test, "Action": action} for test in selected for action in ("run", "pass")]
                         self.assertEqual("-overlay=caller", env["GOFLAGS"])
                         self.assertIn("-test.parallel=12", args)
+                        self.assertIn("-test.timeout=30m", args)
                     return (19 if broken == name else 0), events, ""
 
                 with patch.dict(os.environ, CHECK_ARTIFACTS=str(artifacts), GOTMPDIR=directory,
@@ -173,6 +174,8 @@ if stage in os.environ.get("PROBE_BLOCK", "").split(","):
     if stage == "go" and os.environ.get("PROBE_REAL_RUNNER"):
         os.execv(sys.executable, [sys.executable, "-I", str(root / "runner.py")])
     raise SystemExit(subprocess.call([sys.executable, "-I", str(root / "block.py"), stage]))
+if stage == "python" and os.environ.get("PROBE_REQUIRE_PRODUCT"):
+    assert pathlib.Path(os.environ["OBERTH_CLI"]).is_file(), "Python lane lost its fresh CLI"
 if stage in ("go", "python", "ui"):
     (root / stage).touch()
     deadline = time.monotonic() + 10
@@ -416,6 +419,30 @@ class CheckFlow(unittest.TestCase):
             for registration in ("before", "after"):
                 with self.subTest(signal=received, registration=registration):
                     self.launch_probe(received, registration)
+
+    def test_ci_shards_run_only_their_lane_and_preserve_failures(self):
+        for shard, stages, failing in (
+                ("installer-0", ["product", "go"], "go"),
+                ("python", ["plans", "check-tests", "product", *(["python"] * 7)], "python"),
+                ("vet", ["vet"] * 4, "vet"),
+                ("ordering", ["store"], "store")):
+            for broken in ("", failing):
+                with self.subTest(shard=shard, broken=broken):
+                    directory, env = self.fixture(p="1")
+                    for name in ("go", "python", "ui"):
+                        (directory / name).touch()
+                    env["PROBE_FAIL"] = broken
+                    env["PROBE_REQUIRE_PRODUCT"] = "1"
+                    result = subprocess.run(["bash", "hack/check.sh", "ci-shard", shard],
+                                            cwd=directory, env=env, text=True, capture_output=True, timeout=30)
+                    self.assertEqual(19 if broken else 0, result.returncode, result.stdout + result.stderr)
+                    events = [json.loads(row) for row in (directory / "events").read_text().splitlines()]
+                    self.assertEqual(stages if not broken else stages[:stages.index(failing)+1],
+                                     [event["stage"] for event in events])
+                    if shard == "installer-0":
+                        self.assertEqual(["-I", "hack/check_go.py", "--ci-shard", shard], events[-1]["args"])
+                    self.assertTrue(all("-p=1" in event["GOFLAGS"] for event in events))
+                    self.assertFalse(any(Path(event["GOTMPDIR"]).exists() for event in events))
 
     def test_fast_gates_precede_concurrent_complete_suites(self):
         result, events = self.probe()

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -18,38 +19,40 @@ import (
 
 func TestAuditReadsCompleteByteLimitedHistory(t *testing.T) {
 	t.Parallel()
-	a, _, _ := repositoryKeyFixture(t)
-	db := a.owner.c.store
-	// Fifty of these records exceed the real reply budget. The history also
-	// exceeds the CLI's count limit, so both byte and count paging are needed.
-	const count = 107
-	seedAuditHistory(t, db, count)
-	want, err := db.AdministrativeAudit(t.Context(), nil, stateport.AdministrativeFilter{Limit: 200})
-	if err != nil || len(want) <= count {
-		t.Fatal("fixture did not retain the complete audit chain", len(want), err)
-	}
-	slices.Reverse(want)
-	svc := repositoryListService(t, a, nil)
-	app, out, diagnostic := fixture(t, svc.Bindings())
-	if code := app.run(t.Context(), []string{"tool", "audit_list", `{"limit":200}`, "--json"}); code != 0 {
-		t.Fatal("bounded raw page failed", code, diagnostic.String())
-	}
-	var page apicontract.AuditPage
-	if err := json.Unmarshal(out.Bytes(), &page); err != nil || len(page.Records) == 0 || len(page.Records) >= 50 || page.NextCursor == "" {
-		t.Fatal("audit page did not stop at the byte budget", len(page.Records), page.NextCursor, err)
-	}
-	for _, asJSON := range []bool{false, true} {
-		out.Reset()
-		diagnostic.Reset()
-		args := []string{"audit"}
-		if asJSON {
-			args = append(args, "--json")
+	synctest.Test(t, func(t *testing.T) {
+		a, _, _ := repositoryKeyFixture(t)
+		db := a.owner.c.store
+		// Fifty of these records exceed the real reply budget. The history also
+		// exceeds the CLI's count limit, so both byte and count paging are needed.
+		const count = 107
+		seedAuditHistory(t, db, count)
+		want, err := db.AdministrativeAudit(t.Context(), nil, stateport.AdministrativeFilter{Limit: 200})
+		if err != nil || len(want) <= count {
+			t.Fatal("fixture did not retain the complete audit chain", len(want), err)
 		}
-		if code := app.run(t.Context(), args); code != 0 {
-			t.Fatal("complete audit failed", code, diagnostic.String())
+		slices.Reverse(want)
+		svc := repositoryListService(t, a, nil)
+		app, out, diagnostic := fixture(t, svc.Bindings())
+		if code := app.run(t.Context(), []string{"tool", "audit_list", `{"limit":200}`, "--json"}); code != 0 {
+			t.Fatal("bounded raw page failed", code, diagnostic.String())
 		}
-		checkAuditHistory(t, out.String(), want, asJSON)
-	}
+		var page apicontract.AuditPage
+		if err := json.Unmarshal(out.Bytes(), &page); err != nil || len(page.Records) == 0 || len(page.Records) >= 50 || page.NextCursor == "" {
+			t.Fatal("audit page did not stop at the byte budget", len(page.Records), page.NextCursor, err)
+		}
+		for _, asJSON := range []bool{false, true} {
+			out.Reset()
+			diagnostic.Reset()
+			args := []string{"audit"}
+			if asJSON {
+				args = append(args, "--json")
+			}
+			if code := app.run(t.Context(), args); code != 0 {
+				t.Fatal("complete audit failed", code, diagnostic.String())
+			}
+			checkAuditHistory(t, out.String(), want, asJSON)
+		}
+	})
 }
 
 func seedAuditHistory(t *testing.T, db *store.Store, count int) {

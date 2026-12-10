@@ -40,8 +40,8 @@ func (s *evidenceStop) wait(t *testing.T) {
 	t.Helper()
 	select {
 	case <-s.entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("evidence did not reach the barrier")
+	case <-t.Context().Done():
+		t.Fatal("test cancelled before evidence reached the barrier")
 	}
 }
 

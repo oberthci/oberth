@@ -20,14 +20,12 @@ func leaveSendingFetch(t *testing.T, c *gitcache.Cache, parent context.Context, 
 	go func() { done <- call(ctx) }()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
-	watchdog := time.NewTimer(5 * time.Second)
-	defer watchdog.Stop()
 	for !gitcache.FetchWaiterReady(c, gittest.Repository) {
 		select {
 		case err := <-done:
 			return fmt.Errorf("fetch ended before sending: %w", err)
-		case <-watchdog.C:
-			return fmt.Errorf("fetch did not begin sending")
+		case <-t.Context().Done():
+			return fmt.Errorf("test cancelled before fetch began sending")
 		case <-tick.C:
 		}
 	}

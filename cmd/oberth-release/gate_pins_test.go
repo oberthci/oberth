@@ -14,7 +14,7 @@ func TestWorkflowGatesRefuseUnpinnedGoBeforeWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"go", "store-check"} {
+	for _, name := range []string{"go", "go-shard", "store-check"} {
 		t.Run(name, func(t *testing.T) {
 			dir := workflowFixture(t)
 			writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `if [ "$*" = 'env GOVERSION' ]; then echo go1.27.3; exit; fi

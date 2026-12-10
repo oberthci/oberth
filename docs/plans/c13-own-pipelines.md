@@ -34,8 +34,8 @@ those definitions; they do not define rival DTOs.
   separate `.oberth/walk-vm.yaml`, selected only by explicit push option. There is no new route or
   special run class. The walk VMI stays in its separate namespace; its host installation uses the ordinary reviewed `--egress-allow` list for cluster Pod CIDR/TCP 22 access. `.oberth/issues.yaml` retains the
   opt-in `{close_from_trailers: true}` policy; C2 owns its interpretation.
-- **Visible work.** Build runs `make test`, `make store-check`, `make static` and
-  `make build-bytes`; promotions run the same leaves. Release has build, sign,
+- **Visible work.** Build partitions `make test` through `hack/check.sh ci-shard`,
+  and runs `make store-check`, `make static`, `make build-bytes`; promotions use the same leaves. Release has build, sign,
   publish, verify and finalize leaves. Preserve dependency gates and distinct logs/status. The C4 admission plan
   supplies their identity and count; harnesses and UI must not infer steps from shell
   commands or count structural nodes as work. **Delta:** consolidate repeated source,
@@ -141,7 +141,7 @@ Installation policy follows [C9 invariant 7](c9-install-and-upgrade.md#invariant
 3. **Delta:** Tests run once, uncached, with the race detector over `./...`; tools are
    pinned in `go.mod`. A failing test, missing event or cleanup failure cannot
    become green through wrapper success. No vulnerability scanners run in the
-   own pipelines. Assist remains off pending review and real-cluster checks;
+   own pipelines. Test shards retain ordinary admission arming and holds;
    runs with an audited inspection exec or any armed attempt without a succeeded
    native result lose evidence eligibility. Asking for assist alone does not. Tests on the gittest fixture run the packaged static Git, exported from the run's checked base and named in `OBERTH_TEST_GIT`, so they wait for the base pull: a failed pull leaves the push without a test result, and resource requests govern concurrent Go steps.
 4. Resource requests, limits, scratch, deadlines, parallelism and synchronization remain
@@ -247,3 +247,40 @@ GOTMPDIR, CHECK_P=2, GOMAXPROCS=6 and GOMEMLIMIT=6GiB. The limit provides 2.58x
 that peak, above the 2.5x minimum. The credential leaf retains its separate
 persistent lint cache and read-only shared work mount.
 `TestLintTemporaryVolumeHasMeasuredBudget` checks the scratch bound and headroom.
+
+## Production race-test partitions
+
+`go-tests-pass-with-race` is a native parallel DAG. `hack/ci-shards.json` assigns
+six Pods to the CLI, four each to installer and store, and separate Pods to
+Git cache, service and workflow tests. Two Pods partition the remaining packages;
+new packages enter that remainder automatically. Python/plan checks, vet and the
+nested ordering module have separate leaves. Every top-level test and fuzz seed
+has one owner, with exact start/completion coverage checked in each Go shard.
+The ordinary local `make test` keeps its existing complete-suite runner.
+
+The production audit measured 2944 seconds for the aggregate Go stage (2972 on
+the controlled cache baseline), and installer/store each reached the 1800-second
+package timeout. Those are coarse weights, not successful isolated-package times:
+the two censored packages get four partitions each rather than sharing a Pod with
+six CLI binaries. Six CLI partitions preserve the existing test inventory.
+Successful production wall/RSS measurements follow landing; no configured bound
+is reported as an observed peak or a successful production run.
+
+Each leaf has a 900-second native deadline and at most a twelve-minute Go test timeout.
+A Pod runs one test binary at a time, `CHECK_P=1`, `CHECK_PARALLEL=2`,
+`GOMAXPROCS=4` and `GOMEMLIMIT=2GiB`. It requests its full 8 GiB limit and four
+CPUs, with a six-CPU ceiling. The per-process soft heap budget leaves space for
+race metadata, compiler children and filesystem cache. Compilers, fixtures and
+temporary Git exports use a private disk-backed 6 GiB emptyDir within the Pod's
+8 GiB ephemeral-storage budget. Only build cache and diagnostic logs use the
+run cache; no shard writes its delivered source or the public module seed.
+Cache publication waits for the entire test DAG, store check and release build.
+
+`TestOwnCIShardsFitProductionAndStayArmed` admits the actual workflow and pins
+partition arguments, resources, deadlines, source and leaf arming.
+`CIShards` checks package ownership, failure propagation and exact-once coverage.
+The original timing assertions retain their budgets; in-process server-failure,
+audit, backup-bound and finalizer-rate tests use `synctest`; leases retain their
+fake clock. Native Git ordering tests retain fake evidence time and wait for
+observed barriers. Real
+filesystem/SQLite preview performance and real socket I/O retain wall time.

@@ -103,6 +103,10 @@ func TestServeReportsStartAndSSHFailures(t *testing.T) {
 	}
 }
 func startRefuses(t *testing.T) {
+	synctest.Test(t, checkStartRefuses)
+}
+
+func checkStartRefuses(t *testing.T) {
 	f := fixtureServer(t)
 	failure := errors.New("start refused")
 	f.readyError = failure

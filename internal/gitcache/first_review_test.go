@@ -171,8 +171,7 @@ func TestReviewHungUpstreamDoesNotBlockOtherRepositories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
+	ctx := t.Context()
 	if err = c.Keep(ctx, "run", f.Bindings(f.Commit)); err != nil {
 		t.Fatal("unrelated Keep blocked", err)
 	}

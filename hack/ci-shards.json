@@ -1,0 +1,9 @@
+{
+  "cli": {"package": "cmd/oberth", "shards": 6},
+  "installer": {"package": "internal/installer", "shards": 4},
+  "store": {"package": "internal/store", "shards": 4},
+  "gitcache": {"package": "internal/gitcache", "shards": 1},
+  "service": {"package": "internal/service", "shards": 1},
+  "workflow": {"package": "pkg/argoworkflow", "shards": 1},
+  "other": {"package": "./...", "shards": 2}
+}

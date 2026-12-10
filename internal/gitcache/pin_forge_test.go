@@ -1,6 +1,7 @@
 package gitcache_test
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"github.com/oberthci/oberth/internal/gitcache/contracttest"
@@ -32,6 +33,7 @@ import (
 type silentForge struct {
 	armed, only, late, failure, log string
 	names                           []string
+	captured                        *os.File
 	release, releaseOne             func()
 }
 
@@ -52,7 +54,7 @@ func holdForges(t *testing.T, cfg *gitcache.Config, binary string, forges map[st
 		"if [ -n \"$forge\" ] && [ -e '%[2]s' ] && grep -qx \"$forge\" '%[2]s' && { [ -z \"$only\" ] || [ -n \"$hit\" ]; }; then\n"+
 		"  echo \"$forge\" >> '%[4]s'\n  if [ -s '%[5]s' ]; then cat '%[5]s' >&2; exit 128; fi\n"+
 		"  if [ -e '%[8]s' ]; then\n    '%[7]s' \"$@\" > '%[8]s'.$$.out 2> '%[8]s'.$$.err; code=$?\n"+
-		"    read _ < '%[6]s'\n    cat '%[8]s'.$$.out; cat '%[8]s'.$$.err >&2; exit $code\n  fi\n"+
+		"    if [ \"$code\" -eq 0 ] && [ -s '%[8]s'.$$.out ]; then echo captured; else echo refused; fi > '%[8]s.ready'\n    read _ < '%[6]s'\n    cat '%[8]s'.$$.out; cat '%[8]s'.$$.err >&2; exit $code\n  fi\n"+
 		"  read _ < '%[6]s'\nfi\nexec '%[7]s' \"$@\"\n",
 		match.String(), s.armed, s.only, s.log, s.failure, gate, binary, s.late)
 	if err := os.WriteFile(script, []byte(body), 0700); err != nil {
@@ -91,8 +93,26 @@ func (s *silentForge) holdOnly(t *testing.T, arg string) {
 
 func (s *silentForge) deliverLate(t *testing.T) {
 	t.Helper()
+	ready := s.late + ".ready"
+	if err := syscall.Mkfifo(ready, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	s.captured, err = os.OpenFile(ready, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.captured.Close() })
 	if err := os.WriteFile(s.late, nil, 0600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func capturedHead(t *testing.T, s *silentForge) {
+	t.Helper()
+	// The native child writes this only after closing its complete answer.
+	if line, err := bufio.NewReader(s.captured).ReadString('\n'); err != nil || line != "captured\n" {
+		t.Fatal("live head did not capture its complete answer", err)
 	}
 }
 

@@ -141,7 +141,7 @@ class Runner:
         (self.artifacts / "go-packages.clock").write_text("".join(sorted(self.clocks)))
 
 
-def run_shards(runner, base, count, parallel):
+def run_shards(runner, base, count, parallel, index=None):
     env = lane_environment(base, "cli-build")
     directory = Path(env["GOTMPDIR"]) / "fixture"
     directory.mkdir()
@@ -159,27 +159,88 @@ def run_shards(runner, base, count, parallel):
         return status
     names = [name for name in listing.splitlines() if name.startswith(("Test", "Fuzz", "Example"))]
     plan = shard_plan(names, count)
-    (runner.artifacts / "cli-before.txt").write_text("\n".join(sorted(names)) + "\n")
+    expected = names if index is None else plan[index]
+    (runner.artifacts / "cli-before.txt").write_text("\n".join(sorted(expected)) + "\n")
     (runner.artifacts / "cli-shards.json").write_text(json.dumps(plan, indent=2) + "\n")
 
-    def shard(index, selected):
-        return runner.run(f"cli-shard-{index}", ["go", "tool", "test2json", "-t", "-p", CLI, binary,
-                          "-test.v=test2json", "-test.count=1", "-test.timeout=30m",
+    def shard(slot, selected):
+        return runner.run(f"cli-shard-{slot}", ["go", "tool", "test2json", "-t", "-p", CLI, binary,
+                          "-test.v=test2json", "-test.count=1", "-test.timeout=" + ("30m" if index is None else "12m"),
                           f"-test.parallel={parallel}", "-test.run=" + run_pattern(selected)],
-                          lane_environment(env, f"shard-{index}"), ROOT / "cmd/oberth")
+                          lane_environment(env, f"shard-{slot}"), ROOT / "cmd/oberth")
 
     with ThreadPoolExecutor(max_workers=count) as pool:
-        futures = [pool.submit(shard, index, selected) for index, selected in enumerate(plan) if selected]
+        futures = [pool.submit(shard, slot, selected) for slot, selected in enumerate(plan) if selected and (index is None or slot == index)]
         results = [future.result() for future in futures]
     events = [event for _, recorded, _ in results for event in recorded]
-    valid, line = coverage(names, events)
+    valid, line = coverage(expected, events)
     print(line + " (cmd/oberth; exact-once=" + str(valid).lower() + ")", flush=True)
     after = sorted(event["Test"] for event in events if event.get("Action") == "run" and "/" not in event.get("Test", "/"))
     (runner.artifacts / "cli-after.txt").write_text("\n".join(after) + "\n")
     return next((status for status, _, _ in results if status), 0 if valid else 1)
 
 
-def main():
+def ci_package_plan(packages):
+    weights = json.loads((ROOT / "hack/ci-shards.json").read_text())
+    prefix = CLI.removesuffix("cmd/oberth")
+    heavy = {prefix + item["package"] for item in weights.values() if item["package"] != "./..."}
+    plan = {}
+    for name, item in weights.items():
+        selected = sorted(p for p in packages if p not in heavy) if item["package"] == "./..." else [prefix + item["package"]]
+        selected = [p for p in selected if p in packages]
+        for index in range(item["shards"]):
+            plan[f"{name}-{index}"] = selected, item["shards"], index
+    return plan
+
+
+def ci_shard(name, packages):
+    plan = ci_package_plan(packages)
+    if name not in plan:
+        raise ValueError("unknown CI shard: " + name)
+    return plan[name]
+
+
+def run_ci_shard(runner, base, name):
+    env = lane_environment(base, name)
+    status, _, listing = runner.run("go-list", ["go", "list", "./..."], env, capture=True)
+    if status:
+        return status
+    packages, count, index = ci_shard(name, listing.splitlines())
+    if not packages:
+        return 0
+    if packages == [CLI]:
+        return run_shards(runner, base, count, int(base["CHECK_PARALLEL"]), index)
+    # Listing and execution use the same race build and flags. Partition by fully
+    # qualified test identity, so equal names in separate packages never collide.
+    common = ["go", "test", "-race", "-count=1", "-timeout=12m", "-parallel=" + base["CHECK_PARALLEL"]]
+    status, _, listing = runner.run("ci-list", [*common, "-json", "-list=.", *packages], env, capture=True)
+    if status:
+        return status
+    tests = {package: [] for package in packages}
+    for line in listing.splitlines():
+        event = json.loads(line)
+        test = event.get("Output", "").strip()
+        if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", test):
+            tests[event["Package"]].append(test)
+    expected = [package + " " + test for package, names in tests.items() for test in names]
+    selected = shard_plan(expected, count)[index] if expected else []
+    (runner.artifacts / "ci-inventory.json").write_text(json.dumps({"all": sorted(expected), "selected": selected}, indent=2) + "\n")
+    for package, names in tests.items():
+        chosen = [test for test in names if package + " " + test in selected]
+        # Packages without tests still compile once, and empty partitions match
+        # nothing. Never let an empty regex turn into Go's default complete suite.
+        if not chosen and (names or index != 0):
+            continue
+        status, events, _ = runner.run("ci-" + package.replace("/", "_"),
+                                      [*common, "-json", "-run=" + run_pattern(chosen), package], env)
+        valid, line = coverage(chosen, events)
+        print(package + ": " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
+        if status or not valid:
+            return status or 1
+    return 0
+
+
+def main(ci=None):
     base = dict(os.environ)
     artifacts = Path(base["CHECK_ARTIFACTS"])
     artifacts.mkdir(parents=True, exist_ok=True)
@@ -187,6 +248,10 @@ def main():
     for received in (signal.SIGTERM, signal.SIGINT):
         signal.signal(received, runner.stop)
     try:
+        if ci is not None:
+            # Keep launch/registration off the signal-handling thread here too.
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                return pool.submit(run_ci_shard, runner, base, ci).result()
         with ThreadPoolExecutor(max_workers=4) as pool:
             # Signals run on the main thread; keep launch/registration on workers.
             env = lane_environment(base, "packages")
@@ -217,4 +282,4 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--inventory"]:
         print("\n".join(inventory(sys.argv[2:])))
     else:
-        sys.exit(main())
+        sys.exit(main(sys.argv[2] if sys.argv[1:2] == ["--ci-shard"] else None))

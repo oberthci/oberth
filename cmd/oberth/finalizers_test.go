@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -72,10 +73,19 @@ func (f *finalizerAPI) patch(out http.ResponseWriter, r *http.Request) {
 
 func TestUninstallFinalizersDrainFiveHundredWorkflows(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, checkUninstallFinalizersDrainFiveHundredWorkflows)
+}
+
+func checkUninstallFinalizersDrainFiveHundredWorkflows(t *testing.T) {
 	api := &finalizerAPI{t: t}
-	server := httptest.NewServer(api)
-	defer server.Close()
-	config := finalizerClientConfig(&rest.Config{Host: server.URL})
+	config := finalizerClientConfig(&rest.Config{Host: "https://cluster.example"})
+	config.WrapTransport = func(http.RoundTripper) http.RoundTripper {
+		return testTransport(func(r *http.Request) (*http.Response, error) {
+			out := httptest.NewRecorder()
+			api.ServeHTTP(out, r)
+			return out.Result(), nil
+		})
+	}
 	client, err := argoclient.NewForConfig(config)
 	if err != nil {
 		t.Fatal(err)

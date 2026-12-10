@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitssh"
@@ -21,29 +20,6 @@ func asyncPin(t *testing.T, x *pinFixture, commit string) <-chan pinResult {
 		done <- pinResult{id: id, reachable: reachable, err: err}
 	}()
 	return done
-}
-
-func capturedHead(t *testing.T, s *silentForge) {
-	t.Helper()
-	tick := time.NewTicker(time.Millisecond)
-	defer tick.Stop()
-	deadline := time.After(2 * time.Second)
-	for {
-		files, err := filepath.Glob(s.late + ".*.out")
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, name := range files {
-			if info, err := os.Stat(name); err == nil && info.Size() > 0 {
-				return
-			}
-		}
-		select {
-		case <-tick.C:
-		case <-deadline:
-			t.Fatal("live head read did not capture its answer")
-		}
-	}
 }
 
 func rewriteProducer(t *testing.T, x *pinFixture) string {

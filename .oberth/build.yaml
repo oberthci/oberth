@@ -53,21 +53,76 @@ spec:
         tasks:
           # Tests take the shipped Git from the prepared base: if the base pull fails, the push
           # gets no test result. Resource requests govern concurrent Go steps.
-          - {name: go-tests-pass-with-race, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: test}]}}
+          - {name: go-tests-pass-with-race, template: go-tests, depends: prepare-base.Succeeded}
           - {name: store-check, template: store-check, depends: prepare-base.Succeeded}
           - {name: cache-warm, template: cache-warm}
           - {name: prepare-base, template: prepare-base, depends: cache-warm.Succeeded}
           - {name: release-bytes-build, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: build-bytes}]}}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
           - {name: cache-save, template: cache-save, depends: "release-bytes-build.Succeeded && go-tests-pass-with-race.Succeeded && store-check.Succeeded"}
-    - name: go
+    # Each leaf has a whole production cell; no Pod runs sibling race binaries.
+    - name: go-tests
+      dag:
+        failFast: false
+        tasks:
+          - {name: cli-0, template: go-shard, arguments: {parameters: [{name: shard, value: cli-0}]}}
+          - {name: cli-1, template: go-shard, arguments: {parameters: [{name: shard, value: cli-1}]}}
+          - {name: cli-2, template: go-shard, arguments: {parameters: [{name: shard, value: cli-2}]}}
+          - {name: cli-3, template: go-shard, arguments: {parameters: [{name: shard, value: cli-3}]}}
+          - {name: cli-4, template: go-shard, arguments: {parameters: [{name: shard, value: cli-4}]}}
+          - {name: cli-5, template: go-shard, arguments: {parameters: [{name: shard, value: cli-5}]}}
+          - {name: installer-0, template: go-shard, arguments: {parameters: [{name: shard, value: installer-0}]}}
+          - {name: installer-1, template: go-shard, arguments: {parameters: [{name: shard, value: installer-1}]}}
+          - {name: installer-2, template: go-shard, arguments: {parameters: [{name: shard, value: installer-2}]}}
+          - {name: installer-3, template: go-shard, arguments: {parameters: [{name: shard, value: installer-3}]}}
+          - {name: store-0, template: go-shard, arguments: {parameters: [{name: shard, value: store-0}]}}
+          - {name: store-1, template: go-shard, arguments: {parameters: [{name: shard, value: store-1}]}}
+          - {name: store-2, template: go-shard, arguments: {parameters: [{name: shard, value: store-2}]}}
+          - {name: store-3, template: go-shard, arguments: {parameters: [{name: shard, value: store-3}]}}
+          - {name: gitcache-0, template: go-shard, arguments: {parameters: [{name: shard, value: gitcache-0}]}}
+          - {name: service-0, template: go-shard, arguments: {parameters: [{name: shard, value: service-0}]}}
+          - {name: workflow-0, template: go-shard, arguments: {parameters: [{name: shard, value: workflow-0}]}}
+          - {name: other-0, template: go-shard, arguments: {parameters: [{name: shard, value: other-0}]}}
+          - {name: other-1, template: go-shard, arguments: {parameters: [{name: shard, value: other-1}]}}
+          - {name: python, template: go-shard, arguments: {parameters: [{name: shard, value: python}]}}
+          - {name: vet, template: go-shard, arguments: {parameters: [{name: shard, value: vet}]}}
+          - {name: ordering, template: go-shard, arguments: {parameters: [{name: shard, value: ordering}]}}
+    - name: go-shard
+      activeDeadlineSeconds: 900
       inputs:
-        parameters: [{name: target}]
+        parameters: [{name: shard}]
         artifacts: &source-artifacts
           - name: source
             path: /work/src
             mode: 0755
             plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}', configuration: '{"version":1,"kind":"main"}'}
+      volumes:
+        - {name: test-tmp, emptyDir: {sizeLimit: 6Gi}}
+      container:
+        volumeMounts:
+          - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
+          - {name: test-tmp, mountPath: /tmp}
+        resources: {requests: {cpu: '4', memory: 8Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
+        env:
+          - {name: GOMAXPROCS, value: '4'}
+          - {name: CHECK_P, value: '1'}
+          - {name: CHECK_PARALLEL, value: '2'}
+          - {name: GOMEMLIMIT, value: 2GiB}
+          - {name: GOTMPDIR, value: /tmp/go}
+          - {name: CI_SHARD, value: '{{inputs.parameters.shard}}'}
+        command: [bash, -ec]
+        args:
+          - |
+            source hack/gate-tools.sh
+            gate_tools go
+            mkdir -p "$GOTMPDIR"
+            bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$GOTMPDIR/git"
+            export OBERTH_TEST_GIT="$GOTMPDIR/git/git"
+            bash hack/check.sh ci-shard "$CI_SHARD"
+    - name: go
+      inputs:
+        parameters: [{name: target}]
+        artifacts: *source-artifacts
       container:
         volumeMounts:
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}

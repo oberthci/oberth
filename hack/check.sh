@@ -184,6 +184,15 @@ tails() {
 }
 case ${1:-check} in
     test) init_check; lane plans plan_tests; lane vet vet; tails "${OBERTH_REQUIRE_HOLD_NAMESPACES:-0}" ;;
+    ci-shard)
+        init_check
+        case ${2:?CI shard name required} in
+            python) lane plans plan_tests; lane go build_cli; lane python python_tests ;;
+            vet) lane vet vet ;;
+            ordering) lane ordering run go -C test/ordering test -json -race -count=1 -timeout=10m ./... ;;
+            *) lane go build_cli; lane go run python3 -I hack/check_go.py --ci-shard "$2" ;;
+        esac
+        ;;
     store-check) store_check ;;
     lint) lint ;;
     lint-selftest) run env GOLANGCI_LINT="${GOLANGCI_LINT:-$PWD/hack/lint-tool.sh}" python3 -I hack/test_lint.py ;;

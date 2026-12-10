@@ -1,0 +1,142 @@
+package argoworkflow
+
+import (
+	"encoding/json"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
+)
+
+func TestOwnCIShardsFitProductionAndStayArmed(t *testing.T) {
+	raw, err := os.ReadFile("../../.oberth/build.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCIShardParent(t, w)
+	want := ciShardNames(t)
+	group := w.GetTemplateByName("go-tests")
+	if group == nil || group.DAG == nil || len(group.DAG.Tasks) != len(want) {
+		t.Fatal("all weighted test shards must be native parallel leaves")
+	}
+	if group.DAG.FailFast == nil || *group.DAG.FailFast {
+		t.Fatal("a failed sibling must not suppress other shards")
+	}
+	for _, task := range group.DAG.Tasks {
+		if !want[task.Name] || task.Depends != "" {
+			t.Fatal("shard missing or serialized", task)
+		}
+		delete(want, task.Name)
+		assertCIShardCall(t, w, task)
+	}
+	assertCIShardsArmed(t, w, raw, len(group.DAG.Tasks))
+}
+
+func ciShardNames(t *testing.T) map[string]bool {
+	t.Helper()
+	body, err := os.ReadFile("../../hack/ci-shards.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	weights := map[string]struct {
+		Package string
+		Shards  int
+	}{}
+	if err := json.Unmarshal(body, &weights); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"python": true, "vet": true, "ordering": true}
+	for name, item := range weights {
+		for i := range item.Shards {
+			want[name+"-"+strconv.Itoa(i)] = true
+		}
+	}
+	return want
+}
+
+func assertCIShardParent(t *testing.T, w *wf.Workflow) {
+	t.Helper()
+	root := w.GetTemplateByName(w.Spec.Entrypoint)
+	found := false
+	for _, task := range root.DAG.Tasks {
+		if task.Name == "go-tests-pass-with-race" {
+			found = task.Template == "go-tests" && task.Depends == "prepare-base.Succeeded"
+		}
+	}
+	if !found {
+		t.Fatal("the build must execute the complete test DAG after the pinned base")
+	}
+}
+
+func assertCIShardCall(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
+	t.Helper()
+	if len(task.Arguments.Parameters) != 1 || task.Arguments.Parameters[0].Name != "shard" || task.Arguments.Parameters[0].Value.String() != task.Name {
+		t.Fatal("shard argument differs", task)
+	}
+	leaf, err := defaults.Template(w.Spec.TemplateDefaults, w.GetTemplateByName(task.Template))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCIShardBudgets(t, leaf)
+	assertCIShardEnvironment(t, leaf)
+}
+
+func assertCIShardBudgets(t *testing.T, leaf *wf.Template) {
+	t.Helper()
+	if leaf.ActiveDeadlineSeconds == nil || leaf.ActiveDeadlineSeconds.IntValue() != 900 {
+		t.Fatal("shard must fit fifteen minutes")
+	}
+	resources := leaf.Container.Resources
+	if resources.Requests.Cpu().String() != "4" || resources.Requests.Memory().String() != "8Gi" || resources.Limits.Memory().String() != "8Gi" || resources.Limits.Cpu().String() != "6" {
+		t.Fatal("production cell budget changed", resources)
+	}
+	if len(leaf.Inputs.Artifacts) != 1 || leaf.Inputs.Artifacts[0].Path != "/work/src" {
+		t.Fatal("source must be delivered read-only to each shard")
+	}
+}
+
+func assertCIShardEnvironment(t *testing.T, leaf *wf.Template) {
+	t.Helper()
+	env := map[string]string{}
+	for _, v := range leaf.Container.Env {
+		env[v.Name] = v.Value
+	}
+	if env["CI_SHARD"] != "{{inputs.parameters.shard}}" || !strings.Contains(strings.Join(leaf.Container.Args, "\n"), `bash hack/check.sh ci-shard "$CI_SHARD"`) {
+		t.Fatal("shard does not run its selected suite")
+	}
+	if env["GOMAXPROCS"] != "4" || env["CHECK_P"] != "1" || env["CHECK_PARALLEL"] != "2" || env["GOMEMLIMIT"] != "2GiB" {
+		t.Fatal("unbounded race concurrency", env)
+	}
+}
+
+func assertCIShardsArmed(t *testing.T, w *wf.Workflow, raw []byte, shards int) {
+	t.Helper()
+	r := documentationDocument(requestFor(t, w), raw)
+	r.Defaults = installationPriorityDefaults(t, "oberth")
+	r.Grants = ownPolicyGrants(r)
+	hooks := identityHooks()
+	hooks.LoginAudience = ownChartAudience(t)
+	prepared, err := prepareDocumentation(t, r, Policy{ServerNamespace: "oberth", ArgoNamespace: "ci", PVCClaims: map[string]bool{"build-cache": true}}, hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	armed := 0
+	for _, entry := range prepared.View().Plan.Entries {
+		if entry.Template == "go-shard" && !entry.HoldEligible {
+			t.Fatal("test shard lost holds", entry.Name, entry.HoldRefusal)
+		}
+		if entry.HoldEligible {
+			armed++
+		}
+	}
+	if armed != shards+3 {
+		t.Fatalf("shards must remain armed alongside build, store and prepare: %d", armed)
+	}
+}

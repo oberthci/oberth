@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -83,11 +84,13 @@ func TestBackupLimitStrictConfigAndDefault(t *testing.T) {
 
 func TestBackupAndUpgradeSendRequestedBound(t *testing.T) {
 	t.Parallel()
-	f := signedMaintenanceFixture(t)
-	backup, _ := restoreDatabaseFixture(t)
-	for _, name := range []string{"backup", "upgrade"} {
-		checkBackupRequestedBound(t, name, f.session, backup)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		f := signedMaintenanceFixture(t)
+		backup, _ := restoreDatabaseFixture(t)
+		for _, name := range []string{"backup", "upgrade"} {
+			checkBackupRequestedBound(t, name, f.session, backup)
+		}
+	})
 }
 
 func checkBackupRequestedBound(t *testing.T, name string, session installationSession, backup stateport.Backup) {

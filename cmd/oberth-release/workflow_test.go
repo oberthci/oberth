@@ -141,6 +141,9 @@ func TestOwnPlanStaysSmall(t *testing.T) {
 		if err != nil {
 			t.Fatal(tc.name, err)
 		}
+		if tc.name == "build" {
+			tc.want = expandBuildTestSteps(t, tc.want)
+		}
 		if !p.View().Plan.Exact || len(p.View().Plan.Entries) != len(tc.want) {
 			t.Fatalf("%s plan: %+v", tc.name, p.View().Plan)
 		}
@@ -150,6 +153,25 @@ func TestOwnPlanStaysSmall(t *testing.T) {
 			}
 		}
 	}
+}
+
+func expandBuildTestSteps(t *testing.T, want []string) []string {
+	t.Helper()
+	wf, err := argoworkflow.Decode(ownWorkflow(t, "build"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expanded []string
+	for _, name := range want {
+		if name == "go-tests-pass-with-race" {
+			for _, task := range wf.GetTemplateByName("go-tests").DAG.Tasks {
+				expanded = append(expanded, task.Name)
+			}
+		} else {
+			expanded = append(expanded, name)
+		}
+	}
+	return expanded
 }
 
 // The promotion gate asks for what any repository's would: no resource
