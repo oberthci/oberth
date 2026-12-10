@@ -181,7 +181,15 @@ func TestAssistHoldDeadlineUnchanged(t *testing.T) {
 	f := fixLoopFixture(t)
 	first := loopGeneration(t, f, 1)
 	loopFrame(t, f, holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "pickup", Op: "pickup"})
-	timer := <-f.clock.timers
+	// The first pickup replaces the start timer; fire the one that governs the hold.
+	var timer chan time.Time
+	for range 2 {
+		select {
+		case timer = <-f.clock.timers:
+		case <-time.After(3 * time.Second):
+			t.Fatal("pickup did not restart the expiry timer")
+		}
+	}
 	f.clock.advance(5 * time.Minute)
 	writeFix(t, f, 1)
 	loopFrame(t, f, fixRequest(1, "cycle-1"))
