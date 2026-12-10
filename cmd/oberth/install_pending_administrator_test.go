@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	chartfake "github.com/oberthci/oberth/internal/installer/fake"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	kubefake "k8s.io/client-go/kubernetes/fake"
@@ -142,15 +144,21 @@ func pendingAdministratorFixture(t *testing.T, schema int) (signedMaintenance, *
 	f := signedMaintenance{session: installationSession{engine: engine, app: application{base: base, config: client.Config{Now: engine.Now}}, choices: choices,
 		profile: installed.Profile, name: "installed", options: stateport.Options{Schema: schema, Protocol: stateport.DefaultProtocol()}}, charts: charts, previous: previous, target: target}
 	interruptAdministratorPublication(t, f)
+	// Migration belongs to fake server startup, before the bounded readiness
+	// observation. Keep the probe from rebuilding its own fixture under load.
 	started := false
-	// Server startup owns migration, outside the HTTPS readiness probe's deadline.
-	engine.Charts = schemaMigrationChart{ChartPort: charts, start: func() error {
-		s, err := store.Open(t.Context(), peer.database, store.DefaultOptions(engine.Now))
+	engine.Charts = schemaMigrationChart{ChartPort: engine.Charts, start: func() error {
+		ctx, cancel := testwait.Context(t)
+		defer cancel()
+		s, err := store.Open(ctx, peer.database, store.DefaultOptions(engine.Now))
 		if err != nil {
 			return err
 		}
 		if err = s.Close(); err != nil {
 			return err
+		}
+		if got := upgradeDatabaseRows(ctx, t, peer.database)[0]; got != fmt.Sprint(store.Schema) {
+			t.Fatal("fixture server startup did not migrate the database", got)
 		}
 		started = true
 		return nil
