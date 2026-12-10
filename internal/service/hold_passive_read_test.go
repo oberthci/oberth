@@ -1,0 +1,58 @@
+package service_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/service"
+	ports "github.com/oberthci/oberth/internal/service/contracttest"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestHoldPickupRequiresActiveAgentRead(t *testing.T) {
+	for _, kind := range []string{"list", "log"} {
+		for _, role := range []string{"agent", "web", "human"} {
+			t.Run(kind+"/"+role, func(t *testing.T) {
+				checkHoldPickupRead(t, kind, role)
+			})
+		}
+	}
+}
+
+func checkHoldPickupRead(t *testing.T, kind, role string) {
+	t.Helper()
+	f, _ := pickupReadFixture(t)
+	if role == "human" {
+		f.store.Policies[caller().Fingerprint] = service.KeyPolicy{}
+	}
+	pickups := 0
+	holds := f.c.Holds.(ports.HoldExecFuncs)
+	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold) error { pickups++; return nil }
+	f.c.Holds = holds
+	f.restart(t)
+	c := workerCaller()
+	c.PassiveRead = role == "web"
+	if kind == "list" {
+		call, err := f.s.PrepareRunHoldList(t.Context(), c, apicontract.RunHoldListArgs{ID: runID})
+		out, err := execute(t.Context(), call, err)
+		if err != nil || len(out.Holds) != 1 {
+			t.Fatal("hold read lost rows", out, err)
+		}
+	} else {
+		call, err := f.s.PrepareRunLogs(t.Context(), c, apicontract.RunLogsArgs{ID: runID, Step: "build"})
+		out, err := execute(t.Context(), call, err)
+		if err != nil || out.Content != "readable log" {
+			t.Fatal("log read lost content", out, err)
+		}
+	}
+	r, err := f.store.Run(t.Context(), runID)
+	want := 1
+	if role != "agent" {
+		want = 0
+	}
+	if err != nil || len(r.Assistance.Cycles) != want || pickups != want || r.Origin.Assisted != (role == "agent") {
+		t.Fatal("read pickup differs from intent", r.Assistance, pickups, err)
+	}
+}

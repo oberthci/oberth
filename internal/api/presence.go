@@ -144,18 +144,23 @@ func presenceUpstream(upstream, repo string) bool {
 
 // Only known vendor names are echoed; arbitrary clientInfo stays private.
 func presenceVendor(req rpcRequest, c apicontract.Caller) (string, bool) {
-	var info struct{ Name string }
-	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientInfoMeta], &info)
-	if info.Name == "" || strings.EqualFold(info.Name, "oberth-web") {
+	name := clientName(req)
+	if name == "" || strings.EqualFold(name, "oberth-web") {
 		return "", false
 	}
-	if strings.EqualFold(info.Name, "oberth") {
+	if strings.EqualFold(name, "oberth") {
 		if c.Actor.Kind == "agent" && !c.Actor.Admin {
 			return "other", true
 		}
 		return "", false
 	}
-	return model.IssueAgentVendor(info.Name), true
+	return model.IssueAgentVendor(name), true
+}
+
+func clientName(req rpcRequest) string {
+	var info struct{ Name string }
+	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientInfoMeta], &info)
+	return info.Name
 }
 
 func presenceHost(req rpcRequest, peer string) string {

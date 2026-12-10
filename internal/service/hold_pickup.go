@@ -36,7 +36,10 @@ func (s *Service) pickUpHolds(ctx context.Context, a actor.Actor, r stateport.Ru
 	if err != nil || !agent {
 		return err
 	}
-	return s.recordHoldPickups(ctx, a, r, holds)
+	if err := s.recordHoldPickups(ctx, a, r, holds); err != nil {
+		return err
+	}
+	return s.pickupReadHolds(ctx, a, r, holds)
 }
 
 func (s *Service) pickUpLogHolds(ctx context.Context, a actor.Actor, r stateport.Run, q logcontract.Selector) error {
@@ -51,16 +54,13 @@ func (s *Service) pickUpLogHolds(ctx context.Context, a actor.Actor, r stateport
 	if len(selected) == 0 {
 		return nil
 	}
-	if err := s.pickUpHolds(ctx, a, r, selected); err != nil {
-		return err
-	}
-	return s.pickupReadHolds(ctx, a, r, selected)
+	return s.pickUpHolds(ctx, a, r, selected)
 }
 
 func selectedLogHolds(r stateport.Run, holds []model.LiveHold, q logcontract.Selector) []model.LiveHold {
 	var selected []model.LiveHold
 	for _, h := range holds {
-		if (q.NodeID == h.NodeID || q.NodeID == "" && q.StepSet && q.Step == h.Step) && h.State == "held" && !h.AvailabilityUnknown && selectedHoldBinding(r, h) {
+		if (q.NodeID == h.NodeID || q.NodeID == "" && q.StepSet && q.Step == h.Step) && pickupHoldBinding(r, h) {
 			selected = append(selected, h)
 		}
 	}
@@ -76,6 +76,9 @@ func (s *Service) pickupReadHolds(ctx context.Context, a actor.Actor, r statepor
 		return err
 	}
 	for _, h := range selected {
+		if !pickupHoldBinding(r, h) {
+			continue
+		}
 		if err := s.c.Holds.Pickup(ctx, request.run, h); err != nil {
 			return err
 		}
@@ -86,7 +89,7 @@ func (s *Service) pickupReadHolds(ctx context.Context, a actor.Actor, r statepor
 // The native read supplies the generation. Existing cycles need no write gate.
 func (s *Service) recordHoldPickups(ctx context.Context, a actor.Actor, r stateport.Run, holds []model.LiveHold) error {
 	for _, h := range holds {
-		if h.State != "held" || h.AvailabilityUnknown || !selectedHoldBinding(r, h) {
+		if !pickupHoldBinding(r, h) {
 			continue
 		}
 		intent := holdCycleIntent(r, h, "pickup")
@@ -134,4 +137,8 @@ func (s *Service) pickupError(err error) {
 	if err != nil {
 		s.c.OnError(err)
 	}
+}
+
+func pickupHoldBinding(r stateport.Run, h model.LiveHold) bool {
+	return h.State == "held" && !h.AvailabilityUnknown && selectedHoldBinding(r, h)
 }

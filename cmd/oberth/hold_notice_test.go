@@ -12,13 +12,16 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 )
 
-func TestNoticeLogPickupAllTransports(t *testing.T) {
-	for _, transport := range []string{"CLI", "MCP", "HTTP"} {
-		t.Run(transport, func(t *testing.T) { checkNoticeLogPickup(t, transport) })
+func TestNoticeReadPickupByTransport(t *testing.T) {
+	for _, tc := range []struct {
+		transport string
+		pickups   int
+	}{{"CLI", 1}, {"MCP", 1}, {"HTTP", 0}, {"agent list", 1}} {
+		t.Run(tc.transport, func(t *testing.T) { checkNoticeReadPickup(t, tc.transport, tc.pickups) })
 	}
 }
 
-func checkNoticeLogPickup(t *testing.T, transport string) {
+func checkNoticeReadPickup(t *testing.T, transport string, want int) {
 	t.Helper()
 
 	f, pods, caller := heldLogReader(t)
@@ -33,12 +36,14 @@ func checkNoticeLogPickup(t *testing.T, transport string) {
 		return previous(ctx, q)
 	}
 	server := liveLogAPI(t, f.svc.Bindings())
-	// Ordinary observation/listing must leave the notice clock alone.
-	heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
+	// Ordinary run observation must leave the notice clock alone.
+	heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID})
 	if pickups != 0 {
-		t.Fatal("listing picked up hold")
+		t.Fatal("run observation picked up hold")
 	}
 	switch transport {
+	case "agent list":
+		heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
 	case "CLI":
 		app, out, diagnostic := fixtureCaller(t, f.svc.Bindings(), caller)
 		app.config.Wait = func(context.Context, time.Duration) error { return context.DeadlineExceeded }
@@ -60,7 +65,7 @@ func checkNoticeLogPickup(t *testing.T, transport string) {
 			t.Fatal(reply.Code, reply.Body.String())
 		}
 	}
-	if pickups != 1 {
-		t.Fatalf("%s log pickup sent %d native pickups, want 1; diagnostics=%s", transport, pickups, f.errors.String())
+	if pickups != want {
+		t.Fatalf("%s read sent %d native pickups, want %d; diagnostics=%s", transport, pickups, want, f.errors.String())
 	}
 }

@@ -232,7 +232,7 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 			rows, err = s.failedHoldRows(ctx, r, rows)
 			return apicontract.HoldPage{Holds: rows}, err
 		})
-		if err == nil {
+		if err == nil && !c.PassiveRead {
 			s.pickupError(s.pickUpHolds(ctx, reader, r, out.Holds))
 		}
 		return out, err

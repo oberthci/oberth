@@ -6,8 +6,8 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 )
 
-// PickupHold grants the helper's assist window after an authorized log read.
-// Observation and listing use status and never send this operation.
+// PickupHold grants the helper's assist window after an authorized agent read.
+// Passive observation and native listing only read status.
 func (e *Executor) PickupHold(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
 	if err := e.verifyHold(ctx, b, h); err != nil {
 		return err

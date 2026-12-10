@@ -27,6 +27,7 @@ func (s *Server) readRoutes() {
 }
 func (s *Server) read(name string) endpoint {
 	return func(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {
+		c.PassiveRead = true
 		t := s.config.Registry.entries[name]
 		raw, err := queryObject(r, t.meta.InputSchema)
 		if err != nil {

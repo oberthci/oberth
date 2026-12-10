@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 )
@@ -76,6 +77,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 		s.writeError(w, r, err, 0)
 		return
 	}
+	c.PassiveRead = strings.EqualFold(clientName(req), "oberth-web")
 	if len(req.ID) == 0 {
 		w.WriteHeader(202)
 		return

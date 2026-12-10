@@ -50,7 +50,7 @@ func (s *Service) prepareLogs(ctx context.Context, c apicontract.Caller, input l
 			readArgs.ReaderIdentity = current.Identity
 			return s.readLogs(ctx, r, readArgs)
 		})
-		if err == nil && !q.Containers && !q.SourceClose {
+		if err == nil && !c.PassiveRead && !q.Containers && !q.SourceClose {
 			s.pickupError(s.pickUpLogHolds(ctx, reader, r, out.Selection))
 		}
 		return out, err
