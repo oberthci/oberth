@@ -276,8 +276,8 @@ async function issueChipsAndPaging(client){
 }
 async function issueSearchAndStale(client){
  await client.loaded('/issues?view=idle','.issues a.row');
- const stale=await client.evaluate(`[...document.querySelectorAll('.issues a.row')].map(r=>({id:r.dataset.key,quiet:r.querySelector('.quiet-age').textContent,color:getComputedStyle(r.querySelector('.quiet-age')).color,place:r.querySelector('.place').title}))`);
- check(JSON.stringify(stale.map(r=>[r.id,r.quiet]))===JSON.stringify([['70','quiet 3h 0m ago']]),'quiet times wrong '+JSON.stringify(stale));
+ const stale=await client.evaluate(`[...document.querySelectorAll('.issues a.row')].map(r=>({id:r.dataset.key,quiet:r.querySelector('.touched').textContent,color:getComputedStyle(r.querySelector('.touched')).color,place:r.querySelector('.place').title}))`);
+ check(JSON.stringify(stale.map(r=>[r.id,r.quiet]))===JSON.stringify([['70','3h ago']]),'quiet times wrong '+JSON.stringify(stale));
  await client.loaded('/issues?view=working','.issues a.row');check(await client.evaluate(`document.querySelector('.issues a.row .holder').textContent==='agent-b@builder · 3m left'`),'lock holder not rendered');
  await client.loaded('/issues?view=all','.issues a.row');
  await client.evaluate(`const input=document.querySelector('#header-jump input');input.focus();input.value='flaky';input.dispatchEvent(new Event('input'));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));`);

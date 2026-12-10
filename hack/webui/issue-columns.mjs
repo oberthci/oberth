@@ -25,7 +25,7 @@ export async function issueColumns(client) {
      return {header:cells(document.querySelector('.issues .head')), rows:[...document.querySelectorAll('.issues a.row')].map(row => ({cells:cells(row),height:row.getBoundingClientRect().height})),overflow:document.documentElement.scrollWidth>innerWidth};
     })()`);
     const context = JSON.stringify({width,theme,...metrics});
-    check(metrics.header.map(cell => cell.text).join('|') === '#|Issue|Repo|Status|Agent|Account|Updated', 'issue headers wrong ' + context);
+    check(metrics.header.map(cell => cell.text).join('|') === '#|Issue|Repo|Status|Agent|Account|Last activity', 'issue headers wrong ' + context);
     check(metrics.header.every(cell => cell.classes.split(' ')[0] === 'column-heading' && cell.color === metrics.header[0].color && cell.font === metrics.header[0].font && cell.spacing === metrics.header[0].spacing), 'issue header styles differ ' + context);
     check(metrics.rows.length === 8 && metrics.rows.every(row => row.cells.length === metrics.header.length), 'issue cells shifted ' + context);
     check(metrics.rows.every(row => row.height === 37 && row.cells.every(cell => cell.space === 'nowrap')), 'issue rows wrapped ' + context);

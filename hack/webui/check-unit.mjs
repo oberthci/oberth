@@ -33,6 +33,7 @@ const selections={
  'one-line-rows':['oneLineRows'],
  'pages':['pagesDesign'],
  'panel-state':['panelState'],
+ 'polish':['polish'],
  'progress':['progress'],
  'relative-times':['relativeTimes'],
  'repositories':['repositories'],
@@ -50,6 +51,7 @@ const selections={
  'waiting-pace':['waitingPace'],
 };
 const full=[
+ 'polish',
  'noticeHold',
  'issueTabs',
  'issueLease',

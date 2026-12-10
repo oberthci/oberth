@@ -35,6 +35,23 @@ function workspaceAgents(agents) {
  return {online: agents.count, vendors};
 }
 async function readIssuePage(choice, signal, workspace = false) {
+ if (choice.milestones) {
+  const pages = [];
+  // Read one bounded page per disjoint scope; no unbounded all-issues download.
+  for (const id of selectedMilestones(choice)) pages.push(await readIssuePage({...choice, milestones: null, milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null}, signal, workspace && !pages.length));
+  const limit = choice.limit || 50, all = pages.flatMap(page => page.issues).sort((a, b) => b.id - a.id);
+  const issues = choice.after ? all.slice(-limit) : all.slice(0, limit), first = issues[0]?.id;
+  const total = pages.reduce((sum, page) => sum + page.total, 0), offset = pages.reduce((sum, page) => sum + page.offset + page.issues.filter(issue => issue.id > first).length, 0);
+  const counts = {};
+  for (const page of pages) for (const [key, value] of Object.entries(page.counts)) {
+   if (key === "views") { counts.views ||= {}; for (const [view, count] of Object.entries(value)) counts.views[view] = (counts.views[view] || 0) + count; }
+   else if (value === null || counts[key] === null) counts[key] = null;
+   else if (typeof value === "number") counts[key] = (counts[key] || 0) + value;
+   else if (typeof value === "boolean") counts[key] ||= value;
+  }
+  return {...pages[0], issues, counts, total, offset, delivery_incomplete: pages.some(page => page.delivery_incomplete),
+   next_after: issues.length && offset ? first : 0, next_before: issues.length && offset + issues.length < total ? issues.at(-1).id : 0};
+ }
  const query = {...choice, workspace};
  delete query.returnView;
  delete query.hideIdle;

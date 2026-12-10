@@ -18,7 +18,7 @@ export async function issueLease(client) {
    if(width>=1280)check(!metrics.clipped,'desktop lease fields clipped '+JSON.stringify(metrics));
    check(metrics.online.includes('view=working'),'online link missing '+JSON.stringify(metrics));
    const filtered=await client.evaluate(`({rows:document.querySelectorAll('.issues a.row').length,sidebar:document.querySelector('.milestones').textContent,picker:document.querySelector('.milestone-picker').textContent,tab:document.querySelector('.ltab[aria-current="page"]')?.textContent,tabs:document.querySelectorAll('.ltab').length})`);
-   check(filtered.rows===1&&filtered.tab==='Working1'&&filtered.tabs===7&&filtered.sidebar.includes('Live work')&&filtered.sidebar.includes('1 · 1 agents')&&!filtered.sidebar.includes('Idle work')&&!filtered.picker.includes('Idle work'),'working view wrong '+JSON.stringify(filtered));
+   check(filtered.rows===1&&filtered.tab==='Working1'&&filtered.tabs===7&&filtered.sidebar.includes('Live work')&&filtered.sidebar.includes('Live work1')&&!filtered.sidebar.includes('Idle work')&&!filtered.picker.includes('Idle work'),'working view wrong '+JSON.stringify(filtered));
    if([1600,430].includes(width)){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/lease-'+width+'.png',Buffer.from(shot.data,'base64'));}
    if(width>=1280){
     await client.evaluate(`document.querySelector('.milestones input[type=checkbox]').click()`);

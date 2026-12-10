@@ -2,15 +2,15 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-function element(tag,attrs={}) {return {tag,attrs,style:{},children:[],setAttribute(k,v){this.attrs[k]=v;},addEventListener(){},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},get firstChild(){return this.children[0];},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:String(n)).join('');}};}
+function element(tag,attrs={}) {return {tag,attrs,style:{setProperty(k,v){this[k]=v;}},children:[],setAttribute(k,v){this.attrs[k]=v;},addEventListener(){},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},get firstChild(){return this.children[0];},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:String(n)).join('');}};}
 const find=(node,p)=>[node,...(node.children||[]).filter(n=>typeof n==='object').flatMap(n=>find(n,p))].filter(p);
 const cls=c=>n=>(n.attrs?.class||'').split(' ').includes(c);
 const source=n=>readFile(new URL('../../internal/api/ui/'+n,import.meta.url),'utf8');
 async function screen(search='',{open=0,closed=2,state='open',total}={}) {
  const milestones=[{id:7,title:'G11 <ready>',state,...(state==='open'?{counts:{open,closed}}:{})},{id:8,title:'G2',state:'open',counts:{open:1,closed:0}},{id:9,title:'G1',state:'open',counts:{open:1,closed:0}}];
- const box={URLSearchParams,main:element('main'),document:{createElement:element},location:{search},upstreamURL:p=>p,fullTime:v=>v,get:async()=>({}),replace:(n,c)=>n.replaceChildren(...c),empty:words=>{const el=element('div');el.append(...words);return el;},
+ const box={URL,URLSearchParams,main:element('main'),document:{createElement:element},location:{search,href:'http://example.test/issues'},upstreamURL:p=>p,fullTime:v=>v,get:async()=>({}),replace:(n,c)=>n.replaceChildren(...c),empty:words=>{const el=element('div');el.append(...words);return el;},
   params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),history:{replaceState(_s,_t,url){box.location.search=new URL(url,'http://example.test').search;}}};
- box.statusInfo=()=>null;vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
+ box.statusGlossary={};box.statusInfo=()=>null;vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
 vm.runInContext(app.slice(app.indexOf('function time('), app.indexOf('function fullTimes(')), box);
  for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);
  const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='all'?open+closed:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state==='all'?(i<open?'open':'closed'):q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));return {issues,milestones,counts:{open,closed},allCounts:{open:3,closed},unassigned:{},total:total??issues.length,offset:0};};
@@ -30,8 +30,8 @@ test('list title is absent; selected scope is an accent group with a clear link,
 test('one milestone table sorts counts then naturally, dims zeros and puts unassigned last',async()=>{
  const {nodes}=await screen('?view=all',{open:0,closed:0});
  assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[0].textContent),['G1','G2','G11 <ready>','No milestone']);
- assert.equal(nodes(cls('ms-title'))[0].textContent,'Milestones');assert.equal(find(nodes(cls('milestones'))[0],cls('head'))[0].textContent,'MilestoneAllClosed');
- const zero=nodes(cls('ms-row'))[2];assert.ok(cls('quiet')(zero));assert.equal(zero.children[1].textContent,'-');assert.equal(zero.children[2].textContent,'0/0');
+ assert.equal(nodes(cls('ms-title'))[0].textContent,'Milestones');assert.equal(find(nodes(cls('milestones'))[0],cls('head'))[0].textContent,'MilestoneAllDone');
+ const zero=nodes(cls('ms-row'))[2];assert.ok(cls('quiet')(zero));assert.equal(zero.children[1].textContent,'0');assert.equal(zero.children[2].textContent,'0/0');
 });
 test('milestone comparison counts ignore scope, selected row is marked, closed scope stays in picker only',async()=>{
  const a=await screen('?view=all'),b=await screen('?view=all&milestone=7');
@@ -42,7 +42,7 @@ test('milestone comparison counts ignore scope, selected row is marked, closed s
 });
 test('all-open columns and detail milestone helpers retain their own scope',async()=>{
  const {box,nodes}=await screen('?view=all',{open:2});assert.equal(nodes(cls('issue-group')).length,1);
- assert.deepEqual(nodes(cls('column-heading')).map(n=>n.textContent),['#','Issue','Repo','Status','Agent','Account','Updated']);
+ assert.deepEqual(nodes(cls('column-heading')).map(n=>n.textContent),['#','Issue','Repo','Status','Agent','Account','Last activity']);
  assert.equal(box.milestoneTitle({title:'Child',milestone:7},[{id:7,title:'Parent'}]),'Parent › Child');
  const url=new URL(box.issueViewURL({query:'term',repo:'origin/team/api',before:9},{unassigned:'true'}),'http://test');assert.equal(url.searchParams.get('unassigned'),'true');assert.equal(url.searchParams.get('query'),'term');assert.equal(url.searchParams.has('before'),false);
 });
@@ -90,7 +90,7 @@ test('explicit and cursored working snapshots select leases across statuses and 
  assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39],'complete snapshot includes leased review and stale rows, excludes idle active rows');
  assert.equal(view.jumpData.page.total,2);assert.equal(reads.length,2,'explicit working starts rows and metadata together');
  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Working2');
- assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['2 · 2 agents'],'Hide idle uses lease counts');
+ assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['2'],'Hide idle uses lease counts');
  reads.length=0;box.location.search='?view=working&before=99999';await view.read();
  assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39]);assert.equal(view.jumpData.page.total,2);
  assert.equal(reads.length,2);assert.ok(reads.some(q=>q.view==='working'&&!q.work_status),'cursored path must retain the working reader');
@@ -101,4 +101,11 @@ test('milestone navigation opens Closed only for a finished milestone',async()=>
  for (const milestone of [{state:'open',counts:{open:0,closed:2}},{state:'closed'}])
   assert.equal(new URL(box.milestoneURL({},7,milestone),'http://test').searchParams.get('view'),'closed');
  assert.equal(new URL(box.milestoneURL({},7,{state:'open',counts:{open:1}}),'http://test').searchParams.get('view'),'all');
+});
+
+test('multi-milestone screen keeps paging cursors while canonicalizing selected scopes',async()=>{
+ for(const direction of ['before','after']) {
+  const {reads}=await screen('?view=all&milestones=7,8&'+direction+'=42',{open:2});
+  const selected=reads.find(q=>q.milestones==='7,8');assert.ok(selected);assert.equal(selected[direction],'42');
+ }
 });

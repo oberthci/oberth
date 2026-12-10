@@ -120,7 +120,7 @@ test('workspace counts use plain digits and the glossary uses the owner names',a
  assert.equal(formatting.countNumber(2046),'2046');
  assert.equal(formatting.countNumber(1.23456789),'1.235','shared statistics keep their existing rounding');
  const glossary={};vm.createContext(glossary);vm.runInContext(await readFile(new URL('../../internal/api/ui/status-glossary.js',import.meta.url),'utf8')+'\nglobalThis.glossary=statusGlossary;',glossary);
- assert.equal(glossary.glossary.merged,'On main, waiting for the next release.');
+ assert.equal(glossary.glossary.merged,'On main. It will ship in the next release.');
  for(const name of ['working','review','blocked','idle','merged'])assert.ok(glossary.glossary[name]);
  assert.equal(glossary.glossary['can close'],undefined);assert.equal(glossary.glossary.shipping,undefined);
 });

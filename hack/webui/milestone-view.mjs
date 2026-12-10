@@ -17,7 +17,7 @@ export async function milestoneView(client) {
   await client.loaded('/issues?milestone=7&view=all','.lens-tabs [aria-current="page"]');
   check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&document.querySelectorAll('.issues a.row').length===0&&!!document.querySelector('.issue-group.scoped')`),'explicit All milestone changed');
   await client.loaded('/issues?view=closed','.lens-tabs [aria-current="page"]');
-  check(await client.evaluate(`document.querySelector('.milestones .head').textContent==='MilestoneClosedClosed'&&document.querySelector('.ms-row').firstChild.textContent==='Release <ready>'&&document.querySelector('.ms-row:last-child').firstChild.textContent==='No milestone'`),'milestone table or ordering wrong');
+  check(await client.evaluate(`document.querySelector('.milestones .head').textContent==='MilestoneClosedDone'&&document.querySelector('.ms-row').firstChild.textContent==='Release <ready>'&&document.querySelector('.ms-row:last-child').firstChild.textContent==='No milestone'`),'milestone table or ordering wrong');
   for(const palette of ['light','dark','mono','color']){await client.evaluate(`theme(${JSON.stringify(palette)})`);check(await client.evaluate(`[...document.querySelectorAll('.ms-row')].every(r=>r.getBoundingClientRect().height===37)&&document.documentElement.scrollWidth<=innerWidth`),'milestone row wraps');}
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/milestone-table.png',Buffer.from(shot.data,'base64'));
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}

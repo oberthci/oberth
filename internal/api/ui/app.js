@@ -89,12 +89,13 @@ signin.querySelector("form").addEventListener("submit", event => {
 document.querySelector("#signout").addEventListener("click", () => { storeValue("oberth.token", null); location.reload(); });
 function params(values) { return new URLSearchParams(Object.entries(values).filter(([,v]) => v !== undefined && v !== null && v !== "")).toString(); }
 function time(value, attrs = {}, now = Date.now()) {
- return value ? h("time", {...attrs, datetime: value, title: fullTime(value)}, relativeAge(value, now)) : null;
+ return value ? h("time", {...attrs, datetime: value, title: fullTime(value)}, relativeAge(value, now, attrs["data-compact"])) : null;
 }
-function relativeAge(value, now = Date.now()) {
+function relativeAge(value, now = Date.now(), compact = false) {
  const seconds = Math.max(0, Math.floor((now - Date.parse(value)) / 1000));
  if (seconds < 60) return "just now";
  if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
+ if (compact) return seconds < 172800 ? Math.floor(seconds / 3600) + "h ago" : Math.floor(seconds / 86400) + "d ago";
  if (seconds < 86400) return Math.floor(seconds / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m ago";
  if (seconds < 30 * 86400) return Math.floor(seconds / 86400) + "d ago";
  return new Date(value).toLocaleDateString("en-CA");
@@ -123,7 +124,7 @@ function runWhen(run) {
 }
 function refreshTimes() {
  const now = Date.now();
- document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now); node.title = fullTime(node.dateTime); });
+ document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
  document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }
@@ -131,7 +132,7 @@ function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice
 function state(status, reason) {
  const kind = status === "passed" && notEvidence(reason) ? "other" : status;
  const mark = kind === "other" && reason === "assisted; not evidence" ? assistMark("assisted: not evidence") : h("span", {class: "mark " + kind, "aria-hidden": "true"});
- return h("span", {class: "state " + kind, title: kind === "other" ? reason : null}, kind === "other" ? [mark, statusInfo(qualifiedPassMeanings[reason])] : statusInfo(reason === "held for debugging" ? "held" : status) || mark, status + " ");
+ return h("span", {class: "state " + kind, title: kind === "other" ? statusGlossary[qualifiedPassMeanings[reason]] || reason : statusGlossary[reason === "held for debugging" ? "held" : status] || status}, mark, status + " ");
 }
 // Qualified passes keep their reason and use the neutral colour.
 const qualifiedPassMeanings = {

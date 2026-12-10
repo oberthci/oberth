@@ -15,12 +15,12 @@ test('every renderable server status has a shared explanation or explicit plain 
  assert.equal(box.glossary['invented status'],undefined);
  for(const status of ['running','passed','failed','queued'])assert.ok(box.plain.includes(status)&&!box.glossary[status]);
 });
-test('both pill renderers use the shared explanation',async()=>{
- for(const path of ['internal/api/ui/app.js','internal/api/ui/issues.js'])assert.match(await readFile(new URL(path,root),'utf8'),/statusInfo\(/);
+test('both pill renderers use the shared glossary',async()=>{
+ for(const path of ['internal/api/ui/app.js','internal/api/ui/issues.js'])assert.match(await readFile(new URL(path,root),'utf8'),/statusGlossary\[/);
 });
 test('qualified passes explain the run cause instead of reader permissions',async()=>{
  const app=await readFile(new URL('internal/api/ui/app.js',root),'utf8');
- const pill={h:(tag,attrs,...children)=>({tag,attrs,children}),assistMark:()=>null,statusInfo:word=>box.glossary[word]};vm.createContext(pill);
+ const pill={h:(tag,attrs,...children)=>({tag,attrs,children}),assistMark:()=>null,statusGlossary:box.glossary};vm.createContext(pill);
  vm.runInContext(app.slice(app.indexOf('function state('),app.indexOf('setInterval(')),pill);
  const meanings={
   'resumed; not evidence':/resumed after a patch/,
@@ -31,9 +31,9 @@ test('qualified passes explain the run cause instead of reader permissions',asyn
   'passed before patch; not predictive':/pass.*before.*patch/i,
  };
  for(const [reason,expected] of Object.entries(meanings)){
-  const rendered=pill.state('passed',reason),meaning=rendered.children[0][1];
+  const rendered=pill.state('passed',reason),meaning=box.glossary[vm.runInContext('qualifiedPassMeanings',pill)[reason]];
   assert.match(meaning||'',expected,reason);assert.doesNotMatch(meaning,/Your access|private details/);
-  assert.equal(rendered.attrs.class,'state other');assert.equal(rendered.attrs.title,reason);
+  assert.equal(rendered.attrs.class,'state other');assert.equal(rendered.attrs.title,meaning);
  }
  assert.match(box.glossary['withheld detail'],/Your access.*private details/);
  assert.equal(pill.state('passed','').attrs.class,'state passed');

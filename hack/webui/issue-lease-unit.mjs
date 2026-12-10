@@ -1,11 +1,11 @@
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-function element(tag,attrs={}) {return {tag,attrs,children:[],style:{},get firstChild(){return this.children[0]},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join('')}};}
+function element(tag,attrs={}) {return {tag,attrs,children:[],style:{setProperty(k,v){this[k]=v;}},get firstChild(){return this.children[0]},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join('')}};}
 const glyph={cloneNode:()=>({...element('svg'),querySelector:()=>({setAttribute(){}})})};
 const box={URLSearchParams,upstreamURL:path=>path,document:{createElement:element,querySelector:()=>({content:{firstElementChild:glyph}})},main:element('main'),location:{search:'?working=true'},fullTime:x=>x,
  params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString(),replace:(node,children)=>node.replaceChildren(...children),button:()=>element('button'),get:async()=>({}),empty:()=>element('empty'),hasViewFilters:()=>true,copy:{}};
-box.statusInfo=()=>null;vm.createContext(box);
+box.statusGlossary={};box.statusInfo=()=>null;vm.createContext(box);
 const source=name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
 const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
 vm.runInContext(app.slice(app.indexOf('function time('),app.indexOf('function fullTimes(')),box);
@@ -20,7 +20,7 @@ const prior=box.workspaceIssue({id:2,title:'Prior',state:'open',updated_at:new D
 assert.equal(box.issueRow(prior,'',now).children[4].textContent,'was previous, 2m');
 const side=element('aside'),picker=element('select'),page={milestones:[{id:7,title:'Live',state:'open',counts:{working:1,views:{working:1},agents:1}},{id:8,title:'Idle',state:'open',counts:{working:0,agents:0}}],unassigned:{working:0,agents:0}};
 box.paintMilestones(side,picker,page,{view:'working'});
-assert(side.textContent.includes('1 · 1 agents')&&!side.textContent.includes('Idle')&&!side.textContent.includes('No milestone'));
+assert(side.children.filter(n=>n.attrs.class==='row ms-row').some(n=>n.children[1].textContent==='1')&&!side.textContent.includes('Idle')&&!side.textContent.includes('No milestone'));
 box.paintMilestones(side,picker,page,{view:'working',hideIdle:'false'});
 assert(side.textContent.includes('Idle')&&side.textContent.includes('No milestone'));
 console.log('Lease worker: label, host, linked run, time and released holder passed.');

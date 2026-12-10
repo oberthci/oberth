@@ -1,3 +1,4 @@
+import {polish} from './polish.mjs';
 import {issueTabs} from './issue-tabs.mjs';
 import {noticeHold} from './notice-hold.mjs';
 import {issueAll} from './issue-all.mjs';
@@ -82,6 +83,7 @@ try {
   'one-line-rows',
   'pages',
   'panel-state',
+  'polish',
   'progress',
   'relative-times',
   'repositories',
@@ -99,6 +101,7 @@ try {
   'waiting-pace',
  ].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='polish')result.polish=await checked('polish',()=>polish(client));
  if(!only||only==='notice-hold')result.noticeHold=await checked('noticeHold',()=>noticeHold());
  if(!only||only==='issue-tabs')result.issueTabs=await checked('issueTabs',()=>issueTabs(client));
  if(!only||only==='issue-lease')result.issueLease=await checked("issueLease", () => issueLease(client));

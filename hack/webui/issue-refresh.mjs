@@ -10,7 +10,7 @@ function progressFixture() {
  fixture.counts={working:425,agents:1,open:425,closed:0,landed:3,released:0,review:5,active:344,waiting:6,todo:67,stale:340,stale_active:340};fixture.unassigned={};
  return fixture;
 }
-const breakdown='3 landed · 0 released · 0 closed · 5 review · 4 active · 6 waiting · 7 todo';
+const breakdown='3 landed · 5 review · 4 active · 6 waiting · 7 todo';
 export async function issueRefresh(client) {
  step('issue refresh request and round-trip budgets');
  const fixture=progressFixture(),results=[];
@@ -83,7 +83,7 @@ export async function issueProgress(client) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.loaded('/issues?view=all&milestone=7','.ms-row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const state=await client.evaluate(`(()=>{const row=[...document.querySelectorAll('.ms-row')].find(r=>r.firstChild.textContent==='G1'),group=[...document.querySelectorAll('.issue-group')].find(n=>n.querySelector('.group-name')?.textContent==='G1'),bar=(row.checkVisibility()?row:group).querySelector('.done-bar'),figure=row.querySelector('.ms-progress');return {title:row.title,group:group?.title,text:row.querySelector('.ms-done').textContent,segments:[...bar.children].map(n=>({name:n.className,width:n.getBoundingClientRect().width,percent:n.style.width,color:getComputedStyle(n).backgroundColor})),figure:figure?.checkVisibility(),overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
    check(state.title.includes(breakdown)&&state.group===breakdown,'milestone full progress breakdown '+JSON.stringify(state));
-   check(state.text.includes('0/25')&&state.text.includes('3 landed')&&state.segments.some(s=>s.name==='segment-landed'&&s.width>0),'milestone landed progress '+JSON.stringify(state));
+   check(state.text==='0/25'&&state.title.includes('3 landed')&&state.segments.some(s=>s.name==='segment-landed'&&s.width>0),'milestone landed progress '+JSON.stringify(state));
    check(JSON.stringify(state.segments.map(s=>[s.name,s.percent]))===JSON.stringify([['segment-landed','12%'],['segment-review','20%'],['segment-active','16%']]),'milestone segment proportions '+JSON.stringify(state));
    check(!state.figure,'milestone responsive progress figure');
    check(!state.overflow&&state.rows.every(h=>h===37),'milestone progress rows wrap '+JSON.stringify({width,palette,...state}));

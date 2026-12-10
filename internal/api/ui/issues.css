@@ -30,7 +30,6 @@
 .work.open { color: var(--fg); }
 .work:is(.active, .closed, .released, .open, .online) .mark { background: currentColor; }
 .issues .state { inline-size: 84px; height: 22px; }
-.touched.stale { color: var(--running); font-weight: 700; }
 /* Secondary pieces wrap entirely below the clipped line. They never ellipsize. */
 .issue-fit { display: flex; flex-wrap: wrap; align-content: flex-start; flex: 1 1 0; min-width: 0; height: 22px; overflow: hidden; }
 .issue-fit::before { content: ""; width: 0; height: 22px; }
@@ -103,19 +102,18 @@
  .issues .state-heading { visibility: hidden; }
  .issues { display: block; font-size: 11.5px; }
  .issues .row { display: flex; gap: 4px; padding-inline: 4px; }
- .issues .head, .issues .labels, .issues .agent.none, .issues .touched:not(.stale) { display: none; }
+ .issues .head, .issues .labels, .issues .agent.none, .issues .touched { display: none; }
  .issues .state { order: 1; flex: none; }
  .issues .issue-id { flex: none; }
  .issues .issue-title { flex: 1 1 0; }
  .issues .agent, .issues .touched { flex: none; }
- .issues .stale-word { display: none; }
  .issue-fields { grid-template-columns: minmax(0, 1fr); font-size: 12px; }
  .issue-fields .field-key { display: none; }
  .issue-head h1 { font-size: 13px; }
  .milestone-picker { flex: 1 1 45%; max-width: 55%; }
 }
 @media (max-width: 519px) {
- .issues .is-stale .agent { display: none; }
+ .issues .agent { display: none; }
  .issues .row { gap: 3px; }
 }
 @media (max-width: 410px) {
@@ -133,7 +131,7 @@
 .lens-tabs[aria-label="Issue views"] .ltab.all { margin-left: 0; border-left: 0; }
 .ltab.none { color: var(--dim); }
 .ltab.working b, .ms-count.working { color: var(--accent); }
-.ltab.idle b, .ms-count.idle, .quiet-age { color: var(--running); }
+.ltab.idle b, .ms-count.idle { color: var(--running); }
 .ltab.merged b, .ms-count.merged { color: var(--landed); }
 .list-panel .pages { margin: 0; padding: 10px 12px; border-top: 1px solid var(--line); }
 .issues .head { font-size: 11px; letter-spacing: 0; }
@@ -143,7 +141,6 @@
 .holder { display: inline-flex; align-items: center; gap: 6px; max-width: 56ch; }
 .holder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .holder-host { min-width: 0; max-width: 32ch; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; }
-.quiet-age { font-weight: 700; }
 .issues .issue-group.scoped { color: var(--fg); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .unscope { margin-left: 12px; font-size: 11px; }
 .milestones { grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 12px; }
@@ -151,10 +148,7 @@
 .milestones .head { letter-spacing: 0; font-size: 11px; }
 .ms-count { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 .ms-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ms-done { display: flex; align-items: center; justify-content: flex-end; gap: 7px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ms-done > span:not(.done-bar):not(.ms-progress) { min-width: 5ch; text-align: right; }
 .done-bar { border-radius: 2px; overflow: hidden; display: inline-flex; width: 36px; height: 4px; background: var(--line); flex: none; }
-.ms-progress { display: none; }
 @media (max-width: 1100px) { .group-progress { display: none; } }
 .ms-row { color: var(--fg); white-space: nowrap; }
 .ms-row.quiet, .ms-row.quiet .ms-count { color: var(--dim); }
@@ -168,7 +162,6 @@
  .issues.lens-working .row, .issues.lens-idle .row { display: flex; }
  .issues .place, .holder-host, .holder .vendor-glyph { display: none; }
  .holder { max-width: 12ch; font-size: 11px; flex: 0 1 auto; }
- .quiet-age { flex: none; font-size: 11px; }
  .issues .issue-group { gap: 6px; }
  .group-count { font-size: 10px; }
  .unscope { margin-left: 6px; font-size: 10px; }
@@ -210,7 +203,7 @@
 
 .issues .agent .holder { max-width: 10ch; }
 
-.work.idle { color: var(--running); }
+.work.idle { color: var(--muted); }
 
 /* Issue navigation fits its panel, including beside the milestone sidebar. */
 .issue-list:has([aria-label="Issue views"]) { container-type: inline-size; }
@@ -230,3 +223,31 @@
  .lens-tabs[aria-label="Issue views"] .tab-title::after { content: attr(data-short) / ""; font-size: 10px; }
  .lens-tabs[aria-label="Issue views"] .workspace-stat { font-size: 10px; }
 }
+
+/* Shared tracks keep counts, bars and fractions independent of text length. */
+.milestones:not(.run-side):not(.page-side) { grid-template-columns: minmax(0, 1fr) max-content 36px calc(var(--ms-fraction-width, 5ch) + 12px); font-family: var(--mono); }
+.milestones .row { column-gap: inherit; }
+.ms-done { display: contents; }
+.head .ms-done { display: block; grid-column: 3 / -1; text-align: right; }
+.ms-fraction, .group-fraction { text-align: right; font: inherit; font-variant-numeric: tabular-nums; color: var(--muted); }
+.ms-done > .ms-fraction { min-width: 0; }
+.ms-title { gap: 8px; }
+.ms-title .workspace-stat { font-size: 10px; }
+.ms-title:has(.repo-reset) .workspace-stat { display: none; }
+.issues .issue-group { display: grid; grid-template-columns: minmax(0, 1fr) 24ch 36px var(--ms-fraction-width, 5ch); font-family: var(--mono); }
+.group-title { display: flex; gap: 12px; min-width: 0; }
+.issues .issue-group > .group-fraction { text-align: right; }
+.group-count { justify-content: flex-end; width: 100%; }
+.group-page { display: none; }
+.issues .issue-group.scoped { grid-template-columns: minmax(0, 1fr) max-content 36px var(--ms-fraction-width, 5ch); }
+.issues .touched { color: var(--muted); font-weight: 400; }
+.issues.lens-working { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, max-content) max-content; }
+@media (min-width: 1100px) and (max-width: 1339px) {
+ .milestones:not(.run-side):not(.page-side) { column-gap: 7px; }
+ .ms-title label { font-size: 10px; }
+}
+@media (max-width: 760px) {
+ .issues .issue-group, .issues .issue-group.scoped { grid-template-columns: minmax(0, 1fr) 36px var(--ms-fraction-width, 5ch); }
+ .issues .group-count { display: none; }
+}
+@media (max-width: 1339px) { .issues .touched { display: none; } }

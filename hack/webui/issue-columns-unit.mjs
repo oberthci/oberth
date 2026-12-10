@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 // Run the production element helper and issue renderers, including empty cells.
 function element(tag, attrs = {}) {
- return {tag, attrs, children: [], setAttribute(key, value) {this.attrs[key] = value;},
+ return {style:{setProperty(){}},tag, attrs, children: [], setAttribute(key, value) {this.attrs[key] = value;},
   addEventListener() {}, append(...nodes) {this.children.push(...nodes);},
   replaceChildren(...nodes) {this.children = nodes;},
   get textContent() {return this.children.map(node => typeof node === 'object' ? node.textContent : String(node)).join('');}};
@@ -14,7 +14,7 @@ const box = {URLSearchParams, upstreamURL: path => path, document: {createElemen
  querySelector: () => ({content: {firstElementChild: glyph}})}, main: element('main'),
  fullTime: value => value, location: {search: '?view=all'}, history:{replaceState() {}}, params: () => '', get: async () => ({}),
  replace: (node, children) => node.replaceChildren(...children), paintMilestones() {}};
-box.statusInfo=()=>null;vm.createContext(box);
+box.statusGlossary={};box.statusInfo=()=>null;vm.createContext(box);
 const source = name => readFile(new URL('../../internal/api/ui/' + name, import.meta.url), 'utf8');
 const app = await source('app.js');
 vm.runInContext(app.slice(app.indexOf('function h('), app.indexOf('\nfunction detail(')), box);
@@ -40,7 +40,7 @@ const view = {controller: {signal: {aborted: false}}};
 box.issuesScreen(view); await view.read();
 const find = (node, name) => node.attrs?.class === name ? node : node.children?.map(child => typeof child === 'object' ? find(child, name) : null).find(Boolean);
 const table = find(box.main, 'issues'), header = table.children[0];
-assert.deepEqual(header.children.map(cell => cell.textContent), ['#', 'Issue', 'Repo', 'Status', 'Agent', 'Account', 'Updated']);
+assert.deepEqual(header.children.map(cell => cell.textContent), ['#', 'Issue', 'Repo', 'Status', 'Agent', 'Account', 'Last activity']);
 assert.ok(header.children.every(cell => cell.attrs.class.split(' ')[0] === 'column-heading'), 'uniform header class');
 for (const row of table.children.filter(node => node.tag === 'a')) assert.equal(row.children.length, header.children.length);
 // Shared helpers retain the detail/activity behavior and upstream fallback.

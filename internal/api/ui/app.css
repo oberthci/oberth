@@ -455,6 +455,5 @@ header nav a:hover { background: var(--panel2); }
 .issue-filter { overflow-wrap: anywhere; }
 
 .status-info { display: inline-grid; place-items: center; inline-size: 12px; block-size: 12px; padding: 0; border: 1px solid currentColor; border-radius: 50%; background: none; color: inherit; font: bold 9px/1 var(--mono); cursor: help; }
-.status-tip { pointer-events: none; position: fixed; inset: auto; margin: 0; max-inline-size: min(36ch, calc(100vw - 16px)); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); font: 12px/1.5 var(--mono); white-space: normal; box-shadow: 0 4px 16px var(--shadow); }
+.status-tip { pointer-events: none; position: fixed; inset: auto; margin: 0; max-inline-size: min(68ch, calc(100vw - 16px)); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); font: 12px/1.5 var(--mono); white-space: normal; box-shadow: 0 4px 16px var(--shadow); }
 .status-info::before { content: "i"; }
-.state:has(.status-info) { gap: 4px; }

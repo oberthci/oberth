@@ -1,6 +1,6 @@
 "use strict";
 // Read-only issue screens. Filters, search and paging live in the address.
-const issueChoice = query => Object.fromEntries(["view", "returnView", "state", "work_status", "stale", "query", "before", "after", "milestone", "unassigned", "kind", "label", "repo", "hideIdle"].map(key => [key, query.get(key)]));
+const issueChoice = query => Object.fromEntries(["view", "returnView", "state", "work_status", "stale", "query", "before", "after", "milestone", "milestones", "unassigned", "kind", "label", "repo", "hideIdle"].map(key => [key, query.get(key)]));
 const number = value => (value || 0).toLocaleString("en-US", {useGrouping: false});
 function span(milliseconds, up) {
  const round = up ? Math.ceil : Math.floor, seconds = round(Math.max(0, milliseconds) / 1000);
@@ -9,13 +9,9 @@ function span(milliseconds, up) {
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
 const issueStatusName = {active: "Working", waiting: "Blocked", landed: "Merged", review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog"};
-function workChip(word) { const tone = {working:"active", blocked:"waiting", merged:"landed", backlog:"todo"}[word] || word; return h("span", {class: "state work " + tone, title: issueStatusName[word] || word}, statusInfo({active:"working", waiting:"blocked", landed:"merged"}[word] || word) || h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[word] || word)); }
-function touched(issue, now, compact = false) {
- const title = "Updated " + fullTime(issue.updated_at);
- if (!issue.stale) return h("span", {class: "touched", title}, time(issue.updated_at, {}, now));
- // A stale cell keeps its short untouched age without "ago", so narrow rows fit; the title has the full time.
- const age = span(now - Date.parse(issue.updated_at));
- return h("span", {class: "touched stale", title}, compact ? [h("span", {class: "stale-word"}, "idle "), age] : "idle · " + age + " untouched");
+function workChip(word) { const tone = {working:"active", blocked:"waiting", merged:"landed", backlog:"todo"}[word] || word; return h("span", {class: "state work " + tone, title: statusGlossary[word] || issueStatusName[word] || word}, h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[word] || word)); }
+function touched(issue, now) {
+ return time(issue.updated_at, {class: "touched", "data-compact": "true"}, now);
 }
 function issueWorker(issue, now) {
  const lock = issue.lock || issue.last_worker;
@@ -49,7 +45,7 @@ function issueRow(issue, back, now) {
   h("span", {class: "issue-id"}, "#" + issue.id),
   h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title), h("span", {class: "issue-fit labels"}, issueLabels(issue)), issue.work_status === "waiting" ? h("span", {class:"blocked-reason"}, issue.waiting_reason || "no reason given") : null),
   h("span", {class: "place", title: issue.repo || "—"}, repo), workChip(issue.state === "closed" ? "closed" : issue.status),
-  (issue.last_worker ? h("span", {class: "agent"}, issueWorker(issue, now)) : agentCell(issue.assignment, "—")), h("span", {class: "account", title: issue.assignment?.mask || "—"}, issue.assignment?.mask || "—"), touched(issue, now, true));
+  (issue.last_worker ? h("span", {class: "agent"}, issueWorker(issue, now)) : agentCell(issue.assignment, "—")), h("span", {class: "account", title: issue.assignment?.mask || "—"}, issue.assignment?.mask || "—"), touched(issue, now));
 }
 function issuePager(page, choice, label) {
  const link = (text, cursor, direction, key) => cursor ? h("a", {href: "/issues?" + params({...choice, before: null, after: null, [direction]: cursor}), "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);
@@ -68,6 +64,12 @@ function issuesScreen(view, id) {
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
   const filteredView = issueFilterView(choice);
+  if (choice.milestones) {
+   const metadata = await readIssuePage({...choice, milestones: null, milestone: null, unassigned: null, limit: 1}, signal, true);
+   const canonical = new URL(milestoneSelection(choice, selectedMilestones(choice), metadata.milestones), location.href);
+   Object.assign(choice, issueChoice(canonical.searchParams), {before: choice.before, after: choice.after});
+   for (const key of ["milestones", "milestone", "unassigned"]) { if (choice[key]) query.set(key, choice[key]); else query.delete(key); }
+  }
   const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : filteredView, initialState = issueViewState(requested || "all", choice);
   const initialRead = readIssuePage({...choice, view: "all", state: initialState, work_status: null, stale: null, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, signal, true);
   const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, signal) : null;
@@ -150,7 +152,7 @@ function issueFields(issue, workspace, now) {
  const text = (value, className = "field-main") => h("span", {class: className, title: value}, value);
  const milestone = workspace?.milestones.find(item => item.id === (issue.milestone || issue.id)), agent = issue.assignment, code = issue.code;
  return h("div", {class: "issue-fields"},
-  field("Milestone", milestone ? [h("a", {class: "field-main", href: "/issues?milestone=" + milestone.id, title: milestoneTitle(milestone, workspace.milestones)}, milestoneName(milestone, workspace.milestones)), h("span", {class: "issue-fit"}, milestone.counts ? h("span", {}, milestoneBar(milestone.counts), " " + milestoneCount(milestone.counts) + " closed") : null, milestone.due ? text("due " + milestone.due) : null)] : text("No milestone")),
+  field("Milestone", milestone ? [h("a", {class: "field-main", href: "/issues?milestone=" + milestone.id, title: milestoneTitle(milestone, workspace.milestones)}, milestoneName(milestone, workspace.milestones)), h("span", {class: "issue-fit"}, milestone.counts ? h("span", {}, milestoneBar(milestone.counts), " " + milestoneCount(milestone.counts) + " done") : null, milestone.due ? text("due " + milestone.due) : null)] : text("No milestone")),
   field("Code", text((code.repo || issuePlace(issue)) + (code.branch ? " · branch " + refName(code.branch) : "")), h("span", {class: "issue-fit"}, code.delivery ? text("delivery " + code.delivery) : null)),
   field("Assignee", agent ? [agentCell(agent), text(agent.mask), h("span", {class: "issue-fit"}, issue.lock ? lockLine(issue, now) : null)] : text("Unassigned")),
   field("Labels", h("span", {class: "issue-fit labels"}, issueLabels(issue).length ? issueLabels(issue) : text("-"))));

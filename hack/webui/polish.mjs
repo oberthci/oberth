@@ -1,0 +1,78 @@
+import {writeFile} from 'node:fs/promises';
+import {check} from './cdp.mjs';
+import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+export async function polish(client,{baseline=process.argv.includes('--baseline')}={}) {
+ const fixture=workspaceFixture();
+ const base=fixture.issues[0];
+ fixture.issues=[
+  {...base,id:301,milestone:102,title:'Check the new release',work_status:'active'},
+  {...base,id:302,milestone:103,title:'Review the release notes',lock:null,work_status:'review'},
+  {...base,id:303,milestone:104,title:'Wait for credentials',lock:null,work_status:'waiting',waiting_reason:'needs repository credentials'},
+  {...base,id:304,milestone:105,title:'Resume the documentation',lock:null,last_worker:{owner:'writer',ended_at:'2026-11-14T18:22:00Z'},updated_at:'2026-11-15T18:22:00Z'},
+  {...base,id:305,milestone:102,title:'Publish the CLI',lock:null,delivery:'landed'},
+  {...base,id:306,milestone:103,title:'Completed milestone work',state:'closed',lock:null},
+ ];
+ fixture.milestones=fixture.milestones.filter(m=>m.state==='open').map((m,i)=>({...m,counts:{open:[27,5,4,29,29][i],closed:i===4?2017:0,released:i===0?2:0,landed:i===0?3:0,review:i===0?1:0,active:1,working:1,agents:1}}));
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
+ try {
+  for(const view of ['all','working','review','blocked','idle','merged','closed','runs']) {
+   await client.loaded(view==='runs'?'/runs?view=all':'/issues?view='+view,view==='runs'?'.runs a.row':'.issues a.row');await client.evaluate('screen.reading');
+   for(const width of [1440,1100,400])for(const palette of ['dark','light']) {
+    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme(${JSON.stringify(palette)})`);
+    const geometry=await client.evaluate(`(()=>{
+     const rows=[...document.querySelectorAll('.issues a.row,.issue-group,.milestones .row,.runs a.row')].filter(n=>n.checkVisibility());
+     const bars=selector=>[...document.querySelectorAll(selector)].filter(n=>n.checkVisibility()).map(n=>{const r=n.getBoundingClientRect();return {left:r.left,width:r.width};});
+     const parts=selector=>[...document.querySelectorAll(selector)].filter(n=>n.checkVisibility()).map(n=>({right:n.getBoundingClientRect().right,align:getComputedStyle(n).textAlign,whole:n.scrollWidth<=n.clientWidth}));
+     const fractions=parts('.ms-fraction'),groupFractions=parts('.group-fraction'),counts=parts('.ms-row .ms-count');
+     return {overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(n=>({text:n.textContent.slice(0,100),height:n.getBoundingClientRect().height,scroll:n.scrollWidth>n.clientWidth,wrap:getComputedStyle(n).whiteSpace})),side:bars('.ms-row .done-bar'),groups:bars('.issue-group .done-bar'),fractions,groupFractions,counts,info:document.querySelectorAll('.row .state .status-info').length,header:document.querySelector('.milestones .head')?.textContent};
+    })()`);
+    if(!baseline){
+     check(!geometry.overflow&&geometry.rows.every(r=>!r.scroll&&r.wrap==='nowrap'&&[37,38,44].includes(r.height)),'polish row overflow '+JSON.stringify({view,width,palette,geometry}));
+     for(const kind of ['side','groups'])check(geometry[kind].every(b=>Math.abs(b.left-geometry[kind][0].left)<=1&&Math.abs(b.width-geometry[kind][0].width)<=1),'milestone bars do not align '+JSON.stringify({view,width,palette,kind,geometry}));
+     for(const parts of [geometry.fractions,geometry.groupFractions,geometry.counts])check(parts.every(f=>f.whole&&f.align==='right'&&Math.abs(f.right-parts[0].right)<=1),'fractions or counts do not align');
+     check(geometry.info===0,'row info icons remain');
+    }
+    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/${view}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
+    if(view==='all') {
+     const clip=await client.evaluate(`(()=>{const n=document.querySelector(innerWidth>=1100?'.milestones':'.milestone-picker'),r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,scale:1};})()`);
+     const side=await client.cdp('Page.captureScreenshot',{format:'png',clip});await writeFile(`${client.artifacts}/milestones-${width}-${palette}.png`,Buffer.from(side.data,'base64'));
+    }
+    results.push({view,width,palette,...geometry});
+   }
+   if(!baseline) {
+    // Resize within each media-query interval, with the viewport set to that interval.
+    const edges=[320,340,360,384,411,430,480,500,520,600,620,640,680,740,760,761,800,820,840,850,900,920,1000,1024,1100,1200,1280,1340,1400,1441];
+    for(let i=0;i<edges.length-1;i++) {
+     await client.cdp('Emulation.setDeviceMetricsOverride',{width:edges[i],height:1000,deviceScaleFactor:1,mobile:false});
+     const bad=await client.evaluate(`(()=>{
+      let bad=null;for(let width=${edges[i]};width<${edges[i+1]};width++) {
+       document.documentElement.style.width=width+'px';
+       const rows=[...document.querySelectorAll('.issues a.row,.issue-group,.milestones .row,.runs a.row')].filter(n=>n.checkVisibility());
+       if(rows.some(n=>n.scrollWidth>n.clientWidth||![37,38,44].includes(n.getBoundingClientRect().height))){bad={width,rows:rows.filter(n=>n.scrollWidth>n.clientWidth).map(n=>n.className)};break;}
+      }document.documentElement.style.width='';return bad;
+     })()`);
+     check(!bad,'one-line width sweep '+JSON.stringify({view,bad}));
+    }
+   }
+  }
+  if(!baseline)await selectionControls(client);
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ return results;
+}
+
+async function selectionControls(client) {
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+ await client.loaded('/issues?view=all&milestone=102','.issues a.row');
+ await client.evaluate(`document.querySelector('.ms-row[href*="milestone=103"]').click();void 0`);await client.evaluate('screen.reading');
+ check(await client.evaluate(`new URLSearchParams(location.search).get('milestones')==='102,103'&&document.querySelectorAll('.ms-row[aria-current=true]').length===2&&document.querySelectorAll('.repo-dimmed').length>0&&document.querySelectorAll('.issues a.row').length===3`),'milestone multi-select did not combine scopes');
+ for(const palette of ['dark','light']) {
+  await client.evaluate(`theme(${JSON.stringify(palette)})`);
+  const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/selected-milestones-1440-${palette}.png`,Buffer.from(shot.data,'base64'));
+ }
+ await client.evaluate(`document.querySelector('.milestones .repo-reset').click();void 0`);await client.evaluate('screen.reading');
+ check(await client.evaluate(`!new URLSearchParams(location.search).has('milestones')&&document.querySelectorAll('.issues a.row').length===5&&!document.querySelector('.milestones .repo-reset')`),'milestone Reset did not clear selection');
+ // All descriptions must fit two lines even at the smallest supported width.
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:1000,deviceScaleFactor:1,mobile:false});
+ const long=await client.evaluate(`(()=>{const failures=[];for(const word of Object.keys(statusGlossary)){const button=statusInfo(word);main.append(button);button.focus();const tip=document.getElementById(button.getAttribute('aria-describedby'));if(tip.getBoundingClientRect().height>2*18+18)failures.push({word,height:tip.getBoundingClientRect().height});button.blur();button.remove();}return failures;})()`);
+ check(!long.length,'glossary exceeds two lines '+JSON.stringify(long));
+}

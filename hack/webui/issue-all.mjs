@@ -42,7 +42,7 @@ export async function issueAll(client) {
    pin(state.view===view&&state.milestone==='7'&&state.ids.length===count,'explicit milestone tabs must keep scope and exact rows',state);
   }
   await load('/issues?view=working&milestone=7');
-  state=await click(`[...document.querySelectorAll('.ms-row')].find(n=>n.getAttribute('aria-current')==='true').click()`);scoped(state);
+  state=await click(`[...document.querySelectorAll('.ms-row')].find(n=>n.getAttribute('aria-current')==='true').click()`);pin(state.milestone===null&&state.view==='working','selected milestone toggles off and keeps view',state);
   for(const target of [`.issue-group .group-name`,`.issue-group`]) {
    await load('/issues?view=working');
    state=await click(`document.querySelector(${JSON.stringify(target)}).click()`);scoped(state);

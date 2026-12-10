@@ -14,7 +14,7 @@ assert.equal(box.issueViewCount({working:2,views:{working:2},active:0},'working'
 console.log('shipped issue tabs retain lease-backed In progress');
 
 // Metadata and lease rows start together; row-only replies cannot erase workspace data.
-function element(tag,attrs={}) {return {tag,attrs,children:[],style:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(){},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},get firstChild(){return this.children[0]}};}
+function element(tag,attrs={}) {return {tag,attrs,children:[],style:{setProperty(k,v){this[k]=v;}},setAttribute(k,v){this.attrs[k]=v},addEventListener(){},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},get firstChild(){return this.children[0]}};}
 const source=name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
 const screen={URLSearchParams,upstreamURL:path=>path,main:element('main'),document:{createElement:element},location:{search:'?view=working&hideIdle=false&returnView=all'},history:{replaceState(){}},
  params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),replace:(n,c)=>n.replaceChildren(...c),get:async()=>({}),empty:()=>element('empty')};

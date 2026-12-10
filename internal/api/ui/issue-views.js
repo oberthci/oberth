@@ -28,8 +28,8 @@ function issueViewURL(choice, patch = {}) {
 }
 function milestoneDefaultView(milestone) { return milestone && (milestone.state === "closed" || milestone.counts?.open === 0) ? "closed" : "all"; }
 function milestoneURL(choice, id, milestone) {
- if (!id) return issueViewURL(choice, {milestone: null, unassigned: null, kind: null});
- return issueViewURL(choice, {view: milestoneDefaultView(milestone), milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null, state: null, work_status: null, stale: null});
+ if (!id) return issueViewURL(choice, {milestone: null, milestones: null, unassigned: null, kind: null});
+ return issueViewURL(choice, {view: milestoneDefaultView(milestone), milestones: null, milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null, state: null, work_status: null, stale: null});
 }
 function pageSide(title, rows, summary = "") {
  return h("aside", {class: "milestones page-side", "aria-label": title},
@@ -59,12 +59,12 @@ function issueViewRow(issue, back, now, view) {
   h("span", {class: "issue-id"}, "#" + issue.id), h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title)),
   h("span", {class: "place", title: issue.repo || "-"}, issue.repo?.split("/").at(-1) || "-"),
   view === "idle" ? workChip("idle") : null, who,
-  view === "idle" ? h("span", {class: "quiet-age", title: "Updated " + fullTime(issue.updated_at)}, "quiet ", time(issue.updated_at, {}, now)) : null);
+  touched(issue, now));
 }
 function issueViewColumns(view) {
- return {blocked: [["#", "issue-id"], ["Issue", "issue-title"], ["Reason", "blocked-reason"]], working: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Agent", "holder"]],
-  idle: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Holder", "holder"], ["Quiet", "quiet-age"]]}[view]
-  || [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Agent", "agent"], ["Account", "account"], ["Updated", "touched"]];
+ return {blocked: [["#", "issue-id"], ["Issue", "issue-title"], ["Reason", "blocked-reason"]], working: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Agent", "holder"], ["Last activity", "touched"]],
+  idle: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Holder", "holder"], ["Last activity", "touched"]]}[view]
+  || [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Agent", "agent"], ["Account", "account"], ["Last activity", "touched"]];
 }
 
 // Exact-zero list tabs are dim text; empty detail tabs stay reachable. Omitted counts have no badge.
@@ -73,7 +73,7 @@ function viewTabs(definitions, current, url, label, disableEmpty = true) {
   const disabled = disableEmpty && count === 0;
   const tab = h(disabled ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (disabled ? " none" : ""), href: disabled ? null : url(key),
    "aria-current": current === key ? "page" : null, "aria-disabled": disabled ? "true" : null}, short ? h("span", {class: "tab-title", "data-short": short, title}, title) : title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
-  if (key === "idle") { const info = statusInfo("idle"); if (info) tab.append(info); }
+  if (label === "Issue views") { const info = statusInfo(key); if (info) tab.append(info); }
   return tab;
  }));
 }
