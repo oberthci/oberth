@@ -134,6 +134,10 @@ func inlinePatchMCPProfile(t *testing.T, f *productionChain) client.BridgeConfig
 	caller.CredentialID = "operator"
 	app, _, _ := fixtureCaller(t, f.status.svc.Bindings(), caller)
 	base := t.TempDir()
+	// TempDir permissions depend on umask; installed profile roots are private.
+	if err := os.Chmod(base, 0700); err != nil {
+		t.Fatal(err)
+	}
 	dir := filepath.Join(base, "test")
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
