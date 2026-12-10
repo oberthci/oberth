@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -38,7 +39,7 @@ func failureLineAddsDetail(line, evidence string, redundant map[string]bool) boo
 	case "Workflow event WorkflowNodeFailed", "Pod event WorkflowNodeFailed":
 		return failureNodeEventAddsDetail(text, evidence, redundant)
 	case "Workflow", "Workflow node", "Workflow event WorkflowFailed":
-		text = workflowFailureText(text, evidence)
+		return workflowFailureAddsDetail(text, evidence, redundant)
 	default:
 		if !strings.HasPrefix(source, "Container ") {
 			return true
@@ -52,7 +53,20 @@ func failureNodeEventAddsDetail(text, evidence string, redundant map[string]bool
 		return true
 	}
 	_, message, framed := strings.Cut(text, ": ")
-	return framed && !redundant[workflowFailureText(message, evidence)]
+	return framed && workflowFailureAddsDetail(message, evidence, redundant)
+}
+
+func workflowFailureAddsDetail(text, evidence string, redundant map[string]bool) bool {
+	if len(redundant) == 0 {
+		return true
+	}
+	if child, ok := strings.CutPrefix(text, "child '"); ok {
+		name, failed := strings.CutSuffix(child, "' failed")
+		if failed && name != "" && !strings.ContainsAny(name, "' \t\r\n") {
+			return false
+		}
+	}
+	return !redundant[workflowFailureText(text, evidence)]
 }
 
 func workflowFailureText(text, evidence string) string {
@@ -72,7 +86,7 @@ func routineFailureLine(source, text string) bool {
 	case "Pod condition Ready", "Pod condition ContainersReady":
 		return text == "False" || text == "False ContainersNotReady" || strings.HasPrefix(text, "False ContainersNotReady containers with unready status: [") && strings.HasSuffix(text, "]")
 	case "Pod condition PodReadyToStartContainers":
-		return text == "False"
+		return slices.Contains([]string{"False", "False PodSandboxNotReady pod sandbox is not ready"}, text)
 	case "Pod condition PodScheduled":
 		return text == "True"
 	case "Pod event BackOff":

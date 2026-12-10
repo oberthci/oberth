@@ -20,11 +20,11 @@ func TestWebFailureEvidenceUsesExistingDetail(t *testing.T) {
 	program := fmt.Sprintf(`const vm=require('node:vm');
  const box={h:(tag,attrs,...children)=>({tag,attrs,children}),time:()=>'',fullTimes:()=>'',logUsage:()=>null,params:()=>'',detail:text=>({tag:'details',children:[text]})};
  vm.createContext(box);vm.runInContext(%s,box);
- const evidence='Failure evidence:\nWorkflow event: FailedCreate <script>policy requires limits</script>';
+ for (const evidence of ['Container: main OOMKilled memory cgroup exceeded', 'Failure evidence:\nWorkflow event: FailedCreate <script>policy requires limits</script>', 'Failure evidence:\nread the step log\nPod exit 1']) {
  const run=box.runDetail({id:'run',object_sha:'sha',repo:'repo',ref:'main',detail:evidence},false,'');
  if(run.tag!=='details'||!run.children.some(c=>c&&c.tag==='pre'&&c.children[0]===evidence))throw Error('run evidence missing from text detail');
- const step=box.stepHeader({name:'build',status:'failed',detail:'Container: main OOMKilled memory cgroup exceeded'});
- if(!JSON.stringify(step).includes('OOMKilled memory cgroup exceeded'))throw Error('step evidence missing');`, encoded)
+ const step=box.stepHeader({name:'build',status:'failed',detail:evidence});
+ if(!step.some(c=>c&&c.tag==='details'&&c.children[0]===evidence))throw Error('step evidence missing'); };`, encoded)
 	out, err := exec.CommandContext(t.Context(), "node", "-e", program).CombinedOutput()
 	if err != nil {
 		t.Fatalf("web evidence: %v %s", err, out)

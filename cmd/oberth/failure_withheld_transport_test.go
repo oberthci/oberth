@@ -13,6 +13,8 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -44,24 +46,10 @@ func TestCapturedFailureGuidanceAcrossTransports(t *testing.T) {
 
 func (tc capturedFailureCase) check(t *testing.T) {
 	t.Helper()
-	reader, run := realServerLogReaderFor(t, starterWorkflow(), "22152215221522152215221522152215")
-	w, n, p := capturedFailurePod()
-	n.Phase, n.Message = wf.NodeFailed, "main: Error (exit code 1)"
-	if tc.name == "oom" {
-		n.Message = "main: OOMKilled (exit code 137): " + tc.message
-	}
-	w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, wf.Nodes{n.ID: n}
-	tc.preparePod(p)
-
-	out, err := argojob.Project(t.Context(), argojob.Projection{Plan: run.Admission.Plan, Workflow: w, Pods: []*core.Pod{p}, Events: tc.events(w, n, p)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := map[string]int{"walk-events": 10, "cold-image": 11, "prior-success": 11}[tc.name]; want != 0 && len(out.Diagnostic.FailureFacts) != want {
-		t.Fatal("fixture did not capture expected event and exit facts", out.Diagnostic)
-	}
-	saveReaderStep(t, reader, run, out.Steps[0])
-	reader.finishCapturedPod(t, run, w, out)
+	document := strings.Replace(starterWorkflow(), "entrypoint: build", "entrypoint: pipeline", 1)
+	document = strings.Replace(document, "  templates:\n", "  templates:\n    - name: pipeline\n      dag:\n        tasks:\n          - {name: setup, template: build}\n          - {name: build, template: build, dependencies: [setup]}\n", 1)
+	reader, run := realServerLogReaderFor(t, document, "22152215221522152215221522152215")
+	out := tc.capture(t, reader, run)
 	svc := failedMainLogService(t, reader)
 	upstream, _, _ := strings.Cut(run.Repo, "/")
 	caller := apicontract.Caller{Actor: actor.Actor{Identity: "reader", AuthMethod: "bearer", Scope: []string{upstream}}, CredentialID: "credential"}
@@ -79,9 +67,45 @@ func (tc capturedFailureCase) check(t *testing.T) {
 		})
 	})
 	raw := readCapturedFailure(t, svc, caller, run.ID)
-	if !strings.HasSuffix(raw.Detail, "Failure evidence:\n"+out.Diagnostic.Evidence) || !strings.HasSuffix(raw.Steps[0].Detail, "Failure evidence:\n"+out.Steps[0].Diagnostic.Evidence) || strings.Contains(raw.Detail, "detail withheld:") {
+	if !strings.HasSuffix(raw.Detail, "Failure evidence:\n"+out.Diagnostic.Evidence) || !strings.HasSuffix(raw.Steps[1].Detail, "Failure evidence:\n"+out.Steps[1].Diagnostic.Evidence) || strings.Contains(raw.Detail, "detail withheld:") {
 		t.Error("admin evidence changed")
 	}
+}
+
+func (tc capturedFailureCase) capture(t *testing.T, reader serverLogs, run stateport.Run) argojob.Observation {
+	t.Helper()
+	w, n, p := capturedFailurePod()
+	n.Phase, n.Message = wf.NodeFailed, "main: Error (exit code 1)"
+	if tc.name == "oom" {
+		n.Message = "main: OOMKilled (exit code 137): " + tc.message
+	}
+	n.Name, n.BoundaryID = w.Name+".build", w.Name
+	n.StartedAt, n.FinishedAt = meta.NewTime(time.Unix(100, 0)), meta.NewTime(time.Unix(101, 0))
+	p.Annotations["workflows.argoproj.io/node-name"] = n.Name
+	w.Status.Message = "child '" + n.ID + "' failed"
+	w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, wf.Nodes{
+		n.ID: n,
+		"setup": {ID: "setup", Name: w.Name + ".setup", TemplateName: "build", BoundaryID: w.Name, Type: wf.NodeTypePod, Phase: wf.NodeSucceeded,
+			StartedAt: meta.NewTime(time.Unix(90, 0)), FinishedAt: meta.NewTime(time.Unix(91, 0))},
+		w.Name: {ID: w.Name, Name: w.Name, TemplateName: "pipeline", Type: wf.NodeTypeDAG, Phase: wf.NodeFailed, Message: w.Status.Message, Children: []string{"setup", n.ID}},
+	}
+	tc.preparePod(p)
+
+	out, err := argojob.Project(t.Context(), argojob.Projection{Plan: run.Admission.Plan, Workflow: w, Pods: []*core.Pod{p}, Events: tc.events(w, p)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int{"walk-events": 11, "cold-image": 12, "prior-success": 11}[tc.name]; want != 0 && len(out.Diagnostic.FailureFacts) != want {
+		t.Fatal("fixture did not capture expected event and exit facts", out.Diagnostic)
+	}
+	if len(out.Steps) != 2 || out.Steps[0].Status != stepmodel.StepPassed || out.Steps[1].Status != stepmodel.StepFailed {
+		t.Fatal("fixture needs a passing sibling before the failed step", out.Steps)
+	}
+	if err := reader.owner.c.store.SaveProgress(t.Context(), run.ID, stateport.Progress{Steps: out.Steps}); err != nil {
+		t.Fatal(err)
+	}
+	reader.finishCapturedPod(t, run, w, out)
+	return out
 }
 
 func checkFailureTransports(t *testing.T, app application, id string, check func(*testing.T, string)) {
@@ -118,14 +142,16 @@ func checkFailureTransports(t *testing.T, app application, id string, check func
 
 func (tc capturedFailureCase) checkGuidance(t *testing.T, data string) {
 	t.Helper()
-	if strings.Contains(data, "detail withheld: admin only") != tc.withheld || strings.Contains(data, "read the step log") == tc.withheld {
+	if strings.Contains(data, "detail withheld: admin only") != tc.withheld || strings.Contains(data, "ask the operator for the raw evidence") != tc.withheld || strings.Contains(data, "read the step log") == tc.withheld {
 		t.Errorf("wrong guidance: want withheld=%v; got withheld=%v, step-log=%v", tc.withheld, strings.Contains(data, "detail withheld: admin only"), strings.Contains(data, "read the step log"))
 	}
 	if tc.name == "walk-events" || tc.name == "cold-image" || tc.name == "prior-success" {
 		checkScopedFactLines(t, data)
 	}
-	if strings.Contains(data, "RAW_SENTINEL") || strings.Contains(data, "Container main:") || strings.Contains(data, "Pod condition") {
-		t.Errorf("raw text reached scoped reader")
+	for _, private := range []string{"RAW_SENTINEL", "Container main:", "Pod condition", "child '", "Workflow event"} {
+		if strings.Contains(data, private) {
+			t.Errorf("raw text reached scoped reader: %s", private)
+		}
 	}
 }
 
@@ -182,12 +208,15 @@ func conditionMessage(reason string) string {
 
 func (tc capturedFailureCase) preparePod(p *core.Pod) {
 	p.Status.Phase = core.PodFailed
-	p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", Image: "alpine:3.22", ImageID: "sha256:fixture", ContainerID: "containerd://fixture", RestartCount: 1,
+	p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", Image: "golang:1.24-alpine", ImageID: "sha256:fixture", ContainerID: "containerd://fixture", RestartCount: 1,
 		State: core.ContainerState{Terminated: &core.ContainerStateTerminated{Reason: tc.reason, ExitCode: tc.code, Message: tc.message,
 			StartedAt: meta.NewTime(time.Unix(100, 0)), FinishedAt: meta.NewTime(time.Unix(101, 0))}}}}
+	if tc.name == "cold-image" {
+		p.Status.ContainerStatuses[0].Image = "busybox:1.36.1-musl"
+	}
 	if tc.conditionReason != "" {
 		p.Status.Conditions = []core.PodCondition{
-			{Type: core.PodReadyToStartContainers, Status: core.ConditionFalse},
+			{Type: core.PodReadyToStartContainers, Status: core.ConditionFalse, Reason: "PodSandboxNotReady", Message: "pod sandbox is not ready"},
 			{Type: core.PodScheduled, Status: core.ConditionTrue},
 			{Type: core.PodInitialized, Status: core.ConditionTrue},
 			{Type: core.PodReady, Status: core.ConditionFalse, Reason: tc.conditionReason, Message: conditionMessage(tc.conditionReason)},
@@ -199,27 +228,25 @@ func (tc capturedFailureCase) preparePod(p *core.Pod) {
 	}
 }
 
-func (tc capturedFailureCase) events(w *wf.Workflow, n wf.NodeStatus, p *core.Pod) []core.Event {
+func (tc capturedFailureCase) events(w *wf.Workflow, p *core.Pod) []core.Event {
 	var events []core.Event
 	switch tc.name {
 	case "walk-events", "cold-image", "prior-success", "oom", "evicted":
-		workflowMessages := map[string]string{"WorkflowRunning": "Workflow Running", "WorkflowNodeRunning": "Running node main", "WorkflowNodeFailed": "Failed node " + n.Name + ": " + n.Message, "WorkflowFailed": n.Message}
-		if tc.name == "prior-success" {
-			workflowMessages["WorkflowNodeSucceeded"] = "Succeeded node build.setup"
-		}
+		workflowMessages := map[string]string{"WorkflowRunning": "Workflow Running", "WorkflowNodeRunning": "Running node main", "WorkflowNodeFailed": "Failed node " + w.Name + ": " + w.Status.Message, "WorkflowFailed": w.Status.Message}
+		workflowMessages["WorkflowNodeSucceeded"] = "Succeeded node " + w.Name + ".setup"
 		for reason, message := range workflowMessages {
 			events = append(events, core.Event{ObjectMeta: meta.ObjectMeta{Namespace: w.Namespace}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: w.Namespace, UID: w.UID}, Reason: reason, Message: message})
 		}
 		podMessages := map[string]string{
 			"Scheduled": "Successfully assigned ci/build to worker",
-			"Pulled":    `Container image "alpine:3.22" already present on machine`,
+			"Pulled":    `Container image "` + p.Status.ContainerStatuses[0].Image + `" already present on machine`,
 			"Created":   "Created container: main",
 			"Started":   "Started container main",
 			"BackOff":   "Back-off restarting failed container main in pod build_ci(own-pod)",
 		}
 		if tc.name == "cold-image" {
-			podMessages["Pulling"] = `Pulling image "alpine:3.22"`
-			podMessages["Pulled"] = `Successfully pulled image "alpine:3.22" in 1s (1s including waiting). Image size: 8388608 bytes.`
+			podMessages["Pulling"] = `Pulling image "busybox:1.36.1-musl"`
+			podMessages["Pulled"] = `Successfully pulled image "busybox:1.36.1-musl" in 1s (1s including waiting). Image size: 8388608 bytes.`
 		}
 		for reason, message := range podMessages {
 			eventType := core.EventTypeNormal

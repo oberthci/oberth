@@ -19,6 +19,18 @@ type failureWithheldCase struct {
 func TestFailureEvidenceWithheldOnlyForAdditionalDetail(t *testing.T) {
 	for _, tc := range []failureWithheldCase{
 		{"exit1", "Error", "", "Workflow node: Error (exit code 1)\nPod: Failed\nContainer main: Error exit 1", 1, false},
+		{"workflow-child", "Error", "", "Container main: Error exit 1\nWorkflow: child 'run-wf-node' failed", 1, false},
+		{"workflow-node-child", "Error", "", "Container main: Error exit 1\nWorkflow node: child 'run-wf-node' failed", 1, false},
+		{"workflow-node-event-child", "Error", "", "Container main: Error exit 1\nWorkflow event WorkflowNodeFailed: Failed node run-wf: child 'run-wf-node' failed", 1, false},
+		{"pod-node-event-child", "Error", "", "Container main: Error exit 1\nPod event WorkflowNodeFailed: Failed node run-wf: child 'run-wf-node' failed", 1, false},
+		{"workflow-event-child", "Error", "", "Container main: Error exit 1\nWorkflow event WorkflowFailed: child 'run-wf-node' failed", 1, false},
+		{"workflow-child-extra", "Error", "", "Container main: Error exit 1\nWorkflow: child 'run-wf-node' failed: RAW_SENTINEL", 1, true},
+		{"workflow-child-continuation", "Error", "", "Container main: Error exit 1\nWorkflow event WorkflowFailed: child 'run-wf-node' failed\n  RAW_SENTINEL", 1, true},
+		{"workflow-child-malformed", "Error", "", "Container main: Error exit 1\nWorkflow: child 'run-wf-node RAW_SENTINEL' failed", 1, true},
+		{"workflow-child-empty", "Error", "", "Container main: Error exit 1\nWorkflow: child '' failed", 1, true},
+		{"workflow-child-oom", "OOMKilled", "oom", "Workflow: child 'run-wf-node' failed", 137, true},
+		{"sandbox-not-ready", "Error", "", "Container main: Error exit 1\nPod condition PodReadyToStartContainers: False PodSandboxNotReady pod sandbox is not ready", 1, false},
+		{"sandbox-not-ready-extra", "Error", "", "Container main: Error exit 1\nPod condition PodReadyToStartContainers: False PodSandboxNotReady pod sandbox is not ready RAW_SENTINEL", 1, true},
 		{"argo-exit1", "Error", "", "Workflow node: main: Error (exit code 1)\nPod: Failed\nContainer main: Error exit 1", 1, false},
 		{"pod-failed-conditions", "Error", "", "Container main: Error exit 1\nPod condition Ready: False PodFailed\nPod condition ContainersReady: False PodFailed", 1, false},
 		{"pod-completed-conditions", "Error", "", "Container main: Error exit 1\nPod condition Ready: False PodCompleted\nPod condition ContainersReady: False PodCompleted", 1, false},
@@ -126,19 +138,31 @@ func (tc failureWithheldCase) checkDetail(t *testing.T, reader actor.Actor, deta
 }
 
 func TestFailureEvidenceRedundancyRequiresBoundFacts(t *testing.T) {
-	for _, uid := range []string{"", "foreign-workflow"} {
-		f := setup(t)
-		r := f.seed(stepmodel.RunFailed)
-		r.Origin.WorkflowUID = "own-workflow"
-		r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "pod", WorkflowUID: uid, Evidence: "Pod condition Ready: False PodFailed\nPod condition ContainersReady: False PodCompleted",
-			FailureFacts: []stepmodel.FailureFact{{Kind: "Pod", Reason: "Error", ExitCode: new(int32(1))}}}
-		f.store.native.SeedRun(r)
-		get, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(get.Detail, "detail withheld: admin only") || get.Diagnostic != nil && len(get.Diagnostic.FailureFacts) != 0 {
-			t.Fatal("unbound facts affected disclosure", get)
+	for _, evidence := range []string{
+		"Pod condition Ready: False PodFailed\nPod condition ContainersReady: False PodCompleted",
+		"Workflow: child 'run-wf-node' failed",
+		"Workflow node: child 'run-wf-node' failed",
+		"Workflow event WorkflowNodeFailed: Failed node run-wf: child 'run-wf-node' failed",
+		"Pod event WorkflowNodeFailed: Failed node run-wf: child 'run-wf-node' failed",
+		"Workflow event WorkflowFailed: child 'run-wf-node' failed",
+		"Pod condition PodReadyToStartContainers: False PodSandboxNotReady pod sandbox is not ready",
+	} {
+		for _, uid := range []string{"", "foreign-workflow"} {
+			t.Run(evidence+"/"+uid, func(t *testing.T) {
+				f := setup(t)
+				r := f.seed(stepmodel.RunFailed)
+				r.Origin.WorkflowUID = "own-workflow"
+				r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "pod", WorkflowUID: uid, Evidence: evidence,
+					FailureFacts: []stepmodel.FailureFact{{Kind: "Pod", Reason: "Error", ExitCode: new(int32(1))}}}
+				f.store.native.SeedRun(r)
+				get, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(get.Detail, "detail withheld: admin only") || get.Diagnostic != nil && len(get.Diagnostic.FailureFacts) != 0 {
+					t.Fatal("unbound facts affected disclosure", get)
+				}
+			})
 		}
 	}
 }
