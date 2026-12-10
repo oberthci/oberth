@@ -177,7 +177,14 @@ async function redraw(view, spaced) {
   }
   if (view.actionAccepted && !signal.aborted) releaseActions(view);
   return !signal.aborted;
- } catch (error) { if (!signal.aborted && (!view.readSucceeded || !trouble(error))) view.readError = showError(error); return false; }
+ } catch (error) {
+  // Connection trouble shows only the Reconnecting notice (first read); a server that answered shows its read error.
+  if (!signal.aborted) {
+   if (!trouble(error) && !connection.notice?.isConnected) view.readError = showError(error);
+   else if (!view.readSucceeded) reconnecting();
+  }
+  return false;
+ }
 }
 function waitRetry(milliseconds, signal) {
  return new Promise(resolve => {
@@ -348,11 +355,15 @@ function reached(ok) {
  else if (!connection.failures++) connection.since = performance.now();
  server.dataset.state = ok ? "normal" : performance.now() - connection.since >= unreachableAfter ? "unreachable" : connection.failures > 1 ? "reconnecting" : "normal";
  if (ok) { connection.notice?.remove(); connection.notice = null; }
- else if (signin.hidden && (topbar.hidden || server.dataset.state !== "normal") && !connection.notice?.isConnected) {
-  connection.notice = empty(copy.reconnecting); notice.append(connection.notice);
- }
+ else if (topbar.hidden || server.dataset.state !== "normal") reconnecting();
  paintServer();
  if (ok && was !== "normal") readStatus();
+}
+// One Reconnecting notice carries connection trouble: it takes the place of a page read error and a read error never replaces it.
+function reconnecting() {
+ if (!signin.hidden || connection.notice?.isConnected) return;
+ screen?.readError?.remove();
+ connection.notice = empty(copy.reconnecting); notice.append(connection.notice);
 }
 function paintServer() {
  const state = server.dataset.state || "normal", ready = connection.ready;
