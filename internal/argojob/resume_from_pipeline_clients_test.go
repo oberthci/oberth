@@ -94,7 +94,7 @@ func preparePipelineResume(t *testing.T, f *patchFixture, h model.LiveHold) (Hol
 	n := w.Status.Nodes[h.NodeID]
 	name := argoutil.GeneratePodName(w.Name, n.Name, n.TemplateName, n.ID, argoutil.GetWorkflowPodNameVersion(w))
 	h.PodName = name
-	p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: name, Namespace: w.Namespace, UID: types.UID(h.PodUID), Annotations: map[string]string{"workflows.argoproj.io/node-id": n.ID, "workflows.argoproj.io/node-name": n.Name}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}, Status: core.PodStatus{Phase: core.PodRunning, ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}}}
+	p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: name, Namespace: w.Namespace, Labels: map[string]string{"workflows.argoproj.io/workflow": w.Name}, UID: types.UID(h.PodUID), Annotations: map[string]string{"workflows.argoproj.io/node-id": n.ID, "workflows.argoproj.io/node-name": n.Name}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}, Status: core.PodStatus{Phase: core.PodRunning, ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}}}
 	f.pods.runtimes[name] = f.pods.runtimes["test"]
 	f.pods.owners[name] = f.pods.owners["test"]
 	for i, id := range []string{"setup", "gen", "build", "test", "other"} {

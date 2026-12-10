@@ -14,6 +14,7 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -31,6 +32,15 @@ func TestResumeFromStepGenBuildTestNative(t *testing.T) {
 
 func runPipelineRetry(t *testing.T, failed bool) {
 	f := newPatchFixture(t)
+	f.binding.RepositoryID, f.binding.Ref, f.binding.Trigger = 1, "refs/heads/work", "branch"
+	f.binding.Identity = sourcecontract.Digest([]byte("pipeline admission"))
+	f.binding.SpecSHA256 = sourcecontract.Digest([]byte("pipeline spec"))
+	r, err := f.runs.Run(t.Context(), f.binding.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, r.Admission.Plan, _ = upstreamGraph()
+	f.runs.SeedRun(r)
 	f.base = patchArchive(t, map[string]string{"a": "broken\n"})
 	f.e.config.PatchStore = assistpatch.NewCheckpoints(filepath.Join(t.TempDir(), "patches"))
 	h, heldRoot := f.hold(t, "test", f.base, nil)
@@ -159,7 +169,7 @@ func pipelineObserve(t *testing.T, f *patchFixture, w *wf.Workflow, pods []*core
 }
 
 func pipelineAttemptPod(w *wf.Workflow, n wf.NodeStatus, uid string) *core.Pod {
-	return &core.Pod{ObjectMeta: meta.ObjectMeta{Name: argoutil.GeneratePodName(w.Name, n.Name, n.TemplateName, n.ID, argoutil.GetWorkflowPodNameVersion(w)), Namespace: w.Namespace, UID: types.UID(uid), Annotations: map[string]string{"workflows.argoproj.io/node-id": n.ID, "workflows.argoproj.io/node-name": n.Name}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}, Status: core.PodStatus{Phase: core.PodRunning, ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: n.StartedAt}}}}}}
+	return &core.Pod{ObjectMeta: meta.ObjectMeta{Name: argoutil.GeneratePodName(w.Name, n.Name, n.TemplateName, n.ID, argoutil.GetWorkflowPodNameVersion(w)), Namespace: w.Namespace, Labels: map[string]string{"workflows.argoproj.io/workflow": w.Name}, UID: types.UID(uid), Annotations: map[string]string{"workflows.argoproj.io/node-id": n.ID, "workflows.argoproj.io/node-name": n.Name}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}, Status: core.PodStatus{Phase: core.PodRunning, ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: n.StartedAt}}}}}}
 }
 
 func requirePipelineStep(t *testing.T, o Observation, path string, want stepmodel.StepStatus) {
