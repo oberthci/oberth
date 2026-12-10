@@ -27,8 +27,8 @@ assist.notice_ttl_seconds (300s), at most TTL. First exec, held logs, run_patch 
 assist.default_ttl_seconds (shipped as 1800 seconds) for default offers; -o oberth.assist=1 uses
 assist.ttl_seconds (default 1800 seconds). No further TTL/cap renewal. run_hold_list: remaining
 time, expiry and clock reason. Holds occupy run capacity. Refusal stats: "hold processes remain"
-means a complete nonempty scan; retry after exit or abandon. "hold scan unavailable; retry resume" means
-an incomplete scan; retry, check procfs if persistent. Consumed outputs.result, unresolved
+means a complete nonempty scan; retry after exit or abandon. "hold scan unavailable; retry resume"
+means an incomplete scan; retry, check procfs if persistent. Consumed outputs.result, unresolved
 output paths and unsupported globals prevent arming; literal outputs.result text does not. Remaining
 secret routes refuse assistance. Inputs keep Pod copies and digests; edits refuse resume. Private
 mirrors can arm. For "shared storage", mount it read-only (readOnly: true) or use a per-run claim.
