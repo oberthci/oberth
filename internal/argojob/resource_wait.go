@@ -128,7 +128,7 @@ func schedulingFact(in projectionInput, n wf.NodeStatus, pod *core.Pod) (*stepmo
 	// Prior Running or terminal evidence excludes the unobserved scheduling fallback.
 	previouslyRan := false
 	for _, old := range in.previous {
-		if old.Path == in.paths[n.ID].name && latestNode(old.Attempts) == n.ID {
+		if old.Path == in.paths[n.ID].name && latestNode(old.Attempts) == n.ID && sameNativeAttempt(in, old, n) {
 			previouslyRan = previouslyRan || old.Status == stepmodel.StepRunning || terminalStep(old.Status)
 			if retainedSchedulingFact(old) && old.Diagnostic.WorkflowUID == retainedUID(string(in.w.UID)) {
 				return old.Diagnostic.Clone(), old.Detail, previouslyRan

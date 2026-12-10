@@ -22,8 +22,16 @@ func ProjectSteps(run Run, nodes []Node) []stepmodel.RunStep {
 		}
 		entries[entry.Path] = stepmodel.RunStep{Path: entry.Path, Name: entry.Name, CredentialIntent: entry.CredentialIntent, Status: status}
 	}
-	nodes = append([]Node(nil), nodes...)
+	all := []Node{}
+	for _, n := range nodes {
+		all = append(all, n.History...)
+		all = append(all, n)
+	}
+	nodes = all
 	sort.Slice(nodes, func(i, j int) bool {
+		if c := CompareRestartedAttempts(nodes[i], nodes[j]); c != 0 {
+			return c < 0
+		}
 		if nodes[i].Attempt != nodes[j].Attempt {
 			return nodes[i].Attempt < nodes[j].Attempt
 		}
@@ -39,7 +47,7 @@ func ProjectSteps(run Run, nodes []Node) []stepmodel.RunStep {
 		}
 		step.Path, step.Status, step.Detail = node.Path, node.LogicalStatus(), node.Message
 		step.StartedAt, step.FinishedAt = node.StartedAt, node.FinishedAt
-		step.Attempts = append(step.Attempts, stepmodel.StepAttempt{NodeID: node.NodeID, PodName: node.PodName, Status: node.Status})
+		step.Attempts = append(step.Attempts, stepmodel.StepAttempt{NodeID: node.NodeID, PodName: node.PodName, Status: node.Status, Attempt: node.Attempt})
 		step.AttemptCount = len(step.Attempts)
 		entries[node.Path] = step
 	}

@@ -38,7 +38,7 @@ func upstreamRetryChanges(ctx context.Context, w, retry *wf.Workflow, pending up
 	if len(raw) > 16<<10 {
 		return nil, resumeRefusal("upstream retry too large", "native dispatch receipt exceeds bound")
 	}
-	annotations := maps.Clone(w.Annotations)
+	annotations := maps.Clone(retry.Annotations)
 	annotations[upstreamRetryAnnotation] = string(raw)
 	return []map[string]any{
 		{"op": "add", "path": "/spec/suspend", "value": true},
@@ -102,6 +102,9 @@ func (e *Executor) finishUpstreamRetry(ctx context.Context, b nativebinding.RunB
 	}
 	if err = e.holdReleaseReadiness(ctx, b, model.LiveHold{HeldNotice: pending.Hold}); err != nil {
 		return err
+	}
+	if err = e.openUpstreamAttempts(ctx, b.RunID, w, pending); err != nil {
+		return pendingUpstream(err)
 	}
 	if err = e.cleanupUpstreamPods(ctx, w, pending.Pods); err != nil {
 		return err

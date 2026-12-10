@@ -9,6 +9,7 @@ type StepAttempt struct {
 	NodeID  string     `json:"node_id"`
 	PodName string     `json:"pod_name"`
 	Status  StepStatus `json:"status"`
+	Attempt int        `json:"attempt,omitempty"`
 }
 
 type LogicalStepCounts struct {

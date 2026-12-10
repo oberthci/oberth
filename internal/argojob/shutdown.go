@@ -15,7 +15,7 @@ func stoppedNode(in projectionInput, n wf.NodeStatus) bool {
 		return false
 	}
 	for _, old := range in.previous {
-		if latestNode(old.Attempts) == n.ID && terminalStep(old.Status) {
+		if priorTerminalAttempt(in, old, n) {
 			return old.FailureClass == stepmodel.FailureCancelled
 		}
 	}

@@ -68,7 +68,7 @@ type InfrastructureStore interface {
 }
 
 func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (Observation, error) {
-	accepted, err := e.cancellationAccepted(ctx, t, w)
+	accepted, err := e.projectionState(ctx, t, w)
 	if err != nil {
 		return Observation{}, err
 	}
@@ -245,4 +245,15 @@ func matchesDeliveryReceipt(r runlog.InfrastructureReceipt, in projectionInput, 
 
 func matchesDeliveryNode(r runlog.InfrastructureReceipt, in projectionInput, n wf.NodeStatus) bool {
 	return r.RunID == in.runID && r.WorkflowUID == string(in.w.UID) && r.NodeID == n.ID && r.Step == in.paths[n.ID].name
+}
+
+func (e *Executor) projectionState(ctx context.Context, t *tracking, w *wf.Workflow) (bool, error) {
+	if w.Annotations[upstreamAttemptsAnnotation] != "" {
+		nodes, err := e.config.Progress.Nodes(ctx, t.binding.RunID)
+		if err != nil {
+			return false, err
+		}
+		t.previousNodes = nodes
+	}
+	return e.cancellationAccepted(ctx, t, w)
 }

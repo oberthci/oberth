@@ -127,7 +127,7 @@ func requirePlanPath(plan admissioncontract.Plan, n stateport.Node) error {
 }
 
 func requireNodeUpdate(old, n stateport.Node, credential bool) error {
-	if !sameNodeIdentity(old, n) {
+	if !sameNodeIdentity(old, n) || old.RestartCycle != n.RestartCycle || !stateport.SameNodeHistory(old.History, n.History) {
 		return refuse(nodeBinding, nil)
 	}
 	if old.PodName != "" && old.PodName != n.PodName {

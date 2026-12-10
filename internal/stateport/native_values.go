@@ -26,6 +26,8 @@ func EqualStepFacts(a, b []stepmodel.RunStep) bool {
 type Node struct {
 	PodUID                                                      string `json:",omitempty"`
 	NodeID, Path, Template, Boundary, PodName, Message, RetryOf string
+	History                                                     []Node `json:",omitempty"` // Prior attempts, with no nested histories.
+	RestartCycle                                                int64  `json:",omitempty"` // Accepted upstream assistance operation.
 	Attempt                                                     int
 	Order                                                       []int // Native retry ancestry positions, outermost first.
 	Status                                                      stepmodel.StepStatus

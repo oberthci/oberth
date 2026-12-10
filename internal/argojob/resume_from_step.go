@@ -52,6 +52,9 @@ func planFromStep(ctx context.Context, w *wf.Workflow, in fromStepInput) (*wf.Wo
 	if err = checkFromOutputs(in.plan, w, out); err != nil {
 		return nil, nil, err
 	}
+	if err = markUpstreamAttempts(w, out); err != nil {
+		return nil, nil, err
+	}
 	return out, pods, nil
 }
 
@@ -181,12 +184,18 @@ func (e *Executor) dispatchFromStep(ctx context.Context, q HoldResumeRequest, id
 	if err != nil {
 		return err
 	}
+	if err = bindUpstreamAttempts(w, out, id); err != nil {
+		return err
+	}
 	pending := upstreamRetry{FromStep: q.FromStep, Operation: id, Hold: q.Hold.HeldNotice, Pods: deleted}
 	changes, err := upstreamRetryChanges(ctx, w, out, pending)
 	if err != nil {
 		return err
 	}
 	if err = q.BeforeDispatch(ctx); err != nil {
+		return err
+	}
+	if err = e.retainUpstreamEvidence(ctx, Projection{RunID: q.Binding.RunID, Plan: r.Admission.Plan, Workflow: w, Pods: pods}); err != nil {
 		return err
 	}
 	staged, err := e.patchUpstream(ctx, w, changes)

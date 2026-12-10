@@ -63,6 +63,11 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 	if err != nil {
 		return Observation{}, err
 	}
+	attempts, err := upstreamAttempts(w)
+	if err != nil {
+		return Observation{}, err
+	}
+	retries := indexRetryPrefixes(w)
 	armed := armedPlan(plan)
 	rows := []projected{}
 	waits := waitingLocks(w, paths)
@@ -70,7 +75,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 		if err := ctx.Err(); err != nil {
 			return Observation{}, err
 		}
-		rows = appendPlan(rows, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, w: w, pods: pods, nodes: in.Nodes, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
+		rows = appendPlan(rows, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, attempts: attempts, retries: retries, w: w, pods: pods, nodes: in.Nodes, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
 	}
 	seen := 0
 	for _, nodes := range groups {
@@ -79,6 +84,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 	if len(out.Nodes) != seen {
 		out.Complete = false
 	}
+	projectUpstreamAttempts(&out, in.PreviousNodes, attempts)
 	mergeEvidence(&out, in.PreviousNodes)
 	refreshPodContinuity(out.Nodes, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, w: w, pods: pods, paths: paths})
 	rows = mergeRows(rows, prev, plan, out.Nodes)
@@ -94,6 +100,8 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 }
 
 type projectionInput struct {
+	attempts                    map[string]upstreamAttempt
+	retries                     map[string]retryPrefix
 	assistArmed                 bool
 	deliveryEvidenceUnavailable bool
 	runID                       string
@@ -159,15 +167,8 @@ func plannedPaths(in projectionInput) []string {
 	return slices.Sorted(maps.Keys(known))
 }
 func projectAttempt(row *projected, in projectionInput, n wf.NodeStatus) {
-	attempt := 1
-	if order := in.paths[n.ID].order; len(order) > 0 {
-		attempt = order[len(order)-1] + 1
-	}
-	for _, old := range in.previousNodes {
-		if old.NodeID == n.ID {
-			attempt = old.Attempt
-		}
-	}
+	a := projectedAttempt(in, n)
+	attempt := a.Attempt
 	p := boundPod(in.w, n, in.pods)
 	d := diagnose(n, p, stoppedNode(in, n), nodeTemplate(in.w, n, admissioncontract.MaxNestingDepth))
 	d = receiptDiagnosis(d, in, n, p)
@@ -190,8 +191,8 @@ func projectAttempt(row *projected, in projectionInput, n wf.NodeStatus) {
 		podName, podUID = p.Name, string(p.UID)
 		row.step.Logs = append(row.step.Logs, stepmodel.LogSelector{NodeID: n.ID, PodName: p.Name, Container: d.container})
 	}
-	row.step.Attempts = append(row.step.Attempts, stepmodel.StepAttempt{NodeID: n.ID, PodName: podName, Status: row.step.Status})
-	in.out.Nodes = append(in.out.Nodes, stateport.Node{PodUID: podUID, NodeID: n.ID, Order: append([]int(nil), in.paths[n.ID].order...), Path: row.step.Path, Template: n.TemplateName, Boundary: n.BoundaryID, PodName: podName, Message: d.detail, Attempt: attempt, Status: row.step.Status, NeverRunSkip: neverRunSkip(n, in.pods), PodRestarted: n.FailedPodRestarts > 0, Exit: d.exit, Credential: new(in.entry.CredentialIntent), StartedAt: timePointer(n.StartedAt.Time), FinishedAt: timePointer(n.FinishedAt.Time)})
+	row.step.Attempts = append(row.step.Attempts, stepmodel.StepAttempt{NodeID: n.ID, PodName: podName, Status: row.step.Status, Attempt: attempt})
+	in.out.Nodes = append(in.out.Nodes, stateport.Node{RestartCycle: a.Cycle, PodUID: podUID, NodeID: n.ID, Order: append([]int(nil), in.paths[n.ID].order...), Path: row.step.Path, Template: n.TemplateName, Boundary: n.BoundaryID, PodName: podName, Message: d.detail, Attempt: attempt, Status: row.step.Status, NeverRunSkip: neverRunSkip(n, in.pods), PodRestarted: n.FailedPodRestarts > 0, Exit: d.exit, Credential: new(in.entry.CredentialIntent), StartedAt: timePointer(n.StartedAt.Time), FinishedAt: timePointer(n.FinishedAt.Time)})
 	if !terminalStep(row.step.Status) || d.exit == nil && n.Phase != wf.NodeSkipped && n.Phase != wf.NodeOmitted {
 		in.out.Complete = false
 	}
@@ -292,4 +293,17 @@ func finishFailureReason(out *Observation, rows []projected) {
 			}
 		}
 	}
+}
+
+func projectedAttempt(in projectionInput, n wf.NodeStatus) upstreamAttempt {
+	a := nativeAttempt(n, in.paths, in.retries, in.attempts)
+
+	if _, marked := in.attempts[n.ID]; !marked && a.Cycle == 0 {
+		for _, old := range in.previousNodes {
+			if old.NodeID == n.ID && old.RestartCycle == 0 {
+				a.Attempt = old.Attempt
+			}
+		}
+	}
+	return a
 }

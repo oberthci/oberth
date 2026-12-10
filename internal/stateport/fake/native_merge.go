@@ -27,7 +27,7 @@ func mergeNativeNodes(previous, batch []stateport.Node) ([]stateport.Node, error
 	return out, nil
 }
 func validNativeUpdate(old, n stateport.Node) bool {
-	if !sameNativeIdentity(old, n) {
+	if !sameNativeIdentity(old, n) || old.RestartCycle != n.RestartCycle || !stateport.SameNodeHistory(old.History, n.History) {
 		return false
 	}
 	if old.Credential != nil && *old.Credential && (n.Credential == nil || !*n.Credential) {

@@ -12,7 +12,7 @@ func TestWireTags(t *testing.T) {
 		value  any
 		fields string
 	}{
-		{StepAttempt{}, "NodeID:node_id PodName:pod_name Status:status"},
+		{StepAttempt{}, "NodeID:node_id PodName:pod_name Status:status Attempt:attempt,omitempty"},
 		{LogicalStepCounts{}, "Total:step_count Exact:steps_planned_exact Pending:pending Queued:queued Running:running Passed:passed Failed:failed Skipped:skipped Unknown:unknown"},
 		{RetryHint{}, "Action:action ReasonCode:reason_code Detail:detail,omitempty After:after,omitempty"},
 		{FailureRecord{}, "Class:failure_class Step:failed_step Name:failed_step_name NodeID:node_id Retry:retry_hint"},

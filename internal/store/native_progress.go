@@ -26,6 +26,9 @@ func (s *Store) saveNativeProgress(ctx context.Context, tx *sql.Tx, id string, p
 	if !before.run.HasAdmission {
 		return refuse(noAdmission, nil)
 	}
+	if err := retainsProgressAttempts(before.steps, steps); err != nil {
+		return err
+	}
 	plan := before.run.Admission.Plan
 	if !stateport.ValidNativeSteps(plan, steps) || publicerr.CheckMessage(p.Waiting, 40) != nil {
 		return refuse(invalid, nil)
@@ -172,6 +175,17 @@ func (s *Store) writeNativeProjection(ctx context.Context, tx *sql.Tx, row nativ
 	}
 	if !row.sameSummary {
 		return s.writeProgressSummary(ctx, tx, row.id, row.summary)
+	}
+	return nil
+}
+
+func retainsProgressAttempts(body string, steps []stepmodel.RunStep) error {
+	var previous []stepmodel.RunStep
+	if body != "" && json.Unmarshal([]byte(body), &previous) != nil {
+		return refuse(corrupt, nil)
+	}
+	if !stateport.RetainsAttemptNumbers(previous, steps) {
+		return refuse(nodeBinding, nil)
 	}
 	return nil
 }

@@ -14,8 +14,6 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
-	"github.com/oberthci/oberth/internal/stateport"
-	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -99,6 +97,15 @@ func preparePipelineResume(t *testing.T, f *patchFixture, h model.LiveHold) (Hol
 	p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: name, Namespace: w.Namespace, UID: types.UID(h.PodUID), Annotations: map[string]string{"workflows.argoproj.io/node-id": n.ID, "workflows.argoproj.io/node-name": n.Name}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}, Status: core.PodStatus{Phase: core.PodRunning, ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}}}
 	f.pods.runtimes[name] = f.pods.runtimes["test"]
 	f.pods.owners[name] = f.pods.owners["test"]
+	for i, id := range []string{"setup", "gen", "build", "test", "other"} {
+		n := w.Status.Nodes[id]
+		n.StartedAt = meta.NewTime(time.Unix(110+int64(i)*10, 0))
+		if n.Phase == wf.NodeSucceeded {
+			n.FinishedAt = meta.NewTime(n.StartedAt.Add(5 * time.Second))
+			n.Outputs = &wf.Outputs{ExitCode: new("0")}
+		}
+		w.Status.Nodes[id] = n
+	}
 	native := &pipelineWorkflow{w: w}
 	f.e.config.Workflows = native
 	f.e.config.Pods = &pipelinePods{patchPods: f.pods, pod: p}
@@ -110,13 +117,15 @@ func preparePipelineResume(t *testing.T, f *patchFixture, h model.LiveHold) (Hol
 	r.Origin.WorkflowName = w.Name
 	r.Admission.Workflow = w.DeepCopy()
 	r.Admission.Plan = plan
+	r.HasAdmission = true
 	f.runs.SeedRun(r)
-	f.runs.SeedNodes(r.ID, []stateport.Node{{NodeID: "setup", Status: stepmodel.StepPassed}, {NodeID: "other", Status: stepmodel.StepPassed}, {NodeID: "gen", Status: stepmodel.StepPassed}, {NodeID: "build", Status: stepmodel.StepPassed}})
-	q := HoldResumeRequest{Binding: f.binding, Hold: h, BeforeResume: func(context.Context) (string, error) { return "cycle-1", nil }, BeforeDispatch: func(context.Context) error { return nil }}
-	// The identical native pipeline test also compiles on the release baseline.
-	if err := json.Unmarshal([]byte(`{"FromStep":"gen"}`), &q); err != nil {
+	observed, err := Project(t.Context(), Projection{Plan: plan, Workflow: w})
+	if err != nil {
 		t.Fatal(err)
 	}
+	f.runs.SeedNodes(r.ID, observed.Nodes)
+	q := HoldResumeRequest{Binding: f.binding, Hold: h, BeforeResume: func(context.Context) (string, error) { return "cycle-1", nil }, BeforeDispatch: func(context.Context) error { return nil }}
+	q.FromStep = "gen"
 	return q, native
 }
 

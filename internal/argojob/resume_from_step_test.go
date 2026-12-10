@@ -41,6 +41,7 @@ func TestResumeFromStepNativeDispatch(t *testing.T) {
 	if err := e.HoldResume(t.Context(), f.request); err != nil {
 		t.Fatal(err)
 	}
+	checkFromAttemptOpening(t, f)
 	w := f.config.Workflows.(*fake.Workflows).Object
 	if f.dispatches != 0 || f.pods.Deletes != 1 || f.writes != 1 || w.Spec.Suspend != nil && *w.Spec.Suspend {
 		t.Fatal("fresh retry not dispatched", f.dispatches, f.pods.Deletes, f.writes, w.Spec.Suspend)
@@ -101,7 +102,9 @@ func upstreamResumeFixture(t *testing.T) *liveResumeFixture {
 	compositionOK(t, err)
 	r.Admission = prepared.View()
 	owner.SeedRun(r)
-	owner.SeedNodes(r.ID, []stateport.Node{{NodeID: "gen", Status: stepmodel.StepPassed}, {NodeID: "build", Status: stepmodel.StepPassed}})
+	observed, err := argojob.Project(t.Context(), argojob.Projection{Plan: r.Admission.Plan, Workflow: w})
+	compositionOK(t, err)
+	owner.SeedNodes(r.ID, observed.Nodes)
 	f.request.Binding.Identity, f.request.Binding.SpecSHA256 = r.Admission.Digest, r.Admission.SpecDigest
 	w.Annotations[nativebinding.AdmissionAnnotation] = r.Admission.Digest
 	w.Annotations[nativebinding.IdentityAnnotation] = r.Admission.SpecDigest
@@ -193,4 +196,58 @@ func checkFromResumeCounts(t *testing.T, f *liveResumeFixture) {
 	if f.writes != 1 || f.pods.Deletes != 1 || f.dispatches != 0 {
 		t.Fatal("continuation repeated dispatch", f.writes, f.pods.Deletes, f.dispatches)
 	}
+}
+
+func checkFromAttemptOpening(t *testing.T, f *liveResumeFixture) {
+	t.Helper()
+	nodes, err := f.config.Progress.Nodes(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	found := 0
+	for _, n := range nodes {
+		if n.NodeID == "gen" || n.NodeID == "build" || n.NodeID == "held" {
+			found++
+			if n.Attempt != 2 || len(n.History) != 1 || n.Status != stepmodel.StepQueued {
+				t.Fatal("native retry released without durable attempt opening", n)
+			}
+		}
+	}
+	if found != 3 {
+		t.Fatal("reset nodes lack attempt receipts", nodes)
+	}
+}
+
+type refusedAttemptStore struct{ argojob.ProgressStore }
+
+func (refusedAttemptStore) OpenNodeAttempts(context.Context, string, int64, map[string]int) error {
+	return errors.New("attempt write failed")
+}
+
+func TestResumeFromStepAttemptWritePrecedesPodDeletion(t *testing.T) {
+	f := upstreamResumeFixture(t)
+	f.config.Progress = refusedAttemptStore{f.config.Progress}
+	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+		t.Fatal("unpersisted attempt released")
+	}
+	w := f.config.Workflows.(*fake.Workflows).Object
+	if w.Spec.Suspend == nil || !*w.Spec.Suspend || f.pods.Deletes != 0 {
+		t.Fatal("native retry ran without durable history")
+	}
+}
+
+func TestResumeFromStepRetainsUnobservedNativeAttempts(t *testing.T) {
+	f := upstreamResumeFixture(t)
+	owner := f.config.Runs.(*statefake.Runs)
+	nodes, err := owner.Nodes(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	kept := []stateport.Node{}
+	for _, n := range nodes {
+		if n.NodeID != "held" {
+			kept = append(kept, n)
+		}
+	}
+	owner.SeedNodes(f.request.Binding.RunID, kept)
+	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err != nil {
+		t.Fatal(err)
+	}
+	checkFromAttemptOpening(t, f)
 }

@@ -65,6 +65,9 @@ func (f *Runs) SaveProgress(ctx context.Context, id string, p stateport.Progress
 			return runProblem(publicerr.InvalidTransition)
 		}
 		before := r.Clone()
+		if !stateport.RetainsAttemptNumbers(before.Steps, steps) {
+			return runProblem(publicerr.Conflict)
+		}
 		if !stateport.ValidNativeSteps(r.Admission.Plan, steps) || publicerr.CheckMessage(p.Waiting, 40) != nil {
 			return runProblem(publicerr.InvalidInput)
 		}
@@ -179,6 +182,7 @@ func cloneNodes(nodes []stateport.Node) []stateport.Node {
 	out := append([]stateport.Node(nil), nodes...)
 	for i := range out {
 		n := &out[i]
+		n.History = cloneNodes(n.History)
 		n.Order = append([]int(nil), n.Order...)
 		n.Exit = copyNativeValue(n.Exit)
 		n.Credential = copyNativeValue(n.Credential)

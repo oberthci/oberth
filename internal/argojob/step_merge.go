@@ -22,22 +22,25 @@ func alignStepReason(step *stepmodel.RunStep) {
 
 func mergeRows(rows []projected, previous []stepmodel.RunStep, plan admissioncontract.Plan, raw []stateport.Node) []projected {
 	byPath := map[string]int{}
-	nodes := map[string]stateport.Node{}
+	nodes := map[string]map[string]stateport.Node{}
 	for i, r := range rows {
 		byPath[r.step.Path] = i
 	}
 	for _, n := range raw {
-		nodes[n.NodeID] = n
+		if nodes[n.Path] == nil {
+			nodes[n.Path] = map[string]stateport.Node{}
+		}
+		nodes[n.Path][n.NodeID] = n
 	}
 	for _, old := range previous {
 		if i, ok := byPath[old.Path]; ok {
-			rows[i] = mergeStep(rows[i], old, nodes)
+			rows[i] = mergeStep(rows[i], old, nodes[old.Path])
 		} else if !expandedPlaceholder(old, plan, rows) {
 			rows = append(rows, projected{step: old.Clone()})
 		}
 	}
 	for i := range raw {
-		raw[i].Message = nodes[raw[i].NodeID].Message
+		raw[i].Message = nodes[raw[i].Path][raw[i].NodeID].Message
 	}
 	return rows
 }
@@ -56,9 +59,9 @@ func mergeStep(row projected, old stepmodel.RunStep, raw map[string]stateport.No
 	old = old.Clone()
 	attempts := mergeAttempts(current, old, raw)
 	latest := latestNode(attempts)
-	if latest != latestNode(current.Attempts) || len(attempts) == 0 && terminalStep(old.Status) {
+	if usePreviousStep(attempts, current, old) {
 		row.step = old
-	} else if latest == latestNode(old.Attempts) {
+	} else if sameLatestAttempt(attempts, old.Attempts) {
 		retainNativeDetail(current, old, raw)
 		row = mergeCurrentDiagnosis(row, old)
 	}
@@ -66,6 +69,10 @@ func mergeStep(row projected, old stepmodel.RunStep, raw map[string]stateport.No
 		row.step.StartedAt = old.StartedAt
 	}
 	row.step.Attempts, row.step.AttemptCount, row.step.Logs = attempts, len(attempts), mergeStepLogs(current, old, latest)
+	if unobservedFreshAttempt(attempts, current, old) {
+		row.step.Detail, row.step.DisplayReason, row.step.FailureClass = "", "", ""
+		row.step.Diagnostic, row.step.FinishedAt = nil, nil
+	}
 	if len(attempts) > 0 {
 		row.step.Status = attempts[len(attempts)-1].Status
 		if n, ok := raw[latest]; ok && n.FinishedAt != nil {
@@ -87,7 +94,7 @@ func retainNativeDetail(current, old stepmodel.RunStep, raw map[string]stateport
 // A retained diagnosis keeps its source across late native snapshots.
 func mergeStepLogs(current, old stepmodel.RunStep, latest string) []stepmodel.LogSelector {
 	logs := current.Logs
-	if latest == latestNode(old.Attempts) && keepDiagnosis(old, current) {
+	if sameLatestAttempt(current.Attempts, old.Attempts) && keepDiagnosis(old, current) {
 		logs = slices.DeleteFunc(slices.Clone(logs), func(hint stepmodel.LogSelector) bool { return hint.NodeID == latest })
 	}
 	return mergeLogs(logs, old.Logs)
@@ -163,4 +170,11 @@ func retainEviction(old, current stepmodel.RunStep) bool {
 		return old.DisplayReason == reasonEvicted
 	}
 	return current.Diagnostic.Cause == "eviction_other" && (old.Diagnostic.ResourceLimit != "" || pressureCause(old.DisplayReason) != "")
+}
+
+func usePreviousStep(attempts []stepmodel.StepAttempt, current, old stepmodel.RunStep) bool {
+	return !sameLatestAttempt(attempts, current.Attempts) && sameLatestAttempt(attempts, old.Attempts) || len(attempts) == 0 && terminalStep(old.Status)
+}
+func unobservedFreshAttempt(attempts []stepmodel.StepAttempt, current, old stepmodel.RunStep) bool {
+	return len(attempts) > 0 && !sameLatestAttempt(attempts, old.Attempts) && !sameLatestAttempt(attempts, current.Attempts)
 }

@@ -19,11 +19,22 @@ func mergeEvidence(out *Observation, previous []stateport.Node) {
 			out.Complete = false
 			continue
 		}
-		n = retainNode(n, old)
+		n = retainAttemptNode(n, old)
 		byID[n.NodeID] = n
 	}
 	out.Nodes = slices.Collect(maps.Values(byID))
 	slices.SortFunc(out.Nodes, func(a, b stateport.Node) int { return cmp.Compare(a.NodeID, b.NodeID) })
+}
+
+func retainAttemptNode(n, old stateport.Node) stateport.Node {
+	if n.Attempt < old.Attempt {
+		return old
+	}
+	if n.Attempt > old.Attempt {
+		return n
+	}
+	n.History, n.RestartCycle = old.History, old.RestartCycle
+	return retainNode(n, old)
 }
 
 func retainNode(n, old stateport.Node) stateport.Node {
