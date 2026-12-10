@@ -186,6 +186,9 @@
  .issues .row:not(.head) > .place { max-width: 6ch; }
  .issues .host { max-width: 5ch; }
  .issues.lens-moving { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, max-content); }
+ /* The 280px sidebar cannot hold the agent count beside "Hide idle"; the moving view shows it in the tabs, as below 1100px. */
+ .workspace:has(.ms-title label) .ms-title .workspace-stat { display: none; }
+ .workspace:has(.ms-title label) .lens-tabs .tab-agents { display: inline-flex; position: sticky; right: 0; z-index: 1; margin-left: auto; padding-inline: 8px; align-items: center; background: var(--panel); border-left: 1px solid var(--line); }
 }
 @media (max-width: 1099px) {
  .lens-tabs .tab-agents { position: sticky; right: 0; z-index: 1; margin-left: auto; padding-inline: 8px; align-items: center; background: var(--panel); border-left: 1px solid var(--line); }
