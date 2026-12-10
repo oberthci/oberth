@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -13,16 +12,21 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func (s *Service) issueActivity(ctx context.Context, a actor.Actor, v *model.Issue, window time.Duration) error {
-	now := s.c.Now()
+func (s *Service) issueActivity(ctx context.Context, a actor.Actor, v *model.Issue, q stateport.IssueActivityQuery) error {
+	now, since, all := q.Until, q.Since, q.All
 	b := stateport.IssueBranch{Repo: v.Repo, Ref: v.Branch, IssueID: v.ID}
-	since := now.Add(-window)
-	if b.Ref != "" && a.CanTouchRepository(b.Repo) {
-		rows, err := s.c.People.Issues.IssueActivity(ctx, stateport.IssueActivityQuery{IssueBranch: b, Since: since, Until: now})
+	q.IssueBranch, q.Scope = b, issueReadScope(a)
+	if all || b.Ref != "" && a.CanTouchRepository(b.Repo) {
+		rows, err := s.c.People.Issues.IssueActivity(ctx, q)
 		if err != nil {
 			return err
 		}
 		v.Activity = rows
+	}
+	if all {
+		for _, entry := range v.History {
+			v.Activity = append(v.Activity, model.IssueActivity{Time: entry.At, Kind: entry.Kind, Summary: model.IssueActivityText(entry.Text), Status: string(entry.State), Actor: entry.Author})
+		}
 	}
 	if presence := apicontract.Presence(ctx); presence != nil && v.Lock != nil {
 		if row := presence.LastCall(a, v.Lock.Owner, v.Repo, now); row != nil && !row.Time.Before(since) && !row.Time.After(now) {

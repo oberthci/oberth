@@ -63,7 +63,7 @@ const results=[];
     }
     if(page==='issue'){
      metrics.issue=await evaluate(`({back:document.querySelector('main > a.back')?.getAttribute('href'),facts:document.querySelector('[aria-label="This issue"]').textContent,tab:document.querySelector('.ltab[aria-current="page"]').textContent})`);
-     check(metrics.issue.back==='/issues?upstreams=*'&&metrics.issue.facts.includes('active')&&metrics.issue.facts.includes('editor')&&metrics.issue.tab.startsWith('Activity'),'issue page pieces missing '+JSON.stringify(metrics.issue));
+     check(metrics.issue.back==='/issues?upstreams=*'&&metrics.issue.facts.includes('active')&&metrics.issue.facts.includes('editor')&&metrics.issue.tab.startsWith('Description'),'issue page pieces missing '+JSON.stringify(metrics.issue));
     }
     metrics.fonts=await evaluate(`({body:getComputedStyle(document.body).fontFamily,log:document.querySelector('.terminal > pre')?getComputedStyle(document.querySelector('.terminal > pre')).fontFamily:null})`);
     if(theme==='light'||theme==='dark'){

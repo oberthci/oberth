@@ -3,6 +3,7 @@ package fake
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -35,7 +36,7 @@ func (m *runMemory) issueLanded(p model.Promotion) bool {
 		return false
 	}
 	for _, d := range m.publications {
-		if d.Repo == p.Repo && d.PromotionID == p.ID && d.Status == model.PublicationDelivered && d.Ref == p.TargetRef && d.CommitSHA != nil && *d.CommitSHA == p.ResultSHA && d.ObjectSHA == p.ResultSHA {
+		if model.PublicationLandsPromotion(p, d) {
 			return true
 		}
 	}
@@ -63,21 +64,23 @@ func (f *Runs) IssueActivity(ctx context.Context, q stateport.IssueActivityQuery
 	if err := f.before(ctx, "IssueActivity", false); err != nil {
 		return nil, err
 	}
-	branch := map[string]bool{}
-	for _, r := range f.data.runs {
-		if r.Repo == q.Repo && r.Ref == q.Ref {
-			branch[r.ID] = true
+	if q.All {
+		v, ok := f.data.issues[q.IssueID]
+		if !ok || !issueInScope(v, q.Scope) {
+			return nil, runProblem(publicerr.NotFound)
 		}
+		q.Repo, q.Ref = v.Repo, v.Branch
 	}
+	branch := f.data.issueBranchRuns(q.IssueBranch)
 	out := f.data.issueRunActivity(branch)
-	for _, p := range f.data.publications {
-		if branch[p.RunID] && p.Repo == q.Repo && p.Ref == q.Ref {
-			out = append(out, model.IssueActivity{Time: p.CreatedAt, Kind: "push", Summary: "Branch publication", Status: string(p.Status), Actor: p.Actor, RunID: p.RunID})
-		}
-	}
+	out = append(out, f.data.issuePublicationActivity(q.IssueBranch, branch)...)
 	out = append(out, f.data.issueEventActivity(q.IssueBranch, branch)...)
 	out = append(out, f.data.issueAuditActivity(q.IssueBranch, branch)...)
-	out = slices.DeleteFunc(out, func(v model.IssueActivity) bool { return v.Time.Before(q.Since) || v.Time.After(q.Until) })
+	if q.All {
+		out = append(out, f.data.issueHistoryActivity(q)...)
+	}
+
+	out = slices.DeleteFunc(out, func(v model.IssueActivity) bool { return !q.All && v.Time.Before(q.Since) || v.Time.After(q.Until) })
 	slices.SortFunc(out, issueActivityOrder)
 	return out[:min(50, len(out))], nil
 }
@@ -187,4 +190,33 @@ func (m *runMemory) firstIssueSource(source stateport.Run) stateport.Run {
 		}
 	}
 	return source
+}
+
+func (m *runMemory) issueBranchRuns(b stateport.IssueBranch) map[string]bool {
+	branch := map[string]bool{}
+	for _, r := range m.runs {
+		if r.Repo == b.Repo && r.Ref == b.Ref {
+			branch[r.ID] = true
+		}
+	}
+	return branch
+}
+func (m *runMemory) issuePublicationActivity(b stateport.IssueBranch, branch map[string]bool) []model.IssueActivity {
+	out := []model.IssueActivity{}
+	for _, p := range m.publications {
+		if branch[p.RunID] && p.Repo == b.Repo && p.Ref == b.Ref {
+			out = append(out, model.IssueActivity{Time: p.CreatedAt, Kind: "push", Summary: "Branch publication", Status: string(p.Status), Actor: p.Actor, RunID: p.RunID})
+		}
+	}
+	return out
+}
+func (m *runMemory) issueHistoryActivity(q stateport.IssueActivityQuery) []model.IssueActivity {
+	out := []model.IssueActivity{}
+	v := m.issues[q.IssueID]
+	for _, e := range m.events {
+		if e.Kind == string(model.EventIssueUpdated) && e.IssueID == q.IssueID && e.Repo == v.Repo && e.Upstream == v.Upstream {
+			out = append(out, stateport.IssueEventActivity(e)...)
+		}
+	}
+	return append(out, model.IssueDeliveryActivity(q.Repo, q.Ref, slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)))...)
 }

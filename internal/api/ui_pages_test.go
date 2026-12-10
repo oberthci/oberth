@@ -56,16 +56,16 @@ func TestIssueDetailTabsAndRunScope(t *testing.T) {
 	encoded, _ := json.Marshal(source)
 	script := `const vm=require('node:vm'),assert=require('node:assert/strict');
  const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(Infinity).filter(x=>x!=null),append(...nodes){this.children.push(...nodes.flat(Infinity).filter(x=>x!=null))},replaceChildren(...nodes){this.children=nodes.flat(Infinity).filter(x=>x!=null)},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join(' ')}});
- const box={h,URLSearchParams,Date,main:h('main'),location:{search:''},params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null)).toString(),fullTime:x=>x,time:x=>x,refName:x=>x,visibleIssue:()=>true,empty:words=>h('p',{},words),document:{createDocumentFragment:()=>h('fragment')}};
+ const box={h,statusInfo:()=>null,URLSearchParams,Date,main:h('main'),location:{search:''},params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null)).toString(),fullTime:x=>x,time:x=>x,refName:x=>x,visibleIssue:()=>true,empty:words=>h('p',{},words),document:{createDocumentFragment:()=>h('fragment')}};
  vm.createContext(box);vm.runInContext(` + string(encoded) + `,box);
  const find=(node,cls)=>node.attrs?.class===cls?node:node.children?.map(child=>typeof child==='object'?find(child,cls):null).find(Boolean);
  const issue=box.workspaceIssue({id:42,title:'Task',body:'The complete description',kind:'manual',state:'open',work_status:'active',repo:'origin/team/api',branch:'fix/42',occurrences:1});
  box.readWorkspaceIssue=async()=>issue;box.readIssuePage=async()=>({milestones:[]});
  let reads=[];box.get=async(path)=>{reads.push(path);return {runs:[],next_cursor:'older'}};
  (async()=>{
- for(const [query,current] of [['','Activity'],['?tab=description','Description'],['?tab=runs&run_before=previous','Runs']]) {
+ for(const [query,current] of [['','Description'],['?tab=description','Description'],['?tab=runs&run_before=previous','Runs']]) {
   box.location.search=query;box.main.children=[];const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
-  const tabs=find(box.main,'lens-tabs');assert.equal(tabs.children.length,3);assert.equal(tabs.children.find(node=>node.attrs['aria-current']==='page').textContent.trim(),current==='Activity'?'Activity 0':current);
+  const tabs=find(box.main,'lens-tabs');assert.equal(tabs.children.length,2);assert.equal(tabs.children.find(node=>node.attrs['aria-current']==='page').textContent.trim(),current);
   assert.match(box.main.textContent,/This issue/);assert.match(box.main.textContent,/Created/);assert.match(box.main.textContent,/Updated/);
   assert.equal(!!find(box.main,'issue-body'),current==='Description');
  }

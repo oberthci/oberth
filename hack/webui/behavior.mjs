@@ -304,7 +304,7 @@ async function issueBackLink(client){
  await client.loaded('/issues?view=stuck','.issues a.row');await client.evaluate(`document.querySelector('.issues a.row[data-key="70"]').click()`);
  await settle(client,`location.pathname==='/issues/70'&&!!document.querySelector('.issue h1')`,'issue detail');
  const detail=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),back:document.querySelector('main > a.back').getAttribute('href'),status:document.querySelector('[aria-label="This issue"]').textContent,activity:document.querySelector('.ltab[aria-current="page"]').textContent})`);
- check(detail.view==='stuck'&&detail.back.includes('view=stuck')&&detail.status.includes('active')&&detail.activity.startsWith('Activity'),'issue detail changed '+JSON.stringify(detail));
+ check(detail.view==='stuck'&&detail.back.includes('view=stuck')&&detail.status.includes('active')&&detail.activity.startsWith('Description'),'issue detail changed '+JSON.stringify(detail));
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
  await settle(client,`location.pathname==='/issues'&&!!document.querySelector('.ltab.stuck[aria-current="page"]')`,'escape backlink');return detail;
 }

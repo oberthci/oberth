@@ -122,6 +122,7 @@ func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (mo
 	if err != nil {
 		return issue, err
 	}
+	previous := issue.Clone()
 	now := s.options.Clock().UTC()
 	if err := s.checkIssueEdit(ctx, tx, issue, issueEdit{action, patch}); err != nil {
 		return issue, err
@@ -156,7 +157,7 @@ func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (mo
 	if err := s.renewEditedIssue(ctx, tx, issue, action.IssueSession.ForActor(action.Actor)); err != nil {
 		return issue, err
 	}
-	action.ObserveIssue(issue)
+	action.ObserveIssueChange(previous, issue)
 	return issue, s.saveIssue(ctx, tx, &issue, false)
 }
 
@@ -190,6 +191,7 @@ func (s *Store) ChangeIssueLock(ctx context.Context, action stateport.Action, re
 		if err != nil {
 			return err
 		}
+		previous := issue.Clone()
 		now := s.options.Clock().UTC()
 		work, err := issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
 		if err != nil {
@@ -214,7 +216,7 @@ func (s *Store) ChangeIssueLock(ctx context.Context, action stateport.Action, re
 				return err
 			}
 		}
-		action.ObserveIssue(issue)
+		action.ObserveIssueChange(previous, issue)
 		return s.saveIssueLease(ctx, tx, issue)
 	}, action.Events...)
 }
@@ -229,6 +231,7 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		if issue.Revision != request.Revision || issue.CIWorkID != request.WorkID {
 			return refuse(issueChanged, nil)
 		}
+		previous := issue.Clone()
 		now := s.options.Clock().UTC()
 		if issue.State != model.IssueClosed {
 			work, err := issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
@@ -250,7 +253,7 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		issue.ClosedAt = &now
 		issue.UpdatedAt = now
 		issue.Revision++
-		action.ObserveIssue(issue)
+		action.ObserveIssueChange(previous, issue)
 		return s.saveIssue(ctx, tx, &issue, false)
 	}, action.Events...)
 }
@@ -317,6 +320,7 @@ func (s *Store) ReopenIssue(ctx context.Context, action stateport.Action, reques
 		if issue.State == model.IssueOpen {
 			return unchanged{}
 		}
+		previous := issue.Clone()
 		now := s.options.Clock().UTC()
 		if err := s.releaseIssueLease(ctx, tx, &issue, action); err != nil {
 			return err
@@ -326,7 +330,7 @@ func (s *Store) ReopenIssue(ctx context.Context, action stateport.Action, reques
 		issue.ClosedAt = nil
 		issue.UpdatedAt = now
 		issue.Revision++
-		action.ObserveIssue(issue)
+		action.ObserveIssueChange(previous, issue)
 		return s.saveIssue(ctx, tx, &issue, false)
 	}, action.Events...)
 }

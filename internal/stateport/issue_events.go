@@ -1,0 +1,70 @@
+package stateport
+
+import (
+	"encoding/json"
+
+	"github.com/oberthci/oberth/internal/model"
+)
+
+// ObserveIssueChange records only public issue facts in the existing transactional
+// issue event. Full bodies, lock account metadata and private audit detail stay out.
+func (a Action) ObserveIssueChange(before, after model.Issue) {
+	a.ObserveIssue(after)
+	for i := range a.Events {
+		e := &a.Events[i].Event
+		if e.Kind != string(model.EventIssueUpdated) {
+			continue
+		}
+		rows := a.issueChanges(before, after, *e)
+		e.Data, _ = json.Marshal(rows)
+	}
+}
+
+// IssueEventActivity reads the public payload, or the event's recorded summary
+// when no detailed facts were recorded. It never consults private audit payloads.
+func IssueEventActivity(e model.AgentEvent) []model.IssueActivity {
+	var rows []model.IssueActivity
+	if len(e.Data) > 0 {
+		_ = json.Unmarshal(e.Data, &rows)
+	}
+	if len(rows) == 0 {
+		rows = []model.IssueActivity{{Time: e.At, Kind: "issue", Summary: e.Summary}}
+	}
+	return rows
+}
+
+func (a Action) issueChanges(before, after model.Issue, e model.AgentEvent) []model.IssueActivity {
+	var rows []model.IssueActivity
+	if len(e.Data) > 0 {
+		_ = json.Unmarshal(e.Data, &rows)
+	}
+	add := func(kind, summary, status string) {
+		rows = append(rows, model.IssueActivity{Time: e.At, Kind: kind, Summary: summary, Status: status, Actor: a.Actor})
+	}
+	if before.State != after.State {
+		add("status", "Issue "+string(after.State), string(after.State))
+	}
+	if before.WorkStatus != after.WorkStatus {
+		add("work-status", "Work status changed", string(after.WorkStatus))
+	}
+	holder := func(v model.Issue) string {
+		if v.Lock != nil {
+			return v.Lock.Owner
+		}
+		return "none"
+	}
+	if holder(before) != holder(after) {
+		add("holder", "Holder: "+holder(after), "")
+	}
+	if after.Lock != nil && (before.Lock == nil || !before.Lock.ExpiresAt.Equal(after.Lock.ExpiresAt)) {
+		summary := "Lock acquired"
+		if before.Lock != nil {
+			summary = "Lock renewed"
+		}
+		add("lock", summary, "")
+	}
+	if len(rows) == 0 {
+		add("issue", e.Summary, "")
+	}
+	return rows
+}

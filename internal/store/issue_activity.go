@@ -12,7 +12,14 @@ import (
 // attempts. A hold on an old run still appears when its event is in the window.
 // Public summaries contain no audit payload, command, patch or native detail.
 func (s *Store) IssueActivity(ctx context.Context, q stateport.IssueActivityQuery) ([]model.IssueActivity, error) {
-	if !q.Valid() {
+	if q.All {
+		return s.issueAllActivity(ctx, q)
+	}
+	return s.issueBranchActivity(ctx, q)
+}
+
+func (s *Store) issueBranchActivity(ctx context.Context, q stateport.IssueActivityQuery) ([]model.IssueActivity, error) {
+	if !q.All && !q.Valid() {
 		return nil, refuse(invalid, nil)
 	}
 	query := `WITH branch AS MATERIALIZED (
@@ -48,9 +55,9 @@ func (s *Store) IssueActivity(ctx context.Context, q stateport.IssueActivityQuer
  SELECT *,substr(rtrim(at,'Z') || CASE WHEN instr(at,'.')=0 THEN '.' ELSE '' END || '000000000',1,29) stamp FROM activity
 )
 SELECT at,kind,summary,status,coalesce(actor,''),run,promotion FROM stamped
-WHERE stamp>=?3 AND stamp<=?4
+WHERE (?5 OR stamp>=?3) AND stamp<=?4
 ORDER BY stamp DESC,kind,run,promotion,tie DESC LIMIT 50`
-	rows, err := s.readers.QueryContext(ctx, query, q.Repo, q.Ref, q.Since.UTC().Format("2006-01-02T15:04:05.000000000"), q.Until.UTC().Format("2006-01-02T15:04:05.000000000"))
+	rows, err := s.readers.QueryContext(ctx, query, q.Repo, q.Ref, q.Since.UTC().Format("2006-01-02T15:04:05.000000000"), q.Until.UTC().Format("2006-01-02T15:04:05.000000000"), q.All)
 	if err != nil {
 		return nil, databaseError(err)
 	}

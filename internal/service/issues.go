@@ -79,7 +79,11 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 	if err != nil {
 		return nil, err
 	}
-	activity, err := issueWindow(q.Activity, 6*time.Hour, "activity")
+	window := q.Activity
+	if window == "all" {
+		window = "24h"
+	}
+	activity, err := issueWindow(window, 6*time.Hour, "activity")
 	if err != nil || activity > 24*time.Hour {
 		return nil, bad("activity")
 	}
@@ -98,7 +102,7 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			v = rows[0]
 			v.Stale = windows.Stale(v, now)
 			if q.Activity != "" {
-				_ = s.issueActivity(ctx, a, &v, activity)
+				_ = s.issueActivity(ctx, a, &v, stateport.IssueActivityQuery{All: q.Activity == "all", Since: now.Add(-activity), Until: now})
 			}
 			raw, e := json.Marshal(v)
 			if e == nil && len(raw) > issueReadBytes {
@@ -308,6 +312,7 @@ func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, 
 		body := v.Body + "\n\n[" + session.Agent + "@" + session.Host + "]\n" + q.Text
 		fact := s.issueSessionAction(a, model.IssueSession{Agent: q.Agent, Host: q.Host}, q.Reason, v.Repo)
 		fact.LeaseSession = c.LeaseSession
+		fact.Events[0].Event.Data, _ = json.Marshal([]model.IssueActivity{{Time: fact.Events[0].Event.At, Kind: "note", Summary: model.IssueActivityText(q.Text), Actor: a.Identity}})
 		v, err = s.c.People.Issues.UpdateIssue(ctx, fact, model.IssuePatch{ID: q.ID, ExpectedRevision: &v.Revision, Body: &body})
 		out := issueResult(v, a)
 		out.AppendedBytes = len(q.Text)

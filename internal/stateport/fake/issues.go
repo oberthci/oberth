@@ -149,6 +149,7 @@ func (f *Runs) UpdateIssue(ctx context.Context, a stateport.Action, p model.Issu
 	}
 	err = f.movingChange(ctx, "UpdateIssue", a.Events, func(m *runMemory) error {
 		v, ok := m.issues[p.ID]
+		previous := v.Clone()
 		if !ok {
 			return runProblem(publicerr.NotFound)
 		}
@@ -157,7 +158,7 @@ func (f *Runs) UpdateIssue(ctx context.Context, a stateport.Action, p model.Issu
 		if err != nil {
 			return err
 		}
-		a.ObserveIssue(v)
+		a.ObserveIssueChange(previous, v)
 		if err := m.saveIssue(v); err != nil {
 			return err
 		}
@@ -177,6 +178,7 @@ func (f *Runs) ChangeIssueLock(ctx context.Context, a stateport.Action, q statep
 	}
 	return f.movingChange(ctx, "ChangeIssueLock", a.Events, func(m *runMemory) error {
 		v, ok := m.issues[q.ID]
+		previous := v.Clone()
 		if !ok {
 			return runProblem(publicerr.NotFound)
 		}
@@ -195,7 +197,7 @@ func (f *Runs) ChangeIssueLock(ctx context.Context, a stateport.Action, q statep
 			v.LastWorker = nil
 			m.renewIssueLease(q.Session(), f.clock(), q.SessionRef)
 		}
-		a.ObserveIssue(v)
+		a.ObserveIssueChange(previous, v)
 		if err := m.saveIssue(v); err != nil {
 			return err
 		}
@@ -207,6 +209,7 @@ func (f *Runs) issueState(ctx context.Context, a stateport.Action, q stateport.I
 	a.Events = slices.Clone(a.Events)
 	return f.movingChange(ctx, action, a.Events, func(m *runMemory) error {
 		v, ok := m.issues[q.ID]
+		previous := v.Clone()
 		if !ok {
 			return runProblem(publicerr.NotFound)
 		}
@@ -226,7 +229,7 @@ func (f *Runs) issueState(ctx context.Context, a stateport.Action, q stateport.I
 			if err := a.CheckIssueDeletion(v); err != nil {
 				return err
 			}
-			a.ObserveIssue(v)
+			a.ObserveIssueChange(previous, v)
 			delete(m.issues, v.ID)
 		} else {
 			if err := m.transitionIssue(v, a, action); err != nil {
@@ -321,6 +324,7 @@ func (m *runMemory) checkIssueTransition(ctx context.Context, v model.Issue, a s
 	return nil
 }
 func (m *runMemory) transitionIssue(v model.Issue, a stateport.Action, action string) error {
+	previous := v.Clone()
 	v = v.Clone()
 	if (action == "CloseIssue" || v.State == model.IssueClosed) && v.Release(m.now) {
 		if err := m.appendEvents(a.LeaseEvent(v, model.EventIssueReleased)); err != nil {
@@ -336,7 +340,7 @@ func (m *runMemory) transitionIssue(v model.Issue, a stateport.Action, action st
 	}
 	v.Revision++
 	v.UpdatedAt = m.now
-	a.ObserveIssue(v)
+	a.ObserveIssueChange(previous, v)
 	if err := m.saveIssue(v); err != nil {
 		return err
 	}

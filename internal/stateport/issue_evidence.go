@@ -12,8 +12,11 @@ type IssueBranch struct {
 	IssueID int64
 }
 
-// IssueActivityQuery is bounded by the service to at most 24 hours and 50 rows.
+// IssueActivityQuery selects a branch window, or scoped recorded issue history.
+// Both reads return at most 50 rows; branch windows are at most 24 hours.
 type IssueActivityQuery struct {
+	All   bool
+	Scope IssueScope
 	IssueBranch
 	Since, Until time.Time
 }

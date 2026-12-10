@@ -96,7 +96,7 @@ function issueScreen(view, id) {
   const issue = await readWorkspaceIssue(id, signal);
   if (signal.aborted) return;
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
-  const now = Date.now(), query = new URLSearchParams(location.search), tab = ["activity", "description", "runs"].includes(query.get("tab")) ? query.get("tab") : "activity";
+  const now = Date.now(), query = new URLSearchParams(location.search), tab = ["description", "runs"].includes(query.get("tab")) ? query.get("tab") : "description";
   let runsError;
   const runsPage = tab === "runs" && issue.repo && issue.branch ? await get("/api/runs?" + params({repo: issue.repo, ref: issue.branch, limit: 50, before: query.get("run_before")}), signal).catch(error => { if (painted) throw error; runsError = error; return null; }) : null;
   if (signal.aborted) return;
@@ -109,11 +109,10 @@ function issueScreen(view, id) {
    if (tab === "description") fields.replaceChildren(issueFields(issue, workspace, now));
   };
   context(null);
-  const tabs = viewTabs([["activity", "Activity", issue.activityRows.length, "moving"], ["description", "Description"], ["runs", "Runs"]], tab,
+  const tabs = viewTabs([["description", "Description"], ["runs", "Runs"]], tab,
    key => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: key}), "Issue detail views", false);
   const body = h("div", {class: "issue-tab-body"});
   if (tab === "description") body.append(fields, h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
-  else if (tab === "activity") body.append(...(issue.activityRows.length ? issueActivity(issue) : [empty(["No activity in the last 6 hours."])]));
   else if (runsError) { /* Keep the issue facts; redraw shows the failed read in the notice. */ }
   else if (!runsPage) body.append(empty(["No repository branch is linked to this issue."]));
   else body.append(h("div", {class: "issue-runs"}, h("div", {class: "row head"}, ["Status", "Branch", "Started", "Message"].map(word => h("span", {}, word))),
@@ -126,7 +125,7 @@ function issueScreen(view, id) {
      pageFact("Milestone", milestoneValue),
      pageFact("Repository", h("a", {href: "/runs?" + params({repo: issue.repo}), title: issue.repo || issuePlace(issue)}, issue.repo || issuePlace(issue))),
      pageFact("Holder", issue.lock || issue.last_worker ? issueWorker(issue, now) : "none"),
-     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])),
+     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at)), issueActivity(issue)])),
    h("p", {class: "issue-meta muted"}, (issue.kind === "ci" ? "CI" : issue.kind) + " · " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")));
   painted = true;
   const metadata = issue.milestone ? readIssuePage({limit: 1}, signal, true).then(workspace => {
@@ -150,14 +149,13 @@ function issueFields(issue, workspace, now) {
   field("Labels", h("span", {class: "issue-fit labels"}, issueLabels(issue).length ? issueLabels(issue) : text("-"))));
 }
 function issueActivity(issue) {
- if (!issue.activityRows.length) return [];
- return [h("h2", {class: "activity-title"}, "Activity · last 6 hours"), h("div", {class: "issue-activity"},
-  h("div", {class: "row head", "aria-hidden": "true"}, ["TIME", "ACTIVITY", "WHAT", "RESULT", "BY"].map((text, i) => h("span", {class: ["at", "event", "what", "result", "by"][i]}, text))),
-  ...issue.activityRows.map(row => h(row.href ? "a" : "div", {class: "row", href: row.href},
-   time(row.at, {class: "at"}), h("span", {class: "event"}, row.kind),
-   h("span", {class: "what"}, h("span", {class: "activity-name", title: row.what}, row.what), h("span", {class: "issue-fit"}, row.calls !== null ? h("span", {}, number(row.calls) + " calls") : null)),
-   h("span", {class: "result"}, row.result ? workChip(row.result) : null), h("span", {class: "by"}, agentCell(row.agent)))))];
+ return h("section", {class: "issue-history", "aria-label": "Activity: status changes, notes, runs"},
+  h("h2", {class: "activity-title"}, "Activity: status changes, notes, runs"),
+  issue.activityRows.length ? h("div", {class: "issue-events"}, ...issue.activityRows.map(row => h(row.href ? "a" : "div", {class: "row issue-event", href: row.href,
+   title: [fullTime(row.at), row.kind, row.what, row.agent?.name].filter(Boolean).join(" · ")},
+   time(row.at), h("span", {class: "activity-name", title: row.what || row.kind}, (row.what || row.kind) + (row.calls !== null ? " · " + number(row.calls) + " calls" : "")), row.result ? workChip(row.result) : h("span")))) : h("p", {class: "activity-empty"}, "No activity recorded yet"));
 }
+
 function importedSource(issue) {
  if (!issue.imported) return document.createDocumentFragment();
  return h("section", {class: "imported-source"}, h("h3", {}, "Imported source"),

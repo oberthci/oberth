@@ -2,6 +2,7 @@ package model
 
 import (
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -15,6 +16,15 @@ type IssueActivity struct {
 	RunID       string    `json:"run_id,omitempty"`
 	PromotionID string    `json:"promotion_id,omitempty"`
 	Calls       uint64    `json:"calls,omitempty"`
+}
+
+// IssueActivityText bounds a one-line preview without changing the source text.
+func IssueActivityText(text string) string {
+	runes := []rune(strings.Join(strings.Fields(text), " "))
+	if len(runes) > 120 {
+		return string(runes[:117]) + "..."
+	}
+	return string(runes)
 }
 
 // AgentsOnline counts distinct live lease labels or explicitly open sessions.

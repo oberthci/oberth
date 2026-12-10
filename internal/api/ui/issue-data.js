@@ -40,4 +40,4 @@ async function readIssuePage(choice, signal, workspace = false) {
  delete query.hideIdle;
  return workspacePage(await upstreamIssues(query, signal));
 }
-async function readWorkspaceIssue(id, signal) { return workspaceIssue(await get("/api/issues/" + encodeURIComponent(id) + "?activity=6h", signal)); }
+async function readWorkspaceIssue(id, signal) { return workspaceIssue(await get("/api/issues/" + encodeURIComponent(id) + "?activity=all", signal)); }

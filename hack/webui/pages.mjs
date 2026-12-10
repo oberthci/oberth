@@ -1,3 +1,4 @@
+import {ownerIssues} from './owner-issues.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {noRowScrollbars,tallerDraw} from './one-line-rows.mjs';
@@ -5,9 +6,10 @@ import {strayText,cellOverlap,columnAlignment,widerDraw} from './layout-checks.m
 
 // Capture every tab in both themes and measure the rendered one-line rows.
 export async function pagesDesign(client) {
+ await ownerIssues(client);
  const results=[];
  const views=[['repos-attention','/repos','.repos a.row'],['repos-healthy','/repos?view=healthy','.repos a.row'],['repos-all','/repos?view=all','.repos a.row'],
-  ['status','/status','.setting-row'],['issue-activity','/issues/42','.issue-tab-body'],['issue-description','/issues/42?tab=description','.issue-body'],['issue-runs','/issues/42?tab=runs','.issue-runs']];
+  ['status','/status','.setting-row'],['issue-default','/issues/42','.issue-tab-body'],['issue-description','/issues/42?tab=description','.issue-body'],['issue-runs','/issues/42?tab=runs','.issue-runs']];
  for(const width of [1440,1100,400])for(const theme of ['dark','light'])for(const [view,path,selector] of views) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/runs','#main');
@@ -57,8 +59,8 @@ export async function pagesDesign(client) {
    for(const text of ['This server','Configuration in use','Version','Health','Repositories','Runs today','Agents online','Fix-resume, last 24h'])check(metrics.text.includes(text),'missing server fact '+text);
    const rank={set:0,default:1,observed:2};check(metrics.from.length>=40&&metrics.from.every((cells,i)=>cells.length===3&&cells[2] in rank&&(!i||rank[cells[2]]>=rank[metrics.from[i-1][2]])),'settings ordering or origins wrong');
   } else {
-   check(metrics.headings[0]==='#42 Flaky test in pkg/check'&&metrics.tabs.length===3&&metrics.side[0].label==='This issue','issue identity/tabs/facts wrong');
-   if(view==='issue-activity')check(metrics.tabs[0].current==='page'&&!metrics.text.includes('The check sometimes returns'),'default Activity wrong');
+   check(metrics.headings[0]==='#42 Flaky test in pkg/check'&&metrics.tabs.length===2&&metrics.side[0].label==='This issue','issue identity/tabs/facts wrong');
+   if(view==='issue-default')check(metrics.tabs[0].current==='page'&&metrics.text.includes('The check sometimes returns'),'default Description wrong');
    if(view==='issue-description')check(metrics.text.includes('The check sometimes returns')&&metrics.text.includes('Imported source'),'Description lost source information');
    check(!metrics.issueLooseText.length,'Issue tab rendered stray text '+JSON.stringify(metrics.issueLooseText));
    if(view==='issue-runs')check(metrics.issueRunLinks.includes('/runs/'+'22222222'.repeat(4)),'Runs tab lost the linked branch run');

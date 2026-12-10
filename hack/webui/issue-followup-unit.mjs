@@ -7,7 +7,7 @@ const node=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filt
 async function context(){const box={URLSearchParams,document:{createDocumentFragment:()=>node("fragment")},location:{search:'',pathname:'/issues'},h:node,main:node('main'),number:String,params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),vendorName:{other:'Other'},fullTime:String,time:String,empty:words=>node("p",{},...words),visibleIssue:()=>true};box.statusInfo=()=>null;vm.createContext(box);for(const file of ['issue-views.js','milestones.js','issues.js','jump.js'])vm.runInContext(await source(file),box);return box;}
 test('detail paints before milestone context, skips it without a milestone and survives rejection',async()=>{
  for(const milestone of [undefined,7])for(const fails of [false,true]){
-  const box=await context(),issue={id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',milestone,activityRows:[],occurrences:1};
+  const box=await context(),issue={id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',code:{},milestone,activityRows:[],occurrences:1};
   box.readWorkspaceIssue=async()=>issue;let finish,calls=0;
   box.readIssuePage=()=>{calls++;return new Promise((resolve,reject)=>{finish=()=>fails?reject(Error('aggregate unavailable')):resolve({milestones:[{id:7,title:'Plan'}]});});};
   const view={controller:new AbortController()};box.issueScreen(view,1);const pending=view.read();await new Promise(setImmediate);
@@ -47,7 +47,7 @@ test('unlinked detail preserves released zero-aggregate first paint',async()=>{
  assert.equal(reads,0,'unlinked detail must not read workspace');assert.match(JSON.stringify(box.main),/Ready issue/);
 });
 test('late milestone context cannot update an aborted detail',async()=>{
- const box=await context();box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',milestone:7,activityRows:[],occurrences:1});
+ const box=await context();box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',code:{},milestone:7,activityRows:[],occurrences:1});
  let finish;box.readIssuePage=()=>new Promise(resolve=>{finish=()=>resolve({milestones:[{id:7,title:'Late plan'}]});});
  const view={controller:new AbortController()};box.issueScreen(view,1);const pending=view.read();await new Promise(setImmediate);assert.match(JSON.stringify(box.main),/Ready issue/);view.controller.abort();finish();await pending;
  assert.doesNotMatch(JSON.stringify(box.main),/Late plan/);assert.match(JSON.stringify(box.main),/Ready issue/);
