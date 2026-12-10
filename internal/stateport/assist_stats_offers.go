@@ -3,7 +3,6 @@ package stateport
 import (
 	"context"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // recordedHolds is the union for offer accounting only. Receipts confer no
@@ -67,7 +66,7 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 			a.counts.HoldsPickedUp++
 		} else {
 			a.counts.HoldsNotPickedUp++
-			reason := unpickedHoldReason(c, f.Run.Status)
+			reason := unpickedHoldReason(c)
 			if cancelled[statsKey(c)] != "" {
 				reason = cancelled[statsKey(c)]
 			}
@@ -98,19 +97,12 @@ func (f AssistStatsRun) cancelledHolds(ctx context.Context) (map[statsCycleKey]s
 	return out, nil
 }
 
-func unpickedHoldReason(c model.AssistCycle, status stepmodel.RunStatus) string {
+func unpickedHoldReason(c model.AssistCycle) string {
 	switch c.Outcome {
 	case "expired":
 		return "expired"
 	case "canceled":
 		return "run cancelled"
-	case "", "open":
-		if status == stepmodel.RunCancelled {
-			return "run cancelled"
-		}
-		if status == stepmodel.RunRunning {
-			return "still open"
-		}
 	}
 	return "outcome unknown"
 }
